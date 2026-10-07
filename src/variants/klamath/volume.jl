@@ -223,7 +223,10 @@ const _r5_log10 = log10f   # glibc (FMath single libm binding)
 # ---------------------------------------------------------------------------
 
 # R5WKC(5,9)=C1..C5, R5WKB(2,9)=B1,B2 (r5tap.f:16-55). VOLEQ(8:10) FIA → SP 1..9 (r5tap.f:94-116).
-const NC_R5WKC = (
+# r5tap.f DATA R5WKC/R5WKB are REAL*8 but their literals are default-REAL (0.97062 …): gfortran stores the single-precision value
+# widened to double (MEASURED FVSso relink: DIB(49) of D19.364872/H95.04171 11.3215389 with the REAL literals, 11.321538 with exact doubles).
+_r5f32(t) = map(x -> Float64(Float32(x)), t)
+const NC_R5WKC = map(_r5f32, (
     (0.84292,0.97062,-0.38163,-0.0074002,0.0),          # 1 DF 202
     (0.87278,1.26066,-1.91214,0.020445,0.0),            # 2 PP 122
     (0.90051,0.91588,-0.92964,0.0077119,-0.0011019),    # 3 SP 117
@@ -233,11 +236,11 @@ const NC_R5WKC = (
     (0.82932,1.50831,-4.08016,0.047053,0.0),            # 7 JP 116
     (1.0,0.84257,-0.98434,0.0,0.0),                     # 8 LP 108
     (0.955,0.387,-0.362,-0.00581,0.00122),              # 9 RW 211
-)
-const NC_R5WKB = (
+))
+const NC_R5WKB = map(_r5f32, (
     (0.1420,0.04302),(0.1031,0.03068),(0.0743,0.02936),(0.0844,0.03320),(0.1105,0.05061),
     (0.1177,0.03894),(0.1472,0.03880),(0.0147,0.03223),(0.153,0.035),
-)
+))
 
 "VOLEQ(8:10) FIA code → R5TAP SP index 1..9 (r5tap.f:94-116). 0 = unsupported."
 @inline function _nc_r5tap_sp(fia::AbstractString)::Int
@@ -258,11 +261,13 @@ function nc_r5tap_dib(sp::Int, dbh::Float32, totht::Float32, htup::Float32)::Flo
         term1 = c[1]
         term2 = c[3] + c[4] * DBH + c[5] * TOTHT
         (sp == 4 && term2 > -1.0) && (term2 = -1.0)               # white-fir clamp (r5tap.f:130)
-        term3 = ((HTUP - 1.0) / (TOTHT - 1.0))^c[2]
-        term4 = log(1.0 - term3 * (1.0 - exp(c[1] / term2)))      # DM/(DBH·term2)=0
+        # r5tap.f is REAL*8 libm: gfortran's POW/EXP/LOG are glibc's, Julia's own exp/log differ in the last ulp (MEASURED
+        # FVSso relink 15364795010497 sp 9 D19.364872 H95.04171: DIB(49) 11.3215389 live / 11.321538 jl ⇒ TCVOL 72.0500031 / 72.049995)
+        term3 = dpow((HTUP - 1.0) / (TOTHT - 1.0), c[2])
+        term4 = dlog(1.0 - term3 * (1.0 - dexp(c[1] / term2)))    # DM/(DBH·term2)=0
         dibcor = DBH * (term1 - term2 * term4)
     else
-        dibcor = (1.0 - b[1]) * DBH * exp(b[2] * (4.5 - HTUP))
+        dibcor = (1.0 - b[1]) * DBH * dexp(b[2] * (4.5 - HTUP))
     end
     return Float32(dibcor)
 end

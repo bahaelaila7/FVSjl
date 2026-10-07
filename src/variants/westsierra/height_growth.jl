@@ -326,7 +326,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                 # RW/GS Castle LN(HI) on the 10-yr outside-bark DG, bounded between 217 and 380 ft.
                 brat = ws_bratio(sd, isp, d)
                 dg10 = dg / brat; h < 4.5f0 && (dg10 = 0.1f0)
-                lthtg = fexp(1.412947f0 - 0.000204f0 * d * d + 0.31971f0 * flog(d) + 0.394005f0 * flog(sindx) +
+                lthtg = fexp(1.412947f0 - 0.000204f0 * (d * d) + 0.31971f0 * flog(d) + 0.394005f0 * flog(sindx) +
                             0.399888f0 * flog(dg10) - 0.451708f0 * flog(h))
                 hgbnd = (h >= 217f0 && h < 380f0) ? max(1f0 - ((h - 217f0) / (380f0 - 217f0)), 0.1f0) :
                         (h < 217f0 ? 1f0 : 0.1f0)
