@@ -183,7 +183,8 @@ function wc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                         wt3b > 0f0 && (lshrub ? (eqwt[5] += w1 * wt2b * wt3b) : (eqwt[8] += w1 * wt2b * wt3b))
                     else
                         wt3c = alg(percov, 70.0, 90.0); wt3b = 1f0 - wt3c
-                        wt3b > 0f0 && (eqwt[8] += w1 * wt2b * wt3b)
+                        # fmcfmd.f SFCT: WT3(2) (the 1−WT3(3) share) goes to model 5 on a shrub habitat (LSHRUB), else 8; WT3(3) to 8
+                        wt3b > 0f0 && (lshrub ? (eqwt[5] += w1 * wt2b * wt3b) : (eqwt[8] += w1 * wt2b * wt3b))
                         wt3c > 0f0 && (eqwt[8] += w1 * wt2b * wt3c)
                     end
                 else                                          # DFCT
