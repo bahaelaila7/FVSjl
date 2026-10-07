@@ -289,8 +289,10 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     end
     # CI / TT / UT (compute_volumes_{ci,tt,ut}!): MATW r4vol, FW2 (region 4), DVE woodland
     dbhmin = sp == 7 ? 7f0 : 8f0
+    # FMSVOL BARK = BRATIO(JS,D,H) of the variant (ut/bratio.f caps the eqn-1 D at 19 in; the linear calib cache doesn't)
     bark = v isa CentralIdaho ? ci_bratio(s.coef.species, sp, d) :
            v isa Teton        ? tt_bratio(sp, d) :
+           v isa Utah         ? ut_bratio(s.coef.species, sp, d) :
                                 bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
     if mdl == "MAT"
         mtopp = v isa Teton ? 6f0 : 6f0 * bark                # TT: MTOPS=TOPD (no bark), CI/UT: TOPD·BARK
