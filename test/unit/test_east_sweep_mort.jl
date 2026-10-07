@@ -11,6 +11,8 @@
 # SN 258567874010854: sn/crown.f LSTART dub reads RELDEN (CCF) from CRATET's DENSE that still holds the 10 cycle-0 DEAD
 # records (live 94.8 vs live-FVS 554.2 ⇒ SCALE 0.84 vs 0.30); jl dubbed every seedling crown 7-10 points high.
 # SN 1893364809290487: the same IPASS loop as the LS stand above (1011 TPA at 2030).
+# SN 164089809010854: the LSTART DGDRIV's AVH = AVHT40 over CRATET's IND (sn/cratet.f:155-157 IND=IND1;RDPSRT(.FALSE.)), not a fresh
+# sort. Three tied 8.0" LP (HT 56/60/62) at the 40-TPA boundary: live AVH 61.53 vs jl 59.57 ⇒ calibration COR/DG −0.25% every record.
 using Test
 using FVSjl
 

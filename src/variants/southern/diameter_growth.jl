@@ -369,7 +369,14 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     _ut_cal = s.variant isa Utah              # #199: UT regent mode-40 small-tree HEIGHT calibration (ut/regent.f:589-766)
     _tt_bd_ba = 0f0; _tt_bd_ccf = 0f0; _tt_bd_pccf = Float32[]   # TT REGCAL stand values (backdated DENSE)
     _bc_bd_ba = 0f0; _bc_bd_relden = 0f0; _bc_bd_pct = Float32[]   # BC: BACKDATED BA/RELDEN/percentile for V2 small-tree HCOR calib (regent.f REGCAL uses the backdated stand)
-    _cur_avh = s.plot.avg_height   # current-stand AVHT40 top height (used by the calibration DGF below)
+    # {sn,ne,cs,ls}/cratet.f:529-546 `CALL AVHT40` immediately before the LSTART `CALL DGDRIV`: AVH = the 40-TPA top height walked
+    # over CRATET's IND (cratet.f:155-157 `IND=IND1; RDPSRT(.FALSE.)`, or the :245-261 `RDPSRT(.TRUE.)` when dead records were
+    # dropped) — bm_cratet_ind!, NOT a fresh gradd.f:186-style sort. The eastern init (init_crown_ratios!'s trailing
+    # compute_density!) leaves the FRESH-sort AVH in avg_height, which picks a different record at the 40-TPA boundary on a
+    # DBH tie. MEASURED FVSsn_new FIA 164089809010854 (three 8.0" LP: HT 56/60/62): live DGF RELHT AVH 61.53 (the HT-60 record),
+    # jl 59.57 ⇒ calibration WK2 +0.0013 on every measured tree ⇒ COR -0.6217 vs jl, cycle-1 DG −0.25% ⇒ 1990 BdFt/TPA.
+    _cur_avh = (s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates) ?
+        stand_top_height(s; cratet_ind = true) : s.plot.avg_height   # current-stand AVHT40 top height (used by the calibration DGF below)
     # NOTRE inflates DEAD-record PROB by FINT/FINTM (cycle-growth period / mortality-observation period) so the
     # recent dead are added back at the right rate to recover the BACKDATED density (notre.f:122-124). FVS keeps
     # that inflation live through calibration and "undoes" it for treelist/FFE uses (FMSSEE/PRTRLS); jl carries
