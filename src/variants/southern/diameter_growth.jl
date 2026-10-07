@@ -804,6 +804,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             i1 = isct[sp, 1]; i1 == 0 && continue
             i2 = isct[sp, 2]
             si = s.plot.sp_site_index[sp]
+            htmax_sp = htcalc_htmax(bc, sp, si, montane)
             snp = 0f0; snx = 0f0; sny = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
@@ -811,9 +812,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 hh = t.height[i] - t.ht_growth[i]          # start-of-period height (IHTG<2)
                 hh < 0.01f0 && continue
                 t.ht_growth[i] < 0.001f0 && continue       # no measured height growth
-                aget = htcalc_age(bc, sp, si, hh, montane)
-                htgr = htcalc_incr(bc, sp, si, aget, montane)
-                htgr < 0.1f0 && (htgr = 0.1f0)
+                # htcalc.f:162 `IF(HTMAX-H.LE.1.) GO TO 900` leaves the caller's HTG1/HTGR = 0 (regent.f:437 HTGR=0. before the
+                # MODE=9 call) ⇒ regent.f:439 floor 0.1. MEASURED FVSsn_new FIA 1841480025290487 (ISPC 2 H=30, HTMAX 30.605): live EDH 0.100,
+                # jl evaluated the Chapman-Richards increment (0.1156) ⇒ HCOR_init 1.3171 vs 1.3186 ⇒ every small-tree HTG 0.14% low.
+                htgr = if htmax_sp - hh <= 1f0
+                    0.1f0
+                else
+                    aget = htcalc_age(bc, sp, si, hh, montane)
+                    max(htcalc_incr(bc, sp, si, aget, montane), 0.1f0)
+                end
                 edh = htgr                                  # ·RHCON(=1); EDH≥0.1 already
                 p = t.tpa[i]
                 term = t.ht_growth[i] * scale3            # TERM = HTG·SCALE3 (regent.f:462)

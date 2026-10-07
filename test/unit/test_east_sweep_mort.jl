@@ -13,6 +13,8 @@
 # SN 1893364809290487: the same IPASS loop as the LS stand above (1011 TPA at 2030).
 # SN 164089809010854: the LSTART DGDRIV's AVH = AVHT40 over CRATET's IND (sn/cratet.f:155-157 IND=IND1;RDPSRT(.FALSE.)), not a fresh
 # sort. Three tied 8.0" LP (HT 56/60/62) at the 40-TPA boundary: live AVH 61.53 vs jl 59.57 ⇒ calibration COR/DG −0.25% every record.
+# SN 1841480025290487: sn/htcalc.f:162 `IF(HTMAX-H.LE.1.) GO TO 900` returns HTG=0 to the REGENT small-tree calibration (regent.f:437
+# floors it to 0.1); jl evaluated the Chapman-Richards increment for a tree within 1 ft of HTMAX ⇒ HCOR_init 0.15% high ⇒ small-tree HTG.
 using Test
 using FVSjl
 
