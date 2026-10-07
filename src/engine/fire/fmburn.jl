@@ -282,7 +282,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             # single killed-tree booking 3248/3748/7427/2553 (crown-fire foliage kept, survivors' crowns missing).
             xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
             _fmeff_crowns!(s, i, sp, d, xc, fmprob0, pmort, crfrac, sch, cyclen; mk = mk)
-            curkil > 0f0 && _fmscro_oldcrw_floor!(t, i)      # FMSADD(IYR,1) → FMSCRO(I,…,UNFIRE,1) for every SNGNEW>0 record (fmsadd.f:306)
             # Fire-killed coarse ROOTS → the dead-root pool (BIOROOT, fmsadd.f:320 BIOROOT+=RBIO·SNGNEW·XDCAY).
             # Freshly killed ⇒ XDCAY=(1−CRDCAY)^0=1, same age-0 basis as ordinary mortality (mortality.jl). The
             # snag-FALL path transfers only the BOLE (not roots), so this is the sole root booking (no double-count).
@@ -675,7 +674,7 @@ function _fmeff_crowns!(s::StandState, i::Int, sp::Int, d::Float32, xc, fp::Floa
         xcf = (0f0, 0.5f0 * xc[2] + yrs * och, xc[3] + yrs * oc(2), xc[4] + yrs * oc(3), xc[5] + yrs * oc(4),
                xc[6] + yrs * oc(5))
         fmscro!(s, sp, d, xcf, fp * crburn, dk)
-        _fmscro_oldcrw_floor!(t, i, 2)       # fmscro.f:146 zeroes sizes 2:5 for good (OLDCRW(I,1) is restored from TOLDCR(1), fmeff.f:361)
+        fp * crburn > 0f0 && _fmscro_oldcrw_floor!(t, i, 2)   # fmscro.f:146 zeroes sizes 2:5 for good (OLDCRW(I,1) is restored from TOLDCR(1), fmeff.f:361)
     end
     crburn >= 1f0 && return
     ht = t.height[i]
@@ -699,7 +698,7 @@ function _fmeff_crowns!(s::StandState, i::Int, sp::Int, d::Float32, xc, fp::Floa
         xk = (xc[1], xc[2] + yrs * oc(1), xc[3] + yrs * oc(2), xc[4] + yrs * oc(3), xc[5] + yrs * oc(4),
               xc[6] + yrs * oc(5))
         fmscro!(s, sp, d, xk, (1f0 - crburn) * pmort * fp, dk)
-        _fmscro_oldcrw_floor!(t, i)          # fmscro.f:146: nothing restores OLDCRW on this branch (fmeff.f:520-525)
+        (1f0 - crburn) * pmort * fp > 0f0 && _fmscro_oldcrw_floor!(t, i)   # fmscro.f:146 (only past its DSNAGS≤0 RETURN); nothing restores OLDCRW on this branch
     end
     return
 end

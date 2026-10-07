@@ -104,7 +104,7 @@ end
 """
     _fmscro_oldcrw_floor!(t, i, lo = 1)
 
-fmscro.f:146 (LRD 09/19/24, in every variant's FMSCRO): for every call that is not the mortality reconciliation (ICALL≠4)
+fmscro.f:146 (LRD 09/19/24, in every variant's FMSCRO): for every call with DSNAGS>0 (it RETURNs first otherwise) that is not the mortality reconciliation (ICALL≠4)
 `IF (OLDCRW(I,SIZE) .LT. 0.0000625) OLDCRW(I,SIZE) = 0.0` — IN PLACE, so the record keeps the zero afterwards. `lo` is the first
 size (jl keeps OLDCRW sizes 1..5).
 """
@@ -482,7 +482,7 @@ function apply_pileburn!(s::StandState)::Bool
                 push!(pend, (sp, d, t.height[i], t.height[i], t.height[i], trkil, -1f0))   # FMSSEE (fmtret.f:154)
                 xvc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
                 fmscro!(s, sp, d, xvc, trkil, clamp(ffe_dkr_cls(s, sp), 1, 4))           # fmtret.f:160
-                _fmscro_oldcrw_floor!(t, i)                                              # fmscro.f:146 (FMSADD's ITYP=1 call repeats it)
+                trkil > 0f0 && _fmscro_oldcrw_floor!(t, i)                               # fmscro.f:146 (past FMSCRO's DSNAGS≤0 RETURN)
                 _, _, rbio = jenkins_biomass(coef, sp, d)
                 fs.bioroot += rbio * trkil                                               # fmsadd.f:320 (XDCAY 1)
             end
