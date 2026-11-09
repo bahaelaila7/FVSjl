@@ -15,6 +15,11 @@
 # sort. Three tied 8.0" LP (HT 56/60/62) at the 40-TPA boundary: live AVH 61.53 vs jl 59.57 ⇒ calibration COR/DG −0.25% every record.
 # SN 1841480025290487: sn/htcalc.f:162 `IF(HTMAX-H.LE.1.) GO TO 900` returns HTG=0 to the REGENT small-tree calibration (regent.f:437
 # floors it to 0.1); jl evaluated the Chapman-Richards increment for a tree within 1 ft of HTMAX ⇒ HCOR_init 0.15% high ⇒ small-tree HTG.
+# SN 733700322290487: sn/forkod.f:470-505 FINAL EVALUATION normalizes the district — LOCATION 80705 (Chickasawhay; 5 is not
+# an FVS district of forest 807) runs as 80707 ⇒ VOLEQDEF R8_CEQN GEOAREA '4' (841CLKE…); jl kept 80705 ⇒ GEOAREA '5'
+# (851CLKE…) ⇒ every tree's volume off from cycle 0 (1597 SN FIA stands carry LOCATION 80705).
+# SN 161242846010854: r9logs.f R9LOGS ERRFLG=12 (stem needs >20 logs) ⇒ r9clark.f:372-378 zeroes the whole VOL(15). A
+# 19.8"/262-ft white ash books 0 volume in live FVS; jl booked 177 cuft / 1017 bdft per tree.
 using Test
 using FVSjl
 

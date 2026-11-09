@@ -400,6 +400,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # tcfVol = cubic stump→pulp-top. For prod-02 trees this IS the merch cubic (vol[4]);
     # for prod-01 trees it is carried so topwood = tcfVol − saw cubic.
     tcfVol = 0f0
+    plpHt = 0f0
     if iProd != 1 || spFlg
         plpHt = _r9_ht(st, plpDib)
         (topDib <= plpDib && topHt < plpHt) && (plpHt = topHt)
@@ -412,6 +413,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         end
     end
 
+    sawHt = 0f0
     # Sawtimber section (r9clark:286-367): iProd==1 → saw cubic + topwood.
     # FVS books vol(4)=cfVol and vol(7)=max(tcfVol−cfVol,0) inside `if(cupFlg.eq.1 .or. spFlg.eq.1)` —
     # NOT gated on sawHt>0. When the saw bole is too short (sawHt→0) FVS's r9cuft(stump,0)=0, so vol(4)
@@ -447,6 +449,17 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     hts === nothing || (hts[3] = bfHt)
     bfHt > 0f0 && (vol[2] = board_scribner ? _r9_scribner_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf) :
                                              _r9_intlqtr_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf))
+
+    # r9clark.f:370-378 / :420-432: R9LOGS ERRFLG=12 (>20 logs, `_r9logs_overflow`) zeroes the CALL's whole VOL(15).
+    # The NATCRS cubic call (fvsvol.f CF section: SAWHT/PLPHT of this prod, SPFLG=1 for prod 01) carries the board
+    # too when the board standards equal the sawtimber ones (BFPFLG=1, fvsvol.f:251-256); otherwise the board comes
+    # from the separate BF call (prod 01, SPFLG=0 ⇒ PLPHT=0, fvsvol.f:359-417) whose own overflow zeroes only BF.
+    bf_same = iProd == 1 && bfDib == sawDib && bfSt == stump
+    if _r9logs_overflow(sawHt, plpHt, stump, minLen, maxLen, trim)
+        vol[1] = 0f0; vol[4] = 0f0; vol[7] = 0f0
+        bf_same && (vol[2] = 0f0)
+    end
+    (!bf_same && bfHt > 0f0 && _r9logs_overflow(bfHt, 0f0, bfSt, minLen, maxLen, trim)) && (vol[2] = 0f0)
 
     # FVS r9clark.f:454-462 applies the correction (r9cor) FIRST, THEN nint-rounds. The port had these
     # REVERSED (round-half-even then cor), so each printed value was cor×(0.1-multiple) instead of the clean
