@@ -2,6 +2,7 @@
 # (goldens dumped from the oracle's out.db). Float32 bits / exact integers.
 module WestTail4Test
 using FVSjl, Test, SQLite, DBInterface
+include(joinpath(@__DIR__, "..", "harness", "tiered", "tiered_runner.jl"))
 
 const _W4_FX = joinpath(@__DIR__, "..", "fixtures", "west_tail4")
 
@@ -35,6 +36,21 @@ end
     @test length(jl) == length(gold) == 1540
     bad = [k for (k, v) in gold if get(jl, k, -1) != v]
     @test isempty(bad)
+end
+
+# a tiered fixture case (goldens = the live oracle's, test/fixtures/tiered/<v>) compared whole, every .sum and DBS cell
+function _w4_case(v, cn, r)
+    txt, db, crashed, err = run_case(v, cn, r; dir = mktempdir())
+    return (crashed = crashed, ms = crashed ? Mismatch[] : compare_case(v, cn, r, txt, db))
+end
+
+# kt/regent.f:620 `D=DBH(K)` at the end of each triple pass carries into the next copy (no re-read at GO TO 18, :663):
+# copy 1 of a central whose HK<4.5 DBH was direct-set grows its DDS/DG from that new DBH. FVSkt relink (update.f,
+# clauestb.f writes): copy 18 DG 3E5BF0DB live vs jl 3E5BF0DC (D=0.1) ⇒ FVS_Climate GF BA 2020 / GrowthMult 2030.
+@testset "KT REGENT triple pass carries D=DBH(K) into the next copy (kt/regent.f:620,663)" begin
+    c = _w4_case("KT", "1627650292290487", "climate")
+    @test !c.crashed
+    @test isempty(c.ms)
 end
 
 end # module
