@@ -566,6 +566,45 @@ function sn_forkod_remap!(p)
     return
 end
 
+# sn/forkod.f:428-533 FINAL EVALUATION (CASE DEFAULT) — after the pseudo-code remap above, a standard region-8 code
+# whose 3-digit forest IFORDI = KODFOR/100 is one of JFOR(1:13) = 801..813 gets its DISTRICT normalized: an
+# out-of-range / unlisted KODIST is replaced by the forest's default district (forkod.f:470-505), then
+# KODFOR = JFOR(IFOR)*100 + KODIST. A forest NOT in JFOR falls to the FORFOUND=.FALSE. trap (forkod.f:521-533):
+# ERRGRO(3) + KODFOR = JFOR(IFOR)*100 + KODIST with grinit.f's IFOR=1 / KODIST=6 ⇒ 80106 (Talladega NF Alabama).
+# VOLEQDEF reads the normalized code (sitset.f:369-374 FORST/DIST ⇒ R8_CEQN GEOAREA) and setcubicdflts reads
+# KODIST, so e.g. Mississippi Chickasawhay 80705 (district 5 is not a FVS district of 807) runs as 80707
+# (GEOAREA '4': 841CLKE…) — MEASURED FVSsn_new FIA 733700322290487 (LOCATION 80705): live 841CLKE131, jl was
+# 851CLKE131 ⇒ every tree's cubic/board volume off from cycle 0. Fort Bragg (forest_idx 20, KODFOR 81110) and the
+# region-9 905/908 codes are resolved by forkod's other CASEs and are left as `sn_forkod_remap!` set them.
+function _sn_forkod_kodist(ifordi::Int, d::Int)::Int
+    ifordi == 801 ? ((d < 1 || d == 2 || d > 7) ? 3 : d) :
+    ifordi == 802 ? ((d < 11 || d == 16 || d > 17) ? 11 : d) :
+    ifordi == 803 ? ((d < 1 || d == 3 || d > 8) ? 8 : d) :
+    ifordi == 804 ? ((d < 1 || d > 6) ? 1 : d) :
+    ifordi == 805 ? ((d < 1 || d == 3 || d > 6) ? 4 : d) :
+    ifordi == 806 ? ((d < 1 || d > 5) ? 3 : d) :
+    ifordi == 807 ? ((d < 1 || d == 5 || (d > 7 && d < 17) || d > 17) ? 7 : d) :
+    ifordi == 808 ? ((d < 1 || (d >= 7 && d <= 10) || d > 16) ? 16 : d) :
+    ifordi == 809 ? ((d < 1 || d > 12) ? 7 : d) :
+    ifordi == 810 ? ((d < 1 || d > 7) ? 5 : d) :
+    ifordi == 811 ? ((d < 2 || d > 11) ? 5 : d) :
+    ifordi == 812 ? ((d < 1 || d == 4 || d > 5) ? 1 : d) :
+                    ((d < 1 || d == 2 || d == 5 || d == 6 || d > 8) ? 3 : d)   # 813 (forkod.f:503-505 ELSE)
+end
+function sn_forkod!(p)
+    sn_forkod_remap!(p)
+    p.forest_idx == 20 && return                          # Fort Bragg (forkod.f CASE 701) already final
+    k = Int(p.user_forest_code)
+    ifordi = div(k, 100)
+    ifordi in (905, 908) && return                        # forkod.f CASE (905,908) — region-9 SN forests
+    if 801 <= ifordi <= 813
+        p.user_forest_code = Int32(ifordi * 100 + _sn_forkod_kodist(ifordi, k - ifordi * 100))
+    else
+        p.user_forest_code = Int32(80106)                 # FORFOUND=.FALSE. ⇒ JFOR(1)*100 + KODIST 6
+    end
+    return
+end
+
 # so/ca/nc habtyp.f — STDINFO habitat decode for the mixed Region-5/Region-6 variants. FORKOD first (initre.f
 # STDINFO), then the region split on the post-FORKOD KODFOR:
 #   SO: R5 = 505,506,509,511,701,514   R6 = 601,602,620,799
@@ -669,18 +708,10 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
         org = nint(v[9])
         p.stand_origin = (org < 0 || org > 1) ? Int32(0) : org
     end
-    sn_forkod_remap!(p)   # forest 701 ⇒ NC Uwharrie 81110 / IFOR=20 (forkod.f CASE 701)
-    # FORKOD default trap (forkod.f:521-533): a KODFOR that resolves to no recognized SN forest
-    # falls through the SELECT CASE to `CASE DEFAULT`; when the 3-digit forest (IFORDI=KODFOR÷100)
-    # isn't in JFOR, `FORFOUND=.FALSE.` ⇒ ERRGRO(3) + KODFOR = Talladega NF Alabama = 80106. So a
-    # blank/foreign forest code (e.g. sn.key's KODFOR=0 or 118) is simulated as region-8 Talladega:
-    # IREGN=8, VOLEQ=841CLKE (live-stamp-confirmed), same as snt01. Without this, jl left IREGN=0 ⇒
-    # VOLEQDEF assigned no R8 Clark equation ⇒ zero volume. The legit region-9 SN forests (905/908
-    # ⇒ ISEFOR=0, R9 Clark) are the only non-region-8 codes FVS keeps, so preserve those.
-    if s.variant isa Southern && div(p.user_forest_code, 10000) != 8 &&
-       !(div(p.user_forest_code, 100) in (905, 908))
-        p.user_forest_code = Int32(80106)
-    end
+    # SN: the full FORKOD (pseudo-code remap + final evaluation: district normalization and the FORFOUND=.FALSE.
+    # trap ⇒ 80106 Talladega for a blank/foreign code such as sn.key's KODFOR=0 or 118 — live-stamp-confirmed
+    # 841CLKE, same as snt01). Other variants keep the bare pseudo-code remap (forest 701 ⇒ NC Uwharrie 81110).
+    s.variant isa Southern ? sn_forkod!(p) : sn_forkod_remap!(p)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
     p.latitude  == 0f0 && (p.latitude  = lat0)
