@@ -53,4 +53,15 @@ end
     @test isempty(c.ms)
 end
 
+# so/bratio.f:108 juniper (sp 11) BRATIO = 0.9002 - 0.3089*(1/TEMD): the reciprocal is rounded first. jl's 0.3089/TEMD was
+# 1 ULP off at DBH 0x410366C0 (FVSso dgdriv.f relink: D 40E2B0B3 live / 40E2B0B2 jl, WK2 1 ULP) => TreeList DG/TCuFt 2048
+# and FVS_RD_Sum Live_Merch_CuFt 2058.
+@testset "SO juniper BRATIO 0.9002-0.3089*(1/TEMD) (so/bratio.f:108)" begin
+    for r in ("none", "rootdis")
+        c = _w4_case("SO", "645126898126144", r)
+        @test !c.crashed
+        @test isempty(c.ms)
+    end
+end
+
 end # module
