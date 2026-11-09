@@ -650,7 +650,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # FMCHRVOUT (fmmain.f:206, right after FMCRBOUT): the harvested-products report of THIS cycle's FMMAIN — after CUTS and FMSALV, which
             # both run inside grow_cycle! (a salvage books its FATE there), so the row is taken once grow_cycle! has returned.
             hrvcarbon_collect === nothing || s.fire === nothing || !s.fire.active ||
-                push!(hrvcarbon_collect, (r.year, harvested_carbon_report(s, r.year, 1)))
+                push!(hrvcarbon_collect, (r.year, harvested_carbon_report(s, r.year, _fm_ichabt(s))))
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
             # Climate-FVS report (clauestb.f/DBSCLSUM): collected POST-growth, labeled with the cycle-START year,

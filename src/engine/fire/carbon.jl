@@ -277,14 +277,42 @@ function _load_faprop(path::AbstractString)
     a
 end
 _faprop_path(dir) = joinpath(@__DIR__, "..", "..", "..", "data", dir, "fire_hwp_fate.csv")
-const _FAPROP = _load_faprop(_faprop_path("southern"))                    # SN (and, until each is checked, every other variant)
-# fmcblk.f carries its own FAPROP DATA per variant: CS == LS (== ON, fire/ls), NE differs from both and from SN's 24 sets
-# (generated from the buildDir fmcblk.f DATA statements; the habitat-1 sets are the ones ICHABT=1 reads).
+const _FAPROP = _load_faprop(_faprop_path("southern"))                    # SN
+# fmcblk.f carries its own FAPROP DATA per variant (generated from each FVS{v}_buildDir/fmcblk.f DATA statement by
+# /workspace/.postswap/wt4/faprop/gen.py, which reproduces the SN/CS/NE files exactly; ICHABT=1, fminit.f:916, reads the
+# habitat-1 sets). Seven distinct tables besides SN's: CS == LS == ON; NE; IE == KT == BC; SO; EM == CI == CR == TT == UT;
+# BM == EC; WC == PN == OP == AK; CA == NC == OC == WS. Every western variant had used SN's: MEASURED FVSie_g16
+# 11855985010690 THINBBA + CARBREDB 2016 FVS_Hrv_Carbon Products 10.387 live / 9.264 jl (Energy 3.084/3.366).
 const _FAPROP_CS = _load_faprop(_faprop_path("centralstates"))
 const _FAPROP_NE = _load_faprop(_faprop_path("northeast"))
+const _FAPROP_IE = _load_faprop(_faprop_path("inlandempire"))
+const _FAPROP_SO = _load_faprop(_faprop_path("southcentraloregon"))
+const _FAPROP_EM = _load_faprop(_faprop_path("easternmontana"))
+const _FAPROP_BM = _load_faprop(_faprop_path("bluemountains"))
+const _FAPROP_WC = _load_faprop(_faprop_path("westcascades"))
+const _FAPROP_CA = _load_faprop(_faprop_path("centralcalifornia"))
 _faprop(::AbstractVariant) = _FAPROP
 _faprop(::Union{CentralStates,LakeStates,Ontario}) = _FAPROP_CS
 _faprop(::Northeast) = _FAPROP_NE
+_faprop(::Union{InlandEmpire,Kootenai,BritishColumbia}) = _FAPROP_IE
+_faprop(::SouthCentralOregon) = _FAPROP_SO
+_faprop(::Union{EasternMontana,CentralIdaho,CentralRockies,Teton,Utah}) = _FAPROP_EM
+_faprop(::Union{BlueMountains,EastCascades}) = _FAPROP_BM
+_faprop(::Union{WestCascades,PacificNorthwest,Olympic,SoutheastAlaska}) = _FAPROP_WC
+_faprop(::Union{CentralCalifornia,Klamath,OregonCoast,WestSierra}) = _FAPROP_CA
+
+# ICHABT, the carbon-reporting habitat group FMCHRVOUT reads FAPROP with (fminit.f:916 default 1), reset by the variant's
+# fmcba.f in the first FFE year (FMIN has no date, so FFE is on from IY(1)): sn/fmcba.f:400-406 KODFOR/100 in
+# {803,805,808,811,812} => 2 (SE); ie|kt|bc fmcba.f KODFOR == 621 => 2; so/fmcba.f:1216 500 <= KODFOR < 600 or 701
+# => 2 (California). Every other variant keeps 1. MEASURED FVSsn_tiered 156207237010854 (KODFOR 80xxx) THINBBA +
+# CARBREDB: FVS_Hrv_Carbon Products 3.0104 live / 3.1029 jl with habitat 1.
+function _fm_ichabt(s::StandState)::Int
+    kod = Int(s.plot.user_forest_code); v = s.variant
+    v isa Southern && return (kod ÷ 100) in (803, 805, 808, 811, 812) ? 2 : 1
+    (v isa InlandEmpire || v isa Kootenai || v isa BritishColumbia) && return kod == 621 ? 2 : 1
+    v isa SouthCentralOregon && return ((500 <= kod < 600) || kod == 701) ? 2 : 1
+    return 1
+end
 
 """
     accrue_harvest_carbon!(s, sp, dbh, removed_tpa, merch_biomass, year)
@@ -448,6 +476,18 @@ function _fmsvl2_live_total(s::StandState, i::Integer, sp::Int, d::Float32, h::F
                    max(0.005454154f0 * h, s.trees.cuft_vol[i])
 end
 
+# FMSVL2(ISP,D,H,-1,VT,ICR,'L',LMERCH=LVWEST) of live record i (no top-kill, NATCRS/CFVOL recomputed — not the stored
+# VOLS MCFV): the call fmcrbout.f:127 (V(2) merch carbon) and fmscut.f:138 (the FATE harvested-products X) make.
+# Western LVWEST builds return MCF (fmsvol.f:154), ON (LVWEST=F) MAX(X,TCF), OC/OP MCF without the cone floor,
+# CS/LS/NE/SN (LVWEST=F) MAX(X,MCF).
+@inline function _fmsvl2_live_lmerch(s::StandState, i::Integer, sp::Int, d::Float32, h::Float32)::Float32
+    if _ffe_west_vol(s.variant)
+        return _ffe_lvwest(s.variant) ? ffe_west_nocut(s, sp, d, h)[2] : max(0.005454154f0 * h, ffe_west_nocut(s, sp, d, h)[1])
+    end
+    _ffe_oc_merch_carbon(s) && return _ffe_stem_mcf(s, Int(i), sp, d, h)
+    return max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h))
+end
+
 """
     fmscut_removal!(s)
 
@@ -494,7 +534,10 @@ function fmscut_removal!(s::StandState)
         # `_fmsvl2_live_total`, no top-kill) — into the pulp/saw × sw/hw bucket by DBH vs CDBRK.
         hrvtre = (wk3 - ssng) - dsng
         if hrvtre > 0f0
-            xf = (_ffe_west_vol(s.variant) && _ffe_lvwest(s.variant)) ? t.merch_cuft_vol[i] : x
+            # fmscut.f:136-141 FMSVL2(...,'L',LMERCH=LVWEST): a fresh no-top-kill volume, not the stored VOLS MCFV (which
+            # carries the record's ITRUNC/defect). MEASURED FVSbm_g16 1127619588290487 THINBBA 2031 FVS_Hrv_Carbon removed
+            # 5.3868 live / 5.4477 jl with the stored MCFV; FVSak_g16 10706662010497 60.488 / 60.455.
+            xf = _fmsvl2_live_lmerch(s, i, sp, d, h)
             accrue_harvest_carbon!(s, sp, d, xf * (v2t[sp] / 2000f0) * hrvtre, Int(current_cycle_year(s)))
         end
     end
@@ -536,7 +579,6 @@ _ffe_oc_merch_carbon(s::StandState) = s.variant isa OregonCoast || s.variant isa
 function stand_carbon_report(s::StandState; vtrip::Bool = false)
     t = s.trees; coef = s.coef; v2t = coef_col(coef, :v2t)
     ffe = s.control.carbon_method == 0
-    west = _ffe_west_vol(s.variant)
     v1 = 0f0; v2 = 0f0; v3 = 0f0
     _fm_record_walk(t, vtrip) do i, pr
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -546,10 +588,7 @@ function stand_carbon_report(s::StandState; vtrip::Bool = false)
         if !ffe
             v1 += abio; v2 += mbio
         else
-            vt = west ? (_ffe_lvwest(s.variant) ? ffe_west_nocut(s, sp, d, h)[2] :
-                         max(0.005454154f0 * h, ffe_west_nocut(s, sp, d, h)[1])) :   # ON: LVWEST=F ⇒ LMERCH=F
-                 _ffe_oc_merch_carbon(s) ? _ffe_stem_mcf(s, i, sp, d, h) :     # OC/OP LVWEST: LMERCH=T ⇒ MCF, no cone floor
-                 max(0.005454154f0 * h, _ffe_stem_mcf(s, i, sp, d, h))
+            vt = _fmsvl2_live_lmerch(s, i, sp, d, h)
             v2 += pr * vt * (v2t[sp] / 2000f0)
         end
     end

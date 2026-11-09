@@ -107,4 +107,29 @@ end
     end
 end
 
+"Run west_tail4/<name>.key on the tiered fixture stands.db of `v`; returns the jl output DB path."
+function _w4_run_tiered(name::AbstractString, v::AbstractString)
+    dir = mktempdir(); cp(joinpath(@__DIR__, "..", "fixtures", "tiered", lowercase(v), "stands.db"), joinpath(dir, "stands.db"))
+    key = [l == "out.db" ? joinpath(dir, "out.db") : l == "stands.db" ? joinpath(dir, "stands.db") : l
+           for l in readlines(joinpath(_W4_FX, "$(name).key"))]
+    write(joinpath(dir, "s.key"), join(key, '\n'))
+    FVSjl.run_keyfile(joinpath(dir, "s.key"); variant = FVSjl.variant_from_code(uppercase(v)))
+    return joinpath(dir, "out.db")
+end
+
+# FFE harvested wood products (FMSCUT FATE -> FMCHRVOUT, FVS_Hrv_Carbon) after a live-tree cut (THINBBA, or THINBBA +
+# two THINDBH in one cycle for hwp_ie_multi), CARBREDB. Three fixes, each measured on these stands vs the live oracle:
+# (1) each variant's own fmcblk.f FAPROP DATA (jl used SN's for all but CS/LS/ON/NE); (2) the FATE X is FMSVL2(...,'L',
+# LMERCH=LVWEST) recomputed (fmscut.f:136-141), not the stored VOLS MCFV; (3) ICHABT from the variant's fmcba.f (SN
+# KODFOR/100 in 803/805/808/811/812, IE/KT/BC 621, SO California forests).
+@testset "FVS_Hrv_Carbon: variant FAPROP, FMSVL2 LMERCH FATE volume, fmcba ICHABT (fmscut.f, fmchrvout.f)" begin
+    for (name, v) in (("hwp_ie_thinbba", "IE"), ("hwp_ie_multi", "IE"), ("hwp_bm", "BM"), ("hwp_ak", "AK"), ("hwp_em", "EM"),
+                      ("hwp_sn_ichabt2", "SN"), ("hwp_so_ichabt2", "SO"), ("hwp_ie_ichabt2", "IE"), ("hwp_oc", "OC"))
+        db = _w4_run_tiered(name, v)
+        for t in ("FVS_Hrv_Carbon", "FVS_Carbon", "FVS_Summary")
+            @test isempty(_w4_cmp(name, db, t))
+        end
+    end
+end
+
 end # module
