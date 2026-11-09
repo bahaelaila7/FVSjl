@@ -23,6 +23,8 @@
 # LS 18655882010661: varmrt.f has NO PASS1 / TEMSUM<0 guard in the stock oracles — once exhausted records drive PASS1
 # negative (cycle 3, IPASS 2: SHORT 4.94, PASS1 −0.207) FVS runs NPASS=IFIX(SHORT/PASS1)+1=−22 ⇒ TEMSUM<0 ⇒ ADJUST<0
 # ⇒ an extra kill; jl stopped on PASS1≤0 (and floored instead of IFIX-truncating) ⇒ cycle mortality ~3% short.
+# LS 193770838010661 / 167071378020004: REGENT(.FALSE.,1) small-tree HCOR calibration RELHTA uses the AVHT40 AVH over CRATET's
+# IND (ls/cratet.f:535 → :577, no DENSE between), not the fresh-sort AVH — DBH tie at the 40-TPA boundary ⇒ HCOR_init off.
 using Test
 using FVSjl
 
