@@ -64,4 +64,14 @@ end
     end
 end
 
+# FVS keeps input-dead records at IREC2..MAXTRE, so a slot TREDEL frees keeps its last occupant's FMOLDC OLDHT/OLDCRL and
+# FMSDIT-scaled OLDCRW, and an ESTAB record booked there inherits them at the next FMSDIT (fmsdit.f:103-119). jl's dead
+# block (t.n+1:t.n+ndead) slid over those slots and wiped them. FVSak fmsdit.f relink, 10706662010497 salvage 2037
+# record 280: OLDHT 1.6344 OLDCRL 1.3239 OLDCRW(1) 6.629e-4 live vs 0 jl => OLDCRW 2.74e-5 => FMEFF PBRNCR => Pot_Smoke_Mod.
+@testset "Dead-record moves keep the slot's stale FMOLDC/OLDCRW fields (fmsdit.f:103-119, fminit.f:970)" begin
+    c = _w4_case("AK", "10706662010497", "salvage")
+    @test !c.crashed
+    @test isempty(c.ms)
+end
+
 end # module

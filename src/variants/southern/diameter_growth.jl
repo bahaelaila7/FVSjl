@@ -1568,7 +1568,7 @@ function triple_records!(s::StandState, stash)
     htgU = stash.htgU; htgL = stash.htgL; is_small = stash.is_small
     htg_copy = stash.htg_copy
     @inbounds for k in t.ndead:-1:1
-        copy_tree!(t, 3 * nlive + k, nlive + k)
+        move_dead_record!(t, 3 * nlive + k, nlive + k)   # the slot keeps its stale FMOLDC fields (FVS: dead at MAXTRE)
     end
     @inbounds for i in 1:nlive
         # FVS TRIPLE (triple.f:18) appends BOTH new records per parent contiguously:

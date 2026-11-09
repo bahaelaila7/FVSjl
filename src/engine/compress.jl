@@ -503,7 +503,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}})
     end
     if t.ndead > 0                                          # shift the dead block down behind the reps
         @inbounds for k in 1:t.ndead
-            copy_tree!(t, nc + k, itrn + k)
+            move_dead_record!(t, nc + k, itrn + k)
         end
     end
     # FVS SPESRT→LNKCHN→SETUP rebuilds the species sort after COMPRESS, re-listing each species in ASCENDING
