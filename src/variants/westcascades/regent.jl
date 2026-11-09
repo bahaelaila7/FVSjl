@@ -170,6 +170,9 @@ end
 @inline _rg_smhgdg(::WestCascades, sp, h, d, cr, ptbal, ptba, si, avht) = wc_smhgdg(sp, h, d, cr, ptbal, ptba, si, avht)
 @inline _rg_ifor(::WestCascades, fidx::Int) = _wc_htdbh_ifor(fidx)
 @inline _rg_htdbh_dbh(::WestCascades, ifor::Int, sp::Int, h::Float32) = wc_htdbh_dbh(ifor, sp, h)
+# BRATIO(ISPC,D,H) inside REGENT: WC and PN key wc_bratio on their own species table; OP (op/regent.f, the same
+# REGENT body) links op/bratio.f — the Olympic method lives in olympic/small_tree_growth.jl.
+@inline _rg_bratio(v, sd, sp::Int, d::Float32) = wc_bratio(sd, sp, d)
 
 # Legacy tripled-copy helper (copies the central record's DG/HTG onto both copies); REGENT now builds each copy
 # from its own slot (_wc_regent_slot), so only non-REGENT callers remain.
@@ -234,7 +237,7 @@ end
             dbhk = dbhk + 0.001f0 * hk
             dgk = dbhk
         else
-            bark = wc_bratio(sd, sp, d)
+            bark = _rg_bratio(v, sd, sp, d)
             xdwt = d <= xmn ? 0.0f0 : (d - xmn) / (7.0f0 - xmn)
             dgsm = (dk2 - dkk) * bark * xrdgro; dgsm < 0.0f0 && (dgsm = 0.0f0)   # regent.f:405
             dds = dgsm * (2.0f0 * bark * d + dgsm) * scale2
@@ -248,7 +251,7 @@ end
             dbhk = dgk
             (dbhk < WC_RG_DIAM[sp] || hk < 4.5f0) && (dbhk = WC_RG_DIAM[sp])
         else
-            bark = wc_bratio(sd, sp, d)
+            bark = _rg_bratio(v, sd, sp, d)
             if d < 0.0f0 || dgk < 0.0f0
                 dgk = htg * 0.2f0 * bark * xrdgro                 # regent.f:399 (XRDGRO = REGDMULT, MULTS 6)
             else

@@ -240,6 +240,26 @@ fields plus the `damage`/`pest_vars` matrix columns). Used by record tripling.
 end
 
 """
+    move_dead_record!(t, dst, src)
+
+Move an input-dead record (jl keeps them at t.n+1:t.n+ndead) to slot `dst`. FVS keeps those records at
+IREC2..MAXTRE, so the slots jl slides them over are, in FVS, free slots still holding their last live occupant's
+FMOLDC values (OLDHT/OLDCRL, fmoldc.f) and its FMSDIT-scaled OLDCRW (fmsdit.f:103-119) — which a record ESTAB later
+books there inherits (fminit.f:970-971 zeroes them only once). So everything but those per-slot FFE fields moves:
+`dst` keeps its fm_oldht/fm_oldcrl/ffe_oldcrw. No FFE pass reads a dead record's (they walk 1:t.n).
+"""
+@inline function move_dead_record!(t::TreeList, dst::Int, src::Int)
+    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]
+    @inbounds o1 = t.ffe_oldcrw[1, dst]; o2 = t.ffe_oldcrw[2, dst]; o3 = t.ffe_oldcrw[3, dst]
+    @inbounds o4 = t.ffe_oldcrw[4, dst]; o5 = t.ffe_oldcrw[5, dst]
+    copy_tree!(t, dst, src)
+    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol
+    @inbounds t.ffe_oldcrw[1, dst] = o1; t.ffe_oldcrw[2, dst] = o2; t.ffe_oldcrw[3, dst] = o3
+    @inbounds t.ffe_oldcrw[4, dst] = o4; t.ffe_oldcrw[5, dst] = o5
+    return t
+end
+
+"""
     compact_live!(t)
 
 Drop live records whose TPA has fallen to ≤0 (e.g. removed by a thin), compacting
@@ -257,7 +277,7 @@ function compact_live!(t::TreeList)
     end
     if t.ndead > 0 && w < t.n
         @inbounds for k in 1:t.ndead
-            copy_tree!(t, w + k, t.n + k)
+            move_dead_record!(t, w + k, t.n + k)
         end
     end
     t.n = w
@@ -293,7 +313,7 @@ function tredel_compact!(t::TreeList; thresh::Float32 = 0f0, onmove = nothing)
     # before jl slides the dead partition down over them (FVS keeps the dead at MAXTRE, not here).
     @inbounds for k in (newn + 1):n; t.stale_icr[k] = t.crown_pct[k]; t.stale_ht[k] = t.height[k]; end
     if t.ndead > 0
-        @inbounds for k in 1:t.ndead; copy_tree!(t, newn + k, n + k); end
+        @inbounds for k in 1:t.ndead; move_dead_record!(t, newn + k, n + k); end   # slots keep their stale FMOLDC fields
     end
     t.n = newn
     # A TREDEL removal triggers Fortran's species-sort REBUILD (spesrt→lnkchn→setup),

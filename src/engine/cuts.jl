@@ -170,6 +170,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
                 # Standing_Snag_lt3 0.01872 live vs 0.01228 without these crowns; CROWNW = FMCROW's (_ffe_crownw).
                 fmscro!(s, sp, t.dbh[i], _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i]))),
                         ssng, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 2)
+                _fmscro_oldcrw_floor!(t, i)          # fmscro.f:146 (ICALL≠4): sub-0.0000625 OLDCRW zeroed in place
             end
             # DOWNED portion (cuts.f:1384 DSNG = LOSS·PRDSNG) → HARD down-wood at cut time via CWD3
             # (fmcwd.f:258): the bole is cone-split across size classes into cwd[:,2,idc], all hard (SCNV=1).

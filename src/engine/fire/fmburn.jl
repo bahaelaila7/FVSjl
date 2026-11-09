@@ -674,6 +674,7 @@ function _fmeff_crowns!(s::StandState, i::Int, sp::Int, d::Float32, xc, fp::Floa
         xcf = (0f0, 0.5f0 * xc[2] + yrs * och, xc[3] + yrs * oc(2), xc[4] + yrs * oc(3), xc[5] + yrs * oc(4),
                xc[6] + yrs * oc(5))
         fmscro!(s, sp, d, xcf, fp * crburn, dk)
+        fp * crburn > 0f0 && _fmscro_oldcrw_floor!(t, i, 2)   # fmscro.f:146 zeroes sizes 2:5 for good (OLDCRW(I,1) is restored from TOLDCR(1), fmeff.f:361)
     end
     crburn >= 1f0 && return
     ht = t.height[i]
@@ -697,6 +698,7 @@ function _fmeff_crowns!(s::StandState, i::Int, sp::Int, d::Float32, xc, fp::Floa
         xk = (xc[1], xc[2] + yrs * oc(1), xc[3] + yrs * oc(2), xc[4] + yrs * oc(3), xc[5] + yrs * oc(4),
               xc[6] + yrs * oc(5))
         fmscro!(s, sp, d, xk, (1f0 - crburn) * pmort * fp, dk)
+        (1f0 - crburn) * pmort * fp > 0f0 && _fmscro_oldcrw_floor!(t, i)   # fmscro.f:146 (only past its DSNAGS≤0 RETURN); nothing restores OLDCRW on this branch
     end
     return
 end

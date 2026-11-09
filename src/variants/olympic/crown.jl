@@ -69,11 +69,14 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
     relden = p.relative_density
     sdiac = crown_sdi
     ba = p.basal_area
-    qmd = stand_qmd(s)
     org_ran = length(c.op_iorg) >= 1                      # slot-indexed IORG (stale beyond the last DGDRIV ITRN, organon_hook_op.jl)
     # crown.f ISORT: whole-stand descending-DBH rank on the CURRENT DBH (grown at cycling,
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
+    # op/crown.f:87-107 SDICAL+SDICLS and :248-270 per record: PRD = ZRD(ITRE)/XMAXPT(ITRE), QMDPLT = SQRT((PTBAA/PTPA)/
+    # 0.005454) ≥ 1 of the record's inventory POINT — read only by the RW (17) CR form and RW DUBSCR, so computed only
+    # when a RW record is present.
+    rwpt = any(i -> t.species[i] == 17, 1:n) ? point_crown_inputs(s) : nothing
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
     @inbounds for i in species_major_order(s)
         # op/crown.f DO 60 I3=I1,I2 visits EVERY record of ITRN (SPESRT lists them all), including one whose PROB MORTS/UPDATE just
@@ -85,8 +88,11 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
         (lstart && t.crown_pct[i] > 0) && continue          # op/crown.f:226 keep inventory crown
         icr = Int(t.crown_pct[i])
         iorg = org_ran && i <= length(c.op_iorg) && c.op_iorg[i] == 1
-        prd = p.sp_sdi_def[sp] > 0f0 ? sdiac / p.sp_sdi_def[sp] : 1f0     # inert unless RW present
-        qmdplt = qmd > 1f0 ? qmd : 1f0
+        if rwpt === nothing
+            prd = 0f0; qmdplt = 1f0                         # unused off the RW branches
+        else
+            pt = Int(t.plot_id[i]); prd = rwpt[1](pt); qmdplt = rwpt[2](pt)
+        end
         # op/crown.f:275 — d<1" at LSTART routes to statement 58 (DUBSCR).
         if d < 1f0 && lstart
             icr != 0 && continue                            # op/crown.f:407 IF(ICR.NE.0) GO TO 60

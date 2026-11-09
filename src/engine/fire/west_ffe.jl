@@ -149,7 +149,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     elseif v isa Kootenai                                      # kt: FW2 only (compute_volumes_kt!)
         bark = KT_BKRAT[sp]                                    # kt/bratio.f BRATIO = BKRAT(IS)
         startswith(eq, "I") || return (0f0, 0f0, bark, false)
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1)
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1, sf_hs = true)
         return (max(w[1], 0f0), d >= (sp == 7 ? 6f0 : 7f0) ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     elseif v isa EastCascades                                  # ec: compute_volumes_ec! (FW2 westside / FW2 / 616BEHW)
         # ec/fmsvol.f = the shared western FMSVOL: NATCRS at (D,H), BRATIO(JS,D,H), no top-kill; CTKFLG=.TRUE. for
@@ -159,7 +159,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark)
         elseif mdl == "FW2"
             w = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                           iregn = 6, board_cor = 'N', merch_opt = 23)
+                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         else
             tcf, mcf, _ = ec_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark)
@@ -173,7 +173,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = topd, bftopd = bftopd, stump = stmp)
         elseif mdl == "FW2"
             w = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stmp, iregn = 6,
-                           board_cor = 'N', merch_opt = 23)
+                           board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         elseif se[1] == 'B' || se[1] == 'b'                    # BLM forests → NVEL BLMVOL
             fc = v isa WestCascades ? wc_formcl(sp, ifor, d) : pn_formcl(sp, ifor, d)
@@ -289,15 +289,17 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     end
     # CI / TT / UT (compute_volumes_{ci,tt,ut}!): MATW r4vol, FW2 (region 4), DVE woodland
     dbhmin = sp == 7 ? 7f0 : 8f0
+    # FMSVOL BARK = BRATIO(JS,D,H) of the variant (ut/bratio.f caps the eqn-1 D at 19 in; the linear calib cache doesn't)
     bark = v isa CentralIdaho ? ci_bratio(s.coef.species, sp, d) :
            v isa Teton        ? tt_bratio(sp, d) :
+           v isa Utah         ? ut_bratio(s.coef.species, sp, d) :
                                 bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
     if mdl == "MAT"
         mtopp = v isa Teton ? 6f0 : 6f0 * bark                # TT: MTOPS=TOPD (no bark), CI/UT: TOPD·BARK
         tcf, mcf = r4vol_volumes(eq, d, h, mtopp, 0f0)
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif mdl == "FW2" && !(v isa Teton)
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 6f0, bftopd = 6f0, stump = 1f0, iregn = 4)
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 6f0, bftopd = 6f0, stump = 1f0, iregn = 4, sf_hs = true)
         return (max(w[1], 0f0), d >= dbhmin ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     end
     # DVE woodland: NATCRS ends CTKFLG = .TRUE. for every equation (fvsvol.f:509-531), so fmsvol.f:141-142's CFTOPK

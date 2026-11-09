@@ -1,6 +1,6 @@
 # FVSjl — roadmap
 
-_Last updated 2026-10-07. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
+_Last updated 2026-11-09. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
 **[DOCTRINE.md](DOCTRINE.md)**. (Supersedes the per-cluster scoping docs `WESTERN_UNPORTED_VARIANTS_ROADMAP.md`,
 `WESTERN_ROLLOUT_GOAL.md`, `CS_GOAL.md`/`LS_GOAL.md`/`NE_GOAL.md`, whose port phases are complete.)_
 
@@ -29,8 +29,15 @@ Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, 
 | ✔ | CS, LS, NE | **0** / 1.28M | done 2026-10-05 (on integ-1006a; lands with its merge) | — |
 | ✔ | ON | **0** / 358k | done 2026-10-07 together with the eastern keyword-coverage suites (0 OPEN entries) | — |
 | ✔ | OC, OP | **0** / 193k, **0** / 173k | OC startup DG calibration (oc/dgdriv.f) never runs; OP FVS-native paths use Julia math where op/*.f call glibc expf/logf/powf | 3–5 days, in parallel |
-| 3 | Western tail (UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1) | 176 / 6.0M | UT snag-bin carbon ULPs, SO FFE/volume rounding edges, WS HtG | 1 day |
+| ✔ | Western tail (was UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1) | **0** / 6.0M | closed on `west-tail-4` 2026-11-09 (tiered ALL 0 in all 24 variants, allowlist empty) | — |
 | ✔ | BC | **0** / 1.97M | post-fire down-wood carbon (+40% ten years after a burn) | <1 day |
+
+Found outside the tiered fixtures during west-tail-4 (fixed with live-golden tests in test/unit/test_west_tail4.jl): FFE
+harvested-wood-products carbon after a live cut (per-variant FAPROP, FMSVL2 FATE volume, fmcba ICHABT) — the tiered
+regimes never cut live trees with CARBREDB on; OP redwood (FVS-native DGF/REGENT/crown, no RW in the OP fixtures); BC V2
+LSTART crown dub (BC fixtures are V3). Still open: BC V2 stands diverge from cycle 1 in DG/mortality for every record
+even with all crowns supplied (not the crown dub; not in the tiered fixtures); OP RW ESTAB records growing past 4.5 ft in
+their birth cycle and the RW small-tree HCOR calibration are ported through the shared WC path but not live-exercised.
 
 Shared items found during phase 3, owned by the western-tail round: FVS_Carbon `Total_Removed_Carbon` never written
 (BIOREM(2) harvest terms); FLAMEADJ with FLMULT≠1 skipped the crown-fire path; SO activity-fuel consumption; EC/NC/WC

@@ -176,7 +176,7 @@ end
 @inline function leites_xdf(mtcm_now::Real, mtcm_birth::Real)::Float32
     td = Float32(mtcm_now) - Float32(mtcm_birth); mb = Float32(mtcm_birth)
     td0 = 373.97f0 + 38.52f0 * mb
-    td1 = 373.97f0 + 6.799f0 * td - 3.726f0 * td * td + 38.52f0 * mb - 3.602f0 * mb * td
+    td1 = 373.97f0 + 6.799f0 * td - 3.726f0 * (td * td) + 38.52f0 * mb - 3.602f0 * mb * td
     max(td1, 0.05f0) / max(td0, 0.05f0)
 end
 
@@ -184,7 +184,7 @@ end
 @inline function leites_xwl(mmin_now::Real, mmin_birth::Real, dd0_birth::Real)::Float32
     td = Float32(mmin_now) - Float32(mmin_birth); db = Float32(dd0_birth)
     td0 = 542.20f0 - 0.1468f0 * db
-    td1 = 542.20f0 + 17.50f0 * td - 1.215f0 * td * td - 0.1468f0 * db - 0.0187f0 * td * db
+    td1 = 542.20f0 + 17.50f0 * td - 1.215f0 * (td * td) - 0.1468f0 * db - 0.0187f0 * td * db
     max(td1, 0.05f0) / max(td0, 0.05f0)
 end
 
@@ -192,7 +192,7 @@ end
 @inline function leites_xpp(smi_now::Real, smi_birth::Real, d100_birth::Real)::Float32
     td = Float32(smi_now) - Float32(smi_birth); db = Float32(d100_birth)
     td0 = 551.20221f0 - 2.02135f0 * db
-    td1 = 551.20221f0 - 14.88483f0 * td - 0.58027f0 * td * td - 2.02135f0 * db + 0.15582f0 * td * db
+    td1 = 551.20221f0 - 14.88483f0 * td - 0.58027f0 * (td * td) - 2.02135f0 * db + 0.15582f0 * td * db
     max(td1, 0.05f0) / max(td0, 0.05f0)
 end
 
