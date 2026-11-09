@@ -275,6 +275,7 @@ function dgf!(s::StandState, ::Olympic)
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)
+    rwz = nothing                                             # point Zeide (XMAXPT, ZRD) — computed once if a RW record exists
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         ispc = Int(t.species[i])
@@ -300,6 +301,20 @@ function dgf!(s::StandState, ::Olympic)
         cr = Float32(t.crown_pct[i]) * 0.01f0
         pctfrac = 1f0 - t.crown_ratio[i] / 100f0              # 1 − PCT/100
         bal = pctfrac * ba
+        if ispc == 17
+            # op/dgf.f:431-452 REDWOOD: CONSPP=DGCON (COR added after), PBAL=PTBAA(ITRE)·(1−PCT/100) (<0 ⇒ BAL),
+            # PRD=ZRD/XMAXPT of the point (SDICAL IWHO=2 + SDICLS, :352-370), the shared DGLT LN(DDS) with
+            # BRAT=BRATIO(17,D,H) (op/bratio.f), +COR+LOG(COR2), then the label-5 TDDS/2 rescale and −9.21 clamp.
+            rwz === nothing && (rwz = point_zeide!(s))
+            xmaxpt, zrd = rwz[1], rwz[2]
+            prd = (1 <= pt_i <= length(xmaxpt) && xmaxpt[pt_i] > 0f0) ? zrd[pt_i] / xmaxpt[pt_i] : 0f0
+            ptba = (1 <= pt_i <= length(dens.point_ba)) ? dens.point_ba[pt_i] : ba
+            pbal = ptba * pctfrac; pbal < 0f0 && (pbal = bal)
+            dds = rw_dglt_lndds(c.dg_const[ispc], d, pbal, prd, cr, p.slope, fcos(p.aspect), op_bratio(ispc, d)) +
+                  cor + flog(cor2_of(c, ispc))
+            wk2[i] = op_dgf_finish(dds)
+            continue
+        end
         relht = avh > 0f0 ? min(t.height[i]/avh, 1.5f0) : 0f0
         conspp = ispc == 17 ? c.dg_const[ispc] : c.dg_const[ispc] + cor
         dgdsq = op_dg_dgdsq(ispc, ifor)

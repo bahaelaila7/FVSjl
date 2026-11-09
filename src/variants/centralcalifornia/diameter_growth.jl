@@ -125,12 +125,8 @@ function dgf!(s::StandState, ::CentralCalifornia)
             pbal = (1 <= pt_i <= length(dens.point_ba)) ? dens.point_ba[pt_i] * pctfrac : bal
             pbal < 0f0 && (pbal = bal)
             prd = prdf(pt_i)                                        # ca/dgf.f:339-344 PRD = ZRD(ITRE)/XMAXPT(ITRE)
-            dglt = fexp(conspp + 0.185911f0 * flog(d) - 0.000073f0 * d * d - 0.001796f0 * pbal -
-                       0.42078f0 * prd + 0.589318f0 * flog(cr * 100f0) - 0.000926f0 * slope * 100f0 -
-                       0.002203f0 * (slope * 100f0) * cosa)
             brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], Int(sd[:bark_imap][isp]), d)
-            tempd1 = d * brat; dup = d + dglt; tempd2 = dup * brat
-            dds = flog(tempd2 * tempd2 - tempd1 * tempd1) + cor + flog(cor2_of(c, isp))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, brat) + cor + flog(cor2_of(c, isp))
         else                                                        # STANDARD Wykoff ln(DDS)
             conspp = c.dg_const[isp] + cor
             dds = conspp + CA_DGLD[jspc] * flog(d) +

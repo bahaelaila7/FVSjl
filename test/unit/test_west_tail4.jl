@@ -74,4 +74,37 @@ end
     @test isempty(c.ms)
 end
 
+_w4_f32(x) = x isa AbstractString ? Float32(parse(Float64, x)) : Float32(x)
+_w4_eq(a, b) = (a isa AbstractString && tryparse(Float64, a) === nothing) ? strip(a) == strip(string(b)) :
+               (b !== missing && b !== nothing && _w4_f32(a) == _w4_f32(b))
+
+"Every golden row/column (rows in order, Float32 bits) of west_tail4/<name>.<t>.csv against jl's out.db; returns mismatches."
+function _w4_cmp(name, db, t)
+    gl = readlines(joinpath(_W4_FX, "$(name).$(t).csv")); hdr = split(gl[1], ',')
+    gold = [split(l, ','; keepempty = true) for l in gl[2:end]]
+    d = SQLite.DB(db)
+    jl = [Dict(String(k) => r[k] for k in propertynames(r)) for r in DBInterface.execute(d, "SELECT * FROM $t")]
+    SQLite.close(d)
+    bad = String[]
+    length(jl) == length(gold) || push!(bad, "rows $(length(jl)) vs $(length(gold))")
+    for (i, g) in enumerate(gold), (k, c) in enumerate(hdr)
+        i <= length(jl) || continue
+        g[k] == "" && (jl[i][c] === missing || jl[i][c] === nothing) && continue
+        _w4_eq(g[k], jl[i][c]) || push!(bad, "row $i $c live $(g[k]) jl $(jl[i][c])")
+    end
+    return bad
+end
+
+# OP redwood (ISPC 17, not an ORGANON species: op/cratet.f:181, dgdriv.f:226 IORG=0). Synthetic stand = the OP tiered
+# fixture 30194263010497 with every WH under 10" re-coded RW (FIA 211). Before: jl grew RW through the DEFAULT Wykoff
+# DGF (DG ~0.008"/5 yr vs live 1.39"), skipped RW in REGENT and dubbed RW crowns from stand-level PRD/QMD. Now:
+# op/dgf.f:431-452 DGLT (shared rw_dglt_lndds), op/regent.f RW path (shared WC/PN REGENT pieces; op/htdbh.f = pn's),
+# op/crown.f:248-270 point PRD/QMDPLT. Golden: FVSop_tiered (/workspace/.opwork/tiered) out.db, 5 cycles.
+@testset "OP redwood DGF DGLT + REGENT small-tree + point PRD/QMDPLT crowns (op/dgf.f, op/regent.f, op/crown.f)" begin
+    db = _w4_run("op_rw", FVSjl.Olympic())
+    for t in ("FVS_Summary", "FVS_TreeList", "FVS_StrClass")
+        @test isempty(_w4_cmp("op_rw", db, t))
+    end
+end
+
 end # module
