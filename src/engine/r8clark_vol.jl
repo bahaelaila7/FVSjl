@@ -320,10 +320,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
                       log_cuft::Union{Nothing,Base.RefValue{Dict{Int,Float32}}} = nothing,
                       intl_bf::Bool = false,
                       buf::Union{Nothing,Vector{Float32}} = nothing,
-                      logbuf::Union{Nothing,Vector{Float32}} = nothing,
-                      spflg::Bool = true)
-    # `spflg`: NATCRS's SPFLG for this VOLINIT call (fvsvol.f:265-266 CF call: 1 for a sawtimber-size tree; the
-    # separate BF call fvsvol.f:417 passes 0 ⇒ R9CLARK leaves PLPHT=0 for prod 01). Only the R9LOGS 20-log check reads it.
+                      logbuf::Union{Nothing,Vector{Float32}} = nothing)
     # `intl_bf`: report vol[10] as INTERNATIONAL ¼" board feet instead of Scribner. FVS volinit2.f:291-297
     # replaces vol(2) with vol(10) (International) for R8 National Forests IFORST∈{4,5,8,11,12,14,19,20,21,
     # 22,24,30}; other R8 forests keep Scribner. Same even-foot sawtimber bucking, different per-log rule.
@@ -413,8 +410,6 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
         if sawHt < merchL + stump + trim   # r9clark.f 320
             sawHt = 0.0f0
         end
-        # r9clark.f:370-378: R9LOGS ERRFLG=12 (>20 logs) zeroes the whole VOL(15) (see `_r9logs_overflow`)
-        _r9logs_overflow(sawHt, spflg ? plpHt : 0f0, stump, minLen, maxLen, trim) && return fill!(vol, 0f0), rawSawHt, plpHt
 
         # 4. Sawtimber cubic (vol[4]) — r9clark.f 349-354
         if sawHt > stump
@@ -429,8 +424,6 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
             vol[7] = max(plpCf - vol[4], 0.0f0)
         end
     else
-        # r9clark.f:420-432: the prod≠01 R9LOGS(SAWHT=0, PLPHT) ERRFLG=12 also zeroes VOL(15)
-        _r9logs_overflow(0f0, plpHt, stump, minLen, maxLen, trim) && return fill!(vol, 0f0), rawSawHt, plpHt
         # Pulpwood only: vol[4] = total merch cubic — r9clark.f 264-276
         if plpHt - stump >= minLen
             vol[4] = _r9cuft(R,C,E,P,B,A, totHt,dbhIb,dib17, stump, plpHt)
@@ -587,56 +580,6 @@ function _r9loglen!(logLen::Vector{Float32}, ilog::Int, jlog::Int, numseg::Int,
         logLen[jlog-1] = Float32(trunc(Int, logLen[jlog-1] / 2) * 2)
     end
     return jlog
-end
-
-# R9LOGS ERRFLG=12 (r9logs.f:61-73, 128-132 + R9LOGLEN r9logs.f:236-260): the stem needs more than the 20 slots of
-# the fixed LOGLEN(20) array. r9clark.f:370-378 (prod 01) / :420-432 (prod 02) then ZEROES THE WHOLE VOL(15) — the
-# cubic taper integrals already in vol(1)/vol(4)/vol(7) included — and returns ERRFLG to VOLINIT; FVSVOL (fvsvol.f
-# NATCRS) just takes the zero TVOL. So an over-tall stem books NO volume at all (stock FVSsn/ne/cs/ls_new; the
-# patched NVEL r9clark.f in the source tree that keeps the cubic is NOT what the oracle buildDirs compile).
-# `sawHt`/`plpHt` are R9CLARK's SAWHT/PLPHT as passed to R9LOGS (after the MERCHL+TRIM+STUMP zeroing; PLPHT=0 on a
-# call with SPFLG=0 and prod 01, SAWHT=0 for prod ≠ 01). Pure check — the log lengths it buckles are discarded.
-# MEASURED FVSsn_new FIA 161242846010854 (white ash 19.8"/262 ft, 811CLKE541, sawHt 175.06): live IERR=12 TVOL=0,
-# jl booked 177.1 cuft / 1017 bdft per tree; FIA 157757128010854 (653 17.6"/213 ft) the same.
-function _r9logs_overflow(sawHt::Float32, plpHt::Float32, stump::Float32,
-                          minLen::Float32, maxLen::Float32, trim::Float32)::Bool
-    seg = maxLen + trim
-    # cheap exit: fewer than 18 whole segments to the higher merch top cannot reach 21 logs (+≤2 leftover/topwood)
-    max(sawHt, plpHt) - stump < 18f0 * seg && return false
-    numseg = trunc(Int, (sawHt > 0f0 ? sawHt - stump : plpHt - stump) / seg)     # r9logs.f:61-73
-    numseg > 20 && return true
-    if sawHt > 0f0
-        lmerch = sawHt - stump
-        nologp = trunc(Int, lmerch / seg)
-        leftov = lmerch - seg * Float32(nologp) - trim
-        logLen = zeros(Float32, 22)                                              # rare (tall-stem) path only
-        if !(lmerch < minLen + trim || (nologp == 0 && leftov < minLen + trim))
-            leftov >= minLen + trim && nologp + 1 > 20 && return true            # R9LOGLEN JLOG+1 > 20
-            nologp = _r9loglen!(logLen, 1, nologp, nologp, minLen, maxLen, trim, leftov)   # NUMSEG (=NOLOGP) by ref
-        else
-            nologp = 0
-        end
-        if plpHt > 0f0 && plpHt > sawHt                                          # topwood (r9logs.f:107-133)
-            saw2 = stump
-            for i in 1:nologp; saw2 += logLen[i] + trim; end
-            lm2 = plpHt - saw2
-            nologs = trunc(Int, lm2 / seg)
-            lo2 = lm2 - seg * Float32(nologs) - trim
-            (lm2 < minLen + trim || (nologs == 0 && lo2 < minLen + trim)) && (nologs = 0)
-            if nologs > 0 || lo2 > minLen + trim
-                jlog = nologp + nologs
-                jlog > 20 && return true
-                lo2 >= minLen + trim && jlog + 1 > 20 && return true
-            end
-        end
-    else                                                                         # non-saw (r9logs.f:150-172)
-        lmerch = plpHt - stump
-        nologs = trunc(Int, lmerch / seg)
-        leftov = lmerch - seg * Float32(nologs) - trim
-        (lmerch < minLen + trim || (nologs == 0 && leftov < minLen + trim)) && (nologs = 0)
-        nologs > 0 && leftov >= minLen + trim && nologs + 1 > 20 && return true
-    end
-    return false
 end
 
 # Full-stem per-LOG-DIB GROSS Scribner board feet — ports R9LOGS (sawtimber + topwood segmentation,

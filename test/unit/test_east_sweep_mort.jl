@@ -18,8 +18,6 @@
 # SN 733700322290487: sn/forkod.f:470-505 FINAL EVALUATION normalizes the district — LOCATION 80705 (Chickasawhay; 5 is not
 # an FVS district of forest 807) runs as 80707 ⇒ VOLEQDEF R8_CEQN GEOAREA '4' (841CLKE…); jl kept 80705 ⇒ GEOAREA '5'
 # (851CLKE…) ⇒ every tree's volume off from cycle 0 (1597 SN FIA stands carry LOCATION 80705).
-# SN 161242846010854: r9logs.f R9LOGS ERRFLG=12 (stem needs >20 logs) ⇒ r9clark.f:372-378 zeroes the whole VOL(15). A
-# 19.8"/262-ft white ash books 0 volume in live FVS; jl booked 177 cuft / 1017 bdft per tree.
 # LS 18655882010661: varmrt.f has NO PASS1 / TEMSUM<0 guard in the stock oracles — once exhausted records drive PASS1
 # negative (cycle 3, IPASS 2: SHORT 4.94, PASS1 −0.207) FVS runs NPASS=IFIX(SHORT/PASS1)+1=−22 ⇒ TEMSUM<0 ⇒ ADJUST<0
 # ⇒ an extra kill; jl stopped on PASS1≤0 (and floored instead of IFIX-truncating) ⇒ cycle mortality ~3% short.
