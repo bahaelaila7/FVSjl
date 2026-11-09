@@ -1531,7 +1531,10 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # live), so this stays scoped to CentralRockies for now.
     if cycle == 0 && t.ndead > 0
         scale = s.plot.pi / g                            # point_basal_area! per-acre scale (PI/GROSPC)
-        @inbounds for i in (t.n + 1):(t.n + t.ndead)
+        # dbstrls.f:319 DO I=IREC2,MAXTRE: ascending FVS index = the REVERSE of jl's dead storage (intree.f files them
+        # from MAXTRE downward), so the last-read dead record is written first (MEASURED FVSop_tiered 30194263010497:
+        # TreeIndex 1999 then 2000).
+        @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)
             sp = Int(t.species[i]); dd = t.dbh[i]; pid = Int(t.plot_id[i])
             # PtBAL (dbstrls.f IPTBAL=NINT(PTBALT)): BA of larger records at this dead tree's point. FVS's
             # PTBALT accumulates ALL records (live+dead) in descending DBH, so a dead tree's BAL includes the
