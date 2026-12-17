@@ -20,7 +20,23 @@ window.FE_READY = (async () => {
     const t = setTimeout(() => { if (sessionStorage.getItem('fe_sw')) no(new Error('the service worker did not start')); else { sessionStorage.setItem('fe_sw', '1'); location.reload(); } }, 4000);
     sw.addEventListener('controllerchange', () => { if (is()) { clearTimeout(t); ok(); } });
   });
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['icon', 'icons/icon-192.png'], ['apple-touch-icon', 'icons/icon-192.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); }      // the page can be installed as an app
   sessionStorage.removeItem('fe_sw'); document.documentElement.classList.add('fe-stream');
-  const css = document.createElement('style'); css.textContent = '.fe-stream #planpanel, .fe-stream #stSim { display: none !important; }'; document.head.appendChild(css);      // no engine here yet: nothing that would ask for one
+  const css = document.createElement('style'); css.textContent = '.fe-stream:not(.fe-engine) #planpanel, .fe-stream:not(.fe-engine) #stSim { display: none !important; }'; document.head.appendChild(css);      // (fe-engine: app.js, where the data and the site have what a run needs)
+  simulations(new URL(mine).search);
+  // what the page was made of at its first visit went past the worker: asked again through it, so that the worker keeps it for a visit without network
+  setTimeout(() => { const here = new URL('./', document.baseURI).href; for (const u of new Set([here + 'index.html', ...performance.getEntriesByType('resource').map(e => e.name).filter(n => n.startsWith(here) && /\.(js|css|png|webmanifest|json)(\?|$)/.test(n))])) fetch(u).catch(() => {}); }, 4000);
   return c;
 })();
+/* What an engine answers (a run, its progress, parameter sets, the climate of an area, the harvest rules) is answered by a background thread of the
+   page (sim_worker.js), which is started when it is first asked; every other request goes its usual way. */
+function simulations(search) {
+  const MINE = /^\/api\/(simulate|simprogress|rx_rules|landscape|pan\/\w+)$/, usual = window.fetch.bind(window), open = new Map(); let w = null, n = 0;
+  const stop = why => { for (const no of open.values()) no(new Error(why)); open.clear(); w = null; };
+  window.fetch = async (input, o = {}) => {
+    const u = new URL(typeof input === 'string' || input instanceof URL ? input : input.url, document.baseURI); if (u.origin !== location.origin || !MINE.test(u.pathname)) return usual(input, o);
+    if (u.pathname === '/api/simprogress' && !w) return new Response('{"total":0,"done":0}');
+    if (!w) { w = new Worker(new URL('stream/sim_worker.js', document.baseURI).href + search); w.onmessage = e => { const f = open.get(e.data.id); open.delete(e.data.id); if (f) f(new Response(e.data.body, { status: e.data.status, headers: { 'Content-Type': 'application/json', ...e.data.headers } })); }; w.onerror = e => stop('the simulation thread failed: ' + (e.message || 'not loaded')); }
+    return new Promise((ok, no) => { const id = ++n; open.set(id, r => r instanceof Error ? no(r) : ok(r)); w.postMessage({ id, path: u.pathname, query: u.search, body: o.body || '' }); });
+  };
+}

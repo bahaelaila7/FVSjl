@@ -1,15 +1,15 @@
 /* The service worker of the STREAMED Forest Explorer (data.json: "mode": "stream"): it answers the addresses that the server answers otherwise
    (/countystands/..., /tiles/..., /api/...) from files on a static host, read in pieces by byte range; which files there are it finds itself (stream/catalogue.js). The page is the same in both modes; with a
    server ("mode": "server") this worker is not registered. What needs an engine is not answered here: 501, with the reason. */
-importScripts('stream/zipstore.js', 'stream/tiff.js', 'stream/engine.js', 'stream/fia.js', 'stream/catalogue.js', 'stream/png.js');
+importScripts('stream/shapefile.js', 'stream/zipstore.js', 'stream/tiff.js', 'stream/engine.js', 'stream/fia.js', 'stream/catalogue.js', 'stream/png.js');
 const cfg = JSON.parse(new URL(self.location.href).searchParams.get('cfg') || '{}');       // where the bundles are (stream/register.js)
 let cat = null, fia = null; const stores = new Map(), sources = new Map();
 const storeOf = url => { if (!stores.has(url)) stores.set(url, new ZipStore(url)); return stores.get(url); };
 /* the bundles there are, read anew when a page starts (/api/meta), so that a new version shows without a change here */
-const bundles = async type => { const all = await (cat || (cat = catalogue(cfg, storeOf).catch(e => { cat = null; throw e; }))); return type ? all.filter(b => b.type === type) : all; };
+const bundles = async type => { const all = await (cat || (cat = catalogue(cfg, storeOf).catch(e => { cat = null; throw e instanceof TypeError ? new Error('the maps cannot be reached: is there a network? (' + e.message + ')') : e; }))); return type ? all.filter(b => b.type === type) : all; };
 const json = (o, status = 200) => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 const missing = what => json({ error: what }, 404);
-const needsEngine = () => json({ error: 'this version of Forest Explorer reads its maps from afar and has no simulation engine yet' }, 501);
+const needsEngine = () => json({ error: 'this version of Forest Explorer has no such engine: it runs in the browser alone' }, 501);
 
 /* the numbers the maps can be coloured by: those the raster bundles declare, in their order */
 async function getAttrs() { const out = new Map(); for (const b of await bundles('raster')) for (const a of b.attributes || []) if (!out.has(a.name)) out.set(a.name, a); return [...out.values()]; }
@@ -26,16 +26,18 @@ async function meta() {
   cat = null; const there = await bundles(); if (!there.length) return json({ error: 'no layer of Forest Explorer was found at ' + (cfg.list || 'the given addresses') + ' (is the project published, with its raw data linked?)' }, 404);
   const all = (await metas()).map(x => x.m), names = all.length && all[0].attrs ? all[0].attrs : (await getAttrs()).map(a => a.name), edge = (k, f) => f(...all.map(m => (m.bounds || m.range)[k]));
   const bounds = all.length ? { west: edge('west', Math.min), south: edge('south', Math.min), east: edge('east', Math.max), north: edge('north', Math.max) } : { west: -88.2, south: 24.2, east: -78.3, north: 35.4 };
-  return json({ default_attr: names.includes('carbon_l') ? 'carbon_l' : names.includes('balive') ? 'balive' : names[0], stand_maps: there.filter(b => b.type === 'stands').length, bounds, nplots_total: all.length ? all[0].plots || 0 : 0, sources: all, engines: [], pan: null });
+  return json({ default_attr: names.includes('carbon_l') ? 'carbon_l' : names.includes('balive') ? 'balive' : names[0], stand_maps: there.filter(b => b.type === 'stands').length, bounds, nplots_total: all.length ? all[0].plots || 0 : 0, sources: all, engines: [], fvs: false, pan: await engines(there) });
 }
-/* an area of interest: the summary of a drawn polygon (JSON), or the polygons of an uploaded GeoJSON file in longitude and latitude */
+/* the engines that run in the browser: the site says which it carries (engine/engines.json); they need the ground's data and tree tables among the bundles */
+async function engines(there) {
+  const has = t => there.some(b => b.type === t), r = await fetch(new URL('engine/engines.json', self.location.href).href, { cache: 'no-cache' }).catch(() => null); if (!r || !r.ok) return null; const list = await r.json().catch(() => []);
+  return list.length ? { available: has('place') && has('trees'), state: 'ready', engines: list, message: has('place') && has('trees') ? '' : 'Simulations are off: the data project has no file of ' + [!has('place') && 'the ground (place-….zip)', !has('trees') && 'the trees (trees-….zip)'].filter(Boolean).join(' and none of ') + '. Upload them, then update the project’s catalogue with its raw data.' } : null;
+}
+/* an area of interest: the summary of a drawn polygon (JSON), or the polygons of an uploaded file (stream/shapefile.js) */
 async function aoi(req) {
   let g, src; if ((req.headers.get('Content-Type') || '').includes('application/json')) { const b = await req.json(); g = b.geometry; src = b.source; }
   else {
-    src = req.headers.get('X-Source'); const name = req.headers.get('X-Filename') || ''; if (/\.zip$/i.test(name)) throw new Error('a zipped shapefile is not read in this version yet: save it as GeoJSON (longitude and latitude)');
-    const j = JSON.parse(await req.text()), all = (j.type === 'FeatureCollection' ? j.features.map(f => f.geometry) : j.type === 'Feature' ? [j.geometry] : [j]).filter(Boolean).flatMap(q => q.type === 'GeometryCollection' ? q.geometries : [q]);
-    const polys = all.flatMap(q => q.type === 'Polygon' ? [q.coordinates] : q.type === 'MultiPolygon' ? q.coordinates : []); if (!polys.length) throw new Error('no polygon found in the file');
-    if (polys.flat(2).some(p => Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90)) throw new Error('the file is not in longitude and latitude'); g = polys.length === 1 ? { type: 'Polygon', coordinates: polys[0] } : { type: 'MultiPolygon', coordinates: polys };
+    src = req.headers.get('X-Source'); g = await uploadPolygons(await req.arrayBuffer(), req.headers.get('X-Filename') || '');
   }
   return json(await (await pick(src)).summary(g));
 }
@@ -76,13 +78,23 @@ async function answer(req, url) {
   if (p === '/landat') { const s = await landSource(url.searchParams.get('source')), lon = parseFloat(url.searchParams.get('lon')), lat = parseFloat(url.searchParams.get('lat')); if (!s) return missing('no source with forest-land classes'); if (!(Math.abs(lon) <= 180 && Math.abs(lat) <= 90)) return json({ error: 'lon and lat are numbers' }, 400); return json(await s.landAt(lon, lat)); }
   if (p === '/api/aoi') try { return await aoi(req); } catch (e) { return json({ error: e.message }, 400); }
   if ((m = /^\/api\/fiaplots\/(options|points|locate|trajectories)$/.exec(p))) try { return await fiaPlots(m[1], req, url); } catch (e) { return json({ error: e.message }, 400); }
-  if (p.startsWith('/api/') || p.startsWith('/simimage/')) return needsEngine();
+  if (p.startsWith('/simimage/')) return (await caches.match(self.location.origin + p)) || missing('this picture is no longer kept: run the scenario again');
+  if (p.startsWith('/api/')) return needsEngine();
   return null;
 }
 const MINE = /^\/(countystands|proto|stands|api|tiles|landtiles|simimage)\/|^\/landat$/;
+/* the page's own files, the engine among them: as the site has them now, and as they were last seen where the site cannot be reached (an installed page
+   then still opens; the maps themselves need the network) */
+const FOLDER = new URL('./', self.location.href).pathname;
+async function own(req) {
+  const kept = await caches.open('fe-page'), key = new URL(req.url); key.search = '';
+  try { const r = await fetch(req); if (r.status === 200 && r.type === 'basic') await kept.put(key.href, r.clone()).catch(() => {}); return r; }
+  catch (e) { const r = await kept.match(key.href) || (req.mode === 'navigate' && await kept.match(new URL('index.html', self.location.href).href, { ignoreSearch: true })); if (r) return r; throw e; }
+}
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url); if (url.origin !== self.location.origin || !MINE.test(url.pathname)) return;
+  const url = new URL(e.request.url); if (url.origin !== self.location.origin) return;
+  if (!MINE.test(url.pathname)) { if (e.request.method === 'GET' && url.pathname.startsWith(FOLDER)) e.respondWith(own(e.request)); return; }
   e.respondWith(answer(e.request, url).then(r => r || missing('not found')).catch(err => json({ error: String(err && err.message || err) }, 502)));
 });
