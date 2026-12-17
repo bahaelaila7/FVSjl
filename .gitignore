@@ -56,3 +56,6 @@ scratchpad/
 docs/WESTERN_ROLLOUT_COMPLETE
 apps/forest-explorer/public/stands/*.geojson
 apps/forest-explorer/public/proto/
+
+# Python
+__pycache__/
