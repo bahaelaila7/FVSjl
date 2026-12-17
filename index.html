@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest Growth Explorer</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script src="stream/register.js"></script>
+<style>
+  :root{
+    --bg:#0e1512; --panel:#141d18; --panel2:#1b2620; --line:#26332b;
+    --ink:#e8f0ea; --muted:#8ba393; --accent:#4ade80; --accent2:#22c55e;
+    --warn:#f59e0b; --shadow:0 6px 24px rgba(0,0,0,.35);
+    --mono:'SF Mono',ui-monospace,'JetBrains Mono',Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans)}
+  #app{display:grid;grid-template-columns:340px 1fr;grid-template-rows:1fr auto;height:100vh}
+  aside{grid-column:1;grid-row:1}
+  main{grid-column:2;grid-row:1}
+  #planpanel{grid-column:1 / -1;grid-row:2}
+  @media(max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
+    aside{grid-column:1;grid-row:1} main{grid-column:1;grid-row:2} #planpanel{grid-column:1;grid-row:3}}
+  /* sidebar */
+  aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto}
+  header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:17px;letter-spacing:.2px}
+  header .sub{color:var(--muted);font-size:12px;margin-top:3px}
+  .grp{padding:14px 18px;border-bottom:1px solid var(--line)}
+  .grp h2{margin:0 0 10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  label.field{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  select,input[type=range]{width:100%}
+  select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+  input[type=range]{accent-color:var(--accent)}
+  .row{display:flex;gap:8px;align-items:center}
+  .chk{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink);cursor:pointer;user-select:none}
+  .chk input{accent-color:var(--accent);width:auto}
+  .btn{background:var(--accent2);color:#04150b;border:none;border-radius:8px;padding:9px 12px;font-weight:600;font-size:13px;cursor:pointer;flex:1}
+  .btn.sec{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .legend{margin-top:10px}
+  .legend .bar{height:12px;border-radius:6px;border:1px solid var(--line)}
+  .legend .ticks{display:flex;justify-content:space-between;color:var(--muted);font:11px/1.4 var(--mono);margin-top:4px}
+  /* stats */
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .card .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .card .v{font:600 18px/1.1 var(--sans);margin-top:3px}
+  .card .u{font-size:11px;color:var(--muted)}
+  .hint{color:var(--muted);font-size:12px;line-height:1.5}
+  .chartwrap{padding:8px 6px 2px}
+  .swatches{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:11px;color:var(--muted)}
+  .swatches span{display:inline-flex;align-items:center;gap:5px}
+  .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .badge{display:inline-block;font:600 10px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
+         color:var(--warn);border:1px solid var(--warn);border-radius:5px;padding:3px 6px;opacity:.9}
+  /* map */
+  main{position:relative}
+  #map{position:absolute;inset:0}
+  #status{position:absolute;left:12px;bottom:12px;background:rgba(10,16,13,.82);border:1px solid var(--line);
+          border-radius:8px;padding:7px 11px;font:12px var(--mono);color:var(--muted);pointer-events:none}
+  #drawhint{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(10,16,13,.9);
+            border:1px solid var(--accent);color:var(--ink);border-radius:8px;padding:7px 12px;font-size:12px;display:none}
+  .maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:12px}
+  /* plan panel (bottom) */
+  #planpanel{background:var(--panel);border-top:1px solid var(--line)}
+  .planL,.planR{padding:12px 16px;overflow:auto}
+  .planL{border-right:1px solid var(--line)}
+  .planhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .planhdr h2{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .planhdr .sp{flex:1}
+  .mini{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px;font-size:12px;cursor:pointer}
+  .mini:hover{border-color:var(--muted)} .mini.go{background:var(--accent2);color:#04150b;border:none;font-weight:600}
+  .mini:disabled{opacity:.5;cursor:default}
+  .num{width:52px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 6px;font-size:12px;font-family:var(--mono)}
+  .actions{display:flex;flex-direction:column;gap:8px}
+  .act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--muted);border-radius:8px;padding:8px 10px;font-size:12px}
+  .act.thin{border-left-color:var(--warn)} .act.plant{border-left-color:var(--accent)}
+  .act .tag{font-weight:700;text-transform:uppercase;font-size:10px;letter-spacing:.08em}
+  .act .tag.thin{color:var(--warn)} .act .tag.plant{color:var(--accent)}
+  .act label{color:var(--muted);font-size:11px}
+  .act select{width:auto;max-width:100%}
+  .act select,.act input{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 6px;font-size:12px}
+  .act .rm{margin-left:auto;color:var(--muted);cursor:pointer;border:none;background:none;font-size:16px;line-height:1}
+  .planR .empty{color:var(--muted);font-size:12px;padding:8px 2px}
+  /* accordions (sidebar groups and plan sections) */
+  details.acc{padding:0}
+  details.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:13px 18px;user-select:none}
+  details.acc>summary::-webkit-details-marker{display:none}
+  details.acc>summary h2{margin:0;flex:1;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  details.acc>summary::before{content:"▸";color:var(--muted);font-size:12px;transition:transform .15s}
+  details.acc[open]>summary::before{transform:rotate(90deg)}
+  details.acc>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  details.acc>.abody{padding:0 18px 14px}
+  details.acc[hidden]{display:none}
+  details.sub{border:1px solid var(--line);border-radius:8px;margin-top:10px;background:var(--panel2)}
+  details.sub>summary{cursor:pointer;padding:7px 10px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  details.sub>.abody{padding:0 10px 10px}
+  details.sub[hidden],.badge[hidden]{display:none}
+  #planpanel>details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 16px;user-select:none}
+  #planpanel>details>summary::-webkit-details-marker{display:none}
+  #planpanel>details>summary::before{content:"▸";color:var(--muted);font-size:12px}
+  #planpanel>details[open]>summary::before{content:"▾"}
+  #planpanel>details>summary h2{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  #planSub{color:var(--muted);font-size:12px}
+  #planBody{display:grid;grid-template-columns:1.5fr 1fr;border-top:1px solid var(--line);max-height:36vh}
+  #planBody.solo{grid-template-columns:1fr}
+  #planBody .planR[hidden]{display:none}
+  #engineHelp{margin:0 0 8px;font-size:12px;color:var(--muted)}
+  #engineHelp summary{cursor:pointer;display:inline-block;color:var(--accent)}
+  #engineHelp .etext{margin-top:4px;line-height:1.5;max-width:70ch}
+  .vegnote{margin-top:6px}
+</style>
+<link rel="stylesheet" href="pan.css">
+<link rel="stylesheet" href="fiatraj.css">
+<link rel="stylesheet" href="stands.css">
+</head>
+<body>
+<div id="app">
+  <aside>
+    <header>
+      <h1>🌲 Forest Growth Explorer</h1>
+      <div class="sub" id="subline">forest inventory → growth simulation</div>
+    </header>
+
+    <details class="grp acc" id="accSource" open>
+      <summary><h2>Data source &amp; display</h2></summary>
+      <div class="abody">
+      <label class="field" for="source">Data source</label>
+      <select id="source" aria-describedby="sourceHint"></select>
+      <div class="hint" id="sourceHint">The layer the map is coloured by, and what an AOI is read from. TreeMap: FIA plots imputed to pixels. AlphaEarth-anchored vegetation: micro-stands of about 1 ha that each hold a measured stand table, drawn by the similarity of their AlphaEarth vectors (Pan engines only).</div>
+      <label class="field" for="standVeg">Vegetation of the area of interest</label>
+      <select id="standVeg" aria-describedby="vegHint">
+        <option value="auto">Automatic — from the data source above</option>
+        <option value="stands-gen">Stands use their generative prototype cohorts (Baker County prototype; Pan engines)</option>
+      </select>
+      <div class="hint vegnote" id="vegHint">Automatic: every polygon of the area of interest takes its vegetation from the <b>data source</b>. A delineated stand that carries vegetation of that same source (a county's stand under the AlphaEarth-anchored map: its own stand table) uses its own; any other polygon — drawn, uploaded, or a stand under another source — is read from the source where it lies on it (TreeMap pixels, or the map's micro-stands). Patches alone are simulated as one area (a pixel map); with a stand among them every polygon is simulated on its own.</div>
+      <div class="hint" style="margin-top:6px">Simulation engine and parameter set: see the plan panel below.</div>
+      <details class="sub" id="dispSub"><summary>Display attribute &amp; basemap</summary><div class="abody">
+      <label class="chk"><input type="checkbox" id="showAttr"> Color whole map by attribute</label>
+      <div class="hint" style="margin:-4px 0 8px">Off by default — the map draws only the basemap so it loads fast. AOI stats are always computed when you select an area.</div>
+      <select id="attr"></select>
+      <label class="chk" id="bareRow" hidden><input type="checkbox" id="showBare"> <i id="bareKey" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#f57c00;vertical-align:baseline"></i> Bare forest land (cleared in the last years, not converted)</label>
+      <div class="hint" id="bareHint" hidden style="margin:-4px 0 8px"></div>
+      <label class="chk" id="convRow" hidden><input type="checkbox" id="showConv"> <i id="convKey" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#9e9e9e;vertical-align:baseline"></i> Converted ground (was forest, now farm or developed: not forest land)</label>
+      <div class="hint" id="convHint" hidden style="margin:-4px 0 8px"></div>
+      <label class="field">Basemap</label>
+      <select id="basemap">
+        <option value="satellite">Satellite (Esri)</option>
+        <option value="topo">Topographic (USGS)</option>
+        <option value="terrain">Shaded relief (Esri)</option>
+        <option value="osm">Streets (OSM)</option>
+      </select>
+      <label class="field">Layer opacity <span id="opv">85%</span></label>
+      <input type="range" id="op" min="0" max="100" value="85">
+      <div class="legend">
+        <div class="bar" id="legbar"></div>
+        <div class="ticks"><span id="legLo">0</span><span id="legLabel"></span><span id="legHi">1</span></div>
+      </div>
+      </div></details>
+      </div>
+    </details>
+
+    <details class="grp acc" id="accAoi" open>
+      <summary><h2>Area of interest <span class="badge" id="patchBadge" hidden></span></h2></summary>
+      <div class="abody">
+      <div id="aoiTools">
+      <div class="row">
+        <button class="btn" id="draw">+ Add patch</button>
+        <button class="btn sec" id="upload">Upload…</button>
+        <input type="file" id="file" accept=".geojson,.json,.zip" hidden>
+      </div>
+      </div>
+      <div id="standTools" style="margin-top:8px">
+        <div class="row">
+          <button class="btn sec" id="stSelPoly" title="Draw a polygon; every stand of the stands layer shown whose centroid lies inside it is added to the area of interest">Select stands in polygon</button>
+          <button class="btn sec" id="stSelClear" title="Take every stand out of the area of interest; drawn and uploaded patches stay">Remove stands</button>
+        </div>
+        <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px;cursor:pointer"><input type="checkbox" id="stClickSel"> Click adds stands (without it: Shift-click, or Ctrl / ⌘-click, on a stand of the stands layer)</label>
+        <div class="hint" style="margin-top:4px"><b id="stSelCount">0 stands selected</b></div>
+      </div>
+      <div id="patchList" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sec" id="zoomAoi" disabled title="Move and zoom the map so that every polygon of the area of interest is in view, centred (a click on a row of the list goes to that polygon alone)">⤢ Zoom to</button>
+        <button class="btn sec" id="download" disabled title="Add a patch first">↓ GeoJSON</button>
+        <button class="btn sec" id="clear">Clear all</button>
+      </div>
+      <div class="hint" id="aoihint" style="margin-top:10px">
+        Build the area of interest from <b>patches</b> — draw each (click vertices, double-click to finish) or upload a <b>GeoJSON</b> / <b>zipped shapefile</b> — and from
+        <b>delineated stands</b> (the stands layer under Layers), in any mix. They need not be contiguous. The <b>data source</b> gives every polygon its vegetation; changing it keeps the polygons.
+      </div>
+      </div>
+    </details>
+
+    <details class="grp acc" id="accLayers">
+      <summary><h2>Layers: FIA plots, stands</h2></summary>
+      <div class="abody" id="layersBody" style="padding:0">
+    <details class="grp fia" id="fiaGrp">
+      <summary>
+        <h2>FIA plots — tree trajectories</h2>
+        <label class="fswitch" id="fiaSwitch" title="Show FIA plot coordinates as dots; click a dot for its tree trajectories. Public FIA coordinates are fuzzed."><input type="checkbox" id="fiaOn" role="switch" aria-label="Show FIA plots layer"><span></span></label>
+      </summary>
+      <div class="fbody">
+        <div class="hint">Dots mark FIA plots (mean coordinates over visits; <b>public FIA coordinates are fuzzed</b>). Click a dot to chart the per-tree trajectories of that plot. Filters below also filter the dots; chart options apply to the open chart.</div>
+
+        <h3>Go to plot</h3>
+        <div class="row" style="gap:6px"><input type="text" id="fiaGoto" placeholder="e.g. 13_1_1_23" autocomplete="off" aria-describedby="fiaGotoMsg" style="flex:1"><button class="btn sec" id="fiaGoBtn" type="button">Go</button></div>
+        <div class="hint" id="fiaGotoMsg" role="status" aria-live="polite">Plot key STATECD_UNITCD_COUNTYCD_PLOT: pans the map there and opens its charts.</div>
+
+        <h3>Sources (one chart each)</h3>
+        <div class="fsrc" title="Clicking a plot opens one chart per switched-on source, side by side, with the same trees on the same axes. Dots, filter values and axes come from the first switched-on source. NIMIWAE sources: Georgia TRAIN + VAL plots only, provisional (DECISIONS D88).">
+          <label class="chk"><input type="checkbox" id="fiaS_curated" checked> Curated (rule-based)</label>
+          <label class="chk"><input type="checkbox" id="fiaS_nimiwae" checked> NIMIWAE median</label>
+          <label class="chk"><input type="checkbox" id="fiaS_nimiwae_draw" checked> NIMIWAE one posterior draw</label>
+          <label class="chk"><input type="checkbox" id="fiaS_nimiwae_tg" checked> NIMIWAE triple-goal</label>
+        </div>
+
+        <h3>Filters</h3>
+        <label class="field" for="fiaSp">Species (type a symbol, Enter to add)</label>
+        <input type="text" id="fiaSp" list="fiaSpList" placeholder="e.g. PITA, QUAL" autocomplete="off">
+        <datalist id="fiaSpList"></datalist>
+        <div class="fchips" id="fiaChips"></div>
+        <div class="row" style="gap:6px;margin-top:6px">
+          <div style="flex:1"><label class="field" for="fiaEcoField">Ecoregion level</label><select id="fiaEcoField"></select></div>
+          <div style="flex:1.3"><label class="field" for="fiaEcoVal">Ecoregion</label><input type="text" id="fiaEcoVal" list="fiaEcoList" placeholder="(any)" autocomplete="off"><datalist id="fiaEcoList"></datalist></div>
+        </div>
+        <label class="field">Land use (STDORGCD)</label><div class="fgrp" id="fiaLand"></div>
+        <label class="field">Cut event (ever)</label><div class="fgrp" id="fiaCut"></div>
+        <label class="field">Terminal fate</label><div class="fgrp" id="fiaFate"></div>
+        <label class="field">Ownership</label><div class="fgrp" id="fiaOwn"></div>
+        <div class="row" style="gap:6px">
+          <div style="flex:1"><label class="field" for="fiaSwhw">Soft/hardwood</label><select id="fiaSwhw"></select></div>
+          <div style="flex:1"><label class="field" for="fiaCycle">Cycle</label><select id="fiaCycle"></select></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn sec" id="fiaReset" type="button">Reset filters</button></div>
+
+        <h3>Chart options</h3>
+        <div class="row" style="gap:6px">
+          <div style="flex:1"><label class="field" for="fiaX">X axis</label><select id="fiaX" class="fopt"></select></div>
+          <div style="flex:1"><label class="field" for="fiaY">Y axis</label><select id="fiaY" class="fopt"></select></div>
+        </div>
+        <div class="row" style="gap:6px">
+          <div style="flex:1"><label class="field" for="fiaColor">Colour by</label><select id="fiaColor" class="fopt"></select></div>
+          <div style="flex:1"><label class="field" for="fiaMax">Max trajectories</label><input type="number" id="fiaMax" min="1" max="5000" step="20" value="300"></div>
+        </div>
+        <label class="field" for="fiaRepr">Points</label><select id="fiaRepr" class="fopt"></select>
+        <div class="fgrid" style="margin-top:8px">
+          <label class="chk"><input type="checkbox" id="fiaImp" class="fopt" checked> Mark imputed points</label>
+          <label class="chk"><input type="checkbox" id="fiaDeriv" class="fopt"> Growth rate (Δy/Δx)</label>
+          <label class="chk"><input type="checkbox" id="fiaLogX" class="fopt"> log X</label>
+          <label class="chk"><input type="checkbox" id="fiaLogY" class="fopt"> log Y</label>
+          <label class="chk"><input type="checkbox" id="fiaFit" class="fopt"> Linear fit + R²</label>
+        </div>
+        <div class="hint" id="fiaStatus" role="status" aria-live="polite">Toggle the layer on to load the plot index.</div>
+      </div>
+    </details>
+
+      </div>
+    </details>
+
+    <details class="grp acc" id="bundleGrp">
+      <summary><h2>Session bundle &amp; samples</h2></summary>
+      <div class="abody">
+      <div class="row">
+        <button class="btn sec" id="bundleExport" title="Download AOI patches + scenarios (plans, engines, parameter YAML, climate) as one JSON file">↓ Export</button>
+        <button class="btn sec" id="bundleImport" title="Restore a bundle exported earlier">Import…</button>
+        <input type="file" id="bundleFile" accept=".json,application/json" hidden>
+      </div>
+      <label class="field" for="bundleSample">Sample bundle</label>
+      <select id="bundleSample" aria-label="Load sample bundle"><option value="">(Pan samples unavailable)</option></select>
+      <div class="hint" id="bundleMsg" style="margin-top:6px" role="status" aria-live="polite"></div>
+          </div>
+    </details>
+
+    <details class="grp acc" id="simLayerGrp" hidden open>
+      <summary><h2>Simulated layer <span class="badge" id="simLayerWhen" style="color:var(--accent);border-color:var(--accent)">now</span></h2></summary>
+      <div class="abody">
+      <label class="chk"><input type="checkbox" id="showSim" checked> Show projected layer (raster or stand colors)</label>
+      <label class="field">Metric</label>
+      <select id="simMapMetric">
+        <option value="carbon">Live carbon (t/ha)</option>
+        <option value="ba">Basal area (ft²/ac)</option>
+        <option value="volume">Standing volume (ft³/ac)</option>
+      </select>
+      <label class="field">Opacity <span id="simOpv">92%</span></label>
+      <input type="range" id="simOp" min="20" max="100" value="92">
+      <div class="legend">
+        <div class="bar" id="simLegbar"></div>
+        <div class="ticks"><span id="simLegLo">0</span><span id="simLegLabel"></span><span id="simLegHi">1</span></div>
+      </div>
+      </div>
+    </details>
+
+    <details class="grp acc" id="statsGrp" hidden open>
+      <summary><h2>AOI summary <span class="badge" id="cycleBadge">cycle 0 · current</span></h2></summary>
+      <div class="abody"><div class="cards" id="cards"></div></div>
+    </details>
+
+    <details class="grp acc" id="chartGrp" hidden open>
+      <summary><h2>Species × DBH class — live basal area</h2></summary>
+      <div class="abody">
+      <div class="chartwrap"><svg id="chart" width="100%" height="220"></svg></div>
+      <div class="swatches" id="swatches"></div>
+      </div>
+    </details>
+  </aside>
+
+  <main>
+    <div id="map"></div>
+    <div id="drawhint">Click to add vertices · double-click to finish · Esc to cancel</div>
+    <div id="status">loading…</div>
+    <div id="fiaPanel" hidden role="dialog" aria-labelledby="fiaTitle">
+      <div class="fhead"><h2 id="fiaTitle">Plot</h2><button class="mini" id="fiaClose" title="Close (Esc)">✕</button></div>
+      <div class="fscroll">
+        <div id="fiaPlotInfo"></div>
+        <div id="fiaCharts"></div>
+      </div>
+    </div>
+  </main>
+
+  <section id="planpanel">
+   <details id="planDet">
+    <summary><h2>Scenarios &amp; plan</h2><span id="planSub">select an area of interest to start</span></summary>
+    <div id="planBody" class="solo">
+    <div class="planL">
+      <div id="scenarioBar" class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <span style="color:var(--muted);font-size:11px">Scenarios</span>
+        <span id="scenarioChips" class="row" style="gap:6px;flex-wrap:wrap"></span>
+        <button class="mini" id="newScenario" title="start a new scenario (fresh plan)">+ New</button>
+        <span class="sp"></span>
+        <button class="mini" id="compareBtn" disabled title="run 2+ scenarios to compare">⇄ Compare</button>
+        <button class="mini" id="reportBtn" disabled title="run a scenario to download its report (all run scenarios are in it)">↓ Report</button>
+      </div>
+      <div class="panbar">
+        <label class="lbl" for="engine">Engine</label>
+        <select id="engine" class="mini" aria-label="Simulation engine" aria-describedby="engineHelp"></select>
+        <button class="mini" id="climateBtn" hidden title="Edit climate scenario (PnET only)">Climate…</button>
+        <span id="climateSummary" class="hint" hidden></span>
+      </div>
+      <details id="engineHelp"><summary>ⓘ About this engine</summary><div class="etext" id="engineText"></div></details>
+      <div id="panParams" class="panparams" hidden>
+        <div class="pinfo" id="panParamsInfo"></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button class="mini" id="panUpload">Upload YAML…</button>
+          <input type="file" id="panFile" accept=".yml,.yaml,.txt,text/yaml" hidden>
+          <button class="mini" id="panDefault">Use default</button>
+          <select id="panSamples" class="mini" aria-label="Sample parameter sets"></select>
+        </div>
+        <div id="panMsg" class="panmsg" role="status" aria-live="polite"></div>
+      </div>
+      <div class="planhdr">
+        <h2>Plan</h2>
+        <input id="scenName" placeholder="scenario name" title="scenario name" style="width:130px">
+        <input class="num" id="pCycles" type="number" min="1" max="40" value="10" title="cycles">
+        <span style="color:var(--muted);font-size:11px">cycles ×</span>
+        <input class="num" id="pPeriod" type="number" min="1" max="20" value="10" title="years per cycle">
+        <span style="color:var(--muted);font-size:11px">yr</span>
+        <span class="sp"></span>
+        <button class="mini" id="addThin">+ Thin / harvest</button>
+        <button class="mini" id="addPlant">+ Plant</button>
+        <button class="mini" id="addHarvest" hidden title="Pan engines: harvest prescription (selection, removal, stand ranking, replant)">+ Harvest</button>
+        <button class="mini" id="addBau" hidden title="Pan engines: business as usual. Stands are cut as the forest inventory records it: by the harvest survival model, or by prescriptions (rules by owner class that can be read and changed). Experimental.">+ Business as usual</button>
+        <button class="mini" id="savePlan">Save plan</button>
+        <button class="mini" id="loadPlan">Load plan</button>
+        <input type="file" id="planFile" accept=".json,.geojson" hidden>
+        <datalist id="splist"></datalist>
+        <button class="mini go" id="runSim" disabled>▶ Run scenario</button>
+      </div>
+      <div class="actions" id="actions"></div>
+      <div class="hint" id="planHint" style="margin-top:10px">
+        Select an AOI, then add <b>Thin/harvest</b> or <b>Plant</b> actions (or leave empty to grow only)
+        and Run. Actions apply to every plot in the AOI at their scheduled cycle.
+      </div>
+      <details class="sub" id="landscapeGrp" hidden>
+        <summary>Landscape harvest budget <span class="badge" style="color:var(--accent);border-color:var(--accent)">PPE</span></summary>
+        <div class="abody">
+        <div class="hint" style="margin-bottom:8px">
+          A landscape <b>budget</b> as part of the scenario (FVSjl): FVS-PPE picks which plots to cut each cycle, in priority
+          order, to meet a target resource flow across the whole AOI. <b>Preview</b> shows what it would cut; <b>Add as thin action</b>
+          puts the same budget into the plan (a Thin action with &ldquo;PPE budget picks stands&rdquo;), so it runs with the scenario.
+        </div>
+        <label class="field" for="lsTarget">Target resource flow (per cycle)</label>
+        <input id="lsTarget" value="1000" title="e.g. a basal-area flow target, or an expression">
+        <div class="row" style="gap:6px;margin-top:6px">
+          <div style="flex:1"><label class="field" for="lsPriority">Priority</label>
+            <select id="lsPriority"><option value="BBA">Basal area (BBA)</option><option value="AGE">Stand age (AGE)</option></select></div>
+          <div style="flex:1"><label class="field" for="lsCredit">Credit toward target</label>
+            <select id="lsCredit" title="what a plot contributes to the target"><option value="SELECTED * BBA">Harvested BA (cut plots only)</option><option value="BBA">Standing BA (whole landscape)</option></select></div>
+        </div>
+        <div class="row" style="gap:6px;margin-top:6px">
+          <div style="flex:1"><label class="field" for="lsYear">Start year</label><input class="num" id="lsYear" type="number" value="2020" style="width:100%"></div>
+          <div style="flex:1"><label class="field" for="lsCycles">Cycles</label><input class="num" id="lsCycles" type="number" min="1" max="20" value="3" style="width:100%"></div>
+          <div style="flex:1"><label class="field" for="lsPeriod">Period</label><input class="num" id="lsPeriod" type="number" min="1" max="20" value="10" style="width:100%"></div>
+        </div>
+        <div class="row" style="gap:6px;margin-top:8px">
+          <button class="mini go" id="runLandscape" style="flex:1">▶ Preview landscape budget</button>
+          <button class="mini" id="lsAddThin" style="flex:1" title="Add a Thin action scheduled by this budget">＋ Add as thin action</button>
+        </div>
+        <div id="lsInfo" class="hint" style="margin-top:8px;font-family:var(--mono);font-size:11px"></div>
+        <div id="lsResult" style="margin-top:6px"></div>
+        </div>
+      </details>
+      <div id="simWarn" class="simwarn" hidden></div>
+      <div id="bauBox" class="baubox" hidden></div>
+      <div id="simprog" style="display:none;margin-top:10px">
+        <div style="height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;overflow:hidden">
+          <div id="simprogbar" style="height:100%;width:0;background:var(--accent2);transition:width .25s"></div>
+        </div>
+        <div id="simprogtxt" class="hint" style="margin-top:5px;font-family:var(--mono);font-size:11px"></div>
+      </div>
+    </div>
+    <div class="planR" id="planR" hidden>
+      <div class="planhdr"><h2>Projection</h2><span class="sp"></span>
+        <select id="simMetric" class="mini">
+          <option value="carbon_total">Total carbon (t)</option>
+          <option value="carbon_live_ag">Live aboveground carbon (t)</option>
+          <option value="volume">Standing volume (ft³)</option>
+          <option value="ba_ac">Basal area (ft²/ac)</option>
+          <option value="removed_volume">Removed volume (ft³)</option>
+        </select>
+      </div>
+      <svg id="simChart" width="100%" height="150"></svg>
+      <div class="empty" id="simEmpty">Run a simulation to project the AOI forward per cycle.</div>
+      <div id="timerow" class="row" style="margin-top:8px;display:none">
+        <button class="mini" id="simPlay" title="play">▶</button>
+        <input type="range" id="simSlider" min="0" max="10" value="0" step="1" style="flex:1">
+        <span id="simTime" style="font:12px var(--mono);color:var(--muted);min-width:96px;text-align:right">now</span>
+      </div>
+    </div>
+      </div>
+   </details>
+  </section>
+</div>
+
+<div id="compareModal" style="position:fixed;inset:0;z-index:50;background:rgba(6,12,9,.72);display:none;align-items:center;justify-content:center;padding:24px">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;max-width:960px;width:100%;max-height:90vh;overflow:auto;padding:20px">
+    <div class="row" style="align-items:center">
+      <h2 style="margin:0">Scenario comparison</h2>
+      <span style="color:var(--muted);font-size:12px;margin-left:8px" id="cmpSub"></span>
+      <span class="sp"></span>
+      <button class="mini" id="cmpDownload">↓ Report</button>
+      <button class="mini" id="cmpClose">✕ Close</button>
+    </div>
+    <div id="cmpBody" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<script>if(/[?&]mock=1\b/.test(location.search)) document.write('<script src="mock_pan.js"><\/script>');</script>
+<script src="charts.js"></script>
+<script src="rx.js"></script>
+<script src="pan.js"></script>
+<script src="climate.js"></script>
+<script src="bundle.js"></script>
+<script src="fiatraj.js"></script>
+<script src="stands.js"></script>
+<script src="maptools.js"></script>
+<script src="proto.js"></script>
+<script src="report.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
