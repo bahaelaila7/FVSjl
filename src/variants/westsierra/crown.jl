@@ -113,13 +113,9 @@ const WS_DUB_BCR9 = Float32[-0.000053, 0.000022, 0.000022, 0.000022, 0.000022, 0
 const WS_DUB_BCR10 = Float32[0.014098, -0.013115, -0.013115, -0.013115, -0.013115, -0.013115, -0.013115, 0.014098, 0.0, 0.0, 0.014098, 0.0, -0.013115, 0.0, 0.0, 0.0, 0.0, 0.014098, 0.0, 0.0, 0.0, -0.013115, -0.013115, 0.014098, 0.0, 0.0, 0.0, 0.014098, 0.014098, 0.014098, 0.014098, 0.014098, 0.014098, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.014098, 0.0, 0.014098, 0.014098]
 const WS_DUB_CRSD = Float32[0.5, 0.6957, 0.6957, 0.15, 0.9310, 0.6957, 0.6957, 0.4942, 2.0426, 2.0426, 0.5, 2.0426, 0.6957, 2.0426, 2.0426, 2.0426, 2.0426, 0.4942, 2.0426, 2.0426, 2.0426, 0.6957, 0.15, 0.5, 2.0426, 2.0426, 2.0426, 0.6124, 0.6124, 0.6124, 0.6124, 0.6124, 0.6124, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.6124, 0.5, 0.5, 0.6124]
 
-# ws/crown.f QMDPLT: point QMD from PTBAA/PTPA, 1.0 when the point has no trees, floored at 1.
-function _ws_qmdplt(dens, pt::Int)::Float32
-    baplt = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
-    tpaplt = (1 <= pt <= length(dens.point_tpa)) ? dens.point_tpa[pt] : 0f0
-    q = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-    return q <= 1f0 ? 1f0 : q
-end
+# ws/crown.f:301-313 QMDPLT: point QMD from PTBAA/PTPA (shared point_qmdplt; PTBAA per crown_ptbaa — at LSTART the
+# CRATET dead-inclusive current-DBH PTBAL).
+_ws_qmdplt(s::StandState, dens, pt::Int; lstart::Bool = false)::Float32 = point_qmdplt(crown_ptbaa(s; lstart = lstart), dens, pt)
 
 """
     ws_dubscr(rng, sp, d, h, prd, qmdplt, ba, tpccf, avh, rmai) -> CR fraction
@@ -205,7 +201,7 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
             else                                           # ws/crown.f:469-473 CASE DEFAULT → DUBSCR
                 pt_i = Int(t.plot_id[i])
                 tpccf = (1 <= pt_i <= length(dens.point_ccf)) ? dens.point_ccf[pt_i] : 0f0
-                cr = ws_dubscr(s.rng, sp, d, h, prdf(pt_i), _ws_qmdplt(dens, pt_i),
+                cr = ws_dubscr(s.rng, sp, d, h, prdf(pt_i), _ws_qmdplt(s, dens, pt_i; lstart = true),
                                p.basal_area, tpccf, p.avg_height, p.mai_adj)
                 icri = trunc(Int, cr * 100f0 + 0.5f0)
                 inband && (icri = trunc(Int, Float32(icri) * cmult))   # DUBSCR band scaling
@@ -273,7 +269,7 @@ function _ws_dead_crown_dub!(s::StandState, p, dens, prdf)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
-        icri_round(ws_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prdf(pt), _ws_qmdplt(dens, pt),
+        icri_round(ws_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prdf(pt), _ws_qmdplt(s, dens, pt; lstart = true),
                   p.basal_area, tpccf, p.avg_height, p.mai_adj))
     end
     return s

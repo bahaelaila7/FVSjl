@@ -283,22 +283,40 @@ function crown_isort(s::StandState; lstart::Bool = false)
 end
 
 """
-    point_crown_inputs(s) -> (prd, qmdplt, tpccf)
+    crown_ptbaa(s; lstart=false) -> Vector{Float32}
+
+PTBAA as crown.f reads it (`BAPLT = PTBAA(ITRE(I))`, every variant with the 2021 RW/GS point terms). PTBAA is set
+ONLY by PTBAL (vbase/ptbal.f:144-153), which dense.f:280 calls after the SECOND, current-DBH pass: WK5 = DBH·DBH·PROB
+over live + every inventory-dead record at its read DBH. At LSTART that is CRATET's dead-inclusive DENSE ⇒
+`calib.cratet_ptbaa` (set by `crown_init_lstart_dead_inclusive!`), NOT `density.point_ba` (jl's backdated pass, with
+the HISTORY 8/9 dead at DBH 0). PTPA (dense.f:142/208) is accumulated only in the first (backdated) pass ⇒
+`density.point_tpa` either way. MEASURED NC 449515583489998 (0.1" seedlings under big standing-dead DF): live RW DUBSCR
+QMDPLT 1.9174 vs jl 1.0 ⇒ ICR 37 vs 38 ⇒ RW HTG/DG drift from 2026, MCuFt 497 vs 528 by 2041.
+"""
+crown_ptbaa(s::StandState; lstart::Bool = false) =
+    (lstart && !isempty(s.calib.cratet_ptbaa)) ? s.calib.cratet_ptbaa : s.density.point_ba
+
+"""Point QMD of crown.f: sqrt((PTBAA/PTPA)/0.005454), 1 when the point has no trees, floored at 1."""
+@inline function point_qmdplt(ptbaa::AbstractVector{Float32}, dens, pt::Integer)::Float32
+    baplt = (1 <= pt <= length(ptbaa)) ? ptbaa[pt] : 0f0
+    tpaplt = (1 <= pt <= length(dens.point_tpa)) ? dens.point_tpa[pt] : 0f0
+    q = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
+    return q <= 1f0 ? 1f0 : q
+end
+
+"""
+    point_crown_inputs(s; lstart=false) -> (prd, qmdplt, tpccf)
 
 The per-inventory-point inputs crown.f computes for DUBSCR (2021 edits, identical in every variant): PRD = ZRD/XMAXPT
 (SDICAL + SDICLS Zeide, live trees, 0 when XMAXPT≤0), QMDPLT = sqrt((PTBAA/PTPA)/0.005454) floored at 1 (1 when the
-point has no trees), TPCCF = PCCF(ITRE). Returned as closures over the point index.
+point has no trees; PTBAA per `crown_ptbaa`), TPCCF = PCCF(ITRE). Returned as closures over the point index.
 """
-function point_crown_inputs(s::StandState)
+function point_crown_inputs(s::StandState; lstart::Bool = false)
     xmaxpt, zrd, _ = point_zeide!(s)
     dens = s.density
+    ptbaa = crown_ptbaa(s; lstart = lstart)
     prd(pt) = (1 <= pt <= length(xmaxpt) && xmaxpt[pt] > 0f0) ? zrd[pt] / xmaxpt[pt] : 0f0
-    function qmdplt(pt)
-        baplt = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
-        tpaplt = (1 <= pt <= length(dens.point_tpa)) ? dens.point_tpa[pt] : 0f0
-        q = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-        q <= 1f0 ? 1f0 : q
-    end
+    qmdplt(pt) = point_qmdplt(ptbaa, dens, pt)
     tpccf(pt) = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
     return prd, qmdplt, tpccf
 end

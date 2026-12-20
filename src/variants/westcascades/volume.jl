@@ -281,7 +281,7 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
                             topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call]
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
-    (d < 1f0 || h <= 5f0) && return (0f0, 0f0, 0f0)
+    (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)              # profile.f:117 HTTOT.LT.5 (strict: H = 5.0 IS computed)
     spec = voleq[8:10]
     jsp = (spec == "202" || spec == "205" || spec == "204") ? 3 : spec == "263" ? 4 : spec == "242" ? 5 : 0
     jsp == 0 && return (0f0, 0f0, 0f0)
