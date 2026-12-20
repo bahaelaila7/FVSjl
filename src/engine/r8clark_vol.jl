@@ -4,10 +4,16 @@
 #   r8prep.f  — coefficient lookup / DIB preparation
 #   r9clark.f — cubic volume and board-feet computation
 #   r9logs.f  — log segmentation
-#   mrules.f  — R8 merchantability defaults (MAXLEN=8, TRIM=0.5, etc.)
+#   mrules.f  — R8 merchantability defaults (MAXLEN=8, TRIM=0.3, etc.)
 #
 # Entry point: R8CLARK_VOL(voleq, dbhOb, htTot, ispc) → vol[15]
 # Used by NATCRS in fvsvol.jl when VEQNNC matches "8{d}1CLKE{sss}".
+
+# R8 CLK/NVB MRULES log trim (NVEL mrules.f:360-364, REGN 8 branch). Upstream NVEL 8ab71d4 (vollib 20261210, the
+# commit FVS 5fa2d247 pins) changed TRIM 0.5 → 0.3 "to make it same as R9 trim".
+# One constant for every R8 consumer: the merch-length zeroing (MERCHL+STUMP+TRIM, r9clark.f:260/320), the
+# R9LOGS sawlog bucking (Scribner / Intl ¼" / per-log ECON arrays) and fvsvol.f's HT2TD gate (volume.jl).
+const _R8_MRULES_TRIM = 0.3f0
 
 # ---------------------------------------------------------------------------
 # Scribner Decimal C board-foot table (scrbnr[120]) from r9clark.f
@@ -382,7 +388,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     maxLen = 8.0f0
     minLen = 2.0f0
     merchL = prod == "08" ? 12.0f0 : 8.0f0   # min merch length (mrules.f 344-345)
-    trim   = 0.5f0
+    trim   = _R8_MRULES_TRIM                 # mrules.f:362 (NVEL 8ab71d4 vollib 20261210: 0.5 → 0.3, "same as R9 trim")
     sawDib = mTopp > 0 ? mTopp : (spec < 300 ? 7.0f0 : 9.0f0)
     plpDib = mTopS > 0 ? mTopS : 4.0f0
 
