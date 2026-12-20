@@ -7,7 +7,7 @@
 #                the new NVEL objects.
 module Upstream1220Test
 using FVSjl, Test
-include(joinpath(@__DIR__, "..", "harness", "tiered", "tiered_runner.jl"))
+include(joinpath(@__DIR__, "..", "harness", "kwcov_ffe", "runner.jl"))   # run_kcase (+ tiered_runner: run_case, compare_case)
 
 const _U_FX = joinpath(@__DIR__, "..", "fixtures", "upstream_1220")
 
@@ -88,6 +88,19 @@ end
         @testset "$stem — $what" begin
             @test length(J) == length(L)
             @test J == L
+        end
+    end
+end
+
+@testset "upstream 1220: ON FFE keyword cases vs new-oracle metric tables" begin
+    # The ON metric PotFire/BurnReport tables are new in 5315d09e, so ON potential fire is checked against an oracle for the first time:
+    # FUELMODL and FIRECALC 1/2 select fuel models as in every variant (fmcfmd2.f), CANCALC field 2 is metres (metric fmin.f:2009).
+    for stem in ("on_21769405010661_ffe_cancalc", "on_21769405010661_ffe_fuelmodl", "on_21769405010661_ffe_firecalc",
+                 "on_21769405010661_ffe_firecalc_ml")
+        ms, crashed, err = run_kcase(joinpath(_U_FX, "kwcov_on"), "on", stem)
+        @testset "$stem" begin
+            isempty(ms) || foreach(m -> println("  ", key_str(m), "  gold=", m.gold, "  got=", m.got), ms[1:min(end, 8)])
+            @test isempty(ms)
         end
     end
 end
