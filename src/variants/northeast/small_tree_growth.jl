@@ -47,7 +47,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
         dgmx = NE_REGENT_DGMAX * scale
         # CON = RHCON·exp(HCOR) (regent.f:147); RHCON=1 default, =RCOR2 when LRCOR2 on (regent.f:624-626).
         rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
-        con = rhcon * exp(c.htg_cor_small[sp])
+        con = rhcon * fexp(c.htg_cor_small[sp])          # regent.f:147 CON=RHCON*EXP(HCOR) → glibc expf (Julia exp is 1 ULP off: HCOR 3D3E0D0C ⇒ 3F86143B vs live 3F86143C)
         xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
         xrdgro = active_multiplier(s.control, :regd, sp, cur_year)
         for k3 in i1:i2

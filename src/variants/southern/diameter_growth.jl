@@ -527,6 +527,10 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # BC V2 small-tree HCOR calibration reads the BACKDATED stand (regent.f REGCAL): capture BA/RELDEN/PCT here.
     _bc_cal && (_bc_bd_ba = s.plot.basal_area; _bc_bd_relden = s.plot.relative_density;
                 _bc_bd_pct = Float32[t.crown_ratio[i] for i in 1:t.n])
+    # CS REGCAL (cs/regent.f:450 BAL=(1-PCT/100)*BA) reads the PCT this same cratet.f:170 LBKDEN DENSE left (pass-1 PCTILE;
+    # nothing re-percentiles before cratet.f:576 REGENT) — the faithful pctile above (IMC=9 dead zeroed by dense.f:86,
+    # IND=IND1;RDPSRT(.FALSE.) ties, PCT=cum/(TOT/100)). Snapshot it for the CS HCOR block below.
+    _cs_bd_pct = s.variant isa CentralStates ? Float32[t.crown_ratio[i] for i in 1:t.n] : Float32[]
     if _fintr != 1f0                          # restore TRUE dead TPA (the FINT/FINTM inflation was calibration-
         @inbounds for (k, j) in enumerate((_livec + 1):(_livec + t.ndead)); t.tpa[j] = _saved_dead_tpa[k]; end
     end                                       # only — covers both density passes AND the PCTILE percentile)
@@ -827,10 +831,10 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 snp += p; snx += edh * p; sny += term * p; nh += 1
             end
             nh < ncalht && continue
-            cornew = sny / snx                              # (ΣHTG·P)/(ΣEDH·P)
+            cornew = (sny / snp) / (snx / snp)              # sn/regent.f:495-500 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
 
@@ -889,22 +893,6 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         end
         tpc > 0f0 ? sqrt(sd2c / tpc) : 0f0
     end
-    # The regent HCOR calibration reads the BACKDATED-stand PCT for BALMOD's BAL. It uses the CRATET DENSE
-    # percentile, which INCLUDES ALL recently-dead records incl. history-8 (dense.f keeps WK3=dbh; only IMC=9 is
-    # zeroed) — UNLIKE the dgf percentile above (which zeroes history-8). So recompute the percentile here over
-    # live + ALL dead (backdated dbh), total incl. the history-8 tree, matching CRATET's 177.5 BA basis exactly.
-    bd_pct_hcor = zeros(Float32, t.n)
-    let nlive2 = t.n, ntot = t.n + t.ndead
-        rankd = Float32[i <= nlive2 ? saved_dbh[i] : t.dbh[i] for i in 1:ntot]   # current-dbh rank order
-        wk5h  = Float32[t.dbh[i]^2 * t.tpa[i] for i in 1:ntot]                    # backdated BA, ALL dead incl hist-8
-        ordh = sortperm(rankd; rev = true); toth = sum(wk5h); cumh = 0f0
-        if toth > 0f0
-            @inbounds for k in ntot:-1:1
-                ii = ordh[k]; cumh += wk5h[ii]
-                ii <= nlive2 && (bd_pct_hcor[ii] = cumh / toth * 100f0)
-            end
-        end
-    end
     # restore current diameters + current-stand density (the backdating was local)
     @inbounds for i in 1:t.n; t.dbh[i] = saved_dbh[i]; end
     # CS/LS REGCAL BALMOD BA = the CRATET DENSE's backdated BA over IND1 incl. the cycle-0 dead, IMC=9 (HISTORY 8-9) at D=0
@@ -928,7 +916,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; i1 == 0 && continue
             i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; nh = 0
+            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
                 t.dbh[i] >= 5f0 && continue                       # large trees excluded
@@ -952,15 +940,16 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
                 htgr = max(htgr * gmod, 0.1f0)
                 edh = max(htgr, 0.1f0)                            # ·RHCON=1
+                snp += t.tpa[i]                                   # SNP=SNP+P
                 snx += edh * t.tpa[i]
                 sny += t.ht_growth[i] * scale3 * t.tpa[i]        # TERM = HTG·SCALE3
                 nh += 1
             end
             nh < 5 && continue                                    # NCALHT
-            cornew = sny / snx
+            cornew = (sny / snp) / (snx / snp)                    # ne/regent.f:533-538 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
     # CS small-tree HCOR height calibration (cs/regent.f:422-540) — same structure as NE (D22) but cs_htcalc +
@@ -972,7 +961,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; i1 == 0 && continue
             i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; nh = 0
+            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
                 t.dbh[i] >= 5f0 && continue
@@ -981,21 +970,25 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 t.ht_growth[i] < 0.001f0 && continue
                 aget = cs_htcalc_age(sp, si, t.height[i])            # HTCALC age/incr on CURRENT height
                 htgr = cs_htcalc_incr(sp, si, aget)
-                bal = (1f0 - bd_pct_hcor[i] / 100f0) * ba            # BAL = (1−PCT/100)·BA (regent.f:450); BACKDATED PCT
+                # BAL = (1−PCT/100)·BA (regent.f:450) with the BACKDATED PCT of the cratet.f:170 DENSE. Was a separate
+                # re-percentile that kept the IMC=9 (FIA HISTORY 8) dead at full dbh (dense.f:86 zeroes it): CS
+                # 1822394254290487 OH PCT 18.41 vs live 15.2 ⇒ HCOR −0.4744 vs −0.4723 ⇒ small-tree HTG −0.14% from cycle 1.
+                bal = (1f0 - _cs_bd_pct[i] / 100f0) * ba
                 gmod = cs_balmod(cb1[sp], cb2[sp], cb3[sp], bal, ba, t.dbh[i])
                 relht = avh > 0f0 ? min(t.height[i] / avh, 1f0) : 0f0
                 gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
                 htgr = max(htgr * gmod, 0.1f0)
                 edh = max(htgr, 0.1f0)
+                snp += t.tpa[i]                                   # SNP=SNP+P
                 snx += edh * t.tpa[i]
                 sny += t.ht_growth[i] * scale3 * t.tpa[i]
                 nh += 1
             end
             nh < 5 && continue
-            cornew = sny / snx
+            cornew = (sny / snp) / (snx / snp)                    # cs/regent.f:535-540 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
     # LS small-tree HCOR height calibration (ls/regent.f:419-560) — same structure as CS (D22) but the LS
@@ -1029,7 +1022,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; i1 == 0 && continue
             i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; nh = 0
+            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
                 t.dbh[i] >= 5f0 && continue                       # large trees excluded (regent.f:454, pre-HTCALC ⇒ no carry)
@@ -1048,15 +1041,16 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 htgr_carry = htgr                                 # FVS keeps HTGR for the next tree (the stale carry)
                 t.ht_growth[i] < 0.001f0 && continue              # no measured HTG (regent.f:503, AFTER HTGR ⇒ carry already set)
                 edh = htgr                                        # EDH = max(HTGR·RHCON,0.1) = htgr (regent.f:500-501)
+                snp += t.tpa[i]                                   # SNP=SNP+P
                 snx += edh * t.tpa[i]
                 sny += t.ht_growth[i] * scale3 * t.tpa[i]        # TERM = HTG·SCALE3
                 nh += 1
             end
             nh < 5 && continue                                    # NCALHT
-            cornew = sny / snx
+            cornew = (sny / snp) / (snx / snp)                    # ls/regent.f:537-542 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
     # CR small-tree REGENT height calibration (cr/regent.f REGCAL:445-606). EDH = POTHTG·PCTRED·VIGOR·RHCON

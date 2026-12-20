@@ -320,7 +320,8 @@ function _r9_bucked_bf(st::_R9State, sawHt::Float32, stump::Float32,
     bf = 0f0; ht = stump
     for i in 1:tlogs
         len = logLen[i]
-        ht += trim + len                        # top (small end) of log i
+        ht = ht + trim + len                    # R9LOGDIB r9logs.f:334 HT=HT+TRIM+LOGLEN(I) = (HT+TRIM)+LOGLEN: Fortran
+                                                # is LEFT-assoc; `ht += trim+len` rounds trim+len first (Float32 0.3 ⇒ 1-ULP top heights)
         idib = trunc(Int, _r9_dib(st, ht) + 0.499f0)   # r9logdib: LOGDIA = INT(DIB+0.499)
         bf += logfn(len, idib)
     end

@@ -497,7 +497,7 @@ function _r8_intlqtr_bf(R, C, E, P, B, A, totHt, dbhIb, dib17,
     bf = 0f0; ht = stump
     for i in 1:tlogs
         len = logLen[i]
-        ht += trim + len                                            # top (small end) of log i
+        ht = ht + trim + len                                        # R9LOGDIB r9logs.f:334 HT=HT+TRIM+LOGLEN(I) = (HT+TRIM)+LOGLEN, left-assoc
         idib = trunc(Int, _r9dib_clark(R,C,E,P,B,A, totHt,dbhIb,dib17, ht) + 0.499f0)  # r9logdib INT(DIB+0.499)
         bf += _r9_intl_log(len, idib)
     end
@@ -615,7 +615,7 @@ function _r8_scribner_bf_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
     nologs = 0
     if plpHt > 0f0 && plpHt > sawHt
         sawTop = stump
-        for i in 1:nologp; sawTop += logLen[i] + trim; end
+        for i in 1:nologp; sawTop = sawTop + logLen[i] + trim; end   # r9logs.f:73 SAWHT=SAWHT+LOGLEN(I)+TRIM (left-assoc)
         lmerchp = plpHt - sawTop
         nologs = trunc(Int, lmerchp / (maxLen + trim))
         leftovp = lmerchp - (maxLen + trim) * nologs - trim
@@ -674,7 +674,7 @@ function _r8_cuft_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
     nologs = 0
     if plpHt > 0f0 && plpHt > sawHt
         sawTop = stump
-        for i in 1:nologp; sawTop += logLen[i] + trim; end
+        for i in 1:nologp; sawTop = sawTop + logLen[i] + trim; end   # r9logs.f:73 SAWHT=SAWHT+LOGLEN(I)+TRIM (left-assoc)
         lmerchp = plpHt - sawTop
         nologs = trunc(Int, lmerchp / (maxLen + trim))
         leftovp = lmerchp - (maxLen + trim) * nologs - trim
@@ -702,7 +702,7 @@ function _r8_cuft_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
     ht = stump
     for i in 1:tlogs
         len = logLen[i]
-        ht += trim + len                                                    # R9LOGDIB:33 HT=HT+TRIM+LOGLEN(I)
+        ht = ht + trim + len                                                # R9LOGDIB r9logs.f:334 HT=HT+TRIM+LOGLEN(I) = (HT+TRIM)+LOGLEN
         dib_top = _r9dib_clark(R,C,E,P,B,A, totHt,dbhIb,dib17, ht)           # LOGDIA(I+1,2)
         if len > 0f0
             sm[i] = 0.00272708f0 * (dib_bot^2 + dib_top^2) * len            # R9LGCFT:392
