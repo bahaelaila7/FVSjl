@@ -572,14 +572,13 @@ function _init_merch_defaults!(s::StandState)
         # BFTOPD=SCFTOPD=5.0 and 7 for every species. WC's species CSV carries no merch columns.
         blm = (s.variant isa WestCascades && 7 <= Int(s.plot.forest_idx) <= 10) ||      # wc/sitset.f CASE(7,8,9,10)
               (s.variant isa PacificNorthwest && 4 <= Int(s.plot.forest_idx) <= 6)     # pn/sitset.f:189 CASE(4,5,6)
-        pn = s.variant isa PacificNorthwest
         @inbounds for j in 1:length(c.sp_dbh_min)
             dm = (j == 11 && !blm) ? 6.0f0 : 7.0f0
             td = blm ? 5.0f0 : 4.5f0
             c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = td; c.sp_stump_ht[j] = 1.0f0
-            # pn/sitset.f:200-207 has no LP (sp 11) SCFMIND special — SCFMIND=7 for every species (wc/sitset.f:206
-            # does set LP to 6). Measured: live PN FVS_InvReference LP CFSawMinDBH 7.
-            c.sp_scf_dbhmin[j] = pn ? 7.0f0 : dm; c.sp_scf_topd[j] = td; c.sp_scf_stump[j] = 1.0f0
+            # pn/sitset.f:202 (FVS abe179c7) now gives LP (sp 11) SCFMIND=6 like wc/sitset.f:206; before it, PN had
+            # SCFMIND=7 for every species. New-oracle FVS_InvReference LP CFSawMinDBH 7.0 → 6.0 (.fvsup golden_all).
+            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = td; c.sp_scf_stump[j] = 1.0f0
             c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = td; c.sp_bf_stump[j] = 1.0f0
         end
         c.merch_init = true
