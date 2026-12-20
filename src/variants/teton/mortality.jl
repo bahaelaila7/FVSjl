@@ -62,7 +62,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            temsum <= 0f0 && (adjust = 1f0; break)
+            temsum == 0f0 && (adjust = 1f0; break)            # TEMKIL/0 = the oracle's SIGFPE path; TEMSUM<0 (PASS1<0 ⇒ NPASS≤0) divides as FVS does
             adjust = temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
@@ -88,7 +88,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
             end
             killed[i] += temwk2[i]
         end
-        (short > 0f0 && pass1 > 0f0) || break
+        (short > 0f0 && pass1 != 0f0) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
         npass = trunc(Int, short / pass1) + 1
     end
     return

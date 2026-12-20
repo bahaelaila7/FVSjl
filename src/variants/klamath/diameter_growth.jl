@@ -143,6 +143,19 @@ function nc_dgcons!(s::StandState)
 end
 
 "NC dgf! — per-tree WK2 = LN(DDS) (nc/dgf.f main body; 3 branches, 5-yr TDDS/2)."
+# The redwood/giant-sequoia "DGLT" large-tree diameter equation (2021 RW update), the same code in nc/ca/ws/wc/pn/op dgf.f
+# (e.g. op/dgf.f:431-447): DGLT = EXP(CONSPP + 0.185911·LOG(D) − 0.000073·D² − 0.001796·PBAL − 0.42078·PRD
+# + 0.589318·LOG(CR·100) − 0.000926·SLOPE·100 − 0.002203·(SLOPE·100)·COS(ASPECT)), then LOG((DUP·BRAT)² − (D·BRAT)²) with
+# DUP = D + DGLT — the LN(DDS) before each variant's COR/COR2 terms. ONE implementation, shared by every variant.
+@inline function rw_dglt_lndds(conspp::Float32, d::Float32, pbal::Float32, prd::Float32, cr::Float32,
+                               slope::Float32, cosasp::Float32, brat::Float32)::Float32
+    dglt = fexp(conspp + 0.185911f0 * flog(d) - 0.000073f0 * d * d - 0.001796f0 * pbal -
+               0.42078f0 * prd + 0.589318f0 * flog(cr * 100f0) - 0.000926f0 * slope * 100f0 -
+               0.002203f0 * (slope * 100f0) * cosasp)
+    t1 = d * brat; t2 = (d + dglt) * brat
+    return flog(t2 * t2 - t1 * t1)
+end
+
 function dgf!(s::StandState, ::Klamath)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
@@ -171,12 +184,8 @@ function dgf!(s::StandState, ::Klamath)
             si = p.sp_site_index[sp]
             prd = 0f0                                   # PRD point-Zeide (TODO precompute; 0 baseline)
             conspp = c.dg_const[sp]
-            dglt = fexp(conspp + 0.185911f0 * flog(d) - 0.000073f0 * d * d - 0.001796f0 * pbal -
-                       0.42078f0 * prd + 0.589318f0 * flog(cr * 100f0) - 0.000926f0 * slope * 100f0 -
-                       0.002203f0 * (slope * 100f0) * fcos(asp))
             brat = nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
-            t1 = d * brat; t2 = (d + dglt) * brat
-            dds = flog(t2 * t2 - t1 * t1) + cor          # + LN(COR2)=0 baseline
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor   # + LN(COR2)=0 baseline
             dds = flog(fexp(dds) / 2f0)                    # redwood: TDDS/2 (nc/dgf.f:393-394)
         elseif sp == 2 || sp == 6 || sp == 9           # SP/IC/RF (set-2)
             conspp = c.dg_const[sp] + cor + NC_DGCCFA[sp] * alrd + NC_DGBA[sp] * alba

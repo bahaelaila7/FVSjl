@@ -1,6 +1,6 @@
 # FVSjl — roadmap
 
-_Last updated 2026-10-07. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
+_Last updated 2026-12-20. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
 **[DOCTRINE.md](DOCTRINE.md)**. (Supersedes the per-cluster scoping docs `WESTERN_UNPORTED_VARIANTS_ROADMAP.md`,
 `WESTERN_ROLLOUT_GOAL.md`, `CS_GOAL.md`/`LS_GOAL.md`/`NE_GOAL.md`, whose port phases are complete.)_
 
@@ -16,21 +16,28 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 |---|---|---|
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
-| 3 | Drive every variant's tiered cells to zero or to named corners | **in progress** — see below |
-| 4 | Certification pass: re-audit every CORNER entry against the live oracle, close or justify each OPEN entry, FIA full-population re-sweeps, full suite on the final tip | **in progress** — eastern FIA re-sweep ~115k of 1.47M stands; round-1 dig fixes integrating, round 2 running |
+| 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
+| 4 | Certification pass: re-audit every CORNER entry against the live oracle, close or justify each OPEN entry, FIA full-population re-sweeps, full suite on the final tip | **in progress** — eastern FIA full-population sweep ~60% (SN A 247k/420k, SN B done, NE 38k/178k, LS 285k/401k, CS 153k/256k); round-2 dig fixes merged (FORKOD districts, VARMRT no PASS1 guard, AVHT40 AVH in DGDRIV/REGENT, SN EDH floor); next = reconcile upstream FVS/NVEL changes since 2026-06-26, then resume lanes on the new engine; R9CLARK >20-log VOL zeroing kept as an FVS bug (7 stands; jl keeps the volume) |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
 ## Phase 3 — remaining work, in priority order
 
-Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, ON). CS/LS/NE reached 0 the same day; ON is the remaining eastern item. Subagents run on Sonnet 5.5; the coordinator re-measures and reviews every branch before integration.
+Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, ON). CS/LS/NE reached 0 the same day; ON is the remaining eastern item. Subagents (max two, Opus) run per the 2026-11-09 rule; the coordinator re-measures and reviews every branch before integration.
 
 | Priority | Variants | Off / compared | What is known | Estimate |
 |---|---|---|---|---|
 | ✔ | CS, LS, NE | **0** / 1.28M | done 2026-10-05 (on integ-1006a; lands with its merge) | — |
 | ✔ | ON | **0** / 358k | done 2026-10-07 together with the eastern keyword-coverage suites (0 OPEN entries) | — |
 | ✔ | OC, OP | **0** / 193k, **0** / 173k | OC startup DG calibration (oc/dgdriv.f) never runs; OP FVS-native paths use Julia math where op/*.f call glibc expf/logf/powf | 3–5 days, in parallel |
-| 3 | Western tail (UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1) | 176 / 6.0M | UT snag-bin carbon ULPs, SO FFE/volume rounding edges, WS HtG | 1 day |
+| ✔ | Western tail (was UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1) | **0** / 6.0M | closed on `west-tail-4` 2026-11-09 (tiered ALL 0 in all 24 variants, allowlist empty) | — |
 | ✔ | BC | **0** / 1.97M | post-fire down-wood carbon (+40% ten years after a burn) | <1 day |
+
+Found outside the tiered fixtures during west-tail-4 (fixed with live-golden tests in test/unit/test_west_tail4.jl): FFE
+harvested-wood-products carbon after a live cut (per-variant FAPROP, FMSVL2 FATE volume, fmcba ICHABT) — the tiered
+regimes never cut live trees with CARBREDB on; OP redwood (FVS-native DGF/REGENT/crown, no RW in the OP fixtures); BC V2
+LSTART crown dub (BC fixtures are V3). Still open: BC V2 stands diverge from cycle 1 in DG/mortality for every record
+even with all crowns supplied (not the crown dub; not in the tiered fixtures); OP RW ESTAB records growing past 4.5 ft in
+their birth cycle and the RW small-tree HCOR calibration are ported through the shared WC path but not live-exercised.
 
 Shared items found during phase 3, owned by the western-tail round: FVS_Carbon `Total_Removed_Carbon` never written
 (BIOREM(2) harvest terms); FLAMEADJ with FLMULT≠1 skipped the crown-fire path; SO activity-fuel consumption; EC/NC/WC

@@ -29,7 +29,7 @@ so/bratio.f: three-path SELECT CASE, clamped to [0.80, 0.99].
     local br::Float32
     if sp == 11                                             # WJ juniper (UT form)
         temd = D < 1f0 ? 1f0 : (D > 19f0 ? 19f0 : D)
-        br = 0.9002f0 - 0.3089f0 / temd
+        br = 0.9002f0 - 0.3089f0 * (1f0 / temd)              # so/bratio.f:108 0.3089*(1/TEMD): the reciprocal first (≠ 0.3089/TEMD by 1 ULP)
     elseif sp in SO_BARK_CASE1                              # WC/CA-borrowed: BARKB formula
         if D <= 0f0
             br = 0.99f0

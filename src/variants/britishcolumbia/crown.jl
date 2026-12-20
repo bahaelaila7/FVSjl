@@ -51,8 +51,8 @@ end
 BC V3 crown ratio (crown.f). Per-cycle CRNMD logistic PCR/DCR change: `XCRCON = CRCON(sp) +
 CRLNCCF·log(RELDEN)`; `EXPPCR = CRNMD(...)`; backdated `EXPDCR` (D-DG/BARK, H-HTG, OLDPCT, OLDBA, RDM1);
 `CHG = EXPPCR−EXPDCR` bounded ±1%/yr; `ICRI = ICR + CHG·100`; clamp [5,95]. Trees with backdated D<3in
-keep their (regent-set) crown (GOTO 60). No CRMAX cap (BC source has it commented out). ⚠ V2 (non-ICH/IDF/
-SBS/SBPS) + LSTART DUBSCR (missing-crown dubbing, RNG-cornered) deferred — all_BC carries crowns & is V3.
+keep their (regent-set) crown (GOTO 60). No CRMAX cap (BC source has it commented out). V2 (LV2ATV) stands go to
+`bc_v2_crown_ratio_update!` (PARM exp form + the LSTART DUBSCR(LV2ATV) dub, test/unit/test_west_tail4.jl).
 """
 function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, lstart::Bool = false,
                              crown_sdi::Float32 = 0.0f0, kwargs...)
@@ -60,10 +60,14 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
     zone, series = bc_stand_zone(s)
     if t.n == 0
         # canada/bc/crown.f:285 IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead
-        # records' crowns (DO 79, V3 CRNMD form). The V2 (LV2ATV) DUBSCR form is not ported (V2 has no crown dub at all).
-        if lstart && t.ndead > 0 && !bc_lv2atv(zone)
-            crcon, crhtdbh, crht, crdbh2, crbal, crlnccf, _ = bc_crcons!(s)
-            bc_dead_crown_dub!(s, crcon, crhtdbh, crht, crdbh2, crbal, crlnccf)
+        # records' crowns (DO 79, V3 CRNMD form). V2 (LV2ATV) uses bc_v2_dead_crown_dub! (DUBSCR LVER form).
+        if lstart && t.ndead > 0
+            if bc_lv2atv(zone)
+                bc_v2_dead_crown_dub!(s)
+            else
+                crcon, crhtdbh, crht, crdbh2, crbal, crlnccf, _ = bc_crcons!(s)
+                bc_dead_crown_dub!(s, crcon, crhtdbh, crht, crdbh2, crbal, crlnccf)
+            end
         end
         return s
     end
@@ -212,6 +216,38 @@ const BC_CR_CRHAB = ([  # [sp][1..14 habitat]
     Float32[0.4649,0.3211,0.197,0.2295,0.3383,0.345,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
 ]...,)
 
+# canada/bc/dubscr.f DUBSCR(LVER=.TRUE.) — the V2 crown dub: CR = BCR0+BCR1·D+BCR2·H+BCR3·BAX with a bounded RANN error
+# (|FCR| ≤ SD=CRSDX, redrawn otherwise, only when DGSD ≥ 1), CR = 1/(1+EXP(CR+FCR)) ∈ [0.05, 0.95]. XC and BAL are unused.
+const BC_V2_DUB_BCR0 = Float32[-0.44316,-0.83965,-0.89122,-0.62646,-0.49548, 0.11847, -0.32466,-0.92007,-0.89014,-0.17561, 0.11847, 0.11847, 0.11847,-0.89122, 0.11847]
+const BC_V2_DUB_BCR1 = Float32[-0.48446,-0.16106,-0.18082,-0.06141, 0.00012,-0.39305, -0.20108,-0.22454,-0.18026,-0.33847,-0.39305,-0.39305, -0.39305,-0.18082,-0.39305]
+const BC_V2_DUB_BCR2 = Float32[0.05825, 0.04161, 0.05186, 0.02360, 0.00362, 0.02783, 0.04219, 0.03248, 0.02233, 0.05699, 0.02783, 0.02783, 0.02783, 0.05186, 0.02783]
+const BC_V2_DUB_BCR3 = Float32[0.00513, 0.00602, 0.00454, 0.00505, 0.00456, 0.00626, 0.00436, 0.00620, 0.00614, 0.00692, 0.00626, 0.00626, 0.00626, 0.00454, 0.00626]
+const BC_V2_DUB_CRSDX = Float32[0.9476, 0.7396, 0.8706, 0.9203, 0.9450, 0.8012, 0.7707, 0.9721, 0.8871, 0.8866, 0.8012, 0.8012, 0.8012, 0.8706, 0.8012]
+function bc_v2_dubscr(s::StandState, sp::Int, d::Float32, h::Float32, bax::Float32)::Float32
+    cr = BC_V2_DUB_BCR0[sp] + BC_V2_DUB_BCR1[sp]*d + BC_V2_DUB_BCR2[sp]*h + BC_V2_DUB_BCR3[sp]*bax
+    sd = BC_V2_DUB_CRSDX[sp]
+    fcr = 0f0
+    while true
+        fcr = 0f0
+        s.control.dg_sd >= 1f0 && (fcr = bachlo(s.rng, 0f0, sd))
+        abs(fcr) > sd || break
+    end
+    abs(cr + fcr) >= 86f0 && (cr = 86f0)
+    cr = 1f0 / (1f0 + fexp(cr + fcr))
+    cr < 0.05f0 && (cr = 0.05f0); cr > 0.95f0 && (cr = 0.95f0)
+    return cr
+end
+
+# canada/bc/crown.f:606-628 DO 79 for the V2 stand: dead cycle-0 records with no crown, DUBSCR(LV2ATV) with the stand BA.
+function bc_v2_dead_crown_dub!(s::StandState)
+    t = s.trees; ba = s.plot.basal_area
+    t.ndead > 0 || return s
+    dub_dead_crowns!(s) do i
+        icri_round(bc_v2_dubscr(s, Int(t.species[i]), t.dbh[i], t.height[i], ba))
+    end
+    return s
+end
+
 """BC V2 crown ratio (crown.f LV2ATV) — PARM exp-form PCR/DCR. CRCON=CRHAB(MAPHAB(4,sp),sp); D<3in bypass."""
 function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart::Bool = false)
     p, t = s.plot, s.trees
@@ -223,19 +259,35 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     x1 = oba > 0f0 ? flog(oba) : 0f0; x2 = rdm1 > 0f0 ? flog(rdm1) : 0f0
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
     it = BC_V2_ITYPE
-    @inbounds for i in 1:t.n
+    dgsd = s.control.dg_sd
+    # crown.f:580 (label 58, LSTART only) re-assigns the species-loop XCRCON = CRCON(ISPC) + CRLNCCF(ISPC)*LOG(MAX(0.01,RELDEN))
+    # before its DUBSCR call, and XCRCON is NOT recomputed until the next DO 70 species: every later large tree of that
+    # species in IND1 order gets PCR from that V3-form value. CRLNCCF (/CRCOEFFS/) is set only by the V3 CRCONS branch
+    # (crown.f:687/717), so on a V2 stand it is 0 and XCRCON becomes the bare CRCON — the PARM(1..6) density terms drop.
+    # MEASURED (FVSbc_dbfix CROWN debug, V2 MSxk/01 FD stand): XCRCON 0.095 printed, then after the first D<3 DUBSCR
+    # EXPPCR 1.221 = EXP(CRCON + tree terms) ⇒ ICRI 95.
+    xc_reset_sp = 0
+    @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))   # crown.f DO 70 ISPC / DO 60 I3: IND1 order at LSTART (the RANN draws)
         t.tpa[i] <= 0f0 && continue
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         d <= 0f0 && continue
-        d < 3f0 && continue                                   # V2 small-tree bypass (crown.f:432)
+        if d < 3f0                                            # V2 small-tree: label 58 (crown.f:432)
+            lstart || continue                                # crown.f:579 IF(.NOT.LSTART) GO TO 60
+            icrd = trunc(Int, bc_v2_dubscr(s, sp, d, h, ba) * 100f0 + 0.5f0)   # crown.f:580-585 DUBSCR(LV2ATV,…,BA,…); ICRI=INT(CR*100+.5)
+            icrd > 95 && (icrd = 95); icrd < 5 && (icrd = 5)                   # crown.f:596-597 (CRNMLT=1)
+            t.crown_pct[i] = Int32(icrd)
+            xc_reset_sp = sp
+            continue
+        end
         bark = bc_bratio(sp)                                   # crown.f:422 BRATIO(ISPC,D,H) = canada/bc/bratio.f BARK1
         (!lstart && (d - t.diam_growth[i]/bark) < 3f0) && continue   # backdated D<3in → keep (crown.f:440)
         prm = BC_CR_PARM[sp]
         crcon = BC_CR_CRHAB[sp][BC_CR_ICRHAB[sp]]            # crown's own MAPHAB (ITYPE=4), NOT dgf's
-        xcrcon = crcon + prm[1]*ba + prm[2]*ba*ba + prm[3]*lnba +
+        xcrcon = xc_reset_sp == sp ? crcon :                  # crown.f:580 overwrite (CRLNCCF=0 on V2), see above
+                 crcon + prm[1]*ba + prm[2]*ba*ba + prm[3]*lnba +
                  prm[4]*relden + prm[5]*relden*relden + prm[6]*lnrd
         pp = t.crown_ratio[i]; pp < 0.01f0 && (pp = 0.01f0)
         pcr = xcrcon + prm[7]*d + prm[8]*d*d + prm[9]*flog(d) + prm[10]*h + prm[11]*h*h +
@@ -261,9 +313,13 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
             pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint / 100f0)
         end
         icri = trunc(Int, Float32(icr) + chg*100f0 + 0.50005f0)
+        # crown.f:510-512 (V2 too): at LSTART with DGSD ≥ 1 the dubbed ratio gets a random error, ICRI = INT(BACHLO(XCR=ICRI, CRSD, RANN)); V2's CRSD = 6.35
+        (lstart && dgsd >= 1f0) && (icri = trunc(Int, bachlo(s.rng, Float32(icri), 6.35f0)))
+        lstart && (icri = topkill_icri(t, i, icri))           # statement 55 — top-killed inventory records re-expressed on the normal height
         icri > 95 && (icri = 95)
         icri < 5 && (icri = 5)
         t.crown_pct[i] = Int32(icri)
     end
+    lstart && bc_v2_dead_crown_dub!(s)                        # crown.f:606-628 DO 79
     return s
 end

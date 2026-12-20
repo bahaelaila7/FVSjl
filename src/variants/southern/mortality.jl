@@ -184,7 +184,16 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     tpa = t.tpa
     pass1 = _varmrt_efftr!(efftr, s, v, t, n)
     pass1 <= 0f0 && return 0f0
-    npass = floor(Int, tokill / pass1) + 1
+    # IFIX truncates toward zero (not floor): PASS1 goes NEGATIVE once exhausted records subtract their EFFTR
+    # (varmrt.f:200 PASS1=PASS1-EFFTR(I)), and the stock oracles then run NPASS=IFIX(SHORT/PASS1)+1 ≤ 0, a negative
+    # REAL**INTEGER guess ⇒ TEMSUM < 0 ⇒ ADJUST=TEMKIL/TEMSUM < 0 ⇒ NPASS stepped further down ⇒ GO TO 110 applies
+    # XKILL = TEMWK2·ADJUST (negative × negative = an EXTRA kill). There is NO PASS1 guard and NO TEMSUM<0 guard in
+    # {sn,ne,cs,ls}/varmrt.f / ut,nc utmrt.f as the FVS*_new / g16 oracles compile them (the canonical-source
+    # livecrash patch `IF(TEMSUM.LE.0.)` is not in those binaries). Only TEMSUM == 0 (the SIGFPE div-by-zero) and
+    # PASS1 == 0 (SHORT/0) are crash paths; jl keeps ADJUST=1 / stops there. MEASURED FVSls_new FIA 18655882010661
+    # cycle 3 (DEBUG VARMRT): IPASS 2 JPASS 2 SHORT 4.943 PASS1 −0.2066 ⇒ NPASS −22, TEMSUM −7.371, ADJUST −0.6706,
+    # NEW NPASS −81 ⇒ applied; jl broke out on PASS1 ≤ 0 ⇒ cycle mortality 3.2% short on 279 records.
+    npass = trunc(Int, tokill / pass1) + 1
     sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
     while true
         jpass += 1; jpass > 1 && (temkil = short_v)
@@ -199,12 +208,12 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            adjust = temsum > 0f0 ? temkil / temsum : 1f0
+            adjust = temsum == 0f0 ? 1f0 : temkil / temsum
             if adjust < 0.8f0 && iswtch != 2
-                npass -= max(minstp, floor(Int, (temsum - temkil) / pass1)); iswtch = 1
+                npass -= max(minstp, trunc(Int, (temsum - temkil) / pass1)); iswtch = 1
                 npass > 0 && continue
             elseif adjust > 1.2f0 && iswtch != 1
-                npass += max(minstp, floor(Int, (temkil - temsum) / pass1)); iswtch = 2
+                npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
                 continue
             end
             break
@@ -224,8 +233,8 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             end
         end
         short_v <= 0f0 && break
-        pass1 <= 0f0 && break
-        npass = floor(Int, short_v / pass1) + 1
+        pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
+        npass = trunc(Int, short_v / pass1) + 1
     end
     return sumkil
 end

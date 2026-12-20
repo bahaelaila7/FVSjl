@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-10-07 (integ-1007a = master `afe0f659` + eastern FIA sweep fixes + NC/UT morts + all keyword-coverage OPEN entries closed; measured on that branch). **16 of 24 variants at 0 tiered cells; 176 cells left in 8 variants; no crash cases; 0 OPEN keyword-coverage entries.** Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 (master = integ-1109a: west-tail-4 + fia-east-2 eastern FIA dig round 2; measured on the merged tip `75893c00`: tiered ALL 0 cells, full `Pkg.test()` 142,015 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Open beyond the tiered bar: eastern FIA full-population sweep ~60% (13 queued digs from the pre-round-2 engine), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2, and reconciliation with upstream FVS (14 commits to 2026-12-15) + NVEL (13 commits to 2026-12-16). Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -31,17 +31,17 @@ exactness.
 | | BM | 132 | 280,949 | 9,350 | **0** | 100% | — |
 | Western | TT | 110 | 511,958 | 53,551 | **0** | 100% | — |
 | | NC | 110 | 245,530 | 23,002 | **0** | 100% | — |
-| | PN | 110 | 509,215 | 7,888 | 1 | 99.9998% | climate |
-| | EC | 110 | 314,151 | 24,789 | 4 | 99.9987% | rootdis / FFE |
-| | WC | 110 | 341,295 | 1,757 | 9 | 99.9974% | simfire |
-| | SO | 110 | 819,712 | 56,238 | 33 | 99.9960% | FFE |
-| | UT | 110 | 517,866 | 43,333 | 71 | 99.9863% | FFE, rootdis |
-| | KT | 110 | 665,474 | 82,984 | 3 | 99.9995% | FFE |
+| | PN | 110 | 509,215 | 7,888 | **0** | 100% | — |
+| | EC | 110 | 314,151 | 24,789 | **0** | 100% | — |
+| | WC | 110 | 341,295 | 1,757 | **0** | 100% | — |
+| | SO | 110 | 819,712 | 56,238 | **0** | 100% | — |
+| | UT | 110 | 517,866 | 43,333 | **0** | 100% | — |
+| | KT | 110 | 665,474 | 82,984 | **0** | 100% | — |
 | | CR | 110 | 431,194 | 62,672 | **0** | 100% | — |
 | | CI | 110 | 214,008 | 3,020 | **0** | 100% | — |
-| | AK | 90 | 431,138 | 2,283 | 2 | 99.9995% | FFE |
+| | AK | 90 | 431,138 | 2,283 | **0** | 100% | — |
 | | CA | 100 | 434,154 | 14,475 | **0** | 100% | — |
-| | WS | 110 | 560,098 | 29,758 | 53 | 99.9905% | FFE |
+| | WS | 110 | 560,098 | 29,758 | **0** | 100% | — |
 | Eastern | NE | 70 | 461,313 | not measured | **0** | 100% | — |
 | | LS | 70 | 392,704 | not measured | **0** | 100% | — |
 | | CS | 70 | 427,228 | not measured | **0** | 100% | — |
@@ -50,7 +50,7 @@ exactness.
 | | OP | 100 | 173,264 | not measured | **0** | 100% | — |
 | Canada | BC | 90 | 1,968,465 | not measured | **0** | 100% | — |
 
-Totals: 16 variants at 0 (SN IE EM BM TT CS LS NE ON CI CR NC CA OC OP BC); remaining 176 cells: UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1.
+Totals: all 24 variants at 0 (west-tail-4, /workspace/.postswap/wt4/all_final2.tsv). The last 176 cells (UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1 on master `03c79029`) closed in west-tail-4 rounds 1-4; the allowlist has no entries left.
 
 CS/LS/NE/OC/OP/ON entered the tiered suite on 2026-10-05; before that they were validated only by shipped-test goldens,
 keyword-coverage tests and (CS/LS/NE) the FIA full-population `.sum` sweep, which a per-cell tiered comparison is much
@@ -60,7 +60,7 @@ stricter than.
 
 | Branch | Content | State |
 |---|---|---|
-| `west-tail-4` | the last 176 western cells, OP redwood small-tree growth, ESTAB-density class, BC V2 DUBSCR | Sonnet agent working |
+| `west-tail-4` | the last 176 western cells (all closed), OP redwood growth, BC V2 LSTART crown dub, FFE harvested-wood-products carbon (per-variant FAPROP, FMSVL2 FATE volume, ICHABT) | ready to integrate (tiered ALL 0; full suite see branch report) |
 | `fia-east-2` | eastern FIA sweep round 2 digs | Sonnet agent working |
 
 ## Phase 4 — eastern FIA full-population re-sweep

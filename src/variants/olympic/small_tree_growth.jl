@@ -94,8 +94,11 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (ispc < 1 || ispc > 39) && continue
         d >= OP_REG_XMAX[ispc] && continue          # op/regent.f:202 D≥XMX ⇒ pure large-tree (skip)
-        ispc == 17 && continue                       # RW small-tree handled separately (no RW in S248112)
         iorg = org_ran && c.op_iorg[i] == 1
+        if ispc == 17
+            _op_rw_regent!(s, i, d, h, iorg, cw, scale, scale2, sizcap)
+            continue
+        end
         # --- SMHGDG small-tree height/diameter (op/smhgdg.f) ---
         cr = Float32(t.crown_pct[i]) * 0.01f0
         pt = Int(t.plot_id[i])
@@ -133,6 +136,54 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
             (d + dg) < OP_REG_DIAM[ispc] && (dg = OP_REG_DIAM[ispc] - d)   # regent.f:452 (DBH(K)=D here)
             t.diam_growth[i] = dg
         end
+    end
+    return s
+end
+
+# op/regent.f is wc/regent.f with REGYR=5, ONE 5-yr SMHGDG call (not two) and the ORGANON IORG gates (:286 XWT=1,
+# :324 skip the diameter); op/htdbh.f is pn/htdbh.f (IFOR = the op forkod index) and BRATIO is op/bratio.f. So the
+# redwood (ISPC 17) path reuses the WC/PN REGENT pieces: vwc/smhgdg.f's RW Chapman-Richards HG5 (DG5=0), the RW
+# double HTG blend (regent.f:291-304), and the HTDBH-inverse DK/DKK diameter with the XDWT blend against DGDRIV's
+# DG(K) (regent.f:325-445, :453 DIAM floor, :471 DGBND).
+@inline _rg_bratio(::Olympic, sd, sp::Int, d::Float32) = op_bratio(sp, d)
+@inline _rg_htdbh_dbh(::Olympic, ifor::Int, sp::Int, h::Float32) = pn_htdbh_dbh(ifor, sp, h)
+
+function _op_rw_regent!(s::StandState, i::Int, d::Float32, h::Float32, iorg::Bool, cw, scale::Float32,
+                        scale2::Float32, sizcap)
+    p, t, c = s.plot, s.trees, s.calib
+    v = s.variant; sp = 17
+    yr_now = current_cycle_year(s)
+    xrhgro = active_multiplier(s.control, :regh, sp, yr_now)        # regent.f:186 XRHGRO=XRHMLT(ISPC)
+    xrdgro = active_multiplier(s.control, :regd, sp, yr_now)        # regent.f:187 XRDGRO=XRDMLT(ISPC)
+    rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
+    con = rhcon * fexp(c.htg_cor_small[sp])                           # regent.f:188 CON=RHCON·EXP(HCOR)
+    wk4 = cw === nothing ? 1f0 : cw[i]
+    si = sp <= length(p.sp_site_index) ? p.sp_site_index[sp] : 0f0
+    hg5, _ = wc_smhgdg(sp, h, d, 0f0, 0f0, 0f0, si, 0f0)             # vwc/smhgdg.f:207-235 (RW: H and SITEAR only)
+    large_htg = t.ht_growth[i]
+    if iorg                                                           # regent.f:286 XWT=1 ⇒ both blends keep HTG(K)
+        htg = large_htg; htg < 0.1f0 && (htg = 0.1f0)
+        cap4 = sizcap[sp, 4]
+        (h + htg) > cap4 && (htg = max(cap4 - h, 0.1f0))
+        t.ht_growth[i] = htg
+        return s                                                      # regent.f:324 GO TO 23 (DG from DGDRIV)
+    end
+    ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)   # as op_htdbh_height (op forkod IFOR)
+    htg, dbhd, dgk, dgset = _wc_regent_slot(v, s, sp, h, d, hg5, 0f0, large_htg, con, wk4, scale, scale2, false,
+                                            ifor, xrhgro, xrdgro)
+    t.ht_growth[i] = htg
+    dgset || return s                                                 # D ≥ DGMIN(17)=7 ⇒ GO TO 23
+    if dbhd == -2f0                                                   # regent.f:425-431 DG = DGSM·(1−XDWT) + DG(K)·XDWT
+        xmn = WC_RG_XMIN[sp]
+        xdwt = d <= xmn ? 0f0 : (d - xmn) / (7f0 - xmn)
+        dgk = dgk + t.diam_growth[i] * xdwt
+        (d + dgk) < WC_RG_DIAM[sp] && (dgk = WC_RG_DIAM[sp] - d)     # regent.f:453-455
+        dgk = wc_dgbnd(sp, d, dgk, sizcap[sp, 1], sizcap[sp, 3])     # regent.f:471 DGBND (op links wc/dgbnd.f)
+        t.diam_growth[i] = dgk
+    elseif dbhd >= 0f0                                                # HK<4.5: DG=0, DBH=D+0.001·HK
+        t.dbh[i] = dbhd; t.diam_growth[i] = 0f0
+    else
+        t.diam_growth[i] = dgk
     end
     return s
 end

@@ -222,7 +222,10 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         pr > 0f0 || return
         sp = Int(t.species[i]); d = t.dbh[i]
         tba[sp] += _fmcba_tba(s.variant, pr, d)
-        totcra += 3.1415927f0 * cwrec[i] * cwrec[i] / 4f0 * pr
+        # SO alone feeds PERCOV through COVOLP (so/fmcba.f:588-593): CW(I)=CW(I)*CW(I)*3.1415927/4*FMPROB(I) — ((CW·CW)·π)/4·P, not the
+        # other variants' CAREA = ((π·CW)·CW)/4 — summed in record order and put through PCCU = CCCOEF·(SUM/43560) (covolp.f)
+        totcra += s.variant isa SouthCentralOregon ? (cwrec[i] * cwrec[i] * 3.1415927f0 / 4f0 * pr) :
+                                                     (3.1415927f0 * cwrec[i] * cwrec[i] / 4f0 * pr)
     end
 
     fs.fmtba = copy(tba)     # FMTBA (FMCOM) persists until the next FMCBA — FMCFMD's LPPDOM reads it (cr/tt/ut fmcfmd.f:805-820)
@@ -327,7 +330,12 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         end
     end
     fs.covtyp = covtyp
-    fs.percov = (1f0 - fexp(-totcra / 43560f0)) * 100f0   # fmcba.f:228-229 PERCOV=(1.0-EXP(-TOTCRA/43560.))·100 — EXP is expf
+    if s.variant isa SouthCentralOregon
+        pccu = Float32(s.control.cc_coef) * (totcra / 43560f0)                        # covolp.f: PCCU = CCCOEF*(SUM/43560.0)
+        fs.percov = pccu > 5f0 ? 100f0 : (1f0 - fexp(-pccu)) * 100f0                  # COVER=100 above PCCU 5, else (1-EXP(-PCCU))*100
+    else
+        fs.percov = (1f0 - fexp(-totcra / 43560f0)) * 100f0   # fmcba.f:228-229 PERCOV=(1.0-EXP(-TOTCRA/43560.))·100 — EXP is expf
+    end
     # SO (FCCS/Ottmar) resolves BOTH the live (herb,shrub) and the 11-class dead pool from one COVRINI→FUELINI
     # lookup keyed by COVTYP, the FMSSTAGE structural stage ISSX (with the PERCOV≥60 SE-open→SE-closed bump),
     # and the logging-history model index (so/fmcba.f:639-726). Computed here (once COVTYP+PERCOV are known);

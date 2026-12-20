@@ -129,12 +129,8 @@ function dgf!(s::StandState, ::PacificNorthwest)
             conspp = c.dg_const[isp]
             pbal = ptba * pctfrac; pbal < 0f0 && (pbal = bal)
             prd = (1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0) ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0   # dgf.f PRD=ZRD/XMAXPT (point)
-            dglt = fexp(conspp + 0.185911f0 * flog(d) - 0.000073f0 * d * d - 0.001796f0 * pbal -
-                       0.42078f0 * prd + 0.589318f0 * flog(cr * 100f0) - 0.000926f0 * slope * 100f0 -
-                       0.002203f0 * (slope * 100f0) * fcos(asp))
             et = Int(sd[:bark_imap][isp]); brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], et, d)
-            t1 = d * brat; t2 = (d + dglt) * brat
-            dds = flog(t2 * t2 - t1 * t1) + cor + flog(cor2_of(c, isp))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(c, isp))
         else                                           # DEFAULT
             conspp = c.dg_const[isp] + cor
             relht = avh > 0f0 ? min(t.height[i] / avh, 1.5f0) : 0f0

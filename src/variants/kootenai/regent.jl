@@ -506,12 +506,10 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
         h = t.height[i]
         xmn = KT_RG_XMIN[sp]; xmx = KT_RG_XMAX[sp]
         htgr1 = wk3[i] - h; htgr1 < 0.0f0 && (htgr1 = 0.0f0)
-        xwt = d <= xmn ? 0.0f0 : (d - xmn) / (xmx - xmn)
         cap = s.control.sp_size_cap[sp, 4]
         large_htg = t.ht_growth[i]                          # large-tree htgf value for the blend
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         bark = KT_BKRAT[sp]                                 # BRATIO(DBH(K)=D, HT(K)=H) = BKRAT(IS), kt/bratio.f
-        small_d = d < 3.0f0
         # deterministic dub base D1 (kt/regent.f:544-555)
         relh = (h - 4.5f0) / (ah - 4.5f0); relh > 1.0f0 && (relh = 1.0f0); relh < 0.0f0 && (relh = 0.0f0)
         dadj = delmax*relh*relh - 2.0f0*delmax*relh + 0.65f0
@@ -520,7 +518,16 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             d1 = sp == 11 ? 0.0729f0*fpow(h - 4.5f0, 1.1988f0) + dadj : KT_RG_HCON[sp]*h + KT_RG_DCON[sp] + dadj
         end
         nrec = stash !== nothing ? 3 : 1
+        # kt/regent.f:620 `D=DBH(K)` (D<3, not ESTAB) runs at the end of each triple pass and D is NOT re-read at
+        # `GO TO 18` (:663-665), so the next copy's XWT (:517), its D<3 test (:540) and its DDS/DG (:600-601) use the
+        # PREVIOUS pass's DBH(K): the central's HK<4.5 direct-set DBH for copy 1, copy 1's slot DBH for copy 2. The
+        # DIAM floor and DGBND read DBH(K) (the pass's own slot = d unless direct-set). MEASURED FVSkt (update.f/
+        # clauestb.f relink) 1627650292290487 climate: copy 18 DG 3E5BF0DB live from D=0.10741214 (the central's new
+        # DBH) vs jl 3E5BF0DC from D=0.1 ⇒ DBH 1 ULP ⇒ FVS_Climate GF BA 2020 + GrowthMult 2030.
+        dcar = d
         for l in 0:(nrec - 1)
+            xwt = dcar <= xmn ? 0.0f0 : (dcar - xmn) / (xmx - xmn)
+            small_d = dcar < 3.0f0
             zzran = 0.0f0
             if dgsd >= 1.0f0
                 while true
@@ -546,8 +553,8 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                     dk = dk + hk*0.001f0
                     dgk = (dk - d1) * xrdgro; dgk < 0.0f0 && (dgk = 0.0f0) # kt/regent.f:591 (DK−D1)·XRDGRO
                     dg0 = dgk * bark                                        # DG(K)=DGK·BARK (:599)
-                    dds = dg0 * (2.0f0*bark*d + dg0) * scale                # :600
-                    dg_inc = sqrt(fpow(d*bark, 2.0f0) + dds) - bark*d     # :601 (D*BARK)**2.0 is powf under gfortran -O0
+                    dds = dg0 * (2.0f0*bark*dcar + dg0) * scale             # :600 (carried D)
+                    dg_inc = sqrt(fpow(dcar*bark, 2.0f0) + dds) - bark*dcar  # :601 (D*BARK)**2.0 is powf under gfortran -O0
                     (d + dg_inc) < KT_RG_DIAM[sp] && (dg_inc = KT_RG_DIAM[sp] - d)  # :603 DIAM floor
                     dg_inc = dg_bound(nothing, nothing, sp, d, dg_inc, s.control.sp_size_cap)  # DGBND :610
                 end
@@ -582,6 +589,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             # them only the RNG draw survives. (Measured on ktt01 cycle 2: live dubs K=50,180,181,12,104,105,51,…)
             if small_d
                 dK = dbh_dir >= 0.0f0 ? dbh_dir : d                     # DBH(K): the HK<4.5 direct set, else the slot's D
+                dcar = dK                                               # kt/regent.f:620 D=DBH(K), carried to the next copy
                 dgK = dbh_dir >= 0.0f0 ? 0.0f0 : dg_inc
                 barkK = KT_BKRAT[sp]
                 dds2 = dgK * (2.0f0 * barkK * dK + dgK) * (fint / 10.0f0)       # SCALE2=FINT/YR

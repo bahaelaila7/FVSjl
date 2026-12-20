@@ -369,7 +369,14 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     _ut_cal = s.variant isa Utah              # #199: UT regent mode-40 small-tree HEIGHT calibration (ut/regent.f:589-766)
     _tt_bd_ba = 0f0; _tt_bd_ccf = 0f0; _tt_bd_pccf = Float32[]   # TT REGCAL stand values (backdated DENSE)
     _bc_bd_ba = 0f0; _bc_bd_relden = 0f0; _bc_bd_pct = Float32[]   # BC: BACKDATED BA/RELDEN/percentile for V2 small-tree HCOR calib (regent.f REGCAL uses the backdated stand)
-    _cur_avh = s.plot.avg_height   # current-stand AVHT40 top height (used by the calibration DGF below)
+    # {sn,ne,cs,ls}/cratet.f:529-546 `CALL AVHT40` immediately before the LSTART `CALL DGDRIV`: AVH = the 40-TPA top height walked
+    # over CRATET's IND (cratet.f:155-157 `IND=IND1; RDPSRT(.FALSE.)`, or the :245-261 `RDPSRT(.TRUE.)` when dead records were
+    # dropped) — bm_cratet_ind!, NOT a fresh gradd.f:186-style sort. The eastern init (init_crown_ratios!'s trailing
+    # compute_density!) leaves the FRESH-sort AVH in avg_height, which picks a different record at the 40-TPA boundary on a
+    # DBH tie. MEASURED FVSsn_new FIA 164089809010854 (three 8.0" LP: HT 56/60/62): live DGF RELHT AVH 61.53 (the HT-60 record),
+    # jl 59.57 ⇒ calibration WK2 +0.0013 on every measured tree ⇒ COR -0.6217 vs jl, cycle-1 DG −0.25% ⇒ 1990 BdFt/TPA.
+    _cur_avh = (s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates) ?
+        stand_top_height(s; cratet_ind = true) : s.plot.avg_height   # current-stand AVHT40 top height (used by the calibration DGF below)
     # NOTRE inflates DEAD-record PROB by FINT/FINTM (cycle-growth period / mortality-observation period) so the
     # recent dead are added back at the right rate to recover the BACKDATED density (notre.f:122-124). FVS keeps
     # that inflation live through calibration and "undoes" it for treelist/FFE uses (FMSSEE/PRTRLS); jl carries
@@ -797,6 +804,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             i1 = isct[sp, 1]; i1 == 0 && continue
             i2 = isct[sp, 2]
             si = s.plot.sp_site_index[sp]
+            htmax_sp = htcalc_htmax(bc, sp, si, montane)
             snp = 0f0; snx = 0f0; sny = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
@@ -804,9 +812,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 hh = t.height[i] - t.ht_growth[i]          # start-of-period height (IHTG<2)
                 hh < 0.01f0 && continue
                 t.ht_growth[i] < 0.001f0 && continue       # no measured height growth
-                aget = htcalc_age(bc, sp, si, hh, montane)
-                htgr = htcalc_incr(bc, sp, si, aget, montane)
-                htgr < 0.1f0 && (htgr = 0.1f0)
+                # htcalc.f:162 `IF(HTMAX-H.LE.1.) GO TO 900` leaves the caller's HTG1/HTGR = 0 (regent.f:437 HTGR=0. before the
+                # MODE=9 call) ⇒ regent.f:439 floor 0.1. MEASURED FVSsn_new FIA 1841480025290487 (ISPC 2 H=30, HTMAX 30.605): live EDH 0.100,
+                # jl evaluated the Chapman-Richards increment (0.1156) ⇒ HCOR_init 1.3171 vs 1.3186 ⇒ every small-tree HTG 0.14% low.
+                htgr = if htmax_sp - hh <= 1f0
+                    0.1f0
+                else
+                    aget = htcalc_age(bc, sp, si, hh, montane)
+                    max(htcalc_incr(bc, sp, si, aget, montane), 0.1f0)
+                end
                 edh = htgr                                  # ·RHCON(=1); EDH≥0.1 already
                 p = t.tpa[i]
                 term = t.ht_growth[i] * scale3            # TERM = HTG·SCALE3 (regent.f:462)
@@ -908,7 +922,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # ln(Σ(HTG·SCALE3·P)/Σ(EDH·P)) with ≥NCALHT(5) obs; SCALE3=REGYR/FINTH=10/FINTH (default 5 ⇒ 2). Stays 0 for
     # a stand with no measured small-tree HTG (net01 carries measured DG, not HTG) ⇒ SN/CS + net01 unaffected.
     if s.variant isa Northeast
-        b3ne = sd[:dg_b3]; avh = s.plot.avg_height
+        b3ne = sd[:dg_b3]; avh = _cur_avh   # ne/cratet.f:529 AVHT40 (CRATET IND) feeds REGENT(.FALSE.,1) at :571 — no DENSE between
         ebau = zeros(Float32, 50); ne_badist!(ebau, s)
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # REGYR(10)/FINTH(default 5)
         @inbounds for sp in 1:MAXSP
@@ -953,7 +967,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # cs_balmod(b1,b2,b3, BAL, BA, d) with BAL=(1−PCT/100)·BA (PCT = t.crown_ratio, the BA percentile). REGYR=10.
     if s.variant isa CentralStates
         cb1 = sd[:balmod_b1]; cb2 = sd[:balmod_b2]; cb3 = sd[:balmod_b3]
-        ba = bd_ba_hcor; avh = s.plot.avg_height    # BACKDATED BA (regent.f reads the backdated stand BA, not current)
+        ba = bd_ba_hcor; avh = _cur_avh    # BACKDATED BA (regent.f reads the backdated stand BA, not current); AVH = cs/cratet.f:534 AVHT40 (CRATET IND)
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # REGYR(10)/FINTH(default 5)
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; i1 == 0 && continue
@@ -991,10 +1005,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # observations gets HCOR_init = ln(Σ(HTG·SCALE3·P)/Σ(EDH·P)). Stays 0 with no measured small-tree HTG.
     # This was the port's LS omission: aspen (746) with measured height growth was under-grown ~1.6× (con=1
     # instead of exp(HCOR)) ⇒ dense aspen regen under-thinned/under-grew vs live FVS.
+    # AVH (regent.f RELHTA = HT/AVH): ls/cratet.f:535 `CALL AVHT40` (over CRATET's IND, cratet.f:142/246) precedes the
+    # DGDRIV at :540 and this REGENT(.FALSE.,1) at :577 with no DENSE between, so REGENT sees the SAME AVHT40 AVH as the
+    # calibration DGF (`_cur_avh`), not the fresh-sort avg_height the compute_density! above leaves (they differ on a DBH
+    # tie at the 40-TPA boundary). MEASURED vs FVSls_new: FIA 193770838010661 / 167071378020004 had every cycle-1 small-tree
+    # HTG/DG 0.02-0.4% low (via HCOR_init) — bit-exact all cycles with the AVHT40 AVH. NE/CS REGENT calibration: same order.
     if s.variant isa LakeStates
         check = sd[:balmod_check]; mb1 = sd[:balmod_b1]; mb2 = sd[:balmod_b2]; mb3 = sd[:balmod_b3]
         mb4 = sd[:balmod_b4]; mc1 = sd[:balmod_c1]; mc2 = sd[:balmod_c2]; bamax1 = sd[:balmod_bamax1]
-        ba = bd_ba_hcor; rmsqd = rmsqd_bd_hcor; avh = s.plot.avg_height   # BACKDATED stand BA/QMD (ls/regent.f reads
+        ba = bd_ba_hcor; rmsqd = rmsqd_bd_hcor; avh = _cur_avh   # BACKDATED stand BA/QMD (ls/regent.f reads
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # the backdated DENSE stand; REGYR(10)/FINTH(default 5)
         # FVS regent.f:100 HTGR=0.0 (subroutine entry). The calibration loop's mode-9 HTCALC (regent.f:479) does
         # NOT reset HTGR for an at/above-asymptote tree: htcalc.f:391 `IF(HTMAX-H.LE.1.) GO TO 900` returns
@@ -1568,7 +1587,7 @@ function triple_records!(s::StandState, stash)
     htgU = stash.htgU; htgL = stash.htgL; is_small = stash.is_small
     htg_copy = stash.htg_copy
     @inbounds for k in t.ndead:-1:1
-        copy_tree!(t, 3 * nlive + k, nlive + k)
+        move_dead_record!(t, 3 * nlive + k, nlive + k)   # the slot keeps its stale FMOLDC fields (FVS: dead at MAXTRE)
     end
     @inbounds for i in 1:nlive
         # FVS TRIPLE (triple.f:18) appends BOTH new records per parent contiguously:
