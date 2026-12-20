@@ -1,0 +1,9 @@
+# SN keyword-coverage baselines ft_<name>/<name>.sum — LIVE oracle: upstream-1220 builds (FVS 5fa2d247 + NVEL 3d9780d; docs/UPSTREAM_RECONCILE_2026-12.md)
+date = "2026-12-20"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220
+nvel_commit = "efa131c"
+build_script = "/workspace/.fvsup/tools/build_up.sh"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+sha256_sn = "296b48a206248ec113ad01e2bbfbbc523a635346d9a9a339665e0acaaeada8bc"
+build_flavour_sn = "stock_east"
+command = "cd ft_<name> && FVSsn_up --keywordfile=<name>.key  (inputs: scenarios/<name>.key + .tre; the control oracle FVSsn_ctl reproduces the previous baselines 37/37)"

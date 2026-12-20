@@ -1,5 +1,7 @@
 # test_west_tail3.jl — west-tail round 3, each fix checked against LIVE FVS{v}_g16 goldens in test/fixtures/west_tail3
 # (keys run on the tiered fixtures' stands.db; goldens dumped from the oracle's out.db, CaseID dropped). Float32 bits.
+# RE-BLESSED 2026-12-20: the goldens whose new-oracle output changed were regenerated from /workspace/.fvsup/oracles/FVS<v>_up
+# (upstream FVS 5fa2d247 + NVEL 3d9780d; FVS<v>_ctl reproduces each previous file); see test/fixtures/REBLESS_2026-12-20.toml.
 module WestTail3Test
 using FVSjl, Test, SQLite, DBInterface
 include(joinpath(@__DIR__, "..", "harness", "tiered", "tiered_runner.jl"))

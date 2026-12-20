@@ -230,17 +230,17 @@ function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::F
     return (vol1, vol2, vol4)
 end
 
-"""NATCRS (fvsvol.f) for a BLM VOLEQ: the cubic VOLINIT call (MTOPP = TOPD·BARK → VOL(1), VOL(4)) and, for
-D ≥ BFMIND, the board call (MTOPP = BFTOPD·BARK → VOL(2)). FORMCL supplies the form class `fc`.
+"""NATCRS (fvsvol.f) for a BLM VOLEQ: the cubic VOLINIT call (MTOPP = TOPD → VOL(1), VOL(4)) and, for
+D ≥ BFMIND, the board call (MTOPP = BFTOPD → VOL(2)) — tops passed as is since FVS abe179c7 (no ×BARK). FORMCL supplies the form class `fc`.
 Returns (TCF, MCF, BBFV) before the driver's DBHMIN/BFMIND gates and the broken-top trim."""
 function _blm_natcrs(eq::AbstractString, fc::Int, d::Float32, h::Float32, bark::Float32,
                      topd::Float32, bftopd::Float32, bfmind::Float32; ht2td = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call (0 if D < BFMIND)]
     hc = Ref(0f0); hb = Ref(0f0)
-    v1, _, v4 = blm_vol(eq, topd * bark, h, d, fc; bfpflg = false, cupflg = true, ht_out = hc)
+    v1, _, v4 = blm_vol(eq, topd, h, d, fc; bfpflg = false, cupflg = true, ht_out = hc)
     bf = 0f0
     if d >= bfmind
-        _, bf, _ = blm_vol(eq, bftopd * bark, h, d, fc; bfpflg = true, cupflg = true, ht_out = hb)
+        _, bf, _ = blm_vol(eq, bftopd, h, d, fc; bfpflg = true, cupflg = true, ht_out = hb)
     end
     ht2td === nothing || (ht2td[1] = hc[]; ht2td[2] = hb[])
     return (max(v1, 0f0), max(v4, 0f0), max(bf, 0f0))

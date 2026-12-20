@@ -3,9 +3,11 @@
 # vs live FVSop_clean (stand S248112, NUMCYCLE=2, DGSD=0 ⇒ deterministic ⇒ a TRUE bit-exact bar).
 #
 # Reference: /workspace/.opwork/op2c.sum (FVSop_clean, op2c.key/op2c.tre). Oracle rows:
-#   1990  536  77 184 114 63 5.1 1472  972  5003
-#   1995  499  98 219 134 71 6.0 2256 1745  9249
-#   2000  470 120 256 154 69 6.8 2988 2419 12427
+#   1990  536  77 184 114 63 5.1 1472  931  4797
+#   1995  499  98 219 134 71 6.0 2256 1622  8637
+#   2000  470 120 256 154 69 6.8 2988 2313 11842
+# MCuFt/BdFt re-blessed from FVSop_up (upstream-1220 oracle: western tops no longer ×BARK) on opt2c.key; FVSop_ctl (old
+# source) reproduces the previous 972/5003, 1745/9249, 2419/12427.
 #
 # Exercises the full per-cycle cooperating driver: op_organon_prepare! (LSTART) + the op/dgdriv.f LSTART
 # DG COR calibration (WF sp2 COR = +0.03379, bit-exact vs op2c_dbg.out); the DGDRIV cooperating diameter
@@ -48,18 +50,18 @@ const F = FVSjl
         @test r0.year == 1990
         @test r0.tpa == 536 && r0.ba == 77 && r0.sdi == 184 && r0.ccf == 114
         @test r0.topht == 63 && round(r0.qmd; digits = 1) == 5.1
-        @test r0.cuft == 1472 && r0.mcuft == 972 && r0.bdft == 5003
+        @test r0.cuft == 1472 && r0.mcuft == 931 && r0.bdft == 4797
 
         # --- cycle 1 (1995): BIT-EXACT, all 9 columns ---
         @test r1.year == 1995
         @test r1.tpa == 499 && r1.ba == 98 && r1.sdi == 219 && r1.ccf == 134
         @test r1.topht == 71 && round(r1.qmd; digits = 1) == 6.0
-        @test r1.cuft == 2256 && r1.mcuft == 1745 && r1.bdft == 9249
+        @test r1.cuft == 2256 && r1.mcuft == 1622 && r1.bdft == 8637
 
         # --- cycle 2 (2000): BIT-EXACT, all 9 columns ---
         @test r2.year == 2000
         @test r2.tpa == 470 && r2.ba == 120 && r2.sdi == 256 && r2.ccf == 154
         @test r2.topht == 69 && round(r2.qmd; digits = 1) == 6.8
-        @test r2.cuft == 2988 && r2.mcuft == 2419 && r2.bdft == 12427
+        @test r2.cuft == 2988 && r2.mcuft == 2313 && r2.bdft == 11842
     end
 end

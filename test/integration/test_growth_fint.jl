@@ -30,7 +30,9 @@ using FVSjl
             length(t) >= 12 && (y = tryparse(Int, t[1]); y !== nothing && 1900 < y < 2100) && (rows[y] = t)
         end
         # cyc0 was already bit-exact; the fix makes the projection cycles bit-exact too.
-        golden = Dict(1990 => (2295, 8566), 1995 => (2848, 11115), 2000 => (3308, 13836))
+        # Bdft RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3) on
+        # growth_fint10.key; FVSsn_ctl (old source) reproduces the previous 8566 / 11115 / 13836. Tcuft unchanged.
+        golden = Dict(1990 => (2295, 8805), 1995 => (2848, 11495), 2000 => (3308, 14241))
         for (yr, (tc, bd)) in sort(collect(golden))
             @test haskey(rows, yr)
             if haskey(rows, yr)
