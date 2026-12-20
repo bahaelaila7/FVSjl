@@ -120,7 +120,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             end
             t.ht_growth[i] = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
-                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr)
+                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true)
             continue
         elseif !_tt_default_ht(sp)
             error("TT height_growth! sp $sp not yet ported — not in ttt01")
