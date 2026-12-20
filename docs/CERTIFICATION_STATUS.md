@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-20 evening (master = integ-1220b: THINRDEN boundary record, THINRDSL/THINPT-6 port, NC redwood PRD + READCORD in 8 western variants, eastern print_boundary fixes; measured on the merged tip `1b3e4a91`: tiered ALL 0 cells, full `Pkg.test()` 142,594 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL (now ported) and THINMIST (live wherever dwarf mistletoe runs; being ported), with CWEQN, SPCODES, PTGROUP, ALSOTRY and DEFECT still to audit, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 night (master = integ-1220c: + NC crown Weibull floors, history-9 backdating + glibc logf/expf, THIN* species decode (SPDECD), STAGE-SDI THINSDI, THINMIST + MISTPREF; measured on the merged tip `c9195a16`: tiered ALL 0 cells, full `Pkg.test()` 143,315 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL and THINMIST (+ MISTPREF), both now ported, with CWEQN, SPCODES, PTGROUP, ALSOTRY and DEFECT still to audit, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,11 +58,18 @@ stricter than.
 
 ## Pending integration
 
-Branches verified and awaiting the next integration round: `nc-crown` (nc/crown.f:202-203 Weibull B≥3 / C≥2 floors; NC dense
-stands) and `pb-followup` (dense.f history-9 backdated-DBH zeroing; Float32 ALOG/EXP → glibc logf/expf in CR/UT/BC-V2/EM/IE/SN
-calibration and correction paths). In progress: THIN* field-4 species decode + THINMIST port.
+None merged-pending. In progress (subagents): `rw-smalltree` (NC redwood sprout height growth, remaining NC sweep divergences, IE
+post-thin regeneration) and `kw-gap` (CWEQN / SPCODES / PTGROUP / ALSOTRY / DEFECT and the rest of the unhandled base keywords).
 
-Last integration: `integ-1220b` (2026-12-20 evening) =
+Last integration: `integ-1220c` (2026-12-20 night) =
+- `nc-crown` — nc/crown.f:202-203 Weibull B≥3 / C≥2 floors (NC dense stands took the +1%/yr crown cap instead of −1%/yr).
+- `pb-followup` — dense.f history-9 backdated-DBH zeroing; REAL ALOG/EXP via glibc logf/expf in CR/UT/BC-V2/EM/IE/SN paths.
+- `thin-species` — THIN*/SPECPREF/SPLEAVE/SPGROUP species fields via SPDECD (alpha codes were read as "all species"); initre.f
+  defaults/rejections per THIN* option; STAGE-SDI THINSDI (sdical.f SDICLS) + DO 1100; THINMIST (cuts.f label 450 / DO 850) and
+  MISTPREF (miscpf.f) — live in the 19 real-mistletoe variants, inert where base/exmist.f links; test_thin_species 473 +
+  test_thinmist 220 vs live.
+
+Previous: `integ-1220b` (2026-12-20 evening) =
 - `rden-fix` — THINRDEN faithful cuts.f DO 1100 boundary record (label 955 iterative RDCLS), RDCLS IND1 order + powf, EFF default
   (initre.f opt 124); closes `s25_thinrden`; test_thinrden_boundary (5 live cases; master 10/40 fail).
 - `thinrdsl` — THINRDSL + THINPT SETPTHIN attribute 6 (sdical.f RDCLS2/RDSLTR/SILFTY), SPGROUP names in species fields, SETPTHIN
@@ -124,6 +131,7 @@ KT volume setup.
 | integ-1220 | 12-20 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile, all goldens re-blessed from `FVS{v}_up`; FIA harness on the restored DB; fractional DG_MEASURE (autcor.f:21) | 142,084 / 0 / 0 / 7 (25 SN tolerance-branch cases + s3_density now strict) |
 | oracle-guards | 12-20 | private-oracle crash guards narrowed to upstream's exact crash point (varmrt TEMSUM .EQ. 0, htdbh H-4.5 >= P2; FVS upstream-1220 9f4c056d, sn/ne/cs/ls/cr rebuilt, tiered goldens byte-identical); jl htdbh inverse no longer clamps the non-crash band; CS TEMSUM<0 fixture | 142,097 / 0 / 0 / 7 |
 | (integ-1220b) | 12-20 | THINRDEN/THINRDSL, NC redwood + READCORD, eastern print_boundary | 142,594 / 0 / 0 / 7 |
+| (integ-1220c) | 12-20 | NC crown floors, hist-9 + logf/expf, THIN* species, THINSDI stage, THINMIST/MISTPREF | 143,315 / 0 / 0 / 7 |
 
 ## Oracles
 
