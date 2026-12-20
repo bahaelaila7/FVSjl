@@ -649,7 +649,11 @@ function compute_volumes_ne!(s::StandState)
         bfmind = md.sp_bf_dbhmin[sp]                           # BFVOLUME board-foot min DBH (bf-equal by default)
         prod = d >= scfmind ? "01" : "02"
         mtopp = d >= scfmind ? scftopd : topd
-        v = r9clark_cubic(fia, d, h, prod, mtopp, topd, 0f0, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
+        # fvsvol.f:163,196: STUMP=STMP(ISPC), or SCFSTMP(ISPC) for a '01' (D≥SCFMIND) tree — passed to NVEL as is. (jl passed
+        # 0 ⇒ r9 MRULES's 1.0/0.5 default, which equals the GRINIT SCFSTMP/STMP, so this only matters once a VOLUME card
+        # changes a stump; since FVS 5d725206 such a card applies from the inventory on, exposing STMP on the '02' trees.)
+        stump = d >= scfmind ? scfstmp : stmp
+        v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                           board_scribner = board_scribner,
                           vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts)
         # fvsvol.f:337-339 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 (R9, D≥BFMIND, board eq/standards =

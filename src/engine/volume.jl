@@ -500,6 +500,36 @@ are bit-identical to the coef defaults, so an un-overridden stand is unchanged.
 """
 function init_merch_standards!(s::StandState)
     s.control.merch_init && return s
+    _init_merch_defaults!(s)
+    # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
+    # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
+    # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
+    # re-applying the same events each cycle (an idempotent overwrite).
+    _apply_readtime_volume_events!(s.control)
+    return s
+end
+
+function _apply_readtime_volume_events!(c)
+    for ev in c.volume_events
+        ev.year == Int32(0) || continue
+        isp = round(Int, ev.params[1])
+        if ev.icflag == Int32(217)
+            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
+            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
+            _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
+            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
+            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
+            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+        elseif ev.icflag == Int32(218)
+            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
+            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
+            _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
+        end
+    end
+    return c
+end
+
+function _init_merch_defaults!(s::StandState)
     c = s.control
     if s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
        s.variant isa Southern
@@ -764,11 +794,11 @@ end
 """
     apply_volume_overrides!(state; fint)
 
-Apply any VOLUME / BFVOLUME merch-standard override whose date has been reached
-(volkey.f). Overrides overwrite the per-stand `Control.sp_*` arrays and persist;
-re-applying the same event in a later cycle is an idempotent overwrite. Called
-only inside `grow_cycle!` — like Fortran VOLKEY's `ICYC.EQ.0` skip, the cycle-0
-inventory volume keeps the variant defaults.
+VOLKEY (base/volkey.f): apply any MCDEFECT / BFDEFECT defect-curve change whose date has been reached, and
+re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
+init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist; re-applying the
+same event in a later cycle is an idempotent overwrite. Called only inside `grow_cycle!` — like Fortran
+VOLKEY's `ICYC.EQ.0` skip, a DATED defect change never reaches the cycle-0 inventory volume.
 """
 function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.volume_events) && return s
@@ -782,21 +812,11 @@ function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
     cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
     ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
+    _apply_readtime_volume_events!(c)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
     for ev in c.volume_events
         Int(ev.year) < ce || continue
         isp = round(Int, ev.params[1])
-        if ev.icflag == Int32(217)        # VOLUME — cubic merch standards
-            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
-            _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
-            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
-            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
-            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
-        elseif ev.icflag == Int32(218)    # BFVOLUME — board-foot merch standards
-            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
-            _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
-        elseif ev.icflag == Int32(215)    # MCDEFECT — dated cubic defect curve (sdefet.f)
+        if ev.icflag == Int32(215)        # MCDEFECT — dated cubic defect curve (sdefet.f)
             _set_defect!(c, c.sp_cf_defect, isp,
                          (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
         elseif ev.icflag == Int32(216)    # BFDEFECT — dated board-foot defect curve
