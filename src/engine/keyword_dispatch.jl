@@ -2887,10 +2887,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             swind    = r.present[2] ? (met ? Float32(v[2]) * 0.6214f0 : Float32(v[2])) : 20f0   # SWIND  = PRMS(1)
             # FMOIS = INT(PRMS(2)). FVS's FMMOIS only sets the moisture for codes 1..4; for any
             # other code (0, or out-of-range like the 9 in fire_fuel9) it is a NO-OP, leaving the
-            # moisture at its last value — which, after the per-cycle PotFire MODERATE pass (FMOIS=3,
-            # fmvinit.f:63-66), is dryness model 3. So an invalid code resolves to model 3, NOT a
-            # clamp to the very-wet model 4. (Codes 1..4 use the matching FMMOIS table directly.)
-            fmois    = r.present[3] ? (local fc = Int32(nint(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(3)) : Int32(1)
+            # moisture at its last value. Kept as the sentinel 0 and resolved at the burn (fire_burn_moisture):
+            # the per-cycle PotFire MODERATE pass (FMOIS=3) in a later cycle, the never-set zeros in the first.
+            fmois    = r.present[3] ? (local fc = Int32(nint(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
             atemp    = r.present[4] ? Float32(trunc(met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
             mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
             psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
