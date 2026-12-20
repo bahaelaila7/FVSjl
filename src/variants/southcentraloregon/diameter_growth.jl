@@ -246,6 +246,7 @@ function so_dgcons!(s::StandState)
                        isp == 16 ? SO_IBSERV_16[isic] :
                        isp == 24 ? SO_IBSERV_24[isic] : SO_OBSERV[isp]
     end
+    apply_ldcor2_dgcon!(s, ())   # so/dgf.f:1000-1001: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 
@@ -284,13 +285,13 @@ function dgf!(s::StandState, ::SouthCentralOregon)
             cr_raw = Float32(t.crown_pct[i])
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : stand_qmd(s)
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
-            dds = aspdg + flog(cor2_of(c, isp)) + cor
+            dds = aspdg + flog(cor2_of(s, isp)) + cor
         elseif isp == 22                                          # RA: red alder decreasing-increment eqn
             const0 = 3.250531f0 - 0.003029f0 * ba
             diagr = d <= 18f0 ? const0 - 0.166496f0 * d + 0.004618f0 * d * d :
                                 const0 - (const0 / 10f0) * (d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
-            dds = flog(diagr * (2f0 * d * bark + diagr)) + flog(cor2_of(c, isp)) + cor
+            dds = flog(diagr * (2f0 * d * bark + diagr)) + flog(cor2_of(s, isp)) + cor
         else                                                      # GENERAL Wykoff ln(DDS)
             dummy = isp == 14 ? -0.799079f0 : 0f0                 # SF(14) DUMMY from EC
             balx = (isp == 11 || isp == 16) ? bal / 100f0 : bal   # sp 11/16 scaled BAL

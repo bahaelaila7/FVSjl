@@ -80,6 +80,7 @@ using FVSjl
     include("unit/test_nc_habitat.jl")     # NC (Klamath Wykoff-DDS) alpha plant-association PV_CODE → NC_PCOML KODTYP decode + faithful nc/sitset.f ECOCLS PA SDImax seed + C6 fan; fixes R6 SDIMAX (default 720→815-fan, HTS221 830)
     include("unit/test_ec_fia_habitat.jl") # EC (EastCascades) FIA-DB PV_CODE decode (ec habtyp+pvref6+hbdecd) + omitted ec/sitset.f SDIDEF(ISEQ) seed; fixes FIA-stand SDIMAX (CDG131/626 uniform 331→530-fan) on the DB read path the keyword fix (70535053) never covered
     include("unit/test_east_sweep_mort.jl") # eastern FIA full-population re-sweep regression stands vs live .sum (morts.f IPASS loop: background pass must still run the QMD-convergence test)
+    include("unit/test_readcord_west.jl")
     include("unit/test_htdbh_inverse_band.jl")   # Curtis-Arney HT→DBH inverse: clamp only where upstream htdbh.f crashes (H-4.5 >= P2)
     include("unit/test_thinrden_boundary.jl")   # THINRDEN cuts.f DO 1100 boundary record (label 955 iterative RDCLS) + IND1/powf RDCLS + EFF default, vs live FVSsn_up
     include("unit/test_thinrdsl.jl")            # THINRDSL (ICFLAG 16) + THINPT attribute 6 SILVAH RD thin (sdical.f RDCLS2/RDSLTR/SILFTY), SETPTHIN point map, BRDEN2/SILVAHFT, vs live FVSne_up

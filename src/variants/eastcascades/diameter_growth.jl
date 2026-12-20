@@ -127,6 +127,7 @@ function ec_dgcons!(s::StandState)
     @inbounds for isp in 1:32
         c.atten[isp] = EC_OBSERV[isp]
     end
+    apply_ldcor2_dgcon!(s, ())   # ec/dgf.f:652-653: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 
@@ -155,7 +156,7 @@ function dgf!(s::StandState, ::EastCascades)
             diagr = d <= 18f0 ? const0 - 0.166496f0 * d + 0.004618f0 * d * d :
                                 const0 - (const0 / 10f0) * (d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
-            dds = flog(diagr * (2f0 * d * brat + diagr)) + flog(cor2_of(c, isp)) + cor
+            dds = flog(diagr * (2f0 * d * brat + diagr)) + flog(cor2_of(s, isp)) + cor
         elseif isp in EC_NATIVE_SP                            # EC-native equations
             dummy = (isp == 4 || isp == 6 || isp == 16) ? 1f0 : 0f0
             dgdsq = EC_DGDS[isp, 1]
