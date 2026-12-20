@@ -226,7 +226,12 @@ function bftopk(merch, sp::Integer, d::Float32, h::Float32, bbfv::Float32,
         htmrch = (bhat * bftopd / d) / (1f0 - ahat * bftopd / d)
         stump = 1f0 - merch.bfstmp[sp] / h
         if lcone
-            bbfv = bbfv * (stump^3 - pht^3) / (stump^3 - htmrch^3)
+            # bftopk.f:61-63: VOLM = STUMP**3-HTMRCH**3. ; VOLTK = STUMP**3. - PHT**3. — the REAL exponents `3.` are
+            # glibc powf calls, the INTEGER `**3` an inline x*x*x (MEASURED OC 24061836010900 2022 DF D=54.6 broken
+            # top: x*x*x everywhere gave BdFt 5520.8574 vs live 5520.8564).
+            volm = stump^3 - fpow(htmrch, 3f0)
+            voltk = fpow(stump, 3f0) - fpow(pht, 3f0)
+            bbfv = bbfv * voltk / volm
         else
             bbfv = bbfv * behre(ahat, bhat, pht, stump) / behre(ahat, bhat, htmrch, stump)
         end
@@ -500,6 +505,36 @@ are bit-identical to the coef defaults, so an un-overridden stand is unchanged.
 """
 function init_merch_standards!(s::StandState)
     s.control.merch_init && return s
+    _init_merch_defaults!(s)
+    # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
+    # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
+    # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
+    # re-applying the same events each cycle (an idempotent overwrite).
+    _apply_readtime_volume_events!(s.control)
+    return s
+end
+
+function _apply_readtime_volume_events!(c)
+    for ev in c.volume_events
+        ev.year == Int32(0) || continue
+        isp = round(Int, ev.params[1])
+        if ev.icflag == Int32(217)
+            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
+            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
+            _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
+            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
+            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
+            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+        elseif ev.icflag == Int32(218)
+            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
+            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
+            _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
+        end
+    end
+    return c
+end
+
+function _init_merch_defaults!(s::StandState)
     c = s.control
     if s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
        s.variant isa Southern
@@ -542,14 +577,13 @@ function init_merch_standards!(s::StandState)
         # BFTOPD=SCFTOPD=5.0 and 7 for every species. WC's species CSV carries no merch columns.
         blm = (s.variant isa WestCascades && 7 <= Int(s.plot.forest_idx) <= 10) ||      # wc/sitset.f CASE(7,8,9,10)
               (s.variant isa PacificNorthwest && 4 <= Int(s.plot.forest_idx) <= 6)     # pn/sitset.f:189 CASE(4,5,6)
-        pn = s.variant isa PacificNorthwest
         @inbounds for j in 1:length(c.sp_dbh_min)
             dm = (j == 11 && !blm) ? 6.0f0 : 7.0f0
             td = blm ? 5.0f0 : 4.5f0
             c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = td; c.sp_stump_ht[j] = 1.0f0
-            # pn/sitset.f:200-207 has no LP (sp 11) SCFMIND special — SCFMIND=7 for every species (wc/sitset.f:206
-            # does set LP to 6). Measured: live PN FVS_InvReference LP CFSawMinDBH 7.
-            c.sp_scf_dbhmin[j] = pn ? 7.0f0 : dm; c.sp_scf_topd[j] = td; c.sp_scf_stump[j] = 1.0f0
+            # pn/sitset.f:202 (FVS abe179c7) now gives LP (sp 11) SCFMIND=6 like wc/sitset.f:206; before it, PN had
+            # SCFMIND=7 for every species. New-oracle FVS_InvReference LP CFSawMinDBH 7.0 → 6.0 (.fvsup golden_all).
+            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = td; c.sp_scf_stump[j] = 1.0f0
             c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = td; c.sp_bf_stump[j] = 1.0f0
         end
         c.merch_init = true
@@ -764,11 +798,11 @@ end
 """
     apply_volume_overrides!(state; fint)
 
-Apply any VOLUME / BFVOLUME merch-standard override whose date has been reached
-(volkey.f). Overrides overwrite the per-stand `Control.sp_*` arrays and persist;
-re-applying the same event in a later cycle is an idempotent overwrite. Called
-only inside `grow_cycle!` — like Fortran VOLKEY's `ICYC.EQ.0` skip, the cycle-0
-inventory volume keeps the variant defaults.
+VOLKEY (base/volkey.f): apply any MCDEFECT / BFDEFECT defect-curve change whose date has been reached, and
+re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
+init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist; re-applying the
+same event in a later cycle is an idempotent overwrite. Called only inside `grow_cycle!` — like Fortran
+VOLKEY's `ICYC.EQ.0` skip, a DATED defect change never reaches the cycle-0 inventory volume.
 """
 function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.volume_events) && return s
@@ -782,21 +816,11 @@ function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
     cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
     ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
+    _apply_readtime_volume_events!(c)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
     for ev in c.volume_events
         Int(ev.year) < ce || continue
         isp = round(Int, ev.params[1])
-        if ev.icflag == Int32(217)        # VOLUME — cubic merch standards
-            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
-            _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
-            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
-            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
-            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
-        elseif ev.icflag == Int32(218)    # BFVOLUME — board-foot merch standards
-            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
-            _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
-        elseif ev.icflag == Int32(215)    # MCDEFECT — dated cubic defect curve (sdefet.f)
+        if ev.icflag == Int32(215)        # MCDEFECT — dated cubic defect curve (sdefet.f)
             _set_defect!(c, c.sp_cf_defect, isp,
                          (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
         elseif ev.icflag == Int32(216)    # BFDEFECT — dated board-foot defect curve
@@ -978,7 +1002,7 @@ function _compute_volumes_all!(s::StandState)
         v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = ldref, log_cuft = lcref, intl_bf = _r8_intl, buf = _vbuf, logbuf = _logbuf)
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
-        nv_ht1 = prod == "01" && ht1prd >= (8f0 + 0.5f0) + stump ? ht1prd : 0f0
+        nv_ht1 = prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump ? ht1prd : 0f0
         if d >= dbhmin[sp]                                 # fvsvol.f:337-339 (IT>0 .AND. D≥DBHMIN)
             t.merch_top_cf[i] = max(nv_ht1, ht2prd)        # HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
             bfsplit = bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
@@ -1020,7 +1044,7 @@ function _compute_volumes_all!(s::StandState)
                        bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])
             if d >= bfmin[sp]
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = ldref, intl_bf = _r8_intl, buf = _vbbuf, logbuf = _logbuf)
-                t.merch_top_bf[i] = bf_ht1prd >= (8f0 + 0.5f0) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                t.merch_top_bf[i] = bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
                     bf = 0f0                              # no product — zero board feet (TVOL(2))

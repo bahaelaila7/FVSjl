@@ -9,7 +9,7 @@
 # Usage: julia --project=. test/harness/fia/build_subdb.jl <VARIANT> <N> <out.db>
 
 import SQLite, DBInterface
-const MASTER = "/workspace/SQLite_FIADB_ENTIRE.db"
+const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 
 function build(variant, n, outdb)
     src = SQLite.DB(MASTER)
@@ -26,10 +26,10 @@ function build(variant, n, outdb)
 
     isfile(outdb) && rm(outdb)
     dst = SQLite.DB(outdb)
-    DBInterface.execute(dst, "ATTACH DATABASE '$MASTER' AS m")
+    DBInterface.execute(dst, "ATTACH DATABASE 'file:$MASTER?mode=ro' AS m")
     for tbl in ("FVS_STANDINIT_COND", "FVS_TREEINIT_COND")
-        DBInterface.execute(dst, "CREATE TABLE $tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
-        DBInterface.execute(dst, "CREATE INDEX ix_$(tbl)_cn ON $tbl(STAND_CN)")
+        DBInterface.execute(dst, "CREATE TABLE main.$tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
+        DBInterface.execute(dst, "CREATE INDEX main.ix_$(tbl)_cn ON $tbl(STAND_CN)")
         cnt = 0; for r in DBInterface.execute(dst, "SELECT COUNT(*) c FROM $tbl"); cnt = r.c; end
         println(stderr, "  $tbl: $cnt rows")
     end

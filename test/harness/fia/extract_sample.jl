@@ -23,7 +23,7 @@
 
 import SQLite, DBInterface
 
-const DB = "/workspace/SQLite_FIADB_ENTIRE.db"
+const DB = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 
 # Inventory tree-count class. Fixed boundaries so a (variant, N) request stays reproducible.
 #   1 = 0 records (bare — FVS regenerates it), 2 = 1-9, 3 = 10-49, 4 = 50+

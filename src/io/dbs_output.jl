@@ -338,24 +338,30 @@ Write the FFE fuel loadings to the `FVS_Fuels` DBS table (dbsfuels.f). `rows` is
 collection from the main simulation, where `fuel` is an `ffe_fuel_loadings` named tuple (tons/ac biomass).
 """
 function write_dbs_fuels!(dbpath::AbstractString, caseid::AbstractString,
-                          standid::AbstractString, rows::AbstractVector)
+                          standid::AbstractString, rows::AbstractVector; metric::Bool = false)
     db = SQLite.DB(dbpath)
     try
-        _ensure_table!(db, _FVS_FUELS_CREATE)
-        ins = "INSERT INTO FVS_Fuels VALUES (" * join(fill("?", 22), ",") * ")"
+        # metric/fire/base/fmdout.f:366-374 (BC/ON): every load ×CONV (= TItoTM/ACRtoHA, REAL*4) before
+        # metric/dbsqlite/dbsfuels.f writes FVS_Fuels_Metric (inch bins renamed to mm), NINT(x·CONV) for the INT columns.
+        # Reachable since FVS 5315d09e dropped the IFLALB window gate (LPRINT now always .TRUE.).
+        tbl = metric ? "FVS_Fuels_Metric" : "FVS_Fuels"
+        _ensure_table!(db, metric ? _metric_ddl(_FVS_FUELS_CREATE, "FVS_Fuels";
+                                                extra = ("lt3" => "lt76", "ge3" => "ge76", "ge12" => "ge305")) : _FVS_FUELS_CREATE)
+        ins = "INSERT INTO $tbl VALUES (" * join(fill("?", 22), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
+        cv(x) = metric ? Float32(x) * _CONV_TONS : Float32(x)
         for row in rows
             yr = row[1]; f = row[3]
             DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                Float64(f.litter), Float64(f.duff), Float64(f.lt3), Float64(f.ge3),
-                Float64(f.s3to6), Float64(f.s6to12), Float64(f.ge12),
-                Float64(f.herb), Float64(f.shrub), Float64(f.surf_total),
-                Float64(f.snag_lt3), Float64(f.snag_ge3), Float64(f.foliage),
-                Float64(f.live_lt3),
+                Float64(cv(f.litter)), Float64(cv(f.duff)), Float64(cv(f.lt3)), Float64(cv(f.ge3)),
+                Float64(cv(f.s3to6)), Float64(cv(f.s6to12)), Float64(cv(f.ge12)),
+                Float64(cv(f.herb)), Float64(cv(f.shrub)), Float64(cv(f.surf_total)),
+                Float64(cv(f.snag_lt3)), Float64(cv(f.snag_ge3)), Float64(cv(f.foliage)),
+                Float64(cv(f.live_lt3)),
                 # fmdout.f:399-403 passes NINT(TOTLIV(2)), NINT(TOTSTD), NINT(TOTFUL), NINT(TOTCON), NINT(TONREM)
-                round(Int, f.live_ge3, RoundNearestTiesAway), round(Int, f.stand_total, RoundNearestTiesAway),
-                round(Int, f.total_biomass, RoundNearestTiesAway), round(Int, f.consumed, RoundNearestTiesAway),
-                round(Int, f.removed, RoundNearestTiesAway)))
+                round(Int, cv(f.live_ge3), RoundNearestTiesAway), round(Int, cv(f.stand_total), RoundNearestTiesAway),
+                round(Int, cv(f.total_biomass), RoundNearestTiesAway), round(Int, cv(f.consumed), RoundNearestTiesAway),
+                round(Int, cv(f.removed), RoundNearestTiesAway)))
         end
     finally
         SQLite.close(db)
@@ -1109,12 +1115,19 @@ Write the SIMFIRE burn events to the `FVS_BurnReport` DBS table (dbsfmburn.f). `
 (×100 = %), midflame wind, flame length, scorch height, and up to four weighted standard fuel models.
 Slope is 0 (the SN surface-fire path does not apply a slope term).
 """
-function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::AbstractString, burns::AbstractVector)
+function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::AbstractString, burns::AbstractVector;
+                               metric::Bool = false)
     isempty(burns) && return dbpath
     db = SQLite.DB(dbpath)
     try
-        _ensure_table!(db, _FVS_BURNREPORT_CREATE)
-        stmt = DBInterface.prepare(db, "INSERT INTO FVS_BurnReport VALUES (" * join(fill("?", 23), ",") * ")")
+        # metric/fire/vbase/fmfout.f:101-104 (BC/ON, reachable since FVS 5315d09e dropped the IFMBRB gate): FWIND·MItoKM,
+        # FLAME·FTtoM, SCH·FTtoM (REAL*4) into metric/dbsqlite/dbsfmburn.f FVS_BurnReport_Metric (same columns).
+        tbl = metric ? "FVS_BurnReport_Metric" : "FVS_BurnReport"
+        _ensure_table!(db, metric ? replace(_FVS_BURNREPORT_CREATE, "FVS_BurnReport(" => "FVS_BurnReport_Metric(") :
+                                    _FVS_BURNREPORT_CREATE)
+        stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", 23), ",") * ")")
+        mik(x) = metric ? Float32(x) * 1.609f0 : Float32(x)        # METRIC.F77 MItoKM
+        ftm(x) = metric ? Float32(x) * 0.3048f0 : Float32(x)       # METRIC.F77 FTtoM
         for b in burns
             m = b.mois                                   # 2×5: dead 1/10/100/1000hr+duff, live woody/herb
             fm = b.models                                # vector of (model, weight); pad to 4
@@ -1127,7 +1140,7 @@ function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::Abstract
             DBInterface.execute(stmt, (caseid, standid, Int(b.year),
                 Float64(m[1,1]*100f0), Float64(m[1,2]*100f0), Float64(m[1,3]*100f0), Float64(m[1,4]*100f0),
                 Float64(m[1,5]*100f0), Float64(m[2,1]*100f0), Float64(m[2,2]*100f0),
-                Float64(b.wind), slp, Float64(b.flame), Float64(b.scorch), ftype,
+                Float64(mik(b.wind)), slp, Float64(ftm(b.flame)), Float64(ftm(b.scorch)), ftype,
                 mw(1), ww(1), mw(2), ww(2), mw(3), ww(3), mw(4), ww(4)))
         end
     finally
@@ -1257,28 +1270,39 @@ FVS_PotFire_East (flames + the severe AND moderate fuel models; no crown-fire co
 FVS_PotFire. The mortality columns are the INT'd FMPOFL values bound as integers into REAL columns.
 """
 function write_dbs_potfire!(dbpath, caseid::AbstractString, standid::AbstractString, rows::AbstractVector;
-                            east::Bool = false)
+                            east::Bool = false, metric::Bool = false)
     isempty(rows) && return dbpath
     db = SQLite.DB(dbpath)
     try
+        # metric/fire/vbase/fmpofl.f:341-350 (BC/ON; reachable since FVS 5315d09e dropped `IF (IPFLMB .GT. 0) RETURN`):
+        # flames ·FTtoM, torch/crown index ·MItoKM, INT(ACTCBH·FTtoM), INT(POVOLK·FT3pACRtoM3pHA), PSMOKE·P2T·CONV (REAL*4,
+        # left to right) into metric/vdbsqlite/dbsfmpf.f — FVS_PotFire_East_Metric for VARACD 'ON' (also SN/CS), else
+        # FVS_PotFire_Metric. INT(POKILL·100), PTORCH, CBD and the fuel models/weights are passed unconverted.
+        ftm(x) = metric ? Float32(x) * 0.3048f0 : Float32(x)
+        mik(x) = metric ? Float32(x) * 1.609f0 : Float32(x)
+        cht(r) = metric ? unsafe_trunc(Int, Float32(r.canopy_ht) * 0.3048f0) : r.canopy_ht
+        mvo(r, k) = metric ? unsafe_trunc(Int, (k == 1 ? r.povolk_sev : r.povolk_mod) * 0.0699713f0) :
+                             (k == 1 ? r.mort_vol_sev : r.mort_vol_mod)
+        smk(x) = metric ? Float32(x) * _CONV_TONS : Float32(x)
+        sfx = metric ? "_Metric" : ""
         if east
-            _ensure_table!(db, _FVS_POTFIRE_EAST_CREATE)
-            stmt = DBInterface.prepare(db, "INSERT INTO FVS_PotFire_East VALUES (" * join(fill("?", 29), ",") * ")")
+            _ensure_table!(db, replace(_FVS_POTFIRE_EAST_CREATE, "FVS_PotFire_East(" => "FVS_PotFire_East$sfx("))
+            stmt = DBInterface.prepare(db, "INSERT INTO FVS_PotFire_East$sfx VALUES (" * join(fill("?", 29), ",") * ")")
             for (yr, r) in rows
-                DBInterface.execute(stmt, (caseid, standid, Int(yr), Float64(r.surf_sev), Float64(r.surf_mod),
-                    r.canopy_ht, Float64(r.cbd), Float64(r.mort_ba_sev), Float64(r.mort_ba_mod),
-                    Float64(r.mort_vol_sev), Float64(r.mort_vol_mod), Float64(r.smoke_sev), Float64(r.smoke_mod),
+                DBInterface.execute(stmt, (caseid, standid, Int(yr), Float64(ftm(r.surf_sev)), Float64(ftm(r.surf_mod)),
+                    cht(r), Float64(r.cbd), Float64(r.mort_ba_sev), Float64(r.mort_ba_mod),
+                    Float64(mvo(r, 1)), Float64(mvo(r, 2)), Float64(smk(r.smoke_sev)), Float64(smk(r.smoke_mod)),
                     r.smod..., r.swt..., r.fmod..., r.fwt...))
             end
         else
-            _ensure_table!(db, _FVS_POTFIRE_CREATE)
-            stmt = DBInterface.prepare(db, "INSERT INTO FVS_PotFire VALUES (" * join(fill("?", 29), ",") * ")")
+            _ensure_table!(db, replace(_FVS_POTFIRE_CREATE, "FVS_PotFire(" => "FVS_PotFire$sfx("))
+            stmt = DBInterface.prepare(db, "INSERT INTO FVS_PotFire$sfx VALUES (" * join(fill("?", 29), ",") * ")")
             for (yr, r) in rows
-                DBInterface.execute(stmt, (caseid, standid, Int(yr), Float64(r.surf_sev), Float64(r.surf_mod),
-                    Float64(r.tot_sev), Float64(r.tot_mod), r.type_sev, r.type_mod,
-                    Float64(r.ptorch_sev), Float64(r.ptorch_mod), Float64(r.torch_index), Float64(r.crown_index),
-                    r.canopy_ht, Float64(r.cbd), Float64(r.mort_ba_sev), Float64(r.mort_ba_mod),
-                    Float64(r.mort_vol_sev), Float64(r.mort_vol_mod), Float64(r.smoke_sev), Float64(r.smoke_mod),
+                DBInterface.execute(stmt, (caseid, standid, Int(yr), Float64(ftm(r.surf_sev)), Float64(ftm(r.surf_mod)),
+                    Float64(ftm(r.tot_sev)), Float64(ftm(r.tot_mod)), r.type_sev, r.type_mod,
+                    Float64(r.ptorch_sev), Float64(r.ptorch_mod), Float64(mik(r.torch_index)), Float64(mik(r.crown_index)),
+                    cht(r), Float64(r.cbd), Float64(r.mort_ba_sev), Float64(r.mort_ba_mod),
+                    Float64(mvo(r, 1)), Float64(mvo(r, 2)), Float64(smk(r.smoke_sev)), Float64(smk(r.smoke_mod)),
                     r.fmod..., r.fwt...))
             end
         end
@@ -1294,14 +1318,18 @@ end
 FVS_PotFire_Cond (DBSFMPFC, dbsfmpfc.f): written by FMPOFL in cycle 1 — one "Severe" and one "Moderate" row with the
 scenario wind PREWND, INT(POTEMP) and the seven fuel moistures ×100 (REAL*4, bound as doubles).
 """
-function write_dbs_potfire_cond!(dbpath, caseid::AbstractString, standid::AbstractString, cond)
+function write_dbs_potfire_cond!(dbpath, caseid::AbstractString, standid::AbstractString, cond; metric::Bool = false)
     db = SQLite.DB(dbpath)
     try
-        _ensure_table!(db, _FVS_POTFIRE_COND_CREATE)
-        stmt = DBInterface.prepare(db, "INSERT INTO FVS_PotFire_Cond VALUES (" * join(fill("?", 12), ",") * ")")
+        # metric/fire/vbase/fmpofl.f:333-337: PREWND·MItoKM and INT(POTEMP·FtoC1+FtoC2) into FVS_PotFire_Cond_Metric
+        tbl = metric ? "FVS_PotFire_Cond_Metric" : "FVS_PotFire_Cond"
+        _ensure_table!(db, replace(_FVS_POTFIRE_COND_CREATE, "FVS_PotFire_Cond(" => "$tbl("))
+        stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", 12), ",") * ")")
         for (k, lab) in enumerate(("Severe", "Moderate"))
             c = cond[k]
-            DBInterface.execute(stmt, (caseid, standid, lab, Float64(c.wind), c.temp, map(Float64, c.mois)...))
+            w = metric ? Float32(c.wind) * 1.609f0 : Float32(c.wind)
+            t = metric ? unsafe_trunc(Int, Float32(c.potemp) * 0.554f0 + (-17.7f0)) : c.temp
+            DBInterface.execute(stmt, (caseid, standid, lab, Float64(w), t, map(Float64, c.mois)...))
         end
     finally
         SQLite.close(db)
@@ -1595,18 +1623,50 @@ CREATE TABLE IF NOT EXISTS FVS_InvReference(
   CFSawMinDBH real, CFSawTopDia real, CFSawStump real, BFVolEq text, BFMinDBH real,
   BFTopDia real, BFStump real);
 """
-# The 2026 "LOCCODE upgrade" of vdbsqlite/dbsreference.f adds LocationCode int (= KODFOR) after StandID. Of the oracle
-# builds only ON's g16 rebuild (build_g16_on.sh, upstream vdbsqlite/dbsreference.f) and TT's buildDir (tt/dbsreference.f)
-# carry it; every other variant links a pre-upgrade copy (ORACLE_SOURCE_AUDIT §5 upstream drift). ON here, TT below.
+# The 2026 "LOCCODE upgrade" of vdbsqlite/dbsreference.f (FVS 60c3adeb, dbsreference.f:36,98-121) adds LocationCode int
+# (bound to KODFOR) after StandID. Every variant that links vdbsqlite/dbsreference.f writes it now (the new upstream
+# oracles /workspace/.fvsup/oracles/FVS{v}_up; BC's build has no dbsreference.f and writes no FVS_InvReference).
 const _FVS_INVREF_CREATE_LOC = replace(_FVS_INVREF_CREATE, "StandID text not null," => "StandID text not null, LocationCode int,")
-_invref_loccode(v) = v isa Ontario || v isa Teton
+_invref_loccode(v) = !(v isa BritishColumbia)
 
-# tt/dbsreference.f (the 2026 LOCCODE upgrade, so far only in the TT build): `LocationCode int` after StandID, bound to
-# KODFOR (dbsreference.f:36,98-121). MEASURED FVStt_g16 2780339010690 FVS_InvReference LocationCode 415.
-# KODFOR as tt/forkod.f:90 leaves it: JFOR(IFOR) — the mapped forest (an unlisted input code falls to the default IFOR)
-_tt_kodfor(p) = TT_JFOR[clamp(Int(p.forest_idx), 1, length(TT_JFOR))]
-# LocationCode value: TT the forkod-mapped KODFOR, ON the input KODFOR.
-_invref_kodfor(s) = s.variant isa Teton ? _tt_kodfor(s.plot) : Int(s.plot.user_forest_code)
+# KODFOR as the variant's FORKOD leaves it — the value dbsreference.f binds to LocationCode and evtstv.f stores as the
+# LOCCODE event-monitor variable (TSTV1(60)=KODFOR, 60c3adeb). Almost every forkod.f ends `KODFOR=JFOR(IFOR)` (the
+# mapped forest: an unlisted / remapped input code reports the forest actually used, e.g. BM 619→616, NE 930→920);
+# KT ends `KODFOR=JFOR(IFOR)` with IFOR the JFOR subscript (not KOTFOR, which kt keeps in forest_idx); SN's forkod
+# rebuilds KODFOR = JFOR(IFOR)*100+KODIST, which sn_forkod_remap! already writes back to user_forest_code; ON has no
+# remap (input KODFOR). MEASURED vs the new-oracle FVS_InvReference goldens (test/fixtures/upstream_1220).
+_variant_jfor(::BlueMountains) = BM_JFOR
+_variant_jfor(::CentralCalifornia) = CA_JFOR
+_variant_jfor(::CentralIdaho) = CI_JFOR
+_variant_jfor(::CentralStates) = _CS_JFOR
+_variant_jfor(::EastCascades) = EC_JFOR
+_variant_jfor(::CentralRockies) = _CR_JFOR
+_variant_jfor(::Klamath) = NC_JFOR
+_variant_jfor(::InlandEmpire) = IE_JFOR
+_variant_jfor(::PacificNorthwest) = PN_JFOR
+_variant_jfor(::SoutheastAlaska) = AK_JFOR
+_variant_jfor(::Kootenai) = KT_JFOR
+_variant_jfor(::LakeStates) = _LS_JFOR
+_variant_jfor(::Olympic) = OP_JFOR
+_variant_jfor(::EasternMontana) = EM_JFOR
+_variant_jfor(::OregonCoast) = OC_JFOR
+_variant_jfor(::Utah) = UT_JFOR
+_variant_jfor(::Northeast) = _NE_JFOR
+_variant_jfor(::SouthCentralOregon) = SO_JFOR
+_variant_jfor(::WestSierra) = WS_JFOR
+_variant_jfor(::WestCascades) = WC_JFOR
+_variant_jfor(::Teton) = TT_JFOR
+_variant_jfor(::AbstractVariant) = nothing
+
+function stand_kodfor(s)::Int
+    v = s.variant; p = s.plot
+    (v isa Ontario || v isa Southern) && return Int(p.user_forest_code)
+    jf = _variant_jfor(v)
+    jf === nothing && return Int(p.user_forest_code)
+    ifor = v isa Kootenai ? kt_ifor(p) : Int(p.forest_idx)
+    return 1 <= ifor <= length(jf) ? Int(jf[ifor]) : Int(p.user_forest_code)
+end
+_invref_kodfor(s) = stand_kodfor(s)
 
 """
     write_dbs_invref!(dbpath, caseid, standid, s)

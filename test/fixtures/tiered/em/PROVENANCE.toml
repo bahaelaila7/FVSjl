@@ -1,13 +1,15 @@
 variant = "EM"
 k = 12
-oracle = "/workspace/.emwork/FVSem_g16"
-oracle_sha256 = "d8d3d4aaa8dbeab9c3c5bdcc5df101aeac88e411b99c5837e3610bd31012e40c"
-oracle_build_script = "/workspace/.emwork/build_g16.sh"
-oracle_main_std_legacy = "no (NOLEGACY_MAIN)"
-fvs_source_commit = "cbc3e227eef4934dc1d7564eb268aaa22649a90a"
-fvs_source_dirty = "yes"
-generator_commit = "845e593ca1d45ff3b94528d9d54a312fd4c4facb"
-generated = "2026-09-23 07:58:22"
+oracle = "/workspace/.fvsup/oracles/FVSem_up"
+oracle_sha256 = "bbd9a7e6e9d592bec3bde0eb9a91aa199c8746492a7b37c424bf62c57a783bf2"
+oracle_build_script = "/workspace/.fvsup/tools/build_up.sh em g16 new"
+oracle_main_std_legacy = "no — g16 flavour: main.f compiled WITHOUT -std=legacy (build_up.sh NOLEGACY_MAIN)"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220 (FVS 5fa2d247 + 2 local commits)
+fvs_source_dirty = "no"
+nvel_commit = "efa131c"   # volume/NVEL: NVEL 3d9780d (vollib 20261216) + 2 local commits
+generator_commit = "154edcfb"   # goldens: /workspace/.fvsup/tools/regen_goldens.jl (make_fixtures.jl format, FVSjl 154edcfb)
+generated = "2026-12-20 06:18:54"
+reblessed_from = "upstream oracle change FVS 5fa2d247 + NVEL 3d9780d (docs/UPSTREAM_RECONCILE_2026-12.md); keys, stands.db, stands.txt, SNAPSHOT.tsv unchanged"
 regimes = ["none", "thinbba", "salvage", "plant_cal", "plant_cyc", "simfire", "mistletoe", "rootdis", "climate", "econ", "cover"]
 stands = ["5352355010661", "474157097489998", "3087467010690", "231908428020004", "242065538010661", "888512560290487", "684750664126144", "3006831010690", "474187636489998", "196420598020004", "196378260020004", "2999215010690"]
 excluded_no_live_output = []

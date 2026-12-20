@@ -10,7 +10,7 @@
 # driver (ORGANON-NWO / op-Wykoff) is a follow-on.
 #
 # Oracle 1990 row (opdbg.sum):
-#   1990  60  536  77  184  114  63  5.1  1472  972  0  5003  ...
+#   1990  60  536  77  184  114  63  5.1  1472  931  0  4797  ...   (FVSop_up, upstream-1220; was 972 / 5003)
 # All volume + density columns are reproduced bit-exact. The FORTYP / size-stocking classes
 # (999 / 5 / 5 vs the oracle's 201 / 2 / 3) are the SAME non-volume classification delta declared
 # out-of-scope for the sibling ORGANON variant OC (fortypv/strclass), so they are not asserted.
@@ -44,8 +44,10 @@ const F = FVSjl
         @test round(r.qmd; digits = 1) == 5.1
         # the four stand volumes (TCuFt / MCuFt / SawCuFt / BdFt)
         @test r.cuft  == 1472
-        @test r.mcuft == 972
+        # MCuFt/BdFt re-blessed from FVSop_up (upstream-1220 oracle: western tops no longer ×BARK) on opt01.key, 1990 row
+        # 1472 931 0 4797; FVSop_ctl (old source) reproduces the previous 972 / 5003.
+        @test r.mcuft == 931
         @test r.scuft == 0
-        @test r.bdft  == 5003
+        @test r.bdft  == 4797
     end
 end

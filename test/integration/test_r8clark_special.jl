@@ -17,10 +17,12 @@ using FVSjl
 @testset "R8 Clark COEFFSO%DIB17 — cypress/green-ash merch volume (D7) vs live FVSsn" begin
     sdir = joinpath(@__DIR__, "..", "harness", "scenarios")
     # cyc0 (1990) volume columns: Tcuft, Mcuft, Scuft, Bdft — bit-exact vs live.
+    # Bdft RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3) on
+    # all_{GA,PC,BY}.key, 1990 row; FVSsn_ctl (old source) reproduces the previous 174 / 861 / 1362.
     golden = Dict(
         "all_GA" => (1253, 900,  47,  174),   # green ash (544)
-        "all_PC" => (1600, 1026, 287, 861),   # pondcypress (222)
-        "all_BY" => (1466, 1129, 377, 1362),  # baldcypress (221)
+        "all_PC" => (1600, 1026, 287, 894),   # pondcypress (222)
+        "all_BY" => (1466, 1129, 377, 1417),  # baldcypress (221)
     )
     for (scn, (tc, mc, sc, bd)) in sort(collect(golden))
         key = joinpath(sdir, scn * ".key")

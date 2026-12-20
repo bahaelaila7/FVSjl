@@ -13,17 +13,17 @@ import SQLite, DBInterface
 # tables (~10 min/stand for live AND jl). Like ledger_fia.jl, build a SMALL INDEXED sub-DB of exactly the
 # sample stands once (C-speed ATTACH+CREATE TABLE AS SELECT), then run both engines against that (~100× faster).
 # Override the master with FIA_DB (e.g. a pre-built sub-DB); set FIA_NOSUBDB=1 to query the master directly.
-const MASTER = get(ENV, "FIA_DB", "/workspace/SQLite_FIADB_ENTIRE.db")
-const BIN = Dict("SN"=>"/workspace/FVSjl/tmp/oracles/FVSsn_new","NE"=>"/workspace/FVSjl/tmp/oracles/FVSne_new","CS"=>"/workspace/FVSjl/tmp/oracles/FVScs_new","LS"=>"/workspace/FVSjl/tmp/oracles/FVSls_new")
+const MASTER = get(ENV, "FIA_DB", get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
+const BIN = Dict("SN"=>"/workspace/.fvsup/oracles/FVSsn_up","NE"=>"/workspace/.fvsup/oracles/FVSne_up","CS"=>"/workspace/.fvsup/oracles/FVScs_up","LS"=>"/workspace/.fvsup/oracles/FVSls_up")
 
 # Build a temp indexed sub-DB from the master for exactly `cns` (C-speed; master never modified).
 function build_subdb(cns, out)
     inlist = join(["'" * replace(s,"'"=>"''") * "'" for s in cns], ",")
     isfile(out) && rm(out)
-    dst = SQLite.DB(out); DBInterface.execute(dst, "ATTACH DATABASE '$MASTER' AS m")
+    dst = SQLite.DB(out); DBInterface.execute(dst, "ATTACH DATABASE 'file:$MASTER?mode=ro' AS m")
     for tbl in ("FVS_STANDINIT_COND","FVS_TREEINIT_COND")
-        DBInterface.execute(dst, "CREATE TABLE $tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
-        DBInterface.execute(dst, "CREATE INDEX ix_$(tbl)_cn ON $tbl(STAND_CN)")
+        DBInterface.execute(dst, "CREATE TABLE main.$tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
+        DBInterface.execute(dst, "CREATE INDEX main.ix_$(tbl)_cn ON $tbl(STAND_CN)")
     end
     DBInterface.execute(dst, "DETACH DATABASE m"); SQLite.close(dst)
 end

@@ -14,8 +14,9 @@ using FVSjl
         txt = FVSjl.run_keyfile("regent_swap.key"; variant = FVSjl.EasternMontana(), output = :sum)
         [split(strip(l)) for l in split(txt, '\n') if occursin(r"^\d{4}\s", strip(l))]
     end
-    gold = ["1990  60  2856 127  382 201  63  2.9  2995  1121     0  5802     0     0     0     0     0 127  382 201  63  2.9      10   78    24    18.7 266 22",
-            "2000  70  2572 156  442 239  68  3.3  3540  1553     0  7754     0     0     0     0     0 156  442 239  68  3.3      10   62    25    22.2 266 22"]
+    # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSem_up (upstream FVS 5fa2d247 + NVEL 3d9780d); FVSem_ctl reproduces the previous rows.
+    gold = ["1990  60  2856 127  382 201  63  2.9  2995  1116     0  5840     0     0     0     0     0 127  382 201  63  2.9      10   78    24    18.6 266 22",
+            "2000  70  2572 156  442 239  68  3.3  3540  1533     0  7528     0     0     0     0     0 156  442 239  68  3.3      10   62    25    21.9 266 22"]
     @test length(rows) >= 2
     for (k, g) in enumerate(gold)
         @test rows[k] == split(g)

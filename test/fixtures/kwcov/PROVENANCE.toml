@@ -1,0 +1,15 @@
+# kwcov <v>_<kw>.live.sum goldens (NE/CS/LS keyword isolation) — LIVE oracle: upstream-1220 builds (FVS 5fa2d247 + NVEL 3d9780d; docs/UPSTREAM_RECONCILE_2026-12.md)
+date = "2026-12-20"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220
+nvel_commit = "efa131c"
+build_script = "/workspace/.fvsup/tools/build_up.sh"
+oracle_cs = "/workspace/.fvsup/oracles/FVScs_up"
+sha256_cs = "19040380e6d11c77efc0719559d9bccc12d3aa6d513e48b162e30e175c37930e"
+build_flavour_cs = "stock_east"
+oracle_ls = "/workspace/.fvsup/oracles/FVSls_up"
+sha256_ls = "75e588fe2acd6e35da02eb2a96c6d0ace1aedf97ada671eed10cb554dde7229d"
+build_flavour_ls = "stock_east"
+oracle_ne = "/workspace/.fvsup/oracles/FVSne_up"
+sha256_ne = "d4e99428850a267c255a47286faad85d7a80f654ad7f9993f351d3c8c3c15616"
+build_flavour_ne = "stock_east"
+command = "cd <dir> && FVS<v>_up --keywordfile=<stem>.key  (inputs <stem>.key + <stem>.tre; FVS<v>_ctl reproduces the previous goldens 198/198; 6 data-row changes: {cs,ls,ne}_{volume,bfvolume})"

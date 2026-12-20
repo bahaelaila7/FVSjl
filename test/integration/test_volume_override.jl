@@ -5,9 +5,8 @@
 # species (every present species shares the same other defaults, so ONLY the merch-cubic
 # DBH gate changes — no ripple into the shared R8 Clark taper call). Two checks:
 #   1. FIRES — vs the same stand with the VOLUME line removed, the merch-cubic column (MCF)
-#      drops by >100 cuft/ac once the override is in effect (it gates out 4-8" trees). The
-#      1990 inventory + the 1995 cycle keep the defaults (volkey.f ICYC.EQ.0 skip + the
-#      activity taking effect from the cycle starting at its 1995 date).
+#      drops by >100 cuft/ac once the override is in effect (it gates out 4-8" trees). Since upstream
+#      FVS 5fa2d247 (volkey.f ICYC.EQ.0 skip deleted) the override also re-gates the 1990 inventory.
 #   2. FORTRAN — TPA/BA and the gated MCF column match live Fortran (bit-exact bar the
 #      documented ±Float32 volume/SDI noise). NOTE: VOLUME's merch-top/stump params and the
 #      whole BFVOLUME keyword are wired but only partially reproduce Fortran for board feet —
@@ -41,8 +40,11 @@ _vocol(r, c) = parse(Float64, r[c])
         @test length(jl) == length(nv)
         # last row: the override has zeroed merch cubic for the 4-8" cohort → a real drop.
         @test _vocol(nv[end], 10) - _vocol(jl[end], 10) > 100
-        # the cycle-0 inventory (1990) is untouched by VOLUME (volkey.f ICYC.EQ.0 skip).
-        @test _vocol(jl[1], 10) == _vocol(nv[1], 10)
+        # the cycle-0 inventory (1990) IS re-gated by VOLUME: upstream FVS 5fa2d247 deleted volkey.f's ICYC.EQ.0 skip
+        # (old lines 217/218), so the override reaches the inventory volumes too. RE-BLESSED 2026-12-20 from
+        # /workspace/.fvsup/oracles/FVSsn_up: 1990 merch cubic 885 with VOLUME vs 1149 without (FVSsn_ctl, the old
+        # source, gives 1149 for both, the previous assertion).
+        @test _vocol(jl[1], 10) == 885 && _vocol(nv[1], 10) == 1149
 
         # 2. matches live Fortran on the structural + gated columns (±Float32 volume noise).
         ft = _vo_base(sav)

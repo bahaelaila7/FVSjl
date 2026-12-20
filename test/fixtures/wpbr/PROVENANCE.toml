@@ -1,0 +1,16 @@
+# WPBR .live.sum goldens — re-blessed 2026-12-20 for the upstream-1220 oracle change (FVS 5fa2d247 + NVEL 3d9780d).
+# The shipped IE oracle links the base/exbrus.f no-op stub, so the goldens come from a PRIVATE relink:
+# FVSie_up's own object set (/workspace/.fvsup/work/ie_new/obj, build_up.sh ie g16 new) with exbrus.o dropped and the
+# real /workspace/.fvsup/wpbr/*.f compiled with the g16 flags (-c -std=legacy -w -fno-automatic -O0; IE block data
+# brblkdie only), linked with /workspace/.fvsup/shims/isoc23_shim.o -lpthread -ldl
+# (recipe: /workspace/.upport_scratch/rebless/wpbr/build_wpbr.sh).
+# Recipe check: the same relink of FVSie_ctl's objects + the old wpbr/ reproduces all 8 previous goldens, and the new
+# relink equals FVSie_up on the 3 non-BRUST keys (ctrl, act_ribes, trip_ctrl).
+date = "2026-12-20"
+oracle = "/workspace/.upport_scratch/rebless/wpbr/build_new/FVSie_new_wpbr"
+sha256 = "5e3698f8b5b9cb71ac6e654e2a48b17c08724447b6b547487582df5db39a4d93"
+base_oracle = "/workspace/.fvsup/oracles/FVSie_up"
+base_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"
+nvel_commit = "efa131c"
+keys = "ctrl/min/full: the keys test_wpbr.jl writes (_wpbr_head + _WPBR_MIN/_WPBR_BLOCK, tree file _WPBR_TRE); act_*/trip_*: the committed .key with _WPBR_TRE"

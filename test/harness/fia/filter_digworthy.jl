@@ -9,7 +9,7 @@
 # Usage: julia --project=. test/harness/fia/filter_digworthy.jl <cycle.csv> <VARIANT> [cornered.tsv]
 #   prints the dig-worthy CSV rows (no header) to stdout; the orchestrator appends them to the dig-queue.
 import SQLite, DBInterface
-const MASTER = "/workspace/SQLite_FIADB_ENTIRE.db"
+const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 
 # base dig-worthy rule (same as run_expand_cycle.sh's historical awk): a MATERIAL, potentially-real-bug class.
 const DIG_SIGS = Set(["UNCLASSIFIED", "volume_persistent", "structure_densephase",

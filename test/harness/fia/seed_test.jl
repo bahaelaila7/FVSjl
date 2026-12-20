@@ -26,7 +26,7 @@
 # Usage:
 #   JULIA_DEPOT_PATH=/workspace/.julia_depot julia --project=. test/harness/fia/seed_test.jl <VARIANT> <CN> [CN...]
 #     [--seeds=55329,1,777,424242,987654] [--bin=/path/FVSxx] [--regime=none]
-#   Stands are read from the ledger's MASTER FIA DB (/workspace/SQLite_FIADB_ENTIRE.db, via build_subdb).
+#   Stands are read from the ledger's MASTER FIA DB (FIA_MASTER, default /workspace/fia_restore/FIADB_FVS.db, via build_subdb).
 #   Oracle binary: --bin, else the ledger BIN dict, else /workspace/.<vl>work/FVS<vl>_g16 (western g16 oracles).
 #
 # Output: per stand, a per-seed signed-residual (jl − oracle, last common cycle) table for TPA/BA/TopHt/QMD, and

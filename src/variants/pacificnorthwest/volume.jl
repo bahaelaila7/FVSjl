@@ -56,7 +56,7 @@ function pn_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32;
         0.00272708f0 * (dbhib * dbhib) * h
     else
         v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = topd * bark
+        mtopp = topd
         xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
         lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
         nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
@@ -112,7 +112,7 @@ function compute_volumes_pn!(s::StandState)
             tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
         else                                          # 616BEHW
             tcf, mcf, bf = pn_behre_vol(sp, ifor, d, hv, bark; topd = topd)
-            htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), topd * bark, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
+            htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), topd, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD

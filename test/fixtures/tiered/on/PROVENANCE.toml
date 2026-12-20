@@ -1,13 +1,15 @@
 variant = "ON"
 k = 10
-oracle = "/workspace/.onwork/tiered/FVSon_tiered"
-oracle_sha256 = "f96b841103424efafa48ee6ac83551130210f4d929b8dea840237f0606142fd5"
-oracle_build_script = "/workspace/.onwork/tiered/build_tiered.sh"
-oracle_main_std_legacy = "yes — ON g16 objects (-std=legacy main kept, ORACLE_SOURCE_AUDIT §3; FIA-DB path unaffected)"
-fvs_source_commit = "cbc3e227eef4934dc1d7564eb268aaa22649a90a"
-fvs_source_dirty = "yes"
-generator_commit = "576469a21ca3bba5100487234d826c387927bb4b"
-generated = "2026-10-05 03:24:14"
+oracle = "/workspace/.fvsup/oracles/FVSon_up"
+oracle_sha256 = "9db49e494b59ce505b60e1628b4854d2d7a8542ea83ed65a13463e3bfb76ecad"
+oracle_build_script = "/workspace/.fvsup/tools/build_up.sh on on_g16 new"
+oracle_main_std_legacy = "yes — on_g16 flavour keeps -std=legacy on main (ON exception, ORACLE_SOURCE_AUDIT §3; FIA-DB path unaffected)"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220 (FVS 5fa2d247 + 2 local commits)
+fvs_source_dirty = "no"
+nvel_commit = "efa131c"   # volume/NVEL: NVEL 3d9780d (vollib 20261216) + 2 local commits
+generator_commit = "154edcfb"   # goldens: /workspace/.fvsup/tools/regen_goldens.jl (make_fixtures.jl format, FVSjl 154edcfb)
+generated = "2026-12-20 06:18:54"
+reblessed_from = "upstream oracle change FVS 5fa2d247 + NVEL 3d9780d (docs/UPSTREAM_RECONCILE_2026-12.md); keys, stands.db, stands.txt, SNAPSHOT.tsv unchanged"
 regimes = ["none", "thinbba", "salvage", "plant_cal", "plant_cyc", "simfire"]
 skipped_regimes = ["mistletoe", "rootdis", "climate", "econ", "cover"]   # FVS11: extension stubbed in this oracle build
 probe_fvs_errors = ["mistletoe: FVS01 ERROR/FVS11 ERROR", "rootdis: FVS01 ERROR/FVS11 ERROR", "climate: FVS01 ERROR/FVS11 ERROR", "econ: FVS01 ERROR/FVS11 ERROR", "cover: FVS01 ERROR/FVS11 ERROR"]   # FVSnn ERROR codes in the stub-probe .out (first stand)

@@ -16,7 +16,7 @@ a DGSCOR/volume ULP) — not an unexplained difference. The full method is
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
-counterparts by the tiered suite. Certification (zero unexplained cells) is in progress — as of 2026-11-09 (branch `west-tail-4`) all 24 variants are at zero tiered cells with an empty allowlist; the remaining certification work is the FIA full-population re-sweeps and the final full-suite gate. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+counterparts by the tiered suite. Certification (zero unexplained cells) is in progress — all 24 variants are at zero tiered cells with an empty allowlist, against Fortran oracles rebuilt from upstream FVS and NVEL as of 2026-12-16 (master, 2026-12-20); the remaining certification work is the FIA full-population re-sweeps and the final full-suite gate. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |

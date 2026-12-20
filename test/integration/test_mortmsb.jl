@@ -85,6 +85,8 @@ _msb_base(path) = [split(l) for l in eachline(path)
     @test all(parse(Float32, g[10]) == parse(Float32, b[10]) for (g, b) in zip(got, base))  # col10 MCuFt
     @test fired   # the test must exercise the MSBMRT path, not a degenerate no-fire stand
 
+    # (mortmsb_treelist.live.csv and mortmsb.sum.save RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up, upstream-1220;
+    #  FVSsn_ctl reproduces the previous files byte-for-byte.)
     # 3. FORTRAN, PER RECORD — FVS_TreeList (TREELIDB) of the same run vs live FVSsn_g16 (mortmsb_treelist.live.csv,
     # 7 years × every record, Float32 values). Pins the per-record chain the .sum totals hide: MSBMRT kills
     # (TPACLS association, morts.f:647), the top-killed volume height (vols.f:146 NORMHT/100.0), DGF's logf

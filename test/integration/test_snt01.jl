@@ -30,7 +30,7 @@ const _SNT01_KEY = "/workspace/ForestVegetationSimulator/tests/FVSsn/snt01.key"
         @test r0.cuft == 1368        # total cubic
         @test r0.mcuft == 1149       # merch cubic
         @test r0.scuft == 68         # sawtimber cubic
-        @test r0.bdft == 285         # board feet
+        @test r0.bdft == 298         # board feet — FVSsn_up (upstream-1220: NVEL R8 TRIM 0.3) snt01.sum 1990; was 285 (old oracle)
         @test r0.fortype == 520
         @test r0.sizecls == 2
         @test r0.stockcls == 2

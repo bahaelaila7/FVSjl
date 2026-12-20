@@ -29,6 +29,8 @@ __DSNOUT__
 !examples/**/*.fvssn.sum
 # committed live-oracle golden sums for the all-species coverage tests
 !test/fixtures/**/*.live.sum
+# live FVSsn baselines of the SN keyword-coverage scenarios (re-blessed from the upstream-1220 oracle, 2026-12-20)
+!test/keyword_coverage/scenarios/ft_*/*.sum
 # committed self-contained FIA sub-DBs for regression fixtures (e.g. bm_seedling)
 !test/fixtures/**/*.db
 deps/libfvsmath.*
