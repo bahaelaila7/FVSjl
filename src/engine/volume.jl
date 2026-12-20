@@ -318,6 +318,7 @@ function dub_missing_heights!(s::StandState)
     # IE RD control stand: dead LM D=34.6 dubbed 80.99 vs live 61.72 (= exp(4.19200 − 5.16510/35.6) + 4.5), and
     # because the dead records feed the dead-inclusive AVH the whole stand's crowns — hence growth — shifted.
     ie_ht1 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht1) : nothing
+    ie_ht2 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht2) : nothing
     if any(lhtdrg)
         nmax = length(lhtdrg)
         # FVS accumulates SUMX in REAL (Float32) (cratet.f:292-305); match the dtype.
@@ -370,10 +371,13 @@ function dub_missing_heights!(s::StandState)
             t.height[i]                                   # unused: label 142 takes the HT>0 branch below
         elseif d <= 0.1f0
             1.01f0
-        elseif i > t.n && s.variant isa InlandEmpire && ht2 !== nothing
-            # cratet.f DO 145: dead records take the Wykoff form regardless of LHTDRG
+        elseif ie_ht1 !== nothing
+            # ie/cratet.f:374-390 (DO 130, live) and DO 145 (dead): Wykoff only, AX = HT1 (AA when IABFLG==0), BX = HT2 —
+            # the BLOCKDATA HT1/HT2, regardless of LHTDRG. The live loop used to fall to the generic HTDBH table
+            # (PP 4.6024/-11.4693 vs blkdat 4.92880/-9.32795) ⇒ a broken-top PP D9.5 got NORMHT ~38 vs live ~61 ⇒
+            # TCuFt 7.30 vs 8.88 (FIA IE 1856038964290487 2023).
             ax = iabflg[sp] == 0 ? aa[sp] : ie_ht1[sp]
-            max(fexp(ax + ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + ie_ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
         elseif ut_ht1 !== nothing
             # ut/cratet.f:426-462 (DO 130) = :522-558 (DO 145). Uncalibrated species fell to the generic HTDBH Wykoff
             # (UJ 4.192/-5.1651 ⇒ a broken-top D27.6 juniper's NORMHT 59.7 vs live 25.1 ⇒ CFTOPK TCuFt 49.03 vs 37.56;
