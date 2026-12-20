@@ -1429,8 +1429,10 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     # [[fvsjl-ls-morts-growth-projection-bug]]). `growth_dg_set` distinguishes an explicit 5 from the default.
     # Default = grinit's FINT (grincr.f: ICYC=1 ⇒ OLDFNT=FINT), via dg_measure_period — equal to YR everywhere
     # except NC (YR=5, FINT=10: measured live CORR 0.3906 = AUTCOR(5,10), jl had AUTCOR(5,5)=0.3196).
+    # autcor.f:21 `NOLD = INT(OLDFNT)` TRUNCATES: a fractional FIA DG_MEASURE (e.g. 4.9, FIA FVS-prep 3.0.1) gives
+    # NOLD=4, not 5. MEASURED FVSls_up/_new FIA 100191223010661 (DG_MEASURE 4.9): live = AUTCOR(NOLD=4); jl rounded to 5.
     meas_fint = (s.control.growth_dg_set && s.control.growth_fint > 0f0) ?
-                Int(round(s.control.growth_fint)) : Int(dg_measure_period(s.variant))
+                trunc(Int, s.control.growth_fint) : Int(dg_measure_period(s.variant))
     oldp = cyc == 0 ? meas_fint : max(1, cycle_period_at(s.control, cyc - 1))
     covmlt, vmlt = autcor(newp, oldp, _stand_bjrho(s))
     pvmlt = c.vmlt > 0f0 ? c.vmlt : vmlt
