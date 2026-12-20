@@ -377,3 +377,13 @@ oracle's. No Unexpected Pass error was raised.
   oracle. Against the new baseline, 2015 SCuFt/BdFt is 2471/12168 (jl) vs 2472/12169 (FVSsn_up). The test was **not**
   marked `@test_broken`: `test_keyword_coverage` compares `.sum` cells within ±1 rendered unit (`_kc_sumdiff`, fail only
   if d > 1), so the case passes, and a `@test_broken` would be reported as an Unexpected Pass error.
+
+## Addendum 2026-12-20 — local crash guards narrowed (9f4c056d)
+
+The one oracle delta with no upstream cause (FIA CS 286469543489998, every column from 2044) came from our own July
+crash patch 05309d9c, re-applied in 68f35a95: `varmrt.f` `IF(TEMSUM .LE. 0.)` (SN/NE/CS/LS/CR) also skipped upstream's
+NPASS step-down for a negative TEMSUM (cycle 4: TEMSUM −4.904, upstream ADJUST −0.4232, NEW NPASS −42 ⇒ 2054 TPA 483;
+guarded build 490). The previous eastern sweep oracles predate that recompile, which is why they agreed with jl. The
+`htdbh.f` guard `MIN(H-4.5,0.9999*P2)` likewise clamped heights in [0.9999·P2, P2) where upstream is finite, and jl had
+copied it. Both now fire only at the upstream crash point; sn/ne/cs/ls/cr rebuilt, their tiered goldens regenerate
+byte-identically, and the corrected FVSls_up reproduces `east_sweep/ls_18655882010661`, which the guarded build could not.

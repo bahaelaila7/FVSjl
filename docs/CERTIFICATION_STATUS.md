@@ -113,12 +113,16 @@ KT volume setup.
 | integ-1007a | 10-07 | eastern FIA sweep round 1 + NC/UT morts + all 36 kwcov OPEN entries closed; 67 allowlist caps tightened | 141,933 / 0 / 0 / 7 (3 test_west_tail expectations promoted to all-cells-exact) |
 | `154edcfb` | 12-20 | integ-1109a: west-tail-4 (24/24 at 0, allowlist empty) + eastern FIA dig round 2 | 142,015 / 0 / 0 / 7 |
 | integ-1220 | 12-20 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile, all goldens re-blessed from `FVS{v}_up`; FIA harness on the restored DB; fractional DG_MEASURE (autcor.f:21) | 142,084 / 0 / 0 / 7 (25 SN tolerance-branch cases + s3_density now strict) |
+| oracle-guards | 12-20 | private-oracle crash guards narrowed to upstream's exact crash point (varmrt TEMSUM .EQ. 0, htdbh H-4.5 >= P2; FVS upstream-1220 9f4c056d, sn/ne/cs/ls/cr rebuilt, tiered goldens byte-identical); jl htdbh inverse no longer clamps the non-crash band; CS TEMSUM<0 fixture | 142,097 / 0 / 0 / 7 |
 
 ## Oracles
 
 **Current (since integ-1220):** `/workspace/.fvsup/oracles/FVS{v}_up`, all 24 variants built from FVS branch
 `upstream-1220` (upstream main 5fa2d247 plus the local call-site patches below, re-applied) and NVEL efa131c
-(3d9780d + the fia_rm guard + the r9clark ERRFLG 12 keep-cubic patch). `/workspace/.fvsup/oracles/control/FVS{v}_ctl`
+(3d9780d + the fia_rm guard + the r9clark ERRFLG 12 keep-cubic patch). Local crash guards must be no-ops wherever upstream does not crash: since 9f4c056d
+(2026-12-20) the July `varmrt.f` guard is `IF(TEMSUM .EQ. 0.)` (it was `.LE.`, which skipped upstream's negative-TEMSUM
+NPASS path — FIA CS 286469543489998) and the `htdbh.f` inverse clamps only when `H-4.5 >= P2`; the `.LE.` builds are
+kept as `FVS<v>_up.le_guard`. `/workspace/.fvsup/oracles/control/FVS{v}_ctl`
 rebuild the previous sources; every re-blessed value was first reproduced by the control build. Per-fixture provenance:
 `test/fixtures/tiered/<v>/PROVENANCE.toml`, `test/fixtures/REBLESS_2026-12-20.toml`. The sections below describe the
 previous oracle set, which `FIA_ORACLE_SET=old` still selects in the FIA harness.
