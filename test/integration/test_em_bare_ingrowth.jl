@@ -15,16 +15,18 @@
 # Signed 17-stand bare-EM sign-tally (cycle-1 ingrowth TPA, jl−live): BEFORE = 17 UNDER / 0 OVER / 0 TIE
 # (one-directional ⇒ real bug); AFTER = 0/0/17 TIE (bit-exact). Gate test_multicycle stays 339/11 byte-identical.
 #
-# This test is DB-gated (needs the FIA source DB); it is skipped where the DB is absent (CI without /workspace).
+# Fixture: test/fixtures/em_bare_ingrowth/stands.db = the 4 stands frozen 2026-12-20 from /workspace/fia_restore/FIADB_FVS.db
+# (the master FIA DB lost FVS_STANDINIT_COND that day; stand rows are the Dec-2026 DataMart release). Expected TPAs re-run
+# on the upstream-1220 oracle /workspace/.fvsup/oracles/FVSem_up: unchanged (222/238/240/204).
 
 using Test
 using FVSjl
 
-const _EM_FIA_DB = "/workspace/SQLite_FIADB_ENTIRE.db"
+const _EM_FIA_DB = joinpath(@__DIR__, "..", "fixtures", "em_bare_ingrowth", "stands.db")
 
 @testset "EM bare-stand AUTOES ingrowth (EZCRUISE INADV=1, no ESB shift)" begin
     if !isfile(_EM_FIA_DB)
-        @info "FIA source DB not present ($_EM_FIA_DB) — skipping bare-EM ingrowth regression"
+        @info "fixture DB not present ($_EM_FIA_DB) — skipping bare-EM ingrowth regression"
         @test_skip true
     else
         # Traced bare stand: 0 tree records ⇒ EZCRUISE. Live FVSem_clean cyc-1 ingrowth TPA = 222.

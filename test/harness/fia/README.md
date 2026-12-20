@@ -4,7 +4,7 @@
 FIA "FVS-ready" SQLite database, per stand, and diffs the `.sum` (cycle-0 bit-exact +
 per-cycle mean |rel diff|).
 
-Requires (NOT in CI): the FIA DB (e.g. /workspace/SQLite_FIADB_ENTIRE.db, opened
+Requires (NOT in CI): the FIA DB (FIA_MASTER, default /workspace/fia_restore/FIADB_FVS.db — the master /workspace/SQLite_FIADB_ENTIRE.db lost FVS_STANDINIT_COND on 2026-12-20; always attach it mode=ro; opened
 READ-ONLY) and the relinked live binary /tmp/FVS{ls,sn,ne,cs}_new. Stand list =
 tab-separated `STAND_CN<TAB>tag` lines.
 

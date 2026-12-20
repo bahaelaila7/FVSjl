@@ -1,7 +1,7 @@
 import SQLite, DBInterface
 using FVSjl
 # distinct SN LOCATION codes across the WHOLE FVS-ready population
-db = SQLite.DB("/workspace/SQLite_FIADB_ENTIRE.db")
+db = SQLite.DB(get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
 locs = Dict{Int,Int}()
 for r in DBInterface.execute(db, "SELECT LOCATION, COUNT(*) c FROM FVS_STANDINIT_COND WHERE VARIANT='SN' AND LOCATION IS NOT NULL GROUP BY LOCATION")
   locs[Int(r.LOCATION)] = Int(r.c)

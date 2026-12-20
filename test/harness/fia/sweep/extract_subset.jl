@@ -3,7 +3,7 @@
 # TREEINIT_COND rows into a fresh DB, then indexes STAND_CN. Usage:
 #   julia --project=. extract_subset.jl <sampledir> <out.db>
 using SQLite
-const SRC = "/workspace/SQLite_FIADB_ENTIRE.db"
+const SRC = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 function main(sampledir, outdb)
     cns = String[]
     for f in readdir(sampledir; join=true)

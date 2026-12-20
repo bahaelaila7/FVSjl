@@ -2,7 +2,7 @@
 # restricted to stands that actually have trees (TREEINIT_COND). One streaming scan, seeded.
 # Usage: julia --project=. sample_stands.jl <N_per_variant> <seed> <outdir> [<var1,var2,...>]
 using SQLite, Random
-const DB = "/workspace/SQLite_FIADB_ENTIRE.db"
+const DB = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 function main(n::Int, seed::Int, outdir::String, TARGETS)
     db = SQLite.DB("file:$DB?mode=ro&immutable=1")
     rng = MersenneTwister(seed)

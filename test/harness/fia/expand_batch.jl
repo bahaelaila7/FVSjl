@@ -6,7 +6,7 @@
 # Usage: julia --project=. test/harness/fia/expand_batch.jl <VARIANT> <offset> <limit> <out.stands>
 #   writes up to <limit> lines "STAND_CN<TAB>VARIANT"; prints the population total + emitted count to stderr.
 import SQLite, DBInterface
-const DB = "/workspace/SQLite_FIADB_ENTIRE.db"
+const DB = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 function main(v, offset, limit, out)
     db = SQLite.DB(DB)
     tot = 0

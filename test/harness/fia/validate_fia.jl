@@ -1,13 +1,13 @@
 # FIA validation harness: FVSjl (native reader) vs live FVS, per stand, diff .sum.
 using FVSjl
 
-const DB = get(ENV, "FIA_DB", "/workspace/SQLite_FIADB_ENTIRE.db")
+const DB = get(ENV, "FIA_DB", get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
 
 # variant → (live binary, FVSjl variant)
-variant_cfg(v) = v == "LS" ? ("/workspace/FVSjl/tmp/oracles/FVSls_new", FVSjl.LakeStates()) :
-                 v == "SN" ? ("/workspace/FVSjl/tmp/oracles/FVSsn_new", FVSjl.Southern()) :
-                 v == "NE" ? ("/workspace/FVSjl/tmp/oracles/FVSne_new", FVSjl.Northeast()) :
-                 v == "CS" ? ("/workspace/FVSjl/tmp/oracles/FVScs_new", FVSjl.CentralStates()) : error("variant $v")
+variant_cfg(v) = v == "LS" ? ("/workspace/.fvsup/oracles/FVSls_up", FVSjl.LakeStates()) :
+                 v == "SN" ? ("/workspace/.fvsup/oracles/FVSsn_up", FVSjl.Southern()) :
+                 v == "NE" ? ("/workspace/.fvsup/oracles/FVSne_up", FVSjl.Northeast()) :
+                 v == "CS" ? ("/workspace/.fvsup/oracles/FVScs_up", FVSjl.CentralStates()) : error("variant $v")
 
 keyfile_text(cn) = """
 STDIDENT

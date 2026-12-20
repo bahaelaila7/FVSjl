@@ -29,7 +29,7 @@ const MATERIAL = 0.01f0
 import SQLite, DBInterface
 using FVSjl
 include(joinpath(@__DIR__, "sweep_db.jl"))   # open_sweepdb / upsert! — durable per-stand coverage record
-const MASTER = "/workspace/SQLite_FIADB_ENTIRE.db"
+const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 # Oracle binary per variant. Western oracles live in /workspace/.<v>work/ (persistent); a fresh relink lands as
 # FVS<v>_g16 (preferred), else the older FVS<v>_clean. ⚠ RESTART⇒RELINK ALL before a sweep (binaries can go stale);
 # _oracle_bin picks the g16 if present. Eastern keep their tmp/oracles/*_new paths.
@@ -38,13 +38,17 @@ const MASTER = "/workspace/SQLite_FIADB_ENTIRE.db"
 # OC/OP/ON: /workspace/.<v>work/tiered/FVS<v>_tiered are private relinks of the same objects with one live-crash fix each
 # (OC/OP organon/mortality.f QUAD1/QUAD2 EXP-underflow SIGFPE after a thin; ON metric fmdout.f stale 8-argument FMSVL2
 # call ⇒ FFE SIGSEGV) — build_tiered.sh in each dir; ORACLE_SOURCE_AUDIT §8. Byte-identical off the crash paths.
-_oracle_bin(v) = let w = "/workspace/." * lowercase(v) * "work"
+# 2026-12-20: default oracle set = upstream-1220 (FVS 5fa2d247 + NVEL 3d9780d, /workspace/.fvsup/oracles/FVS<v>_up, built by
+# /workspace/.fvsup/tools/build_up.sh; ALL_READY lists sha256). FIA_ORACLE_SET=old restores the pre-2026-12 binaries below.
+_oracle_bin(v) = get(ENV, "FIA_ORACLE_SET", "up") == "up" && isfile("/workspace/.fvsup/oracles/FVS$(lowercase(v))_up") ?
+    "/workspace/.fvsup/oracles/FVS$(lowercase(v))_up" : _oracle_bin_old(v)
+_oracle_bin_old(v) = let w = "/workspace/." * lowercase(v) * "work"
+    v in ("SN","NE","CS","LS") ? "/workspace/FVSjl/tmp/oracles/FVS$(lowercase(v))_new" :
     lowercase(v) == "bc" && isfile("$w/dbfix/FVSbc_dbfix") ? "$w/dbfix/FVSbc_dbfix" :
     isfile("$w/tiered/FVS$(lowercase(v))_tiered") ? "$w/tiered/FVS$(lowercase(v))_tiered" :
     isfile("$w/FVS$(lowercase(v))_g16") ? "$w/FVS$(lowercase(v))_g16" : "$w/FVS$(lowercase(v))_clean"
 end
-const BIN = Dict("SN"=>"/workspace/FVSjl/tmp/oracles/FVSsn_new","NE"=>"/workspace/FVSjl/tmp/oracles/FVSne_new","CS"=>"/workspace/FVSjl/tmp/oracles/FVScs_new","LS"=>"/workspace/FVSjl/tmp/oracles/FVSls_new",
-    ("$c"=>_oracle_bin(c) for c in ("CR","KT","IE","EM","TT","UT","BM","CI","BC","NC","OC","OP","ON","AK","WC","PN","EC","CA","SO","WS"))...)
+const BIN = Dict(("$c"=>_oracle_bin(c) for c in ("SN","NE","CS","LS","CR","KT","IE","EM","TT","UT","BM","CI","BC","NC","OC","OP","ON","AK","WC","PN","EC","CA","SO","WS"))...)
 const VAR = Dict("SN"=>FVSjl.Southern(),"NE"=>FVSjl.Northeast(),"CS"=>FVSjl.CentralStates(),"LS"=>FVSjl.LakeStates(),
     ("$c"=>FVSjl.variant_from_code(c) for c in ("CR","KT","IE","EM","TT","UT","BM","CI","BC","NC","OC","OP","ON","AK","WC","PN","EC","CA","SO","WS"))...)
 const COLS = ["TPA","BA","SDI","CCF","TopHt","QMD","TCuFt","MCuFt","SCuFt","BdFt"]   # .sum fields 3..12
@@ -179,10 +183,10 @@ end
 function build_subdb(cns, out)
     inlist = join(["'" * replace(s,"'"=>"''") * "'" for s in cns], ",")
     isfile(out) && rm(out)
-    dst = SQLite.DB(out); DBInterface.execute(dst, "ATTACH DATABASE '$MASTER' AS m")
+    dst = SQLite.DB(out); DBInterface.execute(dst, "ATTACH DATABASE 'file:$MASTER?mode=ro' AS m")
     for tbl in ("FVS_STANDINIT_COND","FVS_TREEINIT_COND")
-        DBInterface.execute(dst, "CREATE TABLE $tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
-        DBInterface.execute(dst, "CREATE INDEX ix_$(tbl)_cn ON $tbl(STAND_CN)")
+        DBInterface.execute(dst, "CREATE TABLE main.$tbl AS SELECT * FROM m.$tbl WHERE STAND_CN IN ($inlist)")
+        DBInterface.execute(dst, "CREATE INDEX main.ix_$(tbl)_cn ON $tbl(STAND_CN)")
     end
     DBInterface.execute(dst, "DETACH DATABASE m"); SQLite.close(dst)
 end

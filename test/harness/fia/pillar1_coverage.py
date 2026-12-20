@@ -5,7 +5,7 @@
 # readers). Documents that the FIA/FVS-compat sweep's coverage IS the stratified sample at full-population scale.
 # Usage: python3 test/harness/fia/pillar1_coverage.py
 import sqlite3, os
-DB = os.environ.get("FIADB", "/workspace/SQLite_FIADB_ENTIRE.db")
+DB = os.environ.get("FIADB", os.environ.get("FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
 db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
 
 def age_class(a):
