@@ -42,8 +42,8 @@ const EM_SDHL4  = Float32[0.17023,0.17023,0.00036,0.17023,0.17023,-0.00220,-0.00
 
 # SMHTGF (em/smhtgf.f): small-tree HEIGHT increment (real ft). ZRAND drawn once per tree by the caller.
 @inline function _em_smhtgf(sp::Int, cr::Float32, tpccf::Float32, zrand::Float32)::Float32
-    beta1 = exp(EM_B0ACCF[sp] + EM_B1ACCF[sp]*log(tpccf))
-    beta2 = exp(EM_B0BCCF[sp] + EM_B1BCCF[sp]*log(tpccf))
+    beta1 = fexp(EM_B0ACCF[sp] + EM_B1ACCF[sp]*flog(tpccf))   # em/smhtgf.f EXP/ALOG (REAL) → glibc expf/logf
+    beta2 = fexp(EM_B0BCCF[sp] + EM_B1BCCF[sp]*flog(tpccf))
     htg1 = beta1 + beta2*cr
     stddev = htg1*(EM_B0ASTD[sp] + EM_B1BSTD[sp]*cr)
     htgrth = htg1 + zrand*stddev
@@ -85,7 +85,7 @@ function em_regcons!(s::StandState)
         rc2 = (ctl.regh_cor2_on && sp <= length(ctl.regh_cor2)) ? ctl.regh_cor2[sp] : 0f0
         if sp == 5
             rhcon[sp] = regch + 1.0667f0 + EM_RG_RHHAB[irhhab]
-            rc2 > 0f0 && (rhcon[sp] += log(rc2))
+            rc2 > 0f0 && (rhcon[sp] += flog(rc2))   # em/regent.f:1482 ALOG(RCOR2)
         else
             rc2 > 0f0 && (rhcon[sp] = rc2)
         end
@@ -220,7 +220,7 @@ function em_regent_aspen_calib!(s::StandState)
                     edh = _em_smhtgf(sp, cr, tpccf, t.zrand[i]); hk += edh
                     edh <= 0.1f0 && (t.zrand[i] = -999f0)        # smhtgf.f: a floored increment resets ZRAND
                 elseif nivar
-                    edh = exp(rhcon[sp] + _EM_RG_BH * log(hk) + _EM_RG_BCCF * rdj + _EM_RG_BBAL * bal); hk += edh
+                    edh = fexp(rhcon[sp] + _EM_RG_BH * flog(hk) + _EM_RG_BCCF * rdj + _EM_RG_BBAL * bal); hk += edh   # em/regent.f:1247 EXP/ALOG → glibc
                 elseif ttvar
                     if t.zrand[i] == -999f0
                         while true
@@ -232,8 +232,8 @@ function em_regent_aspen_calib!(s::StandState)
                     if d <= 0f0
                         edh = 0f0
                     else
-                        beta1 = exp(1.17527f0 - 0.42124f0 * log(tpccf))
-                        beta2 = exp(-2.56002f0 - 0.58642f0 * log(tpccf))
+                        beta1 = fexp(1.17527f0 - 0.42124f0 * flog(tpccf))   # em/regent.f:1266-1267
+                        beta2 = fexp(-2.56002f0 - 0.58642f0 * flog(tpccf))
                         htg1 = beta1 + beta2 * cr
                         stddev = htg1 * (1.08720f0 - 0.00230f0 * cr)
                         edh = htg1 + t.zrand[i] * stddev
@@ -242,7 +242,7 @@ function em_regent_aspen_calib!(s::StandState)
                     hk += edh
                 else                                              # CRVAR / UTVAR — EDH is the LAST sub-period's
                     x = cr / 100f0
-                    vigor = 150f0 * x^3 * exp(-6f0 * x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
+                    vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # em/regent.f:1290 (150.0*(X**3.0)*EXP(-6.0*X))+0.3
                     sp == 6 && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     if sp == 12 || sp == 17
                         ag1 = (h * 12f0 * 2.54f0 / 26.9825f0)^0.8509f0
@@ -265,7 +265,7 @@ function em_regent_aspen_calib!(s::StandState)
         snx /= snp; sny /= snp
         cornew = snx != 0f0 ? sny / snx : 1f0
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : log(cornew)
+        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)   # em/regent.f HCOR(ISPC)=ALOG(CORNEW) → glibc logf
     end
     return s
 end

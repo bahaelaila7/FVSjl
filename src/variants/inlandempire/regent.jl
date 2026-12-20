@@ -184,7 +184,7 @@ function ie_regcons!(s::StandState)
         if sp <= 12 || sp == 14 || sp == 23
             irhhab = clamp(Int(IE_RG_MAPHAB[itype, sp]), 1, 6)
             rhcon[sp] = regch + IE_RG_RHSC[sp] + IE_RG_RHHAB[irhhab, sp]
-            rc2 > 0f0 && (rhcon[sp] += log(rc2))          # READCORR: + ln RCOR2
+            rc2 > 0f0 && (rhcon[sp] += flog(rc2))          # READCORR: + ln RCOR2
         else
             rhcon[sp] = rc2 > 0f0 ? rc2 : 1.0f0           # READCORR: RHCON = RCOR2
         end

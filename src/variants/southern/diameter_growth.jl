@@ -127,12 +127,12 @@ function dgcons!(s::StandState)
     ctl = s.control
     if ctl.dg_cor2_on
         @inbounds for sp in 1:MAXSP
-            ctl.dg_cor2[sp] > 0f0 && (c.dg_const[sp] += log(ctl.dg_cor2[sp]))
+            ctl.dg_cor2[sp] > 0f0 && (c.dg_const[sp] += flog(ctl.dg_cor2[sp]))
         end
     end
     if ctl.htg_cor2_on
         @inbounds for sp in 1:MAXSP
-            ctl.htg_cor2[sp] > 0f0 && (c.htg_cor[sp] += log(ctl.htg_cor2[sp]))
+            ctl.htg_cor2[sp] > 0f0 && (c.htg_cor[sp] += flog(ctl.htg_cor2[sp]))
         end
     end
     return s
@@ -440,7 +440,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     nlive = t.n
     saved_dead = Float32[t.dbh[j] for j in (nlive + 1):(nlive + t.ndead)]
     @inbounds for j in (nlive + 1):(nlive + t.ndead)
-        t.history[j] == 8 && (t.dbh[j] = 0f0)
+        (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)   # dense.f:86 IMC(I)=9 (HISTORY 8 OR 9, dbstreesin.f:246-247) ⇒ WK3=0
     end
     t.n = nlive + t.ndead
     # dense.f sums BA/PCCF over IND1 = SETUP's species-major list in READ order with the dead interleaved (they are
@@ -473,7 +473,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         rankd = Float32[i <= nlive2 ? saved_dbh[i] : t.dbh[i] for i in 1:ntot]   # current dbh
         # dense.f:184-186 WK5 = D·(D·P) (D = WK3: backdated live, current dead, 0 for the older dead)
         wk5   = Float32[i <= nlive2 ? t.dbh[i] * (t.dbh[i] * t.tpa[i]) :          # live: backdated
-                        (t.history[i] == 8 ? 0f0 : t.dbh[i] * (t.dbh[i] * t.tpa[i])) for i in 1:ntot]  # dead: current/0
+                        ((t.history[i] == 8 || t.history[i] == 9) ? 0f0 : t.dbh[i] * (t.dbh[i] * t.tpa[i])) for i in 1:ntot]  # dead: current/0
         # Rank order: FVS's IND from `RDPSRT(ITRN,DBH,IND,.TRUE.)` (gradd.f:186 / dense.f PCTILE) is
         # Scowen's UNSTABLE quicksort — on a current-dbh TIE between a live tree and a same-dbh recently-
         # dead tree, it can order the dead one first, dropping the live tree below 100th percentile. KT
@@ -1075,7 +1075,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             relsi = (si - lo[sp]) / (hi[sp] - lo[sp]); rsimod = 0.5f0 * (1f0 + relsi)
             pothtg = s.plot.sp_site_index[sp] / (15f0 - 4f0 * relsi) * htadj[sp]        # SITEAR (unclamped), regent.f:534
             ivf = sp in _CR_IVFLAG
-            snx = 0f0; sny = 0f0; nh = 0
+            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
                 t.dbh[i] >= 5f0 && continue                       # large trees excluded (regent.f:454)
@@ -1099,15 +1099,16 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     edh = pothtg * pctred * vigor                 # ·RHCON(=1), regent.f:536
                 end
                 t.ht_growth[i] < 0.001f0 && continue              # no measured HTG (regent.f:551)
+                snp += t.tpa[i]                                   # SNP=SNP+P
                 snx += edh * t.tpa[i]
                 sny += t.ht_growth[i] * scale3 * t.tpa[i]         # TERM = HTG·SCALE3 (regent.f:552)
                 nh += 1
             end
             nh < 5 && continue                                    # NCALHT
-            cornew = sny / snx
+            cornew = (sny / snp) / (snx / snp)                    # cr/regent.f:586-591 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
     # UT regent mode-40 small-tree HEIGHT calibration (ut/regent.f:589-766, LSTART pass). For each species with
@@ -1151,7 +1152,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     edh = (h2 - hb) * rsimod * 0.75f0; edh < 0f0 && (edh = 0f0)   # ·RHCON=1
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0
-                    vigor = 150f0 * xc^3 * exp(-6f0 * xc) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
+                    vigor = 150f0 * fpow(xc, 3f0) * fexp(-6f0 * xc) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # ut/regent.f:658 (150.0*(X**3.0)*EXP(-6.0*X))+0.3 — powf/expf
                     (11 <= sp <= 17 || sp == 24) && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     pothtg = isconif ? sj / 5f0 : (sj / 5f0) * (sj * 1.5f0 - hb) / (sj * 1.5f0) * 0.83f0
                     edh = pothtg * pctred * vigor              # ·RHCON=1 (regent.f:676)
@@ -1165,7 +1166,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             cornew = snx > 0f0 ? sny / snx : 1f0
             cornew <= 0f0 && (cornew = 1f-4)
             (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = log(cornew)
+            c.htg_cor_init[sp] = flog(cornew)              # ut/regent.f:755 HCOR(ISPC)=ALOG(CORNEW) → glibc logf
         end
     end
     # IE PI/JU (sp15/16) small-tree height calib: NO regent HCOR block needed, and it is ALREADY CORRECT.
@@ -1194,7 +1195,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 i1 = isct[sp, 1]; i1 == 0 && continue
                 i2 = isct[sp, 2]
                 rhcon_sp = bc_v2_rhcon(sp, regch)
-                snx = 0f0; sny = 0f0; nh = 0
+                snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
                 for k in i1:i2
                     i = ind1[k]
                     t.dbh[i] >= 5f0 && continue
@@ -1202,17 +1203,21 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     h_bd < 1.37f0 * 3.28084f0 && continue         # H ≥ 1.37 m (regent.f:1809; MtoFT)
                     t.ht_growth[i] < 0.001f0 && continue          # measured HTG present
                     bal = ba_c * (100f0 - _bc_pct[i]) * 0.0001f0
-                    edh = exp(rhcon_sp + BC_RG_V2_RHLH[sp]*log(h_bd) +
-                              BC_RG_V2_RHCCF[sp]*relden_c + BC_RG_V2_RHBAL[sp]*bal)
+                    # bc/regent.f:1826 EDH=EXP(BHAB + BLH*ALOG(HK) + BCCF*RDJ + BBAL*BAL) — expf/logf; then HK=HK+EDH (:1862) and
+                    # EDH=HK-H (:1865) with HK=H on entry ⇒ the Float32 round trip (H+EDH)−H, not EDH itself.
+                    edh = fexp(rhcon_sp + BC_RG_V2_RHLH[sp]*flog(h_bd) +
+                               BC_RG_V2_RHCCF[sp]*relden_c + BC_RG_V2_RHBAL[sp]*bal)
+                    edh = (h_bd + edh) - h_bd
+                    snp += t.tpa[i]                               # SNP=SNP+P
                     snx += edh * t.tpa[i]
                     sny += t.ht_growth[i] * scale3 * t.tpa[i]
                     nh += 1
                 end
                 nh < 5 && continue                                # NCALHT
-                cornew = sny / snx
+                cornew = (sny / snp) / (snx / snp)                # bc/regent.f:1899-1906 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
                 cornew <= 0f0 && (cornew = 1f-4)
                 (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-                c.htg_cor_init[sp] = log(cornew)
+                c.htg_cor_init[sp] = flog(cornew)          # bc/regent.f:1908 HCOR(ISPC)=ALOG(CORNEW) → glibc logf
             end
         end
     end
