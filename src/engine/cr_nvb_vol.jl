@@ -49,6 +49,60 @@ function _nvb_load_s5()
     return d
 end
 
+# NVEL 20260326 (nsvb.f, release 4fa39a0, in FVS NVEL pointer 8ab71d40): NVBC now converts the inside-bark merch top
+# to outside bark (MTOPP/Ib2ObRatio, Ib2ObRatio = SQRT(Vtotib/(Vtotib+Vtotbk))) and finds the merch height and the
+# log-end diameters on the OUTSIDE-bark taper (Table S3 Vob = NVB_Vob, Table S4 ratio coefs a,b = NVB_GetRatioCOEFob),
+# converting back to inside bark by ×Ib2ObRatio. Total bark volume Vtotbk = Table S2 (NVB_Vbk).
+const _NVB_S2 = Ref{Union{Nothing,Dict{Tuple{Int,Int,Int},NTuple{10,Float32}}}}(nothing)
+const _NVB_S3 = Ref{Union{Nothing,Dict{Tuple{Int,Int,Int},NTuple{10,Float32}}}}(nothing)
+const _NVB_S4 = Ref{Union{Nothing,Dict{Tuple{Int,Int,Int},NTuple{2,Float32}}}}(nothing)
+const _NVB_JK = Ref{Union{Nothing,Dict{String,Dict{Int,NTuple{4,Float32}}}}}(nothing)
+const _NVB_SPGRP = Ref{Union{Nothing,Dict{Int,Int}}}(nothing)
+
+function _nvb_load_vw(ref, fname)
+    ref[] !== nothing && return ref[]
+    raw = _nvb_load_table(fname)
+    d = Dict{Tuple{Int,Int,Int},NTuple{10,Float32}}()
+    for (k, v) in raw; d[k] = ntuple(i -> v[i], 10); end
+    ref[] = d
+    return d
+end
+_nvb_load_s2() = _nvb_load_vw(_NVB_S2, "s2_bk.csv")
+_nvb_load_s3() = _nvb_load_vw(_NVB_S3, "s3_ob.csv")
+function _nvb_load_s4()
+    _NVB_S4[] !== nothing && return _NVB_S4[]
+    raw = _nvb_load_table("s4_ratio_ob.csv")
+    d = Dict{Tuple{Int,Int,Int},NTuple{2,Float32}}()
+    for (k, v) in raw; d[k] = (v[2], v[5]); end
+    _NVB_S4[] = d
+    return d
+end
+# JKcoef(9,5) of each tablesN.inc (SPGRPCD, eqn, a, b, c) — JKEQCOEF fallback when SPEQCOEF finds no row.
+function _nvb_load_jk(tag::AbstractString)
+    _NVB_JK[] === nothing && (_NVB_JK[] = Dict{String,Dict{Int,NTuple{4,Float32}}}())
+    haskey(_NVB_JK[], tag) && return _NVB_JK[][tag]
+    d = Dict{Int,NTuple{4,Float32}}()
+    for (li, line) in enumerate(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", tag * "_jk.csv")))
+        li == 1 && continue
+        f = split(line, ','); length(f) < 5 && continue
+        d[parse(Int, f[1])] = (parse(Float32, f[2]), parse(Float32, f[3]), parse(Float32, f[4]), parse(Float32, f[5]))
+    end
+    _NVB_JK[][tag] = d
+    return d
+end
+# NVB_RefSpcData (nsvb.f): FIA species → Jenkins species group (wdbkwtdata.inc column 3, SPCD<=999 block).
+function _nvb_spgrp(spcd::Int)::Int
+    if _NVB_SPGRP[] === nothing
+        d = Dict{Int,Int}()
+        for (li, line) in enumerate(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", "ref_spgrp.csv")))
+            li == 1 && continue
+            f = split(line, ','); d[parse(Int, f[1])] = parse(Int, f[2])
+        end
+        _NVB_SPGRP[] = d
+    end
+    return get(_NVB_SPGRP[], spcd, 0)
+end
+
 "SPEQCOEF (nsvb.f:903) — parse (SPCD, DIVISION, STDORG) from a VOLEQ string."
 @inline function _nvb_voleq_key(voleq::AbstractString)
     spcd = tryparse(Int, voleq[8:10]); spcd === nothing && return (0, 0, 0)
@@ -258,21 +312,6 @@ function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, min
     return (loglen, numseg)
 end
 
-"NVB_CalcLOGVOL cubic accumulation (nsvb.f:1044): Σ per-log Smalian cuft (0.1-rounded, NINT DIBs)."
-function _nvb_logvol_cuft(numseg::Int, loglen::Vector{Float32}, dibl0::Float32, ht2_0::Float32,
-                          tcuft::Float32, trim::Float32, tht::Float32, a::Float32, b::Float32)::Float32
-    ht2 = ht2_0; dibl = dibl0; vol4 = 0f0
-    @inbounds for i in 1:numseg
-        ht2 = ht2 + trim + loglen[i]
-        dib = _nvb_diaatht(tcuft, a, b, tht, ht2)
-        dibs = _nint(dib)
-        logcv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-        vol4 += _anint10(logcv)
-        dibl = dibs
-    end
-    return vol4
-end
-
 # CR CUFT merch rule (mrules.f, PROD 02): MAXLEN/TRIM/OPT/EVOD are region-invariant; MINLEN/MERCHL
 # vary by the STAND region (MRULES uses REGN, not the veq): region 3 → 10/10; region 2/4 → 2/8.
 const _NVB_R3_MAXLEN = 16.0f0      # (name kept for the shared FW2 callers) MAXLEN
@@ -282,67 +321,132 @@ const _NVB_R3_EVOD   = 2
 @inline _cr_merch_minlen(iregn::Int) = iregn == 3 ? 10.0f0 : 2.0f0
 @inline _cr_merch_merchl(iregn::Int) = iregn == 3 ? 10.0f0 : 8.0f0
 
-"NVBC merch cubic (VOL(4)) to the inside-bark top `mtop`, given total inside-bark cubic `vtotib`
-and stem taper coefs (a,b). `minlen`/`merchl` are the region-appropriate MRULES bucking mins."
+# NVB_HT2TOPDob (nsvb.f:677, NVEL 20260326): merch height to the inside-bark top `mtop` on the OUTSIDE-bark taper —
+# MTOPPob = MTOPP/Ib2ObRatio (CTYPE 'F', nsvb.f:325-331), bisection on Vtotob2 with Table S4 (a,b), then the
+# 2025/05/02 floor `IF(HT2.LT.5.AND.TOPD.LT.DBHOB) HT2 = 5` (on the ob top). Gate `MTOPP.LT.DBHOB` uses the ib top.
+@inline function _nvb_ht1prd_ob(d::Float32, h::Float32, mtop::Float32, ob)::Float32
+    mtop < d || return 0f0
+    vob, aob, bob, rat = ob
+    topob = mtop / rat
+    ht = _nvb_ht2topd(vob, aob, bob, h, topob)
+    (ht < 5f0 && topob < d) && (ht = 5f0)
+    return ht
+end
+
+"""NVBC merch cubic (VOL(4)) to the inside-bark top `mtop` (nsvb.f, NVEL 20260326 + 20260410 release 4fa39a0).
+`ob = (Vtotob2, aOB, bOB, Ib2ObRatio)`: merch height and log-end DIBs come from the outside-bark taper ×Ib2ObRatio;
+`(a,b)` are the inside-bark Table S5 ratio coefs used for Vmerch. The per-log Smalian cubics (0.1-rounded,
+NINT DIBs) are rescaled by VolFactor = Vmerch/TOTLOGV (Σ unrounded log cubic) so VOL(4) lines up with the
+stump→HTmrch volume Vtotib·Rmrch − Vstumpib (nsvb.f:470-484). `minlen`/`merchl` are the region MRULES mins."""
 function _nvb_merch_cuft(d::Float32, h::Float32, vtotib::Float32, stump::Float32, mtop::Float32,
-                         a::Float32, b::Float32, minlen::Float32, merchl::Float32; opt::Int = _NVB_R3_OPT,
+                         a::Float32, b::Float32, minlen::Float32, merchl::Float32, ob; opt::Int = _NVB_R3_OPT,
                          brkht::Float32 = 0f0, ht_out = nothing)::Float32
     vtotib <= 0f0 && return 0f0
-    ht1prd = mtop < d ? _nvb_ht2topd(vtotib, a, b, h, mtop) : 0f0
-    (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:331 broken top caps the merch height
+    ht1prd = _nvb_ht1prd_ob(d, h, mtop, ob)
+    (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:340 broken top caps the merch height
     ht1prd < stump && (ht1prd = stump)
-    # fvsvol.f:340 HT2TD(IT,2) = MAX(HT1PRD, HT2PRD). The CF call passes the same top as MTOPS (fvsvol.f:174,197), so
-    # the raw HT2PRD equals HT1PRD, but nsvb.f:417 `IF(HT2PRD.LT.HTsaw) HT2PRD=HTsaw` lifts it to the top of the bucked
-    # logs, HTsaw = STUMP + Σ(TRIM+LOGLEN) (nsvb.f:368-392), which can exceed HT1PRD. MEASURED FVScr_clean 5278473010690
+    # fvsvol.f:332 HT2TD(IT,2) = MAX(HT1PRD, HT2PRD). The CF call passes the same top as MTOPS (fvsvol.f:191,293), so
+    # the raw HT2PRD equals HT1PRD, but nsvb.f:424 `IF(HT2PRD.LT.HTsaw) HT2PRD=HTsaw` lifts it to the top of the bucked
+    # logs, HTsaw = STUMP + Σ(TRIM+LOGLEN) (nsvb.f:370-392), which can exceed HT1PRD. MEASURED FVScr_clean 5278473010690
     # NVB0000746 aspen 6.1": Ht2TDCF 17.5 (= 1+0.5+16) live vs HT1PRD 17.2988 jl.
+    # Topwood (VOL(7)) in the CF call: nsvb.f:427 now also needs HT2PRD > MERCHL+STUMP+TRIM, so with HT2PRD = HT1PRD it
+    # is only the post-bucking leftover (< MINLENT / < one OPT-23 segment) ⇒ no topwood logs ⇒ VOL(7) = 0.
     ht_out === nothing || (ht_out[] = ht1prd)
     lmerch = ht1prd - stump
     lmerch < 0f0 && (lmerch = 0f0)
     lmerch < merchl && return 0f0
-    dibl = _nint(_nvb_diaatht(vtotib, a, b, h, 4.5f0))
+    vob, aob, bob, rat = ob
+    dibl = _nint(_nvb_diaatht(vob, aob, bob, h, 4.5f0) * rat)          # nsvb.f:362-366 DIBL = NINT(DOB(4.5)·ratio)
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)
-    if ht_out !== nothing
-        htsaw = stump
-        @inbounds for i in 1:numseg; htsaw = htsaw + _NVB_R3_TRIM + loglen[i]; end
-        htsaw > ht_out[] && (ht_out[] = htsaw)
+    # NVB_CalcLOGVOL (nsvb.f:1140): DIB = DOB·Ib2ObRatio, LOGVOL(4,I) = ANINT(LOGCV·10)/10, TOTLOGV += LOGCV.
+    # Two identical bucking passes (no per-tree buffer): pass 1 → TOTLOGV + HTsaw, pass 2 → Σ LOGVOL(4,I)·VolFactor.
+    dibl0 = dibl; ht2 = stump; totlogv = 0f0
+    @inbounds for i in 1:numseg
+        ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
+        dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
+        totlogv += 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
+        dibl = dibs
     end
-    return _nvb_logvol_cuft(numseg, loglen, dibl, stump, vtotib, _NVB_R3_TRIM, h, a, b)
+    htsaw = ht2
+    (ht_out !== nothing && htsaw > ht_out[]) && (ht_out[] = htsaw)
+    # nsvb.f:470-484: HTmrch = HTsaw (no topwood); Vmerch = Vtotib·Rmrch − Vstumpib; VolFactor rescales every log.
+    vstumpib = vtotib * _nvb_calcratio(h, stump, a, b)
+    vmerch = vtotib * _nvb_calcratio(h, htsaw, a, b) - vstumpib
+    vf = (totlogv > 0f0 && vmerch > 0f0) ? vmerch / totlogv : 1f0
+    vol4 = 0f0; dibl = dibl0; ht2 = stump
+    @inbounds for i in 1:numseg
+        ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
+        dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
+        logcv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
+        vol4 += _anint10(logcv) * vf
+        dibl = dibs
+    end
+    return vol4 < 0f0 ? 0f0 : vol4                                    # nsvb.f:523 IF(VOL(4).LT.0.0) VOL(4)=0
 end
 
-"NVB Scribner board VOL(2) (nsvb.f NVBC/CalcLOGVOL board leg): buck stump→board-top (BFTOPD·BARK)
-and sum SCRIB(NINT small-end dib, len)·10 per log."
+"""NVB Scribner board VOL(2) (nsvb.f NVBC/CalcLOGVOL board leg): buck stump→board-top HT1PRD (outside-bark taper,
+NVEL 20260326) and sum SCRIB(NINT(DOB·Ib2ObRatio), len) per log."""
 function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bftop::Float32,
-                    a::Float32, b::Float32, minlen::Float32, merchl::Float32; opt::Int = _NVB_R3_OPT,
-                    cor::Char = 'Y', brkht::Float32 = 0f0, ht_out = nothing)::Float32
+                    a::Float32, b::Float32, minlen::Float32, merchl::Float32, ob; opt::Int = _NVB_R3_OPT,
+                    cor::Char = 'Y', brkht::Float32 = 0f0, ht_out = nothing, mtops::Float32 = bftop)::Float32
     vtotib <= 0f0 && return 0f0
-    ht1prd = bftop < d ? _nvb_ht2topd(vtotib, a, b, h, bftop) : 0f0
-    (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:331
+    ht1prd = _nvb_ht1prd_ob(d, h, bftop, ob)
+    (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:340
     ht1prd < stump && (ht1prd = stump)
     ht_out === nothing || (ht_out[] = ht1prd)
     lmerch = ht1prd - stump
-    lmerch < merchl && return 0f0
+    if lmerch < merchl
+        # No sawlog: the BF call's secondary top MTOPS (= the cubic TOPD, nsvb.f MTOPS≤MTOPP) still bucks topwood
+        # from HTsaw=STUMP (nsvb.f:398-457), and with LOGST=0 NVB_CalcLOGVOL books those logs as PRIMARY ⇒ their
+        # Scribner board feet land in VOL(2) (nsvb.f:1185-1188). NVEL 20260326 gates it on HT2PRD > MERCHL+STUMP+TRIM;
+        # SEGMNT takes MINLENT (= MINLEN for every MRULES region/product FVS passes here).
+        mtops < d || return 0f0
+        ht2prd = _nvb_ht1prd_ob(d, h, mtops, ob)
+        (brkht > 0f0 && brkht < ht2prd) && (ht2prd = brkht)
+        ht2prd < stump && (ht2prd = stump)
+        lmerch = ht2prd - stump
+        (lmerch >= minlen && ht2prd > merchl + stump + _NVB_R3_TRIM) || return 0f0
+    end
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
-    numseg == 0 && return 0f0
+    (numseg == 0 || numseg > 20) && return 0f0
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)
+    vob, aob, bob, rat = ob
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:numseg
         ht2 += _NVB_R3_TRIM + loglen[i]
-        dibs = _nint(_nvb_diaatht(vtotib, a, b, h, ht2))
-        # nsvb.f:1065-1070 NVB_CalcLOGVOL: COR='Y' → LOGV·10 (decimal-C); COR='N' → ANINT(LOGV)
+        dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
+        # nsvb.f:1176-1181 NVB_CalcLOGVOL: COR='Y' → LOGV·10 (decimal-C); COR='N' → ANINT(LOGV)
         logv = _scrib(dibs, loglen[i], cor)
         vol2 += cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))
     end
     return vol2
 end
 
+# CALC_EQVW (nsvb.f:813) on a volume table: SPEQCOEF row, else the Jenkins group (JKEQCOEF: eqn,a,b,c), else the
+# table's last row (OTEQCOEF, species 999).
+function _nvb_eqvw(tbl, tag::AbstractString, spcd::Int, div::Int, stdorg::Int, spg::Int, d::Float32, h::Float32,
+                   wdsg::Float32)::Float32
+    r = _nvb_lookup(tbl, spcd, div, stdorg)
+    if r === nothing
+        jk = get(_nvb_load_jk(tag), spg, nothing)
+        jk !== nothing && return _nvb_calcvolwt(spcd, d, h, round(Int, jk[1]), jk[2], 0f0, 0f0, jk[3], 0f0, 0f0, 0f0,
+                                                jk[4], 0f0, wdsg)
+        r = get(tbl, (999, 0, 0), nothing)
+        r === nothing && return 0f0
+    end
+    return _nvb_calcvolwt(spcd, d, h, round(Int, r[1]), r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], wdsg)
+end
+_nvb_last_row_ratio() = get(_nvb_load_s4(), (999, 0, 0), (0f0, 0f0))
+
 "CR NVB per-tree volume. `voleq`=NVB eq id (division/stdorg parsed from it). `bark`=DIB/DOB ratio,
 `topd`=cubic top DOB (4.0), `stump`=stump ht, `bftopd`=board top DOB (6.0). Returns a 15-vec:
 VOL[1]=Vtotib=TCF, VOL[4]=merch cubic, VOL[2]=Scribner board feet."
 function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32 = 1f0,
                     topd::Float32 = 4f0, stump::Float32 = 1f0, bftopd::Float32 = 6f0,
-                    iregn::Int = 3, wdsg::Float32 = 0f0, brkht::Float32 = 0f0, ht2td = nothing)
+                    iregn::Int = 3, wdsg::Float32 = 0f0, brkht::Float32 = 0f0, ht2td = nothing,
+                    fiaspcd::Int = 0)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call] (nsvb.f:322-333)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     vol = zeros(Float32, 15)
@@ -359,19 +463,31 @@ function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32
     brkht < 4.5f0 && (brkht = 0f0)
     r5b = brkht > 0f0 ? _nvb_lookup(_nvb_load_s5(), spcd, div, stdorg) : nothing
     r5b !== nothing && (vol[1] = vib * _nvb_calcratio(h, brkht, r5b[1], r5b[2]))
-    # merch cubic (VOL(4)): CUFT call top = TOPD·BARK inside bark (fvsvol.f:174). Region-aware bucking mins.
+    # merch cubic (VOL(4)): CUFT call top = TOPD as is (fvsvol.f, FVS abe179c7: no ×BARK). Region-aware bucking mins.
     r5 = _nvb_lookup(_nvb_load_s5(), spcd, div, stdorg)
     if r5 !== nothing && vib > 0f0
+        # nsvb.f:303-314 (NVEL 20260326): Vtotbk (S2), Ib2ObRatio = SQRT(Vtotib/(Vtotib+Vtotbk)), Vtotob2 (S3), and the
+        # outside-bark ratio coefs (S4, NVB_GetRatioCOEFob) — each with the CALC_EQVW/JKEQCOEF Jenkins-group fallback.
+        spg = _nvb_spgrp(fiaspcd > 0 ? fiaspcd : spcd)
+        vbk = _nvb_eqvw(_nvb_load_s2(), "s2_bk", spcd, div, stdorg, spg, d, h, wdsg)
+        vob = _nvb_eqvw(_nvb_load_s3(), "s3_ob", spcd, div, stdorg, spg, d, h, wdsg)
+        r4 = _nvb_lookup(_nvb_load_s4(), spcd, div, stdorg)
+        if r4 === nothing
+            jk = get(_nvb_load_jk("s4_ratio_ob"), spg, nothing)
+            r4 = jk === nothing ? _nvb_last_row_ratio() : (jk[2], jk[3])
+        end
+        rat = sqrt(vib / (vib + vbk))
+        ob = (vob, r4[1], r4[2], rat)
         minl = _cr_merch_minlen(iregn); merl = _cr_merch_merchl(iregn)
         # mrules.f region 6/11: OPT=23, COR='N' (MAXLEN 16, MINLEN 2, TRIM .5, MERCHL 8 as the non-R3 defaults);
         # region 3 keeps OPT=22, COR='Y'.
         opt = (iregn == 6 || iregn == 11) ? 23 : _NVB_R3_OPT
         cor = (iregn == 6 || iregn == 11) ? 'N' : 'Y'
         hc = Ref(0f0); hb = Ref(0f0)
-        vol[4] = _nvb_merch_cuft(d, h, vib, stump, topd * bark, r5[1], r5[2], minl, merl; opt = opt, brkht = brkht,
+        vol[4] = _nvb_merch_cuft(d, h, vib, stump, topd, r5[1], r5[2], minl, merl, ob; opt = opt, brkht = brkht,
                                  ht_out = hc)
-        vol[2] = _nvb_board(d, h, vib, stump, bftopd * bark, r5[1], r5[2], minl, merl; opt = opt, cor = cor, brkht = brkht,
-                            ht_out = hb)
+        vol[2] = _nvb_board(d, h, vib, stump, bftopd, r5[1], r5[2], minl, merl, ob; opt = opt, cor = cor,
+                            brkht = brkht, ht_out = hb, mtops = min(topd, bftopd))
         ht2td === nothing || (ht2td[1] = hc[]; ht2td[2] = hb[])
     end
     return vol
