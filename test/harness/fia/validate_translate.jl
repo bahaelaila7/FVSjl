@@ -3,7 +3,7 @@
 # out of scope; see src/io/fia_translate.jl). Needs the full FIA DB (READ-ONLY).
 using FVSjl, SQLite, DBInterface
 
-const DB = get(ENV, "FIA_DB", "/workspace/SQLite_FIADB_ENTIRE.db")
+const DB = get(ENV, "FIA_DB", get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
 
 row_dict(r) = Dict{String,Any}(uppercase(String(n)) => getproperty(r, n) for n in propertynames(r))
 one(db, sql, a...) = (rs = collect(DBInterface.execute(db, sql, a...)); isempty(rs) ? nothing : row_dict(rs[1]))

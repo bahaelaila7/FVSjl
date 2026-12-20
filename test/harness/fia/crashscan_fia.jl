@@ -12,7 +12,7 @@
 #   regime ∈ {none (default), simfire, thinbba, salvage, plant} — matches manage_fia's regime blocks.
 
 using FVSjl
-const DB = get(ENV, "FIA_DB", "/workspace/SQLite_FIADB_ENTIRE.db")
+const DB = get(ENV, "FIA_DB", get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
 const VAR = Dict("SN"=>FVSjl.Southern(),"NE"=>FVSjl.Northeast(),"CS"=>FVSjl.CentralStates(),"LS"=>FVSjl.LakeStates())
 
 kwrec(kw, fields...) = rpad(kw, 10) * join(lpad(string(f), 10) for f in fields)

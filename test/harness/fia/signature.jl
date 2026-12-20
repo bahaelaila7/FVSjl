@@ -5,8 +5,8 @@
 # Usage: FIA_DB=<subdb> julia --project=. test/harness/fia/signature.jl <standlist> <SN|NE|CS|LS>
 
 using FVSjl
-const DB = get(ENV, "FIA_DB", "/workspace/SQLite_FIADB_ENTIRE.db")
-const BIN = Dict("SN"=>"/workspace/FVSjl/tmp/oracles/FVSsn_new","NE"=>"/workspace/FVSjl/tmp/oracles/FVSne_new","CS"=>"/workspace/FVSjl/tmp/oracles/FVScs_new","LS"=>"/workspace/FVSjl/tmp/oracles/FVSls_new")
+const DB = get(ENV, "FIA_DB", get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db"))
+const BIN = Dict("SN"=>"/workspace/.fvsup/oracles/FVSsn_up","NE"=>"/workspace/.fvsup/oracles/FVSne_up","CS"=>"/workspace/.fvsup/oracles/FVScs_up","LS"=>"/workspace/.fvsup/oracles/FVSls_up")
 const VAR = Dict("SN"=>FVSjl.Southern(),"NE"=>FVSjl.Northeast(),"CS"=>FVSjl.CentralStates(),"LS"=>FVSjl.LakeStates())
 const COLS = ["TPA","BA","SDI","CCF","TopHt","QMD"]
 
