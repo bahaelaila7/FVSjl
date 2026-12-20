@@ -28,6 +28,19 @@
 # CS 286469543489998 (2026-12, golden from FVScs_up built at FVS upstream-1220 9f4c056d): cycle 4 VARMRT TEMSUM −4.904
 # (PASS1 < 0 ⇒ NPASS ≤ 0) ⇒ upstream divides, ADJUST −0.4232, NEW NPASS −42 ⇒ 2054 TPA 483. The July crash guard
 # `IF(TEMSUM .LE. 0.)` skipped that path (TPA 490); the oracles now guard only TEMSUM == 0. Same path as LS 18655882010661.
+# --- 2026-12-20 pb-dig (print_boundary residuals of the eastern sweep; goldens from FVS{sn,cs,ls}_up) ---
+# SN 220182607010854 / CS 95835924010661 / LS 224810617010661: R9LOGDIB (r9logs.f:334) is HT=HT+TRIM+LOGLEN(I) —
+# LEFT-assoc (HT+TRIM)+LOGLEN; jl's `ht += trim + len` rounded TRIM+LEN (0.3f0+8) first ⇒ log-top heights 1 ULP off ⇒
+# a log's DIB+0.499 straddled its INT() (11.501003 vs 11.500999 ⇒ 12" vs 11") ⇒ BdFt −1..−31 (R8 Intl, R9 Intl/Scribner).
+# SN 158072208010854: ccfcal.f:59 CCFT = 0.001803*TEMCW**2. (square first); jl (0.001803*cw)*cw ⇒ per-tree 1 ULP ⇒
+# stand CCF 129.49998 vs live 129.5 (0x43018000) ⇒ .sum CCF 129 vs 130.
+# CS 1910897518290487: the CS REGCAL small-tree HCOR BAL reads PCT of the cratet.f:170 backdated DENSE (dense.f:86
+# zeroes IMC=9 / FIA HISTORY-8 dead; IND=IND1;RDPSRT(.FALSE.) ties; pctile.f PCT=cum/(TOT/100)); jl ran a separate
+# re-percentile (own sort order, hist-8 dead kept at full dbh) — this stand has no hist-8 dead, yet its sp-29 PCTs
+# differed (1.5" ties 15.86/18.28 swapped, 2.1" 24.66 vs 20.71) ⇒ HCOR off ⇒ small-tree HTG ⇒ 2074 TPA/BdFt diverged.
+# (CS 1822394254290487, the directly instrumented case: OH PCT live 15.2 vs jl 18.41 from a hist-8 2.2" dead ×75 TPA.)
+# SN 502211475126144: regent.f SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX (jl SNY/SNX directly ⇒ HCOR 1 ULP ⇒ TCuFt ±1).
+# CS 146320246010661: regent.f:147 CON=RHCON*EXP(HCOR) is glibc expf; Julia exp(0x3D3E0D0C)=3F86143B vs expf 3F86143C.
 using Test
 using FVSjl
 
@@ -75,4 +88,13 @@ STOP
             end
         end
     end
+end
+
+# R8 Clark International ¼" board feet (volinit.f:423-427 VOL(2)=VOL(10) for forest 08) — SN 163923038010854 RO record 22 at
+# 1986: D 38.0070419 H 99.6587753, VOLEQ 831CLKE833. Live FVSsn_up DEBUG FVSVOL: TVOL(2)=TVOL(10)=1960 (log 9 top DIB 11.5010033
+# ⇒ INT(+0.499)=12 ⇒ 35 bf); the right-assoc log heights gave 1950.
+@testset "R8 International log-top heights are left-assoc (r9logs.f:334)" begin
+    v, ht1, _ = FVSjl._R8CLARK_VOL("831CLKE833", 38.0070419f0, 99.6587753f0, 9f0, 4f0, 1f0, "01"; intl_bf = true)
+    @test v[10] == 1960f0
+    @test v[1] == 282.6f0 && v[4] == 280.2f0
 end
