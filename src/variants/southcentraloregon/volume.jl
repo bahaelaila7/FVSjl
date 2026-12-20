@@ -72,7 +72,7 @@ function so_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
         0.00272708f0 * (dbhib * dbhib) * h
     else
         v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = 4.5f0 * bark
+        mtopp = 4.5f0
         xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
         lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
         nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
@@ -125,7 +125,7 @@ function compute_volumes_so!(s::StandState)
             tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
         else                                             # 616BEHW
             tcf, mcf, bf = so_behre_vol(sp, ifor, d, hv, bark)
-            htb[1] = r6vol_ht1prd(d, so_formcl(sp, ifor, d), 4.5f0 * bark, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
+            htb[1] = r6vol_ht1prd(d, so_formcl(sp, ifor, d), 4.5f0, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
         end
         d >= 9f0 && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])   # so/grinit.f DBHMIN = BFMIND = 9
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break (was missing ⇒

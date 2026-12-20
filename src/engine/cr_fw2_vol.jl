@@ -622,7 +622,8 @@ end
 
 "CR FW2 per-tree volume (2-point Flewelling), region-2/3 (JSP 23-29) + INGY (JSP 11-21). `bark`=DIB/DOB
 (cr_bratio); `topd`/`bftopd`=cubic/board top DOB. Returns a 15-vec: VOL[1]=total cubic, VOL[4]=merch
-cubic, VOL[2]=Scribner board feet (all 0.1-rounded where applicable). Merch tops are inside bark (·BARK).
+cubic, VOL[2]=Scribner board feet (all 0.1-rounded where applicable). The merch tops go to NVEL as the FVS
+TOPD/BFTOPD values themselves (fvsvol.f, FVS abe179c7 Fiavbc nfs fix: no longer ×BARK).
 
 INGY vs region-2/3 differ in bark handling: region-2/3 profiles are OUTSIDE bark (calibrated to DBHOB),
 so the section diameter is SF_YHAT reduced by BRK_OT (DBTBH=D·(1-bark)); INGY profiles are INSIDE bark
@@ -673,11 +674,11 @@ function cr_fw2_vol(voleq::AbstractString, d::Float32, h::Float32;
     if ht2td !== nothing
         _ht1prd(top) = (hs = hs_solver === nothing ? _fw2_hs(dibat, top, h) : hs_solver(top);
                         lm = hs - stump; lm < 0f0 && (lm = 0f0); lm + stump)
-        ht2td[1] = _ht1prd(topd * bark); ht2td[2] = _ht1prd(bftopd * bark)
+        ht2td[1] = _ht1prd(topd); ht2td[2] = _ht1prd(bftopd)        # fvsvol.f MTOPP/TOPDIAM = TOPD (abe179c7)
     end
-    vol[4] = _fw2_merch_cuft(dibat, h, topd * bark, stump, minl, merl; opt = merch_opt, hs_solver = hs_solver,
+    vol[4] = _fw2_merch_cuft(dibat, h, topd, stump, minl, merl; opt = merch_opt, hs_solver = hs_solver,
                              logs = log_ft3)
-    vol[2] = _fw2_board(dibat, h, bftopd * bark, stump, minl, merl; cor = board_cor, opt = merch_opt,
+    vol[2] = _fw2_board(dibat, h, bftopd, stump, minl, merl; cor = board_cor, opt = merch_opt,
                         hs_solver = hs_solver, logs = log_bf)
     return vol
 end

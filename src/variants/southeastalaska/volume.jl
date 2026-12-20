@@ -156,8 +156,8 @@ end
 
 # Per-tree AK F32 volume (2-point Flewelling, inside-bark profile). Returns (total_cuft, merch_cuft, bdft).
 # `m` = AK merch standards (ak_merch): cubic top TOPD / board top BFTOPD (outside bark, ·bark inside the
-# kernel), DBHMIN / BFMIND gates. fvsvol.f makes the cubic VOLINIT call with MTOPP=TOPD·BARK and, for
-# D>=BFMIND, a separate board call with MTOPP=BFTOPD·BARK.
+# kernel), DBHMIN / BFMIND gates. fvsvol.f makes the cubic VOLINIT call with MTOPP=TOPD [×BARK until FVS abe179c7] and, for
+# D>=BFMIND, a separate board call with MTOPP=BFTOPD [×BARK until FVS abe179c7].
 function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0;
                      ht2td = nothing)
     # profile.f:126-131 PROFILE returns no volume for DBHOB<1 or HTTOT<5 (HT1PRD=0) — not H≤4.5: a 4.9999995-ft snag
@@ -187,13 +187,13 @@ function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CA
     # not a diameter-tolerance bisection (the two straddle an even-foot SEGMNT boundary, e.g. YC 22.5"×59').
     hs_solver = top -> _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, top)
     # HT1PRD (fvsvol.f:338/485 → HT2TD): profile.f:335-342 MERLEN F-branch LMERCH = HS−STUMP (≥0, profile.f:1052),
-    # HT1PRD = LMERCH+STUMP — of the cubic call (MTOPP=TOPD·BARK) and of the board call (MTOPP=BFTOPD·BARK).
+    # HT1PRD = LMERCH+STUMP — of the cubic call (MTOPP=TOPD [×BARK until FVS abe179c7]) and of the board call (MTOPP=BFTOPD [×BARK until FVS abe179c7]).
     if ht2td !== nothing
         _ht1prd(top) = (lm = hs_solver(top) - _AK_VOL_STUMP; lm < 0f0 && (lm = 0f0); lm + _AK_VOL_STUMP)
-        ht2td[1] = _ht1prd(m.topd * bark); ht2td[2] = _ht1prd(m.bftopd * bark)
+        ht2td[1] = _ht1prd(m.topd); ht2td[2] = _ht1prd(m.bftopd)
     end
-    mcf, bf = _ak_buck(dibat, h, m.topd * bark; hs_solver = hs_solver)
-    m.bftopd != m.topd && (bf = _ak_buck(dibat, h, m.bftopd * bark; hs_solver = hs_solver)[2])
+    mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver)
+    m.bftopd != m.topd && (bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver)[2])
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
     return (tcf, mcf, bf)
@@ -394,13 +394,13 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
     stump = d > 36f0 ? d / 36f0 : _AK_VOL_STUMP             # DEM/CUR stump fix (profile.f:1145)
     dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, ht), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10f0) * 1f-1                   # profile.f:293 NINT(TCVOL*10.0)*1E-1
-    mtop = m.topd * bark                                    # cubic call MTOPP = TOPD·BARK
+    mtop = m.topd                                    # cubic call MTOPP = TOPD (no ×BARK, FVS abe179c7)
     if ht2td !== nothing                                    # HT1PRD of the cubic and the board call (fvsvol.f HT2TD)
-        ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd * bark, stump)
+        ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, stump)
     end
     mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump)
-    if m.bftopd != m.topd                                   # board call MTOPP = BFTOPD·BARK
-        btop = m.bftopd * bark
+    if m.bftopd != m.topd                                   # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
+        btop = m.bftopd
         bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
@@ -557,7 +557,7 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, ra::Bool, bk::Float32 =
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)
-    nlog, logdia, logspan, _ = _r10tapo_logs(d, h, m.topd * bark)   # cubic call: MTOPP = TOPD·BARK
+    nlog, logdia, logspan, _ = _r10tapo_logs(d, h, m.topd)   # cubic call: MTOPP = TOPD (no ×BARK, FVS abe179c7)
     vol4 = 0f0; dibl = logdia[1]
     for i in 1:nlog
         dibs = logdia[i + 1]
@@ -568,8 +568,8 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, ra::Bool, bk::Float32 =
     vol4 = max(vol4, 0f0)
     vol1 = _r10tco(d, h, ra)                               # D>=9 and H>40 here
     vol2 = 0f0
-    if d >= m.bfmind                                       # board call: MTOPP = BFTOPD·BARK
-        nb, ldb, _, clb = _r10tapo_logs(d, h, m.bftopd * bark)
+    if d >= m.bfmind                                       # board call: MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
+        nb, ldb, _, clb = _r10tapo_logs(d, h, m.bftopd)
         vol2 = _r10_bfchug(nb, ldb, clb)
     end
     return (max(vol1, 0f0), d >= m.dbhmin ? vol4 : 0f0, vol2)
@@ -646,7 +646,7 @@ function compute_volumes_ak!(s::StandState)
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         hv = tkill ? Float32(t.norm_ht[i]) / 100f0 : Float32(h)
         # vols.f:150-151: BARK=BRATIO(ISPC,D,H) is taken on the START-of-cycle DBH, THEN D=D+DG/BARK; NVEL gets
-        # DBTBH=D·(1−BARK) (fvsvol.f:131/159/337) and the merch tops TOPD·BARK with that start bark. jl volumes the
+        # DBTBH=D·(1−BARK) (fvsvol.f:131/159/337) and the merch tops TOPD [×BARK until FVS abe179c7] with that start bark. jl volumes the
         # grown DBH, so use the BRATIO(D_start) the DBH update stashed (vol_bark); cycle 0 (LSTART) has none ⇒ current.
         bk = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : -1f0
         # HT2TD (vols.f:88 zeroes both for every record; fvsvol.f:337-339/484-487 then set them for the live IT>0

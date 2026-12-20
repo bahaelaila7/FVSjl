@@ -228,7 +228,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                 tcf, mcf, _ = nc_behre_vol(sp, d, h, bark; topd = c.sp_top_diam[sp])
             end
         else
-            eqn = NC_VOL_EQ[sp]; topib = c.sp_top_diam[sp] * bark; bftib = c.sp_bf_topd[sp] * bark
+            eqn = NC_VOL_EQ[sp]; topib = c.sp_top_diam[sp]; bftib = c.sp_bf_topd[sp]
             tcf, mcf, _ = eqn[4:6] == "WO2" ? nc_wo2w_vol(eqn, d, h; mtopp = topib, bftop = bftib) :
                                                nc_r5harv_vol(eqn, d, h, topib)
         end
@@ -243,10 +243,10 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             (s5 == 0 || h < 5f0) && return (0f0, 0f0, bark, true)
             dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(s5, d, h, Float32(ht)), d)   # TAPERMODEL clamp (NVEL 3c9756a)
             tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
-            mcf = d >= WS_VOL_DBHMIN ? nc_wo2w_merch(dibat, h; mtopp = WS_VOL_TOPD * bark, stump = 1f0, minlen = 2f0,
+            mcf = d >= WS_VOL_DBHMIN ? nc_wo2w_merch(dibat, h; mtopp = WS_VOL_TOPD, stump = 1f0, minlen = 2f0,
                                                       merchl = 8f0) : 0f0
         else                                                   # DVE California hardwood (r5harv.f)
-            tcf, mcf, _ = nc_r5harv_vol(weq, d, h, WS_VOL_TOPD * bark)
+            tcf, mcf, _ = nc_r5harv_vol(weq, d, h, WS_VOL_TOPD)
         end
         return (max(tcf, 0f0), d >= WS_VOL_DBHMIN ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa CentralCalifornia                             # ca: compute_volumes_ca! kernels at (D,H)
@@ -295,7 +295,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
            v isa Utah         ? ut_bratio(s.coef.species, sp, d) :
                                 bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
     if mdl == "MAT"
-        mtopp = v isa Teton ? 6f0 : 6f0 * bark                # TT: MTOPS=TOPD (no bark), CI/UT: TOPD·BARK
+        mtopp = 6f0                                           # fvsvol.f MTOPS=TOPD for every variant (FVS abe179c7)
         tcf, mcf = r4vol_volumes(eq, d, h, mtopp, 0f0)
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif mdl == "FW2" && !(v isa Teton)
