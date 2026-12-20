@@ -461,8 +461,12 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # without it a no-PV/sentinel-PV IE stand kept habitat_code=999 (ITYPE 30) or 0, so AUTOES (ie_estab_kodtyp)
         # picked the wrong climax species (ES/AF vs DF/PP) ⇒ half-height regen establishment ⇒ the D2 growth deficit.
         # EM/UT/TT ⇒ the raw PV_REF_CODE (their readers use it directly — validated separately; unchanged).
+        # EM: a PV_REF_CODE with NO PV_CODE is not a habitat either — em/habtyp.f:84-104 runs PVREF1 on the blank KARD2,
+        # (.NOT.LPVCOD).AND.LPVREF ⇒ ERRGRO 33 + label 21 default (IEMTYP=ITYPE=29, "HABITAT TYPE CODE USED … IS 260").
+        # MEASURED FVSem_up FIA 303115292489998 (PV_REF_CODE 112, no PV_CODE): live SITEAR CW 62 / DF 51 (ITYPE 4); jl read
+        # 112 as the habitat ⇒ ITYPE 1 ⇒ CW SI 44 ⇒ cottonwood DG −15% from cycle 1.
         if hc == 0
-            hc = isie ? 260 : (pvref > 0 ? ((10 <= pvref <= 999) ? pvref : 0) : 0)
+            hc = isie ? 260 : s.variant isa EasternMontana ? 0 : (pvref > 0 ? ((10 <= pvref <= 999) ? pvref : 0) : 0)
         end
         hc != 0 && (p.habitat_code = Int32(hc))
     end

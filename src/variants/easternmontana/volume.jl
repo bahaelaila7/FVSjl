@@ -137,7 +137,10 @@ function compute_volumes_em!(s::StandState)
             # dvest.f region-1: VOLEQ(2:3)='02'→R1KEMP; '01'→R1ALLEN (TODO); region-2 (VOLEQ(1:1)='2')→R2OLDV (TODO).
             if eq[1] == '2' && fia == "746"          # OH aspen (200DVEW746) — R2OLDV RM-232
                 tcf, mcf, bdf = _em_r2oldv_aspen(d, h)
-                t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf   # GCUFT(top4) has its own floor
+                # vvolume/fvsvol.f:505 `IF(D .GE. DBHMIN(ISPC)) MCF=TVOL(4)+TVOL(7)` gates every NATCRS equation, R2OLDV
+                # included (em/grinit.f:102 DBHMIN=7). MEASURED FVSem_up FIA 1806683137290487 / 1807152569290487: OH
+                # D4.7-6.7 MCuFt 0 live vs 0.4-2.8 jl ⇒ .sum MCuFt +39/+97 from 2024.
+                t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = d >= 7f0 ? mcf : 0f0   # GCUFT(top4) has its own floor
                 t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = _dvest_anint(bdf)
             else
                 r1kemp  = eq[1] == '1' && eq[2:3] == "02"
@@ -192,7 +195,7 @@ function em_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
         fia = strip(eq)[8:10]
         if eq[1] == '2' && fia == "746"
             tcf, mcf, _ = _em_r2oldv_aspen(d, h)
-            return (max(tcf, 0f0), max(mcf, 0f0))
+            return (max(tcf, 0f0), d >= 7f0 ? max(mcf, 0f0) : 0f0)   # fvsvol.f:505 DBHMIN gate (NATCRS)
         end
         r1kemp = eq[1] == '1' && eq[2:3] == "02"; r1allen = eq[1] == '1' && eq[2:3] == "01"
         tcf = r1kemp ? _em_r1kemp_cubic(fia, d, h) : r1allen ? _em_r1allen_cubic(fia, d, h) : 0f0

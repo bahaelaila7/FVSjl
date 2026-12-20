@@ -59,6 +59,11 @@ using FVSjl
 # under FVSca_up / FVSwc_up — the FIA DB has no native CA/WC redwood stand; CA keeps their forest 508/611, WC defaults):
 # {wc,ca}/crown.f:252-273 the RW (CA: GS/RW) cycling crown and DUBSCR read the point PRD = ZRD/XMAXPT and QMDPLT from
 # PTBAA/PTPA; jl used stand RELSDI / stand QMD (19 of 20 candidate stands diverged by cycle 2-4, all 20 bit-exact after).
+# EM 1806683137290487 / 1807152569290487 (crown-resid; goldens from FVSem_up, NUMCYCLE 10): vvolume/fvsvol.f:505 gates
+# MCF on DBHMIN (7") for every NATCRS equation, the OH aspen R2OLDV (200DVEW746) included — jl returned its GCUFT for
+# OH D4.7-6.7 (2024 MCuFt 620 vs 581).
+# EM 303115292489998: PV_REF_CODE 112 with no PV_CODE ⇒ em/habtyp.f label-21 default (ITYPE 4, CW SI 62); jl used 112
+# as the habitat (ITYPE 1, CW SI 44) ⇒ cottonwood DG low from cycle 1.
 # NC 7690356010901: NVEL profile.f:117 `HTTOT.LT.5` is strict — a DF of H = 5.0 ft gets FW2 volume (TCuFt +8 in 2006).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
