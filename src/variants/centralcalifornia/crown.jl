@@ -97,7 +97,8 @@ function crown_ratio_update!(s::StandState, ::CentralCalifornia; fint::Float32 =
     # ca/crown.f CRNMULT block (a scheduled activity) overwrites CRNMLT/DLOW/DHI per species.
     cur_year = current_cycle_year(s)
     @inbounds for i in species_major_order(s)
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 50) && continue
         (lstart && t.crown_pct[i] > 0) && continue        # crown.f:227 keep inventory crown

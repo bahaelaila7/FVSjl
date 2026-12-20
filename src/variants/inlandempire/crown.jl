@@ -124,7 +124,8 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
     order = species_major_order(s)   # ie/crown.f DO 70 ISPC … IND1 — every call (RANN d≤0 draws; post-TRIPLE lineage order)
     cur_year = current_cycle_year(s)   # ie/crown.f CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in order
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
