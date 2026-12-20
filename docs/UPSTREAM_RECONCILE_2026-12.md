@@ -158,7 +158,7 @@ So the change is inert for FVS's MAT calls. One limit: this stand has no board f
 | ON potential fire: `metric/fire/vbase/fmpofl.f:154-161` and `fmcfmd2.f:654-661` leave 'ON' out of FMCFMD; only `canada/fire/bc/fmburn.f:396-404` selects ON fuel models | `fire/fmpofl.jl` re-selected models every year | da8e476c | the tables are new in 5315d09e: ON 720 PotFire_East_Metric cells → 0 |
 | ON potential fire with FUELMODL in force (`fmcfmd2.f:85` LUSRFM return) or FIRECALC 1/2 (`fmcfmd2.f:528,662`): models are selected as in every variant | the da8e476c ON rule applied to these too | 34776a0b | kwcov_on re-goldened with FVSon_up: 139/150 → 150/150 |
 | `metric/fire/base/fmin.f:2009` CANCALC field 2 `CANMHT = ARRAY(2)*MtoFT` | `keyword_dispatch.jl` read metres as feet for BC/ON | 34776a0b | kwcov_on `ffe_cancalc` Canopy_Ht/Canopy_Density now exact |
-| FVSjl THINRDEN proportional cut TPA is a few ulp off FVS (identical in the old and new oracles) | — | not fixed (not an upstream change) | SN scenario `s25_thinrden` 2015: SCuFt/BdFt 2471/12168 vs FVSsn_up 2472/12169. It matched the old .sum, and the R8 TRIM change moved the sum across a rounding boundary |
+| FVSjl THINRDEN proportional cut TPA is a few ulp off FVS (identical in the old and new oracles) | — | **OPEN** (not an upstream change; see "Open items") | SN scenario `s25_thinrden` 2015: SCuFt/BdFt 2471/12168 vs FVSsn_up 2472/12169. It matched the old .sum, and the R8 TRIM change moved the sum across a rounding boundary |
 
 ## Tiered vs new oracles
 
@@ -300,3 +300,80 @@ Each fix was reverted on its own in a scratch worktree, then `test_upstream_1220
 | ON potfire/CANCALC | 4 |
 
 Two fixes cannot be made to fail. The r9clark guards (82485f73) and the WC/PN RIP guard (1365f68b) are unreachable with valid inputs, which matches their upstream purpose.
+
+## Re-bless from the new oracles (2026-12-20)
+
+This is the intentional oracle change. Every re-blessed value was produced by running the case's own key on a new
+oracle, `/workspace/.fvsup/oracles/FVS<v>_up` (FVS 83498542 = upstream 5fa2d247 + the build fixes, NVEL efa131c,
+`/workspace/.fvsup/tools/build_up.sh`). None comes from jl output. Before installing a value, the same case was run on the
+control build of the OLD source, `/workspace/.fvsup/oracles/control/FVS<v>_ctl`, and that run had to reproduce the
+previously committed value. Files whose new-oracle output is unchanged were left as they were.
+
+| category | commit | what | check |
+|---|---|---|---|
+| tiered fixtures (24 variants) | 63a54b51 | every output file from `/workspace/.fvsup/goldens/<v>`; 100 new BC/ON metric fire tables; `PROVENANCE.toml` per variant (oracle path + sha256, build script, FVS/NVEL commits) | byte-identical to the independent `/workspace/.upport_scratch/tnew` regeneration: 15,876 files, 0 differ |
+| kwcov / keyword_coverage | f2c2a456 | kwcov_ffe (CS/LS/NE 192), kwcov_on 150, kwcov_ext 116, kwcov 198 `.live.sum`, 37 SN `keyword_coverage/scenarios/ft_*/*.sum` (now tracked) | ctl reproduced 198/198 kwcov and 37/37 SN baselines |
+| other fixtures and scenario goldens | 916bdb0b, 28ab86da | 271 files in 29 groups, listed with oracle paths, sha256 and recipes in `test/fixtures/REBLESS_2026-12-20.toml`; WPBR in `test/fixtures/wpbr/PROVENANCE.toml` | ctl reproduced every previous file |
+| hard-coded literals | aa17839f | 27 test files (literal edits, plus provenance notes on fixture-based tests); each edited value carries a `RE-BLESSED 2026-12-20 from FVS<v>_up` comment | ctl reproduced every previous literal |
+
+Recipes worth knowing:
+
+- **WPBR.** The shipped IE oracle links the `exbrus.f` stub. The WPBR goldens therefore come from a private relink:
+  FVSie_up's own objects, with the real `/workspace/.fvsup/wpbr` compiled in
+  (`/workspace/.upport_scratch/rebless/wpbr/build_wpbr.sh`). The same relink of FVSie_ctl's objects reproduces all 8
+  previous goldens. On the 3 non-BRUST keys the new relink equals FVSie_up.
+- **NC Region-7 BLMVOL tuples** (`test_nc_r7_blmvol.jl`). These come from the standalone `/workspace/.ncwork/blmdrv.f` driver, run with
+  MTOPP = 5 as the new `fvsvol.f` passes it (abe179c7, no ×BARK), linked from FVSnc_up's objects. Run with
+  MTOPP = 5·BARK, the old driver gives the previous tuples on both the old and the new objects, so BLMVOL itself is
+  unchanged.
+- **OC/OP MAXTRE** (`test_variant_maxtre_live.jl`). Upstream raised MAXTRE from 2000 to 3000, so the inventory-dead TreeIndex moves
+  from 1996-2000 to 2996-3000.
+- **VOLUME override** (`test_volume_override.jl`). The old assertion "cycle-0 untouched" encoded the deleted `volkey.f`
+  ICYC.EQ.0 skip. FVSsn_up gives 1990 merch cubic 885 with VOLUME and 1149 without; the test now asserts those values.
+- **SCREEN keys** (`dead_fint`) write no `.sum`. Their rows were taken from the new oracle's `.out`.
+
+Values no oracle can produce: none were found. Every literal that changed under the new oracles was traced to a
+keyfile run on FVS<v>_up, an object-level driver linked from FVS<v>_up's own objects (BLMVOL), or the private WPBR
+relink. Literals that are synthetic, hand-computed or FVSjulia-derived did not change under the new oracles and were
+left alone.
+
+### Regression fixed while re-blessing: STDINFO blank forest (1841bc9b)
+
+1841bc9b stopped STDINFO from running FORKOD on a blank forest field (`vbase/initre.f:887-890`). It did not port the
+matching `initre.f:383 IF(KODFOR .EQ. 0) CALL FORKOD` at PROCESS. As a result, `sn.key` (blank-forest STDINFO) kept KODFOR 0 and
+printed zero volumes. FVSsn_up stamps KODFOR 80106 and writes the FVS03 warning. The fix (`keyword_dispatch.jl`
+`_stdinfo_forkod!`, called at PROCESS when the forest code is still 0) makes all 44 `sn.key` summary rows (4 stands)
+equal FVSsn_up's, and fixes `test_io_formats` D19.
+
+### Gates after the re-bless (tip aa17839f; the snapshot and doc commits on top change no source)
+
+| gate | result |
+|---|---|
+| full `Pkg.test()` | 142,072 pass / 0 fail / 1 error / 7 broken (142,080) |
+| tiered `TIERED_VARIANTS=ALL` (committed new-oracle goldens) | 2,488/2,488 cases exact; 24,941,334 cells compared, 0 mismatches; KNOWN_RESIDUALS empty, 0 stale |
+| test_allocation + test_multicycle | 366/366 pass |
+| `snapshot.jl` (BM, EM, IE, SN; jl-vs-jl) | before: 528/528 cases differ, all at the first kind `sum` (expected: the new-oracle goldens of every BM/EM/IE/SN tiered case differ from the old ones, and jl now equals the new ones). Re-blessed via snapshot.jl's own `bless` path at aa17839f (TIERED_THREADS=1), then `check` at TIERED_THREADS=4: bit-identical, 528 cases |
+
+The error is the same one master shows: `test_em_bare_ingrowth` gets "no such table: FVS_STANDINIT_COND" from the shared
+FIA database (environmental; the coordinator's FIA-DB branch fixes it).
+
+The 7 broken tests are exactly master's 7, one by one:
+
+- `test_growth.jl:30`: DG COR 6-decimal stamp.
+- `test_dbs_compute.jl`: 2, MYBA = BBA.
+- `test_nohtdreg.jl:92`: HT-DBH fit tail.
+- `test_fire_biomass.jl:180`: CWD per-class re-sum.
+- `test_rothermel.jl:151`: fuel-load accumulation order.
+- `s22_compress` in the SN keyword-coverage drop-in.
+
+All of them are doctrine #9 sum-order or final-rounding ULP cases that predate this branch. The 25 SN all-species
+tolerance-branch cases and the `s3_density` case that were broken at 1add8408 now pass strictly: their goldens are the new
+oracle's. No Unexpected Pass error was raised.
+
+## Open items
+
+- **`s25_thinrden` THINRDEN per-tree TPA ulp drift** (SN `keyword_coverage` scenario). This is a real jl drift to fix later. It is
+  not an allowlist entry. The proportional THINRDEN cut leaves per-tree TPA a few ulp off FVS, in both the old and the new
+  oracle. Against the new baseline, 2015 SCuFt/BdFt is 2471/12168 (jl) vs 2472/12169 (FVSsn_up). The test was **not**
+  marked `@test_broken`: `test_keyword_coverage` compares `.sum` cells within ±1 rendered unit (`_kc_sumdiff`, fail only
+  if d > 1), so the case passes, and a `@test_broken` would be reported as an Unexpected Pass error.
