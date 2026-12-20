@@ -224,6 +224,20 @@ function _ev_tokens(s::AbstractString)
             push!(toks, "**"); i = nextind(s, nextind(s, i))
         elseif c in ('(', ')', ',', '+', '-', '*', '/')
             push!(toks, string(c)); i = nextind(s, i)
+        elseif c in ('<', '>', '=', '!', '&', '|')
+            # Symbolic relational/logical operators (FVS 5d725206, algcmp.f:264-289 + algkey.f CTAB1/CTAB2): a 1-char
+            # token, or 2 chars when the next is one of '=&|'. '<','<=','>','>=','==','!=','!','&&','||' map to the
+            # LT/LE/GT/GE/EQ/NE/NOT/AND/OR opcodes; anything else ('=', '&', '|', '<&', …, and a 3rd operator char or
+            # '!<'/'!>', which ALGCMP rejects at 460) stays an unrecognized token, i.e. an expression error.
+            j = nextind(s, i)
+            if j <= n && s[j] in ('=', '&', '|')
+                tok = string(c, s[j]); j = nextind(s, j)
+                (j <= n && s[j] in ('<', '>', '=', '&', '|')) && (tok *= "?")
+            else
+                tok = string(c)
+                (c == '!' && j <= n && s[j] in ('<', '>')) && (tok *= "?")
+            end
+            push!(toks, get(_EV_SYMOP, tok, tok)); i = j
         elseif isdigit(c) || c == '.'
             j = i
             while j <= n && (isdigit(s[j]) || s[j] == '.' || s[j] == 'E' || s[j] == 'e'); j = nextind(s, j); end
@@ -238,6 +252,8 @@ function _ev_tokens(s::AbstractString)
     return toks
 end
 
+const _EV_SYMOP = Dict("<"=>"LT", "<="=>"LE", ">"=>"GT", ">="=>"GE", "=="=>"EQ", "!="=>"NE",
+                       "!"=>"NOT", "&&"=>"AND", "||"=>"OR")
 const _EV_CMP = Dict("GT"=>:gt, "GE"=>:ge, "LT"=>:lt, "LE"=>:le, "EQ"=>:eq, "NE"=>:ne)
 const _EV_FUN = Dict("FRAC"=>:FRAC, "INT"=>:INT, "MOD"=>:MOD, "EXP"=>:EXP,
                      "SQRT"=>:SQRT, "ALOG"=>:ALOG, "ABS"=>:ABS, "RANN"=>:RANN)
@@ -314,3 +330,9 @@ end
 
 "Parse an IF condition expression into an `EvNode` AST."
 parse_event_condition(expr::AbstractString) = _ev_or(_EvP(_ev_tokens(expr), 1))
+
+# ALGCMP rejects an operator-character token that is not one of the symbolic operators (algcmp.f GOTO 460 / ALGKEY
+# miss: a lone '=', '&' or '|', '!<', a 3-char run, …) ⇒ EVCOMP reports FVS12 and the IF event is dropped. Since FVS
+# 5d725206 such a character always splits tokens (COPS gained '<>=!&|'), so e.g. `BBA > 100 & CYCLE > 1` (a mid-line '&'
+# is no longer a continuation) is a compile error.
+_ev_bad_symop(expr::AbstractString) = any(t -> !isempty(t) && all(in("<>=!&|?"), t), _ev_tokens(expr))

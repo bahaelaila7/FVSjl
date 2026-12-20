@@ -3138,6 +3138,9 @@ function kw_if!(s::StandState, kr::KeywordReader)
     while true
         line = strip(read_raw_line!(kr))
         (isempty(line) || startswith(uppercase(line), "THEN")) && (isempty(line) ? continue : break)
+        # evcomp.f (FVS 5d725206): only a TRAILING '&' (the last non-blank character, not the second '&' of an
+        # '&&' AND operator) is a continuation mark — it is blanked and the next record appended.
+        (endswith(line, "&") && !endswith(line, "&&")) && (line = rstrip(chop(line)))
         cond *= " " * line
         uppercase(line) == "THEN" && break
     end
@@ -3180,6 +3183,10 @@ function kw_if!(s::StandState, kr::KeywordReader)
             errgro!(s, 55); kw_voleqnum!(s, rec)
         end
         # unknown keywords inside IF (e.g. COMPUTE) are skipped for now
+    end
+    if _ev_bad_symop(cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+        errgro!(s, 12)
+        return
     end
     push!(s.control.conditionals,
           ConditionalActivity(parse_event_condition(cond), acts, strip(cond)))
