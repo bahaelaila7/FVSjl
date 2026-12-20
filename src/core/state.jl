@@ -476,6 +476,13 @@ mutable struct Control
     ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
     compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
     ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
+    # ORGANON control (oc/op grinit.f:340-372, read by vorganon/orin.f ORGINFO/ORGVOLS/ORGOFF): INDS(1..30) — 1 CALH, 2 CALC,
+    # 3 CALD (height / crown-base / diameter calibration), 4 EVEN (even-aged), 9 MORT (SDI-based mortality); LORGANON;
+    # LORGVOLS; IMODTY (ORGINFO field 1 — OC forces 1, OP 2 or 3).
+    org_inds::Vector{Int32}
+    lorganon::Bool
+    lorgvols::Bool
+    org_imodty::Int32
 end
 
 function Control()
@@ -569,6 +576,7 @@ function Control()
         false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
         Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
+        Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
     )
 end
 

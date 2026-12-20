@@ -1013,9 +1013,9 @@ function ffe_add_snaginit!(s::StandState)
             # OC vol_eq are BLM Behre codes ('B…') ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole was 0 ⇒ the fall
             # fell back to the full Jenkins ABOVEGROUND (crown+bole) ⇒ ~8× too much large down-wood (the NE-class
             # bug). oc/fmsvol.f LMERCH=.FALSE. ⇒ the snag bole + CWD1 fall are the BLM TOTAL cubic (bole==fall==TCF).
-            mcuft = oc_tree_cuft(sp, d, h); tcuft = mcuft
+            mcuft = oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx)); tcuft = mcuft
         elseif s.variant isa Olympic
-            mcuft = op_tree_cuft(sp, d, h); tcuft = mcuft   # OP BLM total cubic (op/fmsvol.f LMERCH=F; same NE-class Jenkins over-book)
+            mcuft = op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx)); tcuft = mcuft   # OP BLM total cubic (op/fmsvol.f LMERCH=F; same NE-class Jenkins over-book)
         else
             prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
                 ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])

@@ -3592,6 +3592,57 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
     return
 end
 
+# OPTION 143 — ORGANON (initre.f:5996): OC/OP call ORIN (vorganon/orin.f), which reads its own keywords up to END; every
+# other variant only echoes "ORGANON KEYWORDS NOT RECOGNIZED" and the following records go through the base reader.
+const _ORIN_KEYWORDS = ("END", "ORGINFO", "ORGVOLS", "INPFILE", "OSUCFVOL", "OSUBFVOL", "ORGOFF")
+function kw_organon!(s::StandState, kr::KeywordReader)
+    (s.variant isa OregonCoast || s.variant isa Olympic) || return
+    c = s.control
+    while true
+        r = read_keyword!(kr)
+        (r.status == KW_EOF || r.status == KW_STOP) && break
+        k = strip(r.name)
+        isempty(k) && continue
+        if !(k in _ORIN_KEYWORDS)                     # orin.f:85-92 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)
+            errgro!(s, 1; irecnt = kr.record_count)
+            continue
+        end
+        k == "END" && break
+        if k == "ORGINFO"                             # orin.f:200 — out-of-range values fall back to the defaults
+            if r.present[1]
+                m = trunc(Int, r.values[1])
+                if s.variant isa OregonCoast
+                    m = 1                             # OC: any VERSION other than 1 ⇒ 1 = SWO
+                elseif !(2 <= m <= 3)
+                    m = 2                             # OP: 2 = NWO, 3 = SMC
+                end
+                c.org_imodty = Int32(m)
+            end
+            for (f, j) in ((2, 4), (3, 9), (4, 1), (5, 2), (6, 3))   # EVEN, MORT, CALH, CALC, CALD
+                r.present[f] || continue
+                v = trunc(Int, r.values[f])
+                c.org_inds[j] = Int32((v < 0 || v > 1) ? 1 : v)
+            end
+            (s.variant isa Olympic && c.org_imodty == 3) &&
+                error("ORGANON ORGINFO VERSION 3 (SMC) is not yet ported in FVSjl (OP runs NWO only)")
+        elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS (ORGANON/OSU volumes)
+            if r.present[1] && r.values[1] >= 1
+                c.lorgvols = true
+                error("ORGANON ORGVOLS (OSU volume equations, orgvol.f) is not yet ported in FVSjl")
+            end
+        elseif k == "INPFILE"                         # orin.f:400 — next record is an ORGANON tree-file name (ORG_INTREE)
+            read_raw_line!(kr)
+            error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
+        elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
+            c.lorganon = false
+            error("ORGANON ORGOFF (FVS-native growth/mortality for the ORGANON species) is not yet ported in FVSjl")
+        end
+        # OSUCFVOL / OSUBFVOL (orin.f:500/600) set the OSU volume merchandising limits, read only by orgvol.f when
+        # LORGVOLS — inert without ORGVOLS.
+    end
+    return
+end
+
 # OPTION 15 — STDIDENT (initre.f:862): stand id from the next raw line.
 function kw_stdident!(s::StandState, kr::KeywordReader)
     record = rpad(read_raw_line!(kr), 250)[1:250]
@@ -3918,6 +3969,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
     elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
     elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
+    elseif kw == "ORGANON";  kw_organon!(s, kr)         # initre.f opt 143 → vorganon/orin.f ORIN (OC/OP only)
     elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
     elseif kw == "PROCESS";  return :process
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)

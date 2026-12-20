@@ -1911,6 +1911,7 @@ function run_keyfile(keypath::AbstractString;
             kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
             write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
                              mgmt_id = mid, variant = variant_code(s.variant),
+                             title = strip(replace(s.control.title, '\'' => ' ')),   # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
                              keyword_file = kwfile, sampling_wt = s.plot.sample_weight,
                              stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
                              groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET

@@ -1703,6 +1703,9 @@ function invref_voleq(s::StandState, sp::Int)::String
     elseif v isa OregonCoast || v isa Olympic
         # oc/op sitset.f VOLEQDEF(VAR,IREGN=KODFOR/100,FORST=KODFOR mod 100,DIST='  ',…): region 6 ⇒ R6_EQN westside.
         r6 = r6_voleq_oc_op(s, sp); r6 === nothing || return r6
+        (v isa OregonCoast && 500 <= Int(s.plot.user_forest_code) < 600) && return OC_R5_VOL_EQ[sp]
+        # BLM forests (7xx): VOLEQDEF → R7_EQN Behre (the table the BLMVOL kernel runs, compute_volumes_{oc,op}!)
+        return v isa OregonCoast ? oc_blm_voleq(sp, ifor) : op_blm_voleq(sp, ifor)
     elseif v isa WestSierra
         return WS_VOL_EQ[sp]
     elseif v isa SoutheastAlaska                       # voleqdef.f R10_EQN: FORST '04' (Chugach) CHUEQN, else TONEQN
