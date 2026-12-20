@@ -226,7 +226,12 @@ function bftopk(merch, sp::Integer, d::Float32, h::Float32, bbfv::Float32,
         htmrch = (bhat * bftopd / d) / (1f0 - ahat * bftopd / d)
         stump = 1f0 - merch.bfstmp[sp] / h
         if lcone
-            bbfv = bbfv * (stump^3 - pht^3) / (stump^3 - htmrch^3)
+            # bftopk.f:61-63: VOLM = STUMP**3-HTMRCH**3. ; VOLTK = STUMP**3. - PHT**3. — the REAL exponents `3.` are
+            # glibc powf calls, the INTEGER `**3` an inline x*x*x (MEASURED OC 24061836010900 2022 DF D=54.6 broken
+            # top: x*x*x everywhere gave BdFt 5520.8574 vs live 5520.8564).
+            volm = stump^3 - fpow(htmrch, 3f0)
+            voltk = fpow(stump, 3f0) - fpow(pht, 3f0)
+            bbfv = bbfv * voltk / volm
         else
             bbfv = bbfv * behre(ahat, bhat, pht, stump) / behre(ahat, bhat, htmrch, stump)
         end

@@ -2,11 +2,12 @@
 # cr_nvb_vol.jl — CR volume, NVB method (NVEL nsvb.f, National-Scale Volume & Biomass).
 #
 # Total cubic (TCF) = Vtotib (total stem INSIDE-bark cubic) from Table S1 (s1_ib.csv) via
-# CalcVOLWT eqn forms 1-5. Merch cubic (MCF) = the NVBC log-bucked sawlog cubic (VOL(4),
-# topwood VOL(7)=0 for the CUFT call since MTOPP==MTOPS): buck the stem stump→merch-top into
-# NUMLOG/SEGMNT segments, sum per-log Smalian .00272708·(DIBL²+DIBS²)·LEN with NINT-integer
-# DIBs, each rounded to 0.1 (nsvb.f NVB_CalcLOGVOL). Merch top MTOPP=MTOPS=TOPD·BARK inside
-# bark (fvsvol.f:174), TOPD=4.0 (CR sitset IMODTY≠3), STUMP=1.0. Region-3 merch rule (mrules.f
+# CalcVOLWT eqn forms 1-5. Merch cubic (MCF) = the NVBC log-bucked sawlog cubic (VOL(4)) rescaled by
+# VolFactor = (Vtotib·R(HTsaw) − Vtotib·R(stump)) / TOTLOGV (nsvb.f:470-484, NVEL 20260410). The merch
+# heights come from the OUTSIDE-bark taper: MTOPP/Ib2ObRatio solved on Vob (Tables S3/S4,
+# Ib2ObRatio = SQRT(Vtotib/(Vtotib+Vtotbk)) from Table S2; nsvb.f:303-341), and the log DIBs are
+# NINT(DOB·Ib2ObRatio) (nsvb.f:362-366, 1140-1160). FVS passes MTOPP=MTOPS=TOPD as tracked, without
+# ×BARK (fvsvol.f abe179c7), TOPD=4.0 (CR sitset IMODTY≠3), STUMP=1.0. Region-3 merch rule (mrules.f
 # PROD 02): MAXLEN=16, MINLEN=MERCHL=10, TRIM=0.5, OPT=22, EVOD=2.
 #
 # The coefficient row is keyed by (SPCD, DIVISION, STDORG) parsed from VOLEQ the SPEQCOEF way
