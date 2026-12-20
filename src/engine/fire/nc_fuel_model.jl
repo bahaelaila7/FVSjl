@@ -215,8 +215,8 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     cws = something(_fm_cwrec(s), zeros(Float32, t.n))
     _fm_cwrec(s) === nothing && @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || continue
-        cws[i] = _forest_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i];
-                                barea = ba)   # CRWDTH (nc/cwcalc.f: R5CRWD on the R5 forests, NCMAP+BF on the rest)
+        cws[i] = _cw_or(s, Int(t.species[i]), t.dbh[i], _forest_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i];
+                                barea = ba))   # CRWDTH (nc/cwcalc.f: R5CRWD on the R5 forests, NCMAP+BF on the rest)
     end
 
     # per-species BA% (BAPCT)

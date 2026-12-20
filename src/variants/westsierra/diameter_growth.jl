@@ -159,7 +159,7 @@ function ws_dgcons!(s::StandState)
     (ifor < 1 || ifor > 7) && (ifor = 1)
     elev = p.elevation; slope = p.slope; asp = p.aspect
     sina = fsin(asp); cosa = fcos(asp)
-    itlat = round(Int, p.latitude)
+    itlat = round(Int, p.latitude, RoundNearestTiesAway)   # NINT(TLAT) — a LOCATE latitude may be x.5
     ilat = itlat <= 35 ? 1 : itlat == 36 ? 2 : itlat == 37 ? 3 : itlat == 38 ? 4 : 5
     ctl = s.control
     cor2on = ctl.dg_cor2_on
