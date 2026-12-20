@@ -99,7 +99,7 @@ function height_growth!(s::StandState, ::CentralStates; scale::Float32 = 1f0)
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         htcon = c.htg_cor[sp]
         # READCORH/REUSCORH: HTCON += ln(HCOR2) when LHCOR2 on (cs/htgf.f:172-174, HTCONS entry).
-        s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0f0 && (htcon += log(s.control.htg_cor2[sp]))
+        s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0f0 && (htcon += flog(s.control.htg_cor2[sp]))   # htgf.f HTCON+ALOG(HCOR2) → glibc logf
         if htmax - hti <= 1f0                       # htcalc.f:389 — at/near HTMAX
             htg1 = 0f0
         else

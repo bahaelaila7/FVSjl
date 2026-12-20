@@ -30,12 +30,12 @@ Legend: ✅ done · 🟡 partial · ⛔ unported · ⚪ N/A in SN · 🧊 C7/C8 
 | THINDBH | proportional DBH-class to residual TPA/BA | ✅ |
 | THINAUTO | auto-thin to FULSTK on stocking trigger (recurring) | ✅ (±1-2 TPA) |
 | THINPRSC | prescription thin — remove cut-code-marked (KUTKOD≥2) records at cuteff — snt01 stand 3 | ✅ (`_thinprsc!`; stand 3 bit-exact; nps>1 deferred) |
-| THINSDI | thin to target SDI (Zeide summation + proportional CUTEFF) | ✅ |
+| THINSDI | thin to target SDI — cuts.f DO 1100 LSDI loop with SDICLS (Zeide, or STAGE A/B when LZEIDE=.FALSE.) + label-955 ±0.05 search (`_thin_sdi!`, also THINPT attr 3 and THINQFA-SDI) | ✅ bit-exact NE/SN/IE (test_thin_species) |
 | THINCC | thin to residual crown cover (CCCLS, forest-grown crown width) | ✅ |
 | THINHT | thin a height class (label_325 on height) | ✅ |
 | THINRDEN | relative-density thin (Curtis RD) | ✅ |
 | THINRDSL | SILVAH relative-density thin (cuts.f ICFLAG 16; + THINPT SETPTHIN attribute 6) | ✅ NE (`_thin_rdsl!` + sdical.f RDCLS2/RDSLTR/SILFTY; 40 live-FVSne_up cases bit-exact, test_thinrdsl.jl). Not valid in other variants (keyword ignored, as FVS) |
-| THINMIST | mistletoe (DMR) thin | 🔶 inert in SN (no mistletoe model) but LIVE in every variant running MISTOE — unported (IE tiered mistletoe stand: live removes 46 TPA in 2016, jl 0); port in progress |
+| THINMIST | mistletoe (DMR) thin (cuts.f label 450 + DO 850 LNOCUT, `_thin_mist!`) | ✅ bit-exact IE/UT/WC (test_thinmist); inert where base/exmist.f MISGET returns IDMR=0 (NE/SN/CS/LS/ON) |
 | THINPT / SETPTHIN | point (plot-specific) thin (per-point + PI/NONSTK) | ✅ |
 | THINQFA | Q-factor diameter-dist thin (CUTQFA + 2-record) | ✅ |
 
@@ -285,7 +285,7 @@ SDIMAX hid — so the unrecognized list is triaged here so each is a *visible* d
 
 **Already triaged elsewhere in this doc** (no new action): `PRUNE` (.sum-inert), `YARDLOSS`
 (C7 fuels), `MORTMSB` (effectively inert), `BFVOLEQU/CFVOLEQU` (deprecated), `THINMIST`
-(unported — live wherever MISTOE runs, port in progress; THINRDSL is now ported for NE), `ADDFILE` (unit redirect), `DEFECT` (per-tree path handled in
+(now ported: `_thin_mist!`, inert in SN; THINRDSL is now ported for NE), `ADDFILE` (unit redirect), `DEFECT` (per-tree path handled in
 treeinput.jl — but the keyword default-setter is unverified).
 
 **C7/C8 extensions (owned there):** insects `MPB/DFB/DFTM/WSBW/BRUST/MISTOE`, root disease

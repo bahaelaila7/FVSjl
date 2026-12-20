@@ -70,7 +70,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
   - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT
   - **Extension models:**
     - [Insect models — bark beetles (DFB / DFTM / MPB)](#insect-models--bark-beetles-dfb--dftm--mpb) — DFB · DFTM · MPB blocks (MANSTART · RANSTART · MANSCHED · RANSCHED · RANNSEED · … + model-specific cards)
-    - [Dwarf mistletoe](#dwarf-mistletoe) — MISTOE · MISTPRT · MISTMULT · MISTPINF · DMAUTO
+    - [Dwarf mistletoe](#dwarf-mistletoe) — MISTOE · MISTPRT · MISTMULT · MISTPINF · MISTPREF · THINMIST · DMAUTO
     - [Western Root Disease (RRIN)](#western-root-disease-rrin) — RDIN block · RRTYPE · RRINIT · SAREA · RSEED · BBCLEAR · report cards
     - [Western pine beetle & landscape (WWPB / NEWSPRED)](#western-pine-beetle--landscape-wwpb--newspred) — BMIN block · DISPERSE · NEWSPRED
     - [FVS-Climate (CLIMATE)](#fvs-climate-climate) — CLIMATE block · CLIMDATA · GROWMULT · MORTMULT · MXDENMLT · AUTOESTB
@@ -993,8 +993,8 @@ A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year
 
 - **target**(2) — the density the stand (or class) is thinned *down to*. Its units are the metric named by the keyword. A target ≥ current stocking cancels the cut.
 - **cut_efficiency**(3 or 4) — the fraction (0–1) of each **selected** tree's trees-per-acre actually removed (see CUTEFF). Blank ⇒ the global `CUTEFF` default (1.0). Where a residual target binds, the method computes its own efficiency (`remove/stock`) so the residual is hit exactly; efficiency only *caps* the cut when there is no target.
-- **dbh_min**(4)/**dbh_max**(5) — restrict the cut to a diameter window, inches; `≥ dbh_min` and `< dbh_max`. Default 0 / no-upper-limit (a blank or `≤ dbh_min` max means "no upper bound"). Trees outside the window are untouched.
-- **species** (SPDECD-decoded: `0`/blank = all, a positive integer = species **sequence index**, an alpha/FIA code, or `−N` for [SPGROUP](#species-groups) *N*) — only the class-residual and index thins read a species field; the four density thins ignore species selection (bias them with `SPECPREF`, protect species with `SPLEAVE`).
+- **dbh_min**(4)/**dbh_max**(5) — restrict the cut to a diameter window, inches; `≥ dbh_min` and `< dbh_max`. Default 0 / 999. On a density thin an *explicit* max `≤ dbh_min` (or `≤ 0`) is an empty class ⇒ no cut; on the SDI/CC/RDEN/PT/RDSL thins it is rejected at parse (ERRGRO 4, keyword ignored). Trees outside the window are untouched.
+- **species** (SPDECD-decoded, base/spdecd.f: `0`/blank/`ALL` = all, a positive integer = species **sequence index**, an SPGROUP name or `−N` for [SPGROUP](#species-groups) *N*, else the variant's **alpha** code matched on its first two characters — FVS does not decode FIA/PLANTS codes here; an unknown code or an index > MAXSP ⇒ ERRGRO 4 and the keyword is ignored) — only the class-residual and index thins read a species field; the four density thins ignore species selection (bias them with `SPECPREF`, protect species with `SPLEAVE`).
 - **ht_min/ht_max** (density thins only) — an optional total-height window, feet, applied like the DBH window. *Caveat: the current YAML schema labels these slots `species`/`plot`; on a density thin they are the height window, so avoid writing `species:`/`plot:` there.*
 
 > **Note on `SALVAGE`.** The base-model `SALVAGE` thinning keyword is *abandoned* in FVS (`cuts.f`) and is a recognized no-op in FVSjl. The active salvage operation is the **Fire & Fuels (FFE)** `SALVAGE` keyword (removes standing dead / snags) — documented under [Fire & fuels](#fire--fuels-ffe).
@@ -4294,7 +4294,24 @@ single DMR per central record (the sub-records are materialized later, at
 partial proportion straddle the oracle (same central-record-DMR / tripling gap
 the DM spread report documents), though the direction is correct.
 
-*The FVSjl mistletoe seam honors `MISTOE`/`MISTPRT`/`MISTMULT`/`MISTPINF`/`NEWSPRED`/`DMAUTO`.*
+#### MISTPREF  *(implemented — misin.f opt 4 :400-490 → miscpf.f MISCPF, activity 2002)*
+**What it does:** Adds a dwarf-mistletoe-rating term to the thinning removal priority. Record 1: `date`(1,
+blank ⇒ cycle 1), `species`(2, SPDECD: 0/blank/`ALL` = every species, code or index; a group, a decode
+failure or an index > MAXSP ⇒ ERRGRO 4 and the next record is NOT consumed). Record 2 (list-directed): six
+preference values for DMR 1..6. **Parsed by `kw_mistpref!`** into `s.control.mistpref`; at each CUTS entry
+(cuts.f:423) **`_miscpf!`** folds the due cards into `PRFMST(ISPC,IDMR) = pref·MISFIT(ISPC)` (persistent), and
+`_cut_pref_wt` adds `PRFMIS(IS,IDMR)` to WK2 for IDMR > 0 (cuts.f:1080, non-LSPECL thins). Only the 19 mistoe/
+variants act; base/exmist.f variants (NE/SN/CS/LS/ON) leave the priority unchanged. Bit-exact vs live IE/UT/WC
+(test_thinmist `*_pref_*`).
+
+#### THINMIST  *(implemented — initre.f opt 122 → cuts.f label 450, ICFLAG 13)*
+Removes trees by dwarf-mistletoe rating. Fields: `date`(1), `IDMCUT`(2, 0 = every infected record, 1..6 = only
+that DMR; < 0 or > 6 ⇒ 0), DBH low (3, dflt 0), DBH high (4, dflt 999; ≤ low ⇒ keyword ignored), efficiency (5,
+dflt CUTEFF). `_thin_mist!` = DO 850 LNOCUT (cuts.f:1048-1057: outside [low, high), wrong class, or IDMR = 0) then
+PREM = WK4·CUTEFF for every eligible record, DO 1700 removal. Live only where MISGET is real (mistoe/ variants with
+MISFLG on); NE/SN/CS/LS/ON link base/exmist.f (IDMR = 0) ⇒ no removal. Bit-exact vs live IE/UT/WC (test_thinmist).
+
+*The FVSjl mistletoe seam honors `MISTOE`/`MISTPRT`/`MISTMULT`/`MISTPINF`/`MISTPREF`/`NEWSPRED`/`DMAUTO` and `THINMIST`.*
 
 ---
 

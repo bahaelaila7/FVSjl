@@ -103,7 +103,7 @@ SDICLS → SDIBC       SDI class                                          🟡
 SSTAGE               stand structure stage                              ✅ structure_stage.jl (class+cover+per-stratum, STRCLASS + REPORT writer bit-exact; not in .sum math)
 EVMON(1)             event monitor (pre-thin)                           ✅ event_monitor.jl (IF/THEN conditional scheduling, bit-exact)
 save OLD* density (OLDTPA/OLDBA/OLDAVH/ORMSQD/…)                          ✅ implicit in compute_density!
-CUTS                 scheduled thinning / harvest                       ✅ cuts! — all SN thin methods (THIN B/A·TA/BA, DBH, AUTO, PRSC, SDI, CC, HT, RDEN, PT, QFA) + modifiers (SPECPREF, SPLEAVE, TCONDMLT, MINHARV, CUTEFF) bit-exact. YARDLOSS ✅ (removed merch/saw/bdft ×(1−PRLOST); fuel-pool routing = C7). SALVAGE ⚪ (abandoned in Fortran). THINRDSL ✅ NE-only (SILVAH RD, `_thin_rdsl!`; THINPT attr 6 too) · THINMIST ⚪ N/A in SN
+CUTS                 scheduled thinning / harvest                       ✅ cuts! — all SN thin methods (THIN B/A·TA/BA, DBH, AUTO, PRSC, SDI, CC, HT, RDEN, PT, QFA) + modifiers (SPECPREF, SPLEAVE, TCONDMLT, MINHARV, CUTEFF) bit-exact. YARDLOSS ✅ (removed merch/saw/bdft ×(1−PRLOST); fuel-pool routing = C7). SALVAGE ⚪ (abandoned in Fortran). THINRDSL ✅ NE-only (SILVAH RD, `_thin_rdsl!`; THINPT attr 6 too) · THINMIST ✅ (`_thin_mist!`; MISGET IDMR from the mistoe/ model, inert in the exmist.f variants) · THIN* species field = SPDECD (`spdecd`, `_thin_params`)
 CVGO + DENSE(if cut) recompute density post-thin                        ✅ compute_density!
 ATSDIX = SDICAL; SDICLS → SDIAC   after-treatment SDI                    🟡
 save per-tree vol history (PTOCFV/PDBH/PHT/NCFDEF/NBFDEF)                 ✅ old_cfv/old_tpa snapshots
