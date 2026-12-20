@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-11-09 (west-tail-4 = master `addddd3a` + western tail round 4; measured on that branch). **24 of 24 variants at 0 tiered cells; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 (master = integ-1109a: west-tail-4 + fia-east-2 eastern FIA dig round 2; measured on the merged tip `75893c00`: tiered ALL 0 cells, full `Pkg.test()` 142,015 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Open beyond the tiered bar: eastern FIA full-population sweep ~60% (13 queued digs from the pre-round-2 engine), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2, and reconciliation with upstream FVS (14 commits to 2026-12-15) + NVEL (13 commits to 2026-12-16). Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here

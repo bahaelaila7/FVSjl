@@ -1,6 +1,6 @@
 # FVSjl — roadmap
 
-_Last updated 2026-11-09. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
+_Last updated 2026-12-20. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
 **[DOCTRINE.md](DOCTRINE.md)**. (Supersedes the per-cluster scoping docs `WESTERN_UNPORTED_VARIANTS_ROADMAP.md`,
 `WESTERN_ROLLOUT_GOAL.md`, `CS_GOAL.md`/`LS_GOAL.md`/`NE_GOAL.md`, whose port phases are complete.)_
 
@@ -16,13 +16,13 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 |---|---|---|
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
-| 3 | Drive every variant's tiered cells to zero or to named corners | **in progress** — see below |
-| 4 | Certification pass: re-audit every CORNER entry against the live oracle, close or justify each OPEN entry, FIA full-population re-sweeps, full suite on the final tip | **in progress** — eastern FIA re-sweep ~115k of 1.47M stands; round-1 dig fixes integrating, round 2 running |
+| 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
+| 4 | Certification pass: re-audit every CORNER entry against the live oracle, close or justify each OPEN entry, FIA full-population re-sweeps, full suite on the final tip | **in progress** — eastern FIA full-population sweep ~60% (SN A 247k/420k, SN B done, NE 38k/178k, LS 285k/401k, CS 153k/256k); round-2 dig fixes merged (FORKOD districts, VARMRT no PASS1 guard, AVHT40 AVH in DGDRIV/REGENT, SN EDH floor); next = reconcile upstream FVS/NVEL changes since 2026-06-26, then resume lanes on the new engine; R9CLARK >20-log VOL zeroing kept as an FVS bug (7 stands; jl keeps the volume) |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
 ## Phase 3 — remaining work, in priority order
 
-Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, ON). CS/LS/NE reached 0 the same day; ON is the remaining eastern item. Subagents run on Sonnet 5.5; the coordinator re-measures and reviews every branch before integration.
+Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, ON). CS/LS/NE reached 0 the same day; ON is the remaining eastern item. Subagents (max two, Opus) run per the 2026-11-09 rule; the coordinator re-measures and reviews every branch before integration.
 
 | Priority | Variants | Off / compared | What is known | Estimate |
 |---|---|---|---|---|
