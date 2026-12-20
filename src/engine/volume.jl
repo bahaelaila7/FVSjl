@@ -307,6 +307,10 @@ function dub_missing_heights!(s::StandState)
     # `_htdbh_height` (TT defines no htdbh_p2/p3/p4). Load HT1/wykoff_ht2 unconditionally for TT.
     tt_ht1  = s.variant isa Teton ? coef_col(s.coef, :ht1) : nothing
     tt_wht2 = s.variant isa Teton ? coef_col(s.coef, :wykoff_ht2) : nothing
+    # ut/cratet.f DO 130 (live) / DO 145 (dead) dub: AX = HT1 (AA when IABFLG==0), BX = HT2 — the BLOCKDATA HT1/HT2
+    # (CSV :ht1/:ht2), never the HTDBH table; species 20/21 have their own inventory P2/P3/P4 form.
+    ut_ht1 = s.variant isa Utah ? coef_col(s.coef, :ht1) : nothing
+    ut_ht2 = s.variant isa Utah ? coef_col(s.coef, :ht2) : nothing
     # ie/cratet.f DO 145 (the CYCLE-0 DEAD records, II=IREC2..MAXTRE) dubs a missing height with the plain
     # Wykoff HT-DBH — `AX=HT1(ISPC)`, `BX=HT2(ISPC)`, `AX=AA(ISPC)` only when IABFLG==0 — with NO LHTDRG gate
     # and NO Curtis-Arney/HTDBH branch. That differs from the LIVE loop (DO 130), which jl was applying to both
@@ -370,6 +374,23 @@ function dub_missing_heights!(s::StandState)
             # cratet.f DO 145: dead records take the Wykoff form regardless of LHTDRG
             ax = iabflg[sp] == 0 ? aa[sp] : ie_ht1[sp]
             max(fexp(ax + ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+        elseif ut_ht1 !== nothing
+            # ut/cratet.f:426-462 (DO 130) = :522-558 (DO 145). Uncalibrated species fell to the generic HTDBH Wykoff
+            # (UJ 4.192/-5.1651 ⇒ a broken-top D27.6 juniper's NORMHT 59.7 vs live 25.1 ⇒ CFTOPK TCuFt 49.03 vs 37.56;
+            # FIA UT 2398951010690, live DEBUG `CRATET DUBBED HEIGHT: AX,BX,D,H= 3.20 -5.00 27.60 25.10`).
+            ax = iabflg[sp] == 0 ? aa[sp] : ut_ht1[sp]; bx = ut_ht2[sp]
+            hh = if sp == 20 || sp == 21
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(ax + bx / (d + 1f0)) + 4.5f0
+                end
+            else
+                fexp(ax + bx / (d + 1f0)) + 4.5f0
+            end
+            max(hh, 4.5f0)
         elseif bc_ht !== nothing
             # canada/bc cratet.f:377-393 (live, DO 130) and :445-460 (dead, DO 145): Wykoff only — AX = AA when
             # IABFLG==0 else HT1, BX = HT2 (blkdat or becset BEC); LMHTDUB species use the metric form
