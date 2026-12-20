@@ -321,6 +321,19 @@ end
 # SN/CS skip FMCFIR (CRBURN=0, OINIT1=OACT1=−1); CR/CS/LS/SN/TT/UT re-select the fuel models under each scenario's
 # moisture (fmpofl.f:133-139), every other variant keeps the year's FMCFMD3 selection (moisture-independent).
 _pofl_east(v) = v isa Southern || v isa CentralStates
+# ON (metric/fire/vbase/fmpofl.f:154-161 and fire/vbase/fmcfmd2.f:654-661 FMCFMD3 both leave 'ON' out of their FMCFMD
+# lists; only canada/fire/bc/fmburn.f:396-404 selects ON's fuel models, inside an actual burn): the potential-fire
+# report of a no-burn year runs with NFMODS=0 — zero surface flame/mortality, no fuel models. Since FVS 5315d09e the
+# report/DB rows exist for every year (MEASURED new oracle FVSon_up 21197892010661 SIMFIRE: Fuel_Mod1 8 / Flame_Len_Sev
+# 0.6367 m in the 1984 burn year only, 0 / 0.0 in 1974, 1994-2014). In a burn year the report keeps the burn's own
+# FMBURN selection (burn moisture/wind) for both scenarios (MEASURED 21769405010661 SIMFIRE 1997: 10/55 9/45 as the
+# FVS_BurnReport, where a re-selection on the severe potential moisture gives 10/55 8/45).
+function _on_pofl_models(fs, year::Int)
+    for b in Iterators.reverse(fs.burn_reports)
+        b.year == year && return [(Int(m[1]), Float32(m[2])) for m in b.models]
+    end
+    return Tuple{Int,Float32}[]
+end
 _pofl_reselect(v) = v isa CentralRockies || v isa CentralStates || v isa LakeStates || v isa Southern ||
                     v isa Teton || v isa Utah
 
@@ -364,7 +377,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         # live; jl took the severe wind for both ⇒ moderate Fuel_Mod1 5).
         swind_save = fs.swind
         fs.swind = typeof(fs.swind)(swind)
-        models = (_pofl_reselect(s.variant) || base_models === nothing) ?
+        models = s.variant isa Ontario ? _on_pofl_models(fs, Int(year)) :
+                 (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis) : base_models
         fs.swind = swind_save
         base_models === nothing && (base_models = models)
@@ -399,7 +413,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             smod, swt, fmod, fwt, year = Int(year), cyclen = cyclen,
             eff = ((sc[1].pflam, sc[1].sch, sc[1].crburn, sc[1].burnseas, sc[1].psburn, sc[1].tsbase, sc[1].bcrown0),
                    (sc[2].pflam, sc[2].sch, sc[2].crburn, sc[2].burnseas, sc[2].psburn, sc[2].tsbase, sc[2].bcrown0)),
-            cond = ntuple(k -> (; wind = sc[k].prewnd, temp = unsafe_trunc(Int, sc[k].potemp),
+            povolk_sev = 0f0, povolk_mod = 0f0,                                  # raw POVOLK (metric DBSFMPF converts)
+            cond = ntuple(k -> (; wind = sc[k].prewnd, temp = unsafe_trunc(Int, sc[k].potemp), potemp = Float32(sc[k].potemp),
                                 mois = (100f0 * sc[k].mois[1, 1], 100f0 * sc[k].mois[1, 2], 100f0 * sc[k].mois[1, 3],
                                         100f0 * sc[k].mois[1, 4], 100f0 * sc[k].mois[1, 5], 100f0 * sc[k].mois[2, 1],
                                         100f0 * sc[k].mois[2, 2])), 2))
@@ -423,5 +438,6 @@ function fmpofl_fmmain(s::StandState, row)
     return merge(row, (; ptorch_sev = pt[1], ptorch_mod = pt[2],
                        mort_ba_sev = unsafe_trunc(Int, pom[1] * 100f0), mort_ba_mod = unsafe_trunc(Int, pom[2] * 100f0),
                        mort_vol_sev = unsafe_trunc(Int, pvk[1]), mort_vol_mod = unsafe_trunc(Int, pvk[2]),
+                       povolk_sev = pvk[1], povolk_mod = pvk[2],
                        smoke_sev = smk[1], smoke_mod = smk[2]))
 end

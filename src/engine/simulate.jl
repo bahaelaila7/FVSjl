@@ -1854,15 +1854,20 @@ function run_keyfile(keypath::AbstractString;
         cl_cycles = cl_on ? Tuple[] : nothing
         al_cycles = al_on ? Tuple[] : nothing
         # FFE Stand Carbon Report (CARBREPT) / Potential Fire (POTFIRE): collect per cycle, same simulation.
-        _fuels_db = s.control.dbs_fuels && s.control.ffe_fuelout      # FVS_Fuels gate (FUELSOUT + FUELOUT window)
+        # FVS_Fuels gate: the FUELSOUT toggle alone — FVS 5315d09e removed fmdout.f's FUELOUT report window (IFLALB/IFLALE)
+        # from the LPRINT test, and metric fmdout's `IF (IFLALB .GT. 0) LPRINT = .FALSE.` (BC/ON now write FVS_Fuels_Metric).
+        _fuels_db = s.control.dbs_fuels
         # fmmain.f runs FMSOUT/FMSSUM/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT every FFE year; each DBS table is written only
         # when its DATABASE toggle is set (and, for the snag/down-wood tables, its FMIN report keyword).
         ctl0 = s.control
+        # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
         _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
-                               (ctl0.dbs_snagdet && ctl0.ffe_snagout) || (ctl0.dbs_dwdvol && ctl0.ffe_dwdvlout) ||
-                               (ctl0.dbs_dwdcov && ctl0.ffe_dwdcvout))
+                               (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
         carb_rows = ((ctl0.carbon_report_on || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
-        pf_rows = (s.control.potfire_report_on && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+        # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
+        # FMPOFL call; POTFIRDB alone requests the tables.
+        pf_rows = ((s.control.potfire_report_on || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
+                   s.fire.active) ? Tuple[] : nothing
         hc_rows = (has_db && ctl0.dbs_carbrept && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
         clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
         cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
@@ -1964,8 +1969,8 @@ function run_keyfile(keypath::AbstractString;
                 write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef)
             # metric/fire/vbase/fmin.f FUELOUT sets IFLALB = IY(1) > 0 ⇒ fmdout.f:366 `IF (.NOT. LPRINT) GOTO 750` (LPRINT =
             # IFLALB ≤ 0) precedes DBSFUELS ⇒ BC/ON never write FVS_Fuels_Metric (MEASURED FVSon_tiered kwcov_on: absent).
-            _fuels_db && !met && carb_rows !== nothing &&
-                write_dbs_fuels!(s.control.dbs_out_file, caseid, String(sid), carb_rows)
+            _fuels_db && carb_rows !== nothing &&
+                write_dbs_fuels!(s.control.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
             if carb_rows !== nothing
                 ctl1 = s.control
                 ctl1.dbs_carbrept &&                                     # dbsfmcrpt.f ICMRPT (CARBREDB)
@@ -1974,32 +1979,33 @@ function run_keyfile(keypath::AbstractString;
                     write_dbs_snagsum!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
                 (ctl1.dbs_snagdet && ctl1.ffe_snagout) &&                # fmsout.f window + dbsfmdsnag.f ISDET
                     write_dbs_snagdet!(ctl1.dbs_out_file, caseid, String(sid), [(r[1], r[7]) for r in carb_rows], s.coef; metric = met)
-                (ctl1.dbs_dwdvol && ctl1.ffe_dwdvlout) &&                # fmdout.f LPRINT2 + dbsfmdwvol.f IDWDVOL
+                ctl1.dbs_dwdvol &&                                       # dbsfmdwvol.f IDWDVOL (LPRINT2 always, 5315d09e)
                     write_dbs_dwd_vol!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
-                (ctl1.dbs_dwdcov && ctl1.ffe_dwdcvout) &&                # fmdout.f LPRINT3 + dbsfmdwcov.f IDWDCOV
+                ctl1.dbs_dwdcov &&                                       # dbsfmdwcov.f IDWDCOV (LPRINT3 always, 5315d09e)
                     write_dbs_dwd_cov!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
             end
             # Fire-EVENT DBS tables: one row per SIMFIRE event (captured by fmburn!), independent of CARBREPT
             if s.fire !== nothing && s.fire.active && !isempty(s.fire.burn_reports)
                 br = s.fire.burn_reports
-                # fmfout.f: each table needs its FMIN report window AND its DATABASE toggle (dbsfmburn/-mort/-fuel)
+                # fmfout.f (FVS 5315d09e): the BURNREPT/FUELREPT/MORTREPT windows are gone — `IF (IFIRE .GE. 0)` alone — so
+                # each table needs only its DATABASE toggle (dbsfmburn/-mort/-fuel); metric fmfout likewise (no IFMBRB < 0 test).
                 ctl = s.control
-                # metric/fire/vbase/fmfout.f:96 writes the burn report only when IFMBRB < 0, but metric fmin.f:228 BURNREPT
-                # sets IFMBRB = IY(1) ⇒ BC/ON never write FVS_BurnReport(_Metric) (MORTREPT/FUELREPT set −1 ⇒ they do).
-                (ctl.ffe_burnrept && ctl.dbs_burnrept && !met) &&
-                    write_dbs_burnreport!(ctl.dbs_out_file, caseid, String(sid), br)
-                (ctl.ffe_mortrept && ctl.dbs_mortrept) &&
+                ctl.dbs_burnrept &&
+                    write_dbs_burnreport!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
+                ctl.dbs_mortrept &&
                     write_dbs_mortality!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
-                (ctl.ffe_fuelrept && ctl.dbs_fuelcons) &&
+                ctl.dbs_fuelcons &&
                     write_dbs_consumption!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
             end
             # DBSFMPF/DBSFMPFC need POTFIRDB (IPOTFIRE/IPOTFIREC, dbsin.f:379-380); the conditions rows come from the
             # ICYC=1 FMPOFL call (fmpofl.f:279), the report rows from every FMPOFL year.
-            # metric/fire/vbase/fmpofl.f:295-296 `IF (IPFLMB .GT. 0) RETURN` before the report + DBSFMPF/DBSFMPFC calls, and
-            # metric fmin.f:456 POTFIRE sets IPFLMB = IY(1) > 0 ⇒ BC/ON write no FVS_PotFire / FVS_PotFire_Cond.
-            if pf_rows !== nothing && s.control.dbs_potfire && !isempty(pf_rows) && !met
-                write_dbs_potfire!(s.control.dbs_out_file, caseid, String(sid), pf_rows; east = _pofl_east(s.variant))
-                pf_rows[1][3] && write_dbs_potfire_cond!(s.control.dbs_out_file, caseid, String(sid), pf_rows[1][2].cond)
+            # metric (BC/ON): FVS 5315d09e removed metric fmpofl.f's `IF (IPFLMB .GT. 0) RETURN`, so the metric DBSFMPF/DBSFMPFC
+            # now write FVS_PotFire(_East)_Metric / FVS_PotFire_Cond_Metric (ON takes the East layout, dbsfmpf.f VARACD test).
+            if pf_rows !== nothing && s.control.dbs_potfire && !isempty(pf_rows)
+                write_dbs_potfire!(s.control.dbs_out_file, caseid, String(sid), pf_rows;
+                                   east = _pofl_east(s.variant) || s.variant isa Ontario, metric = met)
+                pf_rows[1][3] && write_dbs_potfire_cond!(s.control.dbs_out_file, caseid, String(sid), pf_rows[1][2].cond;
+                                                         metric = met)
             end
             # fmchrvout.f: ICHRVB defaults to 9999 (fminit.f:899), so the `ICHRVB .EQ. 0` exit never fires and DBSFMHRPT
             # writes a row every FFE year once CARBREDB set ICHRPT — zero rows included (jl required a removal).
