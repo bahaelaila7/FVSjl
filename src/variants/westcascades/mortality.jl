@@ -101,6 +101,9 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         ptbal = s.density.point_bal[i]
         rip = wc_mort_rip(sp, d, cr, bal, ptbal, t.height[i], avh, ba, xsite1, xsite2)
         rip < 0.001f0 && (rip = 0.001f0)                    # morts.f:425 floor
+        # vwc/morts.f:427 (FVS 58f1b2a4 "Build clean up"): a near-certain annual rate (1−RIP < 0.001) is RESET to the
+        # 0.001 floor (keeps (1−RIP)**FINT off the denormal/underflow range; it inverts such a tree to near-zero kill).
+        (1.0f0 - rip) < 0.001f0 && (rip = 0.001f0)
         wki = pr * (1.0f0 - fpow((1.0f0 - rip), fint))             # X=1 (no MORTMULT default)
         # morts.f:428-436 SIZE CAP: a tree growing past SIZCAP(1) dies at least at SIZCAP(2)·FINT/10 per cycle
         # (unless SIZCAP(3)=1). G = DG/BARK·FINT/10 on the floored D.
