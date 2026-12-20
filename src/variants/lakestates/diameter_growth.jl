@@ -155,7 +155,7 @@ function ls_dgcons!(s::StandState)
         c.bark_a[sp] = ba[sp]; c.bark_b[sp] = bb[sp]
         c.dg_const[sp] = 0f0
         c.atten[sp] = obs[sp]              # ATTEN = OBSERV(ISPC)
-        ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0 && (c.dg_const[sp] += log(ctl.dg_cor2[sp]))
+        ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0 && (c.dg_const[sp] += flog(ctl.dg_cor2[sp]))   # dgf.f +ALOG(COR2) → glibc logf
     end
     return s
 end
