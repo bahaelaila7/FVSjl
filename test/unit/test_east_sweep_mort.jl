@@ -31,14 +31,18 @@
 using Test
 using FVSjl
 
-const ES_DIR = joinpath(@__DIR__, "..", "fixtures", "east_sweep")
-const ES_VAR = Dict("sn"=>"SN", "ne"=>"NE", "cs"=>"CS", "ls"=>"LS")
+# The western FIA re-sweep (2026-12) adds test/fixtures/west_sweep/ — same format (<var>_<CN>.db + .live.sum, NUMCYCLE
+# from the golden, NONE regime), so both directories run through this one loop; the variant is the file prefix.
+# NC 13144576010497 / 301987782489998 (goldens from FVSnc_up @ upstream-1220 9f4c056d): nc/dgf.f:358-362 redwood
+# PRD = ZRD/XMAXPT — jl used a 0 placeholder (RW DG high from cycle 1 on every NC redwood stand), and the calibration
+# DGF must sum the CURRENT dbh in SDICAL/SDICLS (nc/dgf.f:274-294), not the backdated stand (scale factor 1.418 vs 1.474).
+const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
                   if (f = split(strip(ln)); length(f) >= 20 && (y = tryparse(Int, f[1])) !== nothing && y >= 1000)]
 
-@testset "eastern FIA sweep regression fixtures vs live .sum" begin
-    for sumf in sort(filter(f -> endswith(f, ".live.sum"), readdir(ES_DIR)))
+@testset "FIA sweep regression fixtures vs live .sum" begin
+    for ES_DIR in ES_DIRS, sumf in sort(filter(f -> endswith(f, ".live.sum"), readdir(ES_DIR)))
         base = replace(sumf, ".live.sum" => "")
         vcode, cn = split(base, '_'; limit = 2)
         live = _es_rows(read(joinpath(ES_DIR, sumf), String))
@@ -63,7 +67,7 @@ ECHOSUM
 PROCESS
 STOP
 """)
-        jl = _es_rows(FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(ES_VAR[vcode])))
+        jl = _es_rows(FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(uppercase(vcode))))
         @testset "$base" begin
             @test length(jl) == length(live)
             for (a, b) in zip(live, jl)

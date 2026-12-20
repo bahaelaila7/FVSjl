@@ -254,7 +254,7 @@ function dgf!(s::StandState, ::WestSierra)
         elseif isp == 4 || isp == 23                             # GS/RW (Castle 2019 DGLT-exp)
             prd = prdf(pt_i)
             bark = ws_bratio(sd, isp, d)
-            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, bark) + cor + flog(cor2_of(c, isp))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, bark) + cor + flog(cor2_of(s, isp))
         elseif isp == 7                                          # RF (original WS)
             dds = conspp + 1.53339f0 * ald - 0.47442f0 * d * d / 1000f0 +
                   0.35739f0 * crid - 0.44256f0 * pbal / flog(d + 1f0) / 100f0 -

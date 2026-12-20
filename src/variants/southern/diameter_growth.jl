@@ -564,8 +564,10 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # dbh even during calibration (like PTBALT/PTBAA above) — FVS backdates only DIAM(I), not the DBH
     # array SDICAL/SDICLS sum. Stash the current dbh so point_zeide! uses it (else jl computes PRD on
     # the backdated stand: WS D11.5 gave PRD 0.2257 vs live 0.2645). Cleared right after with calib_dbh.
+    # NC/OP: nc/dgf.f:274-294 and op/dgf.f carry the same SDICAL + per-point SDICLS ZRD for the RW PRD (NC FIA
+    # 301987782489998: calibration PRD 0.21113 on the backdated stand vs live 0.28964 ⇒ RW scale factor 1.418 vs 1.474).
     (s.variant isa SoutheastAlaska || s.variant isa PacificNorthwest || s.variant isa WestCascades ||
-     s.variant isa CentralCalifornia || s.variant isa WestSierra) &&
+     s.variant isa CentralCalifornia || s.variant isa WestSierra || s.variant isa Klamath || s.variant isa Olympic) &&
         (c.calib_dbh = saved_dbh)   # PN/WC dgf.f:352-370, ca/dgf.f:290-306, ws/dgf.f:506-525: the same RW/GS PRD
     # AVH (AVHT40 top height) is NOT backdated during calibration: FVS's DENSE backdating pass
     # updates BA/point_ba/PCT at the past dbh, but the calibration DGF's relative-height term
