@@ -66,6 +66,7 @@ gated on `VARACD`:
 
 1. **THINRDSL** (relative-density SDI-line / SILVAH RD thin) — FVSjl marks it ⚪ "N/A in SN (RDCLS2 gated
    VARACD≠NE)". It is **ACTIVE in NE**. Needs the RDCLS2 relative-density path in `cuts!`.
+   ✅ DONE 2026-12-20: `_thin_rdsl!` (cuts.jl) + RDCLS2/RDSLTR/SILFTY, bit-exact vs FVSne_up (test_thinrdsl.jl).
 2. **`ie/vols.f` eastern volume branches** (lines 179/200/288/320/338/365/437): `VARACD.EQ.'NE'` selects
    total-vs-merch volume handling and the Region-9 equations. Un-gate for NE.
 3. **`fire/base/fmsvol.f`** snag-volume has an `…OR. VARACD.EQ.'NE'…` branch (line 149) — affects the FFE

@@ -34,7 +34,7 @@ Legend: ✅ done · 🟡 partial · ⛔ unported · ⚪ N/A in SN · 🧊 C7/C8 
 | THINCC | thin to residual crown cover (CCCLS, forest-grown crown width) | ✅ |
 | THINHT | thin a height class (label_325 on height) | ✅ |
 | THINRDEN | relative-density thin (Curtis RD) | ✅ |
-| THINRDSL | relative-density SDI-line (SILVAH RD) thin | ⚪ N/A in SN (RDCLS2 gated VARACD≠NE → no-op) |
+| THINRDSL | SILVAH relative-density thin (cuts.f ICFLAG 16; + THINPT SETPTHIN attribute 6) | ✅ NE (`_thin_rdsl!` + sdical.f RDCLS2/RDSLTR/SILFTY; 40 live-FVSne_up cases bit-exact, test_thinrdsl.jl). Not valid in other variants (keyword ignored, as FVS) |
 | THINMIST | mistletoe (DMR) thin | ⚪ N/A in SN (no dwarf-mistletoe model → IDMR=0 → no-op) |
 | THINPT / SETPTHIN | point (plot-specific) thin (per-point + PI/NONSTK) | ✅ |
 | THINQFA | Q-factor diameter-dist thin (CUTQFA + 2-record) | ✅ |
@@ -284,8 +284,8 @@ SDIMAX hid — so the unrecognized list is triaged here so each is a *visible* d
 > insects + C6 DBS are large subsystems. Port these with focused attention per chunk.
 
 **Already triaged elsewhere in this doc** (no new action): `PRUNE` (.sum-inert), `YARDLOSS`
-(C7 fuels), `MORTMSB` (effectively inert), `BFVOLEQU/CFVOLEQU` (deprecated), `THINMIST/
-THINRDSL` (⚪ N/A in SN), `ADDFILE` (unit redirect), `DEFECT` (per-tree path handled in
+(C7 fuels), `MORTMSB` (effectively inert), `BFVOLEQU/CFVOLEQU` (deprecated), `THINMIST`
+(⚪ N/A in SN; THINRDSL is now ported for NE), `ADDFILE` (unit redirect), `DEFECT` (per-tree path handled in
 treeinput.jl — but the keyword default-setter is unverified).
 
 **C7/C8 extensions (owned there):** insects `MPB/DFB/DFTM/WSBW/BRUST/MISTOE`, root disease
