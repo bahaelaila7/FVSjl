@@ -3161,6 +3161,19 @@ function kw_if!(s::StandState, kr::KeywordReader)
                 p = ntuple(i -> i <= length(e.params) ? e.params[i] : 0f0, 6)
                 push!(acts, ScheduledActivity(e.date, e.code, p))
             end
+        elseif kw == "MCDEFECT" || kw == "BFDEFECT"
+            # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between THEN and ENDIF (OPMODE LOPEVN) the card is OPNEW-
+            # scheduled even when undated, i.e. it becomes an activity of this event (VOLKEY applies it in the cycle
+            # the event fires). Blank fields are ALGSLP-filled as for a dated card (sdefet.f).
+            vals = _fill_defect_vals(rec)
+            push!(acts, ScheduledActivity(nint(v[1]), kw == "MCDEFECT" ? Int32(215) : Int32(216),
+                                          (Float32(nint(v[2])), vals[1], vals[2], vals[3], vals[4], vals[5])))
+        elseif kw == "VOLUME"     # initre.f (5d725206): applied at read time; the IF placement is ignored (FVS55)
+            kw_volume!(s, rec; in_if = true)
+        elseif kw == "BFVOLUME"
+            kw_bfvolume!(s, rec; in_if = true)
+        elseif kw == "VOLEQNUM"   # initre.f VOLEQNUM: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
+            errgro!(s, 55); kw_voleqnum!(s, rec)
         end
         # unknown keywords inside IF (e.g. COMPUTE) are skipped for now
     end
