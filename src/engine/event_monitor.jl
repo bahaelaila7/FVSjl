@@ -169,6 +169,7 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     name == "YES" ? 1f0 :                       # constant 1.0 (evtstv.f:81, code 111)
     name == "BBA"  ? stand_ba(ctx.state) / ctx.state.plot.gross_space :
     name == "BSDI" ? _event_bsdi(ctx.state) :                       # SDIBC (Reineke SDI, evtstv.f:116)
+    name == "LOCCODE" ? Float32(stand_kodfor(ctx.state)) :          # evtstv.f TSTV1(60)=KODFOR (code 160, FVS 60c3adeb)
     # SSTAGE structural-stage event vars (evtstv.f:203-229; need STRCLASS on). The conditions
     # evaluate pre-thin, so the before/after-thin pairs read the same current stand here.
     (name == "BSCLASS" || name == "ASCLASS") ? Float32(structure_class(ctx.state).class) :

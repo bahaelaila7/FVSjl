@@ -1595,18 +1595,50 @@ CREATE TABLE IF NOT EXISTS FVS_InvReference(
   CFSawMinDBH real, CFSawTopDia real, CFSawStump real, BFVolEq text, BFMinDBH real,
   BFTopDia real, BFStump real);
 """
-# The 2026 "LOCCODE upgrade" of vdbsqlite/dbsreference.f adds LocationCode int (= KODFOR) after StandID. Of the oracle
-# builds only ON's g16 rebuild (build_g16_on.sh, upstream vdbsqlite/dbsreference.f) and TT's buildDir (tt/dbsreference.f)
-# carry it; every other variant links a pre-upgrade copy (ORACLE_SOURCE_AUDIT §5 upstream drift). ON here, TT below.
+# The 2026 "LOCCODE upgrade" of vdbsqlite/dbsreference.f (FVS 60c3adeb, dbsreference.f:36,98-121) adds LocationCode int
+# (bound to KODFOR) after StandID. Every variant that links vdbsqlite/dbsreference.f writes it now (the new upstream
+# oracles /workspace/.fvsup/oracles/FVS{v}_up; BC's build has no dbsreference.f and writes no FVS_InvReference).
 const _FVS_INVREF_CREATE_LOC = replace(_FVS_INVREF_CREATE, "StandID text not null," => "StandID text not null, LocationCode int,")
-_invref_loccode(v) = v isa Ontario || v isa Teton
+_invref_loccode(v) = !(v isa BritishColumbia)
 
-# tt/dbsreference.f (the 2026 LOCCODE upgrade, so far only in the TT build): `LocationCode int` after StandID, bound to
-# KODFOR (dbsreference.f:36,98-121). MEASURED FVStt_g16 2780339010690 FVS_InvReference LocationCode 415.
-# KODFOR as tt/forkod.f:90 leaves it: JFOR(IFOR) — the mapped forest (an unlisted input code falls to the default IFOR)
-_tt_kodfor(p) = TT_JFOR[clamp(Int(p.forest_idx), 1, length(TT_JFOR))]
-# LocationCode value: TT the forkod-mapped KODFOR, ON the input KODFOR.
-_invref_kodfor(s) = s.variant isa Teton ? _tt_kodfor(s.plot) : Int(s.plot.user_forest_code)
+# KODFOR as the variant's FORKOD leaves it — the value dbsreference.f binds to LocationCode and evtstv.f stores as the
+# LOCCODE event-monitor variable (TSTV1(60)=KODFOR, 60c3adeb). Almost every forkod.f ends `KODFOR=JFOR(IFOR)` (the
+# mapped forest: an unlisted / remapped input code reports the forest actually used, e.g. BM 619→616, NE 930→920);
+# KT ends `KODFOR=JFOR(IFOR)` with IFOR the JFOR subscript (not KOTFOR, which kt keeps in forest_idx); SN's forkod
+# rebuilds KODFOR = JFOR(IFOR)*100+KODIST, which sn_forkod_remap! already writes back to user_forest_code; ON has no
+# remap (input KODFOR). MEASURED vs the new-oracle FVS_InvReference goldens (test/fixtures/upstream_1220).
+_variant_jfor(::BlueMountains) = BM_JFOR
+_variant_jfor(::CentralCalifornia) = CA_JFOR
+_variant_jfor(::CentralIdaho) = CI_JFOR
+_variant_jfor(::CentralStates) = _CS_JFOR
+_variant_jfor(::EastCascades) = EC_JFOR
+_variant_jfor(::CentralRockies) = _CR_JFOR
+_variant_jfor(::Klamath) = NC_JFOR
+_variant_jfor(::InlandEmpire) = IE_JFOR
+_variant_jfor(::PacificNorthwest) = PN_JFOR
+_variant_jfor(::SoutheastAlaska) = AK_JFOR
+_variant_jfor(::Kootenai) = KT_JFOR
+_variant_jfor(::LakeStates) = _LS_JFOR
+_variant_jfor(::Olympic) = OP_JFOR
+_variant_jfor(::EasternMontana) = EM_JFOR
+_variant_jfor(::OregonCoast) = OC_JFOR
+_variant_jfor(::Utah) = UT_JFOR
+_variant_jfor(::Northeast) = _NE_JFOR
+_variant_jfor(::SouthCentralOregon) = SO_JFOR
+_variant_jfor(::WestSierra) = WS_JFOR
+_variant_jfor(::WestCascades) = WC_JFOR
+_variant_jfor(::Teton) = TT_JFOR
+_variant_jfor(::AbstractVariant) = nothing
+
+function stand_kodfor(s)::Int
+    v = s.variant; p = s.plot
+    (v isa Ontario || v isa Southern) && return Int(p.user_forest_code)
+    jf = _variant_jfor(v)
+    jf === nothing && return Int(p.user_forest_code)
+    ifor = v isa Kootenai ? kt_ifor(p) : Int(p.forest_idx)
+    return 1 <= ifor <= length(jf) ? Int(jf[ifor]) : Int(p.user_forest_code)
+end
+_invref_kodfor(s) = stand_kodfor(s)
 
 """
     write_dbs_invref!(dbpath, caseid, standid, s)
