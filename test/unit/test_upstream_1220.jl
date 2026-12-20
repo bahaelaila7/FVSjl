@@ -22,7 +22,8 @@ end
 # (variant, stem, what it pins)
 const _U_CASES = [
     ("BM", "1127619588290487_none",   "fvsvol.f tops not ×BRATIO (abe179c7); InvReference LocationCode (60c3adeb)"),
-    ("PN", "1127550283290487_none",   "fvsvol.f tops (abe179c7); pn/sitset.f:202 LP SCFMIND 6 (abe179c7)"),
+    ("PN", "1127550283290487_none",   "fvsvol.f tops (abe179c7), BLM forest 709"),
+    ("PN", "22404062010497_none",     "pn/sitset.f:202 LP (sp 11) SCFMIND 6 on R6 forest 609 (abe179c7)"),
     ("CR", "3026069010690_none",      "profile.f TAPERMODEL DIB cap (NVEL 20261216); fvsvol.f tops"),
     ("CR", "3026069010690_salvage",   "FFE FMSVL2→NATCRS no-cut merch through SF_HS (carbon Aboveground_Merch_Live)"),
     ("CR", "5278473010690_none",      "nsvb.f outside-bark merch heights + VolFactor + topwood (NVEL 20260326-20260415)"),
