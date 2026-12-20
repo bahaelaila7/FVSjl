@@ -84,7 +84,7 @@ ported (silently ignored today — a real gap, not a no-op). ⚠ = parsed but wr
 | xSALVAGE | 9 | label_300 | **salvage** dead/damaged trees | ⛔ **USED BY snt01/sn (stand 4)** |
 | THINSDI | 10/14/16 | label_400 | thin to a target **SDI** | ⛔ |
 | THINHT | 12 | label_325 | thin a **height** class | ⛔ |
-| THINMIST | 13 | label_450 | mistletoe (DMR-based) thin | ⛔ |
+| THINMIST | 13 | label_450 | mistletoe (DMR-based) thin | ✅ `_thin_mist!` |
 | THINRDEN | 14 | label_400 | **relative-density** thin | ⛔ |
 | SETPTHIN/THINPT | 15 | label_475 | **point** (plot-specific) thin | ⛔ |
 | THINQFA | 17 | label_350 | **Q-factor** (per-class diameter-dist) thin | ⛔ |

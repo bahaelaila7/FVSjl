@@ -364,6 +364,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
             pt_set = true
         end
     end
+    _miscpf!(s, yr, ce)                                     # cuts.f:423 CALL MISCPF(PRFMIS)
     # PASS 2 — cut METHODS.
     rem = _NO_REMOVAL
     applied = false
@@ -373,7 +374,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         ic = act.icflag
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
-        ic in (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1), Int32(11), Int32(17), Int32(15), Int32(16)) || continue
+        ic in (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1), Int32(11), Int32(17), Int32(15), Int32(16), Int32(13)) || continue
         applied = true
         last_ic = ic
         econ_cut_method!(s)                                 # IND2 = identity unless this method sorts (LSPECL)
@@ -382,6 +383,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(10) ? _thin_sdi!(s, act) :                     # THINSDI (Zeide target SDI)
             ic == Int32(14) ? _thin_rden!(s, act) :                    # THINRDEN (Curtis RD)
             ic == Int32(16) ? _thin_rdsl!(s, act) :                    # THINRDSL (SILVAH RD, NE only)
+            ic == Int32(13) ? _thin_mist!(s, act) :                    # THINMIST (dwarf-mistletoe rating)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
             ic == Int32(17) ? _thin_qfa!(s, act) :                     # THINQFA (Q-factor distribution)
@@ -641,6 +643,33 @@ end
 # IMC is the tree's mortality/condition code clamped to 1..3 for live trees (intree.f:621). A higher
 # weight ⇒ removed earlier. Defaults (TCWT=SPCLWT=0) leave just the species preference, so the
 # common path is unchanged.
+# MISCPF (mistoe/miscpf.f), called at every CUTS entry (cuts.f:423): each MISTPREF card due by now (OPFIND/OPDONE —
+# a card is folded in once, in its own cycle; PRFMST persists in MISCOM) sets PRFMST(ISPC,IDMR) = pref(IDMR)·MISFIT(ISPC)
+# for its species, or for every species when ISPC = 0 (miscpf.f:80-99). Only the variants that link the mistoe/ model
+# have MISFIT; elsewhere exmist.f's MISCPF leaves PRFCUT at 0. jl's cuts! is reached only in cycles with something due,
+# so a card dated in an earlier cut-free cycle is folded in at the next call — PRFMST is only read by CUTS.
+function _miscpf!(s::StandState, yr::Int32, ce::Int32)
+    c = s.control
+    isempty(c.mistpref) && return
+    fvscyc = Int(c.cycle) + 1
+    due(d) = d >= 1000 ? d < ce : d <= fvscyc
+    any(x -> due(Int(x[1])), c.mistpref) || return
+    misfit = _dm_report_variant(s.variant) ?
+             (s.variant isa CentralRockies ? CR_DM_MISFIT : first(_mis_tables(s.variant))) : Int32[]
+    mf(sp) = (1 <= sp <= length(misfit)) ? Float32(misfit[sp]) : 0f0
+    keep = similar(c.mistpref, 0)
+    for (d, isp, pr) in c.mistpref
+        if !due(Int(d))
+            push!(keep, (d, isp, pr)); continue
+        end
+        for sp in (isp == 0 ? (1:nspecies(s.variant)) : (Int(isp):Int(isp))), k in 1:6
+            c.prfmst[sp, k] = pr[k] * mf(sp)
+        end
+    end
+    c.mistpref = keep
+    return
+end
+
 @inline function _cut_pref_wt(s::StandState, i::Integer)
     c = s.control; t = s.trees
     imc = Int(t.mort_code[i]); imc = imc <= 0 ? 1 : imc > 3 ? 3 : imc
@@ -650,8 +679,12 @@ end
     # is uniform/zero across points at thin time (a point-thinning-only path that plain TCONDMLT doesn't arm).
     # Adding the term (with jl's per-point point_tpa, which *does* vary) made jl diverge from live; matching live
     # = leaving it out. The weights are still parsed into Control (thin_ba_wt/…) but unused. See docs/audit.
-    return Float32(c.cut_pref[t.species[i]]) + c.total_wt * Float32(imc) +
-           c.special_wt * Float32(t.special[i])
+    w = Float32(c.cut_pref[t.species[i]]) + c.total_wt * Float32(imc) +
+        c.special_wt * Float32(t.special[i])
+    # cuts.f:1080 `IF(IDMR.GT.0) WK2(I)=WK2(I)+PRFMIS(IS,IDMR)` (MISGET's IDMR: 0 outside the mistoe/ variants)
+    idmr = t.dmr[i]
+    (idmr > 0 && _dm_report_variant(s.variant)) && (w += c.prfmst[t.species[i], idmr])
+    return w
 end
 
 # THINBTA/ATA/BBA/ABA (cuts.f label_200/225/250/275): thin the DBH/HT class from
@@ -742,94 +775,172 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
     return (tpa = rtpa, cuft = rcuft, mcuft = rmcuft, scuft = rscuft, bdft = rbdft)
 end
 
-# THINSDI (cuts.f label_400, ICFLAG 10): thin to a residual Stand Density Index.
-# Ported from FVSjulia (Oracle A) cuts.jl label_400 + sdical.jl SDICLS — NOT re-derived.
-# SN sets LZEIDE=.TRUE. (sn/grinit.f:129), so SDICLS returns the ZEIDE *summation* SDI
-#   SDI(class) = Σ_class tpa·(D/10)^1.605   (D ≥ DBHZEIDE, =0 for SN)
-# — NOT the Stage linearised form (which equals Reineke N·(QMD/10)^1.605). For a stand
-# with many small tripled stems the two differ materially (here 261 vs 293), and SDICLS
-# uses Zeide. Removal (cuts.f:888): CUTEFF = REMOVE/SDIC (capped 1), REMOVE = SDI−target.
-# Sparse form (icut=0) = LSPECL "throughout": apply CUTEFF proportionally to every
-# eligible tree (residual = SDI·(1−CUTEFF) = target exactly, since the Zeide weight is
-# fixed per tree). icut=1/2 = from below/above: RDPSRT by ∓DBH and remove whole records
-# (cut_v = prem·(D/10)^1.605) until the SDI budget is met, last record partial.
-@inline function _sdi_zeide(s::StandState, wk4, n, ispcut, dlo, dhi,
-                            sp_groups::Vector{Vector{Int32}}=_NOGROUPS)
-    t = s.trees; acc = 0f0
-    @inbounds for i in 1:n
-        d = t.dbh[i]; d <= 0f0 && continue          # DBHZEIDE = 0 (SN)
-        _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
-        acc += wk4[i] * (d / 10f0)^1.605f0
-    end
-    return acc
-end
-
-function _thin_sdi!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,Vector{Float32}} = nothing)
+# THINMIST (cuts.f label 450, ICFLAG 13; parsed by initre.f option 122 → `_thin_params`). IDMCUT = IFIX(PRMS(1)),
+# DBHLO/DBHHI = PRMS(2)/PRMS(3) (DBHHI < DBHLO ⇒ 9999, cuts.f:935-938), CUTEFF = PRMS(4), REMOVE = 99999, LSPECL.
+# DO 850 (cuts.f:1048-1057): IDMR = MISGET(I) and LNOCUT = D < DBHLO .OR. D ≥ DBHHI .OR. (IDMR ≠ IDMCUT .AND.
+# IDMCUT ≠ 0) .OR. IDMR = 0; WK2 = 0 for a no-cut record — the branch jumps to 850 BEFORE the species/SPLEAVE
+# LNOCUT tests, so neither applies. DO 1100 (LSPECL, identity IND2, REMOVE − TOTCUT never exhausted): every eligible
+# record gives up PREM = WK4·CUTEFF (≤ WK4). DO 1700 makes the removals. MISGET is the real mistoe/misget.f
+# (IMIST, damage-code loaded by MISDAM while MISFLG) only in the 19 variants that link the mistoe/ model; every
+# other variant links base/exmist.f, whose MISGET returns IDMR = 0 ⇒ every record LNOCUT ⇒ nothing is cut.
+function _thin_mist!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
-    target, cuteff_p, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
-    target = max(0f0, target)
+    _dm_report_variant(s.variant) || return _NO_REMOVAL          # base/exmist.f MISGET: IDMR = 0 for every record
+    idmcut = unsafe_trunc(Int32, act.params[1])
+    dbhlo = act.params[2]; dbhhi = act.params[3]
+    dbhhi < dbhlo && (dbhhi = 9999f0)
+    cuteff = act.params[4]
+    wk4 = Float32[t.tpa[i] for i in 1:n]
+    @inbounds for i in 1:n
+        idmr = t.dmr[i]
+        d = t.dbh[i]
+        (d < dbhlo || d >= dbhhi || (idmr != idmcut && idmcut != 0) || idmr == 0) && continue
+        prem = wk4[i] * cuteff
+        prem > wk4[i] && (prem = wk4[i])
+        prem <= 0f0 && continue
+        wk4[i] -= prem
+    end
+    return _cuts_do1700!(s, t, 1:n, wk4)
+end
+
+# SDICLS (vbase/sdical.f ENTRY SDICLS, IWHO = 2 ⇒ WK4) for one class: pass 1 forms the STAGE A/B from EVERY record with
+# DBH ≥ DBHSTAGE (no species/class/point filter, IND1 order); pass 2 (IND1 order) sums, over the records on point JPNUM
+# (all when 0) whose species is included — JSPEC = 0 includes every record (LEAVESP is NOT consulted then), a species or
+# group member only when not LEAVESP — and DLO ≤ DBH < DHI, SDIC = Σ(A + B·DBH**2.0)·TPACRE (DBH ≥ DBHSTAGE) and
+# SDIC2 = Σ TPACRE·(DBH/10)**1.605 (DBH ≥ DBHZEIDE), TPACRE = WK4·(PI − NONSTK) for a point. Returns (SDIC, SDIC2, A, B).
+function _sdicls(s::StandState, wk4::AbstractVector{Float32}, ispcut::Integer, dlo::Float32, dhi::Float32;
+                 jpnum::Integer = 0, pins::Float32 = 1f0, grps::Vector{Vector{Int32}} = s.control.sp_groups,
+                 ord::AbstractVector{<:Integer} = _ind1_order(s))
+    t = s.trees
+    dstage = s.control.dbh_stage; dzeide = s.control.dbh_zeide
+    sdsq = 0f0; sprob = 0f0
+    @inbounds for i in ord
+        d = t.dbh[i]; d < dstage && continue
+        sdsq += fpow(d, 2f0) * wk4[i]; sprob += wk4[i]
+    end
+    a = 0f0; b = 0f0
+    if sprob != 0f0
+        k10 = fpow(10f0, -1.605f0)
+        a = k10 * (1f0 - 1.605f0 / 2f0) * fpow(sdsq / sprob, 1.605f0 / 2f0)
+        b = k10 * (1.605f0 / 2f0) * fpow(sdsq / sprob, 1.605f0 / 2f0 - 1f0)
+    end
+    sdic = 0f0; sdic2 = 0f0
+    @inbounds for i in ord
+        (jpnum > 0 && t.plot_id[i] != jpnum) && continue
+        sp = t.species[i]
+        (ispcut == 0 || (!s.control.leave_species[sp] && _sp_in_cut(grps, ispcut, sp))) || continue
+        d = t.dbh[i]
+        (d >= dlo && d < dhi) || continue
+        tpacre = wk4[i]
+        jpnum > 0 && (tpacre = tpacre * pins)
+        d >= dzeide && (sdic2 += tpacre * fpow(d / 10f0, 1.605f0))
+        d >= dstage && (sdic += (a + b * fpow(d, 2f0)) * tpacre)
+    end
+    return sdic, sdic2, a, b
+end
+
+# THINSDI (cuts.f label 400 → 425, ICFLAG 10) and THINPT attribute 3 (ICFLAG 15, ITHNPA 3; `pt_point` ≥ 0 — 0 = every
+# point, cuts.f label 475). CSDI = PRMS(1); SDIC = SDICLS of the class (SDIC2 when LZEIDE). Label 425: CSDI > 0 ⇒ when
+# SDIC + CRADIF > CSDI, REMOVE = SDIC − CSDI, CUTEFF = REMOVE/SDIC (≤ 1), and CUTEF1 = PRMS(2) < CUTEFF ⇒ PRMS(2) :=
+# CUTEFF (OPCHPR, seen by the next point pass), else ICUT > 0 ⇒ CUTEFF = CUTEF1; CSDI ≤ 0 ⇒ REMOVE = SDIC, CUTEFF = 1.
+# REMOVE ≤ 0 ⇒ OPDEL1 (label 600). DO 1100 (LSDI) walks IND2 (identity for ICUT = 0, else the ∓DBH RDPSRT) while XLEFT >
+# .0005: an eligible record gives PREM = WK4·CUTEFF; SDICLS is re-run on the current WK4 (cuts.f:1210-1219) and CUT =
+# PREM·(STAGEA + STAGEB·D·D) — PREM·(D/10)**1.605 when LZEIDE — ×(PI − NONSTK) for a point, XLEFT = SDIC − (CSDI + CUT),
+# XMORE = SDIC − CSDI. XMORE > CUT ⇒ the record is cut by PREM (label 1050). Otherwise (label 955, cuts.f:1276-1310)
+# PREM = XMORE/(STAGEA + STAGEB·D·D) (XMORE/(D/10)**1.605), capped at WK4, and the iterative SDICLS search steps PREM by
+# ∓0.05 until |SDIC − CSDI| ≤ 0.5 or both directions were tried; CUT = REMOVE − TOTCUT and the loop ends (XLEFT ≤ 0).
+# For the linear Zeide sum this lands where the old closed form did; for the STAGE SDI of IE/EM/BM/KT/… (LZEIDE false),
+# whose A/B move with every removal, the old Zeide-only loop over- or under-cut (IE FIA stand 3356357010690 THINSDI
+# from below: live removes 467 TPA, the old jl 462).
+function _thin_sdi!(s::StandState, act::ScheduledActivity; pt_point::Int32 = Int32(-1),
+                    wk4ext::Union{Nothing,Vector{Float32}} = nothing)
+    t = s.trees; n = t.n
+    n == 0 && return _NO_REMOVAL
+    target, prm2, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
     ispcut = Int(round(ispcut_f))
     icut   = Int(round(icut_f))
-    valmin = dbhlo
-    valmax = dbhhi_p <= dbhlo ? 999f0 : dbhhi_p
-
-    grps = s.control.sp_groups                       # SPGROUP table (for ispcut<0)
-    wk4  = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext
-    sdic = _sdi_zeide(s, wk4, n, ispcut, valmin, valmax, grps)
-    sdic <= target && return _NO_REMOVAL
-    remove = sdic - target
-    cuteff = remove / sdic
-    cuteff > 1f0 && (cuteff = 1f0)
-
-    ord = icut == 0 ? Int32.(1:n) : Int32[]            # IND2 of the cuts.f DO 1700 pass: identity (LSPECL) / the sorted order below
-    @inline function _remove!(i, prem)
-        prem <= 0f0 && return
-        wk4[i] -= prem
-        return
-    end
-
-    if icut == 0
-        # LSPECL "throughout": proportional removal of CUTEFF from every eligible tree.
-        @inbounds for i in 1:n
-            d = t.dbh[i]; d <= 0f0 && continue
-            _cut_eligible(s, i, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            prem = wk4[i] * cuteff
-            prem > wk4[i] && (prem = wk4[i])
-            _remove!(i, prem)
-        end
-    else
-        # from below (icut==1) / above: rank by ∓DBH, remove whole records until the SDI
-        # budget is spent; the last record is partial (prem = remaining / (D/10)^1.605).
-        lbelow = icut == 1
-        ce = cuteff_p > 0f0 ? cuteff_p : 1f0
-        key = Vector{Float32}(undef, n)
-        @inbounds for i in 1:n
-            key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
-        end
-        order = Vector{Int32}(undef, n); _rdpsrt!(key, order)
-        econ_cut_order!(s, order)                    # ICUT>0 ⇒ sorted IND2 (cuts.f:798-799)
-        ord = order
-        totcut = 0f0
-        @inbounds for it in order
-            d = t.dbh[it]; d <= 0f0 && continue
-            _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            totcut >= remove && break
-            w  = (d / 10f0)^1.605f0
-            prem = wk4[it] * ce
-            prem > wk4[it] && (prem = wk4[it])
-            cut_v = prem * w
-            if totcut + cut_v > remove                      # last (partial) record
-                prem = (remove - totcut) / w
-                prem > wk4[it] && (prem = wk4[it])
-                cut_v = prem * w
+    dbhhi  = dbhhi_p
+    lspecl = icut == 0
+    zeide  = s.control.zeide_sdi
+    grps   = s.control.sp_groups
+    thinpt = pt_point >= 0
+    pins   = thinpt ? Float32(s.plot.points_inv) - Float32(s.plot.nonstockable) : 1f0
+    points = !thinpt ? (0:0) : pt_point == 0 ? (1:max(1, Int(s.plot.points_inv))) : (Int(pt_point):Int(pt_point))
+    lptall = thinpt && pt_point == 0
+    wk4 = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext   # THINQFA: the shared pre-thin WK4
+    ord = _cut_ind2(s, icut)
+    cutef1 = prm2; cuteff = prm2
+    ind1 = _ind1_order(s)                                             # IND1 is fixed while CUTS runs
+    sdiv(sd, sd2) = zeide ? sd2 : sd
+    for jp in points
+        csdi = max(0f0, target)                                       # cuts.f:783-784
+        sd, sd2, _, _ = _sdicls(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps, ord = ind1)
+        sdic = sdiv(sd, sd2)
+        if csdi > 0f0
+            if (sdic + _cut_cradif(s, csdi)) > csdi
+                remove = sdic - csdi
+                cuteff = remove / sdic
+                cuteff > 1f0 && (cuteff = 1f0)
+                if cutef1 < cuteff                                    # cuts.f:890-895
+                    cutef1 = max(0f0, cuteff)
+                elseif !lspecl
+                    cuteff = cutef1
+                end
+            else
+                remove = 0f0
             end
-            totcut += cut_v
-            _remove!(it, prem)
+        else
+            remove = sdic; cuteff = 1f0                               # cuts.f:926-928
+        end
+        (remove > 0f0 || (lptall && jp < Int(s.plot.points_inv))) || break   # cuts.f:1002-1007
+        totcut = 0f0
+        xleft = 999999f0                                              # cuts.f:1141
+        @inbounds for it in ord
+            xleft > 0.0005f0 || break                                 # cuts.f:1181-1183
+            (jp > 0 && t.plot_id[it] != jp) && continue
+            _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue
+            prem = wk4[it] * cuteff
+            prem > wk4[it] && (prem = wk4[it])
+            prem <= 0f0 && continue
+            d = t.dbh[it]
+            sd, sd2, sa, sb = _sdicls(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps, ord = ind1)
+            sdic = sdiv(sd, sd2)
+            w = zeide ? fpow(d / 10f0, 1.605f0) : (sa + sb * d * d)
+            cut = prem * w
+            thinpt && (cut = cut * pins)
+            xleft = sdic - (csdi + cut)
+            xmore = sdic - csdi
+            if !(xmore > cut)                                         # label 955
+                prem = xmore / w
+                prem > wk4[it] && (prem = wk4[it])
+                ipos = false; ineg = false; orgwk4 = wk4[it]
+                guard = 0
+                while !(ipos && ineg)
+                    wk4[it] = orgwk4 - prem
+                    sd, sd2, _, _ = _sdicls(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps, ord = ind1)
+                    diff = sdiv(sd, sd2) - csdi
+                    abs(diff) > 0.5f0 || break
+                    if diff < 0f0
+                        prem -= 0.05f0; ineg = true
+                    else
+                        prem += 0.05f0; ipos = true
+                    end
+                    (guard += 1) > 1_000_000 && break                 # FVS has no bound; a NaN PREM would spin
+                end
+                wk4[it] = orgwk4                                      # label 1046
+                cut = remove - totcut
+                if prem < 0.00001f0                                   # see _thin_rdsl!: FFE booking DO 1700 skips
+                    _rden_book_unapplied!(s, it, prem)
+                elseif prem > orgwk4
+                    _rden_book_unapplied!(s, it, prem - orgwk4)
+                end
+            end
+            totcut += cut                                             # label 1050
+            wk4[it] -= prem
         end
     end
-
-    wk4ext === nothing || return _NO_REMOVAL            # THINQFA: DO 1700 runs ONCE after every class (_thin_qfa!)
+    wk4ext === nothing || return _NO_REMOVAL                          # THINQFA: DO 1700 runs once after every class
     return _cuts_do1700!(s, t, ord, wk4)
 end
 
@@ -1337,9 +1448,10 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         remove > 0f0 || return _NO_REMOVAL
         cuteff = remove / area
         cuteff > 1f0 && (cuteff = 1f0)
+        ce = cuteff_p < cuteff ? cuteff : cuteff_p     # cuts.f:890-895 CUTEF1 vs CUTEFF (ICUT > 0 only uses `ce`)
     else                                                # cuts.f:911-933 CSDI ≤ 0: REMOVE = SDIC, CUTEFF = 1
         area > 0f0 || return _NO_REMOVAL
-        remove = area; cuteff = 1f0
+        remove = area; cuteff = 1f0; ce = 1f0
     end
 
     ord = icut == 0 ? Int32.(1:n) : Int32[]            # IND2 of the cuts.f DO 1700 pass: identity (LSPECL) / the sorted order below
@@ -1359,7 +1471,6 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         end
     else
         lbelow = icut == 1
-        ce = cuteff_p > 0f0 ? cuteff_p : 1f0
         key = Vector{Float32}(undef, n)
         @inbounds for i in 1:n
             key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
@@ -1428,8 +1539,9 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
             _clsstk(s, wk4, n, 2, ispcut, dlo, dhi, 0f0, 999f0, grps) / ctpa
         elseif qfatar <= 1      # TPA per tree = 1
             1f0
-        else                    # Zeide SDI per tree
-            _sdi_zeide(s, wk4, n, ispcut, dlo, dhi, grps) / ctpa
+        else                    # SDI per tree: cutqfa.f:133-146 SDICLS(IWHO=1 ⇒ PROB = the untouched WK4), SDIC2 if LZEIDE else SDIC
+            sd, sd2, _, _ = _sdicls(s, wk4, ispcut, dlo, dhi; grps = grps)
+            (s.control.zeide_sdi ? sd2 : sd) / ctpa
         end
     end
     suminv = 0f0
@@ -1487,8 +1599,8 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
             _thindbh!(s, ScheduledActivity(act.year, Int32(8),
                                            (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4)
         else
-            _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),
-                                            (clstar2[i], 0f0, Float32(ispcut), dlo, dhi, 1f0)); wk4ext = wk4)
+            _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
+                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4)
         end
     end
     return _cuts_do1700!(s, t, 1:n, wk4)
@@ -1607,6 +1719,7 @@ function _thin_pt!(s::StandState, act::ScheduledActivity, pt_point::Int32, ithnp
     (ithnpa == 1 || ithnpa == 2 || ithnpa == 4) && s.trees.n > 0 &&
         return _thin_pt_linear!(s, act, pt_point, ithnpa)
     ithnpa == 6 && return _thin_rdsl!(s, act; pt_point = max(Int32(0), pt_point))   # SILVAH RD (cuts.f ITHNPA 6)
+    ithnpa == 3 && return _thin_sdi!(s, act; pt_point = max(Int32(0), pt_point))    # SDI (cuts.f ITHNPA 3, label 425/955)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
     (ithnpa < 1 || ithnpa > 5) && return _NO_REMOVAL

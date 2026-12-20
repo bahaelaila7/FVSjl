@@ -49,6 +49,9 @@ using FVSjl
 # NC 13144576010497 / 301987782489998 (goldens from FVSnc_up @ upstream-1220 9f4c056d): nc/dgf.f:358-362 redwood
 # PRD = ZRD/XMAXPT — jl used a 0 placeholder (RW DG high from cycle 1 on every NC redwood stand), and the calibration
 # DGF must sum the CURRENT dbh in SDICAL/SDICLS (nc/dgf.f:274-294), not the backdated stand (scale factor 1.418 vs 1.474).
+# NC 1288175482290487 / 15371756010497 / 723045145290487 (goldens from FVSnc_up): nc/crown.f:202-203 floors the Weibull
+# B at 3.0 and C at 2.0; jl had neither, so at RELSDI ≳ 1.1 the WF/DF C went negative ((−ln(1−X))^(1/C) ~1e6) and every
+# cycling crown took the +1%/yr cap instead of live's −1%/yr (cycle 1 WF 35→36 vs 35→33) ⇒ CCF 455 vs 261 by 2047.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
@@ -97,4 +100,37 @@ end
     v, ht1, _ = FVSjl._R8CLARK_VOL("831CLKE833", 38.0070419f0, 99.6587753f0, 9f0, 4f0, 1f0, "01"; intl_bf = true)
     @test v[10] == 1960f0
     @test v[1] == 282.6f0 && v[4] == 280.2f0
+end
+
+# dense.f:84-86 (backdating DENSE) loads WK3=0 for every IMC=9 dead record, and dbstreesin.f:244-247 / intree.f:562 give
+# IMC=9 to HISTORY 8 AND 9. The calibration DGF's backdated pass (diameter_growth.jl) zeroed only HISTORY 8. FIA prep emits
+# no HISTORY 9, so this is a SYNTHETIC fixture: CS 1822394254290487 with its one HISTORY-8 dead record recoded to 9.
+# Live FVScs_up gives the byte-identical .sum for 8 and 9; jl (history-8-only) drifted (2034 TCuFt 1715 vs 1716).
+@testset "backdated DGF DENSE zeroes HISTORY 9 dead like 8 (dense.f:86 IMC=9)" begin
+    hd = joinpath(@__DIR__, "..", "fixtures", "hist9")
+    live = _es_rows(read(joinpath(hd, "cs_1822394254290487_h9.live.sum"), String))
+    dir = mktempdir(); key = joinpath(dir, "s.key")
+    write(key, """
+STDIDENT
+1822394254290487
+DATABASE
+DSNin
+$(abspath(joinpath(hd, "cs_1822394254290487_h9.db")))
+StandSQL
+SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'
+EndSQL
+TreeSQL
+SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'
+EndSQL
+END
+NUMCYCLE         $(length(live) - 1).0
+ECHOSUM
+PROCESS
+STOP
+""")
+    jl = _es_rows(FVSjl.run_keyfile(key; variant = FVSjl.CentralStates()))
+    @test length(jl) == length(live)
+    for (a, b) in zip(live, jl)
+        @test a[1:21] == b[1:21]
+    end
 end
