@@ -66,6 +66,7 @@ function eval_event(n::EvNode, ctx::EventCtx)::Float32
         return _event_var(n.name, ctx)
     elseif n isa EvUn
         x = eval_event(n.a, ctx)
+        isnan(x) && return NaN32                             # undefined stays undefined
         return n.op === :neg ? -x : (x == 0f0 ? 1f0 : 0f0)   # :neg | :not
     elseif n isa EvFun
         x = eval_event(n.a, ctx)
@@ -85,7 +86,9 @@ function eval_event(n::EvNode, ctx::EventCtx)::Float32
         result = eval_event(a[1], ctx)
         k = 2
         while k + 1 <= length(a)
-            ctx.year >= trunc(Int, eval_event(a[k], ctx)) || break   # IYRCUR.GE.IFIX(year)
+            yk = eval_event(a[k], ctx)
+            isnan(yk) && return NaN32
+            ctx.year >= trunc(Int, yk) || break   # IYRCUR.GE.IFIX(year)
             result = eval_event(a[k + 1], ctx)
             k += 2
         end
@@ -93,6 +96,9 @@ function eval_event(n::EvNode, ctx::EventCtx)::Float32
     else  # EvBin
         b = n::EvBin
         a = eval_event(b.a, ctx); c = eval_event(b.b, ctx)
+        # algevl.f:204 "IF EITHER OPERAND IS NOT DEFINED, BRANCH TO EXIT" (IRC=1): the whole expression is undefined and
+        # the event does not fire (`_ev_true`) — for the logical operators too, not only arithmetic.
+        (isnan(a) || isnan(c)) && return NaN32
         op = b.op
         op === :add && return a + c
         op === :sub && return a - c
@@ -162,6 +168,8 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     if ctx.state !== nothing                       # COMPUTE user variables (checked first)
         cv = ctx.state.control.compute_vars
         (!isempty(cv) && haskey(cv, name)) && return cv[name]
+        # a COMPUTE variable whose activity has not run yet is UNDEFINED (evtstv.f: its LREG status) — NaN here
+        name in ctx.state.control.compute_names && return NaN32
     end
     name == "CYCLE" ? Float32(ctx.cycle) :
     name == "YEAR"  ? Float32(ctx.year) :
@@ -342,3 +350,120 @@ parse_event_condition(expr::AbstractString) = _ev_or(_EvP(_ev_tokens(expr), 1))
 # 5d725206 such a character always splits tokens (COPS gained '<>=!&|'), so e.g. `BBA > 100 & CYCLE > 1` (a mid-line '&'
 # is no longer a continuation) is a compile error.
 _ev_bad_symop(expr::AbstractString) = any(t -> !isempty(t) && all(in("<>=!&|?"), t), _ev_tokens(expr))
+
+"""
+    evmon!(s)
+
+EVMON phase 1 (evmon.f; grincr.f:270, before CUTS and ECSTATUS(…,0)), once per cycle:
+  * EVAGE (evage.f, ICYC > 1): an event posted in year P re-arms once P + IWAIT ≤ IY(ICYC);
+  * the COMPUTE variables due this cycle are evaluated before the conditions that read them;
+  * every armed event whose condition is true is posted (EVPOST, IEVNTS(,2) = IY(ICYC)) and its first activity group
+    scheduled (OPSCHD, opadd.f): each activity dated IY(ICYC) + its delay, a tally (427-429) or COMPUTE (33) activity
+    with PRMS(1) = IY(ICYC);
+  * the IPASS loop (MXPASS 50): after scheduling, EVTSTV(1) evaluates the COMPUTE activities just added to this cycle and
+    the still-armed events are tested again.
+"""
+function evmon!(s::StandState)
+    conds = s.control.conditionals
+    isempty(conds) && return
+    fvscyc = Int(s.control.cycle) + 1
+    s.control.evmon_cycle == Int32(fvscyc) && return
+    s.control.evmon_cycle = Int32(fvscyc)
+    yr = Int(current_cycle_year(s))
+    if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1)
+        for c in conds
+            (c.posted >= 0 && Int(c.posted) + Int(c.iwait) <= yr) && (c.posted = Int32(-1))
+        end
+    end
+    ctx = EventCtx(fvscyc, yr, s)
+    # COMPUTE: evaluate event-monitor user variables this cycle BEFORE the IF conditions
+    # read them (defs are in declaration order, so a later one may use an earlier one).
+    ncd = length(s.control.compute_defs)
+    @inbounds for (cd, nm, ast) in s.control.compute_defs
+        # COMPUTE fires only at its scheduled date (default cycle 1; 0 = all cycles), then persists —
+        # NOT every cycle from the date. See snapshot_compute! / _compute_due.
+        _compute_due(Int(cd), s, yr, fvscyc) && (s.control.compute_vars[nm] = eval_event(ast, ctx))
+    end
+    on_err = s.variant isa Ontario && s.control.evmon_err_cycle != Int32(fvscyc)
+    for _ in 1:50                                       # MXPASS
+        nsched = 0
+        for c in conds
+            c.posted == Int32(-1) || continue
+            if s.variant isa Ontario && _ev_has_cmp(c.cond)
+                # ON (metric build) ALGEVL: a comparison/logical IF condition reports FVS21 twice per cycle (EVMON phases 1+2) and the
+                # event never fires (see _ev_has_cmp); recorded once per IF block on the first look of each cycle.
+                on_err && (errgro!(s, 21); errgro!(s, 21))
+                continue
+            end
+            _ev_true(eval_event(c.cond, ctx)) || continue
+            c.posted = Int32(yr)
+            nsched += _ev_schedule!(s, c, yr)
+        end
+        on_err = false
+        nsched == 0 && break
+        # EVTSTV(1): the COMPUTE activities this pass scheduled into the current cycle
+        n2 = length(s.control.compute_defs)
+        n2 > ncd || continue
+        @inbounds for k in ncd+1:n2
+            cd, nm, ast = s.control.compute_defs[k]
+            _compute_due(Int(cd), s, yr, fvscyc) && (s.control.compute_vars[nm] = eval_event(ast, ctx))
+        end
+        ncd = n2
+    end
+    s.variant isa Ontario && (s.control.evmon_err_cycle = Int32(fvscyc))
+    return
+end
+
+# EVMON fires on LREG(1) .AND. IRC.EQ.0 (evmon.f): a defined, nonzero result.
+_ev_true(x::Float32) = !isnan(x) && x != 0f0
+
+# OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
+function _ev_schedule!(s::StandState, c, yr::Int)
+    n = 0
+    ce = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
+    for a in c.acts
+        # SETSITE (120) is processed at the top of GRINCR (grincr.f:92 OPFIND), ahead of this EVMON: one dated inside the
+        # current cycle is never accomplished (OPFIND searches only the current cycle's bucket; the cycle is past it).
+        (a.icflag == Int32(120) && yr + Int(a.year) < ce) && continue
+        p = a.params
+        # opadd.f OPSCHD ISPACT (33, 427, 428, 429): PRMS(1) = IY(ICYC) (the tally's date of disturbance)
+        Int32(427) <= a.icflag <= Int32(429) && (p = (Float32(yr), p[2], p[3], p[4], p[5], p[6]))
+        push!(s.control.schedule, ScheduledActivity(Int32(yr) + a.year, a.icflag, p, a.aux))
+        n += 1
+    end
+    for (k, x) in c.items
+        _ev_put!(s, k, x, Int32(yr)); n += 1
+    end
+    return n
+end
+
+_ev_redate(a::ScheduledActivity, yr::Int32) = ScheduledActivity(yr + a.year, a.icflag, a.params, a.aux)
+
+function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
+    cc = s.control
+    if k === :multipliers
+        push!(cc.multipliers, GrowthMultiplier(x.kind, yr + x.year, x.species, x.value, x.d1, x.d2, x.oneshot))
+    elseif k === :htgstp;    push!(cc.htgstp_events, _ev_redate(x, yr))
+    elseif k === :fixmort;   push!(cc.fixmort_events, _ev_redate(x, yr))
+    elseif k === :fertilize; push!(cc.fertilize_events, _ev_redate(x, yr))
+    elseif k === :volume;    push!(cc.volume_events, _ev_redate(x, yr))
+    elseif k === :mistpinf;  push!(cc.mistpinf, _ev_redate(x, yr))
+    elseif k === :mistpref;  push!(cc.mistpref, (yr + x[1], x[2], x[3]))
+    elseif k === :lists
+        push!(cc.list_acts, ListActivity(x.code, yr + x.idt, copy(x.params), Int32(length(cc.list_acts) + 1)))
+    elseif k === :compute
+        push!(cc.compute_defs, (yr + x[1], x[2], x[3]))
+    elseif k === :fire
+        fs = s.fire
+        push!(fs.fire_schedule, (Float32(yr) + x[1], x[2], x[3], x[4], x[5], x[6], x[7]))
+        _fire_sync!(fs)
+    elseif k === :addtrees
+        push!(s.estab.addtrees, AddTreesActivity(yr + x.idt, x.iyr1, x.cmdln, false))
+    elseif k === :econ
+        ec = s.econ.calc
+        push!(ec.events, EconEvent(x.code, Int32(yr + x.date), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))
+    else
+        error("event monitor: no scheduler for activity store $k")
+    end
+    return
+end

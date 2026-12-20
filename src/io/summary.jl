@@ -432,6 +432,10 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
         # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
         # to the post-fire `carbon_hook`. (`fire_cycle` adds the carbon-report gate.)
+        # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
+        # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
+        # call it too; it runs once per cycle).
+        last || evmon!(s)
         fire_this_cycle = !last && _fire_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
         fire_cycle = carbon_on && fire_this_cycle
         # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
@@ -507,8 +511,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             ffe_on && ffe_fmcrow!(s)                # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
             # DBS FVS_Compute: snapshot the active COMPUTE variables at this (growing) cycle's
             # start — only the growing cycles get a row (the event monitor runs during growth).
-            compute_collect === nothing ||
-                push!(compute_collect, (r.year, snapshot_compute!(s, r.year, c)))
+            # dbscmpu.f: a row only for a year in which a COMPUTE activity (33) was accomplished.
+            if compute_collect !== nothing
+                cpsnap = snapshot_compute!(s, r.year, c)
+                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
+            end
             # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
             # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
             # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.

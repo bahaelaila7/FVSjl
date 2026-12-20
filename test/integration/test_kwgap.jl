@@ -7,7 +7,9 @@
 #   DEFECT   DBH-class defect curves + IGNDEF (vols.f defect block; initre.f:478-481) → volumes, MDefect/BDefect
 #   SPCODES  species alpha codes JSP (initre.f option 50; FVS04/FVS07) → tree-code decode, SpeciesFVS labels
 #   ALSOTRY  alternative activity groups (evtact.f EVALSO): never scheduled single-stand; FVS16/FVS22 placement errors
-#   PTGROUP  point-group definitions (initre.f :14200-14300 parse; the records are consumed, not read as keywords)
+#   PTGROUP  point-group definitions (initre.f :14200-14300 parse; the records are consumed, not read as keywords) + SETPTHIN group/−group/blank/carry-over
+#            and THINPT attribute 5 (cuts.f:490-528, 947-1007, 1350; RDCLS)
+#   EVIF     IF/THEN event blocks: every keyword through its own handler, OPNEW delays, IWAIT re-arming, COMPUTE (evmon.f)
 #   DATASCRN input DBH screen + TREEDATA fields 3-5 (intree.f:457-490)
 #   LOCATE   TLAT/TLONG/ISTATE/ICNTY (Hopkins crown index, WS latitude class)
 #   LABELS   SPLABEL/AGPLABEL label sets (lbstrd/lbdset/evmon.f:262-289), STANDCN, CFVOLEQU/BFVOLEQU/ADDFILE errors

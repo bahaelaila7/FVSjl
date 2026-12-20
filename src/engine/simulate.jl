@@ -1845,7 +1845,7 @@ function run_keyfile(keypath::AbstractString;
         has_db = !isempty(s.control.dbs_out_file)
         sum_on = s.control.dbs_summary && has_db
         tl_on = s.control.dbs_treelist && has_db
-        cp_on = s.control.dbs_compute && has_db && !isempty(s.control.compute_defs)
+        cp_on = s.control.dbs_compute && has_db && !isempty(s.control.compute_names)
         cl_on = s.control.dbs_cutlist && has_db
         al_on = s.control.dbs_atrtlist && has_db
         rows = (sum_on || outfmt === :csv) ? SummaryRow[] : nothing   # also collected for CSV output
@@ -2016,7 +2016,7 @@ function run_keyfile(keypath::AbstractString;
             hc_rows === nothing || isempty(hc_rows) ||
                 write_dbs_hrvcarbon!(s.control.dbs_out_file, caseid, String(sid), hc_rows)
             if cp_on
-                var_names = String[nm for (_, nm, _) in s.control.compute_defs]
+                var_names = s.control.compute_names
                 write_dbs_compute!(s.control.dbs_out_file, caseid, String(sid), var_names, cp_rows)
             end
             # FVS_EconHarvestValue: log-graded HRVRVN harvest-value detail (echarv.f). Emit when an

@@ -1253,6 +1253,11 @@ function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
         p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
         return
     end
+    if icflag == Int32(248)
+        p = _setpthin_params(s, rec)
+        p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
+        return
+    end
     if icflag == Int32(201) || icflag == Int32(206)
         p = _spmod_params(s, rec, icflag)
         p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
@@ -1272,6 +1277,23 @@ function _spmod_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     isp === nothing && return nothing
     icflag == Int32(201) && return rec.present[3] ? (Float32(isp), Float32(v[3]), 0f0, 0f0, 0f0, 0f0) : nothing
     return (Float32(isp), rec.present[3] ? Float32(v[3]) : 1f0, 0f0, 0f0, 0f0, 0f0)
+end
+# SETPTHIN (option 128, initre.f:12810-12830): PRMS(1) = field 2, default ITHNPN (the parse-time COMMON value: grinit's −1,
+# or the group of an earlier SETPTHIN's group name); POINTNO = INT(PRMS(1)) ≤ 0 ⇒ PTGDECD matches field 2's text (leading
+# blanks dropped, upper-cased, 10 chars) against the PTGROUP names: a hit sets ITHNPN = PRMS(1) = −group NOW, at parse
+# time. A non-matching name reads as 0 = every point; a negative number −g is group g (resolved by CUTS). PRMS(2) = field
+# 3 when > 0, else ITHNPA (0 at parse time); ≤ 0 or > 6 ⇒ KEYDMP + ERRGRO 4, nothing scheduled.
+function _setpthin_params(s::StandState, rec::KeywordRecord)
+    c = s.control
+    p1 = rec.present[2] ? Float32(rec.values[2]) : Float32(c.ithnpn)
+    if unsafe_trunc(Int, p1) <= 0 && length(rec.fields) >= 2           # PTGDECD (ptgdecd.f)
+        g = ptgdecd(s, rec.fields[2])
+        g > 0 && (c.ithnpn = Int32(-g); p1 = Float32(-g))
+    end
+    p2 = Float32(c.ithnpa)
+    (rec.present[3] && rec.values[3] > 0f0) && (p2 = Float32(rec.values[3]))
+    (p2 <= 0f0 || p2 > 6f0) && (errgro!(s, 4); return nothing)
+    return (p1, p2, 0f0, 0f0, 0f0, 0f0)
 end
 # icflags whose initre.f parse `_thin_params` mirrors (all THIN* keywords that kw_thin!/kw_if! schedule).
 const _THIN_PARSED = (Int32(1), Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(11),
@@ -1920,7 +1942,9 @@ end
 # `_sched_defect!` shares that gate with BFDEFECT (IACTK 216).
 function _sched_defect!(s::StandState, rec::KeywordRecord, icflag::Int32, immediate_mat)
     vals = _fill_defect_vals(rec); isp = nint(rec.values[2])   # blank fields ALGSLP-filled (sdefet.f), not 0
-    if rec.present[1] && rec.values[1] > 0f0          # dated → defer to the cycle (sdefet.f OPNEW)
+    # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between a THEN and its ENDIF (OPMODE LOPEVN) the card is OPNEW-scheduled even
+    # when undated — an activity of the event (field 1 = its delay), applied by VOLKEY in the cycle the event fires.
+    if (rec.present[1] && rec.values[1] > 0f0) || s.control.lopevn   # dated → defer to the cycle (sdefet.f OPNEW)
         push!(s.control.volume_events,
               ScheduledActivity(Int32(nint(rec.values[1])), icflag,
                   (Float32(isp), vals[1], vals[2], vals[3], vals[4], vals[5]), 0f0))
@@ -2383,7 +2407,10 @@ end
 
 function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     s.estab.active = true
-    idsdat = rec.present[1] ? nint(rec.values[1]) : Int32(-1)   # ESTAB date field
+    # ESTAB date field. Between a THEN and its ENDIF (esin.f:65-73 OPMODE LMODE) the date of disturbance is ignored (a given
+    # field only draws the RCDSET 10 warning): IDSDAT=0, so END schedules the TALLY(427) one year after the event, its PRMS(1)
+    # set to the event year when it fires (opadd.f OPSCHD ISPACT).
+    idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? nint(rec.values[1]) : Int32(-1)
     sched = s.control.schedule
     while true
         r = read_keyword!(kr)
@@ -3097,6 +3124,20 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+# Order the scheduled SIMFIREs and keep the scalars in sync with the earliest pending fire for any legacy single-fire read
+# (an empty schedule clears fire_year — e.g. once an IF block took the only SIMFIRE as an event activity).
+function _fire_sync!(fs)
+    sort!(fs.fire_schedule; by = first)
+    if isempty(fs.fire_schedule)
+        fs.fire_year = Int32(0)
+    else
+        ev = fs.fire_schedule[1]
+        fs.fire_year = Int32(ev[1]); fs.swind = ev[2]; fs.fmois = Int32(ev[3])
+        fs.atemp = ev[4]; fs.mortcode = Int32(ev[5]); fs.psburn = ev[6]; fs.burnseas = Int32(ev[7])
+    end
+    return
+end
+
 function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     if s.fire === nothing
         s.fire = FireState()
@@ -3189,7 +3230,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # so >1 keyword schedules >1 fire (fire_repeat 2000+2020) — push each onto fire_schedule.
             idt = r.present[1] ? Int(nint(v[1])) : 1
             # FVS IDT cycle numbers are 1-based; jl `cycle_year_at` is 0-based ⇒ cycle IDT → index IDT-1.
-            fyear = (1 <= idt <= MAXCYC) ? Int(cycle_year_at(s.control, idt - 1)) : idt
+            # Between a THEN and its ENDIF the field is the delay after the event (OPNEW under LOPEVN — no OPEXPN conversion).
+            fyear = (1 <= idt <= MAXCYC && !s.control.lopevn) ? Int(cycle_year_at(s.control, idt - 1)) : idt
             # Resolve each condition with the FVS default (fmin.f:325-330 PRMS preset), overridden when present.
             # metric builds (BC/ON link metric/fire/base/fmin.f:334-336): the wind field is km/h (PRMS(1)=ARRAY(2)·KMtoMI)
             # and the temperature °C (PRMS(3)=ARRAY(4)·CtoF1+CtoF2); the blank-field presets stay 20 mi/h / 70 °F.
@@ -3206,11 +3248,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             burnseas = r.present[7] ? clamp(Int32(nint(v[7])), Int32(1), Int32(4)) : Int32(1)   # BURNSEAS = PRMS(6)
             push!(fs.fire_schedule, (Float32(fyear), swind, Float32(fmois), atemp,
                                      Float32(mortcode), psburn, Float32(burnseas)))
-            # Keep the scalars in sync with the earliest pending fire for any legacy single-fire read.
-            sort!(fs.fire_schedule; by = first)
-            ev = fs.fire_schedule[1]
-            fs.fire_year = Int32(ev[1]); fs.swind = ev[2]; fs.fmois = Int32(ev[3])
-            fs.atemp = ev[4]; fs.mortcode = Int32(ev[5]); fs.psburn = ev[6]; fs.burnseas = Int32(ev[7])
+            _fire_sync!(fs)
         elseif k == "FLAMEADJ"                             # schedule act 2507 (fmin.f:365-440); consumed by FMBURN per cycle
             v = r.values
             idt = r.present[1] ? Int(nint(v[1])) : 1
@@ -3600,13 +3638,38 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         name = uppercase(strip(t[1:eq-1])); expr = strip(t[eq+1:end])
         (isempty(name) || isempty(expr)) && continue
         push!(s.control.compute_defs, (date, String(name), parse_event_condition(String(expr))))
+        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)
     end
     return
 end
 
-function kw_if!(s::StandState, kr::KeywordReader)
+# The IF block being read (evif.f/evtact.f state while LOPEVN): its condition text, IWAIT, and the activity group the
+# keywords currently schedule into — the event's first group, or an ALSOTRY alternative (ILGNUM > 1), whose activities
+# are read (read-time effects kept) but never scheduled single-stand (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD).
+mutable struct EvOpen
+    cond::String
+    iwait::Int32
+    acts::Vector{ScheduledActivity}               # first group: s.control.schedule captures
+    items::Vector{Pair{Symbol,Any}}               # first group: the other containers' captures
+    sink_acts::Vector{ScheduledActivity}          # current leg
+    sink_items::Vector{Pair{Symbol,Any}}
+    nlegs::Int                                    # ILGNUM
+    leg_labels::Vector{Union{Nothing,Vector{String}}}   # LENAGL(IEVA) = -1 until an AGPLABEL (opinit.f:40)
+end
+
+"""
+    kw_if!(s, rec, kr)
+
+IF (initre.f option 77 → EVIF, evif.f): an IF already open is closed first (EVEND with IPRMPT -1, no message); field 1 =
+IWAIT, the minimum delay between responses (default 1, IEVNTS(IEVT,3)); EVCOMP reads the condition up to THEN, which opens
+the event's first activity group (EVTHEN). Every keyword until ENDIF then goes through its normal handler with LOPEVN set,
+and what it schedules is attached to the event (`_ev_capture!`) with its date field read as a delay (OPNEW `IF (LOPEVN)`).
+"""
+function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    _ev_close!(s)
+    iwait = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
     cond = ""
-    while true
+    while !eof(kr.io)
         line = strip(read_raw_line!(kr))
         (isempty(line) || startswith(uppercase(line), "THEN")) && (isempty(line) ? continue : break)
         # evcomp.f (FVS 5d725206): only a TRAILING '&' (the last non-blank character, not the second '&' of an
@@ -3615,78 +3678,264 @@ function kw_if!(s::StandState, kr::KeywordReader)
         cond *= " " * line
         uppercase(line) == "THEN" && break
     end
-    acts = ScheduledActivity[]
-    first_group = acts
-    nlegs = 1                                     # ILGNUM: THEN opened leg 1 (evtact.f EVTHEN)
-    leg_labels = Union{Nothing,Vector{String}}[nothing]   # LENAGL(IEVA) = -1 until an AGPLABEL (opinit.f:40)
-    while true
-        rec = read_keyword!(kr)
-        (rec.status == KW_EOF || rec.status == KW_STOP) && break
-        kw = strip(rec.name); isempty(kw) && continue
-        uppercase(kw) == "ENDIF" && break
-        v = rec.values
-        if uppercase(kw) == "ALSOTRY"
-            # evtact.f EVALSO: close this activity group and open an ALTERNATIVE one (next leg) for the same event; over 9
-            # legs ⇒ FVS22. Single-stand FVS (EVMON IPPCL=1, grincr.f) schedules only the event's FIRST group
-            # (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD): alternatives are chosen only by PPE (IPPCL=2). So the
-            # activities of every ALSOTRY group are read (and their read-time effects kept) but never scheduled.
-            # (The stock oracles SIGSEGV here — EVALSO references EVTHEN's LKECHO dummy, evtact.f:116; semantics measured
-            # on a private build that only fixes that reference.)
-            nlegs += 1
-            nlegs > 9 && errgro!(s, 22)
-            push!(leg_labels, nothing)
-            acts = ScheduledActivity[]            # a discarded alternative group
-            continue
-        end
-        if uppercase(kw) == "AGPLABEL"
-            # lbaglr.f:69-72 (LOPEVN): AGLSET(IEVA)/LENAGL(IEVA) = this group's label set, LBSETS on. Only the first
-            # group's label gates scheduling single-stand (evmon.f:262-289); every group's set enters LBDSET's default.
-            set, _ = _lb_read_set!(kr)
-            leg_labels[end] = set
-            s.control.lbsets = true
-            continue
-        end
-        if haskey(_THIN_ICFLAG, kw)              # same initre.f option parse inside IF/THEN (initre.f via OPMODE)
-            p = _thin_params(s, rec, _THIN_ICFLAG[kw])
-            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), _THIN_ICFLAG[kw], p))
-        elseif kw == "SPECPREF"
-            p = _spmod_params(s, rec, Int32(201))
-            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), Int32(201), p))
-        elseif uppercase(kw) == "ECON"
-            # ECON block inside IF/THEN (ecin.f runs with OPMODE LMODE=.TRUE.): the non-event keywords are plain
-            # inputs, applied as usual; PRETEND/SPECCST/SPECRVN/STRTECON go through addEvent's LMODE branch —
-            # field 1 is a WAIT time and the activity becomes part of this event (dated at fire time).
-            kw_econ!(s, rec, kr; if_block = true)
-            cap = s.econ.calc.if_capture
-            s.econ.calc.if_capture = nothing
-            for e in cap
-                p = ntuple(i -> i <= length(e.params) ? e.params[i] : 0f0, 6)
-                push!(acts, ScheduledActivity(e.date, e.code, p))
-            end
-        elseif kw == "MCDEFECT" || kw == "BFDEFECT"
-            # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between THEN and ENDIF (OPMODE LOPEVN) the card is OPNEW-
-            # scheduled even when undated, i.e. it becomes an activity of this event (VOLKEY applies it in the cycle
-            # the event fires). Blank fields are ALGSLP-filled as for a dated card (sdefet.f).
-            vals = _fill_defect_vals(rec)
-            push!(acts, ScheduledActivity(nint(v[1]), kw == "MCDEFECT" ? Int32(215) : Int32(216),
-                                          (Float32(nint(v[2])), vals[1], vals[2], vals[3], vals[4], vals[5])))
-        elseif kw == "VOLUME"     # initre.f (5d725206): applied at read time; the IF placement is ignored (FVS55)
-            kw_volume!(s, rec; in_if = true)
-        elseif kw == "BFVOLUME"
-            kw_bfvolume!(s, rec; in_if = true)
-        elseif kw == "VOLEQNUM"   # initre.f VOLEQNUM: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
-            errgro!(s, 55); kw_voleqnum!(s, rec)
-        end
-        # unknown keywords inside IF (e.g. COMPUTE) are skipped for now
-    end
-    append!(s.control.ag_groups, leg_labels)
-    if _ev_bad_symop(cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+    acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
+    s.control.ev_open = EvOpen(cond, iwait, acts, items, acts, items, 1, Union{Nothing,Vector{String}}[nothing])
+    s.control.lopevn = true
+    return
+end
+
+# ALSOTRY (evtact.f EVALSO): close this activity group and open an ALTERNATIVE one (next leg) for the same event; over 9 legs
+# ⇒ FVS22. Outside an IF block ⇒ FVS16. (The stock oracles SIGSEGV here — EVALSO references EVTHEN's LKECHO dummy,
+# evtact.f:116; semantics measured on a private build that only fixes that reference.)
+function _ev_alsotry!(s::StandState, kr::KeywordReader)
+    ev = s.control.ev_open
+    ev === nothing && (errgro!(s, 16; irecnt = kr.record_count); return)
+    ev.nlegs += 1
+    ev.nlegs > 9 && errgro!(s, 22)
+    push!(ev.leg_labels, nothing)
+    ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # a discarded alternative group
+    return
+end
+
+# ENDIF (evtact.f EVEND): closes the open event; with none open ⇒ KEYDMP + FVS16.
+function _ev_endif!(s::StandState, kr::KeywordReader)
+    s.control.ev_open === nothing && (errgro!(s, 16; irecnt = kr.record_count); return)
+    _ev_close!(s)
+end
+
+# EVEND: register the event (its first group) and leave LOPEVN. Every group's label set enters LBDSET's default.
+function _ev_close!(s::StandState)
+    ev = s.control.ev_open
+    ev === nothing && return
+    s.control.ev_open = nothing; s.control.lopevn = false
+    append!(s.control.ag_groups, ev.leg_labels)
+    if _ev_bad_symop(ev.cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
         errgro!(s, 12)
         return
     end
     push!(s.control.conditionals,
-          ConditionalActivity(parse_event_condition(cond), first_group, strip(cond), leg_labels[1]))
+          ConditionalActivity(parse_event_condition(ev.cond), ev.acts, strip(ev.cond), ev.leg_labels[1],
+                              ev.items, ev.iwait, Int32(-1)))
     return
+end
+
+# The activity containers an OPNEW-scheduling handler appends to (one per jl activity store). While an event is open their
+# growth during one keyword is that keyword's activity for the event (`_ev_capture!`); `_ev_put!` re-dates it when it fires.
+_ev_containers(s::StandState) = (
+    s.control.schedule, s.control.multipliers, s.control.htgstp_events, s.control.fixmort_events,
+    s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
+    s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref)
+const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
+                   :mistpinf, :mistpref)
+# Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
+# to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
+const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
+
+function _ev_capture!(f, s::StandState, kw::AbstractString)
+    ev = s.control.ev_open
+    lens = map(c -> c === nothing ? 0 : length(c), _ev_containers(s))
+    r = f()
+    ev isa EvOpen || return r
+    kw in _EV_NOCAPTURE && return r
+    for (k, c, n) in zip(_EV_KINDS, _ev_containers(s), lens)
+        (c === nothing || length(c) <= n) && continue
+        new = splice!(c, n+1:length(c))
+        if k === :schedule
+            append!(ev.sink_acts, new)
+        else
+            for x in new; push!(ev.sink_items, k => x); end
+        end
+        k === :fire && _fire_sync!(s.fire)
+    end
+    # ECON (ecin.f addEvent under OPMODE LMODE): PRETEND/SPECCST/SPECRVN/STRTECON field 1 is the wait — captured by
+    # `_ec_add_event!` into `if_capture`.
+    if s.econ !== nothing && s.econ.calc !== nothing && s.econ.calc.if_capture !== nothing
+        for e in s.econ.calc.if_capture; push!(ev.sink_items, :econ => e); end
+        s.econ.calc.if_capture = nothing
+    end
+    return r
+end
+
+# Mutable INITRE flags the keyword handlers set (FVS MORDAT / LNOTRE).
+mutable struct _KwFlags
+    trees_loaded::Bool   # an explicit TREEDATA (or a DATABASE TreeSQL) was processed — FVS MORDAT
+    notrees::Bool        # NOTREES suppresses the default tree read
+end
+
+# One keyword record through its INITRE option (initre.f GO TO (…), NUMBER). Returns :process for PROCESS, else :ok.
+# Between a THEN and its ENDIF the same handlers run (FVS has one reader; OPNEW consults LOPEVN), and `process_keywords!`
+# moves whatever activity they scheduled into the open event (`_ev_capture!`).
+function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, base_path::AbstractString,
+                       kw::AbstractString, fl::_KwFlags)
+    if     kw == "DESIGN";   kw_design!(s, rec)
+    elseif kw == "TFIXAREA"; kw_tfixarea!(s, rec)      # total fixed plot area (notre.f:45)
+    elseif kw == "CUTEFF";   kw_cuteff!(s, rec)        # default cut/affect proportion EFF (initre.f:5400)
+    elseif kw == "NUMCYCLE"; kw_numcycle!(s, rec)
+    elseif kw == "MODTYPE";  kw_modtype!(s, rec)       # CR GENGYM model type IMODTY (cr/sitset.f)
+    elseif kw == "TIMEINT";  kw_timeint!(s, rec)      # cycle length (period); default 5
+    elseif kw == "GROWTH";   kw_growth!(s, rec)        # input growth-data type codes + measurement periods (initre.f:2300)
+    elseif kw == "INVYEAR";  kw_invyear!(s, rec)
+    elseif kw == "SITECODE"; kw_sitecode!(s, rec)
+    elseif kw == "STDINFO";  kw_stdinfo!(s, rec)
+    elseif kw == "MANAGED";  kw_managed!(s, rec)       # managed-stand flag → DGF kplant term (dgf.f:179)
+    elseif kw == "PRMFROST"; kw_permafrost!(s, rec)    # AK permafrost DGF modifier LPERM (keywds.f TABLE(146), grincr.f:203)
+    elseif kw == "BAMAX";    kw_bamax!(s, rec)         # max basal area → SDImax override (initre.f:6800)
+    elseif kw == "SDIMAX";   kw_sdimax!(s, rec)        # per-species SDImax + PMSDIL/PMSDIU (initre.f:3072)
+    elseif kw == "RANNSEED"; kw_rannseed!(s, rec)      # reseed the main RNG stream (initre.f:6300)
+    elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
+    elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
+    elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
+    elseif kw == "SERLCORR"; kw_serlcorr!(s, rec)      # ARMA(1,1) DGSCOR phi/theta (initre.f:9300)
+    elseif kw == "READCORD"; kw_readcord!(s, kr)       # read large-tree DG correction COR2 → DGCON (initre.f:5600)
+    elseif kw == "REUSCORD"; kw_reuscord!(s)           # reuse prior COR2 (initre.f:5700)
+    elseif kw == "READCORH"; kw_readcorh!(s, kr)       # read large-tree HTG correction HCOR2 → HTCON (initre.f:6900)
+    elseif kw == "REUSCORH"; kw_reuscorh!(s)           # reuse prior HCOR2 (initre.f:7000)
+    elseif kw == "READCORR"; kw_readcorr!(s, kr)       # read small-tree HTG correction RCOR2 → RHCON (initre.f:7500)
+    elseif kw == "REUSCORR"; kw_reuscorr!(s)           # reuse prior RCOR2 (initre.f:7600)
+    elseif kw == "RESETAGE"; kw_resetage!(s, rec)      # rebase stand age at a date (resage.f act 443)
+    elseif kw == "SDICALC";  kw_sdicalc!(s, rec)       # SDI method + thresholds (LZEIDE drives report+mortality, initre.f:14000)
+    elseif kw == "COMPRESS"; kw_compress!(s, rec)      # schedule record compression (engine: compress.jl apply_compress!/_merge_classes!, IBM EIGEN — validated bit-exact)
+    elseif kw == "STDIDENT"; kw_stdident!(s, kr)
+    elseif kw == "TREEFMT";  kw_treefmt!(s, kr)
+    elseif kw == "IF";       kw_if!(s, rec, kr)
+    elseif kw == "ENDIF";    _ev_endif!(s, kr)
+    elseif kw == "ESTAB";    kw_estab!(s, rec, kr)
+    elseif kw == "DATABASE"; kw_database!(s, rec, kr) && (fl.trees_loaded = true)  # DBS in/out block; TreeSQL ⇒ MORDAT
+    elseif kw == "FMIN";     kw_fmin!(s, rec, kr)      # Fire & Fuels Extension block (SIMFIRE/FLAMEADJ)
+    elseif kw == "ECON";     kw_econ!(s, rec, kr; if_block = s.control.lopevn)      # ECON economic-analysis block (ANNUCST/HRVVRCST/HRVRVN)
+    elseif kw == "CLIMATE";  kw_climate!(s, rec, kr)   # Climate-FVS block (CLIMDATA/GROWMULT/… → s.climate)
+    # SPROUT/NOSPROUT are establishment-extension sub-keywords (read by ESIN inside an
+    # ESTAB…END block, esin.f opt 26/27) — NOT top-level base keywords (the Fortran base
+    # processor rejects a standalone SPROUT with "INVALID KEYWORD"). Handled in kw_estab!.
+    elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
+        _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
+        load_trees!(s, base_path * ".tre"; kr = kr); fl.trees_loaded = true
+    elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
+    elseif kw == "NOAUTOES"                            # initre.f opt-72 → ESNOAU (esin.f:783): clear ALL auto
+        s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
+        s.estab.lautal = false; s.estab.lingrw = false
+        s.estab.stoadj = 0f0                           # esin.f:788 ESNOAU: STOADJ=0.0 ("STOCKADJ IS SET TO ZERO")
+    elseif kw == "AUTALLY";  s.estab.lautal = true      # esin.f opt 24 — enable automatic tallies
+    elseif kw == "NOAUTALY"; s.estab.lautal = false     # esin.f opt 23 — disable automatic tallies
+    elseif kw == "INGROW";   s.estab.lingrw = true      # esin.f opt 21 — enable automatic ingrowth
+    elseif kw == "NOINGROW"; s.estab.lingrw = false     # esin.f opt 22 — disable automatic ingrowth
+    elseif kw == "THRSHOLD"                             # esin.f opt 25 — removal-fraction thresholds for AUTOES
+        if rec.present[1]; s.estab.thres1 = clamp(Float32(rec.values[1]) / 100f0, 0.025f0, 0.950f0); end
+        if rec.present[2]; s.estab.thres2 = clamp(Float32(rec.values[2]) / 100f0, 0.050f0, 0.975f0); end
+    elseif kw == "NOSPROUT"; s.control.lsprut = false  # disable stump sprouting (esin.f opt 27), standalone form
+    elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
+    elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
+    elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
+    elseif kw == "DATASCRN"; _kw_screen!(s, rec, 1, 2, 3)  # input-tree DBH screen (initre.f option 127)
+    elseif kw == "PTGROUP"; kw_ptgroup!(s, rec, kr)   # named inventory point group (initre.f option 142)
+    elseif kw == "ALSOTRY"; _ev_alsotry!(s, kr)       # evtact.f EVALSO: next activity group (outside IF/THEN ⇒ FVS16)
+    elseif kw == "SPCODES"; kw_spcodes!(s, rec, kr, fl.trees_loaded)   # species alpha codes JSP (initre.f option 50)
+    elseif kw == "DEFECT";  kw_defect!(s, rec, kr)    # DBH-class cubic/board defect proportions (initre.f option 119)
+    elseif kw == "LOCATE";  kw_locate!(s, rec)        # TLAT/TLONG/ISTATE/ICNTY (initre.f option 113)
+    elseif kw == "STANDCN"                            # initre.f option 121: READ(IREAD,'(A)') DBCN (CHARACTER*40)
+        eof(kr.io) || (l = read_raw_line!(kr); s.control.stand_cn = String(strip(first(l, 40))))
+    elseif kw == "SPLABEL"; kw_splabel!(s, kr)        # stand policy label set (initre.f option 31 → LBSPLR)
+    elseif kw == "AGPLABEL"                           # option 32 → LBAGLR: outside IF/THEN (LOPEVN false) the set is read,
+        set, _ = _lb_read_set!(kr)                    # "NOT PART OF AN ACTIVITY GROUP AND WILL BE IGNORED" (lbaglr.f:74);
+        ev = s.control.ev_open                        # inside, AGLSET(IEVA)/LENAGL(IEVA) = the current group's set, LBSETS on
+        if ev isa EvOpen                              # (lbaglr.f:69-72). Only the first group's label gates scheduling single-
+            ev.leg_labels[end] = set                  # stand (evmon.f:262-289); every group's set enters LBDSET's default.
+            s.control.lbsets = true
+        end
+    elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
+    elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
+    elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04
+    elseif kw == "COMPUTE"; kw_compute!(s, rec, kr)   # event-monitor variable block (NAME = expr … END)
+    elseif kw == "NOTRIPLE"; s.control.icl4 = Int32(0)            # disable record tripling (initre.f:5500)
+    elseif kw == "NUMTRIP";  rec.present[1] && (s.control.icl4 = Int32(nint(rec.values[1])))  # set ICL4 (initre.f:2709)
+    elseif haskey(_THIN_ICFLAG, kw); kw_thin!(s, rec, _THIN_ICFLAG[kw])
+    elseif kw == "SPECPREF"; kw_thin!(s, rec, Int32(201))   # cut modifier: species preference
+    elseif kw == "MINHARV";  kw_thin!(s, rec, Int32(200))   # cut modifier: minimum-harvest thresholds
+    elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
+    elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
+    elseif kw == "LEAVESP";  kw_thin!(s, rec, Int32(206))   # alias for SPLEAVE
+    elseif kw == "YARDLOSS"                                 # yarding loss. FVS fields (initre.f:3637-45):
+        # field1 = DATE, field2 = PRLOST, field3 = PRDSNG, field4 = PRCRWN. jl previously read PRLOST from
+        # field1 (the DATE!) ⇒ YARDLOSS was silently INACTIVE (prlost=0). PRLOST = proportion of the
+        # harvest lost in yarding (left on site); of that LOSS, PRDSNG is downed + (1−PRDSNG) standing snags.
+        rec.present[2] && (s.control.yardloss_prlost = clamp(Float32(rec.values[2]), 0f0, 1f0))
+        rec.present[3] && (s.control.yardloss_prdsng = clamp(Float32(rec.values[3]), 0f0, 1f0))
+        rec.present[4] && (s.control.yardloss_prcrwn = clamp(Float32(rec.values[4]), 0f0, 1f0))   # PRCRWN (blank ⇒ 1)
+    elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
+                                                            # no-op so the keyword doesn't fall through silently
+    elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
+    elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
+        if rec.present[1]
+            ip = unsafe_trunc(Int32, Float32(rec.values[1]) + 0.5f0)
+            s.control.ithnpi = (ip < 0 || ip > 2) ? Int32(1) : ip
+        end
+    elseif kw == "THINPT";   kw_thin!(s, rec, Int32(15))    # point thin (residual + class + dir)
+    elseif kw == "BAIMULT";  kw_mult!(s, rec, :bai)   # diameter-growth (BA-increment) multiplier
+    elseif kw == "HTGMULT";  kw_mult!(s, rec, :htg)   # height-growth multiplier
+    elseif kw == "MORTMULT"; kw_mult!(s, rec, :mort)  # mortality-rate multiplier
+    elseif kw == "REGHMULT"; kw_mult!(s, rec, :regh)  # regen height-growth multiplier
+    elseif kw == "REGDMULT"; kw_mult!(s, rec, :regd)  # regen diameter-growth multiplier
+    elseif kw == "TREESZCP"; kw_treeszcp!(s, rec)     # per-species size cap (SIZCAP)
+    elseif kw == "FIXDG";    kw_mult!(s, rec, :fixdg)  # one-shot DG scaler (grincr.f:451)
+    elseif kw == "FIXHTG";   kw_mult!(s, rec, :fixhtg) # one-shot HTG scaler (grincr.f:492)
+    elseif kw == "HTGSTOP";  kw_htgstp!(s, rec, 110)   # top-damage: scale height growth
+    elseif kw == "TOPKILL";  kw_htgstp!(s, rec, 111)   # top-damage: top-kill (htgstp.f)
+    elseif kw == "FIXMORT";  kw_fixmort!(s, rec)       # forced-mortality override (morts.f:781)
+    elseif kw == "VOLUME";   kw_volume!(s, rec; in_if = s.control.lopevn)     # cubic merch-standard override (volkey.f)
+    elseif kw == "BFVOLUME"; kw_bfvolume!(s, rec; in_if = s.control.lopevn)   # board-foot merch-standard override (volkey.f)
+    elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
+    elseif kw == "BFDEFECT"; kw_bfdefect!(s, rec)      # board-foot defect curve (sdefet.f/vols.f)
+    elseif kw == "VOLEQNUM"                           # cubic volume-equation override (initre.f:5061); between THEN and
+        s.control.lopevn && errgro!(s, 55)            # ENDIF: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
+        kw_voleqnum!(s, rec)
+    elseif kw == "FERTILIZ"; kw_fertiliz!(s, rec)      # fertilizer growth response (ffin.f/ffert.f)
+    elseif kw == "MCFDLN";   kw_mcfdln!(s, rec)        # cubic form-model coefs CFLA0/CFLA1 (sdefln.f)
+    elseif kw == "BFFDLN";   kw_bffdln!(s, rec)        # board form-model coefs BFLA0/BFLA1 (sdefln.f)
+    elseif kw == "CRNMULT";  kw_mult!(s, rec, :crn)    # crown-ratio-change multiplier (crown.f:319)
+    elseif kw == "FMORTMLT"; kw_mult!(s, rec, :fmort)  # FFE fire-caused mortality multiplier (fmeff.f:340)
+    elseif kw == "CYCLEAT";  kw_cycleat!(s, rec)       # extra cycle-boundary year (initre.f opt 134)
+    elseif kw == "SETSITE";  kw_setsite!(s, rec)       # scheduled mid-run site-index/BAMAX/SDImax change (act 120)
+    elseif kw == "TREELIST"; kw_listact!(s, rec, 80)   # schedule a tree list (initre.f opt 17 → PRTRLS(1))
+    elseif kw == "CUTLIST";  kw_listact!(s, rec, 199)  # schedule a cut list  (initre.f opt 92 → PRTRLS(2) from CUTS)
+    elseif kw == "ATRTLIST"; kw_listact!(s, rec, 198)  # schedule an after-treatment list (opt 135 → PRTRLS(3))
+    elseif kw == "STRCLASS"; kw_strclass!(s, rec)      # activate SSTAGE structural-stage classification (ksstag.f)
+    elseif kw == "CARBREPT"; kw_carbrept!(s, rec)      # request the FFE Stand Carbon Report (fmcrbout.f)
+    elseif kw == "CARBCALC"; kw_carbcalc!(s, rec)      # carbon method 0=FFE / 1=JENKINS
+    elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH (LHTDRG) calibration control: suppress=no-op, invoke=warn
+    elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
+    elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
+    elseif kw == "DFB";      kw_dfbin!(s, rec, kr)     # Douglas-fir Beetle block (keywds.f opt 100; MANSTART/MANSCHED/OLENGTH/EXYRMORT/… → s.dfb + gated DFBDRV mortality seam)
+    elseif kw == "DFTM";     kw_dftmin!(s, rec, kr)    # Douglas-fir Tussock Moth block (keywds.f opt 7; REPORT/NUMCLASS/MANSTART/RANSCHED/PROBMETH/… → s.dftm; INERT — no engine seam wired yet)
+    elseif kw == "BRUST";    kw_brin!(s, rec, kr)      # White Pine Blister Rust block (keywds.f opt 75; PRUNE/EXCISE/RUSTINDX/BRSEED/CANKDATA/… → s.wpbr; INERT — no engine seam wired yet)
+    elseif kw == "MPB";      kw_mpbin!(s, rec, kr)      # Mountain Pine Beetle block (keywds.f 'MPB'; MPBSTART/POPDYN/INITMORT/QVALUES/… → s.mpb + gated Cole rate-of-loss mortality seam)
+    elseif kw == "WSBW";     kw_wsbwe!(s, rec, kr)      # Western Spruce Budworm block (keywds.f opt 8 'WSBW'; DEFOL/GENDEFOL/OBSCHED/DAMAGE/… → s.wsbwe; INERT — defoliation effect seam deferred)
+    elseif kw == "COVER";    kw_coverin!(s, rec, kr)    # COVER understory/canopy-cover block (keywds.f opt 46 → CVIN; CANOPY/SHRUBS/COVER/… → s.cover; REPORT-ONLY, INERT for growth/mort)
+    elseif kw == "BMIN";     kw_wwpbin!(s, rec, kr)     # Westwide Pine Beetle stand-level block (keywds.f opt 126; MAINOUT/TREEOUT/BKPOUT/VOLOUT/END → s.wwpb; INERT — output-only, PPE outbreak driver absent)
+    elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension
+    elseif kw == "NEWSPRED"; kw_newspred!(s, rec)      #   use the NISI spatial spread model (misin.f opt 12)
+    elseif kw == "DMAUTO";   kw_dmauto!(s, rec)        #   spatial autocorrelation decay (DMALPHA/DMBETA)
+    elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
+    elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
+    elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
+    elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
+    elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
+    elseif kw == "PROCESS";  return :process
+    elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
+        # recognized no-op — variant-agnostic, or inert for this variant
+    else
+        # unrecognized keyword — record it so it can't hide as a SILENT gap (YARDLOSS was one such
+        # gap in snt01.key/sn.key). Surfaced via s.control.unrecognized_keywords for tests/diagnostics.
+        # Only plausible keyword NAMES (alphabetic first char) — not stray numeric data-record tokens.
+        (!isempty(kw) && isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
+        # initre.f:140-170 FNDKEY miss ⇒ ERRGRO(.TRUE.,1). The END closing a linked MISTOE block (whose
+        # sub-keywords jl reads at this level; misin.f consumes them in FVS) is not a base-reader record.
+        if kw == "END" && s.control.dm_block_open
+            s.control.dm_block_open = false
+        elseif !(kw in FVS_BASE_KEYWORDS)
+            errgro!(s, 1; irecnt = kr.record_count)
+        end
+    end
+    return :ok
 end
 
 """
@@ -3706,17 +3955,17 @@ function _process_errgro!(s::StandState, notrees::Bool)
 end
 
 function process_keywords!(s::StandState, kr::KeywordReader, base_path::AbstractString)
-    trees_loaded = false   # an explicit TREEDATA (or a DATABASE TreeSQL) was processed — FVS MORDAT
-    notrees      = false   # NOTREES suppresses the default tree read
+    fl           = _KwFlags(false, false)
     nkw          = 0       # real keywords seen (0 ⇒ bare STOP/EOF, not a stand)
     # INITRE end (initre.f:334-336): if no TREEDATA keyword ran, read the tree file once
     # anyway — so a stand without TREEDATA (e.g. snt01's FFE stand, which only REWINDs the
     # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this, and a
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
-    finish(reason) = (nkw > 0 && !trees_loaded && !notrees &&
+    finish(reason) = (_ev_close!(s);
+                      nkw > 0 && !fl.trees_loaded && !fl.notrees &&
                       load_trees!(s, base_path * ".tre");
                       reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
-                      reason === :process && _process_errgro!(s, notrees); reason)
+                      reason === :process && _process_errgro!(s, fl.notrees); reason)
     while true
         rec = read_keyword!(kr)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
@@ -3742,165 +3991,9 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # canada/on/initre.f and canada/bc/initre.f carry the same in-place metric ARRAY conversions (diffed statement by
         # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
         _metric_variant(s.variant) && _on_metric_decode!(rec)
-        if     kw == "DESIGN";   kw_design!(s, rec)
-        elseif kw == "TFIXAREA"; kw_tfixarea!(s, rec)      # total fixed plot area (notre.f:45)
-        elseif kw == "CUTEFF";   kw_cuteff!(s, rec)        # default cut/affect proportion EFF (initre.f:5400)
-        elseif kw == "NUMCYCLE"; kw_numcycle!(s, rec)
-        elseif kw == "MODTYPE";  kw_modtype!(s, rec)       # CR GENGYM model type IMODTY (cr/sitset.f)
-        elseif kw == "TIMEINT";  kw_timeint!(s, rec)      # cycle length (period); default 5
-        elseif kw == "GROWTH";   kw_growth!(s, rec)        # input growth-data type codes + measurement periods (initre.f:2300)
-        elseif kw == "INVYEAR";  kw_invyear!(s, rec)
-        elseif kw == "SITECODE"; kw_sitecode!(s, rec)
-        elseif kw == "STDINFO";  kw_stdinfo!(s, rec)
-        elseif kw == "MANAGED";  kw_managed!(s, rec)       # managed-stand flag → DGF kplant term (dgf.f:179)
-        elseif kw == "PRMFROST"; kw_permafrost!(s, rec)    # AK permafrost DGF modifier LPERM (keywds.f TABLE(146), grincr.f:203)
-        elseif kw == "BAMAX";    kw_bamax!(s, rec)         # max basal area → SDImax override (initre.f:6800)
-        elseif kw == "SDIMAX";   kw_sdimax!(s, rec)        # per-species SDImax + PMSDIL/PMSDIU (initre.f:3072)
-        elseif kw == "RANNSEED"; kw_rannseed!(s, rec)      # reseed the main RNG stream (initre.f:6300)
-        elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
-        elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
-        elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
-        elseif kw == "SERLCORR"; kw_serlcorr!(s, rec)      # ARMA(1,1) DGSCOR phi/theta (initre.f:9300)
-        elseif kw == "READCORD"; kw_readcord!(s, kr)       # read large-tree DG correction COR2 → DGCON (initre.f:5600)
-        elseif kw == "REUSCORD"; kw_reuscord!(s)           # reuse prior COR2 (initre.f:5700)
-        elseif kw == "READCORH"; kw_readcorh!(s, kr)       # read large-tree HTG correction HCOR2 → HTCON (initre.f:6900)
-        elseif kw == "REUSCORH"; kw_reuscorh!(s)           # reuse prior HCOR2 (initre.f:7000)
-        elseif kw == "READCORR"; kw_readcorr!(s, kr)       # read small-tree HTG correction RCOR2 → RHCON (initre.f:7500)
-        elseif kw == "REUSCORR"; kw_reuscorr!(s)           # reuse prior RCOR2 (initre.f:7600)
-        elseif kw == "RESETAGE"; kw_resetage!(s, rec)      # rebase stand age at a date (resage.f act 443)
-        elseif kw == "SDICALC";  kw_sdicalc!(s, rec)       # SDI method + thresholds (LZEIDE drives report+mortality, initre.f:14000)
-        elseif kw == "COMPRESS"; kw_compress!(s, rec)      # schedule record compression (engine: compress.jl apply_compress!/_merge_classes!, IBM EIGEN — validated bit-exact)
-        elseif kw == "STDIDENT"; kw_stdident!(s, kr)
-        elseif kw == "TREEFMT";  kw_treefmt!(s, kr)
-        elseif kw == "IF";       kw_if!(s, kr)
-        elseif kw == "ESTAB";    kw_estab!(s, rec, kr)
-        elseif kw == "DATABASE"; kw_database!(s, rec, kr) && (trees_loaded = true)  # DBS in/out block; TreeSQL ⇒ MORDAT
-        elseif kw == "FMIN";     kw_fmin!(s, rec, kr)      # Fire & Fuels Extension block (SIMFIRE/FLAMEADJ)
-        elseif kw == "ECON";     kw_econ!(s, rec, kr)      # ECON economic-analysis block (ANNUCST/HRVVRCST/HRVRVN)
-        elseif kw == "CLIMATE";  kw_climate!(s, rec, kr)   # Climate-FVS block (CLIMDATA/GROWMULT/… → s.climate)
-        # SPROUT/NOSPROUT are establishment-extension sub-keywords (read by ESIN inside an
-        # ESTAB…END block, esin.f opt 26/27) — NOT top-level base keywords (the Fortran base
-        # processor rejects a standalone SPROUT with "INVALID KEYWORD"). Handled in kw_estab!.
-        elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
-            _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
-            load_trees!(s, base_path * ".tre"; kr = kr); trees_loaded = true
-        elseif kw == "NOTREES";  notrees = true       # bare stand — no tree-data read
-        elseif kw == "NOAUTOES"                            # initre.f opt-72 → ESNOAU (esin.f:783): clear ALL auto
-            s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
-            s.estab.lautal = false; s.estab.lingrw = false
-            s.estab.stoadj = 0f0                           # esin.f:788 ESNOAU: STOADJ=0.0 ("STOCKADJ IS SET TO ZERO")
-        elseif kw == "AUTALLY";  s.estab.lautal = true      # esin.f opt 24 — enable automatic tallies
-        elseif kw == "NOAUTALY"; s.estab.lautal = false     # esin.f opt 23 — disable automatic tallies
-        elseif kw == "INGROW";   s.estab.lingrw = true      # esin.f opt 21 — enable automatic ingrowth
-        elseif kw == "NOINGROW"; s.estab.lingrw = false     # esin.f opt 22 — disable automatic ingrowth
-        elseif kw == "THRSHOLD"                             # esin.f opt 25 — removal-fraction thresholds for AUTOES
-            if rec.present[1]; s.estab.thres1 = clamp(Float32(rec.values[1]) / 100f0, 0.025f0, 0.950f0); end
-            if rec.present[2]; s.estab.thres2 = clamp(Float32(rec.values[2]) / 100f0, 0.050f0, 0.975f0); end
-        elseif kw == "NOSPROUT"; s.control.lsprut = false  # disable stump sprouting (esin.f opt 27), standalone form
-        elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
-        elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
-        elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
-        elseif kw == "DATASCRN"; _kw_screen!(s, rec, 1, 2, 3)  # input-tree DBH screen (initre.f option 127)
-        elseif kw == "PTGROUP"; kw_ptgroup!(s, rec, kr)   # named inventory point group (initre.f option 142)
-        elseif kw == "ALSOTRY"; errgro!(s, 16; irecnt = kr.record_count)   # evtact.f EVALSO outside IF/THEN (LOPEVN false)
-        elseif kw == "SPCODES"; kw_spcodes!(s, rec, kr, trees_loaded)   # species alpha codes JSP (initre.f option 50)
-        elseif kw == "DEFECT";  kw_defect!(s, rec, kr)    # DBH-class cubic/board defect proportions (initre.f option 119)
-        elseif kw == "LOCATE";  kw_locate!(s, rec)        # TLAT/TLONG/ISTATE/ICNTY (initre.f option 113)
-        elseif kw == "STANDCN"                            # initre.f option 121: READ(IREAD,'(A)') DBCN (CHARACTER*40)
-            eof(kr.io) || (l = read_raw_line!(kr); s.control.stand_cn = String(strip(first(l, 40))))
-        elseif kw == "SPLABEL"; kw_splabel!(s, kr)        # stand policy label set (initre.f option 31 → LBSPLR)
-        elseif kw == "AGPLABEL"                           # option 32 → LBAGLR outside IF/THEN (LOPEVN false): the set is
-            _lb_read_set!(kr)                             # read, "NOT PART OF AN ACTIVITY GROUP AND WILL BE IGNORED" (lbaglr.f:74)
-        elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
-        elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
-        elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04
-        elseif kw == "COMPUTE"; kw_compute!(s, rec, kr)   # event-monitor variable block (NAME = expr … END)
-        elseif kw == "NOTRIPLE"; s.control.icl4 = Int32(0)            # disable record tripling (initre.f:5500)
-        elseif kw == "NUMTRIP";  rec.present[1] && (s.control.icl4 = Int32(nint(rec.values[1])))  # set ICL4 (initre.f:2709)
-        elseif haskey(_THIN_ICFLAG, kw); kw_thin!(s, rec, _THIN_ICFLAG[kw])
-        elseif kw == "SPECPREF"; kw_thin!(s, rec, Int32(201))   # cut modifier: species preference
-        elseif kw == "MINHARV";  kw_thin!(s, rec, Int32(200))   # cut modifier: minimum-harvest thresholds
-        elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
-        elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
-        elseif kw == "LEAVESP";  kw_thin!(s, rec, Int32(206))   # alias for SPLEAVE
-        elseif kw == "YARDLOSS"                                 # yarding loss. FVS fields (initre.f:3637-45):
-            # field1 = DATE, field2 = PRLOST, field3 = PRDSNG, field4 = PRCRWN. jl previously read PRLOST from
-            # field1 (the DATE!) ⇒ YARDLOSS was silently INACTIVE (prlost=0). PRLOST = proportion of the
-            # harvest lost in yarding (left on site); of that LOSS, PRDSNG is downed + (1−PRDSNG) standing snags.
-            rec.present[2] && (s.control.yardloss_prlost = clamp(Float32(rec.values[2]), 0f0, 1f0))
-            rec.present[3] && (s.control.yardloss_prdsng = clamp(Float32(rec.values[3]), 0f0, 1f0))
-            rec.present[4] && (s.control.yardloss_prcrwn = clamp(Float32(rec.values[4]), 0f0, 1f0))   # PRCRWN (blank ⇒ 1)
-        elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
-                                                                # no-op so the keyword doesn't fall through silently
-        elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
-        elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
-            if rec.present[1]
-                ip = unsafe_trunc(Int32, Float32(rec.values[1]) + 0.5f0)
-                s.control.ithnpi = (ip < 0 || ip > 2) ? Int32(1) : ip
-            end
-        elseif kw == "THINPT";   kw_thin!(s, rec, Int32(15))    # point thin (residual + class + dir)
-        elseif kw == "BAIMULT";  kw_mult!(s, rec, :bai)   # diameter-growth (BA-increment) multiplier
-        elseif kw == "HTGMULT";  kw_mult!(s, rec, :htg)   # height-growth multiplier
-        elseif kw == "MORTMULT"; kw_mult!(s, rec, :mort)  # mortality-rate multiplier
-        elseif kw == "REGHMULT"; kw_mult!(s, rec, :regh)  # regen height-growth multiplier
-        elseif kw == "REGDMULT"; kw_mult!(s, rec, :regd)  # regen diameter-growth multiplier
-        elseif kw == "TREESZCP"; kw_treeszcp!(s, rec)     # per-species size cap (SIZCAP)
-        elseif kw == "FIXDG";    kw_mult!(s, rec, :fixdg)  # one-shot DG scaler (grincr.f:451)
-        elseif kw == "FIXHTG";   kw_mult!(s, rec, :fixhtg) # one-shot HTG scaler (grincr.f:492)
-        elseif kw == "HTGSTOP";  kw_htgstp!(s, rec, 110)   # top-damage: scale height growth
-        elseif kw == "TOPKILL";  kw_htgstp!(s, rec, 111)   # top-damage: top-kill (htgstp.f)
-        elseif kw == "FIXMORT";  kw_fixmort!(s, rec)       # forced-mortality override (morts.f:781)
-        elseif kw == "VOLUME";   kw_volume!(s, rec)        # cubic merch-standard override (volkey.f)
-        elseif kw == "BFVOLUME"; kw_bfvolume!(s, rec)      # board-foot merch-standard override (volkey.f)
-        elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
-        elseif kw == "BFDEFECT"; kw_bfdefect!(s, rec)      # board-foot defect curve (sdefet.f/vols.f)
-        elseif kw == "VOLEQNUM"; kw_voleqnum!(s, rec)      # cubic volume-equation override (initre.f:5061)
-        elseif kw == "FERTILIZ"; kw_fertiliz!(s, rec)      # fertilizer growth response (ffin.f/ffert.f)
-        elseif kw == "MCFDLN";   kw_mcfdln!(s, rec)        # cubic form-model coefs CFLA0/CFLA1 (sdefln.f)
-        elseif kw == "BFFDLN";   kw_bffdln!(s, rec)        # board form-model coefs BFLA0/BFLA1 (sdefln.f)
-        elseif kw == "CRNMULT";  kw_mult!(s, rec, :crn)    # crown-ratio-change multiplier (crown.f:319)
-        elseif kw == "FMORTMLT"; kw_mult!(s, rec, :fmort)  # FFE fire-caused mortality multiplier (fmeff.f:340)
-        elseif kw == "CYCLEAT";  kw_cycleat!(s, rec)       # extra cycle-boundary year (initre.f opt 134)
-        elseif kw == "SETSITE";  kw_setsite!(s, rec)       # scheduled mid-run site-index/BAMAX/SDImax change (act 120)
-        elseif kw == "TREELIST"; kw_listact!(s, rec, 80)   # schedule a tree list (initre.f opt 17 → PRTRLS(1))
-        elseif kw == "CUTLIST";  kw_listact!(s, rec, 199)  # schedule a cut list  (initre.f opt 92 → PRTRLS(2) from CUTS)
-        elseif kw == "ATRTLIST"; kw_listact!(s, rec, 198)  # schedule an after-treatment list (opt 135 → PRTRLS(3))
-        elseif kw == "STRCLASS"; kw_strclass!(s, rec)      # activate SSTAGE structural-stage classification (ksstag.f)
-        elseif kw == "CARBREPT"; kw_carbrept!(s, rec)      # request the FFE Stand Carbon Report (fmcrbout.f)
-        elseif kw == "CARBCALC"; kw_carbcalc!(s, rec)      # carbon method 0=FFE / 1=JENKINS
-        elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH (LHTDRG) calibration control: suppress=no-op, invoke=warn
-        elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
-        elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
-        elseif kw == "DFB";      kw_dfbin!(s, rec, kr)     # Douglas-fir Beetle block (keywds.f opt 100; MANSTART/MANSCHED/OLENGTH/EXYRMORT/… → s.dfb + gated DFBDRV mortality seam)
-        elseif kw == "DFTM";     kw_dftmin!(s, rec, kr)    # Douglas-fir Tussock Moth block (keywds.f opt 7; REPORT/NUMCLASS/MANSTART/RANSCHED/PROBMETH/… → s.dftm; INERT — no engine seam wired yet)
-        elseif kw == "BRUST";    kw_brin!(s, rec, kr)      # White Pine Blister Rust block (keywds.f opt 75; PRUNE/EXCISE/RUSTINDX/BRSEED/CANKDATA/… → s.wpbr; INERT — no engine seam wired yet)
-        elseif kw == "MPB";      kw_mpbin!(s, rec, kr)      # Mountain Pine Beetle block (keywds.f 'MPB'; MPBSTART/POPDYN/INITMORT/QVALUES/… → s.mpb + gated Cole rate-of-loss mortality seam)
-        elseif kw == "WSBW";     kw_wsbwe!(s, rec, kr)      # Western Spruce Budworm block (keywds.f opt 8 'WSBW'; DEFOL/GENDEFOL/OBSCHED/DAMAGE/… → s.wsbwe; INERT — defoliation effect seam deferred)
-        elseif kw == "COVER";    kw_coverin!(s, rec, kr)    # COVER understory/canopy-cover block (keywds.f opt 46 → CVIN; CANOPY/SHRUBS/COVER/… → s.cover; REPORT-ONLY, INERT for growth/mort)
-        elseif kw == "BMIN";     kw_wwpbin!(s, rec, kr)     # Westwide Pine Beetle stand-level block (keywds.f opt 126; MAINOUT/TREEOUT/BKPOUT/VOLOUT/END → s.wwpb; INERT — output-only, PPE outbreak driver absent)
-        elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension
-        elseif kw == "NEWSPRED"; kw_newspred!(s, rec)      #   use the NISI spatial spread model (misin.f opt 12)
-        elseif kw == "DMAUTO";   kw_dmauto!(s, rec)        #   spatial autocorrelation decay (DMALPHA/DMBETA)
-        elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
-        elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
-        elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
-        elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
-        elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
-        elseif kw == "PROCESS";  return finish(:process)
-        elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
-            # recognized no-op — variant-agnostic, or inert for this variant
-        else
-            # unrecognized keyword — record it so it can't hide as a SILENT gap (YARDLOSS was one such
-            # gap in snt01.key/sn.key). Surfaced via s.control.unrecognized_keywords for tests/diagnostics.
-            # Only plausible keyword NAMES (alphabetic first char) — not stray numeric data-record tokens.
-            (!isempty(kw) && isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
-            # initre.f:140-170 FNDKEY miss ⇒ ERRGRO(.TRUE.,1). The END closing a linked MISTOE block (whose
-            # sub-keywords jl reads at this level; misin.f consumes them in FVS) is not a base-reader record.
-            if kw == "END" && s.control.dm_block_open
-                s.control.dm_block_open = false
-            elseif !(kw in FVS_BASE_KEYWORDS)
-                errgro!(s, 1; irecnt = kr.record_count)
-            end
-        end
+        ev = s.control.ev_open
+        r = ev === nothing ? _kw_dispatch!(s, rec, kr, base_path, kw, fl) :
+            _ev_capture!(() -> _kw_dispatch!(s, rec, kr, base_path, kw, fl), s, kw)
+        r === :process && return finish(:process)   # finish: initre.f:257 EVEND(…,IPRMPT=-1) closes an IF left open
     end
 end
