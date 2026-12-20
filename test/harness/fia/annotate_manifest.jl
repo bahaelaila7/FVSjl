@@ -10,7 +10,7 @@
 
 import SQLite, DBInterface
 
-const DB = "/workspace/SQLite_FIADB_ENTIRE.db"
+const DB = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 const HERE = @__DIR__
 
 # stand-structure class from stand age (seedling→sawtimber); FIA-conventional breaks
