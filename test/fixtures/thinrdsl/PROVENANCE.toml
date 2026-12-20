@@ -1,0 +1,56 @@
+# THINRDSL (cuts.f ICFLAG 16, SILVAH relative-density thin) + THINPT SETPTHIN attribute 6 (ICFLAG 15, ITHNPA 6)
+# regression fixtures. NE stands: canonical/net01 (= kwcov ne_managed tree list, SILVAH type 4), allspecies ne_cov0/1/3/4
+# (types 0/4/4/0), three synthetic net01 re-speciations s1/s2/s3 (types 1/2/3: JP/WP/QA/WH/YB recoded to northern-hardwood
+# / hemlock / cherry-ash-poplar species), and the tiered NE FIA stands 9740818010661 (type 1), 17955726010661 (type 4),
+# 1536588709290487 (type 0) read from stands.db (= test/fixtures/tiered/ne/stands.db). SILVAH types measured with the
+# oracle's DEBUG SILFTY ("LEAVING SILFTY ISILFT="). Two SN cases check the non-NE gates (keyword ignored; attribute-6
+# THINPT cancelled because ISILFT = 0).
+# Goldens: *.live.sum = live FVSne_up (FVSsn_up for sn_*) output of the same key + tre, generated 2026-12-20.
+oracle = "/workspace/.fvsup/oracles/FVSne_up"
+oracle_sha256 = "ad049b7826ab102da8ffe9a68675505ad2a7640d013d78593b2b65dc38df57e2"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-20"
+
+[cases]
+through   = "net01, THINRDSL 2000 RD 50 throughout (the original repro: live removes 242 TPA, jl used to remove 0)"
+below     = "net01, RD 50, ICUT 1 (from below), blank eff (= EFF 1.0)"
+above     = "net01, RD 50, ICUT 2 (from above), blank eff"
+below5    = "net01, RD 45, ICUT 1, eff 0.5 (CUTEF1 < CUTEFF ⇒ PRMS(2) ratchets to 0.5162)"
+above7    = "net01, RD 45, ICUT 2, eff 0.7"
+threff    = "net01, RD 45 throughout with eff 0.5 (zeroed for a throughout thin)"
+thr_dbh   = "net01, RD 40 throughout, DBH 4-12"
+blw_dbh   = "net01, RD 35 from below, DBH 2-10"
+sp_sm     = "net01, RD 20 from below, species SM (alpha)"
+sp_wp     = "net01, RD 10 throughout, species WP"
+sp_grp    = "net01, RD 25 from above, species = SPGROUP MAPLEBIR (SM YB) by name"
+zero      = "net01, RD 0 (CSDI <= 0 ⇒ remove the whole class), DBH >= 6"
+two       = "net01, two THINRDSL (1990 above RD 55, 2020 below RD 50)"
+s1_thr    = "synthetic SILVAH type 1 (northern hardwood), RD 60 throughout"
+s2_blw    = "synthetic SILVAH type 2 (NH-hemlock), RD 60 from below"
+s3_abv    = "synthetic SILVAH type 3 (Allegheny hardwood), RD 60 from above"
+cov0_ft0  = "ne_cov0, SILVAH type 0 ⇒ THINRDSL cancelled (OPDEL1)"
+cov4_ft0  = "ne_cov4, SILVAH type 0, ICUT 1 ⇒ cancelled"
+cov1_abv  = "ne_cov1 (type 4), RD 40 from above"
+cov3_thr  = "ne_cov3 (type 4), RD 40 throughout in 2010"
+db_ft1    = "FIA 9740818010661 (type 1), cycle 2, RD 60 from below"
+db_ft4    = "FIA 17955726010661 (type 4), cycle 2, RD 50 throughout"
+db_ft0    = "FIA 1536588709290487 (type 0), cycle 2 ⇒ cancelled"
+pt_all    = "net01, SETPTHIN 0 6 (all points) + THINPT RD 40 throughout"
+pt_allab  = "net01, all points, THINPT RD 40 from above eff 0.6 (OPCHPR ratchet; a REMOVE=0 point pass with stale CUTEFF)"
+pt_allbl  = "net01, all points, THINPT RD 35 from below, DBH 2-14"
+pt_one    = "net01, SETPTHIN 105 6 (inventory point id, ITHNPI 1) + THINPT RD 30 from below"
+pt_seq    = "net01, POINTREF 2 + SETPTHIN 3 6 (sequential point) + THINPT RD 20 throughout"
+pt_bad    = "net01, SETPTHIN 3 6 with no inventory point 3 ⇒ SETPTHIN deleted, THINPT cancelled"
+pt_ft0    = "ne_cov0 (type 0), SETPTHIN 0 6 + THINPT ⇒ cancelled"
+ptba_one  = "net01, SETPTHIN 105 2 (BA attribute, single inventory point) + THINPT BA 40"
+ev_rd     = "net01, IF BRDEN2 GT 70 THEN THINRDSL 0 55 from below"
+ev_ft2    = "synthetic type 2, IF (SILVAHFT EQ 2) AND (CYCLE EQ 3) THEN THINBBA 0 60"
+ev_ft3    = "synthetic type 3, IF SILVAHFT EQ 2 (never) THINBBA; IF (SILVAHFT EQ 3) AND (BRDEN2 GT 80) THEN THINRDSL 0 60"
+ev_ft0    = "ne_cov0, IF SILVAHFT EQ 0 THEN THINBTA 0 300"
+fire_ptab = "pt_allab + FMIN SIMFIRE 2000 (the unapplied -0.2 PREM of the REMOVE=0 pass booked into the crown-slash pools)"
+fire_blw  = "below + YARDLOSS 0.3/0.5/0.6 + SIMFIRE 2000"
+fire_thr  = "through + SIMFIRE 2000"
+sn_rdsl   = "SN (s25 tree list): THINRDSL is NOT VALID FOR THIS VARIANT ⇒ ignored (FVSsn_up)"
+sn_pt6    = "SN: SETPTHIN 0 6 + THINPT ⇒ ISILFT = 0 ⇒ cancelled (FVSsn_up)"
