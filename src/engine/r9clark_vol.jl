@@ -193,7 +193,7 @@ function _r9_ht(st::_R9State, stmDib::Float32)::Float32
     G = fpow(1f0 - 4.5f0 / totHt, r)                       # Clark real powers **R/**P → FFI companion (doctrine #8)
     W = (c + e / dbhIb^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0 / totHt, p)
-    Y = ((1f0 - 17.3f0 / totHt) < 0.005748f0 && p > 14f0) ? 0f0 : fpow(1f0 - 17.3f0 / totHt, p)
+    Y = _r9_ypow(17.3f0, totHt, p)                         # r9clark.f:1310-1315 r9ht guard (NVEL 8ab71d4)
     Z = (dbhIb^2 - dib17^2) / (X - Y)
     Is = stmDib >= dbhIb ? 1f0 : 0f0
     Ib = (stmDib < dbhIb && stmDib >= dib17) ? 1f0 : 0f0
@@ -243,9 +243,9 @@ function _r9_dib(st::_R9State, h::Float32)::Float32
         ds = dbhIb^2 * (1f0 + (c + e / dbhIb^3) *
              (fpow(1f0 - sttot, r) - fpow(1f0 - 4.5f0 / totHt, r)) / (1f0 - fpow(1f0 - 4.5f0 / totHt, r)))
     elseif h <= 17.3f0
-        # r9clark.f r9dib: guard the near-zero denominator term for a very short bole with a
-        # steep taper — Y=0 when (1−17.3/totHt) < 0.005748 AND p > 14 (else the usual (…)^p).
-        y = ((1f0 - 17.3f0 / totHt) < 0.005748f0 && p > 14f0) ? 0f0 : fpow(1f0 - 17.3f0 / totHt, p)
+        # r9clark.f:1231-1236 r9dib: guard the near-zero denominator term for a very short bole with a steep
+        # taper — Y=0 when (totHt−17.3) ≤ 0.2 AND p > 16 (NVEL 3c9756a; was the local 0.005748/p>14 patch).
+        y = _r9_ypow(17.3f0, totHt, p)
         db = dbhIb^2 - (dbhIb^2 - dib17^2) *
              (fpow(1f0 - 4.5f0 / totHt, p) - fpow(1f0 - h / totHt, p)) /
              (fpow(1f0 - 4.5f0 / totHt, p) - y)
