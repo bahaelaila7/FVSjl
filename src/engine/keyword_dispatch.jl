@@ -845,6 +845,14 @@ function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
     params = ntuple(i -> (sp_thin && i == 4) ?
                     Float32(species_selector(s, length(rec.fields) >= 5 ? rec.fields[5] : "")) :
                     Float32(v[i + 1]), 6)
+    if icflag == Int32(14)
+        # THINRDEN (initre.f option 124, :12410ff): PRMS(2) = EFF (the CUTEFF default in force when the keyword is read)
+        # unless field 3 is given; PRMS(2) is forced to 0 for a throughout thin (PRMS(6)=0). cuts.f then uses PRMS(2) as
+        # CUTEF1 (cuts.f:785, :890-895). A blank field 3 read as 0 instead of EFF changed CUTEFF for ICUT>0.
+        e = rec.present[3] ? Float32(v[3]) : s.control.cut_eff
+        (params[6] == 0f0 && e > 0f0) && (e = 0f0)
+        params = Base.setindex(params, e, 2)
+    end
     push!(s.control.schedule, ScheduledActivity(yr, icflag, params))
     return
 end
