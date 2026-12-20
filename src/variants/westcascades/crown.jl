@@ -147,7 +147,7 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
     # we/crown.f DO 79 — cycle-0 dead-record DUBSCR with the record's point PRD/QMDPLT.
     @label dead79
     if lstart && t.ndead > 0
-        prd, qmdplt, _ = point_crown_inputs(s)
+        prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
         dub_dead_crowns!(s) do i
             pt = Int(t.plot_id[i])
             icri_round(_wc_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))

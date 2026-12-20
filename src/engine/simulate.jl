@@ -525,7 +525,7 @@ end
 function _fire_duff_moisture(s::StandState, year::Int)::Float32
     (s.fire === nothing) && return 0f0
     movr = _active_moisture_override(s, year; consume = false)
-    mois = movr === nothing ? fuel_moisture(Int(s.fire.fmois), s.variant) : _moisture_matrix(movr)
+    mois = movr === nothing ? fire_burn_moisture(s, Int(s.fire.fmois)) : _moisture_matrix(movr)
     return Float32(mois[1, 5])
 end
 

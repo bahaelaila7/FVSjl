@@ -1999,6 +1999,27 @@ end
 # LOAD path, or ESPREP's defaults by habitat series — as the normalized SUMUP the per-plot IPPREP sampler reads
 # (nothing ⇒ every plot IPREP=1). Also applies estab.f's LOAD bookkeeping. Shared by the stocked tally and the
 # STOADJ≈0 no-stocking branch (which still samples the preps its planted trees' ESSUBH reads).
+# estab.f:109 DATA MYTYPE (shared estb/estab.f): GROWTH habitat index ITYPE (1..30, the NI types) → ESPREP series.
+const _ESTB_MYTYPE = Int8[1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 2, 2, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1]
+# ITYPE as /PLOT/ holds it: IE/EM/KT habtyp.f store it in habitat_input; CI stashes ICINDX there, so re-derive CI's
+# ITYPE = NIHMAP(ICINDX) (ci/habtyp.f:83-88). An out-of-range ITYPE takes the variant grinit.f default
+# (IE/CI 4, EM 29, KT 17).
+function _estb_mytype(s::StandState)::Int
+    v = s.variant
+    it = v isa CentralIdaho ? ci_habtyp(Int(s.plot.habitat_code))[2] : Int(s.plot.habitat_input)
+    (1 <= it <= 30) || (it = v isa EasternMontana ? 29 : v isa Kootenai ? 17 : 4)
+    return Int(_ESTB_MYTYPE[it])
+end
+# /PLOT/ BA of the DENSE that precedes ESNUTR (gradd.f:192): Σ 0.005454154·D·(D·PROB) over the live treelist in IND1
+# order (dense.f:184-190 WK5 = D*DP, BATREE = 0.005454154*WK5, BAT = BAT + BATREE) — no PI/GROSPC, no REGNBK filter.
+function _estb_dense_ba(s::StandState)::Float32
+    t = s.trees; bat = 0f0
+    @inbounds for i in _ind1_order(s)
+        d = t.dbh[i]; bat += 0.005454154f0 * (d * (d * t.tpa[i]))
+    end
+    return bat
+end
+
 function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Bool, kdt::Integer, inv_year::Integer,
                              icyc::Integer, year::Integer, next_year::Integer, ihab_code::Integer, baaa::Float32,
                              es_slope::Float32, es_aspect::Float32)
@@ -2032,8 +2053,14 @@ function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Boo
             # baseline (jl 629→610 internal, ×0.909 = 555). Only the DISTURBANCE tally (NTALLY==1, non-ingrowth);
             # the ingrowth path forces IPREP=1 (estab.f). Species/series from ie_estab_indices; topo/BA/elev = the
             # same stand values fed to ie_estock below.
-            _dx = ie_estab_indices(ihab_code, Int(p.user_forest_code))
-            pn0, pm0, pb0 = ie_esprep(_dx.iser, es_aspect, es_slope, baaa, p.elevation)
+            # estab.f:369 `ISER=MYTYPE(ITYPE)` — the series ESPREP's XPREP(·,ISER) reads is MYTYPE of the GROWTH habitat
+            # index ITYPE, NOT the ESTAB series MYHABG(IHAB) (:492, which the plot loop sets only AFTERWARDS); and esprep.f
+            # reads /PLOT/ ASPECT, SLOPE and BA — the STAND aspect/slope and the stand BA of the last DENSE (gradd.f:192,
+            # post-growth live treelist), not point-1 PSLO/PASP/BAAA. MEASURED FVSie_up (thinned synthetic stand, ITYPE 4 ⇒
+            # MYTYPE 1, ESTAB ISER 5; DENSE BA 103.98 vs point-1 BAAA 420.8): live PNONE/PMECH/PBURN 0.5041/0.4955/0.0003,
+            # jl 0.6363/0.3636/0.0001 ⇒ 25 vs 18 MECH plots ⇒ the IPREP-2 species mix / ESSUBH heights on 7 plots ⇒
+            # 2020 TPA 340 vs 339 after every THIN on that stand.
+            pn0, pm0, pb0 = ie_esprep(_estb_mytype(s), p.aspect, p.slope, _estb_dense_ba(s), p.elevation)
             prep_sumup = ie_esetpr_normalize(pn0, pm0, pb0, 0, 0)
         end
     end
@@ -2171,6 +2198,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
     end
     fire, _ntally = sched_fire ? (true, sched_ntally) :
         ie_autoes_schedule!(est, icyc, year, next_year, itrn, est.last_xtes, inv_year, npnats)
+    # esnutr.f:271-275 XTES (ESHAP common, esinit.f:65 = 0): recomputed at every ESNUTR call while LAUTAL from this
+    # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
+    _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0
     est.last_xtes = 0f0                       # consume the removal fraction (one cycle only)
     fire || return false
     year in est.autoes_years_done && return false   # AUTOES own re-entry guard
@@ -2336,7 +2366,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
     es_aspect = isempty(pasp_es) ? Float32(p.aspect_deg) * 0.0174533f0 : Float32(pasp_es[1])
     # TIME/REGT = years since the disturbance (ESTIME): a disturbance tally is TIME = next_year − IDSDAT (10 for
     # tally-1, 20 for tally-2, …); an ingrowth tally (NTALLY=99) uses TIME=1 (SHORTY, estab.f:252-253).
-    time = _ntally == 99 ? 1f0 : Float32(next_year - Int(est.idsdat))
+    # estab.f:250-253 SHORTY: ITEMP=INT(((XTES/THRES1)*FINT)+0.5), floored at 1 ⇒ TIME=SHORTY. It is 1 only when the
+    # cycle removed nothing; a sub-THRES1 cut (it does not trip the LAUTAL disturbance tally, so the cycle runs the
+    # ingrowth tally) gives SHORTY>1. MEASURED FVSie_up FIA 11855985010690 THINMIST at cycle 3: XTES 0.0856 ⇒
+    # SHORTY 9 (TIME=9, ZHARV=KDT+1−9=2017); jl's hardcoded TIME=1 changed every ingrowth record's ESSUBH height
+    # and species draw (409/336 2026 TreeList records differed).
+    shorty = Float32(max(1, unsafe_trunc(Int, ((_xtes_shorty / est.thres1) * Float32(fint)) + 0.5f0)))
+    time = _ntally == 99 ? shorty : Float32(next_year - Int(est.idsdat))
     # Per-plot NSTORE/PNN state (ESPROB weighting). A NEW disturbance/ingrowth tally (NTALLY==1|99) resets the
     # per-plot stocked counts; a continuation (NTALLY≥2) reuses them so it books only the increment ITPP-NSTORE.
     dupnpt_i = Int(dupnpt)
@@ -2384,7 +2420,12 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         # ingrowth tally (SAFE for none/thinbba/salvage: they have only ONE within-20yr ingrowth ⇒ isnan-equivalent;
         # the NTALLY=2 continuation still reuses the stored value via the branch above). ESB1 stays the frozen
         # inventory prediction (inv_baaold), so this only refreshes the current-stocking ESB half.
-        if isnan(est.esb_shift) || _ntally == 99
+        # Every FRESH tally (NTALLY=1 disturbance too, not just ingrowth) recomputes: estab.f:319 only skips the
+        # calibration for INADV=1 or NTALLY≠1. MEASURED FVSie_up FIA 11855985010690 (cycle-1 SIMFIRE tally, then the
+        # cycle-2 THINMIST LONE tally at KDT 2025): live "IN CALIBRATION LOGIC; ESA=0.7563" (cycle 1: 0.8174) and
+        # NSTORE from PLPROB 29.6 (plot 1: TREES 2, NEW 0); jl's compute-once guard skipped it ⇒ NSTORE=PNN=0 ⇒ every
+        # cycle-2 regen record at full PROB (TPA 5.047 vs 0.419).
+        begin
             idx0 = ie_estab_indices(ihab_code, Int(p.user_forest_code))
             # ESB reads the small-tree (D<REGNBK) TPACRE from the live tree list at the tally (estab.f:301-322 —
             # the current small-tree stocking, NOT frozen at inventory: only ESB1's BAAOLD is the frozen inventory value).
@@ -2515,6 +2556,16 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
             end
         end
         esb_shift = est.esb_shift
+    elseif _ntally == 1 || _ntally == 99
+        # A FRESH tally OUTSIDE the calibration window (INADV=1 or >20 yr past inventory) still runs estab.f:282-288
+        # (label 44 → DO 12: ESB1(I)=0 ... ESB=0.0) and then skips the :319 recompute ⇒ ESB=ESB1=0, and the NTALLY=2
+        # continuation of THIS disturbance reads those zeros at :579. jl kept the stale shift of an EARLIER calibrated
+        # tally in est.* ⇒ the continuation re-applied it. MEASURED FVSie_up ie_tm_ffe (THINMIST 2000 + SIMFIRE 2010,
+        # AUTOES): 2029 continuation live ESB=ESB1=0, PN 0.6883 ⇒ PROB1 0.6656; jl reused the 2009 post-thin shift
+        # −1.7486 ⇒ 0.2573 (floored to PNN 0.5753) ⇒ 2030 TPA 446 vs live 553.
+        est.esb_shift = 0f0; est.esb_value = 0f0; est.esb1_scalar = 0f0
+        empty!(est.esb_shift_pt); empty!(est.esb1_pt)
+        est.esb_shift_ptip = Array{Float32}(undef, 0, 0); est.esb1_ptip = Array{Float32}(undef, 0, 0)
     end
     # #143: existing small-tree (DBH<REGNBK=2.999) stocking → the INGROWTH NSTORE (estab.f:305-315,589). Current
     # (self-thinned) DBH<2.999 TPA at the ingrowth cycle; ie_autoes_run turns it into per-plot NSTORE via prob1.

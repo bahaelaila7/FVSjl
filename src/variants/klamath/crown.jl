@@ -88,15 +88,9 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
     # nc/crown.f:87-104 — SDICAL XMAXPT + per-point Zeide ZRD (live trees), computed once; PRD/QMDPLT per point.
-    xmaxpt, zrd, _ = point_zeide!(s)
+    # nc/crown.f:236/417 BAPLT = PTBAA(ITRE(I)): at LSTART the CRATET dead-inclusive current-DBH PTBAL (crown_ptbaa).
     dens = s.density
-    _prd(pt) = (1 <= pt <= length(xmaxpt) && xmaxpt[pt] > 0f0) ? zrd[pt] / xmaxpt[pt] : 0f0
-    function _qmdplt(pt)
-        baplt = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
-        tpaplt = (1 <= pt <= length(dens.point_tpa)) ? dens.point_tpa[pt] : 0f0
-        q = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-        q <= 1f0 ? 1f0 : q
-    end
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = lstart)
     # nc/crown.f:112 `IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74`: an all-dead inventory still dubs the dead crowns.
     t.n == 0 && @goto dead79
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
@@ -112,11 +106,7 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
         if d < 1f0 && lstart                              # crown.f:265,377 — sub-1" missing-crown ⇒ DUBSCR
             pt = Int(t.plot_id[i])
             tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-            ptba = (1 <= pt <= length(s.density.point_ba)) ? s.density.point_ba[pt] : ba
-            pttpa = (1 <= pt <= length(s.density.point_tpa)) ? s.density.point_tpa[pt] : 0f0
-            qmdplt = pttpa > 0f0 ? sqrt((ptba / pttpa) / 0.005454f0) : 1f0
-            qmdplt < 1f0 && (qmdplt = 1f0)
-            cr = nc_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, _prd(pt), qmdplt)   # PRD = ZRD/XMAXPT (point)
+            cr = nc_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, _prd(pt), _qmdplt(pt))   # PRD = ZRD/XMAXPT (point)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # nc/crown.f:380-382
             # stmt 59 (nc/crown.f:389-391): ONE floor of 10 for every species, gated on CRNMLT == 1. The old

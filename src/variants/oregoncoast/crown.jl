@@ -58,7 +58,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
     nsd = length(p.sp_sdi_def)
     # oc/crown.f:250-273 — PRD and QMDPLT are INVENTORY-POINT quantities (ZRD/XMAXPT from SDICAL+SDICLS,
     # point QMD floored at 1), not stand proxies. They feed the RW/GS logistic and every DUBSCR call.
-    _prd, _qmdplt, _ = point_crown_inputs(s)
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = lstart)
     # ISORT: whole-stand GROWN-DBH descending rank (oc/crown.f:183 — ISORT(IND(JJ))=ITRN−JJ+1, so the
     # largest tree → n, smallest → 1). OC applies DBH growth inline in the hook, so t.dbh is grown.
     isort = crown_isort(s; lstart = lstart)   # shared (crown_init.jl)
@@ -149,7 +149,7 @@ end
 # oc/crown.f DO 79 (:448) — cycle-0 dead-record DUBSCR with the record's own point PRD/QMDPLT.
 function _oc_dead_crown_dub!(s::StandState)
     t = s.trees
-    _prd, _qmdplt, _ = point_crown_inputs(s)
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = true)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         icri_round(_ca_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area,

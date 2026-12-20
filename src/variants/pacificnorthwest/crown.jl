@@ -55,15 +55,8 @@ function crown_ratio_update!(s::StandState, ::PacificNorthwest; fint::Float32 = 
     # pn/crown.f:87-104 (2021 edits): XMAXPT via SDICAL + per-point Zeide ZRD via SDICLS, live trees only,
     # computed once on entry. PRD = ZRD/XMAXPT and QMDPLT = sqrt((PTBAA/PTPA)/0.005454) (floored at 1) are
     # PER INVENTORY POINT for every tree — they feed only the RW (sp 17) logistic and DUBSCR's RW branch.
-    xmaxpt, zrd, _ = point_zeide!(s)
     dens = s.density
-    _prd(pt) = (1 <= pt <= length(xmaxpt) && xmaxpt[pt] > 0f0) ? zrd[pt] / xmaxpt[pt] : 0f0
-    function _qmdplt(pt)
-        baplt = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
-        tpaplt = (1 <= pt <= length(dens.point_tpa)) ? dens.point_tpa[pt] : 0f0
-        q = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-        q <= 1f0 ? 1f0 : q
-    end
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = lstart)   # PTBAA at LSTART = CRATET PTBAL (crown_ptbaa)
     # pn/crown.f:121 `IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74`: an all-dead inventory still dubs the dead crowns.
     t.n == 0 && @goto dead79
     # pn/crown.f:150-178 — the CRNMULT keyword (a scheduled activity) overwrites CRNMLT/DLOW/DHI per species.
