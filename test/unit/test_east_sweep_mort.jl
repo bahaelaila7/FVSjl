@@ -55,6 +55,10 @@ using FVSjl
 # NC 449515583489998 (goldens from FVSnc_up): nc/crown.f:236/417 BAPLT = PTBAA(ITRE(I)) — at LSTART the CRATET
 # dead-inclusive current-DBH PTBAL (vbase/ptbal.f:144-153 via base/dense.f:280), not the backdated DENSE pass jl used
 # (RW sprout QMDPLT 1.0 vs live 1.917 ⇒ ICR 38 vs 37 ⇒ 2026 RW DBH/Ht drift, 2041 MCuFt 528 vs 497).
+# CA 850418536290487 / 1123879722290487, WC 645013738126144 / 1288168745290487 (crown-resid; NC/PN FIA redwood stands run
+# under FVSca_up / FVSwc_up — the FIA DB has no native CA/WC redwood stand; CA keeps their forest 508/611, WC defaults):
+# {wc,ca}/crown.f:252-273 the RW (CA: GS/RW) cycling crown and DUBSCR read the point PRD = ZRD/XMAXPT and QMDPLT from
+# PTBAA/PTPA; jl used stand RELSDI / stand QMD (19 of 20 candidate stands diverged by cycle 2-4, all 20 bit-exact after).
 # NC 7690356010901: NVEL profile.f:117 `HTTOT.LT.5` is strict — a DF of H = 5.0 ft gets FW2 volume (TCuFt +8 in 2006).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
