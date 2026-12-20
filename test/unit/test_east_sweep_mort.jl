@@ -49,6 +49,9 @@ using FVSjl
 # NC 13144576010497 / 301987782489998 (goldens from FVSnc_up @ upstream-1220 9f4c056d): nc/dgf.f:358-362 redwood
 # PRD = ZRD/XMAXPT — jl used a 0 placeholder (RW DG high from cycle 1 on every NC redwood stand), and the calibration
 # DGF must sum the CURRENT dbh in SDICAL/SDICLS (nc/dgf.f:274-294), not the backdated stand (scale factor 1.418 vs 1.474).
+# NC 1288175482290487 / 15371756010497 / 723045145290487 (goldens from FVSnc_up): nc/crown.f:202-203 floors the Weibull
+# B at 3.0 and C at 2.0; jl had neither, so at RELSDI ≳ 1.1 the WF/DF C went negative ((−ln(1−X))^(1/C) ~1e6) and every
+# cycling crown took the +1%/yr cap instead of live's −1%/yr (cycle 1 WF 35→36 vs 35→33) ⇒ CCF 455 vs 261 by 2047.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

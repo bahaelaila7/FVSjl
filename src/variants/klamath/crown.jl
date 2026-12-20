@@ -1,6 +1,6 @@
 # =============================================================================
 # crown.jl (klamath) — NC crown ratio (nc/crown.f). Chunk 5.
-# Weibull crown-ratio: ACRNEW=C0+C1·RELSDI·100; B=WEIBB0+WEIBB1·ACRNEW; C=WEIBC0+WEIBC1·ACRNEW; A=0.
+# Weibull crown-ratio: ACRNEW=C0+C1·RELSDI·100; B=max(WEIBB0+WEIBB1·ACRNEW,3); C=max(WEIBC0+WEIBC1·ACRNEW,2); A=0.
 # Per-tree X = (rank/N)·SCALE, SCALE=clamp(1.5−RELSDI,0.30,1.0); CR=(A+B·(−ln(1−X))^(1/C))·10.
 # sp12 RW = logistic X = 1/(1+exp(−1.021064+0.309296·lnHDR+0.869720·PRD−0.116274·D/QMDPLT)); CR=X·100.
 # 1%/yr change-limit vs old ICR (CRNMLT=1, DLOW=0/DHI=99 ⇒ no band effect). Floor [10,95] (redwood [5,95]).
@@ -140,6 +140,11 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
             acrnew = NC_CRC0[sp] + NC_CRC1[sp] * relsdi * 100f0
             b = NC_WEIBB0[sp] + NC_WEIBB1[sp] * acrnew
             c = NC_WEIBC0[sp] + NC_WEIBC1[sp] * acrnew
+            # nc/crown.f:202-203 `IF(B .LT. 3.0) B=3.0` / `IF(C .LT. 2.0) C=2.0` — were missing: at RELSDI≥~1.1 the WF/DF
+            # (sp 1,3,4) C goes NEGATIVE (sp4 RELSDI 1.128 ⇒ ACRNEW 2.05 ⇒ C −0.17) ⇒ (−ln(1−X))^(1/C) ~1e6 ⇒ CRNEW huge ⇒
+            # the +1%/yr cap every cycle instead of live's −1%/yr (NC 1288175482290487 cycle 1: WF 35→36 vs live 35→33).
+            b < 3f0 && (b = 3f0)
+            c < 2f0 && (c = 2f0)
             scale = 1.5f0 - relsdi
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
