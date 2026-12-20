@@ -1,13 +1,15 @@
 variant = "SO"
 k = 10
-oracle = "/workspace/.sowork/FVSso_g16"
-oracle_sha256 = "683c7e742e48334c1feea20b8a61e33e6cb36d53fa12e3ca5e3f498a88901fd4"
-oracle_build_script = "/workspace/.sowork/build_g16.sh"
-oracle_main_std_legacy = "no (NOLEGACY_MAIN)"
-fvs_source_commit = "cbc3e227eef4934dc1d7564eb268aaa22649a90a"
-fvs_source_dirty = "yes"
-generator_commit = "64f78fe6ad835aa82b5178b040483c7c5bc2a6b7"
-generated = "2026-09-28 09:25:00"
+oracle = "/workspace/.fvsup/oracles/FVSso_up"
+oracle_sha256 = "c643e22114bc347907e904182a1b3d06d30fa110cfaf554fdb14349d95570853"
+oracle_build_script = "/workspace/.fvsup/tools/build_up.sh so g16 new"
+oracle_main_std_legacy = "no — g16 flavour: main.f compiled WITHOUT -std=legacy (build_up.sh NOLEGACY_MAIN)"
+fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220 (FVS 5fa2d247 + 2 local commits)
+fvs_source_dirty = "no"
+nvel_commit = "efa131c"   # volume/NVEL: NVEL 3d9780d (vollib 20261216) + 2 local commits
+generator_commit = "154edcfb"   # goldens: /workspace/.fvsup/tools/regen_goldens.jl (make_fixtures.jl format, FVSjl 154edcfb)
+generated = "2026-12-20 06:18:54"
+reblessed_from = "upstream oracle change FVS 5fa2d247 + NVEL 3d9780d (docs/UPSTREAM_RECONCILE_2026-12.md); keys, stands.db, stands.txt, SNAPSHOT.tsv unchanged"
 regimes = ["none", "thinbba", "salvage", "plant_cal", "plant_cyc", "simfire", "mistletoe", "rootdis", "climate", "econ", "cover"]
 skipped_regimes = []   # FVS11: extension stubbed in this oracle build
 probe_fvs_errors = []   # FVSnn ERROR codes in the stub-probe .out (first stand)
