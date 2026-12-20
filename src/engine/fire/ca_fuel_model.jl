@@ -77,7 +77,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         # the same value FMCBA's PERCOV reads — not a width recomputed from the FMMAIN-time dims and the current stand BA
         # (OC 30193600010497 2028: stored 10.70564/11.60288 ⇒ CWHR size class "X" ⇒ FM 5; the recomputed widths gave model 2).
         cws[i] = s.variant isa OregonCoast ? stored_crwdth(s, i) :
-                 ca_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), ba, el, hi)
+                 _cw_or(s, Int(t.species[i]), t.dbh[i], ca_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), ba, el, hi))
     end
 
     # per-species BA% + the site species' site index (SITEAR(ISISP))

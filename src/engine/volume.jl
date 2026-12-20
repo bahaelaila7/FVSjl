@@ -307,6 +307,10 @@ function dub_missing_heights!(s::StandState)
     # `_htdbh_height` (TT defines no htdbh_p2/p3/p4). Load HT1/wykoff_ht2 unconditionally for TT.
     tt_ht1  = s.variant isa Teton ? coef_col(s.coef, :ht1) : nothing
     tt_wht2 = s.variant isa Teton ? coef_col(s.coef, :wykoff_ht2) : nothing
+    # ut/cratet.f DO 130 (live) / DO 145 (dead) dub: AX = HT1 (AA when IABFLG==0), BX = HT2 — the BLOCKDATA HT1/HT2
+    # (CSV :ht1/:ht2), never the HTDBH table; species 20/21 have their own inventory P2/P3/P4 form.
+    ut_ht1 = s.variant isa Utah ? coef_col(s.coef, :ht1) : nothing
+    ut_ht2 = s.variant isa Utah ? coef_col(s.coef, :ht2) : nothing
     # ie/cratet.f DO 145 (the CYCLE-0 DEAD records, II=IREC2..MAXTRE) dubs a missing height with the plain
     # Wykoff HT-DBH — `AX=HT1(ISPC)`, `BX=HT2(ISPC)`, `AX=AA(ISPC)` only when IABFLG==0 — with NO LHTDRG gate
     # and NO Curtis-Arney/HTDBH branch. That differs from the LIVE loop (DO 130), which jl was applying to both
@@ -314,6 +318,7 @@ function dub_missing_heights!(s::StandState)
     # IE RD control stand: dead LM D=34.6 dubbed 80.99 vs live 61.72 (= exp(4.19200 − 5.16510/35.6) + 4.5), and
     # because the dead records feed the dead-inclusive AVH the whole stand's crowns — hence growth — shifted.
     ie_ht1 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht1) : nothing
+    ie_ht2 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht2) : nothing
     if any(lhtdrg)
         nmax = length(lhtdrg)
         # FVS accumulates SUMX in REAL (Float32) (cratet.f:292-305); match the dtype.
@@ -366,10 +371,30 @@ function dub_missing_heights!(s::StandState)
             t.height[i]                                   # unused: label 142 takes the HT>0 branch below
         elseif d <= 0.1f0
             1.01f0
-        elseif i > t.n && s.variant isa InlandEmpire && ht2 !== nothing
-            # cratet.f DO 145: dead records take the Wykoff form regardless of LHTDRG
+        elseif ie_ht1 !== nothing
+            # ie/cratet.f:374-390 (DO 130, live) and DO 145 (dead): Wykoff only, AX = HT1 (AA when IABFLG==0), BX = HT2 —
+            # the BLOCKDATA HT1/HT2, regardless of LHTDRG. The live loop used to fall to the generic HTDBH table
+            # (PP 4.6024/-11.4693 vs blkdat 4.92880/-9.32795) ⇒ a broken-top PP D9.5 got NORMHT ~38 vs live ~61 ⇒
+            # TCuFt 7.30 vs 8.88 (FIA IE 1856038964290487 2023).
             ax = iabflg[sp] == 0 ? aa[sp] : ie_ht1[sp]
-            max(fexp(ax + ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + ie_ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+        elseif ut_ht1 !== nothing
+            # ut/cratet.f:426-462 (DO 130) = :522-558 (DO 145). Uncalibrated species fell to the generic HTDBH Wykoff
+            # (UJ 4.192/-5.1651 ⇒ a broken-top D27.6 juniper's NORMHT 59.7 vs live 25.1 ⇒ CFTOPK TCuFt 49.03 vs 37.56;
+            # FIA UT 2398951010690, live DEBUG `CRATET DUBBED HEIGHT: AX,BX,D,H= 3.20 -5.00 27.60 25.10`).
+            ax = iabflg[sp] == 0 ? aa[sp] : ut_ht1[sp]; bx = ut_ht2[sp]
+            hh = if sp == 20 || sp == 21
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(ax + bx / (d + 1f0)) + 4.5f0
+                end
+            else
+                fexp(ax + bx / (d + 1f0)) + 4.5f0
+            end
+            max(hh, 4.5f0)
         elseif bc_ht !== nothing
             # canada/bc cratet.f:377-393 (live, DO 130) and :445-460 (dead, DO 145): Wykoff only — AX = AA when
             # IABFLG==0 else HT1, BX = HT2 (blkdat or becset BEC); LMHTDUB species use the metric form
@@ -846,40 +871,83 @@ overridable by VOLUME/BFVOLUME). Needs `setup_volume_equations!` to have set
 # Shared per-tree volume-defect correction (FVS vols.f:285-432, the same ICDF/IBDF block for SN Clark AND
 # the NE/CS R9 path — vols.f is the variant-agnostic driver). Cuts the pulpwood part (mcf−scf) by ICDF%
 # and board feet + sawtimber cubic by IBDF%, each the MAX of: the per-tree DEFECT input (packed decimal),
-# the MCDEFECT/BFDEFECT DBH curve (ALGSLP), and the MCFDLN/BFFDLN log-linear form model. Returns the
-# corrected (mcf, scf, bf) with mcf = pulpv + post-board-defect scf. NINT throughout (ties away from zero).
+# the MCDEFECT/BFDEFECT/DEFECT DBH curve (ALGSLP), and the MCFDLN/BFFDLN log-linear form model. Returns the
+# corrected (mcf, scf, bf) with mcf = pulpv + post-board-defect scf, and the ICDF/IBDF percentages applied (which
+# vols.f:461 packs back into DEFECT's low digits). NINT throughout (ties away from zero); `1.-FLOAT(ICDF)/100.` is
+# a REAL divide (1−k·0.01f0 differs in the last bit for k = 9, 30, 33, …); ALOG/EXP are glibc logf/expf.
+@inline _defect_keep(pct::Integer) = 1f0 - Float32(pct) / 100f0          # vols.f:331/335/423 (1.-FLOAT(ICDF)/100.)
+# vols.f:302-321 / 400-417 — the defect % from the curve and the log-linear form model for volume `v` (> 0), taken
+# over the starting percent `ipct` and clamped to 0..99. LCVOLS/LBVOLS gate: only reached when a curve or form is set.
+@inline function _defect_pct(ipct::Int, v::Float32, d::Float32, sp::Integer, dmat, f0, f1)
+    ipct = max(ipct, round(Int, _algslp_col(d, _DBHCLS, dmat, sp) * 100f0, RoundNearestTiesAway))
+    if (f0[sp] != 0f0 || f1[sp] != 1f0) && v != 0f0     # default form ⇒ VOLCOR=V ⇒ DLLMOD=0 (no-op)
+        volcor = fexp(f0[sp] + f1[sp] * flog(v))
+        dll = (v - volcor) / v * 100f0
+        isfinite(dll) && (ipct = max(ipct, round(Int, dll, RoundNearestTiesAway)))
+    end
+    return clamp(ipct, 0, 99)
+end
 @inline function _apply_tree_defect(mcf::Float32, scf::Float32, bf::Float32, d::Float32, sp::Integer,
                                     dpack::Integer, cfdef, bfdef, cff0, cff1, bff0, bff1,
                                     anydef_cf::Bool, anydef_bf::Bool)
     icdf = dpack ÷ 1000000
-    (anydef_cf && mcf > scf) &&     # NINT (vols.f:13,21), not Julia ties-to-even
-        (icdf = max(icdf, clamp(round(Int, _algslp_col(d, _DBHCLS, cfdef, sp) * 100f0, RoundNearestTiesAway), 0, 99)))
-    temvol = mcf - scf
-    if temvol > 0f0 && (cff0[sp] != 0f0 || cff1[sp] != 1f0)
-        volcor = exp(cff0[sp] + cff1[sp] * log(temvol))
-        icdf = max(icdf, round(Int, (temvol - volcor) / temvol * 100f0, RoundNearestTiesAway))
-    end
-    icdf = clamp(icdf, 0, 99)
-    pulpv = icdf >= 99 ? 0f0 : (mcf - scf) * (1f0 - icdf * 0.01f0)
-    # vols.f:352,415-420: the INPUT board-defect is applied to BFV *and* SCFV even when BFV=0 — a
+    # vols.f:302 `IF(MCFV(I).GT.0.0 .AND. LCVOLS)`; TEMVOL = MCFV−SCFV in the eastern variants (vols.f:294-296)
+    (anydef_cf && mcf > 0f0) && (icdf = _defect_pct(icdf, mcf - scf, d, sp, cfdef, cff0, cff1))
+    pulpv = icdf >= 99 ? 0f0 : (mcf - scf) * _defect_keep(icdf)
+    # vols.f:359,415-420: the INPUT board-defect is applied to BFV *and* SCFV even when BFV=0 — a
     # too-small-for-boardfeet tree (BFV=0, SCFV>0) still loses sawtimber cubic to its input BF defect.
-    # ONLY the curve/form IBDF updates (BFDEFT, log-linear) are gated on BFV>0 (vols.f:393); NINT throughout.
+    # ONLY the curve/form IBDF updates (BFDEFT, log-linear) are gated on BFV>0 (vols.f:400); NINT throughout.
     ibdf = (dpack ÷ 10000) % 100
-    if bf > 0f0
-        anydef_bf &&
-            (ibdf = max(ibdf, clamp(round(Int, _algslp_col(d, _DBHCLS, bfdef, sp) * 100f0, RoundNearestTiesAway), 0, 99)))
-        if bff0[sp] != 0f0 || bff1[sp] != 1f0
-            volcorb = exp(bff0[sp] + bff1[sp] * log(bf))
-            ibdf = max(ibdf, round(Int, (bf - volcorb) / bf * 100f0, RoundNearestTiesAway))
-        end
-    end
-    ibdf = clamp(ibdf, 0, 99)
+    (anydef_bf && bf > 0f0) && (ibdf = _defect_pct(ibdf, bf, d, sp, bfdef, bff0, bff1))
     if ibdf >= 99
         bf = 0f0; scf = 0f0
     elseif ibdf > 0
-        f = 1f0 - ibdf * 0.01f0; bf *= f; scf *= f
+        f = _defect_keep(ibdf); bf *= f; scf *= f
     end
-    return pulpv + scf, scf, bf
+    return pulpv + scf, scf, bf, icdf, ibdf
+end
+# vols.f:461 DEFECT(I)=((DEFECT(I)/10000)*10000)+ICDF*100+IBDF — the percentages applied this cycle (TreeList MDefect/BDefect).
+@inline _defect_pack(dpack::Integer, icdf::Integer, ibdf::Integer) = Int32((dpack ÷ 10000) * 10000 + icdf * 100 + ibdf)
+
+"""
+    west_vols_defect!(s)
+
+The western vols.f defect block (base/vols.f:291-345 cubic, 356-432 board, 461 DEFECT pack — byte-identical in the 20
+western builds; oc/op vols.f the same arithmetic): after the variant volume kernel has set MCFV/SCFV/BFV, ICDF = the
+larger of the input cubic DEFECT digits, the CFDEFT curve and the CFLA log-linear form (TEMVOL = MCFV, gated MCFV>0
+∧ LCVOLS), MCFV ×= 1−ICDF/100 (≥99 ⇒ 0); IBDF likewise from BFDEFT/BFLA (gated BFV>0 ∧ LBVOLS), BFV and SCFV ×=
+1−IBDF/100. BC (bc/vols.f:199-224) is cubic only (WK1 = MCFV, skipped for METHC 4) and packs nothing back.
+LFIANVB (FIAVBC) is not modelled in jl, so its branches are not reachable.
+"""
+function west_vols_defect!(s::StandState)
+    t = s.trees; c = s.control
+    cfdef = c.sp_cf_defect; bfdef = c.sp_bf_defect
+    cff0 = c.sp_cf_form0; cff1 = c.sp_cf_form1; bff0 = c.sp_bf_form0; bff1 = c.sp_bf_form1
+    anyform_cf = any(!iszero, cff0) || any(!=(1f0), cff1)
+    anyform_bf = any(!iszero, bff0) || any(!=(1f0), bff1)
+    lcv = anyform_cf || any(!iszero, cfdef); lbv = anyform_bf || any(!iszero, bfdef)
+    (lcv || lbv || any(!iszero, view(t.defect, 1:(t.n + t.ndead)))) || return s
+    bc = s.variant isa BritishColumbia
+    @inbounds for i in 1:(t.n + t.ndead)
+        i <= t.n && !(t.tpa[i] > 0f0) && continue          # vols.f:132 IF(P.LE.0.0) GO TO 200
+        sp = Int(t.species[i]); d = t.dbh[i]; dp = Int(t.defect[i])
+        bc && c.sp_methc[sp] == 4 && continue               # bc/vols.f:188-191 METHC 4 ⇒ GOTO 200
+        mcf = t.merch_cuft_vol[i]
+        icdf = dp ÷ 1000000                                 # vols.f:301
+        (lcv && mcf > 0f0) && (icdf = _defect_pct(icdf, mcf, d, sp, cfdef, cff0, cff1))
+        t.merch_cuft_vol[i] = icdf < 99 ? mcf * _defect_keep(icdf) : 0f0   # vols.f:334-338
+        bc && continue                                      # BC: no board defect, no DEFECT pack
+        bf = t.bdft_vol[i]
+        ibdf = dp ÷ 10000 - (dp ÷ 1000000) * 100            # vols.f:359
+        (lbv && bf > 0f0) && (ibdf = _defect_pct(ibdf, bf, d, sp, bfdef, bff0, bff1))
+        if ibdf < 99                                        # vols.f:422-428
+            f = _defect_keep(ibdf); t.bdft_vol[i] = bf * f; t.saw_cuft_vol[i] *= f
+        else
+            t.bdft_vol[i] = 0f0; t.saw_cuft_vol[i] = 0f0
+        end
+        t.defect[i] = _defect_pack(dp, icdf, ibdf)
+    end
+    return s
 end
 
 """
@@ -898,13 +966,14 @@ function compute_volumes!(s::StandState)
     end
     k0 == 0 && return _compute_volumes_all!(s)
     idx = Int[i for i in 1:t.n if !(t.tpa[i] > 0f0)]
-    keep = [(t.cuft_vol[i], t.merch_cuft_vol[i], t.saw_cuft_vol[i], t.bdft_vol[i]) for i in idx]
+    keep = [(t.cuft_vol[i], t.merch_cuft_vol[i], t.saw_cuft_vol[i], t.bdft_vol[i], t.defect[i]) for i in idx]
     _compute_volumes_all!(s)
     # ON: merch_cuft_vol is VOLS's WK1, which compute_volumes_on! already set to the stale DGDRIV DG for an emptied record
     # (ontario/volume.jl, vols.f:125) — keep the kernel's value, not the pre-VOLS volume.
     wk1 = s.variant isa Ontario
     @inbounds for (k, i) in enumerate(idx)
-        cf, mcf, scf, bf = keep[k]
+        cf, mcf, scf, bf, df = keep[k]
+        t.defect[i] = df                                   # nor is its DEFECT repacked (vols.f:461 is past the skip)
         t.cuft_vol[i] = cf; t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
         wk1 || (t.merch_cuft_vol[i] = mcf)
         t.merch_top_cf[i] = 0f0; t.merch_top_bf[i] = 0f0
@@ -913,6 +982,15 @@ function compute_volumes!(s::StandState)
 end
 
 function _compute_volumes_all!(s::StandState)
+    r = _compute_volumes_kernel!(s)
+    # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
+    # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
+    (s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
+     s.variant isa Ontario) || west_vols_defect!(s)
+    return r
+end
+
+function _compute_volumes_kernel!(s::StandState)
     # Eastern variants (NE + CS + LS) share the NVEL Region-9 Clark cubic + R9LOGS board path,
     # differing only in the IFOR merch standards (_ne_merch / _cs_merch / _ls_merch, dispatched inside)
     # and the per-species METHC=5 DVEE/Gevorkiantz opt-in. LS lst01 defaults METHC=6 ⇒ pure Clark.
@@ -972,7 +1050,8 @@ function _compute_volumes_all!(s::StandState)
     cfdef = c.sp_cf_defect; bfdef = c.sp_bf_defect          # MCDEFECT / BFDEFECT defect curves
     cff0 = c.sp_cf_form0; cff1 = c.sp_cf_form1              # MCFDLN cubic log-linear form coefs
     bff0 = c.sp_bf_form0; bff1 = c.sp_bf_form1              # BFFDLN board log-linear form coefs
-    anydef_cf = any(!iszero, cfdef); anydef_bf = any(!iszero, bfdef)
+    anydef_cf = any(!iszero, cfdef) || any(!iszero, cff0) || any(!=(1f0), cff1)   # LCVOLS: a CFDEFT curve or CFLA form set
+    anydef_bf = any(!iszero, bfdef) || any(!iszero, bff0) || any(!=(1f0), bff1)   # LBVOLS: a BFDEFT curve or BFLA form set
     anyform = any(!iszero, cff0) || any(!=(1f0), cff1) || any(!iszero, bff0) || any(!=(1f0), bff1)
     anydef = anydef_cf || anydef_bf || anyform || any(!iszero, t.defect) # gate the no-defect hot path
     # Two reusable 15-vectors for the per-tree R8 volume calls (pillar-2: was a fresh zeros(15) per call).
@@ -989,6 +1068,8 @@ function _compute_volumes_all!(s::StandState)
         if d < 1f0
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
+            dp = Int(t.defect[i])                           # no volume ⇒ ICDF/IBDF = the input digits (vols.f:301/359/461)
+            dp == 0 || (t.defect[i] = _defect_pack(dp, dp ÷ 1000000, (dp ÷ 10000) % 100))
             continue
         end
         # Broken-top trees: build the volume profile from the full ("normal")
@@ -1081,8 +1162,9 @@ function _compute_volumes_all!(s::StandState)
         # CFDEFT/BFDEFT DBH curve, and the MCFDLN/BFFDLN log-linear form model VOLCOR=exp(B0+B1·ln(V))
         # (the implied % reduction (V−VOLCOR)/V); the form coefs default to 0/1 ⇒ no-op.
         if anydef
-            mcf, scf, bf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
+            mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                               cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
+            t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
         end
         t.cuft_vol[i]       = tcf
         t.merch_cuft_vol[i] = mcf

@@ -145,6 +145,13 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
     @inbounds for k in (1, 2, 4, 6, 7, 10, 15)
         vol[k] < 0f0 && (vol[k] = 0f0)
     end
+    # dvest.f:142-147 (upstream NVEL: VOL(1)/VOL(4) no longer rounded, 2025/05/07) — VOL(2)=ANINT(VOL(2)),
+    # VOL(6)/VOL(9) to 0.001, VOL(10)=ANINT(VOL(10)). MEASURED FVScr_up cr_ctl (forest 303, LP 301DVEW202): live
+    # per-tree BdFt 14/37/72/122 vs jl 14.21/36.88/72.04/121.72 ⇒ stand BdFt 11856 vs 11854 (2000), 15661 vs 15663.
+    vol[2]  = round(vol[2], RoundNearestTiesAway)
+    vol[6]  = round(vol[6] * 1000f0, RoundNearestTiesAway) / 1000f0
+    vol[9]  = round(vol[9] * 1000f0, RoundNearestTiesAway) / 1000f0
+    vol[10] = round(vol[10], RoundNearestTiesAway)
     return vol
 end
 

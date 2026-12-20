@@ -333,8 +333,10 @@ Done on master `b9365a10`:
 | `rden-fix`, `thinrdsl`, `nc-redwood`, `pb-dig` | 0ac24a6c, 398a6627, 34ecfe16, fade4bdf | THINRDEN boundary record; THINRDSL/THINPT-6; NC redwood + READCORD; eastern print_boundary fixes | merged through integ-1220b — delete |
 | `integ-1220b` | 26e1a788 (merge) | the four above | merged to master — delete |
 | `nc-crown`, `pb-followup`, `thin-species` | 99cd6294, 477ac111, 66bd348e | NC crown floors; history-9 + logf/expf; THIN* species + THINMIST/MISTPREF | merged through integ-1220c — delete |
-| `integ-1220c` | (this merge) | the three above | merged to master — delete |
-| `rw-smalltree`, `kw-gap` | (in progress) | NC RW sprout HTG + NC residuals + IE post-thin regen; unhandled base keywords | subagents working — KEEP |
+| `integ-1220c` | 9643b33e (merge) | the three above | merged to master — delete |
+| `rw-smalltree`, `kw-gap`, `ut-dub` | 4f45d5a0, ca74a55c, c462ce94 | NC crown PTBAA/FW2 + IE estab + CR rounding; keyword ports; UT/IE broken-top dub | merged through integ-1220d — delete |
+| `integ-1220d` | (this merge) | the three above | merged to master — delete |
+| `ev-gap`, `crown-resid` | (in progress) | IF/THEN keywords + event monitor; EM/WC/CA/IE crown residuals | subagents working — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

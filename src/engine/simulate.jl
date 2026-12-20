@@ -525,7 +525,7 @@ end
 function _fire_duff_moisture(s::StandState, year::Int)::Float32
     (s.fire === nothing) && return 0f0
     movr = _active_moisture_override(s, year; consume = false)
-    mois = movr === nothing ? fuel_moisture(Int(s.fire.fmois), s.variant) : _moisture_matrix(movr)
+    mois = movr === nothing ? fire_burn_moisture(s, Int(s.fire.fmois)) : _moisture_matrix(movr)
     return Float32(mois[1, 5])
 end
 
@@ -1871,7 +1871,9 @@ function run_keyfile(keypath::AbstractString;
         hc_rows = (has_db && ctl0.dbs_carbrept && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
         clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
         cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
-        strcl_rows = s.control.dbs_strclass ? Tuple[] : nothing
+        # DBSSTRCLASS is reached only from SSTAGE with LCALC (STRCLASS keyword, ksstag.f:32; sstage.f:119 RETURN
+        # otherwise; the FFE FMSSTAGE entry returns at sstage.f:603 before the DB write) ⇒ STRCLSDB alone writes nothing.
+        strcl_rows = (s.control.dbs_strclass && s.control.strclass_on) ? Tuple[] : nothing
         dm_rows = (s.control.dbs_mistoe && _dm_report_variant(s.variant)) ? Tuple[] : nothing
         dm_top4 = Int[]
         # PRTRLS(1) (fvs.f:328 pre-projection with the cycle-1 options, fvs.f:412 at each cycle end): one
@@ -1910,6 +1912,8 @@ function run_keyfile(keypath::AbstractString;
             write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
                              mgmt_id = mid, variant = variant_code(s.variant),
                              keyword_file = kwfile, sampling_wt = s.plot.sample_weight,
+                             stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
+                             groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET
                              run_datetime = strip(string(date, " ", time)))
             # FVS_InvReference (dbsreference.f) is not in the BC build's source list; the ON oracle (build_g16_on.sh) compiles
             # the upstream vdbsqlite/dbsreference.f (LocationCode upgrade) and writes it (live tiered ON goldens).

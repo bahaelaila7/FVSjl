@@ -30,6 +30,11 @@ const KNOWN_NOOP = Set([
     "CCADJ",
     # bare-stand flag (also handled explicitly below; harmless here)
     "NOTREES",
+    # CHEAPO (initre.f option 65 :6500): JOSUME unit + LECON ⇒ ECVOLS/ECREMS/ECOUT/ECEND/ECLBL/ECOPLS write the old
+    # "cheap" economics tables to unit JOSUME only (ecvols.f; ECAVAL is an empty entry) — no DB table, no .sum effect.
+    # DELOTAB (option 92 :9200): ITABLE(1..5) suppress printed .out tables only (disply.f:60-407, fvs.f:157/326; the
+    # DBSSUMRY call in sumout.f:209 is not gated by it).
+    "CHEAPO", "DELOTAB",
 ])
 
 """
@@ -405,6 +410,309 @@ function read_species_corr!(kr::KeywordReader, nsp::Integer)
         end
     end
     return vals
+end
+
+# Fortran `READ(IREAD,'(nF10.0)')` of a supplemental record: n 10-column fields, a blank field reads 0.0.
+function read_f10_record!(kr::KeywordReader, n::Integer)
+    line = rpad(read_raw_line!(kr), 10 * n)
+    vals = zeros(Float32, n)
+    @inbounds for f in 1:n
+        fld = filter(!isspace, line[(f-1)*10+1 : f*10])         # BLANK='NULL': embedded blanks are ignored
+        isempty(fld) || (vals[f] = something(tryparse(Float32, fld), 0f0))
+    end
+    return vals
+end
+
+# OPTION 9 — CWEQN (initre.f:710-790): a supplemental 8F10.0 record = CWDS0-3 (DBH < transition) and CWDL0-3
+# (DBH ≥ transition); field 1 = species (SPDECD: 0/ALL = all, −g = SPGROUP g), field 2 = transition DBH TC. Sets
+# LSPCWE so cwidth.f:67-74 replaces CWCALC by the user equation for that species' CRWDTH (see `cweqn_crwdth`).
+function kw_cweqn!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    wk6 = read_f10_record!(kr, 8)                         # READ(IREAD,1905) (WK6(I),I=1,8); IRECNT+1
+    isp = species_selector(s, isempty(rec.fields) ? "" : rec.fields[1])
+    tc = rec.present[2] ? Float32(rec.values[2]) : 0f0    # TC=ARRAY(2)
+    c = s.control
+    set!(sp) = (c.cweqn_on[sp] = true; c.cweqn_coef[1, sp] = tc; c.cweqn_coef[2:9, sp] .= wk6)
+    if isp == 0
+        for sp in 1:MAXSP; set!(sp); end                  # initre.f:750 DO 1907 I=1,MAXSP
+    elseif isp > 0
+        set!(isp)
+    else
+        g = -isp
+        g <= length(c.sp_groups) && foreach(set!, c.sp_groups[g])
+    end
+    return
+end
+
+# OPTION 119 — DEFECT (initre.f:3983-4240): a supplemental 8F10.0 record = the defect proportions at DBH 5,10,…,40"
+# (CFDEFT/BFDEFT rows 2-9; row 1 = 0" stays 0), read by vols.f:308/406 ALGSLP. Field 1 = type (blank/0 both, 1 cubic
+# [west] / pulpwood [east], 2 board / sawtimber, other ⇒ FVS25); field 2 = species (SPDECD); field 3 > 0 ⇒ IGNDEF=1:
+# every input DEFECT is zeroed at the end of keyword processing (initre.f:478-481). Takes effect immediately (no date).
+function kw_defect!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    wk6 = read_f10_record!(kr, 8)                         # READ(IREAD,1905,END=80) (WK6(I),I=1,8); IRECNT+1
+    c = s.control; v = rec.values; pr = rec.present
+    idtype = 0
+    if pr[1] && v[1] == 1f0
+        idtype = 1; c.do_cuft_vol = true                  # LCVOLS
+    elseif pr[1] && v[1] == 2f0
+        idtype = 2; c.do_bdft_vol = true                  # LBVOLS
+    elseif pr[1] && (v[1] > 2f0 || v[1] < 0f0)
+        errgro!(s, 25); return                            # KEYDMP + ERRGRO(.TRUE.,25); GO TO 10
+    else
+        c.do_cuft_vol = true; c.do_bdft_vol = true
+    end
+    pr[3] && v[3] > 0f0 && (c.defect_ignore_input = true)   # IGNDEF=1 (set before SPDECD, so even a bad species keeps it)
+    isp = species_selector(s, length(rec.fields) >= 2 ? rec.fields[2] : "")
+    nerr = 0
+    function setone(sp)
+        if idtype == 0 || idtype == 1
+            if c.fia_nvb                                  # LFIANVB: cubic part refused, FVS50 once
+                nerr < 1 && errgro!(s, 50); nerr += 1
+            else
+                @inbounds for k in 1:8; c.sp_cf_defect[k + 1, sp] = wk6[k]; end
+            end
+        end
+        if idtype == 0 || idtype == 2
+            @inbounds for k in 1:8; c.sp_bf_defect[k + 1, sp] = wk6[k]; end
+        end
+    end
+    if isp == 0
+        for sp in 1:MAXSP; setone(sp); end                # DO 11910 IS=1,MAXSP
+    elseif isp > 0
+        setone(isp)
+    else
+        g = -isp
+        g <= length(c.sp_groups) && foreach(setone, c.sp_groups[g])
+    end
+    return
+end
+
+# OPTION 50 — SPCODES (initre.f:2194-2240): replace species alpha codes JSP. Field 1 (SPDECD): a group (<0) ⇒ FVS04, no
+# record read; 0/ALL ⇒ `READ (IREAD,'(20A4)') JSP` — all MAXSP codes, 20 per record (format reversion reads
+# ⌈MAXSP/20⌉ records); a species ⇒ one record, its first 4 columns = JSP(IS). After the tree records (MORDAT) ⇒ FVS07
+# (codes still changed). JSP is what INTREE matches alpha tree species against (intree.f:245) and what the DBS
+# tables print as SpeciesFVS; keyword species fields decode against NSP (SPDECD), not JSP, so they are unaffected.
+function kw_spcodes!(s::StandState, rec::KeywordRecord, kr::KeywordReader, mordat::Bool)
+    isp = species_selector(s, isempty(rec.fields) ? "" : rec.fields[1])
+    isp < 0 && (errgro!(s, 4); return)                    # KEYDMP + ERRGRO(.TRUE.,4); GO TO 10
+    nsp = nspecies(s.variant)
+    a4(line, k) = (l = rpad(line, 4k); l[4k-3:4k])        # A4 field k (a short record is blank-padded)
+    alpha = copy(s.coef.code_alpha)
+    if isp == 0
+        for r in 1:cld(nsp, 20)
+            line = read_raw_line!(kr)
+            for k in 1:20
+                j = (r - 1) * 20 + k; j > nsp && break
+                alpha[j] = a4(line, k)
+            end
+        end
+    else
+        alpha[isp] = a4(read_raw_line!(kr), 1)
+    end
+    @inbounds for j in 1:nsp; s.species.alpha[j] = alpha[j]; end
+    # every DBS/report writer labels species by s.coef.code_alpha ⇒ give this stand its own copy carrying the new JSP
+    c = s.coef
+    s.coef = SpeciesCoefficients((f === :code_alpha ? alpha : getfield(c, f) for f in fieldnames(SpeciesCoefficients))...)
+    mordat && errgro!(s, 7)
+    return
+end
+
+# OPTION 142 — PTGROUP (initre.f:14200-14300): a named group of inventory point numbers (IPTGRP/PTGNAME/NPTGRP), the
+# target SETPTHIN/THINPT and the event-monitor point functions can name (PTGDECD / ALGPTG). Field 1 = name (upcased;
+# blank ⇒ "PTGROUPnn"); the following record(s) hold the point numbers, blank-separated; a '&' anywhere continues on
+# the next record (dropping a token in progress). A token that is 0 or not a number is dropped, duplicates are
+# dropped, at most 50 are kept (a 51st overwrites the 50th). A 31st group ⇒ FVS37 and its records are skipped.
+function kw_ptgroup!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    c = s.control
+    if c.n_ptgroups >= 30
+        errgro!(s, 37)
+        while true                                         # 14220: skip records while they end in '&'
+            line = rstrip(read_raw_line!(kr))
+            (!isempty(line) && last(line) == '&') || break
+        end
+        return
+    end
+    g = Int(c.n_ptgroups) + 1; c.n_ptgroups = Int32(g)
+    nm = isempty(rec.fields) ? "" : uppercase(lstrip(rec.fields[1]))
+    if !isempty(strip(nm))
+        c.ptg_names[g] = rpad(first(nm, 10), 10); c.ptgroup_assign[g, 52] = Int32(length(rstrip(c.ptg_names[g])))
+    else
+        c.ptg_names[g] = "PTGROUP" * lpad(g, 2, '0') * " "; c.ptgroup_assign[g, 52] = Int32(9)
+    end
+    grp = view(c.ptgroup_assign, g, :)
+    inum = 0
+    @label nextrec
+    line = read_raw_line!(kr)                              # 14230: IRECNT+1; READ(IREAD,'(A)') RECORD
+    ilen = length(rstrip(line))
+    j = 0
+    for i in 1:ilen
+        ch = line[i]
+        ch == ' ' && j == 0 && continue
+        ch == '&' && @goto nextrec
+        j == 0 && (j = i)
+        if ch == ' ' || i == ilen
+            inum = min(inum + 1, 50)
+            tok = first(i == ilen ? line[j:i] : line[j:i-1], 10)   # KARD(1) is CHARACTER*10
+            j = 0
+            a = something(tryparse(Float32, strip(tok)), 0f0)      # READ(KARD(1),'(F10.0)',ERR=14240): bad ⇒ stays 0
+            a == 0f0 && (inum -= 1; continue)                      # zero is illegal
+            if inum > 1 && any(jj -> Float32(grp[jj]) == a, 2:inum)
+                inum -= 1; continue                                # duplicate
+            end
+            grp[inum + 1] = unsafe_trunc(Int32, a)                 # IPTGRP(NPTGRP,INUM+1)=INT(ARRAY(1))
+        end
+    end
+    grp[1] = Int32(inum)
+    return
+end
+
+"""
+    ptgdecd(s, kard) -> Int
+
+PTGDECD (ptgdecd.f): the point-group index g of the PTGROUP whose name equals the (left-justified, upcased) 10-column
+field `kard` — SETPTHIN then targets point −g — or 0 when no group has that name.
+"""
+function ptgdecd(s::StandState, kard::AbstractString)
+    t = rpad(first(uppercase(lstrip(kard)), 10), 10)
+    for g in 1:Int(s.control.n_ptgroups)
+        s.control.ptg_names[g] == t && return g
+    end
+    return 0
+end
+
+# ---- Label sets (SPLABEL option 31 / AGPLABEL option 32; base/lbsplr.f, lbaglr.f, lbstrd.f, lbget1.f, lbunin.f) ----
+# A label set is read from the supplemental record(s) as comma-separated members (LBGET1 KIND=0): leading blanks,
+# commas and periods are skipped, every '.' is dropped, a run of blanks inside a member becomes one blank, a '&'
+# continues on the next record; the members are UNIONed (LBUNIN: duplicates dropped, the ", "-joined set ≤ 250
+# characters). Case is kept (the records are read raw). Returns (members, kode): kode 1 = truncated, 2 = EOF.
+mutable struct _LbState
+    rec::String
+    irps::Int
+end
+
+function _lb_get1!(kr::KeywordReader, st::_LbState)
+    mem = IOBuffer(); lenmem = 0; lbkadd = false
+    while true
+        if st.irps == 0
+            eof(kr.io) && return (String(take!(mem)), 2)
+            st.rec = read_raw_line!(kr)
+        end
+        st.irps += 1
+        st.irps > length(st.rec) && return (String(take!(mem)), 0)       # lbget1.f:300 (end of record)
+        c = st.rec[st.irps]
+        c == '&' && (st.irps = 0; continue)
+        lenmem == 0 && c in (' ', ',', '.') && continue
+        c == ',' && return (String(take!(mem)), 0)
+        c == ' ' && (lbkadd = true; continue)
+        c == '.' && continue                                              # KIND=0: periods are skipped
+        need = lbkadd ? 2 : 1
+        if lenmem + need > 250                                            # lbget1.f:310 — overflow: skip '&' records
+            while (t = rstrip(st.rec); !isempty(t) && t[end] == '&') && !eof(kr.io)
+                st.rec = read_raw_line!(kr)
+            end
+            return (String(take!(mem)), 1)
+        end
+        lbkadd && (write(mem, ' '); lbkadd = false)
+        write(mem, c); lenmem += need
+    end
+end
+
+function _lb_read_set!(kr::KeywordReader)
+    set = String[]; lenset = 0
+    stm = _LbState("", 0)
+    while true
+        m, kode = _lb_get1!(kr, stm)
+        kode > 0 && return (set, kode)
+        isempty(m) && return (set, 0)
+        if !(m in set)
+            if lenset == 0
+                push!(set, m); lenset = length(m)
+            elseif lenset + length(m) + 2 <= 250
+                push!(set, m); lenset += length(m) + 2
+            else                                                          # lbstrd.f: KINT>0 ⇒ skip '&' records
+                while (t = rstrip(stm.rec); !isempty(t) && t[end] == '&') && !eof(kr.io)
+                    stm.rec = read_raw_line!(kr)
+                end
+                return (set, 1)
+            end
+        end
+    end
+end
+
+# SPLABEL (lbsplr.f): the stand policy label set replaces SLSET and turns label processing on (LBSETS).
+function kw_splabel!(s::StandState, kr::KeywordReader)
+    set, kode = _lb_read_set!(kr)
+    s.control.stand_labels = set
+    s.control.lbsets = true
+    return
+end
+
+# LBUNIN (lbunin.f): add the members of `b` not already in `a`, while the ", "-joined set stays ≤ 250 characters.
+function _lb_union(a::Vector{String}, b::Vector{String})
+    u = copy(a); len = isempty(u) ? 0 : sum(length, u) + 2 * (length(u) - 1)
+    for m in b
+        m in u && continue
+        if isempty(u)
+            push!(u, m); len = length(m)
+        elseif len + length(m) + 2 <= 250
+            push!(u, m); len += length(m) + 2
+        end
+    end
+    return u
+end
+
+# End of INITRE: LBDSET (lbdset.f, initre.f:535) then the single-stand EVMON label test (evmon.f:262-289; IPPCL=1).
+#  * no SPLABEL (LENSLS -1) but labels in use: the stand set becomes the union of every activity group's AGPLABEL set
+#    (ALSOTRY alternatives included, IEVA order); an empty union turns label processing back off (lbdset.f:56-60);
+#  * every group without a label — or with an empty one (LENAGL ≤ 0) — takes the stand set (lbdset.f:76-82);
+#  * an event is then scheduled only if its FIRST group's set intersects the stand set (LBINTR; an empty set ⇒ null).
+# The labels are static once the keywords are read, so a blocked event never schedules anything: drop it here.
+function apply_label_sets!(s::StandState)
+    c = s.control
+    c.lbsets || return
+    sl = c.stand_labels
+    if sl === nothing && !isempty(c.ag_groups)
+        u = String[]
+        for g in c.ag_groups
+            g === nothing || (u = _lb_union(u, g))
+        end
+        if isempty(u)
+            c.lbsets = false
+            return
+        end
+        sl = u      # not stored: FVS_Cases.Groups was already updated with the SPLABEL set (DBSCASE(2) initre.f:342 < LBDSET :535)
+    end
+    sl === nothing && return
+    filter!(c.conditionals) do cd
+        ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
+        any(in(sl), ag)
+    end
+    return
+end
+
+# LOCATE (initre.f option 113, :11300): stand latitude/longitude/state/county (TLAT/TLONG/ISTATE/ICNTY), each only when
+# its field is given. Feeds the Hopkins index of the eastern crown-width models (cwcalc.f:91-92), WS DG/HTG latitude
+# class (ws/dgf.f:804, ws/htgf.f), FORTYP's California test (fortyp.f:1121-1131) and the FORKOD defaults (only fill 0).
+function kw_locate!(s::StandState, rec::KeywordRecord)
+    p = s.plot; v = rec.values; pr = rec.present
+    pr[1] && (p.latitude  = Float32(v[1]))
+    pr[2] && (p.longitude = Float32(v[2]))
+    pr[3] && (p.state  = Int32(trunc(v[3])))
+    pr[4] && (p.county = Int32(trunc(v[4])))
+    return
+end
+
+# DATASCRN (initre.f option 127, :12700) / TREEDATA (option 4, :1400): the input-tree DBH screen SDLO (≥) / SDHI (<)
+# and its species ISDSP, read by INTREE for every tree read afterwards (treeinput.jl). DATASCRN always sets ISDSP
+# from its field 3 (blank ⇒ 0, all species); TREEDATA only when its field 5 is given. The metric variants' fields
+# arrive already in inches (the metric keyword map; bc initre.f:619-620 ×CMtoIN).
+function _kw_screen!(s::StandState, rec::KeywordRecord, flo::Int, fhi::Int, fsp::Int; species_only_if_set::Bool = false)
+    c = s.control
+    rec.present[flo] && (c.scrn_lo = Float32(rec.values[flo]))
+    rec.present[fhi] && (c.scrn_hi = Float32(rec.values[fhi]))
+    spf = length(rec.fields) >= fsp ? rec.fields[fsp] : ""
+    (species_only_if_set && isempty(strip(spf))) && return
+    c.scrn_sp = species_selector(s, spf)
+    return
 end
 
 # OPTIONS 54/55 — READCORD/REUSCORD (initre.f:5600/5700): large-tree DIAMETER-growth correction
@@ -791,6 +1099,7 @@ const _ON_KW_METRIC = Dict{String,Vector{Pair{Int,Function}}}(
     "SITECODE" => [2 => _on_m],
     "SDICALC"  => [1 => _on_cm, 2 => _on_cm],
     "DATASCRN" => [1 => _on_cm, 2 => _on_cm],
+    "TREEDATA" => [3 => _on_cm, 4 => _on_cm],             # metric initre.f TREEDATA SDLO/SDHI = ARRAY×CMtoIN (bc :619-620)
     "TREESZCP" => [2 => _on_cm, 5 => _on_m],
     "MORTMSB"  => [1 => _on_cm, 4 => _on_cm, 5 => _on_cm],
     # canada/fire (metric fmin.f) FFE keywords. TMtoTI/HAtoACR evaluated left to right in REAL*4 (fmin.f:1120, 1608-1641, 2530),
@@ -2351,6 +2660,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # ⇒ FVS16 "DSNOUT DATA BASE CAN NOT BE REDEFINED" — the name is read and discarded, output stays put.
             else
                 s.control.dbs_out_file = fname
+                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
                 # dbsin.f:127-173: DBSOPEN then DBSCASE(1) — IFORSURE=1 forces the case (dbscase.f:135 IFORSR=IFORSURE), so
                 # CASEID is assigned now whether or not an output table has been requested.
                 s.control.dbs_caseid_set = true
@@ -2362,6 +2672,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
+            s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
             s.control.dbs_caseid_set = true
         elseif k == "TREESQL"
             treesql = _read_dbs_sql!(kr)
@@ -2406,8 +2717,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "DWDCVDB"
             s.control.dbs_dwdcov = true    # dbsin.f:793 IDWDCOV ⇒ FVS_Down_Wood_Cov (with FMIN DWDCVOUT)
         elseif k == "STRCLSDB"
-            s.control.dbs_strclass = true
-            s.control.strclass_on = true   # the DBS emitter implies the structure calc is on (sstage.f)
+            s.control.dbs_strclass = true  # dbsin.f:616 ISTRCLAS only; the rows need STRCLASS too (LCALC, sstage.f:119)
         elseif k == "CALBSTDB"
             s.control.dbs_calibstats = true
         elseif k == "MISRPTS"
@@ -2887,10 +3197,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             swind    = r.present[2] ? (met ? Float32(v[2]) * 0.6214f0 : Float32(v[2])) : 20f0   # SWIND  = PRMS(1)
             # FMOIS = INT(PRMS(2)). FVS's FMMOIS only sets the moisture for codes 1..4; for any
             # other code (0, or out-of-range like the 9 in fire_fuel9) it is a NO-OP, leaving the
-            # moisture at its last value — which, after the per-cycle PotFire MODERATE pass (FMOIS=3,
-            # fmvinit.f:63-66), is dryness model 3. So an invalid code resolves to model 3, NOT a
-            # clamp to the very-wet model 4. (Codes 1..4 use the matching FMMOIS table directly.)
-            fmois    = r.present[3] ? (local fc = Int32(nint(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(3)) : Int32(1)
+            # moisture at its last value. Kept as the sentinel 0 and resolved at the burn (fire_burn_moisture):
+            # the per-cycle PotFire MODERATE pass (FMOIS=3) in a later cycle, the never-set zeros in the first.
+            fmois    = r.present[3] ? (local fc = Int32(nint(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
             atemp    = r.present[4] ? Float32(trunc(met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
             mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
             psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
@@ -3307,12 +3616,36 @@ function kw_if!(s::StandState, kr::KeywordReader)
         uppercase(line) == "THEN" && break
     end
     acts = ScheduledActivity[]
+    first_group = acts
+    nlegs = 1                                     # ILGNUM: THEN opened leg 1 (evtact.f EVTHEN)
+    leg_labels = Union{Nothing,Vector{String}}[nothing]   # LENAGL(IEVA) = -1 until an AGPLABEL (opinit.f:40)
     while true
         rec = read_keyword!(kr)
         (rec.status == KW_EOF || rec.status == KW_STOP) && break
         kw = strip(rec.name); isempty(kw) && continue
         uppercase(kw) == "ENDIF" && break
         v = rec.values
+        if uppercase(kw) == "ALSOTRY"
+            # evtact.f EVALSO: close this activity group and open an ALTERNATIVE one (next leg) for the same event; over 9
+            # legs ⇒ FVS22. Single-stand FVS (EVMON IPPCL=1, grincr.f) schedules only the event's FIRST group
+            # (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD): alternatives are chosen only by PPE (IPPCL=2). So the
+            # activities of every ALSOTRY group are read (and their read-time effects kept) but never scheduled.
+            # (The stock oracles SIGSEGV here — EVALSO references EVTHEN's LKECHO dummy, evtact.f:116; semantics measured
+            # on a private build that only fixes that reference.)
+            nlegs += 1
+            nlegs > 9 && errgro!(s, 22)
+            push!(leg_labels, nothing)
+            acts = ScheduledActivity[]            # a discarded alternative group
+            continue
+        end
+        if uppercase(kw) == "AGPLABEL"
+            # lbaglr.f:69-72 (LOPEVN): AGLSET(IEVA)/LENAGL(IEVA) = this group's label set, LBSETS on. Only the first
+            # group's label gates scheduling single-stand (evmon.f:262-289); every group's set enters LBDSET's default.
+            set, _ = _lb_read_set!(kr)
+            leg_labels[end] = set
+            s.control.lbsets = true
+            continue
+        end
         if haskey(_THIN_ICFLAG, kw)              # same initre.f option parse inside IF/THEN (initre.f via OPMODE)
             p = _thin_params(s, rec, _THIN_ICFLAG[kw])
             p === nothing || push!(acts, ScheduledActivity(nint(v[1]), _THIN_ICFLAG[kw], p))
@@ -3346,12 +3679,13 @@ function kw_if!(s::StandState, kr::KeywordReader)
         end
         # unknown keywords inside IF (e.g. COMPUTE) are skipped for now
     end
+    append!(s.control.ag_groups, leg_labels)
     if _ev_bad_symop(cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
         errgro!(s, 12)
         return
     end
     push!(s.control.conditionals,
-          ConditionalActivity(parse_event_condition(cond), acts, strip(cond)))
+          ConditionalActivity(parse_event_condition(cond), first_group, strip(cond), leg_labels[1]))
     return
 end
 
@@ -3447,7 +3781,9 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # SPROUT/NOSPROUT are establishment-extension sub-keywords (read by ESIN inside an
         # ESTAB…END block, esin.f opt 26/27) — NOT top-level base keywords (the Fortran base
         # processor rejects a standalone SPROUT with "INVALID KEYWORD"). Handled in kw_estab!.
-        elseif kw == "TREEDATA"; load_trees!(s, base_path * ".tre"; kr = kr); trees_loaded = true
+        elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
+            _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
+            load_trees!(s, base_path * ".tre"; kr = kr); trees_loaded = true
         elseif kw == "NOTREES";  notrees = true       # bare stand — no tree-data read
         elseif kw == "NOAUTOES"                            # initre.f opt-72 → ESNOAU (esin.f:783): clear ALL auto
             s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
@@ -3463,6 +3799,21 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         elseif kw == "NOSPROUT"; s.control.lsprut = false  # disable stump sprouting (esin.f opt 27), standalone form
         elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
         elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
+        elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
+        elseif kw == "DATASCRN"; _kw_screen!(s, rec, 1, 2, 3)  # input-tree DBH screen (initre.f option 127)
+        elseif kw == "PTGROUP"; kw_ptgroup!(s, rec, kr)   # named inventory point group (initre.f option 142)
+        elseif kw == "ALSOTRY"; errgro!(s, 16; irecnt = kr.record_count)   # evtact.f EVALSO outside IF/THEN (LOPEVN false)
+        elseif kw == "SPCODES"; kw_spcodes!(s, rec, kr, trees_loaded)   # species alpha codes JSP (initre.f option 50)
+        elseif kw == "DEFECT";  kw_defect!(s, rec, kr)    # DBH-class cubic/board defect proportions (initre.f option 119)
+        elseif kw == "LOCATE";  kw_locate!(s, rec)        # TLAT/TLONG/ISTATE/ICNTY (initre.f option 113)
+        elseif kw == "STANDCN"                            # initre.f option 121: READ(IREAD,'(A)') DBCN (CHARACTER*40)
+            eof(kr.io) || (l = read_raw_line!(kr); s.control.stand_cn = String(strip(first(l, 40))))
+        elseif kw == "SPLABEL"; kw_splabel!(s, kr)        # stand policy label set (initre.f option 31 → LBSPLR)
+        elseif kw == "AGPLABEL"                           # option 32 → LBAGLR outside IF/THEN (LOPEVN false): the set is
+            _lb_read_set!(kr)                             # read, "NOT PART OF AN ACTIVITY GROUP AND WILL BE IGNORED" (lbaglr.f:74)
+        elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
+        elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
+        elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04
         elseif kw == "COMPUTE"; kw_compute!(s, rec, kr)   # event-monitor variable block (NAME = expr … END)
         elseif kw == "NOTRIPLE"; s.control.icl4 = Int32(0)            # disable record tripling (initre.f:5500)
         elseif kw == "NUMTRIP";  rec.present[1] && (s.control.icl4 = Int32(nint(rec.values[1])))  # set ICL4 (initre.f:2709)

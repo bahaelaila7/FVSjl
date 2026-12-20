@@ -52,6 +52,10 @@ using FVSjl
 # NC 1288175482290487 / 15371756010497 / 723045145290487 (goldens from FVSnc_up): nc/crown.f:202-203 floors the Weibull
 # B at 3.0 and C at 2.0; jl had neither, so at RELSDI ≳ 1.1 the WF/DF C went negative ((−ln(1−X))^(1/C) ~1e6) and every
 # cycling crown took the +1%/yr cap instead of live's −1%/yr (cycle 1 WF 35→36 vs 35→33) ⇒ CCF 455 vs 261 by 2047.
+# NC 449515583489998 (goldens from FVSnc_up): nc/crown.f:236/417 BAPLT = PTBAA(ITRE(I)) — at LSTART the CRATET
+# dead-inclusive current-DBH PTBAL (vbase/ptbal.f:144-153 via base/dense.f:280), not the backdated DENSE pass jl used
+# (RW sprout QMDPLT 1.0 vs live 1.917 ⇒ ICR 38 vs 37 ⇒ 2026 RW DBH/Ht drift, 2041 MCuFt 528 vs 497).
+# NC 7690356010901: NVEL profile.f:117 `HTTOT.LT.5` is strict — a DF of H = 5.0 ft gets FW2 volume (TCuFt +8 in 2006).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

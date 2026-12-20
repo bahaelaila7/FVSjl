@@ -96,7 +96,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     t = s.trees
     p = s.plot
     plot_ids = Int32[]            # unique record plot numbers (IPVEC)
-    dead = Tuple{Any,Int32,Int32,Int32}[]  # (record, species idx, subplot, input seq) for dead trees
+    dead = Tuple{Any,Int32,Int32,Int32,Bool}[]  # (record, species idx, subplot, input seq) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
 
@@ -116,18 +116,30 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         p.sp_format[idx] = fmt
         p.sp_format_default <= 0 && (p.sp_format_default = fmt)
 
+        # intree.f:457-490: a seedling record with no DBH (0 < HT < 4.5) is dubbed DBH 0.1; then LDELTR drops a
+        # record with DBH < 0.0001, or one of the screened species (ISDSP 0 = all, >0 one, <0 a SPGROUP) outside
+        # the DATASCRN/TREEDATA screen [SDLO, SDHI). On the cm/m metric input the test is on the converted inches.
+        dq = metric ? rec.dbh * 0.3937f0 : rec.dbh
+        hq = metric ? rec.height * 3.28084f0 : rec.height
+        dub01 = hq > 0f0 && hq < 4.5f0 && dq == 0f0
+        dub01 && (dq = 0.1f0)
+        c = s.control
+        lincl = sp_field_matches(c, c.scrn_sp, idx)
+        (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) && continue
+
         # Dead trees (history/ITH 6-9) are partitioned out of the live stand (intree.f:516):
         # collected here, stored after the live records so live stats use 1:n but the dead
         # remain available (mortality reporting; backdated calibration BA at current dbh).
         seqc += Int32(1)
         if 6 <= rec.history <= 9
-            push!(dead, (rec, idx, Int32(pj), seqc))
+            push!(dead, (rec, idx, Int32(pj), seqc, dub01))
             continue
         end
 
         i = t.n + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, Int32(pj); metric=metric)
+        dub01 && (t.dbh[i] = 0.1f0)
         t.slot_lbirth[i] = t.lbirth[i]          # intree.f:190-194 sets LBIRTH of live slot IREC1
         # intree.f:621-623 (label 100): a live record's IMC = IMC1 clamped to 1..3 (blank/0 ⇒ 1).
         imc = t.mort_code[i]; t.mort_code[i] = imc > 3 ? Int32(3) : imc <= 0 ? Int32(1) : imc
@@ -138,10 +150,11 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # append the dead records after the live ones (indices n+1 : n+ndead)
     t.ndead = 0
     dead_seq = Int32[]
-    for (rec, idx, pj, sq) in dead
+    for (rec, idx, pj, sq, dub) in dead
         i = t.n + t.ndead + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, pj; metric=metric)
+        dub && (t.dbh[i] = 0.1f0)
         # intree.f:561-562: an input dead record gets IMC 7 (history 6,7 recent) or 9 (8,9 older).
         t.mort_code[i] = (rec.history == 8 || rec.history == 9) ? Int32(9) : Int32(7)
         t.ndead += 1

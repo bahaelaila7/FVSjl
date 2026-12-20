@@ -1,0 +1,14 @@
+# DEFECT (initre.f option 119; vols.f defect block, packed DEFECT vols.f:461): DBH-class cubic/board defect proportions,
+# field 1 = volume type (1 cubic, 2 board, blank both), field 3 > 0 = ignore input-record defect (initre.f:478-481).
+# Exercises the WESTERN defect path jl never applied (MCFV·(1−ICDF/100), BFV/SCFV·(1−IBDF/100)) and TreeList MDefect/BDefect.
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+
+[cases]
+sn_defect = "SN s12 stand, DEFECT (both types, all species) + DEFECT 2 ALL (board curve)"
+nc_defect = "NC nct01, DEFECT (both) + DEFECT 2 DF + STRCLSDB without STRCLASS (live writes no FVS_StrClass rows)"

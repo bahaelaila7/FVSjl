@@ -84,7 +84,7 @@ Legend: ✅ done · 🟡 partial · ⛔ unported · ⚪ N/A in SN · 🧊 C7/C8 
 | PRUNE | pruning (option 108, act 249) | 🧊 .sum-INERT in SN (verified: no TPA/BA/TopHt/QMD change) — feeds ecopls.f pruned-log volume (C8 econ), the crown edit doesn't reach SN growth |
 | FERTILIZ / FFERT | fertilizer growth response (ffin.f/ffert.f) | ✅ **DONE** (kw_fertiliz! → Control.fertilize_events; `fertilizer_growth!` in grow_cycle! after TRIPLE, grincr.f:564): 200-lb-N response boosts each tree's DDS by RDDS=exp(0.1108·lnD+0.003004·BAL/ln(D+1)) (cap 2.6) and HTG by 1.1626, for the IFLEN of the cycle's years within 10 yr of application, scaled by efficacy; carries over via ifert_date/ifert_eff. Bit-exact vs Fortran (test_fertiliz.jl: BA 126→138 at 2000). SN is outside the calibrated DF/GF range — Fortran warns but applies it, so we match |
 | COMPRESS | record compression to a target (comprs.f act=250) | 🟡 **keyword DONE, algorithm tracked** (`kw_compress!` recognizes + schedules act 250 with target/PN1/date — no longer silently dropped; `cuts!` skips icflag 250 so records pass through uncompressed). The 1010-line IBM-SSP-eigen PCA clustering is scoped in [`COMPRESS_chunk_plan.md`](COMPRESS_chunk_plan.md) (helpers → EIGEN → classify → merge); a COMPRESS stand still diverges by the compression until that lands. `test_compress.jl` covers keyword recognition/scheduling only |
-| ADDFILE | (option 22) redirect input to another unit | ⚪ NOT a tree-add — it just switches IREAD to a Fortran file UNIT (an include-file mechanism); no clean FVSjl mapping (FVSjl uses filenames, not units). 'ADDTREES' is not an SN keyword |
+| ADDFILE | (option 22) redirect input to another unit | ⚪ NOT a tree-add — it just switches IREAD to a Fortran file UNIT opened by OPEN (an include-file mechanism; initre.f:3200, EOF returns to ICL1 initre.f:148-154). kw-gap 2026-12-20: blank field 1 ⇒ FVS04 like live (`test_kwgap` labels/sn_splabel); a real unit switch needs OPEN/CLOSE (also unported) — still a gap, recorded in `unrecognized_keywords`. 'ADDTREES' is not an SN keyword |
 | MANAGED | managed-stand flag (DGF kplant term) | ✅ **DONE** (was a FALSE ✅ — found 2026-06-24: the keyword was in `KNOWN_NOOP` and `plot.managed` was never set, so the DGF planted term `dg_planted[sp]·kplant` (dgf.f:179/328) never fired). Now `kw_managed!` sets `plot.managed` per initre.f:10000 (immediate path: bare card / field-2≠0 ⇒ managed=1, field-2==0 ⇒ 0; dated OPNEW-act-82 path deferred). **Bit-exact vs live Fortran** on a loblolly-pine stand for BOTH managed and unmanaged (`test_managed.jl`, `managed.key`; the planted-pine boost self-thins the stand slightly more, matching Fortran). Non-planted species have `dg_planted=0` so MANAGED is correctly inert for them (which is why snt01 never exposed the gap) |
 | MGMTID / RESETAGE / SETSITE | mgmt id / reset age / set site mid-run | 🟡 MGMTID read; ✅ RESETAGE; ✅ SETSITE (scheduled per-species site index + BAMAX/SDImax + dgcons! recompute, bit-exact vs Fortran; habitat param not wired) |
 
@@ -97,11 +97,12 @@ Legend: ✅ done · 🟡 partial · ⛔ unported · ⚪ N/A in SN · 🧊 C7/C8 
 |---|---|---|
 | MCDEFECT | per-species CUBIC defect curve (CFDEFT) → reduces merch cubic | 🟡 **DONE** (kw_mcdefect! → Control.sp_cf_defect 9×MAXSP; FVSsn vols.f:294-332 SN branch: pulpwood part MCFV−SCFV reduced by ICDF%=NINT(ALGSLP(DBH,CFDEFT)·100) clamp[0,99], sawtimber untouched; ALGSLP segmented-linear over DBHCLS=[0,5..40]). Undated→immediate (affects cyc0). **Bit-exact vs live Fortran** (test_mcdefect.jl, fires −144..530 cuft/ac). Deferred: dated scheduling, per-tree DEFECT input, CFLA0/CFLA1 log-linear form model (default no-op) |
 | BFDEFECT | per-species BOARD-FOOT defect curve (BFDEFT) → reduces board feet AND sawtimber cubic | 🟡 **DONE** (kw_bfdefect! → Control.sp_bf_defect; vols.f:419-432: BFV·(1−IBDF/100) AND SCFV·(1−IBDF/100), ≥99⇒both 0; then MCFV=PULPV+post-board SCFV couples it into merch cubic). Bit-exact vs Fortran incl. the coupled MCDEFECT+BFDEFECT case (test_mcdefect.jl) |
+| DEFECT (keyword) | DBH-class cubic/board defect curves for one species/group/all (initre.f option 119): field 1 type (1 cubic → CFDEFT, 2 board → BFDEFT, blank both), field 3 > 0 ⇒ IGNDEF wipes the input-record defect (initre.f:478-481) | ✅ **DONE (kw-gap 2026-12-20)** — `kw_defect!` + the WESTERN vols.f defect pass `west_vols_defect!` (every western variant previously applied NO defect: input damage-code defect, MCDEFECT/BFDEFECT, MCFDLN and DEFECT were all silently inert west of the 100th meridian); packed DEFECT → TreeList MDefect/BDefect. Live-golden `test_kwgap` defect/sn_defect + nc_defect |
 | DEFECT (per-tree) | per-tree CF/BF defect from the tree damage codes (basdam.f: agent 25=both, 26=cubic, 27=board; severity=%) | 🟡 **DONE** (treeinput.jl packs t.defect = CF·1e6+BF·1e4 from the damage pairs; compute_volumes! folds ICDF=DEFECT/1e6 / IBDF=DEFECT/1e4 mod 100 into the max with the CFDEFT/BFDEFT curves). Bit-exact vs Fortran (test_pertree_defect.jl, agent 26 sev 30 → merch cubic 1149→894). CFLA0/CFLA1/BFLA0/BFLA1 log-linear form model now ported via MCFDLN/BFFDLN (below; no Fortran oracle — FPE) |
 | MCFDLN / BFFDLN | cubic/board log-linear form-model coefs CFLA0/CFLA1, BFLA0/BFLA1 (sdefln.f opt 39/40) | 🟡 **ported** (kw_mcfdln!/kw_bffdln! → Control.sp_cf_form0/1 + sp_bf_form0/1; compute_volumes! folds VOLCOR=exp(B0+B1·ln(V)) reduction into ICDF/IBDF, vols.f:303-310). Default 0/1 = no-op, bit-exact. ⚠ **NO Fortran oracle**: the SN build FPE-crashes when the form model is active (vols.f:306 ALOG before the TEMVOL==0 guard → log(0) on any MCFV==SCFV tree). FVSjl guards temvol>0 + is deterministic; test_mcfdln.jl pins no-op default + fires. NOT bit-exact-validated (DIVERGENCES.md) |
 | VOLUME / BFVOLUME | per-species cubic / board-foot merch-standard overrides (volkey.f:9915/9905) | ✅ **DONE** (kw_volume!/kw_bfvolume! → per-stand Control.sp_* arrays via init_merch_standards! + scheduled apply_volume_overrides!; 0/+species/−SPGROUP). VOLUME DBHMIN gate bit-exact (test_volume_override.jl). **BFVOLUME bit-exact** incl. board feet via the BFPFLG=0 separate board call + Region-8 ≥10ft-product zeroing (test_bfvolume.jl, BFTOPD 9→11). FRMCLS/METHC/METHB ignored (no form-class/method selector in R8 Clark). LFIANVB=.FALSE. for SN |
 | VOLEQNUM | per-species cubic volume-equation override (VEQNNC, initre.f:5061) | ✅ **DONE incl. board feet** (kw_voleqnum! → Control.voleqnum_overrides → apply_voleqnum_overrides! after VOLEQDEF; species via resolve_species alpha/FIA or −N group). Board feet kept on the default equation via the per-stand `sp_bf_vol_eq` snapshot + the BFPFLG=0 separate board-foot call (fvsvol.f:362). **Fully bit-exact vs Fortran** (test_voleqnum.jl, SM→AB eq: total cuft 1368→1419, board feet matches) |
-| CFVOLEQU / BFVOLEQU | per-species cubic/board volume-equation (old keywords) | ⚪ DEPRECATED ("NO LONGER ACTIVE", errgro.f:514/524) — superseded by VOLEQNUM |
+| CFVOLEQU / BFVOLEQU | per-species cubic/board volume-equation (old keywords) | ⚪ DEPRECATED (initre.f:9900/9950 echo "NO LONGER ACTIVE" + ERRGRO 46/45; the supplemental read is commented out). jl now writes the same FVS46/FVS45 FVS_Error rows (`test_kwgap` labels/sn_splabel) — superseded by VOLEQNUM |
 | FIAVBC | FIA volume/biomass calc switch | ⚪ OUT OF SCOPE — switches to the FIA National Volume Library; FVSjl has only the R8 Clark equations (the SN default LFIANVB=.FALSE.), so the FIA NVB path is unsupported. Recognized no-op (KNOWN_NOOP) so it doesn't error; a stand that sets FIAVBC would diverge (FVSjl stays on R8 Clark) |
 
 ## 7. Event monitor & activity scheduling (`evmon.f`/`opcycl.f`)
@@ -284,17 +285,31 @@ SDIMAX hid — so the unrecognized list is triaged here so each is a *visible* d
 > insects + C6 DBS are large subsystems. Port these with focused attention per chunk.
 
 **Already triaged elsewhere in this doc** (no new action): `PRUNE` (.sum-inert), `YARDLOSS`
-(C7 fuels), `MORTMSB` (effectively inert), `BFVOLEQU/CFVOLEQU` (deprecated), `THINMIST`
-(now ported: `_thin_mist!`, inert in SN; THINRDSL is now ported for NE), `ADDFILE` (unit redirect), `DEFECT` (per-tree path handled in
-treeinput.jl — but the keyword default-setter is unverified).
+(C7 fuels), `MORTMSB` (effectively inert), `BFVOLEQU/CFVOLEQU` (deprecated, FVS46/45 emitted), `THINMIST`
+(now ported: `_thin_mist!`, inert in SN; THINRDSL is now ported for NE), `ADDFILE` (unit redirect; FVS04 on a blank unit), `DEFECT` (✅ kw-gap).
 
 **C7/C8 extensions (owned there):** insects `MPB/DFB/DFTM/WSBW/BRUST/MISTOE`, root disease
 `RDIN/ANIN/RRIN`, `CHEAPO` (econ), `CLIMATE/PRMFROST`, `ORGANON` (alt growth model).
 
-**Output / report / control (C6 or output-only — no `.sum` math):** `DATABASE/DATASCRN/
-DELOTAB` (DBS output), `SVS` (visualization), `COVER` (canopy report), the label/metadata
-keywords `AGPLABEL/SPLABEL/SPCODES/STANDCN/MODTYPE/STRCLASS/LOCATE`, `OPEN/CLOSE` (file I/O),
-`POINTREF/PTGROUP`, `ALSOTRY`, `CWEQN`.
+**Output / report / control (C6 or output-only — no `.sum` math):** `DATABASE`, `DELOTAB` (KNOWN_NOOP: ITABLE only
+suppresses printed .out tables), `SVS` (visualization), `COVER` (canopy report), `MODTYPE/STRCLASS`, `OPEN/CLOSE` (file I/O),
+`POINTREF`.
+
+**kw-gap audit 2026-12-20 (branch kw-gap; live goldens `test/fixtures/kwgap/`, `test_kwgap.jl`)** — several keywords in the
+"output-only" list above were NOT output-only:
+- `CWEQN` ✅ — user crown-width equation (cwidth.f:67-74) → CRWDTH for TreeList/StrClass/FFE (CCF untouched; ESUCKR keeps CWCALC).
+- `SPCODES` ✅ — JSP alpha codes: they decode the tree records and label SpeciesFVS (FVS04 IS<0, FVS07 after TREEDATA).
+- `DATASCRN` ✅ + TREEDATA fields 3-5 ✅ — input DBH screen [SDLO, SDHI) per species/group (intree.f:457-490); with it the
+  intree HT<4.5 ∧ DBH=0 ⇒ 0.1 dub and the DBH<0.0001 record deletion, which jl never applied.
+- `LOCATE` ✅ — TLAT/TLONG/ISTATE/ICNTY: Hopkins index (eastern crown widths), WS latitude class (NINT ties-away).
+- `SPLABEL`/`AGPLABEL` ✅ — label sets gate IF/THEN scheduling (evmon.f:262-289 + LBDSET default); FVS_Cases.Groups.
+- `STANDCN` ✅ — DBCN → FVS_Cases.Stand_CN (fixed when DSNOUT/STANDSQL creates the case).
+- `ALSOTRY` ✅ — alternatives are never scheduled single-stand (only PPE picks them); FVS16 outside IF, FVS22 > 9 legs.
+  (The stock oracles SIGSEGV on ALSOTRY — upstream evtact.f bug; goldens from a private evtact-fixed build.)
+- `PTGROUP` 🟡 — definitions parsed (bit-matched to the live echo) and their records consumed; USING a group in SETPTHIN
+  (PTGDECD + the cuts.f multi-point THINPT loop) belongs to the thin-species branch — until then jl thins the whole stand.
+- `CHEAPO` ⚪ KNOWN_NOOP — LECON tables go to unit JOSUME only. `ORGANON` ⛔ — OC/OP ORIN sub-block (ORGINFO/ORGVOLS/
+  INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF) unported: jl hard-codes LORGANON=on with default ORGANON options.
 
 > Next audit-driven ports (most-upstream first): `RANNSEED` + the `SERLCORR`/`*CORR`/`DGSTDEV`/
 > `NOCALIB` calibration-&-correlation cluster (they govern the stochastic DGSCOR path that is
@@ -430,13 +445,13 @@ species groups. The DGSCOR cubic-volume drift is resolved as irreducible Float32
   AND the bare-PLANT scenarios were silently passing for the wrong reason (FVSjl wrongly tripled
   them and the 3× averaging masked the regen DGSCOR tail at ±1). The fix exposed the true ±2 no-trip
   tail; the base+NOTRIPLE stand is bit-exact (test_tripling.jl).
-- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); no clean FVSjl mapping.
+- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); FVS04 on a blank unit; the redirect needs OPEN (unported).
 - ~~**COMPUTE**~~ ✅ DONE — kw_compute! stores NAME=expression defs (parsed with the event-monitor
   expression parser); cuts! evaluates them each cycle before the IF conditions, and _event_var resolves
   them; bit-exact (COMPUTE MYCYC=CYCLE ≡ direct CYCLE; firing thins match Fortran), test_compute.jl.
 - **CYCLEAT / TIMEINT** scheduling boundaries (if not covered by the calendar item).
 - ~~PRUNE~~ 🧊 .sum-inert in SN (verified) — C8 econ pruned-log volume only.
-- **Volume overrides** — `VOLEQNUM`/`CFVOLEQU`/`BFVOLEQU` (🟡), `VOLUME`/`BFVOLUME`,
+- **Volume overrides** — `VOLEQNUM` (🟡), `CFVOLEQU`/`BFVOLEQU` (deprecated, FVS46/45 ✅), `VOLUME`/`BFVOLUME`,
   `BFFDLN`/`MCFDLN`, `FIAVBC` (C5 volume side).
 - **ESTAB TALLY** — tally-count regen (downstream, C4 regen). ~~SPROUT~~ ✅ DONE (ESUCKR, bit-exact).
 - `COMPRESS` — only fires with the keyword or >~3000 records; comprs.f is a 762-line
@@ -454,7 +469,7 @@ species groups. The DGSCOR cubic-volume drift is resolved as irreducible Float32
 **C. Listed-⛔ but likely SN NO-OPS — confirm empirically (does it change the .sum?) first:**
 - SPLEAVE/LEAVESP (only grinit init, never read in cut logic), CUTEFF / MINHARV / TCONDMLT
   (0 refs), MORTMSB (QMDMSB=999 inert), FIXCW (verified output-only),
-  DEFECT/BFDEFECT/MCDEFECT (external NVEL lib; the keyword crashes this build — verify active).
+  ~~DEFECT/BFDEFECT/MCDEFECT~~ ✅ live-validated (MCDEFECT/BFDEFECT east, DEFECT keyword SN+NC in test_kwgap).
   ⚠ "0 refs" mis-flagged CRNMULT+TOPKILL once; always confirm with a .sum diff.
 
 **D. Out of scope here (C7/C8):** YARDLOSS *fuel-pool routing* (C7; the .sum volume scaling is ✅ done), FFE fire, insects, root disease

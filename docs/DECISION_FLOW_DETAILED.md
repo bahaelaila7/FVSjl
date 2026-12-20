@@ -22,6 +22,18 @@ Fortran refs are `file.f`; FVSjl refs are `src/...`.
 |---|---|---|
 | keyword loop: dispatch each card by name | sets all run options | ✅ `engine/keyword_dispatch.jl` |
 | STDINFO field 1 (forest code) | lat/long/elev defaults (FORKOD) | ✅ |
+| LOCATE (option 113) | TLAT/TLONG/ISTATE/ICNTY when given (FORKOD only fills zeros) | ✅ `kw_locate!` (kw-gap; Hopkins crown index, WS NINT latitude class; `test_kwgap` locate) |
+| SPCODES (option 50) | JSP alpha codes: ⌈MAXSP/20⌉ 20A4 records (IS=0) or one (single species); IS<0 ⇒ FVS04; after TREEDATA ⇒ FVS07 | ✅ `kw_spcodes!` (rebuilds `coef.code_alpha` ⇒ tree decode + SpeciesFVS; `test_kwgap` spcodes) |
+| DATASCRN (127) / TREEDATA fields 3-5 (4) | input DBH screen: drop a screened-species record with DBH<SDLO or ≥SDHI; always drop DBH<0.0001 after the HT<4.5∧DBH=0 ⇒ 0.1 dub (intree.f:457-490) | ✅ `_kw_screen!` + `ingest_tree_records!` (.tre and DB paths; `test_kwgap` datascrn) |
+| CWEQN (option 9) | per-species user crown-width equation (cwidth.f:67-74) | ✅ `kw_cweqn!` → `cweqn_crwdth` inside `tree_crwdth` (`test_kwgap` cweqn) |
+| DEFECT (option 119) | DBH-class CFDEFT/BFDEFT curves; field 3 > 0 ⇒ IGNDEF clears input defect (initre.f:478-481) | ✅ `kw_defect!` (+ western `west_vols_defect!`; `test_kwgap` defect) |
+| PTGROUP (option 142) | named point groups IPTGRP/PTGNAME | 🟡 `kw_ptgroup!` parse+consume ✅; SETPTHIN group use → thin-species branch |
+| SPLABEL / AGPLABEL (31/32), LBDSET at INITRE end | label sets; unlabelled groups get the stand set; no SPLABEL ⇒ stand set = ∪ AG labels | ✅ `kw_splabel!`, `kw_if!` AGPLABEL, `apply_label_sets!` (`test_kwgap` labels) |
+| IF/THEN … ALSOTRY … ENDIF (evtact.f) | ALSOTRY closes the group and opens an alternative; single-stand EVMON schedules only the first group (evmon.f:262); outside IF ⇒ FVS16, >9 legs ⇒ FVS22 | ✅ `kw_if!` (`test_kwgap` alsotry; stock oracles SIGSEGV here — evtact.f:116) |
+| STANDCN (121) | DBCN → FVS_Cases.Stand_CN (value at DBSCASE(1)) | ✅ (`Control.stand_cn`/`case_cn`) |
+| CFVOLEQU / BFVOLEQU / ADDFILE(blank) | FVS46 / FVS45 / FVS04 | ✅ errgro rows; ADDFILE unit redirect ⛔ (needs OPEN) |
+| CHEAPO / DELOTAB | unit-JOSUME econ tables / printed-table suppression | ⚪ KNOWN_NOOP (no DB/.sum effect) |
+| ORGANON (OC/OP ORIN block) | ORGINFO/ORGVOLS/INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF | ⛔ unported (jl: ORGANON always on, default options) |
 | STDINFO field 2 = habitat (`HABTYP`/`HBDECD`) | numeric ⇒ index into 320-entry SNECU table; alpha ⇒ uppercased exact match; else default #122 "231DD" | ✅ `variants/southern/habitat.jl` |
 | SITECODE / site-species (`SITSET`) | per-species site index array | ✅ `site_index.jl` |
 | DESIGN / sample design | TPA expansion factors | ✅ |
@@ -55,7 +67,7 @@ Fortran refs are `file.f`; FVSjl refs are `src/...`.
 | VOLEQNUM | per-species cubic NVEL volume-equation override (initre.f:5061) | 🟡 `kw_voleqnum!` → `apply_voleqnum_overrides!` (after VOLEQDEF; alpha/FIA/−group species). Cubic columns bit-exact vs Fortran (`test_voleqnum.jl`); board feet follows the cubic eq (shared board-foot limitation, DIVERGENCES.md) |
 | VOLUME / BFVOLUME | per-species cubic / board-foot merch-standard override (volkey.f) | ✅ `kw_volume!`/`kw_bfvolume!` → `apply_volume_overrides!`. DBHMIN gate (`test_volume_override.jl`) + BFVOLUME bit-exact via BFPFLG=0 separate board call + Region-8 zeroing (`test_bfvolume.jl`) |
 | MCDEFECT / BFDEFECT | per-species cubic / board-foot defect curves (CFDEFT/BFDEFT, sdefet.f + FVSsn vols.f) | 🟡 `kw_mcdefect!`/`kw_bfdefect!` → `Control.sp_cf_defect`/`sp_bf_defect`; cubic cuts pulpwood by ICDF%, board cuts BFV+SCFV by IBDF%, then MCFV=PULPV+post-board SCFV — all via ALGSLP over DBHCLS in `compute_volumes!`; bit-exact vs Fortran incl. the coupled case (`test_mcdefect.jl`). Per-tree DEFECT input also ported (basdam.f damage codes 25/26/27 → t.defect, `test_pertree_defect.jl`); CFLA form model verified no-op for SN (DIVERGENCES.md) |
-| `CWIDTH` | crown-width by species eq | ✅ |
+| `CWIDTH` | crown-width by species eq; CWEQN user equation first when set (cwidth.f:67-74) | ✅ |
 | `STATS`/`DISPLY`/`SUMOUT` | stand stats + `.sum` row | ✅ `io/summary.jl` |
 | `EXTREE`/`CVGO`/`MISPRT`/`RDPR`/`BRPR` | tree list, cover, mistletoe/down-wood/snag reports | 🧊 |
 
