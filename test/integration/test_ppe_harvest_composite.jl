@@ -29,10 +29,13 @@ using FVSjl: run_keyfile, EastCascades, _ppe_parse_sum_row, _ppe_aggregate
     # source (voleqdef R6_EQN: Mt Hood DF on westside F05FW2W202, the rest on I11-I13 INGY) — its composite reads
     # 1624/1102/5567 at 1990. The current live FVSec_g16 on this same stand (stand_thin.key + ECHOSUM, measured
     # 2026-09-26) reads the rows below, and the composite of 3 identical stands is that stand. jl equals it.
-    live_vol = Dict(1990 => (1602, 1064, 5456),
-                    2000 => ( 917,  827, 4189),
-                    2010 => (1318, 1202, 6296),
-                    2020 => (1780, 1651, 9038))
+    # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSec_up (upstream-1220: western merch tops no longer ×BARK) on
+    # stand_thin.key + ECHOSUM (stand.tre); FVSec_ctl (old source) reproduces the previous 1064/5456, 827/4189, 1202/6296,
+    # 1651/9038.
+    live_vol = Dict(1990 => (1602, 1036, 5447),
+                    2000 => ( 917,  815, 4143),
+                    2010 => (1318, 1194, 6299),
+                    2020 => (1780, 1644, 9031))
 
     for yr in sort(collect(keys(golden_tpa)))
         a = byyr[yr]

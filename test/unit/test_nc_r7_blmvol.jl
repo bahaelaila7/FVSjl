@@ -11,6 +11,13 @@
 # calling BLMVOL twice exactly as fvsvol.f NATCRS does for IREGN=7 (cubic: MTOPP=TOPD·BARK=5·BARK, BFPFLG=0,
 # CUPFLG=1 → VOL(1)+VOL(4); board: MTOPP=BFTOPD·BARK=5·BARK, BFPFLG=1 → VOL(2)). FC=80 (formcl.f default).
 # The whole-stand .sum was ALSO validated bit-exact vs live FVSnc_g16 on all 45 treed 705 stands (cyc0).
+#
+# RE-BLESSED 2026-12-20 for upstream FVS 5fa2d247 (abe179c7: vvolume/fvsvol.f passes TOPD/BFTOPD to NVEL without ×BARK):
+# the same driver (/workspace/.ncwork/blmdrv.f) with MTOPP = 5 (not 5·BARK), linked from FVSnc_up's own objects
+# (/workspace/.fvsup/work/nc_new/obj blmvol/blmtap/scrib/numlog/segmnt/debug_mod.o; NVEL efa131c), recipe + binary
+# /workspace/.upport_scratch/rebless/blm/blmdrv_up{.f,}. The old driver over FVSnc_ctl's objects (and over the new ones)
+# reproduces the previous tuples, so BLMVOL itself is unchanged: only tanoak (MCF 57.2→56.7, BF 323→321) and SP
+# (MCF 310.3→310.0, BF 2184→2188) move with the merch top.
 
 using Test
 using FVSjl
@@ -46,9 +53,9 @@ const _M = FVSjl
     # (sp, D, H, bark, oracle TCF, MCF, BF)
     cases = [
         (3, 12.7f0,  67.0f0, 0.833f0,  24.8415f0,  22.6f0,  116.0f0),  # DF   profile 1
-        (8, 18.0f0,  90.0f0, 0.905f0,  60.4117f0,  57.2f0,  323.0f0),  # tanoak profile 10
+        (8, 18.0f0,  90.0f0, 0.905f0,  60.4117f0,  56.7f0,  321.0f0),  # tanoak profile 10
         (1, 25.0f0, 110.0f0, 0.934f0, 144.6286f0, 144.0f0,  905.0f0),  # OS   profile 10
-        (2, 34.6f0, 140.0f0, 0.850f0, 318.1863f0, 310.3f0, 2184.0f0),  # SP   profile 4
+        (2, 34.6f0, 140.0f0, 0.850f0, 318.1863f0, 310.0f0, 2188.0f0),  # SP   profile 4
         (5, 10.0f0,  45.0f0, 0.980f0,  12.5061f0,  11.1f0,   47.0f0),  # madrone profile 10
     ]
     for (sp, d, h, bark, otcf, omcf, obf) in cases

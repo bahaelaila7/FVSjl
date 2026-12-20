@@ -1,5 +1,7 @@
 # test_west_tail.jl — western-tail / shared FFE fixes, each checked against live-oracle goldens in test/fixtures/west_tail
 # (keys run on the tiered fixtures' stands.db; goldens dumped from FVS{v}_g16 out.db, CaseID dropped). Float32 bits.
+# RE-BLESSED 2026-12-20: the goldens whose new-oracle output changed were regenerated from /workspace/.fvsup/oracles/FVS<v>_up
+# (upstream FVS 5fa2d247 + NVEL 3d9780d; FVS<v>_ctl reproduces each previous file); see test/fixtures/REBLESS_2026-12-20.toml.
 using FVSjl, Test, SQLite, DBInterface
 
 const _WT_FX = joinpath(@__DIR__, "..", "fixtures", "west_tail")

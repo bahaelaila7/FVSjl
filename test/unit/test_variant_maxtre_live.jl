@@ -3,7 +3,7 @@
 # MAXTRE is the tree-record capacity: it sets the tripling guard (grincr.f:74 LTRIP needs ITRN ≤ MAXTRE/3), the
 # FVS_TreeList TreeIndex of the cycle-0 inventory-dead records (intree.f files them from MAXTRE downward), the COMPRESS
 # default target (MAXTRE/2) and the root-disease IRINIT (rdinit.f:703 IRINIT=10*MAXTRE). Most builds declare 3000;
-# BC 4000, ON 6000 (tested in test_ontario_big_live.jl), OC/OP 2000. jl used 3000 everywhere.
+# BC 4000, ON 6000 (tested in test_ontario_big_live.jl); OC/OP 2000 before upstream FVS 5fa2d247, 3000 since. jl used 3000 everywhere.
 
 using Test, FVSjl, SQLite, DBInterface
 const _MXT = FVSjl
@@ -47,10 +47,11 @@ end
     end
 end
 
-# OC/OP (PRGPRM.F77 MAXTRE=2000): the inventory-dead records are listed at TreeIndex MAXTRE+1−k (1996-2000 live; jl
-# listed 2996-3000).
+# OC/OP: the inventory-dead records are listed at TreeIndex MAXTRE+1−k. The OC/OP PRGPRM.F77 MAXTRE was 2000 (1996-2000
+# live, jl listed 2996-3000 before the per-variant MAXTRE port); upstream FVS 5fa2d247 raised it to 3000.
+# RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVS{oc,op}_up: 2996-3000 (FVS{oc,op}_ctl reproduce 1996-2000).
 for (stem, v) in (("oc_dead", _MXT.OregonCoast()), ("op_dead", _MXT.Olympic()))
-    @testset "$(uppercase(stem[1:2])) inventory-dead TreeIndex (MAXTRE=2000) == live" begin
+    @testset "$(uppercase(stem[1:2])) inventory-dead TreeIndex (MAXTRE=3000) == live" begin
         db, tab = _mxt_run(stem, v)
         got = join(["$(r.TreeIndex):$(r.TreeId)" for r in DBInterface.execute(db,
                    "SELECT TreeIndex,TreeId FROM $tab WHERE TreeIndex>50 ORDER BY TreeIndex")], ' ')

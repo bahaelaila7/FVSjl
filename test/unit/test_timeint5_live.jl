@@ -2,6 +2,8 @@
 #
 # The FVS tests/FVS<v> keys (pnt01, ect01, wct01, bmt01, cit01) re-run with `TIMEINT 5` before every PROCESS, so
 # FINT=5 ≠ YR=10. Goldens: the live FVS<v>_g16 .sum data rows of the same keys (<stem>_t5_live.rows).
+# RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVS<v>_up (upstream FVS 5fa2d247 + NVEL 3d9780d; FVS<v>_ctl
+# reproduces every previous rows file byte-for-byte; ttpp_t5 and the 3 BC files are unchanged under the new oracle).
 #
 # gradd.f:79-90 rescales DG from the YR-year basis to FINT years only AFTER GRINCR: DGDRIV bounds it, HTGF reads
 # DBH+DG/BARK (the 10-year diameter), REGENT blends it, MORTS forms G=(DG/BARK)·(FINT/YR) and TRIPLE copies it, all on

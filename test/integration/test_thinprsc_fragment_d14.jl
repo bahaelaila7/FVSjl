@@ -25,13 +25,15 @@ using Test, FVSjl
             t = split(strip(ln))
             length(t) >= 12 && occursin(r"^(19|20)\d\d$", t[1]) && (rows[t[1]] = t)
         end
-        # live FVSsn goldens (TPA, BA, Scuft, Bdft) — bit-exact through 2030 post-fix.
+        # live FVSsn goldens (TPA, BA, Scuft, Bdft) — bit-exact through 2030 post-fix. Bdft RE-BLESSED 2026-12-20 from
+        # /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3) on cut_thinprsc.key; FVSsn_ctl (old
+        # source) reproduces the previous 2484/5095/9279/15919/21121. TPA/BA/Scuft are unchanged.
         live = Dict(
-            "2000" => ("470", "126", "545", "2484"),
-            "2005" => ("192", "124", "1108", "5095"),
-            "2010" => ("177", "142", "1977", "9279"),
-            "2020" => ("123", "150", "3168", "15919"),
-            "2030" => ("86", "152", "3839", "21121"),
+            "2000" => ("470", "126", "545", "2566"),
+            "2005" => ("192", "124", "1108", "5317"),
+            "2010" => ("177", "142", "1977", "9619"),
+            "2020" => ("123", "150", "3168", "16659"),
+            "2030" => ("86", "152", "3839", "21671"),
         )
         for (yr, (tpa, ba, sc, bd)) in live
             @test haskey(rows, yr)

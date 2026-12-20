@@ -33,7 +33,9 @@ using FVSjl
             @test parse(Int, row[4])  == 104    # BA   (live 104)
             @test parse(Int, row[5])  == 213    # SDI  (live 213)
             @test parse(Int, row[11]) == 253    # Scuft (live 253) — was 125 (~50% low) before the fix
-            @test parse(Int, row[12]) == 1040   # Bdft  (live 1040) — was 566 before the fix
+            # Bdft RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3),
+            # compress.key 1995 row; FVSsn_ctl (old source) reproduces the previous 1040.
+            @test parse(Int, row[12]) == 1150   # Bdft  (live 1150) — was 566 before the fix
         end
     end
 end
