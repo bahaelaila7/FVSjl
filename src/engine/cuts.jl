@@ -340,7 +340,26 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     pt_point = Int32(0); pt_metric = Int32(0); pt_set = false
     @inbounds for act in acts
         if act.icflag == Int32(248)
-            pt_point  = Int32(round(act.params[1]))
+            # cuts.f:507-531: JPNUM = NINT(PRMS(1)); 0 ⇒ LPTALL. Otherwise, with ITHNPI = 1 (the grinit default: point
+            # numbers as in the tree data, POINTREF) the point is the INVENTORY id, mapped to its FVS sequential index
+            # through IPVEC; with ITHNPI = 2 it is already sequential (≤ IPTINV). An unmatched point ⇒ OPDEL1 of the
+            # SETPTHIN, so the THINPT that follows has no point (ITHNPN = 0) and is cancelled (cuts.f:952-955).
+            p1 = act.params[1]
+            jp = p1 >= 0f0 ? unsafe_trunc(Int32, p1 + 0.5f0) : unsafe_trunc(Int32, p1 - 0.5f0)   # IFIX(PRMS(1)±.5)
+            if jp != 0
+                np = Int(s.plot.points_inv); pid = s.plot.point_ids
+                k = 0
+                if s.control.ithnpi != Int32(1)
+                    (1 <= jp <= np) && (k = Int(jp))
+                else
+                    @inbounds for ipchk in 1:min(np, length(pid))
+                        pid[ipchk] == jp && (k = ipchk; break)
+                    end
+                end
+                k == 0 && continue
+                jp = Int32(k)
+            end
+            pt_point  = jp
             pt_metric = Int32(round(act.params[2]))
             pt_set = true
         end
@@ -354,7 +373,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         ic = act.icflag
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
-        ic in (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1), Int32(11), Int32(17), Int32(15)) || continue
+        ic in (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1), Int32(11), Int32(17), Int32(15), Int32(16)) || continue
         applied = true
         last_ic = ic
         econ_cut_method!(s)                                 # IND2 = identity unless this method sorts (LSPECL)
@@ -362,6 +381,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
             ic == Int32(10) ? _thin_sdi!(s, act) :                     # THINSDI (Zeide target SDI)
             ic == Int32(14) ? _thin_rden!(s, act) :                    # THINRDEN (Curtis RD)
+            ic == Int32(16) ? _thin_rdsl!(s, act) :                    # THINRDSL (SILVAH RD, NE only)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
             ic == Int32(17) ? _thin_qfa!(s, act) :                     # THINQFA (Q-factor distribution)
@@ -822,88 +842,356 @@ end
 # icut=1/2 = from below/above (sorted), per-tree weight = tpafac + diamfac·D².
 @inline function _rd_curtis(s::StandState, wk4, n, ispcut, dlo, dhi,
                             sp_groups::Vector{Vector{Int32}}=_NOGROUPS)
+    # RDCLS (sdical.f:419-556), IWHO=2. Both loops walk IND1 (`DO 320/350 II=1,ITRN; I=IND1(II)`) — Float32
+    # summation order matters (record-order sums left CUTEFF ulps off live ⇒ s25_thinrden SCuFt/BdFt ±1) — and skip
+    # DBH < DBHSTAGE (sdical.f:478, :542). The powers are REAL**REAL ⇒ glibc powf (doctrine §4: fpow, not Julia `^`).
     t = s.trees; clsd2 = 0f0; clstpa = 0f0
-    @inbounds for i in 1:n
-        d = t.dbh[i]; d <= 0f0 && continue
+    dstage = s.control.dbh_stage
+    ind1 = _ind1_order(s)
+    @inbounds for i in ind1
+        d = t.dbh[i]; d < dstage && continue
         clsd2 += d * d * wk4[i]; clstpa += wk4[i]
     end
     clstpa <= 0f0 && return (0f0, 0f0, 0f0)
-    q = clsd2 / clstpa
-    c2 = 24f0^2
-    tpafac  = (0.25f0 * 3.14159f0 / c2) * q^0.75f0
-    diamfac = (0.75f0 * 3.14159f0 / c2) * q^(0.75f0 - 1f0)
+    q = clsd2 / clstpa                                            # CMPNT3
+    c2 = 24f0 * 24f0                                              # CMPNT2 = 24.0**2.0 (exact)
+    tpafac  = (0.25f0 * 3.14159f0 / c2) * fpow(q, 0.75f0)         # CMPNT5 * CMPNT3**CMPNT4   (sdical.f:495)
+    diamfac = (0.75f0 * 3.14159f0 / c2) * fpow(q, 0.75f0 - 1f0)   # (CMPNT6/CMPNT2) * CMPNT3**(CMPNT4-1.0) (:502)
     crd = 0f0
-    @inbounds for i in 1:n
-        d = t.dbh[i]; d <= 0f0 && continue
+    @inbounds for i in ind1
+        d = t.dbh[i]
         _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
-        crd += (tpafac + diamfac * d * d) * wk4[i]
+        d >= dstage && (crd += (tpafac + diamfac * d * d) * wk4[i])   # sdical.f:542-545
     end
     return (crd, tpafac, diamfac)
+end
+
+# cuts.f:846-860: CRADIF — with CCC=1 (no CCADJ) the Float32 round-off residual of the cover round trip, added to SDIC
+# in the "current exceeds target" test (cuts.f:866) for every ICFLAG that reaches label 425.
+@inline function _cut_cradif(s::StandState, csdi::Float32)::Float32
+    ccc = 1f0
+    s.control.cc_coef != 1f0 && (ccc = s.control.cc_coef)
+    s.control.cc_coef2 != 1f0 && (ccc = s.control.cc_coef2)
+    cct = 100f0 * (1f0 - fexp(-0.01f0 * (100f0 * csdi * 0.785398f0 / 43560f0)))
+    cccsdi = (flog(1f0 + (-cct / 100f0)) / (ccc / 100f0)) * (-1f0)
+    return abs((((cccsdi / 100f0) / 0.785398f0) * 43560f0) - csdi)
+end
+
+# IND2 of the cuts.f DO 1100 / DO 1700 passes for an SDI/RD-class thin: identity when LSPECL (ICUT=0, cuts.f:798-799,
+# :1145-1147), else ONE RDPSRT of the WK2 priority ∓DBH + IORDER + TCWT·IMC + SPCLWT·ISPECL (cuts.f:1066-1076, :1134).
+function _cut_ind2(s::StandState, icut::Integer)
+    t = s.trees; n = t.n
+    icut == 0 && return Int32.(1:n)
+    lbelow = icut == 1
+    key = Vector{Float32}(undef, n)
+    @inbounds for i in 1:n
+        key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
+    end
+    ord = Vector{Int32}(undef, n); _rdpsrt!(key, ord)
+    econ_cut_order!(s, ord)                          # ICUT>0 ⇒ sorted IND2 (cuts.f:798-799)
+    return ord
 end
 
 function _thin_rden!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
-    target, cuteff_p, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
-    target = max(0f0, target)
+    target, cutef1, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
+    csdi   = max(0f0, target)                          # cuts.f:783-784 CSDI = PRMS(1), floored at 0
     ispcut = Int(round(ispcut_f))
     icut   = Int(round(icut_f))
     valmin = dbhlo
     valmax = dbhhi_p <= dbhlo ? 999f0 : dbhhi_p
+    lspecl = icut == 0                                  # cuts.f:798-799
 
     grps = s.control.sp_groups                       # SPGROUP table (for ispcut<0)
     wk4 = Float32[t.tpa[i] for i in 1:n]
-    crd, tpafac, diamfac = _rd_curtis(s, wk4, n, ispcut, valmin, valmax, grps)
-    crd <= target && return _NO_REMOVAL
-    remove = crd - target
-    cuteff = remove / crd
-    cuteff > 1f0 && (cuteff = 1f0)
-
-    ord = icut == 0 ? Int32.(1:n) : Int32[]            # IND2 of the cuts.f DO 1700 pass: identity (LSPECL) / the sorted order below
-    @inline function _rm!(i, prem)
-        prem <= 0f0 && return
-        wk4[i] -= prem
-        return
+    sdic, tpafac, diamfac = _rd_curtis(s, wk4, n, ispcut, valmin, valmax, grps)   # RDCLS (cuts.f:827-829 / :920-922)
+    if csdi > 0f0
+        (sdic + _cut_cradif(s, csdi)) > csdi || return _NO_REMOVAL
+        remove = sdic - csdi                            # cuts.f:880-883 (ICFLAG 14: RSTOCK = CSDI)
+        cuteff = remove / sdic
+        cuteff > 1f0 && (cuteff = 1f0)
+        # cuts.f:890-895: CUTEF1 < CUTEFF ⇒ PRMS(2)=CUTEFF (CUTEFF kept); else ICUT>0 ⇒ CUTEFF = CUTEF1
+        cutef1 < cuteff || (lspecl || (cuteff = cutef1))
+    else                                                # cuts.f:911-930: CSDI ≤ 0 ⇒ REMOVE = SDIC, CUTEFF = 1
+        remove = sdic; cuteff = 1f0
     end
+    remove > 0f0 || return _NO_REMOVAL                  # cuts.f:1000-1005 REMOVE ≤ 0 ⇒ OPDEL1
 
-    if icut == 0
-        @inbounds for i in 1:n
-            d = t.dbh[i]; d <= 0f0 && continue
-            _cut_eligible(s, i, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            prem = wk4[i] * cuteff
-            prem > wk4[i] && (prem = wk4[i])
-            _rm!(i, prem)
-        end
-    else
-        lbelow = icut == 1
-        ce = cuteff_p > 0f0 ? cuteff_p : 1f0
-        key = Vector{Float32}(undef, n)
-        @inbounds for i in 1:n
-            key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
-        end
-        order = Vector{Int32}(undef, n); _rdpsrt!(key, order)
-        econ_cut_order!(s, order)                    # ICUT>0 ⇒ sorted IND2 (cuts.f:798-799)
-        ord = order
-        totcut = 0f0
-        @inbounds for it in order
-            d = t.dbh[it]; d <= 0f0 && continue
-            _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            totcut >= remove && break
-            w = tpafac + diamfac * d * d
-            w <= 0f0 && continue
-            prem = wk4[it] * ce
+    ord = _cut_ind2(s, icut)
+
+    # cuts.f DO 1100 (:1143-1395) for ICFLAG 14 (LSDI). Each record's CUT = (TPAFAC + DIAMFAC·D²)·PREM is taken whole
+    # while XMORE = REMOVE − TOTCUT exceeds it (:1287-1297 → 1050). The record where it does not (label 955) gets
+    # PREM = (XMORE/CUT)·PREM and then the iterative RDCLS search (:1320-1361): WK4 is trial-cut, RDCLS re-run (which
+    # also OVERWRITES TPAFAC/DIAMFAC for every later record), DIFF = REMOVE − SDIC, PREM stepped by ∓0.2 until
+    # |DIFF| ≤ 0.01, both directions tried, PREM ≤ 0 or PREM > WK4. DIFF compares the amount to REMOVE with the
+    # RESIDUAL class RD, so in a normal thin it is large and negative ⇒ PREM steps below 0 and the boundary record is
+    # not cut at all (DO 1700 skips PREM < 0.00001, :1634) — measured on FVSsn_up DEBUG, s25_thinrden 2005: record
+    # 243 PREM 0.01751 → −0.1825, TOTCUT := REMOVE, nothing after it cut. Then CUT = REMOVE − TOTCUT (:1365).
+    # The loop head (:1153-1160) stops cutting once REMOVE − TOTCUT ≤ 0.
+    totcut = 0f0
+    @inbounds for it in ord
+        remove - totcut > 0f0 || break
+        _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
+        prem = wk4[it] * cuteff
+        prem > wk4[it] && (prem = wk4[it])
+        prem <= 0f0 && continue
+        d = t.dbh[it]
+        cut = (tpafac + diamfac * (d * d)) * prem       # cuts.f:1208 DBH(IT)**2.0
+        xmore = remove - totcut                         # cuts.f:1291
+        if !(xmore > cut)
+            prem = (xmore / cut) * prem                 # cuts.f:1317
             prem > wk4[it] && (prem = wk4[it])
-            cut_v = prem * w
-            if totcut + cut_v > remove
-                prem = (remove - totcut) / w
-                prem > wk4[it] && (prem = wk4[it])
-                cut_v = prem * w
+            ipos = false; ineg = false; orgwk4 = wk4[it]
+            while !(ipos && ineg)
+                wk4[it] = orgwk4 - prem
+                sdic2, tpafac, diamfac = _rd_curtis(s, wk4, n, ispcut, valmin, valmax, grps)
+                diff = remove - sdic2                   # cuts.f:1334
+                abs(diff) > 0.01f0 || break
+                if diff < 0f0
+                    prem -= 0.2f0; ineg = true
+                    prem <= 0f0 && break
+                else
+                    prem += 0.2f0; ipos = true
+                    prem > orgwk4 && break
+                end
             end
-            totcut += cut_v
-            _rm!(it, prem)
+            wk4[it] = orgwk4                            # label 1048
+            cut = remove - totcut                       # cuts.f:1365
+            prem < 0.00001f0 && _rden_book_unapplied!(s, it, prem)
         end
+        totcut += cut                                   # label 1050
+        wk4[it] -= prem
     end
 
+    return _cuts_do1700!(s, t, ord, wk4)
+end
+
+# A THINRDEN boundary record whose iterated PREM ends below DO 1700's 0.00001 floor is never removed (cuts.f:1634 →
+# 1650), but DO 1100 has already booked it into the FFE per-record pools (cuts.f:1381-1391: SSNG/DSNG += LOSS shares,
+# CTCRWN += PRCRWN·(PREM−LOSS) + LOSS·PRDSNG, TKCRWN += (1−PRCRWN)·(PREM−LOSS), with PREM usually NEGATIVE here), and
+# FMSCUT then books CROWNW·CTCRWN for every record (fmscut.f:70-95). jl books those pools in `_log_cut!` from DO 1700,
+# which never sees this record — so book its signed share here (WK3 is untouched: DO 1700 sets WK3 only for cut records).
+function _rden_book_unapplied!(s::StandState, it, prem::Float32)
+    (s.fire !== nothing && s.fire.active && haskey(s.coef.species, :v2t)) || return
+    loss = prem * s.control.yardloss_prlost
+    pd = s.control.yardloss_prdsng; pc = s.control.yardloss_prcrwn
+    a = get(s.fire.cut_acc, Int32(it), (0f0, 0f0, 0f0, 0f0, 0f0))
+    s.fire.cut_acc[Int32(it)] = (a[1], a[2] + loss * (1f0 - pd), a[3] + loss * pd,
+                                 a[4] + ((pc * (prem - loss)) + (loss * pd)), a[5] + ((1f0 - pc) * (prem - loss)))
+    return
+end
+
+# =============================================================================
+# SILVAH relative density (Marquis & Ernst 1992, GTR NE-96) — sdical.f ENTRYs RDCLS2 (:562), RDSLTR (:648), SILFTY
+# (:690). All three are gated `VARACD.EQ.'NE'` (sdical.f:586, :668, :733): every other variant gets CRD = TREERD = 0
+# and ISILFT = 0 (so THINRDSL / THINPT-attribute-6 are cancelled there by the ISILFT test, cuts.f:777-781).
+# =============================================================================
+# MAPNE (sdical.f:73-79): the SILVAH RD equation group (1-3) of each NE species index.
+const _SILVAH_MAPNE = Int8[
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3,
+    2, 1, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 1, 3, 3, 3, 3, 3, 3,
+    3, 3, 3, 3, 3, 3, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3,
+    2, 2, 2, 2, 2, 2, 2, 2]
+# ISLFTM (sdical.f:81-87): SILVAH forest-type membership — 1 = northern-hardwood species, 2 = oak / hickory, 0 = other.
+const _SILVAH_ISLFTM = Int8[
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 2, 2, 2, 2, 2, 1,
+    0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0]
+
+# The per-tree SILVAH RD polynomial of equation group `ieqn` (sdical.f:619-628 / :673-679), unclamped. Evaluated in
+# the Fortran order a + b·D + c·D² (left to right, D2 = D·D).
+@inline function _silvah_poly(ieqn::Integer, d::Float32)::Float32
+    d2 = d * d
+    ieqn == 1 && return 0.0033033f0 + 0.020426f0 * d + 0.0006776f0 * d2
+    ieqn == 2 && return -0.027142f0 + 0.024257f0 * d + 0.0015225f0 * d2
+    ieqn == 3 && return -0.0027935f0 + 0.0058959f0 * d + 0.0047289f0 * d2
+    return 0f0
+end
+
+# RDSLTR (sdical.f:648-686): one tree's SILVAH RD contribution per stem — 0 off NE and for DBH < 1".
+@inline function silvah_treerd(s::StandState, sp::Integer, d::Float32)::Float32
+    (s.variant isa Northeast && d >= 1f0) || return 0f0
+    return max(0f0, _silvah_poly(_SILVAH_MAPNE[sp], d))
+end
+
+"""
+    silvah_rdcls2(s, wk, ispcut, dlo, dhi; jpnum=0, pins=1f0, grps=sp_groups) -> Float32
+
+RDCLS2 (sdical.f:562-640): the SILVAH relative density of the class species `ispcut` (0 all, >0 one, <0 SPGROUP)
+× DBH in [dlo, dhi) × DBH ≥ 1", summed in IND1 order over the live records with TPA `wk` (PROB for IWHO=1, the
+trial WK4 for IWHO=2), excluding SPLEAVE species; on point `jpnum` (>0) only, the TPA scaled by `pins` = PI−NONSTK.
+CRD += MAX(0, TPACRE·poly) per record. 0 off NE (sdical.f:586).
+"""
+function silvah_rdcls2(s::StandState, wk::AbstractVector{Float32}, ispcut, dlo::Float32, dhi::Float32;
+                       jpnum::Integer = 0, pins::Float32 = 1f0, grps::Vector{Vector{Int32}} = s.control.sp_groups)::Float32
+    s.variant isa Northeast || return 0f0
+    t = s.trees; crd = 0f0
+    @inbounds for i in _ind1_order(s)
+        (jpnum > 0 && t.plot_id[i] != jpnum) && continue
+        sp = t.species[i]
+        s.control.leave_species[sp] && continue                       # LINCL needs .NOT.LEAVESP (sdical.f:597-606)
+        _sp_in_cut(grps, ispcut, sp) || continue
+        d = t.dbh[i]
+        (d >= dlo && d < dhi && d >= 1f0) || continue                  # sdical.f:611
+        tpacre = wk[i]
+        jpnum > 0 && (tpacre = tpacre * pins)                          # sdical.f:617
+        crd += max(0f0, tpacre * _silvah_poly(_SILVAH_MAPNE[sp], d))
+    end
+    return crd
+end
+
+"""
+    silvah_forest_type(s) -> Int
+
+SILFTY (sdical.f:690-768): the SILVAH forest type ISILFT of the current live tree list (BA = D·D·0.0054542·PROB,
+IND1 order) — 1 northern hardwood (≥65% BA in ISLFTM-1 species), 2 NH-hemlock (and ≥50% eastern hemlock, sp 16),
+3 Allegheny hardwood (NH, ≥25% in sp 54/42/46 and <50% hemlock), 4 oak-hickory (any ISLFTM-2 BA), 5 transition
+(NH+OH ≥ 65%), else 0. GRINCR recomputes it every cycle just before CUTS (grincr.f:232-235). 0 off NE.
+"""
+function silvah_forest_type(s::StandState)::Int
+    s.variant isa Northeast || return 0
+    t = s.trees
+    ba1 = 0f0; ba2 = 0f0; ba3 = 0f0; ba4 = 0f0; batot = 0f0
+    @inbounds for i in _ind1_order(s)
+        sp = Int(t.species[i]); d = t.dbh[i]
+        b = d * d * 0.0054542f0 * t.tpa[i]
+        batot += b
+        m = _SILVAH_ISLFTM[sp]
+        if m == 1
+            ba1 += b
+            sp == 16 && (ba2 += b)
+            (sp == 54 || sp == 42 || sp == 46) && (ba3 += b)
+        elseif m == 2
+            ba4 += b
+        end
+    end
+    ba5 = ba1 + ba4
+    r1 = 0f0; r2 = 0f0; r3 = 0f0; r5 = 0f0
+    if batot > 0f0
+        r1 = ba1 / batot; r2 = ba2 / batot; r3 = ba3 / batot; r5 = ba5 / batot
+    end
+    ft = 0
+    r1 >= 0.65f0 && (ft = 1)
+    (r1 >= 0.65f0 && r2 >= 0.50f0) && (ft = 2)
+    (r1 >= 0.65f0 && r3 >= 0.25f0 && r2 < 0.50f0) && (ft = 3)
+    ba4 > 0f0 && (ft = 4)
+    (ft == 0 && r5 >= 0.65f0) && (ft = 5)
+    return ft
+end
+
+"""
+    _thin_rdsl!(s, act; pt_point=Int32(-1)) -> removed
+
+THINRDSL (cuts.f ICFLAG 16) — thin to a residual SILVAH relative density — and THINPT with SETPTHIN attribute 6
+(ICFLAG 15, ITHNPA 6) when `pt_point ≥ 0` (0 = every point, LPTALL). Faithful port of cuts.f:
+  • label 400 (:777-781): ISILFT = 0 (SILFTY) ⇒ OPDEL1, nothing cut; CSDI/CUTEF1/class/ICUT re-read from PRMS on
+    every point pass (CUTEF1 sees the OPCHPR ratchet of the previous pass);
+  • label 425 (:832-833 / :917-918): SDIC = RDCLS2 (IWHO 2, trial WK4); CSDI>0 and SDIC+CRADIF > CSDI ⇒
+    REMOVE = SDIC−CSDI, CUTEFF = min(REMOVE/SDIC,1), CUTEF1<CUTEFF ⇒ PRMS(2)=CUTEFF else ICUT>0 ⇒ CUTEFF=CUTEF1;
+    CSDI>0 not exceeded ⇒ REMOVE = 0 (CUTEFF left from the previous pass / label 125 `CUTEFF=PRMS(2)`);
+    CSDI ≤ 0 ⇒ REMOVE = SDIC, CUTEFF = 1;
+  • label 600 (:1002-1007): REMOVE ≤ 0 ⇒ OPDEL1, unless LPTALL with points still to go (that pass runs DO 1100);
+  • DO 1100 (:1143-1395) in IND2 order: the loop head cuts only while XLEFT > .0005 (:1181-1185); PREM = WK4·CUTEFF
+    (cap WK4, skip ≤ 0); CUT = PREM·TREERD (RDSLTR, ×(PI−NONSTK) for THINPT); XLEFT = REMOVE−(TOTCUT+CUT);
+    XMORE = REMOVE−TOTCUT (:1261-1266); XMORE > CUT ⇒ whole PREM; else label 955 (:1314-1362): PREM = (XMORE/CUT)·PREM
+    (cap WK4) then the iterative search — trial WK4 = ORGWK4−PREM, SDIC = RDCLS2, DIFF = SDIC−CSDI, PREM ∓ 0.2 until
+    |DIFF| ≤ 0.01, both directions tried, PREM ≤ 0 or PREM > ORGWK4 — and CUT = REMOVE−TOTCUT; label 1050
+    TOTCUT += CUT, WK4 −= PREM;
+  • the final DO 1700 removal pass (`_cuts_do1700!`) over the same IND2.
+"""
+function _thin_rdsl!(s::StandState, act::ScheduledActivity; pt_point::Int32 = Int32(-1))
+    t = s.trees; n = t.n
+    n == 0 && return _NO_REMOVAL                        # cuts.f:560-562 ITRN = 0 ⇒ OPDEL1
+    silvah_forest_type(s) == 0 && return _NO_REMOVAL    # cuts.f:777-781 (ISILFT from SILFTY, grincr.f:235)
+    target, prm2, ispcut_f, dbhlo, dbhhi, icut_f = act.params
+    ispcut = Int(round(ispcut_f))
+    icut   = Int(round(icut_f))
+    lspecl = icut == 0                                  # cuts.f:798-799
+    grps = s.control.sp_groups
+    thinpt = pt_point >= 0
+    pins = thinpt ? Float32(s.plot.points_inv) - Float32(s.plot.nonstockable) : 1f0   # PI − NONSTK
+    points = !thinpt ? (0:0) : pt_point == 0 ? (1:max(1, Int(s.plot.points_inv))) : (Int(pt_point):Int(pt_point))
+    lptall = thinpt && pt_point == 0
+    wk4 = Float32[t.tpa[i] for i in 1:n]
+    ord = _cut_ind2(s, icut)
+    cutef1 = prm2                                       # PRMS(2) (OPCHPR-ratcheted across point passes)
+    cuteff = prm2                                       # cuts.f:567 label 125 CUTEFF = PRMS(2)
+    for jp in points
+        csdi = max(0f0, target)                         # cuts.f:783-784
+        sdic = silvah_rdcls2(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps)
+        if csdi > 0f0
+            if (sdic + _cut_cradif(s, csdi)) > csdi
+                remove = sdic - csdi                    # cuts.f:880-883
+                cuteff = remove / sdic
+                cuteff > 1f0 && (cuteff = 1f0)
+                if cutef1 < cuteff                      # cuts.f:890-895
+                    cutef1 = max(0f0, cuteff)           # OPCHPR: PRMS(2) for the next point pass
+                elseif !lspecl
+                    cuteff = cutef1
+                end
+            else
+                remove = 0f0
+            end
+        else
+            remove = sdic; cuteff = 1f0                 # cuts.f:926-928
+        end
+        # cuts.f:1002-1007: REMOVE ≤ 0 ⇒ OPDEL1 → 1400 (no later point pass), unless LPTALL has points left.
+        (remove > 0f0 || (lptall && jp < Int(s.plot.points_inv))) || break
+        totcut = 0f0
+        xleft = 999999f0                                # cuts.f:1141
+        @inbounds for it in ord
+            xleft > 0.0005f0 || break                   # cuts.f:1181-1189 (XLEFT only changes on a cut record)
+            (jp > 0 && t.plot_id[it] != jp) && continue  # LINCL point test (cuts.f:1028)
+            _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue   # LNOCUT (cuts.f:1083-1096)
+            prem = wk4[it] * cuteff                     # cuts.f:1197-1201
+            prem > wk4[it] && (prem = wk4[it])
+            prem <= 0f0 && continue
+            cut = prem * silvah_treerd(s, t.species[it], t.dbh[it])   # cuts.f:1245-1247
+            thinpt && (cut = cut * pins)                # cuts.f:1248
+            xleft = remove - (totcut + cut)             # cuts.f:1251
+            xmore = remove - totcut                     # cuts.f:1259-1266 (ICFLAG 16 / ITHNPA 6)
+            if !(xmore > cut)                           # label 955 → the RDCLS2 search (cuts.f:1314-1362)
+                prem = (xmore / cut) * prem
+                prem > wk4[it] && (prem = wk4[it])
+                ipos = false; ineg = false; orgwk4 = wk4[it]
+                guard = 0
+                while !(ipos && ineg)
+                    wk4[it] = orgwk4 - prem
+                    sdic = silvah_rdcls2(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps)
+                    diff = sdic - csdi                  # cuts.f:1339
+                    abs(diff) > 0.01f0 || break
+                    if diff < 0f0
+                        prem -= 0.2f0; ineg = true
+                        prem <= 0f0 && break
+                    else
+                        prem += 0.2f0; ipos = true
+                        prem > orgwk4 && break
+                    end
+                    # FVS has no bound here; a NaN PREM (0/0 at a DBH<1 boundary record of a REMOVE=0 LPTALL pass)
+                    # would spin forever. Stop after far more steps than any finite search can take.
+                    (guard += 1) > 1_000_000 && break
+                end
+                wk4[it] = orgwk4                        # label 1048
+                cut = remove - totcut                   # cuts.f:1365
+                # DO 1100 books the FFE pools with this PREM (cuts.f:1381-1391); DO 1700 sees PROB−WK4 instead: book the
+                # part it will not — all of a PREM below its 0.00001 floor (cuts.f:1634), or the overshoot of a PREM past
+                # ORGWK4 (WK4 < 0 ⇒ DO 1700 removes exactly PROB).
+                if prem < 0.00001f0
+                    _rden_book_unapplied!(s, it, prem)
+                elseif prem > orgwk4
+                    _rden_book_unapplied!(s, it, prem - orgwk4)
+                end
+            end
+            totcut += cut                               # label 1050
+            wk4[it] -= prem
+        end
+    end
     return _cuts_do1700!(s, t, ord, wk4)
 end
 
@@ -1318,6 +1606,7 @@ end
 function _thin_pt!(s::StandState, act::ScheduledActivity, pt_point::Int32, ithnpa::Int32)
     (ithnpa == 1 || ithnpa == 2 || ithnpa == 4) && s.trees.n > 0 &&
         return _thin_pt_linear!(s, act, pt_point, ithnpa)
+    ithnpa == 6 && return _thin_rdsl!(s, act; pt_point = max(Int32(0), pt_point))   # SILVAH RD (cuts.f ITHNPA 6)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
     (ithnpa < 1 || ithnpa > 5) && return _NO_REMOVAL

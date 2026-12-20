@@ -117,6 +117,10 @@ rewrite.
 - [ ] **C4 — mortality + crown + small-tree/establishment.** net01 density columns.
 - [ ] **C5 — volume** (cubrds/nbolt/logs/gvrvol + ie/vols.f NE branch). net01 cuft/mcuft/scuft/bdft.
 - [ ] **C6 — NE-active shared branches** (THINRDSL/RDCLS2, FMEFF LS/NE/ON season+maple, fmsvol NE).
+  - [x] THINRDSL / RDCLS2 / RDSLTR / SILFTY (+ THINPT SETPTHIN attribute 6, BRDEN2/SILVAHFT event variables) —
+        `_thin_rdsl!` in cuts.jl; 40 cases bit-exact vs FVSne_up (test/unit/test_thinrdsl.jl, 2026-12-20).
+  - [ ] FMEFF LS/NE/ON season + maple.
+  - [ ] fmsvol NE snag-volume branch.
 - [ ] **C7 — NE FFE fire data** (`data/northeast/fire_*.csv` from fire/ne/* + fmneft).
 
 ## Data-extraction map — which CSV/column comes from which NE Fortran routine
@@ -143,7 +147,7 @@ VERBATIM from the loaded Fortran DATA values (dump → CSV; zero transcription r
 | FFE fuel models / bark / snag / moisture / decay | `fire/ne/*` (fmcfmd/fmbrkt/fmsfall/fmmois/fmvinit/fmcblk) | C7 |
 
 ## NE-active branches to un-gate in SHARED code (already-ported SN code, add the NE path)
-- `cuts!` — **THINRDSL** (RDCLS2 relative-density SDI-line thin); SN marks ⚪ N/A.
+- `cuts!` — **THINRDSL** (RDCLS2 SILVAH relative-density thin) — ✅ DONE (`_thin_rdsl!`, test_thinrdsl.jl).
 - `fire_effects.jl` (FMEFF) — the LS/NE/ON season + maple mortality adjustments SN skips.
 - volume dispatch (`ie/vols.f` lines 179/200/288/320/338/365/437) — NE total-vs-merch + Region-9 path.
 - `fmsvol.f:149` — NE snag-volume branch.

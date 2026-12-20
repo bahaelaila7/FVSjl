@@ -170,6 +170,11 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     name == "BBA"  ? stand_ba(ctx.state) / ctx.state.plot.gross_space :
     name == "BSDI" ? _event_bsdi(ctx.state) :                       # SDIBC (Reineke SDI, evtstv.f:116)
     name == "LOCCODE" ? Float32(stand_kodfor(ctx.state)) :          # evtstv.f TSTV1(60)=KODFOR (code 160, FVS 60c3adeb)
+    # SILVAH (NE only; 0 elsewhere): BRDEN2 = TSTV1(18) = RDCLS2(0,0.,999.,1,CRD,0)/GROSPC — the before-cut SILVAH
+    # relative density over PROB (evtstv.f:294-295, code 118); SILVAHFT = TSTV1(48) = ISILFT from SILFTY
+    # (evtstv.f:322, code 148). Both read the pre-thin stand, as FVS's phase-1 load does.
+    name == "BRDEN2" ? silvah_rdcls2(ctx.state, ctx.state.trees.tpa, 0, 0f0, 999f0) / ctx.state.plot.gross_space :
+    name == "SILVAHFT" ? Float32(silvah_forest_type(ctx.state)) :
     # SSTAGE structural-stage event vars (evtstv.f:203-229; need STRCLASS on). The conditions
     # evaluate pre-thin, so the before/after-thin pairs read the same current stand here.
     (name == "BSCLASS" || name == "ASCLASS") ? Float32(structure_class(ctx.state).class) :

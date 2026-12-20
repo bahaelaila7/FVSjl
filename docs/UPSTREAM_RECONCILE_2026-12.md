@@ -158,7 +158,7 @@ So the change is inert for FVS's MAT calls. One limit: this stand has no board f
 | ON potential fire: `metric/fire/vbase/fmpofl.f:154-161` and `fmcfmd2.f:654-661` leave 'ON' out of FMCFMD; only `canada/fire/bc/fmburn.f:396-404` selects ON fuel models | `fire/fmpofl.jl` re-selected models every year | da8e476c | the tables are new in 5315d09e: ON 720 PotFire_East_Metric cells → 0 |
 | ON potential fire with FUELMODL in force (`fmcfmd2.f:85` LUSRFM return) or FIRECALC 1/2 (`fmcfmd2.f:528,662`): models are selected as in every variant | the da8e476c ON rule applied to these too | 34776a0b | kwcov_on re-goldened with FVSon_up: 139/150 → 150/150 |
 | `metric/fire/base/fmin.f:2009` CANCALC field 2 `CANMHT = ARRAY(2)*MtoFT` | `keyword_dispatch.jl` read metres as feet for BC/ON | 34776a0b | kwcov_on `ffe_cancalc` Canopy_Ht/Canopy_Density now exact |
-| FVSjl THINRDEN proportional cut TPA is a few ulp off FVS (identical in the old and new oracles) | — | **OPEN** (not an upstream change; see "Open items") | SN scenario `s25_thinrden` 2015: SCuFt/BdFt 2471/12168 vs FVSsn_up 2472/12169. It matched the old .sum, and the R8 TRIM change moved the sum across a rounding boundary |
+| FVSjl THINRDEN proportional cut TPA is a few ulp off FVS (identical in the old and new oracles) | — | **CLOSED 2026-12-20** (`rden-fix`: cuts.f DO 1100 boundary record) | SN scenario `s25_thinrden` 2015: SCuFt/BdFt 2471/12168 vs FVSsn_up 2472/12169. It matched the old .sum, and the R8 TRIM change moved the sum across a rounding boundary |
 
 ## Tiered vs new oracles
 
@@ -387,3 +387,10 @@ guarded build 490). The previous eastern sweep oracles predate that recompile, w
 `htdbh.f` guard `MIN(H-4.5,0.9999*P2)` likewise clamped heights in [0.9999·P2, P2) where upstream is finite, and jl had
 copied it. Both now fire only at the upstream crash point; sn/ne/cs/ls/cr rebuilt, their tiered goldens regenerate
 byte-identically, and the corrected FVSls_up reproduces `east_sweep/ls_18655882010661`, which the guarded build could not.
+
+## Update 2026-12-20 (evening)
+
+`s25_thinrden` is closed: the drift was FVSjl's THINRDEN cut loop, not ulp noise. FVSjl skipped the cuts.f DO 1100 label-955
+boundary record (PREM rescaled by XMORE/CUT, then the iterative RDCLS search) and summed RDCLS out of IND1 order with Julia
+`^` instead of powf. Fixed on `rden-fix` (merged through integ-1220b); test_thinrden_boundary covers through/below/above/eff 0.5/
+DBH-window cases against FVSsn_up.

@@ -1,0 +1,12 @@
+# READCORD (initre.f opt 54) on FIA stands: goldens = live upstream-1220 oracles, every species COR2 = 1+0.05*((i mod 5)-2)
+# (NC: DF .8 / TO 1.2 / RW 1.3). DB = the stand rows only (subset of /workspace/fia_restore/FIADB_FVS.db or tiered/<v>/stands.db).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+[oracle_sha256]
+nc = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+wc = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
+ca = "f38e6ecaae9075f6e45e2ee319f720591ef1c66346b712c50f2fb76ffa273cf7"
+ec = "733e414170bf20cae05a17edd7191dde70e287cd5e8966379ce4f0073d878a02"
+pn = "a9bccbdd14cc7d6c74af48fa3a5aa45c474691b8ebfc22d11f2d6121bc738b8a"
+so = "c643e22114bc347907e904182a1b3d06d30fa110cfaf554fdb14349d95570853"
+oc = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+op = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"

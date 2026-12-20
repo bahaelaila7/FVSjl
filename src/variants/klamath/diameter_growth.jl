@@ -120,6 +120,9 @@ function nc_dgcons!(s::StandState)
                     NC_DGSLSQ[sp] * slope * slope +
                     NC_DGSITE[sp] * flog(si3)
         end
+        # nc/dgf.f:504-510: READCORD/REUSCORD (LDCOR2) add LN(COR2) to DGCON — except RW, which applies LOG(COR2) in DGF.
+        ctl = s.control
+        (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0 && sp != 12) && (dgcon += flog(ctl.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
         # Encode NC's real bark (nc/bratio.f) into the shared linear cache (bark_a+bark_b·D)/D, which the
         # shared DDS→increment realization (dbh += dg/bark) AND the calibration term (2·bark·wk3) use. Was a
@@ -166,6 +169,9 @@ function dgf!(s::StandState, ::Klamath)
     alba = ba > 0f0 ? flog(ba) : 0f0
     slope = p.slope; asp = p.aspect
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 7) && (ifor = 1)
+    # nc/dgf.f:274-294: SDICAL(IWHO=2) loads XMAXPT, then per-point SDICLS (all species, DBH 0-500, IWHO=1) loads ZRD —
+    # the point Zeide SDI behind the redwood PRD (dgf.f:358-362). The shared point_zeide! (same as wc/pn dgf, nc/crown).
+    _xmaxpt, _zrd, _ = point_zeide!(s)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -182,10 +188,13 @@ function dgf!(s::StandState, ::Klamath)
         cor = c.dg_cor[sp]                             # COR additive calib (0 baseline)
         if sp == 12                                    # REDWOOD
             si = p.sp_site_index[sp]
-            prd = 0f0                                   # PRD point-Zeide (TODO precompute; 0 baseline)
+            # nc/dgf.f:358-362 PRD = ZRD(ITRE)/XMAXPT(ITRE) (0 when XMAXPT ≤ 0). Was a 0 placeholder ⇒ the −0.42078·PRD DGLT
+            # term dropped ⇒ RW DG high from cycle 1 on every NC redwood FIA stand (112/112 of the first 1000 NC sweep stands).
+            prd = (1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0) ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0
             conspp = c.dg_const[sp]
             brat = nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
-            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor   # + LN(COR2)=0 baseline
+            # nc/dgf.f:395 DDS = DDS + COR(ISPC) + LOG(COR2(ISPC))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(s, sp))
             dds = flog(fexp(dds) / 2f0)                    # redwood: TDDS/2 (nc/dgf.f:393-394)
         elseif sp == 2 || sp == 6 || sp == 9           # SP/IC/RF (set-2)
             conspp = c.dg_const[sp] + cor + NC_DGCCFA[sp] * alrd + NC_DGBA[sp] * alba
