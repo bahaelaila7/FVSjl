@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-20 (master = integ-1220: upstream FVS 5fa2d247 + NVEL 3d9780d reconciled, every oracle golden re-blessed from the new `FVS{v}_up` builds, FIA harness on the restored FIA DB, fractional DG_MEASURE fix; measured on the merged tip `f52c1bb7`: tiered ALL 0 cells of 12,470,566, full `Pkg.test()` 142,084 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Open beyond the tiered bar: eastern FIA full-population sweep restarted from 0 on the new oracles and the restored FIA data (FVS-prep 3.0.1), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), s25_thinrden 1-unit drift (OPEN), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 evening (master = integ-1220b: THINRDEN boundary record, THINRDSL/THINPT-6 port, NC redwood PRD + READCORD in 8 western variants, eastern print_boundary fixes; measured on the merged tip `1b3e4a91`: tiered ALL 0 cells, full `Pkg.test()` 142,594 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL (now ported) and THINMIST (live wherever dwarf mistletoe runs; being ported), with CWEQN, SPCODES, PTGROUP, ALSOTRY and DEFECT still to audit, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,11 +58,20 @@ stricter than.
 
 ## Pending integration
 
-None. Last integration: `integ-1220` (2026-12-20) = `upstream-port` (upstream FVS/NVEL reconcile, 70 hunks classified in
-[UPSTREAM_RECONCILE_2026-12.md](UPSTREAM_RECONCILE_2026-12.md); every test golden and hard-coded oracle value re-blessed
-from `/workspace/.fvsup/oracles/FVS{v}_up`, each re-measured case first reproduced by the old-source control build) +
-`fia-db-1220` (FIA harness reads `/workspace/fia_restore/FIADB_FVS.db` read-only; eastern oracles → `FVS{v}_up`) +
-`fint-frac` (autcor.f:21 `NOLD = INT(OLDFNT)` truncates a fractional DG_MEASURE).
+Branches verified and awaiting the next integration round: `nc-crown` (nc/crown.f:202-203 Weibull B≥3 / C≥2 floors; NC dense
+stands) and `pb-followup` (dense.f history-9 backdated-DBH zeroing; Float32 ALOG/EXP → glibc logf/expf in CR/UT/BC-V2/EM/IE/SN
+calibration and correction paths). In progress: THIN* field-4 species decode + THINMIST port.
+
+Last integration: `integ-1220b` (2026-12-20 evening) =
+- `rden-fix` — THINRDEN faithful cuts.f DO 1100 boundary record (label 955 iterative RDCLS), RDCLS IND1 order + powf, EFF default
+  (initre.f opt 124); closes `s25_thinrden`; test_thinrden_boundary (5 live cases; master 10/40 fail).
+- `thinrdsl` — THINRDSL + THINPT SETPTHIN attribute 6 (sdical.f RDCLS2/RDSLTR/SILFTY), SPGROUP names in species fields, SETPTHIN
+  inventory point ids (POINTREF), BRDEN2/SILVAHFT; test_thinrdsl (40 live FVSne_up cases; 31 wrong before).
+- `nc-redwood` — NC redwood PRD = ZRD/XMAXPT (was a 0 placeholder), NC/OP calibration on current DBH, `cor2_of` reading the READCORD
+  terms, the DGCONS `ALOG(COR2)` tail in CA/EC/OC/OP/PN/SO/WC, OP red alder COR2; west_sweep fixtures + test_readcord_west
+  (64 checks vs live; master fails 34).
+- `pb-dig` — all 66 eastern-sweep print_boundary residuals bit-exact: R8/R9 log-top Float32 association, CCF `0.001803*TEMCW**2`,
+  CS REGCAL backdated PCT, CORNEW SNP division, glibc expf CON.
 
 ## Phase 4 — eastern FIA full-population re-sweep
 
@@ -114,6 +123,7 @@ KT volume setup.
 | `154edcfb` | 12-20 | integ-1109a: west-tail-4 (24/24 at 0, allowlist empty) + eastern FIA dig round 2 | 142,015 / 0 / 0 / 7 |
 | integ-1220 | 12-20 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile, all goldens re-blessed from `FVS{v}_up`; FIA harness on the restored DB; fractional DG_MEASURE (autcor.f:21) | 142,084 / 0 / 0 / 7 (25 SN tolerance-branch cases + s3_density now strict) |
 | oracle-guards | 12-20 | private-oracle crash guards narrowed to upstream's exact crash point (varmrt TEMSUM .EQ. 0, htdbh H-4.5 >= P2; FVS upstream-1220 9f4c056d, sn/ne/cs/ls/cr rebuilt, tiered goldens byte-identical); jl htdbh inverse no longer clamps the non-crash band; CS TEMSUM<0 fixture | 142,097 / 0 / 0 / 7 |
+| (integ-1220b) | 12-20 | THINRDEN/THINRDSL, NC redwood + READCORD, eastern print_boundary | 142,594 / 0 / 0 / 7 |
 
 ## Oracles
 

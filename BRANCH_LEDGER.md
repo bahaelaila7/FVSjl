@@ -329,7 +329,11 @@ Done on master `b9365a10`:
 | `upstream-port` | e83e2686 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile; goldens re-blessed from `FVS{v}_up` | merged through integ-1220 — delete |
 | `fia-db-1220` | cbab5348 | FIA harness on `/workspace/fia_restore/FIADB_FVS.db` (read-only ATTACH), eastern oracles → `FVS{v}_up` | merged through integ-1220 — delete |
 | `fint-frac` | faebd316 | AUTCOR NOLD truncation (autcor.f:21) + LS fixture | merged through integ-1220 — delete |
-| `integ-1220` | (this merge) | the three above | merged to master — delete |
+| `integ-1220` | a48cd034 (merge) | the three above | merged to master — delete |
+| `rden-fix`, `thinrdsl`, `nc-redwood`, `pb-dig` | 0ac24a6c, 398a6627, 34ecfe16, fade4bdf | THINRDEN boundary record; THINRDSL/THINPT-6; NC redwood + READCORD; eastern print_boundary fixes | merged through integ-1220b — delete |
+| `integ-1220b` | (this merge) | the four above | merged to master — delete |
+| `nc-crown`, `pb-followup` | 99cd6294, 477ac111 | NC crown Weibull floors; history-9 + glibc logf/expf | verified, next integration — KEEP |
+| `thin-species` | (in progress) | THIN* field-4 species decode + THINMIST | subagent working — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

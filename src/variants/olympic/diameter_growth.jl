@@ -259,6 +259,7 @@ function op_dgcons!(s::StandState)
         c.dg_const[ispc] = op_dgcon(ispc, ifor, elev, slope, asp, si)
         c.atten[ispc] = ispc <= 20 ? OP_DG_OBSERV[ispc] : 0f0
     end
+    apply_ldcor2_dgcon!(s, (17,))   # op/dgf.f:556-562: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 
@@ -288,12 +289,12 @@ function dgf!(s::StandState, ::Olympic)
         if OP_DG_MAPSPC[ispc] == 13
             # op/dgf.f:398-410 RED ALDER (JSPC 13): DIAGR = CONST−0.166496·D+0.004618·D² (CONST=3.250531−0.003029·BA),
             # linear to 0 from D=18 to 28, ≥0.1; DDS=ALOG(DIAGR·(2·D·BARK+DIAGR))+ALOG(COR2)+COR with BARK=BRATIO(22,D)
-            # — DGCON is not used — then the shared label-5 halving. COR2=1 (no READCORD) ⇒ ALOG(COR2)=0.
+            # — DGCON is not used — then the shared label-5 halving. COR2 is the READCORD term (1 by default; op/dgf.f:411).
             bark = op_bratio(22, d)
             cnst = 3.250531f0 - 0.003029f0*ba
             diagr = d <= 18f0 ? cnst - 0.166496f0*d + 0.004618f0*d*d : cnst - (cnst/10f0)*(d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
-            wk2[i] = op_dgf_finish(flog(diagr*(2f0*d*bark + diagr)) + flog(1f0) + cor)
+            wk2[i] = op_dgf_finish(flog(diagr*(2f0*d*bark + diagr)) + flog(cor2_of(s, ispc)) + cor)
             continue
         end
         pt_i = Int(t.plot_id[i])
@@ -311,7 +312,7 @@ function dgf!(s::StandState, ::Olympic)
             ptba = (1 <= pt_i <= length(dens.point_ba)) ? dens.point_ba[pt_i] : ba
             pbal = ptba * pctfrac; pbal < 0f0 && (pbal = bal)
             dds = rw_dglt_lndds(c.dg_const[ispc], d, pbal, prd, cr, p.slope, fcos(p.aspect), op_bratio(ispc, d)) +
-                  cor + flog(cor2_of(c, ispc))
+                  cor + flog(cor2_of(s, ispc))
             wk2[i] = op_dgf_finish(dds)
             continue
         end

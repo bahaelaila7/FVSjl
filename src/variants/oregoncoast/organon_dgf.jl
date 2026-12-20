@@ -110,6 +110,7 @@ function oc_dgcons!(s::StandState)
         c.atten[sp] = OC_DGF_OBSERV[jspc]
         c.bark_a[sp] = 0f0; c.bark_b[sp] = 0f0   # OC uses oc_bratio directly (not the linear a+b·d)
     end
+    apply_ldcor2_dgcon!(s, (23, 50))   # oc/dgf.f:471-477: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 

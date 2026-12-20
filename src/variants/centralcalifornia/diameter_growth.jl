@@ -99,6 +99,7 @@ function ca_dgcons!(s::StandState)
     @inbounds for isp in 1:length(CA_MAPSPC)
         c.atten[isp] = CA_OBSERV[CA_MAPSPC[isp]]
     end
+    apply_ldcor2_dgcon!(s, (23, 50))   # ca/dgf.f:468-474: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 
@@ -126,7 +127,7 @@ function dgf!(s::StandState, ::CentralCalifornia)
             pbal < 0f0 && (pbal = bal)
             prd = prdf(pt_i)                                        # ca/dgf.f:339-344 PRD = ZRD(ITRE)/XMAXPT(ITRE)
             brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], Int(sd[:bark_imap][isp]), d)
-            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, brat) + cor + flog(cor2_of(c, isp))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, brat) + cor + flog(cor2_of(s, isp))
         else                                                        # STANDARD Wykoff ln(DDS)
             conspp = c.dg_const[isp] + cor
             dds = conspp + CA_DGLD[jspc] * flog(d) +

@@ -826,7 +826,27 @@ const _THIN_ICFLAG = Dict("THINBTA" => Int32(3), "THINATA" => Int32(4),
                           "THINPRSC" => Int32(7), "THINDBH" => Int32(8),
                           "THINSDI" => Int32(10), "THINHT" => Int32(12),
                           "THINRDEN" => Int32(14), "THINAUTO" => Int32(1),
-                          "THINCC" => Int32(11))
+                          "THINCC" => Int32(11), "THINRDSL" => Int32(16))
+
+# THINRDSL (initre.f option 136, :13600-13650) and THINPT (option 129, :12900-12950) — the THINRDEN option-124 field
+# layout: PRMS(1) residual (required), PRMS(2) = EFF unless field 3 is given, PRMS(3) = SPDECD(4) species (alpha, FIA,
+# numeric index or −group), PRMS(4) DBH low (blank 0), PRMS(5) DBH high (blank 999; ≤ PRMS(4) ⇒ ERRGRO 4, keyword
+# ignored), PRMS(6) ICUT (blank 0), and PRMS(2) zeroed for a throughout thin. THINRDSL is NE-only (VARACD ≠ 'NE' ⇒
+# "NOT VALID FOR THIS VARIANT. KEYWORD IGNORED.", initre.f:13612-13618). Returns `nothing` for an ignored record.
+function _thin_rdsl_pt_params(s::StandState, rec::KeywordRecord, icflag::Int32)
+    v = rec.values; pr = rec.present
+    icflag == Int32(16) && !(s.variant isa Northeast) && return nothing
+    pr[2] || return nothing                                           # required residual missing (ERRGRO 4)
+    p1 = Float32(v[2])
+    p2 = pr[3] ? Float32(v[3]) : s.control.cut_eff
+    p3 = Float32(species_selector(s, length(rec.fields) >= 4 ? rec.fields[4] : ""))
+    p4 = pr[5] ? Float32(v[5]) : 0f0
+    p5 = pr[6] ? Float32(v[6]) : 999f0
+    p5 <= p4 && return nothing
+    p6 = pr[7] ? Float32(v[7]) : 0f0
+    (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
+    return (p1, p2, p3, p4, p5, p6)
+end
 
 # Parse a THIN* activity: field 1 = calendar year, fields 2-7 = the 6 method params.
 # Stores a ScheduledActivity for `cuts!` to apply on the matching cycle.
@@ -835,6 +855,11 @@ function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
     # Blank date field defaults to cycle 1 (IDT=1, initre.f:1189) — a cycle number, not a
     # year. cuts! interprets dates < 1000 as cycle numbers (FVS cycle = FVSjl cycle + 1).
     yr = rec.present[1] ? nint(v[1]) : Int32(1)
+    if icflag == Int32(16) || icflag == Int32(15)
+        p = _thin_rdsl_pt_params(s, rec, icflag)
+        p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
+        return
+    end
     # THINDBH (icflag 8) / THINHT (12) carry a SPECIES field at position 5 (FVS SPDECD(5,...),
     # initre.f:1212) — the cut is restricted to that species. It may be an ALPHA code (e.g. "AS"),
     # so decode it via species_selector (0=all, >0 species index, <0 SPGROUP group) into param 4;
@@ -845,6 +870,14 @@ function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
     params = ntuple(i -> (sp_thin && i == 4) ?
                     Float32(species_selector(s, length(rec.fields) >= 5 ? rec.fields[5] : "")) :
                     Float32(v[i + 1]), 6)
+    if icflag == Int32(14)
+        # THINRDEN (initre.f option 124, :12410ff): PRMS(2) = EFF (the CUTEFF default in force when the keyword is read)
+        # unless field 3 is given; PRMS(2) is forced to 0 for a throughout thin (PRMS(6)=0). cuts.f then uses PRMS(2) as
+        # CUTEF1 (cuts.f:785, :890-895). A blank field 3 read as 0 instead of EFF changed CUTEFF for ICUT>0.
+        e = rec.present[3] ? Float32(v[3]) : s.control.cut_eff
+        (params[6] == 0f0 && e > 0f0) && (e = 0f0)
+        params = Base.setindex(params, e, 2)
+    end
     push!(s.control.schedule, ScheduledActivity(yr, icflag, params))
     return
 end
@@ -872,6 +905,11 @@ function species_selector(s::StandState, spfield::AbstractString)::Int
         isp == 0 && return 0                        # ALL
         return isp <= nspecies(s.variant) ? isp : 0 # positive = species index (SPDECD); > MAXSP ⇒ ignore
     end
+    # SGDECD (sgdecd.f, called first by SPDECD): an alpha field equal to an SPGROUP name (NAMGRP, upper-cased and
+    # left-justified) is that group, ISP = −index — before any species-code match. jl stored the names but never
+    # looked them up, so a group named in a species field fell through to resolve_species (an unrelated species).
+    gk = findfirst(==(uppercase(String(f))), s.control.sp_group_names)
+    gk === nothing || return -gk
     idx, _ = resolve_species(f, s.variant, s.species, s.coef)
     return idx > 0 ? idx : 0
 end
@@ -3159,7 +3197,10 @@ function kw_if!(s::StandState, kr::KeywordReader)
         kw = strip(rec.name); isempty(kw) && continue
         uppercase(kw) == "ENDIF" && break
         v = rec.values
-        if haskey(_THIN_ICFLAG, kw)
+        if kw == "THINRDSL"                       # same option-136 parse inside IF/THEN (initre.f via OPMODE)
+            p = _thin_rdsl_pt_params(s, rec, Int32(16))
+            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), Int32(16), p))
+        elseif haskey(_THIN_ICFLAG, kw)
             push!(acts, ScheduledActivity(nint(v[1]), _THIN_ICFLAG[kw],
                                           ntuple(i -> Float32(v[i + 1]), 6)))
         elseif kw == "SPECPREF"
@@ -3328,6 +3369,11 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
                                                                 # no-op so the keyword doesn't fall through silently
         elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
+        elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
+            if rec.present[1]
+                ip = unsafe_trunc(Int32, Float32(rec.values[1]) + 0.5f0)
+                s.control.ithnpi = (ip < 0 || ip > 2) ? Int32(1) : ip
+            end
         elseif kw == "THINPT";   kw_thin!(s, rec, Int32(15))    # point thin (residual + class + dir)
         elseif kw == "BAIMULT";  kw_mult!(s, rec, :bai)   # diameter-growth (BA-increment) multiplier
         elseif kw == "HTGMULT";  kw_mult!(s, rec, :htg)   # height-growth multiplier

@@ -142,6 +142,7 @@ function wc_dgcons!(s::StandState)
     @inbounds for isp in 1:39
         c.atten[isp] = isp in WC_MAPSPC ? WC_OBSERV[isp] : 0f0
     end
+    apply_ldcor2_dgcon!(s, (17,))   # wc/dgf.f:534-540: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
 
@@ -169,13 +170,13 @@ function dgf!(s::StandState, ::WestCascades)
             diagr = d <= 18f0 ? const0 - 0.166496f0 * d + 0.004618f0 * d * d :
                                 const0 - (const0 / 10f0) * (d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
-            dds = flog(diagr * (2f0 * d * brat + diagr)) + flog(cor2_of(c, isp)) + cor
+            dds = flog(diagr * (2f0 * d * brat + diagr)) + flog(cor2_of(s, isp)) + cor
         elseif isp == 17                               # REDWOOD (wc/dgf.f DGLT exp eq)
             conspp = c.dg_const[isp]                    # RW: COR applied AFTER, not in CONSPP
             pbal = ptba * pctfrac; pbal < 0f0 && (pbal = bal)
             prd = (1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0) ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0   # dgf.f PRD=ZRD/XMAXPT (point)
             et = Int(sd[:bark_imap][isp]); brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], et, d)
-            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(c, isp))
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(s, isp))
         else                                           # DEFAULT — validated bit-exact vs live
             conspp = c.dg_const[isp] + cor
             relht = avh > 0f0 ? min(t.height[i] / avh, 1.5f0) : 0f0
@@ -192,4 +193,20 @@ function dgf!(s::StandState, ::WestCascades)
 end
 
 # COR2 (READCORD/REUSCORD multiplicative calib; 1.0 baseline unless a WC keyfile sets it).
-@inline cor2_of(c, isp::Int) = (isdefined(c, :dg_cor2) && length(c.dg_cor2) >= isp) ? c.dg_cor2[isp] : 1f0
+# COR2(ISPC) — the READCORD/REUSCORD large-tree DG correction (1.0 from BLKDATA), applied as LOG(COR2) in every
+# western dgf.f DDS. It lives in Control (dg_cor2); this helper used to probe `s.calib` for the field, never found it,
+# and returned 1 ⇒ READCORD/REUSCORD were silently inert in EC/PN/SO/WC/WS/CA/OP/NC.
+@inline cor2_of(s::StandState, isp::Integer) = s.control.dg_cor2[isp]
+
+# DGCONS tail shared by the western dgf.f files (ca/ec/oc/op/pn/so/wc dgf.f, same text): IF (LDCOR2 .AND. COR2(ISPC) .GT. 0.)
+# DGCON(ISPC) = DGCON(ISPC) + ALOG(COR2(ISPC)), except the species whose DDS is not built on DGCON (RW/GS: they take LOG(COR2)
+# inside DGF instead) — `skip`. Was missing in these 7 variants ⇒ READCORD/REUSCORD inert for every default-equation species.
+function apply_ldcor2_dgcon!(s::StandState, skip::Tuple = ())
+    ctl = s.control; ctl.dg_cor2_on || return s
+    c = s.calib
+    @inbounds for isp in 1:nspecies(s.variant)
+        (isp in skip || !(ctl.dg_cor2[isp] > 0f0)) && continue
+        c.dg_const[isp] += flog(ctl.dg_cor2[isp])
+    end
+    return s
+end

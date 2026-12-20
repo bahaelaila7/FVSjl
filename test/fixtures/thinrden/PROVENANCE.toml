@@ -1,0 +1,8 @@
+# THINRDEN (ICFLAG 14) cuts.f DO 1100 boundary-record regression fixtures. Stand = SN keyword-coverage scenario s25
+# (test/keyword_coverage/scenarios/ft_s25_thinrden), THINRDEN 2005 varied over ICUT/CUTEF1/DBH class.
+# Goldens: *.live.sum = live FVSsn_up output (through.live.sum = the s25_thinrden.sum golden re-blessed 2026-12-20).
+oracle = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-20"
+cases = { through = "RD 55, throughout (ICUT 0) — the s25_thinrden scenario", below = "RD 55, ICUT 1, blank eff (= EFF 1.0)", above = "RD 55, ICUT 2, blank eff", below5 = "RD 45, ICUT 1, eff 0.5", thr10 = "RD 45, throughout, DBH 4-12" }
