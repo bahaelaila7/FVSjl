@@ -1,0 +1,64 @@
+# THINMIST (cuts.f ICFLAG 13, label 450, initre.f option 122) + MISTPREF (mistoe/misin.f option 4 → miscpf.f; cuts.f:1080)
+# regression fixtures.
+# Stands: synthetic 30-record DF/PP/LP stand over 3 points with dwarf-mistletoe damage codes 31/32/33 and DMR 0-6
+# (syn.tre; NE/CS re-speciated WP/RS/SM, SN LP/SA/WO), ie_tm_* (except _bad/_mistoff) with NOAUTOES; ie_db_* = the tiered
+# IE FIA stand 11855985010690 with MISTOE + `MISTPINF 1 0 1.0 3.0` read from test/fixtures/tiered/ie/stands.db (copied
+# in by the test) — ie_db_tm is the coordinator's repro (`THINMIST 2.0 0.0 0.0 999.0 1.0`: live removes 46 TPA in 2016,
+# jl used to remove 0).
+# Variants that act: IE / UT / WC (link mistoe/misget.f). Inert: NE / SN / CS link base/exmist.f, whose MISGET returns
+# IDMR = 0 (every record LNOCUT) — confirmed live: no removal although the trees carry mistletoe damage codes and jl
+# loads them into `dmr`.
+# NOT in the strict set (measured, pre-existing, not THINMIST-specific):
+#  * IE with AUTOES: after ANY thin of this stand (THINBTA / THINDBH too) the post-harvest establishment diverges from
+#    the cycle after the cut (e.g. THINBTA 150: 2020 TPA 340 vs jl 339); every THINMIST cut row is exact, and the same
+#    keys with NOAUTOES are bit-exact through 2030.
+#  * CR / EM: the no-thin control already differs (CR BdFt ±2 at 2000, EM MCuFt/BdFt from 2010); the CR THINMIST cut
+#    rows remove exactly live's TPA / BA / CuFt.
+# Goldens: *.live.sum = live FVS<v>_up output of the same key (+ .tre / stands.db), generated 2026-12-20.
+oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
+oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
+oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"
+oracle_ut_sha256 = "decafd3d1d32d41c993288589cb3ae118f5ac8c66864fa266e5413bc8cd3a215"
+oracle_wc = "/workspace/.fvsup/oracles/FVSwc_up"
+oracle_wc_sha256 = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
+oracle_ne = "/workspace/.fvsup/oracles/FVSne_up"
+oracle_ne_sha256 = "ad049b7826ab102da8ffe9a68675505ad2a7640d013d78593b2b65dc38df57e2"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_cs = "/workspace/.fvsup/oracles/FVScs_up"
+oracle_cs_sha256 = "bcab6ec4cf9e4ae054104f61d2e16ff4cedaed78cc72e5f76536ba8ec52c1c4c"
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-20"
+
+[cases]
+ie_db_tm      = "repro: tiered IE 11855985010690 + MISTOE/MISTPINF + THINMIST 2 IDMCUT 0 DBH 0-999 eff 1.0 (live 46 TPA in 2016)"
+ie_db_none    = "same stand, THINMIST without MISTOE/MISTPINF (no damage codes ⇒ IDMR 0 everywhere ⇒ nothing cut)"
+ie_tm_all     = "THINMIST 2000, all fields blank: every infected record (IDMR > 0) removed (EFF 1.0)"
+ie_tm_c3      = "IDMCUT 3: only DMR-3 records"
+ie_tm_c9      = "IDMCUT 9 > 6 ⇒ 0 at parse (all infected)"
+ie_tm_dbh     = "IDMCUT 0, DBH window 8-16"
+ie_tm_eff     = "IDMCUT 5, efficiency 0.5"
+ie_tm_hilo    = "DBH low 10, high blank (999)"
+ie_tm_ffe     = "IDMCUT 0 eff 0.8 + FFE SIMFIRE 2010 (FFE booking of the THINMIST removal)"
+ie_tm_if      = "IF CYCLE EQ 2 THEN THINMIST 0 4.0 ENDIF (event-monitor parse path)"
+ie_tm_two     = "THINMIST IDMCUT 6 and THINBTA 100 in the same cycle (shared DO 1700 sequencing)"
+ie_tm_bad     = "DBH 10 .. 5 (high ≤ low) ⇒ ERRGRO 4, keyword ignored"
+ie_tm_mistoff = "MISTOE / MISTOFF / END: MISFLG false ⇒ MISDAM loads no DMR ⇒ nothing cut"
+ut_tm_all     = "UT, all infected"
+ut_tm_c3      = "UT, IDMCUT 3"
+ut_tm_dbh     = "UT, DBH 8-16"
+ut_tm_eff     = "UT, IDMCUT 5 eff 0.5"
+wc_tm_all     = "WC, all infected"
+wc_tm_c3      = "WC, IDMCUT 3"
+wc_tm_dbh     = "WC, DBH 8-16"
+wc_tm_eff     = "WC, IDMCUT 5 eff 0.5"
+ne_tm_all     = "NE (exmist.f): THINMIST on a stand with mistletoe damage codes ⇒ inert"
+ne_tm_mis     = "NE with a MISTOE / MISTPINF / END block ⇒ still inert"
+sn_tm_all     = "SN (exmist.f) ⇒ inert"
+cs_tm_mis     = "CS (exmist.f) with MISTOE / MISTPINF ⇒ inert"
+ie_pref_df    = "MISTOE / MISTPREF 1990 DF + prefs 0 0 10 20 30 40 / END, THINBTA 150 in 2000 (NOAUTOES): infected DF ranked first"
+ie_pref_all   = "MISTPREF 1990 species 0 (all), prefs 5..30, THINATA 200"
+ie_pref_ctl   = "the ie_pref_df THINBTA without MISTPREF (control: live removes 328 vs 864 CuFt)"
+ut_pref_pp    = "UT MISTPREF 2000 PP 50×6, THINBBA 60"
+wc_pref_all   = "WC MISTPREF 1990 (blank species = all) 1..6, THINBTA 150"
+ne_pref       = "NE (exmist.f MISCPF/MISGET stubs): MISTOE / MISTPREF WP / END + THINBTA ⇒ no preference effect"

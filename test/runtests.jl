@@ -83,6 +83,8 @@ using FVSjl
     include("unit/test_htdbh_inverse_band.jl")   # Curtis-Arney HT→DBH inverse: clamp only where upstream htdbh.f crashes (H-4.5 >= P2)
     include("unit/test_thinrden_boundary.jl")   # THINRDEN cuts.f DO 1100 boundary record (label 955 iterative RDCLS) + IND1/powf RDCLS + EFF default, vs live FVSsn_up
     include("unit/test_thinrdsl.jl")            # THINRDSL (ICFLAG 16) + THINPT attribute 6 SILVAH RD thin (sdical.f RDCLS2/RDSLTR/SILFTY), SETPTHIN point map, BRDEN2/SILVAHFT, vs live FVSne_up
+    include("unit/test_thin_species.jl")        # THIN* species field = SPDECD (alpha / index / SPGROUP / rejected), initre.f defaults + rejections, SPECPREF/SPLEAVE/SPGROUP decode, STAGE-SDI THINSDI loop — NE/SN/IE vs live
+    include("unit/test_thinmist.jl")            # THINMIST (cuts.f ICFLAG 13 label 450, MISGET DMR) + MISTPREF (miscpf.f PRFMIS cut priority) — IE/UT/WC acting, NE/SN/CS inert, vs live
     include("unit/test_dense_morts_ncut.jl") # NC/UT morts.f T>35000 clamp + no early IPASS exit on a background pass: synthetic dense stand vs live FVSnc_g16/FVSut_g16
     include("unit/test_ca_so_forkod_crash.jl") # CA/SO forest-index-overflow SIGSEGV: ca/so forkod.f "FOREST MAPPING CORRECTION" (CA 518→IFOR5, SO 514→4/702→8) remaps IFOR into the 1..10 array range; + SO WB(16) small-tree t.plot_id/point_ccf field fix. 3 previously-crashing FIA stands run end-to-end
     include("unit/test_forkod_default.jl")     # forkod.f KODFOR→IFOR vs a 346-code table extracted from the Fortran: not-found keeps grinit IFOR (was forced 1), CA/OC/SO BIA reservation codes

@@ -826,28 +826,112 @@ const _THIN_ICFLAG = Dict("THINBTA" => Int32(3), "THINATA" => Int32(4),
                           "THINPRSC" => Int32(7), "THINDBH" => Int32(8),
                           "THINSDI" => Int32(10), "THINHT" => Int32(12),
                           "THINRDEN" => Int32(14), "THINAUTO" => Int32(1),
-                          "THINCC" => Int32(11), "THINRDSL" => Int32(16))
+                          "THINCC" => Int32(11), "THINRDSL" => Int32(16),
+                          "THINMIST" => Int32(13))
 
-# THINRDSL (initre.f option 136, :13600-13650) and THINPT (option 129, :12900-12950) — the THINRDEN option-124 field
-# layout: PRMS(1) residual (required), PRMS(2) = EFF unless field 3 is given, PRMS(3) = SPDECD(4) species (alpha, FIA,
-# numeric index or −group), PRMS(4) DBH low (blank 0), PRMS(5) DBH high (blank 999; ≤ PRMS(4) ⇒ ERRGRO 4, keyword
-# ignored), PRMS(6) ICUT (blank 0), and PRMS(2) zeroed for a throughout thin. THINRDSL is NE-only (VARACD ≠ 'NE' ⇒
-# "NOT VALID FOR THIS VARIANT. KEYWORD IGNORED.", initre.f:13612-13618). Returns `nothing` for an ignored record.
-function _thin_rdsl_pt_params(s::StandState, rec::KeywordRecord, icflag::Int32)
-    v = rec.values; pr = rec.present
-    icflag == Int32(16) && !(s.variant isa Northeast) && return nothing
-    pr[2] || return nothing                                           # required residual missing (ERRGRO 4)
-    p1 = Float32(v[2])
-    p2 = pr[3] ? Float32(v[3]) : s.control.cut_eff
-    p3 = Float32(species_selector(s, length(rec.fields) >= 4 ? rec.fields[4] : ""))
-    p4 = pr[5] ? Float32(v[5]) : 0f0
-    p5 = pr[6] ? Float32(v[6]) : 999f0
-    p5 <= p4 && return nothing
-    p6 = pr[7] ? Float32(v[7]) : 0f0
-    (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
-    return (p1, p2, p3, p4, p5, p6)
+# SPDECD (base/spdecd.f, the only species decoder FVS links for every variant) with its SGDECD (base/sgdecd.f) group
+# lookup, for ONE keyword field. ISP = IFIX(numeric value): < 0 ⇒ SPGROUP group (SGDECD IFLAG=1); 1..MAXSP ⇒ that
+# species index; > MAXSP ⇒ ERRGRO 4 and ISP = −999. A non-numeric field (ARRAY = 0) is first matched against the
+# SPGROUP names (SGDECD, upper-cased, left-justified), then: "ALL", blank, or a '0' among its first 3 characters ⇒ 0
+# (all species); otherwise the first 3 characters (a 1-character code right-justified, spdecd.f:56-59) are compared on
+# their FIRST TWO characters with the variant alpha codes CNSP(I)(1:2) (spdecd.f:60-65) — FVS does NOT decode FIA or
+# PLANTS codes here — and no match ⇒ ERRGRO 4, ISP = −999. Returns `nothing` for −999 (the caller ignores the keyword).
+function spdecd(s::StandState, field::AbstractString)::Union{Int,Nothing}
+    raw = String(field)
+    x = _looks_numeric(raw) ? something(_g10_read(raw), 0f0) : 0f0
+    isp = unsafe_trunc(Int, x)                                    # spdecd.f:34 ISP=IFIX(ARRAY(IPOS))
+    isp < 0 && return isp                                         # sgdecd.f:40-44 (group code)
+    st = lstrip(raw)
+    if isp == 0 && !isempty(st)
+        tmp = uppercase(rstrip(st))
+        if tmp != "ALL"                                           # sgdecd.f:59-69
+            gk = findfirst(==(tmp), s.control.sp_group_names)
+            gk === nothing || return -gk
+        end
+    end
+    isp > nspecies(s.variant) && return nothing                   # spdecd.f:103-111
+    isp > 0 && return isp
+    isempty(st) && return 0                                       # blank ⇒ TEMP='ALL'
+    t = Char[]
+    for c in Iterators.take(st, 3)                                # spdecd.f:43-50
+        c == '0' && return 0
+        push!(t, uppercase(c))
+    end
+    temp = rpad(String(t), 4)
+    rstrip(temp) == "ALL" && return 0
+    temp[2:4] == "   " && (temp = " " * temp[1:3])                # spdecd.f:56-59
+    key = temp[1:2]
+    @inbounds for i in 1:nspecies(s.variant)
+        rpad(s.species.alpha[i], 2)[1:2] == key && return i       # spdecd.f:60-65
+    end
+    return nothing                                                # spdecd.f:66-75 ISP=-999
 end
+_spdecd_field(s::StandState, rec::KeywordRecord, k::Int) = spdecd(s, length(rec.fields) >= k ? rec.fields[k] : "")
 
+# initre.f parse of the THIN* keywords that kw_thin! / kw_if! schedule: returns the OPNEW PRMS tuple, or `nothing`
+# when initre rejects the record (ERRGRO + GOTO 10 — the keyword is ignored). EFF is the CUTEFF default in force
+# WHEN THE KEYWORD IS READ (CUTEFF is read-time, initre.f option 53), so blank efficiencies are filled here, not at
+# cut time.
+#  1 THINAUTO   (opt 23, :3300)  PRMS = AUTMIN, AUTMAX, EFF (blank ⇒ those defaults; jl's AUTMIN/AUTMAX via _thin_auto!)
+#  3-6 THINBTA/ATA/BBA/ABA (opts 24-27 → :4090) residual REQUIRED (field 2); PRMS(2)=EFF|f3; DBH 0|f4..999|f5;
+#      HT 0|f6..999|f7. No species field. An explicit upper bound is kept as given (cuts.f:225-235 has no swap guard).
+#  7 THINPRSC   (opt 28, :3805)  PRMS(1)=EFF|f2 (< 0 ⇒ rejected), PRMS(2)=f3 (KUTNOW) when given.
+#  8/12 THINDBH/THINHT (opts 29/35, :3901) ARRAY(3) blank ⇒ 999, ARRAY(4) blank ⇒ EFF, SPDECD(5) (−999 ⇒ ignored),
+#      ARRAY(7)=0 if ARRAY(7) < 0 or ARRAY(6) > 0 (a TPA residual wins over a BA residual), ARRAY(6) < 0 ⇒ 0.
+#  10/11/14/15/16 THINSDI/THINCC/THINRDEN/THINPT/THINRDSL (opts 112/115/124/129/136, :11200/:11500/:12400/:12900/
+#      :13600) one layout: residual REQUIRED (f2); PRMS(2)=EFF|f3; PRMS(3)=SPDECD(4) (−999 ⇒ ignored); DBH 0|f5 ..
+#      999|f6 (PRMS(5) ≤ PRMS(4) ⇒ ERRGRO 4, ignored); PRMS(6)=ICUT 0|f7; PRMS(2) zeroed for a throughout thin.
+#      Reading field 4 as a number (the old code) turned an alpha species ("SM") into 0 = ALL species. THINRDSL is
+#      NE-only (VARACD ≠ 'NE' ⇒ "NOT VALID FOR THIS VARIANT. KEYWORD IGNORED.", initre.f:13612-13618).
+#  13 THINMIST  (opt 122, :12200) PRMS(1)=IDMCUT 0|f2 (< 0 or > 6 ⇒ 0), PRMS(2)=DBH low 0|f3 (< 0 ⇒ 0),
+#      PRMS(3)=DBH high 999|f4 (≤ PRMS(2) ⇒ ERRGRO 4, ignored), PRMS(4)=EFF|f5. No species field.
+function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
+    v = rec.values; pr = rec.present
+    f(k, d) = pr[k] ? Float32(v[k]) : Float32(d)
+    eff = s.control.cut_eff
+    if icflag == Int32(1)
+        return (f(2, 0f0), f(3, 0f0), f(4, eff), 0f0, 0f0, 0f0)
+    elseif Int32(3) <= icflag <= Int32(6)
+        pr[2] || return nothing                                       # initre.f:4106-4111
+        p = (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
+        # cuts.f:225-235/:275-285 take the class bounds as given (no VALMAX swap) and CLSSTK/LNOCUT select
+        # D ≥ DBHLO .AND. D < DBHHI (same for HT): an explicit upper bound ≤ the lower one (or ≤ 0) is an EMPTY
+        # class ⇒ CSTOCK = 0 ⇒ REMOVE = −RSTOCK ≤ 0 ⇒ OPDEL1 at label 600, no cut (measured: FVSne_up
+        # `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0` cut nothing). `_thin_sorted!` reads a
+        # bound ≤ 0 or ≤ the lower one as "unbounded", so such a record is dropped here.
+        (p[4] <= max(p[3], 0f0) || p[6] <= max(p[5], 0f0)) && return nothing
+        return p
+    elseif icflag == Int32(7)
+        p1 = f(2, eff)
+        p1 < 0f0 && return nothing                                    # initre.f:3821-3825
+        return (p1, f(3, 0f0), 0f0, 0f0, 0f0, 0f0)
+    elseif icflag == Int32(8) || icflag == Int32(12)
+        isp = _spdecd_field(s, rec, 5)
+        isp === nothing && return nothing
+        a6 = f(6, 0f0); a7 = f(7, 0f0)
+        (a7 < 0f0 || a6 > 0f0) && (a7 = 0f0)
+        a6 < 0f0 && (a6 = 0f0)
+        return (f(2, 0f0), f(3, 999f0), f(4, eff), Float32(isp), a6, a7)
+    elseif icflag == Int32(13)
+        p1 = f(2, 0f0)
+        (p1 < 0f0 || p1 > 6f0) && (p1 = 0f0)                          # initre.f option 122 (:12210ff)
+        lo = max(0f0, f(3, 0f0)); hi = f(4, 999f0)
+        hi <= lo && return nothing                                    # PRMS(3) ≤ PRMS(2) ⇒ ERRGRO 4
+        return (p1, lo, hi, f(5, eff), 0f0, 0f0)
+    elseif icflag in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16))
+        icflag == Int32(16) && !(s.variant isa Northeast) && return nothing
+        pr[2] || return nothing                                       # required residual missing (ERRGRO 4)
+        isp = _spdecd_field(s, rec, 4)
+        isp === nothing && return nothing
+        p2 = f(3, eff)
+        p4 = f(5, 0f0); p5 = f(6, 999f0)
+        p5 <= p4 && return nothing
+        p6 = f(7, 0f0)
+        (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
+        return (Float32(v[2]), p2, Float32(isp), p4, p5, p6)
+    end
+    return ntuple(i -> Float32(v[i + 1]), 6)
+end
 # Parse a THIN* activity: field 1 = calendar year, fields 2-7 = the 6 method params.
 # Stores a ScheduledActivity for `cuts!` to apply on the matching cycle.
 function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
@@ -855,32 +939,34 @@ function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
     # Blank date field defaults to cycle 1 (IDT=1, initre.f:1189) — a cycle number, not a
     # year. cuts! interprets dates < 1000 as cycle numbers (FVS cycle = FVSjl cycle + 1).
     yr = rec.present[1] ? nint(v[1]) : Int32(1)
-    if icflag == Int32(16) || icflag == Int32(15)
-        p = _thin_rdsl_pt_params(s, rec, icflag)
+    if icflag in _THIN_PARSED
+        p = _thin_params(s, rec, icflag)
         p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
         return
     end
-    # THINDBH (icflag 8) / THINHT (12) carry a SPECIES field at position 5 (FVS SPDECD(5,...),
-    # initre.f:1212) — the cut is restricted to that species. It may be an ALPHA code (e.g. "AS"),
-    # so decode it via species_selector (0=all, >0 species index, <0 SPGROUP group) into param 4;
-    # `_thindbh!` consumes param 4 as `ispcut`. Reading it as a plain Float32 (the old code) turned
-    # "AS" into 0 = ALL species, so a species-targeted thin cut the whole stand. Options 24-28
-    # (THINBTA/ATA/BBA/ABA/PRSC) have NO species field, so their param 4 stays a plain numeric.
-    sp_thin = (icflag == Int32(8) || icflag == Int32(12))
-    params = ntuple(i -> (sp_thin && i == 4) ?
-                    Float32(species_selector(s, length(rec.fields) >= 5 ? rec.fields[5] : "")) :
-                    Float32(v[i + 1]), 6)
-    if icflag == Int32(14)
-        # THINRDEN (initre.f option 124, :12410ff): PRMS(2) = EFF (the CUTEFF default in force when the keyword is read)
-        # unless field 3 is given; PRMS(2) is forced to 0 for a throughout thin (PRMS(6)=0). cuts.f then uses PRMS(2) as
-        # CUTEF1 (cuts.f:785, :890-895). A blank field 3 read as 0 instead of EFF changed CUTEFF for ICUT>0.
-        e = rec.present[3] ? Float32(v[3]) : s.control.cut_eff
-        (params[6] == 0f0 && e > 0f0) && (e = 0f0)
-        params = Base.setindex(params, e, 2)
+    if icflag == Int32(201) || icflag == Int32(206)
+        p = _spmod_params(s, rec, icflag)
+        p === nothing || push!(s.control.schedule, ScheduledActivity(yr, icflag, p))
+        return
     end
-    push!(s.control.schedule, ScheduledActivity(yr, icflag, params))
+    push!(s.control.schedule, ScheduledActivity(yr, icflag, ntuple(i -> Float32(v[i + 1]), 6)))
     return
 end
+# SPECPREF (option 49, initre.f:5100ff) / SPLEAVE (option 144, :14400ff): SPDECD(2) — alpha code, index, SPGROUP name
+# or −group (−999 ⇒ ignored). SPECPREF requires field 3 (ERRGRO 4) and stores ARRAY(2..3); SPLEAVE requires field 2
+# and stores PRMS = (IS, field 3 or 1). Read as a plain number (the old code) an alpha species became 0 = ALL species
+# (SPECPREF ranked every species, SPLEAVE cleared the whole leave list).
+function _spmod_params(s::StandState, rec::KeywordRecord, icflag::Int32)
+    v = rec.values
+    icflag == Int32(206) && !rec.present[2] && return nothing
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return nothing
+    icflag == Int32(201) && return rec.present[3] ? (Float32(isp), Float32(v[3]), 0f0, 0f0, 0f0, 0f0) : nothing
+    return (Float32(isp), rec.present[3] ? Float32(v[3]) : 1f0, 0f0, 0f0, 0f0, 0f0)
+end
+# icflags whose initre.f parse `_thin_params` mirrors (all THIN* keywords that kw_thin!/kw_if! schedule).
+const _THIN_PARSED = (Int32(1), Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(11),
+                      Int32(12), Int32(13), Int32(14), Int32(15), Int32(16))
 
 # Decode a species keyword field into the `sp_field_matches` selector: 0 = all, −g = SPGROUP
 # group g, or the resolved 1-based species index. (Mirrors SPDECD's IS for a single field.)
@@ -1089,21 +1175,39 @@ function kw_listact!(s::StandState, rec::KeywordRecord, code::Integer)
     return
 end
 
+# MISTPREF (mistoe/misin.f option 4, :400-490): field 1 date (blank ⇒ 1), field 2 species by SPDECD (−999 ⇒ ignored;
+# a group or an index outside 0..MAXSP ⇒ ERRGRO 4) — in both rejections the preference record is NOT read (it is then
+# read as the next keyword). Otherwise the next record supplies the six DMR-class cutting preferences (list-directed
+# READ, continued onto further records until six values are read) and OPNEW schedules activity 2002 (species, prefs).
+function kw_mistpref!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    yr = rec.present[1] ? Int32(nint(rec.values[1])) : Int32(1)
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    if isp < 0 || isp > nspecies(s.variant)
+        errgro!(s, 4); return
+    end
+    vals = Float32[]
+    while length(vals) < 6 && !eof(kr.io)
+        for tok in split(replace(read_raw_line!(kr), ',' => ' '))
+            x = tryparse(Float32, tok)
+            x === nothing && break
+            push!(vals, x)
+            length(vals) == 6 && break
+        end
+    end
+    length(vals) == 6 || return                                       # END=60 before six values
+    push!(s.control.mistpref, (yr, Int32(isp), ntuple(i -> vals[i], 6)))
+    return
+end
+
 function kw_mistpinf!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     yr = pr[1] ? Int32(nint(v[1])) : Int32(1)                         # blank date ⇒ IDT=1
-    # --- species field (SPDECD): 0/blank/"ALL"/"0" ⇒ all hosts; numeric ⇒ sequence index; alpha ⇒ resolve.
-    spf = length(rec.fields) >= 2 ? strip(rec.fields[2]) : ""
-    numf = _spf_num(spf)
-    num  = numf === nothing ? nothing : round(Int, numf)
-    sp = if isempty(spf) || uppercase(spf) == "ALL" || num == 0
-        Int32(0)
-    elseif num !== nothing
-        Int32(num)                                                   # sequence index (or −N group; validated below)
-    else
-        idx, _ = resolve_species(spf, s.variant, s.species, s.coef)
-        Int32(idx)
-    end
+    # --- species field: SPDECD(2) (misin.f opt 10) — 0/blank/"ALL" ⇒ all hosts, index, alpha code (first two
+    # characters), SPGROUP ⇒ −group (rejected below); an undecodable code (ISP = −999) ignores the card.
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    sp = Int32(isp)
     prop  = pr[3] ? Float32(v[3]) : 0f0                              # blank ⇒ 0 (misin.f:468)
     level = pr[4] ? Float32(v[4]) : 1f0                              # blank ⇒ 1 (misin.f:469)
     meth  = pr[5] ? Float32(v[5]) : 0f0                              # blank ⇒ 0 (misin.f:470)
@@ -1290,15 +1394,22 @@ function kw_spgroup!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     line = read_raw_line!(kr)
     length(s.control.sp_groups) >= 30 && return
     members = Int32[]
-    for tok in split(line)
-        u = uppercase(tok)
-        (u == "ALL" || u == "0") && continue
-        n = tryparse(Int, tok)
-        idx = n !== nothing ? (n > 0 ? Int32(n) : Int32(0)) :
-              first(resolve_species(tok, s.variant, s.species, s.coef))
-        (idx <= 0 || idx in members) && continue          # skip invalid + duplicates
-        push!(members, idx)
-        length(members) >= 90 && break
+    # initre.f option 125 (:12504-12530): each blank-delimited token is decoded by SPDECD(1) — an alpha code is matched
+    # on its first two characters against the variant codes, a number is the species index, and a failed decode
+    # (ISP = −999: unknown code, index > MAXSP), "ALL" and 0 are dropped, as are duplicates. A '&' continues the list
+    # on the next record. (The old resolve_species decode crosswalked an unknown code such as NE "WH" into some other
+    # species and kept indices > MAXSP.)
+    while true
+        amp = findfirst('&', line)
+        for tok in split(amp === nothing ? line : line[1:prevind(line, amp)])
+            uppercase(tok) == "ALL" && continue
+            is = spdecd(s, tok)
+            (is === nothing || is <= 0 || Int32(is) in members) && continue
+            length(members) >= 90 && break
+            push!(members, Int32(is))
+        end
+        amp === nothing && break
+        line = read_raw_line!(kr)
     end
     push!(s.control.sp_groups, members)
     nm = isempty(rec.fields) ? "" : strip(rec.fields[1])
@@ -1817,10 +1928,15 @@ end
 # Defaults (initre): loDBH=0, hiDBH=24, Q=1.4, classWidth=2. qfatar → activity aux slot.
 function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     v = rec.values; pr = rec.present
-    yr     = nint(v[1])
+    yr     = pr[1] ? nint(v[1]) : Int32(1)                          # initre.f option 141: IDT=1 unless field 1
+    # SPDECD(4) (initre.f:14100ff) — alpha code, index, SPGROUP name or −group. ISP=−999 ⇒ GOTO 10 BEFORE the
+    # supplemental record is read (that record is then read as the next keyword). Reading field 4 as a number
+    # (the old code) made an alpha species 0 = ALL species.
+    isp    = _spdecd_field(s, rec, 4)
+    isp === nothing && return
     valmin = pr[2] ? Float32(v[2]) : 0f0
     valmax = pr[3] ? Float32(v[3]) : 24f0
-    spec   = pr[4] ? Float32(v[4]) : 0f0
+    spec   = Float32(isp)
     qfac   = pr[5] ? Float32(v[5]) : 1.4f0
     diacw  = pr[6] ? Float32(v[6]) : 2f0
     tarqfa = pr[7] ? Float32(v[7]) : 0f0
@@ -3197,15 +3313,12 @@ function kw_if!(s::StandState, kr::KeywordReader)
         kw = strip(rec.name); isempty(kw) && continue
         uppercase(kw) == "ENDIF" && break
         v = rec.values
-        if kw == "THINRDSL"                       # same option-136 parse inside IF/THEN (initre.f via OPMODE)
-            p = _thin_rdsl_pt_params(s, rec, Int32(16))
-            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), Int32(16), p))
-        elseif haskey(_THIN_ICFLAG, kw)
-            push!(acts, ScheduledActivity(nint(v[1]), _THIN_ICFLAG[kw],
-                                          ntuple(i -> Float32(v[i + 1]), 6)))
+        if haskey(_THIN_ICFLAG, kw)              # same initre.f option parse inside IF/THEN (initre.f via OPMODE)
+            p = _thin_params(s, rec, _THIN_ICFLAG[kw])
+            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), _THIN_ICFLAG[kw], p))
         elseif kw == "SPECPREF"
-            push!(acts, ScheduledActivity(nint(v[1]), Int32(201),
-                                          ntuple(i -> Float32(v[i + 1]), 6)))
+            p = _spmod_params(s, rec, Int32(201))
+            p === nothing || push!(acts, ScheduledActivity(nint(v[1]), Int32(201), p))
         elseif uppercase(kw) == "ECON"
             # ECON block inside IF/THEN (ecin.f runs with OPMODE LMODE=.TRUE.): the non-event keywords are plain
             # inputs, applied as usual; PRETEND/SPECCST/SPECRVN/STRTECON go through addEvent's LMODE branch —
@@ -3420,6 +3533,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
         elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
         elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
+        elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
         elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
         elseif kw == "PROCESS";  return finish(:process)
         elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)

@@ -334,6 +334,12 @@ mutable struct Control
     mistpinf::Vector{ScheduledActivity}
     dm_jran::Int32                            # MISRAN dwarf-mistletoe LCG state (misin0.f JRAN=123231, MISCOM);
                                               # advanced ONLY by the MISTPINF random-method infection (misran.f)
+    # MISTPREF (mistoe/misin.f opt 4, activity 2002 → miscpf.f MISCPF): dwarf-mistletoe cutting preferences. Each card =
+    # (date, species index 0..MAXSP, the six DMR-class preferences). MISCPF (called at every CUTS entry, cuts.f:423) folds
+    # the cards due this cycle into PRFMST(ISPC,IDMR) = pref·MISFIT(ISPC) (MISCOM, persists; misin0.f:94 zeroes it);
+    # cuts.f:1080 adds PRFMST(IS,IDMR) to the removal priority WK2 of every non-LSPECL thin when IDMR > 0.
+    mistpref::Vector{Tuple{Int32,Int32,NTuple{6,Float32}}}
+    prfmst::Matrix{Float32}
     dm_flag::Bool                             # MISCOM DMFLAG: cleared by each MISTOE call (mistoe.f:193), set when a host
                                               # species carries mistletoe (mistoe.f:267) or MISTPINF targets a host species
                                               # (misinf.f:182, even with no trees of it); MISPRT reports when it is set
@@ -484,6 +490,7 @@ function Control()
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
         false, Int32(0), Int32(0), Int32(0), "",                 # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)
+        Tuple{Int32,Int32,NTuple{6,Float32}}[], zeros(Float32, MAXSP, 6),   # mistpref (MISTPREF cards), prfmst (PRFMST)
         false,                                                   # dm_flag (DMFLAG)
         false,                                                   # dm_mrt_defer
         ListActivity[], Set{Tuple{Int,Int}}(),                   # list_acts (TREELIST/CUTLIST/ATRTLIST), list_done
