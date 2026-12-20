@@ -466,6 +466,16 @@ mutable struct Control
     ev_open::Any
     evmon_cycle::Int32
     compute_names::Vector{String}   # COMPUTE variable names in registration order (CTSTV5/ITST5) — IF blocks' included
+    # EVTSTV test-variable tables (evtstv.f): the cycle's phase-1 snapshot (groups 1 and 3, TSTV1/TSTV3) and, after
+    # CUTS, group 2 (TSTV2) — name ⇒ value; ev_tstv_cycle = the FVS cycle the table belongs to (−1 ⇒ none).
+    ev_phase::Int32
+    ev_tstv::Dict{String,Float32}
+    ev_tstv_cycle::Int32
+    ev_row::Any                     # this cycle's SummaryRow (IOSUM/BCYMAI of ICYC)
+    ev_prev_row::Any                # the previous cycle's SummaryRow (IOSUM(·,ICYC−1), IOLDBA, IBTCCF)
+    ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
+    compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
+    ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
 end
 
 function Control()
@@ -557,6 +567,8 @@ function Control()
         0f0, 999f0, 0,                                           # scrn_lo/scrn_hi/scrn_sp (SDLO/SDHI/ISDSP)
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
         false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
+        Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
+        Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
     )
 end
 

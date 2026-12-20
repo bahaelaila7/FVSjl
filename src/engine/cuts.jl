@@ -264,6 +264,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     # (whose CUTS-entry TREDEL runs only after its start-of-cycle DENSE emulation), so a cycle with activities due
     # must compact here; a thin then re-DENSEs the compacted list, as FVS's post-cut density does. Idempotent.
     cuts_entry_tredel!(s; save_ptbal = true)
+    resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
     # FMSALV (cuts.f:386): the FFE salvage runs at CUTS entry, BEFORE this cycle's thin — so it never salvages the
     # standing yarding-loss snags the thin is about to make (FMSCUT's FMSADD at cuts.f:1823).
     (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
@@ -377,6 +378,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         cl_armed && _cutlist_capture!(s, tpa_snap)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         al_armed && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
+        _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
         rem.tpa > 0f0 && tredel_compact!(s.trees; onmove = _record_move_hook(s))   # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags
@@ -702,6 +704,25 @@ end
 # residual would be ≤ 0.0005 (and PREM≠0) is cut ENTIRELY (PREM=PROB, PROB=0 ⇒ TREDEL); a trivial PREM < 1E-5 is
 # NOT cut at all (PROB kept, no ESTUMP); otherwise PROB=PROB−PREM. Removal totals and ESTUMP (the stump list the
 # sprouting reads) follow that final PREM in that order. (_thin_sorted! used to cut/log inside the trial loop.)
+# cuts.f:1772-1786: the removal totals as PCTILE sums — WK3 (removed TPA), WK2/WK5/WK7/WK6 (PREM·CFV, PREM·(1−PRLOST)·MCFV
+# /SCFV/BFV) walked over IND = RDPSRT(DBH) of CUTS entry, backwards (smallest DBH first). Stored raw in ev_sumf for the
+# event monitor's R*/A* variables (TSTV2(9..12,20,21)); the .sum removal columns keep the DO-1700 record-order sums.
+function _cuts_pctile_removals!(s::StandState)
+    t = s.trees; n = t.n; wk3 = s.control.ev_wk3
+    length(wk3) == n || return
+    ind = Vector{Int32}(undef, n); _rdpsrt!(view(t.dbh, 1:n), ind)
+    f = 1f0 - s.control.yardloss_prlost
+    a = 0f0; b = 0f0; m = 0f0; sc = 0f0; bf = 0f0
+    @inbounds for k in n:-1:1
+        i = Int(ind[k]); pr = wk3[i]
+        a += pr; b += pr * t.cuft_vol[i]; m += pr * f * t.merch_cuft_vol[i]
+        sc += pr * f * t.saw_cuft_vol[i]; bf += pr * f * t.bdft_vol[i]
+    end
+    sf = s.control.ev_sumf
+    sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
+    return
+end
+
 function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::AbstractVector{Float32})
     rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
     @inbounds for it in order
@@ -715,6 +736,8 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
             t.tpa[it] = p
         end
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
+        wk3 = s.control.ev_wk3
+        it <= length(wk3) && (wk3[it] += prem)            # WK3 (cuts.f:1702) for the PCTILE removal totals
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]

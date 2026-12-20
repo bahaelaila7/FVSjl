@@ -340,6 +340,8 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         end
         r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0,
                         final_row = last, mai_zero = mai_zero)
+        s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
+        s.control.ev_row = r
         if c > 0 && !last                                           # evtstv.f:426-434
             cc_prev && (newstd = true; totrem = 0f0)
             zero_c == 0 && stand_tpa(s) == 0f0 && (newstd = true)
@@ -509,13 +511,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
             ffe_on && ffe_snapshot_hpct!(s)
             ffe_on && ffe_fmcrow!(s)                # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
-            # DBS FVS_Compute: snapshot the active COMPUTE variables at this (growing) cycle's
-            # start — only the growing cycles get a row (the event monitor runs during growth).
-            # dbscmpu.f: a row only for a year in which a COMPUTE activity (33) was accomplished.
-            if compute_collect !== nothing
-                cpsnap = snapshot_compute!(s, r.year, c)
-                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
-            end
             # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
             # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
             # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -560,6 +555,14 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             else
                 prev_increment = 0f0   # this growing cycle had no removal
                 cc_prev = false
+            end
+            # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
+            evmon2!(s, rem)
+            # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
+            # in EVMON phase 1 or 2 — holding the values computed then.
+            if compute_collect !== nothing
+                cpsnap = snapshot_compute!(s, r.year, c)
+                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
             end
             # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
             # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
@@ -781,6 +784,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
                 acc += fld[i] * t.tpa[i]
             end
         end
+        s.control.ev_sumf[f] = acc                          # OCVCUR(7)/OMCCUR(7)/OBFCUR(7)/OSCCUR(7) for EVTSTV
         # disply.f: IOSUM(k)=INT(O..CUR(7)/GROSPC+0.5) — the imperial per-acre integer (metric variants too;
         # sumout.f's m³/ha conversion is the second stage, in `metric_sumout`).
         return dt(acc / g)
