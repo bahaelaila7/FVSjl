@@ -50,7 +50,8 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     3 => "FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  " *
          "DEFAULT CODE IS USED.",
     11 => "FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.",
-    14 => "FVS14 WARNING:  HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT " *
+    12 => "FVS12 ERROR:  ERROR COMPILING EXPRESSION RENDERS IT USELESS.  IT WILL BE IGNORED.",   # errgro.f:2211
+    14 => "FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT " *
           "ASSOCIATION/ECOREGION SET TO DEFAULT CODE.",
     32 => "FVS32 WARNING:  PV REFERENCE CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO " *
           "DEFAULT CODE.",
@@ -60,6 +61,9 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     40 => "FVS40 WARNING:  TREE RECORD REPRESENTING GREATER THAN 1000 TPA ENCOUNTERED. MAY CAUSE MATHEMATICAL ERRORS.",
     41 => "FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.",
     54 => "FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED",   # errgro.f:6411
+    # FVS 5d725206 errgro.f:6511 (new ERRGRO 55, raised by initre.f VOLUME/BFVOLUME/VOLEQNUM)
+    55 => "FVS55 WARNING: VOLUME, BFVOLUME AND VOLEQNUM APPLY FROM THE START OF THE RUN. THE DATE/CYCLE " *
+          "AND ANY IF CONDITIONS ARE IGNORED.",
     21 => "FVS21 ERROR:  AN EXPRESSION WAS INCORRECTLY COMPUTED; ANSWER IS IGNORED.",   # errgro.f ALGEVL/EVMON
     43 => "FVS43 WARNING: FIAVBC REQUESTED BUT ECODIVISION CODE NOT RECOGNIZED OR MISSING. USING \"0000\" BY DEFAULT")
 
@@ -483,16 +487,6 @@ function habtyp_errors!(s::StandState{CentralRockies}, pv::AbstractString, cpvre
     # "(CODE 306)" 3026069010690 PV 10507/201, 470 5278473010690 011330/301, 526 742164474290487 201020/301.
     s.plot.habitat_code = Int32(kod); s.plot.habitat_input = Int32(itype); s.control.icl5 = Int32(kod)
     return nothing
-end
-
-# nvb_region_check.f (called by dbsstandin.f:607-610 for every stand with an ECOREGION): the code up to its last digit,
-# that digit set to '0', must be one of the 19 NSVB ecodivisions; otherwise ECOREG='0000' and ERRGRO(.TRUE.,43).
-const _NVB_DIVS = Set(["130", "210", "220", "230", "240", "250", "260", "310", "330", "340",
-                       "M130", "M210", "M220", "M230", "M240", "M260", "M310", "M330", "M340"])
-function nvb_region_valid(ecoreg::AbstractString)::Bool
-    e = String(strip(ecoreg))
-    i = findlast(isdigit, e); i === nothing && return false
-    return (e[1:prevind(e, i)] * "0") in _NVB_DIVS
 end
 
 # --- FVS_Error DBS table (dbserror.f) ------------------------------------------------------------------------------

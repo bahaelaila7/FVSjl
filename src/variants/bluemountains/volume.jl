@@ -70,10 +70,10 @@ function compute_volumes_bm!(s::StandState)
                 0.00272708f0 * (dbhib * dbhib) * hv          # r6vol.f:104 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH (NOT (K·d)·d)
             else
                 v = bm_r6vol3(d, dbtbh, fclass, hv, 1)       # ZONE 1 total cubic → VOL(1)
-                mtopp = 4.5f0 * bark                         # TOPDIAM = TOPD·BARK (fvsvol.f)
+                mtopp = 4.5f0                         # TOPDIAM = TOPD (no ×BARK, FVS abe179c7) (fvsvol.f)
                 xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, hv) # log bucking → small-end diams
                 # r6vol.f:121-125: HT1PRD = 1.0 + Σ XLEN(1:20) (TTH>0), identical for the CF and BF NATCRS calls
-                # (same MTOPP=TOPD·BARK); the TTH≤FC_HT cylinder branch above never reaches here (HT1PRD=0).
+                # (same MTOPP=TOPD [×BARK until FVS abe179c7]); the TTH≤FC_HT cylinder branch above never reaches here (HT1PRD=0).
                 if d >= dbhmin && dbhib >= mtopp                 # r6vol.f DBHIB<MTOPP ⇒ GO TO 1000 before R6DIBS
                     ht1 = 1.0f0
                     for k in 1:20; ht1 += xl[k]; end
@@ -305,7 +305,7 @@ function bm_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
     h <= 17.3f0 && return (max(0.00272708f0 * (dbhib * dbhib) * h, 0f0), 0f0)
     tcf = bm_r6vol3(d, dbtbh, fclass, h, 1)
     vol4 = 0f0
-    mtopp = 4.5f0 * bark
+    mtopp = 4.5f0
     if d >= dbhmin && dbhib >= mtopp
         xlogs, ld1, _ = bm_r6dibs(d, fclass, mtopp, h)
         _, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)

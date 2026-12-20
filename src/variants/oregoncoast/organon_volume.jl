@@ -37,8 +37,8 @@ closed form `0.00272708·DBHIB²·TTH`; larger trees use `BLMTCUB` (Behre-taper 
 """
 function oc_tree_cuft(sp::Int, dbh::Float32, ht::Float32)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
-    # fvsvol MTOPP = TOPD(=4.5, sitset.f:244 IFOR 6-10)·BARK
-    return blm_vol(OC_VOLEQ[sp], 4.5f0 * oc_bratio(sp, dbh), ht, dbh, oc_formcl(sp))[1]
+    # fvsvol MTOPP = TOPD(=4.5, sitset.f:244 IFOR 6-10) — no longer ×BARK (FVS abe179c7)
+    return blm_vol(OC_VOLEQ[sp], 4.5f0, ht, dbh, oc_formcl(sp))[1]
 end
 
 """
@@ -46,13 +46,13 @@ end
 
 BLM merchantable cubic (VOL(4), Smalian on rounded log DIBs) and Scribner board-foot (VOL(2)) for OC.
 Shares one 16-ft bucking (BLMMLEN→NUMLOG→SEGMNT→BLMGDIB) between the two products, since fvsvol's cubic
-and board-foot VOLINIT calls use the same MTOPP=4.5·BARK, D17, STUMP=1 here. The fvsvol DBHMIN/BFMIND
+and board-foot VOLINIT calls use the same MTOPP=4.5 (no ×BARK since FVS abe179c7), D17, STUMP=1 here. The fvsvol DBHMIN/BFMIND
 gates are applied by the caller. Small trees / merch length < 8 ft ⇒ (0,0).
 """
 function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
-    _, v2, v4 = blm_vol(OC_VOLEQ[sp], 4.5f0 * oc_bratio(sp, dbh), ht, dbh, oc_formcl(sp); bfpflg = true,
+    _, v2, v4 = blm_vol(OC_VOLEQ[sp], 4.5f0, ht, dbh, oc_formcl(sp); bfpflg = true,
                         ht_out = ht_out)   # HT1PRD (blmvol.f:427), the same for the cubic and board calls
     return (v4, v2)
 end
@@ -110,7 +110,7 @@ function compute_volumes_oc!(s::StandState)
                 else
                     ifor = Int(s.plot.forest_idx)
                     tcf, v4, v2 = ca_behre_vol(sp, ifor, d, htap, bark)
-                    htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0 * bark, htap, d - d * (1f0 - bark)); htb[2] = htb[1]
+                    htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0, htap, d - d * (1f0 - bark)); htb[2] = htb[1]
                 end
                 tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
                 d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])

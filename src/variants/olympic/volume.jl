@@ -8,7 +8,7 @@
 #   • OP_VOLEQ    — op/voleqdef.f 39-species BLM Behre equations (DF = B01BEHW202).
 #   • op_formcl   — op/formcl.f per-species BLM708 (Salem) form class (forest_idx 4; no DBH-class dep).
 #   • op_bratio   — op/bratio.f bark (organon_nwo.jl), NOT oc_bratio.
-#   • MTOPP = TOPD·BARK with TOPD=5.0 (op/sitset.f IFOR 4,5,6 BLM CASE), vs OC's 4.5; DBHMIN=BFMIND=7.
+#   • MTOPP = TOPD [×BARK until FVS abe179c7] with TOPD=5.0 (op/sitset.f IFOR 4,5,6 BLM CASE), vs OC's 4.5; DBHMIN=BFMIND=7.
 #
 # The reference-stand S248112 species (WF/ES/LP/SP/PP/DF) are all Behre; DF routes through the
 # B01 (profile 1) branch, the rest through B00 (profile 10). VALIDATED BIT-EXACT per-tree (27/27
@@ -38,14 +38,16 @@ const OP_FORMCL_BLM708 = Int[
 "op/formcl.f FORMCL (IFOR=4 BLM Salem): per-species BLM708 form class."
 @inline op_formcl(sp::Int) = OP_FORMCL_BLM708[sp]
 
-"blmvol.f BLMVOL total-cubic driver for OP (mirror of oc_tree_cuft, MTOPP=TOPD·BARK with TOPD=5.0)."
+"blmvol.f BLMVOL total-cubic driver for OP (mirror of oc_tree_cuft, MTOPP=TOPD=5.0 — no ×BARK since FVS abe179c7)."
 function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
-    # MTOPP = TOPD·BARK with BARK = BRATIO at the START-of-cycle DBH (vols.f:150-151, `BARK=BRATIO(D)`
+    # MTOPP = TOPD [×BARK until FVS abe179c7] with BARK = BRATIO at the START-of-cycle DBH (vols.f:150-151, `BARK=BRATIO(D)`
     # BEFORE `D=D+DG/BARK`). Pass the stashed `vol_bark` via `topbark`; fall back to the grown-DBH bark
     # (cyc0 / no stash, where pre-growth==current). The 0.001 pre-vs-grown bark difference flips a Scribner
     # log class on broken-top trees (op2c tree 19: last log 16ft/dib4 vs the oracle's 14ft/dib5).
-    mtopp = topd * (topbark > 0f0 ? topbark : op_bratio(sp, dbh))
+    # fvsvol.f (FVS abe179c7): MTOPP = TOPD itself — no longer ×BARK, so `topbark` (the start-of-cycle BRATIO the
+    # old TOPD [×BARK until FVS abe179c7] top used) no longer enters the volume.
+    mtopp = topd
     return blm_vol(OP_VOLEQ[sp], mtopp, ht, dbh, op_formcl(sp))[1]
 end
 
@@ -54,7 +56,7 @@ function op_tree_mvol(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0,
                       ht_out = nothing)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
-    mtopp = topd * (topbark > 0f0 ? topbark : op_bratio(sp, dbh))   # BRATIO(D_start) top bark (vols.f:150) — see op_tree_cuft
+    mtopp = topd                                    # fvsvol.f MTOPP = TOPD (abe179c7; was TOPD·BRATIO(D_start))
     _, v2, v4 = blm_vol(OP_VOLEQ[sp], mtopp, ht, dbh, op_formcl(sp); bfpflg = true, ht_out = ht_out)
     return (v4, v2)
 end
@@ -111,7 +113,7 @@ function compute_volumes_op!(s::StandState)
                     tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
                 else
                     tcf, v4, v2 = pn_behre_vol(sp, ifor, d, htap, topbark; topd = tpd)
-                    htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), tpd * topbark, htap, d - d * (1f0 - topbark)); htb[2] = htb[1]
+                    htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), tpd, htap, d - d * (1f0 - topbark)); htb[2] = htb[1]
                 end
                 tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
                 d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])

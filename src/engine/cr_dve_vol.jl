@@ -346,7 +346,8 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
         elseif startswith(eq, "NVB")
             cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn)
         elseif mdl == "FW2"
-            cr_fw2_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn)
+            cr_fw2_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn,
+                       sf_hs = true)   # the same NATCRS→SF_HS merch top as compute_volumes_cr! (fmsvol.f FMSVL2)
         else
             return (0f0, 0f0)
         end

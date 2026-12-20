@@ -639,7 +639,8 @@ end
     v isa SoutheastAlaska ||                         # AK: misintak.f (AHGP all 1.0)
     v isa Olympic ||                                 # OP: misintop.f (AHGP all 1.0)
     v isa OregonCoast                                # OC: oc links the same mistoe/mis*.f (misintoc.f DATA; HGPDMR
-                                                     # 0 for species 11+, the WS/CA first-wins DATA quirk)
+                                                     # was 0 for species 11+ until FVS 5d725206 fixed the WS/CA/OC
+                                                     # first-wins AHGP DATA quirk — now 1.0 for every species)
 
 """
     mis_hg_mult(s, i) -> Float32

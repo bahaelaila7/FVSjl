@@ -87,7 +87,7 @@ const IE_COLVFC = permutedims(Float32[
 end
 
 # IE sp17 (PY, VEQNNC 616BEHW231) region-6 Behre volume — reuses the validated BM/SO R6 machinery
-# (bm_r6vol3/bm_r6dibs/bm_r6vol1) with the IE form class. IE TOPD=BFTOPD=4.5 ⇒ MTOPP=4.5·BARK (fvsvol.f).
+# (bm_r6vol3/bm_r6dibs/bm_r6vol1) with the IE form class. IE TOPD=BFTOPD=4.5 ⇒ MTOPP=4.5 [×BARK until FVS abe179c7] (fvsvol.f).
 function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
     fclass = ie_formcl(sp, ifor, d)
     dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
@@ -96,7 +96,7 @@ function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
         0.00272708f0 * (dbhib * dbhib) * h      # r6vol.f:105 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH
     else
         v = bm_r6vol3(d, dbtbh, fclass, h, 1)             # ZONE 1 total cubic → VOL(1)
-        mtopp = 4.5f0 * bark                              # TOPDIAM = TOPD·BARK
+        mtopp = 4.5f0                              # TOPDIAM = TOPD (no ×BARK, FVS abe179c7)
         xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, h)   # log bucking → small-end diameters
         # r6vol.f:121-125 HT1PRD = 1.0 + Σ XLEN(1:20) (not reached when DBHIB<MTOPP ⇒ GO TO 1000)
         if dbhib >= mtopp

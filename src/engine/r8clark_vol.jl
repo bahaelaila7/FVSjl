@@ -4,10 +4,16 @@
 #   r8prep.f  — coefficient lookup / DIB preparation
 #   r9clark.f — cubic volume and board-feet computation
 #   r9logs.f  — log segmentation
-#   mrules.f  — R8 merchantability defaults (MAXLEN=8, TRIM=0.5, etc.)
+#   mrules.f  — R8 merchantability defaults (MAXLEN=8, TRIM=0.3, etc.)
 #
 # Entry point: R8CLARK_VOL(voleq, dbhOb, htTot, ispc) → vol[15]
 # Used by NATCRS in fvsvol.jl when VEQNNC matches "8{d}1CLKE{sss}".
+
+# R8 CLK/NVB MRULES log trim (NVEL mrules.f:360-364, REGN 8 branch). Upstream NVEL 8ab71d4 (vollib 20261210, the
+# commit FVS 5fa2d247 pins) changed TRIM 0.5 → 0.3 "to make it same as R9 trim".
+# One constant for every R8 consumer: the merch-length zeroing (MERCHL+STUMP+TRIM, r9clark.f:260/320), the
+# R9LOGS sawlog bucking (Scribner / Intl ¼" / per-log ECON arrays) and fvsvol.f's HT2TD gate (volume.jl).
+const _R8_MRULES_TRIM = 0.3f0
 
 # ---------------------------------------------------------------------------
 # Scribner Decimal C board-foot table (scrbnr[120]) from r9clark.f
@@ -190,6 +196,13 @@ end
 # Uses inside-bark coefficients: R,C,E,P,B,A,totHt,dbhIb,dib17
 # Returns cubic feet.
 # ---------------------------------------------------------------------------
+# NVEL r9clark.f "number out of range" guard (NVEL 8ab71d4 r9ht + 3c9756a/3d9780d r9cuft/r9dib, vollib 20261216):
+# `(1-h/totht)**p` is taken as 0 when `(totht-h) .LE. 0.2 .AND. p .GT. 16.0`, else powf. Replaces the 2023
+# `(1-17.3/totht) .LT. 0.005748 .AND. p .GT. 14` form. One helper for every Clark Y/YL/YU term (r9cuft Y, YL, YU;
+# r9ht Y; r9dib Y) in both the R8 (SN) and R9 (CS/LS/NE) kernels. All REAL*4 (0.2/16.0 single literals).
+@inline _r9_ypow(h::Float32, totht::Float32, p::Float32)::Float32 =
+    ((totht - h) <= 0.2f0 && p > 16f0) ? 0f0 : fpow(1f0 - h / totht, p)
+
 function _r9cuft(r::Float32, c::Float32, e::Float32, p::Float32, b::Float32, a::Float32,
                  totht::Float32, dbhib::Float32, dib17::Float32,
                  lowrHt::Float32, upprHt::Float32)::Float32
@@ -202,12 +215,13 @@ function _r9cuft(r::Float32, c::Float32, e::Float32, p::Float32, b::Float32, a::
     G = fpow(1f0 - 4.5f0 / totht, r)
     W = (c + e / dbhib^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0 / totht, p)
-    Y = ((1f0 - 17.3f0 / totht) < 0.005748f0 && p > 14f0) ? 0f0 : fpow(1f0 - 17.3f0 / totht, p)
+    Y = _r9_ypow(17.3f0, totht, p)                         # r9clark.f:1016-1020 (NVEL 3c9756a)
     Z = (dbhib^2 - dib17^2) / (X - Y)
     T = dbhib^2 - Z * X
     L1 = max(lowrHt, 0f0); U1 = min(upprHt, 4.5f0)
     L2 = max(lowrHt, 4.5f0); U2 = min(upprHt, 17.3f0)
     L3 = max(lowrHt, 17.3f0); U3 = min(totht, upprHt)
+    YL = _r9_ypow(L2, totht, p); YU = _r9_ypow(U2, totht, p)   # r9clark.f:1031-1041 (NVEL 3d9780d)
     I1 = lowrHt < 4.5f0 ? 1f0 : 0f0
     I2 = lowrHt < 17.3f0 ? 1f0 : 0f0
     I3 = upprHt > 4.5f0 ? 1f0 : 0f0
@@ -221,12 +235,7 @@ function _r9cuft(r::Float32, c::Float32, e::Float32, p::Float32, b::Float32, a::
                   fpow(1f0 - U1 / totht, r) * (totht - U1)) / (r + 1f0))
     end
     if I2 > 0f0 && I3 > 0f0
-        if (1f0 - U2 / totht) < 0.005748f0 && p > 14f0
-            V2 = T * (U2 - L2) + Z * (fpow(1f0 - L2 / totht, p) * (totht - L2)) / (p + 1f0)
-        else
-            V2 = T * (U2 - L2) + Z * (fpow(1f0 - L2 / totht, p) * (totht - L2) -
-                 fpow(1f0 - U2 / totht, p) * (totht - U2)) / (p + 1f0)
-        end
+        V2 = T * (U2 - L2) + Z * (YL * (totht - L2) - YU * (totht - U2)) / (p + 1f0)   # r9clark.f:1094-1096 (3d9780d)
     end
     if I4 > 0f0
         V3 = dib17^2 * (b * (U3 - L3) - b * ((U3 - 17.3f0)^2 - (L3 - 17.3f0)^2) / (totht - 17.3f0) +
@@ -257,7 +266,7 @@ function _r9ht(R::Real, C::Real, E::Real, P::Real, B::Real, A::Real,
     G = fpow(1f0 - 4.5f0/totHt, R)                       # Clark real powers via gfortran companion (doctrine #8)
     W = (C + E/dbhIb^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0/totHt, P)
-    Y = fpow(1f0 - 17.3f0/totHt, P)
+    Y = _r9_ypow(17.3f0, totHt, P)                       # r9clark.f:1310-1315 r9ht guard (NVEL 8ab71d4)
     Z = (X - Y) > 1f-10 ? (dbhIb^2 - dib17^2) / (X - Y) : 0.0f0
 
     Im = stmDib^2 > B*(A-1f0)^2*dib17^2 ? 1.0f0 : 0.0f0
@@ -382,7 +391,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     maxLen = 8.0f0
     minLen = 2.0f0
     merchL = prod == "08" ? 12.0f0 : 8.0f0   # min merch length (mrules.f 344-345)
-    trim   = 0.5f0
+    trim   = _R8_MRULES_TRIM                 # mrules.f:362 (NVEL 8ab71d4 vollib 20261210: 0.5 → 0.3, "same as R9 trim")
     sawDib = mTopp > 0 ? mTopp : (spec < 300 ? 7.0f0 : 9.0f0)
     plpDib = mTopS > 0 ? mTopS : 4.0f0
 
@@ -755,7 +764,7 @@ function _r9dib_clark(R::Real, C::Real, E::Real, P::Real, B::Real, A::Real,
     if Ib
         Db = dbhIb^2 - (dbhIb^2 - dib17^2)*
              (fpow(1f0-4.5f0/totHt, P) - fpow(1f0-stemHt/totHt, P)) /
-             (fpow(1f0-4.5f0/totHt, P) - fpow(1f0-17.3f0/totHt, P))
+             (fpow(1f0-4.5f0/totHt, P) - _r9_ypow(17.3f0, totHt, P))   # r9clark.f:1231-1240 r9dib Y (NVEL 3c9756a)
     end
     if It
         Dt = dib17^2*(B*(((stemHt-17.3f0)/(totHt-17.3f0))-1f0)^2
