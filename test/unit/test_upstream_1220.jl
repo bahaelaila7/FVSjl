@@ -39,16 +39,6 @@ const _U_CASES = [
     ("ON", "21769405010661_simfire",  "ON potential fire in the burn year keeps the burn's fuel models"),
 ]
 
-@testset "upstream 1220: tiered cases vs new oracles" begin
-    for (v, stem, what) in _U_CASES
-        ms = _u_tiered(v, stem)
-        @testset "$v $stem — $what" begin
-            isempty(ms) || foreach(m -> println("  ", key_str(m), "  gold=", m.gold, "  got=", m.got), ms[1:min(end, 8)])
-            @test isempty(ms)
-        end
-    end
-end
-
 _u_sumrows(txt) = [split(l) for l in split(txt, '\n')
                    if (f = split(l); length(f) >= 8 && (y = tryparse(Int, first(f)); y !== nothing && 1900 < y < 2100))]
 
@@ -76,6 +66,17 @@ const _U_KW = [
     ("cs_loccode",  "LOCCODE event-monitor variable (evtstv.f/algkey.f 60c3adeb), thinning fires"),
     ("cs_loccode2", "LOCCODE, no match ⇒ no thinning"),
 ]
+
+@testset "upstream 1220" begin
+@testset "upstream 1220: tiered cases vs new oracles" begin
+    for (v, stem, what) in _U_CASES
+        ms = _u_tiered(v, stem)
+        @testset "$v $stem — $what" begin
+            isempty(ms) || foreach(m -> println("  ", key_str(m), "  gold=", m.gold, "  got=", m.got), ms[1:min(end, 8)])
+            @test isempty(ms)
+        end
+    end
+end
 
 @testset "upstream 1220: keyfile cases vs new-oracle .sum" begin
     for (stem, what) in _U_KW
@@ -113,5 +114,7 @@ end
     isempty(bad) || println("  NSVB grid mismatches: ", bad)
     @test isempty(bad)
 end
+
+end # upstream 1220
 
 end # module
