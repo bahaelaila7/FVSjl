@@ -1,10 +1,10 @@
 variant = "LS"
 k = 10
 oracle = "/workspace/.fvsup/oracles/FVSls_up"
-oracle_sha256 = "75e588fe2acd6e35da02eb2a96c6d0ace1aedf97ada671eed10cb554dde7229d"
+oracle_sha256 = "e0fe8bc1186159ee338ec01a3921c58d7fc1f53568cffccd31d16be3f8b67350"
 oracle_build_script = "/workspace/.fvsup/tools/build_up.sh ls stock_east new"
 oracle_main_std_legacy = "no — stock FFLAGS, main with -ffpe-trap=invalid,zero,overflow (D38 patch), glibc_shim"
-fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220 (FVS 5fa2d247 + 2 local commits)
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup branch upstream-1220 (FVS 5fa2d247 + 3 local commits; 9f4c056d narrows the varmrt/htdbh crash guards)
 fvs_source_dirty = "no"
 nvel_commit = "efa131c"   # volume/NVEL: NVEL 3d9780d (vollib 20261216) + 2 local commits
 generator_commit = "154edcfb"   # goldens: /workspace/.fvsup/tools/regen_goldens.jl (make_fixtures.jl format, FVSjl 154edcfb)
@@ -17,3 +17,4 @@ sample_source = "VARIANT=LS"
 stands = ["21073815010661", "104685266010661", "64155949010661", "68756497010661", "705923555126144", "103337570010661", "301218549489998", "1536031362290487", "24114362010661", "891345852290487"]
 excluded_no_live_output = []
 live_no_output_cases = 0
+reverified = "2026-12-20: goldens regenerated with the 9f4c056d build are byte-identical to the committed ones (crash guards narrowed to the exact crash point; no tiered case reaches either path)"
