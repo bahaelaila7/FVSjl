@@ -150,11 +150,12 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     @inbounds for i in 1:t.n
         t.height[i] > 0f0 && t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
         cw = _stored_crwdth(s.variant) ? stored_crwdth(s, i) :   # WK6=CRWDTH(I) (sstage.f:238/276), the last CWIDTH value
+             !isnan(cweqn_crwdth(s, Int(t.species[i]), t.dbh[i])) ? cweqn_crwdth(s, Int(t.species[i]), t.dbh[i]) :   # CWEQN (cwidth.f:67)
              _cr_ss ? cr_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi) :
              _so_ss ? so_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi) :
              _oc_ss ? oc_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi; kodfor = Int(p.user_forest_code)) :
              _west_ss ? _forest_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i]) :  # WK6=CRWDTH (sstage.f:238)
-             crown_width(co, strip(co.code_alpha[Int(t.species[i])]), t.dbh[i], t.height[i],
+             crown_width(co, strip(coefficients(s.variant).code_alpha[Int(t.species[i])]), t.dbh[i], t.height[i],   # CWCALC tables (not JSP: SPCODES-proof)
                          Float32(t.crown_pct[i]), 0, p.latitude, p.longitude, p.elevation)
         pa = Float64(t.tpa[i])                          # PROB (raw, as SSTAGE uses it — NOT /GROSPC)
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))

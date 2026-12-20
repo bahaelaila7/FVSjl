@@ -1,0 +1,14 @@
+# CWEQN (initre.f option 9 → cwidth.f:67-74): user crown-width equation per species/group. SN s12 stand (all species,
+# CWTDBH 10, two-piece coefficients) and NC nct01 stand (+ FFE POTFIRE, STRCLASS, THINBBA 2010). Pre-port jl ignored the
+# keyword and read its coefficient record as a keyword (FVS01).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+
+[cases]
+sn_cweqn = "SN s12 stand, CWEQN 0 10.0 / 1.5 1.2 0.1 1.5 4.0 1.1 0.0 1.0 — TreeList CrWidth + StrClass"
+nc_cweqn = "NC nct01, CWEQN 0 9.0 / 1.5 1.2 0.1 1.5 4.0 1.1 0.02 1.8 + STRCLASS/POTFIRE/THINBBA 2010"

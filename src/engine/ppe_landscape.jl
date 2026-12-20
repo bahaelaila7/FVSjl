@@ -393,7 +393,7 @@ end
 
 # The species→alpha-code closure a stand's bmsdit!/bmkill! need (mirrors wwpb_apply!).
 function _ppe_spalpha(s)
-    code = s.coef.code_alpha
+    code = coefficients(s.variant).code_alpha   # host species by the built-in code, not a SPCODES relabel
     return sp::Int -> (1 <= sp <= length(code)) ? code[sp] : ""
 end
 

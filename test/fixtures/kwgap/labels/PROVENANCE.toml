@@ -1,0 +1,12 @@
+# SPLABEL / AGPLABEL (lbsplr.f, lbaglr.f, lbstrd.f/lbget1.f parse, lbdset.f default, evmon.f:262-289 single-stand gate),
+# STANDCN (option 121; FVS_Cases.Stand_CN is fixed when DSNOUT creates the case), CFVOLEQU/BFVOLEQU (FVS46/FVS45),
+# ADDFILE with a blank unit (FVS04), AGPLABEL outside an IF (ignored).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+
+[cases]
+sn_splabel = "SPLABEL 'Mgmt B, Thinx' (with '&'): cycle-1 group 'Other, Thin.x' scheduled, cycle-2 'nomatch' blocked, unlabelled cycle-3 scheduled; Groups column"
+sn_agponly = "no SPLABEL: LBDSET makes the stand set the union of the AG labels ⇒ all three events scheduled; Groups stays ''"

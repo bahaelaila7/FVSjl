@@ -1,0 +1,16 @@
+# LOCATE (initre.f option 113): TLAT/TLONG/ISTATE/ICNTY. SN: Hopkins index of the eastern crown widths (cwcalc.f:91-92).
+# WS: NINT(TLAT) latitude class of the RF DG constant and HTG intercepts (ws/dgf.f:804, ws/htgf.f). 36.4 ⇒ class 2 (vs the
+# grinit default TLAT 39 ⇒ class 5). 36.5 ⇒ NINT 37 ⇒ class 3, whose IC/RF coefficients equal class 5's — so the tie case
+# passes even with LOCATE ignored; it guards the ties-away rounding (Julia's default round(Int, 36.5) = 36 ⇒ class 2).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_ws = "/workspace/.fvsup/oracles/FVSws_up"
+oracle_ws_sha256 = "affa96450596517eca3623ae734ee7522bd227fa66790642d102eeb488e207d2"
+
+[cases]
+sn_locate = "SN s12 stand, LOCATE 44.2 -70.1 — TreeList CrWidth, StrClass"
+ws_locate = "WS wst01 stand 1, LOCATE 36.4 -119.5 6 19"
+ws_locatetie = "WS wst01 stand 1, LOCATE 36.5 -119.5 6 19 (NINT tie)"

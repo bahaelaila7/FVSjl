@@ -1550,7 +1550,7 @@ function wwpb_apply!(s, old_tpa::Vector{Float32}, fint::Real)
     t.n > 0 || return s
     coeffs = wwpb_init_coeffs(w.upsiz)
     st = WwpbStand()
-    code = s.coef.code_alpha
+    code = coefficients(s.variant).code_alpha   # host species by the built-in code, not a SPCODES relabel
     spα(sp::Int) = (1 <= sp <= length(code)) ? code[sp] : ""
     sarea = s.plot.gross_space > 0.0f0 ? s.plot.gross_space : 1.0f0
     seed = zeros(Float32, WWPB_NSCL)

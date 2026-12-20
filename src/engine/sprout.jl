@@ -975,7 +975,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                   west ? west_sprout_dbh(s, wv, issp, ht) : sprout_dbh(coef, issp, ht)  # UT ht-dbh = Wykoff BX/(ln(HT-4.5)-AX)-1 (strp/esuckr.f:303), same form as TT
             # CWCALC's CR arg is the dummy CRDUM=1.0 (esuckr.f:317), NOT the record's ICR=70 (that is the
             # discarded 6th arg IICR, cwcalc.f). Passing 70 inflated sprout CrWidth by cr_coef·69 for Bechtold spp.
-            cw = tree_crwdth(s, issp, dbh, ht, 1f0)    # CRWDTH(ITRN)=CW (esuckr.f:314-316); western ⇒ variant cwcalc
+            cw = cwcalc_crwdth(s, issp, dbh, ht, 1f0)    # CRWDTH(ITRN)=CW (esuckr.f:314-316) — CWCALC, not CWEQN; western ⇒ variant cwcalc
             # tree-record initialization (esuckr.f:258-343)
             t.mort_code[n]   = Int32(2)                # IMC = 2 (sprout regeneration)
             t.species[n]     = Int32(issp)
