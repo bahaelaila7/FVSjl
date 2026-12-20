@@ -29,6 +29,7 @@ const _U_CASES = [
     ("CR", "5278473010690_none",      "nsvb.f outside-bark merch heights + VolFactor + topwood (NVEL 20260326-20260415)"),
     ("CR", "2463020010690_climate",   "no FVS43 from dbsstandin.f (79e1b257); FVS14 text (58f1b2a4)"),
     ("OC", "15148784010497_none",     "oc PRGPRM MAXTRE 3000 (58f1b2a4); ORGANON/R6 volume tops"),
+    ("OC", "24061836010900_none",     "bftopk.f:61-63 cone branch REAL**3. = powf (DF D=54.6 broken top, 2022 BdFt)"),
     ("OP", "12973618010497_none",     "op PRGPRM MAXTRE 3000 (58f1b2a4); OP volume tops"),
     ("CA", "23676707010900_mistletoe", "misintca.f AHGP species 11+ = 1.0 (5d725206)"),
     ("WS", "446847010497_mistletoe",  "misintws.f AHGP species 11+ = 1.0 (5d725206)"),
