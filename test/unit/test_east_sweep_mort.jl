@@ -25,6 +25,9 @@
 # IND (ls/cratet.f:535 → :577, no DENSE between), not the fresh-sort AVH — DBH tie at the 40-TPA boundary ⇒ HCOR_init off.
 # LS 100191223010661 (2026-12, FIA FVS-prep 3.0.1 stand row, golden from FVSls_up): DG_MEASURE 4.9 ⇒ autcor.f:21
 # NOLD = INT(OLDFNT) = 4 (truncation); jl rounded to 5 ⇒ first-cycle CORR off ⇒ diverged from 2015.
+# CS 286469543489998 (2026-12, golden from FVScs_up built at FVS upstream-1220 9f4c056d): cycle 4 VARMRT TEMSUM −4.904
+# (PASS1 < 0 ⇒ NPASS ≤ 0) ⇒ upstream divides, ADJUST −0.4232, NEW NPASS −42 ⇒ 2054 TPA 483. The July crash guard
+# `IF(TEMSUM .LE. 0.)` skipped that path (TPA 490); the oracles now guard only TEMSUM == 0. Same path as LS 18655882010661.
 using Test
 using FVSjl
 
