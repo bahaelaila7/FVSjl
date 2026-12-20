@@ -193,7 +193,7 @@ function _r9_ht(st::_R9State, stmDib::Float32)::Float32
     G = fpow(1f0 - 4.5f0 / totHt, r)                       # Clark real powers **R/**P → FFI companion (doctrine #8)
     W = (c + e / dbhIb^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0 / totHt, p)
-    Y = ((1f0 - 17.3f0 / totHt) < 0.005748f0 && p > 14f0) ? 0f0 : fpow(1f0 - 17.3f0 / totHt, p)
+    Y = _r9_ypow(17.3f0, totHt, p)                         # r9clark.f:1310-1315 r9ht guard (NVEL 8ab71d4)
     Z = (dbhIb^2 - dib17^2) / (X - Y)
     Is = stmDib >= dbhIb ? 1f0 : 0f0
     Ib = (stmDib < dbhIb && stmDib >= dib17) ? 1f0 : 0f0
@@ -243,9 +243,9 @@ function _r9_dib(st::_R9State, h::Float32)::Float32
         ds = dbhIb^2 * (1f0 + (c + e / dbhIb^3) *
              (fpow(1f0 - sttot, r) - fpow(1f0 - 4.5f0 / totHt, r)) / (1f0 - fpow(1f0 - 4.5f0 / totHt, r)))
     elseif h <= 17.3f0
-        # r9clark.f r9dib: guard the near-zero denominator term for a very short bole with a
-        # steep taper — Y=0 when (1−17.3/totHt) < 0.005748 AND p > 14 (else the usual (…)^p).
-        y = ((1f0 - 17.3f0 / totHt) < 0.005748f0 && p > 14f0) ? 0f0 : fpow(1f0 - 17.3f0 / totHt, p)
+        # r9clark.f:1231-1236 r9dib: guard the near-zero denominator term for a very short bole with a steep
+        # taper — Y=0 when (totHt−17.3) ≤ 0.2 AND p > 16 (NVEL 3c9756a; was the local 0.005748/p>14 patch).
+        y = _r9_ypow(17.3f0, totHt, p)
         db = dbhIb^2 - (dbhIb^2 - dib17^2) *
              (fpow(1f0 - 4.5f0 / totHt, p) - fpow(1f0 - h / totHt, p)) /
              (fpow(1f0 - 4.5f0 / totHt, p) - y)
@@ -649,7 +649,11 @@ function compute_volumes_ne!(s::StandState)
         bfmind = md.sp_bf_dbhmin[sp]                           # BFVOLUME board-foot min DBH (bf-equal by default)
         prod = d >= scfmind ? "01" : "02"
         mtopp = d >= scfmind ? scftopd : topd
-        v = r9clark_cubic(fia, d, h, prod, mtopp, topd, 0f0, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
+        # fvsvol.f:163,196: STUMP=STMP(ISPC), or SCFSTMP(ISPC) for a '01' (D≥SCFMIND) tree — passed to NVEL as is. (jl passed
+        # 0 ⇒ r9 MRULES's 1.0/0.5 default, which equals the GRINIT SCFSTMP/STMP, so this only matters once a VOLUME card
+        # changes a stump; since FVS 5d725206 such a card applies from the inventory on, exposing STMP on the '02' trees.)
+        stump = d >= scfmind ? scfstmp : stmp
+        v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                           board_scribner = board_scribner,
                           vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts)
         # fvsvol.f:337-339 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 (R9, D≥BFMIND, board eq/standards =

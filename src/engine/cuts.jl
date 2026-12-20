@@ -268,6 +268,13 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
             end
             eval_event(c.cond, ctx) != 0f0 || continue
             for a in c.acts
+                if a.icflag == Int32(215) || a.icflag == Int32(216)
+                    # MCDEFECT/BFDEFECT inside THEN..ENDIF (initre.f, FVS 5d725206): a VOLKEY activity, not a cut —
+                    # hand it to apply_volume_overrides! (grow_cycle!, after this) dated this cycle.
+                    ev = ScheduledActivity(yr, a.icflag, a.params)
+                    ev in s.control.volume_events || push!(s.control.volume_events, ev)
+                    continue
+                end
                 push!(acts, ScheduledActivity(yr, a.icflag, a.params))
             end
         end

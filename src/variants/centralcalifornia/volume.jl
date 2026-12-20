@@ -78,7 +78,7 @@ function ca_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
         0.00272708f0 * (dbhib * dbhib) * h      # r6vol.f:105 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH (NOT (K·d)·d)
     else
         v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = 4.5f0 * bark
+        mtopp = 4.5f0
         xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
         lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
         nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
@@ -124,7 +124,7 @@ function compute_volumes_ca!(s::StandState)
         eq = ca_voleq(ifor, sp)
         se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
         # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
-        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD·BARK).
+        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : wc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
         dbhmin = sp == 11 ? 6.0f0 : 7.0f0               # ca/grinit.f: sp-index 11 = 6, else 7
         hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
@@ -142,7 +142,7 @@ function compute_volumes_ca!(s::StandState)
             tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
         else                                            # 616BEHW
             tcf, mcf, bf = ca_behre_vol(sp, ifor, d, hv, bark)
-            htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0 * bark, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
+            htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
         end
         # fvsvol.f:337-339 / 484-487 (BFMIND = DBHMIN, ca/grinit.f)
         d >= dbhmin && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])
