@@ -1453,8 +1453,10 @@ end
 
 # dbstrls.f / dbscuts.f / dbsatrtls.f TreeId: IDTREE > IDCMP2 (20000000, COMPRESS) ⇒ "CM"+6 digits of IDTREE−IDCMP2;
 # IDTREE > IDCMP1 (10000000, ESTAB/sprout) ⇒ "ES"+6 digits of IDTREE−IDCMP1; else the integer, left-justified.
-_fvs_tree_id(id::Integer) = id > 20000000 ? "CM" * lpad(id - 20000000, 6, '0') :
-                            id > 10000000 ? "ES" * lpad(id - 10000000, 6, '0') : string(Int(id))
+# Fortran I6.6 overflows to '******' past 999999 (live FVSem_up 1807152569290487 2024: TreeId 'ES******', jl 'ES6918002').
+_fvs_i66(n::Integer) = n > 999999 ? "******" : lpad(n, 6, '0')
+_fvs_tree_id(id::Integer) = id > 20000000 ? "CM" * _fvs_i66(id - 20000000) :
+                            id > 10000000 ? "ES" * _fvs_i66(id - 10000000) : string(Int(id))
 
 """
     _treelist_row(s, i, tpa, mortpa) -> Vector{Any}
