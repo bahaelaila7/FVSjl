@@ -2903,7 +2903,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "CANCALC"                              # fmin.f:1972 (opt 40): canopy base height / bulk density options
             u = fs.user
             r.present[1] && (u.icbhmt = Int32(trunc(r.values[1])))
-            r.present[2] && (u.canmht = Float32(r.values[2]))
+            # metric/fire/base/fmin.f:2009 (BC/ON): CANMHT = ARRAY(2)*MtoFT (the minimum tree height is read in metres)
+            r.present[2] && (u.canmht = Float32(r.values[2]) * (_metric_variant(s.variant) ? 3.28084f0 : 1f0))
             r.present[3] && (u.icansp = Int32(trunc(r.values[3])))
             r.present[4] && (u.cbhcut = Float32(r.values[4]))
             r.present[5] && (u.folmc = Float32(r.values[5]))

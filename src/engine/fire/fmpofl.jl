@@ -327,7 +327,9 @@ _pofl_east(v) = v isa Southern || v isa CentralStates
 # report/DB rows exist for every year (MEASURED new oracle FVSon_up 21197892010661 SIMFIRE: Fuel_Mod1 8 / Flame_Len_Sev
 # 0.6367 m in the 1984 burn year only, 0 / 0.0 in 1974, 1994-2014). In a burn year the report keeps the burn's own
 # FMBURN selection (burn moisture/wind) for both scenarios (MEASURED 21769405010661 SIMFIRE 1997: 10/55 9/45 as the
-# FVS_BurnReport, where a re-selection on the severe potential moisture gives 10/55 8/45).
+# FVS_BurnReport, where a re-selection on the severe potential moisture gives 10/55 8/45). A FUELMODL list in force
+# (FMCFMD3 returns at LUSRFM, fmcfmd2.f:502) or FIRECALC 1/2 (FMCFMD3 → FMCFMD2 / model 89 for every variant,
+# fmcfmd2.f:528,662) select the models as in every other variant (MEASURED FVSon_up kwcov_on ffe_fuelmodl/firecalc*).
 function _on_pofl_models(fs, year::Int)
     for b in Iterators.reverse(fs.burn_reports)
         b.year == year && return [(Int(m[1]), Float32(m[2])) for m in b.models]
@@ -377,7 +379,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         # live; jl took the severe wind for both ⇒ moderate Fuel_Mod1 5).
         swind_save = fs.swind
         fs.swind = typeof(fs.swind)(swind)
-        models = s.variant isa Ontario ? _on_pofl_models(fs, Int(year)) :
+        models = (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis) : base_models
         fs.swind = swind_save
