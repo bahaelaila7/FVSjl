@@ -185,6 +185,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         ch = _cwold ? t.ffe_oldht[i] : t.height[i]
         cc = _cwold ? Int32(round(t.ffe_oldcr[i])) : t.crown_pct[i]
         cw = _old_cw ? stored_crwdth(s, i) :
+             !isnan(cweqn_crwdth(s, sp, cd)) ? cweqn_crwdth(s, sp, cd) :   # CWEQN: CRWDTH(I) from cwidth.f:67-74
              _r5cw ? _forest_crwdth(s, sp, cd, ch, cc) :
              _cr_fm ? _forest_crwdth(s, sp, cd, ch, cc) :   # cr/fmcba.f:378 CWIDTH=CRWDTH(I) (clamped [0.5,99.9])
              _bm_fm ? (t.ffe_oldht[i] > 0f0 ?

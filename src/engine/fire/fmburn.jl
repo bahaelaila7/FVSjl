@@ -73,6 +73,22 @@ const _FM_LOWDBH = (0f0, 5f0, 10f0, 20f0, 30f0, 40f0, 50f0)
     return 7
 end
 
+"""
+    fire_burn_moisture(s, fmois) -> Matrix{Float32}
+
+MOIS at a SIMFIRE burn without a MOISTURE override. fmburn.f:285/386 `FMOIS=INT(CPRMS(2)); CALL FMMOIS(FMOIS,MOIS)`,
+and fmmois.f loads only codes 1..4 — any other code (stored as the sentinel 0) leaves MOIS as last set. The
+previous cycle's last FMPOFL pass is the MODERATE one (FMOIS=3), so a later-cycle fire burns at model 3 (fire_fuel9,
+code 9 in 2005). A FIRST-cycle fire runs before any FMPOFL (fmmain: FMBURN precedes FMPOFL), so MOIS is the
+never-set zero array — MEASURED FVSie_up FIA 11855985010690 SIMFIRE moisture 0 in cycle 1: FMMOIS debug
+"MOIS= 0.000 …" at the burn; FMCONS PRDUF=83.7 ⇒ EXPOSR=BurnPrep 66.27% (jl at model 3: 18.39%) ⇒ the post-fire
+AUTOES tally's IPPREP mix and every established height differed.
+"""
+function fire_burn_moisture(s::StandState, fmois::Integer)::Matrix{Float32}
+    1 <= fmois <= 4 && return fuel_moisture(fmois, s.variant)
+    return s.control.cycle == 0 ? zeros(Float32, 2, 5) : fuel_moisture(3, s.variant)
+end
+
 function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmois::Integer = 1,
                  psburn::Float32 = 100f0, mortcode::Integer = 1, burnseas::Integer = 1,
                  flmult::Float32 = 1f0, crburn::Float32 = 0f0, year::Integer = 0,
@@ -85,7 +101,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # MOISTURE keyword (fmburn.f:367): a fire in the cycle a MOISTURE activity is scheduled for uses the
     # user's explicit fuel moistures (FMOIS=0 path) instead of the FMMOIS dryness-model table.
     movr = _active_moisture_override(s, Int(year))
-    mois = movr === nothing ? fuel_moisture(fmois, s.variant) : _moisture_matrix(movr)
+    mois = movr === nothing ? fire_burn_moisture(s, fmois) : _moisture_matrix(movr)
     fwind = wind * fire_wind_reduction(fs.percov)        # 20-ft wind → midflame
     # SN surface fire (FMCFMD + FMDYN + FMFINT): select the weighted standard fuel models
     # for the stand and integrate Rothermel over them, summing the weighted flame & Byram.

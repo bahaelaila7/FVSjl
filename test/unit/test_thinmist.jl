@@ -12,17 +12,28 @@
 # keyword) is ported with it: `kw_mistpref!` → Control.mistpref, MISCPF `_miscpf!` (PRFMST = pref·MISFIT at CUTS entry)
 # and the cuts.f:1080 WK2 term PRFMIS(IS,IDMR) in `_cut_pref_wt` (non-LSPECL thins, IDMR > 0, mistoe/ variants only).
 # Fixtures + provenance: test/fixtures/thinmist/ (PROVENANCE.toml).
+# rw-smalltree additions (AUTOES after a cut; CR board feet), each failing on integ-1220c:
+#  * ie_bta / ie_dbh / ie_dbhsp — AUTOES on: the post-cut ESPREP prep mix (estab.f:369 ISER=MYTYPE(ITYPE), esprep.f
+#    stand ASPECT/SLOPE/DENSE BA) → `_autoes_prep_sumup!` (2020 TPA 339 vs live 340).
+#  * ie_tma_ffe — THINMIST + SIMFIRE with AUTOES: an uncalibrated fresh tally zeroes ESB/ESB1 (estab.f:282-288), so
+#    its NTALLY=2 continuation must not reuse the earlier thin's shift (2030 TPA 446 vs 553).
+#  * ie_db_c3 — sub-THRES1 cut ⇒ ingrowth tally TIME=SHORTY (estab.f:250-253), not 1.
+#  * ie_db_ffe — first-cycle SIMFIRE with moisture code 0 burns on never-set MOIS (fmmois.f no-op ⇒ FMCONS EXPOSR
+#    66.27%), and every fresh NTALLY=1 tally recomputes ESB/NSTORE (estab.f:319).
+#  * cr_* — dvest.f:142 VOL(2)=ANINT(VOL(2)) for the CR DVE board feet (no-thin control cr_ctl too).
+# EM (em_*) stays out: its no-thin control already differs (crown change on DMR-4 records in cycle 1).
 using Test
 using FVSjl
 
 const TMIS_DIR = joinpath(@__DIR__, "..", "fixtures", "thinmist")
 const TMIS_VAR = Dict("ie" => FVSjl.InlandEmpire(), "ut" => FVSjl.Utah(), "wc" => FVSjl.WestCascades(),
-                      "ne" => FVSjl.Northeast(), "sn" => FVSjl.Southern(), "cs" => FVSjl.CentralStates())
+                      "ne" => FVSjl.Northeast(), "sn" => FVSjl.Southern(), "cs" => FVSjl.CentralStates(),
+                      "cr" => FVSjl.CentralRockies())
 _tmis_rows(text) = [rstrip(l) for l in split(text, '\n') if occursin(r"^ *(19|20)\d\d[ -]", l)]
 
 @testset "THINMIST vs live FVS" begin
     cases = sort([splitext(f)[1] for f in readdir(TMIS_DIR) if endswith(f, ".key")])
-    @test length(cases) == 31
+    @test length(cases) == 44
     for case in cases
         dir = mktempdir()
         key = read(joinpath(TMIS_DIR, case * ".key"), String)

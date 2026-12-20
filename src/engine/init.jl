@@ -214,7 +214,11 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     (s.variant isa BritishColumbia || s.variant isa CentralIdaho || s.variant isa InlandEmpire ||
      s.variant isa Kootenai || s.variant isa Southern || s.variant isa WestSierra) ||
         (s.plot.mai_adj = 50f0)
+    _metric_variant(s.variant) && (s.control.scrn_hi = 999f0 * _ON_CMtoIN)   # metric initre.f:124 SDHI=999.0*CMtoIN
     reason = process_keywords!(s, kr, base_path)
+    # initre.f:478-481: DEFECT field 3 > 0 (IGNDEF) wipes every input DEFECT percentage, live and dead, once the trees are read.
+    s.control.defect_ignore_input && fill!(s.trees.defect, Int32(0))
+    apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
     return reason

@@ -220,7 +220,7 @@ end
 function ws_htcons!(s::StandState)
     c = s.calib; p = s.plot
     elev = p.elevation; slope = p.slope
-    itlat = round(Int, p.latitude)
+    itlat = round(Int, p.latitude, RoundNearestTiesAway)   # NINT(TLAT) — a LOCATE latitude may be x.5
     ilat = itlat <= 35 ? 1 : itlat == 36 ? 2 : itlat == 37 ? 3 : itlat == 38 ? 4 : 5
     @inbounds for isp in 1:43
         if isp in WS_HTCON_ZERO

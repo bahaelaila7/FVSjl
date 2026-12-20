@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-20 night (master = integ-1220c: + NC crown Weibull floors, history-9 backdating + glibc logf/expf, THIN* species decode (SPDECD), STAGE-SDI THINSDI, THINMIST + MISTPREF; measured on the merged tip `c9195a16`: tiered ALL 0 cells, full `Pkg.test()` 143,315 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL and THINMIST (+ MISTPREF), both now ported, with CWEQN, SPCODES, PTGROUP, ALSOTRY and DEFECT still to audit, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 late (master = integ-1220d: + LSTART crown PTBAA / FW2 HTTOT<5 (NC 143/143 sweep residuals), IE post-cut AUTOES fixes, SIMFIRE moisture, CR DVE rounding, keyword ports CWEQN/DEFECT/SPCODES/ALSOTRY/DATASCRN/LOCATE/SPLABEL/AGPLABEL/STANDCN, UT+IE broken-top NORMHT dub; measured on `2a6f94ff`: tiered ALL 0 cells, full `Pkg.test()` 143,607 pass / 0 fail / 0 error / 7 broken; `ut-dub` on top: tiered IE/UT 0, multicycle 350/350, sweep fixtures 225/225). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL, THINMIST (+ MISTPREF), CWEQN, DEFECT (western variants applied no defect at all), SPCODES, ALSOTRY, DATASCRN, LOCATE, SPLABEL/AGPLABEL and STANDCN, all now ported; still open: keywords inside IF/THEN (mostly dropped), PTGROUP in SETPTHIN, ORGANON ORIN options, ADDFILE redirect, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,10 +58,19 @@ stricter than.
 
 ## Pending integration
 
-None merged-pending. In progress (subagents): `rw-smalltree` (NC redwood sprout height growth, remaining NC sweep divergences, IE
-post-thin regeneration) and `kw-gap` (CWEQN / SPCODES / PTGROUP / ALSOTRY / DEFECT and the rest of the unhandled base keywords).
+None merged-pending. In progress (subagents): `ev-gap` (keywords inside IF/THEN, PTGROUP in SETPTHIN, event-monitor variables,
+ORGANON ORIN) and `crown-resid` (EM crown + EM broken-top stands, WC/CA redwood cycling crown, IE broken-top EstHt).
 
-Last integration: `integ-1220c` (2026-12-20 night) =
+Last integration: `integ-1220d` (2026-12-20 late) =
+- `rw-smalltree` — LSTART crown PTBAA from the current-dbh DENSE pass (NC/PN/WS/CA/OP/OC/WC), NVEL profile.f:117 HTTOT<5 strict
+  (all 143 remaining NC sweep divergences bit-exact), IE post-cut AUTOES prep/ESB/SHORTY fixes, SIMFIRE moisture sentinel,
+  CR DVE board-foot rounding.
+- `kw-gap` — CWEQN, DEFECT + the western defect pass, SPCODES, ALSOTRY (stock FVS SIGSEGVs on it; goldens from a one-line-fixed
+  private build), DATASCRN + intree DBH/HT dubs, LOCATE, SPLABEL/AGPLABEL, STANDCN, PTGROUP parse; SpeciesFIA padding.
+- `ut-dub` — UT and IE cratet live-tree height dub uses the BLOCKDATA HT1/HT2 Wykoff (broken-top NORMHT was wrong: UT juniper
+  59.7 vs 25.1 ft, IE PP ~38 vs ~61 ft).
+
+Previous: `integ-1220c` (2026-12-20 night) =
 - `nc-crown` — nc/crown.f:202-203 Weibull B≥3 / C≥2 floors (NC dense stands took the +1%/yr crown cap instead of −1%/yr).
 - `pb-followup` — dense.f history-9 backdated-DBH zeroing; REAL ALOG/EXP via glibc logf/expf in CR/UT/BC-V2/EM/IE/SN paths.
 - `thin-species` — THIN*/SPECPREF/SPLEAVE/SPGROUP species fields via SPDECD (alpha codes were read as "all species"); initre.f
@@ -132,6 +141,7 @@ KT volume setup.
 | oracle-guards | 12-20 | private-oracle crash guards narrowed to upstream's exact crash point (varmrt TEMSUM .EQ. 0, htdbh H-4.5 >= P2; FVS upstream-1220 9f4c056d, sn/ne/cs/ls/cr rebuilt, tiered goldens byte-identical); jl htdbh inverse no longer clamps the non-crash band; CS TEMSUM<0 fixture | 142,097 / 0 / 0 / 7 |
 | (integ-1220b) | 12-20 | THINRDEN/THINRDSL, NC redwood + READCORD, eastern print_boundary | 142,594 / 0 / 0 / 7 |
 | (integ-1220c) | 12-20 | NC crown floors, hist-9 + logf/expf, THIN* species, THINSDI stage, THINMIST/MISTPREF | 143,315 / 0 / 0 / 7 |
+| (integ-1220d) | 12-20 | NC crown PTBAA + FW2, IE estab, keyword ports, UT/IE broken-top dub | 143,607 / 0 / 0 / 7 |
 
 ## Oracles
 

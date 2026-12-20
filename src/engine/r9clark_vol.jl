@@ -589,7 +589,8 @@ function compute_volumes_ne!(s::StandState)
     cfdef = ctl.sp_cf_defect; bfdef = ctl.sp_bf_defect        # MCDEFECT / BFDEFECT DBH curves
     cff0 = ctl.sp_cf_form0; cff1 = ctl.sp_cf_form1            # MCFDLN cubic log-linear form coefs
     bff0 = ctl.sp_bf_form0; bff1 = ctl.sp_bf_form1            # BFFDLN board log-linear form coefs
-    anydef_cf = any(!iszero, cfdef); anydef_bf = any(!iszero, bfdef)
+    anydef_cf = any(!iszero, cfdef) || any(!iszero, cff0) || any(!=(1f0), cff1)   # LCVOLS: a CFDEFT curve or CFLA form set
+    anydef_bf = any(!iszero, bfdef) || any(!iszero, bff0) || any(!=(1f0), bff1)   # LBVOLS: a BFDEFT curve or BFLA form set
     anyform = any(!iszero, cff0) || any(!=(1f0), cff1) || any(!iszero, bff0) || any(!=(1f0), bff1)
     anydef = anydef_cf || anydef_bf || anyform || any(!iszero, t.defect)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f:337-339, 484-487) refills it.
@@ -605,6 +606,8 @@ function compute_volumes_ne!(s::StandState)
         if d < 1f0
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
+            dp = Int(t.defect[i])                           # no volume ⇒ ICDF/IBDF = the input digits (vols.f:301/359/461)
+            dp == 0 || (t.defect[i] = _defect_pack(dp, dp ÷ 1000000, (dp ÷ 10000) % 100))
             continue
         end
         # Broken-top trees (FVS vols.f:146 `IF(TKILL) H=NORMHT/100`): build the volume profile from the
@@ -637,8 +640,9 @@ function compute_volumes_ne!(s::StandState)
             # VEQNNB (900CLKE) ≠ VEQNNC (900DVEE) ⇒ BFPFLG=0: the Clark board call's HT1PRD → HT2TD(IT,1) (fvsvol.f:485)
             d >= md.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = hts[3])
             if anydef
-                mcf, scf, bf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
+                mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                                   cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
+                t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
             end
             t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
             t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
@@ -688,8 +692,9 @@ function compute_volumes_ne!(s::StandState)
             bf = bftopk(mk, 1, d, h, bf, v[1], bark, Int(t.trunc[i]))
         end
         if anydef
-            mcf, scf, bf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
+            mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                               cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
+            t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
         end
         t.cuft_vol[i]      = tcf
         t.merch_cuft_vol[i] = mcf

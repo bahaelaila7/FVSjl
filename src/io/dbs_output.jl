@@ -1467,8 +1467,7 @@ mortality expansion; CutList: WK3/GROSPC and DP=0).
 """
 function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
-    iscr = s.variant isa CentralRockies
-    fia3(x) = iscr ? lpad(strip(x), 3, '0') : strip(x)
+    fia3(x) = _fiajsp3(x)
     sp = Int(t.species[i])
     cw = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
     # cwidth.f IWHO=0 for EVERY variant (live FVSsn CutList/TreeList CrWidth == forest-grown; the open-grown value was wrong)
@@ -1505,6 +1504,11 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]), t.slot_lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
 end
 
+# FIAJSP as FVS writes it (CSPECIE3 = FIAJSP(ISP), dbstrls.f:222): every variant's blkdat.f DATA holds 3-digit zero-padded
+# codes ('015', '073', …) or blank. The jl data keep some western codes unpadded ("15") so resolve_species string-matches
+# the input SPCD; pad on output. (Was CR-only: IE/NC/PN/… TreeList/CutList/InvReference rows printed "15" vs live "015".)
+_fiajsp3(x) = (y = strip(x); isempty(y) ? y : lpad(y, 3, '0'))
+
 # Variants whose CRWDTH is the western forest-grown cwcalc value in _forest_crwdth (the same list as its branches).
 _has_forest_crwdth(v) = v isa WestSierra || v isa Klamath || v isa CentralCalifornia || v isa BlueMountains ||
     v isa CentralRockies || v isa OregonCoast || v isa Olympic || v isa EasternMontana || v isa InlandEmpire ||
@@ -1521,6 +1525,11 @@ variants: the forest-grown `_forest_crwdth` (same value as FVS_TreeList CrWidth)
 `crown_width(…, iwho=0)` forest-grown path they already use.
 """
 function tree_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float32
+    u = cweqn_crwdth(s, sp, d); isnan(u) || return u          # CWEQN user equation (cwidth.f:67-74) for LSPCWE species
+    return cwcalc_crwdth(s, sp, d, h, crp)
+end
+"CWCALC(IWHO=0) alone — the value of a direct CWCALC call (no CWEQN override), e.g. ESUCKR's new sprouts (esuckr.f:314)."
+function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float32
     _has_forest_crwdth(s.variant) && return _forest_crwdth(s, sp, d, h, crp)
     p = s.plot
     return crown_width(s.coef, s.species.code2[sp], d, h, Float32(crp), 0, p.latitude, p.longitude, p.elevation)
@@ -1533,12 +1542,12 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # FVS_TreeList CrWidth = CRWDTH(I). For CR (a western variant) that array is filled by base/cwidth.f →
     # cwcalc.f (IWHO=0, forest-grown Bechtold/Crookston library, actual crown ratio + stand BA/elev/Hopkins),
     # NOT the eastern open-grown crown_width. Precompute the CR stand inputs once; per-tree via cr_cwcalc.
-    iscr   = s.variant isa CentralRockies
+
     # CRWDTH: the shared _forest_crwdth dispatch (western cwcalc kernels + [0.5,99.9] clamp, else eastern crown_width).
     # SpeciesFIA: FVS emits the 3-char zero-padded FIA code (FIAJSP). CR's data has 2-digit western codes
     # unpadded ("15","93") vs live "015"/"093" — pad on output (CR-gated; the DATA stays unpadded so
     # resolve_species still string-matches the unpadded input SPCD). Eastern codes are already 3-char.
-    fia3(x) = iscr ? lpad(strip(x), 3, '0') : strip(x)
+    fia3(x) = _fiajsp3(x)
     # dbstrls.f: DO ISPC=1,MAXSP / DO I3=ISCT(ISPC,1),ISCT(ISPC,2) / I=IND1(I3) — species order, IND1 (SPESRT
     # lineage-key) order within a species: after TRIPLE a record's copies interleave upper/central/lower
     # (measured live BM 41134550010497 2012: TreeIndex 4,1,5,6,2,7,…), NOT ascending record index.
@@ -1737,7 +1746,7 @@ function invref_rows(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     c = s.control; co = s.coef; p = s.plot
     nsp = nspecies(s.variant)   # the variant's real species count (code arrays are padded to MAXSP capacity)
-    fia3(x) = s.variant isa CentralRockies ? lpad(strip(x), 3, '0') : strip(x)   # 3-char FIAJSP (CR western codes)
+    fia3(x) = _fiajsp3(x)   # 3-char FIAJSP
     sditype = lpad(c.zeide_sdi ? "ZEIDE" : "REINEKE", 7)   # Fortran right-justifies (e.g. "  ZEIDE")
     rows = Tuple[]
     for sp in 1:nsp

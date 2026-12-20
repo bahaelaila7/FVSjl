@@ -73,7 +73,10 @@ struct ConditionalActivity
     cond::EvNode
     acts::Vector{ScheduledActivity}
     src::String
+    # AGPLABEL activity-group label set of the event's (first) group (AGLSET/LENAGL, lbaglr.f); `nothing` = LENAGL -1
+    aglabel::Union{Nothing,Vector{String}}
 end
+ConditionalActivity(cond, acts, src) = ConditionalActivity(cond, acts, src, nothing)
 
 """
 One `ESTUMP` cut record (estump.f) for stump-sprout regeneration. Built per removed
@@ -424,6 +427,31 @@ mutable struct Control
     # MISFLG (mistoe/misin0.f:83 .TRUE.; the MISTOFF keyword, misin.f:446, clears it): when .FALSE. MISDAM (misdam.f:64)
     # loads no dwarf-mistletoe rating from the damage codes and BC's NEWSI (canada/newmist/mistoe.f:203) stays off.
     misflg::Bool
+    # CWEQN (initre.f option 9, :1900-1910): per-species user crown-width equation LSPCWE / CWTDBH / CWDS0-3 / CWDL0-3
+    # (CWDCOM), read by cwidth.f:67-74 in place of CWCALC. Rows of `cweqn_coef`: 1=CWTDBH, 2-5=CWDS0-3, 6-9=CWDL0-3.
+    cweqn_on::Vector{Bool}
+    cweqn_coef::Matrix{Float32}
+    # DEFECT (initre.f option 119) field 3 > 0 ⇒ IGNDEF=1 ⇒ initre.f:478-481 zeroes every record's input DEFECT at PROCESS.
+    defect_ignore_input::Bool
+    # Input-tree DBH screen (initre.f:117-119 SDLO=0, SDHI=999, ISDSP=0; set by DATASCRN option 127 and TREEDATA
+    # fields 3-5, option 4) applied by INTREE (intree.f:457-490): a record of a screened species with DBH < SDLO or
+    # DBH ≥ SDHI is not read. Local to INITRE ⇒ per stand.
+    scrn_lo::Float32
+    scrn_hi::Float32
+    scrn_sp::Int
+    # STANDCN (initre.f option 121) DBCN — the FVS_Cases Stand_CN; else the DB STAND_CN (dbsstandin.f:487-495).
+    stand_cn::String
+    # DBCN when CASEID was assigned during the keyword read (DSNOUT dbsin.f:173 / STANDSQL dbsstandin.f:216 DBSCASE(1)) — the
+    # FVS_Cases row is INSERTed then (dbscase.f:270) and the PROCESS update (IFORSURE=2) never rewrites Stand_CN. A DB
+    # STAND_CN (dbsstandin.f:487) is therefore never seen by FVS_Cases: the case exists before it is read.
+    case_cn::Union{Nothing,String}
+    # SPLABEL stand policy label set (SLSET/LENSLS, lbsplr.f; `nothing` = LENSLS -1 from opinit.f:42) and LBSETS
+    # (set by SPLABEL, or AGPLABEL inside an IF block, lbaglr.f:71).
+    stand_labels::Union{Nothing,Vector{String}}
+    lbsets::Bool
+    # every activity group's AGPLABEL set in IEVA order (IF groups and their ALSOTRY alternatives; `nothing` = unlabelled),
+    # for LBDSET's default stand label set (lbdset.f:34-60).
+    ag_groups::Vector{Union{Nothing,Vector{String}}}
 end
 
 function Control()
@@ -510,6 +538,10 @@ function Control()
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
+        zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
+        false,                                                   # defect_ignore_input (IGNDEF)
+        0f0, 999f0, 0,                                           # scrn_lo/scrn_hi/scrn_sp (SDLO/SDHI/ISDSP)
+        "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
     )
 end
 

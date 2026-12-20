@@ -75,7 +75,7 @@ function crown_ratio_update!(s::StandState, ::CentralCalifornia; fint::Float32 =
     if n == 0
         # ca/crown.f IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead records' crowns.
         if lstart && t.ndead > 0
-            prd, qmdplt, _ = point_crown_inputs(s)
+            prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
             dub_dead_crowns!(s) do i
                 pt = Int(t.plot_id[i])
                 icri_round(_ca_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))
@@ -164,7 +164,7 @@ function crown_ratio_update!(s::StandState, ::CentralCalifornia; fint::Float32 =
     end
     # ce/crown.f DO 79 — cycle-0 dead-record DUBSCR with the record's point PRD/QMDPLT.
     if lstart && t.ndead > 0
-        prd, qmdplt, _ = point_crown_inputs(s)
+        prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
         dub_dead_crowns!(s) do i
             pt = Int(t.plot_id[i])
             icri_round(_ca_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))

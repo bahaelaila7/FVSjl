@@ -1,0 +1,21 @@
+# ALSOTRY (evtact.f ENTRY EVALSO): alternative activity groups of an IF/THEN event. Single-stand EVMON (IPPCL=1) schedules
+# only the event's FIRST group (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD): the ALSOTRY groups are read, never done.
+# Outside an IF ⇒ FVS16 (with "RECORDS READ="); a 10th leg ⇒ FVS22.
+#
+# ⚠ ORACLE: the stock FVS*_up builds SIGSEGV on ANY ALSOTRY (all variants tried: SN/IE/CS/NE) — ENTRY EVALSO references
+# LKECHO, a dummy argument of ENTRY EVTHEN only (evtact.f:116/134), so the reference is to an unassociated dummy. These
+# goldens come from PRIVATE builds identical to FVSsn_up/FVSnc_up except evtact.f, patched only to SAVE a copy of
+# LKECHO (LKECH2) in EVTHEN and use it at evtact.f:118/134. Build dir /workspace/.fvsup/tmp/kwgap (deleted after use);
+# FVSsn_alsofix gives a .sum identical to FVSsn_up on a non-ALSOTRY key (CWEQN probe).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db); .live.tables = kwgap_tables.jl dump"
+oracle_sn = "FVSsn_alsofix (private: FVSsn_up objects + evtact.f LKECHO fix)"
+oracle_sn_sha256 = "b7469d35b57b3db2314c31d30098a94fd2c8ee9fe5e0b5449258997109aca655"
+oracle_nc = "FVSnc_alsofix (private: FVSnc_up objects + evtact.f LKECHO fix)"
+oracle_nc_sha256 = "f8b85bb278859b41ed07e1b5063a58c10caa69e556ad50d2da8bd7de0b449121"
+
+[cases]
+sn_inif     = "SN s12: IF CYCLE EQ 2 THEN THINBBA 100 / ALSOTRY THINBTA 30 + THINDBH — only THINBBA is done"
+sn_toplevel = "SN s12: a top-level ALSOTRY (FVS16, record count) then the same IF block"
+nc_threeleg = "NC nct01: three legs (THINBBA 80 / ALSOTRY THINBTA 30 / ALSOTRY THINDBH) — only THINBBA is done"

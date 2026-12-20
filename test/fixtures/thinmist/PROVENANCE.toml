@@ -8,12 +8,13 @@
 # Variants that act: IE / UT / WC (link mistoe/misget.f). Inert: NE / SN / CS link base/exmist.f, whose MISGET returns
 # IDMR = 0 (every record LNOCUT) — confirmed live: no removal although the trees carry mistletoe damage codes and jl
 # loads them into `dmr`.
+# Added on rw-smalltree (were outside the strict set, now bit-exact):
+#  * IE with AUTOES after a cut — ie_bta (THINBTA 150), ie_dbh, ie_dbhsp, ie_tma_ffe (= ie_tm_ffe without NOAUTOES),
+#    ie_db_c3, ie_db_ffe (ESPREP inputs, ESB reset/recompute per fresh tally, ingrowth SHORTY, first-cycle MOIS).
+#  * CR — cr_tm_*, cr_bta and the no-thin control cr_ctl (dvest.f:142 board-foot ANINT).
 # NOT in the strict set (measured, pre-existing, not THINMIST-specific):
-#  * IE with AUTOES: after ANY thin of this stand (THINBTA / THINDBH too) the post-harvest establishment diverges from
-#    the cycle after the cut (e.g. THINBTA 150: 2020 TPA 340 vs jl 339); every THINMIST cut row is exact, and the same
-#    keys with NOAUTOES are bit-exact through 2030.
-#  * CR / EM: the no-thin control already differs (CR BdFt ±2 at 2000, EM MCuFt/BdFt from 2010); the CR THINMIST cut
-#    rows remove exactly live's TPA / BA / CuFt.
+#  * EM: the no-thin control em_ctl already differs (crown ratio on the DMR-4 LP/PP records in cycle 1, then
+#    MCuFt/BdFt from 2010).
 # Goldens: *.live.sum = live FVS<v>_up output of the same key (+ .tre / stands.db), generated 2026-12-20.
 oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
 oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
@@ -25,6 +26,8 @@ oracle_ne = "/workspace/.fvsup/oracles/FVSne_up"
 oracle_ne_sha256 = "ad049b7826ab102da8ffe9a68675505ad2a7640d013d78593b2b65dc38df57e2"
 oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
 oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_cr = "/workspace/.fvsup/oracles/FVScr_up"
+oracle_cr_sha256 = "6afdc09a990becec9c0394d96a17367eea0dd298596a0709bdefcd5fd7d485d9"
 oracle_cs = "/workspace/.fvsup/oracles/FVScs_up"
 oracle_cs_sha256 = "bcab6ec4cf9e4ae054104f61d2e16ff4cedaed78cc72e5f76536ba8ec52c1c4c"
 fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"

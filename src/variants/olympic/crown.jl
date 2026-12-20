@@ -76,7 +76,7 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
     # op/crown.f:87-107 SDICAL+SDICLS and :248-270 per record: PRD = ZRD(ITRE)/XMAXPT(ITRE), QMDPLT = SQRT((PTBAA/PTPA)/
     # 0.005454) ≥ 1 of the record's inventory POINT — read only by the RW (17) CR form and RW DUBSCR, so computed only
     # when a RW record is present.
-    rwpt = any(i -> t.species[i] == 17, 1:n) ? point_crown_inputs(s) : nothing
+    rwpt = any(i -> t.species[i] == 17, 1:n) ? point_crown_inputs(s; lstart = lstart) : nothing
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
     @inbounds for i in species_major_order(s)
         # op/crown.f DO 60 I3=I1,I2 visits EVERY record of ITRN (SPESRT lists them all), including one whose PROB MORTS/UPDATE just
@@ -170,7 +170,7 @@ end
 # op/crown.f DO 79 — cycle-0 dead-record DUBSCR with the record's point PRD/QMDPLT.
 function _op_dead_crown_dub!(s::StandState)
     t = s.trees
-    prd, qmdplt, _ = point_crown_inputs(s)
+    prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         icri_round(_op_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))
