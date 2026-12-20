@@ -177,8 +177,9 @@ function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CA
     # inside-bark section diameter = TAPERMODEL → SF_DS(INEEDSL=0) → SF_YHAT at sf_yhat.f's OWN precision (REAL X /
     # REAL sub-terms, REAL*8 Y) — `_fw2_sf_yhat_f`, not the all-Float64 kernel: FIA 38178692010760 2069 RC 13.9"×65'
     # TCVOL live 28.649929 (41E5330E) = _f, the Float64 kernel gave 28.650032 ⇒ NINT(·10) 28.7 vs 28.6.
-    dibat = ht -> _fw2_sf_yhat_f(ht / h, tapcoe, rhfw, rflw, f, h, false)[1]
-    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibat(1.0f0), dbhib) : -1f0
+    dibraw = ht -> _fw2_sf_yhat_f(ht / h, tapcoe, rhfw, rflw, f, h, false)[1]
+    dibat = ht -> _nvel_taper_cap(dibraw(ht), d)          # TAPERMODEL clamp (NVEL 3c9756a, profile.f:1403)
+    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibraw(1.0f0), dbhib) : -1f0   # FWSMALL: unclamped SF_DS
     tcf = _nint(_fw2_tcubic(dibat, h; stump_dib = stump_dib) * 10.0f0) * 1f-1   # profile.f:293 NINT(TCVOL*10.0)*1E-1
     # Merch cubic (VOL4) + Scribner board (VOL2) share ONE bucking to the MTOPP=TOPD·bark top
     # (profile.f: board reuses the cubic logs). FVS-side gates: DBHMIN=9 (cubic), SCFMIND=9 (board).
@@ -312,7 +313,8 @@ end
 # which sets HT1PRD = LMERCH + STUMP (profile.f:322-342). Live FVSak synthetic AD/RA 3-29": Ht2TDCF/BF 0 on all 118
 # records with MCuFt > 0.
 _cur_ht1prd(d::Float32, h::Float32, top::Float32, stump::Float32)::Float32 =
-    _ak_cur_lmerch(d, h, top, stump) > 0f0 ? 0f0 : _cur_merlen(ht -> _ak_cur_dib(d, h, Float32(ht)), h, top, stump) + stump
+    _ak_cur_lmerch(d, h, top, stump) > 0f0 ? 0f0 :
+        _cur_merlen(ht -> _nvel_taper_cap(_ak_cur_dib(d, h, Float32(ht)), d), h, top, stump) + stump
 
 # R10VOL small-tree branch (r10vol.f:~60-80): taken by volinit.f for every A01/A02 (DEM) tree and for CUR trees
 # with (HTTYPE F and HTTOT<=40) or DBHOB<9 (REGN 10). FSTGRO (D<=3.5 or H<18) sets VOL(1) only; SECGRO sets
@@ -390,7 +392,7 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)
     stump = d > 36f0 ? d / 36f0 : _AK_VOL_STUMP             # DEM/CUR stump fix (profile.f:1145)
-    dibat = ht -> _ak_cur_dib(d, h, ht)
+    dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, ht), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10f0) * 1f-1                   # profile.f:293 NINT(TCVOL*10.0)*1E-1
     mtop = m.topd * bark                                    # cubic call MTOPP = TOPD·BARK
     if ht2td !== nothing                                    # HT1PRD of the cubic and the board call (fvsvol.f HT2TD)

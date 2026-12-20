@@ -296,8 +296,9 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
     yhat_bh = _fw2_sf_yhat_f(4.5f0 / h, tapcoe, rhfw, rflw, 1.0f0, h, false)[1]
     yhat_bh == 0f0 && return (0f0, 0f0, 0f0)
     f = dbhib / yhat_bh
-    dibat = ht -> (Float32(ht) > h ? 0f0 : _fw2_sf_yhat_f(Float32(ht) / h, tapcoe, rhfw, rflw, f, h, false)[1])
-    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibat(1.0f0), dbhib) : -1f0
+    dibraw = ht -> (Float32(ht) > h ? 0f0 : _fw2_sf_yhat_f(Float32(ht) / h, tapcoe, rhfw, rflw, f, h, false)[1])
+    dibat = ht -> _nvel_taper_cap(dibraw(ht), d)          # TAPERMODEL clamp (NVEL 3c9756a, profile.f:1403)
+    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibraw(1.0f0), dbhib) : -1f0   # FWSMALL: unclamped SF_DS
     v1 = _nint(_fw2_tcubic(dibat, h; stump_dib = stump_dib) * 10.0f0) * 1f-1   # profile.f:293 VOL(1)=NINT(TCVOL*10.0)*1E-1
     # profile.f MERLEN (VOLEQ(4:4)='F'): the merch-top height is SF_HS itself (the Newton/bisection solver, not
     # a diameter-tolerance bisection — they straddle SEGMNT even-foot boundaries); HT1PRD = LMERCH + STUMP with
@@ -414,7 +415,7 @@ function wc_cur_vol(d::Float32, h::Float32, bark::Float32; topd::Float32, bftopd
         ht2td[1] = _cur_ht1prd(d, h, topd * bark, stump)
         d >= bfmind && (ht2td[2] = _cur_ht1prd(d, h, bftopd * bark, stump))
     end
-    dibat = ht -> _ak_cur_dib(d, h, Float32(ht))
+    dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, Float32(ht)), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
     mcf = _cur_profile_logs(d, h, dibat, topd * bark, stump, false)
     bf = d >= bfmind ? _cur_profile_logs(d, h, dibat, bftopd * bark, stump, true) : 0f0

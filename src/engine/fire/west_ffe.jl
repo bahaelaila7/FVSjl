@@ -241,7 +241,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         if weq[4:6] == "WO2"
             s5 = _nc_r5tap_sp(weq[8:10])
             (s5 == 0 || h < 5f0) && return (0f0, 0f0, bark, true)
-            dibat = ht -> nc_r5tap_dib(s5, d, h, Float32(ht))
+            dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(s5, d, h, Float32(ht)), d)   # TAPERMODEL clamp (NVEL 3c9756a)
             tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
             mcf = d >= WS_VOL_DBHMIN ? nc_wo2w_merch(dibat, h; mtopp = WS_VOL_TOPD * bark, stump = 1f0, minlen = 2f0,
                                                       merchl = 8f0) : 0f0

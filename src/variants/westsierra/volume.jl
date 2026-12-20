@@ -60,7 +60,7 @@ function compute_volumes_ws!(s::StandState)
                 t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
                 t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
             end
-            dibat = ht -> nc_r5tap_dib(s5, d, hv, Float32(ht))
+            dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(s5, d, hv, Float32(ht)), d)   # TAPERMODEL clamp (NVEL 3c9756a)
             tcf = _nint(_fw2_tcubic(dibat, hv) * 10.0f0) * 1f-1                      # VOL(1), profile.f:293 NINT(TCVOL*10.0)*1E-1
             mcf = d >= WS_VOL_DBHMIN ?
                 nc_wo2w_merch(dibat, hv; mtopp = WS_VOL_TOPD * bark,

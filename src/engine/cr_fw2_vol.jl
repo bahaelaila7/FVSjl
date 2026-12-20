@@ -350,6 +350,18 @@ given double-bark-thickness `dbtbh` (>0 from cr_bratio ⇒ the model-DBHIB branc
     return dib < 0f0 ? 0f0 : dib
 end
 
+"""
+    _nvel_taper_cap(dib, dbhob) -> Float32
+
+TAPERMODEL's exit clamp, added in NVEL 3c9756a (profile.f:1402-1403, vollib 20261214; FVS's NVEL pin moved to
+3d9780d): `IF(DIB.GT.DBHOB*1.5) DIB = DBHOB` (REAL). Every taper DIB that NVEL gets THROUGH TAPERMODEL — the TCUBIC
+4-ft sections (and its 1-ft stump unless FWSMALL replaces it), MERLEN's non-'F' height scan and GETDIB's log-end
+diameters — passes it, for every model family (Flewelling F/FW2, CZ2/CZ3, WO2/R5TAP, DEM/CUR/R10TAP, JB2, BEH, MAT).
+FWSMALL and the SF_HS merch-height solver call SF_DS/SF_YHAT directly and are NOT clamped. It bites on short,
+stout stems whose butt-swell term runs away near the ground (e.g. a 10" × 18-ft R1/R4 Flewelling tree).
+"""
+@inline _nvel_taper_cap(dib::Float32, dbhob::Float32)::Float32 = dib > dbhob * 1.5f0 ? dbhob : dib
+
 "FWSMALL (profile.f): corrected stump dib at 1 ft for small trees (HTTOT≤15), `dib_at_1`=profile dib
 at 1 ft, `dbhib`=D·BARK. JSP14 (INGY PP) uses different height-ratio bounds."
 function _fw2_fwsmall(jsp::Int, h::Float32, dib_at_1::Float32, dbhib::Float32)::Float32
@@ -642,10 +654,12 @@ function cr_fw2_vol(voleq::AbstractString, d::Float32, h::Float32;
     yhat_bh = _fw2_sf_yhat_f(4.5f0 / h, tapcoe, rhfw, rflw, 1.0f0, h, false)[1]
     yhat_bh == 0f0 && return vol
     f = dbhib / yhat_bh
-    dibat = ingy ? (ht -> _fw2_sf_yhat(ht / h, tapcoe, rhfw, rflw, f)) :
-                   (ht -> _fw2_brk_ot(jsp, d, _fw2_sf_yhat(ht / h, tapcoe, rhfw, rflw, f), ht, dbtbh))
-    # Small trees (HTTOT≤15): FWSMALL corrects the stump diameter; merch/board stay 0 (LMERCH<MERCHL).
-    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibat(1.0f0), d * bark) : -1f0
+    dibraw = ingy ? (ht -> _fw2_sf_yhat(ht / h, tapcoe, rhfw, rflw, f)) :
+                    (ht -> _fw2_brk_ot(jsp, d, _fw2_sf_yhat(ht / h, tapcoe, rhfw, rflw, f), ht, dbtbh))
+    dibat = ht -> _nvel_taper_cap(dibraw(ht), d)          # TAPERMODEL (SF_DS→BRK_UP, then the DBHOB·1.5 clamp)
+    # Small trees (HTTOT≤15): FWSMALL corrects the stump diameter (its own SF_DS→BRK_UP — no TAPERMODEL clamp);
+    # merch/board stay 0 (LMERCH<MERCHL).
+    stump_dib = h <= 15f0 ? _fw2_fwsmall(jsp, h, dibraw(1.0f0), d * bark) : -1f0
     minl = _cr_merch_minlen(iregn); merl = _cr_merch_merchl(iregn)
     vol[1] = _nint(_fw2_tcubic(dibat, h; stump_dib = stump_dib) * 10.0f0) * 1f-1     # profile.f:293 VOL(1)=NINT(TCVOL*10.0)*1E-1 — MULTIPLY by REAL 0.1 (≠ /10: e.g. 1334·0.1f0=133.40000915 vs 133.4f0=133.39999390)
     # `sf_hs=true`: MERLEN's merch-top height from the faithful SF_HS Newton (INGY, and JSP 22-30 with BRK_UP);
