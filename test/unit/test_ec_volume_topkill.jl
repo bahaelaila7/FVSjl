@@ -11,6 +11,8 @@
 #
 # cyc0 has NO growth ⇒ deterministic ⇒ this row is a TRUE bit-exact test (not straddle-sensitive).
 # Golden = FVSec_g16 (relinked oracle) 1990 row — NOT the stale ect01.sum.save different-build artifact.
+# RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSec_up (upstream FVS 5fa2d247 + NVEL 3d9780d; FVSec_ctl reproduces
+# the previous 1615/986/5073 row): MCuFt 986→948, BdFt 5073→4960, col 26 16.4→15.8; TCuFt 1615 (the CFTOPK trim) unchanged.
 # =============================================================================
 using Test
 using FVSjl
@@ -37,9 +39,9 @@ const F = FVSjl
         for (j, g) in enumerate(gold)
             @test row[j] == g
         end
-        # Spotlight the volume columns the fix targets: TCuFt(9)=1615, MCuFt(10)=986, BdFt(12)=5073.
+        # Spotlight the volume columns the fix targets: TCuFt(9)=1615, MCuFt(10)=948, BdFt(12)=4960 (FVSec_up).
         @test row[9]  == "1615"   # total cubic — was 1617 before the CFTOPK trim
-        @test row[10] == "986"    # merch cubic — unchanged by the trim (break above merch top)
-        @test row[12] == "5073"   # board foot  — unchanged
+        @test row[10] == "948"    # merch cubic — unchanged by the trim (break above merch top)
+        @test row[12] == "4960"   # board foot  — unchanged
     end
 end

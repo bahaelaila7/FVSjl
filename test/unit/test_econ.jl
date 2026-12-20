@@ -196,7 +196,7 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
         # critical mechanism is the defect proportion defProp = treeVol(Σ all logs incl. small topwood) /
         # netBF(saw board feet) — without the topwood logs in treeVol, the ≥10" logs are over-credited.
         # VALIDATED BIT-EXACT vs live FVSsn FVS_EconHarvestValue (econ_strtecon.key: HRVRVN 300 4 10.0 ALL,
-        # THINSDI to SDI 250 @ 2000): SM=16bf/$5, HI=9/$3, AB=41/$12, SK=5/$1; all class [10.0, 999.9).
+        # THINSDI to SDI 250 @ 2000): SM=16bf/$5, HI=9/$3, AB=43/$13, SK=6/$2 (FVSsn_up); all class [10.0, 999.9).
         key = joinpath(@__DIR__, "..", "harness", "scenarios", "econ_strtecon.key")
         if isfile(key)
             local s
@@ -209,7 +209,9 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
             rows = FVSjl.econ_harvest_value_rows(s.econ, s.coef)
             byfvs = Dict(r.sp_fvs => r for r in rows)
             @test length(rows) == 4
-            for (sp, bf, val) in (("SM", 16, 5), ("HI", 9, 3), ("AB", 41, 12), ("SK", 5, 1))
+            # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3)
+            # FVS_EconHarvestValue of econ_strtecon.key: AB 43/$13, SK 6/$2 (FVSsn_ctl, old source: AB 41/$12, SK 5/$1).
+            for (sp, bf, val) in (("SM", 16, 5), ("HI", 9, 3), ("AB", 43, 13), ("SK", 6, 2))
                 @test haskey(byfvs, sp)
                 r = byfvs[sp]
                 @test r.year == 2000
@@ -229,7 +231,7 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
         # boundary DIBs, renormalized to VOL(4)+VOL(7)), graded by the rounded log-top scaling-DIB, then
         # defProp = treeVol / SCFV — the EASTERN-variant ft3PerTree is the SAWTIMBER cubic SCFV (cuts.f:
         # 1667-1669), NOT merch MCFV. VALIDATED BIT-EXACT vs live FVSsn FVS_EconHarvestValue (econ_u5.key:
-        # HRVRVN 300 5 10.0 ALL + THINSDI 2000): SM=3ft3/$10, HI=2/$5, AB=8/$23, SK=1/$3; class [10.0, 999.9).
+        # HRVRVN 300 5 10.0 ALL + THINSDI 2000): SM=3ft3/$10, HI=2/$5, AB=8/$24, SK=1/$4 (FVSsn_up); class [10.0, 999.9).
         # Per-log split also bit-exact (tree-1 sp27 logs 0.684/1.620/2.631/2.669/4.257 + two DIB-10 logs
         # summing 10.158, of which only the DIB≥10 pair qualifies — verified against an echarv.f debug dump).
         key = joinpath(@__DIR__, "..", "harness", "scenarios", "econ_u5.key")
@@ -244,7 +246,9 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
             rows = FVSjl.econ_harvest_value_rows(s.econ, s.coef)
             byfvs = Dict(r.sp_fvs => r for r in rows)
             @test length(rows) == 4
-            for (sp, ft3, val) in (("SM", 3, 10), ("HI", 2, 5), ("AB", 8, 23), ("SK", 1, 3))
+            # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up FVS_EconHarvestValue of econ_u5.key: AB 8/$24,
+            # SK 1/$4 (FVSsn_ctl, old source: AB 8/$23, SK 1/$3; same Ft3_Removed, the value moves with the R8 TRIM 0.3 logs).
+            for (sp, ft3, val) in (("SM", 3, 10), ("HI", 2, 5), ("AB", 8, 24), ("SK", 1, 4))
                 @test haskey(byfvs, sp)
                 r = byfvs[sp]
                 @test r.year == 2000

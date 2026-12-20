@@ -10,8 +10,8 @@
 # board 85 bd but jl's Scribner = 69; the 85 = International (`_r9_intl_log`: saw logs 30+30+15+10 = 85),
 # selected by the IFORST=8 branch. Fix: `_r8_intlqtr_bf` + the IFORST/IDIST gate in compute_volumes!.
 #
-# Golden = live FVSsn: s07_forest_808 (IFORST 8) and s22_forest_809 (IFORST 9) Bdft@1990 = 351 (bit-exact
-# across all cycles); the homogeneous all_GA/PC/BY (IFORST 1) stay Scribner (174/861/1362), unchanged.
+# Golden = live FVSsn_up (upstream-1220): s07_forest_808 (IFORST 8) and s22_forest_809 (IFORST 9) Bdft@1990 = 372 (old
+# oracle 351); the homogeneous all_GA/PC/BY (IFORST 1) stay Scribner (174/894/1417; old oracle 174/861/1362).
 # =============================================================================
 
 using Test
@@ -27,16 +27,18 @@ using FVSjl
         end
         row === nothing ? nothing : parse(Int, row[12])
     end
-    # International forests (IFORST 8 / 9) — the fix: 351, was 285 (Scribner) before.
+    # International forests (IFORST 8 / 9) — the fix: International, not Scribner.
+    # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3): 372, 1990 row of
+    # s07_forest_808 / s22_forest_809; FVSsn_ctl (old source) reproduces the previous 351.
     for scn in ("s07_forest_808", "s22_forest_809")
         if isfile(joinpath(sdir, scn * ".key"))
-            @test _bd(scn) == 351
+            @test _bd(scn) == 372
         else
             @test_skip "$scn not available"
         end
     end
     # Scribner forests (IFORST 1) — unchanged, must stay bit-exact.
-    for (scn, bd) in (("all_GA", 174), ("all_PC", 861), ("all_BY", 1362))
+    for (scn, bd) in (("all_GA", 174), ("all_PC", 894), ("all_BY", 1417))   # FVSsn_up (was 174 / 861 / 1362)
         if isfile(joinpath(sdir, scn * ".key"))
             @test _bd(scn) == bd
         else

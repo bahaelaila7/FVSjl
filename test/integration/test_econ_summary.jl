@@ -6,6 +6,9 @@
 #     PCTFXCST/PCTVRCST (the VAR_PCT-reads-varHrv quirk), HRVFXCST/HRVVRCST, whole-tree HRVRVN, SPECCST/SPECRVN.
 #     Periods 1990–2010 (before the stand's own growth diverges): the 1990 THINPRSC removal is valued as a PCT.
 #   * econ_bm_logs (BM bmt01 stand 3): HRVRVN unit-4 log grades on the R6 FW2 per-log ECVOL arrays; 1990 period.
+# RE-BLESSED 2026-12-20 from the upstream-1220 oracles /workspace/.fvsup/oracles/FVS{sn,bm}_up. Changed values: SN board
+# (NVEL R8 TRIM 0.3: strtecon 2000 BdFt 75, AB 43/$13, SK 6/$2; u5 AB/SK $24/$4) and BM merch tops no longer ×BARK
+# (bm_logs 1990 MCuFt 1110, WL 427, LP 376). FVS{sn,bm}_ctl (old source) reproduce every previous row.
 # The FVS table-writer quirks are part of the contract: HarvestValue's prepared INSERT keeps the previous row's
 # bindings for columns FVS does not re-bind (<0), and values are REAL→REAL*8 widened.
 using SQLite, DBInterface
@@ -46,12 +49,12 @@ const M = missing
             _check_rows(_econ_rows(db, "FVS_EconSummary"), [
                 (1990, 5, "NO ", 15.0, 0.0, 13.637852668762207, 0.0, -13.637852668762207, M, 0.0, M, M, M, M, 0, 0, 5.0, M),
                 (1995, 10, "NO ", 30.0, 0.0, 24.323471069335938, 0.0, -24.323471069335938, M, 0.0, M, M, M, M, 0, 0, 5.0, M),
-                (2000, 15, "NO ", 45.0, 0.0, 32.6959342956543, 0.0, -32.6959342956543, M, 0.0, M, M, M, M, 0, 71, 5.0, M)], 2)
+                (2000, 15, "NO ", 45.0, 0.0, 32.6959342956543, 0.0, -32.6959342956543, M, 0.0, M, M, M, M, 0, 75, 5.0, M)], 2)
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue"), [
                 (2000, "SM", "ACSA3", "318", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 16, 5, 5),
                 (2000, "HI", "CARYA", "400", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 9, 3, 3),
-                (2000, "AB", "FAGR", "531", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 41, 12, 12),
-                (2000, "SK", "QUFA", "812", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 5, 1, 1)], 1)
+                (2000, "AB", "FAGR", "531", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 43, 13, 13),
+                (2000, "SK", "QUFA", "812", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 6, 2, 2)], 1)
         end
     end
     @testset "SN econ_u5 (log-graded cubic, SCFV(I))" begin
@@ -64,8 +67,8 @@ const M = missing
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue"), [
                 (2000, "SM", "ACSA3", "318", 10.0, 999.9000244140625, M, M, M, M, M, 3, 10, M, M, 10),
                 (2000, "HI", "CARYA", "400", 10.0, 999.9000244140625, M, M, M, M, M, 2, 5, M, M, 5),
-                (2000, "AB", "FAGR", "531", 10.0, 999.9000244140625, M, M, M, M, M, 8, 23, M, M, 23),
-                (2000, "SK", "QUFA", "812", 10.0, 999.9000244140625, M, M, M, M, M, 1, 3, M, M, 3)], 1)
+                (2000, "AB", "FAGR", "531", 10.0, 999.9000244140625, M, M, M, M, M, 8, 24, M, M, 24),
+                (2000, "SK", "QUFA", "812", 10.0, 999.9000244140625, M, M, M, M, M, 1, 4, M, M, 4)], 1)
         end
     end
     @testset "BM econ_bm_rich (PCT valuation, SEV, IRR/RRR, specials, appreciation)" begin
@@ -88,11 +91,11 @@ const M = missing
             @test_skip "econ_bm_logs fixture not available"
         else
             _check_rows(_econ_rows(db, "FVS_EconSummary", "WHERE Year = 1990"), [
-                (1990, 10, "NO ", 30.0, 0.0, 30.0, 0.0, -30.0, M, 0.0, M, M, M, M, 0, 1149, 0.0, M)], 2)
+                (1990, 10, "NO ", 30.0, 0.0, 30.0, 0.0, -30.0, M, 0.0, M, M, M, M, 0, 1110, 0.0, M)], 2)
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue", "WHERE Year = 1990"), [
-                (1990, "WL", "LAOC", "073", 4.0, 10.0, M, M, M, M, M, M, M, 458, 9, 9),
+                (1990, "WL", "LAOC", "073", 4.0, 10.0, M, M, M, M, M, M, M, 427, 9, 9),
                 (1990, "DF", "PSME", "202", 6.0, 10.0, M, M, M, M, M, M, M, 308, 15, 15),
-                (1990, "LP", "PICO", "108", 4.0, 10.0, M, M, M, M, M, M, M, 383, 8, 8)], 1)
+                (1990, "LP", "PICO", "108", 4.0, 10.0, M, M, M, M, M, M, M, 376, 8, 8)], 1)
         end
     end
 end

@@ -714,7 +714,14 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # SN: the full FORKOD (pseudo-code remap + final evaluation: district normalization and the FORFOUND=.FALSE.
     # trap ⇒ 80106 Talladega for a blank/foreign code such as sn.key's KODFOR=0 or 118 — live-stamp-confirmed
     # 841CLKE, same as snt01). Other variants keep the bare pseudo-code remap (forest 701 ⇒ NC Uwharrie 81110).
-    rec.present[1] || return                 # no FORKOD for a blank forest field (initre.f:887, see above)
+    rec.present[1] && _stdinfo_forkod!(s)    # no FORKOD for a blank forest field (initre.f:887, see above)
+    return
+end
+
+# The FORKOD that STDINFO runs on a non-blank forest field (initre.f:889) and that PROCESS runs when KODFOR is still 0
+# (initre.f:383 `IF(KODFOR .EQ. 0)CALL FORKOD`, e.g. sn.key's blank-forest STDINFO ⇒ FVS03 + KODFOR 80106).
+function _stdinfo_forkod!(s::StandState)
+    p = s.plot
     s.variant isa Southern ? sn_forkod!(p) : sn_forkod_remap!(p)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
@@ -3220,6 +3227,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
     finish(reason) = (nkw > 0 && !trees_loaded && !notrees &&
                       load_trees!(s, base_path * ".tre");
+                      reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
                       reason === :process && _process_errgro!(s, notrees); reason)
     while true
         rec = read_keyword!(kr)

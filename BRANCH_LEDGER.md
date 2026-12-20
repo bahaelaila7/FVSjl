@@ -317,3 +317,22 @@ Done on master `b9365a10`:
   with SHAs: `/workspace/.postswap/tidy1109/allbranches_before.txt`.
 - **Branches left:** `master`, `forest-explorer`, `forest-explorer-pan` and `fia-truth` (another agent's — hands
   off), `fia-east` (sweep engine), `fia-east-2` and `west-tail-4` (in progress).
+
+---
+
+## Addendum 2026-12-20 — integ-1220 (upstream reconcile)
+
+| Branch | Tip | Content | Verdict |
+|---|---|---|---|
+| `integ-1109a` | bceeb781 | west-tail-4 + fia-east-2 | merged to master 154edcfb (ancestor) — delete |
+| `west-tail-4`, `fia-east-2` | e47ef15e, 1e48b878 | landed through integ-1109a | ancestors of master — delete |
+| `upstream-port` | e83e2686 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile; goldens re-blessed from `FVS{v}_up` | merged through integ-1220 — delete |
+| `fia-db-1220` | cbab5348 | FIA harness on `/workspace/fia_restore/FIADB_FVS.db` (read-only ATTACH), eastern oracles → `FVS{v}_up` | merged through integ-1220 — delete |
+| `fint-frac` | faebd316 | AUTCOR NOLD truncation (autcor.f:21) + LS fixture | merged through integ-1220 — delete |
+| `integ-1220` | (this merge) | the three above | merged to master — delete |
+| `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
+| `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
+
+Hands-off set (never delete, merge, rebase, check out or edit): `forest-explorer-pan`, `forest-explorer-stream`,
+`fia-truth`, `gh-pages`, and the worktrees `/workspace/fe_pan`, `/workspace/fe_stream`, `/workspace/.wt-explorer`
+(`forest-explorer`, kept).

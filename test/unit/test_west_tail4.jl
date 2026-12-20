@@ -1,5 +1,7 @@
 # test_west_tail4.jl — west-tail round 4, each fix checked against LIVE Fortran goldens in test/fixtures/west_tail4
 # (goldens dumped from the oracle's out.db). Float32 bits / exact integers.
+# RE-BLESSED 2026-12-20: the goldens whose new-oracle output changed were regenerated from /workspace/.fvsup/oracles/FVS<v>_up
+# (upstream FVS 5fa2d247 + NVEL 3d9780d; FVS<v>_ctl reproduces each previous file); see test/fixtures/REBLESS_2026-12-20.toml.
 module WestTail4Test
 using FVSjl, Test, SQLite, DBInterface
 include(joinpath(@__DIR__, "..", "harness", "tiered", "tiered_runner.jl"))

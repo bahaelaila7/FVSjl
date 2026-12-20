@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-20 (master = integ-1109a: west-tail-4 + fia-east-2 eastern FIA dig round 2; measured on the merged tip `75893c00`: tiered ALL 0 cells, full `Pkg.test()` 142,015 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Open beyond the tiered bar: eastern FIA full-population sweep ~60% (13 queued digs from the pre-round-2 engine), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2, and reconciliation with upstream FVS (14 commits to 2026-12-15) + NVEL (13 commits to 2026-12-16). Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-20 (master = integ-1220: upstream FVS 5fa2d247 + NVEL 3d9780d reconciled, every oracle golden re-blessed from the new `FVS{v}_up` builds, FIA harness on the restored FIA DB, fractional DG_MEASURE fix; measured on the merged tip `f52c1bb7`: tiered ALL 0 cells of 12,470,566, full `Pkg.test()` 142,084 pass / 0 fail / 0 error / 7 broken). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases; 0 OPEN keyword-coverage entries.** Open beyond the tiered bar: eastern FIA full-population sweep restarted from 0 on the new oracles and the restored FIA data (FVS-prep 3.0.1), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), s25_thinrden 1-unit drift (OPEN), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -25,32 +25,32 @@ exactness.
 
 | Group | Variant | Cases | Cells compared | Off (2026-10-04 AM) | Off (master now) | % exact | Where the rest is |
 |---|---|---:|---:|---:|---:|---:|---|
-| Core | SN | 132 | 466,237 | 62 | **0** | 100% | — |
-| | IE | 132 | 971,091 | 926 | **0** | 100% | — |
-| | EM | 132 | 690,049 | 698 | **0** | 100% | — |
-| | BM | 132 | 280,949 | 9,350 | **0** | 100% | — |
+| Core | SN | 132 | 478,117 | 62 | **0** | 100% | — |
+| | IE | 132 | 974,127 | 926 | **0** | 100% | — |
+| | EM | 132 | 692,557 | 698 | **0** | 100% | — |
+| | BM | 132 | 283,325 | 9,350 | **0** | 100% | — |
 | Western | TT | 110 | 511,958 | 53,551 | **0** | 100% | — |
-| | NC | 110 | 245,530 | 23,002 | **0** | 100% | — |
-| | PN | 110 | 509,215 | 7,888 | **0** | 100% | — |
-| | EC | 110 | 314,151 | 24,789 | **0** | 100% | — |
-| | WC | 110 | 341,295 | 1,757 | **0** | 100% | — |
-| | SO | 110 | 819,712 | 56,238 | **0** | 100% | — |
-| | UT | 110 | 517,866 | 43,333 | **0** | 100% | — |
-| | KT | 110 | 665,474 | 82,984 | **0** | 100% | — |
-| | CR | 110 | 431,194 | 62,672 | **0** | 100% | — |
-| | CI | 110 | 214,008 | 3,020 | **0** | 100% | — |
-| | AK | 90 | 431,138 | 2,283 | **0** | 100% | — |
-| | CA | 100 | 434,154 | 14,475 | **0** | 100% | — |
-| | WS | 110 | 560,098 | 29,758 | **0** | 100% | — |
-| Eastern | NE | 70 | 461,313 | not measured | **0** | 100% | — |
-| | LS | 70 | 392,704 | not measured | **0** | 100% | — |
-| | CS | 70 | 427,228 | not measured | **0** | 100% | — |
-| | ON | 60 | 357,738 | not measured | **0** | 100% | — |
-| ORGANON | OC | 100 | 192,907 | not measured | **0** | 100% | — |
-| | OP | 100 | 173,264 | not measured | **0** | 100% | — |
-| Canada | BC | 90 | 1,968,465 | not measured | **0** | 100% | — |
+| | NC | 110 | 246,850 | 23,002 | **0** | 100% | — |
+| | PN | 110 | 513,395 | 7,888 | **0** | 100% | — |
+| | EC | 110 | 317,671 | 24,789 | **0** | 100% | — |
+| | WC | 110 | 345,365 | 1,757 | **0** | 100% | — |
+| | SO | 110 | 823,342 | 56,238 | **0** | 100% | — |
+| | UT | 110 | 520,506 | 43,333 | **0** | 100% | — |
+| | KT | 110 | 666,684 | 82,984 | **0** | 100% | — |
+| | CR | 110 | 435,352 | 62,672 | **0** | 100% | — |
+| | CI | 110 | 216,098 | 3,020 | **0** | 100% | — |
+| | AK | 90 | 433,208 | 2,283 | **0** | 100% | — |
+| | CA | 100 | 439,154 | 14,475 | **0** | 100% | — |
+| | WS | 110 | 564,828 | 29,758 | **0** | 100% | — |
+| Eastern | NE | 70 | 468,803 | not measured | **0** | 100% | — |
+| | LS | 70 | 397,394 | not measured | **0** | 100% | — |
+| | CS | 70 | 433,738 | not measured | **0** | 100% | — |
+| | ON | 60 | 361,198 | not measured | **0** | 100% | — |
+| ORGANON | OC | 100 | 197,907 | not measured | **0** | 100% | — |
+| | OP | 100 | 177,064 | not measured | **0** | 100% | — |
+| Canada | BC | 90 | 1,971,925 | not measured | **0** | 100% | — |
 
-Totals: all 24 variants at 0 (west-tail-4, /workspace/.postswap/wt4/all_final2.tsv). The last 176 cells (UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1 on master `03c79029`) closed in west-tail-4 rounds 1-4; the allowlist has no entries left.
+Totals: all 24 variants at 0 of 12,470,566 cells against the upstream-1220 oracles (integ-1220 `f52c1bb7`, /workspace/.postswap/tiered_integ1220.tsv; cell counts /workspace/.postswap/denom_integ1220.tsv — counts moved because the new oracles add 100 BC/ON metric fire tables and the `LocationCode` column). Before the re-bless: 0 against the previous oracles (west-tail-4, /workspace/.postswap/wt4/all_final2.tsv). The last 176 cells (UT 71, WS 53, SO 33, WC 9, EC 4, KT 3, AK 2, PN 1 on master `03c79029`) closed in west-tail-4 rounds 1-4; the allowlist has no entries left.
 
 CS/LS/NE/OC/OP/ON entered the tiered suite on 2026-10-05; before that they were validated only by shipped-test goldens,
 keyword-coverage tests and (CS/LS/NE) the FIA full-population `.sum` sweep, which a per-cell tiered comparison is much
@@ -58,18 +58,21 @@ stricter than.
 
 ## Pending integration
 
-| Branch | Content | State |
-|---|---|---|
-| `west-tail-4` | the last 176 western cells (all closed), OP redwood growth, BC V2 LSTART crown dub, FFE harvested-wood-products carbon (per-variant FAPROP, FMSVL2 FATE volume, ICHABT) | ready to integrate (tiered ALL 0; full suite see branch report) |
-| `fia-east-2` | eastern FIA sweep round 2 digs | Sonnet agent working |
+None. Last integration: `integ-1220` (2026-12-20) = `upstream-port` (upstream FVS/NVEL reconcile, 70 hunks classified in
+[UPSTREAM_RECONCILE_2026-12.md](UPSTREAM_RECONCILE_2026-12.md); every test golden and hard-coded oracle value re-blessed
+from `/workspace/.fvsup/oracles/FVS{v}_up`, each re-measured case first reproduced by the old-source control build) +
+`fia-db-1220` (FIA harness reads `/workspace/fia_restore/FIADB_FVS.db` read-only; eastern oracles → `FVS{v}_up`) +
+`fint-frac` (autcor.f:21 `NOLD = INT(OLDFNT)` truncates a fractional DG_MEASURE).
 
 ## Phase 4 — eastern FIA full-population re-sweep
 
-Every FIA stand of the four eastern variants (1,472,391: SN 637,641, NE 178,149, CS 255,952, LS 400,649), `.sum` vs the
-live stock oracle, cap-and-fix (dig cap 100). Three lanes; on 2026-10-07 ~04:00 SN had 64,618 ledger rows and LS ~49,000 stands; NE and CS had
-not started. Of the SN stands so far, ~94% were bit-exact, ~6% differed only at print rounding and ~0.8%
-were material — on the round-1 engine, so provisional. Round 1 (above) fixed 21 of 22 SN and 15 of 18 LS dig stands;
-round 2 is re-classifying the material rows on the fixed engine. A final clean pass on the frozen final engine follows.
+Restarted from 0 on 2026-12-20 against the upstream-1220 oracles. The 2024 FIA master lost its FVS_STANDINIT_COND
+table; the stand table was rebuilt from the December 2026 FIA DataMart (FVS-prep 3.0.1) into a separate database,
+so the populations are SN 631,321, NE 169,688, CS 251,266, LS 381,422 (1,433,697 stands). The new release carries
+fractional DG/HTG/MORT_MEASURE (remeasurement intervals such as 4.9), which exposed a rounding bug fixed in
+`fint-frac`; on the fixed engine the first ~8,000 stands diverge at ~0.05%. Neither the FIADB release notes nor
+upstream FVS document the 3.0.1 table changes; FVS itself was unaffected. Cap-and-fix (dig cap 100); a final clean
+pass on the frozen final engine follows.
 
 ## How work lands (the gate)
 
@@ -108,8 +111,17 @@ KT volume setup.
 | `6a81e8ec` | 10-06 | OC/OP/CA → 0 (14 variants at 0) | 140,647 / 0 / 0 / 12 |
 | `afe0f659` | 10-07 | eastern extension coverage, ORGANON TIMEINT>5, western round 3; BC, ON → 0 (16 variants at 0) | 141,846 / 0 / 0 / 43 |
 | integ-1007a | 10-07 | eastern FIA sweep round 1 + NC/UT morts + all 36 kwcov OPEN entries closed; 67 allowlist caps tightened | 141,933 / 0 / 0 / 7 (3 test_west_tail expectations promoted to all-cells-exact) |
+| `154edcfb` | 12-20 | integ-1109a: west-tail-4 (24/24 at 0, allowlist empty) + eastern FIA dig round 2 | 142,015 / 0 / 0 / 7 |
+| integ-1220 | 12-20 | upstream FVS 5fa2d247 + NVEL 3d9780d reconcile, all goldens re-blessed from `FVS{v}_up`; FIA harness on the restored DB; fractional DG_MEASURE (autcor.f:21) | 142,084 / 0 / 0 / 7 (25 SN tolerance-branch cases + s3_density now strict) |
 
 ## Oracles
+
+**Current (since integ-1220):** `/workspace/.fvsup/oracles/FVS{v}_up`, all 24 variants built from FVS branch
+`upstream-1220` (upstream main 5fa2d247 plus the local call-site patches below, re-applied) and NVEL efa131c
+(3d9780d + the fia_rm guard + the r9clark ERRFLG 12 keep-cubic patch). `/workspace/.fvsup/oracles/control/FVS{v}_ctl`
+rebuild the previous sources; every re-blessed value was first reproduced by the control build. Per-fixture provenance:
+`test/fixtures/tiered/<v>/PROVENANCE.toml`, `test/fixtures/REBLESS_2026-12-20.toml`. The sections below describe the
+previous oracle set, which `FIA_ORACLE_SET=old` still selects in the FIA harness.
 
 The CS/LS/NE/SN goldens are reproduced byte-for-byte by a stock-flag (-O0) rebuild of the current buildDir sources
 (`/workspace/.{cs,ls,ne,sn}work/tiered/FVS*_tiered`, audit §9). The CS/LS "oracle object skew" corners were a jl defect:

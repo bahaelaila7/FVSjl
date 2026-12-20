@@ -15,9 +15,10 @@ using FVSjl
         txt = FVSjl.run_keyfile("wk1dub.key"; variant = FVSjl.EasternMontana(), output = :sum)
         [split(strip(l)) for l in split(txt, '\n') if occursin(r"^\d{4}\s", strip(l))]
     end
-    gold = ["1990  60  6250 180  590 338  63  2.3  5921  1511     0  7672     0     0     0     0     0 180  590 338  63  2.3      10   98    82    25.2 366 22",
-            "2000  70  5231 204  631 380  67  2.7  6082  1644     0  8013     0     0     0     0     0 204  631 380  67  2.7      10  118    93    23.5 366 21",
-            "2010  80  4320 220  644 386  55  3.1  6331  1665     0  7896     0     0     0     0     0 220  644 386  55  3.1       0    0     0    20.8 366 21"]
+    # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSem_up (upstream FVS 5fa2d247 + NVEL 3d9780d); FVSem_ctl reproduces the previous rows.
+    gold = ["1990  60  6250 180  590 338  63  2.3  5921  1509     0  7710     0     0     0     0     0 180  590 338  63  2.3      10   98    82    25.1 366 22",
+            "2000  70  5231 204  631 380  67  2.7  6082  1626     0  7870     0     0     0     0     0 204  631 380  67  2.7      10  118    93    23.2 366 21",
+            "2010  80  4320 220  644 386  55  3.1  6331  1641     0  7896     0     0     0     0     0 220  644 386  55  3.1       0    0     0    20.5 366 21"]
     @test length(rows) >= 3
     for (k, g) in enumerate(gold)
         @test rows[k] == split(g)
