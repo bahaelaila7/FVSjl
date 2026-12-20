@@ -637,7 +637,10 @@ end
 
 function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     p, v = s.plot, rec.values
-    p.user_forest_code = nint(v[1])
+    # initre.f:887-890 (FVS 5d725206): `IF(LNOTBK(1)) THEN; KODFOR=IFIX(ARRAY(1)); CALL FORKOD; END IF` — a BLANK
+    # forest field keeps the KODFOR already in force (DB StandInit / an earlier STDINFO; else 0, which PROCESS
+    # resolves with initre.f:383 `IF(KODFOR.EQ.0) CALL FORKOD`). It used to zero KODFOR and FORKOD it on the spot.
+    rec.present[1] && (p.user_forest_code = nint(v[1]))
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.
     (s.variant isa EasternMontana && rec.present[2] && trunc(Int, v[2]) > 0) && (s.control.icl5 = Int32(trunc(Int, v[2])))
@@ -711,6 +714,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # SN: the full FORKOD (pseudo-code remap + final evaluation: district normalization and the FORFOUND=.FALSE.
     # trap ⇒ 80106 Talladega for a blank/foreign code such as sn.key's KODFOR=0 or 118 — live-stamp-confirmed
     # 841CLKE, same as snt01). Other variants keep the bare pseudo-code remap (forest 701 ⇒ NC Uwharrie 81110).
+    rec.present[1] || return                 # no FORKOD for a blank forest field (initre.f:887, see above)
     s.variant isa Southern ? sn_forkod!(p) : sn_forkod_remap!(p)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
