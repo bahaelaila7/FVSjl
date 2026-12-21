@@ -1019,7 +1019,6 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             # IDTREE=10000000+ICYC*10000+ITRN (esuckr.f:332) ⇒ TreeList "ES<ICYC><ITRN>" (MEASURED FVSem_g16
             # 888512560290487 simfire: the cycle-2 fire's aspen suckers are ES020037…, jl wrote ES010037…)
             t.tree_id[n]     = Int32(10000000 + icyc * 10000 + n)
-            t.tree_random[n] = -999f0                  # ZRAND
             t.sort_key[n]    = Float64(n)
             # zero the carried-over fields (the slot may hold a previously-deleted record)
             t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0

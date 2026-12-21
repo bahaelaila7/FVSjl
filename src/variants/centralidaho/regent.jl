@@ -51,10 +51,14 @@ const CI_RG_BACON = 0.005454154f0
 # default 0 too — no DGSD gate), BETA1/BETA2 from the subcycle point CCF, reset to -999 on a ≤0.1 increment.
 function _ci_smhtgf!(s::StandState, i::Int, cri::Float32, tpccf::Float32)::Float32
     t = s.trees
-    zr = t.tree_random[i]
-    if zr == 0f0 || zr == -999f0
+    # ci/smhtgf.f:85-89 ONE persistent ZRAND per record — the same array the LSTART calibration (regent.f:1446) drew
+    # into and ESTAB/ESUCKR/COMPRS reset to −999; redrawn only at −999. jl's cycling pass read a separate zero-initialised
+    # array, so every WB/PY/LM record redrew in cycle 1 instead of reusing its calibration draw (FIA CI 531034077126144:
+    # WB HTGRL 0.543 vs live 1.356, and the RNG stream after it shifted).
+    zr = t.zrand[i]
+    if zr == -999f0
         while true; zr = bachlo(s.rng, 0f0, 1f0); (-2f0 <= zr <= 2f0) && break; end
-        t.tree_random[i] = zr
+        t.zrand[i] = zr
     end
     t.dbh[i] <= 0f0 && return 0f0                                  # :24-27 D≤0 ⇒ 0, no floor/reset
     beta1 = fexp(1.17527f0 - 0.42124f0 * flog(tpccf))
@@ -63,7 +67,7 @@ function _ci_smhtgf!(s::StandState, i::Int, cri::Float32, tpccf::Float32)::Float
     stddev = htg1 * (1.08720f0 - 0.00230f0 * cri)
     htg = htg1 + zr * stddev
     htg > 0.1f0 && return htg
-    t.tree_random[i] = -999f0
+    t.zrand[i] = -999f0
     return 0.1f0
 end
 

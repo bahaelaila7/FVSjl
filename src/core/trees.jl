@@ -83,7 +83,6 @@ mutable struct TreeList
     mort_pa      ::Vector{Float32} # this period's mortality (trees/ac·GROSPC) for the record (FVS_TreeList MortPA)
     old_crown_pct::Vector{Float32} # crown % previous cycle                (OLDPCT)
     old_random   ::Vector{Float32} # tree's saved random deviate           (OLDRN)
-    tree_random  ::Vector{Float32} # per-tree random draw                  (ZRAND)
     sort_key     ::Vector{Float64} # species-sort lineage key (FVS LNKCHN/TRIPLE order)
     # FFE crown-lift previous-cycle state (FMOLDC): height/DBH/crown-% at the END of the previous
     # cycle, used by `compute_crown_lift!` to find how far the crown base rose (OLDHT/OLDCRL/OLDCRW).
@@ -176,7 +175,7 @@ function TreeList(maxtre::Int = MAXTRE)
         fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(),                                  # mort_pa
-        fz(), fz(), fz(), dz(), fz(), fz(), fz(),
+        fz(), fz(), dz(), fz(), fz(), fz(),
         fz(),                                  # vol_bark
         fz(),                                  # dg_prev
         iz(),                                  # dmr
@@ -209,7 +208,7 @@ const _TREE_VEC_FIELDS = (
     :bdft_vol, :cuft_vol, :merch_cuft_vol, :saw_cuft_vol, :merch_top_bf,
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
-    :mort_pa, :old_crown_pct, :old_random, :tree_random, :sort_key,
+    :mort_pa, :old_crown_pct, :old_random, :sort_key,
     :ffe_oldht, :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
