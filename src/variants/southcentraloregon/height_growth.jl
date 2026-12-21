@@ -142,7 +142,9 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
     elev = p.elevation
     ifor = Int(p.forest_idx)
     icyc = Int(s.control.cycle) + 1
-    fint = s.control.growth_fint; yr = htg_period(s.variant)
+    # so/htgf.f:388 ZADJ=.3564*DG*FINT/YR — FINT is the CURRENT CYCLE length (grincr.f:68-69), not the DG_MEASURE /
+    # GROWTH measurement period (FIA SO 1123914297290487: DG_MEASURE 9.9 vs cycle 10 ⇒ ZADJ 0.13068 vs 0.13200).
+    fint = Float32(cycle_period_at(s.control, Int(s.control.cycle))); yr = htg_period(s.variant)
     dens = s.density
     cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
