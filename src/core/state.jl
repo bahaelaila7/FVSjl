@@ -853,6 +853,9 @@ mutable struct Calibration
     # PTBALT(I) of the LIVE records from that same PTBAL walk (cratet.f:150-157 IND = IND1; RDPSRT(.FALSE.), dead
     # interleaved) — the PBAL the AK LSTART calibration DGF reads (no DENSE between it and dgdriv.f).
     cratet_live_ptbal::Vector{Float32}
+    # WK3 of the LIVE records after that CRATET DENSE: the BACKDATED diameter when LBKDEN (dense.f:70-128), else DBH.
+    # cr/badist.f:45-49 reads it (`IF(LSTART) TDBH=WK3(I)`) for the LSTART CROWN's BA-above-class BAU.
+    cratet_wk3::Vector{Float32}
     # The CURRENT-stand RMSQD the calibration's aspen DGFASP reads (#191/#195; ≥0 only while DGSCOR calibration /
     # the :770 dub DGF run, −1 otherwise ⇒ dgf! uses stand_qmd). Per stand: it was a process-global Ref
     # (_TT_CUR_RMSQD), so under TIERED_THREADS>1 one stand's calibration leaked its RMSQD into another stand's growth
@@ -889,6 +892,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[], Float32[],                                            # cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
     Float32[],                                                       # cratet_ptbaa (CRATET PTBAL point BA)
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
+    Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
     fill(false, MAXSP))                                              # dg_cor_present (species present at the previous DGDRIV)
 

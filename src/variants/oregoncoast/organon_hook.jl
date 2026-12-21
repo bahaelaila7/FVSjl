@@ -125,17 +125,20 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # otherwise; then ×MISHGF for every record (htgf.f:266). CROWN: ANINT(CR2·100) for IORG=1 (oc/crown.f:282).
         mhg = mis_hg_mult(s, i)
         xht = active_multiplier(s.control, :htg, sp, current_cycle_year(s))   # oc/htgf.f:70,80 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
+        # EXP(HTCON(ISPC)) (oc/htgf.f:96,256): HTCONS (htgf.f:323-326) sets HTCON=0, +ALOG(HCOR2) under READCORH (LHCOR2,
+        # HCOR2>0). OC has no large-tree height self-calibration, so EXP(HTCON)=1 exactly unless READCORH is in effect.
+        ehtcon = (s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0f0) ? fexp(flog(s.control.htg_cor2[sp])) : 1f0
         h_old = t.height[i]
         crnew_org = 0f0                  # ANINT(CR2·100) of a valid-ORGANON tree, finished after the height is known (below)
         if iorg && g !== nothing
-            htg = (yrscale * xht * g.hgro[i]) * mhg     # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
+            htg = (yrscale * xht * g.hgro[i] * ehtcon) * mhg   # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
             crnew_org = round(g.cr2[i]*100f0, RoundNearestTiesAway)
         else
             pt = Int(t.plot_id[i])
             pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
             si = s.plot.sp_site_index[sp]
             htg = (yrscale * xht * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si;
-                                                  ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark)) * mhg   # htgf.f:256 SCALE·XHT·HTG
+                                                  ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark) * ehtcon) * mhg   # htgf.f:256 SCALE·XHT·HTG·EXP(HTCON)
         end
         # REGENT (oc/regent.f:157-370) for EVERY record with D < XMAX(sp), valid ORGANON trees included: the small-tree
         # height (SMHTGF·CON, blended by XWT; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4);
@@ -144,7 +147,8 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
             if !(iorg && g !== nothing)
                 si = s.plot.sp_site_index[sp]
                 htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
-                                    s.plot.basal_area, s.plot.avg_height, si, s.calib.htg_cor_small[sp], htg, yrscale)
+                                    s.plot.basal_area, s.plot.avg_height, si, s.calib.htg_cor_small[sp], htg, yrscale,
+                                    active_multiplier(s.control, :regh, sp, current_cycle_year(s)))   # regent.f:121,164 XRHGRO
             end
             htg < 0.1f0 && (htg = 0.1f0)
             if (h_old + htg) > sizcap[sp, 4]
@@ -152,7 +156,8 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
                 htg < 0.1f0 && (htg = 0.1f0)
             end
             if d0 < OC_REG_DGMIN[sp]
-                dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, iorg && g !== nothing, sizcap)
+                dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, iorg && g !== nothing, sizcap,
+                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)))   # regent.f:122,165 XRDGRO
             end
         end
         t.ht_growth[i] = htg

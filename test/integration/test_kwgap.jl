@@ -22,6 +22,12 @@
 #   ORGEDIT  ORGANON PREPARE EDIT refusal (BHAGE≤0 young even-aged) + SITSET IAGE=0 ⇒ uneven-aged, OC and OP
 #   ORGANON  OC/OP ORIN block (ORGINFO VERSION/EVEN/MORT/CALH/CALC/CALD, unknown sub-keyword FVS01; non-ORGANON variant
 #            reads the block through the base reader) + OC/OP BLM forest form class/DF Coos Bay equation (710/712, 709)
+#   MORTMULT morts.f XMMULT/XMDIA1/XMDIA2 DBH-window multiplier in the western mortality models (+ SPDECD species field)
+#   REGMULT  REGHMULT/REGDMULT (XRHMLT/XRDMLT) in the BM/CR/NC/OC/OP small-tree REGENT models; CR LSTART dead-crown dub
+#   BAIMULT  XDMULT regression guards (shared DG driver + OC/OP ORGANON paths)
+#   READCORH HTCONS HTCON=ln(HCOR2) in the 11 western variants that never loaded it + OC EXP(HTCON)
+#   BMSBB    BM SBB height growth through FINDAG's H≥HTMAX branch + keyfile FVS09 plot-count warning
+#   ERRGRO   MISTABLE, SPDECD ERRGRO 4/29, THINPRSC/THINBTA rejections, MORTMULT on an SPGROUP (no fan-out)
 using Test, FVSjl, SQLite, DBInterface
 
 include(joinpath(@__DIR__, "kwgap_tables.jl"))

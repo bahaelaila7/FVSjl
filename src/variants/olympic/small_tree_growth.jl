@@ -106,9 +106,12 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         ptba  = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0   # PTBAA(ITRE) — per-point BA
         si = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
         hg5, dg5 = op_smhgdg(ispc, h, d, cr, ptbal, ptba, avh, si)
-        con = fexp(c.htg_cor_small[ispc])            # RHCON=1 (no READCORR); HCOR small-tree calib (0 ⇒ CON=1)
+        rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[ispc] > 0f0) ? s.control.regh_cor2[ispc] : 1f0
+        con = rhcon * fexp(c.htg_cor_small[ispc])    # regent.f:188 CON=RHCON·EXP(HCOR) (RHCON=RCOR2 under READCORR)
         wk4 = cw === nothing ? 1f0 : cw[i]          # op/regent.f:270-275 WK4(I) = the CLGMULT climate multiplier
-        htgr = hg5 * scale * con * wk4               # XRHGRO=1, ZZRAN=0 (DGSD<1)
+        xrhgro = active_multiplier(s.control, :regh, ispc, current_cycle_year(s))   # regent.f:136,185 XRHGRO (REGHMULT)
+        xrdgro = active_multiplier(s.control, :regd, ispc, current_cycle_year(s))   # regent.f:137,186 XRDGRO (REGDMULT)
+        htgr = hg5 * xrhgro * scale * con * wk4      # regent.f:275 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE*CON*WK4(I), ZZRAN=0 (DGSD<1)
         htgr < 0.1f0 && (htgr = 0.1f0)
         # --- HTG blend with the large-tree HTG (op/regent.f:282-304) ---
         xmn = OP_REG_XMIN[ispc]; xmx = OP_REG_XMAX[ispc]
@@ -128,7 +131,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
             t.dbh[i] = d + 0.001f0 * hk              # DBH set directly (shared loop adds DG=0)
         else
             bark = op_bratio(ispc, d)
-            dg = (dg5 * scale * wk4) * bark          # DG(K)=DGR*SCALE*WK4(I) (op/regent.f:389) THEN DG*BARK*XRDGRO (:439) — that association; XRDGRO=1
+            dg = (dg5 * scale * wk4) * bark * xrdgro # DG(K)=DGR*SCALE*WK4(I) (op/regent.f:389) THEN DG*BARK*XRDGRO (:435) — that association
             dg < 0f0 && (dg = 0.1f0)
             dg > dgmx && (dg = dgmx)
             dds = dg * (2f0 * bark * d + dg) * scale2
