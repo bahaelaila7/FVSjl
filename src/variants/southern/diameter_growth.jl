@@ -1258,6 +1258,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     _cr_imodty = _cr_dg ? Int(s.plot.model_type) : 0
     _em_dg = s.variant isa EasternMontana   # EM GA/CW/BA/PW/NC/OH DGSCOR-draw cap (em/dgdriv.f:229-238, from CR)
     _ie_dg = s.variant isa InlandEmpire     # IE CO/OH (19/22) DGSCOR-draw cap (ie/dgdriv.f:230-234, from CR)
+    _ut_dg = s.variant isa Utah             # UT CR-surrogates GB/NC/FC/BE (17:19,22) cap (ut/dgdriv.f:245-248,282-321)
     _tt_dg = s.variant isa Teton   # TT bark = tt_bratio (PP sp10 IMAP=4 power model); DDS→DG dib must match
     _bc_dg = s.variant isa BritishColumbia   # BC bark = bc_bratio (constant; calib.bark_a/b=0 ⇒ 0.80 floor otherwise)
     _bm_dg = s.variant isa BlueMountains     # ★#140: BM bark = bm_bratio (POWER); the linear fallback here gave
@@ -1503,8 +1504,12 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
             # IE (ie/dgdriv.f:230-234) caps only CO/OH (19/22). GLIM=WKI·0.33 and the cap is WKI+GLIM (not WKI·1.33:
             # a different Float32 rounding). EM and IE test each tripled COPY against the CENTRAL's DG
             # (`GDIF = DG(I)-WKI` then `IF(GDIF.GT.GLIM) DG(ITRIPU)=WKI+GLIM`, em/ie dgdriv.f), CR against the copy's own.
+            # UT (ut/dgdriv.f:245-248 / 282-321) caps its CR-surrogates (17:19,22); in the tripling branch the 2nd/3rd
+            # SELECT blocks re-test and re-assign DG(I) — the already-MISDGF'd central — never DG(ITRIPU/ITRIPL), so UT
+            # copies are uncapped (FIA UT 2811175010690 cyc3 NC D29.85: live DG 3.2422 = WKI 2.4377·1.33, jl 3.3409).
+            utcap = _ut_dg && ((17 <= sp <= 19) || sp == 22)
             crv = _cr_dg || (_em_dg && (sp == 11 || (13 <= sp <= 16) || sp == 19)) ||
-                  (_ie_dg && (sp == 19 || sp == 22))
+                  (_ie_dg && (sp == 19 || sp == 22)) || utcap
             wkicr = crv ? (sqrt(d_ib * d_ib + dds5) - d_ib) : 0f0
             glim = wkicr * 0.33f0; wkcap = wkicr + glim
             if do_trip
@@ -1521,12 +1526,12 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 t.diam_growth[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgc, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
                 ru = fru + corr * rnpar; rnU[i] = ru
                 dgu = sqrt(d_ib * d_ib + dds5 * fexp(ru)) - d_ib
-                crv && ((_cr_dg ? dgu : dgc) - wkicr > glim) && (dgu = wkcap)
+                crv && !utcap && ((_cr_dg ? dgu : dgc) - wkicr > glim) && (dgu = wkcap)
                 _misdrv && (dgu *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
                 dgU[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgu, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
                 rl = frl + corr * rnpar; rnL[i] = rl
                 dgl = sqrt(d_ib * d_ib + dds5 * fexp(rl)) - d_ib
-                crv && ((_cr_dg ? dgl : dgc) - wkicr > glim) && (dgl = wkcap)
+                crv && !utcap && ((_cr_dg ? dgl : dgc) - wkicr > glim) && (dgl = wkcap)
                 _misdrv && (dgl *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
                 dgL[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgl, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
             else
