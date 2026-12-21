@@ -267,6 +267,14 @@ end
 function _ws_dead_crown_dub!(s::StandState, p, dens, prdf)
     t = s.trees
     dub_dead_crowns!(s) do i
+        # ws/crown.f:535-541 CASE(21) GB: CL=−0.59373+0.67703·H (H, not HF), no DUBSCR draw (FIA WS 177191361020004:
+        # dead GB H 41 ⇒ ICR 66 live; jl sent it to DUBSCR ⇒ 10, and its BACHLO draw shifted the next dead dub).
+        if Int(t.species[i]) == 21
+            h = t.height[i]
+            cl = -0.59373f0 + 0.67703f0 * h
+            cl < 1f0 && (cl = 1f0); cl > h && (cl = h)
+            return trunc(Int, (cl / h) * 100f0 + 0.5f0)
+        end
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
         icri_round(ws_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prdf(pt), _ws_qmdplt(s, dens, pt; lstart = true),

@@ -112,7 +112,7 @@ end
     end
     # young small-lodgepole HTG accelerator (Targhee), only cyc1 with known age
     if !(icyc > 1 || iage <= 0)
-        ixage = iage                                      # IAGE + IY(ICYC) − IY(1) = IAGE at cyc1
+        ixage = iage                                      # IAGE + IY(ICYC) − IY(1) = IAGE at cyc1 (stand age)
         if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
             zadj = 0.3564f0 * dg * fint / yr
             closur = pct / 100.0f0
@@ -142,7 +142,9 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
     elev = p.elevation
     ifor = Int(p.forest_idx)
     icyc = Int(s.control.cycle) + 1
-    fint = s.control.growth_fint; yr = htg_period(s.variant)
+    # so/htgf.f:388 ZADJ=.3564*DG*FINT/YR — FINT is the CURRENT CYCLE length (grincr.f:68-69), not the DG_MEASURE /
+    # GROWTH measurement period (FIA SO 1123914297290487: DG_MEASURE 9.9 vs cycle 10 ⇒ ZADJ 0.13068 vs 0.13200).
+    fint = Float32(cycle_period_at(s.control, Int(s.control.cycle))); yr = htg_period(s.variant)
     dens = s.density
     cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
@@ -156,7 +158,9 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
         pt_i = Int(t.plot_id[i])
         pccf = (1 <= pt_i <= length(dens.point_ccf)) ? dens.point_ccf[pt_i] : 0f0
         pct = t.crown_ratio[i]
-        iage = t.age_known[i] ? round(Int, t.birth_age[i]) : 0
+        # so/htgf.f:379-380 IAGE is the PLOT common's ORIGINAL STAND AGE (plot.f90:89), not the tree's record age —
+        # FIA SO 41133383010497: stand age 65 (no accelerator), tree 107 AGE 36 ⇒ jl took the Targhee Z bump (HTG +11%).
+        iage = Int(p.stand_age)
         sitage, sitht, agmax, htmax = so_findag(ispc, ifor, h, sindx)
 
         htg = 0f0; done_161 = false

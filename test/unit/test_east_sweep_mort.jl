@@ -130,6 +130,39 @@ using FVSjl
 # SYNTHETIC cr_htg309 (STAND_CN 'htg309'; cr_1928738519290487 with HT blanked on the 3 records 1/17/25 that carry HTG;
 # golden from FVScr_up): cratet.f:308-309 "ONE LINE FIX" zeroes HTG of a missing-height record before the dub, the
 # LSTART CROWN and the IHTG conversion — no FIA record has HT missing with HTG present, so the sweep never reaches it.
+# --- west-resid2-1221 (goldens from FVS{ci,ie,ws,so,bm}_up) ---
+# CI 11792778010690@simfire: vestb/essprt.f CASE('CI') — PY/AS/CW (12/13/17) stump/root sprout, aspen ESASID=13; fmkill.f
+# fire-killed sprouters reach ESTUMP. jl had no CI sprouting (live 12 AS/ac sprouts in 2025, jl none).
+# CI 531013883126144: ci/cratet.f:416-418 keeps the AA-fit switch in a local IABF, so the COMMON IABFLG stays grinit.f's 1
+# and ci/regent.f / esuckr.f read AX=HT1; jl kept IABFLG 0 ⇒ aspen REGENT AA 3.73 vs HT1 4.442 (2037 BA +60%).
+# IE 39617011010690: NVEL dvest.f:142 VOL(2)=ANINT(VOL(2)) on every DVE board-foot volume (AS 102DVEW746) + R1KEMP
+# D2H·(…+CB2·D·D…) grouping; jl kept the unrounded board feet.
+# CI 387673234489998: ci/dgdriv.f:256-262 caps CW/OH (17,19) DG at WK1·1.33 after the DGSCOR draw (copies uncapped,
+# :289-321); jl had no CI cap (CW D4.34 cycle-3 DG 0.6224 vs live 0.6145).
+# WS 7689598010901: ws/htgf.f CASE(41) MC never writes HTG(ITFN)/HTG(ITFN+1) — the tripled copies keep the slot's stale
+# HTG (0 if never used; TREDEL leaves the swapped-out record); jl handed them the central's HTG (2016 TCuFt 2275 vs 2223).
+# WS 22958823010497: ws/cratet.f:428-496 — native conifers keep the Wykoff dub (no HTDBH) and, uncalibrated with a site,
+# take the R5 large-tree dub A+B√D+C√D√(6−SC) for D>3; jl sent them to HTDBH (broken-top SP NORMHT, BdFt −40%).
+# SO 644959130126144: so/smhtgf.f:234 CASE(27) WO BAL uses PCT(I) with I the SPECIES index ⇒ PCT of tree slot 27 (0 on
+# a 3-record stand); jl used the tree's own PCT (POTHTG 5.502 vs 5.468; 2038 TCuFt +46%).
+# IE 49325473020004@plant: initre.f:280-323 IPTKNT=0 when no projectable tree was read (8 dead records) ⇒ esplt2.f:72-77
+# keeps PSLO/PASP 0 on the record-less point for the whole run; jl switched to the stand slope once cycle-1 ingrowth existed.
+# BM 722677303290487@plant: bm/regent.f:257 LESTB crown reads the gradd.f:192 DENSE PCCF (pre-regen); jl used the post-
+# regen PCCF (36.60 vs 37.00 ⇒ planted DF ICR 87 vs 86).
+# IE 31356592010690@plant: estab.f per-point ESB1=ESTOCK(BAAINV(NNID)) at the plot-loop PSLO/PASP (stand slope on the
+# record-less point, esplt2.f:216-227); jl used 0 there (ESB1 −1.0062 vs −1.0128 ⇒ ingrowth TPA ×0.9962).
+# SO 41133383010497: so/htgf.f:379-380 the cycle-1 Targhee SBB accelerator window (10<IXAGE<40) reads IAGE, the plot's
+# ORIGINAL STAND AGE (65 here); jl used the record AGE (AS tree 107: 36) ⇒ Z bump ⇒ HTG 6.025 vs 5.408.
+# SO 1123914297290487: so/htgf.f:388 ZADJ=.3564*DG*FINT/YR — FINT is the cycle length (grincr.f:68-69), not the FIA
+# DG_MEASURE period (9.9) jl used ⇒ AS accelerator ZADJ 0.13068 vs 0.13200 ⇒ HTG 5.124 vs 5.136.
+# WS 177191361020004@simfire: ws/crown.f:535-541 the LSTART dead-record dub of GB (21) is CL=−0.59373+0.67703·H with no
+# DUBSCR draw; jl dubbed it through DUBSCR (ICR 10 vs 66) and its BACHLO draw shifted the next dead record (LM 45 vs 42)
+# ⇒ snag pool ⇒ SIMFIRE fuels/mortality (2062 BA −0.7%).
+# CI 531034077126144: ci/smhtgf.f:85-89 keeps ONE persistent ZRAND per record, drawn by the LSTART calibration
+# (regent.f:1446) and reused in cycle 1; jl's cycling SMHTGF read a second, zero-initialised array and redrew every
+# WB record (HTGRL 0.543 vs live 1.356), shifting the RNG stream (2027 BA 44 vs 45).
+# CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
+# BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
