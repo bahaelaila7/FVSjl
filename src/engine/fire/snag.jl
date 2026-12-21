@@ -126,7 +126,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
         sn.den_soft[slot] = psoft * density; sn.den_hard[slot] = (1f0 - psoft) * density
         sn.origden[slot] = density; sn.year[slot] = Int32(year); sn.yrdead[slot] = Int32(yrdead)
         sn.bolevol[slot] = bolevol; sn.fallvol[slot] = fallvol >= 0f0 ? fallvol : bolevol
-        sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? min(htcur, height) : height
+        sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? htcur : height
         sn.htcur_soft[slot] = sn.htcur[slot]            # HTIS = HTIH at creation (fmsadd.f:414-417, :433-436)
         sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0
         return
@@ -134,9 +134,11 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
     # SNAGPSFT: a PSOFT fraction of the new snags is soft at creation (default 0 ⇒ all hard).
     psoft = isempty(fs.params.psoft_ovr) ? 0f0 : get(fs.params.psoft_ovr, Int32(sp), 0f0)
     soft = psoft * density; hard = (1f0 - psoft) * density   # fmsadd.f:420-421 DENIH=(1.0-PSOFT)*DEND, DENIS=PSOFT*DEND
-    # `height` = HTDEAD (taper reference); `htcur` = current top (< HTDEAD only for pre-broken SNAGINIT snags
-    # or SNAGBRK height-loss). Default htcur = height ⇒ no truncation (ordinary snags).
-    hc = htcur > 0f0 ? min(htcur, height) : height
+    # `height` = HTDEAD (taper reference); `htcur` = current top. Default htcur = height (fmsadd.f:409-412 HTIH=HTDEAD).
+    # An input dead record's ITRUNC·.01 (fmsadd.f:345-349) and a SNAGINIT current height (fmsadd.f:426-429 PRMS(4))
+    # are taken as given — NOT capped at HTDEAD: the ITYP=3 HTIH is the LAST binned record's top, which can exceed the
+    # class's running-mean HTDEAD (CA 15373875010497: DF HTDEAD 32 = mean(36,28), HTIH 34).
+    hc = htcur > 0f0 ? htcur : height
     # `fallvol` = TOTAL-volume bole for the fall→down-wood (CWD1 TVOLI='D'); default (−1) ⇒ reuse `bolevol`.
     fv = fallvol >= 0f0 ? fallvol : bolevol
     push!(sn.sp, Int32(sp));   push!(sn.dbh, dbh)
