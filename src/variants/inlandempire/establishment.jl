@@ -2247,7 +2247,12 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
     # the inventory tree points get their raw plot number ≥1, the appended empty points stay 0). This is frozen at
     # inventory read — established trees never rewrite IPVEC — so it is the correct inventory-emptiness test.
     pslo_es = p.point_slope; pasp_es = p.point_aspect
-    if s.trees.n > 0 && !isempty(p.point_slope)
+    # The IPTKNT>0 test is an INVENTORY property: initre.f:280-292 sets LSTKNT=1 ⇒ IPTKNT=0 (:323) when no projectable
+    # tree was read (IREC1<1, the EZCRUISE/INADV latch) — even if dead records gave esplt1 points — so esplt2.f:72-77
+    # keeps NPTIDS=IPTINV−NONSTK with the unset PSLO/PASP=0 for the record-less points for the WHOLE run. Testing the
+    # current s.trees.n turned that 0 into the stand slope from cycle 2 on, once the cycle-1 ingrowth existed (FIA IE
+    # 49325473020004 plant, 8 dead records on 3 of 4 points: live ESTAB debug point 4 SLO 0.00 ASP 0, jl 0.45/71°).
+    if s.trees.n > 0 && !est.inadv && !isempty(p.point_slope)
         _need = false
         @inbounds for k in 1:length(p.point_slope)
             (k > length(p.point_ids) || p.point_ids[k] == 0) && (_need = true; break)
