@@ -138,6 +138,8 @@ mutable struct TreeList
     # Same per-SLOT shadow for HTG: ws/htgf.f CASE(41) (MC) never writes HTG(ITFN)/HTG(ITFN+1), so REGENT's blend and
     # TRIPLE's copies read what the slot held — TREDEL's leftover, 0 if never used.
     stale_htg::Vector{Float32}
+    # ... and for PCT: so/smhtgf.f:234 CASE(27) reads PCT(I) with I the SPECIES index (slot 27, whatever it holds).
+    stale_pct::Vector{Float32}
     # Per-SLOT scratch: the UNCAPPED HTGF increment (htgf.f TEMHTG) of central record I, which htgf.f hands to both
     # tripled copies before capping each against its own stale slot height (consumed by triple_records!).
     temhtg::Vector{Float32}
@@ -186,6 +188,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Int32, maxtre),                   # stale_icr
         zeros(Float32, maxtre),                 # stale_ht
         zeros(Float32, maxtre),                 # stale_htg
+        zeros(Float32, maxtre),                 # stale_pct
         fill(-1f0, maxtre),                     # temhtg (−1 = not set by an HTGF cap pass this cycle)
         ones(Int32, maxtre),                    # ffe_grow (fminit.f:972 GROW=1)
         zeros(Float32, 6, maxtre),              # ffe_crownw
@@ -299,23 +302,33 @@ physical-order-dependent pass (mortality kill distribution) then walks identical
 `onmove(ivac, irec)`, when given, is called after each record move — the hook through which
 extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTDEL).
 """
+@inline function _stale_slot!(t::TreeList, k::Int, src::Int)
+    @inbounds begin
+        t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
+        t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]
+    end
+    return t
+end
+
 function tredel_compact!(t::TreeList; thresh::Float32 = 0f0, onmove = nothing)
     n = t.n; ndel = 0
     @inbounds for i in 1:n; t.tpa[i] <= thresh && (ndel += 1); end
     ndel == 0 && return t
+    newn = n - ndel
+    # Slots newn+1:n end up holding stale records (FVS keeps the dead at MAXTRE, so they are not reused until the next
+    # TRIPLE/ESTAB). A slot no survivor leaves keeps its own (deleted) record; TREMOV (tremov.f:36-150) SWAPS the two
+    # records, so a slot a survivor leaves holds the DELETED record from the vacancy it filled (set in the loop).
+    @inbounds for k in (newn + 1):n; _stale_slot!(t, k, k); end
     iv = 1; ir = n
     @inbounds while true
         while iv <= n && t.tpa[iv] > thresh; iv += 1; end
         while ir >= 1 && t.tpa[ir] <= thresh; ir -= 1; end
         iv >= ir && break
+        _stale_slot!(t, ir, iv)                     # TREMOV swap: slot IREC now holds record IVAC
         copy_tree!(t, iv, ir)                       # TREMOV(IVAC,IREC)
         onmove === nothing || onmove(iv, ir)        # extension per-record moves (RDTDEL, tredel.f:95)
         t.tpa[ir] = 0f0; iv += 1; ir -= 1
     end
-    newn = n - ndel
-    # FVS leaves the vacated slots newn+1:n holding their old records (moved-from or deleted); remember their ICR
-    # before jl slides the dead partition down over them (FVS keeps the dead at MAXTRE, not here).
-    @inbounds for k in (newn + 1):n; t.stale_icr[k] = t.crown_pct[k]; t.stale_ht[k] = t.height[k]; t.stale_htg[k] = t.ht_growth[k]; end
     if t.ndead > 0
         @inbounds for k in 1:t.ndead; move_dead_record!(t, newn + k, n + k); end   # slots keep their stale FMOLDC fields
     end
