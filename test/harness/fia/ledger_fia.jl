@@ -40,8 +40,14 @@ const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 # call ⇒ FFE SIGSEGV) — build_tiered.sh in each dir; ORACLE_SOURCE_AUDIT §8. Byte-identical off the crash paths.
 # 2026-12-20: default oracle set = upstream-1220 (FVS 5fa2d247 + NVEL 3d9780d, /workspace/.fvsup/oracles/FVS<v>_up, built by
 # /workspace/.fvsup/tools/build_up.sh; ALL_READY lists sha256). FIA_ORACLE_SET=old restores the pre-2026-12 binaries below.
+# 2026-12-21 (USER-approved): CS/LS use /workspace/.oracles_patched/FVS<v>_patched = the FVS<v>_up objects with live-crash
+# fixes relinked (CS: essprt.f EXP overflow + varmrt.f:175 IFIX overflow; LS: varmrt) — docs/patches/livecrash_cs_essprt_overflow
+# .patch, livecrash_varmrt_negpass1.patch; byte-identical to FVS<v>_up off the crash paths (53,733 stand runs). The shared
+# FVS<v>_up binaries are untouched; FIA_PATCHED=0 selects them.
 _oracle_bin(v) = get(ENV, "FIA_ORACLE_SET", "up") == "up" && isfile("/workspace/.fvsup/oracles/FVS$(lowercase(v))_up") ?
-    "/workspace/.fvsup/oracles/FVS$(lowercase(v))_up" : _oracle_bin_old(v)
+    (get(ENV, "FIA_PATCHED", "1") == "1" && isfile("/workspace/.oracles_patched/FVS$(lowercase(v))_patched") ?
+     "/workspace/.oracles_patched/FVS$(lowercase(v))_patched" : "/workspace/.fvsup/oracles/FVS$(lowercase(v))_up") :
+    _oracle_bin_old(v)
 _oracle_bin_old(v) = let w = "/workspace/." * lowercase(v) * "work"
     v in ("SN","NE","CS","LS") ? "/workspace/FVSjl/tmp/oracles/FVS$(lowercase(v))_new" :
     lowercase(v) == "bc" && isfile("$w/dbfix/FVSbc_dbfix") ? "$w/dbfix/FVSbc_dbfix" :
