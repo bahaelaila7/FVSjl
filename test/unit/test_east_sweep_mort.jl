@@ -65,6 +65,10 @@ using FVSjl
 # EM 303115292489998: PV_REF_CODE 112 with no PV_CODE ⇒ em/habtyp.f label-21 default (ITYPE 4, CW SI 62); jl used 112
 # as the habitat (ITYPE 1, CW SI 44) ⇒ cottonwood DG low from cycle 1.
 # NC 7690356010901: NVEL profile.f:117 `HTTOT.LT.5` is strict — a DF of H = 5.0 ft gets FW2 volume (TCuFt +8 in 2006).
+# PN 7691101010901 (bmpn-resid; golden from FVSpn_up): pn/ccfcal.f:113 `IF(CCFT .LT. 0.001) CCFT=0.001` before ×P — 6337
+# TPA of 0.1" CW (INDCCF 18, D·ΣRD = 0.00081) ⇒ live stand CCF 315 vs jl 314 at 2006 (same floor in op/ccfcal.f).
+# PN 22404296010497: SITE_SPECIES 351 (RA) with a NULL SITE_INDEX — dbsstandin.f:358-362/722-756 sets ISISP from the
+# site species on its own; jl read it only with a SITE_INDEX ⇒ SITSET ran ISISP=DF (SF SI 139 vs 130) ⇒ DG off from cycle 1.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

@@ -548,48 +548,52 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # SN/NE/CS/LS DUNN routines are all DUMMIES ⇒ the code is not usable as an SI ⇒ FVS falls through to the
     # SITSET default. So we record the site species but leave sp_site_index=0 for SITSET to default; using the
     # code literally (e.g. 5) cripples growth (frozen TopHt / suppressed DBH — audit 43bl).
+    # SITE_SPECIES is processed on its OWN (dbsstandin.f:358-362 SiteSp_LI=1 for any non-blank code; :722-756 the
+    # ISISP match) — independent of SITE_INDEX. jl used to read it only inside the SITE_INDEX block, so a stand with a
+    # site species but a NULL site index kept ISISP=0 and SITSET fell to the ecoclass/default species (PN 22404296010497:
+    # SITE_SPECIES 351 ⇒ RA, no SITE_INDEX ⇒ live SITSET ISISP=RA, SITEAR(RA)=100 [pn/sitset.f:84-85] and the PV-list
+    # species keep their RSI; jl ran ISISP=DF ⇒ SF 139 vs 130, WH 98 vs 126 ⇒ every DG/HTG off from cycle 1).
+    isp = 0
+    if _fia_present(d, "SITE_SPECIES")
+        code = _fia_spcode(_fia_str(d, "SITE_SPECIES", ""))
+        if !isempty(code)
+            # FVS matches the SITE species STRICTLY against the variant's OWN
+            # alpha/FIA/PLANTS codes only (dbsstandin.f:741-748) — NOT the SPCTRN
+            # regional crosswalk that resolve_species falls through to for trees.
+            # An unrecognized site species ⇒ ISISP=0 ⇒ SITE_INDEX applied to ALL
+            # species (dbsstandin.f:776-779), which the `isp<1` branch below does.
+            # NUMERIC codes: `_fia_spcode` zero-pads the input to 3 chars ("93"→"093")
+            # but the variant coef stores FIA codes UNPADDED ("93"), so a strict `==`
+            # here MISSED a 2-digit FIA site species (e.g. ES=093 vs table "93") ⇒ ISISP
+            # fell to 0 ⇒ SITE_INDEX wrongly filled ALL species, freezing SITSET's
+            # per-species interpolation (aspen SITEAR 86 vs live's interpolated 60.67 ⇒
+            # RSIMOD 0.9 vs 0.719 ⇒ TT small-tree aspen height over-grows in dense
+            # woodland). Normalize leading zeros the same way resolve_species does for
+            # trees (but WITHOUT its SPCTRN fallthrough — the strict own-code match stands).
+            cc = uppercase(code); sp = s.species
+            ccn = all(isdigit, cc) ? lstrip(cc, '0') : ""
+            @inbounds for j in 1:nspecies(s.variant)
+                fj = strip(sp.fia[j])
+                if strip(sp.alpha[j]) == cc || fj == cc || strip(sp.plants[j]) == cc ||
+                   (!isempty(ccn) && all(isdigit, fj) && lstrip(fj, '0') == ccn)
+                    isp = j; break
+                end
+            end
+        end
+    end
+    isp >= 1 && (p.site_species = Int32(isp))
     if _fia_present(d, "SITE_INDEX")
         si = _fia_f32(d, "SITE_INDEX", 0f0)
         # ON (canada/on dbsstandin.f:419-422, METRIC reader): RSTANDDATA(35)=SITE_INDEX*MtoFt — the DB site index is
         # metres and is converted BEFORE the ≤7 Dunning test. (The inline .tre/SITECODE path is converted in initre.)
         s.variant isa Ontario && (si *= 3.28084f0)
-        isp = 0
-        if _fia_present(d, "SITE_SPECIES")
-            code = _fia_spcode(_fia_str(d, "SITE_SPECIES", ""))
-            if !isempty(code)
-                # FVS matches the SITE species STRICTLY against the variant's OWN
-                # alpha/FIA/PLANTS codes only (dbsstandin.f:741-748) — NOT the SPCTRN
-                # regional crosswalk that resolve_species falls through to for trees.
-                # An unrecognized site species ⇒ ISISP=0 ⇒ SITE_INDEX applied to ALL
-                # species (dbsstandin.f:776-779), which the `isp<1` branch below does.
-                # NUMERIC codes: `_fia_spcode` zero-pads the input to 3 chars ("93"→"093")
-                # but the variant coef stores FIA codes UNPADDED ("93"), so a strict `==`
-                # here MISSED a 2-digit FIA site species (e.g. ES=093 vs table "93") ⇒ ISISP
-                # fell to 0 ⇒ SITE_INDEX wrongly filled ALL species, freezing SITSET's
-                # per-species interpolation (aspen SITEAR 86 vs live's interpolated 60.67 ⇒
-                # RSIMOD 0.9 vs 0.719 ⇒ TT small-tree aspen height over-grows in dense
-                # woodland). Normalize leading zeros the same way resolve_species does for
-                # trees (but WITHOUT its SPCTRN fallthrough — the strict own-code match stands).
-                cc = uppercase(code); sp = s.species
-                ccn = all(isdigit, cc) ? lstrip(cc, '0') : ""
-                @inbounds for j in 1:nspecies(s.variant)
-                    fj = strip(sp.fia[j])
-                    if strip(sp.alpha[j]) == cc || fj == cc || strip(sp.plants[j]) == cc ||
-                       (!isempty(ccn) && all(isdigit, fj) && lstrip(fj, '0') == ccn)
-                        isp = j; break
-                    end
-                end
-            end
-        end
         if si > 7f0                                # a real site index in feet
             if isp >= 1
-                p.sp_site_index[isp] = si; p.site_species = Int32(isp); p.site_index = si
+                p.sp_site_index[isp] = si; p.site_index = si
             else
                 fill!(p.sp_site_index, si); p.site_index = si
             end
-        else                                       # Dunning class code (≤7): record site species, SITSET defaults SI
-            isp >= 1 && (p.site_species = Int32(isp))
-        end
+        end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
     end
     # FFE initial dead surface fuels (FUINI override) from the FVS_STANDINIT FUEL_* columns
     # (dbsstandin.f:396-458 → FUELINIT/FUELSOFT → fmcba.f:318-362). Measured FIA down-woody-material tons/ac by
