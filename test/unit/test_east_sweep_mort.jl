@@ -79,6 +79,22 @@
 # negative-PASS1 path as CS 286469543489998 / LS 18655882010661 above, where |PASS1| ~0.2 keeps the quotient in range (LS: 59). The patch goes
 # to 110 for a step ≥ 2^31 (or ≥ NPASS+2^31 when NPASS < 0) — the new NPASS is ≤ 0 — which is what jl's Int64 step already
 # gave; jl now runs the same guard (_varmrt_step_down). docs/FVS_SOURCE_BUGS.md "varmrt.f:175 IFIX((TEMSUM-TEMKIL)/PASS1)".
+# --- east-resid3-1221 (goldens from FVS{sn,ls}_up @ upstream-1220) ---
+# SN 161242846010854@plant: SN 8x1CLK equations take NVEL R9CLARK (volinit.f:397 VOLEQ(3:3)='1'); r9clark.f:372-390 R9LOGS
+# ERRFLG 12 (> 20 logs) keeps the rounded cubic, zeroes VOL(2) and skips R9BDFT. jl's board-foot path never checked the log
+# count (AS 19.8"×262' sawtimber 175 ft: BdFt 0 live vs 1054 jl ⇒ stand BdFt +23% from the inventory year).
+# LS 21863944010661@simfire: esnutr.f:113-118 / esuckr.f:252-256 call ESCPRS (strp/escprs.f: COMPRS(ITRGT,0.5) without zeroing
+# WK2 ⇒ WK2 merged as an unweighted sum, then SPESRT + FINDAG) when the 1404 fire-killed stump sprouters would overflow
+# MAXTRE; jl dropped the sprouts at capacity (2008: two COMPRS 3001→2100 live). COMPRS's PC scores are REAL (comprs.f:121,
+# 301-318: HTI/XICRI/X/DBHI/DGI = REAL(·−RMEANS), TERM1 REAL, WK3/WK4 REAL, REAL gaps/ALGTOL/RNGMIN/XRANG); jl's Float64
+# scores split the class partition from class 308 on.
+# SN 161526522010854@simfire (Fort Bragg, LOCATION 701 ⇒ IFOR 20): fmcrowe.f:365/407 DOBF/DIB use BRATIO(SPIYV,D,H) — the SN
+# bratio.f:106-118 IFOR-20 LP equation — and fmsvol.f:109 the same; jl's FFE crown/snag code read the raw species bark
+# columns ⇒ LP 9.5"×52' CROWNW(1..4) 8.6494/21.6577/39.1731/11.4131 vs live 8.6935/21.7703/39.4319/11.5556 (LILPCE 7.03 vs
+# 7.59) ⇒ class-1 down wood ⇒ FMDYN fuel-model weights ⇒ SIMFIRE flame 1.5393 vs 1.5396 ⇒ Regelbrugge kill (1998 TCuFt ±1).
+# SN 1893394086290487@simfire: cwcalc.f:1039 CASE('13105') LP open-grown crown width `0.000809*(D*2.54)**2` squares first;
+# jl's c·dcm·dcm (left-assoc) was 1 ULP off ⇒ LP 17.52"/21.64" CCFT 2 ULP ⇒ stand CCF 257.5 vs live 257.49997 (2044 .sum
+# CCF 258 vs 257).
 using Test
 using FVSjl
 

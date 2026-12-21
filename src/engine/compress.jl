@@ -13,10 +13,10 @@
 # Classification variables (comprs.f:161): HT, ICR, IMC, ln(DBH), DG (NRANK=5).
 # =============================================================================
 
-const _CMP_RNGMIN = 0.00001
-const _CMP_ALGTOL = 0.066
+const _CMP_RNGMIN = 0.00001f0   # REAL (comprs.f)
+const _CMP_ALGTOL = 0.066f0
 # minimum standard deviations per classification variable (comprs.f:171-188)
-const _CMP_STDFLOOR = (1.0, 0.1e-3, 0.1e-3, 5e-3, 0.02)
+const _CMP_STDFLOOR = (1.0, 0.1e-3, 0.1e-3, 5e-3, Float64(0.02f0))   # comprs.f:188 `0.02` is a REAL literal
 
 # =============================================================================
 # IBM-SSP EIGEN (1966) — faithful port of base/eigen.f (the routine comprs.f calls).
@@ -145,8 +145,8 @@ end
 
 # Sort the sub-permutation ind[lo:lo+len-1] by key[ind[*]] (descending if `desc`),
 # Range (max − min) of key over the records ind[lo:lo+len-1] (CMRANG, comprs.f).
-function _cmp_range(ind::AbstractVector{<:Integer}, lo::Int, len::Int, key::Vector{Float64})
-    len < 1 && return 0.0
+function _cmp_range(ind::AbstractVector{<:Integer}, lo::Int, len::Int, key::Vector{Float32})
+    len < 1 && return 0f0
     mn = key[ind[lo]]; mx = mn
     @inbounds for k in 1:len-1
         v = key[ind[lo+k]]; v < mn && (mn = v); v > mx && (mx = v)
@@ -161,10 +161,9 @@ Reduce the live tree list to `nclas` representative records (comprs.f). `pn1` is
 fraction of classes found by Method 1 (gap clustering); the rest by Method 2 (range
 splitting). No-op (returns false) unless `nclas < n`. Conserves total TPA exactly.
 """
-function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
+function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::Bool
     t = s.trees; n = t.n
     (nclas >= n || n < 2) && return false
-    pifac = Float64(s.plot.pi)
 
     # --- classification variables + standardization (comprs.f:160-236) ----------
     htv(i)  = Float64(t.height[i]);  icrv(i) = Float64(t.crown_pct[i])
@@ -172,7 +171,7 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
     # comprs.f:30 computes WK4(I)=ALOG(DBH(I)) in SINGLE precision (ALOG of a REAL*4 DBH,
     # stored in the single-precision WK4); match that exactly — log(::Float32)→Float32 then
     # promote — so the ln(DBH) classification variable is bit-identical to Fortran.
-    lndv(i) = Float64(log(t.dbh[i]))
+    lndv(i) = Float64(flog(t.dbh[i]))          # glibc logf (Float32 doctrine)
     dgv(i)  = Float64(t.diam_growth[i])
     getters = (htv, icrv, imcv, lndv, dgv)
     rmean = zeros(5); stdv = zeros(5)
@@ -204,14 +203,20 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
     pc2[2] > 0 && (pc2 .= .-pc2)            # sign-fix on ICR loading (EIVECT(7))
     e1 = pc1 ./ stdv; e2 = pc2 ./ stdv      # scale by 1/STDDEV(k)
 
-    # --- PC scores: WK3 = species/point base + PC1 + 4 ; WK4 = PC2 (comprs.f:301)
-    wk3 = zeros(n); wk4 = zeros(n)
+    # --- PC scores: WK3 = species/point base + PC1 + 4 ; WK4 = PC2 (comprs.f:121/301-318). WK3/WK4 are REAL: the base
+    # 25.0*(PI*ISP+ITRE) is REAL arithmetic, the centered HTI/XICRI/X/DBHI/DGI are REAL(·−RMEANS), TERM1 = REAL(the
+    # left-to-right double sum + 4.) and WK3 = WK3 + TERM1 a REAL add; every gap/range/tie test below (WK6, WK5,
+    # CMRANG, ALGTOL, .001, XRANG) is then REAL too. In Float64 near-equal scores order differently in RDPSRT
+    # (LS 21863944010661 SIMFIRE ESCPRS 3000→2100: class 308 merged 810+1170 live, two classes in Float64).
+    pi32 = s.plot.pi
+    wk3 = zeros(Float32, n); wk4 = zeros(Float32, n)
     for i in 1:n
-        c1 = htv(i) - rmean[1]; c2 = icrv(i) - rmean[2]; c3 = imcv(i) - rmean[3]
-        c4 = lndv(i) - rmean[4]; c5 = dgv(i) - rmean[5]
-        base = 25.0 * (pifac * Float64(t.species[i]) + Float64(t.plot_id[i]))
-        wk3[i] = base + (c1*e1[1] + c2*e1[2] + c3*e1[3] + c4*e1[4] + c5*e1[5]) + 4.0
-        wk4[i] = c1*e2[1] + c2*e2[2] + c3*e2[3] + c4*e2[4] + c5*e2[5]
+        hti = Float32(htv(i) - rmean[1]); xicri = Float32(icrv(i) - rmean[2]); x = Float32(imcv(i) - rmean[3])
+        dbhi = Float32(lndv(i) - rmean[4]); dgi = Float32(dgv(i) - rmean[5])
+        base = 25f0 * (pi32 * Float32(t.species[i]) + Float32(t.plot_id[i]))
+        term1 = Float32(hti * e1[1] + xicri * e1[2] + x * e1[3] + dbhi * e1[4] + dgi * e1[5] + 4.0)
+        wk3[i] = base + term1
+        wk4[i] = Float32(hti * e2[1] + xicri * e2[2] + x * e2[3] + dbhi * e2[4] + dgi * e2[5])
     end
 
     # === STEP4: sort IND on WK3 (descending) via RDPSRT (comprs.f:322) ==========
@@ -224,7 +229,7 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
     rdpsrt!(n, wk3, ind, true)                       # IND ← 1..n, sorted descending on WK3
 
     # STEP5(A): score differences WK6(J−1)=WK3 gap; count near-ties (≤ ALGTOL).
-    wk6 = zeros(n); izers = 0
+    wk6 = zeros(Float32, n); izers = 0
     x1 = wk3[ind[1]]
     for j in 2:n
         x2 = wk3[ind[j]]
@@ -247,8 +252,8 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
     ncls1 > 1 && iqrsrt!(ind1, ncls1 - 1)
     ind1[ncls1] = n
     ind2 = zeros(Int, n)                             # class lengths
-    wk5 = zeros(n)                                    # per-class PC2 (WK4) range
-    wk6c = zeros(n)                                   # per-class PC1 (WK3) range (WK6 reused in Fortran)
+    wk5 = zeros(Float32, n)                           # per-class PC2 (WK4) range
+    wk6c = zeros(Float32, n)                                  # per-class PC1 (WK3) range (WK6 reused in Fortran)
 
     # === STEP6: Method 2 — split the widest classes NCLS2 more times ============
     ncls2 = nclas - ncls1
@@ -268,7 +273,7 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
         # (C) split loop: at most NCLS2 new classes.
         for _K in 1:ncls2
             # largest range across classes; LTWO ⇒ PC2 (second score) is the wider axis.
-            irec = 0; xrang = 0.0; ltwo = false
+            irec = 0; xrang = 0f0; ltwo = false
             for J in 1:ncls1
                 x = wk6c[J]; l2 = wk5[J] > x; l2 && (x = wk5[J])
                 x <= xrang && continue
@@ -291,9 +296,9 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
                 for _J in 1:jk
                     ii = ind1[irec] - len
                     if ltwo
-                        (wk4[ind[ii]] - wk4[ind[ii+1]] > 0.001) && break
+                        (wk4[ind[ii]] - wk4[ind[ii+1]] > 0.001f0) && break
                     else
-                        (wk3[ind[ii]] - wk3[ind[ii+1]] > 0.001) && break
+                        (wk3[ind[ii]] - wk3[ind[ii+1]] > 0.001f0) && break
                     end
                     len += 1
                 end
@@ -339,7 +344,7 @@ function compress!(s::StandState, nclas::Int, pn1::Float64)::Bool
     end
 
     # --- merge each class into one PROB-weighted record (comprs.f:648-…) --------
-    _merge_classes!(s, classes)
+    _merge_classes!(s, classes, wk2)
     return true
 end
 
@@ -350,7 +355,7 @@ end
 # the class total; one RANN picks the record the nominal attributes come from (DO 216). A one-record class is left
 # untouched (GOTO 480). MEASURED FVSbc_instr Fir.20 rootdis RDMN1 COMPRS(400,0.5): the jl Float64 means were 1-2
 # ULP off on HT/DBH/PROB of ~130 of 400 records and ICR on 31 (NINT vs a rounded Float64 mean).
-function _merge_one!(s::StandState, mem_in::Vector{Int})::Int
+function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
     t = s.trees
     mem = copy(mem_in)
     @inbounds for ii in 2:length(mem)                       # DO 210: IND(I1) ↔ IND(II) when IND(I1) > IND(II)
@@ -359,7 +364,9 @@ function _merge_one!(s::StandState, mem_in::Vector{Int})::Int
     dst = mem[1]
     length(mem) == 1 && return dst
     m = length(mem)
-    wk5 = Float32[t.tpa[r] + 0f0 for r in mem]            # WK5 = PROB + WK2
+    # WK5 = PROB + WK2 (comprs.f:665-667). COMCUP/RDMN1 zero WK2 first; ESCPRS (escprs.f:40, the establishment/sprout
+    # list-overflow compression inside GRADD) does not, so there WK2 is this cycle's MORTS mortality (`wk2 = true`).
+    wk5 = Float32[t.tpa[r] + (wk2 ? t.mort_pa[r] : 0f0) for r in mem]
     wk3 = similar(wk5); txp = wk5[1]; wk3[1] = txp
     @inbounds for k in 2:m; txp += wk5[k]; wk3[k] = txp; end
     txp == 0f0 && return dst
@@ -417,7 +424,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int})::Int
             t.merch_top_bf, t.merch_top_cf, t.diam_growth, t.ht_growth, t.old_crown_pct, t.crown_ratio,
             t.dg_prev, t.crown_width)
     acc = zeros(Float32, length(arrs))
-    dbhi = 0f0; probi = 0f0; xicri = 0f0; decayi = 0; wdldi = 0
+    dbhi = 0f0; probi = 0f0; xicri = 0f0; decayi = 0; wdldi = 0; wk2i = 0f0
     df = zeros(Float32, 4)
     dsplit(dv) = (Float32(dv ÷ 1000000), Float32(dv ÷ 10000 - (dv ÷ 1000000) * 100),
                   Float32(dv ÷ 100 - (dv ÷ 10000) * 100), Float32(dv - (dv ÷ 100) * 100))
@@ -429,6 +436,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int})::Int
         dr = t.dbh[r]
         dbhi = k == 1 ? dr * dr * xp : dbhi + dr * dr * xp
         probi = k == 1 ? t.tpa[r] : probi + t.tpa[r]
+        wk2i = k == 1 ? t.mort_pa[r] : wk2i + t.mort_pa[r]   # WK2I (comprs.f:842/901, unweighted)
         xicri = k == 1 ? Float32(t.crown_pct[r]) * xp : xicri + Float32(t.crown_pct[r]) * xp
         # DECAYI / WDLDSTEMI are INTEGER: each assignment truncates the REAL expression.
         decayi = k == 1 ? unsafe_trunc(Int, Float32(t.decay_code[r]) * xp) :
@@ -447,6 +455,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int})::Int
     t.dbh[dst] = sqrt(dbhi / txp)
     t.crown_pct[dst] = Int32(round(Int, xicri / txp, RoundNearestTiesAway))   # NINT
     t.tpa[dst] = probi
+    wk2 && (t.mort_pa[dst] = wk2i)                         # WK2(IREC1)=WK2I (comprs.f:958)
     idf = [unsafe_trunc(Int, df[j] / txp + 0.5f0) for j in 1:4]
     t.defect[dst] = Int32(idf[1] * 1000000 + idf[2] * 10000 + idf[3] * 100 + idf[4])
     t.zrand[dst] = -999f0                                  # comprs.f:929 reset the serial correlation
@@ -462,12 +471,12 @@ end
 # writes the merged record), NOT mem[1]. TREDEL then negates the non-survivor members (comprs.f:863-869) and
 # fills the smallest vacancy with the largest survivor (tredel.f:46-120). We simulate that on the dst (=IREC1)
 # slots to get FVS's exact order, then permute the merged records into it.
-function _merge_classes!(s::StandState, classes::Vector{Vector{Int}})
+function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
     t = s.trees
     nc = length(classes)
     nc == 0 && return
     itrn = t.n
-    dstc = Int[_merge_one!(s, mem) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
+    dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
     # TREDEL order: survivor of class c at slot dstc[c]; every other 1..itrn slot is a vacancy. Fill smallest
     # vacancy with the largest survivor while IVAC ≤ IREC; slot_class[1..nc] after the swaps is the FVS order.
     slot_class = zeros(Int, itrn)
@@ -514,6 +523,31 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}})
     @inbounds for i in 1:nc; t.sort_key[i] = Float64(i); end
     t.n = nc
     return
+end
+
+# RDESCP (rd/rdescp.f): the record limit ESTAB/ESUCKR fill to — IRRTRE when the root-disease model is on with a disease
+# area, else MAXTRE.
+function _rdescp(s::StandState)::Int
+    rd = s.root_disease
+    (rd isa RootDiseaseState && rd.iroot != 0 && sum(rd.parea) != 0f0) && return RD_IRRTRE
+    return length(s.trees.dbh)
+end
+
+"""
+    escprs!(s, itrgt)
+
+ESCPRS (strp/escprs.f): the establishment model's tree-list overflow compression, called from ESNUTR before ESUCKR
+(esnutr.f:113-118), inside ESUCKR's sprout loop (esuckr.f:252-256) and from ESTAB. COMPRS(ITRGT, 0.5) on the list as it
+stands inside GRADD — WK2 is NOT zeroed (unlike COMCUP), so this cycle's mortality joins the merge weight and is summed
+into the survivor (comprs.f:665-667/958) — then SPESRT and the FINDAG dub of missing ABIRTH (escprs.f:72-88). The
+RDPSRT/PCTILE into WK3, DIST/COMP and the OPADD activity-250 entry (escprs.f:64-112) only feed the printed composition /
+sample-tree tables and the activity summary.
+"""
+function escprs!(s::StandState, itrgt::Int)
+    compress!(s, itrgt, 0.5; wk2 = true)
+    spesrt_reorder!(s.trees)
+    cratet_findag_dub!(s)
+    return nothing
 end
 
 """
