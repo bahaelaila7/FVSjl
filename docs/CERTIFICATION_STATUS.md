@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-21 (master = integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
+_Last updated 2026-12-21 (master = integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,10 +58,17 @@ stricter than.
 
 ## Pending integration
 
-None merged-pending. In progress (subagents): `htgmult-oc5` (HTGMULT in western variants, OC Region-5 crown width, ORGANON
-young-stand age check) and `habfb` (PV_REF_CODE habitat fallback audit beyond EM, FVS_Cases.MgmtID, clim_iet stands 2/4).
+Merge-pending: `ut-glim` (UT CR-surrogate DGSCOR cap ut/dgdriv.f:245-248 + UT REGENT PCTRED X≤300 ut/regent.f:171; every UT
+sweep divergence re-measured bit-exact, 90/90). In progress (subagents): `htgmult-oc5` (HTGMULT in western variants, OC Region-5
+crown width, ORGANON young-stand age check) and `akvol-stats` (AK non-R10 volume, FVS_Stats_Stand/Species, FVS_Regen_Ingrow).
 
-Last integration: `integ-1221a` (2026-12-21) =
+Last integration: `integ-1221b` (2026-12-21) =
+- `habfb` — MGMTID keyword (initre.f:2588-2597; FVS_Cases.MgmtID, no FVS_Error from the id record); cuts.f:1529-1553 trivial-
+  remainder cut; esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES (TREEDATA path); PV_REF_CODE-only habitat fallback
+  audited beyond EM (UT/TT already faithful; locked by west_sweep fixtures). clim_iet multi-stand test vs live FVSie_up.
+- `ut-tkill-fixture` — west_sweep fixture ut_198872094020004 for the vols.f:152 TKILL H≥4.5 gate.
+
+Previous: `integ-1221a` (2026-12-21) =
 - `tt-ncoh` — TT NC/OH uneven-aged HHU is tt/htgf.f's inline cottonwood form (jl used CR's WWP equation); TT/UT initial FINDAG
   BAUTBA=0 (BAU not yet computed at cratet; NC/OH aged +30 y); TT MORTS T≤35000 cap (tt/morts.f:382); TT CASE(13,16) BI/MC
   missing-height dub (tt/cratet.f:419-448). All 22 TT sweep divergences bit-exact (with `htg-missing`).
@@ -158,6 +165,7 @@ KT volume setup.
 | (integ-1220c) | 12-20 | NC crown floors, hist-9 + logf/expf, THIN* species, THINSDI stage, THINMIST/MISTPREF | 143,315 / 0 / 0 / 7 |
 | (integ-1220d) | 12-20 | NC crown PTBAA + FW2, IE estab, keyword ports, UT/IE broken-top dub | 143,607 / 0 / 0 / 7 |
 | (integ-1221a) | 12-21 | TT residuals (HHU/FINDAG/35000/BI-MC dub), HTG missing=0, TKILL H≥4.5, IF/THEN + event monitor + ORGANON ORIN, EM habtyp/merch/PV_REF, WC/CA redwood crown, zero-TPA crown, TreeId | 144,624 / 0 / 0 / 7 |
+| (integ-1221b) | 12-21 | MGMTID, cuts.f trivial-remainder cut, esplt2 nonstockable IPTIDS, PV_REF fallback fixtures, UT TKILL fixture | 144,708 / 0 / 0 / 7 |
 
 ## Oracles
 
