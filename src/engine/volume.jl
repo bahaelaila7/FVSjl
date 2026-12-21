@@ -430,8 +430,19 @@ function dub_missing_heights!(s::StandState)
             end
         elseif s.variant isa Teton
             # tt/cratet.f CASE DEFAULT dub: PP(sp10,D≤3) linear; else Wykoff exp(AX+BX/(D+1))+4.5,
-            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2. (CASE 13,16 P2/P3/P4 forms deferred.)
-            if sp == 10 && d <= 3.0f0
+            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2.
+            # tt/cratet.f:419-448 CASE(13,16) BI/MC: the inventory P2/P3/P4 form unless LHTDRG with IABFLG=0, which
+            # takes D<5 ⇒ 0.0994+4.9767·D else the Wykoff form (FIA TT 195363896020004 broken-top BI D6.4: live
+            # NORMHT 43.38 vs jl's Wykoff 51.31 ⇒ TCuFt +1.5%).
+            if sp == 13 || sp == 16
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 16 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                end
+            elseif sp == 10 && d <= 3.0f0 && i <= t.n          # live loop only: the dead DO 145 CASE DEFAULT has no PP special
                 1.74189f0 + 4.17687f0 * d
             else
                 ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : tt_ht1[sp]
