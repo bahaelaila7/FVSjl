@@ -344,7 +344,8 @@ Done on master `b9365a10`:
 | `integ-1221c` | (this merge) | the three above | merged to master — delete |
 | `r9-20log`, `bmpn-resid` | 01d803fa, 2acc310b | R9LOGS >20 logs ⇒ BdFt 0; PN CCF floor + DB SITE_SPECIES | merged via integ-1221d — delete |
 | `integ-1221d` | (this merge) | the two above | merged to master — delete |
-| `baimult-west` | 7d6ff8ee | western MORTMULT/REG*MULT/READCORH, BM SBB HTMAX, OC HTCON, WC coefficients, CR dead crown | merge-pending (integ-1221e) — KEEP |
+| `baimult-west` | 7d6ff8ee | western MORTMULT/REG*MULT/READCORH, BM SBB HTMAX, OC HTCON, WC coefficients, CR dead crown | merged via integ-1221e — delete |
+| `integ-1221e` | (this merge) | baimult-west | merged to master — delete |
 | `east-resid-1221`, `west-resid-1221` | (in progress) | sweep residue east / west (base 0e3a09f6) | subagents working — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
