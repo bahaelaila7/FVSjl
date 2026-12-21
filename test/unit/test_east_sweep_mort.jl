@@ -76,6 +76,16 @@ using FVSjl
 # TPA of 0.1" CW (INDCCF 18, D·ΣRD = 0.00081) ⇒ live stand CCF 315 vs jl 314 at 2006 (same floor in op/ccfcal.f).
 # PN 22404296010497: SITE_SPECIES 351 (RA) with a NULL SITE_INDEX — dbsstandin.f:358-362/722-756 sets ISISP from the
 # site species on its own; jl read it only with a SITE_INDEX ⇒ SITSET ran ISISP=DF (SF SI 139 vs 130) ⇒ DG off from cycle 1.
+# --- west-resid-1221 (goldens from FVS{ca,cr}_up; `@<regime>` fixtures carry the sweep's regime block in <base>.kw) ---
+# CA 850369084290487 / 446526010497 / 1288124772290487@mistletoe / 723055510290487@thinbba / 723006932290487@thinbba:
+# spctrn.f SPCOUT='XX ' (FIA 763 chokecherry is in no ASPT row) ⇒ CASE('CA','OC') ISPC1=49 OH; jl filed it as OS (25)
+# ⇒ R5CRWD/CCF, growth and mortality of every such record off from the inventory year (CCF 72 vs 74 at 2020).
+# CR 756436076290487 / 31669602010690 / 490815924126144 / 12226088010690 @simfire: cr/sitset.f:321/388/449 set TLAT=44
+# (model 3) / 40 (models 4,5) over the DB latitude; the cwcalc.f:860-866 Hopkins index of the Bechtold crown widths
+# (06602 RM/UJ, 10602 PI) read 37.43 instead ⇒ CRWDTH +0.44 ft ⇒ FMCBA canopy cover ⇒ SIMFIRE crown scorch/mortality.
+# CR 1928738519290487 / 1528473407290487@rootdis: the LSTART CROWN (cratet.f:522) runs BEFORE the IHTG past-height
+# conversion (cratet.f:578-585) and cr/crown.f:159 reads HF = H + HTG(I) with HTG still the as-read past height
+# (record 6: HT 26, HTG 25 ⇒ HF 51, ICR 40); jl converted first (HF 27 ⇒ ICR 46).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
@@ -84,7 +94,12 @@ _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
 @testset "FIA sweep regression fixtures vs live .sum" begin
     for ES_DIR in ES_DIRS, sumf in sort(filter(f -> endswith(f, ".live.sum"), readdir(ES_DIR)))
         base = replace(sumf, ".live.sum" => "")
-        vcode, cn = split(base, '_'; limit = 2)
+        # <var>_<CN>[@<regime>]: a regime fixture carries its keyword block VERBATIM in <base>.kw (the ledger_fia.jl
+        # regime_block the sweep ran — e.g. FMIn/SIMFIRE, RDIN, MISTOE, THINBBA, the plant date, inline CLIMDATA).
+        vcode, rest = split(base, '_'; limit = 2)
+        cn = split(rest, '@')[1]
+        kwf = joinpath(ES_DIR, base * ".kw")
+        kw = isfile(kwf) ? read(kwf, String) : ""
         live = _es_rows(read(joinpath(ES_DIR, sumf), String))
         ncyc = length(live) - 1
         dir = mktempdir()
@@ -103,7 +118,7 @@ SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'
 EndSQL
 END
 NUMCYCLE         $(ncyc).0
-ECHOSUM
+$(kw)ECHOSUM
 PROCESS
 STOP
 """)
