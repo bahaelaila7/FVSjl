@@ -210,6 +210,11 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     return tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
 end
 
+# ICFLAGs of the cut METHODS cuts! applies (cuts.f GO TO (150,200,…) dispatch): THINAUTO 1, BTA/ATA/BBA/ABA 3-6, THINPRSC 7,
+# THINDBH 8, THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
+const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1),
+                           Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
+
 function cuts!(s::StandState; fint::Float32 = 5f0)
     # grincr.f:283 OLDBA=BA — the stand BA BEFORE CUTS, latched once per cycle (th[14]; cuts! may be re-entered post-thin
     # by the .sum/structure drivers). ORGANON's dgdriv.f:304-327 compares it with the post-thin BA to detect a thinning
@@ -254,10 +259,9 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
     # swap-from-end records ahead of that DENSE (RDPSRT tie order ⇒ PCT/PBAL ULPs ⇒ growth): jl SALVAGE-only AK
     # 10706662010497 Acc 63 vs live 62 while the same run without SALVAGE matched. FMSALV itself still runs here (cuts.f:386).
-    # The ESTAB activities (400-499: TALLY 427-429, PLANT/NATURAL 430/431, ADDTREES 432, STOCKADJ 440, BURNPREP/MECHPREP
-    # 491/493) are esnutr.f's, read at the END of the cycle — the same holds for them (FVSwc_up 449724406489998 PLANT 2026:
-    # cycle 2 grew on the uncompacted list's density, PCT/BA; jl compacted early ⇒ 87 records' DG off, 2036 TCuFt 8379 vs 8377).
-    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530)) || Int32(400) <= a.icflag <= Int32(499), acts)
+    # (ESTAB-only cycles — and any other cycle with no cut METHOD due — are handled by the `_CUT_METHOD_FLAGS` guard on the
+    # early compaction below; one rule for the one Fortran mechanism.)
+    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530)), acts)
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end
@@ -266,7 +270,14 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     # ties) and the ESTUMP stump order see the compacted list. The .sum driver calls cuts! AHEAD of grow_cycle!
     # (whose CUTS-entry TREDEL runs only after its start-of-cycle DENSE emulation), so a cycle with activities due
     # must compact here; a thin then re-DENSEs the compacted list, as FVS's post-cut density does. Idempotent.
-    cuts_entry_tredel!(s; save_ptbal = true)
+    # Only a due cut METHOD needs that: with none due (e.g. only an ESTAB PLANT/NATURAL), FVS's CUTS removes nothing and
+    # no DENSE follows, so the growth DGF reads the previous GRADD DENSE over the uncompacted list — grow_cycle!'s own
+    # density emulation + CUTS-entry TREDEL reproduce that. Compacting here first re-summed BA over the compacted list:
+    # MEASURED FVScs_up 152156768010661 PLANT 2017: cycle-2 BA 300.1094 (93 records) vs jl 300.10934 (27) ⇒ every EC
+    # large-tree DG 1 ULP off ⇒ 2057 TCuFt 12316 vs 12317.
+    # (Same cause, FVSwc_up 449724406489998 PLANT 2026: 87 cycle-2 DG off ⇒ 2036 TCuFt 8379 vs 8377. FVS calls CUTS every
+    # cycle — grincr.f:302 — and re-DENSEs only when trees were removed, ONTREM(7)>0 at :318-321.)
+    any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
     # FMSALV (cuts.f:386): the FFE salvage runs at CUTS entry, BEFORE this cycle's thin — so it never salvages the
     # standing yarding-loss snags the thin is about to make (FMSCUT's FMSADD at cuts.f:1823).
@@ -327,7 +338,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
             _setpthin!(s, act, pst)
             continue
         end
-        ic in (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1), Int32(11), Int32(17), Int32(15), Int32(16), Int32(13)) || continue
+        ic in _CUT_METHOD_FLAGS || continue
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic

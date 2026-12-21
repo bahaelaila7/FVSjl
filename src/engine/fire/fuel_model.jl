@@ -496,7 +496,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     percov  = fs.percov
     burnseas = Int(fs.burnseas)
     fwind   = fs.swind * fire_wind_reduction(percov)      # 20-ft → midflame wind
-    itype   = Int(s.plot.forest_idx)                      # ITYPE (/PLOT/) — FDc/FDn habitat checks
+    itype   = Int(s.plot.habitat_input)                   # ITYPE (/PLOT/, ls/habtyp.f; ON habtyp.f never sets it ⇒ 0) — FDc/FDn habitat checks
     ldry    = (let yr = Int(current_cycle_year(s)); yr >= Int(fs.user.idryb) && yr <= Int(fs.user.idrye) end)   # DROUGHT (fmcfmd.f:194-195 IYR in IDRYB..IDRYE)
     # FMAVH = ATAVH (ls/fmcfmd.f:150) — the post-thin top-40 AVH grincr.f:318 saves each cycle, NOT a TPA-weighted
     # mean of all trees (MEASURED live FVSls 104685266010661 simfire 2016: jack pine PERCOV 40 ⇒ FMAVH>25 ⇒ FM10
