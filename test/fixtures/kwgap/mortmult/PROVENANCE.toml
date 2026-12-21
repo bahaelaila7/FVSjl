@@ -1,0 +1,42 @@
+# MORTMULT (initre.f option 59 :6100-6131 → activity 94 → morts.f:257-275 XMMULT/XMDIA1/XMDIA2, applied as
+# `IF(D.GE.D1 .AND. D.LT.D2) X=XMORT`) in the western mortality models that ignored it: ie/ci/pn/wc morts.f (X on the
+# D≤0.5-floored D, then the IESTAT best-tree X·(1−XCHECK)), tt/morts.f (default species: X on the background rate only,
+# `IF(RIP.EQ.RN) X=1`; PP branch with IESTAT), and the AK/EM/KT/NC/UT runs, where jl read an alpha species field as
+# nint(value) = 0 = ALL species (SPDECD(2) now decodes it; undecodable ⇒ ERRGRO 4, card dropped).
+# Every key: t01-style S248112 stand, NUMCYCLE 6, NOAUTOES, the variant's STDINFO forest;
+#   MORTMULT 1990 ALL 2.0 ; MORTMULT 2010 DF 0.3 5.0 15.0   (window [5,15) inches)
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_ak = "/workspace/.fvsup/oracles/FVSak_up"
+oracle_ak_sha256 = "544a7f82a8550c3493a527f923cb7e91dfcf2e5a03c56da48482e1a7323e9c1c"
+oracle_ci = "/workspace/.fvsup/oracles/FVSci_up"
+oracle_ci_sha256 = "5e6b62be4d8f6b93bb148f87120ac47aae962f9612b5f8ef8c30b3f97f446a0a"
+oracle_em = "/workspace/.fvsup/oracles/FVSem_up"
+oracle_em_sha256 = "bbd9a7e6e9d592bec3bde0eb9a91aa199c8746492a7b37c424bf62c57a783bf2"
+oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
+oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
+oracle_kt = "/workspace/.fvsup/oracles/FVSkt_up"
+oracle_kt_sha256 = "9af48cce4977da7d53c126ad9e587d4037e4c223f0294a4fade334ca734936c8"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+oracle_pn = "/workspace/.fvsup/oracles/FVSpn_up"
+oracle_pn_sha256 = "a9bccbdd14cc7d6c74af48fa3a5aa45c474691b8ebfc22d11f2d6121bc738b8a"
+oracle_tt = "/workspace/.fvsup/oracles/FVStt_up"
+oracle_tt_sha256 = "63d5b80c3cd2bae99959c8194590f0bad3a33fb31ed083cb44f78ce452fb48fb"
+oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"
+oracle_ut_sha256 = "decafd3d1d32d41c993288589cb3ae118f5ac8c66864fa266e5413bc8cd3a215"
+oracle_wc = "/workspace/.fvsup/oracles/FVSwc_up"
+oracle_wc_sha256 = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
+
+[cases]
+ak_mortmult = "AK: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+ci_mortmult = "CI: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+em_mortmult = "EM: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+ie_mortmult = "IE: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+kt_mortmult = "KT: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+nc_mortmult = "NC: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+pn_mortmult = "PN: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+tt_mortmult = "TT: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+ut_mortmult = "UT: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"
+wc_mortmult = "WC: MORTMULT 1990 ALL 2.0, 2010 DF 0.3 in [5,15)"

@@ -1,0 +1,12 @@
+# BM SBB height growth (bm/htgf.f:221-232, 524-529): FINDAG's H ≥ HTMAX asymptotic branch (bm/findag.f) runs for every
+# species before the SBB split, so the SBB species (WB 11, LM 12, AS 15 when SITAGE ≤ AGMAX) take it too, and the
+# SBB ZADJ uses the cycle length (htgf.f:375). Synthetic stand: WB/LM/AS trees near HTMAX on 10 plots (DESIGN says
+# 11 ⇒ also the FVS09 plot-count warning, initre.f:333-334, which the keyfile reader never raised).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_bm = "/workspace/.fvsup/oracles/FVSbm_up"
+oracle_bm_sha256 = "75616cb7d161f9b30479a90f8cd6878de50e6e723218a1a013ed696245ccacf1"
+
+[cases]
+bm_sbb = "BM: WB/LM/AS near HTMAX, NUMCYCLE 10"
