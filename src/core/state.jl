@@ -483,6 +483,9 @@ mutable struct Control
     lorganon::Bool
     lorgvols::Bool
     org_imodty::Int32
+    # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
+    # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
+    cuts_tcut::Float32
 end
 
 function Control()
@@ -577,6 +580,7 @@ function Control()
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
         Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
+        0f0,                                                     # cuts_tcut (TCUT)
     )
 end
 
@@ -690,11 +694,14 @@ mutable struct PlotData
     # ⇒ fall back to the stand slope/aspect (TREEDATA / no per-plot topo).
     point_slope::Vector{Float32}    # per-point slope fraction 0..1        (PSLO)
     point_aspect::Vector{Float32}   # per-point aspect radians             (PASP)
+    # esplt1.f:59-62 (called once per NEW inventory point by intree.f:356): IPPREP(point)=−1 ⇔ the point's FIRST tree record
+    # carries IMC1=8 (a nonstockable point). esplt2.f:168-178 drops those points from the establishment point list IPTIDS.
+    point_nonstk::Vector{Bool}      # per internal point index: nonstockable (IPPREP=−1)
 end
 
 function PlotData()
     PlotData(
-        "    ", "    ", " "^10, repeat(' ',26), repeat(' ',40), " "^10,
+        "NONE", "    ", " "^10, repeat(' ',26), repeat(' ',40), " "^10,   # mgmt_id "NONE": grinit.f:212 MGMID = NONE
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
@@ -708,6 +715,7 @@ function PlotData()
         Float32[], Float32[],
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
+        Bool[],                         # point_nonstk (treeinput.jl ingest)
     )
 end
 

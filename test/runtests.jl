@@ -39,6 +39,7 @@ using FVSjl
     include("integration/test_ppe_harvest_ihvext_bridge.jl") # PPE MXHRVP IHVEXT external-I/O bridge: PPE_FFERdAccess.txt read-back (ppe_read_rdaccess) bit-exact vs sprdrd.f/sprdis.f driver-golden + coordinator priority-override
     include("unit/test_climate_spcalib.jl") # Climate-FVS SPCALIB first-cycle presence-calibration (clmorts.f chunk C): PP ViabMort series bit-exact vs oracle FVS_Climate (present low-viability species no longer over-die early)
     include("unit/test_climate_dbs.jl")     # FVS_Climate DBS table (dbsclsum.f, CLIMREDB): climate_report + write_dbs_climate! — Viability/ViabMort bit-exact vs FVSie_clean, BA/TPA/etc cornered on the OLDRN straddle
+    include("unit/test_clim_iet_multistand.jl")   # clim_iet 4-stand keyfile vs live: MGMTID, cuts.f:1532 trivial-remainder cut, esplt2.f IPTIDS nonstockable point
     include("unit/test_climate_mortmult2.jl") # Climate MORTMULT field 4 = CLMRTMLT2 (clmorts.f:223/237): the SPMORT2/DMORT transfer-distance-mortality multiplier — dClimMort doubling bit-exact vs FVSie_clean (0.20628→0.41256), field4=1.0 inert
     include("unit/test_climate_west.jl")    # Climate-FVS western wiring (#252): UT/EC .sum + FVS_Climate exact, KT/OP climate columns exact vs live; AK exclim stubs ⇒ CLIMATE inert
     include("unit/test_dm_dbs.jl")          # FVS_DM_Stnd_Sum/Spp_Sum DBS tables (dbsmis.f, MISRPTS): mistletoe_report + write_dbs_dm_* — cyc0 bit-exact vs FVSie_clean .out (all columns incl DM mortality)

@@ -338,7 +338,10 @@ Done on master `b9365a10`:
 | `integ-1220d` | da45bdcf (merge) | the three above | merged to master — delete |
 | `tt-ncoh`, `htg-missing`, `tkill-gate`, `ev-gap`, `crown-resid` | c25ce6bb, 29c36e40, f9c13130, f55decfb, 7ab2202a | TT residuals; HTG missing=0; TKILL H≥4.5; IF/THEN + event monitor + ORGANON; EM/WC/CA crown + zero-TPA crown + TreeId | merged through integ-1221a — delete |
 | `integ-1221a` | (this merge) | the five above | merged to master — delete |
-| `htgmult-oc5`, `habfb` | (in progress) | HTGMULT west + OC R5 crown + ORGANON young age; PV_REF fallback audit + MgmtID + clim_iet | subagents working — KEEP |
+| `habfb`, `ut-tkill-fixture` | dddb422f, (fixture) | MGMTID + trivial-remainder cut + nonstockable IPTIDS + PV_REF fixtures; UT TKILL fixture | merged via integ-1221b — delete |
+| `integ-1221b` | (this merge) | the two above | merged to master — delete |
+| `htgmult-oc5`, `akvol-stats` | (in progress) | HTGMULT west + OC R5 crown + ORGANON young age; AK non-R10 volume + STATS/Regen_Ingrow tables | subagents working — KEEP |
+| `ut-glim` | 174f336c | UT DGSCOR GLIM cap + REGENT PCTRED X≤300 | merge-pending (next integ) — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

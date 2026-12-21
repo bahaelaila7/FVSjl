@@ -387,7 +387,7 @@ function _ppe_member_state(keyfile::AbstractString; variant, faithful::Bool=true
     st === nothing && error("PPE live: keyfile $keyfile produced no stand")
     notre!(st); setup_growth!(st); compute_volumes!(st)
     sid = strip(st.plot.stand_id)
-    mid = strip(st.plot.mgmt_id); mid = isempty(mid) ? "NONE" : String(mid)
+    mid = String(strip(st.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
     return (st, String(sid), mid)
 end
 

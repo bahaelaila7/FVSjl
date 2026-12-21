@@ -1839,7 +1839,7 @@ function run_keyfile(keypath::AbstractString;
             svs_write_cycle0_files(stem, s)
         end
         sid = strip(s.plot.stand_id)
-        mid = strip(s.plot.mgmt_id); mid = isempty(mid) ? "NONE" : String(mid)
+        mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
         # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
         # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
         has_db = !isempty(s.control.dbs_out_file)

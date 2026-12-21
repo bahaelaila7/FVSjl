@@ -312,6 +312,9 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     rem = _NO_REMOVAL
     applied = false
     last_ic = Int32(0)                                      # ICFLAG of the last cut method processed (cuts.f:535)
+    s.control.cuts_tcut = 0f0                               # cuts.f:457 TCUT=0.0
+    trees0 = 0f0                                            # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning
+    @inbounds for i in 1:s.trees.n; trees0 += s.trees.tpa[i]; end
     econ_cuts_begin!(s)                                     # ECON: DO-1700 replay state (PROB snapshot, IND2)
     @inbounds for act in acts
         ic = act.icflag
@@ -341,6 +344,20 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         rem = (tpa = rem.tpa + r.tpa, cuft = rem.cuft + r.cuft,
                mcuft = rem.mcuft + r.mcuft, scuft = rem.scuft + r.scuft,
                bdft = rem.bdft + r.bdft)
+    end
+    # cuts.f:1532-1553 (label 1400, after every method's trial cut, before the MINHARV test): when the trial thinnings
+    # leave a TRIVIAL stand, 0 < TREES−TCUT < 0.01 TPA, every record's remaining WK4 is added to the cut, so DO 1700
+    # removes the whole stand (no extra yarding loss: CTCRWN/DSNG/SSNG untouched). jl left those records standing ⇒
+    # clim_iet THN1 2100: live ATTopHt 0 / RTCuFt 1 and an empty stand from 2110 (no tree list), jl kept 8–19" trees
+    # (ATTopHt 121, TopHt 128/134 at 2110/2120). MEASURED FVSie_up DEBUG CUTS cyc 12: "TOTALLY CUT TREES= 133".
+    if applied && s.control.cuts_tcut > 0f0                 # cuts.f:1531 IF(TCUT.LE.0.0) GO TO 1950
+        remtpa = trees0 - s.control.cuts_tcut
+        if remtpa > 0f0 && remtpa < 0.01f0
+            r = _cuts_trivial_remainder!(s)
+            rem = (tpa = rem.tpa + r.tpa, cuft = rem.cuft + r.cuft,
+                   mcuft = rem.mcuft + r.mcuft, scuft = rem.scuft + r.scuft,
+                   bdft = rem.bdft + r.bdft)
+        end
     end
     # MINHARV (cuts.f:1556): if the cycle's total removal falls below ANY harvest minimum
     # (BA / total / merch / sawlog cubic / board feet), the whole cut is CANCELED — restore the
@@ -728,6 +745,7 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
     @inbounds for it in order
         prob = t.tpa[it]
         prem = prob - wk4[it]
+        s.control.cuts_tcut += prem                        # TCUT (cuts.f:1399): the DO 1100 trial PREM, pre-.0005 rule
         p = prob - prem
         if !(p > 0.0005f0 || prem == 0f0)
             prem = prob; t.tpa[it] = 0f0                   # residual ≤ .0005: cut the whole record
@@ -738,6 +756,40 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)            # WK3 (cuts.f:1702) for the PCTILE removal totals
+        rtpa += prem; rcuft += prem * t.cuft_vol[it]
+        rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
+        rbdft += prem * t.bdft_vol[it]
+    end
+    return (tpa = rtpa, cuft = rcuft, mcuft = rmcuft, scuft = rscuft, bdft = rbdft)
+end
+
+# cuts.f:1541-1552 + DO 1700 for the records the trivial-remainder rule adds: WK4 → 0 ⇒ PREM = PROB, P = 0 ⇒ the whole
+# record is cut (:1632-1640) — WK3=PREM (:1688), ESTUMP(PREM−SSNG) (:1714), ECHARV (:1672) — with NO DO-1100 booking
+# (CTCRWN/DSNG/SSNG/YRDLOS are not touched for this added removal, the "ADDITIONAL YARDING LOSSES ARE IGNORED" of :1537).
+function _cuts_trivial_remainder!(s::StandState)
+    t = s.trees
+    rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
+    fire_on = s.fire !== nothing && s.fire.active && haskey(s.coef.species, :v2t)
+    @inbounds for it in 1:t.n
+        prem = t.tpa[it]
+        prem > 0f0 || continue
+        t.tpa[it] = 0f0
+        if s.econ !== nothing && s.econ.active
+            ec = s.econ.calc
+            (_ec_cut_on(s) && it <= length(ec.cut_prem)) && (ec.cut_prem[it] += prem)   # ECHARV replay sees PREM=PROB−WK4
+        end
+        if fire_on                                           # FMSCUT reads WK3=PREM; CTCRWN etc. unchanged
+            a = get(s.fire.cut_acc, Int32(it), (0f0, 0f0, 0f0, 0f0, 0f0))
+            s.fire.cut_acc[Int32(it)] = (a[1] + prem, a[2], a[3], a[4], a[5])
+        end
+        sp = Int(t.species[it])
+        if s.control.lsprut && (s.variant isa Ontario ? (sp in ON_SPROUT_SPP) :
+                                (haskey(s.coef.species, :is_sprouting) && coef_col(s.coef, :is_sprouting)[sp] == 1f0))
+            push!(s.control.cut_log, (species = Int32(sp), dstmp = t.dbh[it], prem = prem,
+                                      plot = Int32(t.plot_id[it]), ishag = round(Int32, s.plot.cycle_length)))
+        end
+        wk3 = s.control.ev_wk3
+        it <= length(wk3) && (wk3[it] += prem)
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]
