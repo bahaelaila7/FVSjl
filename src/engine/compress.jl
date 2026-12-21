@@ -348,6 +348,57 @@ function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::
     return true
 end
 
+"""
+    _fmcmpr_class!(t, mem)
+
+FMCMPR (fire/base/fmcmpr.f:42-116) for one class of ≥2 records, `mem` in COMPRS's IND order after the DO 210 swap
+(mem[1] = IREC1, the survivor). FMPROB-weighted (not PROB+WK2) REAL*4 means, accumulated first record then the rest in
+order, are stored in IREC1: FMPROB(IREC1) = ΣFMPROB; OLDHT, OLDCRL, OLDCRW(·,1:5), CROWNW(·,0:5) = Σ x·FMPROB / ΣFMPROB;
+GROW = INT(Σ GROW·FMPROB / ΣFMPROB) (truncated). ΣFMPROB = 0 zeroes them all and GROW = 0 (fmcmpr.f:99-108). The other
+members are left as they are (TREDEL/FMTDEL moves or abandons them). Called only when the fire model is on (LFMON).
+
+Not carried: OLDCRW(·,0) (fmoldc.f stores it but no routine reads it) and FMICR — jl keeps no FMICR array: every FMICR
+read follows an FMICR(I)=ICR(I) reset (FMSDIT fmsdit.f:83 before the COMCUP call, FMMAIN fmmain.f:111 after it; the
+ESCPRS calls come after FMMAIN, next read after the next FMSDIT), so FMCMPR's FMICR mean (fmcmpr.f:70/84/98, which
+accumulates FMICR(IREC1)·XP for every member — IREC1, not IREC) is never observed.
+"""
+function _fmcmpr_class!(t::TreeList, mem::Vector{Int})
+    fp = t.fm_prob; oh = t.fm_oldht; ol = t.fm_oldcrl; ocw = t.ffe_oldcrw; cw = t.ffe_crownw; gr = t.ffe_grow
+    r1 = mem[1]
+    @inbounds begin
+        xp = fp[r1]; txp = xp                                        # fmcmpr.f:58-59
+        txp4 = oh[r1] * xp; txp5 = ol[r1] * xp                       # :62-63
+        o1 = ocw[1, r1] * xp; o2 = ocw[2, r1] * xp; o3 = ocw[3, r1] * xp; o4 = ocw[4, r1] * xp; o5 = ocw[5, r1] * xp
+        c0 = cw[1, r1] * xp; c1 = cw[2, r1] * xp; c2 = cw[3, r1] * xp; c3 = cw[4, r1] * xp; c4 = cw[5, r1] * xp
+        c5 = cw[6, r1] * xp                                          # :64-67 TXP6/TXP7
+        txp8 = Float32(gr[r1]) * xp                                  # :68 GROW (INTEGER) · XP
+        for k in 2:length(mem)                                       # :72-85 DO I = K, I2
+            r = mem[k]; xp = fp[r]
+            txp += xp
+            txp4 += oh[r] * xp; txp5 += ol[r] * xp
+            o1 += ocw[1, r] * xp; o2 += ocw[2, r] * xp; o3 += ocw[3, r] * xp; o4 += ocw[4, r] * xp; o5 += ocw[5, r] * xp
+            c0 += cw[1, r] * xp; c1 += cw[2, r] * xp; c2 += cw[3, r] * xp; c3 += cw[4, r] * xp; c4 += cw[5, r] * xp
+            c5 += cw[6, r] * xp
+            txp8 += Float32(gr[r]) * xp
+        end
+        fp[r1] = txp                                                 # :89
+        if txp > 0f0                                                 # :90-98
+            oh[r1] = txp4 / txp; ol[r1] = txp5 / txp
+            ocw[1, r1] = o1 / txp; ocw[2, r1] = o2 / txp; ocw[3, r1] = o3 / txp; ocw[4, r1] = o4 / txp
+            ocw[5, r1] = o5 / txp
+            cw[1, r1] = c0 / txp; cw[2, r1] = c1 / txp; cw[3, r1] = c2 / txp; cw[4, r1] = c3 / txp
+            cw[5, r1] = c4 / txp; cw[6, r1] = c5 / txp
+            gr[r1] = unsafe_trunc(Int32, txp8 / txp)                 # GROW(IREC1) = INT(TXP8/TXP)
+        else                                                         # :99-107
+            oh[r1] = 0f0; ol[r1] = 0f0
+            for j in 1:5; ocw[j, r1] = 0f0; end
+            for j in 1:6; cw[j, r1] = 0f0; end
+            gr[r1] = Int32(0)
+        end
+    end
+    return nothing
+end
+
 # Merge one class into a single record — comprs.f:600-930, in its REAL*4 arithmetic and member order.
 # `mem_in` is the class in IND order; DO 210 (comprs.f:605-612) swaps the smallest record index to the front (IREC1,
 # the survivor slot), permuting the rest — that permuted order is the accumulation order of every sum below. The
@@ -364,6 +415,9 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
     dst = mem[1]
     length(mem) == 1 && return dst
     m = length(mem)
+    # comprs.f:682 CALL FMCMPR(NCLAS) runs on this same post-DO-210 IND order, before the merge loop; it touches only the
+    # FFE arrays, which nothing below reads, so merging it class by class here is the same computation.
+    (s.fire !== nothing && s.fire.active) && _fmcmpr_class!(t, mem)
     # WK5 = PROB + WK2 (comprs.f:665-667). COMCUP/RDMN1 zero WK2 first; ESCPRS (escprs.f:40, the establishment/sprout
     # list-overflow compression inside GRADD) does not, so there WK2 is this cycle's MORTS mortality (`wk2 = true`).
     wk5 = Float32[t.tpa[r] + (wk2 ? t.mort_pa[r] : 0f0) for r in mem]
@@ -484,8 +538,13 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     survs = sort(dstc)
     vacs  = Int[i for i in 1:itrn if slot_class[i] == 0]   # ascending (i increasing)
     iv = 1; ir = length(survs)
+    # Slots nc+1:itrn end above ITRN, and what they then hold is what later stale-slot reads see (TRIPLE's HTGF cap reads
+    # HT(ITFN), ec/fmcfmd.f DBH(14)): an unfilled vacancy keeps its own record, a survivor's old slot the vacancy record
+    # TREMOV swapped in (tremov.f). Recorded now, before any record moves (only the IREC1 survivors are merged).
+    @inbounds for k in (nc + 1):itrn; _stale_slot!(t, k, k); end
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
+        _stale_slot!(t, survs[ir], vacs[iv])               # TREMOV(IVAC,IREC) swap: slot IREC now holds record IVAC
         slot_class[vacs[iv]]  = slot_class[survs[ir]]      # TREMOV survivor → vacancy
         slot_class[survs[ir]] = 0
         iv += 1; ir -= 1
@@ -500,6 +559,10 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     end
     perm = Int[cur_pos[fvs_order[p]] for p in 1:nc]        # new[p] = old[perm[p]]
     placed = falses(nc); temp = nc + 1                     # temp: a free slot (nc < itrn when compressing)
+    # FMTDEL (fmtdel.f) COPIES the FFE arrays, so slot nc+1 keeps its own FFE values in FVS: restore them after its use
+    # as the permutation's scratch slot (move_dead_record! keeps them too; FMOLDC/FMSDIT read a record booked there).
+    tfp = t.fm_prob[temp]; toh = t.fm_oldht[temp]; tol = t.fm_oldcrl[temp]; tgr = t.ffe_grow[temp]
+    tocw = t.ffe_oldcrw[:, temp]; tcw = t.ffe_crownw[:, temp]
     @inbounds for p0 in 1:nc
         (placed[p0] || perm[p0] == p0) && (placed[p0] = true; continue)
         copy_tree!(t, temp, p0)
@@ -510,6 +573,8 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
             copy_tree!(t, i, j); i = j
         end
     end
+    t.fm_prob[temp] = tfp; t.fm_oldht[temp] = toh; t.fm_oldcrl[temp] = tol; t.ffe_grow[temp] = tgr
+    t.ffe_oldcrw[:, temp] = tocw; t.ffe_crownw[:, temp] = tcw
     if t.ndead > 0                                          # shift the dead block down behind the reps
         @inbounds for k in 1:t.ndead
             move_dead_record!(t, nc + k, itrn + k)

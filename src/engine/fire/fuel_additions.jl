@@ -266,6 +266,20 @@ function ffe_fmoldc!(s::StandState; fmicr = nothing)
 end
 
 """
+    ffe_fmsdit_fmprob!(s) -> StandState
+
+FMSDIT's FMPROB(I) = PROB(I), I = 1..ITRN (fmsdit.f:81-84; grincr.f:230, at cycle start before CUTS/COMCUP) into
+`TreeList.fm_prob` — the weight a COMPRESS this cycle merges the FFE arrays with (FMCMPR). No-op without FFE (LFMON).
+"""
+function ffe_fmsdit_fmprob!(s::StandState)
+    fs = s.fire
+    (fs === nothing || !fs.active) && return s
+    t = s.trees
+    @inbounds for i in 1:t.n; t.fm_prob[i] = t.tpa[i]; end
+    return s
+end
+
+"""
     snapshot_ffe_oldcrown!(s) -> StandState
 
 Store each live record's current height / DBH / crown-% into its `ffe_old*` fields (FMOLDC): the

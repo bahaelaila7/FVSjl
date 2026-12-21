@@ -703,6 +703,20 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     end
 end
 
+function _ffe_fmmain_fmprob!(s::StandState, old_tpa::Vector{Float32}, nlive::Int, tripled::Bool)
+    (s.fire === nothing || !s.fire.active) && return nothing
+    fp = s.trees.fm_prob
+    @inbounds for i in 1:nlive
+        p = old_tpa[i]
+        if tripled
+            fp[i] = p * 0.60f0; fp[nlive + 2i - 1] = p * 0.25f0; fp[nlive + 2i] = p * 0.15f0
+        else
+            fp[i] = p
+        end
+    end
+    return nothing
+end
+
 mortality_and_fire!(s::StandState; kwargs...) =
     _oc_with_pre_dims(() -> _mortality_and_fire!(s; kwargs...), s; keep_crown_bypass = true)
 
@@ -773,6 +787,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
     post_fire === nothing || post_fire(s)
+    # FMPROB as FMMAIN leaves it (fmmain.f:110 FMPROB=PROB on the tripled list, fmeff.f:547-548 less the fire kill, which
+    # jl took off t.tpa) — what an ESCPRS compression later this cycle weights the FFE merge with (FMCMPR).
+    if s.fire !== nothing && s.fire.active
+        @inbounds for j in 1:t.n; t.fm_prob[j] = t.tpa[j]; end
+    end
     extra = Vector{Float32}(undef, n)
     fkv   = zeros(Float32, n)                                  # FIRKIL per record as FMSADD still sees it
     mort  = 0f0
@@ -1466,6 +1485,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # FMOLDC (fmmain.f:268) closes a non-fire cycle's FMMAIN on its list: TRIPLEd, heights and ICR not yet UPDATEd, before
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
     fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
+    # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
+    fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
     # FMKILL(2) (fmkill.f:135-143): the non-fire tripling cycle's snags from the final post-TRIPLE WK2 per record — the
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
