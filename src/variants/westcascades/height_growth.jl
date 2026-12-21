@@ -199,11 +199,13 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     sd = s.coef.species
     avh = p.avg_height; ba = p.basal_area; slope = p.slope; asp = p.aspect
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0.0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
         sindx = p.sp_site_index[ispc]
+        xht = active_multiplier(s.control, :htg, ispc, cur_year)   # wc/htgf.f:145,156 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         icr_pct = Float32(t.crown_pct[i])
         htcon = c.htg_cor[ispc]                              # HTCON (0 baseline; +ln(HCOR2) if calibrated)
         et = Int(sd[:bark_imap][ispc]); brat = wc_bratio(sd[:bark1][ispc], sd[:bark2][ispc], et, d)
@@ -218,20 +220,20 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
                     elseif h < 217.0f0; 1.0f0 else 0.1f0 end
             htg = lthtg*hgbnd
             htg < 0.1f0 && (htg = 0.1f0)
-            htg = scale*htg*fexp(htcon)                       # XHT=1
+            htg = scale*xht*htg*fexp(htcon)                       # SCALE*XHT*HTG*EXP(HTCON)
         else                                                 # DEFAULT (+ OWO 28)
             sitage, sitht, agmax, htmax, htmax2 = wc_findag(ispc, d, d2, h, sindx)
             if h > htmax                                     # start-of-cycle HT/DBH cap breach (wc/htgf.f:263)
                 if h >= htmax2
                     htg = 0.5f0*dg; htg < 0.1f0 && (htg = 0.1f0)
-                    htg = scale*htg*fexp(htcon)
+                    htg = scale*xht*htg*fexp(htcon)
                 else
                     htg = 0.0f0                              # GO TO 161 with HTG=0
                 end
             else
                 htg = wc_htg_default(ispc, sindx, d, h, icr_pct, avh, ba, dg, d2,
                                      sitage, sitht, agmax, htmax2)
-                htg = scale*htg*fexp(htcon)
+                htg = scale*xht*htg*fexp(htcon)
             end
         end
         # 161: MISHGF (mistletoe, 1 baseline) then SIZCAP(ISPC,4) height cap.

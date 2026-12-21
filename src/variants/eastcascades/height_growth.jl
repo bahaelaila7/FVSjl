@@ -130,6 +130,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     sd = s.coef.species
     avh = p.avg_height; ba = p.basal_area
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0.0f0 && continue
@@ -137,6 +138,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         sindx = p.sp_site_index[ispc]
         icr_pct = Float32(t.crown_pct[i])
         htcon = c.htg_cor[ispc]
+        xht = active_multiplier(s.control, :htg, ispc, cur_year)   # ec/htgf.f:199,210 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         et = Int(sd[:bark_imap][ispc]); brat = wc_bratio(sd[:bark1][ispc], sd[:bark2][ispc], et, d)
         d1 = d; d2 = d + dg/brat
         sitage, sitht, agmax, htmax, htmax2 = ec_findag(ispc, d1, d2, h, sindx)
@@ -147,7 +149,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
                 local htg::Float32 = 0f0
                 if h >= htmax2
                     htg = 0.5f0*dg; htg < 0.1f0 && (htg = 0.1f0)
-                    htg = scale*htg*fexp(htcon)
+                    htg = scale*xht*htg*fexp(htcon)          # ec/htgf.f:250
                 end
                 cap = s.control.sp_size_cap[ispc, 4]
                 (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
@@ -155,7 +157,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
             end
         else
             if h >= htmax
-                htg = scale*0.1f0*fexp(htcon)
+                htg = scale*xht*0.1f0*fexp(htcon)            # ec/htgf.f:259-260 HTG=0.1; SCALE*XHT*HTG*EXP(HTCON)
                 cap = s.control.sp_size_cap[ispc, 4]
                 (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
                 t.ht_growth[i] = htg; continue
@@ -199,7 +201,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
             temph > htmax && (htg = htmax - h)
         end
         htg < 0.1f0 && (htg = 0.1f0)
-        htg = scale*htg*fexp(htcon)
+        htg = scale*xht*htg*fexp(htcon)                  # ec/htgf.f:409 SCALE*XHT*HTG*EXP(HTCON)
         cap = s.control.sp_size_cap[ispc, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
         t.ht_growth[i] = htg

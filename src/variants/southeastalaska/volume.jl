@@ -66,28 +66,51 @@ const _AK_VOL_TRIM = 0.5f0
 const _AK_VOL_OPT = 23
 const _AK_VOL_EVOD = 2
 
+# NVEL region the AK volume driver hands VOLINIT (fvsvol.f:89-95): IREGN = KODFOR/100 (KODFOR ≤ 10000), FORST =
+# its last two digits — NOT the IREGN=10 / FORST '05'|'04' that ak/sitset.f:154-160 substitutes ONLY for its
+# VOLEQDEF equation-number lookup. So the equations (A00F32W###, A32CURW351, A00DVEW###, A01DEMW000) are the
+# Region-10 ones on every AK forest, but the merchandising rules (mrules.f, called from profile.f:127) and the
+# region-gated profile.f/volinit.f branches follow the forest's own region:
+#   KODFOR 1004/1005 (1002/1003 remap) → REGN 10    mrules.f:398  COR 'Y', MINLEN 8, OPT 23
+#   KODFOR 703/713/720                 → REGN 7     mrules.f:321  COR 'N', MINLEN 2, OPT 23; profile.f:485/496
+#   KODFOR 74xx / 81xx                 → REGN 74/81 mrules.f ELSE COR 'Y', MINLEN 2, OPT 22
+# (EVOD 2, MAXLEN 16, TRIM .5, MERCHL 8, MINBFD 1 in all three.) FIA AK plots on the Olympic peninsula carry
+# LOCATION 703 (WA, region 7): live FVS_TreeList BdFt 48/58/122/176/235 (COR 'N' whole board feet) where the
+# REGN-10 port gave 50/60/140/170/230 (decimal-C ×10) — FIA 44962796020004 2011 MCuFt 4787 vs 4692.
+@inline function _ak_vol_region(kodfor::Integer)
+    k = Int(kodfor)
+    iregn = k > 10000 ? k ÷ 10000 : k ÷ 100                 # fvsvol.f:89-95
+    iregn == 10 && return (r10 = true,  r7 = false, cor = 'Y', minlen = 8f0, opt = 23)
+    iregn == 7  && return (r10 = false, r7 = true,  cor = 'N', minlen = 2f0, opt = 23)
+    return (r10 = false, r7 = false, cor = 'Y', minlen = 2f0, opt = 22)   # mrules.f default (ELSE) rules
+end
+const _AK_RG10 = _ak_vol_region(1005)
+
 # AK merch bucking (profile.f MERLEN→NUMLOG/SEGMNT→GETDIB). Returns (VOL4 merch cubic, VOL2 Scribner
 # board, or (0,0) if not merch). `mtop` = inside-bark merch top (= TOPD·bark). Faithful to profile.f:
-#  • F3 MINLEN reset (line 367-372): N16SEG=INT(LMERCH/(MAXLEN+TRIM)); if odd, MINLEN=2 (else 8).
+#  • F3/A32 MINLEN reset (line 367-372): N16SEG=INT(LMERCH/(MAXLEN+TRIM)); if odd, MINLEN=2 (else mrules MINLEN:
+#    8 in REGN 10, 2 in REGN 7 and the default rules).
 #  • GETDIB: per-log endpoint DIB is raw dibat; the top log's DIB is forced ≥ MTOPP; LOGDIA(,1)=inch
 #    class (INT, +1 if frac>0.501) for cubic; LOGDIA(,2)=raw (INT-floored) for the 32-ft board.
 #  • VOL(4) cubic (line 573-587): butt = dib-class at 4.5; Σ ANINT(.00272708·(DIBL²+DIBS²)·LEN·10)/10.
-#  • VOL(2) board (line 464-542, REGN 10 32-ft rule): pair 16-ft logs into 32-ft, DIB=INT(raw small-end
-#    of the pair's top), LEN=LOGLEN(2k)+LOGLEN(2k-1); odd top log kept as a 16-ft; Σ SCRIB(DIB,LEN)·10.
-function _ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing)
-    hs = hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)
-    lmerch = hs - _AK_VOL_STUMP
+#  • VOL(2) board (line 464-542, 32-ft rule for VOLEQ(4:5)='F3' / VOLEQ(2:3)='32'): pair 16-ft logs into 32-ft,
+#    DIB=INT(raw small-end of the pair's top), LEN=LOGLEN(2k)+LOGLEN(2k-1), LOGV=SCRIB(DIB,LEN,COR); odd top log
+#    kept as a 16-ft. fvsvol.f passes HTLOG=0, so the line-497 REGN-10/HTLOG-32 branch is never taken and the pair
+#    volume is PRORATED into the two 16-ft halves (line 520-538) — the halves sum back to the pair LOGV exactly
+#    (SCRIB returns whole numbers): REGN 7 ANINT(LV/2)+(LV−ANINT(LV/2)) = LV, COR 'N' ⇒ no ×10; other regions
+#    ANINT(LV·R)+ANINT(LV−ANINT(LV·R)) = LV, COR 'Y' ⇒ ×10. Odd top log: REGN 7 with LENGTH<16 ⇒ 0 (line 485).
+function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10)
     lmerch < _AK_VOL_MERCHL && return (0f0, 0f0)
-    n16 = trunc(Int, lmerch / (_AK_VOL_MAXLEN + _AK_VOL_TRIM))   # F3 reset (pre-SEGMNT LMERCH)
-    minlen = isodd(n16) ? 2.0f0 : _AK_VOL_MINLEN
-    numseg = _nvb_numlog(_AK_VOL_OPT, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM)
+    n16 = trunc(Int, lmerch / (_AK_VOL_MAXLEN + _AK_VOL_TRIM))   # F3/A32 reset (pre-SEGMNT LMERCH)
+    minlen = isodd(n16) ? 2.0f0 : rg.minlen
+    numseg = _nvb_numlog(rg.opt, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM)
     numseg == 0 && return (0f0, 0f0)
-    loglen, numseg = _nvb_segmnt(_AK_VOL_OPT, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM, numseg)
+    loglen, numseg = _nvb_segmnt(rg.opt, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM, numseg)
     numseg == 0 && return (0f0, 0f0)
     # per-log endpoint raw DIBs (GETDIB TAPERMODEL); butt = dib at 4.5; top log forced ≥ MTOPP
     rawdib = zeros(Float32, numseg + 1)
     rawdib[1] = dibat(4.5f0)
-    ht2 = _AK_VOL_STUMP
+    ht2 = stump
     @inbounds for i in 1:numseg
         ht2 += _AK_VOL_TRIM + loglen[i]
         rawdib[i + 1] = dibat(ht2)
@@ -102,18 +125,23 @@ function _ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing)
         dibl = dibs
     end
     # VOL(2) board: 32-ft-log Scribner (pairs of 16-ft logs); DIB=INT(raw), LEN=pair sum
+    mult = rg.cor == 'Y' ? 10f0 : 1f0
     vol2 = 0f0
     @inbounds for i in 2:2:numseg
         dib = Float32(floor(rawdib[i + 1]))                 # INT(LOGDIA(I+1,2))
         len = loglen[i] + loglen[i - 1]
-        vol2 += _scrib(dib, len, 'Y') * 10f0
+        vol2 += _scrib(dib, len, rg.cor) * mult
     end
     if isodd(numseg)                                        # top 16-ft log
         dib = Float32(floor(rawdib[numseg + 1]))
-        vol2 += _scrib(dib, loglen[numseg], 'Y') * 10f0
+        len = loglen[numseg]
+        (rg.r7 && len < 16f0) || (vol2 += _scrib(dib, len, rg.cor) * mult)   # profile.f:485 REGN 7 short top log = 0
     end
     return (vol4, vol2)
 end
+_ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing, rg = _AK_RG10) =
+    _ak_buck_lm(dibat, (hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)) - _AK_VOL_STUMP,
+                mtop, _AK_VOL_STUMP, rg)
 
 # f_alaska.f SHP_AK: the SHP_OT model form (same U1..U9 → R1..R5/A3/RHI1/RHI2/RHC tail, no lodgepole branch), but
 # DMEDIAN and DFORM are declared REAL*4 there (REAL*8 in SHP_OT): DMEDIAN = F10·(HT−4.5)**(F11+F12·HT) is rounded to
@@ -159,7 +187,7 @@ end
 # kernel), DBHMIN / BFMIND gates. fvsvol.f makes the cubic VOLINIT call with MTOPP=TOPD [×BARK until FVS abe179c7] and, for
 # D>=BFMIND, a separate board call with MTOPP=BFTOPD [×BARK until FVS abe179c7].
 function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0;
-                     ht2td = nothing)
+                     ht2td = nothing, rg = _AK_RG10)
     # profile.f:126-131 PROFILE returns no volume for DBHOB<1 or HTTOT<5 (HT1PRD=0) — not H≤4.5: a 4.9999995-ft snag
     # (FMSADD's density-weighted HTDEAD of three 5.0-ft records) has TCF 0 in live, so FMDOUT's SNVIH = 0.005454154·H.
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)
@@ -192,8 +220,8 @@ function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CA
         _ht1prd(top) = (lm = hs_solver(top) - _AK_VOL_STUMP; lm < 0f0 && (lm = 0f0); lm + _AK_VOL_STUMP)
         ht2td[1] = _ht1prd(m.topd); ht2td[2] = _ht1prd(m.bftopd)
     end
-    mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver)
-    m.bftopd != m.topd && (bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver)[2])
+    mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg)
+    m.bftopd != m.topd && (bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver, rg = rg)[2])
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
     return (tcf, mcf, bf)
@@ -345,48 +373,18 @@ function _ak_r10vol_small(d::Float32, h::Float32)
 end
 @inline _ak_r10_is_small(d::Float32, h::Float32) = h <= 40f0 || d < 9.0f0   # volinit.f R10VOL routing (HTTYPE 'F')
 
-# A32 bucking (profile.f, REGN 10 32-ft-log rule) for the CUR profile — same structure as the F32
-# `_ak_buck` but with the R10HTS-derived merch length (`lmerch`) instead of the SF_HS bisection.
-function _ak_cur_buck(dibat, lmerch::Float32, mtop::Float32, stump::Float32)
-    lmerch < _AK_VOL_MERCHL && return (0f0, 0f0)
-    n16 = trunc(Int, lmerch / (_AK_VOL_MAXLEN + _AK_VOL_TRIM))    # F3/A32 MINLEN reset
-    minlen = isodd(n16) ? 2.0f0 : _AK_VOL_MINLEN
-    numseg = _nvb_numlog(_AK_VOL_OPT, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM)
-    numseg == 0 && return (0f0, 0f0)
-    loglen, numseg = _nvb_segmnt(_AK_VOL_OPT, _AK_VOL_EVOD, lmerch, _AK_VOL_MAXLEN, minlen, _AK_VOL_TRIM, numseg)
-    numseg == 0 && return (0f0, 0f0)
-    rawdib = zeros(Float32, numseg + 1)
-    rawdib[1] = dibat(4.5f0)
-    ht2 = stump
-    @inbounds for i in 1:numseg
-        ht2 += _AK_VOL_TRIM + loglen[i]
-        rawdib[i + 1] = dibat(ht2)
-    end
-    rawdib[numseg + 1] < mtop && (rawdib[numseg + 1] = mtop)
-    dibl = _fw2_dclass(rawdib[1]); vol4 = 0f0
-    @inbounds for i in 1:numseg
-        dibs = _fw2_dclass(rawdib[i + 1])
-        logv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-        vol4 += floor(logv * 10f0 + 0.5f0) / 10f0
-        dibl = dibs
-    end
-    vol2 = 0f0
-    @inbounds for i in 2:2:numseg
-        dib = Float32(floor(rawdib[i + 1]))
-        len = loglen[i] + loglen[i - 1]
-        vol2 += _scrib(dib, len, 'Y') * 10f0
-    end
-    if isodd(numseg)
-        dib = Float32(floor(rawdib[numseg + 1]))
-        vol2 += _scrib(dib, loglen[numseg], 'Y') * 10f0
-    end
-    return (vol4, vol2)
-end
+# A32 bucking for the CUR profile — the same profile.f bucking as the F32 trees (`_ak_buck_lm`, VOLEQ(2:3)='32'
+# takes the same MINLEN reset and 32-ft board rule) with the R10HTS-derived merch length (`lmerch`).
+_ak_cur_buck(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10) =
+    _ak_buck_lm(dibat, lmerch, mtop, stump, rg)
 
 # Per-tree AK CUR volume (AD/RA). Returns (total_cuft, merch_cuft, bdft).
-function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0; ht2td = nothing)
+function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0; ht2td = nothing,
+                     rg = _AK_RG10)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)          # PROFILE DBHOB<1 / HTTOT<5 guard
-    if _ak_r10_is_small(d, h)                              # volinit.f routes H<=40 or D<9 (REGN 10) to R10VOL
+    # volinit.f:463-466 routes a CUR tree to R10VOL only when (H<=40 or D<9) .AND. REGN.EQ.10; on a REGN-7/74/81
+    # forest every CUR tree runs PROFILE (TCUBIC of R10TAP + R10HTS merch length).
+    if rg.r10 && _ak_r10_is_small(d, h)
         v1, v4 = _ak_r10vol_small(d, h)
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
@@ -398,10 +396,10 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
     if ht2td !== nothing                                    # HT1PRD of the cubic and the board call (fvsvol.f HT2TD)
         ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, stump)
     end
-    mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump)
+    mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump, rg)
     if m.bftopd != m.topd                                   # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         btop = m.bftopd
-        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump)[2]
+        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump, rg)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
@@ -623,9 +621,10 @@ function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32
     iscur = (sp == 14 || sp == 15)                            # AD/RA → A32CURW351
     (d < 1f0 || (jsp == 0 && grp == 0 && !iscur)) && return (0f0, 0f0, 0f0)
     # a large CUR tree goes through PROFILE → R10TAP('…351'), which leaves the saved ISP = 'RA'
-    iscur && d >= 1f0 && h >= 5f0 && !_ak_r10_is_small(d, h) && (s.control.ak_r10tap_ra = true)
-    return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td) :
-           iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td) :
+    rg = _ak_vol_region(s.plot.user_forest_code)             # fvsvol.f:89-95 VOLINIT region (not sitset's 10)
+    iscur && d >= 1f0 && h >= 5f0 && !(rg.r10 && _ak_r10_is_small(d, h)) && (s.control.ak_r10tap_ra = true)
+    return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td, rg = rg) :
+           iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td, rg = rg) :
                       _ak_dve_vol(grp, d, h, m)
 end
 

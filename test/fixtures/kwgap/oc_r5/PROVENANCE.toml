@@ -1,0 +1,33 @@
+# OC on Region-5 forests. oc/forkod.f JFOR = 505,506,508,511,514,610,611,710,711,712,518 (518→IFOR 5); a code outside
+# JFOR (FIA LOCATION 513/515) raises FVS03 and IFOR stays grinit's 9 ⇒ KODFOR=JFOR(9)=711 Medford (BLM volumes).
+# For IFOR≤5 the CA-family R5 machinery applies: cwcalc.f:385 crown width = R5CRWD (TreeList CrWidth), findag.f
+# AGMAX=400 + htcalc.f CASE(1:5) Dunning-Levitan site curves in the native HTGF (oc htcalc/findag/r5crwd == CA's).
+# Fixed alongside (all MEASURED here vs FVSoc_up): RW/GS (23/50) DG (oc/dgf.f:317-376 DGLT form, PBAL, PRD) and HG
+# (oc/htgf.f LTHTG); the CRATET backdating DENSE CCF sees pre-dub heights (oc/cratet.f:499 before the :650 dub;
+# oc/ccfcal.f R5CRWD is height-dependent) ⇒ calibration PCCF/COR; oc/regent.f:105-108 DATA DIAM (jl's table was
+# shifted one slot from species 34); DGCALIB SSUM NaN back-dated DBH (gfortran INT(NaN) ⇒ empty BAL loop, jl threw);
+# oc/sitset.f:316-322 IAGE=0 ⇒ INDS(4)=0 (uneven-aged; jl ran PREPARE even-aged with BHAGE=-6 ⇒ NaN HT40).
+# oc_f*/oc_rw*: oct01 tree list on forest 505/511/515/518 (rw*: trees 9,17,24 → RW, 21 → GS; 505 and 711).
+# oc_fia*: CA FIA stands at R5 LOCATIONs, per-stand subsets (FVS_STANDINIT_COND + FVS_TREEINIT_COND rows copied
+# verbatim from /workspace/fia_restore/FIADB_FVS.db, opened read-only) in <stem>.db.
+# Residual (not fixtured): 6 further FIA stands of the 21 in the R5 sample keep 1-ULP small-tree HtG/DBH differences
+# in a few seedling TreeList rows (.sum rows exact) — open.
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre, <stem>.db → t.db); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+fia_source = "/workspace/fia_restore/FIADB_FVS.db (read-only)"
+
+[cases]
+oc_f505    = "oct01 trees, forest 505 (R5CRWD CrWidth, CA site curves)"
+oc_f511    = "oct01 trees, forest 511"
+oc_f515    = "oct01 trees, STDINFO 515 (unmapped: FVS03, IFOR 9, KODFOR 711)"
+oc_f518    = "oct01 trees, forest 518 (→ IFOR 5, KODFOR 514)"
+oc_rw505   = "RW/GS records on forest 505"
+oc_rw711   = "RW/GS records on forest 711"
+oc_fia3123 = "FIA 1123823123290487 (LOC 506): no stand age ⇒ uneven-aged ORGANON; D=0.1 missing-HT GF seedlings"
+oc_fia6418 = "FIA 1123856418290487 (LOC 506): missing-HT seedling ⇒ pre-dub backdated PCCF ⇒ BL/CY COR"
+oc_fia9803 = "FIA 1123869803290487 (LOC 506): DG (Pacific dogwood) seedlings, REGENT DIAM(39)=0.1"
+oc_fia2959 = "FIA 22959025010497 (LOC 515): FVS03 ×2, IFOR 9 ⇒ KODFOR 711"
+oc_fia4892 = "FIA 1123824892290487 (LOC 506): R5CRWD inventory crown widths"

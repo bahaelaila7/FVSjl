@@ -486,6 +486,19 @@ mutable struct Control
     # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
     # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
     cuts_tcut::Float32
+    # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
+    # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
+    # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
+    lstats::Bool
+    stats_alpha::Float32
+    dbs_invstats::Bool
+    dbs_regrepts::Bool
+    # ESTAB OUTPUT field 1 (esin.f:1600-1610 opt 6; esinit.f:55 default 1): IPRINT = 0 skips the regeneration summary
+    # (estab.f `IF(IPRINT.EQ.0) GO TO 260`) — and with it the DBSINGROW/DBSTALLY rows.
+    es_iprint::Int32
+    # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
+    # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
+    regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
 end
 
 function Control()
@@ -581,6 +594,8 @@ function Control()
         Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0,                                                     # cuts_tcut (TCUT)
+        false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
+        Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
     )
 end
 

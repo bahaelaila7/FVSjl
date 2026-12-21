@@ -252,7 +252,10 @@ function organon_ssum_bal(version::Int, spgrp::Vector{Int32}, dbh::Vector{Float3
             for k in 1:500; bal[k] += ba; end
             for k in 1:(l - 1); ball[k] += ba; end
         else
-            l = trunc(Int, d * 10f0 + 0.5f0)
+            # A NaN back-dated DBH (DGCALIB's RATIO·PDG on a tree whose imputed CR is NaN) reaches here: `IF(EX.LE.0)CYCLE`
+            # lets it through (NaN compares false), `DBH.GT.50` is false, and gfortran's INT(NaN) is INT_MIN, so the
+            # `DO K=1,L-1` BAL loop runs zero times while SBA turns NaN (diamcal.f SSUM). Julia's trunc would throw.
+            l = isnan(d) ? typemin(Int32) : trunc(Int, d * 10f0 + 0.5f0)
             for k in 1:(l - 1); bal[k] += ba; end
         end
     end

@@ -1829,6 +1829,9 @@ function run_keyfile(keypath::AbstractString;
         kt_ierrck = s.control.kt_cratet_ierrck
         compute_volumes!(s)
         rd_refresh_inventory_report!(s)   # BC RDPR (fvs.f:347) reads the inventory VOLS merch WK1 (fvs.f:211)
+        # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. The metric BC/ON stats.f (4
+        # characteristics, metric units, no biomass) is a different routine — not ported.
+        stats_res = _metric_variant(s.variant) ? nothing : inventory_stats(s)
         # SVSTART seam (fvs.f:333, gated JSVOUT≠0): emit the cycle-0 inventory SVS picture at the
         # inventory state (post-setup, pre-growth). Only stands with an SVS keyword (svs_on) write files.
         if s.control.svs_on
@@ -1972,6 +1975,10 @@ function run_keyfile(keypath::AbstractString;
             end
             s.control.dbs_calibstats &&
                 write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef)
+            (s.control.dbs_invstats && stats_res !== nothing) &&     # DBSSTATS (stats.f → dbsstats.f, ISTATS1/2)
+                write_dbs_stats!(s.control.dbs_out_file, caseid, String(sid), stats_res, s.coef)
+            (s.control.dbs_regrepts && !isempty(s.control.regen_ingrow)) &&   # DBSINGROW (estab.f label 258, IREG5)
+                write_dbs_regen_ingrow!(s.control.dbs_out_file, caseid, String(sid), s.control.regen_ingrow, s.coef)
             # metric/fire/vbase/fmin.f FUELOUT sets IFLALB = IY(1) > 0 ⇒ fmdout.f:366 `IF (.NOT. LPRINT) GOTO 750` (LPRINT =
             # IFLALB ≤ 0) precedes DBSFUELS ⇒ BC/ON never write FVS_Fuels_Metric (MEASURED FVSon_tiered kwcov_on: absent).
             _fuels_db && carb_rows !== nothing &&

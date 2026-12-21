@@ -84,6 +84,7 @@ function height_growth!(s::StandState, ::CentralCalifornia; scale::Float32 = 1.0
     avh = p.avg_height
     ifor = Int(p.forest_idx)
     pccf = s.density.point_ccf
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
@@ -120,7 +121,8 @@ function height_growth!(s::StandState, ::CentralCalifornia; scale::Float32 = 1.0
             htg = pothtg * xmod
         end
         htg < 0.1f0 && (htg = 0.1f0)
-        htg = scale * htg * fexp(htcon)              # XHT=1 (no HTGMULT)
+        xht = active_multiplier(s.control, :htg, ispc, cur_year)   # ca/htgf.f:67,77 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
+        htg = scale * xht * htg * fexp(htcon)        # ca/htgf.f:233 HTG=SCALE*XHT*HTG*EXP(HTCON)
         htg *= mis_hg_mult(s, i)                    # ca/htgf.f:243 MISHGF (label 161, before TEMHTG/SIZCAP)
         cap = s.control.sp_size_cap[ispc, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))

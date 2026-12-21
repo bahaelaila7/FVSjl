@@ -50,6 +50,7 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
         t.tpa[i] <= 0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (d <= 0f0 || h <= 0f0) && continue
+        xht = active_multiplier(s.control, :htg, sp, cur_year)   # ut/htgf.f:247 MULTS(2)→XHMULT(ISPC) (HTGMULT)
         if sp in (11,12,13,14,15,16,24)
             continue                                     # PJ/woodland: height from REGENT (HTG 0)
         elseif _ut_ht_crsurr(sp)
@@ -69,14 +70,14 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
             end
             t.ht_growth[i] = _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
                 t.birth_age[i], agerng, ba, Float32(t.crown_ratio[i]), c.htg_cor[sp], scale,
-                s.control.sp_size_cap[sp, 4], zzr)
+                s.control.sp_size_cap[sp, 4], zzr, xht)
             continue
         elseif sp == 20 || sp == 21
             # ut/htgf.f CASE(20,21) small gate = DEFAULT: DBH<1.0 → REGENT (HTG stays 0).
             d < 1.0f0 && continue
             ssite = p.sp_site_index[sp]
             t.ht_growth[i] = _ut_htg_mcbi(sp, ssite, d, h, avh, Float32(t.crown_pct[i]),
-                c.htg_cor[sp], scale, s.control.sp_size_cap[sp, 4])
+                c.htg_cor[sp], scale, s.control.sp_size_cap[sp, 4], xht)
             continue
         end
         d < 1.0f0 && continue                            # small tree → REGENT (chunk 6); HTG stays 0
@@ -126,8 +127,8 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
                 htg < 0.1f0 && (htg = 0.1f0)
             end
         end
-        # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF. XHMULT=1, MISHGF=1, HTCON=htg_cor (0 for utt01).
-        t.ht_growth[i] = htg * scale * fexp(c.htg_cor[sp])
+        # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF. MISHGF=1, HTCON=htg_cor (0 for utt01).
+        t.ht_growth[i] = htg * scale * xht * fexp(c.htg_cor[sp])
     end
     return s
 end
@@ -161,7 +162,7 @@ Per-tree ut/htgf.f CASE(17:19,22) CR-surrogate height increment (GB/NC/FC/BE). E
 """
 function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi::Float32, bark::Float32,
                         bautba::Float32, ap0::Float32, agerng::Float32, ba::Float32, pct::Float32,
-                        htcon::Float32, scale::Float32, cap::Float32, zzran::Float32)::Float32
+                        htcon::Float32, scale::Float32, cap::Float32, zzran::Float32, xht::Float32 = 1f0)::Float32
     # ADJUST (ut/htgf.f:309-315) uses SITEAR(ISPC) directly (unfloored).
     adjust = sp == 17 ? 1.0f0 :
              sp == 22 ? 1.3f0 - 0.02f0 * (ssite - 15f0) :
@@ -189,8 +190,8 @@ function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi:
     end
     htg += zzran * 0.1f0                                       # ut/htgf.f:423 (ISTAGF=0 ⇒ no DSTAG factor)
     htg < 0.1f0 && (htg = 0.1f0)
-    # finalize (ut/htgf.f:730 + 740): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF, then SIZCAP(sp,4). XHMULT=MISHGF=1.
-    htg = htg * scale * fexp(htcon)
+    # finalize (ut/htgf.f:730 + 740): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF, then SIZCAP(sp,4). MISHGF=1.
+    htg = htg * scale * xht * fexp(htcon)
     (hnow + htg > cap) && (htg = max(cap - hnow, 0.1f0))
     return htg
 end
@@ -226,12 +227,12 @@ Per-tree ut/htgf.f CASE(20,21) MC/BI (SO-variant) height increment. FINDAG(H)→
 Chapman-Richards POTHTG, crown + relative-height HTGMOD. `icr` = raw ICR (crown %, 0-100).
 """
 function _ut_htg_mcbi(sp::Int, ssite::Float32, d::Float32, hnow::Float32, avh::Float32, icr::Float32,
-                      htcon::Float32, scale::Float32, cap::Float32)::Float32
-    sc = scale * fexp(htcon)                                   # SCALE·XHMULT·exp(HTCON), XHMULT=1
+                      htcon::Float32, scale::Float32, cap::Float32, xht::Float32 = 1f0)::Float32
+    ehc = fexp(htcon)
     sitage, sitht, htmax, agmax = _ut_findag_so(sp, hnow, ssite)
     local htg::Float32
     if hnow >= htmax
-        htg = 0.1f0 * sc                                      # ut/htgf.f:463 (inner scale) — then 201 scales AGAIN
+        htg = scale * 0.1f0 * xht * ehc                       # ut/htgf.f:463 SCALE*HTG*XHMULT*EXP(HTCON) — then 201 scales AGAIN
     else
         local pothtg::Float32
         if sitage > agmax
@@ -262,7 +263,7 @@ function _ut_htg_mcbi(sp::Int, ssite::Float32, d::Float32, hnow::Float32, avh::F
         htg < 0.1f0 && (htg = 0.1f0)
     end
     # 201/730 finalize (applied to ALL cases — the H≥HTMAX branch is thus double-scaled, faithful to FVS).
-    htg = htg * sc
+    htg = htg * scale * xht * ehc                             # ut/htgf.f:730 HTG*SCALE*XHMULT*EXP(HTCON)
     (hnow + htg > cap) && (htg = max(cap - hnow, 0.1f0))
     return htg
 end

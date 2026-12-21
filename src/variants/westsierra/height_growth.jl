@@ -252,7 +252,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
         htcon = c.htg_cor[isp]
         # XHT2 = HCOR2 (READCORH), default 1 (rides in multiplicatively — NOT into HTCON since non-log-linear).
         xht2 = (cor2on && ctl.htg_cor2[isp] > 0f0) ? ctl.htg_cor2[isp] : 1f0
-        xht = 1f0                                                 # XHMULT growth multiplier (no MULTS kw)
+        xht = active_multiplier(ctl, :htg, isp, current_cycle_year(s))   # ws/htgf.f:297,311 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
 
         sindx = p.sp_site_index[isp]
         cap = ctl.sp_size_cap[isp, 4]
@@ -292,7 +292,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
             # applies SCALE·XHT·XHT2), and HTMAX(41)=20 ft caps H+HTG.
             sitage, sitht, agmax, htmax = ws_findag(41, h, sindx, ifor, d, 0f0)
             if h >= htmax
-                t.ht_growth[i] = 0.1f0 * scale * xht * xht2
+                t.ht_growth[i] = scale * xht * 0.1f0 * xht2         # ws/htgf.f:518 SCALE*XHT*HTG*XHT2
                 continue
             end
             local pothtg::Float32
