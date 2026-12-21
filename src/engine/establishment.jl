@@ -298,6 +298,30 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
 end
 
 """
+    estab_iptids(state) -> Vector{Int}
+
+The establishment point list IPTIDS(1:NPTIDS) (esplt2.f:166-202, the no-PLOTINFO path): NN → the internal inventory
+point index NNID whose BAAA/OVER/PSLO/PASP/BAAINV the plot group NN reads (estab.f:429/473) and on which its new trees
+are booked (ITRE=NNID, estab.f:1208/1296/1409). The tree-data points whose esplt1.f site-prep code IPPREP is ≥0, in
+point order — a point whose FIRST record carries IMC1=8 is nonstockable (esplt1.f:59-62, IPPREP=−1) and is dropped —
+then IPTINV−NONSTK−N padded points (N = tree-data points) with IPTIDS(NPTIDS)=NPTIDS (:184-193); none left ⇒ one point
+(IPINFO=4, :198-202/:254-257). Without a nonstockable point this is jl's identity 1:max(1, IPTINV−NONSTK).
+"""
+function estab_iptids(s::StandState)::Vector{Int}
+    p = s.plot
+    nptids0 = max(1, Int(p.points_inv) - Int(p.nonstockable))
+    ns = p.point_nonstk
+    any(ns) || return collect(1:nptids0)
+    n = length(ns)
+    ids = Int[k for k in 1:n if !ns[k]]
+    for _ in 1:(Int(p.points_inv) - Int(p.nonstockable) - n)
+        push!(ids, length(ids) + 1)
+    end
+    isempty(ids) && push!(ids, 1)
+    return ids
+end
+
+"""
     snapshot_esb_inputs!(state)
 
 Freeze the AUTOES ESB1 BAAOLD at stand SETUP, mirroring FVS `base/fvs.f:201 CALL ESFLTR`
@@ -319,8 +343,10 @@ function snapshot_esb_inputs!(s::StandState)
     # actual-vs-predicted stocking correction is per-point — a single stand/point-1 value over-corrects the open
     # points of a heterogeneous multi-point stand (dense point 1 ⇒ +4 logit ⇒ the open points' ingrowth PROB1
     # saturates ⇒ ~4× AUTOES over-production on M333 subalpine stands). MEASURED FVSie_g16 1856003217290487.
-    nptids = max(1, Int(p.points_inv) - Int(p.nonstockable))
-    ptbaold = zeros(Float32, nptids)
+    # BAAINV is indexed by the internal point ITRE (esfltr.f:67); estab.f reads it at NNID=IPTIDS(NN) — size it to cover
+    # every establishment point (a nonstockable point shifts the later stockable ones past IPTINV−NONSTK).
+    iptids = estab_iptids(s)
+    ptbaold = zeros(Float32, max(length(iptids), maximum(iptids)))
     # esfltr.f:61-68 (record order): PIX=PI−FLOAT(NONSTK); BAAINV(N)=BAAINV(N)+0.005454154*D*D*ZPROB*PIX, evaluated
     # left to right (((c·D)·D)·PROB)·PIX — MEASURED FVSie_g16 3356357010690 point 4 BAAINV 4397AE6E; the former
     # P·c·D·D·(PI/GROSPC) form rounded ESB1(4) 4 ULP off (C0084734 vs C0084738) ⇒ PROB1 ⇒ every cohort record's TPA.
@@ -329,10 +355,10 @@ function snapshot_esb_inputs!(s::StandState)
         d = t.dbh[i]
         d >= 2.999f0 || continue                              # OVERSTORY (D≥REGNBK)
         pid = Int(t.plot_id[i])
-        (1 <= pid <= nptids) && (ptbaold[pid] += 0.005454154f0 * d * d * t.tpa[i] * pix)
+        (1 <= pid <= length(ptbaold)) && (ptbaold[pid] += 0.005454154f0 * d * d * t.tpa[i] * pix)
     end
     s.estab.inv_point_baaold = ptbaold
-    s.estab.inv_baaold = ptbaold[1]                           # point-1 value (scalar path / EM)
+    s.estab.inv_baaold = ptbaold[iptids[1]]                   # the first establishment point (scalar path / EM)
     return s
 end
 
