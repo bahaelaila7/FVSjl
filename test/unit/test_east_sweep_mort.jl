@@ -120,6 +120,9 @@ using FVSjl
 # WS 177191361020004@simfire: ws/crown.f:535-541 the LSTART dead-record dub of GB (21) is CL=−0.59373+0.67703·H with no
 # DUBSCR draw; jl dubbed it through DUBSCR (ICR 10 vs 66) and its BACHLO draw shifted the next dead record (LM 45 vs 42)
 # ⇒ snag pool ⇒ SIMFIRE fuels/mortality (2062 BA −0.7%).
+# CI 531034077126144: ci/smhtgf.f:85-89 keeps ONE persistent ZRAND per record, drawn by the LSTART calibration
+# (regent.f:1446) and reused in cycle 1; jl's cycling SMHTGF read a second, zero-initialised array and redrew every
+# WB record (HTGRL 0.543 vs live 1.356), shifting the RNG stream (2027 BA 44 vs 45).
 # CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
 # BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
