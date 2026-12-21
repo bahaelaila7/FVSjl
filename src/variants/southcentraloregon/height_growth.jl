@@ -144,6 +144,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
     icyc = Int(s.control.cycle) + 1
     fint = s.control.growth_fint; yr = htg_period(s.variant)
     dens = s.density
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
@@ -151,6 +152,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
         sindx = p.sp_site_index[ispc]
         icr = Int(t.crown_pct[i])
         htcon = c.htg_cor[ispc]
+        xht = active_multiplier(s.control, :htg, ispc, cur_year)   # so/htgf.f:148,159 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         pt_i = Int(t.plot_id[i])
         pccf = (1 <= pt_i <= length(dens.point_ccf)) ? dens.point_ccf[pt_i] : 0f0
         pct = t.crown_ratio[i]
@@ -190,7 +192,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
         else                                              # CASE DEFAULT (incl WB/AS 16,24)
             if h >= htmax
                 htg = 0.1f0
-                htg = scale * htg * fexp(htcon)
+                htg = scale * xht * htg * fexp(htcon)         # so/htgf.f:200-201
                 t.ht_growth[i] = htg; done_161 = true
             elseif ispc == 16 || ispc == 24               # Johnson-SBB (no 1320 modifier)
                 bark = so_bratio(sd, ispc, d)
@@ -225,12 +227,12 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
             htg = pothtg * htgmod
         end
 
-        # 999: cap at HTMAX, scale FINT/YR · XHT · exp(HTCON). XHT (XHMULT) = 1 (no GROWTH mult).
+        # 999: cap at HTMAX, scale FINT/YR · XHT · exp(HTCON) (so/htgf.f:548; XHT = HTGMULT).
         # Applies to EVERY path reaching 999 (9/27, 11, 16/24, and the 1320 fall-through).
         temph = h + htg
         temph > htmax && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
-        htg = scale * htg * fexp(htcon)
+        htg = scale * xht * htg * fexp(htcon)
         t.ht_growth[i] = htg
     end
     return s

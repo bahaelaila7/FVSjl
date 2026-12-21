@@ -221,7 +221,25 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
+    htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
+end
+
+# HTCONS (rcon.f:41 → <v>/htgf.f ENTRY HTCONS): HTCON(ISPC)=0.0, then +ALOG(HCOR2(ISPC)) when READCORH/REUSCORH
+# set LHCOR2 and the term is > 0 — ak/htgf.f:462-464, bm/htgf.f:604-606, ca/htgf.f:305-307, cr/htgf.f:373-375,
+# ec/htgf.f:469-471, nc/htgf.f:324-326, op/htgf.f:513-515, pn/htgf.f:489-491, so/htgf.f:609-611, tt/htgf.f:780-782,
+# ut/htgf.f:784-786, wc/htgf.f:489-491. These variants' height growth reads HTCON from `calib.htg_cor`, which nothing
+# loaded, so READCORH was inert in all of them. (CI/EM/IE/KT/SN-family/BC/ON/WS fold HCOR2 in their own code; OC's
+# ORGANON/native paths apply it in organon_hook.jl.)
+const _HTCONS_PLAIN = Union{SoutheastAlaska, BlueMountains, CentralCalifornia, CentralRockies, EastCascades, Klamath,
+                            Olympic, PacificNorthwest, SouthCentralOregon, Teton, Utah, WestCascades}
+htcons!(s::StandState, ::AbstractVariant) = s
+function htcons!(s::StandState, ::_HTCONS_PLAIN)
+    ctl = s.control; c = s.calib
+    @inbounds for sp in 1:min(length(c.htg_cor), length(ctl.htg_cor2))
+        c.htg_cor[sp] = (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0) ? flog(ctl.htg_cor2[sp]) : 0f0
+    end
+    return s
 end
 
 """

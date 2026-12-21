@@ -71,17 +71,18 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
         ripp /= bamax
         ripp < rip && (ripp = rip); ripp > 1f0 && (ripp = 1f0)
         # ie/morts.f:316-322 species-group rate: NI rate for sp≤12,14,23; 20% for PI/JU
-        # (sp15,16); 60% for LM,PY,AS,CO,MM,PB,OH (sp13,17,18,19,20,21,22). X=1 (no MORTMULT).
+        # (sp15,16); 60% for LM,PY,AS,CO,MM,PB,OH (sp13,17,18,19,20,21,22).
         smult = (sp <= 12 || sp == 14 || sp == 23) ? 1f0 : (sp == 15 || sp == 16) ? 0.2f0 : 0.6f0
         # ie/morts.f:301-311 establishment "best" trees are immune for 20 yr after the disturbance date: clear IESTAT
         # once IY(ICYC) reaches it, else X·(1−XCHECK) with XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1).
-        xest = 1f0
+        # morts.f:298-299 X=1; IF(D.GE.D1 .AND. D.LT.D2) X=XMORT (MORTMULT, on the D≤0.5→0.5 clamped D)
+        xest = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
         if t.iestat[i] > 0
             iyc = Int32(current_cycle_year(s))
             iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
             xchk = Float32(t.iestat[i] - iyc) / fint
             xchk = clamp(xchk, 0f0, 1f0)
-            xest = 1f0 - xchk
+            xest = xest * (1f0 - xchk)                     # morts.f:309 X=X*(1.0-XCHECK)
         end
         # morts.f:315-322: WKI=P·(1−(1−RIPP)**FINT)·X [·0.2 | ·0.6] — X before the species factor; **FINT = powf
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * xest * smult

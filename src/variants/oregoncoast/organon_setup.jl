@@ -357,6 +357,39 @@ function organon_prepare_swo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0:
         cr[i]  <= 0.0f0 && (misscr = true)
         radgro[i] > 0.0f0 && (rad = true)
     end
+    # --- EDIT stand/tree error checks (organon/prepare.f:197-276, VERSION=1): any SERROR/TERROR ⇒ ERROR ⇒ PREPARE
+    # RETURNs at once (prepare.f:71-74, IERROR=1) — no HDCALIB/PRDHT/CRCALIB/PRDCR/DGCALIB, so TMPCAL keeps its
+    # oc/cratet.f:129-134 preset 1.0 and HT1OR/CR1 come back as passed in (a missing height stays 0 for the FVS dub).
+    # cratet.f:291-308 only *reports* SERROR 6/7/8/9/11 as "ignored" (under DEBUG); the early return has happened.
+    # SERROR(6) EVEN ∧ BHAGE≤0 is the young even-aged case: STDINFO age 1..6 ⇒ cratet.f:259 BHAGE=STAGE−6≤0.
+    # MEASURED live FVSoc_up, oct01 trees + 2 blank-height DF, forest 610: age 6 ⇒ ORGANON leaves the DF heights to
+    # the FVS dub and all calibration ratios at 1.00 (TCuFt 1990 6500); age 60 ⇒ ORGANON dub + HT/DBH 0.79 (6295).
+    # CKSP_EDIT (TERROR 1) is inert here: SPECIES = ORGSPC(ISP), always an SWO species.
+    berr = ntrees < 1 || ntrees > 2000 || npts <= 0 ||                          # SERROR 1, 3
+           (si_1 <= 0f0 && si_2 <= 0f0) ||                                       # SERROR 4
+           (even && bhage <= 0) || (!even && bhage > 0) ||                       # SERROR 6, 7
+           (even && (stage - bhage) <= 1) ||                                     # SERROR 8
+           msdi_1 > 1000f0 || msdi_2 > 1000f0 || msdi_3 > 1000f0                 # SERROR 9
+    if !berr
+        @inbounds for i in 1:ntrees                                              # TERROR 2-5 (prepare.f:250-276)
+            if dbh[i] <= 0.09f0 || (ht[i] > 0f0 && ht[i] <= 4.5f0) || cr[i] > 1f0 || expan[i] < 0f0
+                berr = true; break
+            end
+        end
+    end
+    if !berr                                                                     # SERROR 5 (prepare.f:323-343)
+        b6sba = 0f0
+        @inbounds for i in 1:ntrees
+            expan[i] <= 0f0 && continue
+            spgrp[i] <= ib && (b6sba += dbh[i]^2*expan[i])
+        end
+        (b6sba*0.005454154f0)/Float32(npts) <= 0f0 && (berr = true)
+    end
+    if berr
+        tmpcal0 = ones(Float32, 3, 18)
+        acalib = acalib0 === nothing ? ones(Float32, 3, 18) : copy(acalib0)
+        return OrganonCalib(acalib, tmpcal0, dbh, ht, cr, expan, 1)
+    end
     # SI conversion (organon/prepare.f:356-361, VERSION=1)
     if si_1 <= 0.0f0 && si_2 > 0.0f0
         si_1 = 1.062934f0*si_2
@@ -576,9 +609,7 @@ function oc_organon_prepare!(s::StandState)
     #     (oc/cratet.f:349-365: only IORG=1 trees are reloaded; KNTOHT/KNTOCR count the imputed ones) ---
     @inbounds for i in 1:n
         iorg[i] == 1 || continue
-        if t.height[i] <= 0.0f0 && res.ht[i] > 0.0f0
-            t.height[i] = res.ht[i]
-        end
+        t.height[i] = res.ht[i]          # cratet.f:356 HT(I)=HT1OR(KG) — the dub, or the passed value (4.6 floor)
         if t.crown_pct[i] <= 0 && res.cr[i] > 0.0f0
             t.crown_pct[i] = round(Int32, res.cr[i] * 100.0f0, RoundNearestTiesAway)  # NINT (cratet.f:359)
         end

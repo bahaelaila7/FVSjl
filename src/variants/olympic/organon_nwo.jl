@@ -815,6 +815,32 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
         ht[i] <= 0.0f0 && (missht = true)
         cr[i] <= 0.0f0 && (misscr = true)
     end
+    # EDIT stand/tree errors (op prepare.f:197-276, == the OC/SWO block in organon_prepare_swo): any SERROR/TERROR ⇒
+    # PREPARE returns at once with TMPCAL = 1 and HT/CR as passed (no ORGANON dub). SERROR(6) EVEN ∧ BHAGE≤0 is the
+    # young even-aged stand (op/cratet.f:249 BHAGE = STAGE−6). SERROR 9 (MSDI > 1000) is not checked: the NWO
+    # PREPARE here is not handed MSDI (RVARS(3-5) = SDIDEF, which never exceeds 1000).
+    even0 = ieven == 1
+    berr = ntrees < 1 || ntrees > 2000 || npts <= 0 || (si_1 <= 0f0 && si_2 <= 0f0) ||
+           (even0 && bhage <= 0) || (!even0 && bhage > 0) || (even0 && (stage - bhage) <= 1)
+    if !berr
+        @inbounds for i in 1:ntrees
+            if dbh[i] <= 0.09f0 || (ht[i] > 0f0 && ht[i] <= 4.5f0) || cr[i] > 1f0 || expan[i] < 0f0
+                berr = true; break
+            end
+        end
+    end
+    if !berr
+        b6sba = 0f0
+        @inbounds for i in 1:ntrees
+            expan[i] <= 0f0 && continue
+            spgrp[i] <= ib && (b6sba += dbh[i]^2*expan[i])
+        end
+        (b6sba*0.005454154f0)/Float32(npts) <= 0f0 && (berr = true)
+    end
+    if berr
+        return OrganonCalib(acalib0 === nothing ? ones(Float32, 3, 18) : copy(acalib0), ones(Float32, 3, 18),
+                            dbh, ht, cr, expan, 1)
+    end
     # SI conversion (prepare.f:363-367, VERSION=2): DF↔WH
     if si_1 <= 0.0f0 && si_2 > 0.0f0
         si_1 = 0.480f0 + 1.110f0*si_2

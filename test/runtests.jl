@@ -51,6 +51,7 @@ using FVSjl
     include("unit/test_canprofile_dbs.jl")  # FVS_CanProfile DBS table (dbsfmcanpr.f, CANFPROF): canopy_crfill + write_dbs_canprofile! — cyc0 profile bit-exact vs FVScr_clean (PRE-growth collection), multi-cycle cornered
     include("unit/test_strclass_dbs.jl")    # FVS_StrClass DBS table (dbsstrclass.f, STRCLSDB): structure_report + write_dbs_strclass! — cyc0 all-43-col bit-exact vs FVSoc_clean (+OC oc_cwcalc _ss_strata fix), later cycles cornered
     include("unit/test_calibstats_dbs.jl")  # FVS_CalibStats DBS table (dbscalib.f, CALBSTDB): captured DGSCOR calib stats + write_dbs_calibstats! — all 9 cols bit-exact vs FVScr_clean (WF/ES)
+    include("unit/test_inv_stats_regen_ingrow_dbs.jl")  # FVS_Stats_Stand/Species (STATS+INVSTATS, stats.f→dbsstats.f) + FVS_Regen_Ingrow (REGREPTS, estab.f:258→dbsingrow.f) — exact vs live IE/AK/SN/NE goldens
     include("unit/test_oc_treelist_dg.jl")  # FVS_TreeList DG/HtG for OC: ORGANON clobbered diam_growth/ht_growth (0 on projected cycles); shared apply-loop now skips OC + keeps the increment (.sum-inert)
     include("unit/test_op_treelist_dg.jl")  # FVS_TreeList DG/HtG for OP: sibling ORGANON (cooperating driver) — confirms OP has NO OC-style clobber, live-tree DG/HtG bit-exact vs FVSop_clean
     include("unit/test_oc_snag_recruit.jl") # OC FFE snag pool: mortality!(::OregonCoast) was a no-op ⇒ ongoing ORGANON mortality never booked as snags; now books t.mort_pa (1998 SnagSum bit-exact vs FVSoc_clean 92.99)

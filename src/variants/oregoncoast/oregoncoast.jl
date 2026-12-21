@@ -92,7 +92,28 @@ const OC_R5SDI = Float32[
 
 function site_setup!(s::StandState, ::OregonCoast)
     p = s.plot
-    p.forest_idx = Int32(oc_forkod(Int(p.user_forest_code)))   # oc/forkod.f (= ca/forkod.f) — KODFOR → IFOR (711→9)
+    ifor = oc_forkod(Int(p.user_forest_code))                   # oc/forkod.f — KODFOR → IFOR (711→9; 518→11→5)
+    p.forest_idx = Int32(ifor)
+    # oc/forkod.f:226 KODFOR=JFOR(IFOR): the forest code every later routine sees is the MAPPED one — 518 → 514, a
+    # reservation pseudo-code → its R5 forest, and a code outside JFOR (e.g. FIA LOCATION 513/515: FVS03, IFOR stays
+    # grinit.f's 9) → 711 Medford, so volumes/form class/sitset run as Medford (live FVSoc_up, LOCATION 515 stands).
+    p.user_forest_code = Int32(OC_JFOR[ifor])
     r6_ca_family_sitset!(s; r5sdi = OC_R5SDI, calcsdi_reset = false, organon_si = true)
+    organon_sitset_even_reset!(s)
+    return s
+end
+
+"""
+    organon_sitset_even_reset!(s)
+
+oc/sitset.f:316-322 (op/sitset.f:314-320 identical): `IF(IAGE.EQ.0) THEN; IF(INDS(4).EQ.1) THEN; INDS(4)=0; ITEST=1`
+— a stand declared even-aged (the grinit.f default) with no stand age runs ORGANON as UNEVEN-aged (orgtab.f:174 "Stand
+indicator was reset to uneven-aged so ORGANON model will run"). Without it PREPARE ran even-aged with BHAGE=−6: HT40
+from a negative age is NaN, which NaN'd the HDCALIB ratio, the PRDHT-dubbed heights and the DGCALIB back-dating (live
+FVSoc_up dubs a missing-height DBH-0.1 GF to 4.6 ft; jl crashed). Runs once, at SITSET (initre.f:469), after keywords.
+"""
+function organon_sitset_even_reset!(s::StandState)
+    inds = s.control.org_inds
+    (s.plot.stand_age == 0 && inds[4] == 1) && (inds[4] = Int32(0))
     return s
 end

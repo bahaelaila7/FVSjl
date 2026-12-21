@@ -1,0 +1,47 @@
+# READCORH (initre.f option 67 :6900 → HCOR2, LHCOR2) → HTCONS (rcon.f:41; <v>/htgf.f ENTRY HTCONS: HTCON=0 then
+# +ALOG(HCOR2) when LHCOR2 and HCOR2>0): ak/htgf.f:462-464, bm:604-606, ca:305-307, cr:373-375, ec:469-471,
+# nc:324-326, op:513-515, pn:489-491, so:609-611, ut:784-786, wc:489-491. jl's height growth in these variants reads
+# HTCON from calib.htg_cor, which nothing loaded, so READCORH was inert. OC (oc/htgf.f:96,256,323-326) multiplies
+# the ORGANON HGRO and the native HTG by EXP(HTCON).
+# <v>_readcorh: the variant's mortmult stand + READCORH with ceil(MAXSP/8) records, odd records 1.3, even 0.7.
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_ak = "/workspace/.fvsup/oracles/FVSak_up"
+oracle_ak_sha256 = "544a7f82a8550c3493a527f923cb7e91dfcf2e5a03c56da48482e1a7323e9c1c"
+oracle_bm = "/workspace/.fvsup/oracles/FVSbm_up"
+oracle_bm_sha256 = "75616cb7d161f9b30479a90f8cd6878de50e6e723218a1a013ed696245ccacf1"
+oracle_ca = "/workspace/.fvsup/oracles/FVSca_up"
+oracle_ca_sha256 = "f38e6ecaae9075f6e45e2ee319f720591ef1c66346b712c50f2fb76ffa273cf7"
+oracle_cr = "/workspace/.fvsup/oracles/FVScr_up"
+oracle_cr_sha256 = "6afdc09a990becec9c0394d96a17367eea0dd298596a0709bdefcd5fd7d485d9"
+oracle_ec = "/workspace/.fvsup/oracles/FVSec_up"
+oracle_ec_sha256 = "733e414170bf20cae05a17edd7191dde70e287cd5e8966379ce4f0073d878a02"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+oracle_op = "/workspace/.fvsup/oracles/FVSop_up"
+oracle_op_sha256 = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"
+oracle_pn = "/workspace/.fvsup/oracles/FVSpn_up"
+oracle_pn_sha256 = "a9bccbdd14cc7d6c74af48fa3a5aa45c474691b8ebfc22d11f2d6121bc738b8a"
+oracle_so = "/workspace/.fvsup/oracles/FVSso_up"
+oracle_so_sha256 = "c643e22114bc347907e904182a1b3d06d30fa110cfaf554fdb14349d95570853"
+oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"
+oracle_ut_sha256 = "decafd3d1d32d41c993288589cb3ae118f5ac8c66864fa266e5413bc8cd3a215"
+oracle_wc = "/workspace/.fvsup/oracles/FVSwc_up"
+oracle_wc_sha256 = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
+
+[cases]
+ak_readcorh = "AK: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+bm_readcorh = "BM: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+ca_readcorh = "CA: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+cr_readcorh = "CR: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+ec_readcorh = "EC: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+nc_readcorh = "NC: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+op_readcorh = "OP: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+pn_readcorh = "PN: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+so_readcorh = "SO: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+ut_readcorh = "UT: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+wc_readcorh = "WC: READCORH 1.3/0.7 alternating rows (HTCON = ln HCOR2)"
+oc_readcorh = "OC: READCORH (row 2 = 0.8): EXP(HTCON) on the ORGANON HGRO and the native HTG paths"

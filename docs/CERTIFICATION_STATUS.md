@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-21 (master = integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
+_Last updated 2026-12-21 (master = integ-1221e: + western MORTMULT (SPDECD species, [D1,D2) window, IESTAT factor, TT background-only), REGHMULT/REGDMULT in BM/CR/NC/OC/OP, READCORH in 12 western variants (HTCONS), OC EXP(HTCON), BM SBB FINDAG HTMAX, WC PP bark + SICHG coefficients, CR backdated dead-record crown, MISTABLE + keyword ERRGRO 4/29; on top of integ-1221d: + R9LOGS >20-log stems ⇒ board feet 0 (r9logs.f ERRFLG=12, incl. topwood under BFPFLG=1); PN/OP CCF 0.001 floor (pn/ccfcal.f:113); DB SITE_SPECIES applied without a SITE_INDEX (dbsstandin.f:780-818); on top of integ-1221c: + UT DGSCOR GLIM cap (ut/dgdriv.f:245) and REGENT PCTRED X≤300 (ut/regent.f:171) — every UT sweep divergence bit-exact; HTGMULT in 12 western variants + MULTS scheduling (base/mults.f, opexpn/opcycl); OC on Region-5 forests (R5CRWD crown, CA site curves, RW/GS growth, KODFOR=JFOR + FVS03, REGENT DIAM); ORGANON PREPARE edits + SITSET uneven-aged rule; AK volume merch rules by forest region (fvsvol.f IREGN=KODFOR/100); FVS_Stats_Stand/Species + FVS_Regen_Ingrow; on top of integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,11 +58,38 @@ stricter than.
 
 ## Pending integration
 
-Merge-pending: `ut-glim` (UT CR-surrogate DGSCOR cap ut/dgdriv.f:245-248 + UT REGENT PCTRED X≤300 ut/regent.f:171; every UT
-sweep divergence re-measured bit-exact, 90/90). In progress (subagents): `htgmult-oc5` (HTGMULT in western variants, OC Region-5
-crown width, ORGANON young-stand age check) and `akvol-stats` (AK non-R10 volume, FVS_Stats_Stand/Species, FVS_Regen_Ingrow).
+In progress (subagents): `east-resid-1221` (SN/CS/LS sweep residue incl. the new extension-regime cases) and `west-resid-1221`
+(WC/CR/CA + re-measure of older NC/TT/UT/BM/PN lists). FIA sweep runs the regime matrix interleaved with none since 2026-12-21.
 
-Last integration: `integ-1221b` (2026-12-21) =
+Last integration: `integ-1221e` (2026-12-21) =
+- `baimult-west` — MORTMULT read through SPDECD with initre.f opt-59 defaults and applied on [D1,D2) (morts.f:257-275) incl. the
+  IESTAT factor in IE/CI/PN/WC and TT's background-only rule (tt/morts.f:638-643); REGHMULT/REGDMULT in BM/CR/NC/OC/OP regent.f;
+  READCORH → HTCON=ALOG(HCOR2) for AK BM CA CR EC NC OP PN SO TT UT WC + OC EXP(HTCON) (oc/htgf.f:96,256,323-326); BM FINDAG HTMAX
+  before the SBB split (bm/htgf.f:221-232, 524-529; closes the 7 BM sweep residuals); WC PP bark exponent and SICHG A transcribed
+  exactly (wc/bratio.f:33, wc/sichg.f:24-29); CR cycle-0 dead-record crown from backdated RELDEN/diameters (badist.f:45-49);
+  MISTABLE parsed (misin.f opt 11); SPDECD ERRGRO 4/29 + THIN* rejections; keyfile FVS09. BAIMULT was already applied in every
+  variant (18 western keys matched live before the change).
+
+Previous: `integ-1221d` (2026-12-21) =
+- `r9-20log` — R9LOGS ERRFLG=12 (r9logs.f:61-73, :130-135, R9LOGLEN :244-263): a stem needing more than 20 logs returns VOL(2)=0;
+  the topwood logs count when board feet come from the first NVEL call (fvsvol.f:245-251 BFPFLG=1). CS sweep BdFt residue 21/22
+  exact. (A per-tree scratch array in the first cut raised NE/CS/LS grow_cycle! allocations to ~36 KB; carried as scalars now.)
+- `bmpn-resid` — PN/OP CCF floor 0.001 before ×P (pn/ccfcal.f:113; op/ccfcal.f identical): 20 PN residuals; FIA SITE_SPECIES
+  sets ISISP on its own, not only with a SITE_INDEX (dbsstandin.f:780-818): 3 PN stands + CA/WC/WS stands with the same input.
+
+Previous: `integ-1221c` (2026-12-21) =
+- `ut-glim` — UT CR-surrogate (GB/NC/FC/BE) DGSCOR upside cap GLIM=WKI·0.33 (ut/dgdriv.f:245-248; the tripled copies stay
+  uncapped, :282-321 re-test DG(I)); UT REGENT PCTRED density index X capped at 300 (ut/regent.f:171). UT sweep 90/90 exact.
+- `htgmult-oc5` — HTGMULT applied in AK/BM/CA/EC/NC/OC/OP/PN/SO/UT/WC/WS (each {v}/htgf.f); BAIMULT/HTGMULT/REGHMULT/REGDMULT
+  parse per initre.f 6005 and schedule per base/mults.f + opexpn/opcycl; OC Region-5 forests (R5CRWD cwcalc.f:385, CA FINDAG/
+  HTCALC, RW/GS oc/dgf.f:317-376, KODFOR=JFOR(IFOR) + FVS03, pre-dub backdated CCF, REGENT DIAM shift, NaN-safe DGCALIB SSUM);
+  ORGANON PREPARE edits (prepare.f:197-343) + SITSET IAGE=0 ⇒ uneven-aged + HT1OR reload (OC/OP).
+- `akvol-stats` — AK NVEL merch rules by the forest's own region (fvsvol.f:89-95 IREGN=KODFOR/100; mrules.f REGN 7/10/default,
+  profile.f:367-372/485, volinit.f:463-466): 155/155 LOCATION-703 stands exact; FVS_Stats_Stand/FVS_Stats_Species (stats.f,
+  tvalue.f, dbsstats.f; STATS + DATABASE INVSTATS) and FVS_Regen_Ingrow (estab.f label 258 → dbsingrow.f; DATABASE REGREPTS,
+  ESTAB OUTPUT IPRINT) for AK/EM/IE.
+
+Previous: `integ-1221b` (2026-12-21) =
 - `habfb` — MGMTID keyword (initre.f:2588-2597; FVS_Cases.MgmtID, no FVS_Error from the id record); cuts.f:1529-1553 trivial-
   remainder cut; esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES (TREEDATA path); PV_REF_CODE-only habitat fallback
   audited beyond EM (UT/TT already faithful; locked by west_sweep fixtures). clim_iet multi-stand test vs live FVSie_up.
@@ -166,6 +193,9 @@ KT volume setup.
 | (integ-1220d) | 12-20 | NC crown PTBAA + FW2, IE estab, keyword ports, UT/IE broken-top dub | 143,607 / 0 / 0 / 7 |
 | (integ-1221a) | 12-21 | TT residuals (HHU/FINDAG/35000/BI-MC dub), HTG missing=0, TKILL H≥4.5, IF/THEN + event monitor + ORGANON ORIN, EM habtyp/merch/PV_REF, WC/CA redwood crown, zero-TPA crown, TreeId | 144,624 / 0 / 0 / 7 |
 | (integ-1221b) | 12-21 | MGMTID, cuts.f trivial-remainder cut, esplt2 nonstockable IPTIDS, PV_REF fallback fixtures, UT TKILL fixture | 144,708 / 0 / 0 / 7 |
+| (integ-1221c) | 12-21 | UT GLIM + PCTRED cap, HTGMULT west + MULTS scheduling, OC Region-5, ORGANON PREPARE/SITSET, AK region merch rules, FVS_Stats_* + FVS_Regen_Ingrow | 145,221 / 0 / 0 / 7 |
+| (integ-1221d) | 12-21 | R9LOGS >20 logs ⇒ BdFt 0, PN/OP CCF floor, DB SITE_SPECIES without SITE_INDEX | 145,263 / 0 / 0 / 7 |
+| (integ-1221e) | 12-21 | western MORTMULT/REG*MULT/READCORH, OC HTCON, BM SBB HTMAX, WC coefficients, CR dead crown, MISTABLE + ERRGRO | 145,808 / 0 / 0 / 7 |
 
 ## Oracles
 

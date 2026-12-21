@@ -100,7 +100,7 @@ function op_organon_prepare!(s::StandState)
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n
         iorg[i] == 1 || continue
-        (t.height[i] <= 0f0 && res.ht[i] > 0f0)   && (t.height[i]   = res.ht[i])
+        t.height[i] = res.ht[i]                   # op/cratet.f:345 HT(I)=HT1OR(KG) (the dub, or the passed 4.6-floored HT)
         (t.crown_pct[i] <= 0 && res.cr[i] > 0f0)  && (t.crown_pct[i] = round(Int32, res.cr[i] * 100f0, RoundNearestTiesAway))
     end
     copyto!(s.calib.organon_acalib, res.acalib)             # ACALIB → growth path (cratet.f:382-390)

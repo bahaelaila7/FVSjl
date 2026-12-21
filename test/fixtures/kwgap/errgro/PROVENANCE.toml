@@ -1,0 +1,12 @@
+# Keyword-reader error paths (FVS_Error): MISTABLE (misin.f option 11 :525-560; jl raised FVS01 'invalid keyword'),
+# SPDECD's own ERRGRO 4 / ERRGRO 29 for SPGROUP members (spdecd.f:94-123), THINPRSC PRMS(1) < 0 and THINBTA with
+# no residual (initre.f THIN options ⇒ ERRGRO 4), and MORTMULT on an SPGROUP (morts.f has no group fan-out: the
+# negative index writes out of bounds, never touching the members).
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
+oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
+
+[cases]
+ie_errs = "IE: MISTABLE ALL/ZZ, THINPRSC −1, MORTMULT ZZ, SPGROUP with QQ, MORTMULT CONIF, THINBTA no residual"

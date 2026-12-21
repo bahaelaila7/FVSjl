@@ -1,0 +1,19 @@
+# ORGANON PREPARE EDIT (organon/prepare.f:197-276 SERROR/TERROR ⇒ ERROR ⇒ :71-74 IERROR=1 RETURN): a young even-aged
+# stand (STDINFO age ≤ 6 ⇒ {oc,op}/cratet.f BHAGE=STAGE−6 ≤ 0 ⇒ SERROR(6)) skips HDCALIB/PRDHT/CRCALIB/PRDCR/DGCALIB:
+# calibration ratios stay 1.00 and blank heights of valid ORGANON trees go to the FVS dub instead of ORGANON's.
+# Keys: oct01 trees with trees 17 and 19 (DF) height blanked; forest 610 (OC) / 708 (OP); age 6 vs 60.
+# jl ignored the EDIT checks (live TCuFt 1990 6500 at age 6; jl gave the age-60 6295).
+# Not fixtured: STDINFO age 1..5 also makes dgdriv.f BHAGE=STAGE−5 ≤ 0 ⇒ EXECUTE's EDIT_RUN refuses (execute2.f:528)
+# — FVSoc_up dies with SIGFPE (rc 136) on those stands (ages 3 and 5 tried), so there is no live golden to match.
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre, <stem>.db → t.db); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+oracle_op = "/workspace/.fvsup/oracles/FVSop_up"
+oracle_op_sha256 = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"
+
+[cases]
+oc_age6mh  = "OC forest 610, STDINFO age 6, two blank-height DF ⇒ PREPARE refuses"
+oc_age60mh = "OC forest 610, age 60, same trees ⇒ PREPARE dubs/calibrates (control)"
+op_age6mh  = "OP forest 708, STDINFO age 6, two blank-height DF ⇒ PREPARE refuses"

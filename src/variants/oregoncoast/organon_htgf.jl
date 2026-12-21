@@ -78,16 +78,37 @@ function oc_findag(sp::Int, sindx::Float32, h::Float32)
 end
 
 """
-    oc_htgf_native(sp, h, icr, avh, pccf, sindx) -> HTG
+    oc_htgf_native(sp, h, icr, avh, pccf, sindx; ifor=9, d=0, dg=0, bark=1) -> HTG
 
-oc/htgf.f CASE DEFAULT — native 5-yr height growth for an IORG=0 tree: FINDAG → SITAGE/SITHT,
-POTHTG = HTCALC(SITAGE+5) − SITHT, then `HTG = POTHTG · 1.016605 · CRMOD · RHMOD` with
-CRMOD=1−exp(−4.26558·CR), RHMOD=exp(2.54119·(relHt^0.250537−1)), relHt=min(H/AVH,1) forced to 1 when
-PCCF<100. Floored at 0.1 (SCALE=XHT=1, HTCON=0 defaults).
+oc/htgf.f native 5-yr height growth for an IORG=0 tree (before SCALE·XHT·EXP(HTCON)):
+  * CASE(23,50) RW/GS (htgf.f:122-170): HTG = LTHTG·HGBND, LTHTG = 0.5·EXP(1.412947 − 0.000204·D² + 0.31971·ln D +
+    0.394005·ln SI + 0.399888·ln DG10 − 0.451708·ln H), DG10 = 2·DG/BRATIO (0.1 when H<4.5), HGBND the 217–380 ft taper;
+  * CASE DEFAULT (htgf.f:200-243): FINDAG → SITAGE/SITHT (findag.f: AGMAX = 200, 400 on the R5 forests IFOR≤5),
+    POTHTG = HTCALC(IFOR, SITAGE+5) − SITHT (htcalc.f: Dunning–Levitan for IFOR≤5, the R6 species curves otherwise;
+    0.10 when SITAGE>AGMAX), × 1.016605·CRMOD·RHMOD with CRMOD=1−exp(−4.26558·CR), RHMOD=exp(2.54119·(relHt^0.250537−1)),
+    relHt=min(H/AVH,1) forced to 1 when PCCF<100.
+Floored at 0.1 (htgf.f:249). oc/htcalc.f and oc/findag.f are byte-identical to the CA files ⇒ the R5 branch reuses
+`ca_findag`/`ca_htcalc`.
 """
-function oc_htgf_native(sp::Int, h::Float32, icr::Integer, avh::Float32, pccf::Float32, sindx::Float32)
-    sitage, sitht = oc_findag(sp, sindx, h)
-    pothtg = sitage > 200f0 ? 0.10f0 : (oc_htcalc(sp, sindx, sitage + 5f0) - sitht)
+function oc_htgf_native(sp::Int, h::Float32, icr::Integer, avh::Float32, pccf::Float32, sindx::Float32;
+                        ifor::Int = 9, d::Float32 = 0f0, dg::Float32 = 0f0, bark::Float32 = 1f0)
+    if sp == 23 || sp == 50
+        dg10 = h < 4.5f0 ? 0.1f0 : (dg * 2f0) / bark
+        lthtg = fexp(1.412947f0 - 0.000204f0 * (d * d) + 0.31971f0 * flog(d) +
+                     0.394005f0 * flog(sindx) + 0.399888f0 * flog(dg10) - 0.451708f0 * flog(h)) * 0.5f0
+        hgbnd = (h >= 217f0 && h < 380f0) ? max(1f0 - (h - 217f0) / (380f0 - 217f0), 0.1f0) :
+                (h < 217f0 ? 1f0 : 0.1f0)
+        htg = lthtg * hgbnd
+        htg < 0.1f0 && (htg = 0.1f0)
+        return htg
+    end
+    if ifor <= 5
+        sitage, sitht, agmax = ca_findag(sp, h, sindx, ifor)
+        pothtg = sitage > agmax ? 0.10f0 : (ca_htcalc(ifor, sindx, sp, sitage + 5f0) - sitht)
+    else
+        sitage, sitht = oc_findag(sp, sindx, h)
+        pothtg = sitage > 200f0 ? 0.10f0 : (oc_htcalc(sp, sindx, sitage + 5f0) - sitht)
+    end
     cratio = Float32(icr)/100f0
     relht = avh > 0f0 ? h/avh : 0f0
     relht > 1f0 && (relht = 1f0)

@@ -1,0 +1,33 @@
+# REGHMULT / REGDMULT (MULTS(3)/(6) → XRHMLT/XRDMLT) in the small-tree REGENT models that dropped them, each at the
+# Fortran point and association order: bm/regent.f:168-169,225-226,359 (HTGR=(HTGR0+ZZRAN·0.1)·XRHGRO·SCALE) and
+# :580-599 (DG=(DK−DKK)·BARK·XRDGRO); cr/regent.f:151-152,202-203; nc/regent.f:157-158,203 (HTGR·CON·XRHGRO) and
+# :291,294; oc/regent.f:238 (HTGR=((HTGRR·CON)·XRHGRO)·SCALE), :361 (DGSM=(DK−DKK)·BARK·XRDGRO); op/regent.f:275,435.
+# cr_*: the stand keeps its cycle-0 dead LP record (crown dub, see below) — also covers the CR LSTART dead-record
+# crown dub (cr/crown.f DO 79 with the backdated RELDEN/BAU, cratet.f:174-176, badist.f:45-49).
+# Every key: t01-style S248112 stand, NUMCYCLE 6, NOAUTOES, the variant's STDINFO forest;
+#   REG?MULT 1990 ALL 1.5 ; REG?MULT 2010 DF 0.6
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_bm = "/workspace/.fvsup/oracles/FVSbm_up"
+oracle_bm_sha256 = "75616cb7d161f9b30479a90f8cd6878de50e6e723218a1a013ed696245ccacf1"
+oracle_cr = "/workspace/.fvsup/oracles/FVScr_up"
+oracle_cr_sha256 = "6afdc09a990becec9c0394d96a17367eea0dd298596a0709bdefcd5fd7d485d9"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+oracle_op = "/workspace/.fvsup/oracles/FVSop_up"
+oracle_op_sha256 = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"
+
+[cases]
+bm_reghmult = "BM: REGHMULT 1990 ALL 1.5, 2010 DF 0.6"
+bm_regdmult = "BM: REGDMULT 1990 ALL 1.5, 2010 DF 0.6"
+cr_reghmult = "CR: REGHMULT 1990 ALL 1.5, 2010 DF 0.6"
+cr_regdmult = "CR: REGDMULT 1990 ALL 1.5, 2010 DF 0.6"
+nc_reghmult = "NC: REGHMULT 1990 ALL 1.5, 2010 DF 0.6"
+nc_regdmult = "NC: REGDMULT 1990 ALL 1.5, 2010 DF 0.6"
+oc_reghmult = "OC: REGHMULT 1990 ALL 1.5, 2010 DF 0.6"
+oc_regdmult = "OC: REGDMULT 1990 ALL 1.5, 2010 DF 0.6"
+op_reghmult = "OP: REGHMULT 1990 ALL 1.5, 2010 DF 0.6"
+op_regdmult = "OP: REGDMULT 1990 ALL 1.5, 2010 DF 0.6"

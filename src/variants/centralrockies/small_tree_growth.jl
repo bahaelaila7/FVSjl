@@ -170,8 +170,10 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
+            # cr/regent.f:151-152 MULTS(3)/MULTS(6) ⇒ :202-203 XRHGRO/XRDGRO (REGHMULT/REGDMULT)
             htg, dg = _cr_regent_tree(sp, d, h, Int(t.crown_pct[i]), t.birth_age[i], rsimod, pothtg,
-                pctred, con, 1.0f0, 1.0f0, scale, scale2, (cw === nothing ? 1f0 : cw[i]), htg_large, s.control.sp_size_cap[sp, 4],
+                pctred, con, active_multiplier(s.control, :regh, sp, current_cycle_year(s)),
+                active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, scale2, (cw === nothing ? 1f0 : cw[i]), htg_large, s.control.sp_size_cap[sp, 4],
                 p.sp_site_index[sp], bark, ivf, false, zzran, dgmax[sp], brkv[sp], xminv[sp], xmaxv[sp],
                 diamv[sp], ax, ht2v[sp])
             # regent.f:343-346: HK=H+HTG(K)≤4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set IMMEDIATELY — MORTS (SDQ0/

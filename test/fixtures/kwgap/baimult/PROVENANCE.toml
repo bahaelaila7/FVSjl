@@ -1,0 +1,29 @@
+# BAIMULT (MULTS(1) → XDMULT) regression guards. The shared jl diameter_growth! (southern/diameter_growth.jl) already
+# applies it for every variant without its own DG driver (dds = exp(WK2 + ln XDMULT)); OC/OP apply it in their
+# ORGANON/native paths. These goldens were bit-exact before and after this change (measured on all 18 western
+# variants; these six cover the shared driver on distinct DG models plus the two ORGANON overrides).
+# Every key: t01-style S248112 stand, NUMCYCLE 6, NOAUTOES, the variant's STDINFO forest;
+#   BAIMULT 1990 ALL 1.5 ; BAIMULT 2010 DF 0.6
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-21"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_cr = "/workspace/.fvsup/oracles/FVScr_up"
+oracle_cr_sha256 = "6afdc09a990becec9c0394d96a17367eea0dd298596a0709bdefcd5fd7d485d9"
+oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
+oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+oracle_op = "/workspace/.fvsup/oracles/FVSop_up"
+oracle_op_sha256 = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"
+oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"
+oracle_ut_sha256 = "decafd3d1d32d41c993288589cb3ae118f5ac8c66864fa266e5413bc8cd3a215"
+oracle_wc = "/workspace/.fvsup/oracles/FVSwc_up"
+oracle_wc_sha256 = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
+
+[cases]
+cr_baimult = "CR: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"
+ie_baimult = "IE: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"
+oc_baimult = "OC: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"
+op_baimult = "OP: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"
+ut_baimult = "UT: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"
+wc_baimult = "WC: BAIMULT 1990 ALL 1.5, 2010 DF 0.6"

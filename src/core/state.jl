@@ -486,6 +486,19 @@ mutable struct Control
     # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
     # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
     cuts_tcut::Float32
+    # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
+    # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
+    # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
+    lstats::Bool
+    stats_alpha::Float32
+    dbs_invstats::Bool
+    dbs_regrepts::Bool
+    # ESTAB OUTPUT field 1 (esin.f:1600-1610 opt 6; esinit.f:55 default 1): IPRINT = 0 skips the regeneration summary
+    # (estab.f `IF(IPRINT.EQ.0) GO TO 260`) — and with it the DBSINGROW/DBSTALLY rows.
+    es_iprint::Int32
+    # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
+    # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
+    regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
 end
 
 function Control()
@@ -581,6 +594,8 @@ function Control()
         Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0,                                                     # cuts_tcut (TCUT)
+        false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
+        Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
     )
 end
 
@@ -838,6 +853,9 @@ mutable struct Calibration
     # PTBALT(I) of the LIVE records from that same PTBAL walk (cratet.f:150-157 IND = IND1; RDPSRT(.FALSE.), dead
     # interleaved) — the PBAL the AK LSTART calibration DGF reads (no DENSE between it and dgdriv.f).
     cratet_live_ptbal::Vector{Float32}
+    # WK3 of the LIVE records after that CRATET DENSE: the BACKDATED diameter when LBKDEN (dense.f:70-128), else DBH.
+    # cr/badist.f:45-49 reads it (`IF(LSTART) TDBH=WK3(I)`) for the LSTART CROWN's BA-above-class BAU.
+    cratet_wk3::Vector{Float32}
     # The CURRENT-stand RMSQD the calibration's aspen DGFASP reads (#191/#195; ≥0 only while DGSCOR calibration /
     # the :770 dub DGF run, −1 otherwise ⇒ dgf! uses stand_qmd). Per stand: it was a process-global Ref
     # (_TT_CUR_RMSQD), so under TIERED_THREADS>1 one stand's calibration leaked its RMSQD into another stand's growth
@@ -874,6 +892,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[], Float32[],                                            # cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
     Float32[],                                                       # cratet_ptbaa (CRATET PTBAL point BA)
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
+    Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
     fill(false, MAXSP))                                              # dg_cor_present (species present at the previous DGDRIV)
 

@@ -183,6 +183,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             pothtg = bm_smhtgf(sp, sitear, h, _BM_RG_REGYR)   # SMHTGF reads raw SITEAR (unclamped); DTIME=TEMT=10
             htgr0 = pothtg * pctred * vigor * con
         end
+        # REGHMULT/REGDMULT: bm/regent.f:168-169 MULTS(3)/MULTS(6) ⇒ :225-226 XRHGRO=XRHMLT(ISPC), XRDGRO=XRDMLT(ISPC)
+        xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
+        xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         xmn = BM_RG_XMIN[sp]; xmx = BM_RG_XMAX[sp]
         xwt = d <= xmn ? 0.0f0 : (d - xmn) / (xmx - xmn)
         large_htg = t.ht_growth[i]                        # HTG(K): htgf gives the copies the central TEMHTG
@@ -199,7 +202,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
-            htgr = (htgr0 + zzran * 0.1f0) * scale        # XRHGRO=1 (bm/regent.f:362) — NO floor on HTGR here:
+            htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale   # bm/regent.f:359 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE — NO floor on HTGR here:
             # FVS floors only the BLENDED HTG(K) (:375-376). A pre-blend HTGR≥0.1 floor over-grew suppressed small
             # trees in the XMIN..XMAX blend band (302098779489998 GF D2.1: live HTGR −0.007 ⇒ HTG 0.1194; jl 0.2211).
             htg = htgr * (1.0f0 - xwt) + xwt * large_htg; htg < 0.1f0 && (htg = 0.1f0)
@@ -255,11 +258,11 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                         dk = bx / (flog(hk - 4.5f0) - ax) - 1.0f0
                         dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1.0f0
                     end
-                    # bm/regent.f:565-613 (XRDGRO=1): DKK=D below breast height; a negative DK/DKK falls back to
+                    # bm/regent.f:565-613: DKK=D below breast height; a negative DK/DKK falls back to
                     # DG=HTG·0.2·BARK; hardwoods PY/YC/CW/OH (13,14,16,18) floor a negative DG at 0.1 (others 0);
                     # DGMX cap; WB lifts DBH+DG to DIAM before the DDS rescale.
                     h < 4.5f0 && (dkk = d)
-                    dgk = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark : (dk - dkk) * bark
+                    dgk = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:580-599
                     dgmx = BM_RG_DGMAX[sp] * scale
                     sp == 11 && (dgmx = fint * 0.2f0)              # WB (bm/regent.f:239)
                     if sp == 13 || sp == 14 || sp == 16 || sp == 18
@@ -374,7 +377,8 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 (zzran <= 0.5f0 && zzran >= -2.0f0) && break
             end
         end
-        htgr = (htgr + zzran * 0.1f0) * bscale           # birth-cycle subperiod (was scale=fint/REGYR)
+        xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))   # regent.f:168,225 XRHGRO (REGHMULT)
+        htgr = (htgr + zzran * 0.1f0) * xrhgro * bscale  # regent.f:359 ·XRHGRO·SCALE; birth-cycle subperiod
         htg = htgr; htg < 0.1f0 && (htg = 0.1f0)          # regent.f:369 LESTB ⇒ XWT=0; :376 HTG<.1 ⇒ .1
         hk = h + htg
         t.ht_growth[i] = htg                          # REGENT(LESTB) leaves HT; bm/esgent.f adds HTG·WK4 below

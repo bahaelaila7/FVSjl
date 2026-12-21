@@ -94,7 +94,15 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
         # ci/morts.f species multiplier: 60% of NI rate for WB/PY/AS/MC/LM/CW/OH, 20% for WJ (juniper)
         smult = (sp == 11 || sp == 12 || sp == 13 || sp == 15 || sp == 16 || sp == 17 || sp == 19) ? 0.6f0 :
                 (sp == 14 ? 0.2f0 : 1.0f0)
-        wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * smult
+        # ci/morts.f:357-369: X=1; IF(D.GE.D1 .AND. D.LT.D2) X=XMORT (MORTMULT, clamped D); establishment "best" trees
+        # (IESTAT>0) X=X·(1−XCHECK), XCHECK=clamp((IESTAT−IY(ICYC))/FINT,0,1); then WKI=P·(1−(1−RIPP)**FINT)·X[·0.6|·0.2].
+        x = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
+        if t.iestat[i] > 0
+            iyc = Int32(current_cycle_year(s))
+            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
+            x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
+        end
+        wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x * smult
         gsc = (dgi / bark) * (fint / 10f0)
         if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)

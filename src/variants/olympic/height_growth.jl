@@ -221,13 +221,15 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     avh = p.avg_height; ba = p.basal_area
     org_ran = length(c.op_hgro) == t.n && length(c.op_iorg) >= t.n           # ORGANON ran this cycle ⇒ IORG=1 trees take stashed HGRO
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
+        xht = active_multiplier(s.control, :htg, ispc, cur_year)   # op/htgf.f:142,153 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         # ORGANON-grown trees (IORG=1) take HTG=SCALE·XHT·HGRO·exp(HTCON) (op/htgf.f:167).
         if org_ran && c.op_iorg[i] == 1
-            t.ht_growth[i] = scale * c.htg_mult[ispc] * c.op_hgro[i] * fexp(c.htg_cor[ispc])
+            t.ht_growth[i] = scale * xht * c.op_hgro[i] * fexp(c.htg_cor[ispc])
             continue
         end
         sindx = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
@@ -245,20 +247,20 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
                     elseif h < 217.0f0; 1.0f0 else 0.1f0 end
             htg = lthtg*hgbnd
             htg < 0.1f0 && (htg = 0.1f0)
-            htg = scale*c.htg_mult[ispc]*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
+            htg = scale*xht*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
         else                                                 # DEFAULT (+OWO 28)
             sitage, sitht, agmax, htmax, htmax2 = op_findag(ispc, d, d2, h, sindx)
             if h > htmax
                 if h >= htmax2
                     htg = 0.5f0*dg; htg < 0.1f0 && (htg = 0.1f0)
-                    htg = scale*c.htg_mult[ispc]*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
+                    htg = scale*xht*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
                 else
                     htg = 0.0f0
                 end
             else
                 htg = op_htg_default(ispc, sindx, d, h, icr_pct, avh, ba, dg, d2,
                                      sitage, sitht, agmax, htmax2)
-                htg = scale*c.htg_mult[ispc]*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
+                htg = scale*xht*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
             end
         end
         cap = s.control.sp_size_cap[ispc, 4]

@@ -173,6 +173,7 @@ end
 function op_site_index_setup!(s::StandState)
     op_forkod!(s.plot)
     op_sitset!(s)
+    organon_sitset_even_reset!(s)          # op/sitset.f:314-320 IAGE=0 ⇒ INDS(4)=0 (see oregoncoast.jl)
     return s
 end
 

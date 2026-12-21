@@ -59,6 +59,7 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
     yr = 10.0f0                                  # ak/htgf.f YR = 10 (period the annual HG is expanded to)
     temel = p.elevation * 100f0                  # TEMEL = ELEV·100
     lperm = s.control.permafrost                 # LPERM (PERMAFROST keyword; grincr.f sets it before DGDRIV/HTGF)
+    cur_year = current_cycle_year(s)             # ak/htgf.f:222 CALL MULTS(2,IY(ICYC),XHMULT)
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
         dglt = t.diam_growth[i]                  # DGLT = DG(I) (inside-bark increment this cycle)
@@ -99,8 +100,9 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         htg = pothtg * hgbnd
         htg <= 0.1f0 && (htg = 0.1f0)
         dgchk <= 0.04f0 && (htg = 0.1f0)
-        # SCALE·XHT·HTG·EXP(HTCON)·MISHGF (XHT=1, HTCON=htg_cor, MISHGF=1)
-        htg = scale * htg * fexp(c.htg_cor[sp])
+        # ak/htgf.f:404 HTG=SCALE*XHT*HTG*EXP(HTCON), XHT=XHMULT(ISPC) (:235, HTGMULT); MISHGF=1
+        xht = active_multiplier(s.control, :htg, sp, cur_year)
+        htg = scale * xht * htg * fexp(c.htg_cor[sp])
         cap = s.control.sp_size_cap[sp, 4]
         (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         t.ht_growth[i] = htg

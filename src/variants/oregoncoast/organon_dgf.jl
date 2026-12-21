@@ -22,6 +22,8 @@ const OC_JFOR = Int[505,506,508,511,514,610,611,710,711,712,518]
 const OC_FOR_RESERV = Dict{Int,Int}(7801=>4, 7803=>4, 7804=>3, 7805=>3, 7809=>3, 7811=>4, 7812=>4, 7818=>4,
     7822=>3, 7823=>4, 7826=>4, 7827=>4, 7829=>4, 7837=>2, 7842=>1, 7846=>1, 7864=>4, 8104=>7)
 "oc/forkod.f — decode KODFOR (location code) → IFOR (1..10). 0/unknown ⇒ 9 (oc/grinit.f IFOR default)."
+# oc/forkod.f: a code FORKOD resolves (a reservation pseudo-code or a JFOR entry); anything else is FVS03 + grinit's IFOR.
+oc_forkod_known(kodfor::Integer) = haskey(OC_FOR_RESERV, Int(kodfor)) || Int(kodfor) in OC_JFOR
 function oc_forkod(kodfor::Integer)
     haskey(OC_FOR_RESERV, Int(kodfor)) && return OC_FOR_RESERV[Int(kodfor)]
     for (i, jf) in enumerate(OC_JFOR)
@@ -127,21 +129,38 @@ function dgf!(s::StandState, ::OregonCoast)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
+    # oc/dgf.f:274-305 SDICAL/SDICLS point Zeide SDI (XMAXPT, ZRD) — read only by the RW/GS equation (PRD).
+    has_rw = false
+    @inbounds for i in 1:t.n; sp = Int(t.species[i]); (sp == 23 || sp == 50) && (has_rw = true; break); end
+    prdf = has_rw ? ws_point_prd_fn(s) : (pt -> 0f0)
+    cosasp = fcos(p.aspect)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i]); jspc = OC_DGF_MAPSPC[sp]
-        conspp = c.dg_const[sp] + c.dg_cor[sp]
         cr = Float32(t.crown_pct[i])*0.01f0
         bal = (1f0 - t.crown_ratio[i]/100f0)*ba
         pt = Int(t.plot_id[i])
-        pccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
-        relht = avh > 0f0 ? t.height[i]/avh : 0f0
-        relht > 1.5f0 && (relht = 1.5f0)
-        dds = conspp + OC_DGF_DGLD[jspc]*flog(d) +
-              cr*(OC_DGF_DGCR[jspc] + cr*OC_DGF_DGCRSQ[jspc]) +
-              c.dg_dsq[sp]*d*d + OC_DGF_DGDBAL[jspc]*bal/flog(d + 1f0)
-        dds = dds + OC_DGF_DGPCCF[jspc]*pccf + OC_DGF_DGHAH[jspc]*relht +
-              OC_DGF_DGLBA[jspc]*flog(ba) + OC_DGF_DGBAL[jspc]*bal
+        if sp == 23 || sp == 50
+            # oc/dgf.f:317-376 GS/RW (2019 Castle fit): CONSPP = DGCON (COR comes after), PBAL = PTBAA·(1−PCT/100)
+            # (< 0 ⇒ BAL), PRD = ZRD/XMAXPT on the point, DGLT → LN(DDS) of the inside-bark squared-diameter change
+            # (shared rw_dglt_lndds), then DDS + COR + LOG(COR2); the 10→5-yr halving below applies as for the rest.
+            conspp = c.dg_const[sp]
+            ptba = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
+            pbal = ptba*(1f0 - t.crown_ratio[i]/100f0); pbal < 0f0 && (pbal = bal)
+            prd = prdf(pt)
+            dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, p.slope, cosasp, oc_bratio(sp, d)) +
+                  c.dg_cor[sp] + flog(cor2_of(s, sp))
+        else
+            conspp = c.dg_const[sp] + c.dg_cor[sp]
+            pccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
+            relht = avh > 0f0 ? t.height[i]/avh : 0f0
+            relht > 1.5f0 && (relht = 1.5f0)
+            dds = conspp + OC_DGF_DGLD[jspc]*flog(d) +
+                  cr*(OC_DGF_DGCR[jspc] + cr*OC_DGF_DGCRSQ[jspc]) +
+                  c.dg_dsq[sp]*d*d + OC_DGF_DGDBAL[jspc]*bal/flog(d + 1f0)
+            dds = dds + OC_DGF_DGPCCF[jspc]*pccf + OC_DGF_DGHAH[jspc]*relht +
+                  OC_DGF_DGLBA[jspc]*flog(ba) + OC_DGF_DGBAL[jspc]*bal
+        end
         sp == 42 && (dds = flog(fexp(dds)*2f0))                  # tanoak 5→10yr
         dds = flog(fexp(dds)/2f0)                                # 10→5yr
         dds < -9.21f0 && (dds = -9.21f0)

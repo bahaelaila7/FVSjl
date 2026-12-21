@@ -345,11 +345,11 @@ end
 
 # BADIST BA-above-dbh-class (cr/badist.f) — same as dgf!'s inline pre-pass; summed in tree-index
 # order (i=1:n) for Float32 bit-exactness. htgf reads BAU from DGF's earlier BADIST.
-function _cr_badist_bau(t)
+function _cr_badist_bau(t, dbh::AbstractVector{Float32} = t.dbh)
     bau = zeros(Float32, 41); totba = 0.0f0
     @inbounds for i in 1:t.n
         t.height[i] < 4.5f0 && continue
-        tdbh = t.dbh[i]; icls = trunc(Int, tdbh + 1.0f0); icls > 41 && (icls = 41)
+        tdbh = dbh[i]; icls = trunc(Int, tdbh + 1.0f0); icls > 41 && (icls = 41)
         tdbh < 1.0f0 && (tdbh = 1.0f0)
         treeba = 0.0054542f0 * tdbh * tdbh * t.tpa[i]
         totba += treeba; bau[icls] += treeba
