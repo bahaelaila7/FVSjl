@@ -580,6 +580,85 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
     return dbpath
 end
 
+# FVS_Stats_Species / FVS_Stats_Stand schemas (dbsstats.f:44-58 / :135-149) — the STATS cruise statistics
+# (base/stats.f) written when DATABASE INVSTATS (ISTATS1/ISTATS2) is on.
+const _FVS_STATS_SPECIES_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Stats_Species(
+  CaseID text not null, StandID text not null, Year int null,
+  SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null,
+  TreesPerAcre real, BasalArea real, CubicFeet real, BoardFeet real, FIA_AbvGrdBio real, FIA_AbvGrdCarb real)"""
+const _FVS_STATS_STAND_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Stats_Stand(
+  CaseID text not null, StandID text not null, Year int null, Characteristic text null,
+  Average real, Standard_Dev real, Coeff_of_Var real, Sample_Size int, Conf_Level_Percent int,
+  CI_LB real, CI_UB real, Samp_Error_Percent real, Samp_Error_Units real)"""
+
+"""
+    write_dbs_stats!(dbpath, caseid, standid, stats, coef) -> dbpath
+
+DBSSTATS (dbsstats.f) for the `inventory_stats` result `(year, species, stand)`: the TBL-2 FVS_Stats_Stand rows
+(stats.f:150-157, only when IPTINV > 1) and one TBL-1 FVS_Stats_Species row per species present (stats.f:160).
+REAL*4 values are bound as DOUBLE (dbsstats.f:113-118 / 186-192); Sample_Size = NINT(IPTINV), Conf_Level_Percent =
+NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the species whose JSP matches SPECCD(1:2) (every FVS
+variant's JSP is ≤ 2 characters, so that is the row's own species).
+"""
+function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef)
+    yr, species, stand = stats
+    fia3(x) = lpad(strip(x), 3, '0')
+    db = SQLite.DB(dbpath)
+    try
+        if !isempty(stand)
+            _ensure_table!(db, _FVS_STATS_STAND_CREATE)
+            stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Stand VALUES (" * join(fill("?", 13), ",") * ")")
+            for (lab, xbar, sd, cv, n, sig, ul, uu, sep, seu) in stand
+                DBInterface.execute(stmt, (caseid, standid, yr, lab, Float64(xbar), Float64(sd), Float64(cv), n,
+                    round(Int, sig), Float64(ul), Float64(uu), Float64(sep), Float64(seu)))
+            end
+        end
+        if !isempty(species)
+            _ensure_table!(db, _FVS_STATS_SPECIES_CREATE)
+            stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
+            for (sp, tpa, ba, cf, bf, bio, carb) in species
+                DBInterface.execute(stmt, (caseid, standid, yr, String(strip(coef.code_alpha[sp])),
+                    String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
+                    Float64(cf), Float64(bf), Float64(bio), Float64(carb)))
+            end
+        end
+    finally
+        SQLite.close(db)
+    end
+    return dbpath
+end
+
+# FVS_Regen_Ingrow schema (dbsingrow.f:42-50) — one row per species regenerating in an ingrowth tally (estab.f
+# label 258, DATABASE REGREPTS ⇒ IREG5). IngrowthTpa is declared int but bound as a DOUBLE (dbsingrow.f:92).
+const _FVS_REGEN_INGROW_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Regen_Ingrow(
+  CaseID text not null, StandID text not null, Year int null, IngrowthTotalTpa real null,
+  SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null, IngrowthTpa int null)"""
+
+"""
+    write_dbs_regen_ingrow!(dbpath, caseid, standid, rows, coef) -> dbpath
+
+DBSINGROW (dbsingrow.f): `rows` = the stand's `(KDT, TTOTTP, [(species, TOTTPA)...])` ingrowth tallies; one row per
+species (TOTTPA > 0, species order). Codes JSP / PLNJSP / FIAJSP of the species whose JSP equals NSP(M,1)(1:2).
+"""
+function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows, coef)
+    fia3(x) = lpad(strip(x), 3, '0')
+    db = SQLite.DB(dbpath)
+    try
+        _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)
+        stmt = DBInterface.prepare(db, "INSERT INTO FVS_Regen_Ingrow VALUES (" * join(fill("?", 8), ",") * ")")
+        for (kdt, ttot, sps) in rows, (sp, tpa) in sps
+            DBInterface.execute(stmt, (caseid, standid, Int(kdt), Float64(ttot), String(strip(coef.code_alpha[sp])),
+                String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])), Float64(tpa)))
+        end
+    finally
+        SQLite.close(db)
+    end
+    return dbpath
+end
+
 # FVS_Climate schema (dbsclsum.f:33-48) — Climate-FVS per-species Viability-and-Effects report.
 const _FVS_CLIMATE_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_Climate(

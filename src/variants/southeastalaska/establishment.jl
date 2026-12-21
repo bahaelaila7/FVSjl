@@ -1052,8 +1052,23 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
                         end
                     end
                 end
+                # STEP 11 (estab.f:2291-2302 DO 215): TOTTPA(ICODE(I)) / TTOTTP += FTEMP2=(ESPROB(I)*EXPAND)/DUPNPT for
+                # I=1..ITPP (and BESTPA/TCROP1/PASTPA/TCROP2 for NOTE(I)=1) — the regeneration-summary totals.
+                for i2 in 1:itpp
+                    nn = icode[i2]
+                    ft2 = (esprob[i2] * expand) / dupnpt
+                    tottpa[nn] += ft2; ttottp += ft2
+                    if note[i2] == 1
+                        bestpa[nn] += ft2; tcrop1 += ft2; pastpa[nn] += ft2; tcrop2 += ft2
+                    end
+                end
             end
         end
+    end
+    # estab.f:2337 (IPRINT≠0) → :2360 INGRO=1 → :2450-2453 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M)) for TOTTPA(M)>0.
+    if ingro == 1 && ctl.dbs_regrepts && ctl.es_iprint != 0
+        push!(ctl.regen_ingrow, (Int(kdt), ttottp,
+                                 Tuple{Int,Float32}[(m, tottpa[m]) for m in 1:nofspe if tottpa[m] > 0f0]))
     end
     nadd = t.n - itrnin + 1
     if nadd > 0
