@@ -170,6 +170,25 @@ end
 # Northeast singleton is defined). The shared `_varmrt!` driver below dispatches on it.
 
 """
+    _varmrt_step_down(temsum, temkil, pass1, minstp, npass) -> step (0 ⇒ GO TO 110)
+
+The ADJUST < 0.8 NPASS step of VARMRT, `NPASS=NPASS-MAX(MINSTP,IFIX((TEMSUM-TEMKIL)/PASS1))` ({sn,ne,cs,ls,cr,ca,ec,ws,on}/
+varmrt.f, so/scomrt.f, nc/nwcmrt.f, tt/ttmrt.f, ut/utmrt.f), as patched by docs/patches/livecrash_varmrt_negpass1.patch.
+The quotient overflows INTEGER*4 — SIGFPE `invalid` in the trapping builds — once a negative PASS1 (the exhausted-record
+`PASS1=PASS1-EFFTR(I)`) has made NPASS very negative and TEMSUM huge: CS 224878157010661 cycle 4 NPASS −1251, TEMSUM
+−1.30e11, PASS1 −0.00389 ⇒ 3.34e13; LS 224710613010661 cycle 4 NPASS −918, TEMSUM −5.27e7, PASS1 −0.00202 ⇒ 2.61e10.
+A step ≥ 2^31 — or, for NPASS < 0, ≥ NPASS+2^31, where NPASS−step would wrap INTEGER*4 — gives a new NPASS ≤ 0, so the
+patch goes to 110 as the NPASS ≤ 0 test would (returned as 0; a real step is ≥ MINSTP ≥ 1); a step < −2^31 is MINSTP.
+That is the exact integer step for every INTEGER*4 NPASS and finite quotient, and it never hands trunc(Int, ·) a
+quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISION: exact for both operands.)
+"""
+@inline function _varmrt_step_down(temsum, temkil, pass1, minstp, npass)
+    q = (temsum - temkil) / pass1
+    Float64(q) >= min(2147483648.0, npass + 2147483648.0) && return 0
+    return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
+end
+
+"""
     _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill) -> sumkil
 
 VARMRT (varmrt.f): distribute `tokill` TPA of mortality across the `n` live records
@@ -188,8 +207,9 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     # (varmrt.f:200 PASS1=PASS1-EFFTR(I)), and the stock oracles then run NPASS=IFIX(SHORT/PASS1)+1 ≤ 0, a negative
     # REAL**INTEGER guess ⇒ TEMSUM < 0 ⇒ ADJUST=TEMKIL/TEMSUM < 0 ⇒ NPASS stepped further down ⇒ GO TO 110 applies
     # XKILL = TEMWK2·ADJUST (negative × negative = an EXTRA kill). There is NO PASS1 guard and NO TEMSUM<0 guard in
-    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. Only TEMSUM == 0 (the SIGFPE div-by-zero) and PASS1 == 0
-    # (SHORT/0) are crash paths; jl keeps ADJUST=1 / stops there. The private oracles' crash guard is
+    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. TEMSUM == 0 (the SIGFPE div-by-zero), PASS1 == 0 (SHORT/0)
+    # and a step (TEMSUM-TEMKIL)/PASS1 past INTEGER*4 (IFIX invalid, see _varmrt_step_down) are crash paths; jl keeps
+    # ADJUST=1 / stops / goes to the apply step there. The private oracles' crash guard is
     # `IF(TEMSUM .EQ. 0.)` (FVS upstream-1220 9f4c056d); the July patch's `.LE. 0.` also skipped this negative-TEMSUM
     # path — MEASURED FIA CS 286469543489998 cycle 4: TEMSUM −4.904, ADJUST −0.4232, NEW NPASS −42 (2054 TPA 483,
     # the .LE. build 490). MEASURED FVSls_new FIA 18655882010661
@@ -212,7 +232,9 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
             adjust = temsum == 0f0 ? 1f0 : temkil / temsum
             if adjust < 0.8f0 && iswtch != 2
-                npass -= max(minstp, trunc(Int, (temsum - temkil) / pass1)); iswtch = 1
+                st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)
+                st == 0 && break                             # ⇒ GO TO 110 (patched varmrt.f:175)
+                npass -= st; iswtch = 1
                 npass > 0 && continue
             elseif adjust > 1.2f0 && iswtch != 1
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2

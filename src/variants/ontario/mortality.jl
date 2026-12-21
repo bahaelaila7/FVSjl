@@ -167,7 +167,9 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
             adjust = temsum == 0f0 ? 1f0 : temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
-                npass -= max(minstp, trunc(Int, (temsum - temkil) / pass1)); iswtch = 1
+                st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)   # varmrt.f:222, patched (0 ⇒ GO TO 110)
+                st == 0 && break
+                npass -= st; iswtch = 1
                 npass <= 0 && break
                 continue
             elseif adjust > 1.2f0
