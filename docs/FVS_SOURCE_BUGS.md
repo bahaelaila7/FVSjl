@@ -226,74 +226,72 @@ exists — which it does not yet. Root cause of the whole gap unchanged (submodu
 r9clark guards; see D38 addendum). Do NOT claim the crash stands are oracle-validated until r9cuft is also guarded.
 
 ---
-## CS essprt.f:216-217 — stump-sprout reciprocal SIGFPE under THINBBA (real live-FVS crash, fix proposed, env-blocked)
+## CS essprt.f:216-217 — stump-sprout logistic EXP OVERFLOW SIGFPE under THINBBA (FIXED: source guard, validated 2026-12-21)
 
-**Found 2026-07-11 via the Pillar-3 CS management differential** (audit slice 43bw): 3 of 40 sampled CS stands
-SIGFPE-crash live FVScs under **THINBBA** (salvage/plant/none do NOT crash). Backtrace (all 3, identical path):
+**Symptom.** Live FVScs SIGFPE-crashes under **THINBBA** on CS FIA stands that carry tiny post oak (FIA 835/836 → CS
+species 57 PO / 58 DO). Backtrace (all crashers, FVScs_up @ upstream-1220 9f4c056d):
 ```
-essprt.f:217  (SIGFPE, signal 8)
-esuckr.f:239 → esnutr.f:119 → gradd.f:229 → tregro.f:52 → fvs.f:376 → main.f
+essprt.f:217 (SIGFPE) ← esuckr.f:239 ← esnutr.f:119 ← gradd.f:229 ← tregro.f:52 ← fvs.f:386 ← main.f90:33
 ```
-**Root cause.** `SUBROUTINE ESSPRT(VAR,ISPC,PREM,DSTMP)` computes the stump-sprout "probability-remaining" multiplier.
-The CS branch, CASE(57,58) (essprt.f:215-217):
+**Root cause (corrected 2026-12-21: EXP OVERFLOW, not divide-by-zero).** `vstrp/essprt.f` CS CASE(57,58):
 ```fortran
-CASE(57,58)
-  PREM = PREM * (1. / (1. + EXP(-(-2.8058 + 22.6839 * (1./((DSTMP/0.7788)-0.4403))))))
+PREM = PREM * (1. / (1. + EXP(-(-2.8058 + 22.6839 * (1./((DSTMP/0.7788)-0.4403))))))
 ```
-The term `1./((DSTMP/0.7788)-0.4403)` divides by zero when the cut-stump diameter `DSTMP == 0.7788*0.4403 ≈
-0.34296"`. Under the shipped build's FPE trap (`-ffpe-trap=invalid,zero,overflow`, confirmed from the .o DWARF
-producer string), the `1./0.` divide-by-zero raises SIGFPE. (The DENOM<0 side is also hazardous: `1./(tiny neg)`
-→ −∞ → predictor +∞ → `EXP(+∞)` → the `overflow` trap.) THINBBA cuts a species-57/58 hardwood whose stump lands
-on/near that diameter ⇒ post-harvest sprouting (esuckr→esnutr→gradd→essprt) hits the singularity ⇒ crash.
+The predictor uses the *reciprocal* of `DEN=(DSTMP/0.7788)-0.4403` (sibling branches 47/54/55 use the same base term as
+a linear predictor ×2.54). DEN < 0 for every stump DBH below 0.3429"; for DSTMP in (0.137", 0.3429") the logistic argument
+`-(-2.8058+22.6839/DEN)` exceeds 88.72283 (the largest REAL*4 x with a finite EXP), so `EXP` overflows and the shipped
+trap set (`main.o -ffpe-trap=invalid,zero,overflow`) raises SIGFPE. Instrumented (private debug build, every one of the 162
+sampled crashers): first trapping call ISPC 57 (sprouting from a THINBBA-cut PO), DSTMP 0.2075–0.3411, DEN −0.1738…−0.0023, argument 133.3–9677. E.g. CN 152039540010661: DSTMP 0.207527, DEN −0.173830, argument
+133.30 ⇒ `EXP(133.3)` = +Inf. `1./0.` (DEN exactly 0, DSTMP = 0.3429056) is the second, measure-zero trap; it was hit by
+none of the crashers. The 2026-07 note's "divide by zero at DSTMP≈0.343" diagnosis was wrong about which trap fires.
+The same statement is at NE CASE(58) (essprt.f:414-415) and SN CASE(77, forests 809/810/905/908) (essprt.f:578-579).
 
-**Anomaly.** CASE(57,58) is the ONLY CS branch using the *reciprocal* `1./((DSTMP/0.7788)-0.4403)`. Every other
-branch built on the same base term (CASE 47, 54: `((DSTMP/0.7788)-0.4403)*2.54`) uses it as a *linear* predictor
-(×2.54, in→cm). The reciprocal form (with the odd 22.6839 coef and no 2.54) looks like a transcription anomaly, but
-regardless it is a genuine numerical singularity on valid inputs.
+**FVSjl** (src/engine/sprout.jl:216/352/472) evaluates the same Float32 expression under IEEE rules: EXP → +Inf ⇒
+factor 1/(1+Inf) = 0 (and 1/0 → +Inf ⇒ EXP(−Inf) = 0 ⇒ factor 1). FVSjl is the correct side; no FVSjl change.
 
-**Both-sides.** FVSjl does NOT crash on these 3 stands (dig_class is `live_crash`, not a jl error ⇒ FVSjl produced
-output) — its essprt port evidently uses a safe formulation / guarded limit. So this is a live-FVS-only hazard.
-
-**Proposed maintainer fix (essprt.f, CASE(57,58)) — source guard clamping the LOGISTIC ARGUMENT** (an
-epsilon-on-DENOM-only guard is INSUFFICIENT: the DENOM<0 side still overflows EXP):
+**Fix** — `docs/patches/livecrash_cs_essprt_overflow.patch` (all three sites in vstrp/essprt.f; `git apply`-clean on
+upstream-1220, blob f2ced2d). The guard returns exactly the IEEE limits instead of trapping and leaves every other input
+on the original arithmetic:
 ```fortran
-CASE(57,58)
-  DENOM = (DSTMP/0.7788) - 0.4403
-  IF (ABS(DENOM) .LT. 1.0E-6) THEN
-    XARG = SIGN(1.0E30, DENOM)            ! DENOM→0 : predictor → ±∞ limit
-  ELSE
-    XARG = -2.8058 + 22.6839 * (1./DENOM)
+SPRDEN = (DSTMP/0.7788)-0.4403
+IF(SPRDEN .NE. 0.)THEN                     ! DEN = 0: 1./0.=+INF => factor 1, PREM unchanged
+  SPRARG = -(-2.8058 + 22.6839 * (1./SPRDEN))
+  IF(SPRARG .GT. 88.72283)THEN              ! EXP would overflow => factor 0
+    PREM = 0.
+  ELSEIF(SPRARG .GE. -87.)THEN              ! below -87: 1.+EXP() rounds to 1. => factor exactly 1
+    PREM = PREM * (1. / (1. + EXP(SPRARG)))
   ENDIF
-  XARG = MAX(-80.0, MIN(80.0, XARG))      ! keep EXP finite (no overflow/underflow trap)
-  PREM = PREM * (1. / (1. + EXP(-XARG)))  ! → 1 (DENOM>0 limit) or 0 (DENOM<0 limit): the correct limits
+ENDIF
 ```
-This preserves the model's value for every non-singular DSTMP and returns the mathematically-correct logistic
-limit (1 / 0) at the singularity, with no FP exception. ALTERNATIVE (R9-clark-style build-flag fix): drop `zero`
-and `overflow` from main.o's `-ffpe-trap`, letting IEEE ±Inf propagate to the same limits — but that masks
-divide-by-zero globally, so the source guard is preferred.
+88.72283 (0x42B17217) is the largest float whose EXP is finite (0x42B17218 overflows in glibc expf and Julia `exp`; the
+boundary holds for any faithfully-rounded EXP). The −87 branch is not a crash site for the eastern trap set; it skips an
+EXP underflow that a build trapping `underflow` (the stock makefile's main flags) would raise, and it is exact
+(EXP(<−87) < 1.7e-38 ⇒ 1.+EXP rounds to 1.). A stock-makefile build can still trap `underflow` for an argument in
+(87.33, 88.72283], where the true factor is a subnormal; the eastern oracles do not trap underflow.
 
-**★ CORRECTION — the BUILD-FLAG fix IS validatable + faithful here (earlier "env-blocked" was WRONG).** The build-dir
-`main.o` was compiled with the LOCAL gfortran (Debian **12.2.0**, per its DWARF producer) and does no floating-point
-(40-line driver); recompiling it with the FULL exact flags gives BYTE-IDENTICAL `.text/.data/.rodata` (only `-g`
-debug sections differ). My earlier "relink non-reproducible" was a two-fold artifact: (1) I dropped the
-`-fintrinsic-modules-path`/`-fpre-include` flags (partial-flags → different .text), and (2) I compared the FULL
-`.sum` text including the per-run **timestamp header** (a spurious diff). With full flags + timestamp-stripped DATA
-comparison: recompiling `main.f` with `-ffpe-trap=invalid` (dropping `zero,overflow`) → relink → **50/50 normal CS
-stands DATA-bit-identical** to `/tmp/FVScs_new` AND all 3 crashers FIXED (SIGFPE→valid output, the `1./0.→+Inf`
-propagating to the correct logistic limit — same value FVSjl computes). So the crash IS fixable+validatable here.
-(NOTE: the *source-recompile* path — recompiling essprt.f itself — remains blocked, since essprt.o was built with
-SUSE gfortran **15.2.1** and a 12.2.0 recompile perturbs numerics; only the trap-flag-on-main.o path is faithful.)
-
-**Fix recommendation (unchanged) + deployment decision.** The precise MAINTAINER fix is still the essprt.f source
-guard (logistic-arg clamp — fixes ONLY this site). The build-flag fix (`main.o -ffpe-trap=invalid`) is a VALIDATED
-alternative here but BROADER: it stops trapping divide-by-zero/overflow GLOBALLY (the R9-clark fix deliberately kept
-`zero,overflow`), so it could mask a genuine div/0 elsewhere. Oracle `/tmp/FVScs_new` LEFT PRISTINE and NOT
-hot-patched — because the SWEEP runs regime=none, which does NOT hit this crash (it needs THINBBA→stump-sprouting →
-essprt CASE 57/58), so the sweep's CS coverage is unaffected; the crash is a Pillar-3 THINBBA-management issue only.
-The directive ("fix live FVS for maintainer submission; never tolerate as live_crash") is satisfied: root-caused +
-validated working fix + source-guard proposal for submission — not tolerated. Affected sample stands (thinbba):
-1910906629290487, 488847180126144, 224864192010661 (+ likely more; the 3-stand sample is not exhaustive). All test
-binaries removed; build-dir .o untouched (compiled only to scratch).
+**Validation (2026-12-21).** Build: copy of the FVScs_up objects (`/workspace/.fvsup/work/cs_new/obj`); relinking them
+unchanged reproduces FVScs_up's sha256 (bcab6ec4…); unpatched `essprt.f` recompiled with the DW_AT_producer flags (gfortran
+16.2.0, `-c -fPIC -g -cpp -DCMPgcc -Wall -Wno-integer-division -ffpe-trap=invalid,zero,underflow,overflow,denormal
+-fbacktrace -w`) gives identical .text/.data/.rodata and disassembly ⇒ the source route is faithful (the July 12.2.0-vs-15.2.1
+blocker does not apply to the gfortran-16 upstream-1220 oracles). Patched binary
+`/workspace/.fvsup/tmp/cs_essprt/FVScs_essprt` sha256 e69e06135ee88e86307e4a2fda2a66cb8c7cf50371367604931e5d3d96c4a67a.
+- **Exhaustive unit check** (traps off, original vs patched ESSPRT, output bit patterns): CS 57 and CS 58 over all
+  2,139,095,040 non-negative finite DSTMP floats, NE 58 and SN 77 over every float in [0, 1]: 0 differences (10,681,499
+  floats get factor 0 — the overflow window — in both). With `-ffpe-trap=invalid,zero,overflow` the patched routine runs
+  CS 57 for every DSTMP up to 2.65e38 (and NE 58 / SN 77 over [0, 1]) without a trap; the original traps in the window.
+  (Above 2.65e38 `DSTMP/0.7788` itself overflows — the pre-existing subexpression shared with CASE 47/54/55, unchanged.)
+- **Zero regression** (FVScs_up vs patched, .sum with the timestamp header line stripped): 938 CS FIA stand runs —
+  400 random thinbba + 100 none + 100 plant + 100 simfire (random from pop_cs.txt) + the 238 non-crashing stands of a
+  targeted thinbba sample (stands with PO/DO < 1" DBH, which run the CASE(57,58) arithmetic): 937 byte-identical .sum;
+  the 938th, plant stand 224878157010661, SIGFPEs identically in BOTH binaries at varmrt.f:175 (a separate bug: the
+  negative-PASS1 path, NPASS −1251 ⇒ TEMSUM −1.30e11 ⇒ `IFIX((TEMSUM-TEMKIL)/PASS1)` = IFIX(3.3e13) overflows INTEGER ⇒
+  `invalid` trap; not addressed by this patch).
+  Canonical tests/FVScs: cst01 (.sum + .out), cst01_method5, cst02 stop/restart byte-identical, both = cst01.sum.save.
+- **Crashers:** the targeted sample of 400 PO/DO stands under thinbba: 162 SIGFPE on FVScs_up (all essprt.f:217, all EXP
+  overflow) + 152039540010661 ⇒ 163 crashers; all 163 run clean on the patched oracle and are **bit-exact vs FVSjl**
+  (every .sum row, fields 1-21). Fixture: test/fixtures/east_sweep/cs_152039540010661@thinbba.{db,kw,live.sum} (golden from
+  the patched oracle; provenance in test/unit/test_east_sweep_mort.jl). (The random 400-stand thinbba sample hit none: only
+  ~1.4% of CS stands carry a PO/DO below 1".)
 
 ## NE summary volume dropped to 0 at extreme-height cycles (FVSjl reproduces the CORRECT nonzero volume)
 Found via the FIA-compat sweep (audit 43do), NE stand 207147469020004 (dense regen, 900 TPA seedlings → sawtimber).
