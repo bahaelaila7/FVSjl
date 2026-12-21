@@ -2207,7 +2207,17 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
     estab_prep_tally!(s, _ntally, Int(est.idsdat), kdt)   # ESTAB site-prep status: ESETPR (NTALLY=1) / cancel (>1, 99) (NOT establish!'s years_done — a PLANT this cycle must NOT suppress the natural tally, estab.f runs both together)
 
     p = s.plot
-    nptids = max(1, Int(p.points_inv) - Int(p.nonstockable))
+    # esplt2.f:166-202 IPTIDS: plot group NN reads inventory point NNID=IPTIDS(NN) (estab.f:429/473) and books its trees
+    # there (ITRE=NNID). A nonstockable point (first record IMC1=8) is NOT in the list, so the later stockable points shift
+    # down — jl's identity NN=point mapping put clim_iet's nonstockable plot 7 (BA 0) in the tally and dropped plot 11
+    # (MEASURED FVSie_up DEBUG ESTAB: NNID 1-6,8-11; jl point_ba [.., 270.4, 0.0, 157.1, ..]). Identity when no point is
+    # nonstockable. `_es_nn(pid)` = the NN of an internal point (0 ⇒ not an establishment point).
+    iptids = estab_iptids(s)
+    nptids = length(iptids)
+    _es_nnof = zeros(Int, max(maximum(iptids), length(p.point_ids)))
+    for (nn, pid) in enumerate(iptids); _es_nnof[pid] == 0 && (_es_nnof[pid] = nn); end
+    _es_nn(pid::Integer) = (1 <= pid <= length(_es_nnof)) ? _es_nnof[pid] : 0
+    _es_ident = iptids == collect(1:nptids)
     idup   = max(1, cld(Int(est.minrep), nptids))   # MINPLOTS keyword (esin.f MINREP; default 50)
     dupnpt = Float32(nptids * idup)
     # ★ EMPTY-INVENTORY-POINT PSLO/PASP (esplt2.f:168-227). When PROJECTABLE trees exist (IPTKNT>0 ⟺ s.trees.n>0),
@@ -2238,6 +2248,11 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
                 end
             end
         end
+    end
+    # PSLO(NNID)/PASP(NNID) in plot-group (NN) order (estab.f:475-476).
+    if !_es_ident && !isempty(pslo_es)
+        pslo_es = Float32[pid <= length(pslo_es) ? pslo_es[pid] : Float32(p.slope_raw) * 0.01f0 for pid in iptids]
+        pasp_es = Float32[pid <= length(pasp_es) ? pasp_es[pid] : Float32(p.aspect_deg) * 0.0174533f0 for pid in iptids]
     end
     # AUTOES ESRANN seed chain (estab.f:290-295 + the per-plot ESAVE reseed). A NEW disturbance/ingrowth tally
     # (NTALLY==1|99) draws seed0 = ESRANN(es_stream) from the continuing establishment stream, then advances the
@@ -2298,7 +2313,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         # returned before either, so every planted tree took IPREP=1 and the growth-model stand slope (MEASURED live
         # FVSkt ktt01 bare PLANT stand, NOAUTOES: plots 1-41 NONE, 42-48 MECH, 49-50 BURN; WL HHT 3.80 on plot 42,
         # jl 4.25).
-        _baaa0 = isempty(s.density.point_ba) ? 0f0 : s.density.point_ba[1]
+        _baaa0 = isempty(s.density.point_ba) ? 0f0 : s.density.point_ba[min(iptids[1], length(s.density.point_ba))]
         _sl0 = isempty(pslo_es) ? Float32(p.slope_raw) * 0.01f0 : Float32(pslo_es[1])
         _as0 = isempty(pasp_es) ? Float32(p.aspect_deg) * 0.0174533f0 : Float32(pasp_es[1])
         _ps = _autoes_prep_sumup!(s, est, _ntally, _ntally == 99, kdt, inv_year, icyc, year, next_year, ihab_code,
@@ -2320,7 +2335,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
             _pi = p.pi; _gs = p.gross_space
             @inbounds for i in _ind1_order(s)
                 d = s.trees.dbh[i]; d < 2.999f0 && continue                   # dense.f:212 REGNBK
-                pid = Int(s.trees.plot_id[i]); (1 <= pid <= nptids) || continue
+                pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue    # BAAA(NNID) of plot group NN
                 _opba[pid] += 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _pi / _gs
             end
             est.es_pt_hin = map(1:nptids) do k
@@ -2349,7 +2364,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
     # the tiny trees; the overstory-only version (4.59/12.72) is FARTHER from live than point_ba[1] (13.18/216.12).
     # So BAAA(NNID) is the per-point ALL-tree BA (dense.f REGNBK is ~0 for these stands), and point_ba[1] is the
     # right concept. Residual = a per-point scaling/attribution Δ (live 20.66 vs jl 13.18, ~1.5×) — see AUTOES doc.
-    baaa = (isempty(s.density.point_ba) ? 0f0 : s.density.point_ba[1])
+    baaa = (isempty(s.density.point_ba) ? 0f0 : s.density.point_ba[min(iptids[1], length(s.density.point_ba))])
     # ★#143 follow-on (MEASURED FVSie_g16): the establishment stocking model (ESTOCK / species-probs) uses the
     # PER-PLOT slope/aspect PSLO(NNID)/PASP(NNID), which FVS reads from the TREE records (esplt1.f:69-70, IPINFO=2),
     # NOT the stand SLOPE/ASPECT. On the under-stocked fixture FVS_TREEINIT_COND carries SLOPE=33/ASPECT=160 while
@@ -2463,15 +2478,16 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
             # point's ingrowth stocking is corrected by ITS OWN inventory prediction. IE ingrowth only; empty ⇒
             # scalar fallback (byte-identical). Uses each point's PSLO(NNID)/PASP(NNID) (per-point tree topo).
             if !isempty(est.inv_point_baaold)
-                npt_e = length(est.inv_point_baaold)
+                npt_e = _es_ident ? length(est.inv_point_baaold) : nptids
                 shpt = Vector{Float32}(undef, npt_e); e1pt = Vector{Float32}(undef, npt_e)
-                @inbounds for pt in 1:npt_e
-                    bo = clamp(est.inv_point_baaold[pt], 1f0, 400f0)                       # BAAINV(NNID) clamp [1,400]
+                @inbounds for nn in 1:npt_e
+                    pt = _es_ident ? nn : iptids[nn]                                        # NNID = IPTIDS(NN)
+                    bo = clamp(pt <= length(est.inv_point_baaold) ? est.inv_point_baaold[pt] : 0f0, 1f0, 400f0)  # BAAINV(NNID) clamp [1,400]
                     slp = pt <= length(p.point_slope)  ? Float32(p.point_slope[pt])  : sl0  # PSLO(NNID)
                     asp = pt <= length(p.point_aspect) ? Float32(p.point_aspect[pt]) : asp0 # PASP(NNID)
                     e1p = ie_estock(idx0.ihab, idx0.iprep, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
                                     bo, flog(bo), 0f0, 0f0, 0f0, 0f0, idx0.ifo)             # ESTOCK(BAAINV(NNID), TIME=0)
-                    shpt[pt] = esb - e1p; e1pt[pt] = e1p
+                    shpt[nn] = esb - e1p; e1pt[nn] = e1p
                 end
                 est.esb_shift_pt = shpt; est.esb1_pt = e1pt
             end
@@ -2483,7 +2499,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
             # IPREP1 ESB1 −1.28870 / IPREP3 ESB1 −1.63504, PN 1.56161 / 1.21526 ⇒ PROB1 0.65770 on BOTH prep types; at
             # the continuation PN 2.60970 / 2.26335 ⇒ 0.84569 on both. jl applied the IPREP-1 shift to IPREP-3 plots
             # (continuation PROB1 0.7949 vs 0.8457 ⇒ post-fire regen under-booked). IPREP-1 TIME stays 0 (validated).
-            let npt_e = max(1, length(est.inv_point_baaold)), ftemp_yr = max(inv_year, Int(est.idsdat))
+            let npt_e = _es_ident ? max(1, length(est.inv_point_baaold)) : nptids, ftemp_yr = max(inv_year, Int(est.idsdat))
                 zprep(ic) = begin
                     z = -1
                     for a in s.control.schedule
@@ -2495,15 +2511,17 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
                 end
                 zp = (0, zprep(493), zprep(491))                      # (none, ZMECH, ZBURN); −1 ⇒ prep not scheduled
                 shptip = Matrix{Float32}(undef, npt_e, 3); e1ptip = Matrix{Float32}(undef, npt_e, 3)
-                @inbounds for pt in 1:npt_e
-                    bo = isempty(est.inv_point_baaold) ? baaold : clamp(est.inv_point_baaold[pt], 1f0, 400f0)
+                @inbounds for nn in 1:npt_e
+                    pt = _es_ident ? nn : iptids[nn]                                        # NNID = IPTIDS(NN)
+                    bo = isempty(est.inv_point_baaold) ? baaold :
+                         clamp(pt <= length(est.inv_point_baaold) ? est.inv_point_baaold[pt] : 0f0, 1f0, 400f0)
                     slp = pt <= length(p.point_slope)  ? Float32(p.point_slope[pt])  : sl0
                     asp = pt <= length(p.point_aspect) ? Float32(p.point_aspect[pt]) : asp0
                     for ip in 1:3
                         tip = (ip == 1 || zp[ip] < 0) ? 0f0 : Float32(max(0, ftemp_yr - zp[ip]))
                         e1 = ie_estock(idx0.ihab, ip, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
                                        bo, flog(bo), tip, sqrt(tip), 0f0, 0f0, idx0.ifo)   # ESTIME: REGT=TIME, √TIME (no WSBW)
-                        shptip[pt, ip] = esb - e1; e1ptip[pt, ip] = e1
+                        shptip[nn, ip] = esb - e1; e1ptip[nn, ip] = e1
                     end
                 end
                 est.esb_shift_ptip = shptip; est.esb1_ptip = e1ptip
@@ -2522,7 +2540,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
                 psmall = zeros(Float32, nptids)
                 @inbounds for i in 1:s.trees.n
                     s.trees.dbh[i] < 2.999f0 || continue
-                    pid = Int(s.trees.plot_id[i]); (1 <= pid <= nptids) && (psmall[pid] += s.trees.tpa[i])
+                    pid = _es_nn(Int(s.trees.plot_id[i])); pid != 0 && (psmall[pid] += s.trees.tpa[i])
                 end
                 length(est.es_nstore) == dupnpt_i || (est.es_nstore = zeros(Int32, dupnpt_i))
                 length(est.es_pnn)    == dupnpt_i || (est.es_pnn    = zeros(Float32, dupnpt_i))
@@ -2579,8 +2597,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         @inbounds for i in 1:s.trees.n
             s.trees.dbh[i] < 2.999f0 || continue
             tpacre_ingro += s.trees.tpa[i]
-            pid = Int(s.trees.plot_id[i])
-            (1 <= pid <= nptids) && (point_small[pid] += s.trees.tpa[i])
+            pid = _es_nn(Int(s.trees.plot_id[i]))
+            pid != 0 && (point_small[pid] += s.trees.tpa[i])
         end
     end
     # MECHPREP/BURNPREP site prep (estb/esetpr.f): on the DISTURBANCE tally ONLY — estab.f:224-230 cancels prep
@@ -2632,7 +2650,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         @inbounds for i in _ind1_order(s)
             d = s.trees.dbh[i]
             d < 2.999f0 && continue                                         # REGNBK overstory filter (dense.f:212)
-            pid = Int(s.trees.plot_id[i]); (1 <= pid <= nptids) || continue
+            pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue     # BAAA(NNID) of plot group NN
             overstory_pba[pid] += 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _pi / _gs
         end
         baaa_pn = isempty(overstory_pba) ? baaa : overstory_pba[1]
@@ -2660,7 +2678,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         @inbounds for i in _ind1_order(s)                                     # dense.f:214 IND1 order, BATREE*PI/GROSPC
             d = s.trees.dbh[i]
             d < 2.999f0 && continue                                           # REGNBK overstory filter (dense.f:212)
-            pid = Int(s.trees.plot_id[i]); (1 <= pid <= nptids) || continue
+            pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue     # OVER(·,NNID) of plot group NN
             sp = Int(s.trees.species[i]); (1 <= sp <= 10) || continue         # estab species 1-10 carry OVER
             b = 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _piv / _gsv
             over_pt[sp, pid] += b
@@ -2847,7 +2865,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         t.tpa[n]         = tpa_sp
         t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1260,1350)
         t.mort_code[n]   = bbest[bi] ? Int32(1) : Int32(2)   # IMC: best record 1 (estab.f:1206), excess 2 (:1294)
-        t.plot_id[n]     = Int32(pt)
+        t.plot_id[n]     = Int32(1 <= pt <= nptids ? iptids[pt] : pt)   # ITRE=NNID=IPTIDS(NN) (estab.f:1208/1296/1409)
         # ABIRTH (IE/EM estab.f): AGADSB(N) for a best record, AGEXC(I) for an excess one (the emit path's
         # cross-indexed values, see ie_autoes_tally), then +GENTIM after ESGENT (esgent_add_gentim!). Read by
         # Climate-FVS (BIRTHYR=THISYR−ABIRTH → Leites XDF/XPP/XWL; apply_climate_dds! + regent clim_treemult) and the
@@ -2868,7 +2886,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
         t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
         # Crown: the REGENT(LESTB) open-grown crown (regent.f:178) CR=0.89722−0.0000461·PCCF, clamped [0.20,0.90].
-        pccf = pt <= length(s.density.point_ccf) ? s.density.point_ccf[pt] :
+        _ipccf = Int(t.plot_id[n])                       # IPCCF=ITRE(I)=NNID (regent.f:160,178)
+        pccf = 1 <= _ipccf <= length(s.density.point_ccf) ? s.density.point_ccf[_ipccf] :
                (isempty(s.density.point_ccf) ? 0f0 : s.density.point_ccf[1])
         cr = clamp(0.89722f0 - 0.0000461f0 * pccf, 0.20f0, 0.90f0)
         icr0 = floor(Int32, cr * 100f0 + 0.5f0)

@@ -96,6 +96,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     t = s.trees
     p = s.plot
     plot_ids = Int32[]            # unique record plot numbers (IPVEC)
+    pt_nonstk = Bool[]            # per new point: nonstockable (esplt1.f IPPREP=−1)
     dead = Tuple{Any,Int32,Int32,Int32,Bool}[]  # (record, species idx, subplot, input seq) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
@@ -107,6 +108,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         pj = findfirst(==(rec.plot), plot_ids)
         if pj === nothing
             push!(plot_ids, rec.plot); pj = length(plot_ids)
+            push!(pt_nonstk, rec.mort_code == 8)     # esplt1.f:59-62 ESPLT1 on the point's first record: IMC1=8 ⇒ IPPREP=−1
         end
 
         # IMC1 == 8 marks a non-stockable plot record — not a tree (intree.f:358-362 NSTKNT=NSTKNT+1)
@@ -171,6 +173,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     @inbounds for k in 1:min(length(plot_ids), length(p.point_ids))
         p.point_ids[k] = plot_ids[k]
     end
+    p.point_nonstk = pt_nonstk
     return t.n - n0
 end
 

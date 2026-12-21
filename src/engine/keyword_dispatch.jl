@@ -3661,6 +3661,15 @@ function kw_stdident!(s::StandState, kr::KeywordReader)
     return
 end
 
+# OPTION 69 — MGMTID (initre.f:2588-2597): `READ (IREAD,'(A4)') MGMID` — the next raw record's first 4 columns are
+# the management id (grinit.f:212 resets it to 'NONE' per stand). It tags the .sum header, FVS_Cases.MgmtID
+# (dbscase.f:257/272 TRIM(ADJUSTL(MGMID))) and the report headers. jl had no handler: MGMID stayed 'NONE' for every
+# stand and the id record itself was then lexed as a keyword ⇒ a spurious FVS01 "INVALID KEYWORD" (FVS_Error row).
+function kw_mgmtid!(s::StandState, kr::KeywordReader)
+    s.plot.mgmt_id = rpad(read_raw_line!(kr), 4)[1:4]
+    return
+end
+
 # OPTION 5 — TREEFMT (initre.f:646): custom tree-record format, 2×80 raw lines.
 function kw_treefmt!(s::StandState, kr::KeywordReader)
     line1 = read_raw_line!(kr)
@@ -3847,6 +3856,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SDICALC";  kw_sdicalc!(s, rec)       # SDI method + thresholds (LZEIDE drives report+mortality, initre.f:14000)
     elseif kw == "COMPRESS"; kw_compress!(s, rec)      # schedule record compression (engine: compress.jl apply_compress!/_merge_classes!, IBM EIGEN — validated bit-exact)
     elseif kw == "STDIDENT"; kw_stdident!(s, kr)
+    elseif kw == "MGMTID";   kw_mgmtid!(s, kr)
     elseif kw == "TREEFMT";  kw_treefmt!(s, kr)
     elseif kw == "IF";       kw_if!(s, rec, kr)
     elseif kw == "ENDIF";    _ev_endif!(s, kr)
