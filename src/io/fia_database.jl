@@ -84,14 +84,15 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     loc != 0 && (p.user_forest_code = Int32(loc))
     # tt/ut forkod.f: dbsstandin.f:525-552 calls FORKOD for the REGION*100+FOREST composite and AGAIN for the LOCATION
     # override; each call with a code outside JFOR and the reservation pseudo-codes raises ERRGRO(3) (FVS03).
-    if s.variant isa Teton || s.variant isa Utah
+    if s.variant isa Teton || s.variant isa Utah || s.variant isa OregonCoast
         calls = Int[]
         (_fia_present(d, "REGION") && _fia_present(d, "FOREST")) &&
             push!(calls, _fia_int(d, "REGION", 0) * 100 + _fia_int(d, "FOREST", 0))
         _fia_present(d, "LOCATION") && push!(calls, _fia_int(d, "LOCATION", 0))
         for k in calls
             known = s.variant isa Teton ? (k == 7306 || k == 8107 || k in TT_JFOR) :
-                                          (haskey(UT_FOR_RESERV, k) || k in UT_JFOR)
+                    s.variant isa Utah  ? (haskey(UT_FOR_RESERV, k) || k in UT_JFOR) :
+                                          oc_forkod_known(k)   # oc/forkod.f (live FVSoc_up LOCATION 515: FVS03 ×2)
             known || errgro!(s, 3)
         end
     end

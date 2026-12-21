@@ -53,6 +53,7 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     avh = p.avg_height; slope = p.slope; asp = p.aspect
+    cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
@@ -101,7 +102,8 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
             end
         end
         (sp != 12 && h >= 300.0f0) || (htg <= 0.1f0 && (htg = 0.01f0))
-        htg = scale * htg * fexp(htcon)                 # SCALE·XHT(=1)·EXP(HTCON); MISHGF=1 baseline
+        xht = active_multiplier(s.control, :htg, sp, cur_year)   # nc/htgf.f:91,105 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
+        htg = scale * xht * htg * fexp(htcon)           # nc/htgf.f:221/268 SCALE·XHT·HTG·EXP(HTCON); MISHGF=1 baseline
         cap = s.control.sp_size_cap[sp, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))   # nc/htgf.f:2600 SIZCAP, floored at 0.1
         t.ht_growth[i] = htg

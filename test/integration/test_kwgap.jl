@@ -14,6 +14,12 @@
 #   LOCATE   TLAT/TLONG/ISTATE/ICNTY (Hopkins crown index, WS latitude class)
 #   LABELS   SPLABEL/AGPLABEL label sets (lbstrd/lbdset/evmon.f:262-289), STANDCN, CFVOLEQU/BFVOLEQU/ADDFILE errors
 #   EVVARS   event-monitor variables EVTSTV groups 1-3 (before/after-thin, removals, D*), LAT/LONG/STATE/COUNTY, SPMCDBH
+# A <stem>.db next to the key is copied in as t.db (the key's DSNin) — a per-stand FIA subset for database-input cases.
+#   HTGMULT  large-tree height-growth multiplier (each <v>/htgf.f XHMULT, MULTS(2)) in the 12 western variants that
+#            dropped it, + MULTS scheduling semantics (cycle-number / mid-cycle / same-date / blank / date-0 / SPGROUP)
+#   OC_R5    OC on Region-5 forests (505-518 + the unmapped 513/515): R5CRWD crown width, CA HTCALC/FINDAG site curves,
+#            RW/GS DG+HG forms, KODFOR=JFOR(IFOR) + FVS03, pre-dub backdated CCF, REGENT DIAM, NaN-safe DGCALIB SSUM
+#   ORGEDIT  ORGANON PREPARE EDIT refusal (BHAGE≤0 young even-aged) + SITSET IAGE=0 ⇒ uneven-aged, OC and OP
 #   ORGANON  OC/OP ORIN block (ORGINFO VERSION/EVEN/MORT/CALH/CALC/CALD, unknown sub-keyword FVS01; non-ORGANON variant
 #            reads the block through the base reader) + OC/OP BLM forest form class/DF Coos Bay equation (710/712, 709)
 using Test, FVSjl, SQLite, DBInterface
@@ -38,6 +44,7 @@ _kg_sections(t) = (d = Dict{String,Vector{String}}(); cur = "";
                     outdb = joinpath(tmp, "out.db")
                     write(joinpath(tmp, "t.key"), replace(read(joinpath(dir, key), String), "@OUTDB@" => outdb))
                     tre = joinpath(dir, stem * ".tre"); isfile(tre) && cp(tre, joinpath(tmp, "t.tre"))
+                    db = joinpath(dir, stem * ".db"); isfile(db) && cp(db, joinpath(tmp, "t.db"))   # DSNin t.db (FIA cases)
                     sum = cd(() -> FVSjl.run_keyfile(joinpath(tmp, "t.key"); variant = v), tmp)
                     L = _kg_rows(read(joinpath(dir, stem * ".live.sum"), String)); J = _kg_rows(sum)
                     @test length(J) == length(L)

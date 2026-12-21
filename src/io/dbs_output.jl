@@ -1424,6 +1424,9 @@ function _forest_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp; bar
     # CA: cwcalc.f:385 sends IFOR≤5 (the R5 forests 505/506/508/511/514) to R5CRWD (MAPCA == OC's) — only the R6/BLM
     # forests (IFOR 6-11) take the CAMAP Crookston/Bechtold path with the forest BF.
     s.variant isa CentralCalifornia && Int(p.forest_idx) <= 5 && return clamp(oc_r5crwd(sp, d, h), 0.5f0, 99.9f0)
+    # OC: the same cwcalc.f:385 branch (VARACD 'CA' .OR. 'OC', IFOR≤5 — the R5 forests 505/506/508/511/514 and 518→514 via
+    # oc/forkod.f) ⇒ R5CRWD (oc/r5crwd.f ≡ ca/r5crwd.f).
+    s.variant isa OregonCoast && Int(p.forest_idx) <= 5 && return clamp(oc_r5crwd(sp, d, h), 0.5f0, 99.9f0)
     s.variant isa CentralCalifornia &&
         return clamp(ca_cwcalc(sp, d, h, Float32(crp), p.basal_area, p.elevation, hi; forest_bf = true,
                                kodfor = Int(p.user_forest_code)), 0.5f0, 99.9f0)

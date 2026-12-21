@@ -122,6 +122,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (d <= 0f0 || h <= 0f0) && continue
         sp == 6 && continue                                # WJ(6) height from REGENT
+        xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         if sp == 11 || sp == 12 || sp == 15                # WB/LM/AS — Johnson's SBB (bm/htgf.f CASE(11,12,15))
             htcon = fexp(c.htg_cor[sp])
             iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9); iicr < 1 && (iicr = 1)
@@ -131,7 +132,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
             # small / out-of-fitted-range ⇒ HTG=0.1 (bm/htgf.f:305,317-318); REGENT overrides small trees anyway.
             if h <= 4.5f0 || d <= 0.1f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h
-                t.ht_growth[i] = 0.1f0 * scale * htcon; continue
+                t.ht_growth[i] = scale * xht * 0.1f0 * htcon; continue   # :529 SCALE*XHT*HTG*EXP(HTCON)
             end
             y1 = (d - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
             fby1 = flog(y1 / (1f0 - y1)); fby2 = flog(y2 / (1f0 - y2))
@@ -161,9 +162,9 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
                 hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
                 hnew < h && (hnew = h)
                 htg = hnew - h; htg < 0.1f0 && (htg = 0.1f0)
-                t.ht_growth[i] = htg * scale * htcon
+                t.ht_growth[i] = scale * xht * htg * htcon       # :529 SCALE*XHT*HTG*EXP(HTCON)
             else
-                t.ht_growth[i] = 0.1f0 * scale * htcon
+                t.ht_growth[i] = scale * xht * 0.1f0 * htcon
             end
             continue
         end
@@ -176,7 +177,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             relsi = (si - slo) / (shi - slo)
             htg = BM_AASM[sp] + BM_BASM[sp] * relsi
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = htg * scale * htcon
+            t.ht_growth[i] = htg * xht * scale * htcon     # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON)
             continue
         end
         # potential height growth
@@ -207,7 +208,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
         # cap at HTMAX, then scale + calibration
         (h + htg > htmax) && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
-        t.ht_growth[i] = scale * htg * htcon
+        t.ht_growth[i] = scale * xht * htg * htcon         # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON)
     end
     return s
 end

@@ -949,6 +949,9 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # forest field keeps the KODFOR already in force (DB StandInit / an earlier STDINFO; else 0, which PROCESS
     # resolves with initre.f:383 `IF(KODFOR.EQ.0) CALL FORKOD`). It used to zero KODFOR and FORKOD it on the spot.
     rec.present[1] && (p.user_forest_code = nint(v[1]))
+    # OC: that FORKOD (oc/forkod.f:205-209) raises FVS03 for a code outside JFOR and the reservation pseudo-codes —
+    # BEFORE HABTYP's own errors (live FVSoc_up STDINFO 515: FVS_Error = [FVS03]).
+    (s.variant isa OregonCoast && rec.present[1] && !oc_forkod_known(Int(p.user_forest_code))) && errgro!(s, 3)
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.
     (s.variant isa EasternMontana && rec.present[2] && trunc(Int, v[2]) > 0) && (s.control.icl5 = Int32(trunc(Int, v[2])))
@@ -1424,6 +1427,18 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         # when the DBH limits are blank/inverted (a blank upper limit is 0 there). MEASURED FVSon_tiered kwcov_on ffe_fmortmlt.
         (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); return)
         push!(s.control.multipliers, GrowthMultiplier(kind, Int32(nint(v[1])), Int32(nint(v[3])), 1f0, 0f0, 99999f0, false))
+        return
+    end
+    if kind === :bai || kind === :htg || kind === :regh || kind === :regd
+        # initre.f label 6005 (BAIMULT opt 58 / HTGMULT 62 / REGHMULT 70 / REGDMULT 45): IDT=1 unless field 1
+        # (IFIX), ARRAY(3)=1.0 when blank (:6010), the species by SPDECD(2) — an alpha code, an index, ALL/blank/0, or
+        # an SPGROUP name/−group; an undecodable code (ISP=−999: ERRGRO 4, spdecd.f:97-105) drops the card — then
+        # OPNEW(IDT, 91/92/93/96, ARRAY(2..3)). MULTS (mults.f) applies it; see `active_multiplier`.
+        isp = _spdecd_field(s, rec, spfield)
+        isp === nothing && (errgro!(s, 4); return)
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0))
         return
     end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
@@ -2237,22 +2252,42 @@ end
 """
     active_multiplier(control, kind, sp, year) -> Float32
 
-The growth/mortality multiplier in effect for species `sp` at the cycle `year`
-(MULTS): the most recent matching keyword wins, a species-specific one beating an
-all-species (`species==0`) one of the same date. Returns 1.0 when none apply (the
-common case — short-circuited).
+The MULTS multiplier (base/mults.f) in effect for species `sp` in the cycle containing `year`: XMULT persists in COMMON
+(grinit.f: 1.0) and every cycle MULTS applies, in OPFIND order, the activities scheduled for THAT cycle, each one
+overwriting the multiplier of its species (0 = all, −g = SPGROUP g members, mults.f:46-63). The schedule is FVS's
+(opexpn.f/opcycl.f): a date 1..MAXCYC is that cycle's start year (IY(IDT)); a dated activity runs in the cycle whose
+[IY(I), IY(I+1)) holds the date (a date before IY(2) ⇒ cycle 1); a date ≤ 0 repeats in EVERY cycle, dated at the cycle
+start but sequenced after every original activity (opexpn.f:93-100). Within a cycle activities run by (date, input
+order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case — short-circuited).
 """
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
     isempty(c.multipliers) && return 1f0
-    val = 1f0; bestyr = typemin(Int32); bestspec = false
-    @inbounds for m in c.multipliers
-        (m.kind === kind && (m.species == 0 || m.species == sp) && m.year <= year) || continue
-        spec = m.species != 0
-        if m.year > bestyr || (m.year == bestyr && spec && !bestspec)
-            val = m.value; bestyr = m.year; bestspec = spec
+    qc = _mults_cycle(c, Int(year))
+    val = 1f0; best = (-1, typemin(Int), 0, 0)
+    @inbounds for (k, m) in enumerate(c.multipliers)
+        (m.kind === kind && sp_field_matches(c, m.species, sp)) || continue
+        my = Int(m.year)
+        key = if my <= 0
+            (qc, cycle_year_at(c, qc), 1, k)                                 # every-cycle copy (opexpn.f:93-100)
+        else
+            d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
+            ac = _mults_cycle(c, d)
+            ac > qc && continue
+            (ac, d, 0, k)
         end
+        key > best && (val = m.value; best = key)
     end
     return val
+end
+# 0-based cycle whose [IY(I), IY(I+1)) holds `yr` (opcycl.f); a year before IY(2) is cycle 0, one at/after the last
+# boundary IY(NCYC+1) is NCYC (never run).
+function _mults_cycle(c::Control, yr::Int)
+    n = max(Int(c.ncycle), 1)
+    k = 0
+    while k < n && yr >= cycle_year_at(c, k + 1)
+        k += 1
+    end
+    return k
 end
 
 # THINQFA (option 141, ICFLAG 17): Q-factor diameter-distribution thin — a TWO-record
