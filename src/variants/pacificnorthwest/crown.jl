@@ -155,6 +155,10 @@ const PN_ISPMAP = Int[
 @inline function pn_tree_ccf(sp::Integer, d::Real)::Float32
     (sp < 1 || sp > 39) && return 0f0
     ic = PN_CCF_INDCCF[sp]; D = Float32(d)
-    return D < 1.0f0 ? D * (PN_CCF_RD1[ic] + PN_CCF_RD2[ic] + PN_CCF_RD3[ic]) :
+    ccft = D < 1.0f0 ? D * (PN_CCF_RD1[ic] + PN_CCF_RD2[ic] + PN_CCF_RD3[ic]) :
                        PN_CCF_RD1[ic] + PN_CCF_RD2[ic] * D + PN_CCF_RD3[ic] * fpow(D, 2f0)   # pn/ccfcal.f:109 RD3*D**2.0 (powf)
+    # pn/ccfcal.f:113 (op/ccfcal.f:113, byte-identical) `IF(CCFT .LT. 0.001) CCFT=0.001` — floor BEFORE ×P. Bites the
+    # D<1 branch of low-coefficient groups: INDCCF 18 (CW/WI…, ΣRD=0.0081) at D 0.1 ⇒ 0.00081→0.001. PN 7691101010901:
+    # 6337 TPA of 0.1" CW ⇒ stand CCF +1.2 ⇒ 2006 .sum CCF 314 vs live 315. (WC's wc/ccfcal.f has NO such floor.)
+    return ccft < 0.001f0 ? 0.001f0 : ccft
 end

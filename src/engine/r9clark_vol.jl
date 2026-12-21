@@ -291,6 +291,61 @@ end
 # r9bdft (r9clark.f:1380) + R9LOGS bucking (r9logs.f R9LOGLEN/R9LOGDIB): board feet of the sawtimber
 # section [stump, sawHt]. Bucks even-foot logs (shared R9LOGLEN rule, identical to `_r8_scribner_bf`),
 # takes each log's small-end (top) DIB from the R9 taper `_r9_dib`. `logfn` maps (len, idib)→board feet:
+
+# R9LOGS ERRFLG=12 (r9logs.f:61-73 initial NUMSEG; :130-135 topwood JLOG; R9LOGLEN :244-263 JLOG and the leftover log): the
+# stem needs more than the fixed 20 LOGLEN slots. r9clark.f:375-390 / :433-448 (the oracle's keep-cubic patch; upstream zeroes
+# all of VOL) then returns VOL(2)=0 board feet. PLPHT is nonzero only when r9clark ran its pulp section (prod≠'01' or SPFLG=1,
+# r9clark.f:240-263) — i.e. when the board feet come from fvsvol.f's FIRST call (BFPFLG=1); the separate board call
+# (fvsvol.f:356-405: PROD '01', SPFLG=0) passes PLPHT=0, so only the sawlogs count there.
+function _r9_logs_overflow(sawHt::Float32, plpHt::Float32, stump::Float32,
+                           minLen::Float32, maxLen::Float32, trim::Float32)::Bool
+    numseg = sawHt > 0f0 ? trunc(Int, (sawHt - stump) / (maxLen + trim)) : trunc(Int, (plpHt - stump) / (maxLen + trim))
+    numseg > 20 && return true
+    sawHt > 0f0 || return false          # the SAWHT≤0 branch only reaches R9LOGLEN with JLOG=NOLOGS (≤20, checked above)
+    lmerch = sawHt - stump
+    nologp = trunc(Int, lmerch / (maxLen + trim))
+    leftov = lmerch - ((maxLen + trim) * Float32(nologp)) - trim
+    # LOGLEN(1:JLOG) is MAXLEN except the last one or two (the leftover log and the even-length resegmentation), so it is
+    # carried as scalars (no per-tree array); LOGLEN(k) is 0 where never assigned (the no-saw-log branch).
+    entered = false; jlog = 0; la = 0f0; lb = 0f0; two = false
+    if !(lmerch < minLen + trim || (nologp == 0 && leftov < minLen + trim))
+        entered = true
+        jlog = nologp; numsg = nologp
+        la = maxLen                                                   # LOGLEN(JLOG) before the resegmentation
+        if leftov >= minLen + trim
+            numsg += 1; jlog += 1
+            jlog > 20 && return true
+            la = leftov
+        end
+        if numsg == 1
+            la = Float32(trunc(Int, Float32(trunc(Int, la)) / 2f0) * 2)
+        elseif leftov < minLen
+            la = Float32(trunc(Int, Float32(trunc(Int, la)) / 2f0) * 2)
+        else
+            la = Float32(trunc(Int, Float32(trunc(Int, (maxLen + leftov) / 2f0)) / 2f0) * 2)
+            lb = Float32(trunc(Int, Float32(trunc(Int, maxLen + leftov - la)) / 2f0) * 2); two = true
+        end
+        nologp = jlog
+    end
+    if plpHt > 0f0 && plpHt > sawHt                                  # r9logs.f:112-139 topwood
+        sh = stump
+        for k in 1:nologp                                            # SAWHT = SAWHT + LOGLEN(I) + TRIM (left-assoc)
+            lk = !entered ? 0f0 : k == jlog ? la : (two && k == jlog - 1) ? lb : maxLen
+            sh = sh + lk + trim
+        end
+        lm = plpHt - sh
+        nologs = trunc(Int, lm / (maxLen + trim))
+        lo = lm - ((maxLen + trim) * Float32(nologs)) - trim
+        (lm < minLen + trim || (nologs == 0 && lo < minLen + trim)) && (nologs = 0)
+        if nologs > 0 || lo > minLen + trim
+            jl = nologp + 1 + nologs - 1
+            jl > 20 && return true
+            lo >= minLen + trim && jl + 1 > 20 && return true            # R9LOGLEN leftover log
+        end
+    end
+    return false
+end
+
 # `_r9_intl_log` = vol(10) International ¼" (NE/CS `.sum`), `_r9_scrib_log` = vol(2) Scribner (LS `.sum`).
 function _r9_bucked_bf(st::_R9State, sawHt::Float32, stump::Float32,
                        minLen::Float32, maxLen::Float32, trim::Float32, logfn::F,
@@ -350,7 +405,8 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        board_scribner::Bool = false,
                        vbuf::Union{Vector{Float32},Nothing} = nothing,
                        logbuf::Union{Vector{Float32},Nothing} = nothing,
-                       hts::Union{Vector{Float32},Nothing} = nothing)::Vector{Float32}
+                       hts::Union{Vector{Float32},Nothing} = nothing,
+                       bfpflg::Bool = false)::Vector{Float32}
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),
     # and the board call's HT1PRD = the same saw height to BFTOPD/BFSTMP. fvsvol.f turns them into HT2TD.
@@ -401,6 +457,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # tcfVol = cubic stump→pulp-top. For prod-02 trees this IS the merch cubic (vol[4]);
     # for prod-01 trees it is carried so topwood = tcfVol − saw cubic.
     tcfVol = 0f0
+    plpHt = 0f0                                         # r9clark.f:240 plpHt=0.0 unless the pulp section runs
     if iProd != 1 || spFlg
         plpHt = _r9_ht(st, plpDib)
         (topDib <= plpDib && topHt < plpHt) && (plpHt = topHt)
@@ -446,8 +503,9 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     (topDib <= bfDib && topHt < bfHt) && (bfHt = topHt)
     bfHt < merchL + trim + bfSt && (bfHt = 0f0)
     hts === nothing || (hts[3] = bfHt)
-    bfHt > 0f0 && (vol[2] = board_scribner ? _r9_scribner_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf) :
-                                             _r9_intlqtr_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf))
+    bfHt > 0f0 && !_r9_logs_overflow(bfHt, (bfpflg && spFlg) ? plpHt : 0f0, bfSt, minLen, maxLen, trim) &&
+        (vol[2] = board_scribner ? _r9_scribner_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf) :
+                                   _r9_intlqtr_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf))
 
     # FVS r9clark.f:454-462 applies the correction (r9cor) FIRST, THEN nint-rounds. The port had these
     # REVERSED (round-half-even then cor), so each printed value was cor×(0.1-multiple) instead of the clean
@@ -658,9 +716,12 @@ function compute_volumes_ne!(s::StandState)
         # 0 ⇒ r9 MRULES's 1.0/0.5 default, which equals the GRINIT SCFSTMP/STMP, so this only matters once a VOLUME card
         # changes a stump; since FVS 5d725206 such a card applies from the inventory on, exposing STMP on the '02' trees.)
         stump = d >= scfmind ? scfstmp : stmp
+        # fvsvol.f:245-251 BFPFLG=1 (R9, D≥BFMIND, board equation/MIND/STMP/TOPD = the sawtimber ones): board feet from
+        # the first NVEL call, whose R9LOGS also buckles the topwood (PLPHT) into the 20-log limit.
+        bfpflg = d >= bfmind && bfmind == scfmind && md.sp_bf_stump[sp] == scfstmp && md.sp_bf_topd[sp] == scftopd
         v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                           board_scribner = board_scribner,
-                          vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts)
+                          vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg)
         # fvsvol.f:337-339 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 (R9, D≥BFMIND, board eq/standards =
         # the sawtimber ones) ⇒ HT2TD(IT,1)=HT1PRD of this call; otherwise the separate board call's HT1PRD
         # (fvsvol.f:485, D≥BFMIND) — the saw height to BFTOPD/BFSTMP, which `hts[3]` carries.
