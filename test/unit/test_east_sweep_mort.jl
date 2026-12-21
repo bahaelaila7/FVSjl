@@ -41,6 +41,25 @@
 # (CS 1822394254290487, the directly instrumented case: OH PCT live 15.2 vs jl 18.41 from a hist-8 2.2" dead ×75 TPA.)
 # SN 502211475126144: regent.f SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX (jl SNY/SNX directly ⇒ HCOR 1 ULP ⇒ TCuFt ±1).
 # CS 146320246010661: regent.f:147 CON=RHCON*EXP(HCOR) is glibc expf; Julia exp(0x3D3E0D0C)=3F86143B vs expf 3F86143C.
+# --- 2026-12-21 east-resid-1221 (regime fixtures: <var>_<CN>_<regime> + .kw = the sweep's regime keyword block;
+# goldens from FVS{sn,cs,ls}_up) ---
+# LS 445333529489998 SIMFIRE: fmburn.f:495-510 runs FMCFIR for every variant but SN/CS; LS/ON were missing from jl's
+# explicit list ⇒ CRBURN 0 ⇒ no crowning kill (live CRBURN 0.1517, OH CURKIL 954.57 vs jl 919.54 ⇒ 2035 TPA 556 vs 654).
+# LS 234730104020004 SIMFIRE: ls/habtyp.f sets ITYPE (no habitat ⇒ 1) and ls/fmcfmd.f selects fuel models by ITYPE; jl
+# used the forest index (6) ⇒ FMD 2 instead of 10 (flame 5.47 vs 6.90).
+# CS 66696633010661 PLANT: {ne,cs,ls}/regent.f:224-225 REGENT(LESTB) HTGR = HTCALC·CON·SCALE·XRHGRO with CON=RHCON·EXP(HCOR);
+# jl's CS estab dropped CON (planted SP HTGR 11.12 vs 12.2875 before GMOD).
+# CS 152156768010661 PLANT: with only an ESTAB activity due, CUTS removes nothing and no DENSE follows (cuts.f:255-275,
+# grincr.f:302-321) — jl compacted the list early (cuts_entry_tredel!) and re-summed BA over 27 records (300.10934) instead
+# of the GRADD DENSE over 93 (300.1094) ⇒ cycle-2 EC DG 1 ULP ⇒ 2057 TCuFt ±1.
+# SN 212263919010854 PLANT: {sn,cs,ls,ne}/estab.f:644-660 zero DG/HTG/OLDPCT/OLDRN/WK1/WK2 of every planted record; the
+# planted records reuse slots COMCUP freed, and jl kept the stale OLDRN ⇒ DGSCOR drew 2301 vs 2280 numbers in cycle 4
+# ⇒ RNG desync (2031 TPA 1335 vs 1450).
+# SN 253447536010854 THINBBA: disply.f:317-318 prints a CUT row's start TPA from OLDTPA (grincr.f:291 OLDTPA=TPROB, the
+# DENSE IND1-order sum, 4699.499 ⇒ 4699), not gradd.f:289's PCTILE total (4699.5005 ⇒ 4700).
+# CS 1910887002290487: REGCAL (regent.f label 40) keeps HTGR across records — htcalc.f:389 returns without assigning it
+# for a tree within 1 ft of HTMAX, so record 14 (sp 91, H 33 vs HTMAX 33.83) reused record 4's 1.40976 ⇒ HCOR 0.2623
+# (scale 1.30); jl evaluated the curve (0.304) ⇒ small-tree HTG/RNG desync from cycle 1 (2075 SCuFt 2495 vs 2531).
 using Test
 using FVSjl
 

@@ -519,6 +519,12 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             atrtlist_collect === nothing || (s.control.atrtlist_capture = Any[])
             econ_cycle_start!(s)   # ECON ECSETP/ECSTATUS(…,0) precede CUTS (grincr.f:273) — ECHARV needs the start year
             latch_itrn_grincr!(s)   # grincr.f:74 LTRIP reads ITRN before CUTS TREDELs the zero-PROB records
+            # grincr.f:291 OLDTPA=TPROB just before CUTS: the last DENSE's IND1-order Σ PROB (dense.f:182), which
+            # disply.f:317-318 prints as a CUT row's start TPA (IOSUM(3)=INT(OLDTPA/GROSPC+.5) when ONTREM(7)>0) in place
+            # of gradd.f:289's PCTILE total. MEASURED FVSsn_up 253447536010854 THINBBA 2014: PCTILE 4699.5005 ⇒ 4700 at
+            # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
+            oldtpa = 0f0
+            @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing
                 push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
@@ -536,6 +542,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             if rem.tpa > 0f0
                 s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
                 compute_density!(s)
+                r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
                 r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
                 r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
                 # metric vols.f never loads MCFV (see summary_row), so cuts.f's CMCUT = Σ PREM·MCFV stays 0 and
