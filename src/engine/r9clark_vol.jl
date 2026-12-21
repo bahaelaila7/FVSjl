@@ -305,28 +305,34 @@ function _r9_logs_overflow(sawHt::Float32, plpHt::Float32, stump::Float32,
     lmerch = sawHt - stump
     nologp = trunc(Int, lmerch / (maxLen + trim))
     leftov = lmerch - ((maxLen + trim) * Float32(nologp)) - trim
-    loglen = zeros(Float32, 21)
+    # LOGLEN(1:JLOG) is MAXLEN except the last one or two (the leftover log and the even-length resegmentation), so it is
+    # carried as scalars (no per-tree array); LOGLEN(k) is 0 where never assigned (the no-saw-log branch).
+    entered = false; jlog = 0; la = 0f0; lb = 0f0; two = false
     if !(lmerch < minLen + trim || (nologp == 0 && leftov < minLen + trim))
+        entered = true
         jlog = nologp; numsg = nologp
-        for k in 1:jlog; loglen[k] = maxLen; end
+        la = maxLen                                                   # LOGLEN(JLOG) before the resegmentation
         if leftov >= minLen + trim
             numsg += 1; jlog += 1
             jlog > 20 && return true
-            loglen[jlog] = leftov
+            la = leftov
         end
         if numsg == 1
-            loglen[1] = Float32(trunc(Int, Float32(trunc(Int, loglen[1])) / 2f0) * 2)
+            la = Float32(trunc(Int, Float32(trunc(Int, la)) / 2f0) * 2)
         elseif leftov < minLen
-            loglen[jlog] = Float32(trunc(Int, Float32(trunc(Int, loglen[jlog])) / 2f0) * 2)
+            la = Float32(trunc(Int, Float32(trunc(Int, la)) / 2f0) * 2)
         else
-            loglen[jlog] = Float32(trunc(Int, Float32(trunc(Int, (maxLen + leftov) / 2f0)) / 2f0) * 2)
-            loglen[jlog-1] = Float32(trunc(Int, Float32(trunc(Int, maxLen + leftov - loglen[jlog])) / 2f0) * 2)
+            la = Float32(trunc(Int, Float32(trunc(Int, (maxLen + leftov) / 2f0)) / 2f0) * 2)
+            lb = Float32(trunc(Int, Float32(trunc(Int, maxLen + leftov - la)) / 2f0) * 2); two = true
         end
         nologp = jlog
     end
     if plpHt > 0f0 && plpHt > sawHt                                  # r9logs.f:112-139 topwood
         sh = stump
-        for k in 1:nologp; sh = sh + loglen[k] + trim; end           # SAWHT = SAWHT + LOGLEN(I) + TRIM (left-assoc)
+        for k in 1:nologp                                            # SAWHT = SAWHT + LOGLEN(I) + TRIM (left-assoc)
+            lk = !entered ? 0f0 : k == jlog ? la : (two && k == jlog - 1) ? lb : maxLen
+            sh = sh + lk + trim
+        end
         lm = plpHt - sh
         nologs = trunc(Int, lm / (maxLen + trim))
         lo = lm - ((maxLen + trim) * Float32(nologs)) - trim
