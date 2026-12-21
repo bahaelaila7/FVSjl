@@ -115,6 +115,11 @@ using FVSjl
 # record-less point, esplt2.f:216-227); jl used 0 there (ESB1 −1.0062 vs −1.0128 ⇒ ingrowth TPA ×0.9962).
 # SO 41133383010497: so/htgf.f:379-380 the cycle-1 Targhee SBB accelerator window (10<IXAGE<40) reads IAGE, the plot's
 # ORIGINAL STAND AGE (65 here); jl used the record AGE (AS tree 107: 36) ⇒ Z bump ⇒ HTG 6.025 vs 5.408.
+# SO 1123914297290487: so/htgf.f:388 ZADJ=.3564*DG*FINT/YR — FINT is the cycle length (grincr.f:68-69), not the FIA
+# DG_MEASURE period (9.9) jl used ⇒ AS accelerator ZADJ 0.13068 vs 0.13200 ⇒ HTG 5.124 vs 5.136.
+# WS 177191361020004@simfire: ws/crown.f:535-541 the LSTART dead-record dub of GB (21) is CL=−0.59373+0.67703·H with no
+# DUBSCR draw; jl dubbed it through DUBSCR (ICR 10 vs 66) and its BACHLO draw shifted the next dead record (LM 45 vs 42)
+# ⇒ snag pool ⇒ SIMFIRE fuels/mortality (2062 BA −0.7%).
 # CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
 # BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
