@@ -113,6 +113,8 @@ using FVSjl
 # regen PCCF (36.60 vs 37.00 ⇒ planted DF ICR 87 vs 86).
 # IE 31356592010690@plant: estab.f per-point ESB1=ESTOCK(BAAINV(NNID)) at the plot-loop PSLO/PASP (stand slope on the
 # record-less point, esplt2.f:216-227); jl used 0 there (ESB1 −1.0062 vs −1.0128 ⇒ ingrowth TPA ×0.9962).
+# SO 41133383010497: so/htgf.f:379-380 the cycle-1 Targhee SBB accelerator window (10<IXAGE<40) reads IAGE, the plot's
+# ORIGINAL STAND AGE (65 here); jl used the record AGE (AS tree 107: 36) ⇒ Z bump ⇒ HTG 6.025 vs 5.408.
 # CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
 # BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
