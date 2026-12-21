@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-21 (master = integ-1221f: + unmatched FIA species ⇒ spctrn.f 'XX' default (CA/OC 49, NC 11, else MAXSP); CR sitset.f TLAT/ELEV per model; LSTART CROWN reads the raw input HTG (cratet.f:522 before :578-585); ESTAB-only cycles skip the zero-PROB compaction (cuts.f:255-275); cratet.f ONE LINE FIX; on top of integ-1221e: + western MORTMULT (SPDECD species, [D1,D2) window, IESTAT factor, TT background-only), REGHMULT/REGDMULT in BM/CR/NC/OC/OP, READCORH in 12 western variants (HTCONS), OC EXP(HTCON), BM SBB FINDAG HTMAX, WC PP bark + SICHG coefficients, CR backdated dead-record crown, MISTABLE + keyword ERRGRO 4/29; on top of integ-1221d: + R9LOGS >20-log stems ⇒ board feet 0 (r9logs.f ERRFLG=12, incl. topwood under BFPFLG=1); PN/OP CCF 0.001 floor (pn/ccfcal.f:113); DB SITE_SPECIES applied without a SITE_INDEX (dbsstandin.f:780-818); on top of integ-1221c: + UT DGSCOR GLIM cap (ut/dgdriv.f:245) and REGENT PCTRED X≤300 (ut/regent.f:171) — every UT sweep divergence bit-exact; HTGMULT in 12 western variants + MULTS scheduling (base/mults.f, opexpn/opcycl); OC on Region-5 forests (R5CRWD crown, CA site curves, RW/GS growth, KODFOR=JFOR + FVS03, REGENT DIAM); ORGANON PREPARE edits + SITSET uneven-aged rule; AK volume merch rules by forest region (fvsvol.f IREGN=KODFOR/100); FVS_Stats_Stand/Species + FVS_Regen_Ingrow; on top of integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
+_Last updated 2026-12-21 (master = integ-1221g: + LS/ON FMCFIR crown fire, LS ITYPE fuel models, NE/CS/LS planted HTGR·CON, estab.f planted-record reset in SN/CS/LS/NE, cut-row start TPA from OLDTPA, REGCAL HTGR carry (NE/CS/LS), one compaction rule (no CUTS-entry compaction without a cut method); CS essprt.f EXP-overflow live crash patched (docs/patches) — on top of integ-1221f: + unmatched FIA species ⇒ spctrn.f 'XX' default (CA/OC 49, NC 11, else MAXSP); CR sitset.f TLAT/ELEV per model; LSTART CROWN reads the raw input HTG (cratet.f:522 before :578-585); ESTAB-only cycles skip the zero-PROB compaction (cuts.f:255-275); cratet.f ONE LINE FIX; on top of integ-1221e: + western MORTMULT (SPDECD species, [D1,D2) window, IESTAT factor, TT background-only), REGHMULT/REGDMULT in BM/CR/NC/OC/OP, READCORH in 12 western variants (HTCONS), OC EXP(HTCON), BM SBB FINDAG HTMAX, WC PP bark + SICHG coefficients, CR backdated dead-record crown, MISTABLE + keyword ERRGRO 4/29; on top of integ-1221d: + R9LOGS >20-log stems ⇒ board feet 0 (r9logs.f ERRFLG=12, incl. topwood under BFPFLG=1); PN/OP CCF 0.001 floor (pn/ccfcal.f:113); DB SITE_SPECIES applied without a SITE_INDEX (dbsstandin.f:780-818); on top of integ-1221c: + UT DGSCOR GLIM cap (ut/dgdriv.f:245) and REGENT PCTRED X≤300 (ut/regent.f:171) — every UT sweep divergence bit-exact; HTGMULT in 12 western variants + MULTS scheduling (base/mults.f, opexpn/opcycl); OC on Region-5 forests (R5CRWD crown, CA site curves, RW/GS growth, KODFOR=JFOR + FVS03, REGENT DIAM); ORGANON PREPARE edits + SITSET uneven-aged rule; AK volume merch rules by forest region (fvsvol.f IREGN=KODFOR/100); FVS_Stats_Stand/Species + FVS_Regen_Ingrow; on top of integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,10 +58,24 @@ stricter than.
 
 ## Pending integration
 
-In progress (subagents): `east-resid-1221` (SN/CS/LS sweep residue incl. extension-regime cases) and `west-resid2-1221`
-(CI/IE/SO/WS/BM open cases + widened samples). FIA sweep runs the regime matrix interleaved with none since 2026-12-21.
+In progress (subagent): `west-resid2-1221` (CI/IE/SO/WS/BM open cases + widened samples). Open: CS plant 224878157010661 live
+crash at varmrt.f:175 (negative PASS1, same path as the CS 286469543489998 / LS 18655882010661 fixtures). FIA sweep runs the
+regime matrix interleaved with none since 2026-12-21.
 
-Last integration: `integ-1221f` (2026-12-21) =
+Last integration: `integ-1221g` (2026-12-21) =
+- `east-resid-1221` — every SN/CS/LS dig-list stand exact (SN 32/32, CS 79/80 + 1 live crash, LS 31/31): FMCFIR for every
+  variant but SN/CS (fmburn.f:493-510; LS simfire ×7); LS ITYPE from habtyp.f for the fmcfmd.f fuel models (×3); REGENT(LESTB)
+  HTGR·CON in NE/CS/LS (regent.f:224-225; CS plant ×5); planted records zero DG/HTG/OLDPCT/OLDRN/WK1/WK2 (estab.f:644-660; SN
+  RNG desync); cut-row start TPA from OLDTPA (disply.f:317-318); REGCAL keeps HTGR across records when htcalc.f:389 returns
+  early (CS 1910887002290487). Compaction: one rule — the CUTS-entry compaction runs only when a cut method is due (FVS calls
+  CUTS every cycle, grincr.f:302, and re-DENSEs only when trees were removed, :318-321); replaces integ-1221f's ESTAB-only
+  early return. Regime fixtures named `<var>_<CN>@<regime>` with a `.kw` block.
+- `cs-essprt-crash` — live FVScs SIGFPE at essprt.f:217 is a REAL*4 EXP overflow (CS 57/58 logistic with a negative
+  denominator for stump DSTMP 0.137–0.343"); 163 crashing thinbba stands (≈40% of CS stands with a sub-1" post oak). Source
+  guard (docs/patches/livecrash_cs_essprt_overflow.patch, also NE 58 / SN 77 sites) returns the IEEE limit jl computes:
+  bit-identical routine output over all 2.1e9 finite inputs, 937 CS stands byte-identical, all 163 crashers bit-exact vs jl.
+
+Previous: `integ-1221f` (2026-12-21) =
 - `west-resid-1221` — re-measure of every accumulated western dig list (NC 824, UT 138, BM 7, PN 23, TT 22, WC 95 of 96 already
   exact), then: spctrn.f:1335 SPCOUT='XX' ⇒ CA/OC 49, NC 11, else MAXSP (FIA 763 chokecherry → OH; 5 CA stands); CR sitset.f
   :321/388/449 TLAT 44/40 + default ELEV feeding the cwcalc.f Hopkins index (7 CR simfire stands); LSTART CROWN with the raw
@@ -204,6 +218,7 @@ KT volume setup.
 | (integ-1221d) | 12-21 | R9LOGS >20 logs ⇒ BdFt 0, PN/OP CCF floor, DB SITE_SPECIES without SITE_INDEX | 145,263 / 0 / 0 / 7 |
 | (integ-1221e) | 12-21 | western MORTMULT/REG*MULT/READCORH, OC HTCON, BM SBB HTMAX, WC coefficients, CR dead crown, MISTABLE + ERRGRO | 145,808 / 0 / 0 / 7 |
 | (integ-1221f) | 12-21 | spctrn XX default, CR TLAT/ELEV, LSTART crown raw HTG, ESTAB-only no compaction, cratet ONE LINE FIX | 145,905 / 0 / 0 / 7 |
+| (integ-1221g) | 12-21 | LS FMCFIR + ITYPE, planted HTGR·CON + record reset, OLDTPA cut rows, REGCAL HTGR carry, one compaction rule, CS essprt crash patch | 145,954 / 0 / 0 / 7 |
 
 ## Oracles
 

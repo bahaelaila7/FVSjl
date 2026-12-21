@@ -924,43 +924,12 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         b3ne = sd[:dg_b3]; avh = _cur_avh   # ne/cratet.f:529 AVHT40 (CRATET IND) feeds REGENT(.FALSE.,1) at :571 — no DENSE between
         ebau = zeros(Float32, 50); ne_badist!(ebau, s)
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # REGYR(10)/FINTH(default 5)
-        @inbounds for sp in 1:MAXSP
-            i1 = isct[sp, 1]; i1 == 0 && continue
-            i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
-            for k in i1:i2
-                i = ind1[k]
-                t.dbh[i] >= 5f0 && continue                       # large trees excluded
-                hstart = t.height[i] - t.ht_growth[i]            # start-of-period H for the filter (regent.f:451)
-                hstart < 0.01f0 && continue
-                t.ht_growth[i] < 0.001f0 && continue             # no measured height growth
-                # htcalc.f:389 guard (`IF(HTMAX-H.LE.1.) GO TO 900` ⇒ HTG1=0): a tree at/above the NC-128
-                # asymptote (H ≥ HTMAX-1) has no invertible age — the ALOG argument goes negative and yields
-                # NaN. FVS guards this INSIDE HTCALC so every call is protected; jl guards per-caller, and this
-                # NCALHT calibration path was the one omission. Without it an off-curve small tree (e.g. a
-                # 47-ft, 2.9" tree) NaNs `cornew` ⇒ poisons the species-level htg_cor_init ⇒ NaN growth for all
-                # small trees of that species (an SN-family crash surfaced only on a rare FIA stand under fire).
-                if ne_htcalc_htmax(sp, si) - t.height[i] <= 1f0
-                    htgr = 0f0
-                else
-                    aget = ne_htcalc_age(sp, si, t.height[i])    # HTCALC age/incr on the CURRENT height (regent.f:466)
-                    htgr = ne_htcalc_incr(sp, si, aget)
-                end
-                gmod = ne_balmod(b3ne[sp], ebau, t.dbh[i])       # BALMOD·RELHTA (regent.f:485-491)
-                relht = avh > 0f0 ? min(t.height[i] / avh, 1f0) : 0f0
-                gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
-                htgr = max(htgr * gmod, 0.1f0)
-                edh = max(htgr, 0.1f0)                            # ·RHCON=1
-                snp += t.tpa[i]                                   # SNP=SNP+P
-                snx += edh * t.tpa[i]
-                sny += t.ht_growth[i] * scale3 * t.tpa[i]        # TERM = HTG·SCALE3
-                nh += 1
-            end
-            nh < 5 && continue                                    # NCALHT
-            cornew = (sny / snp) / (snx / snp)                    # ne/regent.f:533-538 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
-            cornew <= 0f0 && (cornew = 1f-4)
-            (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+        site = s.plot.sp_site_index
+        let site = site, b3ne = b3ne, ebau = ebau, t = t   # let-bound captures (no Core.Box)
+            _eastern_regcal!(c, t, isct, ind1, scale3, avh,
+                sp -> ne_htcalc_htmax(sp, site[sp]),
+                (sp, h) -> ne_htcalc_incr(sp, site[sp], ne_htcalc_age(sp, site[sp], h)),
+                (sp, i) -> ne_balmod(b3ne[sp], ebau, t.dbh[i]))             # BALMOD (regent.f:485)
         end
     end
     # CS small-tree HCOR height calibration (cs/regent.f:422-540) — same structure as NE (D22) but cs_htcalc +
@@ -969,37 +938,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         cb1 = sd[:balmod_b1]; cb2 = sd[:balmod_b2]; cb3 = sd[:balmod_b3]
         ba = bd_ba_hcor; avh = _cur_avh    # BACKDATED BA (regent.f reads the backdated stand BA, not current); AVH = cs/cratet.f:534 AVHT40 (CRATET IND)
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # REGYR(10)/FINTH(default 5)
-        @inbounds for sp in 1:MAXSP
-            i1 = isct[sp, 1]; i1 == 0 && continue
-            i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
-            for k in i1:i2
-                i = ind1[k]
-                t.dbh[i] >= 5f0 && continue
-                hstart = t.height[i] - t.ht_growth[i]
-                hstart < 0.01f0 && continue
-                t.ht_growth[i] < 0.001f0 && continue
-                aget = cs_htcalc_age(sp, si, t.height[i])            # HTCALC age/incr on CURRENT height
-                htgr = cs_htcalc_incr(sp, si, aget)
-                # BAL = (1−PCT/100)·BA (regent.f:450) with the BACKDATED PCT of the cratet.f:170 DENSE. Was a separate
-                # re-percentile that kept the IMC=9 (FIA HISTORY 8) dead at full dbh (dense.f:86 zeroes it): CS
-                # 1822394254290487 OH PCT 18.41 vs live 15.2 ⇒ HCOR −0.4744 vs −0.4723 ⇒ small-tree HTG −0.14% from cycle 1.
-                bal = (1f0 - _cs_bd_pct[i] / 100f0) * ba
-                gmod = cs_balmod(cb1[sp], cb2[sp], cb3[sp], bal, ba, t.dbh[i])
-                relht = avh > 0f0 ? min(t.height[i] / avh, 1f0) : 0f0
-                gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
-                htgr = max(htgr * gmod, 0.1f0)
-                edh = max(htgr, 0.1f0)
-                snp += t.tpa[i]                                   # SNP=SNP+P
-                snx += edh * t.tpa[i]
-                sny += t.ht_growth[i] * scale3 * t.tpa[i]
-                nh += 1
-            end
-            nh < 5 && continue
-            cornew = (sny / snp) / (snx / snp)                    # cs/regent.f:535-540 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
-            cornew <= 0f0 && (cornew = 1f-4)
-            (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+        site = s.plot.sp_site_index
+        # BAL = (1−PCT/100)·BA (regent.f:450) with the BACKDATED PCT of the cratet.f:170 DENSE. Was a separate
+        # re-percentile that kept the IMC=9 (FIA HISTORY 8) dead at full dbh (dense.f:86 zeroes it): CS
+        # 1822394254290487 OH PCT 18.41 vs live 15.2 ⇒ HCOR −0.4744 vs −0.4723 ⇒ small-tree HTG −0.14% from cycle 1.
+        let site = site, cb1 = cb1, cb2 = cb2, cb3 = cb3, pct = _cs_bd_pct, ba = ba, t = t
+            _eastern_regcal!(c, t, isct, ind1, scale3, avh,
+                sp -> cs_htcalc_htmax(sp, site[sp]),
+                (sp, h) -> cs_htcalc_incr(sp, site[sp], cs_htcalc_age(sp, site[sp], h)),
+                (sp, i) -> cs_balmod(cb1[sp], cb2[sp], cb3[sp], (1f0 - pct[i] / 100f0) * ba, ba, t.dbh[i]))
         end
     end
     # LS small-tree HCOR height calibration (ls/regent.f:419-560) — same structure as CS (D22) but the LS
@@ -1019,49 +966,13 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         mb4 = sd[:balmod_b4]; mc1 = sd[:balmod_c1]; mc2 = sd[:balmod_c2]; bamax1 = sd[:balmod_bamax1]
         ba = bd_ba_hcor; rmsqd = rmsqd_bd_hcor; avh = _cur_avh   # BACKDATED stand BA/QMD (ls/regent.f reads
         scale3 = s.control.growth_finth > 0f0 ? 10f0 / s.control.growth_finth : 2f0   # the backdated DENSE stand; REGYR(10)/FINTH(default 5)
-        # FVS regent.f:100 HTGR=0.0 (subroutine entry). The calibration loop's mode-9 HTCALC (regent.f:479) does
-        # NOT reset HTGR for an at/above-asymptote tree: htcalc.f:391 `IF(HTMAX-H.LE.1.) GO TO 900` returns
-        # WITHOUT setting the HTG1 output arg (label 900 = bare RETURN), so HTGR keeps the PREVIOUS calibration
-        # tree's post-line-495 value. This is an FVS uninitialized-carry bug — the *growth* loop guards it with an
-        # explicit `HTGR=0.10` (regent.f:208) but the *calibration* loop does not. It only bites species whose
-        # small trees (dbh<5) exceed the species asymptote — e.g. tamarack (sp071, HTMAX≈27.9ft@SI25) carries tall
-        # skinny dbh<5 records at H=28-34. A faithful drop-in must reproduce the stale carry (setting htgr=0 here
-        # inflated cornew 8.888 vs live 4.09 ⇒ 2-3× DG over-growth). The carry propagates across trees AND species
-        # (HTGR is never re-zeroed inside DO 100), and is updated for EVERY dbh<5,H>0.01 tree — including
-        # measured-HTG=0 trees (regent.f:503 skips them from SNX/SNY only AFTER HTGR is computed at 495/498).
-        htgr_carry = 0f0
-        @inbounds for sp in 1:MAXSP
-            i1 = isct[sp, 1]; i1 == 0 && continue
-            i2 = isct[sp, 2]; si = s.plot.sp_site_index[sp]
-            snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
-            for k in i1:i2
-                i = ind1[k]
-                t.dbh[i] >= 5f0 && continue                       # large trees excluded (regent.f:454, pre-HTCALC ⇒ no carry)
-                hstart = t.height[i] - t.ht_growth[i]            # start-of-period H for the filter (regent.f:453)
-                hstart < 0.01f0 && continue                       # (regent.f:454, pre-HTCALC ⇒ no carry update)
-                if ls_htcalc_htmax(sp, si) - t.height[i] <= 1f0  # htcalc.f:391 asymptote guard ⇒ HTCALC leaves HTGR stale
-                    htgr = htgr_carry                             # STALE carry (FVS bug), NOT 0
-                else
-                    aget = ls_htcalc_age(sp, si, t.height[i])    # HTCALC age/incr on the CURRENT height (regent.f:465)
-                    htgr = ls_htcalc_incr(sp, si, aget)
-                end
-                gmod = ls_balmod(sp, t.dbh[i], ba, rmsqd, check, mb1, mb2, mb3, mb4, mc1, mc2, bamax1)
-                relht = avh > 0f0 ? min(t.height[i] / avh, 1f0) : 0f0
-                gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
-                htgr = max(htgr * gmod, 0.1f0)                    # regent.f:495 (HTGR·GMOD) + 498 (floor 0.1)
-                htgr_carry = htgr                                 # FVS keeps HTGR for the next tree (the stale carry)
-                t.ht_growth[i] < 0.001f0 && continue              # no measured HTG (regent.f:503, AFTER HTGR ⇒ carry already set)
-                edh = htgr                                        # EDH = max(HTGR·RHCON,0.1) = htgr (regent.f:500-501)
-                snp += t.tpa[i]                                   # SNP=SNP+P
-                snx += edh * t.tpa[i]
-                sny += t.ht_growth[i] * scale3 * t.tpa[i]        # TERM = HTG·SCALE3
-                nh += 1
-            end
-            nh < 5 && continue                                    # NCALHT
-            cornew = (sny / snp) / (snx / snp)                    # ls/regent.f:537-542 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
-            cornew <= 0f0 && (cornew = 1f-4)
-            (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
-            c.htg_cor_init[sp] = flog(cornew)              # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+        site = s.plot.sp_site_index
+        let site = site, ba = ba, rmsqd = rmsqd, check = check, mb1 = mb1, mb2 = mb2, mb3 = mb3, mb4 = mb4, mc1 = mc1,
+            mc2 = mc2, bamax1 = bamax1, t = t
+            _eastern_regcal!(c, t, isct, ind1, scale3, avh,
+                sp -> ls_htcalc_htmax(sp, site[sp]),
+                (sp, h) -> ls_htcalc_incr(sp, site[sp], ls_htcalc_age(sp, site[sp], h)),
+                (sp, i) -> ls_balmod(sp, t.dbh[i], ba, rmsqd, check, mb1, mb2, mb3, mb4, mc1, mc2, bamax1))
         end
     end
     # CR small-tree REGENT height calibration (cr/regent.f REGCAL:445-606). EDH = POTHTG·PCTRED·VIGOR·RHCON
@@ -1660,3 +1571,51 @@ function triple_records!(s::StandState, stash)
     return s
 end
 
+
+"""
+    _eastern_regcal!(c, t, isct, ind1, scale3, avh, htmaxf, incrf, gmodf)
+
+The NE/CS/LS REGENT(.FALSE.,1) small-tree height calibration ({ne,cs,ls}/regent.f label 40, DO 100 / DO 60): for
+each species, every dbh<5 record whose start-of-period height is ≥0.01 gets HTGR = HTCALC's 10-yr increment on the
+CURRENT height × (BALMOD·RELHTA-tempered GMOD), floored at 0.1; records with a measured HTG ≥0.001 add EDH=HTGR·P
+and TERM=HTG·SCALE3·P to the sums, and a species with ≥NCALHT(5) of them gets HCOR_init = ln(ΣTERM/ΣEDH).
+
+HTGR is regent.f:100's local (HTGR=0.0 at entry) and is never reset in the loop. HTCALC (htcalc.f:389
+`IF(HTMAX-H.LE.1.) GO TO 900`) returns WITHOUT assigning its HTG1 output for a tree within 1 ft of the species
+asymptote, so such a tree reuses the PREVIOUS calibration record's post-floor HTGR — across species, and updated by
+every record that reaches the HTCALC call, including those later skipped for HTG<0.001 (regent.f's HTG test follows
+the HTGR computation). MEASURED FVScs_up 1910887002290487: record 14 (sp 91, H 33.0, HTMAX 33.83) reused record 4's
+(sp 35) 1.40976 ⇒ EDH 0.976, HCOR 0.2623 (scale 1.30); jl's fresh increment gave 0.304 ⇒ small-tree HTG +4% and a
+desynced REGENT RNG from cycle 1 (2075 SCuFt 2495 vs 2531). LS had this carry; NE zeroed it; CS evaluated the curve.
+"""
+function _eastern_regcal!(c, t, isct, ind1, scale3::Float32, avh::Float32, htmaxf::F1, incrf::F2,
+                          gmodf::F3) where {F1, F2, F3}
+    htgr_carry = 0f0                                          # regent.f:100 HTGR=0.0
+    @inbounds for sp in 1:MAXSP
+        i1 = isct[sp, 1]; i1 == 0 && continue                 # regent.f DO 100: I1.EQ.0 (LHTCAL default .TRUE.)
+        i2 = isct[sp, 2]
+        snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
+        for k in i1:i2
+            i = ind1[k]
+            t.dbh[i] >= 5f0 && continue                       # IF(DBH(I).GE.5.0.OR.H.LT.0.01) GO TO 60 — before HTCALC
+            t.height[i] - t.ht_growth[i] < 0.01f0 && continue  # H=HT−HTG (IHTG<2)
+            h = t.height[i]
+            htgr = htmaxf(sp) - h <= 1f0 ? htgr_carry : incrf(sp, h)   # htcalc.f:389 leaves HTGR stale
+            gmod = gmodf(sp, i)
+            relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
+            gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
+            htgr = max(htgr * gmod, 0.1f0)                    # HTGR=HTGR*GMOD; IF(HTGR.LT..1) HTGR=.1
+            htgr_carry = htgr
+            t.ht_growth[i] < 0.001f0 && continue              # IF(HTG(I).LT.0.001) GO TO 60 — after HTGR
+            p = t.tpa[i]                                      # EDH=MAX(HTGR·RHCON,0.1) = htgr (RHCON=1)
+            snp += p; snx += htgr * p; sny += t.ht_growth[i] * scale3 * p
+            nh += 1
+        end
+        nh < 5 && continue                                    # NCALHT
+        cornew = (sny / snp) / (snx / snp)                    # SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
+        cornew <= 0f0 && (cornew = 1f-4)
+        (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
+        c.htg_cor_init[sp] = flog(cornew)                     # HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+    end
+    return c
+end

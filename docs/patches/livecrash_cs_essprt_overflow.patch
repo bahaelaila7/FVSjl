@@ -1,0 +1,87 @@
+diff --git a/vstrp/essprt.f b/vstrp/essprt.f
+index f2ced2d..f7e6bca 100644
+--- a/vstrp/essprt.f
++++ b/vstrp/essprt.f
+@@ -24,6 +24,7 @@ C----------
+       CHARACTER VAR*2
+       INTEGER IAG,INDXAS,ISHAG,ISPC,NMSPRC
+       REAL ASTPAR,ASBAR,HTSPRT,PREM,RSHAG,SI,SPA,TREES,DSTMP
++      REAL SPRDEN,SPRARG
+ C----------
+ C  VARIANT AND SPECIES SPECIFIC RULES FOR DETERMINING TPA A SPROUT
+ C  RECORD WILL REPRESENT. ASPEN IS HANDLED SEPERATELY IN ENTRY ASSPTN
+@@ -213,8 +214,22 @@ C----------
+      &      (((DSTMP/0.8188)-0.23065) *2.54)))/(1. + EXP(6.4205 + 
+      &      (-0.1097 * (((DSTMP/0.8188)-0.23065) * 2.54)))))
+           CASE(57,58)
+-            PREM = PREM * (1. / (1. + EXP(-(-2.8058 + 
+-     &        22.6839 * (1./((DSTMP/0.7788)-0.4403)))))) 
++C  GUARD: THE RECIPROCAL PREDICTOR 1./((DSTMP/0.7788)-0.4403) IS
++C  SINGULAR AT DSTMP=0.3429 (1./0. TRAPS) AND JUST BELOW IT DRIVES
++C  THE LOGISTIC ARGUMENT PAST THE REAL*4 EXP RANGE (EXP OVERFLOW
++C  TRAPS). RETURN THE IEEE LIMITS: 1./0.=+INF => FACTOR 1 (PREM
++C  UNCHANGED); ARGUMENT > 88.72283 => EXP=+INF => FACTOR 0. FOR AN
++C  ARGUMENT < -87. THE FACTOR IS EXACTLY 1. (1.+EXP() ROUNDS TO 1.),
++C  SO EXP IS SKIPPED (NO UNDERFLOW). ALL OTHER DSTMP: ORIGINAL VALUE.
++            SPRDEN = (DSTMP/0.7788)-0.4403
++            IF(SPRDEN .NE. 0.)THEN
++              SPRARG = -(-2.8058 + 22.6839 * (1./SPRDEN))
++              IF(SPRARG .GT. 88.72283)THEN
++                PREM = 0.
++              ELSEIF(SPRARG .GE. -87.)THEN
++                PREM = PREM * (1. / (1. + EXP(SPRARG)))
++              ENDIF
++            ENDIF
+           CASE(63,70)
+             PREM = PREM * 0.40 
+           CASE(67)
+@@ -411,8 +426,22 @@ C----------
+      &      (1. + EXP(1.6134 + (-0.0184 * 
+      &      (((DSTMP/0.7788)-0.4403) * 2.54))))) 
+           CASE(58)
+-            PREM = PREM * (1. / (1. + EXP(-(-2.8058 + 
+-     &        22.6839 * (1./((DSTMP/0.7788)-0.4403)))))) 
++C  GUARD: THE RECIPROCAL PREDICTOR 1./((DSTMP/0.7788)-0.4403) IS
++C  SINGULAR AT DSTMP=0.3429 (1./0. TRAPS) AND JUST BELOW IT DRIVES
++C  THE LOGISTIC ARGUMENT PAST THE REAL*4 EXP RANGE (EXP OVERFLOW
++C  TRAPS). RETURN THE IEEE LIMITS: 1./0.=+INF => FACTOR 1 (PREM
++C  UNCHANGED); ARGUMENT > 88.72283 => EXP=+INF => FACTOR 0. FOR AN
++C  ARGUMENT < -87. THE FACTOR IS EXACTLY 1. (1.+EXP() ROUNDS TO 1.),
++C  SO EXP IS SKIPPED (NO UNDERFLOW). ALL OTHER DSTMP: ORIGINAL VALUE.
++            SPRDEN = (DSTMP/0.7788)-0.4403
++            IF(SPRDEN .NE. 0.)THEN
++              SPRARG = -(-2.8058 + 22.6839 * (1./SPRDEN))
++              IF(SPRARG .GT. 88.72283)THEN
++                PREM = 0.
++              ELSEIF(SPRARG .GE. -87.)THEN
++                PREM = PREM * (1. / (1. + EXP(SPRARG)))
++              ENDIF
++            ENDIF
+           CASE(59,60,61,67,70)
+             PREM = PREM * ((57.3-0.0032 * DSTMP**3)/100.)
+           CASE(64,66)
+@@ -575,8 +604,22 @@ C----------
+           CASE(77)
+             IF(ISEFOR.EQ.809 .OR. ISEFOR.EQ.810 .OR. ISEFOR.EQ.905 .OR.
+      &      ISEFOR.EQ.908)THEN
+-              PREM = PREM * (1. / (1. + EXP(-(-2.8058 + 
+-     &        22.6839 * (1./((DSTMP/0.7788)-0.4403))))))
++C  GUARD: THE RECIPROCAL PREDICTOR 1./((DSTMP/0.7788)-0.4403) IS
++C  SINGULAR AT DSTMP=0.3429 (1./0. TRAPS) AND JUST BELOW IT DRIVES
++C  THE LOGISTIC ARGUMENT PAST THE REAL*4 EXP RANGE (EXP OVERFLOW
++C  TRAPS). RETURN THE IEEE LIMITS: 1./0.=+INF => FACTOR 1 (PREM
++C  UNCHANGED); ARGUMENT > 88.72283 => EXP=+INF => FACTOR 0. FOR AN
++C  ARGUMENT < -87. THE FACTOR IS EXACTLY 1. (1.+EXP() ROUNDS TO 1.),
++C  SO EXP IS SKIPPED (NO UNDERFLOW). ALL OTHER DSTMP: ORIGINAL VALUE.
++              SPRDEN = (DSTMP/0.7788)-0.4403
++              IF(SPRDEN .NE. 0.)THEN
++                SPRARG = -(-2.8058 + 22.6839 * (1./SPRDEN))
++                IF(SPRARG .GT. 88.72283)THEN
++                  PREM = 0.
++                ELSEIF(SPRARG .GE. -87.)THEN
++                  PREM = PREM * (1. / (1. + EXP(SPRARG)))
++                ENDIF
++              ENDIF
+             ELSE
+               PREM = PREM * 1./(1. + EXP(-(2.7386 + (-0.1076 * DSTMP))))
+             ENDIF   

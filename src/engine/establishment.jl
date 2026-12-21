@@ -971,8 +971,12 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 use_ps && push!(pl_plot, Int32((nn - 1) * idup + rep))
                 t.iestat[n]      = Int32(0)  # estab.f:1438 PLANT/NATURAL records: IESTAT=0 (slot may be reused)
                 t.zrand[n]       = -999f0    # estab.f:1424 ZRAND(ITRN)=-999.
-                if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai
+                if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                   s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
                     # estb/estab.f:1427-1439: DG=HTG=0, OLDPCT=OLDRN=0, WK1=WK2=0, MISPUTZ(ITRN,0) — clear a reused slot.
+                    # {sn,cs,ls,ne}/estab.f:644-660 the same. MEASURED FVSsn_up 212263919010854 PLANT 2016: the 52 planted
+                    # records reuse slots 565-616 that COMCUP freed; live DGSCOR enters cycle 4 with OLDRN 0 (2280 draws),
+                    # jl with the stale slot OLDRN (0.7303…) ⇒ 2301 draws ⇒ every later DG desynced (2031 TPA 1450 vs 1335).
                     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
                     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
                     t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
@@ -1149,14 +1153,14 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             ebau_e = s.scratch.ne_ebau
             b3_e = sd[:dg_b3]; avh_e = ov_avh_pre                # post-growth overstory AVH (as CS/LS), not the stale plot.*
             # REGENT LESTB period: FNT = FINT−5 (regent.f:118-124; LSKIPH ⇒ no ht growth when FINT≤5).
-            scale_e = per > 5 ? Float32(per - 5) / NE_REGENT_REGYR : 0f0   # CON=HGADJ=XRHGRO=1
+            scale_e = per > 5 ? Float32(per - 5) / NE_REGENT_REGYR : 0f0   # FNT/REGYR
             rdiam_e = sd[:regent_min_diam]
             rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
         elseif cs_estab
             cb1_e = sd[:balmod_b1]; cb2_e = sd[:balmod_b2]; cb3_e = sd[:balmod_b3]
             avh_e = ov_avh_pre                             # POST-growth overstory (pre-seedling snapshot above) —
             ba_e = ov_ba_pre                               # NOT the stale plot.* (regent.f end-of-cycle regen timing)
-            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10 (CON=HGADJ=XRHGRO=1)
+            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
             rdiam_e = sd[:htdbh_db]                         # DIAM floor (= cs/regent.f DIAM == htdbh_db)
             rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
         elseif ls_estab
@@ -1169,7 +1173,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # snapshot as CS, not the stale cycle-start plot.*): MEASURED live FVSls 301218549489998 plant 2024 RN:
             # REGENT(LESTB) BA=131.574 (jl plot.basal_area 62.375 ⇒ GMOD 0.639 vs 0.505 ⇒ planted HT 12.59 vs 11.30).
             avh_e = ov_avh_pre; ba_e = ov_ba_pre; rmsqd_e = rmsqd_pre  # pre-establishment RMSQD (DENSE)
-            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10 (CON=HGADJ=XRHGRO=1)
+            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
             rdiam_e = sd[:htdbh_db]
             rnd_e = s.control.dg_stddev_bound >= 1f0
         end
@@ -1228,15 +1232,16 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     htmax_e = ne_estab ? ne_htcalc_htmax(sp, si) : cs_estab ? cs_htcalc_htmax(sp, si) : ls_htcalc_htmax(sp, si)
                     if htmax_e - h <= 1f0                      # HTMAX−H ≤ 1 ⇒ HTGR=0.1
                         htgr = 0.1f0
-                    elseif ne_estab
-                        # regent.f:224 HTGR = HTCALC·CON·SCALE·HGADJ·XRHGRO, CON = exp(htg_cor_small) (= RHCON·exp(HCOR))
-                        htgr = ne_htcalc_incr(sp, si, ne_htcalc_age(sp, si, h)) *
-                               fexp(s.calib.htg_cor_small[sp]) * scale_e * xrhgro
-                    elseif cs_estab
-                        htgr = cs_htcalc_incr(sp, si, cs_htcalc_age(sp, si, h)) * scale_e * xrhgro
                     else
-                        htgr = ls_htcalc_incr(sp, si, ls_htcalc_age(sp, si, h)) *
-                               fexp(s.calib.htg_cor_small[sp]) * scale_e * xrhgro
+                        # {ne,cs,ls}/regent.f:224-225 HTGR = HTCALC·CON·SCALE·HGADJ·XRHGRO (HGADJ ≡ 1), CON = RHCON·EXP(HCOR)
+                        # (regent.f:147, the same CON as the cycle REGENT). CS used to drop CON — MEASURED FVScs_up 66696633010661
+                        # PLANT 2012 SP: REGENT(LESTB) HTCALC 22.2402·0.5 ⇒ 12.2875 before GMOD (CON 1.105, HCOR 0.0998) vs jl 11.12.
+                        rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
+                        con = rhcon * fexp(s.calib.htg_cor_small[sp])
+                        incr = ne_estab ? ne_htcalc_incr(sp, si, ne_htcalc_age(sp, si, h)) :
+                               cs_estab ? cs_htcalc_incr(sp, si, cs_htcalc_age(sp, si, h)) :
+                                          ls_htcalc_incr(sp, si, ls_htcalc_age(sp, si, h))
+                        htgr = incr * con * scale_e * xrhgro
                     end
                     gmod = if ne_estab
                         ne_balmod(b3_e[sp], ebau_e, t.dbh[i])
