@@ -139,7 +139,8 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
     # order — and dubs the cycle-0 DEAD records afterwards in their own DO 79 with DUBSCR at every size (below).
     # They were folded into this loop (storage order, and d≥3 dead through the large-tree model).
     @inbounds for i in species_major_order(s)
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)

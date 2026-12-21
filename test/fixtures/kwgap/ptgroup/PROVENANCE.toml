@@ -1,5 +1,8 @@
 # PTGROUP (initre.f option 142, :14200-14300): named inventory point groups. The definitions must be consumed (pre-port
-# jl read the point records as keywords ⇒ FVS01 rows). Using a group in SETPTHIN is the thin-species branch's scope.
+# jl read the point records as keywords ⇒ FVS01 rows). SETPTHIN/THINPT (initre.f option 128 + cuts.f:490-528, 947-981,
+# 1002-1007, 1350): field 2 a group name (PTGDECD, parse-time ITHNPN) or −group; blank = ITHNPN (grinit −1 ⇒ group 1);
+# 0 = every point (LPTALL); ITHNPN/ITHNPA carry over to later cycles (a THINPT with no SETPTHIN that cycle thins the
+# whole stand with JPNUM 0); attribute 5 = Lu Curtis RD (RDCLS, the TSUMD2/TCLKNT CUT form + ±0.2 search).
 fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
 generated = "2026-12-20"
 command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
@@ -8,3 +11,11 @@ oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a22
 
 [cases]
 sn_ptgdefs = "SN s12 stand: PTGROUP grp1 '101 103 abc 0 &' / '105 103 107' and an unnamed group '102 104'"
+sn_ptg_repro     = "SN s12: SETPTHIN GRP1 BA (group name) + THINPT; SETPTHIN -2 TPA later"
+sn_ptg_neg       = "SN s12: SETPTHIN -2 (group 2 = PTGROUP02: 102 104), attribute 2 BA, THINPT 40"
+sn_ptg_grp_attr1 = "SN s12: SETPTHIN PTGROUP02 attribute 1 TPA, THINPT 150"
+sn_ptg_blank2    = "SN s12: SETPTHIN blank point ⇒ ITHNPN −1 ⇒ group 1, attribute 2 BA"
+sn_ptg_carry     = "SN s12: SETPTHIN point 103 BA in 1995; a 2005 THINPT with no SETPTHIN (carried ITHNPA, JPNUM 0)"
+sn_ptg_carry0    = "SN s12: SETPTHIN 0 (all points) TPA in 1995; a 2005 THINPT carried over"
+sn_ptg_attr5     = "SN s12: attribute 5 (Curtis RD) on point 103 (1995) and all points (2005)"
+sn_ptg_attr5g    = "SN s12: attribute 5 on group GRP1, below-DBH direction"

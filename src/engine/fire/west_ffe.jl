@@ -72,11 +72,11 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
     if eq === nothing                                          # BLM forests: NVEL BLMVOL (Behre taper)
         if op
             topd = c.sp_top_diam[1] > 0f0 ? c.sp_top_diam[1] : 5.0f0
-            tcf = op_tree_cuft(sp, d, h; topd = topd, topbark = bark)
-            v4, _ = op_tree_mvol(sp, d, h; topd = topd, topbark = bark)
+            tcf = op_tree_cuft(sp, d, h; topd = topd, topbark = bark, ifor = Int(s.plot.forest_idx))
+            v4, _ = op_tree_mvol(sp, d, h; topd = topd, topbark = bark, ifor = Int(s.plot.forest_idx))
         else
-            tcf = oc_tree_cuft(sp, d, h)
-            v4, _ = oc_tree_mvol(sp, d, h)
+            tcf = oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))
+            v4, _ = oc_tree_mvol(sp, d, h; ifor = Int(s.plot.forest_idx))
         end
     else                                                       # R6 national forests: NATCRS on the R6_EQN VEQNNC
         ifor = Int(s.plot.forest_idx)

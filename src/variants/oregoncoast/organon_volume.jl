@@ -26,8 +26,35 @@ const OC_FORMCL_BLM711 = Float32[
     70.,74.,70.,76.,70.,80.,80.,80.,80.,80.,80.,80.,80.,84.,80.,88.,81.,83.,83.,84.,
     83.,84.,80.,72.,72.,75.,76.,84.,70.,75.]
 
-"oc/formcl.f FORMCL (IFOR=9 Medford): per-species BLM711 form class, INT-truncated."
-@inline oc_formcl(sp::Int) = trunc(Int, OC_FORMCL_BLM711[sp])
+# OC VEQNNC on the Region-5 forests (oc/sitset.f VOLEQDEF IREGN=5 → voleqdef.f R5_EQN, forest-independent): CA's R5
+# table except GF (FIA 017, OC's species 4, where CA has WF 015) — MEASURED live FVSoc_up FVS_InvReference, KODFOR 505.
+const OC_R5_VOL_EQ = String[
+    "500WO2W081", "500WO2W081", "500WO2W081", "I15FW2W017", "500WO2W020", "500WO2W020", "500WO2W202", "500WO2W015",
+    "500WO2W015", "500WO2W108", "500WO2W108", "500WO2W108", "500WO2W108", "500WO2W108", "500WO2W116", "500WO2W117",
+    "500WO2W117", "500WO2W122", "500WO2W108", "500WO2W108", "500DVEW060", "500WO2W015", "500DVEW212", "500WO2W108",
+    "500WO2W108", "500DVEW801", "500DVEW805", "500DVEW807", "500DVEW811", "500DVEW815", "500DVEW818", "500DVEW821",
+    "500DVEW839", "500DVEW312", "500DVEW807", "500DVEW351", "500DVEW361", "500DVEW431", "500DVEW807", "500DVEW807",
+    "500DVEW818", "500DVEW631", "500DVEW818", "500DVEW818", "500DVEW818", "500DVEW807", "500DVEW807", "500DVEW981",
+    "500DVEW801", "500WO2W211"]
+
+# oc/formcl.f BLM710 (Roseburg) / BLM712 (Coos Bay) per-species form class.
+const OC_FORMCL_BLM710 = Float32[
+    73.,86.,80.,87.,76.,76.,89.,91.,76.,80.,80.,80.,80.,80.,80.,91.,80.,88.,80.,80.,
+    76.,76.,76.,76.,76.,80.,80.,80.,80.,80.,80.,80.,80.,84.,80.,88.,81.,83.,83.,84.,
+    83.,84.,80.,76.,76.,75.,76.,84.,76.,75.]
+const OC_FORMCL_BLM712 = Float32[
+    70.,78.,78.,91.,75.,75.,87.,92.,72.,80.,80.,80.,80.,80.,75.,91.,80.,88.,80.,80.,
+    60.,76.,75.,70.,74.,80.,80.,80.,80.,80.,80.,80.,80.,84.,80.,91.,86.,86.,83.,84.,
+    83.,86.,80.,75.,74.,75.,70.,86.,74.,75.]
+
+"""oc/formcl.f FORMCL for the BLM forests (IFOR 8 = 710 Roseburg, 9 = 711 Medford, 10 = 712 Coos Bay), INT-truncated;
+any other forest index takes the Medford table (the BLM kernel is only reached for 7xx)."""
+@inline oc_formcl(sp::Int, ifor::Int = 9) =
+    trunc(Int, (ifor == 8 ? OC_FORMCL_BLM710 : ifor == 10 ? OC_FORMCL_BLM712 : OC_FORMCL_BLM711)[sp])
+
+"""VEQNNC of OC species `sp` on BLM forest index `ifor`: voleqdef.f R7_EQN — DF (FIA 202) is B02BEHW202 on Coos Bay (FORNUM
+12, voleqdef.f R7_EQN DONE=42), B01BEHW202 elsewhere; every other species keys on FIA alone (OC_VOLEQ)."""
+@inline oc_blm_voleq(sp::Int, ifor::Int = 9) = (sp == 7 && ifor == 10) ? "B02BEHW202" : OC_VOLEQ[sp]
 
 """
     oc_tree_cuft(sp, dbh, ht) -> total cubic feet
@@ -35,10 +62,10 @@ const OC_FORMCL_BLM711 = Float32[
 blmvol.f BLMVOL total-cubic driver for OC. Small trees (total ht ≤ 17.8 or SMD_17 < MTOPP) use the
 closed form `0.00272708·DBHIB²·TTH`; larger trees use `BLMTCUB` (Behre-taper Smalian). TTH = HT+1.5.
 """
-function oc_tree_cuft(sp::Int, dbh::Float32, ht::Float32)
+function oc_tree_cuft(sp::Int, dbh::Float32, ht::Float32; ifor::Int = 9)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
     # fvsvol MTOPP = TOPD(=4.5, sitset.f:244 IFOR 6-10) — no longer ×BARK (FVS abe179c7)
-    return blm_vol(OC_VOLEQ[sp], 4.5f0, ht, dbh, oc_formcl(sp))[1]
+    return blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor))[1]
 end
 
 """
@@ -49,10 +76,10 @@ Shares one 16-ft bucking (BLMMLEN→NUMLOG→SEGMNT→BLMGDIB) between the two p
 and board-foot VOLINIT calls use the same MTOPP=4.5 (no ×BARK since FVS abe179c7), D17, STUMP=1 here. The fvsvol DBHMIN/BFMIND
 gates are applied by the caller. Small trees / merch length < 8 ft ⇒ (0,0).
 """
-function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing)
+function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing, ifor::Int = 9)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
-    _, v2, v4 = blm_vol(OC_VOLEQ[sp], 4.5f0, ht, dbh, oc_formcl(sp); bfpflg = true,
+    _, v2, v4 = blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor); bfpflg = true,
                         ht_out = ht_out)   # HT1PRD (blmvol.f:427), the same for the cubic and board calls
     return (v4, v2)
 end
@@ -87,10 +114,13 @@ function compute_volumes_oc!(s::StandState)
             tkill = h >= 4.5f0 && t.trunc[i] > 0
             htap = tkill ? Float32(t.norm_ht[i]) / 100f0 : h   # vols.f:165 H=NORMHT(I)/100.0
             eq = r6_voleq_oc_op(s, sp)
+            kodfor = Int(s.plot.user_forest_code)
+            500 <= kodfor < 600 && (eq = OC_R5_VOL_EQ[sp])   # R5 forests (505…518): VOLEQDEF IREGN=5 → R5_EQN
             if eq === nothing
                 # BLM forests (710/711/712 …): the NVEL BLMVOL Behre-taper path (VEQNNC B0xBEHW…).
-                tcf = oc_tree_cuft(sp, d, htap)
-                v4, v2 = oc_tree_mvol(sp, d, htap; ht_out = ht1)
+                bifor = Int(s.plot.forest_idx)
+                tcf = oc_tree_cuft(sp, d, htap; ifor = bifor)
+                v4, v2 = oc_tree_mvol(sp, d, htap; ht_out = ht1, ifor = bifor)
                 d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = ht1[])
                 d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = ht1[])
             else
@@ -101,7 +131,13 @@ function compute_volumes_oc!(s::StandState)
                 bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : oc_bratio(sp, d)
                 htb = zeros(Float32, 2)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
-                if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
+                if se[1] == '5'                         # R5_EQN WO2W/DVE (NVEL R5 kernels, as compute_volumes_ca!)
+                    tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb)
+                elseif mdl == "FW2" && 500 <= kodfor < 600   # R5 GF I15FW2W017: mrules.f REGN 5 — COR='Y', OPT=22
+                    v = cr_fw2_vol(eq, d, htap; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp],
+                                   stump = 1f0, iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = htb)
+                    tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
+                elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
                     tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, bark; ht2td = htb)
                 elseif mdl == "FW2"
                     v = cr_fw2_vol(eq, d, htap; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,

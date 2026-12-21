@@ -211,6 +211,11 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
             lastrec > 0 && break
         end
     end
+    # tt/morts.f:382 `IF(T .GT. 35000.) T=35000.` — after DR0/DR10 (true T) and BELOW label 10 (:272), so the first
+    # pass's PP projection (:273-293) reads the true T while TN10/RN/SUMTRE (and every later pass) read the capped T
+    # (FIA TT 750162680290487: T 36525 → 35000, TOKILL 7712.887 not 9237.887).
+    tt_raw = tt
+    tt > 35000f0 && (tt = 35000f0)
     for ipass in 1:10
         tmd10 = const_ * fpow(d10, -1.605f0); tmd10 > 35000f0 && (tmd10 = 35000f0)
         t85d10 = tmd10 * pmsdiu; t55d10 = tmd10 * pmsdil
@@ -230,10 +235,11 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
         rn = 1f0 - fpow(1f0 - (tt - tn10) / tt, 1f0 / fint)
         tem = t55d10     # SDI-in-effect gate (tt/morts.f:633-635): min(CONST·D10^-1.605,35000)·PMSDIL (capped) #140
         # PP CI-variant stand projection (tt/morts.f 273-293): BA forward 10y; RZ = annual TPA-mort rate.
-        deltba = 0.005454154f0 * d10 * d10 * tt - ba
+        tpp = ipass == 1 ? tt_raw : tt                    # PP block sits above the :382 cap on the first pass
+        deltba = 0.005454154f0 * d10 * d10 * tpp - ba
         ba10 = bamax > 0f0 ? ba + ((bamax - ba) / bamax) * deltba : ba
         tb = ba10 / (0.005454154f0 * d10 * d10)
-        ttb = (tt - tb) / tt; ttb > 0.9999f0 && (ttb = 0.9999f0)
+        ttb = (tpp - tb) / tpp; ttb > 0.9999f0 && (ttb = 0.9999f0)
         rz = 1f0 - fpow(1f0 - ttb, 0.1f0)
         fill!(killed, 0f0)
         lastrip = NaN32                                   # RIP of the last record the DO 50/DO 40 loop processes
