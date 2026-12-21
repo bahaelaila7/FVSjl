@@ -40,6 +40,9 @@ const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 # call ⇒ FFE SIGSEGV) — build_tiered.sh in each dir; ORACLE_SOURCE_AUDIT §8. Byte-identical off the crash paths.
 # 2026-12-20: default oracle set = upstream-1220 (FVS 5fa2d247 + NVEL 3d9780d, /workspace/.fvsup/oracles/FVS<v>_up, built by
 # /workspace/.fvsup/tools/build_up.sh; ALL_READY lists sha256). FIA_ORACLE_SET=old restores the pre-2026-12 binaries below.
+# 2026-12-22: FVS<v>_up are now the STRICT-upstream builds (FVS 5fa2d247 + fvs-01..15, NVEL 3d9780de + nvel-01..03,
+# upstream makefile flags; /workspace/.fvsup/tmp/strict, patches + reports in /workspace/upstream_reports). They include
+# the CS/LS essprt + varmrt live-crash guards, so no per-variant patched override is needed. Previous: FVS<v>_up.pre_strict.
 _oracle_bin(v) = get(ENV, "FIA_ORACLE_SET", "up") == "up" && isfile("/workspace/.fvsup/oracles/FVS$(lowercase(v))_up") ?
     "/workspace/.fvsup/oracles/FVS$(lowercase(v))_up" : _oracle_bin_old(v)
 _oracle_bin_old(v) = let w = "/workspace/." * lowercase(v) * "work"
