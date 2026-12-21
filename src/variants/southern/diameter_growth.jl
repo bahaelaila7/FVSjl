@@ -1174,6 +1174,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     _em_dg = s.variant isa EasternMontana   # EM GA/CW/BA/PW/NC/OH DGSCOR-draw cap (em/dgdriv.f:229-238, from CR)
     _ie_dg = s.variant isa InlandEmpire     # IE CO/OH (19/22) DGSCOR-draw cap (ie/dgdriv.f:230-234, from CR)
     _ut_dg = s.variant isa Utah             # UT CR-surrogates GB/NC/FC/BE (17:19,22) cap (ut/dgdriv.f:245-248,282-321)
+    _ci_dg = s.variant isa CentralIdaho     # CI CW/OH (17,19) cap (ci/dgdriv.f:256-262, tripling :289-321 re-test DG(I))
     _tt_dg = s.variant isa Teton   # TT bark = tt_bratio (PP sp10 IMAP=4 power model); DDS→DG dib must match
     _bc_dg = s.variant isa BritishColumbia   # BC bark = bc_bratio (constant; calib.bark_a/b=0 ⇒ 0.80 floor otherwise)
     _bm_dg = s.variant isa BlueMountains     # ★#140: BM bark = bm_bratio (POWER); the linear fallback here gave
@@ -1422,7 +1423,10 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
             # UT (ut/dgdriv.f:245-248 / 282-321) caps its CR-surrogates (17:19,22); in the tripling branch the 2nd/3rd
             # SELECT blocks re-test and re-assign DG(I) — the already-MISDGF'd central — never DG(ITRIPU/ITRIPL), so UT
             # copies are uncapped (FIA UT 2811175010690 cyc3 NC D29.85: live DG 3.2422 = WKI 2.4377·1.33, jl 3.3409).
-            utcap = _ut_dg && ((17 <= sp <= 19) || sp == 22)
+            # CI (ci/dgdriv.f:256-262, 289-321; "FROM CR VIA IE") is UT's structure for CW/OH (17,19): central capped, the
+            # tripling branch's 2nd/3rd SELECT re-test DG(I) ⇒ copies uncapped (FIA CI 387673234489998 cyc3 CW D4.34: live
+            # DG 0.6145 = the cap, jl 0.6224 uncapped).
+            utcap = (_ut_dg && ((17 <= sp <= 19) || sp == 22)) || (_ci_dg && (sp == 17 || sp == 19))
             crv = _cr_dg || (_em_dg && (sp == 11 || (13 <= sp <= 16) || sp == 19)) ||
                   (_ie_dg && (sp == 19 || sp == 22)) || utcap
             wkicr = crv ? (sqrt(d_ib * d_ib + dds5) - d_ib) : 0f0

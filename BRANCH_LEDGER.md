@@ -350,7 +350,9 @@ Done on master `b9365a10`:
 | `integ-1221f` | (this merge) | west-resid-1221 | merged to master — delete |
 | `east-resid-1221`, `cs-essprt-crash` | 870b4e3c, 0b6c02b8 | SN/CS/LS sweep residue; CS essprt.f EXP-overflow crash patch + fixture | merged via integ-1221g — delete |
 | `integ-1221g` | (this merge) | the two above | merged to master — delete |
-| `west-resid2-1221` | (in progress) | CI/IE/SO/WS/BM residue (base c4c3c8ff) | subagent working — KEEP |
+| `cs-varmrt-crash`, `west-resid2-1221` | f0068bb3, 9f7ff9bd | varmrt IFIX-overflow crash guard; CI/IE/SO/WS/BM residue | merged via integ-1221h — delete |
+| `integ-1221h` | (this merge) | the two above | merged to master — delete |
+| `east-resid3-1221`, `west-resid3-1221` | (in progress) | eastern / western sweep residue round 3 | subagents working — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

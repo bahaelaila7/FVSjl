@@ -205,7 +205,7 @@ function ie_r1kemp_vol(ispec::Int, d::Float32, h::Float32, islive::Bool)
         if d < 5f0
             (cb[9]*d2h100 + cb[10]) * cb[11]
         elseif d <= 9.5f0
-            d2h100 * (cb[1]*d + cb[2]*d*d + cb[3]*d*d*d + cb[4])
+            d2h100 * (cb[1]*d + cb[2]*(d*d) + cb[3]*fpowi(d, 3) + cb[4])   # r1kemp.f:363 DBHOB**3 = __powisf2 (x·x)·x order
         elseif d <= 20.5f0
             cb[5]*d2h100 + cb[6]
         else
@@ -263,6 +263,7 @@ function ie_dve_vol(eq::AbstractString, d::Float32, h::Float32, islive::Bool)
             vol[1] = tc; vol[4] = gc; vol[2] = bd
         end
     end
+    vol[2] = _dvest_anint(vol[2])                        # dvest.f:142 VOL(2) = ANINT(VOL(2)) after every DVE routine
     return vol
 end
 

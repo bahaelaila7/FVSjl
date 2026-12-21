@@ -392,14 +392,23 @@ end
 ws/htgf.f:921-956 (CASE DEFAULT, LTRIP): each tripled copy's large-tree HTG is the central's scaled TEMHTG
 (pre-SIZCAP) times the copy's spread DG over the central's, HTG(ITFN)=TEMHTG·DG(ITFN)/DGI (DGI=MAX(DG(I),0.01)),
 then re-capped at label 131 by HTMAX from the COPY's DG (EXP(MXHTG1+MXHTG2/(DBH+DG(ITFN)+1))+4.5, oaks squared;
-floor 0.1) and SIZCAP. height_growth! only grew the central (copy_tree! handed both copies its HTG). The other
-WS branches (GB, MC, CA-surrogate) give the copies TEMHTG = the central's value and are left to copy_tree!.
+floor 0.1) and SIZCAP. height_growth! only grew the central (copy_tree! handed both copies its HTG). GB and the
+CA-surrogate branches give the copies TEMHTG = the central's value and are left to copy_tree!. MC (CASE(41),
+htgf.f:503-626) falls from label 161 to END SELECT without touching HTG(ITFN)/HTG(ITFN+1): the copies (and REGENT's
+blend for D in [XMIN,XMAX)) read the slot's stale HTG — `t.stale_htg`, 0 for a slot never used (FIA WS 7689598010901
+2016: every large MC copy HtG 0 live vs the central's 0.55-1.12 in jl).
 Deterministic (no draws). Runs after height_growth!, before small_tree_growth! (HTGF → REGENT).
 """
 function ws_triple_htg!(s::StandState, stash)
     (stash === nothing || isempty(stash.dgU)) && return s
     t, ctl = s.trees, s.control
-    @inbounds for i in 1:stash.nlive
+    nl = stash.nlive
+    @inbounds for i in 1:nl
+        if Int(t.species[i]) == 41
+            stash.htgU[i] = t.stale_htg[nl + 2i - 1]; stash.htgL[i] = t.stale_htg[nl + 2i]
+            stash.htg_copy[i] = true
+            continue
+        end
         tem = t.temhtg[i]; tem < 0f0 && continue
         isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         dgi = t.diam_growth[i]; dgi < 0.01f0 && (dgi = 0.01f0)

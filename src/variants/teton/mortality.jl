@@ -66,7 +66,9 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
             adjust = temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
-                npass -= max(minstp, trunc(Int, (temsum - temkil) / pass1)); iswtch = 1
+                st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)   # ttmrt.f:192, patched (0 ⇒ GO TO 110)
+                st == 0 && break
+                npass -= st; iswtch = 1
                 npass <= 0 && break
             elseif adjust > 1.2f0
                 iswtch == 1 && break

@@ -241,7 +241,7 @@ sub-model. jl had only a UTVAR-woodland block (PM/UJ/RM/BI/MC, with POTHTG pinne
 aspen block (ZRAND=0, no draws); the TTVAR conifers (1-3,5,7-9,17), CIVAR PP (10) and UTVAR 15/18 were never
 calibrated, and the calibration SMHTGF ZRAND draws were missing from the main stream. Per species with >= NCALHT(5)
 sub-5" records carrying a measured HTG, CORNEW = Σ(HTG·SCALE3·P)/Σ(EDH·P), HCOR = ln(CORNEW) trapped to [0.0821,12.1825]:
-- TTVAR (1:3,5:9,17): tt/smhtgf.f over NPER subcycles around the persistent ZRAND (t.tree_random; drawn on the main
+- TTVAR (1:3,5:9,17): tt/smhtgf.f over NPER subcycles around the persistent ZRAND (t.zrand; drawn on the main
   stream when unset), floored at 0.1 (ZRAND reset); aspen (6) its Sheppard form on the CURRENT HT (FINDAG) ×0.75, then
   RSIMOD; EDH = (HK−H)·RHCON.
 - CIVAR (10): 2.764559 − 0.009643·BA + 0.025303·RCR², with FVS's second in-loop H backdate (and drop at H<0.01), ×RHCON.
@@ -333,11 +333,11 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                     (saved_dbh[i] >= 5f0 || h < 0.01f0) && (dropped = true; break)
                     edh = 2.764559f0 - 0.009643f0 * temba + 0.025303f0 * rcr * rcr
                 elseif ttvar                                       # tt/smhtgf.f
-                    zr = t.tree_random[i]
-                    if zr == -999f0 || zr == 0f0
+                    zr = t.zrand[i]
+                    if zr == -999f0
                         z = 0f0
                         while true; z = bachlo(s.rng, 0f0, 1f0); (-2f0 <= z <= 2f0) && break; end
-                        t.tree_random[i] = z
+                        t.zrand[i] = z
                     end
                     if saved_dbh[i] <= 0f0
                         edh = 0f0                                  # D<=0 ⇒ 0, bypassing the 0.1 floor
@@ -345,11 +345,11 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                         if sp == 6                                 # CASE(6): FINDAG age from the CURRENT HT(I)
                             sitage = fpow(t.height[i] * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0)
                             htgr = (26.9825f0 * fpow(sitage + 5f0, 1.1752f0) - 26.9825f0 * fpow(sitage, 1.1752f0)) / (2.54f0 * 12f0)
-                            edh = (htgr + t.tree_random[i] * 0.1f0) * 0.75f0
+                            edh = (htgr + t.zrand[i] * 0.1f0) * 0.75f0
                         else
-                            edh = _tt_smhtgf(sp, h, cr, tpccf, t.tree_random[i], si6)
+                            edh = _tt_smhtgf(sp, h, cr, tpccf, t.zrand[i], si6)
                         end
-                        edh <= 0.1f0 && (edh = 0.1f0; t.tree_random[i] = -999f0)
+                        edh <= 0.1f0 && (edh = 0.1f0; t.zrand[i] = -999f0)
                         sp == 6 && (edh *= rs6)
                     end
                     hk += edh
@@ -427,8 +427,8 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
     # to -999 fires only at projection start / new tree / when a cycle's growth floored to 0.1 ft).
     # jl formerly re-drew a FRESH local zrand every cycle (and a distinct one per tripled record),
     # so the persisted-negative-draw stands over-grew and the shared-triple spread was lost — the
-    # dominant TT seedling over-growth (CCF worst-col). Persist in t.tree_random (ZRAND), which the
-    # tripling copy list already inherits to sub-records. Inventory default 0 ⇒ first-cycle draw.
+    # dominant TT seedling over-growth (CCF worst-col). Persist in t.zrand (ZRAND), which the
+    # tripling copy list already inherits to sub-records. Inventory default −999 ⇒ first-cycle draw.
     # ★#158 ZRAND draw ORDER: FVS draws ZRAND inside SMHTGF, called from REGENT's SPECIES-MAJOR subcycle loop
     # (`DO 17 J; DO 16 ISPC=1,MAXSP; DO 15 I3=I1,I2; I=IND1(I3); CALL SMHTGF`) — the first-draw of each tree
     # happens at J=1 in species order (sp6 AS before sp7 LP, etc.). jl drew in raw tree-index order ⇒ on a
@@ -533,21 +533,21 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 pt = Int(t.plot_id[i]); pccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 100f0
                 tpccf = pccf * ppccf; tpccf > 300f0 && (tpccf = 300f0); tpccf < 25f0 && (tpccf = 25f0)   # PPCCF-adjusted; smhtgf clamps [25,300]
                 esp = _tt_rg_esp(sp)
-                # ★#158 ZRAND (tt/smhtgf.f:70-73): draw when ZRAND=-999 (0 = jl inventory default), persisted across
-                # subcycles, cycles and tripled sub-records (the tripling copy list inherits t.tree_random). The draw
+                # ★#158 ZRAND (tt/smhtgf.f:70-73): draw when ZRAND=-999 (the ONE per-record ZRAND array, −999 at input/ESTAB/COMPRS), persisted across
+                # subcycles, cycles and tripled sub-records (the tripling copy list inherits t.zrand). The draw
                 # sits in the species-major subcycle loop, so a tree reset at J=1 redraws at J=2 in species order.
-                zr = t.tree_random[i]
-                if zr == 0f0 || zr == -999f0
+                zr = t.zrand[i]
+                if zr == -999f0
                     z = 0f0
                     while true; z = bachlo(s.rng, 0.0f0, 1.0f0); (-2f0 <= z <= 2f0) && break; end
-                    t.tree_random[i] = z
+                    t.zrand[i] = z
                 end
-                htgrl = _tt_smhtgf(sp, h1, cr, tpccf, t.tree_random[i], si6)
+                htgrl = _tt_smhtgf(sp, h1, cr, tpccf, t.zrand[i], si6)
                 # smhtgf.f:131-133: an increment ≤ 0.1 ft floors to 0.1 and resets ZRAND to -999 on EVERY call, so the
                 # next SMHTGF call (the next subcycle, or next cycle) draws a fresh deviate.
                 if htgrl <= 0.1f0
                     htgrl = 0.1f0
-                    t.tree_random[i] = -999f0
+                    t.zrand[i] = -999f0
                 end
                 h2 = h1 + htgrl * (kpj / regyr) * xrhgro * con   # regent.f:553 H2=H1+HTGRL·SCALE·XRHGRO·CON
                 wk3[i] = h2
@@ -723,7 +723,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     si6 = p.sp_site_index[6]
     n = t.n
     @inbounds for i in (nstart + 1):n                      # estab.f:614,641-642 ZRAND=-999, DG=HTG=0 on a new record
-        t.tree_random[i] = -999f0; t.diam_growth[i] = 0f0; t.ht_growth[i] = 0f0
+        t.zrand[i] = -999f0; t.diam_growth[i] = 0f0; t.ht_growth[i] = 0f0
     end
     # regent.f:195-219 subcycles: NTYR=INT(FINT)−5 under LESTB
     ntyr = trunc(Int, fint) - 5
@@ -817,10 +817,10 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     rcr = Float32(iicr)
                     htgrl = 2.764559f0 - 0.009643f0 * ba + 0.025303f0 * rcr * rcr
                 elseif ttvar                                # tt/smhtgf.f (LESTB)
-                    if t.tree_random[i] == -999f0
+                    if t.zrand[i] == -999f0
                         z = 0f0
                         while true; z = bachlo(s.rng, 0f0, 1f0); (-2f0 <= z <= 2f0) && break; end
-                        t.tree_random[i] = z
+                        t.zrand[i] = z
                     end
                     if d <= 0f0
                         htgrl = 0f0
@@ -830,16 +830,16 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                             hite1 = 26.9825f0 * fpow(sitage, 1.1752f0)
                             hite2 = 26.9825f0 * fpow(sitage + 5f0, 1.1752f0)
                             htgrl = (hite2 - hite1) / (2.54f0 * 12f0)
-                            htgrl = htgrl + t.tree_random[i] * 0.1f0
+                            htgrl = htgrl + t.zrand[i] * 0.1f0
                             htgrl = htgrl * 0.75f0
                         else
                             beta1 = fexp(TT_B0ACCF[sp] + TT_B1ACCF[sp] * flog(tpccf))
                             beta2 = fexp(TT_B0BCCF[sp] + TT_B1BCCF[sp] * flog(tpccf))
                             htg1 = beta1 + beta2 * cr
                             stddev = htg1 * (TT_B0ASTD[sp] + TT_B1BSTD[sp] * cr)
-                            htgrl = htg1 + t.tree_random[i] * stddev
+                            htgrl = htg1 + t.zrand[i] * stddev
                         end
-                        htgrl <= 0.1f0 && (htgrl = 0.1f0; t.tree_random[i] = -999f0)
+                        htgrl <= 0.1f0 && (htgrl = 0.1f0; t.zrand[i] = -999f0)
                     end
                     if sp == 6                              # regent.f:521-527 aspen RSIMOD from SITEAR(6)
                         relsi6 = (si6 - 30f0) / 70f0; relsi6 > 1f0 && (relsi6 = 1f0); relsi6 < 0f0 && (relsi6 = 0f0)

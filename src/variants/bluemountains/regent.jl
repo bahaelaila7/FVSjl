@@ -315,7 +315,8 @@ end
 # added (relden_pre/avh_pre); establish! recomputes density including the seedlings.
 function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     atavh::Float32 = -1.0f0, atrelden::Float32 = -1.0f0,
-                    relden_pre::Float32 = -1.0f0, avh_pre::Float32 = -1.0f0)
+                    relden_pre::Float32 = -1.0f0, avh_pre::Float32 = -1.0f0,
+                    pccf_pre::Union{Nothing,Vector{Float32}} = nothing)
     p, t, c = s.plot, s.trees, s.calib
     nstart >= t.n && return s
     sd = s.coef.species; slo = sd[:site_lo]; shi = sd[:site_hi]
@@ -347,7 +348,9 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             ran_cr = bachlo(s.rng, 0f0, 1f0)
             -1f0 <= ran_cr <= 1f0 && break
         end
-        pccf = s.density.point_ccf[Int(t.plot_id[i])]
+        # PCCF(IPCCF) of the gradd.f:192 DENSE — post-growth, before ESNUTR adds the regen (FIA BM 722677303290487
+        # plant 2039 point 1: live 36.602142 vs jl's post-regen 37.002144 ⇒ planted DF ICR 87 vs 86).
+        pccf = (pccf_pre === nothing ? s.density.point_ccf : pccf_pre)[Int(t.plot_id[i])]
         cr0 = clamp(0.89722f0 - 0.0000461f0 * pccf + 0.07985f0 * ran_cr, 0.20f0, 0.90f0)
         icr0 = floor(Int32, cr0 * 100f0 + 0.5f0)
         t.crown_pct[i] = icr0; t.crown_ratio[i] = Float32(icr0)
