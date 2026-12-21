@@ -819,6 +819,10 @@ mutable struct Calibration
     # (DO 130 :363 / DO 145 :464), so it sees HT exactly as read (missing = 0). Snapshot of t.height[1:n+ndead]
     # taken by dub_missing_heights! just before it dubs (BM only; empty otherwise).
     cratet_ht_in::Vector{Float32}
+    # HTG(I) of the live records as the inventory carried it (GROWTH IHTG 1/3: the PAST HEIGHT, not yet the increment) —
+    # what every variant's LSTART CROWN reads (cratet.f: CROWN at ~:520 precedes the IHTG conversion at ~:583). Set by
+    # apply_growth_input_types! only when it converts; empty otherwise (then HTG is already the as-read value).
+    cratet_htg_in::Vector{Float32}
     # BM RELDEN left by that same cratet.f:195 DENSE (LBKDEN ⇒ dense.f:258-261 RELDEN=RELDM1 = the BACKDATED,
     # dead-inclusive first-pass CCF), read by the REGENT(.FALSE.,1) small-tree HCOR calibration at cratet.f:667.
     cratet_relden::Float32
@@ -884,6 +888,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
     Float32[],                                                       # cratet_ht_in (BM pre-dub HT snapshot)
+    Float32[],                                                       # cratet_htg_in (as-read HTG for the LSTART CROWN)
     0f0,                                                             # cratet_relden (BM CRATET DENSE RELDEN)
     0f0, 0f0, 0f0, Float32[], Float32[],                             # cratet_ba/avh/reldm1/pccf/pct (EM REGCAL)
     0f0,                                                             # cratet_rmsqd (IE calibration DGFASP)

@@ -40,4 +40,4 @@ load_species_coefficients!(s::StandState, v::CentralIdaho) = init_blockdata!(s, 
 
 # SPCTRN crosswalk target column — CI CSV mirrors the 7-col layout (target_ci ×4) ⇒ col 4.
 spctrn_column(::CentralIdaho) = 4
-other_species(::CentralIdaho) = Int32(18)   # CI "OS" (other softwood) = species 18
+other_species(::CentralIdaho) = Int32(19)   # CI OH — spctrn.f SPCOUT='XX ' ⇒ CASE DEFAULT ISPC1=MAXSP

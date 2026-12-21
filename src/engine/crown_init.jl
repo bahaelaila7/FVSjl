@@ -215,7 +215,11 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     t.n = nlive
     lbkden && @inbounds(for i in 1:nlive; t.dbh[i] = saved_live[i]; end)
     s.plot.avg_height = avht_real
+    # The LSTART CROWN reads HTG(I) as read (the IHTG 1/3 past-height conversion comes later in cratet.f, ~:583).
+    hin = c.cratet_htg_in; htg_swap = length(hin) == nlive
+    htg_swap && @inbounds(for i in 1:nlive; hin[i], t.ht_growth[i] = t.ht_growth[i], hin[i]; end)
     crown_ratio_update!(s, s.variant; lstart = true, crown_sdi = sdiac)   # DUBSCR-dub live D<1 seedlings + Weibull-dub missing-CR overstory
+    htg_swap && @inbounds(for i in 1:nlive; hin[i], t.ht_growth[i] = t.ht_growth[i], hin[i]; end)
     compute_density!(s; cratet_ind = true)  # restore live-only density; CRATET IND ⇒ cycle-0 PCT/AVH (cratet.f:692 DENSE)
     return s
 end

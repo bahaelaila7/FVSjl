@@ -353,6 +353,14 @@ function dub_missing_heights!(s::StandState)
     # Pre-dub heights for the shared CRATET-DENSE AVH (every variant's cratet.f runs that DENSE before CROWN).
     s.calib.cratet_ht_in = t.height[1:(t.n + t.ndead)]
     s.variant isa Kootenai && return kt_dub_missing_heights!(s)   # kt/cratet.f √D regression + SMHTRG (own dub)
+    # cratet.f:308-309 "ONE LINE FIX FOR GROWTH METHOD 1 PROBLEM" (every variant's cratet.f but KT's — sn :320, ie :352,
+    # bc :354, ak :326, oc :633 …): in the live species-summation loop a record that reaches label 70 with H≤0 or NORMHT≠0
+    # (:310 sends H>0 ∧ NH=0 straight to 80) gets HTG(I)=0 when HT(I)≤0.1 — BEFORE the dub, the LSTART CROWN (:522) and the
+    # IHTG conversion (:584). jl kept a missing-height record's input HTG ⇒ HF=H+HTG at the CROWN + the HTG calibration.
+    @inbounds for i in 1:t.n
+        h = t.height[i]
+        (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
+    end
     on_dead = (s.variant isa Ontario && t.ndead > 0) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]

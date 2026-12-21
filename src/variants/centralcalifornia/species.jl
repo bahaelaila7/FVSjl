@@ -40,4 +40,4 @@ end
 load_species_coefficients!(s::StandState, v::CentralCalifornia) = init_blockdata!(s, v)
 
 spctrn_column(::CentralCalifornia) = 4
-other_species(::CentralCalifornia) = Int32(25)   # OS (other softwood); OH(49) is the hardwood catch-all
+other_species(::CentralCalifornia) = Int32(49)   # OH — spctrn.f SPCOUT='XX ' ⇒ CASE('CA','OC') ISPC1=49 (FIA 763 chokecherry is in no ASPT row)
