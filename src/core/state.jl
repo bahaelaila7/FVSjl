@@ -384,8 +384,6 @@ mutable struct Control
     ffe_mortrept::Bool
     dbs_fuelcons::Bool
     ffe_fuelrept::Bool
-    ffe_pgr3::Float32                  # FMFOUT PGR3 (% of ≥3" fuel consumed): a -fno-automatic local that keeps the
-                                       # previous fire's value when there is no ≥3" fuel at all (fmfout.f:207)
     # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column (-1 = never set).
     # Before cycling only grinit (IFINT=10; 5 in SN/OC/OP) and this set it (grincr.f:65 sets it per cycle), so the
     # inventory FVS_TreeList's PrdLen is this value, else grinit's.
@@ -566,7 +564,7 @@ function Control()
         nothing, false,                                          # atrtlist_capture, dbs_caseid_set
         Int32(5),                                                # growth_ifinth (IFINTH, grinit.f)
         false, false,                                            # dbs_fuels (FUELSOUT), ffe_fuelout (FUELOUT)
-        false, false, false, false, false, false, 0f0,           # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT, PGR3
+        false, false, false, false, false, false,                # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT
         Int32(-1),                                               # dbs_ifint
         0f0,                                                     # sdical_bamax
         false, false, false, false, false, false,                # CARBREDB, POTFIRDB, SNAGSUDB, SNAGOUDB, DWDVLDB, DWDCVDB
