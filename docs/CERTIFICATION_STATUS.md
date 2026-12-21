@@ -58,12 +58,22 @@ stricter than.
 
 ## Pending integration
 
-In progress (subagents): `east-resid3-1221` (SN/CS/LS/NE re-measure), `west-resid3-1221` (EC simfire, CA/CI/CR/WC). FIA sweep
-runs the regime matrix interleaved with none since 2026-12-21; CS/LS sweep oracles carry the essprt + varmrt crash guards
-(/workspace/.oracles_patched). Next: oracles rebuilt as upstream + NEEDED patches only (upstream flags, no r9clark keep-cubic,
-BC metric dense.f) — candidates built, A/B pending.
+None open. FIA sweep: eastern lanes A-D running (mixed regimes); western lanes W1/W2 restarted after integ-1222 on the
+strict oracles. Not yet ported (no stand in any sweep reaches them): ESCPRS at esnutr.f:311 (TALLY) and estab.f:556-566,
+FMCMPR (FFE arrays under COMPRS), EC fmcfmd.f QMD slot-14 when ITRN < 14 (stale record taken as 0).
 
-Last integration: `integ-1221h` (2026-12-21) =
+Last integration: `integ-1222` (2026-12-22) = strict oracles + `west-resid3-1221` + `east-resid3-1221`:
+- Oracles rebuilt as **upstream + needed patches only** (FVS 5fa2d247 + fvs-01..15, NVEL 3d9780de + nvel-01..03), upstream
+  makefile flags (no `-fno-automatic`). 23/24 variants byte-identical on all 2,488 tiered cases; BC changes by design (metric
+  base/dense.f with #118, real InvReference). A signalling-NaN/sentinel "poison" build is byte-identical on all 15,990
+  tiered output files + 109 FIA fixtures: nothing in the corpus reads an unset local. jl: BC InvReference + species codes +
+  100-TPH top height + DB SITE_INDEX in feet; TT regent POTHTG per tree; AK r10tap ISP blank (stale-'RA' emulation removed);
+  KT cratet IERRCK per species; RDPR LYAREA control; FMFOUT PGR3 per fire.
+- `west-resid3-1221` — EC SIMFIRE QMD = record 14 (fmcfmd.f loop index), NVEL >20-log guard (FW2/WC/NC WO2W/BLM), CR DVE
+  cubic on PROD '02', input-snag HTIH uncapped; all 102 queued W1 digs bit-exact.
+- `east-resid3-1221` — SN R9CLARK >20-log BdFt, LS ESCPRS + REAL COMPRS scores, SN Fort Bragg FFE bark, LP open-grown CW.
+
+Previous integration: `integ-1221h` (2026-12-21) =
 - `cs-varmrt-crash` — live CS/LS SIGFPE at varmrt.f:175: IFIX((TEMSUM-TEMKIL)/PASS1) overflows INTEGER when PASS1 has been
   driven tiny-negative (CS 224878157010661 PASS1=-0.00389, quotient 3.3e13). Guard in REAL (go to 110 as the NPASS test would)
   in all 13 varmrt-family files; exhaustive 4.28e9 quotients x 11 NPASS exact, 53,733 stand runs byte-identical; both crashers
@@ -230,10 +240,19 @@ KT volume setup.
 | (integ-1221f) | 12-21 | spctrn XX default, CR TLAT/ELEV, LSTART crown raw HTG, ESTAB-only no compaction, cratet ONE LINE FIX | 145,905 / 0 / 0 / 7 |
 | (integ-1221g) | 12-21 | LS FMCFIR + ITYPE, planted HTGR·CON + record reset, OLDTPA cut rows, REGCAL HTGR carry, one compaction rule, CS essprt crash patch | 145,954 / 0 / 0 / 7 |
 | (integ-1221h) | 12-21 | varmrt IFIX-overflow crash guard (13 files), CI sprouting + DGSCOR cap, WS/IE/SO/BM/Climate residue | 146,088 / 0 / 0 / 7 |
+| (integ-1222) | 12-22 | strict oracles (upstream + fvs-01..15, nvel-01..03, upstream flags) + west-resid3 + east-resid3; tiered ALL 0 | 146,152 / 0 / 0 / 7 (3 BC pins re-captured from FVSbc_strict) |
 
 ## Oracles
 
-**Current (since integ-1220):** `/workspace/.fvsup/oracles/FVS{v}_up`, all 24 variants built from FVS branch
+**Current (since integ-1222, 2026-12-22): strict upstream.** `/workspace/.fvsup/oracles/FVS{v}_up` = upstream FVS main
+5fa2d247 + NVEL 3d9780de with ONLY the patches in `/workspace/upstream_reports/patches` (fvs-01..15, nvel-01..03: live
+crashes, unset-variable reads, the BC/ON metric interface + source-list fixes, metric dense.f #118, r9clark >20-log
+keep-cubic), built with the upstream makefile flags. The 18 patches applied in order reproduce the oracle source tree
+exactly; each has an upstream report with a repro bundle. Build: `/workspace/.fvsup/tmp/strict/build_strict.sh`
+(`build_all.sh`); A/B tools `ab_tiered.sh`, `ab_sweep.py`; poison audit `poison_all.sh`. The previous binaries are kept as
+`FVS{v}_up.pre_strict`; `/workspace/.oracles_patched` (CS/LS crash guards) is superseded (fvs-01/02 are in the strict set).
+
+**Previous (integ-1220 .. integ-1221h):** `/workspace/.fvsup/oracles/FVS{v}_up`, all 24 variants built from FVS branch
 `upstream-1220` (upstream main 5fa2d247 plus the local call-site patches below, re-applied) and NVEL efa131c
 (3d9780d + the fia_rm guard + the r9clark ERRFLG 12 keep-cubic patch). Local crash guards must be no-ops wherever upstream does not crash: since 9f4c056d
 (2026-12-20) the July `varmrt.f` guard is `IF(TEMSUM .EQ. 0.)` (it was `.LE.`, which skipped upstream's negative-TEMSUM
