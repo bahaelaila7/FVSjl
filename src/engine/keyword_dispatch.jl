@@ -21,7 +21,7 @@
 # growth effect once mislabeled inert) is why that split matters.
 const KNOWN_NOOP = Set([
     # pure I/O / echo / debug / report control
-    "SCREEN", "NOSCREEN", "STATS", "ECHOSUM", "ECHO", "NOECHO", "NOSUM",
+    "SCREEN", "NOSCREEN", "ECHOSUM", "ECHO", "NOECHO", "NOSUM",
     "NODEBUG", "DEBUG", "CALBSTAT", "REWIND", "ENDFILE", "FVSSTAND",
     # CCADJ (sstage.f act 444): adjusts CCCOEF/CCCOEF2 used ONLY inside SSTAGE (the structural-
     # stage CLASSIFICATION, Stage et al.) — verified .sum-inert (FVSjl doesn't emit SSTAGE; the
@@ -2620,9 +2620,11 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             for sp in sps; (1 <= sp <= nsp) && (tgt[Int32(sp)] = val); end
         elseif k == "OUTPUT" || k == "HABGROUP"
             # esin.f opt 6 (OUTPUT: IPRINT flag + JOREGT unit) / opt 14 (HABGROUP: prints the habitat-type-groups
-            # table via ESMSGS). PURE REPORT CONTROL — they only gate/print the establishment .out report, which
-            # FVSjl does not emit. Faithfully INERT: recognized-and-consumed inside the ESTAB packet, no .sum/RNG
-            # effect. (Explicit branch documents the deliberate no-op vs an accidental silent skip.)
+            # table via ESMSGS). Report control only — no .sum/RNG effect. OUTPUT field 1 = IPRINT (esin.f:1603-1606,
+            # IFIX, <0 ⇒ 0): IPRINT=0 skips the regeneration summary and so its DBS rows (FVS_Regen_Ingrow).
+            if k == "OUTPUT" && r.present[1]
+                ip = unsafe_trunc(Int32, r.values[1]); s.control.es_iprint = ip < 0 ? Int32(0) : ip
+            end
         elseif k == "MINPLOTS"
             # esin.f opt 20 → MINREP: minimum plot-replication target. Drives the estab.f:199-207 IDUP loop
             # (IDUP = smallest I with NPTIDS·I ≥ MINREP = ceil(MINREP/NPTIDS)) ⇒ DUPNPT = NPTIDS·IDUP, the number of
@@ -2710,7 +2712,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         isempty(k) && continue
-        k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "MISRPTS", "PPBMMAIN",
+        k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
               "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
               "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB") && (out_req = true)
         if k == "END"
@@ -2782,6 +2784,10 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_strclass = true  # dbsin.f:616 ISTRCLAS only; the rows need STRCLASS too (LCALC, sstage.f:119)
         elseif k == "CALBSTDB"
             s.control.dbs_calibstats = true
+        elseif k == "INVSTATS"
+            s.control.dbs_invstats = true  # dbsin.f:840-843 opt 38: ISTATS1 = ISTATS2 = 1 ⇒ FVS_Stats_Species/_Stand
+        elseif k == "REGREPTS"
+            s.control.dbs_regrepts = true  # dbsin.f:848-854 opt 39: IREG1..IREG5 = 1 (FVS_Regen_Ingrow = IREG5)
         elseif k == "MISRPTS"
             s.control.dbs_mistoe = true    # dbsin.f opt 18: IDM1/IDM2/IDM3 ⇒ FVS_DM_* summary tables
         elseif k == "PPBMMAIN"
@@ -3880,6 +3886,10 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
     elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
     elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
+    elseif kw == "STATS"                               # initre.f:1323-1335 opt 36: LSTATS; field 1 = ALPHA (∉(0,1) ⇒ 0.05)
+        s.control.lstats = true
+        rec.present[1] && (s.control.stats_alpha = Float32(rec.values[1]))
+        (s.control.stats_alpha <= 0f0 || s.control.stats_alpha >= 1f0) && (s.control.stats_alpha = 0.05f0)
     elseif kw == "SERLCORR"; kw_serlcorr!(s, rec)      # ARMA(1,1) DGSCOR phi/theta (initre.f:9300)
     elseif kw == "READCORD"; kw_readcord!(s, kr)       # read large-tree DG correction COR2 → DGCON (initre.f:5600)
     elseif kw == "REUSCORD"; kw_reuscord!(s)           # reuse prior COR2 (initre.f:5700)

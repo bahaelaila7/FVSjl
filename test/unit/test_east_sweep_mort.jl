@@ -65,6 +65,13 @@ using FVSjl
 # EM 303115292489998: PV_REF_CODE 112 with no PV_CODE ⇒ em/habtyp.f label-21 default (ITYPE 4, CW SI 62); jl used 112
 # as the habitat (ITYPE 1, CW SI 44) ⇒ cottonwood DG low from cycle 1.
 # NC 7690356010901: NVEL profile.f:117 `HTTOT.LT.5` is strict — a DF of H = 5.0 ft gets FW2 volume (TCuFt +8 in 2006).
+# AK 44962796020004 / 15061063010497 (FIA LOCATION 703, WA Olympic peninsula; goldens from FVSak_up): ak/fvsvol.f:89-95
+# hands VOLINIT IREGN = KODFOR/100 = 7 (sitset.f's IREGN=10 is only for VOLEQDEF) ⇒ mrules.f:321 REGN-7 rules (COR 'N'
+# whole-board-foot Scribner, MINLEN 2), profile.f:485 short odd top log = 0, and volinit.f:466 sends small AD/RA (CUR)
+# to PROFILE instead of R10VOL. jl used the REGN-10 rules for every AK forest (2011 MCuFt 4692 vs 4787, BdFt 17693 vs
+# 16465). SYNTHETIC: ak_13047363010497L713 / ak_15522394010497L7400 / ak_851609589290487L8134 are real FIA AK stands
+# with LOCATION relabelled 713 (REGN 7, FORST '04' DEM equations) / 7400 / 8134 (REGN 74/81 ⇒ mrules.f default rules
+# COR 'Y', MINLEN 2, OPT 22) — no FIA plot carries those codes; goldens from FVSak_up on the relabelled stands.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

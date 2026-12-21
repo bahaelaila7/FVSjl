@@ -555,3 +555,126 @@ function stand_sdi_reineke(s::StandState)
     end
     return sdic
 end
+
+# =============================================================================
+# STATS (base/stats.f, called from fvs.f:317 after the inventory VOLS) — the cruise statistics behind the STATS
+# keyword (initre.f opt 36: LSTATS, ALPHA). Per-species totals (GENERAL SPECIES SUMMARY) and, for IPTINV > 1, the
+# between-point distribution (mean, std dev, CV, Student-t confidence limits, sampling error) of TPA / BA / total
+# cubic / board feet / FIA above-ground biomass / carbon. DBSSTATS (dbsstats.f) serializes them to FVS_Stats_Species
+# (TBL 1) and FVS_Stats_Stand (TBL 2) when DATABASE INVSTATS is on. All REAL*4 as written.
+# =============================================================================
+
+# TVALUE (base/tvalue.f): Student-t critical value for N degrees of freedom at two-sided probability P (Hill's
+# approximation). REAL*4 throughout; ALOG/EXP/COS/SIN/** are the libm single-precision calls.
+function stats_tvalue(n::Integer, p::Float32)::Float32
+    halfpi = 1.5707963268f0
+    (n >= 1 && p > 0f0 && p < 1f0) || return 0f0                           # IERR=1, T=0
+    n == 1 && return fcos(p * halfpi) / fsin(p * halfpi)
+    n == 2 && return sqrt(2.0f0 / (p * (2.0f0 - p)) - 2.0f0)
+    xn = Float32(n)
+    a = 1.0f0 / (xn - 0.5f0)
+    b = 48.0f0 / (a * a)
+    c = ((20700.0f0 * a / b - 98.0f0) * a - 16.0f0) * a + 96.36f0
+    d = ((94.5f0 / (b + c) - 3.0f0) / b + 1.0f0) * sqrt(a * halfpi) * xn
+    x = d * p
+    y = fpow(x, 2.0f0 / xn)
+    if y > a + 0.05f0
+        q = p * 0.5f0
+        qt = sqrt(flog(1.0f0 / (q * q)))
+        x = -qt + (((0.802853f0 + qt * 0.010328f0) * qt + 2.515517f0) /
+                   (((0.189269f0 + qt * 0.001308f0) * qt + 1.432788f0) * qt + 1f0))
+        y = x * x
+        n < 5 && (c = c + 0.3f0 * (xn - 4.5f0) * (x + 0.6f0))
+        c = (((0.05f0 * d * x - 5.0f0) * x - 7.0f0) * x - 2.0f0) * x + b + c
+        y = (((((0.4f0 * y + 6.3f0) * y + 36.0f0) * y + 94.5f0) / c - y - 3.0f0) / b + 1.0f0) * x
+        y = a * y * y
+        y = y > 0.002f0 ? fexp(y) - 1.0f0 : 0.5f0 * y * y + y
+    else
+        y = ((1.0f0 / (((xn + 6.0f0) / (xn * y) - 0.089f0 * d - 0.822f0) * (xn + 2.0f0) * 3.0f0) +
+              0.5f0 / (xn + 4.0f0)) * y - 1.0f0) * (xn + 1.0f0) / (xn + 2.0f0) + 1.0f0 / y
+    end
+    return sqrt(xn * y)
+end
+
+const STATS_LABELS = ("TREES/ACRE", "BASAL AREA/ACRE", "CUBIC FEET/ACRE", "BOARD FEET/ACRE",
+                      "ABVGRD BIOMASS/ACRE", "ABVGRD CARB/ACRE")   # stats.f DATA LABELS (CHARACTER*19, LEN_TRIM'd)
+
+"""
+    inventory_stats(s) -> nothing | (year, species, stand)
+
+base/stats.f at the inventory (fvs.f:317). `species` = one `(sp, tpa, ba, cf, bf, bio, carb)` per species present
+(species-index order, stats.f DO 40); `stand` = the six `(label, xbar, sd, cv, n, siglevel, ul, uu, sep, seu)`
+distribution rows (stats.f:150-157 TBL 2) — empty when IPTINV ≤ 1 (stats.f:136 GO TO 150/160). `nothing` when
+stats.f writes nothing: LSTATS off or ITRN = 0 (stats.f:57), or IPTINV > 1 with a zero point-BA total (stats.f:243
+RETURN precedes every DBSSTATS call).
+"""
+function inventory_stats(s::StandState)
+    c = s.control; p = s.plot; t = s.trees
+    (c.lstats && t.n > 0) || return nothing
+    nsp = length(s.coef.code_alpha)
+    iptinv = Int(p.points_inv)
+    pif = p.pi; grospc = p.gross_space
+    tottr = zeros(Float32, nsp); totba = zeros(Float32, nsp); totcf = zeros(Float32, nsp)
+    totbf = zeros(Float32, nsp); totbio = zeros(Float32, nsp); totcarb = zeros(Float32, nsp)
+    iflg = falses(nsp)
+    np = max(iptinv, maximum(Int(t.plot_id[i]) for i in 1:t.n))
+    sums = [zeros(Float32, np) for _ in 1:6]                     # SUMT SUMBA SUMCF SUMBF SUMBIO SUMCARB
+    fipt = Float32(iptinv)
+    @inbounds for i in 1:t.n                                     # stats.f DO 30 I=1,ITRN
+        isp = Int(t.species[i]); j = Int(t.plot_id[i]); pr = t.tpa[i]
+        tba = t.dbh[i] * t.dbh[i] * pr * 0.005454154f0
+        tbf = t.bdft_vol[i] * pr
+        tcf = t.cuft_vol[i] * pr
+        tbio = (t.abvgrd_bio[i] * pr) / 2000f0
+        tcarb = (t.abvgrd_carb[i] * pr) / 2000f0
+        tottr[isp] += pr; totba[isp] += tba; totcf[isp] += tcf; totbf[isp] += tbf
+        totbio[isp] += tbio; totcarb[isp] += tcarb
+        iflg[isp] = true
+        iptinv <= 1 && continue
+        sums[1][j] += fipt * pr;  sums[2][j] += fipt * tba; sums[4][j] += fipt * tbf
+        sums[3][j] += fipt * tcf; sums[5][j] += fipt * tbio; sums[6][j] += fipt * tcarb
+    end
+    species = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    for sp in 1:nsp                                              # stats.f DO 35 (÷GROSPC) + DO 40 (IFLG rows)
+        iflg[sp] || continue
+        push!(species, (sp, tottr[sp] / grospc, totba[sp] / grospc, totcf[sp] / grospc, totbf[sp] / grospc,
+                        totbio[sp] / grospc, totcarb[sp] / grospc))
+    end
+    yr = Int(s.control.cycle_year[1])                            # IYEAR = IY(1)
+    stand = Tuple{String,Float32,Float32,Float32,Int,Float32,Float32,Float32,Float32,Float32}[]
+    iptinv <= 1 && return (yr, species, stand)                   # stats.f:136 → 150 → 160 (species rows only)
+    tv = stats_tvalue(iptinv - 1, c.stats_alpha)
+    idist = zeros(Float32, 8, 6)
+    siglevel = 0f0
+    # stats.f characteristic order: TPA (60-70), BA (120-137), [SIGLEVEL], CF (80-90), BF (100-110), BIO (170-175),
+    # CARB (140-145) — each column k of IDIST only filled when its point sum is > 0.
+    for (k, col) in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6))
+        sm = 0f0; smsq = 0f0
+        @inbounds for i in 1:iptinv
+            st = sums[col][i] / grospc
+            sm += st; smsq += st * st
+        end
+        if !(sm > 0f0)
+            k == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
+        else
+            xbar = sm / pif
+            sd = 0f0
+            ss = smsq - sm * sm / pif
+            ss > 0f0 && (sd = sqrt(ss / (pif - 1.0f0)))
+            se = sd / sqrt(pif)
+            ul = xbar - tv * se; ul < 0f0 && (ul = 0f0)
+            uu = xbar + tv * se
+            cv = sd / xbar
+            seu = tv * se
+            sep = seu * 100f0 / xbar
+            idist[1, k] = xbar; idist[2, k] = sd; idist[3, k] = cv; idist[4, k] = fipt
+            idist[5, k] = ul; idist[6, k] = uu; idist[7, k] = sep; idist[8, k] = seu
+        end
+        k == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
+    end
+    for k in 1:6                                                 # stats.f:150-157 DO I=1,6 DBSSTATS(...,2,IYEAR)
+        push!(stand, (STATS_LABELS[k], idist[1, k], idist[2, k], idist[3, k], round(Int, idist[4, k]), siglevel,
+                      idist[5, k], idist[6, k], idist[7, k], idist[8, k]))
+    end
+    return (yr, species, stand)
+end
