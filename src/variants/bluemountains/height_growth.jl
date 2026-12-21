@@ -8,7 +8,8 @@
 #   modifiers: HGMDCR=CRA·(CR)^CRB·exp(CRC·CR) [CRA100/CRB3/CRC−5, ≤1]; RELHT=H/AVH(≤1.5);
 #     HGMDRH=RHK·(1+FCTRKX·exp(FCTRRB·FCTRXB))^FCTRM (gen. Chapman-Richards); HTGMOD=.25·HGMDCR+.75·HGMDRH ∈[.1,2]
 #   HTG = POTHTG·HTGMOD; cap H+HTG≤HTMAX; HTG = SCALE·XHT·HTG·exp(HTCON).  HTCON = self-calib (htg_cor).
-# WB/LM/AS (11,12,15) use Johnson's SBB (COF1/COF6) — deferred (not in bmt01). WJ (6) height from REGENT.
+# WB/LM/AS (11,12,15) use Johnson's SBB (COF1/COF6) after the same FINDAG/H≥HTMAX gate and under the same 999 HTMAX
+# cap (htgf.f:221-232,524-529). WJ (6) height from REGENT.
 # =============================================================================
 
 # bm/htgf.f DATA (species order WP WL DF GF MH WJ LP ES AF PP WB LM PY YC AS CW OS OH).
@@ -108,6 +109,50 @@ const _BM_HT_COF6 = Float32[
      3.00551  3.00551  2.91519
      1.01433  1.01433  0.95244]
 
+# bm/htgf.f CASE(11,12,15) (:260-425) — Johnson's SBB height growth for WB/LM/AS, the raw 10-yr HTG before the 999
+# tail (HTMAX cap, 0.1 floor, SCALE·XHT·EXP(HTCON)) that the caller applies. Out-of-fitted-range trees ⇒ 0.1 (:305-325).
+function _bm_sbb_htg(s::StandState, i::Int, sp::Int, d::Float32, h::Float32, relden::Float32,
+                     iage::Int, icyc::Int, cur_year::Integer, iy1::Integer)
+    t = s.trees
+    iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9); iicr < 1 && (iicr = 1)
+    k = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
+    cof = (sp == 11 || sp == 12) ? _BM_HT_COF1 : _BM_HT_COF6
+    cof1 = cof[1,k]; cof2 = cof[2,k]; cof3 = cof[3,k]; cof4 = cof[4,k]; cof5 = cof[5,k]
+    cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
+    # small / out-of-fitted-range ⇒ HTG=0.1 (bm/htgf.f:278,305-325); REGENT overrides small trees anyway.
+    (h <= 4.5f0 || d <= 0.1f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h) && return 0.1f0
+    y1 = (d - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
+    fby1 = flog(y1 / (1f0 - y1)); fby2 = flog(y2 / (1f0 - y2))
+    z = (cof4 + cof6 * fby2 - cof7 * (cof3 + cof5 * fby1)) * fpow(1f0 - cof7 * cof7, -0.5f0)
+    # ZBIAS: AZBIAS=BZBIAS=0 for all BM SBB species (bm/htgf.f:145-147) ⇒ ZBIAS≡0, inert.
+    if sp == 12 || sp == 15                         # LM/AS bias correction (NOT WB) — bm/htgf.f:357
+        zadj = 0.1f0 - 0.10273f0 * z + 0.00273f0 * z * z
+        zadj < 0f0 && (zadj = 0f0)
+        z += zadj
+    end
+    # bm/htgf.f:365-390 young-small-tree HTG accelerator (Targhee). Cycle-1 only, young (10<IXAGE<40), D<9, Z<2.
+    if iage > 0 && icyc == 0
+        ixage = iage + cur_year - iy1
+        if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
+            fint = Float32(cycle_period_at(s.control, icyc))
+            zadja = 0.3564f0 * t.diam_growth[i] * fint / htg_period(s.variant)   # :375 ZADJ=.3564*DG(I)*FINT/YR
+            closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+            zadja *= closur
+            (iicr == 9 || iicr == 8) && (zadja *= 1.1f0)
+            z += zadja; z > 2.0f0 && (z = 2.0f0)
+        end
+    end
+    bark = bm_bratio(s.coef.species, sp, d)
+    dia = d + t.diam_growth[i] / bark
+    (0.1f0 + cof1) > dia || return 0.1f0
+    psi = cof8 * fpow((dia - 0.1f0) / (0.1f0 + cof1 - dia), cof9) *
+          fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
+    hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
+    hnew < h && (hnew = h)
+    htg = hnew - h; htg < 0.1f0 && (htg = 0.1f0)
+    return htg
+end
+
 function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     site_lo = s.coef.species[:site_lo]; site_hi = s.coef.species[:site_hi]
@@ -123,52 +168,10 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
         (d <= 0f0 || h <= 0f0) && continue
         sp == 6 && continue                                # WJ(6) height from REGENT
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
-        if sp == 11 || sp == 12 || sp == 15                # WB/LM/AS — Johnson's SBB (bm/htgf.f CASE(11,12,15))
-            htcon = fexp(c.htg_cor[sp])
-            iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9); iicr < 1 && (iicr = 1)
-            k = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
-            cof = (sp == 11 || sp == 12) ? _BM_HT_COF1 : _BM_HT_COF6
-            cof1 = cof[1,k]; cof2 = cof[2,k]; cof3 = cof[3,k]; cof4 = cof[4,k]; cof5 = cof[5,k]
-            cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
-            # small / out-of-fitted-range ⇒ HTG=0.1 (bm/htgf.f:305,317-318); REGENT overrides small trees anyway.
-            if h <= 4.5f0 || d <= 0.1f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h
-                t.ht_growth[i] = scale * xht * 0.1f0 * htcon; continue   # :529 SCALE*XHT*HTG*EXP(HTCON)
-            end
-            y1 = (d - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
-            fby1 = flog(y1 / (1f0 - y1)); fby2 = flog(y2 / (1f0 - y2))
-            z = (cof4 + cof6 * fby2 - cof7 * (cof3 + cof5 * fby1)) * fpow(1f0 - cof7 * cof7, -0.5f0)
-            # ZBIAS: AZBIAS=BZBIAS=0 for all BM SBB species (bm/htgf.f:145-147) ⇒ ZBIAS≡0, inert.
-            if sp == 12 || sp == 15                         # LM/AS bias correction (NOT WB) — bm/htgf.f:357
-                zadj = 0.1f0 - 0.10273f0 * z + 0.00273f0 * z * z
-                zadj < 0f0 && (zadj = 0f0)
-                z += zadj
-            end
-            # bm/htgf.f:365-390 young-small-tree HTG accelerator (Targhee). Cycle-1 only, young (10<IXAGE<40), D<9, Z<2.
-            if iage != 0 && icyc == 0
-                ixage = iage + cur_year - iy1
-                if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
-                    zadja = 0.3564f0 * t.diam_growth[i] * scale
-                    closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
-                    zadja *= closur
-                    (iicr == 9 || iicr == 8) && (zadja *= 1.1f0)
-                    z += zadja; z > 2.0f0 && (z = 2.0f0)
-                end
-            end
-            bark = bm_bratio(s.coef.species, sp, d)
-            dia = d + t.diam_growth[i] / bark
-            if (0.1f0 + cof1) > dia
-                psi = cof8 * fpow((dia - 0.1f0) / (0.1f0 + cof1 - dia), cof9) *
-                      fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
-                hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
-                hnew < h && (hnew = h)
-                htg = hnew - h; htg < 0.1f0 && (htg = 0.1f0)
-                t.ht_growth[i] = scale * xht * htg * htcon       # :529 SCALE*XHT*HTG*EXP(HTCON)
-            else
-                t.ht_growth[i] = scale * xht * 0.1f0 * htcon
-            end
-            continue
-        end
         sindx = p.sp_site_index[sp]
+        # bm/htgf.f:213-221: FINDAG runs for EVERY species (the SBB WB/LM/AS too) BEFORE the model split, so the
+        # H≥HTMAX asymptotic branch (:223-232) and the 999 HTMAX cap (:524-528) bound the SBB species as well
+        # (HTMAX = AHMAX+BHMAX·SI: 85 ft WB/LM, 75 ft AS, findag.f DATA).
         sitage, sitht, htmax, agmax = bm_findag(sp, h, sindx)
         htcon = fexp(c.htg_cor[sp])
         if h >= htmax
@@ -178,6 +181,15 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             htg = BM_AASM[sp] + BM_BASM[sp] * relsi
             htg < 0.1f0 && (htg = 0.1f0)
             t.ht_growth[i] = htg * xht * scale * htcon     # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON)
+            continue
+        end
+        # SITAGE>AGMAX (htgf.f:237) precedes the SELECT CASE; WB/LM get SITAGE=0 from FINDAG and AS's closed-form
+        # SITAGE exceeds AGMAX only above HTMAX, so the SBB species never take it — the order is kept anyway.
+        if sitage <= agmax && (sp == 11 || sp == 12 || sp == 15)
+            htg = _bm_sbb_htg(s, i, sp, d, h, relden, iage, icyc, cur_year, iy1)
+            (h + htg > htmax) && (htg = htmax - h)        # htgf.f:524-527 999: TEMPH=H+HTG > HTMAX ⇒ HTG=HTMAX−H
+            htg < 0.1f0 && (htg = 0.1f0)                  # :528
+            t.ht_growth[i] = scale * xht * htg * htcon    # :529 SCALE*XHT*HTG*EXP(HTCON)
             continue
         end
         # potential height growth

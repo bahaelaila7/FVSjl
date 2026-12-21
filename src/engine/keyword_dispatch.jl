@@ -1148,7 +1148,7 @@ const _THIN_ICFLAG = Dict("THINBTA" => Int32(3), "THINATA" => Int32(4),
 # (all species); otherwise the first 3 characters (a 1-character code right-justified, spdecd.f:56-59) are compared on
 # their FIRST TWO characters with the variant alpha codes CNSP(I)(1:2) (spdecd.f:60-65) — FVS does NOT decode FIA or
 # PLANTS codes here — and no match ⇒ ERRGRO 4, ISP = −999. Returns `nothing` for −999 (the caller ignores the keyword).
-function spdecd(s::StandState, field::AbstractString)::Union{Int,Nothing}
+function spdecd(s::StandState, field::AbstractString; kw::AbstractString = "")::Union{Int,Nothing}
     raw = String(field)
     x = _looks_numeric(raw) ? something(_g10_read(raw), 0f0) : 0f0
     isp = unsafe_trunc(Int, x)                                    # spdecd.f:34 ISP=IFIX(ARRAY(IPOS))
@@ -1161,7 +1161,7 @@ function spdecd(s::StandState, field::AbstractString)::Union{Int,Nothing}
             gk === nothing || return -gk
         end
     end
-    isp > nspecies(s.variant) && return nothing                   # spdecd.f:103-111
+    isp > nspecies(s.variant) && return _spdecd_fail(s, kw)       # spdecd.f:116-123
     isp > 0 && return isp
     isempty(st) && return 0                                       # blank ⇒ TEMP='ALL'
     t = Char[]
@@ -1176,8 +1176,11 @@ function spdecd(s::StandState, field::AbstractString)::Union{Int,Nothing}
     @inbounds for i in 1:nspecies(s.variant)
         rpad(s.species.alpha[i], 2)[1:2] == key && return i       # spdecd.f:60-65
     end
-    return nothing                                                # spdecd.f:66-75 ISP=-999
+    return _spdecd_fail(s, kw)                                    # spdecd.f:94-104 ISP=-999
 end
+# SPDECD signals its own failure (KEYDMP + ERRGRO 29 for SPGROUP members, else ERRGRO 4) before ISP=−999, so the
+# callers only drop the keyword (initre.f/misin.f `IF(IS.EQ.-999) GOTO 10`).
+_spdecd_fail(s::StandState, kw::AbstractString) = (errgro!(s, kw == "SPGROUP" ? 29 : 4); nothing)
 _spdecd_field(s::StandState, rec::KeywordRecord, k::Int) = spdecd(s, length(rec.fields) >= k ? rec.fields[k] : "")
 
 # initre.f parse of the THIN* keywords that kw_thin! / kw_if! schedule: returns the OPNEW PRMS tuple, or `nothing`
@@ -1204,7 +1207,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     if icflag == Int32(1)
         return (f(2, 0f0), f(3, 0f0), f(4, eff), 0f0, 0f0, 0f0)
     elseif Int32(3) <= icflag <= Int32(6)
-        pr[2] || return nothing                                       # initre.f:4106-4111
+        pr[2] || (errgro!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
         p = (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
         # cuts.f:225-235/:275-285 take the class bounds as given (no VALMAX swap) and CLSSTK/LNOCUT select
         # D ≥ DBHLO .AND. D < DBHHI (same for HT): an explicit upper bound ≤ the lower one (or ≤ 0) is an EMPTY
@@ -1215,7 +1218,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         return p
     elseif icflag == Int32(7)
         p1 = f(2, eff)
-        p1 < 0f0 && return nothing                                    # initre.f:3821-3825
+        p1 < 0f0 && (errgro!(s, 4); return nothing)                   # initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
         return (p1, f(3, 0f0), 0f0, 0f0, 0f0, 0f0)
     elseif icflag == Int32(8) || icflag == Int32(12)
         isp = _spdecd_field(s, rec, 5)
@@ -1228,16 +1231,16 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         p1 = f(2, 0f0)
         (p1 < 0f0 || p1 > 6f0) && (p1 = 0f0)                          # initre.f option 122 (:12210ff)
         lo = max(0f0, f(3, 0f0)); hi = f(4, 999f0)
-        hi <= lo && return nothing                                    # PRMS(3) ≤ PRMS(2) ⇒ ERRGRO 4
+        hi <= lo && (errgro!(s, 4); return nothing)                   # PRMS(3) ≤ PRMS(2) ⇒ ERRGRO 4
         return (p1, lo, hi, f(5, eff), 0f0, 0f0)
     elseif icflag in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16))
         icflag == Int32(16) && !(s.variant isa Northeast) && return nothing
-        pr[2] || return nothing                                       # required residual missing (ERRGRO 4)
+        pr[2] || (errgro!(s, 4); return nothing)                      # required residual missing (ERRGRO 4)
         isp = _spdecd_field(s, rec, 4)
         isp === nothing && return nothing
         p2 = f(3, eff)
         p4 = f(5, 0f0); p5 = f(6, 999f0)
-        p5 <= p4 && return nothing
+        p5 <= p4 && (errgro!(s, 4); return nothing)                   # PRMS(5) ≤ PRMS(4) ⇒ ERRGRO 4 (initre.f:11200ff)
         p6 = f(7, 0f0)
         (p6 == 0f0 && p2 > 0f0) && (p2 = 0f0)
         return (Float32(v[2]), p2, Float32(isp), p4, p5, p6)
@@ -1435,10 +1438,25 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         # an SPGROUP name/−group; an undecodable code (ISP=−999: ERRGRO 4, spdecd.f:97-105) drops the card — then
         # OPNEW(IDT, 91/92/93/96, ARRAY(2..3)). MULTS (mults.f) applies it; see `active_multiplier`.
         isp = _spdecd_field(s, rec, spfield)
-        isp === nothing && (errgro!(s, 4); return)
+        isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         push!(s.control.multipliers,
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0))
+        return
+    end
+    if kind === :mort
+        # initre.f option 59 (:6100-6131): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ ISP=−999,
+        # ERRGRO 4 inside SPDECD, card dropped); blank multiplier ⇒ 1.0; blank field 5 ⇒ 999.0 (ON: 999·CMtoIN, BC: 999 —
+        # on/bc initre.f convert fields 4-5 cm→in first); ARRAY(4) ≥ ARRAY(5) ⇒ ERRGRO 4, not scheduled; else
+        # OPNEW(IDT, 94, ARRAY(2..5)). morts.f:257-275 applies it (XMMULT/XMDIA1/XMDIA2); see `active_mort_mult`.
+        isp = _spdecd_field(s, rec, spfield)
+        isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        d1m = pr[4] ? Float32(v[4]) : 0f0
+        d2m = pr[5] ? Float32(v[5]) : (s.variant isa Ontario ? 999f0 * _ON_CMtoIN : 999f0)
+        d1m >= d2m && (errgro!(s, 4); return)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
         return
     end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
@@ -1599,21 +1617,22 @@ end
     active_mort_mult(control, sp, year, dbh) -> Float32
 
 The MORTMULT multiplier in effect for species `sp` at cycle `year`, applied only when
-the tree's `dbh` falls in the keyword's DBH window [d1, d2) (morts.f:518). Outside the
-window — or when no MORTMULT applies — returns 1.0. Same most-recent / species-specific
-precedence as `active_multiplier`.
+the tree's `dbh` falls in the keyword's DBH window [d1, d2) (morts.f:316). Outside the
+window — or when no MORTMULT applies — returns 1.0. morts.f:257-275 processes activity 94 every cycle exactly as
+MULTS does (OPFIND order, each card overwriting XMMULT/XMDIA1/XMDIA2 of its species, persisting in COMMON), so the
+winning card is chosen by the same schedule as `active_multiplier` (`_mults_active_index`) — except that morts.f
+has no SPGROUP fan-out: `ISPCC=IFIX(PRM(1))` < 0 indexes XMMULT/XMDIA1/XMDIA2(ISPCC) out of bounds (every variant's
+morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC) and never
+touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
+ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a run applying no MORTMULT; the group
+fan-out drifted 2010+ by 17 TPA). The aliased writes only matter when species MAXSP+ISPCC is present — not ported.
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     isempty(c.multipliers) && return 1f0
-    val = 1f0; d1 = 0f0; d2 = 99999f0; bestyr = typemin(Int32); bestspec = false
-    @inbounds for m in c.multipliers
-        (m.kind === :mort && sp_field_matches(c, m.species, sp) && m.year <= year) || continue
-        spec = m.species != 0
-        if m.year > bestyr || (m.year == bestyr && spec && !bestspec)
-            val = m.value; d1 = m.d1; d2 = m.d2; bestyr = m.year; bestspec = spec
-        end
-    end
-    return (d1 <= dbh < d2) ? val : 1f0
+    k = _mults_active_index(c, :mort, sp, year; groups = false)
+    k == 0 && return 1f0                                   # grinit.f:95-97 XMMULT=1, XMDIA1=0, XMDIA2=99999
+    m = c.multipliers[k]
+    return (m.d1 <= dbh < m.d2) ? m.value : 1f0            # morts.f:316 IF(D.GE.D1 .AND. D.LT.D2) X=XMORT
 end
 
 """
@@ -1749,7 +1768,7 @@ function kw_spgroup!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         amp = findfirst('&', line)
         for tok in split(amp === nothing ? line : line[1:prevind(line, amp)])
             uppercase(tok) == "ALL" && continue
-            is = spdecd(s, tok)
+            is = spdecd(s, tok; kw = "SPGROUP")
             (is === nothing || is <= 0 || Int32(is) in members) && continue
             length(members) >= 90 && break
             push!(members, Int32(is))
@@ -2262,10 +2281,16 @@ order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case �
 """
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
     isempty(c.multipliers) && return 1f0
+    k = _mults_active_index(c, kind, sp, year)
+    return k == 0 ? 1f0 : c.multipliers[k].value
+end
+# Index into `c.multipliers` of the card of `kind` whose value species `sp` holds in the cycle containing `year`
+# (the last one applied by the opexpn/opcycl/OPSORT schedule described above), 0 when none has applied.
+function _mults_active_index(c::Control, kind::Symbol, sp::Integer, year::Integer; groups::Bool = true)
     qc = _mults_cycle(c, Int(year))
-    val = 1f0; best = (-1, typemin(Int), 0, 0)
+    idx = 0; best = (-1, typemin(Int), 0, 0)
     @inbounds for (k, m) in enumerate(c.multipliers)
-        (m.kind === kind && sp_field_matches(c, m.species, sp)) || continue
+        (m.kind === kind && (groups || m.species >= 0) && sp_field_matches(c, m.species, sp)) || continue
         my = Int(m.year)
         key = if my <= 0
             (qc, cycle_year_at(c, qc), 1, k)                                 # every-cycle copy (opexpn.f:93-100)
@@ -2275,9 +2300,9 @@ function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
             ac > qc && continue
             (ac, d, 0, k)
         end
-        key > best && (val = m.value; best = key)
+        key > best && (idx = k; best = key)
     end
-    return val
+    return idx
 end
 # 0-based cycle whose [IY(I), IY(I+1)) holds `yr` (opcycl.f); a year before IY(2) is cycle 0, one at/after the last
 # boundary IY(NCYC+1) is NCYC (never run).
@@ -4014,6 +4039,9 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
     elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
     elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
+    elseif kw == "MISTABLE"                             #   misin.f opt 11 (:525-560): DM species/DBH detail table (activity 2007 →
+        isp = _spdecd_field(s, rec, 2)                  #   misprt.f:395-430 PRTTBL) — a main-output (.out) table only, no DB table.
+        (isp !== nothing && isp < 0) && errgro!(s, 4)   #   SPGROUP (ISPL < 0) ⇒ ERRGRO 4; SPDECD −999 raised its own
     elseif kw == "ORGANON";  kw_organon!(s, kr)         # initre.f opt 143 → vorganon/orin.f ORIN (OC/OP only)
     elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
     elseif kw == "PROCESS";  return :process
