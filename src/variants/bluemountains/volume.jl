@@ -34,7 +34,7 @@ function compute_volumes_bm!(s::StandState)
         if mdl == "FW2"
             # Top-killed trees: full cubic uses NORMAL height (norm_ht), then cftopk trims (see r4_topkill; BM
             # TOPD=4.5). Missing this made a broken-top DF/PP ~3-4% low (stand 645243390).
-            hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+            hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
             # NVEL MRULES REGN 6 (mrules.f:302-319): COR='N' (ANINT raw Scribner per log, not ×10 decimal-C)
             # + OPT=23 bucking — the same R6 rules EC/SO/CA pass. Omitting them rounded BM board feet to
             # multiples of 10 and mis-bucked merch cubic (bmt01 cyc0 MCuFt 971 vs live 992, BdFt 4983 vs 5112).
