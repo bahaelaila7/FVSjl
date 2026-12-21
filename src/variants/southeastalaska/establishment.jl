@@ -1054,12 +1054,13 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
                 end
                 # STEP 11 (estab.f:2291-2302 DO 215): TOTTPA(ICODE(I)) / TTOTTP += FTEMP2=(ESPROB(I)*EXPAND)/DUPNPT for
                 # I=1..ITPP (and BESTPA/TCROP1/PASTPA/TCROP2 for NOTE(I)=1) — the regeneration-summary totals.
-                for i2 in 1:itpp
-                    nn = icode[i2]
-                    ft2 = (esprob[i2] * expand) / dupnpt
-                    tottpa[nn] += ft2; ttottp += ft2
-                    if note[i2] == 1
-                        bestpa[nn] += ft2; tcrop1 += ft2; pastpa[nn] += ft2; tcrop2 += ft2
+                # (`nn` is the enclosing point loop's variable — do not rebind it here)
+                for i215 in 1:itpp
+                    sp215 = icode[i215]
+                    ft215 = (esprob[i215] * expand) / dupnpt
+                    tottpa[sp215] += ft215; ttottp += ft215
+                    if note[i215] == 1
+                        bestpa[sp215] += ft215; tcrop1 += ft215; pastpa[sp215] += ft215; tcrop2 += ft215
                     end
                 end
             end
