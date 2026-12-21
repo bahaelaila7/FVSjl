@@ -77,4 +77,4 @@ end
 load_species_coefficients!(s::StandState, v::SouthCentralOregon) = init_blockdata!(s, v)
 
 spctrn_column(::SouthCentralOregon) = 4               # target_so column in species_translation.csv
-other_species(::SouthCentralOregon) = Int32(32)       # OS (other softwood); OH(33) is the hardwood catch-all
+other_species(::SouthCentralOregon) = Int32(33)       # OH — spctrn.f SPCOUT='XX ' ⇒ CASE DEFAULT ISPC1=MAXSP

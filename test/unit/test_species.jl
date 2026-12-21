@@ -119,3 +119,14 @@ end
         @test length(s.coef.translation) == 442
     end
 end
+
+@testset "western SPCTRN code in no ASPT row ⇒ CA/OC 49, NC 11, else MAXSP (spctrn.f:150-170)" begin
+    # FIA 763 (chokecherry) is in no ASPT row ⇒ SPCOUT='XX '. CA/OC ⇒ ISPC1=49 (OH), NC ⇒ 11, every other western
+    # variant ⇒ MAXSP. CA/CI/SO/WS had their OS index instead (MEASURED FVSca_up 850369084290487: 3433 TPA of 763
+    # seedlings live OH, jl OS ⇒ inventory CCF 72 vs 74, 2070 TPA 4074 vs 2247).
+    for (v, exp) in ((FVSjl.CentralCalifornia(), 49), (FVSjl.OregonCoast(), 49), (FVSjl.Klamath(), 11),
+                     (FVSjl.CentralIdaho(), 19), (FVSjl.SouthCentralOregon(), 33), (FVSjl.WestSierra(), 43))
+        s = StandState(v); init_blockdata!(s, s.variant)
+        @test resolve_species("763", s.variant, s.species, s.coef)[1] == exp
+    end
+end

@@ -254,7 +254,10 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
     # swap-from-end records ahead of that DENSE (RDPSRT tie order ⇒ PCT/PBAL ULPs ⇒ growth): jl SALVAGE-only AK
     # 10706662010497 Acc 63 vs live 62 while the same run without SALVAGE matched. FMSALV itself still runs here (cuts.f:386).
-    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530)), acts)
+    # The ESTAB activities (400-499: TALLY 427-429, PLANT/NATURAL 430/431, ADDTREES 432, STOCKADJ 440, BURNPREP/MECHPREP
+    # 491/493) are esnutr.f's, read at the END of the cycle — the same holds for them (FVSwc_up 449724406489998 PLANT 2026:
+    # cycle 2 grew on the uncompacted list's density, PCT/BA; jl compacted early ⇒ 87 records' DG off, 2036 TCuFt 8379 vs 8377).
+    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530)) || Int32(400) <= a.icflag <= Int32(499), acts)
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end

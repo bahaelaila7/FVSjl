@@ -68,4 +68,4 @@ end
 load_species_coefficients!(s::StandState, v::WestSierra) = init_blockdata!(s, v)
 
 spctrn_column(::WestSierra) = 4               # target_ws column in species_translation.csv
-other_species(::WestSierra) = Int32(42)       # OS (other softwood); OH(43) is the hardwood catch-all
+other_species(::WestSierra) = Int32(43)       # OH — spctrn.f SPCOUT='XX ' ⇒ CASE DEFAULT ISPC1=MAXSP
