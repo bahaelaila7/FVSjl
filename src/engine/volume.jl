@@ -539,6 +539,11 @@ function dub_missing_heights!(s::StandState)
                 (t.norm_ht[i] = trunc(Int32, t.height[i] * 100f0))
         end
     end
+    # ci/cratet.f:416-418 keeps the fit's switch in a LOCAL `IABF` (REAL, declared :65) and never stores it: the COMMON
+    # IABFLG stays grinit.f:112's 1 for every species, so ci/regent.f:1022 (AX=HT1) and estb/esuckr.f:302 never read
+    # AA. The fit flag above served only this dub. (FIA CI 531013883126144: aspen AA 3.73 fitted ⇒ jl REGENT DK from
+    # the AA curve, DG 2.5 = DGMX vs live 1.04 with HT1 4.442.)
+    s.variant isa CentralIdaho && fill!(iabflg, Int32(1))
     return s
 end
 
