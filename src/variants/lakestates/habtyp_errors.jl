@@ -10,9 +10,15 @@ codes are known but the pair is not / maps to blank, FVS33/FVS32 when either is 
 FVS14); then HBDECD against LSNPC, then the sequence number IHB = IFIX(ARRAY2) ∈ 1..63; anything else is FVS14. The
 PROCESS-time default call (initre.f:384-387, KODTYP never set — every FIA stand without a PV_CODE) has a blank code
 ⇒ FVS14, as live FVSls writes for every LS tiered stand.
+
+It also stores what HABTYP resolves into /PLOT/ and /CONTRL/: ITYPE = KODTYP = ICL5 = the LSNPC index (HBDECD match, or
+the sequence number), else the FDn12 default 1 (ls/habtyp.f:72-127). ls/fmcfmd.f:292/395 read ITYPE (jack-pine grass
+understory FDc12/FDc23, red-pine hazel FDn33/FDc34). MEASURED FVSls_up 234730104020004 SIMFIRE 2023 (no PV_CODE, LOCATION
+909): FMCFMD ITYPE 1 ⇒ FMD 10; jl read the forest index 6 as ITYPE ⇒ FMD 2, flame 6.90 vs 5.47.
 """
 function habtyp_errors!(s::StandState{LakeStates}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
     k = String(strip(pv)); ihb = Int(kodtyp)
+    _ls_set_itype!(s, 1)                                    # every ERRGRO exit below is ITYPE=1 (habtyp.f:72-88,121)
     if !isempty(cpvref)
         kard2 = ""; lc = false; lr = false
         for (code, ref, hab) in LS_PVREF9
@@ -33,9 +39,21 @@ function habtyp_errors!(s::StandState{LakeStates}, pv::AbstractString, cpvref::A
         end
         k = kard2; ihb = 0                                  # PVREF9 zeroes ARRAY2
     end
-    findfirst(==(k), LS_LSNPC) !== nothing && return nothing  # HBDECD
-    (1 <= ihb <= length(LS_LSNPC)) && return nothing
+    # HBDECD (hbdecd.f): a numeric code 1..NPA is the index itself; code 0 decodes KARD2 — uppercased, first 8 chars
+    # from its first non-blank — against LSNPC (a leading '0' is DEFAULT ⇒ no match).
+    if 1 <= ihb <= length(LS_LSNPC)
+        _ls_set_itype!(s, ihb); return nothing
+    elseif ihb == 0 && !isempty(k) && k[1] != '0'
+        j = findfirst(==(uppercase(first(k, 8))), LS_LSNPC)
+        j !== nothing && (_ls_set_itype!(s, j); return nothing)
+    end
     errgro!(s, 14)
+    return nothing
+end
+
+# ls/habtyp.f:101/114/127/134 ITYPE = KODTYP, ICL5 = KODTYP.
+function _ls_set_itype!(s::StandState{LakeStates}, itype::Integer)
+    s.plot.habitat_input = Int32(itype); s.plot.habitat_code = Int32(itype); s.control.icl5 = Int32(itype)
     return nothing
 end
 

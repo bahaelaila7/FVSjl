@@ -156,7 +156,10 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # replaces FMCFIR's crown fraction (fmburn.f:507,514), RFINAL/HPA are FMCFIR's/FMFINT's. CRBURN>0 then raises
         # the flame (FINTEN=(HPA+TCLOAD·7744.8·CRBURN)·RFINAL/60, unless USRFL) × FLMULT, and a user flame or FLMULT≠1
         # bisects FINTEN back from the flame (fmburn.f:547-583); SCH follows FINTEN.
-        if fire_carries && byram > 0f0 && (s.variant isa CentralRockies || s.variant isa Northeast || s.variant isa InlandEmpire || s.variant isa Kootenai || s.variant isa BritishColumbia || s.variant isa EasternMontana || s.variant isa CentralIdaho || s.variant isa Teton || s.variant isa Utah || s.variant isa BlueMountains || s.variant isa Klamath || s.variant isa CentralCalifornia || s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa EastCascades || s.variant isa SouthCentralOregon || s.variant isa WestSierra || s.variant isa SoutheastAlaska)
+        # fmburn.f:495-510 gates FMCFIR on VARACD alone: every variant but SN/CS runs it. LS/ON were missing from the old
+        # explicit variant list ⇒ CRBURN 0 ⇒ no crowning kill (MEASURED FVSls_up 445333529489998 SIMFIRE 2025: CRBURN 0.1517,
+        # OH CURKIL 954.57 = PMORT·FMPROB 919.54 + CRBURN·(FMPROB−919.54); jl 919.54 ⇒ 2035 TPA 556 vs 654).
+        if fire_carries && byram > 0f0 && !(s.variant isa Union{CentralStates,Southern})
             cf2 = canopy_bulk_density(s)
             if cf2.cbd > 0f0 && cf2.actcbh >= 0
                 crb = crburn; rfinal = 0f0; hpa = 0f0
