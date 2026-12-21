@@ -423,6 +423,11 @@ function dub_missing_heights!(s::StandState)
             # Measured: broken-top DF D5.1 NORMHT 28.72 (live) vs 29.66 (jl, CSV HT2 + fit) ⇒ FW2 TCF 1.603 vs 1.667.
             cal = lhtdrg[sp] && iabflg[sp] == 0
             ci_cratet_dub(Int(sp), d, cal ? aa[sp] : CI_BLK_HT1[sp], lhtdrg[sp], cal)
+        elseif s.variant isa WestSierra
+            # ws/cratet.f:428-496 (DO 130) / :550-618 (DO 145): Wykoff (AA when IABFLG==0), HTDBH override for the
+            # CA-surrogates and MC, the R5 large-tree dub when uncalibrated with a site (ws_cratet_dub).
+            ws_cratet_dub(Int(s.plot.forest_idx), Int(sp), d, iabflg[sp] == 0 ? aa[sp] : WS_BLK_HT1[sp],
+                          iabflg[sp] != 0, lhtdrg[sp], Float32(s.plot.sp_site_index[sp]), i > t.n)
         elseif lhtdrg[sp] && iabflg[sp] == 0
             fexp(aa[sp] + ht2[sp] / (d + 1f0)) + 4.5f0            # cratet.f H=EXP(AX+BX/(D+1.0))+4.5 (expf)
         elseif iscr_dub && Int(s.plot.model_type) == 3 && lhtdrg[sp] && iabflg[sp] == 1
@@ -486,13 +491,6 @@ function dub_missing_heights!(s::StandState)
             # height (NORMHT fell back to the broken HT) ⇒ volume far low (WB D9.6: TCF 5.86 vs live 6.71).
             so_wykoff_nohtdbh(Int(sp)) ? so_wykoff_dub(Int(sp), d, iabflg[sp] == 0 ? aa[sp] : nothing) :
                                          so_htdbh_height(Int(s.plot.forest_idx), Int(sp), d)
-        elseif s.variant isa WestSierra
-            # ws/cratet.f:447-451 — MIXED LHTDRG (unlike the other westside variants): the NATIVE conifers
-            # (LHTDRG=.TRUE.) with a calibrated AA are handled by the top calibrated-Wykoff branch above; every
-            # other WS species reaching HERE (LHTDRG=.FALSE. surrogate, OR native with IABFLG==1) has its Wykoff
-            # value OVERRIDDEN by HTDBH MODE=0 (`.NOT.LHTDRG .OR. (LHTDRG.AND.IABFLG==1)` ⇒ always TRUE here),
-            # so the HTDBH MODE=0 curve IS the dub. (Native-uncalibrated → P2=0 ⇒ H=4.5, faithful to cratet.)
-            ws_htdbh_height(0, Int(sp), d)
         elseif s.variant isa Ontario
             # on/cratet.f LHTDRG=.FALSE. all species ⇒ HTDBH MODE=0 (Wykoff/Curtis-Arney) default-coefficient
             # dub. Reaches here for missing / broken-top heights (which drop the measured H). The cycle-0 DEAD
