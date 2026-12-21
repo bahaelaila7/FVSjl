@@ -163,6 +163,18 @@ using FVSjl
 # WB record (HTGRL 0.543 vs live 1.356), shifting the RNG stream (2027 BA 44 vs 45).
 # CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
 # BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
+# --- west-resid3-1221 (goldens from FVS{ec,cr,ca,ci}_up) ---
+# EC 15279268010497@simfire: ec/fmcfmd.f:171-176 the QMD loop `DO J=1,ITRN` reads FMPROB(I)·DBH(I)² with the leftover
+# I=14 of the EQWT-init loop (:163-165) ⇒ QMD = DBH(14); jl used the stand QMD (ALGSLP split 94% model 5 / 6% model 8;
+# live burned model 5 alone, flame 10.51 vs 10.10 ⇒ 2030 BA 8 vs 7). 63 of 64 EC digs.
+# EC 24153557010900: NVEL profile.f:378-382 ERRFLAG 12 (LMERCH/(MAXLEN+TRIM) > 20 logs, added 20250626) returns before
+# bucking ⇒ merch/board 0 on DF/WL taller than ~345 ft (TCuFt kept); jl bucked them (2052 MCuFt 12639 vs 4550).
+# CR 2538893010690: fvsvol.f:164 the CF VOLINIT call passes PROD='02' (PROD '01' only R8/R9/LFIANVB) ⇒ R3 DVE
+# (r3d2hv.f) MCuFt = GCUFT4; jl passed UNT=1 for D≥SCFMIND (GCUFT6+TWVOL: CI 300DVEW122 D10.43 6.0208 vs 5.0212).
+# CA 15373875010497@simfire: fmsadd.f:345-349 an ITYP=3 input snag record's HTIH/HTIS = the LAST binned record's
+# ITRUNC·.01, NOT capped at the class-mean HTDEAD (DF 5.5" class: HTDEAD 32 = mean(36,28), HTIH 34); jl capped
+# at HTDEAD ⇒ snag break/fall ⇒ small CWD ⇒ 2020 FMDYN weights (flame 6.5525 vs 6.5553).
+# CI 1627680182290487@simfire: same HTIH cap (2061 BdFt ±1).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

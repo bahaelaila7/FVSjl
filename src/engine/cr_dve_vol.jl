@@ -264,7 +264,6 @@ end
 function compute_volumes_cr!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; c = s.control; sd = s.coef.species
-    scfmin = c.sp_scf_dbhmin
     imodty = Int(s.plot.model_type)
     # CR volume merch standards (cr/sitset.f): IMODTY 3 (Black-Hills PP) vs the rest.
     is3 = imodty == 3
@@ -298,7 +297,10 @@ function compute_volumes_cr!(s::StandState)
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         vbark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : cr_bratio(sd, sp, d, imodty)
         v = if mdl == "DVE"
-            cr_dve_vol(eq, d, h; unt = d >= scfmin[sp] ? 1 : 3)
+            # fvsvol.f:164,194-199: the CF call runs PROD='02' (UNT 3 ⇒ VOL(4)=GCUFT4) — PROD='01' only for region
+            # 8/9 or LFIANVB at D≥SCFMIND; the BF call (PROD='01', UNT 1) supplies only VOL(2), fvsvol.f:497-499
+            # restores TVOL(4)/TVOL(7) from the CF call.
+            cr_dve_vol(eq, d, h; unt = 3)
         elseif nvb
             # fvsvol.f:87-90: a LIVE (vols.f:135 IMC<6) top-killed tree passes BRKHT=ITRNC/100 ⇒ NSVB trims VOL(1)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
@@ -319,7 +321,7 @@ function compute_volumes_cr!(s::StandState)
         mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
-        bf  = d >= bfmind ? v[2] : 0f0
+        bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1)[2] : v[2]) : 0f0
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
         # FULL-height cubic + board volumes reduced to the standing broken stem via the Behre taper. VMAX=full
         # cubic (v[1]); H=t.height=NORMHT; board specs BFSTMP=1/BFTOPD=6 (grinit.f:91, sitset.f:527).
@@ -349,7 +351,7 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
     eq = s.species.vol_eq[sp]
     mdl = length(eq) >= 6 ? eq[4:6] : "   "
     v = if mdl == "DVE"
-            cr_dve_vol(eq, d, h; unt = d >= c.sp_scf_dbhmin[sp] ? 1 : 3)
+            cr_dve_vol(eq, d, h; unt = 3)                     # the CF call's PROD='02' (fvsvol.f:164)
         elseif startswith(eq, "NVB")
             cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn)
         elseif mdl == "FW2"
