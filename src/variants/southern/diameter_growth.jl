@@ -277,6 +277,10 @@ function apply_growth_input_types!(s::StandState)
         # LEFT AS IS (0), unlike DG's −1 marker (tt/cratet.f:236); a converted record with HT≤0 gets HTG=0. The −1 here
         # leaked into every H=HT−HTG backdating, e.g. REGENT's stale-H POTHTG for the next UTVAR species
         # (FIA TT 1856015162290487: live H 11.0 / POTHTG 2.725 vs jl 12.0 / 2.6145 ⇒ BI CON 1.5053 vs 1.5534).
+        # The LSTART CROWN (cratet.f ~:520, every variant) runs BEFORE this conversion (~:583) and reads the as-read
+        # field (cr/crown.f:159 HF = H + HTG(I)); keep it for crown_init_lstart_dead_inclusive!. MEASURED FVScr_up
+        # 1928738519290487 (IHTG 1): record 6 (OH D 5.7, HT 26, HTG 25) GEMCR HF 51.0 ⇒ ICR 40; jl HF 27 ⇒ 46.
+        s.calib.cratet_htg_in = t.ht_growth[1:t.n]
         @inbounds for i in 1:t.n
             f = t.ht_growth[i]
             f <= 0f0 && continue

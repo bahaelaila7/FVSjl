@@ -95,6 +95,12 @@ function cr_site_index_setup!(s::StandState)
         imodty = (1 <= ifor <= length(_CR_DEFMT)) ? _CR_DEFMT[ifor] : 5
         s.plot.model_type = Int32(imodty)
     end
+    # cr/sitset.f:250-450 "LOAD GRINIT VARIABLES" per model type: model 3 sets TLAT=44, models 4/5 TLAT=40 — over the
+    # DB/STDINFO latitude, unconditionally — and every model type defaults a non-positive ELEV (1/2: 88, 3: 55, 4/5: 90).
+    # TLAT feeds the cwcalc.f:860-866 Hopkins index of the Bechtold crown widths (CRWDTH ⇒ TreeList, FMCBA canopy cover).
+    imodty == 3 && (p.latitude = 44f0)
+    (imodty == 4 || imodty == 5) && (p.latitude = 40f0)
+    p.elevation <= 0f0 && (p.elevation = imodty <= 2 ? 88f0 : imodty == 3 ? 55f0 : 90f0)
     cr_site_index_defaults!(p.sp_site_index, sd, imodty, Int(p.site_species))
     # SDIDEF (cr/sitset.f): per-species max SDI = SDICON unless BAMAX (or SDIMAX kw) overrode it.
     bamax = s.control.ba_max
