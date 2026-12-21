@@ -87,7 +87,9 @@ function crown_ratio_update!(s::StandState, ::CentralCalifornia; fint::Float32 =
     relden = p.relative_density
     sdiac = crown_sdi
     ba = p.basal_area
-    qmd = stand_qmd(s)
+    # ca/crown.f per-point PRD = ZRD/XMAXPT (SDICAL + SDICLS per point) and QMDPLT from PTBAA/PTPA — the shared
+    # NC/PN/WC implementation (point_crown_inputs); LSTART reads the CRATET PTBAA (crown_ptbaa).
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = lstart)
     # crown.f ISORT: whole-stand descending-DBH rank on the CURRENT DBH (grown at cycling,
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
@@ -95,17 +97,15 @@ function crown_ratio_update!(s::StandState, ::CentralCalifornia; fint::Float32 =
     # ca/crown.f CRNMULT block (a scheduled activity) overwrites CRNMLT/DLOW/DHI per species.
     cur_year = current_cycle_year(s)
     @inbounds for i in species_major_order(s)
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 50) && continue
         (lstart && t.crown_pct[i] > 0) && continue        # crown.f:227 keep inventory crown
         icr = Int(t.crown_pct[i])
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # `.GE. DLOW .AND. .LE. DHI`
-        # GS/RW plot-level QMD / relative density (only used by the GS/RW branch + dubscr). Point SDICAL
-        # deferred (no GS/RW in cat01) ⇒ stand-SDI/stand-QMD proxies, source-faithful for the exercised path.
-        prd = p.sp_sdi_def[sp] > 0f0 ? sdiac / p.sp_sdi_def[sp] : 1f0
-        qmdplt = qmd > 1f0 ? qmd : 1f0
+        pt = Int(t.plot_id[i]); prd = _prd(pt); qmdplt = _qmdplt(pt)   # GS/RW branch + DUBSCR point inputs
         # crown.f:271 — d<1" at LSTART routes to statement 58 (DUBSCR), not the Weibull path.
         if d < 1f0 && lstart
             icr != 0 && continue                          # crown.f:379 IF(ICR.NE.0) GO TO 60

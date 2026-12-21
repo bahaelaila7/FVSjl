@@ -177,7 +177,8 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
     cur_year = current_cycle_year(s)   # tt/crown.f CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     order = species_major_order(s)   # tt/crown.f DO 70 ISPC … I=IND1(I3) — every call, not just lstart (RANN d≤0 draws)
     @inbounds for i in order
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue      # inventory crown present → keep (CROWN:222)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)

@@ -285,9 +285,17 @@ Deterministic: the ZZRAN stochastic term (DGSD>0) is omitted — the caller adds
 function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::Float32, hnow::Float32,
                       bark::Float32, bautba::Float32, pccfi::Float32, dgi::Float32, birth_age::Float32,
                       agerng::Float32, ba::Float32, pct::Float32, htcon::Float32, scale::Float32,
-                      xhmult::Float32, cap::Float32, zzran::Float32 = 0.0f0)::Float32
+                      xhmult::Float32, cap::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false)::Float32
     ap = _cr_bhage_adjust(birth_age, imodty, sp, ssite)
     hhe1, hhu1, ihtg, htgi = cr_gemht(imodty, ssite, d, hnow, sp, ba, ap, bautba, pccfi, dgi, bark)
+    # TT NC/OH (tt/htgf.f:332-399) inlines GEMHT: the even-aged HHE is the IMODTY=4 curve (as above), but the uneven-aged
+    # HHU is the cottonwood form (-2.04+1.4534·SITE)·(1-EXP(-0.058112·D))**(1.8944·BATEM**-0.192979)+4.5 with BATEM=MAX(BA,10).
+    # `sp` here is the TT index (15/18), which in CR numbering is western white pine — so the CR species dispatch gave the
+    # wrong HHU. HHU only enters through the AGERNG>40 & BA≥70 blend (FIA TT 2806841010690 cycle 3: live XWT 0.132,
+    # HHU1 46.94 for D4.14 vs jl's WWP form).
+    tt_batem = ba < 10.0f0 ? 10.0f0 : ba
+    tt_hhu(dp) = (-2.04f0 + 1.4534f0 * ssite) * fpow(1.0f0 - fexp(-0.058112f0 * dp), 1.8944f0 * fpow(tt_batem, -0.192979f0)) + 4.5f0
+    tt_ncoh && (hhu1 = tt_hhu(d); ihtg = 0)
     local htg::Float32
     if ihtg == 1
         htg = htgi * adjust
@@ -295,6 +303,7 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
         agefut = ap + 10.0f0
         dfut = d + dgi / bark
         hhe2, hhu2, _, _ = cr_gemht(imodty, ssite, dfut, hnow, sp, ba, agefut, bautba, pccfi, dgi, bark)
+        tt_ncoh && (hhu2 = tt_hhu(dfut))
         if imodty == 3
             hhe2 = hhe1; hhe1 = hnow
         end

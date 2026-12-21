@@ -333,8 +333,15 @@ Done on master `b9365a10`:
 | `rden-fix`, `thinrdsl`, `nc-redwood`, `pb-dig` | 0ac24a6c, 398a6627, 34ecfe16, fade4bdf | THINRDEN boundary record; THINRDSL/THINPT-6; NC redwood + READCORD; eastern print_boundary fixes | merged through integ-1220b — delete |
 | `integ-1220b` | 26e1a788 (merge) | the four above | merged to master — delete |
 | `nc-crown`, `pb-followup`, `thin-species` | 99cd6294, 477ac111, 66bd348e | NC crown floors; history-9 + logf/expf; THIN* species + THINMIST/MISTPREF | merged through integ-1220c — delete |
-| `integ-1220c` | (this merge) | the three above | merged to master — delete |
-| `rw-smalltree`, `kw-gap` | (in progress) | NC RW sprout HTG + NC residuals + IE post-thin regen; unhandled base keywords | subagents working — KEEP |
+| `integ-1220c` | 9643b33e (merge) | the three above | merged to master — delete |
+| `rw-smalltree`, `kw-gap`, `ut-dub` | 4f45d5a0, ca74a55c, c462ce94 | NC crown PTBAA/FW2 + IE estab + CR rounding; keyword ports; UT/IE broken-top dub | merged through integ-1220d — delete |
+| `integ-1220d` | da45bdcf (merge) | the three above | merged to master — delete |
+| `tt-ncoh`, `htg-missing`, `tkill-gate`, `ev-gap`, `crown-resid` | c25ce6bb, 29c36e40, f9c13130, f55decfb, 7ab2202a | TT residuals; HTG missing=0; TKILL H≥4.5; IF/THEN + event monitor + ORGANON; EM/WC/CA crown + zero-TPA crown + TreeId | merged through integ-1221a — delete |
+| `integ-1221a` | (this merge) | the five above | merged to master — delete |
+| `habfb`, `ut-tkill-fixture` | dddb422f, (fixture) | MGMTID + trivial-remainder cut + nonstockable IPTIDS + PV_REF fixtures; UT TKILL fixture | merged via integ-1221b — delete |
+| `integ-1221b` | (this merge) | the two above | merged to master — delete |
+| `htgmult-oc5`, `akvol-stats` | (in progress) | HTGMULT west + OC R5 crown + ORGANON young age; AK non-R10 volume + STATS/Regen_Ingrow tables | subagents working — KEEP |
+| `ut-glim` | 174f336c | UT DGSCOR GLIM cap + REGENT PCTRED X≤300 | merge-pending (next integ) — KEEP |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

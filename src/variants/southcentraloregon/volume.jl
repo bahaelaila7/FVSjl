@@ -115,7 +115,7 @@ function compute_volumes_so!(s::StandState)
         eq = (ifor == 2 || ifor == 3) ? SO_VOLEQ_FR[sp] : SO_VOLEQ[sp]; se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
         # vols.f:150 BARK=BRATIO at the START-of-cycle DBH (stashed vol_bark; grown-DBH bark at cycle 0 / dead).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : so_bratio(sd, sp, d)
-        hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+        hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
         if !(ifor <= 3 || ifor == 10)                    # Region 5 (R5_EQN table)
             tcf, mcf, bf = nvel_r5_vol(SO_R5_VOLEQ[sp], d, hv, bark, topd, topd; ht2td = htb)

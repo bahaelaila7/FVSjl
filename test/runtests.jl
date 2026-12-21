@@ -39,6 +39,7 @@ using FVSjl
     include("integration/test_ppe_harvest_ihvext_bridge.jl") # PPE MXHRVP IHVEXT external-I/O bridge: PPE_FFERdAccess.txt read-back (ppe_read_rdaccess) bit-exact vs sprdrd.f/sprdis.f driver-golden + coordinator priority-override
     include("unit/test_climate_spcalib.jl") # Climate-FVS SPCALIB first-cycle presence-calibration (clmorts.f chunk C): PP ViabMort series bit-exact vs oracle FVS_Climate (present low-viability species no longer over-die early)
     include("unit/test_climate_dbs.jl")     # FVS_Climate DBS table (dbsclsum.f, CLIMREDB): climate_report + write_dbs_climate! — Viability/ViabMort bit-exact vs FVSie_clean, BA/TPA/etc cornered on the OLDRN straddle
+    include("unit/test_clim_iet_multistand.jl")   # clim_iet 4-stand keyfile vs live: MGMTID, cuts.f:1532 trivial-remainder cut, esplt2.f IPTIDS nonstockable point
     include("unit/test_climate_mortmult2.jl") # Climate MORTMULT field 4 = CLMRTMLT2 (clmorts.f:223/237): the SPMORT2/DMORT transfer-distance-mortality multiplier — dClimMort doubling bit-exact vs FVSie_clean (0.20628→0.41256), field4=1.0 inert
     include("unit/test_climate_west.jl")    # Climate-FVS western wiring (#252): UT/EC .sum + FVS_Climate exact, KT/OP climate columns exact vs live; AK exclim stubs ⇒ CLIMATE inert
     include("unit/test_dm_dbs.jl")          # FVS_DM_Stnd_Sum/Spp_Sum DBS tables (dbsmis.f, MISRPTS): mistletoe_report + write_dbs_dm_* — cyc0 bit-exact vs FVSie_clean .out (all columns incl DM mortality)
@@ -86,6 +87,8 @@ using FVSjl
     include("unit/test_thinrdsl.jl")            # THINRDSL (ICFLAG 16) + THINPT attribute 6 SILVAH RD thin (sdical.f RDCLS2/RDSLTR/SILFTY), SETPTHIN point map, BRDEN2/SILVAHFT, vs live FVSne_up
     include("unit/test_thin_species.jl")        # THIN* species field = SPDECD (alpha / index / SPGROUP / rejected), initre.f defaults + rejections, SPECPREF/SPLEAVE/SPGROUP decode, STAGE-SDI THINSDI loop — NE/SN/IE vs live
     include("unit/test_thinmist.jl")            # THINMIST (cuts.f ICFLAG 13 label 450, MISGET DMR) + MISTPREF (miscpf.f PRFMIS cut priority) — IE/UT/WC acting, NE/SN/CS inert, vs live
+    include("unit/test_crown_zero_tpa.jl")      # crown.f DO 60 has no PROB guard: zero-TPA (just-killed) records still get the crown update — IE Climate FVS_TreeList vs live
+    include("unit/test_treeid.jl")              # FVS_TreeList TreeId: .tre ids read with BLANK=NULL (T1,I7 default TREEFMT) + ES/CM I6.6 overflow — vs live FVSem_up
     include("unit/test_dense_morts_ncut.jl") # NC/UT morts.f T>35000 clamp + no early IPASS exit on a background pass: synthetic dense stand vs live FVSnc_g16/FVSut_g16
     include("unit/test_ca_so_forkod_crash.jl") # CA/SO forest-index-overflow SIGSEGV: ca/so forkod.f "FOREST MAPPING CORRECTION" (CA 518→IFOR5, SO 514→4/702→8) remaps IFOR into the 1..10 array range; + SO WB(16) small-tree t.plot_id/point_ccf field fix. 3 previously-crashing FIA stands run end-to-end
     include("unit/test_forkod_default.jl")     # forkod.f KODFOR→IFOR vs a 346-code table extracted from the Fortran: not-found keeps grinit IFOR (was forced 1), CA/OC/SO BIA reservation codes

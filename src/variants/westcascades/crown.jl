@@ -70,7 +70,9 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
     relden = p.relative_density
     sdiac = crown_sdi
     ba = p.basal_area
-    qmd = stand_qmd(s)
+    # wc/crown.f:94-111,252-273: per-point PRD = ZRD/XMAXPT (SDICAL + SDICLS per point) and QMDPLT from PTBAA/PTPA,
+    # the shared NC/PN implementation (point_crown_inputs); LSTART reads the CRATET PTBAA (crown_ptbaa).
+    _prd, _qmdplt, _ = point_crown_inputs(s; lstart = lstart)
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     # crown.f ISORT: whole-stand descending-DBH rank on the CURRENT DBH (grown at cycling,
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
@@ -78,16 +80,15 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
     cur_year = current_cycle_year(s)   # wc/crown.f CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
     @inbounds for i in species_major_order(s)
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 39) && continue
         (lstart && t.crown_pct[i] > 0) && continue        # crown.f:229 keep inventory crown
         icr = Int(t.crown_pct[i])
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # wc/crown.f `.GE. DLOW .AND. .LE. DHI`
-        # RW plot-level QMD / relative density (only used by the RW branch + dubscr; cheap to always set)
-        prd = p.sp_sdi_def[sp] > 0f0 ? sdiac / p.sp_sdi_def[sp] : 1f0   # PRD≈RELSDI proxy (point SDI not ported)
-        qmdplt = qmd > 1f0 ? qmd : 1f0
+        pt = Int(t.plot_id[i]); prd = _prd(pt); qmdplt = _qmdplt(pt)   # crown.f:252-273 (RW branch + DUBSCR)
         # crown.f:278 — d<1" at LSTART routes to label 58 (DUBSCR), not the Weibull path.
         if d < 1f0 && lstart
             icr != 0 && continue                          # crown.f:382 IF(ICR.NE.0) GO TO 60

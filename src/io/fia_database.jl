@@ -361,6 +361,11 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # stand, and unknown pairs fell back to the raw PV_REF_CODE (MEASURED FVStt_g16 2780339010690: "HABITAT TYPE
     # CODE USED IN THIS PROJECTION IS 41734"; FVSut_g16 434219452489998 FVS33+FVS32 ⇒ default).
     # habitat_code = the R4HABT code of ITYPE, which tt_habtyp/ut_habtyp map back to ITYPE in site setup.
+    # A NULL/blank PV_CODE with a PV_REF_CODE: dbsstandin.f:577 skips HABTYP; initre.f:384-388 then calls it with a BLANK
+    # KARD2, and tt/ut habtyp.f:156-165 gate PVREF4 AND CRDECD on `I2-I1.GT.0` (a ≥2-character code) ⇒ KODTYP=ITYPE=0
+    # (the IHB=IFIX(0) fallback keeps 0) — the reference code is never consulted, exactly as with no PV data at all.
+    # MEASURED FVSut_up / FVStt_up vs jl (2026-12-21): 4 UT + 4 TT PV_REF-only FIA stands bit-exact 6/6 cycles
+    # (fixtures west_sweep/ut_4852011010690, tt_657339714126144; ut_198874036020004 = the 2-char PV_CODE 'NA' + ref 416).
     if (s.variant isa Teton || s.variant isa Utah) && _fia_present(d, "PV_CODE")
         pvs = String(strip(_fia_str(d, "PV_CODE", "")))
         if !isempty(pvs)
@@ -461,10 +466,12 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # MAPPED TO 260"). This default is UNCONDITIONAL for IE (matches FVS, which always ends KODTYP=MTYPE(ITYPE));
         # without it a no-PV/sentinel-PV IE stand kept habitat_code=999 (ITYPE 30) or 0, so AUTOES (ie_estab_kodtyp)
         # picked the wrong climax species (ES/AF vs DF/PP) ⇒ half-height regen establishment ⇒ the D2 growth deficit.
-        # EM/UT/TT ⇒ the raw PV_REF_CODE (their readers use it directly — validated separately; unchanged).
-        if hc == 0
-            hc = isie ? 260 : (pvref > 0 ? ((10 <= pvref <= 999) ? pvref : 0) : 0)
-        end
+        # EM ⇒ 0 (em/habtyp.f label-21 default, below). (UT/TT never reach this block — see the r4_habitat_itype branch.)
+        # EM: a PV_REF_CODE with NO PV_CODE is not a habitat either — em/habtyp.f:84-104 runs PVREF1 on the blank KARD2,
+        # (.NOT.LPVCOD).AND.LPVREF ⇒ ERRGRO 33 + label 21 default (IEMTYP=ITYPE=29, "HABITAT TYPE CODE USED … IS 260").
+        # MEASURED FVSem_up FIA 303115292489998 (PV_REF_CODE 112, no PV_CODE): live SITEAR CW 62 / DF 51 (ITYPE 4); jl read
+        # 112 as the habitat ⇒ ITYPE 1 ⇒ CW SI 44 ⇒ cottonwood DG −15% from cycle 1.
+        hc == 0 && isie && (hc = 260)
         hc != 0 && (p.habitat_code = Int32(hc))
     end
     # FORKOD phase-3 default (forkod.f:540-546, mirrored from kw_stdinfo!): fill any geo field the

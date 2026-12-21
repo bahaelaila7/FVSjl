@@ -146,7 +146,8 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
     order = species_major_order(s)   # em/crown.f DO 70 ISPC … I=IND1(I3) — LIVE records only; the cycle-0
                                      # dead records get their own DO 79 pass below (they were folded in here).
     @inbounds for i in order
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)

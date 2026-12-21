@@ -307,6 +307,10 @@ function dub_missing_heights!(s::StandState)
     # `_htdbh_height` (TT defines no htdbh_p2/p3/p4). Load HT1/wykoff_ht2 unconditionally for TT.
     tt_ht1  = s.variant isa Teton ? coef_col(s.coef, :ht1) : nothing
     tt_wht2 = s.variant isa Teton ? coef_col(s.coef, :wykoff_ht2) : nothing
+    # ut/cratet.f DO 130 (live) / DO 145 (dead) dub: AX = HT1 (AA when IABFLG==0), BX = HT2 — the BLOCKDATA HT1/HT2
+    # (CSV :ht1/:ht2), never the HTDBH table; species 20/21 have their own inventory P2/P3/P4 form.
+    ut_ht1 = s.variant isa Utah ? coef_col(s.coef, :ht1) : nothing
+    ut_ht2 = s.variant isa Utah ? coef_col(s.coef, :ht2) : nothing
     # ie/cratet.f DO 145 (the CYCLE-0 DEAD records, II=IREC2..MAXTRE) dubs a missing height with the plain
     # Wykoff HT-DBH — `AX=HT1(ISPC)`, `BX=HT2(ISPC)`, `AX=AA(ISPC)` only when IABFLG==0 — with NO LHTDRG gate
     # and NO Curtis-Arney/HTDBH branch. That differs from the LIVE loop (DO 130), which jl was applying to both
@@ -314,6 +318,7 @@ function dub_missing_heights!(s::StandState)
     # IE RD control stand: dead LM D=34.6 dubbed 80.99 vs live 61.72 (= exp(4.19200 − 5.16510/35.6) + 4.5), and
     # because the dead records feed the dead-inclusive AVH the whole stand's crowns — hence growth — shifted.
     ie_ht1 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht1) : nothing
+    ie_ht2 = s.variant isa InlandEmpire ? coef_col(s.coef, :ht2) : nothing
     if any(lhtdrg)
         nmax = length(lhtdrg)
         # FVS accumulates SUMX in REAL (Float32) (cratet.f:292-305); match the dtype.
@@ -366,10 +371,30 @@ function dub_missing_heights!(s::StandState)
             t.height[i]                                   # unused: label 142 takes the HT>0 branch below
         elseif d <= 0.1f0
             1.01f0
-        elseif i > t.n && s.variant isa InlandEmpire && ht2 !== nothing
-            # cratet.f DO 145: dead records take the Wykoff form regardless of LHTDRG
+        elseif ie_ht1 !== nothing
+            # ie/cratet.f:374-390 (DO 130, live) and DO 145 (dead): Wykoff only, AX = HT1 (AA when IABFLG==0), BX = HT2 —
+            # the BLOCKDATA HT1/HT2, regardless of LHTDRG. The live loop used to fall to the generic HTDBH table
+            # (PP 4.6024/-11.4693 vs blkdat 4.92880/-9.32795) ⇒ a broken-top PP D9.5 got NORMHT ~38 vs live ~61 ⇒
+            # TCuFt 7.30 vs 8.88 (FIA IE 1856038964290487 2023).
             ax = iabflg[sp] == 0 ? aa[sp] : ie_ht1[sp]
-            max(fexp(ax + ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + ie_ht2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+        elseif ut_ht1 !== nothing
+            # ut/cratet.f:426-462 (DO 130) = :522-558 (DO 145). Uncalibrated species fell to the generic HTDBH Wykoff
+            # (UJ 4.192/-5.1651 ⇒ a broken-top D27.6 juniper's NORMHT 59.7 vs live 25.1 ⇒ CFTOPK TCuFt 49.03 vs 37.56;
+            # FIA UT 2398951010690, live DEBUG `CRATET DUBBED HEIGHT: AX,BX,D,H= 3.20 -5.00 27.60 25.10`).
+            ax = iabflg[sp] == 0 ? aa[sp] : ut_ht1[sp]; bx = ut_ht2[sp]
+            hh = if sp == 20 || sp == 21
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(ax + bx / (d + 1f0)) + 4.5f0
+                end
+            else
+                fexp(ax + bx / (d + 1f0)) + 4.5f0
+            end
+            max(hh, 4.5f0)
         elseif bc_ht !== nothing
             # canada/bc cratet.f:377-393 (live, DO 130) and :445-460 (dead, DO 145): Wykoff only — AX = AA when
             # IABFLG==0 else HT1, BX = HT2 (blkdat or becset BEC); LMHTDUB species use the metric form
@@ -383,7 +408,7 @@ function dub_missing_heights!(s::StandState)
         elseif s.variant isa EasternMontana
             # em/cratet.f:337-344 / DO 145: AX = AA when IABFLG==0 else the blkdat HT1; BX = blkdat HT2.
             ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : EM_BLK_HT1[sp]
-            max(exp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)   # REAL EXP = glibc expf (fexp), not Julia exp
         elseif s.variant isa CentralIdaho
             # ci/cratet.f:437-481 (live) / :556-570 (dead): Wykoff with the blkdat HT2 and AA = the fitted intercept
             # when calibrated else blkdat HT1, a D≤3 SMHD line, and MC's own curve — never Curtis-Arney HTDBH.
@@ -405,8 +430,19 @@ function dub_missing_heights!(s::StandState)
             end
         elseif s.variant isa Teton
             # tt/cratet.f CASE DEFAULT dub: PP(sp10,D≤3) linear; else Wykoff exp(AX+BX/(D+1))+4.5,
-            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2. (CASE 13,16 P2/P3/P4 forms deferred.)
-            if sp == 10 && d <= 3.0f0
+            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2.
+            # tt/cratet.f:419-448 CASE(13,16) BI/MC: the inventory P2/P3/P4 form unless LHTDRG with IABFLG=0, which
+            # takes D<5 ⇒ 0.0994+4.9767·D else the Wykoff form (FIA TT 195363896020004 broken-top BI D6.4: live
+            # NORMHT 43.38 vs jl's Wykoff 51.31 ⇒ TCuFt +1.5%).
+            if sp == 13 || sp == 16
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 16 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                end
+            elseif sp == 10 && d <= 3.0f0 && i <= t.n          # live loop only: the dead DO 145 CASE DEFAULT has no PP special
                 1.74189f0 + 4.17687f0 * d
             else
                 ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : tt_ht1[sp]
