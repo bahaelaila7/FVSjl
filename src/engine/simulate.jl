@@ -1699,7 +1699,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         pccf_pre = es_wc_pccf, ptba_pre = es_wc_ptba)   # CI: ci/esgent.f → REGENT(LESTB) (_ci_regent!)
     s.variant isa BlueMountains && bm_esgent!(s, es_nstart; fint = fint,
         atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_bm_relden_pre, avh_pre = es_bm_avh_pre)   # BM western: grow birth-cycle regen (bm/esgent.f, #185); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
+        relden_pre = es_bm_relden_pre, avh_pre = es_bm_avh_pre, pccf_pre = es_pccf_pre)   # BM western: grow birth-cycle regen (bm/esgent.f, #185); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
     s.variant isa Kootenai && kt_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atba = es_at_ba,
         atrelden = es_at_relden, relden_pre = es_st_relden_pre, ba_pre = es_st_ba_pre, pccf_pre = es_pccf_pre)   # kt: estb/esgent.f
     s.variant isa InlandEmpire && ie_esgent!(s, es_nstart; fint = fint,
