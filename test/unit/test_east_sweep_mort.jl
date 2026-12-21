@@ -41,7 +41,7 @@
 # (CS 1822394254290487, the directly instrumented case: OH PCT live 15.2 vs jl 18.41 from a hist-8 2.2" dead ×75 TPA.)
 # SN 502211475126144: regent.f SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX (jl SNY/SNX directly ⇒ HCOR 1 ULP ⇒ TCuFt ±1).
 # CS 146320246010661: regent.f:147 CON=RHCON*EXP(HCOR) is glibc expf; Julia exp(0x3D3E0D0C)=3F86143B vs expf 3F86143C.
-# --- 2026-12-21 east-resid-1221 (regime fixtures: <var>_<CN>_<regime> + .kw = the sweep's regime keyword block;
+# --- 2026-12-21 east-resid-1221 (regime fixtures: <var>_<CN>@<regime> + .kw = the sweep's regime keyword block;
 # goldens from FVS{sn,cs,ls}_up) ---
 # LS 445333529489998 SIMFIRE: fmburn.f:495-510 runs FMCFIR for every variant but SN/CS; LS/ON were missing from jl's
 # explicit list ⇒ CRBURN 0 ⇒ no crowning kill (live CRBURN 0.1517, OH CURKIL 954.57 vs jl 919.54 ⇒ 2035 TPA 556 vs 654).
@@ -60,6 +60,12 @@
 # CS 1910887002290487: REGCAL (regent.f label 40) keeps HTGR across records — htcalc.f:389 returns without assigning it
 # for a tree within 1 ft of HTMAX, so record 14 (sp 91, H 33 vs HTMAX 33.83) reused record 4's 1.40976 ⇒ HCOR 0.2623
 # (scale 1.30); jl evaluated the curve (0.304) ⇒ small-tree HTG/RNG desync from cycle 1 (2075 SCuFt 2495 vs 2531).
+# CS 152039540010661@thinbba (2026-12-21) — PROVENANCE: the stock FVScs_up SIGFPEs on this stand, so the golden comes from
+# the PATCHED oracle /workspace/.fvsup/tmp/cs_essprt/FVScs_essprt (sha256 e69e06135ee88e86307e4a2fda2a66cb8c7cf50371367604931e5d3d96c4a67a)
+# = FVScs_up's objects with only essprt.o rebuilt from docs/patches/livecrash_cs_essprt_overflow.patch (same gfortran 16.2.0 +
+# flags). vstrp/essprt.f:216-217 CS CASE(57,58) logistic 1/(1+EXP(-(-2.8058+22.6839/((DSTMP/0.7788)-0.4403)))): THINBBA cuts a
+# sp-57 PO with DSTMP 0.2075 ⇒ denominator −0.1738 ⇒ EXP(133.3) overflows REAL*4 ⇒ SIGFPE under -ffpe-trap=overflow. The patch
+# returns the IEEE limit (factor 0) that jl already computes; docs/FVS_SOURCE_BUGS.md "CS essprt.f:216-217".
 using Test
 using FVSjl
 
