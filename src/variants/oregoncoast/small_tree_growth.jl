@@ -69,11 +69,14 @@ regent.f passes it). One of 5 equations selected by MAPSP(sp): 1=pines 2=firs(in
     return htgr < 0.1f0 ? 0.1f0 : htgr
 end
 
-# regent.f DATA DIAM — the minimum DBH floor for small/regenerated trees.
+# oc/regent.f:105-108 DATA DIAM — the minimum DBH floor for small/regenerated trees, transcribed run-for-run:
+# 9*0.2, 2*0.5, 0.4, 4*0.5, 0.3, 3*0.5, 5*0.3, 9*0.2, 0.3, 2*0.1, 0.2, 0.1, 0.3, 0.4, 2*0.2, 3*0.1, 3*0.2, 0.3.
+# (The table used to carry only EIGHT 0.2s in the second 9*0.2 run, shifting species 34-49 by one slot — e.g. DG (39)
+# floored at 0.3 instead of 0.1, which forced DG=DIAM−D on DBH-0.1 dogwood seedlings; live FVSoc_up FIA 1123869803290487.)
 const OC_REG_DIAM = Float32[
     0.2,0.2,0.2,0.2,0.2,0.2,0.2,0.2,0.2,0.5, 0.5,0.4,0.5,0.5,0.5,0.5,0.3,0.5,0.5,0.5,
-    0.3,0.3,0.3,0.3,0.3,0.2,0.2,0.2,0.2,0.2, 0.2,0.2,0.2,0.3,0.1,0.1,0.2,0.1,0.3,0.4,
-    0.2,0.2,0.1,0.1,0.1,0.2,0.2,0.2,0.3,0.3]
+    0.3,0.3,0.3,0.3,0.3,0.2,0.2,0.2,0.2,0.2, 0.2,0.2,0.2,0.2,0.3,0.1,0.1,0.2,0.1,0.3,
+    0.4,0.2,0.2,0.1,0.1,0.1,0.2,0.2,0.2,0.3]
 
 # htdbh.f CURARN (Curtis/Arney P2,P3,P4) + SPLINE(Z), the DEFAULT height-diameter model regent uses when
 # LHTDRG(sp)=.FALSE. (the default — no HTGROW keyword in oct01). MEASURED: HTDBH(DF,HK=15.63)=2.341 = live

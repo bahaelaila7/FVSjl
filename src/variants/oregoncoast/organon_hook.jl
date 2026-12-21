@@ -124,16 +124,18 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # HEIGHT (oc/htgf.f): ORGANON HGRO for IORG=1 (htgf.f:93-100 SCALE·XHT·HGRO·EXP(HTCON)); FVS-native HTGF
         # otherwise; then ×MISHGF for every record (htgf.f:266). CROWN: ANINT(CR2·100) for IORG=1 (oc/crown.f:282).
         mhg = mis_hg_mult(s, i)
+        xht = active_multiplier(s.control, :htg, sp, current_cycle_year(s))   # oc/htgf.f:70,80 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         h_old = t.height[i]
         crnew_org = 0f0                  # ANINT(CR2·100) of a valid-ORGANON tree, finished after the height is known (below)
         if iorg && g !== nothing
-            htg = (yrscale * g.hgro[i]) * mhg           # htgf.f:93 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
+            htg = (yrscale * xht * g.hgro[i]) * mhg     # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
             crnew_org = round(g.cr2[i]*100f0, RoundNearestTiesAway)
         else
             pt = Int(t.plot_id[i])
             pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
             si = s.plot.sp_site_index[sp]
-            htg = (yrscale * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si)) * mhg   # htgf.f:244 SCALE·HTG
+            htg = (yrscale * xht * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si;
+                                                  ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark)) * mhg   # htgf.f:256 SCALE·XHT·HTG
         end
         # REGENT (oc/regent.f:157-370) for EVERY record with D < XMAX(sp), valid ORGANON trees included: the small-tree
         # height (SMHTGF·CON, blended by XWT; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4);

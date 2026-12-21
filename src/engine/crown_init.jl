@@ -324,4 +324,8 @@ end
 # Variants whose CCFCAL crown width (R5CRWD: CRWDTH = SM·H below 4.5 ft / the spline branch) reads HT, so the
 # CRATET backdating DENSE ({ca,so}/cratet.f:171, ws/cratet.f:247 — before the missing-height dub) sees a missing
 # height as 0 ⇒ that record adds no CCF (CA FIA 302001653489998: four D=0.1 seedlings, live CCFT 0.00 each).
-_cratet_predub_ccf(v) = v isa CentralCalifornia || v isa SouthCentralOregon || v isa WestSierra
+# OC too: oc/ccfcal.f:69 takes CCFT from R5CRWD for EVERY forest, and oc/cratet.f:499's DENSE precedes the :650 dub
+# (the ORGANON PREPARE reload :349-365 runs before it, so dub_missing_heights!'s snapshot already carries those
+# heights). MEASURED live FVSoc_up DEBUG DENSE FIA 1123856418290487: a missing-height D=0.1 BL seedling, CCFT 0.00
+# ⇒ calibration PCCF 129.1363 (jl 129.2623 with the dubbed 1.01 ft ⇒ BL COR −0.09467 vs live −0.09471).
+_cratet_predub_ccf(v) = v isa CentralCalifornia || v isa SouthCentralOregon || v isa WestSierra || v isa OregonCoast
