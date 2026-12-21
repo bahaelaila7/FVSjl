@@ -66,6 +66,19 @@
 # flags). vstrp/essprt.f:216-217 CS CASE(57,58) logistic 1/(1+EXP(-(-2.8058+22.6839/((DSTMP/0.7788)-0.4403)))): THINBBA cuts a
 # sp-57 PO with DSTMP 0.2075 ⇒ denominator −0.1738 ⇒ EXP(133.3) overflows REAL*4 ⇒ SIGFPE under -ffpe-trap=overflow. The patch
 # returns the IEEE limit (factor 0) that jl already computes; docs/FVS_SOURCE_BUGS.md "CS essprt.f:216-217".
+# CS 224878157010661@plant / LS 224710613010661@plant (2026-12-21) — PROVENANCE: the stock FVScs_up / FVSls_up SIGFPE on these
+# stands, so the goldens come from PATCHED oracles: /workspace/.fvsup/tmp/cs_varmrt/FVScs_varmrt (sha256
+# 58cbc0d703ef4a0186f1f6acaef819e700aec2f437f719d269c589855e57beef = FVScs_up's objects with varmrt.o rebuilt from
+# docs/patches/livecrash_varmrt_negpass1.patch AND essprt.o from livecrash_cs_essprt_overflow.patch; the varmrt-only build gives
+# the same .sum) and /workspace/.fvsup/tmp/cs_varmrt/FVSls_varmrt (sha256 47652f6643df98d62d998d6c28dd5038f5499d0c2b94392f384c231512616d67
+# = FVSls_up's objects with varmrt.o rebuilt from the same patch); gfortran 16.2.0, the objects' DW_AT_producer flags.
+# {cs,ls}/varmrt.f:175/172 NPASS=NPASS-MAX(MINSTP,IFIX((TEMSUM-TEMKIL)/PASS1)): exhausted records drive PASS1 negative
+# (PASS1=PASS1-EFFTR(I)), a tiny negative PASS1 makes NPASS=IFIX(SHORT/PASS1)+1 very negative, (1-EFFTR)**NPASS makes TEMSUM huge
+# and negative, and the quotient overflows INTEGER*4 (SIGFPE invalid). Cycle 4, JPASS 2: CS NPASS −1251, TEMSUM −1.2986e11,
+# TEMKIL 4.871, PASS1 −0.003889 ⇒ 3.339e13; LS NPASS −918, TEMSUM −5.271e7, TEMKIL 1.854, PASS1 −0.002016 ⇒ 2.615e10. The same
+# negative-PASS1 path as CS 286469543489998 / LS 18655882010661 above, where |PASS1| ~0.2 keeps the quotient in range (LS: 59). The patch goes
+# to 110 for a step ≥ 2^31 (or ≥ NPASS+2^31 when NPASS < 0) — the new NPASS is ≤ 0 — which is what jl's Int64 step already
+# gave; jl now runs the same guard (_varmrt_step_down). docs/FVS_SOURCE_BUGS.md "varmrt.f:175 IFIX((TEMSUM-TEMKIL)/PASS1)".
 using Test
 using FVSjl
 
@@ -203,4 +216,19 @@ STOP
     for (a, b) in zip(live, jl)
         @test a[1:21] == b[1:21]
     end
+end
+
+# The patched VARMRT NPASS step (docs/patches/livecrash_varmrt_negpass1.patch; FVS_SOURCE_BUGS.md "varmrt.f:175"): a
+# quotient past INTEGER*4 — or past NPASS+2^31 for NPASS < 0, where NPASS−step would wrap — goes to 110 (returned 0);
+# below −2^31 it is MINSTP; in range it is MAX(MINSTP,IFIX(q)). Operands: the CS 224878157010661 cycle-4 crash (3.339e13).
+@testset "VARMRT step past INTEGER*4 goes to 110 (patched varmrt.f:175)" begin
+    sd = FVSjl._varmrt_step_down
+    @test sd(-1.2985738f11, 4.8712053f0, -0.0038890429f0, 1, -1251) == 0           # CS crash: q = 3.339e13
+    @test sd(-5.2712168f7, 1.854187f0, -0.002016101f0, 1, -918) == 0                # LS crash: q = 2.615e10
+    @test sd(2.147483648f9, 0f0, 1f0, 5, 60) == 0                                    # q = 2^31 exactly
+    @test sd(2.1474835f9, 0f0, 1f0, 5, 60) == 2147483520                             # largest float below 2^31, NPASS > 0
+    @test sd(2.1474835f9, 0f0, 1f0, 1, -1251) == 0                                   # same q, NPASS −1251: NPASS−q would wrap
+    @test sd(2.1474820f9, 0f0, 1f0, 1, -1251) == 2147481984                          # below NPASS+2^31: in range
+    @test sd(-1f12, 0f0, 1f0, 2, 30) == 2                                            # q < −2^31 ⇒ MINSTP
+    @test sd(-12.710814f0, 2.66446f0, -0.12387129f0, 1, -20) == 124                  # in-range negative-PASS1 step (crash stand, JPASS 3)
 end

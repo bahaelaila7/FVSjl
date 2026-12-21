@@ -285,13 +285,96 @@ blocker does not apply to the gfortran-16 upstream-1220 oracles). Patched binary
   targeted thinbba sample (stands with PO/DO < 1" DBH, which run the CASE(57,58) arithmetic): 937 byte-identical .sum;
   the 938th, plant stand 224878157010661, SIGFPEs identically in BOTH binaries at varmrt.f:175 (a separate bug: the
   negative-PASS1 path, NPASS −1251 ⇒ TEMSUM −1.30e11 ⇒ `IFIX((TEMSUM-TEMKIL)/PASS1)` = IFIX(3.3e13) overflows INTEGER ⇒
-  `invalid` trap; not addressed by this patch).
+  `invalid` trap; not addressed by this patch — fixed by the varmrt.f:175 section below).
   Canonical tests/FVScs: cst01 (.sum + .out), cst01_method5, cst02 stop/restart byte-identical, both = cst01.sum.save.
 - **Crashers:** the targeted sample of 400 PO/DO stands under thinbba: 162 SIGFPE on FVScs_up (all essprt.f:217, all EXP
   overflow) + 152039540010661 ⇒ 163 crashers; all 163 run clean on the patched oracle and are **bit-exact vs FVSjl**
   (every .sum row, fields 1-21). Fixture: test/fixtures/east_sweep/cs_152039540010661@thinbba.{db,kw,live.sum} (golden from
   the patched oracle; provenance in test/unit/test_east_sweep_mort.jl). (The random 400-stand thinbba sample hit none: only
   ~1.4% of CS stands carry a PO/DO below 1".)
+
+## varmrt.f:175 `IFIX((TEMSUM-TEMKIL)/PASS1)` INTEGER overflow SIGFPE on the negative-PASS1 path (FIXED: source guard, validated 2026-12-21)
+
+**Symptom.** Live FVScs / FVSls SIGFPE in VARMRT on PLANT-regime FIA stands (cycle 4, after the planted cohort and the
+inventory trees enter the density-mortality search). Backtraces (FVS{cs,ls}_up @ upstream-1220 9f4c056d):
+```
+CS 224878157010661@plant: varmrt.f:175 (SIGFPE) ← morts.f:556 ← grincr.f:545 ← tregro.f:43 ← fvs.f:386 ← main.f90:33
+LS 224710613010661@plant: varmrt.f:172 (SIGFPE) ← morts.f ← grincr.f ← tregro.f ← fvs.f ← main.f90
+```
+**Root cause (instrumented, private CS/LS builds).** The search's "exhausted record" bookkeeping subtracts the bare
+efficiency, `PASS1=PASS1-EFFTR(I)` (cs varmrt.f:203), from a PASS1 that was accumulated as `Σ PROB(I)*EFFTR(I)` (:110), so
+PASS1 can go negative (the path already documented for CS 286469543489998 / LS 18655882010661, where FVS keeps going with
+`NPASS=IFIX(SHORT/PASS1)+1 ≤ 0` and a negative TEMSUM). When the negative PASS1 is *tiny*, NPASS is very negative,
+`(1.0-EFFTR(I))**NPASS` is huge, TEMSUM is huge and negative, ADJUST=TEMKIL/TEMSUM < 0.8, and the step
+`IFIX((TEMSUM-TEMKIL)/PASS1)` at :175 exceeds INTEGER*4 — `cvttss2si` raises `invalid`, trapped by the shipped
+`-ffpe-trap=invalid,…`. Operands at the trapping statement (both cycle 4, JPASS 2, after a JPASS-1 SHORT):
+
+| stand | SHORT (=TEMKIL) | PASS1 | NPASS=IFIX(SHORT/PASS1)+1 | TEMSUM | (TEMSUM-TEMKIL)/PASS1 |
+|---|---|---|---|---|---|
+| CS 224878157010661 | 4.87120533 | −0.00388904288 | −1251 | −1.29857380e11 | 3.33905752e13 |
+| LS 224710613010661 | 1.85418701 | −0.00201610103 | −918 | −5.27121680e7 | 2.61455974e10 |
+
+(The same LS stand's first cycle-4 VARMRT call reaches the same statement with a step of 1.68e7 — in range — and proceeds.)
+**Relationship to the existing fixtures:** same mechanism as CS 286469543489998 / LS 18655882010661 (negative PASS1 ⇒ NPASS
+≤ 0 ⇒ TEMSUM < 0 ⇒ the :175 step); there |PASS1| is ~0.2 (LS: PASS1 −0.2066, NPASS −22, TEMSUM −7.371, step 59 ⇒ NEW
+NPASS −81; CS: TEMSUM −4.904 ⇒ NEW NPASS −42), so the step stays in range. Only the size of |PASS1| decides whether FVS
+traps. FVSjl handled all four because its step is an Int64 `trunc`, which holds 3.3e13.
+
+**Correct value.** Once the step is ≥ 2^31 the new NPASS is ≤ 0 for every INTEGER*4 NPASS, so the code's own next test
+(`IF(NPASS .LE. 0)GO TO 110`) sends it to the apply loop at 110 with ADJUST=TEMKIL/TEMSUM (and NPASS is dead there: it is
+reassigned at :216 before any use). The same holds when NPASS < 0 and the step is ≥ NPASS+2^31, where `NPASS-step` itself
+would wrap INTEGER*4 (no trap, but a wrong positive NPASS). A step < −2^31 is MINSTP (MAX(MINSTP, negative)). FVSjl's
+Int64 arithmetic gives exactly these values; for the two crashers jl's .sum was already bit-exact with the patched oracle.
+
+**Fix** — `docs/patches/livecrash_varmrt_negpass1.patch` (`git apply --check`-clean on upstream-1220 9f4c056d), the same
+hunk in the 13 built source files that carry the statement: {cs,ls,ne,sn,cr,ca,ec,ws}/varmrt.f, canada/on/varmrt.f,
+so/scomrt.f, nc/nwcmrt.f, tt/ttmrt.f, ut/utmrt.f (ca/varmrt.f is also OC's). acd/varmrt.f has the statement but is in no
+bin/FVS*_sourceList.txt (not built; not patched). The comparison is in DOUBLE PRECISION, exact for both operands:
+```fortran
+        TEMSTP=(TEMSUM-TEMKIL)/PASS1
+        IF(DBLE(TEMSTP) .GE.
+     &    MIN(2147483648.D0,DBLE(NPASS)+2147483648.D0))GO TO 110
+        IF(TEMSTP .LT. -2147483648.)TEMSTP=0.
+        NPASS=NPASS-MAX(MINSTP,IFIX(TEMSTP))
+```
+FVSjl runs the same guard (`_varmrt_step_down`, src/variants/southern/mortality.jl; also ontario/teton mortality.jl, the
+ON/TT ports of the same statement) — identical values to the old Int64 step everywhere that step is defined, and no
+InexactError for a quotient beyond Int64.
+
+**Validation (2026-12-21).**
+- **Build route.** Private copies of each oracle's objects under /workspace/.fvsup/tmp/cs_varmrt/<v>; relinking them unchanged
+  reproduces FVS<v>_up's sha256 for all 14 (cs sn ls ne cr oc ca ec ws so nc tt ut on), and the unpatched source recompiled
+  with the oracle's flags (stock/stock_east: the DW_AT_producer flags `-c -fPIC -g -cpp -DCMPgcc -Wall -Wno-integer-division
+  -ffpe-trap=invalid,zero,underflow,overflow,denormal -fbacktrace -w`; g16: `-c -std=legacy -w -fno-automatic -O0`; on_g16:
+  + `-finit-local-zero`) gives identical .text/.data and disassembly. Only the mortality object is rebuilt with the patch.
+- **Exhaustive step check** (Fortran driver, -O0, `-ffpe-trap=invalid,zero,overflow`): every finite REAL*4 quotient
+  (4,278,190,080 values) × NPASS ∈ {−2147483647, −2^30, −1251, −918, −1, 0, 1, 25, 60, 2^30, 2147483647}: 0 differences
+  from the exact (INTEGER*8) step and branch; vs the original statement, 0 differences wherever the original is defined except
+  the 260,046,863 cases in which the original's `NPASS-IFIX(Q)` wraps INTEGER*4 (exactly that count); the remaining
+  17,901,289,472 cases are the ones in which the original IFIX traps. No trap in the patched step for any finite quotient.
+- **Zero regression** (stock vs patched .sum, timestamp header stripped): 53,733 non-crashing FIA stand runs, every one byte-identical —
+  CS 14,972 (10,000 plant + 4,972 thinbba; FVScs_varmrt = varmrt + essprt patches), LS 9,999 (4,999 plant + 5,000 thinbba),
+  NE 10,000 and SN 10,000 (5,000 plant + 5,000 thinbba each), CR 6,000 (1,000 none + 3,000 plant + 2,000 thinbba), CA EC NC
+  SO TT UT WS 300 each (100 none/plant/thinbba; native FIA populations), ON 300 (LS FIA stands), OC 362 (PN/WC FIA stands;
+  38 more crash identically in both binaries at ORGANON execute2.f:909 ×30, dgdriv.f:448 ×3, mortality.f:341 QUAD1 ×5 —
+  not this bug). Random draws from /workspace/.sweep_{east,west}/pop_<v>.txt.
+- **Canonical tests** /workspace/.fvsup/tests/FVS<v> for all 13 variants, every key + the makefile stop/restart: every output
+  file (.sum/.out/.sng/fort.2, and the .db outputs via sqlite iterdump; run date/time and case GUIDs masked) byte-identical
+  stock vs patched. (Pre-existing, identical in both: snt01, sot01, Hardwood .sum differ from their .save.)
+- **Crashers:** the 45,001 eastern stock runs (CS 10,000 plant + 5,000 thinbba + the target; SN/LS/NE 5,000 plant + 5,000
+  thinbba each) SIGFPE on 30 stands: CS 224878157010661@plant (varmrt.f:175), LS 224710613010661@plant (varmrt.f:172) and
+  28 CS thinbba at essprt.f:217 (the essprt EXP-overflow section above). No SN/NE varmrt crash; the 6,000 CR stands (trapping
+  `stock` build) did not crash. All 30 run clean on the patched oracles and every .sum row is bit-exact vs FVSjl. Fixtures:
+  test/fixtures/east_sweep/{cs_224878157010661,ls_224710613010661}@plant.{db,kw,live.sum} (goldens from the patched oracles;
+  provenance in test/unit/test_east_sweep_mort.jl) + a unit test of the step at the crash operands and the 2^31 boundaries.
+  (5 stands — LS 1536038873290487, NE 207950605010661 / 31286321020004 / 76918373010538 / 1852456014290487, all plant — end
+  in a controlled `STOP 20`, not a signal, identically in both binaries.)
+
+**Related, not changed (same routine, other statements).** The other IFIX quotients — `IFIX(TOKILL/PASS1)` (:120),
+`IFIX((TEMKIL-TEMSUM)/PASS1)` (:183), `IFIX(SHORT/PASS1)` (:216) — can only leave INTEGER range through a tiny *positive*
+PASS1 (or, at :216, a negative PASS1 so small that the next `(1.0-EFFTR)**NPASS` overflows first); none was reached in these
+sweeps. ca/ec/ws/so/nc/tt/ut/on carry no `TEMSUM .EQ. 0.` guard (the 2026-07 div-by-zero patch covered cs/ls/ne/sn/cr only).
+The root oddity — `PASS1=PASS1-EFFTR(I)` subtracting an efficiency from a PROB-weighted sum — is FVS's model and is kept.
 
 ## NE summary volume dropped to 0 at extreme-height cycles (FVSjl reproduces the CORRECT nonzero volume)
 Found via the FIA-compat sweep (audit 43do), NE stand 207147469020004 (dense regen, 900 TPA seedlings → sawtimber).
