@@ -135,6 +135,9 @@ mutable struct TreeList
     # Same per-SLOT shadow for HT: htgf.f:292-307 caps a tripled copy's HTG against HT(ITFN) of its FUTURE slot
     # ITFN=ITRN+2I-1 before TRIPLE (grincr.f:543) writes it — i.e. the height TREDEL left there (0 if never used).
     stale_ht::Vector{Float32}
+    # Same per-SLOT shadow for HTG: ws/htgf.f CASE(41) (MC) never writes HTG(ITFN)/HTG(ITFN+1), so REGENT's blend and
+    # TRIPLE's copies read what the slot held — TREDEL's leftover, 0 if never used.
+    stale_htg::Vector{Float32}
     # Per-SLOT scratch: the UNCAPPED HTGF increment (htgf.f TEMHTG) of central record I, which htgf.f hands to both
     # tripled copies before capping each against its own stale slot height (consumed by triple_records!).
     temhtg::Vector{Float32}
@@ -182,6 +185,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, 5, maxtre),              # ffe_oldcrw
         zeros(Int32, maxtre),                   # stale_icr
         zeros(Float32, maxtre),                 # stale_ht
+        zeros(Float32, maxtre),                 # stale_htg
         fill(-1f0, maxtre),                     # temhtg (−1 = not set by an HTGF cap pass this cycle)
         ones(Int32, maxtre),                    # ffe_grow (fminit.f:972 GROW=1)
         zeros(Float32, 6, maxtre),              # ffe_crownw
@@ -311,7 +315,7 @@ function tredel_compact!(t::TreeList; thresh::Float32 = 0f0, onmove = nothing)
     newn = n - ndel
     # FVS leaves the vacated slots newn+1:n holding their old records (moved-from or deleted); remember their ICR
     # before jl slides the dead partition down over them (FVS keeps the dead at MAXTRE, not here).
-    @inbounds for k in (newn + 1):n; t.stale_icr[k] = t.crown_pct[k]; t.stale_ht[k] = t.height[k]; end
+    @inbounds for k in (newn + 1):n; t.stale_icr[k] = t.crown_pct[k]; t.stale_ht[k] = t.height[k]; t.stale_htg[k] = t.ht_growth[k]; end
     if t.ndead > 0
         @inbounds for k in 1:t.ndead; move_dead_record!(t, newn + k, n + k); end   # slots keep their stale FMOLDC fields
     end
