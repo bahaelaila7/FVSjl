@@ -50,7 +50,7 @@ function compute_volumes_ws!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         eq = WS_VOL_EQ[sp]; mdl = eq[4:6]
-        hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+        hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
         # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ws_bratio(sd, sp, d)                       # DIB/DOB (fvsvol BARK=BRATIO)

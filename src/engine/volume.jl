@@ -408,7 +408,7 @@ function dub_missing_heights!(s::StandState)
         elseif s.variant isa EasternMontana
             # em/cratet.f:337-344 / DO 145: AX = AA when IABFLG==0 else the blkdat HT1; BX = blkdat HT2.
             ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : EM_BLK_HT1[sp]
-            max(exp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)   # REAL EXP = glibc expf (fexp), not Julia exp
         elseif s.variant isa CentralIdaho
             # ci/cratet.f:437-481 (live) / :556-570 (dead): Wykoff with the blkdat HT2 and AA = the fitted intercept
             # when calibrated else blkdat HT1, a D≤3 SMHD line, and MC's own curve — never Curtis-Arney HTDBH.
@@ -430,8 +430,19 @@ function dub_missing_heights!(s::StandState)
             end
         elseif s.variant isa Teton
             # tt/cratet.f CASE DEFAULT dub: PP(sp10,D≤3) linear; else Wykoff exp(AX+BX/(D+1))+4.5,
-            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2. (CASE 13,16 P2/P3/P4 forms deferred.)
-            if sp == 10 && d <= 3.0f0
+            # AX=AA (calibrated) else HT1 (default), BX=wykoff_ht2.
+            # tt/cratet.f:419-448 CASE(13,16) BI/MC: the inventory P2/P3/P4 form unless LHTDRG with IABFLG=0, which
+            # takes D<5 ⇒ 0.0994+4.9767·D else the Wykoff form (FIA TT 195363896020004 broken-top BI D6.4: live
+            # NORMHT 43.38 vs jl's Wykoff 51.31 ⇒ TCuFt +1.5%).
+            if sp == 13 || sp == 16
+                if !lhtdrg[sp] || iabflg[sp] == 1
+                    p2, p3, p4 = sp == 16 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+                    d >= 3f0 ? 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(d, p4)) :
+                               ((4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3f0, p4)) - 4.51f0) * (d - 0.3f0) / 2.7f0) + 4.51f0
+                else
+                    d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                end
+            elseif sp == 10 && d <= 3.0f0 && i <= t.n          # live loop only: the dead DO 145 CASE DEFAULT has no PP special
                 1.74189f0 + 4.17687f0 * d
             else
                 ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : tt_ht1[sp]
@@ -630,13 +641,14 @@ function _init_merch_defaults!(s::StandState)
         return s
     end
     if s.variant isa OregonCoast
-        # oc/grinit.f:88-131 DBHMIN=7 (sp-index 11 = 6); oc/sitset.f:241-247 westside (IFOR 6-10)
-        # TOPD=BFTOPD=SCFTOPD=4.5; stump=1. OC's species CSV carries no merch columns (like WC).
+        # oc/grinit.f:88-131 DBHMIN=7 (sp-index 11 = 6); oc/sitset.f:241-252 TOPD=BFTOPD=SCFTOPD 4.5 on IFOR 6-10
+        # (R6/BLM), 6.0 on the R5 forests (CASE DEFAULT); stump=1. OC's species CSV carries no merch columns (like WC).
+        topd = (6 <= Int(s.plot.forest_idx) <= 10) ? 4.5f0 : 6.0f0
         @inbounds for j in 1:length(c.sp_dbh_min)
             dm = j == 11 ? 6.0f0 : 7.0f0
-            c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = 4.5f0; c.sp_stump_ht[j] = 1.0f0
-            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = 4.5f0; c.sp_scf_stump[j] = 1.0f0
-            c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = 4.5f0; c.sp_bf_stump[j] = 1.0f0
+            c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = topd; c.sp_stump_ht[j] = 1.0f0
+            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = topd; c.sp_scf_stump[j] = 1.0f0
+            c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = topd; c.sp_bf_stump[j] = 1.0f0
         end
         c.merch_init = true
         return s

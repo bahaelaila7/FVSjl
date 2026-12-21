@@ -804,7 +804,7 @@ ACALIB(2,·) (crown — consumed by CROWGRO). `si_1`/`si_2` are the RAW site ind
 """
 function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vector{Float32},
         cr0::Vector{Float32}, expan0::Vector{Float32}, ntrees::Int, npts::Int, stage::Int,
-        bhage::Int, si_1::Float32, si_2::Float32; acalib0::Union{Nothing,Matrix{Float32}}=nothing,
+        bhage::Int, si_1::Float32, si_2::Float32; acalib0::Union{Nothing,Matrix{Float32}}=nothing, ieven::Int=1,
         radgro::Union{Nothing,Vector{Float32}}=nothing)
     ib = 3; nspn = 11
     dbh = copy(dbh0); ht = copy(ht0); cr = copy(cr0); expan = copy(expan0)
@@ -828,7 +828,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
     yxs = zeros(Float32, 18); xss = zeros(Float32, 18); yss = zeros(Float32, 18)
     ptrht = zeros(Float32, ntrees); d40 = 0.0f0; ht40 = 0.0f0
     pdf = ptf = ppp = pwh = pra = 0.0f0
-    even = true                                       # OP even-aged (INDS(4)=1)
+    even = ieven == 1                                 # prepare.f:57-59 EVEN = IEVEN.EQ.1 (INDS(4), default 1)
     if even
         age1 = Float32(bhage)
         (pdf, ptf, ppp, pwh, pra) = oc_spmix(species, dbh, expan, ntrees, npts)
@@ -940,7 +940,8 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
         msdi_3::Float32=NaN32, calib1::Vector{Float32}=ones(Float32,11),
         calib2::Vector{Float32}=ones(Float32,11), cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
+        mort::Bool=true)
     # MSDI_1/2/3 = RVARS(3/4/5) = SDIDEF(16=DF)/SDIDEF(3=GF)/SDIDEF(19=WH) (op/sitset.f:325-327). Back-compat:
     # a single `msdi` fills all three (the validated 27-tree unit test path); pass msdi_1/2/3 for the real fan.
     isnan(msdi_1) && (msdi_1 = msdi); isnan(msdi_2) && (msdi_2 = msdi); isnan(msdi_3) && (msdi_3 = msdi)
@@ -952,7 +953,7 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
     hgro = op_hg_nwo_pass(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1,
                           babt=babt, bart=bart, yt=yt)
     deadexp = op_mortal_nwo(buf, dgro, spgrp, bal1, ball1, a1, a2; si_1=si_1, si_2=si_2, cyclg=cyclg, stor=stor,
-                            raage=organon_ra_state(buf, si_1)[2])
+                            raage=organon_ra_state(buf, si_1)[2], mort=mort)
     cr2 = op_cr_nwo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, calib2=calib2, cyclg=cyclg)
     dds = zeros(Float32, n)
     @inbounds for i in 1:n

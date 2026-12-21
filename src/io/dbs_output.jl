@@ -1453,8 +1453,10 @@ end
 
 # dbstrls.f / dbscuts.f / dbsatrtls.f TreeId: IDTREE > IDCMP2 (20000000, COMPRESS) ⇒ "CM"+6 digits of IDTREE−IDCMP2;
 # IDTREE > IDCMP1 (10000000, ESTAB/sprout) ⇒ "ES"+6 digits of IDTREE−IDCMP1; else the integer, left-justified.
-_fvs_tree_id(id::Integer) = id > 20000000 ? "CM" * lpad(id - 20000000, 6, '0') :
-                            id > 10000000 ? "ES" * lpad(id - 10000000, 6, '0') : string(Int(id))
+# Fortran I6.6 overflows to '******' past 999999 (live FVSem_up 1807152569290487 2024: TreeId 'ES******', jl 'ES6918002').
+_fvs_i66(n::Integer) = n > 999999 ? "******" : lpad(n, 6, '0')
+_fvs_tree_id(id::Integer) = id > 20000000 ? "CM" * _fvs_i66(id - 20000000) :
+                            id > 10000000 ? "ES" * _fvs_i66(id - 10000000) : string(Int(id))
 
 """
     _treelist_row(s, i, tpa, mortpa) -> Vector{Any}
@@ -1489,10 +1491,9 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         # (MEASURED FVSem_g16 3006831010690 1989: every no-DG record DG 0, jl −1).
         Float64(t.dbh[i]), Float64(cycle0 ? (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0 ? t.diam_growth[i] : 0f0) :
                                             t.diam_growth[i]), Float64(t.height[i]),
-        # HtG: dbstrls.f:256 binds HTG(I). A missing height increment is 0 in FVS (cratet.f:541-548 converts only
-        # HTG>0); jl's −1 "missing" sentinel (apply_growth_input_types!) must not reach the inventory-year row
-        # (MEASURED FVSem_g16 3006831010690 1989: live HtG 0 on 11 records, jl −1).
-        Float64(cycle0 && t.ht_growth[i] == -1f0 ? 0f0 : t.ht_growth[i]), Int(t.crown_pct[i]), Float64(cw),
+        # HtG: dbstrls.f:256 binds HTG(I). A missing height increment stays 0 (cratet.f converts only HTG>0;
+        # apply_growth_input_types! now matches, so no output-side patch is needed).
+        Float64(t.ht_growth[i]), Int(t.crown_pct[i]), Float64(cw),
         _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,     # MistCD = MISGET(I,IDMR) (dbstrls.f:179); 0 w/o MISTOE
         # PtBAL: IPTBAL = NINT(PTBALT(I)) (dbstrls.f:189, dbscuts.f) — an INTEGER column value
         Float64(t.crown_ratio[i]), round(Int, i <= length(pbal) ? pbal[i] : 0f0, RoundNearestTiesAway),
@@ -1703,6 +1704,9 @@ function invref_voleq(s::StandState, sp::Int)::String
     elseif v isa OregonCoast || v isa Olympic
         # oc/op sitset.f VOLEQDEF(VAR,IREGN=KODFOR/100,FORST=KODFOR mod 100,DIST='  ',…): region 6 ⇒ R6_EQN westside.
         r6 = r6_voleq_oc_op(s, sp); r6 === nothing || return r6
+        (v isa OregonCoast && 500 <= Int(s.plot.user_forest_code) < 600) && return OC_R5_VOL_EQ[sp]
+        # BLM forests (7xx): VOLEQDEF → R7_EQN Behre (the table the BLMVOL kernel runs, compute_volumes_{oc,op}!)
+        return v isa OregonCoast ? oc_blm_voleq(sp, ifor) : op_blm_voleq(sp, ifor)
     elseif v isa WestSierra
         return WS_VOL_EQ[sp]
     elseif v isa SoutheastAlaska                       # voleqdef.f R10_EQN: FORST '04' (Chugach) CHUEQN, else TONEQN

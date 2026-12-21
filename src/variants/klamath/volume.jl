@@ -523,7 +523,7 @@ function compute_volumes_nc!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         dbhmin0 = 9.0f0
-        hv0 = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+        hv0 = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
         # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
@@ -571,7 +571,7 @@ function compute_volumes_nc!(s::StandState)
         # then CFTOPK/BFTOPK (vols.f:193) trims it back to the standing break (t.trunc/100) via the Behre
         # taper. WITHOUT the trim, a broken-top redwood's full-NORMHT cubic over-counts; WITHOUT the NORMHT
         # (using the recorded broken height) it under-counts 16-31%. Both together match the oracle.
-        hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+        hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         # fvsvol.f (the oracle buildDir) passes western tops INSIDE bark: cubic TOPDIAM=TOPD [×BARK until FVS abe179c7], board
         # MTOPP=BFTOPD [×BARK until FVS abe179c7]. With a fixed 6" IB top jl lost ~11% MCuFt / ~20% BdFt (measured per tree vs live
         # FVSnc_g16 DEBUG FVSVOL: PP D11.5 TOPDIAM 5.148 = 6·0.858).

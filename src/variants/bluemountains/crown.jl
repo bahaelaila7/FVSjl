@@ -209,7 +209,8 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
         collect(1:n)
     end
     @inbounds for i in order
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart,

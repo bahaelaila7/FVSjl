@@ -1,0 +1,39 @@
+# ORGANON keyword block (initre.f option 143 → vorganon/orin.f ORIN) on OC/OP, and the OC/OP BLM-forest volume tables.
+#   ORGINFO fields: 1 VERSION (OC forced 1; OP 2 NWO / 3 SMC), 2 EVEN (INDS(4)), 3 MORT (INDS(9)), 4-6 CALH/CALC/CALD
+#   (INDS(1..3) → execute2.f CALIB = 1.0 when off). Out-of-range values fall back to 1. An unknown sub-keyword is FVS01;
+#   END closes the block. On a non-ORGANON variant (sn_organon) ORGANON only echoes and the block's records go through
+#   the base reader (ORGINFO FVS01, END ignored).
+#   op_caloff: OP octreelist stand whose ACALIB ≠ 1 ⇒ calibration off changes growth (the probe that exercises INDS(1..3)).
+#   oc/op_mortoff, _uneven, oc_caloff: live output identical to the default run on these stands (and on 10 tiered FIA
+#   stands, 30-cycle projections): the flags are carried faithfully but inert here.
+#   oc_f710/oc_f712/op_f709: BLM forest form class (oc/op formcl.f BLM710/712, BLM709/712) and DF B02BEHW202 on Coos Bay
+#   (voleqdef.f R7_EQN FORNUM 12) — jl used Medford/Salem tables everywhere (TCuFt 1649 vs live 1764 on 712, 1993).
+# Pre-port jl: ORGANON block records were read as base keywords (FVS01 for ORGINFO, FVS_Error rows), every option was
+# ignored, FVS_InvReference CFVolEq/BFVolEq were blank on BLM forests and FVS_Cases.RunTitle was empty.
+# notported/: ORGOFF (LORGANON=.FALSE.) and OP ORGINFO VERSION 3 (SMC) change live output and raise "not yet ported".
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_oc = "/workspace/.fvsup/oracles/FVSoc_up"
+oracle_oc_sha256 = "67e9f1d70722630b671068623a0c1ba65a673a77a6f2d5feae099a0cbaafd66a"
+oracle_op = "/workspace/.fvsup/oracles/FVSop_up"
+oracle_op_sha256 = "8f94329e583f5357dcc2d5401061105183da29ec92583e94922bec902c125ba6"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+
+[cases]
+oc_base    = "OC 711 Medford, no ORGANON block"
+oc_dflt    = "OC ORGINFO 1 1 1 1 1 1 (defaults)"
+oc_caloff  = "OC ORGINFO calibration off"
+oc_mortoff = "OC ORGINFO MORT 0"
+oc_uneven  = "OC ORGINFO EVEN 0"
+oc_badkw   = "OC unknown ORGANON sub-keyword (FVS01)"
+oc_f710    = "OC 710 Roseburg BLM form class"
+oc_f712    = "OC 712 Coos Bay BLM form class + DF B02BEHW202"
+op_base    = "OP 708 Salem, no ORGANON block"
+op_dflt    = "OP ORGINFO 2 1 1 1 1 1 (defaults)"
+op_caloff  = "OP ORGINFO calibration off (ACALIB≠1 here)"
+op_mortoff = "OP ORGINFO MORT 0"
+op_uneven  = "OP ORGINFO EVEN 0"
+op_f709    = "OP 709 Eugene BLM form class"
+sn_organon = "SN ORGANON block on a non-ORGANON variant"

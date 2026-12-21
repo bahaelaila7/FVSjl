@@ -82,7 +82,8 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
     dgsd = s.control.dg_sd
     # crown.f DO 70 ISPC / DO 60 I3 / I=IND1(I3): species-major IND1 — the order of the LSTART BACHLO draws below.
     @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
@@ -268,7 +269,8 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     # EXPPCR 1.221 = EXP(CRCON + tree terms) ⇒ ICRI 95.
     xc_reset_sp = 0
     @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))   # crown.f DO 70 ISPC / DO 60 I3: IND1 order at LSTART (the RANN draws)
-        t.tpa[i] <= 0f0 && continue
+        # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
+        # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)

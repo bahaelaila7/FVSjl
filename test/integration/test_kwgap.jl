@@ -7,10 +7,15 @@
 #   DEFECT   DBH-class defect curves + IGNDEF (vols.f defect block; initre.f:478-481) → volumes, MDefect/BDefect
 #   SPCODES  species alpha codes JSP (initre.f option 50; FVS04/FVS07) → tree-code decode, SpeciesFVS labels
 #   ALSOTRY  alternative activity groups (evtact.f EVALSO): never scheduled single-stand; FVS16/FVS22 placement errors
-#   PTGROUP  point-group definitions (initre.f :14200-14300 parse; the records are consumed, not read as keywords)
+#   PTGROUP  point-group definitions (initre.f :14200-14300 parse; the records are consumed, not read as keywords) + SETPTHIN group/−group/blank/carry-over
+#            and THINPT attribute 5 (cuts.f:490-528, 947-1007, 1350; RDCLS)
+#   EVIF     IF/THEN event blocks: every keyword through its own handler, OPNEW delays, IWAIT re-arming, COMPUTE (evmon.f)
 #   DATASCRN input DBH screen + TREEDATA fields 3-5 (intree.f:457-490)
 #   LOCATE   TLAT/TLONG/ISTATE/ICNTY (Hopkins crown index, WS latitude class)
 #   LABELS   SPLABEL/AGPLABEL label sets (lbstrd/lbdset/evmon.f:262-289), STANDCN, CFVOLEQU/BFVOLEQU/ADDFILE errors
+#   EVVARS   event-monitor variables EVTSTV groups 1-3 (before/after-thin, removals, D*), LAT/LONG/STATE/COUNTY, SPMCDBH
+#   ORGANON  OC/OP ORIN block (ORGINFO VERSION/EVEN/MORT/CALH/CALC/CALD, unknown sub-keyword FVS01; non-ORGANON variant
+#            reads the block through the base reader) + OC/OP BLM forest form class/DF Coos Bay equation (710/712, 709)
 using Test, FVSjl, SQLite, DBInterface
 
 include(joinpath(@__DIR__, "kwgap_tables.jl"))
@@ -69,5 +74,39 @@ end
         @test c.ptg_names[2] == "PTGROUP02 " && c.ptgroup_assign[2, 1:3] == Int32[2, 102, 104]
         @test isempty(c.unrecognized_keywords)
         @test FVSjl.ptgdecd(s, "grp1") == 1 && FVSjl.ptgdecd(s, "PTGROUP02") == 2 && FVSjl.ptgdecd(s, "X") == 0
+    end
+end
+
+# ORGANON options not ported yet must stop with an explicit error rather than run the default model silently
+# (ORGOFF: FVS-native growth for the ORGANON species; ORGINFO VERSION 3: OP SMC). Live FVSoc_up/FVSop_up output differs
+# from the default run for both (organon/notported/*.key).
+@testset "ORGANON not-yet-ported options raise" begin
+    dir = joinpath(_KG_DIR, "organon", "notported")
+    for (stem, msg) in (("oc_orgoff", "ORGOFF"), ("op_smc", "SMC"))
+        v = FVSjl.variant_from_code(uppercase(split(stem, '_')[1]))
+        mktempdir() do tmp
+            write(joinpath(tmp, "t.key"), replace(read(joinpath(dir, stem * ".key"), String), "@OUTDB@" => joinpath(tmp, "out.db")))
+            cp(joinpath(dir, stem * ".tre"), joinpath(tmp, "t.tre"))
+            err = try cd(() -> FVSjl.run_keyfile(joinpath(tmp, "t.key"); variant = v), tmp); nothing catch e; e end
+            @test err isa ErrorException && occursin(msg, err.msg) && occursin("not yet ported", err.msg)
+        end
+    end
+end
+
+# FVS_Cases.RunTitle = TRIM(ADJUSTL(ITITLE)) with REMOVEQUOTES (dbscase.f:258,273): the STDIDENT title "OC ORGANON 'dflt'
+# title" is written as "OC ORGANON  dflt  title" (live FVSoc_up out.db).
+@testset "FVS_Cases.RunTitle" begin
+    dir = joinpath(_KG_DIR, "organon")
+    mktempdir() do tmp
+        outdb = joinpath(tmp, "out.db")
+        write(joinpath(tmp, "t.key"), replace(read(joinpath(dir, "oc_dflt.key"), String), "@OUTDB@" => outdb))
+        cp(joinpath(dir, "oc_dflt.tre"), joinpath(tmp, "t.tre"))
+        cd(() -> FVSjl.run_keyfile(joinpath(tmp, "t.key"); variant = FVSjl.OregonCoast()), tmp)
+        d = SQLite.DB(outdb)
+        try
+            @test [r[1] for r in DBInterface.execute(d, "SELECT RunTitle FROM FVS_Cases")] == ["OC ORGANON  dflt  title"]
+        finally
+            SQLite.close(d)
+        end
     end
 end

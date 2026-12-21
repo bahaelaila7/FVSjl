@@ -560,15 +560,18 @@ function oc_organon_prepare!(s::StandState)
     end
     radgro = zeros(Float32, n)
     @inbounds for i in 1:n; radgro[i] = t.diam_growth[i] / 2f0; end   # RADGRO(I)=DG(I)/2.0 (oc/cratet.f:237)
-    stage  = Int(s.plot.stand_age)                     # STAGE = IAGE + IY(ICYC)-IY(1); ICYC=1 ⇒ = IAGE (cratet.f:259)
-    bhage  = stage - 6                                  # BREAST HEIGHT AGE (cratet.f:260)
+    # cratet.f:257-264 — IEVEN = INDS(4) (ORGINFO field 2, default 1): even-aged STAGE = IAGE + IY(ICYC)-IY(1) (ICYC=1 ⇒
+    # IAGE), BHAGE = STAGE-6; uneven-aged STAGE = BHAGE = 0.
+    ieven  = Int(s.control.org_inds[4])
+    stage  = ieven == 1 ? Int(s.plot.stand_age) : 0
+    bhage  = ieven == 1 ? stage - 6 : 0
     si_1 = s.plot.sp_site_index[7]                      # DF site (SI_1); PREPARE's own conversion handles ≤0
     si_2 = s.plot.sp_site_index[18]                     # PP site (SI_2)
     npts = max(1, Int(round(pival)))
     # PREPARE reads MSDI_1/2/3 = RVARS(3/4/5) (organon/prepare.f:63-65) = SDIDEF(7)/SDIDEF(4)/SDIDEF(18) (oc/sitset.f:327-329).
     sdd = s.plot.sp_sdi_def
     res = organon_prepare_swo(species, dbh1, ht1or, cr1, expan1, radgro, n, npts, stage, bhage,
-                              si_1, si_2, sdd[7], sdd[4], sdd[18], 0f0, 1)   # IEVEN=1 (OC hardcoded even-aged)
+                              si_1, si_2, sdd[7], sdd[4], sdd[18], 0f0, ieven)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (oc/cratet.f:349-365: only IORG=1 trees are reloaded; KNTOHT/KNTOCR count the imputed ones) ---
     @inbounds for i in 1:n

@@ -53,6 +53,20 @@ function _ci_findag(sp::Int, h::Float32, sindx::Float32)::Float32
     end
 end
 
+# sn/cratet.f:567-583 FINDAG (sn/findag.f): HTCALC mode 0 — the age on the species' Chapman-Richards curve at SITEAR
+# (yellow-poplar's non-montane coefficients unless PCOM starts 'M'); when HTMAX − H ≤ 1 (HTCALC returns AGET=0) FINDAG
+# retries at HM1 = HTMAX − 1.1. Read by DISPLY's inventory ICAGE (event-monitor AGECMP) and Climate-FVS BIRTHYR.
+function cratet_findag_dub!(s::StandState, ::Southern)
+    sd = s.coef.species; p = s.plot
+    bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5])
+    montane = !isempty(p.eco_unit) && p.eco_unit[1] == 'M'
+    _findag_dub_each!(s) do sp, d, h, si
+        hmax = htcalc_htmax(bc, sp, si, montane)
+        hh = hmax - h <= 1f0 ? hmax - 1.1f0 : h
+        htcalc_age(bc, sp, si, hh, montane)
+    end
+end
+
 # canada/on/cratet.f FINDAG (canada/on/findag.f → HTCALC MODE0=0, HTMAX−1.1 retry) with SITEAR(ISPC): ON's volont.f
 # Mowraski net-merch cull reads the dubbed ABIRTH (volume.jl on_mowraski), aged +FINT per cycle after UPDATE.
 cratet_findag_dub!(s::StandState, ::Ontario) =

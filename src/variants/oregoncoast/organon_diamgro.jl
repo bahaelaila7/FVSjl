@@ -393,10 +393,12 @@ organon/execute2.f:231-252 — EXECUTE rebuilds CALIB each call from ACALIB with
 .TRUE. by default, {oc,op}/grinit.f:356-358): CALIB(k,i) = (1+A)/2 + 0.5**(0.5·CYCLG)·((A−1)/2), so the PREPARE
 ratio decays halfway toward 1 with a 2-cycle half-life (= A at CYCLG=0). `0.5**x` is powf.
 """
-function organon_calib_schedule(acalib::AbstractMatrix{Float32}, cyclg::Int)
+function organon_calib_schedule(acalib::AbstractMatrix{Float32}, cyclg::Int;
+                                inds::AbstractVector{<:Integer} = (1, 1, 1))
     cal = ones(Float32, 3, 18)
     f = fpow(0.5f0, 0.5f0 * Float32(cyclg))
     @inbounds for i in 1:18, k in 1:3
+        inds[k] == 1 || continue                  # CALH/CALC/CALD off (ORGINFO fields 4-6 = 0) ⇒ CALIB(k,I)=1.0
         a = acalib[k, i]
         cal[k, i] = (1f0 + a) / 2f0 + f * ((a - 1f0) / 2f0)
     end

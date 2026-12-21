@@ -297,7 +297,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # full-bole volume at NORMHT then trims to the break via the Behre form-class taper (cftopk/bftopk),
             # exactly as the FW2 variants do. (Validated vs FVSie_g16 treelist: D=11.7 broken tree 9.16/7.44/29.5
             # vs live 9.2/7.4/29.5.)
-            broken = t.trunc[i] > 0 && t.norm_ht[i] > 0
+            broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
             tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark)
             d >= dbhmin && (t.merch_top_cf[i] = ht1)           # fvsvol.f:337-339 (CF call, same MTOPP)
@@ -319,7 +319,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # Behre taper (CFTOPK/BFTOPK, TOPD=4.5). Mirrors the Behre/DVE branches below and KT's
             # FW2 path. (Validated vs FVSie_g16 vols dump: D=15.04 NORMHT=57.81 ITRUNC=16 broken
             # redcedar VMAX 27.3 → TCF 14.84 / MCF 10.61.)
-            broken = t.trunc[i] > 0 && t.norm_ht[i] > 0
+            broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
             # sf_hs: MERLEN's merch-top height via the faithful SF_HS Newton (profile.f MERLEN → sf_hs.f), which also
             # supplies HT1PRD → HT2TD (fvsvol.f:337-339 cubic, :484-487 board).
@@ -339,7 +339,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         else                                              # region-1/2 NVEL DVE (aspen/cottonwood/mm/birch/pinyon)
             # FVS routes these by VOLEQ prefix (R1KEMP / R1ALLENC / R2OLDV), PROD='02' total-cubic call.
-            broken = t.trunc[i] > 0 && t.norm_ht[i] > 0
+            broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
             v = ie_dve_vol(eq, d, hbase, i <= t.n)
             tcf = max(v[1], 0f0)

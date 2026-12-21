@@ -127,7 +127,7 @@ function compute_volumes_ca!(s::StandState)
         # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : wc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
         dbhmin = sp == 11 ? 6.0f0 : 7.0f0               # ca/grinit.f: sp-index 11 = 6, else 7
-        hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+        hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
         if se[1] == '5'                                 # Region 5 (ca/sitset.f VOLEQDEF IREGN=5; IFOR 1-5, 11)
             tcf, mcf, bf = nvel_r5_vol(eq, d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb)

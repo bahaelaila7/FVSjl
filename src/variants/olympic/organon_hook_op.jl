@@ -89,11 +89,13 @@ function op_organon_prepare!(s::StandState)
         expan1[i] = t.tpa[i] * pival                        # EXPAN1 = PROB·PI (cratet.f:225)
         radgro[i] = t.diam_growth[i] / 2f0                  # RADGRO = DG/2 (cratet.f:226)
     end
-    stage = Int(s.plot.stand_age)                           # STAGE = IAGE (ICYC=1)
-    bhage = stage - 6                                       # BREAST HEIGHT AGE (cratet.f:249)
+    ieven = Int(s.control.org_inds[4])                      # IEVEN = INDS(4) (op/cratet.f:246-253; ORGINFO field 2)
+    stage = ieven == 1 ? Int(s.plot.stand_age) : 0          # STAGE = IAGE (ICYC=1); 0 when uneven-aged
+    bhage = ieven == 1 ? stage - 6 : 0                      # BREAST HEIGHT AGE (cratet.f:249)
     si_1, si_2 = _op_organon_site(s)                        # RAW SITEAR(16)/(19); PREPARE's own DF↔WH conv handles ≤0
     npts = max(1, Int(round(pival)))
-    res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro)
+    res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
+                         ieven = ieven)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n
@@ -150,14 +152,15 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     cyclg = Int(s.control.cycle)                            # CYCLG = ICYC-1 = jl cycle (0-based)
     isp_fvs = Int[Int(t.species[i]) for i in 1:n]
     th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)   # op/dgdriv.f:304-327 (== oc)
-    cal = organon_calib_schedule(s.calib.organon_acalib, cyclg)   # execute2.f:231-252 cycle-decayed CALIB
+    cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)   # execute2.f:231-252 cycle-decayed CALIB
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]
     calib3 = Float32[cal[3, g] for g in 1:11]
     g = buf.runs ? op_execute_nwo(buf, isp_fvs; si_1 = si1r - 4.5f0, si_2 = si2r - 4.5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
-                        babt = th[11], bart = th[6:10], yt = th[1:5]) : nothing
+                        babt = th[11], bart = th[6:10], yt = th[1:5],
+                        mort = s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n

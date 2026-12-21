@@ -35,11 +35,23 @@ const OP_FORMCL_BLM708 = Int[
     84,86,84,82,75, 80,84,73,73,77, 68,75,75,76,82, 80,75,76,88,72,
     84,88,70,70,75, 75,74,70,60,75, 82,82,60,70,70, 75,75,74,74]
 
-"op/formcl.f FORMCL (IFOR=4 BLM Salem): per-species BLM708 form class."
-@inline op_formcl(sp::Int) = OP_FORMCL_BLM708[sp]
+# op/formcl.f BLM709 (Eugene) / BLM712 (Coos Bay) per-species form class.
+const OP_FORMCL_BLM709 = Int[
+    82,78,82,78,78, 78,78,78,70,78, 78,78,72,78,70, 78,78,72,80,78, 78,80,78,78,80, 78,82,78,78,78, 78,78,78,78,78, 78,78,78,78]
+const OP_FORMCL_BLM712 = Int[
+    80,84,86,80,75, 80,78,70,70,72, 80,75,76,80,80, 74,75,70,84,72, 82,82,82,70,82, 75,74,70,60,75, 82,82,82,70,70, 86,75,74,74]
+
+"""op/formcl.f FORMCL for the BLM forests (IFOR 4 = 708 Salem, 5 = 709 Eugene, 6 = 712 Coos Bay); any other index takes
+the Salem table (the BLM kernel is only reached for 7xx)."""
+@inline op_formcl(sp::Int, ifor::Int = 4) =
+    (ifor == 5 ? OP_FORMCL_BLM709 : ifor == 6 ? OP_FORMCL_BLM712 : OP_FORMCL_BLM708)[sp]
+
+"VEQNNC of OP species `sp` on BLM forest index `ifor` (voleqdef.f R7_EQN: DF B02BEHW202 on Coos Bay, FORNUM 12)."
+@inline op_blm_voleq(sp::Int, ifor::Int = 4) = (sp == 16 && ifor == 6) ? "B02BEHW202" : OP_VOLEQ[sp]
 
 "blmvol.f BLMVOL total-cubic driver for OP (mirror of oc_tree_cuft, MTOPP=TOPD=5.0 — no ×BARK since FVS abe179c7)."
-function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0)
+function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
+                      ifor::Int = 4)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
     # MTOPP = TOPD [×BARK until FVS abe179c7] with BARK = BRATIO at the START-of-cycle DBH (vols.f:150-151, `BARK=BRATIO(D)`
     # BEFORE `D=D+DG/BARK`). Pass the stashed `vol_bark` via `topbark`; fall back to the grown-DBH bark
@@ -48,16 +60,16 @@ function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0,
     # fvsvol.f (FVS abe179c7): MTOPP = TOPD itself — no longer ×BARK, so `topbark` (the start-of-cycle BRATIO the
     # old TOPD [×BARK until FVS abe179c7] top used) no longer enters the volume.
     mtopp = topd
-    return blm_vol(OP_VOLEQ[sp], mtopp, ht, dbh, op_formcl(sp))[1]
+    return blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor))[1]
 end
 
 "blmvol.f BLM merch-cubic VOL(4) + Scribner VOL(2) for OP (mirror of oc_tree_mvol, TOPD=5.0)."
 function op_tree_mvol(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
-                      ht_out = nothing)
+                      ht_out = nothing, ifor::Int = 4)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
     mtopp = topd                                    # fvsvol.f MTOPP = TOPD (abe179c7; was TOPD·BRATIO(D_start))
-    _, v2, v4 = blm_vol(OP_VOLEQ[sp], mtopp, ht, dbh, op_formcl(sp); bfpflg = true, ht_out = ht_out)
+    _, v2, v4 = blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor); bfpflg = true, ht_out = ht_out)
     return (v4, v2)
 end
 
@@ -93,8 +105,9 @@ function compute_volumes_op!(s::StandState)
             eq = r6_voleq_oc_op(s, sp)
             if eq === nothing
                 # BLM forests (708/709/712): the NVEL BLMVOL Behre-taper path.
-                tcf = op_tree_cuft(sp, d, htap; topd = topd, topbark = topbark)
-                v4, v2 = op_tree_mvol(sp, d, htap; topd = topd, topbark = topbark, ht_out = ht1)
+                bifor = Int(s.plot.forest_idx)
+                tcf = op_tree_cuft(sp, d, htap; topd = topd, topbark = topbark, ifor = bifor)
+                v4, v2 = op_tree_mvol(sp, d, htap; topd = topd, topbark = topbark, ht_out = ht1, ifor = bifor)
                 d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = ht1[])
                 d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = ht1[])
             else

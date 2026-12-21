@@ -1,0 +1,44 @@
+# Event monitor IF/THEN blocks (evif.f/evtact.f EVTHEN/EVEND, OPNEW under LOPEVN, evmon.f EVMON phase 1). Every keyword
+# inside a THEN goes through its normal handler; OPNEW attaches the activity to the event (its date field becomes a delay,
+# default 1 for most activities) and EVMON schedules it at IY(ICYC)+delay when the condition fires. IF field 1 = IWAIT
+# (EVAGE re-arms a posted event once IY ≥ posted+IWAIT). An undefined COMPUTE variable makes the condition false
+# (ALGEVL IRC=1). A stray ENDIF ⇒ FVS16. SDIMAX inside an IF is read-time (not OPNEW). Pre-port jl kw_if! handled only
+# THIN*/SPECPREF/ECON/defect/volume keywords and ignored IWAIT and the delays; everything else was silently dropped.
+fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
+generated = "2026-12-20"
+command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre); .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+oracle_sn_sha256 = "2dc11fcc21a5927f97cb413caee25a57ad8b2a07458f947992fb74e65a2240e5"
+oracle_nc = "/workspace/.fvsup/oracles/FVSnc_up"
+oracle_nc_sha256 = "84d98193907c7d5c5e6c0e9a7fef26378619e600f84a9cae20e8e47c00b7d383"
+
+[cases]
+sn_mortmult       = "SN s12: IF CYCLE EQ 2 THEN MORTMULT 3.0"
+sn_baimult        = "SN s12: IF BBA GT 60 THEN BAIMULT 1.5"
+sn_fixmort_wait   = "SN s12: IF 15 (IWAIT) CYCLE GE 1 THEN FIXMORT 0.1 — re-fires every 15 years"
+sn_thin_delay     = "SN s12: IF CYCLE EQ 2 THEN THINBBA delay 5"
+sn_thin_iwait     = "SN s12: IF 10 BBA GT 50 THEN THINBTA 200"
+sn_compute        = "SN s12: IF CYCLE GE 2 THEN COMPUTE XBA = BBA*2 (FVS_Compute rows only for years a COMPUTE ran)"
+sn_fmin_fire      = "SN s12: IF CYCLE EQ 2 THEN FMIN SIMFIRE"
+sn_nested_noendif = "SN s12: a second IF closes the first (no ENDIF): FIXMORT on CYCLE 2, THINBBA on CYCLE 4"
+sn_mult_cycle1    = "SN s12: IF CYCLE EQ 1 THEN MORTMULT 0.2 + THINBTA delay 1"
+sn_setsite        = "SN s12: IF CYCLE EQ 2 THEN SETSITE (delay 0: SETSITE runs before EVMON ⇒ never done)"
+sn_plant          = "SN s12: IF CYCLE EQ 2 THEN ESTAB PLANT LP 300 (date ignored; tally delay 1)"
+sn_treelist       = "SN s12: IF CYCLE EQ 3 THEN TREELIST"
+sn_htgmult        = "SN s12: IF CYCLE EQ 3 THEN HTGMULT 0.5"
+sn_compute_pass   = "SN s12: COMPUTE FLAG in one IF, a second IF tests FLAG (undefined before ⇒ false; same-cycle EVMON pass)"
+sn_fire_delay     = "SN s12: IF 30 BBA GT 60 THEN SIMFIRE delay 7"
+sn_cutlist        = "SN s12: IF CYCLE EQ 2 THEN THINBBA + CUTLIST"
+sn_multi          = "SN s12: IF 10 BBA GT 70 THEN THINBTA + MORTMULT + TREELIST + COMPUTE"
+sn_sdimax_ro      = "SN s12: IF CYCLE EQ 99 THEN SDIMAX 250 — read-time keyword, applies although the event never fires"
+sn_endif_toplevel = "SN s12: a stray ENDIF (FVS16) then a top-level THINBBA"
+sn_fixdg          = "SN s12: IF CYCLE EQ 2 THEN FIXDG 1.5"
+nc_mortmult       = "NC (SN s12 trees): IF CYCLE EQ 2 THEN MORTMULT 3.0"
+nc_thin_iwait     = "NC: IF 10 BBA GT 50 THEN THINBTA 200"
+nc_nested_noendif = "NC: a second IF closes the first (no ENDIF)"
+nc_fmin_fire      = "NC: IF CYCLE EQ 2 THEN FMIN SIMFIRE"
+nc_compute_pass   = "NC: COMPUTE FLAG / IF FLAG EQ 1 THEN THINBBA"
+nc_fire_delay     = "NC: IF 30 BBA GT 60 THEN SIMFIRE delay 7"
+nc_multi          = "NC: IF 10 BBA GT 70 THEN THINBTA + MORTMULT + TREELIST + COMPUTE"
+nc_fixdg          = "NC: IF CYCLE EQ 2 THEN FIXDG 1.5"
+nc_endif_toplevel = "NC: a stray ENDIF (FVS16) then a top-level THINBBA"

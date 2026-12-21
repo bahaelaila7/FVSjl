@@ -103,16 +103,21 @@ function parse_tree_format(fmt::AbstractString)
 end
 
 # --- field extractors (Fortran implied-decimal semantics for F) ---------------
+# intree.f:185 `READ (RECORD,TREFMT)` is an internal READ with the default BLANK='NULL': blanks INSIDE a numeric field
+# are ignored, not a parse error. FVS's default TREEFMT reads IDTREE as `T1,I7` over the plot+tree columns, so a
+# record "   1  3 ..." has IDTREE 13 (live FVS_TreeList TreeId '13'); jl's strict parse gave 0.
+@inline _bn(s::AbstractString) = occursin(' ', s) ? replace(s, ' ' => "") : s
+
 @inline function _field_int(rec::AbstractString, f::FormatField)::Int32
     f.col1 > length(rec) && return Int32(0)
-    s = strip(rec[f.col1:min(f.col2, length(rec))])
+    s = _bn(strip(rec[f.col1:min(f.col2, length(rec))]))
     isempty(s) && return Int32(0)
     v = tryparse(Int32, s); v === nothing ? Int32(0) : v
 end
 
 @inline function _field_float(rec::AbstractString, f::FormatField)::Float32
     f.col1 > length(rec) && return 0.0f0
-    s = strip(rec[f.col1:min(f.col2, length(rec))])
+    s = _bn(strip(rec[f.col1:min(f.col2, length(rec))]))
     isempty(s) && return 0.0f0
     v = tryparse(Float32, s)
     v === nothing && return 0.0f0

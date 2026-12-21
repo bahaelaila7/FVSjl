@@ -74,7 +74,7 @@ function compute_volumes_tt!(s::StandState)
             # (norm_ht, cratet.f), not the standing/broken height — then r4_topkill trims it to the break.
             # (Large trees where norm_ht==height were unaffected; small ones like LP D7.1 norm_ht 56.7≠height 38
             # were ~13% low.) fvsvol passes HTTOT=NORMHT for TKILL trees.
-            hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+            hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
             tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0)   # (total CF0, merch CFGRS) — bit-exact
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bfmind = sp == 7 ? 7.0f0 : 8.0f0                 # board DBHMIN (BFMIND, tt/grinit.f)
@@ -95,7 +95,7 @@ function compute_volumes_tt!(s::StandState)
             # FCLASS=0 ⇒ MSTEM=0 (the c-coefficient term drops). Earlier CR region-2 Chojnacky was ~5× high.
             # A top-killed record: tt/vols.f passes H = NORMHT to NATCRS, which returns CTKFLG=.TRUE., VMAX = TCF for the
             # DVE equations too (fvsvol.f:509-517) ⇒ vols.f's CFTOPK trims TCF/MCF to the break, as for MAT.
-            hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
+            hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
             vol1 = r4d2h_vol1(eq, d, hv)
             dbhmin = 8.0f0                                   # tt/grinit.f DBHMIN(I)=8 (woodland: no override)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0

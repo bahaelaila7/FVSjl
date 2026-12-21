@@ -35,11 +35,10 @@ function _tt_dub_ages!(s::StandState)
         sitage > 0f0 && (t.birth_age[i] = sitage)
     end
     any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) || return s
-    misscr = false
-    @inbounds for i in 1:(t.n + t.ndead)
-        t.crown_pct[i] <= 0 && (misscr = true; break)
-    end
-    bau = misscr ? _tt_badist_bau(t) : nothing
+    # BAU is zero here: tt/grinit.f:364 zeroes it per stand and only DGF (tt/dgf.f:432) calls BADIST — tt/crown.f does
+    # not (unlike cr/crown.f), and cratet's DGDRIV runs after FINDAG (tt/cratet.f:672 vs :696). So FINDAG's
+    # BAUTBA = BAU(ICLS)/BA (tt/findag.f:108) is 0 (live DEBUG on FIA TT 3069783010690: BAUTBA=0, EFFAGE 190 vs jl 220).
+    bau = nothing
     ba = p.basal_area <= 0f0 ? 25f0 : p.basal_area
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp == 15 || sp == 18) || continue
@@ -120,7 +119,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             end
             t.ht_growth[i] = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
-                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr)
+                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true)
             continue
         elseif !_tt_default_ht(sp)
             error("TT height_growth! sp $sp not yet ported — not in ttt01")

@@ -273,9 +273,14 @@ function apply_growth_input_types!(s::StandState)
     ihtg = s.control.growth_ihtg
     if ihtg == 1 || ihtg == 3
         q = ihtg == 1 ? 1f0 : -1f0
+        # cratet.f (every variant, e.g. tt/cratet.f:704-708): IF(HTG(I).LE.0.) GOTO 233 — a missing past height is
+        # LEFT AS IS (0), unlike DG's −1 marker (tt/cratet.f:236); a converted record with HT≤0 gets HTG=0. The −1 here
+        # leaked into every H=HT−HTG backdating, e.g. REGENT's stale-H POTHTG for the next UTVAR species
+        # (FIA TT 1856015162290487: live H 11.0 / POTHTG 2.725 vs jl 12.0 / 2.6145 ⇒ BI CON 1.5053 vs 1.5534).
         @inbounds for i in 1:t.n
             f = t.ht_growth[i]
-            t.ht_growth[i] = f <= 0f0 ? -1f0 : q * (t.height[i] - f)
+            f <= 0f0 && continue
+            t.ht_growth[i] = t.height[i] <= 0f0 ? 0f0 : q * (t.height[i] - f)
         end
     end
     return

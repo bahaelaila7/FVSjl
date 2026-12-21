@@ -82,13 +82,14 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # ORGANON species had ≥2 measured-height trees; HTGRO1 (big-6) ignores it (htgrowth.f:56).
     # execute2.f:231-252 CALIB = the cycle-decayed ACALIB (CALH/CALD on): row 1 → HTGRO2, row 3 → DIAMGRO_RUN.
     th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)
-    cal = organon_calib_schedule(s.calib.organon_acalib, cyclg)
+    cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)
     calib1 = Float32[cal[1, g] for g in 1:18]
     calib3 = Float32[cal[3, g] for g in 1:18]
     # ORGANON growth (only when a big-6 tree exists); else the whole stand is FVS-native.
     g = buf.runs ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
                        msdi_1=msdi, msdi_2=msdi2, msdi_3=msdi3, cyclg=cyclg, calib1=calib1, calib3=calib3,
-                       stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5]) : nothing
+                       stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5],
+                       mort=s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).

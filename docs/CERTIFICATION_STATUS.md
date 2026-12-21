@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-20 late (master = integ-1220d: + LSTART crown PTBAA / FW2 HTTOT<5 (NC 143/143 sweep residuals), IE post-cut AUTOES fixes, SIMFIRE moisture, CR DVE rounding, keyword ports CWEQN/DEFECT/SPCODES/ALSOTRY/DATASCRN/LOCATE/SPLABEL/AGPLABEL/STANDCN, UT+IE broken-top NORMHT dub; measured on `2a6f94ff`: tiered ALL 0 cells, full `Pkg.test()` 143,607 pass / 0 fail / 0 error / 7 broken; `ut-dub` on top: tiered IE/UT 0, multicycle 350/350, sweep fixtures 225/225). **24 of 24 variants at 0 tiered cells against the upstream-1220 oracles; KNOWN_RESIDUALS.toml is empty; no crash cases.** A keyword-gap audit (2026-12-20) found base keywords FVSjl silently ignored: THINRDSL, THINMIST (+ MISTPREF), CWEQN, DEFECT (western variants applied no defect at all), SPCODES, ALSOTRY, DATASCRN, LOCATE, SPLABEL/AGPLABEL and STANDCN, all now ported; still open: keywords inside IF/THEN (mostly dropped), PTGROUP in SETPTHIN, ORGANON ORIN options, ADDFILE redirect, so the earlier "0 OPEN keyword-coverage entries" claim covered only the keywords the coverage suites exercise. Open beyond the tiered bar: eastern + western FIA full-population sweeps (running), 6 upstream changes not ported because FVSjl does not model them (docs/UPSTREAM_RECONCILE_2026-12.md, class d), BC V2 cycle-1+ growth, tiered coverage of live-cut carbon / OP redwood / BC V2. Roadmap and remaining work: **[ROADMAP.md](ROADMAP.md)**.
+_Last updated 2026-12-21 (master = integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -58,10 +58,25 @@ stricter than.
 
 ## Pending integration
 
-None merged-pending. In progress (subagents): `ev-gap` (keywords inside IF/THEN, PTGROUP in SETPTHIN, event-monitor variables,
-ORGANON ORIN) and `crown-resid` (EM crown + EM broken-top stands, WC/CA redwood cycling crown, IE broken-top EstHt).
+None merged-pending. In progress (subagents): `htgmult-oc5` (HTGMULT in western variants, OC Region-5 crown width, ORGANON
+young-stand age check) and `habfb` (PV_REF_CODE habitat fallback audit beyond EM, FVS_Cases.MgmtID, clim_iet stands 2/4).
 
-Last integration: `integ-1220d` (2026-12-20 late) =
+Last integration: `integ-1221a` (2026-12-21) =
+- `tt-ncoh` — TT NC/OH uneven-aged HHU is tt/htgf.f's inline cottonwood form (jl used CR's WWP equation); TT/UT initial FINDAG
+  BAUTBA=0 (BAU not yet computed at cratet; NC/OH aged +30 y); TT MORTS T≤35000 cap (tt/morts.f:382); TT CASE(13,16) BI/MC
+  missing-height dub (tt/cratet.f:419-448). All 22 TT sweep divergences bit-exact (with `htg-missing`).
+- `htg-missing` — GROWTH IHTG=1/3: a missing (≤0) past height stays 0 (every cratet.f `IF(HTG(I).LE.0.) GOTO 233`), not −1;
+  removes the dbs_output cycle-0 HtG patch that hid it.
+- `tkill-gate` — vols.f:152 `TKILL = H.GE.4.5 .AND. ITRUNC>0` in BM/CA/EC/IE/UT/CI/NC/TT/WS/SO (short broken saplings kept the
+  DVE 0.1 ft³ floor in FVS; jl trimmed them). 9 UT sweep stands bit-exact.
+- `ev-gap` — every keyword inside IF/THEN through its own handler (IWAIT, delays, read-time keywords, ENDIF errors), phase-2
+  EVMON; SETPTHIN point groups + multi-point THINPT + attribute 5; event-monitor groups 1-3 incl. LAT/LONG/STATE/COUNTY, SPMCDBH;
+  ORGANON ORIN block (CALH/CALC/CALD, MORT, EVEN), FVS_Cases.RunTitle; OC/OP BLM per-forest form class + OC R5 volume equations.
+- `crown-resid` — EM habtyp out-of-table default (em/habtyp.f:113-115), EM PV_REF_CODE-without-PV_CODE default, EM R2OLDV merch
+  DBHMIN gate; WC/CA redwood crown via point PRD/QMDPLT; crown update for zero-TPA records (14 western crown loops); TreeId
+  BLANK='NULL' parse + I6.6 overflow.
+
+Previous: `integ-1220d` (2026-12-20 late) =
 - `rw-smalltree` — LSTART crown PTBAA from the current-dbh DENSE pass (NC/PN/WS/CA/OP/OC/WC), NVEL profile.f:117 HTTOT<5 strict
   (all 143 remaining NC sweep divergences bit-exact), IE post-cut AUTOES prep/ESB/SHORTY fixes, SIMFIRE moisture sentinel,
   CR DVE board-foot rounding.
@@ -142,6 +157,7 @@ KT volume setup.
 | (integ-1220b) | 12-20 | THINRDEN/THINRDSL, NC redwood + READCORD, eastern print_boundary | 142,594 / 0 / 0 / 7 |
 | (integ-1220c) | 12-20 | NC crown floors, hist-9 + logf/expf, THIN* species, THINSDI stage, THINMIST/MISTPREF | 143,315 / 0 / 0 / 7 |
 | (integ-1220d) | 12-20 | NC crown PTBAA + FW2, IE estab, keyword ports, UT/IE broken-top dub | 143,607 / 0 / 0 / 7 |
+| (integ-1221a) | 12-21 | TT residuals (HHU/FINDAG/35000/BI-MC dub), HTG missing=0, TKILL H≥4.5, IF/THEN + event monitor + ORGANON ORIN, EM habtyp/merch/PV_REF, WC/CA redwood crown, zero-TPA crown, TreeId | 144,624 / 0 / 0 / 7 |
 
 ## Oracles
 
