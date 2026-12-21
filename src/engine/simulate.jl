@@ -1640,6 +1640,16 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # cycle's regen and the post-aging ABIRTH).
     (s.climate !== nothing && s.climate.active) &&
         (s.climate.pending_report = climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint))
+    # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX
+    # the cycle-end CROWN reads (ci/crown.f:219, tt/crown.f:179-181 RELSDI=BA/BAMAX) is re-set here from the post-growth,
+    # post-mortality species BA mix (sdical.f:204, before CLMAXDEN) — not MORTS's pre-growth one. FIA CI 3371393010690
+    # climate 2017: live BAMAX 273.4998 vs jl 274.3418 ⇒ AF CRNEW 55.498 vs 55.521 ⇒ ICR 55 vs 56.
+    if s.climate !== nothing && s.climate.active && s.control.ba_max <= 0f0 &&
+       (s.variant isa CentralIdaho || s.variant isa Teton)
+        pmh = s.plot.pct_sdimax_mort_hi
+        pm = s.variant isa CentralIdaho ? (pmh > 0f0 ? pmh / 100f0 : 0.85f0) : (pmh > 0f0 ? pmh : 0.85f0)  # as each MORTS
+        s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
+    end
     (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)
     # AUTOES (IE/EM): the AUTOMATIC natural tally (esnutr.f scheduler → estab.f DO-99, indices 1..ITPP) must run
     # BEFORE establish! appends any scheduled PLANT/NATURAL trees (estab.f appends those at ITPP+1..ITPP+ITODO, AFTER
