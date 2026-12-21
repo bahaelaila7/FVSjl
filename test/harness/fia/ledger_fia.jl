@@ -171,7 +171,9 @@ function run_live(bin, cn, db, regime, dir, plantyr=0, seed=nothing)
     for f in ("s.sum","s.out"); fp=joinpath(dir,f); isfile(fp) && rm(fp); end
     crashed = false
     try
-        p = run(pipeline(ignorestatus(`$bin --keywordfile=$key`); stdout=devnull, stderr=devnull))
+        # RLIMIT_CORE=0: core_pattern pipes crashes to the HOST's systemd-coredump (shared disk, invisible here), which
+        # skips storing a core when the process limit is 0. `exec` keeps the oracle's termsignal for the crash test.
+        p = run(pipeline(ignorestatus(`sh -c 'ulimit -c 0; exec "$0" "$@"' $bin --keywordfile=$key`); stdout=devnull, stderr=devnull))
         crashed = (p.termsignal != 0) || (p.exitcode > 128)
     catch
         crashed = true
