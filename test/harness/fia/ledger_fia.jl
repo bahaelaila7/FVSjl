@@ -221,6 +221,17 @@ end
 function main(listfile, v, regime)
     bin = BIN[v]; var = VAR[v]
     cns = [split(strip(l),'\t')[1] for l in eachline(listfile) if !isempty(strip(l))]
+    # regime "mix" (USER 2026-12-21): one sweep pass carries the regime matrix — each stand's regime is column 3 of the
+    # stand list (assigned by the lane from a stable CN hash: ~half `none`, the rest spread over the variant's
+    # management + extension regimes), so the population sweep and the stratified regime matrix are the same run.
+    reg_of = Dict{String,String}()
+    if regime == "mix"
+        for l in eachline(listfile)
+            f = split(strip(l), '\t'); length(f) >= 3 || continue
+            reg_of[String(f[1])] = String(f[3])
+        end
+    end
+    regime_for(cn) = regime == "mix" ? get(reg_of, cn, "none") : regime
     dir = mktempdir(); sub = joinpath(dir, "sub.db")
     print(stderr, "building sub-DB ($(length(cns)) stands)..."); flush(stderr)
     build_subdb(cns, sub); println(stderr, "ok")
@@ -237,7 +248,7 @@ function main(listfile, v, regime)
         end
         SQLite.close(db)
     end
-    plantyr_of(cn) = (regime == "plant" && haskey(invyr, cn)) ? invyr[cn] + period : 0
+    plantyr_of(cn) = (regime_for(cn) == "plant" && haskey(invyr, cn)) ? invyr[cn] + period : 0
     out = get(ENV, "LEDGER", "docs/fia_ledger.csv")
     newfile = !isfile(out)
     io = open(out, "a")
@@ -251,18 +262,19 @@ function main(listfile, v, regime)
     # the done-set once (indexed lookup).
     ndone = 0; done_cns = Set{String}()
     if haskey(ENV, "SKIP_DONE") && sdb !== nothing
-        for r in DBInterface.execute(sdb, "SELECT cn FROM sweep WHERE variant='$v' AND dig_class IN ('bit_exact','ulp_class','live_crash')")
-            push!(done_cns, String(r.cn))
+        for r in DBInterface.execute(sdb, "SELECT cn, regime FROM sweep WHERE variant='$v' AND dig_class IN ('bit_exact','ulp_class','live_crash')")
+            push!(done_cns, regime == "mix" ? String(r.cn) * "|" * String(r.regime) : String(r.cn))
         end
     end
     # a per-cell divergence is MATERIAL if rel≥MATERIAL AND abs>1 (beyond a ±1-unit / sub-% straddle)
     ismat(lv,jv) = (ad=abs(lv-jv); ad > 1.0 + 1e-6 && (lv==0 ? true : ad/abs(lv) >= MATERIAL))
     for cn in cns
         n += 1; n % 200 == 0 && (print(stderr, "[$n/$(length(cns))] be=$nbe div=$ndiv\r"); flush(stderr))
-        cn in done_cns && (ndone += 1; continue)     # SKIP_DONE: already recorded, don't re-run FVS
+        rg = regime_for(cn)
+        (regime == "mix" ? (cn * "|" * rg) : cn) in done_cns && (ndone += 1; continue)   # SKIP_DONE: already recorded
         py = plantyr_of(cn)
-        live, live_crashed = run_live(bin, cn, sub, regime, dir, py)
-        keyf = joinpath(dir,"jl.key"); write(keyf, keytext(cn, sub, regime, py))
+        live, live_crashed = run_live(bin, cn, sub, rg, dir, py)
+        keyf = joinpath(dir,"jl.key"); write(keyf, keytext(cn, sub, rg, py))
         jlout = try FVSjl.run_keyfile(keyf; variant=var) catch; ""; end
         L = parse_sum10(live); J = parse_sum10(jlout)
         if isempty(L)
@@ -271,12 +283,12 @@ function main(listfile, v, regime)
             # accounted (comparable + live_crash + skip), not silently dropped. Otherwise a genuine skip.
             if live_crashed && !isempty(J)
                 ncrash += 1
-                println(io, join([v, regime, cn, length(J), false, "", "", 0, 0.0, 0.0, 0.0, 0.0,
+                println(io, join([v, rg, cn, length(J), false, "", "", 0, 0.0, 0.0, 0.0, 0.0,
                                   false, false, "live_crash", 0.0, 0.0], ","))
                 flush(io)
                 if sdb !== nothing
                     try
-                        upsert!(sdb, (variant=v, cn=cn, regime=regime, n_cycles=length(J), bit_exact=false,
+                        upsert!(sdb, (variant=v, cn=cn, regime=rg, n_cycles=length(J), bit_exact=false,
                                       div_cols="", worst_col="", worst_cycle=0, max_rel_pct=0.0, max_abs_diff=0.0,
                                       struct_max_rel_pct=0.0, vol_max_rel_pct=0.0, struct_max_abs=0.0, vol_max_abs=0.0,
                                       density_bitexact=false, converges=false, signature="live_crash"))
@@ -327,14 +339,14 @@ function main(listfile, v, regime)
         bit_exact ? (nbe+=1) : (ndiv+=1)
         dcols = join([COLS[k] for k in sort(collect(div_set))], "|")
         wcol = worst_col==0 ? "" : COLS[worst_col]
-        println(io, join([v, regime, cn, ncyc, bit_exact, dcols, wcol, worst_yr,
+        println(io, join([v, rg, cn, ncyc, bit_exact, dcols, wcol, worst_yr,
                           round(worst_rel*100,digits=3), round(max_abs,digits=3),
                           round(struct_rel*100,digits=3), round(vol_rel*100,digits=3),
                           density_be, converges, sig, round(struct_abs,digits=3), round(vol_abs,digits=3)], ","))
         flush(io)
         if sdb !== nothing
             try
-                upsert!(sdb, (variant=v, cn=cn, regime=regime, n_cycles=ncyc, bit_exact=bit_exact,
+                upsert!(sdb, (variant=v, cn=cn, regime=rg, n_cycles=ncyc, bit_exact=bit_exact,
                               div_cols=dcols, worst_col=wcol, worst_cycle=worst_yr,
                               max_rel_pct=round(worst_rel*100,digits=3), max_abs_diff=round(max_abs,digits=3),
                               struct_max_rel_pct=round(struct_rel*100,digits=3),
