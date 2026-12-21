@@ -12,10 +12,11 @@
 #  * IE with AUTOES after a cut — ie_bta (THINBTA 150), ie_dbh, ie_dbhsp, ie_tma_ffe (= ie_tm_ffe without NOAUTOES),
 #    ie_db_c3, ie_db_ffe (ESPREP inputs, ESB reset/recompute per fresh tally, ingrowth SHORTY, first-cycle MOIS).
 #  * CR — cr_tm_*, cr_bta and the no-thin control cr_ctl (dvest.f:142 board-foot ANINT).
-# NOT in the strict set (measured, pre-existing, not THINMIST-specific):
-#  * EM: the no-thin control em_ctl already differs (crown ratio on the DMR-4 LP/PP records in cycle 1, then
-#    MCuFt/BdFt from 2010).
+#  * EM — em_tm_all/c3/dbh/eff, em_bta, em_ctl (crown-resid: em/habtyp.f label-21 default for an out-of-table habitat
+#    code ⇒ SDIDEF 696 not 775).
 # Goldens: *.live.sum = live FVS<v>_up output of the same key (+ .tre / stands.db), generated 2026-12-20.
+oracle_em = "/workspace/.fvsup/oracles/FVSem_up"
+oracle_em_sha256 = "bbd9a7e6e9d592bec3bde0eb9a91aa199c8746492a7b37c424bf62c57a783bf2"
 oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
 oracle_ie_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
 oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"

@@ -21,19 +21,21 @@
 #  * ie_db_ffe — first-cycle SIMFIRE with moisture code 0 burns on never-set MOIS (fmmois.f no-op ⇒ FMCONS EXPOSR
 #    66.27%), and every fresh NTALLY=1 tally recomputes ESB/NSTORE (estab.f:319).
 #  * cr_* — dvest.f:142 VOL(2)=ANINT(VOL(2)) for the CR DVE board feet (no-thin control cr_ctl too).
-# EM (em_*) stays out: its no-thin control already differs (crown change on DMR-4 records in cycle 1).
+#  * em_* (crown-resid) — em/habtyp.f:113-115 falls through to the label-21 default for KODTYP ≥ JTYPE(118) (STDINFO
+#    habitat 1010 ⇒ IEMTYP 29, SDI MAX 696), not IEMTYP 118 (SDIDEF 775): the Weibull crown RELSDI was off, so the
+#    no-thin control em_ctl already differed (LP/PP crowns in 2000, MCuFt/BdFt from 2010).
 using Test
 using FVSjl
 
 const TMIS_DIR = joinpath(@__DIR__, "..", "fixtures", "thinmist")
 const TMIS_VAR = Dict("ie" => FVSjl.InlandEmpire(), "ut" => FVSjl.Utah(), "wc" => FVSjl.WestCascades(),
                       "ne" => FVSjl.Northeast(), "sn" => FVSjl.Southern(), "cs" => FVSjl.CentralStates(),
-                      "cr" => FVSjl.CentralRockies())
+                      "cr" => FVSjl.CentralRockies(), "em" => FVSjl.EasternMontana())
 _tmis_rows(text) = [rstrip(l) for l in split(text, '\n') if occursin(r"^ *(19|20)\d\d[ -]", l)]
 
 @testset "THINMIST vs live FVS" begin
     cases = sort([splitext(f)[1] for f in readdir(TMIS_DIR) if endswith(f, ".key")])
-    @test length(cases) == 44
+    @test length(cases) == 50
     for case in cases
         dir = mktempdir()
         key = read(joinpath(TMIS_DIR, case * ".key"), String)

@@ -111,7 +111,12 @@ end
 function em_habtyp(kodtyp::Integer)
     (kodtyp <= 0 || kodtyp < EM_JTYPE[1]) && return (29, Int(EM_NIHMAP[29]))   # grinit ITYPE=29 default
     jj = findfirst(k -> kodtyp < EM_JTYPE[k], 1:118)
-    iemtyp = jj === nothing ? 118 : jj - 1
+    # habtyp.f:113-115 `DO 20 J=1,118 … 20 CONTINUE` falls through to label 21 when KODTYP ≥ JTYPE(118): the
+    # unrecognized-code DEFAULT (ERRGRO 14, IEMTYP=ITYPE=29 ⇒ "HABITAT TYPE CODE USED … IS 260"), not IEMTYP=118.
+    # MEASURED FVSem_up em_ctl (STDINFO habitat 1010): SDI MAX 696 (SDICON(MAPSDI(29))) vs jl 775 (MAPSDI(118)) ⇒
+    # RELSDI 0.4831 vs 0.4338 in the Weibull crown (em/crown.f:277) ⇒ LP/PP crowns 27 vs 28 / 50 vs 52 in 2000.
+    jj === nothing && return (29, Int(EM_NIHMAP[29]))
+    iemtyp = jj - 1
     iemtyp < 1 && (iemtyp = 1)
     return (iemtyp, Int(EM_NIHMAP[iemtyp]))
 end

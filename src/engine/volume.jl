@@ -408,7 +408,7 @@ function dub_missing_heights!(s::StandState)
         elseif s.variant isa EasternMontana
             # em/cratet.f:337-344 / DO 145: AX = AA when IABFLG==0 else the blkdat HT1; BX = blkdat HT2.
             ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : EM_BLK_HT1[sp]
-            max(exp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)
+            max(fexp(ax + EM_BLK_HT2[sp] / (d + 1f0)) + 4.5f0, 4.5f0)   # REAL EXP = glibc expf (fexp), not Julia exp
         elseif s.variant isa CentralIdaho
             # ci/cratet.f:437-481 (live) / :556-570 (dead): Wykoff with the blkdat HT2 and AA = the fitted intercept
             # when calibrated else blkdat HT1, a D≤3 SMHD line, and MC's own curve — never Curtis-Arney HTDBH.
