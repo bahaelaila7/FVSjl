@@ -38,7 +38,7 @@ function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0
     dgsd = s.control.dg_sd
     scale = fint / _UT_RG_REGYR                       # SCALE = FINT/REGYR (=1 for 10-yr)
     # PCTRED (density modifier) — stand-level, ut/regent.f:171-176
-    xd = avh * (relden / 100.0f0)
+    xd = avh * (relden / 100.0f0); xd > 300.0f0 && (xd = 300.0f0)   # ut/regent.f:171 IF(X .GT. 300.0) X=300.0
     ab = UT_RG_AB
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
