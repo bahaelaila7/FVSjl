@@ -641,13 +641,14 @@ function _init_merch_defaults!(s::StandState)
         return s
     end
     if s.variant isa OregonCoast
-        # oc/grinit.f:88-131 DBHMIN=7 (sp-index 11 = 6); oc/sitset.f:241-247 westside (IFOR 6-10)
-        # TOPD=BFTOPD=SCFTOPD=4.5; stump=1. OC's species CSV carries no merch columns (like WC).
+        # oc/grinit.f:88-131 DBHMIN=7 (sp-index 11 = 6); oc/sitset.f:241-252 TOPD=BFTOPD=SCFTOPD 4.5 on IFOR 6-10
+        # (R6/BLM), 6.0 on the R5 forests (CASE DEFAULT); stump=1. OC's species CSV carries no merch columns (like WC).
+        topd = (6 <= Int(s.plot.forest_idx) <= 10) ? 4.5f0 : 6.0f0
         @inbounds for j in 1:length(c.sp_dbh_min)
             dm = j == 11 ? 6.0f0 : 7.0f0
-            c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = 4.5f0; c.sp_stump_ht[j] = 1.0f0
-            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = 4.5f0; c.sp_scf_stump[j] = 1.0f0
-            c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = 4.5f0; c.sp_bf_stump[j] = 1.0f0
+            c.sp_dbh_min[j] = dm; c.sp_top_diam[j] = topd; c.sp_stump_ht[j] = 1.0f0
+            c.sp_scf_dbhmin[j] = dm; c.sp_scf_topd[j] = topd; c.sp_scf_stump[j] = 1.0f0
+            c.sp_bf_dbhmin[j] = dm; c.sp_bf_topd[j] = topd; c.sp_bf_stump[j] = 1.0f0
         end
         c.merch_init = true
         return s

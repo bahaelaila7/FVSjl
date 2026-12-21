@@ -66,17 +66,25 @@ GrowthMultiplier(kind, year, species, value, d1, d2) =
 # Event-monitor expression AST node (concrete types + evaluator in event_monitor.jl).
 abstract type EvNode end
 
-# ConditionalActivity — an IF/THEN/ENDIF block (event monitor): its activities fire
-# only in cycles where the condition expression is true. Built by the IF keyword
-# handler, evaluated each cycle in `cuts!` via `eval_event` over the parsed AST.
-struct ConditionalActivity
+# ConditionalActivity — an IF/THEN/ENDIF block (event monitor, evif.f/evtact.f): the activities its first group's
+# keywords scheduled while the block was open (OPNEW under LOPEVN, opnew.f:71-100 — the date field is a DELAY,
+# defaulting as at top level), fired by `evmon!` (evmon.f) when the condition is true and the event is armed.
+#   acts   — the `s.control.schedule` activities (thins, cut modifiers, SETSITE, ESTAB …), `year` = delay
+#   items  — every other activity container's captures as (container tag => item), the item's date = delay
+#   iwait  — IF field 1, the minimum delay between responses (IEVNTS(,3), evif.f; default 1)
+#   posted — the year the event last fired (IEVNTS(,2)); -1 = armed. EVAGE re-arms it once posted+iwait ≤ IY(ICYC).
+mutable struct ConditionalActivity
     cond::EvNode
     acts::Vector{ScheduledActivity}
     src::String
     # AGPLABEL activity-group label set of the event's (first) group (AGLSET/LENAGL, lbaglr.f); `nothing` = LENAGL -1
     aglabel::Union{Nothing,Vector{String}}
+    items::Vector{Pair{Symbol,Any}}
+    iwait::Int32
+    posted::Int32
 end
-ConditionalActivity(cond, acts, src) = ConditionalActivity(cond, acts, src, nothing)
+ConditionalActivity(cond, acts, src, aglabel = nothing) =
+    ConditionalActivity(cond, acts, src, aglabel, Pair{Symbol,Any}[], Int32(1), Int32(-1))
 
 """
 One `ESTUMP` cut record (estump.f) for stump-sprout regeneration. Built per removed
@@ -452,6 +460,29 @@ mutable struct Control
     # every activity group's AGPLABEL set in IEVA order (IF groups and their ALSOTRY alternatives; `nothing` = unlabelled),
     # for LBDSET's default stand label set (lbdset.f:34-60).
     ag_groups::Vector{Union{Nothing,Vector{String}}}
+    # Event monitor: LOPEVN (opnew.f OPMODE — keywords are being read between a THEN and its ENDIF), the IF block being
+    # read (`EvOpen`, keyword_dispatch.jl; `nothing` when none is open), and the FVS cycle EVMON phase 1 last ran for.
+    lopevn::Bool
+    ev_open::Any
+    evmon_cycle::Int32
+    compute_names::Vector{String}   # COMPUTE variable names in registration order (CTSTV5/ITST5) — IF blocks' included
+    # EVTSTV test-variable tables (evtstv.f): the cycle's phase-1 snapshot (groups 1 and 3, TSTV1/TSTV3) and, after
+    # CUTS, group 2 (TSTV2) — name ⇒ value; ev_tstv_cycle = the FVS cycle the table belongs to (−1 ⇒ none).
+    ev_phase::Int32
+    ev_tstv::Dict{String,Float32}
+    ev_tstv_cycle::Int32
+    ev_row::Any                     # this cycle's SummaryRow (IOSUM/BCYMAI of ICYC)
+    ev_prev_row::Any                # the previous cycle's SummaryRow (IOSUM(·,ICYC−1), IOLDBA, IBTCCF)
+    ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
+    compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
+    ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
+    # ORGANON control (oc/op grinit.f:340-372, read by vorganon/orin.f ORGINFO/ORGVOLS/ORGOFF): INDS(1..30) — 1 CALH, 2 CALC,
+    # 3 CALD (height / crown-base / diameter calibration), 4 EVEN (even-aged), 9 MORT (SDI-based mortality); LORGANON;
+    # LORGVOLS; IMODTY (ORGINFO field 1 — OC forces 1, OP 2 or 3).
+    org_inds::Vector{Int32}
+    lorganon::Bool
+    lorgvols::Bool
+    org_imodty::Int32
 end
 
 function Control()
@@ -467,7 +498,7 @@ function Control()
         Int32(0),Int32(0),                                      # error_code, cut_algorithm
         Int32(0),Int32(0),Int32(0),Int32(2),Int32(0),Int32(0), # icl1..6 (icl4=tripling cycle limit, grinit ICL4=2)
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0), # cycle..start_year (9)
-        Int32(0),Int32(1),Int32(0),Int32(0),                    # ithnpa,ithnpi(=1 grinit: POINTREF ids as input),ithnpn,ntrees_active
+        Int32(0),Int32(1),Int32(-1),Int32(0),                   # ithnpa,ithnpi(=1 grinit: POINTREF ids as input),ithnpn(grinit −1),ntrees_active
         Int32(0),Int32(7),Int32(6),Int32(8),Int32(9),           # unit_calib,list,stand,summary,tree
         Int32(0),Int32(0),                                      # lstknt,nstknt
         Int32(0),Int32(0),Int32(0),Int32(0),                    # ncycle,n_ptgroups,n_spgroups,nspecies
@@ -542,6 +573,10 @@ function Control()
         false,                                                   # defect_ignore_input (IGNDEF)
         0f0, 999f0, 0,                                           # scrn_lo/scrn_hi/scrn_sp (SDLO/SDHI/ISDSP)
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
+        false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
+        Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
+        Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
+        Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
     )
 end
 
