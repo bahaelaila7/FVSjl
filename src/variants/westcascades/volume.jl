@@ -245,6 +245,7 @@ const _WC_R6_MAXLEN = 16.0f0; const _WC_R6_MINLEN = 2.0f0; const _WC_R6_TRIM = 0
 function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, mtop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
+    _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
     ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
     loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0
@@ -262,6 +263,7 @@ end
 function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, bftop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
+    _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
     ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
     loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     ht2 = stump; vol2 = 0f0
@@ -376,7 +378,7 @@ function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::
     lmerch = _ak_cur_lmerch(d, h, mtop, stump)
     lmerch <= 0f0 && (lmerch = _cur_merlen(dibat, h, mtop, stump))
     lmerch < 8f0 && return 0f0                                        # MERCHL
-    lmerch / (16f0 + 0.5f0) > 20f0 && return 0f0                      # ERRFLAG 12
+    _nvel_over20logs(lmerch, 16f0, 0.5f0) && return 0f0              # profile.f:378-382 ERRFLAG 12
     numseg = _nvb_numlog(23, 2, lmerch, 16f0, 2f0, 0.5f0)
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(23, 2, lmerch, 16f0, 2f0, 0.5f0, numseg)

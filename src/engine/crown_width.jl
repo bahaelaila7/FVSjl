@@ -43,7 +43,10 @@ end
         v = e.a + e.b * x ^ e.power
     else  # :smith
         dcm = x * 2.54f0
-        v = (e.a + e.b * dcm + e.c * dcm * dcm) * 3.28084f0
+        # cwcalc.f:1039/875 `0.000809*(D*2.54)**2`: the integer power squares FIRST (c·(dcm·dcm)); the left-assoc
+        # c·dcm·dcm is 1 ULP off on some D. MEASURED FVSsn_up 1893394086290487 SIMFIRE 2044 LP 17.52"/21.64":
+        # CCFT 0.527689338/1.71056330 live vs 0.5276892/1.7105639 ⇒ stand CCF 257.49997 live vs 257.5 (.sum 257 vs 258).
+        v = (e.a + e.b * dcm + e.c * (dcm * dcm)) * 3.28084f0
     end
     d < thr && (v *= d / thr)
     (e.max_cw > 0f0 && v > e.max_cw) && (v = e.max_cw)

@@ -195,7 +195,7 @@ function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::F
     lmerch = _blm_mlen(profile, tth, dbhob, d17, stump, mtopp, htlog)
     ht_out === nothing || (ht_out[] = lmerch + stump)
     lmerch < merchl && return (vol1, vol2, vol4)
-    (lmerch / (maxlen + trim)) > 20f0 && return (vol1, vol2, vol4)   # ERRFLAG 12
+    _nvel_over20logs(lmerch, maxlen, trim) && return (vol1, vol2, vol4)   # blmvol.f:435 ERRFLAG 12
     numseg = _nvb_numlog(opt, evod, lmerch, maxlen, minlen, trim)
     loglen, numseg = _nvb_segmnt(opt, evod, lmerch, maxlen, minlen, trim, numseg)
     # BLMGDIB (blmvol.f:768): small-end diameters along the bucked logs; the top log never below TOP

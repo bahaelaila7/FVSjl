@@ -300,6 +300,12 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
              s.variant isa Ontario ? on_bratio(Int(sp), d, h) :                      # canada/on/bratio.f BRATIO(SPIYV,D,H)
              (s.variant isa Teton || s.variant isa Utah) ?
                  bark_ratio(s.calib.bark_a, s.calib.bark_b, Int(sp), d) :  # KT/EM/TT/UT calib bark
+             # fmcrowe.f:365/407 BRATIO(SPIYV,D,H) = the variant's bratio.f — for SN that includes the Fort Bragg
+             # (IFOR=20) LL/LP/SA/SP/PD equations (sn/bratio.f:106-118) held in the per-stand calib bark, NOT the raw
+             # species columns. MEASURED FVSsn_up 161526522010854 (IFOR 20) LP 9.5"×52' CR35: CROWNW(1..4) 8.6935/
+             # 21.7703/39.4319/11.5556 live vs 8.6494/21.6577/39.1731/11.4131 ⇒ LILPCE 7.59 vs 7.03 ⇒ the litter
+             # pool → fuel-model weights → SIMFIRE flame → Regelbrugge kill (TCuFt ±1 at 1998).
+             east ? variant_bratio(s, Int(sp), d, h) :
                                              bark_ratio(coef, sp, d)
     dobf = 4f0 / bark_r
     if d > dobf && d > dbhmin

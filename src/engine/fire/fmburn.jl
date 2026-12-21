@@ -457,16 +457,15 @@ function _fm_consumption_row(s::StandState, cons, burncr::Float32, icrb::Int32)
         totg3 = totg3 + cwd5(ij, 1) + cwd5(ij, 2) + cwd5(ik, 1) + cwd5(ik, 2)
     end
     burng12 = b[6] + b[7] + b[8] + b[9]
-    pduff = 0f0
+    pduff = 0f0; pgr3 = 0f0                              # fmfout.f: 0% when no duff / no ≥3" fuel (oracle patch fvs-14)
     rem11 = cwd5(11, 1) + cwd5(11, 2)
     b[11] + rem11 > 0f0 && (pduff = 100f0 * (b[11] / (b[11] + rem11)))
-    ctl = s.control
-    sumg3 + totg3 > 0f0 && (ctl.ffe_pgr3 = 100f0 * (sumg3 / (sumg3 + totg3)))
+    sumg3 + totg3 > 0f0 && (pgr3 = 100f0 * (sumg3 / (sumg3 + totg3)))
     blive = cons.burnlv[1] + cons.burnlv[2]
     bdtot = suml3 + sumg3 + b[11] + b[10] + blive + burncr
     return (; min_soil_exp = cons.exposr, litter = b[10], duff = b[11], lt3 = suml3, ge3 = sumg3,
             s3to6 = b[4], s6to12 = b[5], ge12 = burng12, herb_shrub = blive, crowns = burncr, total = bdtot,
-            pct_duff = pduff, pct_ge3 = ctl.ffe_pgr3, pct_crowning = icrb,
+            pct_duff = pduff, pct_ge3 = pgr3, pct_crowning = icrb,
             smoke25 = cons.smoke[1], smoke10 = cons.smoke[2])
 end
 

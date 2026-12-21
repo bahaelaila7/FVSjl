@@ -1,2 +1,2 @@
 StandID,Year,One_Hr_Moisture,Ten_Hr_Moisture,Hundred_Hr_Moisture,Thousand_Hr_Moisture,Duff_Moisture,Live_Woody_Moisture,Live_Herb_Moisture,Midflame_Wind,Slope,Flame_length,Scorch_height,Fire_Type,FuelModl1,Weight1,FuelModl2,Weight2,FuelModl3,Weight3,FuelModl4,Weight4
-YSM029-267,2028,4.0,4.0,5.0,10.0,15.000000953674316,70.0,70.0,1.6233307123184204,0,0.25795045495033264,2.3736701011657715,SURFACE,8,96.0,10,4.0,0,0.0,0,0.0
+YSM029-267,2028,4.0,4.0,5.0,10.0,15.000000953674316,70.0,70.0,1.6233303546905518,0,0.25795045495033264,2.3736698627471924,SURFACE,8,96.0,10,4.0,0,0.0,0,0.0
