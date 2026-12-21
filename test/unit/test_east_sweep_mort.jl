@@ -86,6 +86,12 @@ using FVSjl
 # CR 1928738519290487 / 1528473407290487@rootdis: the LSTART CROWN (cratet.f:522) runs BEFORE the IHTG past-height
 # conversion (cratet.f:578-585) and cr/crown.f:159 reads HF = H + HTG(I) with HTG still the as-read past height
 # (record 6: HT 26, HTG 25 ⇒ HF 51, ICR 40); jl converted first (HF 27 ⇒ ICR 46).
+# WC 449724406489998@plant (golden from FVSwc_up): cuts.f:255-275 compacts the zero-PROB records only when CUTS has a
+# cut to do; a cycle whose only due activities are ESTAB's (PLANT 2026) grew on the uncompacted list in live, but jl's
+# early cuts! TREDEL compacted it ⇒ RDPSRT/PCT order ⇒ 87 cycle-2 DGs off (2036 TCuFt 8379 vs 8377).
+# SYNTHETIC cr_htg309 (STAND_CN 'htg309'; cr_1928738519290487 with HT blanked on the 3 records 1/17/25 that carry HTG;
+# golden from FVScr_up): cratet.f:308-309 "ONE LINE FIX" zeroes HTG of a missing-height record before the dub, the
+# LSTART CROWN and the IHTG conversion — no FIA record has HT missing with HTG present, so the sweep never reaches it.
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')
