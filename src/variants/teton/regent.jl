@@ -245,8 +245,8 @@ sub-5" records carrying a measured HTG, CORNEW = Σ(HTG·SCALE3·P)/Σ(EDH·P), 
   stream when unset), floored at 0.1 (ZRAND reset); aspen (6) its Sheppard form on the CURRENT HT (FINDAG) ×0.75, then
   RSIMOD; EDH = (HK−H)·RHCON.
 - CIVAR (10): 2.764559 − 0.009643·BA + 0.025303·RCR², with FVS's second in-loop H backdate (and drop at H<0.01), ×RHCON.
-- UTVAR (4,11:16,18): POTHTG = (SJ/5)(SJ·1.5−H)/(SJ·1.5)·0.83 evaluated ONCE per species with FVS's STALE H — the value
-  left by the last record visited before it (0 only if none) — ·PCTRED·VIGOR (cut for 4/11/12); MM (14) Sheppard; ×0.5.
+- UTVAR (4,11:16,18): POTHTG = (SJ/5)(SJ·1.5−H)/(SJ·1.5)·0.83 on each tree's backdated H (oracle patch: upstream reads an
+  unset H before the tree loop) ·PCTRED·VIGOR (cut for 4/11/12); MM (14) Sheppard; ×0.5.
 SCALE3 = 10/FINTH: the SELECT CASE on ISPC reads the index DO 45 left at MAXSP+1 ⇒ CASE DEFAULT for every species.
 NTYR = IFINTH; PPCCF on TEMCCF; TEMBA/TEMCCF/PCCF from tt/cratet.f:243's backdating DENSE; AVH = AVHT40 (:653);
 t.dbh is the backdated WK3 here (DO 49 uses it with the measured DG).
@@ -302,13 +302,12 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
         slo = TT_SITELO[sp]; shi = TT_SITEHI[sp]
-        pothtg = 0f0; rsimod = 0f0
-        if !(ttvar || civar)                            # UTVAR species constants (regent.f:1173-1182) on the STALE H
+        pothtg = 0f0; rsimod = 0f0; sj = 0f0
+        if !(ttvar || civar)                            # UTVAR species constants (regent.f:1196-1212)
             si = p.sp_site_index[sp]
             si > shi && (si = shi); si <= slo && (si = slo + 0.5f0)
             rsimod = 0.5f0 * (1f0 + (si - slo) / (shi - slo))
             sj = p.sp_site_index[sp]
-            pothtg = ((sj / 5f0) * (sj * 1.5f0 - hst) / (sj * 1.5f0)) * 0.83f0
         end
         snp = 0f0; snx = 0f0; sny = 0f0; nh = 0
         for k in i1:i2
@@ -318,6 +317,10 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             (saved_dbh[i] >= 5f0 || hst < 0.01f0) && continue
             hg < 0.001f0 && continue
             h = hst; hk = h; cr = Float32(t.crown_pct[i]); edh = 0f0
+            # POTHTG per tree on its backdated H (oracle patch tt/regent.f: upstream evaluates it once per species
+            # before the tree loop, on an H no statement has set yet — UB; the growth section :488 and ut/regent.f:268
+            # use the tree's own H).
+            !(ttvar || civar) && (pothtg = ((sj / 5f0) * (sj * 1.5f0 - h) / (sj * 1.5f0)) * 0.83f0)
             ipccf = Int(t.plot_id[i])
             pccf_i = (1 <= ipccf <= length(pccfv)) ? pccfv[ipccf] : 0f0
             dropped = false

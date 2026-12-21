@@ -126,7 +126,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
         sn.den_soft[slot] = psoft * density; sn.den_hard[slot] = (1f0 - psoft) * density
         sn.origden[slot] = density; sn.year[slot] = Int32(year); sn.yrdead[slot] = Int32(yrdead)
         sn.bolevol[slot] = bolevol; sn.fallvol[slot] = fallvol >= 0f0 ? fallvol : bolevol
-        sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? min(htcur, height) : height
+        sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? htcur : height
         sn.htcur_soft[slot] = sn.htcur[slot]            # HTIS = HTIH at creation (fmsadd.f:414-417, :433-436)
         sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0
         return
@@ -134,9 +134,11 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
     # SNAGPSFT: a PSOFT fraction of the new snags is soft at creation (default 0 ⇒ all hard).
     psoft = isempty(fs.params.psoft_ovr) ? 0f0 : get(fs.params.psoft_ovr, Int32(sp), 0f0)
     soft = psoft * density; hard = (1f0 - psoft) * density   # fmsadd.f:420-421 DENIH=(1.0-PSOFT)*DEND, DENIS=PSOFT*DEND
-    # `height` = HTDEAD (taper reference); `htcur` = current top (< HTDEAD only for pre-broken SNAGINIT snags
-    # or SNAGBRK height-loss). Default htcur = height ⇒ no truncation (ordinary snags).
-    hc = htcur > 0f0 ? min(htcur, height) : height
+    # `height` = HTDEAD (taper reference); `htcur` = current top. Default htcur = height (fmsadd.f:409-412 HTIH=HTDEAD).
+    # An input dead record's ITRUNC·.01 (fmsadd.f:345-349) and a SNAGINIT current height (fmsadd.f:426-429 PRMS(4))
+    # are taken as given — NOT capped at HTDEAD: the ITYP=3 HTIH is the LAST binned record's top, which can exceed the
+    # class's running-mean HTDEAD (CA 15373875010497: DF HTDEAD 32 = mean(36,28), HTIH 34).
+    hc = htcur > 0f0 ? htcur : height
     # `fallvol` = TOTAL-volume bole for the fall→down-wood (CWD1 TVOLI='D'); default (−1) ⇒ reuse `bolevol`.
     fv = fallvol >= 0f0 ? fallvol : bolevol
     push!(sn.sp, Int32(sp));   push!(sn.dbh, dbh)
@@ -298,7 +300,8 @@ function ffe_east_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         cc = s.control
         merch_std = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump,
                      scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
-        _, mcf, _ = cftopk(merch_std, sp, d, htd, vmax, mcf, 0f0, vmax, bark_ratio(coef, sp, d),
+        # fmsvol.f:109 BARK = BRATIO(JS,D,H): the variant bratio.f (SN Fort Bragg IFOR=20 via the calib bark)
+        _, mcf, _ = cftopk(merch_std, sp, d, htd, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
                            unsafe_trunc(Int, xht * 100f0))
     end
     return max(0.005454154f0 * htd, mcf)

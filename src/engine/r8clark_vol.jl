@@ -327,7 +327,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
                       mTopp::Float32, mTopS::Float32, stump::Float32,
                       prod::AbstractString; log_dib::Union{Nothing,Base.RefValue{Dict{Int,Float32}}} = nothing,
                       log_cuft::Union{Nothing,Base.RefValue{Dict{Int,Float32}}} = nothing,
-                      intl_bf::Bool = false,
+                      intl_bf::Bool = false, spflg::Bool = true,
                       buf::Union{Nothing,Vector{Float32}} = nothing,
                       logbuf::Union{Nothing,Vector{Float32}} = nothing)
     # `intl_bf`: report vol[10] as INTERNATIONAL ¼" board feet instead of Scribner. FVS volinit2.f:291-297
@@ -441,7 +441,13 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     end
 
     # 6. Board feet — Scribner by default, or International ¼" (vol(10)) for the R8 forests that use it.
-    if isProd1 && sawHt > stump
+    # SN's 8x1CLK equations run R9CLARK (volinit.f:397 VOLEQ(3:3)='1'), whose R9LOGS returns ERRFLG=12 when the stem needs
+    # more than its 20 LOGLEN slots; r9clark.f:372-390 then keeps the rounded cubic, sets VOL(2)=0 and returns before
+    # R9BDFT (VOL(10) 0) — the same `_r9_logs_overflow` test as the R9 path. PLPHT reaches R9LOGS only when the pulp
+    # section ran (SPFLG=1, fvsvol.f:257-258 CF call); the separate board call (fvsvol.f:356-405) has SPFLG=0.
+    # SN 161242846010854: AS D19.8 H262 ⇒ sawHt 175.06 ⇒ INT(174.06/8.3)=20 + a leftover log ⇒ JLOG 21 ⇒ no board feet.
+    toomanylogs = isProd1 && _r9_logs_overflow(sawHt, spflg ? plpHt : 0f0, stump, minLen, maxLen, trim)
+    if isProd1 && sawHt > stump && !toomanylogs
         vol[10] = intl_bf ?
             _r8_intlqtr_bf(R,C,E,P,B,A, totHt,dbhIb,dib17, sawHt, stump, minLen, maxLen, trim) :
             _r8_scribner_bf(R,C,E,P,B,A, totHt,dbhIb,dib17,

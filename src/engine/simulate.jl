@@ -1788,10 +1788,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s)
             end
         end
-        if (s.control.dbs_rd_sum || s.control.dbs_rd_detail) && s.trees.n > 0     # rdpr.f:79 ITRN=0 ⇒ RETURN
+        if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
             iage = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
-            s.control.dbs_rd_sum    && push!(s.root_disease.sum_rows, (yr, rd_sum_report(s.root_disease, s, yr, iage)))
+            rd_pr!(s.root_disease, s, yr, iage)
             s.control.dbs_rd_detail && push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
@@ -1829,14 +1829,9 @@ function run_keyfile(keypath::AbstractString;
     rep = IOBuffer()          # .out report text (FFE carbon report, COVER statistics) — never in the .sum
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
-    kt_ierrck = Int32(0)                          # kt/cratet.f IERRCK: a -fno-automatic static carried stand to stand
-    ak_r10ra = false                              # r10tap.f saved ISP='RA' (AK DEM taper branch), carried the same way
     for s in each_stand(keypath; variant = variant, faithful = faithful)
-        s.control.kt_cratet_ierrck = kt_ierrck
-        s.control.ak_r10tap_ra = ak_r10ra
         notre!(s)
         setup_growth!(s)
-        kt_ierrck = s.control.kt_cratet_ierrck
         compute_volumes!(s)
         rd_refresh_inventory_report!(s)   # BC RDPR (fvs.f:347) reads the inventory VOLS merch WK1 (fvs.f:211)
         # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. The metric BC/ON stats.f (4
@@ -1929,9 +1924,9 @@ function run_keyfile(keypath::AbstractString;
                              stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
                              groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET
                              run_datetime = strip(string(date, " ", time)))
-            # FVS_InvReference (dbsreference.f) is not in the BC build's source list; the ON oracle (build_g16_on.sh) compiles
-            # the upstream vdbsqlite/dbsreference.f (LocationCode upgrade) and writes it (live tiered ON goldens).
-            s.variant isa BritishColumbia || write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
+            # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
+            # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
+            write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
             write_dbs_error!(s.control.dbs_out_file, caseid, String(sid), s.control.error_msgs)   # DBSERROR rows
             # BC/ON link metric/dbsqlite: DBSSUMRY/DBSTRLS write the *_Metric tables (East naming for ON) instead.
             met = _metric_variant(s.variant); east = s.variant isa Ontario
@@ -2052,7 +2047,6 @@ function run_keyfile(keypath::AbstractString;
                 write_dbs_econharvest_rows!(s.control.dbs_out_file, caseid, s.econ.calc.hv_rows, s.coef)
             end
         end
-        ak_r10ra = s.control.ak_r10tap_ra
     end
     if outfmt === :csv
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))

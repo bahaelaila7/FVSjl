@@ -916,7 +916,12 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # UT sprouter species are already gated upstream (cuts.jl only pushes :is_sprouting==1 records to cut_log),
     # so every cut_log record here is a genuine UT sprouter; no per-record species gate needed below.
     created = false
-    @inbounds for rec in s.control.cut_log
+    # esnutr.f:113-118: room for the sprouts — IF (ITRN+ITRNRM > MAXTRE) ESCPRS(MAX(MAXTRE−ITRNRM, NCLAS)), NCLAS =
+    # INT(MAXTRE·0.4) (esnutr.f:35).
+    itrnrm = length(s.control.cut_log); maxtre = length(t.dbh)
+    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
+    mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
+    @inbounds for (irm, rec) in enumerate(s.control.cut_log)
         prem = rec.prem
         prem < 0.001f0 && continue                     # esuckr.f:170
         issp = Int(rec.species); dstmp = rec.dstmp
@@ -963,7 +968,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         sp2 = s.species.code2[issp]      # 2-char alpha code (for CWCALC)
         prob = prem * smult                            # PROB(ITRN)
         for _ in 1:numspr
-            n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break    # no ESCPRS compression — list-overflow guard (leave room for the t.n+1…t.n+ndead dead block; else the volume loop overruns MAXTRE)
+            # esuckr.f:252-256: a full list (ITRN ≥ MXRR) is compressed to MAX(ITRNRM−I, INT(MXRR·0.7)) before the record
+            # is added (LS 21863944010661 SIMFIRE: 1404 fire-killed sprouting records fill 3000 twice ⇒ two COMPRESS to 2100).
+            t.n >= mxrr && escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0)))
+            n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break    # list-overflow guard (the t.n+1…t.n+ndead dead block)
             t.n = n
             # height: SPRTHT × HMULT + clamped BACHLO(0,0.5,ESRANN) deviation (× HT/5.5). NE & SN share the
             # SPRTHT formula but differ in the per-variant sprouting-species set (and the DBH coef columns).

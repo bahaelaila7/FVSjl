@@ -12,10 +12,10 @@
 # XPTS (identical to WC's). Values verbatim from ec/fmcfmd.f + ec/fmcba.f (MAPDRY via ec_moist).
 #
 # NOTE on QMD (ec/fmcfmd.f:171-176): the Fortran loop `DO J=1,ITRN ... FMPROB(I)*DBH(I)*DBH(I)` indexes the
-# leftover `I` (=ICLSS+1 after the EQWT-init loop), NOT `J` — a source bug that makes QMD collapse to a single
-# record's DBH. It is non-portable (depends on FVS's internal record order) and immaterial to the FMD here:
-# EC's QMD cutpoints are 2/4/7/9/19/21, and the proper stand QMD (and the buggy value) both land in the same
-# ALGSLP bucket for ect01. We compute the INTENDED QMD (Σprob·D²/Σprob); documented cornered.
+# leftover `I` (=ICLSS+1=14 after the EQWT-init loop), NOT `J` — record 14's FMPROB·D² added ITRN times, so QMD is
+# (to Float32 accumulation) DBH(14). Ported as written (FVSec_up 15279268010497 SIMFIRE 2020: the intended stand QMD
+# put 6% on model 8, live burned model 5 alone ⇒ 2030 BA 8 vs 7; all 63 EC SIMFIRE digs closed). jl's record order is
+# FVS's; with ITRN < 14 slot 14 is beyond the live list — taken as never-written (FMPROB 0 ⇒ Y1 = 0 ⇒ QMD 0).
 # =============================================================================
 
 # ec/fmcfmd.f cover-metagroup enums (PARAMETER block, fmcfmd.f:69-95).
@@ -47,11 +47,14 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     stndba = 0f0
     @inbounds for sp in 1:nsp; stndba += fmtba[sp]; end
 
-    # QMD (intended; see header note on the ec/fmcfmd.f:171 source bug). Σprob·D² / Σprob over all trees.
+    # QMD (ec/fmcfmd.f:171-176): `DO J=1,ITRN; X1=X1+FMPROB(I)*DBH(I)*DBH(I); Y1=Y1+FMPROB(I)` indexes the
+    # leftover I = ICLSS+1 = 14 of the EQWT-init DO loop (fmcfmd.f:163-165), not J — record 14 added ITRN times.
     x1 = 0f0; y1 = 0f0
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        x1 += t.tpa[i] * t.dbh[i] * t.dbh[i]; y1 += t.tpa[i]
+    if t.n >= 14
+        p14 = t.tpa[14]; d14 = t.dbh[14]
+        @inbounds for _ in 1:t.n
+            x1 += p14 * d14 * d14; y1 += p14
+        end
     end
     qmd = y1 > 0f0 ? sqrt(x1 / y1) : 0f0
 

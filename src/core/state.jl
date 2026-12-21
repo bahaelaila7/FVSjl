@@ -375,14 +375,6 @@ mutable struct Control
     # fminit.f default 9999/9999 ⇒ never). jl wrote FVS_Fuels whenever CARBREPT was on (live: table absent).
     dbs_fuels::Bool
     ffe_fuelout::Bool
-    # kt/cratet.f IERRCK — never initialised, so under -fno-automatic it starts 0 for the run and, once a species'
-    # √D-regression crossover has no real root (STEP1≤0), stays 1 for every later species AND stand. run_keyfile
-    # carries it from stand to stand.
-    kt_cratet_ierrck::Int32
-    # r10tap.f CHARACTER*2 ISP — a saved local only assigned for the '042'/'242'/'098'/'351' tapers, so an AK DEM
-    # (A01DEMW000) tree runs whichever branch the last R10TAP call left: blank at process start, 'RA' (red-alder
-    # DVREDA, BK=0) once any large AD/RA A32CURW351 tree has been volumed. run_keyfile carries it stand to stand.
-    ak_r10tap_ra::Bool
     # Fire-event DBS tables (fmfout.f): each needs BOTH its FMIN report keyword (window IY(1)..IY(1)+999, fmin.f
     # BURNREPT/MORTREPT/FUELREPT; fminit.f default never) AND its DATABASE toggle (dbsin.f BURNREDB IBURN /
     # MORTREDB IMORTF / FUELREDB IFUELC; dbsfmburn/dbsfmmort/dbsfmfuel RETURN when 0).
@@ -392,8 +384,6 @@ mutable struct Control
     ffe_mortrept::Bool
     dbs_fuelcons::Bool
     ffe_fuelrept::Bool
-    ffe_pgr3::Float32                  # FMFOUT PGR3 (% of ≥3" fuel consumed): a -fno-automatic local that keeps the
-                                       # previous fire's value when there is no ≥3" fuel at all (fmfout.f:207)
     # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column (-1 = never set).
     # Before cycling only grinit (IFINT=10; 5 in SN/OC/OP) and this set it (grincr.f:65 sets it per cycle), so the
     # inventory FVS_TreeList's PrdLen is this value, else grinit's.
@@ -574,9 +564,7 @@ function Control()
         nothing, false,                                          # atrtlist_capture, dbs_caseid_set
         Int32(5),                                                # growth_ifinth (IFINTH, grinit.f)
         false, false,                                            # dbs_fuels (FUELSOUT), ffe_fuelout (FUELOUT)
-        Int32(0),                                                # kt_cratet_ierrck
-        false,                                                   # ak_r10tap_ra
-        false, false, false, false, false, false, 0f0,           # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT, PGR3
+        false, false, false, false, false, false,                # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT
         Int32(-1),                                               # dbs_ifint
         0f0,                                                     # sdical_bamax
         false, false, false, false, false, false,                # CARBREDB, POTFIRDB, SNAGSUDB, SNAGOUDB, DWDVLDB, DWDCVDB

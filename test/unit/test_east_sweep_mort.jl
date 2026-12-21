@@ -79,6 +79,22 @@
 # negative-PASS1 path as CS 286469543489998 / LS 18655882010661 above, where |PASS1| ~0.2 keeps the quotient in range (LS: 59). The patch goes
 # to 110 for a step ≥ 2^31 (or ≥ NPASS+2^31 when NPASS < 0) — the new NPASS is ≤ 0 — which is what jl's Int64 step already
 # gave; jl now runs the same guard (_varmrt_step_down). docs/FVS_SOURCE_BUGS.md "varmrt.f:175 IFIX((TEMSUM-TEMKIL)/PASS1)".
+# --- east-resid3-1221 (goldens from FVS{sn,ls}_up @ upstream-1220) ---
+# SN 161242846010854@plant: SN 8x1CLK equations take NVEL R9CLARK (volinit.f:397 VOLEQ(3:3)='1'); r9clark.f:372-390 R9LOGS
+# ERRFLG 12 (> 20 logs) keeps the rounded cubic, zeroes VOL(2) and skips R9BDFT. jl's board-foot path never checked the log
+# count (AS 19.8"×262' sawtimber 175 ft: BdFt 0 live vs 1054 jl ⇒ stand BdFt +23% from the inventory year).
+# LS 21863944010661@simfire: esnutr.f:113-118 / esuckr.f:252-256 call ESCPRS (strp/escprs.f: COMPRS(ITRGT,0.5) without zeroing
+# WK2 ⇒ WK2 merged as an unweighted sum, then SPESRT + FINDAG) when the 1404 fire-killed stump sprouters would overflow
+# MAXTRE; jl dropped the sprouts at capacity (2008: two COMPRS 3001→2100 live). COMPRS's PC scores are REAL (comprs.f:121,
+# 301-318: HTI/XICRI/X/DBHI/DGI = REAL(·−RMEANS), TERM1 REAL, WK3/WK4 REAL, REAL gaps/ALGTOL/RNGMIN/XRANG); jl's Float64
+# scores split the class partition from class 308 on.
+# SN 161526522010854@simfire (Fort Bragg, LOCATION 701 ⇒ IFOR 20): fmcrowe.f:365/407 DOBF/DIB use BRATIO(SPIYV,D,H) — the SN
+# bratio.f:106-118 IFOR-20 LP equation — and fmsvol.f:109 the same; jl's FFE crown/snag code read the raw species bark
+# columns ⇒ LP 9.5"×52' CROWNW(1..4) 8.6494/21.6577/39.1731/11.4131 vs live 8.6935/21.7703/39.4319/11.5556 (LILPCE 7.03 vs
+# 7.59) ⇒ class-1 down wood ⇒ FMDYN fuel-model weights ⇒ SIMFIRE flame 1.5393 vs 1.5396 ⇒ Regelbrugge kill (1998 TCuFt ±1).
+# SN 1893394086290487@simfire: cwcalc.f:1039 CASE('13105') LP open-grown crown width `0.000809*(D*2.54)**2` squares first;
+# jl's c·dcm·dcm (left-assoc) was 1 ULP off ⇒ LP 17.52"/21.64" CCFT 2 ULP ⇒ stand CCF 257.5 vs live 257.49997 (2044 .sum
+# CCF 258 vs 257).
 using Test
 using FVSjl
 
@@ -110,6 +126,9 @@ using FVSjl
 # 16465). SYNTHETIC: ak_13047363010497L713 / ak_15522394010497L7400 / ak_851609589290487L8134 are real FIA AK stands
 # with LOCATION relabelled 713 (REGN 7, FORST '04' DEM equations) / 7400 / 8134 (REGN 74/81 ⇒ mrules.f default rules
 # COR 'Y', MINLEN 2, OPT 22) — no FIA plot carries those codes; goldens from FVSak_up on the relabelled stands.
+# 713/7400 goldens re-captured 2026-12-22 from FVSak_strict: r10tap.f read the DEM equation's CHARACTER ISP unset —
+# a stale 'RA' after any large AD/RA tree under -fno-automatic ⇒ red-alder taper for later DEM trees (2025 TCuFt 2145);
+# oracle patch nvel-03 blanks ISP first ⇒ always the Demars taper (2140).
 # PN 7691101010901 (bmpn-resid; golden from FVSpn_up): pn/ccfcal.f:113 `IF(CCFT .LT. 0.001) CCFT=0.001` before ×P — 6337
 # TPA of 0.1" CW (INDCCF 18, D·ΣRD = 0.00081) ⇒ live stand CCF 315 vs jl 314 at 2006 (same floor in op/ccfcal.f).
 # PN 22404296010497: SITE_SPECIES 351 (RA) with a NULL SITE_INDEX — dbsstandin.f:358-362/722-756 sets ISISP from the
@@ -163,6 +182,18 @@ using FVSjl
 # WB record (HTGRL 0.543 vs live 1.356), shifting the RNG stream (2027 BA 44 vs 45).
 # CI 3371393010690@climate: clauestb.f:53 SDICAL re-sets the common BAMAX every Climate-FVS cycle (post-growth species
 # BA mix) before the cycle-end CROWN's RELSDI=BA/BAMAX; jl kept MORTS's value (273.50 vs 274.34 ⇒ AF ICR 55 vs 56).
+# --- west-resid3-1221 (goldens from FVS{ec,cr,ca,ci}_up) ---
+# EC 15279268010497@simfire: ec/fmcfmd.f:171-176 the QMD loop `DO J=1,ITRN` reads FMPROB(I)·DBH(I)² with the leftover
+# I=14 of the EQWT-init loop (:163-165) ⇒ QMD = DBH(14); jl used the stand QMD (ALGSLP split 94% model 5 / 6% model 8;
+# live burned model 5 alone, flame 10.51 vs 10.10 ⇒ 2030 BA 8 vs 7). 63 of 64 EC digs.
+# EC 24153557010900: NVEL profile.f:378-382 ERRFLAG 12 (LMERCH/(MAXLEN+TRIM) > 20 logs, added 20250626) returns before
+# bucking ⇒ merch/board 0 on DF/WL taller than ~345 ft (TCuFt kept); jl bucked them (2052 MCuFt 12639 vs 4550).
+# CR 2538893010690: fvsvol.f:164 the CF VOLINIT call passes PROD='02' (PROD '01' only R8/R9/LFIANVB) ⇒ R3 DVE
+# (r3d2hv.f) MCuFt = GCUFT4; jl passed UNT=1 for D≥SCFMIND (GCUFT6+TWVOL: CI 300DVEW122 D10.43 6.0208 vs 5.0212).
+# CA 15373875010497@simfire: fmsadd.f:345-349 an ITYP=3 input snag record's HTIH/HTIS = the LAST binned record's
+# ITRUNC·.01, NOT capped at the class-mean HTDEAD (DF 5.5" class: HTDEAD 32 = mean(36,28), HTIH 34); jl capped
+# at HTDEAD ⇒ snag break/fall ⇒ small CWD ⇒ 2020 FMDYN weights (flame 6.5525 vs 6.5553).
+# CI 1627680182290487@simfire: same HTIH cap (2061 BdFt ±1).
 const ES_DIRS = [joinpath(@__DIR__, "..", "fixtures", d) for d in ("east_sweep", "west_sweep")]
 
 _es_rows(text) = [split(strip(ln)) for ln in split(text, '\n')

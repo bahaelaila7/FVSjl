@@ -17,3 +17,20 @@ using Test, FVSjl
         @test rstrip(j) == rstrip(g)
     end
 end
+
+# kt/cratet.f IERRCK (oracle patch fvs-13): upstream never initialises it, so once one species' √D crossover has no real
+# root (STEP1≤0) it stays 1 for every later species (and, under -fno-automatic, every later stand). Synthetic stand:
+# WP measured on H=5√D (STEP1<0 ⇒ IERRCK=1 dubbing the 3.5" WP), then WL measured on H=2+10√D — its unmeasured 4.0"/4.5"
+# trees lie between SOLN (0.11) and SMDBH (5.84), so they take the √D dub (22 ft), not the linear one a leaked IERRCK
+# forces (34 ft; jl with the leak: 1990 TopHt 31 vs 25). Golden from FVSkt_strict.
+@testset "KT cratet IERRCK resets per species (.sum == strict FVSkt)" begin
+    dir = joinpath(@__DIR__, "..", "fixtures", "kootenai", "ierrck")
+    gold = [rstrip(l) for l in readlines(joinpath(dir, "ierrck.live.sum")) if !isempty(strip(l))]
+    out = mktempdir()
+    cp(joinpath(dir, "ierrck.key"), joinpath(out, "ierrck.key")); cp(joinpath(dir, "ierrck.tre"), joinpath(out, "ierrck.tre"))
+    jl = cd(out) do
+        [rstrip(l) for l in split(FVSjl.run_keyfile("ierrck.key"; variant = FVSjl.Kootenai(), output = :sum), '\n')
+         if !isempty(strip(l)) && !startswith(l, "-999")]
+    end
+    @test jl == gold
+end

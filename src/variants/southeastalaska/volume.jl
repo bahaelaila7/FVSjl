@@ -414,10 +414,9 @@ end
 # R10TCO's 4-ft Smalian integral of R10TAP (unrounded). All REAL*4 as written; `**` with a REAL exponent is powf.
 # =============================================================================
 
-# r10tap.f: CHARACTER*2 ISP is a saved local (-fno-automatic) assigned only for TAPEQU(8:10) '042'/'242'/'098'/
-# '351'. The DEM equation ('…000') never sets it, so a DEM tree's R10TAP runs whichever branch the LAST R10TAP call
-# left: blank at process start (⇒ BB·DD2MI Demars taper) or 'RA' after any large AD/RA (A32CURW351 PROFILE) tree
-# (⇒ the red-alder DVREDA taper with BK=0). Held in Control.ak_r10tap_ra (`ra` below); run_keyfile carries it.
+# r10tap.f: CHARACTER*2 ISP is assigned only for TAPEQU(8:10) '042'/'242'/'098'/'351'; upstream reads it unset for
+# the DEM equation ('…000') — a stale 'RA' under -fno-automatic, stack garbage otherwise. Oracle patch nvel-03 sets
+# ISP='  ' first, so a DEM tree always takes the BB·DD2MI Demars taper.
 
 # DD2MI (r10tapo.f:409 FUNCTION / r10tap.f statement function — same expression) and BB.
 @inline function _r10_dd2mi(rh::Float32, r32::Float32, d::Float32, h::Float32)::Float32
@@ -441,9 +440,9 @@ end
     return ((((t1 - t2) + t3) - t4) + t5) - t6
 end
 
-# R10TAP (r10tap.f) for a DEM equation: inside-bark diameter at HTUP; branch chosen by the saved ISP.
-function _r10tap_dem(d::Float32, h::Float32, htup::Float32, ra::Bool)::Float32
-    bk = ra ? 0f0 : _r10_bb(d, h)
+# R10TAP (r10tap.f) for a DEM equation (ISP blank): inside-bark diameter at HTUP, Demars taper.
+function _r10tap_dem(d::Float32, h::Float32, htup::Float32)::Float32
+    bk = _r10_bb(d, h)
     rh = (h - htup) / (h - 4.5f0)
     rh <= 0f0 && return 0f0
     if rh < 0.078f0
@@ -453,22 +452,22 @@ function _r10tap_dem(d::Float32, h::Float32, htup::Float32, ra::Bool)::Float32
     else
         rh40 = rh; rh32 = rh
     end
-    d2 = ra ? _r10tap_dvreda(rh, rh32, rh40, h, d) : _r10_dd2mi(rh, rh32, d, h)
+    d2 = _r10_dd2mi(rh, rh32, d, h)
     d2 < 0f0 && (d2 = 0f0)
-    return ra ? fpow(d2, 0.5f0) * d : fpow(d2 * bk, 0.5f0) * d
+    return fpow(d2 * bk, 0.5f0) * d
 end
 
 # R10TCO (r10volo.f:312): 1-ft stump cylinder + 4-ft Smalian sections + Smalian tip, from R10TAP.
-function _r10tco(d::Float32, h::Float32, ra::Bool)::Float32
+function _r10tco(d::Float32, h::Float32)::Float32
     htloop = trunc(Int, (h - 1f0) / 4f0)
     ht2 = 1f0
-    d2 = _r10tap_dem(d, h, ht2, ra)
+    d2 = _r10tap_dem(d, h, ht2)
     r = d2 / 2f0
     tcvol = ((3.1416f0 * r) * r) / 144f0
     for _ in 1:htloop
         d2old = d2
         ht2 += 4f0
-        d2 = _r10tap_dem(d, h, ht2, ra)
+        d2 = _r10tap_dem(d, h, ht2)
         tcvol += (0.00272708f0 * (d2old * d2old + d2 * d2)) * 4f0
     end
     (h - ht2) > 0f0 && (tcvol += (0.00272708f0 * (d2 * d2)) * (h - ht2))
@@ -548,7 +547,7 @@ function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32)::Float32
 end
 
 # Per-tree DEM volume. Returns (total_cuft, merch_cuft, bdft) after the driver's DBHMIN/BFMIND gates.
-function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, ra::Bool, bk::Float32 = -1f0)
+function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0)
     (d < 1f0 || h <= 0f0) && return (0f0, 0f0, 0f0)
     if _ak_r10_is_small(d, h)                              # r10vol.f small-tree branch
         v1, v4 = _ak_r10vol_small(d, h)
@@ -564,7 +563,7 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, ra::Bool, bk::Float32 =
         dibl = dibs
     end
     vol4 = max(vol4, 0f0)
-    vol1 = _r10tco(d, h, ra)                               # D>=9 and H>40 here
+    vol1 = _r10tco(d, h)                               # D>=9 and H>40 here
     vol2 = 0f0
     if d >= m.bfmind                                       # board call: MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         nb, ldb, _, clb = _r10tapo_logs(d, h, m.bftopd)
@@ -614,15 +613,13 @@ function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32
     (1 <= sp <= 23) || return (0f0, 0f0, 0f0)
     m = ak_merch(s, sp)
     if _ak_forst04(Int(s.plot.user_forest_code))
-        _ak_is_dem04(sp) && return _ak_dem_vol(sp, d, h, m, s.control.ak_r10tap_ra, bk)
+        _ak_is_dem04(sp) && return _ak_dem_vol(sp, d, h, m, bk)
         sp == 3 && return _ak_dve_vol(94, d, h, m)          # YC → A00DVEW094 on FORST '04'
     end
     jsp = _AK_VOL_JSP[sp]; grp = _AK_DVE_GRP[sp]
     iscur = (sp == 14 || sp == 15)                            # AD/RA → A32CURW351
     (d < 1f0 || (jsp == 0 && grp == 0 && !iscur)) && return (0f0, 0f0, 0f0)
-    # a large CUR tree goes through PROFILE → R10TAP('…351'), which leaves the saved ISP = 'RA'
     rg = _ak_vol_region(s.plot.user_forest_code)             # fvsvol.f:89-95 VOLINIT region (not sitset's 10)
-    iscur && d >= 1f0 && h >= 5f0 && !(rg.r10 && _ak_r10_is_small(d, h)) && (s.control.ak_r10tap_ra = true)
     return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td, rg = rg) :
            iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td, rg = rg) :
                       _ak_dve_vol(grp, d, h, m)

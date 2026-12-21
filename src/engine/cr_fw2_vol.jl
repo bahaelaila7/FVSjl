@@ -576,6 +576,7 @@ function _fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32, minle
     hs = hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)
     lmerch = hs - stump
     lmerch < merchl && return 0f0
+    _nvel_over20logs(lmerch, _NVB_R3_MAXLEN, _NVB_R3_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)
@@ -603,6 +604,7 @@ function _fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32, minlen::F
     hs = hs_solver === nothing ? _fw2_hs(dibat, bftop, h) : hs_solver(bftop)
     lmerch = hs - stump
     lmerch < merchl && return 0f0
+    _nvel_over20logs(lmerch, _NVB_R3_MAXLEN, _NVB_R3_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)

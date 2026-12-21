@@ -297,6 +297,7 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
     # --- primary product, stump → MTOPP (6") ---
     lmp = nc_merlen(dibat, mtopp, h, stump)
     lmp < merchl && return 0f0
+    _nvel_over20logs(lmp, 16f0, 0.5f0) && return 0f0                  # profile.f:378-382 ERRFLAG 12
     nsp = _nvb_numlog(22, 2, lmp, 16f0, minlen, 0.5f0)
     nsp == 0 && return 0f0
     loglen_p, nsp = _nvb_segmnt(22, 2, lmp, 16f0, minlen, 0.5f0, nsp)
@@ -312,6 +313,7 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
     # --- secondary topwood, MTOPP → MTOPS (4"); SPFLG=1 harvest-report path only ---
     tw = nc_merlen(dibat, mtops, h, stump) - lenms
     vol7 = 0f0
+    _nvel_over20logs(tw, 16f0, 0.5f0) && return vol4                  # profile.f:755-759 ERRFLAG 12 (topwood)
     if tw >= minlen
         nst = _nvb_numlog(22, 2, tw, 16f0, minlen, 0.5f0)
         if nst > 0

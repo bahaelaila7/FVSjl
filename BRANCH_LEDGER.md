@@ -352,7 +352,9 @@ Done on master `b9365a10`:
 | `integ-1221g` | (this merge) | the two above | merged to master — delete |
 | `cs-varmrt-crash`, `west-resid2-1221` | f0068bb3, 9f7ff9bd | varmrt IFIX-overflow crash guard; CI/IE/SO/WS/BM residue | merged via integ-1221h — delete |
 | `integ-1221h` | (this merge) | the two above | merged to master — delete |
-| `east-resid3-1221`, `west-resid3-1221` | (in progress) | eastern / western sweep residue round 3 | subagents working — KEEP |
+| `east-resid3-1221`, `west-resid3-1221` | 1356b58e, 5baf19d4 | eastern / western sweep residue round 3 | merged via integ-1222 — delete |
+| `strict-oracles` | 77384d4a | FVSjl matched to strict-upstream oracles (BC InvReference/top height/SI feet, TT POTHTG, AK r10tap, KT IERRCK, RDPR LYAREA, PGR3) | merged via integ-1222 — delete |
+| `integ-1222` | (this merge) | the three above | merged to master — delete |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

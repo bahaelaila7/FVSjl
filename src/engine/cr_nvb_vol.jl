@@ -211,6 +211,12 @@ end
 @inline _nint(x::Float32) = Float32(floor(Int, x + 0.5f0))    # Fortran NINT (x>=0 here)
 @inline _anint10(x::Float32) = floor(x * 10f0 + 0.5f0) / 10f0  # ANINT(x*10)/10
 
+"""NVEL max-20-logs guard (added 20250626) in front of every NUMLOG of the log-bucking routines: profile.f:378-382
+(primary product) / :755-759 (topwood) / :1532-1536, profile2.f:415/770, blmvol.f:435 — `IF((LMERCH/(MAXLEN+TRIM)).GT.20)
+THEN; ERRFLAG = 12; RETURN` (REAL*4 quotient vs 20): the routine returns before bucking, so that call's product volume
+stays 0 (VOL(1) total cubic, computed earlier, is kept). R2/R3/R5/R6 rules (MAXLEN 16, TRIM .5) ⇒ a merch length > 330 ft."""
+@inline _nvel_over20logs(lmerch::Float32, maxlen::Float32, trim::Float32) = lmerch / (maxlen + trim) > 20f0
+
 "NUMLOG (numlog.f): number of merch segments in a stem of length lmerch (OPT/EVOD merch rule)."
 function _nvb_numlog(opt::Int, evod::Int, lmerch::Float32, maxlen::Float32, minlen::Float32, trim::Float32)::Int
     numseg = trunc(Int, lmerch / (maxlen + trim))
