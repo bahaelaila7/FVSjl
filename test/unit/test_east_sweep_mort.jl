@@ -126,6 +126,9 @@ using FVSjl
 # 16465). SYNTHETIC: ak_13047363010497L713 / ak_15522394010497L7400 / ak_851609589290487L8134 are real FIA AK stands
 # with LOCATION relabelled 713 (REGN 7, FORST '04' DEM equations) / 7400 / 8134 (REGN 74/81 ⇒ mrules.f default rules
 # COR 'Y', MINLEN 2, OPT 22) — no FIA plot carries those codes; goldens from FVSak_up on the relabelled stands.
+# 713/7400 goldens re-captured 2026-12-22 from FVSak_strict: r10tap.f read the DEM equation's CHARACTER ISP unset —
+# a stale 'RA' after any large AD/RA tree under -fno-automatic ⇒ red-alder taper for later DEM trees (2025 TCuFt 2145);
+# oracle patch nvel-03 blanks ISP first ⇒ always the Demars taper (2140).
 # PN 7691101010901 (bmpn-resid; golden from FVSpn_up): pn/ccfcal.f:113 `IF(CCFT .LT. 0.001) CCFT=0.001` before ×P — 6337
 # TPA of 0.1" CW (INDCCF 18, D·ΣRD = 0.00081) ⇒ live stand CCF 315 vs jl 314 at 2006 (same floor in op/ccfcal.f).
 # PN 22404296010497: SITE_SPECIES 351 (RA) with a NULL SITE_INDEX — dbsstandin.f:358-362/722-756 sets ISISP from the

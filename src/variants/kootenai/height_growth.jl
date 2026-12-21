@@ -183,9 +183,10 @@ function kt_dub_missing_heights!(s::StandState)
         end
     end
     # ---- DO 150 ISPC ----
-    ierrck = s.control.kt_cratet_ierrck            # -fno-automatic static: never reset (carried across stands)
-    soln = 0f0                                     # static SOLN: the IERRCK path re-uses the last one
-    k1 = 0; counter = 0f0                          # statics carried into a species with no live records (:274-277)
+    # IERRCK/SOLN reset per species, K1/COUNTER once before DO 150 (oracle patch fvs-13: upstream never initialises
+    # IERRCK and reads SOLN stale on its path). K1/COUNTER still carry into a species with no live records (:274-277).
+    ierrck = Int32(0); soln = 0f0
+    k1 = 0; counter = 0f0
     # dead records in FVS order: IREC2→MAXTRE = the reverse of jl's dead storage (n+1:n+nd)
     deads = collect((n + nd):-1:(n + 1))
     function dub_h(sp, d, aa, bb)
@@ -205,6 +206,7 @@ function kt_dub_missing_heights!(s::StandState)
         return h
     end
     for sp in 1:nsp
+        ierrck = Int32(0); soln = 0f0
         recs = [i for i in order if Int(t.species[i]) == sp]
         local aa::Float32, bb::Float32
         if isempty(recs)
@@ -273,6 +275,5 @@ function kt_dub_missing_heights!(s::StandState)
             end
         end
     end
-    s.control.kt_cratet_ierrck = ierrck
     return s
 end

@@ -69,6 +69,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ncents::Vector{Int32}     # number of disease centers
     parea::Vector{Float32}    # diseased patch area, acres
     ooarea::Vector{Float32}   # previous-cycle PAREA
+    lyarea::Vector{Float32}   # rd/rdpr.f LYAREA: PAREA at the last RDPR (zeroed at ICYC 0; oracle patch fvs-15 SAVEs it)
     prkill::Vector{Float32}   # infected trees/acre in diseased area (RRINIT fld3)
     prun::Vector{Float32}     # uninfected trees/acre in diseased area (RRINIT fld4)
     rrincs::Vector{Float32}   # initial proportion of roots infected (RRINIT fld5)
@@ -174,6 +175,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.ncents = fill(Int32(20), n)      # rdinit NCENTS=20
     rd.parea  = fill(25.0f0, n)         # rdinit PAREA=25
     rd.ooarea = zeros(Float32, n)
+    rd.lyarea = zeros(Float32, n)
     rd.prkill = fill(0.5f0, n)          # rdinit PRKILL=0.5
     rd.prun   = fill(0.5f0, n)          # rdinit PRUN=0.5
     rd.rrincs = fill(0.1f0, n)          # rdinit RRINCS=0.1
@@ -236,6 +238,23 @@ const _RD_FTtoM          = 0.3048f0
 const _RD_FT2pACRtoM2pHA = 0.2295643f0
 const _RD_FT3pACRtoM3pHA = 0.0699713f0
 const _RD_TYPE_CHAR = ("P", "S", "A", "W") # CHTYPE (rd/rdpr.f DATA CHTYPE/'P','S','A','W'/); idi 3=Armillaria='A'
+
+# RDPR's per-cycle control (rd/rdpr.f:73-79,162-165,275-290,312), run whenever RD is active (fvs.f:357/414, IROOT≠0) —
+# not only when FVS_RD_Sum is requested. With no diseased area (PAREA≤0) there is no DBSRD1 row; if the area was
+# positive at the previous RDPR (LYAREA>0) the 6000 branch zeroes the spread rate RRRATE. LYAREA ← PAREA afterwards.
+# (LYAREA is an un-SAVEd local upstream — oracle patch fvs-15 adds SAVE LYAREA, which -fno-automatic used to give.)
+function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
+    d = rd.driver::RDDriver
+    idi = Int(rd.minrr)
+    parea = rd.parea[idi]
+    if parea <= 0f0
+        rd.lyarea[idi] > 0f0 && idi <= length(d.rrrate) && (d.rrrate[idi] = 0f0)
+    else
+        s.control.dbs_rd_sum && push!(rd.sum_rows, (yr, rd_sum_report(rd, s, yr, iage)))
+    end
+    rd.lyarea[idi] = parea
+    return nothing
+end
 
 function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage::Integer)
     d = rd.driver::RDDriver; t = s.trees; n = t.n
@@ -2965,7 +2984,8 @@ Chunk 0 will call the ported RDSETP here (center placement + initial infection).
 # inventory volumes exist (the RD state is untouched in between: no growth, no RD step).
 function rd_refresh_inventory_report!(s::StandState)
     rd = s.root_disease
-    (rd_active(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1) || return nothing
+    (rd_active(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1 &&
+     rd.parea[Int(rd.minrr)] > 0f0) || return nothing
     yr, _ = rd.sum_rows[1]
     rd.sum_rows[1] = (yr, rd_sum_report(rd, s, yr, Int(s.plot.stand_age)))
     return nothing
@@ -2990,11 +3010,12 @@ function root_disease_setup!(s::StandState)
     # loop (pre-projection: rdkill/probda/rrrate=0 ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the
     # initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
     # rdpr.f:79 IF (ITRN .EQ. 0) RETURN — no tree records ⇒ no RDPR report row (a bare stand writes no FVS_RD_Sum).
-    if (s.control.dbs_rd_sum || s.control.dbs_rd_detail) && s.trees.n > 0
+    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
+    if s.trees.n > 0
         d = rd.driver::RDDriver
         rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
         yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        s.control.dbs_rd_sum    && push!(rd.sum_rows, (yr, rd_sum_report(rd, s, yr, iage)))
+        rd_pr!(rd, s, yr, iage)
         s.control.dbs_rd_detail && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))
     end
     return nothing
@@ -3027,11 +3048,12 @@ function rd_mn1_compress!(s::StandState)
     rd_setp!(rd, s)
     rd.driver = rd_build_driver!(rd, s.trees.n)
     rd.icyc = Int32(0)
-    if (s.control.dbs_rd_sum || s.control.dbs_rd_detail) && s.trees.n > 0
+    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
+    if s.trees.n > 0
         d = rd.driver::RDDriver
         rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
         yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        s.control.dbs_rd_sum    && push!(rd.sum_rows, (yr, rd_sum_report(rd, s, yr, iage)))
+        rd_pr!(rd, s, yr, iage)
         s.control.dbs_rd_detail && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))
     end
     return nothing

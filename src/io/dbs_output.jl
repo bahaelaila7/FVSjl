@@ -1717,9 +1717,10 @@ CREATE TABLE IF NOT EXISTS FVS_InvReference(
 """
 # The 2026 "LOCCODE upgrade" of vdbsqlite/dbsreference.f (FVS 60c3adeb, dbsreference.f:36,98-121) adds LocationCode int
 # (bound to KODFOR) after StandID. Every variant that links vdbsqlite/dbsreference.f writes it now (the new upstream
-# oracles /workspace/.fvsup/oracles/FVS{v}_up; BC's build has no dbsreference.f and writes no FVS_InvReference).
+# oracles /workspace/.fvsup/oracles/FVS{v}_up). BC links it too once its source list carries the four DB writers every
+# US variant has (oracle patch fvs-07; upstream FVSbc did not link).
 const _FVS_INVREF_CREATE_LOC = replace(_FVS_INVREF_CREATE, "StandID text not null," => "StandID text not null, LocationCode int,")
-_invref_loccode(v) = !(v isa BritishColumbia)
+_invref_loccode(v) = true
 
 # KODFOR as the variant's FORKOD leaves it — the value dbsreference.f binds to LocationCode and evtstv.f stores as the
 # LOCCODE event-monitor variable (TSTV1(60)=KODFOR, 60c3adeb). Almost every forkod.f ends `KODFOR=JFOR(IFOR)` (the
@@ -1839,6 +1840,9 @@ function invref_rows(s::StandState)
         # dbsreference.f:61-62 DO I=1,MAXSP … IF(TRIM(JSP(I)).EQ.'') CYCLE — a blank JSP slot (jl's "__"
         # placeholder, e.g. WC/PN species 6 and 38) is not a species and gets no row.
         _a = strip(co.code_alpha[sp]); (isempty(_a) || _a == "__") && continue
+        if s.variant isa BritishColumbia
+            push!(rows, _bc_invref_row(s, sp, sditype)); continue
+        end
         push!(rows, (sp,
             String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])),
             String(fia3(co.code_fia[sp])), sditype,
@@ -1850,6 +1854,19 @@ function invref_rows(s::StandState)
             Float64(c.sp_bf_dbhmin[sp]), Float64(c.sp_bf_topd[sp]), Float64(c.sp_bf_stump[sp])))
     end
     return rows
+end
+
+# BC (dbsreference.f over canada/bc state): SITEAR is already feet (converted on read), so SiteIndex is the stored
+# value. The merch standards are bc/grinit.f:97-108,142's imperial conversions of the metric specs (VEQNNC/VEQNNB
+# '---', SCF* never set ⇒ 0).
+function _bc_invref_row(s::StandState, sp::Int, sditype::AbstractString)
+    co = s.coef; p = s.plot
+    si = p.sp_site_index[sp]
+    dmin = Float64(bc_vol_dbhmin(sp) * CM_TO_IN); topd = Float64(bc_vol_topd(sp) * CM_TO_IN)
+    stmp = Float64(bc_vol_stmp(sp) * CM_TO_FT)
+    return (sp, String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])), String(_fiajsp3(co.code_fia[sp])),
+            sditype, trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, si + 0.5f0), "FVS", "---",
+            dmin, topd, stmp, 0.0, 0.0, 0.0, "---", dmin, topd, stmp)
 end
 
 function write_dbs_invref!(dbpath::AbstractString, caseid::AbstractString,
