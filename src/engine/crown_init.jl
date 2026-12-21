@@ -101,6 +101,7 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     if lbkden                                 # backdate LIVE WK3 only (after the real-DBH AVH ranking)
         t.n = nlive; _backdate_dbh!(s); ext_dead && (t.n = nlive + Int(t.ndead))
     end
+    s.calib.cratet_wk3 = t.dbh[1:nlive]       # live WK3 of this DENSE (backdated when LBKDEN, else DBH)
     if t.ndead > 0
         @inbounds for i in (nlive + 1):(nlive + Int(t.ndead))
             (t.history[i] == 8 || t.history[i] == 9) || continue

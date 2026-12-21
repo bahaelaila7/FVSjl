@@ -9,8 +9,9 @@
 # em_*: MULTS scheduling semantics (opexpn.f/opcycl.f/opsort): a date 1..MAXCYC is a cycle number (IY), a mid-cycle
 # date runs in the cycle containing it, same-date entries apply in ISEQ order, a blank multiplier field is 1.0
 # (initre.f ARRAY(3)), date 0 repeats every cycle at the cycle start after the dated entries, SPGROUP (<0) fans out.
-# WC is NOT here: wc/htgf.f XHMULT is applied, but the WC t01 stand is not bit-exact without HTGMULT (TreeList TCuFt /
-# DG ULP-level divergence on every forest tried: 603/606/610/615/618) — open, independent of this change.
+# wc_htgmult (forest 603): the WC t01 stand became bit-exact once two data/westcascades/species_coefficients.csv
+# transcription errors were fixed — PP bark exponent 1.01687 → 1.016866 (wc/bratio.f BARKB; TreeList TCuFt ULP) and the
+# 5-significant-digit sichg_a column → wc/sichg.f DATA A (e.g. 33.7255 → 33.72545; SIAGE ⇒ DG/HTG ULP drift).
 fvs_source_commit = "9f4c056d1510ae5f1aa50990c5746ce1f320e0c6"   # /workspace/.fvsup upstream-1220 tree the *_up oracles are built from
 generated = "2026-12-21"
 command = "cd <tmp> && <oracle> --keywordfile=t.key  (key with @OUTDB@ → <tmp>/out.db, <stem>.tre → t.tre, <stem>.db → t.db); .live.sum = t.sum; .live.tables = test/integration/kwgap_tables.jl kwgap_dump_tables(out.db)"
@@ -36,6 +37,8 @@ oracle_so = "/workspace/.fvsup/oracles/FVSso_up"
 oracle_so_sha256 = "c643e22114bc347907e904182a1b3d06d30fa110cfaf554fdb14349d95570853"
 oracle_ut = "/workspace/.fvsup/oracles/FVSut_up"
 oracle_ut_sha256 = "decafd3d1d32d41c993288589cb3ae118f5ac8c66864fa266e5413bc8cd3a215"
+oracle_wc = "/workspace/.fvsup/oracles/FVSwc_up"
+oracle_wc_sha256 = "36bbc94e924a348fae83609f85257b703d0e8d20a72d63b948822fd25c604834"
 oracle_ws = "/workspace/.fvsup/oracles/FVSws_up"
 oracle_ws_sha256 = "affa96450596517eca3623ae734ee7522bd227fa66790642d102eeb488e207d2"
 
@@ -51,6 +54,7 @@ pn_htgmult  = "PN: HTGMULT 1990 ALL 1.5, 2010 DF 0.6"
 so_htgmult  = "SO: HTGMULT 1990 ALL 1.5, 2010 DF 0.6"
 ut_htgmult  = "UT: HTGMULT 1990 ALL 1.5, 2010 DF 0.6"
 ws_htgmult  = "WS: HTGMULT 1990 ALL 1.5, 2010 DF 0.6"
+wc_htgmult  = "WC: HTGMULT 1990 ALL 1.5, 2010 DF 0.6 (forest 603)"
 em_cycnum   = "EM: HTGMULT date 3 (cycle number ⇒ IY(3)=2010) ALL 1.5"
 em_midcyc   = "EM: HTGMULT 2005 (mid-cycle ⇒ runs in the 2000 cycle) ALL 1.5"
 em_samedate = "EM: HTGMULT 1990 DF 0.6 then 1990 ALL 1.5 (same date, ISEQ order ⇒ ALL wins)"

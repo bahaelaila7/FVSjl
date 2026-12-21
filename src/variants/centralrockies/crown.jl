@@ -124,8 +124,13 @@ function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10
     (t.n == 0 && !lstart) && return s
     imodty = Int(p.model_type)
     ba = p.basal_area
-    relden = relden_override >= 0.0f0 ? relden_override : stand_ccf(s)
-    bau = _cr_badist_bau(t)
+    # LSTART (cratet.f:174-176 → :522 CROWN): RELDEN is what the LBKDEN DENSE left in COMMON — the backdated, dead-
+    # inclusive RELDM1 (dense.f:259-261) — and BADIST builds BAU from WK3, the backdated live DBH (badist.f:45-49).
+    # The current-stand CCF / DBH put the cycle-0 dead-record dub of the CR t01 stand at RELDEN 97.67 / TBAU 48.0 vs
+    # live 78.02 / 22.47 (MEASURED, instrumented FVScr crown.f DO 79) ⇒ PctCr 24 vs 25.
+    c = s.calib
+    relden = relden_override >= 0.0f0 ? relden_override : (lstart ? c.cratet_relden : stand_ccf(s))
+    bau = (lstart && length(c.cratet_wk3) == t.n) ? _cr_badist_bau(t, c.cratet_wk3) : _cr_badist_bau(t)
     # cr/crown.f:72 `IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74`: an all-dead inventory still dubs the dead crowns.
     t.n == 0 && @goto dead79
     # cr/crown.f's CRNMULT block (a scheduled activity) overwrites CRNMLT/DLOW/DHI per species; the three

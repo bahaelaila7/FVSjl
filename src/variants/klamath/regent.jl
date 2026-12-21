@@ -162,7 +162,11 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
         tpccf <= 75.0f0 && (relht = 1.0f0 - ((relht - 1.0f0) / 75.0f0) * tpccf)
         relht > 1.5f0 && (relht = 1.5f0)
         cr = Float32(t.crown_pct[i]) / 10.0f0                  # regent.f:187 CR=ICR(I)/10.0 (0–10 scale; a DIVISION — ×0.1 rounds 1 ULP off)
-        htgr = nc_htgr5(sp, ssite, ba, relht, cr, h) * scale * fexp(hcor[sp])   # ·CON(=fexp(HCOR)); XRHMLT=1
+        # nc/regent.f:157-158 XRHGRO=XRHMLT(ISPC)*SCALE, XRDGRO=XRDMLT(ISPC) (REGHMULT/REGDMULT, MULTS(3)/(6));
+        # :203 HTGR=HTGR*CON*XRHGRO with CON=RHCON·EXP(HCOR)
+        xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s)) * scale
+        xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
+        htgr = nc_htgr5(sp, ssite, ba, relht, cr, h) * fexp(hcor[sp]) * xrhgro
         # height: XWT blend with the large-tree HTG (already in t.ht_growth[i])
         xmn = NC_ST_XMIN[sp]; xmx = NC_ST_XMAX[sp]
         xwt = d <= xmn ? 0f0 : (d - xmn) / (xmx - xmn)
@@ -187,7 +191,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                 dk = nc_htdbh_d(sp, hk)
                 dkk = h <= 4.5f0 ? d : nc_htdbh_d(sp, h)
                 bark = variant_bratio(s, sp, d)          # nc/bratio.f
-                dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark : (dk - dkk) * bark
+                dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:291,294
                 dgsm < 0f0 && (dgsm = 0f0)
                 # regent.f:305-318 — DDS-space transform (SCALE2=YR/FNT), then back to DBH increment.
                 # NON-redwood uses the pure small-tree DGSM (NO large-tree XWT blend, unlike height);
