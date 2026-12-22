@@ -546,18 +546,29 @@ function fmscut_removal!(s::StandState)
         end
     end
     # FMSADD(IY(ICYC),2) (fmscut.f:157), DO 50 I=1,ITRN (fmsadd.f:263): per record with SNGNEW = SSNG(I) > 0,
-    # FMSCRO(I,SPCL,YEAR,UNFIRE,2) (:306) — the standing loss's crowns wait in CWD2B2 (they are not in CTCRWN; the ICALL=2
-    # OLDCRW crown-lift term is not modelled; CROWNW = FMCROW's, _ffe_crownw) — then the roots, RBIO·SNGNEW·XDCAY(=1)
-    # (:313-320). Once per record with the CUTS's summed SSNG, in record order, and only for a cut that is carried out (jl
-    # booked FMSCRO per method in cut order, before a MINHARV cancel). AK: akffe 1993 Standing_Snag_lt3 0.01872 live vs
-    # 0.01228 without these crowns.
+    # FMSCRO(I,SPCL,YEAR,UNFIRE,2) (:306) — the standing loss's crowns wait in CWD2B2 (they are not in CTCRWN; CROWNW =
+    # FMCROW's, _ffe_crownw) — then the roots, RBIO·SNGNEW·XDCAY(=1) (:313-320). Once per record with the CUTS's summed
+    # SSNG, in record order, and only for a cut that is carried out (jl booked FMSCRO per method in cut order, before a
+    # MINHARV cancel). AK: akffe 1993 Standing_Snag_lt3 0.01872 live vs 0.01228 without these crowns.
+    # ICALL=2 crown lift (fmscro.f:81-89, 105-108): X = ((NEWBOT−OLDBOT)/OLDCRL)/YRSCYC from FMOLDC's OLDHT/OLDCRL and
+    # NEWBOT = HT − HT·FMICR/100 (FMICR = FMSDIT's ICR, fmsdit.f:83), YRSCYC = IY(ICYC+1) − YEAR, and every woody size gets
+    # ANNUAL = CROWNW + YRSCYC·OLDCRW·X on the FMSDIT-scaled OLDCRW (floored at 0.0000625 first). MEASURED FVSkt_up
+    # 196396140020004 NOAUTOES THINAUTO 2012 + YARDLOSS 2025: 2022 Standing_Snag_lt3 3.0917818 live, 3.0917813 without it.
+    yrscyc = Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))
     @inbounds for i in recs
         ssng = acc[i][2]
         ssng > 0f0 || continue
-        sp = Int(t.species[i])
-        fmscro!(s, sp, t.dbh[i], _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i]))),
-                ssng, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 2)
-        _fmscro_oldcrw_floor!(t, i)                                  # fmscro.f:146 (ICALL≠4): sub-0.0000625 OLDCRW zeroed
+        sp = Int(t.species[i]); h = t.height[i]
+        oldcrl = t.fm_oldcrl[i]
+        oldbot = t.fm_oldht[i] - oldcrl
+        newbot = h - (h * Float32(Int(t.crown_pct[i])) / 100f0)
+        x = (oldcrl > 0f0 && (newbot - oldbot) > 0f0) ? ((newbot - oldbot) / oldcrl) / yrscyc : 0f0
+        _fmscro_oldcrw_floor!(t, i)                                  # fmscro.f:146-147 (ICALL≠4): sub-0.0000625 OLDCRW zeroed
+        xc = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(round(t.crown_pct[i])))
+        oc = t.ffe_oldcrw
+        xv = (xc[1], xc[2] + (yrscyc * oc[1, i]) * x, xc[3] + (yrscyc * oc[2, i]) * x, xc[4] + (yrscyc * oc[3, i]) * x,
+              xc[5] + (yrscyc * oc[4, i]) * x, xc[6] + (yrscyc * oc[5, i]) * x)
+        fmscro!(s, sp, t.dbh[i], xv, ssng, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 2)
         _, _, rbio = jenkins_biomass(s.coef, sp, t.dbh[i]; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + (rbio * ssng) * 1f0
     end
