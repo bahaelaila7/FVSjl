@@ -426,8 +426,6 @@ mutable struct Control
     # last DENSE — at cycle 1 the inventory's, so a cycle-1 thin does not leak into the KT/IE/EM/BC crown backdating.
     grincr_oldba::Float32
     grincr_reldm1::Float32
-    # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
-    wk1_preseeded::Bool
     oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
     # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
     # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
@@ -587,7 +585,7 @@ function Control()
         String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
-        false, false,                                            # wk1_preseeded, oldpct_preseeded
+        false,                                                   # oldpct_preseeded
         false,                                                   # cr_ispmap13_bh
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)

@@ -1549,7 +1549,8 @@ HtG, PctCr, CrWidth, MistCD, BAPctile, PtBAL, TCuFt, MCuFt, SCuFt, BdFt, MDefect
 Ht2TDCF, Ht2TDBF, TreeAge]. `tpa`/`mortpa` are the per-acre values the caller binds (TreeList: PROB/GROSPC and the
 mortality expansion; CutList: WK3/GROSPC and DP=0).
 """
-function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false)
+function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false,
+                       cuts1::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     fia3(x) = _fiajsp3(x)
     sp = Int(t.species[i])
@@ -1572,9 +1573,9 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         # measured increment when DG>0 .AND. HT>4.5 and to 0 otherwise — not the calibration's −1 "missing" sentinel
         # (MEASURED FVSem_g16 3006831010690 1989: every no-DG record DG 0, jl −1).
         # Cycle 1's CUTS rows (FVS_CutList / FVS_ATRTList, dbscuts.f / dbsatrtls.f:209 DGI=DG(I)) see DG(I) as CRATET's
-        # DO 220 left it — jl's dg_prev once seeded before CUTS (MEASURED FVSkt_up 196396140020004 THINBTA 2012 ATRTList).
+        # DO 220 left it — the calibration stash's DO-220 DG (MEASURED FVSkt_up 196396140020004 THINBTA 2012 ATRTList).
         Float64(t.dbh[i]), Float64(cycle0 ? (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0 ? t.diam_growth[i] : 0f0) :
-                                   (s.control.cycle == Int32(0) && s.control.wk1_preseeded) ? t.dg_prev[i] :
+                                   cuts1 ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) :
                                             t.diam_growth[i]), Float64(t.height[i]),
         # HtG: dbstrls.f:256 binds HTG(I). A missing height increment stays 0 (cratet.f converts only HTG>0;
         # apply_growth_input_types! now matches, so no output-side patch is needed).
@@ -1916,7 +1917,7 @@ function cutlist_rows(s::StandState, removed::AbstractVector{Float32})
     for i in _ind1_order(s)                             # dbscuts.f: species-major IND1 (lineage-key) order
         i <= length(removed) || continue
         removed[i] > 0f0 || continue
-        r = _treelist_row(s, i, Float64(removed[i] / g), 0.0)
+        r = _treelist_row(s, i, Float64(removed[i] / g), 0.0; cuts1 = s.control.cycle == Int32(0))
         push!(rows, _metric_variant(s.variant) ?
               _metric_cutlist_row(r, t.trunc[i], i <= length(s.density.point_bal) ? s.density.point_bal[i] : 0f0; cut = true) : r)
     end
@@ -1937,7 +1938,7 @@ function atrtlist_rows(s::StandState)
     rows = Vector{Any}[]
     for i in _ind1_order(s)                             # dbsatrtls.f:121-127 species-major IND1 order
         t.tpa[i] > 0f0 || continue
-        r = _treelist_row(s, i, Float64(t.tpa[i] / g), 0.0)
+        r = _treelist_row(s, i, Float64(t.tpa[i] / g), 0.0; cuts1 = s.control.cycle == Int32(0))
         push!(rows, _metric_variant(s.variant) ? _metric_cutlist_row(r, t.trunc[i], 0f0; cut = false) : r)
     end
     return rows
