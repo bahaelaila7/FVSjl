@@ -386,11 +386,13 @@ basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 function compute_density!(s::StandState; cratet_ind::Bool = false)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
-    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON; ON's Penner
-    # dgf! (ontario/diameter_growth.jl) reads it as `p.qmd*ON_INtoCM`. No other variant reads
-    # p.qmd (summary QMD comes from stand_qmd() directly), so this is inert elsewhere; gate to
-    # Ontario to keep the shared density path byte-identical for every other variant.
-    (s.variant isa Ontario || s.variant isa LakeStates) && (s.plot.qmd = stand_qmd(s))   # LS BALMOD reads it (htgf/regent)
+    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read
+    # THAT value, not a fresh sum: ON's Penner dgf! (p.qmd*ON_INtoCM), LS BALMOD, and every aspen DGFASP (REL=D/RMSQD,
+    # GOFAD). The CUTS-entry TREDEL (cuts.f:255-275) drops last cycle's dead records WITHOUT a DENSE, so a fresh sum over
+    # the compacted, re-sorted list rounds differently (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE 2002, instrumented
+    # tt/dgf.f:566 cycle 2: RMSQD 0x411C9BC4 = the 1164-record DENSE, jl's fresh 1118-record sum 0x411C9BC3 ⇒ aspen DG
+    # 8-16 ULP on 6 records).
+    s.plot.qmd = stand_qmd(s)
     point_basal_area!(s; cratet_ind = cratet_ind)
     point_density!(s)                  # PCCF/PTPA per point (regen crown ratio + TCONDMLT weights)
     stand_pct!(s; cratet_ind = cratet_ind)  # PCT = stand BA percentile (for DGF competition)
