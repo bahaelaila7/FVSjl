@@ -277,6 +277,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_carbon.jl")              # FFE-F8: standing live-tree carbon pools (FMCRBOUT)
     include("unit/test_fuel_decay.jl")          # FFE-F3: surface-fuel decay (FMCWD)
     include("unit/test_crown_lift.jl")          # FFE-F3: crown-lift rate X for down-wood additions (FMSDIT)
+    include("unit/test_fmcmpr.jl")              # FMCMPR (fmcmpr.f) FFE merge on COMPRS/ESCPRS + EC fmcfmd slot-14 QMD read past ITRN, vs live FVS{sn,ls,ie,ec}_up
     include("unit/test_estab_specmult_htadj.jl")  # ESTAB-packet SPECMULT (XESMLT occ mult) + HTADJ (height adj) — parsing + occ-scaling + HTADJ +5.0 vs FVSci_clean
     include("unit/test_estab_minplots.jl")        # ESTAB-packet MINPLOTS (esin.f MINREP → DUPNPT plot replication) — parse+clamp + bit-exact DUPNPT-scaled ESAVE draw chain vs live FVSie
     include("unit/test_estab_stockadj.jl")   # STOCKADJ field-position fix (esin.f opt 13: field1=date/field2=mult, scheduled at activity 440) vs live FVSie echo

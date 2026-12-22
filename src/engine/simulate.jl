@@ -618,14 +618,18 @@ function _record_move_hook(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
+    # SVCMP2/SVCMP3 (tredel.f:101/105): SVS objects follow the moved record (svs_project! only).
+    sv = s.svs === nothing ? nothing : true
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
     if byp === nothing || isempty(byp)
-        br === nothing && return rd
-        return (iv, ir) -> (rd === nothing || rd(iv, ir); wpbr_tdel!(s, iv, ir))
+        br === nothing && sv === nothing && return rd
+        return (iv, ir) -> (rd === nothing || rd(iv, ir); br === nothing || wpbr_tdel!(s, iv, ir);
+                            sv === nothing || svs_move!(s, iv, ir))
     end
     return (iv, ir) -> begin
         rd === nothing || rd(iv, ir)
         br === nothing || wpbr_tdel!(s, iv, ir)
+        sv === nothing || svs_move!(s, iv, ir)
         if ir <= length(byp)
             iv <= length(byp) && (byp[iv] = byp[ir])
             byp[ir] = Int32(0)
@@ -703,6 +707,20 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     end
 end
 
+function _ffe_fmmain_fmprob!(s::StandState, old_tpa::Vector{Float32}, nlive::Int, tripled::Bool)
+    (s.fire === nothing || !s.fire.active) && return nothing
+    fp = s.trees.fm_prob
+    @inbounds for i in 1:nlive
+        p = old_tpa[i]
+        if tripled
+            fp[i] = p * 0.60f0; fp[nlive + 2i - 1] = p * 0.25f0; fp[nlive + 2i] = p * 0.15f0
+        else
+            fp[i] = p
+        end
+    end
+    return nothing
+end
+
 mortality_and_fire!(s::StandState; kwargs...) =
     _oc_with_pre_dims(() -> _mortality_and_fire!(s; kwargs...), s; keep_crown_bypass = true)
 
@@ -773,6 +791,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
     post_fire === nothing || post_fire(s)
+    # FMPROB as FMMAIN leaves it (fmmain.f:110 FMPROB=PROB on the tripled list, fmeff.f:547-548 less the fire kill, which
+    # jl took off t.tpa) — what an ESCPRS compression later this cycle weights the FFE merge with (FMCMPR).
+    if s.fire !== nothing && s.fire.active
+        @inbounds for j in 1:t.n; t.fm_prob[j] = t.tpa[j]; end
+    end
     extra = Vector{Float32}(undef, n)
     fkv   = zeros(Float32, n)                                  # FIRKIL per record as FMSADD still sees it
     mort  = 0f0
@@ -945,7 +968,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # records the previous cycle's mortality left (cuts.f:255-275) and before COMCUP. Latched by the .sum driver ahead
     # of its own CUTS call (latch_itrn_grincr!), else here.
     itrn_grincr = Int(latch_itrn_grincr!(s))
-    compressed = apply_compress!(s)                        # COMPRESS (act 250): cluster records → NCLAS (sets NOTRIP for later cycles)
     # ECON: zero the cycle's harvest accumulators; cuts!/_log_cut! values each removed tree.
     econ_on = s.econ !== nothing && s.econ.active
     econ_on && (s.econ.cycle_cost = 0f0; s.econ.cycle_rev = 0f0)
@@ -971,8 +993,18 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
+    svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
-    ncomcup > 0 && compute_density!(s)
+    # comcup.f:72-95: the COMPRESS (act 250) request runs on the list that TREDEL just compacted — after the CUTS-entry
+    # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
+    # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
+    # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
+    compressed = apply_compress!(s)
+    if ncomcup > 0 || compressed
+        cratet_findag_dub!(s)                               # comcup.f:118-133 FINDAG → ABIRTH where ABIRTH ≤ 0
+        compute_density!(s)                                 # comcup.f:139 DENSE
+    end
+    svs_cycle_snap!(s)                                      # SVS only: this cycle's pre-TRIPLE dims for SVMORT (gradd.f:164)
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
@@ -1466,6 +1498,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # FMOLDC (fmmain.f:268) closes a non-fire cycle's FMMAIN on its list: TRIPLEd, heights and ICR not yet UPDATEd, before
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
     fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
+    # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
+    fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
     # FMKILL(2) (fmkill.f:135-143): the non-fire tripling cycle's snags from the final post-TRIPLE WK2 per record — the
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).

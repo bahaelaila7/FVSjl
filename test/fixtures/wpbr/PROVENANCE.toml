@@ -14,3 +14,6 @@ base_sha256 = "22b6609970b362c9ddd82f0fc1260d7020802f9462eff91a8c710e2a39a2ba13"
 fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"
 nvel_commit = "efa131c"
 keys = "ctrl/min/full: the keys test_wpbr.jl writes (_wpbr_head + _WPBR_MIN/_WPBR_BLOCK, tree file _WPBR_TRE); act_*/trip_*: the committed .key with _WPBR_TRE"
+# 2026-12-22: trip_brust_cmp3 = trip_brust + COMPRESS 3 (12 classes) + NUMCYCLE 8, same oracle (sha256 above) — the
+# BRCMPR/BRTDEL/BRCSTA compression path (instrumented relink of that object set: 11 merged classes in cycle 3).
+compress_keys = "trip_brust_cmp3"

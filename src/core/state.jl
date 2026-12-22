@@ -1717,6 +1717,7 @@ mutable struct StandState{V<:AbstractVariant}
     mpb::Union{AbstractMpbState,Nothing}               # Mountain Pine Beetle (LPMPB) model; nothing until MPB (Cole rate-of-loss mortality seam)
     wsbwe::Union{AbstractWsbweState,Nothing}           # Western Spruce Budworm (WSBWE) defoliation model; nothing until WSBW (stand-level; inert reader, effect seam deferred)
     cover::Union{AbstractCoverState,Nothing}           # COVER understory/canopy-cover REPORT extension; nothing until COVER (report-only, INERT for growth/mort)
+    svs::Any                                           # SVSLive (SVDATA /SVOBJ/ object list) while svs_project! runs; else nothing
 end
 
 # ESINIT (esinit.f) per-variant establishment defaults: the Establishment() constructor carries the estb IE/EM/KT values
@@ -1738,5 +1739,6 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),
         DbsState(), nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing,
+        nothing,
     )
 end

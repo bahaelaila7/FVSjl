@@ -84,11 +84,11 @@ mutable struct TreeList
     old_crown_pct::Vector{Float32} # crown % previous cycle                (OLDPCT)
     old_random   ::Vector{Float32} # tree's saved random deviate           (OLDRN)
     sort_key     ::Vector{Float64} # species-sort lineage key (FVS LNKCHN/TRIPLE order)
-    # FFE crown-lift previous-cycle state (FMOLDC): height/DBH/crown-% at the END of the previous
-    # cycle, used by `compute_crown_lift!` to find how far the crown base rose (OLDHT/OLDCRL/OLDCRW).
-    # Carried through record tripling/compaction by `copy_tree!` (children inherit the parent's), so
-    # the crown-lift stays aligned across the DG-tripling list growth. 0 ⇒ not yet set (no lift).
-    ffe_oldht ::Vector{Float32}    # tree height previous cycle             (OLDHT)
+    # End-of-previous-cycle DBH/crown-% snapshot (snapshot_ffe_oldcrown!), carried by `copy_tree!`. Only
+    # `compute_crown_lift!`'s no-FMCROW fallback reads it (OLDCRW from the old dims, with the FMOLDC fm_oldht) — reached
+    # only through the standalone `write_carbon_report` driver, which never runs FMCROW. The crown lift itself reads the
+    # FMOLDC fm_oldht/fm_oldcrl and every FFE crown-width reader the stored CRWDTH (`crown_width`, `stored_crwdth`), which
+    # COMPRS merges — not dims rebuilt from this snapshot.
     ffe_olddbh::Vector{Float32}    # DBH previous cycle
     ffe_oldcr ::Vector{Float32}    # crown ratio % previous cycle           (→ OLDCRL, OLDCRW)
     # Bark ratio evaluated at the START-of-cycle DBH and stashed when DG is applied (simulate.jl:438).
@@ -155,6 +155,15 @@ mutable struct TreeList
     # newly established block (permute_records!).
     fm_oldht::Vector{Float32}
     fm_oldcrl::Vector{Float32}
+    # FFE FMPROB (FMCOM): PROB as the fire model last stored it — FMSDIT (fmsdit.f:81-84, cycle start, before CUTS) and
+    # FMMAIN (fmmain.f:109-113, post-TRIPLE pre-UPDATE) set FMPROB(I)=PROB(I) for I=1..ITRN, FMEFF (fmeff.f:547) subtracts
+    # the fire kill. Moves with a record (FMTDEL fmtdel.f:38 / FMTRIP fmtrip.f:36, copy_tree!), but a slot vacated below
+    # ITRN keeps it (move_dead_record! leaves it in place): the weight FMCMPR (fmcmpr.f) merges classes with, and what
+    # ec/fmcfmd.f:171-176 reads at slot 14 when ITRN < 14. jl's FFE passes otherwise read PROB (t.tpa) directly.
+    fm_prob::Vector{Float32}
+    # Per-SLOT shadow of DBH above ITRN (like stale_ht): what TREDEL left in a slot it vacated (TREMOV swaps the records,
+    # tremov.f), 0 for a slot never used — the DBH(14) ec/fmcfmd.f:171-176 reads when ITRN < 14.
+    stale_dbh::Vector{Float32}
     # Per-SLOT LBIRTH (the TreeAge gate of dbstrls/dbscuts/dbsatrtls: TREAGE = LBIRTH(I) ? ABIRTH(I) : 0). FVS sets
     # LBIRTH only at input (intree.f:190-194, the IREC1 live slots) and in TRIPLE (triple.f:82 LBIRTH(ITFN)=LBIRTH(I));
     # TREMOV (tremov.f), COMPRS and ESTAB never touch it, so it stays with the SLOT: a record TREDEL moves into a hole
@@ -175,7 +184,7 @@ function TreeList(maxtre::Int = MAXTRE)
         fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(),                                  # mort_pa
-        fz(), fz(), dz(), fz(), fz(), fz(),
+        fz(), fz(), dz(), fz(), fz(),
         fz(),                                  # vol_bark
         fz(),                                  # dg_prev
         iz(),                                  # dmr
@@ -193,6 +202,8 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, 6, maxtre),              # ffe_crownw
         zeros(Float32, maxtre),                 # fm_oldht
         zeros(Float32, maxtre),                 # fm_oldcrl
+        zeros(Float32, maxtre),                 # fm_prob (fminit.f:947 FMPROB=0)
+        zeros(Float32, maxtre),                 # stale_dbh
         zeros(Bool, maxtre),                    # slot_lbirth
     )
 end
@@ -209,7 +220,7 @@ const _TREE_VEC_FIELDS = (
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,
-    :ffe_oldht, :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow)
+    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
 # loop passed a RUNTIME Symbol to `getfield(t, f)`, whose result type is `Any` — so each copied
@@ -252,14 +263,14 @@ Move an input-dead record (jl keeps them at t.n+1:t.n+ndead) to slot `dst`. FVS 
 IREC2..MAXTRE, so the slots jl slides them over are, in FVS, free slots still holding their last live occupant's
 FMOLDC values (OLDHT/OLDCRL, fmoldc.f) and its FMSDIT-scaled OLDCRW (fmsdit.f:103-119) — which a record ESTAB later
 books there inherits (fminit.f:970-971 zeroes them only once). So everything but those per-slot FFE fields moves:
-`dst` keeps its fm_oldht/fm_oldcrl/ffe_oldcrw. No FFE pass reads a dead record's (they walk 1:t.n).
+`dst` keeps its fm_oldht/fm_oldcrl/ffe_oldcrw and its FMPROB (fm_prob: FMTDEL copies, never clears, fmtdel.f:38). No FFE pass reads a dead record's (they walk 1:t.n).
 """
 @inline function move_dead_record!(t::TreeList, dst::Int, src::Int)
-    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]
+    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]; fp = t.fm_prob[dst]
     @inbounds o1 = t.ffe_oldcrw[1, dst]; o2 = t.ffe_oldcrw[2, dst]; o3 = t.ffe_oldcrw[3, dst]
     @inbounds o4 = t.ffe_oldcrw[4, dst]; o5 = t.ffe_oldcrw[5, dst]
     copy_tree!(t, dst, src)
-    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol
+    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol; t.fm_prob[dst] = fp
     @inbounds t.ffe_oldcrw[1, dst] = o1; t.ffe_oldcrw[2, dst] = o2; t.ffe_oldcrw[3, dst] = o3
     @inbounds t.ffe_oldcrw[4, dst] = o4; t.ffe_oldcrw[5, dst] = o5
     return t
@@ -304,7 +315,7 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
 @inline function _stale_slot!(t::TreeList, k::Int, src::Int)
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
-        t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]
+        t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
     end
     return t
 end

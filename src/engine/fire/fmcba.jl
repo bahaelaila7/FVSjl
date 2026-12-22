@@ -31,6 +31,28 @@ _fmcba_pi_form(v) = v isa Southern || v isa CentralStates || v isa InlandEmpire 
     return p * d * d * 0.0054542f0
 end
 
+# fmcba.f's dead-fuel load for one size class (sn:375-393, and every variant's): split STFUEL(ISZ,J) over the species by
+# their share of the basal area, CWD(1,ISZ,J,DKRCLS(KSP)) += TBA(KSP)/TOTBA·STFUEL(ISZ,J); a treeless stand books it all
+# to the cover type's decay class.
+function _fmcba_dead_add!(s::StandState, isz::Int, sh::Float32, ss::Float32, tba::AbstractVector{Float32},
+                          totba::Float32, covtyp::Integer)
+    fs = s.fire
+    if totba > 0f0
+        @inbounds for ksp in eachindex(tba)
+            tba[ksp] > 0f0 || continue
+            idc = ffe_dkr_cls(s, ksp)               # FUELPOOL-overridable decay-rate class
+            prcl = tba[ksp] / totba
+            fs.cwd[isz, 2, idc] += prcl * sh
+            ss > 0f0 && (fs.cwd[isz, 1, idc] += prcl * ss)
+        end
+    else
+        idc = ffe_dkr_cls(s, covtyp)               # FUELPOOL-overridable decay-rate class
+        fs.cwd[isz, 2, idc] += sh
+        ss > 0f0 && (fs.cwd[isz, 1, idc] += ss)
+    end
+    return nothing
+end
+
 """
     fmcba!(s) -> StandState
 
@@ -114,103 +136,23 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # per-species basal area, total crown area (for percent cover), and the big DBH
     tba = zeros(Float32, nsp)
     totcra = 0f0
-    # CR forest-grown crown width is cr_cwcalc (cwcalc.f IWHO=0 — the same CRWDTH FMCBA/FMSSTAGE use), NOT the
-    # generic crown_width, which returns the 0.5 default for every CR species ⇒ near-zero crown area ⇒ PERCOV≈0.
-    _cr_fm = s.variant isa CentralRockies
-    _bm_fm = s.variant isa BlueMountains        # BM CRWDTH via bm_cwcalc (cwcalc.f BMMAP + R6 BF, national library)
-    _nc_fm = s.variant isa Klamath              # NC CRWDTH via nc_cwcalc (NCMAP western Bechtold/Crookston library)
-    _ws_fm = s.variant isa WestSierra           # WS CRWDTH via ws_cwcalc (WSMAP; R5 forest 511 ⇒ BF=1, same forms as NC)
-    _ca_fm = s.variant isa CentralCalifornia    # CA CRWDTH via ca_cwcalc (CAMAP Crookston R6; forest 610 IFOR>5)
-    _wc_fm = s.variant isa WestCascades         # WC CRWDTH via wc_cwcalc (WCMAP Crookston R6; forest 618 IFOR=6)
-    _pn_fm = s.variant isa PacificNorthwest      # PN CRWDTH via pn_cwcalc (same WCMAP; forest 612 SIUSLAW BF)
-    _ec_fm = s.variant isa EastCascades          # EC CRWDTH via ec_cwcalc (ECMAP Crookston R6; forest 608 OKANOGAN BF)
-    _so_fm = s.variant isa SouthCentralOregon     # SO CRWDTH via so_cwcalc (SOMAP Crookston R6; forest 601 DESCHUTES BF)
-    _oc_fm = s.variant isa OregonCoast            # OC CRWDTH via oc_cwcalc (OCMAP Crookston R6/R1; forest 711 BLM Medford→610 Rogue River BF)
-    _op_fm = s.variant isa Olympic                # OP CRWDTH via op_cwcalc (OPMAP Crookston R6; forest 708 BLM Salem→606 Mt Hood BF)
-    # IE/KT FMCBA reads CRWDTH(I) filled by ie/cwidth.f → cwcalc.f (IEMAP/KTMAP, IWHO=0) — the same forest-grown
-    # value FVS_TreeList reports (`tree_crwdth`). ccfcal MODE=2 (the B1·exp(…) form jl used) agrees for most trees
-    # but not the small-tree forms: MEASURED FVSie_g16 11855985010690 2026 FMCBA, ES/AF/GF seedlings CRWDTH 0.5/0.55
-    # vs MODE=2 1.2/1.09 ⇒ TOTCRA 32619 vs 32643 ⇒ PERCOV ⇒ FLIVE(2) shrub load 0.16% high. (Without any western
-    # crown width IE fell to the eastern `crown_width` 0.5 default ⇒ PERCOV≈1 ⇒ a spurious passive crown fire.)
-    # EM CRWDTH via em_cwcalc (em/cwidth.f → em/cwcalc.f IWHO=0: the western Crookston/Bechtold library with
-    # BAREA=BA, EL=ELEV, HI=Hopkins index, cwcalc.f:563-576). Without it EM fell to the generic `crown_width`
-    # (0.5 ft default) ⇒ PERCOV 0.55 vs live 38.71 ⇒ WMULT 0.5 vs 0.197 ⇒ FWIND 5.0 vs 1.97 + wrong FLIVE.
-    # BAREA = the stand BA in every cycle (MEASURED vs FVSem_g16 DEBUG FMCBA: PERCOV cyc1 36.7793 = live 36.78
-    # with BA; the NC-style load-time BAREA=1 gives 38.07), unlike NC/WS/CA/OC/OP's cycle-1 clamp.
-    _em_fm = s.variant isa EasternMontana
-    # CI/TT/UT FMCBA read the common CRWDTH(I) (ci/fmcba.f:340, tt:290, ut:312) — the same forest-grown cwcalc value
-    # FVS_TreeList reports (`tree_crwdth`); they fell to the generic crown_width like EM did.
-    _citu_fm = s.variant isa CentralIdaho || s.variant isa Teton || s.variant isa Utah ||
-               s.variant isa InlandEmpire || s.variant isa Kootenai ||
-               s.variant isa SoutheastAlaska ||   # ak/fmcba.f:195 CWIDTH=CRWDTH(I) (ak_cwcalc, the TreeList CrWidth)
-               s.variant isa Ontario              # fire/ls/fmcba.f:193 CRWDTH(I) (metric/base/cwidth.f → canada/on/cwcalc.f)
+    _nc_fm = s.variant isa Klamath
+    _wc_fm = s.variant isa WestCascades
+    _pn_fm = s.variant isa PacificNorthwest
+    _ec_fm = s.variant isa EastCascades
     _ak_fm = s.variant isa SoutheastAlaska
-    _west_cw = _cr_fm || _bm_fm || _nc_fm || _ws_fm || _ca_fm || _wc_fm || _pn_fm || _ec_fm || _so_fm || _oc_fm || _op_fm
-    _cr_ba = _west_cw ? s.plot.basal_area : 0f0
-    # NC CRWDTH (base cwidth.f→cwcalc.f) is computed by CWIDTH at LOAD time, BEFORE the stand BA is
-    # accumulated ⇒ the R6-Crookston BAREA term hits cwcalc.f:859 `IF(BAREA.LE.1.) BAREA=1.` (BA=0→1).
-    # fmcba in the FIRST FFE cycle reads those load-time CRWDTH; later cycles read the end-of-cycle UPDATE
-    # (actual BA). MEASURED vs FVSnc_clean DEBUG FMCBA cyc1: PERCOV=39.01 matches BAREA=1 (jl 39.72), NOT the
-    # dense stand BA (jl 44.29). Mirror the load-time clamp for cycle 1.
-    # WC differs from NC/WS/CA: its CRWDTH (wc/cwcalc.f) is computed AFTER the stand BA is accumulated, so
-    # the Crookston BAREA term uses the actual FFE stand BA (~85 on wct01), NOT the BAREA=1 load-time clamp.
-    # MEASURED vs FVSwc_clean cyc0: WF CW 10.31 needs (BA+1)^e with BA≈85 (BA=1 gives 8.74). So WC uses _cr_ba.
-    _nc_ba = ((_nc_fm || _ws_fm || _ca_fm || _oc_fm || _op_fm) && s.control.cycle <= Int32(1)) ? 1f0 : _cr_ba
-
-    _cr_el = _west_cw ? s.plot.elevation : 0f0
-    _cr_hi = _west_cw ? _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation) : 0f0
-    _bm_kf = _bm_fm ? bm_kodfor_remap(Int(s.plot.user_forest_code)) : 0   # BM CRWDTH forest BF key (post-FORKOD)
-    # CWIDTH=CRWDTH(I) (ie/fmcba.f:244, em/fmcba.f:253): the value CWIDTH last stored (`stored_crwdth`, cwidth.f at load and
-    # gradd.f:254), carried by TRIPLE — not one recomputed from a SIMFIRE seam's grown small trees or a thin's residual BA
-    # (MEASURED FVSie_g16 11855985010690 2016 burn: records 12/116 CRWDTH 1.0721917 both, jl from the seam DBH 1.0777394 ⇒
-    # TOTCRA 30163.06 vs 30151.213 ⇒ PERCOV/WMULT ⇒ Midflame_Wind 1.66760 vs 1.66796, fire kill).
-    _old_cw = _stored_crwdth(s.variant)
-    # nc/so/ca fmcba.f read CWIDTH = CRWDTH(I), and cwcalc.f routes their Region-5 forests to R5CRWD (a function of
-    # sp/D/H only): NC IFOR ≤ 3 or 5 (cwcalc.f:382), SO IFOR 4-9 (:376), CA IFOR ≤ 5 (:385) — the same CRWDTH FVS_TreeList
-    # reports (_forest_crwdth). jl ran the R6 Crookston kernels on every forest (MEASURED FVSnc_g16 23660512010900,
-    # forest 508→510: inventory PERCOV live 15.09 = the TreeList CrWidth; jl 10.0).
-    _ifor = Int(s.plot.forest_idx)
-    _r5cw = (_nc_fm && (_ifor <= 3 || _ifor == 5)) || (_so_fm && 4 <= _ifor <= 9) || (_ca_fm && _ifor <= 5)
     cwrec = zeros(Float32, t.n)
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); d = t.dbh[i]
+        d = t.dbh[i]
         d > fs.bigdbh && (fs.bigdbh = d)
-        # CWIDTH=CRWDTH(I) in every variant's fmcba.f: the width CWIDTH last stored (load, fvs.f:207; end of cycle,
-        # gradd.f:254), carried by TRIPLE — so the dims of that call, which the post-growth ffe_old* snapshot holds, not the
-        # FMMAIN-time list's REGENT-grown small trees (MEASURED FVSkt_g16 4718785010690 salvage: the seam DBH moved the
-        # inventory PERCOV ⇒ 2004 Forest_Down_Dead_Wood 16.522 vs live 16.611). IE/EM keep the stored CRWDTH itself.
-        _cwold = !_old_cw && !_bm_fm && t.ffe_oldht[i] > 0f0
-        cd = _cwold ? t.ffe_olddbh[i] : d
-        ch = _cwold ? t.ffe_oldht[i] : t.height[i]
-        cc = _cwold ? Int32(round(t.ffe_oldcr[i])) : t.crown_pct[i]
-        cw = _old_cw ? stored_crwdth(s, i) :
-             !isnan(cweqn_crwdth(s, sp, cd)) ? cweqn_crwdth(s, sp, cd) :   # CWEQN: CRWDTH(I) from cwidth.f:67-74
-             _r5cw ? _forest_crwdth(s, sp, cd, ch, cc) :
-             _cr_fm ? _forest_crwdth(s, sp, cd, ch, cc) :   # cr/fmcba.f:378 CWIDTH=CRWDTH(I) (clamped [0.5,99.9])
-             _bm_fm ? (t.ffe_oldht[i] > 0f0 ?
-                       # CRWDTH(I) as CWIDTH last set it (gradd.f:254 end of cycle / fvs.f:207 load), carried by TRIPLE:
-                       # the dims of the FMOLDC-time snapshot, not REGENT's grown small trees (bm/fmcba.f:196 CRWDTH(I))
-                       bm_cwcalc(sp, t.ffe_olddbh[i], t.ffe_oldht[i], t.ffe_oldcr[i], _cr_ba, _cr_el, _cr_hi; kodfor = _bm_kf) :
-                       bm_cwcalc(sp, d, t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi; kodfor = _bm_kf)) :
-             _nc_fm ? _forest_crwdth(s, sp, cd, ch, cc; barea = _nc_ba) :   # NC R6/BLM forests: NCMAP + Siskiyou BF
-             _ws_fm ? ws_r5crwd(sp, cd, ch) :   # WS: R5CRWD (ws/r5crwd.f), function of sp/D/H only
-             _ca_fm ? ca_cwcalc(sp, cd, ch, Float32(cc), _nc_ba, _cr_el, _cr_hi) :  # CA R6 Crookston (ca/cwcalc.f CAMAP)
-             _wc_fm ? wc_cwcalc(sp, cd, ch, Float32(cc), _nc_ba, _cr_el, _cr_hi; kodfor = Int(s.plot.user_forest_code)) :  # WC R6 Crookston (wc/cwcalc.f WCMAP)
-             _pn_fm ? pn_cwcalc(sp, cd, ch, Float32(cc), _nc_ba, _cr_el, _cr_hi; kodfor = Int(s.plot.user_forest_code)) :  # PN = wc/cwcalc.f (byte-identical) with PN's KODFOR
-             _ec_fm ? ec_cwcalc(sp, cd, ch, Float32(cc), _cr_ba, _cr_el, _cr_hi; kodfor = Int(s.plot.user_forest_code)) :  # EC R6 Crookston (ec/cwcalc.f ECMAP; forest-608 BF)
-             # SO: CRWDTH(I) = the FVS_TreeList CrWidth (_forest_crwdth: SOMAP with the KODFOR BF on R6 forests, R5CRWD on
-             # IFOR 4-9). MEASURED FVSso_g16 DEBUG FMCBA 15184869010497 (forest 601) 2010: PERCOV 38.904 live = jl with
-             # _forest_crwdth; the old so_cwcalc gave 38.550 (2020: 40.491 vs 40.185) ⇒ surface flame/torching off.
-             _so_fm ? _forest_crwdth(s, sp, cd, ch, cc) :
-             _oc_fm ? oc_cwcalc(sp, cd, ch, Float32(cc), _nc_ba, _cr_el, _cr_hi; kodfor = Int(s.plot.user_forest_code)) :  # OC R6 Crookston (oc/cwcalc.f OCMAP; forest-711→610 BF)
-             _op_fm ? op_cwcalc(sp, cd, ch, Float32(cc), _nc_ba, _cr_el, _cr_hi; kodfor = Int(s.plot.user_forest_code)) :  # OP R6 Crookston (op/cwcalc.f OPMAP; forest-708→606 BF)
-             _em_fm ? em_cwcalc(sp, cd, ch, Float32(cc), s.plot.basal_area, s.plot.elevation,
-                                _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation)) :   # EM (em/cwcalc.f)
-             _citu_fm ? tree_crwdth(s, sp, cd, ch, cc) :   # CI/TT/UT: CWIDTH=CRWDTH(I) (ci,tt,ut/fmcba.f)
-             crown_width(coef, s.species.code2[sp], cd, ch, Float32(cc), 0,
-                         s.plot.latitude, s.plot.longitude, s.plot.elevation)   # forest-grown (CWCALC iwho=0)
-        # CRWDTH(I) is CWCALC's output, clamped to [0.5,99.9] (cwcalc.f:2391-2392); the raw NC/WC/PN/EC kernels above are not.
+        # CWIDTH=CRWDTH(I) in every variant's fmcba.f (sn:200, ls:193, cs:140, ne:154, ie:244, em:253, …): the width CWIDTH
+        # last stored (cwidth.f at load, fvs.f:207, and at the end of each cycle, gradd.f:254), carried by TRIPLE (triple.f:85),
+        # moved by TREMOV (tremov.f:119) and PROB-weighted by COMPRS (comprs.f:922 CRWDI) — `stored_crwdth`, not one recomputed
+        # from the FMMAIN-time list (MEASURED FVSie_g16 11855985010690 2016 burn: records 12/116 CRWDTH 1.0721917 both, jl from
+        # the seam DBH 1.0777394 ⇒ PERCOV/WMULT ⇒ Midflame_Wind; FVSkt_g16 4718785010690 salvage; FVSsn_up 157577477010854
+        # COMPRESS 1982: the merged CRWDTH ⇒ PERCOV ⇒ Flame_Len_Sev).
+        cw = stored_crwdth(s, i)
         (_nc_fm || _wc_fm || _pn_fm || _ec_fm) && (cw = clamp(cw, 0.5f0, 99.9f0))
         cwrec[i] = cw
     end
@@ -421,19 +363,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             ds = (photo !== nothing && isz <= 9) ? photo[2][isz] : 0f0
             sh = (length(ovh) >= isz && ovh[isz] >= 0f0) ? ovh[isz] : dh              # FUELINIT hard
             ss = (length(ovs) >= isz && ovs[isz] >= 0f0) ? ovs[isz] : ds              # FUELSOFT soft
-            if totba > 0f0
-                for ksp in 1:nsp
-                    tba[ksp] > 0f0 || continue
-                    idc = ffe_dkr_cls(s, ksp)               # FUELPOOL-overridable decay-rate class
-                    prcl = tba[ksp] / totba
-                    fs.cwd[isz, 2, idc] += prcl * sh
-                    ss > 0f0 && (fs.cwd[isz, 1, idc] += prcl * ss)
-                end
-            else
-                idc = ffe_dkr_cls(s, covtyp)               # FUELPOOL-overridable decay-rate class
-                fs.cwd[isz, 2, idc] += sh
-                ss > 0f0 && (fs.cwd[isz, 1, idc] += ss)
-            end
+            _fmcba_dead_add!(s, isz, sh, ss, tba, totba, covtyp)
         end
         # BM decay-rate habitat adjustment (bm/fmcba.f:333-368): applied ONCE at the first FFE year, and only
         # when the user has not set the decay rates with FuelDcay/FuelMult (fs.params.dkr still empty). Store
