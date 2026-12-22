@@ -65,6 +65,9 @@ mutable struct SVSState
     # (grincr.f:230) / FMMAIN (fmmain.f:110, = PROB at SVMORT(0)), minus the fire kill (fmeff.f:547), moved by FMTDEL
     # (fmtdel.f:38) and split by FMTRIP (triple.f:116/147 — the central record keeps it all, see svs_svtrip!).
     fmprob::Vector{Float32}
+    # the cycle whose FMMAIN burned (svs_fire!): its FMEFF FMPROB = PROB − CURKIL (fmeff.f:547) then stands — gradd.f's
+    # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
+    fire_cycle::Int
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -83,7 +86,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)))
+             zeros(Float32, length(s.trees.tpa)), -1)
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -1214,7 +1217,9 @@ function svs_svmort!(s::StandState, icaller::Integer, cummort::AbstractVector{Fl
     end
     icaller == 0 || (sv.imortcnt += 1)
     pr = prob === nothing ? Float32[t.tpa[i] + t.mort_pa[i] for i in 1:itrn] : prob
-    (icaller == 0 && _svs_lfmon(s)) && _svs_fmprob_set!(sv, pr, itrn)    # FMMAIN's FMPROB = this PROB (after FMKILL)
+    # FMMAIN's FMPROB = this PROB (after FMKILL) — unless that FMMAIN burned: then FMEFF's post-fire FMPROB stands
+    # (MEASURED FVSkt_up 196396140020004 SIMFIRE 2032 in the last cycle: the 2042 "End of projection" SVCWD sees TOTBA 0)
+    (icaller == 0 && _svs_lfmon(s) && sv.fire_cycle != Int(s.control.cycle)) && _svs_fmprob_set!(sv, pr, itrn)
     sm > 0f0 && _svrmov!(s, sv, pr, wk, icaller == 0 ? 2 : icaller == 1 ? 1 : 3, icuryear)
     icaller == 0 && (sv.imortcnt = 0)
     return nothing
@@ -2035,6 +2040,7 @@ function svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Integer
     n = t.n
     svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = fs.prob_prefire[1:n])   # fmeff.f:580
     _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
+    sv.fire_cycle = Int(s.control.cycle)
     _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598
     _fmsvout!(s, sv, Int(iyr), flame, Int(firtype))                      # fmeff.f:599
     return nothing
