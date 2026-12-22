@@ -1370,7 +1370,8 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
                  icyc::Integer = Int(s.control.cycle))
     t = s.trees
     sv.nimage += 1                                                       # :172
-    pic = string(sv.stem, "_", sv.nimage < 1000 ? lpad(string(sv.nimage), 3, '0') : lpad(string(sv.nimage), 6, '0'), ".svs")
+    pic = _svs_place(sv, string(basename(sv.stem), "_",
+                                sv.nimage < 1000 ? lpad(string(sv.nimage), 3, '0') : lpad(string(sv.nimage), 6, '0'), ".svs"))
     io = IOBuffer()
     pltgeo = sv.imetric == 0 ? (sv.iplgem < 2 ? "#PLOTSIZE 208.71 208.71" : "#ROUNDPLOT 235.5") :
                                (sv.iplgem < 2 ? "#PLOTSIZE 100.00 100.00" : "#ROUNDPLOT 112.84")
@@ -1400,8 +1401,8 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
     _svs_compact_objs!(sv; drop3 = true)                                 # :704-720
     _svs_compact_dead!(sv)                                               # :734-770
     open(pic, "w") do f; write(f, take!(io)); end
-    open(string(sv.stem, "_index.svs"), "a") do f                        # :210-211 (picture opened in the cwd)
-        print(f, "\"Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\" \"", basename(pic), "\"\n")
+    open(string(sv.stem, "_index.svs"), "a") do f                        # :201-202 / :210-211 FORMAT 10
+        print(f, "\"Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\" \"", pic, "\"\n")
     end
     push!(sv.files, pic)
     return pic
@@ -1605,9 +1606,14 @@ function _svgrnd!(io::IO, s::StandState, sv::SVSState, ifireflg::Integer)
         end
         print(g, String(row), "\n")
     end
-    open(joinpath(dirname(sv.stem), fname), "w") do f; write(f, take!(g)); end
+    open(_svs_place(sv, fname), "w") do f; write(f, take!(g)); end      # svgrnd.f:127-138
     return
 end
+
+# Where SVOUT/SVGRND put a picture or ground file (svout.f:195-214, svgrnd.f:125-138): OPEN KWDFIL//'/'//name first — it
+# succeeds when a directory named like the keyword file (less its extension) exists — else just `name`, in the working
+# directory. SVOUT's index line names the file as opened.
+_svs_place(sv::SVSState, name::AbstractString) = (d = string(sv.stem, "/"); isdir(d) ? string(d, name) : String(name))
 
 # --- the engine seams --------------------------------------------------------------------------------------------------
 
@@ -1934,13 +1940,14 @@ function svs_render_cycle0(s::StandState)
     mktempdir() do d
         on = s.control.svs_on
         s.control.svs_on = true
+        mkdir(joinpath(d, "svs"))                                        # KWDFIL subdirectory ⇒ the picture lands in it
         try
             svs_start!(s, joinpath(d, "svs"))
         finally
             s.control.svs_on = on
             s.svs = nothing
         end
-        return read(joinpath(d, "svs_001.svs"), String)
+        return read(joinpath(d, "svs", "svs_001.svs"), String)
     end
 end
 
