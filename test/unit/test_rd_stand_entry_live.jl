@@ -25,8 +25,8 @@ using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _RSE_FX = joinpath(@__DIR__, "..", "fixtures", "rd_stand_entry")
 
-function _rse_rd_sum_check(dir::String, k::String)
-    lines = readlines(joinpath(_RSE_FX, k * ".rd_sum.tsv")); cols = split(lines[1], '\t')
+function _rse_rd_sum_check(fx::String, dir::String, k::String)
+    lines = readlines(joinpath(fx, k * ".rd_sum.tsv")); cols = split(lines[1], '\t')
     db = SQLite.DB(joinpath(dir, "FVSOut.db"))
     try
         got = [NamedTuple(r) for r in DBInterface.execute(db, "SELECT * FROM FVS_RD_Sum ORDER BY Year")]
@@ -44,5 +44,24 @@ end
 @testset "WRD stand entry (RDSTR/RDSADD/RDJUMP/RDSPUP/RDSPOR) == FVStt_up: $k" for k in
         ("tt_rdstr_arm", "tt_rdstr_arm12", "tt_rdstr_prsc", "tt_rdstr_annosus", "tt_rdstr_annosus_s")
     dir = live_sum_tl_check(_RSE_FX, k, FVSjl.Teton())
-    _rse_rd_sum_check(dir, k)
+    _rse_rd_sum_check(_RSE_FX, dir, k)
+end
+
+# Shrinking centers after an entry (rd/rdshrk.f, RDCNTL DO 75 ahead of RDSPRD). Once the hosts on the patches TCLAS =
+# Σ(PROBIU+PROBIT) fall below NCENTS, NCENTS − INT(TCLAS) centers (smallest first) decay their inoculum and shrink
+# (RRATES < 0), and RDSPRD averages those rates when no center grows (rdsprd.f:37-45). jl assumed NSCEN ≡ 0 and skipped
+# RDSHRK. MEASURED FVStt_up NSCEN(1) 13 → 16 → 7 on tt_rdshrk_thin_p (jl: 24124 TreeList rows off); clearcut RRRATE(1)
+# −1.92 / −1.26 ft/yr. A clearcut also leaves ITRN = 0, where RDTREG still runs RDPUSH + RDCNTL (rdtreg.f:79 → 9999).
+# jl returned at n == 0 (and ignored the LSPFLG half of the TPAREA gate, rdtreg.f:38-42). RDINSD's gate is ITRN/PAREA,
+# not "any host of this type" (rdinsd.f:32): the stump classes draw the RD stream even under non-host regen.
+#   tt_rdshrk_cc_p    RRTYPE 1, clearcut 2002 (THINDBH all species), 8 cycles: AUTOES regen, spore centers in 2022
+#   tt_rdshrk_cc_s    RRTYPE 2, the same clearcut
+#   tt_rdshrk_thin_p  RRTYPE 1, THINBBA 2002 to 20 ft²: NSCEN 13 → 16 → 7 (RDZERO drops collapsed centers)
+#   tt_rdshrk_cc_plant  tt_rdshrk_cc_p + PLANT 2012 PP 2/ac: the planted hosts lift TCLAS, so ISHR < NSCEN un-shrinks the
+#                     largest shrinkers (MEASURED NSCEN 67 → 27 → 28, NCENTS 67 → 40)
+const _RSH_FX = joinpath(@__DIR__, "..", "fixtures", "rd_shrink")
+@testset "WRD shrinking centers (RDSHRK) after an entry == FVStt_up: $k" for k in
+        ("tt_rdshrk_cc_p", "tt_rdshrk_cc_s", "tt_rdshrk_thin_p", "tt_rdshrk_cc_plant")
+    dir = live_sum_tl_check(_RSH_FX, k, FVSjl.Teton())
+    _rse_rd_sum_check(_RSH_FX, dir, k)
 end

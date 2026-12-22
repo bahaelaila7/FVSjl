@@ -2967,6 +2967,111 @@ function rd_str!(s::StandState, it::Integer, prem::Float32, preprb::Float32)
     return
 end
 
+# rd/rdshrk.f (RDCNTL DO 75, ahead of RDSPRD when IRSPTY ≥ 1): when the host density on the patches TCLAS = Σ(PROBIU+PROBIT)
+# (IND1 walk over the type's hosts) falls below the number of centers, ISHR = NCENTS − INT(TCLAS) centers shrink. New
+# shrinkers are taken smallest-radius first (bubble sort of IPNT on PCENTS(·,3); none when every center shrinks): their
+# inoculum SHCENT(·,1) = ROOTM − ROTSIT and decay rate SHCENT(·,2) = (DECFN·ROOTM + DECFN₂)/DSFAC from the largest stump class
+# holding stumps (PROBD/DBHD/ROOTD from RDINUP), with the XMINLF lifespan floor and the JRSIT lag SHCENT(·,3). When TCLAS
+# recovers, the largest shrinkers stop (rate 0). Each shrinking center then loses REDAMT = SHCENT(·,2)·FINT of inoculum,
+# RRATES = −REDAMT/FINT; once its inoculum is gone it waits out SHCENT(·,3) years and then collapses (RRATES = −radius/FINT).
+# NSCEN feeds RDSPRD's GCENTS and RDRATE; RDZERO drops collapsed centers.
+function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int}, fintf::Float32)
+    ncents = Int(rd.ncents[idi]); P = rd.pcents; sh = d.shcent
+    tclas = 0.0f0
+    @inbounds for i in order; tclas += d.probiu[i] + d.probit[i]; end     # rdshrk.f DO 800/750 (I=IND1(J))
+    if tclas >= Float32(ncents)
+        if d.nscen[idi] > 0
+            @inbounds for icen in 1:ncents
+                if sh[idi, icen, 2] > 0.0f0
+                    sh[idi, icen, 1] = 0.0f0; sh[idi, icen, 2] = 0.0f0; sh[idi, icen, 3] = 0.0f0
+                    d.rrates[idi, icen] = 0.0f0
+                end
+            end
+            d.nscen[idi] = Int32(0)
+        end
+        return
+    end
+    ishr = ncents - trunc(Int, tclas)
+    nscen = Int(d.nscen[idi])
+    ipnt = collect(1:ncents)
+    if ishr > nscen
+        if ishr < ncents                                                 # ascending radius (rdshrk.f DO 2100/2000)
+            @inbounds for _ in 1:ncents-1, i in 1:ncents-1
+                if P[idi, ipnt[i], 3] > P[idi, ipnt[i+1], 3]
+                    ipnt[i], ipnt[i+1] = ipnt[i+1], ipnt[i]
+                end
+            end
+        end
+        dbhm = 0.0f0; rootm = 0.0f0; tstu = 0.0f0; rsfac = 1.0f0
+        @inbounds for j in 5:-1:1, i in 1:2                              # DO 500/400: the largest class with stumps
+            if d.probd[idi, i, j] != 0.0f0
+                dbhm += d.dbhd[idi, i, j] * d.probd[idi, i, j]
+                rootm += d.rootd[idi, i, j] * d.probd[idi, i, j]
+                rsfac = RD_DSFAC[i]
+                tstu += d.probd[idi, i, j]
+                tstu > 0.0f0 && @goto found
+            end
+        end
+        @label found
+        dbhm = dbhm / (tstu + 1.0f-6)
+        rootm = rootm / (tstu + 1.0f-6)
+        rotsit = RD_RSITFN[idi, 1] * dbhm + RD_RSITFN[idi, 2]
+        jrsit = dbhm <= 12.0f0 ? trunc(Int, RD_YRSITF[idi, 1, 1] * dbhm + RD_YRSITF[idi, 2, 1]) :
+                                 trunc(Int, RD_YRSITF[idi, 1, 2] * dbhm + RD_YRSITF[idi, 2, 2])
+        knt = 1
+        @inbounds for _ in 1:(ishr - nscen)                              # DO 300: the next non-shrinking center
+            icen = ipnt[knt]; knt += 1
+            while sh[idi, icen, 2] != 0.0f0
+                icen = ipnt[knt]; knt += 1
+            end
+            sh[idi, icen, 1] = rootm - rotsit
+            sh[idi, icen, 3] = Float32(jrsit)
+            sh[idi, icen, 2] = dbhm <= 12.0f0 ? (RD_DECFN[idi, 1, 1] * rootm + RD_DECFN[idi, 2, 1]) / rsfac :
+                                                (RD_DECFN[idi, 1, 2] * rootm + RD_DECFN[idi, 2, 2]) / rsfac
+            sh[idi, icen, 1] < 0.0f0 && (sh[idi, icen, 1] = 0.0f0)
+            tminlf = Float32(jrsit) + sh[idi, icen, 1] / sh[idi, icen, 2]
+            tminlf < rd.xminlf[idi] && (sh[idi, icen, 2] = sh[idi, icen, 1] / (rd.xminlf[idi] - Float32(jrsit)))
+        end
+        d.nscen[idi] = Int32(ishr)
+    elseif ishr < nscen
+        if ishr > 0                                                      # descending radius (DO 5100/5000)
+            @inbounds for _ in 1:ncents-1, i in 1:ncents-1
+                if P[idi, ipnt[i], 3] < P[idi, ipnt[i+1], 3]
+                    ipnt[i], ipnt[i+1] = ipnt[i+1], ipnt[i]
+                end
+            end
+        end
+        knt = 1
+        @inbounds for _ in 1:(nscen - ishr)                              # DO 700
+            icen = ipnt[knt]; knt += 1
+            if sh[idi, icen, 2] > 0.0f0
+                sh[idi, icen, 1] = 0.0f0; sh[idi, icen, 2] = 0.0f0; sh[idi, icen, 3] = 0.0f0
+                d.rrates[idi, icen] = 0.0f0
+                d.nscen[idi] -= Int32(1)
+            end
+        end
+    end
+    @inbounds for i in 1:ncents                                          # DO 900
+        sh[idi, i, 2] == 0.0f0 && continue
+        if sh[idi, i, 1] > 0.0f0
+            redamt = sh[idi, i, 2] * fintf
+            if sh[idi, i, 1] < redamt
+                redamt = sh[idi, i, 1]
+                yrem = fintf - sh[idi, i, 1] / sh[idi, i, 2]
+                sh[idi, i, 3] = sh[idi, i, 3] - yrem
+            end
+            sh[idi, i, 1] = sh[idi, i, 1] - redamt
+            sh[idi, i, 1] = max(sh[idi, i, 1], 0.0f0)
+            d.rrates[idi, i] = -redamt / fintf
+        else
+            d.rrates[idi, i] = 0.0f0
+            sh[idi, i, 3] = sh[idi, i, 3] - fintf
+            sh[idi, i, 3] <= 0.0f0 && (d.rrates[idi, i] = -P[idi, i, 3] / fintf)
+        end
+    end
+    return
+end
+
 function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     t = s.trees; p = s.plot; n = t.n
     d = rd.driver::RDDriver
@@ -2976,10 +3081,12 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     idi = maxrr                                   # single-disease turnkey (MINRR=MAXRR)
     rd.irrsp = Int32(idi)
 
-    # TPAREA gate (RDTREG).
+    # TPAREA gate (rdtreg.f:38-42): no patch area AND no pending spore cohort ⇒ RDTREG returns. ITRN = 0 (a clearcut) does
+    # NOT return: rdtreg.f:79 GOTO 9999 skips only the per-record FPROB/ROOTL/RDOAGM/RDTIM setup (empty loops here) and still
+    # runs RDPUSH + RDCNTL (spore release, shrinking centers, RDZERO/RDAREA) on the empty tree list.
     tparea = 0.0f0
     @inbounds for id in minrr:maxrr; tparea += rd.parea[id]; end
-    (tparea == 0.0f0 || n == 0) && return
+    (tparea == 0.0f0 && !any(rd.lspflg)) && return
 
     # --- FPROB: outside-center density (rdtreg.f DO 839/841/843/844) ---
     # DO 839: DIFF(idi)=SAREA-PAREA(idi) for idi in MINRR..MAXRR, breaking (GOTO 841) at
@@ -3068,7 +3175,9 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         rd.spprop[idi] = spcen / (totcen + 1.0f-6)
     end
     rd_inup!(rd, d, idi)
-    if rd.parea[idi] != 0.0f0 && m > 0
+    # rdinsd.f:32 returns only on ITRN = 0 or PAREA = 0: with no host of this type the stump classes (DO 605/600, PROBD)
+    # still draw the RD stream (MEASURED FVStt_up clearcut + non-host regen, cycle 2: S0 advanced in RDINSD; jl skipped it)
+    if rd.parea[idi] != 0.0f0 && n > 0
         smbi = 0.0f0; smiu = 0.0f0
         # rdinsd.f DO 443 I=1,ITRN: RECORD order (not IND1) over the active-type hosts — the Float32 sums feed RRIDIM
         # (MEASURED FVSbm_g16 177426703020004 rootdis cycle 2 RRIDIM 111.155777 live, 111.155792 in IND1 order)
@@ -3123,16 +3232,28 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
 
     # rdcntl.f:151-153: after a recent stand entry, move the spore-infected stumps into the stump list / new centers
     any(rd.lspflg) && rd_spor!(rd, d, Int32(s.control.cycle_year[Int(s.control.cycle) + 1]))   # IY(ICYC)
-    # ==== RDCNTL DO 75 — RDJUMP (rdjump.f), then RDSPRD + RDRATE (spread rate per center) ====
+    # ==== RDCNTL DO 75 — RDINUP, RDJUMP (rdjump.f), then (IRSPTY = 1, rdinit.f:708; SPREAD is not ported) RDSHRK + RDSPRD
+    # (+ RDRATE): the spread (or shrink) rate per center. LONECT = 1 ⇒ RRRATE = 0 and neither runs (rdcntl.f:183-186).
+    rd_inup!(rd, d, idi)                                    # rdcntl.f:175 (RDSPOR may have added stumps since DO 525)
     _rd_jump!(rd, d, t, idi, order, istep, fintf, pint)
     ncents = Int(rd.ncents[idi])
+    rd.lonect[idi] != 1 && rd_shrk!(rd, d, idi, order, fintf)
     gcents = ncents - Int(d.nscen[idi])
-    if rd.lonect[idi] != 1 && gcents > 0 && rd.parea[idi] != 0.0f0 && (sarea - rd.parea[idi]) > 1.0f-3
+    d.rrrate[idi] = 0.0f0                                   # rdsprd.f:29 (and rdcntl.f:184 for LONECT = 1)
+    if rd.lonect[idi] != 1 && (gcents <= 0 || rd.parea[idi] == 0.0f0)
+        # rdsprd.f:37-45: no growing center (or no area) ⇒ RRRATE = the mean of the per-center RRATES (RDSHRK's shrink
+        # rates), no RDRATE
+        if ncents > 0
+            @inbounds for icen in 1:ncents; d.rrrate[idi] += d.rrates[idi, icen]; end
+            d.rrrate[idi] = d.rrrate[idi] / Float32(ncents)
+        end
+    elseif rd.lonect[idi] != 1 && (sarea - rd.parea[idi]) > 1.0f-3
         newden = 0.0f0
         # rdsprd.f DO 30 I=1,ITRN: RECORD order (not IND1), as RDINSD's sums above — in IND1 order NEWDEN came out
         # 1 ULP off ⇒ RRSARE 4 ULP (live 0x3EED2264, jl 0x3EED2268; instrumented rdsprd.f, TT ttrb cycle 1) ⇒ RRRATE.
         @inbounds for i in sort(order); newden += d.ffprob[i, 1]; end
         rrsare = 20.0f0 / (newden + 1.0f-9)                 # RRGEN(idi,2)=20, IRSTYP=0
+        mcrate = zeros(Float32, 10)                         # rdsprd.f:31-35; NEWDEN ≤ 0 ⇒ GOTO 1020: RDRATE on zero MCRATE
         if newden > 0.0f0
             rrsdim = sqrt(rrsare) * 208.7f0
             ksp_o   = Int[Int(t.species[i]) for i in order]
@@ -3148,13 +3269,13 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                                  rrsare = rrsare, rrsdim = rrsdim, xminkl = rd.xminkl[idi],
                                  dbh = dbh_o, rootl = rootl_o, ffprob = ffp_o, ksp = ksp_o,
                                  habsp = habsp_o, rrpswt = rrps_o)
-            rout, rrate = rd_rate!(mcrate, ncents, Int(d.nscen[idi]),
-                                   @view(d.rrates[idi, 1:ncents]),
-                                   @view(d.shcent[idi, 1:ncents, 2]),
-                                   @view(d.icensp[idi, 1:ncents]))
-            @inbounds for i in 1:ncents; d.rrates[idi, i] = rout[i]; end
-            d.rrrate[idi] = rrate
         end
+        rout, rrate = rd_rate!(mcrate, ncents, Int(d.nscen[idi]),   # rdsprd.f:1020 RDRATE (IRSPTY = 1)
+                               @view(d.rrates[idi, 1:ncents]),
+                               @view(d.shcent[idi, 1:ncents, 2]),
+                               @view(d.icensp[idi, 1:ncents]))
+        @inbounds for i in 1:ncents; d.rrates[idi, i] = rout[i]; end
+        d.rrrate[idi] = rrate
     end
 
     # rdcntl.f:206-214: MRAT = the larger of RRRATE(1), RRRATE(2); a stand-entry carryover (INFLAG 1/3, set by RDSTR) is
