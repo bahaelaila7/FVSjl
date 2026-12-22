@@ -316,6 +316,21 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_west_tail3.jl")      # west-tail round 3: live-fixture regressions (FUELDCAY SETDECAY semantics, all-dead crown dub, ...) vs FVS{v}_g16 goldens
     include("unit/test_west_tail4.jl")      # west-tail round 4: live-fixture regressions (BC V2 LSTART crown dub, ...) vs live goldens
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
+    # Live-oracle regressions (FVS{v}_up) that were written but never registered (checklist (h), 2026-12-22):
+    include("unit/test_fire1.jl")                      # SIMFIRE in cycle 1, end to end, one FIA stand per variant (bm/ca/cs)
+    include("unit/test_rd_sprout_no_rdestb.jl")        # ESUCKR sprouts get no RDESTB entry (esuckr.f vs estab.f)
+    include("unit/test_tally_dsdat_live.jl")           # TALLY/TALLYONE/TALLYTWO date of disturbance (esin.f, esnutr.f)
+    include("unit/test_besttree_immunity_live.jl")     # OP/BC ESFLTR best-tree mortality immunity + BC MORTMULT window
+    include("unit/test_climate_abirth_live.jl")        # Climate-FVS BIRTHYR from ABIRTH (ESTAB/ESCPRS/COMCUP FINDAG dub) vs FVSie_up
+    include("unit/test_compress_cycle0_live.jl")       # cycle-1 COMCUP compression classifies on the DO-220 DG
+    include("unit/test_do220_tredel_live.jl")          # the LSTART DO-220 DG follows its record through an inventory-year TREDEL
+    include("unit/test_findag_dub_compress_live.jl")   # COMCUP FINDAG dub in BM and EM (comcup.f:174-189)
+    include("unit/test_rd_regen_wk1_live.jl")          # WRD RDPR Live_Merch_CuFt of last cycle's regen (FVS_RD_Sum vs FVStt_up)
+    include("unit/test_rd_stand_entry_live.jl")        # WRD stand entry RDSTR (cuts.f:1718) + RDSHRK vs FVStt_up
+    include("unit/test_sitecode_live.jl")              # SITECODE (initre.f:9600-9634) vs FVSem_up
+    include("unit/test_tt_invyear_thin_live.jl")       # TT inventory-year thin vs FVStt_up
+    include("unit/test_tt_rd_simfire_live.jl")         # WRD on a SIMFIRE tripling cycle (TT RRTYPE 3 + SIMFIRE 2002)
+    include("unit/test_tt_regent_rdnext_live.jl")      # TT REGENT subcycle RDNEXT(J+1) (tt/regent.f:581-586)
     # include("integration/test_sndb.jl")   # enabled at C6
     # include("integration/test_snt02.jl")  # enabled at C8
 end
