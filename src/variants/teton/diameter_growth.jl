@@ -156,7 +156,7 @@ function dgf!(s::StandState, ::Teton)
     ba = p.basal_area
     ba100 = ba / 100f0
     logba = ba > 0f0 ? flog(ba) : 0f0   # PP CONSPP term uses raw ALOG(BA) (dgf.f:520; TEMBA clamp is dead code)
-    rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : stand_qmd(s)   # #191: current RMSQD during calibration
+    rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #191: current RMSQD during calibration
     bau = any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) ? _tt_badist_bau(t) : nothing
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue

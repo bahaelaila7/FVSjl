@@ -141,16 +141,16 @@ function bachlo(r::FVSRng, xbar::Real, stdev::Real; stream::Symbol = :main)::Flo
         if u > Float32(2.0 / 3.0)
             zval = 3.0f0 * u - 2.0f0
             zval < 0.001f0 && continue
-            # bachlo.f ALOG on REAL = libm logf (`flog`). Julia's native log(Float32) differs from it by 1 ULP on some
-            # inputs — MEASURED (FVSbc_up, BC V2 KAM-MSxk/01 cycle 4 REGENT ZZRAN BFB6BF20 live vs BFB6BF21 native ⇒
-            # 1-ULP HTG). The SVS stream (_bachlo_svs) already used flog.
+            # bachlo.f ALOG on REAL = glibc logf (`flog`); the uniform draws stay jl's own LCG. Julia's Float32 log differs by
+            # 1 ULP on some z — MEASURED FVSbc_up BC V2 KAM-MSxk/01 cycle-4 REGENT ZZRAN BFB6BF20 live vs BFB6BF21, and FVSie_up
+            # ie5c REGENT ZZRAN 0xBF99F473 vs 0xBF99F474 (record 2708 HTG). The SVS stream (_bachlo_svs) already used flog.
             x = 1.0f0 - 0.5f0 * flog(zval)
             z = 0.5f0 * (x - 2.0f0)^2
         else
             x = 1.5f0 * u
             z = 0.5f0 * x * x
         end
-        y = -flog(r1)
+        y = -flog(r1)                                # bachlo.f:44 ALOG
         y <= z && continue
         r2 >= 0.5f0 && (x = -x)
         return x * stdev_f + xbar_f

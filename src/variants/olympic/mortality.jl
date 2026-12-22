@@ -179,7 +179,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
         end
         # MORTMULT window X (morts.f:458; XMMULT/XMDIA1/XMDIA2 ⇒ active_mort_mult, 1 outside window).
         x = active_mort_mult(s.control, ispc, year, dd)
-        # (Establishment "best-tree" 20-yr immunity, morts.f:464-469, is not modeled — no IESTAT.)
+        x = besttree_mort_x!(t, i, x, year, fint)          # op/morts.f:464-471 ESFLTR best-tree immunity
         rip < 0.001f0 && (rip = 0.001f0)                  # morts.f:475 minimum annual RIP
         wki = pr * (1f0 - fpow(1f0 - rip, fint)) * x
         # SIZCAP up-cap (morts.f:480-488): G on the CURRENT DG and the stale-IS bark; inert at default 999.

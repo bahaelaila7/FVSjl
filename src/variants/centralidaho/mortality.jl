@@ -97,11 +97,7 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
         # ci/morts.f:357-369: X=1; IF(D.GE.D1 .AND. D.LT.D2) X=XMORT (MORTMULT, clamped D); establishment "best" trees
         # (IESTAT>0) X=X·(1−XCHECK), XCHECK=clamp((IESTAT−IY(ICYC))/FINT,0,1); then WKI=P·(1−(1−RIPP)**FINT)·X[·0.6|·0.2].
         x = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
-        if t.iestat[i] > 0
-            iyc = Int32(current_cycle_year(s))
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-        end
+        x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x * smult
         gsc = (dgi / bark) * (fint / 10f0)
         if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1

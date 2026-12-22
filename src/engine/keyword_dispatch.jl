@@ -227,18 +227,35 @@ function kw_invyear!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# OPTION 94 — SITECODE (initre.f:2546): site index for the site species / all.
-# Fields: array[1]=species (or 0=all), array[2]=site index.
+# OPTION 94 — SITECODE (vbase/initre.f:9600-9634). Field 1 = species (alpha/FIA/numeric code, SPGROUP name, or
+# 0/blank/ALL = every species) decoded by SPDECD; field 2 = site index; field 3 > 0 = force this species to be the
+# site species. The site species is the FIRST SITECODE species (ISISP set only while still 0, :9604/:9625), and a
+# value ≤ 7 is a Dunning code, never stored as SITEAR (:9631 `> 7.`, group :9608 / all :9613 `> 5.`).
+# (jl had read field 1 numerically only: an alpha code `SITECODE ES 90` decoded to 0 ⇒ every species got SI 90 and
+# the site species stayed the SITSET default.)
 function kw_sitecode!(s::StandState, rec::KeywordRecord)
-    si = rec.values[2]
-    isp = nint(rec.values[1])
-    if isp <= 0
-        fill!(s.plot.sp_site_index, si)
-    elseif 1 <= isp <= MAXSP
-        s.plot.sp_site_index[isp] = si
-        s.plot.site_species = Int32(isp)        # ISISP — the site species
+    v = rec.values; pr = rec.present; p = s.plot
+    is = _spdecd_field(s, rec, 1)
+    is === nothing && return                                   # :9603 IS=-999 ⇒ GOTO 10
+    if is < 0                                                  # :9605-9612 species group
+        grp = s.control.sp_groups[-is]
+        (p.site_species == 0 && !isempty(grp)) && (p.site_species = grp[1])
+        if pr[2] && v[2] > 5f0
+            for sp in grp; p.sp_site_index[sp] = v[2]; end
+        end
+    elseif is == 0                                             # :9613-9622 all species
+        if !pr[2]
+            errgro!(s, 4); return                              # KEYDMP + ERRGRO(.TRUE.,4) ⇒ GOTO 10
+        end
+        v[2] > 5f0 && fill!(p.sp_site_index, v[2])
+    else                                                       # :9624-9633 one species
+        p.site_species == 0 && (p.site_species = Int32(is))
+        (pr[2] && v[2] > 7f0) && (p.sp_site_index[is] = v[2])
+        (pr[3] && v[3] > 0f0) && (p.site_species = Int32(is))
     end
-    rec.present[2] && (s.plot.site_index = si)
+    # :9636-9648 a field-2 value ≤ 7 is a Dunning site class (CALL DUNN) — not ported (DUNN is a dummy in the
+    # eastern variants; the western CA/NC/SO/WS/OC DUNN tables are open).
+    pr[2] && (p.site_index = v[2])
     return
 end
 

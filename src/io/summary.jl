@@ -526,6 +526,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
             oldtpa = 0f0
             @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+            # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
+            # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
+            root_disease_mn2!(s, Float32(per))
             svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing
@@ -543,7 +546,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             if rem.tpa > 0f0
                 s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
-                compute_density!(s)
+                # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
+                compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                                  !s.density.ind_resorted))
                 r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
                 r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
                 r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)

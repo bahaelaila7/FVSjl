@@ -148,12 +148,7 @@ function mortality!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, book_snag
         # the ESTAB "best" trees are immune for 20 yr after the disturbance date: IESTAT cleared once IY(ICYC)
         # reaches it, else X·(1−XCHECK), XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1). jl ran X=1 for every record.
         x = active_mort_mult(s.control, sp, cur_year, dd)
-        if t.iestat[i] > 0
-            iyc = Int32(cur_year)
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            xchk = clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0)
-            x = x * (1f0 - xchk)
-        end
+        x = besttree_mort_x!(t, i, x, cur_year, fint)
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x
         # kt/morts.f:309-312 BARK=BRATIO(ISPC,D,HT) and D+G on the clamped D
         gsc = (dgi / KT_BKRAT[sp]) * (fint / 10f0)

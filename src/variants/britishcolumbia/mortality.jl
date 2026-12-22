@@ -11,7 +11,7 @@
 #       – else (MRTCLS=0, not in LMRT): RIP = 99 (complete mortality) — no BC species hits this.
 # The BAMAX-approach tail (RZ / RIPP / SIZCAP / climate-death SDIMAX<5) is IDENTICAL to the shared
 # western driver (mirrors KT src/variants/kootenai/mortality.jl). Reuses the shared apply-tail
-# (book_mortality_snags! + TPA removal). ⚠ Establishment/FIXMORT/MORTMULT windows omitted (X=1).
+# (book_mortality_snags! + TPA removal). MORTMULT window + ESFLTR best-tree immunity: besttree_mort_x!.
 # =============================================================================
 
 # --- V3 tabular mortality table (morts.f:207-354). Annual %/yr; /100 → annual proportion in TMRT. ---
@@ -159,7 +159,10 @@ function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, bo
         ba <= bamax && (ripp += (bamax - ba) * rip)
         ripp /= bamax
         ripp < rip && (ripp = rip); ripp > 1f0 && (ripp = 1f0)
-        wki = pr * (1f0 - fpow(1f0 - ripp, fint))              # X=1 (no MORTMULT/estab window)
+        # morts.f:642-655 X=1; IF(D.GE.D1.AND.D.LT.D2) X=XMORT (V3: D=DBH(I) unclamped); ESFLTR best-tree immunity
+        x = active_mort_mult(s.control, sp, current_cycle_year(s), d)
+        x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
+        wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x          # morts.f:660
         gsc = (t.diam_growth[i] / bark) * (fint / 10f0)
         if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
@@ -324,9 +327,12 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
         ba <= bamax && (ripp += (bamax - ba) * rip)
         ripp /= bamax
         ripp < rip && (ripp = rip); ripp > 1f0 && (ripp = 1f0)
-        wki = pr * (1f0 - fpow(1f0 - ripp, fint))
+        # morts.f:642-655 X (MORTMULT window on the V2-floored D, morts.f:557) + ESFLTR best-tree immunity
+        x = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
+        x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
+        wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x          # morts.f:660
         gsc = (dgcur / bark) * (fint / 10f0)
-        if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
+        if (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1   # morts.f:664 (D+G), D floored at 0.5 in V2
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
         end
         wki > pr && (wki = pr)

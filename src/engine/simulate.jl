@@ -387,11 +387,13 @@ basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 function compute_density!(s::StandState; cratet_ind::Bool = false)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
-    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON; ON's Penner
-    # dgf! (ontario/diameter_growth.jl) reads it as `p.qmd*ON_INtoCM`. No other variant reads
-    # p.qmd (summary QMD comes from stand_qmd() directly), so this is inert elsewhere; gate to
-    # Ontario to keep the shared density path byte-identical for every other variant.
-    (s.variant isa Ontario || s.variant isa LakeStates) && (s.plot.qmd = stand_qmd(s))   # LS BALMOD reads it (htgf/regent)
+    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read
+    # THAT value, not a fresh sum: ON's Penner dgf! (p.qmd*ON_INtoCM), LS BALMOD, and every aspen DGFASP (REL=D/RMSQD,
+    # GOFAD). The CUTS-entry TREDEL (cuts.f:255-275) drops last cycle's dead records WITHOUT a DENSE, so a fresh sum over
+    # the compacted, re-sorted list rounds differently (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE 2002, instrumented
+    # tt/dgf.f:566 cycle 2: RMSQD 0x411C9BC4 = the 1164-record DENSE, jl's fresh 1118-record sum 0x411C9BC3 ⇒ aspen DG
+    # 8-16 ULP on 6 records).
+    s.plot.qmd = stand_qmd(s)
     point_basal_area!(s; cratet_ind = cratet_ind)
     point_density!(s)                  # PCCF/PTPA per point (regen crown ratio + TCONDMLT weights)
     stand_pct!(s; cratet_ind = cratet_ind)  # PCT = stand BA percentile (for DGF competition)
@@ -761,7 +763,8 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              stash = nothing,
                              post_fire::Union{Nothing,Function} = nothing,
                              book_snags::Bool = true,
-                             mis_fire::Bool = false)
+                             mis_fire::Bool = false,
+                             full_prob_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
     fire_now = _fire_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
     if !fire_now
@@ -816,6 +819,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     end
     n   = t.n
     pre = Float32[t.tpa[i] for i in 1:n]                       # cycle-start TPA on the (now tripled) set
+    full_prob_out === nothing || (resize!(full_prob_out, n); copyto!(full_prob_out, pre))   # the WRD fire seam's RDTREG PROB
     empty!(s.fire.fmicr)                                       # FMICR of THIS burn only (set by fmburn!)
     empty!(s.fire.firkil)                                      # FIRKIL of THIS burn only: fmburn! refills it; a fire-due
                                                                # cycle whose burn never reaches FMEFF keeps WK2 = MORTS
@@ -1067,8 +1071,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
     _rd_nodense ? (s.root_disease.skip_dense = false) :
-    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) &&
-                                      s.control.cycle == Int32(0)))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                      !s.density.ind_resorted))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
     let d = s.density
@@ -1357,7 +1362,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_stand = (s.root_disease !== nothing) && rd_active(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
     rd_post_triple = rd_stand && (stash !== nothing) && !_fire_due(s)
-    rd_post_triple || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    # A FIRE tripling cycle triples inside mortality_and_fire! (MORTS → TRIPLE → FMBURN → FMKILL(1)); FVS's RDTREG
+    # (gradd.f:131) follows FMKILL(1) on those tripled full-PROB records with WK2 = MAX(MORTS, FIRKIL), so the chain is
+    # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
+    # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
+    rd_fire_post = rd_stand && (stash !== nothing) && _fire_due(s)
+    (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
     # whichever is LARGER, density/background MORTS or fire, NOT both summed. The old code ran
@@ -1407,8 +1417,35 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _fire_due(s)
     post_book = stash !== nothing && !fire_cyc
+    rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
-                                           mis_fire = mis_defer && !mis_post)
+                                           mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp)
+    if rd_fire_post && tripled
+        # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
+        # RDEND folds the RD kill into WK2 (= MAX(MORTS, FIRKIL) [+ BRTREG], fmkill.f:86) and re-applies it; RDGROW below.
+        rd_triple_driver!(s.root_disease, stash.nlive)
+        n2 = t.n
+        surv = Float32[t.tpa[c] for c in 1:n2]
+        wk2f = Float32[t.mort_pa[c] for c in 1:n2]
+        @inbounds for c in 1:n2; t.tpa[c] = rd_fp[c]; end
+        # RDROOT's small-tree radius reads PLOT BA (rdroot.f:72); FVS has not re-DENSEd yet at gradd.f:131 (MEASURED
+        # instrumented rdtreg.f DO 1001, TT ttfs cycle 1: BA 68.99 = the cycle-start BA, not jl's post-fire 49.85).
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
+        root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post
+        @inbounds for c in 1:n2; t.tpa[c] = surv[c]; end
+        wk2r = Float32[t.tpa[c] == rd_fp[c] - wk2f[c] ? wk2f[c] : rd_fp[c] - t.tpa[c] for c in 1:n2]
+        wk2e = rd_end_apply!(s.root_disease, s, rd_fp; wk2_in = wk2r)
+        if wk2e !== nothing
+            mortf = 0f0
+            @inbounds for c in 1:n2
+                m = t.tpa[c] == rd_fp[c] - wk2e[c] ? wk2e[c] : rd_fp[c] - t.tpa[c]
+                mortf += m * t.cuft_vol[c]
+                t.mort_pa[c] = m
+            end
+        end
+    end
     s.control.dm_mrt_defer = false
     # WRD rd/rdend.f: reconcile the RD infected-tree kill (RRKILL) with FVS's just-applied
     # MORTS WK2 (= old_tpa − t.tpa) and re-apply the RD-adjusted WK2 — FVS runs RDEND at
@@ -1648,7 +1685,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
     # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
     # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
-    if !tripled && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         rd_grow_apply!(s.root_disease, s, fint)
     end
@@ -1916,7 +1953,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # driver over this cycle's regen HERE, then report — post DBH-UPDATE (grown DBH for Live_BA), post the end-of-period
     # VOLS, post rd_grow_apply!→rdinoc decay. jl reported before establishment and entered the regen only at the next
     # cycle start (MEASURED FVSem_g16 196378260020004 rootdis 2032: UnInf_TPA live 341.25, jl 284.12 — the 2031 cohort).
-    if !tripled && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
+    if (!tripled || rd_fire_post) && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
        s.root_disease.driver !== nothing
         let rd = s.root_disease, d = rd.driver::RDDriver
             d.n != s.trees.n && (rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s))

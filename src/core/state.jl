@@ -961,10 +961,13 @@ mutable struct Density
     # (grincr.f:305-312 DENSE only when ONTREM(7)>0), so the cycle's DGDRIV/MORTS read the old value of each SLOT.
     ptbal_stale::Vector{Float32}
     ptbal_stale_n::Int           # 0 = none saved
+    # CUTS re-sorted IND this cycle (cuts.f:301-302 / :1839-1840 `RDPSRT(ITRN,DBH,IND,.TRUE.)` after a TREDEL that deleted
+    # records): the first cycle's DENSEs then no longer read CRATET's IND (bm_cratet_ind!). Cleared by grow_cycle!.
+    ind_resorted::Bool
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0)
+                    zeros(Float32, maxtre), 0, false)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
