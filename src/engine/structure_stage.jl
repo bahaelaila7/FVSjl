@@ -130,33 +130,12 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
     n = 0; ht = Float64[]; dbh = Float64[]; tpa = Float64[]; crarea = Float64[]
     species = Int[]; icr = Float64[]; crarea32 = Float32[]
-    # CR uses cr_cwcalc (cwcalc.f IWHO=0, the CRWDTH FMSSTAGE reads), not the generic crown_width (0.5 default
-    # for CR ⇒ zero cover ⇒ wrong strata/class). Eastern variants keep crown_width. Precompute CR stand inputs.
-    # CR now reads CRWDTH(I) like the other western variants (_forest_crwdth: cr_cwcalc + the cwcalc.f:2391-2392 [0.5,99.9]
-    # clamp). MEASURED private FVScr SSTGHP trace, 46279527020004 2011 stratum 2: 0.1-in AF seedlings WK6/PROB = 0.19635
-    # (CW 0.5, the clamp) live; the unclamped cr_cwcalc gave CW 0.343 ⇒ AF cover 138 vs 295 ⇒ the stratum's top species flipped.
-    _cr_ss = false
-    # SO reads its CRWDTH like every western variant (_forest_crwdth: R5CRWD on IFOR 4-9, SOMAP with the KODFOR BF on
-    # the R6 forests) — the old so_cwcalc baked one forest's BF and no R5 branch (MEASURED FVSso_g16 7690240010901
-    # inventory SSTAGE WK6 of CW 40.84 ft = the TreeList CrWidth; so_cwcalc 29.2 ⇒ stratum-2 cover 38 vs 55).
-    _so_ss = false
-    _oc_ss = s.variant isa OregonCoast           # OC/ORGANON CRWDTH via oc_cwcalc (else generic crown_width→0 cover)
-    # Every other western variant: its forest-grown cwcalc CRWDTH (_forest_crwdth — the TreeList CrWidth value);
-    # the eastern crown_width returns the 0.5 default for western species ⇒ ~zero cover ⇒ wrong stage/class.
-    _west_ss = !(_cr_ss || _so_ss || _oc_ss) && _has_forest_crwdth(s.variant)
-    _cr_ba = (_cr_ss || _so_ss || _oc_ss) ? p.basal_area : 0f0
-    _cr_el = (_cr_ss || _so_ss || _oc_ss) ? p.elevation : 0f0
-    _cr_hi = (_cr_ss || _so_ss || _oc_ss) ? _cr_hopkins(p.latitude, p.longitude, p.elevation) : 0f0
+    # WK6 = CRWDTH(I) (base/sstage.f:238/276 — the one SSTAGE every build links, eastern included): the stored CWIDTH value
+    # (cwidth.f at fvs.f:207 / gradd.f:254, CWEQN user equations included), which TRIPLE copies and COMPRS PROB-weights.
+    # The eastern variants used to recompute a CWCALC-table width here from the current dims; FVS reads the array.
     @inbounds for i in 1:t.n
         t.height[i] > 0f0 && t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
-        cw = _stored_crwdth(s.variant) ? stored_crwdth(s, i) :   # WK6=CRWDTH(I) (sstage.f:238/276), the last CWIDTH value
-             !isnan(cweqn_crwdth(s, Int(t.species[i]), t.dbh[i])) ? cweqn_crwdth(s, Int(t.species[i]), t.dbh[i]) :   # CWEQN (cwidth.f:67)
-             _cr_ss ? cr_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi) :
-             _so_ss ? so_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi) :
-             _oc_ss ? oc_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _cr_ba, _cr_el, _cr_hi; kodfor = Int(p.user_forest_code)) :
-             _west_ss ? _forest_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i]) :  # WK6=CRWDTH (sstage.f:238)
-             crown_width(co, strip(coefficients(s.variant).code_alpha[Int(t.species[i])]), t.dbh[i], t.height[i],   # CWCALC tables (not JSP: SPCODES-proof)
-                         Float32(t.crown_pct[i]), 0, p.latitude, p.longitude, p.elevation)
+        cw = stored_crwdth(s, i)                                 # WK6=CRWDTH(I) (sstage.f:238/276)
         pa = Float64(t.tpa[i])                          # PROB (raw, as SSTAGE uses it — NOT /GROSPC)
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))
         push!(tpa, pa); push!(crarea, Float64(cw)^2 * pa * 0.785398)

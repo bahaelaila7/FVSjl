@@ -259,7 +259,7 @@ end
 # DMMTRX→DMCW (canada/newmist/dmcw.f:85): DMTRCW(I) = CRWDTH(I) — the base crown width as metric/base/cwidth.f last stored
 # it (fvs.f:207 at load, gradd.f:254 at the end of the previous cycle; TRIPLE copies it to a record's copies). DMTREG runs
 # from GRADD's MISTOE (gradd.f:96), before this cycle's CWIDTH. BC's CRWDTH is the national cwcalc.f BCMAP width
-# (`bc_cwcalc` via `cwidth!`, BC in `_stored_crwdth`), NOT canada/bc/r6crwd.f (jl's former `dm_crwdth_bc`), so
+# (`bc_cwcalc` via `cwidth!`), NOT canada/bc/r6crwd.f (jl's former `dm_crwdth_bc`), so
 # t.crown_width already holds DMTRCW; a record CWIDTH never reached falls back to its current-dims CRWDTH.
 function dm_cw!(s::StandState)
     t = s.trees

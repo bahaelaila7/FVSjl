@@ -110,18 +110,6 @@ Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr
 end
 @inline _cw_or(s::StandState, sp::Integer, d::Float32, cw::Float32) = (u = cweqn_crwdth(s, sp, d); isnan(u) ? cw : u)
 
-"Variants whose SSTAGE reads the stored CRWDTH(I) that `cwidth!` fills (the eastern SSTAGE keeps its CWCALC-table path)."
-# TT/UT/CI/CR/NC/SO/EC/WC/PN: the same base/cwidth.f CRWDTH(I) array feeds their sstage.f WK6 and fmcba.f CWIDTH (MEASURED
-# FVSpn_g16 504512112126144 THINBBA 2027: the after-thin StrClass cover 21 live from the pre-thin-BA CRWDTH, 22 jl from a
-# recomputed post-thin-BA width; FVScr_clean 46279527020004 SIMFIRE 68 -> 24 cells from FMCBA's PERCOV).
-# IE/EM (core-resid), AK/KT/WS/CA (west-kcwa-2) and the nine above (west-shared-4) all read the stored array.
-_stored_crwdth(v) = v isa InlandEmpire || v isa EasternMontana || v isa SoutheastAlaska || v isa Kootenai ||
-                    v isa WestSierra || v isa CentralCalifornia || v isa PacificNorthwest || v isa WestCascades ||
-                    v isa SouthCentralOregon || v isa CentralRockies || v isa CentralIdaho || v isa EastCascades ||
-                    v isa Utah || v isa Teton || v isa Klamath || v isa BlueMountains ||
-                    v isa BritishColumbia ||  # metric/base/cwidth.f, called at the same fvs.f:207 / gradd.f:254 points
-                    v isa OregonCoast || v isa Olympic   # oc/op fmcba.f CWIDTH=CRWDTH(I), sstage.f WK6=CRWDTH(I) (same base cwidth.f)
-
 """
     cwidth!(s) -> s
 
