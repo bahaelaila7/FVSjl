@@ -22,7 +22,7 @@
 const KNOWN_NOOP = Set([
     # pure I/O / echo / debug / report control
     "SCREEN", "NOSCREEN", "ECHOSUM", "ECHO", "NOECHO", "NOSUM",
-    "NODEBUG", "DEBUG", "CALBSTAT", "REWIND", "ENDFILE", "FVSSTAND",
+    "NODEBUG", "DEBUG", "REWIND", "ENDFILE", "FVSSTAND",
     # CCADJ (sstage.f act 444): adjusts CCCOEF/CCCOEF2 used ONLY inside SSTAGE (the structural-
     # stage CLASSIFICATION, Stage et al.) — verified .sum-inert (FVSjl doesn't emit SSTAGE; the
     # coefficient never reaches DGF/CCF growth). Variant-agnostic (sstage is base). Recognize when
@@ -3954,6 +3954,11 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
     elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
     elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
+    elseif kw == "CALBSTAT"                            # initre.f:2757-2763 opt 83: JOCALB (the text report is not emitted)
+        rec.present[2] && (s.control.cal_fnmin = Float32(rec.values[2]))   # FNMIN (large-tree DG calibration minimum)
+        s.control.cal_fnmin < 3f0 && (s.control.cal_fnmin = 3f0)
+        rec.present[3] && (s.control.cal_ncalht = trunc(Int, Float32(rec.values[3])))   # NCALHT=IFIX(ARRAY(3))
+        s.control.cal_ncalht < 3 && (s.control.cal_ncalht = 3)
     elseif kw == "STATS"                               # initre.f:1323-1335 opt 36: LSTATS; field 1 = ALPHA (∉(0,1) ⇒ 0.05)
         s.control.lstats = true
         rec.present[1] && (s.control.stats_alpha = Float32(rec.values[1]))

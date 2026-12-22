@@ -1546,6 +1546,27 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             #   OP HK≥4.5: DG=DGR5·SCALE·WK4, DBH=DG floored to DIAM(sp).
             # then DGBND, then ESGENT (esgent.f:20-34: HTG·=WK4; WK4<1 rescales DBH/DG).
             sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
+            if op_estab && sp == 17
+                # op/regent.f redwood under LESTB (:247-262, :310-352): FINT>5 ⇒ HG5 from vwc/smhgdg.f's RW site curve (DGR5=0),
+                # HTGR=(HG5+0.1·ZZRAN)·XRHGRO·SCALE·CON·WK4, XWT=0 (the RW double blend is then HTGR); FINT≤5 ⇒ LSKIPH, HTG=0.
+                # HK≥4.5 ⇒ DK = HTDBH⁻¹(HK) (IFOR), DBH = max(DK, DIAM) + 0.001·HK, DG = DBH; HK<4.5 ⇒ DG=0, DBH=D+0.001·HK.
+                # The same regent.f pieces as WC/PN (the non-LESTB RW path _op_rw_regent! uses them too). jl had sent RW through
+                # the non-RW SMHGDG logistic + DBH=DG5·SCALE ⇒ a planted RW past 4.5 ft kept DBH=DIAM 0.2 (live 0.33-0.83).
+                ifor_e = Int(s.plot.forest_idx); (ifor_e < 1 || ifor_e > 6) && (ifor_e = 1)
+                wk4_e = t.htimlt[i]
+                if per > 5
+                    rhcon_e = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
+                    hg5_e, _ = wc_smhgdg(sp, h, d, 0f0, 0f0, 0f0, s.plot.sp_site_index[sp], 0f0)
+                    htg_e, dbhk, dgk, _ = _wc_regent_slot(s.variant, s, sp, h, d, hg5_e, 0f0, 0f0,
+                                                          rhcon_e * fexp(s.calib.htg_cor_small[sp]), wk4_e, scale_e, 1f0,
+                                                          true, ifor_e, active_multiplier(s.control, :regh, sp, Int(yr)))
+                else
+                    htg_e, dbhk, dgk, _ = _wc_regent_dg(s.variant, s, sp, h, d, 0f0, 0f0, wk4_e, scale_e, 1f0, true, ifor_e)
+                end
+                t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+                esgent_finish!(t, i, htg_e, _OP_ES_HHTMAX[sp])
+                continue
+            end
             htg_e = 0f0; dg5_e = 0f0
             if per > 5
                 si_e = s.plot.sp_site_index[sp]

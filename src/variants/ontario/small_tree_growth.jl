@@ -140,12 +140,11 @@ function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             term = t.ht_growth[i] * scale3
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
-        n < 5 && continue
+        sm_cal_skip!(s, sp, n) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        hcor = flog(cornew)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (hcor = 0f0)
+        hcor = flog(sm_cal_trap!(s, sp, n, cornew))
         c.htg_cor_init[sp] = hcor
     end
     return s

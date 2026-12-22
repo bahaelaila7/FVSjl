@@ -261,11 +261,11 @@ function em_regent_aspen_calib!(s::StandState)
             pr = t.tpa[i]
             snp += pr; snx += edh_t * pr; sny += htg * scale3 * pr; nrec += 1
         end
-        nrec < 5 && continue                                       # NCALHT (regent.f:1352)
+        sm_cal_skip!(s, sp, nrec) && continue   # NCALHT (regent.f:1352)
         snx /= snp; sny /= snp
         cornew = snx != 0f0 ? sny / snx : 1f0
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)   # em/regent.f HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+        c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nrec, cornew))   # em/regent.f HCOR(ISPC)=ALOG(CORNEW) → glibc logf
     end
     return s
 end

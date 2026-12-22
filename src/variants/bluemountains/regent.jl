@@ -118,12 +118,11 @@ function bm_regent_hcor_init!(s::StandState, isct, ind1)
             pp = t.tpa[i]
             snp += pp; snx += edh * pp; sny += term * pp; n += 1
         end
-        n < 5 && continue                                 # NCALHT
+        sm_cal_skip!(s, sp, n) && continue   # NCALHT
         snx = snx / snp; sny = sny / snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        hc = flog(cornew)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (hc = 0f0)
+        hc = flog(sm_cal_trap!(s, sp, n, cornew))
         c.htg_cor_init[sp] = hc
     end
     return s

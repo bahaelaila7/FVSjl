@@ -2109,7 +2109,8 @@ function run_keyfile(keypath::AbstractString;
                 write_dbs_rd_det!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.det_rows, s.coef)
             end
             s.control.dbs_calibstats &&
-                write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef)
+                write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef;
+                                      fnmin = s.control.cal_fnmin)
             (s.control.dbs_invstats && stats_res !== nothing) &&     # DBSSTATS (stats.f → dbsstats.f, ISTATS1/2)
                 write_dbs_stats!(s.control.dbs_out_file, caseid, String(sid), stats_res, s.coef)
             (s.control.dbs_regrepts && !isempty(s.control.regen_ingrow)) &&   # DBSINGROW (estab.f label 258, IREG5)

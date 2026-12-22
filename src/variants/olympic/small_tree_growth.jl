@@ -8,8 +8,8 @@
 #   • HK=H+HTG < 4.5 ⇒ DG=0, DBH := D + 0.001·HK  (set directly; the shared apply-loop adds DG=0).
 #   • HK ≥ 4.5      ⇒ DG := sqrt((D·BARK)²+DDS)−D·BARK with DDS=(DG5·BARK)·(2·BARK·D+DG5·BARK)·SCALE2.
 # Runs AFTER diameter_growth!/height_growth! (gradd.f DGDRIV→HTGF→REGENT order). op is a 5-yr step
-# (REGYR=5, SCALE=SCALE2=1); no small-tree calibration on S248112 (oracle small-tree scale = 1.00 ⇒
-# CON=1). Deterministic (DGSD=0 ⇒ no ZZRAN/BACHLO draw). Validated per-tree vs live FVSop_clean.
+# (REGYR=5, SCALE=SCALE2=1); CON=RHCON·EXP(HCOR) with HCOR the LSTART small-tree HTG calibration
+# (wcpn_regent_hcor_init!, attenuated per cycle by _organon_cor_attenuate!). Deterministic (DGSD=0 ⇒ no ZZRAN/BACHLO draw). Validated per-tree vs live FVSop_clean.
 # =============================================================================
 
 # op/smhgdg.f DATA DMAX/BETA (39 species) + ALPHA(0:9,39).
@@ -149,6 +149,13 @@ end
 # double HTG blend (regent.f:291-304), and the HTDBH-inverse DK/DKK diameter with the XDWT blend against DGDRIV's
 # DG(K) (regent.f:325-445, :453 DIAM floor, :471 DGBND).
 @inline _rg_bratio(::Olympic, sd, sp::Int, d::Float32) = op_bratio(sp, d)
+# op/regent.f:504-560 (label 40, REGENT(.FALSE.,1) at op/cratet.f:946) is the wc/regent.f small-tree HTG calibration —
+# TWO 5-yr SMHGDG MODE-1 calls per record, EDH=(HG5₁+HG5₂)·RHCON ≥ 0.1, SCALE3=REGYR/FINTH with REGYR=5 — so OP runs
+# wcpn_regent_hcor_init! with these hooks: SMHGDG is vwc/smhgdg.f (RW = its Chapman-Richards site curve, the rest the
+# op_smhgdg logistic; no WC DF King-SI swap).
+@inline _rg_regyr(::Olympic) = OP_REG_REGYR
+@inline _rg_smhgdg(::Olympic, sp, h, d, cr, ptbal, ptba, si, avht) =
+    sp == 17 ? wc_smhgdg(sp, h, d, cr, ptbal, ptba, si, avht) : op_smhgdg(sp, h, d, cr, ptbal, ptba, avht, si)
 @inline _rg_htdbh_dbh(::Olympic, ifor::Int, sp::Int, h::Float32) = pn_htdbh_dbh(ifor, sp, h)
 
 function _op_rw_regent!(s::StandState, i::Int, d::Float32, h::Float32, iorg::Bool, cw, scale::Float32,
