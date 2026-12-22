@@ -3060,8 +3060,9 @@ function _fueldcay!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# FUELFOTO (fmin.f:2137-2290, opt 48): PRMS(1)=NINT(ARRAY(1)) photo-series reference (1..32 except 4 and 10, else -1), PRMS(2)=NINT(ARRAY(2)) photo code (< 1 or past the
-# reference's last photo ⇒ -1); IDT = 1 (no date field); OPNEW(2548, 2 parms). FMCBA reads the LAST one of the first cycle (fmcba.f:222-244).
+# FUELFOTO (fmin.f:2137-2265, opt 48): PRMS(1)=NINT(ARRAY(1)) photo-series reference (1..32 except 4 and 10, else -1), PRMS(2)=NINT(ARRAY(2)) photo code (< 1 or past the
+# reference's last photo ⇒ -1); IDT = 1 (no date field). fmin.f:2256-2263: OPNEW(2548, 2 parms) ONLY when both are valid — otherwise the
+# "INCORRECT PHOTO REFERENCE OR PHOTO CODE ... KEYWORD IGNORED" warning (RCDSET 2) and nothing is scheduled. FMCBA reads the LAST one of the first cycle.
 function _fuelfoto!(s::StandState, rec::KeywordRecord)
     s.fire === nothing && return
     ref = rec.present[1] ? Int(round(Float32(rec.values[1]), RoundNearestTiesAway)) : -1
@@ -3069,50 +3070,24 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
-    ffe_schedule!(s, 2548, 1, Float32[ref, code])
+    (ref != -1 && code != -1) && ffe_schedule!(s, 2548, 1, Float32[ref, code])  # fmin.f:2256
     return
 end
 
-# FUELINIT (fmin.f:1066, opt 21): initial HARD surface-fuel loadings (tons/ac), 12 params → STFUEL size
-# classes (fmcba.f:321-342). −1 / blank = keep default. The PRMS(1) "<1"" field fills sizes 1+2 unless
-# they are given explicitly. Stored in FFEParams.stfuel_hard (size 1:11, −1 = no override); fmcba! applies.
+# FUELINIT (fmin.f:1057-1107, opt 21): initial HARD surface-fuel loadings (tons/ac). PRMS(1:12) = ARRAY where given, else -1
+# (fmin.f:1069-1097); IDT = 1; OPNEW(2521, 12 parms). A whole-card activity: FMCBA applies only the LAST not-done one of the
+# first cycle (fmcba_stfuel), so two cards do NOT merge.
 function _fuelinit!(s::StandState, rec::KeywordRecord)
-    fs = s.fire; fs === nothing && return
-    length(fs.params.stfuel_hard) == 11 || (fs.params.stfuel_hard = fill(-1f0, 11))
-    sh = fs.params.stfuel_hard; v = rec.values; pr = rec.present
-    pr[2]  && (sh[3]  = Float32(v[2]))    # 1-3"
-    pr[3]  && (sh[4]  = Float32(v[3]))    # 3-6"
-    pr[4]  && (sh[5]  = Float32(v[4]))    # 6-12"
-    pr[5]  && (sh[6]  = Float32(v[5]))    # 12-20"
-    pr[6]  && (sh[10] = Float32(v[6]))    # litter
-    pr[7]  && (sh[11] = Float32(v[7]))    # duff
-    pr[8]  && (sh[1]  = Float32(v[8]))    # <.25"
-    pr[9]  && (sh[2]  = Float32(v[9]))    # .25-1"
-    if pr[1]                              # <1" lumped — split into sizes 1 & 2 (fmcba.f:329-340)
-        p1 = Float32(v[1])
-        if !pr[8] && !pr[9]
-            sh[1] = p1 * 0.5f0; sh[2] = p1 * 0.5f0
-        elseif !pr[8] && pr[9]
-            sh[1] = max(p1 - Float32(v[9]), 0f0)
-        elseif pr[8] && !pr[9]
-            sh[2] = max(p1 - Float32(v[8]), 0f0)
-        end
-    end
-    pr[10] && (sh[7] = Float32(v[10]))    # 20-35"
-    pr[11] && (sh[8] = Float32(v[11]))    # 35-50"
-    pr[12] && (sh[9] = Float32(v[12]))    # >50"
+    s.fire === nothing && return
+    ffe_schedule!(s, 2521, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:12])
     return
 end
 
-# FUELSOFT (fmin.f:2459, opt 53): initial SOFT/rotten surface-fuel loadings, 9 params → size classes 1-9
-# directly (fmcba.f:354-362). Stored in FFEParams.stfuel_soft (size 1:11, −1 = no override).
+# FUELSOFT (fmin.f:2428-2471, opt 53): initial SOFT/rotten surface-fuel loadings, PRMS(1:9) (-1 = not given); IDT = 1;
+# OPNEW(2553, 9 parms). Applied by FMCBA like FUELINIT (fmcba_stfuel).
 function _fuelsoft!(s::StandState, rec::KeywordRecord)
-    fs = s.fire; fs === nothing && return
-    length(fs.params.stfuel_soft) == 11 || (fs.params.stfuel_soft = fill(-1f0, 11))
-    ss = fs.params.stfuel_soft; v = rec.values; pr = rec.present
-    @inbounds for i in 1:9
-        pr[i] && (ss[i] = Float32(v[i]))
-    end
+    s.fire === nothing && return
+    ffe_schedule!(s, 2553, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:9])
     return
 end
 
@@ -3212,6 +3187,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         s.variant isa SouthCentralOregon && (s.fire.params.pb_soft = -1f0; s.fire.params.pb_smal = -1f0)
         # fminit.f:910-915: ICMETRC = 1 (metric t/ha carbon) for the Canadian builds ON/BC, 0 elsewhere.
         _metric_variant(s.variant) && (s.control.carbon_units = Int32(1))
+        ffe_schedule_db_fuels!(s)          # DB FUEL_* activities OPNEW'd before this FMIN (dbsstandin.f:1069-1075)
     end
     fs = s.fire
     fs.active = true

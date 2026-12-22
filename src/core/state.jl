@@ -681,10 +681,9 @@ mutable struct PlotData
     sp_sdi_def::Vector{Float32} # max SDI by species                  (SDIDEF)
     sp_site_index::Vector{Float32} # site index by species            (SITEAR)
     site_trees::Matrix{Float32} # site tree records (MAXSTR,6)        (SITETR)
-    # FFE initial dead surface-fuel loadings read from the FVS_STANDINIT DB FUEL_* columns (dbsstandin.f:396-458):
-    # measured FIA down-woody-material tons/ac, size classes 1:11 (<.25/.25-1/1-3/3-6/6-12/12-20/20-35/35-50/>50/
-    # litter/duff), hard + soft. EMPTY = no DB fuel data (use the FUINI-table default). fmcba! seeds
-    # FFEParams.stfuel_hard/soft from these (the reader's equivalent of dbsstandin.f injecting a FUELINIT keyword).
+    # FVS_STANDINIT DB FUEL_* columns (dbsstandin.f:396-458) parked until the FFE state exists: the raw FUELINIT parms
+    # RSTANDDATA(39:50) (12, -1 = NULL) and FUELSOFT parms RSTANDDATA(55:63) (9). EMPTY = no such column / already
+    # scheduled as activities 2521/2553 by ffe_schedule_db_fuels! (dbsstandin.f:1069-1075).
     ffe_fuel_hard::Vector{Float32}
     ffe_fuel_soft::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
@@ -1279,11 +1278,6 @@ mutable struct FFEParams
     # DKR. Empty (0×0) ⇒ use the `_FM_DKR` default; the keywords lazily copy _FM_DKR then modify it, and
     # fmcwd! reads this when populated.
     dkr::Matrix{Float32}
-    # FUELINIT (opt 21) / FUELSOFT (opt 53): per-size-class (1:11) overrides of the initial hard / soft
-    # surface-fuel loading (STFUEL, tons/ac). Empty ⇒ defaults (hard = ffe_dead_fuel_loading, soft = 0);
-    # a value ≥ 0 in a slot overrides that size class. fmcba! applies these at the first-FFE-year fuel load.
-    stfuel_hard::Vector{Float32}
-    stfuel_soft::Vector{Float32}
     # DUFFPROD (opt 17): override of the [11 size, 4 decay-class] proportion-of-decay-to-duff matrix PRDUFF.
     # Empty (0×0) ⇒ the uniform 0.02 default (`_FM_PRDUFF`); fmcwd! reads this when populated.
     prduff::Matrix{Float32}
@@ -1310,7 +1304,7 @@ mutable struct FFEParams
     setdecay::Matrix{Float32}
 end
 FFEParams() = FFEParams(1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
-                        Matrix{Float32}(undef, 0, 0), Float32[], Float32[], Matrix{Float32}(undef, 0, 0),
+                        Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
                         Matrix{Float32}(undef, 0, 0))
