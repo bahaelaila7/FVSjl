@@ -919,7 +919,23 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             ps_full = collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
                                         Float32(elev), sqrt(rg_sp), sqrt(Float32(bwaf)), Float32(bwb4),
                                         occ, over_p))
-            padv_raw = call_espadv ? copy(pa) : zeros(Float32, 10)
+            # ICHOI tables (DO 63 ADV/SUBS dispatch) are NOT the TIME=10 species-mix tables above: estab.f:773-774
+            # `IF(NTALLY.EQ.1) CALL ESPADV; CALL ESPSUB` run inside the plot loop AFTER estab.f:629-642 reset
+            # TIME=FLOKDT+1−ZHARV and CALL ESTIME(IEVTYR,KDT) — i.e. at the tally's ELAPSED time (`tm`/`regt`, the
+            # same TIME the ESTOCK PROB1 uses). Identical when tm==10 (every cycle-1 dated tally); a dated TALLY 1
+            # booked later (MEASURED FVSie_up TALLYONE IDSDAT 2008 @2012-21: "TALLY 1 AT 14 YEARS", plot 9 GF
+            # PSUB 0.458 at TIME 14 vs 0.566 at TIME 10) flips the ADV/SUBS draw and the tree's ESSUBH height.
+            # Like ESTOCK (:1877) the prep-specific TIME (ZMECH/ZBURN, estab.f:631-637) is taken == ZHARV.
+            same_t = (tm_sp == tm) && (rg_sp == Float32(regt))
+            if !same_t
+                ps_full = collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm, baa_p, flog(baa_p),
+                                            Float32(elev), sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4),
+                                            occ, over_p))
+            end
+            padv_raw = !call_espadv ? zeros(Float32, 10) :
+                       same_t ? copy(pa) :
+                       collect(ie_espadv(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm, baa_p, Float32(elev),
+                                         Float32(regt), Float32(bwaf), Float32(bwb4), occ, over_p))
             # BEST-species SUMUP = normalized (PADV + PSUB) (estab.f:726-735 FTEMP=PADV(I)+PSUB(I)). PSUB is
             # added ONLY when ITIME=INT(TIME+0.5)>2 (estab.f:606-616): the DATED/DISTURBANCE tally uses TIME=10
             # (ITIME=10>2 ⇒ ESPSUB active), while the AUTOES ingrowth tally uses TIME=SHORTY=1 (ITIME=1≤2 ⇒
