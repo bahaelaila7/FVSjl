@@ -25,14 +25,15 @@ const M5_STAND = "77916881020004M5"
 
 kw(name, vals...) = rpad(name, 10) * join([lpad(string(v), 10) for v in vals])
 
-function block(stand; ncyc = "3.0", notrees = false, wind = "10.00")
+function block(stand; ncyc = "3.0", notrees = false, wind = "10.00", treelist = false)
     join(["STDIDENT", stand, "DATABASE", "DSNin", "stands.db", "StandSQL",
           "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "TreeSQL",
           notrees ? "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = 'none'" :
                     "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL",
-          "DSNOut", "FVSOut.db", "SUMMARY", "BURNREDB", "MORTREDB", "POTFIRDB", "FUELSOUT", "END",
+          "DSNOut", "FVSOut.db", "SUMMARY", "BURNREDB", "MORTREDB", "POTFIRDB", "FUELSOUT",
+          (treelist ? ["TREELIDB"] : String[])..., "END",
           kw("NUMCYCLE", ncyc), "FMIn", kw("SIMFIRE", "1.0", wind, "1", "50.0"), "End",
-          "ECHOSUM", "PROCESS"], "\n")
+          (treelist ? [kw("TREELIST", "0.0")] : String[])..., "ECHOSUM", "PROCESS"], "\n")
 end
 key(stands...) = join([block(s) for s in stands], "\n") * "\nSTOP\n"
 # A Black Hills stand with no tree records ahead of a non-Black-Hills one: FMCROW still sets ISPMAP(13)=25 (cr/fmcrow.f:106
@@ -49,6 +50,10 @@ const CASES = Dict(
     # 40-mph SIMFIRE ⇒ midflame FWIND 9.52 > 7 ⇒ the PPCT Y = 100·BD/(BD+BL) ≤ 50 test (vut/fmcfmd.f:604-618) picks model
     # 5 vs 6. BL 0.2128 (the added 2.1"/12.5' PP) sits between BD on the top-killed snag (0.2021, FMSVOL to HTIH 23 ft)
     # and the whole death-form bole (0.2204): FVS takes model 5.
+    # Black Hills ponderosa volume 203FW2W122: SHP_BH's REAL*4 RHI2 = RHI1+RHLONGI (f_other.f) feeds SF_HS ⇒ HT1PRD ⇒
+    # FVS_TreeList Ht2TDCF/Ht2TDBF bit-for-bit (a double-precision RHI2 is 1 ULP low on 86134784010661 PP D9.9/H26).
+    "bh_treelist" => join([block(s; ncyc = "2.0", treelist = true) for s in ("86134784010661", "77916881020004")], "\n") *
+                     "\nSTOP\n",
     "bd_magnitude" => join([block(M5_STAND; ncyc = "2.0", wind = "40.00")], "\n") * "\nSTOP\n",
 )
 
