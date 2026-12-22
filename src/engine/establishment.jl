@@ -714,7 +714,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # grown by this call's closing ESGENT (estab.f:156). use_ps: the IE-family tally (ie_autoes_establish!) owns the
     # ESTAB call — its room check runs there, over its plot-major booking.
     mxrr = _rdescp(s)
-    room = !use_ps || isempty(s.estab.es_aut_plot)     # IE-family tally that booked naturals: checked in ie_autoes_establish!
+    room = !use_ps || isempty(s.estab.es_aut_plot)     # IE-family tally that booked naturals (no PLANT/NATURAL due): checked
+                                                       # in ie_autoes_establish!; with PLANT/NATURAL due they are booked below
     itrnin = use_ps ? Int(s.estab.itrnin) : t.n + 1
     compressed = false
     @inbounds for nn in 1:nptids, rep in 1:idup
@@ -732,6 +733,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             escprs!(s, mxrr ÷ 2)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
             itrnin = t.n + 1; compressed = true
         end
+        # estb/estab.f:1199-1359: this plot's tally naturals (DO 33 best, DO 228 excess) precede its PLANT/NATURAL
+        # records (DO 35) — the IE-family tally hands them over when PLANT/NATURAL is due (ie_book_pending!).
+        ie_book_pending!(s, (nn - 1) * idup + rep) && (created = true)
         # per-replicate establishment RNG draws (estab.f:216-221): two for emsqr
         # (previously discarded on the no-treeht path), one for esdraw (the re-seed value).
         # estab.f:646-650 EMSQR = ±DRAW2 (sign from DRAW1<0.5). These two draws align with the live oracle only
@@ -1127,7 +1131,12 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # filled by next cycle's compute_volumes!.
                 t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
                 t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
-                t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # estab.f HT2TD(ITRN,1..2)=0 (a reused slot kept its old top heights)
+                if _estb_estab(s.variant)                   # estb/estab.f DO 35 (:1383-1440) never writes HT2TD: the slot's
+                    t.merch_top_cf[n] = t.stale_ht2cf[n]     # TREDEL/ESCPRS leftover (0 after a VOLS, ie/vols.f:86-90)
+                    t.merch_top_bf[n] = t.stale_ht2bf[n]
+                else
+                    t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # strp/estab.f:621-622, ls/estab.f:625-626
+                end
                 created = true
             end
         end
@@ -1214,6 +1223,21 @@ function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32):
     return s.trees.n + 1
 end
 
+# WK1(I)=DG(I) for the records ESGENT just grew (lo:hi). dgdriv.f:142 (kt/ci dgdriv.f:169-172) copies WK1=DG over ALL
+# records at the START of the next DGDRIV, so a record born this cycle enters the next MORTS (ie/kt/ci/tt morts.f
+# reads WK1) with its ESGENT DG. jl copies dg_prev in the growth-apply loop, before establishment, so the new records
+# get it here: after the closing ESGENT (simulate.jl) and after each MID-ESTAB ESGENT, before that ESCPRS merges DG
+# (comprs.f:800-929 weights DG; dg_prev rides the same weights ⇒ merged WK1 = merged DG). Without the mid copy the
+# records booked before a mid-ESTAB crossing kept WK1=0 ⇒ the morts.f:273 `WK1.EQ.0` vigor branch.
+function estab_wk1_copy!(s::StandState, lo::Int, hi::Int)
+    (s.variant isa InlandEmpire || s.variant isa Teton || s.variant isa Kootenai || s.variant isa CentralIdaho) || return
+    t = s.trees
+    @inbounds for i in max(lo, 1):hi
+        t.dg_prev[i] = t.diam_growth[i]
+    end
+    return
+end
+
 # A MID-ESTAB ESGENT(ITRNIN) (estab.f:1185, strp :565, ls :569) through the variant `*_esgent!` chain — without the
 # closing DO 230 ABIRTH+=GENTIM, which esgent_add_gentim! skips while esgent_mid is set.
 function estab_esgent_mid!(s::StandState, itrnin::Int, esg, fint::Float32)
@@ -1224,11 +1248,14 @@ function estab_esgent_mid!(s::StandState, itrnin::Int, esg, fint::Float32)
     finally
         s.estab.esgent_mid = false
     end
+    estab_wk1_copy!(s, itrnin, s.trees.n)               # their WK1=DG, before the ESCPRS that follows merges DG
     return nothing
 end
 
 # The estb (IE/EM/KT/CI) and AK establishment calls are decided and run by their own tally code (ie_autoes_establish!,
 # ak_esnutr!), not by estab_prep_esnutr!'s strp/ls decision.
+# The variants linking estb/estab.f (bin/FVS{ie,em,kt,ci}_sourceList.txt).
+_estb_estab(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa CentralIdaho
 _estab_own_tally(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa CentralIdaho || v isa SoutheastAlaska
 
 """

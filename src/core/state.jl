@@ -1158,6 +1158,10 @@ mutable struct Establishment
     # The DENSE-common inputs as gradd.f:192 DENSE saw them, kept when ESNUTR compresses before ESTAB (esnutr.f:391):
     # COMPRS never re-runs DENSE, so ESTAB's BAAA/OVER/BAT (dense.f:179-214) predate the merge. nothing otherwise.
     dense_snap::Union{Nothing,EstabDenseSnap}
+    # IE-family tally natural records not yet booked: with PLANT/NATURAL due, estb/estab.f books each regen plot's best
+    # (DO 33) → excess (DO 228) → PLANT/NATURAL (DO 35) records after that plot's room check (estab.f:1183-1190), so
+    # ie_autoes_establish! hands its plot-tagged records to establish!'s plot loop (ie_book_pending!). nothing otherwise.
+    es_pending::Any
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1167,7 +1171,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing)
+                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, nothing)
 
 mutable struct DbsState
     enabled::Bool
