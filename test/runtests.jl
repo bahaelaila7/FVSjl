@@ -155,6 +155,7 @@ using FVSjl
     include("unit/test_ontario_db_live.jl")          # ON DATABASE stand (FVSDataHardwood.db LD3001, TIMEINT 5) vs LIVE FVSon_g16: metric design factors, SITE_INDEX, FORKOD, gradd DG FINT scaling, canonical 10-cycle .sum
     include("unit/test_ontario_big_live.jl")         # ON ~1000-record stands vs LIVE FVSon_g16: MAXTRE=6000 tripling guard, VARMRT exhaustion (WK2+PROB), LTRIP on the pre-CUTS ITRN
     include("unit/test_variant_maxtre_live.jl")      # per-variant MAXTRE (PRGPRM.F77) vs live: BC 4000 tripling guard, OC/OP 2000 dead-record TreeIndex
+    include("unit/test_escprs_triggers_live.jl")     # ESCPRS triggers: esnutr.f:391 (T1) + per-plot ESTAB room check estab.f:1184 (T2, incl. RD MXRR=1500 + RDCMPR) vs live
     include("unit/test_bc_htdub_live.jl")            # BC missing-height dub (cratet.f Wykoff, htgf.f HTCONS V3 HT1/HT2) vs live FVSbc_clean
     include("unit/test_bc_db_live.jl")               # BC DATABASE stand (SkyRanch-Control) vs live: metric BAF/INV_PLOT_SIZE/BRK_DBH, raw TREE_COUNT, IPTINV=IPTKNT
     include("unit/test_timeint5_live.jl")            # TIMEINT 5 in YR=10 variants (PN/EC/WC/BM/CI) vs live: gradd.f DG rescale after GRINCR
@@ -277,6 +278,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_carbon.jl")              # FFE-F8: standing live-tree carbon pools (FMCRBOUT)
     include("unit/test_fuel_decay.jl")          # FFE-F3: surface-fuel decay (FMCWD)
     include("unit/test_crown_lift.jl")          # FFE-F3: crown-lift rate X for down-wood additions (FMSDIT)
+    include("unit/test_fmcmpr.jl")              # FMCMPR (fmcmpr.f) FFE merge on COMPRS/ESCPRS + EC fmcfmd slot-14 QMD read past ITRN, vs live FVS{sn,ls,ie,ec}_up
     include("unit/test_estab_specmult_htadj.jl")  # ESTAB-packet SPECMULT (XESMLT occ mult) + HTADJ (height adj) — parsing + occ-scaling + HTADJ +5.0 vs FVSci_clean
     include("unit/test_estab_minplots.jl")        # ESTAB-packet MINPLOTS (esin.f MINREP → DUPNPT plot replication) — parse+clamp + bit-exact DUPNPT-scaled ESAVE draw chain vs live FVSie
     include("unit/test_estab_stockadj.jl")   # STOCKADJ field-position fix (esin.f opt 13: field1=date/field2=mult, scheduled at activity 440) vs live FVSie echo

@@ -207,6 +207,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
         end
     end
+    svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
     return tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
 end
 
@@ -410,7 +411,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         al_armed && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
-        rem.tpa > 0f0 && tredel_compact!(s.trees; onmove = _record_move_hook(s))   # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
+        rem.tpa > 0f0 && (svs_tdel!(s, 0f0); tredel_compact!(s.trees; onmove = _record_move_hook(s)))   # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags
     if s.fire !== nothing && !isempty(s.fire.pend_cut)

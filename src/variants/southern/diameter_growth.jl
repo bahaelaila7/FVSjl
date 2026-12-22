@@ -1564,6 +1564,9 @@ function triple_records!(s::StandState, stash)
             end
         end
         t.tpa[i] *= 0.60f0; t.mort_pa[i] *= 0.60f0
+        # FMTRIP (fmtrip.f:36) FMPROB(ITFN)=FMPROB(I)*WEIGHT for .25/.15, then triple.f:147 FMTRIP(ITFN,I,0.6) with ITFN
+        # still the lower copy: its FMPROB ends ×0.6 and the central's is not scaled (FMMAIN resets 1..ITRN before a read).
+        t.fm_prob[u] = t.fm_prob[i] * 0.25f0; t.fm_prob[l] = t.fm_prob[i] * 0.6f0
         # lineage keys: upper=3K, central=3K+1, lower=3K+2 → species-sort then visits
         # records in the oracle's LNKCHN order (upper,central,lower depth-first), so the
         # untripled DGSCOR consumes the BACHLO stream in the same sequence (RNG-exact).

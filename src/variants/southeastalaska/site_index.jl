@@ -33,8 +33,26 @@ function ak_forkod!(p)
     end
     p.forest_idx = Int32(ifor)
     p.user_forest_code = Int32(AK_JFOR[ifor])  # KODFOR = JFOR(IFOR)
+    # ak/forkod.f:121-193 SET DEFAULT TLAT, TLONG, AND ELEV BY FOREST — each only when still 0 (ak/grinit.f:178,231-232
+    # start all three at 0). FVS runs FORKOD at STDINFO (vbase/initre.f:889, then STDINFO field 6 ELEV>0 overrides) /
+    # dbsstandin.f:543-556 (then DB LATITUDE/LONGITUDE/ELEV>0 override) / PROCESS (initre.f:383, KODFOR=0); jl applies
+    # it once here, after the keyword/DB values are in, which yields the same TLAT/TLONG/ELEV. TLAT feeds the ESTAB
+    # occurrence models (ak/espadv.f:66 B6·TLAT): with TLAT=0 a 1005 stand's PADV saturated at 1.0 for YC/LP/RC/WH/RA
+    # (MEASURED FVSak_up ESTAB DEBUG, synthetic 1005 tally: PADV(3)=0.243, PADV(11)=0.890 vs jl 1.0/1.0).
+    d = AK_FORKOD_LOC[ifor]
+    p.latitude  == 0f0 && (p.latitude  = d[1])
+    p.longitude == 0f0 && (p.longitude = d[2])
+    p.elevation == 0f0 && (p.elevation = d[3])
     return ifor
 end
+
+# ak/forkod.f:121-193 per-forest (TLAT, TLONG, ELEV[100s ft]) defaults, in AK_JFOR (IFOR) order.
+const AK_FORKOD_LOC = NTuple{3,Float32}[
+    (61.22f0, -149.88f0, 1f0),  (55.34f0, -131.64f0, 1f0),  (48.53f0, -123.37f0, 1f0),  (61.22f0, -149.89f0, 2f0),
+    (61.22f0, -149.89f0, 2f0),  (64.84f0, -147.71f0, 5f0),  (68.13f0, -145.54f0, 10f0), (62.14f0, -145.47f0, 15f0),
+    (61.19f0, -149.89f0, 1f0),  (61.21f0, -149.81f0, 1f0),  (64.85f0, -147.72f0, 4f0),  (59.99f0, -162.89f0, 1f0),
+    (59.36f0, -151.92f0, 2f0),  (66.73f0, -160.05f0, 1f0),  (48.00f0, -124.61f0, 1f0),  (55.12f0, -131.57f0, 1f0),
+    (48.37f0, -124.61f0, 3f0)]
 
 # ak/sitset.f DATA — SDICON (Shaw & Long max SDI), SLO/SHI (min/max site index per species).
 const AK_SDICON = Float32[790., 602., 592., 387., 412., 412., 500., 654., 679., 762.,

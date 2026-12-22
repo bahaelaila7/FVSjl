@@ -124,3 +124,52 @@ end
     @test _fld_xloc(snag) == "201.15" && _fld_yloc(snag) == "181.52"
     @test _fld_dbh(snag) == "10.1"
 end
+
+# COMPRESS under SVS (kt2c + COMPRESS in cycle 2 to 6 / 4 classes): comprs.f's SVCMP1/SVCMP2/SVCMP3 (:686/:745/:923/:1002)
+# point every object of a merged class at its survivor IREC1, and the TREDEL that follows (comprs.f:1007 → tredel.f SVTDEL,
+# SVCMP2(IVAC,IREC), SVCMP3) carries them to the survivor's final slot. Instrumented FVSkt (svcmp2.f): cycle 2 posts the five
+# multi-record classes {4,7,13} {1,6,12} {3,11,15} {5,10,14} {2,8} then the TREDEL move 9→6 (6-class case). Also measured
+# here: SVOUT prints the record's current ISP (svout.f:415 — a survivor can take another member's species) and CRWDTH(I)
+# (svout.f:409, the COMPRS-weighted width), and SVMORT's snag dims are the post-COMPRESS cycle-start record (svsnad.f:184).
+# cmp4 needs the TREDEL move remap (an object sits on a record TREDEL moves). Goldens: live FVSkt_up
+# (sha256 6aafaf699f9d721cd8c90a74cf7e55e77c8191f13500c42743a8f007214d8d81), 2026-12-22 — every file byte-identical.
+@testset "SVS + COMPRESS (SVCMP1/2/3 + TREDEL remap) — pictures byte-identical vs live FVSkt" begin
+    out = mktempdir()
+    for k in ("kt2c_cmp6", "kt2c_cmp4")
+        s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+        FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+        stem = joinpath(out, k)
+        pics = FVSjl.svs_project!(stem, s; fint = 10f0)
+        @test length(pics) == 3
+        for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
+            @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+        end
+        @test s.svs === nothing
+    end
+    # COMPRESS in cycle 1 (to 3 classes, on the inventory records): the merged survivors take a random member's ISP, so
+    # SVOUT prints a WL on an object placed as GF (tree 6, svout.f:415). That cycle's mortality snag (GF, 1999) FALLS while
+    # aging to the 2000 picture (SVSNAGE's fall pass: X 0.0533 < FALRATE 0.0593, then FALLDIR 185 → class 94, IPS 0, the
+    # diameter 0.1"/yr smaller), after SVESTB(1)'s START draw of the 1990 cycle (TOADD = PPP − IPLCNT > 0 post-COMPRESS);
+    # the 2010 picture's cycle-2 LP snag falls too (FALLDIR 221) and the 1999 GF keeps shrinking. Goldens: live FVSkt_up
+    # (same binary as above), 2026-12-22 — every file byte-identical.
+    k = "kt2c_cmp3c1"
+    s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+    FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+    stem = joinpath(out, k)
+    FVSjl.svs_project!(stem, s; fint = 10f0)
+    for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
+        @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+    end
+    @test any(l -> startswith(l, "WL                 6"), readlines(stem * "_002.svs"))
+    @test any(l -> occursin(r"^GF\s+1 94 0 0 .* 185 0", l), readlines(stem * "_002.svs"))
+    # The same stand to NUMCYCLE 5: the fallen GF/LP shrink 0.1"/yr (length scaled to the diameter, crown fading 0.9/yr)
+    # in every later picture, and the 2019 WL snag stands red in 2020 then falls by 2030 (FALLDIR 242).
+    k = "kt5c_cmp3c1"
+    s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+    FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+    stem = joinpath(out, k)
+    @test length(FVSjl.svs_project!(stem, s; fint = 10f0)) == 6
+    for f in ("_001.svs", "_002.svs", "_003.svs", "_004.svs", "_005.svs", "_006.svs", "_index.svs")
+        @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+    end
+end

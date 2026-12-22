@@ -140,6 +140,9 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ircomp::Int32             # IRCOMP — RDMN1(2) compression target (rdinit.f:699 400; RRCOMP keyword, rdin.f option 19)
     setp_deferred::Bool       # manual init with ITRN>IRRTRE: RDMN1(2) compresses, then RDSETP (fvs.f:346), at cycle start
     skip_dense::Bool          # RDMN1 compressed without a DENSE: cycle 1's GRINCR (no thin) keeps the inventory DENSE
+    backing::Any              # ::Union{Nothing,RDDriver} — the per-record RD COMMON image past the live records: FVS's
+                              # arrays are fixed-size, so a slot freed by TREDEL/COMPRS keeps its last values until a new
+                              # record reuses it (RDESTB resets only part of it). See _rd_resize_driver!.
     RootDiseaseState() = rd_init_defaults!(new())
 end
 
@@ -211,6 +214,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.probl  = Float32[]
     rd.propn  = Float32[]
     rd.driver = nothing
+    rd.backing = nothing
     rd.wk1    = Float32[]
     rd.icyc   = Int32(0)
     rd.sum_rows = Any[]
@@ -3111,10 +3115,38 @@ end
 # effort guard — copy the overlapping record prefix from the old driver (stumps carry
 # through unchanged). For the turnkey no record reaches PROB≤1e-5 within 10 cycles, so
 # this never fires there; it exists so an unrelated stand cannot crash the seam.
+# Copy the per-record rows 1:nr of `src` into `dst` (the fields _rd_resize_driver! carries).
+function _rd_copy_rows!(dst::RDDriver, src::RDDriver, nr::Int)
+    @inbounds for i in 1:nr
+        for it in 1:RD_ISTEP_MAX, ip in 1:2
+            dst.probi[i,it,ip] = src.probi[i,it,ip]; dst.propi[i,it,ip] = src.propi[i,it,ip]
+        end
+        dst.probit[i] = src.probit[i]; dst.probiu[i] = src.probiu[i]; dst.fprob[i] = src.fprob[i]
+        dst.ffprob[i,1] = src.ffprob[i,1]; dst.ffprob[i,2] = src.ffprob[i,2]
+        dst.rootl[i] = src.rootl[i]; dst.wk22[i] = src.wk22[i]; dst.rroott[i] = src.rroott[i]
+        dst.rdkill[i] = src.rdkill[i]; dst.rrkill[i] = src.rrkill[i]
+        for k in 1:3; dst.oakl[k,i] = src.oakl[k,i]; dst.bbkill[k,i] = src.bbkill[k,i]; end
+    end
+    return dst
+end
+
 function _rd_resize_driver!(rd::RootDiseaseState, old::RDDriver, n::Int, s::Union{StandState,Nothing} = nothing)
     d = rd_build_driver!(rd, n)
     m = min(n, old.n)
-    @inbounds for i in 1:m
+    # FVS's per-record RD arrays are fixed-size COMMON: a slot past ITRN keeps its last values (TREDEL/RDTDEL move a record
+    # down and mark only WK22/RROOTT −1 at the old slot; rd_truncate_driver! after COMPRS). Keep that image in rd.backing
+    # (refreshed from `old` here) and seed every row the new driver covers from it; RDESTB below then resets its fields on
+    # the rows past old.n. A record booked into a reused slot so inherits the slot's ROOTL/RRKILL/RDKILL/OAKL/FFPROB(,1).
+    bk = rd.backing
+    if bk === nothing || size(bk.fprob, 1) <= size(old.fprob, 1)
+        bk = rd.backing = deepcopy(old)
+    else
+        _rd_copy_rows!(bk, old, size(old.fprob, 1))
+    end
+    live = old                                           # the stand-level arrays below come from the live driver
+    old = bk
+    mc = min(n, size(old.fprob, 1))
+    @inbounds for i in 1:mc
         for it in 1:RD_ISTEP_MAX, ip in 1:2
             d.probi[i,it,ip] = old.probi[i,it,ip]; d.propi[i,it,ip] = old.propi[i,it,ip]
         end
@@ -3126,11 +3158,11 @@ function _rd_resize_driver!(rd::RootDiseaseState, old::RDDriver, n::Int, s::Unio
         d.rdkill[i] = old.rdkill[i]
         for k in 1:3; d.oakl[k,i] = old.oakl[k,i]; d.bbkill[k,i] = old.bbkill[k,i]; end
     end
-    d.rrates .= old.rrates; d.rrrate .= old.rrrate; d.areanu .= old.areanu
-    d.shcent .= old.shcent; d.nscen .= old.nscen; d.icensp .= old.icensp
-    d.probda .= old.probda; d.dbhda .= old.dbhda; d.rootda .= old.rootda
-    d.decrat .= old.decrat; d.jraged .= old.jraged
-    d.probd .= old.probd; d.dbhd .= old.dbhd; d.rootd .= old.rootd
+    d.rrates .= live.rrates; d.rrrate .= live.rrrate; d.areanu .= live.areanu
+    d.shcent .= live.shcent; d.nscen .= live.nscen; d.icensp .= live.icensp
+    d.probda .= live.probda; d.dbhda .= live.dbhda; d.rootda .= live.rootda
+    d.decrat .= live.decrat; d.jraged .= live.jraged
+    d.probd .= live.probd; d.dbhd .= live.dbhd; d.rootd .= live.rootd
     # RDESTB (rd/rdestb.f, called from estab.f for each newly-established regen record):
     # FVS runs the RD model on a REGENERATING stand by entering each new tree into the
     # disease area as UNINFECTED-in-patch (PROBIU = PROB·PAREA[idityp], FPROB = PROB,
@@ -3145,7 +3177,12 @@ function _rd_resize_driver!(rd::RootDiseaseState, old::RDDriver, n::Int, s::Unio
         tparea = 0.0f0
         @inbounds for id in minrr:maxrr; tparea += rd.parea[id]; end
         if tparea != 0.0f0
+            itst = clamp(Int(rd.istep), 1, RD_ISTEP_MAX)
             @inbounds for i in (m+1):n
+                if i <= mc                                  # a reused post-COMPRS slot: rdestb.f:66-72,:79 resets
+                    for it in 1:itst; d.probi[i,it,1] = 0f0; d.probi[i,it,2] = 0f0; end
+                    d.wk22[i] = 0f0
+                end
                 ksp = Int(t.species[i]); ksp == 0 && continue
                 base = Int(irt[ksp])
                 idi = maxrr < 3 ? Int(RD_IDITYP[base]) : maxrr
@@ -3270,6 +3307,139 @@ root-disease state when an RD driver exists, else `nothing` (no-RD stands unaffe
 rd_tdel_hook(s) = (s.root_disease !== nothing && rd_active(s.root_disease) &&
                    s.root_disease.driver !== nothing) ?
                   ((iv, ir) -> rd_tdel!(s.root_disease, iv, ir)) : nothing
+
+"""
+    rd_cmpr!(s, classes, wk2)
+
+rd/rdcmpr.f — COMPRS (base/comprs.f:672) hands the root-disease model the classes before the tree records merge: for
+each class with more than one member, the survivor IREC1 = IND(I1) (the class's smallest record after comprs.f DO 210)
+takes the SUM of FPROB/PROBIT/PROBIU/PROBL/RRKILL/RDKILL/WK22/FFPROB(·,1:2)/OAKL(1:3) and of PROBI(·,J,IP) over
+J=1..IENDYR (IENDYR=ICYC+1), the PROB-weighted mean of ROOTL/RROOTT (PROB = WK5 = PROB+WK2, comprs.f:665-667), and
+PROPI = Σ PROPI·PROBI / (Σ PROBI + 1E-5). Sums run IREC1 first, then the rest in class order (REAL). XMTH/ROOTH are
+not carried by the jl driver (as rd_tdel!). Gate: RDATV LGO, TPAREA≠0 (rdcmpr.f:57-66).
+"""
+function rd_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool)
+    rd = s.root_disease
+    rd isa RootDiseaseState || return
+    # rd.wk1 mirrors the base WK1 (dgdriv.f DO 5), which COMPRS itself merges for every multi-member class with TXP≠0:
+    # WK1(IREC1) = Σ WK1·WK5 / TXP, IREC1 first (comprs.f:841/900/957). RDPR's Live_Merch_CuFt reads it.
+    if !isempty(rd.wk1)
+        tw = s.trees; nw = length(rd.wk1)
+        for mem_in in classes
+            length(mem_in) == 1 && continue
+            mem = copy(mem_in)
+            @inbounds for ii in 2:length(mem)
+                mem[1] > mem[ii] && ((mem[1], mem[ii]) = (mem[ii], mem[1]))
+            end
+            any(r -> r > nw, mem) && continue
+            @inbounds begin
+                xp = tw.tpa[mem[1]] + (wk2 ? tw.mort_pa[mem[1]] : 0f0)
+                txp = xp; wk1i = rd.wk1[mem[1]] * xp
+                for k in 2:length(mem)
+                    r = mem[k]; xr = tw.tpa[r] + (wk2 ? tw.mort_pa[r] : 0f0)
+                    txp += xr; wk1i += rd.wk1[r] * xr
+                end
+                txp == 0f0 || (rd.wk1[mem[1]] = wk1i / txp)
+            end
+        end
+    end
+    (rd_active(rd) && rd.driver !== nothing) || return
+    tparea = 0.0f0
+    @inbounds for idi in Int(rd.minrr):Int(rd.maxrr); tparea += rd.parea[idi]; end
+    tparea == 0.0f0 && return
+    d = rd.driver::RDDriver; t = s.trees
+    iend = clamp(Int(rd.istep), 1, RD_ISTEP_MAX)
+    np = length(rd.probl)
+    txp8 = zeros(Float32, iend, 2); prop1 = zeros(Float32, iend, 2)
+    txp15 = zeros(Float32, 3)
+    for mem_in in classes
+        length(mem_in) == 1 && continue
+        mem = copy(mem_in)
+        @inbounds for ii in 2:length(mem)                 # comprs.f DO 210: IND(I1) = the class's smallest record
+            mem[1] > mem[ii] && ((mem[1], mem[ii]) = (mem[ii], mem[1]))
+        end
+        any(r -> r > d.n, mem) && continue                # records the driver does not hold (never for a sized driver)
+        r1 = mem[1]
+        w(r) = t.tpa[r] + (wk2 ? t.mort_pa[r] : 0f0)      # WK5
+        @inbounds begin
+            txp = w(r1)
+            txp1 = d.fprob[r1]; txp2 = d.probit[r1]; txp3 = d.probiu[r1]
+            txp4 = r1 <= np ? rd.probl[r1] : 0f0
+            txp5 = d.rrkill[r1]; txp7 = d.rdkill[r1]; txp10 = d.wk22[r1]
+            f1 = d.ffprob[r1,1]; f2 = d.ffprob[r1,2]
+            for j in 1:3; txp15[j] = d.oakl[j,r1]; end
+            for j in 1:iend, ip in 1:2; txp8[j,ip] = d.probi[r1,j,ip]; end
+            for k in 2:length(mem)
+                r = mem[k]
+                txp += w(r)
+                txp1 += d.fprob[r]; txp2 += d.probit[r]; txp3 += d.probiu[r]
+                r <= np && (txp4 += rd.probl[r])
+                txp5 += d.rrkill[r]; txp7 += d.rdkill[r]; txp10 += d.wk22[r]
+                f1 += d.ffprob[r,1]; f2 += d.ffprob[r,2]
+                for j in 1:3; txp15[j] += d.oakl[j,r]; end
+                for j in 1:iend, ip in 1:2; txp8[j,ip] += d.probi[r,j,ip]; end
+            end
+            xp = w(r1)
+            root1 = d.rootl[r1] * xp; root3 = xp * d.rroott[r1]
+            for j in 1:iend, ip in 1:2; prop1[j,ip] = d.propi[r1,j,ip] * d.probi[r1,j,ip]; end
+            for k in 2:length(mem)
+                r = mem[k]; xr = w(r)
+                root1 += d.rootl[r] * xr; root3 += d.rroott[r] * xr
+                for j in 1:iend, ip in 1:2; prop1[j,ip] += d.propi[r,j,ip] * d.probi[r,j,ip]; end
+            end
+            d.rootl[r1] = txp == 0f0 ? 0f0 : root1 / txp
+            d.fprob[r1] = txp1; d.probit[r1] = txp2; d.wk22[r1] = txp10
+            d.ffprob[r1,1] = f1; d.ffprob[r1,2] = f2
+            for j in 1:3; d.oakl[j,r1] = txp15[j]; end
+            d.rroott[r1] = txp == 0f0 ? 0f0 : root3 / txp
+            d.probiu[r1] = txp3
+            r1 <= np && (rd.probl[r1] = txp4)
+            d.rrkill[r1] = txp5; d.rdkill[r1] = txp7
+            for j in 1:iend, ip in 1:2
+                d.probi[r1,j,ip] = txp8[j,ip]
+                d.propi[r1,j,ip] = prop1[j,ip] / (txp8[j,ip] + 0.00001f0)
+            end
+        end
+    end
+    return
+end
+
+"""
+    rd_estb_sync!(s)
+
+ESTAB calls RDESTB for each record as it books it (estb/estab.f:1247/1336/1426, strp/estab.f:640): enter the records
+booked since the driver was last sized (rows d.n+1:ITRN, WK1=0 as estab.f sets) before a mid-ESTAB ESCPRS, so RDCMPR
+merges their disease state the way the oracle's COMMON holds it. jl otherwise applies RDESTB lazily at the next sizing.
+"""
+function rd_estb_sync!(s::StandState)
+    rd = s.root_disease
+    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && rd.driver !== nothing) || return
+    d = rd.driver::RDDriver
+    n = s.trees.n
+    d.n < n || return
+    @inbounds for i in (d.n + 1):min(n, length(rd.wk1)); rd.wk1[i] = 0f0; end
+    rd.driver = _rd_resize_driver!(rd, d, n, s)
+    return
+end
+
+"""
+    rd_truncate_driver!(s, n)
+
+After a COMPRS compaction to `n` records (comprs.f:1007 TREDEL): the driver now holds `n` live records, but — as in
+FVS, whose RD arrays are fixed-size COMMON — the rows past `n` keep what TREDEL left there (RDTDEL moves a survivor
+down and marks only WK22/RROOTT −1 at its old slot). A record ESTAB/ESUCKR later books into such a slot gets RDESTB's
+resets (FPROB/FFPROB(,2)/PROBI/PROBIU/WK22, rdestb.f) on top of the slot's stale ROOTL/RRKILL/RDKILL/OAKL/FFPROB(,1)
+— `_rd_resize_driver!` copies those stale rows and applies RDESTB past `d.n`. WK1 of a booked record is 0 (estab.f WK1=0).
+"""
+function rd_truncate_driver!(s::StandState, n::Int)
+    rd = s.root_disease
+    rd isa RootDiseaseState || return
+    @inbounds for i in (n + 1):length(rd.wk1); rd.wk1[i] = 0f0; end
+    rd.driver === nothing && return
+    d = rd.driver::RDDriver
+    d.n > n && (d.n = n)
+    return
+end
 
 # -----------------------------------------------------------------------------
 # RDTRIP (rd/rdtrip.f, called from prgnos/triple.f) — triple the RD per-record

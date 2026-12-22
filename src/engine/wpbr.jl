@@ -224,6 +224,7 @@ mutable struct WpbrState <: AbstractWpbrState
     tbrhmr::NTuple{2,Float32}                 # TBRHMR — cumulative BR historical mortality per BR species
     pitca::NTuple{2,Float32}                  # PITCA — proportion of host trees infected per BR species
     estb_time::Float32                        # estab.f TIME at this cycle's ESTAB call (:792 FLOKDT−KDTOLD) — BRESTB arg
+    brcmp::Bool                               # BRCMP — a COMPRS merged BR records (brcmpr.f:49); BRPR then runs BRCSTA
 end
 
 # NBRSP host-species count (parameter in BRCOM.F77).
@@ -276,6 +277,7 @@ function wpbr_defaults!(variant)
         false,                                   # setup_done
         (0f0, 0f0), (0f0, 0f0), (0f0, 0f0), (0f0, 0f0),  # thprob, tretn, tbrhmr, pitca
         0f0,                                     # estb_time
+        false,                                   # brcmp (brinit.f:80)
     )
 end
 
@@ -931,6 +933,129 @@ function wpbr_tdel!(s::StandState, iv::Int, ir::Int)
 end
 
 """
+    br_cmpr!(s, classes, wk2)
+
+BRCMPR (wpbr/brcmpr.f, comprs.f:677 — after RDCMPR, before FMCMPR and the base merge): each COMPRS class (members in
+the post-DO-210 IND order, survivor IREC1 = the lowest record) folded into IREC1 with PROB2 = WK5 = PROB+WK2 weights
+(`wk2` as for the merge). Member counts ITRCNT: UPMARK, BRHTBC, BRAGE = plain means; GI, RI, BRGD, ESTCAN, TSTARG =
+WK5-weighted means; BRPB summed; ITCAN = INT(Σ ITCAN·WK5 / ITRCNT) (sic: weighted sum over a count); ISTOTY = 5,
+ICRED = 0. Cankers: IREC1's first ILCAN slots, then each other member's 1..ILCAN, are binned by position among that
+tree's own live (ISTCAN ≠ −1) bole (OUT = 0, UP > 0) or branch (OUT > 0) cankers — TXP12/TXP13 (bole UP/GIRDL) and
+TXP14/TXP15 (branch UP/OUT) at that tree-local index, BOLCNT/BRACNT counting all of them; IREC1 gets
+BOLAVE = BOLCNT÷ITRCNT bole cankers (mean UP/GIRDL = slot sum / BOLCNT) then BRAAVE = BRACNT÷ITRCNT branch cankers,
+status 0, ILCAN = BOLAVE+BRAAVE, IBRSTAT = ILCAN > 0. Sets BRCMP so the cycle's BRPR re-runs BRCSTA (brpr.f:51-54).
+A slot jl has no BR record for (a non-host) enters with the BRINIT defaults (brinit.f:236-262).
+"""
+function br_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
+    w = s.wpbr
+    (w === nothing || !(w isa WpbrState) || !w.active) && return nothing      # BRATV (brcmpr.f:43)
+    w.brcmp = true
+    t = s.trees
+    blank = WpbrRec(); blank.upmark = 10000f0
+    rec(i) = (i <= length(w.slots) && w.slots[i] !== nothing) ? w.slots[i]::WpbrRec : blank
+    for mem0 in classes
+        length(mem0) < 2 && continue
+        mem = copy(mem0)
+        @inbounds for ii in 2:length(mem)                       # comprs.f DO 210: IND(I1) = the lowest record
+            mem[1] > mem[ii] && ((mem[1], mem[ii]) = (mem[ii], mem[1]))
+        end
+        all(i -> i > length(w.slots) || w.slots[i] === nothing, mem) && continue
+        r1i = mem[1]
+        txp12 = zeros(Float32, WPBR_MAXCAN); txp13 = zeros(Float32, WPBR_MAXCAN)
+        txp14 = zeros(Float32, WPBR_MAXCAN); txp15 = zeros(Float32, WPBR_MAXCAN)
+        bolcnt = 0; bracnt = 0; itrcnt = 0
+        txp = 0f0; t2 = 0f0; t3 = 0f0; t4 = 0f0; t5 = 0f0; t6 = 0f0; t7 = 0f0; t8 = 0f0; t9 = 0f0; t10 = 0f0; t16 = 0f0
+        @inbounds for (k, i) in enumerate(mem)
+            r = rec(i)
+            xp = t.tpa[i] + (wk2 ? t.mort_pa[i] : 0f0)
+            itrcnt += 1
+            if k == 1
+                txp = xp; t2 = r.upmark; t3 = r.brhtbc; t4 = r.gi * xp; t5 = r.ri * xp; t6 = r.brgd * xp
+                t7 = r.estcan * xp; t8 = r.tstarg * xp; t9 = r.brage; t10 = r.brpb; t16 = Float32(r.itcan) * xp
+            else
+                txp += xp; t2 += r.upmark; t3 += r.brhtbc; t4 += r.gi * xp; t5 += r.ri * xp; t6 += r.brgd * xp
+                t7 += r.estcan * xp; t8 += r.tstarg * xp; t9 += r.brage; t10 += r.brpb; t16 += Float32(r.itcan) * xp
+            end
+            i3 = 0; i4 = 0
+            nl = Int(r.ilcan)
+            # IREC1: DO 50 J=1,10 skipping J > ILCAN (brcmpr.f:76-102); the others: DO 80 J=1,ILCAN (:131-152)
+            for j in 1:min(nl, WPBR_MAXCAN)
+                up = r.dup[j]; out = r.dout[j]; gird = r.girdl[j]
+                if r.istcan[j] == -1
+                    continue
+                elseif out == 0f0 && up > 0f0
+                    bolcnt += 1; i3 += 1
+                    txp12[i3] = k == 1 ? up : txp12[i3] + up
+                    txp13[i3] = k == 1 ? gird : txp13[i3] + gird
+                elseif out > 0f0
+                    bracnt += 1; i4 += 1
+                    txp14[i4] = k == 1 ? up : txp14[i4] + up
+                    txp15[i4] = k == 1 ? out : txp15[i4] + out
+                end
+            end
+        end
+        _wpbr_slots!(w, r1i)
+        r1 = w.slots[r1i]
+        if r1 === nothing                                        # a non-host IREC1: FVS writes its (BRINIT) arrays
+            r1 = WpbrRec(); r1.upmark = 10000f0; r1.lexmlt = w.lexslot[r1i]; w.slots[r1i] = r1
+        end
+        ic = Float32(itrcnt)
+        r1.upmark = t2 / ic; r1.brhtbc = t3 / ic
+        r1.gi = t4 / txp; r1.ri = t5 / txp; r1.brgd = t6 / txp; r1.estcan = t7 / txp; r1.tstarg = t8 / txp
+        r1.brage = t9 / ic; r1.brpb = t10
+        r1.itcan = Int32(unsafe_trunc(Int, t16 / ic))
+        r1.istoty = Int32(5); r1.icred = Int32(0)
+        bolave = bolcnt ÷ itrcnt; braave = bracnt ÷ itrcnt
+        r1.ilcan = Int32(bolave + braave)
+        r1.ibrstat = Int32(r1.ilcan > 0 ? 1 : 0)
+        @inbounds for i in 1:bolave
+            r1.dup[i] = txp12[i] / Float32(bolcnt); r1.dout[i] = 0f0
+            r1.girdl[i] = txp13[i] / Float32(bolcnt); r1.istcan[i] = Int32(0)
+        end
+        @inbounds for i in 1:braave
+            j = bolave + i
+            r1.dup[j] = txp14[i] / Float32(bracnt); r1.dout[j] = txp15[i] / Float32(bracnt)
+            r1.girdl[j] = 0f0; r1.istcan[j] = Int32(0)
+        end
+    end
+    return nothing
+end
+
+# BRCSTA (brcsta.f) — canker statuses of every tree with cankers, run by BRPR after a COMPRS (BRCMP). The tree loop is
+# DO J=ISCT(1,1),ISCT(1,2) — the records of FVS species 1 (sic, not I3), once per BR host species: per tree,
+# UPMARK = ITRUNC/100·30.48 for a top-killed record, PHTST = min(HTPRPR·HT·30.48, HTMAX(1)), and each canker classified
+# exactly as BRCGRO does (`wpbr_canker_status` with BRDBH = DBH·2.54), LEXMLT = more than one excisable (3) canker.
+function _wpbr_brcsta!(s::StandState, w::WpbrState)
+    t = s.trees
+    t.n == 0 && return nothing
+    any(!=(0), w.brspm) || return nothing
+    prht = w.htmax[1]; exht = w.htmax[2]
+    for i in 1:t.n
+        Int(t.species[i]) == 1 || continue
+        (i <= length(w.slots) && w.slots[i] !== nothing) || continue
+        r = w.slots[i]::WpbrRec
+        nl = Int(r.ilcan); nl == 0 && continue
+        htbcr = r.brhtbc
+        t.trunc[i] > 0 && (r.upmark = _wf(_wf(Float32(t.trunc[i]) / 100f0) * 30.48f0))
+        phtst = _wf(_wf(w.htprpr * t.height[i]) * 30.48f0); phtst > prht && (phtst = prht)
+        brdbh = _wf(t.dbh[i] * 2.54f0)
+        excnct = 0; r.lexmlt = false
+        for l in 1:nl
+            st = wpbr_canker_status(r.dout[l], r.dup[l], r.girdl[l], brdbh;
+                                    exht = exht, htmin = w.htmin, exdmin = w.exdmin, girmax = w.girmax,
+                                    girmrt = w.girmrt, htbcr = htbcr, phtst = phtst,
+                                    outnld = w.outnld, outdst = w.outdst)
+            r.istcan[l] = Int32(st)
+            if st == 3
+                excnct += 1; r.lexmlt = excnct > 1
+            end
+        end
+        _wpbr_slots!(w, i); w.lexslot[i] = r.lexmlt
+    end
+    return nothing
+end
+
+"""
     wpbr_brestb!(s, i, time)
 
 BRESTB (brestb.f) — seed the BR state of a newly established record in slot `i` (estab.f:1265/1355/1445, called
@@ -1077,13 +1202,13 @@ end
 """
     wpbr_brpr!(s)
 
-FVS `BRPR` (fvs.f:408, every cycle after TREGRO/DISPLY): BRCSTA only after a COMPRESS (BRCMP — not reached
-here), BRTSTA tree statuses, BRSTAT stand statistics (BRSUM/BRCOUT/BRTOUT are report-only). Inert unless a
+FVS `BRPR` (fvs.f:408, every cycle after TREGRO/DISPLY): BRCSTA only after a COMPRESS (BRCMP, set by `br_cmpr!`), BRTSTA tree statuses, BRSTAT stand statistics (BRSUM/BRCOUT/BRTOUT are report-only). Inert unless a
 BRUST block is active and set up.
 """
 function wpbr_brpr!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active || !w.setup_done) && return nothing
+    w.brcmp && (_wpbr_brcsta!(s, w); w.brcmp = false)          # brpr.f:51-54: canker statuses after a COMPRS
     s.trees.n == 0 && return nothing
     _wpbr_brtsta!(s, w, Int(s.control.cycle) + 1)
     _wpbr_brstat!(s, w)
