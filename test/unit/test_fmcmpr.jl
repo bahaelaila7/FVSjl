@@ -14,7 +14,12 @@
 #   * ESCPRS (strp/escprs.f via esuckr.f:252-256, after FMMAIN): LS 21863944010661, whose fire-killed sprouters overflow
 #     MAXTRE twice in the SIMFIRE cycle — FMCMPR weights with FMMAIN's post-fire FMPROB;
 #   * EC with ITRN < 14 (COMPRESS to 10 records; NOTRIPLE + THINDBH): fmcfmd.f's QMD loop reads FMPROB(14)/DBH(14) past
-#     ITRN — the slot's leftovers (FMSDIT's FMPROB, TREDEL's swapped DBH), not 0.
+#     ITRN — the slot's leftovers (FMSDIT's FMPROB, TREDEL's swapped DBH), not 0;
+#   * <v>_fire1_only (SN, IE): a SIMFIRE in the first cycle, no COMPRESS. SN: fmburn.f:588-589's post-fire FMCBA(IYR,0)
+#     re-enters sn/fmcba.f:254's first-year dead-fuel load, so the 1972 fire consumes a doubled load (every post-fire
+#     down-wood pool was half the live one). IE: the first FMCBA's load is split by the species BA of FMMAIN's list
+#     (post-TRIPLE/REGENT), the SMALL/LARGE FMCFMD weighs read after it (167 cells off by ULPs from CRBURN). The cross-variant
+#     sweep of the second is test/unit/test_fire1.jl.
 # Instrumented oracle builds confirmed each path (FMCMPR entered with LFMON=T in cycles 2/3 and twice in the ESCPRS cycle;
 # fmcfmd.f QMD with ITRN 5-11 and FMPROB(14) > 0). Goldens: test/harness/fmcmpr/make_cases.jl (PROVENANCE.toml),
 # every .sum field and every DBS cell, no tolerance.

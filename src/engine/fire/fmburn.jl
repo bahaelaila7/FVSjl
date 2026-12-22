@@ -96,7 +96,13 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                  flameadj::Bool = false)::FireResult
     fs = s.fire
     (fs === nothing || !fs.active) && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
+    loaded = fs.fuels_init
     fmcba!(s)                                            # fuel pools, cover, percent cover
+    # A fire in the first FFE cycle: this is FMMAIN's first FMCBA (fmmain.f:80), whose one-time dead-fuel load splits STFUEL
+    # by the species BA of FMMAIN's list (post-TRIPLE, REGENT's small-tree DBH — not the cycle-start list), and FMTRET's
+    # SMALL/LARGE (fmtret.f:372-389, fmmain.f:84) that FMCFMD reads are taken after it. MEASURED FVSie_up 4769882010690
+    # SIMFIRE 2004: CWD(1,1,2,2) 3F656669 live vs 3F656546 from a cycle-start load ⇒ SMALL/LARGE 1 ULP ⇒ FWT(2) ⇒ CRBURN.
+    loaded || (fs.fire_smlg = _small_large_fuel(fs))
     t = s.trees; coef = s.coef
     # MOISTURE keyword (fmburn.f:367): a fire in the cycle a MOISTURE activity is scheduled for uses the
     # user's explicit fuel moistures (FMOIS=0 path) instead of the FMMOIS dryness-model table.
