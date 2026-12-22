@@ -22,4 +22,5 @@ function live_sum_tl_check(fx::String, k::String, variant)
     finally
         DBInterface.close!(db)
     end
+    return dir                                           # the run directory (FVSOut.db) for callers checking more tables
 end
