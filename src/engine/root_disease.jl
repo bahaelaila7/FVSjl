@@ -3325,7 +3325,13 @@ function rd_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool)
     # rd.wk1 mirrors the base WK1 (dgdriv.f DO 5), which COMPRS itself merges for every multi-member class with TXP≠0:
     # WK1(IREC1) = Σ WK1·WK5 / TXP, IREC1 first (comprs.f:841/900/957). RDPR's Live_Merch_CuFt reads it.
     if !isempty(rd.wk1)
-        tw = s.trees; nw = length(rd.wk1)
+        tw = s.trees
+        # Records booked since the cycle-start snapshot are this cycle's sprouts/regeneration, whose WK1 FVS zeroes at
+        # birth (esuckr.f:318, estab.f:650); ESCPRS merges them like any member (MEASURED FVStt_up ttfs RRTYPE 3 +
+        # SIMFIRE 2002: the cycle-1 sprout ESCPRS classes holding a sprout kept their IREC1 WK1 ⇒ 2012 Live_Merch_CuFt
+        # 29.32 jl vs 28.37 live).
+        length(rd.wk1) < tw.n && append!(rd.wk1, zeros(Float32, tw.n - length(rd.wk1)))
+        nw = length(rd.wk1)
         for mem_in in classes
             length(mem_in) == 1 && continue
             mem = copy(mem_in)
