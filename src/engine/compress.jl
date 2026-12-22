@@ -649,7 +649,7 @@ function apply_compress!(s::StandState)::Bool
     (nclas < 1 || nclas >= s.trees.n) && return false
     fired = compress!(s, nclas, pn1)
     if fired
-        compute_density!(s)                            # density changed after the merge
+        # (the caller, grow_cycle!, re-DENSEs: comcup.f:139)
         s.control.no_tripling = true                   # COMCUP sets NOTRIP=.TRUE. (comcup.f:126) — but LTRIP for
                                                        # THIS cycle was already latched (grincr.f:74 precedes the
                                                        # :391 COMCUP), so tripling still fires THIS cycle; NOTRIP

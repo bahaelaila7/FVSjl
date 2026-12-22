@@ -59,12 +59,16 @@ const CASES = Dict(
     "escprs/ls" => ["sprout_fire2" => (String[], [sf(2)]),
                     "sprout_fire2_cmp3" => ([cmp(3, 1500)], [sf(2)])],
     "sn" => ["cmp2_fire2" => ([cmp(2, 20)], [sf(2)]),
+             # COMCUP order: the records a cycle-2 fire killed outright reach cycle 3 with PROB 0 and are TREDELed at CUTS
+             # entry (cuts.f:255-275) before COMCUP's COMPRS (comcup.f:118) classifies the list (IE: 846 → 819 records)
+             "fire2_cmp3" => ([cmp(3, 25)], [sf(2)]),
              "cmp3_fire3" => ([cmp(3, 25)], [sf(3)]),
              "cmp3_fire4" => ([cmp(3, 25)], [sf(4)])],
     "ls" => ["cmp2_fire2" => ([cmp(2, 30)], [sf(2)]),
              "cmp3_fire3" => ([cmp(3, 40)], [sf(3)]),
              "cmp3_fire4" => ([cmp(3, 40)], [sf(4)])],
     "ie" => ["cmp2_fire2" => ([cmp(2, 30)], [sf(2)]),
+             "fire2_cmp3" => ([cmp(3, 40)], [sf(2)]),
              "cmp3_fire3" => ([cmp(3, 40)], [sf(3)]),
              "cmp3_fire4" => ([cmp(3, 40)], [sf(4)])],
     "ec" => ["cmp2_fire2" => ([cmp(2, 30)], [sf(2)]),
@@ -86,7 +90,7 @@ const CASES = Dict(
              "synth_thin2_fire3" => (["NOTRIPLE", thindbh(2, 0, 9)], [sf(3)])],
 )
 
-function casekey(v, name, main, fmin)
+function casekey(v, name, main, fmin, toggles = TOGGLES)
     stand, ncyc = haskey(CASE_SRC, v) ? (CASE_SRC[v][2], CASE_SRC[v][4]) :
                   (get(CASE_STAND, "$(basename(v))_$(name)", STAND[v]), 6)
     L = String["STDIDENT", stand, "DATABASE", "DSNout", "out.db", "DSNin", "stands.db", "StandSQL",
@@ -94,8 +98,8 @@ function casekey(v, name, main, fmin)
                "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "END",
                kw("NUMCYCLE", "$(ncyc).0")]
     append!(L, main)
-    push!(L, "FMIn"); append!(L, fmin); append!(L, REPORTS); push!(L, "End")
-    push!(L, "DATABASE"); append!(L, TOGGLES); push!(L, "END")
+    fmin === nothing || (push!(L, "FMIn"); append!(L, fmin); append!(L, REPORTS); push!(L, "End"))
+    push!(L, "DATABASE"); append!(L, toggles); push!(L, "END")
     append!(L, ["ECHOSUM", "PROCESS", "STOP"])
     join(L, "\n") * "\n"
 end
@@ -110,11 +114,11 @@ function main()
         chmod(joinpath(dir, "stands.db"), 0o644)
         v == "ec" && add_synth!(joinpath(dir, "stands.db"))
         ov = basename(v)
-        for (name, (mainc, fmin)) in CASES[v]
+        for (name, spec) in CASES[v]
             stem = "$(ov)_$(name)"
             only !== nothing && !(stem in only) && continue
             work = mktempdir()
-            write(joinpath(work, stem * ".key"), casekey(v, name, mainc, fmin))
+            write(joinpath(work, stem * ".key"), casekey(v, name, spec...))
             cp(joinpath(dir, "stands.db"), joinpath(work, "stands.db"))
             run(pipeline(Cmd(`sh -c "ulimit -c 0; exec $(ORACLE[ov]) --keywordfile=$(stem).key"`; dir = work,
                              ignorestatus = true), stdout = devnull, stderr = devnull))
