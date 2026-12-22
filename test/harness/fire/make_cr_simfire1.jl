@@ -19,16 +19,19 @@ const ROOT = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "cr_simfire1"))
 const ORACLE = "/workspace/.fvsup/oracles/FVScr_up"
 const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 const STANDS = ("86134784010661", "77916881020004", "965570860290487", "11683209010690")
+# A crafted stand: 77916881020004 (its inventory snag breaks 34 → 23 ft, under USHT) + one 2.1-in, 12.5-ft live
+# ponderosa (TREE_ID 900) in the understory, so the fuel-model BL ≈ BD.
+const M5_STAND = "77916881020004M5"
 
 kw(name, vals...) = rpad(name, 10) * join([lpad(string(v), 10) for v in vals])
 
-function block(stand; ncyc = "3.0", notrees = false)
+function block(stand; ncyc = "3.0", notrees = false, wind = "10.00")
     join(["STDIDENT", stand, "DATABASE", "DSNin", "stands.db", "StandSQL",
           "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "TreeSQL",
           notrees ? "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = 'none'" :
                     "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL",
           "DSNOut", "FVSOut.db", "SUMMARY", "BURNREDB", "MORTREDB", "POTFIRDB", "FUELSOUT", "END",
-          kw("NUMCYCLE", ncyc), "FMIn", kw("SIMFIRE", "1.0", "10.00", "1", "50.0"), "End",
+          kw("NUMCYCLE", ncyc), "FMIn", kw("SIMFIRE", "1.0", wind, "1", "50.0"), "End",
           "ECHOSUM", "PROCESS"], "\n")
 end
 key(stands...) = join([block(s) for s in stands], "\n") * "\nSTOP\n"
@@ -43,6 +46,10 @@ const CASES = Dict(
     "nonbh"     => key("11683209010690"),
     "latch"     => key("86134784010661", "11683209010690"),
     "latch_empty" => key_empty_first("86134784010661", "11683209010690"),
+    # 40-mph SIMFIRE ⇒ midflame FWIND 9.52 > 7 ⇒ the PPCT Y = 100·BD/(BD+BL) ≤ 50 test (vut/fmcfmd.f:604-618) picks model
+    # 5 vs 6. BL 0.2128 (the added 2.1"/12.5' PP) sits between BD on the top-killed snag (0.2021, FMSVOL to HTIH 23 ft)
+    # and the whole death-form bole (0.2204): FVS takes model 5.
+    "bd_magnitude" => join([block(M5_STAND; ncyc = "2.0", wind = "40.00")], "\n") * "\nSTOP\n",
 )
 
 function build_stands_db(out)
@@ -54,6 +61,19 @@ function build_stands_db(out)
         DBInterface.execute(db, "CREATE TABLE main.$t AS SELECT * FROM m.$t WHERE STAND_CN IN ($inl)")
     end
     DBInterface.execute(db, "DETACH DATABASE m")
+    cols(t) = [String(r.name) for r in DBInterface.execute(db, "PRAGMA table_info($t)")]
+    sc = join(("\"$c\"" for c in cols("FVS_STANDINIT_COND") if c != "STAND_CN"), ",")
+    DBInterface.execute(db, "INSERT INTO FVS_STANDINIT_COND (STAND_CN,$sc) SELECT '$M5_STAND',$sc FROM FVS_STANDINIT_COND " *
+                            "WHERE STAND_CN = '77916881020004'")
+    tc = join(("\"$c\"" for c in cols("FVS_TREEINIT_COND") if c != "STAND_CN"), ",")
+    DBInterface.execute(db, "INSERT INTO FVS_TREEINIT_COND (STAND_CN,$tc) SELECT '$M5_STAND',$tc FROM FVS_TREEINIT_COND " *
+                            "WHERE STAND_CN = '77916881020004'")
+    one = DBInterface.execute(db, "SELECT rowid FROM FVS_TREEINIT_COND WHERE STAND_CN = '$M5_STAND' AND HISTORY = 1 " *
+                                  "ORDER BY rowid LIMIT 1") |> first
+    DBInterface.execute(db, "INSERT INTO FVS_TREEINIT_COND (STAND_CN,$tc) SELECT STAND_CN,$tc FROM FVS_TREEINIT_COND " *
+                            "WHERE rowid = $(one.rowid)")
+    DBInterface.execute(db, "UPDATE FVS_TREEINIT_COND SET TREE_ID = 900, TREE_CN = 'm5', DIAMETER = 2.1, HT = 12.5, " *
+                            "CRRATIO = 50 WHERE rowid = last_insert_rowid()")
     close(db)
 end
 
