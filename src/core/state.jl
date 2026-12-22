@@ -704,6 +704,9 @@ mutable struct PlotData
     # scheduled as activities 2521/2553 by ffe_schedule_db_fuels! (dbsstandin.f:1069-1075).
     ffe_fuel_hard::Vector{Float32}
     ffe_fuel_soft::Vector{Float32}
+    # PHOTO_REF/PHOTO_CODE (dbsstandin.f:1008-1065): FOTODATA = (reference, FMPHOTOCODE index) when both are valid, to be
+    # OPNEW'd as a FUELFOTO (2548, 2 parms) ahead of the FUEL_* activities; EMPTY = none / already scheduled.
+    ffe_fuel_photo::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
     # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
     # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
@@ -732,7 +735,7 @@ function PlotData()
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,
         zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
-        Float32[], Float32[],
+        Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
         Bool[],                         # point_nonstk (treeinput.jl ingest)

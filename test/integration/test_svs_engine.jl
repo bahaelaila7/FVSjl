@@ -16,6 +16,7 @@
 # directory, as the oracle was (KWDFIL).
 using Test
 using FVSjl
+include(joinpath(@__DIR__, "..", "harness", "cuts", "compute_rows.jl"))
 
 const SVS_ENGINE_ROOT = joinpath(@__DIR__, "..", "fixtures", "svs_engine")
 const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandEmpire())
@@ -46,6 +47,10 @@ _svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?
                 for g in gold
                     out = at(g[1:end-7])
                     @test isfile(out) && read(out, String) == read(joinpath(dir, g), String)
+                end
+                for g in sort(filter(x -> startswith(x, "$c.live.FVS_") && endswith(x, ".tsv"), readdir(dir)))
+                    tb = g[length("$c.live.")+1:end-4]           # the oracle FVSOut.db rows of that table
+                    @test db_rows(joinpath(work, "FVSOut.db"), tb) == filter(!isempty, split(read(joinpath(dir, g), String), '\n'))
                 end
                 rm(work; recursive = true, force = true)
             end

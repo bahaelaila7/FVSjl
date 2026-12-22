@@ -14,6 +14,7 @@
 # (`kwdir`: SVOUT/SVGRND then put the pictures in it, svout.f:195-214 — their goldens are stored flat, the test looks
 # for them in <case>/).
 using SHA, Dates, SQLite, DBInterface
+include(joinpath(@__DIR__, "..", "cuts", "compute_rows.jl"))
 
 const ROOT = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "svs_engine"))
 const TIERED = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "tiered"))
@@ -88,10 +89,13 @@ function multi_cases(v)
         # stand 1 without SVS: its FMCONS still sets TCWD and its TREDELs still leave ITRE/DBH for stand 2
         "ms_nosvs"  => (nothing, 3, "", fire(y + 10), (more = [b3],)),
         # PHOTO_REF/PHOTO_CODE (dbsstandin.f:1008-1065 → FUELFOTO 2548): stand 1 "2-mf4" (FMPHOTOCODE leaves "2mF4",
-        # no match ⇒ ignored), stand 2 " 9a" ⇒ reference 1 photo 8; FMCBA's photo fuels show in the SVCWD pieces
-        "photo"     => (nothing, 2, kw("SVS", "1.0", "0.0"), [kw("FMIN"), "END"],
-                        (more = [("3021216010690", 2, kw("SVS", "1.0", "0.0"), [kw("FMIN"), "END"])],
-                         db = ("photo.db", [("196396140020004", "7.0", "2-mf4"), ("3021216010690", "1", " 9a")]))),
+        # no match ⇒ ignored), stand 2 " 9a" ⇒ reference 1 photo 8; FMCBA's photo fuels show in the SVCWD pieces and in
+        # FVS_Fuels — FUELSOUT alone in its DATABASE block (no DSNOUT) writes to DBSINIT's default FVSOut.db
+        "photo"     => (nothing, 2, kw("SVS", "1.0", "0.0"), [kw("FMIN"), "END", "DATABASE", "FUELSOUT", "END"],
+                        (more = [("3021216010690", 2, kw("SVS", "1.0", "0.0"),
+                                  [kw("FMIN"), "END", "DATABASE", "FUELSOUT", "END"])],
+                         db = ("photo.db", [("196396140020004", "7.0", "2-mf4"), ("3021216010690", "1", " 9a")]),
+                         tables = ["FVS_Fuels"])),
         # a PILEBURN's FMCONS (fmtret.f:122, ICALL 0) sets TCWD over the unpiled then the piled pool (fmcons.f:268-287) —
         # the next fire's #PRE_FIRE_LOAD — and marks a disturbance (TALLY + BurnPrep, fmcons.f:247-258); the fire in the
         # last cycle leaves FMEFF's FMPROB for the "End of projection" SVCWD (no FMSDIT after it).
@@ -166,6 +170,9 @@ function main(args)
                 cp(joinpath(d, f), joinpath(dir, f * ".oracle"); force = true)
             end
             cp(joinpath(work, "$c.sum"), joinpath(dir, "$c.live.sum"); force = true)
+            for tb in get(opt, :tables, ())                # oracle FVSOut.db table rows (compute_rows.jl rendering)
+                write(joinpath(dir, "$c.live.$tb.tsv"), join(db_rows(joinpath(work, "FVSOut.db"), tb), "\n") * "\n")
+            end
             write(joinpath(dir, "$c.key"), key)
             rm(work; recursive = true)
             println("$v/$c done")
@@ -173,7 +180,7 @@ function main(args)
         push!(prov, "[$v]\noracle = \"$(ORACLE[v])\"\nsha256 = \"$(bytes2hex(open(sha256, ORACLE[v])))\"\n" *
                     "date = \"$(Dates.today())\"\n")
     end
-    write(joinpath(ROOT, "PROVENANCE.toml"), join(prov, "\n"))
+    only === nothing && write(joinpath(ROOT, "PROVENANCE.toml"), join(prov, "\n"))   # a partial (--only) run keeps it
 end
 
 main(ARGS)
