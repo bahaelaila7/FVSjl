@@ -991,12 +991,14 @@ mutable struct Scratch
     # NE /TWIGCOM/ EBAU(50): the BAL-by-DBH-class array BADIST fills inside DGF (ne/dgf.f:109, its only caller) and
     # that BALMOD reads until the next DGF — so the end-of-cycle REGENT(LESTB) sees THIS cycle's DGF basis.
     ne_ebau::Vector{Float32}
+    # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
+    wk_op_pass::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
                     zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40),
-                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50))
+                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt))
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.

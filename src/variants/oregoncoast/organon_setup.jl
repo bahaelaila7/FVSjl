@@ -570,7 +570,7 @@ function oc_organon_prepare!(s::StandState)
     length(c.op_iorg) == n || resize!(c.op_iorg, n)
     length(c.op_cr2) == n || resize!(c.op_cr2, n)
     fill!(c.op_cr2, 0f0)
-    if nbig6 == 0
+    if nbig6 == 0 || !s.control.lorganon   # ORGOFF: oc/cratet.f:146 GO TO 261 (no PREPARE, IORG 0, ACALIB 1)
         fill!(c.op_iorg, Int32(0))       # cratet.f:216-218 zeroes IORG when ORGANON is skipped
         return nothing
     end

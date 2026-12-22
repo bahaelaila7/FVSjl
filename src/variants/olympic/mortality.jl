@@ -29,8 +29,8 @@
 #
 # The IMODTY==3 (SMC) DF override (morts.f:380-387) is UNREACHABLE on the RIP path: it fires only for
 # ISPC==16 (DF), which is big-6, so ORGANON always runs for a DF stand ⇒ the MORTEXP path, not here.
-# The op/morts.f SDIMAX-cap over-density iterative pass (morts.f:508-547, WKI·=PASS while SDIA≥SDIMAX
-# or BAA>550) and CLMORTS (climate mort) are omitted (PASS=1); both are inert for a below-SDImax stand
+# The op/morts.f SDIMAX-cap over-density iterative pass (morts.f:508-556) is _op_sdi_pass! (ported 2026-12-23).
+# (Historical note:) both were inert for a below-SDImax stand
 # with no CLIMATE block — PROVEN inert by the bit-exact A/B (if either fired in the oracle, TPA/SDI would
 # diverge; the stand peaks at SDI 519 < SDIMAX and BA 313 < 550, so PASS stays 1). A/B vs FVSop_clean on
 # opnb6 (S248112 all-WF/LP/PP/SP, DGSD=0 deterministic, NUMCYCLE=10) is BIT-EXACT on TPA (536→344), BA,
@@ -196,6 +196,48 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
     return killed
 end
 
+# op/morts.f:508-556 — the over-density PASS loop after the per-tree rates (labels 59/60/55/70). While the residual
+# stand (PROB−WK2·PASS) has SDIA ≥ SDIMAX or BAA ≥ 550 (and PASS ≤ 100), it retries with every record's kill × PASS;
+# the last pass's WKII becomes WK2. Quirk kept: the first pass starts with TA = the first loop's leftover TA (`:313`
+# resets it per species; `GOTO 59` skips the `:529-531` reset), i.e. Σ(PROB−WKI) over the highest-index species'
+# PROB>0 records in IND1 order. G1/CIOBDS1 come from the :254-269 pre-loop (G=DG/BRATIO(ISP(I),D,HT)).
+function _op_sdi_pass!(killed::AbstractVector{Float32}, s::StandState, n::Int, sdimax::Float32)
+    t = s.trees; c = s.control
+    zeide = c.zeide_sdi; dmin = zeide ? c.dbh_zeide : c.dbh_stage
+    ta = 0f0; lastsp = 0
+    @inbounds for i in 1:n; t.tpa[i] > 0f0 && (lastsp = max(lastsp, Int(t.species[i]))); end
+    if lastsp > 0
+        @inbounds for i in _ind1_order(s)
+            (Int(t.species[i]) == lastsp && t.tpa[i] > 0f0) && (ta += t.tpa[i] - killed[i])
+        end
+    end
+    wkii = s.scratch.wk_op_pass; length(wkii) < n && resize!(wkii, n)
+    pass = 1
+    while true
+        sd2sqa = 0f0; sumdr10a = 0f0
+        @inbounds for i in 1:n
+            p = t.tpa[i]; wki = killed[i] * Float32(pass)
+            wki > p && (wki = p)
+            wkii[i] = wki
+            d = t.dbh[i]
+            d < dmin && continue
+            g = d > 0f0 ? t.diam_growth[i] / op_bratio(Int(t.species[i]), d) : 0f0
+            sd2sqa += (p - wki) * (d * d + (2f0 * d * g + g * g))
+            zeide && (sumdr10a += (p - wki) * fpow(d + g, 1.605f0))
+            ta += p - wki
+        end
+        dq10a = sqrt(sd2sqa / ta)
+        baa = 0.005454154f0 * dq10a * dq10a * ta
+        zeide && (dq10a = fpow(sumdr10a / ta, 1f0 / 1.605f0))
+        sdia = ta * fpow(dq10a / 10f0, 1.605f0)
+        ((sdia < sdimax && baa < 550f0) || pass > 100) && break
+        pass += 1; ta = 0f0
+    end
+    pass > 1 && @inbounds(for i in 1:n; killed[i] = wkii[i]; end)
+    @inbounds for i in 1:n; killed[i] > t.tpa[i] && (killed[i] = t.tpa[i]); end
+    return killed
+end
+
 function mortality!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, book_snags::Bool = true)
     t, c = s.trees, s.calib
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
@@ -217,6 +259,8 @@ function mortality!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, book_snags:
         # No valid ORGANON tree (SMORMT=0): the FVS-native RIP mortality (op/morts.f:302-506).
         _op_rip_mortality!(killed, s, n, fint)
     end
+    # Both paths reach label 59 (the ORGANON branch via `GO TO 39`): the over-density PASS loop.
+    _op_sdi_pass!(killed, s, n, clim_sdical_xmax(s, stand_sdimax(s), fint))
     # FIXMORT (morts.f:582-857) applies after both paths; inert without a FIXMORT keyword.
     @label morts45
     # Climate-FVS mortality (op/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before

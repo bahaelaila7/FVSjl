@@ -3695,8 +3695,7 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             read_raw_line!(kr)
             error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
-            c.lorganon = false
-            error("ORGANON ORGOFF (FVS-native growth/mortality for the ORGANON species) is not yet ported in FVSjl")
+            c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
         # OSUCFVOL / OSUBFVOL (orin.f:500/600) set the OSU volume merchandising limits, read only by orgvol.f when
         # LORGVOLS — inert without ORGVOLS.
