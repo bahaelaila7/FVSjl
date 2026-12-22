@@ -147,17 +147,29 @@ end
         @test s.svs === nothing
     end
     # COMPRESS in cycle 1 (to 3 classes, on the inventory records): the merged survivors take a random member's ISP, so
-    # SVOUT prints a WL on an object placed as GF (tree 6, svout.f:415). That cycle's mortality snag FALLS while aging in
-    # the oracle (class 94, FALLDIR 185); jl's SVSNAGE port is standing-only (svsnage_standing!), so the snag line — and every
-    # later picture, whose SVRANN stream the fall direction draw shifts — is outside this check: the 2000 live-tree lines are.
+    # SVOUT prints a WL on an object placed as GF (tree 6, svout.f:415). That cycle's mortality snag (GF, 1999) FALLS while
+    # aging to the 2000 picture (SVSNAGE's fall pass: X 0.0533 < FALRATE 0.0593, then FALLDIR 185 → class 94, IPS 0, the
+    # diameter 0.1"/yr smaller), after SVESTB(1)'s START draw of the 1990 cycle (TOADD = PPP − IPLCNT > 0 post-COMPRESS);
+    # the 2010 picture's cycle-2 LP snag falls too (FALLDIR 221) and the 1999 GF keeps shrinking. Goldens: live FVSkt_up
+    # (same binary as above), 2026-12-22 — every file byte-identical.
     k = "kt2c_cmp3c1"
     s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
     FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
     stem = joinpath(out, k)
     FVSjl.svs_project!(stem, s; fint = 10f0)
-    @test read(stem * "_001.svs", String) == read(joinpath(_SVSMC_DIR, k * "_001.svs.oracle"), String)
-    live(path) = filter(l -> !startswith(l, "#") && !startswith(l, ";") && split(l)[3] == "0", readlines(path))
-    gl = live(stem * "_002.svs"); ol = live(joinpath(_SVSMC_DIR, k * "_002.svs.oracle"))
-    @test length(ol) == 7 && gl == ol
-    @test any(l -> startswith(l, "WL                 6"), gl)
+    for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
+        @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+    end
+    @test any(l -> startswith(l, "WL                 6"), readlines(stem * "_002.svs"))
+    @test any(l -> occursin(r"^GF\s+1 94 0 0 .* 185 0", l), readlines(stem * "_002.svs"))
+    # The same stand to NUMCYCLE 5: the fallen GF/LP shrink 0.1"/yr (length scaled to the diameter, crown fading 0.9/yr)
+    # in every later picture, and the 2019 WL snag stands red in 2020 then falls by 2030 (FALLDIR 242).
+    k = "kt5c_cmp3c1"
+    s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+    FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+    stem = joinpath(out, k)
+    @test length(FVSjl.svs_project!(stem, s; fint = 10f0)) == 6
+    for f in ("_001.svs", "_002.svs", "_003.svs", "_004.svs", "_005.svs", "_006.svs", "_index.svs")
+        @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+    end
 end

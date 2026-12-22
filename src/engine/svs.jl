@@ -186,6 +186,45 @@ function svs_place_objects(s::StandState)::Vector{SVSObj}
 end
 
 """
+    svs_svestb1!(objs, s, icyc)
+
+SVESTB(1) (base/svestb.f, gradd.f:235 — every cycle, after UPDATE's PROB−WK2 and ESNUTR): objects for the records
+established THIS cycle (ITARGN = ICYC − IESCYC = 0, IESCYC from IDTREE = IDCMP1+ICYC·10000+n, svestb.f:126-134; a COMPRS
+record's IDCMP2+year id and an inventory id are never new, ITARGN −1 / ≠ 0). Every other record keeps NTOADD = FRACAD = 0,
+yet each subplot whose PROB total PPP exceeds its live-object count IPLCNT (TOADD = PPP − IPLCNT − NTA > 0,
+svestb.f:224-226) still draws the systematic-sampling START from SVRANN (svestb.f:229) — with every RMVSUM 0 it selects
+nobody, but the draw moves the SVS stream (MEASURED FVSkt_up kt2c_cmp3c1: the post-COMPRESS 1990 cycle draws 0.2479 here,
+between SVRMOV's and the 2000 SVSNAGE fall draw). The input-dead-record branch (IREC2 < MAXTP1, svestb.f:470-720) and the
+placement of new-record objects are not ported (the SVS driver runs no ESTAB): a new record that would get objects errors.
+"""
+function svs_svestb1!(objs::Vector{SVSObj}, s::StandState, icyc::Integer)
+    t = s.trees; n = t.n
+    n == 0 && return nothing
+    nplt = maximum(Int(t.plot_id[i]) for i in 1:n)
+    ppp = zeros(Float32, nplt); iplcnt = zeros(Int, nplt); nobts = zeros(Int, n)
+    @inbounds for i in 1:n; ppp[t.plot_id[i]] = t.tpa[i] + ppp[t.plot_id[i]]; end      # svestb.f:91-98
+    for o in objs                                                                       # svestb.f:104-118
+        (o.iobjtp == 1 && o.is2f > 0) || continue
+        iplcnt[t.plot_id[o.is2f]] += 1; nobts[o.is2f] += 1
+    end
+    @inbounds for i in 1:n                                                              # svestb.f:121-160
+        id = Int(t.tree_id[i])
+        id < 20000000 || continue                                                       # IDCMP2: ITARGN stays −1
+        iescyc = id - 10000000                                                          # IDCMP1
+        iescyc = (iescyc - rem(iescyc, 10000)) ÷ 10000
+        (icyc - iescyc == 0 && nobts[i] < t.tpa[i]) &&
+            error("svs_svestb1!: record $i established in cycle $icyc needs SVESTB object placement (not ported)")
+    end
+    for iplt in 1:nplt                                                                  # svestb.f:186-246
+        any(i -> t.plot_id[i] == iplt, 1:n) || continue                                 # N = 0 ⇒ GOTO 20
+        toadd = ppp[iplt] - Float32(iplcnt[iplt]) - 0f0                                 # NTA = 0 (no NTOADD)
+        toadd <= 0f0 && continue
+        svrann!(s.rng)                                                                  # START = XINT·X, XINT = 0
+    end
+    return nothing
+end
+
+"""
     svs_svtrip!(objs, nlive)
 
 SVTRIP (svtrip.f): update the object→record pointers for record tripling. FVS TRIPLE splits every
@@ -343,7 +382,7 @@ inventory (ISVINV assert) — the multi-subplot lottery is a later chunk.
 """
 function svs_mortality_snags!(objs::Vector{SVSObj}, s::StandState,
                               snap::NamedTuple, iyoftd::Integer,
-                              ndead::Base.RefValue{Int})::Int
+                              ndead::Base.RefValue{Int}; icuryear::Integer = iyoftd)::Int
     t = s.trees
     N = t.n
     nlp = snap.nlive_pre
@@ -492,10 +531,24 @@ function svs_mortality_snags!(objs::Vector{SVSObj}, s::StandState,
                      Int(iyoftd),        # IYRCOD = IY(ITCYC+1)-1
                      1,                  # ISTATUS = 1 (green; ages to 2=red next SVSNAGE year)
                      -1f0,               # FALLDIR = -1 (standing)
-                     Int(isi))           # OIDTRE (source record; unused for standing display)
+                     Int(t.tree_id[isi]))  # OIDTRE = IDTREE (svsnad.f:198)
         o.iobjtp = 2
         o.snag   = sn
         o.is2f   = idead                                        # displayed tree# = IDEAD (svsnad.f:296)
+    end
+    # svsnad.f:762-796 (ICYC>0): the records dead at/after this cycle's start year get SPROBS(·,1) = their cohort size
+    # (same OIDTRE and IYRCOD) and SPROBS(·,3) = 1; every record's SPROBS(·,2) = the cohort's standing count.
+    snags = SVSSnag[o.snag for o in objs if o.iobjtp == 2]
+    for sn in snags
+        sn.iyrcod >= icuryear || continue
+        xprob = 0f0
+        for o in snags; (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod) && (xprob += 1f0); end
+        sn.sprob1 = xprob; sn.sprob3 = 1f0
+    end
+    for sn in snags
+        xprob = 0f0
+        for o in snags; (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod && o.falldir == -1f0) && (xprob += 1f0); end
+        sn.sprob2 = xprob
     end
     return ns
 end
@@ -520,11 +573,12 @@ function svs_picture(objs::Vector{SVSObj}, s::StandState; year::Integer,
     print(io, "#UNITS ENGLISH\n")
     print(io, ";                  trcl  stus             fang\n")
     print(io, ";species        tr#  |crcl|   dbh   ht lang |edia crd  cr    crd  cr    crd  cr    crd  cr ex mk  xloc    yloc  z\n")
+    snags = SVSSnag[o.snag for o in objs if o.iobjtp == 2]   # the dead list (SVDEAD) SVSNAGE's cohort recount reads
     for o in objs
         o.iobjtp == 0 && continue         # removed object (svout.f:391 I=IS2F; IF I.GT.0)
-        if o.iobjtp == 2                   # standing snag (SVOUT IOBJTP=2 branch)
+        if o.iobjtp == 2                   # snag (SVOUT IOBJTP=2 branch)
             svs_write_snag!(io, o.snag::SVSSnag, s, o.is2f, o.x, o.y;
-                            iyear = year, ilyear = ilyear, xmod = 1f0)
+                            iyear = year, ilyear = ilyear, xmod = 1f0, snags = snags) || (o.iobjtp = 0)
             continue
         end
         o.is2f == 0 && continue           # svout.f:391 I=IS2F(ISVOBJ); IF (I.GT.0)
@@ -635,7 +689,7 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
     picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
     open(picfile, "w") do io; write(io, svs_picture(objs, s; year = invyear,
                                                      msg = "Inventory conditions", ilyear = ilyear)); end
-    push!(pics, picfile)
+    push!(pics, picfile); _svs_compact_dead!(objs, ndead)       # SVOUT's dead-list clean-up
     push!(index, (invyear, "Inventory conditions", basename(picfile)))
 
     # --- projection loop (mirrors fvs.f: for ICYC=1..NUMCYCLE) ---
@@ -647,11 +701,12 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
             picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
             open(picfile, "w") do io; write(io, svs_picture(objs, s; year = byear,
                                                              msg = "Beginning of cycle", ilyear = ilyear)); end
-            push!(pics, picfile)
+            push!(pics, picfile); _svs_compact_dead!(objs, ndead)   # SVOUT's dead-list clean-up
             push!(index, (byear, "Beginning of cycle", basename(picfile)))
             ilyear = byear
         end
-        iyoftd = current_cycle_year(s) + round(Int, fint) - 1   # IYOFTD = IY(ITCYC+1)-1 (death year)
+        cyear  = current_cycle_year(s)                           # IY(ICYC): SVSNAD's IYEAR (SPROBS cohort window)
+        iyoftd = cyear + round(Int, fint) - 1                    # IYOFTD = IY(ITCYC+1)-1 (death year)
         # grow one cycle. Its TREDEL/COMPRS moves remap the objects in place (s.svs); grow_cycle! snapshots the
         # cycle-START dims for the SVMORT seam on the post-COMCUP list (svs_cycle_snap!); TRIPLE (if it fired) split
         # every live base record of that list → remap the objects.
@@ -662,7 +717,8 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
         nlive_pre = snap.nlive_pre
         t.n > nlive_pre && svs_svtrip!(objs, nlive_pre)   # tripling appended records ⇒ SVTRIP
         # SVMORT seam (gradd.f:164): mortality→standing-snag object selection + creation.
-        svs_mortality_snags!(objs, s, snap, iyoftd, ndead)
+        svs_mortality_snags!(objs, s, snap, iyoftd, ndead; icuryear = cyear)   # SVMORT(0,WK2,IY(ICYC)), gradd.f:164
+        svs_svestb1!(objs, s, icyc)                      # SVESTB(1), gradd.f:235 (after UPDATE and ESNUTR)
     end
 
     # --- MAIN seam (fvs.f:453): "End of projection" picture ---
@@ -671,7 +727,7 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
     picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
     open(picfile, "w") do io; write(io, svs_picture(objs, s; year = eyear,
                                                      msg = "End of projection", ilyear = ilyear)); end
-    push!(pics, picfile)
+    push!(pics, picfile); _svs_compact_dead!(objs, ndead)       # SVOUT's dead-list clean-up
     push!(index, (eyear, "End of projection", basename(picfile)))
 
     s.svs = nothing
@@ -697,10 +753,11 @@ end
 #   {kt}/fmvinit.f      — KT snag params (HTR1/HTR2/HTXSFT, per-species HTX & DECAYX)
 #   vbase/svout.f:445-540 (SVOUT)  — snag object emission: status→display class, SNCRDI/2, SNCRTO
 #
-# SCOPE (this sub-chunk): the standing-dead (FALLDIR=-1), non-fire, non-salvage snag DISPLAY +
-# AGING, validated bit-exact vs the LIVE FVSkt snag record (measured via an instrumented svout.f
-# dump on kt2c cyc2). The mortality object-SELECTION (svrmov.f) + snag CREATION (svsnad.f) + the
-# engine SVMORT seam (gradd.f:164, cycle-start dims, pre-tripling record set) are the NEXT sub-chunk.
+# SCOPE: the non-fire, non-salvage snag DISPLAY + AGING — standing (FMSNGHT height loss, status progression, FMSNGDK)
+# and the FALL pass (FMSFALL cohort rate, SVRANN fall + felling-angle draws, the fallen 0.1"/yr shrink), the SVSNAD
+# SPROBS cohort bookkeeping and SVOUT's dead-list compression — validated byte-identical vs live FVSkt pictures
+# (kt2c, kt2c_cmp3c1, kt5c_cmp3c1). The mortality object-SELECTION (svrmov.f) + snag CREATION (svsnad.f) run at the
+# engine SVMORT seam (gradd.f:164); SVESTB(1)'s per-plot START draw at gradd.f:235.
 # =============================================================================
 
 # --- SVDEAD.F77: one SVS snag record (a dead-slot IDEAD). Dims are frozen at death; SVSNAGE ages them.
@@ -714,9 +771,15 @@ mutable struct SVSSnag
     crnrto::Float32  # CRNRTO   — crown ratio at death (ICR), percent
     iyrcod::Int      # IYRCOD   — year of tree death
     istatus::Int     # ISTATUS  — status code (1 green,2 red,3 hard-grey,4 soft-grey,5/6 burn,90-92 WWPB)
-    falldir::Float32 # FALLDIR  — fall direction (-1 ⇒ standing)
-    oidtre::Int      # OIDTRE   — source tree id
+    falldir::Float32 # FALLDIR  — fall direction (-1 ⇒ standing; ≥0 ⇒ fallen, the felling angle in degrees)
+    oidtre::Int      # OIDTRE   — source tree id (IDTREE; TRIPLE copies share it, triple.f:83)
+    sprob1::Float32  # SPROBS(·,1) — snag records created from the source tree that year (svsnad.f:762-784)
+    sprob2::Float32  # SPROBS(·,2) — of those, still standing (svsnad.f:788-796, svsnage.f:302-313)
+    sprob3::Float32  # SPROBS(·,3) — expected-remaining fraction (1 at creation, less EXPFALL per year)
+    pbfall::Float32  # PBFALL   — post-burn fall rate (svsnage.f:256-266)
 end
+SVSSnag(sp, odia, olen, sngdia, snglen, crndia, crnrto, iyrcod, istatus, falldir, oidtre) =
+    SVSSnag(sp, odia, olen, sngdia, snglen, crndia, crnrto, iyrcod, istatus, falldir, oidtre, 1f0, 1f0, 1f0, 0f0)
 
 # KT snag height/decay params ({kt}/fmvinit.f). HTX/DECAYX indexed by KT species 1..11
 # (1 WP 2 WL 3 DF 4 GF 5 WH 6 RC 7 LP 8 ES 9 AF 10 PP 11 MH). All four HTX(sp,1:4) share one value.
@@ -742,17 +805,49 @@ end
 _kt_fmsngdk(sp::Integer, d::Float32, xmod::Float32)::Float32 =
     (1.24f0*_KT_SNAG_DECAYX[sp]*d + 13.82f0*_KT_SNAG_DECAYX[sp])*xmod
 
-"""
-    svsnage_standing!(sn, iyear, ilyear, xmod) -> (sndi, snht, sncrdi, sncrto)
+# FMSFALL (the variant's {v}/fmsfall.f — KT links fire/ie/fmsfall.f) for one SVS snag record: DFALLN for ORIGDEN =
+# SPROBS(·,1), DENTTL as SVSNAGE passes it; FMSFALL returns 0 for DENTTL ≤ 0 (fmsfall.f:18-21). SNAGFALL overrides of
+# FALLX/ALLDWN apply when FFE is on. RSOFT/RSMAL (the post-burn rates) need IYR−BURNYR < PBTIME; BURNYR = −1 on the SVS
+# driver (fminit.f:111, no FFE fire in `svs_project!`), so they are 0 there.
+function _svs_fmsfall(s::StandState, ksp::Integer, d::Float32, origden::Float32, denttl::Float32)::Float32
+    denttl <= 0f0 && return 0f0
+    coef = s.coef; fs = s.fire
+    fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
+    if fs !== nothing
+        fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
+    end
+    return snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
+end
 
-SVSNAGE (svsnage.f) for a STANDING (FALLDIR=-1), non-fire, non-salvage snag: age `sn` to `iyear`
-and return the display diameter / height / crown-diameter / crown-ratio(%). Mirrors svsnage.f:
-crown diameter decays 0.90/yr (`CRNDIA·0.90^ITIDIF`); crown ratio uses the PRE-height-loss length
-(`(OLEN/SNGLEN)·(CRNRTO·.01−1)+1`, ×100, ICYC>0 branch); the year loop (svsnage.f:330-404) applies
-one FMSNGHT height loss + status progression (green/red→red<2yr else hard-grey) + FMSNGDK hard→soft
-per year from `max(ilyear+1, iyrcod+1)` to `iyear`. Standing snags keep their death diameter.
+# SPROBS(·,2) of a cohort (svsnage.f:302-313 / svsnad.f:788-796): the records with `sn`'s OIDTRE and IYRCOD still standing.
+function _svs_cohort_standing!(sn::SVSSnag, snags)
+    xprob = 0f0
+    for o in snags
+        (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod && o.falldir == -1f0) && (xprob += 1f0)
+    end
+    for o in snags
+        (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod) && (o.sprob2 = xprob)
+    end
+    return nothing
+end
+
 """
-function svsnage_standing!(sn::SVSSnag, iyear::Integer, ilyear::Integer, xmod::Float32)
+    svsnage!(sn, s, snags, iyear, ilyear, xmod; burnyr=-1) -> (sndi, snht, sncrdi, sncrto)
+
+SVSNAGE (base/svsnage.f) for one SVS snag record `sn` (the dead slot IDEAD), aged from the last picture year `ilyear` to
+`iyear`; `snags` is the dead list (the cohort recount reads it). The display crown diameter decays 0.90/yr and the crown
+ratio uses the pre-loss length (svsnage.f:99-118). Then, per year ICURYR = ILYEAR+1..IYEAR after the death year, the FALL
+pass (svsnage.f:150-317): FMSFALL's DFALLN for the cohort (ORIGDEN = SPROBS(·,1), DENTTL = SPROBS(·,2)), FALRATE =
+FALLNUM/SPROBS(·,2), SPROBS(·,3) less FALLNUM/SPROBS(·,1); a STANDING snag with FALRATE > 0 draws SVRANN and falls when
+the draw is below FALRATE, taking a second SVRANN as its felling angle FALLDIR = IFIX(360·X+.5) — then the cohort's
+standing count is recounted. A snag still standing gets the per-year FMSNGHT height loss, status progression and FMSNGDK
+hard→soft decay (svsnage.f:322-408) and keeps its death diameter; a fallen one (svsnage.f:435-490) goes hard-grey (≤2 ⇒ 3,
+90 ⇒ 91), and its diameter shrinks 0.1"/yr since death (0.11 soft) with the length scaled to it. A salvaged snag
+(negative ISTATUS) is aged on |ISTATUS| (ISTMLT, svsnage.f:139-145). KT snag parameters (`_kt_fmsnght`/`_kt_fmsngdk`).
+"""
+function svsnage!(sn::SVSSnag, s::StandState, snags, iyear::Integer, ilyear::Integer, xmod::Float32;
+                  burnyr::Integer = -1)
+    sn.istatus == 0 && return (0f0, 0f0, 0f0, 0f0)    # svsnage.f:87-93
     itidif = iyear > sn.iyrcod ? iyear - sn.iyrcod : 0
     snht = sn.snglen                                   # svsnage.f:102 (pre-loss length)
     sndi = sn.sngdia
@@ -766,20 +861,81 @@ function svsnage_standing!(sn::SVSSnag, iyear::Integer, ilyear::Integer, xmod::F
     (sncrto <= 0f0 || sncrdi <= 0f0) && (sncrdi = 0f0; sncrto = 0f0)
     # up-to-date? (svsnage.f:127)
     (iyear <= ilyear || itidif <= 0) && return (sndi, snht, sncrdi, sncrto)
-    # standing height-loss + status-progression loop (svsnage.f:330-404), FALLDIR=-1
-    for icuryr in max(ilyear+1, sn.iyrcod+1):iyear
-        ihard = sn.istatus != 4
-        snht = _kt_fmsnght(sn.sp, sn.olen, sn.snglen, ihard)
-        sn.snglen = snht
-        if sn.istatus == 1 || sn.istatus == 2         # CASE(1,2): green/red hard snags
-            sn.istatus = itidif < 2 ? 2 : 3
-        end
-        if sn.istatus != 4                            # FMSNGDK hard→soft (svsnage.f:398-403)
-            dktime = _kt_fmsngdk(sn.sp, sn.sngdia, xmod)
-            (icuryr - sn.iyrcod) >= dktime && (sn.istatus = 4)
+    ksp = sn.sp
+    ldown = sn.falldir != -1f0                         # svsnage.f:131-135
+    istmlt = sn.istatus < 0 ? -1 : 1                   # svsnage.f:139-145: age a salvaged snag on |ISTATUS|
+    sn.istatus *= istmlt
+    if !ldown || sn.sprob3 > 0f0                       # the fall pass (svsnage.f:150-317)
+        for icuryr in (ilyear + 1):iyear
+            sn.iyrcod >= icuryr && continue
+            (sn.falldir != -1f0 && sn.sprob3 == 0f0) && break
+            denttl = (sn.falldir != -1f0 && sn.sprob2 == 0f0) ? 1f0 : sn.sprob2
+            dfalln = _svs_fmsfall(s, ksp, sn.sngdia, sn.sprob1, denttl)
+            # svsnage.f:177-200 post-burn floor: PBFALL is set the year after a burn (RSOFT/RSMAL, 0 unless
+            # IYR−BURNYR < PBTIME) and floors FALLNUM for PBTIME years on snags dead by the burn — inert at BURNYR = −1.
+            (icuryr - burnyr) == 1 && (sn.pbfall = 0f0)
+            fallnum = dfalln
+            if burnyr >= 0 && s.fire !== nothing && (icuryr - burnyr) <= s.fire.params.pb_time && sn.iyrcod <= burnyr
+                fallnum < sn.pbfall * sn.sprob2 && (fallnum = sn.pbfall * sn.sprob2)
+            end
+            falrate = sn.sprob2 > 0f0 ? fallnum / sn.sprob2 : 0f0
+            if sn.sprob3 > 0f0                         # svsnage.f:212-219
+                expfall = fallnum / sn.sprob1
+                sn.sprob3 = sn.sprob3 > expfall ? sn.sprob3 - expfall : 0f0
+            end
+            if falrate > 0f0 && sn.falldir == -1f0     # svsnage.f:226-237: the fall draw, then the felling angle
+                x = svrann!(s.rng)
+                if x < falrate
+                    x = svrann!(s.rng)
+                    sn.falldir = Float32(trunc(Int, 360f0 * x + 0.5f0))
+                end
+                sn.falldir >= 0f0 && _svs_cohort_standing!(sn, snags)
+            end
         end
     end
-    sn.sngdia = sn.odia; sndi = sn.odia                # svsnage.f:411 — standing ⇒ no diameter change
+    if sn.falldir == -1f0
+        # standing height-loss + status-progression loop (svsnage.f:322-408); FMSNGHT/FMSNGDK draw nothing (the
+        # RANNGET/RANNPUT bracket guards the main stream)
+        for icuryr in max(ilyear + 1, sn.iyrcod + 1):iyear
+            ihard = sn.istatus != 4
+            snht = _kt_fmsnght(sn.sp, sn.olen, sn.snglen, ihard)
+            sn.snglen = snht
+            st = sn.istatus
+            if st == 1 || st == 2                     # CASE(1,2): green/red hard snags
+                sn.istatus = itidif < 2 ? 2 : 3
+            elseif 90 <= st <= 92                     # CASE(90,91,92): WWPB-killed
+                itidif < 2 ? nothing : itidif < 3 ? (sn.istatus = 91) : itidif < 5 ? (sn.istatus = 92) :
+                    itidif < 6 ? (sn.istatus = 3) : (sn.istatus = 4)
+            elseif st == 5                            # CASE(5): recently burned
+                itidif >= 2 && (sn.istatus = 6)
+            end
+            if sn.istatus != 4                        # FMSNGDK hard→soft (svsnage.f:398-403)
+                dktime = _kt_fmsngdk(sn.sp, sn.sngdia, xmod)
+                (icuryr - sn.iyrcod) >= dktime && (sn.istatus = 4)
+            end
+        end
+        sn.sngdia = sn.odia; sndi = sn.odia            # svsnage.f:411 — standing ⇒ no diameter change
+    end
+    if sn.falldir >= 0f0                               # fallen (svsnage.f:435-490)
+        if istmlt == 1
+            sn.istatus <= 2 && (sn.istatus = 3)
+            sn.istatus == 90 && (sn.istatus = 91)
+        end
+        (sn.istatus == 1 || sn.istatus == 2) && (sn.istatus = itidif < 2 ? 2 : 3)
+        if sn.istatus == 5 && itidif >= 2
+            sn.istatus = 6
+        elseif 90 <= sn.istatus <= 92
+            itidif < 2 ? nothing : itidif < 3 ? (sn.istatus = 91) : itidif < 5 ? (sn.istatus = 92) :
+                itidif < 6 ? (sn.istatus = 3) : (sn.istatus = 4)
+        end
+        sndi = sn.odia - (sn.istatus == 4 ? 0.11f0 : 0.1f0) * Float32(itidif)
+        sndi < 0f0 && (sndi = 0f0)
+        sn.sngdia = sndi
+        snht = sn.olen * sndi / sn.odia
+        snht > sn.snglen && (snht = sn.snglen)
+        sn.snglen = snht
+    end
+    sn.istatus *= istmlt
     return (sndi, snht, sncrdi, sncrto)
 end
 
@@ -796,24 +952,48 @@ function svs_snag_class(istatus::Integer)::Int
     return 0                      # status 1 is a never-displayed check state (svout.f:511)
 end
 
-"""
-    svs_write_snag!(io, sn, s, rec; iyear, ilyear=iyear-1, xmod=1f0)
+# SVOUT fallen/salvaged snag (FALLDIR ≥ 0, svout.f:545-588) on |ISTATUS|: (ITC, IPS) — lying with branches (IPS 0),
+# a soft grey snag without (IPS 3).
+function svs_fallen_class(istatus::Integer)::Tuple{Int,Int}
+    a = abs(istatus)
+    a == 4 && return (94, 3)
+    return (a == 1 ? 0 : svs_snag_class(a), 0)
+end
 
-Emit one standing-snag object record (SVOUT IOBJTP=2 branch): age `sn` via `svsnage_standing!`,
-map its status to the display class, and write the fmt-30 record with `tree# = rec` (the IS2F dead
-slot), DBH=SNDI, HT=SNHT, crown radius=SNCRDI/2, crown ratio=SNCRTO·.01, at the snag's (x,y).
-A snag aged to SNHT ≤ 0 is dropped (svout.f:485). Returns true if emitted.
+"""
+    svs_write_snag!(io, sn, s, rec; iyear, ilyear=iyear-1, xmod=1f0, snags=(sn,)) -> Bool
+
+Emit one snag object record (SVOUT IOBJTP=2 branch): age `sn` via `svsnage!` (`snags` = the dead list it recounts a
+falling cohort on), map its status to the display class — standing: ITC by status, IPS 1, IDIR 0; fallen: svout.f:545-588,
+IDIR = IFIX(FALLDIR) — and write the fmt-30 record with `tree# = rec` (the IS2F dead slot), DBH=SNDI, HT=SNHT, crown
+radius=SNCRDI/2, crown ratio=SNCRTO·.01, at the snag's (x,y). A snag aged to SNHT ≤ 0 is dropped (svout.f:485-495,
+ISTATUS=0). Returns true if emitted.
 """
 function svs_write_snag!(io::IO, sn::SVSSnag, s::StandState, rec::Integer, x::Float32, y::Float32;
-                         iyear::Integer, ilyear::Integer = iyear - 1, xmod::Float32 = 1f0)::Bool
-    (sndi, snht, sncrdi, sncrto) = svsnage_standing!(sn, iyear, ilyear, xmod)
-    snht <= 0f0 && return false
+                         iyear::Integer, ilyear::Integer = iyear - 1, xmod::Float32 = 1f0, snags = (sn,))::Bool
+    (sndi, snht, sncrdi, sncrto) = svsnage!(sn, s, snags, iyear, ilyear, xmod)
+    snht <= 0f0 && (sn.istatus = 0; return false)
     sp2  = rpad(rstrip(String(s.species.code2[sn.sp])), 2)
-    itc  = svs_snag_class(sn.istatus)
+    if sn.falldir == -1f0
+        itc = svs_snag_class(sn.istatus); ips = 1; idir = 0
+    else
+        itc, ips = svs_fallen_class(sn.istatus); idir = trunc(Int, sn.falldir)
+    end
     crad = sncrdi / 2f0
     xicr = sncrto * 0.01f0
-    _svs_write_tree!(io, sp2, rec, sndi, snht, crad, xicr, x, y; itc = itc, ips = 1, idir = 0)
+    _svs_write_tree!(io, sp2, rec, sndi, snht, crad, xicr, x, y; itc = itc, ips = ips, idir = idir)
     return true
+end
+
+# SVOUT's clean-up after a display (svout.f:722-768): the dead list is compressed over the dropped (ISTATUS ≤ 0) slots in
+# slot order and every snag object's IS2F follows its record, so NDEAD = the surviving count and the next SVSNAD fills
+# from NDEAD+1 (svsnad.f:154-158 takes the first ISTATUS = 0 slots).
+function _svs_compact_dead!(objs::Vector{SVSObj}, ndead::Base.RefValue{Int})
+    live = [o for o in objs if o.iobjtp == 2 && (o.snag::SVSSnag).istatus > 0]
+    sort!(live; by = o -> o.is2f)
+    for (k, o) in enumerate(live); o.is2f = k; end
+    ndead[] = length(live)
+    return nothing
 end
 
 "Format a Float64 with exactly `d` fractional digits (round-half-away, like Fortran F edit)."
