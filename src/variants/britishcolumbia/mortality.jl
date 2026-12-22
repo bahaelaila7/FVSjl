@@ -2,8 +2,8 @@
 # mortality.jl (britishcolumbia) — BC mortality driver (canada/bc/morts.f). CHUNK 7.
 #
 # DUAL-REGIME (LV2ATV, becset.f:855):
-#   • V2 (non-ICH/IDF/SBS/SBPS zones): shared Hamilton RIP regression (like KT/IE). NOT PORTED here —
-#     errors loudly; needs a V2 fixture to validate (all_BC is V3/ICH). TODO.
+#   • V2 (ESSF/MS/PP zones): Hamilton RIP regression (morts.f:552-578) with MORCON's per-species GMULT/REIN at
+#     BECSET's ITYPE, scaled by V2SEICOR for SEI species (morts.f:1004-1031) — bc_v2_mortality!.
 #   • V3 (ICH/IDF/SBS/SBPS incl. all_BC): per-species branch —
 #       – TABULAR species (PW LW FD BG HW CW PL SE PY; sp3/sp14→FD, sp4/sp9→BG): RIP = TMRT(mrtcls,ba,dbh)
 #         = FMRT(beccls,mrtcls,ba,dbh)/100  (BECCLS: ICH/SBS→1, IDF/SBPS/SBSdw2→2; MORCON morts.f:1109-1117);
@@ -187,13 +187,79 @@ end
 # POT(1..54) = 0.25..2.90 step 0.05 (morts.f:196). PMSC = per-species B5 (morts.f:123). GMULT/REIN are the
 # NI-case (LLTDGOK=false) MORCON constants (morts.f:1016-1030), STAND-LEVEL: POTEN1=POT(IPDG(ITYPE,IFOR)),
 # POTEN2=POT(IPDG2(ITYPE,IFOR)). For the ESSF/MS/PP default ITYPE=IFOR=4, IPDG(4,4)=12 & IPDG2(4,4)=41
-# (VALIDATED via instrumented FVSbc MORCON dump: GMULT 1.125/1.111111, REIN 0.894426/0.980477). ⚠ Full
-# IPDG[30,15]/IPDG2[30,15] extraction deferred until a non-default-ITYPE V2 stand appears.
-const BC_POT  = Float32[0.25f0 + 0.05f0 * (i - 1) for i in 1:54]
+# (VALIDATED via instrumented FVSbc MORCON dump: GMULT 1.125/1.111111, REIN 0.894426/0.980477). Full IPDG/IPDG2
+# [ITYPE,IFOR] tables below (extracted from the morts.f DATA); ITYPE from BECSET (bc_v2_bec!).
+# morts.f:196-200 DATA POT/.25,.30,…,2.90/ — the DECIMAL literals (each its own REAL rounding). An arithmetic
+# 0.25f0+0.05f0·(i−1) accumulates Float32 error: .70 came out 0x3F333334 vs the literal 0x3F333333 ⇒ GMULT=.90/POTEN
+# 1 ULP low (MEASURED FVSbc_up, V2 CAR-ESSFdc1/03 ITYPE 27 FD, cycle 3).
+const BC_POT  = Float32[0.25f0, 0.30f0, 0.35f0, 0.40f0, 0.45f0, 0.50f0, 0.55f0, 0.60f0, 0.65f0, 0.70f0, 0.75f0, 0.80f0, 0.85f0, 0.90f0, 0.95f0, 1.00f0, 1.05f0, 1.10f0, 1.15f0, 1.20f0, 1.25f0, 1.30f0, 1.35f0, 1.40f0, 1.45f0, 1.50f0, 1.55f0, 1.60f0, 1.65f0, 1.70f0, 1.75f0, 1.80f0, 1.85f0, 1.90f0, 1.95f0, 2.00f0, 2.05f0, 2.10f0, 2.15f0, 2.20f0, 2.25f0, 2.30f0, 2.35f0, 2.40f0, 2.45f0, 2.50f0, 2.55f0, 2.60f0, 2.65f0, 2.70f0, 2.75f0, 2.80f0, 2.85f0, 2.90f0]
 const BC_PMSC = Float32[0.0, -0.17603, 0.317888, 0.317888, 0.607725, 1.57976, -0.12057,
                         0.94019, 0.21180, 0.21180, 0.0, 0.0, 0.0, 0.317888, 0.0]
-const BC_MORT_IPDG_44  = 12    # IPDG(ITYPE=4,IFOR=4)
-const BC_MORT_IPDG2_44 = 41    # IPDG2(ITYPE=4,IFOR=4)
+const BC_MORT_IPDG = Int[
+    7 15 14 12 10 9 13 9 7 15 15 15 15 14 15;
+    6 15 14 12 10 9 12 9 7 15 15 15 15 14 15;
+    6 15 14 12 10 9 12 9 7 15 15 15 15 14 15;
+    6 15 14 12 10 9 12 9 7 15 15 15 15 14 15;
+    6 14 13 11 9 9 12 8 6 14 14 14 14 13 14;
+    6 14 13 11 9 9 12 9 7 14 14 14 14 13 14;
+    5 12 11 10 8 7 10 7 5 9 9 12 9 11 12;
+    6 14 14 10 9 8 12 8 6 13 13 14 13 14 14;
+    5 13 12 10 8 8 11 7 7 13 13 13 13 12 13;
+    6 14 14 11 9 8 11 8 6 14 14 14 14 14 14;
+    6 14 14 11 10 9 11 8 6 14 14 14 14 14 14;
+    6 15 14 12 10 9 12 8 7 13 13 15 13 14 15;
+    6 15 14 12 10 9 12 9 7 14 14 15 14 14 15;
+    8 17 17 14 12 11 15 11 9 18 18 17 18 17 17;
+    7 15 14 14 11 10 13 10 9 14 14 15 14 14 15;
+    7 15 14 14 11 10 13 10 8 14 14 15 14 14 15;
+    7 16 15 13 11 10 14 10 9 14 14 16 14 15 16;
+    7 15 15 13 11 10 13 10 8 14 14 15 14 15 15;
+    7 15 15 13 11 11 13 10 8 14 14 15 14 15 15;
+    5 11 11 9 8 7 9 7 5 10 10 11 10 11 11;
+    3 10 9 6 6 5 8 5 3 9 9 10 9 9 10;
+    4 11 10 8 7 6 9 6 5 9 9 11 9 10 11;
+    3 9 8 7 5 4 7 5 4 8 8 9 8 8 9;
+    4 12 11 9 7 7 10 7 5 11 11 12 11 11 12;
+    4 12 11 10 7 7 10 7 5 11 11 12 11 11 12;
+    6 15 15 12 10 9 12 9 7 15 15 15 15 15 15;
+    5 12 11 10 8 8 10 8 5 9 9 12 9 11 12;
+    1 7 5 4 6 3 4 3 2 6 6 7 6 5 7;
+    1 10 10 8 7 6 8 6 4 8 8 10 8 10 10;
+    6 15 15 12 10 9 12 9 7 15 15 15 15 15 15
+]   # [ITYPE, IFOR] (morts.f DATA, 30×MAXSP)
+const BC_MORT_IPDG2 = Int[
+    30 50 45 41 38 38 41 38 31 45 50 50 50 45 50;
+    29 49 45 41 37 37 41 37 29 45 49 49 49 45 49;
+    29 49 45 41 37 37 41 37 30 45 49 49 49 45 49;
+    29 49 45 41 37 37 41 37 31 45 49 49 49 45 49;
+    28 48 44 40 36 36 40 37 29 44 48 48 48 44 48;
+    28 48 44 40 37 36 40 37 30 44 48 48 48 44 48;
+    27 47 43 39 37 36 39 37 29 43 47 47 47 43 47;
+    31 52 48 42 40 38 45 41 33 48 52 52 52 48 52;
+    27 46 43 39 35 36 37 33 31 41 46 46 46 43 46;
+    27 47 43 39 36 35 38 37 30 42 47 47 47 43 47;
+    28 48 44 40 37 37 39 37 29 43 48 48 48 44 48;
+    31 53 49 44 41 41 43 41 34 47 53 53 53 49 53;
+    32 54 50 45 41 41 44 41 34 48 54 54 54 50 54;
+    32 54 50 45 42 41 46 42 35 50 54 54 54 50 54;
+    31 52 49 45 40 40 43 39 34 47 52 52 52 49 52;
+    31 52 49 45 40 40 43 39 34 47 52 52 52 49 52;
+    32 54 49 45 41 41 45 41 35 46 54 54 54 49 54;
+    31 50 47 43 40 40 43 40 33 44 50 50 50 47 50;
+    31 51 47 44 40 40 43 40 33 44 51 51 51 47 51;
+    25 41 39 36 33 33 35 33 27 36 41 41 41 39 41;
+    23 39 36 33 30 32 33 32 23 34 39 39 39 36 39;
+    24 44 40 36 33 32 35 33 26 37 44 44 44 40 44;
+    23 43 39 36 31 32 35 33 26 37 43 43 43 39 43;
+    24 44 40 37 32 34 36 34 27 38 44 44 44 40 44;
+    24 44 39 38 31 33 36 33 26 37 44 44 44 39 44;
+    27 50 45 41 36 38 41 38 31 43 50 50 50 45 50;
+    26 53 41 38 34 35 37 35 26 34 53 53 53 41 53;
+    18 36 33 30 32 26 30 28 19 30 36 36 36 33 36;
+    16 37 34 31 27 28 32 32 23 33 37 37 37 34 37;
+    27 50 45 41 36 38 41 38 31 43 50 50 50 45 50
+]   # [ITYPE, IFOR] (morts.f DATA, 30×MAXSP)
+const BC_MORT_IFOR = 4         # grinit.f:201
 
 """BC V2 mortality — Hamilton RIP (morts.f:554-578) + shared BAMAX-approach tail. Imperial (BA ft²/acre, D in)."""
 function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Bool = true)
@@ -207,11 +273,10 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
     bamax <= 0f0 && (bamax = 1f0)
     icyc = Int(s.control.cycle)
     oldfnt = fint                                   # OLDFNT=FINT at cyc1 (grincr.f:59); uniform-cycle prev=cur
-    # MORCON constants (NI case, ITYPE=IFOR=4; morts.f:1016-1030)
-    poten1 = BC_POT[BC_MORT_IPDG_44]; poten2 = BC_POT[BC_MORT_IPDG2_44]
-    gmult1 = 0.90f0 / poten1; gmult2 = 2.50f0 / poten2
-    rein1  = (1f0 - fpow(poten1 / 20f0 + 1f0, -1.605f0)) / 0.06821f0
-    rein2  = (1f0 - fpow(poten2 + 1f0, -1.605f0)) / 0.86610f0
+    # MORCON (morts.f:1004-1031): POTEN = POT(IPDG(ITYPE,IFOR)) / POT(IPDG2(ITYPE,IFOR)); a species with an SEI refit
+    # (LLTDGOK) scales POTEN by V2SEICOR (becset.f / dgf.f:2058). ITYPE = BECSET's (bc_v2_bec!).
+    cb = bc_v2_bec!(s)
+    poten1 = BC_POT[BC_MORT_IPDG[cb.bc_itype, BC_MORT_IFOR]]; poten2 = BC_POT[BC_MORT_IPDG2[cb.bc_itype, BC_MORT_IFOR]]
     # stand sums (imperial; morts.f:436-472): DQ10, AVED (BA-weighted mean DBH, in)
     tt = 0f0; sd2sq = 0f0; dsum = 0f0; wprob = 0f0
     @inbounds for i in 1:n
@@ -243,12 +308,17 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
         (wk1 / oldfnt < dgt) && (g = dgt / bark)
         ((icyc == 0 || wk1 == 0f0) && dgcur > 0.5f0) && (g = dgcur / (bark * 10f0))
         ip = dd <= 5f0 ? 2 : 1
-        g *= (ip == 1 ? gmult1 : gmult2)
+        sei = cb.bc_lltdgok[sp]; vc = cb.bc_v2seicor[sp]
+        gmult = ip == 1 ? (sei ? 0.90f0 / (poten1 * vc) : 0.90f0 / poten1) :
+                          (sei ? 2.50f0 / (poten2 * vc) : 2.50f0 / poten2)
+        g *= gmult
         rip = 2.76253f0 + 0.222310f0 * sqrt(dd) - 0.0460508f0 * sqrtba + 11.2007f0 * g -
               0.554421f0 / dd + BC_PMSC[sp] + 0.246301f0 * reldbh + 6.07129f0 * g / dd
         rip = clamp(rip, -70f0, 70f0)
         rip = 1f0 / (1f0 + fexp(rip))
-        rip *= (ip == 1 ? rein1 : rein2)
+        rein = ip == 1 ? (1f0 - fpow((sei ? poten1 * vc : poten1) / 20f0 + 1f0, -1.605f0)) / 0.06821f0 :
+                         (1f0 - fpow((sei ? poten2 * vc : poten2) + 1f0, -1.605f0)) / 0.86610f0
+        rip *= rein
         # shared BAMAX-approach RIPP (morts.f:632-637) + WKI + size-cap + climate-death
         ripp = ba * rz
         ba <= bamax && (ripp += (bamax - ba) * rip)

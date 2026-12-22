@@ -265,6 +265,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_nohtdreg.jl")     # NOHTDREG HT-DBH (LHTDRG) calibration: keyword control + invoke form vs strict oracle (SN/CS/LS/NE)
     include("integration/test_orgoff.jl")       # ORGANON ORGOFF (OC/OP FVS-native for every species) + op/morts.f PASS loop vs strict oracles
     include("integration/test_crnmult_oracle.jl")   # CRNMULT, 24 variants vs strict oracles (schedule replay, MISSCR-gated DUB FLAG, BC/ON cm)
+    include("integration/test_bcv2sei.jl")  # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/JBECY/ITYPE → DGCONS/DGF/SEIMORT/MORCON/REGENT) vs FVSbc_up: 6 BEC/site stands, .sum + per-year SHA-256 of every FVS_TreeList_Metric column, 5 cycles
     include("integration/test_mortmsb.jl")       # MORTMSB/MSBMRT alternate mature-stand-breakup mortality vs live FVS
     include("integration/test_sprout_table.jl")  # SPROUT per-species/DBH-range multiplier table (esuckr act 450) vs live FVS
     include("integration/test_estab_pccf.jl")     # regen crown ratio uses stand CCF (PCCF), not 0 — vs live FVS

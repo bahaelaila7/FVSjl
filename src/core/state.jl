@@ -884,6 +884,14 @@ mutable struct Calibration
     # attenuation, so COR is advanced (for the NEXT cycle's DGF) only for species present in that cycle. A species absent for
     # a cycle keeps the COR it had; when it reappears (sprouts, regen) DGF uses that stale value, not the elapsed-time curve.
     dg_cor_present::Vector{Bool}
+    # BC V2 (LV2ATV) SEI recalibration resolved by BECSET once per stand (bc_v2_bec!, canada/bc/becset.f): LLTDGOK,
+    # DGCON2 and V2SEICOR = EXP(DGCON2) per species (dgf.f:2051-2058), JBECY (LTHGMOD/MORTMOD index) and ITYPE.
+    bc_bec_done::Bool
+    bc_lltdgok::Vector{Bool}
+    bc_dgcon2::Vector{Float32}
+    bc_v2seicor::Vector{Float32}
+    bc_jbecy::Int
+    bc_itype::Int
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -914,7 +922,8 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
-    fill(false, MAXSP))                                              # dg_cor_present (species present at the previous DGDRIV)
+    fill(false, MAXSP),                                              # dg_cor_present (species present at the previous DGDRIV)
+    false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4)   # BC V2 SEI (bc_v2_bec!)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.

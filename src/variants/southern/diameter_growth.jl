@@ -1116,7 +1116,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             @inbounds for sp in 1:MAXSP
                 i1 = isct[sp, 1]; i1 == 0 && continue
                 i2 = isct[sp, 2]
-                rhcon_sp = bc_v2_rhcon(sp, regch)
+                rhcon_sp = bc_v2_rhcon_sei(s, sp, regch)
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
                 for k in i1:i2
                     i = ind1[k]
@@ -1177,6 +1177,10 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     _ci_dg = s.variant isa CentralIdaho     # CI CW/OH (17,19) cap (ci/dgdriv.f:256-262, tripling :289-321 re-test DG(I))
     _tt_dg = s.variant isa Teton   # TT bark = tt_bratio (PP sp10 IMAP=4 power model); DDS→DG dib must match
     _bc_dg = s.variant isa BritishColumbia   # BC bark = bc_bratio (constant; calib.bark_a/b=0 ⇒ 0.80 floor otherwise)
+    # canada/bc dgdriv.f:236-239: a V2 (LV2ATV) stand's un-tripled DG ×= SEIMORT(ISPC, DBH) after MISDGF (not in the
+    # tripling branch, dgdriv.f:257-290).
+    _bc_v2 = _bc_dg && bc_lv2atv(bc_becset(s)[1])
+    _bc_v2 && bc_v2_bec!(s)
     _bm_dg = s.variant isa BlueMountains     # ★#140: BM bark = bm_bratio (POWER); the linear fallback here gave
                                              # ~0.99 (no linear coeffs) vs POWER ~0.86 ⇒ d_ib too large ⇒ DDS→DG
                                              # 7-8% LOW on EVERY tree ⇒ dq10 low ⇒ self-thin under-kill (the #140
@@ -1465,6 +1469,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 dgc = sqrt(d_ib * d_ib + dds5 * frm) - d_ib
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
                 _misdrv && (dgc *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+                _bc_v2 && (dgc *= bc_v2_seimort(s.calib, sp, t.dbh[i]))
                 t.diam_growth[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgc, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
             end
         end

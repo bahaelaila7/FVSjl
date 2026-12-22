@@ -202,7 +202,22 @@ const BC_CR_PARM = ([  # [sp][1..14]
 # crown.f has its OWN MAPHAB(30,MAXSP) (DISTINCT from dgf.f's) — ICRHAB=MAPHAB(ITYPE,sp). ITYPE=4 (grinit
 # default, confirmed via CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). Column ITYPE=4, sp1..15.
 # ⚠ Full crown MAPHAB[30,15] deferred until a non-default-ITYPE V2 stand appears.
-const BC_CR_ICRHAB = Int[2,2,4,2,1,1,2,2,2,1,1,1,1,2,1]   # crown MAPHAB(ITYPE=4, sp)
+const BC_CROWN_MAPHAB = (
+    Int[2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,5,5,5,6,6,1,6,1,7,1,6,6,6,6],
+    Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],
+    Int[2,2,2,4,4,4,6,7,4,8,8,5,9,10,10,10,11,11,8,1,12,12,13,1,3,1,3,1,1,1],
+    Int[2,2,2,2,2,2,2,2,2,1,1,2,3,4,4,4,5,5,6,1,7,7,7,1,8,1,7,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,1,1,1,1,1,1,1,1,1,1,1],
+    Int[2,2,2,2,2,2,4,5,5,2,2,6,7,8,8,8,9,9,10,11,11,12,11,1,13,1,14,3,3,11],
+    Int[2,2,2,2,2,2,2,3,2,1,1,2,4,5,5,5,6,6,7,8,8,9,8,10,11,1,1,12,12,8],
+    Int[2,2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,4,5,6,6,7,6,1,8,1,9,10,10,6],
+    Int[2,2,4,1,1,1,5,6,1,1,1,8,7,9,9,9,3,3,3,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1])   # [sp][ITYPE] (crown.f DATA MAPHAB(30,MAXSP))
 const BC_CR_CRHAB = ([  # [sp][1..14 habitat]
     Float32[0.8884,0.7309,0.9347,0.9888,0.9945,1.1126,1.0263,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
     Float32[0.06533,0.03441,0.2307,0.1661,-0.1253,-0.05018,0.11005,0.08113,0.1782,0.03919,0.2107,0.0,0.0,0.0],
@@ -263,7 +278,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     lnba = flog(ba); lnrd = flog(relden)
     x1 = oba > 0f0 ? flog(oba) : 0f0; x2 = rdm1 > 0f0 ? flog(rdm1) : 0f0
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
-    it = BC_V2_ITYPE
+    it = bc_v2_bec!(s).bc_itype                                # BECSET's ITYPE (crown.f:652 MAPHAB(ITYPE,I))
     dgsd = s.control.dg_sd
     # crown.f:580 (label 58, LSTART only) re-assigns the species-loop XCRCON = CRCON(ISPC) + CRLNCCF(ISPC)*LOG(MAX(0.01,RELDEN))
     # before its DUBSCR call, and XCRCON is NOT recomputed until the next DO 70 species: every later large tree of that
@@ -295,7 +310,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
         bark = bc_bratio(sp)                                   # crown.f:422 BRATIO(ISPC,D,H) = canada/bc/bratio.f BARK1
         (!lstart && (d - t.diam_growth[i]/bark) < 3f0) && continue   # backdated D<3in → keep (crown.f:440)
         prm = BC_CR_PARM[sp]
-        crcon = BC_CR_CRHAB[sp][BC_CR_ICRHAB[sp]]            # crown's own MAPHAB (ITYPE=4), NOT dgf's
+        crcon = BC_CR_CRHAB[sp][BC_CROWN_MAPHAB[sp][it]]     # crown's own MAPHAB(ITYPE,sp) (crown.f:652), NOT dgf's
         xcrcon = xc_reset_sp == sp ? crcon :                  # crown.f:580 overwrite (CRLNCCF=0 on V2), see above
                  crcon + prm[1]*ba + prm[2]*ba*ba + prm[3]*lnba +
                  prm[4]*relden + prm[5]*relden*relden + prm[6]*lnrd
