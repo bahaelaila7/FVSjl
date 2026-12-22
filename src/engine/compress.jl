@@ -674,7 +674,16 @@ function apply_compress!(s::StandState)::Bool
     # compress! STEP5 `ind1[ncls1]=n` where ncls1 would clamp to nclas≤0 (comcup.f only fires when
     # ITARG>0 and NCLAS>ITARG).
     (nclas < 1 || nclas >= s.trees.n) && return false
+    # comprs.f:187/197 classify on DG(I) and comprs.f:800-929 merge it; at the first cycle DG still holds the LSTART
+    # dgdriv.f DO-220 DG (measured increment, 0 at HT<=4.5, else the calibration dub), kept lazily in the calib stash.
+    # The merged DG is then cycle 1's WK1 (dgdriv.f WK1(I)=DG(I)). MEASURED FVSie_up COMPRESS 2002 (IE3, 2870 records):
+    # live DG 1.0125/1.2331/0.3577… at COMPRS, jl 0 ⇒ different classes ⇒ cycle-1 Acc 25 vs 24, Mort 15 vs 16.
+    dg0 = Int(s.control.cycle) == 0 ? cycle0_do220_dg(s) : nothing
+    if dg0 !== nothing
+        copyto!(s.trees.diam_growth, 1, dg0, 1, s.trees.n)
+    end
     fired = compress!(s, nclas, pn1)
+    dg0 === nothing || copyto!(s.trees.dg_prev, 1, s.trees.diam_growth, 1, s.trees.n)
     if fired
         # (the caller, grow_cycle!, re-DENSEs: comcup.f:139)
         s.control.no_tripling = true                   # COMCUP sets NOTRIP=.TRUE. (comcup.f:126) — but LTRIP for
@@ -683,4 +692,29 @@ function apply_compress!(s::StandState)::Bool
                                                        # suppresses only SUBSEQUENT cycles.
     end
     return fired
+end
+
+"""
+    cycle0_do220_dg(s) -> Union{Nothing,Vector{Float32}}
+
+DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record (what COMPRS reads at the first cycle and
+what cycle 1's WK1 copies), for the builds whose DO 220 jl ports: EM/IE/KT/TT/CI/BC/CR/UT/SO/WS/EC/NC/WC/PN through
+`do220_dg` with the variant bark ratio, ON (`on_do220_dg`), BM (`bm_cycle0_dg`). `nothing` when the calibration stash
+does not cover the record set (or for a build without a ported DO 220).
+"""
+function cycle0_do220_dg(s::StandState)
+    t = s.trees; n = t.n; v = s.variant
+    v isa BlueMountains && return bm_cycle0_dg(s)
+    (length(s.calib.dub_wk2) == n && length(s.calib.dub_wk3) == n) || return nothing
+    v isa Ontario && return Float32[on_do220_dg(s, i) for i in 1:n]
+    v isa BritishColumbia && return Float32[do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))) for i in 1:n]
+    v isa InlandEmpire && return Float32[ie_do220_dg(s, i) for i in 1:n]
+    v isa EasternMontana && return Float32[em_do220_dg(s, i) for i in 1:n]
+    v isa Kootenai && return Float32[kt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    v isa Teton && return Float32[tt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    v isa CentralIdaho && return Float32[ci_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
+     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
+        return Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n]
+    return nothing
 end

@@ -3037,9 +3037,9 @@ function rd_mn1_compress!(s::StandState)
     # COMPRS classifies on DG(I) (comprs.f:166), which at fvs.f:346 still holds the LSTART dgdriv.f DO 220 DG: the measured
     # increment, 0 at HT≤4.5, else the calibration-DGF dub (MEASURED FVSbc_instr Fir.20: 0.555/0.980/… live vs jl 0).
     t = s.trees
-    if s.variant isa BritishColumbia && length(s.calib.dub_wk2) == t.n
-        dg0 = Float32[do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))) for i in 1:t.n]
-        copyto!(t.diam_growth, 1, dg0, 1, t.n)
+    if s.variant isa BritishColumbia
+        dg0 = cycle0_do220_dg(s)
+        dg0 === nothing || copyto!(t.diam_growth, 1, dg0, 1, t.n)
     end
     compress!(s, Int(rd.ircomp), 0.5)
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
