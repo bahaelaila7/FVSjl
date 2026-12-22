@@ -129,8 +129,6 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     det_rows::Vector{Any}     # RDDETAIL accumulator: (year, rd_det_report) per cycle (FVS_RD_Det / dbsrd.f DBSRD2)
     corinf::Matrix{Float32}   # CORINF(ITOTRR,2): (1)=new-infected TPA / (2)=exposed TPA inside patch (rdinsd.f)
     expinf::Matrix{Float32}   # EXPINF(ITOTRR,2): (1)=new-infected / (2)=new TPA by area expansion (rdinf.f); zeroed each report
-    wk1_nold::Int             # driver size before the end-of-cycle RDESTB sizing (−1 = none): the next WK1 snapshot keeps
-                              # the records established since at WK1=0 (estab.f zeroes WK1 of a booked record)
     prinf::Vector{Float32}    # PRINF(1:ITOTRR) — weighted-average proportion of infected roots per disease type, as last
                               # set by RDSETP (:2200-2500) or RDCNTL DO 800 (after RDMORT); RDPR/RDDOUT report this value
     prinf_sp::Vector{Float32} # PRINF(KSP+ITOTRR) — the same per host species
@@ -221,7 +219,6 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.det_rows = Any[]
     rd.corinf = zeros(Float32, RD_ITOTRR, 2)
     rd.expinf = zeros(Float32, RD_ITOTRR, 2)
-    rd.wk1_nold = -1
     return rd
 end
 
@@ -3221,11 +3218,13 @@ function rd_cycle_start!(s::StandState)
     d = rd.driver::RDDriver
     m = d.n
     m == n || (rd.driver = _rd_resize_driver!(rd, d, n, s))
-    # dgdriv.f:144 WK1(I)=DG(I) runs over EVERY record, last cycle's regeneration included: EM/IE's REGENT(LESTB) gives a
-    # new record DG(K)=DK (regent.f:941, carried in dg_prev), so it is not 0 here (MEASURED FVSem_g16 196378260020004
-    # rootdis, RD_Sum 2042: record 393 WK1 0.5952508 live vs 0 jl ⇒ Live_Merch_CuFt 131.93132 vs 130.13326).
-    _keep_new = s.variant isa EasternMontana || s.variant isa InlandEmpire
-    (rd.wk1_nold >= 0 && !_keep_new) && (m = min(m, rd.wk1_nold)); rd.wk1_nold = -1
+    # dgdriv.f:144 WK1(I)=DG(I) runs over EVERY record, last cycle's regeneration included (tt/dgdriv.f:149-151 DO 5
+    # I=1,ITRN, the same in every western dgdriv): ESTAB zeroes a booked record's WK1 (estab.f:650/1255) but its closing
+    # ESGENT → REGENT(LESTB) then gives it a DG — EM/IE regent.f:941 DG(K)=DK (carried in dg_prev), tt/regent.f:935-962
+    # (≤DGMX) + strp/esgent.f:57-62 — which the next DGDRIV copies. Only an ESUCKR sprout keeps DG=0 (esuckr.f:322).
+    # (MEASURED FVSem_g16 196378260020004 rootdis, RD_Sum 2042: record 393 WK1 0.5952508 live vs 0 jl ⇒ Live_Merch_CuFt
+    # 131.93132 vs 130.13326; FVStt_up TTRB PLANT LP 2005, RD_Sum 2022 Live_Merch_CuFt 262.808 live vs 23.734 when the
+    # cycle-1 regen was held at WK1=0.)
     # WK1 is DGDRIV's start-of-cycle DG (dgdriv.f:144). At cycle 1 that is the calibration's DO-220 value — the measured
     # increment, 0 at HT≤4.5, else the DGF dub — which EM/IE carry in dg_prev (em_cycle0_wk1!/ie_cycle0_wk1!, already
     # applied here); afterwards dg_prev == diam_growth. The raw input DG left every unmeasured tree at 0 (MEASURED
@@ -3252,7 +3251,7 @@ function rd_cycle_start!(s::StandState)
            (s.variant isa BlueMountains && Int(s.control.cycle) == 0) ? bm_cycle0_dg(s) :
            _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:m] :
            t.diam_growth
-    rd.wk1 = Float32[(i <= m ? wsrc[i] : 0.0f0) for i in 1:n]
+    rd.wk1 = Float32[(i <= length(wsrc) ? wsrc[i] : 0.0f0) for i in 1:n]
     return
 end
 

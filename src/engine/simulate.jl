@@ -1866,10 +1866,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     if !tripled && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
        s.root_disease.driver !== nothing
         let rd = s.root_disease, d = rd.driver::RDDriver
-            if d.n != s.trees.n
-                rd.wk1_nold = d.n                   # rd_cycle_start!: WK1 of these records is still 0 (estab.f WK1=0)
-                rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s)
-            end
+            d.n != s.trees.n && (rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s))
         end
         if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
