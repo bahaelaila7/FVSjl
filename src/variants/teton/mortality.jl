@@ -191,7 +191,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     tmd0  = const_ * fpow(dq0, -1.605f0);  tmd0  > 35000f0 && (tmd0  = 35000f0)
     t85d0  = tmd0  * pmsdiu; t55d0  = tmd0  * pmsdil
     # BAMAX defaults from weighted SDImax (sdical.f:204 BAMAX = SDImax·0.5454154·PMSDIU); PP consumes RZ/BAMAX.
-    bamax = sdimax0 * 0.5454154f0 * pmsdiu       # LBAMAX=false default (no user BAMAX keyword in ttpp)   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
+    bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu       # LBAMAX keeps the user BAMAX (sdical.f:203)   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     # tt/morts.f:368 CALL SDICAL leaves the common BAMAX (sdical.f:204, unless the user set BAMAX) — the value the
     # cycle-end CROWN reads for the PP RELSDI=BA/BAMAX (tt/crown.f:179-181).
     s.control.ba_max > 0f0 || (s.control.sdical_bamax = bamax)
@@ -344,7 +344,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     # ADJFAC=(BANEW−BAMAX)/BADEAD, iterating ≤100× until residual BA ≤ BAMAX. This own-copy had OMITTED it (the
     # shared southern/mortality.jl + NC/UT have it). Inert (immediate break) whenever residual BA ≤ BAMAX, so it
     # cannot regress ttt01 or below-cap stands. BA uses tt_bratio (== tt/morts.f BRATIO) and g=diam_growth/bark.
-    let bamax = sdimax0 * 0.5454154f0 * pmsdiu
+    let bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu
         if sdimax >= 5f0 && bamax > 0f0
             for _ in 1:100
                 banew = 0f0; badead = 0f0

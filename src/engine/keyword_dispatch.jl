@@ -286,7 +286,7 @@ per-species SDI constants, so the SDImax-driven self-thinning mortality is keyed
 user's BAMAX. Without the keyword (`ba_max == 0`) the SDImax stays dynamic, as before.
 """
 function kw_bamax!(s::StandState, rec::KeywordRecord)
-    rec.present[1] && rec.values[1] > 0f0 && (s.control.ba_max = Float32(rec.values[1]))
+    rec.present[1] && rec.values[1] > 0f0 && (s.control.ba_max = Float32(rec.values[1]); s.control.lbamax = true)   # initre.f:2556-2559
     return
 end
 
@@ -1385,7 +1385,7 @@ function apply_setsite!(s::StandState)::Bool
         ((0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce)) || continue
         prm = a.params
         bamax = prm[2]; isp = round(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
-        bamax > 0f0 && (s.control.ba_max = bamax)
+        bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
             if siflag == 0f0
