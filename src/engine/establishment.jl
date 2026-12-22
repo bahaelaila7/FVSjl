@@ -426,6 +426,17 @@ other species present, then the tallest remaining until four (or all) are chosen
 mortality until IY(ICYC) ≥ IESTAT. Faithful quirks: a group is processed only when the next plot starts, or at the last
 record when that record is itself noted (or the group is full) — a final record with DBH ≥ REGNBK skips the last plot.
 """
+# morts.f "FROM HERE TO STATEMENT 29 IS ESTABLISHMENT MODEL CODE" — the ESFLTR best trees (IESTAT = disturbance date + 20)
+# are immune: IESTAT is cleared once IY(ICYC) reaches it, else X = X·(1−XCHECK), XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1).
+# Every western morts.f reading IESTAT carries it verbatim (ie/morts.f:301-311, em, kt, ci, tt, ak, wc/pn, op/morts.f:464-471,
+# canada/bc/morts.f:649-655). `x` is the MORTMULT window factor already applied (X=XMORT inside [D1,D2)).
+@inline function besttree_mort_x!(t, i::Int, x::Float32, iyc::Integer, fint::Float32)::Float32
+    t.iestat[i] > 0 || return x
+    iy = Int32(iyc)
+    iy >= t.iestat[i] && (t.iestat[i] = Int32(0))
+    return x * (1f0 - clamp(Float32(t.iestat[i] - iy) / fint, 0f0, 1f0))
+end
+
 function esfltr_best_trees!(s::StandState)
     t = s.trees; n = t.n
     n < 1 && return s

@@ -59,12 +59,7 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
         rip = AK_BM1[sp] + AK_BM2[sp]*dtemp + AK_BM3[sp]*dtemp*dtemp + AK_BM4[sp]*ptbal + AK_BM5[sp]*ptbal/dtemp
         rip = fexp(rip) / (1 + fexp(rip))
         x = active_mort_mult(s.control, sp, iyc, d)
-        if t.iestat[i] > 0
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            xchk = Float32(t.iestat[i] - iyc) / fint
-            xchk > 1f0 && (xchk = 1f0); xchk < 0f0 && (xchk = 0f0)
-            x = x * (1f0 - xchk)
-        end
+        x = besttree_mort_x!(t, i, x, iyc, fint)
         rip > 0.99999f0 && (rip = 0.99999f0)
         rip < 0.001f0 && (rip = 0f0)
         wki = pr * (1f0 - fpow(rip, fint)) * x                        # RIP**FINT (REAL**REAL = powf)
