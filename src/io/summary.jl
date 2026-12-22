@@ -526,6 +526,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
             oldtpa = 0f0
             @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+            # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
+            # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
+            root_disease_mn2!(s, Float32(per))
             svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing

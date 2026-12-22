@@ -654,9 +654,11 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
         # Without this jl kept 0.001-scale fragment records that FVS removes (D14: proportional THINPRSC ×
         # tripling left ~13 tiny fragments jl retained vs live's TREDEL-compacted list ⇒ divergent record
         # structure amplified at the saw threshold).
-        (t.tpa[i] - prem) <= 0.0005f0 && (prem = t.tpa[i])
+        p = t.tpa[i] - prem                  # cuts.f:1631 P=PROB(IT)-PREM (kept when the whole record is cut)
+        p <= 0.0005f0 && (prem = t.tpa[i])
         t.tpa[i] -= prem
         _log_cut!(s, t, i, prem)             # ESTUMP
+        rd_str!(s, i, prem, p + prem)        # RDSTR(IT,PREM,P+PREM) (cuts.f:1718)
         rtpa  += prem;                  rcuft  += prem * t.cuft_vol[i]
         rmcuft += prem * t.merch_cuft_vol[i]; rscuft += prem * t.saw_cuft_vol[i]
         rbdft += prem * t.bdft_vol[i]
@@ -814,6 +816,7 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
             t.tpa[it] = p
         end
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
+        rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)            # WK3 (cuts.f:1702) for the PCTILE removal totals
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
@@ -843,6 +846,7 @@ function _cuts_trivial_remainder!(s::StandState)
             s.fire.cut_acc[Int32(it)] = (a[1] + prem, a[2], a[3], a[4], a[5])
         end
         sp = Int(t.species[it])
+        rd_str!(s, it, prem, prem)                          # RDSTR(IT,PREM,P+PREM), P = 0 (cuts.f:1718)
         if s.control.lsprut && (s.variant isa Ontario ? (sp in ON_SPROUT_SPP) :
                                 (haskey(s.coef.species, :is_sprouting) && coef_col(s.coef, :is_sprouting)[sp] == 1f0))
             push!(s.control.cut_log, (species = Int32(sp), dstmp = t.dbh[it], prem = prem,
