@@ -2314,9 +2314,13 @@ function _svcwd!(s::StandState, sv::SVSState, iyear::Integer)
     if totba > 0f0
         avgv2t = avgv2t / totba
     else
+        # svcwd.f:420-424: the plain mean of V2T(1:MAXSP) — the variant's MAXSP, not jl's padded 108-slot coefficient
+        # vector (MEASURED FVSkt_up 196396140020004 SIMFIRE 2022 80 % kill: AVGV2T 0.011877272 with TOTBA 0 ⇒ 174 0-3"
+        # pieces; the padded mean gave 0.0012097 ⇒ 1704)
         avgv2t = 0f0
-        for i in eachindex(v2t); avgv2t = avgv2t + v2t[i] / 2000f0; end
-        avgv2t = avgv2t / Float32(length(v2t))
+        nsp = nspecies(s.variant)
+        for i in 1:nsp; avgv2t = avgv2t + v2t[i] / 2000f0; end
+        avgv2t = avgv2t / Float32(nsp)
     end
     for ip in 1:3, isz in 1:4                                            # tons → cuft
         tc[ip, isz] = avgv2t > 0f0 ? tc[ip, isz] / avgv2t : 0f0
