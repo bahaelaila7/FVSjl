@@ -1078,7 +1078,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
     compressed = apply_compress!(s)
     if ncomcup > 0 || compressed
-        cratet_findag_dub!(s)                               # comcup.f:118-133 FINDAG → ABIRTH where ABIRTH ≤ 0
+        findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
     end
     svs_cycle_snap!(s)                                      # SVS only: this cycle's pre-TRIPLE dims for SVMORT (gradd.f:164)
