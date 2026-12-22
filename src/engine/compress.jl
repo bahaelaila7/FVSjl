@@ -530,6 +530,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     nc = length(classes)
     nc == 0 && return
     itrn = t.n
+    br_cmpr!(s, classes, wk2)                              # BRCMPR (comprs.f:677), after RDCMPR, before the record merges
     dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
     # TREDEL order: survivor of class c at slot dstc[c]; every other 1..itrn slot is a vacancy. Fill smallest
     # vacancy with the largest survivor while IVAC ≤ IREC; slot_class[1..nc] after the swaps is the FVS order.
@@ -544,6 +545,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     @inbounds for k in (nc + 1):itrn; _stale_slot!(t, k, k); end
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
+        wpbr_tdel!(s, vacs[iv], survs[ir])                 # BRTDEL (tredel.f:99) follows each TREMOV of comprs.f:1007
         _stale_slot!(t, survs[ir], vacs[iv])               # TREMOV(IVAC,IREC) swap: slot IREC now holds record IVAC
         slot_class[vacs[iv]]  = slot_class[survs[ir]]      # TREMOV survivor → vacancy
         slot_class[survs[ir]] = 0
