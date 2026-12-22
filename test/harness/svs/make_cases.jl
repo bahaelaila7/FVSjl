@@ -33,6 +33,18 @@ function cases(v)
         "geom1"      => (nothing, 2, kw("SVS", nothing, "10.0", "1.0", "1.0"), String[]),
         "geom2"      => (nothing, 1, kw("SVS", "2.0", "0.0", "1.0"), String[]),
         "geom3m"     => (nothing, 2, kw("SVS", "3.0", "0.0", "1.0", "1.0", nothing, "1.0"), String[]),
+        # FFE on, no fire: SVSTART's FMCBA fuels + SVCWD CWD pieces at every picture, NYRS = cycle length (fmmain.f:65)
+        "ffe"        => (nothing, 3, kw("SVS"), [kw("FMIN"), "END"]),
+        # SIMFIRE in cycle 2: FMSVTOBJ, SVMORT(1), FMSVOUT's NFMSVPX=3 fire pictures with FMSVFL/FMSVTREE flames
+        "simfire"    => (nothing, 3, kw("SVS", "1.0", "0.0"),
+                         [kw("FMIN"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
+        # round plots + SVIMAGES 4 ("During the fire" pictures, the round-plot flame line)
+        "simfire_r"  => (nothing, 3, kw("SVS", "2.0", "0.0"),
+                         [kw("FMIN"), kw("SVIMAGES", "4.0"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
+        # a cycle-1 fire, then SALVAGE of its snags (FMSALV → SVSALV, cuts.f "Post salvage" picture); SALVAGE fields
+        # 2-5 (fmin.f:1009-1020): any DBH, dead < 20 years (default 5 would miss the 10-year-old fire snags), hard or soft
+        "salvage"    => (nothing, 3, kw("SVS", "1.0", "0.0"),
+                         [kw("FMIN"), kw("SIMFIRE", "$(y).0", "10.0", "1", "50.0"), kw("SALVAGE", "$(y2).0", "0.0", "999.0", "20.0", "0.0"), "END"]),
         # a thin (SVCUTS: cut objects IOBJTP 3, "Post cutting") + PLANT/NATURAL regen placed by SVESTB(1)
         "plant_thin" => (nothing, 3, kw("SVS", "1.0", "0.0"),
                          vcat([kw("THINBBA", "$(y2).0", "60.0")], plant)),
@@ -75,7 +87,7 @@ function main(args)
             write(joinpath(work, "$c.key"), key)
             run(Cmd(`sh -c "ulimit -c 0; exec $(ORACLE[v]) --keywordfile=$c.key"`; dir = work))
             for f in readdir(dir)                       # drop this case's previous goldens (the file set may change)
-                startswith(f, c * "_") && endswith(f, ".oracle") && rm(joinpath(dir, f))
+                occursin(Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+\\.grd)\\.oracle\$"), f) && rm(joinpath(dir, f))
             end
             for f in readdir(work)
                 (endswith(f, ".svs") || endswith(f, ".grd")) || continue

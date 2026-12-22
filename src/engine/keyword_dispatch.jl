@@ -2864,7 +2864,7 @@ recognized but not yet ported, so they are skipped.
 const _FFE_REPORT_KEYWORDS = Set([
     "BURNREPT", "FUELOUT", "SNAGOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
     "STATFUEL", "MORTCLAS", "SNAGCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
-    "SVIMAGES", "CARBCUT"])
+    "CARBCUT"])
 
 # SNAGFALL (fmin.f:464, opt 9): per-species snag fall-rate parameters. Field 1 = species (SPDECD:
 # alpha/FIA/0=all/−group), field 2 = FALLX (rate-of-fall correction, clamp ≥ 0.001), field 3 = ALLDWN
@@ -3487,6 +3487,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     end
                 end
             end
+        elseif k == "SVIMAGES"                             # fmin.f:216-218 (opt 3): NFMSVPX = IFIX(field 1), blank keeps it
+            r.present[1] && (s.control.svs_nfmsvpx = unsafe_trunc(Int32, Float32(r.values[1])))
         elseif k == "FUELFOTO"                             # initial fuels from a photo series (fmin.f:2137-2290, opt 48, act 2548)
             _fuelfoto!(s, r)
         elseif k == "FUELINIT"                             # initial hard fuel loadings (fmin.f:1066, opt 21)

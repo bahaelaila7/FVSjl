@@ -5,12 +5,17 @@
 # must equal the FVS<v>_up output stored next to it as <file>.oracle, and no extra SVS file may appear. The cases cover
 # the SVSTART/GRINCR/SVMORT/SVESTB(1)/SVTRIP/"End of projection" seams, the SVESTB inventory-dead branch, all four
 # plot geometries (IPLGEM 0-3) + metric output + the SVSNAD not-enough-room branch (geom3m), PLANT/NATURAL
-# establishment after a thin (plant_thin), and YARDLOSS cut/standing/downed objects (yardloss).
+# establishment after a thin (plant_thin), YARDLOSS cut/standing/downed objects (yardloss), and the FFE paths: SVCWD
+# down-wood pieces + FFE NYRS (ffe), a SIMFIRE's FMSVTOBJ/SVMORT(1)/FMSVOUT pictures with FMSVFL fire line + FMSVTREE
+# flames (simfire; simfire_r on round plots with SVIMAGES 4), and a cycle-1 fire then SALVAGE (FMSALV→SVSALV, "Post
+# salvage" over the CUTS-entry TREDEL'd list) (salvage).
 using Test
 using FVSjl
 
 const SVS_ENGINE_ROOT = joinpath(@__DIR__, "..", "fixtures", "svs_engine")
 const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandEmpire())
+# the goldens of case `c`: <c>_NNN.svs, <c>_index.svs, <c>_gNNN_cNNN.grd (+ .oracle) — not a longer case's (simfire_r_…)
+_svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+\\.grd)\\.oracle\$")
 
 @testset "SVS engine-driven output == oracle" begin
     for v in sort(collect(keys(SVS_ENGINE_VARIANTS)))
@@ -18,7 +23,7 @@ const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandE
         isdir(dir) || continue
         for f in sort(filter(x -> endswith(x, ".key"), readdir(dir)))
             c = f[1:end-4]
-            gold = sort(filter(g -> startswith(g, c * "_") && endswith(g, ".oracle"), readdir(dir)))
+            gold = sort(filter(g -> occursin(_svs_case_re(c), g), readdir(dir)))
             @testset "$v/$c" begin
                 @test !isempty(gold)
                 work = mktempdir()

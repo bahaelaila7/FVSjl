@@ -66,6 +66,10 @@ mutable struct SVSState
     # slot > ITRN reads whatever TREDEL left there (tredel.f:79-107 fills holes from the end and never clears the
     # vacated top slots); never-used slots are the zero COMMON. Captured at every SVTDEL (svs_tdel!/svs_tdel_slots!).
     shplot::Vector{Int32}; shdbh::Vector{Float32}
+    # FFE FMPROB as the SVS pictures see it (SVCWD's BA-weighted V2T): PROB at SVSTART (svstart.f:76) / FMSDIT
+    # (grincr.f:230) / FMMAIN (fmmain.f:110, = PROB at SVMORT(0)), minus the fire kill (fmeff.f:547), moved by FMTDEL
+    # (fmtdel.f:38) and split by FMTRIP (triple.f:116/147 — the central record keeps it all, see svs_svtrip!).
+    fmprob::Vector{Float32}
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -84,7 +88,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Int32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD))
+             zeros(Int32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, length(s.trees.tpa)))
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -1196,6 +1200,9 @@ function svs_svmort!(s::StandState, icaller::Integer, cummort::AbstractVector{Fl
                      prob::Union{Nothing,Vector{Float32}} = nothing)
     sv = s.svs; sv isa SVSState || return nothing
     t = s.trees; itrn = t.n
+    # GRADD runs FMMAIN (gradd.f:118) before SVMORT(0) (:164): with the FFE on NYRS = IY(ICYC+1)−IY(ICYC) (fmmain.f:65/262)
+    (icaller == 0 && _svs_lfmon(s)) &&
+        (sv.nyrs = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s)))
     length(sv.svmsave) < itrn && resize!(sv.svmsave, itrn)
     wk = Vector{Float32}(undef, itrn)
     sm = 0f0
@@ -1211,10 +1218,9 @@ function svs_svmort!(s::StandState, icaller::Integer, cummort::AbstractVector{Fl
         end
     end
     icaller == 0 || (sv.imortcnt += 1)
-    if sm > 0f0
-        pr = prob === nothing ? Float32[t.tpa[i] + t.mort_pa[i] for i in 1:itrn] : prob
-        _svrmov!(s, sv, pr, wk, icaller == 0 ? 2 : icaller == 1 ? 1 : 3, icuryear)
-    end
+    pr = prob === nothing ? Float32[t.tpa[i] + t.mort_pa[i] for i in 1:itrn] : prob
+    (icaller == 0 && _svs_lfmon(s)) && _svs_fmprob_set!(sv, pr, itrn)    # FMMAIN's FMPROB = this PROB (after FMKILL)
+    sm > 0f0 && _svrmov!(s, sv, pr, wk, icaller == 0 ? 2 : icaller == 1 ? 1 : 3, icuryear)
     icaller == 0 && (sv.imortcnt = 0)
     return nothing
 end
@@ -1259,6 +1265,7 @@ end
 # SVCMP2(IVAC,IREC) + SVCMP3 for one TREDEL move (tredel.f:101/105): live objects on record IREC follow it to IVAC.
 function svs_move!(s::StandState, ivac::Integer, irec::Integer)
     sv = s.svs; sv isa SVSState || return nothing
+    sv.fmprob[ivac] = sv.fmprob[irec]                                    # FMTDEL (fmtdel.f:38)
     @inbounds for k in 1:sv.nsvobj
         (sv.iobjtp[k] == 1 && sv.is2f[k] == irec) && (sv.is2f[k] = Int(ivac))
     end
@@ -1310,6 +1317,10 @@ in object order. No-op for ≤ 1 object.
 """
 function svs_svtrip!(s::StandState, nlive::Integer)
     sv = s.svs; sv isa SVSState || return nothing
+    @inbounds for i in 1:nlive                                           # FMTRIP (triple.f:116 ×.25, ×.15, then :147
+        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # passes ITFN not I: the LOWER copy gets ×.6
+        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.6f0                     # and the central record keeps all of it)
+    end
     for i in 1:nlive
         itr = (i, nlive + 2i - 1, nlive + 2i)
         nr = 0
@@ -1619,6 +1630,7 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     _svgtpl!(sv, s)
     sv.nsvobj = 0; fill!(sv.iobjtp, 0)
     svs_svestb!(s, 0; icyc = 0)
+    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # svstart.f:76 (= cycle 1's FMSDIT, grincr.f:230)
     iy1 = Int(current_cycle_year(s))
     if _svs_lfmon(s)
         _svs_with_fmcba_cwd(s, sv) do
@@ -1636,6 +1648,7 @@ function svs_grincr!(s::StandState)
     cyc = Int(s.control.cycle)
     (cyc >= 1 && sv.grincr_cycle != cyc) || return nothing
     sv.grincr_cycle = cyc
+    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # FMSDIT (grincr.f:230) precedes this SVOUT
     _svout!(s, sv, Int(current_cycle_year(s)), 1, "Beginning of cycle"; icyc = cyc + 1)
     return nothing
 end
@@ -1707,7 +1720,31 @@ end
 "\"Post salvage\" (cuts.f:1866-1868): a salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0)."
 function svs_post_salvage!(s::StandState)
     sv = s.svs; sv isa SVSState || return nothing
-    _svout!(s, sv, Int(current_cycle_year(s)), 2, "Post salvage"; icyc = Int(s.control.cycle) + 1)
+    t0 = s.trees
+    if !any(i -> t0.tpa[i] <= 1f-10, 1:t0.n)
+        _svout!(s, sv, Int(current_cycle_year(s)), 2, "Post salvage"; icyc = Int(s.control.cycle) + 1)
+        return nothing
+    end
+    # FVS's CUTS-entry TREDEL (cuts.f:259-275) has already dropped last cycle's zero-PROB records when this picture is
+    # drawn; jl defers that compaction of a salvage-only cycle to grow_cycle! (see _cuts!: compacting before the start-of-
+    # cycle DENSE emulation moves growth). So draw the picture over a TREDEL'd COPY of the tree list — record numbers,
+    # live-object pointers (SVTDEL/SVCMP2) and the FMPROB order SVCWD sums in are those FVS has — then point the live
+    # objects back at the uncompacted records. The real compaction later redoes the same SVTDEL/moves.
+    fmp = copy(sv.fmprob)
+    moves = Tuple{Int,Int}[]
+    svs_tdel!(s, 1f-10)                                                   # SVTDEL (tredel.f:73)
+    t2 = deepcopy(t0)
+    tredel_compact!(t2; thresh = 1f-10, onmove = (iv, ir) -> (svs_move!(s, iv, ir); push!(moves, (iv, ir))))
+    s.trees = t2
+    try
+        _svout!(s, sv, Int(current_cycle_year(s)), 2, "Post salvage"; icyc = Int(s.control.cycle) + 1)
+    finally
+        s.trees = t0
+    end
+    @inbounds for (iv, ir) in moves, k in 1:sv.nsvobj                    # undo the SVCMP2 moves (dead pointers stay 0)
+        (sv.iobjtp[k] == 1 && sv.is2f[k] == iv) && (sv.is2f[k] = ir)
+    end
+    copyto!(sv.fmprob, fmp)
     return nothing
 end
 
@@ -1912,10 +1949,469 @@ end
 "LFMON: the FFE is on (an FMIN block was read, fmin.f:137)."
 _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 
-_svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState) = f()
+# SVSTART with the FFE on (svstart.f:70-112): FMPROB = PROB, FMCBA(IY(1),1) loads the inventory fuels into CWD so the
+# "Inventory conditions" picture's SVCWD sees them, then FMPROB and CWD are zeroed again. FMCBA's ISWTCH=1 leaves the
+# fuel activities undone (fmcba.f OPDONE guards) and everything else FMCBA sets is recomputed by FMMAIN's own FMCBA
+# in cycle 1 — so the jl fire state is snapshotted around the picture and restored after it.
+function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
+    saved = deepcopy(s.fire)
+    sched = deepcopy(s.control.schedule)
+    try
+        fmcba!(s)
+        f()
+    finally
+        s.fire = saved
+        s.control.schedule = sched
+    end
+    return nothing
+end
 
-_svcwd!(s::StandState, sv::SVSState, iyear::Integer) =
-    error("SVS with the FFE on: SVCWD (base/svcwd.f) is not ported yet")
-_fmsvfl!(io::IO, s::StandState, sv::SVSState) = error("SVS fire pictures: FMSVFL (fire/base/fmsvfl.f) is not ported yet")
-_fmsvtree!(io::IO, s::StandState, sv::SVSState, k::Integer) =
-    error("SVS fire pictures: FMSVTREE (fire/base/fmsvfl.f) is not ported yet")
+# FMCOM TCWD / TCWD2: the 6-class compressed CWD (litter, duff, 0-3, 3-6, 6-12, >12) of fmcons.f:268-287 and
+# fmeff.f:582-598, P = 1,2 (jl keeps no piled pool; P = 2 adds zeros).
+function _svs_tcwd!(dst::Vector{Float32}, cwd::Array{Float32,3})
+    fill!(dst, 0f0)
+    @inbounds for h in 1:2, d in 1:4
+        dst[1] = dst[1] + cwd[10, h, d]
+        dst[2] = dst[2] + cwd[11, h, d]
+        dst[3] = dst[3] + cwd[1, h, d] + cwd[2, h, d] + cwd[3, h, d]
+        dst[4] = dst[4] + cwd[4, h, d]
+        dst[5] = dst[5] + cwd[5, h, d]
+        dst[6] = dst[6] + cwd[6, h, d] + cwd[7, h, d] + cwd[8, h, d] + cwd[9, h, d]
+    end
+    return dst
+end
+
+"FMCONS's TCWD (fmcons.f:268-287, before PRBURN consumes CWD): what the NEXT fire's #PRE_FIRE_LOAD prints."
+svs_fmcons_tcwd!(s::StandState) = (sv = s.svs; sv isa SVSState && _svs_tcwd!(sv.tcwd, s.fire.cwd); nothing)
+
+"""
+    svs_fire!(s, iyr, flame, firtype, fwind)
+
+FMEFF's SVS block for a fire (fmeff.f:573-600, ICALL = 0, after the kill loop's RANNPUT): FMSVTOBJ (copy the object
+list, flag the standing snags the fire scorches), SVMORT(1, FIRKIL, IYR) on the pre-fire PROB, TCWD2 from the current
+CWD, then FMSVOUT's fire pictures. NYRS is FMMAIN's cycle length (fmmain.f:65) at the fire.
+"""
+function svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Integer, fwind::Float32)
+    sv = s.svs; sv isa SVSState || return nothing
+    fs = s.fire; t = s.trees
+    sv.nyrs = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))   # fmmain.f:65
+    sv.fwind = fwind; sv.firtype = Int(firtype)
+    @inbounds for i in 1:sv.nsvobj                                       # FMSVTOBJ (fmsvtobj.f)
+        sv.iobjtptmp[i] = sv.iobjtp[i]; sv.is2ftmp[i] = sv.is2f[i]
+    end
+    @inbounds for i in 1:sv.nsvobj
+        sv.iobjtp[i] == 2 || continue
+        j = sv.is2f[i]
+        (sv.falldir[j] == -1f0 && !(firtype == 1 || firtype == 2)) && continue
+        st = sv.istatus[j]
+        sv.istatus[j] = st == 2 ? 5 : (st == 3 || st == 4) ? 6 : st
+    end
+    n = t.n
+    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = fs.prob_prefire[1:n])   # fmeff.f:580
+    _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
+    _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598
+    _fmsvout!(s, sv, Int(iyr), flame, Int(firtype))                      # fmeff.f:599
+    return nothing
+end
+
+_svs_wmax(sv::SVSState) = sv.imetric == 0 ? (sv.iplgem <= 1 ? 208.71f0 : 235.50f0) : (sv.iplgem <= 1 ? 100.0f0 : 112.84f0)
+
+# FMSVCM FMY2(II): FMY1(20),FMY2(20),OFFSET(20) are contiguous, so II = 21..40 reads OFFSET (FMSVTREE's IFIX(X/FLPART)+1).
+@inline function _svs_fmy2(sv::SVSState, ii::Integer)::Float32
+    1 <= ii <= _SV_NFLPTS && return sv.fmy2[ii]
+    _SV_NFLPTS < ii <= 2 * _SV_NFLPTS && return sv.offset[ii - _SV_NFLPTS]
+    error("SVS: FMY2($ii) outside FMSVCM (fmsvtree.f)")
+end
+
+# FMSVOUT (fmsvout.f): NFMSVPX pictures of a fire line sweeping +y; an object shows its post-fire state once the line
+# (FMY2, a random walk of BACHLO offsets) has passed it.
+function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, iftyp::Int)
+    sv.ifmtyp = iftyp; sv.flameht = flmhtin                              # :67-68
+    sv.nfmsvpx == 0 && return nothing                                    # :70
+    sv.nfmsvpx == 1 && error("SVS: FMSVOUT with NFMSVPX=1 divides by NFMSVPX−1 = 0 (fmsvout.f:205)")
+    @inbounds for i in 1:sv.nsvobj                                       # :71-78 swap in the pre-fire objects
+        a = sv.iobjtptmp[i]; sv.iobjtptmp[i] = sv.iobjtp[i]; sv.iobjtp[i] = a
+        b = sv.is2ftmp[i]; sv.is2ftmp[i] = sv.is2f[i]; sv.is2f[i] = b
+    end
+    r = s.rng
+    xsd = sv.imetric == 0 ? 7.5f0 : 7.5f0 * _SV_FTtoM                    # :190-204
+    xymax = _svs_wmax(sv)
+    npx = sv.nfmsvpx
+    xjump = (xymax / Float32(npx - 1)) / Float32(_SV_NFLPTS)
+    sv.fmy2[1] = 0f0
+    sv.offset[1] = bachlo(r, 0f0, xsd; stream = :svs)
+    for i in 2:_SV_NFLPTS
+        sv.fmy2[i] = 0f0
+        sv.offset[i] = sv.offset[i - 1] + bachlo(r, 0f0, xsd; stream = :svs)
+    end
+    for ifm in 1:npx                                                     # :212-251
+        for i in 1:_SV_NFLPTS
+            sv.fmy1[i] = sv.fmy2[i]
+            median = unsafe_trunc(Int, ((Float32(ifm) - 0f0) / Float32(npx - 1)) * xymax)
+            catchup = bachlo(r, 0f0, xjump; stream = :svs)
+            sv.fmy2[i] = Float32(median) + sv.offset[i] + catchup
+        end
+        ifm == npx && fill!(sv.fmy2, xymax)
+        part = xymax / Float32(_SV_NFLPTS)
+        @inbounds for i in 1:sv.nsvobj
+            ii = clamp(_ifix(sv.xsloc[i] / part), 1, _SV_NFLPTS)
+            if sv.ysloc[i] <= sv.fmy2[ii] && sv.ysloc[i] > sv.fmy1[ii]
+                sv.iobjtp[i] = sv.iobjtptmp[i]; sv.is2f[i] = sv.is2ftmp[i]
+            end
+        end
+        tag = string(" (", lpad(string(ifm), 2, '0'), "/", lpad(string(npx), 2, '0'), ")")
+        icyc = Int(s.control.cycle) + 1                                  # FMMAIN runs inside cycle ICYC (1-based)
+        if ifm == 1
+            _svout!(s, sv, iyear, 4, "Beginning of fire" * tag; icyc = icyc)
+        elseif ifm == npx
+            _svout!(s, sv, iyear, 5, "After the fire" * tag; icyc = icyc)
+        else
+            _svout!(s, sv, iyear, 4, "During the fire" * tag; icyc = icyc)
+        end
+    end
+    return nothing
+end
+
+# The flame record (fmsvfl.f:212-216 / fmsvtree.f:162-169): FORMAT('@flame.eob',T16,I5,' 99 0 1 0',2F6.0,I5,' 0',F6.1,
+# ' 0 0 0 0 0 0 0 1 0',3F8.2).
+function _svs_flame!(io::IO, id::Int, ht::Float32, tilt::Float32, rot::Int, wdth::Float32, x::Float32, y::Float32, z::Float32)
+    print(io, "@flame.eob     ", _svs_i(id, 5), " 99 0 1 0", _svs_f0(ht, 6), _svs_f0(tilt, 6), _svs_i(rot, 5), " 0",
+          _svs_f(wdth, 6, 1), " 0 0 0 0 0 0 0 1 0", _svs_f(x, 8, 2), _svs_f(y, 8, 2), _svs_f(z, 8, 2), "\n")
+end
+
+# FMSVFL (fmsvfl.f): the fire-line / fuel-load header lines and the surface flames of a fire picture.
+function _fmsvfl!(io::IO, s::StandState, sv::SVSState)
+    r = s.rng
+    print(io, "#FIRE_LINE ")                                             # :44 FORMAT (A,100(1X,F6.2))
+    for v in sv.fmy2; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n#PRE_FIRE_LOAD")
+    for v in sv.tcwd; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n#POST_FIRE_LOAD")
+    for v in sv.tcwd2; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n")
+    widthmin = 0f0
+    fw = sv.fwind
+    tiltbase = fw <= 1f0 ? 5f0 : fw <= 10f0 ? 15f0 : fw <= 35f0 ? 30f0 : 40f0   # :54-62
+    nflf = sv.firtype == 1 ? 0 : 250                                     # :68-72
+    wmax = _svs_wmax(sv)
+    width = sv.iplgem <= 1 ? wmax : 0f0                                  # :78-92 (round plots set it per flame)
+    flpart = wmax / Float32(_SV_NFLPTS)                                  # :94
+    for iflames in 1:nflf                                                # :101-218
+        flmx = 0f0; flmy = 0f0; ii = 1
+        skip = false
+        while true                                                       # label 20
+            flmx = svrann!(r) * wmax
+            ii = clamp(_ifix(flmx / flpart), 1, _SV_NFLPTS)
+            flmy = bachlo(r, sv.fmy2[ii], 2.5f0; stream = :svs)
+            if flmy < 0f0 || flmy > wmax
+                skip = true; break                                       # GOTO 30
+            end
+            if sv.iplgem > 1
+                xd, xr, xr2 = sv.imetric == 0 ? (235.50f0, 117.75f0, 13865.06f0) : (112.84f0, 56.42f0, 3183.22f0)
+                width = flmy > xr ? 2f0 * sqrt(xr2 - (flmy - xr)^2) : 2f0 * sqrt(xr2 - (xr - flmy)^2)
+                widthmin = (xd - width) / 2f0
+            end
+            (flmx < widthmin || flmx > (widthmin + width)) && continue   # GOTO 20
+            break
+        end
+        skip && continue
+        fy = sv.fmy2[ii]; fh = sv.flameht
+        flmht = if flmy > (fy + 1.0f0)                                   # :160-176
+            tmppct = 1.0f0 / (flmy - fy); tmpvar = 1.0f0 - tmppct^2
+            th = fh - (fh * tmpvar)
+            bachlo(r, th, th * 0.05f0; stream = :svs)
+        elseif flmy >= (fy - 1.0f0)
+            bachlo(r, fh, fh * 0.1f0; stream = :svs)
+        else
+            tmppct = 1.0f0 / (fy - flmy); tmpvar = 1.0f0 - tmppct^3
+            th = fh - ((fh * tmpvar) / 2.0f0)
+            bachlo(r, th, th * 0.05f0; stream = :svs)
+        end
+        fmwdth = svrann!(r)                                              # :196-200
+        flmwdth = fmwdth * fh + 1.0f0
+        flmtilt = bachlo(r, tiltbase, 5.0f0; stream = :svs)
+        x = svrann!(r)
+        iflr0t = unsafe_trunc(Int, x * 360f0)
+        if sv.imetric == 0
+            _svs_flame!(io, iflames + sv.nsvobj, flmht, flmtilt, iflr0t, flmwdth, flmx, flmy, 0f0)
+        else
+            _svs_flame!(io, iflames + sv.nsvobj, flmht * _SV_FTtoM, flmtilt, iflr0t, flmwdth * _SV_FTtoM, flmx, flmy, 0f0)
+        end
+    end
+    return nothing
+end
+
+# FMSVTREE (fmsvtree.f): crown flames on a burning snag object (SVOUT's ITC = 97 standing, fire picture) behind the line.
+function _fmsvtree!(io::IO, s::StandState, sv::SVSState, k::Integer)
+    r = s.rng
+    flpart = _svs_wmax(sv) / Float32(_SV_NFLPTS)
+    ii = _ifix(sv.xsloc[k] / flpart) + 1
+    y = sv.ysloc[k]; fy = _svs_fmy2(sv, ii)
+    y < fy || return nothing
+    j = sv.is2f[k]
+    olen = sv.olen[j]
+    basecrwn = ((100f0 - sv.crnrto[j]) / 100f0) * olen
+    halfcrwn = ((sv.crnrto[j] / 100f0) * olen) / 2f0
+    flmcrawl = 0f0; calc = 0f0
+    if sv.ifmtyp == 1                                                    # :46-74
+        if y > (fy - 150f0)
+            calc = y > (fy - 15f0) ? 0.75f0 : y > (fy - 30f0) ? 0.8f0 : y > (fy - 45f0) ? 0.9f0 :
+                   y > (fy - 60f0) ? 1.0f0 : y > (fy - 75f0) ? 0.9f0 : y > (fy - 90f0) ? 0.8f0 :
+                   y > (fy - 105f0) ? 0.75f0 : y > (fy - 120f0) ? 0.1f0 : 0f0
+            flmcrawl = 3f0 * (halfcrwn * 2f0 / olen) + 1.5f0
+        end
+    elseif sv.ifmtyp == 2                                                # :75-104
+        calc = y > (fy - 15f0) ? 0.25f0 : y > (fy - 30f0) ? 0.50f0 : y > (fy - 45f0) ? 0.75f0 :
+               y > (fy - 60f0) ? 1.0f0 : y > (fy - 75f0) ? 0.75f0 : y > (fy - 90f0) ? 0.50f0 :
+               y > (fy - 105f0) ? 0.25f0 : y > (fy - 120f0) ? 0.1f0 : 0f0
+        flmcrawl = 4f0 * (halfcrwn * 2f0 / olen) + 2f0
+        if basecrwn > (sv.flameht * 1.2f0)
+            x = svrann!(r)
+            x < 0.8f0 && (calc = 0f0)
+        end
+    end
+    z = svrann!(r)                                                       # :106-110
+    flmz = (z * halfcrwn) + basecrwn
+    flmx = sv.xsloc[k]; flmy = y
+    nflms = 0
+    while true                                                           # :113-176
+        nflms += 1
+        flmz = flmz + flmcrawl
+        tiltbase = max(min(sv.fwind * 0.5f0, 40f0), 5f0)
+        flmtilt = max(bachlo(r, tiltbase, 5f0; stream = :svs), 0f0)
+        flmcalc = (olen - flmz) * 0.65f0
+        flmht = bachlo(r, flmcalc, sv.imetric == 0 ? 0.5f0 : 0.5f0 * _SV_FTtoM; stream = :svs)
+        fmwdth = svrann!(r)
+        flmwdth = sv.crndia[j] * (1 - ((flmz - basecrwn) / (halfcrwn * 2))) * calc
+        x = svrann!(r)
+        iflr0t = unsafe_trunc(Int, x * 90f0 + 270f0)
+        if flmht > 0f0 && flmwdth > 0f0
+            if sv.imetric == 0
+                _svs_flame!(io, nflms + sv.nsvobj, flmht, flmtilt, iflr0t, flmwdth, flmx, flmy, flmz)
+            else
+                _svs_flame!(io, nflms + sv.nsvobj, flmht * _SV_FTtoM, flmtilt, iflr0t, flmwdth * _SV_FTtoM, flmx, flmy,
+                            flmz * _SV_FTtoM)
+            end
+        end
+        (flmht + flmz) >= (olen * calc) && break
+    end
+    return nothing
+end
+
+const _SVCWD_BP = (0.000f0, 3.000f0, 6.000f0, 12.000f0, 999.000f0)      # svcwd.f DATA BP(0:4)
+
+# FFE FMPROB as SVCWD reads it (SVSState.fmprob).
+_svs_fmprob(s::StandState, i::Integer) = (s.svs::SVSState).fmprob[i]
+_svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copyto!(sv.fmprob, 1, src, 1, n); nothing)
+
+# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF)).
+function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
+    v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
+    v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
+    return v
+end
+
+# svcwd.f SELECT CASE (ISZCLS): the representative piece of each class; 6-12" / 12+" pieces take the mean snag
+# length:radius ratio LGRTIO/LGRNUM.
+function _svcwd_piece(isz::Integer, lgrtio::Float32, lgrnum::Float32)
+    isz == 1 && return (2.99f0, 2.99f0 * 48.0f0)
+    isz == 2 && return (5.99f0, 5.99f0 * 48.0f0)
+    isz == 3 && return (11.99f0, (11.99f0 * 0.5f0) * (lgrtio / lgrnum) * 0.5f0)
+    return (16.0f0, (16.0f0 * 0.5f0) * (lgrtio / lgrnum) * 0.5f0)
+end
+
+"""
+    _svcwd!(s, sv, iyear)
+
+SVCWD (base/svcwd.f, svout.f:386 when the FFE is on): turn the FFE down-wood pools 0-3/3-6/6-12/12+" (less the fallen
+SVS snags already drawn) into a matching count of unpiled SVS CWD pieces — delete surplus pieces per class, compact the
+object and CWD lists, add missing pieces (largest class first) at random spots. Both random streams are restored on
+exit (svcwd.f RANNGET/SVRANNGET … RANNPUT/SVRANNPUT), so the draws leave no trace.
+"""
+function _svcwd!(s::StandState, sv::SVSState, iyear::Integer)
+    fs = s.fire; t = s.trees
+    cwd = fs.cwd
+    v2t = coef_col(s.coef, :v2t)
+    tc = zeros(Float32, 3, 4)                                            # TCWD3(IP,ISZ); IP=2 (piled) stays 0 in jl
+    @inbounds for ih in 1:2, id in 1:4
+        tc[1, 1] = tc[1, 1] + cwd[3, ih, id]
+        tc[1, 2] = tc[1, 2] + cwd[4, ih, id]
+        tc[1, 3] = tc[1, 3] + cwd[5, ih, id]
+        tc[1, 4] = tc[1, 4] + cwd[6, ih, id] + cwd[7, ih, id] + cwd[8, ih, id] + cwd[9, ih, id]
+    end
+    lgrtio = 0f0; lgrnum = 0f0                                           # LGRTIO/LGRNUM over snags ODIA ≥ 6
+    @inbounds for k in 1:sv.nsvobj
+        sv.iobjtp[k] == 2 || continue
+        j = sv.is2f[k]
+        if sv.odia[j] >= 6f0
+            lgrtio = lgrtio + ((sv.olen[j] * 12f0) - 54f0) / (0.5f0 * sv.odia[j])
+            lgrnum = lgrnum + 1f0
+        end
+    end
+    lgrtio == 0f0 && (lgrtio = 48f0; lgrnum = 1f0)
+    for isz in 1:4; tc[3, isz] = tc[1, isz] + tc[2, isz]; end
+    if sv.nsvobj > 0                                                     # fallen snags already drawn come off the pools
+        sngvol = zeros(Float32, 4)
+        bph = zeros(Float32, 5)
+        for k in 1:sv.nsvobj
+            sv.iobjtp[k] == 2 || continue
+            j = sv.is2f[k]
+            (sv.falldir[j] == -1f0 || sv.istatus[j] <= 0) && continue
+            hiht = sv.snglen[j]; loht = 1.0f0
+            diam = sv.odia[j]; htd = sv.olen[j]; sp = sv.isnsp[j]
+            diam <= 0.1f0 && (diam = 0.1f0)
+            rhrat = ((htd * 12f0) - 54f0) / (0.5f0 * diam)
+            for ibp in 0:4
+                x = (0.5f0 * _SVCWD_BP[ibp + 1] * rhrat) / 12.0f0
+                bph[ibp + 1] = max(1.0f0, htd - x)
+            end
+            for ibp in 1:4
+                hiht <= bph[ibp + 1] && continue
+                loht > bph[ibp] && continue
+                hicut = hiht > bph[ibp] ? bph[ibp] : hiht
+                locut = loht <= bph[ibp + 1] ? bph[ibp + 1] : loht
+                vhi = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], hicut)
+                vlo = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], locut)
+                dif = vhi - vlo
+                dif = dif * (v2t[sp] / 2000f0)
+                sv.istatus[j] == 4 && (dif = dif * 0.80f0)
+                sngvol[ibp] = sngvol[ibp] + dif
+            end
+        end
+        for ibp in 4:-1:1                                                # push a class's overflow down (then up)
+            xtracw = sngvol[ibp] - tc[3, ibp]
+            xtracw > 0f0 || continue
+            if ibp > 1
+                sngvol[ibp] = tc[3, ibp]
+                sngvol[ibp - 1] = sngvol[ibp - 1] + xtracw
+            else
+                for jbp in 1:4
+                    x2 = sngvol[jbp] - tc[3, jbp]
+                    if x2 > 0f0 && jbp < 4
+                        sngvol[jbp] = tc[3, jbp]
+                        sngvol[jbp + 1] = sngvol[jbp + 1] + x2
+                    end
+                end
+            end
+        end
+        for ibp in 1:4, ip in 1:3
+            if tc[3, ibp] > 0f0
+                tc[ip, ibp] = tc[ip, ibp] - (sngvol[ibp] * (tc[ip, ibp] / tc[3, ibp]))
+            else
+                tc[ip, ibp] = 0f0
+            end
+            tc[ip, ibp] < 0f0 && (tc[ip, ibp] = 0f0)
+        end
+    end
+    avgv2t = 0f0; totba = 0f0                                            # BA-weighted V2T of the live trees
+    @inbounds for i in 1:t.n
+        fp = _svs_fmprob(s, i)
+        fp > 0f0 || continue
+        treeba = fp * t.dbh[i] * t.dbh[i] * 0.0054542f0
+        totba = totba + treeba
+        avgv2t = avgv2t + (treeba * (v2t[t.species[i]] / 2000f0))
+    end
+    if totba > 0f0
+        avgv2t = avgv2t / totba
+    else
+        avgv2t = 0f0
+        for i in eachindex(v2t); avgv2t = avgv2t + v2t[i] / 2000f0; end
+        avgv2t = avgv2t / Float32(length(v2t))
+    end
+    for ip in 1:3, isz in 1:4                                            # tons → cuft
+        tc[ip, isz] = avgv2t > 0f0 ? tc[ip, isz] / avgv2t : 0f0
+    end
+    pcsize = zeros(Float32, 2, 4); nsvchg = zeros(Int, 2, 4)
+    for ips in 1:2, isz in 1:4                                           # expected piece counts vs existing objects
+        avgdia, avglen = _svcwd_piece(isz, lgrtio, lgrnum)
+        pcsize[ips, isz] = 3.1416f0 * ((avgdia / 2)^2) * avglen / 1728f0
+        ipcnt = unsafe_trunc(Int, tc[ips, isz] / pcsize[ips, isz] + 0.5f0)
+        nsvcwd = 0
+        @inbounds for k in 1:_SV_MXSVOB                                  # MXSVOB-wide: stale CWD 4s above NSVOBJ count too
+            sv.iobjtp[k] == 4 || continue
+            c = sv.is2f[k]
+            1 <= c <= _SV_MXCWD || error("SVS SVCWD: CWD object $k points at CWD slot $c (svcwd.f CWDPIL(IS2F))")
+            (sv.cwdpil[c] == Float32(ips - 1) && sv.cwddia[c] <= _SVCWD_BP[isz + 1] && sv.cwddia[c] > _SVCWD_BP[isz]) &&
+                (nsvcwd += 1)
+        end
+        nsvchg[ips, isz] = ipcnt - nsvcwd
+    end
+    for ips in 1:2, isz in 1:4                                           # delete surplus pieces (first in CWD order)
+        nsvchg[ips, isz] < 0 || continue
+        num2del = -nsvchg[ips, isz]
+        for icwd in 1:sv.ncwd
+            (sv.cwdpil[icwd] == Float32(ips - 1) && sv.cwddia[icwd] <= _SVCWD_BP[isz + 1] &&
+             sv.cwddia[icwd] > _SVCWD_BP[isz]) || continue
+            sv.cwddia[icwd] = 0f0
+            for k in 1:sv.nsvobj
+                if sv.iobjtp[k] == 4 && sv.is2f[k] == icwd
+                    sv.iobjtp[k] = 0; sv.is2f[k] = 0; sv.iobjtptmp[k] = 0; sv.is2ftmp[k] = 0
+                    break
+                end
+            end
+            num2del -= 1
+            num2del == 0 && break
+        end
+    end
+    iput = 0                                                             # compact the object list (IOBJTP 0 holes)
+    for k in 1:sv.nsvobj
+        if sv.iobjtp[k] == 0
+            iput == 0 && (iput = k)
+        elseif iput > 0 && iput < k
+            sv.iobjtp[iput] = sv.iobjtp[k]; sv.iobjtptmp[iput] = sv.iobjtptmp[k]
+            sv.is2f[iput] = sv.is2f[k]; sv.is2ftmp[iput] = sv.is2ftmp[k]
+            sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+            sv.iobjtp[k] = 0; sv.is2f[k] = 0; sv.iobjtptmp[k] = 0; sv.is2ftmp[k] = 0
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.nsvobj = iput - 1)
+    iput = 0                                                             # compact the CWD list (CWDWT is not moved)
+    for icwd in 1:sv.ncwd
+        if sv.cwddia[icwd] == 0f0
+            iput == 0 && (iput = icwd)
+        elseif iput > 0 && iput < icwd
+            sv.cwdpil[iput] = sv.cwdpil[icwd]; sv.cwddia[iput] = sv.cwddia[icwd]
+            sv.cwdlen[iput] = sv.cwdlen[icwd]; sv.cwddir[iput] = sv.cwddir[icwd]
+            sv.cwddia[icwd] = 0f0
+            for k in 1:sv.nsvobj
+                if sv.iobjtp[k] == 4 && sv.is2f[k] == icwd
+                    sv.is2f[k] = iput; sv.is2ftmp[k] = iput
+                    break
+                end
+            end
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.ncwd = iput - 1)
+    r = s.rng
+    saveso = rannget(r); savesv = r.svs0                                 # RANNGET(SAVESO) / SVRANNGET(SAVESVSO)
+    ips = 1
+    for isz in 4:-1:1                                                    # add missing unpiled pieces, largest first
+        nsvchg[ips, isz] > 0 || continue
+        avgdia, avglen = _svcwd_piece(isz, lgrtio, lgrnum)
+        for _ in 1:nsvchg[ips, isz]
+            (_SV_MXCWD > sv.ncwd && _SV_MXSVOB > sv.nsvobj) || continue
+            sv.ncwd += 1
+            c = sv.ncwd
+            sv.cwdpil[c] = Float32(ips - 1)
+            sv.cwddia[c] = avgdia
+            sv.cwdlen[c] = avglen / 12.0f0
+            sv.cwdwt[c] = pcsize[ips, isz] * avgv2t
+            xx = rann!(r)
+            sv.cwddir[c] = Float32(_ifix(360f0 * xx + 0.5f0))
+            sv.nsvobj += 1
+            o = sv.nsvobj
+            sv.is2f[o] = c; sv.iobjtp[o] = 4; sv.is2ftmp[o] = c; sv.iobjtptmp[o] = 4
+            x, y = if sv.iplgem < 2
+                sv.imetric == 0 ? _svgtpt(s, 0, 0f0, 208.7103f0, 0f0, 208.7103f0, 0) : _svgtpt(s, 0, 0f0, 100.0f0, 0f0, 100.0f0, 1)
+            else
+                sv.imetric == 0 ? _svgtpt(s, 2, 0f0, 117.7522f0, 0f0, 2 * 3.14159f0, 0) :
+                                  _svgtpt(s, 2, 0f0, 56.42f0, 0f0, 2 * 3.14159f0, 1)
+            end
+            sv.xsloc[o] = x; sv.ysloc[o] = y
+        end
+    end
+    rannput!(r, saveso); r.svs0 = savesv                                 # RANNPUT / SVRANNPUT
+    return nothing
+end
