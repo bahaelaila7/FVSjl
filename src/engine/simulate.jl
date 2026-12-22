@@ -621,21 +621,43 @@ function _record_move_hook(s::StandState)
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
     # SVCMP2/SVCMP3 (tredel.f:101/105): SVS objects follow the moved record (svs_project! only).
     sv = s.svs === nothing ? nothing : true
+    # The LSTART DO-220 DG (dgdriv.f DO 220) is DG(I) — a tree attribute TREMOV moves (tremov.f) — which the cycle-1
+    # DGDRIV copies into WK1 (dgdriv.f DO 5 WK1(I)=DG(I)). jl derives it per record from the calibration stash
+    # calib.dub_wk2/dub_wk3 (do220_dg & co.), so the stash must follow its record through TREDEL/COMCUP too; trimmed
+    # to the survivors by _dub_stash_trim! (only while it still covers exactly the pre-compaction record set).
+    dub = _dub_stash_live(s) ? s.calib : nothing
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
     if byp === nothing || isempty(byp)
-        br === nothing && sv === nothing && return rd
+        br === nothing && sv === nothing && dub === nothing && return rd
         return (iv, ir) -> (rd === nothing || rd(iv, ir); br === nothing || wpbr_tdel!(s, iv, ir);
-                            sv === nothing || svs_move!(s, iv, ir))
+                            sv === nothing || svs_move!(s, iv, ir); dub === nothing || _dub_stash_move!(dub, iv, ir))
     end
     return (iv, ir) -> begin
         rd === nothing || rd(iv, ir)
         br === nothing || wpbr_tdel!(s, iv, ir)
         sv === nothing || svs_move!(s, iv, ir)
+        dub === nothing || _dub_stash_move!(dub, iv, ir)
         if ir <= length(byp)
             iv <= length(byp) && (byp[iv] = byp[ir])
             byp[ir] = Int32(0)
         end
     end
+end
+
+# The calibration DO-220 stash still indexes exactly the current live records (no compaction/append since).
+_dub_stash_live(s::StandState) =
+    (n = s.trees.n; n > 0 && length(s.calib.dub_wk2) == n && length(s.calib.dub_wk3) == n)
+@inline function _dub_stash_move!(c, iv::Integer, ir::Integer)
+    c.dub_wk2[iv] = c.dub_wk2[ir]; c.dub_wk3[iv] = c.dub_wk3[ir]
+    return
+end
+# After a TREDEL/COMCUP that moved the stash (`was_live` = _dub_stash_live before it), drop the deleted tail so the
+# cycle-1 DO-220 loads (simulate.jl, rd_cycle_start!) see a stash matching the compacted list.
+function _dub_stash_trim!(s::StandState, was_live::Bool)
+    c = s.calib; n = s.trees.n
+    (was_live && length(c.dub_wk2) > n) || return
+    resize!(c.dub_wk2, n); resize!(c.dub_wk3, n)
+    return
 end
 
 # Drop bypass entries past the compacted record count, so regen appended later never inherits one.
@@ -1047,7 +1069,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
     svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
+    _dl = _dub_stash_live(s)
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
+    _dub_stash_trim!(s, _dl)
     # comcup.f:72-95: the COMPRESS (act 250) request runs on the list that TREDEL just compacted — after the CUTS-entry
     # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
     # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
