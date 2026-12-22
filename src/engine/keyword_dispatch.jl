@@ -2758,7 +2758,8 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         isempty(k) && continue
         k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
               "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
-              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB") && (out_req = true)
+              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB",
+              "FUELSOUT", "FUELREDB", "BURNREDB", "MORTREDB") && (out_req = true)
         if k == "END"
             break
         elseif k == "DSNOUT"
