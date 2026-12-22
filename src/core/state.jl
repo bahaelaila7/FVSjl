@@ -478,6 +478,8 @@ mutable struct Control
     ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
     compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
     ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
+    ev_dsng::Vector{Float32}        # CUTS DSNG(IT)/SSNG(IT): this CUTS call's per-record yarding-loss pools, each method's
+    ev_ssng::Vector{Float32}        # DO-1100 PREM·PRLOST split by PRDSNG (cuts.f:1382-1385); DO 1700 PREM2 = PREM−DSNG−SSNG
     # ORGANON control (oc/op grinit.f:340-372, read by vorganon/orin.f ORGINFO/ORGVOLS/ORGOFF): INDS(1..30) — 1 CALH, 2 CALC,
     # 3 CALD (height / crown-base / diameter calibration), 4 EVEN (even-aged), 9 MORT (SDI-based mortality); LORGANON;
     # LORGVOLS; IMODTY (ORGINFO field 1 — OC forces 1, OP 2 or 3).
@@ -595,7 +597,7 @@ function Control()
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
         false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
-        Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
+        Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
@@ -1605,8 +1607,7 @@ mutable struct EconCalc
     #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
     cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
     cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-    cut_dsng::Vector{Float32}            # DSNG(IT) yarding-loss downed pool
-    cut_ssng::Vector{Float32}            # SSNG(IT) yarding-loss standing pool
+                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
     cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
@@ -1635,7 +1636,7 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[], Float32[], Float32[],
+             Int32[], Float32[], Float32[],
              Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end

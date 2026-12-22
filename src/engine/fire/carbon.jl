@@ -510,6 +510,10 @@ function fmscut_removal!(s::StandState)
     @inbounds for i in recs
         wk3, ssng, dsng, ctcrwn, tkcrwn = acc[i]
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        (ctcrwn > 0f0 || dsng > 0f0) && (fs.harvyr = Int32(current_cycle_year(s)))   # fmscut.f:75-76 HARVYR
+        # FMSSEE(I,ISP,DBH,HT,SSNG(I),0) (fmscut.f:79): the record's standing yarding-loss snags, binned by the one
+        # FMSADD(IY(ICYC),2) after CUTS (fmscut.f:157; fmsadd.f is the same in every variant build)
+        ssng > 0f0 && push!(fs.pend_cut, (Float32(sp), d, h, h, h, ssng, -1f0))
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         # fmscut.f:79-96 in record order: crown slash into the category-2 CWD of the species' decay class (foliage → litter 10,
         # branches 1-5; X = CTCRWN·P2T, CWD += CROWNW·X), then CWD3 of the downed yarding loss DSNG
@@ -541,11 +545,19 @@ function fmscut_removal!(s::StandState)
             accrue_harvest_carbon!(s, sp, d, xf * (v2t[sp] / 2000f0) * hrvtre, Int(current_cycle_year(s)))
         end
     end
-    # FMSADD(IY(ICYC),2) (fmscut.f:157): the standing yarding-loss snags' roots, RBIO·SNGNEW·XDCAY(=1) (fmsadd.f:313-320)
+    # FMSADD(IY(ICYC),2) (fmscut.f:157), DO 50 I=1,ITRN (fmsadd.f:263): per record with SNGNEW = SSNG(I) > 0,
+    # FMSCRO(I,SPCL,YEAR,UNFIRE,2) (:306) — the standing loss's crowns wait in CWD2B2 (they are not in CTCRWN; the ICALL=2
+    # OLDCRW crown-lift term is not modelled; CROWNW = FMCROW's, _ffe_crownw) — then the roots, RBIO·SNGNEW·XDCAY(=1)
+    # (:313-320). Once per record with the CUTS's summed SSNG, in record order, and only for a cut that is carried out (jl
+    # booked FMSCRO per method in cut order, before a MINHARV cancel). AK: akffe 1993 Standing_Snag_lt3 0.01872 live vs
+    # 0.01228 without these crowns.
     @inbounds for i in recs
         ssng = acc[i][2]
         ssng > 0f0 || continue
         sp = Int(t.species[i])
+        fmscro!(s, sp, t.dbh[i], _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i]))),
+                ssng, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 2)
+        _fmscro_oldcrw_floor!(t, i)                                  # fmscro.f:146 (ICALL≠4): sub-0.0000625 OLDCRW zeroed
         _, _, rbio = jenkins_biomass(s.coef, sp, t.dbh[i]; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + (rbio * ssng) * 1f0
     end
