@@ -543,7 +543,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             if rem.tpa > 0f0
                 s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
-                compute_density!(s)
+                # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
+                compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                                  !s.density.ind_resorted))
                 r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
                 r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
                 r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)

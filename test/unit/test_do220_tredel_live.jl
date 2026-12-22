@@ -10,9 +10,9 @@
 # rootdis TTSP1 RD_Sum 2012 Live_Merch_CuFt 11.813 live vs 0 jl).
 #
 #   ie_thin_wk1   synthetic IE stand (tally_dsdat/ie_tallyone_dsd.tre), THINDBH 2002 0 999 1.0 WL (all WL removed at
-#                 the inventory year), AUTOES on. Expectation = the FVSie_up .sum rows of the inventory row and cycle 1.
-#                 Later rows are NOT asserted: a separate residual on record 10 (a 1.3" missing-height PP) drifts
-#                 1e-6..5e-5 after the thin in IE and TT alike, with or without this fix (open, port-escprs-followups).
+#                 the inventory year), AUTOES on. Expectation = every FVSie_up .sum row (re-run 2026-12-22: identical).
+#                 The "record 10 drift" once noted here was a stale oracle: its .out/.db predated an edit of the .tre
+#                 (record 10's height); a fresh FVSie_up/FVStt_up run matches jl on the .sum and the full FVS_TreeList.
 
 using Test, FVSjl
 const _DT_FX = joinpath(@__DIR__, "..", "fixtures", "do220_tredel")
@@ -25,9 +25,7 @@ const _DT_FX = joinpath(@__DIR__, "..", "fixtures", "do220_tredel")
     jl = String.(filter(!isempty, split(txt, '\n'))[2:end])
     live = filter(!isempty, readlines(joinpath(_DT_FX, stem * ".live.sum")))
     @test length(jl) == length(live)
-    for k in 1:2                                     # 2002 inventory row + the cycle-1 (2012) row
-        @test jl[k] == live[k]
-    end
+    @test jl == live
 end
 
 # The record-following itself (the oracle rows above only see the records whose WK1 bites): run the real inventory

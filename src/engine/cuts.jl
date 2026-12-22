@@ -210,8 +210,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
     dl = _dub_stash_live(s)
+    n0 = t.n
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
+    t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
     return r
 end
 
@@ -459,8 +461,10 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
+            n0 = s.trees.n
             tredel_compact!(s.trees; onmove = _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
+            s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
         end
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags

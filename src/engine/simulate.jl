@@ -1056,8 +1056,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
     _rd_nodense ? (s.root_disease.skip_dense = false) :
-    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) &&
-                                      s.control.cycle == Int32(0)))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                      !s.density.ind_resorted))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
     let d = s.density
