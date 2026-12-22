@@ -362,6 +362,111 @@ function snapshot_esb_inputs!(s::StandState)
     return s
 end
 
+"PDEN REGNBK — the regeneration/overstory break DBH (blkdat.f DATA REGNBK: ak 1.000, cr 0.499, every other build 2.999)."
+_regnbk(v) = v isa SoutheastAlaska ? 1.0f0 : v isa CentralRockies ? 0.499f0 : 2.999f0
+
+# esfltr.f:63-181 for one plot's noted small trees note[1:nn]: choose up to four best, set IESTAT. Returns (IHOLD, KT).
+function _esfltr_choose!(t, note, ichois, null, itall, tall, nn::Int, nsp::Int, idsdat::Int, sv::Tuple{Int,Int})
+    ihold, kt = sv
+    nnn = 0
+    done = false
+    for _ in 1:2                                            # DO 65 J=1,2 — the two tallest; their species NULLed
+        nnn >= nn && (done = true; break)
+        chek = 0.001f0
+        for i in 1:nn
+            ichois[i] == 1 && continue
+            h = t.height[note[i]]
+            h < chek && continue
+            chek = h; kt = Int(t.species[note[i]]); ihold = i
+        end
+        null[kt] = 1; ichois[ihold] = 1; nnn += 1
+    end
+    if !done
+        for j in 1:nsp                                      # DO 71: the tallest of each other species
+            null[j] == 1 && continue
+            for i in 1:nn
+                (Int(t.species[note[i]]) == j && ichois[i] != 1) || continue
+                h = t.height[note[i]]
+                h < tall[j] && continue
+                tall[j] = h; itall[j] = i
+            end
+        end
+        for j in 1:nsp                                      # DO 80
+            (null[j] == 1 || itall[j] == 0) && continue
+            ichois[itall[j]] = 1; nnn += 1
+        end
+        while nnn < nn && nnn < 4                           # 90-100: the tallest remaining, up to four
+            chek = 0.001f0
+            for i in 1:nn
+                ichois[i] == 1 && continue
+                h = t.height[note[i]]
+                h < chek && continue
+                chek = h; ihold = i
+            end
+            ichois[ihold] = 1; nnn += 1
+        end
+    end
+    @inbounds for i in 1:nn                                 # 180-181
+        t.iestat[note[i]] = Int32(ichois[i] * (idsdat + 20))
+    end
+    return (ihold, kt)
+end
+
+"""
+    esfltr_best_trees!(s)
+
+The "best tree" half of ESFLTR (estb/esfltr.f:72-181 = strp/esfltr.f:66-175; base/fvs.f:211, once, after CRATET), linked by
+every variant. When a TALLYONE (428) is pending with a date in [IY(1)−20, IY(1)+20] (OPGET2 ISQNUM=1: the first in IOPSRT
+order), its PRMS(1) — the keyword's date of disturbance, IFIX'ed, no cycle-number conversion — becomes IDSDAT, and the
+inventory's small trees (DBH < REGNBK) are screened plot by plot: the records are ordered by plot with IAPSRT (an
+ascending Quickersort ≡ RDPSRT on the negated key, so equal plots keep its partition order), the first ≤30 small trees of
+each plot are NOTEd, and up to four "best" are chosen — the two tallest (NULLing their species), then the tallest of every
+other species present, then the tallest remaining until four (or all) are chosen; height ties go to the later tree
+(`IF (HEIGHT.LT.CHEK) skip`). IESTAT = IDSDAT+20 for a chosen tree, 0 for the others noted; morts.f then exempts it from
+mortality until IY(ICYC) ≥ IESTAT. Faithful quirks: a group is processed only when the next plot starts, or at the last
+record when that record is itself noted (or the group is full) — a final record with DBH ≥ REGNBK skips the last plot.
+"""
+function esfltr_best_trees!(s::StandState)
+    t = s.trees; n = t.n
+    n < 1 && return s
+    iy1 = Int(cycle_year_at(s.control, 0))
+    pick = 0; pd = typemax(Int)
+    for (i, a) in enumerate(s.control.schedule)            # OPGET2(428,IDT,IY(1)-20,IY(1)+20,1,…): pending, first by date
+        (a.icflag == Int32(428) && !haskey(s.estab.tally_status, i)) || continue
+        d = _prep_date(s, a)
+        (iy1 - 20 <= d <= iy1 + 20 && d < pd) && (pd = d; pick = i)
+    end
+    pick == 0 && return s
+    idsdat = trunc(Int, s.control.schedule[pick].params[1])
+    s.estab.idsdat = Int32(idsdat)
+    regnbk = _regnbk(s.variant)
+    key = Float32[-Float32(t.plot_id[i]) for i in 1:n]      # IAPSRT(ITRN,IPLOT,IDENWK,.TRUE.) ascending ≡ RDPSRT(−IPLOT)
+    idenwk = Vector{Int}(undef, n)
+    rdpsrt!(n, key, idenwk, true)
+    nsp = nspecies(s.variant)
+    note = zeros(Int, 30); ichois = zeros(Int, 30)
+    null = zeros(Int, nsp); itall = zeros(Int, nsp); tall = fill(0.001f0, nsp)
+    sv = (0, 0)                                             # (IHOLD, KT): SAVEd locals (-fno-automatic), carried over
+    ibgin = Int(t.plot_id[idenwk[1]]); nn = 0
+    for iii in 1:n
+        rec = idenwk[iii]
+        if Int(t.plot_id[rec]) != ibgin                     # a new plot: label 62
+            if nn > 0                                       # 63-181, then 183-186
+                sv = _esfltr_choose!(t, note, ichois, null, itall, tall, nn, nsp, idsdat, sv)
+                nn = 0; fill!(ichois, 0); fill!(null, 0); fill!(itall, 0); fill!(tall, 0.001f0)
+            end
+            ibgin = Int(t.plot_id[rec])
+        end
+        if nn <= 29                                         # label 190
+            t.dbh[rec] >= regnbk && continue                # GO TO 200 (skips the last-record test at 195)
+            nn += 1; note[nn] = rec
+        end
+        (iii == n && nn > 0) &&                             # 195: IFLAG=1, GO TO 62 → 63-181
+            (sv = _esfltr_choose!(t, note, ichois, null, itall, tall, nn, nsp, idsdat, sv))
+    end
+    return s
+end
+
 """
     establish!(state; fint=5f0) -> Bool
 
@@ -1496,6 +1601,93 @@ end
 "Resolved date of a scheduled activity (a date in 1..MAXCYC is a cycle number ⇒ IY(date), OPEXPN)."
 _prep_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
 
+# OPFIND(1,IACTK) in cycle `icyc`: the PENDING activities (IACT(,4)=0 ⇒ no est.tally_status entry) of code `code` that
+# OPCYCL assigns to that cycle, in IOPSRT order (date, then input order). Returns their schedule indices.
+function _esnutr_opfind(s::StandState, code::Int32, icyc::Integer)
+    st = s.estab.tally_status
+    v = Tuple{Int,Int}[]
+    for (i, a) in enumerate(s.control.schedule)
+        (a.icflag == code && !haskey(st, i)) || continue
+        d = _prep_date(s, a)
+        _ec_cycle_of(s, d) == icyc && push!(v, (d, i))
+    end
+    sort!(v)
+    return Int[i for (_, i) in v]
+end
+
+"""
+    esnutr_user_tally(s, icyc, kdt) -> (chosen, ntodo, ntally, idsdat, stale, lone)
+
+The user-tally selection every ESNUTR build shares (estb/esnutr.f:163-252 = strp/esnutr.f:150-239 = ak/esnutr.f:174-
+263), with KDT = IY(ICYC+1)−1:
+  * OPFIND(1,428) — none ⇒ OPFIND(1,429): OPGET(NTODO) = the LAST one found; NTALLY = IACTK−427, IDSDAT = IFIX(PRMS(1))
+    (the keyword's field 2; a cycle number 1..999 ⇒ IY(IDSDAT)), LONE = .TRUE. A TALLYTWO becomes NTALLY = 1 when
+    OPSTUS(428,IDSDAT,KDT,0,…) finds no TALLYONE dated in [IDSDAT, KDT] (KD > 0) or the last one's status IST ≤ IDSDAT
+    (pending 0, deleted −1, or done no later than IDSDAT) (:200-212). OPSTUS walks every activity, done/deleted included.
+  * else OPFIND(1,427): the one with the greatest PRMS(1) (strict >, first in IOPSRT order; ISQ = its position ⇒ NTODO)
+    ⇒ IDSDAT, NTALLY = 1, LONE unchanged (.FALSE.).
+  * KDT+1−IDSDAT > 20 ⇒ "CANNOT PREDICT…" GOTO 300 (`stale`): no ESTAB and no automatic rule this cycle; IDSDAT keeps
+    the value just read (NTALLY too for a TALLYONE/TWO; a TALLY sets NTALLY only after the check).
+`chosen` = the schedule index of the activity ESNUTR executes (0 ⇒ no user tally due ⇒ the automatic rules).
+"""
+function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
+    ctl = s.control; sched = ctl.schedule; st = s.estab.tally_status
+    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(ctl, d - 1)) : d
+    f = _esnutr_opfind(s, Int32(428), icyc)
+    isempty(f) && (f = _esnutr_opfind(s, Int32(429), icyc))
+    if !isempty(f)
+        chosen = f[end]; a = sched[chosen]
+        ntally = Int(a.icflag) - 427
+        idsdat = ydate(trunc(Int, a.params[1]))
+        stale = kdt + 1 - idsdat > 20
+        if !stale && ntally == 2                                   # OPSTUS(428,IDSDAT,KDT,ISQ=0,…): the last in IOPSRT order
+            best = (typemin(Int), 0)
+            for (j, b) in enumerate(sched)
+                b.icflag == Int32(428) || continue
+                d = _prep_date(s, b)
+                (idsdat <= d <= kdt && (d, j) > best) && (best = (d, j))
+            end
+            ifind = best[2]
+            (ifind == 0 || Int(get(st, ifind, Int32(0))) <= idsdat) && (ntally = 1)   # KD.GT.0 .OR. IST.LE.IDSDAT
+        end
+        return (chosen = chosen, ntodo = length(f), ntally = ntally, idsdat = idsdat, stale = stale, lone = true)
+    end
+    f = _esnutr_opfind(s, Int32(427), icyc)
+    best = -1; isq = 0
+    for (k, i) in enumerate(f)
+        d = trunc(Int, sched[i].params[1]); d > best && (best = d; isq = k)
+    end
+    isq == 0 && return (chosen = 0, ntodo = 0, ntally = 0, idsdat = 0, stale = false, lone = false)
+    idsdat = ydate(best)
+    return (chosen = f[isq], ntodo = isq, ntally = 1, idsdat = idsdat, stale = kdt + 1 - idsdat > 20, lone = false)
+end
+
+"""
+    esnutr_close_tallies!(s, icyc, chosen, kdt)
+
+estb/esnutr.f:387 + :417-425 (strp :307/:337, ak :398/:428) — OPDONE(NTODO,KDT) of the executed user tally (`chosen`; 0 when the call was not a user tally,
+was stale, or every plot is nonstockable), then OPFIND(3,IESTB) + OPDEL1: every other 427/428/429 still pending in this
+cycle is deleted. Status kept in est.tally_status (index ⇒ KDT done / −1 deleted), which OPFIND/OPSTUS read.
+"""
+function esnutr_close_tallies!(s::StandState, icyc::Integer, chosen::Integer, kdt::Integer)
+    st = s.estab.tally_status
+    chosen > 0 && (st[chosen] = Int32(kdt))
+    for code in (Int32(427), Int32(428), Int32(429)), i in _esnutr_opfind(s, code, icyc)
+        st[i] = Int32(-1)
+    end
+    return
+end
+
+"""
+    esnutr_tallies_next_cycle(s, icyc) -> Bool
+
+estb/esnutr.f:313-323 (= ak/esnutr.f:324-334; strp has no LINGRW rule), the LINGRW ingrowth rule's first test: with IFINT ≤ 20, OPCSET(ICYC+1) +
+OPFIND(3,IESTB,KEEP) — a TALLY/TALLYONE/TALLYTWO pending in the NEXT cycle ⇒ GOTO 400: no ingrowth ESTAB, and the
+PLANT/NATURAL catch-all below it is skipped too.
+"""
+esnutr_tallies_next_cycle(s::StandState, icyc::Integer) =
+    any(code -> !isempty(_esnutr_opfind(s, code, icyc + 1)), (Int32(427), Int32(428), Int32(429)))
+
 """
     esetpr_mark!(s, idsdat, kdt)
 
@@ -1586,34 +1778,13 @@ function estab_prep_esnutr!(s::StandState)
     y2 = Int(cycle_year_at(s.control, icyc)); kdt = y2 - 1
     est.prep_idsdat == Int32(-99999) && (est.prep_idsdat = est.idsdat)
     est.prep_idsdat == Int32(-9999) && (est.prep_idsdat = Int32(Int(cycle_year_at(s.control, 0)) - 20))
-    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(s.control, d - 1)) : d
-    due(i, a) = !haskey(est.tally_status, i) && _ec_cycle_of(s, _prep_date(s, a)) == icyc
-    tallies(code) = [i for (i, a) in enumerate(sched) if a.icflag == code && due(i, a)]
-    ntally = 0; lone = false; chosen = 0
-    t1 = tallies(Int32(428)); isempty(t1) && (t1 = tallies(Int32(429)))
-    if !isempty(t1)
-        chosen = t1[end]; a = sched[chosen]
-        ntally = Int(a.icflag) - 427
-        est.prep_idsdat = Int32(ydate(round(Int, a.params[1]))); lone = true
-        if kdt + 1 - Int(est.prep_idsdat) > 20
-            ntally = 0; chosen = 0
-        elseif ntally == 2
-            done1 = [(Int(sched[i].year), st) for (i, st) in est.tally_status
-                     if sched[i].icflag == Int32(428) && Int(est.prep_idsdat) <= _prep_date(s, sched[i]) <= kdt]
-            ist = isempty(done1) ? 0 : last(sort(done1))[2]
-            (isempty(done1) || ist <= est.prep_idsdat) && (ntally = 1)
-        end
+    ut = esnutr_user_tally(s, icyc, kdt)
+    ntally = 0; lone = ut.lone; chosen = 0
+    if ut.chosen > 0
+        est.prep_idsdat = Int32(ut.idsdat)
+        ut.stale || (ntally = ut.ntally; chosen = ut.chosen)
     else
-        t0 = tallies(Int32(427))
-        if !isempty(t0)
-            best = -1
-            for i in t0
-                d = round(Int, sched[i].params[1])
-                d > best && (best = d; chosen = i)
-            end
-            est.prep_idsdat = Int32(ydate(best)); ntally = 1
-            kdt + 1 - Int(est.prep_idsdat) > 20 && (ntally = 0; chosen = 0)
-        elseif est.prep_ntally > 0 && kdt - Int(est.prep_idsdat) <= 19
+        if est.prep_ntally > 0 && kdt - Int(est.prep_idsdat) <= 19
             ntally = Int(est.prep_ntally) + 1
         else
             y1 = Int(current_cycle_year(s))
@@ -1634,10 +1805,7 @@ function estab_prep_esnutr!(s::StandState)
     else
         push!(est.prep_years_done, yr)
     end
-    # esnutr.f:300-310: the executed tally is done at KDT; every other tally due this cycle is deleted
-    for code in (Int32(427), Int32(428), Int32(429)), i in tallies(code)
-        est.tally_status[i] = i == chosen ? Int32(kdt) : Int32(-1)
-    end
+    esnutr_close_tallies!(s, icyc, chosen, kdt)       # strp/esnutr.f:307 OPDONE + :337-345 delete the rest
     return
 end
 
@@ -1655,33 +1823,12 @@ mapped) and is not stale:
 All plots nonstockable (IPINFO ≥ 4, esplt2.f:198-201) ⇒ GOTO 300 (esnutr.f:376-381) ⇒ 0.
 """
 function esnutr_tally_ntodo(s::StandState)::Int
-    ctl = s.control; sched = ctl.schedule
-    icyc = Int(ctl.cycle) + 1
-    kdt = Int(cycle_year_at(ctl, icyc)) - 1                       # KDT = IY(ICYC+1)−1
-    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(ctl, d - 1)) : d   # IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1)) IDSDAT=IY(IDSDAT)
-    ntodo = 0; last = 0; ok = false
-    for code in (Int32(428), Int32(429))                          # esnutr.f:163-170 OPFIND(1,428), else OPFIND(1,429)
-        @inbounds for (i, a) in enumerate(sched)
-            (a.icflag == code && _ec_cycle_of(s, _prep_date(s, a)) == icyc) || continue
-            ntodo += 1; last = i
-        end
-        ntodo > 0 && break
-    end
-    if ntodo > 0
-        ok = kdt + 1 - ydate(round(Int, sched[last].params[1])) <= 20     # esnutr.f:191-198
-    else
-        idsdat = -1                                               # esnutr.f:218-252 TALLY: the latest disturbance date
-        k = 0
-        @inbounds for (i, a) in enumerate(sched)
-            (a.icflag == Int32(427) && _ec_cycle_of(s, _prep_date(s, a)) == icyc) || continue
-            k += 1
-            d = round(Int, a.params[1]); d > idsdat && (idsdat = d; ntodo = k)   # NTODO=ISQ
-        end
-        ok = ntodo > 0 && kdt + 1 - ydate(idsdat) <= 20
-    end
-    ok || return 0
+    icyc = Int(s.control.cycle) + 1
+    kdt = Int(cycle_year_at(s.control, icyc)) - 1                 # KDT = IY(ICYC+1)−1
+    ut = esnutr_user_tally(s, icyc, kdt)
+    (ut.chosen > 0 && !ut.stale) || return 0
     Int(s.plot.points_inv) - Int(s.plot.nonstockable) <= 0 && return 0   # IPINFO ≥ 4 ⇒ GOTO 300
-    return ntodo
+    return ut.ntodo
 end
 
 """

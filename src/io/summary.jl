@@ -526,6 +526,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
             oldtpa = 0f0
             @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+            svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing
                 push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))

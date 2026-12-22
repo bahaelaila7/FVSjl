@@ -27,6 +27,22 @@ function ffe_schedule!(s::StandState, code::Integer, date::Integer, params::Abst
     return nothing
 end
 
+"""
+    ffe_schedule_db_fuels!(s)
+
+dbsstandin.f:1069-1075: the FVS_STANDINIT FUEL_* row is OPNEW'd as a FUELINIT (2521, 12 parms) and/or FUELSOFT (2553, 9 parms)
+activity dated cycle 1 at the moment the DATABASE block's STANDSQL is read (dbsin.f:330), i.e. in keyword order. jl's activity
+list lives in the FFE state, so a DB read that precedes FMIN parks the parms in `plot.ffe_fuel_hard/soft` and kw_fmin! schedules
+them when it creates the state — still ahead of every FMIN card, as in FVS. Clears the parked parms once scheduled.
+"""
+function ffe_schedule_db_fuels!(s::StandState)
+    s.fire === nothing && return nothing
+    p = s.plot
+    isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
+    isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
+    return nothing
+end
+
 "OPFIND(1, code, NTODO) + the OPGET loop: this cycle's not-done activities of `code`, in date order (ties: keyword order)."
 function ffe_find(s::StandState, code::Integer)::Vector{FFEAct}
     fs = s.fire; out = FFEAct[]

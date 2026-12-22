@@ -145,7 +145,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
           s.variant isa OregonCoast ? oc_uses_fmcrowe(sp) :
           s.variant isa Olympic ? op_uses_fmcrowe(sp) :
           s.variant isa SouthCentralOregon ? so_uses_fmcrowe(sp) : ws_uses_fmcrowe(sp)))
-        spie = s.variant isa CentralRockies ? _CR_ISPMAP[sp] :
+        spie = s.variant isa CentralRockies ? _cr_spie(s, sp) :
                s.variant isa InlandEmpire ? _IE_ISPMAP[sp] :
                s.variant isa EasternMontana ? _EM_ISPMAP[sp] :
                s.variant isa Kootenai ? _KT_ISPMAP[sp] :
@@ -173,7 +173,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
     # CALL FMCROWE(SPIE,…), SPIE=ISPMAP), NOT the `ls_spi` column — e.g. aspen sp20 → 41 (Jenkins aspen
     # group), which selects the correct TOTABV + the ≥15 foliage fraction. Using ls_spi[20]=1 gave the
     # <15 hardwood foliage ⇒ ~2.45× too much aspen foliage ⇒ the crt01 litter over-accumulation.
-    spils = s.variant isa CentralRockies ? Int(_CR_ISPMAP[sp]) :
+    spils = s.variant isa CentralRockies ? _cr_spie(s, sp) :
             s.variant isa InlandEmpire ? Int(_IE_ISPMAP[sp]) :     # ie/fmcrow.f FMCROWE arg = SPIE = ISPMAP(SPIW)
             s.variant isa EasternMontana ? Int(_EM_ISPMAP[sp]) :   # em/fmcrow.f FMCROWE arg = SPIE = ISPMAP(SPIW)
             s.variant isa CentralIdaho ? Int(_CI_ISPMAP[sp]) :     # ci/fmcrow.f FMCROWE arg = SPIE = ISPMAP(SPIW)
