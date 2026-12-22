@@ -93,6 +93,9 @@ climate_block(cn) = string(
 
 regime_block(r, plantyr=0, cn="") =
     r == "simfire" ? "FMIn\n" * kwrec("SIMFIRE","2.0","10.00","1","50.0") * "\nEnd" :
+    # simfire1 (2026-12-23): the same fire in CYCLE 1 — the inventory-year fire path (FMMAIN's first FMCBA loads the initial
+    # dead fuel; SN fmburn.f:588 re-entry). The cycle-2 regime never reached it: a 14-variant jl bug (integ-1223) hid there.
+    r == "simfire1" ? "FMIn\n" * kwrec("SIMFIRE","1.0","10.00","1","50.0") * "\nEnd" :
     r == "thinbba" ? kwrec("THINBBA","2.0","40.0") :
     # SALVAGE is an FFE keyword (fmin.f:47), NOT a base keyword — a bare SALVAGE draws FVS01 INVALID and is
     # DROPPED by the oracle (inert on green stands, but a false-divergence risk on standing-dead stands). Wrap in
