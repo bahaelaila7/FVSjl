@@ -209,7 +209,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
-    return tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
+    dl = _dub_stash_live(s)
+    r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
+    _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
+    return r
 end
 
 # The YARDLOSS PRMS in force when CUTS reaches cut method `m`: the last activity 203 before it in OPSORT's (IDATE, ISEQ)
@@ -454,7 +457,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         s.svs === nothing || svs_svcuts!(s)         # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
-        rem.tpa > 0f0 && (svs_tdel!(s, 0f0); tredel_compact!(s.trees; onmove = _record_move_hook(s)))   # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
+        if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
+            svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
+            tredel_compact!(s.trees; onmove = _record_move_hook(s))
+            _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
+        end
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags
     if s.fire !== nothing && !isempty(s.fire.pend_cut)

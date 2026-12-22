@@ -634,7 +634,7 @@ sample-tree tables and the activity summary.
 function escprs!(s::StandState, itrgt::Int)
     compress!(s, itrgt, 0.5; wk2 = true)
     spesrt_reorder!(s.trees)
-    cratet_findag_dub!(s)
+    findag_dub_missing!(s)                                   # escprs.f:73-90
     return nothing
 end
 

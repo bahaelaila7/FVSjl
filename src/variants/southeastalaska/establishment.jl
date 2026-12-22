@@ -342,42 +342,12 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     est.idsdat == Int32(-9999) && (est.idsdat = Int32(inv_year - 20))
     kdt = next_year - 1
     lone = false; fire = false; cancel = false
-    # esnutr.f:163-212 TALLYONE (428), else TALLYTWO (429), due this cycle (the last one found).
-    for code in (Int32(428), Int32(429))
-        fire && break
-        due = [a for a in ctl.schedule if a.icflag == code && incyc(a)]
-        isempty(due) && continue
-        a = due[end]
-        est.ntally = code - Int32(427)
-        idsdat = round(Int, a.params[1]); (1 <= idsdat < 1000) && (idsdat = Int(cycle_year_at(ctl, idsdat - 1)))
-        est.idsdat = Int32(idsdat)
-        lone = true
-        if kdt + 1 - idsdat > 20
-            cancel = true
-        else
-            if est.ntally == 2 && !any(b -> b.icflag == Int32(428) && idsdat <= _ak_act_date(s, b) <= kdt, ctl.schedule)
-                est.ntally = Int32(1)
-            end
-            fire = true
-        end
-        break
-    end
-    # esnutr.f:218-252 TALLY (427): the latest disturbance date.
-    if !fire && !cancel
-        due = [a for a in ctl.schedule if a.icflag == Int32(427) && incyc(a)]
-        if !isempty(due)
-            idsdat = -1
-            for a in due
-                i = round(Int, a.params[1]); i > idsdat && (idsdat = i)
-            end
-            (1 <= idsdat < 1000) && (idsdat = Int(cycle_year_at(ctl, idsdat - 1)))
-            est.idsdat = Int32(idsdat)
-            if kdt + 1 - idsdat > 20
-                cancel = true
-            else
-                est.ntally = Int32(1); fire = true
-            end
-        end
+    # ak/esnutr.f:174-263 user TALLYONE/TALLYTWO/TALLY due this cycle (esnutr_user_tally); stale ⇒ GOTO 300 (cancel).
+    ut = esnutr_user_tally(s, icyc, kdt)
+    if ut.chosen > 0
+        est.idsdat = Int32(ut.idsdat); lone = ut.lone
+        (ut.lone || !ut.stale) && (est.ntally = Int32(ut.ntally))
+        ut.stale ? (cancel = true) : (fire = true)
     end
     if !fire && !cancel
         # esnutr.f:264-289 LAUTAL automatic tally after a removal.
@@ -393,9 +363,7 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
         est.ntally += Int32(1); fire = true
     end
     if !fire && !cancel && est.lingrw                                          # esnutr.f:313 ingrowth
-        keep = per <= 20 && any(a -> (a.icflag == Int32(427) || a.icflag == Int32(428) || a.icflag == Int32(429)) &&
-                                     next_year <= _ak_act_date(s, a) < next_year + per, ctl.schedule)
-        if keep
+        if per <= 20 && esnutr_tallies_next_cycle(s, icyc)     # ak/esnutr.f:324-334 OPCSET(ICYC+1)/OPFIND(3,…)
             cancel = true            # GOTO 400 (no ESTAB, no deletions)
         elseif (s.trees.n == 0 && icyc == 1) || (next_year - Int(est.idsdat) >= 40)
             est.ntally = Int32(99); est.idsdat = Int32(next_year - 20); lone = true; fire = true
@@ -405,11 +373,16 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
         est.ntally = Int32(99); est.idsdat = Int32(next_year - 20); fire = true   # esnutr.f:345 catch-all
     end
     est.last_xtes = 0f0
+    # ak/esnutr.f:398 OPDONE of the executed user tally + :428-436 delete this cycle's other pending tallies (GOTO 300
+    # paths: a call, or a stale cancel; GOTO 400 — the next-cycle-tally skip / no ESTAB — deletes nothing). NTODO>0 for
+    # the :402 ESCPRS test below is read first.
+    ntodo = (fire && ut.chosen > 0 && Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0) ? ut.ntodo : 0
+    (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
     fire || return 0
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
     # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
     dense = nothing
-    if Float32(s.trees.n) > Float32(variant_maxtre(s.variant)) * 0.7f0 && esnutr_tally_ntodo(s) > 0
+    if Float32(s.trees.n) > Float32(variant_maxtre(s.variant)) * 0.7f0 && ntodo > 0
         dense = _ak_dense_stats(s, st, 23)
         escprs!(s, trunc(Int, Float32(variant_maxtre(s.variant)) * 0.4f0))
     end
