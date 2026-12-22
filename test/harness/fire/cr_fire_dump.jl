@@ -3,14 +3,16 @@
 using SQLite, DBInterface
 
 const CR_FIRE_TABLES = ("FVS_BurnReport", "FVS_Mortality", "FVS_Fuels", "FVS_PotFire")
+# Emitted only when present (a case that asks for TREELIDB): per-record volumes incl. the merch-top heights Ht2TDCF/BF.
+const CR_OPTIONAL_TABLES = ("FVS_TreeList",)
 
 function cr_fire_dump(dbpath::AbstractString)::Vector{String}
     db = SQLite.DB(dbpath)
     out = String[]
     try
         have = Set(String(r.name) for r in DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE type='table'"))
-        for t in CR_FIRE_TABLES
-            t in have || (push!(out, "$t\tABSENT"); continue)
+        for t in (CR_FIRE_TABLES..., CR_OPTIONAL_TABLES...)
+            t in have || (t in CR_OPTIONAL_TABLES || push!(out, "$t\tABSENT"); continue)
             for r in DBInterface.execute(db, "SELECT * FROM $t ORDER BY rowid")
                 vals = String[]
                 for (k, v) in pairs(r)

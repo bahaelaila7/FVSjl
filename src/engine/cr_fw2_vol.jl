@@ -114,8 +114,10 @@ end
 # because JRSP=JSP-22=0 has no F(:,0) column. Ported so Black Hills ponderosa stands (voleq 203FW2W..122,
 # geosub 03) get volume instead of 0.
 function _fw2_shp_bh(d::Float32, h::Float32)
-    D = Float64(d); H = Float64(h); lnH = dlog(H)
-    dmedian = 1.6802 * dpow(H - 4.5, 0.4085 + 0.00169 * H)
+    # f_other.f SHP_BH precision: H/HTTOT/DBHOB are REAL*4 (U1-U9, DMEDIAN, DFORM REAL*8) ⇒ log(H) is the SINGLE generic
+    # LOG (logf) widened, and (H-BH) a REAL*4 subtraction before the REAL*8 power — as in SHP_OT (`_fw2_shp_core`).
+    D = Float64(d); H = Float64(h); lnH = Float64(flog(h))
+    dmedian = 1.6802 * dpow(Float64(h - 4.5f0), 0.4085 + 0.00169 * H)
     dform = D / dmedian - 1.0
     u7 = -1.2726446 - 0.0048259438 * H
     u9 = 0.1821947
@@ -129,19 +131,25 @@ function _fw2_shp_bh(d::Float32, h::Float32)
     u1 = clamp(u1, -7.0, 7.0); u2 = clamp(u2, -7.0, 7.0)
     u3 = clamp(u3, -7.0, 7.0); u4 = clamp(u4, -7.0, 7.0)
     u5 = u5 < -7.0 ? -7.0 : (u5 > 7.1 ? 7.1 : u5)
-    u6 = u6 < 1.005 ? 1.005 : (u6 > 100.0 ? 100.0 : u6)   # SHP_BH caps U6 at 100 (SHP_OT at 10)
+    # `U6 .lt. 1.005` / `U8 .gt. 0.99` compare against default-REAL constants widened to double; `U8 = 0.99` likewise.
+    u6 = u6 < Float64(1.005f0) ? 1.005 : (u6 > 100.0 ? 100.0 : u6)   # SHP_BH caps U6 at 100 (SHP_OT at 10)
     u7 = clamp(u7, -7.0, 7.0)
-    u8 > 0.99 && (u8 = 0.99)
+    u8 > Float64(0.99f0) && (u8 = Float64(0.99f0))
     u9 = u9 > 0.3 ? 0.3 : (u9 < 0.0 ? 0.0 : u9)
     r1 = dexp(u1) / (1.0 + dexp(u1)); r2 = dexp(u2) / (1.0 + dexp(u2))
     r3 = dexp(u3) / (1.0 + dexp(u3)); r4 = dexp(u4) / (1.0 + dexp(u4))
     r5 = u5 <= 7.0 ? 0.5 + 0.5 * dexp(u5) / (1.0 + dexp(u5)) : 1.0
     a3 = u6
-    rhi1 = dexp(u7) / (1.0 + dexp(u7)); rhi1 > 0.5 && (rhi1 = 0.5)
-    rhlongi = u9; rhi2 = rhi1 + rhlongi; rhc = u8
-    rhc < rhi2 + 0.01 && (rhc = min(rhi2 + 0.01, (rhi2 + 1.0) / 2.0))
+    # RHI1/RHLONGI/RHI2/RHC are REAL*4 (f_other.f SHP_BH): rounded on assignment, then RHI2 = RHI1+RHLONGI and the RHC
+    # test/min are SINGLE arithmetic. MEASURED FVScr_up 86134784010661 PP D9.9/H26: RHI2 3EC2B7EC (jl's double sum
+    # rounded once gave 3EC2B7EB) ⇒ SF_HS start 1 ULP low ⇒ HT1PRD (FVS_TreeList Ht2TDCF/BF) 14.008192 vs 14.008193.
+    rhi1 = Float32(dexp(u7) / (1.0 + dexp(u7))); rhi1 > 0.5f0 && (rhi1 = 0.5f0)
+    rhlongi = Float32(u9)
+    rhi2 = rhi1 + rhlongi
+    rhc = Float32(u8)
+    rhc < rhi2 + 0.01f0 && (rhc = min(rhi2 + 0.01f0, (rhi2 + 1.0f0) / 2.0f0))
     rflw = (Float32(r1), Float32(r2), Float32(r3), Float32(r4), Float32(r5), Float32(a3))
-    rhfw = (Float32(rhi1), Float32(rhi2), Float32(rhc), Float32(rhlongi))
+    rhfw = (rhi1, rhi2, rhc, rhlongi)
     return rflw, rhfw
 end
 

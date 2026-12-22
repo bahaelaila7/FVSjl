@@ -8,14 +8,20 @@
 # establishment after a thin (plant_thin), YARDLOSS cut/standing/downed objects (yardloss), and the FFE paths: SVCWD
 # down-wood pieces + FFE NYRS (ffe), a SIMFIRE's FMSVTOBJ/SVMORT(1)/FMSVOUT pictures with FMSVFL fire line + FMSVTREE
 # flames (simfire; simfire_r on round plots with SVIMAGES 4; fire2 = two fires, FMCONS TCWD in #PRE_FIRE_LOAD), and a cycle-1 fire then SALVAGE (FMSALV→SVSALV, "Post
-# salvage" over the CUTS-entry TREDEL'd list) (salvage).
+# salvage" over the CUTS-entry TREDEL'd list) (salvage). Multi-stand runs carry the COMMON state one stand hands the next:
+# TCWD (ms_tcwd, ms_nosvs), the ITRE/DBH left above ITRN (ms_shadow, ms_nosvs), JSVOUT = −1 (ms_jsv); photo reads
+# PHOTO_REF/PHOTO_CODE from its own photo.db; kwdir runs with a directory named like the keyword file (pictures and the
+# ground file go in it); pileburn / pileburn0 = a PILEBURN's FMCONS (TCWD over the unpiled + piled pools, the AUTOES
+# disturbance TALLY) in cycle 2 / the inventory year, then a SIMFIRE. The key is run by its relative name from the case
+# directory, as the oracle was (KWDFIL).
 using Test
 using FVSjl
+include(joinpath(@__DIR__, "..", "harness", "cuts", "compute_rows.jl"))
 
 const SVS_ENGINE_ROOT = joinpath(@__DIR__, "..", "fixtures", "svs_engine")
 const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandEmpire())
-# the goldens of case `c`: <c>_NNN.svs, <c>_index.svs, <c>_gNNN_cNNN.grd (+ .oracle) — not a longer case's (simfire_r_…)
-_svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+\\.grd)\\.oracle\$")
+# the goldens of case `c`: <c>_NNN.svs, <c>_index.svs, <c>_gNNN_cNNN[_NNN].grd (+ .oracle) — not a longer case's (simfire_r_…)
+_svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?\\.grd)\\.oracle\$")
 
 @testset "SVS engine-driven output == oracle" begin
     for v in sort(collect(keys(SVS_ENGINE_VARIANTS)))
@@ -27,16 +33,24 @@ _svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+\\.grd)\
             @testset "$v/$c" begin
                 @test !isempty(gold)
                 work = mktempdir()
-                cp(joinpath(dir, "stands.db"), joinpath(work, "stands.db"))
+                for db in filter(x -> endswith(x, ".db"), readdir(dir)); cp(joinpath(dir, db), joinpath(work, db)); end
                 cp(joinpath(dir, f), joinpath(work, f))
+                kwdir = c == "kwdir"
+                kwdir && mkdir(joinpath(work, c))
                 cd(work) do
-                    FVSjl.run_keyfile(joinpath(work, f); variant = SVS_ENGINE_VARIANTS[v])
+                    FVSjl.run_keyfile(f; variant = SVS_ENGINE_VARIANTS[v])
                 end
-                got = sort(filter(g -> endswith(g, ".svs") || endswith(g, ".grd"), readdir(work)))
+                at(g) = (kwdir && !endswith(g, "_index.svs")) ? joinpath(work, c, g) : joinpath(work, g)
+                got = sort(vcat([filter(g -> endswith(g, ".svs") || endswith(g, ".grd"), readdir(d))
+                                 for d in (kwdir ? (work, joinpath(work, c)) : (work,))]...))
                 @test got == [g[1:end-7] for g in gold]
                 for g in gold
-                    out = joinpath(work, g[1:end-7])
+                    out = at(g[1:end-7])
                     @test isfile(out) && read(out, String) == read(joinpath(dir, g), String)
+                end
+                for g in sort(filter(x -> startswith(x, "$c.live.FVS_") && endswith(x, ".tsv"), readdir(dir)))
+                    tb = g[length("$c.live.")+1:end-4]           # the oracle FVSOut.db rows of that table
+                    @test db_rows(joinpath(work, "FVSOut.db"), tb) == filter(!isempty, split(read(joinpath(dir, g), String), '\n'))
                 end
                 rm(work; recursive = true, force = true)
             end

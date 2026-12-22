@@ -33,14 +33,15 @@ const _CR_ISPMAP = Int[
 # FMCROW's SPIE for CR species `sp`: cr/fmcrow.f:106 maps ponderosa (13) to the Black Hills group 25 when KODFOR is
 # 203/207. The assignment hits a DATA array (static), so it outlives the stand: `cr_ispmap13_bh` carries it to every later
 # stand of the run (run_keyfile) — FMCROW runs on each call, so the latch is set the first time this is reached.
-@inline function _cr_spie(s, sp::Integer)::Int
+@inline function _cr_fmcrow_latch!(s)
     c = s.control
     if !c.cr_ispmap13_bh
         k = stand_kodfor(s)
         (k == 203 || k == 207) && (c.cr_ispmap13_bh = true)
     end
-    return (sp == 13 && c.cr_ispmap13_bh) ? 25 : _CR_ISPMAP[sp]
+    return c.cr_ispmap13_bh
 end
+@inline _cr_spie(s, sp::Integer)::Int = (sp == 13 && _cr_fmcrow_latch!(s)) ? 25 : _CR_ISPMAP[sp]
 
 # CR species that use the Jenkins FMCROWE (the generic `crown_biomass`) instead of FMCROWW.
 @inline _cr_uses_fmcrowe(spiw::Integer) = spiw == 20 || spiw == 21 || spiw == 22 || spiw == 28 || spiw == 38

@@ -398,7 +398,7 @@ function econ_cuts_begin!(s::StandState)
     _ec_cut_on(s) || return
     c = s.econ.calc; n = s.trees.n
     c.cut_prob0 = Float32[s.trees.tpa[i] for i in 1:n]
-    c.cut_prem = zeros(Float32, n); c.cut_dsng = zeros(Float32, n); c.cut_ssng = zeros(Float32, n)
+    c.cut_prem = zeros(Float32, n)
     c.cut_ind2 = Int32.(1:n)
     return
 end
@@ -409,18 +409,12 @@ econ_cut_method!(s::StandState) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int3
 "A sorted cut method's full-list RDPSRT priority order = FVS IND2 (cuts.f:1135)."
 econ_cut_order!(s::StandState, order::AbstractVector) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int32.(order)); nothing)
 
-"Accumulate one method's PREM for record `i` + the YARDLOSS DSNG/SSNG pools (cuts.f:1382-1386)."
+"Accumulate one method's PREM for record `i` (the YARDLOSS DSNG/SSNG pools are `_cut_yard_loss!`'s, cuts.f:1382-1385)."
 function econ_cut_accum!(s::StandState, i::Int, prem::Float32)
     _ec_cut_on(s) || return
     c = s.econ.calc
     i <= length(c.cut_prem) || return
     c.cut_prem[i] += prem
-    pl = s.control.yardloss_prlost
-    if pl > 0f0
-        loss = prem * pl
-        c.cut_dsng[i] = c.cut_dsng[i] + loss * s.control.yardloss_prdsng
-        c.cut_ssng[i] = c.cut_ssng[i] + loss * (1f0 - s.control.yardloss_prdsng)
-    end
     return
 end
 
@@ -445,7 +439,7 @@ function econ_cuts_replay!(s::StandState)
         c.cut_prem[it] > 0f0 || continue
         prem = c.cut_prob0[it] - t.tpa[it]                  # PREM = PROB − WK4
         prem < 0.00001f0 && continue
-        prem2 = max(0f0, prem - c.cut_dsng[it] - c.cut_ssng[it])
+        prem2 = _cut_prem2(s, it, prem)                     # cuts.f:1651 PREM2 = AMAX1(0, PREM−DSNG−SSNG)
         prem2 > 0.00001f0 || continue
         cf = east ? t.saw_cuft_vol[I] : t.merch_cuft_vol[I]  # MCFV(I)/SCFV(I) — loop position I
         econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)

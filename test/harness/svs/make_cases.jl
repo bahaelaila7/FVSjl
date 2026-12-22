@@ -9,7 +9,12 @@
 # /workspace/.fvsup/tmp/strict/fvs), run as
 #   cd <dir> && sh -c 'ulimit -c 0; exec FVS<v>_up --keywordfile=<case>.key'
 # Written to test/fixtures/svs_engine/<v>/<case>.key + <file>.oracle for each SVS output + <case>.live.sum + stands.db.
-using SHA, Dates
+# A case may run several stands (`more` blocks: the COMMON SVS/FFE state one stand hands the next), read its own input DB
+# (`db`: stands.db with PHOTO_REF/PHOTO_CODE set, written as <db>), or have a directory named like its keyword file
+# (`kwdir`: SVOUT/SVGRND then put the pictures in it, svout.f:195-214 — their goldens are stored flat, the test looks
+# for them in <case>/).
+using SHA, Dates, SQLite, DBInterface
+include(joinpath(@__DIR__, "..", "cuts", "compute_rows.jl"))
 
 const ROOT = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "svs_engine"))
 const TIERED = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "tiered"))
@@ -59,17 +64,74 @@ function cases(v)
         # an engine issue outside SVS, see the svs-engine resume notes.)
         "yardloss"   => (nothing, 3, kw("SVS", "1.0", "0.0"),
                          [kw("YARDLOSS", "$(y2).0", "0.4", "0.5", "0.7"), kw("THINBTA", "$(y2).0", "150.0")]),
+        multi_cases(v)...,
     )
 end
 
-function key_text(v, stand, ncyc, svs, extra)
-    lines = String["STDIDENT", stand, "DATABASE", "DSNin", "stands.db", "StandSQL",
-                   "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "TreeSQL",
-                   "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "END",
-                   kw("NUMCYCLE", "$(ncyc).0"), svs]
-    append!(lines, extra)
-    append!(lines, ["ECHOSUM", "PROCESS", "STOP"])
+# KT only: several stands in one run, an own input DB, a KWDFIL directory.
+function multi_cases(v)
+    v == "kt" || return Pair{String,Any}[]
+    y = INVYR[v]
+    fire(yr) = [kw("FMIN"), kw("SIMFIRE", "$(yr).0", "20.0", "1", "80.0"), "END"]
+    svs = kw("SVS", "1.0", "0.0")
+    # stand 2s: 3021216010690 (inventory 1989, 4 subplots), 1627650292290487 (2020, 7 records)
+    b2 = ("3021216010690", 3, svs, fire(1999))
+    b3 = ("1627650292290487", 3, svs, fire(2030))
+    return Pair{String,Any}[
+        # stand 1's 80 % fire leaves no live BA in its fire pictures (SVCWD's AVGV2T = mean V2T over MAXSP, svcwd.f:420);
+        # stand 2's first fire prints stand 1's FMCONS TCWD as #PRE_FIRE_LOAD (COMMON, never reset; fmsvfl.f:46)
+        "ms_tcwd"   => (nothing, 3, svs, fire(y + 10), (more = [b2],)),
+        # stand 2's SVESTB overlap test reads ITRE/DBH through snag slots above its ITRN: stand 1's records (svestb.f:326)
+        "ms_shadow" => (nothing, 3, svs, fire(y + 10), (more = [b3],)),
+        # stand 1 SVS field 7 (JSVOUT = −1, svkey.f:82): processed, no files, no NIMAGE (svout.f:123); stand 2 normal
+        "ms_jsv"    => (nothing, 3, kw("SVS", "1.0", "0.0", nothing, nothing, nothing, nothing, "1.0"), fire(y + 10),
+                        (more = [b2],)),
+        # stand 1 without SVS: its FMCONS still sets TCWD and its TREDELs still leave ITRE/DBH for stand 2
+        "ms_nosvs"  => (nothing, 3, "", fire(y + 10), (more = [b3],)),
+        # PHOTO_REF/PHOTO_CODE (dbsstandin.f:1008-1065 → FUELFOTO 2548): stand 1 "2-mf4" (FMPHOTOCODE leaves "2mF4",
+        # no match ⇒ ignored), stand 2 " 9a" ⇒ reference 1 photo 8; FMCBA's photo fuels show in the SVCWD pieces and in
+        # FVS_Fuels — FUELSOUT alone in its DATABASE block (no DSNOUT) writes to DBSINIT's default FVSOut.db
+        "photo"     => (nothing, 2, kw("SVS", "1.0", "0.0"), [kw("FMIN"), "END", "DATABASE", "FUELSOUT", "END"],
+                        (more = [("3021216010690", 2, kw("SVS", "1.0", "0.0"),
+                                  [kw("FMIN"), "END", "DATABASE", "FUELSOUT", "END"])],
+                         db = ("photo.db", [("196396140020004", "7.0", "2-mf4"), ("3021216010690", "1", " 9a")]),
+                         tables = ["FVS_Fuels"])),
+        # a PILEBURN's FMCONS (fmtret.f:122, ICALL 0) sets TCWD over the unpiled then the piled pool (fmcons.f:268-287) —
+        # the next fire's #PRE_FIRE_LOAD — and marks a disturbance (TALLY + BurnPrep, fmcons.f:247-258); the fire in the
+        # last cycle leaves FMEFF's FMPROB for the "End of projection" SVCWD (no FMSDIT after it).
+        "pileburn"  => (nothing, 3, svs, [kw("FMIN"), kw("PILEBURN", "$(y + 10).0", "1.0", "50.0", "30.0", "70.0", "0.0"),
+                                          kw("SIMFIRE", "$(y + 20).0", "20.0", "1", "80.0"), "END"]),
+        # an inventory-year PILEBURN burns the dead fuels FMMAIN's FMCBA has just loaded (fmmain.f:139 then :158)
+        "pileburn0" => (nothing, 3, svs, [kw("FMIN"), kw("PILEBURN", "$(y).0", "1.0", "50.0", "30.0", "70.0", "0.0"),
+                                          kw("SIMFIRE", "$(y + 10).0", "20.0", "1", "80.0"), "END"]),
+        # a directory named like the keyword file: pictures and the fire's ground file go in it, the index names them so
+        "kwdir"     => (nothing, 3, kw("SVS", "1.0", "10.0"), fire(y + 10), (kwdir = true,)),
+    ]
+end
+
+function key_text(v, stand, ncyc, svs, extra; more = (), db = "stands.db")
+    lines = String[]
+    for (st, nc, sv, ex) in ((stand, ncyc, svs, extra), more...)
+        append!(lines, ["STDIDENT", st, "DATABASE", "DSNin", db, "StandSQL",
+                        "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "TreeSQL",
+                        "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "END",
+                        kw("NUMCYCLE", "$(nc).0")])
+        isempty(sv) || push!(lines, sv)
+        append!(lines, ex)
+        append!(lines, ["ECHOSUM", "PROCESS"])
+    end
+    push!(lines, "STOP")
     return join(lines, "\n") * "\n"
+end
+
+# <db>: stands.db with FVS_STANDINIT_COND PHOTO_REF / PHOTO_CODE set per stand (text cells, as a hand-edited DB holds them)
+function make_photo_db(dir, name, rows)
+    cp(joinpath(dir, "stands.db"), joinpath(dir, name); force = true)
+    db = SQLite.DB(joinpath(dir, name))
+    for (st, ref, code) in rows
+        DBInterface.execute(db, "UPDATE FVS_STANDINIT_COND SET PHOTO_REF = ?, PHOTO_CODE = ? WHERE STAND_CN = ?", (ref, code, st))
+    end
+    close(db)
 end
 
 function main(args)
@@ -83,21 +145,34 @@ function main(args)
     for v in vs
         dir = joinpath(ROOT, v); mkpath(dir)
         cp(joinpath(TIERED, v, "stands.db"), joinpath(dir, "stands.db"); force = true)
-        for (c, (st, ncyc, svs, extra)) in sort(collect(cases(v)); by = first)
+        for (c, spec) in sort(collect(cases(v)); by = first)
             (only === nothing || c in only) || continue
+            st, ncyc, svs, extra = spec[1:4]
+            opt = length(spec) >= 5 ? spec[5] : NamedTuple()
             work = mktempdir()
             cp(joinpath(dir, "stands.db"), joinpath(work, "stands.db"))
-            key = key_text(v, something(st, STAND[v]), ncyc, svs, extra)
-            write(joinpath(work, "$c.key"), key)
-            run(Cmd(`sh -c "ulimit -c 0; exec $(ORACLE[v]) --keywordfile=$c.key"`; dir = work))
-            for f in readdir(dir)                       # drop this case's previous goldens (the file set may change)
-                occursin(Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+\\.grd)\\.oracle\$"), f) && rm(joinpath(dir, f))
+            dbname = "stands.db"
+            if haskey(opt, :db)
+                dbname = opt.db[1]
+                make_photo_db(dir, dbname, opt.db[2])
+                cp(joinpath(dir, dbname), joinpath(work, dbname))
             end
-            for f in readdir(work)
+            key = key_text(v, something(st, STAND[v]), ncyc, svs, extra; more = get(opt, :more, ()), db = dbname)
+            write(joinpath(work, "$c.key"), key)
+            get(opt, :kwdir, false) && mkdir(joinpath(work, c))
+            # photo: stand 1's unmatched code is FMPHOTOCODE's "INCORRECT PHOTO REFERENCE OR PHOTO CODE" ⇒ RCDSET(2) ⇒ STOP 20
+            run(Cmd(`sh -c "ulimit -c 0; exec $(ORACLE[v]) --keywordfile=$c.key"`; dir = work, ignorestatus = haskey(opt, :db)))
+            for f in readdir(dir)                       # drop this case's previous goldens (the file set may change)
+                occursin(Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?\\.grd)\\.oracle\$"), f) && rm(joinpath(dir, f))
+            end
+            for d in (get(opt, :kwdir, false) ? (work, joinpath(work, c)) : (work,)), f in readdir(d)
                 (endswith(f, ".svs") || endswith(f, ".grd")) || continue
-                cp(joinpath(work, f), joinpath(dir, f * ".oracle"); force = true)
+                cp(joinpath(d, f), joinpath(dir, f * ".oracle"); force = true)
             end
             cp(joinpath(work, "$c.sum"), joinpath(dir, "$c.live.sum"); force = true)
+            for tb in get(opt, :tables, ())                # oracle FVSOut.db table rows (compute_rows.jl rendering)
+                write(joinpath(dir, "$c.live.$tb.tsv"), join(db_rows(joinpath(work, "FVSOut.db"), tb), "\n") * "\n")
+            end
             write(joinpath(dir, "$c.key"), key)
             rm(work; recursive = true)
             println("$v/$c done")
@@ -105,7 +180,7 @@ function main(args)
         push!(prov, "[$v]\noracle = \"$(ORACLE[v])\"\nsha256 = \"$(bytes2hex(open(sha256, ORACLE[v])))\"\n" *
                     "date = \"$(Dates.today())\"\n")
     end
-    write(joinpath(ROOT, "PROVENANCE.toml"), join(prov, "\n"))
+    only === nothing && write(joinpath(ROOT, "PROVENANCE.toml"), join(prov, "\n"))   # a partial (--only) run keeps it
 end
 
 main(ARGS)

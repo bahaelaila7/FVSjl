@@ -426,12 +426,21 @@ mutable struct Control
     # last DENSE — at cycle 1 the inventory's, so a cycle-1 thin does not leak into the KT/IE/EM/BC crown backdating.
     grincr_oldba::Float32
     grincr_reldm1::Float32
-    # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
-    wk1_preseeded::Bool
     oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
     # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
     # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
     cr_ispmap13_bh::Bool
+    # FMCOM TCWD(6) (fire/ie/fmcons.f:268-287, so/fmcons.f:300-319, canada/fire/bc/fmcons.f:288; set by every consuming
+    # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
+    # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
+    fm_tcwd::Vector{Float32}
+    # ITRE/DBH as the COMMON arrays hold them in slots 1..MXDEAD (SVDEAD.F77:9) ABOVE ITRN, which SVESTB/SVRMOV's overlap
+    # test reads through a SNAG slot (svestb.f:326-333, svrmov.f:452-459): what TREDEL left there (tredel.f:79-107 fills
+    # holes from the end and never clears the vacated top slots) — in this stand or, as the arrays are never cleared
+    # between stands, an EARLIER stand of the run (its final records and its own TREDEL leftovers); never-written slots are
+    # the zero COMMON. Captured at every SVTDEL whether or not SVS is on (svs_tdel!/svs_tdel_slots!), carried stand to stand.
+    svs_shplot::Vector{Int32}
+    svs_shdbh::Vector{Float32}
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -480,6 +489,8 @@ mutable struct Control
     ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
     compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
     ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
+    ev_dsng::Vector{Float32}        # CUTS DSNG(IT)/SSNG(IT): this CUTS call's per-record yarding-loss pools, each method's
+    ev_ssng::Vector{Float32}        # DO-1100 PREM·PRLOST split by PRDSNG (cuts.f:1382-1385); DO 1700 PREM2 = PREM−DSNG−SSNG
     # ORGANON control (oc/op grinit.f:340-372, read by vorganon/orin.f ORGINFO/ORGVOLS/ORGOFF): INDS(1..30) — 1 CALH, 2 CALC,
     # 3 CALD (height / crown-base / diameter calibration), 4 EVEN (even-aged), 9 MORT (SDI-based mortality); LORGANON;
     # LORGVOLS; IMODTY (ORGINFO field 1 — OC forces 1, OP 2 or 3).
@@ -595,8 +606,10 @@ function Control()
         String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
-        false, false,                                            # wk1_preseeded, oldpct_preseeded
+        false,                                                   # oldpct_preseeded
         false,                                                   # cr_ispmap13_bh
+        zeros(Float32, 6),                                       # fm_tcwd
+        zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
@@ -605,7 +618,7 @@ function Control()
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
         false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
-        Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
+        Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
@@ -714,6 +727,9 @@ mutable struct PlotData
     # scheduled as activities 2521/2553 by ffe_schedule_db_fuels! (dbsstandin.f:1069-1075).
     ffe_fuel_hard::Vector{Float32}
     ffe_fuel_soft::Vector{Float32}
+    # PHOTO_REF/PHOTO_CODE (dbsstandin.f:1008-1065): FOTODATA = (reference, FMPHOTOCODE index) when both are valid, to be
+    # OPNEW'd as a FUELFOTO (2548, 2 parms) ahead of the FUEL_* activities; EMPTY = none / already scheduled.
+    ffe_fuel_photo::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
     # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
     # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
@@ -742,7 +758,7 @@ function PlotData()
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,
         zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
-        Float32[], Float32[],
+        Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
         Bool[],                         # point_nonstk (treeinput.jl ingest)
@@ -1628,8 +1644,7 @@ mutable struct EconCalc
     #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
     cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
     cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-    cut_dsng::Vector{Float32}            # DSNG(IT) yarding-loss downed pool
-    cut_ssng::Vector{Float32}            # SSNG(IT) yarding-loss standing pool
+                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
     cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
@@ -1658,7 +1673,7 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[], Float32[], Float32[],
+             Int32[], Float32[], Float32[],
              Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end

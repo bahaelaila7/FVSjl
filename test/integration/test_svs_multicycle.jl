@@ -71,7 +71,7 @@ end
     s = FVSjl.each_stand(key1; variant = FVSjl.Kootenai())[1]
     FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
     stem1 = joinpath(out, "kt0")
-    pics1 = FVSjl.svs_project!(stem1, s; fint = 10f0)
+    pics1 = cd(() -> FVSjl.svs_project!(stem1, s; fint = 10f0), out)
     @test length(pics1) == 2
 
     # _001 inventory + _index are BYTE-IDENTICAL to the oracle.
@@ -87,7 +87,7 @@ end
     s2 = FVSjl.each_stand(key2; variant = FVSjl.Kootenai())[1]
     FVSjl.notre!(s2); FVSjl.setup_growth!(s2); FVSjl.compute_volumes!(s2)
     stem2 = joinpath(out, "kt2c")
-    pics2 = FVSjl.svs_project!(stem2, s2; fint = 10f0)
+    pics2 = cd(() -> FVSjl.svs_project!(stem2, s2; fint = 10f0), out)
     @test length(pics2) == 3
 
     # 3-line index (Inventory / Beginning of cycle / End of projection) BYTE-IDENTICAL.
@@ -139,7 +139,7 @@ end
         s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
         FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
         stem = joinpath(out, k)
-        pics = FVSjl.svs_project!(stem, s; fint = 10f0)
+        pics = cd(() -> FVSjl.svs_project!(stem, s; fint = 10f0), out)
         @test length(pics) == 3
         for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
             @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
@@ -156,7 +156,7 @@ end
     s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
     FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
     stem = joinpath(out, k)
-    FVSjl.svs_project!(stem, s; fint = 10f0)
+    cd(() -> FVSjl.svs_project!(stem, s; fint = 10f0), out)
     for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
         @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
     end
@@ -168,7 +168,7 @@ end
     s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
     FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
     stem = joinpath(out, k)
-    @test length(FVSjl.svs_project!(stem, s; fint = 10f0)) == 6
+    @test length(cd(() -> FVSjl.svs_project!(stem, s; fint = 10f0), out)) == 6
     for f in ("_001.svs", "_002.svs", "_003.svs", "_004.svs", "_005.svs", "_006.svs", "_index.svs")
         @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
     end
