@@ -53,7 +53,7 @@ const BC_HTG_HGLH = 0.23315f0
 function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
     t, ctl = s.trees, s.control
     cur_year = current_cycle_year(s)
-    iht = BC_HTG_MAPHAB[BC_V2_ITYPE]                          # ITYPE=4 → IHT=2 (htgf's own MAPHAB)
+    iht = BC_HTG_MAPHAB[bc_v2_bec!(s).bc_itype]               # htgf.f:1710 htgf's own MAPHAB(ITYPE) (BECSET ITYPE)
     hghch = BC_HGHC[iht]; h2cof = BC_HGH2[iht]; hdgcof = BC_HGLDD[iht]
     nsp = nspecies(BritishColumbia())
     htcon = zeros(Float32, nsp)

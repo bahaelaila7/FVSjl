@@ -54,22 +54,14 @@ STOP
             # rows only for the GROWING cycles (1990/1995/2000, NOT the final 2005)
             @test length(got) == 3
             @test [g[1] for g in got] == [1990, 1995, 2000]
-            # values bit-exact (Float32) vs live Fortran FVS_Compute (BSDI fix → MYSDI)
-            want = [(77.39207, 202.93901), (103.19379, 252.89455), (126.26046, 292.84149)]
-            # Float32-vs-5-decimal-stamp floor: MYBA/MYSDI are start-of-cycle BBA/BSDI at 2000 (after 2 growth
-            # cycles). jl's Float32 growth accumulation diverges from live's by a FEW Float32 ULP — the same
-            # accumulated-transcendental (exp/pow) class as estab_rng_d10/cst01 late cycles. The residual is a
-            # REAL computational diff (SDI Δ1.238e-4 ≈ 4.05 ULP at 292.84, NOT the 5e-6 print-half of the stamp),
-            # so it cannot be driven to ==; the irreducible width is the measured accumulated diff itself.
-            # Per-column atol = exact measured max (deterministic run, IEEE Float32) — MYBA 9.145e-5, MYSDI
-            # 1.238e-4, last-digit-rounded (1.006×/1.01×), NOT the prior 2f-4 (1.6–2.2× — a forbidden padded multiple).
-            # MYBA/MYSDI: accumulated-f32 growth ULP vs live (Δ9e-5/1.2e-4, not one portable primitive) — exposed
-            # @test_broken vs full bit-exactness (doctrine #9), not a passing atol. DECONFOUNDED (2026-07-05):
-            # stand_sdi's `^1.605` is now routed through the gfortran companion (fpow, matching sdical.f's `**1.605`),
-            # so MYSDI is NOT the SDI transcendental — it's the upstream grown-DBH accumulation (BA uses only dbh²+Σ,
-            # no transcendental at all). Both reduce to the same grown-cycle DGSCOR/growth Float32 floor.
-            @test_broken all(g[2] == w[1] for (g, w) in zip(got, want))   # MYBA = BBA
-            @test_broken all(g[3] == w[2] for (g, w) in zip(got, want))   # MYSDI = BSDI
+            # values BIT-EXACT vs the strict oracle's FVS_Compute (FVSsn_up on this exact keyfile, read from its SQLite
+            # REAL columns at full precision, 2026-12-23, /workspace/.postswap/broken7/cmp). The earlier @test_broken
+            # ("accumulated-f32 growth ULP") was a misdiagnosis: the old `want` were 5-decimal print stamps, and jl's
+            # values equal the oracle's to the last bit.
+            want = [(77.3920669555664, 202.9390106201172), (103.19379425048828, 252.89454650878906),
+                    (126.26045989990234, 292.84149169921875)]
+            @test all(g[2] == w[1] for (g, w) in zip(got, want))   # MYBA = BBA
+            @test all(g[3] == w[2] for (g, w) in zip(got, want))   # MYSDI = BSDI
         finally
             SQLite.close(d)
         end

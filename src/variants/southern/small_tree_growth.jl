@@ -30,13 +30,14 @@ const REGENT_DGMAX = 5f0
 # (regent.f:195-275, HTDBH-inverse branch). `d`,`h` are the record's pre-growth
 # dbh/height; returns the outside-bark DG (before DGBND).
 @inline function _regent_dg(sd, bark_a, bark_b, sp::Integer, d::Float32, h::Float32, htg::Float32,
-                            scale2::Float32, dgmx::Float32, ifor::Integer = 0, xrdgro::Float32 = 1f0)
+                            scale2::Float32, dgmx::Float32, ifor::Integer = 0, xrdgro::Float32 = 1f0, wyk = nothing)
     hk = h + htg
     # regent.f:285-287: for HK≤4.5 FVS sets DG=0 but nudges DBH=D+0.001·HK. jl applies dbh+=dg, so
     # return 0.001·HK to match the net dbh. Dead branch for live trees (dbh>0 ⇒ height>4.5 ⇒ HK>4.5).
     hk <= 4.5f0 && return 0.001f0 * hk
-    dkk = _htdbh_dbh(sd, sp, hk, ifor)
-    dk  = h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, ifor)
+    w = regent_wykoff_dk(wyk, sp, d, h, hk)          # NOHTDREG-calibrated species: Wykoff (sn/regent.f:294-305, 315-316)
+    dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor) : w[2]
+    dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, ifor)) : w[1]
     bark = bark_ratio(bark_a, bark_b, sp, d)          # per-stand bark (Fort Bragg override)
     # REGDMULT: regent.f:347/350 multiply DG by XRDGRO before the DDS-scale conversion.
     dg = ((dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark : (dkk - dk) * bark) * xrdgro
@@ -76,6 +77,7 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
     # REGHMULT/REGDMULT (MULTS kinds 3/6): per-species regen height/diameter multipliers
     # (regent.f:233 HTGR·XRHGRO, :347/:350 DG·XRDGRO). cur_year = inventory + cycle·period.
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
+    wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
@@ -113,7 +115,7 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 end
                 htg = max(htgr + ran * 0.1f0 * htgr, 0.1f0)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
-                dg = _regent_dg(sd, c.bark_a, c.bark_b, sp, d, h, htg, scale2, dgmx, Int(p.forest_idx), xrdgro)
+                dg = _regent_dg(sd, c.bark_a, c.bark_b, sp, d, h, htg, scale2, dgmx, Int(p.forest_idx), xrdgro, wyk)
                 # regent.f:284-287: HK = H+HTG ≤ 4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set DIRECTLY (outside bark, before
                 # MORTS/UPDATE). jl passed 0.001·HK through UPDATE's DBH += DG/BARK, i.e. ×1/BARK too much (MEASURED FVSsn_g16
                 # 830602414290487 PLANT 2035: planted PI DBH 0.1052496 vs live 0.1043516, FVS_TreeList DG 0.0036 vs 0).

@@ -503,6 +503,14 @@ mutable struct Control
     # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
     # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
     regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
+    # LBAMAX: a USER maximum basal area is in force — the BAMAX keyword (initre.f:2557-2558), SETSITE's BAMAX field
+    # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
+    # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
+    lbamax::Bool
+    # cratet.f `IF(MISSCR) CALL CROWN` (every variant): CRATET runs the LSTART CROWN pass only when some live or cycle-0
+    # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
+    # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
+    crn_lstart_pass::Bool
 end
 
 function Control()
@@ -602,6 +610,8 @@ function Control()
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
+        false,                                                   # lbamax (LBAMAX)
+        true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
     )
 end
 
@@ -874,6 +884,14 @@ mutable struct Calibration
     # attenuation, so COR is advanced (for the NEXT cycle's DGF) only for species present in that cycle. A species absent for
     # a cycle keeps the COR it had; when it reappears (sprouts, regen) DGF uses that stale value, not the elapsed-time curve.
     dg_cor_present::Vector{Bool}
+    # BC V2 (LV2ATV) SEI recalibration resolved by BECSET once per stand (bc_v2_bec!, canada/bc/becset.f): LLTDGOK,
+    # DGCON2 and V2SEICOR = EXP(DGCON2) per species (dgf.f:2051-2058), JBECY (LTHGMOD/MORTMOD index) and ITYPE.
+    bc_bec_done::Bool
+    bc_lltdgok::Vector{Bool}
+    bc_dgcon2::Vector{Float32}
+    bc_v2seicor::Vector{Float32}
+    bc_jbecy::Int
+    bc_itype::Int
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -904,7 +922,8 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
-    fill(false, MAXSP))                                              # dg_cor_present (species present at the previous DGDRIV)
+    fill(false, MAXSP),                                              # dg_cor_present (species present at the previous DGDRIV)
+    false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4)   # BC V2 SEI (bc_v2_bec!)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
@@ -986,12 +1005,14 @@ mutable struct Scratch
     # NE /TWIGCOM/ EBAU(50): the BAL-by-DBH-class array BADIST fills inside DGF (ne/dgf.f:109, its only caller) and
     # that BALMOD reads until the next DGF — so the end-of-cycle REGENT(LESTB) sees THIS cycle's DGF basis.
     ne_ebau::Vector{Float32}
+    # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
+    wk_op_pass::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
                     zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40),
-                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50))
+                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt))
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.

@@ -42,7 +42,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     if v2
         regch_v2 = bc_v2_regch(aspect, slope)
         @inbounds for sp in 1:nsp
-            con_v2[sp] = bc_v2_rhcon(sp, regch_v2) + s.calib.htg_cor_small[sp]
+            con_v2[sp] = bc_v2_rhcon_sei(s, sp, regch_v2) + s.calib.htg_cor_small[sp]
         end
     end
     # subcycle count + lengths (regent.f:186-203, mirror KT)
@@ -208,7 +208,22 @@ const BC_RG_V2_RHLH  = Float32[0.4214,0.2716,0.3907,0.3487,0.3417,0.2354,0.5843,
 const BC_RG_V2_RHCCF = Float32[-0.00591,-0.00654,-0.00591,-0.00391,-0.00391,-0.00391,-0.00654,-0.00391,-0.00391,-0.00654,-0.00391,-0.00391,-0.00391,-0.00591,-0.00391]
 const BC_RG_V2_RHBAL = Float32[-0.37199,-0.41532,-0.40043,-0.25355,-0.34693,-0.12013,-0.24172,-0.253,-0.22957,-0.47299,-0.25349,-0.25349,-0.25349,-0.40043,-0.25349]
 const BC_RG_V2_RHSC  = Float32[1.47,1.6204,1.4932,0.9981,1.0202,0.8953,1.2336,1.0964,1.0667,1.7311,0.8953,0.8953,0.8953,1.4932,0.8953]
-const BC_RG_V2_IRHHAB = Int[3,3,4,3,1,1,5,1,4,3,3,3,3,4,3]     # regent MAPHAB(ITYPE=4, sp)
+const BC_REGENT_MAPHAB = (
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,1,1,1,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[4,4,4,4,4,4,4,1,4,4,4,1,1,2,5,5,5,5,1,4,3,4,4,4,4,4,4,3,4,4],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,1,1,3,3,3,3,3,3,3],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,3,3,3,3,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,3,3,3,3,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[5,5,5,5,1,1,1,5,5,5,5,4,4,2,6,6,6,6,6,4,4,3,4,5,5,5,4,4,5,5],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,4,4,4,4,1,1,1,1,1,1,1,1,1,3,1,1],
+    Int[4,4,4,4,4,4,4,4,4,4,4,4,3,2,5,5,5,5,1,4,4,4,4,4,4,4,1,3,3,4],
+    Int[1,1,1,3,3,1,1,3,3,3,3,1,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[4,4,4,4,4,4,4,1,4,4,4,1,1,2,5,5,5,5,1,4,3,4,4,4,4,4,4,3,4,4],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3])   # [sp][ITYPE] ({path} DATA MAPHAB(30,MAXSP))
 const BC_RG_V2_RHHAB = ([  # [sp][1..6]
     Float32[-0.2146,-0.0941,-0.3141,0,0,0], Float32[-0.2146,-0.0941,-0.3296,0,0,0],
     Float32[-0.2146,-0.0941,-0.5401,-0.3948,0,0], Float32[-0.2146,-0.0941,-0.2776,0,0,0],
@@ -229,9 +244,21 @@ const BC_RG_V2_HSIGMA = 0.59f0
 bc_v2_regch(aspect::Real, slope::Real) = BC_RG_V2_RHGL[2] +
     (BC_RG_V2_RSAB[1] + BC_RG_V2_RSAB[2]*fcos(Float32(aspect)) + BC_RG_V2_RSAB[3]*fsin(Float32(aspect))) * Float32(slope)
 
-"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(IRHHAB,sp) (regent.f:2024, NI case, no RCOR2)."""
-bc_v2_rhcon(sp::Integer, regch::Real) =
-    Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_RG_V2_IRHHAB[sp]]
+"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024, no RCOR2)."""
+bc_v2_rhcon(sp::Integer, regch::Real, itype::Integer = 4) =
+    Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_REGENT_MAPHAB[sp][itype]]
+
+"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE plus, for an SEI species, regent.f:2032-2035
+`V2SEICOR = MAX(1E-6, V2SEICOR); RHCON += SEISHT·LOG(V2SEICOR)` (SEISHT = 1.0, htgf.f:1714)."""
+function bc_v2_rhcon_sei(s::StandState, sp::Integer, regch::Real)
+    cb = bc_v2_bec!(s)
+    rh = bc_v2_rhcon(sp, regch, cb.bc_itype)
+    if cb.bc_lltdgok[sp]
+        cb.bc_v2seicor[sp] = max(1.0f-6, cb.bc_v2seicor[sp])
+        rh += 1f0 * flog(cb.bc_v2seicor[sp])
+    end
+    return rh
+end
 
 """
     bc_esgent!(s, nstart; fint, atba, atccf, atavh, ba_pre, relden_pre, pccf_pre)
@@ -256,7 +283,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     con_v2 = zeros(Float32, nsp)
     if v2
         regch_v2 = bc_v2_regch(s.plot.aspect, s.plot.slope)
-        @inbounds for sp in 1:nsp; con_v2[sp] = bc_v2_rhcon(sp, regch_v2) + s.calib.htg_cor_small[sp]; end
+        @inbounds for sp in 1:nsp; con_v2[sp] = bc_v2_rhcon_sei(s, sp, regch_v2) + s.calib.htg_cor_small[sp]; end
     end
     regyr = 5.0f0; dgsd = s.control.dg_sd; yr_now = current_cycle_year(s)
     # regent.f:1106-1121 subcycles (NTYR = INT(FINT) − 5 under LESTB); ITOT ends as the last KPER.

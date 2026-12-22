@@ -597,6 +597,20 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             end
         end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
     end
+    # MAX_BA / MAX_SDI (dbsstandin.f:790-799; metric/vdbsqlite/dbsstandin.f:425-432, 882-891): MAX_BA ⇒ BAMAX and, when
+    # > 0, LBAMAX (SDICAL then keeps the user BAMAX, sdical.f:203-209); MAX_SDI ⇒ SDIDEF of EVERY species (SITSET only
+    # fills SDIDEF ≤ 0, so the DB value stands). BC/ON (metric DB): MAX_BA m²/ha × M2pHAtoFT2pACR, MAX_SDI ÷ HAtoACR.
+    if _fia_present(d, "MAX_BA") && _fia_num(d["MAX_BA"]) !== nothing
+        bamax = _fia_f32(d, "MAX_BA", 0f0)
+        (s.variant isa Ontario || s.variant isa BritishColumbia) && (bamax *= M2PHA_TO_FT2PACRE)
+        s.control.ba_max = bamax
+        bamax > 0f0 && (s.control.lbamax = true)
+    end
+    if _fia_present(d, "MAX_SDI") && _fia_num(d["MAX_SDI"]) !== nothing
+        sdi = _fia_f32(d, "MAX_SDI", 0f0)
+        (s.variant isa Ontario || s.variant isa BritishColumbia) && (sdi /= HA_TO_ACRE)
+        fill!(p.sp_sdi_def, sdi)
+    end
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
     # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a
     # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))

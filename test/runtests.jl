@@ -188,6 +188,7 @@ using FVSjl
     include("integration/test_dbs_summary.jl")# C6: DBS FVS_Summary SQLite table vs Fortran
     include("integration/test_dbs_treelist.jl")# C6: DBS FVS_TreeList per-tree table
     include("integration/test_dbs_compute.jl") # C6: DBS FVS_Compute event-monitor vars table
+    include("integration/test_dbs_max_ba.jl")  # FVS_STANDINIT MAX_BA/MAX_SDI ⇒ BAMAX+LBAMAX / SDIDEF vs strict oracle
     include("integration/test_dbs_invref.jl")  # C6: DBS FVS_InvReference per-species reference table
     include("integration/test_dbs_cutlist.jl") # C6: DBS FVS_CutList removed-record table
     include("integration/test_dbs_atrtlist.jl")   # FVS_ATRTList (dbsatrtls.f, PRTRLS(3) gating) + DSNOUT redefinition (dbsin.f:116-122), live-verified
@@ -261,7 +262,10 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_cycleat.jl")      # CYCLEAT extra cycle boundary (non-uniform IY schedule) vs Fortran
     include("integration/test_readcor.jl")      # READCOR/REUSCOR growth-constant corrections (COR2/HCOR2/RCOR2) vs Fortran
     include("integration/test_setsite.jl")      # SETSITE scheduled mid-run site-index change (act 120) vs Fortran
-    include("integration/test_nohtdreg.jl")     # NOHTDREG HT-DBH (LHTDRG) calibration control: suppress no-op / invoke warn
+    include("integration/test_nohtdreg.jl")     # NOHTDREG HT-DBH (LHTDRG) calibration: keyword control + invoke form vs strict oracle (SN/CS/LS/NE)
+    include("integration/test_orgoff.jl")       # ORGANON ORGOFF (OC/OP FVS-native for every species) + op/morts.f PASS loop vs strict oracles
+    include("integration/test_crnmult_oracle.jl")   # CRNMULT, 24 variants vs strict oracles (schedule replay, MISSCR-gated DUB FLAG, BC/ON cm)
+    include("integration/test_bcv2sei.jl")  # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/JBECY/ITYPE → DGCONS/DGF/SEIMORT/MORCON/REGENT) vs FVSbc_up: 6 BEC/site stands, .sum + per-year SHA-256 of every FVS_TreeList_Metric column, 5 cycles
     include("integration/test_mortmsb.jl")       # MORTMSB/MSBMRT alternate mature-stand-breakup mortality vs live FVS
     include("integration/test_sprout_table.jl")  # SPROUT per-species/DBH-range multiplier table (esuckr act 450) vs live FVS
     include("integration/test_estab_pccf.jl")     # regen crown ratio uses stand CCF (PCCF), not 0 — vs live FVS

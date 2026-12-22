@@ -238,6 +238,10 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
         x = d > 0f0 ? Float32(isort[i]) / Float32(n) * scale : rann!(s.rng) * scale
         x = clamp(x, 0.05f0, 0.95f0)
         crnew = Aw[sp] + Bw[sp] * ((-log(1f0 - x))^(1f0 / Cw[sp]))
+        # CRNMULT (sn/crown.f:318-327): CHG·CRNMLT in the DLOW/DHI band, the LSTART / ICR=0 dub ×CRNMLT in band, and
+        # the two ICRI<10 bumps only when the raw CRNMLT(ISPC)==1 (:346, :367).
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        inband = cdlow <= d <= cdhi
         # Limit change to ±1%/yr of the prior crown (crown.f:442-459).
         if icr_old != 0
             chg = crnew - Float32(icr_old)
@@ -246,14 +250,16 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
             pdifpy < -0.01f0 && (chg = Float32(icr_old) * -0.01f0 * fint)
             # CRNMULT (crown.f:319): scale the crown-ratio change for trees in the keyword's
             # DBH window (1.0 = no CRNMULT keyword, the common case).
-            crnew = Float32(icr_old) + chg * active_crn_mult(s.control, sp, cur_year, d)
+            crnew = Float32(icr_old) + (inband ? chg * cmult : chg)
         end
         icri = trunc(Int32, crnew + 0.5f0)
+        ((lstart || icr_old == 0) && inband) && (icri = trunc(Int32, Float32(icri) * cmult))   # sn/crown.f:324-328
         # Crown-length cap: the crown can't exceed (old length + HTG) over new height.
         if icr_old != 0
             crln = t.height[i] * Float32(icr_old) / 100f0
             crmax = (crln + t.ht_growth[i]) / (t.height[i] + t.ht_growth[i]) * 100f0
-            (Float32(icri) > crmax || icri < 10) && (icri = trunc(Int32, crmax + 0.5f0))
+            Float32(icri) > crmax && (icri = trunc(Int32, crmax + 0.5f0))
+            (icri < 10 && cmult == 1f0) && (icri = trunc(Int32, crmax + 0.5f0))   # sn/crown.f:346
         end
         # crown.f:55 — at LSTART (init), reduce the dubbed crown of an inventory TOP-KILLED tree:
         # the dead-top portion (NORMHT−ITRUNC) is removed from the crown length, re-expressed over NORMHT.
@@ -267,7 +273,7 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
             end
         end
         icri > 95 && (icri = Int32(95))
-        icri < 10 && (icri = Int32(10))
+        (icri < 10 && cmult == 1f0) && (icri = Int32(10))   # sn/crown.f:367
         icri < 1  && (icri = Int32(1))
         t.crown_pct[i] = icri
     end

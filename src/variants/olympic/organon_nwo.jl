@@ -775,7 +775,7 @@ function op_build_organon_buffer!(s::StandState)
         buf.species[i] = op_organon_fia(sp)         # ORGSPC — surrogate for non-valid
     end
     buf.nbig6 = nbig6
-    if nbig6 == 0
+    if nbig6 == 0 || !s.control.lorganon                     # ORGOFF: op/dgdriv.f:167 GO TO 262 — no IORG, no EXECUTE
         @inbounds for i in 1:n; buf.iorg[i] = Int32(0); buf.mortexp[i] = 0f0; end
         buf.nvalid = 0; buf.runs = false; return buf
     end

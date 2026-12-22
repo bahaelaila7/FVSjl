@@ -47,48 +47,45 @@ using Test, FVSjl
     @test !("NOHTDREG" in s.control.unrecognized_keywords)
 end
 
-@testset "NOHTDREG calibration dub vs live FVS (cratet.f HT-DBH fit)" begin
-    # nohtdreg_cal = carbon_snt (top-killed + missing-height trees) + `NOHTDREG 0 1` (invoke-all). FVSjl fits the
-    # Wykoff HT-DBH intercept AA from the species' measured-height trees and dubs the missing ones with the
-    # calibrated curve. The INIT DUB CYCLE (1990) .sum is BIT-EXACT vs live FVSsn (TCuFt 1358 vs 1368 with the
-    # default Curtis-Arney dub). VERIFIED BY READING the FVS source (not guessed): CRATET is INIT-ONLY (fvs.f:197
-    # is before the cycle back-edge GOTO 40); LHTDRG has exactly two consumers (cratet.f height-dub + regent.f:315
-    # regen), and regen does not fire in this NOAUTOES stand — so the height dub is the ONLY NOHTDREG effect here,
-    # and its formula (cratet.f:432), measured-tree condition (:301), coeffs (HT1/HT2 = wykoff_ht1/ht2), Float32
-    # AA fit (:329) and top-kill NORMHT clamp (:397) all match jl, giving the bit-exact 1990 dub. The post-1990
-    # drift (≈1.2% by 2005) is the calibrated heights perturbing a pre-existing growth path. ROOT NOW PROVEN
-    # (FVS_TreeList oracle): the NOHTDREG subsystem is faithful end-to-end — 1990 per-tree state, the per-tree
-    # PROJECTED DG (27/27 exact vs live), the COR evolution (START clock; an off-by-one was a dump-timing misread,
-    # disproven −1823 tests), AND the dead-tree dub (cratet.f:413-473, now ported → dead trees 32.901/55.221 = live)
-    # ALL match. So trees grow IDENTICALLY to 1995; the .sum drift is purely downstream in the tripled-record
-    # DGSCOR serial-correlation + SDI mortality — the cross-cutting WK3 sp33/65 tail ([[postthin]]/COMPRESS family),
-    # NOT a NOHTDREG gap. @test_broken stays, now attributed to that shared tail (BACKLOG #6).
-    dir = joinpath(@__DIR__, "..", "harness", "scenarios")
-    key = joinpath(dir, "nohtdreg_cal.key"); sav = joinpath(dir, "nohtdreg_cal.sum.save")
-    if !isfile(key) || !isfile(sav)
-        @test_skip "nohtdreg_cal scenario not available"
-    else
-        rows(t) = [split(strip(l)) for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", strip(l))]
-        jl = rows(FVSjl.run_keyfile(key; faithful = true)); ft = rows(read(sav, String))
-        @test length(jl) == length(ft) >= 3
-        @test jl[1][1] == ft[1][1] == "1990"
-        # The validated LAYER: the init dub cycle is BIT-EXACT vs live (BA + every volume column).
-        for c in (4, 9, 10, 11)
-            @test jl[1][c] == ft[1][c]
+# INVOKE form end-to-end vs the strict oracles: SN nohtdreg_cal (carbon_snt + `NOHTDREG 0 1`) and the shipped CS/LS/NE
+# test stands with `NOHTDREG 0 1` after every STDINFO/DESIGN. Every .sum row and column is asserted BIT-EXACT against the
+# strict oracle's .sum (goldens = FVS{sn,cs,ls,ne}_up output, 2026-12-23, /workspace/.postswap/broken7/{nhd,nhdx}).
+# Mechanisms exercised: cratet.f's Wykoff intercept fit + calibrated dub with HT2 as SITSET/BLOCKDATA leave it
+# (eastern_wykoff_sp), and regent.f's Wykoff small-tree DBH branch for IABFLG≠1 species (regent_wykoff_dk) — the
+# latter was unported until 2026-12-23 (SN drifted from cycle 1: 1990 accretion 125 vs 126; CS/LS/NE crashed with
+# KeyError :wykoff_ht2). The earlier "shared DGSCOR tail" attribution of the SN drift was wrong: without NOHTDREG
+# the same stand is bit-exact, and the drift was the unported regent.f:294-332 branch.
+const _NHD_DIR = joinpath(@__DIR__, "..", "harness", "scenarios")
+const _NHD_SHIPPED = "/workspace/ForestVegetationSimulator/tests"
+_nhd_rows(t) = [split(strip(l)) for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", strip(l))]
+
+@testset "NOHTDREG invoke form vs strict oracle .sum (SN/CS/LS/NE)" begin
+    cases = (("nohtdreg_cal", FVSjl.Southern(), nothing),
+             ("nohtdreg_cs", FVSjl.CentralStates(), "FVScs/cst01.tre"),
+             ("nohtdreg_ls", FVSjl.LakeStates(), "FVSls/lst01.tre"),
+             ("nohtdreg_ne", FVSjl.Northeast(), "FVSne/net01.tre"))
+    for (name, v, shipped) in cases
+        key = joinpath(_NHD_DIR, name * ".key"); sav = joinpath(_NHD_DIR, name * ".sum.save")
+        tre = joinpath(_NHD_DIR, name * ".tre")
+        shipped !== nothing && !isfile(tre) && isfile(joinpath(_NHD_SHIPPED, shipped)) &&
+            cp(joinpath(_NHD_SHIPPED, shipped), tre)                       # materialise the (gitignored) .tre
+        if !isfile(key) || !isfile(sav) || !isfile(tre)
+            @test_skip "$name scenario not available"; continue
         end
-        # NON-VACUOUS: the calibration actually fired — the calibrated dub differs from the default (no-NOHTDREG)
-        # run, which is bit-exact to live WITHOUT the calibration (TCuFt 1368 vs the calibrated 1358).
+        @testset "$name" begin
+            jl = _nhd_rows(FVSjl.run_keyfile(key; variant = v, faithful = true)); ft = _nhd_rows(read(sav, String))
+            @test length(jl) == length(ft) > 0
+            @test all(jl[k] == ft[k] for k in 1:min(length(jl), length(ft)))   # every row, every column, exact
+        end
+    end
+    # NON-VACUOUS: the calibration changes the SN result (vs the same stand without NOHTDREG, also bit-exact vs live).
+    key = joinpath(_NHD_DIR, "nohtdreg_cal.key")
+    if isfile(key)
         notc = tempname() * ".key"
         write(notc, join(filter(l -> !startswith(strip(l), "NOHTDREG"), readlines(key)), "\n") * "\n")
-        cp(joinpath(dir, "nohtdreg_cal.tre"), replace(notc, ".key" => ".tre"); force = true)
-        dflt = rows(FVSjl.run_keyfile(notc; faithful = true))
-        @test dflt[1][9] != jl[1][9]                            # NOHTDREG changed the 1990 dub volume
-        # VERDICT (Item 6 re-verify): NOT an unported gap. NOHTDREG is faithful end-to-end (proven above:
-        # 1990 state + 27/27 per-tree DG + COR + dead-tree dub all match live). The post-1990 .sum drift is
-        # the cross-cutting WK3 sp33/65 DGSCOR serial-correlation tail on the tripled records — the SAME
-        # accepted-irreducible class the GOAL doc permits (with the COMPRESS s22 eigensolver). Both-sides
-        # traced: trees grow identically to 1995; the divergence is the sub-ULP DGSCOR/PTBAA tail (see the
-        # s22 verdict in test_keyword_coverage.jl). Genuinely irreducible without bit-matching that tail.
-        @test_broken all(jl[k][9] == ft[k][9] for k in 2:length(jl))
+        cp(joinpath(_NHD_DIR, "nohtdreg_cal.tre"), replace(notc, ".key" => ".tre"); force = true)
+        dflt = _nhd_rows(FVSjl.run_keyfile(notc; faithful = true))
+        cal = _nhd_rows(read(joinpath(_NHD_DIR, "nohtdreg_cal.sum.save"), String))
+        @test dflt[1][9] != cal[1][9]                       # the 1990 dub volume differs (TCuFt 1368 vs 1358)
     end
 end

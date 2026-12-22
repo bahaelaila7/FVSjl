@@ -522,7 +522,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # stand maximum BAMAX = SDImax·0.5454154·PMSDIU, scale up every record's kill by
     # adjfac=(BA−BAMAX)/BAdead and re-test, iterating until BA ≤ BAMAX (max 100). This
     # caps the stand at its self-thinning BA — without it dense stands grow unbounded.
-    bamax = sdimax0 * 0.5454154f0 * pmsdiu   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
+    bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu   # LBAMAX keeps the user BAMAX (sdical.f:203); else sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     if bamax > 0f0
         @inbounds for _ in 1:100
             banew = 0f0; badead = 0f0
