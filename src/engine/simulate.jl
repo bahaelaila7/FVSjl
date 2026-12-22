@@ -1956,6 +1956,11 @@ function run_keyfile(keypath::AbstractString;
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
+        if prev_stand[] !== nothing                       # COMMON carried from the previous stand of the run
+            pc = prev_stand[].control
+            copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+            copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
+        end
         prev_stand[] = s
         notre!(s)
         setup_growth!(s)
@@ -2037,6 +2042,7 @@ function run_keyfile(keypath::AbstractString;
             svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
+        svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.

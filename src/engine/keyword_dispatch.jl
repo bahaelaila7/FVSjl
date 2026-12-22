@@ -804,7 +804,10 @@ function kw_svs!(s::StandState, rec::KeywordRecord)
     c.svs_irpoles = Int32(clamp(trunc(Int, rec.present[3] ? rec.values[3] : 0.0), 0, 1))   # IRPOLES=IFIX(ARRAY(3))
     c.svs_idplots = Int32(clamp(trunc(Int, rec.present[4] ? rec.values[4] : 0.0), 0, 1))   # IDPLOTS=IFIX(ARRAY(4))
     c.svs_imetric = Int32(clamp(trunc(Int, rec.present[6] ? rec.values[6] : 0.0), 0, 1))   # IMETRIC=IFIX(ARRAY(6))
-    c.svs_on      = !rec.present[7]     # field 7 present ⇒ JSVOUT=-1 (no files); else JSVOUT=90 (on)
+    # field 7 present ⇒ JSVOUT=-1 (svkey.f:82): SVS processes but SVOUT takes GOTO 26 (svout.f:123) — no picture, no index
+    # line, no NIMAGE — and nothing it does reaches the .sum or a later stand (svs_engine/kt/ms_jsv vs FVSkt_up: stand 2's
+    # pictures identical), so jl keeps SVS off; else JSVOUT=90 (on)
+    c.svs_on      = !rec.present[7]
     return
 end
 

@@ -472,6 +472,7 @@ function apply_pileburn!(s::StandState)::Bool
                 cwd[sz, k, l] = cwd[sz, k, l] - pile; piled[sz, k, l] = pile
             end
         end
+        svs_fmcons_tcwd!(s, piled)                             # FMCONS(…,ICALL=0) TCWD over CWD(1,·) then CWD(2,·) (fmcons.f:268)
         @inbounds for j in 1:11
             burnz = 0f0
             for k in 1:2, l in 1:4; burnz = burnz + piled[j, k, l]; end

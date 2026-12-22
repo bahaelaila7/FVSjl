@@ -541,7 +541,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     survs = sort(dstc)
     vacs  = Int[i for i in 1:itrn if slot_class[i] == 0]   # ascending (i increasing)
     iv = 1; ir = length(survs)
-    s.svs === nothing || svs_tdel_slots!(s, Bool[slot_class[i] != 0 for i in 1:itrn])   # SVTDEL (tredel.f:73)
+    svs_tdel_slots!(s, Bool[slot_class[i] != 0 for i in 1:itrn])   # SVTDEL (tredel.f:73) + the ITRE/DBH leftovers
     rdmv = rd_tdel_hook(s)                                 # RDTDEL (tredel.f:95) follows each TREMOV of comprs.f:1007
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)

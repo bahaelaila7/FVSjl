@@ -55,17 +55,12 @@ mutable struct SVSState
     nyrs::Int                    # FFE NYRS as SVSNAGE's FMSNGHT reads it (fminit.f:848 1; fmmain.f:262 IFINT)
     grincr_cycle::Int            # 0-based cycle whose "Beginning of cycle" picture was written
     # FMSVCM (fire pictures)
-    tcwd::Vector{Float32}; tcwd2::Vector{Float32}      # TCWD (pre-fire) / TCWD2 (post-fire) compressed CWD, 6 classes
+    tcwd2::Vector{Float32}       # TCWD2 (fmeff.f:582-598, post-fire) compressed CWD, 6 classes; TCWD is Control.fm_tcwd
     fmy1::Vector{Float32}; fmy2::Vector{Float32}; offset::Vector{Float32}
     flameht::Float32; ifmtyp::Int; fwind::Float32; firtype::Int
     nfmsvpx::Int                 # NFMSVPX (fire pictures; fminit.f:987 default 3)
     salvtpa::Float32             # SALVTPA of this CUTS's FMSALV (cuts.f:386 → the "Post salvage" test, :2000)
     files::Vector{String}        # picture paths written (in order)
-    # ITRE/DBH as FVS's ARRAYS hold them in slots ABOVE ITRN (1..MXDEAD). SVESTB/SVRMOV's overlap test indexes
-    # ITRE(IS2F)/DBH(IS2F) with a SNAG slot for IOBJTP=2 objects (svestb.f:326-333, svrmov.f:452-459), so a snag
-    # slot > ITRN reads whatever TREDEL left there (tredel.f:79-107 fills holes from the end and never clears the
-    # vacated top slots); never-used slots are the zero COMMON. Captured at every SVTDEL (svs_tdel!/svs_tdel_slots!).
-    shplot::Vector{Int32}; shdbh::Vector{Float32}
     # FFE FMPROB as the SVS pictures see it (SVCWD's BA-weighted V2T): PROB at SVSTART (svstart.f:76) / FMSDIT
     # (grincr.f:230) / FMMAIN (fmmain.f:110, = PROB at SVMORT(0)), minus the fire kill (fmeff.f:547), moved by FMTDEL
     # (fmtdel.f:38) and split by FMTRIP (triple.f:116/147 — the central record keeps it all, see svs_svtrip!).
@@ -86,9 +81,9 @@ function SVSState(stem::AbstractString, s::StandState)
              0, zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD),
              zeros(Float32, _SV_MXCWD),
              Float32[], Float32[], Float32[], 1, 0,
-             zeros(Float32, 6), zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
+             zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Int32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, length(s.trees.tpa)))
+             zeros(Float32, length(s.trees.tpa)))
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -322,9 +317,9 @@ function _svs_overlaps(sv::SVSState, s::StandState, x::Float32, y::Float32, diai
         tp == 4 && continue
         j = sv.is2f[k]
         j > 0 || continue
-        plt = j <= t.n ? Int(t.plot_id[j]) : Int(sv.shplot[j])
+        plt = j <= t.n ? Int(t.plot_id[j]) : Int(s.control.svs_shplot[j])     # Control.svs_shplot/svs_shdbh
         plt == ipt || continue
-        diaobj = (j <= t.n ? t.dbh[j] : sv.shdbh[j]) * fac
+        diaobj = (j <= t.n ? t.dbh[j] : s.control.svs_shdbh[j]) * fac
         if tp == 1
             kode = _svs_circles_overlap(x, y, diai, sv.xsloc[k], sv.ysloc[k], diaobj) ? 1 : 0
         elseif tp == 2
@@ -1230,9 +1225,9 @@ end
 # SVTDEL (svtdel.f, the first call in tredel.f): a live-tree object whose record TREDEL deletes (PROB ≤ `thresh`, the
 # records TREDEL's INDEX lists) loses its pointer (IS2F = 0).
 function svs_tdel!(s::StandState, thresh::Float32)
-    sv = s.svs; sv isa SVSState || return nothing
     t = s.trees
-    _svs_shadow_capture!(sv, t, Bool[t.tpa[i] <= thresh for i in 1:t.n])
+    _svs_shadow_capture!(s.control, t, i -> t.tpa[i] <= thresh)
+    sv = s.svs; sv isa SVSState || return nothing
     @inbounds for k in 1:sv.nsvobj
         i = sv.is2f[k]
         (i > 0 && sv.iobjtp[k] == 1 && i <= t.n) || continue
@@ -1243,21 +1238,35 @@ end
 
 # What TREDEL (tredel.f:79-110) leaves in slots ITRN−IVACT+1..ITRN: the smallest vacancy pairs with the largest
 # survivor and TREMOV SWAPS them (tremov.f:13-157), so a slot a survivor leaves holds the deleted record of the vacancy it
-# filled; a slot no survivor leaves keeps its own (deleted) record. Snapshot ITRE/DBH there (`del[i]` = record i goes).
-function _svs_shadow_capture!(sv::SVSState, t::TreeList, del::AbstractVector{Bool})
-    n = length(del); newn = n - count(del)
+# filled; a slot no survivor leaves keeps its own (deleted) record. Snapshot ITRE/DBH there (`del(i)` = record i goes).
+function _svs_shadow_capture!(c::Control, t::TreeList, del::F) where {F}
+    n = t.n; newn = n
+    @inbounds for i in 1:n; del(i) && (newn -= 1); end
+    shp = c.svs_shplot; shd = c.svs_shdbh
     @inbounds for k in (newn + 1):min(n, _SV_MXDEAD)
-        sv.shplot[k] = t.plot_id[k]; sv.shdbh[k] = t.dbh[k]
+        shp[k] = t.plot_id[k]; shd[k] = t.dbh[k]
     end
     iv = 1; ir = n
     @inbounds while true
-        while iv <= n && !del[iv]; iv += 1; end
-        while ir >= 1 && del[ir]; ir -= 1; end
+        while iv <= n && !del(iv); iv += 1; end
+        while ir >= 1 && del(ir); ir -= 1; end
         iv >= ir && break
         if ir <= _SV_MXDEAD
-            sv.shplot[ir] = t.plot_id[iv]; sv.shdbh[ir] = t.dbh[iv]
+            shp[ir] = t.plot_id[iv]; shd[ir] = t.dbh[iv]
         end
         iv += 1; ir -= 1
+    end
+    return nothing
+end
+
+"""
+The ITRE/DBH arrays a stand hands the next one (they are never cleared between stands): its final records in slots
+1..ITRN over its TREDEL leftovers above (Control.svs_shplot/svs_shdbh). Run after the stand's projection.
+"""
+function svs_shadow_end_stand!(s::StandState)
+    t = s.trees; c = s.control
+    @inbounds for k in 1:min(t.n, _SV_MXDEAD)
+        c.svs_shplot[k] = t.plot_id[k]; c.svs_shdbh[k] = t.dbh[k]
     end
     return nothing
 end
@@ -1299,8 +1308,8 @@ end
 
 # SVTDEL over COMPRS's deleted records (tredel.f:73 from comprs.f:1007): `keep[i]` false ⇒ deleted.
 function svs_tdel_slots!(s::StandState, keep::AbstractVector{Bool})
+    _svs_shadow_capture!(s.control, s.trees, i -> !keep[i])
     sv = s.svs; sv isa SVSState || return nothing
-    _svs_shadow_capture!(sv, s.trees, .!keep)
     @inbounds for k in 1:sv.nsvobj
         i = sv.is2f[k]
         (sv.iobjtp[k] == 1 && 0 < i <= length(keep) && !keep[i]) && (sv.is2f[k] = 0)
@@ -1974,22 +1983,32 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
 end
 
 # FMCOM TCWD / TCWD2: the 6-class compressed CWD (litter, duff, 0-3, 3-6, 6-12, >12) of fmcons.f:268-287 and
-# fmeff.f:582-598, P = 1,2 (jl keeps no piled pool; P = 2 adds zeros).
-function _svs_tcwd!(dst::Vector{Float32}, cwd::Array{Float32,3})
+# fmeff.f:582-598, DO P=1,2 / DO H=1,2 / DO D=1,4. The piled pool CWD(2,·) is non-zero only inside FMTRET (fmtret.f:96-131
+# piles, FMCONS burns, the rest goes back), so it is `piled` there and zero (P = 2 adds nothing) everywhere else.
+function _svs_tcwd!(dst::Vector{Float32}, cwd::Array{Float32,3}, piled::Union{Nothing,Array{Float32,3}} = nothing)
     fill!(dst, 0f0)
-    @inbounds for h in 1:2, d in 1:4
-        dst[1] = dst[1] + cwd[10, h, d]
-        dst[2] = dst[2] + cwd[11, h, d]
-        dst[3] = dst[3] + cwd[1, h, d] + cwd[2, h, d] + cwd[3, h, d]
-        dst[4] = dst[4] + cwd[4, h, d]
-        dst[5] = dst[5] + cwd[5, h, d]
-        dst[6] = dst[6] + cwd[6, h, d] + cwd[7, h, d] + cwd[8, h, d] + cwd[9, h, d]
+    for c in (piled === nothing ? (cwd,) : (cwd, piled))
+        @inbounds for h in 1:2, d in 1:4
+            dst[1] = dst[1] + c[10, h, d]
+            dst[2] = dst[2] + c[11, h, d]
+            dst[3] = dst[3] + c[1, h, d] + c[2, h, d] + c[3, h, d]
+            dst[4] = dst[4] + c[4, h, d]
+            dst[5] = dst[5] + c[5, h, d]
+            dst[6] = dst[6] + c[6, h, d] + c[7, h, d] + c[8, h, d] + c[9, h, d]
+        end
     end
     return dst
 end
 
-"FMCONS's TCWD (fmcons.f:268-287, before PRBURN consumes CWD): what the NEXT fire's #PRE_FIRE_LOAD prints."
-svs_fmcons_tcwd!(s::StandState) = (sv = s.svs; sv isa SVSState && _svs_tcwd!(sv.tcwd, s.fire.cwd); nothing)
+"""
+FMCONS's TCWD (fmcons.f:268-287, ICALL≠1, before PRBURN consumes CWD) for a fire (fmburn.f:604) or a PILEBURN (fmtret.f:122,
+`piled` = CWD(2,·)): what the NEXT fire picture's #PRE_FIRE_LOAD prints, in this stand or a later one (Control.fm_tcwd).
+Every build's FMCONS (fire/ie, fire/so, canada/fire/bc) makes the copy.
+"""
+function svs_fmcons_tcwd!(s::StandState, piled::Union{Nothing,Array{Float32,3}} = nothing)
+    _svs_tcwd!(s.control.fm_tcwd, s.fire.cwd, piled)
+    return nothing
+end
 
 """
     svs_fire!(s, iyr, flame, firtype, fwind)
@@ -2092,7 +2111,7 @@ function _fmsvfl!(io::IO, s::StandState, sv::SVSState)
     print(io, "#FIRE_LINE ")                                             # :44 FORMAT (A,100(1X,F6.2))
     for v in sv.fmy2; print(io, " ", _svs_f(v, 6, 2)); end
     print(io, "\n#PRE_FIRE_LOAD")
-    for v in sv.tcwd; print(io, " ", _svs_f(v, 6, 2)); end
+    for v in s.control.fm_tcwd; print(io, " ", _svs_f(v, 6, 2)); end
     print(io, "\n#POST_FIRE_LOAD")
     for v in sv.tcwd2; print(io, " ", _svs_f(v, 6, 2)); end
     print(io, "\n")

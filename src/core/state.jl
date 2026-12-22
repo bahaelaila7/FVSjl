@@ -430,6 +430,17 @@ mutable struct Control
     # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
     # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
     cr_ispmap13_bh::Bool
+    # FMCOM TCWD(6) (fire/ie/fmcons.f:268-287, so/fmcons.f:300-319, canada/fire/bc/fmcons.f:288; set by every consuming
+    # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
+    # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
+    fm_tcwd::Vector{Float32}
+    # ITRE/DBH as the COMMON arrays hold them in slots 1..MXDEAD (SVDEAD.F77:9) ABOVE ITRN, which SVESTB/SVRMOV's overlap
+    # test reads through a SNAG slot (svestb.f:326-333, svrmov.f:452-459): what TREDEL left there (tredel.f:79-107 fills
+    # holes from the end and never clears the vacated top slots) — in this stand or, as the arrays are never cleared
+    # between stands, an EARLIER stand of the run (its final records and its own TREDEL leftovers); never-written slots are
+    # the zero COMMON. Captured at every SVTDEL whether or not SVS is on (svs_tdel!/svs_tdel_slots!), carried stand to stand.
+    svs_shplot::Vector{Int32}
+    svs_shdbh::Vector{Float32}
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -589,6 +600,8 @@ function Control()
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded
         false,                                                   # cr_ispmap13_bh
+        zeros(Float32, 6),                                       # fm_tcwd
+        zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
