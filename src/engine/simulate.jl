@@ -1718,7 +1718,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Mowraski NMV) uses the pre-increment age this cycle. The one ABIRTH aging for every variant that reads it.
     _age_up && @inbounds(for i in 1:n; t.birth_age[i] += fint; end)
     accr = 0f0
-    @inbounds for i in 1:n
+    # OC/OP ORGVOLS: organon/vols.f:121 WK5(I)=0, and the LORGVOLS branch GOes TO 200 before WK5 is loaded ⇒ OACC = 0.
+    _lorgvols(s) || @inbounds for i in 1:n
         d = t.cuft_vol[i] - old_cfv2[i]     # OACC over the tripled set; FVS clamps
         d > 0f0 && (accr += d * t.tpa[i])   # negative growth to 0 (vols.f: CFV>tcf ⇒ WK5=0)
     end

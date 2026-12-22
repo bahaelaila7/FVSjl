@@ -487,6 +487,18 @@ mutable struct Control
     lorganon::Bool
     lorgvols::Bool
     org_imodty::Int32
+    # ORGANON OSU volume specifications (oc/op grinit.f:409-420 defaults; vorganon/orin.f OSUCFVOL opt 500 /
+    # OSUBFVOL opt 600; read only by organon/orgvol.f VOLCAL under LORGVOLS, which also resets non-positive ones):
+    # CFTD/CFSH/CFTDHW = conifer cubic top DIB / stump ht / hardwood cubic top DIB; LOGTD/LOGTA(inches)/LOGSH/LOGLL/
+    # LOGML = board-foot log top DIB / trim / stump ht / target log length / minimum log length.
+    org_cftd::Float32
+    org_cfsh::Float32
+    org_cftdhw::Float32
+    org_logtd::Float32
+    org_logta::Float32
+    org_logsh::Float32
+    org_logll::Float32
+    org_logml::Float32
     # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
     # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
     cuts_tcut::Float32
@@ -607,6 +619,7 @@ function Control()
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
         Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
+        0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
@@ -818,6 +831,8 @@ mutable struct Calibration
     oc_cr0::Vector{Int32}            #     [ht0 as Float32 bits via reinterpret, crown_pct at cycle start]
     oc_dbh0::Vector{Float32}         # OC: each record's START-of-cycle DBH (organon_apply_growth! grows DBH inline in the
                                      # DG driver; GRADD's MISTOE/MISMRT reads the pre-UPDATE DBH)
+    oc_cr0_cycle::Int32              # OC: the cycle whose hook filled oc_cr0 (−1 = none). organon/vols.f's ORGVOLS branch reads
+                                     # ICR at UPDATE — still the cycle-start crown (CROWN runs after), which the hook overwrote
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -899,6 +914,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # organon_msdi (RVARS 3-5)
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
+    Int32(-1),                                                       # oc_cr0_cycle
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
