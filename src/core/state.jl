@@ -422,6 +422,13 @@ mutable struct Control
     # 255-275): the record count latched there for cycle `itrn_grincr_cycle` (the .sum driver runs CUTS before grow_cycle!).
     itrn_grincr::Int32
     itrn_grincr_cycle::Int32
+    # grincr.f:291-294 OLDBA=BA / RELDM1=RELDEN, latched with ITRN just before CUTS (same cycle tag): the density of the
+    # last DENSE — at cycle 1 the inventory's, so a cycle-1 thin does not leak into the KT/IE/EM/BC crown backdating.
+    grincr_oldba::Float32
+    grincr_reldm1::Float32
+    # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
+    wk1_preseeded::Bool
+    oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -576,6 +583,8 @@ function Control()
         false, false, false, false,                              # FMIN SNAGSUM, SNAGOUT, DWDVLOUT, DWDCVOUT
         String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
+        0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
+        false, false,                                            # wk1_preseeded, oldpct_preseeded
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119

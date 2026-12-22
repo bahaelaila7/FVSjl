@@ -212,6 +212,29 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     return tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
 end
 
+# The YARDLOSS PRMS in force when CUTS reaches cut method `m`: the last activity 203 before it in OPSORT's (IDATE, ISEQ)
+# order (opmerg.f), else the cuts.f:367-370 entry values. A cycle-number date (< 1000) is the cycle's start year (OPCYCL);
+# ISEQ is the keyword order (= jl schedule order). With methods under different YARDLOSS values in one CUTS, the event
+# monitor's removal percentiles (_cuts_pctile_removals!) read the last method's PRLOST where FVS's DO 1700 uses each
+# record's summed DSNG/SSNG (cuts.f:1651) — OPEN, not modelled (the .sum removals are summed per method, exact).
+function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
+    eff(a) = (0 < Int(a.year) < 1000) ? yr : a.year
+    km = (eff(acts[im]), Int(im))
+    c = s.control
+    best = nothing; bk = (Int32(0), 0)
+    @inbounds for (j, a) in enumerate(acts)
+        a.icflag == Int32(203) || continue
+        k = (eff(a), j)
+        (k < km && (best === nothing || k > bk)) && (best = a; bk = k)
+    end
+    if best === nothing
+        c.yardloss_prlost = 0f0; c.yardloss_prdsng = 0f0; c.yardloss_prcrwn = 1f0
+    else
+        c.yardloss_prlost = best.params[1]; c.yardloss_prdsng = best.params[2]; c.yardloss_prcrwn = best.params[3]
+    end
+    return nothing
+end
+
 # ICFLAGs of the cut METHODS cuts! applies (cuts.f GO TO (150,200,…) dispatch): THINAUTO 1, BTA/ATA/BBA/ABA 3-6, THINPRSC 7,
 # THINDBH 8, THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
 const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1),
@@ -273,7 +296,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # 10706662010497 Acc 63 vs live 62 while the same run without SALVAGE matched. FMSALV itself still runs here (cuts.f:386).
     # (ESTAB-only cycles — and any other cycle with no cut METHOD due — are handled by the `_CUT_METHOD_FLAGS` guard on the
     # early compaction below; one rule for the one Fortran mechanism.)
-    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530)), acts)
+    # cuts.f:367-370: PRLOST/PRDSNG/PRCRWN are reset at every CUTS entry; a YARDLOSS (activity 203) sets them only for the
+    # cut methods after it in this CUTS's date-then-input order (OPMERG → OPSORT(IDATE,ISEQ); cuts.f:1457-1463).
+    cc0 = s.control
+    cc0.yardloss_prlost = 0f0; cc0.yardloss_prdsng = 0f0; cc0.yardloss_prcrwn = 1f0
+    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203)), acts)
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end
@@ -342,7 +369,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     trees0 = 0f0                                            # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning
     @inbounds for i in 1:s.trees.n; trees0 += s.trees.tpa[i]; end
     econ_cuts_begin!(s)                                     # ECON: DO-1700 replay state (PROB snapshot, IND2)
-    @inbounds for act in acts
+    @inbounds for (ai, act) in enumerate(acts)
         ic = act.icflag
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
@@ -351,6 +378,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             continue
         end
         ic in _CUT_METHOD_FLAGS || continue
+        _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
@@ -367,9 +395,12 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             _NO_REMOVAL
+        # YARDLOSS (cuts.f:1395-1397, per method in DO 1100): the PRLOST share of this method's harvest is left on site, so
+        # its merch/saw/board removal counts PREM·(1−PRLOST); total cubic (CFCUT) and TPA are the full physical removal.
+        yf = 1f0 - s.control.yardloss_prlost
         rem = (tpa = rem.tpa + r.tpa, cuft = rem.cuft + r.cuft,
-               mcuft = rem.mcuft + r.mcuft, scuft = rem.scuft + r.scuft,
-               bdft = rem.bdft + r.bdft)
+               mcuft = rem.mcuft + r.mcuft * yf, scuft = rem.scuft + r.scuft * yf,
+               bdft = rem.bdft + r.bdft * yf)
     end
     # cuts.f:1532-1553 (label 1400, after every method's trial cut, before the MINHARV test): when the trial thinnings
     # leave a TRIVIAL stand, 0 < TREES−TCUT < 0.01 TPA, every record's remaining WK4 is added to the cut, so DO 1700
@@ -430,15 +461,6 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         pc = [(Int(x[1]), x[2], x[3], x[4], x[5], x[6], x[7]) for x in s.fire.pend_cut]
         empty!(s.fire.pend_cut)
         fmsadd_bin!(s, pc, Int(yr); ityp = 2, bolefn = _r6_snag_bolefn(s))
-    end
-    # YARDLOSS (cuts.f:1387-1392): a PRLOST fraction of the harvested merch/saw/board volume is lost in
-    # yarding (left on site, routed to fuel pools), so the REPORTED removed merch/saw/bdft are scaled by
-    # (1−PRLOST). Total cubic (CFCUT) and BA are NOT scaled — they reflect the full physical removal.
-    pl = s.control.yardloss_prlost
-    if pl > 0f0 && rem.tpa > 0f0
-        f = 1f0 - pl
-        rem = (tpa = rem.tpa, cuft = rem.cuft, mcuft = rem.mcuft * f,
-               scuft = rem.scuft * f, bdft = rem.bdft * f)
     end
     # AUTOES (IE/EM): stash the within-cycle removal fraction for the establishment scheduler (esnutr.f LAUTAL).
     # ★ #143 (2026-08-06): live esnutr.f:271-275 uses XTES=AMAX1(XTPA,XCUF) — the MAX of the TPA-removal fraction
