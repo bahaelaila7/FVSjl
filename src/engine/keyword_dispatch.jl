@@ -1464,6 +1464,21 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
         return
     end
+    if kind === :crn
+        # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
+        # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
+        # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
+        # rule). A blank multiplier is 0 (crown.f applies PRM(2) when ≥ 0). Field 6 = the DUB FLAG (ICFLG when > 0).
+        # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
+        # _ON_KW_METRIC in the dispatch loop.)
+        isp = _spdecd_field(s, rec, spfield)
+        isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 0f0, pr[4] ? Float32(v[4]) : 0f0,
+                               pr[5] ? Float32(v[5]) : 0f0, length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0))
+        return
+    end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
     # CRNMULT's upper-DBH default is 99.0, NOT "no limit": initre.f:3439 (option 96) does
     # `IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0` before OPNEW stores it, so a blank or non-positive
@@ -1674,22 +1689,49 @@ per-species value, whatever this tree's diameter is.
 """
 function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false,
                        def_mult::Float32 = 1f0, def_dlow::Float32 = 0f0, def_dhi::Float32 = 99f0)
-    mult, dlow, dhi = def_mult, def_dlow, def_dhi
+    mult, dlow, dhi, icflg = def_mult, def_dlow, def_dhi, false
     isempty(c.multipliers) && return (mult, dlow, dhi)
-    bestyr = typemin(Int32); bestspec = false
+    anycrn = false
     @inbounds for m in c.multipliers
-        (m.kind === :crn && sp_field_matches(c, m.species, sp) && m.year <= year) || continue
-        # crown.f statement 60 reverts a DUB-FLAG entry to 1.0 right after the LSTART pass, so it scales
-        # the inventory dub only. `c.start_year` is ISTDAT and is 0 unless a STDINFO/START date was
-        # given; the LSTART year is the FIRST CYCLE BOUNDARY (INVYEAR), which cycle_year[1] always holds.
-        (m.oneshot && !lstart && m.year <= c.cycle_year[1]) && continue
-        spec = m.species != 0
-        if m.year > bestyr || (m.year == bestyr && spec && !bestspec)
-            mult = m.value                       # PRM(2), applied when >= 0 (crown.f:150)
-            m.d1 > 0f0 && (dlow = m.d1)          # PRM(3) — only overwritten when > 0
-            dhi = m.d2                           # PRM(4) — initre.f forces it > 0 (blank => 99)
-            bestyr = m.year; bestspec = spec
+        (m.kind === :crn && sp_field_matches(c, m.species, sp)) && (anycrn = true; break)
+    end
+    anycrn || return (mult, dlow, dhi)
+    # The activity schedule (opexpn.f/opcycl.f, as _mults_active_index): a date 1..MAXCYC (≤ NCYC+1) is that cycle's
+    # start year; a dated activity fires in the cycle holding its date (before IY(2) ⇒ cycle 1); a date ≤ 0 fires in
+    # EVERY cycle, sequenced after that cycle's originals. Within a cycle: (date, input order) — OPSORT. crown.f's
+    # OPFIND at the top of each CROWN call applies them to the persistent CRNMLT/DLOW/DHI/ICFLG (crown.f:150-171:
+    # PRM(2) ≥ 0, PRM(3) > 0, PRM(4) > 0, PRM(5) > 0). Cycle 1's activities fire in the LSTART (CRATET) CROWN pass; at
+    # the end of that pass statement 60 resets CRNMLT=1 / ICFLG=0 for a DUB-FLAG species, and cycle 1's own CROWN
+    # finds nothing left to fire.
+    qc = _mults_cycle(c, Int(year))
+    for q in 0:(lstart ? 0 : qc)
+        # firings of cycle q in key order (date, every-cycle flag, k): repeated min-search (allocation-free, n small)
+        last = (typemin(Int), -1, 0)
+        while true
+            best = (typemax(Int), 2, typemax(Int)); bk = 0
+            @inbounds for (k, m) in enumerate(c.multipliers)
+                (m.kind === :crn && sp_field_matches(c, m.species, sp)) || continue
+                my = Int(m.year)
+                key = if my <= 0
+                    (cycle_year_at(c, q), 1, k)
+                else
+                    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my
+                    _mults_cycle(c, d) == q || continue
+                    (d, 0, k)
+                end
+                (key > last && key < best) && (best = key; bk = k)
+            end
+            bk == 0 && break
+            m = c.multipliers[bk]
+            m.value >= 0f0 && (mult = m.value)
+            m.d1 > 0f0 && (dlow = m.d1)
+            m.d2 > 0f0 && (dhi = m.d2)
+            m.oneshot && (icflg = true)
+            last = best
         end
+        # crown.f statement 60 after the LSTART pass — which CRATET runs only `IF(MISSCR)`; with no missing crown cycle 1's
+        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists.
+        (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
     end
     return (mult, dlow, dhi)
 end
@@ -2766,10 +2808,14 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # ⇒ FVS16 "DSNOUT DATA BASE CAN NOT BE REDEFINED" — the name is read and discarded, output stays put.
             else
                 s.control.dbs_out_file = fname
-                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
                 # dbsin.f:127-173: DBSOPEN then DBSCASE(1) — IFORSURE=1 forces the case (dbscase.f:135 IFORSR=IFORSURE), so
-                # CASEID is assigned now whether or not an output table has been requested.
-                s.control.dbs_caseid_set = true
+                # CASEID is assigned now whether or not an output table has been requested. The BC/ON build links
+                # metric/dbsqlite/dbsin.f instead, whose DSNOUT (:167-171) only DBSOPENs and blanks CASEID — no case yet,
+                # so a later DSNOUT is still accepted (measured: FVSon_up writes the second DSNOUT's file).
+                if !_metric_variant(s.variant)
+                    s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
+                    s.control.dbs_caseid_set = true
+                end
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
@@ -2778,8 +2824,11 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
-            s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
-            s.control.dbs_caseid_set = true
+            # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
+            if !_metric_variant(s.variant)
+                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
+                s.control.dbs_caseid_set = true
+            end
         elseif k == "TREESQL"
             treesql = _read_dbs_sql!(kr)
         elseif k == "SUMMARY"

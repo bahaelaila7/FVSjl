@@ -507,6 +507,10 @@ mutable struct Control
     # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
     # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
     lbamax::Bool
+    # cratet.f `IF(MISSCR) CALL CROWN` (every variant): CRATET runs the LSTART CROWN pass only when some live or cycle-0
+    # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
+    # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
+    crn_lstart_pass::Bool
 end
 
 function Control()
@@ -607,6 +611,7 @@ function Control()
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
         false,                                                   # lbamax (LBAMAX)
+        true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
     )
 end
 

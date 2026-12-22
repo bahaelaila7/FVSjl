@@ -66,6 +66,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
     # stashed length (fresh regen added after the hook) is FVS-native ⇒ treated as IORG=0.
     org_ran = length(c.op_iorg) >= 1   # slot-indexed IORG (stale beyond the last DGDRIV ITRN, see organon_hook.jl)
     # oc/crown.f DO 70 ISPC … I=IND1(I3): species-major (the RANN d≤0 draw follows this order).
+    cur_year = current_cycle_year(s)   # oc/crown.f:150-171 CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in species_major_order(s)
         # oc/crown.f DO 60 I3=I1,I2 visits EVERY record of ITRN, including one whose PROB MORTS/UPDATE just took to 0 this cycle — its crown
         # still changes and prints in FVS_TreeList. MEASURED FVSoc_tiered 645182389126144 plant_cal TIMEINT 10: planted RC ES020066-75
@@ -82,14 +83,17 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         (iorg && !lstart && i <= length(c.op_mortexp)) && continue
         d = t.dbh[i]; h = t.height[i]
         pt = Int(t.plot_id[i]); prd = _prd(pt); qmdplt = _qmdplt(pt)
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        inband = cdlow <= d <= cdhi                       # oc/crown.f `.GE. DLOW .AND. .LE. DHI`
         # oc/crown.f:277 — d<1" at LSTART routes to statement 58 (ca/dubscr.f, which FVSoc links verbatim:
         # bin/FVSoc_CmakeDir/FVSoc_sourceList.txt:71 `../../ca/dubscr.f`), NOT the Weibull path.
         if d < 1f0 && lstart
             icr != 0 && continue                          # oc/crown.f:409 IF(ICR.NE.0) GO TO 60
             cr = _ca_dubscr(s.rng, sp, d, h, p.basal_area, prd, qmdplt)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
+            inband && (icri = trunc(Int, Float32(icri) * cmult))          # oc/crown.f:415-417 DUBSCR band
             icri > 95 && (icri = 95)
-            (!s.control.lorganon && icri < 10) && (icri = 10)   # oc/crown.f:429-431 — ORGOFF only (LORGANON ⇒ no bump)
+            (!s.control.lorganon && icri < 10 && cmult == 1f0) && (icri = 10)   # oc/crown.f:429-431 — ORGOFF only
             icri < 1 && (icri = 1)
             t.crown_pct[i] = Int32(icri)
             continue
@@ -121,28 +125,29 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0   # oc/crown.f (-1.0*ALOG(1-X))**(1.0/C): powf
         end
-        if !iorg && !(lstart || icr == 0)                 # ±1%/yr limit (crown.f:346-349), CRNMLT=1
+        if !iorg && !(lstart || icr == 0)                 # ±1%/yr limit (crown.f:346-349)
             chg = crnew - Float32(icr)
             pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
             pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint)
         end
-        # statement 41 — CRNEW = ICR + CHG (DLOW/DHI cover all d, CRNMLT=1). Reached by fallthrough from the
-        # ±1%/yr block AND by the ORGANON `GO TO 41`; the LSTART / ICR=0 paths jump straight to 9052.
+        # statement 41 — CRNEW = ICR + CHG·CRNMLT in the DLOW/DHI band, else ICR + CHG (oc/crown.f:353-358). Reached by
+        # fallthrough from the ±1%/yr block AND by the ORGANON `GO TO 41`; the LSTART / ICR=0 paths jump straight to 9052.
         if iorg || !(lstart || icr == 0)
-            crnew = Float32(icr) + chg
+            crnew = Float32(icr) + (inband ? chg * cmult : chg)
         end
         icri = trunc(Int, crnew + 0.5f0)                  # 9052
+        ((lstart || icr == 0) && inband) && (icri = trunc(Int, Float32(icri) * cmult))   # oc/crown.f:360-363
         if !(lstart || icr == 0)                          # CRMAX cap (crown.f:368-380), cycling ICR>0
             htg = t.ht_growth[i]
             crln = h * Float32(icr) / 100f0
             crmax = (crln + htg) / (h + htg) * 100f0
             Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
-            (!s.control.lorganon && !iorg && icri < 10) && (icri = trunc(Int, crmax + 0.5f0))   # oc/crown.f:385-387 (ORGOFF)
+            (!s.control.lorganon && !iorg && icri < 10 && cmult == 1f0) && (icri = trunc(Int, crmax + 0.5f0))   # oc/crown.f:385-387 (ORGOFF)
         end
         lstart && (icri = topkill_icri(t, i, icri))   # crown.f stmt 55 (crown_init.jl)
         icri > 95 && (icri = 95)                          # statement 59
-        (!s.control.lorganon && !iorg && icri < 10) && (icri = 10)   # oc/crown.f:429-431 — ORGOFF only
+        (!s.control.lorganon && !iorg && icri < 10 && cmult == 1f0) && (icri = 10)   # oc/crown.f:429-431 — ORGOFF only
         icri < 1 && (icri = 1)
         t.crown_pct[i] = Int32(icri)
     end
