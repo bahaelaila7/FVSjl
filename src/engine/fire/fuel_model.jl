@@ -505,16 +505,9 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
 
     # crown area (ft²/ac) helper for a record: forest-grown crown width (CWCALC iwho=0)
     carea(i) = begin
-        cw = if s.variant isa Ontario
-            # canada/fire/on/fmcfmd.f:337/373/423 CWIDTH=CRWDTH(I): the width CWIDTH last stored (load / gradd.f:254),
-            # i.e. the record's dims at the ffe_old* snapshot (as FMCBA reads it).
-            o = t.ffe_oldht[i] > 0f0
-            tree_crwdth(s, Int(t.species[i]), o ? t.ffe_olddbh[i] : t.dbh[i], o ? t.ffe_oldht[i] : t.height[i],
-                        o ? Int32(round(t.ffe_oldcr[i])) : t.crown_pct[i])
-        else
-            crown_width(coef, s.species.code2[Int(t.species[i])], t.dbh[i], t.height[i], Float32(t.crown_pct[i]), 0,
-                        s.plot.latitude, s.plot.longitude, s.plot.elevation)
-        end
+        # ls/fmcfmd.f:337/373/423/434/469 (canada/fire/on/fmcfmd.f the same) CWIDTH=CRWDTH(I): the width CWIDTH last stored
+        # (load fvs.f:207 / gradd.f:254), carried by TRIPLE and PROB-weighted by a COMPRESS (comprs.f:922) — as FMCBA reads it.
+        cw = stored_crwdth(s, i)
         3.1415927f0 * cw * cw / 4f0 * t.tpa[i]
     end
 

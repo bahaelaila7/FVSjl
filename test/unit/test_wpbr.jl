@@ -252,6 +252,20 @@ const _WPBR_TRE_NOHOST = """
         # and the rust must actually bite under tripling (else the test would pass on an inert seam)
         @test gold("trip_brust") != gold("trip_ctrl")
     end
+
+    # COMPRESS on the tripled host stand (trip_brust + COMPRESS cycle 3 to 12 classes, 8 cycles): comprs.f:677 BRCMPR folds
+    # each class's BR state into its survivor (wpbr/brcmpr.f: plain means of UPMARK/BRHTBC/BRAGE, WK5-weighted GI/RI/BRGD/
+    # ESTCAN/TSTARG, summed BRPB, the tree-local canker binning), TREDEL's BRTDEL moves it, and BRPR's BRCSTA
+    # (brpr.f:51-54, BRCMP) re-classifies the merged cankers. Instrumented relink: 11 multi-record classes merged in
+    # cycle 3. Golden = live FVSie_new_wpbr; without COMPRESS the live run differs from 2020 on.
+    @testset "WPBR + COMPRESS (BRCMPR/BRTDEL/BRCSTA) — .sum bit-exact vs live" begin
+        fx = joinpath(@__DIR__, "..", "fixtures", "wpbr")
+        gold(k) = filter(l -> !isempty(strip(l)), split(strip(read(joinpath(fx, "$k.live.sum"), String)), '\n'))
+        key = joinpath(dir, "trip_brust_cmp3.key")
+        cp(joinpath(fx, "trip_brust_cmp3.key"), key; force = true)
+        write(joinpath(dir, "trip_brust_cmp3.tre"), _WPBR_TRE)
+        @test rows(key) == gold("trip_brust_cmp3")
+    end
 end
 
 # =============================================================================

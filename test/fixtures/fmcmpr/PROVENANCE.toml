@@ -1,0 +1,11 @@
+# fmcmpr goldens — LIVE oracle: upstream strict builds (/workspace/.fvsup/tmp/strict/fvs = FVS 5fa2d247 + NVEL 3d9780de + patches)
+date = "2026-12-22"
+oracle_ec = "/workspace/.fvsup/oracles/FVSec_up"
+sha256_ec = "627561858e238950a75d61ee1a4ecfb8cdf372c7423b42f1b66b86358c5cce8d"
+oracle_ie = "/workspace/.fvsup/oracles/FVSie_up"
+sha256_ie = "a8757b5879ff2f85a45a8ef1a23d42d00fdb8f89c913fb114df53cc2b10d7c66"
+oracle_ls = "/workspace/.fvsup/oracles/FVSls_up"
+sha256_ls = "09120f2ad9d1adc3ad16f5904e71b46f7b52323338cd8d1a9837e17fa0d2b170"
+oracle_sn = "/workspace/.fvsup/oracles/FVSsn_up"
+sha256_sn = "4fdbd541b0a384072181da8fb61f7b4c11822cdcea5d8fb6d763a61608029004"
+command = "cd <dir> && sh -c 'ulimit -c 0; exec FVS<v>_up --keywordfile=<stem>.key'  (generator: test/harness/fmcmpr/make_cases.jl)"

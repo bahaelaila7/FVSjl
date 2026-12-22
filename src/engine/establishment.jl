@@ -475,13 +475,16 @@ end
 
 # estab.f:1496-1505 (IE/EM, after ESGENT): ABIRTH(I)=ABIRTH(I)+GENTIM for every record established this cycle,
 # GENTIM being estab.f's final value this cycle (the last PLANT's :1053-1058 reset, else :448's FINT−5).
+# Not after a MID-ESTAB ESGENT (s.estab.esgent_mid): DO 230 follows only the closing ESGENT (estab.f:1493-1505).
 function esgent_add_gentim!(s::StandState, nstart::Int, fint::Float32)
+    s.estab.esgent_mid && return s
     gentim = s.estab.gentim_cyc == Int32(s.control.cycle) ? s.estab.gentim_post : max(fint - 5f0, 0f0)
     @inbounds for i in (nstart+1):s.trees.n; s.trees.birth_age[i] += gentim; end
     return s
 end
 
-function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,Vector{Float32}} = nothing)::Bool
+function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,Vector{Float32}} = nothing,
+                    esg::Union{Nothing,NamedTuple} = nothing)::Bool
     s.estab.active || return false
     # AK (SoutheastAlaska) runs its own full establishment model (ak/estab.f via ak_esnutr!, simulate.jl), which
     # books the PLANT/NATURAL keyword trees inside the regen-plot tally; the shared path does not apply.
@@ -555,6 +558,16 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     strp = s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario   # ON: metric/strp/estab.f == strp/estab.f
     strp_nt = (strp && s.estab.cyc_ntally_year == yr) ? Int(s.estab.cyc_ntally) : -1
     if isempty(due)
+        # A tally / continuation ESTAB call with no PLANT/NATURAL due (esnutr.f decision: est.cyc_ntally) still runs the
+        # per-plot room check (strp/estab.f:562-568): it books nothing, so only plot 1 can fire — ESGENT(ITRNIN) of no
+        # records, ESCPRS(MXRR/2), ITRNIN=ITRN+1. The estb/AK ESTAB calls are ie_autoes_establish!/ak_estab!.
+        if s.estab.cyc_ntally_year == yr && s.estab.cyc_ntally > 0 && !_estab_own_tally(s.variant)
+            mxrr0 = _rdescp(s)
+            if s.trees.n >= mxrr0 - 99
+                escprs!(s, mxrr0 ÷ 2)
+                s.estab.itrnin = Int32(s.trees.n + 1)
+            end
+        end
         if strp_nt > 0
             _strp_estab_rng!(s, strp_nt, nptids, idup, yr, per)
             for _ in 1:(nptids * idup)                               # estab.f:394-417 EMSQR ×2, ESAVE, then :528 reseed
@@ -623,20 +636,21 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # is added; computing it AFTER (over the cohort, the old code) over-counted the seedlings' own BA and
     # under-grew the established cohort ~4% (dbh 1.12 vs live 1.17 ⇒ the cyc-1 SDI/CCF deficit).
     ebau_pre = zeros(Float32, 50)
-    s.variant isa Northeast && ne_badist!(ebau_pre, s)
+    _ds = s.estab.dense_snap                     # non-nothing ⇒ esnutr.f:391 compressed: DENSE values predate the merge
+    s.variant isa Northeast && (_ds === nothing ? ne_badist!(ebau_pre, s) : copyto!(ebau_pre, _ds.ebau))
     # LS ls_balmod reads RMSQD from the DENSE common, which for the establishment cohort is the
     # PRE-establishment stand QMD (live FMEFF stamp: BARE stand → RMSQD=0, so ls_balmod takes the
     # rmsqd≤0 → omega=b4 branch, GM 0.745 for jack pine). Snapshot it BEFORE the seedlings are added;
     # `stand_qmd(s)` recomputed after would include the cohort (0.626) and flip ls_balmod to the else
     # branch (GM 1.0) ⇒ the cohort over-grows (the BARE-PLANT seedling over-sizing).
-    rmsqd_pre = stand_qmd(s)
+    rmsqd_pre = _ds === nothing ? stand_qmd(s) : _ds.qmd
     # CS REGENT-LESTB BALMOD needs the POST-growth OVERSTORY BA/AVH (pre-seedling) — same snapshot pattern as
     # ebau_pre/rmsqd_pre above. plot.basal_area/avg_height are STALE here (set pre-growth at cycle start;
     # compute_density! refreshes them only AFTER establish!, simulate.jl:463), and stand_ba/stand_top_height
     # computed later in the phase-2 loop would over-count the new seedlings' own BA (breaks the BARE-GROUND case).
     # Recompute NOW over the overstory (1:nstart, no seedlings yet): cs_estab overstory 134.1/70.2; bare stand 0/0.
-    ov_ba_pre = stand_ba(s)
-    ov_avh_pre = stand_top_height(s)
+    ov_ba_pre = _ds === nothing ? stand_ba(s) : _ds.ba
+    ov_avh_pre = _ds === nothing ? stand_top_height(s) : _ds.avh
     # OP REGENT(LESTB) with FINT>5 runs SMHGDG, whose PTBAA(ITRE(IT)) is the per-point BA of GRADD's post-growth, PRE-regen DENSE (a fresh
     # tally over the overstory; density.point_ba is still the cycle-start one here). Computed into a local so density.* stays untouched.
     local ptba_op = Float32[]
@@ -644,6 +658,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
         point_basal_area!(s); ptba_op = copy(s.density.point_ba)
         copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
+        _ds === nothing || (ptba_op = copy(_ds.ptba))
     end
     # estab.f:175-205 — pre-replicate :estab RNG setup, consumed BEFORE any per-replicate height draw.
     # On the FIRST tally (NTALLY==1) FVS draws once to derive ESDRAW = INT(DRAW·1e5+0.5) and SAVEs it;
@@ -695,7 +710,32 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     _gchain = Float32(gentim)
     _gch_e = Float32(max(per - 5, 0))  # IE/EM estab.f GENTIM chain (:448 FINT−5, reset after every PLANT :1053-1058)
     _tt_first2 = Dict{Int,Float32}()   # TT FIRST(2,sp) DILATE accumulator (estab.f:104 init 0.1, :467/:491 sqrt)
+    # MXRR (RDESCP, rd/rdescp.f): IRRTRE when root disease is active, else MAXTRE; ITRNIN = the first record still to be
+    # grown by this call's closing ESGENT (estab.f:156). use_ps: the IE-family tally (ie_autoes_establish!) owns the
+    # ESTAB call — its room check runs there, over its plot-major booking.
+    mxrr = _rdescp(s)
+    room = !use_ps || isempty(s.estab.es_aut_plot)     # IE-family tally that booked naturals (no PLANT/NATURAL due): checked
+                                                       # in ie_autoes_establish!; with PLANT/NATURAL due they are booked below
+    itrnin = use_ps ? Int(s.estab.itrnin) : t.n + 1
+    compressed = false
     @inbounds for nn in 1:nptids, rep in 1:idup
+        # strp/estab.f:562-568 (ls/estab.f:566-572, metric/strp :572-578): before this plot's PLANT/NATURAL records are
+        # passed to the list, IF(ITRN.GE.MXRR-99): ESGENT(ITRNIN) grows the records booked so far, ESCPRS(MXRR/2),
+        # ITRNIN=ITRN+1, and OPFIND(2,MYACTS,NTODO) re-arms the PLANT/NATURAL OPGET list that ESCPRS's OPADD(250)
+        # invalidated (jl iterates `due` directly — nothing to re-arm). No ESRANN draw is involved, so checking at the
+        # top of the plot body keeps the establishment stream order.
+        if room && t.n >= mxrr - 99
+            if t.n >= itrnin
+                _estab_phase2!(s, collect(itrnin:t.n), per, yr, ifor, pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op)
+                estab_esgent_mid!(s, itrnin, esg, fint)
+            end
+            rd_estb_sync!(s)                                   # RDESTB of the records booked so far (strp/estab.f:640)
+            escprs!(s, mxrr ÷ 2)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
+            itrnin = t.n + 1; compressed = true
+        end
+        # estb/estab.f:1199-1359: this plot's tally naturals (DO 33 best, DO 228 excess) precede its PLANT/NATURAL
+        # records (DO 35) — the IE-family tally hands them over when PLANT/NATURAL is due (ie_book_pending!).
+        ie_book_pending!(s, (nn - 1) * idup + rep) && (created = true)
         # per-replicate establishment RNG draws (estab.f:216-221): two for emsqr
         # (previously discarded on the no-treeht path), one for esdraw (the re-seed value).
         # estab.f:646-650 EMSQR = ±DRAW2 (sign from DRAW1<0.5). These two draws align with the live oracle only
@@ -971,10 +1011,10 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 use_ps && push!(pl_plot, Int32((nn - 1) * idup + rep))
                 t.iestat[n]      = Int32(0)  # estab.f:1438 PLANT/NATURAL records: IESTAT=0 (slot may be reused)
                 t.zrand[n]       = -999f0    # estab.f:1424 ZRAND(ITRN)=-999.
-                if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
-                   s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
+                begin   # every linked estab.f clears these on a PLANT/NATURAL record (strp :640-660, ls, metric/strp :636-650)
                     # estb/estab.f:1427-1439: DG=HTG=0, OLDPCT=OLDRN=0, WK1=WK2=0, MISPUTZ(ITRN,0) — clear a reused slot.
-                    # {sn,cs,ls,ne}/estab.f:644-660 the same. MEASURED FVSsn_up 212263919010854 PLANT 2016: the 52 planted
+                    # {sn,cs,ls,ne}/estab.f:644-660 the same; western strp (TT/UT/CR/...) and BC/ON too — MEASURED FVStt_up
+                    # entry-ESCPRS PLANT (records into slots ESCPRS freed): stale OLDRN ⇒ cycle-2 DGSCOR draws desynced. MEASURED FVSsn_up 212263919010854 PLANT 2016: the 52 planted
                     # records reuse slots 565-616 that COMCUP freed; live DGSCOR enters cycle 4 with OLDRN 0 (2280 draws),
                     # jl with the stale slot OLDRN (0.7303…) ⇒ 2301 draws ⇒ every later DG desynced (2031 TPA 1450 vs 1335).
                     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
@@ -1091,7 +1131,12 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # filled by next cycle's compute_volumes!.
                 t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
                 t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
-                t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # estab.f HT2TD(ITRN,1..2)=0 (a reused slot kept its old top heights)
+                if _estb_estab(s.variant)                   # estb/estab.f DO 35 (:1383-1440) never writes HT2TD: the slot's
+                    t.merch_top_cf[n] = t.stale_ht2cf[n]     # TREDEL/ESCPRS leftover (0 after a VOLS, ie/vols.f:86-90)
+                    t.merch_top_bf[n] = t.stale_ht2bf[n]
+                else
+                    t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # strp/estab.f:621-622, ls/estab.f:625-626
+                end
                 created = true
             end
         end
@@ -1104,7 +1149,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # crown-dub draw order (regent.f:301, I=ITRNIN..ITRN) and the SPESRT species-major IND1 used for every later
     # per-record draw, so the block must match the oracle's layout, not just its contents.
     aplot = s.estab.es_aut_plot
-    created_pos = collect((nstart + 1):t.n)            # storage positions of the records THIS pass created (tracked
+    created_pos = collect((compressed ? itrnin : nstart + 1):t.n)   # storage positions of the records THIS pass created (tracked
                                                        # through the interleave below — PHASE 2 must crown-dub these)
     if use_ps && !isempty(pl_plot) && !isempty(aplot) && Int(s.estab.es_aut_first) + length(aplot) - 1 == nstart &&
        all(>(0), aplot)
@@ -1133,206 +1178,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # MAIN RANN stream (separate from the ESRANN heights). The per-cycle CROWN
     # (crown_ratio_update!, run after) then applies its ±1%/yr change limit (~85).
     if created
-        newidx = sort(created_pos; by = i -> (Int(t.species[i]), i))
-        # NE only: REGENT(LESTB) also GROWS each new seedling its creation cycle (esgent.f:48). SN's
-        # essubh assigns the full height-at-age directly, so SN needs no growth here; NE's essubh gives
-        # a BASE height that this grows to the cycle-end height (the BARE-stand TopHt fix). XWT=0 for LESTB.
-        # CS shares NE's REGENT(LESTB) shape: ESSUBH gives a BASE height that this grows to the cycle-end
-        # height, with the CS NC-128 increment + CS balmod (cs/regent.f:118-340, FNT=FINT−5).
-        ne_estab = s.variant isa Northeast
-        cs_estab = s.variant isa CentralStates
-        ls_estab = s.variant isa LakeStates
-        oc_estab = s.variant isa OregonCoast; op_estab = s.variant isa Olympic   # {oc,op}/regent.f REGENT(LESTB) DBH step (FINT≤5)
-        local ebau_e, b3_e, avh_e, scale_e, rdiam_e, rnd_e
-        local cb1_e, cb2_e, cb3_e, ba_e
-        local lcheck_e, lb1_e, lb2_e, lb3_e, lb4_e, lc1_e, lc2_e, lbamax_e, rmsqd_e
-        if ne_estab
-            # ne/regent.f LESTB BALMOD reads /TWIGCOM/ EBAU, last filled by THIS cycle's DGF (ne/dgf.f:109 BADIST, cycle-
-            # start DBH) — not a post-growth recount. MEASURED (TREELIST A/B) NE 68474457010538 plant: WS HtG 5.605 live vs
-            # 4.894 with the post-growth BAL.
-            ebau_e = s.scratch.ne_ebau
-            b3_e = sd[:dg_b3]; avh_e = ov_avh_pre                # post-growth overstory AVH (as CS/LS), not the stale plot.*
-            # REGENT LESTB period: FNT = FINT−5 (regent.f:118-124; LSKIPH ⇒ no ht growth when FINT≤5).
-            scale_e = per > 5 ? Float32(per - 5) / NE_REGENT_REGYR : 0f0   # FNT/REGYR
-            rdiam_e = sd[:regent_min_diam]
-            rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
-        elseif cs_estab
-            cb1_e = sd[:balmod_b1]; cb2_e = sd[:balmod_b2]; cb3_e = sd[:balmod_b3]
-            avh_e = ov_avh_pre                             # POST-growth overstory (pre-seedling snapshot above) —
-            ba_e = ov_ba_pre                               # NOT the stale plot.* (regent.f end-of-cycle regen timing)
-            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
-            rdiam_e = sd[:htdbh_db]                         # DIAM floor (= cs/regent.f DIAM == htdbh_db)
-            rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
-        elseif ls_estab
-            # LS shares NE/CS's REGENT(LESTB) shape: ESSUBH gives a BASE height (5-yr) that this grows to the
-            # cycle-end height via the LS NC-128 increment (MAPLS) + ls_balmod (ls/regent.f). BARE stand: BA≈0,
-            # RMSQD≈0 ⇒ ls_balmod omega=b4/gm≈1 and AVH=0 ⇒ no competition suppression (live FVSls GMOD=1).
-            lcheck_e = sd[:balmod_check]; lb1_e = sd[:balmod_b1]; lb2_e = sd[:balmod_b2]; lb3_e = sd[:balmod_b3]
-            lb4_e = sd[:balmod_b4]; lc1_e = sd[:balmod_c1]; lc2_e = sd[:balmod_c2]; lbamax_e = sd[:balmod_bamax1]
-            # ls/regent.f LESTB BALMOD(ISPC,D,BA,RMSQD,…) + RELHTA=HT/AVH read the POST-growth overstory BA/AVH (the same
-            # snapshot as CS, not the stale cycle-start plot.*): MEASURED live FVSls 301218549489998 plant 2024 RN:
-            # REGENT(LESTB) BA=131.574 (jl plot.basal_area 62.375 ⇒ GMOD 0.639 vs 0.505 ⇒ planted HT 12.59 vs 11.30).
-            avh_e = ov_avh_pre; ba_e = ov_ba_pre; rmsqd_e = rmsqd_pre  # pre-establishment RMSQD (DENSE)
-            scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
-            rdiam_e = sd[:htdbh_db]
-            rnd_e = s.control.dg_stddev_bound >= 1f0
-        end
-        if oc_estab || op_estab
-            # {oc,op}/regent.f LESTB: FNT=FINT−5 (FINT>5; LSKIPH ⇒ no growth when FINT≤5), SCALE=FNT/REGYR (REGYR=5).
-            # BA/AVH = the post-growth overstory (pre-seedling snapshot, as NE/CS/LS); a new record has PCT(I)=0 (estab.f:647) ⇒ BAL=BA.
-            avh_e = ov_avh_pre; ba_e = ov_ba_pre
-            scale_e = per > 5 ? Float32(per - 5) / 5f0 : 0f0
-        end
-        # IE has its OWN esgent (ie_esgent!, run after this) which does the REGENT(LESTB) crown-dub in the
-        # faithful ie/regent.f DO-13 STORAGE order for ALL new records (PLANT + AUTOES). Drawing it here too
-        # (in SPESRT species order) would DOUBLE-consume the main stream for IE PLANT/NATURAL records and use
-        # the wrong (eastern) order. So skip the crown-dub draw for IE — ie_esgent! is the sole IE crown-dub.
-        # BM likewise: bm/regent.f LESTB draws the crown RAN (regent.f:257-264) and the height ZZRAN (:358-360)
-        # INTERLEAVED per record on the main stream, so bm_esgent! owns the crown draw too.
-        # EM likewise: em/regent.f LESTB draws each new record's crown in STORAGE order (DO 13) before its ZRANDs.
-        # TT (tt/regent.f:302-316 DO 13, storage order, before the SMHTGF ZRANDs) and UT (ut/regent.f:230-241, inside
-        # the species-major record loop, interleaved with ZZRAN) likewise draw the crown in their own esgent.
-        _ie_own_esgent = s.variant isa InlandEmpire || s.variant isa BlueMountains || s.variant isa EasternMontana ||
-                         s.variant isa Kootenai ||   # KT: kt/regent.f DO 13 (kt_esgent!)
-                         s.variant isa EastCascades || s.variant isa Teton || s.variant isa Utah ||
-                         s.variant isa WestCascades || s.variant isa CentralRockies ||   # CR: cr_esgent! (regent.f:247-261)
-                         s.variant isa PacificNorthwest ||   # WC/PN: regent.f LESTB draws the crown (wc_esgent!)
-                         s.variant isa SouthCentralOregon ||   # SO/WS/CA: regent.f LESTB crown inside the species loop;
-                         s.variant isa WestSierra || s.variant isa CentralCalifornia ||   # NC: regent.f DO 13, storage order
-                         s.variant isa Klamath ||               # (so_/ws_/ca_/nc_esgent!)
-                         s.variant isa CentralIdaho ||          # CI: ci/regent.f DO 13 (storage order) in _ci_regent!(lestb)
-                         s.variant isa Ontario ||               # ON: canada/on/regent.f LESTB crown in the species loop (on_esgent!)
-                         s.variant isa BritishColumbia          # BC: canada/bc/regent.f DO 13 in bc_esgent!
-        @inbounds for i in newidx
-            _ie_own_esgent && continue
-            ran_cr = 0f0
-            while true
-                ran_cr = bachlo(s.rng, 0f0, 1f0)
-                -1f0 <= ran_cr <= 1f0 && break
-            end
-            pccf = (pccf_pre === nothing ? s.density.point_ccf : pccf_pre)[Int(t.plot_id[i])]   # PCCF(IPCCF), IPCCF=ITRE(I) (regent.f:160,178), gradd.f:192 DENSE
-            cr = clamp(0.89722f0 - 0.0000461f0 * pccf + 0.07985f0 * ran_cr, 0.20f0, 0.90f0)
-            icr0 = floor(Int32, cr * 100f0 + 0.5f0)
-            t.crown_pct[i]   = icr0
-            t.crown_ratio[i] = Float32(icr0)
-            # {oc,op}/regent.f:215 IORG(I)=0 for every record REGENT(LESTB) grows (a new seedling is not a valid ORGANON tree); IORG is a
-            # SLOT-indexed COMMON, so without this a new record inherits the slot's stale flag (a planted RC read IORG=1, CR2=0 ⇒ ICR 1).
-            (oc_estab || op_estab) && i <= length(s.calib.op_iorg) && (s.calib.op_iorg[i] = Int32(0))
-            if ne_estab || cs_estab || ls_estab                # REGENT(LESTB) (+ ESGENT) for the new record
-                # {ne,cs,ls}/regent.f LESTB: CR dub (above), HTG over FNT=FINT−5 (LSKIPH ⇒ HTG=0 when FINT≤5, no draw),
-                # SIZCAP(·,4) cap, HK=H+HTG; HK≤4.5 ⇒ DG=0, DBH=D+0.001·HK (:291-294), else DBH=HTDBH⁻¹(HK) floored to DIAM,
-                # +0.001·HK, DG=DBH (:337-341); DGBND (:390). Then ESGENT (esgent.f:50-66): HTG·=WK4(=HTIMLT), HT+=HTG,
-                # WK4<1 rescales DBH/DG, HT capped at HHTMAX. MEASURED live FVSls 301218549489998 (plant 2024): WK4=0.99998
-                # ⇒ HtG 3.735136 = REGENT HTGR 3.735211·WK4; TreeList DG=DBH.
-                sp = Int(t.species[i]); h = t.height[i]; si = s.plot.sp_site_index[sp]
-                xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))   # REGHMULT (regent.f HTGR·XRHGRO)
-                if per <= 5                                    # LSKIPH: HTG(K)=0 and GO TO 4 (no BALMOD, no RAN draw)
-                    htgr = 0f0
-                else
-                    htmax_e = ne_estab ? ne_htcalc_htmax(sp, si) : cs_estab ? cs_htcalc_htmax(sp, si) : ls_htcalc_htmax(sp, si)
-                    if htmax_e - h <= 1f0                      # HTMAX−H ≤ 1 ⇒ HTGR=0.1
-                        htgr = 0.1f0
-                    else
-                        # {ne,cs,ls}/regent.f:224-225 HTGR = HTCALC·CON·SCALE·HGADJ·XRHGRO (HGADJ ≡ 1), CON = RHCON·EXP(HCOR)
-                        # (regent.f:147, the same CON as the cycle REGENT). CS used to drop CON — MEASURED FVScs_up 66696633010661
-                        # PLANT 2012 SP: REGENT(LESTB) HTCALC 22.2402·0.5 ⇒ 12.2875 before GMOD (CON 1.105, HCOR 0.0998) vs jl 11.12.
-                        rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
-                        con = rhcon * fexp(s.calib.htg_cor_small[sp])
-                        incr = ne_estab ? ne_htcalc_incr(sp, si, ne_htcalc_age(sp, si, h)) :
-                               cs_estab ? cs_htcalc_incr(sp, si, cs_htcalc_age(sp, si, h)) :
-                                          ls_htcalc_incr(sp, si, ls_htcalc_age(sp, si, h))
-                        htgr = incr * con * scale_e * xrhgro
-                    end
-                    gmod = if ne_estab
-                        ne_balmod(b3_e[sp], ebau_e, t.dbh[i])
-                    elseif cs_estab
-                        # regent.f:156 BAL=(1-PCT/100)·BA; a new seedling (D=0.1) is the smallest ⇒ PCT≈0 ⇒ BAL≈BA
-                        cs_balmod(cb1_e[sp], cb2_e[sp], cb3_e[sp], ba_e, ba_e, t.dbh[i])
-                    else
-                        ls_balmod(sp, t.dbh[i], ba_e, rmsqd_e, lcheck_e, lb1_e, lb2_e, lb3_e, lb4_e, lc1_e, lc2_e, lbamax_e)
-                    end
-                    relht = avh_e > 0f0 ? min(h / avh_e, 1f0) : 0f0
-                    htgr = max(htgr * (1f0 - (1f0 - gmod) * (1f0 - relht)), 0.1f0)
-                    if rnd_e
-                        rh = 0f0
-                        while true; rh = bachlo(s.rng, 0f0, 1f0); -1f0 <= rh <= 1f0 && break; end
-                        htgr = max(htgr + rh * 0.1f0 * htgr, 0.1f0)
-                    end
-                    (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
-                end
-                hk = h + htgr
-                if hk <= 4.5f0
-                    dgk = 0f0; dbhk = t.dbh[i] + 0.001f0 * hk
-                else
-                    dbhk = _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast)
-                    dbhk < rdiam_e[sp] && (dbhk = rdiam_e[sp])
-                    dbhk += 0.001f0 * hk; dgk = dbhk
-                end
-                t.dbh[i] = dbhk
-                t.diam_growth[i] = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)
-                esgent_finish!(t, i, htgr, ne_estab ? _NE_ES_HHTMAX[sp] : cs_estab ? _CS_ES_HHTMAX[sp] : _LS_ES_HHTMAX[sp])
-            elseif oc_estab || op_estab
-                # {oc,op}/regent.f REGENT(LESTB) for a new record. FINT≤5: LSKIPH ⇒ DGR=HTG(K)=0 (regent.f:234-238, no SMHTGF/SMHGDG, no
-                # draw with DGSD=0), HK=H. FINT>5 (FNT=FINT−5, SCALE=FNT/REGYR=FNT/5, XWT=0 for LESTB, no draw with DGSD<1):
-                #   OC regent.f:200-243: HTGR=SMHTGF(CR=ICR/10, BA, BAL=BA (PCT=0), SI, RELHT=min(H/AVH,1.05))·CON·XRHGRO·SCALE;
-                #   OP regent.f:263-298: SMHGDG(MODE=1: CR=ICR/100, PTBALT(I), PTBAA(ITRE), RELHT=min(H/AVHT,1.5), AVHT=(5·AVH+(FINT−5)·ATAVH)/FINT)
-                #   → HTGR=(HG5·XRHGRO·SCALE·CON·WK4(I)); then HTG=max(HTGR,0.1), SIZCAP(·,4) (the new record's WK4 = HTIMLT).
-                # The DBH step (OC regent.f:285-345, OP regent.f:325-406):
-                #   HK≤4.5 (OC) / HK<4.5 (OP): DG=0, DBH=D+0.001·HK;
-                #   OC HK>4.5: DBH=HTDBH⁻¹(HK) floored to DIAM, +0.001·HK, DG=DBH;
-                #   OP HK≥4.5: DG=DGR5·SCALE·WK4, DBH=DG floored to DIAM(sp).
-                # then DGBND, then ESGENT (esgent.f:20-34: HTG·=WK4; WK4<1 rescales DBH/DG).
-                sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
-                htg_e = 0f0; dg5_e = 0f0
-                if per > 5
-                    si_e = s.plot.sp_site_index[sp]
-                    xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))
-                    if oc_estab
-                        cr_e = Float32(t.crown_pct[i]) / 10f0
-                        relht_e = avh_e > 0f0 ? min(h / avh_e, 1.05f0) : 1f0
-                        htgrr = oc_smhtgf(sp, d, h, cr_e, ba_e, ba_e, si_e, relht_e)
-                        htg_e = ((htgrr * fexp(s.calib.htg_cor_small[sp])) * xrhgro) * scale_e
-                    else
-                        finf = Float32(per)
-                        avht_e = (5f0 / finf) * avh_e + ((finf - 5f0) / finf) * s.plot.at_avg_ht
-                        pt_e = Int(t.plot_id[i])
-                        ptba_e = (1 <= pt_e <= length(ptba_op)) ? ptba_op[pt_e] : 0f0
-                        ptbal_e = ptba_e                      # estab.f:655 PTBALT(ITRN)=PTBAA(NNID): a new record's BAL is its point's whole BA
-                        hg5, dg5_e = op_smhgdg(sp, h, d, Float32(t.crown_pct[i]) * 0.01f0, ptbal_e, ptba_e, avht_e, si_e)
-                        htg_e = ((((hg5 * xrhgro) * scale_e) * fexp(s.calib.htg_cor_small[sp])) * t.htimlt[i])
-                    end
-                    htg_e < 0.1f0 && (htg_e = 0.1f0)
-                    if (h + htg_e) > s.control.sp_size_cap[sp, 4]
-                        htg_e = s.control.sp_size_cap[sp, 4] - h
-                        htg_e < 0.1f0 && (htg_e = 0.1f0)
-                    end
-                end
-                hk_e = h + htg_e
-                if oc_estab
-                    if hk_e <= 4.5f0
-                        dgk = 0f0; dbhk = d + 0.001f0 * hk_e
-                    else
-                        dbhk = oc_hd_diam(sp, hk_e)
-                        dbhk < OC_REG_DIAM[sp] && (dbhk = OC_REG_DIAM[sp])
-                        dbhk += 0.001f0 * hk_e; dgk = dbhk
-                    end
-                    if (dbhk + dgk) > s.control.sp_size_cap[sp, 1] && s.control.sp_size_cap[sp, 3] < 1.5f0   # oc/dgbnd.f
-                        dgk = s.control.sp_size_cap[sp, 1] - dbhk
-                        dgk < 0.01f0 && (dgk = 0.01f0)
-                    end
-                else
-                    if hk_e < 4.5f0
-                        dgk = 0f0; dbhk = d + 0.001f0 * hk_e
-                    else
-                        dgk = (dg5_e * scale_e) * t.htimlt[i]; dbhk = dgk
-                        dbhk < OP_REG_DIAM[sp] && (dbhk = OP_REG_DIAM[sp])
-                    end
-                    dgk = op_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap)
-                end
-                t.dbh[i] = dbhk; t.diam_growth[i] = dgk
-                esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])
-            end
-        end
+        _estab_phase2!(s, created_pos, per, yr, ifor, pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op)
         # ESGENT calls SPESRT to RE-ESTABLISH the species-order sort after adding
         # regen (esgent.f:41-44). SPESRT/LNKCHN visit records in ascending-record
         # order, so reset the lineage key to the physical record position: otherwise
@@ -1344,8 +1190,302 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         end
         compute_density!(s)
     end
+    compressed && (s.estab.itrnin = Int32(itrnin))     # estab.f:1188 ITRNIN=ITRN+1 ⇒ the closing ESGENT's (simulate.jl) nstart
     push!(s.estab.years_done, yr)
     return created
+end
+
+"""
+    estab_dense_view(s) -> (order, dbh, tpa, plot_id, species)
+
+The record view ESTAB's DENSE-common sums (BAAA/OVER/BAT, dense.f:179-214, IND1 order) read: the pre-ESCPRS snapshot when
+ESNUTR compressed before this ESTAB (esnutr.f:391; COMPRS does not re-run DENSE), else the live list.
+"""
+function estab_dense_view(s::StandState)
+    ds = s.estab.dense_snap
+    ds === nothing && return (_ind1_order(s), s.trees.dbh, s.trees.tpa, s.trees.plot_id, s.trees.species)
+    return (view(ds.order, 1:length(ds.order)), ds.dbh, ds.tpa, ds.plot_id, ds.species)
+end
+
+"""
+    estab_room!(s, itrnin, mxrr, esg, fint) -> itrnin
+
+The per-plot tree-list room check of ESTAB (estb/estab.f:1183-1189, strp :562-568, ls :566-572, metric/strp :572-578),
+for the variants whose ESGENT is the `*_esgent!` chain: IF(ITRN.GE.MXRR-99) THEN ESGENT(ITRNIN) (the records booked
+so far this call — none at plot 1), ESCPRS(MXRR/2) (integer ITEMP), ITRNIN=ITRN+1, OPFIND(2,MYACTS,NTODO). The OPFIND
+only re-arms the PLANT/NATURAL OPGET cursor that ESCPRS's OPADD(250) invalidated; jl iterates the activities directly.
+"""
+function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32)::Int
+    s.trees.n >= mxrr - 99 || return itrnin
+    s.trees.n >= itrnin && estab_esgent_mid!(s, itrnin, esg, fint)
+    rd_estb_sync!(s)                                    # RDESTB of the records booked so far (estab.f, per record)
+    escprs!(s, mxrr ÷ 2)
+    return s.trees.n + 1
+end
+
+# WK1(I)=DG(I) for the records ESGENT just grew (lo:hi). dgdriv.f:142 (kt/ci dgdriv.f:169-172) copies WK1=DG over ALL
+# records at the START of the next DGDRIV, so a record born this cycle enters the next MORTS (ie/kt/ci/tt morts.f
+# reads WK1) with its ESGENT DG. jl copies dg_prev in the growth-apply loop, before establishment, so the new records
+# get it here: after the closing ESGENT (simulate.jl) and after each MID-ESTAB ESGENT, before that ESCPRS merges DG
+# (comprs.f:800-929 weights DG; dg_prev rides the same weights ⇒ merged WK1 = merged DG). Without the mid copy the
+# records booked before a mid-ESTAB crossing kept WK1=0 ⇒ the morts.f:273 `WK1.EQ.0` vigor branch.
+function estab_wk1_copy!(s::StandState, lo::Int, hi::Int)
+    (s.variant isa InlandEmpire || s.variant isa Teton || s.variant isa Kootenai || s.variant isa CentralIdaho) || return
+    t = s.trees
+    @inbounds for i in max(lo, 1):hi
+        t.dg_prev[i] = t.diam_growth[i]
+    end
+    return
+end
+
+# A MID-ESTAB ESGENT(ITRNIN) (estab.f:1185, strp :565, ls :569) through the variant `*_esgent!` chain — without the
+# closing DO 230 ABIRTH+=GENTIM, which esgent_add_gentim! skips while esgent_mid is set.
+function estab_esgent_mid!(s::StandState, itrnin::Int, esg, fint::Float32)
+    esg === nothing && error("mid-ESTAB ESGENT needs the grow_cycle! ESGENT context (esg)")
+    s.estab.esgent_mid = true
+    try
+        estab_esgent_chain!(s, itrnin - 1, esg; fint = fint)
+    finally
+        s.estab.esgent_mid = false
+    end
+    estab_wk1_copy!(s, itrnin, s.trees.n)               # their WK1=DG, before the ESCPRS that follows merges DG
+    return nothing
+end
+
+# The estb (IE/EM/KT/CI) and AK establishment calls are decided and run by their own tally code (ie_autoes_establish!,
+# ak_esnutr!), not by estab_prep_esnutr!'s strp/ls decision.
+# The variants linking estb/estab.f (bin/FVS{ie,em,kt,ci}_sourceList.txt).
+_estb_estab(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa CentralIdaho
+_estab_own_tally(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa CentralIdaho || v isa SoutheastAlaska
+
+"""
+    _estab_phase2!(s, created_pos, per, yr, ifor, pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op)
+
+establish!'s PHASE 2 — the ESGENT → REGENT(.TRUE.,ITRNIN) of the records `created_pos` booked by this ESTAB call, for the
+variants whose ESGENT is not a separate `*_esgent!` (SN crown dub; NE/CS/LS/OC/OP crown + birth-cycle growth). Run at the
+end of the call (estab.f:1493) and, when the list fills, mid-call before ESCPRS (strp/estab.f:562-565, ls :566-569).
+The inputs are the pre-establishment snapshots establish! takes before booking (the gradd.f:192 DENSE stand values).
+"""
+function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, ifor::Int,
+                        pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op::Vector{Float32})
+    t = s.trees; sd = s.coef.species
+    newidx = sort(created_pos; by = i -> (Int(t.species[i]), i))
+    # NE only: REGENT(LESTB) also GROWS each new seedling its creation cycle (esgent.f:48). SN's
+    # essubh assigns the full height-at-age directly, so SN needs no growth here; NE's essubh gives
+    # a BASE height that this grows to the cycle-end height (the BARE-stand TopHt fix). XWT=0 for LESTB.
+    # CS shares NE's REGENT(LESTB) shape: ESSUBH gives a BASE height that this grows to the cycle-end
+    # height, with the CS NC-128 increment + CS balmod (cs/regent.f:118-340, FNT=FINT−5).
+    ne_estab = s.variant isa Northeast
+    cs_estab = s.variant isa CentralStates
+    ls_estab = s.variant isa LakeStates
+    oc_estab = s.variant isa OregonCoast; op_estab = s.variant isa Olympic   # {oc,op}/regent.f REGENT(LESTB) DBH step (FINT≤5)
+    sn_estab = s.variant isa Southern
+    sn_rdiam = sn_estab ? sd[:regent_min_diam] : Float32[]
+    sn_dlo = sn_estab ? sd[:dg_bound_dbh_lo] : nothing; sn_dhi = sn_estab ? sd[:dg_bound_dbh_hi] : nothing
+    local ebau_e, b3_e, avh_e, scale_e, rdiam_e, rnd_e
+    local cb1_e, cb2_e, cb3_e, ba_e
+    local lcheck_e, lb1_e, lb2_e, lb3_e, lb4_e, lc1_e, lc2_e, lbamax_e, rmsqd_e
+    if ne_estab
+        # ne/regent.f LESTB BALMOD reads /TWIGCOM/ EBAU, last filled by THIS cycle's DGF (ne/dgf.f:109 BADIST, cycle-
+        # start DBH) — not a post-growth recount. MEASURED (TREELIST A/B) NE 68474457010538 plant: WS HtG 5.605 live vs
+        # 4.894 with the post-growth BAL.
+        ebau_e = s.scratch.ne_ebau
+        b3_e = sd[:dg_b3]; avh_e = ov_avh_pre                # post-growth overstory AVH (as CS/LS), not the stale plot.*
+        # REGENT LESTB period: FNT = FINT−5 (regent.f:118-124; LSKIPH ⇒ no ht growth when FINT≤5).
+        scale_e = per > 5 ? Float32(per - 5) / NE_REGENT_REGYR : 0f0   # FNT/REGYR
+        rdiam_e = sd[:regent_min_diam]
+        rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
+    elseif cs_estab
+        cb1_e = sd[:balmod_b1]; cb2_e = sd[:balmod_b2]; cb3_e = sd[:balmod_b3]
+        avh_e = ov_avh_pre                             # POST-growth overstory (pre-seedling snapshot above) —
+        ba_e = ov_ba_pre                               # NOT the stale plot.* (regent.f end-of-cycle regen timing)
+        scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
+        rdiam_e = sd[:htdbh_db]                         # DIAM floor (= cs/regent.f DIAM == htdbh_db)
+        rnd_e = s.control.dg_stddev_bound >= 1f0        # DGSD random ±10%
+    elseif ls_estab
+        # LS shares NE/CS's REGENT(LESTB) shape: ESSUBH gives a BASE height (5-yr) that this grows to the
+        # cycle-end height via the LS NC-128 increment (MAPLS) + ls_balmod (ls/regent.f). BARE stand: BA≈0,
+        # RMSQD≈0 ⇒ ls_balmod omega=b4/gm≈1 and AVH=0 ⇒ no competition suppression (live FVSls GMOD=1).
+        lcheck_e = sd[:balmod_check]; lb1_e = sd[:balmod_b1]; lb2_e = sd[:balmod_b2]; lb3_e = sd[:balmod_b3]
+        lb4_e = sd[:balmod_b4]; lc1_e = sd[:balmod_c1]; lc2_e = sd[:balmod_c2]; lbamax_e = sd[:balmod_bamax1]
+        # ls/regent.f LESTB BALMOD(ISPC,D,BA,RMSQD,…) + RELHTA=HT/AVH read the POST-growth overstory BA/AVH (the same
+        # snapshot as CS, not the stale cycle-start plot.*): MEASURED live FVSls 301218549489998 plant 2024 RN:
+        # REGENT(LESTB) BA=131.574 (jl plot.basal_area 62.375 ⇒ GMOD 0.639 vs 0.505 ⇒ planted HT 12.59 vs 11.30).
+        avh_e = ov_avh_pre; ba_e = ov_ba_pre; rmsqd_e = rmsqd_pre  # pre-establishment RMSQD (DENSE)
+        scale_e = per > 5 ? Float32(per - 5) / 10f0 : 0f0   # FNT/REGYR, REGYR=10
+        rdiam_e = sd[:htdbh_db]
+        rnd_e = s.control.dg_stddev_bound >= 1f0
+    end
+    if oc_estab || op_estab
+        # {oc,op}/regent.f LESTB: FNT=FINT−5 (FINT>5; LSKIPH ⇒ no growth when FINT≤5), SCALE=FNT/REGYR (REGYR=5).
+        # BA/AVH = the post-growth overstory (pre-seedling snapshot, as NE/CS/LS); a new record has PCT(I)=0 (estab.f:647) ⇒ BAL=BA.
+        avh_e = ov_avh_pre; ba_e = ov_ba_pre
+        scale_e = per > 5 ? Float32(per - 5) / 5f0 : 0f0
+    end
+    # IE has its OWN esgent (ie_esgent!, run after this) which does the REGENT(LESTB) crown-dub in the
+    # faithful ie/regent.f DO-13 STORAGE order for ALL new records (PLANT + AUTOES). Drawing it here too
+    # (in SPESRT species order) would DOUBLE-consume the main stream for IE PLANT/NATURAL records and use
+    # the wrong (eastern) order. So skip the crown-dub draw for IE — ie_esgent! is the sole IE crown-dub.
+    # BM likewise: bm/regent.f LESTB draws the crown RAN (regent.f:257-264) and the height ZZRAN (:358-360)
+    # INTERLEAVED per record on the main stream, so bm_esgent! owns the crown draw too.
+    # EM likewise: em/regent.f LESTB draws each new record's crown in STORAGE order (DO 13) before its ZRANDs.
+    # TT (tt/regent.f:302-316 DO 13, storage order, before the SMHTGF ZRANDs) and UT (ut/regent.f:230-241, inside
+    # the species-major record loop, interleaved with ZZRAN) likewise draw the crown in their own esgent.
+    _ie_own_esgent = s.variant isa InlandEmpire || s.variant isa BlueMountains || s.variant isa EasternMontana ||
+                     s.variant isa Kootenai ||   # KT: kt/regent.f DO 13 (kt_esgent!)
+                     s.variant isa EastCascades || s.variant isa Teton || s.variant isa Utah ||
+                     s.variant isa WestCascades || s.variant isa CentralRockies ||   # CR: cr_esgent! (regent.f:247-261)
+                     s.variant isa PacificNorthwest ||   # WC/PN: regent.f LESTB draws the crown (wc_esgent!)
+                     s.variant isa SouthCentralOregon ||   # SO/WS/CA: regent.f LESTB crown inside the species loop;
+                     s.variant isa WestSierra || s.variant isa CentralCalifornia ||   # NC: regent.f DO 13, storage order
+                     s.variant isa Klamath ||               # (so_/ws_/ca_/nc_esgent!)
+                     s.variant isa CentralIdaho ||          # CI: ci/regent.f DO 13 (storage order) in _ci_regent!(lestb)
+                     s.variant isa Ontario ||               # ON: canada/on/regent.f LESTB crown in the species loop (on_esgent!)
+                     s.variant isa BritishColumbia          # BC: canada/bc/regent.f DO 13 in bc_esgent!
+    @inbounds for i in newidx
+        _ie_own_esgent && continue
+        ran_cr = 0f0
+        while true
+            ran_cr = bachlo(s.rng, 0f0, 1f0)
+            -1f0 <= ran_cr <= 1f0 && break
+        end
+        pccf = (pccf_pre === nothing ? s.density.point_ccf : pccf_pre)[Int(t.plot_id[i])]   # PCCF(IPCCF), IPCCF=ITRE(I) (regent.f:160,178), gradd.f:192 DENSE
+        cr = clamp(0.89722f0 - 0.0000461f0 * pccf + 0.07985f0 * ran_cr, 0.20f0, 0.90f0)
+        icr0 = floor(Int32, cr * 100f0 + 0.5f0)
+        t.crown_pct[i]   = icr0
+        t.crown_ratio[i] = Float32(icr0)
+        # {oc,op}/regent.f:215 IORG(I)=0 for every record REGENT(LESTB) grows (a new seedling is not a valid ORGANON tree); IORG is a
+        # SLOT-indexed COMMON, so without this a new record inherits the slot's stale flag (a planted RC read IORG=1, CR2=0 ⇒ ICR 1).
+        (oc_estab || op_estab) && i <= length(s.calib.op_iorg) && (s.calib.op_iorg[i] = Int32(0))
+        if sn_estab
+            # sn/regent.f LESTB DG: HK>4.5 ⇒ DG(K)=DBH(K) (the dubbed DBH, already booked), DIAM floor, DGBND (regent.f
+            # :160-165,:186); HK≤4.5 ⇒ DG=0. Then strp/esgent.f:20-27: WK4<1 with HT≥4.5 ⇒ DG=DBH·(HT/HTEMP) = DBH (HTG=0,
+            # LSKIPH). Only the reported DG and ESCPRS's COMPRS class variable 5 (comprs.f:186) read it before the next
+            # DGDRIV overwrites it. MEASURED FVSsn_up TreeList (PLANT 1990 LP, 20 ft): ES records DG = DBH = 2.5609.
+            if t.height[i] > 4.5f0
+                spx = Int(t.species[i]); dbh_e = t.dbh[i]; dg_e = dbh_e
+                (dbh_e + dg_e) < sn_rdiam[spx] && (dg_e = sn_rdiam[spx] - dbh_e)
+                dg_e = dg_bound(sn_dlo, sn_dhi, spx, dbh_e, dg_e, s.control.sp_size_cap)
+                t.htimlt[i] < 1f0 && (dg_e = dbh_e)
+                t.diam_growth[i] = dg_e
+            end
+        end
+        if ne_estab || cs_estab || ls_estab                # REGENT(LESTB) (+ ESGENT) for the new record
+            # {ne,cs,ls}/regent.f LESTB: CR dub (above), HTG over FNT=FINT−5 (LSKIPH ⇒ HTG=0 when FINT≤5, no draw),
+            # SIZCAP(·,4) cap, HK=H+HTG; HK≤4.5 ⇒ DG=0, DBH=D+0.001·HK (:291-294), else DBH=HTDBH⁻¹(HK) floored to DIAM,
+            # +0.001·HK, DG=DBH (:337-341); DGBND (:390). Then ESGENT (esgent.f:50-66): HTG·=WK4(=HTIMLT), HT+=HTG,
+            # WK4<1 rescales DBH/DG, HT capped at HHTMAX. MEASURED live FVSls 301218549489998 (plant 2024): WK4=0.99998
+            # ⇒ HtG 3.735136 = REGENT HTGR 3.735211·WK4; TreeList DG=DBH.
+            sp = Int(t.species[i]); h = t.height[i]; si = s.plot.sp_site_index[sp]
+            xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))   # REGHMULT (regent.f HTGR·XRHGRO)
+            if per <= 5                                    # LSKIPH: HTG(K)=0 and GO TO 4 (no BALMOD, no RAN draw)
+                htgr = 0f0
+            else
+                htmax_e = ne_estab ? ne_htcalc_htmax(sp, si) : cs_estab ? cs_htcalc_htmax(sp, si) : ls_htcalc_htmax(sp, si)
+                if htmax_e - h <= 1f0                      # HTMAX−H ≤ 1 ⇒ HTGR=0.1
+                    htgr = 0.1f0
+                else
+                    # {ne,cs,ls}/regent.f:224-225 HTGR = HTCALC·CON·SCALE·HGADJ·XRHGRO (HGADJ ≡ 1), CON = RHCON·EXP(HCOR)
+                    # (regent.f:147, the same CON as the cycle REGENT). CS used to drop CON — MEASURED FVScs_up 66696633010661
+                    # PLANT 2012 SP: REGENT(LESTB) HTCALC 22.2402·0.5 ⇒ 12.2875 before GMOD (CON 1.105, HCOR 0.0998) vs jl 11.12.
+                    rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
+                    con = rhcon * fexp(s.calib.htg_cor_small[sp])
+                    incr = ne_estab ? ne_htcalc_incr(sp, si, ne_htcalc_age(sp, si, h)) :
+                           cs_estab ? cs_htcalc_incr(sp, si, cs_htcalc_age(sp, si, h)) :
+                                      ls_htcalc_incr(sp, si, ls_htcalc_age(sp, si, h))
+                    htgr = incr * con * scale_e * xrhgro
+                end
+                gmod = if ne_estab
+                    ne_balmod(b3_e[sp], ebau_e, t.dbh[i])
+                elseif cs_estab
+                    # regent.f:156 BAL=(1-PCT/100)·BA; a new seedling (D=0.1) is the smallest ⇒ PCT≈0 ⇒ BAL≈BA
+                    cs_balmod(cb1_e[sp], cb2_e[sp], cb3_e[sp], ba_e, ba_e, t.dbh[i])
+                else
+                    ls_balmod(sp, t.dbh[i], ba_e, rmsqd_e, lcheck_e, lb1_e, lb2_e, lb3_e, lb4_e, lc1_e, lc2_e, lbamax_e)
+                end
+                relht = avh_e > 0f0 ? min(h / avh_e, 1f0) : 0f0
+                htgr = max(htgr * (1f0 - (1f0 - gmod) * (1f0 - relht)), 0.1f0)
+                if rnd_e
+                    rh = 0f0
+                    while true; rh = bachlo(s.rng, 0f0, 1f0); -1f0 <= rh <= 1f0 && break; end
+                    htgr = max(htgr + rh * 0.1f0 * htgr, 0.1f0)
+                end
+                (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
+            end
+            hk = h + htgr
+            if hk <= 4.5f0
+                dgk = 0f0; dbhk = t.dbh[i] + 0.001f0 * hk
+            else
+                dbhk = _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast)
+                dbhk < rdiam_e[sp] && (dbhk = rdiam_e[sp])
+                dbhk += 0.001f0 * hk; dgk = dbhk
+            end
+            t.dbh[i] = dbhk
+            t.diam_growth[i] = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)
+            esgent_finish!(t, i, htgr, ne_estab ? _NE_ES_HHTMAX[sp] : cs_estab ? _CS_ES_HHTMAX[sp] : _LS_ES_HHTMAX[sp])
+        elseif oc_estab || op_estab
+            # {oc,op}/regent.f REGENT(LESTB) for a new record. FINT≤5: LSKIPH ⇒ DGR=HTG(K)=0 (regent.f:234-238, no SMHTGF/SMHGDG, no
+            # draw with DGSD=0), HK=H. FINT>5 (FNT=FINT−5, SCALE=FNT/REGYR=FNT/5, XWT=0 for LESTB, no draw with DGSD<1):
+            #   OC regent.f:200-243: HTGR=SMHTGF(CR=ICR/10, BA, BAL=BA (PCT=0), SI, RELHT=min(H/AVH,1.05))·CON·XRHGRO·SCALE;
+            #   OP regent.f:263-298: SMHGDG(MODE=1: CR=ICR/100, PTBALT(I), PTBAA(ITRE), RELHT=min(H/AVHT,1.5), AVHT=(5·AVH+(FINT−5)·ATAVH)/FINT)
+            #   → HTGR=(HG5·XRHGRO·SCALE·CON·WK4(I)); then HTG=max(HTGR,0.1), SIZCAP(·,4) (the new record's WK4 = HTIMLT).
+            # The DBH step (OC regent.f:285-345, OP regent.f:325-406):
+            #   HK≤4.5 (OC) / HK<4.5 (OP): DG=0, DBH=D+0.001·HK;
+            #   OC HK>4.5: DBH=HTDBH⁻¹(HK) floored to DIAM, +0.001·HK, DG=DBH;
+            #   OP HK≥4.5: DG=DGR5·SCALE·WK4, DBH=DG floored to DIAM(sp).
+            # then DGBND, then ESGENT (esgent.f:20-34: HTG·=WK4; WK4<1 rescales DBH/DG).
+            sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
+            htg_e = 0f0; dg5_e = 0f0
+            if per > 5
+                si_e = s.plot.sp_site_index[sp]
+                xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))
+                if oc_estab
+                    cr_e = Float32(t.crown_pct[i]) / 10f0
+                    relht_e = avh_e > 0f0 ? min(h / avh_e, 1.05f0) : 1f0
+                    htgrr = oc_smhtgf(sp, d, h, cr_e, ba_e, ba_e, si_e, relht_e)
+                    htg_e = ((htgrr * fexp(s.calib.htg_cor_small[sp])) * xrhgro) * scale_e
+                else
+                    finf = Float32(per)
+                    avht_e = (5f0 / finf) * avh_e + ((finf - 5f0) / finf) * s.plot.at_avg_ht
+                    pt_e = Int(t.plot_id[i])
+                    ptba_e = (1 <= pt_e <= length(ptba_op)) ? ptba_op[pt_e] : 0f0
+                    ptbal_e = ptba_e                      # estab.f:655 PTBALT(ITRN)=PTBAA(NNID): a new record's BAL is its point's whole BA
+                    hg5, dg5_e = op_smhgdg(sp, h, d, Float32(t.crown_pct[i]) * 0.01f0, ptbal_e, ptba_e, avht_e, si_e)
+                    htg_e = ((((hg5 * xrhgro) * scale_e) * fexp(s.calib.htg_cor_small[sp])) * t.htimlt[i])
+                end
+                htg_e < 0.1f0 && (htg_e = 0.1f0)
+                if (h + htg_e) > s.control.sp_size_cap[sp, 4]
+                    htg_e = s.control.sp_size_cap[sp, 4] - h
+                    htg_e < 0.1f0 && (htg_e = 0.1f0)
+                end
+            end
+            hk_e = h + htg_e
+            if oc_estab
+                if hk_e <= 4.5f0
+                    dgk = 0f0; dbhk = d + 0.001f0 * hk_e
+                else
+                    dbhk = oc_hd_diam(sp, hk_e)
+                    dbhk < OC_REG_DIAM[sp] && (dbhk = OC_REG_DIAM[sp])
+                    dbhk += 0.001f0 * hk_e; dgk = dbhk
+                end
+                if (dbhk + dgk) > s.control.sp_size_cap[sp, 1] && s.control.sp_size_cap[sp, 3] < 1.5f0   # oc/dgbnd.f
+                    dgk = s.control.sp_size_cap[sp, 1] - dbhk
+                    dgk < 0.01f0 && (dgk = 0.01f0)
+                end
+            else
+                if hk_e < 4.5f0
+                    dgk = 0f0; dbhk = d + 0.001f0 * hk_e
+                else
+                    dgk = (dg5_e * scale_e) * t.htimlt[i]; dbhk = dgk
+                    dbhk < OP_REG_DIAM[sp] && (dbhk = OP_REG_DIAM[sp])
+                end
+                dgk = op_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap)
+            end
+            t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+            esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])
+        end
+    end
+    return nothing
 end
 
 # =============================================================================
@@ -1436,8 +1576,9 @@ this cycle are deleted (esnutr.f:300-310). IDSDAT −9999 ⇒ IY(1)−20 (esnutr
 function estab_prep_esnutr!(s::StandState)
     sched = s.control.schedule
     # TT/UT also take the tally number from here (est.cyc_ntally) to drive the strp ESTAB RNG (establish!).
-    (s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario ||
-     any(a -> a.icflag == Int32(491) || a.icflag == Int32(493), sched)) || return
+    # Run for every strp/ls variant: est.cyc_ntally also tells establish! that ESTAB is called this cycle (its per-plot
+    # room check, strp/estab.f:562-568, runs even when no PLANT/NATURAL is due). The site-prep/status side effects act on
+    # 491/493/427-429 activities only, so a stand without them is unaffected.
     est = s.estab
     yr = Int32(current_cycle_year(s))
     yr in est.prep_years_done && return
@@ -1498,6 +1639,77 @@ function estab_prep_esnutr!(s::StandState)
         est.tally_status[i] = i == chosen ? Int32(kdt) : Int32(-1)
     end
     return
+end
+
+"""
+    esnutr_tally_ntodo(s) -> Int
+
+ESNUTR's NTODO when it reaches the ESTAB call (estb/esnutr.f:163-252 = strp/esnutr.f = ak/esnutr.f): positive only when a
+user tally activity is due THIS cycle (OPFIND(1,…), the cycle window [IY(ICYC), IY(ICYC+1)−1], cycle-number dates
+mapped) and is not stale:
+  * TALLYONE(428), else TALLYTWO(429): NTODO = the number found; IDSDAT = PRMS(1) of the LAST one (OPGET(NTODO)), a
+    cycle number < 1000 converted to IY(IDSDAT); KDT+1−IDSDAT > 20 ⇒ GOTO 300 (no ESTAB) ⇒ 0.
+  * else TALLY(427): IDSDAT = the latest PRMS(1) (ISQ = its index); stale ⇒ 0; else NTODO = ISQ.
+  * every other ESTAB call (AUTOTALLY OPADD, the ≤19-yr continuation, INGROW, the PLANT/NATURAL catch-all) runs with
+    NTODO = 0 (esnutr.f:262).
+All plots nonstockable (IPINFO ≥ 4, esplt2.f:198-201) ⇒ GOTO 300 (esnutr.f:376-381) ⇒ 0.
+"""
+function esnutr_tally_ntodo(s::StandState)::Int
+    ctl = s.control; sched = ctl.schedule
+    icyc = Int(ctl.cycle) + 1
+    kdt = Int(cycle_year_at(ctl, icyc)) - 1                       # KDT = IY(ICYC+1)−1
+    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(ctl, d - 1)) : d   # IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1)) IDSDAT=IY(IDSDAT)
+    ntodo = 0; last = 0; ok = false
+    for code in (Int32(428), Int32(429))                          # esnutr.f:163-170 OPFIND(1,428), else OPFIND(1,429)
+        @inbounds for (i, a) in enumerate(sched)
+            (a.icflag == code && _ec_cycle_of(s, _prep_date(s, a)) == icyc) || continue
+            ntodo += 1; last = i
+        end
+        ntodo > 0 && break
+    end
+    if ntodo > 0
+        ok = kdt + 1 - ydate(round(Int, sched[last].params[1])) <= 20     # esnutr.f:191-198
+    else
+        idsdat = -1                                               # esnutr.f:218-252 TALLY: the latest disturbance date
+        k = 0
+        @inbounds for (i, a) in enumerate(sched)
+            (a.icflag == Int32(427) && _ec_cycle_of(s, _prep_date(s, a)) == icyc) || continue
+            k += 1
+            d = round(Int, a.params[1]); d > idsdat && (idsdat = d; ntodo = k)   # NTODO=ISQ
+        end
+        ok = ntodo > 0 && kdt + 1 - ydate(idsdat) <= 20
+    end
+    ok || return 0
+    Int(s.plot.points_inv) - Int(s.plot.nonstockable) <= 0 && return 0   # IPINFO ≥ 4 ⇒ GOTO 300
+    return ntodo
+end
+
+"""
+    esnutr_escprs!(s) -> Bool
+
+esnutr.f:389-391 (estb :391, strp :311, ak :402), after the tally's OPDONE and just before CALL ESTAB:
+`IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG)` — "make sure there is room in the treelist to hold
+new trees". MAXTRE*.7 is a REAL product (3000 ⇒ 2100.0, BC 4000 ⇒ 2800.0, ON 6000 ⇒ 4200.0) compared with ITRN
+promoted to REAL; NCLAS = INT(REAL(MAXTRE)*0.4) (the esnutr.f PARAMETER: 1200 / 1600 / 2400). Fires only for a
+user tally (NTODO > 0, esnutr_tally_ntodo). Returns whether it compressed.
+"""
+function esnutr_escprs!(s::StandState)::Bool
+    maxtre = variant_maxtre(s.variant)
+    Float32(s.trees.n) > Float32(maxtre) * 0.7f0 || return false
+    esnutr_tally_ntodo(s) > 0 || return false
+    t = s.trees; n = t.n
+    ebau = Float32[]
+    s.variant isa Northeast && (ebau = zeros(Float32, 50); ne_badist!(ebau, s))
+    ptba = Float32[]
+    if s.variant isa Olympic
+        pb0 = copy(s.density.point_ba); bal0 = copy(s.density.point_bal)
+        point_basal_area!(s); ptba = copy(s.density.point_ba)
+        copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
+    end
+    s.estab.dense_snap = EstabDenseSnap(collect(_ind1_order(s)), t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
+                                        stand_ba(s), stand_top_height(s), stand_qmd(s), ebau, ptba)
+    escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0))
+    return true
 end
 
 "IE/EM with the AUTOES tally switched off: the PLANT/NATURAL catch-all ESTAB call is NTALLY=99 (estb esnutr.f:355)."

@@ -58,11 +58,24 @@ stricter than.
 
 ## Pending integration
 
-None open. FIA sweep: eastern lanes A-D running (mixed regimes); western lanes W1/W2 restarted after integ-1222 on the
-strict oracles. Not yet ported (no stand in any sweep reaches them): ESCPRS at esnutr.f:311 (TALLY) and estab.f:556-566,
-FMCMPR (FFE arrays under COMPRS), EC fmcfmd.f QMD slot-14 when ITRN < 14 (stale record taken as 0).
+FIA sweep: eastern lanes A-D and western W1/W2 running on the strict oracles (mixed regimes), dig queues empty. Open
+(resume notes /workspace/.postswap/resume/): SVS driven by the main engine (SVESTB placement, input-dead branch, fire path);
+FUELFOTO invalid-card scheduling + SN cycle-1 re-entry photo re-apply; sprouts must not RDESTB; TALLYONE/TWO field 2 +
+LTALLY; GENTIM/ABIRTH proof fixture + IE climate 1e-6 corner; TT RD Live_Merch (wk1_nold); cycle-1 DO-220 WK1 after an
+inventory-year thin.
 
-Last integration: `integ-1222` (2026-12-22) = strict oracles + `west-resid3-1221` + `east-resid3-1221`:
+Last integration: `integ-1223` (2026-12-23) = `port-fmcmpr` + `port-escprs`:
+- COMPRS extension hooks: FMCMPR (FFE per-tree merge, FMPROB as its own array), RDCMPR + RDTDEL, BRCMPR + BRCSTA + BRTDEL,
+  SVCMP1/2/3 + SVTDEL; one stale-slot record of the TREMOV swaps (EC fmcfmd.f slot-14 FMPROB/DBH, HT2TD).
+- COMCUP order: CUTS-entry + COMCUP deletions before COMPRESS (grincr.f:401); FFE crown width reads the stored CRWDTH
+  everywhere (FMCBA, SSTAGE); SVS snags fall while aging + SVESTB(1) draw.
+- Cycle-1 SIMFIRE: the initial dead-fuel load is FMMAIN's own FMCBA (was pre-loaded on the cycle-start list) — 21 of 38
+  stands in 14 variants were off by 1-101 cells; SN fmburn.f:588 re-entry books it twice.
+- Establishment: ESCPRS triggers esnutr.f:391 (ITRN > MAXTRE·.7, NTODO > 0) and the per-plot ESTAB room check
+  (estab.f:1183-1190, ITRN ≥ MXRR−99 ⇒ ESGENT + ESCPRS(MXRR/2)); PLANT-record field clears in every strp/metric estab; SN
+  new-record DG; AK forkod TLAT/TLONG/ELEV defaults.
+
+Previous integration: `integ-1222` (2026-12-22) = strict oracles + `west-resid3-1221` + `east-resid3-1221`:
 - Oracles rebuilt as **upstream + needed patches only** (FVS 5fa2d247 + fvs-01..15, NVEL 3d9780de + nvel-01..03), upstream
   makefile flags (no `-fno-automatic`). 23/24 variants byte-identical on all 2,488 tiered cases; BC changes by design (metric
   base/dense.f with #118, real InvReference). A signalling-NaN/sentinel "poison" build is byte-identical on all 15,990
@@ -241,6 +254,7 @@ KT volume setup.
 | (integ-1221g) | 12-21 | LS FMCFIR + ITYPE, planted HTGR·CON + record reset, OLDTPA cut rows, REGCAL HTGR carry, one compaction rule, CS essprt crash patch | 145,954 / 0 / 0 / 7 |
 | (integ-1221h) | 12-21 | varmrt IFIX-overflow crash guard (13 files), CI sprouting + DGSCOR cap, WS/IE/SO/BM/Climate residue | 146,088 / 0 / 0 / 7 |
 | (integ-1222) | 12-22 | strict oracles (upstream + fvs-01..15, nvel-01..03, upstream flags) + west-resid3 + east-resid3; tiered ALL 0 | 146,152 / 0 / 0 / 7 (3 BC pins re-captured from FVSbc_strict) |
+| (integ-1223) | 12-23 | COMPRS hooks FMCMPR/RDCMPR/BRCMPR/SVCMP, COMCUP order, CRWDTH, cycle-1 SIMFIRE (14 variants), ESCPRS establishment triggers, SVS snag fall | 161,267 / 0 / 0 / 7 |
 
 ## Oracles
 

@@ -618,14 +618,18 @@ function _record_move_hook(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
+    # SVCMP2/SVCMP3 (tredel.f:101/105): SVS objects follow the moved record (svs_project! only).
+    sv = s.svs === nothing ? nothing : true
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
     if byp === nothing || isempty(byp)
-        br === nothing && return rd
-        return (iv, ir) -> (rd === nothing || rd(iv, ir); wpbr_tdel!(s, iv, ir))
+        br === nothing && sv === nothing && return rd
+        return (iv, ir) -> (rd === nothing || rd(iv, ir); br === nothing || wpbr_tdel!(s, iv, ir);
+                            sv === nothing || svs_move!(s, iv, ir))
     end
     return (iv, ir) -> begin
         rd === nothing || rd(iv, ir)
         br === nothing || wpbr_tdel!(s, iv, ir)
+        sv === nothing || svs_move!(s, iv, ir)
         if ir <= length(byp)
             iv <= length(byp) && (byp[iv] = byp[ir])
             byp[ir] = Int32(0)
@@ -703,6 +707,20 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     end
 end
 
+function _ffe_fmmain_fmprob!(s::StandState, old_tpa::Vector{Float32}, nlive::Int, tripled::Bool)
+    (s.fire === nothing || !s.fire.active) && return nothing
+    fp = s.trees.fm_prob
+    @inbounds for i in 1:nlive
+        p = old_tpa[i]
+        if tripled
+            fp[i] = p * 0.60f0; fp[nlive + 2i - 1] = p * 0.25f0; fp[nlive + 2i] = p * 0.15f0
+        else
+            fp[i] = p
+        end
+    end
+    return nothing
+end
+
 mortality_and_fire!(s::StandState; kwargs...) =
     _oc_with_pre_dims(() -> _mortality_and_fire!(s; kwargs...), s; keep_crown_bypass = true)
 
@@ -773,6 +791,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
     post_fire === nothing || post_fire(s)
+    # FMPROB as FMMAIN leaves it (fmmain.f:110 FMPROB=PROB on the tripled list, fmeff.f:547-548 less the fire kill, which
+    # jl took off t.tpa) — what an ESCPRS compression later this cycle weights the FFE merge with (FMCMPR).
+    if s.fire !== nothing && s.fire.active
+        @inbounds for j in 1:t.n; t.fm_prob[j] = t.tpa[j]; end
+    end
     extra = Vector{Float32}(undef, n)
     fkv   = zeros(Float32, n)                                  # FIRKIL per record as FMSADD still sees it
     mort  = 0f0
@@ -864,6 +887,58 @@ function _morts_wk2(s::StandState, old_tpa::Vector{Float32}, nlive::Int)::Vector
     return w
 end
 
+"""
+    estab_esgent_chain!(s, nstart, c; fint)
+
+The variant ESGENT (esgent.f → REGENT(.TRUE.,ITRNIN)) of the records ESTAB booked at nstart+1:t.n, with the REGENT(LESTB)
+inputs snapshotted in grow_cycle! (`c`, the gradd.f:192 DENSE + grincr.f ATAVH/ATBA/ATCCF). Called at the end of the ESNUTR
+seam (estab.f:1493) and, when the list fills, MID-ESTAB before ESCPRS (estab.f:1183-1189, strp :562-568). The eastern
+SN/NE/CS/LS and OC/OP ESGENT runs inside establish! (its phase 2); AK's inside ak_estab!.
+"""
+function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Float32)
+    # CR-only: esgent.f grows the just-established regen IN their creation cycle via REGENT (eastern leaves them
+    # ungrown per GRADD order — bit-exact). Fixes the ESTAB 1-cycle-offset (TopHt lag) on cr_estab.
+    s.variant isa CentralRockies && cr_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.tu_relden, avh_pre = c.tu_avh, pccf_pre = c.tu_pccf)   # cr/esgent.f → REGENT(LESTB)
+    s.variant isa Teton && tt_esgent!(s, nstart; fint = fint,
+        atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
+        relden_pre = c.tu_relden, ba_pre = c.tu_ba, pccf_pre = c.tu_pccf)   # TT: tt/esgent.f → REGENT(LESTB)
+    (s.variant isa WestCascades || s.variant isa PacificNorthwest) && wc_esgent!(s, nstart; fint = fint, atavh = c.at_avh,
+        avh_pre = c.wc_avh, ptba_pre = c.wc_ptba, pccf_pre = c.wc_pccf)   # WC: wc/esgent.f → REGENT(LESTB)
+    s.variant isa EastCascades && ec_esgent!(s, nstart; fint = fint,
+        atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.bm_relden, avh_pre = c.bm_avh, pccf_pre = c.pccf)   # EC western: grow birth-cycle regen (ec/esgent.f)
+    s.variant isa EasternMontana && em_esgent!(s, nstart; fint = fint,
+        atba = c.at_ba, atccf = c.at_relden, atavh = c.at_avh,
+        relden_pre = c.em_relden, ba_pre = c.em_ba, pccf_pre = c.em_pccf)   # EM: em/esgent.f -> REGENT(LESTB) (#137)
+    s.variant isa Utah && ut_esgent!(s, nstart; fint = fint,
+        atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.tu_relden, avh_pre = c.tu_avh, pccf_pre = c.tu_pccf)   # UT western: grow birth-cycle regen (ut/esgent.f, #184); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
+    s.variant isa SouthCentralOregon && so_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.st_relden, avh_pre = c.st_avh, ba_pre = c.st_ba, pccf_pre = c.pccf)   # so/esgent.f (strp)
+    s.variant isa WestSierra && ws_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.st_relden, avh_pre = c.st_avh, ba_pre = c.st_ba, pccf_pre = c.pccf)   # ws/esgent.f (strp)
+    s.variant isa CentralCalifornia && ca_esgent!(s, nstart; fint = fint, avh_pre = c.st_avh, ba_pre = c.st_ba,
+        pccf_pre = c.pccf)                                                                                  # ca/esgent.f (strp)
+    s.variant isa Klamath && nc_esgent!(s, nstart; fint = fint, avh_pre = c.st_avh, ba_pre = c.st_ba,
+        pccf_pre = c.pccf)                                                                                  # nc/esgent.f (strp)
+    s.variant isa Ontario && on_esgent!(s, nstart; fint = fint, ba_pre = c.st_ba, pccf_pre = c.pccf)   # strp esgent.f → canada/on/regent.f LESTB
+    s.variant isa BritishColumbia && bc_esgent!(s, nstart; fint = fint, atba = c.at_ba, atccf = c.at_relden,
+        atavh = c.at_avh, ba_pre = c.st_ba, relden_pre = c.st_relden, pccf_pre = c.pccf)   # strp/esgent.f → bc/regent.f LESTB
+    s.variant isa CentralIdaho && ci_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atba = c.at_ba,
+        atccf = c.at_relden, relden_pre = c.wc_relden, ba_pre = c.wc_ba, avh_pre = c.wc_avh,
+        pccf_pre = c.wc_pccf, ptba_pre = c.wc_ptba)   # CI: ci/esgent.f → REGENT(LESTB) (_ci_regent!)
+    s.variant isa BlueMountains && bm_esgent!(s, nstart; fint = fint,
+        atavh = c.at_avh, atrelden = c.at_relden,
+        relden_pre = c.bm_relden, avh_pre = c.bm_avh, pccf_pre = c.pccf)   # BM western: grow birth-cycle regen (bm/esgent.f, #185); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
+    s.variant isa Kootenai && kt_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atba = c.at_ba,
+        atrelden = c.at_relden, relden_pre = c.st_relden, ba_pre = c.st_ba, pccf_pre = c.pccf)   # kt: estb/esgent.f
+    s.variant isa InlandEmpire && ie_esgent!(s, nstart; fint = fint,
+        atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
+        relden_pre = c.ie_relden, ba_pre = c.ie_ba, pccf_pre = c.pccf)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
+    return nothing
+end
+
 function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
                      pofl_hook::Union{Nothing,Function} = nothing,
@@ -945,7 +1020,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # records the previous cycle's mortality left (cuts.f:255-275) and before COMCUP. Latched by the .sum driver ahead
     # of its own CUTS call (latch_itrn_grincr!), else here.
     itrn_grincr = Int(latch_itrn_grincr!(s))
-    compressed = apply_compress!(s)                        # COMPRESS (act 250): cluster records → NCLAS (sets NOTRIP for later cycles)
     # ECON: zero the cycle's harvest accumulators; cuts!/_log_cut! values each removed tree.
     econ_on = s.econ !== nothing && s.econ.active
     econ_on && (s.econ.cycle_cost = 0f0; s.econ.cycle_rev = 0f0)
@@ -971,8 +1045,18 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
+    svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
-    ncomcup > 0 && compute_density!(s)
+    # comcup.f:72-95: the COMPRESS (act 250) request runs on the list that TREDEL just compacted — after the CUTS-entry
+    # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
+    # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
+    # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
+    compressed = apply_compress!(s)
+    if ncomcup > 0 || compressed
+        cratet_findag_dub!(s)                               # comcup.f:118-133 FINDAG → ABIRTH where ABIRTH ≤ 0
+        compute_density!(s)                                 # comcup.f:139 DENSE
+    end
+    svs_cycle_snap!(s)                                      # SVS only: this cycle's pre-TRIPLE dims for SVMORT (gradd.f:164)
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
@@ -1466,6 +1550,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # FMOLDC (fmmain.f:268) closes a non-fire cycle's FMMAIN on its list: TRIPLEd, heights and ICR not yet UPDATEd, before
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
     fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
+    # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
+    fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
     # FMKILL(2) (fmkill.f:135-143): the non-fire tripling cycle's snags from the final post-TRIPLE WK2 per record — the
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
@@ -1588,7 +1675,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     es_ie_relden_pre, es_ie_ba_pre = s.variant isa InlandEmpire ? (stand_ccf(s), stand_ba(s)) : (-1f0, -1f0)
     # WC: gradd.f:192 DENSE (post-UPDATE, pre-ESNUTR). ESTAB's ESSUBH reads AVH from it and ESGENT (called inside
     # ESTAB, before gradd.f:244's DENSE) reads its PCCF/PTBAA/AVH — the post-growth PRE-regen values.
-    local es_wc_ptba::Vector{Float32}, es_wc_pccf::Vector{Float32}, es_wc_avh::Float32
+    es_wc_ptba = Float32[]; es_wc_pccf = Float32[]; es_wc_avh = 0f0   # set below for WC/PN/CI only
     es_wc_relden = -1f0; es_wc_ba = -1f0
     if s.variant isa WestCascades || s.variant isa PacificNorthwest ||   # PN compiles the same gradd/estab/esgent
        s.variant isa CentralIdaho                                        # CI REGENT(LESTB) reads the same DENSE (ci/regent.f)
@@ -1629,7 +1716,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         ak_st.dense_ind1 = Int32.(_ind1_order(s))
     end
     esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
-    es_nstart = s.trees.n                    # records before ESTAB (CR grows the new regen in its birth cycle)
     es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
                                              # CIVAR esgent RELHT; establish! recomputes avg_height WITH the new regen.
     # Climate-FVS AutoEstb (clauestb.f) runs BEFORE ESNUTR (gradd.f:223 < :229): schedule NATURAL regen off the
@@ -1651,6 +1737,23 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
     (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)
+    # BM REGENT(LESTB) reads RELDEN/AVH from the GRADD DENSE that precedes ESNUTR (gradd.f UPDATE→DENSE→ESNUTR):
+    # post-growth, PRE-regen. establish! recomputes density WITH the new seedlings, so snapshot it here.
+    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
+        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
+    # The ESGENT context: the per-variant REGENT(LESTB) inputs snapshotted above (the gradd.f:192 DENSE, the grincr.f ATAVH/
+    # ATBA/ATCCF). ESTAB calls ESGENT at its end (estab.f:1493) and also MID-CALL when the list fills (estab.f:1183-1189,
+    # strp :562-568, ak :1968-1974, before ESCPRS) — so establish!/ie_autoes_establish!/the chain below share it.
+    es_ctx = (at_avh = es_at_avh, at_ba = es_at_ba, at_relden = es_at_relden,
+              tu_relden = es_tu_relden_pre, tu_ba = es_tu_ba_pre, tu_avh = es_tu_avh_pre, tu_pccf = es_tu_pccf_pre,
+              wc_ptba = es_wc_ptba, wc_pccf = es_wc_pccf, wc_avh = es_wc_avh, wc_relden = es_wc_relden, wc_ba = es_wc_ba,
+              em_relden = es_em_relden_pre, em_ba = es_em_ba_pre, em_pccf = es_em_pccf_pre, pccf = es_pccf_pre,
+              st_relden = es_st_relden_pre, st_ba = es_st_ba_pre, st_avh = es_st_avh_pre,
+              bm_relden = es_bm_relden_pre, bm_avh = es_bm_avh_pre, ie_relden = es_ie_relden_pre, ie_ba = es_ie_ba_pre)
+    # esnutr.f:391 (strp :311): a user tally due this cycle (NTODO>0) with ITRN > MAXTRE*.7 compresses the list to NCLAS
+    # before CALL ESTAB. AK runs its own ESNUTR (ak_esnutr!, ak/esnutr.f:402) after establish!.
+    s.variant isa SoutheastAlaska || esnutr_escprs!(s)
+    s.estab.itrnin = Int32(s.trees.n + 1)   # ITRNIN=ITRN+1 at ESTAB entry (estab.f:156); establish!/ie_autoes/ak advance it
     # AUTOES (IE/EM): the AUTOMATIC natural tally (esnutr.f scheduler → estab.f DO-99, indices 1..ITPP) must run
     # BEFORE establish! appends any scheduled PLANT/NATURAL trees (estab.f appends those at ITPP+1..ITPP+ITODO, AFTER
     # the natural tally). estab.f is ONE call — the natural tally's ESB small-tree stocking (estab.f:301-322 TPACRE)
@@ -1661,60 +1764,20 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # side effects or RNG draws, so this reordering is INERT outside the plant/natural regime — the certified `none`
     # floor and the ie_autoes RNG stream are unchanged.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho) &&
-        ie_autoes_establish!(s; fint = fint)   # KT: the same estb estab/esnutr (kt es* = ie first 11 species); CI: estb estab.f/esnutr.f (no-stocking default)
+        ie_autoes_establish!(s; fint = fint, esg = es_ctx)   # KT: the same estb estab/esnutr (kt es* = ie first 11 species); CI: estb estab.f/esnutr.f (no-stocking default)
     # ESTAB site-prep status for the non-AUTOES variants' PLANT/NATURAL catch-all ESTAB call (esnutr.f) — bookkeeping
     # only (ECON MECHCST/BURNCST); IE/EM record it inside ie_autoes_establish!.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa SoutheastAlaska ||
      s.variant isa CentralIdaho) || estab_prep_esnutr!(s)
-    # BM REGENT(LESTB) reads RELDEN/AVH from the GRADD DENSE that precedes ESNUTR (gradd.f UPDATE→DENSE→ESNUTR):
-    # post-growth, PRE-regen. establish! recomputes density WITH the new seedlings, so snapshot it here.
-    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
-        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
-    establish!(s; fint = fint, pccf_pre = es_pccf_pre)   # ESNUTR — adds scheduled PLANT/NATURAL regen (ICR=0), recomputes density
+    establish!(s; fint = fint, pccf_pre = es_pccf_pre, esg = es_ctx)   # ESNUTR — adds scheduled PLANT/NATURAL regen (ICR=0), recomputes density
+    ie_flush_pending!(s)                    # IE-family naturals establish! did not reach (none when its plot loop ran)
     # AK: estb/esnutr.f + ak/estab.f (natural tally + PLANT/NATURAL) + ak/esgent.f, one ESNUTR call per cycle.
     s.variant isa SoutheastAlaska && ak_esnutr!(s; fint = fint)
+    es_nstart = Int(s.estab.itrnin) - 1                 # ITRNIN−1: the records ESTAB booked since its last ESCPRS (estab.f:1188/1493)
+    s.estab.dense_snap = nothing                        # the esnutr.f:391 pre-ESCPRS DENSE view serves this ESTAB call only
     # WPBR BRESTB (estab.f, IE/EM): seed this cycle's new host records at their birth state before ESGENT grows them.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana) && s.wpbr !== nothing && wpbr_brestb_new!(s, es_nstart)
-    # CR-only: esgent.f grows the just-established regen IN their creation cycle via REGENT (eastern leaves them
-    # ungrown per GRADD order — bit-exact). Fixes the ESTAB 1-cycle-offset (TopHt lag) on cr_estab.
-    s.variant isa CentralRockies && cr_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_tu_relden_pre, avh_pre = es_tu_avh_pre, pccf_pre = es_tu_pccf_pre)   # cr/esgent.f → REGENT(LESTB)
-    s.variant isa Teton && tt_esgent!(s, es_nstart; fint = fint,
-        atavh = es_at_avh, atba = es_at_ba, atrelden = es_at_relden,
-        relden_pre = es_tu_relden_pre, ba_pre = es_tu_ba_pre, pccf_pre = es_tu_pccf_pre)   # TT: tt/esgent.f → REGENT(LESTB)
-    (s.variant isa WestCascades || s.variant isa PacificNorthwest) && wc_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh,
-        avh_pre = es_wc_avh, ptba_pre = es_wc_ptba, pccf_pre = es_wc_pccf)   # WC: wc/esgent.f → REGENT(LESTB)
-    s.variant isa EastCascades && ec_esgent!(s, es_nstart; fint = fint,
-        atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_bm_relden_pre, avh_pre = es_bm_avh_pre, pccf_pre = es_pccf_pre)   # EC western: grow birth-cycle regen (ec/esgent.f)
-    s.variant isa EasternMontana && em_esgent!(s, es_nstart; fint = fint,
-        atba = es_at_ba, atccf = es_at_relden, atavh = es_at_avh,
-        relden_pre = es_em_relden_pre, ba_pre = es_em_ba_pre, pccf_pre = es_em_pccf_pre)   # EM: em/esgent.f -> REGENT(LESTB) (#137)
-    s.variant isa Utah && ut_esgent!(s, es_nstart; fint = fint,
-        atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_tu_relden_pre, avh_pre = es_tu_avh_pre, pccf_pre = es_tu_pccf_pre)   # UT western: grow birth-cycle regen (ut/esgent.f, #184); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
-    s.variant isa SouthCentralOregon && so_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_st_relden_pre, avh_pre = es_st_avh_pre, ba_pre = es_st_ba_pre, pccf_pre = es_pccf_pre)   # so/esgent.f (strp)
-    s.variant isa WestSierra && ws_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_st_relden_pre, avh_pre = es_st_avh_pre, ba_pre = es_st_ba_pre, pccf_pre = es_pccf_pre)   # ws/esgent.f (strp)
-    s.variant isa CentralCalifornia && ca_esgent!(s, es_nstart; fint = fint, avh_pre = es_st_avh_pre, ba_pre = es_st_ba_pre,
-        pccf_pre = es_pccf_pre)                                                                                  # ca/esgent.f (strp)
-    s.variant isa Klamath && nc_esgent!(s, es_nstart; fint = fint, avh_pre = es_st_avh_pre, ba_pre = es_st_ba_pre,
-        pccf_pre = es_pccf_pre)                                                                                  # nc/esgent.f (strp)
-    s.variant isa Ontario && on_esgent!(s, es_nstart; fint = fint, ba_pre = es_st_ba_pre, pccf_pre = es_pccf_pre)   # strp esgent.f → canada/on/regent.f LESTB
-    s.variant isa BritishColumbia && bc_esgent!(s, es_nstart; fint = fint, atba = es_at_ba, atccf = es_at_relden,
-        atavh = es_at_avh, ba_pre = es_st_ba_pre, relden_pre = es_st_relden_pre, pccf_pre = es_pccf_pre)   # strp/esgent.f → bc/regent.f LESTB
-    s.variant isa CentralIdaho && ci_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atba = es_at_ba,
-        atccf = es_at_relden, relden_pre = es_wc_relden, ba_pre = es_wc_ba, avh_pre = es_wc_avh,
-        pccf_pre = es_wc_pccf, ptba_pre = es_wc_ptba)   # CI: ci/esgent.f → REGENT(LESTB) (_ci_regent!)
-    s.variant isa BlueMountains && bm_esgent!(s, es_nstart; fint = fint,
-        atavh = es_at_avh, atrelden = es_at_relden,
-        relden_pre = es_bm_relden_pre, avh_pre = es_bm_avh_pre, pccf_pre = es_pccf_pre)   # BM western: grow birth-cycle regen (bm/esgent.f, #185); #194-class start-of-cycle ATAVH/ATCCF blend for PCTRED
-    s.variant isa Kootenai && kt_esgent!(s, es_nstart; fint = fint, atavh = es_at_avh, atba = es_at_ba,
-        atrelden = es_at_relden, relden_pre = es_st_relden_pre, ba_pre = es_st_ba_pre, pccf_pre = es_pccf_pre)   # kt: estb/esgent.f
-    s.variant isa InlandEmpire && ie_esgent!(s, es_nstart; fint = fint,
-        atavh = es_at_avh, atba = es_at_ba, atrelden = es_at_relden,
-        relden_pre = es_ie_relden_pre, ba_pre = es_ie_ba_pre, pccf_pre = es_pccf_pre)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
+    estab_esgent_chain!(s, es_nstart, es_ctx; fint = fint)   # ESGENT (estab.f:1493 IF(ITRN.GE.ITRNIN) CALL ESGENT(ITRNIN))
     # dgdriv.f:142 WK1(I)=DG(I) runs at the START of the next cycle's DGDRIV over ALL records, so a tree born this
     # cycle enters next cycle's MORTS with WK1 = its birth-cycle DG (regent.f:941 LESTB NIVAR: DG(K)=DK). jl copies
     # dg_prev in the growth-apply loop above, which runs BEFORE establishment — so the new records kept WK1=0 and
@@ -1723,12 +1786,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # TT morts reads WK1 too (teton/mortality.jl) ⇒ the same copy for its birth-cycle DG (tt_esgent!).
     # CI: ci/dgdriv.f:169-172 WK1(I)=DG(I), read by ci/morts.f:315-325 (MEASURED FVSci_g16 3159852010690 PLANT: ESGENT leaves
     # the 2002 DF records DG 0.68 = WK1 at the 2012 MORTS, 0.509 of 8 TPA dying vs jl's WK1=0 override branch 0.153).
-    if s.variant isa InlandEmpire || s.variant isa Teton || s.variant isa Kootenai ||   # KT: kt/dgdriv.f WK1=DG, kt/morts.f reads it
-       s.variant isa CentralIdaho
-        @inbounds for i in (es_nstart + 1):s.trees.n
-            s.trees.dg_prev[i] = s.trees.diam_growth[i]
-        end
-    end
+    estab_wk1_copy!(s, es_nstart + 1, s.trees.n)
     # estab.f:1490-1493 — "IF NEW TREES HAVE BEEN ADDED TO THE TREELIST" the establishment
     # model calls ESGENT, which calls SPESRT (esgent.f:49), rebuilding IND1 in ASCENDING
     # physical order and DISCARDING the post-TRIPLE REASS (U,C,L) lineage interleave
