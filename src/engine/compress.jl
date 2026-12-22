@@ -162,8 +162,36 @@ fraction of classes found by Method 1 (gap clustering); the rest by Method 2 (ra
 splitting). No-op (returns false) unless `nclas < n`. Conserves total TPA exactly.
 """
 function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::Bool
+    t = s.trees
+    (nclas >= t.n || t.n < 2) && return false
+    # FMKILL's crown hand-back is ICR = -FMICR (fmkill.f:92-94): the SIGN is part of ICR, so COMPRS classifies on it
+    # (comprs.f:173/194/303 WK4/OBSERV/XICRI read ICR(I)), merges it (comprs.f:853/912 XICRI = ICR·XP, :959 NINT) and
+    # moves it with the record. jl keeps that value in s.fire.crown_bypass beside a positive crown_pct, so put the sign
+    # back on crown_pct for the compression and split it out again after (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE
+    # 2002, instrumented escprs.f:38: 711 of 1500 records enter the cycle-1 ESCPRS with ICR < 0).
+    byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    signed = byp !== nothing && any(!=(Int32(0)), byp)
+    if signed
+        @inbounds for i in 1:min(length(byp), t.n)
+            byp[i] != 0 && (t.crown_pct[i] = -abs(t.crown_pct[i]))
+        end
+    end
+    done = _compress_records!(s, nclas, pn1, wk2)
+    if signed
+        resize!(byp, t.n)
+        @inbounds for i in 1:t.n
+            if t.crown_pct[i] < 0
+                t.crown_pct[i] = -t.crown_pct[i]; byp[i] = t.crown_pct[i]
+            else
+                byp[i] = Int32(0)
+            end
+        end
+    end
+    return done
+end
+
+function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool)::Bool
     t = s.trees; n = t.n
-    (nclas >= n || n < 2) && return false
 
     # --- classification variables + standardization (comprs.f:160-236) ----------
     htv(i)  = Float64(t.height[i]);  icrv(i) = Float64(t.crown_pct[i])
