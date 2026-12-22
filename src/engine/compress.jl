@@ -530,6 +530,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     nc = length(classes)
     nc == 0 && return
     itrn = t.n
+    rd_cmpr!(s, classes, wk2)                              # RDCMPR (comprs.f:672), before the record merges
     br_cmpr!(s, classes, wk2)                              # BRCMPR (comprs.f:677), after RDCMPR, before the record merges
     svs_cmpr!(s, classes, wk2)                             # SVCMP1/2/3 (comprs.f:686/745/923/1002): members → IREC1
     dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
@@ -545,20 +546,20 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
             (o.iobjtp == 1 && 0 < o.is2f <= itrn && slot_class[o.is2f] == 0) && (o.is2f = 0)
         end
     end
-    # Slots nc+1:itrn end above ITRN, and what they then hold is what later stale-slot reads see (TRIPLE's HTGF cap reads
-    # HT(ITFN), ec/fmcfmd.f DBH(14)): an unfilled vacancy keeps its own record, a survivor's old slot the vacancy record
-    # TREMOV swapped in (tremov.f). Recorded now, before any record moves (only the IREC1 survivors are merged).
-    @inbounds for k in (nc + 1):itrn; _stale_slot!(t, k, k); end
+    rdmv = rd_tdel_hook(s)                                 # RDTDEL (tredel.f:95) follows each TREMOV of comprs.f:1007
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
+        rdmv === nothing || rdmv(vacs[iv], survs[ir])
         wpbr_tdel!(s, vacs[iv], survs[ir])                 # BRTDEL (tredel.f:99) follows each TREMOV of comprs.f:1007
         svs_move!(s, vacs[iv], survs[ir])                  # SVCMP2(IVAC,IREC) (tredel.f:101) + SVCMP3
-        _stale_slot!(t, survs[ir], vacs[iv])               # TREMOV(IVAC,IREC) swap: slot IREC now holds record IVAC
         slot_class[vacs[iv]]  = slot_class[survs[ir]]      # TREMOV survivor → vacancy
         slot_class[survs[ir]] = 0
         iv += 1; ir -= 1
     end
     fvs_order = Int[slot_class[p] for p in 1:nc]           # class at each final position p (FVS order)
+    # Slots nc+1:itrn after the TREMOV swaps (before any copy) — the one stale-slot record of COMPRS; what later stale-slot
+    # reads see (TRIPLE's HTGF cap HT(ITFN), ec/fmcfmd.f FMPROB/DBH(14), HT2TD).
+    _cmpr_stale_slots!(t, itrn, nc, vacs, survs, iv - 1)   # slots nc+1:itrn after the TREMOV swaps (before any copy)
     # gather merged records to 1..nc by ascending dst (safe: dst ≥ target), then permute into FVS order.
     order = sortperm(dstc)
     cur_pos = Vector{Int}(undef, nc)
@@ -596,6 +597,23 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     # draws (s22: the two sp33 records). Mirrors core/trees.jl compact! (the thin/TREDEL path).
     @inbounds for i in 1:nc; t.sort_key[i] = Float64(i); end
     t.n = nc
+    rd_truncate_driver!(s, nc)
+    return
+end
+
+# TREDEL's TREMOV (tremov.f:36-162) SWAPS the vacancy and survivor records, so after comprs.f:1007 every slot nc+1:itrn
+# holds the ORIGINAL (unmerged) data of a non-survivor: the slot's own record, or — where a survivor left — the
+# vacancy's record it swapped with. Record that in the per-slot stale shadow (TreeList.stale_*) the way
+# tredel_compact! does; jl's own copies leave survivor data there instead. Must run while every non-survivor still
+# holds its original values (merges wrote only the survivor slots). `nmv` = the TREMOV count.
+function _cmpr_stale_slots!(t::TreeList, itrn::Int, nc::Int, vacs::Vector{Int}, survs::Vector{Int}, nmv::Int)
+    nc >= itrn && return
+    occ = collect(1:itrn)
+    @inbounds for k in 1:nmv
+        iv = vacs[k]; ir = survs[length(survs) - k + 1]
+        occ[iv], occ[ir] = occ[ir], occ[iv]
+    end
+    @inbounds for k in (nc + 1):itrn; _stale_slot!(t, k, occ[k]); end
     return
 end
 

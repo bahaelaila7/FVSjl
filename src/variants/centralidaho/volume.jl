@@ -32,6 +32,7 @@ function compute_volumes_ci!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS refills it from the FW2 PROFILE/MERLEN HT1PRD (fvsvol.f:
     # 337-339 cubic, 484-487 board). R4VOL (MATW) and DVE leave HT1PRD at its input 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
+    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])

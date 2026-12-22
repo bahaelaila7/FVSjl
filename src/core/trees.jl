@@ -139,6 +139,10 @@ mutable struct TreeList
     stale_htg::Vector{Float32}
     # ... and for PCT: so/smhtgf.f:234 CASE(27) reads PCT(I) with I the SPECIES index (slot 27, whatever it holds).
     stale_pct::Vector{Float32}
+    # ... and for HT2TD(·,1/2) (merch_top_bf/cf): ak/estab.f's excess (:2122) and DO 24 (:2220) record blocks never write
+    # HT2TD, so a reused slot reports its old occupant's FVS_TreeList Ht2TDBF/Ht2TDCF until the next VOLS.
+    stale_ht2bf::Vector{Float32}
+    stale_ht2cf::Vector{Float32}
     # Per-SLOT scratch: the UNCAPPED HTGF increment (htgf.f TEMHTG) of central record I, which htgf.f hands to both
     # tripled copies before capping each against its own stale slot height (consumed by triple_records!).
     temhtg::Vector{Float32}
@@ -197,6 +201,8 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # stale_ht
         zeros(Float32, maxtre),                 # stale_htg
         zeros(Float32, maxtre),                 # stale_pct
+        zeros(Float32, maxtre),                 # stale_ht2bf
+        zeros(Float32, maxtre),                 # stale_ht2cf
         fill(-1f0, maxtre),                     # temhtg (−1 = not set by an HTGF cap pass this cycle)
         ones(Int32, maxtre),                    # ffe_grow (fminit.f:972 GROW=1)
         zeros(Float32, 6, maxtre),              # ffe_crownw
@@ -316,6 +322,7 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
+        t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
     end
     return t
 end

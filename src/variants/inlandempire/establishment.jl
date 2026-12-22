@@ -2025,9 +2025,9 @@ end
 # /PLOT/ BA of the DENSE that precedes ESNUTR (gradd.f:192): Σ 0.005454154·D·(D·PROB) over the live treelist in IND1
 # order (dense.f:184-190 WK5 = D*DP, BATREE = 0.005454154*WK5, BAT = BAT + BATREE) — no PI/GROSPC, no REGNBK filter.
 function _estb_dense_ba(s::StandState)::Float32
-    t = s.trees; bat = 0f0
-    @inbounds for i in _ind1_order(s)
-        d = t.dbh[i]; bat += 0.005454154f0 * (d * (d * t.tpa[i]))
+    ord, dbhv, tpav, _, _ = estab_dense_view(s); bat = 0f0
+    @inbounds for i in ord
+        d = dbhv[i]; bat += 0.005454154f0 * (d * (d * tpav[i]))
     end
     return bat
 end
@@ -2079,7 +2079,7 @@ function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Boo
     return prep_sumup
 end
 
-function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
+function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,NamedTuple} = nothing)::Bool
     (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho) ||
         return false
     est = s.estab
@@ -2350,10 +2350,11 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         end
         let _idx = ie_estab_indices(ihab_code, Int(p.user_forest_code)), _opba = zeros(Float32, nptids)
             _pi = p.pi; _gs = p.gross_space
-            @inbounds for i in _ind1_order(s)
-                d = s.trees.dbh[i]; d < 2.999f0 && continue                   # dense.f:212 REGNBK
-                pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue    # BAAA(NNID) of plot group NN
-                _opba[pid] += 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _pi / _gs
+            _ord, _dbhv, _tpav, _plv, _ = estab_dense_view(s)                    # pre-ESCPRS when esnutr.f:391 compressed
+            @inbounds for i in _ord
+                d = _dbhv[i]; d < 2.999f0 && continue                         # dense.f:212 REGNBK
+                pid = _es_nn(Int(_plv[i])); pid == 0 && continue               # BAAA(NNID) of plot group NN
+                _opba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
             end
             est.es_pt_hin = map(1:nptids) do k
                 baa_k = clamp(_opba[k], 1f0, 400f0)
@@ -2667,11 +2668,12 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         # ((BATREE*PI)/GROSPC). The record-order P·c·D²·(PI/GROSPC) form was 1-3 ULP off ⇒ ESTOCK PN ⇒ PROB1 1 ULP
         # (MEASURED FVSem_g16 684750664126144 point 3: BAAA 432083F6, jl 432083F8).
         _pi = s.plot.pi; _gs = s.plot.gross_space
-        @inbounds for i in _ind1_order(s)
-            d = s.trees.dbh[i]
+        _ord, _dbhv, _tpav, _plv, _ = estab_dense_view(s)                   # pre-ESCPRS when esnutr.f:391 compressed
+        @inbounds for i in _ord
+            d = _dbhv[i]
             d < 2.999f0 && continue                                         # REGNBK overstory filter (dense.f:212)
-            pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue     # BAAA(NNID) of plot group NN
-            overstory_pba[pid] += 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _pi / _gs
+            pid = _es_nn(Int(_plv[i])); pid == 0 && continue                # BAAA(NNID) of plot group NN
+            overstory_pba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
         end
         baaa_pn = isempty(overstory_pba) ? baaa : overstory_pba[1]
     end
@@ -2695,12 +2697,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
         over_sp = zeros(Float32, 10)
         over_pt = zeros(Float32, 10, nptids)
         _piv = s.plot.pi; _gsv = s.plot.gross_space
-        @inbounds for i in _ind1_order(s)                                     # dense.f:214 IND1 order, BATREE*PI/GROSPC
-            d = s.trees.dbh[i]
+        _ord, _dbhv, _tpav, _plv, _spv = estab_dense_view(s)                 # pre-ESCPRS when esnutr.f:391 compressed
+        @inbounds for i in _ord                                               # dense.f:214 IND1 order, BATREE*PI/GROSPC
+            d = _dbhv[i]
             d < 2.999f0 && continue                                           # REGNBK overstory filter (dense.f:212)
-            pid = _es_nn(Int(s.trees.plot_id[i])); pid == 0 && continue     # OVER(·,NNID) of plot group NN
-            sp = Int(s.trees.species[i]); (1 <= sp <= 10) || continue         # estab species 1-10 carry OVER
-            b = 0.005454154f0 * (d * (d * s.trees.tpa[i])) * _piv / _gsv
+            pid = _es_nn(Int(_plv[i])); pid == 0 && continue                # OVER(·,NNID) of plot group NN
+            sp = Int(_spv[i]); (1 <= sp <= 10) || continue                    # estab species 1-10 carry OVER
+            b = 0.005454154f0 * (d * (d * _tpav[i])) * _piv / _gsv
             over_pt[sp, pid] += b
             pid == 1 && (over_sp[sp] += b)                                    # point-1 slice (byte-identical fallback)
         end
@@ -2881,69 +2884,147 @@ function ie_autoes_establish!(s::StandState; fint::Float32)::Bool
             end
         end
     end
+    # estab.f:1178-1190 — per regen plot NCOUNT, before that plot's best (DO 33) / excess (DO 228) / PLANT-NATURAL
+    # (DO 35) records are passed: IF(ITRN.GE.MXRR-99) ESGENT(ITRNIN), ESCPRS(MXRR/2), ITRNIN=ITRN+1 (estab_room!).
+    # The checks run at EVERY plot 1..NPTIDS·IDUP (one without records still checks). Plot 1 runs before any booking.
+    # With no PLANT/NATURAL due the booking below is plot-major (emit_plot) and holds every record of the call, so the
+    # later plots are checked here between plots. With PLANT/NATURAL due each plot's naturals must precede that plot's
+    # planted records AND the next plot's check (ITRN then counts both kinds), so the plot-tagged records are handed to
+    # establish!, which books them plot by plot (ie_book_pending!) after its own per-plot room check. Every booking
+    # variant (IE/KT/EM) emits plot-tagged records; the collapsed branch above is unreachable (CI, its only other
+    # caller, returns before the stocked tally), and its untagged records are booked here before any later check.
+    mxrr = _rdescp(s); itrnin = Int(est.itrnin); nplots_r = nptids * idup
+    itrnin = estab_room!(s, itrnin, mxrr, esg, fint)                       # plot NCOUNT=1
+    tagged = !isempty(bplot) && all(>(0), bplot) && issorted(bplot)
+    percheck = isempty(_plant_acts) && tagged
+    pnext = 2
     est.es_aut_first = Int32(t.n + 1); empty!(est.es_aut_plot)
-    for (bi, rec) in enumerate(book)
-        sp = Int(rec[1]); pt = Int(rec[2]); hht = rec[3]; dbh = rec[4]; tpa_sp = rec[5]
-        n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break   # leave room for the dead block (t.n+1…t.n+ndead)
-        t.n = n
-        push!(est.es_aut_plot, bplot[bi])
-        t.species[n]     = Int32(sp)
-        t.dbh[n]         = dbh
-        t.height[n]      = hht
-        t.tpa[n]         = tpa_sp
-        t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1260,1350)
-        t.mort_code[n]   = bbest[bi] ? Int32(1) : Int32(2)   # IMC: best record 1 (estab.f:1206), excess 2 (:1294)
-        t.plot_id[n]     = Int32(1 <= pt <= nptids ? iptids[pt] : pt)   # ITRE=NNID=IPTIDS(NN) (estab.f:1208/1296/1409)
-        # ABIRTH (IE/EM estab.f): AGADSB(N) for a best record, AGEXC(I) for an excess one (the emit path's
-        # cross-indexed values, see ie_autoes_tally), then +GENTIM after ESGENT (esgent_add_gentim!). Read by
-        # Climate-FVS (BIRTHYR=THISYR−ABIRTH → Leites XDF/XPP/XWL; apply_climate_dds! + regent clim_treemult) and the
-        # aspen REGENT SITAGE. A uniform TRAGE (3) over-aged the cohort (FIA 303115495489998 climate: 2064 TCuFt 200
-        # vs live 194); the cross-indexed values make that stand's .sum exact.
-        t.birth_age[n]   = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai) ? babirth[bi] :
-                           _autoes_gentim      # IE/EM: AGADSB(N)/AGEXC(I) (estab.f:1235/:1324); +GENTIM after ESGENT (:1504)
-        t.htimlt[n]      = bwk4[bi]           # per-tree WK4=HTIMLT (advance 0.60 / subsequent 0.20/0.00 / excess STOMLT)
-        # IESTAT (estab.f:1269 best: IDSDAT+20 — mortality immunity for 20 yr after the disturbance date, morts.f
-        # XCHECK; :1348 excess: 0). IDSDAT = this ESTAB call's date of disturbance (esnutr.f sets it before ESTAB).
-        t.iestat[n]      = bbest[bi] ? Int32(est.idsdat) + Int32(20) : Int32(0)
-        t.zrand[n]       = -999f0                        # estab.f:1245/1334 ZRAND(ITRN)=-999.
-        # estab.f:1248-1256/1337-1345: DG=HTG=0, OLDPCT=OLDRN=0, WK1=WK2=0 and MISPUTZ(ITRN,0) — a slot vacated by
-        # TREDEL (a thin) still holds the removed record's WK2 (MortPA), mistletoe rating and serial-correlation
-        # residual. MEASURED FVSem_g16 196378260020004 thinbba @2032: ES records MortPA 0 / MistCD 0 in live, jl
-        # carried 0.22-2.52 MortPA and DMR 3 (which then drove mistletoe growth loss and spread).
-        t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
-        t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
-        t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
-        # Crown: the REGENT(LESTB) open-grown crown (regent.f:178) CR=0.89722−0.0000461·PCCF, clamped [0.20,0.90].
-        _ipccf = Int(t.plot_id[n])                       # IPCCF=ITRE(I)=NNID (regent.f:160,178)
-        pccf = 1 <= _ipccf <= length(s.density.point_ccf) ? s.density.point_ccf[_ipccf] :
-               (isempty(s.density.point_ccf) ? 0f0 : s.density.point_ccf[1])
-        cr = clamp(0.89722f0 - 0.0000461f0 * pccf, 0.20f0, 0.90f0)
-        icr0 = floor(Int32, cr * 100f0 + 0.5f0)
-        t.crown_pct[n]   = icr0
-        t.crown_ratio[n] = 0f0                  # PCT(ITRN)=0.0 (estab.f:1252/1341) — the BAL percentile, NOT the crown;
-                                                # REGENT(LESTB) BAL=BAJ·(100−PCT)·1E-4 (regent.f:442) reads it
-        t.norm_ht[n]     = Int32(0)
-        # estab.f:1226-1228 ITRUNC/DEFECT/ISPECL=0 (and WDLDSTEM :1215): a reused slot — e.g. the lone cycle-0 dead
-        # record's (n=0 ⇒ slot 1) — kept its top-kill, so the ES record reported TruncHt 28 (303115495489998).
-        t.trunc[n]       = Int32(0)
-        t.defect[n]      = Int32(0); t.special[n] = Int32(0)
-        t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
-        t.sort_key[n]    = Float64(n)
-        # Newly-established AUTOES trees carry NO volume in their birth cycle. Zero the volume fields so the
-        # post-ESTAB .sum does not sum a STALE value inherited from this slot's prior occupant (a dead inventory
-        # tree or a previously-removed record — compute_volumes! writes cuft_vol over 1:(n+ndead)). Mirrors the
-        # esuckr.f sprout path's "the slot may hold a previously-deleted record" zeroing; without it an all-dead-
-        # inventory (HISTORY=6) + heavy-AUTOES stand over-reports TCuFt/MCuFt/BdFt (a 0.1" seedling summing tens
-        # of cuft). Correct volume is filled by next cycle's compute_volumes!.
-        t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
-        t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
-        t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # estab.f HT2TD(ITRN,1..2)=0 (a reused slot kept its old top heights)
+    bk = (book = book, bwk4 = bwk4, bplot = bplot, bbest = bbest, babirth = babirth, nptids = nptids, iptids = iptids,
+          gentim = _autoes_gentim)
+    if !isempty(_plant_acts) && tagged
+        est.es_pending = (bk = bk, next = Ref(1))
         created = true
+    else
+        for bi in eachindex(book)
+            if percheck
+                while pnext <= Int(bplot[bi])                                # plots pnext..this record's plot
+                    itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+                end
+            end
+            _ie_book_natural!(s, bk, bi) || break
+            push!(est.es_aut_plot, bplot[bi])
+            created = true
+        end
     end
+    if percheck                                                              # the trailing plots (no records) still check
+        while pnext <= nplots_r
+            itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+        end
+    end
+    est.itrnin = Int32(itrnin)
     created || return false
     push!(est.autoes_years_done, Int32(year))
-    compute_density!(s)
+    est.es_pending === nothing && compute_density!(s)   # deferred naturals: establish! refreshes after booking them
     return true
+end
+
+"""
+    _ie_book_natural!(s, bk, bi) -> Bool
+
+Book IE-family tally record `bi` of `bk` (ie_autoes_establish!'s per-record best/excess table) as the next tree record
+(estab.f:1199-1359 DO 33 / DO 228 record initialisation). false when the list is full.
+"""
+function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
+    t = s.trees; est = s.estab
+    rec = bk.book[bi]
+    sp = Int(rec[1]); pt = Int(rec[2]); hht = rec[3]; dbh = rec[4]; tpa_sp = rec[5]
+    n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && return false   # leave room for the dead block (t.n+1…t.n+ndead)
+    t.n = n
+    t.species[n]     = Int32(sp)
+    t.dbh[n]         = dbh
+    t.height[n]      = hht
+    t.tpa[n]         = tpa_sp
+    t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1260,1350)
+    t.mort_code[n]   = bk.bbest[bi] ? Int32(1) : Int32(2)   # IMC: best record 1 (estab.f:1206), excess 2 (:1294)
+    t.plot_id[n]     = Int32(1 <= pt <= bk.nptids ? bk.iptids[pt] : pt)   # ITRE=NNID=IPTIDS(NN) (estab.f:1208/1296/1409)
+    # ABIRTH (IE/EM estab.f): AGADSB(N) for a best record, AGEXC(I) for an excess one (the emit path's
+    # cross-indexed values, see ie_autoes_tally), then +GENTIM after ESGENT (esgent_add_gentim!). Read by
+    # Climate-FVS (BIRTHYR=THISYR−ABIRTH → Leites XDF/XPP/XWL; apply_climate_dds! + regent clim_treemult) and the
+    # aspen REGENT SITAGE. A uniform TRAGE (3) over-aged the cohort (FIA 303115495489998 climate: 2064 TCuFt 200
+    # vs live 194); the cross-indexed values make that stand's .sum exact.
+    t.birth_age[n]   = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai) ? bk.babirth[bi] :
+                       bk.gentim      # IE/EM: AGADSB(N)/AGEXC(I) (estab.f:1235/:1324); +GENTIM after ESGENT (:1504)
+    t.htimlt[n]      = bk.bwk4[bi]           # per-tree WK4=HTIMLT (advance 0.60 / subsequent 0.20/0.00 / excess STOMLT)
+    # IESTAT (estab.f:1269 best: IDSDAT+20 — mortality immunity for 20 yr after the disturbance date, morts.f
+    # XCHECK; :1348 excess: 0). IDSDAT = this ESTAB call's date of disturbance (esnutr.f sets it before ESTAB).
+    t.iestat[n]      = bk.bbest[bi] ? Int32(est.idsdat) + Int32(20) : Int32(0)
+    t.zrand[n]       = -999f0                        # estab.f:1245/1334 ZRAND(ITRN)=-999.
+    # estab.f:1248-1256/1337-1345: DG=HTG=0, OLDPCT=OLDRN=0, WK1=WK2=0 and MISPUTZ(ITRN,0) — a slot vacated by
+    # TREDEL (a thin) still holds the removed record's WK2 (MortPA), mistletoe rating and serial-correlation
+    # residual. MEASURED FVSem_g16 196378260020004 thinbba @2032: ES records MortPA 0 / MistCD 0 in live, jl
+    # carried 0.22-2.52 MortPA and DMR 3 (which then drove mistletoe growth loss and spread).
+    t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
+    t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
+    t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
+    # Crown: the REGENT(LESTB) open-grown crown (regent.f:178) CR=0.89722−0.0000461·PCCF, clamped [0.20,0.90].
+    _ipccf = Int(t.plot_id[n])                       # IPCCF=ITRE(I)=NNID (regent.f:160,178)
+    pccf = 1 <= _ipccf <= length(s.density.point_ccf) ? s.density.point_ccf[_ipccf] :
+           (isempty(s.density.point_ccf) ? 0f0 : s.density.point_ccf[1])
+    cr = clamp(0.89722f0 - 0.0000461f0 * pccf, 0.20f0, 0.90f0)
+    icr0 = floor(Int32, cr * 100f0 + 0.5f0)
+    t.crown_pct[n]   = icr0
+    t.crown_ratio[n] = 0f0                  # PCT(ITRN)=0.0 (estab.f:1252/1341) — the BAL percentile, NOT the crown;
+                                            # REGENT(LESTB) BAL=BAJ·(100−PCT)·1E-4 (regent.f:442) reads it
+    t.norm_ht[n]     = Int32(0)
+    # estab.f:1226-1228 ITRUNC/DEFECT/ISPECL=0 (and WDLDSTEM :1215): a reused slot — e.g. the lone cycle-0 dead
+    # record's (n=0 ⇒ slot 1) — kept its top-kill, so the ES record reported TruncHt 28 (303115495489998).
+    t.trunc[n]       = Int32(0)
+    t.defect[n]      = Int32(0); t.special[n] = Int32(0)
+    t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+    t.sort_key[n]    = Float64(n)
+    # Newly-established AUTOES trees carry NO volume in their birth cycle. Zero the volume fields so the
+    # post-ESTAB .sum does not sum a STALE value inherited from this slot's prior occupant (a dead inventory
+    # tree or a previously-removed record — compute_volumes! writes cuft_vol over 1:(n+ndead)). Mirrors the
+    # esuckr.f sprout path's "the slot may hold a previously-deleted record" zeroing; without it an all-dead-
+    # inventory (HISTORY=6) + heavy-AUTOES stand over-reports TCuFt/MCuFt/BdFt (a 0.1" seedling summing tens
+    # of cuft). Correct volume is filled by next cycle's compute_volumes!.
+    t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
+    t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
+    # HT2TD: estb/estab.f:1230-1231 zeroes it in the DO 33 best block only; the DO 228 excess block (:1292) leaves the
+    # slot's value — a TREDEL/ESCPRS leftover until the next VOLS (ie/vols.f:86-90 zeroes all MAXTRE).
+    if bk.bbest[bi]
+        t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0
+    else
+        t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
+    end
+    return true
+end
+
+"""
+    ie_book_pending!(s, upto) -> Bool
+
+Book the pending IE-family natural records (est.es_pending) of regen plots ≤ `upto`, in their plot-major order — called
+by establish! at each plot NCOUNT after its room check, before that plot's PLANT/NATURAL records (estab.f:1183-1436).
+Returns whether any record was booked.
+"""
+function ie_book_pending!(s::StandState, upto::Int)::Bool
+    pend = s.estab.es_pending
+    pend === nothing && return false
+    bk = pend.bk; booked = false
+    while pend.next[] <= length(bk.book) && Int(bk.bplot[pend.next[]]) <= upto
+        _ie_book_natural!(s, bk, pend.next[]) || (pend.next[] = length(bk.book) + 1; break)
+        pend.next[] += 1; booked = true
+    end
+    return booked
+end
+
+# Book whatever establish! left pending (an ESTAB call that returned before its plot loop) and clear the hand-off.
+function ie_flush_pending!(s::StandState)
+    s.estab.es_pending === nothing && return
+    booked = ie_book_pending!(s, typemax(Int))
+    s.estab.es_pending = nothing
+    booked && compute_density!(s)                     # as ie_autoes_establish! does after booking its naturals
+    return
 end
 
 # Climate-FVS: IE PLANTS symbols (PLNJSP, blkdat.f:186) for the viability-column lookup.
