@@ -193,6 +193,17 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     if s.variant isa Southern && fire_carries && sch > fs.params.pb_scor
         ovr = ffe_live_fuel_override(s; burnyr_now = Int(year))
         ovr === nothing || (fs.flive = ovr)
+        # The re-run FMCBA(IYR,0) also re-enters sn/fmcba.f:254's `IF (IYR .EQ. IY(1))` dead-fuel load, so a fire in the
+        # first simulation year books the initial load a SECOND time — before FMEFF/FMCONS (fmburn.f:599/604) burn it.
+        # STFUEL is the FUINI(·,FTDEADFU) default with no soft load (sn/fmcba.f:265-268): FUELINIT/FUELSOFT/FUELFOTO and the
+        # DB fuel activities were OPDONE'd by the first call, and OPMERG skips done activities (opmerg.f:17). MEASURED
+        # FVSsn_up 157577477010854 SIMFIRE 1972: every post-fire 1972 dead pool exactly 2× the single-load burn.
+        if Int(year) == Int(s.control.cycle_year[1])
+            deffuel = ffe_dead_fuel_loading(coef, Int(s.plot.forest_type))
+            tba = fs.fmtba; totba = 0f0
+            @inbounds for v in tba; totba += v; end
+            @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, deffuel[isz], 0f0, tba, totba, fs.covtyp); end
+        end
     end
     # pre-fire total live TPA by FVS_Mortality DBH class (LOWDBH bins, 7 non-cumulative classes), both the
     # stand aggregate (the ALL row) and PER-SPECIES (FVS_Mortality emits one row per species + an ALL row).

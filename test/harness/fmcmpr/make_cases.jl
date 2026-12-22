@@ -58,7 +58,9 @@ const CASE_SRC = Dict("escprs/ls" => (ESC_ROOT, "21863944010661", ESC_DB, 5))
 const CASES = Dict(
     "escprs/ls" => ["sprout_fire2" => (String[], [sf(2)]),
                     "sprout_fire2_cmp3" => ([cmp(3, 1500)], [sf(2)])],
-    "sn" => ["cmp2_fire2" => ([cmp(2, 20)], [sf(2)]),
+    "sn" => [# SIMFIRE in the first cycle (no COMPRESS): FMCBA's first-cycle down-wood load + the cycle-1 fire
+             "fire1_only" => (String[], [sf(1)]),
+             "cmp2_fire2" => ([cmp(2, 20)], [sf(2)]),
              # COMCUP order: the records a cycle-2 fire killed outright reach cycle 3 with PROB 0 and are TREDELed at CUTS
              # entry (cuts.f:255-275) before COMCUP's COMPRS (comcup.f:118) classifies the list (IE: 846 → 819 records)
              "fire2_cmp3" => ([cmp(3, 25)], [sf(2)]),

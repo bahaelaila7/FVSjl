@@ -31,6 +31,28 @@ _fmcba_pi_form(v) = v isa Southern || v isa CentralStates || v isa InlandEmpire 
     return p * d * d * 0.0054542f0
 end
 
+# fmcba.f's dead-fuel load for one size class (sn:375-393, and every variant's): split STFUEL(ISZ,J) over the species by
+# their share of the basal area, CWD(1,ISZ,J,DKRCLS(KSP)) += TBA(KSP)/TOTBA·STFUEL(ISZ,J); a treeless stand books it all
+# to the cover type's decay class.
+function _fmcba_dead_add!(s::StandState, isz::Int, sh::Float32, ss::Float32, tba::AbstractVector{Float32},
+                          totba::Float32, covtyp::Integer)
+    fs = s.fire
+    if totba > 0f0
+        @inbounds for ksp in eachindex(tba)
+            tba[ksp] > 0f0 || continue
+            idc = ffe_dkr_cls(s, ksp)               # FUELPOOL-overridable decay-rate class
+            prcl = tba[ksp] / totba
+            fs.cwd[isz, 2, idc] += prcl * sh
+            ss > 0f0 && (fs.cwd[isz, 1, idc] += prcl * ss)
+        end
+    else
+        idc = ffe_dkr_cls(s, covtyp)               # FUELPOOL-overridable decay-rate class
+        fs.cwd[isz, 2, idc] += sh
+        ss > 0f0 && (fs.cwd[isz, 1, idc] += ss)
+    end
+    return nothing
+end
+
 """
     fmcba!(s) -> StandState
 
@@ -341,19 +363,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             ds = (photo !== nothing && isz <= 9) ? photo[2][isz] : 0f0
             sh = (length(ovh) >= isz && ovh[isz] >= 0f0) ? ovh[isz] : dh              # FUELINIT hard
             ss = (length(ovs) >= isz && ovs[isz] >= 0f0) ? ovs[isz] : ds              # FUELSOFT soft
-            if totba > 0f0
-                for ksp in 1:nsp
-                    tba[ksp] > 0f0 || continue
-                    idc = ffe_dkr_cls(s, ksp)               # FUELPOOL-overridable decay-rate class
-                    prcl = tba[ksp] / totba
-                    fs.cwd[isz, 2, idc] += prcl * sh
-                    ss > 0f0 && (fs.cwd[isz, 1, idc] += prcl * ss)
-                end
-            else
-                idc = ffe_dkr_cls(s, covtyp)               # FUELPOOL-overridable decay-rate class
-                fs.cwd[isz, 2, idc] += sh
-                ss > 0f0 && (fs.cwd[isz, 1, idc] += ss)
-            end
+            _fmcba_dead_add!(s, isz, sh, ss, tba, totba, covtyp)
         end
         # BM decay-rate habitat adjustment (bm/fmcba.f:333-368): applied ONCE at the first FFE year, and only
         # when the user has not set the decay rates with FuelDcay/FuelMult (fs.params.dkr still empty). Store
