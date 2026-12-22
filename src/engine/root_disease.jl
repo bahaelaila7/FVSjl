@@ -2835,7 +2835,9 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     gcents = ncents - Int(d.nscen[idi])
     if rd.lonect[idi] != 1 && gcents > 0 && rd.parea[idi] != 0.0f0 && (sarea - rd.parea[idi]) > 1.0f-3
         newden = 0.0f0
-        @inbounds for i in order; newden += d.ffprob[i, 1]; end
+        # rdsprd.f DO 30 I=1,ITRN: RECORD order (not IND1), as RDINSD's sums above — in IND1 order NEWDEN came out
+        # 1 ULP off ⇒ RRSARE 4 ULP (live 0x3EED2264, jl 0x3EED2268; instrumented rdsprd.f, TT ttrb cycle 1) ⇒ RRRATE.
+        @inbounds for i in sort(order); newden += d.ffprob[i, 1]; end
         rrsare = 20.0f0 / (newden + 1.0f-9)                 # RRGEN(idi,2)=20, IRSTYP=0
         if newden > 0.0f0
             rrsdim = sqrt(rrsare) * 208.7f0
