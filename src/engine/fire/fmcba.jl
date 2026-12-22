@@ -34,6 +34,63 @@ end
 # fmcba.f's dead-fuel load for one size class (sn:375-393, and every variant's): split STFUEL(ISZ,J) over the species by
 # their share of the basal area, CWD(1,ISZ,J,DKRCLS(KSP)) += TBA(KSP)/TOTBA·STFUEL(ISZ,J); a treeless stand books it all
 # to the cover type's decay class.
+"""
+    fmcba_stfuel(s, deffuel) -> (hard, soft)
+
+The first-year initial surface-fuel load STFUEL(1:11, 2=hard / 1=soft) of every {v}/fmcba.f (sn/fmcba.f:283-369; the block
+is identical in all 23 builds): STFUEL(·,2) = the forest/cover-type default `deffuel`, STFUEL(·,1) = 0; then
+  * FUELFOTO (act 2548, sn/fmcba.f:290-312): OPFIND/OPGET the LAST not-done photo of this cycle; with PRMS(1),PRMS(2) ≥ 0 the
+    FMPHOTOVAL loads replace STFUEL(I,2) where FOTOVAL(I) ≥ 0 and set STFUEL(I,1) = FOTOVALS(I) for I ≤ 9; OPDONE only when
+    FOTOVAL(1) ≥ 0 (:305);
+  * FUELINIT (act 2521, :318-349): the LAST not-done card's PRMS ≥ 0 replace hard classes (PRMS(1) = the <1" lump split over
+    classes 1-2 when PRMS(8)/PRMS(9) are not both given, :329-340); OPDONE;
+  * FUELSOFT (act 2553, :351-369): the LAST not-done card's PRMS(1:9) ≥ 0 replace soft classes 1-9; OPDONE.
+Only the last card of each kind applies (OPFIND count = J, OPGET(J)); an earlier card stays not-done, so the SN
+fmburn.f:588 FMCBA(IYR,0) re-entry in the first year applies it. Each card is a whole replacement over the defaults, not a
+merge. ISWTCH is always 0 here (jl's SVSTART does not call FMCBA(IY(1),1)).
+"""
+function fmcba_stfuel(s::StandState, deffuel)
+    hard = Float32[Float32(deffuel[i]) for i in 1:11]; soft = zeros(Float32, 11)
+    fa = ffe_find(s, 2548)
+    if !isempty(fa)
+        a = fa[end]; p = a.params
+        if p[1] >= 0f0 && p[2] >= 0f0
+            photo = get(_PHOTO, (Int(p[1]), Int(p[2])), nothing)      # FMPHOTOVAL(NINT(PRMS(1)), NINT(PRMS(2)))
+            fv1 = -1f0
+            if photo !== nothing
+                @inbounds for i in 1:11
+                    photo[1][i] >= 0f0 && (hard[i] = photo[1][i])
+                    i <= 9 && (soft[i] = photo[2][i])
+                end
+                fv1 = photo[1][1]
+            end
+            fv1 >= 0f0 && ffe_done!(s, a)                               # sn/fmcba.f:305
+        end                                                           # else: the "INCORRECT PHOTO REFERENCE" warning only
+    end
+    fa = ffe_find(s, 2521)
+    if !isempty(fa)
+        a = fa[end]; p = a.params                                     # 12 parms, -1 = not given (fmin.f:1069-1097)
+        p[2] >= 0f0 && (hard[3] = p[2]);  p[3] >= 0f0 && (hard[4] = p[3])
+        p[4] >= 0f0 && (hard[5] = p[4]);  p[5] >= 0f0 && (hard[6] = p[5])
+        p[6] >= 0f0 && (hard[10] = p[6]); p[7] >= 0f0 && (hard[11] = p[7])
+        p[8] >= 0f0 && (hard[1] = p[8]);  p[9] >= 0f0 && (hard[2] = p[9])
+        if p[1] >= 0f0                                                # sn/fmcba.f:329-340
+            (p[8] < 0f0 && p[9] < 0f0) && (hard[1] = p[1] * 0.5f0; hard[2] = p[1] * 0.5f0)
+            (p[8] < 0f0 && p[9] >= 0f0) && (hard[1] = max(p[1] - p[9], 0f0))
+            (p[8] >= 0f0 && p[9] < 0f0) && (hard[2] = max(p[1] - p[8], 0f0))
+        end
+        p[10] >= 0f0 && (hard[7] = p[10]); p[11] >= 0f0 && (hard[8] = p[11]); p[12] >= 0f0 && (hard[9] = p[12])
+        ffe_done!(s, a)                                               # sn/fmcba.f:348
+    end
+    fa = ffe_find(s, 2553)
+    if !isempty(fa)
+        a = fa[end]; p = a.params
+        @inbounds for i in 1:9; p[i] >= 0f0 && (soft[i] = p[i]); end  # sn/fmcba.f:354-362
+        ffe_done!(s, a)                                               # sn/fmcba.f:367
+    end
+    return hard, soft
+end
+
 function _fmcba_dead_add!(s::StandState, isz::Int, sh::Float32, ss::Float32, tba::AbstractVector{Float32},
                           totba::Float32, covtyp::Integer)
     fs = s.fire
@@ -341,29 +398,12 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
                   _ak_fm ? ak_dead_fuel_loading(Int(s.plot.forest_type)) :   # ak/fmcba.f:270-324 FUINI(FTDEADFU(IFORTP))
                   s.variant isa SouthCentralOregon ? Float32[so_ini[3]...] :  # FCCS/Ottmar STFUEL (so/fmcba.f)
                   ffe_dead_fuel_loading(coef, Int(s.plot.forest_type))
-        # Seed the STFUEL override from FIA-DB measured fuel loadings (FVS_STANDINIT FUEL_* → dbsstandin.f
-        # FUELINIT, read into plot.ffe_fuel_*) when present AND no explicit FUELINIT/FUELSOFT keyword already set
-        # them (the keyword takes precedence, matching FVS where a later-scheduled FUELINIT overrides the DB one).
-        isempty(fs.params.stfuel_hard) && !isempty(s.plot.ffe_fuel_hard) && (fs.params.stfuel_hard = copy(s.plot.ffe_fuel_hard))
-        isempty(fs.params.stfuel_soft) && !isempty(s.plot.ffe_fuel_soft) && (fs.params.stfuel_soft = copy(s.plot.ffe_fuel_soft))
-        ovh = fs.params.stfuel_hard; ovs = fs.params.stfuel_soft
-        # FUELFOTO (fmcba.f:222-244): the last photo activity of the first cycle replaces STFUEL(I,2) with FOTOVAL(I) where ≥ 0 and STFUEL(I,1)=FOTOVALS(I)
-        # (I ≤ 9); FUELINIT / FUELSOFT then override (fmcba.f:246+). A ref/code pair that is not both valid is a warning and changes nothing.
-        photo = nothing
-        let fa = ffe_find(s, 2548)
-            if !isempty(fa)
-                p = fa[end].params
-                (p[1] >= 0f0 && p[2] >= 0f0) && (photo = get(_PHOTO, (Int(p[1]), Int(p[2])), nothing))
-            end
-        end
+        # STFUEL = the forest-type default, then the FUELFOTO / FUELINIT / FUELSOFT activities (fmcba.f photo + user blocks);
         # CWD(1,ISZ,J,IDC) = CWD + ADD (fmcba.f:597-613): the initial load ADDS to whatever the cut phase already
         # booked this year (FMSCUT crown slash, YARDLOSS downed boles — cuts.f precedes FMMAIN), it does not reset.
+        sth, sts = fmcba_stfuel(s, deffuel)
         @inbounds for isz in 1:11
-            dh = (photo !== nothing && photo[1][isz] >= 0f0) ? photo[1][isz] : deffuel[isz]
-            ds = (photo !== nothing && isz <= 9) ? photo[2][isz] : 0f0
-            sh = (length(ovh) >= isz && ovh[isz] >= 0f0) ? ovh[isz] : dh              # FUELINIT hard
-            ss = (length(ovs) >= isz && ovs[isz] >= 0f0) ? ovs[isz] : ds              # FUELSOFT soft
-            _fmcba_dead_add!(s, isz, sh, ss, tba, totba, covtyp)
+            _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, covtyp)
         end
         # BM decay-rate habitat adjustment (bm/fmcba.f:333-368): applied ONCE at the first FFE year, and only
         # when the user has not set the decay rates with FuelDcay/FuelMult (fs.params.dkr still empty). Store

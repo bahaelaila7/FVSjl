@@ -1,101 +1,117 @@
 # =============================================================================
-# svs.jl — SVS (Stand Visualization System) data path — CHUNK 0
+# svs.jl — SVS (Stand Visualization System), driven by the main engine at FVS's own call sites.
 #
-# Ported from:
-#   base/svkey.f    (SVKEY)    — the SVS keyword flag + _index.svs open
-#   vbase/svstart.f (SVSTART)  — the cycle-0 inventory-picture seam (fvs.f:333)
-#   base/svgtpl.f   (SVGTPL)   — deterministic subplot layout (IPLGEM=0 branch)
-#   base/svestb.f   (SVESTB)   — TPA→objects placement (integer path)
-#   base/svgtpt.f   (SVGTPT)   — random point in a rectangle (IPLGEM<2 branch)
-#   base/svobol.f   (SVOBOL)   + base/svcrol.f (SVCROL) — circle/circle overlap
-#   base/svrann.f   (SVRANN)   — the 2nd Park–Miller stream (divisor 2^31) — in rng.jl
-#   base/cwcalc.f   (CWCALC)   — KT western forest-grown crown width (Crookston R1/R6)
-#   vbase/svout.f   (SVOUT)    — header (:243-258) + live-tree object record (:429-440)
-#
-# SCOPE (chunk 0): cycle-0 inventory picture only; IPLGEM=0 (one 208.71-ft square acre,
-# subplot ids ignored); INTEGER TPA (FRACAD≡0 ⇒ the fractional lottery is skipped, so the
-# ONLY svrann draws are SVGTPT's two-per-object); live green trees (IOBJTP=1). Western
-# #TREEFORM = WEST.TRF. Later chunks add: fractional lottery + overlap retries (1),
-# multi-subplot layout (2), later cycles (3), cut/mortality removal (4), snags/CWD (5).
-#
-# Validated bit-exact vs the live relinked FVSkt on stand S248112 (kt0.key/kt0.tre):
-# _001.svs is byte-identical (see test/integration/test_svs_chunk0.jl).
+# One implementation of every SVS mechanism, on arrays that mirror FVS's COMMONs (SVDATA.F77 objects, SVDEAD.F77 dead
+# list + CWD list, FMSVCM.F77 fire picture). The engine calls the SVS seams where FVS calls them:
+#   fvs.f:343      SVSTART      → svs_start!            (run_keyfile / svs_project!)
+#   grincr.f:287   SVOUT(…,1)   → svs_grincr!           ("Beginning of cycle", ICYC>1, before CUTS)
+#   cuts.f:1755    SVCUTS       → svs_svcuts!           (SVRMOV(…,4) + "Post cutting", before TREDEL)
+#   fmsalv.f:294   SVSALV       → svs_svsalv!           (FFE salvage of SVS snags)
+#   cuts.f:1867    SVOUT(…,2)   → svs_post_salvage!     ("Post salvage" when a salvage cut nothing live)
+#   fmeff.f:579    FMSVTOBJ+SVMORT(1,FIRKIL)+FMSVOUT → svs_fire!   (fire mortality + fire pictures)
+#   gradd.f:164    SVMORT(0,WK2) → svs_svmort!          (mortality → snags, before UPDATE)
+#   gradd.f:235    SVESTB(1)    → svs_svestb!(s, 1)     (objects for this cycle's new records, after ESNUTR)
+#   tredel.f/comprs.f/triple.f SVTDEL/SVCMP1-3/SVTRIP → svs_tdel!/svs_move!/svs_cmpr!/svs_svtrip!
+#   fvs.f:463      SVOUT(…,3)   → svs_end!              ("End of projection")
+# Files: <stem>_index.svs (SVKEY opens it, svkey.f:60) + <stem>_NNN.svs per picture (svout.f:172-212) + the
+# SVGRND ground file <stem>_gGGG_cCCC.grd when IGRID>0 (svgrnd.f).
 # =============================================================================
+
+const _SV_MXSVOB = 15000        # SVDATA.F77:9
+const _SV_MXDEAD = 1000         # SVDEAD.F77:9
+const _SV_MXCWD  = 5000         # SVDEAD.F77:15
+const _SV_NFLPTS = 20           # FMSVCM.F77 NFLPTS (fire-line points)
+const _SV_INtoCM = 2.54f0       # METRIC.F77
+const _SV_INtoM  = 0.0254001f0
+const _SV_FTtoM  = 0.3048f0
+const _SV_ACRtoHA = 0.4046945f0
 
 const _SVS_SIDE_IMPERIAL = 208.7103f0   # sqrt(43560) — square-acre side, feet (svgtpl.f:46)
 const _SVS_DIAI_FACTOR   = 0.04166667f0 # DBH(in) → stem radius(ft): 1/12 × 0.5 (svestb.f:308)
 
-# KT crown-width equation code per KT species sequence number (cwcalc.f KTMAP, ISPC 1..11):
-#   1 WP 2 WL 3 DF 4 GF 5 WH 6 RC 7 LP 8 ES 9 AF 10 PP 11 OT/MH
-const _KT_CWEQN = ("11903","07303","20203","01703","26303","24203",
-                   "10803","09303","01903","12203","26405")
+# --- SVS state: the SVDATA / SVDEAD / FMSVCM commons of one stand -------------------------------------------------
+mutable struct SVSState
+    stem::String                 # KWDFIL (picture/index file stem)
+    stand::String                # NPLT
+    nimage::Int                  # NIMAGE (pictures written so far)
+    iplgem::Int; igrid::Int; irpoles::Int; idplots::Int; imetric::Int; icolidx::Int   # SVKEY settings
+    isvinv::Int                  # ISVINV (subplots)
+    x1r1s::Vector{Float32}; x2r2s::Vector{Float32}; y1a1s::Vector{Float32}; y2a2s::Vector{Float32}   # SVGTPL plots
+    nsvobj::Int                  # NSVOBJ
+    iobjtp::Vector{Int}          # IOBJTP: 0 none, 1 live, 2 snag, 3 cut tree, 4 CWD, 5 salvaged snag; −1/−2/−3 transient
+    is2f::Vector{Int}            # IS2F: tree record (1,3) / dead slot (2,5) / CWD slot (4)
+    xsloc::Vector{Float32}; ysloc::Vector{Float32}
+    iobjtptmp::Vector{Int}; is2ftmp::Vector{Int}       # FMSVCM IOBJTPTMP/IS2FTMP (pre-fire object copy)
+    svmsave::Vector{Float32}; imortcnt::Int            # SVMORT's saved cumulative mortality (svmort.f)
+    ndead::Int; ilyear::Int                            # SVDEAD NDEAD, ILYEAR
+    isnsp::Vector{Int}; istatus::Vector{Int}; iyrcod::Vector{Int}; oidtre::Vector{Int}
+    crndia::Vector{Float32}; crnrto::Vector{Float32}; falldir::Vector{Float32}; odia::Vector{Float32}
+    olen::Vector{Float32}; pbfall::Vector{Float32}; sngdia::Vector{Float32}; snglen::Vector{Float32}
+    sprobs::Matrix{Float32}                            # SPROBS(MXDEAD,3)
+    ncwd::Int
+    cwddia::Vector{Float32}; cwddir::Vector{Float32}; cwdlen::Vector{Float32}; cwdpil::Vector{Float32}
+    cwdwt::Vector{Float32}
+    ssng::Vector{Float32}; dsng::Vector{Float32}; ctcrwn::Vector{Float32}   # cuts.f SSNG/DSNG/CTCRWN of this CUTS
+    nyrs::Int                    # FFE NYRS as SVSNAGE's FMSNGHT reads it (fminit.f:848 1; fmmain.f:262 IFINT)
+    grincr_cycle::Int            # 0-based cycle whose "Beginning of cycle" picture was written
+    # FMSVCM (fire pictures)
+    tcwd::Vector{Float32}; tcwd2::Vector{Float32}      # TCWD (pre-fire) / TCWD2 (post-fire) compressed CWD, 6 classes
+    fmy1::Vector{Float32}; fmy2::Vector{Float32}; offset::Vector{Float32}
+    flameht::Float32; ifmtyp::Int; fwind::Float32; firtype::Int
+    nfmsvpx::Int                 # NFMSVPX (fire pictures; fminit.f:987 default 3)
+    salvtpa::Float32             # SALVTPA of this CUTS's FMSALV (cuts.f:386 → the "Post salvage" test, :2000)
+    files::Vector{String}        # picture paths written (in order)
+    # ITRE/DBH as FVS's ARRAYS hold them in slots ABOVE ITRN (1..MXDEAD). SVESTB/SVRMOV's overlap test indexes
+    # ITRE(IS2F)/DBH(IS2F) with a SNAG slot for IOBJTP=2 objects (svestb.f:326-333, svrmov.f:452-459), so a snag
+    # slot > ITRN reads whatever TREDEL left there (tredel.f:79-107 fills holes from the end and never clears the
+    # vacated top slots); never-used slots are the zero COMMON. Captured at every SVTDEL (svs_tdel!/svs_tdel_slots!).
+    shplot::Vector{Int32}; shdbh::Vector{Float32}
+    # FFE FMPROB as the SVS pictures see it (SVCWD's BA-weighted V2T): PROB at SVSTART (svstart.f:76) / FMSDIT
+    # (grincr.f:230) / FMMAIN (fmmain.f:110, = PROB at SVMORT(0)), minus the fire kill (fmeff.f:547), moved by FMTDEL
+    # (fmtdel.f:38) and split by FMTRIP (triple.f:116/147 — the central record keeps it all, see svs_svtrip!).
+    fmprob::Vector{Float32}
+end
 
-"""
-    kt_crown_width(ispc, D, H, CR, BA, EL) -> Float32
+function SVSState(stem::AbstractString, s::StandState)
+    c = s.control
+    SVSState(String(stem), String(strip(String(s.plot.stand_id))), 0,
+             Int(c.svs_iplgem), Int(c.svs_igrid), Int(c.svs_irpoles), Int(c.svs_idplots), Int(c.svs_imetric),
+             Int(c.svs_icolidx), 0, Float32[], Float32[], Float32[], Float32[],
+             0, zeros(Int, _SV_MXSVOB), zeros(Int, _SV_MXSVOB), zeros(Float32, _SV_MXSVOB), zeros(Float32, _SV_MXSVOB),
+             zeros(Int, _SV_MXSVOB), zeros(Int, _SV_MXSVOB), Float32[], 0,
+             0, 0, zeros(Int, _SV_MXDEAD), zeros(Int, _SV_MXDEAD), zeros(Int, _SV_MXDEAD), zeros(Int, _SV_MXDEAD),
+             zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD),
+             zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD),
+             zeros(Float32, _SV_MXDEAD, 3),
+             0, zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD), zeros(Float32, _SV_MXCWD),
+             zeros(Float32, _SV_MXCWD),
+             Float32[], Float32[], Float32[], 1, 0,
+             zeros(Float32, 6), zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
+             zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
+             zeros(Int32, _SV_MXDEAD), zeros(Float32, _SV_MXDEAD), zeros(Float32, length(s.trees.tpa)))
+end
 
-Forest-grown crown width (ft) for KT species sequence `ispc`, DBH `D`, height `H`, crown
-ratio percent `CR`, stand basal area `BA`, elevation `EL` (100s ft). Mirrors CWIDTH→CWCALC
-(cwcalc.f) for the Kootenai variant: KT is FS region 1 (KODFOR<601) ⇒ the R6 forest factor
-BF=1 and the R6-forest adjustment block is skipped. `CL = CR·H·0.01` is crown length;
-`BAREA = max(BA, 1)`. All arithmetic in Float32 to match the Fortran REAL single precision.
-"""
-function kt_crown_width(ispc::Integer, D::Float32, H::Float32, CR::Float32,
-                        BA::Float32, EL::Float32)::Float32
-    cl    = CR * H * 0.01f0
-    barea = BA <= 1f0 ? 1f0 : BA
-    eq    = _KT_CWEQN[ispc]
-    cw    = 0f0
-    if eq == "11903"           # WP — Crookston (R1)
-        b = D >= 1f0 ? D : 1f0
-        cw = 1.0405f0 * exp(1.2799f0 + 0.11941f0*log(cl) + 0.42745f0*log(b) - 0.07182f0*log(barea))
-        D < 1f0 && (cw *= D / 1f0); cw > 35f0 && (cw = 35f0)
-    elseif eq == "07303"       # WL — Crookston (R1)
-        b = D >= 1f0 ? D : 1f0
-        cw = 1.02478f0 * exp(0.99889f0 + 0.19422f0*log(cl) + 0.59423f0*log(b) -
-                             0.09078f0*log(H) - 0.02341f0*log(barea))
-        D < 1f0 && (cw *= D / 1f0); cw > 40f0 && (cw = 40f0)
-    elseif eq == "20203"       # DF — Crookston (R1)
-        b = D >= 1f0 ? D : 1f0
-        cw = 1.01685f0 * exp(1.48372f0 + 0.27378f0*log(cl) + 0.49646f0*log(b) -
-                             0.18669f0*log(H) - 0.01509f0*log(barea))
-        D < 1f0 && (cw *= D / 1f0); cw > 80f0 && (cw = 80f0)
-    elseif eq == "01703"       # GF — Crookston (R1)
-        b = D >= 1f0 ? D : 1f0
-        cw = 1.0303f0 * exp(1.14079f0 + 0.20904f0*log(cl) + 0.38787f0*log(b))
-        D < 1f0 && (cw *= D / 1f0); cw > 40f0 && (cw = 40f0)
-    elseif eq == "26303"       # WH — Crookston (R1)
-        b = D >= 0.1f0 ? D : 0.1f0
-        cw = 1.02460f0 * exp(1.3522f0 + 0.24844f0*log(cl) + 0.412117f0*log(b) -
-                             0.104357f0*log(H) + 0.03538f0*log(barea))
-        D < 0.1f0 && (cw *= D / 0.1f0); cw > 54f0 && (cw = 54f0)
-    elseif eq == "24203"       # RC — Crookston (R1)
-        b = D >= 1f0 ? D : 1f0
-        cw = 1.03597f0 * exp(1.46111f0 + 0.26289f0*log(cl) + 0.18779f0*log(b))
-        D < 1f0 && (cw *= D / 1f0); cw > 45f0 && (cw = 45f0)
-    elseif eq == "10803"       # LP — Crookston (R1)
-        b = D >= 0.7f0 ? D : 0.7f0
-        cw = 1.03992f0 * exp(1.58777f0 + 0.30812f0*log(cl) + 0.64934f0*log(b) - 0.38964f0*log(H))
-        D < 0.7f0 && (cw *= D / 0.7f0); cw > 40f0 && (cw = 40f0)
-    elseif eq == "09303"       # ES — Crookston (R1)
-        b = D >= 0.1f0 ? D : 0.1f0
-        cw = 1.02687f0 * exp(1.28027f0 + 0.2249f0*log(cl) + 0.47075f0*log(b) - 0.15911f0*log(H))
-        D < 0.1f0 && (cw *= D / 0.1f0); cw > 40f0 && (cw = 40f0)
-    elseif eq == "01903"       # AF — Crookston (R1)
-        b = D >= 0.1f0 ? D : 0.1f0
-        cw = 1.02886f0 * exp(1.01255f0 + 0.30374f0*log(cl) + 0.37093f0*log(b) - 0.13731f0*log(H))
-        D < 0.1f0 && (cw *= D / 0.1f0); cw > 30f0 && (cw = 30f0)
-    elseif eq == "12203"       # PP — Crookston (R1)
-        b = D >= 2f0 ? D : 2f0
-        cw = 1.02687f0 * exp(1.49085f0 + 0.1862f0*log(cl) + 0.68272f0*log(b) - 0.28242f0*log(H))
-        D < 2f0 && (cw *= D / 2f0); cw > 46f0 && (cw = 46f0)
-    elseif eq == "26405"       # OT/MH — Crookston (R6) model 2 (BF=1 for KT region 1)
-        el = EL < 10f0 ? 10f0 : (EL > 79f0 ? 79f0 : EL)
-        b  = D >= 1f0 ? D : 1f0
-        cw = 3.7854f0 * (b^0.54684f0) * (H^(-0.12954f0)) * (cl^0.16151f0) *
-             ((barea + 1f0)^0.03047f0) * (exp(el)^(-0.00561f0))
-        D < 1f0 && (cw *= D / 1f0); cw > 45f0 && (cw = 45f0)
+@inline _svs_on(s::StandState) = s.svs isa SVSState
+
+# __powisf2 (libgcc): gfortran's REAL**INTEGER with a run-time exponent — square-and-multiply in single precision.
+@inline function _svs_powi(x::Float32, m::Integer)::Float32
+    n = unsigned(abs(Int(m)))
+    y = isodd(n) ? x : 1f0
+    while (n >>= 1) != 0
+        x = x * x
+        isodd(n) && (y = y * x)
     end
-    return cw
+    return m < 0 ? 1f0 / y : y
+end
+
+# Fortran IFIX/INT of a REAL: truncation toward zero.
+@inline _ifix(x::Float32) = unsafe_trunc(Int, x)
+
+# SVOUT's 2-character species code (svout.f:414-420 / 447-453).
+function _svs_spcd(s::StandState, sp::Integer)
+    c = String(s.species.code2[sp])
+    (!isempty(c) && c[1] == ' ') && return rpad(string(length(c) > 1 ? c[2] : ' '), 2)   # leading blank → shift left
+    return rpad(first(c, 2), 2)
 end
 
 # --- SVOBOL/SVCROL: two stem circles overlap iff (r1+r2)² > centre-distance² (svcrol.f:15-22) ---
@@ -106,152 +122,1219 @@ end
     return rr * rr > d2
 end
 
-# --- SVGTPT rectangle branch (IPLGEM<2): two svrann draws map to (x,y) in [x1,x2]×[y1,y2] ---
-@inline function _svgtpt_rect(rng::FVSRng, x1::Float32, x2::Float32, y1::Float32, y2::Float32)
-    xr = svrann!(rng)
-    x  = x1 + (x2 - x1) * xr
-    yr = svrann!(rng)
-    y  = y1 + (y2 - y1) * yr
-    return (x, y)
+# --- SVGTPT (svgtpt.f): a random point in subplot `ipt`'s rectangle (IPLGEM<2) or annulus sector (IPLGEM≥2) ---
+function _svgtpt(s::StandState, ipgl::Integer, x1r1::Float32, x2r2::Float32, y1a1::Float32, y2a2::Float32,
+                 imetric::Integer)
+    r = s.rng
+    if ipgl < 2
+        x = svrann!(r); x = x1r1 + ((x2r2 - x1r1) * x)                  # svgtpt.f:39-42
+        y = svrann!(r); y = y1a1 + ((y2a2 - y1a1) * y)
+        return (x, y)
+    end
+    a = svrann!(r); a = y1a1 + ((y2a2 - y1a1) * a)                       # svgtpt.f:44-55
+    rr = svrann!(r); rr = sqrt(x1r1 * x1r1 + rr * (x2r2 * x2r2 - x1r1 * x1r1))
+    c = imetric == 0 ? 117.7522f0 : 56.42f0
+    return (cos(a) * rr + c, sin(a) * rr + c)
 end
+@inline _svgtpt(s::StandState, sv::SVSState, ipt::Integer) =
+    _svgtpt(s, sv.iplgem, sv.x1r1s[ipt], sv.x2r2s[ipt], sv.y1a1s[ipt], sv.y2a2s[ipt], sv.imetric)
 
-# --- SVS object (SVDATA.F77 /SVOBJ/): one visualization stem. IS2F is the tree-record pointer
-#     (remapped by SVTRIP on tripling / SVRMOV on removal); (x,y)=XSLOC/YSLOC persist across cycles.
-#     iobjtp mirrors IOBJTP: 1 = live green tree (is2f→tree record), 2 = standing snag
-#     (is2f→dead-slot IDEAD, displayed as tree#, with `snag` holding the frozen SVSSnag), 0 = removed.
-mutable struct SVSObj
-    species::Int          # ISP at placement (SVOUT prints the record's current ISP: COMPRS can change it)
-    is2f::Int             # IS2F: tree-record index (live) or dead-slot IDEAD (snag); 0 ⇒ removed
-    x::Float32            # XSLOC(ISVOBJ)
-    y::Float32            # YSLOC(ISVOBJ)
-    iobjtp::Int           # IOBJTP: 1 live, 2 standing snag, 0 removed
-    snag::Any             # the frozen SVSSnag when iobjtp==2 (nothing otherwise)
-    SVSObj(species::Integer, is2f::Integer, x::Real, y::Real) =
-        new(Int(species), Int(is2f), Float32(x), Float32(y), 1, nothing)
-end
-
-"""
-    svs_place_objects(s) -> Vector{SVSObj}
-
-SVSTART inventory placement (cycle-0): SVGTPL(IPLGEM=0)+SVESTB(integer)+SVGTPT, advancing the SVS
-random stream (seeded here from the main stream at the SVSTART seam). Returns the persistent SVS
-object list (IOBJTP=1 live green trees) in placement order — the array whose (x,y) survives every
-later cycle while IS2F is remapped by tripling/removal. Chunk assumptions (asserted): IPLGEM=0,
-integer TPA. `s` must be at the inventory state (post `setup_growth!`/`compute_volumes!`, pre-growth).
-"""
-function svs_place_objects(s::StandState)::Vector{SVSObj}
+# --- SVGTPL (svgtpl.f): the subplot layout --------------------------------------------------------------------------
+function _svgtpl!(sv::SVSState, s::StandState)
     t = s.trees
-    @assert Int(s.control.svs_iplgem) == 0 "svs: only IPLGEM=0 supported"
-
-    # --- SVSTART seed: SVS stream starts at the MAIN stream's current s0 (svstart.f:50) ---
-    svs_seed!(s.rng)
-
-    side = _SVS_SIDE_IMPERIAL          # imperial (IMETRIC=0); one square acre per subplot
-
-    objs = SVSObj[]
-    # --- SVESTB (integer path): NTOADD(i) = ifix(PROB(i)); FRACAD≡0 ⇒ no lottery START draw ---
-    for i in 1:t.n
-        prob = t.tpa[i]
-        ntoadd = trunc(Int, prob)                         # IFIX(PROB) with NOBTS=0
-        # integer-TPA guard. A fractional remainder means the lottery path (chunk 1) is needed.
-        @assert abs(prob - ntoadd) < 1f-4 "svs: non-integer TPA on record $i (PROB=$prob) needs the lottery (chunk 1)"
-        diai = t.dbh[i] * _SVS_DIAI_FACTOR                # stem radius (ft)
-        itre = t.plot_id[i]
-        for _ in 1:ntoadd
-            x = 0f0; y = 0f0
-            ncks = 0
-            while true
-                (x, y) = _svgtpt_rect(s.rng, 0f0, side, 0f0, side)
-                # SVOBOL overlap reject vs already-placed live objects on the SAME subplot (svestb.f:323-348).
-                overlap = false
-                for o in objs
-                    t.plot_id[o.is2f] == itre || continue
-                    rj = t.dbh[o.is2f] * _SVS_DIAI_FACTOR
-                    if _svs_circles_overlap(x, y, diai, o.x, o.y, rj)
-                        overlap = true
-                        break
+    sqftac = sv.imetric == 0 ? 43560f0 : 10000f0
+    sqrtfa = sv.imetric == 0 ? 208.7103f0 : 100f0
+    radpi = 3.14159f0
+    isvinv = Int(s.plot.points_inv)                                       # ISVINV = IPTINV (svgtpl.f:56)
+    @inbounds for i in 1:t.n; Int(t.plot_id[i]) > isvinv && (isvinv = Int(t.plot_id[i])); end
+    sv.isvinv = isvinv
+    np = max(isvinv, 1) + 1
+    sv.x1r1s = zeros(Float32, np); sv.x2r2s = zeros(Float32, np); sv.y1a1s = zeros(Float32, np); sv.y2a2s = zeros(Float32, np)
+    x1 = sv.x1r1s; x2 = sv.x2r2s; y1 = sv.y1a1s; y2 = sv.y2a2s
+    if sv.iplgem == 1                                                     # svgtpl.f:66-133 subdivided square
+        for i in 1:isvinv
+            nr = _ifix(sqrt(Float32(isvinv)))
+            if nr * nr == isvinv
+                nc = nr; ncf = 0
+            elseif nr * (nr + 1) < isvinv
+                nc = nr + 1; ncf = isvinv - (nc * nr); ncf = nc - ncf + 1
+            else
+                nc = nr; ncf = isvinv - (nc * nr); ncf = nc - ncf + 1
+            end
+            if ncf == 0 || i <= nr * (ncf - 1)
+                ic = i ÷ nr; mod(i, nr) > 0 && (ic += 1)
+                ir = i - ((ic - 1) * nr)
+            else
+                k = i - (nr * (ncf - 1))
+                ic = k ÷ (nr + 1); mod(k, nr + 1) > 0 && (ic += 1)
+                ir = k - ((ic - 1) * (nr + 1))
+                ic = ic + ncf - 1
+            end
+            if ncf == 0
+                ylen = sqrtfa / Float32(nr); xlen = sqrtfa / Float32(nc)
+                x1[i] = xlen * Float32(ic - 1); x2[i] = x1[i] + xlen
+                y1[i] = ylen * Float32(ir - 1); y2[i] = y1[i] + ylen
+            else
+                ap = sqftac / Float32(isvinv)
+                ylen1 = sqrtfa / Float32(nr); xlen1 = ap / ylen1
+                if ic < ncf
+                    x1[i] = xlen1 * Float32(ic - 1); x2[i] = x1[i] + xlen1
+                    y1[i] = ylen1 * Float32(ir - 1); y2[i] = y1[i] + ylen1
+                else
+                    ylen2 = sqrtfa / Float32(nr + 1); xlen2 = ap / ylen2
+                    x1[i] = (Float32(ncf - 1) * xlen1) + (Float32(ic - ncf) * xlen2); x2[i] = x1[i] + xlen2
+                    y1[i] = ylen2 * Float32(ir - 1); y2[i] = y1[i] + ylen2
+                end
+            end
+        end
+    elseif sv.iplgem == 3                                                 # svgtpl.f:134-235 subdivided circle
+        nplprg = zeros(Int, 105); mplprg = zeros(Int, 105)
+        if isvinv > 4
+            ixn = _ifix(sqrt(Float32(isvinv))); ixn * ixn != isvinv && (ixn += 1)
+            ixn = iseven(ixn) ? ixn + 2 : ixn + 1
+            ixn = ixn ÷ 2
+            mplprg[1] = 1; mplprg[2] = 8; n = isvinv
+            for j in 3:ixn; mplprg[j] = 8 + mplprg[j - 1]; end
+            for j in 1:(ixn - 1); nplprg[j] = j * j; n -= nplprg[j]; end
+            while true                                                    # label 10
+                nplprg[ixn] += 1; n -= 1
+                (n > 0 && nplprg[ixn] < nplprg[ixn - 1] + 8) || break
+            end
+            while true                                                    # label 20
+                for j in 2:ixn
+                    if n > 0 && nplprg[j] < mplprg[j]
+                        nplprg[j] += 1; n -= 1
                     end
                 end
-                if overlap
-                    ncks += 1
-                    ncks > 40 && break                    # give up after 40 tries; place anyway (svestb.f:343)
-                    continue
-                end
-                break
+                n > 0 || break
             end
-            push!(objs, SVSObj(Int(t.species[i]), i, x, y))
+        else
+            ixn = 1; nplprg[1] = isvinv
+        end
+        length(x1) < isvinv + 2 && (resize!(x1, isvinv + 2); resize!(x2, isvinv + 2); resize!(y1, isvinv + 2); resize!(y2, isvinv + 2))
+        x1[1] = 0f0; y1[1] = 0f0; npp = 1
+        app = sqftac / Float32(isvinv)
+        if ixn > 1
+            y2[1] = 2 * radpi; x2[1] = sqrt(app / radpi)
+            x1[2] = x2[1]; y1[2] = 0f0; npp += 1
+            if ixn > 2
+                ippc = 1
+                for i in 2:(ixn - 1)
+                    ippc += nplprg[i]
+                    x2[npp] = sqrt((app * Float32(ippc)) / radpi)
+                    ang = (2 * radpi) / Float32(nplprg[i])
+                    y2[npp] = ang
+                    for _ in 1:(nplprg[i] - 1)
+                        x2[npp + 1] = x2[npp]; x1[npp + 1] = x1[npp]
+                        y2[npp + 1] = y2[npp] + ang; y1[npp + 1] = y2[npp]
+                        npp += 1
+                    end
+                    npp = ippc + 1
+                    x1[npp] = x2[npp - 1]; y1[npp] = 0f0
+                end
+            end
+        end
+        x2[npp] = sv.imetric == 0 ? 117.7522f0 : 56.42f0
+        ang = (2 * radpi) / Float32(nplprg[ixn])
+        y2[npp] = ang
+        for _ in 1:(nplprg[ixn] - 1)
+            x2[npp + 1] = x2[npp]; x1[npp + 1] = x1[npp]
+            y2[npp + 1] = y2[npp] + ang; y1[npp + 1] = y2[npp]
+            npp += 1
+        end
+    elseif sv.iplgem == 0                                                 # svgtpl.f:236-247 one full square per plot
+        for i in 1:isvinv
+            x1[i] = 0f0; y1[i] = 0f0
+            x2[i] = sv.imetric == 0 ? 208.7103f0 : 100f0; y2[i] = x2[i]
+        end
+    else                                                                  # IPLGEM 2: one full circle per plot
+        for i in 1:isvinv
+            x1[i] = 0f0; y1[i] = 0f0
+            x2[i] = sv.imetric == 0 ? 117.7522f0 : 56.42f0
+            y2[i] = 2 * radpi
         end
     end
-    return objs
+    return sv
+end
+
+# Per-record arrays the SVS routines read off the tree list (ARRAYS.F77): live records 1..ITRN, and — at SVSTART only —
+# the inventory dead records FVS keeps at IREC2..MAXTRE (fvs.f:352 purges them right after SVSTART). jl stores the dead
+# block upward after the live records in READ order; FVS fills it downward from MAXTRE, so FVS's IREC2..MAXTRE walk is
+# jl's dead block in REVERSE (intree.f:544 IREC2=IREC2−1 per dead record read).
+@inline _svs_dead_rec(t, k::Integer) = t.n + Int(t.ndead) - k + 1      # FVS dead slot IREC2+k−1 → jl record
+
+# CRWDTH of a record: the stored CWIDTH value (live), or CWIDTH's dead-record loop (cwidth.f:83-104) for an inventory dead.
+@inline _svs_crwdth(s::StandState, i::Integer) =
+    i <= s.trees.n ? stored_crwdth(s, i) :
+    tree_crwdth(s, Int(s.trees.species[i]), s.trees.dbh[i], s.trees.height[i], s.trees.crown_pct[i])
+
+# --- SVOUT format 30 (svout.f:439-440) / 1060 (:690-693) ---------------------------------------------------------------
+#     (A,T16,I5,I3,2I2,F6.1,F6.0,I2,I4,I2,4(F6.1,1X,F4.2),2I2,2F8.2,I2)
+function _svs_write_tree!(io::IO, sp2::AbstractString, rec::Integer, dbh::Float32, ht::Float32,
+                          crad::Float32, xicr::Float32, x::Float32, y::Float32;
+                          itc::Integer = 0, ips::Integer = 1, idir::Integer = 0)
+    print(io, rpad(sp2, 15))                       # A + T16
+    print(io, _svs_i(rec, 5), _svs_i(itc, 3), _svs_i(0, 2), _svs_i(ips, 2))
+    print(io, _svs_f(dbh, 6, 1), _svs_f0(ht, 6))
+    print(io, _svs_i(0, 2), _svs_i(idir, 4), _svs_i(0, 2))
+    for _ in 1:4
+        print(io, _svs_f(crad, 6, 1), " ", _svs_f(xicr, 4, 2))
+    end
+    print(io, _svs_i(1, 2), _svs_i(0, 2), _svs_f(x, 8, 2), _svs_f(y, 8, 2), _svs_i(0, 2), "\n")
+end
+
+# --- minimal Fortran edit-descriptor emitters (fixed width, blank-filled, gfortran rounding) ---
+_svs_i(v::Integer, w::Integer) = lpad(string(v), w)
+_svs_i4(v::Integer) = lpad(string(v), 4, '0')                       # I4.4
+_svs_f(v::Real, w::Integer, d::Integer) = lpad(_fmt_fixed(Float64(v), d), w)
+"Fortran F<w>.0 — nearest (ties to even), printed WITH a trailing decimal point (73.0 → \"   73.\")."
+_svs_f0(v::Real, w::Integer) = lpad(_fmt_fixed(Float64(v), 0) * ".", w)
+
+"""Format `v` with exactly `d` fractional digits the way gfortran's F edit descriptor does: the exact binary value rounded to
+nearest, an exact tie to EVEN (gfortran-16: 0.25 → F6.1 \"0.2\", 72.5 → F6.0 \"72.\") — C printf semantics."""
+const _SVS_FFMT = (Printf.Format("%.0f"), Printf.Format("%.1f"), Printf.Format("%.2f"))
+_fmt_fixed(v::Float64, d::Integer)::String =
+    d <= 2 ? Printf.format(_SVS_FFMT[d + 1], v) : Printf.format(Printf.Format(string("%.", d, "f")), v)
+
+# --- object list helpers ----------------------------------------------------------------------------------------------
+@inline function _svs_newobj!(sv::SVSState, x::Float32, y::Float32, is2f::Integer, iobjtp::Integer)::Bool
+    sv.nsvobj + 1 > _SV_MXSVOB && error("SVS: TOO MANY OBJECTS (MXSVOB=$_SV_MXSVOB, svestb.f:356-362)")
+    sv.nsvobj += 1
+    k = sv.nsvobj
+    sv.xsloc[k] = x; sv.ysloc[k] = y; sv.is2f[k] = Int(is2f); sv.iobjtp[k] = Int(iobjtp)
+    return true
+end
+
+# The SVOBOL stem-overlap test against every object on the same subplot (svestb.f:325-348 / svrmov.f:443-466): true when
+# (x,y) with stem radius `diai` overlaps an existing object of subplot `ipt` (CWD objects skipped).
+# SVOBOL(1, X,Y,DIAI,0., IOBJTP,XSLOC,YSLOC,DIAOBJ,0., XS,YS,KODE) over every non-CWD object with IS2F > 0 on the same
+# subplot (svestb.f:323-348 / svrmov.f:445-468). IOBJTP=1: SVCROL circles. IOBJTP=2 (snag): IS2F is a SNAG slot yet
+# ITRE(IS2F)/DBH(IS2F) are read from the tree arrays, and SVOBOL takes the SVLCOL branch — the INFINITE line through
+# (XSLOC,YSLOC) and (DIAOBJ,0) vs the circle (X,Y,DIAI) (svobol.f; svlcol.f; svdfln.f). Any other IOBJTP leaves KODE
+# untouched (svobol.f has no branch), so the caller's KODE — carried in and returned here — decides; −1 = never set
+# in this SVESTB/SVRMOV call (FVS would read an uninitialised local ⇒ refuse).
+function _svs_overlaps(sv::SVSState, s::StandState, x::Float32, y::Float32, diai::Float32, ipt::Integer,
+                       kode::Int)::Int
+    t = s.trees
+    fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
+    @inbounds for k in 1:sv.nsvobj
+        tp = sv.iobjtp[k]
+        tp == 4 && continue
+        j = sv.is2f[k]
+        j > 0 || continue
+        plt = j <= t.n ? Int(t.plot_id[j]) : Int(sv.shplot[j])
+        plt == ipt || continue
+        diaobj = (j <= t.n ? t.dbh[j] : sv.shdbh[j]) * fac
+        if tp == 1
+            kode = _svs_circles_overlap(x, y, diai, sv.xsloc[k], sv.ysloc[k], diaobj) ? 1 : 0
+        elseif tp == 2
+            kode = _svlcol(x, y, diai, sv.xsloc[k], sv.ysloc[k], diaobj, 0f0)
+        else
+            kode < 0 && error("SVS: SVOBOL on IOBJTP=$tp reads an uninitialised KODE (svestb.f/svrmov.f) — not modelled")
+        end
+        kode == 1 && return 1
+    end
+    return kode
+end
+
+# SVLCOL (svlcol.f) with SVDFLN (svdfln.f): circle (X,Y,R) vs the infinite line through (X1,Y1),(X2,Y2). 1 = overlap.
+function _svlcol(x::Float32, y::Float32, r::Float32, x1::Float32, y1::Float32, x2::Float32, y2::Float32)::Int
+    if abs(y1 - y2) < 1f-6                                   # svdfln.f: horizontal ⇒ A=Y1, B=0, KODE=0
+        return abs(y1 - y) < r ? 1 : 0
+    end
+    abs(x1 - x2) < 1f-6 && return abs(x1 - x) < r ? 1 : 0    # vertical (SVDFLN KODE=1)
+    b1 = (y2 - y1) / (x2 - x1)
+    a1 = y1 - (b1 * x1)
+    abs(b1) <= 1f-6 && return abs(y1 - y) < r ? 1 : 0
+    b = -1.0f0 / b1
+    a = y - (b * x)
+    xs = (a - a1) / (b1 - b)
+    ys = a + (b * xs)
+    return ((x - xs)^2) + ((y - ys)^2) < r * r ? 1 : 0
+end
+
+# The systematic-sampling lottery shared by SVESTB's live and input-dead passes (svestb.f:174-274 / 540-626): per plot,
+# records sorted by DBH descending (RDPSRT .FALSE. on the pre-loaded NTRPLT), cumulative FRACAD in RMVSUM, one SVRANN
+# START per plot whose TOADD = PPP−IPLCNT−NTA is positive. `recs` = FVS record order; I1 > 0 with ITARGN ≠ 0 is the quirk
+# (svestb.f:248-254 / 607-611: a hit on a record that may not take objects advances START and sets X to the RECORD INDEX).
+function _svestb_lottery!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp::Vector{Float32},
+                          iplcnt::Vector{Int}, ntoadd::Vector{Int}, fracad::Vector{Float32}, itotal::Int, tppp::Float32,
+                          i1::Integer, itargn::Vector{Int})
+    t = s.trees
+    rmvsum = zeros(Float32, length(recs))
+    for iplt in 1:sv.isvinv
+        fill!(rmvsum, 0f0)
+        ntr = Int[k for k in eachindex(recs) if Int(t.plot_id[recs[k]]) == iplt]
+        n = length(ntr)
+        n == 0 && continue
+        key = Float32[t.dbh[recs[k]] for k in ntr]                     # RDPSRT(N,DBH,NTRPLT,.FALSE.)
+        ord = collect(Int32, 1:n)
+        _rdpsrt!(key, ord; lseq = false)
+        srt = Int[ntr[Int(ord[k])] for k in 1:n]                         # positions into recs, DBH descending
+        ix = srt[1]; rmvsum[ix] = fracad[ix]
+        for k in 2:n
+            i = srt[k]; rmvsum[i] = fracad[i] + rmvsum[ix]; ix = i
+        end
+        nta = 0; for k in 1:n; nta = ntoadd[srt[k]] + nta; end
+        toadd = ppp[iplt] - Float32(iplcnt[iplt]) - Float32(nta)          # svestb.f:225
+        toadd <= 0f0 && continue
+        itoadd = _ifix(toadd) + 1
+        xint = rmvsum[srt[n]] / toadd
+        x = svrann!(s.rng)                                               # svestb.f:229
+        start = xint * x
+        x = 0f0
+        iadd = 0
+        nta = nta + iplcnt[iplt]
+        for k in 1:n
+            Float32(itotal) >= tppp && return itotal                     # GOTO 30: every plot done
+            Float32(nta) >= ppp[iplt] && break                           # GOTO 20
+            i = srt[k]
+            if start > x && start < rmvsum[i]
+                if i1 > 0 && itargn[i] != 0
+                    x = Float32(i); start = start + xint                 # X = (I): the RECORD index as REAL
+                    continue
+                end
+                start = start + xint
+                ntoadd[i] += 1; itotal += 1; iadd += 1; nta += 1
+                x = rmvsum[i]
+                iadd >= itoadd && break
+            else
+                x = rmvsum[i]
+            end
+        end
+    end
+    return itotal
 end
 
 """
-    svs_svestb1!(objs, s, icyc)
+    svs_svestb!(s, i1)
 
-SVESTB(1) (base/svestb.f, gradd.f:235 — every cycle, after UPDATE's PROB−WK2 and ESNUTR): objects for the records
-established THIS cycle (ITARGN = ICYC − IESCYC = 0, IESCYC from IDTREE = IDCMP1+ICYC·10000+n, svestb.f:126-134; a COMPRS
-record's IDCMP2+year id and an inventory id are never new, ITARGN −1 / ≠ 0). Every other record keeps NTOADD = FRACAD = 0,
-yet each subplot whose PROB total PPP exceeds its live-object count IPLCNT (TOADD = PPP − IPLCNT − NTA > 0,
-svestb.f:224-226) still draws the systematic-sampling START from SVRANN (svestb.f:229) — with every RMVSUM 0 it selects
-nobody, but the draw moves the SVS stream (MEASURED FVSkt_up kt2c_cmp3c1: the post-COMPRESS 1990 cycle draws 0.2479 here,
-between SVRMOV's and the 2000 SVSNAGE fall draw). The input-dead-record branch (IREC2 < MAXTP1, svestb.f:470-720) and the
-placement of new-record objects are not ported (the SVS driver runs no ESTAB): a new record that would get objects errors.
+SVESTB (base/svestb.f): give tree records SVS objects. `i1 = 0` (SVSTART) places every live record's IFIX(PROB) objects
+plus the fractional lottery, then the inventory DEAD records' (IREC2..MAXTRE, PROB·FINTM/FINT) as snags through
+SVSNAD(IY(1),…,0); `i1 = 1` (gradd.f:235, after ESNUTR) places objects only for the records established THIS cycle
+(ITARGN = ICYC − IESCYC = 0 from IDTREE = IDCMP1 + ICYC·10000 + n) — yet every subplot whose PROB total exceeds its live
+objects still draws its lottery START (svestb.f:224-229). Placement: two passes when the list was empty (NN = 2),
+SVGTPT's two draws per object, and the SVOBOL overlap retry (≤ 40) only on pass 1 and only for a new record or a
+non-empty list (svestb.f:323-324).
 """
-function svs_svestb1!(objs::Vector{SVSObj}, s::StandState, icyc::Integer)
-    t = s.trees; n = t.n
-    n == 0 && return nothing
-    nplt = maximum(Int(t.plot_id[i]) for i in 1:n)
-    ppp = zeros(Float32, nplt); iplcnt = zeros(Int, nplt); nobts = zeros(Int, n)
-    @inbounds for i in 1:n; ppp[t.plot_id[i]] = t.tpa[i] + ppp[t.plot_id[i]]; end      # svestb.f:91-98
-    for o in objs                                                                       # svestb.f:104-118
-        (o.iobjtp == 1 && o.is2f > 0) || continue
-        iplcnt[t.plot_id[o.is2f]] += 1; nobts[o.is2f] += 1
+function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.cycle) + 1)
+    sv = s.svs; sv isa SVSState || return nothing
+    t = s.trees; itrn = t.n
+    fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
+    nplt = max(sv.isvinv, itrn == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:itrn))
+    kode = -1                                                            # SVESTB's local KODE, unset at entry
+    if itrn > 0
+        ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
+        nobts = zeros(Int, itrn); ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); itargn = fill(-1, itrn)
+        @inbounds for ii in 1:itrn                                       # svestb.f:91-98
+            i = Int(t.plot_id[ii])
+            ppp[i] = sv.imetric == 0 ? t.tpa[ii] + ppp[i] : (t.tpa[ii] / _SV_ACRtoHA) + ppp[i]
+        end
+        tppp = 0f0; for ii in 1:sv.isvinv; tppp = ppp[ii] + tppp; end
+        @inbounds for k in 1:sv.nsvobj                                   # svestb.f:104-119
+            ii = sv.is2f[k]
+            (ii > 0 && sv.iobjtp[k] == 1) || continue
+            iplcnt[Int(t.plot_id[ii])] += 1
+            nobts[ii] += 1
+        end
+        itotal = 0
+        @inbounds for i in 1:itrn                                        # svestb.f:126-160
+            id = Int(t.tree_id[i])
+            if id < 20000000                                             # IDCMP2
+                iescyc = id - 10000000                                   # IDCMP1
+                iescyc = (iescyc - rem(iescyc, 10000)) ÷ 10000
+                itargn[i] = icyc - iescyc
+            end
+            if i1 == 0 || itargn[i] == 0
+                xm = sv.imetric == 0 ? t.tpa[i] : t.tpa[i] / _SV_ACRtoHA
+                if Float32(nobts[i]) < xm
+                    Float32(nobts[i]) <= xm - 1f0 && (ntoadd[i] = _ifix(xm - Float32(nobts[i])))
+                    fracad[i] = xm - Float32(nobts[i]) - Float32(ntoadd[i])
+                else
+                    fracad[i] = 0f0
+                end
+            end
+            itotal = ntoadd[i] + itotal + nobts[i]
+        end
+        recs = collect(1:itrn)
+        _svestb_lottery!(s, sv, recs, ppp, iplcnt, ntoadd, fracad, itotal, tppp, i1, itargn)
+        nn = sv.nsvobj == 0 ? 2 : 1                                      # svestb.f:291-295
+        for ii in 1:nn, i in 1:itrn                                      # svestb.f:297-372
+            np = ntoadd[i]
+            np > 0 || continue
+            ipt = Int(t.plot_id[i])
+            diai = t.dbh[i] * fac
+            for _ in 1:np
+                ncks = 0
+                x = 0f0; y = 0f0
+                while true
+                    (x, y) = _svgtpt(s, sv, ipt)
+                    sv.nsvobj == 0 && break
+                    (ii == 1 && (itargn[i] != 0 || nn == 1)) || break
+                    kode = _svs_overlaps(sv, s, x, y, diai, ipt, kode)
+                    kode == 1 || break
+                    ncks += 1
+                    ncks > 40 && break
+                end
+                _svs_newobj!(sv, x, y, i, 1)
+                ntoadd[i] -= 1
+            end
+        end
     end
-    @inbounds for i in 1:n                                                              # svestb.f:121-160
-        id = Int(t.tree_id[i])
-        id < 20000000 || continue                                                       # IDCMP2: ITARGN stays −1
-        iescyc = id - 10000000                                                          # IDCMP1
-        iescyc = (iescyc - rem(iescyc, 10000)) ÷ 10000
-        (icyc - iescyc == 0 && nobts[i] < t.tpa[i]) &&
-            error("svs_svestb1!: record $i established in cycle $icyc needs SVESTB object placement (not ported)")
+    if i1 == 0                                                           # svestb.f:468-478
+        sv.ndead = 0; fill!(sv.istatus, 0)
+        sv.ncwd = 0; fill!(sv.cwddia, 0f0)
+        _svestb_dead!(s, sv)
     end
-    for iplt in 1:nplt                                                                  # svestb.f:186-246
-        any(i -> t.plot_id[i] == iplt, 1:n) || continue                                 # N = 0 ⇒ GOTO 20
-        toadd = ppp[iplt] - Float32(iplcnt[iplt]) - 0f0                                 # NTA = 0 (no NTOADD)
+    return nothing
+end
+
+# svestb.f:482-716 — the inventory dead records (IREC2 < MAXTP1 only at SVSTART; fvs.f:352 then purges them). PPP is
+# PROB·(FINTM/FINT) (NOTRE expanded the dead PROB by FINT/FINTM, notre.f:119-124; jl keeps it unexpanded, so expand then
+# undo in single precision). Placement: two passes, no overlap test (NN = 2 ≠ 1), the objects are created with IOBJTP 0
+# and handed to SVSNAD(IY(1),ISNADD,ITOTAL,0) to become snags.
+function _svestb_dead!(s::StandState, sv::SVSState)
+    t = s.trees; nd = Int(t.ndead)
+    nd > 0 || return nothing
+    fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
+    c = s.control
+    fint = c.growth_fint; fintm = c.growth_fintm
+    recs = Int[_svs_dead_rec(t, k) for k in 1:nd]                        # IREC2..MAXTRE
+    nplt = max(sv.isvinv, maximum(Int(t.plot_id[r]) for r in recs))
+    ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
+    ntoadd = zeros(Int, nd); fracad = zeros(Float32, nd); nobts = zeros(Int, nd)
+    pr = Float32[(t.tpa[r] * (fint / fintm)) * (fintm / fint) for r in recs]   # PROB(II)·(FINTM/FINT)
+    for k in 1:nd
+        i = Int(t.plot_id[recs[k]])
+        ppp[i] = sv.imetric == 0 ? pr[k] + ppp[i] : (pr[k] / _SV_ACRtoHA) + ppp[i]
+    end
+    tppp = 0f0; for ii in 1:sv.isvinv; tppp = ppp[ii] + tppp; end
+    itotal = 0
+    for k in 1:nd                                                        # svestb.f:516-535 (I1 = 0)
+        xm = sv.imetric == 0 ? pr[k] : pr[k] / _SV_ACRtoHA
+        if Float32(nobts[k]) < xm
+            Float32(nobts[k]) <= xm - 1f0 && (ntoadd[k] = _ifix(xm - Float32(nobts[k])))
+            fracad[k] = xm - Float32(nobts[k]) - Float32(ntoadd[k])
+        else
+            fracad[k] = 0f0
+        end
+        itotal = ntoadd[k] + itotal + nobts[k]
+    end
+    # the lottery indexes the dead records by their position in IREC2..MAXTRE; t.plot_id/t.dbh are read through recs
+    itotal = _svestb_lottery_dead!(s, sv, recs, ppp, iplcnt, ntoadd, fracad, itotal, tppp)
+    isnadd = Int[]
+    for _ in 1:2, k in 1:nd                                              # svestb.f:630-711 (NN = 2, no overlap test)
+        np = ntoadd[k]
+        np > 0 || continue
+        r = recs[k]
+        ipt = Int(t.plot_id[r])
+        for _ in 1:np
+            (x, y) = _svgtpt(s, sv, ipt)
+            _svs_newobj!(sv, x, y, r, 0)
+            push!(isnadd, sv.nsvobj)
+            ntoadd[k] -= 1
+        end
+    end
+    _svsnad!(s, sv, Int(current_cycle_year(s)), isnadd, itotal, 0; icyc = 0)   # svestb.f:713-714 SVSNAD(IY(1),…)
+    return nothing
+end
+
+# The dead-record lottery (svestb.f:540-626): the same systematic sampling over positions 1..nd of IREC2..MAXTRE.
+function _svestb_lottery_dead!(s::StandState, sv::SVSState, recs::Vector{Int}, ppp, iplcnt, ntoadd, fracad,
+                               itotal::Int, tppp::Float32)
+    t = s.trees; nd = length(recs)
+    rmvsum = zeros(Float32, nd)
+    for iplt in 1:sv.isvinv
+        fill!(rmvsum, 0f0)
+        ntr = Int[k for k in 1:nd if Int(t.plot_id[recs[k]]) == iplt]
+        n = length(ntr)
+        n == 0 && continue
+        key = Float32[t.dbh[recs[k]] for k in ntr]
+        ord = collect(Int32, 1:n)
+        _rdpsrt!(key, ord; lseq = false)
+        srt = Int[ntr[Int(ord[k])] for k in 1:n]
+        ix = srt[1]; rmvsum[ix] = fracad[ix]
+        for k in 2:n; i = srt[k]; rmvsum[i] = fracad[i] + rmvsum[ix]; ix = i; end
+        nta = 0; for k in 1:n; nta = ntoadd[srt[k]] + nta; end
+        toadd = ppp[iplt] - Float32(iplcnt[iplt]) - Float32(nta)          # svestb.f:590
         toadd <= 0f0 && continue
-        svrann!(s.rng)                                                                  # START = XINT·X, XINT = 0
+        itoadd = _ifix(toadd) + 1
+        xint = rmvsum[srt[n]] / toadd
+        x = svrann!(s.rng)                                               # svestb.f:594
+        start = xint * x; x = 0f0; iadd = 0
+        nta = nta + iplcnt[iplt]
+        for k in 1:n
+            Float32(itotal) >= tppp && return itotal                     # GOTO 230
+            Float32(nta) >= ppp[iplt] && break                           # GOTO 220
+            i = srt[k]
+            if start > x && start < rmvsum[i]
+                start = start + xint
+                ntoadd[i] += 1; itotal += 1; iadd += 1; nta += 1
+                x = rmvsum[i]
+                iadd >= itoadd && break
+            else
+                x = rmvsum[i]
+            end
+        end
+    end
+    return itotal
+end
+
+# FMVINIT HTX(KSP,1:4) as FMSNGHT reads it (the FFE's seeded/SNAGBRK table when FFE is on, else the variant's
+# {v}/fmvinit.f defaults — FMVINIT runs in every build, fminit.f, whether or not FMIN is used).
+function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
+    fs = s.fire
+    (fs !== nothing && !isempty(fs.params.snag_htx)) && return get(fs.params.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))
+    tab = _ffe_west_htx(s.variant)
+    tab !== nothing && return tab[sp]
+    s.variant isa EasternMontana && (h = EM_FM_HTX[sp]; return (h, h, h, h))
+    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)
+    s.variant isa Northeast && return (1f0, 1f0, 1f0, 1f0)
+    error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
+end
+
+# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %, CASE DEFAULT otherwise; the
+# R6 FMR6HTLS branch (PN/WC/BM/EC/OP, SO-Oregon) is not ported for SVS. NYRS = the FFE common (svs nyrs).
+function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, htcurr::Float32, ihrd::Integer)::Float32
+    r6_ffe_code(s.variant) === :none ||
+        error("SVS snag aging: FMSNGHT's FMR6HTLS branch ($(nameof(typeof(s.variant)))) is not ported")
+    htx = _svs_htx(s, ksp)
+    i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
+    htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
+    nyrs = sv.nyrs
+    if s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
+        htsnew = htcurr > 0.75f0 * htd ? htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs) : htcurr
+    elseif htcurr > 0.5f0 * htd
+        htsnew = htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs)
+    else
+        htsnew = htcurr * _svs_powi(1f0 - htr2 * htx[i2] * sftmult, nyrs)
+    end
+    htsnew < 1.5f0 && (htsnew = 0f0)                                     # fmsnght.f:164
+    return htsnew
+end
+
+# FMSNGDK (fire/vbase/fmsngdk.f) years-to-soft with DECAYX (SNAGDCAY override when FFE is on); XMOD = SVHABT = 1.
+function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
+    dcx = coef_col(s.coef, :snag_decayx)[ksp]
+    s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
+    return _snag_dktime(s, Int(ksp), d, dcx)
+end
+
+# BURNYR (fmburn.f:470): the year of the last fire that carried with scorch > PBSCOR; −1 before any (fminit.f).
+function _svs_burnyr(s::StandState)::Int
+    fs = s.fire
+    fs === nothing && return -1
+    byr = -1; pbscor = fs.params.pb_scor
+    for br in fs.burn_reports
+        (get(br, :carried, true)::Bool && (br.scorch::Float32) > pbscor) && (byr = max(byr, Int(br.year::Int)))
+    end
+    return byr
+end
+
+# FMSFALL ({v}/fmsfall.f) for one SVS snag-year: (DFALLN, RSOFT, RSMAL). The post-burn RSOFT/RSMAL need FFE's PB*
+# parameters and IYR−BURNYR < PBTIME (fmsfall.f:22-38).
+function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, origden::Float32, denttl::Float32,
+                      burnyr::Integer)
+    denttl <= 0f0 && return (0f0, 0f0, 0f0)
+    coef = s.coef; fs = s.fire
+    fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
+    rsoft = 0f0; rsmal = 0f0
+    if fs !== nothing
+        fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
+        p = fs.params
+        if Float32(iyr - burnyr) < p.pb_time
+            dzero = _FM_NZERO / 50f0
+            p.pb_soft > 0f0 && (rsoft = p.pb_soft < 1f0 ? 1f0 - fexp(flog(1f0 - p.pb_soft) / p.pb_time) :
+                                                          1f0 - fexp(flog(dzero / denttl) / p.pb_time))
+            p.pb_smal > 0f0 && (rsmal = p.pb_smal < 1f0 ? 1f0 - fexp(flog(1f0 - p.pb_smal) / p.pb_time) :
+                                                          1f0 - fexp(flog(dzero / denttl) / p.pb_time))
+        end
+    end
+    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
+    return (dfalln, rsoft, rsmal)
+end
+
+"""
+    _svsnage!(s, sv, iyear, idead) -> (sncrdi, sncrto, snht, sndi)
+
+SVSNAGE (base/svsnage.f) for dead slot `idead`, aged from ILYEAR to `iyear`: display crown (0.90/yr) and ratio
+(:99-118); per year after death the FALL pass (:150-317 — FMSFALL for the cohort SPROBS, the post-burn PBFALL floor,
+one SVRANN fall draw for a standing snag with FALRATE > 0 and a second for the felling angle, the cohort recount); a
+standing snag then loses height (FMSNGHT, NYRS power), ages its status and softens (FMSNGDK) (:322-413); a fallen one
+greys and shrinks 0.1"/yr (0.11 soft) (:450-521). A salvaged snag (negative ISTATUS) ages on |ISTATUS|.
+"""
+function _svsnage!(s::StandState, sv::SVSState, iyear::Integer, idead::Integer; icyc::Integer = Int(s.control.cycle))
+    sv.ndead == 0 && return (0f0, 0f0, 0f0, 0f0)                         # svsnage.f:72
+    sv.istatus[idead] == 0 && return (0f0, 0f0, 0f0, 0f0)                # :80-86
+    itidif = iyear > sv.iyrcod[idead] ? iyear - sv.iyrcod[idead] : 0
+    snht = sv.snglen[idead]; sndi = sv.sngdia[idead]
+    sncrdi = sv.crndia[idead] * _svs_powi(0.90f0, itidif)
+    if icyc == 0
+        sncrto = sv.crnrto[idead]
+    elseif snht > 0.5f0
+        sncrto = (sv.olen[idead] / snht) * (sv.crnrto[idead] * 0.01f0 - 1f0) + 1f0
+        sncrto = sncrto * 100f0
+    else
+        sncrto = 0f0
+    end
+    (sncrto <= 0f0 || sncrdi <= 0f0) && (sncrdi = 0f0; sncrto = 0f0)
+    (iyear <= sv.ilyear || itidif <= 0) && return (sncrdi, sncrto, snht, sndi)   # :127
+    ksp = sv.isnsp[idead]
+    ldown = sv.falldir[idead] != -1f0
+    istmlt = sv.istatus[idead] < 0 ? -1 : 1
+    sv.istatus[idead] *= istmlt
+    if !ldown || sv.sprobs[idead, 3] > 0f0                               # :153-319 fall pass
+        burnyr = _svs_burnyr(s)
+        for icuryr in (sv.ilyear + 1):iyear
+            sv.iyrcod[idead] >= icuryr && continue
+            (sv.falldir[idead] != -1f0 && sv.sprobs[idead, 3] == 0f0) && break
+            denttl = (sv.falldir[idead] != -1f0 && sv.sprobs[idead, 2] == 0f0) ? 1f0 : sv.sprobs[idead, 2]
+            dfalln, rsoft, rsmal = _svs_fmsfall(s, icuryr, ksp, sv.sngdia[idead], sv.sprobs[idead, 1], denttl, burnyr)
+            if (icuryr - burnyr) == 1                                    # :209-222
+                sv.pbfall[idead] = sv.istatus[idead] == 4 ? rsoft : 0f0
+                if s.fire !== nothing && sv.sngdia[idead] < s.fire.params.pb_size
+                    sv.pbfall[idead] = rsmal
+                    sv.istatus[idead] == 4 && (sv.pbfall[idead] = max(rsoft, rsmal))
+                end
+            end
+            fallnum = dfalln
+            if s.fire !== nothing && Float32(icuryr - burnyr) <= s.fire.params.pb_time && sv.iyrcod[idead] <= burnyr
+                fallnum < sv.pbfall[idead] * sv.sprobs[idead, 2] && (fallnum = sv.pbfall[idead] * sv.sprobs[idead, 2])
+            end
+            falrate = sv.sprobs[idead, 2] > 0f0 ? fallnum / sv.sprobs[idead, 2] : 0f0
+            if sv.sprobs[idead, 3] > 0f0                                 # :270-277
+                expfall = fallnum / sv.sprobs[idead, 1]
+                sv.sprobs[idead, 3] = sv.sprobs[idead, 3] > expfall ? sv.sprobs[idead, 3] - expfall : 0f0
+            end
+            if falrate > 0f0 && sv.falldir[idead] == -1f0                # :287-317
+                x = svrann!(s.rng)
+                if x < falrate
+                    x = svrann!(s.rng)
+                    sv.falldir[idead] = Float32(_ifix(360f0 * x + 0.5f0))
+                end
+                if sv.falldir[idead] >= 0f0
+                    xprob = 0f0
+                    for j in 1:sv.ndead
+                        (sv.oidtre[j] == sv.oidtre[idead] && sv.iyrcod[j] == sv.iyrcod[idead] &&
+                         sv.falldir[j] == -1f0) && (xprob += 1f0)
+                    end
+                    for j in 1:sv.ndead
+                        (sv.oidtre[j] == sv.oidtre[idead] && sv.iyrcod[j] == sv.iyrcod[idead]) && (sv.sprobs[j, 2] = xprob)
+                    end
+                end
+            end
+        end
+    end
+    if sv.falldir[idead] == -1f0                                         # :330-413 standing
+        save = rannget(s.rng)                                            # RANNGET/RANNPUT bracket (:331/:405)
+        for icuryr in max(sv.ilyear + 1, sv.iyrcod[idead] + 1):iyear
+            htsnew = _svs_fmsnght(s, sv, ksp, sv.olen[idead], sv.snglen[idead], sv.istatus[idead] == 4 ? 0 : 1)
+            snht = htsnew; sv.snglen[idead] = htsnew
+            st = sv.istatus[idead]
+            if st == 1 || st == 2
+                sv.istatus[idead] = itidif < 2 ? 2 : 3
+            elseif 90 <= st <= 92
+                if itidif < 2
+                elseif itidif < 3; sv.istatus[idead] = 91
+                elseif itidif < 5; sv.istatus[idead] = 92
+                elseif itidif < 6; sv.istatus[idead] = 3
+                else;              sv.istatus[idead] = 4
+                end
+            elseif st == 5
+                itidif >= 2 && (sv.istatus[idead] = 6)
+            end
+            if sv.istatus[idead] != 4                                    # :398-403
+                dktime = _svs_fmsngdk(s, ksp, sv.sngdia[idead])
+                Float32(icuryr - sv.iyrcod[idead]) >= dktime && (sv.istatus[idead] = 4)
+            end
+        end
+        rannput!(s.rng, save)
+        sv.sngdia[idead] = sv.odia[idead]; sndi = sv.odia[idead]          # :411-412
+    end
+    if sv.falldir[idead] >= 0f0                                          # :450-521 fallen
+        if istmlt == 1
+            sv.istatus[idead] <= 2 && (sv.istatus[idead] = 3)
+            sv.istatus[idead] == 90 && (sv.istatus[idead] = 91)
+        end
+        (sv.istatus[idead] == 1 || sv.istatus[idead] == 2) && (sv.istatus[idead] = itidif < 2 ? 2 : 3)
+        if sv.istatus[idead] == 5 && itidif >= 2
+            sv.istatus[idead] = 6
+        elseif 90 <= sv.istatus[idead] <= 92
+            if itidif < 2
+            elseif itidif < 3; sv.istatus[idead] = 91
+            elseif itidif < 5; sv.istatus[idead] = 92
+            elseif itidif < 6; sv.istatus[idead] = 3
+            else;              sv.istatus[idead] = 4
+            end
+        end
+        rate = sv.istatus[idead] == 4 ? 0.11f0 : 0.1f0
+        sndi = sv.odia[idead] - rate * Float32(itidif)
+        sndi < 0f0 && (sndi = 0f0)
+        sv.sngdia[idead] = sndi
+        snht = sv.olen[idead] * sndi / sv.odia[idead]
+        snht > sv.snglen[idead] && (snht = sv.snglen[idead])
+        sv.snglen[idead] = snht
+    end
+    sv.istatus[idead] *= istmlt
+    return (sncrdi, sncrto, snht, sndi)
+end
+
+"""
+    _svsnad!(s, sv, iyear, isnadd, nsngs, iswtch; icyc)
+
+SVSNAD (base/svsnad.f): turn the objects listed in `isnadd` (IOBJTP 0 / −1 standing yard-loss / −2 downed / −3
+crown-only) into snags in the dead list. ENOUGH-ROOM branch (:151-301): the first ISTATUS = 0 slots take the objects from
+the END of ISNADD backward; dims from the record (DBH, HT, ICR, CRWDTH, IDTREE); FALLDIR −1 unless −2/−3 (an SVRANN
+felling angle); ISTATUS 5 (fire, ISWTCH 1), 90 (WWPB, 3), else 2 for −1 and 1 otherwise; IYRCOD = IYEAR at ICYC 0 or
+for fire/cuts, else IY(ICYC+1)−1; an inventory dead record (ICYC 0) backdates by IMC (7: MAX(IFIX(FINTM·.7),1), status 3;
+9: IFIX(FINTM+2), status 4) and grows OLEN/CRNDIA back by HRATE/YHFHT (:227-272). Then compaction (not for fire), and the
+SPROBS cohort counts (:762-796). The NOT-ENOUGH-ROOM branch (NDEAD+NSNGS > MXDEAD, :303-704) reads FVS's stale local
+IBACK and an IS2F it has already overwritten — it is not ported (errors).
+"""
+# ICYC = 0 inventory-dead backdating of slot IDEAD (svsnad.f:227-273 / :427-470 / :640-700): IMC 7 ⇒ recent (died
+# MAX(IFIX(FINTM·.7),1) yr back, ISTATUS 3), IMC 9 ⇒ older (IFIX(FINTM+2) yr, ISTATUS 4); OLEN/CRNDIA un-decayed.
+function _svsnad_backdate!(sv::SVSState, idead::Int, imc::Int, iyear::Integer, fintm::Float32)
+    if imc == 7
+        sv.iyrcod[idead] -= max(_ifix(fintm * 0.7f0), 1); sv.istatus[idead] = 3
+    elseif imc == 9
+        sv.iyrcod[idead] -= _ifix(fintm + 2f0); sv.istatus[idead] = 4
+    end
+    xhmod = 1f0                                                  # SVHABT
+    sp = sv.isnsp[idead]
+    hrate = sp <= 3 ? 0.9f0 : sp <= 9 ? 1.1f0 : 1.0f0              # svinit.f HRATE/YHFHTH/YHFHTS
+    if sv.istatus[idead] == 4
+        hrate2 = 2f0; y = sp <= 3 ? 33f0 : sp <= 9 ? 27f0 : 30f0
+    else
+        hrate2 = 1f0; y = sp <= 3 ? 16f0 : sp <= 9 ? 13f0 : 14f0
+    end
+    itidif = iyear - sv.iyrcod[idead]
+    sv.snglen[idead] = sv.olen[idead]
+    if itidif > 0
+        factor = (1f0 - 0.0228f0 * xhmod * hrate * hrate2)
+        if _svs_powi(factor, itidif) > 0.5f0
+            sv.olen[idead] = sv.olen[idead] / _svs_powi(factor, itidif)
+        else
+            sv.olen[idead] = sv.olen[idead] / (0.5f0 * fpow(factor, max(0f0, Float32(itidif) - y)))
+        end
+    end
+    sv.crndia[idead] = sv.crndia[idead] / _svs_powi(0.90f0, itidif)
+    return nothing
+end
+
+# One new snag slot IDEAD from object K = ISNADD(NSNGS−ISNAG) (svsnad.f:160-299 enough room; identical first-fill
+# loop of the not-enough-room branch, :330-470). R = IS2F(K) is the dying tree record.
+function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::Integer, iswtch::Integer,
+                       iyoftd::Int, icyc::Integer, fintm::Float32)
+    t = s.trees
+    r = sv.is2f[k]
+    sv.isnsp[idead] = Int(t.species[r])
+    if sv.iobjtp[k] == -3                                            # :163-188 crown-only fallen piece
+        sv.istatus[idead] = 1
+        x = svrann!(s.rng)
+        sv.falldir[idead] = Float32(_ifix(360f0 * x + 0.5f0))
+        sv.crnrto[idead] = 99f0
+        sv.olen[idead] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+        sv.snglen[idead] = sv.olen[idead]
+        chpos = t.height[r] - sv.olen[idead]
+        sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[idead] * 0.0174532778f0)
+        sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[idead] * 0.0174532778f0)
+        sv.odia[idead] = t.dbh[r] * sv.olen[idead] / t.height[r]
+        sv.sngdia[idead] = sv.odia[idead]
+        sv.crndia[idead] = _svs_crwdth(s, r)
+        sv.oidtre[idead] = Int(t.tree_id[r])
+    else                                                             # :189-220
+        sv.olen[idead] = t.height[r]; sv.snglen[idead] = sv.olen[idead]
+        sv.odia[idead] = t.dbh[r]; sv.sngdia[idead] = sv.odia[idead]
+        sv.crnrto[idead] = Float32(t.crown_pct[r])
+        sv.crndia[idead] = _svs_crwdth(s, r)
+        sv.oidtre[idead] = Int(t.tree_id[r])
+        if sv.iobjtp[k] == -2
+            x = svrann!(s.rng)
+            sv.falldir[idead] = Float32(_ifix(360f0 * x + 0.5f0))
+        else
+            sv.falldir[idead] = -1f0
+        end
+        sv.istatus[idead] = iswtch == 1 ? 5 : iswtch == 3 ? 90 : (sv.iobjtp[k] == -1 ? 2 : 1)
+    end
+    sv.iyrcod[idead] = iyoftd
+    icyc == 0 && _svsnad_backdate!(sv, idead, Int(t.mort_code[r]), iyear, fintm)   # :227-273
+    sv.is2f[k] = idead
+    sv.iobjtp[k] = 2
+    sv.ndead += 1
+end
+
+# SVSNAD's not-enough-room branch (svsnad.f:302-704): ISNADD sorted ASCENDING by ADDSCO = DBH²·HT (RDPSRT .FALSE. +
+# in-place reversal), the largest go into the open slots (first-fill loop :330-470), every occupied slot is aged by
+# SVSNAGE (ILYEAR := IYEAR) and listed in INDEX ascending by SNASCO = SNDI²·SNHT, then each remaining add (largest
+# first) replaces the smallest snag it out-scores — taking the slot over and zeroing the replaced snag's object via
+# IBACK (:524-528, :629-631). INDEX/IBACK/SNASCO are svsnad.f stack locals: the port refuses wherever FVS would read
+# an entry this call never set (INDEX past IX, IBACK of a slot without a snag object, ISNADD(0) at ICYC = 0).
+function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Vector{Int}, nsngs::Integer,
+                         iswtch::Integer, iyoftd::Int, icyc::Integer, fintm::Float32)
+    t = s.trees
+    key = Vector{Float32}(undef, nsngs)
+    @inbounds for i in 1:nsngs                                           # :144-147 ADDSCO
+        r = sv.is2f[isnadd[i]]
+        key[i] = t.dbh[r] * t.dbh[r] * t.height[r]
+    end
+    ord = collect(Int32, 1:nsngs)
+    _rdpsrt!(key, ord; lseq = false)                                     # :321 RDPSRT(NSNGS,ADDSCO,ISNADD,.FALSE.)
+    srt = isnadd[ord]; sco = key[ord]
+    reverse!(srt); reverse!(sco)                                         # :322-331 ascending
+    copyto!(isnadd, 1, srt, 1, nsngs)                                    # sco[j] = ADDSCO(ISNADD(j))
+    isnag = 0
+    if _SV_MXDEAD > sv.ndead                                             # :333-470 largest into the open slots
+        for idead in 1:_SV_MXDEAD
+            (sv.istatus[idead] == 0 && nsngs > isnag) || continue
+            _svsnad_fill!(s, sv, idead, isnadd[nsngs - isnag], iyear, iswtch, iyoftd, icyc, fintm)
+            isnag += 1
+        end
+    end
+    index = zeros(Int, _SV_MXDEAD); snasco = zeros(Float32, _SV_MXDEAD)
+    ix = 0
+    for idead in 1:_SV_MXDEAD                                            # :477-490
+        sv.istatus[idead] > 0 || continue
+        (_, _, snht, sndi) = _svsnage!(s, sv, iyear, idead; icyc = icyc)
+        ix += 1
+        index[ix] = idead
+        snasco[idead] = sndi * sndi * snht
+    end
+    sv.ilyear = Int(iyear)                                               # :492
+    nd = sv.ndead
+    nd <= ix || error("SVS: SVSNAD sorts INDEX(1..NDEAD=$nd) past the $ix slots it set (svsnad.f:503) — uninitialised local")
+    key2 = Float32[snasco[index[i]] for i in 1:nd]
+    ord2 = collect(Int32, 1:nd)
+    _rdpsrt!(key2, ord2; lseq = false)                                   # :503 RDPSRT(NDEAD,SNASCO,INDEX,.FALSE.)
+    idx = index[ord2]; reverse!(idx)                                     # :504-513 ascending
+    copyto!(index, 1, idx, 1, nd)
+    iback = fill(-1, _SV_MXDEAD)                                         # −1 = never set this call
+    @inbounds for k in 1:sv.nsvobj                                       # :524-528
+        sv.iobjtp[k] == 2 && (iback[sv.is2f[k]] = k)
+    end
+    for idead in 1:_SV_MXDEAD                                            # :530-700
+        nsngs > isnag || continue
+        idead <= ix || error("SVS: SVSNAD reads INDEX($idead) past the $ix entries set (svsnad.f:531) — uninitialised local")
+        j = index[idead]
+        j != 0 || continue
+        k = isnadd[nsngs - isnag]
+        sco[nsngs - isnag] > snasco[j] || continue                       # :532
+        r = sv.is2f[k]
+        sv.isnsp[j] = Int(t.species[r])
+        if sv.iobjtp[k] == -3                                            # :547-584
+            sv.istatus[j] == 0 && (sv.ndead += 1)
+            sv.istatus[j] = 1
+            x = svrann!(s.rng)
+            sv.falldir[j] = Float32(_ifix(360f0 * x + 0.5f0))
+            sv.crnrto[j] = 99f0
+            sv.olen[j] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+            sv.snglen[j] = sv.olen[j]
+            chpos = t.height[r] - sv.olen[j]
+            sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[j] * 0.0174532778f0)
+            sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[j] * 0.0174532778f0)
+            sv.odia[j] = t.dbh[r] * sv.olen[j] / t.height[r]
+            sv.sngdia[j] = sv.odia[j]
+            sv.crndia[j] = _svs_crwdth(s, r)
+            sv.oidtre[j] = Int(t.tree_id[r])
+        else                                                             # :586-624 (no fire/WWPB ISTATUS here)
+            sv.olen[j] = t.height[r]; sv.snglen[j] = sv.olen[j]
+            sv.odia[j] = t.dbh[r]; sv.sngdia[j] = sv.odia[j]
+            sv.crnrto[j] = Float32(t.crown_pct[r])
+            sv.crndia[j] = _svs_crwdth(s, r)
+            sv.oidtre[j] = Int(t.tree_id[r])
+            if sv.iobjtp[k] == -2
+                x = svrann!(s.rng)
+                sv.falldir[j] = Float32(_ifix(360f0 * x + 0.5f0))
+            else
+                sv.falldir[j] = -1f0
+            end
+            sv.istatus[j] == 0 && (sv.ndead += 1)
+            sv.istatus[j] = sv.iobjtp[k] == -1 ? 2 : 1
+        end
+        sv.is2f[k] = j                                                   # :626-633
+        sv.iobjtp[k] = 2
+        ib = iback[j]
+        ib == -1 && error("SVS: SVSNAD reads IBACK($j) of a snag slot with no snag object (svsnad.f:629) — uninitialised local")
+        1 <= ib <= _SV_MXSVOB && (sv.iobjtp[ib] = 0)
+        isnag += 1
+        sv.iyrcod[j] = iyoftd
+        if icyc == 0                                                     # :637-700 — IMC of the NEXT add's record
+            nsngs > isnag || error("SVS: SVSNAD reads ISNADD(0) at ICYC=0 (svsnad.f:638) — out of bounds")
+            _svsnad_backdate!(sv, j, Int(t.mort_code[sv.is2f[isnadd[nsngs - isnag]]]), iyear, fintm)
+        end
+    end
+    return nothing
+end
+
+function _svsnad!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Vector{Int}, nsngs::Integer, iswtch::Integer;
+                  icyc::Integer = Int(s.control.cycle) + 1)
+    t = s.trees; c = s.control
+    itcyc = icyc == 0 ? 1 : icyc
+    (icyc == 0 && iswtch == 0) && (sv.ilyear = iyear)                    # :88
+    iyoftd = (icyc == 0 || iswtch == 1 || iswtch == 4) ? Int(iyear) : cycle_year_at(c, itcyc) - 1   # IY(ITCYC+1)−1 (:107-111)
+    nsngs == 0 && return nothing
+    fintm = c.growth_fintm
+    if _SV_MXDEAD - sv.ndead >= nsngs                                    # :152 enough room: fill the open slots in order
+        isnag = 0
+        for idead in 1:_SV_MXDEAD
+            (sv.istatus[idead] == 0 && nsngs > isnag) || continue
+            _svsnad_fill!(s, sv, idead, isnadd[nsngs - isnag], iyear, iswtch, iyoftd, icyc, fintm)
+            isnag += 1
+        end
+    else
+        _svsnad_noroom!(s, sv, iyear, isnadd, nsngs, iswtch, iyoftd, icyc, fintm)
+    end
+    iswtch != 1 && _svs_compact_objs!(sv; drop3 = false)                 # :725-755
+    if icyc == 0                                                         # :762-786 SPROBS(·,1)/(·,3) of the new cohorts
+        for idead in 1:sv.ndead
+            sv.iyrcod[idead] <= iyear || continue
+            xprob = 0f0
+            for j in 1:sv.ndead; (sv.oidtre[j] == sv.oidtre[idead] && sv.iyrcod[j] == sv.iyrcod[idead]) && (xprob += 1f0); end
+            sv.sprobs[idead, 1] = xprob; sv.sprobs[idead, 3] = 1f0
+        end
+    else
+        for idead in 1:sv.ndead
+            sv.iyrcod[idead] >= iyear || continue
+            xprob = 0f0
+            for j in 1:sv.ndead; (sv.oidtre[j] == sv.oidtre[idead] && sv.iyrcod[j] == sv.iyrcod[idead]) && (xprob += 1f0); end
+            sv.sprobs[idead, 1] = xprob; sv.sprobs[idead, 3] = 1f0
+        end
+    end
+    for idead in 1:sv.ndead                                              # :788-796 SPROBS(·,2) standing count
+        xprob = 0f0
+        for j in 1:sv.ndead
+            (sv.oidtre[j] == sv.oidtre[idead] && sv.iyrcod[j] == sv.iyrcod[idead] && sv.falldir[j] == -1f0) && (xprob += 1f0)
+        end
+        sv.sprobs[idead, 2] = xprob
+    end
+    return nothing
+end
+
+# Object-list compaction (svsnad.f:725-740 / svout.f:704-720 with `drop3`): drop IOBJTP ≤ 0 or IS2F = 0 objects (and
+# SVOUT also 3/5), shifting the kept ones down in order. SVOUT zeroes the moved-from IOBJTP; SVSNAD does not (its stale
+# tail entries stay above NSVOBJ, where SVCWD's MXSVOB scans can still see a CWD 4).
+function _svs_compact_objs!(sv::SVSState; drop3::Bool)
+    iput = 0
+    @inbounds for k in 1:sv.nsvobj
+        tp = sv.iobjtp[k]
+        if tp <= 0 || sv.is2f[k] == 0 || (drop3 && (tp == 3 || tp == 5))
+            iput == 0 && (iput = k)
+        elseif iput > 0 && iput < k
+            sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+            sv.iobjtp[iput] = sv.iobjtp[k]
+            drop3 && (sv.iobjtp[k] = 0)
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.nsvobj = iput - 1)
+    return sv
+end
+
+"""
+    _svrmov!(s, sv, prob, remove, iswtch, icuryear)
+
+SVRMOV (base/svrmov.f): match the object list to the post-event PROB. Per record NOBTS live objects vs NTOADD =
+IFIX(PROB − RMV) (RMV = 0 for cuts, ISWTCH 4), the fractional remainders allotted by a per-plot lottery (one SVRANN per
+plot, records by SCORE = ISP·1000+DBH descending); NTORMV = NOBTS − NTOADD, deficits reassigned from a same-species
+neighbour within 25 % DBH (:337-412) — for cuts an unmatched deficit gets NEW objects (:421-483); one SVRANN SCORE per
+record still to lose objects (:491-498); then in object order a cut (4) splits CTCRWN−DSNG (cut, 3) / CTCRWN (downed
+snag, −2) / SSNG+CTCRWN (standing snag, −1) / else cut, SCORE+1 per object (:512-534), any other event marks IOBJTP 0
+(:536-539); the marked objects go to SVSNAD. `prob`/`remove` are per record (length ITRN).
+"""
+function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Vector{Float32}, iswtch::Integer,
+                  icuryear::Integer)
+    t = s.trees; itrn = t.n
+    fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
+    kode = -1                                                            # SVRMOV's local KODE, unset at entry
+    nplt = max(sv.isvinv, itrn == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:itrn))
+    wpp = zeros(Float32, nplt + 1); ppp = zeros(Float32, nplt + 1)
+    score = zeros(Float32, itrn)
+    @inbounds for ii in 1:itrn                                           # :106-116
+        score[ii] = Float32(t.species[ii]) * 1000f0 + t.dbh[ii]
+        i = Int(t.plot_id[ii])
+        if sv.imetric == 0
+            wpp[i] = remove[ii] + wpp[i]; ppp[i] = prob[ii] + ppp[i]
+        else
+            wpp[i] = (remove[ii] / _SV_ACRtoHA) + wpp[i]; ppp[i] = (prob[ii] / _SV_ACRtoHA) + ppp[i]
+        end
+    end
+    ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); nobts = zeros(Int, itrn)
+    @inbounds for k in 1:sv.nsvobj                                       # :138-147
+        (sv.iobjtp[k] == 1 && sv.is2f[k] > 0) && (nobts[sv.is2f[k]] += 1)
+    end
+    @inbounds for i in 1:itrn                                            # :151-183
+        rmv = iswtch == 4 ? 0f0 : remove[i]
+        xm = sv.imetric == 0 ? prob[i] - rmv : (prob[i] - rmv) / _SV_ACRtoHA
+        if xm >= 0f0
+            xm + 1f0 > 0f0 && (ntoadd[i] = _ifix(xm))
+            fracad[i] = xm - Float32(ntoadd[i])
+            fracad[i] < 0.00001f0 && (fracad[i] = 0f0)
+        else
+            fracad[i] = 0f0
+        end
+    end
+    rmvsum = zeros(Float32, itrn)
+    for iplt in 1:sv.isvinv                                              # :198-294
+        fill!(rmvsum, 0f0)
+        ntr = Int[i for i in 1:itrn if Int(t.plot_id[i]) == iplt]
+        n = length(ntr)
+        n == 0 && continue
+        key = Float32[score[i] for i in ntr]                             # RDPSRT(N,SCORE,NTRPLT,.FALSE.)
+        ord = collect(Int32, 1:n)
+        _rdpsrt!(key, ord; lseq = false)
+        srt = Int[ntr[Int(ord[k])] for k in 1:n]
+        i1 = srt[1]; rmvsum[i1] = fracad[i1]
+        for k in 2:n; i = srt[k]; rmvsum[i] = fracad[i] + rmvsum[i1]; i1 = i; end
+        rmvsum[srt[n]] == 0f0 && continue                                # :244
+        nta = 0; for k in 1:n; nta = ntoadd[srt[k]] + nta; end
+        wrmv = iswtch == 4 ? 0f0 : wpp[iplt]
+        toadd = ppp[iplt] - wrmv - Float32(nta)                          # :260
+        toadd < 0.001f0 && continue
+        itoadd = _ifix(toadd + 0.5f0)
+        xint = rmvsum[srt[n]] / toadd
+        x = svrann!(s.rng)                                               # :266
+        start = xint * x; x = 0f0; iadd = 0
+        for k in 1:n                                                     # :276-292
+            i = srt[k]
+            if start > x && start < rmvsum[i]
+                start = start + xint
+                ntoadd[i] += 1; iadd += 1
+                x = rmvsum[i]
+                iadd >= itoadd && break
+            else
+                x = rmvsum[i]
+            end
+        end
+    end
+    ntormv = Int[nobts[i] - ntoadd[i] for i in 1:itrn]                   # :298-300
+    nt2 = collect(Int32, 1:itrn)
+    itrn > 0 && _rdpsrt!(copy(score), nt2; lseq = true)                  # RDPSRT(ITRN,SCORE,NTRPLT,.TRUE.)
+    for kk in 1:itrn                                                     # :339-486
+        i = Int(nt2[kk])
+        ntormv[i] < 0 || continue
+        idel = -1; ibot = 0; itop = 0
+        matched = false
+        while true
+            (itop + ibot == 2) && break                                  # :350 → 50
+            if idel < 0
+                idel = -idel
+                (idel + kk > itrn) && (itop = 1)
+                itop == 1 && continue
+            else
+                idel = -(idel + 1)
+                (idel + kk < 1) && (ibot = 1)
+                ibot == 1 && continue
+            end
+            ii = Int(nt2[kk + idel])
+            ntormv[ii] < 1 && continue                                   # :388
+            t.species[ii] == t.species[i] || continue                    # :392
+            (min(t.dbh[ii], t.dbh[i]) < max(t.dbh[ii], t.dbh[i]) * 0.75f0) && continue   # :396
+            ntormv[ii] -= 1; ntormv[i] += 1                              # :406-407
+            ntormv[i] < 0 && continue
+            matched = true
+            break
+        end
+        matched && continue
+        if ntormv[i] < 0 && iswtch == 4                                  # :421-483 cuts: add the missing objects
+            inum = -ntormv[i]; ntormv[i] = 0
+            ipt = Int(t.plot_id[i])
+            diai = t.dbh[i] * fac
+            for _ in 1:inum
+                ncks = 0; x = 0f0; y = 0f0
+                while true
+                    (x, y) = _svgtpt(s, sv, ipt)
+                    sv.nsvobj == 0 && break
+                    kode = _svs_overlaps(sv, s, x, y, diai, ipt, kode)
+                    kode == 1 || break
+                    ncks += 1
+                    ncks > 40 && break
+                end
+                _svs_newobj!(sv, x, y, i, 1)
+            end
+        end
+    end
+    @inbounds for ii in 1:itrn                                           # :491-498
+        score[ii] = ntormv[ii] > 0 ? svrann!(s.rng) : 0f0
+    end
+    isnadd = Int[]
+    ssng = sv.ssng; dsng = sv.dsng; ctc = sv.ctcrwn
+    @inbounds for k in 1:sv.nsvobj                                       # :502-544
+        sv.iobjtp[k] == 4 && continue
+        isi = sv.is2f[k]
+        (sv.iobjtp[k] == 1 && 0 < isi <= itrn && ntormv[isi] > 0) || continue
+        if iswtch == 4
+            sc = score[isi]
+            cc = isi <= length(ctc) ? ctc[isi] : 0f0
+            ds = isi <= length(dsng) ? dsng[isi] : 0f0
+            ss = isi <= length(ssng) ? ssng[isi] : 0f0
+            if sc <= cc - ds
+                sv.iobjtp[k] = 3
+            elseif sc <= cc
+                sv.iobjtp[k] = -2; push!(isnadd, k)
+            elseif sc <= ss + cc
+                sv.iobjtp[k] = -1; push!(isnadd, k)
+            else
+                sv.iobjtp[k] = 3
+            end
+            ntormv[isi] -= 1
+            score[isi] = score[isi] + 1f0
+        else
+            sv.iobjtp[k] = 0
+            ntormv[isi] -= 1
+            push!(isnadd, k)
+        end
+    end
+    isempty(isnadd) || _svsnad!(s, sv, Int(icuryear), isnadd, length(isnadd), iswtch)
+    return nothing
+end
+
+"""
+    svs_svmort!(s, icaller, cummort, icuryear)
+
+SVMORT (base/svmort.f). `icaller = 0` (gradd.f:164, before UPDATE): WK2 = this cycle's mortality per record (`mort_pa`),
+less what an earlier fire already turned into snags (SVMSAVE, IMORTCNT > 0) floored at 0 → SVRMOV(…,2). `icaller = 1`
+(fmeff.f:580, a fire): FIRKIL → SVRMOV(…,1); `2` (WWPB) → 3. Only when the mortality sums positive (:125).
+PROB is the pre-mortality PROB (UPDATE subtracts WK2 later): jl has already taken the mortality off `tpa`, so it is
+`tpa + mort_pa` for the gradd call and the pre-fire `tpa` for a fire.
+"""
+function svs_svmort!(s::StandState, icaller::Integer, cummort::AbstractVector{Float32}, icuryear::Integer;
+                     prob::Union{Nothing,Vector{Float32}} = nothing)
+    sv = s.svs; sv isa SVSState || return nothing
+    t = s.trees; itrn = t.n
+    # GRADD runs FMMAIN (gradd.f:118) before SVMORT(0) (:164): with the FFE on NYRS = IY(ICYC+1)−IY(ICYC) (fmmain.f:65/262)
+    (icaller == 0 && _svs_lfmon(s)) &&
+        (sv.nyrs = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s)))
+    length(sv.svmsave) < itrn && resize!(sv.svmsave, itrn)
+    wk = Vector{Float32}(undef, itrn)
+    sm = 0f0
+    if sv.imortcnt == 0
+        @inbounds for i in 1:itrn; sv.svmsave[i] = cummort[i]; wk[i] = cummort[i]; sm += cummort[i]; end
+    else
+        @inbounds for i in 1:itrn
+            tmp = cummort[i]
+            w = cummort[i] - sv.svmsave[i]
+            w < 0f0 && (w = 0f0)
+            wk[i] = w; sm += w
+            sv.svmsave[i] = tmp
+        end
+    end
+    icaller == 0 || (sv.imortcnt += 1)
+    pr = prob === nothing ? Float32[t.tpa[i] + t.mort_pa[i] for i in 1:itrn] : prob
+    (icaller == 0 && _svs_lfmon(s)) && _svs_fmprob_set!(sv, pr, itrn)    # FMMAIN's FMPROB = this PROB (after FMKILL)
+    sm > 0f0 && _svrmov!(s, sv, pr, wk, icaller == 0 ? 2 : icaller == 1 ? 1 : 3, icuryear)
+    icaller == 0 && (sv.imortcnt = 0)
+    return nothing
+end
+
+# --- record bookkeeping hooks (TREDEL / COMPRS / TRIPLE) ---------------------------------------------------------------
+
+# SVTDEL (svtdel.f, the first call in tredel.f): a live-tree object whose record TREDEL deletes (PROB ≤ `thresh`, the
+# records TREDEL's INDEX lists) loses its pointer (IS2F = 0).
+function svs_tdel!(s::StandState, thresh::Float32)
+    sv = s.svs; sv isa SVSState || return nothing
+    t = s.trees
+    _svs_shadow_capture!(sv, t, Bool[t.tpa[i] <= thresh for i in 1:t.n])
+    @inbounds for k in 1:sv.nsvobj
+        i = sv.is2f[k]
+        (i > 0 && sv.iobjtp[k] == 1 && i <= t.n) || continue
+        t.tpa[i] <= thresh && (sv.is2f[k] = 0)
+    end
+    return nothing
+end
+
+# What TREDEL (tredel.f:79-110) leaves in slots ITRN−IVACT+1..ITRN: the smallest vacancy pairs with the largest
+# survivor and TREMOV SWAPS them (tremov.f:13-157), so a slot a survivor leaves holds the deleted record of the vacancy it
+# filled; a slot no survivor leaves keeps its own (deleted) record. Snapshot ITRE/DBH there (`del[i]` = record i goes).
+function _svs_shadow_capture!(sv::SVSState, t::TreeList, del::AbstractVector{Bool})
+    n = length(del); newn = n - count(del)
+    @inbounds for k in (newn + 1):min(n, _SV_MXDEAD)
+        sv.shplot[k] = t.plot_id[k]; sv.shdbh[k] = t.dbh[k]
+    end
+    iv = 1; ir = n
+    @inbounds while true
+        while iv <= n && !del[iv]; iv += 1; end
+        while ir >= 1 && del[ir]; ir -= 1; end
+        iv >= ir && break
+        if ir <= _SV_MXDEAD
+            sv.shplot[ir] = t.plot_id[iv]; sv.shdbh[ir] = t.dbh[iv]
+        end
+        iv += 1; ir -= 1
+    end
+    return nothing
+end
+
+# SVCMP2(IVAC,IREC) + SVCMP3 for one TREDEL move (tredel.f:101/105): live objects on record IREC follow it to IVAC.
+function svs_move!(s::StandState, ivac::Integer, irec::Integer)
+    sv = s.svs; sv isa SVSState || return nothing
+    sv.fmprob[ivac] = sv.fmprob[irec]                                    # FMTDEL (fmtdel.f:38)
+    @inbounds for k in 1:sv.nsvobj
+        (sv.iobjtp[k] == 1 && sv.is2f[k] == irec) && (sv.is2f[k] = Int(ivac))
+    end
+    return nothing
+end
+
+# COMPRS's SVCMP1 (comprs.f:686) / SVCMP2(IREC1,IREC) (:745, :923) / SVCMP3 (:1002): every record of a class with more
+# than one record and TXP = Σ(PROB+WK2) > 0 maps to the class survivor IREC1 = its lowest record.
+function svs_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
+    sv = s.svs; sv isa SVSState || return nothing
+    t = s.trees
+    (t.n == 0 || sv.nsvobj == 0) && return nothing
+    map = zeros(Int, t.n)
+    for mem in classes
+        length(mem) < 2 && continue
+        txp = 0f0
+        for i in mem; txp += t.tpa[i] + (wk2 ? t.mort_pa[i] : 0f0); end
+        txp == 0f0 && continue
+        irec1 = minimum(mem)
+        for i in mem; map[i] = irec1; end
+    end
+    @inbounds for k in 1:sv.nsvobj
+        sv.iobjtp[k] == 1 || continue
+        ipt = sv.is2f[k]
+        (ipt > 0 && ipt <= t.n) || continue
+        ipt = map[ipt]
+        ipt > 0 && (sv.is2f[k] = ipt)
+    end
+    return nothing
+end
+
+# SVTDEL over COMPRS's deleted records (tredel.f:73 from comprs.f:1007): `keep[i]` false ⇒ deleted.
+function svs_tdel_slots!(s::StandState, keep::AbstractVector{Bool})
+    sv = s.svs; sv isa SVSState || return nothing
+    _svs_shadow_capture!(sv, s.trees, .!keep)
+    @inbounds for k in 1:sv.nsvobj
+        i = sv.is2f[k]
+        (sv.iobjtp[k] == 1 && 0 < i <= length(keep) && !keep[i]) && (sv.is2f[k] = 0)
     end
     return nothing
 end
 
 """
-    svs_svtrip!(objs, nlive)
+    svs_svtrip!(s, nlive)
 
-SVTRIP (svtrip.f): update the object→record pointers for record tripling. FVS TRIPLE splits every
-live base record `i` (1..`nlive`) into (central=i, upper=nlive+2i-1, lower=nlive+2i); this mirrors
-svtrip.f, distributing the NR objects that pointed at base `i` as ⌊0.6·NR+0.5⌋ to central, then
-⌊0.625·rem+0.5⌋ to upper, the rest to lower (identical to triple_records!'s .60/.25/.15 TPA split).
-(x,y) are untouched. No-op for a base with ≤1 object (svtrip.f:44). Faithful to the physical
-`nlive+2i-1 / nlive+2i` append order in triple_records! (diameter_growth.jl).
+SVTRIP (svtrip.f, triple.f:47): every live base record `i` (1..`nlive`) splits into central `i`, upper `nlive+2i−1`,
+lower `nlive+2i` (triple_records! layout); its NR objects go ⌊.6·NR+.5⌋ central, ⌊.625·rest+.5⌋ upper, the rest lower,
+in object order. No-op for ≤ 1 object.
 """
-function svs_svtrip!(objs::Vector{SVSObj}, nlive::Integer)
+function svs_svtrip!(s::StandState, nlive::Integer)
+    sv = s.svs; sv isa SVSState || return nothing
+    @inbounds for i in 1:nlive                                           # FMTRIP (triple.f:116 ×.25, ×.15, then :147
+        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # passes ITFN not I: the LOWER copy gets ×.6
+        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.6f0                     # and the central record keeps all of it)
+    end
     for i in 1:nlive
-        itr = (i, nlive + 2i - 1, nlive + 2i)             # (central, upper, lower) — TRIPLE layout
-        # count NR = live objects currently pointing at base record i (svtrip.f:40-42)
+        itr = (i, nlive + 2i - 1, nlive + 2i)
         nr = 0
-        for o in objs
-            (o.iobjtp == 1 && o.is2f == i) && (nr += 1)
-        end
+        @inbounds for k in 1:sv.nsvobj; (sv.iobjtp[k] == 1 && sv.is2f[k] == i) && (nr += 1); end
         nr <= 1 && continue
-        nrt1 = trunc(Int, nr * 0.6f0 + 0.5f0)             # IFIX(FLOAT(NR)*.6+.5)
-        nrt2 = max(0, trunc(Int, (nr - nrt1) * 0.625f0 + 0.5f0))
+        nrt1 = _ifix(Float32(nr) * 0.6f0 + 0.5f0)
+        nrt2 = max(0, _ifix(Float32(nr - nrt1) * 0.625f0 + 0.5f0))
         nrt3 = max(0, nr - nrt1 - nrt2)
-        nrt2 <= 0 && continue                             # svtrip.f:52
+        nrt2 <= 0 && continue
         nrt = (nrt1, nrt2, nrt3)
         slot = 1; ntoc = nrt1
-        for o in objs
-            (o.iobjtp == 1 && o.is2f == i) || continue
-            o.is2f = itr[slot]
+        @inbounds for k in 1:sv.nsvobj
+            (sv.iobjtp[k] == 1 && sv.is2f[k] == i) || continue
+            sv.is2f[k] = itr[slot]
             ntoc -= 1
             if ntoc == 0
                 slot += 1
@@ -261,749 +1344,1074 @@ function svs_svtrip!(objs::Vector{SVSObj}, nlive::Integer)
             end
         end
     end
-    return objs
+    return nothing
 end
 
-# SVS object list carried on the stand while `svs_project!` runs (SVDATA /SVOBJ/), so the engine's record moves reach it:
-# TREDEL (SVTDEL + SVCMP1/2/3) and COMPRS (SVCMP1/2/3). `snap` = the cycle-start dims SVMORT reads, taken by grow_cycle!
-# on the list COMCUP left (post-COMPRESS, pre-TRIPLE).
-mutable struct SVSLive
-    objs::Vector{SVSObj}
-    snap::Any
+# --- SVOUT (vbase/svout.f) ---------------------------------------------------------------------------------------------
+
+function _svs_treeform(v)
+    (v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast) && return "EAST"   # svout.f:232-241
+    v isa BritishColumbia && return "  BC"
+    v isa Ontario && return "  ON"
+    return "WEST"
 end
 
-# SVTDEL (svtdel.f, the first call in tredel.f): a live-tree object whose record TREDEL deletes (PROB ≤ `thresh`, the
-# records TREDEL's INDEX lists) loses its pointer (IS2F = 0; SVOUT then skips it, svout.f:391).
-function svs_tdel!(s::StandState, thresh::Float32)
-    sv = s.svs
-    sv === nothing && return nothing
+"""
+    _svout!(s, sv, iyear, ifmclfg, amsg)
+
+SVOUT (vbase/svout.f): write picture NIMAGE+1 — the `<stem>_NNN.svs` file and its `_index.svs` line (:172-212), the
+header (:232-258), plot outlines (IDPLOTS, :262-338), the SVGRND ground file (IGRID>0, :336), the fire line + flames
+(IFMCLFG 4, FMSVFL :340), range poles (:344-380), SVCWD (FFE on, :386), then every object: live/cut trees from their
+record (a cut tree, IOBJTP 3, draws an SVRANN felling angle, :396-441), snags and salvaged snags aged by SVSNAGE (a
+salvaged one, 5, draws its felling angle and recounts its cohort first, :443-613), CWD pieces (:616-695). Then ILYEAR =
+IYEAR, the object list drops IOBJTP ≤ 0 / IS2F 0 / 3 / 5 (:704-720) and the dead list its ISTATUS ≤ 0 slots (:734-770).
+"""
+function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, amsg::AbstractString;
+                 icyc::Integer = Int(s.control.cycle))
     t = s.trees
-    for o in (sv::SVSLive).objs
-        (o.iobjtp == 1 && 0 < o.is2f <= t.n) || continue
-        t.tpa[o.is2f] <= thresh && (o.is2f = 0)
-    end
-    return nothing
-end
-
-# SVCMP2(IVAC,IREC) + SVCMP3 for one TREDEL move (tredel.f:101, :105): live-tree objects on record IREC follow it to IVAC.
-# Applied per move: a later move's IREC is never an earlier IVAC (IVAC rises, IREC falls, IVAC < IREC), so this equals
-# SVCMP3's single pass over IWKCM1.
-function svs_move!(s::StandState, ivac::Integer, irec::Integer)
-    sv = s.svs
-    sv === nothing && return nothing
-    for o in (sv::SVSLive).objs
-        (o.iobjtp == 1 && o.is2f == irec) && (o.is2f = Int(ivac))
-    end
-    return nothing
-end
-
-# COMPRS's SVCMP1 (comprs.f:686) / SVCMP2(IREC1,IREC) (:745, :923) / SVCMP3 (:1002): every record of a class with more than
-# one record and TXP = Σ(PROB+WK2) > 0 (comprs.f:701, :719) maps to the class survivor IREC1 = its lowest record; singleton
-# and TXP = 0 classes post nothing (IWKCM1 = 0 ⇒ IS2F kept). Then TREDEL (comprs.f:1007) runs SVTDEL and the per-move remap.
-function svs_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
-    sv = s.svs
-    sv === nothing && return nothing
-    t = s.trees
-    t.n == 0 && return nothing
-    map = zeros(Int, t.n)                                  # IWKCM1 (SVCMP1 zeroes 1..ITRN)
-    for mem in classes
-        length(mem) < 2 && continue
-        txp = 0f0
-        for i in mem; txp += t.tpa[i] + (wk2 ? t.mort_pa[i] : 0f0); end
-        txp == 0f0 && continue
-        irec1 = minimum(mem)
-        for i in mem; map[i] = irec1; end
-    end
-    for o in (sv::SVSLive).objs
-        (o.iobjtp == 1 && 0 < o.is2f <= t.n) || continue
-        ipt = map[o.is2f]
-        ipt > 0 && (o.is2f = ipt)
-    end
-    return nothing
-end
-
-# The cycle-start dims SVMORT (gradd.f:164) and SVSNAD read for this cycle's records, taken on the list COMCUP/COMPRS
-# left (before TRIPLE copies them): DBH, HT, ICR and the stored CRWDTH (svsnad.f:184 CRNDIA = CRWDTH(IS2F(·)), which COMPRS
-# PROB-weights, comprs.f:922).
-function svs_cycle_snap!(s::StandState)
-    sv = s.svs
-    sv === nothing && return nothing
-    t = s.trees; n = t.n
-    (sv::SVSLive).snap = (nlive_pre = n,
-        dbh = Float32[t.dbh[i] for i in 1:n],
-        ht  = Float32[t.height[i] for i in 1:n],
-        icr = Float32[Float32(t.crown_pct[i]) for i in 1:n],
-        cw  = Float32[stored_crwdth(s, i) for i in 1:n])
-    return nothing
-end
-
-# Expand a per-parent cycle-start snapshot `snap` (length `nlive_pre`) to the post-growth record set
-# (length `N`). If TRIPLE fired (N==3·nlive_pre), each parent i seeds central=i, upper=nlive+2i-1,
-# lower=nlive+2i (triple_records! layout) with the SAME cycle-start value (children copy the parent).
-# Untripled (N==nlive_pre) ⇒ passthrough.
-function _svs_expand(snap::AbstractVector{T}, nlive_pre::Integer, N::Integer)::Vector{T} where {T}
-    out = Vector{T}(undef, N)
-    if N == nlive_pre
-        @inbounds for i in 1:N; out[i] = snap[i]; end
-    else                                            # tripled
-        @inbounds for i in 1:nlive_pre
-            out[i] = snap[i]
-            out[nlive_pre + 2i - 1] = snap[i]
-            out[nlive_pre + 2i]     = snap[i]
-        end
-    end
-    return out
-end
-
-"""
-    svs_mortality_snags!(objs, s, snap, iyoftd, ndead) -> Int
-
-The SVS mortality→snag seam (gradd.f:164 SVMORT(0,WK2,·) → svmort.f → svrmov.f → svsnad.f), KT
-normal-mortality (ISWTCH=2), standing-dead (FALLDIR=-1), non-fire path. Runs AFTER `grow_cycle!` +
-`svs_svtrip!` for a cycle, on the post-tripling record set, reconstructing the oracle SVMORT inputs
-from the cycle-start snapshot and the engine's per-record mortality:
-
-  * PROB(r)   = `t.tpa[r] + t.mort_pa[r]`   (cycle-start TPA, pre-mortality — bit-exact vs FVS)
-  * REMOVE(r) = `t.mort_pa[r]`              (WK2 periodic mortality)
-  * DBH/HT/ICR/CRWDTH(r) = cycle-start dims (`snap`, tripled-expanded; snag freezes these)
-
-Ports SVRMOV faithfully: NOBTS per record (live objects) → integer NTOADD=IFIX(PROB−REMOVE)+FRACAD
-→ the per-plot fractional-add lottery (RDPSRT-descending on SCORE=ISP·1000+DBH, cumulative RMVSUM,
-systematic sampling with ONE `svrann!` draw per qualifying plot) → NTORMV=NOBTS−NTOADD → the
-deficit reassignment (same-species, DBH-within-25%, RDPSRT-neighbour search) → ONE `svrann!` draw
-per record with NTORMV>0 (SCORE, consumed but unused on the mortality path) → object removal in
-object order (IOBJTP→0) → SVSNAD enough-room snag creation (frozen dims, ISTATUS=1, IYRCOD=iyoftd,
-FALLDIR=−1). Converts each removed object in place to a standing snag (iobjtp=2, is2f=IDEAD).
-
-The two svrann draw points keep the SVS stream byte-synced with the oracle (verified: draws #17/#18/#19
-= 0.4955/0.1365/0.2479). `ndead` is the running dead-slot counter (Ref); returns snags created.
-Gated on SUM(REMOVE)>0 (svmort.f:125) — a mortality-free cycle draws nothing. Single SVS plot per
-inventory (ISVINV assert) — the multi-subplot lottery is a later chunk.
-"""
-function svs_mortality_snags!(objs::Vector{SVSObj}, s::StandState,
-                              snap::NamedTuple, iyoftd::Integer,
-                              ndead::Base.RefValue{Int}; icuryear::Integer = iyoftd)::Int
-    t = s.trees
-    N = t.n
-    nlp = snap.nlive_pre
-    # --- reconstruct the oracle SVMORT per-record inputs on the post-tripling set ---
-    prob   = Vector{Float32}(undef, N)
-    remove = Vector{Float32}(undef, N)
-    @inbounds for r in 1:N
-        remove[r] = t.mort_pa[r]
-        prob[r]   = t.tpa[r] + t.mort_pa[r]
-    end
-    # SUM>0 gate (svmort.f:125): no mortality ⇒ SVRMOV not called ⇒ no draws.
-    sumrmv = 0f0; @inbounds for r in 1:N; sumrmv += remove[r]; end
-    sumrmv > 0f0 || return 0
-    dbh   = _svs_expand(snap.dbh, nlp, N)
-    ht    = _svs_expand(snap.ht,  nlp, N)
-    icr   = _svs_expand(snap.icr, nlp, N)
-    cw    = _svs_expand(snap.cw,  nlp, N)
-    isp   = Int[Int(t.species[r]) for r in 1:N]           # species (unchanged by growth)
-    itre  = Int[Int(t.plot_id[r]) for r in 1:N]           # subplot id
-    @assert length(unique(itre)) == 1 || maximum(itre) == 1 "svs snag #2: multi-subplot lottery is a later chunk"
-
-    # --- NOBTS: live objects per record (svrmov.f:138-147) ---
-    nobts = zeros(Int, N)
-    for o in objs
-        (o.iobjtp == 1 && o.is2f > 0) || continue
-        nobts[o.is2f] += 1
-    end
-    # --- integer NTOADD + FRACAD (svrmov.f:151-183) ---
-    ntoadd = zeros(Int, N)
-    fracad = zeros(Float32, N)
-    @inbounds for i in 1:N
-        xm = prob[i] - remove[i]
-        if xm >= 0f0
-            (xm + 1f0 > 0f0) && (ntoadd[i] = trunc(Int, xm))     # IFIX(XM)
-            fracad[i] = xm - Float32(ntoadd[i])
-            fracad[i] < 0.00001f0 && (fracad[i] = 0f0)
-        else
-            fracad[i] = 0f0
-        end
-    end
-    score = Float32[Float32(isp[i]) * 1000f0 + dbh[i] for i in 1:N]
-
-    # --- per-plot fractional-add lottery (svrmov.f:198-294): one svrann! per qualifying plot ---
-    nplot = maximum(itre)
-    for iplt in 1:nplot
-        ntrplt = Int32[i for i in 1:N if itre[i] == iplt]         # records on this plot (record order)
-        n = length(ntrplt)
-        n == 0 && continue
-        sub = Float32[score[Int(r)] for r in ntrplt]              # RDPSRT(N,SCORE,NTRPLT,.FALSE.) — descending
-        subord = collect(Int32, 1:n)
-        _rdpsrt!(sub, subord; lseq = false)
-        sorted = Int[Int(ntrplt[Int(subord[k])]) for k in 1:n]    # record indices, descending score
-        # cumulative RMVSUM in sorted order (svrmov.f:230-240)
-        rmvsum = zeros(Float32, N)
-        i1 = sorted[1]; rmvsum[i1] = fracad[i1]
-        for k in 2:n
-            i = sorted[k]; rmvsum[i] = fracad[i] + rmvsum[i1]; i1 = i
-        end
-        rmvsum[sorted[end]] == 0f0 && continue                   # no fractional removal (svrmov.f:244)
-        nta  = 0; for r in ntrplt; nta += ntoadd[Int(r)]; end     # svrmov.f:248-251
-        wrmv = 0f0; for r in ntrplt; wrmv += remove[Int(r)]; end  # WPP(IPLT)
-        ppp  = 0f0; for r in ntrplt; ppp  += prob[Int(r)];   end  # PPP(IPLT)
-        toadd = ppp - wrmv - Float32(nta)                        # svrmov.f:260
-        toadd < 0.001f0 && continue                              # svrmov.f:263
-        itoadd = trunc(Int, toadd + 0.5f0)
-        xint   = rmvsum[sorted[end]] / toadd
-        x      = svrann!(s.rng)                                  # <<< RNGA draw (svrmov.f:266)
-        start  = xint * x
-        xprev  = 0f0; iadd = 0
-        for k in 1:n                                             # svrmov.f:276-292
-            i = sorted[k]
-            if start > xprev && start < rmvsum[i]
-                start += xint
-                ntoadd[i] += 1
-                iadd += 1
-                xprev = rmvsum[i]
-                iadd >= itoadd && break
-            else
-                xprev = rmvsum[i]
-            end
-        end
-    end
-
-    # --- NTORMV (svrmov.f:298-300) ---
-    ntormv = Int[nobts[i] - ntoadd[i] for i in 1:N]
-    # --- deficit reassignment (svrmov.f:337-486, ISWTCH=2: no add-tree branch) ---
-    nt2 = collect(Int32, 1:N)
-    _rdpsrt!(copy(score), nt2; lseq = true)                     # RDPSRT(ITRN,SCORE,NTRPLT,.TRUE.) — descending
-    for kk in 1:N
-        i = Int(nt2[kk])
-        ntormv[i] < 0 || continue
-        idel = -1; ibot = 0; itop = 0
-        while true
-            (itop + ibot == 2) && break                         # svrmov.f:350
-            if idel < 0
-                idel = -idel
-                (idel + kk > N) && (itop = 1)
-                itop == 1 && continue
-            else
-                idel = -(idel + 1)
-                (idel + kk < 1) && (ibot = 1)
-                ibot == 1 && continue
-            end
-            ii = Int(nt2[kk + idel])                            # candidate (svrmov.f:370)
-            ntormv[ii] < 1 && continue                          # needs surplus (svrmov.f:388)
-            isp[ii] == isp[i] || continue                       # same species (svrmov.f:392)
-            (min(dbh[ii], dbh[i]) < max(dbh[ii], dbh[i]) * 0.75f0) && continue  # DBH within 25% (svrmov.f:396)
-            ntormv[ii] -= 1; ntormv[i] += 1                     # svrmov.f:406-407
-            ntormv[i] < 0 && continue                           # still deficit ⇒ keep searching
-            break
-        end
-    end
-
-    # --- one svrann! per record with NTORMV>0 (svrmov.f:491-498): SCORE, unused on the mort path ---
-    @inbounds for ii in 1:N
-        ntormv[ii] > 0 && svrann!(s.rng)                        # <<< RNGB draw
-    end
-
-    # --- removal loop (svrmov.f:502-544, ISWTCH=2 ELSE branch): objects in object order ---
-    torem = Tuple{SVSObj,Int}[]
-    for o in objs
-        (o.iobjtp == 1 && o.is2f > 0) || continue
-        isi = o.is2f
-        ntormv[isi] > 0 || continue
-        o.iobjtp = 0                                            # IOBJTP=0 (removed → snag)
-        ntormv[isi] -= 1
-        push!(torem, (o, isi))                                  # ISNADD, in object order
-    end
-    isempty(torem) && return 0
-
-    # --- SVSNAD enough-room branch (svsnad.f:151-301): create standing-dead snags. Open dead-slots
-    #     (increasing IDEAD) are filled from the END of ISNADD backward (svsnad.f:162 NSNGS-ISNAG),
-    #     so the last-removed object gets the smallest IDEAD. Standing (FALLDIR=-1), ISTATUS=1. ---
-    ns = length(torem)
-    for k in 1:ns
-        (o, isi) = torem[ns - k + 1]                            # reversed fill order
-        ndead[] += 1
-        idead = ndead[]
-        sn = SVSSnag(isp[isi],           # ISNSP
-                     dbh[isi],           # ODIA
-                     ht[isi],            # OLEN
-                     dbh[isi],           # SNGDIA (= ODIA, standing)
-                     ht[isi],            # SNGLEN
-                     cw[isi],            # CRNDIA (CRWDTH)
-                     icr[isi],           # CRNRTO (ICR)
-                     Int(iyoftd),        # IYRCOD = IY(ITCYC+1)-1
-                     1,                  # ISTATUS = 1 (green; ages to 2=red next SVSNAGE year)
-                     -1f0,               # FALLDIR = -1 (standing)
-                     Int(t.tree_id[isi]))  # OIDTRE = IDTREE (svsnad.f:198)
-        o.iobjtp = 2
-        o.snag   = sn
-        o.is2f   = idead                                        # displayed tree# = IDEAD (svsnad.f:296)
-    end
-    # svsnad.f:762-796 (ICYC>0): the records dead at/after this cycle's start year get SPROBS(·,1) = their cohort size
-    # (same OIDTRE and IYRCOD) and SPROBS(·,3) = 1; every record's SPROBS(·,2) = the cohort's standing count.
-    snags = SVSSnag[o.snag for o in objs if o.iobjtp == 2]
-    for sn in snags
-        sn.iyrcod >= icuryear || continue
-        xprob = 0f0
-        for o in snags; (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod) && (xprob += 1f0); end
-        sn.sprob1 = xprob; sn.sprob3 = 1f0
-    end
-    for sn in snags
-        xprob = 0f0
-        for o in snags; (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod && o.falldir == -1f0) && (xprob += 1f0); end
-        sn.sprob2 = xprob
-    end
-    return ns
-end
-
-"""
-    svs_picture(objs, s; year, msg) -> String
-
-Format one SVS picture (SVOUT header svout.f:243-258 + live-tree object records svout.f:429-440)
-from the persistent object list `objs` and the CURRENT tree state `s.trees`. Each object is emitted
-with its (remapped) record's DBH/HT/ICR/crown-width and its persistent (x,y). Removed objects
-(IS2F=0) are skipped (svout.f:391 `I.GT.0`).
-"""
-function svs_picture(objs::Vector{SVSObj}, s::StandState; year::Integer,
-                     msg::AbstractString, ilyear::Integer = year - 1)::String
-    t = s.trees; p = s.plot
+    sv.nimage += 1                                                       # :172
+    pic = string(sv.stem, "_", sv.nimage < 1000 ? lpad(string(sv.nimage), 3, '0') : lpad(string(sv.nimage), 6, '0'), ".svs")
     io = IOBuffer()
-    stand = strip(String(p.stand_id))
-    print(io, "#TITLE Stand=", stand, " Year=", _svs_i4(year), " ", msg, "\n")
-    print(io, "#TREEFORM WEST.TRF\n")     # western cluster
-    print(io, "#FORMAT 2\n")
-    print(io, "#PLOTSIZE 208.71 208.71\n")
-    print(io, "#UNITS ENGLISH\n")
-    print(io, ";                  trcl  stus             fang\n")
-    print(io, ";species        tr#  |crcl|   dbh   ht lang |edia crd  cr    crd  cr    crd  cr    crd  cr ex mk  xloc    yloc  z\n")
-    snags = SVSSnag[o.snag for o in objs if o.iobjtp == 2]   # the dead list (SVDEAD) SVSNAGE's cohort recount reads
-    for o in objs
-        o.iobjtp == 0 && continue         # removed object (svout.f:391 I=IS2F; IF I.GT.0)
-        if o.iobjtp == 2                   # snag (SVOUT IOBJTP=2 branch)
-            svs_write_snag!(io, o.snag::SVSSnag, s, o.is2f, o.x, o.y;
-                            iyear = year, ilyear = ilyear, xmod = 1f0, snags = snags) || (o.iobjtp = 0)
-            continue
+    pltgeo = sv.imetric == 0 ? (sv.iplgem < 2 ? "#PLOTSIZE 208.71 208.71" : "#ROUNDPLOT 235.5") :
+                               (sv.iplgem < 2 ? "#PLOTSIZE 100.00 100.00" : "#ROUNDPLOT 112.84")
+    print(io, "#TITLE Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\n",
+          "#TREEFORM ", _svs_treeform(s.variant), ".TRF\n#FORMAT 2\n", pltgeo, "\n")
+    print(io, sv.imetric == 0 ? "#UNITS ENGLISH\n" : "#UNITS METRIC\n")
+    print(io, ";                  trcl  stus             fang\n",
+          ";species        tr#  |crcl|   dbh   ht lang |edia crd  cr    crd  cr    crd  cr    crd  cr ex mk  xloc    yloc  z\n")
+    sv.idplots == 1 && _svs_plot_outlines!(io, sv)
+    sv.igrid > 0 && _svgrnd!(io, s, sv, ifmclfg)                        # :336
+    ifmclfg == 4 && _fmsvfl!(io, s, sv)                                  # :340
+    if sv.irpoles == 1                                                   # :344-380
+        i, j, xm1, xm2, xm3 = sv.imetric == 0 ? (100, 30, 208.71f0, 117.75f0, 235.50f0) : (50, 5, 100f0, 56.42f0, 112.84f0)
+        pole(x, y) = print(io, rpad("RANGEPOLE", 15), "0 0 0 1 ", _svs_i(j, 3), _svs_i(i, 4),
+                           " 0 0 0 0 0 0 0 0 0 0 0 1 0 ", _svs_f(x, 8, 2), _svs_f(y, 8, 2), " 0\n")
+        if sv.iplgem < 2
+            pole(0f0, 0f0); pole(0f0, xm1); pole(xm1, 0f0); pole(xm1, xm1)
+        else
+            pole(xm2, xm3); pole(xm2, 0f0); pole(xm3, xm2); pole(0f0, xm2)
         end
-        o.is2f == 0 && continue           # svout.f:391 I=IS2F(ISVOBJ); IF (I.GT.0)
-        rec  = o.is2f
-        sp2  = rpad(rstrip(String(s.species.code2[t.species[rec]])), 2)   # SPCD = NSP(ISP(I)) of the record (svout.f:415; a
-                                                                          # COMPRS survivor can take another member's ISP)
-        icr  = abs(t.crown_pct[rec])
-        xicr = Float32(icr) * 0.01f0
-        cw   = stored_crwdth(s, rec)                                    # CW=CRWDTH(I) (svout.f:409)
-        crad = cw / 2f0
-        _svs_write_tree!(io, sp2, rec, t.dbh[rec], t.height[rec], crad, xicr, o.x, o.y)
     end
-    return String(take!(io))
+    _svs_lfmon(s) && _svcwd!(s, sv, iyear)                               # :386
+    for k in 1:sv.nsvobj                                                 # :390-699
+        _svout_object!(io, s, sv, k, iyear, ifmclfg, icyc)
+    end
+    sv.ilyear = Int(iyear)                                               # :700
+    _svs_compact_objs!(sv; drop3 = true)                                 # :704-720
+    _svs_compact_dead!(sv)                                               # :734-770
+    open(pic, "w") do f; write(f, take!(io)); end
+    open(string(sv.stem, "_index.svs"), "a") do f                        # :210-211 (picture opened in the cwd)
+        print(f, "\"Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\" \"", basename(pic), "\"\n")
+    end
+    push!(sv.files, pic)
+    return pic
+end
+
+# One object of SVOUT's object loop (svout.f:390-699): live/cut tree, snag (aged by SVSNAGE), or CWD piece.
+function _svout_object!(io::IO, s::StandState, sv::SVSState, k::Integer, iyear::Integer, ifmclfg::Integer, icyc::Integer)
+    t = s.trees
+    i = sv.is2f[k]
+    i > 0 || return nothing
+    tp = sv.iobjtp[k]
+    if tp == 1 || tp == 3
+        ips = 1; idir = 0
+        if tp == 3
+            ips = 0
+            x = svrann!(s.rng)
+            idir = _ifix(360f0 * x + 0.5f0)
+        end
+        crad = _svs_crwdth(s, i) / 2f0
+        xicr = Float32(abs(t.crown_pct[i])) * 0.01f0
+        if sv.imetric == 0
+            _svs_write_tree!(io, _svs_spcd(s, t.species[i]), i, t.dbh[i], t.height[i], crad, xicr,
+                             sv.xsloc[k], sv.ysloc[k]; itc = 0, ips = ips, idir = idir)
+        else
+            _svs_write_tree!(io, _svs_spcd(s, t.species[i]), i, t.dbh[i] * _SV_INtoCM, t.height[i] * _SV_FTtoM,
+                             crad * _SV_FTtoM, xicr, sv.xsloc[k], sv.ysloc[k]; itc = 0, ips = ips, idir = idir)
+        end
+    elseif tp == 2 || tp == 5
+        spcd = _svs_spcd(s, sv.isnsp[i])
+        if tp == 5                                                   # :460-479
+            x = svrann!(s.rng)
+            sv.falldir[i] = Float32(_ifix(360f0 * x + 0.5f0))
+            xprob = 0f0
+            for kk in 1:_SV_MXDEAD
+                sv.istatus[kk] != 0 || continue
+                (sv.oidtre[kk] == sv.oidtre[i] && sv.iyrcod[kk] == sv.iyrcod[i] && sv.falldir[kk] == -1f0) && (xprob += 1f0)
+            end
+            for kk in 1:_SV_MXDEAD
+                sv.istatus[kk] != 0 || continue
+                (sv.oidtre[kk] == sv.oidtre[i] && sv.iyrcod[kk] == sv.iyrcod[i]) && (sv.sprobs[kk, 2] = xprob)
+            end
+        end
+        sncrdi, sncrto, snht, sndi = _svsnage!(s, sv, iyear, i; icyc = icyc)
+        if snht <= 0f0                                               # :487-497
+            sv.istatus[i] > 0 && (sv.ndead -= 1)
+            sv.istatus[i] = 0; sv.iobjtp[k] = 0
+            return nothing
+        end
+        crad = sncrdi / 2f0; xicr = sncrto * 0.01f0
+        st = sv.istatus[i]
+        if sv.falldir[i] == -1f0                                     # :501-545
+            ips = 1; idir = 0
+            itc = st == 1 ? 0 : st == 2 ? 98 : (st == 3 || st == 4) ? 94 : st == 5 ? 97 : st == 6 ? 96 :
+                  (st == 90 || st == 91 || st == 92) ? st : 0
+        else                                                         # :546-588 (an unlisted status keeps 0/1/0)
+            a = abs(st)
+            ips = 1; idir = 0; itc = 0
+            if a in (1, 2, 3, 4, 5, 6, 90, 91, 92)
+                idir = _ifix(sv.falldir[i])
+                ips = a == 4 ? 3 : 0
+                itc = a == 1 ? 0 : a == 2 ? 98 : (a == 3 || a == 4) ? 94 : a == 5 ? 97 : a == 6 ? 96 : a
+            end
+        end
+        if sv.imetric == 0
+            _svs_write_tree!(io, spcd, i, sndi, snht, crad, xicr, sv.xsloc[k], sv.ysloc[k]; itc = itc, ips = ips, idir = idir)
+        else
+            _svs_write_tree!(io, spcd, i, sndi * _SV_INtoCM, snht * _SV_FTtoM, crad * _SV_FTtoM, xicr,
+                             sv.xsloc[k], sv.ysloc[k]; itc = itc, ips = ips, idir = idir)
+        end
+        sv.istatus[i] == 0 && (sv.iobjtp[k] = 0)                     # :603
+        (ifmclfg == 4 && itc == 97 && idir == 0) && _fmsvtree!(io, s, sv, k)   # :607-608
+    elseif tp == 4                                                   # :616-695
+        sndi = sv.cwddia[i]; snht = sv.cwdlen[i]; idir = _ifix(sv.cwddir[i])
+        sv.imetric == 0 || (sndi *= _SV_INtoCM; snht *= _SV_FTtoM)
+        _svs_write_tree!(io, "SNAG2", i, sndi, snht, 0f0, 0f0, sv.xsloc[k], sv.ysloc[k]; itc = 0, ips = 3, idir = idir)
+    end
+    return nothing
+end
+
+# svout.f:262-338 IDPLOTS: the stand outline and the subplot boundaries.
+function _svs_plot_outlines!(io::IO, sv::SVSState)
+    if sv.imetric == 0
+        print(io, sv.iplgem < 2 ? "#RECTANGLE 0 0 208.71 208.71\n" : "#CIRCLE 117.75 117.75 117.75\n")
+    else
+        print(io, sv.iplgem < 2 ? "#RECTANGLE 0 0 100.00 100.00\n" : "#CIRCLE 56.42 56.42 56.42\n")
+    end
+    sv.isvinv > 1 || return
+    line(a, b, c, d) = print(io, "#LINE ", _svs_f(a, 8, 2), _svs_f(b, 8, 2), _svs_f(c, 8, 2), _svs_f(d, 8, 2), "\n")
+    if sv.iplgem == 1
+        xm1 = sv.imetric == 0 ? 208.7103f0 : 100f0
+        for i in 1:sv.isvinv
+            x1 = sv.x1r1s[i]; y2 = sv.y2a2s[i]
+            (x1 > 0f0 && x1 < xm1) && line(x1, sv.y1a1s[i], x1, y2)
+            (y2 > 0f0 && y2 < xm1) && line(x1, y2, sv.x2r2s[i], y2)
+        end
+    elseif sv.iplgem == 3                                                # svout.f:301-332 rings and spokes
+        rad = 0f0; ix = 0
+        x1 = 0f0; y1 = 0f0; x2 = 0f0; y2 = 0f0
+        xm1 = sv.imetric == 0 ? 117.75f0 : 56.42f0
+        for i in 1:sv.isvinv
+            if sv.x2r2s[i] > rad
+                ix > 1 && line(x1, y1, x2, y2)
+                ix = 1
+                rad = sv.x2r2s[i]
+                rad < xm1 && print(io, sv.imetric == 0 ? "#CIRCLE 117.75 117.75" : "#CIRCLE 56.42 56.42", _svs_f(rad, 8, 2), "\n")
+            else
+                ix += 1
+            end
+            ix > 1 && line(x1, y1, x2, y2)
+            x1 = cos(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            y1 = sin(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            x2 = cos(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+            y2 = sin(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+        end
+        ix > 1 && line(x1, y1, x2, y2)
+    end
+end
+
+# SVOUT's dead-list compression (svout.f:734-770): slots with ISTATUS ≤ 0 are squeezed out in slot order and the snag
+# object pointing at each moved slot follows it; NDEAD = the surviving count.
+function _svs_compact_dead!(sv::SVSState)
+    iput = 0
+    for isnag in 1:_SV_MXDEAD
+        if sv.istatus[isnag] <= 0
+            iput == 0 && (iput = isnag)
+        elseif iput > 0 && iput < isnag
+            sv.istatus[iput] = sv.istatus[isnag]; sv.isnsp[iput] = sv.isnsp[isnag]
+            sv.crndia[iput] = sv.crndia[isnag]; sv.crnrto[iput] = sv.crnrto[isnag]
+            sv.olen[iput] = sv.olen[isnag]; sv.odia[iput] = sv.odia[isnag]
+            sv.falldir[iput] = sv.falldir[isnag]; sv.iyrcod[iput] = sv.iyrcod[isnag]
+            sv.oidtre[iput] = sv.oidtre[isnag]; sv.pbfall[iput] = sv.pbfall[isnag]
+            sv.sprobs[iput, 1] = sv.sprobs[isnag, 1]; sv.sprobs[iput, 2] = sv.sprobs[isnag, 2]
+            sv.sprobs[iput, 3] = sv.sprobs[isnag, 3]
+            sv.sngdia[iput] = sv.sngdia[isnag]; sv.snglen[iput] = sv.snglen[isnag]
+            sv.istatus[isnag] = 0
+            sv.sprobs[isnag, 1] = 0f0; sv.sprobs[isnag, 2] = 0f0; sv.sprobs[isnag, 3] = 0f0
+            for j in 1:sv.nsvobj
+                if sv.iobjtp[j] == 2 && sv.is2f[j] == isnag
+                    sv.is2f[j] = iput
+                    break
+                end
+            end
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.ndead = iput - 1)
+    return sv
+end
+
+# SVGRND (base/svgrnd.f): the `#GROUNDFILE` line, and (except during a fire's first pictures, IFIREFLG 1-3) the ground
+# file itself: IGRID×IGRID cells, one SVRANN each, coloured by the fire line when IFIREFLG = 4.
+function _svgrnd!(io::IO, s::StandState, sv::SVSState, ifireflg::Integer)
+    icolor = sv.icolidx * 12 + 4
+    lmono = false
+    if sv.icolidx < 0
+        lmono = true; sv.icolidx = -sv.icolidx; icolor = sv.icolidx * 12 + 14
+    end
+    base = basename(sv.stem)
+    fname = ifireflg > 3 ?
+        string(base, "_g", lpad(string(sv.igrid), 3, '0'), "_c", lpad(string(sv.icolidx), 3, '0'), "_",
+               sv.nimage < 1000 ? lpad(string(sv.nimage), 3, '0') : lpad(string(sv.nimage), 6, '0'), ".grd") :
+        string(base, "_g", lpad(string(sv.igrid), 3, '0'), "_c", lpad(string(sv.icolidx), 3, '0'), ".grd")
+    print(io, "#GROUNDFILE ", fname, "\n\n")
+    (1 <= ifireflg <= 3) && return
+    code = "ABCDEFGHIJ0123456789QRSTUVWXYZ"
+    g = IOBuffer()
+    print(g, _svs_i(sv.igrid, 5), _svs_i(sv.igrid, 5), "\n")
+    for i in 1:10; print(g, code[i], _svs_i(lmono ? icolor : icolor + i, 3), "\n"); end
+    for i in 11:20; print(g, code[i], _svs_i(i + 5, 3), "\n"); end
+    for i in 21:30; print(g, code[i], _svs_i(i + 92, 3), "\n"); end
+    print(g, "* 7\n")
+    ig = sv.igrid
+    fline = zeros(Float32, ig)
+    if ifireflg == 4
+        for i in 1:ig
+            j = i * 20 ÷ ig + 1; j > 20 && (j = 20)                     # INT(I*20/IGRID+1), integer arithmetic
+            fline[i] = Float32(ig - _ifix((sv.fmy2[j] / (sv.imetric == 0 ? 208.7f0 : 100f0) * Float32(ig)) + 0.5f0))
+        end
+    end
+    row = Vector{Char}(undef, ig)
+    for y in 1:ig
+        for x in 1:ig
+            k = svrann!(s.rng)
+            if ifireflg == 4
+                yf = Float32(y)
+                if yf > fline[x] && yf <= fline[x] + Float32(ig ÷ 10)
+                    ic = _ifix(k * 10f0) + 11
+                elseif yf > fline[x] + Float32(ig ÷ 10) && yf <= fline[x] + Float32(ig ÷ 5)
+                    ic = _ifix(k * 20f0) + 11
+                elseif yf > fline[x] + Float32(ig ÷ 5)
+                    ic = _ifix(k * 10f0) + 21
+                else
+                    ic = _ifix(k * 10f0) + 1
+                end
+            elseif ifireflg == 5
+                ic = _ifix(k * 10f0) + 21
+            else
+                ic = _ifix(k * 10f0) + 1
+            end
+            row[x] = code[ic]
+        end
+        print(g, String(row), "\n")
+    end
+    open(joinpath(dirname(sv.stem), fname), "w") do f; write(f, take!(g)); end
+    return
+end
+
+# --- the engine seams --------------------------------------------------------------------------------------------------
+
+"""
+    svs_start!(s, stem)
+
+SVKEY's index open (svkey.f:60-70, `#TREELISTINDEX`; only the first SVS stand of a run — later stands append, and
+NIMAGE keeps counting, `nimage0`) + SVSTART (vbase/svstart.f, fvs.f:343): seed the SVS stream from
+the main one (RANNGET(SVS0)), lay out the subplots (SVGTPL), place every record's objects (SVESTB(0) — the inventory dead
+records become snags), and write the "Inventory conditions" picture. With FFE on, that picture's CWD comes from an
+FMCBA(IY(1),1) dead-fuel load that SVSTART then zeroes (svstart.f:66-111) — run here on a copy of the fire state.
+"""
+function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true)
+    s.control.svs_on || return nothing
+    sv = SVSState(stem, s)
+    sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
+    s.svs = sv
+    new_index && open(string(sv.stem, "_index.svs"), "w") do f; print(f, "#TREELISTINDEX\n"); end
+    svs_seed!(s.rng)                                                     # svstart.f:50
+    _svgtpl!(sv, s)
+    sv.nsvobj = 0; fill!(sv.iobjtp, 0)
+    svs_svestb!(s, 0; icyc = 0)
+    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # svstart.f:76 (= cycle 1's FMSDIT, grincr.f:230)
+    iy1 = Int(current_cycle_year(s))
+    if _svs_lfmon(s)
+        _svs_with_fmcba_cwd(s, sv) do
+            _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
+        end
+    else
+        _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
+    end
+    return nothing
+end
+
+"GRINCR's \"Beginning of cycle\" picture (grincr.f:285-287, ICYC>1, after EVMON/ECSTATUS, before CUTS); once per cycle."
+function svs_grincr!(s::StandState)
+    sv = s.svs; sv isa SVSState || return nothing
+    cyc = Int(s.control.cycle)
+    (cyc >= 1 && sv.grincr_cycle != cyc) || return nothing
+    sv.grincr_cycle = cyc
+    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # FMSDIT (grincr.f:230) precedes this SVOUT
+    _svout!(s, sv, Int(current_cycle_year(s)), 1, "Beginning of cycle"; icyc = cyc + 1)
+    return nothing
+end
+
+"MAIN's \"End of projection\" picture (fvs.f:463) after the last cycle."
+function svs_end!(s::StandState)
+    sv = s.svs; sv isa SVSState || return nothing
+    _svout!(s, sv, Int(current_cycle_year(s)), 3, "End of projection"; icyc = Int(s.control.cycle))
+    return nothing
+end
+
+# cuts.f:1381-1391 per-record pools SVCUTS reads: SSNG/DSNG/CTCRWN of this CUTS (LYARD — FFE on or YARDLOSS — splits the
+# yarding loss; otherwise CTCRWN = PREM, cuts.f:1390).
+function svs_cut_record!(s::StandState, i::Integer, prem::Float32)
+    sv = s.svs; sv isa SVSState || return nothing
+    n = s.trees.n
+    if length(sv.ctcrwn) < n
+        resize!(sv.ssng, n); resize!(sv.dsng, n); resize!(sv.ctcrwn, n)
+        fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0)
+    end
+    c = s.control
+    lyard = (s.fire !== nothing && s.fire.active) || c.yardloss_prlost > 0f0
+    if lyard
+        loss = prem * c.yardloss_prlost
+        sv.dsng[i] = sv.dsng[i] + loss * c.yardloss_prdsng
+        sv.ssng[i] = sv.ssng[i] + loss * (1f0 - c.yardloss_prdsng)
+        sv.ctcrwn[i] = sv.ctcrwn[i] + (c.yardloss_prcrwn * (prem - loss)) + (loss * c.yardloss_prdsng)
+    else
+        sv.ctcrwn[i] = sv.ctcrwn[i] + prem
+    end
+    return nothing
 end
 
 """
-    svs_render_cycle0(s; msg="Inventory conditions") -> String
+    svs_svcuts!(s)
 
-Cycle-0 inventory picture (SVSTART seam): place objects then format. Kept for the chunk-0 test.
+SVCUTS (base/svcuts.f, cuts.f:1755 — after the cut, before FMSCUT/TREDEL): SVRMOV(WK3,4,…) on the post-cut PROB, the
+"Post cutting" picture, then (IVAC > 0) drop the objects still pointing at a record the cut emptied (IND2 < 0) and any
+IOBJTP 0 left over (:54-80). Clears this CUTS's SSNG/DSNG/CTCRWN.
 """
-function svs_render_cycle0(s::StandState; msg::AbstractString = "Inventory conditions")::String
-    objs = svs_place_objects(s)
-    return svs_picture(objs, s; year = current_cycle_year(s), msg = msg)
+function svs_svcuts!(s::StandState)
+    sv = s.svs; sv isa SVSState || return nothing
+    t = s.trees; n = t.n
+    length(sv.ctcrwn) < n && svs_cut_record!(s, 1, 0f0)                  # size the pools
+    yr = Int(current_cycle_year(s))
+    prob = Float32[t.tpa[i] for i in 1:n]
+    _svrmov!(s, sv, prob, zeros(Float32, n), 4, yr)                      # svcuts.f:48
+    _svout!(s, sv, yr, 2, "Post cutting"; icyc = Int(s.control.cycle) + 1)   # :52
+    ivac = count(i -> t.tpa[i] <= 0f0, 1:n)                              # IND2(I) < 0 ⇔ the cut zeroed PROB (cuts.f:1601-1640)
+    if ivac > 0
+        iput = 0
+        for k in 1:sv.nsvobj
+            tp = sv.iobjtp[k]
+            ldrop = tp != 4 && (tp == 0 || (tp == 1 && 0 < sv.is2f[k] <= n && t.tpa[sv.is2f[k]] <= 0f0))
+            if ldrop
+                iput == 0 && (iput = k)
+            elseif iput > 0 && iput < k
+                sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+                sv.iobjtp[iput] = sv.iobjtp[k]
+                iput += 1
+            end
+        end
+        iput > 0 && (sv.nsvobj = iput - 1)
+    end
+    fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0)
+    return nothing
 end
 
-# --- SVOUT format 30 (svout.f:429-431/439) — shared by live trees (IOBJTP=1) and snags (IOBJTP=2):
-#     (A,T16,I5,I3,2I2,F6.1,F6.0,I2,I4,I2,4(F6.1,1X,F4.2),2I2,2F8.2,I2)
-#     A=SPCD  I5=tree#  I3=class(ITC)  I2 I2=(0,IPS)  F6.1=DBH  F6.0=HT  I2=lean(0)  I4=dir(IDIR)
-#     I2=edia(0)  4×(F6.1 crownRad, 1X, F4.2 crownRatio)  I2 I2=(ex=1,mk=0)  F8.2 F8.2=xloc,yloc  I2=z(0)
-# Live trees pass itc=0/ips=1/idir=0; standing snags pass their status-mapped class (98/94/…), ips=1, idir=0.
-function _svs_write_tree!(io::IO, sp2::AbstractString, rec::Integer, dbh::Float32, ht::Float32,
-                          crad::Float32, xicr::Float32, x::Float32, y::Float32;
-                          itc::Integer = 0, ips::Integer = 1, idir::Integer = 0)
-    print(io, rpad(sp2, 15))                       # A + T16 (SPCD in cols 1-2, next field at col 16)
-    print(io, _svs_i(rec, 5))                      # I5 tree#
-    print(io, _svs_i(itc, 3))                      # I3 tree class (0 live; 98/94/… snag)
-    print(io, _svs_i(0, 2), _svs_i(ips, 2))        # crown class, plant status (IPS)
-    print(io, _svs_f(dbh, 6, 1))                   # F6.1 dbh
-    print(io, _svs_f0(ht, 6))                      # F6.0 ht (trailing '.')
-    print(io, _svs_i(0, 2), _svs_i(idir, 4), _svs_i(0, 2))   # lean, felling dir, small-end dia
-    for _ in 1:4
-        print(io, _svs_f(crad, 6, 1), " ", _svs_f(xicr, 4, 2))   # 4×(crown radius, crown ratio)
+"\"Post salvage\" (cuts.f:1866-1868): a salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0)."
+function svs_post_salvage!(s::StandState)
+    sv = s.svs; sv isa SVSState || return nothing
+    t0 = s.trees
+    if !any(i -> t0.tpa[i] <= 1f-10, 1:t0.n)
+        _svout!(s, sv, Int(current_cycle_year(s)), 2, "Post salvage"; icyc = Int(s.control.cycle) + 1)
+        return nothing
     end
-    print(io, _svs_i(1, 2), _svs_i(0, 2))          # expansion factor (1), marking status (0)
-    print(io, _svs_f(x, 8, 2), _svs_f(y, 8, 2))    # xloc, yloc
-    print(io, _svs_i(0, 2))                        # z
-    print(io, "\n")
+    # FVS's CUTS-entry TREDEL (cuts.f:259-275) has already dropped last cycle's zero-PROB records when this picture is
+    # drawn; jl defers that compaction of a salvage-only cycle to grow_cycle! (see _cuts!: compacting before the start-of-
+    # cycle DENSE emulation moves growth). So draw the picture over a TREDEL'd COPY of the tree list — record numbers,
+    # live-object pointers (SVTDEL/SVCMP2) and the FMPROB order SVCWD sums in are those FVS has — then point the live
+    # objects back at the uncompacted records. The real compaction later redoes the same SVTDEL/moves.
+    fmp = copy(sv.fmprob)
+    moves = Tuple{Int,Int}[]
+    svs_tdel!(s, 1f-10)                                                   # SVTDEL (tredel.f:73)
+    t2 = deepcopy(t0)
+    tredel_compact!(t2; thresh = 1f-10, onmove = (iv, ir) -> (svs_move!(s, iv, ir); push!(moves, (iv, ir))))
+    s.trees = t2
+    try
+        _svout!(s, sv, Int(current_cycle_year(s)), 2, "Post salvage"; icyc = Int(s.control.cycle) + 1)
+    finally
+        s.trees = t0
+    end
+    @inbounds for (iv, ir) in moves, k in 1:sv.nsvobj                    # undo the SVCMP2 moves (dead pointers stay 0)
+        (sv.iobjtp[k] == 1 && sv.is2f[k] == iv) && (sv.is2f[k] = ir)
+    end
+    copyto!(sv.fmprob, fmp)
+    return nothing
 end
 
-# --- minimal Fortran edit-descriptor emitters (all fixed-width, blank-filled) ---
-_svs_i(v::Integer, w::Integer) = lpad(string(v), w)
-_svs_i4(v::Integer) = lpad(string(v), 4, '0')                       # I4.4
-_svs_f(v::Real, w::Integer, d::Integer) =
-    lpad(_fmt_fixed(Float64(v), d), w)
-"Fortran F<w>.0 — round to integer, print WITH a trailing decimal point (e.g. 73.0 → \"   73.\")."
-_svs_f0(v::Real, w::Integer) = lpad(string(round(Int, Float64(v))) * ".", w)
-
 """
-    svs_write_cycle0_files(stem, s; imageno=1, msg="Inventory conditions") -> String
+    svs_svsalv!(s, iyr, mindbh, maxdbh, maxage, oksoft, prop, proplv; isalvs=0, isalvc=0)
 
-The SVSTART seam (fvs.f:333, cycle-0 inventory picture): write the two SVS files FVS emits with
-the default JSVPIC=91 — `<stem>_NNN.svs` (the picture: SVOUT header + per-tree object records) and
-`<stem>_index.svs` (`#TREELISTINDEX` + one `"Stand=… Year=…" "<pic>"` index line, svout.f:200/211).
-Returns the picture-file path. Gated by the caller on `control.svs_on` (SVS keyword seen).
+SVSALV (base/svsalv.f, fmsalv.f:294 after each salvage activity): pick the eligible STANDING SVS snags (species per
+SALVSP ISALVS/ISALVC, DBH window, age, hard/soft per OKSOFT), fell the PROP share by SVRANN draws in DBH-descending order
+until the felled fraction is within .005 of PROP (repeating passes while short), leave the PROPLV share of those (another
+SVRANN draw each, plus a felling angle), and mark the removed ones (ISTATUS negated, their object IOBJTP 5).
 """
-function svs_write_cycle0_files(stem::AbstractString, s::StandState;
-                                imageno::Integer = 1, msg::AbstractString = "Inventory conditions")
-    body    = svs_render_cycle0(s; msg = msg)
-    picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
-    open(picfile, "w") do io; write(io, body); end
-    stand = strip(String(s.plot.stand_id))
-    year  = current_cycle_year(s)
-    open(string(stem, "_index.svs"), "w") do io
-        print(io, "#TREELISTINDEX\n")
-        print(io, "\"Stand=", stand, " Year=", _svs_i4(year), " ", msg, "\" \"", basename(picfile), "\"\n")
+function svs_svsalv!(s::StandState, iyr::Integer, mindbh::Float32, maxdbh::Float32, maxage::Float32, oksoft::Integer,
+                     prop::Float32, proplv::Float32; isalvs::Integer = 0, isalvc::Integer = 0)
+    sv = s.svs; sv isa SVSState || return nothing
+    sv.ndead == 0 && return nothing                                      # :104
+    nd = sv.ndead
+    isalfg = zeros(Int, nd)
+    el_snags = 0
+    for i in 1:nd                                                        # :126-153
+        lincl = _salv_included(s, sv.isnsp[i], isalvs)                   # :129-141 species / species group
+        (isalvc == 0 && !lincl) && continue
+        (isalvc == 1 && lincl) && continue
+        (sv.sngdia[i] < mindbh || sv.sngdia[i] > maxdbh) && continue
+        Float32(iyr - sv.iyrcod[i]) > maxage && continue
+        (oksoft == 1 && sv.istatus[i] == 4) && continue
+        (oksoft == 2 && sv.istatus[i] != 4) && continue
+        sv.falldir[i] != -1f0 && continue
+        isalfg[i] = 1; el_snags += 1
     end
-    return picfile
+    el_snags == 0 && return nothing                                      # :169
+    isref = collect(Int32, 1:nd)
+    _rdpsrt!(sv.sngdia[1:nd], isref; lseq = true)                        # :178 RDPSRT(NDEAD,SNGDIA,ISREF,.TRUE.)
+    elf = Float32(el_snags)
+    felltpa = 0f0
+    done = false
+    while !done                                                          # label 120
+        for k in 1:nd
+            it = Int(isref[k])
+            isalfg[it] == 1 || continue
+            x = svrann!(s.rng)                                           # :194
+            if x <= prop
+                felltpa += 1f0
+                if felltpa / elf > prop
+                    ovrpct = (felltpa / elf) - prop
+                    undpct = ((felltpa - 1f0) / elf) - prop
+                    if ovrpct > abs(undpct)
+                        felltpa -= 1f0
+                        done = true; break                               # GO TO 210
+                    end
+                end
+                isalfg[it] = 2
+            end
+            felldif = (felltpa / elf) - prop
+            (felldif > 0f0 || abs(felldif) <= 0.005f0) && (done = true; break)
+        end
+        done && break
+        (felltpa / elf) < prop || break                                  # :228-235
+    end
+    culltpa = 0f0
+    done = false
+    while !done                                                          # label 220
+        for k in 1:nd
+            it = Int(isref[k])
+            isalfg[it] == 2 || continue
+            x = svrann!(s.rng)                                           # :251
+            if x <= proplv
+                culltpa += 1f0
+                if culltpa / felltpa > proplv
+                    ovrpct = (culltpa / felltpa) - proplv
+                    undpct = ((culltpa - 1f0) / felltpa) - proplv
+                    if ovrpct > abs(undpct)
+                        culltpa -= 1f0
+                        done = true; break                               # GO TO 310
+                    end
+                end
+                isalfg[it] = 3
+                x = svrann!(s.rng)                                       # :276
+                sv.falldir[it] = Float32(_ifix(360f0 * x + 0.5f0))
+            end
+            culldif = (culltpa / felltpa) - proplv
+            (culldif > 0f0 || abs(culldif) <= 0.005f0) && (done = true; break)
+        end
+        done && break
+        (culltpa / felltpa) < proplv || break                            # :287-293
+    end
+    for i in 1:nd                                                        # :306-316
+        isalfg[i] == 2 || continue
+        sv.istatus[i] = -sv.istatus[i]
+        for j in 1:sv.nsvobj
+            if sv.iobjtp[j] == 2 && sv.is2f[j] == i
+                sv.iobjtp[j] = 5
+                break
+            end
+        end
+    end
+    return nothing
 end
 
 """
     svs_project!(stem, s; fint=10f0) -> Vector{String}
 
-Full multi-cycle SVS data path for the standard projection: mirror the engine's SVS seams —
-SVSTART (fvs.f:333, inventory picture), GRINCR (grincr.f:277, `IF ICYC>1` "Beginning of cycle"
-picture) each later cycle, and MAIN (fvs.f:453, "End of projection") — driving `grow_cycle!`
-between them and remapping the persistent object list through SVTRIP on every tripling cycle.
-
-Writes `<stem>_NNN.svs` for each picture and the accumulated `<stem>_index.svs` (`#TREELISTINDEX`
-+ one line per picture). Returns the picture-file paths. `s` must be at the inventory state
-(post `setup_growth!`/`compute_volumes!`, pre-growth). Cycle count comes from the keyword schedule
-(`s.control`); tripling fires only for the first ICL4 cycles, exactly as the engine decides it.
+Run the stand's projection with the SVS output on (the engine drives every SVS seam): SVSTART, then for each cycle the
+"Beginning of cycle" picture, CUTS and `grow_cycle!` (whose SVMORT/SVESTB/TREDEL/COMPRS/TRIPLE seams update the
+objects), then "End of projection". Returns the picture paths. `s` must be at the inventory state.
 """
 function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
-    t = s.trees
-    stand = strip(String(s.plot.stand_id))
-    ncyc  = Int(s.control.ncycle)
-
-    # --- SVSTART (cyc0 inventory picture) ---
-    objs   = svs_place_objects(s)
-    sv     = SVSLive(objs, nothing)
-    s.svs  = sv                              # the engine's TREDEL/COMPRS remap these objects (SVTDEL/SVCMP1-3)
-    index  = Tuple{Int,String,String}[]     # (year, msg, picfile-basename)
-    pics   = String[]
-    imageno = 1
-    invyear = current_cycle_year(s)
-    ilyear  = invyear                        # ILYEAR: year of the last-written picture (SVOUT updates it)
-    ndead   = Ref(0)                         # NDEAD: running SVS dead-slot (IDEAD) counter
-    picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
-    open(picfile, "w") do io; write(io, svs_picture(objs, s; year = invyear,
-                                                     msg = "Inventory conditions", ilyear = ilyear)); end
-    push!(pics, picfile); _svs_compact_dead!(objs, ndead)       # SVOUT's dead-list clean-up
-    push!(index, (invyear, "Inventory conditions", basename(picfile)))
-
-    # --- projection loop (mirrors fvs.f: for ICYC=1..NUMCYCLE) ---
-    for icyc in 1:ncyc
-        # GRINCR seam (grincr.f:277): IF ICYC>1 emit "Beginning of cycle" BEFORE growing this cycle.
-        if icyc > 1
-            imageno += 1
-            byear = current_cycle_year(s)
-            picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
-            open(picfile, "w") do io; write(io, svs_picture(objs, s; year = byear,
-                                                             msg = "Beginning of cycle", ilyear = ilyear)); end
-            push!(pics, picfile); _svs_compact_dead!(objs, ndead)   # SVOUT's dead-list clean-up
-            push!(index, (byear, "Beginning of cycle", basename(picfile)))
-            ilyear = byear
-        end
-        cyear  = current_cycle_year(s)                           # IY(ICYC): SVSNAD's IYEAR (SPROBS cohort window)
-        iyoftd = cyear + round(Int, fint) - 1                    # IYOFTD = IY(ITCYC+1)-1 (death year)
-        # grow one cycle. Its TREDEL/COMPRS moves remap the objects in place (s.svs); grow_cycle! snapshots the
-        # cycle-START dims for the SVMORT seam on the post-COMCUP list (svs_cycle_snap!); TRIPLE (if it fired) split
-        # every live base record of that list → remap the objects.
-        sv.snap = nothing
+    svs_start!(s, stem)
+    for _ in 1:Int(s.control.ncycle)
+        svs_grincr!(s)
+        cuts!(s; fint = fint)
         grow_cycle!(s; fint = fint)
         compute_volumes!(s)
-        snap = sv.snap::NamedTuple
-        nlive_pre = snap.nlive_pre
-        t.n > nlive_pre && svs_svtrip!(objs, nlive_pre)   # tripling appended records ⇒ SVTRIP
-        # SVMORT seam (gradd.f:164): mortality→standing-snag object selection + creation.
-        svs_mortality_snags!(objs, s, snap, iyoftd, ndead; icuryear = cyear)   # SVMORT(0,WK2,IY(ICYC)), gradd.f:164
-        svs_svestb1!(objs, s, icyc)                      # SVESTB(1), gradd.f:235 (after UPDATE and ESNUTR)
     end
-
-    # --- MAIN seam (fvs.f:453): "End of projection" picture ---
-    imageno += 1
-    eyear = current_cycle_year(s)
-    picfile = string(stem, "_", lpad(string(imageno), 3, '0'), ".svs")
-    open(picfile, "w") do io; write(io, svs_picture(objs, s; year = eyear,
-                                                     msg = "End of projection", ilyear = ilyear)); end
-    push!(pics, picfile); _svs_compact_dead!(objs, ndead)       # SVOUT's dead-list clean-up
-    push!(index, (eyear, "End of projection", basename(picfile)))
-
+    svs_end!(s)
+    pics = (s.svs::SVSState).files
     s.svs = nothing
-    # --- accumulated _index.svs ---
-    open(string(stem, "_index.svs"), "w") do io
-        print(io, "#TREELISTINDEX\n")
-        for (yr, msg, pf) in index
-            print(io, "\"Stand=", stand, " Year=", _svs_i4(yr), " ", msg, "\" \"", pf, "\"\n")
-        end
-    end
     return pics
 end
 
-# =============================================================================
-# SVS snag data path (mortality → standing-dead snag), KT non-fire path.
-#
-# Ported from:
-#   common/SVDEAD.F77   — the SVS snag list (per dead-slot IDEAD)
-#   base/svsnage.f      (SVSNAGE)  — snag aging: crown-diameter decay, crown-ratio, FMSNGHT
-#                                    height loss, FMSNGDK hard→soft decay, status progression
-#   fire/vbase/fmsnght.f(FMSNGHT)  — KT falls to CASE DEFAULT (western): per-year top-breakage loss
-#   fire/vbase/fmsngdk.f(FMSNGDK)  — KT CASE DEFAULT: years-since-death to become a soft snag
-#   {kt}/fmvinit.f      — KT snag params (HTR1/HTR2/HTXSFT, per-species HTX & DECAYX)
-#   vbase/svout.f:445-540 (SVOUT)  — snag object emission: status→display class, SNCRDI/2, SNCRTO
-#
-# SCOPE: the non-fire, non-salvage snag DISPLAY + AGING — standing (FMSNGHT height loss, status progression, FMSNGDK)
-# and the FALL pass (FMSFALL cohort rate, SVRANN fall + felling-angle draws, the fallen 0.1"/yr shrink), the SVSNAD
-# SPROBS cohort bookkeeping and SVOUT's dead-list compression — validated byte-identical vs live FVSkt pictures
-# (kt2c, kt2c_cmp3c1, kt5c_cmp3c1). The mortality object-SELECTION (svrmov.f) + snag CREATION (svsnad.f) run at the
-# engine SVMORT seam (gradd.f:164); SVESTB(1)'s per-plot START draw at gradd.f:235.
-# =============================================================================
+# --- single-record entry points (unit tests drive SVSNAGE / the SVOUT snag line on a hand-built dead slot) ---------
 
-# --- SVDEAD.F77: one SVS snag record (a dead-slot IDEAD). Dims are frozen at death; SVSNAGE ages them.
+"SVDEAD.F77: one SVS snag record (dead slot) as a value — the unit-test view of the dead-list arrays."
 mutable struct SVSSnag
-    sp::Int          # ISNSP    — species sequence number
-    odia::Float32    # ODIA     — DBH at death (frozen)
-    olen::Float32    # OLEN     — height at death (frozen reference for crown-ratio + height loss)
-    sngdia::Float32  # SNGDIA   — current snag diameter (standing ⇒ = ODIA)
-    snglen::Float32  # SNGLEN   — current snag length (height-loss-aged)
-    crndia::Float32  # CRNDIA   — crown diameter at death (CRWDTH)
-    crnrto::Float32  # CRNRTO   — crown ratio at death (ICR), percent
-    iyrcod::Int      # IYRCOD   — year of tree death
-    istatus::Int     # ISTATUS  — status code (1 green,2 red,3 hard-grey,4 soft-grey,5/6 burn,90-92 WWPB)
-    falldir::Float32 # FALLDIR  — fall direction (-1 ⇒ standing; ≥0 ⇒ fallen, the felling angle in degrees)
-    oidtre::Int      # OIDTRE   — source tree id (IDTREE; TRIPLE copies share it, triple.f:83)
-    sprob1::Float32  # SPROBS(·,1) — snag records created from the source tree that year (svsnad.f:762-784)
-    sprob2::Float32  # SPROBS(·,2) — of those, still standing (svsnad.f:788-796, svsnage.f:302-313)
-    sprob3::Float32  # SPROBS(·,3) — expected-remaining fraction (1 at creation, less EXPFALL per year)
-    pbfall::Float32  # PBFALL   — post-burn fall rate (svsnage.f:256-266)
+    sp::Int; odia::Float32; olen::Float32; sngdia::Float32; snglen::Float32; crndia::Float32; crnrto::Float32
+    iyrcod::Int; istatus::Int; falldir::Float32; oidtre::Int
+    sprob1::Float32; sprob2::Float32; sprob3::Float32; pbfall::Float32
 end
 SVSSnag(sp, odia, olen, sngdia, snglen, crndia, crnrto, iyrcod, istatus, falldir, oidtre) =
     SVSSnag(sp, odia, olen, sngdia, snglen, crndia, crnrto, iyrcod, istatus, falldir, oidtre, 1f0, 1f0, 1f0, 0f0)
 
-# KT snag height/decay params ({kt}/fmvinit.f). HTX/DECAYX indexed by KT species 1..11
-# (1 WP 2 WL 3 DF 4 GF 5 WH 6 RC 7 LP 8 ES 9 AF 10 PP 11 MH). All four HTX(sp,1:4) share one value.
-const _KT_SNAG_HTR1   = 0.0228f0
-const _KT_SNAG_HTR2   = 0.01f0
-const _KT_SNAG_HTXSFT = 2.0f0
-const _KT_SNAG_HTX    = (0.9f0,0.9f0,0.9f0,1.1f0,1.1f0,1.1f0,1.1f0,1.1f0,1.1f0,1.0f0,1.0f0)
-const _KT_SNAG_DECAYX = (1.1f0,1.1f0,1.1f0,0.9f0,0.9f0,0.9f0,0.9f0,0.9f0,0.9f0,1.0f0,1.0f0)
-
-# FMSNGHT KT CASE DEFAULT (fmsnght.f:153-160), one year: shrink snag height by the top-breakage rate.
-# `ihard` picks HTINDX1/SFTMULT=1 (hard) vs HTINDX2/SFTMULT=HTXSFT (soft); regime = htcurr vs 0.5·htd.
-function _kt_fmsnght(sp::Integer, htd::Float32, htcurr::Float32, ihard::Bool)::Float32
-    htx = _KT_SNAG_HTX[sp]
-    sftmult = ihard ? 1f0 : _KT_SNAG_HTXSFT
-    htnew = htcurr > 0.5f0*htd ?
-        htcurr*(1f0 - _KT_SNAG_HTR1*htx*sftmult) :
-        htcurr*(1f0 - _KT_SNAG_HTR2*htx*sftmult)
-    htnew < 1.5f0 && (htnew = 0f0)                     # fmsnght.f:164 — <1.5 ft ⇒ 'fuel', snag gone
-    return htnew
+function _svs_put_snag!(sv::SVSState, j::Integer, sn::SVSSnag)
+    sv.isnsp[j] = sn.sp; sv.odia[j] = sn.odia; sv.olen[j] = sn.olen; sv.sngdia[j] = sn.sngdia; sv.snglen[j] = sn.snglen
+    sv.crndia[j] = sn.crndia; sv.crnrto[j] = sn.crnrto; sv.iyrcod[j] = sn.iyrcod; sv.istatus[j] = sn.istatus
+    sv.falldir[j] = sn.falldir; sv.oidtre[j] = sn.oidtre; sv.pbfall[j] = sn.pbfall
+    sv.sprobs[j, 1] = sn.sprob1; sv.sprobs[j, 2] = sn.sprob2; sv.sprobs[j, 3] = sn.sprob3
 end
-
-# FMSNGDK KT CASE DEFAULT (fmsngdk.f): years-since-death for a snag of diameter `d` to become soft.
-_kt_fmsngdk(sp::Integer, d::Float32, xmod::Float32)::Float32 =
-    (1.24f0*_KT_SNAG_DECAYX[sp]*d + 13.82f0*_KT_SNAG_DECAYX[sp])*xmod
-
-# FMSFALL (the variant's {v}/fmsfall.f — KT links fire/ie/fmsfall.f) for one SVS snag record: DFALLN for ORIGDEN =
-# SPROBS(·,1), DENTTL as SVSNAGE passes it; FMSFALL returns 0 for DENTTL ≤ 0 (fmsfall.f:18-21). SNAGFALL overrides of
-# FALLX/ALLDWN apply when FFE is on. RSOFT/RSMAL (the post-burn rates) need IYR−BURNYR < PBTIME; BURNYR = −1 on the SVS
-# driver (fminit.f:111, no FFE fire in `svs_project!`), so they are 0 there.
-function _svs_fmsfall(s::StandState, ksp::Integer, d::Float32, origden::Float32, denttl::Float32)::Float32
-    denttl <= 0f0 && return 0f0
-    coef = s.coef; fs = s.fire
-    fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
-    if fs !== nothing
-        fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
-    end
-    return snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
-end
-
-# SPROBS(·,2) of a cohort (svsnage.f:302-313 / svsnad.f:788-796): the records with `sn`'s OIDTRE and IYRCOD still standing.
-function _svs_cohort_standing!(sn::SVSSnag, snags)
-    xprob = 0f0
-    for o in snags
-        (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod && o.falldir == -1f0) && (xprob += 1f0)
-    end
-    for o in snags
-        (o.oidtre == sn.oidtre && o.iyrcod == sn.iyrcod) && (o.sprob2 = xprob)
-    end
-    return nothing
+function _svs_get_snag!(sn::SVSSnag, sv::SVSState, j::Integer)
+    sn.sp = sv.isnsp[j]; sn.odia = sv.odia[j]; sn.olen = sv.olen[j]; sn.sngdia = sv.sngdia[j]; sn.snglen = sv.snglen[j]
+    sn.crndia = sv.crndia[j]; sn.crnrto = sv.crnrto[j]; sn.iyrcod = sv.iyrcod[j]; sn.istatus = sv.istatus[j]
+    sn.falldir = sv.falldir[j]; sn.oidtre = sv.oidtre[j]; sn.pbfall = sv.pbfall[j]
+    sn.sprob1 = sv.sprobs[j, 1]; sn.sprob2 = sv.sprobs[j, 2]; sn.sprob3 = sv.sprobs[j, 3]
+    return sn
 end
 
 """
-    svsnage!(sn, s, snags, iyear, ilyear, xmod; burnyr=-1) -> (sndi, snht, sncrdi, sncrto)
+    svsnage!(sn, s, snags, iyear, ilyear, xmod=1) -> (sndi, snht, sncrdi, sncrto)
 
-SVSNAGE (base/svsnage.f) for one SVS snag record `sn` (the dead slot IDEAD), aged from the last picture year `ilyear` to
-`iyear`; `snags` is the dead list (the cohort recount reads it). The display crown diameter decays 0.90/yr and the crown
-ratio uses the pre-loss length (svsnage.f:99-118). Then, per year ICURYR = ILYEAR+1..IYEAR after the death year, the FALL
-pass (svsnage.f:150-317): FMSFALL's DFALLN for the cohort (ORIGDEN = SPROBS(·,1), DENTTL = SPROBS(·,2)), FALRATE =
-FALLNUM/SPROBS(·,2), SPROBS(·,3) less FALLNUM/SPROBS(·,1); a STANDING snag with FALRATE > 0 draws SVRANN and falls when
-the draw is below FALRATE, taking a second SVRANN as its felling angle FALLDIR = IFIX(360·X+.5) — then the cohort's
-standing count is recounted. A snag still standing gets the per-year FMSNGHT height loss, status progression and FMSNGDK
-hard→soft decay (svsnage.f:322-408) and keeps its death diameter; a fallen one (svsnage.f:435-490) goes hard-grey (≤2 ⇒ 3,
-90 ⇒ 91), and its diameter shrinks 0.1"/yr since death (0.11 soft) with the length scaled to it. A salvaged snag
-(negative ISTATUS) is aged on |ISTATUS| (ISTMLT, svsnage.f:139-145). KT snag parameters (`_kt_fmsnght`/`_kt_fmsngdk`).
+SVSNAGE on the dead list `snags` (a collection of `SVSSnag`, which must contain `sn`), aged from `ilyear` to `iyear` at a
+projection cycle (ICYC > 0): loads them into dead slots 1..n, runs the one SVSNAGE implementation (`_svsnage!`) on `sn`'s
+slot and writes every record back (the cohort recount touches the others).
 """
-function svsnage!(sn::SVSSnag, s::StandState, snags, iyear::Integer, ilyear::Integer, xmod::Float32;
-                  burnyr::Integer = -1)
-    sn.istatus == 0 && return (0f0, 0f0, 0f0, 0f0)    # svsnage.f:87-93
-    itidif = iyear > sn.iyrcod ? iyear - sn.iyrcod : 0
-    snht = sn.snglen                                   # svsnage.f:102 (pre-loss length)
-    sndi = sn.sngdia
-    sncrdi = sn.crndia * 0.9f0^itidif                  # svsnage.f:104
-    # crown ratio (ICYC>0 branch, svsnage.f:108-110) uses the PRE-loss SNHL length
-    if snht > 0.5f0
-        sncrto = ((sn.olen/snht)*(sn.crnrto*0.01f0 - 1f0) + 1f0)*100f0
-    else
-        sncrto = 0f0
-    end
-    (sncrto <= 0f0 || sncrdi <= 0f0) && (sncrdi = 0f0; sncrto = 0f0)
-    # up-to-date? (svsnage.f:127)
-    (iyear <= ilyear || itidif <= 0) && return (sndi, snht, sncrdi, sncrto)
-    ksp = sn.sp
-    ldown = sn.falldir != -1f0                         # svsnage.f:131-135
-    istmlt = sn.istatus < 0 ? -1 : 1                   # svsnage.f:139-145: age a salvaged snag on |ISTATUS|
-    sn.istatus *= istmlt
-    if !ldown || sn.sprob3 > 0f0                       # the fall pass (svsnage.f:150-317)
-        for icuryr in (ilyear + 1):iyear
-            sn.iyrcod >= icuryr && continue
-            (sn.falldir != -1f0 && sn.sprob3 == 0f0) && break
-            denttl = (sn.falldir != -1f0 && sn.sprob2 == 0f0) ? 1f0 : sn.sprob2
-            dfalln = _svs_fmsfall(s, ksp, sn.sngdia, sn.sprob1, denttl)
-            # svsnage.f:177-200 post-burn floor: PBFALL is set the year after a burn (RSOFT/RSMAL, 0 unless
-            # IYR−BURNYR < PBTIME) and floors FALLNUM for PBTIME years on snags dead by the burn — inert at BURNYR = −1.
-            (icuryr - burnyr) == 1 && (sn.pbfall = 0f0)
-            fallnum = dfalln
-            if burnyr >= 0 && s.fire !== nothing && (icuryr - burnyr) <= s.fire.params.pb_time && sn.iyrcod <= burnyr
-                fallnum < sn.pbfall * sn.sprob2 && (fallnum = sn.pbfall * sn.sprob2)
-            end
-            falrate = sn.sprob2 > 0f0 ? fallnum / sn.sprob2 : 0f0
-            if sn.sprob3 > 0f0                         # svsnage.f:212-219
-                expfall = fallnum / sn.sprob1
-                sn.sprob3 = sn.sprob3 > expfall ? sn.sprob3 - expfall : 0f0
-            end
-            if falrate > 0f0 && sn.falldir == -1f0     # svsnage.f:226-237: the fall draw, then the felling angle
-                x = svrann!(s.rng)
-                if x < falrate
-                    x = svrann!(s.rng)
-                    sn.falldir = Float32(trunc(Int, 360f0 * x + 0.5f0))
-                end
-                sn.falldir >= 0f0 && _svs_cohort_standing!(sn, snags)
-            end
-        end
-    end
-    if sn.falldir == -1f0
-        # standing height-loss + status-progression loop (svsnage.f:322-408); FMSNGHT/FMSNGDK draw nothing (the
-        # RANNGET/RANNPUT bracket guards the main stream)
-        for icuryr in max(ilyear + 1, sn.iyrcod + 1):iyear
-            ihard = sn.istatus != 4
-            snht = _kt_fmsnght(sn.sp, sn.olen, sn.snglen, ihard)
-            sn.snglen = snht
-            st = sn.istatus
-            if st == 1 || st == 2                     # CASE(1,2): green/red hard snags
-                sn.istatus = itidif < 2 ? 2 : 3
-            elseif 90 <= st <= 92                     # CASE(90,91,92): WWPB-killed
-                itidif < 2 ? nothing : itidif < 3 ? (sn.istatus = 91) : itidif < 5 ? (sn.istatus = 92) :
-                    itidif < 6 ? (sn.istatus = 3) : (sn.istatus = 4)
-            elseif st == 5                            # CASE(5): recently burned
-                itidif >= 2 && (sn.istatus = 6)
-            end
-            if sn.istatus != 4                        # FMSNGDK hard→soft (svsnage.f:398-403)
-                dktime = _kt_fmsngdk(sn.sp, sn.sngdia, xmod)
-                (icuryr - sn.iyrcod) >= dktime && (sn.istatus = 4)
-            end
-        end
-        sn.sngdia = sn.odia; sndi = sn.odia            # svsnage.f:411 — standing ⇒ no diameter change
-    end
-    if sn.falldir >= 0f0                               # fallen (svsnage.f:435-490)
-        if istmlt == 1
-            sn.istatus <= 2 && (sn.istatus = 3)
-            sn.istatus == 90 && (sn.istatus = 91)
-        end
-        (sn.istatus == 1 || sn.istatus == 2) && (sn.istatus = itidif < 2 ? 2 : 3)
-        if sn.istatus == 5 && itidif >= 2
-            sn.istatus = 6
-        elseif 90 <= sn.istatus <= 92
-            itidif < 2 ? nothing : itidif < 3 ? (sn.istatus = 91) : itidif < 5 ? (sn.istatus = 92) :
-                itidif < 6 ? (sn.istatus = 3) : (sn.istatus = 4)
-        end
-        sndi = sn.odia - (sn.istatus == 4 ? 0.11f0 : 0.1f0) * Float32(itidif)
-        sndi < 0f0 && (sndi = 0f0)
-        sn.sngdia = sndi
-        snht = sn.olen * sndi / sn.odia
-        snht > sn.snglen && (snht = sn.snglen)
-        sn.snglen = snht
-    end
-    sn.istatus *= istmlt
+function svsnage!(sn::SVSSnag, s::StandState, snags, iyear::Integer, ilyear::Integer, xmod::Float32 = 1f0)
+    xmod == 1f0 || error("SVSNAGE: SVHABT's XMOD is 1 in every FVS build")
+    sv = SVSState("", s)
+    lst = collect(snags)
+    idx = findfirst(x -> x === sn, lst)
+    idx === nothing && (push!(lst, sn); idx = length(lst))
+    for (j, o) in enumerate(lst); _svs_put_snag!(sv, j, o); end
+    sv.ndead = length(lst); sv.ilyear = Int(ilyear)
+    sncrdi, sncrto, snht, sndi = _svsnage!(s, sv, iyear, idx; icyc = 1)
+    for (j, o) in enumerate(lst); _svs_get_snag!(o, sv, j); end
     return (sndi, snht, sncrdi, sncrto)
 end
 
-# SVOUT standing-snag status → display tree-class ITC (svout.f:505-540, FALLDIR=-1 branch).
-function svs_snag_class(istatus::Integer)::Int
-    istatus == 2  && return 98    # red tree (recently dead standing)
-    istatus == 3  && return 94    # hard grey snag
-    istatus == 4  && return 94    # soft grey snag
-    istatus == 5  && return 97    # recently burned
-    istatus == 6  && return 96    # older burned grey
-    istatus == 90 && return 90
-    istatus == 91 && return 91
-    istatus == 92 && return 92
-    return 0                      # status 1 is a never-displayed check state (svout.f:511)
-end
-
-# SVOUT fallen/salvaged snag (FALLDIR ≥ 0, svout.f:545-588) on |ISTATUS|: (ITC, IPS) — lying with branches (IPS 0),
-# a soft grey snag without (IPS 3).
-function svs_fallen_class(istatus::Integer)::Tuple{Int,Int}
-    a = abs(istatus)
-    a == 4 && return (94, 3)
-    return (a == 1 ? 0 : svs_snag_class(a), 0)
-end
+"SVOUT's standing-snag tree class for ISTATUS (svout.f:501-545)."
+svs_snag_class(st::Integer) = st == 1 ? 0 : st == 2 ? 98 : (st == 3 || st == 4) ? 94 : st == 5 ? 97 : st == 6 ? 96 :
+                              (st == 90 || st == 91 || st == 92) ? Int(st) : 0
 
 """
-    svs_write_snag!(io, sn, s, rec; iyear, ilyear=iyear-1, xmod=1f0, snags=(sn,)) -> Bool
+    svs_write_snag!(io, sn, s, idead, x, y; iyear, ilyear) -> Bool
 
-Emit one snag object record (SVOUT IOBJTP=2 branch): age `sn` via `svsnage!` (`snags` = the dead list it recounts a
-falling cohort on), map its status to the display class — standing: ITC by status, IPS 1, IDIR 0; fallen: svout.f:545-588,
-IDIR = IFIX(FALLDIR) — and write the fmt-30 record with `tree# = rec` (the IS2F dead slot), DBH=SNDI, HT=SNHT, crown
-radius=SNCRDI/2, crown ratio=SNCRTO·.01, at the snag's (x,y). A snag aged to SNHT ≤ 0 is dropped (svout.f:485-495,
-ISTATUS=0). Returns true if emitted.
+The SVOUT record of one snag object (dead slot `idead`, location `x`,`y`) aged to `iyear` from `ilyear` — the same
+object-emission code `_svout!` runs. False when SVSNAGE drops it (height 0).
 """
-function svs_write_snag!(io::IO, sn::SVSSnag, s::StandState, rec::Integer, x::Float32, y::Float32;
-                         iyear::Integer, ilyear::Integer = iyear - 1, xmod::Float32 = 1f0, snags = (sn,))::Bool
-    (sndi, snht, sncrdi, sncrto) = svsnage!(sn, s, snags, iyear, ilyear, xmod)
-    snht <= 0f0 && (sn.istatus = 0; return false)
-    sp2  = rpad(rstrip(String(s.species.code2[sn.sp])), 2)
-    if sn.falldir == -1f0
-        itc = svs_snag_class(sn.istatus); ips = 1; idir = 0
-    else
-        itc, ips = svs_fallen_class(sn.istatus); idir = trunc(Int, sn.falldir)
+function svs_write_snag!(io::IO, sn::SVSSnag, s::StandState, idead::Integer, x::Float32, y::Float32;
+                         iyear::Integer, ilyear::Integer)
+    sv = SVSState("", s)
+    _svs_put_snag!(sv, idead, deepcopy(sn)); sv.ndead = 1; sv.ilyear = Int(ilyear)
+    sv.nsvobj = 1; sv.iobjtp[1] = 2; sv.is2f[1] = Int(idead); sv.xsloc[1] = x; sv.ysloc[1] = y
+    n0 = position(io)
+    _svout_object!(io, s, sv, 1, Int(iyear), 0, 1)
+    return position(io) > n0
+end
+
+"The \"Inventory conditions\" picture of `s` (SVSTART) as a string — SVS run in a scratch directory and discarded."
+function svs_render_cycle0(s::StandState)
+    mktempdir() do d
+        on = s.control.svs_on
+        s.control.svs_on = true
+        try
+            svs_start!(s, joinpath(d, "svs"))
+        finally
+            s.control.svs_on = on
+            s.svs = nothing
+        end
+        return read(joinpath(d, "svs_001.svs"), String)
     end
-    crad = sncrdi / 2f0
-    xicr = sncrto * 0.01f0
-    _svs_write_tree!(io, sp2, rec, sndi, snht, crad, xicr, x, y; itc = itc, ips = ips, idir = idir)
-    return true
 end
 
-# SVOUT's clean-up after a display (svout.f:722-768): the dead list is compressed over the dropped (ISTATUS ≤ 0) slots in
-# slot order and every snag object's IS2F follows its record, so NDEAD = the surviving count and the next SVSNAD fills
-# from NDEAD+1 (svsnad.f:154-158 takes the first ISTATUS = 0 slots).
-function _svs_compact_dead!(objs::Vector{SVSObj}, ndead::Base.RefValue{Int})
-    live = [o for o in objs if o.iobjtp == 2 && (o.snag::SVSSnag).istatus > 0]
-    sort!(live; by = o -> o.is2f)
-    for (k, o) in enumerate(live); o.is2f = k; end
-    ndead[] = length(live)
+# --- FFE coupling ------------------------------------------------------------------------------------------------------
+
+"LFMON: the FFE is on (an FMIN block was read, fmin.f:137)."
+_svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
+
+# SVSTART with the FFE on (svstart.f:70-112): FMPROB = PROB, FMCBA(IY(1),1) loads the inventory fuels into CWD so the
+# "Inventory conditions" picture's SVCWD sees them, then FMPROB and CWD are zeroed again. FMCBA's ISWTCH=1 leaves the
+# fuel activities undone (fmcba.f OPDONE guards) and everything else FMCBA sets is recomputed by FMMAIN's own FMCBA
+# in cycle 1 — so the jl fire state is snapshotted around the picture and restored after it.
+function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
+    saved = deepcopy(s.fire)
+    sched = deepcopy(s.control.schedule)
+    try
+        fmcba!(s)
+        f()
+    finally
+        s.fire = saved
+        s.control.schedule = sched
+    end
     return nothing
 end
 
-"Format a Float64 with exactly `d` fractional digits (round-half-away, like Fortran F edit)."
-function _fmt_fixed(v::Float64, d::Integer)::String
-    neg = v < 0
-    a = abs(v)
-    scale = 10.0^d
-    n = floor(Int, a * scale + 0.5)                # round half up (matches Fortran F for our data)
-    ip = n ÷ Int(scale)
-    fp = n % Int(scale)
-    s = d == 0 ? string(ip) : string(ip, ".", lpad(string(fp), d, '0'))
-    return neg ? "-" * s : s
+# FMCOM TCWD / TCWD2: the 6-class compressed CWD (litter, duff, 0-3, 3-6, 6-12, >12) of fmcons.f:268-287 and
+# fmeff.f:582-598, P = 1,2 (jl keeps no piled pool; P = 2 adds zeros).
+function _svs_tcwd!(dst::Vector{Float32}, cwd::Array{Float32,3})
+    fill!(dst, 0f0)
+    @inbounds for h in 1:2, d in 1:4
+        dst[1] = dst[1] + cwd[10, h, d]
+        dst[2] = dst[2] + cwd[11, h, d]
+        dst[3] = dst[3] + cwd[1, h, d] + cwd[2, h, d] + cwd[3, h, d]
+        dst[4] = dst[4] + cwd[4, h, d]
+        dst[5] = dst[5] + cwd[5, h, d]
+        dst[6] = dst[6] + cwd[6, h, d] + cwd[7, h, d] + cwd[8, h, d] + cwd[9, h, d]
+    end
+    return dst
+end
+
+"FMCONS's TCWD (fmcons.f:268-287, before PRBURN consumes CWD): what the NEXT fire's #PRE_FIRE_LOAD prints."
+svs_fmcons_tcwd!(s::StandState) = (sv = s.svs; sv isa SVSState && _svs_tcwd!(sv.tcwd, s.fire.cwd); nothing)
+
+"""
+    svs_fire!(s, iyr, flame, firtype, fwind)
+
+FMEFF's SVS block for a fire (fmeff.f:573-600, ICALL = 0, after the kill loop's RANNPUT): FMSVTOBJ (copy the object
+list, flag the standing snags the fire scorches), SVMORT(1, FIRKIL, IYR) on the pre-fire PROB, TCWD2 from the current
+CWD, then FMSVOUT's fire pictures. NYRS is FMMAIN's cycle length (fmmain.f:65) at the fire.
+"""
+function svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Integer, fwind::Float32)
+    sv = s.svs; sv isa SVSState || return nothing
+    fs = s.fire; t = s.trees
+    sv.nyrs = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))   # fmmain.f:65
+    sv.fwind = fwind; sv.firtype = Int(firtype)
+    @inbounds for i in 1:sv.nsvobj                                       # FMSVTOBJ (fmsvtobj.f)
+        sv.iobjtptmp[i] = sv.iobjtp[i]; sv.is2ftmp[i] = sv.is2f[i]
+    end
+    @inbounds for i in 1:sv.nsvobj
+        sv.iobjtp[i] == 2 || continue
+        j = sv.is2f[i]
+        (sv.falldir[j] == -1f0 && !(firtype == 1 || firtype == 2)) && continue
+        st = sv.istatus[j]
+        sv.istatus[j] = st == 2 ? 5 : (st == 3 || st == 4) ? 6 : st
+    end
+    n = t.n
+    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = fs.prob_prefire[1:n])   # fmeff.f:580
+    _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
+    _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598
+    _fmsvout!(s, sv, Int(iyr), flame, Int(firtype))                      # fmeff.f:599
+    return nothing
+end
+
+_svs_wmax(sv::SVSState) = sv.imetric == 0 ? (sv.iplgem <= 1 ? 208.71f0 : 235.50f0) : (sv.iplgem <= 1 ? 100.0f0 : 112.84f0)
+
+# FMSVCM FMY2(II): FMY1(20),FMY2(20),OFFSET(20) are contiguous, so II = 21..40 reads OFFSET (FMSVTREE's IFIX(X/FLPART)+1).
+@inline function _svs_fmy2(sv::SVSState, ii::Integer)::Float32
+    1 <= ii <= _SV_NFLPTS && return sv.fmy2[ii]
+    _SV_NFLPTS < ii <= 2 * _SV_NFLPTS && return sv.offset[ii - _SV_NFLPTS]
+    error("SVS: FMY2($ii) outside FMSVCM (fmsvtree.f)")
+end
+
+# FMSVOUT (fmsvout.f): NFMSVPX pictures of a fire line sweeping +y; an object shows its post-fire state once the line
+# (FMY2, a random walk of BACHLO offsets) has passed it.
+function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, iftyp::Int)
+    sv.ifmtyp = iftyp; sv.flameht = flmhtin                              # :67-68
+    sv.nfmsvpx == 0 && return nothing                                    # :70
+    sv.nfmsvpx == 1 && error("SVS: FMSVOUT with NFMSVPX=1 divides by NFMSVPX−1 = 0 (fmsvout.f:205)")
+    @inbounds for i in 1:sv.nsvobj                                       # :71-78 swap in the pre-fire objects
+        a = sv.iobjtptmp[i]; sv.iobjtptmp[i] = sv.iobjtp[i]; sv.iobjtp[i] = a
+        b = sv.is2ftmp[i]; sv.is2ftmp[i] = sv.is2f[i]; sv.is2f[i] = b
+    end
+    r = s.rng
+    xsd = sv.imetric == 0 ? 7.5f0 : 7.5f0 * _SV_FTtoM                    # :190-204
+    xymax = _svs_wmax(sv)
+    npx = sv.nfmsvpx
+    xjump = (xymax / Float32(npx - 1)) / Float32(_SV_NFLPTS)
+    sv.fmy2[1] = 0f0
+    sv.offset[1] = bachlo(r, 0f0, xsd; stream = :svs)
+    for i in 2:_SV_NFLPTS
+        sv.fmy2[i] = 0f0
+        sv.offset[i] = sv.offset[i - 1] + bachlo(r, 0f0, xsd; stream = :svs)
+    end
+    for ifm in 1:npx                                                     # :212-251
+        for i in 1:_SV_NFLPTS
+            sv.fmy1[i] = sv.fmy2[i]
+            median = unsafe_trunc(Int, ((Float32(ifm) - 0f0) / Float32(npx - 1)) * xymax)
+            catchup = bachlo(r, 0f0, xjump; stream = :svs)
+            sv.fmy2[i] = Float32(median) + sv.offset[i] + catchup
+        end
+        ifm == npx && fill!(sv.fmy2, xymax)
+        part = xymax / Float32(_SV_NFLPTS)
+        @inbounds for i in 1:sv.nsvobj
+            ii = clamp(_ifix(sv.xsloc[i] / part), 1, _SV_NFLPTS)
+            if sv.ysloc[i] <= sv.fmy2[ii] && sv.ysloc[i] > sv.fmy1[ii]
+                sv.iobjtp[i] = sv.iobjtptmp[i]; sv.is2f[i] = sv.is2ftmp[i]
+            end
+        end
+        tag = string(" (", lpad(string(ifm), 2, '0'), "/", lpad(string(npx), 2, '0'), ")")
+        icyc = Int(s.control.cycle) + 1                                  # FMMAIN runs inside cycle ICYC (1-based)
+        if ifm == 1
+            _svout!(s, sv, iyear, 4, "Beginning of fire" * tag; icyc = icyc)
+        elseif ifm == npx
+            _svout!(s, sv, iyear, 5, "After the fire" * tag; icyc = icyc)
+        else
+            _svout!(s, sv, iyear, 4, "During the fire" * tag; icyc = icyc)
+        end
+    end
+    return nothing
+end
+
+# The flame record (fmsvfl.f:212-216 / fmsvtree.f:162-169): FORMAT('@flame.eob',T16,I5,' 99 0 1 0',2F6.0,I5,' 0',F6.1,
+# ' 0 0 0 0 0 0 0 1 0',3F8.2).
+function _svs_flame!(io::IO, id::Int, ht::Float32, tilt::Float32, rot::Int, wdth::Float32, x::Float32, y::Float32, z::Float32)
+    print(io, "@flame.eob     ", _svs_i(id, 5), " 99 0 1 0", _svs_f0(ht, 6), _svs_f0(tilt, 6), _svs_i(rot, 5), " 0",
+          _svs_f(wdth, 6, 1), " 0 0 0 0 0 0 0 1 0", _svs_f(x, 8, 2), _svs_f(y, 8, 2), _svs_f(z, 8, 2), "\n")
+end
+
+# FMSVFL (fmsvfl.f): the fire-line / fuel-load header lines and the surface flames of a fire picture.
+function _fmsvfl!(io::IO, s::StandState, sv::SVSState)
+    r = s.rng
+    print(io, "#FIRE_LINE ")                                             # :44 FORMAT (A,100(1X,F6.2))
+    for v in sv.fmy2; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n#PRE_FIRE_LOAD")
+    for v in sv.tcwd; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n#POST_FIRE_LOAD")
+    for v in sv.tcwd2; print(io, " ", _svs_f(v, 6, 2)); end
+    print(io, "\n")
+    widthmin = 0f0
+    fw = sv.fwind
+    tiltbase = fw <= 1f0 ? 5f0 : fw <= 10f0 ? 15f0 : fw <= 35f0 ? 30f0 : 40f0   # :54-62
+    nflf = sv.firtype == 1 ? 0 : 250                                     # :68-72
+    wmax = _svs_wmax(sv)
+    width = sv.iplgem <= 1 ? wmax : 0f0                                  # :78-92 (round plots set it per flame)
+    flpart = wmax / Float32(_SV_NFLPTS)                                  # :94
+    for iflames in 1:nflf                                                # :101-218
+        flmx = 0f0; flmy = 0f0; ii = 1
+        skip = false
+        while true                                                       # label 20
+            flmx = svrann!(r) * wmax
+            ii = clamp(_ifix(flmx / flpart), 1, _SV_NFLPTS)
+            flmy = bachlo(r, sv.fmy2[ii], 2.5f0; stream = :svs)
+            if flmy < 0f0 || flmy > wmax
+                skip = true; break                                       # GOTO 30
+            end
+            if sv.iplgem > 1
+                xd, xr, xr2 = sv.imetric == 0 ? (235.50f0, 117.75f0, 13865.06f0) : (112.84f0, 56.42f0, 3183.22f0)
+                width = flmy > xr ? 2f0 * sqrt(xr2 - (flmy - xr)^2) : 2f0 * sqrt(xr2 - (xr - flmy)^2)
+                widthmin = (xd - width) / 2f0
+            end
+            (flmx < widthmin || flmx > (widthmin + width)) && continue   # GOTO 20
+            break
+        end
+        skip && continue
+        fy = sv.fmy2[ii]; fh = sv.flameht
+        flmht = if flmy > (fy + 1.0f0)                                   # :160-176
+            tmppct = 1.0f0 / (flmy - fy); tmpvar = 1.0f0 - tmppct^2
+            th = fh - (fh * tmpvar)
+            bachlo(r, th, th * 0.05f0; stream = :svs)
+        elseif flmy >= (fy - 1.0f0)
+            bachlo(r, fh, fh * 0.1f0; stream = :svs)
+        else
+            tmppct = 1.0f0 / (fy - flmy); tmpvar = 1.0f0 - tmppct^3
+            th = fh - ((fh * tmpvar) / 2.0f0)
+            bachlo(r, th, th * 0.05f0; stream = :svs)
+        end
+        fmwdth = svrann!(r)                                              # :196-200
+        flmwdth = fmwdth * fh + 1.0f0
+        flmtilt = bachlo(r, tiltbase, 5.0f0; stream = :svs)
+        x = svrann!(r)
+        iflr0t = unsafe_trunc(Int, x * 360f0)
+        if sv.imetric == 0
+            _svs_flame!(io, iflames + sv.nsvobj, flmht, flmtilt, iflr0t, flmwdth, flmx, flmy, 0f0)
+        else
+            _svs_flame!(io, iflames + sv.nsvobj, flmht * _SV_FTtoM, flmtilt, iflr0t, flmwdth * _SV_FTtoM, flmx, flmy, 0f0)
+        end
+    end
+    return nothing
+end
+
+# FMSVTREE (fmsvtree.f): crown flames on a burning snag object (SVOUT's ITC = 97 standing, fire picture) behind the line.
+function _fmsvtree!(io::IO, s::StandState, sv::SVSState, k::Integer)
+    r = s.rng
+    flpart = _svs_wmax(sv) / Float32(_SV_NFLPTS)
+    ii = _ifix(sv.xsloc[k] / flpart) + 1
+    y = sv.ysloc[k]; fy = _svs_fmy2(sv, ii)
+    y < fy || return nothing
+    j = sv.is2f[k]
+    olen = sv.olen[j]
+    basecrwn = ((100f0 - sv.crnrto[j]) / 100f0) * olen
+    halfcrwn = ((sv.crnrto[j] / 100f0) * olen) / 2f0
+    flmcrawl = 0f0; calc = 0f0
+    if sv.ifmtyp == 1                                                    # :46-74
+        if y > (fy - 150f0)
+            calc = y > (fy - 15f0) ? 0.75f0 : y > (fy - 30f0) ? 0.8f0 : y > (fy - 45f0) ? 0.9f0 :
+                   y > (fy - 60f0) ? 1.0f0 : y > (fy - 75f0) ? 0.9f0 : y > (fy - 90f0) ? 0.8f0 :
+                   y > (fy - 105f0) ? 0.75f0 : y > (fy - 120f0) ? 0.1f0 : 0f0
+            flmcrawl = 3f0 * (halfcrwn * 2f0 / olen) + 1.5f0
+        end
+    elseif sv.ifmtyp == 2                                                # :75-104
+        calc = y > (fy - 15f0) ? 0.25f0 : y > (fy - 30f0) ? 0.50f0 : y > (fy - 45f0) ? 0.75f0 :
+               y > (fy - 60f0) ? 1.0f0 : y > (fy - 75f0) ? 0.75f0 : y > (fy - 90f0) ? 0.50f0 :
+               y > (fy - 105f0) ? 0.25f0 : y > (fy - 120f0) ? 0.1f0 : 0f0
+        flmcrawl = 4f0 * (halfcrwn * 2f0 / olen) + 2f0
+        if basecrwn > (sv.flameht * 1.2f0)
+            x = svrann!(r)
+            x < 0.8f0 && (calc = 0f0)
+        end
+    end
+    z = svrann!(r)                                                       # :106-110
+    flmz = (z * halfcrwn) + basecrwn
+    flmx = sv.xsloc[k]; flmy = y
+    nflms = 0
+    while true                                                           # :113-176
+        nflms += 1
+        flmz = flmz + flmcrawl
+        tiltbase = max(min(sv.fwind * 0.5f0, 40f0), 5f0)
+        flmtilt = max(bachlo(r, tiltbase, 5f0; stream = :svs), 0f0)
+        flmcalc = (olen - flmz) * 0.65f0
+        flmht = bachlo(r, flmcalc, sv.imetric == 0 ? 0.5f0 : 0.5f0 * _SV_FTtoM; stream = :svs)
+        fmwdth = svrann!(r)
+        flmwdth = sv.crndia[j] * (1 - ((flmz - basecrwn) / (halfcrwn * 2))) * calc
+        x = svrann!(r)
+        iflr0t = unsafe_trunc(Int, x * 90f0 + 270f0)
+        if flmht > 0f0 && flmwdth > 0f0
+            if sv.imetric == 0
+                _svs_flame!(io, nflms + sv.nsvobj, flmht, flmtilt, iflr0t, flmwdth, flmx, flmy, flmz)
+            else
+                _svs_flame!(io, nflms + sv.nsvobj, flmht * _SV_FTtoM, flmtilt, iflr0t, flmwdth * _SV_FTtoM, flmx, flmy,
+                            flmz * _SV_FTtoM)
+            end
+        end
+        (flmht + flmz) >= (olen * calc) && break
+    end
+    return nothing
+end
+
+const _SVCWD_BP = (0.000f0, 3.000f0, 6.000f0, 12.000f0, 999.000f0)      # svcwd.f DATA BP(0:4)
+
+# FFE FMPROB as SVCWD reads it (SVSState.fmprob).
+_svs_fmprob(s::StandState, i::Integer) = (s.svs::SVSState).fmprob[i]
+_svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copyto!(sv.fmprob, 1, src, 1, n); nothing)
+
+# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF)).
+function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
+    v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
+    v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
+    return v
+end
+
+# svcwd.f SELECT CASE (ISZCLS): the representative piece of each class; 6-12" / 12+" pieces take the mean snag
+# length:radius ratio LGRTIO/LGRNUM.
+function _svcwd_piece(isz::Integer, lgrtio::Float32, lgrnum::Float32)
+    isz == 1 && return (2.99f0, 2.99f0 * 48.0f0)
+    isz == 2 && return (5.99f0, 5.99f0 * 48.0f0)
+    isz == 3 && return (11.99f0, (11.99f0 * 0.5f0) * (lgrtio / lgrnum) * 0.5f0)
+    return (16.0f0, (16.0f0 * 0.5f0) * (lgrtio / lgrnum) * 0.5f0)
+end
+
+"""
+    _svcwd!(s, sv, iyear)
+
+SVCWD (base/svcwd.f, svout.f:386 when the FFE is on): turn the FFE down-wood pools 0-3/3-6/6-12/12+" (less the fallen
+SVS snags already drawn) into a matching count of unpiled SVS CWD pieces — delete surplus pieces per class, compact the
+object and CWD lists, add missing pieces (largest class first) at random spots. Both random streams are restored on
+exit (svcwd.f RANNGET/SVRANNGET … RANNPUT/SVRANNPUT), so the draws leave no trace.
+"""
+function _svcwd!(s::StandState, sv::SVSState, iyear::Integer)
+    fs = s.fire; t = s.trees
+    cwd = fs.cwd
+    v2t = coef_col(s.coef, :v2t)
+    tc = zeros(Float32, 3, 4)                                            # TCWD3(IP,ISZ); IP=2 (piled) stays 0 in jl
+    @inbounds for ih in 1:2, id in 1:4
+        tc[1, 1] = tc[1, 1] + cwd[3, ih, id]
+        tc[1, 2] = tc[1, 2] + cwd[4, ih, id]
+        tc[1, 3] = tc[1, 3] + cwd[5, ih, id]
+        tc[1, 4] = tc[1, 4] + cwd[6, ih, id] + cwd[7, ih, id] + cwd[8, ih, id] + cwd[9, ih, id]
+    end
+    lgrtio = 0f0; lgrnum = 0f0                                           # LGRTIO/LGRNUM over snags ODIA ≥ 6
+    @inbounds for k in 1:sv.nsvobj
+        sv.iobjtp[k] == 2 || continue
+        j = sv.is2f[k]
+        if sv.odia[j] >= 6f0
+            lgrtio = lgrtio + ((sv.olen[j] * 12f0) - 54f0) / (0.5f0 * sv.odia[j])
+            lgrnum = lgrnum + 1f0
+        end
+    end
+    lgrtio == 0f0 && (lgrtio = 48f0; lgrnum = 1f0)
+    for isz in 1:4; tc[3, isz] = tc[1, isz] + tc[2, isz]; end
+    if sv.nsvobj > 0                                                     # fallen snags already drawn come off the pools
+        sngvol = zeros(Float32, 4)
+        bph = zeros(Float32, 5)
+        for k in 1:sv.nsvobj
+            sv.iobjtp[k] == 2 || continue
+            j = sv.is2f[k]
+            (sv.falldir[j] == -1f0 || sv.istatus[j] <= 0) && continue
+            hiht = sv.snglen[j]; loht = 1.0f0
+            diam = sv.odia[j]; htd = sv.olen[j]; sp = sv.isnsp[j]
+            diam <= 0.1f0 && (diam = 0.1f0)
+            rhrat = ((htd * 12f0) - 54f0) / (0.5f0 * diam)
+            for ibp in 0:4
+                x = (0.5f0 * _SVCWD_BP[ibp + 1] * rhrat) / 12.0f0
+                bph[ibp + 1] = max(1.0f0, htd - x)
+            end
+            for ibp in 1:4
+                hiht <= bph[ibp + 1] && continue
+                loht > bph[ibp] && continue
+                hicut = hiht > bph[ibp] ? bph[ibp] : hiht
+                locut = loht <= bph[ibp + 1] ? bph[ibp + 1] : loht
+                vhi = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], hicut)
+                vlo = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], locut)
+                dif = vhi - vlo
+                dif = dif * (v2t[sp] / 2000f0)
+                sv.istatus[j] == 4 && (dif = dif * 0.80f0)
+                sngvol[ibp] = sngvol[ibp] + dif
+            end
+        end
+        for ibp in 4:-1:1                                                # push a class's overflow down (then up)
+            xtracw = sngvol[ibp] - tc[3, ibp]
+            xtracw > 0f0 || continue
+            if ibp > 1
+                sngvol[ibp] = tc[3, ibp]
+                sngvol[ibp - 1] = sngvol[ibp - 1] + xtracw
+            else
+                for jbp in 1:4
+                    x2 = sngvol[jbp] - tc[3, jbp]
+                    if x2 > 0f0 && jbp < 4
+                        sngvol[jbp] = tc[3, jbp]
+                        sngvol[jbp + 1] = sngvol[jbp + 1] + x2
+                    end
+                end
+            end
+        end
+        for ibp in 1:4, ip in 1:3
+            if tc[3, ibp] > 0f0
+                tc[ip, ibp] = tc[ip, ibp] - (sngvol[ibp] * (tc[ip, ibp] / tc[3, ibp]))
+            else
+                tc[ip, ibp] = 0f0
+            end
+            tc[ip, ibp] < 0f0 && (tc[ip, ibp] = 0f0)
+        end
+    end
+    avgv2t = 0f0; totba = 0f0                                            # BA-weighted V2T of the live trees
+    @inbounds for i in 1:t.n
+        fp = _svs_fmprob(s, i)
+        fp > 0f0 || continue
+        treeba = fp * t.dbh[i] * t.dbh[i] * 0.0054542f0
+        totba = totba + treeba
+        avgv2t = avgv2t + (treeba * (v2t[t.species[i]] / 2000f0))
+    end
+    if totba > 0f0
+        avgv2t = avgv2t / totba
+    else
+        avgv2t = 0f0
+        for i in eachindex(v2t); avgv2t = avgv2t + v2t[i] / 2000f0; end
+        avgv2t = avgv2t / Float32(length(v2t))
+    end
+    for ip in 1:3, isz in 1:4                                            # tons → cuft
+        tc[ip, isz] = avgv2t > 0f0 ? tc[ip, isz] / avgv2t : 0f0
+    end
+    pcsize = zeros(Float32, 2, 4); nsvchg = zeros(Int, 2, 4)
+    for ips in 1:2, isz in 1:4                                           # expected piece counts vs existing objects
+        avgdia, avglen = _svcwd_piece(isz, lgrtio, lgrnum)
+        pcsize[ips, isz] = 3.1416f0 * ((avgdia / 2)^2) * avglen / 1728f0
+        ipcnt = unsafe_trunc(Int, tc[ips, isz] / pcsize[ips, isz] + 0.5f0)
+        nsvcwd = 0
+        @inbounds for k in 1:_SV_MXSVOB                                  # MXSVOB-wide: stale CWD 4s above NSVOBJ count too
+            sv.iobjtp[k] == 4 || continue
+            c = sv.is2f[k]
+            1 <= c <= _SV_MXCWD || error("SVS SVCWD: CWD object $k points at CWD slot $c (svcwd.f CWDPIL(IS2F))")
+            (sv.cwdpil[c] == Float32(ips - 1) && sv.cwddia[c] <= _SVCWD_BP[isz + 1] && sv.cwddia[c] > _SVCWD_BP[isz]) &&
+                (nsvcwd += 1)
+        end
+        nsvchg[ips, isz] = ipcnt - nsvcwd
+    end
+    for ips in 1:2, isz in 1:4                                           # delete surplus pieces (first in CWD order)
+        nsvchg[ips, isz] < 0 || continue
+        num2del = -nsvchg[ips, isz]
+        for icwd in 1:sv.ncwd
+            (sv.cwdpil[icwd] == Float32(ips - 1) && sv.cwddia[icwd] <= _SVCWD_BP[isz + 1] &&
+             sv.cwddia[icwd] > _SVCWD_BP[isz]) || continue
+            sv.cwddia[icwd] = 0f0
+            for k in 1:sv.nsvobj
+                if sv.iobjtp[k] == 4 && sv.is2f[k] == icwd
+                    sv.iobjtp[k] = 0; sv.is2f[k] = 0; sv.iobjtptmp[k] = 0; sv.is2ftmp[k] = 0
+                    break
+                end
+            end
+            num2del -= 1
+            num2del == 0 && break
+        end
+    end
+    iput = 0                                                             # compact the object list (IOBJTP 0 holes)
+    for k in 1:sv.nsvobj
+        if sv.iobjtp[k] == 0
+            iput == 0 && (iput = k)
+        elseif iput > 0 && iput < k
+            sv.iobjtp[iput] = sv.iobjtp[k]; sv.iobjtptmp[iput] = sv.iobjtptmp[k]
+            sv.is2f[iput] = sv.is2f[k]; sv.is2ftmp[iput] = sv.is2ftmp[k]
+            sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+            sv.iobjtp[k] = 0; sv.is2f[k] = 0; sv.iobjtptmp[k] = 0; sv.is2ftmp[k] = 0
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.nsvobj = iput - 1)
+    iput = 0                                                             # compact the CWD list (CWDWT is not moved)
+    for icwd in 1:sv.ncwd
+        if sv.cwddia[icwd] == 0f0
+            iput == 0 && (iput = icwd)
+        elseif iput > 0 && iput < icwd
+            sv.cwdpil[iput] = sv.cwdpil[icwd]; sv.cwddia[iput] = sv.cwddia[icwd]
+            sv.cwdlen[iput] = sv.cwdlen[icwd]; sv.cwddir[iput] = sv.cwddir[icwd]
+            sv.cwddia[icwd] = 0f0
+            for k in 1:sv.nsvobj
+                if sv.iobjtp[k] == 4 && sv.is2f[k] == icwd
+                    sv.is2f[k] = iput; sv.is2ftmp[k] = iput
+                    break
+                end
+            end
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.ncwd = iput - 1)
+    r = s.rng
+    saveso = rannget(r); savesv = r.svs0                                 # RANNGET(SAVESO) / SVRANNGET(SAVESVSO)
+    ips = 1
+    for isz in 4:-1:1                                                    # add missing unpiled pieces, largest first
+        nsvchg[ips, isz] > 0 || continue
+        avgdia, avglen = _svcwd_piece(isz, lgrtio, lgrnum)
+        for _ in 1:nsvchg[ips, isz]
+            (_SV_MXCWD > sv.ncwd && _SV_MXSVOB > sv.nsvobj) || continue
+            sv.ncwd += 1
+            c = sv.ncwd
+            sv.cwdpil[c] = Float32(ips - 1)
+            sv.cwddia[c] = avgdia
+            sv.cwdlen[c] = avglen / 12.0f0
+            sv.cwdwt[c] = pcsize[ips, isz] * avgv2t
+            xx = rann!(r)
+            sv.cwddir[c] = Float32(_ifix(360f0 * xx + 0.5f0))
+            sv.nsvobj += 1
+            o = sv.nsvobj
+            sv.is2f[o] = c; sv.iobjtp[o] = 4; sv.is2ftmp[o] = c; sv.iobjtptmp[o] = 4
+            x, y = if sv.iplgem < 2
+                sv.imetric == 0 ? _svgtpt(s, 0, 0f0, 208.7103f0, 0f0, 208.7103f0, 0) : _svgtpt(s, 0, 0f0, 100.0f0, 0f0, 100.0f0, 1)
+            else
+                sv.imetric == 0 ? _svgtpt(s, 2, 0f0, 117.7522f0, 0f0, 2 * 3.14159f0, 0) :
+                                  _svgtpt(s, 2, 0f0, 56.42f0, 0f0, 2 * 3.14159f0, 1)
+            end
+            sv.xsloc[o] = x; sv.ysloc[o] = y
+        end
+    end
+    rannput!(r, saveso); r.svs0 = savesv                                 # RANNPUT / SVRANNPUT
+    return nothing
 end

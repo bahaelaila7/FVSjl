@@ -356,7 +356,9 @@ Done on master `b9365a10`:
 | `strict-oracles` | 77384d4a | FVSjl matched to strict-upstream oracles (BC InvReference/top height/SI feet, TT POTHTG, AK r10tap, KT IERRCK, RDPR LYAREA, PGR3) | merged via integ-1222 — delete |
 | `integ-1222` | (this merge) | the three above | merged to master — delete |
 | `port-fmcmpr`, `port-escprs` | 8bc3b2d0, abc26895 | COMPRS hooks + cycle-1 SIMFIRE; ESCPRS triggers + RDCMPR | merged via integ-1223 — delete (follow-ups in /workspace/.postswap/resume/) |
-| `integ-1223` | (this merge) | the two above | merged to master — delete |
+| `integ-1223` | 11e1b9ac | the two above | merged to master — delete |
+| `svs-engine`, `estab-followups` | aa05cd38, 68496730 | SVS engine/fire path + cycle-1 thin + YARDLOSS + CR fire; TALLY/ESFLTR/DO-220/RD regen/FINDAG | merged @tip via integ-1223b — **KEEP** (agents continue on them; later commits go in the next integration) |
+| `integ-1223b` | (this merge) | the two above | merged to master — delete |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

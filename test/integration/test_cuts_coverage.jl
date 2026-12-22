@@ -75,22 +75,18 @@ _at(rows, yr, col) = (r = findfirst(x -> x[1] == yr, rows); r === nothing ? NaN 
             @test _at(yl, 2000.0, 24) == 124.0           # BIT-EXACT vs live (col24; live diff is only col9 Tcuft ±1)
         end
         @testset "YARDLOSS scales removed MERCH/SAW/BOARD by (1−PRLOST), not cubic/TPA (cuts.f:1387)" begin
-            # YARDLOSS (PRLOST=0.5) leaves half the harvested merch on site: the reported removed
-            # merch/saw/board volumes are halved, while total cubic + TPA reflect the full physical
-            # removal. Verified on a merch-removing thin (cut_specpref) — control vs PRLOST=0.5.
-            function run_specpref(prlost)
-                s = first(FVSjl.each_stand(joinpath(_HARNESS, "cut_specpref.key")))
-                FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
-                s.control.yardloss_prlost = Float32(prlost)
-                io = IOBuffer(); rows = FVSjl.SummaryRow[]
-                FVSjl.write_sum_file(io, s; period = 5, collect_rows = rows)
-                reduce((a, b) -> b.rem_mcuft > a.rem_mcuft ? b : a, rows)
-            end
-            c0 = run_specpref(0.0); c5 = run_specpref(0.5)
-            @test c0.rem_mcuft > 0                       # the thin removes merchantable volume
-            @test c5.rem_mcuft == c0.rem_mcuft ÷ 2       # merch halved (272 → 136)
-            @test c5.rem_cuft == c0.rem_cuft             # total cubic UNCHANGED (full physical removal)
-            @test c5.rem_tpa  == c0.rem_tpa              # removed TPA UNCHANGED
+            # YARDLOSS (PRLOST=0.5) leaves half the harvested merch on site: the reported removed merch/saw/board volumes
+            # are halved, while total cubic + TPA reflect the full physical removal. YARDLOSS is a dated CUTS activity
+            # (activity 203, cuts.f:367-370 reset + :1457 in-force-for-later-methods), so it is scheduled through the
+            # keyword (cut_specpref_yl50.key = cut_specpref + `YARDLOSS 2000 0.5 0.0 1.0` before THINBTA), not poked into
+            # the control block. Values RE-GROUNDED vs LIVE FVSsn_up (2026-12-23, /workspace/.postswap/yl_cov):
+            # control 2000 rem TPA/TCuFt/MCuFt = 327/433/272, YARDLOSS 0.5 = 327/433/136; 2005 MAI 36.0 → 34.2.
+            yl = _sum_rows("cut_specpref_yl50")
+            @test _at(sp, 2000.0, 15) == 272.0           # control removed merch — BIT-EXACT vs live
+            @test _at(yl, 2000.0, 15) == 136.0           # merch halved — BIT-EXACT vs live
+            @test _at(yl, 2000.0, 14) == _at(sp, 2000.0, 14) == 433.0   # total cubic UNCHANGED (full physical removal)
+            @test _at(yl, 2000.0, 13) == _at(sp, 2000.0, 13) == 327.0   # removed TPA UNCHANGED
+            @test _at(yl, 2005.0, 26) == 34.2            # MAI reflects the lost merch — BIT-EXACT vs live
         end
         @testset "THINSDI thins to target SDI (rem_tpa 2000 == 20)" begin
             @test _at(sd, 2000.0, 13) == 20.0            # BIT-EXACT vs live (col13; live diff only col26 MAI ±0.1)

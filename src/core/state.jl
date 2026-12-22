@@ -337,6 +337,10 @@ mutable struct Control
     svs_igrid::Int32                          # ground-file grid resolution (0 ⇒ none)                 (IGRID)
     svs_imetric::Int32                        # 0=imperial, 1=metric output                            (IMETRIC)
     svs_keystem::String                       # stem for <stem>_index.svs / <stem>_NNN.svs             (KWDFIL)
+    svs_irpoles::Int32                        # 1 ⇒ draw range poles (SVS field 3, svkey.f)              (IRPOLES)
+    svs_idplots::Int32                        # 1 ⇒ draw subplot boundaries (SVS field 4)                (IDPLOTS)
+    svs_icolidx::Int32                        # ground-file colour index (SVS field 5; svinit.f 2)       (ICOLIDX)
+    svs_nfmsvpx::Int32                        # fire pictures per fire (FMIN SVS field; fminit.f:987 3)  (NFMSVPX)
 
     # MISTPINF (mistoe/misin.f opt 10, activity 2006 → misinf.f MISINF): forced initial dwarf-mistletoe
     # infection. Each card = ScheduledActivity(year, 2006, (species, proportion, level, method, 0, 0)).
@@ -418,6 +422,16 @@ mutable struct Control
     # 255-275): the record count latched there for cycle `itrn_grincr_cycle` (the .sum driver runs CUTS before grow_cycle!).
     itrn_grincr::Int32
     itrn_grincr_cycle::Int32
+    # grincr.f:291-294 OLDBA=BA / RELDM1=RELDEN, latched with ITRN just before CUTS (same cycle tag): the density of the
+    # last DENSE — at cycle 1 the inventory's, so a cycle-1 thin does not leak into the KT/IE/EM/BC crown backdating.
+    grincr_oldba::Float32
+    grincr_reldm1::Float32
+    # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
+    wk1_preseeded::Bool
+    oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
+    # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
+    # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
+    cr_ispmap13_bh::Bool
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -553,7 +567,8 @@ function Control()
         Set{String}(),                                           # unrecognized_keywords
         false,                                                   # growth_dg_set (GROWTH FINT explicitly set?)
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
-        false, Int32(0), Int32(0), Int32(0), "",                 # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem
+        false, Int32(1), Int32(100), Int32(0), "",               # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem (svinit.f)
+        Int32(0), Int32(0), Int32(2), Int32(3),                  # SVS: svs_irpoles, svs_idplots, svs_icolidx, svs_nfmsvpx
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)
         Tuple{Int32,Int32,NTuple{6,Float32}}[], zeros(Float32, MAXSP, 6),   # mistpref (MISTPREF cards), prfmst (PRFMST)
         false,                                                   # dm_flag (DMFLAG)
@@ -571,6 +586,9 @@ function Control()
         false, false, false, false,                              # FMIN SNAGSUM, SNAGOUT, DWDVLOUT, DWDCVOUT
         String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
+        0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
+        false, false,                                            # wk1_preseeded, oldpct_preseeded
+        false,                                                   # cr_ispmap13_bh
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
@@ -681,10 +699,9 @@ mutable struct PlotData
     sp_sdi_def::Vector{Float32} # max SDI by species                  (SDIDEF)
     sp_site_index::Vector{Float32} # site index by species            (SITEAR)
     site_trees::Matrix{Float32} # site tree records (MAXSTR,6)        (SITETR)
-    # FFE initial dead surface-fuel loadings read from the FVS_STANDINIT DB FUEL_* columns (dbsstandin.f:396-458):
-    # measured FIA down-woody-material tons/ac, size classes 1:11 (<.25/.25-1/1-3/3-6/6-12/12-20/20-35/35-50/>50/
-    # litter/duff), hard + soft. EMPTY = no DB fuel data (use the FUINI-table default). fmcba! seeds
-    # FFEParams.stfuel_hard/soft from these (the reader's equivalent of dbsstandin.f injecting a FUELINIT keyword).
+    # FVS_STANDINIT DB FUEL_* columns (dbsstandin.f:396-458) parked until the FFE state exists: the raw FUELINIT parms
+    # RSTANDDATA(39:50) (12, -1 = NULL) and FUELSOFT parms RSTANDDATA(55:63) (9). EMPTY = no such column / already
+    # scheduled as activities 2521/2553 by ffe_schedule_db_fuels! (dbsstandin.f:1069-1075).
     ffe_fuel_hard::Vector{Float32}
     ffe_fuel_soft::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
@@ -1279,11 +1296,6 @@ mutable struct FFEParams
     # DKR. Empty (0×0) ⇒ use the `_FM_DKR` default; the keywords lazily copy _FM_DKR then modify it, and
     # fmcwd! reads this when populated.
     dkr::Matrix{Float32}
-    # FUELINIT (opt 21) / FUELSOFT (opt 53): per-size-class (1:11) overrides of the initial hard / soft
-    # surface-fuel loading (STFUEL, tons/ac). Empty ⇒ defaults (hard = ffe_dead_fuel_loading, soft = 0);
-    # a value ≥ 0 in a slot overrides that size class. fmcba! applies these at the first-FFE-year fuel load.
-    stfuel_hard::Vector{Float32}
-    stfuel_soft::Vector{Float32}
     # DUFFPROD (opt 17): override of the [11 size, 4 decay-class] proportion-of-decay-to-duff matrix PRDUFF.
     # Empty (0×0) ⇒ the uniform 0.02 default (`_FM_PRDUFF`); fmcwd! reads this when populated.
     prduff::Matrix{Float32}
@@ -1310,7 +1322,7 @@ mutable struct FFEParams
     setdecay::Matrix{Float32}
 end
 FFEParams() = FFEParams(1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
-                        Matrix{Float32}(undef, 0, 0), Float32[], Float32[], Matrix{Float32}(undef, 0, 0),
+                        Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
                         Matrix{Float32}(undef, 0, 0))
@@ -1744,7 +1756,7 @@ mutable struct StandState{V<:AbstractVariant}
     mpb::Union{AbstractMpbState,Nothing}               # Mountain Pine Beetle (LPMPB) model; nothing until MPB (Cole rate-of-loss mortality seam)
     wsbwe::Union{AbstractWsbweState,Nothing}           # Western Spruce Budworm (WSBWE) defoliation model; nothing until WSBW (stand-level; inert reader, effect seam deferred)
     cover::Union{AbstractCoverState,Nothing}           # COVER understory/canopy-cover REPORT extension; nothing until COVER (report-only, INERT for growth/mort)
-    svs::Any                                           # SVSLive (SVDATA /SVOBJ/ object list) while svs_project! runs; else nothing
+    svs::Any                                           # SVSState (SVDATA/SVDEAD/FMSVCM) once SVSTART ran with SVS on; else nothing
 end
 
 # ESINIT (esinit.f) per-variant establishment defaults: the Establishment() constructor carries the estb IE/EM/KT values
