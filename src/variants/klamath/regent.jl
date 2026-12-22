@@ -129,11 +129,11 @@ function nc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snx += xhtgr * pr; sny += term * pr; snp += pr; nh += 1
         end
-        nh < 5 && continue                                    # NCALHT
+        sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = snx > 0f0 ? sny / snx : 1f0
         cornew <= 0f0 && (cornew = 1f-4)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
+        cornew = sm_cal_trap!(s, sp, nh, cornew)
         # RAW HCOR into htg_cor_init; the shared dgdriv attenuation (calibrate/diameter_growth.jl:1133-1136)
         # produces the applied htg_cor_small = WCI + cormlt_h·(HCOR_init − WCI) each cycle (WCI=dg_cor_goal).
         c.htg_cor_init[sp] = flog(cornew)

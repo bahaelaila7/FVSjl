@@ -522,6 +522,10 @@ mutable struct Control
     # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
     # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
     crn_lstart_pass::Bool
+    # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
+    # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
+    cal_fnmin::Float32
+    cal_ncalht::Int
 end
 
 function Control()
@@ -625,6 +629,7 @@ function Control()
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
+        5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
     )
 end
 
@@ -908,6 +913,13 @@ mutable struct Calibration
     bc_v2seicor::Vector{Float32}
     bc_jbecy::Int
     bc_itype::Int
+    # FVS_CalibStats 'SM' rows (regent.f label 80 → DBSCALIB(2)): NUMCAL = N small-tree HTG calibration records per
+    # species with trees, CORTEM = CORNEW after the FVS27 trap (1 when not computed). Row when CORTEM≠1 or N≥FNMIN.
+    cal_sm_n::Vector{Int32}
+    cal_sm_cortem::Vector{Float32}
+    # IREF (lnkchn.f:28-32): the species in order of their first live record at LSTART — DBSCALIB writes the
+    # FVS_CalibStats rows in this order (DO K=1,MAXSP over IREFI), for both the 'LG' and the 'SM' rows.
+    cal_sp_order::Vector{Int32}
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -939,7 +951,9 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
     fill(false, MAXSP),                                              # dg_cor_present (species present at the previous DGDRIV)
-    false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4)   # BC V2 SEI (bc_v2_bec!)
+    false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
+    zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
+    Int32[])                                                          # cal_sp_order (IREF order)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
