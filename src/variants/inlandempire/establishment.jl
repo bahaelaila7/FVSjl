@@ -1561,6 +1561,32 @@ function ie_espsub(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     return (p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10])
 end
 
+"""
+    ie_user_tally!(s, icyc, kdt) -> (fire, ntally, cancel)
+
+estb/esnutr.f:163-252, the user-scheduled tallies due this cycle, checked before the automatic rules (selection shared
+with every ESNUTR build: esnutr_user_tally). A TALLYONE/TALLYTWO sets LONE ⇒ NTALLY=0 after ESTAB (:421, est.ntally=0
+here; the tally number itself goes to ESTAB via the returned ntally); a TALLY leaves NTALLY=1 for the ≤19-yr
+continuation (:298). Stale (KDT+1−IDSDAT > 20) ⇒ GOTO 300: `cancel` — no ESTAB and no automatic rule this cycle.
+Either way :300-310 close this cycle's tallies (esnutr_close_tallies!) — the executed one is OPDONE'd at :387, unless
+every plot is nonstockable (:376-381 GOTO 300 before it).
+"""
+function ie_user_tally!(s::StandState, icyc::Integer, kdt::Integer)
+    est = s.estab
+    ut = esnutr_user_tally(s, icyc, kdt)
+    ut.chosen == 0 && return (false, 0, false)
+    est.idsdat = Int32(ut.idsdat)
+    if ut.stale
+        ut.lone && (est.ntally = Int32(ut.ntally))          # NTALLY=IACTK−427 precedes the staleness check (:180-198)
+        esnutr_close_tallies!(s, icyc, 0, kdt)
+        return (false, 0, true)
+    end
+    est.ntally = ut.lone ? Int32(0) : Int32(1)
+    stockable = Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0          # IPINFO < 4
+    esnutr_close_tallies!(s, icyc, stockable ? ut.chosen : 0, kdt)
+    return (true, ut.ntally, false)
+end
+
 # =============================================================================
 # AUTOES scheduler (esnutr.f) — decides, per cycle, whether the automatic
 # establishment tally fires and with what NTALLY. Mirrors the esnutr.f control
@@ -1578,7 +1604,7 @@ end
 # post-growth, pre-regen). `next_year` = IY(ICYC+1) (the cycle-end year).
 function ie_autoes_schedule!(est::Establishment, icyc::Integer, year::Integer,
                              next_year::Integer, itrn::Integer, xtes::Real,
-                             inv_year::Integer, npnats::Integer=0)
+                             inv_year::Integer, npnats::Integer=0, tally_next::Bool=false)
     kdt = next_year - 1
     # (1) LAUTAL removal path (esnutr.f:264-289). Fires whenever a within-cycle thin removed ≥THRES1 —
     # INCLUDING at the inventory year (measured: iet01 stand-4 cyc1 THINPRSC XTES=0.5526 → NTALLY=1, IDSDAT=1990).
@@ -1593,7 +1619,10 @@ function ie_autoes_schedule!(est::Establishment, icyc::Integer, year::Integer,
         est.ntally += Int32(1)
         return (true, Int(est.ntally))
     end
-    # (3) LINGRW ingrowth (esnutr.f:313-343): bare-stand (ICYC=1) or 40-yr gap.
+    # (3) LINGRW ingrowth (esnutr.f:313-343): bare-stand (ICYC=1) or 40-yr gap — unless (IFINT ≤ 20) a user tally is
+    # pending in the NEXT cycle (esnutr.f:316-323 OPCSET(ICYC+1)/OPFIND(3,IESTB,KEEP), `tally_next`): GOTO 400, which
+    # also skips the PLANT/NATURAL catch-all (4).
+    est.lingrw && tally_next && return (false, 0)
     if est.lingrw && ((itrn == 0 && icyc == 1) || (next_year - Int(est.idsdat) >= 40))
         est.idsdat = Int32(next_year - 20)                # IDSDAT = IY(ICYC+1) - 20
         est.ntally = Int32(0)                             # LONE=T ⇒ reset after firing
@@ -2124,7 +2153,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             any(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
                      ((y1 <= Int(a.year) < y2) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc0)), s.control.schedule)
         end)
-    if !(est.lautal || est.lingrw || _bare || _catchall)
+    # a user TALLY/TALLYONE/TALLYTWO due this cycle (esnutr.f:157-252) is processed whatever LAUTAL/LINGRW say
+    _utally = let icyc0 = Int(s.control.cycle) + 1
+        any(code -> !isempty(_esnutr_opfind(s, code, icyc0)), (Int32(427), Int32(428), Int32(429)))
+    end
+    # …and so is the ≤19-yr continuation of an earlier TALLY (esnutr.f:298, NTALLY>0 — not gated on LAUTAL either)
+    _ucont = est.ntally > 0 && (Int(current_cycle_year(s)) + round(Int, fint) - 1 - Int(est.idsdat)) <= 19
+    if !(est.lautal || est.lingrw || _bare || _catchall || _utally || _ucont)
         # NOAUTOES stand: FVS ESNUTR still calls ESTAB for a PLANT/NATURAL due this cycle — with NTALLY=99 in the
         # estb family (esnutr.f:353-355), whose estab.f:223-230 then cancels this cycle's site preps.
         estab_prep_npnats_estb!(s)
@@ -2176,20 +2211,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     kdt = next_year - 1
     # STOCKADJ/STOADJ: applied (persistently) at the top of this function — see there. est.stoadj is consumed by
     # ie_autoes_run (PROB1 = logistic(…)·STOADJ, estab.f:578) and by the STOADJ<0.0001 no-stocking gate below.
-    sched_fire = false; sched_ntally = 0
-    for a in s.control.schedule
-        (a.icflag == 427 || a.icflag == 428 || a.icflag == 429) || continue
-        ay = Int(a.year)
-        idt = (0 < ay < 1000) ? (ay == icyc ? year : -1) : ay   # cycle-number → this cycle's year; else calendar
-        (year <= idt < next_year && (kdt + 1 - idt) <= 20) || continue
-        est.idsdat = Int32(idt)
-        # NTALLY=IACTK-427 ⇒ 1 for TALLY/TALLYONE; TALLYTWO(429)=2 ONLY if a prior TALLYONE(428) at an earlier
-        # date exists, else it collapses to 1 (esnutr.f:204-210). Standalone TALLYTWO ≡ a single tally.
-        sched_ntally = (a.icflag == 429 && any(b -> b.icflag == 428 && Int(b.year) < ay, s.control.schedule)) ? 2 : 1
-        est.ntally = Int32(sched_ntally)
-        sched_fire = true
-        break
-    end
+    sched_fire, sched_ntally, sched_cancel = ie_user_tally!(s, icyc, kdt)
     # esnutr.f:348 OPFIND(2,[430,431]) — PLANT/NATURAL activities scheduled THIS cycle (same due-window as establish!,
     # engine/establishment.jl:337-339). Drives the rule-6 catch-all so a planted stand gets automatic ingrowth in the
     # plant cycle. (fvscyc = icyc for cycle-number-encoded dates.)
@@ -2208,8 +2230,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         (1 <= round(Int, a.params[1]) <= nsp) || continue
         push!(_plant_sp, round(Int, a.params[1])); push!(_plant_acts, a)
     end
-    fire, _ntally = sched_fire ? (true, sched_ntally) :
-        ie_autoes_schedule!(est, icyc, year, next_year, itrn, est.last_xtes, inv_year, npnats)
+    fire, _ntally = sched_fire ? (true, sched_ntally) : sched_cancel ? (false, 0) :
+        ie_autoes_schedule!(est, icyc, year, next_year, itrn, est.last_xtes, inv_year, npnats,
+                            per <= 20 && esnutr_tallies_next_cycle(s, icyc))
     # esnutr.f:271-275 XTES (ESHAP common, esinit.f:65 = 0): recomputed at every ESNUTR call while LAUTAL from this
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
     _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0

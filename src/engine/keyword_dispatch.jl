@@ -2472,6 +2472,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # set to the event year when it fires (opadd.f OPSCHD ISPACT).
     idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? nint(rec.values[1]) : Int32(-1)
     sched = s.control.schedule
+    ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
         r = read_keyword!(kr)
         (r.status == KW_EOF || r.status == KW_STOP) && break
@@ -2585,14 +2586,23 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 end
             end
         elseif k == "TALLY" || k == "TALLYONE" || k == "TALLYTWO"
-            # esin.f opt 16/11/12: schedule a user establishment tally at a date. IACTK 427/428/429; esnutr.f:180
-            # NTALLY = IACTK-427 → TALLY/TALLYONE tally#1, TALLYTWO tally#2 (continuation). Field 1 = date (a cycle
-            # number if <1000). Honored in ie_autoes_schedule! within the KDT+1-IDSDAT≤20 staleness window.
-            if r.present[1]
-                ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
-                yr = nint(r.values[1])
-                push!(sched, ScheduledActivity(max(Int32(1), yr), ic, (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+            # esin.f opt 16/11/12 (:2105-2150): schedule a user establishment tally. IACTK 427/428/429; esnutr.f:180
+            # NTALLY = IACTK-427. Field 1 = the activity date/cycle (blank ⇒ FVS04, ignored). Field 2 = the DATE OF
+            # DISTURBANCE, stored as PRMS(1) (OPNEW(KODE,IDT,I,1,ARRAY(2))) and read by ESNUTR as IDSDAT (esnutr.f:181/
+            # :232) — blank ⇒ this packet's ESTAB date (IDSDAT; -1 when the ESTAB card had none), and a negative value
+            # is FVS04 (keyword ignored). Inside an IF-THEN block (LMODE) NP=0: OPSCHD fills PRMS(1) with the event year
+            # when the block fires (opadd.f ISPACT; event_monitor.jl). LTALLY=.TRUE. only once the activity is scheduled.
+            r.present[1] || continue
+            ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
+            idt = nint(r.values[1])
+            if s.control.lopevn
+                p2 = 0f0
+            else
+                p2 = r.present[2] ? Float32(r.values[2]) : Float32(idsdat)
+                p2 < 0f0 && continue
             end
+            push!(sched, ScheduledActivity(max(Int32(1), idt), ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))
+            ltally = true
         elseif k == "MECHPREP" || k == "BURNPREP"             # esin.f opt 5/4 → esprin.f 493/491: site preparation
             # Schedule mechanical (MECHPREP) / broadcast-burn (BURNPREP) site prep. Field 1 = date/cycle
             # (ZMECH/ZBURN), field 2 = % of plots to prep (0-100, PRMS(1) in esetpr.f). Honored on the AUTAL
@@ -2698,7 +2708,9 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     #     the under-stocked IE fixture: oracle fires ic=1/3/5, seeds 43303/61997/49053). jl formerly forced
     #     -9999 here (→ ESNUTR default IY(1)-20 → 30<40 ⇒ no cyc-1 fire), which desynced the whole schedule
     #     one cycle late (jl fired ic=2/4). Keeping -1 (verbatim esin.f) restores the bit-exact firing cadence.
-    if idsdat != Int32(-1)
+    #   • a TALLY/TALLYONE/TALLYTWO in the packet (LTALLY, esin.f:142 GOTO 1080): NO 427 at the ESTAB date, and
+    #     IDSDAT=-1 (esin.f:1080 → :202) — the user tallies carry their own dates of disturbance.
+    if idsdat != Int32(-1) && !ltally
         push!(sched, ScheduledActivity(max(Int32(1), idsdat), Int32(427),
                                        (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
         s.estab.idsdat = Int32(-9999)
