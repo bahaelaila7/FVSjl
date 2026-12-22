@@ -148,13 +148,11 @@ function kw_strclass!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# NOHTDREG (sn keyword option 60) — HT-DBH REGRESSION CALIBRATION control (LHTDRG), NOT an establishment flag.
-# Per sn keyword option-60 handling: field 2 > 0 INVOKES the per-species height-diameter calibration
-# (LHTDRG=.TRUE.); blank/zero SUPPRESSES it (= the SN default, grinit.f:104 LHTDRG=.FALSE.). jl models only the
-# default/suppress path: regent.f's HTDBH-inventory-inverse small-tree DBH branch (which is exactly what fires
-# when LHTDRG=.FALSE. OR a species is Wykoff-calibrated, IABFLG=1). The INVOKE form would (a) switch IABFLG≠1
-# species to regent.f's Wykoff HT-DBH equation branch and (b) run cratet.f's ≥3-obs HT-DBH regression fit —
-# both UNPORTED. So the suppress/default form is a faithful no-op; the invoke form is flagged, not silently wrong.
+# NOHTDREG (keyword option 60) — HT-DBH REGRESSION CALIBRATION control (LHTDRG), NOT an establishment flag.
+# Field 2 > 0 INVOKES the per-species height-diameter calibration (LHTDRG=.TRUE.); blank/zero SUPPRESSES it (the
+# eastern default, sn/grinit.f:104). The invoke form drives: cratet.f's ≥3-obs Wykoff intercept fit + calibrated dub
+# (dub_missing_heights!, HT2 from eastern_wykoff_ht12 for SN/CS/LS/NE), and regent.f's Wykoff small-tree / LESTB DBH
+# branch for IABFLG≠1 species (regent_wykoff_dk).
 function kw_nohtdreg!(s::StandState, rec::KeywordRecord)
     # initre.f:2605-2674: field 1 = species (SPDECD; <0 group / 0 or blank = all / >0 one), field 2 = invoke flag.
     # field 2 > 0 ⇒ LHTDRG[sp]=TRUE (invoke the HT-DBH calibration); blank/0 ⇒ LHTDRG[sp]=FALSE (= grinit default).

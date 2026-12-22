@@ -1107,7 +1107,11 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # has the shared :htdbh_* coef arrays, so the shared inverse both mis-modeled them and crashed.)
                 dbh = 0.1f0
             else
-                dbh = _htdbh_dbh(sd, sp, hht, ifor; isne = s.variant isa Northeast); dbh < 0.1f0 && (dbh = 0.1f0)
+                # SN REGENT(LESTB) (strp/esgent.f:48 → sn/regent.f:294-332): a NOHTDREG-calibrated species takes the Wykoff
+                # DKK (LHTDRG ∧ IABFLG≠1); otherwise the inventory HTDBH inverse.
+                w = s.variant isa Southern ? regent_wykoff_dk(regent_wykoff_ctx(s), sp, 0f0, 0f0, hht) : nothing
+                dbh = w === nothing ? _htdbh_dbh(sd, sp, hht, ifor; isne = s.variant isa Northeast) : w[2]
+                dbh < 0.1f0 && (dbh = 0.1f0)
                 dbh += 0.001f0 * hht
             end
             for _ in 1:ibrkup
@@ -1521,7 +1525,9 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             if hk <= 4.5f0
                 dgk = 0f0; dbhk = t.dbh[i] + 0.001f0 * hk
             else
-                dbhk = _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast)
+                # {cs,ls,ne}/regent.f LESTB: DBH(K)=DKK — the Wykoff DKK for a NOHTDREG-calibrated species (LHTDRG ∧ IABFLG≠1).
+                w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, t.dbh[i], h, hk)
+                dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast) : w[2]
                 dbhk < rdiam_e[sp] && (dbhk = rdiam_e[sp])
                 dbhk += 0.001f0 * hk; dgk = dbhk
             end
