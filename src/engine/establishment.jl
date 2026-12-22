@@ -362,6 +362,111 @@ function snapshot_esb_inputs!(s::StandState)
     return s
 end
 
+"PDEN REGNBK — the regeneration/overstory break DBH (blkdat.f DATA REGNBK: ak 1.000, cr 0.499, every other build 2.999)."
+_regnbk(v) = v isa SoutheastAlaska ? 1.0f0 : v isa CentralRockies ? 0.499f0 : 2.999f0
+
+# esfltr.f:63-181 for one plot's noted small trees note[1:nn]: choose up to four best, set IESTAT. Returns (IHOLD, KT).
+function _esfltr_choose!(t, note, ichois, null, itall, tall, nn::Int, nsp::Int, idsdat::Int, sv::Tuple{Int,Int})
+    ihold, kt = sv
+    nnn = 0
+    done = false
+    for _ in 1:2                                            # DO 65 J=1,2 — the two tallest; their species NULLed
+        nnn >= nn && (done = true; break)
+        chek = 0.001f0
+        for i in 1:nn
+            ichois[i] == 1 && continue
+            h = t.height[note[i]]
+            h < chek && continue
+            chek = h; kt = Int(t.species[note[i]]); ihold = i
+        end
+        null[kt] = 1; ichois[ihold] = 1; nnn += 1
+    end
+    if !done
+        for j in 1:nsp                                      # DO 71: the tallest of each other species
+            null[j] == 1 && continue
+            for i in 1:nn
+                (Int(t.species[note[i]]) == j && ichois[i] != 1) || continue
+                h = t.height[note[i]]
+                h < tall[j] && continue
+                tall[j] = h; itall[j] = i
+            end
+        end
+        for j in 1:nsp                                      # DO 80
+            (null[j] == 1 || itall[j] == 0) && continue
+            ichois[itall[j]] = 1; nnn += 1
+        end
+        while nnn < nn && nnn < 4                           # 90-100: the tallest remaining, up to four
+            chek = 0.001f0
+            for i in 1:nn
+                ichois[i] == 1 && continue
+                h = t.height[note[i]]
+                h < chek && continue
+                chek = h; ihold = i
+            end
+            ichois[ihold] = 1; nnn += 1
+        end
+    end
+    @inbounds for i in 1:nn                                 # 180-181
+        t.iestat[note[i]] = Int32(ichois[i] * (idsdat + 20))
+    end
+    return (ihold, kt)
+end
+
+"""
+    esfltr_best_trees!(s)
+
+The "best tree" half of ESFLTR (estb/esfltr.f:72-181 = strp/esfltr.f:66-175; base/fvs.f:211, once, after CRATET), linked by
+every variant. When a TALLYONE (428) is pending with a date in [IY(1)−20, IY(1)+20] (OPGET2 ISQNUM=1: the first in IOPSRT
+order), its PRMS(1) — the keyword's date of disturbance, IFIX'ed, no cycle-number conversion — becomes IDSDAT, and the
+inventory's small trees (DBH < REGNBK) are screened plot by plot: the records are ordered by plot with IAPSRT (an
+ascending Quickersort ≡ RDPSRT on the negated key, so equal plots keep its partition order), the first ≤30 small trees of
+each plot are NOTEd, and up to four "best" are chosen — the two tallest (NULLing their species), then the tallest of every
+other species present, then the tallest remaining until four (or all) are chosen; height ties go to the later tree
+(`IF (HEIGHT.LT.CHEK) skip`). IESTAT = IDSDAT+20 for a chosen tree, 0 for the others noted; morts.f then exempts it from
+mortality until IY(ICYC) ≥ IESTAT. Faithful quirks: a group is processed only when the next plot starts, or at the last
+record when that record is itself noted (or the group is full) — a final record with DBH ≥ REGNBK skips the last plot.
+"""
+function esfltr_best_trees!(s::StandState)
+    t = s.trees; n = t.n
+    n < 1 && return s
+    iy1 = Int(cycle_year_at(s.control, 0))
+    pick = 0; pd = typemax(Int)
+    for (i, a) in enumerate(s.control.schedule)            # OPGET2(428,IDT,IY(1)-20,IY(1)+20,1,…): pending, first by date
+        (a.icflag == Int32(428) && !haskey(s.estab.tally_status, i)) || continue
+        d = _prep_date(s, a)
+        (iy1 - 20 <= d <= iy1 + 20 && d < pd) && (pd = d; pick = i)
+    end
+    pick == 0 && return s
+    idsdat = trunc(Int, s.control.schedule[pick].params[1])
+    s.estab.idsdat = Int32(idsdat)
+    regnbk = _regnbk(s.variant)
+    key = Float32[-Float32(t.plot_id[i]) for i in 1:n]      # IAPSRT(ITRN,IPLOT,IDENWK,.TRUE.) ascending ≡ RDPSRT(−IPLOT)
+    idenwk = Vector{Int}(undef, n)
+    rdpsrt!(n, key, idenwk, true)
+    nsp = nspecies(s.variant)
+    note = zeros(Int, 30); ichois = zeros(Int, 30)
+    null = zeros(Int, nsp); itall = zeros(Int, nsp); tall = fill(0.001f0, nsp)
+    sv = (0, 0)                                             # (IHOLD, KT): SAVEd locals (-fno-automatic), carried over
+    ibgin = Int(t.plot_id[idenwk[1]]); nn = 0
+    for iii in 1:n
+        rec = idenwk[iii]
+        if Int(t.plot_id[rec]) != ibgin                     # a new plot: label 62
+            if nn > 0                                       # 63-181, then 183-186
+                sv = _esfltr_choose!(t, note, ichois, null, itall, tall, nn, nsp, idsdat, sv)
+                nn = 0; fill!(ichois, 0); fill!(null, 0); fill!(itall, 0); fill!(tall, 0.001f0)
+            end
+            ibgin = Int(t.plot_id[rec])
+        end
+        if nn <= 29                                         # label 190
+            t.dbh[rec] >= regnbk && continue                # GO TO 200 (skips the last-record test at 195)
+            nn += 1; note[nn] = rec
+        end
+        (iii == n && nn > 0) &&                             # 195: IFLAG=1, GO TO 62 → 63-181
+            (sv = _esfltr_choose!(t, note, ichois, null, itall, tall, nn, nsp, idsdat, sv))
+    end
+    return s
+end
+
 """
     establish!(state; fint=5f0) -> Bool
 
