@@ -38,6 +38,10 @@ function cases(v)
         # SIMFIRE in cycle 2: FMSVTOBJ, SVMORT(1), FMSVOUT's NFMSVPX=3 fire pictures with FMSVFL/FMSVTREE flames
         "simfire"    => (nothing, 3, kw("SVS", "1.0", "0.0"),
                          [kw("FMIN"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
+        # two fires: the second fire's #PRE_FIRE_LOAD prints the first fire's FMCONS TCWD (fmcons.f:268-287, fmsvfl.f)
+        "fire2"      => (nothing, 3, kw("SVS", "1.0", "0.0"),
+                         [kw("FMIN"), kw("SIMFIRE", "$(y).0", "10.0", "1", "50.0"),
+                          kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
         # round plots + SVIMAGES 4 ("During the fire" pictures, the round-plot flame line)
         "simfire_r"  => (nothing, 3, kw("SVS", "2.0", "0.0"),
                          [kw("FMIN"), kw("SVIMAGES", "4.0"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),

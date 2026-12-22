@@ -7,7 +7,7 @@
 # plot geometries (IPLGEM 0-3) + metric output + the SVSNAD not-enough-room branch (geom3m), PLANT/NATURAL
 # establishment after a thin (plant_thin), YARDLOSS cut/standing/downed objects (yardloss), and the FFE paths: SVCWD
 # down-wood pieces + FFE NYRS (ffe), a SIMFIRE's FMSVTOBJ/SVMORT(1)/FMSVOUT pictures with FMSVFL fire line + FMSVTREE
-# flames (simfire; simfire_r on round plots with SVIMAGES 4), and a cycle-1 fire then SALVAGE (FMSALV→SVSALV, "Post
+# flames (simfire; simfire_r on round plots with SVIMAGES 4; fire2 = two fires, FMCONS TCWD in #PRE_FIRE_LOAD), and a cycle-1 fire then SALVAGE (FMSALV→SVSALV, "Post
 # salvage" over the CUTS-entry TREDEL'd list) (salvage).
 using Test
 using FVSjl
