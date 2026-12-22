@@ -120,7 +120,7 @@ end
 #     iobjtp mirrors IOBJTP: 1 = live green tree (is2f→tree record), 2 = standing snag
 #     (is2f→dead-slot IDEAD, displayed as tree#, with `snag` holding the frozen SVSSnag), 0 = removed.
 mutable struct SVSObj
-    species::Int          # ISP snapshot (fixed; the remapped record is always the same species)
+    species::Int          # ISP at placement (SVOUT prints the record's current ISP: COMPRS can change it)
     is2f::Int             # IS2F: tree-record index (live) or dead-slot IDEAD (snag); 0 ⇒ removed
     x::Float32            # XSLOC(ISVOBJ)
     y::Float32            # YSLOC(ISVOBJ)
@@ -223,6 +223,79 @@ function svs_svtrip!(objs::Vector{SVSObj}, nlive::Integer)
         end
     end
     return objs
+end
+
+# SVS object list carried on the stand while `svs_project!` runs (SVDATA /SVOBJ/), so the engine's record moves reach it:
+# TREDEL (SVTDEL + SVCMP1/2/3) and COMPRS (SVCMP1/2/3). `snap` = the cycle-start dims SVMORT reads, taken by grow_cycle!
+# on the list COMCUP left (post-COMPRESS, pre-TRIPLE).
+mutable struct SVSLive
+    objs::Vector{SVSObj}
+    snap::Any
+end
+
+# SVTDEL (svtdel.f, the first call in tredel.f): a live-tree object whose record TREDEL deletes (PROB ≤ `thresh`, the
+# records TREDEL's INDEX lists) loses its pointer (IS2F = 0; SVOUT then skips it, svout.f:391).
+function svs_tdel!(s::StandState, thresh::Float32)
+    sv = s.svs
+    sv === nothing && return nothing
+    t = s.trees
+    for o in (sv::SVSLive).objs
+        (o.iobjtp == 1 && 0 < o.is2f <= t.n) || continue
+        t.tpa[o.is2f] <= thresh && (o.is2f = 0)
+    end
+    return nothing
+end
+
+# SVCMP2(IVAC,IREC) + SVCMP3 for one TREDEL move (tredel.f:101, :105): live-tree objects on record IREC follow it to IVAC.
+# Applied per move: a later move's IREC is never an earlier IVAC (IVAC rises, IREC falls, IVAC < IREC), so this equals
+# SVCMP3's single pass over IWKCM1.
+function svs_move!(s::StandState, ivac::Integer, irec::Integer)
+    sv = s.svs
+    sv === nothing && return nothing
+    for o in (sv::SVSLive).objs
+        (o.iobjtp == 1 && o.is2f == irec) && (o.is2f = Int(ivac))
+    end
+    return nothing
+end
+
+# COMPRS's SVCMP1 (comprs.f:686) / SVCMP2(IREC1,IREC) (:745, :923) / SVCMP3 (:1002): every record of a class with more than
+# one record and TXP = Σ(PROB+WK2) > 0 (comprs.f:701, :719) maps to the class survivor IREC1 = its lowest record; singleton
+# and TXP = 0 classes post nothing (IWKCM1 = 0 ⇒ IS2F kept). Then TREDEL (comprs.f:1007) runs SVTDEL and the per-move remap.
+function svs_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
+    sv = s.svs
+    sv === nothing && return nothing
+    t = s.trees
+    t.n == 0 && return nothing
+    map = zeros(Int, t.n)                                  # IWKCM1 (SVCMP1 zeroes 1..ITRN)
+    for mem in classes
+        length(mem) < 2 && continue
+        txp = 0f0
+        for i in mem; txp += t.tpa[i] + (wk2 ? t.mort_pa[i] : 0f0); end
+        txp == 0f0 && continue
+        irec1 = minimum(mem)
+        for i in mem; map[i] = irec1; end
+    end
+    for o in (sv::SVSLive).objs
+        (o.iobjtp == 1 && 0 < o.is2f <= t.n) || continue
+        ipt = map[o.is2f]
+        ipt > 0 && (o.is2f = ipt)
+    end
+    return nothing
+end
+
+# The cycle-start dims SVMORT (gradd.f:164) and SVSNAD read for this cycle's records, taken on the list COMCUP/COMPRS
+# left (before TRIPLE copies them): DBH, HT, ICR and the stored CRWDTH (svsnad.f:184 CRNDIA = CRWDTH(IS2F(·)), which COMPRS
+# PROB-weights, comprs.f:922).
+function svs_cycle_snap!(s::StandState)
+    sv = s.svs
+    sv === nothing && return nothing
+    t = s.trees; n = t.n
+    (sv::SVSLive).snap = (nlive_pre = n,
+        dbh = Float32[t.dbh[i] for i in 1:n],
+        ht  = Float32[t.height[i] for i in 1:n],
+        icr = Float32[Float32(t.crown_pct[i]) for i in 1:n],
+        cw  = Float32[stored_crwdth(s, i) for i in 1:n])
+    return nothing
 end
 
 # Expand a per-parent cycle-start snapshot `snap` (length `nlive_pre`) to the post-growth record set
@@ -438,7 +511,6 @@ with its (remapped) record's DBH/HT/ICR/crown-width and its persistent (x,y). Re
 function svs_picture(objs::Vector{SVSObj}, s::StandState; year::Integer,
                      msg::AbstractString, ilyear::Integer = year - 1)::String
     t = s.trees; p = s.plot
-    ba = p.basal_area; el = p.elevation
     io = IOBuffer()
     stand = strip(String(p.stand_id))
     print(io, "#TITLE Stand=", stand, " Year=", _svs_i4(year), " ", msg, "\n")
@@ -457,11 +529,11 @@ function svs_picture(objs::Vector{SVSObj}, s::StandState; year::Integer,
         end
         o.is2f == 0 && continue           # svout.f:391 I=IS2F(ISVOBJ); IF (I.GT.0)
         rec  = o.is2f
-        sp2  = rpad(rstrip(String(s.species.code2[o.species])), 2)   # SPCD: 2-char, left-justified
+        sp2  = rpad(rstrip(String(s.species.code2[t.species[rec]])), 2)   # SPCD = NSP(ISP(I)) of the record (svout.f:415; a
+                                                                          # COMPRS survivor can take another member's ISP)
         icr  = abs(t.crown_pct[rec])
         xicr = Float32(icr) * 0.01f0
-        cw   = kt_crown_width(o.species, t.dbh[rec], t.height[rec],
-                              Float32(t.crown_pct[rec]), ba, el)      # CW=CRWDTH(I)
+        cw   = stored_crwdth(s, rec)                                    # CW=CRWDTH(I) (svout.f:409)
         crad = cw / 2f0
         _svs_write_tree!(io, sp2, rec, t.dbh[rec], t.height[rec], crad, xicr, o.x, o.y)
     end
@@ -552,6 +624,8 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
 
     # --- SVSTART (cyc0 inventory picture) ---
     objs   = svs_place_objects(s)
+    sv     = SVSLive(objs, nothing)
+    s.svs  = sv                              # the engine's TREDEL/COMPRS remap these objects (SVTDEL/SVCMP1-3)
     index  = Tuple{Int,String,String}[]     # (year, msg, picfile-basename)
     pics   = String[]
     imageno = 1
@@ -577,20 +651,15 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
             push!(index, (byear, "Beginning of cycle", basename(picfile)))
             ilyear = byear
         end
-        # Snapshot cycle-START dims for the SVMORT seam (the snag freezes these; the lottery/deficit
-        # search use DBH). Captured BEFORE grow_cycle! grows the records; expanded to the tripled set.
-        nlive_pre = t.n
-        ba = s.plot.basal_area; el = s.plot.elevation
-        snap = (nlive_pre = nlive_pre,
-                dbh = Float32[t.dbh[i]        for i in 1:nlive_pre],
-                ht  = Float32[t.height[i]     for i in 1:nlive_pre],
-                icr = Float32[Float32(t.crown_pct[i]) for i in 1:nlive_pre],
-                cw  = Float32[kt_crown_width(Int(t.species[i]), t.dbh[i], t.height[i],
-                                             Float32(t.crown_pct[i]), ba, el) for i in 1:nlive_pre])
         iyoftd = current_cycle_year(s) + round(Int, fint) - 1   # IYOFTD = IY(ITCYC+1)-1 (death year)
-        # grow one cycle; TRIPLE (if it fired) split every live base record → remap the objects.
+        # grow one cycle. Its TREDEL/COMPRS moves remap the objects in place (s.svs); grow_cycle! snapshots the
+        # cycle-START dims for the SVMORT seam on the post-COMCUP list (svs_cycle_snap!); TRIPLE (if it fired) split
+        # every live base record of that list → remap the objects.
+        sv.snap = nothing
         grow_cycle!(s; fint = fint)
         compute_volumes!(s)
+        snap = sv.snap::NamedTuple
+        nlive_pre = snap.nlive_pre
         t.n > nlive_pre && svs_svtrip!(objs, nlive_pre)   # tripling appended records ⇒ SVTRIP
         # SVMORT seam (gradd.f:164): mortality→standing-snag object selection + creation.
         svs_mortality_snags!(objs, s, snap, iyoftd, ndead)
@@ -605,6 +674,7 @@ function svs_project!(stem::AbstractString, s::StandState; fint::Float32 = 10f0)
     push!(pics, picfile)
     push!(index, (eyear, "End of projection", basename(picfile)))
 
+    s.svs = nothing
     # --- accumulated _index.svs ---
     open(string(stem, "_index.svs"), "w") do io
         print(io, "#TREELISTINDEX\n")

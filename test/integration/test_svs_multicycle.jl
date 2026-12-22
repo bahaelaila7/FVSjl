@@ -124,3 +124,40 @@ end
     @test _fld_xloc(snag) == "201.15" && _fld_yloc(snag) == "181.52"
     @test _fld_dbh(snag) == "10.1"
 end
+
+# COMPRESS under SVS (kt2c + COMPRESS in cycle 2 to 6 / 4 classes): comprs.f's SVCMP1/SVCMP2/SVCMP3 (:686/:745/:923/:1002)
+# point every object of a merged class at its survivor IREC1, and the TREDEL that follows (comprs.f:1007 → tredel.f SVTDEL,
+# SVCMP2(IVAC,IREC), SVCMP3) carries them to the survivor's final slot. Instrumented FVSkt (svcmp2.f): cycle 2 posts the five
+# multi-record classes {4,7,13} {1,6,12} {3,11,15} {5,10,14} {2,8} then the TREDEL move 9→6 (6-class case). Also measured
+# here: SVOUT prints the record's current ISP (svout.f:415 — a survivor can take another member's species) and CRWDTH(I)
+# (svout.f:409, the COMPRS-weighted width), and SVMORT's snag dims are the post-COMPRESS cycle-start record (svsnad.f:184).
+# cmp4 needs the TREDEL move remap (an object sits on a record TREDEL moves). Goldens: live FVSkt_up
+# (sha256 6aafaf699f9d721cd8c90a74cf7e55e77c8191f13500c42743a8f007214d8d81), 2026-12-22 — every file byte-identical.
+@testset "SVS + COMPRESS (SVCMP1/2/3 + TREDEL remap) — pictures byte-identical vs live FVSkt" begin
+    out = mktempdir()
+    for k in ("kt2c_cmp6", "kt2c_cmp4")
+        s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+        FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+        stem = joinpath(out, k)
+        pics = FVSjl.svs_project!(stem, s; fint = 10f0)
+        @test length(pics) == 3
+        for f in ("_001.svs", "_002.svs", "_003.svs", "_index.svs")
+            @test read(stem * f, String) == read(joinpath(_SVSMC_DIR, k * f * ".oracle"), String)
+        end
+        @test s.svs === nothing
+    end
+    # COMPRESS in cycle 1 (to 3 classes, on the inventory records): the merged survivors take a random member's ISP, so
+    # SVOUT prints a WL on an object placed as GF (tree 6, svout.f:415). That cycle's mortality snag FALLS while aging in
+    # the oracle (class 94, FALLDIR 185); jl's SVSNAGE port is standing-only (svsnage_standing!), so the snag line — and every
+    # later picture, whose SVRANN stream the fall direction draw shifts — is outside this check: the 2000 live-tree lines are.
+    k = "kt2c_cmp3c1"
+    s = FVSjl.each_stand(joinpath(_SVSMC_DIR, "$k.key"); variant = FVSjl.Kootenai())[1]
+    FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s)
+    stem = joinpath(out, k)
+    FVSjl.svs_project!(stem, s; fint = 10f0)
+    @test read(stem * "_001.svs", String) == read(joinpath(_SVSMC_DIR, k * "_001.svs.oracle"), String)
+    live(path) = filter(l -> !startswith(l, "#") && !startswith(l, ";") && split(l)[3] == "0", readlines(path))
+    gl = live(stem * "_002.svs"); ol = live(joinpath(_SVSMC_DIR, k * "_002.svs.oracle"))
+    @test length(ol) == 7 && gl == ol
+    @test any(l -> startswith(l, "WL                 6"), gl)
+end

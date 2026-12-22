@@ -531,6 +531,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     nc == 0 && return
     itrn = t.n
     br_cmpr!(s, classes, wk2)                              # BRCMPR (comprs.f:677), after RDCMPR, before the record merges
+    svs_cmpr!(s, classes, wk2)                             # SVCMP1/2/3 (comprs.f:686/745/923/1002): members → IREC1
     dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
     # TREDEL order: survivor of class c at slot dstc[c]; every other 1..itrn slot is a vacancy. Fill smallest
     # vacancy with the largest survivor while IVAC ≤ IREC; slot_class[1..nc] after the swaps is the FVS order.
@@ -539,6 +540,11 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     survs = sort(dstc)
     vacs  = Int[i for i in 1:itrn if slot_class[i] == 0]   # ascending (i increasing)
     iv = 1; ir = length(survs)
+    if s.svs !== nothing                                   # SVTDEL (tredel.f:73): objects of the deleted records lose IS2F
+        for o in (s.svs::SVSLive).objs
+            (o.iobjtp == 1 && 0 < o.is2f <= itrn && slot_class[o.is2f] == 0) && (o.is2f = 0)
+        end
+    end
     # Slots nc+1:itrn end above ITRN, and what they then hold is what later stale-slot reads see (TRIPLE's HTGF cap reads
     # HT(ITFN), ec/fmcfmd.f DBH(14)): an unfilled vacancy keeps its own record, a survivor's old slot the vacancy record
     # TREMOV swapped in (tremov.f). Recorded now, before any record moves (only the IREC1 survivors are merged).
@@ -546,6 +552,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
         wpbr_tdel!(s, vacs[iv], survs[ir])                 # BRTDEL (tredel.f:99) follows each TREMOV of comprs.f:1007
+        svs_move!(s, vacs[iv], survs[ir])                  # SVCMP2(IVAC,IREC) (tredel.f:101) + SVCMP3
         _stale_slot!(t, survs[ir], vacs[iv])               # TREMOV(IVAC,IREC) swap: slot IREC now holds record IVAC
         slot_class[vacs[iv]]  = slot_class[survs[ir]]      # TREMOV survivor → vacancy
         slot_class[survs[ir]] = 0

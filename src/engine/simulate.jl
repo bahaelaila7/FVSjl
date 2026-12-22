@@ -618,14 +618,18 @@ function _record_move_hook(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
+    # SVCMP2/SVCMP3 (tredel.f:101/105): SVS objects follow the moved record (svs_project! only).
+    sv = s.svs === nothing ? nothing : true
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
     if byp === nothing || isempty(byp)
-        br === nothing && return rd
-        return (iv, ir) -> (rd === nothing || rd(iv, ir); wpbr_tdel!(s, iv, ir))
+        br === nothing && sv === nothing && return rd
+        return (iv, ir) -> (rd === nothing || rd(iv, ir); br === nothing || wpbr_tdel!(s, iv, ir);
+                            sv === nothing || svs_move!(s, iv, ir))
     end
     return (iv, ir) -> begin
         rd === nothing || rd(iv, ir)
         br === nothing || wpbr_tdel!(s, iv, ir)
+        sv === nothing || svs_move!(s, iv, ir)
         if ir <= length(byp)
             iv <= length(byp) && (byp[iv] = byp[ir])
             byp[ir] = Int32(0)
@@ -989,6 +993,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
+    svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
     # comcup.f:72-95: the COMPRESS (act 250) request runs on the list that TREDEL just compacted — after the CUTS-entry
     # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
@@ -999,6 +1004,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         cratet_findag_dub!(s)                               # comcup.f:118-133 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
     end
+    svs_cycle_snap!(s)                                      # SVS only: this cycle's pre-TRIPLE dims for SVMORT (gradd.f:164)
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
