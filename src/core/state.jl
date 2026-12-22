@@ -992,6 +992,20 @@ mutable struct AddTreesActivity
     fired::Bool      # OPDONE — already executed (idempotent per cycle)
 end
 
+"Pre-ESCPRS copy of the tree fields DENSE reads (record-indexed) plus its IND1 order — see Establishment.dense_snap."
+struct EstabDenseSnap
+    order::Vector{Int32}
+    dbh::Vector{Float32}
+    tpa::Vector{Float32}
+    plot_id::Vector{Int32}
+    species::Vector{Int32}
+    ba::Float32                 # establish!'s stand_ba / stand_top_height / stand_qmd (BA, AVH, RMSQD of DENSE)
+    avh::Float32
+    qmd::Float32
+    ebau::Vector{Float32}       # NE BADIST EBAU (ne/dgf.f) — empty for other variants
+    ptba::Vector{Float32}       # OP per-point BA PTBAA — empty for other variants
+end
+
 mutable struct Establishment
     active::Bool
     idsdat::Int32       # date of disturbance (ESTAB keyword); -9999 = unset (ESNUTR defaults it)
@@ -1135,6 +1149,15 @@ mutable struct Establishment
     es_pt_hin::Vector{NTuple{4,Float32}}
     es_hin_ihtser::Int32
     es_hin_iphy::Int32
+    # ITRNIN (estab.f:156 ITRNIN=ITRN+1): the first record of this cycle's ESTAB call still to be grown by its closing
+    # ESGENT (estab.f:1493). A mid-ESTAB ESCPRS (estab.f:1183-1189, strp :562-568, ak :1968-1974) resets it to ITRN+1.
+    itrnin::Int32
+    # true while a MID-ESTAB ESGENT runs (estab.f:1185 before ESCPRS): the closing DO 230 loop (ABIRTH+=GENTIM, CRWDTH,
+    # estab.f:1496-1505 / strp :699-708) runs only after the final ESGENT, over the post-ESCPRS ITRNIN..ITRN.
+    esgent_mid::Bool
+    # The DENSE-common inputs as gradd.f:192 DENSE saw them, kept when ESNUTR compresses before ESTAB (esnutr.f:391):
+    # COMPRS never re-runs DENSE, so ESTAB's BAAA/OVER/BAT (dense.f:179-214) predate the merge. nothing otherwise.
+    dense_snap::Union{Nothing,EstabDenseSnap}
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1144,7 +1167,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3))
+                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing)
 
 mutable struct DbsState
     enabled::Bool

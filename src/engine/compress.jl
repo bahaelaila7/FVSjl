@@ -476,6 +476,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     nc = length(classes)
     nc == 0 && return
     itrn = t.n
+    rd_cmpr!(s, classes, wk2)                              # RDCMPR (comprs.f:672), before the record merges
     dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
     # TREDEL order: survivor of class c at slot dstc[c]; every other 1..itrn slot is a vacancy. Fill smallest
     # vacancy with the largest survivor while IVAC ≤ IREC; slot_class[1..nc] after the swaps is the FVS order.
@@ -484,8 +485,10 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     survs = sort(dstc)
     vacs  = Int[i for i in 1:itrn if slot_class[i] == 0]   # ascending (i increasing)
     iv = 1; ir = length(survs)
+    rdmv = rd_tdel_hook(s)                                 # RDTDEL (tredel.f:95) follows each TREMOV of comprs.f:1007
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
+        rdmv === nothing || rdmv(vacs[iv], survs[ir])
         slot_class[vacs[iv]]  = slot_class[survs[ir]]      # TREMOV survivor → vacancy
         slot_class[survs[ir]] = 0
         iv += 1; ir -= 1
@@ -522,6 +525,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     # draws (s22: the two sp33 records). Mirrors core/trees.jl compact! (the thin/TREDEL path).
     @inbounds for i in 1:nc; t.sort_key[i] = Float64(i); end
     t.n = nc
+    rd_truncate_driver!(s, nc)
     return
 end
 

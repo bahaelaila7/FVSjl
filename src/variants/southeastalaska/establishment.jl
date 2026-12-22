@@ -406,9 +406,48 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     end
     est.last_xtes = 0f0
     fire || return 0
-    nadd = ak_estab!(s, kdt; fint = fint)
+    # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
+    # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
+    dense = nothing
+    if Float32(s.trees.n) > Float32(variant_maxtre(s.variant)) * 0.7f0 && esnutr_tally_ntodo(s) > 0
+        dense = _ak_dense_stats(s, st, 23)
+        escprs!(s, trunc(Int, Float32(variant_maxtre(s.variant)) * 0.4f0))
+    end
+    nadd = ak_estab!(s, kdt; fint = fint, dense = dense)
     lone && (est.ntally = Int32(0))
     return nadd
+end
+
+"""
+    _ak_dense_stats(s, st, nofspe) -> (baaa, ptpaa, prda, pccf, over)
+
+The per-point overstory statistics ak/estab.f reads from the gradd.f:192 DENSE common (BAAA/PTPAA/PRDA/PCCF/OVER), summed
+over the records that DENSE saw (st.dense_n, in its IND1 order st.dense_ind1). Taken before any ESNUTR compression
+(esnutr.f:402 ESCPRS), which leaves those common arrays untouched.
+"""
+function _ak_dense_stats(s::StandState, st, nofspe::Int)
+    p, t = s.plot, s.trees
+    baaa = zeros(Float32, AK_ES_MAXPLT); ptpaa = zeros(Float32, AK_ES_MAXPLT); prda = zeros(Float32, AK_ES_MAXPLT)
+    pccf = zeros(Float32, AK_ES_MAXPLT); over = zeros(Float32, nofspe, AK_ES_MAXPLT)
+    let pi_f = p.pi, gross = p.gross_space, xmp = st.xmaxpt
+        # IND1 as the gradd.f:192 DENSE walked it (saved before ESUCKR): esnutr.f:138's SPESRT after the sprouts resets the
+        # post-TRIPLE REASS interleave to ascending record order, but BAAA/PTPAA/PRDA were summed in the interleave order.
+        # MEASURED FVSak_g16 10709344010497 simfire 2016: DENSE BAAA 111.172951 (REASS order) vs 111.172935 (ascending).
+        @inbounds for i in (isempty(st.dense_ind1) ? _ind1_order(s) : st.dense_ind1)
+            ip = Int(t.plot_id[i]); (1 <= ip <= AK_ES_MAXPLT) || continue
+            (st.dense_n > 0 && i > st.dense_n) && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
+            d = t.dbh[i]; pr = t.tpa[i]; sp = Int(t.species[i])
+            pccf[ip] += ak_tree_ccf(sp, d) * pr * pi_f / gross
+            d < AK_ES_REGNBK && continue
+            batree = 0.005454154f0 * (d * (d * pr))
+            baaa[ip] += batree * pi_f / gross
+            over[sp, ip] += batree * pi_f / gross
+            ptpaa[ip] += pr * pi_f / gross
+            xm = ip <= length(xmp) ? xmp[ip] : st.xmax
+            xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
+        end
+    end
+    return baaa, ptpaa, prda, pccf, over
 end
 
 """
@@ -419,7 +458,7 @@ plots — natural stocking (ESTOCK), trees per plot (ESTPP), number of species (
 advance/subsequent heights (ESDLAY/ESADVH/ESSUBH), excess trees (ESPXCS/ESXCSH), the PLANT/NATURAL keyword trees,
 the best-tree choice — then the new records, ESGENT and ABIRTH+=GENTIM. Returns the number of records added.
 """
-function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
+function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = nothing)::Int
     p, t, est, ctl = s.plot, s.trees, s.estab, s.control
     st = _ak_es_state(s)
     rng = s.rng
@@ -428,6 +467,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
     year = Int(current_cycle_year(s)); next_year = year + round(Int, fint)
     # STEP 1
     itrnin = t.n + 1
+    mxrr = _rdescp(s)                                    # RDESCP(MAXTRE,MXRR) — exrd.f stub in FVSak: MXRR=MAXTRE
     ingro = 0
     zharv = Float32(est.idsdat)
     flokdt = Float32(kdt)
@@ -589,26 +629,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
     filter!(a -> !(a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0), plants)
     mode = isempty(plants) ? 0 : 1
     # shade sums (loops 245/2451) and the per-point overstory DENSE statistics (gradd.f:192 DENSE, IND1 order)
-    baaa = zeros(Float32, AK_ES_MAXPLT); ptpaa = zeros(Float32, AK_ES_MAXPLT); prda = zeros(Float32, AK_ES_MAXPLT)
-    pccf = zeros(Float32, AK_ES_MAXPLT); over = zeros(Float32, nofspe, AK_ES_MAXPLT)
-    let pi_f = p.pi, gross = p.gross_space, xmp = st.xmaxpt
-        # IND1 as the gradd.f:192 DENSE walked it (saved before ESUCKR): esnutr.f:138's SPESRT after the sprouts resets the
-        # post-TRIPLE REASS interleave to ascending record order, but BAAA/PTPAA/PRDA were summed in the interleave order.
-        # MEASURED FVSak_g16 10709344010497 simfire 2016: DENSE BAAA 111.172951 (REASS order) vs 111.172935 (ascending).
-        @inbounds for i in (isempty(st.dense_ind1) ? _ind1_order(s) : st.dense_ind1)
-            ip = Int(t.plot_id[i]); (1 <= ip <= AK_ES_MAXPLT) || continue
-            (st.dense_n > 0 && i > st.dense_n) && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
-            d = t.dbh[i]; pr = t.tpa[i]; sp = Int(t.species[i])
-            pccf[ip] += ak_tree_ccf(sp, d) * pr * pi_f / gross
-            d < AK_ES_REGNBK && continue
-            batree = 0.005454154f0 * (d * (d * pr))
-            baaa[ip] += batree * pi_f / gross
-            over[sp, ip] += batree * pi_f / gross
-            ptpaa[ip] += pr * pi_f / gross
-            xm = ip <= length(xmp) ? xmp[ip] : st.xmax
-            xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
-        end
-    end
+    baaa, ptpaa, prda, pccf, over = dense === nothing ? _ak_dense_stats(s, st, nofspe) : dense
     sum1 = 0f0; sum2 = 0f0
     for nn in 1:nptids
         tb = baaa[nn]; tb < 1f0 && (tb = 1f0); sum1 += tb
@@ -1003,6 +1024,15 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
                     end
                 end
                 # label 229: records
+                # ak/estab.f:1968-1976: IF(ITRN.GE.MXRR-99) ESGENT(ITRNIN) (the records booked so far this call; ABIRTH
+                # +GENTIM is only the closing DO 230), ESCPRS(MXRR/2), ITRNIN=ITRN+1, OPFIND(2,MYACTS,NTODO) (re-arms the
+                # PLANT/NATURAL OPGET cursor; jl iterates `plants` directly). MXRR = MAXTRE (ak links the base/exrd.f stub).
+                if t.n >= mxrr - 99
+                    t.n >= itrnin && ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+                    rd_estb_sync!(s)                     # (FVSak links exrd.f: inert)
+                    escprs!(s, mxrr ÷ 2)
+                    itrnin = t.n + 1
+                end
                 excess = zeros(Float32, nofspe); sumhts = zeros(Float32, nofspe); sumesp = zeros(Float32, nofspe)
                 for n2 in 1:itpp
                     i = icode[n2]
@@ -1071,6 +1101,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0)::Int
         push!(ctl.regen_ingrow, (Int(kdt), ttottp,
                                  Tuple{Int,Float32}[(m, tottpa[m]) for m in 1:nofspe if tottpa[m] > 0f0]))
     end
+    est.itrnin = Int32(itrnin)
     nadd = t.n - itrnin + 1
     if nadd > 0
         ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
