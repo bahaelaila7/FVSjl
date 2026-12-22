@@ -119,7 +119,8 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
             # crown.f:469-470 OLDPCT fallback: ≤0, or >PCT in a cycle that removed trees (ONTREM(7)>0)
             pb = t.old_crown_pct[i]
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
-            pb < 0.01f0 && (pb = 0.01f0)
+            # crown.f:471 P=OLDPCT(I) is NOT floored (only the current P=PCT(I) is, crown.f:442). MEASURED FVSbc_up V2
+            # KAM-MSdk/01 LW record with 2030 PCT 0.0039: ICR 46 live vs 45 with a 0.01 floor.
             balb = (1f0 - pb/100f0) * p.old_ba               # crown.f:472 BAL uses OLDBA itself, not the RDM1<100 OBA fallback
             # V3 backdated CR reuses XCRCON (crown.f:486) — DCRCON is the V2-only branch; density term not re-backdated.
             expdcr = bc_crnmd(xcrcon, crhtdbh[sp], crht[sp], crdbh2[sp], crbal[sp], db, hb, balb)
@@ -326,7 +327,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
             hb = h - t.ht_growth[i]; hb <= 0f0 && (hb = h)
             pb = t.old_crown_pct[i]                                          # crown.f:469-470 (see above)
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
-            pb < 0.01f0 && (pb = 0.01f0)
+            # (no 0.01 floor on the backdated P — crown.f:471; see the V3 branch above)
             dcr = dcrcon + prm[7]*db + prm[8]*db*db + prm[9]*flog(db) + prm[10]*hb + prm[11]*hb*hb +
                   prm[12]*flog(hb) + prm[13]*pb + prm[14]*flog(pb)
             expdcr = fexp(dcr)
