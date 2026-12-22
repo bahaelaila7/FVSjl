@@ -597,38 +597,31 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             end
         end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
     end
-    # FFE initial dead surface fuels (FUINI override) from the FVS_STANDINIT FUEL_* columns
-    # (dbsstandin.f:396-458 → FUELINIT/FUELSOFT → fmcba.f:318-362). Measured FIA down-woody-material tons/ac by
-    # size class; missing ⇒ -1 sentinel (fmcba! keeps the FUINI-table default for that class). Class order =
-    # jl stfuel_hard (state.jl / _fuelinit!): <.25/.25-1/1-3/3-6/6-12/12-20/20-35/35-50/>50/litter/duff.
+    # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
+    # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a
+    # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))
+    # (dbsstandin.f:1069-1075). FMCBA applies them like the keywords (fmcba_stfuel). Only `FUEL_0_1` fills the <1" lump
+    # (dbsstandin.f:396; there is no FUEL_0_1_H case). Scheduled by ffe_schedule_db_fuels! once the FFE state exists.
     _fuelcol(nm::Vararg{String}) = begin
-        v = -1f0
-        for n in nm; _fia_present(d, n) && (v = _fia_f32(d, n, -1f0); break); end
-        v
+        v = -1f0; got = false
+        for n in nm; _fia_present(d, n) && (v = _fia_f32(d, n, -1f0); got = true; break); end
+        (v, got)
     end
-    hard = Float32[
-        _fuelcol("FUEL_0_25_H","FUEL_0_25"),   _fuelcol("FUEL_25_1_H","FUEL_25_1"),
-        _fuelcol("FUEL_1_3_H","FUEL_1_3"),     _fuelcol("FUEL_3_6_H","FUEL_3_6"),
-        _fuelcol("FUEL_6_12_H","FUEL_6_12"),   _fuelcol("FUEL_12_20_H","FUEL_12_20","FUEL_GT_12"),
-        _fuelcol("FUEL_20_35_H","FUEL_20_35"), _fuelcol("FUEL_35_50_H","FUEL_35_50"),
-        _fuelcol("FUEL_GT_50_H","FUEL_GT_50"), _fuelcol("FUEL_LITTER"), _fuelcol("FUEL_DUFF")]
-    # lumped <1" (FUEL_0_1) splits into classes 1&2 when the split columns are absent (fmcba.f:329-340)
-    c01 = _fuelcol("FUEL_0_1","FUEL_0_1_H")
-    if c01 >= 0f0
-        if hard[1] < 0f0 && hard[2] < 0f0
-            hard[1] = c01 * 0.5f0; hard[2] = c01 * 0.5f0
-        elseif hard[1] < 0f0
-            hard[1] = max(c01 - hard[2], 0f0)
-        elseif hard[2] < 0f0
-            hard[2] = max(c01 - hard[1], 0f0)
-        end
+    hcols = (("FUEL_0_1",), ("FUEL_1_3","FUEL_1_3_H"), ("FUEL_3_6","FUEL_3_6_H"), ("FUEL_6_12","FUEL_6_12_H"),
+             ("FUEL_GT_12","FUEL_12_20","FUEL_12_20_H"), ("FUEL_LITTER",), ("FUEL_DUFF",), ("FUEL_0_25","FUEL_0_25_H"),
+             ("FUEL_25_1","FUEL_25_1_H"), ("FUEL_20_35","FUEL_20_35_H"), ("FUEL_35_50","FUEL_35_50_H"), ("FUEL_GT_50","FUEL_GT_50_H"))
+    scols = ("FUEL_0_25_S","FUEL_25_1_S","FUEL_1_3_S","FUEL_3_6_S","FUEL_6_12_S","FUEL_12_20_S","FUEL_20_35_S","FUEL_35_50_S","FUEL_GT_50_S")
+    hard = fill(-1f0, 12); lfmyes = false
+    for (i, nm) in enumerate(hcols)
+        v, got = _fuelcol(nm...); got && (hard[i] = v; lfmyes = true)
     end
-    soft = Float32[
-        _fuelcol("FUEL_0_25_S"), _fuelcol("FUEL_25_1_S"), _fuelcol("FUEL_1_3_S"),
-        _fuelcol("FUEL_3_6_S"), _fuelcol("FUEL_6_12_S"), _fuelcol("FUEL_12_20_S"),
-        _fuelcol("FUEL_20_35_S"), _fuelcol("FUEL_35_50_S"), _fuelcol("FUEL_GT_50_S"), -1f0, -1f0]
-    any(x -> x >= 0f0, hard) && (p.ffe_fuel_hard = hard)
-    any(x -> x >= 0f0, soft) && (p.ffe_fuel_soft = soft)
+    soft = fill(-1f0, 9); lfmyes2 = false
+    for (i, nm) in enumerate(scols)
+        v, got = _fuelcol(nm); got && (soft[i] = v; lfmyes2 = true)
+    end
+    p.ffe_fuel_hard = lfmyes ? hard : Float32[]
+    p.ffe_fuel_soft = lfmyes2 ? soft : Float32[]
+    ffe_schedule_db_fuels!(s)
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model that FVS injects as a FUELMODL
     # activity (fmusrfm.f LUSRFM), overriding FMCFMD auto-selection. 0/missing ⇒ auto-select (unchanged).
     if _fia_present(d, "FUEL_MODEL")

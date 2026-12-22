@@ -797,6 +797,27 @@ end
     v isa Utah  ? (sp == 6 || (11 <= sp <= 16) || (18 <= sp <= 22) || sp == 24) :
                   (sp == 12 || sp == 16 || (20 <= sp <= 35) || sp == 38)
 
+# The snag biomass BD of the TT/UT/CR fuel-model rules (vut/fmcfmd.f:484-496 OBCT, :588-600 PPCT): per snag record,
+# each still-standing pool at its own CURRENT height — SNVIH = FMSVOL(I,HTIH)·DENIH if HTIH ≤ USHT, SNVIS likewise on
+# HTIS — then BD += (SNVIS+SNVIH)·V2T(SPS). FMSVOL is the death-form (DBHS,HTDEAD) volume top-killed at the current
+# height (`ffe_west_snag_vol_at`, as FMDOUT uses). A snag whose top broke below USHT (inventory snags break at entry)
+# counts even though its death height is above it. `usht = Inf32` drops the height test (OBCT).
+function _fmcfmd_snag_bd(s::StandState, usht::Float32)::Float32
+    sn = s.fire.snags; v2t = coef_col(s.coef, :v2t); bd = 0f0
+    @inbounds for k in eachindex(sn.sp)
+        snvis = 0f0; snvih = 0f0
+        sp = Int(sn.sp[k])
+        if sn.den_hard[k] > 0f0 && sn.htcur[k] <= usht
+            snvih = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; always = true) * sn.den_hard[k]
+        end
+        if sn.den_soft[k] > 0f0 && sn.htcur_soft[k] <= usht
+            snvis = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; always = true) * sn.den_soft[k]
+        end
+        bd += (snvis + snvih) * (v2t[sp] / 2000f0)     # V2T rescaled /2000 at fmvinit.f:1094
+    end
+    return bd
+end
+
 """
     cr_select_fuel_models(s, mois, sm, lg) -> [(model, weight)]
 
@@ -911,10 +932,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 bl += pr * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
             end
             x = psum > 1f-6 ? xh / psum : 0f0
-            sn = fs.snags
-            @inbounds for k in eachindex(sn.sp)                            # snags (NO height filter for OBCT)
-                bd += sn.fallvol[k] * (sn.den_hard[k] + sn.den_soft[k])
-            end
+            bd += _fmcfmd_snag_bd(s, Inf32)                                # snags (NO height filter for OBCT)
             bd += lg + sm                                                   # + LARGE + SMALL down-wood
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0
             if x <= 2f0 || y <= 50f0
@@ -1070,12 +1088,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 end
                 bl += t.tpa[i] * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
             end
-            sn = fs.snags
-            @inbounds for k in eachindex(sn.sp)
-                den = sn.den_hard[k] + sn.den_soft[k]
-                (den > 0f0 && sn.height[k] <= usht) || continue
-                bd += sn.fallvol[k] * den                              # snag biomass (fallvol=total-cuft·V2T)
-            end
+            bd = _fmcfmd_snag_bd(s, usht)                              # understory snags, by current height
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0
             if (bd + bl) > 0f0
                 if fwind > 7f0
@@ -1100,8 +1113,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # LPCT/MCCT/ASCT(dominant + LCUNDR-COVOLP + MCCT/OBCT/PJCT loopback), plus the GOTO-111 loopback infra
     # (PPCT FWIND>7 Y≤50 → USCT OBCT/PJCT; ASCT → MCCT/OBCT/PJCT). Bounded residuals (documented): the OBCT
     # FWIND>7 buggy-IND1(J) avg-oak-height X (only affects the rare Y>50 mixed-stand blend; dominant-oak
-    # agrees), and BD snag CURRENT-broken-height (FMSVOL to HTIH/HTIS vs jl total fallvol — model-inert on
-    # validated stands). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
+    # agrees). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
     # magnitude (jl cwd pools), not these rules.
     # Post-activity window (cr/fmcfmd.f:1033-1039) and the always-added natural-fuel candidates (:1045-1046).
     afwt = _ffe_afwt!(s, eqwt)

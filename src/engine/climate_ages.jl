@@ -101,3 +101,16 @@ end
 # bc/cratet.f dubs only SELECT CASE(ISPC) 11,12,13,15, through the IE findag.f (Sheppard for every species).
 cratet_findag_dub!(s::StandState, ::BritishColumbia) =
     _findag_dub_each!((sp, d, h, si) -> (sp == 11 || sp == 12 || sp == 13 || sp == 15) ? _sheppard_age(h) : 0f0, s)
+
+# ESCPRS (estb/escprs.f:73-90, strp/escprs.f same) and COMCUP (comcup.f:174-189) "ESTIMATE MISSING TOTAL TREE AGES":
+# after a compression EVERY record with ABIRTH≤0, of any species, gets the variant's own FINDAG SITAGE. That is the
+# CRATET dub without cratet's species gate, so it is cratet_findag_dub! wherever that dub is ungated. IE and BC run
+# ie/findag.f (Sheppard for every species; their cratet gates it to 18,20,21 / 11,12,13,15), so here they dub every
+# species — e.g. an ESTAB record still at ABIRTH=0 when an in-ESTAB ESCPRS runs, before estab.f:1504 adds GENTIM.
+# MEASURED FVSie_up ie5d (CLIMATE, PLANT PP, AUTOES AF): AF records ABIRTH 11.88/12.44/12.13/11.72 at the 2022 CLGMULT,
+# jl 10.0 ⇒ FVS_Climate 2022 AF GrowthMult 1.01629 live vs 1.01495. The UT/TT/BM/EM/CR FINDAGs are not ported for
+# this path (open); KT's and AK's FINDAG leave SITAGE=0, so they never dub.
+findag_dub_missing!(s::StandState) = findag_dub_missing!(s, s.variant)
+findag_dub_missing!(s::StandState, v::AbstractVariant) = cratet_findag_dub!(s, v)
+findag_dub_missing!(s::StandState, ::Union{InlandEmpire,BritishColumbia}) =
+    _findag_dub_each!((sp, d, h, si) -> _sheppard_age(h), s)

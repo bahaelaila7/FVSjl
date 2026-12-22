@@ -1054,6 +1054,7 @@ function _fmsalv!(s::StandState)::Bool
     fs = s.fire; sn = fs.snags; coef = s.coef; v2t = coef_col(coef, :v2t)
     yr = Int(current_cycle_year(s)); fvscyc = Int(s.control.cycle) + 1
     fired = false
+    salvtpa = 0f0                                # SALVTPA (fmsalv.f:204): the snag TPA this salvage removed
     for a in s.control.schedule
         a.icflag == Int32(2501) || continue
         act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
@@ -1092,6 +1093,7 @@ function _fmsalv!(s::StandState)::Bool
             cutdis = (sn.den_soft[i] > 0f0 && oksoft != 1) ? prop * sn.den_soft[i] : 0f0
             sn.den_soft[i] = sn.den_soft[i] - cutdis; sn.den_hard[i] = sn.den_hard[i] - cutdih
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
+            salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
@@ -1108,7 +1110,10 @@ function _fmsalv!(s::StandState)::Bool
                                        (cutdis * isoftv + cutdih * ihardv) * (v2t[sn.sp[i]] / 2000f0) * (1f0 - proplv), yr)
             fired = true
         end
+        # fmsalv.f:294 SVSALV after the activity's OPDONE: the same salvage applied to the SVS snag objects.
+        s.svs === nothing || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
     end
+    (s.svs isa SVSState) && ((s.svs::SVSState).salvtpa = salvtpa)
     if totvol > 0f0
         cwdcut = cutvol / totvol
         c2 = fs.cwd2b

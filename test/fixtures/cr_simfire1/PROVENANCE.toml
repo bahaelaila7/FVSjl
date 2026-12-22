@@ -1,0 +1,5 @@
+[cr]
+oracle = "/workspace/.fvsup/oracles/FVScr_up"
+sha256 = "67a23658a68b7e80d21b2eba95b548d6eb7fe48d7e6deb35e449e8064b1ce0cb"
+date = "2026-12-22"
+stands = ["86134784010661", "77916881020004", "965570860290487", "11683209010690"]

@@ -779,24 +779,31 @@ end
 """
     kw_svs!(s, rec)
 
-SVS (base/svkey.f, SVKEY): request SVS-ready per-tree object output. Field 1 = plot geometry
-IPLGEM (0=square/ignore pts, 1=subdivided square, 2=round, 3=subdivided circle; out of range → 1),
-field 2 = ground-file grid resolution IGRID (0..256), field 6 = IMETRIC (0 imperial / 1 metric),
-field 7 present ⇒ JSVOUT=-1 (SVS runs but writes no files). Enabling SVS sets JSVOUT=90 in FVS;
-here `svs_on=true` marks that the cycle-0 picture (and later cycles) should be written. Chunk 0
-supports IPLGEM=0 only.
+SVS (base/svkey.f, SVKEY): SVS-ready per-tree object output. Field 1 IPLGEM (0 square, 1 subdivided square, 2 round,
+3 subdivided circle; out of range → 1; blank keeps svinit.f's 1), field 2 IGRID ground-file grid (0..256; blank keeps
+svinit.f's 100), field 3 IRPOLES and field 4 IDPLOTS (IFIX, clamped 0..1), field 5 ICOLIDX (≤ 20, blank keeps 2), field 6
+IMETRIC (0..1), field 7 present ⇒ JSVOUT = −1 (SVS runs, no files — `svs_on` false here).
 """
 function kw_svs!(s::StandState, rec::KeywordRecord)
     c = s.control
-    iplgem = rec.present[1] ? trunc(Int, rec.values[1]) : 1     # IFIX(ARRAY(1))
-    (iplgem < 0 || iplgem > 3) && (iplgem = 1)
-    igrid = rec.present[2] ? trunc(Int, rec.values[2]) : 0      # INT(ARRAY(2))
-    igrid > 256 && (igrid = 256); igrid < 0 && (igrid = 0)
-    imetric = rec.present[6] ? trunc(Int, rec.values[6]) : 0    # IFIX(ARRAY(6))
-    imetric > 1 && (imetric = 1); imetric < 0 && (imetric = 0)
-    c.svs_iplgem  = Int32(iplgem)
-    c.svs_igrid   = Int32(igrid)
-    c.svs_imetric = Int32(imetric)
+    if rec.present[1]                                              # svkey.f IF (LNOTBK(1)) IPLGEM=IFIX(ARRAY(1))
+        iplgem = trunc(Int, rec.values[1])
+        (iplgem < 0 || iplgem > 3) && (iplgem = 1)
+        c.svs_iplgem = Int32(iplgem)
+    end
+    if rec.present[2]                                              # IF (LNOTBK(2)) IGRID = INT(ARRAY(2))
+        igrid = trunc(Int, rec.values[2])
+        igrid > 256 && (igrid = 256); igrid < 0 && (igrid = 0)
+        c.svs_igrid = Int32(igrid)
+    end
+    if rec.present[5]                                              # IF (LNOTBK(5)) ICOLIDX = INT(ARRAY(5))
+        icol = trunc(Int, rec.values[5])
+        icol > 20 && (icol = 20)
+        c.svs_icolidx = Int32(icol)
+    end
+    c.svs_irpoles = Int32(clamp(trunc(Int, rec.present[3] ? rec.values[3] : 0.0), 0, 1))   # IRPOLES=IFIX(ARRAY(3))
+    c.svs_idplots = Int32(clamp(trunc(Int, rec.present[4] ? rec.values[4] : 0.0), 0, 1))   # IDPLOTS=IFIX(ARRAY(4))
+    c.svs_imetric = Int32(clamp(trunc(Int, rec.present[6] ? rec.values[6] : 0.0), 0, 1))   # IMETRIC=IFIX(ARRAY(6))
     c.svs_on      = !rec.present[7]     # field 7 present ⇒ JSVOUT=-1 (no files); else JSVOUT=90 (on)
     return
 end
@@ -2472,6 +2479,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # set to the event year when it fires (opadd.f OPSCHD ISPACT).
     idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? nint(rec.values[1]) : Int32(-1)
     sched = s.control.schedule
+    ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
         r = read_keyword!(kr)
         (r.status == KW_EOF || r.status == KW_STOP) && break
@@ -2585,14 +2593,23 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 end
             end
         elseif k == "TALLY" || k == "TALLYONE" || k == "TALLYTWO"
-            # esin.f opt 16/11/12: schedule a user establishment tally at a date. IACTK 427/428/429; esnutr.f:180
-            # NTALLY = IACTK-427 → TALLY/TALLYONE tally#1, TALLYTWO tally#2 (continuation). Field 1 = date (a cycle
-            # number if <1000). Honored in ie_autoes_schedule! within the KDT+1-IDSDAT≤20 staleness window.
-            if r.present[1]
-                ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
-                yr = nint(r.values[1])
-                push!(sched, ScheduledActivity(max(Int32(1), yr), ic, (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+            # esin.f opt 16/11/12 (:2105-2150): schedule a user establishment tally. IACTK 427/428/429; esnutr.f:180
+            # NTALLY = IACTK-427. Field 1 = the activity date/cycle (blank ⇒ FVS04, ignored). Field 2 = the DATE OF
+            # DISTURBANCE, stored as PRMS(1) (OPNEW(KODE,IDT,I,1,ARRAY(2))) and read by ESNUTR as IDSDAT (esnutr.f:181/
+            # :232) — blank ⇒ this packet's ESTAB date (IDSDAT; -1 when the ESTAB card had none), and a negative value
+            # is FVS04 (keyword ignored). Inside an IF-THEN block (LMODE) NP=0: OPSCHD fills PRMS(1) with the event year
+            # when the block fires (opadd.f ISPACT; event_monitor.jl). LTALLY=.TRUE. only once the activity is scheduled.
+            r.present[1] || continue
+            ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
+            idt = nint(r.values[1])
+            if s.control.lopevn
+                p2 = 0f0
+            else
+                p2 = r.present[2] ? Float32(r.values[2]) : Float32(idsdat)
+                p2 < 0f0 && continue
             end
+            push!(sched, ScheduledActivity(max(Int32(1), idt), ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))
+            ltally = true
         elseif k == "MECHPREP" || k == "BURNPREP"             # esin.f opt 5/4 → esprin.f 493/491: site preparation
             # Schedule mechanical (MECHPREP) / broadcast-burn (BURNPREP) site prep. Field 1 = date/cycle
             # (ZMECH/ZBURN), field 2 = % of plots to prep (0-100, PRMS(1) in esetpr.f). Honored on the AUTAL
@@ -2698,7 +2715,9 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     #     the under-stocked IE fixture: oracle fires ic=1/3/5, seeds 43303/61997/49053). jl formerly forced
     #     -9999 here (→ ESNUTR default IY(1)-20 → 30<40 ⇒ no cyc-1 fire), which desynced the whole schedule
     #     one cycle late (jl fired ic=2/4). Keeping -1 (verbatim esin.f) restores the bit-exact firing cadence.
-    if idsdat != Int32(-1)
+    #   • a TALLY/TALLYONE/TALLYTWO in the packet (LTALLY, esin.f:142 GOTO 1080): NO 427 at the ESTAB date, and
+    #     IDSDAT=-1 (esin.f:1080 → :202) — the user tallies carry their own dates of disturbance.
+    if idsdat != Int32(-1) && !ltally
         push!(sched, ScheduledActivity(max(Int32(1), idsdat), Int32(427),
                                        (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
         s.estab.idsdat = Int32(-9999)
@@ -2857,7 +2876,7 @@ recognized but not yet ported, so they are skipped.
 const _FFE_REPORT_KEYWORDS = Set([
     "BURNREPT", "FUELOUT", "SNAGOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
     "STATFUEL", "MORTCLAS", "SNAGCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
-    "SVIMAGES", "CARBCUT"])
+    "CARBCUT"])
 
 # SNAGFALL (fmin.f:464, opt 9): per-species snag fall-rate parameters. Field 1 = species (SPDECD:
 # alpha/FIA/0=all/−group), field 2 = FALLX (rate-of-fall correction, clamp ≥ 0.001), field 3 = ALLDWN
@@ -3060,8 +3079,9 @@ function _fueldcay!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# FUELFOTO (fmin.f:2137-2290, opt 48): PRMS(1)=NINT(ARRAY(1)) photo-series reference (1..32 except 4 and 10, else -1), PRMS(2)=NINT(ARRAY(2)) photo code (< 1 or past the
-# reference's last photo ⇒ -1); IDT = 1 (no date field); OPNEW(2548, 2 parms). FMCBA reads the LAST one of the first cycle (fmcba.f:222-244).
+# FUELFOTO (fmin.f:2137-2265, opt 48): PRMS(1)=NINT(ARRAY(1)) photo-series reference (1..32 except 4 and 10, else -1), PRMS(2)=NINT(ARRAY(2)) photo code (< 1 or past the
+# reference's last photo ⇒ -1); IDT = 1 (no date field). fmin.f:2256-2263: OPNEW(2548, 2 parms) ONLY when both are valid — otherwise the
+# "INCORRECT PHOTO REFERENCE OR PHOTO CODE ... KEYWORD IGNORED" warning (RCDSET 2) and nothing is scheduled. FMCBA reads the LAST one of the first cycle.
 function _fuelfoto!(s::StandState, rec::KeywordRecord)
     s.fire === nothing && return
     ref = rec.present[1] ? Int(round(Float32(rec.values[1]), RoundNearestTiesAway)) : -1
@@ -3069,50 +3089,24 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
-    ffe_schedule!(s, 2548, 1, Float32[ref, code])
+    (ref != -1 && code != -1) && ffe_schedule!(s, 2548, 1, Float32[ref, code])  # fmin.f:2256
     return
 end
 
-# FUELINIT (fmin.f:1066, opt 21): initial HARD surface-fuel loadings (tons/ac), 12 params → STFUEL size
-# classes (fmcba.f:321-342). −1 / blank = keep default. The PRMS(1) "<1"" field fills sizes 1+2 unless
-# they are given explicitly. Stored in FFEParams.stfuel_hard (size 1:11, −1 = no override); fmcba! applies.
+# FUELINIT (fmin.f:1057-1107, opt 21): initial HARD surface-fuel loadings (tons/ac). PRMS(1:12) = ARRAY where given, else -1
+# (fmin.f:1069-1097); IDT = 1; OPNEW(2521, 12 parms). A whole-card activity: FMCBA applies only the LAST not-done one of the
+# first cycle (fmcba_stfuel), so two cards do NOT merge.
 function _fuelinit!(s::StandState, rec::KeywordRecord)
-    fs = s.fire; fs === nothing && return
-    length(fs.params.stfuel_hard) == 11 || (fs.params.stfuel_hard = fill(-1f0, 11))
-    sh = fs.params.stfuel_hard; v = rec.values; pr = rec.present
-    pr[2]  && (sh[3]  = Float32(v[2]))    # 1-3"
-    pr[3]  && (sh[4]  = Float32(v[3]))    # 3-6"
-    pr[4]  && (sh[5]  = Float32(v[4]))    # 6-12"
-    pr[5]  && (sh[6]  = Float32(v[5]))    # 12-20"
-    pr[6]  && (sh[10] = Float32(v[6]))    # litter
-    pr[7]  && (sh[11] = Float32(v[7]))    # duff
-    pr[8]  && (sh[1]  = Float32(v[8]))    # <.25"
-    pr[9]  && (sh[2]  = Float32(v[9]))    # .25-1"
-    if pr[1]                              # <1" lumped — split into sizes 1 & 2 (fmcba.f:329-340)
-        p1 = Float32(v[1])
-        if !pr[8] && !pr[9]
-            sh[1] = p1 * 0.5f0; sh[2] = p1 * 0.5f0
-        elseif !pr[8] && pr[9]
-            sh[1] = max(p1 - Float32(v[9]), 0f0)
-        elseif pr[8] && !pr[9]
-            sh[2] = max(p1 - Float32(v[8]), 0f0)
-        end
-    end
-    pr[10] && (sh[7] = Float32(v[10]))    # 20-35"
-    pr[11] && (sh[8] = Float32(v[11]))    # 35-50"
-    pr[12] && (sh[9] = Float32(v[12]))    # >50"
+    s.fire === nothing && return
+    ffe_schedule!(s, 2521, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:12])
     return
 end
 
-# FUELSOFT (fmin.f:2459, opt 53): initial SOFT/rotten surface-fuel loadings, 9 params → size classes 1-9
-# directly (fmcba.f:354-362). Stored in FFEParams.stfuel_soft (size 1:11, −1 = no override).
+# FUELSOFT (fmin.f:2428-2471, opt 53): initial SOFT/rotten surface-fuel loadings, PRMS(1:9) (-1 = not given); IDT = 1;
+# OPNEW(2553, 9 parms). Applied by FMCBA like FUELINIT (fmcba_stfuel).
 function _fuelsoft!(s::StandState, rec::KeywordRecord)
-    fs = s.fire; fs === nothing && return
-    length(fs.params.stfuel_soft) == 11 || (fs.params.stfuel_soft = fill(-1f0, 11))
-    ss = fs.params.stfuel_soft; v = rec.values; pr = rec.present
-    @inbounds for i in 1:9
-        pr[i] && (ss[i] = Float32(v[i]))
-    end
+    s.fire === nothing && return
+    ffe_schedule!(s, 2553, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:9])
     return
 end
 
@@ -3212,6 +3206,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         s.variant isa SouthCentralOregon && (s.fire.params.pb_soft = -1f0; s.fire.params.pb_smal = -1f0)
         # fminit.f:910-915: ICMETRC = 1 (metric t/ha carbon) for the Canadian builds ON/BC, 0 elsewhere.
         _metric_variant(s.variant) && (s.control.carbon_units = Int32(1))
+        ffe_schedule_db_fuels!(s)          # DB FUEL_* activities OPNEW'd before this FMIN (dbsstandin.f:1069-1075)
     end
     fs = s.fire
     fs.active = true
@@ -3504,6 +3499,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     end
                 end
             end
+        elseif k == "SVIMAGES"                             # fmin.f:216-218 (opt 3): NFMSVPX = IFIX(field 1), blank keeps it
+            r.present[1] && (s.control.svs_nfmsvpx = unsafe_trunc(Int32, Float32(r.values[1])))
         elseif k == "FUELFOTO"                             # initial fuels from a photo series (fmin.f:2137-2290, opt 48, act 2548)
             _fuelfoto!(s, r)
         elseif k == "FUELINIT"                             # initial hard fuel loadings (fmin.f:1066, opt 21)
@@ -3985,13 +3982,16 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
     elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
     elseif kw == "LEAVESP";  kw_thin!(s, rec, Int32(206))   # alias for SPLEAVE
-    elseif kw == "YARDLOSS"                                 # yarding loss. FVS fields (initre.f:3637-45):
-        # field1 = DATE, field2 = PRLOST, field3 = PRDSNG, field4 = PRCRWN. jl previously read PRLOST from
-        # field1 (the DATE!) ⇒ YARDLOSS was silently INACTIVE (prlost=0). PRLOST = proportion of the
-        # harvest lost in yarding (left on site); of that LOSS, PRDSNG is downed + (1−PRDSNG) standing snags.
-        rec.present[2] && (s.control.yardloss_prlost = clamp(Float32(rec.values[2]), 0f0, 1f0))
-        rec.present[3] && (s.control.yardloss_prdsng = clamp(Float32(rec.values[3]), 0f0, 1f0))
-        rec.present[4] && (s.control.yardloss_prcrwn = clamp(Float32(rec.values[4]), 0f0, 1f0))   # PRCRWN (blank ⇒ 1)
+    elseif kw == "YARDLOSS"                                 # yarding loss (initre.f:3463-3512, option 103)
+        # A dated CUTS activity 203 (OPNEW(KODE,IDT,203,3,ARRAY(2))): field 1 = date/cycle (blank ⇒ cycle 1),
+        # PRMS = PRLOST (field 2, blank 0), PRDSNG (field 3, blank 0), PRCRWN (field 4, blank 1), each clamped to [0,1].
+        # PRLOST = proportion of the harvest lost in yarding (left on site); of that LOSS, PRDSNG is downed + (1−PRDSNG)
+        # standing snags. CUTS applies it to the cut methods that follow it in this cycle's date/input order (cuts.f:1457).
+        yr = rec.present[1] ? nint(rec.values[1]) : Int32(1)
+        prlost = rec.present[2] ? clamp(Float32(rec.values[2]), 0f0, 1f0) : 0f0
+        prdsng = rec.present[3] ? clamp(Float32(rec.values[3]), 0f0, 1f0) : 0f0
+        prcrwn = rec.present[4] ? clamp(Float32(rec.values[4]), 0f0, 1f0) : 1f0
+        push!(s.control.schedule, ScheduledActivity(yr, Int32(203), (prlost, prdsng, prcrwn, 0f0, 0f0, 0f0)))
     elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
                                                             # no-op so the keyword doesn't fall through silently
     elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)

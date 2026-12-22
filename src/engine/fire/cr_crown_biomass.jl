@@ -30,6 +30,18 @@ const _CR_ISPMAP = Int[
     16, 16, 12, 12, 12, 13, 11, 17,
 ]
 
+# FMCROW's SPIE for CR species `sp`: cr/fmcrow.f:106 maps ponderosa (13) to the Black Hills group 25 when KODFOR is
+# 203/207. The assignment hits a DATA array (static), so it outlives the stand: `cr_ispmap13_bh` carries it to every later
+# stand of the run (run_keyfile) — FMCROW runs on each call, so the latch is set the first time this is reached.
+@inline function _cr_spie(s, sp::Integer)::Int
+    c = s.control
+    if !c.cr_ispmap13_bh
+        k = stand_kodfor(s)
+        (k == 203 || k == 207) && (c.cr_ispmap13_bh = true)
+    end
+    return (sp == 13 && c.cr_ispmap13_bh) ? 25 : _CR_ISPMAP[sp]
+end
+
 # CR species that use the Jenkins FMCROWE (the generic `crown_biomass`) instead of FMCROWW.
 @inline _cr_uses_fmcrowe(spiw::Integer) = spiw == 20 || spiw == 21 || spiw == 22 || spiw == 28 || spiw == 38
 
@@ -210,7 +222,9 @@ function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::In
 
     # ---- large-tree model (fmcroww.f:299-1264) ----
     dd = dd > 40f0 ? 40f0 : dd
-    livewt, deadwt, p1, p2, p3, p4, dp1, dp2, dp3 = _cr_crownw_large(spi, dd, r, c, hp)
+    # Black Hills ponderosa (SPI 25) shares group 13's LIVEWT/DEADWT/P/DP (fmcroww.f:1111-1145 "REST IS SAME AS 13")
+    # but takes foliage and 1-hr from Keyser & Smith 2010 (fmcroww.f:1105-1109), on the 40-in-capped D (fmcroww.f:299).
+    livewt, deadwt, p1, p2, p3, p4, dp1, dp2, dp3 = _cr_crownw_large(spi == 25 ? 13 : spi, dd, r, c, hp)
     xx = 1f0 - smwgt
     # clamp (fmcroww.f:1164-1187)
     livewt = max(0f0, livewt); deadwt = max(0f0, deadwt)
@@ -219,8 +233,17 @@ function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::In
     p2 = max(p2, p1); p3 = max(p3, p2); p4 = max(p4, p3)
     dp2 = max(dp2, dp1); dp3 = max(dp3, dp2)
     # assembly (CASE DEFAULT, fmcroww.f:1202-1208)
-    xv[1] += (livewt * p1) * xx
-    xv[2] += (livewt * (p2 - p1) + deadwt * dp1) * xx
+    if spi == 25                                   # fmcroww.f:1194-1201
+        tfol  = (0.0865f0 * fpow(dd * 2.54f0, 1.8916f0) * fpow(tcr, 1.1358f0)) * 2.2046f0
+        t1hrl = 1.5439f0 * fpow(tcr, 5.6131f0) * 2.2046f0
+        t1hrd = 0f0
+        tfol = max(tfol, 0f0); t1hrl = max(t1hrl, 0f0)
+        xv[1] += tfol * xx
+        xv[2] += (t1hrl + t1hrd) * xx
+    else
+        xv[1] += (livewt * p1) * xx
+        xv[2] += (livewt * (p2 - p1) + deadwt * dp1) * xx
+    end
     xv[3] += (livewt * (p3 - p2) + deadwt * (dp2 - dp1)) * xx
     xv[4] += (livewt * (p4 - p3) + deadwt * (dp3 - dp2)) * xx
     xv[5] += (livewt * (1f0 - p4) + deadwt * (1f0 - dp3)) * xx
@@ -343,7 +366,7 @@ end
         return 0.04833f0 * h * h                              # western redcedar/giant sequoia/incense cedar (CASE 7,19,20)
     spi == 8 && return 0.1128f0 * h + 0.00813f0 * h * h      # western larch
     spi == 11 && return 0.03111f0 * h * h                     # lodgepole pine
-    spi == 13 && return 0.3451f0 * h                         # ponderosa
+    (spi == 13 || spi == 25) && return 0.3451f0 * h         # ponderosa / Black Hills PP (CASE 13,25, fmcroww.f:220-221)
     spi == 14 && return 0.070f0 + 0.02446f0 * h * h          # whitebark pine
     spi == 15 && return 0.3292f0 * h                         # western white pine
     spi == 17 && return 0.81135f0 * h / 5.1213f0             # tanoak / CA black oak
@@ -360,7 +383,7 @@ end
 @inline function _cr_crownw_small_prop(spi::Int)::NTuple{3,Float32}
     (spi == 1 || spi == 4 || spi == 6 || spi == 7 || spi == 18 || spi == 24) &&
         return (0.62f0, 0.26f0, 0.12f0)                                            # CASE (1,4,6,7,18,24)
-    spi == 13 && return (0.57f0, 0.14f0, 0.29f0)                                   # CASE (13,25)
+    (spi == 13 || spi == 25) && return (0.57f0, 0.14f0, 0.29f0)                    # CASE (13,25), fmcroww.f:307-310
     (spi == 3 || spi == 11 || spi == 14 || spi == 15) &&
         return (0.52f0, 0.27f0, 0.21f0)                                            # CASE (3,11,14,15)
     spi == 5 && return (0.20f0, 0.09f0, 0.71f0)                                    # bigleaf maple (CASE 5)

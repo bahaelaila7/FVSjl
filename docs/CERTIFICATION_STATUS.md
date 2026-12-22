@@ -58,13 +58,27 @@ stricter than.
 
 ## Pending integration
 
-FIA sweep: eastern lanes A-D and western W1/W2 running on the strict oracles (mixed regimes), dig queues empty. Open
-(resume notes /workspace/.postswap/resume/): SVS driven by the main engine (SVESTB placement, input-dead branch, fire path);
-FUELFOTO invalid-card scheduling + SN cycle-1 re-entry photo re-apply; sprouts must not RDESTB; TALLYONE/TWO field 2 +
-LTALLY; GENTIM/ABIRTH proof fixture + IE climate 1e-6 corner; TT RD Live_Merch (wk1_nold); cycle-1 DO-220 WK1 after an
-inventory-year thin.
+FIA sweep: eastern lanes A-D and western W1/W2 running on the strict oracles (mixed regimes incl. `simfire1` = SIMFIRE in
+cycle 1), plus a targeted backfill (BE/BW: 5% stride of ranges swept before `simfire1`, 10% of NC/TT/BM/UT under the
+extension regimes). Open (resume notes /workspace/.postswap/resume/): WRD stand entry (RDSTR/RDSADD/RDSPUP/RDSPOR/RDTIM/
+RDJUMP); RRRATE 1-2 ULP (TT ttrb); IESTAT mortality immunity BC/OP; ESCPRS/COMCUP FINDAG dub UT/TT/BM/EM/CR; IE inventory-
+year COMPRESS cycle 1; one cycle-1 DO-220 WK1 mechanism (record-following stash; drop the pre-CUTS pre-seed); CR snag-BD
+magnitude fixture, CR empty-stand crown-group latch, CR Black Hills 1-ULP Ht2TD; YARDLOSS event-monitor percentiles +
+THINAUTO ordering; SVS multi-stand shadows, JSVOUT=-1, KWDFIL, PHOTO_REF/CODE, piled CWD.
 
-Last integration: `integ-1223` (2026-12-23) = `port-fmcmpr` + `port-escprs`:
+Last integration: `integ-1223b` (2026-12-23) = `svs-engine` @aa05cd38 + `estab-followups` @68496730:
+- SVS driven by the main engine incl. the fire path (SVCWD, FMSVTOBJ/SVMORT(1)/FMSVOUT, FMSVFL/FMSVTREE, SVIMAGES); FUELFOTO/
+  FUELINIT/FUELSOFT as activities.
+- Cycle-1 thin: OLDBA/RELDM1, OLDPCT and the DO-220 WK1 are taken before CUTS (grincr.f:291-294); YARDLOSS is the dated
+  CUTS activity 203 (cuts.f:367-370, 1393-1397, 1457).
+- CR fire (sweep `simfire1` digs): Black Hills ponderosa crown group 25 (cr/fmcrow.f:106, KODFOR 203/207, latched across
+  stands like the static ISPMAP); fuel-model snag BD on the current snag height + top-killed volume (vut/fmcfmd.f:484-600).
+- Establishment: TALLYONE/TALLYTWO field 2 + LTALLY + one ESNUTR user-tally selection; ESFLTR best-tree flagging (IESTAT
+  immunity); IE ICHOI at the tally's TIME; the DO-220 DG follows its record through TREDEL/COMCUP; WRD regeneration keeps
+  its DG in the RDPR WK1; ESUCKR sprouts are not RDESTB'd; ESCPRS/COMCUP FINDAG dub covers every species (IE/BC).
+- Test: test_cuts_coverage YARDLOSS now schedules the keyword (re-grounded vs FVSsn_up).
+
+Previous integration: `integ-1223` (2026-12-23) = `port-fmcmpr` + `port-escprs`:
 - COMPRS extension hooks: FMCMPR (FFE per-tree merge, FMPROB as its own array), RDCMPR + RDTDEL, BRCMPR + BRCSTA + BRTDEL,
   SVCMP1/2/3 + SVTDEL; one stale-slot record of the TREMOV swaps (EC fmcfmd.f slot-14 FMPROB/DBH, HT2TD).
 - COMCUP order: CUTS-entry + COMCUP deletions before COMPRESS (grincr.f:401); FFE crown width reads the stored CRWDTH
@@ -75,7 +89,7 @@ Last integration: `integ-1223` (2026-12-23) = `port-fmcmpr` + `port-escprs`:
   (estab.f:1183-1190, ITRN ≥ MXRR−99 ⇒ ESGENT + ESCPRS(MXRR/2)); PLANT-record field clears in every strp/metric estab; SN
   new-record DG; AK forkod TLAT/TLONG/ELEV defaults.
 
-Previous integration: `integ-1222` (2026-12-22) = strict oracles + `west-resid3-1221` + `east-resid3-1221`:
+Earlier: `integ-1222` (2026-12-22) = strict oracles + `west-resid3-1221` + `east-resid3-1221`:
 - Oracles rebuilt as **upstream + needed patches only** (FVS 5fa2d247 + fvs-01..15, NVEL 3d9780de + nvel-01..03), upstream
   makefile flags (no `-fno-automatic`). 23/24 variants byte-identical on all 2,488 tiered cases; BC changes by design (metric
   base/dense.f with #118, real InvReference). A signalling-NaN/sentinel "poison" build is byte-identical on all 15,990
@@ -255,6 +269,7 @@ KT volume setup.
 | (integ-1221h) | 12-21 | varmrt IFIX-overflow crash guard (13 files), CI sprouting + DGSCOR cap, WS/IE/SO/BM/Climate residue | 146,088 / 0 / 0 / 7 |
 | (integ-1222) | 12-22 | strict oracles (upstream + fvs-01..15, nvel-01..03, upstream flags) + west-resid3 + east-resid3; tiered ALL 0 | 146,152 / 0 / 0 / 7 (3 BC pins re-captured from FVSbc_strict) |
 | (integ-1223) | 12-23 | COMPRS hooks FMCMPR/RDCMPR/BRCMPR/SVCMP, COMCUP order, CRWDTH, cycle-1 SIMFIRE (14 variants), ESCPRS establishment triggers, SVS snag fall | 161,267 / 0 / 0 / 7 |
+| (integ-1223b) | 12-23 | SVS engine + fire path, cycle-1 thin seeds before CUTS, YARDLOSS dated activity, CR fire crown group 25 + snag BD, TALLY field 2/LTALLY/ESFLTR, DO-220 DG through TREDEL, RD regen WK1, FINDAG dub | 161,567 / 0 / 0 / 7 (YARDLOSS coverage test moved to the keyword) |
 
 ## Oracles
 

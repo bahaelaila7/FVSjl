@@ -53,6 +53,23 @@ function add_synth!(path)
     DBInterface.execute(db, "INSERT INTO FVS_TREEINIT_COND SELECT * FROM t")
     SQLite.close(db)
 end
+# SN stand with an FVS_STANDINIT FUEL_* row (dbsstandin.f:396-458 → FUELINIT 2521 / FUELSOFT 2553 activities, :1069-1075):
+# 157577477010854's stand + trees under a new STAND_CN, with hard 1-3"/3-6"/litter and soft 3-6" loads set.
+const FUELROW = "157577477010854F"
+function add_fuelrow!(path)
+    db = SQLite.DB(path)
+    DBInterface.execute(db, "DELETE FROM FVS_STANDINIT_COND WHERE STAND_CN = '$FUELROW'")
+    DBInterface.execute(db, "DELETE FROM FVS_TREEINIT_COND WHERE STAND_CN = '$FUELROW'")
+    DBInterface.execute(db, "CREATE TEMP TABLE s AS SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '157577477010854'")
+    DBInterface.execute(db, "UPDATE s SET STAND_CN = '$FUELROW', FUEL_1_3_H = 4.5, FUEL_3_6_H = 7.25, FUEL_LITTER = 3.0, " *
+                            "FUEL_3_6_S = 2.5")
+    DBInterface.execute(db, "INSERT INTO FVS_STANDINIT_COND SELECT * FROM s")
+    DBInterface.execute(db, "CREATE TEMP TABLE t AS SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '157577477010854'")
+    DBInterface.execute(db, "UPDATE t SET STAND_CN = '$FUELROW', TREE_CN = TREE_CN || 'F'")
+    DBInterface.execute(db, "INSERT INTO FVS_TREEINIT_COND SELECT * FROM t")
+    SQLite.close(db)
+end
+for c in ("sn_dbfuel_fire1", "sn_dbfuel_finit_fire1", "sn_dbfuel_finit_fire2"); CASE_STAND[c] = FUELROW; end
 # (root, stand, stands.db source, NUMCYCLE)
 const CASE_SRC = Dict("escprs/ls" => (ESC_ROOT, "21863944010661", ESC_DB, 5))
 const CASES = Dict(
@@ -60,6 +77,21 @@ const CASES = Dict(
                     "sprout_fire2_cmp3" => ([cmp(3, 1500)], [sf(2)])],
     "sn" => [# SIMFIRE in the first cycle (no COMPRESS): FMCBA's first-cycle down-wood load + the cycle-1 fire
              "fire1_only" => (String[], [sf(1)]),
+             # FUELFOTO (fmin.f:2256 OPNEWs only a valid ref+code) and the first-year FMCBA activity pick (sn/fmcba.f:290-369:
+             # the LAST not-done card of each kind, OPDONE'd; fmburn.f:588's FMCBA(IYR,0) re-entry applies the earlier one)
+             "foto_bad_fire1" => (String[], [kw("FUELFOTO", 1, 99), sf(1)]),
+             "foto_two_fire1" => (String[], [kw("FUELFOTO", 1, 5), kw("FUELFOTO", 3, 20), sf(1)]),
+             "foto_badlast_fire1" => (String[], [kw("FUELFOTO", 1, 5), kw("FUELFOTO", 1, 99), sf(1)]),
+             "finit_two_fire1" => (String[], [kw("FUELINIT", nothing, "5.0", nothing, nothing, nothing, "2.0"),
+                                              kw("FUELINIT", "1.5", nothing, "8.0"), sf(1)]),
+             "finit_two_fire2" => (String[], [kw("FUELINIT", nothing, "5.0", nothing, nothing, nothing, "2.0"),
+                                              kw("FUELINIT", "1.5", nothing, "8.0"), sf(2)]),
+             "fsoft_two_fire1" => (String[], [kw("FUELSOFT", nothing, nothing, "3.0", "4.0"),
+                                              kw("FUELSOFT", "0.5", nothing, nothing, nothing, "6.0"), sf(1)]),
+             "foto_finit_fire1" => (String[], [kw("FUELFOTO", 3, 20), kw("FUELINIT", nothing, "5.0"), sf(1)]),
+             "dbfuel_fire1" => (String[], [sf(1)]),
+             "dbfuel_finit_fire1" => (String[], [kw("FUELINIT", nothing, nothing, "9.0"), sf(1)]),
+             "dbfuel_finit_fire2" => (String[], [kw("FUELINIT", nothing, nothing, "9.0"), sf(2)]),
              "cmp2_fire2" => ([cmp(2, 20)], [sf(2)]),
              # COMCUP order: the records a cycle-2 fire killed outright reach cycle 3 with PROB 0 and are TREDELed at CUTS
              # entry (cuts.f:255-275) before COMCUP's COMPRS (comcup.f:118) classifies the list (IE: 846 → 819 records)
@@ -116,6 +148,7 @@ function main()
         cp(haskey(CASE_SRC, v) ? CASE_SRC[v][3] : joinpath(TIERED_ROOT, v, "stands.db"), joinpath(dir, "stands.db"); force = true)
         chmod(joinpath(dir, "stands.db"), 0o644)
         v == "ec" && add_synth!(joinpath(dir, "stands.db"))
+        v == "sn" && add_fuelrow!(joinpath(dir, "stands.db"))
         ov = basename(v)
         for (name, spec) in CASES[v]
             stem = "$(ov)_$(name)"

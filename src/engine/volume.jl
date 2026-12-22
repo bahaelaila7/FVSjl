@@ -428,7 +428,7 @@ function dub_missing_heights!(s::StandState)
             # CA-surrogates and MC, the R5 large-tree dub when uncalibrated with a site (ws_cratet_dub).
             ws_cratet_dub(Int(s.plot.forest_idx), Int(sp), d, iabflg[sp] == 0 ? aa[sp] : WS_BLK_HT1[sp],
                           iabflg[sp] != 0, lhtdrg[sp], Float32(s.plot.sp_site_index[sp]), i > t.n)
-        elseif lhtdrg[sp] && iabflg[sp] == 0
+        elseif lhtdrg[sp] && iabflg[sp] == 0 && !(s.variant isa Teton)   # TT: its CASE dub below runs calibrated too
             fexp(aa[sp] + ht2[sp] / (d + 1f0)) + 4.5f0            # cratet.f H=EXP(AX+BX/(D+1.0))+4.5 (expf)
         elseif iscr_dub && Int(s.plot.model_type) == 3 && lhtdrg[sp] && iabflg[sp] == 1
             # cratet.f:352-360 — Black Hills (IMODTY 3, no AA fit): a distinct SI-driven logistic height
@@ -456,10 +456,13 @@ function dub_missing_heights!(s::StandState)
                     d < 5.0f0 ? 0.0994f0 + 4.9767f0 * d : fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
                 end
             elseif sp == 10 && d <= 3.0f0 && i <= t.n          # live loop only: the dead DO 145 CASE DEFAULT has no PP special
+                # tt/cratet.f:451-452 — whether or not the PP Wykoff intercept was calibrated (it used to fall to the
+                # calibrated-Wykoff branch above: synthetic TT stand, PP D2.6 dub 8.48 jl vs 12.60 FVStt_up).
                 1.74189f0 + 4.17687f0 * d
+            elseif lhtdrg[sp] && iabflg[sp] == 0
+                fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0     # tt/cratet.f:454 AX=AA (REAL EXP = expf)
             else
-                ax = (lhtdrg[sp] && iabflg[sp] == 0) ? aa[sp] : tt_ht1[sp]
-                exp(ax + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                exp(tt_ht1[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
             end
         elseif s.variant isa SoutheastAlaska
             ak_htdbh_dub(Int(sp), d)   # ak/cratet.f Curtis-Arney INVENTORY-EQN dub (LHTDRG=false)

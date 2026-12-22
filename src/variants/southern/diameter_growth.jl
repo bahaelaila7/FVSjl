@@ -1575,6 +1575,7 @@ function triple_records!(s::StandState, stash)
     end
     t.n = 3 * nlive
     s.wpbr === nothing || wpbr_brtrip!(s, nlive)   # triple.f BRTRIP (WPBR per-slot state; inert w/o BRUST)
+    s.svs === nothing || svs_svtrip!(s, nlive)     # triple.f:47 SVTRIP (SVS live objects split with their record)
     return s
 end
 

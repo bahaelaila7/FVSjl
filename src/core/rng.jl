@@ -124,12 +124,14 @@ end
 
 `bachlo.f` — a draw from N(xbar, stdev) via Batchelor's composite rejection
 (Tocher 1963), using the requested uniform stream. Establishment height uses the
-`:estab` stream, everything else `:main`.
+`:estab` stream, the SVS fire pictures (fmsvout.f/fmsvfl.f/fmsvtree.f `BACHLO(…,SVRANN)`)
+the `:svs` stream (ALOG = glibc logf there), everything else `:main`.
 """
 function bachlo(r::FVSRng, xbar::Real, stdev::Real; stream::Symbol = :main)::Float32
     xbar_f  = Float32(xbar)
     stdev_f = Float32(stdev)
     stdev_f <= 0.0f0 && return xbar_f
+    stream === :svs && return _bachlo_svs(r, xbar_f, stdev_f)
     draw = stream === :estab ? esrann! : rann!
     while true
         u  = draw(r)
@@ -149,5 +151,26 @@ function bachlo(r::FVSRng, xbar::Real, stdev::Real; stream::Symbol = :main)::Flo
         y <= z && continue
         r2 >= 0.5f0 && (x = -x)
         return x * stdev_f + xbar_f
+    end
+end
+
+# BACHLO(XBAR, STDEV, SVRANN) (bachlo.f:23-48) on the SVS stream; ALOG → glibc logf (`flog`).
+function _bachlo_svs(r::FVSRng, xbar::Float32, stdev::Float32)::Float32
+    while true
+        u = svrann!(r); r1 = svrann!(r); r2 = svrann!(r)
+        local x::Float32, z::Float32
+        if u <= 2f0 / 3f0
+            x = 1.5f0 * u
+            z = 0.5f0 * x * x
+        else
+            z = 3.0f0 * u - 2.0f0
+            z < 0.001f0 && continue
+            x = 1.0f0 - 0.5f0 * flog(z)
+            z = 0.5f0 * (x - 2.0f0)^2
+        end
+        y = -flog(r1)
+        y <= z && continue
+        r2 >= 0.5f0 && (x = -x)
+        return x * stdev + xbar
     end
 end

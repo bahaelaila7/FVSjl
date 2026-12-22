@@ -919,6 +919,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # esnutr.f:113-118: room for the sprouts — IF (ITRN+ITRNRM > MAXTRE) ESCPRS(MAX(MAXTRE−ITRNRM, NCLAS)), NCLAS =
     # INT(MAXTRE·0.4) (esnutr.f:35).
     itrnrm = length(s.control.cut_log); maxtre = length(t.dbh)
+    rd_estb_sync!(s)                                   # records an earlier ESTAB booked keep their RDESTB entry
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     @inbounds for (irm, rec) in enumerate(s.control.cut_log)
@@ -970,7 +971,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         for _ in 1:numspr
             # esuckr.f:252-256: a full list (ITRN ≥ MXRR) is compressed to MAX(ITRNRM−I, INT(MXRR·0.7)) before the record
             # is added (LS 21863944010661 SIMFIRE: 1404 fire-killed sprouting records fill 3000 twice ⇒ two COMPRESS to 2100).
-            t.n >= mxrr && escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0)))
+            # (RDCMPR inside that ESCPRS merges the sprouts booked so far — sized here without RDESTB: rd_sprout_sync!)
+            t.n >= mxrr && (rd_sprout_sync!(s); escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0))))
             n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break    # list-overflow guard (the t.n+1…t.n+ndead dead block)
             t.n = n
             # height: SPRTHT × HMULT + clamped BACHLO(0,0.5,ESRANN) deviation (× HT/5.5). NE & SN share the
@@ -1051,6 +1053,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # cut-free cycle — without this reset those persist and RE-sprout every subsequent cycle. Clear here so
     # the pool is drained exactly once, matching FVS.
     empty!(s.control.cut_log)
+    rd_sprout_sync!(s)                                 # ESUCKR never calls RDESTB (rd_sprout_sync!)
     # esnutr.f:119-125 (every variant build): after ESUCKR, whenever ITRNRM>=1, "IREC1=ITRN; CALL SPESRT TO
     # REESTABLISH THE SPECIES ORDER SORT" — LNKCHN/SETUP relist each species in ASCENDING physical record order,
     # discarding the post-TRIPLE REASS lineage interleave. The next cycle's DGDRIV/DGSCOR (and DENSE) walk that

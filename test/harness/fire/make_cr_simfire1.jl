@@ -1,0 +1,74 @@
+# make_cr_simfire1.jl — oracle goldens for test/fixtures/cr_simfire1/ (test_cr_simfire1.jl).
+#
+# Usage: julia --project=. test/harness/fire/make_cr_simfire1.jl
+#
+# The simfire1 sweep regime (SIMFIRE 1.0 inside FMIn: a cycle-1 fire) on CR FIA stands, where jl under-killed:
+#  * bh_crown / bh_207: Black Hills stands (KODFOR 203/207) — cr/fmcrow.f:106 puts ponderosa in crown group 25
+#    (Keyser & Smith foliage/1-hr, fire/base/fmcroww.f:1105-1109, 1194-1201) ⇒ CBD/CBH ⇒ PASSIVE crowning;
+#  * bh_snagbd: the PPCT fuel-model BD term reads each snag's CURRENT broken height (vut/fmcfmd.f:588-600), so an
+#    inventory snag whose top broke below USHT selects model 5, not 2;
+#  * latch / nonbh: ISPMAP is DATA (static) — a non-Black-Hills stand run after a Black Hills one keeps group 25.
+# Goldens: .sum data rows + the FVS_BurnReport/Mortality/Fuels/PotFire rows (cr_fire_dump.jl) from
+# /workspace/.fvsup/oracles/FVScr_up, run as cd <dir> && sh -c 'ulimit -c 0; exec FVScr_up --keywordfile=<case>.key'.
+# stands.db = the four stands copied read-only from the FIA master (FIA_MASTER, default below).
+using SHA, Dates
+include(joinpath(@__DIR__, "cr_fire_dump.jl"))
+
+const ROOT = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "cr_simfire1"))
+const ORACLE = "/workspace/.fvsup/oracles/FVScr_up"
+const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
+const STANDS = ("86134784010661", "77916881020004", "965570860290487", "11683209010690")
+
+kw(name, vals...) = rpad(name, 10) * join([lpad(string(v), 10) for v in vals])
+
+function block(stand; ncyc = "3.0")
+    join(["STDIDENT", stand, "DATABASE", "DSNin", "stands.db", "StandSQL",
+          "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL", "TreeSQL",
+          "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", "EndSQL",
+          "DSNOut", "FVSOut.db", "SUMMARY", "BURNREDB", "MORTREDB", "POTFIRDB", "FUELSOUT", "END",
+          kw("NUMCYCLE", ncyc), "FMIn", kw("SIMFIRE", "1.0", "10.00", "1", "50.0"), "End",
+          "ECHOSUM", "PROCESS"], "\n")
+end
+key(stands...) = join([block(s) for s in stands], "\n") * "\nSTOP\n"
+
+const CASES = Dict(
+    "bh_crown"  => key("86134784010661"),
+    "bh_snagbd" => key("77916881020004"),
+    "bh_207"    => key("965570860290487"),
+    "nonbh"     => key("11683209010690"),
+    "latch"     => key("86134784010661", "11683209010690"),
+)
+
+function build_stands_db(out)
+    isfile(out) && rm(out)
+    db = SQLite.DB(out)
+    DBInterface.execute(db, "ATTACH DATABASE 'file:$MASTER?mode=ro' AS m")
+    inl = join(("'$s'" for s in STANDS), ",")
+    for t in ("FVS_STANDINIT_COND", "FVS_TREEINIT_COND")
+        DBInterface.execute(db, "CREATE TABLE main.$t AS SELECT * FROM m.$t WHERE STAND_CN IN ($inl)")
+    end
+    DBInterface.execute(db, "DETACH DATABASE m")
+    close(db)
+end
+
+function main()
+    mkpath(ROOT)
+    build_stands_db(joinpath(ROOT, "stands.db"))
+    for (c, k) in sort(collect(CASES); by = first)
+        work = mktempdir()
+        cp(joinpath(ROOT, "stands.db"), joinpath(work, "stands.db"))
+        write(joinpath(work, "$c.key"), k)
+        # FVS ends with STOP 20 when it printed a run-time error (FMSOILHEAT on these stands) — the outputs stand
+        run(Cmd(`sh -c "ulimit -c 0; exec $ORACLE --keywordfile=$c.key"`; dir = work, ignorestatus = true))
+        cp(joinpath(work, "$c.sum"), joinpath(ROOT, "$c.live.sum"); force = true)
+        write(joinpath(ROOT, "$c.live.fire.tsv"), join(cr_fire_dump(joinpath(work, "FVSOut.db")), "\n") * "\n")
+        write(joinpath(ROOT, "$c.key"), k)
+        rm(work; recursive = true)
+        println("$c done")
+    end
+    write(joinpath(ROOT, "PROVENANCE.toml"),
+          "[cr]\noracle = \"$ORACLE\"\nsha256 = \"$(bytes2hex(open(sha256, ORACLE)))\"\ndate = \"$(Dates.today())\"\n" *
+          "stands = [$(join(("\"$s\"" for s in STANDS), ", "))]\n")
+end
+
+main()

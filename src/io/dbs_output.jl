@@ -1571,7 +1571,10 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         # DG: at the inventory (ICYC=0 and TEM=0) dbstrls.f:215-216 binds WORK1(I), which dgdriv.f:785-805 set to the
         # measured increment when DG>0 .AND. HT>4.5 and to 0 otherwise — not the calibration's −1 "missing" sentinel
         # (MEASURED FVSem_g16 3006831010690 1989: every no-DG record DG 0, jl −1).
+        # Cycle 1's CUTS rows (FVS_CutList / FVS_ATRTList, dbscuts.f / dbsatrtls.f:209 DGI=DG(I)) see DG(I) as CRATET's
+        # DO 220 left it — jl's dg_prev once seeded before CUTS (MEASURED FVSkt_up 196396140020004 THINBTA 2012 ATRTList).
         Float64(t.dbh[i]), Float64(cycle0 ? (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0 ? t.diam_growth[i] : 0f0) :
+                                   (s.control.cycle == Int32(0) && s.control.wk1_preseeded) ? t.dg_prev[i] :
                                             t.diam_growth[i]), Float64(t.height[i]),
         # HtG: dbstrls.f:256 binds HTG(I). A missing height increment stays 0 (cratet.f converts only HTG>0;
         # apply_growth_input_types! now matches, so no output-side patch is needed).
