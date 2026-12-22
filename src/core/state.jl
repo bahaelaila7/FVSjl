@@ -429,6 +429,9 @@ mutable struct Control
     # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
     wk1_preseeded::Bool
     oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
+    # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
+    # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
+    cr_ispmap13_bh::Bool
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -585,6 +588,7 @@ function Control()
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false, false,                                            # wk1_preseeded, oldpct_preseeded
+        false,                                                   # cr_ispmap13_bh
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
