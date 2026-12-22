@@ -337,6 +337,10 @@ mutable struct Control
     svs_igrid::Int32                          # ground-file grid resolution (0 ⇒ none)                 (IGRID)
     svs_imetric::Int32                        # 0=imperial, 1=metric output                            (IMETRIC)
     svs_keystem::String                       # stem for <stem>_index.svs / <stem>_NNN.svs             (KWDFIL)
+    svs_irpoles::Int32                        # 1 ⇒ draw range poles (SVS field 3, svkey.f)              (IRPOLES)
+    svs_idplots::Int32                        # 1 ⇒ draw subplot boundaries (SVS field 4)                (IDPLOTS)
+    svs_icolidx::Int32                        # ground-file colour index (SVS field 5; svinit.f 2)       (ICOLIDX)
+    svs_nfmsvpx::Int32                        # fire pictures per fire (FMIN SVS field; fminit.f:987 3)  (NFMSVPX)
 
     # MISTPINF (mistoe/misin.f opt 10, activity 2006 → misinf.f MISINF): forced initial dwarf-mistletoe
     # infection. Each card = ScheduledActivity(year, 2006, (species, proportion, level, method, 0, 0)).
@@ -553,7 +557,8 @@ function Control()
         Set{String}(),                                           # unrecognized_keywords
         false,                                                   # growth_dg_set (GROWTH FINT explicitly set?)
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
-        false, Int32(0), Int32(0), Int32(0), "",                 # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem
+        false, Int32(1), Int32(100), Int32(0), "",               # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem (svinit.f)
+        Int32(0), Int32(0), Int32(2), Int32(3),                  # SVS: svs_irpoles, svs_idplots, svs_icolidx, svs_nfmsvpx
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)
         Tuple{Int32,Int32,NTuple{6,Float32}}[], zeros(Float32, MAXSP, 6),   # mistpref (MISTPREF cards), prfmst (PRFMST)
         false,                                                   # dm_flag (DMFLAG)
@@ -1738,7 +1743,7 @@ mutable struct StandState{V<:AbstractVariant}
     mpb::Union{AbstractMpbState,Nothing}               # Mountain Pine Beetle (LPMPB) model; nothing until MPB (Cole rate-of-loss mortality seam)
     wsbwe::Union{AbstractWsbweState,Nothing}           # Western Spruce Budworm (WSBWE) defoliation model; nothing until WSBW (stand-level; inert reader, effect seam deferred)
     cover::Union{AbstractCoverState,Nothing}           # COVER understory/canopy-cover REPORT extension; nothing until COVER (report-only, INERT for growth/mort)
-    svs::Any                                           # SVSLive (SVDATA /SVOBJ/ object list) while svs_project! runs; else nothing
+    svs::Any                                           # SVSState (SVDATA/SVDEAD/FMSVCM) once SVSTART ran with SVS on; else nothing
 end
 
 # ESINIT (esinit.f) per-variant establishment defaults: the Establishment() constructor carries the estb IE/EM/KT values

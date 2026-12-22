@@ -1031,6 +1031,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the end of growth (before ESNUTR), appending regen to an already-compacted list ⇒ a different physical record
     # order ⇒ different per-record REGENT/DGSCOR ZZRAN assignment. MEASURED FVSie_g16 24829032010900 post-SIMFIRE:
     # fire-killed ingrowth stubs (TPA 0) persist in the 2024 treelist; 193/193 regen height increments desynced.
+    svs_grincr!(s)                                          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), before CUTS
     cuts_entry_tredel!(s)                                   # cuts.f:255-275 CUTS-entry zero-PROB TREDEL (+RDTDEL, +FMKILL crown carry)
     rem = cuts!(s; fint = fint)                             # CUTS — thin (accrues econ per cut tree; stashes AUTOES XTES)
     # grincr.f:305-320: CUTS, then DENSE only if a thin removed trees (ONTREM(7)>0), THEN ATAVH=AVH / ATBA=BA / ATCCF=RELDEN are
@@ -1056,7 +1057,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         cratet_findag_dub!(s)                               # comcup.f:118-133 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
     end
-    svs_cycle_snap!(s)                                      # SVS only: this cycle's pre-TRIPLE dims for SVMORT (gradd.f:164)
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
@@ -1579,6 +1579,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         rd_grow_apply!(s.root_disease, s, fint)
     end
+    # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
+    # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
+    s.svs isa SVSState && svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s))
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
@@ -1801,6 +1804,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (both measured bit-exact-or-improving vs FVS{ie,em}_g16); SN/eastern lineage sort unchanged.
     # See uses_estab_spesrt above for the per-variant measurement (UT/BM/TT/CI measured-inert, excluded).
     uses_estab_spesrt(s.variant) && s.trees.n > es_nstart && spesrt_reorder!(s.trees)
+    # SVESTB(1) (gradd.f:235): SVS objects for the records established this cycle (after ESNUTR, before ECCALC).
+    s.svs isa SVSState && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
     # ECCALC (gradd.f:239): after ESNUTR, before DENSE — this cycle's ECON cash flows + FVS_EconSummary row.
     (s.econ !== nothing && s.econ.active) && econ_calc!(s, Int(s.control.cycle) + 1)
     compute_density!(s)                     # gradd.f DENSE-before-CROWN: refresh the POST-growth stand BA the
@@ -1887,6 +1892,7 @@ function run_keyfile(keypath::AbstractString;
     rep = IOBuffer()          # .out report text (FFE carbon report, COVER statistics) — never in the .sum
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
+    svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         notre!(s)
         setup_growth!(s)
@@ -1895,14 +1901,16 @@ function run_keyfile(keypath::AbstractString;
         # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. The metric BC/ON stats.f (4
         # characteristics, metric units, no biomass) is a different routine — not ported.
         stats_res = _metric_variant(s.variant) ? nothing : inventory_stats(s)
-        # SVSTART seam (fvs.f:333, gated JSVOUT≠0): emit the cycle-0 inventory SVS picture at the
-        # inventory state (post-setup, pre-growth). Only stands with an SVS keyword (svs_on) write files.
+        # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
+        # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
+        # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.
         if s.control.svs_on
             stem = isempty(s.control.svs_keystem) ?
                    (isempty(keypath) ? "svs" :
                     joinpath(dirname(keypath), first(splitext(basename(keypath))))) :
                    s.control.svs_keystem
-            svs_write_cycle0_files(stem, s)
+            svs_start!(s, stem; nimage0 = svs_nimage[], new_index = !svs_index_open[])
+            svs_index_open[] = true
         end
         sid = strip(s.plot.stand_id)
         mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
@@ -1962,6 +1970,10 @@ function run_keyfile(keypath::AbstractString;
                        hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
                        dm_collect = dm_rows, dm_top4 = dm_top4,
                        canprof_collect = cprof_rows, strclass_collect = strcl_rows)
+        if s.svs isa SVSState                     # MAIN's "End of projection" picture (fvs.f:463)
+            svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
+            s.svs = nothing
+        end
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.

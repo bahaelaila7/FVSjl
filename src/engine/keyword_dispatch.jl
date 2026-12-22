@@ -779,24 +779,31 @@ end
 """
     kw_svs!(s, rec)
 
-SVS (base/svkey.f, SVKEY): request SVS-ready per-tree object output. Field 1 = plot geometry
-IPLGEM (0=square/ignore pts, 1=subdivided square, 2=round, 3=subdivided circle; out of range → 1),
-field 2 = ground-file grid resolution IGRID (0..256), field 6 = IMETRIC (0 imperial / 1 metric),
-field 7 present ⇒ JSVOUT=-1 (SVS runs but writes no files). Enabling SVS sets JSVOUT=90 in FVS;
-here `svs_on=true` marks that the cycle-0 picture (and later cycles) should be written. Chunk 0
-supports IPLGEM=0 only.
+SVS (base/svkey.f, SVKEY): SVS-ready per-tree object output. Field 1 IPLGEM (0 square, 1 subdivided square, 2 round,
+3 subdivided circle; out of range → 1; blank keeps svinit.f's 1), field 2 IGRID ground-file grid (0..256; blank keeps
+svinit.f's 100), field 3 IRPOLES and field 4 IDPLOTS (IFIX, clamped 0..1), field 5 ICOLIDX (≤ 20, blank keeps 2), field 6
+IMETRIC (0..1), field 7 present ⇒ JSVOUT = −1 (SVS runs, no files — `svs_on` false here).
 """
 function kw_svs!(s::StandState, rec::KeywordRecord)
     c = s.control
-    iplgem = rec.present[1] ? trunc(Int, rec.values[1]) : 1     # IFIX(ARRAY(1))
-    (iplgem < 0 || iplgem > 3) && (iplgem = 1)
-    igrid = rec.present[2] ? trunc(Int, rec.values[2]) : 0      # INT(ARRAY(2))
-    igrid > 256 && (igrid = 256); igrid < 0 && (igrid = 0)
-    imetric = rec.present[6] ? trunc(Int, rec.values[6]) : 0    # IFIX(ARRAY(6))
-    imetric > 1 && (imetric = 1); imetric < 0 && (imetric = 0)
-    c.svs_iplgem  = Int32(iplgem)
-    c.svs_igrid   = Int32(igrid)
-    c.svs_imetric = Int32(imetric)
+    if rec.present[1]                                              # svkey.f IF (LNOTBK(1)) IPLGEM=IFIX(ARRAY(1))
+        iplgem = trunc(Int, rec.values[1])
+        (iplgem < 0 || iplgem > 3) && (iplgem = 1)
+        c.svs_iplgem = Int32(iplgem)
+    end
+    if rec.present[2]                                              # IF (LNOTBK(2)) IGRID = INT(ARRAY(2))
+        igrid = trunc(Int, rec.values[2])
+        igrid > 256 && (igrid = 256); igrid < 0 && (igrid = 0)
+        c.svs_igrid = Int32(igrid)
+    end
+    if rec.present[5]                                              # IF (LNOTBK(5)) ICOLIDX = INT(ARRAY(5))
+        icol = trunc(Int, rec.values[5])
+        icol > 20 && (icol = 20)
+        c.svs_icolidx = Int32(icol)
+    end
+    c.svs_irpoles = Int32(clamp(trunc(Int, rec.present[3] ? rec.values[3] : 0.0), 0, 1))   # IRPOLES=IFIX(ARRAY(3))
+    c.svs_idplots = Int32(clamp(trunc(Int, rec.present[4] ? rec.values[4] : 0.0), 0, 1))   # IDPLOTS=IFIX(ARRAY(4))
+    c.svs_imetric = Int32(clamp(trunc(Int, rec.present[6] ? rec.values[6] : 0.0), 0, 1))   # IMETRIC=IFIX(ARRAY(6))
     c.svs_on      = !rec.present[7]     # field 7 present ⇒ JSVOUT=-1 (no files); else JSVOUT=90 (on)
     return
 end

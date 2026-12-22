@@ -95,6 +95,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
 # by `esuckr!`; inert (write-only) until that loop is wired into the cycle (Chunk C2).
 @inline function _log_cut!(s::StandState, t, i::Integer, prem::Float32)
     prem > 0f0 || return
+    s.svs === nothing || svs_cut_record!(s, i, prem)   # cuts.f:1381-1391 SSNG/DSNG/CTCRWN for SVCUTS
     sp = Int(t.species[i])
     # ECON: value this removed tree (DBH-class cost/revenue) at the removal point, before
     # the tree list is compacted (eccalc.f/echarv.f). Accumulated for the cycle's harvest.
@@ -217,6 +218,16 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
+    rem = _cuts!(s; fint = fint)
+    # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
+    sv = s.svs
+    if sv isa SVSState && sv.salvtpa > 0f0
+        rem.tpa <= 0f0 && svs_post_salvage!(s)
+        sv.salvtpa = 0f0
+    end
+    return rem
+end
+function _cuts!(s::StandState; fint::Float32 = 5f0)
     # grincr.f:283 OLDBA=BA — the stand BA BEFORE CUTS, latched once per cycle (th[14]; cuts! may be re-entered post-thin
     # by the .sum/structure drivers). ORGANON's dgdriv.f:304-327 compares it with the post-thin BA to detect a thinning
     # (YST/BART/BABT → DG_THIN/HG_THIN). OC/OP only (the only consumers).
@@ -409,6 +420,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         econ_cuts_replay!(s)                        # ECHARV per record in DO-1700 order (after MINHARV, before TREDEL)
         cl_armed && _cutlist_capture!(s, tpa_snap)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         al_armed && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
+        s.svs === nothing || svs_svcuts!(s)         # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
         rem.tpa > 0f0 && (svs_tdel!(s, 0f0); tredel_compact!(s.trees; onmove = _record_move_hook(s)))   # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
