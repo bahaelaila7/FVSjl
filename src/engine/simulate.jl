@@ -1401,6 +1401,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     fire_cyc = _fire_due(s)
     post_book = stash !== nothing && !fire_cyc
     rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp)
     if rd_fire_post && tripled
@@ -1411,7 +1412,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         surv = Float32[t.tpa[c] for c in 1:n2]
         wk2f = Float32[t.mort_pa[c] for c in 1:n2]
         @inbounds for c in 1:n2; t.tpa[c] = rd_fp[c]; end
+        # RDROOT's small-tree radius reads PLOT BA (rdroot.f:72); FVS has not re-DENSEd yet at gradd.f:131 (MEASURED
+        # instrumented rdtreg.f DO 1001, TT ttfs cycle 1: BA 68.99 = the cycle-start BA, not jl's post-fire 49.85).
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
         root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post
         @inbounds for c in 1:n2; t.tpa[c] = surv[c]; end
         wk2r = Float32[t.tpa[c] == rd_fp[c] - wk2f[c] ? wk2f[c] : rd_fp[c] - t.tpa[c] for c in 1:n2]
         wk2e = rd_end_apply!(s.root_disease, s, rd_fp; wk2_in = wk2r)
