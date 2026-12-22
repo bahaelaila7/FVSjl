@@ -278,23 +278,27 @@ ABIRTH. Runs once at setup (before calibration); gradd.f:205 then ages birth_age
 """
 ut_any_missing_crown(s::StandState) = any(i -> s.trees.crown_pct[i] <= 0, 1:(s.trees.n + s.trees.ndead))
 
-function _ut_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
+function _ut_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing, compress::Bool = false)
     p, t = s.plot, s.trees
     any(j -> (sp = Int(t.species[j]);
               sp == 6 || sp == 13 || sp == 24 || _ut_ht_crsurr(sp) || sp == 20 || sp == 21), 1:t.n) || return s
-    misscr === nothing && (misscr = ut_any_missing_crown(s))
+    misscr === nothing && !compress && (misscr = ut_any_missing_crown(s))
     # ut/cratet.f:677 FINDAG runs AFTER :644 CROWN with COMMON BA as the :250 backdating DENSE left it (live + cycle-0
     # dead, the crown_init_lstart_dead_inclusive! snapshot). Same BA mechanism as CR (cr-cyc1 c720dde8): jl dubbed
     # before the crown init on the current live-only density.
     # BAU, however, is still zero here: ut/grinit.f:347 zeroes it and only DGF (ut/dgf.f) calls BADIST — ut/crown.f does
     # not (cr/crown.f does), and cratet's calibration DGDRIV (:702) runs after FINDAG. So FINDAG's
     # BAUTBA = BAU(ICLS)/BA (ut/findag.f:108) is 0 for the CR-surrogate species.
-    bau = nothing
-    ba = s.calib.cratet_ba > 0f0 ? s.calib.cratet_ba : (p.basal_area <= 0f0 ? 25f0 : p.basal_area)
+    # compress=true: the ESCPRS/COMCUP dub (findag_dub_missing!) — only ABIRTH≤0 (escprs.f:75, comcup.f:175), on the
+    # COMMON BA/BAU of the moment (taken here from a fresh BADIST of the current list; unreachable in practice: a record
+    # of a FINDAG-aged species cannot reach it at ABIRTH≤0 — CRATET aged it, ESTAB books TRAGE≥2 (strp/estab.f:436),
+    # ESUCKR ISHAG=IFINT (cuts.f:1712)).
+    bau = compress ? _cr_badist_bau(t) : nothing
+    ba = compress ? p.basal_area : s.calib.cratet_ba > 0f0 ? s.calib.cratet_ba : (p.basal_area <= 0f0 ? 25f0 : p.basal_area)
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); h = t.height[i]; h <= 0f0 && continue
         ab = t.birth_age[i]
-        (ab > 0f0 && ab <= 999f0) && continue                 # already aged (cratet.f:668)
+        (ab > 0f0 && (compress || ab <= 999f0)) && continue   # already aged (cratet.f:668; escprs.f:75 ABIRTH≤0 only)
         ssite = p.sp_site_index[sp]
         sitage = 0f0
         if sp == 6 || sp == 13 || sp == 24

@@ -443,10 +443,10 @@ function cr_any_missing_crown(s::StandState)
     return false
 end
 
-function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
+function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing, compress::Bool = false)
     p, t = s.plot, s.trees
     imodty = Int(p.model_type)
-    misscr === nothing && (misscr = cr_any_missing_crown(s))
+    misscr === nothing && !compress && (misscr = cr_any_missing_crown(s))
     # cratet.f:501-522: BADIST (which populates BAU, read as BAUTBA by FINDAG) runs BEFORE the age dub ONLY when
     # MISSCR — any LIVE (1:n) or cycle-0 DEAD (recent-mortality, n+1:n+ndead) tree with a missing crown ratio
     # (ICR≤0) — triggers `CALL CROWN`. Else BAU is still 0 at the dub ⇒ BAUTBA=RELDEN=0. Reproducing this gate is
@@ -465,7 +465,11 @@ function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
     c = s.calib
     bau = nothing
     ba = c.cratet_ba; relden = c.cratet_relden
-    if misscr
+    if compress
+        # ESCPRS/COMCUP (findag_dub_missing!): COMMON BA/RELDEN/BAU of the moment — a fresh BADIST of the current list;
+        # unreachable in practice (cr/findag.f floors SITAGE at 1, so CRATET aged every record; regen TRAGE≥2, sprouts IFINT).
+        bau = _cr_badist_bau(t); ba = p.basal_area; relden = p.relative_density
+    elseif misscr
         saved_dbh = Float32[t.dbh[i] for i in 1:t.n]
         _backdate_dbh!(s)                              # DENSE: t.dbh := WK3 (backdated, calibration-period dbh)
         bau = _cr_badist_bau(t)                        # CROWN's BADIST (LSTART ⇒ TDBH=WK3) over the live records
@@ -473,7 +477,7 @@ function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
     end
     @inbounds for i in 1:t.n
         ab = t.birth_age[i]
-        (ab > 0.0f0 && ab <= 999.0f0) && continue              # already aged (cratet.f:541)
+        (ab > 0.0f0 && (compress || ab <= 999.0f0)) && continue   # already aged (cratet.f:541; escprs.f:75 ≤0 only)
         sp = Int(t.species[i]); h = t.height[i]
         h <= 0.0f0 && continue
         bautba = 0.0f0

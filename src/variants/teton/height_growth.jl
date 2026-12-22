@@ -20,7 +20,7 @@ const _TT_XI2 = 4.5f0
 # NC/OH (sp15,18) use the CR GENGYM even-aged height (htgf CASE(15,18) = IMODTY=4 spruce-fir RM-32 curve).
 # Dub ABIRTH from height for un-aged NC/OH inventory trees (cratet.f FINDAG); else AP floors to 1 and tall
 # trees over-grow. Only touches sp15/18 (ttt01 species use the SBB height, no age). Reuses cr_fndag (IMODTY=4).
-function _tt_dub_ages!(s::StandState)
+function _tt_dub_ages!(s::StandState; compress::Bool = false)
     p, t = s.plot, s.trees
     # tt/findag.f also ages CASE(6,14) AS/MM from height (SITAGE=(H·2.54·12/26.9825)**(1/1.1752)) and CASE(13,16) BI/MC
     # by the SO site-curve search (AGMAX/HTMAX 100/100, 50/20 — the UT 21/20 table); ABIRTH feeds the Climate-FVS DMORT
@@ -28,7 +28,7 @@ function _tt_dub_ages!(s::StandState)
     # ⇒ AS dClimMort 0.0045 live / 0.0014 jl.
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp == 6 || sp == 14 || sp == 13 || sp == 16) || continue
-        ab = t.birth_age[i]; (ab > 0f0 && ab <= 999f0) && continue
+        ab = t.birth_age[i]; (ab > 0f0 && (compress || ab <= 999f0)) && continue   # escprs.f:75 ABIRTH≤0 only
         h = t.height[i]
         sitage = (sp == 6 || sp == 14) ? fpow(h * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0) :
                  _ut_findag_so(sp == 16 ? 20 : 21, h, p.sp_site_index[sp])[1]
@@ -38,12 +38,13 @@ function _tt_dub_ages!(s::StandState)
     # BAU is zero here: tt/grinit.f:364 zeroes it per stand and only DGF (tt/dgf.f:432) calls BADIST — tt/crown.f does
     # not (unlike cr/crown.f), and cratet's DGDRIV runs after FINDAG (tt/cratet.f:672 vs :696). So FINDAG's
     # BAUTBA = BAU(ICLS)/BA (tt/findag.f:108) is 0 (live DEBUG on FIA TT 3069783010690: BAUTBA=0, EFFAGE 190 vs jl 220).
-    bau = nothing
+    # compress=true (ESCPRS/COMCUP, findag_dub_missing!): BAU from a fresh BADIST of the current list — see _ut_dub_ages!.
+    bau = compress ? _cr_badist_bau(t) : nothing
     ba = p.basal_area <= 0f0 ? 25f0 : p.basal_area
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp == 15 || sp == 18) || continue
         ab = t.birth_age[i]
-        (ab > 0f0 && ab <= 999f0) && continue
+        (ab > 0f0 && (compress || ab <= 999f0)) && continue
         h = t.height[i]; h <= 0f0 && continue
         bautba = 0f0
         if bau !== nothing
