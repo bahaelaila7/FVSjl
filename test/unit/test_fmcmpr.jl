@@ -8,7 +8,9 @@
 #     and cycle 3 (no tripling), SIMFIRE in the same or the next cycle — SN, LS, IE, EC;
 #   * COMCUP order (grincr.f:401 → comcup.f): a cycle-2 SIMFIRE's outright kills reach cycle 3 with PROB 0 and are TREDELed at
 #     CUTS entry (cuts.f:255-275) before COMCUP's COMPRESS classifies the list (instrumented FVSie: 846 → 819 records, then
-#     COMPRS to 40) — <v>_fire2_cmp3;
+#     COMPRS to 40) — <v>_fire2_cmp3; in SN the same case checks the FFE crown width: sn/fmcba.f:200 CWIDTH=CRWDTH(I)
+#     reads the stored CRWDTH that COMPRS PROB-weighted (comprs.f:922) — instrumented FVSsn: FMCBA in 1982 walks the 25
+#     merged records — so PERCOV/midflame wind/Flame_Len follow the merged width, not one rebuilt from the record's dims;
 #   * ESCPRS (strp/escprs.f via esuckr.f:252-256, after FMMAIN): LS 21863944010661, whose fire-killed sprouters overflow
 #     MAXTRE twice in the SIMFIRE cycle — FMCMPR weights with FMMAIN's post-fire FMPROB;
 #   * EC with ITRN < 14 (COMPRESS to 10 records; NOTRIPLE + THINDBH): fmcfmd.f's QMD loop reads FMPROB(14)/DBH(14) past

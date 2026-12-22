@@ -84,10 +84,10 @@ mutable struct TreeList
     old_crown_pct::Vector{Float32} # crown % previous cycle                (OLDPCT)
     old_random   ::Vector{Float32} # tree's saved random deviate           (OLDRN)
     sort_key     ::Vector{Float64} # species-sort lineage key (FVS LNKCHN/TRIPLE order)
-    # FFE crown-lift previous-cycle state (FMOLDC): height/DBH/crown-% at the END of the previous
-    # cycle, used by `compute_crown_lift!` to find how far the crown base rose (OLDHT/OLDCRL/OLDCRW).
-    # Carried through record tripling/compaction by `copy_tree!` (children inherit the parent's), so
-    # the crown-lift stays aligned across the DG-tripling list growth. 0 ⇒ not yet set (no lift).
+    # End-of-previous-cycle height/DBH/crown-% snapshot (snapshot_ffe_oldcrown!), carried by `copy_tree!`. Only
+    # `compute_crown_lift!`'s no-FMCROW fallback reads it (OLDCRW from the old dims); the crown lift itself reads the FMOLDC
+    # fm_oldht/fm_oldcrl and every FFE crown-width reader the stored CRWDTH (`crown_width`, `stored_crwdth`), which
+    # COMPRS merges — not dims rebuilt from this snapshot.
     ffe_oldht ::Vector{Float32}    # tree height previous cycle             (OLDHT)
     ffe_olddbh::Vector{Float32}    # DBH previous cycle
     ffe_oldcr ::Vector{Float32}    # crown ratio % previous cycle           (→ OLDCRL, OLDCRW)

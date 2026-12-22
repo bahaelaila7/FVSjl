@@ -110,7 +110,7 @@ Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr
 end
 @inline _cw_or(s::StandState, sp::Integer, d::Float32, cw::Float32) = (u = cweqn_crwdth(s, sp, d); isnan(u) ? cw : u)
 
-"Variants whose SSTAGE/FMCBA read the stored CRWDTH(I) that `cwidth!` fills."
+"Variants whose SSTAGE reads the stored CRWDTH(I) that `cwidth!` fills (the eastern SSTAGE keeps its CWCALC-table path)."
 # TT/UT/CI/CR/NC/SO/EC/WC/PN: the same base/cwidth.f CRWDTH(I) array feeds their sstage.f WK6 and fmcba.f CWIDTH (MEASURED
 # FVSpn_g16 504512112126144 THINBBA 2027: the after-thin StrClass cover 21 live from the pre-thin-BA CRWDTH, 22 jl from a
 # recomputed post-thin-BA width; FVScr_clean 46279527020004 SIMFIRE 68 -> 24 cells from FMCBA's PERCOV).
@@ -126,10 +126,11 @@ _stored_crwdth(v) = v isa InlandEmpire || v isa EasternMontana || v isa Southeas
     cwidth!(s) -> s
 
 CWIDTH (cwidth.f): CRWDTH(I) for every live record from its current DBH/HT/ICR and the current stand BA (the forest-grown
-`tree_crwdth`, the value FVS_TreeList reports). Called at the two FVS CWIDTH points; no-op outside `_stored_crwdth`.
+`tree_crwdth`, the value FVS_TreeList reports). Called at the two FVS CWIDTH points (fvs.f:207, gradd.f:254) in every
+variant: base/cwidth.f is in every build, and every variant's FFE reads the stored array (fmcba.f CWIDTH=CRWDTH(I);
+ls/on fmcfmd.f:337-470), which TRIPLE copies and COMPRS PROB-weights (comprs.f:922) — so a compression reaches it.
 """
 function cwidth!(s::StandState)
-    _stored_crwdth(s.variant) || return s
     t = s.trees
     @inbounds for i in 1:t.n
         t.crown_width[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])
