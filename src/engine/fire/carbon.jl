@@ -676,7 +676,7 @@ function write_carbon_report(io::IO, stand::StandState, ncyc::Integer;
     fs !== nothing && fs.active && (ffe_seed_input_snags!(stand); ffe_add_snaginit!(stand))
     # Snapshot the INVENTORY crown as the OLD state (FVS calls FMOLDC in the inventory FMMAIN, before the
     # first grow), so the FIRST cycle's crown-lift has a valid OLDCRW. Without this the 1st cycle's
-    # crown-lift is skipped (ffe_oldht=0), losing ~1.9 t/ac of fine down-wood — the DDW sizes-1-3 gap.
+    # crown-lift is skipped (no OLDCRW), losing ~1.9 t/ac of fine down-wood — the DDW sizes-1-3 gap.
     fs !== nothing && fs.active && snapshot_ffe_oldcrown!(stand)
     for c in 0:ncyc
         compute_density!(stand)

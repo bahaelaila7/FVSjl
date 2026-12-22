@@ -84,11 +84,11 @@ mutable struct TreeList
     old_crown_pct::Vector{Float32} # crown % previous cycle                (OLDPCT)
     old_random   ::Vector{Float32} # tree's saved random deviate           (OLDRN)
     sort_key     ::Vector{Float64} # species-sort lineage key (FVS LNKCHN/TRIPLE order)
-    # End-of-previous-cycle height/DBH/crown-% snapshot (snapshot_ffe_oldcrown!), carried by `copy_tree!`. Only
-    # `compute_crown_lift!`'s no-FMCROW fallback reads it (OLDCRW from the old dims); the crown lift itself reads the FMOLDC
-    # fm_oldht/fm_oldcrl and every FFE crown-width reader the stored CRWDTH (`crown_width`, `stored_crwdth`), which
+    # End-of-previous-cycle DBH/crown-% snapshot (snapshot_ffe_oldcrown!), carried by `copy_tree!`. Only
+    # `compute_crown_lift!`'s no-FMCROW fallback reads it (OLDCRW from the old dims, with the FMOLDC fm_oldht) — reached
+    # only through the standalone `write_carbon_report` driver, which never runs FMCROW. The crown lift itself reads the
+    # FMOLDC fm_oldht/fm_oldcrl and every FFE crown-width reader the stored CRWDTH (`crown_width`, `stored_crwdth`), which
     # COMPRS merges — not dims rebuilt from this snapshot.
-    ffe_oldht ::Vector{Float32}    # tree height previous cycle             (OLDHT)
     ffe_olddbh::Vector{Float32}    # DBH previous cycle
     ffe_oldcr ::Vector{Float32}    # crown ratio % previous cycle           (→ OLDCRL, OLDCRW)
     # Bark ratio evaluated at the START-of-cycle DBH and stashed when DG is applied (simulate.jl:438).
@@ -184,7 +184,7 @@ function TreeList(maxtre::Int = MAXTRE)
         fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(),                                  # mort_pa
-        fz(), fz(), dz(), fz(), fz(), fz(),
+        fz(), fz(), dz(), fz(), fz(),
         fz(),                                  # vol_bark
         fz(),                                  # dg_prev
         iz(),                                  # dmr
@@ -220,7 +220,7 @@ const _TREE_VEC_FIELDS = (
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,
-    :ffe_oldht, :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
+    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
 # loop passed a RUNTIME Symbol to `getfield(t, f)`, whose result type is `Any` — so each copied

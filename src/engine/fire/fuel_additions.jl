@@ -181,7 +181,7 @@ function _cwd2b_fall!(fs::FireState)
 end
 
 """
-    compute_crown_lift!(s, old_ht, old_dbh, old_cr, cyclen) -> StandState
+    compute_crown_lift!(s, cyclen) -> StandState
 
 Compute this cycle's crown-LIFT down-wood input (FMSDIT/FMCADD, fmsdit.f:103-119 + fmcadd.f:86-102) into
 `fire.crown_lift_annual` (the per-YEAR addition, added each year by `ffe_fuel_update!`). As a live tree
@@ -282,17 +282,16 @@ end
 """
     snapshot_ffe_oldcrown!(s) -> StandState
 
-Store each live record's current height / DBH / crown-% into its `ffe_old*` fields (FMOLDC): the
-previous-cycle crown state that next cycle's `compute_crown_lift!` reads to size the crown-base rise.
-Called at the END of a cycle's fuel processing; the values then travel through the next grow's record
-tripling/compaction (`copy_tree!`), keeping the crown-lift aligned. No-op without FFE.
+Store each live record's current DBH / crown-% into `ffe_olddbh`/`ffe_oldcr`: the old dims from which
+`compute_crown_lift!`'s no-FMCROW fallback rebuilds OLDCRW (the standalone `write_carbon_report` driver; a
+`run_keyfile` stand runs FMCROW at FMSDIT before every crown lift, so it reads FMOLDC's stored OLDCRW instead).
+The values travel through the next grow's record tripling/compaction (`copy_tree!`). No-op without FFE.
 """
 function snapshot_ffe_oldcrown!(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
     t = s.trees
     @inbounds for i in 1:t.n
-        t.ffe_oldht[i]  = t.height[i]
         t.ffe_olddbh[i] = t.dbh[i]
         t.ffe_oldcr[i]  = Float32(t.crown_pct[i])
     end
