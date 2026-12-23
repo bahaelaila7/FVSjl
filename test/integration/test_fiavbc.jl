@@ -5,9 +5,9 @@
 #             file's dead records, FVS_FIAVBC_Summary (RmvCode 1 + 2) / TreeList / CutList / ATRTList, InvReference 'FIA'
 #   sn_db     SN FIA stand (DSNin: CULL, DECAYCD, ECOREGION division)
 #   sn_merch  FIAVBC cards: field 1 = 0, species WO all six cubic standards, SO TOPD only (initre.f:6164-6315 + :440-462
-#             defaults for the fields still <= 0); a 12" WO 11 ft tall and a 14" WO top-killed at 8 ft (the R8 10-ft rules,
-#             fvsvol.f:342-345/504-507); YARDLOSS on the thin (cuts.f:1688-1702 PREM2 = PREM - DSNG - SSNG on the
-#             merch/sawlog removals, PREM on the above-ground ones)
+#             defaults for the fields still <= 0); short WO (12"x11', 14"x20' board HT1PRD 9.4, 16"x18') and a 14" WO
+#             top-killed at 8 ft (the R8 10-ft rules, fvsvol.f:342-345/504-507); YARDLOSS before the thin (cuts.f:1382,
+#             :1688-1702 PREM2 = PREM - DSNG - SSNG on the merch/sawlog removals, PREM on the above-ground ones)
 #   ne_card   FIAVBC card setting SCFMIND/SCFTOPD/SCFSTMP = NE's BFMIND/BFTOPD/BFSTMP: still two NVEL calls (fvsvol.f:245-251
 #             BFPFLG needs VEQNNB = VEQNNC, never true under FIAVBC)
 #   sn_nofia  VBCSUMDB/VBCTRLDB/VBCCUTDB/VBCATRDB without FIAVBC ⇒ FVS52 at every writer call, no FIAVBC tables
