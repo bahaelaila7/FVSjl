@@ -184,6 +184,9 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         t.ndead += 1
         push!(dead_seq, sq)
     end
+    # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
+    # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
+    t.ndead > 0 && (s.control.idtree_maxtre = Int32(t.tree_id[t.n + 1]))
     # single-load stands only (n0==0): record read order for the BM cratet.f:163-166 IND1 seed
     s.calib.input_seq = n0 == 0 ? vcat(live_seq, dead_seq) : Int32[]
 

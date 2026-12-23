@@ -1307,11 +1307,18 @@ function _stdinfo_forkod!(s::StandState)
     # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
     # STDINFO 701.0: FVS_InvReference LocationCode 0).
     s.variant isa BritishColumbia && (p.user_forest_code = 0)
-    # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
-    lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
-    p.latitude  == 0f0 && (p.latitude  = lat0)
-    p.longitude == 0f0 && (p.longitude = long0)
-    p.elevation == 0f0 && (p.elevation = elev0)
+    # FORKOD phase 3: default lat/long/elev from the forest code, only for fields still 0 (sn/forkod.f:540-546; the
+    # SN-only forest_location table). NE/CS/LS/AK run their own forkod.f per-IFOR defaults at this FORKOD too — a field
+    # filled here (or at the DB read) is kept by any later FORKOD (MEASURED FVSne_up STDINFO-forest CrWidth, fia_database.jl).
+    if s.variant isa Southern
+        lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
+        p.latitude  == 0f0 && (p.latitude  = lat0)
+        p.longitude == 0f0 && (p.longitude = long0)
+        p.elevation == 0f0 && (p.elevation = elev0)
+    end
+    v = s.variant
+    v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
+        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
     # canada/on/forkod.f: only KODFOR 915/916 (US Superior — also the unrecognized/zero-forest default, grinit IFOR=9)
     # default TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) when unset; the Ontario forests 902-913/924 keep 0.
     # Feeds the Hopkins index for hardwood open-grown crowns (MEASURED FVSon_up forest 902: CCF 253 live).
@@ -2338,11 +2345,11 @@ _vol_date_given(rec::KeywordRecord) = length(rec.present) >= 1 && rec.present[1]
 function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     isp = Float32(nint(v[2]))
-    # D35: field 7 = METHC (cubic volume METHOD). FVS sets it once at keyword-read (initre.f:1804), not per
-    # cycle, so apply it now (not via the scheduled event). 5 ⇒ CS DVEE/Gevorkiantz (r9vol_gevorkiantz);
-    # default 6 = Clark. Only CS acts on it (SN R8 / NE default paths ignore sp_methc).
+    # Field 7 = METHC (cubic volume METHOD), set at keyword read (initre.f `IF (LNOTBK(7)) METHC(IS)=INT(ARRAY(7))`).
+    # 5 ⇒ R9 DVEE (CS/LS/NE); 4 ⇒ BC no cubic; default 6 = NVEL. A deprecated method is first remapped to 6 (FVS48).
+    m7 = _vol_method(s, rec, 48)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_methc!(s.control, nint(v[2]), round(Int32, v[7]))
+        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), m7)
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
@@ -2353,10 +2360,23 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     return
 end
 
-# Set the cubic-volume method per species from a VOLUME field-7 value (all=0 / species>0 / group<0),
-# mirroring _set_merch_sp! (volume.jl) but for the Int32 sp_methc vector. (D35)
-@inline function _set_methc!(c, isp::Integer, meth::Int32)
-    a = c.sp_methc
+# vbase/initre.f:1800-1809 (VOLUME) / :1970-1980 (BFVOLUME): `SELECT CASE (INT(ARRAY(7))) CASE (1,2,3,4,7,8)
+# ARRAY(7)=6; CALL ERRGRO(.TRUE.,48|47)` — the deprecated methods (the old TWIGS/OCFVOL/OBFVOL 8, …) become NVEL 6, so
+# fvsvol.f OCFVOL/OBFVOL are unreachable from the base volumes. Tested on INT(ARRAY(7)) whether or not field 7 is blank
+# (blank = 0 ⇒ no remap), BEFORE the FVS55 date check. BC (canada/bc/initre.f, METHC 4 = no cubic) and ON
+# (metric/vbase/initre.f) have no such remap. MEASURED FVScs_up/FVSls_up/FVSne_up VOLUME/BFVOLUME …8: FVS48/FVS47.
+function _vol_method(s::StandState, rec::KeywordRecord, ierr::Int)::Int32
+    m = (length(rec.present) >= 7 && rec.present[7]) ? unsafe_trunc(Int32, rec.values[7]) : Int32(0)   # KEYRDR blank = 0
+    if !(s.variant isa BritishColumbia || s.variant isa Ontario) && m in (1, 2, 3, 4, 7, 8)
+        errgro!(s, ierr)
+        m = Int32(6)
+    end
+    return m
+end
+
+# Set the cubic/board volume method per species from a VOLUME/BFVOLUME field-7 value (all=0 / species>0 / group<0),
+# mirroring _set_merch_sp! (volume.jl) but for the Int32 sp_methc / sp_methb vectors.
+@inline function _set_meth!(a::Vector{Int32}, c, isp::Integer, meth::Int32)
     if isp == 0
         @inbounds for j in 1:length(a); a[j] = meth; end
     elseif isp > 0
@@ -2370,11 +2390,16 @@ end
 end
 
 # BFVOLUME (volkey.f:9905) — override the BOARD-FOOT merch standards for a species.
-# Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB
-# (FRMCLS/METHB unused by the R8 Clark path).
+# Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB. METHB (initre.f:2013/2034/2066
+# `IF (LNOTBK(7)) METHB(IS)=INT(ARRAY(7))`) is set at keyword read, like VOLUME's METHC; it is read by the R9 driver
+# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS is unused by the NVEL paths.
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     isp = Float32(nint(v[2]))
+    m7 = _vol_method(s, rec, 47)
+    if length(rec.present) >= 7 && rec.present[7]
+        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), m7)
+    end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     f = ntuple(k -> pres(k + 2) ? Float32(v[k + 2]) : NaN32, 3)
@@ -3117,6 +3142,21 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if r.present[1]
                 mr = nint(r.values[1])
                 s.estab.minrep = mr < Int32(20) ? Int32(20) : mr
+            end
+        elseif k == "BUDWORM"
+            # esin.f option 8 (:324-343): ≥ 20 windows ⇒ "EXCEEDED MAX" + FVS01; a blank/0 field 2 = field 1; field 1 of 0 or
+            # past field 2 ⇒ FVS04; else window [IFIX(ARRAY(1)), IFIX(ARRAY(2))].
+            if length(s.estab.bw_hist) >= 20
+                errgro!(s, 1)
+            else
+                a1 = r.present[1] ? Float32(r.values[1]) : 0f0
+                a2 = r.present[2] ? Float32(r.values[2]) : 0f0
+                a2 == 0f0 && (a2 = a1)
+                if a1 == 0f0 || a1 > a2
+                    errgro!(s, 4)
+                else
+                    push!(s.estab.bw_hist, (unsafe_trunc(Int32, a1), unsafe_trunc(Int32, a2)))
+                end
             end
         elseif k == "ESRANSD"
             # esin.f option 17 (:516-522): a field-1 0 ⇒ GETSED; ESRNSD(LNOTBK(1),ARRAY(1)) (esrann.f ENTRY ESRNSD): blank ⇒

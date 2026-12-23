@@ -1812,20 +1812,27 @@ function invref_voleq(s::StandState, sp::Int)::String
     eq = String(strip(s.species.vol_eq[sp]))
     # Region 9 (NE/CS/LS sitset.f:575-592): a blank VEQNNC with METHC 6/9 (the Clark default) is filled by
     # VOLEQDEF → R9_EQN (voleqdef.f:2237-2249) as '900CLKE' + the species' FIA code (I3, zero-padded).
-    # (METHC 5 '900DVEE' takes R9_EQN's FIA→table search, voleqdef.f:2250+ — not ported; left blank.)
-    if isempty(eq) && _r9_variant(v) && s.control.sp_methc[sp] in (Int32(6), Int32(9))
-        return _r9_clke(s, sp)
+    # METHC 5 ⇒ '900DVEE' + R9_EQN's FIA→volume-species search (voleqdef.f:2250-2310, r9_dvee_volspp).
+    if isempty(eq) && _r9_variant(v)
+        m = s.control.sp_methc[sp]
+        m in (Int32(6), Int32(9)) && return _r9_clke(s, sp)
+        m == Int32(5) && return _r9_dvee_eq(s, sp, 900)
     end
     return eq
 end
+_r9_dvee_eq(s::StandState, sp::Int, tab::Int) = string(tab) * "DVEE" * lpad(string(r9_dvee_volspp(s, sp)), 3, '0')
 _r9_variant(v) = v isa Northeast || v isa CentralStates || v isa LakeStates
 _r9_clke(s::StandState, sp::Int) =
     "900CLKE" * lpad(string(something(tryparse(Int, strip(s.coef.code_fia[sp])), 0)), 3, '0')
-# VEQNNB: the same sitset.f loop with METHB (default 6 — jl has no BFVOLUME METHB override, so the board equation is
-# the Clark one even when VOLUME set METHC=5).
+# VEQNNB: the same sitset.f loop with METHB — 5 ⇒ the variant/forest DVEE board table (r9_dvee_bf_eqtab; an NE forest
+# without one keeps a blank VOLEQ ⇒ R9_EQN's '900CLKE'), 6/9 ⇒ '900CLKE'.
 function _invref_bf_voleq(s::StandState, sp::Int)
     bf = String(strip(s.control.sp_bf_vol_eq[sp]))
     isempty(bf) || return bf
+    if _r9_variant(s.variant) && s.control.sp_methb[sp] == Int32(5)
+        tab = r9_dvee_bf_eqtab(s, sp)
+        return tab > 0 ? _r9_dvee_eq(s, sp, tab) : _r9_clke(s, sp)
+    end
     _r9_variant(s.variant) && isempty(strip(s.species.vol_eq[sp])) && return _r9_clke(s, sp)
     return invref_voleq(s, sp)
 end
