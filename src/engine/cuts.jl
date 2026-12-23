@@ -754,7 +754,10 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     lbarea = ic == Int32(5) || ic == Int32(6)        # BBA, ABA to basal area
     jtyp = lbarea ? 2 : 1
     target, cuteff_p, dbhlo, dbhhi_p, htlo, hthi_p = act.params
-    cuteff = cuteff_p > 0f0 ? cuteff_p : s.control.cut_eff   # blank ⇒ EFF (CUTEFF default; cuts.f:567 NPS>1 gate)
+    # cuts.f:567 IF(NPS.GT.1) CUTEFF=PRMS(2): a blank field was filled with EFF when the keyword was read (initre.f:1426),
+    # so PRMS(2) is used as given — an explicit 0 removes nothing (MEASURED FVSoc_up: THINBTA with a '0' in field 3 is
+    # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
+    cuteff = cuteff_p
     target = max(0f0, target)
     # A blank upper bound (parsed as 0) means "no upper limit" — guard with ≤ so the
     # common sparse form (e.g. `THINBTA <yr> <tpa>`, blank dbhhi/hthi) selects all
