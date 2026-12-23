@@ -76,11 +76,11 @@ Shares one 16-ft bucking (BLMMLEN→NUMLOG→SEGMNT→BLMGDIB) between the two p
 and board-foot VOLINIT calls use the same MTOPP=4.5 (no ×BARK since FVS abe179c7), D17, STUMP=1 here. The fvsvol DBHMIN/BFMIND
 gates are applied by the caller. Small trees / merch length < 8 ft ⇒ (0,0).
 """
-function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing, ifor::Int = 9)
+function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing, ifor::Int = 9, log_bf = nothing, log_ft3 = nothing)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
     _, v2, v4 = blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor); bfpflg = true,
-                        ht_out = ht_out)   # HT1PRD (blmvol.f:427), the same for the cubic and board calls
+                        ht_out = ht_out, log_bf = log_bf, log_ft3 = log_ft3)   # HT1PRD (blmvol.f:427), the same for the cubic and board calls
     return (v4, v2)
 end
 
@@ -101,10 +101,12 @@ function compute_volumes_oc!(s::StandState)
     # vols.f:104 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores BLMVOL's HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     ht1 = Ref(0f0)
+    ecl = econ_log_capture(s)                       # organon/vols.f:461/546 ECVOL per-log arrays (ECON units 4/5)
     @inbounds for i in 1:(t.n + t.ndead)
         sp = Int(t.species[i])
         if 1 <= sp <= 50
             d = t.dbh[i]; h = t.height[i]
+            lbf, lft = econ_log_bufs(ecl)
             if d < 1f0          # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3: NVEL returns no volume (BLM and R6 alike)
                 t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; t.saw_cuft_vol[i] = 0f0
                 continue
@@ -120,7 +122,7 @@ function compute_volumes_oc!(s::StandState)
                 # BLM forests (710/711/712 …): the NVEL BLMVOL Behre-taper path (VEQNNC B0xBEHW…).
                 bifor = Int(s.plot.forest_idx)
                 tcf = oc_tree_cuft(sp, d, htap; ifor = bifor)
-                v4, v2 = oc_tree_mvol(sp, d, htap; ht_out = ht1, ifor = bifor)
+                v4, v2 = oc_tree_mvol(sp, d, htap; ht_out = ht1, ifor = bifor, log_bf = lbf, log_ft3 = lft)
                 d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = ht1[])
                 d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = ht1[])
             else
@@ -135,17 +137,19 @@ function compute_volumes_oc!(s::StandState)
                     tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb)
                 elseif mdl == "FW2" && 500 <= kodfor < 600   # R5 GF I15FW2W017: mrules.f REGN 5 — COR='Y', OPT=22
                     v = cr_fw2_vol(eq, d, htap; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp],
-                                   stump = 1f0, iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = htb)
+                                   stump = 1f0, iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = htb,
+                                   log_bf = lbf, log_ft3 = lft)
                     tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
                 elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
                     tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, bark; ht2td = htb)
                 elseif mdl == "FW2"
                     v = cr_fw2_vol(eq, d, htap; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                                   iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb)
+                                   iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,
+                                   log_bf = lbf, log_ft3 = lft)
                     tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
                 else
                     ifor = Int(s.plot.forest_idx)
-                    tcf, v4, v2 = ca_behre_vol(sp, ifor, d, htap, bark)
+                    tcf, v4, v2 = ca_behre_vol(sp, ifor, d, htap, bark; lbf = lbf, lft = lft)
                     htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0, htap, d - d * (1f0 - bark)); htb[2] = htb[1]
                 end
                 tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
@@ -163,6 +167,7 @@ function compute_volumes_oc!(s::StandState)
             t.cuft_vol[i] = tcf
             t.merch_cuft_vol[i] = mcf
             t.bdft_vol[i] = bf
+            econ_log_store!(ecl, i, bf, mcf, lbf, lft)   # organon/vols.f:461 (MCFV>0) / :546 (BFV>0) ECVOL
         else
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
         end

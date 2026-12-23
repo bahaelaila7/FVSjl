@@ -328,27 +328,13 @@ end
 
 # --- Behre (616BEHW) per-tree volume — reuse the BM R6 machinery + WC form class. ---
 function wc_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0,
-                      ht2td = nothing)
+                      ht2td = nothing, lbf = nothing, lft = nothing)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
     fclass = wc_formcl(sp, ifor, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
     if ht2td !== nothing                               # cubic and board calls share MTOPP = TOPD (no ×BARK, FVS abe179c7) (BFTOPD = TOPD)
-        ht2td[1] = r6vol_ht1prd(d, fclass, topd, h, dbhib); ht2td[2] = ht2td[1]
+        ht2td[1] = r6vol_ht1prd(d, fclass, topd, h, d - d * (1f0 - bark)); ht2td[2] = ht2td[1]
     end
-    vol2 = 0f0; vol4 = 0f0
-    v1 = if h <= 17.3f0
-        0.00272708f0 * (dbhib * dbhib) * h            # R6VOL short-tree cylinder (R6DIBS/R6VOL1 skipped)
-    else
-        v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = topd                          # TOPDIAM = TOPD (no ×BARK, FVS abe179c7)
-        xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k])
-            vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, fclass, 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 

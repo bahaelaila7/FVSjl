@@ -456,6 +456,9 @@ function econ_log_capture(s::StandState)
     return c
 end
 
+"Per-tree ECVOL log buffers (board, cubic): fresh vectors when `ecl` (econ_log_capture) is active, else (nothing, nothing)."
+@inline econ_log_bufs(ecl) = ecl === nothing ? (nothing, nothing) : (NTuple{2,Float32}[], NTuple{2,Float32}[])
+
 "ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic)."
 function econ_log_store!(c, i::Int, bf::Float32, mcf::Float32, lbf, lft)
     c === nothing && return

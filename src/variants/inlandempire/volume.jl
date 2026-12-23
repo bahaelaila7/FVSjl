@@ -88,28 +88,9 @@ end
 
 # IE sp17 (PY, VEQNNC 616BEHW231) region-6 Behre volume — reuses the validated BM/SO R6 machinery
 # (bm_r6vol3/bm_r6dibs/bm_r6vol1) with the IE form class. IE TOPD=BFTOPD=4.5 ⇒ MTOPP=4.5 [×BARK until FVS abe179c7] (fvsvol.f).
-function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
-    fclass = ie_formcl(sp, ifor, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
-    vol2 = 0f0; vol4 = 0f0; ht1 = 0f0
-    v1 = if h <= 17.3f0                                    # R6VOL short-tree guard (TTH≤FC_HT): cylinder VOL(1)
-        0.00272708f0 * (dbhib * dbhib) * h      # r6vol.f:105 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH
-    else
-        v = bm_r6vol3(d, dbtbh, fclass, h, 1)             # ZONE 1 total cubic → VOL(1)
-        mtopp = 4.5f0                              # TOPDIAM = TOPD (no ×BARK, FVS abe179c7)
-        xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, h)   # log bucking → small-end diameters
-        # r6vol.f:121-125 HT1PRD = 1.0 + Σ XLEN(1:20) (not reached when DBHIB<MTOPP ⇒ GO TO 1000)
-        if dbhib >= mtopp
-            ht1 = 1.0f0
-            for k in 1:20; ht1 += xl[k]; end
-        end
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)       # per-log Scribner (VOL2) + merch cubic (VOL4)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k]); vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
+    v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, ie_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0), ht1)   # 4th = HT1PRD (fvsvol.f → HT2TD)
 end
 

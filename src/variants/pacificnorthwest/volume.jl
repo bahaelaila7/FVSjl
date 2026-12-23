@@ -48,23 +48,10 @@ _pn_voleq(kodfor::Int, sp::Int)::String =
     (1 <= sp <= 39) ? get(_PN_VOLEQ_BY_FOREST, kodfor, _PN_VOLEQ_BY_FOREST[612])[sp] : "           "
 
 # PN Behre per-tree volume — reuse the BM R6 machinery + PN form class.
-function pn_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0)
-    fclass = pn_formcl(sp, ifor, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
-    vol2 = 0f0; vol4 = 0f0
-    v1 = if h <= 17.3f0
-        0.00272708f0 * (dbhib * dbhib) * h
-    else
-        v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = topd
-        xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k]); vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+function pn_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0,
+                      lbf = nothing, lft = nothing)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, pn_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 

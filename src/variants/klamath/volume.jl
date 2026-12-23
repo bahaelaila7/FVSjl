@@ -428,24 +428,9 @@ end
 # routing it through the full R6VOL3 profile makes HTUP=TTH−17.3<0 and the taper loop runs away (verified: a
 # D=4.5/H=17 chinquapin gave 26.7 cuft vs the oracle's cylinder 0.76). WC/BM already guard at 17.3; this was an
 # NC-only mis-port to the profile2 cutoff. (fixed 2026-09-05: NC Siskiyou short-tree TCuFt over-prediction bug.)
-function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0)
-    fc = nc_siskfc(sp, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
-    vol2 = 0f0; vol4 = 0f0
-    v1 = if h <= 17.3f0
-        0.00272708f0 * (dbhib * dbhib) * h            # r6vol.f:105 short-tree cylinder (TTH ≤ FC_HT=17.3, ZONE 1)
-    else
-        v = bm_r6vol3(d, dbtbh, fc, h, 1)
-        mtopp = topd                          # TOPD (no ×BARK, FVS abe179c7) inside-bark top (Siskiyou TOPD=4.5)
-        xlogs, ld1 = bm_r6dibs(d, fc, mtopp, h)
-        lv1, lv4 = bm_r6vol1(d, fc, xlogs, ld1)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k])
-            vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0, lbf = nothing, lft = nothing)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, nc_siskfc(sp, d), 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
