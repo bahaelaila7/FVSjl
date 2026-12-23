@@ -1,4 +1,4 @@
-# test_em_functions.jl — the event-monitor functions (ALGEVL / EVLDX / FMEVMON) vs the strict live oracles FVSsn_up / FVSie_up.
+# test_em_functions.jl — the event-monitor functions (ALGEVL / EVLDX / FMEVMON) vs the strict live oracles FVS{v}_up.
 #
 #   sn_alg      DECADE MIN MAX BOUND MININDEX MAXINDEX LININT INDEX NORMAL RANN MOD ALOG10 SIN/COS/TAN/ARC* FRAC INT ABS,
 #               SUMSTAT BCCFSP POINTID HTDIST ACORNS PARMS — values every cycle (NORMAL/RANN draw the main stream).
@@ -23,18 +23,31 @@
 #   sn_sstage   the SSTAGE variables BSCLASS…ANUMSS (STRCLASS): B* from SSTAGE(1), A* undefined in phase 1 and set by
 #               SSTAGE(2) after the thin; IFs on them.
 #   sn_sstage_off  the same without STRCLASS: every one undefined (no FVS_Compute row).
+#   sn_vars     DBHDIST 1-2 (OACC/OMORT), biomass/carbon vars (0 without FIAVBC), AVACC/AVMORT/MSPERIOD/AVBTPA/OLDTARG,
+#               TM%* (undefined), ORG%CC/ORGAHT outside ORGANON, FISHERIN.
+#   ie_bio      TREEBIO every istand/ityp/ipart + ranges/species/groups (3-arg call reads the stale XLDREG(4)), SALVVOL
+#               after an FFE SALVAGE, MINSOIL/FIRE/FIREYEAR from FMCONS (SIMFIRE).
+#   bm_econ     the ECON EVSET4/EVUST4 variables (DISCCOST … ECBDFT) incl. a second STRTECON.
+#   sn_spm      SPMCDBH attributes 1-15 x options 0-4 (dead WK2 + previous volumes, cut WK4 in TREDEL slot order, COVOLP).
+#   sn_spm2     SPMCDBH dead option forced into phase 2 in thin years (CUTS's WK2 = PREM·CFV).
+#   ie_spm      SPMCDBH with mistletoe DMR (attribute 8, infected option) and a COMPRESS (PTOCFV merge).
+#   ie_spm2     dead option in phase 2 + residual option on IE.
+#   ne_spm      exmist.f MISGET (DMR 0 on NE) and the NE DO-220 dub DG at cycle 1 (attribute 10).
+#   sn_parms    PARMS on THINBTA/THINBBA/MORTMULT/BAIMULT (OPNEWC/OPEVAL), '&' continuation, IF-block PARMS, FVS25, FVS21.
+#   oc_org / op_org  ORG%CC / ORGAHT from ORGANON EXECUTE2 (CRNCLO CC, HTFORTY) with a thin.
 # Also pinned: XREG persistence — an undefined operand leaves its register's stale value, and an EVLDX function's
 # LAST argument is not checked for definedness (algevl.f:223), so BCCFSP(GRP1) with GRP1 an undefined user variable
 # (SPGROUP read after the COMPUTE) runs on the stale 0 = all species; ALGCMP's IF check (one more relational operator
 # than AND/OR, else FVS12); a COMPUTE assigning a reserved name (species code) ⇒ FVS15 and the name stays the constant.
-# Goldens (make_goldens.py, FVSsn_up / FVSie_up 2026-12-23): each .sum + SHA-256 over FVS_Compute / FVS_Summary / FVS_Error
+# Goldens (make_goldens.py, FVS{sn,ie,bm,ne,oc,op}_up 2026-12-23): each .sum + SHA-256 over FVS_Compute / FVS_Summary / FVS_Error
 # (every column but CaseID, full Float64 bits; FVS_Error in written order).
 
 using Test, FVSjl, SQLite, SHA
 
 const _EMF_DIR = joinpath(@__DIR__, "..", "fixtures", "em_functions")
 const _EMF_CASES = ["sn_alg", "sn_err", "sn_args", "sn_sumstat", "sn_dist", "sn_ffe", "ie_ffe", "ie_clim", "sn_snags",
-                    "ie_snags", "sn_sstage", "sn_sstage_off"]
+                    "ie_snags", "sn_sstage", "sn_sstage_off",
+                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org"]
 const _EMF_TABLES = ["FVS_Compute" => "Year", "FVS_Summary" => "Year", "FVS_Error" => "rowid"]
 _emf_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _emf_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
@@ -68,7 +81,7 @@ end
     d = mktempdir()
     dbs = Dict{String,Any}()
     for c in _EMF_CASES
-        v = startswith(c, "ie") ? FVSjl.InlandEmpire() : FVSjl.Southern()
+        v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
         write(key, replace(read(joinpath(_EMF_DIR, "$c.key.in"), String), "@OUT@" => out))
         cp(joinpath(_EMF_DIR, "$c.tre"), joinpath(d, "$c.tre"))
@@ -136,5 +149,35 @@ end
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS12%'") == 1
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS15%'") == 1   # COMPUTE SM = 7: reserved
     @test _emf_col(g, "R80")[1990] == 22.0                                    # … SM stays the species constant
+    # TREEBIO (fmevmon.f FMEVTBM) incl. the 3-arg call reading the stale XLDREG(4); SALVVOL/MINSOIL/FIRE/FIREYEAR
+    bio = dbs["ie_bio"]
+    @test _emf_col(bio, "U4")[2000] != _emf_col(bio, "T35")[2000]            # species-group arg changes the sum
+    @test _emf_col(bio, "S1")[2010] > 400 && _emf_col(bio, "S1")[2020] == 0.0  # SALVVOL only in the salvage cycle
+    @test _emf_col(bio, "S3")[1990] == -1.0 && _emf_col(bio, "S3")[2010] > 60  # MINSOIL from FMCONS EVSET4(21)
+    @test _emf_col(bio, "S5")[2010] == 2000.0                                  # FIREYEAR
+    sv = dbs["sn_vars"]
+    @test all(ismissing, values(_emf_col(sv, "T1")))                           # TM%STND: no setter (undefined)
+    @test _emf_col(sv, "D1")[1995] == 5.0 && _emf_col(sv, "D5")[1995] == 4.0   # DBHDIST 1-2 (OACC/OMORT)
+    ec = dbs["bm_econ"]
+    @test ismissing(_emf_col(ec, "E3")[2000]) && _emf_col(ec, "E3")[2040] > 0  # FORSTVAL: EVSET4(32) only when computed
+    @test _emf_col(ec, "E6")[2030] > 8                                         # IRR
+    # SPMCDBH attributes 7/8/10 and dead/cut/infected options
+    sp = dbs["sn_spm"]
+    @test _emf_col(sp, "S2")[1990] == 0.0 && _emf_col(sp, "S2")[1995] > 12     # dead: 0 in cycle 1, then WK2
+    @test _emf_col(sp, "S33")[2000] > 70                                       # cut option, attribute 7 (COVOLP)
+    sp2 = dbs["sn_spm2"]
+    @test _emf_col(sp2, "P1")[2000] != _emf_col(sp2, "Q1")[2000]               # phase-2 dead reads CUTS's WK2
+    is = dbs["ie_spm"]
+    @test _emf_col(is, "S17")[1990] > 3 && _emf_col(is, "S20")[1990] > 3       # DMR (attribute 8), infected option
+    ne = dbs["ne_spm"]
+    @test all(==(0.0), values(_emf_col(ne, "S3")))                            # exmist.f MISGET: IDMR = 0
+    @test _emf_col(ne, "S4")[1990] > 0.8                                       # attribute 10 = DO-220 dub DG at cycle 1
+    pa = dbs["sn_parms"]
+    @test _emf_count(pa, "select count(*) from FVS_Error where Message like 'FVS25%'") == 1
+    @test _emf_count(pa, "select count(*) from FVS_Error where Message like 'FVS21%'") == 1
+    @test _emf_count(pa, "select RTpa from FVS_Summary where Year = 1995") > 200   # PARMS(BTPA*0.6, …) thin
+    for (c, cc) in (("oc_org", 2003), ("op_org", 2000))
+        @test _emf_col(dbs[c], "C1")[cc] > 30 && _emf_col(dbs[c], "C2")[cc] > 60  # ORG%CC / ORGAHT (GETORGV)
+    end
     for db in values(dbs); SQLite.close(db); end
 end

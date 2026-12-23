@@ -8,7 +8,8 @@ hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-ter
 no such table. test/integration/test_em_functions.jl hashes FVSjl the same way."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-CASES = ['sn_alg', 'sn_err', 'sn_args', 'sn_sumstat', 'sn_dist', 'sn_ffe', 'ie_ffe', 'ie_clim', 'sn_snags', 'ie_snags', 'sn_sstage', 'sn_sstage_off']
+CASES = ['sn_alg', 'sn_err', 'sn_args', 'sn_sumstat', 'sn_dist', 'sn_ffe', 'ie_ffe', 'ie_clim', 'sn_snags', 'ie_snags', 'sn_sstage', 'sn_sstage_off',
+         'sn_vars', 'ie_bio', 'bm_econ', 'sn_spm', 'sn_spm2', 'ie_spm', 'ie_spm2', 'ne_spm', 'sn_parms', 'oc_org', 'op_org']
 TABLES = [('FVS_Compute', 'Year'), ('FVS_Summary', 'Year'), ('FVS_Error', 'rowid')]
 
 def field(v):
