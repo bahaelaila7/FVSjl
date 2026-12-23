@@ -123,7 +123,7 @@ function compute_volumes_op!(s::StandState)
                 htb = zeros(Float32, 2)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
                 if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, topbark; topd = tpd, bftopd = bftpd, stump = stp, ht2td = htb)
+                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, topbark; topd = tpd, bftopd = bftpd, stump = stp, ht2td = htb, log_bf = lbf, log_ft3 = lft)
                 elseif mdl == "FW2"
                     v = cr_fw2_vol(eq, d, htap; bark = topbark, topd = tpd, bftopd = bftpd, stump = stp, iregn = 6,
                                    board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)

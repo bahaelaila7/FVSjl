@@ -141,7 +141,7 @@ function compute_volumes_oc!(s::StandState)
                                    log_bf = lbf, log_ft3 = lft)
                     tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
                 elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, bark; ht2td = htb)
+                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft)
                 elseif mdl == "FW2"
                     v = cr_fw2_vol(eq, d, htap; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
                                    iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,

@@ -242,7 +242,7 @@ const _WC_R6_OPT = 23; const _WC_R6_EVOD = 2
 const _WC_R6_MAXLEN = 16.0f0; const _WC_R6_MINLEN = 2.0f0; const _WC_R6_TRIM = 0.5f0; const _WC_R6_MERCHL = 8.0f0
 
 "R6 westside merch cubic VOL(4): buck stump→mtop (IB) with the R6 (OPT=23) SEGMNT, per-log 0.1-rounded Smalian."
-function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing)::Float32
+function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing, logs = nothing)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, mtop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
@@ -253,14 +253,16 @@ function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < mtop) && (dib = mtop)
         dibs = _fw2_dclass(dib)
-        vol4 += floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i] * 10f0 + 0.5f0) / 10f0
+        lv4 = floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i] * 10f0 + 0.5f0) / 10f0
+        vol4 += lv4
+        logs === nothing || push!(logs, (dibs, lv4))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(4,I))
         dibl = dibs
     end
     return vol4
 end
 
 "R6 westside Scribner board VOL(2): R6 (OPT=23) SEGMNT + SCRIB COR='N' (full board feet per log)."
-function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing)::Float32
+function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing, logs = nothing)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, bftop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
@@ -270,7 +272,9 @@ function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = n
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < bftop) && (dib = bftop)
-        vol2 += _scrib(_fw2_dclass(dib), loglen[i], 'N')   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        dibs = _fw2_dclass(dib); lv1 = _scrib(dibs, loglen[i], 'N')   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        vol2 += lv1
+        logs === nothing || push!(logs, (dibs, lv1))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(1,I))
     end
     return vol2
 end
@@ -280,7 +284,8 @@ end
 # D·(1−BARK) into sf_shp's DBT_USER, so FDBT_C1 is bypassed): the SAME convention as the INGY dibat path.
 # Merch/board buck with the R6 rules (mrules.f REGN 6: OPT=23 SEGMNT + board COR='N'); tops = TOPD [×BARK until FVS abe179c7] (IB).
 function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark::Float32;
-                            topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing)
+                            topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing,
+                            log_bf = nothing, log_ft3 = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call]
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)              # profile.f:117 HTTOT.LT.5 (strict: H = 5.0 IS computed)
@@ -307,8 +312,8 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
     # LMERCH = MAX(HS − STUMP, 0) (profile.f:342, 1052) → fvsvol.f HT2TD.
     hsc = _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, topd)
     hsb = bftopd == topd ? hsc : _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, bftopd)
-    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc)
-    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb)
+    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc, logs = log_ft3)
+    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb, logs = log_bf)
     if ht2td !== nothing
         lc = hsc - stump; lc < 0f0 && (lc = 0f0); ht2td[1] = lc + stump
         lb = hsb - stump; lb < 0f0 && (lb = 0f0); ht2td[2] = lb + stump
@@ -417,6 +422,7 @@ function compute_volumes_wc!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0 || sp < 1 || sp > 39
@@ -437,18 +443,21 @@ function compute_volumes_wc!(s::StandState)
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         hv = tkill ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
+        lbf, lft = econ_log_bufs(ecl)
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, ht2td = htb)
+            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, ht2td = htb,
+                                               log_bf = lbf, log_ft3 = lft)
         elseif mdl == "FW2"
             v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = bftopd, stump = stmp, iregn = 6, board_cor = 'N',
-                           merch_opt = 23, sf_hs = true, ht2td = htb)
+                           merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)
             tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN B00BEHW/B01BEHW202) → NVEL BLMVOL
-            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb)
+            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
+                                           log_bf = lbf, log_ft3 = lft)
         elseif mdl == "CUR"                           # A16CURW351 (603 RA) → PROFILE + R10TAP red alder
             tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfmind = bfmind, ht2td = htb)
         else                                          # 616BEHW
-            tcf, mcf, bf = wc_behre_vol(sp, ifor, d, hv, bark; topd = topd, ht2td = htb)
+            tcf, mcf, bf = wc_behre_vol(sp, ifor, d, hv, bark; topd = topd, ht2td = htb, lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = HT1PRD (HT2PRD = 0 in R6)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD
@@ -466,6 +475,7 @@ function compute_volumes_wc!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = bf
+        econ_log_store!(ecl, i, bf, mcf, lbf, lft)   # vols.f:348 (MCFV>0) / :433 (BFV>0) ECVOL
     end
     return s
 end
