@@ -136,6 +136,7 @@ Base.@kwdef mutable struct EvExtra
     pvol::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[]   # PTOCFV/PMRCFV/PMRBFV/PSCFV per record (grincr.f:384-388), SPMCDBH dead
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
+    parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
 end

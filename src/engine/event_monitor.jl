@@ -2015,7 +2015,7 @@ function evmon!(s::StandState)
     fvscyc = Int(s.control.cycle) + 1
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs)) && return      # LEVUSE (no IF, no COMPUTE)
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && return   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     s.control.ev_phase = Int32(1)
@@ -2027,6 +2027,7 @@ function evmon!(s::StandState)
     end
     _ev_run!(s, fvscyc, yr)
     s.variant isa Ontario && (s.control.evmon_err_cycle = Int32(fvscyc))
+    ev_opeval!(s, :cut)                                 # CUTS's OPGET (grincr.f:302) follows this phase
     return
 end
 
@@ -2049,6 +2050,46 @@ function evmon2!(s::StandState, rem)
     push!(s.control.years_cut, Int32(yr))
     _ev_load_g2!(s, rem)
     _ev_run!(s, fvscyc, yr)
+    ev_opeval!(s, :mult)                                # DGDRIV/HTGF/REGENT/MORTS's MULTS OPGETs follow this phase
+    return
+end
+
+"""
+    ev_opeval!(s, kind)
+
+OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities of this cycle whose consumer runs next (`kind` :cut —
+CUTS, after EVMON phase 1; :mult — MULTS, after phase 2): ALGEVL over the current event-monitor registers; every
+argument defined ⇒ PRMS(1..NP) = their values and the activity is stored as its keyword would have stored those PRMS;
+otherwise (an undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). Missing PRMS beyond
+NP read 0.
+"""
+function ev_opeval!(s::StandState, kind::Symbol)
+    pa = s.control.ev_x.parms_acts
+    isempty(pa) && return
+    ctx = EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s)
+    k = 0
+    while k < length(pa)
+        k += 1
+        a = pa[k]
+        sp = _PARMS_KW[a.kw]
+        (sp[1] === kind && act_due(s, a.idt)) || continue
+        deleteat!(pa, k); k -= 1
+        vals = Float32[]; bad = false
+        for arg in a.args
+            v, irc = eval_event_rc(arg, ctx)
+            (irc != 0 || isnan(v)) && (bad = true; break)
+            push!(vals, v)
+        end
+        bad && (errgro!(s, 21); continue)
+        p(i) = i <= length(vals) ? vals[i] : 0f0
+        if kind === :cut
+            push!(s.control.schedule, ScheduledActivity(a.idt, sp[2], ntuple(p, 6), p(7)))
+        elseif sp[2] === :mort
+            push!(s.control.multipliers, GrowthMultiplier(:mort, a.idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
+        else
+            push!(s.control.multipliers, GrowthMultiplier(sp[2], a.idt, unsafe_trunc(Int32, p(1)), p(2)))
+        end
+    end
     return
 end
 
@@ -2155,6 +2196,8 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
         _fire_sync!(fs)
     elseif k === :addtrees
         push!(s.estab.addtrees, AddTreesActivity(yr + x.idt, x.iyr1, x.cmdln, false))
+    elseif k === :parms
+        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = yr + x.idt, args = x.args))
     elseif k === :econ
         ec = s.econ.calc
         push!(ec.events, EconEvent(x.code, Int32(yr + x.date), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))

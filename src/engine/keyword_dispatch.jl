@@ -4020,9 +4020,10 @@ end
 _ev_containers(s::StandState) = (
     s.control.schedule, s.control.multipliers, s.control.htgstp_events, s.control.fixmort_events,
     s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
-    s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref)
+    s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref,
+    s.control.ev_x.parms_acts)
 const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
-                   :mistpinf, :mistpref)
+                   :mistpinf, :mistpref, :parms)
 # Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
@@ -4050,6 +4051,47 @@ function _ev_capture!(f, s::StandState, kw::AbstractString)
         s.econ.calc.if_capture = nothing
     end
     return r
+end
+
+# PARMS on an activity keyword (initre.f `IF (IPRMPT.GT.0)` branches → base/opnewc.f). The keywords whose PARMS form is
+# ported, mapped to how OPGET's PRMS become the jl activity: a CUTS activity (the kw_thin! family, PRMS = the
+# ScheduledActivity params; OPGET in CUTS, between EVMON phases 1 and 2) or a MULTS multiplier (BAIMULT/HTGMULT/REGHMULT/
+# REGDMULT/MORTMULT, PRM(1) species, PRM(2) value; OPGET in DGDRIV/HTGF/REGENT/MORTS, after EVMON phase 2).
+const _PARMS_KW = merge(Dict(k => (:cut, v) for (k, v) in _THIN_ICFLAG),
+    Dict("SPECPREF" => (:cut, Int32(201)), "MINHARV" => (:cut, Int32(200)), "SPLEAVE" => (:cut, Int32(206)),
+         "TCONDMLT" => (:cut, Int32(202)), "LEAVESP" => (:cut, Int32(206)), "SETPTHIN" => (:cut, Int32(248)),
+         "THINPT" => (:cut, Int32(15)),
+         "BAIMULT" => (:mult, :bai), "HTGMULT" => (:mult, :htg), "REGHMULT" => (:mult, :regh),
+         "REGDMULT" => (:mult, :regd), "MORTMULT" => (:mult, :mort)))
+# The other vbase/initre.f OPNEWC keywords: their activity stores carry transformed parameters (not raw PRMS) or their
+# consumer runs before EVMON (SETSITE: grincr.f:92) — not ported.
+const _PARMS_UNPORTED = ("FIXCW", "HTGSTOP", "TOPKILL", "FIXMORT", "RESETAGE", "CRNMULT", "YARDLOSS", "PRUNE", "FIXDG",
+                         "FIXHTG", "SETSITE", "CCADJ", "PRMFROST", "THINQFA")
+
+"""
+    kw_parms!(s, rec, kr, kw)
+
+OPNEWC (base/opnewc.f): an activity keyword whose fields from IPRMPT on carry `PARMS(expr, …)`. IPRMPT ≠ 2 ⇒ KEYDMP +
+FVS25, ignored. The expression text is fields IPRMPT..7 (10 columns each), continued over following records while a `&`
+is present (opnewc.f:35-57), compiled by ALGCMP (failure ⇒ FVS12); the activity is scheduled at IDT (field 1, default 1)
+with its parameters still to be computed (IACT(I,2) = −KODE): OPEVAL evaluates them when the activity is fetched.
+"""
+function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::AbstractString)
+    idt = rec.present[1] ? unsafe_trunc(Int32, Float32(rec.values[1])) : Int32(1)
+    rec.parms_field != 2 && (errgro!(s, 25); return)
+    txt = uppercase(join(rec.fields[rec.parms_field:min(7, length(rec.fields))]))
+    while (a = findfirst('&', txt)) !== nothing           # opnewc.f:35-57: '&' ⇒ the next record replaces it onward
+        eof(kr.io) && (errgro!(s, 2); return)
+        txt = txt[1:prevind(txt, a)] * uppercase(rstrip(read_raw_line!(kr)))
+    end
+    ast = try
+        _ev_resolve_consts(s, parse_event_condition(String(strip(txt))))
+    catch
+        nothing
+    end
+    (ast isa EvCall && ast.name === :PARMS) || (errgro!(s, 12); return)
+    push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args))
+    return
 end
 
 # Mutable INITRE flags the keyword handlers set (FVS MORDAT / LNOTRE).
@@ -4308,8 +4350,10 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
         _metric_variant(s.variant) && _on_metric_decode!(rec)
         ev = s.control.ev_open
-        r = ev === nothing ? _kw_dispatch!(s, rec, kr, base_path, kw, fl) :
-            _ev_capture!(() -> _kw_dispatch!(s, rec, kr, base_path, kw, fl), s, kw)
+        (rec.status == KW_PARMS && kw in _PARMS_UNPORTED) && error("PARMS form of activity keyword $kw not yet ported")
+        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (kw_parms!(s, rec, kr, kw); :ok) :
+                                                                     () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
+        r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
         r === :process && return finish(:process)   # finish: initre.f:257 EVEND(…,IPRMPT=-1) closes an IF left open
     end
 end
