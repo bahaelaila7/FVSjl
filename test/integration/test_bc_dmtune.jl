@@ -42,7 +42,7 @@ for l in eachline(joinpath(_BD_DIR, "tables.sha256"))
 end
 const _BD_CASES = sort(unique(first.(collect(keys(_BD_GOLD)))))
 
-@test length(_BD_CASES) == 33
+@test length(_BD_CASES) == 34
 @testset "BC NEWSPRED + DM tuning vs live: $c" for c in _BD_CASES
     d = mktempdir()
     cp(joinpath(@__DIR__, "..", "fixtures", "tiered", "bc", "stands.db"), joinpath(d, "stands.db"))

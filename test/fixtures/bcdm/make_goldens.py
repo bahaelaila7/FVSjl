@@ -74,6 +74,9 @@ CASES = {
     # SIMFIRE with FFE mortality off (field 5 = 0): no FIRKIL, so the fire-cycle WK2 is exposed. Live == ns ⇒ no DM
     # mortality is added on the fire cycle (mistoe.f:548 MISMRT IF(DMFLAG), DMFLAG .FALSE. under NEWSI).
     'firenm': (S, '', 'up', 'FMIN\n' + kw('SIMFIRE', 2038, 5, 4, 21, 0, 100, 1) + 'END\n'),
+    # A fire in a TRIPLING cycle (cycle 2) burning 5% of the stand: the fire seam runs MISTOE before the burn and the
+    # FIRKIL stays below the PL MISMRT rate, so a DM kill added there would show (live adds none: DMFLAG .FALSE.).
+    'fire28p5': (S, '', 'up', 'FMIN\n' + kw('SIMFIRE', 2028, '', '', '', '', 5) + 'END\n'),
 }
 
 def key_text(stand, cards, extra=''):
