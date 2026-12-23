@@ -158,6 +158,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # California mixed-conifer test (fortyp.f:1121-1131). jl never read them (both stayed 0).
     _fia_present(d, "STATE")  && (p.state  = Int32(_fia_int(d, "STATE", 0)))
     _fia_present(d, "COUNTY") && (p.county = Int32(_fia_int(d, "COUNTY", 0)))
+    # dbsstandin.f:269-274/606-609 (every variant): a non-blank ECOREGION ⇒ ECOREG = ADJUSTL(CECOREG)(:4), CECOREG
+    # CHARACTER(10); :471-473/995 a non-null STDORGCD ⇒ ISTDORG as read. Both are read only by FIAVBC's NVB_REGION_CHECK /
+    # NVBEQDEF (sitset.f), the NSVB division and the plantation 'P' equations.
+    let ce = _fia_coltext(d, "ECOREGION", 10)
+        isempty(strip(ce)) || (p.ecoregion = rpad(lstrip(ce), 4)[1:4])
+    end
+    _fia_present(d, "STDORGCD") && (p.stand_origin = Int32(_fia_int(d, "STDORGCD", 0)))
     # ECOREGION (ecological unit / EUT, e.g. "223Db") → eco_unit. FVS reads it from STANDINIT and adds a
     # per-species ecological-unit DG term (dgf.f EUT categorical coefficients dg_phys_*), plus it drives the
     # montane site/height/estab branches (eco_unit[1]=='M'). Without it the whole EUT DG term is dropped for

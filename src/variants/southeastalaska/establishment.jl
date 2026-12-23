@@ -1104,6 +1104,7 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.mort_code[n] = Int32(imc)
     t.cuft_vol[n] = 0f0; t.merch_cuft_vol[n] = 0f0; t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
     t.cull[n] = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+    zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.trunc[n] = Int32(0); t.defect[n] = Int32(0); t.special[n] = Int32(0); t.norm_ht[n] = Int32(0)
     if clear_ht2td                                       # ak/estab.f:2028-2029 (block :2004 only)
         t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0

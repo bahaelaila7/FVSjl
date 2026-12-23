@@ -16,6 +16,9 @@
 
 # NVBEQDEF / NATCRS / ie/vols.f woodland species (FIA codes).
 const _FIAVBC_WOODLAND = (62, 63, 65, 66, 69, 106, 133, 134, 143, 321, 322, 475, 803, 810, 814, 843)
+const _FIAVBC_WOODLAND_EQ = ("R03CHO0065", "R03CHO0066", "R03CHO0065", "R03CHO0066", "R03CHO0065", "R03CHO0106",
+                             "400DVEW133", "R03CHO0106", "R03CHO0106", "200DVEW475", "200DVEW814", "200DVEW475",
+                             "300DVEW800", "300DVEW800", "200DVEW814", "300DVEW800")
 
 # READ(FIAJSP(ISPC),'(I4)') / '(I3)': the species' FIA code as FVS reads it (blank/alpha ⇒ 0).
 @inline _fiavbc_fia(s::StandState, sp::Integer; w::Int = 4) = begin
@@ -135,9 +138,18 @@ the FIA code (≥ 3 digits), with 'P' appended for SPCD 111/131 on division 0000
 species gets its DVE/CHO equation (FVS44 when ISTATE = 0).
 """
 function nvbeqdef(s::StandState, spcd::Int)
-    if spcd in _FIAVBC_WOODLAND
-        s.plot.state == 0 && errgro!(s, 44)
-        return "WOODLAND"                               # DVE/CHO equation: refused at volume time (fiavbc_volumes!)
+    if spcd in _FIAVBC_WOODLAND                         # nvbeqdef.f:38-52 (WoodlandSpp / WoodlandEqs DATA)
+        st = Int(s.plot.state)
+        st == 0 && errgro!(s, 44)
+        eq = _FIAVBC_WOODLAND_EQ[findfirst(==(spcd), _FIAVBC_WOODLAND)]
+        if st == 6 || st == 41 || st == 53
+            (spcd == 62 || spcd == 65) && (eq = "400DVEW065")
+            spcd == 66 && (eq = "200DVEW066")
+            spcd == 322 && (eq = "200DVEW475")
+        elseif st == 4 || st == 35
+            (spcd == 332 || spcd == 814) && (eq = "300DVEW800")
+        end
+        return eq
     end
     div = lstrip(rpad(s.plot.ecoregion, 4)[1:4])
     length(rstrip(div)) < 4 && (div = "0" * rstrip(div))
@@ -159,6 +171,10 @@ function fiavbc_sitset!(s::StandState)
     c = s.control; f = c.fvb
     (c.fia_nvb && !f.sitset_done) || return s
     f.sitset_done = true
+    # fire/base/fmsvol.f:70-123: under LFIANVB every FFE snag / cut-snag / live-stem volume is NATCRS's NSVB call with the
+    # live-dead flag (LVD 'D' for snags) — FVSjl's per-variant FMSVOL emulations do not carry that path.
+    (s.fire !== nothing && s.fire.active) &&
+        error("FIAVBC with the Fire and Fuels Extension (fmsvol.f NSVB snag/stem volumes under LFIANVB) is not ported in FVSjl")
     nvb_region_check!(s)
     nsp = nspecies(s.variant)
     f.nvbeq = fill("", length(c.sp_methc))
@@ -301,10 +317,36 @@ function fiavbc_volumes!(s::StandState)
     if s.variant isa Southern && !(s.plot.forest_idx == 14 || s.plot.forest_idx == 15)
         return _fiavbc_sn!(s)
     end
-    (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Southern) &&
-        error("FIAVBC for the region-9 Clark builds (NE/CS/LS, SN IFOR 14/15) is not ported in FVSjl")
-    _compute_volumes_kernel!(s)                     # board feet (+ BFTOPK) and HT2TD(·,1) from the variant's BF call
+    if s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Southern
+        # Region-9 Clark builds (NE/CS/LS, SN on IFOR 14/15): compute_volumes_ne! already makes the separate board call
+        # (BFPFLG = 0, forced under FIAVBC) on the board standards, so it runs on the stand's own standards.
+        _fiavbc_kernel_bf!(s; board_specs = false)
+        return _fiavbc_override!(s; east = true)
+    end
+    _fiavbc_kernel_bf!(s)                           # board feet (+ BFTOPK) and HT2TD(·,1) from the variant's BF call
     return _fiavbc_override!(s; east = false)
+end
+
+# fvsvol.f:356-510, the NATCRS BF section under LFIANVB (BFPFLG = 0): VOLINITNVB with VEQNNB, MTOPP = BFTOPD,
+# STUMP = BFSTMP, PROD '01', SPFLG 0 — the board call never sees the NVB cubic call. The variant kernels evaluate their
+# board feet from the cubic standards where those equal the board ones (the default specs: TOPD = BFTOPD, STMP = BFSTMP),
+# so the kernel runs on the BOARD standards here (FIAVBC's own cubic specs differ: TOPD 4, …); its cubic outputs are
+# then replaced by NVBC's. The kernel's defect step is suppressed (no DEFECT digits / board curves) — vols.f's LFIANVB
+# defect block (`_fiavbc_defect!`) applies the board defect once, to the raw BBFV.
+function _fiavbc_kernel_bf!(s::StandState; board_specs::Bool = true)
+    c = s.control; t = s.trees; m = t.n + t.ndead
+    topd = copy(c.sp_top_diam); stmp = copy(c.sp_stump_ht)
+    bdef = copy(c.sp_bf_defect); bf0 = copy(c.sp_bf_form0); bf1 = copy(c.sp_bf_form1); dsv = t.defect[1:m]
+    try
+        board_specs && (c.sp_top_diam .= c.sp_bf_topd; c.sp_stump_ht .= c.sp_bf_stump)
+        fill!(c.sp_bf_defect, 0f0); fill!(c.sp_bf_form0, 0f0); fill!(c.sp_bf_form1, 1f0)
+        t.defect[1:m] .= 0
+        _compute_volumes_kernel!(s)
+    finally
+        c.sp_top_diam .= topd; c.sp_stump_ht .= stmp
+        c.sp_bf_defect .= bdef; c.sp_bf_form0 .= bf0; c.sp_bf_form1 .= bf1; t.defect[1:m] .= dsv
+    end
+    return s
 end
 
 # The common per-tree tail for the kernel builds: NVBC cubic + merch height + biomass, then the vols.f defect block.
@@ -314,7 +356,7 @@ function _fiavbc_override!(s::StandState; east::Bool)
     bio = zeros(Float32, 15)
     lbv = any(!iszero, c.sp_bf_defect) || any(!iszero, c.sp_bf_form0) || any(!=(1f0), c.sp_bf_form1)
     @inbounds for i in 1:(t.n + t.ndead)
-        i <= t.n && !(t.tpa[i] > 0f0) && continue              # vols.f:132 IF(P.LE.0.0) GO TO 200
+        !(t.tpa[i] > 0f0) && continue                         # vols.f:132 IF(P.LE.0.0) GO TO 200 (IREC2 dead too)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         live = (i > t.n || t.mort_code[i] >= 6) ? 'D' : 'L'
         tkill = h >= 4.5f0 && t.trunc[i] > 0
@@ -375,7 +417,7 @@ function _fiavbc_sn!(s::StandState)
     vbbuf = Vector{Float32}(undef, 15); logbuf = Vector{Float32}(undef, 40)
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
-        i <= t.n && !(t.tpa[i] > 0f0) && continue
+        !(t.tpa[i] > 0f0) && continue
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         live = (i > t.n || t.mort_code[i] >= 6) ? 'D' : 'L'
         tkill = h >= 4.5f0 && t.trunc[i] > 0
@@ -626,4 +668,16 @@ function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, stand
         SQLite.close(db)
     end
     return dbpath
+end
+
+# estab.f:1216-1224 (and :1304-1312, :1395-1403; esuckr.f, ak/estab.f): a new record's NSVB biomass/carbon arrays are
+# zeroed. VOLS ran before ESTAB, so a record established this cycle reports 0 until the next cycle's VOLS — and a reused
+# slot (e.g. a cycle-0 dead record's) must not carry its prior occupant's values.
+@inline function zero_fiavbc_bio!(t, n::Integer)
+    @inbounds begin
+        t.abvgrd_bio[n] = 0f0; t.abvgrd_carb[n] = 0f0; t.merch_bio[n] = 0f0; t.merch_carb[n] = 0f0
+        t.cubsaw_bio[n] = 0f0; t.cubsaw_carb[n] = 0f0; t.foliage_bio[n] = 0f0; t.foliage_carb[n] = 0f0
+        t.carbon_frac[n] = 0f0
+    end
+    return
 end
