@@ -170,6 +170,13 @@ function compute_volumes!(s::StandState, ::BritishColumbia)
     # bc/vols.f IPASS=2 (ILOW=IREC2..MAXTRE) volumes the cycle-0 input dead records too (their FVS_TreeList TCuM/MCuM);
     # jl files them after the live records (MEASURED FVSbc_dbfix YSM029-250 2018 dead TCuM 0.0055 live / 0 jl).
     @inbounds for i in 1:(t.n + t.ndead)
+        # bc/vols.f:49 `IF(P.LE.0.0) GO TO 200`: a record emptied this cycle is not re-volumed, so WK1 — FVS_TreeList_Metric
+        # MCuM = WK1·FT3toM3 (metric/dbsqlite/dbstrls.f) — keeps the DG that dgdriv.f DO 5 loaded at the top of the
+        # cycle (TRIPLE copies it to the copies); CFV goes to 0 through the PROB round trip. vol_bark > 0 ⇔ not LSTART.
+        if i <= t.n && t.tpa[i] <= 0f0 && t.vol_bark[i] > 0f0
+            t.merch_cuft_vol[i] = t.dg_prev[i]
+            continue
+        end
         d = t.dbh[i]; h = t.height[i]
         if d <= 0f0 || h <= 0f0
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0

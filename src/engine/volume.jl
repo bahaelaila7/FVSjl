@@ -1056,9 +1056,10 @@ function compute_volumes!(s::StandState)
     idx = Int[i for i in 1:t.n if !(t.tpa[i] > 0f0)]
     keep = [(t.cuft_vol[i], t.merch_cuft_vol[i], t.saw_cuft_vol[i], t.bdft_vol[i], t.defect[i]) for i in idx]
     _compute_volumes_all!(s)
-    # ON: merch_cuft_vol is VOLS's WK1, which compute_volumes_on! already set to the stale DGDRIV DG for an emptied record
-    # (ontario/volume.jl, vols.f:125) — keep the kernel's value, not the pre-VOLS volume.
-    wk1 = s.variant isa Ontario
+    # ON/BC: merch_cuft_vol is VOLS's WK1, which the variant kernel already set to the stale DGDRIV DG for an emptied
+    # record (ontario/volume.jl, canada/on vols.f:125; britishcolumbia/volume.jl, canada/bc vols.f:49) — keep the
+    # kernel's value, not the pre-VOLS volume.
+    wk1 = s.variant isa Ontario || s.variant isa BritishColumbia
     @inbounds for (k, i) in enumerate(idx)
         cf, mcf, scf, bf, df = keep[k]
         t.defect[i] = df                                   # nor is its DEFECT repacked (vols.f:461 is past the skip)
