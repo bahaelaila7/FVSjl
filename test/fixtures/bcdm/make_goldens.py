@@ -24,9 +24,11 @@ def kw(n, *f):
     return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
 def raw(*f):                        # a FORMAT(nF10.0)/(nI10) supplemental record (no keyword columns)
     return ''.join(str(x).rjust(10) for x in f) + '\n'
+def lraw(*f):                       # the same, left-justified: column 1 is not blank, so a record the reader failed to
+    return ''.join(str(x).ljust(10) for x in f) + '\n'   # consume would surface as an invalid keyword (FVS01)
 N = kw('NEWSPRED')
 S = 'YSM029-265'
-# case -> (stand, cards inside the MISTOE block after NEWSPRED, oracle)
+# case -> (stand, cards inside the MISTOE block after NEWSPRED, oracle[, keywords after the MISTOE block])
 CASES = {
     'ns': (S, '', 'up'),                                     # base NEWSPRED
     'ns_246': ('YSM029-246', '', 'up'),                      # two infected species
@@ -58,14 +60,21 @@ CASES = {
     'autoyr': (S, kw('DMAUTO', 2038, -1.0), 'up'),           #   calendar year, blank beta kept
     'opqmlt': (S, kw('DMOPQMLT', 1.0), 'up'),                # opt 27
     'flower': (S, kw('DMFLOWER', 0, 1), 'up'),               # opt 28
-    'bci': (S, kw('DMBCI', 1, 'PL') + raw(50, 50, 50, 50) + raw(50, 50, 50, 50) + raw(5, 5, 5, 5), 'fix'),   # opt 29
+    'bci': (S, kw('DMBCI', 1, 'PL') + lraw('50.', '50.', '50.', '50.') + lraw('50.', '50.', '50.', '50.') +
+            lraw('5.', '5.', '5.', '5.'), 'fix'),                                                          # opt 29
+    # base-model seams: a whole-record thin (TREDEL moves zero the moved records' DM pools, TREMOV MISGET/MISPUT; DMSHAP's
+    # stand TPA = MAX(TPROB, OLDTPA) with OLDTPA the pre-thin TPROB), a BA thin, and a SIMFIRE cycle (the fire-cycle
+    # MISMRT runs only IF(DMFLAG), which NEWSI leaves .FALSE. without MISTPINF)
+    'thin': (S, '', 'up', kw('THINDBH', 2, 0.0, 12.0, 1.0, 0, 0.0)),
+    'thinba': (S, '', 'up', kw('THINBBA', 2, 10.0, 1.0)),
+    'fire': (S, '', 'up', 'FMIN\n' + kw('SIMFIRE', 2038) + 'END\n'),
 }
 
-def key_text(stand, cards):
+def key_text(stand, cards, extra=''):
     return (f'STDIDENT\n{stand}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
             "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\nNUMCYCLE         5.0\n"
-            f'MISTOE\n{N}{cards}' + 'END\n' +
+            f'MISTOE\n{N}{cards}' + 'END\n' + extra +
             'DATABASE\nSUMMARY\nMISRPTS\nTREELIDB\nEND\n' + kw('TREELIST', 0) + 'ECHOSUM\nPROCESS\nSTOP\n')
 
 def field(v):
@@ -83,8 +92,8 @@ def table_hash(c, table, order):
 
 if __name__ == '__main__':
     lines = []
-    for case, (stand, cards, ora) in sorted(CASES.items()):
-        txt = key_text(stand, cards)
+    for case, (stand, cards, ora, *extra) in sorted(CASES.items()):
+        txt = key_text(stand, cards, *extra)
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(os.path.join(here, '..', 'tiered', 'bc', 'stands.db'), os.path.join(td, 'stands.db'))

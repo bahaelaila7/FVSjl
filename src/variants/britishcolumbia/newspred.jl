@@ -1330,6 +1330,19 @@ function _dm_species1(s::StandState, rec)
 end
 _dm_setsp!(v::AbstractVector, isp::Int, x) = (isp > 0 ? (v[isp] = x) : fill!(v, x); v)
 
+# metric/newmist/misin.f options 13-30 (NISI tuning). Every card is live-validated by test/integration/test_bc_dmtune.jl
+# except these, which have no observable effect in the linked BC source (MEASURED vs FVSbc_up, YSM029-265: .sum and the DM
+# tables equal the plain NEWSPRED run):
+#  - DMTABLE (opt 25) sets LDETAIL, which no routine in FVSbc_sourceList reads.
+#  - DMBCA (opt 30) files activity 2004 — MISTHMOD's code, read by mistoe/mishgf.f — while the BC agents are applied by
+#    DMCYCL's activity 2010 (dmcycl.f:167), which no keyword schedules. MISHGF would take the card as "species = agent
+#    number (1..5), HGPDMR = PRM(2..7)" with PRM(4..7) never set by the 3-parameter OPNEW: undefined, and only reachable on
+#    infected PW/LW/FD/BG/HW (BC species 1..5). FVSjl schedules nothing (DMBCA's fields are only range-checked live).
+#  - DMBCI (opt 29) loads the agent tables; they act only through activity 2010, so the run is unchanged once the stock
+#    echo crash is fixed (docs/FVS_SOURCE_BUGS.md). The three supplemental records ARE consumed (case bci).
+#  - DMSED 0 asks GETSED for a clock seed — not reproducible; FVSjl keeps the current stream.
+#  - DMCAP far below the pool magnitude (DMCAP 1 on YSM029-265) drives the pools out of REAL*4 range: stock traps at
+#    dmcycl.f:510, the guarded FVSbc_dmfix at dmadlv.f:283 (IFld 1.5E38 + Loss 1.07E38); no finite reference exists.
 function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
     ms = _dm_state!(s)
     if kw == "DMCRTHRD"
