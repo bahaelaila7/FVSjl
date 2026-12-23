@@ -134,7 +134,7 @@ function compute_volumes_oc!(s::StandState)
                 htb = zeros(Float32, 2)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
                 if se[1] == '5'                         # R5_EQN WO2W/DVE (NVEL R5 kernels, as compute_volumes_ca!)
-                    tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb)
+                    tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb, log_bf = lbf, log_ft3 = lft)
                 elseif mdl == "FW2" && 500 <= kodfor < 600   # R5 GF I15FW2W017: mrules.f REGN 5 — COR='Y', OPT=22
                     v = cr_fw2_vol(eq, d, htap; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp],
                                    stump = 1f0, iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = htb,

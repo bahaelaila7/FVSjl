@@ -106,7 +106,7 @@ function compute_volumes_so!(s::StandState)
         local tcf::Float32, mcf::Float32, bf::Float32
         lbf, lft = econ_log_bufs(ecl)
         if !(ifor <= 3 || ifor == 10)                    # Region 5 (R5_EQN table)
-            tcf, mcf, bf = nvel_r5_vol(SO_R5_VOLEQ[sp], d, hv, bark, topd, topd; ht2td = htb)
+            tcf, mcf, bf = nvel_r5_vol(SO_R5_VOLEQ[sp], d, hv, bark, topd, topd; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         elseif mdl == "FW2"                              # all I-prefix INGY (cr_fw2_vol)
             v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = topd, stump = 1f0,
                            iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,

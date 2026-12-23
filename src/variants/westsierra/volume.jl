@@ -43,6 +43,7 @@ function compute_volumes_ws!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS stores the WO2W MERLEN HT1PRD (profile.f:342): the cubic
     # call's (TOPD [×BARK until FVS abe179c7]) if D ≥ DBHMIN, the board call's (BFTOPD [×BARK until FVS abe179c7]) if D ≥ BFMIND. R5HARV (DVE) sets none.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0 || sp < 1 || sp > 43
@@ -50,6 +51,7 @@ function compute_volumes_ws!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         eq = WS_VOL_EQ[sp]; mdl = eq[4:6]
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
         # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
@@ -64,10 +66,10 @@ function compute_volumes_ws!(s::StandState)
             tcf = _nint(_fw2_tcubic(dibat, hv) * 10.0f0) * 1f-1                      # VOL(1), profile.f:293 NINT(TCVOL*10.0)*1E-1
             mcf = d >= WS_VOL_DBHMIN ?
                 nc_wo2w_merch(dibat, hv; mtopp = WS_VOL_TOPD,
-                              stump = 1f0, minlen = 2f0, merchl = 8f0) : 0f0          # VOL(4), top=TOPD·bark
+                              stump = 1f0, minlen = 2f0, merchl = 8f0, logs = lft) : 0f0          # VOL(4), top=TOPD·bark
             bf = d >= WS_VOL_BFMIND ?
                 _fw2_board(dibat, hv, WS_VOL_BFTOPD, 1f0, 2f0, 8f0;
-                           hs_solver = top -> nc_merlen(dibat, top, hv, 1f0) + 1f0) : 0f0   # VOL(2), BFTOPD·bark
+                           hs_solver = top -> nc_merlen(dibat, top, hv, 1f0) + 1f0, logs = lbf) : 0f0   # VOL(2), BFTOPD·bark
             d >= WS_VOL_DBHMIN && (t.merch_top_cf[i] = nc_merlen(dibat, WS_VOL_TOPD, hv, 1f0) + 1f0)
             d >= WS_VOL_BFMIND && (t.merch_top_bf[i] = nc_merlen(dibat, WS_VOL_BFTOPD, hv, 1f0) + 1f0)
         else                                              # DVE — California hardwood D²H (r5harv.f)
@@ -88,6 +90,7 @@ function compute_volumes_ws!(s::StandState)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = max(bf, 0f0)
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end

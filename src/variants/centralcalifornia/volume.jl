@@ -118,7 +118,7 @@ function compute_volumes_ca!(s::StandState)
         local tcf::Float32, mcf::Float32, bf::Float32
         lbf, lft = econ_log_bufs(ecl)
         if se[1] == '5'                                 # Region 5 (ca/sitset.f VOLEQDEF IREGN=5; IFOR 1-5, 11)
-            tcf, mcf, bf = nvel_r5_vol(eq, d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb)
+            tcf, mcf, bf = nvel_r5_vol(eq, d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         elseif se[1] == 'B'                             # BLM 710/711/712 → NVEL BLMVOL, ca/formcl.f BLM form class
             tcf, mcf, bf = _blm_natcrs(eq, ca_formcl(sp, ifor, d), d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
                                        c.sp_bf_dbhmin[sp]; ht2td = htb, log_bf = lbf, log_ft3 = lft)
