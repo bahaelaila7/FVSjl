@@ -1626,7 +1626,7 @@ function ie_user_tally!(s::StandState, icyc::Integer, kdt::Integer)
         return (false, 0, true)
     end
     est.ntally = ut.lone ? Int32(0) : Int32(1)
-    stockable = Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0          # IPINFO < 4
+    stockable = !estab_ipinfo4(s)                                              # IPINFO < 4
     esnutr_close_tallies!(s, icyc, stockable ? ut.chosen : 0, kdt)
     return (true, ut.ntally, false)
 end

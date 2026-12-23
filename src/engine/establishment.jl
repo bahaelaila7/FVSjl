@@ -305,20 +305,25 @@ point index NNID whose BAAA/OVER/PSLO/PASP/BAAINV the plot group NN reads (estab
 are booked (ITRE=NNID, estab.f:1208/1296/1409). The tree-data points whose esplt1.f site-prep code IPPREP is ≥0, in
 point order — a point whose FIRST record carries IMC1=8 is nonstockable (esplt1.f:59-62, IPPREP=−1) and is dropped —
 then IPTINV−NONSTK−N padded points (N = tree-data points) with IPTIDS(NPTIDS)=NPTIDS (:184-193); none left ⇒ one point
-(IPINFO=4, :198-202/:254-257). Without a nonstockable point this is jl's identity 1:max(1, IPTINV−NONSTK).
+(IPINFO=4, :198-202/:254-257). So NPTIDS = IPTINV−NONSTK only when the tree data has no more stockable points than that:
+a stand whose DESIGN counts a nonstockable point that no record marks (IMC1 8) keeps all N tree-data points.
 """
-function estab_iptids(s::StandState)::Vector{Int}
+estab_iptids(s::StandState)::Vector{Int} = _estab_esplt2(s)[1]
+
+"IPINFO = 4 (esplt2.f:198-202): no stockable tree-data point and no padded one — ESNUTR skips the tally (GOTO 300)."
+estab_ipinfo4(s::StandState)::Bool = _estab_esplt2(s)[2]
+
+function _estab_esplt2(s::StandState)
     p = s.plot
-    nptids0 = max(1, Int(p.points_inv) - Int(p.nonstockable))
     ns = p.point_nonstk
-    any(ns) || return collect(1:nptids0)
     n = length(ns)
     ids = Int[k for k in 1:n if !ns[k]]
     for _ in 1:(Int(p.points_inv) - Int(p.nonstockable) - n)
         push!(ids, length(ids) + 1)
     end
-    isempty(ids) && push!(ids, 1)
-    return ids
+    none = isempty(ids)
+    none && push!(ids, 1)
+    return ids, none
 end
 
 """
@@ -660,9 +665,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
               ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, yr, yr + per)) ||
                (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc))]
 
-    # NPTIDS = IPTINV − NONSTK (esplt2.f:74): the STOCKABLE inventory points, not the raw
-    # plot count. Driving DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
-    nptids = max(1, Int(s.plot.points_inv) - Int(s.plot.nonstockable))
+    # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
+    # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
+    nptids = length(estab_iptids(s))
     # estab.f:199-207: IDUP = smallest I with NPTIDS·I ≥ MINREP = CEIL(MINREP/NPTIDS) (not floor); the
     # MAXPLT cap doesn't bind for the divergent 1<NPTIDS<MINREP cases. NPTIDS=1 ⇒ ceil=floor=50 (BARE stand).
     idup   = max(1, cld(Int(s.estab.minrep), nptids))   # MINPLOTS keyword (esin.f MINREP; default 50)
@@ -1925,7 +1930,7 @@ function esnutr_tally_ntodo(s::StandState)::Int
     kdt = Int(cycle_year_at(s.control, icyc)) - 1                 # KDT = IY(ICYC+1)−1
     ut = esnutr_user_tally(s, icyc, kdt)
     (ut.chosen > 0 && !ut.stale) || return 0
-    Int(s.plot.points_inv) - Int(s.plot.nonstockable) <= 0 && return 0   # IPINFO ≥ 4 ⇒ GOTO 300
+    estab_ipinfo4(s) && return 0                                    # IPINFO ≥ 4 ⇒ GOTO 300
     return ut.ntodo
 end
 

@@ -34,12 +34,15 @@ CASES.update({
     # SN species 73-90 (sn/blkdat.f:67-76; jl had 0) and every LS species (ls/blkdat.f:80-87; jl had 0.5)
     'sn_xmin': ('sn', kw('PLANT', 2, 'OH', 300) + kw('PLANT', 2, 'WK', 300) + kw('PLANT', 2, 'BK', 300) + kw('HTADJ', 1, 0, -10.0)),
     'ls_xmin': ('ls', kw('PLANT', 2, 'BF', 300) + kw('PLANT', 2, 'NP', 300) + kw('HTADJ', 1, 0, -10.0)),
+    # DESIGN counts a nonstockable point no record marks: esplt2.f:80-100 keeps all 4 tree-data points as establishment
+    # points (NPTIDS 4, not IPTINV-NONSTK = 3) — the DUPNPT/IDUP replication and so every planted record
+    'ut_pts': ('ut', '', kw('DESIGN', '', '', '', 4.0, 1.0)),
 })
 
-def key_text(v, cards):
+def key_text(v, cards, pre=''):
     return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
-            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\nNUMCYCLE         5.0\n"
+            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + pre + "NUMCYCLE         5.0\n"
             'ESTAB\n' + plants(v) + cards + 'END\n' +
             'DATABASE\nSUMMARY\nTREELIDB\nEND\n' + kw('TREELIST', 0) + 'ECHOSUM\nPROCESS\nSTOP\n')
 
@@ -58,8 +61,9 @@ def table_hash(c, table, order):
 
 if __name__ == '__main__':
     lines = []
-    for case, (v, cards) in sorted(CASES.items()):
-        txt = key_text(v, cards)
+    for case, spec in sorted(CASES.items()):
+        v, cards = spec[0], spec[1]
+        txt = key_text(v, cards, *spec[2:])
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))

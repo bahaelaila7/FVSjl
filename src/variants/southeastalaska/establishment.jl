@@ -376,7 +376,7 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     # ak/esnutr.f:398 OPDONE of the executed user tally + :428-436 delete this cycle's other pending tallies (GOTO 300
     # paths: a call, or a stale cancel; GOTO 400 — the next-cycle-tally skip / no ESTAB — deletes nothing). NTODO>0 for
     # the :402 ESCPRS test below is read first.
-    ntodo = (fire && ut.chosen > 0 && Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0) ? ut.ntodo : 0
+    ntodo = (fire && ut.chosen > 0 && !estab_ipinfo4(s)) ? ut.ntodo : 0
     (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
     fire || return 0
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
@@ -445,7 +445,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     zharv = Float32(est.idsdat)
     flokdt = Float32(kdt)
     st.time = flokdt - zharv + 1.0f0
-    nptids = max(1, Int(p.points_inv) - Int(p.nonstockable))
+    nptids = length(estab_iptids(s))                                  # esplt2.f NPTIDS
     flonpt = Float32(nptids)
     elev = p.elevation; elevsq = elev * elev
     itmp = icyc * 10000

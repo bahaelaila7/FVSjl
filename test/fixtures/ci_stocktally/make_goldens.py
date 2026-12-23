@@ -15,6 +15,8 @@ Cases (<case>.key.in with @OUT@ = output DB; tree data per CASES below):
   j117 k402 l412 n117 p117  the same mechanisms on the 95-record S248112 stand (stand95.tre): SIMFIRE + AUTALLY (FMCONS
         427 tally), THINBBA + NATURAL, INGROW + three PLANT species, MECHPREP/BURNPREP + PLANT, the d117 key
   v414  control on stand95.tre: forest 414 THINBTA + AUTALLY + STOCKADJ 1.0
+  x117  j117 with DESIGN 11 points / 1 nonstockable but no record marking one (IMC1 8): esplt2.f:80-100 keeps all 11
+        tree-data points (NPTIDS 11, not IPTINV-NONSTK = 10)
 Writes <case>.sum.save and tables.sha256 (one line per case x table, SHA-256 over the table rows, every column but
 CaseID; REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows
 '\\n'-terminated). test/integration/test_ci_stocktally_live.jl hashes FVSjl the same way. The oracle runs in a
@@ -25,7 +27,7 @@ TABLES = [('FVS_TreeList', 'Year,TreeId,TreeIndex'), ('FVS_Summary', 'Year')]
 CASES = {'d117': 'stand.tre', 'e402': 'stand.tre', 'f412': 'stand.tre', 'g117': 'stand.tre', 'h402': 'stand.tre',
          'i412': 'stand.tre', 'u413': 'stand.tre',
          'j117': 'stand95.tre', 'k402': 'stand95.tre', 'l412': 'stand95.tre', 'n117': 'stand95.tre',
-         'p117': 'stand95.tre', 'v414': 'stand95.tre'}
+         'p117': 'stand95.tre', 'v414': 'stand95.tre', 'x117': 'stand95.tre'}
 
 def field(v):
     if v is None: return 'N'
