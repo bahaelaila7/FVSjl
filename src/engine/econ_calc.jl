@@ -366,7 +366,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if bf > 0f0
         logs = get(c.tree_logs_bf, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_bf, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_BFLOG_U])
             _ec_accum_logs!(c, sp, ECON_BFLOG_U, logs, bf, harv)
         elseif !isempty(c.rev[sp, ECON_BF_U])
@@ -376,7 +375,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if ft3 > 0f0
         logs = get(c.tree_logs_ft3, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_ft3, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_FT3LOG_U])
             _ec_accum_logs!(c, sp, ECON_FT3LOG_U, logs, ft3, harv)
         elseif !isempty(c.rev[sp, ECON_FT3_U])
@@ -484,7 +482,6 @@ function _ec_accum_logs!(c::EconCalc, sp::Int, u::Int, logs, treevol_net::Float3
         k > 0 && (c.rev_volume[sp, u, k] += (v * harv) / defprop)
     end
 end
-_ec_log_iter(logs::AbstractDict) = sort!(collect(logs); by = first)
 # ECHARV walks logs `do while (logBfVol(treeId,logId) > 0.0)` — stop at the first zero-volume log.
 function _ec_log_iter(logs::AbstractVector)
     k = findfirst(x -> !(x[2] > 0f0), logs)

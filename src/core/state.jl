@@ -1775,21 +1775,10 @@ mutable struct EconState
     harvests::Vector{NTuple{3,Float32}}   # accumulated (year, cost, revenue) per harvest
     cycle_cost::Float32                   # this cycle's harvest cost so far (accrued per cut tree)
     cycle_rev::Float32                    # this cycle's harvest revenue so far
-    # log-graded HRVRVN (units 4/5) — FVS_EconHarvestValue report (echarv.f). REPORT-ONLY (does not feed PNV).
-    tree_log_bf::Dict{Int,Dict{Int,Float32}}        # per-tree per-log-DIB-class BF (idib=>bf), refreshed each
-                                                    # compute_volumes! when a unit-4/5 HRVRVN record exists; else empty
-    log_grade_rev::Dict{NTuple{3,Int32},Float32}    # (year, speciesIdx, dibClass_x10) => Σ removed board feet
-                                                    # (×price/1000 at emit time = the FVS_EconHarvestValue rows)
-    tree_log_ft3::Dict{Int,Dict{Int,Float32}}       # unit-5 (FT3_100_LOG) analog of tree_log_bf: per-tree per-log-DIB
-                                                    # gross cubic feet (R9LGCFT Smalian, renormalized to VOL(4)+VOL(7))
-    log_grade_ft3::Dict{NTuple{3,Int32},Float32}    # (year, speciesIdx, dibClass_x10) => Σ removed cubic feet
-                                                    # (×price/100 at emit time = the cubic FVS_EconHarvestValue rows)
     calc::Union{Nothing,EconCalc}                   # faithful ECSTATUS/ECHARV/ECCALC engine (built at ECIN time)
 end
 EconState() = EconState(false, 0.0f0, 0f0, EconCostRev[], EconCostRev[], Int32(-1),
-                        NTuple{3,Float32}[], 0f0, 0f0,
-                        Dict{Int,Dict{Int,Float32}}(), Dict{NTuple{3,Int32},Float32}(),
-                        Dict{Int,Dict{Int,Float32}}(), Dict{NTuple{3,Int32},Float32}(), nothing)
+                        NTuple{3,Float32}[], 0f0, 0f0, nothing)
 
 # ---------------------------------------------------------------------------
 # StandState{V} — the whole simulation state for ONE stand. Parametric on the

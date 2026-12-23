@@ -518,3 +518,23 @@ dgf.o swapped). Zero regression: tiered/ak + southeastalaska keyfiles 96/96 iden
 
 **FVSjl.** Julia's `log(0f0) = -Inf32` reaches the same floor; jl akcur = FVSak_dgffix (FVS_Summary, 1990 + 2000
 FVS_TreeList, 108 records, bit-identical) — test/unit/test_ak_port.jl now checks the 2000 list (akcur_2000.live.csv).
+
+## base/exbm.f `ENTRY BMIN` writes JOPPRT/IRECNT (dummies of ENTRY BMPPIN) ⇒ SIGSEGV on any BMIN keyword (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSbc_up (and every build: all `bin/FVS*_sourceList.txt` link the `base/exbm.f` WWPB stub) dies with
+SIGSEGV at exbm.f:128 ← initre.f `CALL BMIN(LKECHO)` on any keyfile with a `BMIN … END` block while keyword echo is on.
+
+**Root cause.** `JOPPRT` and `IRECNT` are dummy arguments of `ENTRY BMPPIN` only; in `ENTRY BMIN` they are not associated
+(F2018 15.6.2.5), so the echo WRITE dereferences a stale pointer (the FORMAT also has `A8` for the integer IRECNT).
+
+**Fix** — `docs/patches/livecrash_exbm_bmin_echo.patch`: drop the echo WRITE and report like the sibling stubs (exmpb.f
+MPBIN, exdftm.f DFTMIN): `CALL ERRGRO(.TRUE.,11)` and return (LKECHO kept referenced via LDANUW). Upstream report draft:
+/workspace/.postswap/resume/upstream_exbm_bmin.md.
+
+**Private oracle.** `/workspace/.fvsup/tmp/swap1/FVSbc_bmfix` (`build.sh <v> <unit> <patched.f> <out>`: relinks FVS<v>_up's
+objects, sha256-checked, swaps only exbm.o). With BMIN: rc 30, FVS11 + FVS01 per BMIN sub-keyword, run completes. Zero
+regression by construction: the patched lines execute only inside ENTRY BMIN, which every stock run that reaches it crashes.
+
+**FVSjl.** BC already stubs BMIN (ext_stub_keywords ⇒ FVS11 / FVS01s, bit-identical .sum + FVS_Error vs FVSbc_bmfix).
+OPEN QUESTION (user): the western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
+FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while jl runs those extensions in the western variants.

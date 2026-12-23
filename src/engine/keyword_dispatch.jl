@@ -3789,12 +3789,8 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
             # units (field 2): 1=TPA, 2=BF_1000(whole-tree bd ft), 3=FT3_100(whole-tree cu ft), 4=BF_1000_LOG,
             # 5=FT3_100_LOG (ECNCOM.F77:19). The LOG units 4/5 are REPORT-ONLY (echarv.f populates the
             # FVS_EconHarvestValue detail table; they do NOT flow to FVS_EconSummary.Revenue/PNV — confirmed 0
-            # live even with periods after the harvest). Unit 4 (BF_1000_LOG) is now PORTED: the R9LOGS full-stem
-            # log-bucking + DIB-grading (r8clark_vol.jl `_r8_scribner_bf_by_dib` → econ.jl `accrue_log_grade!`)
-            # reproduces FVS_EconHarvestValue bit-exact (econ_strtecon.key HRVRVN 300 4 10.0 ALL + THINSDI 2000:
-            # SM=16bf/$5, HI=9/$3, AB=41/$12, SK=5/$1). Unit 5 (FT3_100_LOG) is now ALSO ported: the per-log
-            # CUBIC bucking R9LGCFT (r8clark_vol.jl `_r8_cuft_by_dib` → econ.jl `accrue_log_grade_cuft!`) fills
-            # the Ft3_Removed/Ft3_Value columns. Both units flow through `econ_harvest_value_rows`.
+            # live even with periods after the harvest). Units 4/5 are priced per log by ECHARV (econ_calc.jl econ_harv!)
+            # from the ECVOL per-record log slots (econ_log_store!, filled by every variant's volume kernels).
             code = length(r.fields) >= 4 ? strip(uppercase(r.fields[4])) : "ALL"
             sp = code == "ALL" || isempty(code) ? Int32(0) :
                  Int32(first(resolve_species(code, s.variant, s.species, s.coef)))

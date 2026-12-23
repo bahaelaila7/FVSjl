@@ -1,0 +1,127 @@
+# ECON per-log (ECVOL/ECHARV) regression cases. variant = FVS build code; oracle = override of FVS<variant>_up.
+# Suffix convention: <var><forest> = forest-specific volume equations, "ra" = harvest that leaves records (stale ECVOL slots).
+
+[ak]
+variant = "ak"
+note = "base AK ECON stand"
+
+[ak1005]
+variant = "ak"
+
+[ak1005ra]
+variant = "ak"
+
+[ak713]
+variant = "ak"
+
+[ak713ra]
+variant = "ak"
+
+[bm]
+variant = "bm"
+
+[ca]
+variant = "ca"
+
+[ca505]
+variant = "ca"
+
+[ci]
+variant = "ci"
+
+[cr]
+variant = "cr"
+
+[cs]
+variant = "cs"
+
+[ec]
+variant = "ec"
+
+[em]
+variant = "em"
+
+[ie]
+variant = "ie"
+
+[kt]
+variant = "kt"
+
+[ls]
+variant = "ls"
+
+[nc]
+variant = "nc"
+
+[ne]
+variant = "ne"
+
+[oc]
+variant = "oc"
+
+[oc610]
+variant = "oc"
+
+[ocorg]
+variant = "oc"
+oracle = "/workspace/.fvsup/tmp/orgvol/fvs20/FVSoc_fvs20"
+note = "ORGANON ORGVOLS (fvs-17/fvs-20 voleqns patches; ORACLE_SOURCE_AUDIT)"
+
+[op]
+variant = "op"
+
+[oporg]
+variant = "op"
+oracle = "/workspace/.fvsup/tmp/orgvol/fvs20/FVSop_fvs20"
+note = "ORGANON ORGVOLS; stock FVSop_up SIGSEGV voleqns.f:844 SCRIB_VOL (fvs-17)"
+
+[pn]
+variant = "pn"
+
+[pn612]
+variant = "pn"
+
+[pn612ra]
+variant = "pn"
+
+[sn]
+variant = "sn"
+note = "SN base (no qualifying revenue species: 0 harvest-value rows)"
+
+[sn06]
+variant = "sn"
+note = "SN R8 Scribner forest 80106, THINSDI/THINBTA/THINBBA/THINDBH, units 4+5 ALL"
+
+[sn08]
+variant = "sn"
+note = "SN R8 International-1/4 forest 80108 (volinit2.f:291)"
+
+[snbf]
+variant = "sn"
+note = "SN BFVOLUME split (BFPFLG=0): board call SPFLG=0 has no topwood logs"
+
+[so]
+variant = "so"
+
+[so505]
+variant = "so"
+
+[tt]
+variant = "tt"
+
+[ut]
+variant = "ut"
+
+[wc]
+variant = "wc"
+
+[wc603]
+variant = "wc"
+
+[wc603ra]
+variant = "wc"
+oracle = "/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix"
+note = "R10HTS RH>1 SIGFPE in stock FVSwc_up (docs/patches/livecrash_nvel_r10hts_rh_cap.patch)"
+
+[ws]
+variant = "ws"

@@ -104,22 +104,6 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
         econ_cut_accum!(s, Int(i), prem)
         s.econ.cycle_cost += harvest_value(s.econ.hrv_cost, sp, t.dbh[i], prem, t.cuft_vol[i], t.bdft_vol[i])
         s.econ.cycle_rev  += harvest_value(s.econ.hrv_rev,  sp, t.dbh[i], prem, t.cuft_vol[i], t.bdft_vol[i])
-        # Log-graded revenue (HRVRVN unit 4): bucket this tree's per-log BF (stashed by compute_volumes!)
-        # into DIB-class records for the FVS_EconHarvestValue report (echarv.f). harvTpa = PREM2/GROSPC.
-        bd = isempty(s.econ.tree_log_bf) ? nothing : get(s.econ.tree_log_bf, Int(i), nothing)
-        if bd !== nothing
-            g = s.plot.gross_space; g <= 0f0 && (g = 1f0)
-            accrue_log_grade!(s.econ, sp, Int32(current_cycle_year(s)), prem / g, t.bdft_vol[i], bd)
-        end
-        # Cubic (HRVRVN unit 5): bucket this tree's per-log cuft (R9LGCFT) by DIB. netTreeFt3 = ECHARV's
-        # `ft3PerTree` = CFVOLI, which for the EASTERN variants (SN/CS/LS/NE, cuts.f:1667-1669) is the
-        # SAWTIMBER cubic SCFV (=saw_cuft_vol, v[4]), NOT the merch MCFV — this sets defProp = treeVol/SCFV
-        # (>1, since treeVol=gross v4+v7). Western variants would use MCFV; gate when they're added.
-        ft = isempty(s.econ.tree_log_ft3) ? nothing : get(s.econ.tree_log_ft3, Int(i), nothing)
-        if ft !== nothing
-            g = s.plot.gross_space; g <= 0f0 && (g = 1f0)
-            accrue_log_grade_cuft!(s.econ, sp, Int32(current_cycle_year(s)), prem / g, t.saw_cuft_vol[i], ft)
-        end
     end
     # FFE harvested-wood-products: bucket this removed tree's merch biomass into the FATE accumulator
     # (FMSCUT) for the FVS_Hrv_Carbon report. Merch biomass = merch cuft × V2T × removed TPA (FFE method).

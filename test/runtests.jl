@@ -307,6 +307,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_snag.jl")                # FFE-F7: snag falldown + decay dynamics (FMSFALL)
     include("unit/test_consumption.jl")         # FFE-F7/F8: fire fuel consumption + carbon release (FMCONS)
     include("unit/test_econ.jl")                # C8: ECON economic-analysis core (eccalc.f)
+    include("integration/test_econ_logs.jl")    # ECON per-log HRVRVN 4/5: ECVOL slots + ECHARV vs oracle, 38 cases / 22 variants (fixtures/econ_logs)
     include("integration/test_longrun.jl")# C4: COMCUP zero-PROB record deletion (long unthinned run)
     include("integration/test_event_monitor.jl")# C4: event monitor (IF/THEN/ENDIF) evaluator + firing
     include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) vs FVSsn_up/FVSie_up: 8 cases, .sum + SHA-256 of FVS_Compute/Summary/Error
