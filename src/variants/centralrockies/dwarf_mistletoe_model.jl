@@ -137,7 +137,7 @@ function cr_dm_mortality_combine!(killed::AbstractVector{Float32}, s::StandState
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
         pr = t.tpa[i]; pr <= 0f0 && continue
-        rate = cr_dm_mortality_rate(Int(t.species[i]), dmr, t.dbh[i], fint)
+        rate = _dm_mortality_rate(s, Int(t.species[i]), dmr, t.dbh[i], fint)
         wki = pr * rate
         killed[i] < wki && (killed[i] = wki)
     end
@@ -156,9 +156,12 @@ function cr_dm_growth_loss!(s::StandState, stash)
     s.variant isa CentralRockies || return
     t = s.trees
     n = stash === nothing ? t.n : stash.nlive
+    n > 0 || return
+    _mis_mod_fold!(s, Int32(2005))                       # misdgf.f:98-148 MISTGMOD (CR DGPDMR = misintcr.f's model table)
+    dgp = s.control.acts.mis_dgp
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
-        m = Float32(cr_dm_dg_mult(Int(t.species[i]), dmr))
+        m = dgp === nothing ? Float32(cr_dm_dg_mult(Int(t.species[i]), dmr)) : ie_dm_dg_mult(dgp, 38, Int(t.species[i]), dmr)
         m == 1f0 && continue
         t.diam_growth[i] *= m
         stash !== nothing && (stash.dgU[i] *= m; stash.dgL[i] *= m)

@@ -118,6 +118,7 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         else
             htg = htg * scale * xht
         end
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = ctl.sp_size_cap[sp, 4]
         if hti + htg > cap
             htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)

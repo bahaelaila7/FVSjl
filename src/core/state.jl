@@ -124,7 +124,16 @@ Base.@kwdef mutable struct OpActs
     done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd
     parms_ins::Vector{Int} = Int[]                               # schedule positions PARMS cut activities were inserted at
     prune_cycle::Int32 = Int32(0)
-    grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated                                # the FVS cycle whose CUTS already ran its PRUNEs
+    grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated
+    # MISTMORT / MISTHMOD / MISTGMOD (mistoe/misin.f opts 5/2/7 → OPNEW activities 2003/2004/2005): params =
+    # (species index 0..MAXSP, value(s)…), aux = the 6th DMR-class value. Folded in their own cycle (OPFIND/OPDONE) by
+    # MISMRT / MISHGF / MISDGF into the MISCOM arrays below, which then persist for the stand (nothing = the misint*.f
+    # defaults: DMMMLT 1.0 (misin0.f:98), HGPDMR AHGP, DGPDMR ADGP).
+    mismod::Vector{ScheduledActivity} = ScheduledActivity[]
+    mis_dmmmlt::Union{Nothing,Vector{Float32}} = nothing          # DMMMLT(ISPC)
+    mis_hgp::Union{Nothing,Matrix{Float32}} = nothing             # HGPDMR(ISPC,IDMR) as [IDMR, ISPC]
+    mis_dgp::Union{Nothing,Matrix{Float32}} = nothing             # DGPDMR(ISPC,IDMR) as [IDMR, ISPC]
+    mis_cyc::Vector{Int32} = Int32[0, 0, 0]                       # FVS cycle last folded: 2003 / 2004 (MISCYC(2)) / 2005 (MISCYC(1))                                # the FVS cycle whose CUTS already ran its PRUNEs
 end
 
 Base.@kwdef mutable struct EvExtra

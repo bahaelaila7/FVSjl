@@ -197,7 +197,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
             if h >= htmax
                 htg = 0.1f0
                 htg = scale * xht * htg * fexp(htcon)         # so/htgf.f:200-201
-                t.ht_growth[i] = htg; done_161 = true
+                t.ht_growth[i] = htg * mis_hg_mult(s, i); done_161 = true   # so/htgf.f:557 ·MISHGF
             elseif ispc == 16 || ispc == 24               # Johnson-SBB (no 1320 modifier)
                 bark = so_bratio(sd, ispc, d)
                 htg = _so_sbb_htg(ispc, d, h, dg, bark, icr, elev, iage, icyc, pct, relden, fint, yr)
@@ -237,7 +237,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
         temph > htmax && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale * xht * htg * fexp(htcon)
-        t.ht_growth[i] = htg
+        t.ht_growth[i] = htg * mis_hg_mult(s, i)            # so/htgf.f:557 HTG·MISHGF (then SIZCAP)
     end
     return s
 end

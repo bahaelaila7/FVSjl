@@ -59,9 +59,10 @@ end
 
 # tt/htgf.f label 201 (:728-741), the tail every HTGF case falls into: HTG·SCALE·XHMULT·EXP(HTCON) (HTCON = ln HCOR2
 # under READCORH, htgf.f HTCONS), MISHGF (TT's HGPDMR is all 1), then the SIZCAP(sp,4) height cap with its 0.1 floor.
-@inline function _tt_htg_tail(ctl, sp::Int, h::Float32, htg::Float32, scale::Float32, cur_year)::Float32
+@inline function _tt_htg_tail(ctl, sp::Int, h::Float32, htg::Float32, scale::Float32, cur_year, mis::Float32 = 1f0)::Float32
     htcon = (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0) ? flog(ctl.htg_cor2[sp]) : 0f0
     htg = htg * scale * active_multiplier(ctl, :htg, sp, cur_year) * fexp(htcon)
+    htg *= mis                                          # tt/htgf.f:734 HTG·MISHGF
     cap = ctl.sp_size_cap[sp, 4]
     if h + htg > cap
         htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
@@ -96,7 +97,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             con = 2.03035f0 + 0.7316f0 - 0.00013358f0 * h * h - 0.5657f0 * flog(d) + 0.23315f0 * flog(h)
             htg = fexp(con + 0.62144f0 * flog(t.diam_growth[i])) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year)
+            t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
             continue
         elseif sp == 4 || sp == 11 || sp == 12 || sp == 13 || sp == 16
             continue                                     # PM/UJ/RM/BI/MC: height from REGENT
@@ -120,7 +121,8 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             end
             t.ht_growth[i] = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
-                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true)
+                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true,
+                mis = mis_hg_mult(s, i))
             continue
         elseif !_tt_default_ht(sp)
             error("TT height_growth! sp $sp not yet ported — not in ttt01")
@@ -181,7 +183,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             end
         end
         # finalize (label 201, tt/htgf.f:728-741): HTG·SCALE·XHMULT·exp(HTCON), MISHGF (1: TT's HGPDMR), SIZCAP.
-        t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year)
+        t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
     end
     return s
 end

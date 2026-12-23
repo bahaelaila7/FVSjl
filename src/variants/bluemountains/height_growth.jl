@@ -180,7 +180,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             relsi = (si - slo) / (shi - slo)
             htg = BM_AASM[sp] + BM_BASM[sp] * relsi
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = htg * xht * scale * htcon     # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON)
+            t.ht_growth[i] = htg * xht * scale * htcon * mis_hg_mult(s, i)   # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON); :545 ·MISHGF
             continue
         end
         # SITAGE>AGMAX (htgf.f:237) precedes the SELECT CASE; WB/LM get SITAGE=0 from FINDAG and AS's closed-form
@@ -189,7 +189,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             htg = _bm_sbb_htg(s, i, sp, d, h, relden, iage, icyc, cur_year, iy1)
             (h + htg > htmax) && (htg = htmax - h)        # htgf.f:524-527 999: TEMPH=H+HTG > HTMAX ⇒ HTG=HTMAX−H
             htg < 0.1f0 && (htg = 0.1f0)                  # :528
-            t.ht_growth[i] = scale * xht * htg * htcon    # :529 SCALE*XHT*HTG*EXP(HTCON)
+            t.ht_growth[i] = scale * xht * htg * htcon * mis_hg_mult(s, i)   # :529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
             continue
         end
         # potential height growth
@@ -220,7 +220,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
         # cap at HTMAX, then scale + calibration
         (h + htg > htmax) && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
-        t.ht_growth[i] = scale * xht * htg * htcon         # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON)
+        t.ht_growth[i] = scale * xht * htg * htcon * mis_hg_mult(s, i)   # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
     end
     return s
 end

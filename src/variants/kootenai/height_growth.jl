@@ -54,6 +54,7 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
         htg < 0.1f0 && (htg = 0.1f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (MULTS kind 2); MISHGF=1
         htg = htg * scale * xht
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = ctl.sp_size_cap[sp, 4]                         # SIZCAP(sp,4)
         if hti + htg > cap
             htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)

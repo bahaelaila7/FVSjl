@@ -38,13 +38,15 @@ function _dm_report_active(s::StandState)::Bool
 end
 
 "per-tree DM mortality proportion for the cycle (mismrt.f), dispatched to the active DM model"
-@inline function _dm_mortality_rate(s::StandState, sp::Int, dmr::Int, dbh::Float32, fint::Float32)::Float32
+@inline function _dm_mortality_rate(s::StandState, sp::Int, dmr::Int, dbh::Float32, fint::Float32;
+                                    report::Bool = false)::Float32
     dmr == 0 && return 0f0
+    mlt = _mis_dmmmlt(s, sp; report = report)    # mismrt.f:160 DMMORT·DMMMLT(ISPC) (MISTMORT)
     if s.variant isa CentralRockies
-        return cr_dm_mortality_rate(sp, dmr, dbh, fint)
+        return cr_dm_mortality_rate(sp, dmr, dbh, fint; dmmmlt = mlt)
     end
     _, _, pmc, maxsp = _mis_tables(s.variant)
-    return ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint)
+    return ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint; dmmmlt = mlt)
 end
 
 """
@@ -85,7 +87,7 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
         sp = Int(t.species[i]); (sp < 1 || sp > maxsp) && continue
         p = t.tpa[i]; idmr = Int(t.dmr[i])
         (p <= 0f0 || idmr == 0) && continue
-        dmm[i] = p * _dm_mortality_rate(s, sp, idmr, t.dbh[i], fint)
+        dmm[i] = p * _dm_mortality_rate(s, sp, idmr, t.dbh[i], fint; report = true)   # MISPRT's MISMRT(.FALSE.)
     end
     # DO 90: per-species sums in IND1 order; the stand totals add each species' subtotal (species order)
     STTPAI = 0f0; STTPAT = 0f0; STTPAX = 0f0; STDMRS = 0f0

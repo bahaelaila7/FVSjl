@@ -228,8 +228,16 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
         xht = active_multiplier(s.control, :htg, ispc, cur_year)   # op/htgf.f:142,153 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         # ORGANON-grown trees (IORG=1) take HTG=SCALE·XHT·HGRO·exp(HTCON) (op/htgf.f:167).
+        # Then GO TO 161: MISHGF and SIZCAP(ISPC,4) like every other record (op/htgf.f:171 → :450-461).
         if org_ran && c.op_iorg[i] == 1
-            t.ht_growth[i] = scale * xht * c.op_hgro[i] * fexp(c.htg_cor[ispc])
+            htg = scale * xht * c.op_hgro[i] * fexp(c.htg_cor[ispc])
+            htg *= mis_hg_mult(s, i)
+            cap = s.control.sp_size_cap[ispc, 4]
+            if cap > 0f0 && h + htg > cap
+                htg = cap - h
+                htg < 0.1f0 && (htg = 0.1f0)
+            end
+            t.ht_growth[i] = htg
             continue
         end
         sindx = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
@@ -263,6 +271,7 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
                 htg = scale*xht*htg*fexp(htcon)   # SCALE*XHT*HTG*EXP(HTCON)
             end
         end
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = s.control.sp_size_cap[ispc, 4]
         if cap > 0f0 && h + htg > cap
             htg = cap - h

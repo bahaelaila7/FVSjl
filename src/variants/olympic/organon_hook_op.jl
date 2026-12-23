@@ -198,7 +198,8 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     cur_year = current_cycle_year(s)
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
     _misdg = _dm_effects_on(s)                      # dwarf mistletoe DG loss (misdgf.f, START-of-cycle DMR)
-    _, _mdgp, _, _mmaxsp = _mis_tables(s.variant)
+    _mmaxsp = _mis_tables(s.variant)[4]
+    _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
     @inbounds for i in 1:n
         d = t.dbh[i]
         if d <= 0f0

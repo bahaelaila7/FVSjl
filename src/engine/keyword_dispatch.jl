@@ -1848,6 +1848,46 @@ function kw_mistpref!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+# MISTGMOD (misin.f option 7, :389-436) / MISTHMOD (option 2, :221-268): field 1 date (blank ⇒ 1), field 2 species by
+# SPDECD (−999 ⇒ card ignored; outside 0..MAXSP ⇒ KEYDMP + ERRGRO(4), not scheduled), then a supplemental record read
+# list-directed for the six DMR-class proportions (END=60 ⇒ EOF error). OPNEW(IDT, 2005|2004, 7, (species, p1..p6)).
+function kw_mistmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader, code::Int32)
+    yr = rec.present[1] ? Int32(nint(rec.values[1])) : Int32(1)
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    if isp < 0 || isp > nspecies(s.variant)
+        errgro!(s, 4); return
+    end
+    vals = Float32[]
+    while length(vals) < 6 && !eof(kr.io)
+        for tok in split(replace(read_raw_line!(kr), ',' => ' '))
+            x = tryparse(Float32, tok)
+            x === nothing && break
+            push!(vals, x)
+            length(vals) == 6 && break
+        end
+    end
+    length(vals) == 6 || return
+    push!(s.control.acts.mismod, ScheduledActivity(yr, code, (Float32(isp), vals[1], vals[2], vals[3], vals[4], vals[5]), vals[6]))
+    return
+end
+
+# MISTMORT (misin.f option 5, :326-370): field 3 multiplier (blank ⇒ 1.0; negative ⇒ message + 1.0), field 1 date
+# (blank ⇒ 1), field 2 species by SPDECD (−999 ⇒ ignored; outside 0..MAXSP ⇒ ERRGRO(4)). OPNEW(IDT, 2003, 2, (sp, mult)).
+function kw_mistmort!(s::StandState, rec::KeywordRecord)
+    v = rec.values; pr = rec.present
+    mult = pr[3] ? Float32(v[3]) : 1f0
+    yr = pr[1] ? Int32(nint(v[1])) : Int32(1)
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    if isp < 0 || isp > nspecies(s.variant)
+        errgro!(s, 4); return
+    end
+    mult < 0f0 && (mult = 1f0)
+    push!(s.control.acts.mismod, ScheduledActivity(yr, Int32(2003), (Float32(isp), mult, 0f0, 0f0, 0f0, 0f0), 0f0))
+    return
+end
+
 function kw_mistpinf!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     yr = pr[1] ? Int32(nint(v[1])) : Int32(1)                         # blank date ⇒ IDT=1
@@ -4287,9 +4327,10 @@ _ev_containers(s::StandState) = (
     s.control.schedule, s.control.multipliers, s.control.htgstp_events, s.control.fixmort_events,
     s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
     s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref,
-    s.control.ev_x.parms_acts, s.control.acts.fixcw, s.control.acts.permafrost, s.control.acts.resage, s.control.acts.ccadj)
+    s.control.ev_x.parms_acts, s.control.acts.fixcw, s.control.acts.permafrost, s.control.acts.resage, s.control.acts.ccadj,
+    s.control.acts.mismod)
 const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
-                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj)
+                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj, :mismod)
 # Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
@@ -4566,6 +4607,9 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
     elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
     elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
+    elseif kw == "MISTGMOD"; kw_mistmod!(s, rec, kr, Int32(2005))  #   DM diameter-growth proportions (misin.f opt 7 → misdgf.f)
+    elseif kw == "MISTHMOD"; kw_mistmod!(s, rec, kr, Int32(2004))  #   DM height-growth proportions (misin.f opt 2 → mishgf.f)
+    elseif kw == "MISTMORT"; kw_mistmort!(s, rec)      #   DM mortality multiplier (misin.f opt 5 → mismrt.f)
     elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
     elseif kw == "MISTABLE"                             #   misin.f opt 11 (:525-560): DM species/DBH detail table (activity 2007 →
         isp = _spdecd_field(s, rec, 2)                  #   misprt.f:395-430 PRTTBL) — a main-output (.out) table only, no DB table.

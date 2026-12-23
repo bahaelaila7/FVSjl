@@ -2453,6 +2453,7 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :permafrost; push!(cc.acts.permafrost, _ev_redate(x, yr))
     elseif k === :resage;     push!(cc.acts.resage, _ev_redate(x, yr))
     elseif k === :ccadj;      push!(cc.acts.ccadj, _ev_redate(x, yr))
+    elseif k === :mismod;     push!(cc.acts.mismod, _ev_redate(x, yr))
     elseif k === :mistpref;  push!(cc.mistpref, (yr + x[1], x[2], x[3]))
     elseif k === :lists
         push!(cc.list_acts, ListActivity(x.code, yr + x.idt, copy(x.params), Int32(length(cc.list_acts) + 1)))
