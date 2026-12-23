@@ -630,6 +630,7 @@ mutable struct Control
     # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
     # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
     lorgprep::Bool
+    dbs_in_file::String             # DBSCOM DSNIN: the input database (persists across DATABASE blocks; SQLIN / act 101)
 end
 
 function Control()
@@ -740,6 +741,7 @@ function Control()
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
+        "",                                                      # dbs_in_file (DSNIN)
     )
 end
 

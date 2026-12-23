@@ -3176,21 +3176,27 @@ DATABASE (dbsin.f): the DBS output block. Read to END; `DSNOUT` sets the output 
 FVS_Summary table (ISUMARY=1). Other DBS sub-keywords (SQLOUT/COMPUTDB/TREELIDB/…) are
 recognized and skipped — only the Summary table is emitted so far (see `write_dbs_summary!`).
 """
-# Read a DBS SQL block (StandSQL/TreeSQL … EndSQL): the SQL text spans the raw lines
-# following the sub-keyword up to a line reading `EndSQL` (dbsin.f). Joined with spaces.
+# Read a DBS SQL block (StandSQL/TreeSQL/SQLIN/SQLOUT … EndSQL) — dbsin.f DBSIN_GETCMD (:910-958): each record is read as
+# CHARACTER*140 (longer lines are cut), a record CONTAINING "ENDSQL" (any case, anywhere) ends it; every other record is
+# left-adjusted and appended after one blank (an empty record adds just the blank); at the end the command is cut at its
+# first ';' and one ';' appended. A command reaching MXLEN = 5000 (CHARACTER*5000 SQLSTR/STNDSQL) is "SQL COMMAND TOO LONG"
+# (RCDSET 2,.TRUE.: exit code only) ⇒ `nothing` (KODE 1).
 function _read_dbs_sql!(kr::KeywordReader)
-    buf = IOBuffer(); first = true
+    cmd = ""; i1 = 1
     while !eof(kr.io)
-        line = read_raw_line!(kr)
-        uppercase(strip(line)) == "ENDSQL" && break
-        isempty(strip(line)) && continue
-        first || print(buf, ' '); print(buf, strip(line)); first = false
+        line = first(read_raw_line!(kr), 140)
+        occursin("ENDSQL", uppercase(line)) && break
+        l = strip(line)
+        i1 + length(l) >= 5000 && return nothing          # KODE 1: the caller skips; the rest is read as keywords
+        cmd = rpad(cmd, i1 - 1) * l
+        i1 += length(l) + 1
     end
-    return String(take!(buf))
+    k = findfirst(';', rstrip(cmd))
+    return (k === nothing ? rstrip(cmd) : cmd[1:prevind(cmd, k)]) * ";"
 end
 
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
-    dbs_in = ""; standsql = ""; treesql = ""          # DATABASE input block (DSNIN/StandSQL/TreeSQL)
+    dbs_in = s.control.dbs_in_file; standsql = ""; treesql = ""   # DSNIN persists (DBSCOM); StandSQL/TreeSQL per block
     out_req = false                                    # an output table was requested in this block
     while true
         r = read_keyword!(kr)
@@ -3220,15 +3226,29 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
+            s.control.dbs_in_file = dbs_in
+        elseif k == "SQLOUT" || k == "SQLIN"
+            # dbsin.f options 3 / 16 (:178-201, :422-441): DBSIN_GETCMD reads the SQL to EndSQL; field 1 blank ⇒ DBSEXECSQL now
+            # (LSCHED false) on the output / input database, else OPNEW(IDT, 102 / 101) + OPCACT — EVTSTV runs it (dbsevm.f).
+            sql = _read_dbs_sql!(kr)
+            if sql !== nothing && sql != ";"                       # an empty command prepares no statement (nothing runs)
+                act = k == "SQLOUT" ? Int32(102) : Int32(101)
+                if r.present[1]
+                    idt = unsafe_trunc(Int32, Float32(r.values[1]))
+                    push!(s.control.compute_defs, (idt, "", EvSql(act, sql)))
+                else
+                    dbsexecsql!(s, act, sql, false)
+                end
+            end
         elseif k == "STANDSQL"
-            standsql = _read_dbs_sql!(kr)
+            standsql = something(_read_dbs_sql!(kr), "")
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
             # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
             _metric_variant(s.variant) || dbs_force_case!(s)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
         elseif k == "TREESQL"
-            treesql = _read_dbs_sql!(kr)
+            treesql = something(_read_dbs_sql!(kr), "")
         elseif k == "SUMMARY"
             s.control.dbs_summary = true
         elseif k == "CUTLIDB"
