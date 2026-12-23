@@ -626,24 +626,37 @@ function init_merch_standards!(s::StandState)
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
     # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
-    _apply_readtime_volume_events!(s.control)
+    _apply_readtime_volume_events!(s.control, s.variant)
     return s
 end
 
-function _apply_readtime_volume_events!(c)
+# <variant>/sitset.f runs AFTER the keywords and re-defaults a standard that is still ≤0 (`IF(SCFTOPD(ISPC).LE.0.) THEN
+# …default…`), so a VOLUME/BFVOLUME value ≤0 for such a field leaves the default. Flags (DBHMIN, TOPD, SCFMIND, SCFTOPD,
+# BFMIND, BFTOPD) per sitset.f; the grinit-defaulted variants (IE/EM/BM/CI/EC/KT/TT/UT/WS/BC) keep the card's value.
+# MEASURED FVScs_up 1813567613290487 VOLUME …5 9.0 0.0: FVS_InvReference CFSawTopDia 5.0/7.6 (jl had 0 ⇒ MCuFt/SCuFt off).
+const _SITSET_REDEF_ALL = (true, true, true, true, true, true)
+_sitset_redef(::Union{SoutheastAlaska,CentralRockies,CentralStates,LakeStates,Klamath,Northeast,Olympic,PacificNorthwest,
+                      Southern,WestCascades}) = _SITSET_REDEF_ALL
+_sitset_redef(::Union{CentralCalifornia,OregonCoast,SouthCentralOregon}) = (false, true, false, true, false, true)
+_sitset_redef(::Ontario) = (true, true, false, false, true, true)
+_sitset_redef(::Any) = (false, false, false, false, false, false)
+@inline _set_merch_redef!(c, a, isp, x::Float32, redef::Bool) = (redef && x <= 0f0) || _set_merch_sp!(c, a, isp, x)
+
+function _apply_readtime_volume_events!(c, v)
+    rd = _sitset_redef(v)
     for ev in c.volume_events
         ev.year == Int32(0) || continue
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(217)
-            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
+            _set_merch_redef!(c, c.sp_dbh_min,    isp, ev.params[2], rd[1])
+            _set_merch_redef!(c, c.sp_top_diam,   isp, ev.params[3], rd[2])
             _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
-            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
-            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
+            _set_merch_redef!(c, c.sp_scf_dbhmin, isp, ev.params[5], rd[3])
+            _set_merch_redef!(c, c.sp_scf_topd,   isp, ev.params[6], rd[4])
             _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
         elseif ev.icflag == Int32(218)
-            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
+            _set_merch_redef!(c, c.sp_bf_dbhmin,  isp, ev.params[2], rd[5])
+            _set_merch_redef!(c, c.sp_bf_topd,    isp, ev.params[3], rd[6])
             _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
         end
     end
@@ -933,7 +946,7 @@ function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
     cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
     ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
-    _apply_readtime_volume_events!(c)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
+    _apply_readtime_volume_events!(c, s.variant)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
     for ev in c.volume_events
         Int(ev.year) < ce || continue
         isp = round(Int, ev.params[1])

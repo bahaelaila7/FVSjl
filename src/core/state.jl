@@ -400,7 +400,9 @@ mutable struct Control
     growth_dg_set::Bool                       # GROWTH: was the DG measurement period (FINT) set by a GROWTH keyword?
                                               # (distinguishes an EXPLICIT FINT=5 — non-native on NE/CS — from the default)
     sp_methc::Vector{Int32}                   # VOLUME field 7: cubic volume METHOD per species (default 6=Clark;
-                                              # 5 ⇒ CS DVEE/Gevorkiantz r9vol_gevorkiantz). initre.f:1804 METHC (D35)
+                                              # 5 ⇒ R9 DVEE/Gevorkiantz r9vol_dvee). initre.f:1843/1875/1926 METHC
+    sp_methb::Vector{Int32}                   # BFVOLUME field 7: board volume METHOD (default 6; 5 ⇒ R9 DVEE board
+                                              # table, 9 ⇒ Int'l ¼" TVOL(10)). initre.f:2013/2034/2066 METHB
 
     # SVS (Stand Visualization System) data path — base/svkey.f (SVKEY). JSVOUT≠0 ⇒ produce .svs output.
     svs_on::Bool                              # SVS keyword seen and output enabled (JSVOUT≠0)          (JSVOUT)
@@ -695,6 +697,7 @@ function Control()
         Set{String}(),                                           # unrecognized_keywords
         false,                                                   # growth_dg_set (GROWTH FINT explicitly set?)
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
+        fill(Int32(6), MAXSP),                                   # sp_methb: board vol method per species (6 default)
         false, Int32(1), Int32(100), Int32(0), "",               # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem (svinit.f)
         Int32(0), Int32(0), Int32(2), Int32(3),                  # SVS: svs_irpoles, svs_idplots, svs_icolidx, svs_nfmsvpx
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)

@@ -1297,11 +1297,18 @@ function _stdinfo_forkod!(s::StandState)
     # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
     # STDINFO 701.0: FVS_InvReference LocationCode 0).
     s.variant isa BritishColumbia && (p.user_forest_code = 0)
-    # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
-    lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
-    p.latitude  == 0f0 && (p.latitude  = lat0)
-    p.longitude == 0f0 && (p.longitude = long0)
-    p.elevation == 0f0 && (p.elevation = elev0)
+    # FORKOD phase 3: default lat/long/elev from the forest code, only for fields still 0 (sn/forkod.f:540-546; the
+    # SN-only forest_location table). NE/CS/LS/AK run their own forkod.f per-IFOR defaults at this FORKOD too — a field
+    # filled here (or at the DB read) is kept by any later FORKOD (MEASURED FVSne_up STDINFO-forest CrWidth, fia_database.jl).
+    if s.variant isa Southern
+        lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
+        p.latitude  == 0f0 && (p.latitude  = lat0)
+        p.longitude == 0f0 && (p.longitude = long0)
+        p.elevation == 0f0 && (p.elevation = elev0)
+    end
+    v = s.variant
+    v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
+        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
     # canada/on/forkod.f: only KODFOR 915/916 (US Superior — also the unrecognized/zero-forest default, grinit IFOR=9)
     # default TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) when unset; the Ontario forests 902-913/924 keep 0.
     # Feeds the Hopkins index for hardwood open-grown crowns (MEASURED FVSon_up forest 902: CCF 253 live).
@@ -2332,7 +2339,7 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     # cycle, so apply it now (not via the scheduled event). 5 ⇒ CS DVEE/Gevorkiantz (r9vol_gevorkiantz);
     # default 6 = Clark. Only CS acts on it (SN R8 / NE default paths ignore sp_methc).
     if length(rec.present) >= 7 && rec.present[7]
-        _set_methc!(s.control, nint(v[2]), round(Int32, v[7]))
+        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), unsafe_trunc(Int32, v[7]))   # METHC=INT(ARRAY(7))
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
@@ -2343,10 +2350,9 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     return
 end
 
-# Set the cubic-volume method per species from a VOLUME field-7 value (all=0 / species>0 / group<0),
-# mirroring _set_merch_sp! (volume.jl) but for the Int32 sp_methc vector. (D35)
-@inline function _set_methc!(c, isp::Integer, meth::Int32)
-    a = c.sp_methc
+# Set the cubic/board volume method per species from a VOLUME/BFVOLUME field-7 value (all=0 / species>0 / group<0),
+# mirroring _set_merch_sp! (volume.jl) but for the Int32 sp_methc / sp_methb vectors.
+@inline function _set_meth!(a::Vector{Int32}, c, isp::Integer, meth::Int32)
     if isp == 0
         @inbounds for j in 1:length(a); a[j] = meth; end
     elseif isp > 0
@@ -2360,11 +2366,15 @@ end
 end
 
 # BFVOLUME (volkey.f:9905) — override the BOARD-FOOT merch standards for a species.
-# Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB
-# (FRMCLS/METHB unused by the R8 Clark path).
+# Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB. METHB (initre.f:2013/2034/2066
+# `IF (LNOTBK(7)) METHB(IS)=INT(ARRAY(7))`) is set at keyword read, like VOLUME's METHC; it is read by the R9 driver
+# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS is unused by the NVEL paths.
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     isp = Float32(nint(v[2]))
+    if length(rec.present) >= 7 && rec.present[7]
+        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), unsafe_trunc(Int32, v[7]))
+    end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     f = ntuple(k -> pres(k + 2) ? Float32(v[k + 2]) : NaN32, 3)

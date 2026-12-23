@@ -517,6 +517,14 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         p.longitude == 0f0 && (p.longitude = long0)
         p.elevation == 0f0 && (p.elevation = elev0)
     end
+    # NE/CS/LS/AK: the same dbsstandin.f:543-556 FORKOD fill from the DB forest's defaults. It must happen HERE, not only at
+    # site setup with the final KODFOR: a later STDINFO's FORKOD (initre.f:887-890) finds the fields non-zero and keeps them.
+    # MEASURED FVSne_up 17955726010661 (LOCATION 922, NULL elevation) + STDINFO 919: ELEV = 922's 20, not 919's 17 — the
+    # Hopkins index of the open-grown crown width (ls/cwcalc.f:95) ⇒ every CrWidth (jl had 17). Each fill touches only
+    # zero fields, so the site-setup call that follows is then a no-op for them.
+    v = s.variant
+    v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
+        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
     # Sampling design (DESIGN card): BAF / FPA / BRK / IPTINV / NONSTK / SAMWT / GROSPC
     # ON (canada/on dbsstandin.f:357-376, METRIC reader): BASAL_AREA_FACTOR <0 (inverse fixed-plot size, per ha) is
     # /HAtoACR, ≥0 (m²/ha) is *M2pHAtoFT2pACR; INV_PLOT_SIZE /HAtoACR; BRK_DBH (cm) *CMtoIN — so notre.f expands the
