@@ -11,7 +11,7 @@ using Test, FVSjl, SQLite, SHA
 
 const _EO_DIR = joinpath(@__DIR__, "..", "fixtures", "esopts")
 const _EO_VAR = Dict("ie" => FVSjl.InlandEmpire(), "ut" => FVSjl.Utah(), "ak" => FVSjl.SoutheastAlaska(),
-                     "sn" => FVSjl.Southern(), "ls" => FVSjl.LakeStates())
+                     "sn" => FVSjl.Southern(), "ls" => FVSjl.LakeStates(), "em" => FVSjl.EasternMontana())
 _eo_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _eo_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _eo_field(v::Integer) = string(v)
@@ -36,7 +36,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 10
+@test length(_EO_CASES) == 12
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

@@ -319,20 +319,35 @@ function dunn!(::Ontario, p, ss::Float32)
 end
 
 """
+    mults_managed!(s)
+
+base/mults.f KIND 7 (called at the top of every growth cycle's DGDRIV, e.g. ak/dgdriv.f:130-133, not during calibration):
+OPFIND(1,82) the dated MANAGED activities of this cycle in IOPSRT order, OPDONE each, MANAGD = INT(PRM(1)) of the last.
+"""
+function mults_managed!(s::StandState)
+    for i in _esnutr_opfind(s, Int32(82), Int(s.control.cycle) + 1)
+        s.plot.managed = unsafe_trunc(Int32, s.control.schedule[i].params[1])
+    end
+    return s
+end
+
+"""
     kw_managed!(s, rec)
 
 MANAGED (initre.f:10000): set the managed-stand flag (`MANAGD`), which turns on the DGF
 planted/managed diameter-growth term — `kplant = MANAGD>0 ? 1 : 0`, added as
 `dg_planted[sp]·kplant` to ln(DDS) (dgf.f:179/328). With no date (or date ≤ 0): immediate
 — an explicit field-2 value of 0 sets unmanaged, anything else (incl. a bare `MANAGED`
-card) sets managed. A *dated* MANAGED (field 1 > 0) is scheduled by FVS for that cycle
-(OPNEW act 82); that deferred path is not yet ported (rare — MANAGED is normally a
-stand-level setup flag).
+card) sets managed. A *dated* MANAGED (field 1 > 0) is OPNEW(…,IDT,82,1,ARRAY(2)) with field 2 taken as is (blank ⇒ 0,
+no default to 1, initre.f:10000-10020); `mults_managed!` applies it.
 """
 function kw_managed!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
     idt = p[1] ? nint(v[1]) : Int32(0)
-    idt > 0 && return                                  # dated MANAGED (OPNEW act 82) — deferred
+    if idt > 0
+        push!(s.control.schedule, ScheduledActivity(idt, Int32(82), (p[2] ? Float32(v[2]) : 0f0, 0f0, 0f0, 0f0, 0f0, 0f0), 0f0))
+        return
+    end
     s.plot.managed = (p[2] && v[2] == 0f0) ? Int32(0) : Int32(1)
     return
 end
