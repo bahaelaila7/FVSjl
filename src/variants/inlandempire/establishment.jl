@@ -2161,9 +2161,10 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # INADV=1 bare-stand bypass (estab.f:319,511 `IF(INADV.EQ.1 .OR. NTALLY.NE.1) GO TO …`): on a bare stand FVS
     # runs the establishment scheduler REGARDLESS of the LAUTAL/LINGRW auto-tally flags (so a bare stand with
     # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inadv persists from
-    # the cycle-1 latch (line ~1771); catch cycle-1 inline before it's latched. NON-bare stands (INADV=0) keep the
-    # original gate exactly ⇒ byte-identical.
-    _bare = est.inadv || (Int(s.control.cycle) + 1 == 1 && s.trees.n == 0)
+    # stand setup (simulate.jl setup_growth!, IREC1<1 at inventory read — initre.f:280-289). NON-bare stands (INADV=0)
+    # keep the original gate exactly. (The former inline `cycle 1 && trees.n == 0` catch also fired on a cycle-1
+    # CLEARCUT — an inventoried stand with ITRN=0 only post-harvest — which FVS never treats as bare.)
+    _bare = est.inadv
     # esnutr.f:345-359: with the automatic tallies off, a PLANT/NATURAL due this cycle still CALLs ESTAB (NTALLY=99);
     # with STOADJ<0.0001 its plot loop is the no-stocking branch below — no natural record, but the per-plot ESAVE
     # chain + EMSQR that the DO 322 keyword trees' ESSUBH heights read (estab.f:957-1075). CI runs this by default
@@ -2229,7 +2230,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # for the whole run (getstd/putstd INTS(33)) and makes estab.f SKIP the ESB inventory-stocking calibration in
     # EVERY cycle (estab.f:319/511). A bare stand has itrn==0 at cycle 1 (pre-regen) — the same condition that
     # triggers the LINGRW ingrowth path — so detect it here and latch the persistent flag.
-    icyc == 1 && itrn == 0 && (est.inadv = true)
+    # The latch itself now lives at stand setup (simulate.jl setup_growth!, on the INVENTORY record count IREC1 —
+    # initre.f:280-289): the former `icyc == 1 && itrn == 0` here read the POST-HARVEST ITRN, so a cycle-1 clearcut
+    # was mistaken for a bare inventory and lost the estab.f:319/511 ESB calibration.
     # User-scheduled TALLY/TALLYONE/TALLYTWO (esin.f 16/11/12; esnutr.f:163-252): a 427/428/429 whose date falls in
     # THIS cycle's window [year,next_year) and is not stale (KDT+1-IDSDAT ≤ 20) forces a tally, overriding the
     # automatic AUTOES rules. NTALLY = IACTK-427 collapsed to {1 (TALLY/TALLYONE), 2 (TALLYTWO continuation)}. The
@@ -2302,7 +2305,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # keeps NPTIDS=IPTINV−NONSTK with the unset PSLO/PASP=0 for the record-less points for the WHOLE run. Testing the
     # current s.trees.n turned that 0 into the stand slope from cycle 2 on, once the cycle-1 ingrowth existed (FIA IE
     # 49325473020004 plant, 8 dead records on 3 of 4 points: live ESTAB debug point 4 SLO 0.00 ASP 0, jl 0.45/71°).
-    if s.trees.n > 0 && !est.inadv && !isempty(p.point_slope)
+    # IPTKNT>0 ⟺ !INADV (the setup latch on the inventory count; EZCRUISE is unported). NOT the current s.trees.n,
+    # which is 0 after a clearcut although the inventory had projectable trees (esplt2.f resolves the empty points).
+    if !est.inadv && !isempty(p.point_slope)
         _need = false
         @inbounds for k in 1:length(p.point_slope)
             (k > length(p.point_ids) || p.point_ids[k] == 0) && (_need = true; break)

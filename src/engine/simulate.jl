@@ -41,6 +41,14 @@ function setup_growth!(s::StandState)
     compute_forest_type!(s)              # FORTYP — needed by dgf!'s forest-type term
     s.plot.inv_forest_type = s.plot.forest_type   # fortyp.f:1166 IF(ICYC.EQ.0) IIFORTP=IFORTP — the inventory forest type
     compute_density!(s)
+    # INADV=1 (estb/esinit.f:87 ENTRY ESEZCR) is an INVENTORY property: vbase/initre.f:280-289 calls ESEZCR only when
+    # fewer than 1 projectable tree record was READ (IREC1<1 ⇒ NOTREES auto-invoked; also :2753 for the NOTREES
+    # keyword, which reads no trees ⇒ the same n==0 here). It is NOT the cycle-1 ITRN after a harvest: a cycle-1
+    # clearcut leaves ITRN=0 at ESTAB but INADV stays 0, so the disturbance tally still applies the ESB−ESB1 inventory
+    # calibration (estab.f:319,511). jl formerly latched INADV inside the cycle-1 tally on the POST-CUT count ⇒ an IE
+    # cycle-1 THINDBH clearcut lost its ESB shift (−2.1972−ESB1 ≈ −1.59 logit) ⇒ PROB1 0.9066 vs live 0.6651 ⇒
+    # 2012 TPA 1318 vs live 971 (FVSie_up). Read by the estb ESTAB ports (ie_autoes_establish!: IE/EM/KT/CI) and AK.
+    s.trees.n < 1 && (s.estab.inadv = true)
     snapshot_esb_inputs!(s)              # ESFLTR (fvs.f:201): freeze the AUTOES ESB inventory-calibration inputs
     ak_esfltr!(s)                        # AK ESFLTR (fvs.f:201): inventory per-point overstory BAAINV/TPAAINV
     esfltr_best_trees!(s)                # ESFLTR best trees (esfltr.f:72-181): an inventory TALLYONE's IDSDAT + IESTAT flags
