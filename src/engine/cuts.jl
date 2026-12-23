@@ -550,9 +550,13 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     if applied
         push!(s.control.years_cut, yr)
         econ_cuts_replay!(s)                        # ECHARV per record in DO-1700 order (after MINHARV, before TREDEL)
-        cl_armed && _cutlist_capture!(s, tpa_snap)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
-        al_armed && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
-        fvb_armed && fiavbc_cut_capture!(s, tpa_snap, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
+        # cuts.f:1535 IF(TCUT.LE.0.0) GO TO 1950 skips PRTRLS(2)/(3) and the FIAVBC lists: a THINBTA whose stand is already
+        # below target writes no after-treatment list. MEASURED FVScr_up 742164474290487 THINBTA 2024 100 (BA < 100): no
+        # FVS_ATRTList / FVS_FIAVBC_ATRTList table (jl wrote every record).
+        tcut_pos = s.control.cuts_tcut > 0f0 || rem.tpa > 0f0
+        (cl_armed && tcut_pos) && _cutlist_capture!(s, tpa_snap)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
+        (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
+        (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, tpa_snap, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         s.svs === nothing || svs_svcuts!(s)         # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
@@ -888,7 +892,16 @@ end
 function _cuts_pctile_removals!(s::StandState)
     t = s.trees; n = t.n; wk3 = s.control.ev_wk3
     length(wk3) == n || return
-    ind = Vector{Int32}(undef, n); _rdpsrt!(view(t.dbh, 1:n), ind)
+    ind = Vector{Int32}(undef, n)
+    # PCTILE walks the CURRENT IND: at the inventory cycle CRATET's (IND1-seeded RDPSRT(.FALSE.), cratet.f:219-221, or the
+    # .TRUE. re-sort with standing-dead records) unless the CUTS-entry TREDEL re-sorted it (cuts.f:301-302); a fresh
+    # RDPSRT(DBH,.TRUE.) otherwise (gradd.f:186). MEASURED FVSut_up 2402179010690 FIAVBC THINBTA 2003 (woodland ties at
+    # DBH 1.0-2.4"): the fresh sort put 12 before 40 and 44 before 38 ⇒ RTCuFt / RAbvGrdCarb 1 ULP off.
+    if s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)
+        bm_cratet_ind!(s, ind)
+    else
+        _rdpsrt!(view(t.dbh, 1:n), ind)
+    end
     a = 0f0; b = 0f0; m = 0f0; sc = 0f0; bf = 0f0
     prem2 = Vector{Float32}(undef, n)
     @inbounds for k in n:-1:1

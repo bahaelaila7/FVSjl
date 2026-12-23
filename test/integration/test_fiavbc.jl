@@ -12,10 +12,16 @@
 #             BFPFLG needs VEQNNB = VEQNNC, never true under FIAVBC)
 #   sn_nofia  VBCSUMDB/VBCTRLDB/VBCCUTDB/VBCATRDB without FIAVBC ⇒ FVS52 at every writer call, no FIAVBC tables
 #   ne_db, cs_db, ls_db   region-9 Clark builds: NVBC cubic, separate board call (BFPFLG 0), eastern MCFV = PULPV + SCFV
-#   ie_db, pn_db          western builds: the variant board call on BFTOPD/BFSTMP, NVBC cubic + biomass (PN: IREGN remap).
-#             pn_db writes no FVS_CutList/FVS_ATRTList: their DG column on this stand's cycle-1 thin differs from
-#             FVSpn_up with or without FIAVBC (a pre-existing PN gap, not FIAVBC); FVS_FIAVBC_CutList/ATRTList are compared.
-# Goldens: test/fixtures/fiavbc/make_goldens.py (FVS{sn,ne,cs,ls,ie,pn}_up 2026-12-23) — each .sum + SHA-256 of every output
+#   ie_db, pn_db          western builds: the variant board call on BFTOPD/BFSTMP, NVBC cubic + biomass (PN: IREGN remap);
+#             pn_db's FVS_CutList/ATRTList carry the cycle-1 DO-220 DG (dbscuts.f:207) of the western DUB variants
+#   ut_wdl, ut_wdl2, cr_wdl, tt_wdl   woodland species (fvsvol.f NATCRS → VOLINITNVB → VOLINIT on the cruise equation
+#             (CHOJNACKY15_30 / DVEST R2OLDV, R3D2HV, R4D2H MSTEM) + WOODLAND_BIO / CHO_WDBK; ie/vols.f:250-258 woodland
+#             merch = 0; VOLINIT's DBH<1 ERRFLAG 3); ut_wdl2 has dead and cull records; cr_wdl is state 4 (IREGN 3)
+#   ut_wdl6, ut_wdl41     the UT woodland stand moved to state 6 / 41 (woodland IREGN 5 / 6, regions 5-6 CV15·WDSG) with
+#             top-killed (BRKHT), dead (HISTORY 8, DECAYCD) and cull woodland records (make_stand_dbs.py MODS)
+#   sn_ffe, ie_ffe, ne_ffe, ut_ffe   FIAVBC under the Fire and Fuels Extension: fmsvol.f FMSVL2 → NATCRS (METHC 10)
+#             snag/stem volumes, SALVAGE (fmsalv.f LMERCH harvested products) + SIMFIRE, the carbon reports
+# Goldens: test/fixtures/fiavbc/make_goldens.py (FVS{sn,ne,cs,ls,ie,pn,ut,cr,tt}_up 2026-12-23) — each .sum + SHA-256 of every output
 # table; the DSNin stands come from the tiered fixtures (make_stand_dbs.py).
 
 using Test, FVSjl, SQLite, SHA
@@ -71,20 +77,24 @@ end
     rm(d; recursive = true, force = true)
 end
 
-# What stays unported refuses the run with a precise message (never a silent fallback): a woodland species' NSVB volume
-# (VOLINITNVB → VOLINIT + WOODLAND_BIO), FIAVBC under the Fire and Fuels Extension (fmsvol.f NSVB snag volumes), and the
-# ORGANON / BC / ON builds (organon/vols.f, canada vols.f).
-@testset "FIAVBC unported paths refuse" begin
-    d = mktempdir()
-    err(f) = try f(); nothing catch e; e end
-    # IE stand 3356357010690 carries MM / PI / JU woodland records
-    key, _ = _fvb_setup(d, "ie_db"; edit = k -> replace(k, "3285544010690" => "3356357010690"))
-    cp(joinpath(_FVB_DIR, "ie_wdl.stand.db"), joinpath(d, "ie_db.stand.db"); force = true)
-    e = err(() -> cd(() -> FVSjl.run_keyfile(key; variant = FVSjl.InlandEmpire()), d))
-    @test e isa ErrorException && occursin("woodland species", e.msg) && occursin("FIAVBC", e.msg)
-    # FFE active (FMIN … END) with FIAVBC
-    key, _ = _fvb_setup(d, "sn_tre"; edit = k -> replace(k, "\nECHOSUM" => "\nFMIN\nEND\nECHOSUM"; count = 1))
-    e = err(() -> cd(() -> FVSjl.run_keyfile(key; variant = FVSjl.Southern()), d))
-    @test e isa ErrorException && occursin("Fire and Fuels Extension", e.msg)
-    rm(d; recursive = true, force = true)
+# nsvb.f:181-195 (the 4-digit-species VOLEQ reset) — no FVS build reaches it (NVBEQDEF writes 'NVB'//division//
+# ADJUSTL(I4 FIAJSP) and every blkdat FIAJSP is ≤ 3 digits), so it is validated against NVBC itself: nvbc_drv.f, linked
+# against the strict SN oracle's objects by make_goldens.py, calls NVBC on these VOLEQ/FIASPCD pairs for both cruise types
+# (SPCD from VOLEQ cols 8-11 > 999 ⇒ 'NVB000000'//JKSPGRP; < 100 / ≥ 100 ⇒ the 10-character form; FIASPCD 2042 ⇒ 42).
+@testset "FIAVBC NVBC 4-digit-species VOLEQ vs nsvb.f (nvbc_drv)" begin
+    gold = readlines(joinpath(_FVB_DIR, "nvbc_drv.golden"))
+    eqs = ["NVB02300122", "NVB02300122", "NVB02300095", "NVB02302042", "NVB02302042", "NVB00001122"]
+    sps = [0, 122, 0, 0, 2042, 0]
+    hx(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
+    @test length(gold) == 12
+    k = 0
+    for ct in ('I', 'F'), j in 1:6
+        k += 1
+        bio = zeros(Float32, 15)
+        r = FVSjl.nvbc_fia!(bio, eqs[j], 9, 14.3f0, 81f0, 4f0, 4f0, 1f0, "01", 0f0, 'L', 0f0, 0f0, 0, sps[j]; ctype = ct)
+        g = split(gold[k])                                   # CTYPE EQ FIASPCD VOLEQ' ERRFLG VOL1 VOL4 VOL7 HT1 HT2 DRYBIO×15
+        @test (ct, eqs[j], sps[j]) == (only(g[1]), g[2], parse(Int, g[3]))
+        @test g[5] == "0"
+        @test hx.(Float32[r[1], r[2], r[3], r[4], r[5], bio...]) == g[6:end]
+    end
 end

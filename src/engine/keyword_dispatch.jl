@@ -3216,9 +3216,16 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
               "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
               "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB", "FUELSOUT", "FUELREDB", "BURNREDB",
-              "MORTREDB", "RDBBMORT", "VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") && (out_req = true)   # dbsin.f TABLEME output options
+              "MORTREDB", "RDBBMORT") && (out_req = true)   # dbsin.f TABLEME output options
+        (k in ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") && !(s.variant isa BritishColumbia || s.variant isa Ontario)) &&
+            (out_req = true)
         if k == "END"
             break
+        elseif k in ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") &&
+               (s.variant isa BritishColumbia || s.variant isa Ontario)
+            # BC/ON build metric/dbsqlite/dbsin.f, whose keyword table has no VBC*DB options (dbsqlite/dbsin.f:51-52
+            # adds them as 40-43): DBSIN's FNDKEY miss ⇒ ERRGRO(.TRUE.,1) — MEASURED FVSbc_dbfix / FVSon_up.
+            errgro!(s, 1; irecnt = kr.record_count)
         elseif k == "DSNOUT"
             fname = strip(readline(kr.io))   # filename on the next line — dbsin.f:124 READs it WITHOUT IRECNT+1
             if s.control.dbs_caseid_set
@@ -4776,6 +4783,11 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
         # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
         # FVSsn_up: it changes the .sum volumes (1990 TCuFt 1384→1412, MCuFt 1239→1170), so ignoring it would be silently wrong.
+        # BC (canada/bc/initre.f:228-243, 146 targets) and ON (metric/vbase/initre.f:225-240, 145) share base/keywds.f,
+        # where FIAVBC is option 147, but their computed GO TO stops short of it: an out-of-range index falls through
+        # to the next statement, option 1 (PROCESS) — MEASURED FVSbc_dbfix / FVSon_up: "FIAVBC   PROCESS THE STAND."
+        # and the keywords after it start a second (empty) stand.
+        (s.variant isa BritishColumbia || s.variant isa Ontario) && return :process
         kw_fiavbc!(s, rec)
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
         # recognized no-op — variant-agnostic, or inert for this variant

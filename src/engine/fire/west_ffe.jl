@@ -108,6 +108,11 @@ BRATIO that FMSVOL hands CFTOPK and `trim` whether that family takes the CFTOPK 
 function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     v = s.variant
     _ffe_west_vol(v) || return nothing
+    # FIAVBC: METHC = 10 ⇒ NATCRS's NSVB volumes (fiavbc_fmsvol), BARK = BRATIO(JS,D,H), CTKFLG = LTKIL.
+    if s.control.fia_nvb && !(v isa BritishColumbia)
+        tcf, mcf, _ = fiavbc_fmsvol(s, sp, d, h)
+        return (tcf, mcf, variant_bratio(s, sp, d, h), true)
+    end
     # canada/fire/bc/fmsvol.f FMSVL2 → CFVOL has no D<1 gate (Kozak taper at any D>0). MEASURED FVSbc_instr Fir.20
     # simfire 2020 FMDOUT: a D=0.933in H=16.1ft PL VT 0.03817 live / 0 jl ⇒ Aboveground_Total_Live 17.2257 / 17.2252.
     if v isa BritishColumbia && d > 0f0 && h > 0f0 && 1 <= sp <= length(s.species.vol_eq)
@@ -327,12 +332,13 @@ end
 FMSVOL(II, XHT=HTIH): the snag's death-form tree (DBHS, HTDEAD) through NATCRS, then CFTOPK at IHT=INT(XHT·100)
 when the snag has lost height (the fat lower bole, not a short tree), VOL2HT = MAX(0.005454154·HTDEAD, TCF).
 """
-function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, htcur::Float32; always::Bool = false)
+function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, htcur::Float32; always::Bool = false,
+                              merch::Bool = false)
     _ffe_west_vol(s.variant) || return nothing
     htd <= 0f0 && return 0f0
     # BC: every FMSVOL call passes XHT = HTIH/HTIS (> −1) ⇒ the CFVOL-truncated + CFTOPK-trimmed VN, no cone floor.
     # canada/fire/bc/fmsvol.f FMSVOL has no D<1in gate either (CFVOL for any D>0).
-    s.variant isa BritishColumbia && return (d <= 0f0 ? 0f0 : bc_fmsvol(s, sp, d, htd, htcur)[1])
+    s.variant isa BritishColumbia && return (d <= 0f0 ? 0f0 : bc_fmsvol(s, sp, d, htd, htcur)[merch ? 2 : 1])
     w = ffe_west_nocut(s, sp, d, htd)
     tcf, mcf, bark, trim = w
     # `always`: fmsvol.f FMSVOL passes XHT=HTIH (> −1) ⇒ LTKIL ⇒ CFTOPK at INT(XHT·100)/100 on EVERY snag — even an
@@ -342,8 +348,10 @@ function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
                       s.variant isa OregonCoast || s.variant isa Olympic) ?
                      (s.control.sp_stump_ht[sp], s.control.sp_top_diam[sp]) : (1f0, 4.5f0)
-        tcf, _ = cr_cftopk(tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
+        tcf, mcf = cr_cftopk(tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end
+    # `merch`: FMSVL2 with LMERCH = .TRUE. (LVWEST) returns the (trimmed) MCF, no cone floor (fmsvol.f:152-153).
+    merch && return mcf
     return max(0.005454154f0 * htd, tcf)
 end
 

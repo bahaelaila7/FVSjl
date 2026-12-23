@@ -40,6 +40,7 @@ const _FM_P2T = 0.0005f0           # FMPARM P2T: pounds → tons
 # Mirrors the per-tree cubic block of compute_volumes! (volume.jl:337-344).
 @inline function _fm_cuft(s::StandState, sp::Integer, d::Float32, h::Float32;
                           merch::Bool = false)::Float32
+    s.control.fia_nvb && (r = fiavbc_fmsvol(s, Int(sp), d, h); return merch ? r[2] : r[1])   # FIAVBC: NSVB NATCRS
     s.control.merch_init || init_merch_standards!(s)
     # CS/LS/NE volumes are the R9 Clark ('900CLKE', NATCRS) — the R8 Clark below is SN's (their vol_eq are not R8 codes,
     # so _R8CLARK_VOL returned 0: MEASURED live FVScs 231708010020004 FMCROWE DBHMIN-tree bole VT 2.7 vs jl 0 ⇒ TTOPW
@@ -242,7 +243,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         # FVS uses FMSVL2 = MAX(X, MCF) (merch cubic with the tiny-tree cone floor X=0.005454154·H), NOT
         # the gross cuft — gross over-counted the small-tree bole → crown size-2 over (sp33 d1.5-2.2 1.5-2×).
         # ON: fire/base/fmsvol.f's VARACD test leaves 'ON' on the MAX(X,TCF) branch (LMERCH=.FALSE.), TCF = OCFVOL.
-        vt  = max(0.005454154f0 * hmin, s.variant isa SoutheastAlaska ? ak_tree_vol(s, Int(sp), dmin, hmin)[2] :
+        vt  = max(0.005454154f0 * hmin, (s.variant isa SoutheastAlaska && !s.control.fia_nvb) ? ak_tree_vol(s, Int(sp), dmin, hmin)[2] :
                                         s.variant isa Ontario ? on_ocfvol(s, Int(sp), dmin, hmin)[1] :
                                         _fm_cuft(s, sp, dmin, hmin; merch = true))
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree

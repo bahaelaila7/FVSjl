@@ -916,6 +916,7 @@ live FMDOUT/FMCRBOUT stem of a broken-top tree and the eastern snag bole all rea
 FMSVL2 call OCFVOL instead — not reached by the default METHC.)
 """
 function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
+    s.control.fia_nvb && (r = fiavbc_fmsvol(s, Int(sp), d, h); return r[1], r[2])   # FIAVBC: NSVB NATCRS
     s.control.merch_init || init_merch_standards!(s)
     md = s.control
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)

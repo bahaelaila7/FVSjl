@@ -652,6 +652,18 @@ function _apply_readtime_volume_events!(c)
     return c
 end
 
+# The IFOR (and SN's KODIST) the SN/NE/CS/LS merch defaults are keyed on: the resolved forest subscript, or — for an FIA
+# stand that leaves it 0 — SN's IFOR decoded from KODFOR the FVS way (IFORST = KODFOR/100 − IREGN·100, KODIST = KODFOR
+# mod 100; sitset.f:369/forkod.f:470) and the NE/CS/LS grinit defaults.
+function _east_merch_ifor(s::StandState)
+    f = Int(s.plot.forest_idx)
+    if s.variant isa Southern
+        kod = Int(s.plot.user_forest_code)
+        return (f != 0 ? f : (kod == 0 ? _SN_DEFAULT_IFOR : (kod ÷ 100 - (kod ÷ 10000) * 100)), kod % 100)
+    end
+    return (f == 0 ? (s.variant isa CentralStates ? 1 : (s.variant isa LakeStates ? 5 : _NE_DEFAULT_IFOR)) : f, 0)
+end
+
 function _init_merch_defaults!(s::StandState)
     c = s.control
     if s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
@@ -668,15 +680,7 @@ function _init_merch_defaults!(s::StandState)
         # that IFOR, not the remapped code. Only FIA stands leave forest_idx=0, where IFOR+KODIST are decoded
         # from KODFOR the FVS way (IFORST=KODFOR/100−IREGN*100, KODIST=KODFOR mod 100; sitset.f:369/forkod.f:470).
         # KODIST is consulted only when IFOR==11 (North Carolina). NE/CS/LS carry forest_idx directly.
-        kodist = 0
-        ifor = if sn
-            kod = Int(s.plot.user_forest_code)
-            kodist = kod % 100
-            f = Int(s.plot.forest_idx)
-            f != 0 ? f : (kod == 0 ? _SN_DEFAULT_IFOR : (kod ÷ 100 - (kod ÷ 10000) * 100))
-        else
-            f = Int(s.plot.forest_idx); f == 0 ? (cs ? 1 : (ls ? 5 : _NE_DEFAULT_IFOR)) : f
-        end
+        ifor, kodist = _east_merch_ifor(s)
         @inbounds for j in 1:length(c.sp_dbh_min)
             dbhmin, topd, scfmind, scftopd, stmp, scfstmp =
                 sn ? _sn_merch(j, ifor, kodist) : ls ? _ls_merch(j, ifor) :

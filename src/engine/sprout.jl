@@ -185,7 +185,7 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
 (`exp(z)/(1+exp(z))` or `1/(1+exp(−w))`) for bit-exactness.
 """
 @inline function essprt_ne(issp::Integer, prem::Float32, dstmp::Float32)::Float32
-    logi(a, b, x) = (e = exp(a + b * x); e / (1f0 + e))
+    logi(a, b, x) = (e = fexp(a + b * x); e / (1f0 + e))   # gfortran EXP ⇒ glibc expf (Julia `exp` differs by 1 ULP at some arguments)
     if issp in (26, 29, 41, 42, 43, 44, 45, 46, 54)
         return prem * (dstmp < 12f0 ? 0.80f0 : 0.50f0)
     elseif issp == 27 || issp == 28
@@ -211,7 +211,7 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
     elseif issp == 55
         return prem * logi(1.6134f0, -0.0184f0, ((dstmp / 0.7788f0) - 0.4403f0) * 2.54f0)
     elseif issp == 58
-        return prem * (1f0 / (1f0 + exp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((dstmp / 0.7788f0) - 0.4403f0))))))
+        return prem * (1f0 / (1f0 + fexp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((dstmp / 0.7788f0) - 0.4403f0))))))
     elseif issp in (59, 60, 61, 67, 70)
         return prem * ((57.3f0 - 0.0032f0 * dstmp^3) / 100f0)
     elseif issp == 64 || issp == 66
@@ -227,7 +227,7 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
     elseif issp == 79
         return prem * (dstmp < 8f0 ? 0.80f0 : 0.50f0)
     elseif issp == 81
-        return prem * (1f0 / (1f0 + exp(-(2.7386f0 + (-0.1076f0 * dstmp)))))
+        return prem * (1f0 / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp)))))
     elseif issp == 99
         return prem * (dstmp < 15f0 ? 0.60f0 : 0.30f0)
     elseif issp == 104
@@ -298,7 +298,7 @@ essprt.f:120-237, `CASE('CS')`), by species and stump DBH. Logistic/polynomial f
 kept in the exact FVS expression for bit-exactness.
 """
 @inline function essprt_cs(issp::Integer, prem::Float32, dstmp::Float32)::Float32
-    logi(a, b, x) = (e = exp(a + b * x); e / (1f0 + e))
+    logi(a, b, x) = (e = fexp(a + b * x); e / (1f0 + e))   # gfortran EXP ⇒ glibc expf (Julia `exp` differs by 1 ULP at some arguments)
     d = dstmp
     if issp == 3
         return prem * 0.42f0
@@ -341,13 +341,13 @@ kept in the exact FVS expression for bit-exactness.
     elseif issp == 50
         return prem * logi(6.0065f0, -0.0777f0, (d / 0.7801f0) * 2.54f0)
     elseif issp == 52
-        return prem * (1f0 / (1f0 + exp(-(2.3656f0 - 0.2781f0 * (d / 0.7801f0)))))
+        return prem * (1f0 / (1f0 + fexp(-(2.3656f0 - 0.2781f0 * (d / 0.7801f0)))))
     elseif issp == 54
         return 0.9f0 * (prem * logi(1.6134f0, -0.0184f0, ((d / 0.7788f0) - 0.4403f0) * 2.54f0))
     elseif issp == 56 || issp == 59
         return prem * logi(6.4205f0, -0.1097f0, ((d / 0.8188f0) - 0.23065f0) * 2.54f0)
     elseif issp == 57 || issp == 58
-        return prem * (1f0 / (1f0 + exp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((d / 0.7788f0) - 0.4403f0))))))
+        return prem * (1f0 / (1f0 + fexp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((d / 0.7788f0) - 0.4403f0))))))
     elseif issp == 63 || issp == 70
         return prem * 0.40f0
     elseif issp == 67

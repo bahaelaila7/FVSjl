@@ -600,6 +600,10 @@ fire=FIRKIL + regular=WK2−FIRKIL).
 # ffe_seed_input_snags! (snag.jl:476-492), because book_mortality_snags! is shared across variants (simulate.jl:331).
 @inline function _snag_merch_cuft_on(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
     c = s.control; coef = s.coef
+    if c.fia_nvb                  # FIAVBC: NSVB NATCRS — the eastern MCF, the western MAX(X,TCF) (fmsvol.f:146-153)
+        _ffe_west_vol(s.variant) && return ffe_west_snag_bole(s, sp, d, h)
+        return fiavbc_fmsvol(s, sp, d, h)[2]
+    end
     if _r9_east(s.variant)        # CS/LS/NE: NATCRS = R9 Clark merch cubic (CS was on SN's R8 path below ⇒ 0)
         return r9_natcrs_cuft(s, sp, d, h)[2]
     elseif s.variant isa Klamath
