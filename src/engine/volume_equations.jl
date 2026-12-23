@@ -483,10 +483,11 @@ function setup_volume_equations!(s::StandState)
             s.species.vol_eq[sp] = veq !== nothing ? veq :
                 (sp <= length(UT_VOL_EQ) ? UT_VOL_EQ[sp] : "           ")
         elseif s.variant isa CentralIdaho
-            # CI VOLEQDEF (NVEL voleqdef.f R4_EQN, FORNUM-keyed): 400MATW (R4 Matney) + I15FW2W (Flewelling,
-            # DF/GF/ES/PP on INGY forests 402/412/413) + 400DVEW (woodland, PY/WJ/MC/CW). Forest-DEPENDENT: the
-            # Salmon-Challis/Sawtooth forests (406/414 = forest_idx 3/6) use Matney for DF/GF/ES/PP — see
-            # ci_vol_eq_table. forest_idx is set by ci_forkod! in site_setup! (runs before volume setup).
+            # CI VOLEQDEF (ci/sitset.f:185-210, IREGN = KODFOR/100): region 4 ⇒ voleqdef.f R4_EQN (FORNUM-keyed):
+            # 400MATW (R4 Matney) + I15FW2W (Flewelling, DF/GF/ES/PP on INGY forests 402/412/413) + 400DVEW
+            # (woodland, PY/WJ/MC/CW); the Salmon-Challis/Sawtooth forests (406/414 = forest_idx 3/6) use Matney for
+            # DF/GF/ES/PP. Nez Perce (117 = forest_idx 1) is region 1 ⇒ R1_EQN (I00FW2W / 616BEHW / 102DVEW /
+            # 200DVEW) — see ci_vol_eq_table. forest_idx is set by ci_forkod! in site_setup! (runs before volume setup).
             citbl = ci_vol_eq_table(Int(s.plot.forest_idx))
             s.species.vol_eq[sp] = sp <= length(citbl) ? citbl[sp] : "           "
         elseif s.variant isa EasternMontana

@@ -287,11 +287,17 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             ie_dve_vol(eq, d, h, true)
         return (max(w[1], 0f0), d >= dbhmin ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     end
-    # CI / TT / UT (compute_volumes_{ci,tt,ut}!): MATW r4vol, FW2 (region 4), DVE woodland
+    if v isa CentralIdaho
+        # ci: the same NATCRS kernels as compute_volumes_ci! (ci_natcrs: MATW r4vol, FW2 at IREGN=KODFOR/100 — 1 on
+        # Nez Perce 117 —, R6 Behre, DVE r4d2h / R1KEMP / R2OLDV). FMSVOL/FMSVL2 pass LVD=' ' ⇒ live KLASS (fmsvol.f).
+        bark = ci_bratio(s.coef.species, sp, d)
+        tcf, mcf, _ = ci_natcrs(eq, sp, d, h, bark, ci_iregn(Int(s.plot.forest_idx)), true)
+        return (tcf, mcf, bark, true)
+    end
+    # TT / UT (compute_volumes_{tt,ut}!): MATW r4vol, FW2 (region 4), DVE woodland
     dbhmin = sp == 7 ? 7f0 : 8f0
     # FMSVOL BARK = BRATIO(JS,D,H) of the variant (ut/bratio.f caps the eqn-1 D at 19 in; the linear calib cache doesn't)
-    bark = v isa CentralIdaho ? ci_bratio(s.coef.species, sp, d) :
-           v isa Teton        ? tt_bratio(sp, d) :
+    bark = v isa Teton        ? tt_bratio(sp, d) :
            v isa Utah         ? ut_bratio(s.coef.species, sp, d) :
                                 bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
     if mdl == "MAT"
