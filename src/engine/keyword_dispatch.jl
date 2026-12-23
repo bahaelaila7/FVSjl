@@ -3845,8 +3845,6 @@ function kw_organon!(s::StandState, kr::KeywordReader)
                 v = trunc(Int, r.values[f])
                 c.org_inds[j] = Int32((v < 0 || v > 1) ? 1 : v)
             end
-            (s.variant isa Olympic && c.org_imodty == 3) &&
-                error("ORGANON ORGINFO VERSION 3 (SMC) is not yet ported in FVSjl (OP runs NWO only)")
         elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS: organon/vols.f computes
             if r.present[1] && r.values[1] >= 1       # every record's volume with the OSU equations (VOLCAL)
                 c.lorgvols = true                     # — compute_volumes_orgvols! (organon_orgvol.jl)

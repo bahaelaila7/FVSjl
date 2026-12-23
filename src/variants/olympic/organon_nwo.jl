@@ -76,9 +76,51 @@ const OP_MCW_NWO_B1 = Float32[1.8426,1.0069,1.57458,1.65,1.4147,1.3532302,2.3849
 const OP_MCW_NWO_B2 = Float32[-0.011311,0.0,0.0,0.0,0.0,0.0,-0.0102651,0.0,0.0,-0.01416129,-0.01416129]
 const OP_MCW_NWO_PK = Float32[81.45,999.99,76.70,999.99,999.99,999.99,102.53,999.99,999.99,54.77,54.77]
 
+# =============================================================================
+# SMC (ORGINFO VERSION 3, Stand Management Coop) coefficient tables — organon/*.f *_SMC DATA blocks (extracted verbatim;
+# the same extractor reproduces every *_NWO table above). Kernel bodies are identical to NWO (body diff with DATA/comments
+# stripped) except DG_SMC's ADJ (groups 1/3 = 1.0) and PM_SMC (no separate DF form). HG/HD40/DIB/DOB tables are shared.
+# =============================================================================
+const OP_HD_SMC_B0 = Float32[7.262195456,7.42808,6.555344622,6.14817441,9.30172,5.84487,5.21462,4.69753118,5.59759126,4.49727,4.88361]
+const OP_HD_SMC_B1 = Float32[-5.899759104,-5.80832,-5.137174162,-5.40092761,-7.50951,-3.84795,-2.70252,-3.51586969,-3.19942952,-2.07667,-2.47605]
+const OP_HD_SMC_B2 = Float32[-0.287207389,-0.240317,-0.364550800,-0.38922036,-0.100000,-0.289213,-0.354756,-0.57665068,-0.38783403,-0.388650,-0.309050]
+const OP_PM_SMC_B0 = Float32[-3.12161659,-7.60159,-0.761609,-0.761609,-4.072781265,-6.089598985,-2.976822456,-6.00031085,-2.0,-3.020345211,-1.386294361]
+const OP_PM_SMC_B1 = Float32[-0.44724396,-0.200523,-0.529366,-0.529366,-0.176433475,-0.245615070,0.0,-0.10490823,-0.5,0.0,0.0]
+const OP_PM_SMC_B2 = Float32[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.015,0.0,0.0]
+const OP_PM_SMC_B3 = Float32[-2.48387172,0.0,-4.74019,-4.74019,-1.729453975,-3.208265570,-6.223250962,-0.99541909,-3.0,-8.467882343,0.0]
+const OP_PM_SMC_B4 = Float32[0.01843137,0.0441333,0.0119587,0.0119587,0.0,0.033348079,0.0,0.00912739,0.015,0.013966388,0.0]
+const OP_PM_SMC_B5 = Float32[0.01353918,0.00063849,0.00756365,0.00756365,0.012525642,0.013571319,0.0,0.87115652,0.01,0.009461545,0.0]
+const OP_PM_SMC_POW = Float32[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
+const OP_HCB_SMC_B0 = Float32[6.18464679,1.04746,1.92682,4.49102006,0.0,2.955339267,0.9411395642,1.05786632,0.56713781,0.0,0.0]
+const OP_HCB_SMC_B1 = Float32[-0.00328764,-0.0066643,-0.00280478,0.0,0.0,0.0,-0.00768402,0.0,-0.010377976,0.0,0.0]
+const OP_HCB_SMC_B2 = Float32[-0.00136555,-0.0067129,-0.0011939,-0.00132412,0.0,0.0,-0.005476131,-0.00183283,-0.002066036,-0.005666559,-0.005666559]
+const OP_HCB_SMC_B3 = Float32[-1.19702220,0.0,-0.513134,-1.01460531,0.0,-0.798610738,0.0,-0.28644547,0.0,-0.745540494,-0.745540494]
+const OP_HCB_SMC_B4 = Float32[3.17028263,0.0,3.68901,0.0,2.030940382,3.095269471,0.0,0.0,1.39796223,0.0,0.0]
+const OP_HCB_SMC_B5 = Float32[0.0,0.0,0.00742219,0.01340624,0.0,0.0,0.0,0.0,0.0,0.038476613,0.038476613]
+const OP_HCB_SMC_B6 = Float32[0.0,0.0,0.0,0.0,0.0,0.700465646,0.0,0.0,0.0,0.0,0.0]
+const OP_MCW_SMC_B0 = Float32[4.6198,6.1880,4.5652,4.0,4.5652,3.4298629,4.0953,3.0785639,8.0,2.9793895,2.9793895]
+const OP_MCW_SMC_B1 = Float32[1.8426,1.0069,1.4147,1.65,1.4147,1.3532302,2.3849,1.9242211,1.53,1.5512443,1.5512443]
+const OP_MCW_SMC_B2 = Float32[-0.011311,0.0,0.0,0.0,0.0,0.0,-0.011630,0.0,0.0,-0.01416129,-0.01416129]
+const OP_MCW_SMC_PK = Float32[81.45,999.99,999.99,999.99,999.99,999.99,102.53,999.99,999.99,54.77,54.77]
+const OP_LCW_SMC_B1 = Float32[0.0,0.0,0.0,-0.2513890,0.0,0.118621,0.0,0.3648110,0.3227140,0.0,0.0]
+const OP_LCW_SMC_B2 = Float32[0.00436324,0.00308402,0.0,0.006925120,0.0,0.00384872,0.0,0.0,0.0,0.0,0.0]
+const OP_LCW_SMC_B3 = Float32[0.6020020,0.0,0.0,0.985922,0.0,0.0,1.470180,0.0,0.0,1.61440,1.61440]
+const OP_HLCW_SMC_B1 = Float32[0.062000,0.028454,0.209806,0.209806,0.209806,0.0,0.0,0.0,0.0,0.0,0.0]
+const OP_CW_SMC_B1 = Float32[0.929973,0.999291,0.629785,0.629785,0.629785,0.5,0.5,0.5,0.5,0.5,0.5]
+const OP_CW_SMC_B2 = Float32[-0.135212,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+const OP_CW_SMC_B3 = Float32[-0.0157579,-0.0314603,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+const OP_MAXHCB_SMC_B0 = Float32[0.96,0.96,1.01,0.96,0.85,0.981,1.0,1.0,0.93,1.0,0.985]
+const OP_MAXHCB_SMC_B1 = Float32[0.26,0.31,0.36,0.31,0.35,0.161,0.45,0.3,0.18,0.45,0.285]
+const OP_MAXHCB_SMC_B2 = Float32[-0.34758,-2.450718394,-0.944528054,-1.059636222,-0.922868139,-1.73666044,-1.020016685,-0.95634399,-0.928243505,-1.020016685,-0.969750805]
+const OP_MAXHCB_SMC_B3 = Float32[1.5,1.0,0.6,1.0,0.8,1.0,1.0,1.1,1.0,1.0,0.9]
+const OP_MAXHCB_SMC_LIM = Float32[0.95,0.95,0.96,0.95,0.80,0.98,0.95,0.98,0.92,0.95,0.98]
+
+"Select the NWO (VERSION 2) or SMC (VERSION 3) coefficient table."
+@inline _opv(ver::Int, nwo, smc) = ver == 3 ? smc : nwo
+
 "organon/crngrow.f MCW_NWO — maximum crown width, group `g`, DBH `d`, height `h`."
-@inline function op_mcw_nwo(g::Int, d::Float32, h::Float32)
-    b0 = OP_MCW_NWO_B0[g]; b1 = OP_MCW_NWO_B1[g]; b2 = OP_MCW_NWO_B2[g]; pk = OP_MCW_NWO_PK[g]
+@inline function op_mcw_nwo(g::Int, d::Float32, h::Float32; ver::Int = 2)
+    b0 = _opv(ver, OP_MCW_NWO_B0, OP_MCW_SMC_B0)[g]; b1 = _opv(ver, OP_MCW_NWO_B1, OP_MCW_SMC_B1)[g]; b2 = _opv(ver, OP_MCW_NWO_B2, OP_MCW_SMC_B2)[g]; pk = _opv(ver, OP_MCW_NWO_PK, OP_MCW_SMC_PK)[g]
     dbh = d > pk ? pk : d
     if h < 4.501f0
         return h/4.5f0*b0
@@ -93,8 +135,8 @@ const OP_LCW_NWO_B2 = Float32[0.00436324,0.00308402,0.0035662,0.006925120,0.0,0.
 const OP_LCW_NWO_B3 = Float32[0.6020020,0.0,0.0,0.985922,0.0,0.0,1.470180,0.0,0.0,1.61440,1.61440]
 
 "organon/crngrow.f LCW_NWO — largest crown width (SCR=0 branch)."
-@inline function op_lcw_nwo(g::Int, mcw::Float32, cr::Float32, scr::Float32, dbh::Float32, ht::Float32)
-    b1 = OP_LCW_NWO_B1[g]; b2 = OP_LCW_NWO_B2[g]; b3 = OP_LCW_NWO_B3[g]
+@inline function op_lcw_nwo(g::Int, mcw::Float32, cr::Float32, scr::Float32, dbh::Float32, ht::Float32; ver::Int = 2)
+    b1 = _opv(ver, OP_LCW_NWO_B1, OP_LCW_SMC_B1)[g]; b2 = _opv(ver, OP_LCW_NWO_B2, OP_LCW_SMC_B2)[g]; b3 = _opv(ver, OP_LCW_NWO_B3, OP_LCW_SMC_B3)[g]
     if scr > cr
         cl = scr*ht
         return mcw*fpow(scr, b1 + b2*cl + b3*(dbh/ht))
@@ -108,8 +150,8 @@ end
 const OP_HLCW_NWO_B1 = Float32[0.062000,0.028454,0.355270,0.209806,0.209806,0.0,0.0,0.0,0.0,0.0,0.0]
 
 "organon/crngrow.f HLCW_NWO — height to largest crown width."
-@inline function op_hlcw_nwo(g::Int, ht::Float32, cr::Float32, scr::Float32)
-    b1 = OP_HLCW_NWO_B1[g]
+@inline function op_hlcw_nwo(g::Int, ht::Float32, cr::Float32, scr::Float32; ver::Int = 2)
+    b1 = _opv(ver, OP_HLCW_NWO_B1, OP_HLCW_SMC_B1)[g]
     cl = (scr > cr ? scr : cr)*ht
     return ht - (1.0f0 - b1)*cl
 end
@@ -120,8 +162,8 @@ const OP_CW_NWO_B2 = Float32[-0.135212,0.0,0.552011,0.0,0.0,0.0,0.0,0.0,0.0,0.0,
 const OP_CW_NWO_B3 = Float32[-0.0157579,-0.0314603,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
 
 "organon/crngrow.f CW_NWO — crown width at height XL (above largest-crown-width height)."
-@inline function op_cw_nwo(g::Int, hlcw::Float32, lcw::Float32, ht::Float32, dbh::Float32, xl::Float32)
-    b1 = OP_CW_NWO_B1[g]; b2 = OP_CW_NWO_B2[g]; b3 = OP_CW_NWO_B3[g]
+@inline function op_cw_nwo(g::Int, hlcw::Float32, lcw::Float32, ht::Float32, dbh::Float32, xl::Float32; ver::Int = 2)
+    b1 = _opv(ver, OP_CW_NWO_B1, OP_CW_SMC_B1)[g]; b2 = _opv(ver, OP_CW_NWO_B2, OP_CW_SMC_B2)[g]; b3 = _opv(ver, OP_CW_NWO_B3, OP_CW_SMC_B3)[g]
     rp = (ht - xl)/(ht - hlcw)
     ratio = ht/dbh
     if g == 1
@@ -143,9 +185,9 @@ const OP_HCB_NWO_B6 = Float32[0.0,0.0,0.0,0.0,0.0,0.700465646,0.0,0.0,0.0,0.0,0.
 
 "organon/crngrow.f HCB_NWO — height to crown base (group `g`); SI_2 for WH group 3, SI_1 else."
 @inline function op_hcb_nwo(g::Int, ht::Float32, dbh::Float32, ccfl::Float32, ba::Float32,
-                            si_1::Float32, si_2::Float32, og::Float32)
-    b0 = OP_HCB_NWO_B0[g]; b1 = OP_HCB_NWO_B1[g]; b2 = OP_HCB_NWO_B2[g]; b3 = OP_HCB_NWO_B3[g]
-    b4 = OP_HCB_NWO_B4[g]; b5 = OP_HCB_NWO_B5[g]; b6 = OP_HCB_NWO_B6[g]
+                            si_1::Float32, si_2::Float32, og::Float32; ver::Int = 2)
+    b0 = _opv(ver, OP_HCB_NWO_B0, OP_HCB_SMC_B0)[g]; b1 = _opv(ver, OP_HCB_NWO_B1, OP_HCB_SMC_B1)[g]; b2 = _opv(ver, OP_HCB_NWO_B2, OP_HCB_SMC_B2)[g]; b3 = _opv(ver, OP_HCB_NWO_B3, OP_HCB_SMC_B3)[g]
+    b4 = _opv(ver, OP_HCB_NWO_B4, OP_HCB_SMC_B4)[g]; b5 = _opv(ver, OP_HCB_NWO_B5, OP_HCB_SMC_B5)[g]; b6 = _opv(ver, OP_HCB_NWO_B6, OP_HCB_SMC_B6)[g]
     si = g == 3 ? si_2 : si_1
     return ht/(1.0f0 + fexp(b0 + b1*ht + b2*ccfl + b3*flog(ba) + b4*(dbh/ht) + b5*si + b6*(og*og)))
 end
@@ -158,9 +200,9 @@ const OP_MAXHCB_NWO_B3  = Float32[1.0,1.0,0.6,1.0,0.8,1.0,1.0,1.1,1.0,1.0,0.9]
 const OP_MAXHCB_NWO_LIM = Float32[0.95,0.95,0.96,0.95,0.80,0.98,0.95,0.98,0.92,0.95,0.98]
 
 "organon/crngrow.f MAXHCB_NWO — maximum height to crown base (group `g`)."
-@inline function op_maxhcb_nwo(g::Int, ht::Float32, ccfl::Float32)
-    b0 = OP_MAXHCB_NWO_B0[g]; b1 = OP_MAXHCB_NWO_B1[g]; b2 = OP_MAXHCB_NWO_B2[g]
-    b3 = OP_MAXHCB_NWO_B3[g]; lim = OP_MAXHCB_NWO_LIM[g]
+@inline function op_maxhcb_nwo(g::Int, ht::Float32, ccfl::Float32; ver::Int = 2)
+    b0 = _opv(ver, OP_MAXHCB_NWO_B0, OP_MAXHCB_SMC_B0)[g]; b1 = _opv(ver, OP_MAXHCB_NWO_B1, OP_MAXHCB_SMC_B1)[g]; b2 = _opv(ver, OP_MAXHCB_NWO_B2, OP_MAXHCB_SMC_B2)[g]
+    b3 = _opv(ver, OP_MAXHCB_NWO_B3, OP_MAXHCB_SMC_B3)[g]; lim = _opv(ver, OP_MAXHCB_NWO_LIM, OP_MAXHCB_SMC_LIM)[g]
     maxbr = b0 - b1*fexp(b2*fpow(ccfl/100.0f0, b3))
     maxbr > lim && (maxbr = lim)
     return maxbr*ht
@@ -202,6 +244,25 @@ end
     return geage, pht - ht
 end
 
+"""organon/start2.f F_H40 — Flewelling western-hemlock top height at age (HDCALIB HT40 when PWH ≥ 0.80): SITECV_F_EDIT on
+SI·0.3048, ×3.2808. The _EDIT copies (start2.f:723-797) declare H1 INTEGER*4, so `H1 = INT(1.3 + (B1·PSI)/2.)` is truncated
+before it enters YK and HTOP (whphg.f's SITECV_F used by F_HG keeps it REAL). PSI = SITEF_SI_EDIT (≡ SITEF_SI)."""
+function op_f_h40(age::Float32, si::Float32)
+    xsi = si*0.3048f0
+    psi = op_sitef_si(xsi)
+    xk = 128.326f0*fexp(-2.54871f0*psi)
+    b1 = 0.2f0 + 0.8f0/(1.0f0 + fexp(5.33208f0 + (-9.00622f0)*psi))
+    c = 1.0f0 + 1.2f0*psi
+    alpha = 52.7948f0*psi
+    h1 = Float32(trunc(Int32, 1.3f0 + (b1*psi)/2.0f0))     # INTEGER*4 h1 (SITEF_C_EDIT)
+    yk = h1 + psi*xk*(1.0f0 - (1.0f0 - b1)/(c + 1.0f0))
+    beta = psi/alpha
+    x = age - 1.0f0
+    htop = x < xk ? h1 + psi*x + (1.0f0 - b1)*psi*xk/(c + 1.0f0)*(fpow((xk - x)/xk, c + 1.0f0) - 1.0f0) :
+                    yk + alpha*(1.0f0 - fexp(-(beta*(x - xk))))
+    return htop*3.2808f0
+end
+
 "organon/start2.f B_H40 — Bruce (1981) dominant top height at age (for HDCALIB HT40)."
 @inline function op_b_h40(age::Float32, si::Float32)
     a2 = -0.447762f0 - 0.894427f0*si/100.0f0 + 0.793548f0*fpow(si/100.0f0, 2.0f0) -
@@ -216,7 +277,8 @@ const OP_HD_NWO_B1 = Float32[-5.16836,-5.80832,-4.43822,-5.40092761,-7.50951,-3.
 const OP_HD_NWO_B2 = Float32[-0.253869,-0.240317,-0.411373,-0.38922036,-0.100000,-0.289213,-0.354756,-0.57665068,-0.38783403,-0.388650,-0.309050]
 
 "organon/htgrowth.f HD_NWO — predicted height from DBH for group `g`."
-@inline op_hd_nwo(g::Int, dbh::Float32) = 4.5f0 + fexp(OP_HD_NWO_B0[g] + OP_HD_NWO_B1[g]*fpow(dbh, OP_HD_NWO_B2[g]))
+@inline op_hd_nwo(g::Int, dbh::Float32; ver::Int = 2) = 4.5f0 + fexp(_opv(ver, OP_HD_NWO_B0, OP_HD_SMC_B0)[g] +
+    _opv(ver, OP_HD_NWO_B1, OP_HD_SMC_B1)[g]*fpow(dbh, _opv(ver, OP_HD_NWO_B2, OP_HD_SMC_B2)[g]))   # HD_SMC: same form
 
 # --- start2.f HD40_NWO HD40PAR(2,3): DF,WH (IEQ 1,2) ------------------------------------------
 const OP_HD40_NWO_B0 = Float32[-2.857232223,-2.790360488]
@@ -277,10 +339,10 @@ const OP_PM_NWO_POW = Float32[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
 organon/mortality.f PM_NWO — the per-group linear predictor (DIFFERENT form per group: DF uses
 √DBH & CR^0.25; GF uses BAL/DBH; WH/RC use SI_2; WO uses log(BAL+5)). `si_1`/`si_2` = SITE−4.5.
 """
-@inline function op_pm_nwo(g::Int, dbh::Float32, cr::Float32, si_1::Float32, si_2::Float32, bal::Float32)
-    b0 = OP_PM_NWO_B0[g]; b1 = OP_PM_NWO_B1[g]; b2 = OP_PM_NWO_B2[g]; b3 = OP_PM_NWO_B3[g]
-    b4 = OP_PM_NWO_B4[g]; b5 = OP_PM_NWO_B5[g]; pow = OP_PM_NWO_POW[g]
-    if g == 1
+@inline function op_pm_nwo(g::Int, dbh::Float32, cr::Float32, si_1::Float32, si_2::Float32, bal::Float32; ver::Int = 2)
+    b0 = _opv(ver, OP_PM_NWO_B0, OP_PM_SMC_B0)[g]; b1 = _opv(ver, OP_PM_NWO_B1, OP_PM_SMC_B1)[g]; b2 = _opv(ver, OP_PM_NWO_B2, OP_PM_SMC_B2)[g]; b3 = _opv(ver, OP_PM_NWO_B3, OP_PM_SMC_B3)[g]
+    b4 = _opv(ver, OP_PM_NWO_B4, OP_PM_SMC_B4)[g]; b5 = _opv(ver, OP_PM_NWO_B5, OP_PM_SMC_B5)[g]; pow = _opv(ver, OP_PM_NWO_POW, OP_PM_SMC_POW)[g]
+    if g == 1 && ver != 3                         # PM_SMC has no DF branch: DF takes the general form (mortality.f PM_SMC)
         pm = b0 + b1*fpow(dbh, 0.5f0) + b3*fpow(cr, 0.25f0) + b4*(si_1 + 4.5f0) + b5*bal
     elseif g == 2
         pm = b0 + b1*dbh + b4*(si_1 + 4.5f0) + b5*(bal/dbh)
@@ -300,7 +362,7 @@ end
 
 "organon/statsorg.f SSTATS (VERSION=2) — SBA/BAL(500)/BALL(51)/CCFL/CCFLL via MCW_NWO."
 function op_sstats(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32},
-                   expan::Vector{Float32}, ntrees::Int)
+                   expan::Vector{Float32}, ntrees::Int; ver::Int = 2)
     bal = zeros(Float32, 500); ball = zeros(Float32, 51)
     ccfl = zeros(Float32, 500); ccfll = zeros(Float32, 51)
     sba = 0.0f0; tpa = 0.0f0; sccf = 0.0f0
@@ -309,7 +371,7 @@ function op_sstats(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float3
         g = Int(spgrp[i]); d = dbh[i]; h = ht[i]; ex = expan[i]
         ba = d*d*ex*0.005454154f0
         sba += ba; tpa += ex
-        mcw = op_mcw_nwo(g, d, h)
+        mcw = op_mcw_nwo(g, d, h; ver = ver)
         ccf = 0.001803f0*(mcw*mcw)*ex
         sccf += ccf
         if d > 50.0f0
@@ -326,7 +388,7 @@ end
 
 "organon/diamcal.f SSUM (N=2 ending stats) — (sba, ccfl, ccfll) via MCW_NWO."
 function op_ssum(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32},
-                 expan::Vector{Float32}, ntrees::Int, npts::Int)
+                 expan::Vector{Float32}, ntrees::Int, npts::Int; ver::Int = 2)
     ccfl = zeros(Float32, 500); ccfll = zeros(Float32, 51)
     sba = 0.0f0
     @inbounds for i in 1:ntrees
@@ -334,7 +396,7 @@ function op_ssum(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32}
         ex <= 0.0f0 && continue
         ba = (dbh[i]*dbh[i]*ex)*0.005454154f0
         sba += ba
-        mcw = op_mcw_nwo(g, dbh[i], ht[i])
+        mcw = op_mcw_nwo(g, dbh[i], ht[i]; ver = ver)
         ccf = 0.001803f0*mcw*mcw*expan[i]/Float32(npts)
         if dbh[i] > 50.0f0
             l = trunc(Int, dbh[i] - 49.0f0); l > 52 && (l = 52)
@@ -350,10 +412,10 @@ end
 
 "organon/crngrow.f CALC_CC — accumulate one tree's crown area into CCH(1..40) via CW_NWO."
 function op_calc_cc!(g::Int, hlcw::Float32, lcw::Float32, ht::Float32, dbh::Float32,
-                     hcb::Float32, expan::Float32, cch::Vector{Float32})
+                     hcb::Float32, expan::Float32, cch::Vector{Float32}; ver::Int = 2)
     if hcb > hlcw
         xhlcw = hcb
-        xlcw = op_cw_nwo(g, hlcw, lcw, ht, dbh, xhlcw)
+        xlcw = op_cw_nwo(g, hlcw, lcw, ht, dbh, xhlcw; ver = ver)
     else
         xhlcw = hlcw
         xlcw = lcw
@@ -364,7 +426,7 @@ function op_calc_cc!(g::Int, hlcw::Float32, lcw::Float32, ht::Float32, dbh::Floa
         if xl <= xhlcw
             cw = xlcw
         elseif xl < ht
-            cw = op_cw_nwo(g, hlcw, lcw, ht, dbh, xl)
+            cw = op_cw_nwo(g, hlcw, lcw, ht, dbh, xl; ver = ver)
         else
             cw = 0.0f0
         end
@@ -375,7 +437,7 @@ end
 
 "organon/crngrow.f CRNCLO (IND=0, CTMUL=0, SCR=0) — crown-closure profile CCH(41) via NWO crown."
 function op_crnclo(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32},
-                   cr::Vector{Float32}, expan::Vector{Float32}, ntrees::Int)
+                   cr::Vector{Float32}, expan::Vector{Float32}, ntrees::Int; ver::Int = 2)
     cch = zeros(Float32, 41)
     hmax = ht[1]
     @inbounds for i in 2:ntrees; ht[i] > hmax && (hmax = ht[i]); end
@@ -383,10 +445,10 @@ function op_crnclo(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float3
     @inbounds for i in 1:ntrees
         g = Int(spgrp[i]); d = dbh[i]; h = ht[i]; c = cr[i]
         cl = c*h; hcb = h - cl
-        mcw = op_mcw_nwo(g, d, h)
-        lcw = op_lcw_nwo(g, mcw, c, 0.0f0, d, h)
-        hlcw = op_hlcw_nwo(g, h, c, 0.0f0)
-        op_calc_cc!(g, hlcw, lcw, h, d, hcb, expan[i], cch)
+        mcw = op_mcw_nwo(g, d, h; ver = ver)
+        lcw = op_lcw_nwo(g, mcw, c, 0.0f0, d, h; ver = ver)
+        hlcw = op_hlcw_nwo(g, h, c, 0.0f0; ver = ver)
+        op_calc_cc!(g, hlcw, lcw, h, d, hcb, expan[i], cch; ver = ver)
     end
     return cch
 end
@@ -434,11 +496,12 @@ ORGANON FIA species is WH (263) else SI_1 (diagro.f:45-50). Fert/thin = 1.0 on c
 function op_dg_nwo_pass(buf::OrganonBuffer, spgrp::Vector{Int32}; si_1::Float32, si_2::Float32,
         msdi_1::Float32=0f0, msdi_2::Float32=0f0, msdi_3::Float32=0f0, cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5), ver::Int = 2,
+        resubmax::Bool = false)
     n = buf.ntrees
-    sba1, bal1, ball1, _, _, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)
-    # execute2.f:327-331: SUBMAX only at CYCLG≤0 (or A1/A2 unset) — later cycles reuse STOR(3)/STOR(4).
-    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0
+    sba1, bal1, ball1, _, _, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n; ver = ver)
+    # execute2.f:327-331: SUBMAX at CYCLG≤0, A1/A2 unset, or OSTORY/INGRO/B6THIN (INDS(11..13)) — else reuse STOR(3)/(4).
+    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0 || resubmax
         a1, a2 = op_submax(spgrp, buf.dbh1, buf.expan1, n, msdi_1, msdi_2, msdi_3)
     else
         a1, a2 = stor[3], stor[4]
@@ -450,7 +513,7 @@ function op_dg_nwo_pass(buf::OrganonBuffer, spgrp::Vector{Int32}; si_1::Float32,
         g = Int(spgrp[i])
         site = buf.species[i] == 263 ? si_2 : si_1
         sbal1 = oc_get_bal(buf.dbh1[i], ball1, bal1)
-        dgro[i] = op_dg_nwo(g, buf.dbh1[i], buf.cr1[i], site, sbal1, sba1)   # ADJ·CRADJ inside; fert=thin=1
+        dgro[i] = op_dg_nwo(g, buf.dbh1[i], buf.cr1[i], site, sbal1, sba1; ver = ver)   # ADJ·CRADJ inside; fert=thin=1
         calib3 === nothing || (dgro[i] *= calib3[g])     # diagro.f:82 DGRO=DG*CALIB(3,ISPGRP)*FERTADJ*THINADJ
         dgro[i] *= oc_dg_thin(buf.species[i], cyclg, babt, bart, yt)   # diagro.f:78 DG_THIN (op/diagro.f == oc/diagro.f); FERTADJ=1
     end
@@ -465,9 +528,9 @@ ratio, groups >3) off the buffer + C3 dgro. `calib1` = ACALIB(1,·) (HTGRO2 heig
 """
 function op_hg_nwo_pass(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{Int32};
         si_1::Float32, si_2::Float32, cyclg::Int=0, calib1::Union{Nothing,Vector{Float32}}=nothing,
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5), ver::Int = 2)
     n = buf.ntrees
-    cch = op_crnclo(spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, n)
+    cch = op_crnclo(spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, n; ver = ver)
     rasi = organon_ra_state(buf, si_1)[1]                # execute2.f:297-320 red-alder site (VERSION≤3)
     hgro = zeros(Float32, n)
     ib = 3
@@ -499,7 +562,7 @@ function op_hg_nwo_pass(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector
             hgro[i] = op_limit(buf.species[i], dbh, ht, dgro[i], hg)
         else
             c1 = calib1 === nothing ? 1.0f0 : calib1[g]
-            hgro[i] = op_htgro2(buf.species[i], g, dbh, dgro[i], ht, c1, rasi)
+            hgro[i] = op_htgro2(buf.species[i], g, dbh, dgro[i], ht, c1, rasi; ver = ver)
         end
     end
     return hgro
@@ -508,7 +571,7 @@ end
 "organon/htgrowth.f HTGRO2 (VERSION=2, minor species g>3) — HD_NWO height ratio; red alder (FIA 351, VERSION≤3:
 htgrowth.f:241-255) takes the H40 increment RAH40(GEARA+5)−RAH40(GEARA), GEARA=RAGEA(HT,RASI) (0 when GEARA≤0)."
 @inline function op_htgro2(isp::Int32, g::Int, dbh_start::Float32, dgro::Float32, ht::Float32, calib1::Float32,
-                           rasi::Float32 = 0f0)
+                           rasi::Float32 = 0f0; ver::Int = 2)
     if isp == 351
         geara = oc_ragea(ht, rasi)
         geara <= 0.0f0 && return 0.0f0
@@ -516,8 +579,8 @@ htgrowth.f:241-255) takes the H40 increment RAH40(GEARA+5)−RAH40(GEARA), GEARA
     end
     dbh_end = dbh_start + dgro
     pdbh = dbh_end - dgro          # htgrowth.f HTGRO2 `PDBH=DBH-GROWTH(K,2)` on the already-updated DBH (not the stored start DBH)
-    prdht1 = 4.5f0 + calib1*(op_hd_nwo(g, pdbh) - 4.5f0)
-    prdht2 = 4.5f0 + calib1*(op_hd_nwo(g, dbh_end) - 4.5f0)
+    prdht1 = 4.5f0 + calib1*(op_hd_nwo(g, pdbh; ver = ver) - 4.5f0)
+    prdht2 = 4.5f0 + calib1*(op_hd_nwo(g, dbh_end; ver = ver) - 4.5f0)
     return (prdht2/prdht1)*ht - ht
 end
 
@@ -592,7 +655,7 @@ VERSION≤3 driver structure as SWO (QUAD1, RDCC=0.60, cyc0 init) — only the P
 function op_mortal_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{Int32},
         bal1::Vector{Float32}, ball1::Vector{Float32}, a1::Float32, a2::Float32;
         si_1::Float32, si_2::Float32, cyclg::Int=0, mort::Bool=true, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        raage::Float32=0f0)
+        raage::Float32=0f0, ver::Int = 2)
     n = buf.ntrees
     ib = 3; a3 = 14.39533971f0; rdcc = 0.60f0; kb = 0.005454154f0
     dbh0 = buf.dbh1; ht0 = buf.ht1or; cr0 = buf.cr1
@@ -615,7 +678,7 @@ function op_mortal_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{
         g = Int(spgrp[i])
         fertadj = oc_pm_fert(g, cyclg, zeros(Float32,5), zeros(Float32,5))
         sbal1 = oc_get_bal(dbh0[i], ball1, bal1)
-        pm, p = op_pm_nwo(g, dbh0[i], cr0[i], si_1, si_2, sbal1)
+        pm, p = op_pm_nwo(g, dbh0[i], cr0[i], si_1, si_2, sbal1; ver = ver)
         pow[i] = p; pmk[i] = pm + fertadj
     end
     raage >= 55.0f0 && organon_ramort!(pmk, buf.species, expan, n, raage, ran)   # mortality.f:122-127
@@ -697,7 +760,7 @@ PCR1/PCR2 (crngrow.f:73,96-101). Runs after DG/HG advance DBH/HT and after morta
 """
 function op_cr_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float32},
         spgrp::Vector{Int32}, deadexp::Vector{Float32}; si_1::Float32, si_2::Float32,
-        calib2::Vector{Float32}, cyclg::Int=0)
+        calib2::Vector{Float32}, cyclg::Int=0, ver::Int = 2)
     n = buf.ntrees; ib = 3
     gdbh = Vector{Float32}(undef, n); ght = Vector{Float32}(undef, n); surv = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
@@ -705,8 +768,8 @@ function op_cr_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float
         ght[i]  = buf.ht1or[i] + hgro[i]
         surv[i] = buf.expan1[i] - deadexp[i]
     end
-    sba1, _, _, ccfl1, ccfll1, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)
-    sba2, _, _, ccfl2, ccfll2, _, _ = op_sstats(spgrp, gdbh, buf.ht1or, surv, n)
+    sba1, _, _, ccfl1, ccfll1, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n; ver = ver)
+    sba2, _, _, ccfl2, ccfll2, _, _ = op_sstats(spgrp, gdbh, buf.ht1or, surv, n; ver = ver)
     og1 = oc_oldgro(spgrp, gdbh, ght, surv, dgro, hgro, deadexp, n, ib, -1.0f0)
     og2 = oc_oldgro(spgrp, gdbh, ght, surv, dgro, hgro, deadexp, n, ib, 0.0f0)
 
@@ -715,14 +778,14 @@ function op_cr_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float
         g = Int(spgrp[i])
         pht = buf.ht1or[i]; pdbh = buf.dbh1[i]
         sccfl1 = oc_get_ccfl(pdbh, ccfll1, ccfl1)
-        hcb1 = op_hcb_nwo(g, pht, pdbh, sccfl1, sba1, si_1, si_2, og1)
-        pcr1 = calib2[g]*(1.0f0 - hcb1/pht)             # NWO: CALIB(2) applied (crngrow.f:73)
+        hcb1 = op_hcb_nwo(g, pht, pdbh, sccfl1, sba1, si_1, si_2, og1; ver = ver)
+        pcr1 = (ver == 3 ? 1.0f0 : calib2[g])*(1.0f0 - hcb1/pht)   # NWO: CALIB(2) applied (crngrow.f:73); SMC: not (:77)
         phcb1 = (1.0f0 - pcr1)*pht
         ht = ght[i]; dbh = gdbh[i]
         sccfl2 = oc_get_ccfl(dbh, ccfll2, ccfl2)
-        hcb2 = op_hcb_nwo(g, ht, dbh, sccfl2, sba2, si_1, si_2, og2)
-        maxhcb = op_maxhcb_nwo(g, ht, sccfl2)
-        pcr2 = calib2[g]*(1.0f0 - hcb2/ht)              # NWO: CALIB(2) applied (crngrow.f:100)
+        hcb2 = op_hcb_nwo(g, ht, dbh, sccfl2, sba2, si_1, si_2, og2; ver = ver)
+        maxhcb = op_maxhcb_nwo(g, ht, sccfl2; ver = ver)
+        pcr2 = (ver == 3 ? 1.0f0 : calib2[g])*(1.0f0 - hcb2/ht)    # NWO: CALIB(2) applied (crngrow.f:100); SMC: not (:106)
         phcb2 = (1.0f0 - pcr2)*ht
         hcbg = phcb2 - phcb1
         hcbg < 0.0f0 && (hcbg = 0.0f0)
@@ -805,7 +868,7 @@ ACALIB(2,·) (crown — consumed by CROWGRO). `si_1`/`si_2` are the RAW site ind
 function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vector{Float32},
         cr0::Vector{Float32}, expan0::Vector{Float32}, ntrees::Int, npts::Int, stage::Int,
         bhage::Int, si_1::Float32, si_2::Float32; acalib0::Union{Nothing,Matrix{Float32}}=nothing, ieven::Int=1,
-        radgro::Union{Nothing,Vector{Float32}}=nothing)
+        radgro::Union{Nothing,Vector{Float32}}=nothing, ver::Int = 2)
     ib = 3; nspn = 11
     dbh = copy(dbh0); ht = copy(ht0); cr = copy(cr0); expan = copy(expan0)
     spgrp = Vector{Int32}(undef, ntrees)
@@ -862,7 +925,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
         if pdf >= 0.80f0
             ht40 = op_b_h40(age1, si_1)
         elseif pwh >= 0.80f0
-            error("OP PREPARE: PWH≥0.80 F_H40 (Flewelling WH HT40) UNPORTED (no WH in S248112).")
+            ht40 = op_f_h40(age1, si_2)                # start2.f:102-103 (VERSION 2,3)
         end
     end
     @inbounds for i in 1:ntrees
@@ -873,7 +936,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
         elseif pwh >= 0.80f0 && g == 3
             ptrht[i] = op_hd40_nwo(2, ht40, d40, dbh[i])
         else
-            ptrht[i] = op_hd_nwo(g, dbh[i])
+            ptrht[i] = op_hd_nwo(g, dbh[i]; ver = ver)
         end
         y = ht[i] - 4.5f0; x = ptrht[i] - 4.5f0; wt = dbh[i]
         yxs[g] += y*x/wt; xss[g] += x*x/wt; yss[g] += y*y/wt; entht[g] += 1
@@ -892,7 +955,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
             elseif pwh >= 0.80f0 && g == 3
                 ptrht[i] = op_hd40_nwo(2, ht40, d40, dbh[i])
             else
-                ptrht[i] = op_hd_nwo(g, dbh[i])
+                ptrht[i] = op_hd_nwo(g, dbh[i]; ver = ver)
             end
             newht = 4.5f0 + tmpcal[1, g]*(ptrht[i] - 4.5f0)
             newht < 4.6f0 && (newht = 4.6f0)
@@ -900,7 +963,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
         end
     end
     # --- CRCALIB (VERSION=2): HCB_NWO predicted crown ---
-    sba, ccfl, ccfll = op_ssum(spgrp, dbh, ht, expan, ntrees, npts)
+    sba, ccfl, ccfll = op_ssum(spgrp, dbh, ht, expan, ntrees, npts; ver = ver)
     og = oc_oldgrowth(spgrp, dbh, ht, expan, ntrees, npts, ib)
     entcr = zeros(Int, 18)
     cyxs = zeros(Float32, 18); cxss = zeros(Float32, 18); cyss = zeros(Float32, 18)
@@ -909,7 +972,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
         cr[i] <= 0.0f0 && continue
         g = Int(spgrp[i])
         sccfl = oc_get_ccfl(dbh[i], ccfll, ccfl)
-        phcb = op_hcb_nwo(g, ht[i], dbh[i], sccfl, sba, xsi_1, xsi_2, og)
+        phcb = op_hcb_nwo(g, ht[i], dbh[i], sccfl, sba, xsi_1, xsi_2, og; ver = ver)
         pcr = 1.0f0 - phcb/ht[i]
         cyxs[g] += pcr*cr[i]; cxss[g] += pcr*pcr; cyss[g] += cr[i]*cr[i]; entcr[g] += 1
     end
@@ -923,7 +986,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
             cr[i] > 0.0f0 && continue
             g = Int(spgrp[i]); dbh[i] <= 0.0f0 && continue
             sccfl = oc_get_ccfl(dbh[i], ccfll, ccfl)
-            phcb = op_hcb_nwo(g, ht[i], dbh[i], sccfl, sba, xsi_1, xsi_2, og)
+            phcb = op_hcb_nwo(g, ht[i], dbh[i], sccfl, sba, xsi_1, xsi_2, og; ver = ver)
             newcr = (1.0f0 - phcb/ht[i])*tmpcal[2, g]
             newcr > 1.0f0 && (newcr = 1.0f0); newcr < 0.05f0 && (newcr = 0.05f0)
             cr[i] = newcr
@@ -932,7 +995,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
     # --- DGCALIB (organon/diamcal.f; prepare.f:133-141) — DG calibration from RADGRO → tmpcal(3,*). RAD=.FALSE. ⇒ 1.0.
     if radgro !== nothing && any(>(0f0), view(radgro, 1:ntrees))
         sba2, bal2, ball2 = organon_ssum_bal(2, spgrp, dbh, ht, expan, ntrees, npts)   # CRCALIB's SSUM(2) BAL/BALL
-        c3 = organon_dgcalib(2, nspn, npts, ntrees, species, spgrp, dbh, ht, cr, expan, radgro,
+        c3 = organon_dgcalib(ver, nspn, npts, ntrees, species, spgrp, dbh, ht, cr, expan, radgro,
                              sba2, bal2, ball2, og, si_1, si_2, view(tmpcal, 1, :))
         @inbounds for g in 1:18; tmpcal[3, g] = c3[g]; end
     end
@@ -967,7 +1030,7 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
         calib2::Vector{Float32}=ones(Float32,11), cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
         babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
-        mort::Bool=true)
+        mort::Bool=true, ver::Int = 2, resubmax::Bool = false)
     # MSDI_1/2/3 = RVARS(3/4/5) = SDIDEF(16=DF)/SDIDEF(3=GF)/SDIDEF(19=WH) (op/sitset.f:325-327). Back-compat:
     # a single `msdi` fills all three (the validated 27-tree unit test path); pass msdi_1/2/3 for the real fan.
     isnan(msdi_1) && (msdi_1 = msdi); isnan(msdi_2) && (msdi_2 = msdi); isnan(msdi_3) && (msdi_3 = msdi)
@@ -975,12 +1038,13 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
     spgrp = Int32[op_spgroup_nwo(Int(isp)) for isp in isp_fvs]
     dgro, sba1, bal1, ball1, a1, a2 = op_dg_nwo_pass(buf, spgrp; si_1=si_1, si_2=si_2,
                                           msdi_1=msdi_1, msdi_2=msdi_2, msdi_3=msdi_3, cyclg=cyclg,
-                                          calib3=calib3, stor=stor, babt=babt, bart=bart, yt=yt)
+                                          calib3=calib3, stor=stor, babt=babt, bart=bart, yt=yt, ver = ver,
+                                          resubmax = resubmax)
     hgro = op_hg_nwo_pass(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1,
-                          babt=babt, bart=bart, yt=yt)
+                          babt=babt, bart=bart, yt=yt, ver = ver)
     deadexp = op_mortal_nwo(buf, dgro, spgrp, bal1, ball1, a1, a2; si_1=si_1, si_2=si_2, cyclg=cyclg, stor=stor,
-                            raage=organon_ra_state(buf, si_1)[2], mort=mort)
-    cr2 = op_cr_nwo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, calib2=calib2, cyclg=cyclg)
+                            raage=organon_ra_state(buf, si_1)[2], mort=mort, ver = ver)
+    cr2 = op_cr_nwo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, calib2=calib2, cyclg=cyclg, ver = ver)
     dds = zeros(Float32, n)
     @inbounds for i in 1:n
         buf.iorg[i] == 1 || continue
