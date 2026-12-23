@@ -16,6 +16,10 @@ TABLES = [('FVS_TreeList', 'Year,TreeIndex'), ('FVS_DM_Stnd_Sum', 'Year'), ('FVS
 # (open, unrelated to these keywords); the .sum and the DM tables are exact.
 TABLES_BC = [('FVS_DM_Stnd_Sum_Metric', 'Year'), ('FVS_DM_Spp_Sum_Metric', 'Year,SpeciesFVS')]
 BC_ORACLE = '/workspace/.bcwork/dbfix/FVSbc_dbfix'
+# <v>_zero: a MISTGMOD proportion <= 0 (clamped to 0) zeroes DG, and stock AK/CI/IE/KT htgf.f trap on ALOG(0) (FVS bug,
+# docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)"). Goldens from the private guarded builds (docs/patches/livecrash_htgf_alog_dg.patch;
+# /workspace/.fvsup/tmp/htgfdg/build.sh), which are byte-identical to stock on all 442 AK/CI/IE/KT tiered keyfiles.
+HTGFIX = '/workspace/.fvsup/tmp/htgfdg/FVS{v}_htgfix'
 
 def kw(n, *f):
     return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
@@ -50,6 +54,7 @@ CASES.update({
     # values above 1: MISDGF/MISHGF clamp to 1 (misdgf.f:157-161, mishgf.f). (A proportion <= 0 makes DG = 0 and the
     # AK/CI/IE/KT htgf.f ALOG(DG) traps live — FVS bug, see docs/FVS_SOURCE_BUGS.md — so the lower clamp is not here.)
     'ie_gt1': ('ie', kw('MISTGMOD', 1, 0) + '1.5 1.5 1.2 2.0 0.6 0.5\n' + kw('MISTHMOD', 1, 0) + '2.0 2.0 1.3 1.1 0.5 0.5\n', ''),
+    **{f'{v}_zero': (v, kw('MISTGMOD', 1, 0) + '0.0 0.0 -0.5 -0.5 0.0 0.0\n', '') for v in ('ak', 'ci', 'ie', 'kt')},
     'cr_sp': ('cr', kw('MISTGMOD', 2, 0) + '0.3 0.3 0.2 0.2 0.1 0.1\n' + kw('MISTMORT', 1, 0, 3.0), ''),
 })
 
@@ -81,7 +86,7 @@ for case, (v, cards, extra) in sorted(CASES.items()):
         own = os.path.join(here, f'{case}.db')     # a case-specific stands DB (copied as stands.db), else the tiered one
         shutil.copy(own if os.path.exists(own) else os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
         open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-        exe = BC_ORACLE if v == 'bc' else os.path.join(ORA, f"FVS{v}_up")
+        exe = BC_ORACLE if v == 'bc' else HTGFIX.format(v=v) if case.endswith('_zero') else os.path.join(ORA, f"FVS{v}_up")
         subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))

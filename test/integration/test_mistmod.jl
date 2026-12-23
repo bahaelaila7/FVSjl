@@ -9,6 +9,9 @@
 # seams FVS does (MISDGF/MISHGF first call of the cycle, MISMRT every call); `mis_hg_mult` added at each variant's
 # htgf.f `HTG=HTG*MISHGF` (before TEMHTG/SIZCAP; OP's ORGANON records too, op/htgf.f:171 GO TO 161).
 # Every case differs live from the same key without the cards (checked when the goldens were made).
+# <v>_zero (AK/CI/IE/KT): a MISTGMOD proportion <= 0 zeroes DG and stock htgf.f traps on ALOG(0) (FVS bug,
+# docs/FVS_SOURCE_BUGS.md); those goldens come from the guarded private builds (HTG = BIAS, AK 0.1), byte-identical to stock
+# on every AK/CI/IE/KT tiered keyfile.
 # Fixtures + generator: test/fixtures/mistmod/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -46,7 +49,7 @@ for l in eachline(joinpath(_MM_DIR, "tables.sha256"))
 end
 const _MM_CASES = sort(unique(first.(collect(keys(_MM_GOLD)))))
 
-@test length(_MM_CASES) == 27
+@test length(_MM_CASES) == 31
 @testset "MISTGMOD/MISTHMOD/MISTMORT vs live: $c" for c in _MM_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

@@ -45,12 +45,12 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
         d = t.dbh[i]; hti = t.height[i]
         (d <= 0.0f0 || hti <= 0.0f0) && continue
         dg = t.diam_growth[i]
-        dg <= 0.0f0 && continue                              # ln(DG) undefined; DGBND keeps DG>0 for grown trees
         # HTCON(sp) = HGHCH + HGSC(sp) (+ ln(HCOR2) when READCORH active) (htgf.f:196-197)
         htcon = hghch + KT_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + KT_HGLD[sp] * flog(d) + KT_HGLH * flog(hti)
-        htg = fexp(con + hdgcof * flog(dg)) + KT_HTBIAS
+        # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md)
+        htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + KT_HTBIAS
         htg < 0.1f0 && (htg = 0.1f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (MULTS kind 2); MISHGF=1
         htg = htg * scale * xht
@@ -86,7 +86,7 @@ function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0 || t.diam_growth[i] <= 0.0f0) && continue   # central skipped ⇒ copies flat
+        (d <= 0.0f0 || hti <= 0.0f0) && continue                                # central skipped ⇒ copies flat
         htcon = hghch + KT_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + KT_HGLD[sp] * flog(d) + KT_HGLH * flog(hti)
