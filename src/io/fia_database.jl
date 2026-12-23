@@ -595,7 +595,9 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             else
                 fill!(p.sp_site_index, si); p.site_index = si
             end
-        end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
+        else                                       # dbsstandin.f:763-772 Dunning class code (≤7): CALL DUNN(SITE_INDEX) — a
+            dunn!(s.variant, p, si)                # dummy except CA/OC/NC/SO/WS/ON, whose SITSET then fills what DUNN left 0
+        end
     end
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
     # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a

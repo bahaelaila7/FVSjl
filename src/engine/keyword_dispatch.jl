@@ -255,10 +255,74 @@ function kw_sitecode!(s::StandState, rec::KeywordRecord)
         (pr[2] && v[2] > 7f0) && (p.sp_site_index[is] = v[2])
         (pr[3] && v[3] > 0f0) && (p.site_species = Int32(is))
     end
-    # :9636-9648 a field-2 value ≤ 7 is a Dunning site class (CALL DUNN) — not ported (DUNN is a dummy in the
-    # eastern variants; the western CA/NC/SO/WS/OC DUNN tables are open).
+    # :9636-9648 a field-2 value ≤ 7 is a Dunning site class: CALL DUNN(ARRAY(2)) after the SITEAR/ISISP handling above.
+    (pr[2] && v[2] <= 7f0) && dunn!(s.variant, p, v[2])
     pr[2] && (p.site_index = v[2])
     return
+end
+
+# DUNN(SS) — the Dunning site-class → SITEAR conversion that SITECODE (initre.f:9636-9648) and the DB SITE_INDEX ≤ 7
+# (dbsstandin.f:763-772) call. Only CA/OC (ca/dunn.f), NC (nc/dunn.f), SO (so/dunn.f), WS (ws/dunn.f) and ON
+# (canada/on/dunn.f) link a real DUNN (bin/FVS<v>_sourceList.txt); every other variant links the ie/dunn.f dummy.
+# IST = INT(SS+1.0) indexes the 8-entry DUNN50/DUNN99 tables; an SS outside [0,8) reads past them in FVS (no guard) —
+# jl leaves SITEAR untouched there.
+const _DUNN50 = Float32[106, 90, 75, 56, 49, 39, 31, 23]       # ca|nc|so|ws/dunn.f DATA DUNN50
+const _DUNN99 = Float32[140, 121, 102, 81, 67, 54, 44, 36]     # so|ws/dunn.f DATA DUNN99
+const _DUNN_ADJ_CA = Float32[                                  # ca/dunn.f DATA ADJFAC (MAXSP=50; OC links it too)
+    0.90, 0.76, 0.90, 1.00, 1.00, 1.00, 1.00, 0.90, 0.90, 0.90,
+    0.90, 0.90, 0.90, 0.90, 1.00, 1.00, 0.90, 1.00, 0.90, 0.90,
+    0.76, 0.76, 1.00, 0.76, 0.90, 0.57, 0.57, 0.57, 0.57, 0.57,
+    0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57,
+    0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 0.57, 1.00]
+const _DUNN_ADJ_NC = Float32[0.90, 0.90, 1.00, 1.00, 0.57, 0.76, 0.57, 0.57, 1.00, 1.00, 0.57, 1.00]   # nc/dunn.f
+const _DUNN_ADJ_SO = Float32[                                  # so/dunn.f DATA ADJFAC (MAXSP=33)
+    0.90, 0.90, 1.00, 1.00, 0.90, 0.76, 0.82, 1.00, 1.00, 1.00,
+    0.57, 1.00, 1.00, 1.00, 1.00, 0.90, 1.00, 1.00, 0.90, 0.76,
+    1.00, 0.57, 0.57, 0.57, 0.57, 1.00, 0.76, 0.57, 1.00, 1.00,
+    1.00, 1.00, 0.57]
+const _DUNN_I99_SO = Int8[                                     # so/dunn.f DATA I99 (1 ⇒ the 100-yr DUNN99 base)
+    0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 2, 1, 1, 0, 1, 1, 1, 1, 0, 1]
+const _DUNN_ADJ_WS = Float32[                                  # ws/dunn.f DATA ADJFAC (MAXSP=43)
+    0.90, 1.00, 1.00, 1.00, 0.76, 1.00, 1.00, 1.00, 0.90, 0.90,
+    0.90, 1.00, 1.00, 0.90, 0.90, 0.90, 0.90, 1.00, 0.90, 0.90,
+    0.00, 1.00, 1.00, 0.90, 0.90, 0.90, 0.90, 0.60, 0.45, 0.45,
+    1.00, 0.60, 0.50, 0.60, 0.50, 0.75, 0.55, 0.60, 0.50, 0.50,
+    1.00, 0.90, 0.57]
+_dunn_ist(ss::Float32) = (x = ss + 1f0; (x >= 1f0 && x < 9f0) ? trunc(Int, x) : 0)   # IST = INT(SS+1.0)
+dunn!(::AbstractVariant, p, ss::Float32) = p                   # ie/dunn.f: dummy (every other variant)
+function _dunn_adj!(p, ss::Float32, adj::Vector{Float32})      # ca/dunn.f:41-46, nc/dunn.f:36-41: SITEAR = DU50·ADJFAC
+    ist = _dunn_ist(ss); ist == 0 && return p
+    du50 = _DUNN50[ist]
+    @inbounds for i in 1:length(p.sp_site_index); p.sp_site_index[i] = du50 * adj[i]; end
+    return p
+end
+dunn!(::Union{CentralCalifornia,OregonCoast}, p, ss::Float32) = _dunn_adj!(p, ss, _DUNN_ADJ_CA)
+dunn!(::Klamath, p, ss::Float32) = _dunn_adj!(p, ss, _DUNN_ADJ_NC)
+function dunn!(::SouthCentralOregon, p, ss::Float32)           # so/dunn.f:47-56
+    ist = _dunn_ist(ss); ist == 0 && return p
+    du50 = _DUNN50[ist]; du99 = _DUNN99[ist]; si = p.sp_site_index
+    @inbounds for i in 1:length(si)
+        si[i] = du50 * _DUNN_ADJ_SO[i]
+        _DUNN_I99_SO[i] == 1 && (si[i] = du99 * _DUNN_ADJ_SO[i])
+    end
+    si[24] = si[24] + (du99 * _DUNN_ADJ_SO[24] - si[24]) * (3f0 / 5f0)
+    si[5] = si[5] / 3.28083333f0
+    return p
+end
+function dunn!(::WestSierra, p, ss::Float32)                   # ws/dunn.f:41-55
+    ist = _dunn_ist(ss); ist == 0 && return p
+    du50 = _DUNN50[ist]; du99 = _DUNN99[ist]; si = p.sp_site_index
+    @inbounds for i in 1:length(si)
+        si[i] = i == 21 ? 20.0f0 + 0.3846f0 * (du99 - 36.0f0) :
+                i == 41 ? du99 * _DUNN_ADJ_WS[i] : du50 * _DUNN_ADJ_WS[i]
+    end
+    return p
+end
+# canada/on/dunn.f: SITEAR(ISISP) = SS (the SITECODE value already ×MtoFT, metric/vbase/initre.f:9600). With no site
+# species yet (ISISP=0, e.g. `SITECODE ALL 2`) FVS writes SITEAR(0) — out of bounds; jl does not reproduce that write.
+function dunn!(::Ontario, p, ss::Float32)
+    p.site_species >= 1 && (p.sp_site_index[p.site_species] = ss)
+    return p
 end
 
 """
