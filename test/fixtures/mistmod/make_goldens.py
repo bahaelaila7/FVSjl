@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate the MISTGMOD / MISTHMOD / MISTMORT goldens (mistoe/misin.f options 7/2/5 → misdgf.f / mishgf.f / mismrt.f)
-from the strict FVS<v>_up oracles (BC: the private DB-capable /workspace/.bcwork/dbfix/FVSbc_dbfix). Run from anywhere:
+from the strict FVS<v>_up oracles (BC included: FVSbc_up writes the metric DB tables). Run from anywhere:
     python3 make_goldens.py [/path/to/oracles]
 Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with MISTOE + MISTPINF (forced infection, all hosts,
 DMR 3) plus the keyword cards below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256:
@@ -14,8 +14,7 @@ TABLES = [('FVS_TreeList', 'Year,TreeIndex'), ('FVS_DM_Stnd_Sum', 'Year'), ('FVS
 # BC (metric tables; canada/newmist misin.f opts 2/5/7 schedule the same 2004/2003/2005 activities, base mis*gf/mismrt fold
 # them). FVS_TreeList_Metric is left out: BC's projected per-tree values carry a 1-ULP drift with or without mistletoe
 # (open, unrelated to these keywords); the .sum and the DM tables are exact.
-TABLES_BC = [('FVS_DM_Stnd_Sum_Metric', 'Year'), ('FVS_DM_Spp_Sum_Metric', 'Year,SpeciesFVS')]
-BC_ORACLE = '/workspace/.bcwork/dbfix/FVSbc_dbfix'
+TABLES_BC = [('FVS_TreeList_Metric', 'Year,TreeIndex'), ('FVS_DM_Stnd_Sum_Metric', 'Year'), ('FVS_DM_Spp_Sum_Metric', 'Year,SpeciesFVS')]
 # <v>_zero: a MISTGMOD proportion <= 0 (clamped to 0) zeroes DG, and stock AK/CI/IE/KT htgf.f trap on ALOG(0) (FVS bug,
 # docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)"). Goldens from the private guarded builds (docs/patches/livecrash_htgf_alog_dg.patch;
 # /workspace/.fvsup/tmp/htgfdg/build.sh), which are byte-identical to stock on all 442 AK/CI/IE/KT tiered keyfiles.
@@ -86,7 +85,7 @@ for case, (v, cards, extra) in sorted(CASES.items()):
         own = os.path.join(here, f'{case}.db')     # a case-specific stands DB (copied as stands.db), else the tiered one
         shutil.copy(own if os.path.exists(own) else os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
         open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-        exe = BC_ORACLE if v == 'bc' else HTGFIX.format(v=v) if case.endswith('_zero') else os.path.join(ORA, f"FVS{v}_up")
+        exe = HTGFIX.format(v=v) if case.endswith('_zero') else os.path.join(ORA, f"FVS{v}_up")
         subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))

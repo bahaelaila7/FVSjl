@@ -9,7 +9,10 @@ no such table. test/integration/test_em_functions.jl hashes FVSjl the same way."
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 CASES = ['sn_alg', 'sn_err', 'sn_args', 'sn_sumstat', 'sn_dist', 'sn_ffe', 'ie_ffe', 'ie_clim', 'sn_snags', 'ie_snags', 'sn_sstage', 'sn_sstage_off',
-         'sn_vars', 'ie_bio', 'bm_econ', 'sn_spm', 'sn_spm2', 'ie_spm', 'ie_spm2', 'ne_spm', 'sn_parms', 'oc_org', 'op_org', 'oc_org40', 'op_org40', 'oc_h40w', 'op_h40w']
+         'sn_vars', 'ie_bio', 'bm_econ', 'sn_spm', 'sn_spm2', 'ie_spm', 'ie_spm2', 'ne_spm', 'sn_parms', 'oc_org', 'op_org', 'oc_org40', 'op_org40', 'oc_h40w', 'op_h40w', 'sn_algnum', 'sn_algexp']
+# sn_algnum: exponent numbers crash the strict build (algcmp.f READ of "1E-1.") ⇒ the private patched oracle
+# (docs/patches/algcmp_number_read.patch; /workspace/.fvsup/tmp/algfix/build.sh sn).
+PRIVATE = {'sn_algnum': '/workspace/.fvsup/tmp/algfix/sn/FVSsn_algfix'}
 TABLES = [('FVS_Compute', 'Year'), ('FVS_Summary', 'Year'), ('FVS_Error', 'rowid')]
 
 def field(v):
@@ -33,7 +36,7 @@ with tempfile.TemporaryDirectory() as td:
         key = open(os.path.join(here, f'{case}.key.in')).read().replace('@OUT@', f'{case}.out.db')
         open(os.path.join(td, f'{case}.key'), 'w').write(key)
         shutil.copy(os.path.join(here, f'{case}.tre'), td)
-        subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+        subprocess.run(f'ulimit -c 0; {PRIVATE.get(case, f"{ODIR}/FVS{v}_up")} --keywordfile={case}.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # keep the committed .sum.save when only the run date/time header changed
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]

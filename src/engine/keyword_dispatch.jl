@@ -4311,28 +4311,84 @@ end
 # The IF-block activities carry NO date (field 1 blank) — their year is filled in at
 # fire time — so they parse with the same (year=v[1]=0, params=v[2:7]) layout.
 # OPTION 33 — COMPUTE (vbase/initre.f:1266 → EVUSRV): an event-monitor user-variable block.
-# Field 1 = start year (IDT, default 1). The following raw lines are `NAME = expression`
-# assignments, re-evaluated each cycle from the start year (a later def may use an earlier one);
-# the block ends at END. The values become variables readable by IF/THEN conditions.
+# ALGEXP (base/algexp.f) — one COMPUTE assignment from the keyword records, as FVS reads it: a record is CHARACTER*250
+# (initre.f:78); '*' or '!' in column 1 before any expression text is a comment; the scan stops at the first '&' and
+# keeps the LAST '=' before it; `END` in columns 1-5 ends the block. The name (CLEFT) is the non-blank characters left of
+# '=' (inner blanks squeezed, ≤ 20 kept, upper-cased) — a special character among the first 8 is FVS39 (fatal: PROJECTION
+# TERMINATED; jl reports it and drops the assignment — the stop itself is not modelled), a longer name is cut to 8. The
+# expression is every record's text from after '=' (or the whole record when continuing) to its last non-blank, '&'
+# joining records with one blank; CLEFT/LCLFT/LENCEX persist across records until an assignment completes (label 1), so
+# `X =` followed by `5` defines X = 5, and a record with neither '=' nor '&' before any name is skipped. > MXEXPR = 2000
+# characters ⇒ FVS05 and the assignment is dropped.
+const _ALGEXP_CHRSPCL = "^!\"#%&'()*+,-./:;<=>?@[\\]^`{|}~"
+function _algexp!(s::StandState, kr::KeywordReader)
+    cleft = Char[]; lclft = 0; cex = Char[]
+    while true
+        eof(kr.io) && (errgro!(s, 2); return (:eof, "", ""))   # algexp.f:176 (fatal in FVS)
+        r = collect(read_raw_line!(kr))
+        rec = length(r) >= 250 ? r[1:250] : vcat(r, fill(' ', 250 - length(r)))
+        (isempty(cex) && (rec[1] == '*' || rec[1] == '!')) && continue
+        iamp = 0; iequ = 0
+        for i in 1:250
+            rec[i] == '&' && (iamp = i; break)
+            rec[i] == '=' && (iequ = i)
+        end
+        uppercase(String(rec[1:5])) == "END  " && return (:end, "", "")
+        if iequ > 0 || (lclft == 0 && iamp > 0)
+            j = iequ - 1; j <= 0 && (j = iamp - 1)
+            for i in 1:j
+                rec[i] == ' ' && continue
+                lclft += 1
+                lclft <= 20 && push!(cleft, uppercase(rec[i]))
+            end
+            if any(c -> c in _ALGEXP_CHRSPCL, cleft[1:min(8, end)])
+                errgro!(s, 39)
+                cleft = Char[]; lclft = 0; cex = Char[]; continue          # GOTO 1
+            end
+            if lclft > 8
+                lclft = 8; resize!(cleft, 8)
+            end
+            (iequ == 0 && iamp > 0) && continue
+        end
+        if lclft <= 0                                                     # GOTO 1
+            cleft = Char[]; lclft = 0; cex = Char[]; continue
+        end
+        j = iamp > 0 ? iamp - 1 : 250
+        i2 = min(iequ + 1, j)
+        i1 = i2 >= 1 ? findnext(c -> c != ' ', rec, i2) : nothing
+        (i1 === nothing || i1 > j) && continue                            # all blank ⇒ read another record
+        i2 = findprev(c -> c != ' ', rec, j)
+        if length(cex) + i2 + 1 - i1 > 2000
+            errgro!(s, 5)
+            cleft = Char[]; lclft = 0; cex = Char[]; continue
+        end
+        append!(cex, uppercase.(rec[i1:i2]))
+        if iamp > 0
+            length(cex) < 2000 && push!(cex, ' ')
+            continue
+        end
+        return (:expr, String(cleft), String(cex))
+    end
+end
+
+# Field 1 = start year (IDT, default 1). The following records are `NAME = expression` assignments (ALGEXP), re-evaluated
+# each cycle from the start year (a later def may use an earlier one); the block ends at END. The values become variables
+# readable by IF/THEN conditions.
 function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     date = rec.present[1] ? nint(rec.values[1]) : Int32(1)
-    while !eof(kr.io)
-        t = strip(read_raw_line!(kr))
-        isempty(t) && continue
-        uppercase(t) == "END" && break
-        eq = findfirst('=', t)
-        eq === nothing && continue
-        name = uppercase(strip(t[1:eq-1])); expr = strip(t[eq+1:end])
-        (isempty(name) || isempty(expr)) && continue
+    while true
+        k, name, expr = _algexp!(s, kr)
+        k === :expr || break
         # EVUSRV (evusrv.f:66-77): an assigned name ALGKEY already knows — a keyword variable/function, a species,
         # SPGROUP or PTGROUP name — is reserved ⇒ FVS15, the expression is ignored.
-        if String(name) in _EV_KNOWN_NAMES || _ev_alpha_const(String(name), s) !== nothing
+        if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing
             errgro!(s, 15); continue
         end
-        ast = _ev_resolve_consts(s, parse_event_condition(String(expr)))   # ALGSPP/ALGPTG at compile time
-        push!(s.control.compute_defs, (date, String(name), ast))
-        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)
-        _ev_register_unknown!(s, ast)                                                           # unknown RHS names (EVUSRV)
+        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
+        ast, irc, leaves = ev_compile(String(expr))
+        for l in leaves; _ev_register_unknown!(s, l); end          # ALGCMP's EVMKVs (scan order), kept on a compile error
+        irc > 0 && (errgro!(s, 12); continue)                        # evusrv.f:96-99: FVS12, no COMPUTE activity
+        push!(s.control.compute_defs, (date, String(name), _ev_resolve_consts(s, ast)))   # ALGSPP/ALGPTG at compile time
     end
     return
 end
@@ -4403,12 +4459,13 @@ function _ev_close!(s::StandState)
     ev === nothing && return
     s.control.ev_open = nothing; s.control.lopevn = false
     append!(s.control.ag_groups, ev.leg_labels)
-    if _ev_bad_symop(ev.cond) || !_ev_logical_ok(parse_event_condition(ev.cond))   # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+    cond, irc, _ = ev_compile(ev.cond; lif = true)
+    if irc > 0                                          # ALGCMP compile error (incl. the LIF check) ⇒ FVS12, event ignored (evcomp.f)
         errgro!(s, 12)
         return
     end
     push!(s.control.conditionals,
-          ConditionalActivity(_ev_resolve_consts(s, parse_event_condition(ev.cond)), ev.acts, strip(ev.cond), ev.leg_labels[1],
+          ConditionalActivity(_ev_resolve_consts(s, cond), ev.acts, strip(ev.cond), ev.leg_labels[1],
                               ev.items, ev.iwait, Int32(-1)))
     return
 end

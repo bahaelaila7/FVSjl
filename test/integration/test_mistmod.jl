@@ -17,9 +17,10 @@ using Test, FVSjl, SQLite, SHA
 
 const _MM_DIR = joinpath(@__DIR__, "..", "fixtures", "mistmod")
 const _MM_TABLES = ["FVS_TreeList" => "Year,TreeIndex", "FVS_DM_Stnd_Sum" => "Year", "FVS_DM_Spp_Sum" => "Year,SpeciesFVS"]
-# BC: metric DM tables only — its projected FVS_TreeList_Metric carries a 1-ULP per-tree drift with or without mistletoe
-# (open, unrelated to these keywords); the .sum and the DM tables are exact vs FVSbc_dbfix.
-const _MM_TABLES_BC = ["FVS_DM_Stnd_Sum_Metric" => "Year", "FVS_DM_Spp_Sum_Metric" => "Year,SpeciesFVS"]
+# BC writes the metric tables (goldens from FVSbc_up; the "1-ULP TreeList_Metric drift" seen earlier was the stale
+# FVSbc_dbfix reference — jl == FVSbc_up on every row).
+const _MM_TABLES_BC = ["FVS_TreeList_Metric" => "Year,TreeIndex", "FVS_DM_Stnd_Sum_Metric" => "Year",
+                       "FVS_DM_Spp_Sum_Metric" => "Year,SpeciesFVS"]
 const _MM_VAR = Dict("ak" => FVSjl.SoutheastAlaska(), "bm" => FVSjl.BlueMountains(), "ca" => FVSjl.CentralCalifornia(),
     "ci" => FVSjl.CentralIdaho(), "cr" => FVSjl.CentralRockies(), "ec" => FVSjl.EastCascades(), "em" => FVSjl.EasternMontana(),
     "ie" => FVSjl.InlandEmpire(), "kt" => FVSjl.Kootenai(), "nc" => FVSjl.Klamath(), "oc" => FVSjl.OregonCoast(),

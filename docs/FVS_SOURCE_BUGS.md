@@ -694,3 +694,22 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
    the last column, so the built statement is `SELECT c1,c2; FROM FVS_StandInit …`; the prepared statement ends before FROM.
    MEASURED FVSsn_up (dbssql sn_standin): "no such column", SQL COMMAND FAILED. (Inv_Year is also IY(1) at keyword time, 0
    unless INVYEAR came first.)
+
+## base/algcmp.f:340-344 exponent number without a '.' ⇒ READ(G20.0) runtime error, run aborted (FIXED: private oracle, 2026-12-23)
+- ALGCMP scans `1E-1` / `2E3` / `1E+2` as one number token (the 'E' may take its sign, :302-311), then appends '.' to any
+  number token without one (:340-343) ⇒ `1E-1.`, which `READ (CTOK,'(G20.0)') RLNUM` (:344, no IOSTAT) cannot convert:
+  "Fortran runtime error: Bad value during floating point read", exit status 2, no output tables. Same for any unreadable
+  number token (`3E`, `3NE4`). MEASURED FVSsn_up: `COMPUTE … X = 1E-1*10` aborts while reading the keywords.
+- Patch docs/patches/algcmp_number_read.patch: no '.' appended when the token has an 'E'; `IOSTAT` ⇒ GOTO 470 ("AN ILLEGAL
+  VARIABLE WAS FOUND", IRC 7 ⇒ FVS12). Private oracle /workspace/.fvsup/tmp/algfix/<v>/FVS<v>_algfix (build.sh <v>);
+  byte-identical to FVSsn_up on test_em_functions sn_err. jl (ev_compile) follows the patched semantics; case sn_algnum.
+  Upstream draft: /workspace/.postswap/resume/upstream_algcmp_number_read.md.
+
+## Event-monitor expression semantics FVS has that are easy to mistake for bugs (reproduced, not patched)
+- A COMPUTE of a logical expression stores XREG(1) — the first value left at the bottom of the real stack — not 1/0:
+  `X = 3 NE 4` = 3, `X = YEAR GT 0` = YEAR (algevl.f 1020: ILSTK+IXSTK = 1 is "ok", EVTSTV reads XREG(1)).
+- Only '(' ',' and the logical/relational operators make a following '-' unary (LSTONE, algcmp.f); after `* / + - **` it
+  is binary, so `2*-3`, `2--3`, `2**-2` underflow ⇒ undefined (write `2*(-3)`). `**` is LEFT-associative (pop on equal
+  precedence): `2**3**2` = 64. Bare operator words are operators anywhere (`EQ 3 4` = 3; `X = AND` underflows).
+- A ')' or ',' with no '(' on the operator stack leaves NTMP = 1 (the DO variable after a full loop), so the bottom
+  operator is emitted twice: `1+2)` ⇒ `1 2 + +` ⇒ undefined (no compile error).
