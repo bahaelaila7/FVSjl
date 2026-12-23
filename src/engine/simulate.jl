@@ -512,6 +512,10 @@ function _fire_due(s::StandState)::Bool
     return _due_fire_index(s) != 0
 end
 
+# A cycle whose FMMAIN kills trees into FIRKIL — a due SIMFIRE or a PILEBURN with TRMORT (fmtret.f:138-166) — takes the
+# fire seam (MORTS → TRIPLE → FMMAIN kill → FMKILL WK2 = MAX(WK2, FIRKIL)).
+_ffe_kill_due(s::StandState)::Bool = _fire_due(s) || _pile_kill_due(s) || _fmtret_at_seam(s)
+
 """
     _due_fire_index(s) -> Int
 
@@ -569,7 +573,7 @@ Run a scheduled SIMFIRE if it is due this cycle (`_fire_due`, FMMAIN). Operates 
 VOLUME of the fire-killed TPA (each record's lost TPA × its cycle-start cubic volume), for the
 caller to add to OMORT. No-op (returns 0) otherwise.
 """
-function _maybe_burn!(s::StandState, fint::Float32)::Float32
+function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     di = _due_fire_index(s)
     di == 0 && return 0f0
     if di > 0                                # load this scheduled event's conditions into the scalars
@@ -596,7 +600,7 @@ function _maybe_burn!(s::StandState, fint::Float32)::Float32
             psburn = s.fire.psburn, mortcode = Int(s.fire.mortcode),
             burnseas = Int(s.fire.burnseas), flmult = fa_mult, crburn = fa_crb,
             flame_user = fa_flame, sch_user = fa_sch, flameadj = fa_any,
-            year = yr, cyclen = fint)
+            year = yr, cyclen = fint, fmcba = fmcba)
     fm = 0f0
     @inbounds for i in 1:length(pre_tpa)
         fm += (pre_tpa[i] - t.tpa[i]) * pre_cfv[i]
@@ -799,7 +803,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              full_prob_out::Union{Nothing,Vector{Float32}} = nothing,
                              fkv_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
-    fire_now = _fire_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
+    fire_now = _ffe_kill_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
     if !fire_now
         # Non-fire cycle with a deferred FFE annual loop (R6 variants, summary.jl): FMMAIN runs after GRINCR's
         # increment draws and before FMKILL/UPDATE apply the mortality (FMPROB = PROB), so run it here, ahead of the
@@ -854,9 +858,12 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     pre = Float32[t.tpa[i] for i in 1:n]                       # cycle-start TPA on the (now tripled) set
     full_prob_out === nothing || (resize!(full_prob_out, n); copyto!(full_prob_out, pre))   # the WRD fire seam's RDTREG PROB
     empty!(s.fire.fmicr)                                       # FMICR of THIS burn only (set by fmburn!)
-    empty!(s.fire.firkil)                                      # FIRKIL of THIS burn only: fmburn! refills it; a fire-due
-                                                               # cycle whose burn never reaches FMEFF keeps WK2 = MORTS
-    _maybe_burn!(s, fint)                                      # FMBURN/FIRKIL — independent XRAN per record
+    # FIRKIL = 0 at FMMAIN entry (fmmain.f:112); FMTRET's pile kill and FMEFF add to it. A seam cycle that kills nothing (a burn
+    # that never reaches FMEFF, a first-cycle FUELMOVE) keeps WK2 = MAX(MORTS, 0) = MORTS itself as MortPA — not the PROB−survivor
+    # difference (MEASURED FVSsn_up FUELMOVE 1990: FVS_TreeList MortPA off by the survivor's ULP).
+    resize!(s.fire.firkil, n); fill!(s.fire.firkil, 0f0)
+    cba = ffe_fmmain_acts!(s, fint)                            # FMCBA/FMTRET/FMFMOV (fmmain.f:139-162, before FMBURN): PILEBURN kill → FIRKIL
+    _maybe_burn!(s, fint; fmcba = !cba)                        # FMBURN/FIRKIL — independent XRAN per record
     # FVS FMMAIN order: FMBURN (just done) → FMCRBOUT carbon report → annual fuel loop (FMSNAG/FMCWD/
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
@@ -1230,9 +1237,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
         ffe_cycle_acts!(s)                                 # FMBURN/FMUSRFM activities of this cycle (DROUGHT, DEFULMOD, FUELMODL, FUELTRET, FIRECALC)
         apply_salvage!(s)                                  # SALVAGE (act 2520) — remove snags (FMSALV from CUTS)
-        apply_pileburn!(s)                                 # PILEBURN (act 2523) — pile/jackpot burn (FMTRET, fmmain.f:158)
-        apply_fuelmove!(s)                                 # FUELMOVE (act 2530) — transfer fuel between pools (FMFMOV, fmmain.f:162)
-        fmfmov_slchng!(s)                                  # end of FMFMOV: SMALL/LARGE + SLCHNG (the post-activity fuel-model trigger)
+        if !_fmtret_at_seam(s)                             # (a first-FFE-cycle FMTRET/FMFMOV waits for FMMAIN's own FMCBA load)
+            apply_pileburn!(s)                             # PILEBURN (act 2523) — pile/jackpot burn (FMTRET, fmmain.f:158)
+            apply_fuelmove!(s)                             # FUELMOVE (act 2530) — transfer fuel between pools (FMFMOV, fmmain.f:162)
+            fmfmov_slchng!(s)                              # end of FMFMOV: SMALL/LARGE + SLCHNG (the post-activity fuel-model trigger)
+        end
         # FVS runs the cut-phase FFE activities (FMSALV/FMTRET, in cuts.f) BEFORE FMMAIN's FMBURN, so the
         # salvaged snags' released CWD2B crown debris (and any fuel moved) is part of the down-wood the fire
         # samples. The summary driver stashes `fire_smlg` at the cycle START (pre-salvage); nothing between
@@ -1381,7 +1390,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # freshly-forced DMR in the same cycle) and MISMRT must read the post-spread DMR on the tripled PROB
     # (else the DM kill uses the pre-spread DMR). dm_mrt_defer keeps MORTS from applying the DM kill.
     # Fire cycles triple inside mortality_and_fire! and keep the previous order.
-    mis_post = mis_defer && !_fire_due(s)
+    mis_post = mis_defer && !_ffe_kill_due(s)
     if !mis_defer
         # MISTOE (gradd.f:96) runs on the pre-UPDATE stand: OC's ORGANON hook has already grown HT/DBH/ICR inline, and the spread compares
         # DMTALL*0.7 against HT(I) (mistoe.f:402) — MEASURED FVSoc_tiered 645182389126144 TIMEINT 10: tree 52 takes the 2nd RANN (+3 ⇒ DMR 6)
@@ -1412,12 +1421,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # otherwise (no tripling, or a fire cycle) FVS's RDTREG also runs un-tripled, so keep the pre-triple call.
     rd_stand = (s.root_disease !== nothing) && rd_active(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
-    rd_post_triple = rd_stand && (stash !== nothing) && !_fire_due(s)
+    rd_post_triple = rd_stand && (stash !== nothing) && !_ffe_kill_due(s)
     # A FIRE tripling cycle triples inside mortality_and_fire! (MORTS → TRIPLE → FMBURN → FMKILL(1)); FVS's RDTREG
     # (gradd.f:131) follows FMKILL(1) on those tripled full-PROB records with WK2 = MAX(MORTS, FIRKIL), so the chain is
     # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
-    rd_fire_post = rd_stand && (stash !== nothing) && _fire_due(s)
+    rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
     (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
@@ -1444,7 +1453,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # SALVAGE cycle 1: live Y 0.61/0.76 = jl's stream 275 spread draws past the pre-TRIPLE seam where jl drew 0.920/0.025).
     # On a mis_post cycle the post-TRIPLE block runs it (fuel_late); any other non-fire tripling cycle runs it here on the
     # scratch tripled copy (core-resid-2 8986b2eb).
-    pf_fire_cyc = _fire_due(s)          # (fixed before the burn; the burn itself retires the SIMFIRE)
+    pf_fire_cyc = _ffe_kill_due(s)          # (fixed before the burn; the burn itself retires the SIMFIRE)
     fuel_late = mis_post && fuel_period !== nothing
     pf = (carbon_hook !== nothing || fuel_period !== nothing || pofl_hook !== nothing) ?
          (st -> (pofl_hook === nothing || pofl_late || pofl_hook(st, _fire_due(st) ? nothing : stash);
@@ -1466,7 +1475,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # TRIPLED record's WK2 (the per-original MORTS kill ·.60/.25/.15, after MISMRT/BRTREG/RDEND), in record order — not
     # the un-tripled kill inside MORTS. FMSADD's zero-initialized class means (fmsadd.f:334-340) round differently on
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
-    fire_cyc = _fire_due(s)
+    fire_cyc = _ffe_kill_due(s)
     # A non-fire, non-tripling cycle on an active WRD stand books the same way: FMKILL(2) (gradd.f:135) follows
     # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
     # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live

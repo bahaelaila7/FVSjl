@@ -6,7 +6,14 @@
 #   <v>_hab     ca/nc/so/oc/ws: STDINFO with a blank or given forest and an alpha / numeric habitat — HABTYP's KODFOR is 0
 #               until a FORKOD ran and its R5HABT/PCOML text loop compares KARD2 as typed ⇒ FVS14 before PROCESS's FVS03
 #   bc_hab      canada/bc/habtyp.f:173 — an unparseable BEC string (KARD(1)//KARD(2)) ⇒ FVS03
-# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,ws,bc}_up
+#   sn_pbkill   FMMAIN-ordered FMTRET (fmmain.f:158): PILEBURN 2000 TRMORT 10 kills FMPROB·TRMORT into FIRKIL ⇒ FMKILL WK2 =
+#               MAX(MORTS, FIRKIL) (live 2000 Mort 49; the CUTS-time TPA cut gave 15), FMSCRO with YRSCYC·OLDCRW, FMCBA first
+#   sn_pbkill0  the same at the inventory year (first FFE cycle: FMCBA's dead-fuel load on FMMAIN's list, then FMTRET)
+#   sn_fmove0   FUELMOVE at the inventory year (FMFMOV after FMCBA's first load; WK2 = MORTS as MortPA on the seam)
+#   kt_pbkill   PILEBURN 2022 TRMORT 20 + SIMFIRE 2032 (KT DSNin stand, FVS_Fuels/PotFire/SnagSum)
+#   kt_pbfire   PILEBURN TRMORT 15 + SIMFIRE in the same FMMAIN (one FMCBA, pre-kill PERCOV; FIRKIL = pile + fire)
+#   kt_pbkill0  inventory-year PILEBURN TRMORT 25 + FUELMOVE (KT)
+# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,ws,bc,kt}_up
 # 2026-12-23) — each .sum (when written) + SHA-256 of every output table.
 
 using Test, FVSjl, SQLite, SHA
@@ -37,13 +44,16 @@ for l in eachline(joinpath(_KWM_DIR, "tables.sha256"))
 end
 
 @testset "keyword reader FVS01 + HABTYP FVS14/FVS03 vs FVS{v}_up" begin
-    @test length(_KWM_CASES) == 7
+    @test length(_KWM_CASES) == 13
     d = mktempdir()
     for c in _KWM_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
         write(key, replace(read(joinpath(_KWM_DIR, "$c.key.in"), String), "@OUT@" => out))
         isfile(joinpath(_KWM_DIR, "$c.tre")) && cp(joinpath(_KWM_DIR, "$c.tre"), joinpath(d, "$c.tre"))
+        for f in filter(endswith(".db"), readdir(_KWM_DIR))      # DSNin input databases (kt_stands.db)
+            cp(joinpath(_KWM_DIR, f), joinpath(d, f); force = true)
+        end
         sum_jl = cd(() -> FVSjl.run_keyfile(key; variant = v), d)
         sv = joinpath(_KWM_DIR, "$c.sum.save")
         isfile(sv) && @test (c, _kwm_rows(sum_jl)) == (c, _kwm_rows(read(sv, String)))

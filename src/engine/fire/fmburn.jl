@@ -93,11 +93,11 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                  psburn::Float32 = 100f0, mortcode::Integer = 1, burnseas::Integer = 1,
                  flmult::Float32 = 1f0, crburn::Float32 = 0f0, year::Integer = 0,
                  cyclen::Real = 5f0, flame_user::Float32 = -1f0, sch_user::Float32 = -1f0,
-                 flameadj::Bool = false)::FireResult
+                 flameadj::Bool = false, fmcba::Bool = true)::FireResult
     fs = s.fire
     (fs === nothing || !fs.active) && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
     loaded = fs.fuels_init
-    fmcba!(s)                                            # fuel pools, cover, percent cover
+    fmcba && fmcba!(s)                                   # fuel pools, cover, percent cover (unless FMMAIN's FMCBA already ran at the seam)
     # A fire in the first FFE cycle: this is FMMAIN's first FMCBA (fmmain.f:80), whose one-time dead-fuel load splits STFUEL
     # by the species BA of FMMAIN's list (post-TRIPLE, REGENT's small-tree DBH — not the cycle-start list), and FMTRET's
     # SMALL/LARGE (fmtret.f:372-389, fmmain.f:84) that FMCFMD reads are taken after it. MEASURED FVSie_up 4769882010690
@@ -256,7 +256,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).
         resize!(fs.fmicr, t.n)
         @inbounds for i in 1:t.n; fs.fmicr[i] = t.crown_pct[i]; end
-        resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
+        # FIRKIL was zeroed at FMMAIN entry (fmmain.f:112); a PILEBURN kill this FMMAIN (ffe_pile_kill!) already holds its share
+        length(fs.firkil) == t.n || (resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0))
         resize!(fs.prob_prefire, t.n); copyto!(fs.prob_prefire, 1, t.tpa, 1, t.n)   # PROB until FMKILL (see FireState)
         @inbounds for i in 1:t.n
             # FMEFF draws RANN for EVERY record (DO 100 I=1,ITRN, fmeff.f:144/152), UNCONDITIONALLY
