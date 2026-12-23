@@ -188,6 +188,11 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     s.control.keyword_file = String(base_path)
     ranseed!(s.rng, false, s.rng.ss)              # INITRE: RANSED(false,...) → reset to seed
     s.plot.gross_space = -1f0                      # GRINIT reset (sn/grinit.f:156)
+    # GRINIT SAMWT = -1E25 (every <variant>/grinit.f, e.g. canada/bc/grinit.f:233): a stand whose DESIGN/DB leaves the
+    # sample weight unset reaches INITRE's `IF (SAMWT.LT.0.) SAMWT=FLOAT(IPTINV)` (initre.f:337). jl never reset it, so a
+    # DB stand with a NULL Sam_Wt kept 0 (MEASURED FVSbc_up Fir.20: SAMPWT 1.0, jl 0.0) and a later stand of a multi-stand
+    # run inherited the previous stand's weight.
+    s.plot.sample_weight = -1f25
     @inbounds for i in 1:MAXSP                      # GRINIT size-cap defaults (sn/grinit.f:62)
         s.control.sp_size_cap[i, 1] = 999f0
         s.control.sp_size_cap[i, 2] = 1f0
