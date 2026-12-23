@@ -330,6 +330,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwcov_ext.jl")      # CS/LS/NE/ON extension-stub parity vs the stock-flag live oracles (kwcov_ext fixtures)
     include("integration/test_fia_reader.jl") # FIA "FVS-ready" DATABASE/DSNIN reader: cycle-0 bit-exact vs live
     include("integration/test_ocop_do220.jl")    # OC/OP cycle-1 CUTS DG = CRATET LSTART DO 220 dub (dgdriv.f:1055-1081, dbscuts.f:207) vs FVSoc_up/FVSop_up: .sum + SHA-256 CutList/TreeList/Summary
+    include("integration/test_ocop_clearcut.jl")  # OC/OP ORGANON after a clearcut + PLANT: CRATET slot IORG, bare-ground INDS(4)/INDS(11) SUBMAX, no thin booking when ORGANON skips; .sum + SHA-256 TreeList/StrClass vs FVSoc_up/FVSop_up
     include("unit/test_west_tail3.jl")      # west-tail round 3: live-fixture regressions (FUELDCAY SETDECAY semantics, all-dead crown dub, ...) vs FVS{v}_g16 goldens
     include("unit/test_west_tail4.jl")      # west-tail round 4: live-fixture regressions (BC V2 LSTART crown dub, ...) vs live goldens
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
@@ -353,6 +354,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_rd_snag_live.jl")    # WRD RDEND kill booked into the FFE snag pools at FMKILL(2) (after RDTREG) vs FVStt_up: SnagSum/SnagDet/RD_Sum/TreeList
     include("unit/test_estab_clearcut_inadv_live.jl")  # cycle-1 clearcut + AUTOES: INADV is an inventory property (initre.f:280-289) vs FVSie_up
     include("unit/test_rd_spore_rdrate_live.jl")       # WRD SPORE/BORATE + rdrate.f 100-center boundary vs the patched FVS{tt,ie}_rdrate
+    include("unit/test_ci_stoadj_live.jl")             # CI STOCKADJ on forests 406/413/414 (outside IFORCD): estab.f:217 STOADJ=0 vs FVSci_up
     # include("integration/test_sndb.jl")   # enabled at C6
     # include("integration/test_snt02.jl")  # enabled at C8
 end

@@ -1,0 +1,16 @@
+diff --git a/ne/cutstk.f b/ne/cutstk.f
+--- a/ne/cutstk.f
++++ b/ne/cutstk.f
+@@ -64,6 +64,12 @@
+       TPRED(I) = 0.0
+    10 CONTINUE
+ C----------
++C     ZERO THE SPECIES-GROUP ACCUMULATORS: SPTPA AND SPATOT ARE LOCAL
++C     (NOT SAVED) AND WERE READ UNINITIALISED BELOW.
++      DO 11 I=1,8
++      SPTPA(I) = 0.0
++   11 CONTINUE
++      SPATOT = 0.0
+ C  DETERMINE TOTAL NUMBER OF TREES PER ACRE IN EACH SPECIES GROUP
+ C----------
+       DO 20 I=1,ITRN

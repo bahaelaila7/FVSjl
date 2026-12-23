@@ -833,20 +833,21 @@ mean CURRENT height, the hard/soft CURRENT bole cubic volume, the hard/soft/tota
 death year. Uses the SAME hard→soft DKTIME flip as `snag_summary` (an initially-hard snag past DKTIME is
 counted soft: its DENIH density/height/volume move to the soft totals — fmsout.f:162-172). Volume is the
 per-variant snag stem cubic on the CURRENT height (`_snag_merch_cuft_on`, = FMSVOL LMERCH per variant),
-matching the standing-snag bole used in `book_mortality_snags!`. Rows are sorted (sp, yrdead, jcl) for a
-deterministic emission order (the SQLite content is order-independent, but the sort keeps tests stable).
+matching the standing-snag bole used in `book_mortality_snags!`. Cohorts are keyed by FVS's age slot
+JYR = MIN(IYR−YRDEAD+1, 100) (fmsout.f:118-120; the >99-yr-old snags share slot 100, reported as died IYR−99) and
+emitted in FVS's DO JYR / DO IDC / DO JCL order (dbsfmdsnag.f:118-120): newest deaths first, then species, then class.
 """
 function snag_detail(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return NamedTuple[]
     sn = fs.snags; decayx = coef_col(s.coef, :snag_decayx); iyr = Int(current_cycle_year(s))
     dcovr = fs.params.snag_decayx_ovr
-    acc = Dict{Tuple{Int,Int,Int},NTuple{7,Float32}}()   # key (sp,yrdead,jcl) ⇒ (dh,ds,hth,hts,vh,vs,dbh)
+    acc = Dict{Tuple{Int,Int,Int},NTuple{7,Float32}}()   # key (sp,JYR,jcl) ⇒ (dh,ds,hth,hts,vh,vs,dbh)
     @inbounds for i in eachindex(sn.sp)
         denih = sn.den_hard[i]; denis = sn.den_soft[i]; d = sn.dbh[i]
         (denih + denis) > 0f0 || continue
         d >= _FM_SNPRCL[1] || continue                   # fmsout.f:117 DBHS < SNPRCL(1) skip
-        sp = Int(sn.sp[i]); yd = Int(sn.yrdead[i]); jcl = _snag_detcl(d)
+        sp = Int(sn.sp[i]); yd = min(iyr - Int(sn.yrdead[i]) + 1, 100); jcl = _snag_detcl(d)   # yd = JYR (fmsout.f:118-120)
         htih = sn.htcur[i]; htis = sn.htcur_soft[i]
         # FMSVOL(II, HTIS|HTIH) (fmsout.f:122-133): each pool at its own current height
         vol_at(h) = _ffe_west_vol(s.variant) ? ffe_west_snag_vol_at(s, sp, d, sn.height[i], h; always = true) :
@@ -883,10 +884,10 @@ function snag_detail(s::StandState)
         # copies, i.e. a DOUBLE sum of the two REAL*4 volumes
         push!(rows, (sp = sp, jcl = jcl, death_dbh = v[7] / totn,
                      hth = v[1] > 0f0 ? v[3] / v[1] : 0f0, hts = v[2] > 0f0 ? v[4] / v[2] : 0f0,
-                     vh = v[5], vs = v[6], tv = Float64(v[5]) + Float64(v[6]), yrdied = yd,
+                     vh = v[5], vs = v[6], tv = Float64(v[5]) + Float64(v[6]), yrdied = iyr - yd + 1, jyr = yd,
                      dh = v[1], ds = v[2], dt = Float64(v[1] + v[2])))
     end
-    sort!(rows, by = r -> (r.sp, r.yrdied, r.jcl))
+    sort!(rows, by = r -> (r.jyr, r.sp, r.jcl))                # dbsfmdsnag.f:118-120 DO JYR / DO IDC / DO JCL
     return rows
 end
 

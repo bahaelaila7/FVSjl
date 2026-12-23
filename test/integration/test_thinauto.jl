@@ -1,6 +1,7 @@
 # test_thinauto.jl — THINAUTO vs the live oracle (fixtures: test/harness/cuts/make_thinauto.jl, FVS<v>_up).
 #
-# REMOVE = ONTCUR(7) − AUTMIN%·FULSTK (cuts.f:460, 578-590) with the build's AUTSTK (ie/cr/cs/canada-on cutstk.f); the
+# REMOVE = ONTCUR(7) − AUTMIN%·FULSTK (cuts.f:460, 578-590) with the build's AUTSTK (ie/cr/cs/ls/canada-on/ne cutstk.f; NE vs the
+# private FVSne_autstk — ne/cutstk.f reads SPTPA/SPATOT uninitialised, FVS_SOURCE_BUGS.md); the
 # auto thin runs after the whole activity list, so a YARDLOSS dated anywhere in its cycle is in force (cuts.f:1950-1956).
 # Every .sum data row and every dumped FVSOut.db table row (FVS_Compute RTPA/RTCUFT/ATPA, FVS_Fuels) must be identical.
 using Test
@@ -9,6 +10,7 @@ include(joinpath(@__DIR__, "..", "harness", "cuts", "compute_rows.jl"))
 
 const TA_ROOT = joinpath(@__DIR__, "..", "fixtures", "thinauto")
 const TA_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "cr" => FVSjl.CentralRockies(), "cs" => FVSjl.CentralStates(),
+                         "ne" => FVSjl.Northeast(), "ls" => FVSjl.LakeStates(),
                          "sn" => FVSjl.Southern(), "ie" => FVSjl.InlandEmpire(), "on" => FVSjl.Ontario())
 _ta_rows(txt) = filter(l -> occursin(r"^\d{4} ", l), split(txt, '\n'))
 

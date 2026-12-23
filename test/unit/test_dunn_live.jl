@@ -14,6 +14,10 @@
 #   oc_dunn   ocgro stand, `SITECODE DF 3`   (OC links ca/dunn.f)
 #   on_dunn   ont01 stand, `SITECODE SW 2.0` (metric: 2 m ×MtoFT = 6.56 ft ≤ 7 ⇒ canada/on/dunn.f SITEAR(ISISP) = 6.56)
 #   so_dunn_db  SO FIA stand 722687117290487 with SITE_INDEX 3 (the DB path)
+#   on_dunn0  ont01 stand, `SITECODE 0 2.0` (all species: canada/on/dunn.f runs with ISISP = 0 and writes SITEAR(0), the
+#             /PLOT/ word before SITEAR = SDIMAX; SDICAL zeroes it before every read, so FVSon_up == an IF(ISISP.LE.0)
+#             RETURN build (measured .sum/.out/TreeList identical) and jl skips the write)
+# Goldens: test/fixtures/dunn/make_goldens.py.
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _DN_FX = joinpath(@__DIR__, "..", "fixtures", "dunn")
@@ -38,8 +42,8 @@ end
 end
 
 # ON: metric report tables (FVS_TreeList_East_Metric TPH/DBH/Ht).
-@testset "DUNN Ontario (canada/on/dunn.f SITEAR(ISISP) = SS) == FVSon_up" begin
-    k = "on_dunn"; dir = mktempdir()
+@testset "DUNN Ontario (canada/on/dunn.f SITEAR(ISISP) = SS) == FVSon_up: $k" for k in ("on_dunn", "on_dunn0")
+    dir = mktempdir()
     for ext in (".key", ".tre"); cp(joinpath(_DN_FX, k * ext), joinpath(dir, k * ext)); end
     txt = cd(() -> FVSjl.run_keyfile(k * ".key"; variant = FVSjl.Ontario(), output = :sum), dir)
     @test String.(filter(!isempty, split(txt, '\n'))[2:end]) == filter(!isempty, readlines(joinpath(_DN_FX, k * ".live.sum")))
