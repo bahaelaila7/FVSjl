@@ -329,12 +329,14 @@ Freeze the AUTOES ESB1 BAAOLD at stand SETUP, mirroring FVS `base/fvs.f:201 CALL
 basal area BAAINV(1), used as ESB1 = ESTOCK(BAAOLD=BAAINV). ESFLTR is never re-called after a
 harvest, so this stays the INVENTORY value even when the first regen tally fires after a cycle-2
 thin — the key to matching the post-thin re-stocking magnitude. (ESB's small-tree TPACRE is NOT
-frozen — estab.f:301-322 reads the live tally-time small-tree TPA.) IE/EM only; no-op otherwise.
+frozen — estab.f:301-322 reads the live tally-time small-tree TPA.) estb variants (IE/EM/KT/CI) only.
 Idempotent. The per-point BA uses the same PTBAA scale as `point_basal_area!` (validated vs live
 BAAA), filtered to point-1 overstory records.
 """
 function snapshot_esb_inputs!(s::StandState)
-    (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai) || return s
+    # CI links the same estb/esfltr.f (FVSci_sourceList.txt) and base/fvs.f:201 calls it for every estb variant.
+    (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+     s.variant isa CentralIdaho) || return s
     isnan(s.estab.inv_baaold) || return s              # snapshot once (setup)
     p, t = s.plot, s.trees
     scale = p.gross_space > 0f0 ? p.pi / p.gross_space : 1f0   # PTBAA scale (= point_basal_area!)
@@ -868,7 +870,12 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             s.rng.es0 = es_ps[ncount]; _emsqr = s.estab.es_plot_emsqr[ncount]
         end
         _kph = 0                                               # PLANT index within this plot (DO 322 order)
+        _kdo = 0                                               # ITODO: every due activity counts (estab.f:978)
+        # this plot's ITPP at DO 322 (estab.f:679-682; 0 on the no-stocking branch :959 or without a stocked tally)
+        _itpp_pl = (use_ps && length(s.estab.es_plot_itpp) == nptids * idup) ?
+                   Int(s.estab.es_plot_itpp[(nn - 1) * idup + rep]) : 0
         for a in due
+            _kdo += 1
             sp = round(Int, a.params[1]); (1 <= sp <= MAXSP) || continue
             ptree = a.params[2] * (a.params[3] / 100f0) / dupnpt
             ptree <= 0f0 && continue
@@ -1197,7 +1204,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # (the strp estab.f of UT/NC/PN/WC/EC/SO/CA/WS/OC/OP, the IE-family one of CI/KT, and BC's) — needed by
                 # Climate-FVS BIRTHYR (clgmult/clmorts) now that those variants are climate-wired. BM keeps its own
                 # measured AGEPL form below; IE/EM take the per-record AGEPL form below.
-                (s.variant isa CentralIdaho || s.variant isa Kootenai || s.variant isa Klamath ||
+                (s.variant isa Kootenai || s.variant isa Klamath ||
                  s.variant isa PacificNorthwest || s.variant isa WestCascades || s.variant isa EastCascades ||
                  s.variant isa SouthCentralOregon || s.variant isa CentralCalifornia || s.variant isa WestSierra ||
                  s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa BritishColumbia) &&
@@ -1207,9 +1214,23 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # HITE1=f(ABIRTH)) — and esgent_add_gentim! adds the cycle's final GENTIM afterwards (estab.f:1504).
                 # jl had stored AGE−GENTIM(FINT−5): IE planted aspen then grew from SITAGE 2 instead of live's 7
                 # (DBH 0.7728 vs 0.7812).
-                if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai
+                # CI: ci/estab.f is not in FVSci_sourceList.txt — CI links this same estb/estab.f (:1414 ABIRTH=AGEPL, :1504
+                # +GENTIM after ESGENT). MEASURED FVSci_up forest 402 PLANT 1990 AS: ci/regent.f:671 LESTB SITAGE=ABIRTH=12
+                # (FINT 10 − DELAY 0 + TRAGE 2), 17 next cycle; jl stored AGE=FINT−DELAY−GENTIM+TRAGE=7 and never added GENTIM
+                # ⇒ planted aspen 2000 DBH 1.4765 vs live 1.5222.
+                if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                   s.variant isa CentralIdaho
                     _pdi = Float32(clamp(delay, -3, per))
                     t.birth_age[n] = Float32(per) - _pdi + trage
+                    # AGEPL cross-index (estab.f:990 AGEPL(ITODO)=TRAGE, :1064 AGEPL(ITPP+ITODO)=FINT−DELAY+AGEPL(ITODO)):
+                    # a later activity m=ITPP+ITODO (≤NTODO) re-stores AGEPL(m)=TRAGE_m over this tree's slot, so DO 35
+                    # (:1414 ABIRTH=AGEPL(ITPP+JJ)) books TRAGE_m. MEASURED FVSci_up 402 PLANT WB/AS/CW, ITPP=2 plots:
+                    # the first planted record (WB) enters ESGENT with ABIRTH 2 (=TRAGE of activity 3), AS/CW 12.
+                    _mdo = _itpp_pl + _kdo
+                    if _itpp_pl >= 1 && _mdo <= length(due)
+                        _tm = due[_mdo].params[4]; _tm < 0.5f0 && (_tm = 2f0); _tm > 10f0 && (_tm = 10f0)
+                        t.birth_age[n] = _tm
+                    end
                     s.estab.gentim_post = (Float32(per) - _pdi) < 5f0 ? 0f0 : Float32(per) - _pdi - 5f0
                     s.estab.gentim_cyc = Int32(s.control.cycle)
                 end
@@ -1320,11 +1341,15 @@ end
     estab_dense_view(s) -> (order, dbh, tpa, plot_id, species)
 
 The record view ESTAB's DENSE-common sums (BAAA/OVER/BAT, dense.f:179-214, IND1 order) read: the pre-ESCPRS snapshot when
-ESNUTR compressed before this ESTAB (esnutr.f:391; COMPRS does not re-run DENSE), else the live list.
+ESNUTR compressed before this ESTAB (esnutr.f:391; COMPRS does not re-run DENSE), else the live list — walked in the
+gradd.f:192 IND1 (`dense_ind1`) when ESNUTR's sprout SPESRT re-sorted the chains in between (esnutr.f:119-125).
 """
 function estab_dense_view(s::StandState)
     ds = s.estab.dense_snap
-    ds === nothing && return (_ind1_order(s), s.trees.dbh, s.trees.tpa, s.trees.plot_id, s.trees.species)
+    if ds === nothing
+        o = s.estab.dense_ind1
+        return (isempty(o) ? _ind1_order(s) : view(o, 1:length(o)), s.trees.dbh, s.trees.tpa, s.trees.plot_id, s.trees.species)
+    end
     return (view(ds.order, 1:length(ds.order)), ds.dbh, ds.tpa, ds.plot_id, ds.species)
 end
 
@@ -1893,7 +1918,8 @@ function esnutr_escprs!(s::StandState)::Bool
         point_basal_area!(s); ptba = copy(s.density.point_ba)
         copyto!(s.density.point_ba, pb0); copyto!(s.density.point_bal, bal0)
     end
-    s.estab.dense_snap = EstabDenseSnap(collect(_ind1_order(s)), t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
+    _o = isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1)   # the gradd.f:192 IND1
+    s.estab.dense_snap = EstabDenseSnap(_o, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
                                         stand_ba(s), stand_top_height(s), stand_qmd(s), ebau, ptba)
     escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0))
     return true

@@ -450,7 +450,8 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # scheduler reads. Captured here (before any thinning method mutates trees.tpa), stashed at the return.
     autoes_pre_tpa = 0f0
     autoes_pre_cuft = 0f0
-    if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
+    if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
+       s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
         @inbounds for i in 1:s.trees.n
             autoes_pre_tpa  += s.trees.tpa[i]
             autoes_pre_cuft += s.trees.tpa[i] * s.trees.cuft_vol[i]   # ONCUR: OCVCUR(7) total cubic vol
@@ -579,8 +580,10 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # AK: ak/esnutr.f:282-290 forms the same XTPA/XCUF (LONE .OR. XTPA.GE.THRES2 .OR. XCUF.GE.THRES2 — equivalent to XTES);
     # without it a thinned AK stand never tripped LAUTAL and ran the INGRO tally (ITPP capped at MAXING=3 instead of
     # MAXTPP=21): MEASURED FVSak_g16 10709344010497 thinbba 2016 regen 76.5 TPA live / 33.3 jl.
-    if (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa SoutheastAlaska) &&
-       rem.tpa > 0f0 && autoes_pre_tpa > 0f0
+    # CI compiles the same estb/esnutr.f (FVSci_sourceList.txt): MEASURED FVSci_up forest 117 THINBTA 2000 + AUTALLY +
+    # STOCKADJ 2.0 — "IN ESTAB … KDT= 2009 IDSDAT= 2000 NTALLY= 1" (jl, CI-gated out, never fired the tally: 2010 TPA 82 vs 1494).
+    if (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
+        s.variant isa SoutheastAlaska) && rem.tpa > 0f0 && autoes_pre_tpa > 0f0
         xtpa = rem.tpa / autoes_pre_tpa
         xcuf = autoes_pre_cuft > 0f0 ? rem.cuft / autoes_pre_cuft : 0f0
         s.estab.last_xtes = max(xtpa, xcuf)
