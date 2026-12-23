@@ -15,7 +15,8 @@ function compute_volumes_kt!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; sd = s.coef.species
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
-    iregn = 1                                    # KT = Northern (Region 1)
+    iregn = kt_iregn(s)                          # Region 1, or 6 on Colville 621 (fvsvol.f:89-95 IREGN=KODFOR/100)
+    r6 = iregn == 6
     topd = 4.5f0; bftopd = 4.5f0; stump = 1.0f0
     # vols.f:86-90 zeroes HT2TD for every record; FVSVOL/NATCRS then fills the FW2 merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
@@ -34,17 +35,29 @@ function compute_volumes_kt!(s::StandState)
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : KT_BKRAT[sp]   # kt/bratio.f BRATIO = BKRAT(IS)
-        v = startswith(veq[sp], "I") ?
-            cr_fw2_vol(veq[sp], d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn, sf_hs = true,
-                       ht2td = htb) :
-            zeros(Float32, 15)
-        if startswith(veq[sp], "I")                       # fvsvol.f:337-339 cubic / :484-487 board HT1PRD → HT2TD
+        if startswith(veq[sp], "I")
+            # Region 6 (Colville): NVEL MRULES REGN 6 — COR='N' + OPT=23 bucking, as BM/EC/SO (mrules.f:302-319)
+            v = r6 ? cr_fw2_vol(veq[sp], d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = 6,
+                                board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb) :
+                     cr_fw2_vol(veq[sp], d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
+                                sf_hs = true, ht2td = htb)
+            # fvsvol.f:337-339 cubic / :484-487 board HT1PRD → HT2TD
             d >= dbhmin && (t.merch_top_cf[i] = htb[1])
             d >= bfmind && (t.merch_top_bf[i] = htb[2])
+            tcf = max(v[1], 0f0)
+            mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
+            bf  = d >= bfmind ? v[2] : 0f0
+        elseif startswith(veq[sp], "616BEHW")
+            # Colville OT (616BEHW999): NVEL R6VOL Behre with KT's FRMCLS=80 (kt/grinit.f:86 via base/formcl.f)
+            v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, 80, dbhmin, nothing, nothing)
+            ht1 > 0f0 && d >= dbhmin && (t.merch_top_cf[i] = ht1)
+            ht1 > 0f0 && d >= bfmind && (t.merch_top_bf[i] = ht1)
+            tcf = max(v1, 0f0)
+            mcf = d >= dbhmin ? max(vol4, 0f0) : 0f0
+            bf  = d >= bfmind ? max(vol2, 0f0) : 0f0
+        else
+            tcf = 0f0; mcf = 0f0; bf = 0f0
         end
-        tcf = max(v[1], 0f0)
-        mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
-        bf  = d >= bfmind ? v[2] : 0f0
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0     # broken-top reduction (Behre taper)
             vmax = tcf
             mcf0 = mcf

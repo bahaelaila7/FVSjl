@@ -585,9 +585,15 @@ const _SN_DEFAULT_IFOR = 1
 # (dbhmin, topd, scfmind, scftopd, stmp, scfstmp). For every non-NC forest this reproduces the SN
 # merch_specs.csv defaults exactly (softwood 7/10, hardwood 9/12, top 4), so non-NC stays bit-exact.
 @inline function _sn_merch(spi::Integer, ifor::Integer, kodist::Integer)
+    softwood = spi <= 17 || spi == 88
+    if ifor == 14 || ifor == 15
+        # REGION 9 (forkod.f CASE (905,908): IFOR 14/15, ISEFOR=0 ⇒ IREGN=9): setcubicdflts.f:470-489 (run before SITSET,
+        # initre.f:462/469, so it wins); sitset.f:548-612's BFMIND/BFTOPD equal these SCF values ⇒ bf-equal still holds.
+        r15hw = ifor == 15 && !softwood
+        return (r15hw ? 6f0 : 5f0, r15hw ? 5f0 : 4f0, r15hw ? 11f0 : 9f0, r15hw ? 9.6f0 : 7.6f0, 0.5f0, 1f0)
+    end
     nc = ifor == 11                          # North Carolina overrides (setcubicdflts.f:363-413)
     coastal = nc && (kodist == 3 || kodist == 10)   # NC coastal districts get lower tops (:368,388,411)
-    softwood = spi <= 17 || spi == 88
     topd = nc ? 3.5f0 : 4f0                  # :364-365 (NC) / :360
     dbhmin = if nc                           # :368-373
         coastal ? (softwood ? 5.6f0 : 6f0) : 8f0
@@ -741,7 +747,10 @@ function compute_volumes_ne!(s::StandState)
         scf = d >= scfmind ? v[4] : 0f0
         bf  = (d >= bfmind && d > md.sp_bf_topd[sp]) ? v[2] : 0f0   # board feet: FVS vols.f:354 D≥BFMIND & D>BFTOPD
         if tkill && tcf > 0f0
-            bark = bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
+            # vols.f:157 BARK=BRATIO(ISPC,D,H) on the START-of-cycle DBH (before :158 D=D+DG/BARK) — the DG-time stash, as the
+            # SN R8 path does. Inert for NE/CS/LS (constant BKRAT); SN on a region-9 forest (D-dependent BARKC) needs it
+            # (MEASURED FVSsn_up STDINFO 905, top-killed SA 8.34": live BARK 0.850029 = BRATIO(8.0), jl had BRATIO(8.34)).
+            bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
             # _ne_merch returns per-species SCALARS; wrap as 1-tuples so cftopk/bftopk's `merch.x[sp]`
             # works with sp=1. The BOARD top-kill (bftopk) uses the BOARD's own top/stump (sp_bf_topd/sp_bf_stump),
             # NOT the sawtimber scftopd/scfstmp — bf-equal by default so this is inert, but a VOLUME card with a

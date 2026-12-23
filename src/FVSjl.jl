@@ -467,6 +467,7 @@ include("engine/econ_calc.jl")           # C8 — faithful per-cycle ECSTATUS/EC
 include("engine/mistletoe_report.jl")   # dwarf-mistletoe infection/mortality summary (misprt.f) → FVS_DM_* DBS tables
 include("io/summary.jl")
 include("io/errgro.jl")                # ERRGRO messages + FVS_Error (errgro.f/dbserror.f)
+include("io/forkod_errgro.jl")         # FVS03: which codes each variant forkod.f rejects + when FORKOD runs
 include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches (LSNPC + PVREF9) — FVS14 default-habitat warning
 include("io/dbs_output.jl")
 include("engine/simulate.jl")

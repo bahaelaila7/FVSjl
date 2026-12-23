@@ -865,6 +865,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # keys on, NOT the 5-digit KODFOR. (forkod's SELECT CASE remaps a few non-canonical aliases, e.g. 7207→809;
     # those rare cases would need the full forkod port — see INDEX.) snt01=80106 ⇒ IFORDI=801 (not special).
     isefor = Int(s.plot.user_forest_code) ÷ 100
+    # sn/forkod.f CASE (905,908) sets ISEFOR=0 (every 905xx/908xx collapses into it), so essprt.f's 905/908 test never fires
+    (s.variant isa Southern && isefor in (905, 908)) && (isefor = 0)
     icyc = Int(s.control.cycle) + 1   # FVS ICYC (1-based) of this cycle — ESNUTR runs inside GRADD of cycle ICYC
     ne = s.variant isa Northeast     # NE ESUCKR (NSPREC/ESSPRT NE tables + SPRTHT/Wykoff DBH) vs SN model
     cs = s.variant isa CentralStates # CS ESUCKR (cs/essprt.f CASE('CS') tables; structure == NE, aspen=sp76)

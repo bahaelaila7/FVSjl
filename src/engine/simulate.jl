@@ -1960,6 +1960,18 @@ function run_keyfile(keypath::AbstractString;
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     for s in each_stand(keypath; variant = variant, faithful = faithful)
+        if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
+            case += 1
+            usid = String(strip(s.plot.stand_id)); ucid = string(usid, "-", case)
+            isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
+            write_dbs_cases!(s.control.dbs_out_file, ucid, usid; mgmt_id = String(strip(s.plot.mgmt_id)),
+                             variant = variant_code(s.variant), title = strip(replace(s.control.title, '\'' => ' ')),
+                             keyword_file = isempty(keypath) ? "" : first(splitext(basename(keypath))),
+                             sampling_wt = s.plot.sample_weight, stand_cn = something(s.control.case_cn, s.control.stand_cn),
+                             groups = "", run_datetime = strip(string(date, " ", time)))
+            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs)
+            continue
+        end
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
         prev_stand[] === nothing || carry_intree_commons!(s, prev_stand[])   # IPVEC / LBIRTH above what this stand read
         prev_stand[] = s
@@ -1985,7 +1997,12 @@ function run_keyfile(keypath::AbstractString;
         mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
         # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
         # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
-        has_db = !isempty(s.control.dbs_out_file)
+        # EVERY stand has a case: fvs.f:321 CALL DBSREFERENCE → dbsreference.f:25 DBSCASE(1) (forced) opens DSNOUT — the
+        # run-level file carried from earlier stands, else the DBSINIT default 'FVSOut.db' — and writes FVS_Cases +
+        # FVS_InvReference (+ the stand's FVS_Error rows) even with no DATABASE block (MEASURED FVScr_up cr_ctl.key: no
+        # DATABASE keyword ⇒ FVSOut.db with FVS_Cases/FVS_InvReference/FVS_Error). Tables still need their keywords.
+        isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
+        has_db = true
         sum_on = s.control.dbs_summary && has_db
         tl_on = s.control.dbs_treelist && has_db
         cp_on = s.control.dbs_compute && has_db && !isempty(s.control.compute_names)

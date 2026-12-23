@@ -515,6 +515,14 @@ mutable struct Control
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
     cal_fnmin::Float32
     cal_ncalht::Int
+    # A FORKOD has run for this stand (STDINFO non-blank forest, dbsstandin.f:543/551) — FVS's FORKOD always leaves KODFOR
+    # non-zero, so initre.f:383 `IF(KODFOR.EQ.0) CALL FORKOD` (and its FVS03) fires only when none has.
+    forkod_ran::Bool
+    # ak/forkod.f `LOGICAL FORFOUND/.FALSE./` — SAVEd, never reset: set by the first JFOR match of the RUN and carried
+    # stand to stand (each_stand) ⇒ no FVS03 after it (forkod_errgro.jl).
+    ak_forfound::Bool
+    # the stand's keywords ended at STOP/EOF, not PROCESS: FVS never projects it; only its DBSERROR case/rows are written
+    unprocessed::Bool
     # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
     # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
     # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
@@ -625,6 +633,7 @@ function Control()
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
+        false, false, false,                                     # forkod_ran, ak_forfound, unprocessed
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
     )
 end

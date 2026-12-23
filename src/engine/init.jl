@@ -272,17 +272,33 @@ function each_stand(keypath::AbstractString;
     kr, base = _keyword_reader(keypath)
     stands = StandState[]
     fmt = ""                                       # TREFMT carried across stands
+    akff = false                                   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
+    dsnout = ""                                    # DSNOUT stays open across stands (DBSINIT does not reset it)
     while true
         s = StandState(variant; faithful = faithful)
+        s.control.ak_forfound = akff
+        s.control.dbs_out_file = dsnout
+        rc0 = kr.record_count
         reason = initialize!(s, kr, base; inherited_format = fmt)
         fmt = s.control.tree_format                # may have been set by a TREEFMT keyword
-        # A bare STOP/EOF after the last stand's PROCESS is the run terminator, not a
-        # stand: no STDIDENT/STDINFO ran, no trees, no establishment. Don't emit a phantom
-        # stand. Signal = a non-blank stand_id (every real stand carries a STDIDENT); the
-        # terminator has none. (NOT user_forest_code — ON's forkod defaults it to 915 in
-        # site_setup! even for the empty terminator, which would resurrect the phantom.)
-        real = !isempty(strip(s.plot.stand_id)) || s.trees.n > 0 || s.estab.active
-        real && push!(stands, s)
+        akff = s.control.ak_forfound
+        dsnout = s.control.dbs_out_file
+        if reason === :process
+            push!(stands, s)
+        else
+            # FVS simulates a stand only at PROCESS: STOP (keyrdr KODE=3) makes INITRE return with rtncode 2, and EOF with
+            # no STOP raises ERRGRO(.FALSE.,2) (initre.f:146-151, FVS02, STOP 20) — either way fvs.f never reaches the
+            # projection, so a stand cut off there (e.g. a trailing `REWIND`/`STOP`) is not run. Its ERRGRO rows were
+            # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
+            # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
+            reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
+            if !isempty(s.control.error_msgs)
+                # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
+                (kr.record_count == rc0 && !isempty(stands)) && (s.plot.stand_id = stands[end].plot.stand_id)
+                s.control.unprocessed = true
+                push!(stands, s)
+            end
+        end
         reason in (:stop, :eof) && break
     end
     return stands

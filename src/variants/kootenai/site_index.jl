@@ -88,13 +88,8 @@ end
 # (1..10, default 8 "to avoid blowups in REGENT & DGF" per forkod.f:125). KOTFOR feeds the DG/REGENT
 # MAPLOC(KOTFOR,ISPC) location-class lookup; stored in p.forest_idx (kt_dgcons! reads it there). Also resolves
 # IFOR (JFOR subscript, for mortality IPDG) + IGL=KFOR(IFOR) (regent sp11) — IGL stored in p.geo_location.
-function kt_forkod!(p)
-    kodfor = Int(p.user_forest_code)
-    # reservation pseudo-code crosswalk (forkod.f:56-71)
-    kodfor == 8109 && (kodfor = 11300000)   # Kootenai off-res trust -> Kaniksu 113
-    kodfor == 8133 && (kodfor = 11000000)   # Flathead reservation   -> Flathead 110
-    kodfor == 8137 && (kodfor = 11800000)   # Coeur d'Alene res.     -> St. Joe  118
-    # pad shorter forest location codes with trailing zeros (forkod.f:78-93)
+# kt/forkod.f:78-93: pad a shorter forest location code with trailing zeros to RFFDDCCC.
+function _kt_forkod_pad(kodfor::Int)
     if 100 <= kodfor <= 9999999
         if     kodfor <= 999;    kodfor *= 100000
         elseif kodfor <= 9999;   kodfor *= 10000
@@ -103,6 +98,19 @@ function kt_forkod!(p)
         else;                    kodfor *= 10
         end
     end
+    return kodfor
+end
+# reservation pseudo-code crosswalk (forkod.f:56-71) then the RFFDDCCC padding (forkod.f:78-93)
+function _kt_kodfor_padded(kodfor::Int)
+    kodfor == 8109 && (kodfor = 11300000)   # Kootenai off-res trust -> Kaniksu 113
+    kodfor == 8133 && (kodfor = 11000000)   # Flathead reservation   -> Flathead 110
+    kodfor == 8137 && (kodfor = 11800000)   # Coeur d'Alene res.     -> St. Joe  118
+    return _kt_forkod_pad(kodfor)
+end
+# IFOR after kt/forkod.f (grinit.f:190 IFOR=8 when the code is ≤0 or not a JFOR forest)
+kt_ifor(kodfor::Int) = kodfor > 0 ? first(_kt_ifor_igl(_kt_kodfor_padded(kodfor))) : 8
+function kt_forkod!(p)
+    kodfor = _kt_kodfor_padded(Int(p.user_forest_code))
     # KOTFOR translation (forkod.f:125-166) — sequential IFs, later matches override earlier
     kotfor = 8
     inter = kodfor - 10000000

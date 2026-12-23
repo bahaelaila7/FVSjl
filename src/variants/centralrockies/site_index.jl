@@ -51,11 +51,22 @@ IMODTY=5 (e.g. San Juan NF 213 → IFOR 10 → DEFMT 4=spruce-fir, not 5). Not-f
 # leaving these 7 forests at their pseudo index (e.g. Pike 208→26) — INERT for growth on stands that supply
 # elevation/MODTYPE, but wrong for the BFMIND/SCFMIND merch rule (IFOR<IGFOR=13) and any DEFMT/site default.
 const _CR_FORKOD2 = Dict(24 => 7, 25 => 3, 26 => 9, 27 => 3, 28 => 13, 8 => 4, 29 => 5)
+# cr/forkod.f SELECT CASE (KODFOR): BIA reservation / OTSA pseudo-codes → IFOR (then the same second-pass
+# consolidation and KODFOR = JFOR(IFOR) as a JFOR hit).
+const _CR_FORKOD_RES = Dict{Int,Int}(
+    7101=>2, 7104=>2, 7105=>2, 7106=>2, 7108=>2, 7111=>5, 7113=>2, 7114=>2, 7206=>22, 7207=>22, 7208=>22, 7209=>22,
+    7210=>22, 7211=>22, 7213=>22, 7214=>22, 7217=>20, 7302=>1, 7305=>2, 7306=>11, 7601=>22, 7609=>22, 7701=>23,
+    7702=>23, 7703=>23, 7704=>28, 7705=>23, 7706=>23, 7707=>23, 7708=>23, 7709=>23, 7710=>17, 7718=>12, 7719=>23,
+    7720=>23, 7724=>28, 7725=>19, 7726=>19, 7727=>21, 7728=>19, 7835=>23, 7847=>23, 7848=>23, 7859=>23, 7901=>15,
+    7902=>22, 7903=>15, 7904=>22, 7905=>15, 7906=>22, 7907=>22, 7908=>22, 7909=>22, 7910=>15, 7911=>22, 7912=>14,
+    7913=>22, 7914=>22, 7915=>14, 7916=>22, 7917=>14, 7918=>22, 7919=>10, 7920=>10, 7921=>14, 7922=>20, 7923=>18,
+    7924=>15, 7925=>15, 8001=>28)
 function _cr_forkod!(p)
     p.forest_idx > 0 && return p                         # already resolved (e.g. STDINFO keyword)
     kodfor = Int(p.user_forest_code)
     kodfor <= 0 && return p
-    idx = findfirst(==(kodfor), _CR_JFOR)
+    # MEASURED FVScr_up cr_baimult STDINFO 7101/7302: jl had no CASE table ⇒ the not-found surrogate forest, every row off.
+    idx = haskey(_CR_FORKOD_RES, kodfor) ? _CR_FORKOD_RES[kodfor] : findfirst(==(kodfor), _CR_JFOR)
     if idx === nothing
         # forkod.f CASE DEFAULT / .NOT.FORFOUND error trap for location codes not in JFOR (forkod.f:596-626):
         # pick a surrogate forest by the INPUT model type (MODTYPE keyword, 0 if none) so DEFMT[IFOR] resolves.

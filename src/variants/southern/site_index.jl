@@ -102,4 +102,11 @@ function site_index_setup!(s::StandState)
     return s
 end
 
-site_setup!(s::StandState, ::Southern) = site_index_setup!(s)
+function site_setup!(s::StandState, ::Southern)
+    site_index_setup!(s)
+    # sitset.f:846-848 LOAD FORT BRAGG …: IFOR=20 ⇒ ITYPE=176, PCOM='232BQ' — set AFTER the site-index fan-out (which read
+    # the input unit's 'M' at :186-297), so every later PCOM reader (dgf.f:1043 EUT groups, htcalc.f:150, fmcba.f:122)
+    # sees 232BQ. MEASURED FVSsn_up STDINFO 701: every species' DG moved (jl kept the input 231Dd).
+    s.plot.forest_idx == 20 && (s.plot.eco_unit = rpad("232BQ", 10))
+    return s
+end

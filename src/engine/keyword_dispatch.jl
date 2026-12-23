@@ -909,7 +909,11 @@ function sn_forkod!(p)
     p.forest_idx == 20 && return                          # Fort Bragg (forkod.f CASE 701) already final
     k = Int(p.user_forest_code)
     ifordi = div(k, 100)
-    ifordi in (905, 908) && return                        # forkod.f CASE (905,908) — region-9 SN forests
+    if k in (905, 908)                                    # forkod.f CASE (905,908) (after the :183-188 collapse of 905xx/908xx):
+        p.forest_idx = Int32(k == 905 ? 14 : 15)          # IFOR=14/15, KODIST=1, ISEFOR=0, KODFOR=JFOR(IFOR)*100+1
+        p.user_forest_code = Int32(k * 100 + 1)
+        return
+    end
     if 801 <= ifordi <= 813
         p.user_forest_code = Int32(ifordi * 100 + _sn_forkod_kodist(ifordi, k - ifordi * 100))
     else
@@ -948,15 +952,31 @@ function r56_stdinfo_itype!(s::StandState, field::AbstractString, array2::Real):
     return Int32(0)
 end
 
+"""
+    dbs_force_case!(s)
+
+DBSCASE(1) — IFORSURE=1 forces the case (dbscase.f:135 IFORSR=IFORSURE): it opens DSNOUT (the DBSINIT default
+'FVSOut.db' when none is open, dbscase.f:176) and assigns CASEID, fixing the case's Stand_CN (dbscase.f:270). Called by
+DSNOUT and STANDSQL (dbsin.f:127-173, dbsstandin.f:216) and by every ERRGRO (errgro.f:9000 → dbserror.f:13). Once CASEID
+is set a later DSNOUT is refused (dbsin.f:116-122).
+"""
+function dbs_force_case!(s::StandState)
+    c = s.control
+    isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
+    c.case_cn === nothing && (c.case_cn = c.stand_cn)
+    c.dbs_caseid_set = true
+    return s
+end
+
 function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     p, v = s.plot, rec.values
     # initre.f:887-890 (FVS 5d725206): `IF(LNOTBK(1)) THEN; KODFOR=IFIX(ARRAY(1)); CALL FORKOD; END IF` — a BLANK
     # forest field keeps the KODFOR already in force (DB StandInit / an earlier STDINFO; else 0, which PROCESS
     # resolves with initre.f:383 `IF(KODFOR.EQ.0) CALL FORKOD`). It used to zero KODFOR and FORKOD it on the spot.
     rec.present[1] && (p.user_forest_code = nint(v[1]))
-    # OC: that FORKOD (oc/forkod.f:205-209) raises FVS03 for a code outside JFOR and the reservation pseudo-codes —
-    # BEFORE HABTYP's own errors (live FVSoc_up STDINFO 515: FVS_Error = [FVS03]).
-    (s.variant isa OregonCoast && rec.present[1] && !oc_forkod_known(Int(p.user_forest_code))) && errgro!(s, 3)
+    # That FORKOD raises FVS03 for a code the variant's forkod.f does not recognize — BEFORE HABTYP's own errors (live
+    # FVSoc_up STDINFO 515: FVS_Error = [FVS03]); every variant, see io/forkod_errgro.jl.
+    rec.present[1] && forkod_errgro!(s, p.user_forest_code)
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.
     (s.variant isa EasternMontana && rec.present[2] && trunc(Int, v[2]) > 0) && (s.control.icl5 = Int32(trunc(Int, v[2])))
@@ -1038,7 +1058,10 @@ end
 # (initre.f:383 `IF(KODFOR .EQ. 0)CALL FORKOD`, e.g. sn.key's blank-forest STDINFO ⇒ FVS03 + KODFOR 80106).
 function _stdinfo_forkod!(s::StandState)
     p = s.plot
-    s.variant isa Southern ? sn_forkod!(p) : sn_forkod_remap!(p)
+    # SN's own FORKOD only — every other variant runs its own forkod.f (its xx_forkod! at site setup). The SN pseudo-code
+    # remap used to run for all of them: AK STDINFO 701 (forkod CASE → British Columbia) became SN's Fort Bragg 81110
+    # (MEASURED FVSak_up ak_htgmult STDINFO 701: every .sum row off).
+    s.variant isa Southern && sn_forkod!(p)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
     p.latitude  == 0f0 && (p.latitude  = lat0)
@@ -2798,24 +2821,24 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         isempty(k) && continue
         k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
               "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
-              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB") && (out_req = true)
+              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB", "FUELSOUT", "FUELREDB", "BURNREDB",
+              "MORTREDB", "RDBBMORT", "VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") && (out_req = true)   # dbsin.f TABLEME output options
         if k == "END"
             break
         elseif k == "DSNOUT"
             fname = strip(readline(kr.io))   # filename on the next line — dbsin.f:124 READs it WITHOUT IRECNT+1
             if s.control.dbs_caseid_set
-                # dbsin.f:116-122: CASEID already assigned (a DSNOUT/STANDSQL DBSCASE ran with an output table requested)
-                # ⇒ FVS16 "DSNOUT DATA BASE CAN NOT BE REDEFINED" — the name is read and discarded, output stays put.
+                # dbsin.f:116-122: CASEID already assigned (an earlier DSNOUT / STANDSQL / any ERRGRO's DBSERROR ran
+                # DBSCASE(1)) ⇒ ERRGRO(.TRUE.,16) "DSNOUT DATA BASE CAN NOT BE REDEFINED" — the name is read and
+                # discarded, output stays put.
+                errgro!(s, 16; irecnt = kr.record_count)
             else
                 s.control.dbs_out_file = fname
                 # dbsin.f:127-173: DBSOPEN then DBSCASE(1) — IFORSURE=1 forces the case (dbscase.f:135 IFORSR=IFORSURE), so
                 # CASEID is assigned now whether or not an output table has been requested. The BC/ON build links
                 # metric/dbsqlite/dbsin.f instead, whose DSNOUT (:167-171) only DBSOPENs and blanks CASEID — no case yet,
                 # so a later DSNOUT is still accepted (measured: FVSon_up writes the second DSNOUT's file).
-                if !_metric_variant(s.variant)
-                    s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
-                    s.control.dbs_caseid_set = true
-                end
+                _metric_variant(s.variant) || dbs_force_case!(s)
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
@@ -2825,10 +2848,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
             # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
-            if !_metric_variant(s.variant)
-                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
-                s.control.dbs_caseid_set = true
-            end
+            _metric_variant(s.variant) || dbs_force_case!(s)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
         elseif k == "TREESQL"
             treesql = _read_dbs_sql!(kr)
         elseif k == "SUMMARY"
@@ -4153,6 +4173,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
                       nkw > 0 && !fl.trees_loaded && !fl.notrees &&
                       load_trees!(s, base_path * ".tre");
                       reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
+                      reason === :process && !s.control.forkod_ran && forkod_errgro!(s, 0);   # its FVS03 (KODFOR=0), before HABTYP's
                       reason === :process && _process_errgro!(s, fl.notrees); reason)
     while true
         rec = read_keyword!(kr)

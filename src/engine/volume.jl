@@ -1084,6 +1084,8 @@ function _compute_volumes_kernel!(s::StandState)
     # and the per-species METHC=5 DVEE/Gevorkiantz opt-in. LS lst01 defaults METHC=6 ⇒ pure Clark.
     (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates) &&
         return compute_volumes_ne!(s)
+    # SN on a region-9 forest (IFOR 14/15 = forkod.f CASE (905,908)): '900CLKE' ⇒ volinit.f:433 R9CLARK, as NE/CS/LS
+    (s.variant isa Southern && (s.plot.forest_idx == 14 || s.plot.forest_idx == 15)) && return compute_volumes_ne!(s)
     s.variant isa CentralRockies && return compute_volumes_cr!(s)
     s.variant isa Kootenai && return compute_volumes_kt!(s)
     s.variant isa EasternMontana && return compute_volumes_em!(s)   # EM = FW2 conifers + DVEW (R1KEMP) non-conifers

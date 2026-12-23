@@ -80,6 +80,11 @@ end
 # ls/forkod.f — user forest code → LS forest index IFOR; the standard national forests are
 # JFOR(1..9). Alias/old-region codes (7109/7502/…) also fold into these; ported as needed.
 const _LS_JFOR = Int32[902, 903, 904, 906, 907, 909, 910, 913, 924]
+# ls/forkod.f SELECT CASE (KODFOR): tribal / OTSA pseudo-codes → IFOR.
+const _LS_FORKOD_RES = Dict{Int,Int}(7107=>2, 7109=>2, 7501=>2, 7502=>2, 7506=>1, 7507=>2, 7508=>4, 7510=>2,
+    7511=>6, 7512=>6, 7513=>6, 7514=>2, 7515=>2, 7516=>2, 7517=>1, 7518=>1, 7519=>1, 7520=>4, 7521=>4, 7522=>4,
+    7523=>1, 7524=>1, 7525=>4, 7526=>4, 7527=>9, 7528=>7, 7529=>7, 7530=>7, 7531=>9, 7532=>5, 7533=>5, 7534=>5,
+    7535=>9, 7536=>9, 7537=>7)
 # Per-IFOR default lat/long/elev (ls/forkod.f:295-320 SELECT CASE(IFOR); 1/4/8 share, others distinct).
 const _LS_FOR_DEFAULTS = Dict{Int,NTuple{3,Float32}}(
     1 => (45.93f0, 90.44f0, 15f0), 4 => (45.93f0, 90.44f0, 15f0), 8 => (45.93f0, 90.44f0, 15f0),
@@ -106,7 +111,9 @@ function ls_forkod_defaults!(s::StandState)
     code = Int32(p.user_forest_code)
     ifor = 5                                          # ls/grinit.f:186 default
     idx = findfirst(==(code), _LS_JFOR)
-    idx !== nothing && (ifor = idx)
+    # the CASE table first (MEASURED FVSls_up ls_cov0 STDINFO 7107/7501/7520/7537: jl ran the default IFOR 5)
+    haskey(_LS_FORKOD_RES, Int(code)) ? (ifor = _LS_FORKOD_RES[Int(code)]) : idx !== nothing && (ifor = idx)
+    p.user_forest_code = _LS_JFOR[ifor]               # forkod.f: KODFOR = JFOR(IFOR)
     d = get(_LS_FOR_DEFAULTS, ifor, (0f0, 0f0, 0f0))   # unmapped IFOR (e.g. 9) ⇒ no default, matches FVS fall-through
     lat0, long0, elev0 = d
     p.latitude  == 0f0 && (p.latitude  = lat0)
