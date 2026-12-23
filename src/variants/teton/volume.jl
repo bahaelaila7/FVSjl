@@ -54,8 +54,11 @@ end
 function compute_volumes_tt!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; c = s.control
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-             scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    merch = west_merch(c)
+    # Merch standards = the per-species VOLUME/BFVOLUME-changed copies (tt/grinit.f:102-113,142-144 TOPD/BFTOPD 6,
+    # STMP/BFSTMP 1, DBHMIN/BFMIND 8 — LP 7): CF call MTOPP=TOPD, BF call MTOPP=BFTOPD (fvsvol.f:164-167/372-374), MCF
+    # gated D ≥ DBHMIN, BBFV D ≥ BFMIND (fvsvol.f:503-520), ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same
+    # standards. (Was hard-wired 6/8, woodland DBHMIN 8 for every species.)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
@@ -73,17 +76,17 @@ function compute_volumes_tt!(s::StandState)
             # version: "MTOPS AND TOPDIAM BOTH EQUAL THE TOPD" — no bark multiply. This DIFFERS from CI/UT whose
             # fvsvol uses MTOPS=TOPD*BARK for NFS equations (so CI/UT keep 6·bark; both bit-exact). Using 6·bark
             # here made TT small-tree MAT merch ~2-4% high (WB D=11.8: 9.70 vs live 9.30). DBHMIN=8 (sp7=7).
-            mtopp = 6.0f0
-            dbhmin = sp == 7 ? 7.0f0 : 8.0f0
+            dbhmin = c.sp_dbh_min[sp]
             # A top-killed tree's FULL cubic (VMAX for CFTOPK) is computed at the NORMAL predicted height
             # (norm_ht, cratet.f), not the standing/broken height — then r4_topkill trims it to the break.
             # (Large trees where norm_ht==height were unaffected; small ones like LP D7.1 norm_ht 56.7≠height 38
             # were ~13% low.) fvsvol passes HTTOT=NORMHT for TKILL trees.
             hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
-            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0; logs = lft)   # (total CF0, merch CFGRS) — bit-exact
+            tcf, mcf = r4vol_volumes(eq, d, hv, c.sp_top_diam[sp], 0f0; logs = lft)   # (total CF0, merch CFGRS) — bit-exact
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-            bfmind = sp == 7 ? 7.0f0 : 8.0f0                 # board DBHMIN (BFMIND, tt/grinit.f)
-            bf = d >= bfmind ? r4vol_board(eq, d, hv, mtopp, 0f0; logs = lbf) : 0f0   # BFGRS Scribner (M=1)
+            bfmind = c.sp_bf_dbhmin[sp]                      # board DBHMIN (BFMIND, tt/grinit.f)
+            bf = (d >= bfmind && west_bf_ok(c, sp, d)) ?
+                 r4vol_board(eq, d, hv, c.sp_bf_topd[sp], 0f0; logs = lbf) : 0f0   # BFGRS Scribner (M=1), MTOPP=BFTOPD
             # Broken/killed-top reduction (r4_topkill → CFTOPK/BFTOPK): a top-killed tree over-volumes without
             # it — this WAS the TT forest-405 .sum residual (one AF idx-11 broke at 40ft: jl 53.2 vs live 44.0
             # ⇒ +55 TCuFt; TCuFt now bit-exact). Latent in CI/UT too (same MAT/FW2 path); no-op for un-killed.
@@ -102,7 +105,7 @@ function compute_volumes_tt!(s::StandState)
             # DVE equations too (fvsvol.f:509-517) ⇒ vols.f's CFTOPK trims TCF/MCF to the break, as for MAT.
             hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
             vol1 = r4d2h_vol1(eq, d, hv)
-            dbhmin = 8.0f0                                   # tt/grinit.f DBHMIN(I)=8 (woodland: no override)
+            dbhmin = c.sp_dbh_min[sp]                        # tt/grinit.f DBHMIN(I)=8 (woodland: no override)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0
             tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), tcf, mcf, 0f0, merch)
             t.cuft_vol[i] = max(tcf, 0f0)

@@ -1880,11 +1880,13 @@ end
 function _bc_invref_row(s::StandState, sp::Int, sditype::AbstractString)
     co = s.coef; p = s.plot
     si = p.sp_site_index[sp]
-    dmin = Float64(bc_vol_dbhmin(sp) * CM_TO_IN); topd = Float64(bc_vol_topd(sp) * CM_TO_IN)
-    stmp = Float64(bc_vol_stmp(sp) * CM_TO_FT)
+    # (the VOLUME / BFVOLUME-changed Control.sp_* — imperial, as stored by bc/grinit.f / bc/initre.f)
+    s.control.merch_init || init_merch_standards!(s)
+    c = s.control
     return (sp, String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])), String(_fiajsp3(co.code_fia[sp])),
             sditype, trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, si + 0.5f0), "FVS", "---",
-            dmin, topd, stmp, 0.0, 0.0, 0.0, "---", dmin, topd, stmp)
+            Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]), 0.0, 0.0, 0.0, "---",
+            Float64(c.sp_bf_dbhmin[sp]), Float64(c.sp_bf_topd[sp]), Float64(c.sp_bf_stump[sp]))
 end
 
 function write_dbs_invref!(dbpath::AbstractString, caseid::AbstractString,

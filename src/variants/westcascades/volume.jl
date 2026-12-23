@@ -321,6 +321,25 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
     return (max(v1, 0f0), max(v4, 0f0), max(v2, 0f0))
 end
 
+# fvsvol.f NATCRS for a westside Flewelling ('F' VOLEQ) equation on the species' VOLUME/BFVOLUME standards: CF call
+# TOPD/STMP (TVOL(1), TVOL(4) [SPFLG 0], HT1PRD → htcf), BF call BFTOPD/BFSTMP (TVOL(2), HT1PRD → htbf). One call when
+# the stumps agree (wc_fw2_westside_vol bucks the board on its own `bftopd`). Raw values (caller gates).
+function west_fw2w_natcrs(eq::AbstractString, d::Float32, h::Float32, bark::Float32, c, sp::Integer,
+                          htb::Vector{Float32}; lbf = nothing, lft = nothing)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]; bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
+    if bfstmp == stump
+        tcf, mcf, bf = wc_fw2_westside_vol(eq, d, h, bark; topd = topd, bftopd = bftopd, stump = stump, ht2td = htb,
+                                           log_bf = lbf, log_ft3 = lft)
+        return tcf, mcf, bf, htb[1], htb[2]
+    end
+    tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = topd, bftopd = topd, stump = stump, ht2td = htb,
+                                      log_ft3 = lft)
+    htcf = htb[1]
+    _, _, bf = wc_fw2_westside_vol(eq, d, h, bark; topd = bftopd, bftopd = bftopd, stump = bfstmp, ht2td = htb,
+                                   log_bf = lbf)
+    return tcf, mcf, bf, htcf, htb[2]
+end
+
 # r6vol.f:118-124: after R6DIBS, HT1PRD = 1.0 + Σ XLEN(1:20) — only reached when TTH > FC_HT (17.3) and
 # DBHIB ≥ MTOPP (the short-tree cylinder and the total-cubic-only exits leave the caller's HT1PRD = 0).
 function r6vol_ht1prd(d::Float32, fclass, mtopp::Float32, h::Float32, dbhib::Float32)::Float32
@@ -407,18 +426,19 @@ end
 
 "NATCRS for A16CURW351: cubic call (MTOPP=TOPD [×BARK until FVS abe179c7] → VOL(1), VOL(4)); board call for D ≥ BFMIND (BFTOPD [×BARK until FVS abe179c7])."
 function wc_cur_vol(d::Float32, h::Float32, bark::Float32; topd::Float32, bftopd::Float32, stump::Float32,
-                    bfmind::Float32, ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+                    bfmind::Float32, bfstmp::Float32 = stump, ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+    # `bfstmp`: the BF call's STUMP = BFSTMP (fvsvol.f:371)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)                  # profile.f:117
     if ht2td !== nothing
         # profile.f HT1PRD of the R10HTS/MERLEN merch length (see _cur_ht1prd, shared with AK).
         ht2td[1] = _cur_ht1prd(d, h, topd, stump)
-        d >= bfmind && (ht2td[2] = _cur_ht1prd(d, h, bftopd, stump))
+        d >= bfmind && (ht2td[2] = _cur_ht1prd(d, h, bftopd, bfstmp))
     end
     dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, Float32(ht)), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
     mcf = _cur_profile_logs(d, h, dibat, topd, stump, false; logs = log_ft3)
-    bf = d >= bfmind ? _cur_profile_logs(d, h, dibat, bftopd, stump, true; logs = log_bf) : 0f0
+    bf = d >= bfmind ? _cur_profile_logs(d, h, dibat, bftopd, bfstmp, true; logs = log_bf) : 0f0
     return (tcf, mcf, bf)
 end
 
@@ -451,33 +471,34 @@ function compute_volumes_wc!(s::StandState)
         hv = tkill ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
         lbf, lft = econ_log_bufs(ecl)
+        # CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (fvsvol.f:164-167/371-373) for every family.
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, ht2td = htb,
-                                               log_bf = lbf, log_ft3 = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2w_natcrs(eq, d, hv, bark, c, sp, htb; lbf = lbf, lft = lft)
         elseif mdl == "FW2"
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = bftopd, stump = stmp, iregn = 6, board_cor = 'N',
-                           merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                           board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN B00BEHW/B01BEHW202) → NVEL BLMVOL
             tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
                                            log_bf = lbf, log_ft3 = lft)
         elseif mdl == "CUR"                           # A16CURW351 (603 RA) → PROFILE + R10TAP red alder
-            tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfmind = bfmind, ht2td = htb,
-                                      log_bf = lbf, log_ft3 = lft)
+            tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfstmp = bfstmp,
+                                      bfmind = bfmind, ht2td = htb, log_bf = lbf, log_ft3 = lft)
         else                                          # 616BEHW
-            tcf, mcf, bf = wc_behre_vol(sp, ifor, d, hv, bark; topd = topd, ht2td = htb, lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, wc_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = HT1PRD (HT2PRD = 0 in R6)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0      # fvsvol.f:513 MCF only for D≥DBHMIN
         bf  = d >= bfmind ? max(bf, 0f0) : 0f0       # fvsvol.f:517 BBFV=0 for D<BFMIND
+        bfok = west_bf_ok(c, sp, d)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (vols.f:191-193, 390-391; NATCRS sets
         # CTKFLG=BTKFLG=.TRUE., VMAX=TCF, BFMAX=VMAX). jl volumed the full NORMHT stem and never truncated.
         if tkill && tcf > 0f0
             vmax = tcf
             tcf, mcf = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), stmp, topd)
-            bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
+            bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd))
         end
         t.cuft_vol[i] = tcf
         t.merch_cuft_vol[i] = mcf

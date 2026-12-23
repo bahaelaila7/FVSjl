@@ -91,9 +91,13 @@ end
 
 function compute_volumes_em!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
-    t = s.trees; veq = s.species.vol_eq
-    ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
-    topd = 4.5f0; bftopd = 4.5f0; stump = 1.0f0
+    t = s.trees; veq = s.species.vol_eq; c = s.control
+    merch = west_merch(c)
+    # Merch standards = the per-species VOLUME/BFVOLUME-changed copies (em/grinit.f defaults TOPD/BFTOPD 4.5, STMP/BFSTMP
+    # 1, DBHMIN/BFMIND 7 — LP 6): fvsvol.f NATCRS CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP, MCF gated D ≥ DBHMIN,
+    # BBFV D ≥ BFMIND; ie/vols.f:351-363 board gate; ie/cftopk.f / base/bftopk.f on the same standards. (Was hard-wired
+    # 4.5/1/7: MEASURED FVSem_up 684750664126144 VOLUME 10/7/1.5, BFVOLUME 12/8/1.5.) The DVE equations here (R1KEMP,
+    # R1ALLEN 375/740, R2OLDV 746) read no top or stump (dvest.f; r2oldv.f's PROD '01'·MTOPP≥6 split moves only VOL(4)/(7)).
     # vols.f:86-90 zeroes HT2TD for every record; FVSVOL/NATCRS then fills the FW2 merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
@@ -109,68 +113,59 @@ function compute_volumes_em!(s::StandState)
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
         eq = veq[sp]
         lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         # em/sitset.f VOLEQDEF: on Custer (IFOR 2, forest 108 — also the not-found default) PP gets the Region-2
         # Black Hills 203FW2W122 instead of I00FW2W122; every other species/forest pair is forest-independent
         # (live tables for 102/108/109/111/112/115 compared). FVS still passes REGN=KODFOR/100=1 to VOLINIT.
         (sp == 10 && Int(s.plot.forest_idx) == 2) && (eq = "203FW2W122")
+        # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
+        # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
+        bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : em_bratio(sp, d)
         if startswith(eq, "I") || eq[4:6] == "FW2"   # conifers — Flewelling FW2 (same as KT)
-            dbhmin = sp == 7 ? 6f0 : 7f0
-            bfmind = sp == 7 ? 6f0 : 7f0
-            # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
-            # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
-            bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : em_bratio(sp, d)
-            v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = 1,
-                           sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)            # SF_HS merch top + HT1PRD → HT2TD (fvsvol.f)
-            d >= dbhmin && (t.merch_top_cf[i] = htb[1])
-            d >= bfmind && (t.merch_top_bf[i] = htb[2])
-            tcf = max(v[1], 0f0)
-            mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
-            bf  = d >= bfmind ? v[2] : 0f0
-            if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
-                vmax = tcf
-                tcf, mcf = cr_cftopk(tcf, mcf, d, h, vmax, bark, Int(t.trunc[i]), stump, topd)
-                bf = cr_bftopk(bf, d, h, vmax, bark, Int(t.trunc[i]), stump, bftopd)
-            end
-            t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
-            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
+            tcf, mcf, bf, htcf, htbf = west_fw2_natcrs(eq, d, h, c, sp, htb; bark = bark, iregn = 1,
+                                                       lbf = lbf, lft = lft)   # SF_HS merch top + HT1PRD → HT2TD
+            d >= dbhmin && (t.merch_top_cf[i] = htcf)
+            d >= bfmind && (t.merch_top_bf[i] = htbf)
+            tcf = max(tcf, 0f0)
+            mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
+            bf  = d >= bfmind ? max(bf, 0f0) : 0f0
         elseif length(eq) >= 6 && eq[4:6] == "DVE"   # non-conifers — DVEW woodland
             fia = strip(eq)[8:10]
-            # dvest.f region-1: VOLEQ(2:3)='02'→R1KEMP; '01'→R1ALLEN (TODO); region-2 (VOLEQ(1:1)='2')→R2OLDV (TODO).
+            # dvest.f region-1: VOLEQ(2:3)='02'→R1KEMP; '01'→R1ALLEN; region-2 (VOLEQ(1:1)='2')→R2OLDV.
             if eq[1] == '2' && fia == "746"          # OH aspen (200DVEW746) — R2OLDV RM-232
                 tcf, mcf, bdf = _em_r2oldv_aspen(d, h)
                 # vvolume/fvsvol.f:505 `IF(D .GE. DBHMIN(ISPC)) MCF=TVOL(4)+TVOL(7)` gates every NATCRS equation, R2OLDV
                 # included (em/grinit.f:102 DBHMIN=7). MEASURED FVSem_up FIA 1806683137290487 / 1807152569290487: OH
                 # D4.7-6.7 MCuFt 0 live vs 0.4-2.8 jl ⇒ .sum MCuFt +39/+97 from 2024.
-                t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = d >= 7f0 ? mcf : 0f0   # GCUFT(top4) has its own floor
-                t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = _dvest_anint(bdf)
+                mcf = d >= dbhmin ? mcf : 0f0       # GCUFT(top4) has its own floor
+                bf = d >= bfmind ? _dvest_anint(bdf) : 0f0
             else
                 r1kemp  = eq[1] == '1' && eq[2:3] == "02"
                 r1allen = eq[1] == '1' && eq[2:3] == "01"
                 tcf = r1kemp  ? _em_r1kemp_cubic(fia, d, h, i <= t.n)  :
                       r1allen ? _em_r1allen_cubic(fia, d, h) : 0f0
-                t.cuft_vol[i] = max(tcf, 0f0)
-                # R1KEMP/R1ALLEN VOL(4)=VOL(1) per-tree, but .sum MCuFt gates on DBHMIN=7 (em/grinit.f:102).
-                t.merch_cuft_vol[i] = ((r1kemp || r1allen) && d >= 7f0) ? max(tcf, 0f0) : 0f0
-                t.saw_cuft_vol[i] = 0f0
-                # R1KEMP board (VOL(3)=BFNET, BFMIND=7); R1ALLEN returns 0 board for 375/740 (r1allen.f:369).
-                t.bdft_vol[i] = (r1kemp && d >= 7f0) ? _dvest_anint(_em_r1kemp_board(fia, d, h)) : 0f0
-            end
-            # em/vols.f:194-196,390-391: NATCRS ends with CTKFLG=BTKFLG=.TRUE. (fvsvol.f:531-532) for every equation,
-            # DVE included ⇒ a top-killed (TKILL) woodland tree takes the CFTOPK/BFTOPK trim on its NORMHT volumes too
-            # (MEASURED EM 684750664126144 cycle-0 dead AS D6.1 TruncHt 26: live TCuFt 2.2533, untrimmed jl 2.4).
-            tcf = t.cuft_vol[i]
-            if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
-                bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : em_bratio(sp, d)
-                t.cuft_vol[i], t.merch_cuft_vol[i] = cr_cftopk(tcf, t.merch_cuft_vol[i], d, h, tcf, bark,
-                                                               Int(t.trunc[i]), stump, topd)
-                t.bdft_vol[i] = cr_bftopk(t.bdft_vol[i], d, h, tcf, bark, Int(t.trunc[i]), stump, bftopd)
+                tcf = max(tcf, 0f0)
+                # R1KEMP/R1ALLEN VOL(4)=VOL(1) per-tree, gated by DBHMIN (fvsvol.f:505).
+                mcf = ((r1kemp || r1allen) && d >= dbhmin) ? tcf : 0f0
+                # R1KEMP board (VOL(3)=BFNET); R1ALLEN returns 0 board for 375/740 (r1allen.f:369).
+                bf = (r1kemp && d >= bfmind) ? _dvest_anint(_em_r1kemp_board(fia, d, h)) : 0f0
             end
         else
-            t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
-            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
+            tcf = 0f0; mcf = 0f0; bf = 0f0
         end
+        # em/vols.f:194-196,390-391: NATCRS ends with CTKFLG=BTKFLG=.TRUE. (fvsvol.f:531-532) for every equation,
+        # DVE included ⇒ a top-killed (TKILL) woodland tree takes the CFTOPK/BFTOPK trim on its NORMHT volumes too
+        # (MEASURED EM 684750664126144 cycle-0 dead AS D6.1 TruncHt 26: live TCuFt 2.2533, untrimmed jl 2.4).
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
+            vmax = tcf
+            tcf, mcf = cr_cftopk(tcf, mcf, d, h, vmax, bark, Int(t.trunc[i]), merch.stmp[sp], merch.topd[sp])
+            bfok && (bf = cr_bftopk(bf, d, h, vmax, bark, Int(t.trunc[i]), merch.bfstmp[sp], merch.bftopd[sp]))
+        end
+        t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
+        t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfok ? max(bf, 0f0) : 0f0
         econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
@@ -191,20 +186,22 @@ function em_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
     if startswith(eq, "I") || eq[4:6] == "FW2"
         # the same NATCRS as VOLS: the merch top from the SF_HS Newton (MEASURED FVSem_g16 3087467010690 2008 FMCRBOUT, PP
         # D9.2199 H39.4966 MCF 5.5 live; the bisection merch top gave 5.8 ⇒ Aboveground_Merch_Live 11.94876 vs 11.94416).
-        v = cr_fw2_vol(eq, d, h; bark = em_bratio(sp, d), topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1,
+        # NATCRS's CF call on the species' (VOLUME-changed) TOPD/STMP, MCF gated on DBHMIN (was hard-wired 4.5/1/7|6)
+        c = s.control; c.merch_init || init_merch_standards!(s); tpd = c.sp_top_diam[sp]
+        v = cr_fw2_vol(eq, d, h; bark = em_bratio(sp, d), topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 1,
                        sf_hs = true)
-        dbhmin = sp == 7 ? 6f0 : 7f0
+        dbhmin = c.sp_dbh_min[sp]
         return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0)
     elseif length(eq) >= 6 && eq[4:6] == "DVE"
         fia = strip(eq)[8:10]
         if eq[1] == '2' && fia == "746"
             tcf, mcf, _ = _em_r2oldv_aspen(d, h)
-            return (max(tcf, 0f0), d >= 7f0 ? max(mcf, 0f0) : 0f0)   # fvsvol.f:505 DBHMIN gate (NATCRS)
+            return (max(tcf, 0f0), d >= s.control.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0)   # fvsvol.f:505 DBHMIN gate (NATCRS)
         end
         r1kemp = eq[1] == '1' && eq[2:3] == "02"; r1allen = eq[1] == '1' && eq[2:3] == "01"
         tcf = r1kemp ? _em_r1kemp_cubic(fia, d, h) : r1allen ? _em_r1allen_cubic(fia, d, h) : 0f0
         tcf = max(tcf, 0f0)
-        return (tcf, ((r1kemp || r1allen) && d >= 7f0) ? tcf : 0f0)
+        return (tcf, ((r1kemp || r1allen) && d >= s.control.sp_dbh_min[sp]) ? tcf : 0f0)
     end
     return (0f0, 0f0)
 end

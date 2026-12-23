@@ -84,13 +84,12 @@ function compute_volumes_pn!(s::StandState)
         hv = tkill ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
         lbf, lft = econ_log_bufs(ecl)
+        # CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (fvsvol.f:164-167/371-373) for every family.
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, ht2td = htb,
-                                               log_bf = lbf, log_ft3 = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2w_natcrs(eq, d, hv, bark, c, sp, htb; lbf = lbf, lft = lft)
         elseif mdl == "FW2"
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = bftopd, stump = stmp, iregn = 6, board_cor = 'N',
-                           merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                           board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN) → NVEL BLMVOL
             tcf, mcf, bf = _blm_natcrs(eq, pn_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
                                            log_bf = lbf, log_ft3 = lft)
@@ -102,20 +101,21 @@ function compute_volumes_pn!(s::StandState)
                            ht2td = htb, log_bf = lbf, log_ft3 = lft)
             tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
         else                                          # 616BEHW
-            tcf, mcf, bf = pn_behre_vol(sp, ifor, d, hv, bark; topd = topd, lbf = lbf, lft = lft)
-            htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), topd, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, pn_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0      # fvsvol.f:513 MCF only for D>=DBHMIN
         bf  = d >= bfmind ? max(bf, 0f0) : 0f0       # fvsvol.f:517 BBFV=0 for D<BFMIND
+        bfok = west_bf_ok(c, sp, d)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (pn/vols.f:191-193, 390-391).
         if tkill && tcf > 0f0
             vmax = tcf        # NVB: BFMAX = the board call's TVOL(1) = the already-truncated Vtotib·Rrem (fvsvol.f:495)
             startswith(se, "NVB") ||
                 ((tcf, mcf) = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), stmp, topd))
-            bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
+            bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd))
         end
         t.cuft_vol[i] = tcf
         t.merch_cuft_vol[i] = mcf

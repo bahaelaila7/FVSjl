@@ -27,9 +27,10 @@ end
 function compute_volumes_ut!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; c = s.control
-    utmerch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-               scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
-    ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
+    utmerch = west_merch(c)
+    # Merch standards = the per-species VOLUME/BFVOLUME-changed copies (ut/grinit.f TOPD/BFTOPD 6, STMP/BFSTMP 1,
+    # DBHMIN/BFMIND 8 — LP 7): fvsvol.f CF call MTOPP=TOPD, BF call MTOPP=BFTOPD/STUMP=BFSTMP, MCF gated D ≥ DBHMIN, BBFV
+    # D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same standards. (Was hard-wired 6/1/8.)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS refills it from the FW2 PROFILE/MERLEN HT1PRD (fvsvol.f:
     # 337-339 cubic, 484-487 board). R4VOL (MATW) and DVE leave HT1PRD at its input 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
@@ -47,24 +48,25 @@ function compute_volumes_ut!(s::StandState)
         # volumes use the START-of-cycle bark (stashed vol_bark); the grown-DBH bark only at cycle 0 / dead records.
         # It sets the merch top MTOPS=TOPD [×BARK until FVS abe179c7] (fvsvol.f:172) — e.g. PP D9.90 (D_start 8.30) merch 5.1 → live 5.4.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ut_bratio(s.coef.species, sp, d)
-        dbhmin = sp == 7 ? 7.0f0 : 8.0f0
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
+        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         # Top-killed trees: full cubic (VMAX) uses the NORMAL height (norm_ht), then r4_topkill trims (see TT).
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         if mdl == "MAT"
-            mtopp = 6.0f0                             # TOPD=6 outside-bark → inside-bark top
-            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0; logs = lft)
+            tcf, mcf = r4vol_volumes(eq, d, hv, c.sp_top_diam[sp], 0f0; logs = lft)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-            bf = d >= dbhmin ? r4vol_board(eq, d, hv, mtopp, 0f0; logs = lbf) : 0f0
+            bf = (d >= bfmind && bfok) ? r4vol_board(eq, d, hv, c.sp_bf_topd[sp], 0f0; logs = lbf) : 0f0
             tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, max(tcf, 0f0), mcf, bf, utmerch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         elseif mdl == "FW2"
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = 6.0f0, bftopd = 6.0f0, stump = 1f0, iregn = 4, sf_hs = true,
-                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            d >= dbhmin && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])   # BFMIND = DBHMIN (ut/grinit.f)
-            tcf = max(v[1], 0f0)
-            mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
-            bf  = d >= dbhmin ? max(v[2], 0f0) : 0f0
+            tcf, mcf, bf, htcf, htbf = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 4,
+                                                       lbf = lbf, lft = lft)
+            d >= dbhmin && (t.merch_top_cf[i] = htcf)
+            d >= bfmind && (t.merch_top_bf[i] = htbf)
+            tcf = max(tcf, 0f0)
+            mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
+            bf  = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
             tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, utmerch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)

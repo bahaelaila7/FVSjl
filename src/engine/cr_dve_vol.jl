@@ -269,14 +269,10 @@ function compute_volumes_cr!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; c = s.control; sd = s.coef.species
     imodty = Int(s.plot.model_type)
-    # CR volume merch standards (cr/sitset.f): IMODTY 3 (Black-Hills PP) vs the rest.
-    is3 = imodty == 3
-    dbhmin = is3 ? 9f0 : 5f0
-    topd   = is3 ? 6f0 : 4f0
-    stump  = 1f0
-    # Board-foot min DBH (cr/sitset.f): IMODTY 3 → 9; else 7 (IFOR<IGFOR=13) / 9. Board top DOB = 6.
-    ifor   = Int(s.plot.forest_idx)
-    bfmind = is3 ? 9f0 : ((ifor > 0 && ifor < 13) ? 7f0 : 9f0)
+    # CR volume merch standards = the species' VOLUME/BFVOLUME-changed Control.sp_* (defaults cr/sitset.f:
+    # IMODTY 3 DBHMIN 9 / TOPD 6, else 5 / 4; BFMIND 9 (IMODTY 3) / 7 (IFOR<IGFOR) / 9; BFTOPD 6; STMP/BFSTMP 1).
+    # fvsvol.f CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (fvsvol.f:164-167/371-373), MCF gated D ≥ DBHMIN, BBFV
+    # D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same. (Was hard-wired by IMODTY/IFOR.)
     iregn  = Int(s.plot.user_forest_code) ÷ 100    # stand region (MRULES keys merch bucking on REGN)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) refills it from the NVEL
     # HT1PRD of the cubic (TOPD·BARK) and board (BFTOPD·BARK) calls. DVE (dvest.f) returns no HT1PRD ⇒ 0.
@@ -302,6 +298,8 @@ function compute_volumes_cr!(s::StandState)
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         vbark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : cr_bratio(sd, sp, d, imodty)
+        dbhmin = c.sp_dbh_min[sp]; topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
+        bfmind = c.sp_bf_dbhmin[sp]; bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
         v = if mdl == "DVE"
             # fvsvol.f:164,194-199: the CF call runs PROD='02' (UNT 3 ⇒ VOL(4)=GCUFT4) — PROD='01' only for region
             # 8/9 or LFIANVB at D≥SCFMIND; the BF call (PROD='01', UNT 1) supplies only VOL(2), fvsvol.f:497-499
@@ -311,11 +309,21 @@ function compute_volumes_cr!(s::StandState)
             # fvsvol.f:87-90: a LIVE (vols.f:135 IMC<6) top-killed tree passes BRKHT=ITRNC/100 ⇒ NSVB trims VOL(1)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
             brk = (i <= t.n && t.trunc[i] > 0 && h >= 4.5f0) ? Float32(t.trunc[i]) / 100f0 : 0f0
-            cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, brkht = brk,
-                       ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
-        elseif mdl == "FW2"
-            cr_fw2_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, sf_hs = true,
-                       ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
+            if bfstmp == stump
+                cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                           brkht = brk, ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
+            else                                       # the BF call's STUMP = BFSTMP (fvsvol.f:371)
+                vc = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                                brkht = brk, ht2td = htb, log_ft3 = lft)
+                hcf = htb[1]
+                vb = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = bfstmp, bftopd = bftopd, iregn = iregn,
+                                brkht = brk, ht2td = htb, log_bf = lbf)
+                htb[1] = hcf; vc[2] = vb[2]; vc
+            end
+        elseif mdl == "FW2"                            # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
+            tf, mf, bff, htb[1], htb[2] = west_fw2_natcrs(eq, d, h, c, sp, htb; bark = vbark, iregn = iregn,
+                                                          board_cor = 'Y', merch_opt = _NVB_R3_OPT, lbf = lbf, lft = lft)
+            vv = zeros(Float32, 15); vv[1] = tf; vv[4] = mf; vv[2] = bff; vv
         else
             zeros(Float32, 15)
         end
@@ -328,6 +336,8 @@ function compute_volumes_cr!(s::StandState)
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
         bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1)[2] : v[2]) : 0f0
+        bfok = west_bf_ok(c, sp, d)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
         # FULL-height cubic + board volumes reduced to the standing broken stem via the Behre taper. VMAX=full
         # cubic (v[1]); H=t.height=NORMHT; board specs BFSTMP=1/BFTOPD=6 (grinit.f:91, sitset.f:527).
@@ -335,7 +345,7 @@ function compute_volumes_cr!(s::StandState)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             bk = vbark; vmax = tcf
             nvb || ((tcf, mcf) = cr_cftopk(tcf, mcf, d, h, vmax, bk, Int(t.trunc[i]), stump, topd))
-            bf = cr_bftopk(bf, d, h, vmax, bk, Int(t.trunc[i]), 1f0, 6f0)
+            bfok && (bf = cr_bftopk(bf, d, h, vmax, bk, Int(t.trunc[i]), bfstmp, bftopd))
         end
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
@@ -351,23 +361,24 @@ end
 # (fmcrbout.f:127). Verified vs live crt01.sng CURR VOLUME: TCF matches, MCF ran ~15-18% low.
 function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2,Float32}
     (d < 1f0 || h <= 0f0) && return (0f0, 0f0)
-    c = s.control; sd = s.coef.species
-    imodty = Int(s.plot.model_type); is3 = imodty == 3
-    topd = is3 ? 6f0 : 4f0; stump = 1f0
+    c = s.control; sd = s.coef.species; c.merch_init || init_merch_standards!(s)
+    imodty = Int(s.plot.model_type)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]      # NATCRS CF call: the species' (VOLUME-changed) TOPD/STMP
     iregn = Int(s.plot.user_forest_code) ÷ 100
     eq = s.species.vol_eq[sp]
     mdl = length(eq) >= 6 ? eq[4:6] : "   "
     v = if mdl == "DVE"
             cr_dve_vol(eq, d, h; unt = 3)                     # the CF call's PROD='02' (fvsvol.f:164)
         elseif startswith(eq, "NVB")
-            cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn)
+            cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, bftopd = c.sp_bf_topd[sp],
+                       iregn = iregn)
         elseif mdl == "FW2"
             cr_fw2_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn,
-                       sf_hs = true)   # the same NATCRS→SF_HS merch top as compute_volumes_cr! (fmsvol.f FMSVL2)
+                       bftopd = c.sp_bf_topd[sp], merch_opt = _NVB_R3_OPT, sf_hs = true)   # as compute_volumes_cr! (FMSVL2)
         else
             return (0f0, 0f0)
         end
-    return (max(v[1], 0f0), d >= (is3 ? 9f0 : 5f0) ? max(v[4] + v[7], 0f0) : 0f0)
+    return (max(v[1], 0f0), d >= c.sp_dbh_min[sp] ? max(v[4] + v[7], 0f0) : 0f0)
 end
 
 "CR total cubic on (d, h) with no top-kill (the FMCFMD oak-brush live bole basis)."

@@ -2344,12 +2344,17 @@ _vol_date_given(rec::KeywordRecord) = length(rec.present) >= 1 && rec.present[1]
 
 function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
-    isp = Float32(nint(v[2]))
     # Field 7 = METHC (cubic volume METHOD), set at keyword read (initre.f `IF (LNOTBK(7)) METHC(IS)=INT(ARRAY(7))`).
     # 5 ⇒ R9 DVEE (CS/LS/NE); 4 ⇒ BC no cubic; default 6 = NVEL. A deprecated method is first remapped to 6 (FVS48).
     m7 = _vol_method(s, rec, 48)
+    # vbase/initre.f:1820-1822 (canada/bc/initre.f:4516-4518) SPDECD(2,IS,…): ALL/0 ⇒ every species, an alpha code ⇒ that
+    # species, a negative / SPGROUP name ⇒ the group; IS = −999 ⇒ the card is dropped. jl took NINT(ARRAY(2)) — 0 for any
+    # alpha code — so a `VOLUME … DF` card changed EVERY species (MEASURED FVSca_up DF/PP cards: InvReference sp 1 7/4.5/1).
+    ispi = _spdecd_field(s, rec, 2)
+    ispi === nothing && return
+    isp = Float32(ispi)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), m7)
+        _set_meth!(s.control.sp_methc, s.control, ispi, m7)
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
@@ -2395,10 +2400,12 @@ end
 # (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS is unused by the NVEL paths.
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
-    isp = Float32(nint(v[2]))
     m7 = _vol_method(s, rec, 47)
+    ispi = _spdecd_field(s, rec, 2)               # SPDECD (as VOLUME); −999 ⇒ the card is dropped
+    ispi === nothing && return
+    isp = Float32(ispi)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), m7)
+        _set_meth!(s.control.sp_methb, s.control, ispi, m7)
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
@@ -2458,7 +2465,11 @@ end
 # scheduled (OPNEW) to take effect at that cycle; an UNDATED card changes the terms now.
 # `_sched_defect!` shares that gate with BFDEFECT (IACTK 216).
 function _sched_defect!(s::StandState, rec::KeywordRecord, icflag::Int32, immediate_mat)
-    vals = _fill_defect_vals(rec); isp = nint(rec.values[2])   # blank fields ALGSLP-filled (sdefet.f), not 0
+    vals = _fill_defect_vals(rec)                       # blank fields ALGSLP-filled (sdefet.f), not 0
+    # sdefet.f:56 SPDECD(2,IS,…) — an alpha species code is that species (NINT(ARRAY(2)) made it 0 = ALL); −999 ⇒ dropped
+    ispd = _spdecd_field(s, rec, 2)
+    ispd === nothing && return
+    isp = ispd
     # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between a THEN and its ENDIF (OPMODE LOPEVN) the card is OPNEW-scheduled even
     # when undated — an activity of the event (field 1 = its delay), applied by VOLKEY in the cycle the event fires.
     if (rec.present[1] && rec.values[1] > 0f0) || s.control.lopevn   # dated → defer to the cycle (sdefet.f OPNEW)

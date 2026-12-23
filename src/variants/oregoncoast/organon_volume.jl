@@ -95,12 +95,9 @@ function compute_volumes_oc!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     c = s.control
     t = s.trees
-    # Broken-top merch standards for CFTOPK/BFTOPK: raw grinit TOPD/STMP (=4.5/1, NOT ×BARK).
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-             scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    merch = west_merch(c)                           # CFTOPK/BFTOPK standards (raw TOPD/STMP, NOT ×BARK)
     # vols.f:104 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores BLMVOL's HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    ht1 = Ref(0f0)
     ecl = econ_log_capture(s)                       # organon/vols.f:461/546 ECVOL per-log arrays (ECON units 4/5)
     @inbounds for i in 1:(t.n + t.ndead)
         sp = Int(t.species[i])
@@ -118,51 +115,49 @@ function compute_volumes_oc!(s::StandState)
             eq = r6_voleq_oc_op(s, sp)
             kodfor = Int(s.plot.user_forest_code)
             500 <= kodfor < 600 && (eq = OC_R5_VOL_EQ[sp])   # R5 forests (505…518): VOLEQDEF IREGN=5 → R5_EQN
+            # Every family reads the species' VOLUME/BFVOLUME-changed standards: fvsvol.f CF call on TOPD/STMP, BF call
+            # on BFTOPD/BFSTMP, MCF gated D ≥ DBHMIN, BBFV D ≥ BFMIND, organon/vols.f:473-477 board gate (SCFV = 0
+            # westside ⇒ GO TO 150), CFTOPK/BFTOPK on the same standards. (Was: BLM/INGY/Behre tops hard-wired 4.5, stump 1.)
+            bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : oc_bratio(sp, d)
+            htb = zeros(Float32, 2)
             if eq === nothing
                 # BLM forests (710/711/712 …): the NVEL BLMVOL Behre-taper path (VEQNNC B0xBEHW…).
                 bifor = Int(s.plot.forest_idx)
-                tcf = oc_tree_cuft(sp, d, htap; ifor = bifor)
-                v4, v2 = oc_tree_mvol(sp, d, htap; ht_out = ht1, ifor = bifor, log_bf = lbf, log_ft3 = lft)
-                d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = ht1[])
-                d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = ht1[])
+                tcf, v4, v2 = _blm_natcrs(oc_blm_voleq(sp, bifor), oc_formcl(sp, bifor), d, htap, bark,
+                                          c.sp_top_diam[sp], c.sp_bf_topd[sp], c.sp_bf_dbhmin[sp];
+                                          ht2td = htb, log_bf = lbf, log_ft3 = lft)
             else
                 # Region-6 national forests (610 Rogue River / 611 Siskiyou): organon/vols.f → NATCRS on the R6_EQN
                 # VEQNNC — westside Flewelling FW2 (F06 DF/WH), INGY FW2 (I00 WF/PP) or Behre 616BEHW (ca/formcl.f form
                 # class, which OC links) — the same NVEL kernels CA uses for these forests (MEASURED live FVSoc 610/611:
                 # VEQNNC 616BEHW… / F06FW2W202 / I00FW2W073; the BLM-only port gave cyc-0 TCuFt 18506 vs live 12329).
-                bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : oc_bratio(sp, d)
-                htb = zeros(Float32, 2)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
                 if se[1] == '5'                         # R5_EQN WO2W/DVE (NVEL R5 kernels, as compute_volumes_ca!)
-                    tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp]; ht2td = htb, log_bf = lbf, log_ft3 = lft)
+                    tcf, v4, v2 = nvel_r5_vol(eq, d, htap, bark, c, sp; ht2td = htb, log_bf = lbf, log_ft3 = lft)
                 elseif mdl == "FW2" && 500 <= kodfor < 600   # R5 GF I15FW2W017: mrules.f REGN 5 — COR='Y', OPT=22
-                    v = cr_fw2_vol(eq, d, htap; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp],
-                                   stump = 1f0, iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = htb,
-                                   log_bf = lbf, log_ft3 = lft)
-                    tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
+                    tcf, v4, v2, htb[1], htb[2] = west_fw2_natcrs(eq, d, htap, c, sp, htb; bark = bark, iregn = 5,
+                                                                  board_cor = 'Y', merch_opt = 22, lbf = lbf, lft = lft)
                 elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft)
+                    tcf, v4, v2, htb[1], htb[2] = west_fw2w_natcrs(eq, d, htap, bark, c, sp, htb; lbf = lbf, lft = lft)
                 elseif mdl == "FW2"
-                    v = cr_fw2_vol(eq, d, htap; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                                   iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,
-                                   log_bf = lbf, log_ft3 = lft)
-                    tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
+                    tcf, v4, v2, htb[1], htb[2] = west_fw2_natcrs(eq, d, htap, c, sp, htb; bark = bark, iregn = 6,
+                                                                  board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
                 else
                     ifor = Int(s.plot.forest_idx)
-                    tcf, v4, v2 = ca_behre_vol(sp, ifor, d, htap, bark; lbf = lbf, lft = lft)
-                    htb[1] = r6vol_ht1prd(d, ca_formcl(sp, ifor, d), 4.5f0, htap, d - d * (1f0 - bark)); htb[2] = htb[1]
+                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, bark, ca_formcl(sp, ifor, d), c, sp;
+                                                                    lbf = lbf, lft = lft)
                 end
-                tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
-                d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
-                d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             end
+            tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
+            d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
+            d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             mcf = d >= c.sp_dbh_min[sp]  ? v4 : 0f0
-            bf  = d >= c.sp_bf_dbhmin[sp] ? v2 : 0f0
+            bfok = west_bf_ok(c, sp, d)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
+            bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
-                bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : oc_bratio(sp, d)
                 vmax = tcf
                 tcf, mcf, _ = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i]))
-                bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i]))
+                bfok && (bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i])))
             end
             t.cuft_vol[i] = tcf
             t.merch_cuft_vol[i] = mcf
