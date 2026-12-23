@@ -236,7 +236,8 @@ end
 # Returns the per-class survivors TREES(I) (=CLASS(I,IMPROB) after the epidemic).
 # -----------------------------------------------------------------------------
 function mpb_mpbmod(trees0::Vector{Float32}, surf::Vector{Float32}, diam::Vector{Float32},
-                    phloem::Vector{Float32}, ta::Float32, efelev::Float32, eflat::Float32)
+                    phloem::Vector{Float32}, ta::Float32, efelev::Float32, eflat::Float32;
+                    tm::Union{Nothing,Vector{Float32}} = nothing)
     naclas = length(trees0)
     tprob = sum(trees0)
     sexdbh = Float32[0.918f0 - 0.0168f0*diam[i] for i in 1:naclas]
@@ -318,6 +319,7 @@ function mpb_mpbmod(trees0::Vector{Float32}, surf::Vector{Float32}, diam::Vector
                 young = eggs*psurv*efelev*eflat*efphlm[I]
                 if ad[INC] >= LPO_CRITAD
                     trkill = agg[I,INC]; skill = surf[I]*trkill
+                    tm === nothing || (tm[I] = tm[I] + trkill)       # mpbmod.f:561 TM(I) = TM(I) + TRKILL
                     by += young*skill*LPO_HS*sexdbh[I]; byt += young*skill*LPO_HS
                 else
                     trees[I] += agg[I,INC]; agg[I,INC] = 0.0f0
@@ -372,7 +374,8 @@ function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
     mp1, mp2, ipt, clsprob, avgdbh, avgxpt = mpb_garbel(dbh, xpt, prob, 10)
     surf = Float32[mpb_surflp(avgdbh[c]) for c in 1:length(mp1)]
     efelev = mpb_efelev(elev); eflat = mpb_eflat(forlat)
-    surv = mpb_mpbmod(copy(clsprob), surf, avgdbh, avgxpt, ta, efelev, eflat)
+    tm = zeros(Float32, length(mp1))                       # mpbmod.f:182 TM(I) = 0
+    surv = mpb_mpbmod(copy(clsprob), surf, avgdbh, avgxpt, ta, efelev, eflat; tm = tm)
     # per-class SURVIV = survivors/pre; per tree WK2 = max(current, PROB·(1-SURVIV)); cap PROB-1e-6.
     for c in 1:length(mp1)
         surviv = clsprob[c] > 0.0f0 ? surv[c]/clsprob[c] : 0.0f0
@@ -387,7 +390,9 @@ function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
             t.tpa[j] = prob_j - wk2
         end
     end
-    return nothing
+    tmmpb = 0f0                                            # mpbmod.f:688-692 TMMPB = Σ TM(I), I = 1..NACLAS
+    for c in 1:length(tm); tmmpb = tmmpb + tm[c]; end
+    return tmmpb
 end
 
 # -----------------------------------------------------------------------------

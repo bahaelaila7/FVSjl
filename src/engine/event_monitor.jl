@@ -448,10 +448,21 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     # TM%STND/TM%DF/TM%GF (TSTV4 1-3): no routine EVSET4s them (the DFTM model never registers its defoliation), so
     # LTSTV4 stays .FALSE. ⇒ undefined (evldx.f:65).
     (name == "TM%STND" || name == "TM%DF" || name == "TM%GF") ? NaN32 :
+    # Extension-set TSTV4 variables (evtstv.f:649-660): defined only while the extension's EVSET4 holds (EVUST4 clears).
+    (i4 = get(_EV_TSTV4, name, 0)) > 0 ? (ctx.state === nothing ? NaN32 : get(ctx.state.control.ev_x.tstv4, i4, NaN32)) :
     (ac = _ev_alpha_const(name, ctx.state)) !== nothing ? ac :
     name in _EV_KNOWN_NAMES ? error("event-monitor variable not yet ported: $name") :
     NaN32                                      # a name FVS does not know is a never-computed user variable (EVUSRV)
 end
+
+# TSTV4 slots set by the extensions through EVSET4 / cleared by EVUST4 (evtstv.f:198-238): MPB (4, 6), budworm (5),
+# ECON (30-39, 46-50).
+const _EV_TSTV4 = Dict("MPBTPAK" => 4, "BW%STND" => 5, "MPBPROB" => 6,
+                       "DISCCOST" => 30, "DISCREVN" => 31, "FORSTVAL" => 32, "HARVCOST" => 33, "HARVREVN" => 34,
+                       "IRR" => 35, "PCTCOST" => 36, "PNV" => 37, "RPRODVAL" => 38, "SEV" => 39, "DISCRATE" => 46,
+                       "UNDISCST" => 47, "UNDISRVN" => 48, "ECCUFT" => 49, "ECBDFT" => 50)
+ev_set4!(s::StandState, i::Int, v::Float32) = (s.control.ev_x.tstv4[i] = v; nothing)     # EVSET4 (evtstv.f:649)
+ev_unset4!(s::StandState, i::Int) = (delete!(s.control.ev_x.tstv4, i); nothing)          # EVUST4 (evtstv.f:654)
 
 # ============================================================================================================
 # EVTSTV test-variable tables (evtstv.f). Group 1 (TSTV1, "before thin", known in both phases) and group 3 (TSTV3,

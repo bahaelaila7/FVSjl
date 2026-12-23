@@ -132,6 +132,7 @@ Base.@kwdef mutable struct EvExtra
     fmcons_year::Int32 = Int32(-1)               # IYR of the last FMCONS(ICALL=0) burn — the IE/SO/BC fmcons EVSET4 20/23
     minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
     salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
+    tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
 end
