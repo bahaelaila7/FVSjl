@@ -353,6 +353,28 @@ const _EV_KNOWN_NAMES = Set{String}([
     "SITE", "SIZCLS", "SLOPE", "SMR", "SNAGS", "SPMCDBH", "SQRT", "STATE", "STKCLS", "STRSTAT", "SUMSTAT", "TAN",
     "TIME", "TM%DF", "TM%GF", "TM%STND", "TORCHIDX", "TOTALWT", "TREEBIO", "UNDISCST", "UNDISRVN", "YEAR", "YES"])
 
+# ALGKEY's token order at compile time (algkey.f:950-958): a name not in the keyword tables that is a species alpha code,
+# an SPGROUP or a PTGROUP name already defined becomes that constant (ALGSPP/ALGPTG) — ahead of any user variable of the
+# same name; one defined only later stays a user variable (EVKEY/EVMKV).
+function _ev_resolve_consts(s, n::EvNode)
+    if n isa EvVar
+        n.name in _EV_KNOWN_NAMES && return n
+        c = _ev_alpha_const(n.name, s)
+        return c === nothing ? n : EvNum(c)
+    elseif n isa EvCall
+        return EvCall(n.name, EvNode[_ev_resolve_consts(s, a) for a in n.args])
+    elseif n isa EvTime
+        return EvTime(EvNode[_ev_resolve_consts(s, a) for a in n.args])
+    elseif n isa EvBin
+        return EvBin(n.op, _ev_resolve_consts(s, n.a), _ev_resolve_consts(s, n.b))
+    elseif n isa EvUn
+        return EvUn(n.op, _ev_resolve_consts(s, n.a))
+    elseif n isa EvFun
+        return EvFun(n.name, _ev_resolve_consts(s, n.a), n.b)
+    end
+    return n
+end
+
 # EVUSRV's registration of the user variables a COMPUTE expression reads but nobody defined yet (in expression order),
 # after the assigned name: FVS_Compute carries a column for each.
 function _ev_register_unknown!(s, n::EvNode)

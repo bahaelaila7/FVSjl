@@ -130,6 +130,9 @@ end
     @test _emf_col(ss, "S14")[2000] > _emf_col(ss, "S13")[2000]               # AGMD after the thin > BGMD
     @test _emf_col(w, "E5")[1990] > 0                                         # SMR (IE mistletoe ratings)
     @test _emf_col(s, "C8") == _emf_col(s, "C1")                              # BCCFSP(stale 0) = all species
+    @test _emf_col(s, "C10")[1990] > _emf_col(s, "C3")[1990]                 # GRP2 (AB SM) after its SPGROUP: the group
+    @test _emf_col(g, "R79")[1990] == _emf_col(s, "C1")[1990]                 # BCCFSP(ZZTOP*1): arith-undefined ⇒ XREG 0 = all
+    @test _emf_count(k, "select count(*) from FVS_Error where Message like 'FVS21%'") > 0   # CLSPVIAB(22): no score ⇒ 1002
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS12%'") == 1
     for db in values(dbs); SQLite.close(db); end
 end
