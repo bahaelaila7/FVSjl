@@ -395,6 +395,7 @@ function compute_volumes_orgvols!(s::StandState)
     # IPASS 1: I = 1..ITRN; IPASS 2: I = IREC2..MAXTRE — the dead records were stored from MAXTRE DOWN as read, so in jl's
     # read order (t.n+1 … t.n+t.ndead) that is the last-read first. The order matters only for the stale BBFV.
     nl = t.n; nd = t.ndead
+    ecl = econ_log_capture(s)                                        # organon/vols.f:290-291 ECVOL (no NVEL logs)
     @inbounds for k in 1:(nl + nd)
         i = k <= nl ? k : nl + nd - (k - nl - 1)
         t.tpa[i] > 0f0 || continue                                   # vols.f:132 IF(P.LE.0.0) GO TO 200
@@ -409,6 +410,8 @@ function compute_volumes_orgvols!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = 0f0                                      # vols.f:194 SCFV(I) = 0
         t.bdft_vol[i] = bbfv
+        # VOLCAL has no logs: CFLDIA/BFLDIA were cleared per record (vols.f:153-157), so ECVOL zeroes the slots.
+        econ_log_store!(ecl, i, bbfv, mcf, nothing, nothing)
     end
     return s
 end

@@ -1122,15 +1122,7 @@ function _compute_volumes_kernel!(s::StandState)
     _iforst = (_kodfor ÷ 100) - (_kodfor ÷ 10000) * 100
     _idist  = _kodfor - (_kodfor ÷ 100) * 100
     _r8_intl = _iforst in (8, 9, 10) || (_iforst == 12 && _idist != 2)
-    # Log-graded HRVRVN (unit 4 = BF_1000_LOG): capture each tree's per-log-DIB gross Scribner BF so
-    # the cut path (echarv.f) can bucket it into DIB-class records for the FVS_EconHarvestValue report.
-    # Gated on an active ECON with a unit-4 revenue record; otherwise a no-op (the common path).
-    log_grade = s.econ !== nothing && s.econ.active && any(r -> r.unit == 4, s.econ.hrv_rev)
-    log_grade && empty!(s.econ.tree_log_bf)
-    # Cubic log-graded HRVRVN (unit 5 = FT3_100_LOG): the parallel per-log gross-cuft capture (R9LGCFT),
-    # bucketed by DIB into FVS_EconHarvestValue cubic columns. Independent of unit 4 — both may be active.
-    log_grade_cuft = s.econ !== nothing && s.econ.active && any(r -> r.unit == 5, s.econ.hrv_rev)
-    log_grade_cuft && empty!(s.econ.tree_log_ft3)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     scfmin = c.sp_scf_dbhmin; scftop = c.sp_scf_topd; topd = c.sp_top_diam
     stmp = c.sp_stump_ht; scfstmp = c.sp_scf_stump; dbhmin = c.sp_dbh_min
     merch = (stmp = stmp, topd = topd, scfstmp = scfstmp, scftop = scftop,
@@ -1177,9 +1169,8 @@ function _compute_volumes_kernel!(s::StandState)
             prod = "02"; stump = stmp[sp]; mtopp = topd[sp]
         end
         mtops = topd[sp]
-        ldref = log_grade ? Base.RefValue{Dict{Int,Float32}}(Dict{Int,Float32}()) : nothing
-        lcref = log_grade_cuft ? Base.RefValue{Dict{Int,Float32}}(Dict{Int,Float32}()) : nothing
-        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = ldref, log_cuft = lcref, intl_bf = _r8_intl, buf = _vbuf, logbuf = _logbuf)
+        lbf, lft = econ_log_bufs(ecl)
+        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl, buf = _vbuf, logbuf = _logbuf)
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
         nv_ht1 = prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump ? ht1prd : 0f0
@@ -1223,7 +1214,8 @@ function _compute_volumes_kernel!(s::StandState)
         if bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
                        bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])
             if d >= bfmin[sp]
-                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = ldref, intl_bf = _r8_intl, spflg = false, buf = _vbbuf, logbuf = _logbuf)
+                lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
+                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl, spflg = false, buf = _vbbuf, logbuf = _logbuf)
                 t.merch_top_bf[i] = bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
@@ -1265,11 +1257,7 @@ function _compute_volumes_kernel!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i]   = scf
         t.bdft_vol[i]       = bf
-        # Stash this tree's per-log-DIB gross BF for the cut path's log-graded revenue accumulation.
-        # Only when board feet survived (defect/Region-8 zeroing) so empties don't pollute the lookup.
-        log_grade && i <= t.n && bf > 0f0 && ldref !== nothing && !isempty(ldref[]) && (s.econ.tree_log_bf[i] = ldref[])
-        # Cubic stash: gate on merch cubic surviving (mcf>0), so defect/Region-8-zeroed trees don't pollute.
-        log_grade_cuft && i <= t.n && mcf > 0f0 && lcref !== nothing && !isempty(lcref[]) && (s.econ.tree_log_ft3[i] = lcref[])
+        econ_log_store!(ecl, i, bf, scf, lbf, lft)   # ie/vols.f:346 (SCFV>0, SN) / :433 (BFV>0) ECVOL
     end
     return s
 end

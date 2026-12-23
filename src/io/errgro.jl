@@ -39,7 +39,9 @@ ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DF
 ext_silent_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast,Ontario}) = ("WSBW",)
 ext_silent_stub_keywords(::AbstractVariant) = ()
 ext_stub_keywords(::SoutheastAlaska) = ("CLIMATE", "RDIN")
-ext_stub_keywords(::BritishColumbia) = ("COVER",)
+# BC links excov.f, execon.f and exfert.f (bin/FVSbc_sourceList.txt) — CVIN/ECIN/FFIN raise FVS11. MEASURED FVSbc_dbfix on
+# the SkyRanch-Control stand + an ECON / FERTILIZ block: FVS11 (+ FVS01 per ECON sub-keyword), .sum unchanged.
+ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
@@ -61,6 +63,7 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     34 => "FVS34 WARNING:  PV CODE/PV REFERENCE CODE COMBINATION WAS NOT RECOGNIZED; HABITAT/PLANT " *
           "ASSOCIATION/ECOREGION SET TO DEFAULT CODE.",
     29 => "FVS29 ERROR:  A SPECIES CODE WAS NOT RECOGNIZED. THIS SPECIES WILL BE IGNORED.",   # errgro.f:3911
+    31 => "FVS31 ERROR:  .KCP OR .ADD FILE CAN NOT BE OPENED.",                                  # errgro.f:4111
     40 => "FVS40 WARNING:  TREE RECORD REPRESENTING GREATER THAN 1000 TPA ENCOUNTERED. MAY CAUSE MATHEMATICAL ERRORS.",
     41 => "FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.",
     54 => "FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED",   # errgro.f:6411
@@ -110,9 +113,11 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
     # errgro.f:9000 CALL DBSERROR → dbserror.f:13 DBSCASE(1): IFORSURE=1 forces the case (dbscase.f:135), opening the
     # current DSNOUT (the DBSINIT default 'FVSOut.db' if none was given yet) and assigning CASEID ⇒ a DSNOUT later in this
     # stand's keywords is refused (dbsin.f:116-122). MEASURED FVSop_up: an FVS03/FVS14 warning before DATABASE ⇒
-    # "DSNOUT DATA BASE CAN NOT BE REDEFINED", every table in FVSOut.db. The BC/ON metric dbsin.f DSNOUT does not test
-    # CASEID (it re-opens and blanks it), so the flag is not set for them here.
-    _metric_variant(s.variant) || dbs_force_case!(s)
+    # "DSNOUT DATA BASE CAN NOT BE REDEFINED", every table in FVSOut.db. BC/ON link the same dbserror.f/dbscase.f, and the
+    # metric dbsin.f DSNOUT tests CASEID too (metric/dbsqlite/dbsin.f:155-162); it only blanks CASEID after its own open,
+    # so a second DSNOUT is accepted but one after an ERRGRO is not (MEASURED FVSon_up: ECON's FVS11/FVS01 before
+    # DATABASE ⇒ FVS16 at DSNOUT, tables in FVSOut.db).
+    dbs_force_case!(s)
     return s
 end
 

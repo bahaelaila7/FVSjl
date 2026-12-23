@@ -366,7 +366,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if bf > 0f0
         logs = get(c.tree_logs_bf, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_bf, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_BFLOG_U])
             _ec_accum_logs!(c, sp, ECON_BFLOG_U, logs, bf, harv)
         elseif !isempty(c.rev[sp, ECON_BF_U])
@@ -376,7 +375,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if ft3 > 0f0
         logs = get(c.tree_logs_ft3, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_ft3, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_FT3LOG_U])
             _ec_accum_logs!(c, sp, ECON_FT3LOG_U, logs, ft3, harv)
         elseif !isempty(c.rev[sp, ECON_FT3_U])
@@ -453,14 +451,23 @@ function econ_log_capture(s::StandState)
     _ec_cut_on(s) || return nothing
     c = s.econ.calc
     any(!isempty, @view c.rev[:, ECON_BFLOG_U]) || any(!isempty, @view c.rev[:, ECON_FT3LOG_U]) || return nothing
+    c.log_nlive = s.trees.n
     return c
 end
 
-"ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic)."
+"Per-tree ECVOL log buffers (board, cubic): fresh vectors when `ecl` (econ_log_capture) is active, else (nothing, nothing)."
+@inline econ_log_bufs(ecl) = ecl === nothing ? (nothing, nothing) : (NTuple{2,Float32}[], NTuple{2,Float32}[])
+
+"""ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic) — ECVOL zeroes
+then refills slot i. When the volume is 0 ECVOL is NOT called (vols.f:346-348/433), so slot i keeps whatever an
+earlier occupant of record i stored (logFt3Vol/logBfVol are per record index, never remapped on compression, zeroed only
+by ECINIT); ECHARV can then price such a record on those logs, because cuts.f:1669 passes MCFV(I) of the loop position.
+jl keeps dead records at n+1..n+ndead, FVS at IREC2..MAXTRE (ECVOL slots 2999/3000 in a measured FVSak run), so a
+dead record's logs are dropped rather than written over a live record's slot."""
 function econ_log_store!(c, i::Int, bf::Float32, mcf::Float32, lbf, lft)
-    c === nothing && return
-    bf > 0f0 && lbf !== nothing ? (c.tree_logs_bf[i] = lbf) : delete!(c.tree_logs_bf, i)
-    mcf > 0f0 && lft !== nothing ? (c.tree_logs_ft3[i] = lft) : delete!(c.tree_logs_ft3, i)
+    (c === nothing || i > c.log_nlive) && return     # dead record: its FVS slot is IREC2..MAXTRE, never priced
+    bf > 0f0 && (lbf !== nothing ? (c.tree_logs_bf[i] = lbf) : delete!(c.tree_logs_bf, i))
+    mcf > 0f0 && (lft !== nothing ? (c.tree_logs_ft3[i] = lft) : delete!(c.tree_logs_ft3, i))
     return
 end
 
@@ -475,7 +482,6 @@ function _ec_accum_logs!(c::EconCalc, sp::Int, u::Int, logs, treevol_net::Float3
         k > 0 && (c.rev_volume[sp, u, k] += (v * harv) / defprop)
     end
 end
-_ec_log_iter(logs::AbstractDict) = sort!(collect(logs); by = first)
 # ECHARV walks logs `do while (logBfVol(treeId,logId) > 0.0)` — stop at the first zero-volume log.
 function _ec_log_iter(logs::AbstractVector)
     k = findfirst(x -> !(x[2] > 0f0), logs)

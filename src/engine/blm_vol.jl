@@ -167,7 +167,8 @@ BLMVOL (blmvol.f:6) with HTTYPE='F': total cubic VOL(1), Scribner board VOL(2) (
 VOL(4) for a BLM VOLEQ. `mtopp` is the inside-bark merch top, `fclass` the FVS form class.
 """
 function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::Float32, fclass::Int;
-                 bfpflg::Bool = false, cupflg::Bool = true, ht_out = nothing)
+                 bfpflg::Bool = false, cupflg::Bool = true, ht_out = nothing, log_bf = nothing, log_ft3 = nothing)
+    # `log_bf`/`log_ft3` (vectors or nothing) ← the ECVOL per-log pairs (LOGDIA(I+1,1), LOGVOL(1|4,I)) (blmvol.f:474-576)
     # `ht_out` (a Ref) ← HT1PRD = LMERCH + STUMP (blmvol.f:427), set only once BLMMLEN runs (the short-tree and
     # SMD_17 < MTOPP exits leave the caller's HT1PRD = 0).
     ht_out === nothing || (ht_out[] = 0f0)
@@ -213,7 +214,9 @@ function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::F
         for i in 1:numseg
             dib = Float32(round(logdia[i + 1], RoundNearestTiesAway))
             logv = _scrib(dib, loglen[i], 'N')
-            vol2 = vol2 + Float32(round(Float32(round(logv, RoundNearestTiesAway)), RoundNearestTiesAway))
+            lv = Float32(round(Float32(round(logv, RoundNearestTiesAway)), RoundNearestTiesAway))   # :490/:535 ANINT twice
+            vol2 = vol2 + lv
+            log_bf === nothing || push!(log_bf, (dib, lv))                 # LOGDIA(I+1,1) = ANINT(LOGDIA(I+1,2)) (:475-476)
         end
         vol2 < 0f0 && (vol2 = 0f0)
     end
@@ -222,7 +225,9 @@ function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::F
         for i in 1:numseg
             dibs = Float32(round(logdia[i + 1], RoundNearestTiesAway))
             logv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-            vol4 = vol4 + Float32(round(logv * 10.0f0, RoundNearestTiesAway)) / 10.0f0
+            lv4 = Float32(round(logv * 10.0f0, RoundNearestTiesAway)) / 10.0f0   # :576 LOGVOL(4,I)
+            vol4 = vol4 + lv4
+            log_ft3 === nothing || push!(log_ft3, (dibs, lv4))             # :558-559 LOGDIA(I+1,1) = ANINT(DIB)
             dibl = dibs
         end
         vol4 < 0f0 && (vol4 = 0f0)
@@ -234,13 +239,13 @@ end
 D ≥ BFMIND, the board call (MTOPP = BFTOPD → VOL(2)) — tops passed as is since FVS abe179c7 (no ×BARK). FORMCL supplies the form class `fc`.
 Returns (TCF, MCF, BBFV) before the driver's DBHMIN/BFMIND gates and the broken-top trim."""
 function _blm_natcrs(eq::AbstractString, fc::Int, d::Float32, h::Float32, bark::Float32,
-                     topd::Float32, bftopd::Float32, bfmind::Float32; ht2td = nothing)
+                     topd::Float32, bftopd::Float32, bfmind::Float32; ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call (0 if D < BFMIND)]
     hc = Ref(0f0); hb = Ref(0f0)
-    v1, _, v4 = blm_vol(eq, topd, h, d, fc; bfpflg = false, cupflg = true, ht_out = hc)
+    v1, _, v4 = blm_vol(eq, topd, h, d, fc; bfpflg = false, cupflg = true, ht_out = hc, log_ft3 = log_ft3)   # cubic call → CFLDIA/CFLVOL
     bf = 0f0
     if d >= bfmind
-        _, bf, _ = blm_vol(eq, bftopd, h, d, fc; bfpflg = true, cupflg = true, ht_out = hb)
+        _, bf, _ = blm_vol(eq, bftopd, h, d, fc; bfpflg = true, cupflg = true, ht_out = hb, log_bf = log_bf)   # board call → BFLDIA/BFLVOL
     end
     ht2td === nothing || (ht2td[1] = hc[]; ht2td[2] = hb[])
     return (max(v1, 0f0), max(v4, 0f0), max(bf, 0f0))
