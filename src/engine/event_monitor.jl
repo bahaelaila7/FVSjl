@@ -1783,6 +1783,18 @@ function ev_cut_records!(s::StandState, wk3::AbstractVector{Float32})
     return
 end
 
+# CUTS's WK2 (cuts.f:1604/1686): each DO 1700 pass zeroes it and stores PREM·CFV of every record it cuts; TREMOV carries
+# it through CUTS's TREDEL, and the phase-2 SPMCDBH dead option reads it as "TPA" (evldx.f:309-313). MEASURED FVSsn_up:
+# SPMCDBH(1,…,1) forced into phase 2 in a THINBBA year = 36.34 vs 46.43 in phase 1. `nothing` unless SPMCDBH is used.
+function ev_wk2cut_start!(s::StandState)
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || return nothing
+    w = ex.wk2cut
+    w === nothing && (w = ex.wk2cut = Float32[])
+    resize!(w, s.trees.n); fill!(w, 0f0)
+    return w
+end
+
 # grincr.f:384-388 PTOCFV(I)=CFV(I) … for I = 1..ITRN after CUTS — what the next cycle's SPMCDBH dead option reads.
 function ev_save_pvol!(s::StandState)
     ex = s.control.ev_x
@@ -1798,6 +1810,8 @@ end
 function ev_pvol_move!(ex, iv::Int, ir::Int)
     pv = ex.pvol
     (iv <= length(pv) && ir <= length(pv)) && ((pv[iv], pv[ir]) = (pv[ir], pv[iv]))
+    w = ex.wk2cut
+    (w !== nothing && iv <= length(w) && ir <= length(w)) && ((w[iv], w[ir]) = (w[ir], w[iv]))
     return
 end
 

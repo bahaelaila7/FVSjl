@@ -645,7 +645,7 @@ end
 function _record_move_hook(s::StandState)
     h = _record_move_hook0(s)
     ex = s.control.ev_x
-    isempty(ex.pvol) && return h
+    (isempty(ex.pvol) && ex.wk2cut === nothing) && return h
     return (iv, ir) -> (h === nothing || h(iv, ir); ev_pvol_move!(ex, iv, ir))
 end
 function _record_move_hook0(s::StandState)

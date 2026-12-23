@@ -840,6 +840,7 @@ end
 
 function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::AbstractVector{Float32})
     rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
+    wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for it in order
         prob = t.tpa[it]
         prem = prob - wk4[it]
@@ -855,6 +856,7 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
         rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)            # WK3 (cuts.f:1702) for the PCTILE removal totals
+        wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]
@@ -890,6 +892,7 @@ function _cuts_trivial_remainder!(s::StandState)
         end
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)
+        (w2 = s.control.ev_x.wk2cut) === nothing || (it <= length(w2) && (w2[it] = prem * t.cuft_vol[it]))   # cuts.f:1686
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]
