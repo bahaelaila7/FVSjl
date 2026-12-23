@@ -38,7 +38,7 @@ const _NC_FMD_R6 = _NC_FMD_R5
 
 # PCNETAVG (nc/cwhr.f:500-511): random-packing-corrected canopy cover.
 @inline function _nc_pcnetavg(gross::Float32)::Float32
-    pcrnd = (1f0 - 1f0 / exp(gross / 100f0)) * 100f0
+    pcrnd = (1f0 - 1f0 / fexp(gross / 100f0)) * 100f0
     avg1 = pcrnd / 100f0 * pcrnd + (100f0 - pcrnd) / 100f0 * gross
     avg1 > 100f0 && (avg1 = 100f0)
     return (pcrnd + avg1) / 2f0

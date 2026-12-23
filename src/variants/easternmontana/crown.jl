@@ -96,7 +96,7 @@ MAICAL site MAI (em/maical.f ADJMAI(ISPNUM(ISISP), SITEAR(ISISP), 10), capped 12
         break
     end
     abs(cr + fcr) >= 86f0 && (cr = 86f0)
-    cr = 1f0 / (1f0 + exp(cr + fcr))
+    cr = 1f0 / (1f0 + fexp(cr + fcr))
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
     return cr
 end
@@ -121,11 +121,11 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
     itype = Int(p.habitat_input); it = (1 <= itype <= 30) ? itype : 1
     crcon = EM_CRHAB[clamp(EM_CR_MAPHAB[it], 1, 14)]
     ba = p.basal_area; relden = p.relative_density
-    lnba = ba > 0f0 ? log(ba) : 0f0; lnrd = relden > 0f0 ? log(relden) : 0f0
+    lnba = ba > 0f0 ? flog(ba) : 0f0; lnrd = relden > 0f0 ? flog(relden) : 0f0
     reldm1 = p.relative_density_prev; oba = p.old_ba
     if reldm1 < 100f0; oba = ba; reldm1 = relden; end
-    x1 = (!lstart && oba > 0f0) ? log(oba) : 0f0
-    x2 = (!lstart && reldm1 > 0f0) ? log(reldm1) : 0f0
+    x1 = (!lstart && oba > 0f0) ? flog(oba) : 0f0
+    x2 = (!lstart && reldm1 > 0f0) ? flog(reldm1) : 0f0
     dgsd = s.control.dg_sd
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
     P = EM_CRPARM
@@ -227,7 +227,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(t.n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * (-log(1f0 - x))^(1f0 / C)) * 10f0
+            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
             htg = t.ht_growth[i]
             if !lstart || icr > 0                      # crown.f:527-543 stmt 53 tail (shared with CRVAR/LPIJU)
                 chg = crnew - Float32(icr)
@@ -254,8 +254,8 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
         (!lstart && d - t.diam_growth[i]/bark < 3f0) && continue
         xcrcon = crcon + P[1]*ba + P[2]*ba*ba + P[3]*lnba + P[4]*relden + P[5]*relden*relden + P[6]*lnrd
         pp = t.crown_ratio[i]; pp < 0.01f0 && (pp = 0.01f0)
-        pcr = xcrcon + P[7]*d + P[8]*d*d + P[9]*log(d) + P[10]*h + P[11]*h*h + P[12]*log(h) + P[13]*pp + P[14]*log(pp)
-        exppcr = exp(pcr)
+        pcr = xcrcon + P[7]*d + P[8]*d*d + P[9]*flog(d) + P[10]*h + P[11]*h*h + P[12]*flog(h) + P[13]*pp + P[14]*flog(pp)
+        exppcr = fexp(pcr)
         if lstart
             icri = trunc(Int, icr + (inband ? cmult * exppcr : exppcr)*100f0 + 0.50005f0)   # crown.f:430-435
             dgsd >= 1.0f0 && (icri = trunc(Int, bachlo(s.rng, Float32(icri), _EM_CRSD)))
@@ -270,8 +270,8 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             pb = t.old_crown_pct[i]
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
             pb < 0.01f0 && (pb = 0.01f0)
-            dcr = dcrcon + P[7]*db + P[8]*db*db + P[9]*log(db) + P[10]*hb + P[11]*hb*hb + P[12]*log(hb) + P[13]*pb + P[14]*log(pb)
-            chg = exppcr - exp(dcr)
+            dcr = dcrcon + P[7]*db + P[8]*db*db + P[9]*flog(db) + P[10]*hb + P[11]*hb*hb + P[12]*flog(hb) + P[13]*pb + P[14]*flog(pb)
+            chg = exppcr - fexp(dcr)
             if icr > 0
                 pdifpy = chg / Float32(icr) / fint * 100f0
                 pdifpy > 0.01f0  && (chg = Float32(icr) * 0.01f0 * fint / 100f0)

@@ -463,7 +463,7 @@ function _on_vols_defect(c, sp::Int, d::Float32, vn::Float32, vm::Float32, bf::F
         end
         temvol = vn - vm
         if temvol != 0f0 && (c.sp_cf_form0[sp] != 0f0 || c.sp_cf_form1[sp] != 1f0)
-            volcor = exp(c.sp_cf_form0[sp] + c.sp_cf_form1[sp] * log(temvol))
+            volcor = fexp(c.sp_cf_form0[sp] + c.sp_cf_form1[sp] * flog(temvol))
             dll = round(Int, (temvol - volcor) / temvol * 100f0, RoundNearestTiesAway)
             dll > icdf && (icdf = dll)
         end
@@ -477,7 +477,7 @@ function _on_vols_defect(c, sp::Int, d::Float32, vn::Float32, vm::Float32, bf::F
         if c.sp_bf_form0[sp] == 0f0 && c.sp_bf_form1[sp] == 1f0
             volcor = bf
         else
-            volcor = exp(c.sp_bf_form0[sp] + c.sp_bf_form1[sp] * log(bf))
+            volcor = fexp(c.sp_bf_form0[sp] + c.sp_bf_form1[sp] * flog(bf))
         end
         dll = round(Int, (bf - volcor) / bf * 100f0, RoundNearestTiesAway)
         dll > ibdf && (ibdf = dll)

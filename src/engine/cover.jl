@@ -491,15 +491,15 @@ end
 # CVCBMS (vcovr/cvcbms.f) COVOPT=2 foliage biomass (lbs).
 @inline function _cover_cvcbms2(ispi::Int, d::Float32, h::Float32, cl::Float32,
                                 rd::Float32, dds::Float32, tpa::Float32)
-    alntpa = log(tpa)
+    alntpa = flog(tpa)
     if d < 3.5f0
-        trf = exp(_CV_BINT12[ispi] + _CV_BCL12[ispi]*log(cl)
-                  - 0.12975f0*alntpa + 0.40350f0*log(h))
+        trf = fexp(_CV_BINT12[ispi] + _CV_BCL12[ispi]*flog(cl)
+                  - 0.12975f0*alntpa + 0.40350f0*flog(h))
         trf = trf * 1.13178f0
     else
-        trf = exp(_CV_BINT2[ispi] + 1.468547f0*log(d) + 0.308847f0*log(dds)
-                  - 1.077047f0*log(h) + 0.690825f0*log(cl)
-                  - 0.142096f0*alntpa + 0.399244f0*log(rd))
+        trf = fexp(_CV_BINT2[ispi] + 1.468547f0*flog(d) + 0.308847f0*flog(dds)
+                  - 1.077047f0*flog(h) + 0.690825f0*flog(cl)
+                  - 0.142096f0*alntpa + 0.399244f0*flog(rd))
     end
     return trf
 end
@@ -554,8 +554,8 @@ function _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
             z1 < 0.0f0 && (z1 = 0.0f0); z2 < 0.0f0 && (z2 = 0.0f0)
             cst = 1.04720f0*h2*rad*rad/(hc*hc)
             frust = cst*(3f0*hc*hc - 12f0*h1*h1 - 12f0*h1*h2 - 4f0*h2*h2)
-            parea = rad/b1*(y2*sqrt(z2)+b1^2*asin(y2/b1)) -
-                    rad/b1*(y1*sqrt(z1)+b1^2*asin(y1/b1))
+            parea = rad/b1*(y2*sqrt(z2)+b1^2*fasin(y2/b1)) -
+                    rad/b1*(y1*sqrt(z1)+b1^2*fasin(y1/b1))
         elseif ishap == 2                      # cone
             cvolum = 1.04719f0*rad*rad*hc
             cst = 1.04720f0*h2
@@ -565,12 +565,12 @@ function _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
             cvolum = 1.57079f0*rad*rad*hc
             frust = (3.14159f0*rad*rad*h2) -
                     (1.57079f0*h2*rad^2/hc)*(2f0*hc - 2f0*h1 - h2)
-            parea = rad*((y2 + 0.66667f0*hc*(1f0-y2/hc)^1.5f0) -
-                         (y1 + 0.66667f0*hc*(1f0-y1/hc)^1.5f0))
+            parea = rad*((y2 + 0.66667f0*hc*fpow(1f0-y2/hc, 1.5f0)) -     # cvsum.f:445 **1.5 = powf
+                         (y1 + 0.66667f0*hc*fpow(1f0-y1/hc, 1.5f0)))
         else                                   # ishap == 4  paraboloid
             cvolum = 1.57079f0*rad*rad*hc
             frust = (1.57079f0*h2*rad^2/hc)*(2f0*hc - 2f0*h1 - h2)
-            parea = -rad*1.33333f0*hc*((1f0-(y2/hc))^1.5f0 - (1f0-(y1/hc))^1.5f0)
+            parea = -rad*1.33333f0*hc*(fpow(1f0-(y2/hc), 1.5f0) - fpow(1f0-(y1/hc), 1.5f0))   # cvsum.f:455 powf
         end
         prop = frust/cvolum
         proxht[j1] += parea*prob
@@ -657,13 +657,13 @@ function cover_accumulate!(cv::CoverState, s::StandState, year::Integer, year0::
     @inbounds for j in 1:16
         pcxht[j] = crxht[j]/435.6f0
         tpctcv += pcxht[j]
-        pcxht[j] = 100.0f0*(1.0f0 - exp(-0.01f0*pcxht[j]))
+        pcxht[j] = 100.0f0*(1.0f0 - fexp(-0.01f0*pcxht[j]))
         tretot += txht[j]
         tproar += proxht[j]
         tcvol  += volxht[j]
         totbms += cfbxht[j]
     end
-    tpctcv = 100.0f0*(1.0f0 - exp(-0.01f0*tpctcv))
+    tpctcv = 100.0f0*(1.0f0 - fexp(-0.01f0*tpctcv))
     icvage = iage + (Int(year) - Int(year0))
 
     push!(cv.rows, CoverRow(Int(year), txht, pcxht, proxht, volxht, cfbxht,
@@ -1052,8 +1052,8 @@ end
 function cvscon(slope::Float32, elev::Float32, aspect::Float32,
                 iov::Int, iun::Int, iphys::Int, inf::Int, idist::Int, itun::Int)
     slopec = slope - 0.266f0
-    sxcos  = slope * cos(aspect)
-    sxsin  = slope * sin(aspect)
+    sxcos  = slope * fcos(aspect)
+    sxsin  = slope * fsin(aspect)
     alnel  = _f32log(elev)
 
     pcon = Vector{Float32}(undef, 31)

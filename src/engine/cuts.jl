@@ -1195,7 +1195,7 @@ end
     ind1 = _ind1_order(s)
     @inbounds for i in ind1
         d = t.dbh[i]; d < dstage && continue
-        clsd2 += d * d * wk4[i]; clstpa += wk4[i]
+        clsd2 += fpow(d, 2f0) * wk4[i]; clstpa += wk4[i]           # sdical.f:483 (DBH(I)**2.0)*TPACRE = powf
     end
     clstpa <= 0f0 && return (0f0, 0f0, 0f0, clsd2, clstpa)
     q = clsd2 / clstpa                                            # CMPNT3
@@ -1208,7 +1208,7 @@ end
         (jpnum > 0 && t.plot_id[i] != jpnum) && continue          # sdical.f:514
         _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
         tpacre = jpnum > 0 ? wk4[i] * pins : wk4[i]               # sdical.f:520
-        d >= dstage && (crd += (tpafac + diamfac * d * d) * tpacre)   # sdical.f:542-545
+        d >= dstage && (crd += (tpafac + diamfac * fpow(d, 2f0)) * tpacre)   # sdical.f:545 DBH(I)**2.0 = powf
     end
     return (crd, tpafac, diamfac, clsd2, clstpa)
 end
@@ -1284,7 +1284,7 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         d = t.dbh[it]
-        cut = (tpafac + diamfac * (d * d)) * prem       # cuts.f:1208 DBH(IT)**2.0
+        cut = (tpafac + diamfac * fpow(d, 2f0)) * prem  # cuts.f:1236 DBH(IT)**2.0 = powf
         xmore = remove - totcut                         # cuts.f:1291
         if !(xmore > cut)
             prem = (xmore / cut) * prem                 # cuts.f:1317
@@ -1717,7 +1717,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
     valmin = dbhlo
     valmax = dbhhi_p <= dbhlo ? 999f0 : dbhhi_p
     csdi = cc_target <= 0f0 ? 0f0 :
-           -(43560f0 * log(1f0 - cc_target / 100f0) / 0.785398f0)
+           -(43560f0 * flog(1f0 - cc_target / 100f0) / 0.785398f0)
 
     # per-tree forest-grown crown width (CRWDTH array, cwidth.f → cwcalc.f IWHO=0) — the variant CRWDTH, so western
     # variants use their cwcalc (was the eastern crown_width for every variant ⇒ 0.5 ft ⇒ wrong THINCC cover target)
@@ -1852,13 +1852,13 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
     tpacls2 = zeros(Float32, ndcls); tpacls3 = zeros(Float32, ndcls)
     clstar2 = zeros(Float32, ndcls)
     dinom = 0f0
-    for i in 1:ndcls; dinom += clstar1[i] / qfac^(i-1); end
+    for i in 1:ndcls; dinom += clstar1[i] / fpowi(qfac, i-1); end
     dinom <= 0f0 && return _NO_REMOVAL
     tpa1 = ctar0 / dinom
     ctar = ctar0
     for _iter in 1:200
         for i in 1:ndcls
-            tpacls2[i] = tpa1 / qfac^(i-1)
+            tpacls2[i] = tpa1 / fpowi(qfac, i-1)
             tpacls3[i] = tpacls4[i] - tpacls2[i]
         end
         sumtar = 0f0
@@ -1868,7 +1868,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
         dinom2 = 0f0
         for i in 1:ndcls
             if tpacls3[i] > 0f0
-                dinom2 += clstar1[i] / qfac^(i-1); tpacls4[i] = tpacls3[i]
+                dinom2 += clstar1[i] / fpowi(qfac, i-1); tpacls4[i] = tpacls3[i]
             else
                 tpacls4[i] = 0f0
             end
@@ -1940,12 +1940,12 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     csdi = max(0f0, csdi0)
     if ithnpa == 4 && csdi > 0f0
         csdi >= 100f0 && return _NO_REMOVAL
-        csdi = (43560f0 * log(1f0 - (csdi / 100f0)) / 0.785398f0) * (-1f0)
+        csdi = (43560f0 * flog(1f0 - (csdi / 100f0)) / 0.785398f0) * (-1f0)
     end
     # CCADJ-free CRADIF (CCCOEF=CCCOEF2=1 ⇒ CCC=1): the Float32 round-off residual FVS adds to SDIC in the test
     cccl1 = 100f0 * csdi * 0.785398f0 / 43560f0
-    cct = 100f0 * (1f0 - exp(-0.01f0 * (100f0 * csdi * 0.785398f0 / 43560f0)))
-    cccsdi = (log(1f0 + (-cct / 100f0))) / (1f0 / 100f0) * (-1f0)
+    cct = 100f0 * (1f0 - fexp(-0.01f0 * (100f0 * csdi * 0.785398f0 / 43560f0)))
+    cccsdi = (flog(1f0 + (-cct / 100f0))) / (1f0 / 100f0) * (-1f0)
     cradif = abs((((cccsdi / 100f0) / 0.785398f0) * 43560f0) - csdi)
     lspecl = icut == 0
     order = Int32.(1:n)

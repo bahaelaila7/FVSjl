@@ -336,8 +336,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     end
     fs.covtyp = covtyp
     if s.variant isa SouthCentralOregon
-        pccu = Float32(s.control.cc_coef) * (totcra / 43560f0)                        # covolp.f: PCCU = CCCOEF*(SUM/43560.0)
-        fs.percov = pccu > 5f0 ? 100f0 : (1f0 - fexp(-pccu)) * 100f0                  # COVER=100 above PCCU 5, else (1-EXP(-PCCU))*100
+        fs.percov = covolp(Float32(s.control.cc_coef), totcra)                          # so/fmcba.f CALL COVOLP
     else
         fs.percov = (1f0 - fexp(-totcra / 43560f0)) * 100f0   # fmcba.f:228-229 PERCOV=(1.0-EXP(-TOTCRA/43560.))·100 — EXP is expf
     end

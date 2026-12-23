@@ -620,13 +620,13 @@ polynomials) is applied.
 """
 function wpbr_brstar(ht_m::Real)::Float32
     ht = _wf(ht_m)
-    lh = _wf(log(ht))
-    star = _wf(exp(_wf(_wf(2.1717f0 + _wf(1.3633f0 * lh)) - _wf(0.13758f0 / _wf(ht * ht)))) + 0.02f0)
+    lh = _wf(flog(ht))
+    star = _wf(fexp(_wf(_wf(2.1717f0 + _wf(1.3633f0 * lh)) - _wf(0.13758f0 / _wf(ht * ht)))) + 0.02f0)
     if ht <= 5.0f0
-        l2 = _wf(log(_wf(ht * ht)))
-        l3 = _wf(log(_wf(_wf(ht * ht) * ht)))
-        l4 = _wf(log(_wf(_wf(_wf(ht * ht) * ht) * ht)))
-        l5 = _wf(log(_wf(_wf(_wf(_wf(ht * ht) * ht) * ht) * ht)))
+        l2 = _wf(flog(_wf(ht * ht)))
+        l3 = _wf(flog(_wf(_wf(ht * ht) * ht)))
+        l4 = _wf(flog(_wf(_wf(_wf(ht * ht) * ht) * ht)))
+        l5 = _wf(flog(_wf(_wf(_wf(_wf(ht * ht) * ht) * ht) * ht)))
         num = _wf(_wf(_wf(_wf(0.69f0 - _wf(3.58f0 * lh)) + _wf(12.3f0 * l2)) + _wf(19.7f0 * l3)) + _wf(7.76f0 * l4))
         den = _wf(_wf(_wf(_wf(_wf(1f0 - _wf(4.59f0 * lh)) + _wf(11.53f0 * l2)) + _wf(21.03f0 * l3)) + _wf(7.7f0 * l4)) + _wf(0.3f0 * l5))
         star = _wf(star * _wf(num / den))
@@ -645,12 +645,12 @@ function wpbr_brgi(iiag::Integer, hht_m::Real)
     hht = _wf(hht_m)
     giage = iiag <= 2 ? 2 : Int(iiag)
     gibr = _wf(0.466f0 * _wf(_wf(hht - 0.05f0) *
-           _wf(_wf(1f0 - _wf(1.024494f0 * exp(_wf(-0.024202f0 * _wf(giage)))))^(-2.071822f0))))
+           fpow(_wf(1f0 - _wf(1.024494f0 * fexp(_wf(-0.024202f0 * _wf(giage))))), -2.071822f0)))   # brgi.f:76 powf
     gibr < 15.24f0 && (gibr = 15.24f0)
     gibr > 38.10f0 && (gibr = 38.10f0)
     tb = 0.0f0
     @inbounds for k in 1:Int(iiag)
-        gibrk = _wf(0.466f0 * _wf(_wf(1f0 - _wf(1.024494f0 * exp(_wf(-0.024202f0 * _wf(k)))))^(-2.071822f0)))
+        gibrk = _wf(0.466f0 * fpow(_wf(1f0 - _wf(1.024494f0 * fexp(_wf(-0.024202f0 * _wf(k))))), -2.071822f0))   # brgi.f:88
         hite = _wf(0.05f0 + _wf(gibr / gibrk))
         tb = _wf(tb + wpbr_brstar(hite))
     end
@@ -665,16 +665,16 @@ FVS `BRIBA`: stand rust index `RIDEF` from basal area (McDonald INT-258). PFS =
 over ribes species with `RIBPRP>0`.
 """
 function wpbr_briba(ba::Real, ribprp::NTuple{3,Float32}, rsf::NTuple{3,Float32})::Float32
-    pfs = _wf(exp(_wf(-(_wf(0.00459f0 * _wf(ba))))))
-    rd1 = _wf(_wf(0.05f0 + _wf(2.15f0 * _wf(pfs^16.38f0))) / 2.47f0)
-    rd2 = _wf(_wf(40.0f0 + _wf(190.0f0 * _wf(pfs^10.96f0))) / 2.47f0)
-    rd3 = _wf(_wf(40.0f0 + _wf(660.0f0 * _wf(pfs^27.03f0))) / 2.47f0)
+    pfs = _wf(fexp(_wf(-(_wf(0.00459f0 * _wf(ba))))))
+    rd1 = _wf(_wf(0.05f0 + _wf(2.15f0 * fpow(pfs, 16.38f0))) / 2.47f0)
+    rd2 = _wf(_wf(40.0f0 + _wf(190.0f0 * fpow(pfs, 10.96f0))) / 2.47f0)
+    rd3 = _wf(_wf(40.0f0 + _wf(660.0f0 * fpow(pfs, 27.03f0))) / 2.47f0)
     rd = (rd1, rd2, rd3)
     ridef = 0.0f0
     @inbounds for i in 1:3
         if ribprp[i] > 0.0f0
             rdp = _wf(rd[i] * ribprp[i])
-            bri = _wf(_wf(0.499675f0 + _wf(0.4f0 * atan(_wf(_wf(rdp / 150.0f0) - 3.0f0)))) * rsf[i])
+            bri = _wf(_wf(0.499675f0 + _wf(0.4f0 * fatan(_wf(_wf(rdp / 150.0f0) - 3.0f0)))) * rsf[i])
             ridef = _wf(ridef + bri)
         end
     end
@@ -702,7 +702,7 @@ function wpbr_brecan_probs(hite_m::Real, ri::Real, sstar::Real, dfact::Real)
     ritem = hite > 25.0f0 ? _wf(rif * 0.1f0) :
             hite > 15.0f0 ? _wf(rif * _wf(1f0 - _wf(0.09f0 * _wf(hite - 15.0f0)))) : rif
     tnewc = _wf(ritem * _wf(sstar))
-    pli = _wf(1f0 - exp(_wf(-(_wf(tnewc / _wf(1f0 + _wf(tnewc * _wf(dfact))))))))
+    pli = _wf(1f0 - fexp(_wf(-(_wf(tnewc / _wf(1f0 + _wf(tnewc * _wf(dfact))))))))
     numtim = Int(trunc(tnewc)) + 1
     return (ritem, tnewc, pli, numtim)
 end
@@ -727,7 +727,7 @@ function _wpbr_tout_pleth(sstht_m::Real, crlen::Real, tup::Real)
     sstht = _wf(sstht_m); cl = _wf(crlen)
     tout = _wf(_wf(_wf(35.0f0 * sqrt(sstht)) * _wf(_wf(100.0f0 * sstht) - _wf(tup))) / cl)
     pleth = tout < 50.0f0 ? _wf(0.97f0 - _wf(0.0158f0 * tout)) :
-            _wf(35.4f0 / _wf(tout^_wf(1f0 + _wf(_wf(0.35f0 * tout) / 50.0f0))))
+            _wf(35.4f0 / fpow(tout, _wf(1f0 + _wf(_wf(0.35f0 * tout) / 50.0f0))))
     pleth < 0.0f0 && (pleth = 0.0f0)
     return (tout, pleth)
 end
@@ -1277,7 +1277,7 @@ function _wpbr_bribes!(w::WpbrState, icyc::Int)
     ribsum = (0f0, 0f0)
     rs = [0f0, 0f0]
     for ib in 1:2, ityp in 1:3
-        f = _wf(_wf(w.rsf[ityp] * _wf(0.499675f0 + _wf(0.4f0 * atan(_wf(_wf(w.ribus[ib, ityp] / 150f0) - 3f0))))) / 0.2652f0)
+        f = _wf(_wf(w.rsf[ityp] * _wf(0.499675f0 + _wf(0.4f0 * fatan(_wf(_wf(w.ribus[ib, ityp] / 150f0) - 3f0))))) / 0.2652f0)
         rs[ib] = _wf(rs[ib] + f)
     end
     nold = _wf(_wf(w.ribus[1, 1] + w.ribus[1, 2]) + w.ribus[1, 3])
@@ -1535,15 +1535,15 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     elseif w.rimeth >= 3
         nage = Float32(s.plot.stand_age) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
         w.ridef = w.rimeth == 3 ?
-            _wf(w.minri + _wf(w.maxri * exp(_wf(-0.5f0 * _wf(_wf(_wf(nage - w.pkage) / w.pkshp)^2))))) :
-            _wf(w.minri + _wf(w.maxri * exp(_wf(-0.5f0 * _wf(_wf(log(_wf(nage - w.pkage)) / w.pkshp)^2)))))
+            _wf(w.minri + _wf(w.maxri * fexp(_wf(-0.5f0 * _wf(_wf(_wf(nage - w.pkage) / w.pkshp)^2))))) :
+            _wf(w.minri + _wf(w.maxri * fexp(_wf(-0.5f0 * _wf(_wf(flog(_wf(nage - w.pkage)) / w.pkshp)^2)))))
     end
     # MORTS WK2 per record (exact applied kill when it reproduces the survivor; brtreg.f:490 TBRHMR+=WK2)
     # (tripled cycles pass the exact tripled WK2 = MORTS kill·weight as `wk2_hint`)
     kb = wk2_hint === nothing ? s.scratch.mort_killed : wk2_hint
     mwk2(i) = (k = i <= length(kb) ? min(kb[i], old_tpa[i]) : -1f0;
                (k >= 0f0 && t.tpa[i] == max(0f0, old_tpa[i] - k)) ? k : old_tpa[i] - t.tpa[i])
-    pimax = _wf(1f0 - exp(_wf(-(_wf(100f0 / _wf(1f0 + _wf(100f0 * w.dfact[1, 1])))))))
+    pimax = _wf(1f0 - fexp(_wf(-(_wf(100f0 / _wf(1f0 + _wf(100f0 * w.dfact[1, 1])))))))
 
     for (bri, recs) in blocks
         for K in 1:ifint

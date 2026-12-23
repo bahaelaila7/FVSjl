@@ -228,8 +228,8 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         dmin = dbhmin
         # TT/UT define no htdbh curve — they use their own Wykoff HT-DBH H=exp(AX+HT2/(D+1))+4.5 (AX=HT1
         # uncalibrated, HT2 = TT :wykoff_ht2 / UT :ht2; cratet.f CASE DEFAULT). Others use the shared htdbh.
-        hmin = s.variant isa Teton ? (exp(coef.species[:ht1][sp] + coef.species[:wykoff_ht2][sp] / (dmin + 1f0)) + 4.5f0) :
-               s.variant isa Utah  ? (exp(coef.species[:ht1][sp] + coef.species[:ht2][sp] / (dmin + 1f0)) + 4.5f0) :
+        hmin = s.variant isa Teton ? (fexp(coef.species[:ht1][sp] + coef.species[:wykoff_ht2][sp] / (dmin + 1f0)) + 4.5f0) :
+               s.variant isa Utah  ? (fexp(coef.species[:ht1][sp] + coef.species[:ht2][sp] / (dmin + 1f0)) + 4.5f0) :
                s.variant isa CentralCalifornia ? ca_htdbh_height(Int(sp), dmin) :   # CA Curtis-Arney (ca/htdbh.f); CA has no shared htdbh_p2
                s.variant isa WestSierra ? ws_htdbh_height(0, Int(sp), dmin) :        # WS Curtis-Arney (ws/htdbh.f MODE=0)
                s.variant isa WestCascades ? wc_htdbh_height(_wc_htdbh_ifor(Int(s.plot.forest_idx)), Int(sp), dmin) :  # WC forest-dependent (wc/htdbh.f)

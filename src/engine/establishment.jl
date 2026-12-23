@@ -516,7 +516,7 @@ function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32
     age = age0 + trage; age < 1f0 && (age = 1f0)
     hin = s.estab.es_pt_hin
     baa, xc, xs, slo = (1 <= pt <= length(hin)) ? hin[pt] :
-        (clamp(s.plot.basal_area, 1f0, 400f0), s.plot.slope*cos(s.plot.aspect), s.plot.slope*sin(s.plot.aspect),
+        (clamp(s.plot.basal_area, 1f0, 400f0), s.plot.slope*fcos(s.plot.aspect), s.plot.slope*fsin(s.plot.aspect),
          s.plot.slope)
     # KT: the estb habitat bracket input is ICL5 (kt_site_index_setup!; grinit default 571) — p.habitat_code is KKTYPE
     ihts = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_ihtser) :
@@ -944,7 +944,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     _dil = get(_ie_first2, sp, 0.1f0); _ie_first2[sp] = sqrt(_dil)                   # FIRST(2,sp): 0.1 → sqrt per use (estab.f:1039)
                     ie_essubh(sp, age, clamp(s.plot.basal_area, 1f0, 400f0),
                               em_ihtser(Int(s.plot.habitat_code)), 1, 3,
-                              _slo*cos(s.plot.aspect), _slo*sin(s.plot.aspect), _slo, s.plot.elevation,
+                              _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
                               _emsqr * _dil * _IE_ES_BNORML[_iage])
                 end
             elseif s.variant isa Teton
@@ -979,7 +979,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 let _slo = s.plot.slope
                     ci_essubh(sp, age, clamp(s.plot.basal_area, 1f0, 400f0),
                               em_ihtser(Int(s.plot.habitat_code)), 1, 3,
-                              _slo*cos(s.plot.aspect), _slo*sin(s.plot.aspect), _slo, s.plot.elevation, 0f0)
+                              _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation, 0f0)
                 end
             elseif s.variant isa BlueMountains
                 # BM base height (bm/essubh.f): HHT = SMHTGF(sp, MODE=0, DTIME=AGE) = the small-tree height-at-total-
@@ -997,7 +997,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # code bracket search; IPHY=3 / IPREP=1 defaults (esplt2.f). BAA=overstory competition BA clamp[1,400].
                 _slo = s.plot.slope
                 em_essubh_hht(sp, flog(age), clamp(s.plot.basal_area, 1f0, 400f0),
-                              _slo*cos(s.plot.aspect), _slo*sin(s.plot.aspect), _slo, s.plot.elevation,
+                              _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
                               em_ihtser(Int(s.plot.habitat_code)), 3, 1)
             elseif s.variant isa Klamath
                 _NC_ESSUBH_HHT[sp]        # nc/essubh.f fixed per-species base height; clamped [XMIN,HHTMAX]

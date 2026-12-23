@@ -2715,7 +2715,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
                     d = t.dbh[i] * brk
                     if !(h < 25f0 || d < 6f0)              # tall enough to maybe break permanently
                         af = t.cuft_vol[i] / (0.00545415f0 * d * d * h)
-                        af = 0.44244f0 - (0.99167f0 / af) - 1.43237f0 * log(af) +
+                        af = 0.44244f0 - (0.99167f0 / af) - 1.43237f0 * flog(af) +
                              1.68581f0 * sqrt(af) - 0.13611f0 * af * af
                         dtk = topk / h
                         dtk = (dtk / (af * dtk + (1f0 - af))) * d

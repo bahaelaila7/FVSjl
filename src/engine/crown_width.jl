@@ -30,7 +30,7 @@ end
 @inline function _cw_eval(e::CrownWidthEq, d::Float32, cr::Float32, hi::Float32)::Float32
     fam = e.family
     if fam === :bragg
-        return e.a + e.b * d ^ e.power
+        return e.a + e.b * fpow(d, e.power)
     end
     # bechtold + braggm use a 5" small-tree floor; ek/smith use 3"
     thr = (fam === :bechtold || fam === :braggm) ? 5f0 : 3f0
@@ -40,7 +40,7 @@ end
         xc = min(x, e.dbh_cap)
         v = e.a + e.b * xc + e.c * xc * xc + e.cr_coef * cr + e.hi_coef * hi
     elseif fam === :ek || fam === :braggm
-        v = e.a + e.b * x ^ e.power
+        v = e.a + e.b * fpow(x, e.power)
     else  # :smith
         dcm = x * 2.54f0
         # cwcalc.f:1039/875 `0.000809*(D*2.54)**2`: the integer power squares FIRST (c·(dcm·dcm)); the left-assoc

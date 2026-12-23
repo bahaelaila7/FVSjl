@@ -30,7 +30,7 @@ include("_htcalc_tables.jl")   # const MAPNE (108), LTBHEC (127×(B1..B5,BH))
 "HTCALC curve coefficients (B1,B2,B3,B4,B5,BH) for NE species `sp` via MAPNE."
 @inline _ne_htcoef(sp::Integer) = @inbounds LTBHEC[MAPNE[sp]]
 
-ne_htcalc_htmax(sp::Integer, si::Real) = (b = _ne_htcoef(sp); b[1] * Float32(si)^b[2])
+ne_htcalc_htmax(sp::Integer, si::Real) = (b = _ne_htcoef(sp); b[1] * fpow(Float32(si), b[2]))   # ls/htcalc.f:386 SI**B2 = powf
 
 "Tree age from current height (HTCALC mode 0). Returns 0 if at/above HTMAX."
 function ne_htcalc_age(sp::Integer, si::Real, h::Real)

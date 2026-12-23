@@ -663,12 +663,12 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
         htr = above ? HTR1 : HTR2
         lossfrac = clamp(htr * htx[idx] * sftmult, 0f0, 1f0)
         (r6 !== :none && 0.99f0 <= htx[idx] <= 1.01f0) && (lossfrac = x2)
-        htnew = htc * (1f0 - lossfrac)^Float32(nyears)
+        htnew = htc * fpowi(1f0 - lossfrac, nyears)   # fmsnght.f:77-101 REAL**NYRS (INTEGER) = __powisf2
         # fmsnght.f CASE('CI') KSP 1,6 (WP, RC): lose height at HTR1 only while above 75% of HTD, then stop.
         if ci75 && (sp == 1 || sp == 6)
             if htc > 0.75f0 * htd
                 lossfrac = clamp(HTR1 * htx[soft ? 3 : 1] * sftmult, 0f0, 1f0)
-                htnew = htc * (1f0 - lossfrac)^Float32(nyears)
+                htnew = htc * fpowi(1f0 - lossfrac, nyears)   # fmsnght.f:77-101 REAL**NYRS (INTEGER) = __powisf2
             else
                 htnew = htc
             end

@@ -249,7 +249,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             ciobds = 2f0 * d * g + g * g
             tem = pr * (d * d + ciobds)
             sd2sq += tem
-            sdq0  += pr * d * d
+            sdq0  += pr * fpow(d, 2f0)                          # on/morts.f:261 P*(D)**2. = powf
             if zeide
                 sumdr10 += pr * on_powf(d + g, 1.605f0)
                 sumdr0  += pr * on_powf(d, 1.605f0)
@@ -454,7 +454,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 d = t.dbh[i]
                 bark = on_bratio(Int(t.species[i]), d, t.height[i])
                 g = (t.diam_growth[i] / bark) * (fint / 10f0)
-                de2 = 0.0054542f0 * (d + g)^2
+                de2 = 0.0054542f0 * fpow(d + g, 2f0)                   # on/morts.f:820-821 (D+G)**2. = powf
                 banew  += de2 * (t.tpa[i] - killed[i])
                 badead += de2 * killed[i]
             end

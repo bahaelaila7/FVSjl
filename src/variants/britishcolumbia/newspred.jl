@@ -968,7 +968,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
         end
         @inbounds for i in 1:DM_BCMAXSP
             ms.opaq[i] = ms.opaq[i] * ms.opqm
-            ms.opq2[i] = 1f0 - (1f0 - ms.opaq[i])^DM_MESH
+            ms.opq2[i] = 1f0 - fpowi(1f0 - ms.opaq[i], DM_MESH)
             ms.surv[i] = 1f0 - ms.deth[i]
         end
         ms.dcdn = true
@@ -1176,7 +1176,7 @@ function dm_fshd!(ms::MistletoeState, species, prob, itrn::Int)
             sm += g[i, j]
         end
         sh = sm / Cells^2
-        sh = 1f0 - (1f0 - sh)^DM_MESH
+        sh = 1f0 - fpowi(1f0 - sh, DM_MESH)
         shade[v] = clamp(sh, 0f0, 1f0)
     end
     return shade

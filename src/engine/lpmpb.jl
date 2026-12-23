@@ -246,12 +246,12 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                 if GREEN[1,j] < 0.03f0
                     pnew = 0.0f0
                 else
-                    pnew = prnoin[j] ^ (MPB_WAYNE[j] / GREEN[1,j])
+                    pnew = fpow(prnoin[j], MPB_WAYNE[j] / GREEN[1,j])     # colmod.f:148 REAL**REAL = powf
                 end
                 pnew < MPB_PMIN[j] && (pnew = MPB_PMIN[j])
                 pnew > MPB_PMAX[j] && (pnew = MPB_PMAX[j])
             end
-            DEAD[k,j]  = GREEN[k-1,j] * (1.0f0 - (pnew ^ DEAD[k-1,j]))
+            DEAD[k,j]  = GREEN[k-1,j] * (1.0f0 - fpow(pnew, DEAD[k-1,j]))   # colmod.f:160
             TDEAD[k]  += DEAD[k,j]
             GREEN[k,j] = GREEN[k-1,j] - DEAD[k,j]
             TGREEN[k] += GREEN[k,j]

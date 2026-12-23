@@ -297,21 +297,21 @@ function dftm_otpr(iprbmt::Integer, topo::Float32, tmashd::Float32;
         arg = -0.852926f0 -
               (0.00023762f0 * elev * 100.0f0) -
               (0.00052207f0 * slope * 100.0f0) +
-              (0.00348125f0 * slope * 100.0f0 * cos(aspect)) +
-              (0.00733782f0 * slope * 100.0f0 * sin(aspect)) -
+              (0.00348125f0 * slope * 100.0f0 * fcos(aspect)) +
+              (0.00733782f0 * slope * 100.0f0 * fsin(aspect)) -
               (0.375624f0 * topo) +
               (0.0204993f0 * stdclo) +
               (0.0186693f0 * host) +
               (0.0168552f0 * avcrdi)
-        return 1.0f0 / (1.0f0 + exp(-arg))
+        return 1.0f0 / (1.0f0 + fexp(-arg))
     elseif iprbmt == 2
         arg = -12.7746f0 - 1.4764f0 * (topo - 1.0f0) - 0.0992f0 * tmashd +
-              4.8334f0 * pgfba + 2.5529f0 * log(ba)
-        return 1.0f0 / (1.0f0 + exp(-arg))
+              4.8334f0 * pgfba + 2.5529f0 * flog(ba)
+        return 1.0f0 / (1.0f0 + fexp(-arg))
     else
         arg = -12.3652f0 - 1.4050f0 * (topo - 1.0f0) +
-              3.8230f0 * pgfba + 2.2426f0 * log(ba)
-        return 1.0f0 / (1.0f0 + exp(-arg))
+              3.8230f0 * pgfba + 2.2426f0 * flog(ba)
+        return 1.0f0 / (1.0f0 + fexp(-arg))
     end
 end
 
@@ -467,8 +467,8 @@ Douglas-fir branch of `TMBMAS` method 2 (tmbmas.f, stmt 8). FBIOMS clamped to
         dgi::Float32, cr::Float32, pct::Float32)::NTuple{2,Float32}
     fb = 195.20482f0 -
          249.78151f0 * slope -
-         99.368f0    * slope * cos(aspect) -
-         129.92132f0 * slope * sin(aspect) +
+         99.368f0    * slope * fcos(aspect) -
+         129.92132f0 * slope * fsin(aspect) +
          22.0528f0   * dbh -
          2.14018f0   * ht +
          79.4349f0   * cr -
@@ -477,9 +477,9 @@ Douglas-fir branch of `TMBMAS` method 2 (tmbmas.f, stmt 8). FBIOMS clamped to
     fb < 91.0f0  && (fb = 91.0f0)
     pn = 0.49738f0 +
          0.08057f0  * slope +
-         0.27017f0  * slope * cos(aspect) +
-         0.32162f0  * slope * sin(aspect) +
-         0.03936f0  * log(pct * (0.31830989f0 * atan(((relden / 100.0f0) - 1.5f0) / 1.7f0) + 0.5f0)) -
+         0.27017f0  * slope * fcos(aspect) +
+         0.32162f0  * slope * fsin(aspect) +
+         0.03936f0  * flog(pct * (0.31830989f0 * fatan(((relden / 100.0f0) - 1.5f0) / 1.7f0) + 0.5f0)) -
          0.0043258f0 * ht +
          0.077044f0 * dgi -
          0.078413f0 * tprob / 100.0f0 +
@@ -501,11 +501,11 @@ exponential in DBH/HT/DGI clamped to [125,400] g; PCNEWF (×100) clamped to
 @inline function dftm_bmas2_gf(slope::Float32, aspect::Float32, ba::Float32,
         tprob::Float32, relden::Float32, dbh::Float32, ht::Float32,
         dgi::Float32, cr::Float32, pct::Float32)::NTuple{2,Float32}
-    fb = exp(4.70244f0 + 0.15833f0 * dbh - 0.01429f0 * ht + 0.17778f0 * dgi)
+    fb = fexp(4.70244f0 + 0.15833f0 * dbh - 0.01429f0 * ht + 0.17778f0 * dgi)
     fb > 400.0f0 && (fb = 400.0f0)
     fb < 125.0f0 && (fb = 125.0f0)
     pn = 0.1269f0 -
-         0.017636f0 * log(pct * (0.31830989f0 * atan(((relden / 100.0f0) - 1.5f0) / 1.7f0) + 0.5f0)) +
+         0.017636f0 * flog(pct * (0.31830989f0 * fatan(((relden / 100.0f0) - 1.5f0) / 1.7f0) + 0.5f0)) +
          0.037998f0 * dbh -
          0.0062929f0 * ht +
          0.49115f0  * cr -
@@ -639,7 +639,7 @@ function kw_dftmin!(s::StandState, rec, kr::KeywordReader)
             k1 = (iph - 1) * 6 + instar
             k2 = k1 + 24
             k3 = instar + 12
-            d.b0[k2] = 1.0f0 - (((1.0f0 - effic)^0.1f0) /
+            d.b0[k2] = 1.0f0 - (fpow(1.0f0 - effic, 0.1f0) /
                                 ((1.0f0 - d.r0[k3]) * (1.0f0 - d.b0[k1])))
         elseif k == "DEBUTREE"            # option 28
             d.tmdtre = true
@@ -876,14 +876,14 @@ end
     (kp == 0 || kp > 6) && return 0.0f0
     u = x1[3] * x1[4]
     i = kp + 6
-    eg = exp(g1[12])
+    eg = fexp(g1[12])
     t = u
     t *= (b1[19] + b1[20] / g1[12])
     t *= (eg - 1.0f0)
     t *= 0.001f0
     t /= b1[21]
     t *= b1[i]
-    t *= (1.0f0 - (g1[6] * eg)^alpha)
+    t *= (1.0f0 - fpow(g1[6] * eg, alpha))
     t /= (1.0f0 - g1[6] * eg)
     return t
 end
@@ -896,16 +896,16 @@ end
     u = x1[3] * x1[4]
     i = kp + 12
     (g1[7] == 0.0f0 && eta == 0.0f0) && return 0.0f0
-    eg = exp(g1[12])
+    eg = fexp(g1[12])
     t = u
     t *= (b1[19] + b1[20] / g1[12])
     t *= (eg - 1.0f0)
     t *= 0.001f0
     t /= b1[21]
     t *= b1[i]
-    t *= g1[6]^alpha
-    t *= exp(alpha * g1[12])
-    t *= (1.0f0 - (g1[6] * g1[7] * eg)^eta)
+    t *= fpow(g1[6], alpha)
+    t *= fexp(alpha * g1[12])
+    t *= (1.0f0 - fpow(g1[6] * g1[7] * eg, eta))
     t /= (1.0f0 - g1[6] * g1[7] * eg)
     return t
 end
@@ -990,9 +990,9 @@ function _dftm_gfcomp!(g::DftmInteg)
 
     g1[8] = 0.0f0
     if !(kp == 0 || kp > 6)
-        g1[8] = g1[6]^10.0f0 - 1.0f0
+        g1[8] = fpow(g1[6], 10.0f0) - 1.0f0
         if g1[15] != 10.0f0 && g1[7] != 0.0f0
-            g1[8] = (g1[6]^10.0f0) * (g1[7]^(10.0f0 - g1[15])) - 1.0f0
+            g1[8] = fpow(g1[6], 10.0f0) * fpow(g1[7], 10.0f0 - g1[15]) - 1.0f0
         end
         if g1[7] == 0.0f0 && g1[15] != 10.0f0
             g1[8] = -1.0f0
@@ -1017,7 +1017,7 @@ function _dftm_gfcomp!(g::DftmInteg)
         g.phi = (g1[4] + g1[5]) / (g1[4] + g1[18])           # STATIC PHI (else leaks)
     end
     (x1[3] <= 0.0f0 || (x1[1] + x1[2]) <= 0.0f0) && (g1[12] = 0.0f0)
-    inrange && (g1[13] = x1[4] * (exp(10.0f0 * g1[12] * g.phi) - 1.0f0))
+    inrange && (g1[13] = x1[4] * (fexp(10.0f0 * g1[12] * g.phi) - 1.0f0))
 
     f1[1] = g1[1] - g1[4] - g1[3]
     f1[2] = g1[3] - g1[5]
@@ -1365,7 +1365,7 @@ finite ITAB via the G19 branch (the empty class ⇒ G19MAX>0 ⇒ T=100 ⇒ ITAB 
         t = 97.7911f0 + (g19max / 5.0f0) * 2.2089f0
         g19max >= 5.0f0 && (t = 100.0f0)
     else
-        t = (DFTM_P1 / (DFTM_P2 + DFTM_P3 * exp(DFTM_P1 * dpmax / 100.0f0))) * 100.0f0
+        t = (DFTM_P1 / (DFTM_P2 + DFTM_P3 * fexp(DFTM_P1 * dpmax / 100.0f0))) * 100.0f0
     end
     itab = 1
     (t > 15.0f0 && t <= 35.0f0) && (itab = 2)
@@ -1446,10 +1446,10 @@ function dftm_tmbchl!(d::DftmState, xbar::Float32, stdev::Float32)::Float32
             x = 1.5f0 * u
             z = 0.5f0 * x * x
         else
-            x = 1.0f0 - 0.5f0 * log(3.0f0 * u - 2.0f0)   # ALOG
+            x = 1.0f0 - 0.5f0 * flog(3.0f0 * u - 2.0f0)   # ALOG
             z = 0.5f0 * (x - 2.0f0)^2
         end
-        y = -log(r1)                                     # −ALOG(R1)
+        y = -flog(r1)                                     # −ALOG(R1)
         y <= z && continue                               # reject → GOTO 10 (redraw all three)
         a = 0.5f0 - r2
         signx = a / abs(a)                               # +1 if R2<0.5, −1 if R2>0.5

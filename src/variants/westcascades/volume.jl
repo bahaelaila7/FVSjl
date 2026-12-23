@@ -75,7 +75,7 @@ _wc_voleq(kodfor::Int, sp::Int)::String =
 @inline function _wc_geoidx(geosub::AbstractString)::Int
     (length(geosub) == 2 && geosub[1] == '0' && '1' <= geosub[2] <= '8') ? Int(geosub[2] - '0') : 0
 end
-@inline _logit(u::Float64) = exp(u) / (1.0 + exp(u))
+@inline _logit(u::Float64) = dexp(u) / (1.0 + dexp(u))
 
 # f_west.f precision (SHP_W3/W4/W5 are IMPLICIT DOUBLE PRECISION with REAL*4 DBHOB/HTTOT/outputs): the F(·) DATA are
 # REAL*8 D-literals, but the M1-M3 / R25 / R34 DATA are REAL*4, the DMEDIAN power is evaluated in SINGLE precision
@@ -213,20 +213,20 @@ end
 function _wc_fdbt_c1(jsp::Int, geosub::AbstractString, d::Float32, h::Float32)::Float32
     D = Float64(d); H = Float64(h); id = _wc_geoidx(geosub)
     if jsp == 3
-        dmedian = 0.566*(H-4.5)^(0.634 + 0.00074*H); dform = D/dmedian - 1.0
+        dmedian = 0.566*dpow(H-4.5, 0.634 + 0.00074*H); dform = D/dmedian - 1.0
         ratio = if geosub == "00" || id == 0
-            exp(-2.4641 + 0.04393*log(D) - 0.2922*dform + 0.05964*dform*log(D))
+            dexp(-2.4641 + 0.04393*dlog(D) - 0.2922*dform + 0.05964*dform*dlog(D))
         else
             roff = (0.0,0.117,0.121,0.133,0.025,0.028,0.088,0.028)[id]
-            exp(-2.5087 + 0.03600*log(D) - 0.4086*dform + 0.10120*dform*log(D) + roff)
+            dexp(-2.5087 + 0.03600*dlog(D) - 0.4086*dform + 0.10120*dform*dlog(D) + roff)
         end
         return Float32(ratio * D)
     elseif jsp == 4
         ratio = if geosub == "00" || id == 0
-            0.04504*(1.0 + 0.8307*exp(-0.2048*D))
+            0.04504*(1.0 + 0.8307*dexp(-0.2048*D))
         else
             roff1 = (0.0,0.118,0.204,0.105,0.058,0.061,0.118,0.071)[id]
-            0.04221*(1.0 + 0.8836*exp(-0.2145*D))*(1.0 + roff1)
+            0.04221*(1.0 + 0.8836*dexp(-0.2145*D))*(1.0 + roff1)
         end
         return Float32(ratio * D)
     else                                          # jsp==5 RC

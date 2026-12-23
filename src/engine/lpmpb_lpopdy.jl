@@ -47,7 +47,7 @@ function _lpo_mpbgam(xx::Float64)::Float64
     zz = xx
     local dlgam::Float64
     if xx > 1.0e10
-        dlgam = xx < 1.0e70 ? zz*(log(zz)-1.0) : 1.0e75
+        dlgam = xx < 1.0e70 ? zz*(dlog(zz)-1.0) : 1.0e75
     elseif xx <= 1.0e-9
         dlgam = -1.0e75
     else
@@ -56,15 +56,15 @@ function _lpo_mpbgam(xx::Float64)::Float64
             term *= zz; zz += 1.0
         end
         rz2 = 1.0/zz^2
-        dlgam = (zz-0.5)*log(zz) - zz + Float64(0.9189385332046727f0) - log(term) +
+        dlgam = (zz-0.5)*dlog(zz) - zz + Float64(0.9189385332046727f0) - dlog(term) +
             (1.0/zz)*(0.8333333333333333e-1 - (rz2*(0.2777777777777777e-2 +
             (rz2*(0.7936507936507936e-3 - (rz2*(0.5952380952380952e-3)))))))
     end
-    return exp(dlgam)
+    return dexp(dlgam)
 end
 
 function _lpo_pqsml(x::Float64, p::Float64, q::Float64)::Float64
-    u = x^p; s = u/p; xk = 0.0
+    u = dpow(x, p); s = u/p; xk = 0.0
     while true
         xk += 1.0
         u = (xk-q)*x*u/xk

@@ -604,7 +604,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif sp == 28; sba += x
             end
         end
-        hemcov = (1f0 - exp(-hemcra/43560f0)) * 100f0
+        hemcov = (1f0 - fexp(-hemcra/43560f0)) * 100f0
         if hemcov >= 30f0 || asbiba > 0f0
             eqwt[8] = 1f0
         elseif sba > 0f0
@@ -628,7 +628,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif 15 <= sp <= 68; hardba += x          # CASE (15:68) — the ON plantation 69-72 are not hardwoods
             end
         end
-        pinecov = (1f0 - exp(-pinecra/43560f0)) * 100f0
+        pinecov = (1f0 - fexp(-pinecra/43560f0)) * 100f0
         if lt3 >= 5f0
             eqwt[10] = 1f0
         elseif percov <= 0f0
@@ -657,8 +657,8 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif sp in (40,41); sba += x
             end
         end
-        overcov = (1f0 - exp(-overcra/43560f0)) * 100f0
-        concov  = (1f0 - exp(-concra/43560f0)) * 100f0
+        overcov = (1f0 - fexp(-overcra/43560f0)) * 100f0
+        concov  = (1f0 - fexp(-concra/43560f0)) * 100f0
         if sba <= 0f0
             eqwt[8] = 1f0
         elseif birba/sba >= 0.5f0
@@ -677,7 +677,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             (d >= 5f0) && (overcra += carea(i))
             (sp == 30 || sp == 35) && (oakba += x)
         end
-        overcov = (1f0 - exp(-overcra/43560f0)) * 100f0
+        overcov = (1f0 - fexp(-overcra/43560f0)) * 100f0
         if overcov >= 45f0
             if burnseas == 1
                 mois[1,1] < 0.08f0 ? (eqwt[_ls_findmod(186)] = 1f0) : (eqwt[8] = 1f0)
@@ -1040,20 +1040,19 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         elseif lcundr                              # conifer understory present ⇒ COVOLP crown cover CVR10
             # Sum crown area (sq ft/ac) of trees HT>10 EXCLUDING sp {12,16,20:35,38} (fmcfmd.f:988-1000),
             # then COVOLP (canopy cover %). CVR10>40 ⇒ model 8, else model 2.
-            cccoef = Float64(s.control.cc_coef)
+            cccoef = Float32(s.control.cc_coef)
             _cr_ba = s.plot.basal_area; _cr_el = s.plot.elevation
             _cr_hi = _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation)
-            area = 0.0
+            area = 0f0
             @inbounds for i in 1:t.n
                 (t.tpa[i] > 0f0 && t.height[i] > 10f0) || continue
                 spi = Int(t.species[i])
                 _fm_asct_excl(s.variant, spi) && continue    # per-variant CVR10 exclusion set
                 cw = tree_crwdth(s, spi, t.dbh[i], t.height[i], t.crown_pct[i])   # XW=CRWDTH(I) (clamped [0.5,99.9])
-                area += Float64(cw)^2 * Float64(t.tpa[i]) * 0.785398
+                area += ((cw * cw) * t.tpa[i]) * 0.785398f0     # XWID(J) = XW*XW*FMPROB(I)*0.785398 (REAL)
             end
-            pccu = cccoef * (area / 43560.0)
-            cvr10 = pccu > 5.0 ? 100.0 : (1.0 - exp(-pccu)) * 100.0
-            eqwt[cvr10 > 40.0 ? 8 : 2] = 1f0
+            cvr10 = covolp(cccoef, area)                    # fmcfmd.f:1002 CALL COVOLP
+            eqwt[cvr10 > 40f0 ? 8 : 2] = 1f0
         elseif (ctba[3] + ctba[4] + ctba[5] + ctba[6] + ctba[7]) > 1f0   # PPCT+WSCT+SFCT+LPCT+MCCT
             redo_ict = 7                           # ⇒ reprocess as MCCT (GOTO 111)
         elseif ctba[1] > 1f0
@@ -1220,7 +1219,7 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
         crgf = fmtpa > 0f0 ? crgf / fmtpa : 0f0
         lcrgf = crgf >= 75f0
-        ccgf = 100f0 * (1f0 - exp(-totcra / 43560f0))
+        ccgf = 100f0 * (1f0 - fexp(-totcra / 43560f0))
         if lcrgf
             w2 = alg(ccgf, 50, 70); w1 = 1f0 - w2       # WT1 on CCGF
             if w1 > 0f0
@@ -1255,8 +1254,7 @@ end
     hi < lo && return 0f0
     ssum = 0f0
     @inbounds for ii in lo:hi; ssum += wk6[idx[ii]]; end
-    pccu = cccoef * (ssum / 43560f0)
-    return pccu > 5f0 ? 100f0 : (1f0 - exp(-pccu)) * 100f0
+    return covolp(cccoef, ssum)
 end
 
 """

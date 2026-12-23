@@ -700,3 +700,16 @@ function inventory_stats(s::StandState)
     end
     return (yr, species, stand)
 end
+
+"""
+    covolp(cccoef, crsum) -> Float32
+
+COVOLP (base/covolp.f) — canopy cover % from the REAL running sum `crsum` of per-tree crown areas (sq ft/ac,
+summed in the caller's tree order): PCCU = CCCOEF·(SUM/43560.), COVER = 100 when PCCU > 5 else (1−EXP(−PCCU))·100.
+All REAL; EXP = expf. The one implementation every COVOLP caller (SSTAGE, FMCFMD CVR10, the BM fuel model,
+the SO FMCBA cover, Event Monitor) uses.
+"""
+@inline function covolp(cccoef::Float32, crsum::Float32)::Float32
+    pccu = cccoef * (crsum / 43560f0)
+    return pccu > 5f0 ? 100f0 : (1f0 - fexp(-pccu)) * 100f0
+end

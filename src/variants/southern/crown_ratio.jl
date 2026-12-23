@@ -216,10 +216,10 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
             relsdi = sdidef[sp] > 0f0 ? sdiac / sdidef[sp] * 10f0 : 6f0
             relsdi = clamp(relsdi, 1f0, 12f0)
             ie = Int(eqn[sp])
-            acrnew = ie == 1 ? exp(ma[sp] + mb[sp] * log(relsdi) + mc[sp] * relsdi) :
-                     ie == 2 ? exp(ma[sp] + mb[sp] * log(relsdi)) :
+            acrnew = ie == 1 ? fexp(ma[sp] + mb[sp] * flog(relsdi) + mc[sp] * relsdi) :
+                     ie == 2 ? fexp(ma[sp] + mb[sp] * flog(relsdi)) :
                      ie == 3 ? ma[sp] + mc[sp] * relsdi :
-                     ie == 4 ? ma[sp] + mb2[sp] * log10(relsdi) :
+                     ie == 4 ? ma[sp] + mb2[sp] * log10f(relsdi) :
                      ie == 5 ? relsdi / (ma[sp] * relsdi + mb3[sp]) : 0f0
             bb = wb0[sp] + wb1[sp] * acrnew; bb < 3f0 && (bb = 3f0)
             cc = wc[sp]; cc < 2f0 && (cc = 2f0)
@@ -237,7 +237,7 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
         # (desyncing the per-tree DGSCOR RNG stream on the regen path). Drawing in tree-loop order matches FVS.
         x = d > 0f0 ? Float32(isort[i]) / Float32(n) * scale : rann!(s.rng) * scale
         x = clamp(x, 0.05f0, 0.95f0)
-        crnew = Aw[sp] + Bw[sp] * ((-log(1f0 - x))^(1f0 / Cw[sp]))
+        crnew = Aw[sp] + Bw[sp] * fpow(-flog(1f0 - x), 1f0 / Cw[sp])
         # CRNMULT (sn/crown.f:318-327): CHG·CRNMLT in the DLOW/DHI band, the LSTART / ICR=0 dub ×CRNMLT in band, and
         # the two ICRI<10 bumps only when the raw CRNMLT(ISPC)==1 (:346, :367).
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)

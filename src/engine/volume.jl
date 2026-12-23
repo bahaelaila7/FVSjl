@@ -524,7 +524,7 @@ function dub_missing_heights!(s::StandState)
             elseif lhtdrg[sp] && iabflg[sp] == 0
                 fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0     # tt/cratet.f:454 AX=AA (REAL EXP = expf)
             else
-                exp(tt_ht1[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                fexp(tt_ht1[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
             end
         elseif s.variant isa SoutheastAlaska
             ak_htdbh_dub(Int(sp), d)   # ak/cratet.f Curtis-Arney INVENTORY-EQN dub (LHTDRG=false)
