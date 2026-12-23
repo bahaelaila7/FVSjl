@@ -263,6 +263,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0
@@ -275,6 +276,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ie_bratio(sp, d)
         eq = veq[sp]
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         if occursin("BEH", eq)                            # region-6 Behre (sp17 PY, 616BEHW231)
             # Broken/dead-top trees (trunc = break-ht·100, norm_ht = predicted full ht·100): FVS builds the
             # full-bole volume at NORMHT then trims to the break via the Behre form-class taper (cftopk/bftopk),
@@ -282,7 +284,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # vs live 9.2/7.4/29.5.)
             broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
-            tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark)
+            tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, lft = lft)
             d >= dbhmin && (t.merch_top_cf[i] = ht1)           # fvsvol.f:337-339 (CF call, same MTOPP)
             d >= bfmind && (t.merch_top_bf[i] = ht1)           # fvsvol.f:484-487 (BF call)
             if broken && tcf > 0f0 && hbase >= 4.5f0
@@ -294,6 +296,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             t.merch_cuft_vol[i] = d >= dbhmin ? max(mcf, 0f0) : 0f0
             t.saw_cuft_vol[i] = 0f0
             t.bdft_vol[i] = d >= bfmind ? max(bf, 0f0) : 0f0
+            econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
             continue
         end
         if startswith(eq, "I")                            # Flewelling FW2 (sp1-14,23)
@@ -307,7 +310,8 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # sf_hs: MERLEN's merch-top height via the faithful SF_HS Newton (profile.f MERLEN → sf_hs.f), which also
             # supplies HT1PRD → HT2TD (fvsvol.f:337-339 cubic, :484-487 board).
             v = cr_fw2_vol(eq, d, hbase; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
-                           board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb)
+                           board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb,
+                           log_bf = lbf, log_ft3 = lft)
             d >= dbhmin && (t.merch_top_cf[i] = htb[1])
             d >= bfmind && (t.merch_top_bf[i] = htb[2])
             tcf = max(v[1], 0f0)
@@ -338,6 +342,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         end
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end

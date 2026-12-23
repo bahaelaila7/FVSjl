@@ -53,6 +53,7 @@ function compute_volumes_tt!(s::StandState)
     t = s.trees; veq = s.species.vol_eq; c = s.control
     merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
              scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         # FVS volumes only trees with DBH ≥ 1 (measured: the FVStt volume loop never calls r4d2h for a
@@ -63,6 +64,7 @@ function compute_volumes_tt!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         eq = veq[sp]; mdl = length(strip(eq)) >= 7 ? strip(eq)[4:6] : "   "
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         if mdl == "MAT"
             # TT merch cubic top = TOPD = 6.0 UNCONDITIONALLY (NOT 6·bark). TT's fvsvol.f (line 192) is a newer
             # version: "MTOPS AND TOPDIAM BOTH EQUAL THE TOPD" — no bark multiply. This DIFFERS from CI/UT whose
@@ -75,10 +77,10 @@ function compute_volumes_tt!(s::StandState)
             # (Large trees where norm_ht==height were unaffected; small ones like LP D7.1 norm_ht 56.7≠height 38
             # were ~13% low.) fvsvol passes HTTOT=NORMHT for TKILL trees.
             hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
-            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0)   # (total CF0, merch CFGRS) — bit-exact
+            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0; logs = lft)   # (total CF0, merch CFGRS) — bit-exact
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bfmind = sp == 7 ? 7.0f0 : 8.0f0                 # board DBHMIN (BFMIND, tt/grinit.f)
-            bf = d >= bfmind ? r4vol_board(eq, d, hv, mtopp, 0f0) : 0f0   # BFGRS Scribner (M=1)
+            bf = d >= bfmind ? r4vol_board(eq, d, hv, mtopp, 0f0; logs = lbf) : 0f0   # BFGRS Scribner (M=1)
             # Broken/killed-top reduction (r4_topkill → CFTOPK/BFTOPK): a top-killed tree over-volumes without
             # it — this WAS the TT forest-405 .sum residual (one AF idx-11 broke at 40ft: jl 53.2 vs live 44.0
             # ⇒ +55 TCuFt; TCuFt now bit-exact). Latent in CI/UT too (same MAT/FW2 path); no-op for un-killed.
@@ -104,6 +106,7 @@ function compute_volumes_tt!(s::StandState)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
         end
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end

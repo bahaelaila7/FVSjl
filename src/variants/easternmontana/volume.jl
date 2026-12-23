@@ -98,6 +98,7 @@ function compute_volumes_em!(s::StandState)
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         # ie/vols.f:144-145 — TKILL = H≥4.5 and ITRUNC>0 ⇒ H = NORMHT/100: a top-killed tree's full volume (and the
@@ -109,6 +110,7 @@ function compute_volumes_em!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         eq = veq[sp]
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         # em/sitset.f VOLEQDEF: on Custer (IFOR 2, forest 108 — also the not-found default) PP gets the Region-2
         # Black Hills 203FW2W122 instead of I00FW2W122; every other species/forest pair is forest-independent
         # (live tables for 102/108/109/111/112/115 compared). FVS still passes REGN=KODFOR/100=1 to VOLINIT.
@@ -120,7 +122,7 @@ function compute_volumes_em!(s::StandState)
             # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
             bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : em_bratio(sp, d)
             v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = 1,
-                           sf_hs = true, ht2td = htb)            # SF_HS merch top + HT1PRD → HT2TD (fvsvol.f)
+                           sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)            # SF_HS merch top + HT1PRD → HT2TD (fvsvol.f)
             d >= dbhmin && (t.merch_top_cf[i] = htb[1])
             d >= bfmind && (t.merch_top_bf[i] = htb[2])
             tcf = max(v[1], 0f0)
@@ -169,6 +171,7 @@ function compute_volumes_em!(s::StandState)
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
         end
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end
