@@ -13,8 +13,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 def kw(n, *f):
     return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
 STANDS = {'ie': '11855985010690', 'ut': '2390216010690', 'ak': '10706662010497', 'sn': '156207237010854',
-          'ls': '103337570010661', 'em': '196378260020004'}
-SP = {'ie': ('DF', 'LP'), 'ut': ('DF', 'AF'), 'ak': ('WS', 'WH'), 'sn': ('LP', 'SU'), 'ls': ('JP', 'RM'), 'em': ('DF', 'LP')}
+          'ls': '103337570010661', 'em': '196378260020004', 'kt': '22404917010497', 'ci': '3257268010690'}
+SP = {'ie': ('DF', 'LP'), 'ut': ('DF', 'AF'), 'ak': ('WS', 'WH'), 'sn': ('LP', 'SU'), 'ls': ('JP', 'RM'), 'em': ('DF', 'LP'),
+      'kt': ('DF', 'LP'), 'ci': ('DF', 'LP')}
 def plants(v):
     a, b = SP[v]
     return kw('PLANT', 2, a, 300) + kw('PLANT', 2, b, 300) + kw('PLANT', 4, a, 300) + kw('PLANT', 4, b, 300)
@@ -47,11 +48,43 @@ CASES.update({
     'em_managed': ('em', '', kw('MANAGED') + kw('MANAGED', 3, 0.0) + kw('MANAGED', 4, 1.0)),
 })
 
-def key_text(v, cards, pre=''):
+# BUDWORM (esin.f option 8 -> IBWHST windows) read by ESTIME (estb/estime.f) at the five estab.f sites. The dated-tally cases
+# thin the stand in its second cycle (T) and tally it with TALLYONE/TALLYTWO, so every site runs with its own window.
+def bw_tally(v, t, cards):
+    return (v, kw('TALLYONE', t, t) + kw('TALLYTWO', t + 10, t) + cards, kw('THINBTA', t, 60.0), False)
+for v, t in (('ie', 2016), ('em', 2022), ('kt', 2013)):
+    # 1-3 budworm years before the event (ESDLAY BBW1) + an outbreak after it; MECHPREP/BURNPREP plots at their own window
+    CASES[f'{v}_bwtally'] = bw_tally(v, t, kw('MECHPREP', t, 40.0) + kw('BURNPREP', t, 30.0) + kw('BUDWORM', t - 4, t - 2) +
+                                     kw('BUDWORM', t + 2, t + 6))
+    # 5 years before (BBW2) and through both tallies (subsequent BBW/CBW: BWB4+BWAF > 2)
+    CASES[f'{v}_bwlong'] = bw_tally(v, t, kw('BUDWORM', t - 6, t + 12))
+CASES.update({
+    # the AUTOES ingrowth tally's windows (IDSDAT = IY(ICYC+1)-20): the PLANTed trees + every ingrowth cohort move
+    'ie_budworm': ('ie', kw('BUDWORM', 1985, 2005)),
+    # blank field 2 = field 1; a zero or inverted window = FVS04; the 21st window = "EXCEEDED MAX" + FVS01
+    'ie_bwcards': ('ie', kw('BUDWORM', 2021) + kw('BUDWORM', 0, 2000) + kw('BUDWORM', 2010, 2000) +
+                   ''.join(kw('BUDWORM', 1990 + i, 1990 + i) for i in range(19)) + kw('BUDWORM', 2036, 2046)),
+    # site preps dated after the disturbance: IPREP 2|3 plots run ESTOCK/ESTPP/ESNSPE/ESPADV/ESPSUB at
+    # TIME=FLOKDT+1-ZMECH|ZBURN (estab.f:555-561, :631-637), ZMECH/ZBURN kept in /ESHAP/ for the TALLYTWO
+    'ie_lateprep': ('ie', kw('TALLYONE', 2016, 2016) + kw('TALLYTWO', 2026, 2016) + kw('MECHPREP', 2019, 40.0) +
+                    kw('BURNPREP', 2021, 30.0), kw('THINBTA', 2016, 60.0), False),
+    'ie_lateprep_bw': ('ie', kw('TALLYONE', 2016, 2016) + kw('TALLYTWO', 2026, 2016) + kw('MECHPREP', 2019, 40.0) +
+                       kw('BURNPREP', 2021, 30.0) + kw('BUDWORM', 2017, 2020) + kw('PLANT', 2018, 'DF', 200),
+                       kw('THINBTA', 2016, 60.0), False),
+    # STOCKADJ 0: no stocking model, the planted ESSUBH reads the plot's :642 window (IEVTYR by IPREP)
+    'ie_bwnostock': ('ie', kw('TALLYONE', 2016, 2016) + kw('MECHPREP', 2019, 40.0) + kw('BURNPREP', 2021, 30.0) +
+                     kw('BUDWORM', 2017, 2020) + kw('PLANT', 2018, 'DF', 200) + kw('STOCKADJ', 1, 0.0),
+                     kw('THINBTA', 2016, 60.0), False),
+    # CI (STOCKADJ 0 by default, ci/esinit.f): planted lodgepole's ESSUBH BWAF/BWB4 term (ci/essubh.f case 7)
+    'ci_bwplant': ('ci', kw('PLANT', 2, 'LP', 300) + kw('PLANT', 4, 'LP', 300) + kw('BUDWORM', 1990, 2010) +
+                   kw('BUDWORM', 2016, 2030), '', False),
+})
+
+def key_text(v, cards, pre='', plant=True):
     return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
             "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + pre + "NUMCYCLE         5.0\n"
-            'ESTAB\n' + plants(v) + cards + 'END\n' +
+            'ESTAB\n' + (plants(v) if plant else '') + cards + 'END\n' +
             'DATABASE\nSUMMARY\nTREELIDB\nEND\n' + kw('TREELIST', 0) + 'ECHOSUM\nPROCESS\nSTOP\n')
 
 def field(x):
