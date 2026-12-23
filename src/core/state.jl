@@ -98,6 +98,27 @@ const CutRecord = @NamedTuple{species::Int32, dstmp::Float32, prem::Float32,
 
 # Control — COMMON /CONTRL/ + /CONCHR/ : simulation control & flags
 # ---------------------------------------------------------------------------
+"""
+Event-monitor function state the EVLDX functions read (evldx.f / evtstv.f):
+  * `rows` — this run's summary rows by FVS cycle (IOSUM(·,I), SUMSTAT); `cur` = the current row as IOSUM holds it during
+    the cycle (the DISPLY start-of-cycle part; the removal/growth part is loaded at the end of the cycle);
+  * `bccfsp` / `accfsp` — RELDSP by species at EVTSTV phase 1 / phase 2 (BCCFSP / ACCFSP);
+  * `deleted` — COMPUTE def ⇒ the FVS cycle an ALGEVL error deleted it in (OPDEL1);
+  * `ostrst` — OSTRST(1:33, 1:2), the SSTAGE before/after-thin stratum statistics (STRSTAT);
+  * `fm` — the FFE potential-fire / fuel values FMMAIN last left in COMMON (nothing ⇒ none yet); `ifmyr1` = IFMYR1
+    (−1 from FMSDIT until this cycle's FMMAIN runs ⇒ every FFE function is undefined in EVMON).
+"""
+Base.@kwdef mutable struct EvExtra
+    rows::Vector{Any} = Any[]
+    cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
+    bccfsp::Vector{Float32} = Float32[]
+    accfsp::Vector{Float32} = Float32[]
+    deleted::Dict{Int,Int32} = Dict{Int,Int32}()
+    ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
+    fm::Any = nothing
+    ifmyr1::Int32 = Int32(0)
+end
+
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
 
@@ -523,6 +544,7 @@ mutable struct Control
     ipvec::Vector{Int32}
     intree_npts::Int32
     intree_tail::Int8
+    ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
 end
 
 function Control()
@@ -626,6 +648,7 @@ function Control()
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
+        EvExtra(),                                               # ev_x
     )
 end
 
