@@ -1039,6 +1039,11 @@ function latch_itrn_grincr!(s::StandState)
     if c.itrn_grincr_cycle != c.cycle
         c.itrn_grincr = Int32(s.trees.n); c.itrn_grincr_cycle = c.cycle
         c.grincr_oldba = s.plot.basal_area; c.grincr_reldm1 = s.plot.relative_density   # grincr.f:293-294
+        # bc/grincr.f:288 OLDTPA=TPROB, just before CUTS: BC NISI DMSHAP reads TPA = MAX(TPROB, OLDTPA) (dmshap.f:209), so a
+        # thinned cycle keeps the PRE-thin density. Latched here, not in grow_cycle!, because the .sum driver runs CUTS ahead
+        # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
+        # 60.70/60.70 ⇒ a different crown-shape score, DMINF off from cycle 2, 2048 .sum Ht/MCuFt off).
+        _bc_newsi(s) && dm_oldtpa!(s)
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
         # at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.) Cycle 1's WK1
@@ -1219,7 +1224,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # order ⇒ different per-record REGENT/DGSCOR ZZRAN assignment. MEASURED FVSie_g16 24829032010900 post-SIMFIRE:
     # fire-killed ingrowth stubs (TPA 0) persist in the 2024 treelist; 193/193 regen height increments desynced.
     svs_grincr!(s)                                          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), before CUTS
-    _bc_newsi(s) && dm_oldtpa!(s)                           # grincr.f:291 OLDTPA=TPROB (BC NISI DMSHAP reads MAX(TPROB,OLDTPA))
     cuts_entry_tredel!(s)                                   # cuts.f:255-275 CUTS-entry zero-PROB TREDEL (+RDTDEL, +FMKILL crown carry)
     rem = cuts!(s; fint = fint)                             # CUTS — thin (accrues econ per cut tree; stashes AUTOES XTES)
     # grincr.f:305-320: CUTS, then DENSE only if a thin removed trees (ONTREM(7)>0), THEN ATAVH=AVH / ATBA=BA / ATCCF=RELDEN are

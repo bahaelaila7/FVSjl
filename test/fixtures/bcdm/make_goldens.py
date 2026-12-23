@@ -68,6 +68,12 @@ CASES = {
     'thin': (S, '', 'up', kw('THINDBH', 2, 0.0, 12.0, 1.0, 0, 0.0)),
     'thinba': (S, '', 'up', kw('THINBBA', 2, 10.0, 1.0)),
     'fire': (S, '', 'up', 'FMIN\n' + kw('SIMFIRE', 2038) + 'END\n'),
+    # A heavy cycle-2 thin: the summary driver's CUTS runs ahead of the growth cycle, so OLDTPA must latch BEFORE it
+    # (bc/grincr.f:288) — live cycle-2 DMSHAP TPROB 60.70 vs OLDTPA 284.16.
+    'thinta': (S, '', 'up', kw('THINBTA', 2, 150.0, 1.0)),
+    # SIMFIRE with FFE mortality off (field 5 = 0): no FIRKIL, so the fire-cycle WK2 is exposed. Live == ns ⇒ no DM
+    # mortality is added on the fire cycle (mistoe.f:548 MISMRT IF(DMFLAG), DMFLAG .FALSE. under NEWSI).
+    'firenm': (S, '', 'up', 'FMIN\n' + kw('SIMFIRE', 2038, 5, 4, 21, 0, 100, 1) + 'END\n'),
 }
 
 def key_text(stand, cards, extra=''):
