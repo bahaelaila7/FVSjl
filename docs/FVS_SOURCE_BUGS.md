@@ -473,3 +473,19 @@ fia125): live TCuFt collapsed 12924(2036)->12047(2046)->2832(2056)->4(2066) as T
 recovers it to 12432 (within ~9% of FVSjl), 12/12 normal LS stands byte-identical. So the memory's "LS live=half"
 was just an earlier collapse cycle, NOT a separate issue. In-container gfortran 12.2.0 relink (validation vehicle);
 deliverable = the NVEL source patch. Applies to CS/LS/NE (shared FMSC NVEL library; CS latent-same). Build caveat #5.
+
+## fire/sn|cs/fmcfmd.f:131-151 uninitialised `MOISWT` read in the low-fuel-model weights — SIGFPE on the strict build (FIXED: source init, validated 2026-12-23)
+
+`MOISWT(ICLSS)` is a local array that is never initialised. In the hardwood / hardwood-pine / pine-hardwood branch
+(IFFEFT 1-3, SMALL ≤ 6) only ONE element is assigned when the 3+-inch moisture MOIS(1,4) is ≤ 0.15 (`MOISWT(9)=1`) or
+> 0.25 (`MOISWT(8)=1`); lines 146-150 then read BOTH `MOISWT(8)` and `MOISWT(9)`. The other one is stack garbage: on the
+strict oracle (automatic locals, `-ffpe-trap=invalid,zero,underflow,overflow,denormal`) the product at :149
+`EQWT(8) = (1.0 - (SMALL - 4)/2)*MOISWT(8)` traps (MEASURED FVSsn_up, SN FFE stand with `MOISTURE 1995 5 8 12 15 50 100
+120` + `SIMFIRE 1995` — MOIS(1,4)=0.15: SIGFPE fmcfmd.f:149 ← fmburn.f:400 ← fmmain.f:170). On a release build the
+garbage weight silently enters the FMDYN fuel-model weighting. CS carries the identical code (fire/cs/fmcfmd.f).
+
+FIX: `MOISWT = 0.0` before the `SELECT CASE (IFFEFT)` (the intended "the other model gets no weight"). FVSjl already
+zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecrash_fmcfmd_moiswt_uninit.patch. VALIDATED:
+private relink /workspace/.fvsup/tmp/strict/instr/sn.moiswt/FVSsn_instr runs the stand to completion and FVSjl matches
+it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
+assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.

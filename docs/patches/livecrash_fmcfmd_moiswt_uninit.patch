@@ -1,0 +1,24 @@
+diff -ru a/fire/cs/fmcfmd.f b/fire/cs/fmcfmd.f
+--- a/fire/cs/fmcfmd.f	2026-12-23 09:21:54.374677829 +0000
++++ b/fire/cs/fmcfmd.f	2026-12-23 09:21:54.378939948 +0000
+@@ -128,6 +128,8 @@
+ C  THE AMOUNT OF SMALL AND LARGE FUEL PRESENT CAN MODIFY THE CHOICE
+ C  OF MODEL.  (SEE CODE BELOW)
+ C----------
++C     MOISWT IS ONLY PARTLY SET BELOW (MOIS(1,4) OUTSIDE 0.15-0.25): ZERO IT
++      MOISWT = 0.0
+       SELECT CASE (IFFEFT)
+       CASE (1, 2, 3) ! hardwood, hardwood/pine, or pine/hardwood 
+         IF (SMALL .GT. 6) THEN
+diff -ru a/fire/sn/fmcfmd.f b/fire/sn/fmcfmd.f
+--- a/fire/sn/fmcfmd.f	2026-12-23 09:21:54.370020051 +0000
++++ b/fire/sn/fmcfmd.f	2026-12-23 09:21:54.374005590 +0000
+@@ -128,6 +128,8 @@
+ C  THE AMOUNT OF SMALL AND LARGE FUEL PRESENT CAN MODIFY THE CHOICE
+ C  OF MODEL.  (SEE CODE BELOW)
+ C----------
++C     MOISWT IS ONLY PARTLY SET BELOW (MOIS(1,4) OUTSIDE 0.15-0.25): ZERO IT
++      MOISWT = 0.0
+       SELECT CASE (IFFEFT)
+       CASE (1, 2, 3) ! hardwood, hardwood/pine, or pine/hardwood 
+         IF (SMALL .GT. 6) THEN

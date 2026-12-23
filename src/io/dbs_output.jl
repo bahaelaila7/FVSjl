@@ -1587,6 +1587,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     fia3(x) = _fiajsp3(x)
     sp = Int(t.species[i])
     cw = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
+    cw = fixcw_crwdth(s, sp, t.dbh[i], cw)                            # … as the last CWIDTH call's FIXCW left it
     # cwidth.f IWHO=0 for EVERY variant (live FVSsn CutList/TreeList CrWidth == forest-grown; the open-grown value was wrong)
     # FVS_TreeList metadata columns (dbstrls.f binds): TreeVal=IMC (mort_code), SSCD=ISPECL (special),
     # PtIndex=ITRE (point), MistCD=IDMR (MISGET; 0 on variants without the MISTOE model), MDefect/BDefect=decoded DEFECT
@@ -1719,6 +1720,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
             dbal = Float32(round(Int, dbal, RoundNearestTiesAway))   # NINT(PTBALT(I))
             dpct = kd <= length(s.calib.cratet_dead_pct) ? s.calib.cratet_dead_pct[kd] : t.crown_ratio[i]
             cw = tree_crwdth(s, sp, dd, t.height[i], t.crown_pct[i])     # CW = CRWDTH(I), forest-grown
+            cw = fixcw_crwdth(s, sp, dd, cw)                              # cwidth.f:271-293 FIXCW on the IREC2 records too
             df = Int(t.defect[i])
             mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
             estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])

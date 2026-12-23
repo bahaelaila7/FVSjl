@@ -711,6 +711,17 @@ records keep the value FMKILL set (s.fire.crown_bypass). They reach no random dr
 """
 function crown_ratio_update_fvs!(s::StandState; kwargs...)
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    t = s.trees
+    # every crown.f (sn/crown.f:100-107 …): ITRN > 0 with TPROB ≤ 0 — the whole stand died this cycle (a FIXMORT kill-all) —
+    # only ICR=ABS(ICR), then RETURN: no crown change. MEASURED FVSsn_up FIXMORT 2020 ×1.5 all-kill: 2025 dead PctCr 31 (jl 32).
+    if t.n > 0 && !any(i -> t.tpa[i] > 0f0, 1:t.n)
+        if byp !== nothing && !isempty(byp)
+            @inbounds for j in 1:min(length(byp), t.n); byp[j] != 0 && (t.crown_pct[j] = byp[j]); end
+            empty!(byp)
+        end
+        @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
+        return
+    end
     crown_ratio_update!(s, s.variant; kwargs...)
     (byp === nothing || isempty(byp)) && return
     t = s.trees
@@ -1163,7 +1174,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
         _seed_cycle1_oldba!(s)
     end
+    ev_opeval!(s, :grincr)                                 # PARMS SETSITE/PRMFROST (top of GRINCR, grincr.f:92/206) — once per
+                                                           # cycle: normally already done by EVMON (evmon!), on the stale registers
     apply_setsite!(s)                                      # SETSITE (act 120): mid-run site change (RCON), before growth
+    apply_permafrost!(s)                                   # PRMFROST (act 445, grincr.f:206-221): LPERM
     # FVS latches LTRIP (grincr.f:74) at cycle start from the CURRENT NOTRIP, BEFORE COMCUP (:391) may set
     # NOTRIP=.TRUE. So capture NOTRIP here: a COMPRESS this cycle suppresses tripling only from NEXT cycle.
     notrip_start = s.control.no_tripling
@@ -1213,6 +1227,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
+        ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
         ffe_cycle_acts!(s)                                 # FMBURN/FMUSRFM activities of this cycle (DROUGHT, DEFULMOD, FUELMODL, FUELTRET, FIRECALC)
         apply_salvage!(s)                                  # SALVAGE (act 2520) — remove snags (FMSALV from CUTS)
         apply_pileburn!(s)                                 # PILEBURN (act 2523) — pile/jackpot burn (FMTRET, fmmain.f:158)
@@ -1740,6 +1755,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (start-of-cycle DMR, applied at diameter_growth!) is unchanged. Non-tripling cycles keep the pre-mortality
     # seam (MORTS/TRIPLE draw no rann! ⇒ identical RNG position) — byte-identical there.
     # (A fire tripling cycle runs it inside mortality_and_fire!, ahead of the burn — `mis_fire`.)
+    ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
     # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
     # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
@@ -2019,6 +2035,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # crown pass above DOES set the new trees' ICR this cycle (DGF/mortality read it next).
     # WPBR BRPR (fvs.f:408, after TREGRO/DISPLY): BRTSTA tree statuses + BRSTAT stand statistics that the
     # next cycle's BRCREM/BRECAN read. Inert (no-op) unless a BRUST block is active with host pines.
+    resage!(s, s.control.cycle)              # fvs.f:406 RESAGE (after TREGRO/DISPLY, before MISPRT/RDPR/BRPR)
     s.wpbr !== nothing && wpbr_brpr!(s)
     s.control.total_removal = 0f0            # fvs.f:432 ONTREM(7)=0 for the next cycle
     # RDSUM: FVS_RD_Sum row (rdpr.f at fvs.f:404, after TREGRO — so after GRADD's ESNUTR). estab.f:1247/1336/1426 call

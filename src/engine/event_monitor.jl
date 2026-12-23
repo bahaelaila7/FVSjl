@@ -2054,6 +2054,7 @@ function evmon!(s::StandState)
     (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && return   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
+    ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
     # grincr.f:92-105: this cycle's SETSITE habitat reaches ICL5 at the top of GRINCR, before EVMON (grincr.f:270).
     if !isempty(s.control.schedule)
         w = setsite_window(s)
@@ -2096,40 +2097,110 @@ function evmon2!(s::StandState, rem)
 end
 
 """
-    ev_opeval!(s, kind)
+    ev_opeval!(s, phase; cyc = s.control.cycle)
 
-OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities of this cycle whose consumer runs next (`kind` :cut —
-CUTS, after EVMON phase 1; :mult — MULTS, after phase 2): ALGEVL over the current event-monitor registers; every
-argument defined ⇒ PRMS(1..NP) = their values and the activity is stored as its keyword would have stored those PRMS;
-otherwise (an undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). Missing PRMS beyond
-NP read 0.
+OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities due in cycle `cyc` (0-based) whose consumer runs at
+`phase` (see `_PARMS_KW`): ALGEVL over the current event-monitor registers; every argument defined ⇒ PRMS(1..NP) = their
+values and the activity is stored as its keyword's OPNEW would have stored those PRMS (`_parms_store!`); otherwise (an
+undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A PRMS beyond NP reads 0 (FVS reads
+the consumer's uninitialised local — the strict oracles trap on it; keyfiles should supply every parameter). An activity
+dated ≤ 0 (every cycle, opexpn.f) is evaluated afresh each cycle.
 """
-function ev_opeval!(s::StandState, kind::Symbol)
+function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle)
     pa = s.control.ev_x.parms_acts
     isempty(pa) && return
-    ctx = EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s)
-    k = 0
-    while k < length(pa)
-        k += 1
-        a = pa[k]
-        sp = _PARMS_KW[a.kw]
-        (sp[1] === kind && act_due(s, a.idt)) || continue
-        deleteat!(pa, k); k -= 1
-        vals = Float32[]; bad = false
-        for arg in a.args
-            v, irc = eval_event_rc(arg, ctx)
-            (irc != 0 || isnan(v)) && (bad = true; break)
-            push!(vals, v)
+    if phase === :grincr                                  # once per cycle (EVMON's, or grow_cycle!'s when EVMON is later)
+        s.control.acts.grincr_cycle == Int32(cyc + 1) && return
+        s.control.acts.grincr_cycle = Int32(cyc + 1)
+    end
+    c0 = s.control.cycle
+    s.control.cycle = Int32(cyc)
+    try
+        ctx = phase === :grincr ? ev_stale_ctx(s) : EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
+        k = 0
+        while k < length(pa)
+            k += 1
+            a = pa[k]
+            sp = _parms_spec(a.kw)
+            (sp[1] === phase && phase !== :resage && act_due(s, a.idt)) || continue
+            every = a.idt <= 0
+            every || (deleteat!(pa, k); k -= 1)
+            vals = Float32[]; bad = false
+            for arg in a.args
+                v, irc = eval_event_rc(arg, ctx)
+                (irc != 0 || isnan(v)) && (bad = true; break)
+                push!(vals, v)
+            end
+            if bad                                        # opeval.f:72-77 FVS21, the activity deleted
+                errgro!(s, 21)
+                if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
+                    deleteat!(s.fire.fire_schedule, k2); _fire_sync!(s.fire)
+                end
+                continue
+            end
+            _parms_store!(s, a.kw, sp[2], every ? current_cycle_year(s) : a.idt, vals; pos = a.pos, seq = a.seq)
         end
-        bad && (errgro!(s, 21); continue)
-        p(i) = i <= length(vals) ? vals[i] : 0f0
-        if kind === :cut
-            push!(s.control.schedule, ScheduledActivity(a.idt, sp[2], ntuple(p, 6), p(7)))
-        elseif sp[2] === :mort
-            push!(s.control.multipliers, GrowthMultiplier(:mort, a.idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
-        else
-            push!(s.control.multipliers, GrowthMultiplier(sp[2], a.idt, unsafe_trunc(Int32, p(1)), p(2)))
-        end
+    finally
+        s.control.cycle = c0
+    end
+    return
+end
+
+# ALGEVL reads the EVTSTV registers as the last load left them (TSTV1…): an evaluation before this cycle's EVMON (the top
+# of GRINCR, SSTAGE(1)) sees the previous cycle's table — evaluate against that table's cycle.
+function ev_stale_ctx(s::StandState)
+    tc = Int(s.control.ev_tstv_cycle)
+    return EventCtx(tc >= 1 ? tc : Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s)
+end
+
+# The activity a PARMS keyword's evaluated PRMS(1..NP) make, in the store its non-PARMS form fills.
+function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vector{Float32}; pos::Int = typemax(Int),
+                       seq::Int = 0)
+    c = s.control
+    p(i) = i <= length(vals) ? vals[i] : 0f0
+    idt = Int32(idt)
+    if tag isa Int32                                      # a CUTS activity (ICFLAG): PRMS(1..6) + PRMS(7)
+        # OPSORT orders a cycle's activities by date, then ISEQ (input order): the evaluated activity takes the keyword's
+        # place among the schedule's cards (`pos` = cards read before it; earlier PARMS insertions shift it).
+        ins = c.acts.parms_ins
+        k = min(pos + count(<=(pos), ins) + 1, length(c.schedule) + 1)
+        insert!(c.schedule, k, ScheduledActivity(idt, tag, ntuple(p, 6), p(7)))
+        push!(ins, pos)
+    elseif tag isa Tuple                                  # (:ffe, code): an FFE activity, PRMS(1..NP) raw
+        ffe_schedule!(s, tag[2], idt, vals)
+    elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT
+        fc = unsafe_trunc(Int32, p(2))
+        fs = s.fire; k = _simfire_slot(fs, seq)
+        fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : (1 <= idt <= MAXCYC) ? Int(cycle_year_at(c, idt - 1)) : Int(idt)
+        ev = (Float32(fyear), p(1), Float32((Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)),
+              Float32(unsafe_trunc(Int32, p(3))), Float32(round(Int32, p(4), RoundNearestTiesAway)),
+              p(5), Float32(round(Int32, p(6), RoundNearestTiesAway)))
+        k === nothing ? push!(fs.fire_schedule, ev) : (fs.fire_schedule[k] = ev)
+        _fire_sync!(fs)
+    elseif tag === :fmortmlt                              # fmmain.f:79-90 PRMS = (multiplier, species IFIX, DBH lo, DBH hi)
+        push!(c.multipliers, GrowthMultiplier(:fmort, idt, unsafe_trunc(Int32, p(2)), p(1), p(3), p(4), false))
+    elseif tag === :mort
+        push!(c.multipliers, GrowthMultiplier(:mort, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
+    elseif tag === :fixdg || tag === :fixhtg              # grincr.f:463-525 reads PRM(1..4)
+        push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4)))
+    elseif tag === :crn                                   # crown.f:114-145 reads PRM(1..5)
+        push!(c.multipliers, GrowthMultiplier(:crn, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), p(5) > 0f0))
+    elseif tag === :fixmort                               # morts.f:785 OPGET(…,6,…,NP,PRM): NP = the argument count
+        push!(c.fixmort_events, ScheduledActivity(idt, Int32(97), ntuple(p, 6), Float32(length(vals))))
+    elseif tag === :htgstop || tag === :topkill           # htgstp.f OPGET(…,6,…,WK6)
+        push!(c.htgstp_events, ScheduledActivity(idt, Int32(tag === :htgstop ? 110 : 111), ntuple(p, 6)))
+    elseif tag === :fixcw                                 # cwidth.f OPGET(…,4,…,PRM)
+        push!(c.acts.fixcw, ScheduledActivity(idt, Int32(90), (p(1), p(2), p(3), p(4), 0f0, 0f0)))
+    elseif tag === :setsite                               # grincr.f:95 OPGET(…,6,…,PRM); PRM(1) is HABTYP's own code
+        push!(c.schedule, ScheduledActivity(idt, Int32(120), ntuple(p, 6), p(1)))
+    elseif tag === :prmfrost                              # grincr.f:209 OPGET(…,1,…,PRM)
+        push!(c.acts.permafrost, ScheduledActivity(idt, Int32(445), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    elseif tag === :resage                                # resage.f IAGE = IFIX(PRMS(1)) − IDT + IY(1)
+        push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+    elseif tag === :ccadj                                 # sstage.f UPDATECCCOEF OPGET(…,1,…,NP,PRM)
+        push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+    else                                                  # MULTS: PRM(1) species, PRM(2) value
+        push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2)))
     end
     return
 end
@@ -2226,6 +2297,10 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :fertilize; push!(cc.fertilize_events, _ev_redate(x, yr))
     elseif k === :volume;    push!(cc.volume_events, _ev_redate(x, yr))
     elseif k === :mistpinf;  push!(cc.mistpinf, _ev_redate(x, yr))
+    elseif k === :fixcw;      push!(cc.acts.fixcw, _ev_redate(x, yr))
+    elseif k === :permafrost; push!(cc.acts.permafrost, _ev_redate(x, yr))
+    elseif k === :resage;     push!(cc.acts.resage, _ev_redate(x, yr))
+    elseif k === :ccadj;      push!(cc.acts.ccadj, _ev_redate(x, yr))
     elseif k === :mistpref;  push!(cc.mistpref, (yr + x[1], x[2], x[3]))
     elseif k === :lists
         push!(cc.list_acts, ListActivity(x.code, yr + x.idt, copy(x.params), Int32(length(cc.list_acts) + 1)))
@@ -2238,7 +2313,7 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :addtrees
         push!(s.estab.addtrees, AddTreesActivity(yr + x.idt, x.iyr1, x.cmdln, false))
     elseif k === :parms
-        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = yr + x.idt, args = x.args))
+        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = yr + x.idt, args = x.args, seq = x.seq, pos = length(cc.schedule)))
     elseif k === :econ
         ec = s.econ.calc
         push!(ec.events, EconEvent(x.code, Int32(yr + x.date), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))

@@ -320,6 +320,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
         compute_forest_type!(s)
         last = c == ncyc
+        update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
         per = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
         # main columns reflect the start-of-cycle (pre-thin) stand.
         # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
@@ -552,6 +553,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
                 s.control.atrtlist_capture = nothing
             end
+            update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
             # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
             if strclass_collect !== nothing && _sstage_ntrees(s) > 0
                 compute_density!(s)

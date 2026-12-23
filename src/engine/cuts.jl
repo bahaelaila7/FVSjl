@@ -275,7 +275,92 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
         rem.tpa <= 0f0 && svs_post_salvage!(s)
         sv.salvtpa = 0f0
     end
+    _cuts_prune!(s)                 # cuts.f:1870-2036 PRUNE, the last step of CUTS
     return rem
+end
+
+"""
+    _cuts_prune!(s)
+
+PRUNE (cuts.f:1870-2036, act 249; once per cycle — the .sum driver and grow_cycle! both call CUTS): for every PRUNE of
+the cycle (OPFIND, OPSORT order; with no live record OPDEL1) PRMS = (method, FEET, proportion, species, DBH lo, DBH hi);
+each matching record (IFIX species 0 all / <0 group, DLOW ≤ DBH < DHI) gets its crown ratio cut by the method: 1 prune to
+FEET; 2/3 to FEET when that removes ≤ proportion of the crown, else (2) the proportion; 4 the proportion of the ratio;
+5 FEET off the crown length; 6/7 like 2/3 on the crown length. CTCRWN(I) = 1 − (HT−new base)/(HT−old base) (≥ 0). An
+activity that pruned a record calls FMPRUN (`_fmprun!`); one that pruned none is deleted.
+"""
+function _cuts_prune!(s::StandState)
+    c = s.control
+    fvscyc = Int32(Int(c.cycle) + 1)
+    c.acts.prune_cycle == fvscyc && return
+    c.acts.prune_cycle = fvscyc
+    any(a -> a.icflag == Int32(249) && act_due(s, a.year), c.schedule) || return
+    t = s.trees
+    for a in _cycle_acts(s, ScheduledActivity[x for x in c.schedule if x.icflag == Int32(249)])
+        t.n <= 0 && continue                                             # OPDEL1
+        imeth = unsafe_trunc(Int, a.params[1]); feet = a.params[2]; pprop = a.params[3]
+        ispec = unsafe_trunc(Int, a.params[4]); dlow = a.params[5]; dhi = a.params[6]
+        ctcrwn = zeros(Float32, t.n)
+        iprun = 0
+        @inbounds for i in 1:t.n
+            sp_field_matches(c, ispec, t.species[i]) || continue
+            (t.dbh[i] < dlow || t.dbh[i] >= dhi) && continue
+            ioldcr = t.crown_pct[i]; hti = t.height[i]; cri = Float32(ioldcr)
+            crlen = hti * cri / 100f0
+            crbase = hti - crlen
+            if imeth == 1 && feet > 0f0
+                if feet > crbase
+                    t.crown_pct[i] = unsafe_trunc(Int32, ((hti - feet) / hti) * 100f0 + 0.5f0)
+                    (t.crown_pct[i] < 5 && ioldcr > 5) && (t.crown_pct[i] = Int32(5))
+                    iprun += 1
+                end
+            elseif (imeth == 2 || imeth == 3) && feet > 0f0 && pprop > 0f0
+                if feet > crbase
+                    ftcut = feet - crbase; cutmax = crlen * pprop
+                    if ftcut <= cutmax
+                        t.crown_pct[i] = unsafe_trunc(Int32, ((hti - feet) / hti) * 100f0 + 0.5f0); iprun += 1
+                    elseif imeth == 2
+                        t.crown_pct[i] = unsafe_trunc(Int32, ((crlen - cutmax) / hti) * 100f0 + 0.5f0); iprun += 1
+                    end
+                end
+            elseif imeth == 4 && pprop > 0f0
+                t.crown_pct[i] = unsafe_trunc(Int32, cri * (1f0 - pprop) + 0.5f0); iprun += 1
+            elseif imeth == 5 && feet > 0f0
+                t.crown_pct[i] = unsafe_trunc(Int32, ((crlen - feet) / hti) * 100f0 + 0.5f0)
+                (t.crown_pct[i] < 5 && ioldcr > 5) && (t.crown_pct[i] = Int32(5))
+                iprun += 1
+            elseif (imeth == 6 || imeth == 7) && feet > 0f0 && pprop > 0f0
+                cutmax = crlen * pprop
+                if feet <= cutmax
+                    t.crown_pct[i] = unsafe_trunc(Int32, ((crlen - feet) / hti) * 100f0 + 0.5f0); iprun += 1
+                elseif imeth == 6
+                    t.crown_pct[i] = unsafe_trunc(Int32, ((crlen - cutmax) / hti) * 100f0 + 0.5f0); iprun += 1
+                end
+            end
+            basnew = (1f0 - (Float32(t.crown_pct[i]) * 0.01f0)) * hti
+            ctcrwn[i] = max(0f0, 1f0 - ((hti - basnew) / (hti - crbase)))
+        end
+        iprun > 0 && _fmprun!(s, ctcrwn)
+    end
+    return
+end
+
+# FMPRUN (fire/base/fmprun.f, every build): with FFE on, each record's pruned crown CROWNW(I,0:5)·CTCRWN(I)·P2T enters the
+# category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION
+# and FVS does not weight it by PROB(I) (kept) — then FMCROW recomputes CROWNW for the new crown ratios.
+function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
+    fs = s.fire
+    (fs === nothing || !fs.active) && return
+    t = s.trees
+    @inbounds for i in 1:t.n
+        sp = Int(t.species[i])
+        xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(t.crown_pct[i]))
+        idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * _FM_P2T
+        fs.cwd[10, 2, idc] += xv[1] * x
+        for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * x; end
+    end
+    ffe_fmcrow!(s)
+    return
 end
 function _cuts!(s::StandState; fint::Float32 = 5f0)
     # grincr.f:283 OLDBA=BA — the stand BA BEFORE CUTS, latched once per cycle (th[14]; cuts! may be re-entered post-thin
@@ -327,7 +412,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # cut methods after it in this CUTS's date-then-input order (OPMERG → OPSORT(IDATE,ISEQ); cuts.f:1457-1463).
     cc0 = s.control
     cc0.yardloss_prlost = 0f0; cc0.yardloss_prdsng = 0f0; cc0.yardloss_prcrwn = 1f0
-    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203)), acts)
+    if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203), Int32(249)), acts)
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end
@@ -1628,8 +1713,8 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         ccc = 1f0
         s.control.cc_coef != 1f0 && (ccc = s.control.cc_coef)
         s.control.cc_coef2 != 1f0 && (ccc = s.control.cc_coef2)
-        cct = 100f0 * (1f0 - exp(-0.01f0 * (100f0 * csdi * 0.785398f0 / 43560f0)))
-        cccsdi = (log(1f0 + (-cct / 100f0)) / (ccc / 100f0)) * (-1f0)
+        cct = 100f0 * (1f0 - fexp(-0.01f0 * (100f0 * csdi * 0.785398f0 / 43560f0)))   # EXP/ALOG = glibc expf/logf
+        cccsdi = (flog(1f0 + (-cct / 100f0)) / (ccc / 100f0)) * (-1f0)
         cradif = abs((((cccsdi / 100f0) / 0.785398f0) * 43560f0) - csdi)
         (area + cradif) > csdi || return _NO_REMOVAL
         rstock = ccc < 1f0 ? csdi + cradif : ccc > 1f0 ? csdi - cradif : csdi
@@ -1650,15 +1735,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         return
     end
 
-    if icut == 0
-        @inbounds for i in 1:n
-            d = t.dbh[i]; d <= 0f0 && continue
-            _cut_eligible(s, i, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            prem = wk4[i] * cuteff
-            prem > wk4[i] && (prem = wk4[i])
-            _rmc!(i, prem)
-        end
-    else
+    if icut != 0
         lbelow = icut == 1
         key = Vector{Float32}(undef, n)
         @inbounds for i in 1:n
@@ -1667,24 +1744,27 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         order = Vector{Int32}(undef, n); _rdpsrt!(key, order)
         econ_cut_order!(s, order)                    # ICUT>0 ⇒ sorted IND2 (cuts.f:798-799)
         ord = order
-        totcut = 0f0
-        @inbounds for it in order
-            d = t.dbh[it]; d <= 0f0 && continue
-            _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            totcut >= remove && break
-            w = cw[it] * cw[it]
-            w <= 0f0 && continue
-            prem = wk4[it] * ce
-            prem > wk4[it] && (prem = wk4[it])
-            cut_v = prem * w
-            if totcut + cut_v > remove
-                prem = (remove - totcut) / w
-                prem > wk4[it] && (prem = wk4[it])
-                cut_v = prem * w
-            end
-            totcut += cut_v
-            _rmc!(it, prem)
+    end
+    # cuts.f DO 1100 (ICFLAG 11), in IND2 order (identity when LSPECL): stop once REMOVE−TOTCUT ≤ 0 (:1185); PREM =
+    # WK4·CUTEFF (CUTEF1 when ICUT > 0, :893), CUT = PREM·CRWDTH² (:1228), XLEFT = REMOVE−(TOTCUT+CUT); the record that
+    # overshoots (XLEFT < 0, :1271) is the last: PREM = ((XLEFT+CUT)/CUT)·PREM (:1366), CUT = REMOVE−TOTCUT (:1368).
+    cef = icut == 0 ? cuteff : ce
+    totcut = 0f0
+    @inbounds for it in ord
+        remove - totcut > 0f0 || break
+        d = t.dbh[it]; d <= 0f0 && continue
+        _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
+        prem = wk4[it] * cef
+        prem > wk4[it] && (prem = wk4[it])
+        prem <= 0f0 && continue
+        cut_v = prem * cw[it] * cw[it]
+        xleft = remove - (totcut + cut_v)
+        if xleft < 0f0
+            prem = ((xleft + cut_v) / cut_v) * prem
+            cut_v = remove - totcut
         end
+        totcut += cut_v
+        _rmc!(it, prem)
     end
 
     return _cuts_do1700!(s, t, ord, wk4)
