@@ -306,15 +306,18 @@ end
 # FVS calls FMMAIN from GRADD after GRINCR's increment draws and after TRIPLE (grincr.f:543): FMEFF's potential
 # kill and FMPTRH run over that TRIPLEd record list at that RNG state. jl's non-fire path reaches the FMMAIN seam
 # before it triples, so the seam runs them on a scratch copy tripled from the cycle's stash (same records FVS has).
+# The scratch tripling must not reach the per-record extension state that TRIPLE also splits (BRTRIP, SVTRIP): SVS's
+# live objects would be re-pointed at scratch records (MEASURED SN 156207237010854 SVS+FMIN: objects 23-31 moved from
+# record 1 to 12 ⇒ SVRMOV killed 42 objects at the cycle-1 SVMORT, live 9).
 function _pofl_with_fmmain_trees(f, s::StandState, stash)
     stash === nothing && return f()
-    t0 = s.trees; w0 = s.wpbr
-    s.trees = deepcopy(t0); s.wpbr = nothing
+    t0 = s.trees; w0 = s.wpbr; v0 = s.svs
+    s.trees = deepcopy(t0); s.wpbr = nothing; s.svs = nothing
     try
         triple_records!(s, stash)
         return f()
     finally
-        s.trees = t0; s.wpbr = w0
+        s.trees = t0; s.wpbr = w0; s.svs = v0
     end
 end
 

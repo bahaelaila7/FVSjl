@@ -49,6 +49,7 @@ using FVSjl
     include("unit/test_opcycl_pre_inventory.jl")   # OPCYCL: activities dated before the inventory year run in cycle 1 (THINBBA/PLANT/SIMFIRE 2015 on a 2022 stand + cycle-number control) vs FVSop_up
     include("integration/test_d38_r9ht.jl")   # D38: the two SN FIA stands that SIGFPE'd FPE-trapping FVS in r9ht (short trees) run bit-exact vs strict FVSsn_up, 10 cycles (Summary + TreeList SHA-1)
     include("integration/test_cwcalc_bafloor.jl")   # vie/cwcalc.f BAREA floor (BA<=1 => 1) in the CR/CA crown-width kernels: sparse stand + post-fire dead records vs FVScr_up (TreeList SHA-256)
+    include("integration/test_cr_r2woodland.jl")    # r2oldv.f `(…)**3.` = powf(X,3.0) in the CR/EM region-2 woodland volumes: Black Hills forest 207 vs FVScr_up (TreeList/Summary SHA-256)
     include("integration/test_em_metric.jl")        # metric/base/evldx.f (ON/BC): slot conversions, literal-constant IRC=2, metric function bounds/results, FFE FIRE vars + stale RFINAL vs FVS{on,bc,ls}_up
     include("unit/test_bm_dbs.jl")          # FVS_BM_Main DBS table (dbsbmmain.f, PPBMMAIN): wwpb_main_report + write_dbs_bm_main! — aggregation bit-exact vs bmout.f gfortran-16 golden (WWPB reconstruction bar; no live oracle)
     include("unit/test_rd_dbs.jl")          # FVS_RD_Sum DBS table (dbsrd.f DBSRD1, RDSUM+RRDOUT): rd_sum_report (rdpr.f aggregation) — LIVE-oracle vs FVSkt_clean, ALL 20 cols (Ave_Pct_Root_Inf=PRINF + New_Inf_Prp_Ins/Exp/Tot=CORINF/EXPINF) BIT-EXACT at inventory+first projected cycle, cornered later (#206 WRD growth+spread straddle)
@@ -185,6 +186,7 @@ using FVSjl
     include("integration/test_svs_multicycle.jl") # SVS multi-cycle: end-of-projection + begin-cycle pictures vs live FVSkt
     include("integration/test_svs_snag.jl") # SVS mortality→snag: standing-dead aging + display bit-exact vs live FVSkt
     include("integration/test_svs_engine.jl") # SVS driven by run_keyfile: every .svs/index/.grd byte-identical to FVSkt/FVSie_up
+    include("integration/test_svs_variants.jl") # SVS for the other 22 variants (+ SO California, OP MXSVOB overflow): SHA-256 vs FVS<v>_up
     include("integration/test_cuts_cycle1.jl") # cycle-1 thin crown/mortality seeds + dated YARDLOSS (activity 203) vs FVSkt/FVSie_up .sum
     include("integration/test_thinauto.jl")    # THINAUTO: AUTSTK per build, ONTCUR(7) STOCK, YARDLOSS in force, vs FVS<v>_up (kt cr cs sn ie on)
     include("integration/test_cr_simfire1.jl")  # CR cycle-1 SIMFIRE: Black Hills PP crown group 25 + fuel-model snag BD on current height vs FVScr_up

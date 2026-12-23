@@ -122,16 +122,21 @@ Update the stand's `FireState` cover type, percent cover, big DBH, live fuels, a
 # fire_species_props.csv values (ALLDWN 110/90/100, FALLX = DECAYX = 1), HTX 1 for all four (FMR6HTLS), PBSOFT=PBSMAL=0.
 # A SNAGFALL/SNAGDCAY/SNAGBRK/SNAGPBN keyword value is kept (the per-species override dicts / a non-negative PB*).
 # MEASURED FVSso_g16 15364795010497 (forest 505) FVS_SnagDet 2020: the inventory SH snags 23.5->17.79 ft live, jl held them.
+# so/fmcba.f:893-940 the California-forest test and (FALLX, ALLDWN) by species group (DECAYX 999, HTX 1/0/1/0). Shared
+# with SVS, whose SVSTART calls the same block (entry SNGCOE) when FFE is off (vbase/svstart.f:131-135).
+_so_sngcoe_california(kodfor::Integer) = (500 <= kodfor < 600) || kodfor == 701
+_so_sngcoe_ca_fall(sp::Integer) = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
+                                  sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
+
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)
-    ca = (500 <= kodfor < 600) || kodfor == 701
+    ca = _so_sngcoe_california(kodfor)
     nsp = nspecies(s.variant)
     @inbounds for sp in 1:nsp
         k = Int32(sp)
         if ca
-            fx, ad = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
-                     sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
+            fx, ad = _so_sngcoe_ca_fall(sp)
             haskey(p.snag_fallx_ovr, k) || (p.snag_fallx_ovr[k] = fx)
             haskey(p.snag_alldwn_ovr, k) || (p.snag_alldwn_ovr[k] = ad)
             haskey(p.snag_decayx_ovr, k) || (p.snag_decayx_ovr[k] = 999f0)

@@ -295,8 +295,14 @@ _fmt_fixed(v::Float64, d::Integer)::String =
     d <= 2 ? Printf.format(_SVS_FFMT[d + 1], v) : Printf.format(Printf.Format(string("%.", d, "f")), v)
 
 # --- object list helpers ----------------------------------------------------------------------------------------------
-@inline function _svs_newobj!(sv::SVSState, x::Float32, y::Float32, is2f::Integer, iobjtp::Integer)::Bool
-    sv.nsvobj + 1 > _SV_MXSVOB && error("SVS: TOO MANY OBJECTS (MXSVOB=$_SV_MXSVOB, svestb.f:356-362)")
+# Full list (NSVOBJ = MXSVOB): FVS writes "STAND VISUALIZATION ERROR: TOO MANY OBJECTS", backs NSVOBJ off and calls
+# RCDSET(2,.TRUE.) (the run's return code only). The callers differ: SVESTB RETURNs (svestb.f:356-362 / :694-700) — this
+# returns false and adds nothing; SVRMOV carries on and stores the tree in slot MXSVOB (svrmov.f:472-482, `overwrite`).
+@inline function _svs_newobj!(sv::SVSState, x::Float32, y::Float32, is2f::Integer, iobjtp::Integer; overwrite::Bool = false)::Bool
+    if sv.nsvobj + 1 > _SV_MXSVOB
+        overwrite || return false
+        sv.nsvobj -= 1
+    end
     sv.nsvobj += 1
     k = sv.nsvobj
     sv.xsloc[k] = x; sv.ysloc[k] = y; sv.is2f[k] = Int(is2f); sv.iobjtp[k] = Int(iobjtp)
@@ -474,7 +480,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1)
+                _svs_newobj!(sv, x, y, i, 1) || return nothing           # svestb.f:356-362: RETURN (skips :468-716)
                 ntoadd[i] -= 1
             end
         end
@@ -528,7 +534,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
         ipt = Int(t.plot_id[r])
         for _ in 1:np
             (x, y) = _svgtpt(s, sv, ipt)
-            _svs_newobj!(sv, x, y, r, 0)
+            _svs_newobj!(sv, x, y, r, 0) || return nothing               # svestb.f:694-700: RETURN before SVSNAD
             push!(isnadd, sv.nsvobj)
             ntoadd[k] -= 1
         end
@@ -583,24 +589,31 @@ end
 function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     fs = s.fire
     (fs !== nothing && !isempty(fs.params.snag_htx)) && return get(fs.params.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))
-    tab = _ffe_west_htx(s.variant)
-    tab !== nothing && return tab[sp]
-    s.variant isa EasternMontana && (h = EM_FM_HTX[sp]; return (h, h, h, h))
-    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)
-    s.variant isa Northeast && return (1f0, 1f0, 1f0, 1f0)
+    # SO: FMVINIT leaves HTX = −1 and SVSTART's SNGCOE (so/fmcba.f:936-976) sets 1/0/1/0 (California) or 1 (Oregon)
+    s.variant isa SouthCentralOregon && return _svs_so_ca(s) ? (1f0, 0f0, 1f0, 0f0) : (1f0, 1f0, 1f0, 1f0)
+    h = fmvinit_snag_htx(s.variant, s.coef, sp)
+    h !== nothing && return h
+    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)   # sn/cs fmvinit.f HTX 0
     error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
 end
 
-# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %, CASE DEFAULT otherwise; the
-# R6 FMR6HTLS branch (PN/WC/BM/EC/OP, SO-Oregon) is not ported for SVS. NYRS = the FFE common (svs nyrs).
+# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %; CASE('PN','WC','BM','EC','OP') and
+# SO's Oregon forests (KODFOR not 505/506/509/511/701/514) call FMR6HTLS — one RANN per call (the SVSNAGE RANNGET/RANNPUT
+# bracket rolls it back) — and lose that fraction X2 a year unless HTX(KSP,·) is outside [0.99, 1.01]; AK and everything
+# else take CASE DEFAULT. NYRS = the FFE common (svs nyrs).
 function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, htcurr::Float32, ihrd::Integer)::Float32
-    r6_ffe_code(s.variant) === :none ||
-        error("SVS snag aging: FMSNGHT's FMR6HTLS branch ($(nameof(typeof(s.variant)))) is not ported")
+    r6 = _snag_r6htls(s)
+    x2 = r6 === :none ? 0f0 : r6_htls(r6, Int(ksp), rann!(s.rng))       # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
     htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
-    if s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
+    if r6 !== :none                                                      # fmsnght.f:74-89 / :91-108
+        i = htcurr > 0.5f0 * htd ? i1 : i2
+        htr = htcurr > 0.5f0 * htd ? htr1 : htr2
+        htsnew = (htx[i] > 1.01f0 || htx[i] < 0.99f0) ? htcurr * _svs_powi(1f0 - htr * htx[i] * sftmult, nyrs) :
+                                                        htcurr * _svs_powi(1f0 - x2, nyrs)
+    elseif s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
         htsnew = htcurr > 0.75f0 * htd ? htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs) : htcurr
     elseif htcurr > 0.5f0 * htd
         htsnew = htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs)
@@ -611,9 +624,15 @@ function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, h
     return htsnew
 end
 
+# SO on a California forest without FFE: SVSTART's SNGCOE (vbase/svstart.f:131-135 → so/fmcba.f:893-940) gives the
+# California FALLX/ALLDWN/DECAYX/HTX in place of the Oregon (fire_species_props.csv) values. With FFE, FMCBA has already put
+# them in the override dicts (_so_snag_params!).
+_svs_so_ca(s::StandState) = s.variant isa SouthCentralOregon && !_svs_lfmon(s) &&
+                            _so_sngcoe_california(Int(s.plot.user_forest_code))
+
 # FMSNGDK (fire/vbase/fmsngdk.f) years-to-soft with DECAYX (SNAGDCAY override when FFE is on); XMOD = SVHABT = 1.
 function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
-    dcx = coef_col(s.coef, :snag_decayx)[ksp]
+    dcx = _svs_so_ca(s) ? 999f0 : coef_col(s.coef, :snag_decayx)[ksp]
     s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
@@ -635,7 +654,7 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
                       burnyr::Integer)
     denttl <= 0f0 && return (0f0, 0f0, 0f0)
     coef = s.coef; fs = s.fire
-    fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
+    fx, ad = _svs_so_ca(s) ? _so_sngcoe_ca_fall(ksp) : (coef_col(coef, :snag_fallx)[ksp], coef_col(coef, :snag_alldwn)[ksp])
     rsoft = 0f0; rsmal = 0f0
     if fs !== nothing
         fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
@@ -648,7 +667,9 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
                                                           1f0 - fexp(flog(dzero / denttl) / p.pb_time))
         end
     end
-    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
+    # R6 FMSFALL: FMR6SDCY/FMR6FALL read the habitat ITYPE and (SO) KODFOR from COMMON, as for the FFE snags (snag.jl)
+    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant,
+                               itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
     return (dfalln, rsoft, rsmal)
 end
 
@@ -1146,7 +1167,7 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1)
+                _svs_newobj!(sv, x, y, i, 1; overwrite = true)          # svrmov.f:472-482: no RETURN
             end
         end
     end
@@ -2236,8 +2257,10 @@ const _SVCWD_BP = (0.000f0, 3.000f0, 6.000f0, 12.000f0, 999.000f0)      # svcwd.
 _svs_fmprob(s::StandState, i::Integer) = (s.svs::SVSState).fmprob[i]
 _svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copyto!(sv.fmprob, 1, src, 1, n); nothing)
 
-# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF)).
+# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF); the
+# CS/LS/NE/SN builds take MAX(X,MCF), fire/base/fmsvol.f:146-148 — the FFE eastern snag FMSVOL).
 function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
+    _snag_east_vol(s.variant) && return ffe_east_snag_vol_at(s, sp, d, h, xht)
     v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
     v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
     return v
