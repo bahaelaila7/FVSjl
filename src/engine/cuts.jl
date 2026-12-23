@@ -1541,6 +1541,43 @@ function _autstk_cr(s::StandState)
     return r > 2f0 ? 1f0 / ((temp / tmpmax) * fpow(r, slp)) : 1f0 / ((temp / tmpmax) * fpow(2f0, slp))
 end
 
+# ne/cutstk.f ENTRY AUTSTK (acd/cutstk.f is the same file): Solomon's NE stocking. Species → 8 groups (JJSP, :44-45; group 8
+# = the "other" species); SPTPA(g) = Σ PROB in record order; the group-8 TPA is spread over groups 1-7 in proportion to
+# their TPA (:81-84, only when Σ1..7 > 0) AND then again equally (·.14286, :89-93 — FVS falls through label 50 either
+# way); TPRED(g) = 10**(B0(g) − 1.605·LOG10(ORMSQD)) (1.0 for an empty group); RSD = Σ SPTPA/TPRED with group 4 divided by
+# TPRED(3) (:111, as written); FSTOCK = (100/RSD)·OLDTPA. ORMSQD/OLDTPA = grincr.f:291/295 (RMSQD/TPROB of the last DENSE);
+# THINAUTO runs only when no other thinning is due (cuts.f:397-398 LNOAUT), so PROB, TPROB and RMSQD are still the pre-CUTS
+# values here. FVS BUG: SPTPA(1:8)/SPATOT are automatic locals never zeroed — the strict (stock-flag) FVSne_up dies with
+# SIGFPE at :71 on the stack garbage; the corrected semantics (zeroed per call, private oracle
+# /workspace/.fvsup/tmp/ne_autstk/FVSne_autstk, docs/patches/livecrash_ne_autstk_uninit.patch) is what is ported here.
+const _NE_AUTSTK_JJSP = Int32[fill(6,7); fill(7,4); fill(6,6); fill(7,8); fill(2,7); fill(4,2); fill(3,5); 2; fill(1,8);
+                              fill(2,5); 1; fill(3,12); fill(5,2); fill(3,2); fill(8,38)]
+const _NE_AUTSTK_B0 = Float32[4.129, 3.990, 3.938, 4.029, 3.969, 4.135, 4.101]
+function _autstk_ne(s::StandState, t::TreeList, n)
+    sptpa = zeros(Float32, 8)
+    @inbounds for i in 1:n                                     # :69-72
+        g = Int(_NE_AUTSTK_JJSP[Int(t.species[i])])
+        sptpa[g] = sptpa[g] + t.tpa[i]
+    end
+    spatot = 0f0
+    @inbounds for g in 1:7; spatot = spatot + sptpa[g]; end   # :73-75
+    if spatot != 0f0                                           # :76, :81-84
+        @inbounds for g in 1:7
+            sppro = sptpa[g] / spatot
+            sptpa[g] = sptpa[g] + sppro * sptpa[8]
+        end
+    end
+    spatot = sptpa[8]                                          # :89-93 (label 50)
+    @inbounds for g in 1:7; sptpa[g] = sptpa[g] + 0.14286f0 * spatot; end
+    ormsqd = stand_qmd(s)
+    tpred = ntuple(g -> sptpa[g] == 0f0 ? 1f0 : powf(10f0, _NE_AUTSTK_B0[g] - 1.605f0 * log10f(ormsqd)), 7)   # :97-106
+    rsd = ((((((sptpa[1] / tpred[1] + sptpa[2] / tpred[2]) + sptpa[3] / tpred[3]) + sptpa[4] / tpred[3]) +
+              sptpa[5] / tpred[5]) + sptpa[6] / tpred[6]) + sptpa[7] / tpred[7])                         # :110-113
+    oldtpa = 0f0
+    @inbounds for i in _dense_order(s); oldtpa += t.tpa[i]; end   # TPROB: dense.f's IND1-order Σ PROB
+    return (100f0 / rsd) * oldtpa                              # :114-115
+end
+
 function _thin_auto!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
@@ -1551,10 +1588,10 @@ function _thin_auto!(s::StandState, act::ScheduledActivity)
     wk4 = Float32[t.tpa[i] for i in 1:n]
     # CS uses a per-species-group quadratic normal-yield stocking (cs/cutstk.f); SN/NE use the Reineke SDIMAX form.
     # AUTSTK (cutstk.f of the variant's build): cs/ls/canada-on normal-yield groups, cr GENGYM, else ie/cutstk.f (every
-    # western variant + SN). ne/cutstk.f's AUTSTK reads SPTPA/SPATOT uninitialised (no zeroing, no SAVE/DATA) — not
-    # ported; NE keeps the ie form.
+    # western variant + SN), ne/cutstk.f Solomon groups (_autstk_ne).
     v = s.variant
-    fulstk = v isa CentralStates ? _autstk_quad(s, t, wk4, n, _CS_AUTSTK_JJSP, _CS_AUTSTK_A1, _CS_AUTSTK_A2, _CS_AUTSTK_A3) :
+    fulstk = v isa Northeast ? _autstk_ne(s, t, n) :
+             v isa CentralStates ? _autstk_quad(s, t, wk4, n, _CS_AUTSTK_JJSP, _CS_AUTSTK_A1, _CS_AUTSTK_A2, _CS_AUTSTK_A3) :
              v isa LakeStates    ? _autstk_quad(s, t, wk4, n, _LS_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa Ontario       ? _autstk_quad(s, t, wk4, n, _ON_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa CentralRockies ? _autstk_cr(s) : _autstk(s, t, wk4, n, s.plot.sp_sdi_def)

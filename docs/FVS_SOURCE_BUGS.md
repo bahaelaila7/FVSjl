@@ -405,6 +405,36 @@ BORATE (2430) keywords were unported (rdinit SPINF 0.1/SPDBH 14 ⇒ 45 centers v
 (rdin.f options 30/31, rdcntl.f:101-115, rdspup.f:69-104) and test/unit/test_rd_spore_rdrate_live.jl matches the patched
 oracles (.sum, FVS_TreeList, FVS_RD_Sum).
 
+## ne/cutstk.f AUTSTK reads `SPTPA`/`SPATOT` uninitialised — every NE THINAUTO crashes (FIXED: source zeroing, validated 2026-12-23)
+
+**Symptom.** Live FVSne_up dies with SIGFPE at `ne/cutstk.f:71` (`SPTPA(IISPG) = SPTPA(IISPG) + PROB(I)` ← ENTRY AUTSTK :62 ←
+cuts.f:582 ← grincr.f:302) on the first cycle THINAUTO is evaluated — all three tiered NE FIA stands tried (66746760010538,
+17955726010661, 9740818010661; `THINAUTO 1 40 55`, test/harness/cuts/make_thinauto.jl). `acd/cutstk.f` is the same file
+(only the `$Id` line differs), so ACD has the same defect.
+
+**Root cause.** AUTSTK accumulates the per-group TPA into the local `REAL SPTPA(8)` and the total into the local `SPATOT`,
+but neither is ever zeroed and neither has SAVE/DATA: only `TPRED(1:7)` is cleared (:63-65). Under the makefile flags
+(no `-fno-automatic`) they live on the stack, so the sums start from whatever the previous calls left there — with the
+`-ffpe-trap=invalid,…,denormal` flags the first add on a NaN/denormal pattern traps. Built with `-fno-automatic` they would
+instead carry over from the previous AUTSTK call (never reset), equally wrong. `SPTPA(8)` (the "other species" group) is
+read at :83/:90 for the same reason.
+
+**Fix** — `docs/patches/livecrash_ne_autstk_uninit.patch` (`patch -p1`-clean on upstream-1220; applies to acd/cutstk.f with the
+path changed): zero `SPTPA(1:8)` and `SPATOT` at the ENTRY, next to the existing TPRED loop. Nothing else is changed — in
+particular the group-8 TPA is still spread twice (proportionally at :81-84 and then equally at :89-93, because label 50 is
+fallen through) and group 4 is still divided by `TPRED(3)` (:111); both are as written and are reproduced.
+
+**Private oracle.** `/workspace/.fvsup/tmp/ne_autstk/FVSne_autstk` (sha256 5d32c29a…), built by
+`/workspace/.fvsup/tmp/ne_autstk/build.sh ne` from the FVSne_up objects: the unchanged relink reproduces FVSne_up's sha256,
+the unpatched cutstk.f recompiled with the stock flags has identical .text/.data/disassembly, and only cutstk.o is swapped.
+Zero regression: the 70 tiered NE keyfiles and tests/FVSne/net01 give identical .sum (header dropped) on both binaries
+(none of them reaches AUTSTK).
+
+**FVSjl.** `_autstk_ne` (src/engine/cuts.jl) ports ne/cutstk.f with the corrected (zeroed) semantics; before it NE used the
+ie/cutstk.f Reineke form. test/integration/test_thinauto.jl ne/auto (17955726010661: thins 483 TPA in 1995) and
+ne/auto_nothin (66746760010538: FSTOCK above the stand TPA, no thin) match FVSne_autstk in every .sum row and FVS_Compute
+row. Upstream report draft: /workspace/.postswap/resume/upstream_ne_autstk.md.
+
 ## NE summary volume dropped to 0 at extreme-height cycles (FVSjl reproduces the CORRECT nonzero volume)
 Found via the FIA-compat sweep (audit 43do), NE stand 207147469020004 (dense regen, 900 TPA seedlings → sawtimber).
 The NE .sum reports **0 for ALL volume columns (TCuFt/MCuFt/SCuFt/BdFt) at 2053 and 2063** while the stand carries

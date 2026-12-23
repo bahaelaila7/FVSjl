@@ -679,6 +679,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["BCCF"] = dn.relden                                                      # TSTV1(8) = RELDEN (no /GROSPC)
     d["BTOPHT"] = dn.avh
     d["BADBH"] = dn.rmsqd
+    d[" TPROB"] = dn.tprob; d[" BA"] = dn.ba        # this DENSE's raw TPROB/BA for phase 2 without removal (no FVS name has a blank)
     d["YES"] = 1f0; d["NO"] = 0f0; d["ALL"] = 0f0
     d["CYCLE"] = Float32(fvscyc)
     d["NUMTREES"] = Float32(s.trees.n)
@@ -765,6 +766,16 @@ function _ev_load_g2!(s::StandState, rem)
     d["ACCF"] = dn.relden
     d["ATOPHT"] = dn.avh
     d["AADBH"] = dn.rmsqd
+    # grincr.f:318-321: DENSE re-runs after CUTS only when ONTREM(7) > 0, so with nothing removed ATTPA/ATBA/ATCCF/ATAVH/
+    # ATAVD (:324-329) are the LAST DENSE's — the phase-1 B-values. A cut method that removed nothing has still compacted
+    # the zero-PROB records (cuts.f:255-275), and re-summing over that order moved ATPA 1 ULP (MEASURED FVSne_autstk
+    # 66746760010538 THINAUTO, no removal: A3 2025 1362.2269 live vs 1362.2268).
+    nodense = !(rem.tpa > 0f0) && haskey(d, " TPROB")
+    if nodense
+        d["ATPA"] = d["BTPA"]; d["ABA"] = d["BBA"]; d["ACCF"] = d["BCCF"]
+        d["ATOPHT"] = d["BTOPHT"]; d["AADBH"] = d["BADBH"]
+        dn = (tprob = d[" TPROB"], ba = d[" BA"], relden = d["BCCF"], rmsqd = d["BADBH"], avh = d["BTOPHT"])
+    end
     sf = c.ev_sumf
     # ONTREM(7)/OCVREM(7)/OMCREM(7)/OBFREM(7)/OSCREM(7): the PCTILE removal totals of this CUTS (cuts.f:1772-1786)
     rt = get(sf, :rem_tpa, 0f0); rc = get(sf, :rem_cuft, 0f0); rm = get(sf, :rem_mcuft, 0f0)
@@ -783,7 +794,7 @@ function _ev_load_g2!(s::StandState, rem)
     adw, ahw = _ev_wtba(s, dn.ba)
     d["ADBHWTBA"] = adw; d["AHTWTBA"] = ahw
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
-    d["AGMD"] = _ev_dr016(s, dn.tprob)                                         # TSTV2(38) = DR016 (post-CUTS DENSE)
+    d["AGMD"] = nodense ? d["BGMD"] : _ev_dr016(s, dn.tprob)                  # TSTV2(38) = DR016 (post-CUTS DENSE)
     for nm in _EV_BIO_AR; d[nm] = 0f0; end                                    # TSTV2(22-37): 0 without LFIANVB
     ex = c.ev_x
     :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
