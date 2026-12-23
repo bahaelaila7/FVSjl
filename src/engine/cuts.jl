@@ -640,40 +640,30 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     return _cuts_do1700!(s, t, 1:n, wk4)                # cuts.f DO 1700 (LSPECL ⇒ IND2 = identity): residual rule + ESTUMP + totals
 end
 
-# THINPRSC (cuts.f label_300 → label_550 lspecl path, ICFLAG 7): "prescription" thin.
-# Despite the name it is not a per-DBH-class table — it removes the records the user
-# PRE-MARKED with a cut code in the tree data (KUTKOD≥2; cuts.f:616-617 for the single-
-# prescription case nps==1), at cutting efficiency `cuteff` (params[1]). All species,
-# all DBH (label_300 leaves valmin=0/valmax=9999). Each marked record loses cuteff·tpa.
-# (Multiple same-year prescriptions, nps>1, use the kutnow/KUTKOD-match path — deferred;
-# snt01 uses one THINPRSC so nps==1.)
+# THINPRSC (cuts.f label 300 → 550, ICFLAG 7): removes the records PRE-MARKED with a cut code in the tree data, at cutting
+# efficiency CUTEFF = PRMS(1) (initre.f:1194-1196 fills a blank with EFF; an explicit 0 removes nothing). Selection
+# (cuts.f:1108-1121, WK2 at label 750): NPS = 1 (no 3rd field) ⇒ KUTKOD ≥ 2; NPS = 2 ⇒ KUTKOD = KUTNOW = IFIX(PRMS(2))
+# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 reads a WK6 the fvsCutNow API preloads with per-record
+# proportions (cuts.f:196-198) — not reachable from a keyword file, where WK6 holds the last pass's leftovers; nothing is
+# selected here. All species, all DBH, LNOCUT false, no SPLEAVE (LINCL is only tested at label 800). LSPECL ⇒ record order.
+# DO 1100 (cuts.f:1191-1399): PREM = WK4·CUTEFF capped at WK4, booked through _do1100_commit! (yarding loss, WK4) like every
+# other method; DO 1700 (_cuts_do1700!) then removes PROB − WK4 with the .0005 / 1E-5 rules and books TCUT/WK3/ESTUMP.
 function _thinprsc!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return _NO_REMOVAL
-    cuteff = act.params[1] > 0f0 ? act.params[1] : s.control.cut_eff   # blank ⇒ EFF (CUTEFF default)
-    cuteff <= 0f0 && return _NO_REMOVAL
-    cuteff > 1f0 && (cuteff = 1f0)
-    rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
-    @inbounds for i in 1:n
-        t.cut_code[i] < Int32(2) && continue        # only pre-marked (KUTKOD≥2) records
-        prem = t.tpa[i] * cuteff
+    cuteff = act.params[1]
+    nps = act.params[3] >= 2f0 ? 2 : 1
+    kutnow = trunc(Int32, act.params[2])
+    (nps == 2 && kutnow == Int32(-1)) && return _NO_REMOVAL
+    wk4 = Float32[t.tpa[i] for i in 1:n]
+    @inbounds for it in 1:n
+        (nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
+        prem = wk4[it] * cuteff
+        prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
-        # cuts.f:1631-1637: if the RESIDUAL (what's left after the cut) is ≤ 0.0005 (and something WAS
-        # removed), delete the whole record — cut the ENTIRE tree (PROB→0), so TREDEL compacts it out.
-        # Without this jl kept 0.001-scale fragment records that FVS removes (D14: proportional THINPRSC ×
-        # tripling left ~13 tiny fragments jl retained vs live's TREDEL-compacted list ⇒ divergent record
-        # structure amplified at the saw threshold).
-        _cut_yard_loss!(s, i, prem)          # DSNG/SSNG (cuts.f:1382-1385) on the DO 1100 PREM, before the .0005 rule
-        p = t.tpa[i] - prem                  # cuts.f:1631 P=PROB(IT)-PREM (kept when the whole record is cut)
-        p <= 0.0005f0 && (prem = t.tpa[i])
-        t.tpa[i] -= prem
-        _log_cut!(s, t, i, prem)             # ESTUMP
-        rd_str!(s, i, prem, p + prem)        # RDSTR(IT,PREM,P+PREM) (cuts.f:1718)
-        rtpa  += prem;                  rcuft  += prem * t.cuft_vol[i]
-        rmcuft += prem * t.merch_cuft_vol[i]; rscuft += prem * t.saw_cuft_vol[i]
-        rbdft += prem * t.bdft_vol[i]
+        _do1100_commit!(s, wk4, it, prem)
     end
-    return (tpa = rtpa, cuft = rcuft, mcuft = rmcuft, scuft = rscuft, bdft = rbdft)
+    return _cuts_do1700!(s, t, 1:n, wk4)
 end
 
 # Static (non-size) part of the RDPSRT cut-priority weight (cuts.f:1074):

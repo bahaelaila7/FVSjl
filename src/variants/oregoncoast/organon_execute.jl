@@ -190,6 +190,17 @@ function organon_common_growth(c, buf::OrganonBuffer, isp_fvs::AbstractVector{<:
 end
 
 """
+    organon_cr2_slot(c, i, cur) -> Float32
+
+/ORGANON/ CR2(I) as {oc,op}/crown.f:279-286 reads it: this cycle's stash when `cur` (slot I written by the cycle's
+EXECUTE / PREPARE), else whatever the COMMON last held in that slot (`organon_com[3]`) — zeroed 1..2000 only by a completed
+EXECUTE (execute2.f:210) and NOT by {oc,op}/grinit.f (which clears IORG/TREENO/.../TWARNING, not CR2), so an EDIT_RUN-error
+or no-big-6 cycle reads the previous EXECUTE's CR2, even one from the previous stand of the run.
+"""
+organon_cr2_slot(c, i::Integer, cur::Bool) =
+    cur ? c.op_cr2[i] : (i <= length(c.organon_com[3]) ? c.organon_com[3][i] : 0f0)
+
+"""
     organon_common_store!(c, g, n; ran, lorganon)
 
 Keep `organon_com` in step with /ORGANON/: a completed EXECUTE writes DGRO/HGRO/MORTEXP(1..NTREES) and CR2(1..NTREES) after

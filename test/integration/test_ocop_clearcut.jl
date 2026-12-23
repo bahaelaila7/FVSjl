@@ -22,6 +22,12 @@
 #           stops it (SERROR(6), execute2.f:529). Nothing is written: the cycle copies back /ORGANON/ DGRO/HGRO/CR2/MORTEXP as
 #           they stood (all 0 — ORGANON never ran) ⇒ DDS floor, HTG floor, ICR 1, FVS-native mortality. The stock oracles SIGFPE on
 #           that DGRO=0 at {op,oc}/dgdriv.f ALOG(0); goldens from the private FVS{op,oc}_dgdfix (docs/FVS_SOURCE_BUGS.md).
+#   opcc2s  two stands in one run: opcca0's stand uncut (ORGANON every cycle), then the ageless clearcut stand (STAND_CN+'Z');
+#           /ORGANON/ DGRO/HGRO/CR2/MORTEXP have no per-stand reset ({oc,op}/grinit.f:390-405 clears IORG &c, :422-427 STOR, not
+#           those), so stand B's EDIT_RUN-error cycles copy back stand A's last EXECUTE and CROWN reads stand A's CR2 for the slots
+#           stand B's ESTAB fills (stale IORG=1) — FVSjl carries StandState.calib.organon_com across stands (organon_cr2_slot).
+#   occc2s  occca0 likewise (live stand B differs from occca0 through the other run-level carries; MEASURED: dropping the
+#           /ORGANON/ carry or the COMMON-CR2 crown read fails opcc2s only, so the copy-back itself is pinned by opcc2s).
 # Goldens (test/fixtures/ocop_clearcut/make_goldens.py, FVSop_up/FVSoc_up [+ _dgdfix] 2026-12-23): <case>.sum.save + SHA-256 over
 # FVS_TreeList / FVS_StrClass (every column but CaseID, full Float64 bits).
 
@@ -31,8 +37,9 @@ const _OCC_DIR = joinpath(@__DIR__, "..", "fixtures", "ocop_clearcut")
 const _OCC_CASES = [("opccdf", "op.db", FVSjl.Olympic()), ("opccrw", "op.db", FVSjl.Olympic()),
                     ("occcdf", "oc.db", FVSjl.OregonCoast()), ("occcpp", "oc.db", FVSjl.OregonCoast()),
                     ("opccmix", "op.db", FVSjl.Olympic()), ("occcmix", "oc.db", FVSjl.OregonCoast()),
-                    ("opcca0", "op0.db", FVSjl.Olympic()), ("occca0", "oc0.db", FVSjl.OregonCoast())]
-const _OCC_TABLES = ["FVS_TreeList" => "Year,TreeId,TreeIndex", "FVS_StrClass" => "Year"]
+                    ("opcca0", "op0.db", FVSjl.Olympic()), ("occca0", "oc0.db", FVSjl.OregonCoast()),
+                    ("opcc2s", "op2s.db", FVSjl.Olympic()), ("occc2s", "oc2s.db", FVSjl.OregonCoast())]
+const _OCC_TABLES = ["FVS_TreeList" => "StandID,Year,TreeId,TreeIndex", "FVS_StrClass" => "StandID,Year"]
 _occ_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _occ_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _occ_field(v::Integer) = string(v)
@@ -73,6 +80,12 @@ end
         # non-vacuity: some post-clearcut records take the stale inventory-slot IORG=1 crown (ICR 1), others the RW form
         pcs = [Int(r.PctCr) for r in SQLite.DBInterface.execute(dbo, "select PctCr from FVS_TreeList where Year = 2013")]
         @test count(==(1), pcs) > 0 && count(>(1), pcs) > 0
+    end
+    if c == "opcc2s"
+        # non-vacuity: stand B's first post-clearcut crowns are ANINT(stand A's leftover /ORGANON/ CR2·100), not ICR 1
+        pcs = [Int(r.PctCr) for r in SQLite.DBInterface.execute(dbo,
+               "select PctCr from FVS_TreeList where StandID like '%Z' and Year = (select min(Year) from FVS_TreeList) + 5")]
+        @test count(>(1), pcs) > 0
     end
     SQLite.close(dbo)
 end

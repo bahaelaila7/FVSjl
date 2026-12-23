@@ -1333,7 +1333,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     elseif icflag == Int32(7)
         p1 = f(2, eff)
         p1 < 0f0 && (errgro!(s, 4); return nothing)                   # initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
-        return (p1, f(3, 0f0), 0f0, 0f0, 0f0, 0f0)
+        return (p1, f(3, 0f0), pr[3] ? 2f0 : 1f0, 0f0, 0f0, 0f0)   # PRMS(2)=KUTNOW + NPS (initre.f:1201-1208)
     elseif icflag == Int32(8) || icflag == Int32(12)
         isp = _spdecd_field(s, rec, 5)
         isp === nothing && return nothing
