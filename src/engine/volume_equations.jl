@@ -361,8 +361,11 @@ end
 westside), else `nothing` (the BLM 7xx forests take a different VOLEQDEF region)."
 function r6_voleq_oc_op(s::StandState, sp::Int)
     kodfor = Int(s.plot.user_forest_code)
-    600 <= kodfor < 700 || return nothing
     fia = something(tryparse(Int, strip(s.coef.code_fia[sp])), 0)
+    # OP Quinault IR 800 (IREGN 8): op/sitset.f:265-268 IRDUM=6, FORDUM='09' — volumed as Olympic 609 (fvsvol.f:97-100
+    # does the same remap for NATCRS). MEASURED FVSop_up STDINFO 800 (jl had the BLMVOL path: TCuFt 1458 vs live 1859).
+    (s.variant isa Olympic && kodfor ÷ 100 == 8) && return r6_eqn_westside(9, 0, fia)
+    600 <= kodfor < 700 || return nothing
     return r6_eqn_westside(kodfor % 100, 0, fia)
 end
 

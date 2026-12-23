@@ -9,8 +9,7 @@
 #   • JU(11): western-juniper DF-projection (UT-variant form, so/dgf.f:568-586)
 #   • AS(24): aspen DGFASP (UT-variant form, so/dgf.f:591-596) → shared `_em_dgfasp`
 #   • RA(22): red alder decreasing-increment eqn (byte-identical to WC/EC/PN, so/dgf.f:603-616)
-#   Warm Springs (IFOR==10) borrows EC/WC eqns for sp {1,2,6,7,18,32}; sot01 forest 601 = IFOR1 ⇒ inert,
-#   scaffolded but not yet cyc-exact.
+#   Warm Springs (IFOR==10, forest 799) borrows EC/WC eqns for sp {1,2,6,7,18,32} (DGCONS + CONSPP + DDS + PVAR).
 # RMAI (so/maical.f) is a stand constant (ADJMAI, capped 128) computed in `so_dgcons!` and cached in
 # p.mai_adj so both DGCON and the CONSPP/dgf! body read it. MEASURED bit-exact vs FVSso_g16 dgf per-tree
 # LN(DDS) on sot01 (all 33 species: general + JU + AS + RA branches).
@@ -245,10 +244,36 @@ function so_dgcons!(s::StandState)
         c.atten[isp] = isp == 11 ? 1000f0 :
                        isp == 16 ? SO_IBSERV_16[isic] :
                        isp == 24 ? SO_IBSERV_24[isic] : SO_OBSERV[isp]
+        if ifor == 10 && isp in SO_WSPR_SP
+            # so/dgf.f:812-924 Warm Springs (forest 799): WC/EC equations with translated site, Mt Hood location constants
+            if isp == 1 || isp == 2                                 # WP & SP (WC)
+                xs = isp == 1 ? 1.96f0 * sitear : sitear
+                dgcon = -0.589570f0 - 0.023376f0 * elev + 0.404010f0 * flog(xs) + 0f0
+                c.atten[isp] = 596f0
+            elseif isp == 6                                         # IC (WC)
+                dgcon = -1.310067f0 + 0.252853f0 * flog(25.0f0 + 1.2f0 * sitear) + 0f0
+                c.atten[isp] = 475f0
+            elseif isp == 7                                         # LP (EC)
+                ssp = (-0.142328f0 * sina - 0.064328f0 * cosa - 0.097297f0) * slope + 0.094464f0 * slope * slope
+                dgcon = -1.084679f0 - 0.001124f0 * elev + 0.458662f0 * flog(12.25f0 + 1.325f0 * sitear) + ssp
+                c.atten[isp] = 1478f0
+            elseif isp == 18                                        # RC (WC)
+                dgcon = 0.645645f0 - 0.050081f0 * elev + 0.000660f0 * elev * elev + 0.139734f0 * flog(sitear) + 0f0
+                c.atten[isp] = 1309f0
+            else                                                    # 32 OS: Alaska yellow cedar (WC)
+                ssp = (0.679903f0 * sina - 0.023186f0 * cosa) * slope
+                dgcon = -1.277664f0 + 0.244694f0 * flog(3.5f0 + 1.45f0 * sitear) + ssp
+                c.atten[isp] = 0f0
+            end
+            c.dg_const[isp] = dgcon
+        end
     end
     apply_ldcor2_dgcon!(s, ())   # so/dgf.f:1000-1001: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
+
+# Warm Springs (SO IFOR 10, forest 799) species that take the WC/EC equations (so/dgf.f:524-530, 624-688, 812-924)
+const SO_WSPR_SP = (1, 2, 6, 7, 18, 32)
 
 # so/dgf.f main body — per-tree WK2 = LN(DDS). 4 branches: JU(11), AS(24), RA(22), GENERAL.
 function dgf!(s::StandState, ::SouthCentralOregon)
@@ -271,7 +296,10 @@ function dgf!(s::StandState, ::SouthCentralOregon)
         bark = so_bratio(sd, isp, d)
         relht = avh > 0f0 ? min(t.height[i] / avh, 1.5f0) : 0f0
         # CONSPP = DGCON + COR + 0.01·DGCCFA·RELDEN + 0.01·DGMACC·RMAI·RELDEN
-        conspp = c.dg_const[isp] + cor + 0.01f0 * SO_DGCCFA[isp] * relden +
+        wspr = Int(p.forest_idx) == 10 && isp in SO_WSPR_SP
+        # so/dgf.f:524-530: Warm Springs' borrowed species drop the RELDEN terms (CONSPP = DGCON + COR)
+        conspp = wspr ? c.dg_const[isp] + cor :
+                 c.dg_const[isp] + cor + 0.01f0 * SO_DGCCFA[isp] * relden +
                  0.01f0 * SO_DGMACC[isp] * rmai * relden
         if isp == 11                                              # JU: western-juniper DF-projection (UT)
             dpp = d < 1f0 ? 1f0 : d
@@ -292,6 +320,20 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                                 const0 - (const0 / 10f0) * (d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
             dds = flog(diagr * (2f0 * d * bark + diagr)) + flog(cor2_of(s, isp)) + cor
+        elseif wspr                                               # so/dgf.f:624-688 Warm Springs WC/EC equations
+            ld = flog(d); l1 = flog(d + 1f0)                     # Fortran order: (coef·BAL)/ALOG(D+1)
+            dds = if isp == 1 || isp == 2                         # WP & SP (WC)
+                conspp + 0.844690f0 * ld + 1.597250f0 * cr - 0.0000596f0 * d * d - 0.003726f0 * bal / l1 - 0.000257f0 * pccf
+            elseif isp == 6                                       # IC (WC)
+                conspp + 0.879338f0 * ld + 1.970052f0 * cr - 0.0001323f0 * d * d - 0.004215f0 * bal / l1 - 0.000173f0 * ba
+            elseif isp == 7                                       # LP (EC)
+                conspp + 0.554261f0 * ld + 1.423849f0 * cr - 0.004803f0 * bal / l1 - 0.000627f0 * pccf
+            elseif isp == 18                                      # RC (WC)
+                conspp + 0.843013f0 * ld + cr * (2.878032f0 - 1.631418f0 * cr) - 0.0000644f0 * d * d -
+                    0.003923f0 * bal / l1 - 0.000552f0 * pccf
+            else                                                  # 32 OS (WC Alaska yellow cedar)
+                conspp + 0.816880f0 * ld + 2.471226f0 * cr - 0.0002536f0 * d * d - 0.005950f0 * bal / l1 - 0.000147f0 * ba
+            end
         else                                                      # GENERAL Wykoff ln(DDS)
             dummy = isp == 14 ? -0.799079f0 : 0f0                 # SF(14) DUMMY from EC
             balx = (isp == 11 || isp == 16) ? bal / 100f0 : bal   # sp 11/16 scaled BAL

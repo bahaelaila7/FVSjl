@@ -270,6 +270,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kt_match.jl")  # estb MATCH tally (TALLY 1 >20 yr after inventory: PLPROB→NSTORE, ESPROB·NEWTPP/ITPP) + IPVEC/LBIRTH COMMON carried across stands vs FVSkt_up: .sum + SHA-256 of TreeList/Summary/Error
     include("integration/test_oc_firemort.jl")  # OC multi-stand: non-tripling fire cycle MortPA = FMKILL WK2 MAX(MORTS,FIRKIL) + carried IPVEC vs FVSoc_up: .sum + SHA-256 of TreeList/Summary
     include("integration/test_forkod_fvs03.jl")   # FORKOD FVS03 per variant + DBSERROR/DBSREFERENCE case, DSNOUT refusal/carry vs FVS{v}_up
+    include("integration/test_forest_codes.jl")   # forest-code FORKOD/SITSET/volume paths (SN 701/905/908, KT 621, OP 800, SO 799 …) vs live .sum
     include("integration/test_mortmsb.jl")       # MORTMSB/MSBMRT alternate mature-stand-breakup mortality vs live FVS
     include("integration/test_sprout_table.jl")  # SPROUT per-species/DBH-range multiplier table (esuckr act 450) vs live FVS
     include("integration/test_estab_pccf.jl")     # regen crown ratio uses stand CCF (PCCF), not 0 — vs live FVS
