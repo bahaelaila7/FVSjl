@@ -2100,10 +2100,16 @@ function rd_rate!(mcrate::AbstractVector{Float32}, ncents::Int, nscen::Int,
         while true
             num = trunc(Int, div + rem)
             rem = div + rem - Float32(num)
+            # rdrate.f:121-125 DO 250, with the PATCHED-oracle boundary guard (/workspace/.fvsup/tmp/rdrate_oob/rdrate.f):
+            # the accumulated NUM can overshoot GCENTS (Float32 REM: e.g. NSIM 3, GCENTS 100 ⇒ NUM 34 on the 4th pass ⇒ I up
+            # to 133), and the post-increment test reads RRA(GCENTS+1) = RRA(101) at GCENTS = 100 — out of RRA(100): live
+            # FVStt_up/FVSie_up SIGFPE at rdrate.f:124. Stop at the last center; the read is skipped past GCENTS. LZERO is
+            # unaffected: the first pass already reads the unassigned RRA(2) = 0 (GCENTS ≥ 2 here) ⇒ LZERO = .TRUE.
             for _j in 1:num
+                i > gcents && break
                 rra[i] = mcrate[k]
                 i += 1
-                (!lzero && rra[i] == 0.0f0) && (lzero = true)
+                (i <= gcents && !lzero && rra[i] == 0.0f0) && (lzero = true)
             end
             k = min(nsim, k + 1)
             i <= gcents || break

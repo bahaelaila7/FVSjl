@@ -1,0 +1,21 @@
+diff --git a/rd/rdrate.f b/rd/rdrate.f
+--- a/rd/rdrate.f
++++ b/rd/rdrate.f
+@@ -119,10 +119,16 @@
+         REM = DIV + REM - NUM 
+           
+         DO 250 J= 1, NUM
++C         STOP AT THE LAST CENTER: THE ACCUMULATED NUM CAN OVERSHOOT
++C         GCENTS, AND I = GCENTS+1 IS PAST RRA(100) WHEN GCENTS = 100.
++          IF (I .GT. GCENTS) GOTO 260
+           RRA(I) = MCRATE(IRRSP,K)
+           I = I + 1         
+-          IF ((.NOT. LZERO) .AND. (RRA(I) .EQ. 0.0)) LZERO = .TRUE.
++          IF (I .LE. GCENTS) THEN
++            IF ((.NOT. LZERO) .AND. (RRA(I) .EQ. 0.0)) LZERO = .TRUE.
++          ENDIF
+   250   CONTINUE
++  260   CONTINUE
+           
+         K = MIN0(NSIM,K + 1)
+         IF (I .LE. GCENTS) GOTO 200
