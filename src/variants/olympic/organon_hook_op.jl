@@ -164,7 +164,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     # op/dgdriv.f:298-321 (== oc) sits after the big-6 gate (:253 GO TO 261) and the ORGOFF exit (:167 GO TO 262): no thinning
     # is recorded in a cycle ORGANON does not run (e.g. the clearcut cycle, ITRN=0). MEASURED FVSop_up rw.db THINDBH 2008 +
     # PLANT DF: INDS(7)=0, BART=0 at every later DGDRIV (jl had booked BART(1)=126 ⇒ HG_THIN/DG_THIN on the plantation).
-    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg; atba = s.plot.at_ba) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)   # execute2.f:231-252 cycle-decayed CALIB
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]

@@ -43,17 +43,20 @@ organon_resubmax(s::StandState) = (i = s.control.org_inds; i[11] == 1 || i[12] =
 """
     organon_thin_update!(th, ba, cyclg) -> th
 
-oc|op/dgdriv.f:304-327 "MANAGE THE THINNING VARIABLES": with OLDBA (grincr.f:283, pre-CUTS BA, th[12]) above the current
-(post-thin) BA, shift YST/BART down one slot and set YST(1)=(CYCLG-1)*5, BART(1)=OLDBA-ATBA (ATBA=BA, grincr.f:319),
-BABT=OLDBA. Once per cycle (th[13]).
+oc|op/dgdriv.f:304-327 "MANAGE THE THINNING VARIABLES": with OLDBA (grincr.f:293, pre-CUTS BA, th[12]) above the current
+BA, shift YST/BART down one slot and set YST(1)=(CYCLG-1)*5, BART(1)=OLDBA-ATBA, BABT=OLDBA. Once per cycle (th[13]).
+The test reads the CURRENT BA (COMCUP's DENSE, comcup.f:139, refreshes it after a PROB<=1E-5 deletion), BART(1) the ATBA
+saved right after CUTS (grincr.f:320, before COMCUP). MEASURED FVSop_up dense DF/WH plantation ICYC 7: OLDBA 295.367371 >
+BA 295.367340 (COMCUP dropped stubs) ⇒ the thin is booked with BART(1)=0 (ATBA=OLDBA, no cut) — jl had BART(1)=3.05E-5
+⇒ HG_THIN 0.99999946.
 """
-function organon_thin_update!(th::Vector{Float32}, ba::Float32, cyclg::Int)
+function organon_thin_update!(th::Vector{Float32}, ba::Float32, cyclg::Int; atba::Float32 = ba)
     if th[13] != Float32(cyclg) + 1f0 && th[12] > ba
         @inbounds for i in 5:-1:2
             th[i] = th[i-1]; th[5+i] = th[5+i-1]
         end
         th[1] = Float32((cyclg - 1) * 5)
-        th[6] = th[12] - ba
+        th[6] = th[12] - atba
         th[11] = th[12]
     end
     th[13] = Float32(cyclg) + 1f0
@@ -101,7 +104,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # execute2.f:231-252 CALIB = the cycle-decayed ACALIB (CALH/CALD on): row 1 → HTGRO2, row 3 → DIAMGRO_RUN.
     # oc/dgdriv.f:304-327 sits after the big-6 gate (:259 GO TO 261) and the ORGOFF exit (:172 GO TO 262): a cycle in which
     # ORGANON does not run (no big-6, or no records at all after a clearcut) records no thinning.
-    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg; atba = s.plot.at_ba) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)
     calib1 = Float32[cal[1, g] for g in 1:18]
     calib3 = Float32[cal[3, g] for g in 1:18]
