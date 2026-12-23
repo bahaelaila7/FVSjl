@@ -3227,6 +3227,23 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
             s.control.dbs_in_file = dbs_in
+        elseif k == "STANDIN"
+            # dbsin.f option 7 (:252-283): DBSIN_GETCMD reads blank-separated column names (DBSPRS, CHARACTER*20 each) and
+            # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. GETCMD
+            # always appends ';' to the list, so the last column carries it and the prepared statement ends before FROM —
+            # MEASURED FVSsn_up "SELECT ELEVFT,ASPECT; FROM …" ⇒ "no such column", SQL COMMAND FAILED, which returns
+            # before DBSCASE (vdbsqlite/dbsstandin.f:199-216): no effect. A prepare that does succeed feeds DBSSTANDIN.
+            cols = _read_dbs_sql!(kr)
+            if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
+                q = "SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
+                    rstrip(s.plot.stand_id) * "' AND Inv_Year = " * string(Int(s.control.cycle_year[1]))
+                ok = try
+                    db = SQLite.DB(dbs_in); try SQLite.Stmt(db, q); true finally close(db) end
+                catch
+                    false
+                end
+                ok && (standsql = q)
+            end
         elseif k == "SQLOUT" || k == "SQLIN"
             # dbsin.f options 3 / 16 (:178-201, :422-441): DBSIN_GETCMD reads the SQL to EndSQL; field 1 blank ⇒ DBSEXECSQL now
             # (LSCHED false) on the output / input database, else OPNEW(IDT, 102 / 101) + OPCACT — EVTSTV runs it (dbsevm.f).
@@ -3322,10 +3339,10 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     (out_req && isempty(s.control.dbs_out_file)) && (s.control.dbs_out_file = "FVSOut.db")
     # DATABASE INPUT: pull the stand + tree list from the FIA "FVS-ready" SQLite DB, the
     # STDINFO/SITECODE/DESIGN/TREEDATA-card equivalent (dbsstandin.f/dbstreesin.f).
-    (!isempty(dbs_in) && !isempty(standsql)) && load_fia_stand!(s, dbs_in, standsql, treesql)
+    (!isempty(dbs_in) && (!isempty(standsql) || !isempty(treesql))) && load_fia_stand!(s, dbs_in, standsql, treesql)
     # dbsin.f:356-362: an executed TreeSQL sets MORDAT=.TRUE., so INITRE's "ensure INTREE was called" fallback
     # (initre.f:271) never reads the <stem>.tre file on top of the database trees. Tell the caller.
-    return !isempty(dbs_in) && !isempty(standsql) && !isempty(treesql)
+    return !isempty(dbs_in) && !isempty(treesql)
 end
 
 """

@@ -25,7 +25,7 @@ for l in eachline(joinpath(_DS_DIR, "tables.sha256"))
 end
 
 @testset "DBS SQLIN/SQLOUT vs FVSsn_up" begin
-    @test length(_DS_CASES) == 2
+    @test length(_DS_CASES) == 3
     for c in _DS_CASES
         d = mktempdir()
         cp(joinpath(_DS_DIR, "..", "tiered", "sn", "stands.db"), joinpath(d, "stands.db"))
