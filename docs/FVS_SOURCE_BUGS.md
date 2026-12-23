@@ -641,3 +641,17 @@ zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecra
 a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
 it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
 assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+## SPDECD accepts the blank species slots (WC 6/38, PN/OP 38) ⇒ PLANT with that index SIGFPEs in smhgdg.f:279 (NOT patched: invalid input)
+
+**Symptom.** Live FVSwc_up (and FVSpn_up / FVSop_up for 38) SIGFPE at `vwc/smhgdg.f:279` (← ESSUBH ← ESTAB ← ESNUTR ← GRADD)
+when an ESTAB `PLANT` (or any SPDECD species field) names species 6 or 38 by number. Those JSP slots are blank (`'   '`,
+wc/blkdat.f:136-142) and carry no coefficients, so `HG5=DGS/BETA(ISPC)` divides by BETA = 0. Tree records cannot reach them
+(a blank / "6" / "38" tree code maps to OT); only SPDECD's numeric index does (it accepts any 1..MAXSP).
+Repro: scratchpad crw/pl.key (WC thinmist tree list + `PLANT 1991 6 300` / `PLANT 1991 38 300`).
+
+**Not patched.** A slot without a code is not a species; the fix belongs in input validation (SPDECD should reject an index
+whose JSP code is blank, like an out-of-range one), not in a value for the growth equations. FVSjl fails on the same input
+(NaN in the establishment height growth). The only other consumer, FMCROWW with SPIE 0 (fmcrow.f ISPMAP 0 for these slots),
+is ported from the reading (zero crown, test_core_resid.jl) — unreachable live for the same reason.
+

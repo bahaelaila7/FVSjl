@@ -201,6 +201,11 @@ function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::In
     r = h > 0f0 ? (c / h) * 10f0 : 0f0
     (d == 0f0 || h == 0f0 || c == 0f0) && return Tuple(xv)
 
+    # SPIE 0: the fire/{wc,pn,op}/fmcrow.f ISPMAP slots with no FMCROWW group (WC 6 and 38, PN/OP 38 — the blank JSP codes,
+    # reachable through a numeric species index). No small-tree CASE matches 0 (fmcroww.f:174-255, 257-360), so XV keeps
+    # the zero it was initialised to (:127-129); the large-tree SELECT (:381-1148) sets nothing either, and the CASE DEFAULT
+    # (:1156-1214) adds LIVEWT·… and DEADWT·…, both zeroed at entry (:117-118). Every crown component is 0.
+    spi == 0 && return Tuple(xv)
     dbhcut, dctlow, dcthgh = _cr_crownw_breaks(spi)
     # SMWGT = ALGSLP(D, [DCTLOW,DBHCUT,DCTHGH], [1,0.5,0], 3) — segmented-linear, flat outside.
     smwgt = _cr_algslp3(d, (dctlow, dbhcut, dcthgh), (1f0, 0.5f0, 0f0))
