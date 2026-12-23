@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Regenerate the cycle-1 clearcut + automatic regeneration tally goldens from the live oracles. Run from anywhere:
     python3 make_goldens.py [/path/to/oracles]
-For every case runs FVS<v>_up on <case>.key/.tre in a temp dir (core dumps off) and writes
+For every case runs FVS<v>_up on <case>.key (+ .tre / .db) in a temp dir (core dumps off) and writes
   <case>.live.sum      the .sum data rows (the -999 header line, which carries the run date/time, dropped)
   <case>_tl_live.csv   every FVS_TreeList row: Year,TreeIndex,TPA,DBH,Ht (the REALs as the oracle DB stores them)
 test/unit/test_estab_clearcut_inadv_live.jl compares FVSjl with these through test/unit/live_sum_tl.jl."""
 import os, shutil, sqlite3, subprocess, sys, tempfile
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-CASES = {'ie_cc': 'FVSie_up', 'ie_cc_empty': 'FVSie_up'}
+CASES = {'ie_cc': 'FVSie_up', 'ie_cc_empty': 'FVSie_up', 'ie_cc_noauto': 'FVSie_up', 'ie_cc_fia': 'FVSie_up'}
 here = os.path.dirname(os.path.abspath(__file__))
 for case, exe in CASES.items():
     with tempfile.TemporaryDirectory() as td:
-        for ext in ('.key', '.tre'):
-            shutil.copy(os.path.join(here, case + ext), td)
+        for ext in ('.key', '.tre', '.db'):            # .db: the DATABASE-input case's DSNin <case>.db
+            if os.path.exists(os.path.join(here, case + ext)):
+                shutil.copy(os.path.join(here, case + ext), td)
         subprocess.run(f'ulimit -c 0; {os.path.join(ORA, exe)} --keywordfile={case}.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         rows = [l for l in open(os.path.join(td, case + '.sum')).read().splitlines() if l.strip()][1:]

@@ -9,13 +9,20 @@
 # every regen record came out ×1.36: 2012 TPA 1318 vs live 971. The latch now sits at stand setup on the inventory count.
 #
 #   ie_cc        THINDBH 2002 0-999 (everything) on a 50-point inventory, AUTOES tallies 2011/2021 + later ingrowth
-#   ie_cc_empty  the same with DESIGN 60 points: 10 inventory-empty points, whose PSLO/PASP esplt2.f resolves to the stand
-#                slope/aspect (IPTKNT>0 is an inventory property — not the post-clearcut s.trees.n > 0)
+#   ie_cc_empty  the same with DESIGN 60 points (10 inventory-empty points; TREEDATA carries no point slope, so the
+#                esplt2.f empty-point resolution has nothing to resolve here — ie_cc_fia covers it)
+#   ie_cc_noauto ie_cc + ESTAB NOAUTALY/NOINGROW: a clearcut stand is NOT bare, so with the automatic tallies off live runs
+#                no tally at all (estab.f:319 / esnutr.f INADV gate) — the former inline `cycle 1 && trees.n == 0` bare
+#                catch would have run one
+#   ie_cc_fia    DATABASE input (ie_cc_fia.db = tiered IE FIA stand 51032748020004 with point 3's tree rows removed: 4
+#                inventory points, 3 with trees, stand slope 25%): THINDBH 2011 clearcut. esplt2.f:216-227 resolves the
+#                empty point's PSLO/PASP to the stand XXSLP/XXASP whenever IPTKNT>0 — an inventory property, NOT the
+#                post-clearcut s.trees.n > 0 (the reader's 0 would un-suppress ESTPP's −2.76·PSLO term on that point)
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _ECI_FX = joinpath(@__DIR__, "..", "fixtures", "estab_clearcut_inadv")
 
 @testset "cycle-1 clearcut + AUTOES tallies == FVS$(lowercase(v))_up: $k" for (k, v) in
-        (("ie_cc", "IE"), ("ie_cc_empty", "IE"))
+        (("ie_cc", "IE"), ("ie_cc_empty", "IE"), ("ie_cc_noauto", "IE"), ("ie_cc_fia", "IE"))
     live_sum_tl_check(_ECI_FX, k, variant_from_code(v))
 end
