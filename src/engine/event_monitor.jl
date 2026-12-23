@@ -41,6 +41,7 @@ Base.@kwdef struct HarvestVars
     totalwt::Float32  = 0f0    # PTSTV1(8) TOTALWT  Σ area over reporting stands
     oldtarg::Float32  = 0f0    # PTSTV1(9) OLDTARG  last master-cycle harvest target
     selected::Float32 = 0f0    # SELECTED (EVSET4 code 9): 1 if the stand is (trial-)selected
+    msperiod::Float32 = 0f0    # PTSTV1(10) MSPERIOD master-cycle period length (ppldx.f 7010)
 end
 
 "Per-cycle context the condition reads (extend as variables are needed)."
@@ -180,6 +181,7 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         m.ix < j && throw(EvAbort(4))
         k0 = m.ix - j + 1
         x = Float32[m.xu[k] ? NaN32 : m.x[k] for k in k0:m.ix]
+        ctx.state === nothing || (ctx.state.control.ev_x.ldx_k0 = k0)   # EVLDX(XREG(IXSTK),…): XLDREG(k) = XREG(k0+k−1)
         r = n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx, m.x[m.ix])
         m.ix = k0 - 1
         _ev_pushx!(m, r)
@@ -438,19 +440,46 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     name == "TOTALWT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.totalwt)   :
     name == "OLDTARG"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.oldtarg)   :
     name == "SELECTED" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.selected)  :
+    # AVACC/AVMORT/MSPERIOD (algkey.f 7006/7007/7010): PPE's PTSTV1 (ppldx.f); without PPE, EVLDX loads them as constants
+    # PARMS(INSTR−1000) (evldx.f:47-52) — an unused PARMS slot, 0 — just like AVBTPA…OLDTARG above.
+    name == "AVACC"    ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbacc)    :
+    name == "AVMORT"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmort)   :
+    name == "MSPERIOD" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.msperiod)  :
+    # TM%STND/TM%DF/TM%GF (TSTV4 1-3): no routine EVSET4s them (the DFTM model never registers its defoliation), so
+    # LTSTV4 stays .FALSE. ⇒ undefined (evldx.f:65).
+    (name == "TM%STND" || name == "TM%DF" || name == "TM%GF") ? NaN32 :
+    # Extension-set TSTV4 variables (evtstv.f:649-660): defined only while the extension's EVSET4 holds (EVUST4 clears).
+    (i4 = get(_EV_TSTV4, name, 0)) > 0 ? (ctx.state === nothing ? NaN32 : get(ctx.state.control.ev_x.tstv4, i4, NaN32)) :
     (ac = _ev_alpha_const(name, ctx.state)) !== nothing ? ac :
     name in _EV_KNOWN_NAMES ? error("event-monitor variable not yet ported: $name") :
     NaN32                                      # a name FVS does not know is a never-computed user variable (EVUSRV)
 end
+
+# TSTV4 slots set by the extensions through EVSET4 / cleared by EVUST4 (evtstv.f:198-238): MPB (4, 6), budworm (5),
+# ECON (30-39, 46-50).
+const _EV_TSTV4 = Dict("MPBTPAK" => 4, "BW%STND" => 5, "MPBPROB" => 6,
+                       "DISCCOST" => 30, "DISCREVN" => 31, "FORSTVAL" => 32, "HARVCOST" => 33, "HARVREVN" => 34,
+                       "IRR" => 35, "PCTCOST" => 36, "PNV" => 37, "RPRODVAL" => 38, "SEV" => 39, "DISCRATE" => 46,
+                       "UNDISCST" => 47, "UNDISRVN" => 48, "ECCUFT" => 49, "ECBDFT" => 50)
+ev_set4!(s::StandState, i::Int, v::Float32) = (s.control.ev_x.tstv4[i] = v; nothing)     # EVSET4 (evtstv.f:649)
+ev_unset4!(s::StandState, i::Int) = (delete!(s.control.ev_x.tstv4, i); nothing)          # EVUST4 (evtstv.f:654)
 
 # ============================================================================================================
 # EVTSTV test-variable tables (evtstv.f). Group 1 (TSTV1, "before thin", known in both phases) and group 3 (TSTV3,
 # known from cycle 2) are loaded at EVMON phase 1; group 2 (TSTV2, "after thin") at phase 2, after CUTS. A group-2
 # variable read in phase 1, or a group-3 one in cycle 1, is UNDEFINED (evldx.f:91-99 GOTO 1001 ⇒ ALGEVL IRC=1).
 # ============================================================================================================
+# The FIA-NVB biomass/carbon variables (evtstv.f:271-278 TSTV1(51-58), :518-551 TSTV2(22-37)): tons/acre from the
+# OAGBIOCUR… / OAGBIOREM… PCTILE totals, which only LFIANVB (the FIAVBC keyword) fills (gradd.f:323, cuts.f:1792);
+# fvs.f:253's inventory pass and the COMMON zero leave them 0 otherwise.
+const _EV_BIO_B = ("BABVBIO", "BMERBIO", "BSAWBIO", "BFOLBIO", "BABVCRB", "BMERCRB", "BSAWCRB", "BFOLCRB")
+const _EV_BIO_AR = ("AABVBIO", "RABVBIO", "AMERBIO", "RMERBIO", "ASAWBIO", "RSAWBIO", "AABVCRB", "RABVCRB", "AMERCRB",
+                    "RMERCRB", "ASAWCRB", "RSAWCRB", "AFOLBIO", "RFOLBIO", "AFOLCRB", "RFOLCRB")
 const _EV_G2 = Set(["ATPA", "ATCUFT", "AMCUFT", "ABDFT", "ABA", "ACCF", "ATOPHT", "AADBH", "RTPA", "RTCUFT", "RMCUFT",
-                    "RBDFT", "ASDIMAX", "ASDI", "ARDEN", "ADBHWTBA", "ARDEN2", "ASDI2", "AHTWTBA", "ASCUFT", "RSCUFT", "AGMD"])
-const _EV_G3 = Set(["ACC", "MORT", "PAI", "DTPA", "DTPA%", "DBA", "DBA%", "DCCF", "DCCF%"])
+                    "RBDFT", "ASDIMAX", "ASDI", "ARDEN", "ADBHWTBA", "ARDEN2", "ASDI2", "AHTWTBA", "ASCUFT", "RSCUFT", "AGMD",
+                    _EV_BIO_AR...])
+# ORG%CC / ORGAHT = TSTV3(11/12) (evtstv.f:485-488): group 3, GETORGV (organon/getorgv.f OCC/OAHT; base/exorganon.f 0).
+const _EV_G3 = Set(["ACC", "MORT", "PAI", "DTPA", "DTPA%", "DBA", "DBA%", "DCCF", "DCCF%", "ORG%CC", "ORGAHT"])
 
 # DENSE's stand sums (dense.f:155-297): TPROB, BA, RELDEN, RMSQD, AVH — as jl's .sum rows compute them.
 function _ev_dense(s::StandState; cycle0::Bool = false)
@@ -505,12 +534,107 @@ function _ev_smr(s::StandState)::Float32
     prb = 0f0; dmr = 0f0
     @inbounds for i in 1:t.n
         prb = prb + t.tpa[i]
-        dmr = dmr + Float32(t.dmr[i]) * t.tpa[i]
+        dmr = dmr + Float32(_ev_misget(s, i)) * t.tpa[i]
     end
     return prb < 0.000001f0 ? 0f0 : dmr / prb
 end
 
 _ev_rden(ba_g::Float32, rmsqd::Float32) = rmsqd == 0f0 ? 0f0 : ba_g / fpow(rmsqd, 0.5f0)   # TSTV1(17)/TSTV2(15)
+
+# FISHER (vbase/evpred.f:35-187): the R5 fisher resting-habitat suitability index FINDX — 0 unless FFE is active and the
+# stand is an R5 California forest (NC except IFOR 4/5, CA/OC IFOR < 6, SO 3 < IFOR < 10, all of WS) with trees. Canopy
+# cover of the trees at least half the height of the record where the PROB from the tallest down first exceeds 10% of
+# TPROB (DBH ≥ 1, ICR ≥ 31; RDPSRT(HT) order), small-tree BA 5-20.0787", the PROB-weighted hardwood DBH, the largest live
+# DBH, the slope and FMEVMSN's largest softwood snag DBH (fmevmon.f:980-990) in a logistic. REAL*4 throughout.
+function _ev_fisher(s::StandState, tprob::Float32)::Float32
+    _ev_fmatv(s) || return 0f0
+    v = s.variant; ifor = Int(s.plot.forest_idx)
+    ok = v isa Klamath ? (ifor != 4 && ifor != 5) : (v isa CentralCalifornia || v isa OregonCoast) ? ifor < 6 :
+         v isa SouthCentralOregon ? (ifor > 3 && ifor < 10) : v isa WestSierra
+    ok || return 0f0
+    t = s.trees; n = t.n
+    n <= 0 && return 0f0
+    idx = Vector{Int32}(undef, n)
+    rdpsrt!(n, t.height, idx, true)
+    ccpct = 0f0; sumpin = 0f0; htmax = 0f0
+    @inbounds for k in 1:n
+        i = Int(idx[k]); p = t.tpa[i]
+        (t.dbh[i] < 1f0 || t.crown_pct[i] < 31) && continue
+        if t.height[i] >= htmax
+            ccpct = ccpct + p * fpow(stored_crwdth(s, i), 2f0)
+            sumpin = sumpin + p
+        end
+        (sumpin > tprob * 0.10f0 && htmax == 0f0) && (htmax = t.height[i] * 0.50f0)
+    end
+    ccpct = 100f0 * ccpct * 0.785398f0 / 43560f0
+    basm = 0f0; adhw = 0f0; sumtpa = 0f0; dmax = 0f0
+    @inbounds for i in 1:n
+        sp = Int(t.species[i]); d = t.dbh[i]; p = t.tpa[i]
+        d > dmax && (dmax = d)
+        (d >= 5f0 && d < 20.0787f0) && (basm = basm + 0.0054542f0 * p * d * d)
+        hw = v isa WestSierra ? (sp == 7 || sp == 11) : v isa Klamath ? (sp == 5 || sp == 7 || sp == 8 || sp == 11) :
+             (v isa CentralCalifornia || v isa OregonCoast) ? sp >= 26 :
+             v isa SouthCentralOregon ? ((21 <= sp <= 31) || sp == 33) : false
+        hw && (adhw = adhw + d * p; sumtpa = sumtpa + p)
+    end
+    dsnmax = 0f0                                           # FMEVMSN: largest softwood (LSW) snag DBH over NSNAG
+    sn = s.fire.snags
+    @inbounds for i in eachindex(sn.sp)
+        fm_canopy_lsw(Int(sn.sp[i]), v) && sn.dbh[i] > dsnmax && (dsnmax = sn.dbh[i])
+    end
+    dmax = dmax * 2.54f0; dsnmax = dsnmax * 2.54f0
+    adhw = sumtpa > 0f0 ? (adhw / sumtpa) * 2.54f0 : 0f0
+    basm = basm * 0.2295643f0
+    slope = s.plot.slope
+    x1 = ccpct > 0f0 ? log10f(ccpct) : 0f0
+    x2 = basm > 0f0 ? log10f(basm) : 0f0
+    x3 = adhw > 0f0 ? log10f(adhw) : 0f0
+    x4 = dmax > 0f0 ? log10f(dmax) : 0f0
+    x5 = slope > 0f0 ? log10f(slope * 100f0) : 0f0
+    temp = -22.1217941f0 + 2.461062f0 * x1 + 2.15615937f0 * x2 + 0.47133361f0 * x3 + 4.55271635f0 * x4 +
+           2.16130549f0 * x5 + 0.00793579f0 * dsnmax
+    return expf(temp) / (1f0 + expf(temp))
+end
+
+# GETORGV(1|2) (evtstv.f:485-488): ORGANON's OCC/OAHT (organon/getorgv.f) — the crown closure 100·(1−e^(−CC/100)) and
+# HT40 EXECUTE2 set at the start of its last growth (execute2.f:343-363); base/exorganon.f's stub gives 0 elsewhere.
+"""
+    ev_organon_sog!(s, buf, spgrp, cch, ib)
+
+organon/execute2.f:343-363 — the event-monitor ORGANON variables at the start of growth: OCC2 = 100·(1−EXP(−0.01·CC)),
+CC = CCH(1) of CRNCLO(0, 0.0, …) (`cch`, the variant's crown-closure profile of the SOG tree list), and OAHT2 = HT40,
+HTFORTY(0.0, VERSION, IB, …) (statsorg.f:69-113: the expansion-weighted height of the 40 largest big-6 trees per acre in
+1-inch DBH classes, IB = 5 SWO / 3 NWO). EXECUTE hands them back as OCC/OAHT (oc/op dgdriv.f), which GETORGV gives the
+next EVMON (evtstv.f:485-487).
+"""
+function ev_organon_sog!(s::StandState, buf, spgrp::AbstractVector{Int32}, cch::AbstractVector{Float32}, ib::Int)
+    ex = s.control.ev_x
+    htcl = zeros(Float32, 100); trcl = zeros(Float32, 100)
+    @inbounds for i in 1:buf.ntrees
+        Int(spgrp[i]) <= ib || continue
+        id = min(unsafe_trunc(Int, buf.dbh1[i]) + 1, 100)
+        e = buf.expan1[i]
+        htcl[id] = htcl[id] + buf.ht1or[i] * e
+        trcl[id] = trcl[id] + e
+    end
+    totht = 0f0; tottr = 0f0
+    @inbounds for i in 100:-1:1
+        totht = totht + htcl[i]; tottr = tottr + trcl[i]
+        if tottr > 40f0
+            trdiff = trcl[i] - (tottr - 40f0)
+            totht = totht - htcl[i] + ((htcl[i] / trcl[i]) * trdiff)
+            tottr = 40f0
+            break
+        end
+    end
+    ex.org_oaht = tottr > 0f0 ? totht / tottr : 0f0
+    ex.org_occ = 100f0 * (1f0 - expf(-0.01f0 * cch[1]))
+    return
+end
+_ev_wants_org(s::StandState) = !isempty(s.control.conditionals) || !isempty(s.control.compute_defs)
+
+_ev_getorgv(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) ?
+                             (s.control.ev_x.org_occ, s.control.ev_x.org_oaht) : (0f0, 0f0)
 
 # ICAGE (disply.f:233-283, the inventory DISPLY only — LSTART): the PROB-weighted mean ABIRTH of the trees of the stand's
 # size class — ISZCL 3: DBH < 5"; 2: softwood (FIA < 300) 5-9" / hardwood 5-11"; 1: softwood ≥ 9" / hardwood ≥ 11"
@@ -571,6 +695,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["STATE"] = Float32(p.state); d["COUNTY"] = Float32(p.county)
     d["CENDYEAR"] = Float32(cycle_year_at(c, Int(c.cycle) + 1) - 1)
     d["EVPHASE"] = 1f0
+    d["HABTYPE"] = ev_icl5(s)                                                   # TSTV1(26) = ICL5 (evtstv.f:310)
     # TSTV1(35) = STNDSI if ISISP > 0 — STNDSI = SITEAR(ISISP) (initre.f:470 after SITSET; grincr.f:196 SETSITE)
     d["SITE"] = (1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
     d["CUT"] = 0f0
@@ -581,8 +706,11 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["SILVAHFT"] = Float32(silvah_forest_type(s))
     d["BSDI2"] = _ev_sdi_zeide(s)                                              # SDIBC2
     d["BGMD"] = _ev_dr016(s, dn.tprob)                                         # TSTV1(59) = DR016
+    d["FISHERIN"] = _ev_fisher(s, dn.tprob)                                   # TSTV1(49) = FISHER(FINDX)
     d["SMR"] = _ev_smr(s)                                                      # TSTV1(34)
     d["LOCCODE"] = Float32(stand_kodfor(s))
+    c.fia_nvb && error("event-monitor biomass/carbon variables under FIAVBC (NSVB biomass) not ported")
+    for nm in _EV_BIO_B; d[nm] = 0f0; end                                     # TSTV1(51-58): 0 without LFIANVB
     r = c.ev_row
     r === nothing || (d["MAI"] = Float32(r.mai))                               # TSTV1(45) = BCYMAI(ICYC)
     ex = c.ev_x                                                                # SUMSTAT's IOSUM rows, BCCFSP
@@ -591,6 +719,8 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     ex.cur = _ev_iosum_cur(r)
     _ev_scan_uses!(s)
     ex.ifmyr1 = Int32(-1)                                                      # FMSDIT (grincr.f:230): IFMYR1 = −1
+    ex.salv = nothing                                                          # this cycle's CUTS runs FMSALV afresh
+    empty!(ex.cutrecs); ex.wk2cut = nothing                                    # cuts.f:356-357 WK3 = 0 at every CUTS
     :BCCFSP in ex.uses && (ex.bccfsp = _ev_reldsp(s))
     ex.cut = false                                                             # cuts.f:324 zeroes the removal dists
     @views fill!(ex.dist[:, 7:11], 0f0); @views fill!(ex.dist[:, 13], 0f0)
@@ -605,6 +735,10 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
         c.strclass_on && _ev_sstv!(s, 1)
     end
     q = c.ev_prev_row                                                          # group 3 (evtstv.f:466-480), ICYC ≥ 2
+    if fvscyc >= 2
+        occ, oaht = _ev_getorgv(s)
+        d["ORG%CC"] = occ; d["ORGAHT"] = oaht
+    end
     if fvscyc >= 2 && q !== nothing
         d["ACC"] = Float32(q.accretion); d["MORT"] = Float32(q.mortality)
         d["PAI"] = d["ACC"] - d["MORT"]
@@ -625,6 +759,7 @@ function _ev_load_g2!(s::StandState, rem)
     d["SILVAHFT"] = Float32(silvah_forest_type(s))
     d["NUMTREES"] = Float32(s.trees.n)
     rem.tpa > 0f0 && (d["CUT"] = 1f0)
+    rem.tpa > 0f0 && (d["FISHERIN"] = _ev_fisher(s, dn.tprob))               # evtstv.f:499-502 (ONTREM(7) > 0)
     d["ATPA"] = dn.tprob / g
     d["ABA"] = dn.ba / g
     d["ACCF"] = dn.relden
@@ -649,6 +784,7 @@ function _ev_load_g2!(s::StandState, rem)
     d["ADBHWTBA"] = adw; d["AHTWTBA"] = ahw
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
     d["AGMD"] = _ev_dr016(s, dn.tprob)                                         # TSTV2(38) = DR016 (post-CUTS DENSE)
+    for nm in _EV_BIO_AR; d[nm] = 0f0; end                                    # TSTV2(22-37): 0 without LFIANVB
     ex = c.ev_x
     :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
     (:DBHDIST in ex.uses && ex.cut) && _ev_res_dist!(s)                        # ONTRES (cuts.f:1845)
@@ -972,6 +1108,53 @@ function _ev_res_dist!(s::StandState)
     return
 end
 
+# IND as UPDATE sees it (gradd.f:180): the DBH sort of the last RDPSRT(ITRN,DBH,IND) — every routine that changes the
+# record set re-sorts it (gradd.f:186 after UPDATE, esnutr.f:405, cuts.f:302/1840, comcup.f:165) and the DBHs do not
+# change in between — over the `nlive` pre-TRIPLE records; a TRIPLE this cycle expands each entry I by REASS
+# (reass.f:59-66) into (ITFN, I, ITFN+1), ITFN = IREC1+2I−1.
+function _ev_update_ind(s::StandState, nlive::Int, n::Int)::Vector{Int32}
+    t = s.trees
+    if !(n == nlive || n == 3 * nlive)
+        ind = Vector{Int32}(undef, n); n > 0 && rdpsrt!(n, t.dbh, ind, true)
+        return ind
+    end
+    ind0 = Vector{Int32}(undef, nlive)
+    nlive > 0 && rdpsrt!(nlive, t.dbh, ind0, true)
+    n == nlive && return ind0
+    ind = Vector{Int32}(undef, n)
+    @inbounds for k in 1:nlive
+        i = Int(ind0[k])
+        ind[3k-2] = Int32(nlive + 2i - 1); ind[3k-1] = Int32(i); ind[3k] = Int32(nlive + 2i)
+    end
+    return ind
+end
+
+"""
+    ev_accmort_dists!(s, ind, dbh0, old_cfv, fint, wk5_zero)
+
+OMORT and OACC (DBHDIST attributes 2 and 1), as UPDATE leaves them for the next cycle's EVMON: update.f:72-98
+WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT and vols.f:279-283 WK5(I) = (TCF−CFV(I))·P/FINT (0 when the volume shrank, or P ≤ 0),
+PCTILE+DIST over `ind` (UPDATE's IND) on the start-of-cycle DBH `dbh0` (UPDATE moves DBH only after VOLS, update.f:110).
+`old_cfv` is the start-of-cycle CFV per record; WK2 = `trees.mort_pa`. ORGANON's ORGVOLS leaves WK5 = 0 (`wk5_zero`).
+"""
+function ev_accmort_dists!(s::StandState, ind::Vector{Int32}, dbh0::Vector{Float32}, old_cfv::Vector{Float32},
+                           old_tpa::Vector{Float32}, fint::Float32, wk5_zero::Bool)
+    t = s.trees; n = t.n; ex = s.control.ev_x
+    length(ind) == n || return
+    on = s.variant isa Ontario
+    wk6 = Vector{Float32}(undef, n); wk5 = Vector{Float32}(undef, n)
+    @inbounds for i in 1:n
+        m = t.mort_pa[i]
+        (on && i <= length(old_tpa) && length(old_tpa) == n) && (m = min(m, old_tpa[i]))
+        wk6[i] = m * old_cfv[i] / fint
+        p = t.tpa[i]; tcf = t.cuft_vol[i]
+        wk5[i] = (wk5_zero || p <= 0f0 || old_cfv[i] > tcf) ? 0f0 : (tcf - old_cfv[i]) * p / fint
+    end
+    _ev_setdist!(ex, 2, _ev_pctile_dist(n, ind, wk6, dbh0))
+    _ev_setdist!(ex, 1, _ev_pctile_dist(n, ind, wk5, dbh0))
+    return
+end
+
 # DBHDIST(I, J) (evldx.f MYSTR 10500): percentile J (1-5 = 10..90th DBH, 6 max DBH, 7 total) of attribute I (1-13);
 # the removal/residual attributes (I ≥ 7) are undefined before CUTS (phase 1).
 function _ev_dbhdist(s::StandState, x::Vector{Float32})::Float32
@@ -980,7 +1163,6 @@ function _ev_dbhdist(s::StandState, x::Vector{Float32})::Float32
     (i <= 0 || i > 13) && throw(EvAbort(2))
     (i >= 7 && s.control.ev_phase == 1) && return NaN32
     (j <= 0 || j > 7) && throw(EvAbort(2))
-    i <= 2 && error("event-monitor DBHDIST attribute $i (accretion/mortality distribution) not yet ported")
     return s.control.ev_x.dist[j, i]
 end
 
@@ -1156,18 +1338,33 @@ function _ev_ffe(nm::Symbol, s::StandState, x::Vector{Float32})::Float32
         na < 3 && throw(EvAbort(2))
         J = _ev_ispc(x[1]); _ev_bad_species(s, J) && throw(EvAbort(2))
         s.control.ev_phase < 2 && return NaN32
-        # FMSALV (every CUTS) copies the snag list with SALVSPA = 0 and only a salvage fills it ⇒ 0 unless this cycle's
-        # salvage removed snags.
-        fs = s.fire
-        (fs.salv_year == Int32(cycle_year_at(s.control, Int(s.control.cycle))) && fs.tonrms > 0f0) &&
-            error("event-monitor SALVVOL after a salvage (FMEVSAL salvage-list FMSVL2 volume) not yet ported")
-        return 0f0
+        # FMEVSAL (fmevmon.f:275-338) over FMSALV's list of this cycle's CUTS (SALVSPA = 0 unless a salvage cut): per
+        # record in J and [XLDBH,XHDBH), the hard pool SALVSPA(I,1)·FMSVL2(…,HTIH) into XH (XS when not HARDSALV), the
+        # soft pool SALVSPA(I,2)·FMSVL2(…,HTIS) into XS; XH + XS. No IFMYR1 check: defined in phase 2.
+        sv = ex.salv
+        sv === nothing && return 0f0
+        xld = x[2]; xhd = x[3]; xh = 0f0; xs = 0f0
+        for i in eachindex(sv.sp)
+            (_ev_in_species(s, J, Int(sv.sp[i])) && sv.dbh[i] >= xld && sv.dbh[i] < xhd) || continue
+            if sv.spa1[i] > 0f0
+                v = sv.spa1[i] * sv.vh[i]
+                sv.hard[i] ? (xh = xh + v) : (xs = xs + v)
+            end
+            sv.spa2[i] > 0f0 && (xs = xs + sv.spa2[i] * sv.vs[i])
+        end
+        return xh + xs
     elseif nm === :TREEBIO
         na < 3 && throw(EvAbort(2))
-        J = na >= 4 ? _ev_ispc(x[4]) : 0                   # evldx.f reads XLDREG(4) even with 3 args (stale register)
+        # evldx.f reads XLDREG(4) even with 3 args: the register past the arguments, i.e. whatever value an earlier
+        # evaluation left in XREG(IXSTK+3) (MEASURED FVSie_up: TREEBIO(-1,0,-1) after a TREEBIO(1,0,1,-1) in the same run
+        # sums species group 1 only).
+        xr = s.control.ev_x.xreg; k4 = s.control.ev_x.ldx_k0 + 3
+        J = na >= 4 ? _ev_ispc(x[4]) : _ev_ispc(k4 <= length(xr) ? xr[k4] : 0f0)
         _ev_bad_species(s, J) && throw(EvAbort(2))
         und && return NaN32
-        error("event-monitor TREEBIO (FMEVTBM live/dead stem+crown biomass) not yet ported")
+        i1, i2, i3 = map(v -> v >= 0f0 ? unsafe_trunc(Int, v + 0.5f0) : unsafe_trunc(Int, v - 0.5f0), (x[1], x[2], x[3]))  # evldx.f IFIX(±.5)
+        return _ev_treebio(s, i1, i2, i3, J, na >= 5 ? x[5] : 0f0, na >= 6 ? x[6] : 1f30,
+                           na >= 7 ? x[7] : 0f0, na >= 8 ? x[8] : 1f30)
     else # :DWDVAL
         na == 4 || throw(EvAbort(2))
         L = _ev_nint(x[1]); J = _ev_nint(x[2]); K = _ev_nint(x[3]); M = _ev_nint(x[4])
@@ -1199,26 +1396,114 @@ end
 
 # FIRE / MINSOIL / FIREYEAR (TSTV4 20, 21, 23): FMSDIT's cycle-1 EVSET4 gives 0 / −1 / BURNYR (−1, fminit.f:111);
 # FMMAIN resets FIRE to 0 each cycle (fmmain.f:57) and only the IE/SO/BC FMCONS set FIRE = 1, FIREYEAR = the burn year
-# and MINSOIL = the mineral-soil exposure on a burn (ie/fmcons.f:87-88,245). In EVMON a burn of the previous cycle's
-# FMMAIN shows; in FMMAIN's own EVTSTV pass, this cycle's.
+# and MINSOIL = EXPOSR, the mineral-soil exposure (ie/fmcons.f:87-88,245) — on every FMCONS(ICALL=0): a fire that
+# carries (fmburn.f:604) or a pile burn (fmtret.f:122). In EVMON a burn of the previous cycle's FMMAIN shows; in
+# FMMAIN's own EVTSTV pass, this cycle's.
+"""
+    _ev_treebio(s, istand, ityp, ipart, J, xldbh, xhdbh, xlht, xhht)
+
+FMEVTBM (fmevmon.f:430-879) at FMMAIN's EVTSTV: the tons/acre of stem (IPART<0), crown (0), whole tree (>0) or foliage
+(2) of standing (ISTAND<0), removed (0) or both (>0) dead (ITYP<0), live (0) or both (>0) trees of species J in
+[XLDBH,XHDBH) and [XLHT,XHHT). Dead standing = snag stems FMSVOL·DEN·V2T per pool in the height range, plus the snag
+crowns Σ(CWD2B+CWD2B2)·P2T × selected/total snag BA; dead removed = this cycle's salvage SALVSPA·FMSVL2·V2T (crowns stay);
+live removed = FMTREM's PREMST·VT·V2T and CROWNWC·P2T·PREMCR when ICYCRM = ICYC; live standing = FMPROB·VT·V2T, CROWNW·P2T·FMPROB.
+"""
+function _ev_treebio(s::StandState, istand::Int, ityp::Int, ipart::Int, J::Int,
+                     xld::Float32, xhd::Float32, xlh::Float32, xhh::Float32)::Float32
+    ex = s.control.ev_x; fm = ex.fm; tb = fm.tbm
+    v2t = coef_col(s.coef, :v2t); v2(sp) = v2t[Int(sp)] / 2000f0
+    sngstm = 0f0; totba = 0f0; snbaih = 0f0; snbais = 0f0
+    for (sp, d, _, dh, hh, vh, ds, hs, vs) in fm.snags
+        totba = totba + 0.005454154f0 * d * d * (dh + ds)
+        (_ev_in_species(s, J, Int(sp)) && (ds + dh) > 0f0 && d >= xld && d < xhd) || continue
+        snvih = 0f0; snvis = 0f0
+        if hh >= xlh && hh < xhh && dh > 0f0
+            snbaih = snbaih + 0.005454154f0 * d * d * dh; snvih = vh * dh
+        end
+        if hs >= xlh && hs < xhh && ds > 0f0
+            snbais = snbais + 0.005454154f0 * d * d * ds; snvis = vs * ds
+        end
+        sngstm = sngstm + (snvis + snvih) * v2(sp)
+    end
+    totsba = snbais + snbaih
+    sngcrn = tb.sngcrn
+    totba > 0f0 && (sngcrn = sngcrn * totsba / totba)
+    sngsrm = 0f0
+    sv = ex.salv
+    if istand >= 0 && ityp != 0 && sv !== nothing
+        for i in eachindex(sv.sp)
+            (_ev_in_species(s, J, Int(sv.sp[i])) && sv.dbh[i] >= xld && sv.dbh[i] < xhd &&
+             sv.hh[i] >= xlh && sv.hh[i] < xhh && (sv.spa1[i] + sv.spa2[i]) > 0f0) || continue
+            xh = sv.spa1[i] > 0f0 ? sv.spa1[i] * sv.vh[i] : 0f0
+            xs = sv.spa2[i] > 0f0 ? sv.spa2[i] * sv.vs[i] : 0f0
+            sngsrm = sngsrm + (xs + xh) * v2(sv.sp[i])
+        end
+    end
+    livsrm = 0f0; livcrm = 0f0
+    tr = ex.trem
+    if tr !== nothing && tr.cyc == Int32(s.control.cycle) && istand >= 0 && ityp >= 0
+        for (sp, d, h, pst, vt, pcr, c0, c1, c2, c3, c4, c5) in tr.recs
+            (_ev_in_species(s, J, Int(sp)) && d >= xld && d < xhd && h >= xlh && h < xhh) || continue
+            livsrm = livsrm + pst * vt * v2(sp)
+            for cw in (c0, c1, c2, c3, c4, c5); livcrm = livcrm + cw * _FM_P2T * pcr; end
+        end
+    end
+    livslv = 0f0; livcrn = 0f0; totfol = 0f0
+    if istand != 0 && ityp >= 0
+        for (sp, d, h, pr, vt, c0, c1, c2, c3, c4, c5) in tb.live
+            (_ev_in_species(s, J, Int(sp)) && d >= xld && d < xhd && h >= xlh && h < xhh) || continue
+            livslv = livslv + pr * vt * v2(sp)
+            for cw in (c0, c1, c2, c3, c4, c5); livcrn = livcrn + cw * _FM_P2T * pr; end
+            totfol = totfol + c0 * _FM_P2T * pr
+        end
+    end
+    r = 0f0
+    if istand < 0
+        if ityp < 0
+            r = ipart < 0 ? sngstm : ipart == 0 ? sngcrn : sngstm + sngcrn
+        elseif ityp == 0
+            r = ipart < 0 ? livslv : ipart == 0 ? livcrn : ipart == 2 ? totfol : livslv + livcrn
+        else
+            r = ipart < 0 ? livslv + sngstm : ipart == 0 ? livcrn + sngcrn : livslv + livcrn + sngstm + sngcrn
+        end
+    elseif istand == 0
+        if ityp < 0
+            r = ipart < 0 ? sngsrm : ipart == 0 ? 0f0 : sngsrm
+        elseif ityp == 0
+            r = ipart < 0 ? livsrm : ipart == 0 ? livcrm : livsrm + livcrm
+        else
+            r = ipart < 0 ? livsrm + sngsrm : ipart == 0 ? livcrm : livsrm + livcrm + sngsrm
+        end
+    else
+        if ityp < 0
+            r = ipart < 0 ? sngstm + sngsrm : ipart == 0 ? sngcrn : sngstm + sngcrn + sngsrm
+        elseif ityp == 0
+            r = ipart < 0 ? livslv + livsrm : ipart == 0 ? livcrn + livcrm : livslv + livsrm + livcrn + livcrm
+        else
+            r = ipart < 0 ? livslv + livsrm + sngstm + sngsrm : ipart == 0 ? livcrn + sngcrn + livcrm :
+                livslv + livsrm + livcrn + livcrm + sngstm + sngsrm + sngcrn
+        end
+    end
+    ((istand >= 0 || ityp != 0) && ipart == 2) && (r = 0f0)            # fmevmon.f:866
+    return r
+end
+
+_ev_fmcons_sets(v) = v isa InlandEmpire || v isa SouthCentralOregon || v isa BritishColumbia
+function ev_fmcons!(s::StandState, year::Integer, exposr::Float32)
+    _ev_fmcons_sets(s.variant) || return
+    ex = s.control.ev_x
+    ex.fmcons_year = Int32(year); ex.minsoil = exposr
+    return
+end
 function _ev_fire_var(name::AbstractString, s::StandState)::Float32
     _ev_fmatv(s) || return NaN32
-    fs = s.fire
-    v = s.variant
-    sets = v isa InlandEmpire || v isa SouthCentralOregon || v isa BritishColumbia
-    lastb = -1
-    if sets
-        for b in fs.burn_reports; lastb = max(lastb, Int(b.year)); end
-    end
-    if name == "FIREYEAR"
-        return Float32(lastb)
-    elseif name == "MINSOIL"
-        lastb < 0 && return -1f0
-        error("event-monitor MINSOIL after a burn (FMCONS EXPOSR) not yet ported")
-    end
+    ex = s.control.ev_x
+    lastb = Int(ex.fmcons_year)
+    name == "FIREYEAR" && return Float32(lastb)
+    name == "MINSOIL" && return ex.minsoil
     lastb < 0 && return 0f0
     c = Int(s.control.cycle)                               # 0-based current cycle
-    infm = s.control.ev_x.ifmyr1 != Int32(-1)
+    infm = ex.ifmyr1 != Int32(-1)
     k = infm ? c : c - 1                                   # the FMMAIN cycle whose FIRE is in force
     k < 0 && return 0f0
     lo = cycle_year_at(s.control, k); hi = cycle_year_at(s.control, k + 1)
@@ -1232,7 +1517,7 @@ FMMAIN's report-time FFE COMMON the event-monitor functions read — the down-wo
 FMDOUT leave them (before the annual FMSNAG/FMCWD loop), and CARBVAL from FMCRBOUT (`carb_entry`, the stand carbon
 report row) and FMCHRVOUT (`hrv`).
 """
-function ev_fm_snap!(s::StandState, crb, released::Float32, hrv)
+function ev_fm_snap!(s::StandState, crb, released::Float32, hrv; vtrip::Bool = false)
     fs = s.fire; ex = s.control.ev_x
     cv = zeros(Float32, 17)
     if crb !== nothing
@@ -1246,8 +1531,59 @@ function ev_fm_snap!(s::StandState, crb, released::Float32, hrv)
         cv[15] = hrv.emissions; cv[16] = hrv.stored; cv[17] = hrv.removed
     end
     ex.fm = (; row = ex.fm === nothing ? nothing : ex.fm.row, cwd = copy(fs.cwd), flive = fs.flive, carb = cv,
-             snags = :SNAGS in ex.uses ? _ev_snag_snap(s) : nothing)
+             snags = (:SNAGS in ex.uses || :TREEBIO in ex.uses) ? _ev_snag_snap(s) : nothing,
+             tbm = :TREEBIO in ex.uses ? _ev_tbm_snap(s, vtrip) : nothing)
     return
+end
+
+# FMEVTBM's view of FMMAIN's COMMON (fmevmon.f:430-879): the snag crowns ΣP2T·(CWD2B+CWD2B2) (ISZ 0-5, IDC 1-4, ITM
+# 1-TFMAX), and per live record I=1..ITRN (species, DBH, HT, FMPROB, the FMSVL2 'L' LMERCH=.FALSE. stem VT, CROWNW(I,0:5)).
+function _ev_tbm_snap(s::StandState, vtrip::Bool)
+    fs = s.fire; t = s.trees
+    c2 = fs.cwd2b; c22 = fs.cwd2b2; tfm = size(c2, 3)
+    crn = 0f0
+    @inbounds for isz in 0:5, idc in 1:4, itm in 1:tfm
+        crn = crn + _FM_P2T * (c2[idc, isz + 1, itm] + c22[idc, isz + 1, itm])
+    end
+    live = Vector{NTuple{11,Float32}}()
+    _fm_record_walk(t, vtrip) do i, pr
+        sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+        push!(live, (Float32(sp), d, h, pr, _fmsvl2_live_total(s, i, sp, d, h), xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+    end
+    return (; sngcrn = crn, live)
+end
+
+"""
+    ev_fmtrem!(s, recs)
+
+FMTREM (fmevmon.f:376-424, cuts.f:1827 after FMSCUT, before TREDEL): per cut record I in record order, PREMST =
+MAX(0, WK3−SSNG−DSNG), PREMCR = TKCRWN (each < 1E-5 ⇒ 0) with the record's species, DBH, HT and CROWNW, stamped with
+ICYCRM = ICYC. Only kept when an expression reads TREEBIO.
+"""
+function ev_fmtrem!(s::StandState, recs, acc)
+    ex = s.control.ev_x
+    :TREEBIO in ex.uses || return
+    t = s.trees
+    out = Vector{NTuple{12,Float32}}()
+    for i in recs
+        wk3, ssng, dsng, _, tkcrwn = acc[i]
+        sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        pst = max(0f0, (wk3 - ssng) - dsng); pcr = tkcrwn
+        pcr < 0.00001f0 && (pcr = 0f0); pst < 0.00001f0 && (pst = 0f0)
+        xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+        push!(out, (Float32(sp), d, h, pst, _fmsvl2_live_total(s, i, sp, d, h), pcr, xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+    end
+    ex.trem = (; cyc = Int32(s.control.cycle), recs = out)
+    return
+end
+
+# FMSVOL(I, H, VOL, .FALSE.) of snag record i at pool height h — FMSVL2(SPS,DBHS,HTDEAD,H,…,'D',.FALSE.).
+function _ev_fmsvol(s::StandState, i::Integer, h::Float32)::Float32
+    sn = s.fire.snags; sp = Int(sn.sp[i]); d = sn.dbh[i]
+    return _ffe_west_vol(s.variant) ? ffe_west_snag_vol_at(s, sp, d, sn.height[i], h; always = true) :
+           _snag_east_vol(s.variant) ? ffe_east_snag_vol_at(s, sp, d, sn.height[i], h) :
+           _snag_merch_cuft_on(s, sp, d, h)
 end
 
 # FMEVSNG's view of the snag list at FMMAIN's EVTSTV (after FMSOUT, before the annual FMSNAG loop): per record
@@ -1257,9 +1593,7 @@ function _ev_snag_snap(s::StandState)
     out = Vector{NTuple{9,Float32}}()
     for i in eachindex(sn.sp)
         sp = Int(sn.sp[i]); d = sn.dbh[i]
-        vol_at(h) = _ffe_west_vol(s.variant) ? ffe_west_snag_vol_at(s, sp, d, sn.height[i], h; always = true) :
-                    _snag_east_vol(s.variant) ? ffe_east_snag_vol_at(s, sp, d, sn.height[i], h) :
-                    _snag_merch_cuft_on(s, sp, d, h)
+        vol_at(h) = _ev_fmsvol(s, i, h)
         dh = sn.den_hard[i]; ds = sn.den_soft[i]; hh = sn.htcur[i]; hs = sn.htcur_soft[i]
         push!(out, (Float32(sp), d, _snag_hard_flag(s, i, iyr) ? 1f0 : 0f0, dh, hh, dh > 0f0 ? vol_at(hh) : 0f0,
                     ds, hs, ds > 0f0 ? vol_at(hs) : 0f0))
@@ -1333,7 +1667,7 @@ end
 function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     st = ctx.state
     st === nothing && return NaN32
-    s = st::StandState; t = s.trees; c = s.control; p = s.plot
+    s = st::StandState; t = s.trees; c = s.control; p = s.plot; ex = c.ev_x
     na = length(x)
     na < 3 && throw(EvAbort(2))
     L = unsafe_trunc(Int, x[1] + 0.5f0)
@@ -1342,12 +1676,10 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     (1 <= L <= 15) || throw(EvAbort(2))                       # evldx.f GOTO 1002: attribute out of range
     _ev_bad_species(s, J) && throw(EvAbort(2))                # species > MAXSP / undefined SPGROUP
     (0 <= K <= 3) || throw(EvAbort(2))                        # management code out of range
-    L in (7, 8, 10) && error("SPMCDBH attribute $L not yet ported")
     xldbh = na >= 4 ? x[4] : 0f0; xhdbh = na >= 5 ? x[5] : 1f30
     xlht = na >= 6 ? x[6] : 0f0;  xhht = na >= 7 ? x[7] : 1f30
-    kind = na >= 8 ? x[8] : 0f0
-    (kind == 1f0 || kind == 2f0 || kind == 4f0) && error("SPMCDBH dead/cut/infected option not yet ported")
-    res = kind == 3f0
+    kind = na >= 8 ? x[8] : 0f0                               # evldx.f:217-220: exactly 1 dead, 2 cut, 3 residual, 4 infected
+    dead = kind == 1f0; cut = kind == 2f0; res = kind == 3f0; idmi = kind == 4f0
     jpnum = 0; jptgrp = 0
     if na >= 9
         jpnum = x[9] < 0f0 ? unsafe_trunc(Int, x[9] - 0.5f0) : unsafe_trunc(Int, x[9] + 0.5f0)
@@ -1358,7 +1690,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         k == 0 && return 0f0                                  # GO TO 1000 with XLDREG(1) = 0
         jpnum = k
     end
-    (res && c.ev_phase < 2) && return NaN32                   # evldx.f:257-258 GOTO 1001
+    ((cut || res) && c.ev_phase < 2) && return NaN32          # evldx.f:256-257 GOTO 1001
     stagea = 0f0; stageb = 0f0; tfac = 0f0; dfac = 0f0
     if L == 11                                                # SDICLS(0,0.,999.,1,…) STAGE A/B over the stand
         ord = _ind1_order(s); thr = c.dbh_stage; sprob = 0f0; sdsq = 0f0
@@ -1376,9 +1708,19 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     pins = p.pi - Float32(p.nonstockable)
     g = p.gross_space
     acc = 0f0; sump = 0f0
+    work1 = L == 7 ? Float32[] : _EV_NOF32                    # WORK1: crown areas for COVOLP (L = 7)
     grps = c.sp_groups
-    @inbounds for i in 1:t.n
-        sp = Int(t.species[i])
+    # CUT (evldx.f:259): I = 1..MAXTRE over WK4 = CUTS's WK3 (grincr.f:306-309) on the post-TREDEL slots — the cut
+    # records `ev_x.cutrecs` (in that slot order) carry every attribute the sum reads; the other slots have WK4 = 0.
+    nrec = cut ? length(ex.cutrecs) : t.n
+    fvscyc = Int(c.cycle) + 1
+    @inbounds for r in 1:nrec
+        if cut
+            cr = ex.cutrecs[r]
+            sp = Int(cr.sp); d = cr.dbh; h = cr.ht; imc = Int(cr.imc); pid = Int(cr.plot)
+        else
+            sp = Int(t.species[r]); d = t.dbh[r]; h = t.height[r]; imc = Int(t.mort_code[r]); pid = Int(t.plot_id[r])
+        end
         lincl = J == 0 || J == sp || (J < 0 && sp in grps[-J])
         jp = jpnum
         if jptgrp > 0
@@ -1387,44 +1729,134 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             for jj in 2:cnt+1
                 gp = Int(c.ptgroup_assign[jptgrp, jj])
                 if c.ithnpi == Int32(1)
-                    pid = s.control.ipvec                 # IPVEC (evldx.f), carried COMMON
-                    (1 <= t.plot_id[i] <= length(pid) && gp == pid[t.plot_id[i]]) && (jp = Int(t.plot_id[i]); found = true; break)
+                    pv = s.control.ipvec                  # IPVEC (evldx.f), carried COMMON
+                    (1 <= pid <= length(pv) && gp == pv[pid]) && (jp = pid; found = true; break)
                 else
-                    gp == t.plot_id[i] && (jp = Int(t.plot_id[i]); found = true; break)
+                    gp == pid && (jp = pid; found = true; break)
                 end
             end
             found || (lincl = false)
         end
-        (jp > 0 && jp != t.plot_id[i]) && (lincl = false)
-        d = t.dbh[i]; h = t.height[i]
-        (lincl && (K == 0 || K == t.mort_code[i]) && d >= xldbh && d < xhdbh && h >= xlht && h < xhht) || continue
-        tpa = t.tpa[i]
+        (jp > 0 && jp != pid) && (lincl = false)
+        (lincl && (K == 0 || K == imc) && d >= xldbh && d < xhdbh && h >= xlht && h < xhht) || continue
+        # evldx.f:306-318: TPA = PROB, or WK2 (dead; 0 in cycle 1), WK4 (cut), PROB of a DMR > 0 record (infected)
+        tpa = cut ? ex.cutrecs[r].tpa : dead ? (fvscyc <= 1 ? 0f0 : _ev_wk2(s, r)) : t.tpa[r]
+        idmi && (cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) == 0 && (tpa = 0f0)
         jp > 0 && (tpa = tpa * pins)
         sump += tpa
         if L == 1;      acc += tpa
         elseif L == 2;  acc += tpa * d * d * 0.005454154f0
-        elseif L == 3;  acc += tpa * t.cuft_vol[i]
-        elseif L == 4;  acc += tpa * t.bdft_vol[i]
+        elseif L == 3;  acc += tpa * (cut ? ex.cutrecs[r].cfv : dead ? _ev_pvol(ex, r, 1) : t.cuft_vol[r])
+        elseif L == 4;  acc += tpa * (cut ? ex.cutrecs[r].bfv : dead ? _ev_pvol(ex, r, 3) : t.bdft_vol[r])
         elseif L == 5;  acc += tpa * d * d
         elseif L == 6;  acc += tpa * h
-        elseif L == 9;  acc += tpa * t.merch_cuft_vol[i]
+        elseif L == 7                                         # evldx.f:351-358 WORK1 = CRWDTH²·TPA·0.785398
+            cw = cut ? ex.cutrecs[r].crw : stored_crwdth(s, r)
+            push!(work1, cw * cw * tpa * 0.785398f0)
+        elseif L == 8;  acc += Float32(cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) * tpa   # MISGET IDMR (evldx.f:360-362)
+        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv : dead ? _ev_pvol(ex, r, 2) : t.merch_cuft_vol[r])
+        elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
         elseif L == 12; acc += (tpa * silvah_treerd(s, sp, d)) / g
         elseif L == 13; d < c.dbh_zeide || (acc += fpow(d / 10f0, 1.605f0) * tpa)
         elseif L == 14; d < c.dbh_stage || (acc += (tfac + dfac * fpow(d, 2f0)) * tpa)
-        elseif L == 15; acc += tpa * t.saw_cuft_vol[i]
+        elseif L == 15; acc += tpa * (cut ? ex.cutrecs[r].scfv : dead ? _ev_pvol(ex, r, 4) : t.saw_cuft_vol[r])
         end
     end
     if ((1 <= L <= 4) || L == 9 || (11 <= L <= 14)) && jptgrp > 0 && c.ptgroup_assign[jptgrp, 1] > 0
         acc = acc / Float32(c.ptgroup_assign[jptgrp, 1])
     end
-    if L == 5 || L == 6
+    if L == 5 || L == 6 || L == 8 || L == 10
         acc = sump > 0.0001f0 ? (L == 5 ? sqrt(acc / sump) : acc / sump) : 0f0
+    elseif L == 7                                             # COVOLP (covolp.f): PCCU = CCCOEF·(ΣWORK1/43560)
+        sm = 0f0; for w in work1; sm = sm + w; end
+        acc = 0f0
+        if !isempty(work1)
+            pccu = Float32(c.cc_coef) * (sm / 43560f0)
+            acc = pccu > 5f0 ? 100f0 : (1f0 - expf(-pccu)) * 100f0
+        end
     elseif (1 <= L <= 4) || L == 9
         acc = acc / g
     end
     return acc
 end
+const _EV_NOF32 = Float32[]
+# MISGET(I,IDMR): IMIST(I) in the builds that link mistoe/misget.f, IDMR = 0 from base/exmist.f in the rest (SN/CS/LS/NE/ON
+# source lists). MEASURED FVSne_up: a .tre DMR column leaves SPMCDBH(8,…) = 0 (jl had read the input rating).
+@inline _ev_misget(s::StandState, i::Int) = _dm_report_variant(s.variant) ? Int(s.trees.dmr[i]) : 0
+# DG(I) at the event monitor: the previous cycle's increment, or at the first cycle the DG CRATET's LSTART DO 220 left
+# (measured increment, else the calibration dub — _cycle1_do220_dg).
+_ev_dg(s::StandState, i::Int) =
+    s.control.cycle == 0 ? something(_cycle1_do220_dg(s, i), s.trees.diam_growth[i]) : s.trees.diam_growth[i]
+
+"""
+    ev_cut_records!(s, wk3)
+
+The SPMCDBH cut option's view of CUTS (grincr.f:306-309 WK4 = WK3 over MAXTRE): the records this CUTS removed from
+(WK3 > 0), with their attributes, in the slot order TREDEL leaves them (tredel.f: the lowest vacated slot takes the
+highest surviving record — TREMOV swaps the two — so a fully cut record ends in a survivor's old slot).
+"""
+function ev_cut_records!(s::StandState, wk3::AbstractVector{Float32})
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || return
+    t = s.trees; n = t.n
+    perm = collect(1:n)                                    # slot → record after tredel_compact!(t) (thresh 0)
+    iv = 1; ir = n
+    while true
+        while iv <= n && t.tpa[perm[iv]] > 0f0; iv += 1; end
+        while ir >= 1 && t.tpa[perm[ir]] <= 0f0; ir -= 1; end
+        iv >= ir && break
+        perm[iv], perm[ir] = perm[ir], perm[iv]; iv += 1; ir -= 1
+    end
+    empty!(ex.cutrecs)
+    for k in 1:n
+        i = perm[k]
+        (i <= length(wk3) && wk3[i] > 0f0) || continue
+        push!(ex.cutrecs, (sp = t.species[i], dbh = t.dbh[i], ht = t.height[i], imc = t.mort_code[i], plot = t.plot_id[i],
+                           tpa = wk3[i], cfv = t.cuft_vol[i], bfv = t.bdft_vol[i], mcfv = t.merch_cuft_vol[i],
+                           scfv = t.saw_cuft_vol[i], crw = stored_crwdth(s, i), dg = _ev_dg(s, i), dmr = _ev_misget(s, i)))
+    end
+    return
+end
+
+# CUTS's WK2 (cuts.f:1604/1686): each DO 1700 pass zeroes it and stores PREM·CFV of every record it cuts; TREMOV carries
+# it through CUTS's TREDEL, and the phase-2 SPMCDBH dead option reads it as "TPA" (evldx.f:309-313). MEASURED FVSsn_up:
+# SPMCDBH(1,…,1) forced into phase 2 in a THINBBA year = 36.34 vs 46.43 in phase 1. `nothing` unless SPMCDBH is used.
+function ev_wk2cut_start!(s::StandState)
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || return nothing
+    w = ex.wk2cut
+    w === nothing && (w = ex.wk2cut = Float32[])
+    resize!(w, s.trees.n); fill!(w, 0f0)
+    return w
+end
+
+# grincr.f:384-388 PTOCFV(I)=CFV(I) … for I = 1..ITRN after CUTS — what the next cycle's SPMCDBH dead option reads.
+function ev_save_pvol!(s::StandState)
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || (isempty(ex.pvol) || empty!(ex.pvol); return)
+    t = s.trees
+    resize!(ex.pvol, t.n)
+    @inbounds for i in 1:t.n
+        ex.pvol[i] = (t.cuft_vol[i], t.merch_cuft_vol[i], t.bdft_vol[i], t.saw_cuft_vol[i])
+    end
+    return
+end
+# TREMOV (tremov.f:111-114,154-157) swaps the P-volumes of the moved and the deleted record.
+function ev_pvol_move!(ex, iv::Int, ir::Int)
+    pv = ex.pvol
+    (iv <= length(pv) && ir <= length(pv)) && ((pv[iv], pv[ir]) = (pv[ir], pv[iv]))
+    w = ex.wk2cut
+    (w !== nothing && iv <= length(w) && ir <= length(w)) && ((w[iv], w[ir]) = (w[ir], w[iv]))
+    return
+end
+
+# WK2(I) as SPMCDBH's dead option reads it (evldx.f:309-313): the previous cycle's per-record mortality (MortPA),
+# or — after this cycle's CUTS ran a thinning — the removal priorities CUTS left in WK2 (cuts.f:1017-1102).
+_ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.trees.mort_pa[i] : (i <= length(w) ? w[i] : 0f0))
+# PTOCFV/PMRCFV/PMRBFV/PSCFV(I) (grincr.f:384-388): the record's previous-cycle post-CUTS volume (k = 1 total, 2 merch,
+# 3 board, 4 sawlog), carried with the record through TRIPLE/TREDEL; 0 for a record established since.
+_ev_pvol(ex, i::Int, k::Int) = i <= length(ex.pvol) ? ex.pvol[i][k] : 0f0
 
 # BSDI = SDIBC (evtstv.f:116) = the before-cut REINEKE stand density index — the
 # `SDIC = SPROB·A + B·SDSQ` Taylor form (sdical.f:281-327, via SDICLS). This is a DIFFERENT
@@ -1619,9 +2051,14 @@ function evmon!(s::StandState)
     fvscyc = Int(s.control.cycle) + 1
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs)) && return      # LEVUSE (no IF, no COMPUTE)
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && return   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
+    # grincr.f:92-105: this cycle's SETSITE habitat reaches ICL5 at the top of GRINCR, before EVMON (grincr.f:270).
+    if !isempty(s.control.schedule)
+        w = setsite_window(s)
+        for a in s.control.schedule; setsite_due(a, w) && ev_hab_setsite!(s, a.aux); end
+    end
     s.control.ev_phase = Int32(1)
     _ev_load_g1!(s, fvscyc, yr)                         # EVTSTV(0) phase 1: TSTV1 + TSTV3
     if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1, not in phase 2)
@@ -1631,6 +2068,7 @@ function evmon!(s::StandState)
     end
     _ev_run!(s, fvscyc, yr)
     s.variant isa Ontario && (s.control.evmon_err_cycle = Int32(fvscyc))
+    ev_opeval!(s, :cut)                                 # CUTS's OPGET (grincr.f:302) follows this phase
     return
 end
 
@@ -1653,6 +2091,46 @@ function evmon2!(s::StandState, rem)
     push!(s.control.years_cut, Int32(yr))
     _ev_load_g2!(s, rem)
     _ev_run!(s, fvscyc, yr)
+    ev_opeval!(s, :mult)                                # DGDRIV/HTGF/REGENT/MORTS's MULTS OPGETs follow this phase
+    return
+end
+
+"""
+    ev_opeval!(s, kind)
+
+OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities of this cycle whose consumer runs next (`kind` :cut —
+CUTS, after EVMON phase 1; :mult — MULTS, after phase 2): ALGEVL over the current event-monitor registers; every
+argument defined ⇒ PRMS(1..NP) = their values and the activity is stored as its keyword would have stored those PRMS;
+otherwise (an undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). Missing PRMS beyond
+NP read 0.
+"""
+function ev_opeval!(s::StandState, kind::Symbol)
+    pa = s.control.ev_x.parms_acts
+    isempty(pa) && return
+    ctx = EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s)
+    k = 0
+    while k < length(pa)
+        k += 1
+        a = pa[k]
+        sp = _PARMS_KW[a.kw]
+        (sp[1] === kind && act_due(s, a.idt)) || continue
+        deleteat!(pa, k); k -= 1
+        vals = Float32[]; bad = false
+        for arg in a.args
+            v, irc = eval_event_rc(arg, ctx)
+            (irc != 0 || isnan(v)) && (bad = true; break)
+            push!(vals, v)
+        end
+        bad && (errgro!(s, 21); continue)
+        p(i) = i <= length(vals) ? vals[i] : 0f0
+        if kind === :cut
+            push!(s.control.schedule, ScheduledActivity(a.idt, sp[2], ntuple(p, 6), p(7)))
+        elseif sp[2] === :mort
+            push!(s.control.multipliers, GrowthMultiplier(:mort, a.idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
+        else
+            push!(s.control.multipliers, GrowthMultiplier(sp[2], a.idt, unsafe_trunc(Int32, p(1)), p(2)))
+        end
+    end
     return
 end
 
@@ -1759,6 +2237,8 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
         _fire_sync!(fs)
     elseif k === :addtrees
         push!(s.estab.addtrees, AddTreesActivity(yr + x.idt, x.iyr1, x.cmdln, false))
+    elseif k === :parms
+        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = yr + x.idt, args = x.args))
     elseif k === :econ
         ec = s.econ.calc
         push!(ec.events, EconEvent(x.code, Int32(yr + x.date), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))

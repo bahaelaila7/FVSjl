@@ -171,6 +171,29 @@ end
     return dg_bound(nothing, nothing, sp, d, dub, s.control.sp_size_cap)
 end
 
+# sn/cs/ls/ne dgdriv.f DO 220 (sn :721-747): the shared form with the build's DGBND — SN's DLODHI DBH-range adjustment
+# + SIZCAP (sn/dgbnd.f), SIZCAP only for CS/LS/NE — and SCALE = 1/(YR/FINT) (dgdriv.f SCALE=YR/FINT … SCALE=1./SCALE).
+@inline function eastern_do220_dg(s::StandState, i::Int)::Float32
+    t, c = s.trees, s.calib
+    sp = Int(t.species[i]); d = t.dbh[i]
+    bark = variant_bratio(s, t.species[i], d, t.height[i])
+    if t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0
+        dg = t.diam_growth[i]
+        (s.control.growth_idg < 2 && dg > d * bark) && (dg = d * bark)
+        return dg
+    elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i
+        return 0f0
+    end
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))
+    dd = c.dub_wk3[i] * bark
+    dub = sqrt(dd * dd + fexp(c.dub_wk2[i] + t.old_random[i]) * sc) - dd
+    dub > dd && (dub = dd)
+    sd = s.coef.species
+    dlo = haskey(sd, :dg_bound_dbh_lo) ? sd[:dg_bound_dbh_lo] : nothing
+    dhi = haskey(sd, :dg_bound_dbh_hi) ? sd[:dg_bound_dbh_hi] : nothing
+    return dg_bound(dlo, dhi, sp, d, dub, s.control.sp_size_cap)
+end
+
 # em/dgfasp.f (Utah aspen large-tree DG) — ASPDG = ln(DDS-equiv). Identical to ie_dgfasp/_tt_dgfasp
 # (the shared UT form). cr = raw crown pct (÷10 → ASPCR inside). rmsqd = stand QMD.
 @inline function _em_dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)::Float32

@@ -754,7 +754,10 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     lbarea = ic == Int32(5) || ic == Int32(6)        # BBA, ABA to basal area
     jtyp = lbarea ? 2 : 1
     target, cuteff_p, dbhlo, dbhhi_p, htlo, hthi_p = act.params
-    cuteff = cuteff_p > 0f0 ? cuteff_p : s.control.cut_eff   # blank ⇒ EFF (CUTEFF default; cuts.f:567 NPS>1 gate)
+    # cuts.f:567 IF(NPS.GT.1) CUTEFF=PRMS(2): a blank field was filled with EFF when the keyword was read (initre.f:1426),
+    # so PRMS(2) is used as given — an explicit 0 removes nothing (MEASURED FVSoc_up: THINBTA with a '0' in field 3 is
+    # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
+    cuteff = cuteff_p
     target = max(0f0, target)
     # A blank upper bound (parsed as 0) means "no upper limit" — guard with ≤ so the
     # common sparse form (e.g. `THINBTA <yr> <tpa>`, blank dbhhi/hthi) selects all
@@ -834,11 +837,13 @@ function _cuts_pctile_removals!(s::StandState)
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
+    ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return
 end
 
 function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::AbstractVector{Float32})
     rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
+    wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for it in order
         prob = t.tpa[it]
         prem = prob - wk4[it]
@@ -854,6 +859,7 @@ function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::
         rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)            # WK3 (cuts.f:1702) for the PCTILE removal totals
+        wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]
@@ -889,6 +895,7 @@ function _cuts_trivial_remainder!(s::StandState)
         end
         wk3 = s.control.ev_wk3
         it <= length(wk3) && (wk3[it] += prem)
+        (w2 = s.control.ev_x.wk2cut) === nothing || (it <= length(w2) && (w2[it] = prem * t.cuft_vol[it]))   # cuts.f:1686
         rtpa += prem; rcuft += prem * t.cuft_vol[it]
         rmcuft += prem * t.merch_cuft_vol[it]; rscuft += prem * t.saw_cuft_vol[it]
         rbdft += prem * t.bdft_vol[it]

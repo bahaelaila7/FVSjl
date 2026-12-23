@@ -632,6 +632,8 @@ function econ_calc!(s::StandState, icyc::Int)
     c = ec.calc
     iy_c = Int(cycle_year_at(s.control, icyc - 1)); iy_n = Int(cycle_year_at(s.control, icyc))
     c.econ_start_year >= iy_n && return
+    for i in 30:39; ev_unset4!(s, i); end                                # eccalc.f:74-79 EVUST4 (4)30-39, (4)47-50
+    for i in 47:50; ev_unset4!(s, i); end
     st = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
     L = Ref(st)
     pretend = c.is_pretend_active
@@ -654,6 +656,7 @@ function econ_calc!(s::StandState, icyc::Int)
         end
         _ec_init_saved!(c)
         c.discount_pct = prm[1]; ec.discount_rate = prm[1] / 100f0
+        ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:152 EVSET4(EV_DISCRATE)
         c.rate = c.discount_pct / 100f0
         c.sev_input = prm[2]
         c.do_sev = prm[3] > 0f0
@@ -696,6 +699,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_PCT), Float32(i), amt)); cst_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 36, pct_cst)                                     # eccalc.f:254 EV_PCTCOST
                     c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + pct_cst
                 else                                                              # commercial harvest
                     for (i, k) in enumerate(c.fix_hrv)
@@ -718,6 +722,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_HRV), Float32(i), amt)); cst_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 33, harv_cst)                                    # eccalc.f:304 EV_HARVCOST
                     for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS, k in 1:length(c.rev[i, j])
                         rv = c.rev_volume[i, j, k]
                         if rv > 0f0
@@ -727,6 +732,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_rvn, (Float32(evnt), Float32(i), Float32(j), Float32(k), rv)); rvn_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 34, harv_rvn)                                    # eccalc.f:327 EV_HARVREVN
                     c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + harv_cst
                     c.undisc_rev[begin_time] = c.undisc_rev[begin_time] + harv_rvn
                 end
@@ -867,19 +873,25 @@ function econ_calc!(s::StandState, icyc::Int)
             c.rev_undisc = c.rev_undisc + c.undisc_rev[i]
             c.cost_disc = c.cost_disc + _ec_pv(c.undisc_cost[i], i - 1, c.rate)
             c.rev_disc = c.rev_disc + _ec_pv(c.undisc_rev[i], i, c.rate)
+            ev_set4!(s, 30, c.cost_disc); ev_set4!(s, 31, c.rev_disc)    # eccalc.f:630-633 (inside the year loop)
+            ev_set4!(s, 47, c.cost_undisc); ev_set4!(s, 48, c.rev_undisc)
         end
         pnv = c.rev_disc - c.cost_disc
+        ev_set4!(s, 37, pnv)                                             # eccalc.f:647 EV_PNV
         forest = nothing; reprod = nothing; sev = nothing; given = nothing
         if c.sev_input > 0f0
             dsev = _ec_pv(c.sev_input, end_time, c.rate)
             forest = pnv + dsev
             reprod = pnv + dsev - c.sev_input
             given = c.sev_input
+            ev_set4!(s, 32, forest); ev_set4!(s, 38, reprod)             # eccalc.f:656-657
         elseif c.do_sev
             sev = sev_sum
+            ev_set4!(s, 39, sev_sum)                                     # eccalc.f:663 EV_SEV
         end
         irr_ok, irr = _ec_irr(c, c.rate, pnv, end_time)
         irr = irr * 100f0
+        irr_ok && ev_set4!(s, 35, irr)                                   # eccalc.f:679 EV_IRR
         bc = nothing; rrr = nothing
         if c.cost_disc > ECON_NEAR_ZERO_C
             bc = c.rev_disc / c.cost_disc
@@ -894,6 +906,7 @@ function econ_calc!(s::StandState, icyc::Int)
                 (j == ECON_BF_U || j == ECON_BFLOG_U) && (bftot = bftot + c.rev_volume[i, j, k])
             end
         end
+        ev_set4!(s, 49, ft3tot); ev_set4!(s, 50, bftot)                  # eccalc.f:709-710
         # Harvest Volume/Value report → FVS_EconHarvestValue (eccalc.f:737-855; DBSECHARV_insert needs IDBSECON=2).
         if c.dbs_econ == 2 && c.harvest[ECON_TPA_U] > 0f0 && !l.is_pct
             c.hv_open = true                 # eccalc.f:746 DBSECHARV_open creates the table before any row
@@ -945,6 +958,7 @@ function econ_calc!(s::StandState, icyc::Int)
     L[] = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
     if c.is_first_econ
         c.is_first_econ = false
+        ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:85 EVSET4(EV_DISCRATE, discountRate)
         _ec_init_saved!(c)
         c.start_year = c.econ_start_year
         begin_year = Int(c.econ_start_year)

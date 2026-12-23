@@ -1065,6 +1065,15 @@ function _fmsalv!(s::StandState)::Bool
     svol(i; soft = false) = (west && sn.height[i] > 0f0) ?
               ffe_west_snag_vol_at(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], soft ? sn.htcur_soft[i] : sn.htcur[i]; always = true) :
               _snag_bole_tons(s, i; soft = soft) / (v2t[sn.sp[i]] / 2000f0)    # FMSALV: FMSVOL(I,HTIS)/(I,HTIH)
+    # FMSALV's salvage snag list (fmsalv.f:85-95: NSNAGSALV, SPSSALV/DBHSSALV/HARDSALV, SALVSPA = 0) for SALVVOL
+    evs = :SALVVOL in s.control.ev_x.uses
+    if evs
+        ns = length(sn.sp)
+        s.control.ev_x.salv = (sp = Int32[sn.sp[i] for i in 1:ns], dbh = Float32[sn.dbh[i] for i in 1:ns],
+                               hard = Bool[_snag_hard_flag(s, i, yr) for i in 1:ns], hh = Float32[sn.htcur[i] for i in 1:ns],
+                               spa1 = zeros(Float32, ns), spa2 = zeros(Float32, ns),
+                               vh = zeros(Float32, ns), vs = zeros(Float32, ns))
+    end
     totvol = 0f0
     @inbounds for i in eachindex(sn.sp)
         (sn.den_soft[i] + sn.den_hard[i]) > 0f0 || continue
@@ -1092,6 +1101,12 @@ function _fmsalv!(s::StandState)::Bool
             cutdih = sn.den_hard[i] > 0f0 && oksoft != 2 ? prop * sn.den_hard[i] : 0f0   # all jl snags are HARD
             cutdis = (sn.den_soft[i] > 0f0 && oksoft != 1) ? prop * sn.den_soft[i] : 0f0
             sn.den_soft[i] = sn.den_soft[i] - cutdis; sn.den_hard[i] = sn.den_hard[i] - cutdih
+            if evs                                                  # fmsalv.f:245-246 SALVSPA(I,1|2) += CUT·(1−PROPLV)
+                sv = s.control.ev_x.salv
+                sv.spa1[i] = sv.spa1[i] + cutdih * (1f0 - proplv); sv.spa2[i] = sv.spa2[i] + cutdis * (1f0 - proplv)
+                # FMEVSAL/FMEVTBM's FMSVL2(SPSSALV,DBHSSALV,HTDEADSALV,HTI[HS]SALV,…,'D',.FALSE.) = FMSVOL at that height
+                sv.vh[i] = _ev_fmsvol(s, i, sn.htcur[i]); sv.vs[i] = _ev_fmsvol(s, i, sn.htcur_soft[i])
+            end
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
             salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
