@@ -39,24 +39,11 @@
 # forests {2,4,6} splines at 5.0" (op/htdbh.f:228,252), and the D≥100 Sitka-spruce(ISPC 6) OLY/QUIN
 # linear override (op/htdbh.f:233). IFOR = op forkod forest index (1..6) = p.forest_idx directly.
 # =============================================================================
-@inline function op_htdbh_height(ifor::Int, ispc::Int, d::Float32)::Float32
-    (ifor < 1 || ifor > 6) && (ifor = 1)
-    p2 = PN_HTDBH_P2[ifor, ispc]; p3 = PN_HTDBH_P3[ifor, ispc]; p4 = PN_HTDBH_P4[ifor, ispc]
-    if (ifor == 2 || ifor == 4 || ifor == 6) && ispc == 16          # DF splines at 5.0" (op/htdbh.f:252)
-        if d >= 5.0f0
-            return 4.5f0 + p2 * exp(-1f0 * p3 * d^p4)
-        else
-            return ((4.5f0 + p2*exp(-1f0*p3*(5.0f0^p4)) - 4.51f0)*(d - 0.3f0)/4.7f0) + 4.51f0
-        end
-    end
-    if d >= 3.0f0
-        h = 4.5f0 + p2 * exp(-1f0 * p3 * d^p4)
-        (d >= 100f0 && ispc == 6 && (ifor == 1 || ifor == 3)) && (h = 0.25f0*d + 248f0)  # Sitka OLY
-        return h
-    else
-        return ((4.5f0 + p2*exp(-1f0*p3*(3.0f0^p4)) - 4.51f0)*(d - 0.3f0)/2.7f0) + 4.51f0
-    end
-end
+# OP links pn/htdbh.f itself (FVSop sourceList), so this is pn_htdbh_height — one implementation, evaluated with the
+# gfortran-libm EXP/** companions (fexp/fpow). The former native exp/^ copy put a dubbed dead LP D7.2 (op/cratet.f
+# DO 145 → HTDBH) at Ht 37.833263 vs live 37.833260 (FVSop_up oct01 S248112). An IFOR outside 1..6 falls to 1 (op forkod).
+@inline op_htdbh_height(ifor::Int, ispc::Int, d::Float32)::Float32 =
+    pn_htdbh_height((ifor < 1 || ifor > 6) ? 1 : ifor, ispc, d)
 
 # op/dgf.f MAPSPC(39): FVS species 1..39 → coefficient group JSPC (1..20).
 const OP_DG_MAPSPC = Int[
