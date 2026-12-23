@@ -44,6 +44,12 @@ CASES.update({
               kw('MISTMORT', 3, 'LP', 0.5), ''),
     'bc_sp': ('bc', kw('MISTHMOD', 2, 'PL') + '0.9 0.8 0.7 0.6 0.5 0.4\n' + kw('MISTGMOD', 1, 'PL') + '0.5 0.5 0.4 0.4 0.3 0.3\n' +
               kw('MISTMORT', 3, 'PL', 0.5), ''),
+    # non-host records with a DM damage code (misdam.f:63-79 loads IMIST for ANY species; AF/ES are non-hosts in IE):
+    # a species-0 card leaves their DGPDMR/HGPDMR at 1.0 and DMMMLT at 0 (MISFIT). stands = ie_nonhost.db.
+    'ie_nonhost': ('ie', ALL3, ''),
+    # values above 1: MISDGF/MISHGF clamp to 1 (misdgf.f:157-161, mishgf.f). (A proportion <= 0 makes DG = 0 and the
+    # AK/CI/IE/KT htgf.f ALOG(DG) traps live — FVS bug, see docs/FVS_SOURCE_BUGS.md — so the lower clamp is not here.)
+    'ie_gt1': ('ie', kw('MISTGMOD', 1, 0) + '1.5 1.5 1.2 2.0 0.6 0.5\n' + kw('MISTHMOD', 1, 0) + '2.0 2.0 1.3 1.1 0.5 0.5\n', ''),
     'cr_sp': ('cr', kw('MISTGMOD', 2, 0) + '0.3 0.3 0.2 0.2 0.1 0.1\n' + kw('MISTMORT', 1, 0, 3.0), ''),
 })
 
@@ -72,7 +78,8 @@ for case, (v, cards, extra) in sorted(CASES.items()):
     txt = key_text(v, cards, extra)
     open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
     with tempfile.TemporaryDirectory() as td:
-        shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), td)
+        own = os.path.join(here, f'{case}.db')     # a case-specific stands DB (copied as stands.db), else the tiered one
+        shutil.copy(own if os.path.exists(own) else os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
         open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
         exe = BC_ORACLE if v == 'bc' else os.path.join(ORA, f"FVS{v}_up")
         subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,

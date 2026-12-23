@@ -46,11 +46,12 @@ for l in eachline(joinpath(_MM_DIR, "tables.sha256"))
 end
 const _MM_CASES = sort(unique(first.(collect(keys(_MM_GOLD)))))
 
-@test length(_MM_CASES) == 25
+@test length(_MM_CASES) == 27
 @testset "MISTGMOD/MISTHMOD/MISTMORT vs live: $c" for c in _MM_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
-    cp(joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"), joinpath(d, "stands.db"))
+    own = joinpath(_MM_DIR, "$c.db")               # a case-specific stands DB (ie_nonhost), else the tiered stand
+    cp(isfile(own) ? own : joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"), joinpath(d, "stands.db"))
     key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
     write(key, replace(read(joinpath(_MM_DIR, "$c.key.in"), String), "@DB@" => joinpath(d, "stands.db"), "@OUT@" => out))
     sum_jl = FVSjl.run_keyfile(key; variant = _MM_VAR[v])
