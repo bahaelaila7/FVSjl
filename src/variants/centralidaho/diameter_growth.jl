@@ -79,7 +79,7 @@ function dgf!(s::StandState, ::CentralIdaho)
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
-    ba = p.basal_area; ba100 = ba / 100f0
+    ba = p.basal_area
     logba = ba > 0f0 ? flog(ba) : 0f0
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration (aspen DGFASP)
     @inbounds for i in 1:t.n
@@ -91,8 +91,11 @@ function dgf!(s::StandState, ::CentralIdaho)
         conspp = c.dg_const[sp] + c.dg_cor[sp] + 0.01f0 * CI_DGCCFA[sp] * relden
         si = p.sp_site_index[sp]
         ald = flog(d)
-        balBA = (sp == 11 || sp == 12 || sp == 16) ? ba100 : ba
-        bal = (1f0 - t.crown_ratio[i] / 100f0) * balBA
+        # ci/dgf.f:422 `BAL = (1.0 - (PCT(I)/100.)) * BA/100.` parses left to right ⇒ ((1−PCT/100)·BA)/100, NOT
+        # (1−PCT/100)·(BA/100): the two round differently in Float32 (MEASURED FVSci_up allsp: the latter left LM/WB DBH
+        # 1 ULP off from cycle 2, one LM TPA/MortPA through the mortality split).
+        bal = (1f0 - t.crown_ratio[i] / 100f0) * ba
+        (sp == 11 || sp == 12 || sp == 16) && (bal = bal / 100f0)
         pbal = (1f0 - t.crown_ratio[i] / 100f0) * ptba
         if sp == 13
             cr = Float32(t.crown_pct[i]); bark = ci_bratio(sd, sp, d)

@@ -145,10 +145,38 @@ function _init_merch_specs!(s::StandState)
     return s
 end
 
+# GRINIT's default stand location — TLAT/TLONG (degrees N / degrees W) and ELEV (hundreds of feet) — set per stand
+# before the keywords (LOCATE initre.f:3837-3838; STDINFO initre.f:905 `IF(LNOTBK(6).AND.ARRAY(6).GT.0) ELEV=ARRAY(6)`)
+# or the DB (vdbsqlite/dbsstandin.f:646/650, ELEVATION / ELEVFT only when > 0; LATITUDE / LONGITUDE) override it.
+# Values from each build's linked grinit.f (TLAT,TLONG / ELEV lines): bc 235-236/183, bm 256-257/202, ca 225-226/171,
+# ci 233-234/178, cr 232-233/178, ec 286-287/232, em 242-243/190, ie 229-230/177, kt 224-225/172, nc 221-222/168,
+# oc 228-229/174, op 226-227/172, pn 223-224/169, so 222-223/168, tt 247-248/193, ut 230-231/176, wc 222-223/168,
+# ws 307-308/253; ak/cs/ls/ne/sn/on set all three to 0 — the jl StandState default (SN/NE/CS/LS/AK/ON default them per
+# forest in their forkod ports; CR's sitset defaults a non-positive ELEV per model type).
+# cwcalc.f:860-866 builds the Hopkins bioclimatic index HI from TLAT/TLONG/ELEV for the Bechtold-2004 model-2 crown
+# widths (FVS_TreeList CrWidth, FFE canopy cover); with jl's 0/0, HI ≈ −300 clamped to each equation's floor. MEASURED
+# FVSci_up (ci_r1vol allsp, STDINFO elev 45, no LOCATE): MC (47502) / CW, OH (74902) CrWidth at HI −5.118 =
+# (4500−5449)/100 + (44−42.16)·4 + (−116.39+114)·1.25, where jl reported the −37 / −26 clamps (MC 5.946 vs 5.122,
+# CW 5.119 vs 6.716 at D=3). With STDINFO elevation blank FVSci_up runs ELEV 50 (DG, height growth, mortality, crown
+# width all move); jl ran ELEV 0 on keyword stands — only its DB reader carried a 7-variant default.
+const _GRINIT_LOCATION = Dict{String,NTuple{3,Float32}}(
+    "BC" => (50f0, 116f0, 38f0), "BM" => (45f0, 118f0, 45f0), "CA" => (42f0, 124f0, 35f0), "CI" => (44f0, 114f0, 50f0),
+    "CR" => (38f0, 107f0, 0f0),  "EC" => (47f0, 121f0, 45f0), "EM" => (46f0, 111f0, 55f0), "IE" => (46f0, 116f0, 38f0),
+    "KT" => (48.5f0, 116f0, 35f0), "NC" => (42f0, 123f0, 45f0), "OC" => (42f0, 124f0, 35f0), "OP" => (46f0, 123f0, 7f0),
+    "PN" => (46f0, 123f0, 7f0),  "SO" => (42f0, 121f0, 45f0), "TT" => (44f0, 111f0, 65f0), "UT" => (40f0, 112f0, 83f0),
+    "WC" => (46f0, 122f0, 35f0), "WS" => (39f0, 120f0, 45f0))
+
+function _grinit_location!(s::StandState)
+    loc = get(_GRINIT_LOCATION, String(variant_code(s.variant)), nothing)
+    loc === nothing || ((s.plot.latitude, s.plot.longitude, s.plot.elevation) = loc)
+    return s
+end
+
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
                      inherited_format::AbstractString = "")
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
+    _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV defaults (before LOCATE/STDINFO/DB)
     # TREFMT persists across stands in FVS (it lives in COMMON; INITRE never resets it —
     # only the TREEFMT keyword changes it). A 2nd+ stand with no TREEFMT keyword inherits
     # the previous stand's format, so re-applying the BLOCK DATA default here would break
