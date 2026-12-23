@@ -185,6 +185,7 @@ using FVSjl
     include("integration/test_svs_multicycle.jl") # SVS multi-cycle: end-of-projection + begin-cycle pictures vs live FVSkt
     include("integration/test_svs_snag.jl") # SVS mortality→snag: standing-dead aging + display bit-exact vs live FVSkt
     include("integration/test_svs_engine.jl") # SVS driven by run_keyfile: every .svs/index/.grd byte-identical to FVSkt/FVSie_up
+    include("integration/test_svs_variants.jl") # SVS for the other 22 variants (+ SO California, OP MXSVOB overflow): SHA-256 vs FVS<v>_up
     include("integration/test_cuts_cycle1.jl") # cycle-1 thin crown/mortality seeds + dated YARDLOSS (activity 203) vs FVSkt/FVSie_up .sum
     include("integration/test_thinauto.jl")    # THINAUTO: AUTSTK per build, ONTCUR(7) STOCK, YARDLOSS in force, vs FVS<v>_up (kt cr cs sn ie on)
     include("integration/test_cr_simfire1.jl")  # CR cycle-1 SIMFIRE: Black Hills PP crown group 25 + fuel-model snag BD on current height vs FVScr_up
