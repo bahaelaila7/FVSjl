@@ -1979,6 +1979,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
               gradd_ba = es_gradd_ba)
     # esnutr.f:391 (strp :311): a user tally due this cycle (NTODO>0) with ITRN > MAXTRE*.7 compresses the list to NCLAS
     # before CALL ESTAB. AK runs its own ESNUTR (ak_esnutr!, ak/esnutr.f:402) after establish!.
+    esnutr_opts!(s)                         # SPECMULT/HTADJ due this cycle (esnutr.f:60-104, before the tallies)
     s.variant isa SoutheastAlaska || esnutr_escprs!(s)
     s.estab.itrnin = Int32(s.trees.n + 1)   # ITRNIN=ITRN+1 at ESTAB entry (estab.f:156); establish!/ie_autoes/ak advance it
     # AUTOES (IE/EM): the AUTOMATIC natural tally (esnutr.f scheduler → estab.f DO-99, indices 1..ITPP) must run

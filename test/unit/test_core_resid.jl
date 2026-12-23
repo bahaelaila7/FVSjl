@@ -246,6 +246,16 @@ end
           FVSjl.fexp(1.0404f0 + 1.7096f0 * FVSjl.flog(17.8f0)) * (0.5738f0 * FVSjl.fexp(-0.0325f0 * 17.8f0))
 end
 
+# FMCROWW SPIE 0 (fire/{wc,pn,op}/fmcrow.f ISPMAP 0: WC slots 6/38, PN/OP 38): no small-tree CASE matches (fmcroww.f:174-360),
+# the large-tree SELECT sets nothing (:381-1148) and CASE DEFAULT (:1156-1214) adds LIVEWT/DEADWT·…, both zeroed at entry
+# (:117-118) ⇒ every component 0. Not live-testable: those slots are blank JSP codes with no growth coefficients, so any run
+# that reaches them (PLANT 6/38 via SPDECD) SIGFPEs first in vwc/smhgdg.f:279 (BETA = 0) — docs/FVS_SOURCE_BUGS.md.
+@testset "cr_crownw SPIE 0 = zero crown (fmcroww.f, no group)" begin
+    for d in (0.5f0, 1.5f0, 12f0, 45f0)
+        @test FVSjl.cr_crownw(0, d, 40f0, 0, 50, 20f0, 0.4f0) == ntuple(_ -> 0f0, 6)
+    end
+end
+
 @testset "EM 242065538010661 / 474187636489998 rootdis: RDEND reads WK2 itself (rdend.f:102 BACKGD=WK2/PROB)" begin
     # rdend.f's natural mortality NATIU=BACKGD·PROBIU (BACKGD=WK2/PROB) on the TRIPLEd copies reads WK2·WEIGHT (triple.f:69),
     # not PROB−(PROB−WK2): the ×.25 copies' PROBIU after RDEND 14.322094 live vs 14.322093 ⇒ rdgrow.f's HTG·(OUTNUM+PROBIU)/

@@ -856,6 +856,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          ipprep_out::Union{Nothing,Vector{Int32}} = nothing,
                          prob1_pt_ip::AbstractMatrix = Array{Float32}(undef, 0, 0),
                          nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
+                         htadj::AbstractVector = Float32[],   # HTADJ(1:nsp) (esnutr.f 442; empty ⇒ 0)
                          match_plprob::AbstractVector = Float32[])   # estab.f MATCH=1: per-point PLPROB (empty ⇒ MATCH=0)
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     # Per-INVENTORY-POINT tally accumulation (optional out-param): plot n belongs to point
@@ -1222,7 +1223,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                 end
                 ft = trage; ft > gtim && (ft = gtim); stomlt[sp2] = ft / (gtim + 0.0001f0)   # STOMLT=min(TRAGE,GENTIM)/…
                 sp2 <= 99 && (agadsb_e[sp2] = trage); delay_e = dN      # :816/:833 AGADSB(I)=TRAGE; DELAY=FLOAT(N)|TIME
-                tv = hh                                                       # +HTADJ (=0); floor XMIN+0.2; cap HHTMAX
+                tv = hh + (isempty(htadj) ? 0f0 : htadj[sp2])                 # estab.f:841 +HTADJ; floor XMIN+0.2; cap HHTMAX
                 (tv - xmin_e[sp2] < 0.2f0) && (tv = xmin_e[sp2] + 0.2f0)
                 (tv > hhtmax_e[sp2]) && (tv = hhtmax_e[sp2])
                 tallh[sp2] = tv
@@ -1260,6 +1261,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             if doemit                                                      # ESXCSH excess-tree height (estab.f DO 156)
                 dhx = wk6e[nd + 1]                                         # 2nd draw = ESXCSH DRAW (NDRAW+1)
                 hx = ie_esxcsh(j, tallh[j], xmin_e[j], _esx_tm, dhx)      # HTMAX=TALL(II), HTMIN=XMIN(II); TIME=FLOKDT−KDTOLD
+                isempty(htadj) || (hx += htadj[j])                         # estab.f:932 HEIGHT(N)=HHT+HTADJ(II)
                 (hx < xmin_e[j]) && (hx = xmin_e[j]); (hx > hhtmax_e[j]) && (hx = hhtmax_e[j])
                 e_sp[iplot] = j; e_ht[iplot] = hx; e_wk4[iplot] = stomlt[j]; e_esp[iplot] = Float32(_e)
                 iplot <= 99 && (agexc_e[iplot] = _esx_tm - delay_e)       # :933 AGEXC(N)=FTEMP−DELAY
@@ -1860,6 +1862,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                        idup::Integer = 0, nsp::Integer = 23, variant = nothing,
                        point_slope::AbstractVector = Float32[], point_aspect::AbstractVector = Float32[],
                        stoadj::Real = 1f0, spec_mult::AbstractDict = Dict{Int32,Float32}(),
+                       ht_adj::AbstractDict = Dict{Int32,Float32}(),
                        prep_sumup = nothing, pasmax::Real = Inf32,
                        point_ba::AbstractVector = Float32[], over_sp::AbstractVector = Float32[],
                        over_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
@@ -2063,6 +2066,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                             prob1_prep = prob1_prep, is_ie = _estb, pasmax = pasmax, prob1_pt = prob1_pt,
                             emit = emit_recs, tottpa_out = tottpa_out, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height,
                             ihtser = ihtser, gentim = Float32(gentim), call_espadv = call_espadv, gentim_plot = gentim_plot,
+                            htadj = isempty(ht_adj) ? Float32[] : Float32[get(ht_adj, Int32(sp), 0f0) for sp in 1:nsp],
                             # Per-point species tables (ESPADV/ESPSUB/ESPXCS run per inventory point with THAT point's
                             # post-growth BAAA(NNID) and OVER(·,NNID), estab.f) — every tally type, like the PROB1.
                             point_baa = point_ba,
@@ -2875,6 +2879,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       over_pt = over_pt,        # per-species PER-POINT overstory BA (10×nptids); empty ⇒ scalar/point-1 fallback
                       stoadj = est.stoadj,      # STOCKADJ keyword multiplier (default 1.0 ⇒ inert)
                       spec_mult = est.spec_mult,  # SPECMULT per-species XESMLT (empty ⇒ inert)
+                      ht_adj = est.ht_adj,        # HTADJ per-species height adjustment (empty ⇒ 0)
                       prep_sumup = prep_sumup,  # MECHPREP/BURNPREP per-plot IPPREP (nothing ⇒ all IPREP=1, inert)
                       # PASSALL/PASMAX excess cap (estab.f:1288). Gated to IE ONLY (EM's cap deferred — task scope);
                       # the AUTOES ingrowth path (NTALLY==99) hardcodes PASMAX=15 (estab.f:249), else the CONFID/
