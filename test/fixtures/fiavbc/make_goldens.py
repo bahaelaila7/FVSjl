@@ -10,8 +10,9 @@ when the case writes no such table. test/integration/test_fiavbc.jl hashes FVSjl
 Oracle exit codes 0/10 (warnings) are kept (20 for the BC/ON FVS01 cases)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-# BC's DB-reading oracle is the private dbfix build (ORACLE_SOURCE_AUDIT section 7); the other variants use FVS<v>_up.
-ORACLE = {'bc': '/workspace/.bcwork/dbfix/FVSbc_dbfix'}
+# Every variant, BC included, uses the strict FVS<v>_up (FVSbc_up writes the metric DB tables; the old private
+# FVSbc_dbfix is stale: 1-ULP TreeList_Metric drift vs FVSbc_up, which FVSjl matches).
+ORACLE = {}
 STRICT = '/workspace/.fvsup/tmp/strict'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
