@@ -99,7 +99,8 @@ const _AK_RG10 = _ak_vol_region(1005)
 #    volume is PRORATED into the two 16-ft halves (line 520-538) — the halves sum back to the pair LOGV exactly
 #    (SCRIB returns whole numbers): REGN 7 ANINT(LV/2)+(LV−ANINT(LV/2)) = LV, COR 'N' ⇒ no ×10; other regions
 #    ANINT(LV·R)+ANINT(LV−ANINT(LV·R)) = LV, COR 'Y' ⇒ ×10. Odd top log: REGN 7 with LENGTH<16 ⇒ 0 (line 485).
-function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10)
+function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10;
+                     log_bf = nothing, log_ft3 = nothing)
     lmerch < _AK_VOL_MERCHL && return (0f0, 0f0)
     n16 = trunc(Int, lmerch / (_AK_VOL_MAXLEN + _AK_VOL_TRIM))   # F3/A32 reset (pre-SEGMNT LMERCH)
     minlen = isodd(n16) ? 2.0f0 : rg.minlen
@@ -121,7 +122,9 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
     @inbounds for i in 1:numseg
         dibs = _fw2_dclass(rawdib[i + 1])
         logv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-        vol4 += floor(logv * 10f0 + 0.5f0) / 10f0
+        lv4 = floor(logv * 10f0 + 0.5f0) / 10f0
+        vol4 += lv4
+        log_ft3 === nothing || push!(log_ft3, (dibs, lv4))   # ECVOL: (LOGDIA(I+1,1), LOGVOL(4,I))
         dibl = dibs
     end
     # VOL(2) board: 32-ft-log Scribner (pairs of 16-ft logs); DIB=INT(raw), LEN=pair sum
@@ -137,11 +140,46 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
         len = loglen[numseg]
         (rg.r7 && len < 16f0) || (vol2 += _scrib(dib, len, rg.cor) * mult)   # profile.f:485 REGN 7 short top log = 0
     end
+    log_bf === nothing || _ak_bf_logs!(log_bf, rawdib, loglen, numseg, rg)
     return (vol4, vol2)
 end
-_ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing, rg = _AK_RG10) =
+_ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing, rg = _AK_RG10, log_bf = nothing, log_ft3 = nothing) =
     _ak_buck_lm(dibat, (hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)) - _AK_VOL_STUMP,
-                mtop, _AK_VOL_STUMP, rg)
+                mtop, _AK_VOL_STUMP, rg; log_bf = log_bf, log_ft3 = log_ft3)
+
+# ECVOL board logs of the F32 profile (profile.f:433-541, FVS passes HTLOG=0 ⇒ never the REGN-10 HTLOG=32 return):
+# LOGVOL(1,I) first holds the 16-ft Scribner on LOGDIA(I+1,1) (×10 if COR='Y', else ANINT); each 32-ft pair's
+# SCRIB(INT(raw DIB), len pair) is then prorated back onto its two 16-ft logs — REGN 7 halves it (ANINT), otherwise by
+# the 16-ft ratio R = top/(top+bot) (INT if R = 0.5 else ANINT, ≥1; the butt gets ANINT(V32 − top), both ×10 if 'Y');
+# an odd top log takes its own 32-ft-pass value. ECVOL keeps LOGVOL(1,I) only when > 0 (ecvol.f), which the
+# per-log ANINT(V32 − top) can make ≤ 0 — so a non-positive log is stored as 0 and ends ECHARV's log walk.
+function _ak_bf_logs!(logs, rawdib::Vector{Float32}, loglen, numseg::Int, rg)
+    anint(x) = Float32(round(x, RoundNearestTiesAway))
+    cy = rg.cor == 'Y'
+    dcl = Float32[_fw2_dclass(rawdib[i + 1]) for i in 1:numseg]                  # LOGDIA(I+1,1)
+    lv = Float32[(v = _scrib(dcl[i], loglen[i], rg.cor); cy ? v * 10f0 : anint(v)) for i in 1:numseg]
+    @inbounds for i in 2:2:numseg
+        v32 = _scrib(Float32(floor(rawdib[i + 1])), loglen[i] + loglen[i - 1], rg.cor)   # LOGVOL32(LCNT)
+        if rg.r7
+            lv[i - 1] = anint(v32 / 2f0); lv[i] = v32 - lv[i - 1]
+        else
+            top = lv[i]; bot = lv[i - 1]; r = top / (top + bot)
+            lv[i] = r == 0.5f0 ? Float32(trunc(v32 * r)) : anint(v32 * r)
+            lv[i] <= 0f0 && (lv[i] = 1f0)
+            lv[i - 1] = anint(v32 - lv[i])
+            cy && (lv[i - 1] *= 10f0; lv[i] *= 10f0)
+        end
+    end
+    if isodd(numseg)
+        len = loglen[numseg]
+        v32 = (rg.r7 && len < 16f0) ? 0f0 : _scrib(Float32(floor(rawdib[numseg + 1])), len, rg.cor)
+        lv[numseg] = cy ? v32 * 10f0 : v32
+    end
+    @inbounds for i in 1:numseg
+        push!(logs, (dcl[i], lv[i] > 0f0 ? lv[i] : 0f0))
+    end
+    return logs
+end
 
 # f_alaska.f SHP_AK: the SHP_OT model form (same U1..U9 → R1..R5/A3/RHI1/RHI2/RHC tail, no lodgepole branch), but
 # DMEDIAN and DFORM are declared REAL*4 there (REAL*8 in SHP_OT): DMEDIAN = F10·(HT−4.5)**(F11+F12·HT) is rounded to
@@ -187,7 +225,7 @@ end
 # kernel), DBHMIN / BFMIND gates. fvsvol.f makes the cubic VOLINIT call with MTOPP=TOPD [×BARK until FVS abe179c7] and, for
 # D>=BFMIND, a separate board call with MTOPP=BFTOPD [×BARK until FVS abe179c7].
 function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0;
-                     ht2td = nothing, rg = _AK_RG10)
+                     ht2td = nothing, rg = _AK_RG10, log_bf = nothing, log_ft3 = nothing)
     # profile.f:126-131 PROFILE returns no volume for DBHOB<1 or HTTOT<5 (HT1PRD=0) — not H≤4.5: a 4.9999995-ft snag
     # (FMSADD's density-weighted HTDEAD of three 5.0-ft records) has TCF 0 in live, so FMDOUT's SNVIH = 0.005454154·H.
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)
@@ -220,8 +258,12 @@ function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CA
         _ht1prd(top) = (lm = hs_solver(top) - _AK_VOL_STUMP; lm < 0f0 && (lm = 0f0); lm + _AK_VOL_STUMP)
         ht2td[1] = _ht1prd(m.topd); ht2td[2] = _ht1prd(m.bftopd)
     end
-    mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg)
-    m.bftopd != m.topd && (bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver, rg = rg)[2])
+    if m.bftopd == m.topd
+        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_bf = log_bf, log_ft3 = log_ft3)
+    else                                              # cubic call (TOPD) and board call (BFTOPD) buck separately
+        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_ft3 = log_ft3)
+        bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver, rg = rg, log_bf = log_bf)[2]
+    end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
     return (tcf, mcf, bf)
@@ -609,7 +651,8 @@ ak_merch_dbhmin(s::StandState, sp::Int)::Float32 = ak_merch(s, sp).dbhmin
 
 # Per-tree AK NVEL volume (TCF, MCF, BF) at DBH `d`, height `h` — the NATCRS result before any broken-top trim
 # (also FFE's FMSVL2 volume for FMCROWE's DBHMIN tree).
-function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32 = -1f0; ht2td = nothing)
+function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32 = -1f0; ht2td = nothing,
+                     log_bf = nothing, log_ft3 = nothing)
     (1 <= sp <= 23) || return (0f0, 0f0, 0f0)
     m = ak_merch(s, sp)
     if _ak_forst04(Int(s.plot.user_forest_code))
@@ -620,7 +663,7 @@ function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32
     iscur = (sp == 14 || sp == 15)                            # AD/RA → A32CURW351
     (d < 1f0 || (jsp == 0 && grp == 0 && !iscur)) && return (0f0, 0f0, 0f0)
     rg = _ak_vol_region(s.plot.user_forest_code)             # fvsvol.f:89-95 VOLINIT region (not sitset's 10)
-    return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td, rg = rg) :
+    return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td, rg = rg, log_bf = log_bf, log_ft3 = log_ft3) :
            iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td, rg = rg) :
                       _ak_dve_vol(grp, d, h, m)
 end
@@ -632,6 +675,7 @@ function compute_volumes_ak!(s::StandState)
     # left above ITRN (read by ak/estab.f's :2122/:2220 record blocks) survives only until the next VOLS (MEASURED
     # FVSak_up escprs ak_t1: cycle-1 reused slots report the compress leftover, cycle-2 ones 0).
     fill!(t.stale_ht2bf, 0f0); fill!(t.stale_ht2cf, 0f0)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         # vols.f:88 zeroes HT2TD for every record, then vols.f:110 `IF(P.LE.0.0) GO TO 200` skips a record MORTS zeroed
         # this cycle — its CFV/MCFV/BFV keep the previous VOLS values (FIA 38178692010760 2049: 15 WH seedlings killed
@@ -653,7 +697,8 @@ function compute_volumes_ak!(s::StandState)
         # records): CF = the cubic call's HT1PRD if D≥DBHMIN, BF = the board call's if D≥BFMIND. Only the PROFILE
         # families return one (F32, large CUR); R10D2H (DVE), R10VOLO (DEM) and the small-tree R10VOL leave it 0.
         htb[1] = 0f0; htb[2] = 0f0
-        tcf, mcf, bf = ak_tree_vol(s, sp, d, hv, bk; ht2td = htb)
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call
+        tcf, mcf, bf = ak_tree_vol(s, sp, d, hv, bk; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         if 1 <= sp <= 23                                     # live (IT=I) and the cycle-0 dead records alike
             m = ak_merch(s, sp)
             t.merch_top_cf[i] = d >= m.dbhmin ? htb[1] : 0f0
@@ -670,6 +715,7 @@ function compute_volumes_ak!(s::StandState)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = max(bf, 0f0)
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end
