@@ -13,7 +13,7 @@ using Test, FVSjl, SQLite, SHA
 
 const _CIST_DIR = joinpath(@__DIR__, "..", "fixtures", "ci_stocktally")
 const _CIST_TABLES = [("FVS_TreeList", "Year,TreeId,TreeIndex"), ("FVS_Summary", "Year")]
-const _CIST_STAND95 = Set(["j117", "k402", "l412", "n117", "p117", "v414"])
+const _CIST_STAND95 = Set(["j117", "k402", "l412", "n117", "p117", "v414", "x117"])
 _cist_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _cist_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _cist_field(v::Integer) = string(v)
