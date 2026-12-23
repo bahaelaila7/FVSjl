@@ -127,6 +127,31 @@ Base.@kwdef mutable struct OpActs
     grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated                                # the FVS cycle whose CUTS already ran its PRUNEs
 end
 
+# FIAVBC (initre.f:6164 opt 147, LFIANVB) — the NSVB volume/biomass state FVS keeps in COMMON (CONTRL/VARCOM) besides the
+# LFIANVB flag itself (Control.fia_nvb): MRCHLMTS, the per-species NVB VEQNNC SITSET builds (NVBEQDEF), the merch
+# fields the keyword cards set (applied over the zeroed standards before the end-of-keyword FIA defaults, initre.f:440),
+# vols.f's CARBFACTOR (a local that survives from one tree to the next when WDBKWT has no row for a species), the
+# PCTILE stand totals (gradd.f/cuts.f O*CUR / O*REM), and the FVS_FIAVBC_* DBS requests (VBCSUMDB/VBCTRLDB/…).
+Base.@kwdef mutable struct FiaVbc
+    mrchlmts::Int32 = Int32(0)
+    merch_cards::Vector{Tuple{Int,NTuple{6,Float32}}} = Tuple{Int,NTuple{6,Float32}}[]   # (SPDECD isp, fields 4-9; NaN = blank)
+    nvbeq::Vector{String} = String[]             # VEQNNC under METHC 10 (per species), set at SITSET
+    sitset_done::Bool = false                    # NVB_REGION_CHECK + NVBEQDEF ran (fiavbc_sitset!)
+    carbfactor::Float32 = 0f0
+    cur::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOCUR … (7) — this cycle's PCTILE totals (per acre, lb)
+    rem::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOREM … (7) — this cycle's harvest removals
+    sumdb::Int32 = Int32(0)                      # IVBCSUM (VBCSUMDB)
+    trldb::Int32 = Int32(0)                      # IVBCTRL (VBCTRLDB)
+    cutdb::Int32 = Int32(0)                      # IVBCCUT (VBCCUTDB)
+    atrdb::Int32 = Int32(0)                      # IVBCATR (VBCATRDB)
+    sumrows::Vector{Any} = Any[]                 # FVS_FIAVBC_Summary rows (DBSCARBBIOSUMRY, one per DISPLY)
+    trlrows::Vector{Any} = Any[]                 # FVS_FIAVBC_TreeList rows (DBS_FIAVBC_TRLS)
+    cutrows::Vector{Any} = Any[]                 # FVS_FIAVBC_CutList rows (DBS_FIAVBC_CUTLST)
+    atrrows::Vector{Any} = Any[]                 # FVS_FIAVBC_ATRTList rows (DBS_FIAVBC_ATRTLS)
+    last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
+    first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
+end
+
 Base.@kwdef mutable struct EvExtra
     rows::Vector{Any} = Any[]
     cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
@@ -621,6 +646,7 @@ mutable struct Control
     # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
     # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
     lorgprep::Bool
+    fvb::FiaVbc                     # FIAVBC NSVB state (nsvb.jl / fiavbc.jl)
 end
 
 function Control()
@@ -731,6 +757,7 @@ function Control()
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
+        FiaVbc(),                                                # fvb (FIAVBC)
     )
 end
 

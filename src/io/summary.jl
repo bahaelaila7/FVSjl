@@ -360,6 +360,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # the FINT of the cycle just grown (jl c−1) — so the terminal list reports the last cycle's length, not the
         # .sum final row's 0; the inventory list (c=0, before any growth) carries the first cycle's FINT.
         cycle_hook === nothing || cycle_hook(s, r.year, c == 0 ? per : cycle_period_at(s.control, c - 1), c)
+        s.control.fvb.trldb != 0 && fiavbc_trl_capture!(s, r.year, c)   # fvs.f:339/423 DBS_FIAVBC_TRLS after PRTRLS(1)
         # Test-only observer (tiered suite bit-identity snapshots, test/harness/tiered/snapshot.jl): a callback in the
         # CURRENT TASK's local storage sees the same start-of-cycle state. Task-local ⇒ safe when stands run on
         # parallel tasks; absent ⇒ one Dict lookup per summary row, no effect on the simulation.
@@ -587,6 +588,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
             evmon2!(s, rem)
+            s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
             # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
             # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
             # DUBSCR crown, and in a tripling cycle TRIPLE (grincr.f:543) has split the records. A non-fire cycle's whole
@@ -713,6 +715,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # cycle's sawlog removal (live econ_strtecon 2005: SCuFt removed 23 = the 2000 thin's).
         last ? (r.rem_scuft = prev_rem_scuft) : (prev_rem_scuft = r.rem_scuft)
         # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
+        last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
         rout = met ? metric_sumout(r) : r
         write_sum_row(io, rout; metric = met)
         collect_rows === nothing || push!(collect_rows, rout)
@@ -832,6 +835,11 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     ry = Int(s.control.age_reset_year)
     (ry >= 0 && yr > ry) && (age = Int(s.control.age_reset_age) + (yr - ry))
     mcuft = vtot(:merch_cuft_vol)
+    # fvs.f:253-268 / gradd.f:324-341: the biomass/carbon PCTILE totals OAGBIOCUR(7) … OFOLICARB(7) (LFIANVB in gradd;
+    # fvs.f's inventory pass forms them always, but the per-tree arrays are 0 without FIAVBC).
+    if s.control.fia_nvb
+        for f in FIAVBC_BIO_FIELDS; vtot(f); end
+    end
     # BC (metric): vols.f computes merch into WK1 but NEVER loads the MCFV summary array (imperial vols.f
     # does: MCFV=MCF), so live's OMCCUR(7)=PCTILE(MCFV)=0 ⇒ the .sum merch column (IOSUM 5) AND the
     # merch-based MAI (BCYMAI) are structurally 0 every cycle. Mirror that: zero the summary merch (the

@@ -766,8 +766,8 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["FISHERIN"] = _ev_fisher(s, dn.tprob)                                   # TSTV1(49) = FISHER(FINDX)
     d["SMR"] = _ev_smr(s)                                                      # TSTV1(34)
     d["LOCCODE"] = Float32(stand_kodfor(s))
-    c.fia_nvb && error("event-monitor biomass/carbon variables under FIAVBC (NSVB biomass) not ported")
     for nm in _EV_BIO_B; d[nm] = 0f0; end                                     # TSTV1(51-58): 0 without LFIANVB
+    c.fia_nvb && fiavbc_ev_before!(d, s)                                       # (OAGBIOCUR(7)/GROSPC)/2000 … (FIAVBC)
     r = c.ev_row
     r === nothing || (d["MAI"] = Float32(r.mai))                               # TSTV1(45) = BCYMAI(ICYC)
     ex = c.ev_x                                                                # SUMSTAT's IOSUM rows, BCCFSP
@@ -858,6 +858,7 @@ function _ev_load_g2!(s::StandState, rem)
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
     d["AGMD"] = nodense ? d["BGMD"] : _ev_dr016(s, dn.tprob)                  # TSTV2(38) = DR016 (post-CUTS DENSE)
     for nm in _EV_BIO_AR; d[nm] = 0f0; end                                    # TSTV2(22-37): 0 without LFIANVB
+    c.fia_nvb && fiavbc_ev_after!(d, s, rem.tpa > 0f0)                         # (OAGBIO(CUR−REM)(7)/GROSPC)/2000 … (FIAVBC)
     ex = c.ev_x
     :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
     (:DBHDIST in ex.uses && ex.cut) && _ev_res_dist!(s)                        # ONTRES (cuts.f:1845)

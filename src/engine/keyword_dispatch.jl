@@ -1245,9 +1245,19 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
         p.elevation = (s.variant isa BritishColumbia || s.variant isa Ontario) ?
                       v[6] * 3.28084f0 / 100f0 : v[6]   # ON metric STDINFO elev (m → hundreds of ft)
     end
+    # initre.f:906-910: field 8 = ECOREG (ADJUSTL'd, first 4 characters), checked at once by NVB_REGION_CHECK (FVS43).
+    if length(rec.present) >= 8 && rec.present[8]
+        p.ecoregion = rpad(lstrip(rec.fields[8]), 4)[1:4]
+        nvb_region_check!(s)
+    end
     if rec.present[9]
-        org = nint(v[9])
-        p.stand_origin = (org < 0 || org > 1) ? Int32(0) : org
+        org = trunc(Int, v[9])                              # ISTDORG = IFIX(ARRAY(9))
+        (org < 0 || org > 1) && errgro!(s, 42)              # initre.f:913-920 ⇒ FVS42, default 0
+        p.stand_origin = (org < 0 || org > 1) ? Int32(0) : Int32(org)
+    end
+    # initre.f:950-952 (SN): field 2 is the ecoregion when field 8 is blank (no region check here).
+    if s.variant isa Southern && rec.present[2] && !(length(rec.present) >= 8 && rec.present[8])
+        p.ecoregion = rpad(lstrip(rec.fields[2]), 4)[1:4]
     end
     # SN: the full FORKOD (pseudo-code remap + final evaluation: district normalization and the FORFOUND=.FALSE.
     # trap ⇒ 80106 Talladega for a blank/foreign code such as sn.key's KODFOR=0 or 118 — live-stamp-confirmed
@@ -3170,6 +3180,14 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_atrtlist_mode = (r.present[1] && r.values[1] > 0) ? Int32(trunc(Int, r.values[1])) : Int32(1)
         elseif k == "COMPUTDB"
             s.control.dbs_compute = true
+        elseif k == "VBCSUMDB"                                 # dbsin.f:860-866 option 40: IVBCSUM = 1
+            s.control.fvb.sumdb = Int32(1)
+        elseif k == "VBCTRLDB"                                 # dbsin.f:868-874 option 41: IVBCTRELST = 1
+            s.control.fvb.trldb = Int32(1)
+        elseif k == "VBCCUTDB"                                 # dbsin.f:876-882 option 42: IVBCCUTLST = 1
+            s.control.fvb.cutdb = Int32(1)
+        elseif k == "VBCATRDB"                                 # dbsin.f:884-890 option 43: IVBCATRLST = 1
+            s.control.fvb.atrdb = Int32(1)
         elseif k == "CLIMREDB"
             s.control.dbs_climate = true
         elseif k == "FUELSOUT"
@@ -4533,16 +4551,22 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "FIXCW";    kw_fixcw!(s, rec)         # crown-width multiplier (cwidth.f act 90)
     elseif kw == "CCADJ";    kw_ccadj!(s, rec)         # canopy-cover overlap coefficient (sstage.f act 444)
     elseif kw == "PRUNE";    kw_prune!(s, rec)         # crown pruning (cuts.f act 249)
+    elseif kw == "VOLUME" && s.control.fia_nvb; errgro!(s, 49)   # initre.f:1793-1800 deactivated by FIAVBC
     elseif kw == "VOLUME";   kw_volume!(s, rec; in_if = s.control.lopevn)     # cubic merch-standard override (volkey.f)
     elseif kw == "BFVOLUME"; kw_bfvolume!(s, rec; in_if = s.control.lopevn)   # board-foot merch-standard override (volkey.f)
+    elseif kw == "MCDEFECT" && s.control.fia_nvb; errgro!(s, 50)   # initre.f:1509-1516 deactivated by FIAVBC
     elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
     elseif kw == "BFDEFECT"; kw_bfdefect!(s, rec)      # board-foot defect curve (sdefet.f/vols.f)
+    elseif kw == "VOLEQNUM" && s.control.fia_nvb      # initre.f:4893-4898: deactivated by FIAVBC, silently
     elseif kw == "VOLEQNUM"                           # cubic volume-equation override (initre.f:5061); between THEN and
         s.control.lopevn && errgro!(s, 55)            # ENDIF: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
         kw_voleqnum!(s, rec)
     elseif kw == "FERTILIZ"; kw_fertiliz!(s, rec)      # fertilizer growth response (ffin.f/ffert.f)
+    elseif kw == "MCFDLN" && s.control.fia_nvb; errgro!(s, 50)   # initre.f:1450-1458 deactivated by FIAVBC
     elseif kw == "MCFDLN";   kw_mcfdln!(s, rec)        # cubic form-model coefs CFLA0/CFLA1 (sdefln.f)
-    elseif kw == "BFFDLN";   kw_bffdln!(s, rec)        # board form-model coefs BFLA0/BFLA1 (sdefln.f)
+    elseif kw == "BFFDLN"                              # board form-model coefs BFLA0/BFLA1 (sdefln.f); under FIAVBC
+        s.control.fia_nvb && errgro!(s, 51)            # initre.f:1480-1486 warns (FVS51) and still applies it
+        kw_bffdln!(s, rec)
     elseif kw == "CRNMULT";  kw_mult!(s, rec, :crn)    # crown-ratio-change multiplier (crown.f:319)
     elseif kw == "CYCLEAT";  kw_cycleat!(s, rec)       # extra cycle-boundary year (initre.f opt 134)
     elseif kw == "SETSITE";  kw_setsite!(s, rec)       # scheduled mid-run site-index/BAMAX/SDImax change (act 120)
@@ -4576,7 +4600,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
         # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
         # FVSsn_up: it changes the .sum volumes (1990 TCuFt 1384→1412, MCuFt 1239→1170), so ignoring it would be silently wrong.
-        error("FIAVBC (LFIANVB: NSVB volume/biomass/carbon, initre.f opt 147) is not ported in FVSjl")
+        kw_fiavbc!(s, rec)
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
         # recognized no-op — variant-agnostic, or inert for this variant
     else

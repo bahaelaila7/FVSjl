@@ -38,6 +38,7 @@ function setup_growth!(s::StandState)
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
     apply_voleqnum_overrides!(s)         # VOLEQNUM — user overrides of those equation ids (cubic only)
+    fiavbc_sitset!(s)                    # FIAVBC: NVB_REGION_CHECK + NVBEQDEF (sitset.f, METHC 10) — no-op otherwise
     compute_forest_type!(s)              # FORTYP — needed by dgf!'s forest-type term
     s.plot.inv_forest_type = s.plot.forest_type   # fortyp.f:1166 IF(ICYC.EQ.0) IIFORTP=IFORTP — the inventory forest type
     compute_density!(s)
@@ -2246,6 +2247,7 @@ function run_keyfile(keypath::AbstractString;
             # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
             write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
             write_dbs_error!(s.control.dbs_out_file, caseid, String(sid), s.control.error_msgs)   # DBSERROR rows
+            write_dbs_fiavbc!(s.control.dbs_out_file, caseid, String(sid), s)   # FVS_FIAVBC_* (FIAVBC keyword)
             # BC/ON link metric/dbsqlite: DBSSUMRY/DBSTRLS write the *_Metric tables (East naming for ON) instead.
             met = _metric_variant(s.variant); east = s.variant isa Ontario
             if sum_on

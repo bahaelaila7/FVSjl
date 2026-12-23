@@ -92,17 +92,32 @@ crown/defect/topkill/birth-age). Shared by the `.tre`/`.csv` file loader and the
 database-input path (`fia_database.jl`) so both produce byte-identical tree state.
 Returns the number of live trees appended.
 """
-function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false)
+function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false, db::Bool = false)
     t = s.trees
     p = s.plot
     plot_ids = Int32[]            # unique record plot numbers (IPVEC)
     pt_nonstk = Bool[]            # per new point: nonstockable (esplt1.f IPPREP=−1)
-    dead = Tuple{Any,Int32,Int32,Int32,Bool}[]  # (record, species idx, subplot, input seq) for dead trees
+    dead = Tuple{Any,Int32,Int32,Int32,Bool,Int32,Bool}[]  # (record, species idx, subplot, input seq, dub01, DECAYCD, first) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
     tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
 
+    # intree.f:149-161: the DECAYCD correction follows DBSTREESIN, which for a tree FILE returns at once (dbstreesin.f:38-41)
+    # leaving ITH = the PREVIOUS record's history (a SAVEd local, 0 before the first read of the run) and DECAYCD(I) = the
+    # fresh slot's 0; the file READ that follows does not read DECAYCD (intree.f:189 commented out). So a file record's
+    # DECAYCD is 3 exactly when the record read before it was dead (ITH > 5), else 0; a database record is corrected on its
+    # own ITH. The first record of a later stand sees the previous stand's last ITH — applied by carry_intree_commons!.
+    prev_ith = Int32(0); first = true
+    fvb = s.control.fvb; fvb.first_slot = 0
     for rec in records
+        if db
+            dec = rec.decay
+            rec.history > 5 ? ((dec < 1 || dec > 5) && (dec = Int32(3))) : (dec = Int32(0))
+        else
+            dec = prev_ith > 5 ? Int32(3) : Int32(0)
+        end
+        rec_first = first && !db; first = false
+        prev_ith = rec.history
         # Subplot index (IPVEC/ITRE) is assigned to EVERY record before the dead /
         # non-stockable exclusions (intree.f: plot counting precedes those checks),
         # so the numbering matches FVS even when some records aren't kept.
@@ -135,7 +150,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         # remain available (mortality reporting; backdated calibration BA at current dbh).
         seqc += Int32(1)
         if 6 <= rec.history <= 9
-            push!(dead, (rec, idx, Int32(pj), seqc, dub01))
+            push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
             continue
         end
@@ -143,6 +158,8 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         i = t.n + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, Int32(pj); metric=metric)
+        _wdldstem!(s, i, idx)
+        t.decay_code[i] = dec; rec_first && (fvb.first_slot = i)
         dub01 && (t.dbh[i] = 0.1f0)
         t.slot_lbirth[i] = t.lbirth[i]          # intree.f:190-194 sets LBIRTH of live slot IREC1
         tail = Int8(-1)
@@ -155,10 +172,12 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # append the dead records after the live ones (indices n+1 : n+ndead)
     t.ndead = 0
     dead_seq = Int32[]
-    for (rec, idx, pj, sq, dub) in dead
+    for (rec, idx, pj, sq, dub, dec, rfirst) in dead
         i = t.n + t.ndead + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, pj; metric=metric)
+        _wdldstem!(s, i, idx)
+        t.decay_code[i] = dec; rfirst && (fvb.first_slot = i)   # intree.f:567 DECAYCD(IREC2)=DECAYCD(I)
         dub && (t.dbh[i] = 0.1f0)
         # intree.f:561-562: an input dead record gets IMC 7 (history 6,7 recent) or 9 (8,9 older).
         t.mort_code[i] = (rec.history == 8 || rec.history == 9) ? Int32(9) : Int32(7)
@@ -179,6 +198,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     end
     s.control.intree_npts = max(s.control.intree_npts, Int32(length(plot_ids)))
     isempty(records) || (s.control.intree_tail = tail)
+    isempty(records) || (fvb.last_ith = prev_ith)
     p.point_nonstk = pt_nonstk
     return t.n - n0
 end
@@ -201,6 +221,9 @@ function carry_intree_commons!(s::StandState, prev::StandState)
         c.ipvec[k] = pc.ipvec[k]
     end
     t = s.trees; pt = prev.trees; lo = t.n + 1
+    # intree.f:157-158: the stand's first FILE record saw the previous stand's last ITH (SAVEd) ⇒ DECAYCD 3 after a dead one
+    fs = c.fvb.first_slot
+    (fs > 0 && prev.control.fvb.last_ith > 5) && (t.decay_code[fs] = Int32(3))
     @inbounds for k in lo:min(length(t.slot_lbirth), length(pt.slot_lbirth))
         t.slot_lbirth[k] = (k == lo && c.intree_tail >= 0) ? c.intree_tail == 1 : pt.slot_lbirth[k]
     end
@@ -209,6 +232,18 @@ end
 
 # Fill all per-tree fields of record `rec` (resolved species `idx`, subplot `pj`)
 # into TreeList slot `i`. Shared by the live and dead partitions of the loader.
+# intree.f:432-442 / 566-580: WDLDSTEM is kept (0 ⇒ 1) only for the NSVB woodland species (FIAJSP read I4), else 0.
+function _wdldstem!(s::StandState, i::Int, idx::Integer)
+    t = s.trees
+    fia = something(tryparse(Int, strip(rpad(s.coef.code_fia[idx], 4)[1:4])), 0)
+    if fia in _FIAVBC_WOODLAND
+        t.woodland_stems[i] == 0 && (t.woodland_stems[i] = Int32(1))
+    else
+        t.woodland_stems[i] = Int32(0)
+    end
+    return
+end
+
 function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric::Bool = false)
     t.species[i]     = idx
     t.tree_id[i]     = rec.id
@@ -293,5 +328,10 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
         t.birth_age[i] = rec.birth_age; t.age_known[i] = true; t.lbirth[i] = true
     end
     t.plot_id[i] = pj
+    # intree.f:155 CULL as read (a database tree table only); DECAYCD (intree.f:157-161) is set by ingest_tree_records!.
+    # intree.f:432-442 / 566-580: WDLDSTEM is kept (0 ⇒ 1) only for the NSVB woodland species, else 0.
+    t.cull[i] = rec.cull
+    t.decay_code[i] = Int32(0)          # set by ingest_tree_records! (intree.f:157-161, see there)
+    t.woodland_stems[i] = rec.wdld_stems
     return t
 end
