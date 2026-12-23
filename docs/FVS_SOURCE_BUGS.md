@@ -730,3 +730,30 @@ the CI woodland species (CASE 14, 15 — e.g. curlleaf mountain-mahogany) comput
 HDGCOF. Formatting the uninitialised REALs trapped (`-ffpe-trap=…,denormal`) inside libgfortran: FVSci_up SIGFPE at
 htgf.f:468 on FIA 12276084010690 (`DEBUG` + any ESTAB). Without DEBUG nothing reads them, and FVSjl has no DEBUG trace, so
 no projection is affected. Upstream fix: initialise those locals (or print them only on the branches that set them).
+
+## vbase/prtrls.f FORMAT 20 (eastern TREELIST record with PROB or dead PROB ≥ 9999.9995) ⇒ runtime error, run aborted (FIXED: private oracle, 2026-12-23)
+- PRTRLS writes an eastern (CS/LS/NE/SN) TREELIST record with FORMAT 21, or with FORMAT 20 when `P` or `DP` ≥ 9999.9995.
+  FORMAT 20 (`A8,1X,2I4,I5,F9.3,…`) is an old layout that no longer matches the item list: item 3 is the A2 species code
+  `NSP(ISP(I),1)(1:2)` and meets the second `I4` ⇒ "Fortran runtime error: Expected INTEGER or UNSIGNED for item 3 in
+  formatted transfer, got CHARACTER" (prtrls.f:384), exit status 2, no .sum, run aborted mid-projection. The western pair
+  23/24 is correct (24 = 23 with F8.2 probabilities). MEASURED FVSls_up: east_sweep/ls_176140322010661 + `VOLUME …5`, FFE
+  SIMFIRE 2 and `TREELIST 0` (a post-fire regen record of ≥ 10000 TPA) aborts.
+- Patch docs/patches/livecrash_prtrls_format20.patch: FORMAT 20 = FORMAT 21 with F8.2 probabilities. Private oracles
+  /workspace/.fvsup/tmp/prtrls20/FVS{cs,ls,ne,sn}_prtrls20 (build.sh <v>: the untouched relink is sha-identical to
+  FVS<v>_up, then prtrls.o recompiled). Only the .trl text changes: on a non-crashing case (dvee ff_ls_imc0) every DB table
+  and the .sum are identical to FVSls_up. jl writes no .trl text; case test/fixtures/dvee ff_ls_trl20 (golden from the
+  private oracle). Upstream draft: /workspace/.postswap/resume/upstream_prtrls_format20.md.
+
+## fvsvol.f OCFVOL / vvolume/twigcf.f read IMC(0) when FFE volumes a METHC 5 species (CS/LS/NE) — emulated, NOT patched
+- fire/base/fmsvol.f:137-139 sends METHC 5 (DVEE) and 8 to `OCFVOL(…,IT)` with `IT = 0`; OCFVOL's CS/LS/NE branch tests
+  `IMC(IT) .GE. 3` and TWIGCF picks its coefficients by `IMC(I)` (CS 1 ⇒ A else C, VM only for IMC ≤ 1; LS 2 ⇒ ×LSC1;
+  NE VM only for IMC = 1). IMC(0) is one element before the array: in COMMON /ARRAYS/ IDTREE precedes IMC, so it reads
+  IDTREE(MAXTRE) — the id of the first inventory dead record read (intree.f:544-546; fvs.f:352 resets IREC2 but never
+  clears the slot), 0 for a stand without dead records, or a live record's id when the list fills slot MAXTRE. FFE's
+  snag/stem/crown volumes therefore depend on a tree id: first dead id ≥ 3 ⇒ VN = VM = 0 (every bole = the 1-inch cone).
+  No crash (an aliased in-bounds read), so not patched; jl emulates it (src/engine/twigcf.jl `ocfvol_imc0`). MEASURED
+  FVS{cs,ls,ne}_up: test/fixtures/dvee ff_{cs,ls,ne}_imc{0,1,2,…} (NE IMC(0)=1 from a copied stand with that id set to 1).
+- Related, unreachable: ie/vols.f:191-193 (the CS/LS/NE VOLS) calls OCFVOL for METHC 8 into VN/VM but then stores TCF/MCF/
+  SCF, which :169-171 zeroed ⇒ the TWIGS cubic option would report 0. VOLUME/BFVOLUME remap methods 1,2,3,4,7,8 to 6 at
+  read time (vbase/initre.f:1800-1809 FVS48 / :1970-1980 FVS47), so neither this nor OBFVOL/TWIGBF is reached; jl ports
+  the remap. Upstream draft: /workspace/.postswap/resume/upstream_ocfvol_imc0.md.

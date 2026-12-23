@@ -403,7 +403,8 @@ include("engine/cr_nvb_vol.jl")         # CR: NVEL NSVB (NVB) volume
 include("engine/cr_fw2_vol.jl")         # CR: NVEL Flewelling (FW2) stem-profile volume
 include("engine/blm_vol.jl")            # NVEL BLMVOL (Oregon BLM forests: WC 708-711, PN 708/709/712)
 include("engine/r4vol.jl")              # TT: NVEL Region-4 Matney (MATW) cubic volume
-include("engine/r9vol_gevorkiantz.jl")  # CS: NVEL Region-9 Gevorkiantz '900DVEE' (VOLUME METHC=5)
+include("engine/r9vol_gevorkiantz.jl")  # CS/LS/NE: NVEL Region-9 Gevorkiantz DVEE (VOLUME/BFVOLUME method 5)
+include("engine/twigcf.jl")             # CS/LS/NE: TWIGCF behind FFE's OCFVOL (FMSVOL under METHC 5)
 include("engine/volume_equations.jl")
 include("engine/volume.jl")
 include("engine/standstats.jl")

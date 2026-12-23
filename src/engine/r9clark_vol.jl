@@ -832,16 +832,17 @@ function compute_volumes_ne!(s::StandState)
                 t.merch_top_cf[i] = max(h1, h2)
                 bfpflg && (t.merch_top_bf[i] = h1)
             end
+            bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
                 if bf_tab > 0
-                    _, tv2, _, _, tv10, bh1, _ = r9vol_dvee(vs, bf_tab, iforst, d, h, true, bftopd;
-                                                            bfpflg = true, spflg = false)
+                    bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(vs, bf_tab, iforst, d, h, true, bftopd;
+                                                                bfpflg = true, spflg = false)
                     t.merch_top_bf[i] = bh1
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(fia, d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
                                         vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf)
-                    tv2 = _vc[2]; tv10 = _vc[2]
+                    tv2 = _vc[2]; tv10 = _vc[2]; bfmax = _vc[1]
                     t.merch_top_bf[i] = hts[3]
                 end
             end
@@ -871,12 +872,13 @@ function compute_volumes_ne!(s::StandState)
             t.merch_top_cf[i] = max(hts[1], hts[2])
         end
         bf2 = v[2]
+        bfmax = 0f0
         if d >= bfmind
             if bfpflg
                 d >= dbhmin && (t.merch_top_bf[i] = hts[1])
             elseif bf_tab > 0
-                _, tv2, _, _, tv10, bh1, _ = r9vol_dvee(r9_dvee_volspp(_r9_var(s.variant), fia), bf_tab, iforst, d, h,
-                                                        true, bftopd; bfpflg = true, spflg = false)
+                bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(r9_dvee_volspp(_r9_var(s.variant), fia), bf_tab, iforst, d, h,
+                                                            true, bftopd; bfpflg = true, spflg = false)
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
                 lbf === nothing || (lbf = NTuple{2,Float32}[])            # R9VOL board call carries no logs
@@ -903,7 +905,10 @@ function compute_volumes_ne!(s::StandState)
             mk = (stmp = (stmp,), topd = (topd,), scfstmp = (scfstmp,), scftop = (scftopd,),
                   bftopd = (md.sp_bf_topd[sp],), bfstmp = (md.sp_bf_stump[sp],))
             tcf, mcf, scf = cftopk(mk, 1, d, h, tcf, mcf, scf, vmax, bark, Int(t.trunc[i]))
-            bf = bftopk(mk, 1, d, h, bf, vmax, bark, Int(t.trunc[i]))
+            # vols.f:397 BFTOPK(…,BFMAX,…): fvsvol.f:484 BFMAX = TVOL(1) of the separate board call (the Clark total for a
+            # Clark board under a DVEE cubic, R9VOL's VOL(1) for a DVEE board), :504 IF(BFMAX.EQ.0) BFMAX=VMAX. MEASURED
+            # FVScs_up 152156768010661 VOLUME …5 (Clark board), top-killed EC 21.4"/29.8": BdFt 385.229 / 293.183.
+            bf = bftopk(mk, 1, d, h, bf, bfmax == 0f0 ? vmax : bfmax, bark, Int(t.trunc[i]))
         end
         if anydef
             mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
@@ -926,12 +931,14 @@ The NATCRS cubic volumes that FFE's FMSVOL/FMSVL2 (fmsvol.f:118-153, METHC 6 = t
 for a tree of (`d`, `h`) in the R9-Clark eastern variants CS/LS/NE, with no top-kill (LTKIL=.FALSE.): TCF = the total
 cubic, MCF = the DBH-gated merch cubic (v4+v7, 0 below DBHMIN) — the same merch standards (VOLSTD common, VOLUME/
 BFVOLUME-overridable) and product split as `compute_volumes_ne!`. FMCROWE's DBHMIN-tree bole (fmcrowe.f:268-280), the
-live FMDOUT/FMCRBOUT stem of a broken-top tree and the eastern snag bole all read it. (A `VOLUME …5` DVEE card makes
-FMSVL2 call OCFVOL instead — not reached by the default METHC.)
+live FMDOUT/FMCRBOUT stem of a broken-top tree and the eastern snag bole all read it. A species on METHC 5 (a
+`VOLUME …5` DVEE card) or 8 goes to OCFVOL instead (fmsvol.f:137-139): the TWIGS cubic `ocfvol_r9` (twigcf.jl).
 """
 function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     s.control.merch_init || init_merch_standards!(s)
     md = s.control
+    m = md.sp_methc[sp]
+    (m == Int32(5) || m == Int32(8)) && return ocfvol_r9(s, sp, d, h)
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     prod = d >= scfmind ? "01" : "02"

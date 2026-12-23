@@ -7,6 +7,8 @@
 # BFVOLUME METHB (board always Clark; METHB 9 ignored), only board TABLE B, no BFPFLG equation check, HT2TD 0 / Clark feet
 # instead of R9_MHTS log counts, and no CFTOPK/BFTOPK/defect on DVEE trees. Cases reach board tables A-F (VOLEQ 900-906 by
 # variant/forest), the separate DVEE board call (BFTOPD≠SCFTOPD, LS/NE), MTOPP<0.1, top-kill, defect, thinning.
+# Also: the deprecated method 8 ⇒ 6 remap (FVS47/FVS48, every table hashed), and FFE under METHC 5 — fmsvol.f OCFVOL → TWIGCF
+# with IMC(0) = IDTREE(MAXTRE) ∈ {0, 1, 2, ≥3} per variant (ff_*: every output table hashed). Stand DBs: dbsrc.txt.
 # Fixtures + generator: test/fixtures/dvee/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -34,12 +36,15 @@ for l in eachline(joinpath(_DV_DIR, "tables.sha256"))
     _DV_GOLD[(String(c), String(t))] = String(h)
 end
 const _DV_CASES = sort(unique(first.(collect(keys(_DV_GOLD)))))
+const _DV_DB = Dict(String(a) => String(b) for (a, b) in (split(l) for l in eachline(joinpath(_DV_DIR, "dbsrc.txt")) if !isempty(strip(l))))
+_dv_order(d, t) = t == "FVS_TreeList" ? "Year,TreeIndex" : t == "FVS_InvReference" ? "SpeciesNum" :
+    join([String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($t)") if r.name != "CaseID"], ',')
 
-@test length(_DV_CASES) == 21
+@test length(_DV_CASES) == 38
 @testset "DVEE volumes vs live: $c" for c in _DV_CASES
-    v = String(split(c, '_')[1])
+    v = String(split(c, '_')[c[1:3] == "ff_" ? 2 : 1])
     d = mktempdir()
-    cp(joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"), joinpath(d, "stands.db"))
+    cp(joinpath(@__DIR__, "..", "fixtures", _DV_DB[c]), joinpath(d, "stands.db"))
     key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
     write(key, replace(read(joinpath(_DV_DIR, "$c.key.in"), String), "@DB@" => joinpath(d, "stands.db"), "@OUT@" => out))
     sum_jl = FVSjl.run_keyfile(key; variant = _DV_VAR[v])
@@ -47,7 +52,9 @@ const _DV_CASES = sort(unique(first.(collect(keys(_DV_GOLD)))))
     @test length(gold) == 5
     @test _dv_rows(sum_jl) == gold
     dbo = SQLite.DB(out)
-    @test _dv_hash(dbo, "FVS_TreeList", "Year,TreeIndex") == _DV_GOLD[(c, "FVS_TreeList")]
-    @test _dv_hash(dbo, "FVS_InvReference", "SpeciesNum") == _DV_GOLD[(c, "FVS_InvReference")]
+    for ((cc, t), h) in sort(collect(_DV_GOLD))
+        cc == c || continue
+        @test (t, _dv_hash(dbo, t, _dv_order(dbo, t))) == (t, h)
+    end
     SQLite.close(dbo)
 end

@@ -2335,11 +2335,11 @@ _vol_date_given(rec::KeywordRecord) = length(rec.present) >= 1 && rec.present[1]
 function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     isp = Float32(nint(v[2]))
-    # D35: field 7 = METHC (cubic volume METHOD). FVS sets it once at keyword-read (initre.f:1804), not per
-    # cycle, so apply it now (not via the scheduled event). 5 ⇒ CS DVEE/Gevorkiantz (r9vol_gevorkiantz);
-    # default 6 = Clark. Only CS acts on it (SN R8 / NE default paths ignore sp_methc).
+    # Field 7 = METHC (cubic volume METHOD), set at keyword read (initre.f `IF (LNOTBK(7)) METHC(IS)=INT(ARRAY(7))`).
+    # 5 ⇒ R9 DVEE (CS/LS/NE); 4 ⇒ BC no cubic; default 6 = NVEL. A deprecated method is first remapped to 6 (FVS48).
+    m7 = _vol_method(s, rec, 48)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), unsafe_trunc(Int32, v[7]))   # METHC=INT(ARRAY(7))
+        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), m7)
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
@@ -2348,6 +2348,20 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     push!(s.control.volume_events,
           ScheduledActivity(Int32(0), Int32(217), (isp, f[1], f[2], f[3], f[4], f[5]), f[6]))
     return
+end
+
+# vbase/initre.f:1800-1809 (VOLUME) / :1970-1980 (BFVOLUME): `SELECT CASE (INT(ARRAY(7))) CASE (1,2,3,4,7,8)
+# ARRAY(7)=6; CALL ERRGRO(.TRUE.,48|47)` — the deprecated methods (the old TWIGS/OCFVOL/OBFVOL 8, …) become NVEL 6, so
+# fvsvol.f OCFVOL/OBFVOL are unreachable from the base volumes. Tested on INT(ARRAY(7)) whether or not field 7 is blank
+# (blank = 0 ⇒ no remap), BEFORE the FVS55 date check. BC (canada/bc/initre.f, METHC 4 = no cubic) and ON
+# (metric/vbase/initre.f) have no such remap. MEASURED FVScs_up/FVSls_up/FVSne_up VOLUME/BFVOLUME …8: FVS48/FVS47.
+function _vol_method(s::StandState, rec::KeywordRecord, ierr::Int)::Int32
+    m = (length(rec.present) >= 7 && rec.present[7]) ? unsafe_trunc(Int32, rec.values[7]) : Int32(0)   # KEYRDR blank = 0
+    if !(s.variant isa BritishColumbia || s.variant isa Ontario) && m in (1, 2, 3, 4, 7, 8)
+        errgro!(s, ierr)
+        m = Int32(6)
+    end
+    return m
 end
 
 # Set the cubic/board volume method per species from a VOLUME/BFVOLUME field-7 value (all=0 / species>0 / group<0),
@@ -2372,8 +2386,9 @@ end
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     isp = Float32(nint(v[2]))
+    m7 = _vol_method(s, rec, 47)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), unsafe_trunc(Int32, v[7]))
+        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), m7)
     end
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]

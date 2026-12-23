@@ -403,6 +403,9 @@ mutable struct Control
                                               # 5 ⇒ R9 DVEE/Gevorkiantz r9vol_dvee). initre.f:1843/1875/1926 METHC
     sp_methb::Vector{Int32}                   # BFVOLUME field 7: board volume METHOD (default 6; 5 ⇒ R9 DVEE board
                                               # table, 9 ⇒ Int'l ¼" TVOL(10)). initre.f:2013/2034/2066 METHB
+    idtree_maxtre::Int32                      # IDTREE(MAXTRE): the first-read inventory dead record's id (intree.f:544-546,
+                                              # IREC2=MAXTRE; never cleared — fvs.f:352 only resets IREC2). FMSVOL's OCFVOL
+                                              # reads IMC(IT=0), which aliases it in COMMON /ARRAYS/ (IDTREE precedes IMC).
 
     # SVS (Stand Visualization System) data path — base/svkey.f (SVKEY). JSVOUT≠0 ⇒ produce .svs output.
     svs_on::Bool                              # SVS keyword seen and output enabled (JSVOUT≠0)          (JSVOUT)
@@ -698,6 +701,7 @@ function Control()
         false,                                                   # growth_dg_set (GROWTH FINT explicitly set?)
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
         fill(Int32(6), MAXSP),                                   # sp_methb: board vol method per species (6 default)
+        Int32(0),                                                # idtree_maxtre (COMMON zero-initialised)
         false, Int32(1), Int32(100), Int32(0), "",               # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem (svinit.f)
         Int32(0), Int32(0), Int32(2), Int32(3),                  # SVS: svs_irpoles, svs_idplots, svs_icolidx, svs_nfmsvpx
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)

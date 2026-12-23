@@ -1,0 +1,18 @@
+--- a/vbase/prtrls.f
++++ b/vbase/prtrls.f
+@@ -382,8 +382,13 @@
+      >      ICR(I),CW,
+      >      IDMR,PCT(I),IPTBAL,CFV(I),MCFV(I),SCFV(I),BFV(I),ICDF,IBDF,
+      >      ((ITRUNC(I)+5)/100)
+-   20       FORMAT(A8,1X,2I4,I5,F9.3,F8.2,3F7.2,I3,I4,F9.3,I4,F9.2,
+-     >       F9.3,F9.2,F9.2,F9.2,I4,I7,I4)
++C     PRIVATE PATCH (prtrls20): FORMAT 20 DID NOT MATCH ITS LIST (ITEM 3 IS
++C     THE A2 SPECIES CODE) => RUNTIME ERROR. NOW FORMAT 21 WITH F8.2 PROBS,
++C     AS THE WESTERN PAIR 23/24.
++   20       FORMAT(A8,1X,I4,1X,A2,I3,2(1X,I2),1X,I3,1X,F8.2,1X,F8.2,1X,
++     >       F5.1,1X,F5.2,1X,F5.1,1X,F4.1,1X,I2,1X,F4.1,1X,I2,
++     >       1X,F6.2,1X,I5,1X,F6.1,1X,F6.1,1X,F6.1,1X,F7.1,
++     >       1X,I2,1X,I2,1X,I3)
+           ENDIF
+         ELSE
+           WRITE(KOLIST,*) TID,I,NSP(ISP(I),1)(1:2),ISP(I),IMC(I),
