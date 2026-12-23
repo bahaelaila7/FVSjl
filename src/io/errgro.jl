@@ -371,6 +371,9 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
                           ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
+    # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field
+    # (a right-justified code never matches there; CRDECD/HBDECD skip the leading blanks), the DB path an ADJUSTL'd one
+    kloop = String(pv)
     r5 = _r5habt(dir); nr5 = length(r5); npa = length(pcoml)
     if !isempty(r)
         lc = false; lr = false
@@ -383,6 +386,7 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
             else
                 lc = true; lr = true; k = String(strip(h)); a2 = 0
             end
+            kloop = k                                                   # PVREF5/PVREF6 rewrote KARD2
         end
         if kod <= 0
             if lc && lr && isempty(k);  push!(errs, 34); lpvxxx = true
@@ -401,7 +405,7 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
               ((isempty(k) || k[1] == '0') ? 0 : (i = findfirst(==(uppercase(first(k, 8))), pcoml); i === nothing ? 0 : i + nr5))) : 0
     end
     if kodfor == 0 || kod == 0
-        kk = first(k, 8); found = false
+        kk = rstrip(first(kloop, 8)); found = false
         if kodfor == 0 || ir5
             i = findfirst(==(kk), r5); i !== nothing && (kod = i; found = true)
         end
@@ -421,6 +425,11 @@ end
 _r56_tail(kod, itype, kodfor, ir5, dflt, errs) =
     kod != 0 ? (kod, itype, errs) : (kodfor == 0 || ir5) ? (0, 0, errs) : (dflt[1], dflt[2], errs)
 _mapped_kodfor(s::StandState, forkod!) = (q = deepcopy(s.plot); forkod!(q); Int(q.user_forest_code))
+# HABTYP's KODFOR: the FORKOD-mapped code once a FORKOD ran (STDINFO field 1, the DB LOCATION / dbsstandin.f:556 call),
+# else 0 — an STDINFO with a BLANK forest field leaves KODFOR at 0 (initre.f STDINFO `IF(LNOTBK(1))`), so IR5=IR6=0 and
+# only an exact R5HABT/PCOML text match resolves the code (MEASURED FVSca/nc/so/oc_up: STDINFO blank forest + CWC221 or
+# 46 ⇒ FVS14 then PROCESS's FORKOD FVS03).
+_habtyp_kodfor(s::StandState, forkod!) = s.control.forkod_ran ? _mapped_kodfor(s, forkod!) : 0
 
 function habtyp_errors!(s::StandState{WestSierra}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
     kod, itype, errs = _ws_habtyp_errs(pv, cpvref, kodtyp)
@@ -428,28 +437,28 @@ function habtyp_errors!(s::StandState{WestSierra}, pv::AbstractString, cpvref::A
     s.plot.habitat_input = Int32(itype)                                # ITYPE (ws/fmcba.f COVINI)
     return nothing
 end
-function habtyp_errors!(s::StandState{Klamath}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, nc_forkod!)
+function habtyp_errors!(s::StandState{Klamath}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, nc_forkod!)
     ir5 = kf > 0 && (kf < 600 || kf == 705 || kf == 800); ir6 = !ir5 && kf > 0 && (kf == 611 || kf == 712)
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, NC_DATADIR, NC_PCOML, (452, 46))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (nc/fmcba.f COVINI5/COVINI6)
     return nothing
 end
-function habtyp_errors!(s::StandState{SouthCentralOregon}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, so_forkod!)
+function habtyp_errors!(s::StandState{SouthCentralOregon}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, so_forkod!)
     ir5 = kf in (505, 506, 509, 511, 701, 514); ir6 = kf in (601, 602, 620, 799)
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, SO_DATADIR, SO_PCOML, (455, 49))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (so/fmcba.f COVINI, so/fmcfmd.f IPASO)
     return nothing
 end
 function habtyp_errors!(s::Union{StandState{CentralCalifornia},StandState{OregonCoast}}, pv::AbstractString,
-                        cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, ca_forkod!)   # oc/forkod.f, oc/habtyp.f, ca/pvref5.f + pvref6.f == the CA build's
+                        cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, ca_forkod!)   # oc/forkod.f, oc/habtyp.f, ca/pvref5.f + pvref6.f == the CA build's
     ir5 = 0 < kf < 600; ir6 = kf >= 600
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, CA_DATADIR, CA_PCOML, (452, 46))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (ca/fmcba.f COVINI5/COVINI6)
     return nothing
 end

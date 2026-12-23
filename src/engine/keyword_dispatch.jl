@@ -1176,7 +1176,13 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # initre.f:2402-2412: CPVREF = field 7 (I10) or blank; a non-blank field 2 runs HABTYP (its ERRGRO branches).
     p.pv_ref = rec.present[7] ? string(trunc(Int, v[7])) : ""
     if rec.present[2]
-        habtyp_errors!(s, strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
+        # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
+        r56 = s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+        habtyp_errors!(s, r56 ? rec.fields[2] : strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
+        # canada/bc/habtyp.f:173 label 3: a BEC string without a known Region, Zone, SubZone or '/'Series ⇒ ERRGRO(3)
+        # (the BEC stays the grinit default ICHmw2/01). STDINFO passes KARD(1)//KARD(2) (bc initre.f:886-890).
+        (s.variant isa BritishColumbia &&
+         bc_habtyp((length(rec.fields) >= 1 ? rec.fields[1] : "") * rec.fields[2]) === nothing) && errgro!(s, 3)
         s.control.habtyp_done = true
         ev_hab_input!(s, rec.fields[2], v[2], p.pv_ref)      # initre.f:895-898 ICL5 (Event Monitor HABTYPE)
     end
@@ -1214,7 +1220,9 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # habitat (sitset ECOCLS, gated on IFOR), so habitat_code carries ITYPE = the PCOML index there.
             # These three used to fall through to the `else` below (filed as a southern ecological unit) ⇒ every
             # keyword-path R6 stand ran on the default PA (SO CPS111 / CA+NC CWC221) whatever the user gave.
-            p.habitat_code = r56_stdinfo_itype!(s, rec.fields[2], rec.values[2])
+            # (a blank forest field leaves KODFOR 0 — no FORKOD yet, IR5=IR6=0 — and the code resolves only at PROCESS's
+            # second HABTYP pass, `_r56_habtyp_pass2!`)
+            p.habitat_code = s.control.forkod_ran ? r56_stdinfo_itype!(s, rec.fields[2], rec.values[2]) : Int32(0)
         elseif s.variant isa InlandEmpire || s.variant isa Kootenai || s.variant isa EasternMontana ||
                s.variant isa Teton || s.variant isa BlueMountains || s.variant isa CentralIdaho ||
                s.variant isa Olympic || s.variant isa Utah
@@ -1256,6 +1264,9 @@ function _stdinfo_forkod!(s::StandState)
     # remap used to run for all of them: AK STDINFO 701 (forkod CASE → British Columbia) became SN's Fort Bragg 81110
     # (MEASURED FVSak_up ak_htgmult STDINFO 701: every .sum row off).
     s.variant isa Southern && sn_forkod!(p)
+    # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
+    # STDINFO 701.0: FVS_InvReference LocationCode 0).
+    s.variant isa BritishColumbia && (p.user_forest_code = 0)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
     p.latitude  == 0f0 && (p.latitude  = lat0)
@@ -4410,14 +4421,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
         s.estab.lautal = false; s.estab.lingrw = false
         s.estab.stoadj = 0f0                           # esin.f:788 ESNOAU: STOADJ=0.0 ("STOCKADJ IS SET TO ZERO")
-    elseif kw == "AUTALLY";  s.estab.lautal = true      # esin.f opt 24 — enable automatic tallies
-    elseif kw == "NOAUTALY"; s.estab.lautal = false     # esin.f opt 23 — disable automatic tallies
-    elseif kw == "INGROW";   s.estab.lingrw = true      # esin.f opt 21 — enable automatic ingrowth
-    elseif kw == "NOINGROW"; s.estab.lingrw = false     # esin.f opt 22 — disable automatic ingrowth
-    elseif kw == "THRSHOLD"                             # esin.f opt 25 — removal-fraction thresholds for AUTOES
-        if rec.present[1]; s.estab.thres1 = clamp(Float32(rec.values[1]) / 100f0, 0.025f0, 0.950f0); end
-        if rec.present[2]; s.estab.thres2 = clamp(Float32(rec.values[2]) / 100f0, 0.050f0, 0.975f0); end
-    elseif kw == "NOSPROUT"; s.control.lsprut = false  # disable stump sprouting (esin.f opt 27), standalone form
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
     elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
@@ -4448,7 +4451,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MINHARV";  kw_thin!(s, rec, Int32(200))   # cut modifier: minimum-harvest thresholds
     elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
     elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
-    elseif kw == "LEAVESP";  kw_thin!(s, rec, Int32(206))   # alias for SPLEAVE
     elseif kw == "YARDLOSS"                                 # yarding loss (initre.f:3463-3512, option 103)
         # A dated CUTS activity 203 (OPNEW(KODE,IDT,203,3,ARRAY(2))): field 1 = date/cycle (blank ⇒ cycle 1),
         # PRMS = PRLOST (field 2, blank 0), PRDSNG (field 3, blank 0), PRCRWN (field 4, blank 1), each clamped to [0,1].
@@ -4459,8 +4461,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         prdsng = rec.present[3] ? clamp(Float32(rec.values[3]), 0f0, 1f0) : 0f0
         prcrwn = rec.present[4] ? clamp(Float32(rec.values[4]), 0f0, 1f0) : 1f0
         push!(s.control.schedule, ScheduledActivity(yr, Int32(203), (prlost, prdsng, prcrwn, 0f0, 0f0, 0f0)))
-    elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
-                                                            # no-op so the keyword doesn't fall through silently
     elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
     elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
         if rec.present[1]
@@ -4493,15 +4493,12 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MCFDLN";   kw_mcfdln!(s, rec)        # cubic form-model coefs CFLA0/CFLA1 (sdefln.f)
     elseif kw == "BFFDLN";   kw_bffdln!(s, rec)        # board form-model coefs BFLA0/BFLA1 (sdefln.f)
     elseif kw == "CRNMULT";  kw_mult!(s, rec, :crn)    # crown-ratio-change multiplier (crown.f:319)
-    elseif kw == "FMORTMLT"; kw_mult!(s, rec, :fmort)  # FFE fire-caused mortality multiplier (fmeff.f:340)
     elseif kw == "CYCLEAT";  kw_cycleat!(s, rec)       # extra cycle-boundary year (initre.f opt 134)
     elseif kw == "SETSITE";  kw_setsite!(s, rec)       # scheduled mid-run site-index/BAMAX/SDImax change (act 120)
     elseif kw == "TREELIST"; kw_listact!(s, rec, 80)   # schedule a tree list (initre.f opt 17 → PRTRLS(1))
     elseif kw == "CUTLIST";  kw_listact!(s, rec, 199)  # schedule a cut list  (initre.f opt 92 → PRTRLS(2) from CUTS)
     elseif kw == "ATRTLIST"; kw_listact!(s, rec, 198)  # schedule an after-treatment list (opt 135 → PRTRLS(3))
     elseif kw == "STRCLASS"; kw_strclass!(s, rec)      # activate SSTAGE structural-stage classification (ksstag.f)
-    elseif kw == "CARBREPT"; kw_carbrept!(s, rec)      # request the FFE Stand Carbon Report (fmcrbout.f)
-    elseif kw == "CARBCALC"; kw_carbcalc!(s, rec)      # carbon method 0=FFE / 1=JENKINS
     elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH (LHTDRG) calibration control: suppress=no-op, invoke=warn
     elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
     elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
@@ -4557,10 +4554,33 @@ function _process_errgro!(s::StandState, notrees::Bool)
     # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
     # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
     (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
-    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    if !s.control.habtyp_done
+        habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} && s.plot.habitat_input == 0
+        _r56_habtyp_pass2!(s)
+    end
     ev_hab_process!(s)                                     # initre.f:384-388 / ca|oc sitset.f ICL5 (Event Monitor HABTYPE)
     return
 end
+
+# initre.f:383-388: `IF(KODTYP.EQ.0)` after PROCESS's FORKOD, HABTYP runs again on a blank code. A first pass that left
+# KODTYP 0 on a Region-5 forest or with no forest yet set PCOMX='2NDPASS ' (habtyp.f:320-327), so no FVS14/PVREF error
+# now; with the forest known a Region-6 forest takes the default plant association (NC/CA CWC221 = ITYPE 46, SO CPS111 =
+# 49) — the ITYPE so/ca/nc sitset reads (habitat_code on the R6 forests). MEASURED FVSca_up / FVSso_up STDINFO blank
+# forest + habitat 1 (FVS14): every species SDIMAX 815 / SI of CWC221.
+function _r56_habtyp_pass2!(s::StandState)
+    habtyp_errors!(s, "", "", 0; pass2 = true)
+    p = s.plot; kf = Int(p.user_forest_code); v = s.variant
+    ir6 = v isa SouthCentralOregon ? kf in (601, 602, 620, 799) : v isa Klamath ? (kf == 611 || kf == 712) : kf >= 600
+    p.habitat_code = ir6 ? p.habitat_input : Int32(0)
+    return nothing
+end
+
+# misin.f / canada newmist misin.f DATA TABLE: the sub-keywords a linked MISTOE block reads (jl reads them at the base
+# level while `dm_block_open`).
+const _MISIN_KEYWORDS = Set(["MISTMULT", "MISTHMOD", "END", "MISTPREF", "MISTMORT", "MISTPRT", "MISTGMOD", "MISTOFF",
+    "MISTPINF", "MISTABLE", "NEWSPRED", "DMCRTHRD", "DMSED", "DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE",
+    "DMLIGHT", "DMDEATH", "DMCAP", "DMCLUMP", "DMAUTO", "DMTABLE", "DMOPQMLT", "DMFLOWER", "DMBCI", "DMBCA"])
 
 function process_keywords!(s::StandState, kr::KeywordReader, base_path::AbstractString)
     fl           = _KwFlags(false, false)
@@ -4595,6 +4615,13 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         elseif kw in ext_silent_stub_keywords(s.variant)
             s.control.ext_stub_strict = true; continue
         elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
+            errgro!(s, 1; irecnt = kr.record_count); continue
+        elseif !(kw in FVS_BASE_KEYWORDS) && !(s.control.dm_block_open && kw in _MISIN_KEYWORDS)
+            # initre.f:140-170: the base reader's FNDKEY knows only keywds.f's TABLE — an FFE (fmin.f), ESTAB (esin.f),
+            # DM (misin.f) or ECON keyword met OUTSIDE its block is FVS01 and otherwise ignored (MEASURED FVSsn_up:
+            # SIMFIRE/POTFIRE/CARBREPT/CARBCALC/FMORTMLT/SALVAGE/AUTALLY/NOSPROUT/INGROW/THRSHOLD/LEAVESP/MISTMULT/
+            # MISTOFF/NOAUTALY/NOINGROW/NEWSPRED/DMAUTO/MISTPRT/MOISTURE/FUELMOVE/END each FVS01, nothing applied).
+            (isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
             errgro!(s, 1; irecnt = kr.record_count); continue
         end
         # canada/on/initre.f and canada/bc/initre.f carry the same in-place metric ARRAY conversions (diffed statement by
