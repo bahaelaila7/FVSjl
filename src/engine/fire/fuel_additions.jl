@@ -489,6 +489,7 @@ function apply_pileburn!(s::StandState)::Bool
             cwd[sz, k, l] = cwd[sz, k, l] + piled[sz, k, l]
         end
         fs.exposr_last = (affect * atreat) * 100f0             # EXPOSR = PLAREA*100 (fmcons.f:249)
+        ev_fmcons!(s, yr, fs.exposr_last)                      # the same FMCONS(ICALL=0) EVSET4 20/21/23
         # the same FMCONS (ICALL 0) then marks the year a disturbance (fmcons.f:247-258). MEASURED FVSkt_up 196396140020004
         # PILEBURN 2022 1/50/30/70/0: 2032 TPA 719 live, 670 without the TALLY.
         _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last)

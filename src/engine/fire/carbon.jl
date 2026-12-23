@@ -516,6 +516,7 @@ function fmscut_removal!(s::StandState)
     end
     t = s.trees; v2t = coef_col(s.coef, :v2t)
     recs = sort!(collect(keys(acc)))
+    ev_fmtrem!(s, recs, acc)                                 # FMTREM (cuts.f:1827) reads the same pre-FMSCUT records
     lvsnbm = 0f0; tkcrbm = 0f0; lvcrwn = 0f0; biorem1 = fs.biorem1
     @inbounds for i in recs
         wk3, ssng, dsng, ctcrwn, tkcrwn = acc[i]

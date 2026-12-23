@@ -127,6 +127,13 @@ Base.@kwdef mutable struct EvExtra
     ifmyr1::Int32 = Int32(0)
     rfinal::Float32 = 0f0
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
+    org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
+    org_oaht::Float32 = 0f0
+    fmcons_year::Int32 = Int32(-1)               # IYR of the last FMCONS(ICALL=0) burn — the IE/SO/BC fmcons EVSET4 20/23
+    minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
+    salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
+    ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
+    trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
 end
 
 mutable struct Control

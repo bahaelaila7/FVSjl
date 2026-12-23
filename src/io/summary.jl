@@ -453,11 +453,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # small-tree DBH/ICR and, in a tripling cycle, on the TRIPLEd records — so no virtual tripling and no DENSE (FVS's
         # BA/plot statistics at FMMAIN are still the post-CUTS DENSE's, grincr.f:311).
         # the report-time FFE COMMON for the event monitor's FMMAIN pass (FMCRBOUT CARBVAL, FMCHRVOUT, CWD, FLIVE)
-        _ev_snap = function (st)
+        _ev_snap = function (st; vtrip::Bool = false)
             ce = (carbon_collect !== nothing && !isempty(carbon_collect) && carbon_collect[end][1] == r.year) ?
                  carbon_collect[end] : nothing
             hrv = :CARBSTAT in st.control.ev_x.uses ? harvested_carbon_report(st, r.year, _fm_ichabt(st)) : nothing
-            ev_fm_snap!(st, ce === nothing ? nothing : ce[2], ce === nothing ? 0f0 : Float32(ce[6]), hrv)
+            ev_fm_snap!(st, ce === nothing ? nothing : ce[2], ce === nothing ? 0f0 : Float32(ce[6]), hrv; vtrip = vtrip)
         end
         _ffe_reports! = function (; seam::Bool = false)
         # FMMAIN (and its FMCRBOUT/FMDOUT/FMSSUM reports) runs once per projection CYCLE (fvs.f cycle loop), never
@@ -487,7 +487,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             seam || compute_density!(s)
             push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
         end
-        ev_ffe && !last && !fire_this_cycle && _ev_snap(s)
+        ev_ffe && !last && !fire_this_cycle && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
         end
         last && _ffe_reports!()
         # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
