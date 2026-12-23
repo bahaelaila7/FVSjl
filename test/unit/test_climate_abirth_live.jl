@@ -14,12 +14,12 @@
 #         TreeList rows ~1e-6 off in 2032.
 #
 # Expectations: the oracle .sum rows, every numeric FVS_Climate column (all years × species) and TreeList TPA/DBH/Ht for
-# every record of every year. One named open residual: ie5c 2012 TreeIndex 2708 (DF regen) DBH/Ht ~1e-7 rel, present
-# with or without the ABIRTH changes (see /workspace/.postswap/resume/port-escprs-followups.md).
+# every record of every year. The former open residual (ie5c 2012 TreeIndex 2708, DF regen DBH/Ht ~1e-7 rel) closed with
+# 05cede86 (estab.f MATCH tally NSTORE from PLPROB, estab.f:588-596; single-stand case) — no open residuals remain.
 
 using Test, FVSjl, SQLite, DBInterface
 const _AB_FX = joinpath(@__DIR__, "..", "fixtures", "climate_abirth")
-const _AB_OPEN = Dict("ie5c" => Set([(2012, 2708)]), "ie5d" => Set{Tuple{Int,Int}}())
+const _AB_OPEN = Dict("ie5c" => Set{Tuple{Int,Int}}(), "ie5d" => Set{Tuple{Int,Int}}())
 
 function _ab_csv(path)
     rows = Vector{Vector{SubString{String}}}()
