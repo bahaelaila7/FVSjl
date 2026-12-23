@@ -473,3 +473,48 @@ fia125): live TCuFt collapsed 12924(2036)->12047(2046)->2832(2056)->4(2066) as T
 recovers it to 12432 (within ~9% of FVSjl), 12/12 normal LS stands byte-identical. So the memory's "LS live=half"
 was just an earlier collapse cycle, NOT a separate issue. In-container gfortran 12.2.0 relink (validation vehicle);
 deliverable = the NVEL source patch. Applies to CS/LS/NE (shared FMSC NVEL library; CS latent-same). Build caveat #5.
+
+## volume/NVEL/profile.f R10HTS — red-alder Newton search diverges for RH > 1 → SIGFPE (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVSwc_up SIGFPE in R10HTS (`profile.f:1936` `DS(I) = DVREDA(RH,RH32,RH40,H,D)` ← PROFILE:225 ← VOLINIT
+← fvsvol.f:299 NATCRS ← vols.f) at inventory-year volumes on Gifford Pinchot (603), where red alder is `A16CURW351`
+(PROFILE, R10TAP taper + R10HTS merch length), for small RA (measured D = 1.9"/H = 13', D = 3.70"/H = 17.54', TOP 4.5").
+ECON is not needed. Same routine in FVSak (`A32CURW351`); the AK fixtures happen not to diverge far enough to trap.
+
+**Root cause.** The start value `RH = (H − H·XLL)/(H − 4.5)`, `XLL = 1 − (2/3)·TOP/D`, exceeds 1 (below breast height)
+whenever the merch top is near/above the tree's DBH. RH is clamped below (≤0 ⇒ 0) and for the small-RH underflow cases,
+never above; for RH > 1 the shape terms `RH**1.5 − RH**3`, `RH**1.5 − RH40**40` blow up, the Newton step diverges
+(DS = 2.5E+21 after one step), `RH40**40` overflows and DVREDA traps. With the traps off R10HTS returns LMERCH = NaN and
+PROFILE traps at `IF (LMERCH .LE. 0)` (profile.f:321) — the run cannot complete either way.
+
+**Fix** — `docs/patches/livecrash_nvel_r10hts_rh_cap.patch`: `IF(RH.GT.1.0) RH = 1.0` after each of the three RH
+assignments (profile.f:1806, 1857, 1911). At RH = 1 all shape terms are 0, i.e. the breast-height limit
+`LMERCH = 4.5 − STUMP`; only sub-merchantable trees reach it (merch volume 0 either way). Upstream report draft:
+/workspace/.postswap/resume/upstream_r10hts_rh.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/r10hts_uf/FVS{wc,ak}_r10fix` (`build.sh <v> <profile.f> <out>`: relinks
+FVS<v>_up's objects, requires an identical sha256, swaps only profile.o). Zero regression stock vs patched: every
+test/fixtures/tiered/wc (110) + thinmist/wc_* keyfile = 115/115 identical, tiered/ak + southeastalaska = 97/97 identical
+(incl. ak713ra, where the stock build survives 62 RH>1 iterations).
+
+**FVSjl.** `_ak_cur_lmerch` (shared AK/WC R10HTS port) carries the same cap; before it jl failed on the same stand
+(`InexactError: round(NaN32)`). ECON coverage case wc603ra (EconSummary + EconHarvestValue + FVS_Summary) is bit-identical
+to FVSwc_r10fix.
+
+## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVSak_up SIGFPE in DGF (`dgf.f:549` ← dgdriv.f:377 ← cratet.f:600 calibration ← fvs.f:207) on the
+synthetic red-alder/alder fixture test/fixtures/southeastalaska/akcur (108 trees, D 3-29", three heights each).
+
+**Root cause.** Tree 55 (AD, D = 3.0"): BASEDG = 5.1E-12 ⇒ DGPRED = 2.3E-11, so `DUP = D + DGPRED` rounds to D in
+Float32, TEMPD2 = TEMPD1 (both 0x403A0337) and `LOG(0)` raises divide-by-zero. The next statement already floors DDS at
+-9.21; −Inf + COR + DGCON would land there (same class as the CS `livecrash_dgf_alog0.patch`).
+
+**Fix** — `docs/patches/livecrash_ak_dgf_log0.patch`: compute the argument, take the -9.21 floor when it is ≤ 0, else
+`LOG(arg)+COR+DGCON` as before. Upstream report draft: /workspace/.postswap/resume/upstream_ak_dgf_log0.md.
+
+**Private oracle.** `/workspace/.fvsup/tmp/akdgf/FVSak_dgffix` (`build.sh <dgf.f> <out>`, relink sha256-checked, only
+dgf.o swapped). Zero regression: tiered/ak + southeastalaska keyfiles 96/96 identical (akcur, the crasher, excluded).
+
+**FVSjl.** Julia's `log(0f0) = -Inf32` reaches the same floor; jl akcur = FVSak_dgffix (FVS_Summary, 1990 + 2000
+FVS_TreeList, 108 records, bit-identical) — test/unit/test_ak_port.jl now checks the 2000 list (akcur_2000.live.csv).

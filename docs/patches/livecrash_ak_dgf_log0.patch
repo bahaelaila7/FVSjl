@@ -1,0 +1,18 @@
+--- a/ak/dgf.f
++++ b/ak/dgf.f
+@@ -546,7 +546,14 @@
+ 
+ C         LOG OF CHANGE IN DIB SQUARED FOR THE PERIOD WITH CALIBRATION
+ C         (COR) AND READCORD ADJUSTMENT FROM DGCON.
+-          DDS = LOG(TEMPD2**2 - TEMPD1**2)+COR(ISPC)+DGCON(ISPC)         ! CHANGE IN DIB
++C         GUARD THE LN POLE: GROWTH BELOW THE FLOAT32 ULP OF D LEAVES
++C         TEMPD2 = TEMPD1 => LOG(0) SIGFPE. ZERO GROWTH TAKES THE -9.21 FLOOR.
++          DDS = TEMPD2**2 - TEMPD1**2
++          IF(DDS.LE.0.0) THEN
++            DDS=-9.21
++          ELSE
++            DDS = LOG(DDS)+COR(ISPC)+DGCON(ISPC)                         ! CHANGE IN DIB
++          ENDIF
+           IF(DDS.LT.-9.21) DDS=-9.21
+           WK2(I)=DDS
+ C----------
