@@ -754,7 +754,8 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              post_fire::Union{Nothing,Function} = nothing,
                              book_snags::Bool = true,
                              mis_fire::Bool = false,
-                             full_prob_out::Union{Nothing,Vector{Float32}} = nothing)
+                             full_prob_out::Union{Nothing,Vector{Float32}} = nothing,
+                             fkv_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
     fire_now = _fire_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
     if !fire_now
@@ -849,7 +850,13 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
             d != 0f0 && (mort += d * t.cuft_vol[j]; t.mort_pa[j] += d)
         end
     end
-    book_mortality_snags!(s, extra, n, fint; firkil = fkv)     # FMSDIT snags for the EXCESS MORTS only (FMKILL)
+    # FMKILL(2) (fmkill.f:129-143) books WK2−FIRKIL from the WK2 RDTREG's RDEND (gradd.f:131) leaves: a WRD stand hands
+    # FIRKIL back (`fkv_out`) and the caller books after RDEND; otherwise book the EXCESS MORTS here.
+    if fkv_out === nothing
+        book_mortality_snags!(s, extra, n, fint; firkil = fkv)     # FMSDIT snags for the EXCESS MORTS only (FMKILL)
+    else
+        resize!(fkv_out, n); copyto!(fkv_out, fkv)
+    end
     # FMKILL crown hand-back (fmkill.f:92-94): IF(FMICR<1) FMICR=1; IF(FMICR<|ICR|) ICR=-FMICR. The negative
     # ICR makes the next CROWN keep FMICR instead of recomputing (crown.f "ICR(I) WAS CALCULATED ELSEWHERE");
     # jl stores the kept value in crown_bypass, applied by crown_ratio_update_fvs!.
@@ -1402,11 +1409,18 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the un-tripled kill inside MORTS. FMSADD's zero-initialized class means (fmsadd.f:334-340) round differently on
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _fire_due(s)
-    post_book = stash !== nothing && !fire_cyc
+    # A non-fire, non-tripling cycle on an active WRD stand books the same way: FMKILL(2) (gradd.f:135) follows
+    # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
+    # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live
+    # vs 9.1908 jl; RD_Sum Mort_TPA 0.996). Gated on rd_stand so a no-RD stand keeps its MORTS-time booking.
+    post_book = !fire_cyc && (stash !== nothing || rd_stand)
+    # Fire cycle on a WRD stand: FMKILL(2) books SNGNEW = WK2−FIRKIL (fmkill.f:119-123) with RDEND's WK2, so the
+    # booking waits for RDEND too (FIRKIL per record handed back in rd_fk).
+    rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
-                                           mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp)
+                                           mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp, fkv_out = rd_fk)
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
         # RDEND folds the RD kill into WK2 (= MAX(MORTS, FIRKIL) [+ BRTREG], fmkill.f:86) and re-applies it; RDGROW below.
@@ -1440,7 +1454,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_wk2 = nothing
     if !tripled && !rd_post_triple && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
-        rd_wk2 = rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = _morts_wk2(s, old_tpa, t.n))   # RDEND (un-tripled path only; tripled RD runs post-triple below)
+        # RDEND reads WK2 itself: on a fire cycle FMKILL(1)'s MAX(MORTS, FIRKIL) (fmkill.f:86), which
+        # mortality_and_fire! left in t.mort_pa — PROB−survivor rounds to the survivor's ULP.
+        wk2_rd = fire_cyc ? Float32[t.mort_pa[c] for c in 1:t.n] : _morts_wk2(s, old_tpa, t.n)
+        rd_wk2 = rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = wk2_rd)   # RDEND (un-tripled path only; tripled RD runs post-triple below)
     end
     # DFB dfb/dfbdrv.f (DFBDBH→DFBMOD→DFBMRT) gated by DFBGO: on a cycle with a scheduled Douglas-fir
     # Beetle outbreak, raise the large-DF WK2 mortality to MAX(background, DFKILL). FVS calls DFBDRV in
@@ -1653,6 +1670,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
     post_book && book_mortality_snags!(s, Float32[t.mort_pa[c] for c in 1:t.n], t.n, fint)
+    if rd_fk !== nothing        # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND
+        nb = min(t.n, length(rd_fk))
+        bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
+        book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
+    end
     fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
     _gradd_rescale(s.variant) && gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
