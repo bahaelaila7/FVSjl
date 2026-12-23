@@ -400,6 +400,8 @@ include("engine/r8clark_vol.jl")
 include("engine/r9clark_vol.jl")        # NE: NVEL Region-9 Clark profile volume
 include("engine/cr_dve_vol.jl")         # CR: NVEL R3 D2H (DVE) volume
 include("engine/cr_nvb_vol.jl")         # CR: NVEL NSVB (NVB) volume
+include("engine/nsvb.jl")               # NVEL NSVB NVBC (CTYPE 'I') volume + biomass — FIAVBC
+include("engine/fiavbc.jl")             # FIAVBC keyword: LFIANVB merch/equations/VOLS/totals
 include("engine/cr_fw2_vol.jl")         # CR: NVEL Flewelling (FW2) stem-profile volume
 include("engine/blm_vol.jl")            # NVEL BLMVOL (Oregon BLM forests: WC 708-711, PN 708/709/712)
 include("engine/r4vol.jl")              # TT: NVEL Region-4 Matney (MATW) cubic volume

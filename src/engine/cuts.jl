@@ -444,7 +444,8 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     pretend = _ec_cut_on(s) && s.econ.calc.is_pretend_active
     cl_armed = s.control.cutlist_capture !== nothing       # FVS_CutList sink (DBSCUTS needs WK3 = PROB − WK4)
     al_armed = s.control.atrtlist_capture !== nothing      # FVS_ATRTList sink (DBSATRTLS: post-thin PROB, pre-TREDEL layout)
-    tpa_snap = (minharv_on || pretend || cl_armed) ? copy(@view s.trees.tpa[1:s.trees.n]) : Float32[]
+    fvb_armed = s.control.fvb.cutdb != 0 || s.control.fvb.atrdb != 0   # DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1739/1741)
+    tpa_snap = (minharv_on || pretend || cl_armed || fvb_armed) ? copy(@view s.trees.tpa[1:s.trees.n]) : Float32[]
     s.fire === nothing || empty!(s.fire.cut_acc)            # cuts.f:358-361 SSNG/DSNG/CTCRWN/TKCRWN zeroed per CUTS
     # AUTOES (IE/EM): pre-thin stand TPA (ONTCUR) for the removal-fraction XTES=ONTREM/ONTCUR the establishment
     # scheduler reads. Captured here (before any thinning method mutates trees.tpa), stashed at the return.
@@ -551,6 +552,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         econ_cuts_replay!(s)                        # ECHARV per record in DO-1700 order (after MINHARV, before TREDEL)
         cl_armed && _cutlist_capture!(s, tpa_snap)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         al_armed && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
+        fvb_armed && fiavbc_cut_capture!(s, tpa_snap, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         s.svs === nothing || svs_svcuts!(s)         # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
@@ -898,6 +900,7 @@ function _cuts_pctile_removals!(s::StandState)
     end
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
+    s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return

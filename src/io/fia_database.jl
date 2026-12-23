@@ -158,6 +158,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # California mixed-conifer test (fortyp.f:1121-1131). jl never read them (both stayed 0).
     _fia_present(d, "STATE")  && (p.state  = Int32(_fia_int(d, "STATE", 0)))
     _fia_present(d, "COUNTY") && (p.county = Int32(_fia_int(d, "COUNTY", 0)))
+    # dbsstandin.f:269-274/606-609 (every variant): a non-blank ECOREGION ⇒ ECOREG = ADJUSTL(CECOREG)(:4), CECOREG
+    # CHARACTER(10); :471-473/995 a non-null STDORGCD ⇒ ISTDORG as read. Both are read only by FIAVBC's NVB_REGION_CHECK /
+    # NVBEQDEF (sitset.f), the NSVB division and the plantation 'P' equations.
+    let ce = _fia_coltext(d, "ECOREGION", 10)
+        isempty(strip(ce)) || (p.ecoregion = rpad(lstrip(ce), 4)[1:4])
+    end
+    _fia_present(d, "STDORGCD") && (p.stand_origin = Int32(_fia_int(d, "STDORGCD", 0)))
     # ECOREGION (ecological unit / EUT, e.g. "223Db") → eco_unit. FVS reads it from STANDINIT and adds a
     # per-species ecological-unit DG term (dgf.f EUT categorical coefficients dg_phys_*), plus it drives the
     # montane site/height/estab branches (eco_unit[1]=='M'). Without it the whole EUT DG term is dropped for
@@ -715,6 +722,9 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
             Int32(_fia_colint(d, "PRESCRIPTION", 0)),   # cut_code (KUTKOD)
             (Int32(0), Int32(0), Int32(0), Int32(0), Int32(0)),  # pest_vars
             Float32(_fia_colint(d, "AGE", 0)),          # birth_age (ABIRTH = fsql3_colint)
+            _fia_f32(d, "CULL", 0f0),                   # cull (dbstreesin.f:216 fsql3_colreal)
+            Int32(_fia_colint(d, "DECAYCD", 0)),        # decay (dbstreesin.f:220)
+            Int32(_fia_colint(d, "WDLND_STEMS", 0)),    # wdld_stems (dbstreesin.f:224)
         )
         push!(recs, rec)
     end
@@ -736,7 +746,7 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
     # sweeps unchanged. (ON was missing here — an Ontario DB previously ingested cm as inches, ~2.5× off,
     # the same class as the BC bug 42eb555.)
     metric_db = s.variant isa BritishColumbia || s.variant isa Ontario
-    res = ingest_tree_records!(s, recs; metric = metric_db)
+    res = ingest_tree_records!(s, recs; metric = metric_db, db = true)
     # TREE_COUNT is read raw (dbstreesin.f:100): the METRIC readers (BC/ON) convert the design factors instead (see
     # BASAL_AREA_FACTOR), so notre.f's expansion yields trees/acre.
     p = s.plot

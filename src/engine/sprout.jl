@@ -1026,6 +1026,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+            zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0
             # esuckr.f:321-328 WK1=WK2=WK4=0 + MISPUTZ(ITRN,0): a reused slot must not carry the deleted record's
             # prior-DG / MortPA (FVS_TreeList MortPA of the birth year is 0) / HTIMLT / mistletoe rating.

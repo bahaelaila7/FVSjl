@@ -154,7 +154,16 @@ struct TreeRecord
     cut_code::Int32          # cut/removal code               (KUTKOD)
     pest_vars::NTuple{5,Int32} # pest extension variables     (IPVARS)
     birth_age::Float32       # age at birth, if supplied      (ABIRTH)
+    cull::Float32            # percent cull (DB CULL column)  (CULL)
+    decay::Int32             # decay class (DB DECAYCD)       (DECAYCD)
+    wdld_stems::Int32        # woodland stems (DB WDLND_STEMS) (WDLDSTEM)
 end
+# The tree-file / CSV / ORGANON readers carry no CULL/DECAYCD/WDLND_STEMS: dbstreesin.f zeroes them (RCULL=0, …) and only
+# a DATABASE tree table fills them.
+TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
+           mort_code, cut_code, pest_vars, birth_age) =
+    TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
+               mort_code, cut_code, pest_vars, birth_age, 0f0, Int32(0), Int32(0))
 
 """
     parse_tree_record(fields, line) -> TreeRecord | nothing

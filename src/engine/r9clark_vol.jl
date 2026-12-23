@@ -850,7 +850,10 @@ function compute_volumes_ne!(s::StandState)
         stump = d >= scfmind ? scfstmp : stmp
         # fvsvol.f:245-251 BFPFLG=1 (R9, D≥BFMIND, board equation/MIND/STMP/TOPD = the sawtimber ones): board feet from
         # the first NVEL call, whose R9LOGS also buckles the topwood (PLPHT) into the 20-log limit.
-        bfpflg = d >= bfmind && bfmind == scfmind && md.sp_bf_stump[sp] == scfstmp && md.sp_bf_topd[sp] == scftopd
+        # Under FIAVBC VEQNNC is the NVB equation ≠ VEQNNB ⇒ BFPFLG=0 always (fiavbc_volumes! runs this kernel for the
+        # board call only).
+        bfpflg = !md.fia_nvb && d >= bfmind && bfmind == scfmind && md.sp_bf_stump[sp] == scfstmp &&
+                 md.sp_bf_topd[sp] == scftopd
         v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                           board_scribner = board_scribner,
                           vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg,
@@ -862,7 +865,7 @@ function compute_volumes_ne!(s::StandState)
             t.merch_top_cf[i] = max(hts[1], hts[2])
         end
         if d >= bfmind
-            bfpflg = md.sp_bf_topd[sp] == scftopd && md.sp_bf_stump[sp] == scfstmp && bfmind == scfmind
+            bfpflg = !md.fia_nvb && md.sp_bf_topd[sp] == scftopd && md.sp_bf_stump[sp] == scfstmp && bfmind == scfmind
             if bfpflg
                 d >= dbhmin && (t.merch_top_bf[i] = hts[1])
             else

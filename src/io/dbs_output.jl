@@ -1841,6 +1841,7 @@ function invref_rows(s::StandState)
     # dbsreference.f prints DBHMIN/TOPD/… as SITSET left them — fill the per-stand standards even when no volume
     # call has touched them yet (a bare or all-seedling stand never reaches the lazy AK/NVEL initialisation).
     s.control.merch_init || init_merch_standards!(s)
+    fiavbc_sitset!(s)                                      # FIAVBC: VEQNNC = NVBEQDEF (sitset.f), no-op otherwise
     c = s.control; co = s.coef; p = s.plot
     nsp = nspecies(s.variant)   # the variant's real species count (code arrays are padded to MAXSP capacity)
     sditype = lpad(c.zeide_sdi ? "ZEIDE" : "REINEKE", 7)   # Fortran right-justifies (e.g. "  ZEIDE")
@@ -1856,7 +1857,8 @@ function invref_rows(s::StandState)
             String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])),
             String(_fiajsp3(co.code_fia[sp])), sditype,
             trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, p.sp_site_index[sp] + 0.5f0),  # FVS NINT (round half up)
-            "FVS", invref_voleq(s, sp),
+            c.cf_cruise_type == "I" ? "FIA" : "FVS",          # dbsreference.f:83-87 CFCTYPE 'I' ⇒ 'FIA'
+            c.fia_nvb ? c.fvb.nvbeq[sp] : invref_voleq(s, sp),
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]),
             Float64(c.sp_scf_dbhmin[sp]), Float64(c.sp_scf_topd[sp]), Float64(c.sp_scf_stump[sp]),
             _invref_bf_voleq(s, sp),

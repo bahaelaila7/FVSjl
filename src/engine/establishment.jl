@@ -1271,6 +1271,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 t.trunc[n]       = Int32(0)
                 t.defect[n]      = Int32(0); t.special[n] = Int32(0)
                 t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+                zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
                 t.sort_key[n]    = Float64(n)
                 # Newly-established trees carry NO volume in their birth cycle (FVS: VOLS runs BEFORE the new
                 # records are inserted — see grow_cycle! note "regen first gets volume from the next cycle's

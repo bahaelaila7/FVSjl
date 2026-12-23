@@ -3106,6 +3106,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     t.trunc[n]       = Int32(0)
     t.defect[n]      = Int32(0); t.special[n] = Int32(0)
     t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+    zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.sort_key[n]    = Float64(n)
     # Newly-established AUTOES trees carry NO volume in their birth cycle. Zero the volume fields so the
     # post-ESTAB .sum does not sum a STALE value inherited from this slot's prior occupant (a dead inventory

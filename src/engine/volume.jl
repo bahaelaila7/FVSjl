@@ -622,6 +622,7 @@ are bit-identical to the coef defaults, so an un-overridden stand is unchanged.
 function init_merch_standards!(s::StandState)
     s.control.merch_init && return s
     _init_merch_defaults!(s)
+    s.control.fia_nvb && fiavbc_merch!(s)   # FIAVBC: zeroed cubic standards + cards + FIA defaults (initre.f:440)
     # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
     # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
@@ -635,6 +636,7 @@ function _apply_readtime_volume_events!(c)
         ev.year == Int32(0) || continue
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(217)
+            c.fia_nvb && continue    # FIAVBC zeroed the cubic standards a VOLUME read before it set; later ones are refused
             _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
             _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
             _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
@@ -938,6 +940,7 @@ function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
         Int(ev.year) < ce || continue
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(215)        # MCDEFECT — dated cubic defect curve (sdefet.f)
+            c.fia_nvb && continue         # volkey.f:118: skipped under LFIANVB
             _set_defect!(c, c.sp_cf_defect, isp,
                          (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
         elseif ev.icflag == Int32(216)    # BFDEFECT — dated board-foot defect curve
@@ -1005,7 +1008,7 @@ western builds; oc/op vols.f the same arithmetic): after the variant volume kern
 larger of the input cubic DEFECT digits, the CFDEFT curve and the CFLA log-linear form (TEMVOL = MCFV, gated MCFV>0
 ∧ LCVOLS), MCFV ×= 1−ICDF/100 (≥99 ⇒ 0); IBDF likewise from BFDEFT/BFLA (gated BFV>0 ∧ LBVOLS), BFV and SCFV ×=
 1−IBDF/100. BC (bc/vols.f:199-224) is cubic only (WK1 = MCFV, skipped for METHC 4) and packs nothing back.
-LFIANVB (FIAVBC) is not modelled in jl, so its branches are not reachable.
+Under LFIANVB (FIAVBC) fiavbc_volumes! applies the defect block itself (`_fiavbc_defect!`).
 """
 function west_vols_defect!(s::StandState)
     t = s.trees; c = s.control
@@ -1073,6 +1076,7 @@ end
 @inline _lorgvols(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols
 
 function _compute_volumes_all!(s::StandState)
+    s.control.fia_nvb && return fiavbc_volumes!(s)   # FIAVBC: NVBC cubic + biomass (fiavbc.jl)
     r = _compute_volumes_kernel!(s)
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
