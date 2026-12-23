@@ -1270,6 +1270,10 @@ mutable struct Establishment
     es_plot_nph::Int32
     kdtold::Int32                   # KDTOLD (ESHAP): KDT of the previous ESTAB call (estab.f:1654; esinit.f:59 −99)
     es_plot_note::Vector{Int}       # NBEST NOTE of each PLANT/NATURAL tree (plot-major like es_plot_dil) → IMC (estab.f:1385-1386)
+    es_plot_itpp::Vector{Int32}     # each plot NCOUNT's natural ITPP (estab.f:679-682) on the stocked tally — the AGEPL
+                                    # cross-index of the DO 322 PLANT ABIRTH (estab.f:990/1064/1414); empty ⇒ ITPP=0
+    es_xstore::Vector{Float32}      # XSTORE(NCOUNT) (ESHAP2): the ESTPP draw stored on a fresh stocked tally (estab.f:676)
+                                    # and re-read by every later call (:677); empty ⇒ the zero-initialised COMMON
     esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×3). estab.f:510-545
                                 # computes ESB1(NCOUNT) inside the per-plot loop with THAT plot's IPREP (and prep-specific
                                 # TIME), so the SPRE(IPREP) stocking term cancels in PN(IPREP)+ESB−ESB1(IPREP) on the
@@ -1315,6 +1319,9 @@ mutable struct Establishment
     # The DENSE-common inputs as gradd.f:192 DENSE saw them, kept when ESNUTR compresses before ESTAB (esnutr.f:391):
     # COMPRS never re-runs DENSE, so ESTAB's BAAA/OVER/BAT (dense.f:179-214) predate the merge. nothing otherwise.
     dense_snap::Union{Nothing,EstabDenseSnap}
+    # IND1 as gradd.f:192 DENSE walked it, kept when ESNUTR's ESUCKR→SPESRT (esnutr.f:119-125) re-sorts the species chains
+    # before ESTAB (the sprout records are appended after it): ESTAB's BAAA/OVER/BAT predate that SPESRT. Empty otherwise.
+    dense_ind1::Vector{Int32}
     # IE-family tally natural records not yet booked: with PLANT/NATURAL due, estb/estab.f books each regen plot's best
     # (DO 33) → excess (DO 228) → PLANT/NATURAL (DO 35) records after that plot's room check (estab.f:1183-1190), so
     # ie_autoes_establish! hands its plot-tagged records to establish!'s plot loop (ie_book_pending!). nothing otherwise.
@@ -1325,10 +1332,10 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Dict{Int32,Float32}(), Dict{Int32,Float32}(), Int32(50),
                                 5.0f0, AddTreesActivity[], NaN32, false, Float32[], Float32[],
                                 Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(),
-                                Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[],
+                                Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, nothing)
+                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing)
 
 mutable struct DbsState
     enabled::Bool

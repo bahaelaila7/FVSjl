@@ -265,13 +265,17 @@ BA = tpa·0.005454154·DBH²·PI/GROSPC. (Sorts per point — once-per-cycle, no
 function point_basal_area!(s::StandState; cratet_ind::Bool = false)
     p, t = s.plot, s.trees
     pb = s.density.point_ba; pbal = s.density.point_bal
-    fill!(pb, 0f0)
     scale = p.pi / p.gross_space
     npts = 0
     @inbounds for i in 1:t.n
         npts = max(npts, Int(t.plot_id[i]))
         pbal[i] = 0f0
     end
+    # vbase/ptbal.f: ITRN≤0 ⇒ PTBAA=0 (whole array); else only PTBAA(1..NP) is rewritten, NP = the largest ITRE among
+    # the current records — a point above NP KEEPS the PTBAA of the last DENSE that reached it. REGENT(LESTB) reads it
+    # for a seedling booked onto such a point (ci/regent.f:619-641). MEASURED FVSci_up forest 117 THINBTA 2000:
+    # the 2010 ESTAB regen on point 10 (emptied by the thin, NP<10) reads PTBAA(10)=140.78, not 0.
+    t.n <= 0 ? fill!(pb, 0f0) : fill!(view(pb, 1:min(npts, length(pb))), 0f0)
     # ptbal.f SELECT CASE (VARACD): the eastern TWIGS variants CS/LS/NE/ON leave PTBALT = PTBAA = 0 and return
     # (live FVSon_g16 FVS_TreeList_East_Metric PtBAL is 0 on every record).
     (s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast ||

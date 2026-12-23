@@ -905,6 +905,9 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # INT(MAXTRE·0.4) (esnutr.f:35).
     itrnrm = length(s.control.cut_log); maxtre = length(t.dbh)
     rd_estb_sync!(s)                                   # records an earlier ESTAB booked keep their RDESTB entry
+    # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
+    # across the room ESCPRS (the records it merges no longer index that DENSE).
+    _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     @inbounds for (irm, rec) in enumerate(s.control.cut_log)
@@ -1042,6 +1045,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # discarding the post-TRIPLE REASS lineage interleave. The next cycle's DGDRIV/DGSCOR (and DENSE) walk that
     # IND1, so the stale lineage key hands each tree another tree's BACHLO draw (SN 238813815010854 thinbba cyc-3
     # WN records drew in order 3,1,4,5,2,6 vs live 1..6; ON ont_sm THINBTA 2014 cycle-3 DGSCOR visits PJ 2,3,4,8,…).
+    # MEASURED FVSci_up forest 117 SIMFIRE 2000 + AUTALLY (aspen sprouts ⇒ this SPESRT): the 2009 tally's point-8 BAAA
+    # sums species 13 in the lineage order 724,220,725,410,63,… = 200.683624; the post-SPESRT ascending walk gives
+    # 200.683594 ⇒ ESTOCK PN/PROB1 1 ULP ⇒ the point's regen TPA 1 ULP.
+    isempty(_dense_ind1) || (s.estab.dense_ind1 = _dense_ind1)
     spesrt_reorder!(t)
     created && compute_density!(s)
     return created

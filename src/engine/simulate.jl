@@ -453,13 +453,16 @@ const TRIPLE_CYCLE_LIMIT = 2
 # rebuilding IND1 in ascending physical order and DISCARDING the post-TRIPLE REASS lineage interleave. Without
 # the reset, a stand that keeps adding AUTOES natural regen across tripled cycles mis-orders the per-tree
 # DGSCOR/REGENT RNG draws (the IE `none` +BA over-production, fixed for IE at 80d96174). Only IE and EM run the
-# recurring AUTOES tally in jl (`ie_autoes_establish!`, simulate.jl above), so only they exercise this gap —
+# recurring AUTOES tally in jl (`ie_autoes_establish!`, simulate.jl above; CI joined below), so only they exercise this gap —
 # a stratified 120-stand `none` A/B vs FVSem_g16 measured EM at 42/47 changed stands improved (many
-# −1 BA rel−25% → bit-exact), meanFinalBA bias −0.72→−0.41. UT/BM/TT/CI do NOT run AUTOES: on `none` they add
+# −1 BA rel−25% → bit-exact), meanFinalBA bias −0.72→−0.41. UT/BM/TT do NOT run AUTOES: on `none` they add
 # no records (reorder never fires) and on `plant` the one-shot bare-stand planting fires the gate only where
 # sort_key is already ascending (measured `changed=false`), so the reorder is a measured no-op for them — they
 # are deliberately EXCLUDED until a regime that exercises their tripled-lineage establishment is measured.
-uses_estab_spesrt(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai
+# CI links the same estb/esgent.f (FVSci_sourceList.txt): its stocked tally (STOCKADJ>0 on an IFORCD forest) adds natural
+# regen in the continuation cycle too, so the tripled-cycle REASS order must be reset there as well (MEASURED FVSci_up
+# forest 117 STOCKADJ 1 + PLANT DF: cycle-3 DGDRIV species walk 4,5,7,10,…,129,330 = ascending; jl's lineage 330,4,331).
+uses_estab_spesrt(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa CentralIdaho
 
 """
     fertilizer_growth!(s; fint)
@@ -564,7 +567,8 @@ end
 # variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!); the 491 is added only when EXPOSR > 0 so the (usual)
 # EXPOSR = 0 fire stays byte-identical.
 _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana ||
-                                                    s.variant isa Kootenai || s.variant isa SoutheastAlaska)
+                                                    s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: fire/base/fmcons.f too
+                                                    s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
     push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
     exposr > 0f0 && push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491),
@@ -1972,6 +1976,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     s.variant isa SoutheastAlaska && ak_esnutr!(s; fint = fint)
     es_nstart = Int(s.estab.itrnin) - 1                 # ITRNIN−1: the records ESTAB booked since its last ESCPRS (estab.f:1188/1493)
     s.estab.dense_snap = nothing                        # the esnutr.f:391 pre-ESCPRS DENSE view serves this ESTAB call only
+    empty!(s.estab.dense_ind1)                          # likewise the pre-sprout-SPESRT IND1
     # WPBR BRESTB (estab.f, IE/EM): seed this cycle's new host records at their birth state before ESGENT grows them.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana) && s.wpbr !== nothing && wpbr_brestb_new!(s, es_nstart)
     estab_esgent_chain!(s, es_nstart, es_ctx; fint = fint)   # ESGENT (estab.f:1493 IF(ITRN.GE.ITRNIN) CALL ESGENT(ITRNIN))
@@ -1996,7 +2001,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # NOT the coarse AUTOES-active flag (which over-fires on no-establishment cycles and moves
     # otherwise-bit-exact stands off the oracle). Applied to the AUTOES western variants IE + EM
     # (both measured bit-exact-or-improving vs FVS{ie,em}_g16); SN/eastern lineage sort unchanged.
-    # See uses_estab_spesrt above for the per-variant measurement (UT/BM/TT/CI measured-inert, excluded).
+    # See uses_estab_spesrt above for the per-variant measurement (UT/BM/TT measured-inert, excluded; CI included).
     uses_estab_spesrt(s.variant) && s.trees.n > es_nstart && spesrt_reorder!(s.trees)
     # SVESTB(1) (gradd.f:235): SVS objects for the records established this cycle (after ESNUTR, before ECCALC).
     s.svs isa SVSState && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
