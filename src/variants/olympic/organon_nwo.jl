@@ -466,15 +466,26 @@ ratio, groups >3) off the buffer + C3 dgro. `calib1` = ACALIB(1,·) (HTGRO2 heig
 """
 function op_hg_nwo_pass(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{Int32};
         si_1::Float32, si_2::Float32, cyclg::Int=0, calib1::Union{Nothing,Vector{Float32}}=nothing,
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
+        minor_expan::Union{Nothing,Vector{Float32}}=nothing, hgro::Vector{Float32}=zeros(Float32, buf.ntrees),
+        big6::Bool=true)
     n = buf.ntrees
     cch = op_crnclo(spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, n)
     rasi = organon_ra_state(buf, si_1)[1]                # execute2.f:297-320 red-alder site (VERSION≤3)
-    hgro = zeros(Float32, n)
     ib = 3
     @inbounds for i in 1:n
-        buf.expan1[i] <= 0.0f0 && continue
         g = Int(spgrp[i]); dbh = buf.dbh1[i]; ht = buf.ht1or[i]; cr = buf.cr1[i]
+        # grow.f:132-150 HTGRO1 (big-6) skips TDATAR(I,4) ≤ 0 at start of growth; grow.f:170-180 HTGRO2 (minor species) runs
+        # AFTER MORTAL_RUN, on the survivor expansion that mortality.f:317-319 zeroes below 1E-5 (`minor_expan`).
+        if g <= ib
+            big6 || continue
+            buf.expan1[i] <= 0.0f0 && continue
+        else
+            minor_expan === nothing && continue
+            if minor_expan[i] <= 0.0f0
+                hgro[i] = 0f0; continue
+            end
+        end
         if g <= ib
             # TCCH — crown competition at this tree's height (htgrowth.f:67-77)
             xi = 40.0f0*(ht/cch[41])
@@ -593,7 +604,7 @@ VERSION≤3 driver structure as SWO (QUAD1, RDCC=0.60, cyc0 init) — only the P
 function op_mortal_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{Int32},
         bal1::Vector{Float32}, ball1::Vector{Float32}, a1::Float32, a2::Float32;
         si_1::Float32, si_2::Float32, cyclg::Int=0, mort::Bool=true, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        raage::Float32=0f0)
+        raage::Float32=0f0, expan_out::Union{Nothing,Vector{Float32}}=nothing)
     n = buf.ntrees
     ib = 3; a3 = 14.39533971f0; rdcc = 0.60f0; kb = 0.005454154f0
     dbh0 = buf.dbh1; ht0 = buf.ht1or; cr0 = buf.cr1
@@ -687,6 +698,9 @@ function op_mortal_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{
             deadexp[i] = expan[i]*pm; expan[i] = expan[i]*(1.0f0 - pm)
         end
     end
+    if expan_out !== nothing                         # mortality.f:317-319 survivor TDATAR(I,4) < 1E-5 ⇒ 0
+        @inbounds for i in 1:n; expan_out[i] = expan[i] < 0.00001f0 ? 0f0 : expan[i]; end
+    end
     return deadexp
 end
 
@@ -698,13 +712,14 @@ PCR1/PCR2 (crngrow.f:73,96-101). Runs after DG/HG advance DBH/HT and after morta
 """
 function op_cr_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float32},
         spgrp::Vector{Int32}, deadexp::Vector{Float32}; si_1::Float32, si_2::Float32,
-        calib2::Vector{Float32}, cyclg::Int=0)
+        calib2::Vector{Float32}, cyclg::Int=0, survivors::Union{Nothing,Vector{Float32}}=nothing)
     n = buf.ntrees; ib = 3
     gdbh = Vector{Float32}(undef, n); ght = Vector{Float32}(undef, n); surv = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
         gdbh[i] = buf.dbh1[i] + dgro[i]
         ght[i]  = buf.ht1or[i] + hgro[i]
-        surv[i] = buf.expan1[i] - deadexp[i]
+        # CROWGRO reads TDATAR(I,4) as MORTAL_RUN left it: EXPAN·(1−PM), zeroed below 1E-5 (mortality.f:313-319)
+        surv[i] = survivors === nothing ? buf.expan1[i] - deadexp[i] : survivors[i]
     end
     sba1, _, _, ccfl1, ccfll1, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)
     sba2, _, _, ccfl2, ccfll2, _, _ = op_sstats(spgrp, gdbh, buf.ht1or, surv, n)
@@ -977,11 +992,15 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
     dgro, sba1, bal1, ball1, a1, a2 = op_dg_nwo_pass(buf, spgrp; si_1=si_1, si_2=si_2,
                                           msdi_1=msdi_1, msdi_2=msdi_2, msdi_3=msdi_3, cyclg=cyclg,
                                           calib3=calib3, stor=stor, babt=babt, bart=bart, yt=yt, resubmax=resubmax)
+    # grow.f:132-196 order: HTGRO1 (big-6) → MORTAL_RUN → HTGRO2 (minor species, survivor expansion) → CROWGRO.
     hgro = op_hg_nwo_pass(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1,
                           babt=babt, bart=bart, yt=yt)
+    surv = zeros(Float32, n)
     deadexp = op_mortal_nwo(buf, dgro, spgrp, bal1, ball1, a1, a2; si_1=si_1, si_2=si_2, cyclg=cyclg, stor=stor,
-                            raage=organon_ra_state(buf, si_1)[2], mort=mort)
-    cr2 = op_cr_nwo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, calib2=calib2, cyclg=cyclg)
+                            raage=organon_ra_state(buf, si_1)[2], mort=mort, expan_out=surv)
+    op_hg_nwo_pass(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1, babt=babt, bart=bart, yt=yt,
+                   minor_expan=surv, hgro=hgro, big6=false)
+    cr2 = op_cr_nwo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, calib2=calib2, cyclg=cyclg, survivors=surv)
     dds = zeros(Float32, n)
     @inbounds for i in 1:n
         buf.iorg[i] == 1 || continue

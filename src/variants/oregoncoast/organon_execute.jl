@@ -128,11 +128,15 @@ function organon_execute_swo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integ
     dgro, spgrp, sba1, bal1, ball1, a1, a2 =
         organon_dg_swo(buf; si_1=si_1, msdi_1=msdi_1, msdi_2=msdi_2, msdi_3=msdi_3, cyclg=cyclg, calib3=calib3,
                        stor=stor, babt=babt, bart=bart, yt=yt, resubmax=resubmax)
+    # grow.f:132-196 order: HTGRO1 (big-6) → MORTAL_RUN → HTGRO2 (minor species, survivor expansion) → CROWGRO.
     hgro = organon_hg_swo(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1, babt=babt, bart=bart, yt=yt)
+    surv = zeros(Float32, n)
     deadexp = organon_mortal_swo(buf, dgro, hgro, spgrp, bal1, ball1, a1, a2;
                                  si_1=si_1, cyclg=cyclg, mort=mort, stor=stor,
-                                 raage=organon_ra_state(buf, si_1)[2])
-    cr2 = organon_cr_swo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, cyclg=cyclg)
+                                 raage=organon_ra_state(buf, si_1)[2], expan_out=surv)
+    organon_hg_swo(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1, babt=babt, bart=bart, yt=yt,
+                   minor_expan=surv, hgro=hgro, big6=false)
+    cr2 = organon_cr_swo(buf, dgro, hgro, spgrp, deadexp; si_1=si_1, si_2=si_2, cyclg=cyclg, survivors=surv)
     dds = zeros(Float32, n)
     @inbounds for i in 1:n
         buf.iorg[i] == 1 || continue                 # only valid ORGANON trees get the DDS copy-back

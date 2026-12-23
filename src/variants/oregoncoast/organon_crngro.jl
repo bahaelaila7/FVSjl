@@ -109,7 +109,8 @@ DBH/HT, old HT for SSTATS per grow.f) stand stats, OLDGRO OG1/OG2, then per tree
 end + MAXHCB_SWO, let the crown base rise by `HCBG = max(0, HCB2−HCB1)`, and cap the new crown base.
 """
 function organon_cr_swo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float32},
-        spgrp::Vector{Int32}, deadexp::Vector{Float32}; si_1::Float32, si_2::Float32, cyclg::Int=0)
+        spgrp::Vector{Int32}, deadexp::Vector{Float32}; si_1::Float32, si_2::Float32, cyclg::Int=0,
+        survivors::Union{Nothing,Vector{Float32}}=nothing)
     n = buf.ntrees
     ib = 5
     # grown state (TDATAR at CROWGRO time)
@@ -121,8 +122,8 @@ function organon_cr_swo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{
     # ORGANON mortality (C6) has already reduced TDATAR(4) to survivors before the end-of-growth
     # stats and CROWGRO run: TDATAR(4) = EXPAN·(1−PM) = EXPAN − DEADEXP (mortality.f:233-234).
     surv = Vector{Float32}(undef, n)
-    @inbounds for i in 1:n
-        surv[i] = buf.expan1[i] - deadexp[i]
+    @inbounds for i in 1:n                         # TDATAR(I,4) as MORTAL_RUN left it (EXPAN·(1−PM), <1E-5 ⇒ 0, mortality.f:313-319)
+        surv[i] = survivors === nothing ? buf.expan1[i] - deadexp[i] : survivors[i]
     end
     # start-of-growth stats (old DBH, old HT) — computed at SOG, BEFORE mortality ⇒ original EXPAN
     sba1, _, _, ccfl1, ccfll1, _, _ = oc_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)

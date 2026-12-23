@@ -8,7 +8,7 @@ FVSjl the same way."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 CASES = {'opccdf': ('FVSop_up', 'op.db'), 'opccrw': ('FVSop_up', 'op.db'), 'occcdf': ('FVSoc_up', 'oc.db'),
-         'occcpp': ('FVSoc_up', 'oc.db')}
+         'occcpp': ('FVSoc_up', 'oc.db'), 'opccmix': ('FVSop_up', 'op.db'), 'occcmix': ('FVSoc_up', 'oc.db')}
 TABLES = [('FVS_TreeList', 'Year,TreeId,TreeIndex'), ('FVS_StrClass', 'Year')]
 
 def field(v):

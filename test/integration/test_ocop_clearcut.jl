@@ -12,6 +12,11 @@
 #   opccrw  the same with PLANT RW (no big-6 after the cut: only the stale-IORG crown)
 #   occcdf  OC FIA stand 24061836010900, THINDBH 2002 + PLANT DF 2002/2007
 #   occcpp  OC FIA stand 645182389126144, THINDBH 2018 + PLANT PP 2018/2023
+#   opccmix opccdf as a dense DF/WH plantation (700+700, 12 cycles): COMCUP's DENSE drops BA below OLDBA at ICYC 7 ⇒ a thin
+#           is booked with BART(1) = OLDBA − ATBA = 0 (grincr.f:320); the RA sprouts' HTGRO2 runs after MORTAL_RUN on the
+#           survivor expansion zeroed below 1E-5 (grow.f:170-180, mortality.f:317-319) ⇒ HG 0 on the last cycle.
+#   occcmix occcpp as a dense DF/PP plantation + `PLANT 2023 WF` (no WF in OC: SPDECD FVS04, nothing planted) and the same
+#           post-mortality MA HTGRO2.
 # Goldens (test/fixtures/ocop_clearcut/make_goldens.py, FVSop_up/FVSoc_up 2026-12-23): <case>.sum.save + SHA-256 over
 # FVS_TreeList / FVS_StrClass (every column but CaseID, full Float64 bits).
 
@@ -19,7 +24,8 @@ using Test, FVSjl, SQLite, SHA
 
 const _OCC_DIR = joinpath(@__DIR__, "..", "fixtures", "ocop_clearcut")
 const _OCC_CASES = [("opccdf", "op.db", FVSjl.Olympic()), ("opccrw", "op.db", FVSjl.Olympic()),
-                    ("occcdf", "oc.db", FVSjl.OregonCoast()), ("occcpp", "oc.db", FVSjl.OregonCoast())]
+                    ("occcdf", "oc.db", FVSjl.OregonCoast()), ("occcpp", "oc.db", FVSjl.OregonCoast()),
+                    ("opccmix", "op.db", FVSjl.Olympic()), ("occcmix", "oc.db", FVSjl.OregonCoast())]
 const _OCC_TABLES = ["FVS_TreeList" => "Year,TreeId,TreeIndex", "FVS_StrClass" => "Year"]
 _occ_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _occ_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
