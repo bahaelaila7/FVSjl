@@ -69,6 +69,8 @@ function bc_stcon(ip::Integer, aspect::Real, slope::Real)
     return b.CON + (b.SLP + b.CASP*fcos(asp) + b.SASP*fsin(asp))*slp
 end
 
+const _BC_STHG_OVF = log(Float64(floatmax(Float32)) / Float64(3.28084f0))   # LOG(DBLE(HUGE(1.0))/DBLE(MtoFT))
+
 """
     bc_v3_sthg(sp, ip, h1_ft, bal, rdj, rhcon, aspect, slope) -> small-tree HTG (ft)
 
@@ -85,5 +87,8 @@ function bc_v3_sthg(sp::Integer, ip::Integer, h1_ft::Real, bal::Real, rdj::Real,
     # regent.f:1396-1401: ALOG/EXP = logf/expf; STG%BAL(ISPC)*BAL*FT2pACRtoM2pHA*0.01 left to right
     pre = con + Float32(rhcon) + b.LNHT*flog(htm) + b.HT*htm +
           ((b.BAL*Float32(bal)) * BC_FT2pACRtoM2pHA) * 0.01f0 + b.CCF*Float32(rdj)
+    # Live-crash guard (livecrash_bc_htgf_sproutage.patch: regent.f:1401 IF (DBLE(HTGRL) .GT. LOG(DBLE(HUGE(1.0))/
+    # DBLE(MtoFT))) HTGRL = 0.0): where EXP(HTGRL)·MtoFT overflows (FMKILL-fallback sprouts, RDJ ≈ -8e4) the growth is 0.
+    Float64(pre) > _BC_STHG_OVF && return 0f0
     return fexp(max(-88f0, pre)) * 3.28084f0                # MtoFT
 end

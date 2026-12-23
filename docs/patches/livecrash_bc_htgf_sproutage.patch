@@ -1,0 +1,66 @@
+diff --git a/canada/bc/htgf.f b/canada/bc/htgf.f
+--- a/canada/bc/htgf.f
++++ b/canada/bc/htgf.f
+@@ -2089,7 +2089,7 @@ C     OTHERWISE THEY WOULD BE REPEATED SEVERAL TIMES
+ 
+       INTEGER ISPC
+       REAL    HT,DBH,DG
+-      REAL    HTGM,HTM,D,DGM
++      REAL    HTGM,HTM,D,DGM,V3A,V3B,V3E
+ 
+       V3HTG = 0.0
+       IF (.NOT. LTH%FIT(ISPC)) RETURN
+@@ -2098,18 +2098,28 @@ C     OTHERWISE THEY WOULD BE REPEATED SEVERAL TIMES
+       D   = DBH * INtoCM
+       DGM = DG  * INtoCM
+ 
++C  GUARD: FOR AN IMPLAUSIBLY TALL TREE (E.G. A FIRE SPROUT AGED FROM
++C  PBURNYR=-1 IN FMKILL) EXP(COEF*HTM*HTM) OR THE PRODUCT UNDERFLOWS.
++C  THE FACTORS ARE THE STOCK ONES; A PRODUCT BELOW THE SMALLEST NORMAL
++C  REAL (OR AN EXP ARGUMENT BELOW -87.33654) GIVES ZERO GROWTH.
+       SELECT CASE (ISPC)
+         CASE (7,8,11,12,13,15)  ! NEW v3 MODEL
+-          HTGM = (LTH%CN(ISPC) + LTH%CNSI(ISPC) +
++          V3B = (LTH%CN(ISPC) + LTH%CNSI(ISPC) +
+      >      (LTH%DG(ISPC) * DGM + LTH%DG2(ISPC) * DGM * DGM)) *
+-     >      (HTM ** (LTH%DBH1(ISPC) + LTH%DBH2(ISPC) * D)) *
+-     >      EXP(LTH%HT2(ISPC) * HTM * HTM)
++     >      (HTM ** (LTH%DBH1(ISPC) + LTH%DBH2(ISPC) * D))
++          V3A = LTH%HT2(ISPC) * HTM * HTM
+         CASE DEFAULT          ! OLD V3 MODEL
+-          HTGM = (LTH%A1(ISPC) + LTH%SI(ISPC)) *
++          V3B = (LTH%A1(ISPC) + LTH%SI(ISPC)) *
+      >      HTM ** (LTH%B1(ISPC) +
+-     >      (LTH%B2(ISPC) * D) + (LTH%B3(ISPC) * DGM)) *
+-     >      EXP(LTH%C(ISPC) * HTM * HTM)
++     >      (LTH%B2(ISPC) * D) + (LTH%B3(ISPC) * DGM))
++          V3A = LTH%C(ISPC) * HTM * HTM
+         END SELECT
++        HTGM = 0.0
++        IF (V3A .GE. -87.33654) THEN
++          V3E = EXP(V3A)
++          IF (ABS(DBLE(V3B) * DBLE(V3E)) .GE. 1.1754943508222875D-38)
++     >      HTGM = V3B * V3E
++        ENDIF
+         V3HTG = HTGM * MtoFT * LTH%MLT(ISPC)
+ 
+       RETURN
+diff --git a/canada/bc/regent.f b/canada/bc/regent.f
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -1398,7 +1398,15 @@ C           FOR "HISTORICAL PURPOSES" ONLY.
+      >            (STG%HT(ISPC)   * MAX(2.0,H1 * FTtoM)) +
+      >            (STG%BAL(ISPC)  * BAL * FT2pACRtoM2pHA * 0.01) +
+      >            (STG%CCF(ISPC)  * RDJ)
++C  GUARD: FOR AN IMPLAUSIBLY TALL/DENSE RECORD (E.G. A FIRE SPROUT AGED
++C  FROM PBURNYR=-1 IN FMKILL) EXP(HTGRL)*MtoFT OVERFLOWS. WHERE IT
++C  WOULD, THE GROWTH IS 0 (SAME CHOICE AS THE HTGF V3HTG GUARD).
++                IF (DBLE(HTGRL) .GT.
++     >            LOG(DBLE(HUGE(1.0)) / DBLE(MtoFT))) THEN
++                  HTGRL = 0.0
++                ELSE
+                 HTGRL = EXP(MAX(-88.0,HTGRL)) * MtoFT
++                ENDIF
+                 IF(DEBUG)WRITE(JOSTND,*)'REGENT: POST-HTGRL'
+               ENDIF
+             ENDIF

@@ -716,7 +716,7 @@ Private oracles: /workspace/.fvsup/tmp/fm140/FVSie_fm140 and FVSbc_fm140. They a
 relinks FVS{v}_up's objects (the untouched relink reproduces the strict sha256) and recompiles fmburn.o and fmpofl.o with the
 stock strict flags. The sha256 values are:
 - FVSie_fm140: 88dd69144be11b5915db4d1c4f6f92ab971511b6f6131ecbe0701325ee971764
-- FVSbc_fm140: 955e644d0645e3243f529d9b92d6f84c9be734cd9f5788f1a01a3782ab9149c4
+- FVSbc_fm140: 955e644d0645e3243f529d9b92d6f84c9be734cd9f5788f1a01a3782ab9149c4 (scorch guard only; rebuilt 2026-12-23 with the htgf/regent guards of the section below ⇒ 64f3f7714f91024ded4044c5034a922c4745e6667eba85a635aec9f0cc34b628)
 
 Zero regression: at 139, 141 and 139.5 °F (SIMFIRE and POTFTEMP) and at 59.9, 60.1 and 60.6 °C (BC POTFTEMP), and at
 59.9 °C (BC SIMFIRE), every output table and the .sum match the stock oracle.
@@ -728,7 +728,7 @@ test/integration/test_fm140.jl, with goldens from test/fixtures/fm140/make_golde
 
 Upstream draft: /workspace/.postswap/resume/upstream_fmburn_scorch140.md.
 
-## fire/base/fmkill.f:60-64 FMKILL sprout age falls back to PBURNYR = −1 ⇒ ~2000-year-old sprouts; BC then traps in htgf (OPEN — not patched, 2026-12-23)
+## fire/base/fmkill.f:60-64 FMKILL sprout age falls back to PBURNYR = −1 ⇒ ~2000-year-old sprouts; BC then traps in htgf (OPEN — FMKILL left stock; the BC traps it causes are guarded, see next section, 2026-12-23)
 
 `IF ((IY(ICYC+1) - BURNYR) .LE. IFINT) THEN ISHAG = IY(ICYC+1)-BURNYR ELSE ISHAG = IY(ICYC+1)-PBURNYR`.
 
@@ -742,14 +742,61 @@ MEASURED:
 - FVSie_up 3356357010690, SIMFIRE 2 at 141 °F: the 2022 fire-killed MM sprouts are 1184-1482 ft tall.
 - FVSie_up, `SNAGPBN , , , , 1000` + SIMFIRE 2 at 70 °F: the run completes with the same fallback.
 - FVSbc_up YSM029-265, the same two keywords: SIGFPE at canada/bc/htgf.f:2106, called from htgf.f:1635 and grincr.f:447 (the
-  V3 height-growth EXP/power on the ~380 m sprouts). It also traps at SIMFIRE 60.6 °C (141 °F), on both stock and FVSbc_fm140.
+  V3HTG EXP/product underflows on 317-356 m aspen sprouts). It also traps at SIMFIRE 60.6 °C (141 °F).
 - Adding a same-cycle `PILEBURN 2 1 1 1 1 0` (which sets PBURNYR) makes the BC run complete. That confirms the root cause.
 
 The comment at fmkill.f:54-58 states the intent: "If there was a simulated fire this cycle, use its year …". A fire whose scorch
 stays under PBSCOR is still a simulated fire this cycle, so the fallback is a bug.
 
-FVSjl now ports the STOCK rule (fmburn.jl `_ishag`), so it matches FVSie_up (test_fm140 cases ie_s141, ie_pbs, ie_pbspile,
-ie_fadj). On BC jl runs to completion where stock traps, and there is no reference for that case.
+FVSjl ports the STOCK rule (fmburn.jl `_ishag`), so it matches FVSie_up (test_fm140 cases ie_s141, ie_pbs, ie_pbspile,
+ie_fadj), and on BC it matches the guarded FVSbc_fm140 (bc_pbs, bc_s606).
 
-Not patched, because any FMKILL fix (e.g. ISHAG = IFINT when neither BURNYR nor PBURNYR is this cycle) also changes the
-non-trapping US outputs. Whether to patch FMKILL (with jl following) or to guard only the BC htgf trap is a decision for the coordinator.
+DECISION (coordinator, user rule "upstream + only the patches needed to stop a crash"): FMKILL is NOT patched, because any fix
+(e.g. ISHAG = IFINT when neither BURNYR nor PBURNYR is this cycle) also changes non-trapping US outputs. Only the BC traps
+it leads to are guarded (next section). The FMKILL fallback stays OPEN upstream.
+
+## canada/bc/htgf.f:2101-2109 V3HTG underflow + canada/bc/regent.f:1401 small-tree HTGRL overflow on FMKILL-fallback sprouts — SIGFPE (FIXED: private oracle, 2026-12-23)
+
+Root cause: the FMKILL PBURNYR = −1 sprout-age fallback (previous section, left stock). BC fire-killed aspen then re-sprout
+about 2000 years old, i.e. about 900-1170 ft tall. Two strict-build traps follow, in this order:
+
+| site | expression | what traps | measured operands (YSM029-265, `SNAGPBN , , , , 1000` + `SIMFIRE 2`) |
+|---|---|---|---|
+| htgf.f:2101-2109 V3HTG (both the NEW and the OLD V3 branch) | `(…)·HTM**(…)·EXP(COEF·HTM·HTM)` | EXP or product underflow | 9 AT records of 1040-1167 ft: 8 with an EXP argument from −88.07 to −107.6, 1 with argument −85.35 (EXP normal) but a product of 6.8e-39 |
+| regent.f:1401 (V3 non-SBS small-tree HTGRL) | `EXP(MAX(-88.0,HTGRL)) * MtoFT` | EXP overflow | 18 AT records of 922-1149 ft, HTGRL ≈ 1516.7 (RDJ = −82948.85) |
+
+Guarding htgf alone moves the trap to regent.f:1401. With both guards the run completes.
+
+PATCH (docs/patches/livecrash_bc_htgf_sproutage.patch; private oracle /workspace/.fvsup/tmp/fm140/FVSbc_fm140, sha256 64f3f771…,
+`build.sh bc` = FVSbc_up objects + fmburn/fmpofl/htgf/regent recompiled with the stock strict flags):
+- V3HTG computes the stock factors (same operation order) and returns 0 growth when the EXP argument is below −87.33654 (the
+  smallest REAL whose EXP is normal) or when |product| < FLT_MIN. Otherwise HTGM is the stock product.
+- regent.f returns 0 growth when DBLE(HTGRL) > LOG(HUGE/MtoFT), i.e. exactly where EXP(HTGRL)·MtoFT overflows. Otherwise the
+  stock line runs.
+
+Why 0 growth: it is what non-trapping IEEE gives on the underflow side (a subnormal), and it keeps the overflow side finite. Both
+guards fire only where stock traps.
+
+ZERO REGRESSION: FVSbc_fm140 is sha-identical to FVSbc_up, on the .sum (minus the −999 wall-clock header) and on every output
+table, for all 90 tiered BC keyfiles (test/fixtures/tiered/bc, 10 stands × 9 regimes) and for every non-trapping test_fm140 BC case.
+
+FVSjl ports both guards (britishcolumbia/height_growth_coefficients.jl `bc_v3_htg`, regent_coefficients.jl `bc_v3_sthg`). In jl
+the htgf guard is visible only in the TreeList HtG column (0 vs a subnormal), so the strict case bc_pbs writes a TreeList.
+
+## canada/bc/log.f:283-299 LOG writes VLOG(50)/TDL(50) past their bounds when NL > 50 — silent COMMON /VOLMET/ corruption (OPEN — no crash, not patched; jl emulates, 2026-12-23)
+
+VLOG/TDL are dummies on min.f's `COMMON /VOLMET/ GROS,VLOG(50),TDL(50),HLL,DBT,TVOL,BAR,HMERC`. NL = number of 3 m logs, so a
+merchantable height over ~150 m (only the sprouts in the previous section get that tall) writes past the arrays:
+- TDL(51..55) overwrite HLL, DBT, **TVOL**, BAR and HMERC.
+- TDL(56..61) fall in the link padding.
+- TDL(62..) overwrite root disease's `/PRPDATD/ CDF(1001)` (FVSbc_up symbol layout: volmet_ 0x1a8 bytes, then prpdatd_ at +0x1c0).
+
+The strict build is −O0, so every access goes to memory and the corruption is deterministic: at I = 53, TVOL is replaced by
+TDL(53), and the next log's D1 reads it back.
+
+MEASURED (FVSbc_fm140, bc_pbs): six 2048 aspen at NL = 81-89 report TCuM 26.8-32.4 m³, against 13-18.5 m³ from the in-bounds
+integration.
+
+Not patched: it does not trap, and the "crash-only" rule applies. FVSjl emulates the in-COMMON part (volume.jl
+`_bc_log_loop_overrun`, only when NL > 50) and is bit-exact on every TreeList row. NOT emulated: the CDF writes, which persist and
+would only matter if root disease were active in a stand with trees over 150 m.

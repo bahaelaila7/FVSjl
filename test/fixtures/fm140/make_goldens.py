@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Goldens for test/integration/test_fm140.jl — the scorch-height singularity 63/(140-T) (fmburn.f / fmpofl.f) and the
 FMKILL sprout age (fmkill.f:60-64), live from the strict oracles (FVS{ie,bc}_up) or, at T = 140 F where stock traps, from the
-private guarded oracles FVS{ie,bc}_fm140 (docs/patches/livecrash_fmburn_scorch140.patch; build.sh beside them).
+private guarded oracles FVS{ie,bc}_fm140 (docs/patches/livecrash_fmburn_scorch140.patch; FVSbc_fm140 also carries
+docs/patches/livecrash_bc_htgf_sproutage.patch, the V3HTG-underflow / small-tree-HTGRL-overflow guards that the FMKILL
+PBURNYR = -1 sprouts trip on BC; build.sh beside them).
 
 Every oracle runs with `ulimit -c 0`. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256
 (sha256 over every output table but FVS_Cases, CaseID dropped, rows by rowid; floats as big-endian IEEE-754 doubles).
@@ -20,8 +22,9 @@ def sim(t):   return kw('SIMFIRE', 2, '', '', t)          # cycle 2, default win
 def pot(t):   return kw('POTFTEMP', t, t)                 # severe + moderate potential-fire temperature
 PBS = kw('SNAGPBN', '', '', '', '', 1000)                 # PBSCOR 1000 ft: the fire's SCH never exceeds it
 PILE = kw('PILEBURN', 2, 1, 1, 1, 1, 0)                   # same-cycle pile burn (TRMORT 0) => PBURNYR = cycle year
+W60 = kw('POTFWIND', 60, 60)                              # severe potential fire goes ACTIVE (crowns) in 2022 => fmpofl.f:190
 
-# case -> (variant, FMIN cards, oracle 'up'|'fix', tables NOT hashed)
+# case -> (variant, FMIN cards, oracle 'up'|'fix', tables NOT hashed[, write a TreeList])
 CASES = {
     # 140 F singularity. SIMFIRE truncates (ATEMP = INT(PRMS(3))); stock traps at exactly 140.
     'ie_s139': ('ie', sim(139), 'up', ()),
@@ -39,18 +42,27 @@ CASES = {
     # FMKILL sprout age (ISHAG): a fire with SCH <= PBSCOR leaves BURNYR => IY(ICYC+1) - PBURNYR
     'ie_pbs': ('ie', PBS + kw('SIMFIRE', 2), 'up', ()),
     'ie_pbspile': ('ie', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),
-    'bc_pbspile': ('bc', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),   # (without the pile burn FVSbc_up traps in htgf.f)
+    'bc_pbspile': ('bc', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),   # (without the pile burn FVSbc_up traps: bc_pbs)
+    # BC downstream of the fallback: ~1000 ft AT sprouts. Stock SIGFPE canada/bc/htgf.f:2106 (V3HTG underflow), then (htgf
+    # guarded) regent.f:1401 (HTGRL overflow); the 2048 volumes run canada/bc/log.f past VLOG/TDL(50) (NL 81-89, COMMON
+    # /VOLMET/ overrun, not patched). The TreeList pins the HtG = 0 of the V3HTG guard and the per-tree overrun volumes.
+    'bc_pbs': ('bc', PBS + kw('SIMFIRE', 2), 'fix', (), True),
+    'bc_s606': ('bc', sim(60.6), 'fix', ()),              # 141.08 F => ATEMP 141 => SCH < 0: same fallback, same traps
+    # the crown-fire scorch site (fmpofl.f:190 / metric :233) needs CRBURN > 0
+    'ie_p139w60': ('ie', W60 + pot(139), 'up', ()),
+    'ie_p140w60': ('ie', W60 + pot(140), 'fix', ()),      # stock: SIGFPE fire/vbase/fmpofl.f:163 (then :190)
     # the all-user FLAMEADJ branch (fmburn.f:414): user SCH 5 ft vs PBSCOR 10. FVS_Summary: open 1-ULP 2022 QMD after a
     # FLAMEADJ fire (pre-existing, unrelated); the .sum rows still pin the sprout age.
     'ie_fadj': ('ie', kw('SNAGPBN', '', '', '', '', 10) + kw('SIMFIRE', 2) + kw('FLAMEADJ', 2, 1.0, 4.0, 0, 5.0), 'up',
                 ('FVS_Summary',)),
 }
 
-def key_text(v, cards):
+def key_text(v, cards, tl=False):
     return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
             "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + kw('NUMCYCLE', '3.0') +
-            'FMIN\n' + cards + 'END\nDATABASE\nSUMMARY\nBURNREDB\nMORTREDB\nPOTFIRDB\nEND\nECHOSUM\nPROCESS\nSTOP\n')
+            'FMIN\n' + cards + 'END\nDATABASE\nSUMMARY\nBURNREDB\nMORTREDB\nPOTFIRDB\n' + ('TREELIDB\n' if tl else '') +
+            'END\nECHOSUM\n' + (kw('TREELIST', '0.0') if tl else '') + 'PROCESS\nSTOP\n')
 
 def field(v):
     if v is None: return 'N'
@@ -70,8 +82,8 @@ def table_hashes(path, skip):
 
 if __name__ == '__main__':
     lines = []
-    for case, (v, cards, ora, skip) in sorted(CASES.items()):
-        txt = key_text(v, cards)
+    for case, (v, cards, ora, skip, *tl) in sorted(CASES.items()):
+        txt = key_text(v, cards, bool(tl and tl[0]))
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         exe = os.path.join(FIX, f'FVS{v}_fm140') if ora == 'fix' else os.path.join(ORA, f'FVS{v}_up')
         with tempfile.TemporaryDirectory() as td:
