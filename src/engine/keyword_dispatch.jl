@@ -1583,6 +1583,19 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
         return
     end
+    if kind === :fixdg || kind === :fixhtg
+        # initre.f options 110/111 (:11000-11160): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card
+        # dropped); blank multiplier ⇒ 1.0, blank lower DBH ⇒ 0, blank upper ⇒ 999; OPNEW(IDT, 98/99, 4, ARRAY(2..5)).
+        # The consumer-side limits (grincr.f:470-472 / :509) are applied when the activity fires (`_fix_prm`), so a
+        # PARMS-supplied PRMS goes through the same path.
+        isp = _spdecd_field(s, rec, 2)
+        isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 1f0, pr[4] ? Float32(v[4]) : 0f0,
+                               pr[5] ? Float32(v[5]) : 999f0))
+        return
+    end
     if kind === :crn
         # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
         # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
@@ -1865,20 +1878,24 @@ in [d1, d2). The tripled upper/lower records (stash dgU/dgL, htgU/htgL) get the 
 (FVS scales DG(ITFN)/DG(ITFN+1)). Runs after all growth, before mortality (MORTS reads the
 scaled DG). Multiple scalers firing the same cycle compound, in keyword order.
 """
-# One-shot FIXDG/FIXHTG activity `m` fires this cycle: a fixed-year scaler matches exactly one cycle's
-# [start,end) range (IY schedule, TIMEINT/CYCLEAT-aware); a date before the first cycle fires in cycle 0
-# (Fortran OPFIND past-date behaviour).
-@inline function _fix_fires(s::StandState, m, kind::Symbol)
-    m.kind === kind || return false
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
-    return cyc_start <= m.year < cyc_end || (m.year < cyc_start && s.control.cycle == 0)
+# One-shot FIXDG/FIXHTG activity `m` fires this cycle: grincr.f:463/502 OPFIND (opcycl.f/opexpn.f bucketing — a cycle-
+# number date is that cycle, a date before IY(2) is cycle 1, a date ≤ 0 every cycle; `act_due`).
+@inline _fix_fires(s::StandState, m, kind::Symbol) = m.kind === kind && act_due(s, m.year)
+
+# The PRM(1..4) a firing FIXDG/FIXHTG reads after its consumer-side limits: FIXDG (grincr.f:470-472) multiplier < 0 ⇒ 0,
+# lower DBH < 0 ⇒ 0, upper ≤ 0 ⇒ 999; FIXHTG (grincr.f:509) only the multiplier < 0 ⇒ 0.
+@inline function _fix_prm(m)
+    v = max(m.value, 0f0)
+    m.kind === :fixhtg && return (v, m.d1, m.d2)
+    return (v, max(m.d1, 0f0), m.d2 <= 0f0 ? 999f0 : m.d2)
 end
 
-# grincr.f:451-525 record test for a firing FIXDG/FIXHTG activity: species (0 = all, <0 = group) and
+# grincr.f:451-525 record test for a firing FIXDG/FIXHTG activity: species (IFIX(PRM(1)): 0 = all, <0 = group) and
 # PRM(3) <= DBH(I) < PRM(4), always on the PARENT record I (tripled copies ITFN/ITFN+1 follow their parent).
-@inline _fix_matches(s::StandState, m, i::Int) =
-    sp_field_matches(s.control, m.species, s.trees.species[i]) && (m.d1 <= s.trees.dbh[i] < m.d2)
+@inline function _fix_matches(s::StandState, m, i::Int)
+    _, d1, d2 = _fix_prm(m)
+    return sp_field_matches(s.control, m.species, s.trees.species[i]) && (d1 <= s.trees.dbh[i] < d2)
+end
 
 """
     fixhtg_scale(s, i, g) -> Float32
@@ -1889,10 +1906,19 @@ copies whose HTG is (re)formed after the scaler pass (htgf.f TEMHTG + SIZCAP cap
 """
 function fixhtg_scale(s::StandState, i::Int, g::Float32)
     isempty(s.control.multipliers) && return g
-    @inbounds for m in s.control.multipliers
-        _fix_fires(s, m, :fixhtg) && _fix_matches(s, m, i) && (g *= m.value)
+    any(m -> _fix_fires(s, m, :fixhtg), s.control.multipliers) || return g
+    @inbounds for m in _fix_order(s, :fixhtg)
+        _fix_matches(s, m, i) && (g *= _fix_prm(m)[1])
     end
     return g
+end
+
+# The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
+function _fix_order(s::StandState, kind::Symbol)
+    ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
+    length(ms) > 1 && sort!(ms; by = m -> act_year(s, Int(m.year) <= 0 ? Int(current_cycle_year(s)) : Int(m.year)),
+                            alg = Base.Sort.DEFAULT_STABLE)
+    return ms
 end
 
 function apply_fix_scalers!(s::StandState, stash, kind::Symbol, fint::Float32)
@@ -1900,16 +1926,17 @@ function apply_fix_scalers!(s::StandState, stash, kind::Symbol, fint::Float32)
     t = s.trees
     nlive = stash === nothing ? t.n : stash.nlive
     isdg = kind === :fixdg
-    @inbounds for m in s.control.multipliers
-        _fix_fires(s, m, kind) || continue
+    any(m -> _fix_fires(s, m, kind), s.control.multipliers) || return s
+    @inbounds for m in _fix_order(s, kind)
+        f = _fix_prm(m)[1]
         for i in 1:nlive
             _fix_matches(s, m, i) || continue
             if isdg
-                t.diam_growth[i] *= m.value
-                stash !== nothing && (stash.dgU[i] *= m.value; stash.dgL[i] *= m.value)
+                t.diam_growth[i] *= f
+                stash !== nothing && (stash.dgU[i] *= f; stash.dgL[i] *= f)
             else
-                t.ht_growth[i] *= m.value
-                stash !== nothing && (stash.htgU[i] *= m.value; stash.htgL[i] *= m.value)
+                t.ht_growth[i] *= f
+                stash !== nothing && (stash.htgU[i] *= f; stash.htgL[i] *= f)
             end
         end
     end
@@ -1963,6 +1990,15 @@ species, <0 = every member of SPGROUP group −isp. The one place the ISPCC<0 gr
     return g <= length(c.sp_groups) && (Int32(sp) in c.sp_groups[g])
 end
 
+# OPFIND for one activity store: the ScheduledActivity entries due this cycle (`act_due`: opcycl.f/opexpn.f bucketing),
+# in OPSORT order — date (a cycle-number date as that cycle's start year), then input order.
+function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
+    due = ScheduledActivity[a for a in acts if act_due(s, a.year)]
+    length(due) > 1 && sort!(due; by = a -> act_year(s, Int(a.year) <= 0 ? Int(current_cycle_year(s)) : Int(a.year)),
+                             alg = Base.Sort.DEFAULT_STABLE)
+    return due
+end
+
 # TREESZCP (base/keywds.f:51 / SIZCAP): a per-species maximum tree size. Field 1 =
 # species (0 = all), 2 = cap DBH (SIZCAP[1]), 3 = annual mortality rate applied to
 # trees that reach the cap (SIZCAP[2]), 4 = no-mortality flag IDMFLG (SIZCAP[3]),
@@ -1986,40 +2022,56 @@ function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# HTGSTOP (act 110) / TOPKILL (act 111) top-damage events (htgstp.f). Keyword fields:
-# date, species (0/neg = all/group), HT1, HT2, PRB (damage prob), AVEPRB, STDPBR (BACHLO
-# mean/sd of the kill proportion). Stored as a ScheduledActivity (icflag = act code).
+# HTGSTOP (act 110) / TOPKILL (act 111) top-damage events (htgstp.f). initre.f options 37/38 (:4070-4110): IDT=1 unless
+# field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped); OPNEW(IDT, IACT, 6, ARRAY(2..7)) — species, HT1,
+# HT2, PRB, AVEPRB, STDPBR — a blank field reads 0 (keyrdr.f ARRAY(I)=0.0), except HTGSTOP's AVEPRB (blank ⇒ 1.0).
 function kw_htgstp!(s::StandState, rec::KeywordRecord, act::Integer)
     v = rec.values; pr = rec.present
-    f(i, dflt) = (pr[i] ? Float32(v[i]) : dflt)
-    p = (f(2, 0f0), f(3, 0f0), f(4, 9999f0), f(5, 1f0), f(6, 0f0), f(7, 0f0))
-    push!(s.control.htgstp_events, ScheduledActivity(Int32(nint(v[1])), Int32(act), p))
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
+    ave = (act == 110 && !(length(pr) >= 6 && pr[6])) ? 1f0 : f(6)
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.htgstp_events, ScheduledActivity(idt, Int32(act), (Float32(isp), f(3), f(4), f(5), ave, f(7))))
     return
 end
 
-# FIXMORT (activity 97, morts.f:781): a one-shot forced-mortality override. Fields: date,
-# species (0 = all), rate, DBH window d1/d2, option PRM(5) (0=replace,1=add,2=max,3=mult →
-# IP 1/2/3/4), point/size flag PRM(6). Normal (non-concentration) path only — PRM(6)≥10 is
-# deferred. The rate is clamped here exactly as Fortran (≤1 when PRM(5) absent; [0,1] when
-# PRM(5)<3) so the apply step is a clean per-tree formula.
+# FIXMORT (activity 97, morts.f:781): a one-shot forced-mortality override. initre.f option 88 (:9000-9060): IDT=1 unless
+# field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped); blank rate ⇒ 0, blank lower DBH ⇒ 0, blank upper ⇒
+# 999; the rate is clamped to [0,1] when the option (field 6) is < 3; OPNEW(IDT, 97, 6, ARRAY(2..7)) — NP = 6 (`aux`).
+# morts.f:788-808 applies the consumer-side limits at firing (`_fixmort_prm`), the same for a PARMS-supplied PRMS.
 function kw_fixmort!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    isp = Float32(nint(v[2]))
-    rate = Float32(v[3])
-    d1 = (pr[4] ? Float32(v[4]) : 0f0); d1 < 0f0 && (d1 = 0f0)
-    d2 = (pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) : 999f0
-    ip = 1
-    if pr[6]                      # PRM(5) given (NP>4)
-        p5 = Float32(v[6])
-        p5 < 3f0 && (rate = clamp(rate, 0f0, 1f0))
-        ip = p5 == 1f0 ? 2 : p5 == 2f0 ? 3 : p5 == 3f0 ? 4 : 1
-    else
-        rate > 1f0 && (rate = 1f0)
-    end
-    pflag = pr[7] ? Float32(v[7]) : 0f0
-    push!(s.control.fixmort_events,
-          ScheduledActivity(Int32(nint(v[1])), Int32(97), (isp, rate, d1, d2, Float32(ip), pflag)))
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
+    rate = f(3); opt = f(6)
+    d2 = (length(pr) >= 5 && pr[5]) ? Float32(v[5]) : 999f0
+    rate > 1f0 && opt < 3f0 && (rate = 1f0)
+    rate < 0f0 && opt < 3f0 && (rate = 0f0)
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.fixmort_events, ScheduledActivity(idt, Int32(97), (Float32(isp), rate, f(4), d2, opt, f(7)), 6f0))
     return
+end
+
+# morts.f:788-808 (every variant's FIXMORT block): from the activity's raw PRM(1..6) and its parameter count NP — NP ≤ 4 ⇒
+# rate > 1 ⇒ 1; lower DBH < 0 ⇒ 0; upper ≤ 0 ⇒ 999; NP > 4 ⇒ option PRM(5) < 3 clamps the rate to [0,1] and selects IP
+# (1 replace, 2 add, 3 max, 4 multiply). Returns (isp, rate, d1, d2, ip, pflag).
+function _fixmort_prm(ev::ScheduledActivity)
+    p = ev.params; np = ev.aux
+    rate = p[2]
+    np <= 4f0 && rate > 1f0 && (rate = 1f0)
+    d1 = p[3] < 0f0 ? 0f0 : p[3]
+    d2 = p[4] <= 0f0 ? 999f0 : p[4]
+    ip = 1
+    if np > 4f0
+        if p[5] < 3f0
+            rate > 1f0 && (rate = 1f0)
+            rate < 0f0 && (rate = 0f0)
+        end
+        ip = p[5] == 1f0 ? 2 : p[5] == 2f0 ? 3 : p[5] == 3f0 ? 4 : 1
+    end
+    return (unsafe_trunc(Int, p[1]), rate, d1, d2, ip, p[6])
 end
 
 # VOLUME (volkey.f:9915) — override the CUBIC merch standards for a species (0=all, <0=group).
@@ -2250,16 +2302,10 @@ in the chosen order (size-ranked / point-by-point / size-within-point) until XMO
 """
 function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, fint::Float32)
     isempty(s.control.fixmort_events) && return
-    # cycle window [start,end) from the IY schedule (TIMEINT/CYCLEAT-aware; uniform = +period)
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
     t = s.trees
     iptinv = max(1, Int(s.plot.points_inv))
-    for ev in s.control.fixmort_events
-        (cyc_start <= ev.year < cyc_end || (ev.year < cyc_start && s.control.cycle == 0)) || continue
-        isp = round(Int, ev.params[1]); rate = ev.params[2]
-        d1 = ev.params[3]; d2 = ev.params[4]; ip = round(Int, ev.params[5])
-        pflag = ev.params[6]
+    for ev in _cycle_acts(s, s.control.fixmort_events)      # OPFIND(1,MYACTS(2)) order: (date, input order)
+        isp, rate, d1, d2, ip, pflag = _fixmort_prm(ev)
         kbig   = (pflag == 10f0 || pflag == 11f0) ? 1 : (pflag == 20f0 || pflag == 21f0) ? 2 : 0
         kpoint = (pflag == 1f0 || pflag == 11f0 || pflag == 21f0) ? 1 : 0
         inwin(i) = (d1 <= t.dbh[i] < d2) && sp_field_matches(s.control, isp, t.species[i])
@@ -2363,15 +2409,11 @@ stream matches FVS when the event is stochastic.
 """
 function htgstp!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.htgstp_events) && return s
-    # cycle window [start,end) from the IY schedule (TIMEINT/CYCLEAT-aware; uniform = +period)
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
     t = s.trees; bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
-    for ev in s.control.htgstp_events
-        (cyc_start <= ev.year < cyc_end || (ev.year < cyc_start && s.control.cycle == 0)) || continue
-        isp = round(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
+    for ev in _cycle_acts(s, s.control.htgstp_events)       # OPFIND(2,MYACT) order: (date, input order)
+        isp = unsafe_trunc(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
         prb = ev.params[4]; aveprb = ev.params[5]; stdpbr = ev.params[6]
         act = ev.icflag
         sp1 = isp <= 0 ? 1 : isp; sp2 = isp <= 0 ? MAXSP : isp
