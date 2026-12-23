@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Goldens for test/integration/test_fm140.jl — the scorch-height singularity 63/(140-T) (fmburn.f / fmpofl.f) and the
+FMKILL sprout age (fmkill.f:60-64), live from the strict oracles (FVS{ie,bc}_up) or, at T = 140 F where stock traps, from the
+private guarded oracles FVS{ie,bc}_fm140 (docs/patches/livecrash_fmburn_scorch140.patch; build.sh beside them).
+
+Every oracle runs with `ulimit -c 0`. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256
+(sha256 over every output table but FVS_Cases, CaseID dropped, rows by rowid; floats as big-endian IEEE-754 doubles).
+Usage: python3 make_goldens.py [oracle_dir] [fix_dir]"""
+import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
+
+ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+FIX = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/fm140'
+here = os.path.dirname(os.path.abspath(__file__))
+STANDS = {'ie': '3356357010690', 'bc': 'YSM029-265'}
+
+def kw(n, *f):
+    return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
+
+def sim(t):   return kw('SIMFIRE', 2, '', '', t)          # cycle 2, default wind/moisture, temperature t (F; C for BC)
+def pot(t):   return kw('POTFTEMP', t, t)                 # severe + moderate potential-fire temperature
+PBS = kw('SNAGPBN', '', '', '', '', 1000)                 # PBSCOR 1000 ft: the fire's SCH never exceeds it
+PILE = kw('PILEBURN', 2, 1, 1, 1, 1, 0)                   # same-cycle pile burn (TRMORT 0) => PBURNYR = cycle year
+
+# case -> (variant, FMIN cards, oracle 'up'|'fix', tables NOT hashed)
+CASES = {
+    # 140 F singularity. SIMFIRE truncates (ATEMP = INT(PRMS(3))); stock traps at exactly 140.
+    'ie_s139': ('ie', sim(139), 'up', ()),
+    'ie_s140': ('ie', sim(140), 'fix', ()),               # stock: SIGFPE fire/vbase/fmburn.f:472
+    'ie_s141': ('ie', sim(141), 'up', ()),                # SCH < 0: BURNYR not set => FMKILL sprout age from PBURNYR = -1
+    'ie_p139': ('ie', pot(139), 'up', ()),
+    'ie_p140': ('ie', pot(140), 'fix', ()),               # stock: SIGFPE fire/vbase/fmpofl.f:163
+    'ie_p141': ('ie', pot(141), 'up', ()),
+    'bc_s599': ('bc', sim(59.9), 'up', ()),               # 139.82 F => ATEMP 139
+    'bc_s600': ('bc', sim(60), 'fix', ()),                # 140.0 F; stock SIGFPE canada/fire/bc/fmburn.f:491
+    'bc_s601': ('bc', sim(60.1), 'fix', ()),              # 140.18 F => ATEMP 140: also traps stock
+    'bc_p599': ('bc', pot(59.9), 'up', ()),               # POTFTEMP is metric-converted (metric fmin.f) and NOT truncated
+    'bc_p600': ('bc', pot(60), 'fix', ()),                # 140.0 F; stock SIGFPE metric/fire/vbase/fmpofl.f
+    'bc_p601': ('bc', pot(60.1), 'up', ()),               # 140.18 F: near-singular, runs stock
+    # FMKILL sprout age (ISHAG): a fire with SCH <= PBSCOR leaves BURNYR => IY(ICYC+1) - PBURNYR
+    'ie_pbs': ('ie', PBS + kw('SIMFIRE', 2), 'up', ()),
+    'ie_pbspile': ('ie', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),
+    'bc_pbspile': ('bc', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),   # (without the pile burn FVSbc_up traps in htgf.f)
+    # the all-user FLAMEADJ branch (fmburn.f:414): user SCH 5 ft vs PBSCOR 10. FVS_Summary: open 1-ULP 2022 QMD after a
+    # FLAMEADJ fire (pre-existing, unrelated); the .sum rows still pin the sprout age.
+    'ie_fadj': ('ie', kw('SNAGPBN', '', '', '', '', 10) + kw('SIMFIRE', 2) + kw('FLAMEADJ', 2, 1.0, 4.0, 0, 5.0), 'up',
+                ('FVS_Summary',)),
+}
+
+def key_text(v, cards):
+    return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
+            "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
+            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + kw('NUMCYCLE', '3.0') +
+            'FMIN\n' + cards + 'END\nDATABASE\nSUMMARY\nBURNREDB\nMORTREDB\nPOTFIRDB\nEND\nECHOSUM\nPROCESS\nSTOP\n')
+
+def field(v):
+    if v is None: return 'N'
+    if isinstance(v, float): return struct.pack('>d', v).hex()
+    return str(v)
+
+def table_hashes(path, skip):
+    c = sqlite3.connect(path); out = []
+    for (t,) in c.execute("select name from sqlite_master where type='table' and name <> 'FVS_Cases' order by name"):
+        if t.split('_Metric')[0] in skip or t in skip: continue
+        cols = [r[1] for r in c.execute(f'pragma table_info({t})') if r[1] != 'CaseID']
+        h = hashlib.sha256()
+        for row in c.execute(f"select {','.join(cols)} from {t} order by rowid"):
+            h.update(('|'.join(field(x) for x in row) + '\n').encode())
+        out.append((t, h.hexdigest()))
+    return out
+
+if __name__ == '__main__':
+    lines = []
+    for case, (v, cards, ora, skip) in sorted(CASES.items()):
+        txt = key_text(v, cards)
+        open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
+        exe = os.path.join(FIX, f'FVS{v}_fm140') if ora == 'fix' else os.path.join(ORA, f'FVS{v}_up')
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
+            open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
+            r = subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            assert r.returncode in (0, 20), (case, r.returncode)
+            shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
+            for t, h in table_hashes(os.path.join(td, f'{case}.out.db'), skip):
+                lines.append(f'{case} {t} {h}')
+    open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))

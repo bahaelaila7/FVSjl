@@ -515,6 +515,7 @@ function apply_pileburn!(s::StandState)::Bool
     last = _due_pileburn(s)
     # (a first-FFE-cycle burn runs at the FMMAIN seam after FMCBA's dead-fuel load, `_fmtret_at_seam`)
     for a in (last === nothing ? () : (last,))
+        fs.pburnyr = Int32(yr)                                 # fmtret.f:137 PBURNYR = IYR (sets the FMKILL sprout age)
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0
         fulcon = a.params[4] / 100f0; trmort = clamp(a.params[5] / 100f0, 0f0, 1f0)
         # fmtret.f:85-107: move AFFECT·FULCON of sizes 1-9 (AFFECT·ATREAT of litter/duff) into the PILED pool CWD(2,…); FMCONS(BTYPE=1) burns

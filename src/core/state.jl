@@ -1645,6 +1645,7 @@ mutable struct FireState
                                        # reads the same common-block CRWDTH (ca/fmcfmd.f:230), so the NC/WS/CA selects reuse it
     pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
     fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
+    pburnyr::Int32                     # PBURNYR (FMCOM): the year of the last PILEBURN (fmtret.f:137), −1 before any (fminit.f:112)
 end
 FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(Float32, 11, 2, 4), false,
                         Int32(0), 20f0, Int32(1), 70f0, Int32(1), 100f0, Int32(1), SnagList(), 0f0,
@@ -1656,7 +1657,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1))
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1))
 
 """
 One ECON harvest cost or revenue record (HRVVRCST / HRVRVN): `amount` per `unit`,

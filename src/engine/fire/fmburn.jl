@@ -137,10 +137,14 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # parameter (whose default sentinel is −1/0). Without this a passive/active crown fire applied ZERO extra kill:
     # the low-PMORT large overstory survived the scorch logistic but should also lose CRBURN·(1−PMORT) to crowning.
     crfrac = crburn > 0f0 ? crburn : 0f0
+    # BURNYR = IYR (fmburn.f:414 all-user branch; :478 a carrying fire, on the SCH of :471 — BEFORE the crown-fire
+    # recompute of :579): whether THIS fire dates FMKILL's sprout age (fmkill.f:60-64, below).
+    burn_sets_byr = false
     if sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
         # fmburn.f:412-425: SCH, FLAME and CRBURN all user-set ⇒ straight to the fire effects (GOTO 490) — no FMFINT,
         # no FLAG(1) test (FMEFF/FMCONS run), CFTMP='USER_DEF'.
         flame = flame_user; sch = sch_user; fire_carries = true
+        burn_sets_byr = sch > fs.params.pb_scor
     else
         # fmburn.f:487-492: the SN/CS builds skip the crown-fire calculation — CRBURN=0, FIRTYPE surface — for any fire that is not
         # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above).
@@ -157,6 +161,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         end
         flame != oldfl && (byram = 60f0 * fpow(flame / 0.45f0, 1f0 / 0.46f0))
         sch = byram > 0f0 ? scorch_height(byram, atemp, fwind) : 0f0
+        burn_sets_byr = fire_carries && sch > fs.params.pb_scor
         # Crown fire (fmburn.f:473-562), only for a carrying fire (FLAG(1)=1 ⇒ GOTO 500 first). SN/CS: surface, CRBURN=0.
         # Otherwise FMCFIR runs unless the user set both FLAME and CRBURN (fmburn.f:500); a user CRBURN≥0 (UCRBURN)
         # replaces FMCFIR's crown fraction (fmburn.f:507,514), RFINAL/HPA are FMCFIR's/FMFINT's. CRBURN>0 then raises
@@ -255,6 +260,13 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # serial-correlation deviates, making the survivors grow wrong (the kill stays bit-exact — same draws
         # — but the next cycle's growth drifts, ~4.4% Bdft by the 3rd post-fire cycle). D15.
         _fire_rng_save = rannget(s.rng)                   # RANNGET(SAVESO)
+        # FMKILL(1) sprout age (fmkill.f:60-64): ISHAG = IY(ICYC+1)−BURNYR when that is ≤ IFINT, else IY(ICYC+1)−PBURNYR.
+        # BURNYR/PBURNYR are cycle-start years (FMMAIN IYR=IFMYR1, fmmain.f:96), so the first branch holds exactly when this
+        # fire set BURNYR. A fire whose SCH ≤ PBSCOR (SNAGPBN field 5; or T > 140 °F ⇒ SCH < 0) falls through to PBURNYR — −1
+        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 + SNAGPBN PBSCOR 1000: the fire-
+        # killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft).
+        _ifint = round(Int, cyclen)
+        _ishag = Int32(burn_sets_byr ? _ifint : Int(year) + _ifint - Int(fs.pburnyr))
         _fire_pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
         # FMICR = ICR for every record at the fire (fmmain.f:111); FMEFF shortens it below for scorched
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).
@@ -301,7 +313,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             if s.control.lsprut && is_sprout[sp] == 1f0 && curkil > 0.00001f0     # fmkill.f:78 IF (FIRKIL(I) .GT. 0.00001) CALL ESTUMP
                 push!(s.control.cut_log,
                       (species = Int32(sp), dstmp = d, prem = curkil,
-                       plot = Int32(t.plot_id[i]), ishag = round(Int32, cyclen)))
+                       plot = Int32(t.plot_id[i]), ishag = _ishag))
             end
             killed += curkil
             killed_ba += curkil * 0.005454154f0 * d * d   # fire-killed basal area (ft²/ac, fmfout.f:303)
