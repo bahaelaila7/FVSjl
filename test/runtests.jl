@@ -338,6 +338,9 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_tt_invyear_thin_live.jl")       # TT inventory-year thin vs FVStt_up
     include("unit/test_tt_rd_simfire_live.jl")         # WRD on a SIMFIRE tripling cycle (TT RRTYPE 3 + SIMFIRE 2002)
     include("unit/test_tt_regent_rdnext_live.jl")      # TT REGENT subcycle RDNEXT(J+1) (tt/regent.f:581-586)
+    include("unit/test_dunn_live.jl")       # DUNN Dunning site class (SITECODE / DB SITE_INDEX ≤ 7) in CA/NC/SO/WS/OC/ON vs FVS<v>_up: .sum, TreeList, InvReference SiteIndex
+    include("unit/test_rd_keywords_live.jl") # WRD RRTYPE 1 2 two-type annosus + RDCNTL carryover (RDCENT), SPREAD/SPORE/BORATE vs FVStt_up: .sum, TreeList, RD_Sum
+    include("unit/test_rd_snag_live.jl")    # WRD RDEND kill booked into the FFE snag pools at FMKILL(2) (after RDTREG) vs FVStt_up: SnagSum/SnagDet/RD_Sum/TreeList
     # include("integration/test_sndb.jl")   # enabled at C6
     # include("integration/test_snt02.jl")  # enabled at C8
 end

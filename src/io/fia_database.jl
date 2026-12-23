@@ -607,7 +607,9 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             else
                 fill!(p.sp_site_index, si); p.site_index = si
             end
-        end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
+        else                                       # dbsstandin.f:763-772 Dunning class code (≤7): CALL DUNN(SITE_INDEX) — a
+            dunn!(s.variant, p, si)                # dummy except CA/OC/NC/SO/WS/ON, whose SITSET then fills what DUNN left 0
+        end
     end
     # MAX_BA / MAX_SDI (dbsstandin.f:790-799; metric/vdbsqlite/dbsstandin.f:425-432, 882-891): MAX_BA ⇒ BAMAX and, when
     # > 0, LBAMAX (SDICAL then keeps the user BAMAX, sdical.f:203-209); MAX_SDI ⇒ SDIDEF of EVERY species (SITSET only
