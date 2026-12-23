@@ -1069,12 +1069,15 @@ function compute_volumes!(s::StandState)
     return s
 end
 
+@inline _lorgvols(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols
+
 function _compute_volumes_all!(s::StandState)
     r = _compute_volumes_kernel!(s)
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
+    # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).
     (s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
-     s.variant isa Ontario) || west_vols_defect!(s)
+     s.variant isa Ontario || _lorgvols(s)) || west_vols_defect!(s)
     return r
 end
 
@@ -1099,6 +1102,8 @@ function _compute_volumes_kernel!(s::StandState)
     s.variant isa WestSierra && return compute_volumes_ws!(s)      # WS = 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
     s.variant isa SoutheastAlaska && return compute_volumes_ak!(s) # AK = R10 VOLEQDEF→NVEL (chunk 8, not yet ported — cuft stubbed 0)
     s.variant isa SouthCentralOregon && return compute_volumes_so!(s) # SO = R6 Behre 616BEHW + INGY FW2 (so/formcl.f) — chunk 8
+    # ORGVOLS (LORGVOLS): organon/vols.f:184-237 replaces the NVEL path with the ORGANON OSU equations for every record.
+    (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols && return compute_volumes_orgvols!(s)
     s.variant isa OregonCoast && return compute_volumes_oc!(s)     # OC = BLM Behre-taper cubic (blmvol/blmtap) — chunk C10a; board-foot C10b
     s.variant isa Olympic && return compute_volumes_op!(s)         # OP = BLM Behre-taper cubic+board (blmvol/blmtap, reuse OC) — chunk 2
     s.variant isa Ontario && return compute_volumes_on!(s)        # ON = canada ZAK/HONER (volont.f) total+merch cubic + Mowraski NMV

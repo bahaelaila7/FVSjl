@@ -3756,19 +3756,35 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             end
             (s.variant isa Olympic && c.org_imodty == 3) &&
                 error("ORGANON ORGINFO VERSION 3 (SMC) is not yet ported in FVSjl (OP runs NWO only)")
-        elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS (ORGANON/OSU volumes)
-            if r.present[1] && r.values[1] >= 1
-                c.lorgvols = true
-                error("ORGANON ORGVOLS (OSU volume equations, orgvol.f) is not yet ported in FVSjl")
+        elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS: organon/vols.f computes
+            if r.present[1] && r.values[1] >= 1       # every record's volume with the OSU equations (VOLCAL)
+                c.lorgvols = true                     # — compute_volumes_orgvols! (organon_orgvol.jl)
             end
+        elseif k == "OSUCFVOL"                        # orin.f:500-530 — cubic specs (field blank ⇒ keep)
+            if r.present[1]
+                v = Float32(r.values[1]); c.org_cftd = v < 0f0 ? 0f0 : v > 6f0 ? 6f0 : v   # CFTD clamped to [0,6]
+            end
+            if r.present[2]
+                v = Float32(r.values[2]); c.org_cfsh = v >= 4.5f0 ? 4.49f0 : v              # CFSH
+            end
+            r.present[3] && (c.org_cftdhw = Float32(r.values[3]))                          # CFTDHW
+        elseif k == "OSUBFVOL"                        # orin.f:600-650 — board-foot log specs
+            if r.present[1]
+                v = Float32(r.values[1]); c.org_logtd = v < 2f0 ? 2f0 : v                   # LOGTD ≥ 2
+            end
+            r.present[2] && (c.org_logta = Float32(r.values[2]))                            # LOGTA (inches)
+            if r.present[3]
+                v = Float32(r.values[3]); c.org_logsh = v >= 4.5f0 ? 4.49f0 : v             # LOGSH
+            end
+            r.present[4] && (c.org_logll = Float32(r.values[4]))                            # LOGLL
+            r.present[5] && (c.org_logml = Float32(r.values[5]))                            # LOGML
         elseif k == "INPFILE"                         # orin.f:400 — next record is an ORGANON tree-file name (ORG_INTREE)
             read_raw_line!(kr)
             error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
             c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
-        # OSUCFVOL / OSUBFVOL (orin.f:500/600) set the OSU volume merchandising limits, read only by orgvol.f when
-        # LORGVOLS — inert without ORGVOLS.
+        # OSUCFVOL / OSUBFVOL values are read only by orgvol.f VOLCAL under LORGVOLS — inert without ORGVOLS.
     end
     return
 end
