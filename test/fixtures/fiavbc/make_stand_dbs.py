@@ -16,7 +16,7 @@ STANDS = {'sn_db': ('sn', '157577477010854'), 'ne_db': ('ne', '66746760010538'),
           'cr_nfs': ('cr', '742164474290487'), 'tt_nfs': ('tt', '1589567497290487'), 'ie_econnfs': ('ie', '3285544010690'),
           'ie_bft': ('ie', '3285544010690'), 'ie_jk': ('ie', '3285544010690'), 'oc_db': ('oc', '15148784010497'),
           'op_db': ('op', '12973618010497'), 'bc_proc': ('bc', 'SkyRanch-Control'), 'on_proc': ('on', '21047926010661'),
-          'cs_sprout': ('cs', '66519757010661')}
+          'cs_sprout': ('cs', '66519757010661'), 'ie_bfvol': ('ie', '3285544010690')}
 # Synthetic edits (SQL on the extracted copy): ut_wdl6/ut_wdl41 move the UT woodland stand to STATE 6 / 41 (fvsvol.f
 # woodland IREGN remap 6→5, 41→6) and add top-killed (HTTOPK), dead (HISTORY 8) and cull records to the woodland path.
 _TOPKILL = ["UPDATE main.FVS_TREEINIT_COND SET HTTOPK = round(HT*0.6) WHERE DIAMETER >= 5 AND TREE_ID IN (1,3)",
