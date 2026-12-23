@@ -37,6 +37,9 @@
 #   oc_org / op_org  ORG%CC / ORGAHT from ORGANON EXECUTE2 (CRNCLO CC, HTFORTY) with a thin.
 #   oc_org40 / op_org40  the same stands all Douglas-fir and unthinned: > 40 big-6 TPA, so HTFORTY takes the TRDIFF part-class
 #               cut at 40 TPA (statsorg.f:96-103) every cycle.
+#   oc_h40w / op_h40w  a 1-acre fixed plot whose 1-inch classes 31/21/11 hold 20.0/20.5/30.0 big-6 TPA: the cumulative TPA
+#               ends class 21 at 40.5, inside (40, 41], so the `TOTTR .GT. 40.0` test itself is pinned (FVS{oc,op}_up ORGAHT
+#               135.0 = (150·20 + 120·20)/40; a 41 threshold would run on to class 11 and give 135.5).
 # Also pinned: XREG persistence — an undefined operand leaves its register's stale value, and an EVLDX function's
 # LAST argument is not checked for definedness (algevl.f:223), so BCCFSP(GRP1) with GRP1 an undefined user variable
 # (SPGROUP read after the COMPUTE) runs on the stale 0 = all species; ALGCMP's IF check (one more relational operator
@@ -49,7 +52,7 @@ using Test, FVSjl, SQLite, SHA
 const _EMF_DIR = joinpath(@__DIR__, "..", "fixtures", "em_functions")
 const _EMF_CASES = ["sn_alg", "sn_err", "sn_args", "sn_sumstat", "sn_dist", "sn_ffe", "ie_ffe", "ie_clim", "sn_snags",
                     "ie_snags", "sn_sstage", "sn_sstage_off",
-                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org", "oc_org40", "op_org40"]
+                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org", "oc_org40", "op_org40", "oc_h40w", "op_h40w"]
 const _EMF_TABLES = ["FVS_Compute" => "Year", "FVS_Summary" => "Year", "FVS_Error" => "rowid"]
 _emf_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _emf_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
