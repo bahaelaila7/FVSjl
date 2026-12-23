@@ -105,6 +105,9 @@ Event-monitor function state the EVLDX functions read (evldx.f / evtstv.f):
   * `bccfsp` / `accfsp` — RELDSP by species at EVTSTV phase 1 / phase 2 (BCCFSP / ACCFSP);
   * `deleted` — COMPUTE def ⇒ the FVS cycle an ALGEVL error deleted it in (OPDEL1);
   * `ostrst` — OSTRST(1:33, 1:2), the SSTAGE before/after-thin stratum statistics (STRSTAT);
+  * `dist` — the DBHDIST attribute distributions (column = attribute 1-13: OACC OMORT ONTCUR OCVCUR OMCCUR OBFCUR ONTREM
+    OCVREM OMCREM OBFREM ONTRES OSCCUR OSCREM; row = the 10/30/50/70/90th percentile DBH, max DBH, total); `cut` ⇒ this
+    cycle's CUTS removed trees (TCUT>0, so ONTRES is computed);
   * `fm` — the FFE potential-fire / fuel values FMMAIN last left in COMMON (nothing ⇒ none yet); `ifmyr1` = IFMYR1
     (−1 from FMSDIT until this cycle's FMMAIN runs ⇒ every FFE function is undefined in EVMON).
 """
@@ -115,8 +118,13 @@ Base.@kwdef mutable struct EvExtra
     accfsp::Vector{Float32} = Float32[]
     deleted::Dict{Int,Int32} = Dict{Int,Int32}()
     ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
+    dist::Matrix{Float32} = zeros(Float32, 7, 13)
+    cut::Bool = false
+    uses::Set{Symbol} = Set{Symbol}()
     fm::Any = nothing
     ifmyr1::Int32 = Int32(0)
+    rfinal::Float32 = 0f0
+    pottyp::NTuple{2,Float32} = (0f0, 0f0)
 end
 
 mutable struct Control

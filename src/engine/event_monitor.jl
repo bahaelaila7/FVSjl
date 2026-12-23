@@ -267,6 +267,9 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     end
     tv = _ev_table(name, ctx)
     tv === nothing || return tv
+    if ctx.state !== nothing && (name in _EV_FFE_VARS || name == "FIRE" || name == "MINSOIL" || name == "FIREYEAR")
+        return name in _EV_FFE_VARS ? _ev_ffe_var(name, ctx.state) : _ev_fire_var(name, ctx.state)
+    end
     name == "CYCLE" ? Float32(ctx.cycle) :
     name == "YEAR"  ? Float32(ctx.year) :
     (name == "NO" || name == "ALL") ? 0f0 :    # constant 0.0 (evtstv.f:82,281, code 112)
@@ -425,7 +428,17 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     while length(ex.rows) < fvscyc; push!(ex.rows, nothing); end
     ex.rows[fvscyc] = r
     ex.cur = _ev_iosum_cur(r)
-    ex.bccfsp = _ev_reldsp(s)
+    _ev_scan_uses!(s)
+    ex.ifmyr1 = Int32(-1)                                                      # FMSDIT (grincr.f:230): IFMYR1 = −1
+    :BCCFSP in ex.uses && (ex.bccfsp = _ev_reldsp(s))
+    ex.cut = false                                                             # cuts.f:324 zeroes the removal dists
+    @views fill!(ex.dist[:, 7:11], 0f0); @views fill!(ex.dist[:, 13], 0f0)
+    if :DBHDIST in ex.uses                                                     # ONTCUR/OCVCUR/… = GRADD's (fvs.f:244)
+        _ev_cur_dists!(s)
+    end
+    if :STRSTAT in ex.uses && c.strclass_on                                    # SSTAGE(1) (grincr.f:251)
+        _ev_ostrst!(s, 1)
+    end
     q = c.ev_prev_row                                                          # group 3 (evtstv.f:466-480), ICYC ≥ 2
     if fvscyc >= 2 && q !== nothing
         d["ACC"] = Float32(q.accretion); d["MORT"] = Float32(q.mortality)
@@ -470,7 +483,10 @@ function _ev_load_g2!(s::StandState, rem)
     adw, ahw = _ev_wtba(s, dn.ba)
     d["ADBHWTBA"] = adw; d["AHTWTBA"] = ahw
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
-    c.ev_x.accfsp = _ev_reldsp(s)                                              # ACCFSP = RELDSP after CUTS (evtstv.f:528)
+    ex = c.ev_x
+    :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
+    (:DBHDIST in ex.uses && ex.cut) && _ev_res_dist!(s)                        # ONTRES (cuts.f:1845)
+    (:STRSTAT in ex.uses && c.strclass_on) && _ev_ostrst!(s, 2)                # SSTAGE(2) (grincr.f:355)
     return
 end
 
@@ -522,6 +538,9 @@ function _ev_evldx(nm::Symbol, ctx::EventCtx, x::Vector{Float32})::Float32
     nm === :POINTID  && return _ev_pointid(s, x)
     nm === :HTDIST   && return _ev_htdist(s, x)
     nm === :ACORNS   && return _ev_acorns(s, x)
+    nm === :DBHDIST  && return _ev_dbhdist(s, x)
+    nm === :STRSTAT  && return _ev_strstat(s, x)
+    nm in _EV_FFE_FUNS && return _ev_ffe(nm, s, x)
     error("event-monitor function not yet ported: $nm")
 end
 
@@ -659,6 +678,389 @@ function _ev_acorns(s::StandState, x::Vector{Float32})::Float32
         r = r + acrn
     end
     return r
+end
+
+# Which EVLDX functions this stand's COMPUTE expressions / IF conditions call (their per-phase COMMON inputs are only
+# built when something reads them).
+function _ev_scan_uses!(s::StandState)
+    u = s.control.ev_x.uses; empty!(u)
+    for (_, _, ast) in s.control.compute_defs; _ev_collect!(u, ast); end
+    for c in s.control.conditionals
+        _ev_collect!(u, c.cond)
+        for (k, x) in c.items; k === :compute && _ev_collect!(u, x[3]); end
+    end
+    return u
+end
+function _ev_collect!(u::Set{Symbol}, n::EvNode)
+    if n isa EvCall
+        push!(u, n.name); for a in n.args; _ev_collect!(u, a); end
+    elseif n isa EvBin
+        _ev_collect!(u, n.a); _ev_collect!(u, n.b)
+    elseif n isa EvUn
+        _ev_collect!(u, n.a)
+    elseif n isa EvFun
+        _ev_collect!(u, n.a); _ev_collect!(u, n.b)
+    elseif n isa EvTime
+        for a in n.args; _ev_collect!(u, a); end
+    end
+    return u
+end
+_ev_collect!(u::Set{Symbol}, ::Nothing) = u
+
+# PCTILE (pctile.f) + DIST (dist.f): the cumulative share of `ch` from the largest-DBH record down (IND order), then the
+# DBH at the 10/30/50/70/90th percentile by binary search, the largest DBH and the total — REAL*4 throughout.
+function _ev_pctile_dist(n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVector{Float32},
+                         dbh::AbstractVector{Float32})::NTuple{7,Float32}
+    n == 0 && return ntuple(_ -> 0f0, 7)
+    tot = ch[1]
+    n == 1 && return (dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], tot)
+    pct = Vector{Float32}(undef, length(ch))
+    @inbounds begin
+        pct[ind[n]] = ch[ind[n]]
+        for i in 1:n-1
+            j = n - i
+            pct[ind[j]] = pct[ind[j+1]] + ch[ind[j]]
+        end
+        i1 = ind[1]
+        tot = pct[i1]
+        pct[i1] = tot / 100f0
+        if tot > 0f0
+            p1 = pct[i1]
+            for i in 2:n; pct[ind[i]] = pct[ind[i]] / p1; end
+            pct[i1] = 100f0
+        end
+    end
+    a = zeros(Float32, 6)
+    itop = 1; pctage = 90f0
+    @inbounds for i in 1:5
+        j = 6 - i
+        if itop != n
+            ibot = n + 1
+            while true
+                iptr = (ibot + itop) ÷ 2
+                pct[ind[iptr]] < pctage ? (ibot = iptr) : (itop = iptr)
+                itop + 1 < ibot || break
+            end
+        end
+        a[j] = dbh[ind[itop]]
+        pctage -= 20f0
+    end
+    return (a[1], a[2], a[3], a[4], a[5], dbh[ind[1]], tot)
+end
+
+function _ev_dbh_order(s::StandState)
+    t = s.trees; n = t.n
+    ind = Vector{Int32}(undef, n)
+    n > 0 && rdpsrt!(n, t.dbh, ind, true)
+    return ind
+end
+
+_ev_setdist!(ex, k::Int, d::NTuple{7,Float32}) = (for j in 1:7; ex.dist[j, k] = d[j]; end)
+
+# GRADD's current-stand distributions (gradd.f:289-322, fvs.f:244-251): TPA, and the per-acre total/merch cubic, board
+# and sawlog cubic volume (CFV·PROB, …) — the tree list as EVMON phase 1 sees it.
+function _ev_cur_dists!(s::StandState)
+    t = s.trees; n = t.n; ex = s.control.ev_x
+    ind = _ev_dbh_order(s)
+    tp = view(t.tpa, 1:n)
+    _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
+    _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 6, _ev_pctile_dist(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 12, _ev_pctile_dist(n, ind, Float32[t.saw_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    return
+end
+
+# CUTS' removal distributions (cuts.f:1772-1820): removed TPA (WK3), removed total cubic (PREM·CFV), merch/sawlog cubic
+# and board feet net of yarding loss (only when some was cut, CMCUT/BFCUT > 0); the max DBH is replaced by DMAX, the
+# largest DBH of a record any of which was cut. Called from `_cuts_pctile_removals!` with CUTS' entry IND.
+function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::AbstractVector{Float32}, f::Float32)
+    ex = s.control.ev_x
+    ex.cut = true
+    :DBHDIST in ex.uses || return
+    t = s.trees; n = t.n
+    dmax = 0f0
+    @inbounds for i in 1:n; (wk3[i] > 0f0 && t.dbh[i] > dmax) && (dmax = t.dbh[i]); end
+    _ev_setdist!(ex, 7, _ev_pctile_dist(n, ind, view(wk3, 1:n), t.dbh))
+    _ev_setdist!(ex, 8, _ev_pctile_dist(n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh))
+    wm = Float32[wk3[i] * f * t.merch_cuft_vol[i] for i in 1:n]
+    if any(>(0f0), wm)
+        _ev_setdist!(ex, 9, _ev_pctile_dist(n, ind, wm, t.dbh))
+        _ev_setdist!(ex, 13, _ev_pctile_dist(n, ind, Float32[wk3[i] * f * t.saw_cuft_vol[i] for i in 1:n], t.dbh))
+    end
+    wb = Float32[wk3[i] * f * t.bdft_vol[i] for i in 1:n]
+    any(>(0f0), wb) && _ev_setdist!(ex, 10, _ev_pctile_dist(n, ind, wb, t.dbh))
+    for k in (7, 8, 9, 10, 13); ex.dist[6, k] = dmax; end
+    return
+end
+
+# ONTRES (cuts.f:1845): the residual TPA distribution after TREDEL.
+function _ev_res_dist!(s::StandState)
+    t = s.trees; n = t.n
+    _ev_setdist!(s.control.ev_x, 11, _ev_pctile_dist(n, _ev_dbh_order(s), view(t.tpa, 1:n), t.dbh))
+    return
+end
+
+# DBHDIST(I, J) (evldx.f MYSTR 10500): percentile J (1-5 = 10..90th DBH, 6 max DBH, 7 total) of attribute I (1-13);
+# the removal/residual attributes (I ≥ 7) are undefined before CUTS (phase 1).
+function _ev_dbhdist(s::StandState, x::Vector{Float32})::Float32
+    length(x) < 2 && throw(EvAbort(2))
+    i = _ev_nint(x[1]); j = _ev_nint(x[2])
+    (i <= 0 || i > 13) && throw(EvAbort(2))
+    (i >= 7 && s.control.ev_phase == 1) && return NaN32
+    (j <= 0 || j > 7) && throw(EvAbort(2))
+    i <= 2 && error("event-monitor DBHDIST attribute $i (accretion/mortality distribution) not yet ported")
+    return s.control.ev_x.dist[j, i]
+end
+
+# SSTAGE's OSTRST(1:33, IBA) (sstage.f:653-696) from the structural-stage computation; STRSTAT reads it.
+function _ev_ostrst!(s::StandState, col::Int)
+    o = s.control.ev_x.ostrst
+    col == 1 && fill!(o, 0f0)
+    for l in 1:33; o[l, col] = 0f0; end
+    r = structure_report(s)
+    st = _ss_strata(s)
+    for (k, z) in enumerate(r.strata)
+        k > 3 && break
+        b = 10 * (k - 1)
+        o[b+1, col] = Float32(z.dbh); o[b+2, col] = Float32(z.nomht); o[b+3, col] = Float32(z.lght)
+        o[b+4, col] = Float32(z.smht); o[b+5, col] = Float32(z.crnbase); o[b+6, col] = Float32(_ev_nint(Float32(z.cover)))   # ICRCVk = IFIX(CRSk+.5)
+        o[b+7, col] = Float32(z.sp1); o[b+8, col] = Float32(z.sp2); o[b+9, col] = Float32(z.status)
+        o[b+10, col] = _ev_stratum_tpa(st, k)
+    end
+    o[31, col] = Float32(r.nstr); o[32, col] = Float32(_ev_nint(Float32(r.cover)))
+    o[33, col] = Float32(r.class)                       # ICOVR = IFIX(COVER+.5), ISTRCL
+    return
+end
+
+# SSTGHTPA (sstage.f:876-900): the TPA of stratum k over its cover window (gap trees included), in the height order.
+function _ev_stratum_tpa(st, k::Int)::Float32
+    st.n == 1 && return Float32(st.tpa[st.ord[1]])
+    k > length(st.strata) && return 0f0
+    _, _, c1, c2 = st.strata[k]
+    (c1 == 0 || c2 == 0) && return 0f0
+    a = 0f0
+    for ii in c1:c2; a += Float32(st.tpa[st.ord[ii]]); end
+    return a
+end
+
+# STRSTAT(L[, J]) (evldx.f MYSTR 12500): OSTRST(L, J+1) — before (J=0) or after (J=1, undefined in phase 1) thinning.
+function _ev_strstat(s::StandState, x::Vector{Float32})::Float32
+    s.control.strclass_on || throw(EvAbort(2))
+    (length(x) < 1 || length(x) > 2) && throw(EvAbort(2))
+    L = _ev_nint(x[1]); J = length(x) == 2 ? _ev_nint(x[2]) : 0
+    (L < 1 || L > 33) && throw(EvAbort(2))
+    (J < 0 || J > 1) && throw(EvAbort(2))
+    (J == 1 && s.control.ev_phase < 2) && return NaN32
+    return s.control.ev_x.ostrst[L, J+1]
+end
+
+# ============================================================================================================
+# FFE functions (evldx.f MYSTR 11700-13300 → fire/base/fmevmon.f). FMATV false (no FFE) ⇒ GOTO 1002. FMSDIT sets
+# IFMYR1 = −1 at every cycle start (before EVMON phase 1) and FMMAIN sets it to the cycle year, so the FMEV* entries are
+# UNDEFINED in both EVMON phases (an IF on them never fires); FMMAIN's own EVTSTV(IYR) pass (fmmain.f:220, after
+# FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT, before the annual snag/fuel loop) evaluates the COMPUTEs dated that year, which is
+# where they become defined (`ev_fmmain!`).
+# ============================================================================================================
+const _EV_FFE_FUNS = (:FUELLOAD, :SNAGS, :POTFLEN, :POTFMORT, :FUELMODS, :SALVVOL, :POTFTYPE, :POTSRATE, :POTREINT,
+                      :TREEBIO, :CARBSTAT, :HERBSHRB, :DWDVAL)
+const _EV_FFE_VARS = ("CROWNIDX", "CRBASEHT", "TORCHIDX", "CRBULKDN")
+
+_ev_fmatv(s::StandState) = s.fire !== nothing && s.fire.active
+
+# Whether this stand's expressions read anything FMMAIN's EVTSTV pass has to supply.
+_ev_ffe_used(s::StandState) = (u = _ev_scan_uses!(s); any(f -> f in u, _EV_FFE_FUNS) || _ev_ffe_vars_used(s))
+function _ev_ffe_vars_used(s::StandState)
+    hit = Ref(false)
+    f(n) = n isa EvVar ? (n.name in _EV_FFE_VARS && (hit[] = true)) :
+           n isa EvCall ? foreach(f, n.args) : n isa EvBin ? (f(n.a); f(n.b)) : n isa EvUn ? f(n.a) :
+           n isa EvFun ? (f(n.a); f(n.b)) : n isa EvTime ? foreach(f, n.args) : nothing
+    for (_, _, ast) in s.control.compute_defs; f(ast); end
+    for c in s.control.conditionals
+        f(c.cond)
+        for (k, x) in c.items; k === :compute && f(x[3]); end
+    end
+    return hit[]
+end
+
+function _ev_ffe(nm::Symbol, s::StandState, x::Vector{Float32})::Float32
+    _ev_fmatv(s) || throw(EvAbort(2))
+    ex = s.control.ev_x; na = length(x)
+    und = ex.ifmyr1 == Int32(-1) || ex.fm === nothing
+    if nm === :FUELLOAD                                    # FMEVCWD: Σ CWD(1:2, ILO:IHI, 1:2, 1:4)
+        (na < 1 || na > 2) && throw(EvAbort(2))
+        ilo = _ev_nint(x[1]); ihi = na == 1 ? ilo : _ev_nint(x[2])
+        (ihi < ilo || ilo < 1 || ihi > 11) && throw(EvAbort(2))
+        und && return NaN32
+        cwd = ex.fm.cwd; r = 0f0
+        for j in ilo:ihi, k in 1:2, m in 1:4; r += cwd[j, k, m]; end
+        return r
+    elseif nm === :POTFLEN                                 # FMEVFLM: PFLAM(1|3|2|4)
+        (na < 1 || na > 2) && throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 4) && throw(EvAbort(2))
+        und && return NaN32
+        w = ex.fm.row
+        return j == 1 ? w.tot_sev : j == 2 ? w.tot_mod : j == 3 ? w.surf_sev : w.surf_mod
+    elseif nm === :POTFMORT                                # FMEVMRT: POTKIL(1|3)·100, POTVOL(1|2)
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 4) && throw(EvAbort(2))
+        und && return NaN32
+        w = ex.fm.row
+        return j == 1 ? w.ev.potkil[1] * 100f0 : j == 2 ? w.ev.potkil[2] * 100f0 : j == 3 ? w.povolk_sev : w.povolk_mod
+    elseif nm === :FUELMODS                                # FMEVFMD: FMOD(L) (0 unless FWT(L)>0) / FWT(L)
+        (na < 1 || na > 2) && throw(EvAbort(2))
+        L = _ev_nint(x[1]); J = na == 2 ? _ev_nint(x[2]) : 0
+        (L < 1 || L > 4) && throw(EvAbort(2))
+        (J < 1 || J > 2) && throw(EvAbort(2))
+        und && return NaN32
+        m = ex.fm.row.ev.fmods
+        wt = L <= length(m) ? Float32(m[L][2]) : 0f0
+        return J == 1 ? (wt > 0f0 ? Float32(m[L][1]) : 0f0) : wt
+    elseif nm === :POTFTYPE                                # FMEVTYP: POTTYP(1|2)
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 2) && throw(EvAbort(2))
+        und && return NaN32
+        return ex.pottyp[j]
+    elseif nm === :POTSRATE                                # FMEVSRT: POTFSR = SFRATE(sev, mod), RFINAL(sev, mod)
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 4) && throw(EvAbort(2))
+        und && return NaN32
+        e = ex.fm.row.ev
+        return j <= 2 ? e.sfrate[j] : e.rfinal[j-2]
+    elseif nm === :POTREINT                                # FMEVRIN: POTRINT = SXIR(sev, mod)
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 2) && throw(EvAbort(2))
+        und && return NaN32
+        return ex.fm.row.ev.sxir[j]
+    elseif nm === :CARBSTAT                                # FMEVCARB: CARBVAL(1:11) FMCRBOUT, (12:17) FMCHRVOUT
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 17) && throw(EvAbort(2))
+        und && return NaN32
+        return ex.fm.carb[j]
+    elseif nm === :HERBSHRB                                # FMEVLSF: FLIVE(1), FLIVE(2), sum
+        na == 1 || throw(EvAbort(2))
+        j = _ev_nint(x[1]); (j < 1 || j > 3) && throw(EvAbort(2))
+        und && return NaN32
+        fl = ex.fm.flive
+        return j == 1 ? fl[1] : j == 2 ? fl[2] : fl[1] + fl[2]
+    elseif nm === :SNAGS
+        na < 3 && throw(EvAbort(2))
+        L = _ev_nint(x[1]); J = _ev_ispc(x[2]); K = _ev_nint(x[3])
+        (L < 1 || L > 3) && throw(EvAbort(2))
+        _ev_bad_species(s, J) && throw(EvAbort(2))
+        (K < 0 || K > 2) && throw(EvAbort(2))
+        M = na >= 8 ? unsafe_trunc(Int, x[8]) : 0
+        (M == 1 && s.control.ev_phase < 2) && return NaN32
+        und && return NaN32
+        error("event-monitor SNAGS (FMEVSNG snag-list hard/soft TPA/BA/FMSVOL volume) not yet ported")
+    elseif nm === :SALVVOL
+        na < 3 && throw(EvAbort(2))
+        J = _ev_ispc(x[1]); _ev_bad_species(s, J) && throw(EvAbort(2))
+        s.control.ev_phase < 2 && return NaN32
+        # FMSALV (every CUTS) copies the snag list with SALVSPA = 0 and only a salvage fills it ⇒ 0 unless this cycle's
+        # salvage removed snags.
+        fs = s.fire
+        (fs.salv_year == Int32(cycle_year_at(s.control, Int(s.control.cycle))) && fs.tonrms > 0f0) &&
+            error("event-monitor SALVVOL after a salvage (FMEVSAL salvage-list FMSVL2 volume) not yet ported")
+        return 0f0
+    elseif nm === :TREEBIO
+        na < 3 && throw(EvAbort(2))
+        J = na >= 4 ? _ev_ispc(x[4]) : 0                   # evldx.f reads XLDREG(4) even with 3 args (stale register)
+        _ev_bad_species(s, J) && throw(EvAbort(2))
+        und && return NaN32
+        error("event-monitor TREEBIO (FMEVTBM live/dead stem+crown biomass) not yet ported")
+    else # :DWDVAL
+        na == 4 || throw(EvAbort(2))
+        L = _ev_nint(x[1]); J = _ev_nint(x[2]); K = _ev_nint(x[3]); M = _ev_nint(x[4])
+        (L < 1 || L > 2 || J < 0 || J > 2 || K < 1 || K > 7 || M < 1 || M > 7 || K > M) && throw(EvAbort(2))
+        und && return NaN32
+        error("event-monitor DWDVAL (FMDWD CWDVOL/CWDCOV) not yet ported")
+    end
+end
+
+# FMPOFL's EVSET4 group-4 variables (fmpofl.f:247-250): CROWNIDX = OACT1(1), CRBASEHT = ACTCBH, TORCHIDX = OINIT1(1),
+# CRBULKDN = CBD — EVUST4'd (undefined) by FMSDIT each cycle until FMMAIN's FMPOFL; never set without FFE.
+function _ev_ffe_var(name::AbstractString, s::StandState)::Float32
+    ex = s.control.ev_x
+    (_ev_fmatv(s) && ex.ifmyr1 != Int32(-1) && ex.fm !== nothing) || return NaN32
+    w = ex.fm.row
+    name == "CROWNIDX" && return Float32(w.crown_index)
+    name == "CRBASEHT" && return Float32(w.canopy_ht)
+    name == "TORCHIDX" && return Float32(w.torch_index)
+    return Float32(w.cbd)
+end
+
+# FIRE / MINSOIL / FIREYEAR (TSTV4 20, 21, 23): FMSDIT's cycle-1 EVSET4 gives 0 / −1 / BURNYR (−1, fminit.f:111);
+# FMMAIN resets FIRE to 0 each cycle (fmmain.f:57) and only the IE/SO/BC FMCONS set FIRE = 1, FIREYEAR = the burn year
+# and MINSOIL = the mineral-soil exposure on a burn (ie/fmcons.f:87-88,245). In EVMON a burn of the previous cycle's
+# FMMAIN shows; in FMMAIN's own EVTSTV pass, this cycle's.
+function _ev_fire_var(name::AbstractString, s::StandState)::Float32
+    _ev_fmatv(s) || return NaN32
+    fs = s.fire
+    v = s.variant
+    sets = v isa InlandEmpire || v isa SouthCentralOregon || v isa BritishColumbia
+    lastb = -1
+    if sets
+        for b in fs.burn_reports; lastb = max(lastb, Int(b.year)); end
+    end
+    if name == "FIREYEAR"
+        return Float32(lastb)
+    elseif name == "MINSOIL"
+        lastb < 0 && return -1f0
+        error("event-monitor MINSOIL after a burn (FMCONS EXPOSR) not yet ported")
+    end
+    lastb < 0 && return 0f0
+    c = Int(s.control.cycle)                               # 0-based current cycle
+    infm = s.control.ev_x.ifmyr1 != Int32(-1)
+    k = infm ? c : c - 1                                   # the FMMAIN cycle whose FIRE is in force
+    k < 0 && return 0f0
+    lo = cycle_year_at(s.control, k); hi = cycle_year_at(s.control, k + 1)
+    return (lo <= lastb < hi) ? 1f0 : 0f0
+end
+
+"""
+    ev_fm_snap!(s, carb_entry, hrv)
+
+FMMAIN's report-time FFE COMMON the event-monitor functions read — the down-wood CWD pools and live FLIVE as FMCBA/
+FMDOUT leave them (before the annual FMSNAG/FMCWD loop), and CARBVAL from FMCRBOUT (`carb_entry`, the stand carbon
+report row) and FMCHRVOUT (`hrv`).
+"""
+function ev_fm_snap!(s::StandState, crb, released::Float32, hrv)
+    fs = s.fire; ex = s.control.ev_x
+    cv = zeros(Float32, 17)
+    if crb !== nothing
+        cv[1] = crb.aboveground; cv[2] = crb.merch; cv[3] = crb.belowground
+        cv[4] = (fs !== nothing ? fs.user.crdcay : _FM_CRDCAY) > 0f0 ? crb.belowground_dead : -1f0   # fmcrbout.f:181
+        cv[5] = crb.standing_dead; cv[6] = crb.down_wood; cv[7] = crb.forest_floor; cv[8] = crb.shrub_herb
+        cv[9] = crb.total; cv[10] = crb.removed; cv[11] = released
+    end
+    if hrv !== nothing
+        cv[12] = hrv.products; cv[13] = hrv.landfill; cv[14] = hrv.energy
+        cv[15] = hrv.emissions; cv[16] = hrv.stored; cv[17] = hrv.removed
+    end
+    ex.fm = (; row = ex.fm === nothing ? nothing : ex.fm.row, cwd = copy(fs.cwd), flive = fs.flive, carb = cv)
+    return
+end
+
+"""
+    ev_fmmain!(s, year, row)
+
+FMMAIN's EVTSTV(IYR) (fmmain.f:220): with FMPOFL's `row` now complete, IFMYR1 = IYR and the COMPUTEs dated IYR that
+are still pending (undefined in EVMON — typically because they read an FFE function) are evaluated, phase 2.
+"""
+function ev_fmmain!(s::StandState, year::Integer, row)
+    ex = s.control.ev_x
+    e = row.ev
+    pt = ntuple(k -> e.cftype[k] == "SURFACE" ? 1f0 : e.cftype[k] == "COND_CRN" ? 4f0 :
+                     e.cftype[k] == "PASSIVE" ? 2f0 : e.cftype[k] == "ACTIVE" ? 3f0 : ex.pottyp[k], 2)
+    ex.pottyp = pt                                         # fmpofl.f:209-217 (unmatched CFTYPE keeps POTTYP)
+    ex.fm = ex.fm === nothing ? (; row, cwd = copy(s.fire.cwd), flive = s.fire.flive, carb = zeros(Float32, 17)) :
+            merge(ex.fm, (; row))
+    ex.ifmyr1 = Int32(year)
+    fvscyc = Int(s.control.cycle) + 1
+    ctx = EventCtx(fvscyc, Int(year), s)
+    _ev_computes!(s, ctx, fvscyc, Int(year); only_year = Int(year))
+    return
 end
 
 # SPMCDBH (evldx.f:139-430, MYSTR 10600): a class sum over the live records I=1..ITRN (record order) — attribute L of
@@ -1016,7 +1418,7 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         k += 1
         cd, nm, ast = defs[k]
         _compute_due(Int(cd), s, yr, fvscyc) || continue
-        (only_year > 0 && Int(cd) != only_year) && continue
+        (only_year > 0 && (Int(cd) == 0 || Int(cd) < 1000 ? yr : Int(cd)) != only_year) && continue
         d = get(done, k, nothing)
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
