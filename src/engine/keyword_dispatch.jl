@@ -1484,7 +1484,7 @@ function setsite_window(s::StandState)
     return (yr, fvscyc, ce)
 end
 setsite_due(a::ScheduledActivity, (yr, fvscyc, ce)) =
-    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce))
+    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce || (ay < yr && fvscyc == 1)))
 
 """
     apply_setsite!(s) -> Bool
@@ -1744,7 +1744,7 @@ function active_fmort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
         m.kind === :fmort || continue
         my = Int(m.year)
         d = (0 < my < 1000) ? cycle_year_at(c, my - 1) : my          # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year
-        (cs <= d < ce) || continue
+        opcycl_hit(c, d, cs, ce) || continue
         sp_field_matches(c, m.species, sp) || continue
         (m.d1 <= dbh < m.d2) || continue
         d >= lastdate && (val = m.value; lastdate = d)                # date order, ties in keyword order

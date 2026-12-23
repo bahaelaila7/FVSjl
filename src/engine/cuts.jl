@@ -297,7 +297,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # cycle whose 1-based index equals the date (OPNEW/OPFIND date convention).
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
-                             if (yr <= a.year < ce) || (a.icflag == Int32(1) && yr >= a.year) ||
+                             if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && yr >= a.year) ||
                                 (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
     isempty(acts) && return _NO_REMOVAL
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due

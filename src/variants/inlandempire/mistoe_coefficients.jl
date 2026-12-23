@@ -929,7 +929,7 @@ function dm_misinf!(s::StandState)
     yr = Int(current_cycle_year(s)); per = cycle_period_at(c, Int(c.cycle)); fvscyc = Int(c.cycle) + 1
     # cards due THIS cycle: calendar-year date in [yr, yr+per), OR cycle-number date (<1000) == this
     # 1-based cycle (mirrors the OPFIND/OPDONE single-cycle scheduling, same filter as establish!).
-    due = [a for a in c.mistpinf if (yr <= Int(a.year) < yr + per) ||
+    due = [a for a in c.mistpinf if (Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, yr, yr + per)) ||
            (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
     isempty(due) && return s
 
