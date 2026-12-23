@@ -79,7 +79,7 @@ const KT_KFOR = Int[1, 1, 3, 2, 1, 1, 1, 1, 1, 3, 2, 1]
 function _kt_ifor_igl(kodfor_padded::Int)
     ifordi = kodfor_padded ÷ 100000
     idx = findfirst(==(ifordi), KT_JFOR)
-    idx === nothing && return (8, 1)
+    idx === nothing && return (8, 2)     # not found / KODFOR≤0: forkod.f:108 never runs ⇒ grinit.f:190/193 IFOR=8, IGL=2
     ifor = idx == 12 ? 7 : idx           # Kaniksu 613 → 113 (forkod.f:100-102)
     return (ifor, KT_KFOR[ifor])
 end

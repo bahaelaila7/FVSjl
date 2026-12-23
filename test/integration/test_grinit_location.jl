@@ -14,8 +14,9 @@
 # (every growth column off), EC/PN/WC GC, IE PM, OP MA/TO/GC CrWidth sat on the HI clamp. The same stands exposed and
 # pin two forest-default fixes: BM bm_kodfor_remap (blank/unknown forest ⇒ grinit IFOR 4 = 616, not 604: R6 crown BF +
 # volume equations) and CR _cr_forkod! (blank forest ⇒ the not-found trap's Cibola 303, model type 2, not IMODTY 5).
-# BC/CR/KT/OC pin only the inventory-year TreeList (+ Summary where it matches) — see make_goldens.py INV_ONLY for the
-# location-independent projected-cycle residuals left open.
+# Every variant pins its full TreeList + Summary. BC/CR/KT/OC were inventory-year-only until their location-independent
+# projected-cycle residuals were fixed (BC emptied-record MCuM = WK1, CR R3 DVE power association, KT blank-forest
+# IGL=2, OC regent BAL); make_goldens.py INV_ONLY keeps the ':inv' mechanism.
 
 using Test, FVSjl, SQLite, SHA
 

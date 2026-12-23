@@ -255,8 +255,8 @@ function kt_regcons!(s::StandState)
     kotfor = Int(p.forest_idx); kktype = Int(p.habitat_code)
     slope = p.slope; elev = p.elevation; asp = p.aspect
     ca = fcos(asp); sa = fsin(asp)
-    igl = Int(p.geo_location)                       # IGL = KFOR(IFOR) from forkod (sp11 only); 0 → default 3
-    (igl < 1 || igl > 3) && (igl = 3)
+    igl = Int(p.geo_location)                       # IGL = KFOR(IFOR) from forkod (sp11 only); unset → grinit.f:193 IGL=2
+    (igl < 1 || igl > 3) && (igl = 2)
     rhcon = zeros(Float32, 11)
     @inbounds for sp in 1:11
         irhfor = (1 <= kotfor <= 10) ? Int(KT_RG_MAPLOC[kotfor, sp]) : 1

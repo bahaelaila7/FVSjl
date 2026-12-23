@@ -49,23 +49,26 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
     end
     entire = 0.0f0; gcuft6 = 0.0f0; gcuft4 = 0.0f0; twvol = 0.0f0
     intbdft = 0.0f0; scbdft = 0.0f0; um4 = 0.0f0; um6 = 0.0f0
-    d1 = 1.0f0 / d; d15 = fpow(d, 1.5f0)                       # DBHOB^-1, DBHOB^1.5
+    # gfortran integer powers: DBHOB**2 = D*D (so C*DBHOB**2 = C·(D·D), not (C·D)·D), DBHOB**(-1) = 1/D,
+    # DBHOB**(-2) = 1/(D·D), DBHOB**(-3) = 1/(D·(D·D)) — not products of 1/D. MEASURED FVScr_up r3d2hv.f 301DVEW202
+    # GCUFT4 (grinit CR stand 2000: LP D 8.160954/24.000002 MCuFt 1 ULP).
+    d1 = 1.0f0 / d; d2inv = 1.0f0 / (d * d); d3inv = 1.0f0 / (d * (d * d)); d15 = fpow(d, 1.5f0)
 
     if spc == "093"                                            # Engelmann spruce, etc.
         entire = 0.225466f0 + 0.002170f0 * d2h
-        um6 = -0.2664752f0 + 0.006129f0 * ((6f0^3 * h) / d15) + 0.007431f0 * d * d
+        um6 = -0.2664752f0 + 0.006129f0 * ((6f0^3 * h) / d15) + 0.007431f0 * (d * d)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (5.987363f0 - 9.847918f0 * d1 - (-300.812808f0) * d1 * d1 - 2855.342454f0 * d1 * d1 * d1)
-        scbdft = intbdft * (0.878454f0 - 15.998458f0 * d1 * d1)
-        um4 = -0.2664752f0 + 0.006129f0 * ((4f0^3 * h) / d15) + 0.007431f0 * d * d
+        intbdft = gcuft6 * (5.987363f0 - 9.847918f0 * d1 - (-300.812808f0) * d2inv - 2855.342454f0 * d3inv)
+        scbdft = intbdft * (0.878454f0 - 15.998458f0 * d2inv)
+        um4 = -0.2664752f0 + 0.006129f0 * ((4f0^3 * h) / d15) + 0.007431f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "113"                                        # SW white/bristlecone/limber/foxtail pine
         entire = 0.160889f0 + 0.002032f0 * d2h
-        um6 = -0.213005f0 + 0.004912f0 * ((6f0^3 * h) / d15) + 0.006061f0 * d * d
+        um6 = -0.213005f0 + 0.004912f0 * ((6f0^3 * h) / d15) + 0.006061f0 * (d * d)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.691967f0 - 7.520114f0 * d1 - 216.348366f0 * d1 * d1)
+        intbdft = gcuft6 * (6.691967f0 - 7.520114f0 * d1 - 216.348366f0 * d2inv)
         scbdft = intbdft * (1.006086f0 - 2.384660f0 * d1)
-        um4 = -0.213005f0 + 0.004912f0 * ((4f0^3 * h) / d15) + 0.006061f0 * d * d
+        um4 = -0.213005f0 + 0.004912f0 * ((4f0^3 * h) / d15) + 0.006061f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "122" && reg == "300"                        # ponderosa pine (R3 self-contained)
         if d2h <= 31629.91964f0
@@ -77,26 +80,26 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
         scbdft *= 10.0f0
         gcuft6 = d2h <= 33590.92207f0 ? (-1.7751f0 + 0.0018897f0 * d2h) : (-13.542f0 + 0.00224f0 * d2h)
         entire = 0.081072f0 + 0.001984f0 * d2h
-        um4 = -0.125349f0 + 0.003604f0 * ((4f0^3 * h) / d15) + 0.005406f0 * d * d
+        um4 = -0.125349f0 + 0.003604f0 * ((4f0^3 * h) / d15) + 0.005406f0 * (d * d)
         gcuft4 = entire - um4
-        um6 = -0.125349f0 + 0.003604f0 * ((6f0^3 * h) / d15) + 0.005406f0 * d * d
+        um6 = -0.125349f0 + 0.003604f0 * ((6f0^3 * h) / d15) + 0.005406f0 * (d * d)
         twvol = um6 - um4
         # NOTE: 122+300 leaves INTBDFT=0 (r3d2hv fills VOL(10)=INTBDFT=0; board = SCBDFT only)
     elseif spc == "015" && reg == "301"                        # white fir (R3-01)
         entire = 0.210904f0 + 0.001840f0 * d2h
-        um6 = -0.182700f0 + 0.001248f0 * ((6f0^3 * h) / d) + 0.006245f0 * d * d       # NOTE: /D (^1.0), not /D^1.5
+        um6 = -0.182700f0 + 0.001248f0 * ((6f0^3 * h) / d) + 0.006245f0 * (d * d)       # NOTE: /D (^1.0), not /D^1.5
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.246875f0 - 7.019940f0 * d1 - 201.958728f0 * d1 * d1)
-        scbdft = intbdft * (1.0f0 - 1.888144f0 * d1 - 8.851449f0 * d1 * d1)
-        um4 = -0.182700f0 + 0.001248f0 * ((4f0^3 * h) / d) + 0.006245f0 * d * d
+        intbdft = gcuft6 * (6.246875f0 - 7.019940f0 * d1 - 201.958728f0 * d2inv)
+        scbdft = intbdft * (1.0f0 - 1.888144f0 * d1 - 8.851449f0 * d2inv)
+        um4 = -0.182700f0 + 0.001248f0 * ((4f0^3 * h) / d) + 0.006245f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "202" && reg == "301"                        # Douglas-fir (R3-01)
         entire = 0.438374f0 + 0.001756f0 * d2h
-        um6 = -0.083149f0 + 0.001219f0 * ((6f0^3 * h) / d) + 0.005417f0 * d * d       # /D (^1.0)
+        um6 = -0.083149f0 + 0.001219f0 * ((6f0^3 * h) / d) + 0.005417f0 * (d * d)       # /D (^1.0)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.587353f0 - 0.892716f0 * d1 - 243.514909f0 * d1 * d1)
+        intbdft = gcuft6 * (6.587353f0 - 0.892716f0 * d1 - 243.514909f0 * d2inv)
         scbdft = intbdft * (1.000897f0 - 4.100072f0 * fpow(d, -1.177748f0))
-        um4 = -0.083149f0 + 0.001219f0 * ((4f0^3 * h) / d) + 0.005417f0 * d * d
+        um4 = -0.083149f0 + 0.001219f0 * ((4f0^3 * h) / d) + 0.005417f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
         scbdft *= 0.932f0
     elseif spc == "060" || spc == "106" || spc == "800" || spc == "999"   # WOODLAND (VOLEQU(2:3)="00" ⇒ INT-391)

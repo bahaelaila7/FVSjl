@@ -164,7 +164,7 @@ estimate, blended in for 2 < D < XMAX via XWT. Returns the final HTG.
                                ba::Float32, avh::Float32, si::Float32, hcor::Float32,
                                htg_large::Float32, scale::Float32 = 1f0, xrhgro::Float32 = 1f0)::Float32
     cr_regent = Float32(crown_pct)/10f0                 # regent CR = ICR/10
-    bal = (1f0 - pct/100f0)*ba                          # stand BAL (jl pct = t.crown_ratio)
+    bal = ((100f0 - pct)/100f0)*ba                      # oc/regent.f BAL=((100.0-PCT(I))/100.0)*BA (jl pct = t.crown_ratio)
     relht = avh > 0f0 ? h/avh : 1f0
     relht > 1.05f0 && (relht = 1.05f0)
     htgrr = oc_smhtgf(sp, d, h, cr_regent, ba, bal, si, relht)
