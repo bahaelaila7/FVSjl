@@ -5,7 +5,7 @@ using Test, FVSjl
 const _FC_DIR = joinpath(@__DIR__, "..", "fixtures", "forest_codes")
 const _FC_VAR = Dict("sn" => FVSjl.Southern(), "kt" => FVSjl.Kootenai(), "op" => FVSjl.Olympic(), "so" => FVSjl.SouthCentralOregon(),
                      "cr" => FVSjl.CentralRockies(), "cs" => FVSjl.CentralStates(), "ls" => FVSjl.LakeStates(), "ne" => FVSjl.Northeast(),
-                     "ak" => FVSjl.SoutheastAlaska())
+                     "ak" => FVSjl.SoutheastAlaska(), "on" => FVSjl.Ontario())
 _fc_rows(t) = [l for l in split(t, '\n') if occursin(r"^\s*(19|20)\d\d ", l)]
 
 @testset "forest codes vs live FVS" begin
