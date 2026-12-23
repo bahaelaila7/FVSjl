@@ -578,11 +578,17 @@ function _svestb_lottery_dead!(s::StandState, sv::SVSState, recs::Vector{Int}, p
     return itotal
 end
 
+# so/fmvinit.f:226-232 leaves ALLDWN/DECAYX/FALLX/HTX at −1 for FMCBA to set by forest; with the FFE off SVSTART calls
+# FMCBA's ENTRY SNGCOE instead (svstart.f:130-134) — the same per-species values (`_so_snag_coef`). MEASURED FVSso_up
+# SVS without FMIN, forest 601: SVSNAGE DKTIME 95 (JYRSOFT·DECAYX 1) for the inventory SP snags.
+_svs_so_sngcoe(s::StandState) = s.variant isa SouthCentralOregon && (s.fire === nothing || isempty(s.fire.params.snag_htx))
+
 # FMVINIT HTX(KSP,1:4) as FMSNGHT reads it (the FFE's seeded/SNAGBRK table when FFE is on, else the variant's
 # {v}/fmvinit.f defaults — FMVINIT runs in every build, fminit.f, whether or not FMIN is used).
 function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     fs = s.fire
     (fs !== nothing && !isempty(fs.params.snag_htx)) && return get(fs.params.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))
+    _svs_so_sngcoe(s) && return _so_snag_coef(Int(s.plot.user_forest_code), sp)[4]
     tab = _ffe_west_htx(s.variant)
     tab !== nothing && return tab[sp]
     s.variant isa EasternMontana && (h = EM_FM_HTX[sp]; return (h, h, h, h))
@@ -591,16 +597,23 @@ function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
 end
 
-# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %, CASE DEFAULT otherwise; the
-# R6 FMR6HTLS branch (PN/WC/BM/EC/OP, SO-Oregon) is not ported for SVS. NYRS = the FFE common (svs nyrs).
+# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %; CASE('PN','WC','BM','EC','OP')
+# and CASE('SO') on a non-California forest (fmsnght.f:74-128) call FMR6HTLS first — one RANN per call (the SVSNAGE
+# RANNGET/RANNPUT bracket, svsnage.f:331/405, rolls it back) — and use its loss X2 for a pool whose HTX is within
+# [0.99,1.01]; CASE DEFAULT otherwise. One FMR6HTLS = r6_htls, the selection = the FFE's `_snag_r6htls`. NYRS = svs nyrs.
 function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, htcurr::Float32, ihrd::Integer)::Float32
-    r6_ffe_code(s.variant) === :none ||
-        error("SVS snag aging: FMSNGHT's FMR6HTLS branch ($(nameof(typeof(s.variant)))) is not ported")
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
     htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
-    if s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
+    r6 = _snag_r6htls(s)
+    if r6 !== :none
+        x2 = r6_htls(r6, Int(ksp), rann!(s.rng))                          # fmsnght.f:75 / :103 CALL FMR6HTLS(KSP,X2)
+        i = htcurr > 0.5f0 * htd ? i1 : i2
+        htr = htcurr > 0.5f0 * htd ? htr1 : htr2
+        htsnew = (htx[i] > 1.01f0 || htx[i] < 0.99f0) ? htcurr * _svs_powi(1f0 - htr * htx[i] * sftmult, nyrs) :
+                                                        htcurr * _svs_powi(1f0 - x2, nyrs)
+    elseif s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
         htsnew = htcurr > 0.75f0 * htd ? htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs) : htcurr
     elseif htcurr > 0.5f0 * htd
         htsnew = htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs)
@@ -614,6 +627,7 @@ end
 # FMSNGDK (fire/vbase/fmsngdk.f) years-to-soft with DECAYX (SNAGDCAY override when FFE is on); XMOD = SVHABT = 1.
 function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
     dcx = coef_col(s.coef, :snag_decayx)[ksp]
+    _svs_so_sngcoe(s) && (sd = _so_snag_coef(Int(s.plot.user_forest_code), ksp)[3]; sd === nothing || (dcx = sd))
     s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
@@ -636,6 +650,10 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
     denttl <= 0f0 && return (0f0, 0f0, 0f0)
     coef = s.coef; fs = s.fire
     fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
+    if _svs_so_sngcoe(s)
+        sfx, sad, _, _ = _so_snag_coef(Int(s.plot.user_forest_code), ksp)
+        sfx === nothing || (fx = sfx; ad = sad)
+    end
     rsoft = 0f0; rsmal = 0f0
     if fs !== nothing
         fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
@@ -648,7 +666,10 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
                                                           1f0 - fexp(flog(dzero / denttl) / p.pb_time))
         end
     end
-    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
+    # the variant's FMSFALL reads PLOT KODFOR and the R6 habitat ITYPE (so/fmsfall.f:84 California vs FMR6SDCY/FMR6FALL;
+    # bm/ec/wc/pn/op FMR6FALL) — the same arguments as the FFE's own FMSNAG call
+    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant,
+                               itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
     return (dfalln, rsoft, rsmal)
 end
 

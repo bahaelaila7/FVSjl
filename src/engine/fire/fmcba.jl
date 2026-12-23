@@ -122,6 +122,18 @@ Update the stand's `FireState` cover type, percent cover, big DBH, live fuels, a
 # fire_species_props.csv values (ALLDWN 110/90/100, FALLX = DECAYX = 1), HTX 1 for all four (FMR6HTLS), PBSOFT=PBSMAL=0.
 # A SNAGFALL/SNAGDCAY/SNAGBRK/SNAGPBN keyword value is kept (the per-species override dicts / a non-negative PB*).
 # MEASURED FVSso_g16 15364795010497 (forest 505) FVS_SnagDet 2020: the inventory SH snags 23.5->17.79 ft live, jl held them.
+# so/fmcba.f:905-975 per species (the FMCBA first-year block and its ENTRY SNGCOE, which SVSTART calls when the FFE is
+# off, svstart.f:130-134): (FALLX, ALLDWN, DECAYX, HTX(1:4)); `nothing` for FALLX/ALLDWN/DECAYX = the Oregon values the
+# species table already carries (fire_species_props.csv).
+function _so_snag_coef(kodfor::Integer, sp::Integer)
+    if (500 <= kodfor < 600) || kodfor == 701
+        fx, ad = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
+                 sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
+        return (fx, ad, 999f0, (1f0, 0f0, 1f0, 0f0))
+    end
+    return (nothing, nothing, nothing, (1f0, 1f0, 1f0, 1f0))
+end
+
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)
@@ -129,16 +141,11 @@ function _so_snag_params!(s::StandState)
     nsp = nspecies(s.variant)
     @inbounds for sp in 1:nsp
         k = Int32(sp)
-        if ca
-            fx, ad = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
-                     sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
-            haskey(p.snag_fallx_ovr, k) || (p.snag_fallx_ovr[k] = fx)
-            haskey(p.snag_alldwn_ovr, k) || (p.snag_alldwn_ovr[k] = ad)
-            haskey(p.snag_decayx_ovr, k) || (p.snag_decayx_ovr[k] = 999f0)
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 0f0, 1f0, 0f0))
-        else
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 1f0, 1f0, 1f0))
-        end
+        fx, ad, dcx, htx = _so_snag_coef(kodfor, sp)
+        fx === nothing || haskey(p.snag_fallx_ovr, k) || (p.snag_fallx_ovr[k] = fx)
+        ad === nothing || haskey(p.snag_alldwn_ovr, k) || (p.snag_alldwn_ovr[k] = ad)
+        dcx === nothing || haskey(p.snag_decayx_ovr, k) || (p.snag_decayx_ovr[k] = dcx)
+        haskey(p.snag_htx, k) || (p.snag_htx[k] = htx)
     end
     p.pb_soft < 0f0 && (p.pb_soft = ca ? 1f0 : 0f0)
     p.pb_smal < 0f0 && (p.pb_smal = ca ? 0.9f0 : 0f0)
