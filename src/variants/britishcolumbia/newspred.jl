@@ -1036,6 +1036,9 @@ function dm_tregro!(s::StandState, lastyr::Int)
                                 for sidx in lht:uht
                                     htwt = dm_htwt(ms.brkpnt, v, r, sidx, lht, uht)   # v, per FVS
                                     rad = ms.dmrdmx[u, sidx, DM_RADIUS]
+                                    # dmtreg.f:440 ATAN → glibc atanf (fatan). Julia's atan(Float32) differs on ~1% of these calls
+                                    # (ns 1108/123906), moving NewSpr by an ULP; MEASURED not output-visible in any of the 34 cases
+                                    # nor 4 stands × 20 cycles (YSM029-246/250/265/266) — kept for pool-level bit-exactness.
                                     xang = fatan(rad / (Float32(m) - 0.5f0)) * DM_TWOPIE
                                     ms.newspr[u, r-1] += htwt * xang * sprfld[sidx] * rad
                                 end
