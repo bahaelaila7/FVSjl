@@ -3862,8 +3862,15 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         eq === nothing && continue
         name = uppercase(strip(t[1:eq-1])); expr = strip(t[eq+1:end])
         (isempty(name) || isempty(expr)) && continue
-        push!(s.control.compute_defs, (date, String(name), parse_event_condition(String(expr))))
+        # EVUSRV (evusrv.f:66-77): an assigned name ALGKEY already knows — a keyword variable/function, a species,
+        # SPGROUP or PTGROUP name — is reserved ⇒ FVS15, the expression is ignored.
+        if String(name) in _EV_KNOWN_NAMES || _ev_alpha_const(String(name), s) !== nothing
+            errgro!(s, 15); continue
+        end
+        ast = _ev_resolve_consts(s, parse_event_condition(String(expr)))   # ALGSPP/ALGPTG at compile time
+        push!(s.control.compute_defs, (date, String(name), ast))
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)
+        _ev_register_unknown!(s, ast)                                                           # unknown RHS names (EVUSRV)
     end
     return
 end
@@ -3934,12 +3941,12 @@ function _ev_close!(s::StandState)
     ev === nothing && return
     s.control.ev_open = nothing; s.control.lopevn = false
     append!(s.control.ag_groups, ev.leg_labels)
-    if _ev_bad_symop(ev.cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+    if _ev_bad_symop(ev.cond) || !_ev_logical_ok(parse_event_condition(ev.cond))   # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
         errgro!(s, 12)
         return
     end
     push!(s.control.conditionals,
-          ConditionalActivity(parse_event_condition(ev.cond), ev.acts, strip(ev.cond), ev.leg_labels[1],
+          ConditionalActivity(_ev_resolve_consts(s, parse_event_condition(ev.cond)), ev.acts, strip(ev.cond), ev.leg_labels[1],
                               ev.items, ev.iwait, Int32(-1)))
     return
 end

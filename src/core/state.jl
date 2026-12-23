@@ -98,6 +98,37 @@ const CutRecord = @NamedTuple{species::Int32, dstmp::Float32, prem::Float32,
 
 # Control — COMMON /CONTRL/ + /CONCHR/ : simulation control & flags
 # ---------------------------------------------------------------------------
+"""
+Event-monitor function state the EVLDX functions read (evldx.f / evtstv.f):
+  * `rows` — this run's summary rows by FVS cycle (IOSUM(·,I), SUMSTAT); `cur` = the current row as IOSUM holds it during
+    the cycle (the DISPLY start-of-cycle part; the removal/growth part is loaded at the end of the cycle);
+  * `bccfsp` / `accfsp` — RELDSP by species at EVTSTV phase 1 / phase 2 (BCCFSP / ACCFSP);
+  * `deleted` — COMPUTE def ⇒ the FVS cycle an ALGEVL error deleted it in (OPDEL1);
+  * `ostrst` — OSTRST(1:33, 1:2), the SSTAGE before/after-thin stratum statistics (STRSTAT);
+  * `dist` — the DBHDIST attribute distributions (column = attribute 1-13: OACC OMORT ONTCUR OCVCUR OMCCUR OBFCUR ONTREM
+    OCVREM OMCREM OBFREM ONTRES OSCCUR OSCREM; row = the 10/30/50/70/90th percentile DBH, max DBH, total); `cut` ⇒ this
+    cycle's CUTS removed trees (TCUT>0, so ONTRES is computed);
+  * `fm` — the FFE potential-fire / fuel values FMMAIN last left in COMMON (nothing ⇒ none yet); `ifmyr1` = IFMYR1
+    (−1 from FMSDIT until this cycle's FMMAIN runs ⇒ every FFE function is undefined in EVMON).
+"""
+Base.@kwdef mutable struct EvExtra
+    rows::Vector{Any} = Any[]
+    cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
+    bccfsp::Vector{Float32} = Float32[]
+    accfsp::Vector{Float32} = Float32[]
+    deleted::Dict{Int,Int32} = Dict{Int,Int32}()
+    ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
+    xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations
+    sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
+    dist::Matrix{Float32} = zeros(Float32, 7, 13)
+    cut::Bool = false
+    uses::Set{Symbol} = Set{Symbol}()
+    fm::Any = nothing
+    ifmyr1::Int32 = Int32(0)
+    rfinal::Float32 = 0f0
+    pottyp::NTuple{2,Float32} = (0f0, 0f0)
+end
+
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
 
@@ -554,6 +585,7 @@ mutable struct Control
     ipvec::Vector{Int32}
     intree_npts::Int32
     intree_tail::Int8
+    ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
 end
 
 function Control()
@@ -661,6 +693,7 @@ function Control()
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false,                                     # forkod_ran, ak_forfound, unprocessed
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
+        EvExtra(),                                               # ev_x
     )
 end
 

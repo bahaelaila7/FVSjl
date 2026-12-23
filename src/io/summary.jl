@@ -226,6 +226,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     ncyc < 1 && (ncyc = Int(s.control.ncycle))
     # FFE Stand Carbon Report (CARBREPT): carbon_on gates only the REPORT-row collection. The per-cycle
     # fuel DYNAMICS (below) run for any FFE-active stand.
+    # Event-monitor FFE functions (POTFLEN, FUELLOAD, CARBSTAT, …) read the FMPOFL/FMCRBOUT COMMON FVS fills every FMMAIN
+    # whether or not the PotFire/Carbon reports are requested: collect them privately when only the event monitor needs them.
+    ev_ffe = s.fire !== nothing && s.fire.active && _ev_ffe_used(s)
+    ev_ffe && potfire_collect === nothing && (potfire_collect = Any[])
+    ev_ffe && carbon_collect === nothing && :CARBSTAT in s.control.ev_x.uses && (carbon_collect = Any[])
     carbon_on = carbon_collect !== nothing && s.fire !== nothing && s.fire.active
     # FFE surface-fuel dynamics (decay + snag falldown + crown-lift → down wood) run EVERY cycle for any
     # FFE-active stand, exactly as FVS fmmain.f does — NOT only when the Carbon report is on. The down-
@@ -447,6 +452,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # `seam=true`: called from grow_cycle!'s FMMAIN seam (gradd.f:118) on FMMAIN's own tree list — after REGENT's direct
         # small-tree DBH/ICR and, in a tripling cycle, on the TRIPLEd records — so no virtual tripling and no DENSE (FVS's
         # BA/plot statistics at FMMAIN are still the post-CUTS DENSE's, grincr.f:311).
+        # the report-time FFE COMMON for the event monitor's FMMAIN pass (FMCRBOUT CARBVAL, FMCHRVOUT, CWD, FLIVE)
+        _ev_snap = function (st)
+            ce = (carbon_collect !== nothing && !isempty(carbon_collect) && carbon_collect[end][1] == r.year) ?
+                 carbon_collect[end] : nothing
+            hrv = :CARBSTAT in st.control.ev_x.uses ? harvested_carbon_report(st, r.year, _fm_ichabt(st)) : nothing
+            ev_fm_snap!(st, ce === nothing ? nothing : ce[2], ce === nothing ? 0f0 : Float32(ce[6]), hrv)
+        end
         _ffe_reports! = function (; seam::Bool = false)
         # FMMAIN (and its FMCRBOUT/FMDOUT/FMSSUM reports) runs once per projection CYCLE (fvs.f cycle loop), never
         # for the post-projection final row — live FVS_Carbon/Fuels/SnagSum carry NUMCYCLE rows, no final year.
@@ -475,6 +487,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             seam || compute_density!(s)
             push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
         end
+        ev_ffe && !last && !fire_this_cycle && _ev_snap(s)
         end
         last && _ffe_reports!()
         # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
@@ -572,12 +585,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
             evmon2!(s, rem)
-            # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
-            # in EVMON phase 1 or 2 — holding the values computed then.
-            if compute_collect !== nothing
-                cpsnap = snapshot_compute!(s, r.year, c)
-                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
-            end
             # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
             # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
             # DUBSCR crown, and in a tripling cycle TRIPLE (grincr.f:543) has split the records. A non-fire cycle's whole
@@ -643,6 +650,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         if pf_fire                                   # FMPOFL after FMBURN (fmmain.f:177-194)
                             pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                             pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
+                            if ev_ffe && pfr !== nothing             # FMMAIN's EVTSTV(IYR) (fmmain.f:220)
+                                _ev_snap(st); ev_fmmain!(st, Int(r.year), pfr)
+                            end
                         end
                     end) : nothing
             # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
@@ -653,6 +663,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         (isempty(potfire_collect) || potfire_collect[end][1] != r.year) && return
                         y, row, c1 = potfire_collect[end]
                         potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)
+                        ev_ffe && ev_fmmain!(st, Int(r.year), potfire_collect[end][2])   # FMMAIN's EVTSTV(IYR) (fmmain.f:220)
                     end) : nothing
             # The non-fire FMMAIN pass at grow_cycle!'s FMMAIN seam (gradd.f:118, see above): on the TRIPLEd list when the
             # cycle triples (a scratch copy, as for FMPTRH), else on the stand's own records.
@@ -675,6 +686,12 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(s, r.year, _fm_ichabt(s))))
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
+            # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
+            # in EVMON phase 1 or 2, or FMMAIN's EVTSTV(IYR) pass — holding the values computed then.
+            if compute_collect !== nothing
+                cpsnap = snapshot_compute!(s, r.year, c)
+                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
+            end
             # Climate-FVS report (clauestb.f/DBSCLSUM): collected POST-growth, labeled with the cycle-START year,
             # viability sampled at report_year+fint/2 — the offset FVS uses (see climate_report). c.spmort1/2 were
             # just populated by grow_cycle!'s apply_climate_mort!.

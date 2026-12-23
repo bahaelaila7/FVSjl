@@ -831,6 +831,7 @@ function _cuts_pctile_removals!(s::StandState)
     end
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
+    _ev_removal_dists!(s, ind, wk3, f)              # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820)
     return
 end
 
