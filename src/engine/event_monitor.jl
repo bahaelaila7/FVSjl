@@ -461,7 +461,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             for jj in 2:cnt+1
                 gp = Int(c.ptgroup_assign[jptgrp, jj])
                 if c.ithnpi == Int32(1)
-                    pid = s.plot.point_ids
+                    pid = s.control.ipvec                 # IPVEC (evldx.f), carried COMMON
                     (1 <= t.plot_id[i] <= length(pid) && gp == pid[t.plot_id[i]]) && (jp = Int(t.plot_id[i]); found = true; break)
                 else
                     gp == t.plot_id[i] && (jp = Int(t.plot_id[i]); found = true; break)

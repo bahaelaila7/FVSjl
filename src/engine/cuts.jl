@@ -1832,7 +1832,7 @@ end
 # An inventory point number → FVS sequential point (cuts.f:510-520): ITHNPI = 1 (POINTREF default) matches IPVEC, else the
 # number is taken as sequential when ≤ IPTINV. 0 = not found.
 function _pt_seq_index(s::StandState, jp::Integer)::Int
-    np = Int(s.plot.points_inv); pid = s.plot.point_ids
+    np = Int(s.plot.points_inv); pid = s.control.ipvec   # IPVEC incl. the carried tail beyond IPTKNT
     s.control.ithnpi != Int32(1) && return (1 <= jp <= np) ? Int(jp) : 0
     @inbounds for ipchk in 1:min(np, length(pid))
         pid[ipchk] == jp && return ipchk

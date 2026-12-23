@@ -1953,6 +1953,7 @@ function run_keyfile(keypath::AbstractString;
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
+        prev_stand[] === nothing || carry_intree_commons!(s, prev_stand[])   # IPVEC / LBIRTH above what this stand read
         prev_stand[] = s
         notre!(s)
         setup_growth!(s)

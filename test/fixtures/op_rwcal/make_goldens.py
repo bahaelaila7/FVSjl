@@ -7,7 +7,7 @@ CaseID; REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, 
 '\\n'-terminated; 'absent' when the case writes no such table. test/integration/test_op_rwcal.jl hashes FVSjl the same way."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles/FVSop_up'
-CASES = {'cal': 'cal.db', 'calg': 'calg.db', 'cal2': 'cal2.db', 'cal3': 'cal2.db', 'rwest': 'rw.db', 'rwest10': 'rw.db'}
+CASES = {'cal': 'cal.db', 'calg': 'calg.db', 'cal2': 'cal2.db', 'cal3': 'cal2.db', 'cal4': 'cal2.db', 'rwest': 'rw.db', 'rwest10': 'rw.db'}
 TABLES = [('FVS_TreeList', 'Year,TreeId,TreeIndex'), ('FVS_StrClass', 'Year'), ('FVS_CalibStats', 'rowid'),
           ('FVS_Error', 'rowid')]
 
