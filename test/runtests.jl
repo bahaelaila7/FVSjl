@@ -269,6 +269,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_bcv2sei.jl")  # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/JBECY/ITYPE → DGCONS/DGF/SEIMORT/MORCON/REGENT) vs FVSbc_up: 6 BEC/site stands, .sum + per-year SHA-256 of every FVS_TreeList_Metric column, 5 cycles
     include("integration/test_op_rwcal.jl")  # OP redwood LESTB DBH + LSTART small-tree HTG calibration (FVS27, FVS_CalibStats SM rows in IREF order, CALBSTAT FNMIN/NCALHT) vs FVSop_up: 7 cases, .sum + SHA-256 of TreeList/StrClass/CalibStats/Error
     include("integration/test_kt_match.jl")  # estb MATCH tally (TALLY 1 >20 yr after inventory: PLPROB→NSTORE, ESPROB·NEWTPP/ITPP) + IPVEC/LBIRTH COMMON carried across stands vs FVSkt_up: .sum + SHA-256 of TreeList/Summary/Error
+    include("integration/test_ci_r1vol.jl")  # CI region-1 Nez Perce (117): ci/sitset.f IREGN=KODFOR/100 ⇒ voleqdef.f R1_EQN (I00FW2W / 616BEHW / 102DVEW R1KEMP / 200DVEW R2OLDV) vs FVSci_up: .sum + TreeList/Summary/InvReference/Carbon/SnagSum SHA-256
     include("integration/test_oc_firemort.jl")  # OC multi-stand: non-tripling fire cycle MortPA = FMKILL WK2 MAX(MORTS,FIRKIL) + carried IPVEC vs FVSoc_up: .sum + SHA-256 of TreeList/Summary
     include("integration/test_orgvols.jl")      # ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL volumes (OC SWO, OP NWO) vs strict oracles + fvs-17/fvs-20 guards
     include("integration/test_forkod_fvs03.jl")   # FORKOD FVS03 per variant + DBSERROR/DBSREFERENCE case, DSNOUT refusal/carry vs FVS{v}_up

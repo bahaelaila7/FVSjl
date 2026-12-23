@@ -296,14 +296,17 @@ function bm_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
 end
 
 """
-    r6_behre_vol(d, hv, bark, fclass, dbhmin, lbf, lft) -> (VOL1, VOL2, VOL4, HT1PRD)
+    r6_behre_vol(d, hv, bark, fclass, dbhmin, lbf, lft; mtopp = 4.5f0) -> (VOL1, VOL2, VOL4, HT1PRD)
 
 NVEL R6VOL (VOLEQ 616BEHW***, region-6 Behre) as FVS's NATCRS calls it: total cubic VOL(1) (r6vol3 ZONE 1, or the
 TTH≤17.3 cylinder), Scribner VOL(2) = Σ ANINT(log), merch cubic VOL(4) = Σ ANINT(10·log)/10 on the R6DIBS bucking to
-TOPDIAM 4.5, and HT1PRD = 1 + Σ XLEN (0 when not bucked). `lbf`/`lft` collect the per-log ECVOL pairs (or `nothing`).
-Shared by BM (minor species) and KT on its region-6 forest (Colville 621).
+TOPDIAM `mtopp` (= the variant's grinit TOPD: 4.5 BM/KT, 6.0 CI), and HT1PRD = 1 + Σ XLEN (0 when not bucked).
+`lbf`/`lft` collect the per-log ECVOL pairs (or `nothing`). Shared by BM (minor species), KT on its region-6 forest
+(Colville 621) and CI on its region-1 forest (Nez Perce 117, PY 616BEHW231). volinit.f:350-358 passes MTOPP straight
+to R6VOL (no MRULES region dependence on this path).
 """
-function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, dbhmin::Float32, lbf, lft)
+function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, dbhmin::Float32, lbf, lft;
+                      mtopp::Float32 = 4.5f0)
     ht1 = 0f0
     dbtbh = d * (1f0 - bark)                          # double bark thickness (fvsvol.f:153)
     dbhib = d - dbtbh
@@ -312,7 +315,7 @@ function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, d
         0.00272708f0 * (dbhib * dbhib) * hv          # r6vol.f:104 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH (NOT (K·d)·d)
     else
         v = bm_r6vol3(d, dbtbh, fclass, hv, 1)       # ZONE 1 total cubic → VOL(1)
-        mtopp = 4.5f0                         # TOPDIAM = TOPD (no ×BARK, FVS abe179c7) (fvsvol.f)
+        # TOPDIAM = TOPD (no ×BARK, FVS abe179c7) (fvsvol.f) — the `mtopp` keyword
         xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, hv) # log bucking → small-end diams
         # r6vol.f:121-125: HT1PRD = 1.0 + Σ XLEN(1:20) (TTH>0), identical for the CF and BF NATCRS calls
         # (same MTOPP=TOPD [×BARK until FVS abe179c7]); the TTH≤FC_HT cylinder branch above never reaches here (HT1PRD=0).
