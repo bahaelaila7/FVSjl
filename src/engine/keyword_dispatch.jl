@@ -23,11 +23,6 @@ const KNOWN_NOOP = Set([
     # pure I/O / echo / debug / report control
     "SCREEN", "NOSCREEN", "ECHOSUM", "ECHO", "NOECHO", "NOSUM",
     "NODEBUG", "DEBUG", "REWIND", "ENDFILE", "FVSSTAND",
-    # CCADJ (sstage.f act 444): adjusts CCCOEF/CCCOEF2 used ONLY inside SSTAGE (the structural-
-    # stage CLASSIFICATION, Stage et al.) — verified .sum-inert (FVSjl doesn't emit SSTAGE; the
-    # coefficient never reaches DGF/CCF growth). Variant-agnostic (sstage is base). Recognize when
-    # SSTAGE output is in scope.
-    "CCADJ",
     # bare-stand flag (also handled explicitly below; harmless here)
     "NOTREES",
     # CHEAPO (initre.f option 65 :6500): JOSUME unit + LECON ⇒ ECVOLS/ECREMS/ECOUT/ECEND/ECLBL/ECOPLS write the old
@@ -345,15 +340,95 @@ end
 """
     kw_permafrost!(s, rec)
 
-PERMAFROST (AK only, initre.f option 146 → OPNEW act 445, processed in grincr.f:203-217): turn the
-permafrost diameter-growth modifier ON/OFF (`LPERM`). Field 1 = date/cycle, field 2 = 0 (OFF) / 1 (ON).
-FVS schedules the activity at the date and grincr sets `LPERM` per cycle; jl applies it directly (the
-common single-setting case; a dated future toggle is applied from parse time, not deferred — permafrost
-is normally set at stand start). Field 2 required by FVS (LNOTBK(2)); a value of 1 sets it on.
+PRMFROST (initre.f option 146, :14600-14620): field 2 blank ⇒ KEYDMP + FVS04, ignored; else OPNEW(IDT, 445, 1, ARRAY(2))
+(IDT=1 unless field 1). GRINCR (`apply_permafrost!`) sets LPERM when the activity's cycle comes.
 """
 function kw_permafrost!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
-    s.control.permafrost = p[2] && v[2] == 1f0
+    (length(p) >= 2 && p[2]) || (errgro!(s, 4); return)
+    idt = p[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.acts.permafrost, ScheduledActivity(idt, Int32(445), (Float32(v[2]), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    return
+end
+
+# grincr.f:206-221: every PRMFROST activity of this cycle (OPSORT order) — PRM(1) = 0 ⇒ LPERM false, = 1 ⇒ true, other
+# values leave it. Called at the top of GRINCR, after SETSITE (every variant's grincr.f; only AK's DGF reads LPERM).
+function apply_permafrost!(s::StandState)
+    isempty(s.control.acts.permafrost) && return
+    for a in _cycle_acts(s, s.control.acts.permafrost)
+        a.params[1] == 0f0 && (s.control.permafrost = false)
+        a.params[1] == 1f0 && (s.control.permafrost = true)
+    end
+    return
+end
+
+"""
+    kw_ccadj!(s, rec)
+
+CCADJ (initre.f option 145, :14500-14512): with field 1 blank, a non-blank field 2 sets CCCOEF at once (blank: echo only);
+otherwise OPNEW(IFIX(field 1), 444, 1, ARRAY(2)) — applied by SSTAGE's UPDATECCCOEF (`update_cccoef!`).
+"""
+function kw_ccadj!(s::StandState, rec::KeywordRecord)
+    v = rec.values; p = rec.present
+    if !p[1]
+        (length(p) >= 2 && p[2]) && (s.control.cc_coef = Float32(v[2]))
+        return
+    end
+    s.control.acts.seq += 1
+    push!(s.control.acts.ccadj, ScheduledActivity(unsafe_trunc(Int32, Float32(v[1])), Int32(444),
+          ((length(p) >= 2 && p[2]) ? Float32(v[2]) : 0f0, Float32(s.control.acts.seq), 0f0, 0f0, 0f0, 0f0), 1f0))
+    return
+end
+
+"""
+    update_cccoef!(s, iba)
+
+SSTAGE(IBA, ICYC) entry (sstage.f:94-98, every call — STRCLASS or not; ICYC = the current FVS cycle): UPDATECCCOEF
+(sstage.f:904-939) fetches the cycle's CCADJ activities not yet done (OPFIND, OPSORT order; a PARMS one is evaluated by
+its OPGET — undefined ⇒ FVS21, deleted — and NP < 1 skips it) and sets CCCOEF2 = PRM(1) when ICYC > 1 and IBA = 1,
+else CCCOEF = PRM(1); after each, OPDONE(1, …) marks the FIRST activity of the list done (so a later one of the same
+cycle is applied again by the next SSTAGE call). Then ICYC > 1, IBA = 2 and CCCOEF2 ≠ 1 ⇒ CCCOEF = CCCOEF2.
+"""
+function update_cccoef!(s::StandState, iba::Integer)
+    c = s.control; acts = c.acts
+    icyc = Int(c.cycle) + 1
+    if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
+        yrof(d) = act_year(s, Int(d) <= 0 ? Int(current_cycle_year(s)) : Int(d))
+        todo = Any[]
+        for a in acts.ccadj
+            (act_due(s, a.year) && !((Int(a.params[2]), icyc) in acts.done)) && push!(todo, ((yrof(a.year), Int(a.params[2])), a))
+        end
+        for a in c.ev_x.parms_acts
+            (a.kw == "CCADJ" && act_due(s, a.idt)) && push!(todo, ((yrof(a.idt), a.seq), a))
+        end
+        sort!(todo; by = first)
+        ctx = ev_stale_ctx(s)                              # SSTAGE(1) precedes EVMON: last loaded registers
+        for (k, (key, a)) in enumerate(todo)
+            if a isa ScheduledActivity
+                (a.aux < 1f0) && continue
+                v = a.params[1]
+            else                                           # OPGET → OPEVAL
+                filter!(x -> x !== a, c.ev_x.parms_acts)
+                vals = Float32[]; bad = false
+                for arg in a.args
+                    x, irc = eval_event_rc(arg, ctx)
+                    (irc != 0 || isnan(x)) && (bad = true; break)
+                    push!(vals, x)
+                end
+                if bad
+                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); continue
+                end
+                e = ScheduledActivity(Int32(a.idt <= 0 ? current_cycle_year(s) : a.idt), Int32(444),
+                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
+                push!(acts.ccadj, e); todo[k] = (key, e)
+                isempty(vals) && continue
+                v = vals[1]
+            end
+            (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
+            push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
+        end
+    end
+    (icyc > 1 && iba == 2 && c.cc_coef2 != 1f0) && (c.cc_coef = c.cc_coef2)
     return
 end
 
@@ -441,22 +516,55 @@ end
 """
     kw_resetage!(s, rec)
 
-RESETAGE (initre.f:9500, option 92; applied by resage.f act 443): rebase the stand age so
-that at the activity's date the age equals field 2 (`IAGE = age − IDT + IY(1)`). Because
-RESAGE runs after DISPLY, the reset year's own `.sum` row keeps the old age and the rebase
-takes effect the following row — handled in `summary_row` from `age_reset_year`/`_age`.
-Field 1 is the date (a calendar year, or a 1-based cycle number resolved against INVYEAR).
+RESETAGE (initre.f:9500, option 93): OPNEW(IDT, 443, 1, ARRAY(2)) — field 1 the date (IFIX, blank ⇒ cycle 1), field 2
+the new age. RESAGE (`resage!`) applies it after the cycle's DISPLY.
 """
 function kw_resetage!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
-    idt = p[1] ? nint(v[1]) : Int32(1)
-    invyr = Int(s.control.cycle_year[1]); period = round(Int, s.control.year)
-    period < 1 && (period = 5)
-    yr = idt >= Int32(1000) ? Int(idt) : invyr + (Int(idt) - 1) * period   # cycle number → year
-    s.control.age_reset_year = Int32(yr)
-    # resage.f:38 IAGE = IFIX(PRMS(1)) - IDT + IY(1): the new age is TRUNCATED (ne_resetage's "50." straddles into
-    # field 2 as ".        5" = 0.5 under keyrdr's BLANK='NULL' read ⇒ live resets to age 0, MAI off).
-    s.control.age_reset_age = p[2] ? unsafe_trunc(Int32, v[2]) : Int32(0)
+    idt = p[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    s.control.acts.seq += 1
+    push!(s.control.acts.resage, ScheduledActivity(idt, Int32(443), (p[2] ? Float32(v[2]) : 0f0, Float32(s.control.acts.seq),
+                                                                      0f0, 0f0, 0f0, 0f0), 1f0))
+    return
+end
+
+"""
+    resage!(s, cyc)
+
+RESAGE (resage.f, fvs.f:406 — after cycle `cyc`'s DISPLY): of the RESETAGE activities of that cycle (OPFIND, OPSORT order)
+only the LAST is fetched (OPGET(NTODO,…)) — a PARMS one is evaluated then (OPEVAL; undefined ⇒ FVS21, no reset) — and
+IAGE = IFIX(PRMS(1)) − IDT + IY(1): from the next row on the reported age is PRMS(1) + (year − IDT) (`_summary_age`).
+"""
+function resage!(s::StandState, cyc::Integer)
+    c = s.control
+    (isempty(c.acts.resage) && !any(a -> a.kw == "RESETAGE", c.ev_x.parms_acts)) && return
+    c0 = c.cycle; c.cycle = Int32(cyc)
+    try
+        yrof(d) = act_year(s, Int(d) <= 0 ? Int(current_cycle_year(s)) : Int(d))
+        best = nothing; bkey = (typemin(Int), typemin(Int))
+        for a in c.acts.resage
+            act_due(s, a.year) || continue
+            k = (yrof(a.year), Int(a.params[2])); k > bkey && (bkey = k; best = a)
+        end
+        for a in c.ev_x.parms_acts
+            (a.kw == "RESETAGE" && act_due(s, a.idt)) || continue
+            k = (yrof(a.idt), a.seq); k > bkey && (bkey = k; best = a)
+        end
+        best === nothing && return
+        if best isa ScheduledActivity
+            age = best.params[1]
+        else
+            filter!(a -> a !== best, c.ev_x.parms_acts)
+            ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
+            v, irc = isempty(best.args) ? (0f0, 0) : eval_event_rc(best.args[1], ctx)
+            (irc != 0 || isnan(v)) && (errgro!(s, 21); return)
+            age = v
+        end
+        c.age_reset_year = Int32(bkey[1])
+        c.age_reset_age = unsafe_trunc(Int32, age)
+    finally
+        c.cycle = c0
+    end
     return
 end
 
@@ -1068,7 +1176,13 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # initre.f:2402-2412: CPVREF = field 7 (I10) or blank; a non-blank field 2 runs HABTYP (its ERRGRO branches).
     p.pv_ref = rec.present[7] ? string(trunc(Int, v[7])) : ""
     if rec.present[2]
-        habtyp_errors!(s, strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
+        # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
+        r56 = s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+        habtyp_errors!(s, r56 ? rec.fields[2] : strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
+        # canada/bc/habtyp.f:173 label 3: a BEC string without a known Region, Zone, SubZone or '/'Series ⇒ ERRGRO(3)
+        # (the BEC stays the grinit default ICHmw2/01). STDINFO passes KARD(1)//KARD(2) (bc initre.f:886-890).
+        (s.variant isa BritishColumbia &&
+         bc_habtyp((length(rec.fields) >= 1 ? rec.fields[1] : "") * rec.fields[2]) === nothing) && errgro!(s, 3)
         s.control.habtyp_done = true
         ev_hab_input!(s, rec.fields[2], v[2], p.pv_ref)      # initre.f:895-898 ICL5 (Event Monitor HABTYPE)
     end
@@ -1106,7 +1220,9 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # habitat (sitset ECOCLS, gated on IFOR), so habitat_code carries ITYPE = the PCOML index there.
             # These three used to fall through to the `else` below (filed as a southern ecological unit) ⇒ every
             # keyword-path R6 stand ran on the default PA (SO CPS111 / CA+NC CWC221) whatever the user gave.
-            p.habitat_code = r56_stdinfo_itype!(s, rec.fields[2], rec.values[2])
+            # (a blank forest field leaves KODFOR 0 — no FORKOD yet, IR5=IR6=0 — and the code resolves only at PROCESS's
+            # second HABTYP pass, `_r56_habtyp_pass2!`)
+            p.habitat_code = s.control.forkod_ran ? r56_stdinfo_itype!(s, rec.fields[2], rec.values[2]) : Int32(0)
         elseif s.variant isa InlandEmpire || s.variant isa Kootenai || s.variant isa EasternMontana ||
                s.variant isa Teton || s.variant isa BlueMountains || s.variant isa CentralIdaho ||
                s.variant isa Olympic || s.variant isa Utah
@@ -1148,6 +1264,9 @@ function _stdinfo_forkod!(s::StandState)
     # remap used to run for all of them: AK STDINFO 701 (forkod CASE → British Columbia) became SN's Fort Bragg 81110
     # (MEASURED FVSak_up ak_htgmult STDINFO 701: every .sum row off).
     s.variant isa Southern && sn_forkod!(p)
+    # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
+    # STDINFO 701.0: FVS_InvReference LocationCode 0).
+    s.variant isa BritishColumbia && (p.user_forest_code = 0)
     # FORKOD phase 3: default lat/long/elev from the forest code (forkod.f:193).
     lat0, long0, elev0 = forest_location(s.coef, div(p.user_forest_code, 100))
     p.latitude  == 0f0 && (p.latitude  = lat0)
@@ -1503,7 +1622,7 @@ function apply_setsite!(s::StandState)::Bool
     for a in s.control.schedule
         setsite_due(a, w) || continue
         prm = a.params
-        bamax = prm[2]; isp = round(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
+        bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
@@ -1556,6 +1675,19 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         push!(s.control.multipliers, GrowthMultiplier(kind, Int32(nint(v[1])), Int32(nint(v[3])), 1f0, 0f0, 99999f0, false))
         return
     end
+    if kind === :fmort
+        # fire/base/fmin.f:2490-2526 (opt 54, act 2554): IDT=1 unless field 1 (IFIX); species by SPDECD(3) (undecodable ⇒
+        # card dropped), ARRAY(3)=JSP; blank DBH limits 0 / 999; ARRAY(4) ≥ ARRAY(5) ⇒ FVS04, nothing scheduled;
+        # OPNEW(IDT, 2554, 4, ARRAY(2..5)) — the multiplier ARRAY(2) as read (blank = 0).
+        isp = _spdecd_field(s, rec, 3)
+        isp === nothing && return
+        lo = pr[4] ? Float32(v[4]) : 0f0
+        hi = pr[5] ? Float32(v[5]) : 999f0
+        lo >= hi && (errgro!(s, 4); return)
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers, GrowthMultiplier(:fmort, idt, Int32(isp), pr[2] ? Float32(v[2]) : 0f0, lo, hi, false))
+        return
+    end
     if kind === :bai || kind === :htg || kind === :regh || kind === :regd
         # initre.f label 6005 (BAIMULT opt 58 / HTGMULT 62 / REGHMULT 70 / REGDMULT 45): IDT=1 unless field 1
         # (IFIX), ARRAY(3)=1.0 when blank (:6010), the species by SPDECD(2) — an alpha code, an index, ALL/blank/0, or
@@ -1581,6 +1713,19 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         d1m >= d2m && (errgro!(s, 4); return)
         push!(s.control.multipliers,
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
+        return
+    end
+    if kind === :fixdg || kind === :fixhtg
+        # initre.f options 110/111 (:11000-11160): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card
+        # dropped); blank multiplier ⇒ 1.0, blank lower DBH ⇒ 0, blank upper ⇒ 999; OPNEW(IDT, 98/99, 4, ARRAY(2..5)).
+        # The consumer-side limits (grincr.f:470-472 / :509) are applied when the activity fires (`_fix_prm`), so a
+        # PARMS-supplied PRMS goes through the same path.
+        isp = _spdecd_field(s, rec, 2)
+        isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 1f0, pr[4] ? Float32(v[4]) : 0f0,
+                               pr[5] ? Float32(v[5]) : 999f0))
         return
     end
     if kind === :crn
@@ -1745,7 +1890,7 @@ function active_fmort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
         my = Int(m.year)
         d = (0 < my < 1000) ? cycle_year_at(c, my - 1) : my          # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year
         opcycl_hit(c, d, cs, ce) || continue
-        sp_field_matches(c, m.species, sp) || continue
+        (m.species == 0 || m.species == sp) || continue               # fmmain.f:84 IDSP ≠ 0 .AND. ISP(I) ≠ IDSP: no SPGROUP
         (m.d1 <= dbh < m.d2) || continue
         d >= lastdate && (val = m.value; lastdate = d)                # date order, ties in keyword order
     end
@@ -1865,20 +2010,24 @@ in [d1, d2). The tripled upper/lower records (stash dgU/dgL, htgU/htgL) get the 
 (FVS scales DG(ITFN)/DG(ITFN+1)). Runs after all growth, before mortality (MORTS reads the
 scaled DG). Multiple scalers firing the same cycle compound, in keyword order.
 """
-# One-shot FIXDG/FIXHTG activity `m` fires this cycle: a fixed-year scaler matches exactly one cycle's
-# [start,end) range (IY schedule, TIMEINT/CYCLEAT-aware); a date before the first cycle fires in cycle 0
-# (Fortran OPFIND past-date behaviour).
-@inline function _fix_fires(s::StandState, m, kind::Symbol)
-    m.kind === kind || return false
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
-    return cyc_start <= m.year < cyc_end || (m.year < cyc_start && s.control.cycle == 0)
+# One-shot FIXDG/FIXHTG activity `m` fires this cycle: grincr.f:463/502 OPFIND (opcycl.f/opexpn.f bucketing — a cycle-
+# number date is that cycle, a date before IY(2) is cycle 1, a date ≤ 0 every cycle; `act_due`).
+@inline _fix_fires(s::StandState, m, kind::Symbol) = m.kind === kind && act_due(s, m.year)
+
+# The PRM(1..4) a firing FIXDG/FIXHTG reads after its consumer-side limits: FIXDG (grincr.f:470-472) multiplier < 0 ⇒ 0,
+# lower DBH < 0 ⇒ 0, upper ≤ 0 ⇒ 999; FIXHTG (grincr.f:509) only the multiplier < 0 ⇒ 0.
+@inline function _fix_prm(m)
+    v = max(m.value, 0f0)
+    m.kind === :fixhtg && return (v, m.d1, m.d2)
+    return (v, max(m.d1, 0f0), m.d2 <= 0f0 ? 999f0 : m.d2)
 end
 
-# grincr.f:451-525 record test for a firing FIXDG/FIXHTG activity: species (0 = all, <0 = group) and
+# grincr.f:451-525 record test for a firing FIXDG/FIXHTG activity: species (IFIX(PRM(1)): 0 = all, <0 = group) and
 # PRM(3) <= DBH(I) < PRM(4), always on the PARENT record I (tripled copies ITFN/ITFN+1 follow their parent).
-@inline _fix_matches(s::StandState, m, i::Int) =
-    sp_field_matches(s.control, m.species, s.trees.species[i]) && (m.d1 <= s.trees.dbh[i] < m.d2)
+@inline function _fix_matches(s::StandState, m, i::Int)
+    _, d1, d2 = _fix_prm(m)
+    return sp_field_matches(s.control, m.species, s.trees.species[i]) && (d1 <= s.trees.dbh[i] < d2)
+end
 
 """
     fixhtg_scale(s, i, g) -> Float32
@@ -1889,10 +2038,19 @@ copies whose HTG is (re)formed after the scaler pass (htgf.f TEMHTG + SIZCAP cap
 """
 function fixhtg_scale(s::StandState, i::Int, g::Float32)
     isempty(s.control.multipliers) && return g
-    @inbounds for m in s.control.multipliers
-        _fix_fires(s, m, :fixhtg) && _fix_matches(s, m, i) && (g *= m.value)
+    any(m -> _fix_fires(s, m, :fixhtg), s.control.multipliers) || return g
+    @inbounds for m in _fix_order(s, :fixhtg)
+        _fix_matches(s, m, i) && (g *= _fix_prm(m)[1])
     end
     return g
+end
+
+# The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
+function _fix_order(s::StandState, kind::Symbol)
+    ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
+    length(ms) > 1 && sort!(ms; by = m -> act_year(s, Int(m.year) <= 0 ? Int(current_cycle_year(s)) : Int(m.year)),
+                            alg = Base.Sort.DEFAULT_STABLE)
+    return ms
 end
 
 function apply_fix_scalers!(s::StandState, stash, kind::Symbol, fint::Float32)
@@ -1900,16 +2058,17 @@ function apply_fix_scalers!(s::StandState, stash, kind::Symbol, fint::Float32)
     t = s.trees
     nlive = stash === nothing ? t.n : stash.nlive
     isdg = kind === :fixdg
-    @inbounds for m in s.control.multipliers
-        _fix_fires(s, m, kind) || continue
+    any(m -> _fix_fires(s, m, kind), s.control.multipliers) || return s
+    @inbounds for m in _fix_order(s, kind)
+        f = _fix_prm(m)[1]
         for i in 1:nlive
             _fix_matches(s, m, i) || continue
             if isdg
-                t.diam_growth[i] *= m.value
-                stash !== nothing && (stash.dgU[i] *= m.value; stash.dgL[i] *= m.value)
+                t.diam_growth[i] *= f
+                stash !== nothing && (stash.dgU[i] *= f; stash.dgL[i] *= f)
             else
-                t.ht_growth[i] *= m.value
-                stash !== nothing && (stash.htgU[i] *= m.value; stash.htgL[i] *= m.value)
+                t.ht_growth[i] *= f
+                stash !== nothing && (stash.htgU[i] *= f; stash.htgL[i] *= f)
             end
         end
     end
@@ -1963,6 +2122,15 @@ species, <0 = every member of SPGROUP group −isp. The one place the ISPCC<0 gr
     return g <= length(c.sp_groups) && (Int32(sp) in c.sp_groups[g])
 end
 
+# OPFIND for one activity store: the ScheduledActivity entries due this cycle (`act_due`: opcycl.f/opexpn.f bucketing),
+# in OPSORT order — date (a cycle-number date as that cycle's start year), then input order.
+function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
+    due = ScheduledActivity[a for a in acts if act_due(s, a.year)]
+    length(due) > 1 && sort!(due; by = a -> act_year(s, Int(a.year) <= 0 ? Int(current_cycle_year(s)) : Int(a.year)),
+                             alg = Base.Sort.DEFAULT_STABLE)
+    return due
+end
+
 # TREESZCP (base/keywds.f:51 / SIZCAP): a per-species maximum tree size. Field 1 =
 # species (0 = all), 2 = cap DBH (SIZCAP[1]), 3 = annual mortality rate applied to
 # trees that reach the cap (SIZCAP[2]), 4 = no-mortality flag IDMFLG (SIZCAP[3]),
@@ -1986,40 +2154,84 @@ function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# HTGSTOP (act 110) / TOPKILL (act 111) top-damage events (htgstp.f). Keyword fields:
-# date, species (0/neg = all/group), HT1, HT2, PRB (damage prob), AVEPRB, STDPBR (BACHLO
-# mean/sd of the kill proportion). Stored as a ScheduledActivity (icflag = act code).
-function kw_htgstp!(s::StandState, rec::KeywordRecord, act::Integer)
+# FIXCW (initre.f option 3, :1300-1330): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
+# blank multiplier ⇒ 1, blank lower DBH ⇒ 0, blank upper ⇒ 999; OPNEW(IDT, 90, 4, ARRAY(2..5)). Applied by CWIDTH (`_fixcw!`).
+function kw_fixcw!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    f(i, dflt) = (pr[i] ? Float32(v[i]) : dflt)
-    p = (f(2, 0f0), f(3, 0f0), f(4, 9999f0), f(5, 1f0), f(6, 0f0), f(7, 0f0))
-    push!(s.control.htgstp_events, ScheduledActivity(Int32(nint(v[1])), Int32(act), p))
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    f(i, d) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : d
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.acts.fixcw, ScheduledActivity(idt, Int32(90), (Float32(isp), f(3, 1f0), f(4, 0f0), f(5, 999f0), 0f0, 0f0)))
     return
 end
 
-# FIXMORT (activity 97, morts.f:781): a one-shot forced-mortality override. Fields: date,
-# species (0 = all), rate, DBH window d1/d2, option PRM(5) (0=replace,1=add,2=max,3=mult →
-# IP 1/2/3/4), point/size flag PRM(6). Normal (non-concentration) path only — PRM(6)≥10 is
-# deferred. The rate is clamped here exactly as Fortran (≤1 when PRM(5) absent; [0,1] when
-# PRM(5)<3) so the apply step is a clean per-tree formula.
+# PRUNE (initre.f option 108, :10600-10640): IDT=1 unless field 1 (IFIX); method ARRAY(2) ≤ 0 ⇒ 2, proportion ARRAY(4) ≤ 0
+# ⇒ 0.5 (> 1 ⇒ 1), upper DBH ARRAY(7) ≤ 0 ⇒ 99; species by SPDECD(5) (undecodable ⇒ card dropped);
+# OPNEW(IDT, 249, 6, ARRAY(2..7)). Done by CUTS (`_cuts_prune!`).
+function kw_prune!(s::StandState, rec::KeywordRecord)
+    v = rec.values; pr = rec.present
+    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
+    meth = f(2); meth <= 0f0 && (meth = 2f0)
+    prop = f(4); prop <= 0f0 && (prop = 0.5f0); prop > 1f0 && (prop = 1f0)
+    dhi = f(7); dhi <= 0f0 && (dhi = 99f0)
+    isp = _spdecd_field(s, rec, 5)
+    isp === nothing && return
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.schedule, ScheduledActivity(idt, Int32(249), (meth, f(3), prop, Float32(isp), f(6), dhi)))
+    return
+end
+
+# HTGSTOP (act 110) / TOPKILL (act 111) top-damage events (htgstp.f). initre.f options 37/38 (:4070-4110): IDT=1 unless
+# field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped); OPNEW(IDT, IACT, 6, ARRAY(2..7)) — species, HT1,
+# HT2, PRB, AVEPRB, STDPBR — a blank field reads 0 (keyrdr.f ARRAY(I)=0.0), except HTGSTOP's AVEPRB (blank ⇒ 1.0).
+function kw_htgstp!(s::StandState, rec::KeywordRecord, act::Integer)
+    v = rec.values; pr = rec.present
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
+    ave = (act == 110 && !(length(pr) >= 6 && pr[6])) ? 1f0 : f(6)
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.htgstp_events, ScheduledActivity(idt, Int32(act), (Float32(isp), f(3), f(4), f(5), ave, f(7))))
+    return
+end
+
+# FIXMORT (activity 97, morts.f:781): a one-shot forced-mortality override. initre.f option 88 (:9000-9060): IDT=1 unless
+# field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped); blank rate ⇒ 0, blank lower DBH ⇒ 0, blank upper ⇒
+# 999; the rate is clamped to [0,1] when the option (field 6) is < 3; OPNEW(IDT, 97, 6, ARRAY(2..7)) — NP = 6 (`aux`).
+# morts.f:788-808 applies the consumer-side limits at firing (`_fixmort_prm`), the same for a PARMS-supplied PRMS.
 function kw_fixmort!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    isp = Float32(nint(v[2]))
-    rate = Float32(v[3])
-    d1 = (pr[4] ? Float32(v[4]) : 0f0); d1 < 0f0 && (d1 = 0f0)
-    d2 = (pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) : 999f0
-    ip = 1
-    if pr[6]                      # PRM(5) given (NP>4)
-        p5 = Float32(v[6])
-        p5 < 3f0 && (rate = clamp(rate, 0f0, 1f0))
-        ip = p5 == 1f0 ? 2 : p5 == 2f0 ? 3 : p5 == 3f0 ? 4 : 1
-    else
-        rate > 1f0 && (rate = 1f0)
-    end
-    pflag = pr[7] ? Float32(v[7]) : 0f0
-    push!(s.control.fixmort_events,
-          ScheduledActivity(Int32(nint(v[1])), Int32(97), (isp, rate, d1, d2, Float32(ip), pflag)))
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return
+    f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
+    rate = f(3); opt = f(6)
+    d2 = (length(pr) >= 5 && pr[5]) ? Float32(v[5]) : 999f0
+    rate > 1f0 && opt < 3f0 && (rate = 1f0)
+    rate < 0f0 && opt < 3f0 && (rate = 0f0)
+    idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+    push!(s.control.fixmort_events, ScheduledActivity(idt, Int32(97), (Float32(isp), rate, f(4), d2, opt, f(7)), 6f0))
     return
+end
+
+# morts.f:788-808 (every variant's FIXMORT block): from the activity's raw PRM(1..6) and its parameter count NP — NP ≤ 4 ⇒
+# rate > 1 ⇒ 1; lower DBH < 0 ⇒ 0; upper ≤ 0 ⇒ 999; NP > 4 ⇒ option PRM(5) < 3 clamps the rate to [0,1] and selects IP
+# (1 replace, 2 add, 3 max, 4 multiply). Returns (isp, rate, d1, d2, ip, pflag).
+function _fixmort_prm(ev::ScheduledActivity)
+    p = ev.params; np = ev.aux
+    rate = p[2]
+    np <= 4f0 && rate > 1f0 && (rate = 1f0)
+    d1 = p[3] < 0f0 ? 0f0 : p[3]
+    d2 = p[4] <= 0f0 ? 999f0 : p[4]
+    ip = 1
+    if np > 4f0
+        if p[5] < 3f0
+            rate > 1f0 && (rate = 1f0)
+            rate < 0f0 && (rate = 0f0)
+        end
+        ip = p[5] == 1f0 ? 2 : p[5] == 2f0 ? 3 : p[5] == 3f0 ? 4 : 1
+    end
+    return (unsafe_trunc(Int, p[1]), rate, d1, d2, ip, p[6])
 end
 
 # VOLUME (volkey.f:9915) — override the CUBIC merch standards for a species (0=all, <0=group).
@@ -2250,16 +2462,10 @@ in the chosen order (size-ranked / point-by-point / size-within-point) until XMO
 """
 function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, fint::Float32)
     isempty(s.control.fixmort_events) && return
-    # cycle window [start,end) from the IY schedule (TIMEINT/CYCLEAT-aware; uniform = +period)
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
     t = s.trees
     iptinv = max(1, Int(s.plot.points_inv))
-    for ev in s.control.fixmort_events
-        (cyc_start <= ev.year < cyc_end || (ev.year < cyc_start && s.control.cycle == 0)) || continue
-        isp = round(Int, ev.params[1]); rate = ev.params[2]
-        d1 = ev.params[3]; d2 = ev.params[4]; ip = round(Int, ev.params[5])
-        pflag = ev.params[6]
+    for ev in _cycle_acts(s, s.control.fixmort_events)      # OPFIND(1,MYACTS(2)) order: (date, input order)
+        isp, rate, d1, d2, ip, pflag = _fixmort_prm(ev)
         kbig   = (pflag == 10f0 || pflag == 11f0) ? 1 : (pflag == 20f0 || pflag == 21f0) ? 2 : 0
         kpoint = (pflag == 1f0 || pflag == 11f0 || pflag == 21f0) ? 1 : 0
         inwin(i) = (d1 <= t.dbh[i] < d2) && sp_field_matches(s.control, isp, t.species[i])
@@ -2363,15 +2569,11 @@ stream matches FVS when the event is stochastic.
 """
 function htgstp!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.htgstp_events) && return s
-    # cycle window [start,end) from the IY schedule (TIMEINT/CYCLEAT-aware; uniform = +period)
-    cyc_start = current_cycle_year(s)
-    cyc_end = cycle_year_at(s.control, Int(s.control.cycle) + 1)
     t = s.trees; bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
-    for ev in s.control.htgstp_events
-        (cyc_start <= ev.year < cyc_end || (ev.year < cyc_start && s.control.cycle == 0)) || continue
-        isp = round(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
+    for ev in _cycle_acts(s, s.control.htgstp_events)       # OPFIND(2,MYACT) order: (date, input order)
+        isp = unsafe_trunc(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
         prb = ev.params[4]; aveprb = ev.params[5]; stdpbr = ev.params[6]
         act = ev.icflag
         sp1 = isp <= 0 ? 1 : isp; sp2 = isp <= 0 ? MAXSP : isp
@@ -2645,6 +2847,11 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k = strip(r.name)
         isempty(k) && continue
         _metric_variant(s.variant) && _on_metric_decode!(r)    # metric/estb/esin.f field conversions
+        if r.status == KW_PARMS && haskey(_ESTAB_PARMS, k)    # esin.f OPNEWC branches
+            k == "NATURAL" && (s.estab.lautal = false; s.estab.lingrw = false; s.estab.stoadj = 0f0)
+            kw_parms!(s, r, kr, k; anyfield = true)
+            continue
+        end
         if k == "END"
             break
         elseif k == "PLANT" || k == "NATURAL"
@@ -3443,6 +3650,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k = strip(r.name)
         s.variant isa Ontario && _on_metric_decode!(r)     # canada metric fmin.f: tonnes/ha, cm, m, km/h, degC fields -> imperial in place
         isempty(k) && continue
+        if r.status == KW_PARMS && haskey(_FMIN_PARMS, k)  # fmin.f OPNEWC branches
+            kw_parms!(s, r, kr, k)                         # (inside IF…THEN the enclosing FMIN capture takes it)
+            continue
+        end
         if k == "END"
             break
         elseif k == "SIMFIRE"                              # fire event + conditions (fmin.f:292-360)
@@ -3867,9 +4078,9 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             end
             r.present[4] && (c.org_logll = Float32(r.values[4]))                            # LOGLL
             r.present[5] && (c.org_logml = Float32(r.values[5]))                            # LOGML
-        elseif k == "INPFILE"                         # orin.f:400 — next record is an ORGANON tree-file name (ORG_INTREE)
-            read_raw_line!(kr)
-            error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
+        elseif k == "INPFILE"                         # orin.f:400-318 — next record (A80) names a prepared ORGANON .INP file,
+            fname = strip(first(read_raw_line!(kr), 80))  # opened from the run directory; one that does not open is only echoed
+            org_intree!(s, fname)                     # (orin.f:420) — ORG_INTREE (organon_intree.jl)
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
             c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
@@ -4076,9 +4287,9 @@ _ev_containers(s::StandState) = (
     s.control.schedule, s.control.multipliers, s.control.htgstp_events, s.control.fixmort_events,
     s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
     s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref,
-    s.control.ev_x.parms_acts)
+    s.control.ev_x.parms_acts, s.control.acts.fixcw, s.control.acts.permafrost, s.control.acts.resage, s.control.acts.ccadj)
 const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
-                   :mistpinf, :mistpref, :parms)
+                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj)
 # Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
@@ -4108,20 +4319,43 @@ function _ev_capture!(f, s::StandState, kw::AbstractString)
     return r
 end
 
-# PARMS on an activity keyword (initre.f `IF (IPRMPT.GT.0)` branches → base/opnewc.f). The keywords whose PARMS form is
-# ported, mapped to how OPGET's PRMS become the jl activity: a CUTS activity (the kw_thin! family, PRMS = the
-# ScheduledActivity params; OPGET in CUTS, between EVMON phases 1 and 2) or a MULTS multiplier (BAIMULT/HTGMULT/REGHMULT/
-# REGDMULT/MORTMULT, PRM(1) species, PRM(2) value; OPGET in DGDRIV/HTGF/REGENT/MORTS, after EVMON phase 2).
+# PARMS on an activity keyword (initre.f `IF (IPRMPT.GT.0)` branches → base/opnewc.f). Every vbase/initre.f OPNEWC keyword,
+# mapped to the consumer whose OPGET evaluates its PRMS (OPEVAL, opfind.f:83-86) — the phase `ev_opeval!` runs at — and how
+# the PRMS become the jl activity (the raw OPNEW PRMS each consumer reads, so the consumer applies its own limits):
+#   :grincr — top of GRINCR, before EVMON (grincr.f:92 SETSITE act 120, :206 PRMFROST act 445);
+#   :cut    — CUTS, after EVMON phase 1 (the kw_thin! family, cut modifiers, YARDLOSS 203, THINQFA 237, PRUNE 249);
+#   :mult   — after EVMON phase 2: MULTS (DGDRIV/HTGF/REGENT/MORTS), FIXDG/FIXHTG (grincr.f:463/502), FIXMORT (morts.f:781);
+#   :gradd  — GRADD after FMMAIN: HTGSTOP/TOPKILL (gradd.f:158), CRNMULT (crown.f, gradd.f:250), FIXCW (cwidth.f, :254);
+#   :resage — RESAGE after DISPLY (fvs.f:406, act 443); :sstage — SSTAGE's UPDATECCCOEF (sstage.f:96, CCADJ act 444).
 const _PARMS_KW = merge(Dict(k => (:cut, v) for (k, v) in _THIN_ICFLAG),
     Dict("SPECPREF" => (:cut, Int32(201)), "MINHARV" => (:cut, Int32(200)), "SPLEAVE" => (:cut, Int32(206)),
          "TCONDMLT" => (:cut, Int32(202)), "LEAVESP" => (:cut, Int32(206)), "SETPTHIN" => (:cut, Int32(248)),
-         "THINPT" => (:cut, Int32(15)),
+         "THINPT" => (:cut, Int32(15)), "YARDLOSS" => (:cut, Int32(203)), "THINQFA" => (:cut, Int32(17)),
+         "PRUNE" => (:cut, Int32(249)),
          "BAIMULT" => (:mult, :bai), "HTGMULT" => (:mult, :htg), "REGHMULT" => (:mult, :regh),
-         "REGDMULT" => (:mult, :regd), "MORTMULT" => (:mult, :mort)))
-# The other vbase/initre.f OPNEWC keywords: their activity stores carry transformed parameters (not raw PRMS) or their
-# consumer runs before EVMON (SETSITE: grincr.f:92) — not ported.
-const _PARMS_UNPORTED = ("FIXCW", "HTGSTOP", "TOPKILL", "FIXMORT", "RESETAGE", "CRNMULT", "YARDLOSS", "PRUNE", "FIXDG",
-                         "FIXHTG", "SETSITE", "CCADJ", "PRMFROST", "THINQFA")
+         "REGDMULT" => (:mult, :regd), "MORTMULT" => (:mult, :mort), "FIXDG" => (:mult, :fixdg),
+         "FIXHTG" => (:mult, :fixhtg), "FIXMORT" => (:mult, :fixmort),
+         "HTGSTOP" => (:gradd, :htgstop), "TOPKILL" => (:gradd, :topkill), "CRNMULT" => (:gradd, :crn),
+         "FIXCW" => (:gradd, :fixcw),
+         "SETSITE" => (:grincr, :setsite), "PRMFROST" => (:grincr, :prmfrost),
+         "RESETAGE" => (:resage, :resage), "CCADJ" => (:sstage, :ccadj)))
+
+# PARMS inside the FMIN block (fire/base/fmin.f: every OPNEWC branch, IPRMPT must be 2): the FFE consumer's OPGET evaluates
+# the PRMS raw — no fmin.f keyword-time preset/clamp — and the consumer applies its own (e.g. fmsalv.f:139-149 "in case of
+# call through PARMS"). FMSALV runs in CUTS (:cut); the others are read by FMMAIN / FMBURN / FMUSRFM / FMTRET (:fmmain, after
+# EVMON phase 2). (:ffe, code) = an FFE activity list entry (`ffe_schedule!`), Int32 = a `schedule` activity.
+const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, Int32(2520)),
+    "PILEBURN" => (:fmmain, Int32(2523)), "FUELMOVE" => (:fmmain, Int32(2530)), "SIMFIRE" => (:fmmain, :simfire),
+    "MOISTURE" => (:fmmain, (:ffe, 2505)), "FLAMEADJ" => (:fmmain, (:ffe, 2507)), "FUELTRET" => (:fmmain, (:ffe, 2525)),
+    "DROUGHT" => (:fmmain, (:ffe, 2529)), "FUELMODL" => (:fmmain, (:ffe, 2538)), "DEFULMOD" => (:fmmain, (:ffe, 2539)),
+    "FIRECALC" => (:fmmain, (:ffe, 2549)), "FMODLIST" => (:fmmain, (:ffe, 2550)), "FMORTMLT" => (:fmmain, :fmortmlt))
+# PARMS inside the ESTAB block (estb/esin.f: OPNEWC with the IPRMPT field as found — no IPRMPT = 2 test there): PLANT /
+# NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade — ESTAB's OPGET, after EVMON phase 2), STOCKADJ (440)
+# and RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
+const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
+                          "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage))
+_parms_spec(kw::AbstractString) = haskey(_PARMS_KW, kw) ? _PARMS_KW[kw] :
+                                  haskey(_FMIN_PARMS, kw) ? _FMIN_PARMS[kw] : _ESTAB_PARMS[kw]
 
 """
     kw_parms!(s, rec, kr, kw)
@@ -4131,9 +4365,10 @@ FVS25, ignored. The expression text is fields IPRMPT..7 (10 columns each), conti
 is present (opnewc.f:35-57), compiled by ALGCMP (failure ⇒ FVS12); the activity is scheduled at IDT (field 1, default 1)
 with its parameters still to be computed (IACT(I,2) = −KODE): OPEVAL evaluates them when the activity is fetched.
 """
-function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::AbstractString)
+function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::AbstractString; anyfield::Bool = false)
     idt = rec.present[1] ? unsafe_trunc(Int32, Float32(rec.values[1])) : Int32(1)
-    rec.parms_field != 2 && (errgro!(s, 25); return)
+    kw == "RESETAGE" && !anyfield && (idt = Int32(1))   # initre.f:9500-9516: IDT=1, field 1 read only on the non-PARMS path
+    (rec.parms_field != 2 && !anyfield) && (errgro!(s, 25); return)
     txt = uppercase(join(rec.fields[rec.parms_field:min(7, length(rec.fields))]))
     while (a = findfirst('&', txt)) !== nothing           # opnewc.f:35-57: '&' ⇒ the next record replaces it onward
         eof(kr.io) && (errgro!(s, 2); return)
@@ -4145,9 +4380,20 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
         nothing
     end
     (ast isa EvCall && ast.name === :PARMS) || (errgro!(s, 12); return)
-    push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args))
+    s.control.acts.seq += 1
+    push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args, seq = Int(s.control.acts.seq),
+                                      pos = length(s.control.schedule)))
+    if kw == "SIMFIRE"
+        # The SIMFIRE activity exists (dated) from now on — the cycle's fire bookkeeping sees it before FMBURN's OPGET
+        # evaluates its PRMS: a placeholder (NaN wind, the PARMS sequence number) that `_parms_store!` fills.
+        fyear = (1 <= idt <= MAXCYC && !s.control.lopevn) ? Int(cycle_year_at(s.control, idt - 1)) : Int(idt)
+        push!(s.fire.fire_schedule, (Float32(fyear), NaN32, Float32(s.control.acts.seq), 0f0, 0f0, 0f0, 0f0))
+        _fire_sync!(s.fire)
+    end
     return
 end
+
+_simfire_slot(fs, seq::Integer) = findfirst(x -> isnan(x[2]) && Int(x[3]) == seq, fs.fire_schedule)
 
 # Mutable INITRE flags the keyword handlers set (FVS MORDAT / LNOTRE).
 mutable struct _KwFlags
@@ -4226,14 +4472,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
         s.estab.lautal = false; s.estab.lingrw = false
         s.estab.stoadj = 0f0                           # esin.f:788 ESNOAU: STOADJ=0.0 ("STOCKADJ IS SET TO ZERO")
-    elseif kw == "AUTALLY";  s.estab.lautal = true      # esin.f opt 24 — enable automatic tallies
-    elseif kw == "NOAUTALY"; s.estab.lautal = false     # esin.f opt 23 — disable automatic tallies
-    elseif kw == "INGROW";   s.estab.lingrw = true      # esin.f opt 21 — enable automatic ingrowth
-    elseif kw == "NOINGROW"; s.estab.lingrw = false     # esin.f opt 22 — disable automatic ingrowth
-    elseif kw == "THRSHOLD"                             # esin.f opt 25 — removal-fraction thresholds for AUTOES
-        if rec.present[1]; s.estab.thres1 = clamp(Float32(rec.values[1]) / 100f0, 0.025f0, 0.950f0); end
-        if rec.present[2]; s.estab.thres2 = clamp(Float32(rec.values[2]) / 100f0, 0.050f0, 0.975f0); end
-    elseif kw == "NOSPROUT"; s.control.lsprut = false  # disable stump sprouting (esin.f opt 27), standalone form
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
     elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
@@ -4264,7 +4502,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MINHARV";  kw_thin!(s, rec, Int32(200))   # cut modifier: minimum-harvest thresholds
     elseif kw == "SPLEAVE";  kw_thin!(s, rec, Int32(206))   # cut modifier: leave named species
     elseif kw == "TCONDMLT"; kw_thin!(s, rec, Int32(202))   # cut modifier: tree-condition weight (TCWT)
-    elseif kw == "LEAVESP";  kw_thin!(s, rec, Int32(206))   # alias for SPLEAVE
     elseif kw == "YARDLOSS"                                 # yarding loss (initre.f:3463-3512, option 103)
         # A dated CUTS activity 203 (OPNEW(KODE,IDT,203,3,ARRAY(2))): field 1 = date/cycle (blank ⇒ cycle 1),
         # PRMS = PRLOST (field 2, blank 0), PRDSNG (field 3, blank 0), PRCRWN (field 4, blank 1), each clamped to [0,1].
@@ -4275,8 +4512,6 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         prdsng = rec.present[3] ? clamp(Float32(rec.values[3]), 0f0, 1f0) : 0f0
         prcrwn = rec.present[4] ? clamp(Float32(rec.values[4]), 0f0, 1f0) : 1f0
         push!(s.control.schedule, ScheduledActivity(yr, Int32(203), (prlost, prdsng, prcrwn, 0f0, 0f0, 0f0)))
-    elseif kw == "SALVAGE"                                  # ABANDONED in Fortran (cuts.f:103) — recognized
-                                                            # no-op so the keyword doesn't fall through silently
     elseif kw == "SETPTHIN"; kw_thin!(s, rec, Int32(248))   # point-thin prescription (point, metric)
     elseif kw == "POINTREF"                                 # initre.f option 131: ITHNPI = NINT(field 1); outside 0..2 ⇒ 1
         if rec.present[1]
@@ -4295,6 +4530,9 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "HTGSTOP";  kw_htgstp!(s, rec, 110)   # top-damage: scale height growth
     elseif kw == "TOPKILL";  kw_htgstp!(s, rec, 111)   # top-damage: top-kill (htgstp.f)
     elseif kw == "FIXMORT";  kw_fixmort!(s, rec)       # forced-mortality override (morts.f:781)
+    elseif kw == "FIXCW";    kw_fixcw!(s, rec)         # crown-width multiplier (cwidth.f act 90)
+    elseif kw == "CCADJ";    kw_ccadj!(s, rec)         # canopy-cover overlap coefficient (sstage.f act 444)
+    elseif kw == "PRUNE";    kw_prune!(s, rec)         # crown pruning (cuts.f act 249)
     elseif kw == "VOLUME";   kw_volume!(s, rec; in_if = s.control.lopevn)     # cubic merch-standard override (volkey.f)
     elseif kw == "BFVOLUME"; kw_bfvolume!(s, rec; in_if = s.control.lopevn)   # board-foot merch-standard override (volkey.f)
     elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
@@ -4306,15 +4544,12 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MCFDLN";   kw_mcfdln!(s, rec)        # cubic form-model coefs CFLA0/CFLA1 (sdefln.f)
     elseif kw == "BFFDLN";   kw_bffdln!(s, rec)        # board form-model coefs BFLA0/BFLA1 (sdefln.f)
     elseif kw == "CRNMULT";  kw_mult!(s, rec, :crn)    # crown-ratio-change multiplier (crown.f:319)
-    elseif kw == "FMORTMLT"; kw_mult!(s, rec, :fmort)  # FFE fire-caused mortality multiplier (fmeff.f:340)
     elseif kw == "CYCLEAT";  kw_cycleat!(s, rec)       # extra cycle-boundary year (initre.f opt 134)
     elseif kw == "SETSITE";  kw_setsite!(s, rec)       # scheduled mid-run site-index/BAMAX/SDImax change (act 120)
     elseif kw == "TREELIST"; kw_listact!(s, rec, 80)   # schedule a tree list (initre.f opt 17 → PRTRLS(1))
     elseif kw == "CUTLIST";  kw_listact!(s, rec, 199)  # schedule a cut list  (initre.f opt 92 → PRTRLS(2) from CUTS)
     elseif kw == "ATRTLIST"; kw_listact!(s, rec, 198)  # schedule an after-treatment list (opt 135 → PRTRLS(3))
     elseif kw == "STRCLASS"; kw_strclass!(s, rec)      # activate SSTAGE structural-stage classification (ksstag.f)
-    elseif kw == "CARBREPT"; kw_carbrept!(s, rec)      # request the FFE Stand Carbon Report (fmcrbout.f)
-    elseif kw == "CARBCALC"; kw_carbcalc!(s, rec)      # carbon method 0=FFE / 1=JENKINS
     elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH (LHTDRG) calibration control: suppress=no-op, invoke=warn
     elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
     elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
@@ -4338,6 +4573,10 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "ORGANON";  kw_organon!(s, kr)         # initre.f opt 143 → vorganon/orin.f ORIN (OC/OP only)
     elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
     elseif kw == "PROCESS";  return :process
+    elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
+        # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
+        # FVSsn_up: it changes the .sum volumes (1990 TCuFt 1384→1412, MCuFt 1239→1170), so ignoring it would be silently wrong.
+        error("FIAVBC (LFIANVB: NSVB volume/biomass/carbon, initre.f opt 147) is not ported in FVSjl")
     elseif kw in KNOWN_NOOP || kw in variant_noop_keywords(s.variant)
         # recognized no-op — variant-agnostic, or inert for this variant
     else
@@ -4370,10 +4609,33 @@ function _process_errgro!(s::StandState, notrees::Bool)
     # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
     # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
     (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
-    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    if !s.control.habtyp_done
+        habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} && s.plot.habitat_input == 0
+        _r56_habtyp_pass2!(s)
+    end
     ev_hab_process!(s)                                     # initre.f:384-388 / ca|oc sitset.f ICL5 (Event Monitor HABTYPE)
     return
 end
+
+# initre.f:383-388: `IF(KODTYP.EQ.0)` after PROCESS's FORKOD, HABTYP runs again on a blank code. A first pass that left
+# KODTYP 0 on a Region-5 forest or with no forest yet set PCOMX='2NDPASS ' (habtyp.f:320-327), so no FVS14/PVREF error
+# now; with the forest known a Region-6 forest takes the default plant association (NC/CA CWC221 = ITYPE 46, SO CPS111 =
+# 49) — the ITYPE so/ca/nc sitset reads (habitat_code on the R6 forests). MEASURED FVSca_up / FVSso_up STDINFO blank
+# forest + habitat 1 (FVS14): every species SDIMAX 815 / SI of CWC221.
+function _r56_habtyp_pass2!(s::StandState)
+    habtyp_errors!(s, "", "", 0; pass2 = true)
+    p = s.plot; kf = Int(p.user_forest_code); v = s.variant
+    ir6 = v isa SouthCentralOregon ? kf in (601, 602, 620, 799) : v isa Klamath ? (kf == 611 || kf == 712) : kf >= 600
+    p.habitat_code = ir6 ? p.habitat_input : Int32(0)
+    return nothing
+end
+
+# misin.f / canada newmist misin.f DATA TABLE: the sub-keywords a linked MISTOE block reads (jl reads them at the base
+# level while `dm_block_open`).
+const _MISIN_KEYWORDS = Set(["MISTMULT", "MISTHMOD", "END", "MISTPREF", "MISTMORT", "MISTPRT", "MISTGMOD", "MISTOFF",
+    "MISTPINF", "MISTABLE", "NEWSPRED", "DMCRTHRD", "DMSED", "DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE",
+    "DMLIGHT", "DMDEATH", "DMCAP", "DMCLUMP", "DMAUTO", "DMTABLE", "DMOPQMLT", "DMFLOWER", "DMBCI", "DMBCA"])
 
 function process_keywords!(s::StandState, kr::KeywordReader, base_path::AbstractString)
     fl           = _KwFlags(false, false)
@@ -4383,11 +4645,14 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this, and a
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
     finish(reason) = (_ev_close!(s);
-                      nkw > 0 && !fl.trees_loaded && !fl.notrees &&
+                      nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
                       load_trees!(s, base_path * ".tre");
+                      # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
+                      # (initre.f:263-267 LSTKNT=1, NSTKNT=0 ⇒ IPTKNT 0 ⇒ IPTINV 1 unless the file's NPTS / DESIGN gave it)
+                      (s.control.lorgprep && !fl.trees_loaded) && (s.control.lstknt = Int32(0); s.control.nstknt = Int32(0));
                       reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
                       reason === :process && !s.control.forkod_ran && forkod_errgro!(s, 0);   # its FVS03 (KODFOR=0), before HABTYP's
-                      reason === :process && _process_errgro!(s, fl.notrees); reason)
+                      reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
         rec = read_keyword!(kr)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
@@ -4409,12 +4674,18 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
             s.control.ext_stub_strict = true; continue
         elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
             errgro!(s, 1; irecnt = kr.record_count); continue
+        elseif !(kw in FVS_BASE_KEYWORDS) && !(s.control.dm_block_open && kw in _MISIN_KEYWORDS)
+            # initre.f:140-170: the base reader's FNDKEY knows only keywds.f's TABLE — an FFE (fmin.f), ESTAB (esin.f),
+            # DM (misin.f) or ECON keyword met OUTSIDE its block is FVS01 and otherwise ignored (MEASURED FVSsn_up:
+            # SIMFIRE/POTFIRE/CARBREPT/CARBCALC/FMORTMLT/SALVAGE/AUTALLY/NOSPROUT/INGROW/THRSHOLD/LEAVESP/MISTMULT/
+            # MISTOFF/NOAUTALY/NOINGROW/NEWSPRED/DMAUTO/MISTPRT/MOISTURE/FUELMOVE/END each FVS01, nothing applied).
+            (isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
+            errgro!(s, 1; irecnt = kr.record_count); continue
         end
         # canada/on/initre.f and canada/bc/initre.f carry the same in-place metric ARRAY conversions (diffed statement by
         # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
         _metric_variant(s.variant) && _on_metric_decode!(rec)
         ev = s.control.ev_open
-        (rec.status == KW_PARMS && kw in _PARMS_UNPORTED) && error("PARMS form of activity keyword $kw not yet ported")
         disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)

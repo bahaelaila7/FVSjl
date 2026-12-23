@@ -111,6 +111,22 @@ Event-monitor function state the EVLDX functions read (evldx.f / evtstv.f):
   * `fm` — the FFE potential-fire / fuel values FMMAIN last left in COMMON (nothing ⇒ none yet); `ifmyr1` = IFMYR1
     (−1 from FMSDIT until this cycle's FMMAIN runs ⇒ every FFE function is undefined in EVMON).
 """
+# OPNEW activities whose consumer reads the raw PRMS when it fires (OPFIND/OPGET in that subroutine): the keyword form and
+# a PARMS form evaluated by OPEVAL (`ev_opeval!`) both land here. `year` = the activity date (IDATE), `aux` = NP where the
+# consumer reads it.
+Base.@kwdef mutable struct OpActs
+    fixcw::Vector{ScheduledActivity} = ScheduledActivity[]       # FIXCW act 90 (cwidth.f): species, multiplier, DBH lo/hi
+    fixcw_fired::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[] # the FIXCW PRM sets applied by the last CWIDTH call
+    permafrost::Vector{ScheduledActivity} = ScheduledActivity[]  # PRMFROST act 445 (grincr.f:206): PRM(1) 0/1 ⇒ LPERM
+    resage::Vector{ScheduledActivity} = ScheduledActivity[]      # RESETAGE act 443 (resage.f): PRMS(1) new age
+    ccadj::Vector{ScheduledActivity} = ScheduledActivity[]       # CCADJ act 444 (sstage.f UPDATECCCOEF): PRM(1) CCCOEF
+    seq::Int32 = Int32(0)                                        # input order of the activities that need it (OPSORT ties)
+    done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd
+    parms_ins::Vector{Int} = Int[]                               # schedule positions PARMS cut activities were inserted at
+    prune_cycle::Int32 = Int32(0)
+    grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated                                # the FVS cycle whose CUTS already ran its PRUNEs
+end
+
 Base.@kwdef mutable struct EvExtra
     rows::Vector{Any} = Any[]
     cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
@@ -601,6 +617,10 @@ mutable struct Control
     intree_npts::Int32
     intree_tail::Int8
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
+    acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
+    # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
+    # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
+    lorgprep::Bool
 end
 
 function Control()
@@ -709,6 +729,8 @@ function Control()
         false, false, false,                                     # forkod_ran, ak_forfound, unprocessed
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
         EvExtra(),                                               # ev_x
+        OpActs(),                                                # acts
+        false,                                                   # lorgprep (INPFILE)
     )
 end
 
@@ -1621,6 +1643,8 @@ mutable struct FireState
                                        # array (after a fire kill FMPROB is 0 but FMTBA is still the pre-fire stand)
     cwrec::Vector{Float32}             # CRWDTH(I) as FMCBA last read it (cwidth/fmcba.f CWIDTH=CRWDTH(I)); FMCFMD's CWHR call
                                        # reads the same common-block CRWDTH (ca/fmcfmd.f:230), so the NC/WS/CA selects reuse it
+    pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
+    fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
 end
 FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(Float32, 11, 2, 4), false,
                         Int32(0), 20f0, Int32(1), 70f0, Int32(1), 100f0, Int32(1), SnagList(), 0f0,
@@ -1632,7 +1656,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[])
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1))
 
 """
 One ECON harvest cost or revenue record (HRVVRCST / HRVRVN): `amount` per `unit`,

@@ -320,6 +320,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
         compute_forest_type!(s)
         last = c == ncyc
+        update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
         per = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
         # main columns reflect the start-of-cycle (pre-thin) stand.
         # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
@@ -443,7 +444,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
         # call it too; it runs once per cycle).
         last || evmon!(s)
-        fire_this_cycle = !last && _fire_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+        fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
         fire_cycle = carbon_on && fire_this_cycle
         # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
         # cycle's CUTS (grincr.f:292 → cuts.f:1823 FMSCUT slash + YARDLOSS snags), so a thinned cycle reports the POST-
@@ -552,6 +553,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
                 s.control.atrtlist_capture = nothing
             end
+            update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
             # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
             if strclass_collect !== nothing && _sstage_ntrees(s) > 0
                 compute_density!(s)

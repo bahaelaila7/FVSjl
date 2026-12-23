@@ -266,7 +266,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_serlcorr.jl")    # DGSCOR: SERLCORR ARMA(1,1) phi/theta vs Fortran
     include("integration/test_resetage.jl")    # RESETAGE rebase stand age (resage.f) vs Fortran
     include("integration/test_sdicalc.jl")     # SDICALC SDI method (Zeide/Reineke) + thresholds vs Fortran
-    include("integration/test_ccadj.jl")       # CCADJ crown-competition adj: recognized .sum-inert no-op (SN)
+    include("integration/test_ccadj.jl")       # CCADJ (act 444): dispatched activity, .sum-inert without a cover consumer (SN)
     include("integration/test_cycleat.jl")      # CYCLEAT extra cycle boundary (non-uniform IY schedule) vs Fortran
     include("integration/test_readcor.jl")      # READCOR/REUSCOR growth-constant corrections (COR2/HCOR2/RCOR2) vs Fortran
     include("integration/test_setsite.jl")      # SETSITE scheduled mid-run site-index change (act 120) vs Fortran
@@ -320,7 +320,9 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_econ_logs.jl")    # ECON per-log HRVRVN 4/5: ECVOL slots + ECHARV vs oracle, 38 cases / 22 variants (fixtures/econ_logs)
     include("integration/test_longrun.jl")# C4: COMCUP zero-PROB record deletion (long unthinned run)
     include("integration/test_event_monitor.jl")# C4: event monitor (IF/THEN/ENDIF) evaluator + firing
-    include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) + SPMCDBH/TREEBIO/ECON/PARMS/ORGANON vars vs FVS{v}_up: 23 cases, .sum + SHA-256 of FVS_Compute/Summary/Error
+    include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) + SPMCDBH/TREEBIO/ECON/PARMS/ORGANON vars vs FVS{v}_up: 27 cases (oc_org40/op_org40: dense big-6 stands past the HTFORTY 40-TPA cut; oc_h40w/op_h40w: a class ending at 40.5 TPA), .sum + SHA-256 of FVS_Compute/Summary/Error
+    include("integration/test_kwfin_parms.jl")  # OPNEWC activity keywords plain + PARMS (FIXDG/FIXHTG/HTGSTOP/TOPKILL/FIXMORT/CRNMULT/RESETAGE/YARDLOSS/PRUNE/FIXCW/SETSITE/CCADJ/THINQFA/PRMFROST) vs FVS{sn,ak}_up + PARMS in FMIN/ESTAB: 46 cases, .sum + SHA-256 of every output table
+    include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_ev_habtype.jl")   # Event Monitor HABTYPE = ICL5 (evtstv.f:310) vs FVS{v}_up: every variant, STDINFO/SETSITE/PROCESS/DB paths
     include("integration/test_keyword_coverage.jl")# C8: SN keyword-coverage drop-in (37 scenarios) vs live FVSsn + yaml==key
     include("integration/test_translate.jl")# C8: YML/CSV<->.key/.tre conversion tool round-trips (translate_io)

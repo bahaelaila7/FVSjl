@@ -74,16 +74,17 @@ function op_organon_prepare!(s::StandState)
             iorg[i] = (sp in OP_ORGANON_VALID) ? Int32(1) : Int32(0)
         end
     end
-    # op/cratet.f:160-189 writes the slot-indexed IORG(1..IREC1) (zeroed again at :204-208 with no big-6); ORGOFF skips it
-    # (:139 GO TO 261). Nothing rewrites a slot until DGDRIV runs with ITRN ≥ it, so after a clearcut the records ESTAB
-    # adds read the INVENTORY record's flag in CROWN (op/crown.f:279, CR2=0 ⇒ ICR 1). MEASURED FVSop_up rw.db stand
+    # op/cratet.f:160-189 writes the slot-indexed IORG(1..IREC1) (zeroed again at :204-208 with no big-6); ORGOFF and INPFILE's
+    # LORGPREP skip it (:139 GO TO 261). Nothing rewrites a slot until DGDRIV runs with ITRN ≥ it, so after a clearcut the records
+    # ESTAB adds read the INVENTORY record's flag in CROWN (op/crown.f:279, CR2=0 ⇒ ICR 1). MEASURED FVSop_up rw.db stand
     # THINDBH 2008 + PLANT DF: RW stump sprouts in slots whose inventory tree was a valid ORGANON species print PctCr 1.
-    if s.control.lorganon
+    if s.control.lorganon && !s.control.lorgprep
         c = s.calib
         length(c.op_iorg) < n && resize!(c.op_iorg, n)
         @inbounds for i in 1:n; c.op_iorg[i] = nbig6 == 0 ? Int32(0) : iorg[i]; end
     end
-    (nbig6 == 0 || !s.control.lorganon) && return nothing   # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF: op/cratet.f:139 GO TO 261
+    # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF / INPFILE's LORGPREP: op/cratet.f:139 GO TO 261
+    (nbig6 == 0 || !s.control.lorganon || s.control.lorgprep) && return nothing
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
     ht1or   = Vector{Float32}(undef, n); cr1 = Vector{Float32}(undef, n)

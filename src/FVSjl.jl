@@ -373,6 +373,7 @@ include("io/input.jl")
 # --- engine -----------------------------------------------------------------
 include("engine/species_translation.jl")
 include("engine/treeinput.jl")
+include("engine/organon_intree.jl")
 include("engine/keyword_dispatch.jl")
 include("engine/root_disease.jl")        # Western Root Disease (WRD) — Chunk −1 infra + reader + inert seam
 include("engine/dfb.jl")                  # Douglas-fir Beetle (DFB) — beachhead: keyword reader + deterministic routines (inert seam)

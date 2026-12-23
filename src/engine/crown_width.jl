@@ -123,7 +123,43 @@ function cwidth!(s::StandState)
     @inbounds for i in 1:t.n
         t.crown_width[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])
     end
+    _fixcw!(s)
     return s
+end
+
+# FIXCW (cwidth.f:110-170, act 90): after CRWDTH is filled, every FIXCW activity of the current cycle (OPFIND — at the
+# inventory call, ICYC 0, the cycle-1 activities; they are OPDONE only when ICYC > 0, so cycle 1's gradd CWIDTH applies
+# them again) multiplies CRWDTH(I) of the matching live records — species IFIX(PRM(1)) (0 all, <0 group), PRM(3) ≤ DBH <
+# PRM(4) — by PRM(2), capped at 99.9; PRM(2) < 0 ⇒ 0, PRM(3) < 0 ⇒ 0, PRM(4) ≤ 0 ⇒ 999. CRWDTH is recomputed at the next
+# CWIDTH call, so the effect lasts until then: the fired PRM sets are kept (`fixcw_fired`) for the list writers, which
+# report CRWDTH(I) of that call (`fixcw_crwdth`).
+function _fixcw!(s::StandState)
+    fired = s.control.acts.fixcw_fired
+    empty!(fired)
+    isempty(s.control.acts.fixcw) && return s
+    for a in _cycle_acts(s, s.control.acts.fixcw)
+        p = a.params
+        push!(fired, (p[1], max(p[2], 0f0), max(p[3], 0f0), p[4] <= 0f0 ? 999f0 : p[4]))
+    end
+    isempty(fired) && return s
+    t = s.trees
+    @inbounds for i in 1:t.n
+        t.crown_width[i] = fixcw_crwdth(s, Int(t.species[i]), t.dbh[i], t.crown_width[i])
+    end
+    return s
+end
+
+"CRWDTH `cw` of a record (species `sp`, DBH `d`) after the FIXCW activities fired at the last CWIDTH call (cwidth.f:110-170)."
+@inline function fixcw_crwdth(s::StandState, sp::Integer, d::Float32, cw::Float32)
+    fired = s.control.acts.fixcw_fired
+    isempty(fired) && return cw
+    @inbounds for (isp, m, lo, hi) in fired
+        if sp_field_matches(s.control, unsafe_trunc(Int, isp), sp) && lo <= d < hi
+            cw *= m
+            cw > 99.9f0 && (cw = 99.9f0)
+        end
+    end
+    return cw
 end
 
 "The CRWDTH(I) a consumer reads: the stored CWIDTH value when set, else computed from the record's current dims."

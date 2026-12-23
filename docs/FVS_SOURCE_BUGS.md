@@ -625,3 +625,19 @@ voleqns.f:844, and ocwh, the EDIT_RUN B0 trap above, which this build does not c
 EXECUTE; on an error the cycle copies back `organon_com` (/ORGANON/ DGRO/HGRO/CR2/MORTEXP as the COMMON holds them,
 `organon_common_store!`) and STOR is not updated; `{op,oc}_organon_dds` floors arg ≤ 0 like the patch. jl opcca0/occca0 =
 FVS{op,oc}_dgdfix (.sum + every FVS_TreeList/FVS_StrClass column) — test/integration/test_ocop_clearcut.jl.
+
+## fire/sn|cs/fmcfmd.f:131-151 uninitialised `MOISWT` read in the low-fuel-model weights — SIGFPE on the strict build (FIXED: source init, validated 2026-12-23)
+
+`MOISWT(ICLSS)` is a local array that is never initialised. In the hardwood / hardwood-pine / pine-hardwood branch
+(IFFEFT 1-3, SMALL ≤ 6) only ONE element is assigned when the 3+-inch moisture MOIS(1,4) is ≤ 0.15 (`MOISWT(9)=1`) or
+> 0.25 (`MOISWT(8)=1`); lines 146-150 then read BOTH `MOISWT(8)` and `MOISWT(9)`. The other one is stack garbage: on the
+strict oracle (automatic locals, `-ffpe-trap=invalid,zero,underflow,overflow,denormal`) the product at :149
+`EQWT(8) = (1.0 - (SMALL - 4)/2)*MOISWT(8)` traps (MEASURED FVSsn_up, SN FFE stand with `MOISTURE 1995 5 8 12 15 50 100
+120` + `SIMFIRE 1995` — MOIS(1,4)=0.15: SIGFPE fmcfmd.f:149 ← fmburn.f:400 ← fmmain.f:170). On a release build the
+garbage weight silently enters the FMDYN fuel-model weighting. CS carries the identical code (fire/cs/fmcfmd.f).
+
+FIX: `MOISWT = 0.0` before the `SELECT CASE (IFFEFT)` (the intended "the other model gets no weight"). FVSjl already
+zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecrash_fmcfmd_moiswt_uninit.patch. VALIDATED:
+a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
+it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
+assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.

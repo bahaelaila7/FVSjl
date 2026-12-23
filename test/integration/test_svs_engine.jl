@@ -13,13 +13,14 @@
 # PHOTO_REF/PHOTO_CODE from its own photo.db; kwdir runs with a directory named like the keyword file (pictures and the
 # ground file go in it); pileburn / pileburn0 = a PILEBURN's FMCONS (TCWD over the unpiled + piled pools, the AUTOES
 # disturbance TALLY) in cycle 2 / the inventory year, then a SIMFIRE. The key is run by its relative name from the case
-# directory, as the oracle was (KWDFIL).
+# directory, as the oracle was (KWDFIL). so/: SVSNAGE on SO — the FMSNGHT FMR6HTLS branch on an Oregon forest (or601),
+# the California forest (ca505), and without FMIN the so/fmcba.f ENTRY SNGCOE snag coefficients (or601n, ca505n).
 using Test
 using FVSjl
 include(joinpath(@__DIR__, "..", "harness", "cuts", "compute_rows.jl"))
 
 const SVS_ENGINE_ROOT = joinpath(@__DIR__, "..", "fixtures", "svs_engine")
-const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandEmpire())
+const SVS_ENGINE_VARIANTS = Dict("kt" => FVSjl.Kootenai(), "ie" => FVSjl.InlandEmpire(), "so" => FVSjl.SouthCentralOregon())
 # the goldens of case `c`: <c>_NNN.svs, <c>_index.svs, <c>_gNNN_cNNN[_NNN].grd (+ .oracle) — not a longer case's (simfire_r_…)
 _svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?\\.grd)\\.oracle\$")
 
@@ -34,6 +35,7 @@ _svs_case_re(c) = Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?
                 @test !isempty(gold)
                 work = mktempdir()
                 for db in filter(x -> endswith(x, ".db"), readdir(dir)); cp(joinpath(dir, db), joinpath(work, db)); end
+                isfile(joinpath(dir, "$c.tre")) && cp(joinpath(dir, "$c.tre"), joinpath(work, "$c.tre"))
                 cp(joinpath(dir, f), joinpath(work, f))
                 kwdir = c == "kwdir"
                 kwdir && mkdir(joinpath(work, c))
