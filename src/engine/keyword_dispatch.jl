@@ -3880,7 +3880,7 @@ function _ev_close!(s::StandState)
     ev === nothing && return
     s.control.ev_open = nothing; s.control.lopevn = false
     append!(s.control.ag_groups, ev.leg_labels)
-    if _ev_bad_symop(ev.cond)          # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+    if _ev_bad_symop(ev.cond) || !_ev_logical_ok(parse_event_condition(ev.cond))   # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
         errgro!(s, 12)
         return
     end

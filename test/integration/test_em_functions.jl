@@ -20,6 +20,13 @@
 #               SIMFIRE 2000 (eastern FMSVOL).
 #   ie_snags    the same on IE (western FMSVOL), SPGROUP species, every argument error, the M=1 phase gate, an IF on
 #               SNAGS (undefined in EVMON ⇒ never fires).
+#   sn_sstage   the SSTAGE variables BSCLASS…ANUMSS (STRCLASS): B* from SSTAGE(1), A* undefined in phase 1 and set by
+#               SSTAGE(2) after the thin; IFs on them.
+#   sn_sstage_off  the same without STRCLASS: every one undefined (no FVS_Compute row).
+# Also pinned: XREG persistence — an undefined operand leaves its register's stale value, and an EVLDX function's
+# LAST argument is not checked for definedness (algevl.f:223), so BCCFSP(GRP1) with GRP1 an undefined user variable
+# (SPGROUP read after the COMPUTE) runs on the stale 0 = all species; ALGCMP's IF check (one more relational operator
+# than AND/OR, else FVS12).
 # Goldens (make_goldens.py, FVSsn_up / FVSie_up 2026-12-23): each .sum + SHA-256 over FVS_Compute / FVS_Summary / FVS_Error
 # (every column but CaseID, full Float64 bits; FVS_Error in written order).
 
@@ -27,7 +34,7 @@ using Test, FVSjl, SQLite, SHA
 
 const _EMF_DIR = joinpath(@__DIR__, "..", "fixtures", "em_functions")
 const _EMF_CASES = ["sn_alg", "sn_err", "sn_args", "sn_sumstat", "sn_dist", "sn_ffe", "ie_ffe", "ie_clim", "sn_snags",
-                    "ie_snags"]
+                    "ie_snags", "sn_sstage", "sn_sstage_off"]
 const _EMF_TABLES = ["FVS_Compute" => "Year", "FVS_Summary" => "Year", "FVS_Error" => "rowid"]
 _emf_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _emf_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
@@ -116,5 +123,13 @@ end
     @test _emf_col(m, "W3")[2040] > 0 && all(ismissing, values(_emf_col(m, "W17")))   # soft snags; SNAGS(4,…) error
     @test _emf_col(m, "W13")[2000] < _emf_col(m, "W1")[2000]                  # SPGROUP subset
     @test all(ismissing, values(_emf_col(m, "Y1")))                           # IF SNAGS … never fires
+    ss = dbs["sn_sstage"]
+    @test _emf_col(ss, "S1")[2000] == 3.0 && _emf_col(ss, "S2")[2000] == 1.0   # BSCLASS vs after-thin ASCLASS
+    @test _emf_col(ss, "S7")[1990] == 75.0 && _emf_col(ss, "S11")[1990] == 2.0 # BMAXHS, BNUMSS
+    @test _emf_count(dbs["sn_sstage_off"], "select count(*) from FVS_Compute") == 0
+    @test _emf_col(ss, "S14")[2000] > _emf_col(ss, "S13")[2000]               # AGMD after the thin > BGMD
+    @test _emf_col(w, "E5")[1990] > 0                                         # SMR (IE mistletoe ratings)
+    @test _emf_col(s, "C8") == _emf_col(s, "C1")                              # BCCFSP(stale 0) = all species
+    @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS12%'") == 1
     for db in values(dbs); SQLite.close(db); end
 end
