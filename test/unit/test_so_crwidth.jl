@@ -2,7 +2,7 @@
 # (regression, 2026-08-22). so_cwcalc already folds the forest-601 (Deschutes) BF into its R6-Model-2 coefs, so the
 # R6M2 species were bit-exact; but the 3 Bechtold-2004 species (GC/MC/MB) use the Hopkins bioclimatic index HI, which
 # jl computed from lat/lon=0 (HI=-323.6, clamped) instead of so/grinit.f's default TLAT=42/TLONG=121 (HI≈-4.37) —
-# so their FVS_TreeList CrWidth was off 1-2.6. FIX: so_grinit! now defaults the stand lat/lon to 42/121 when unset,
+# so their FVS_TreeList CrWidth was off 1-2.6. FIX: the stand lat/lon now defaults to so/grinit.f's 42/121 (init.jl _grinit_location!),
 # feeding the correct HI. VALIDATED vs FVSso_clean sot01 FVS_TreeList: all 33 inventory species bit-exact (0
 # mismatches). Gate 339/11 (lat/lon inert on the growth .sum — DGF uses elevation/site, not HI). SO is the 11th
 # variant wired past the eastern 0.5 default.
@@ -19,9 +19,10 @@ using FVSjl
     @test isapprox(cw(30, 5.8, 28.0, 65),  9.193; atol = 0.005)   # MC (47502, HI clamp [-37,27])
     @test isapprox(cw(31, 5.0, 25.0, 25),  8.504; atol = 0.005)   # MB (→MC 47502)
 
-    # the Hopkins default is wired in so_grinit!: a fresh SO stand carries lat/lon 42/121 (not 0).
+    # the Hopkins default is wired in the shared grinit TLAT/TLONG table (init.jl _grinit_location!, run by
+    # initialize! before the keywords): a fresh SO stand carries lat/lon 42/121 (not 0).
     s = FVSjl.StandState(FVSjl.SouthCentralOregon())
     FVSjl.init_blockdata!(s, s.variant)
-    FVSjl.so_grinit!(s)
+    FVSjl._grinit_location!(s)
     @test s.plot.latitude == 42f0 && s.plot.longitude == 121f0
 end

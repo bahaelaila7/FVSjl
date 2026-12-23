@@ -137,28 +137,19 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # EMPTY STRING (e.g. LD3001 ElevFt="" while Elevation=518 m), which _fia_present() reports as present.
     # A blank/non-numeric ELEVFT would then set elevation=0 and short-circuit the ELEVATION fallback, dropping
     # the real metres value. FVS's dbsstandin treats a null ELEVFT as absent and reads ELEVATION — mirror that.
+    # Each overrides only when > 0 (vdbsqlite/dbsstandin.f:644-652 `IF(RSTANDDATA(9).GT.0)` / `IF(RSTANDDATA(33).GT.0.)`):
+    # a NULL / ≤0 value keeps the grinit.f default ELEV that init.jl _grinit_location! set before the keywords.
     if _fia_present(d, "ELEVFT") && _fia_num(d["ELEVFT"]) !== nothing
-        p.elevation = _fia_f32(d, "ELEVFT", 0f0) * 0.01f0
+        ef = _fia_f32(d, "ELEVFT", 0f0)
+        ef > 0f0 && (p.elevation = ef * 0.01f0)
     elseif _fia_present(d, "ELEVATION") && _fia_num(d["ELEVATION"]) !== nothing
-        if s.variant isa BritishColumbia || s.variant isa Ontario
-            p.elevation = _fia_f32(d, "ELEVATION", 0f0) * 3.280839895f0 / 100f0   # m → hundreds of ft (BC/ON metric DB)
-        else
-            p.elevation = _fia_f32(d, "ELEVATION", p.elevation)
-        end
+        ev = _fia_f32(d, "ELEVATION", 0f0)
+        (s.variant isa BritishColumbia || s.variant isa Ontario) && (ev = ev * 3.280839895f0 / 100f0)  # m → hundreds of ft (BC/ON metric DB)
+        ev > 0f0 && (p.elevation = ev)
     end
-    # Western variants set a per-variant DEFAULT elevation (hundreds of ft) in grinit.f (EM 55, BM 45, IE 38,
-    # KT 35, UT 83, TT 65, CI 50); the DB overrides ONLY when >0 (dbsstandin.f:647), so a NULL/≤0 ELEVATION/
-    # ELEVFT keeps that default (a present-but-NULL ELEVFT column reads as 0 above). Without it the ESTOCK and
-    # DG elevation terms use 0 ⇒ wrong AUTOES PROB1 (over-produces: measured EM stand 5332701010661 NULL elev →
-    # live grinit ELEV=55 → ESTOCK PN −1.490, PROB1 0.184; jl elev 0 → PN −0.001, PROB1 0.4996 = 2.7× the trees)
-    # AND wrong large-tree DG (EM_DGEL·elev + EM_DGEL2·elev²). CR grinit ELEV=0 (no default); SN uses forest_location.
-    if p.elevation <= 0f0
-        edf = s.variant isa EasternMontana ? 55f0 : s.variant isa BlueMountains ? 45f0 :
-              s.variant isa InlandEmpire   ? 38f0 : s.variant isa Kootenai      ? 35f0 :
-              s.variant isa Utah           ? 83f0 : s.variant isa Teton         ? 65f0 :
-              s.variant isa CentralIdaho   ? 50f0 : 0f0
-        edf > 0f0 && (p.elevation = edf)
-    end
+    # (The grinit.f default ELEV a NULL/≤0 DB elevation keeps is load-bearing: MEASURED EM stand 5332701010661 NULL elev →
+    # live grinit ELEV=55 → ESTOCK PN −1.490, PROB1 0.184; with elev 0, PN −0.001, PROB1 0.4996 = 2.7× the trees, and the
+    # large-tree DG EM_DGEL·elev + EM_DGEL2·elev² terms. CR grinit ELEV=0 (cr sitset defaults it); SN uses forest_location.)
     # LATITUDE/LONGITUDE (TLAT/TLONG, dbsstandin.f:254-259) — feed the Hopkins bioclimatic
     # index in the eastern crown-width models.
     _fia_present(d, "LATITUDE")  && (p.latitude  = _fia_f32(d, "LATITUDE", p.latitude))

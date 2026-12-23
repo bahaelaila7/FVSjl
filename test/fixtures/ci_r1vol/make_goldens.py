@@ -5,20 +5,21 @@ Cases (<case>.key.in with @OUT@ = output DB, tree data <case>.tre):
   nezperce  the 30-tree S248112 stand on forest 117 (conifers incl. a dead-top 96 and broken-top 97 record), 6 cycles.
   allsp     every CI species (gen_trees.py) on forest 117 + top-killed / broken-top / standing-dead records, 3 cycles,
             with FFE CARBREPT + SNAGSUM (FVS_Carbon / FVS_SnagSum use the FMSVOL NATCRS volumes).
+  allsp412  the allsp list and keywords on region-4 forest 412 (allsp.tre): the CI crown widths (Hopkins index from the
+            ci/grinit.f TLAT/TLONG default) and growth are forest-independent, the volumes take the region-4 table.
 Writes <case>.sum.save and tables.sha256: one line per case x table with the SHA-256 over the table rows (every column but
-CaseID, or the listed columns for 'FVS_TreeList:vol'); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT
-verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated. test/integration/test_ci_r1vol.jl hashes FVSjl the same way.
-'FVS_TreeList:vol' (allsp) hashes only the key + volume columns: the CI crown-width (MC/CW/OH) and 1-ULP LM/WB growth
-corners of that synthetic list are independent of the forest's volume equations (they occur on forest 412 too)."""
+CaseID); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows
+'\\n'-terminated. test/integration/test_ci_r1vol.jl hashes FVSjl the same way."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles/FVSci_up'
-VOLCOLS = 'StandID,Year,TreeId,TreeIndex,SpeciesFVS,TCuFt,MCuFt,SCuFt,BdFt,TruncHt,Ht2TDCF,Ht2TDBF'
 CASES = {
     'nezperce': [('FVS_TreeList', None, 'Year,TreeId,TreeIndex'), ('FVS_Summary', None, 'Year'),
                  ('FVS_InvReference', None, 'rowid')],
-    'allsp': [('FVS_TreeList:vol', VOLCOLS, 'Year,TreeId,TreeIndex'), ('FVS_Summary', None, 'Year'),
+    'allsp': [('FVS_TreeList', None, 'Year,TreeId,TreeIndex'), ('FVS_Summary', None, 'Year'),
               ('FVS_InvReference', None, 'rowid'), ('FVS_Carbon', None, 'Year'), ('FVS_SnagSum', None, 'Year')],
 }
+CASES['allsp412'] = CASES['allsp']          # the same list on region-4 forest 412 (Boise): crown width / growth off R1
+TRE = {'allsp412': 'allsp'}                  # case -> tree-data stem (default: the case name)
 
 def field(v):
     if v is None: return 'N'
@@ -26,8 +27,7 @@ def field(v):
     return str(v)
 
 def table_hash(c, table, cols, order):
-    table = table.split(':')[0]
-    cols = cols.split(',') if cols else [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
     if not cols: return 'absent'
     h = hashlib.sha256()
     for row in c.execute(f"select {','.join(cols)} from {table} order by {order}"):
@@ -38,7 +38,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 lines = []
 with tempfile.TemporaryDirectory() as td:
     for case, tables in CASES.items():
-        shutil.copy(os.path.join(here, f'{case}.tre'), os.path.join(td, f'{case}.tre'))
+        shutil.copy(os.path.join(here, f'{TRE.get(case, case)}.tre'), os.path.join(td, f'{case}.tre'))
         key = open(os.path.join(here, f'{case}.key.in')).read().replace('@OUT@', f'{case}.out.db')
         open(os.path.join(td, f'{case}.key'), 'w').write(key)
         subprocess.run(f'ulimit -c 0; {ORACLE} --keywordfile={case}.key', shell=True, cwd=td,

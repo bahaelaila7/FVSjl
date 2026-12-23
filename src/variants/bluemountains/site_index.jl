@@ -67,12 +67,14 @@ const BM_JFOR = Int[604, 607, 614, 616, 619]
 
 # bm/forkod.f KODFOR output (line 79-93): the accepted-location remap that downstream code (incl. NVEL
 # VOLEQDEF) sees. 8117 (Umatilla Reservation) -> Umatilla 614; 619 (Whitman) -> Wallowa-Whitman 616;
-# an unrecognized code defaults to the first location (604). Used by the volume chunk to key the
-# forest-dependent VEQNNC and the 616BEHW form-class lookup off the SAME forest live uses.
+# an unrecognized (or blank, KODFOR 0) code keeps bm/grinit.f:220's IFOR=4 ⇒ KODFOR=JFOR(4)=616, as bm_forkod! does.
+# Used by the volume chunk to key the forest-dependent VEQNNC and the 616BEHW form-class lookup, and by the R6 crown
+# width BF (cwcalc.f CASE(616)), off the SAME forest live uses. (MEASURED FVSbm_up, blank-forest keyword stand: KODFOR
+# 616 — jl's former 604 default put the WP/DF/LP/ES/AF CrWidth on 604's BF and the volumes on 604's equations.)
 function bm_kodfor_remap(kodfor::Integer)::Int
     kodfor == 8117 && return 614
     idx = findfirst(==(Int(kodfor)), BM_JFOR)
-    idx === nothing && return 604                 # forkod DEFAULT (IFOR=1 -> JFOR(1)=604)
+    idx === nothing && return 616                 # not found ⇒ IFOR keeps grinit's 4 ⇒ JFOR(4)=616
     idx == 5 && (idx = 4)                          # 619 Whitman -> 616 Wallowa-Whitman
     return BM_JFOR[idx]
 end

@@ -64,7 +64,9 @@ const _CR_FORKOD_RES = Dict{Int,Int}(
 function _cr_forkod!(p)
     p.forest_idx > 0 && return p                         # already resolved (e.g. STDINFO keyword)
     kodfor = Int(p.user_forest_code)
-    kodfor <= 0 && return p
+    # A blank forest (KODFOR 0) is not in JFOR either: initre.f:383 calls FORKOD for it, and the not-found trap below
+    # gives (grinit IFOR=0, no MODTYPE) Cibola 303 / DEFMT 2 (MEASURED FVScr_up blank-STDINFO stand: "FOREST-LOCATION
+    # CODE= 303", model type 2 ⇒ TLAT stays grinit's 38 and ELEV 88; jl had returned early ⇒ IMODTY 5, TLAT 40, ELEV 90).
     # MEASURED FVScr_up cr_baimult STDINFO 7101/7302: jl had no CASE table ⇒ the not-found surrogate forest, every row off.
     idx = haskey(_CR_FORKOD_RES, kodfor) ? _CR_FORKOD_RES[kodfor] : findfirst(==(kodfor), _CR_JFOR)
     if idx === nothing
