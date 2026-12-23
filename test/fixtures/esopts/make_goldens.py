@@ -43,7 +43,7 @@ CASES.update({
     # ESRANSD (esin.f option 17 -> ESRNSD): reseeds the establishment stream that the NTALLY==1 ESDRAW is drawn from; an
     # even seed is forced odd (esrann.f ENTRY ESRNSD)
     'ie_esransd': ('ie', kw('ESRANSD', 12345.0)),
-    'sn_esransd': ('sn', kw('ESRANSD', 12346.0)),
+    'sn_esransd': ('sn', kw('ESRANSD', 12352.0)),   # forced to 12353: ESDRAW 9669 (12352 itself draws 9667)
     'em_managed': ('em', '', kw('MANAGED') + kw('MANAGED', 3, 0.0) + kw('MANAGED', 4, 1.0)),
 })
 
