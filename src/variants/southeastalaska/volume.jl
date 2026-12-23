@@ -417,12 +417,12 @@ end
 
 # A32 bucking for the CUR profile — the same profile.f bucking as the F32 trees (`_ak_buck_lm`, VOLEQ(2:3)='32'
 # takes the same MINLEN reset and 32-ft board rule) with the R10HTS-derived merch length (`lmerch`).
-_ak_cur_buck(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10) =
-    _ak_buck_lm(dibat, lmerch, mtop, stump, rg)
+_ak_cur_buck(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10; log_bf = nothing, log_ft3 = nothing) =
+    _ak_buck_lm(dibat, lmerch, mtop, stump, rg; log_bf = log_bf, log_ft3 = log_ft3)
 
 # Per-tree AK CUR volume (AD/RA). Returns (total_cuft, merch_cuft, bdft).
 function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Float32 = -1f0; ht2td = nothing,
-                     rg = _AK_RG10)
+                     rg = _AK_RG10, log_bf = nothing, log_ft3 = nothing)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)          # PROFILE DBHOB<1 / HTTOT<5 guard
     # volinit.f:463-466 routes a CUR tree to R10VOL only when (H<=40 or D<9) .AND. REGN.EQ.10; on a REGN-7/74/81
     # forest every CUR tree runs PROFILE (TCUBIC of R10TAP + R10HTS merch length).
@@ -438,10 +438,12 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
     if ht2td !== nothing                                    # HT1PRD of the cubic and the board call (fvsvol.f HT2TD)
         ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, stump)
     end
-    mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump, rg)
-    if m.bftopd != m.topd                                   # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
+    same = m.bftopd == m.topd
+    mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump, rg;
+                           log_bf = same ? log_bf : nothing, log_ft3 = log_ft3)
+    if !same                                                # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         btop = m.bftopd
-        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump, rg)[2]
+        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump, rg; log_bf = log_bf)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
@@ -573,7 +575,7 @@ const _R10_TAB16 = Float32[2, 2, 3, 3, 4, 6, 7, 8, 10, 11, 14, 16, 18, 21, 24, 2
 
 # R10VOLO board, EQNUM 'A01' ⇒ VOL(2)=BFCHUG: per 16.3-ft log, 16-ft Scribner interpolated on the small-end
 # diameter, the top log replaced by 20·CL/16.3, each rounded to whole board feet.
-function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32)::Float32
+function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32; logs = nothing)::Float32
     bfchug = 0f0
     for i in 1:nlog
         di = logdia[i + 1]
@@ -583,13 +585,15 @@ function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32)::Float32
         bf1 = w1 * _R10_TAB16[di1 - 4] + w2 * _R10_TAB16[di1 - 3]
         i == nlog && (bf1 = (20f0 * cl) / 16.3f0)
         bf1 = Float32(trunc(Int, bf1 + 0.5f0))               # JBF = BF1+0.5; later ITEMP=BF1+0.5 (already whole)
-        bfchug += round(bf1 * 10f0, RoundNearestTiesAway) / 10f0
+        lv1 = round(bf1 * 10f0, RoundNearestTiesAway) / 10f0
+        bfchug += lv1
+        logs === nothing || push!(logs, (logdia[i + 1], lv1))   # ECVOL: (LOGDIA(I+1,1), LOGVOL(1,I)) r10volo.f:219
     end
     return bfchug
 end
 
 # Per-tree DEM volume. Returns (total_cuft, merch_cuft, bdft) after the driver's DBHMIN/BFMIND gates.
-function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0)
+function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0; log_bf = nothing, log_ft3 = nothing)
     (d < 1f0 || h <= 0f0) && return (0f0, 0f0, 0f0)
     if _ak_r10_is_small(d, h)                              # r10vol.f small-tree branch
         v1, v4 = _ak_r10vol_small(d, h)
@@ -601,7 +605,9 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0)
     for i in 1:nlog
         dibs = logdia[i + 1]
         logv = (0.00272708f0 * (dibl * dibl + dibs * dibs)) * logspan[i]
-        vol4 += round(logv * 10f0, RoundNearestTiesAway) / 10f0
+        lv4 = round(logv * 10f0, RoundNearestTiesAway) / 10f0
+        vol4 += lv4
+        log_ft3 === nothing || push!(log_ft3, (dibs, lv4))        # ECVOL: (LOGDIA(I+1,1), LOGVOL(4,I)) r10volo.f:256
         dibl = dibs
     end
     vol4 = max(vol4, 0f0)
@@ -609,7 +615,7 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0)
     vol2 = 0f0
     if d >= m.bfmind                                       # board call: MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         nb, ldb, _, clb = _r10tapo_logs(d, h, m.bftopd)
-        vol2 = _r10_bfchug(nb, ldb, clb)
+        vol2 = _r10_bfchug(nb, ldb, clb; logs = log_bf)
     end
     return (max(vol1, 0f0), d >= m.dbhmin ? vol4 : 0f0, vol2)
 end
@@ -656,7 +662,7 @@ function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32
     (1 <= sp <= 23) || return (0f0, 0f0, 0f0)
     m = ak_merch(s, sp)
     if _ak_forst04(Int(s.plot.user_forest_code))
-        _ak_is_dem04(sp) && return _ak_dem_vol(sp, d, h, m, bk)
+        _ak_is_dem04(sp) && return _ak_dem_vol(sp, d, h, m, bk; log_bf = log_bf, log_ft3 = log_ft3)
         sp == 3 && return _ak_dve_vol(94, d, h, m)          # YC → A00DVEW094 on FORST '04'
     end
     jsp = _AK_VOL_JSP[sp]; grp = _AK_DVE_GRP[sp]
@@ -664,7 +670,7 @@ function ak_tree_vol(s::StandState, sp::Int, d::Float32, h::Float32, bk::Float32
     (d < 1f0 || (jsp == 0 && grp == 0 && !iscur)) && return (0f0, 0f0, 0f0)
     rg = _ak_vol_region(s.plot.user_forest_code)             # fvsvol.f:89-95 VOLINIT region (not sitset's 10)
     return jsp != 0 ? _ak_f32_vol(sp, jsp, d, h, m, bk; ht2td = ht2td, rg = rg, log_bf = log_bf, log_ft3 = log_ft3) :
-           iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td, rg = rg) :
+           iscur    ? _ak_cur_vol(sp, d, h, m, bk; ht2td = ht2td, rg = rg, log_bf = log_bf, log_ft3 = log_ft3) :
                       _ak_dve_vol(grp, d, h, m)
 end
 

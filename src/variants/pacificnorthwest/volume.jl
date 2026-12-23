@@ -99,7 +99,7 @@ function compute_volumes_pn!(s::StandState)
             # (pn/vols.f:191 skips CFTOPK for 'NVB'; BFTOPK at vols.f:390 still runs, below)
             brk = (tkill && i <= t.n) ? Float32(t.trunc[i]) / 100f0 : 0f0
             v = cr_nvb_vol(eq, d, hv; bark = bark, topd = topd, stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
-                           ht2td = htb)
+                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
             tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
         else                                          # 616BEHW
             tcf, mcf, bf = pn_behre_vol(sp, ifor, d, hv, bark; topd = topd, lbf = lbf, lft = lft)
