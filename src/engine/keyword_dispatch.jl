@@ -3806,6 +3806,11 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         eq === nothing && continue
         name = uppercase(strip(t[1:eq-1])); expr = strip(t[eq+1:end])
         (isempty(name) || isempty(expr)) && continue
+        # EVUSRV (evusrv.f:66-77): an assigned name ALGKEY already knows — a keyword variable/function, a species,
+        # SPGROUP or PTGROUP name — is reserved ⇒ FVS15, the expression is ignored.
+        if String(name) in _EV_KNOWN_NAMES || _ev_alpha_const(String(name), s) !== nothing
+            errgro!(s, 15); continue
+        end
         ast = _ev_resolve_consts(s, parse_event_condition(String(expr)))   # ALGSPP/ALGPTG at compile time
         push!(s.control.compute_defs, (date, String(name), ast))
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)

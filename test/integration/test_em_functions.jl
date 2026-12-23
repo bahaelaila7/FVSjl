@@ -26,7 +26,7 @@
 # Also pinned: XREG persistence — an undefined operand leaves its register's stale value, and an EVLDX function's
 # LAST argument is not checked for definedness (algevl.f:223), so BCCFSP(GRP1) with GRP1 an undefined user variable
 # (SPGROUP read after the COMPUTE) runs on the stale 0 = all species; ALGCMP's IF check (one more relational operator
-# than AND/OR, else FVS12).
+# than AND/OR, else FVS12); a COMPUTE assigning a reserved name (species code) ⇒ FVS15 and the name stays the constant.
 # Goldens (make_goldens.py, FVSsn_up / FVSie_up 2026-12-23): each .sum + SHA-256 over FVS_Compute / FVS_Summary / FVS_Error
 # (every column but CaseID, full Float64 bits; FVS_Error in written order).
 
@@ -134,5 +134,7 @@ end
     @test _emf_col(g, "R79")[1990] == _emf_col(s, "C1")[1990]                 # BCCFSP(ZZTOP*1): arith-undefined ⇒ XREG 0 = all
     @test _emf_count(k, "select count(*) from FVS_Error where Message like 'FVS21%'") > 0   # CLSPVIAB(22): no score ⇒ 1002
     @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS12%'") == 1
+    @test _emf_count(g, "select count(*) from FVS_Error where Message like 'FVS15%'") == 1   # COMPUTE SM = 7: reserved
+    @test _emf_col(g, "R80")[1990] == 22.0                                    # … SM stays the species constant
     for db in values(dbs); SQLite.close(db); end
 end

@@ -6,7 +6,7 @@ Each case <name>.key.in (variant = the name's prefix) runs with its <name>.tre; 
 FVS_Summary by Year, FVS_Error in written (rowid) order — every column but CaseID; REAL as big-endian IEEE-754 double
 hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated; 'absent' when the case writes
 no such table. test/integration/test_em_functions.jl hashes FVSjl the same way."""
-import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 CASES = ['sn_alg', 'sn_err', 'sn_args', 'sn_sumstat', 'sn_dist', 'sn_ffe', 'ie_ffe', 'ie_clim', 'sn_snags', 'ie_snags', 'sn_sstage', 'sn_sstage_off']
 TABLES = [('FVS_Compute', 'Year'), ('FVS_Summary', 'Year'), ('FVS_Error', 'rowid')]
@@ -34,7 +34,11 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copy(os.path.join(here, f'{case}.tre'), td)
         subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
+        # keep the committed .sum.save when only the run date/time header changed
+        rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
+        new, dst = open(os.path.join(td, f'{case}.sum')).read(), os.path.join(here, f'{case}.sum.save')
+        if not (os.path.exists(dst) and rows(open(dst).read()) == rows(new)):
+            open(dst, 'w').write(new)
         c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
         for t, order in TABLES:
             lines.append(f'{case} {t} {table_hash(c, t, order)}')
