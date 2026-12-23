@@ -713,3 +713,20 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
   precedence): `2**3**2` = 64. Bare operator words are operators anywhere (`EQ 3 4` = 3; `X = AND` underflows).
 - A ')' or ',' with no '(' on the operator stack leaves NTMP = 1 (the DO variable after a full loop), so the bottom
   operator is emitted twice: `1+2)` ⇒ `1 2 + +` ⇒ undefined (no compile error).
+
+## estb/estime.f `SQRVEC(IYR−IEVTYR+1)` has no bound check — index > 20 reads past the array (NOT patched: unreachable)
+
+`SQBWAF = Σ SQRVEC(IYR−IEVTYR+1)` over the BUDWORM years in `[IEVTYR, KDT]` indexes the `REAL SQRVEC(20)` DATA table
+(SQRVEC(k) = √k − √(k−1)) with no check. Past 20 it reads whatever the linker placed after it — in FVSie_up, 16 bytes of
+padding and then estock.f's `SHAB` DATA — so the result is binary-specific. ESNUTR keeps every caller at k ≤ 20: a tally is
+cancelled once `KDT+1−IDSDAT > 20` (esnutr.f:192), the AUTOES ingrowth IDSDAT is `IY(ICYC+1)−20`, and ZMECH/ZBURN/KDTOLD
+lie inside those windows. FVSjl (`es_estime`) continues the table's own formula √k − √(k−1) past 20 instead of mimicking
+a layout-dependent read. Upstream fix: extend the formula or clamp the index.
+
+## ci/htgf.f:466-472 the DEBUG trace formats locals the woodland branches never set — SIGFPE on the strict build (NOT patched: DEBUG only)
+
+With `DEBUG` on, `WRITE (JOSTND,9000) HTG(I),CON,HTCON(ISPC),H2COF,D,WK1(I),HGLH,HTNEW,HDGCOF,…` runs for every tree, but
+the CI woodland species (CASE 14, 15 — e.g. curlleaf mountain-mahogany) compute HTG without assigning CON/H2COF/D/HGLH/
+HDGCOF. Formatting the uninitialised REALs trapped (`-ffpe-trap=…,denormal`) inside libgfortran: FVSci_up SIGFPE at
+htgf.f:468 on FIA 12276084010690 (`DEBUG` + any ESTAB). Without DEBUG nothing reads them, and FVSjl has no DEBUG trace, so
+no projection is affected. Upstream fix: initialise those locals (or print them only on the branches that set them).
