@@ -93,14 +93,16 @@ end
 
 @testset "event monitor — ** exponentiation (algcmp.f:103, algevl.f:339)" begin
     _val(expr) = FVSjl.eval_event(FVSjl.parse_event_condition(expr), _ctx(1))
-    # FVS supports `**` (precedence 8 — higher than unary minus 7, higher than * / 6; RIGHT-associative like
-    # Fortran). jl previously lacked it (tokenized `**` as two `*` ⇒ wrong). The prior "FVS has no **" audit
-    # verdict was a misread of algcmp.f.
+    # FVS supports `**` (precedence 8 — higher than unary minus 7, higher than * / 6). ALGCMP's shunting yard as
+    # COMPILED (algcmp.f:422-640) replaces an equal-precedence stack top without re-checking ⇒ `**` is LEFT-associative,
+    # and LSTONE is false after `**` ⇒ `2 ** -1` is a BINARY minus ⇒ ALGEVL stack underflow ⇒ undefined. Both MEASURED
+    # live FVSsn_up (test/fixtures/em_functions/sn_err B46 = 2**-2, B47 = 2**3**2; test_em_functions.jl).
     @test _val("2 ** 3")      == 8f0
     @test _val("3 ** 2")      == 9f0
     @test _val("-2 ** 2")     == -4f0       # ** binds tighter than unary minus ⇒ −(2²)
-    @test _val("2 ** -1")     == 0.5f0      # exponent may carry a unary sign
-    @test _val("2 ** 3 ** 2") == 512f0      # right-associative ⇒ 2^(3^2) = 2^9
+    @test isnan(_val("2 ** -1"))            # binary minus after ** ⇒ operand short ⇒ undefined
+    @test _val("2 ** (-1)")   == 0.5f0      # a parenthesised sign is unary
+    @test _val("2 ** 3 ** 2") == 64f0       # left-associative as compiled ⇒ (2^3)^2
     @test _val("10 ** 2 + 1") == 101f0      # ** > +
     @test _val("2 * 3 ** 2")  == 18f0       # ** > *
 end
