@@ -176,6 +176,10 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                     cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
                                       cf2.cbd, cf2.actcbh, dpmod)
                     crb, rfinal, hpa, fire_type = cr.crburn, cr.rfinal, fb.hpa, cr.cftype
+                    # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
+                    # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
+                    # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
+                    s.control.ev_x.rfinal = cr.rfinal
                     crburn >= 0f0 && (crb = crburn)                         # IF (UCRBURN .GE. 0) CRBURN = UCRBURN
                 end
                 if crb > 0f0

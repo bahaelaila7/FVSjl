@@ -150,6 +150,12 @@ const _EV_CMPOPS = (:gt, :ge, :lt, :le, :eq, :ne)
 
 function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
     if n isa EvNum
+        # A literal is a PARMS constant: ALGCMP files it from the top of the pool down (ITCONS = ITOPRM = MAXPRM = 7999,
+        # algcmp.f:392-395; opinit.f:26), so its load code is 1000+slot ≥ 7000. The metric builds (ON, BC) link
+        # metric/base/evldx.f, whose constant load stops at INSTR < 7000 (evldx.f:77; base: < 9000) — every literal falls
+        # through to `IF (INSTR.LE.10000) GOTO 1002`, an argument error (MEASURED instrumented FVSon_up: codes 8995-8999 all
+        # IRC=2). So in ON/BC any expression that loads a number is in error: a COMPUTE is left undefined, an IF is FVS21.
+        (ctx.state !== nothing && _metric_variant(ctx.state.variant)) && throw(EvAbort(2))
         _ev_pushx!(m, n.v)
     elseif n isa EvVar
         # RANN (algkey.f opcode 900 ⇒ evldx.f:126 CALL RANN): one draw from the main stream at each evaluation.
@@ -397,7 +403,51 @@ function _ev_register_unknown!(s, n::EvNode)
 end
 
 "Resolve an event-monitor variable to its current value. Extend as scenarios need."
+# metric/base/evldx.f (the ON/BC builds) converts every test variable as it loads it (evldx.f:89-170 GOTO tables by slot,
+# imperial → metric). The slot tables are kept verbatim, quirks included: LAT (TSTV1(37)), BHTWTBA and BSCUFT are divided
+# by ACRtoHA, while ACCF/ASDI/ASDIMAX/ARDEN (TSTV2 6, 13-15) are not converted at all; BSTRDBH/ASTRDBH (TSTV4 18-19) are
+# ·INtoCM and CROWNIDX (TSTV4 22) ·FTtoM. Slots past each table's end (TSTV1 > 40,
+# TSTV2 > 25, TSTV3 > 20, TSTV4 > 25) fall through to the unconverted load.
+#   :ha ÷ACRtoHA   :v3 ·FT3pACRtoM3pHA   :b2 ·FT2pACRtoM2pHA   :m ·FTtoM   :cm ·INtoCM
+const _EV_METRIC_VAR = Dict{String,Symbol}(
+    # TSTV1 (codes 101-160)
+    "BTPA" => :ha, "BTCUFT" => :v3, "BMCUFT" => :v3, "BBA" => :b2, "BCCF" => :ha, "BTOPHT" => :m, "BADBH" => :cm,
+    "BSDIMAX" => :ha, "BSDI" => :ha, "BRDEN" => :ha, "BRDEN2" => :ha, "BHTWTBA" => :ha, "BSCUFT" => :ha,
+    "ELEV" => :m, "SITE" => :m, "LAT" => :ha,
+    # TSTV2 (codes 201-238)
+    "ATPA" => :ha, "ATCUFT" => :v3, "AMCUFT" => :v3, "ABA" => :b2, "ATOPHT" => :m, "AADBH" => :cm,
+    "RTPA" => :ha, "RTCUFT" => :v3, "RMCUFT" => :v3, "AMERBIO" => :ha,
+    # TSTV3 (codes 301-312)
+    "ACC" => :v3, "MORT" => :v3, "PAI" => :v3, "DTPA" => :ha, "DBA" => :b2,
+    # TSTV4 (codes 401-428)
+    "BSTRDBH" => :cm, "ASTRDBH" => :cm, "CROWNIDX" => :m)
+# The PPE constants AVBTPA…MSPERIOD (algkey.f codes 7001-7010) load through the PARMS branch in base/evldx.f (< 9000); the
+# metric branch ends at 7000, so in ON/BC they are argument errors (GOTO 1002).
+const _EV_PPE7 = ("AVBTPA", "AVBTCUFT", "AVBMCUFT", "AVBBDFT", "AVBBA", "AVACC", "AVMORT", "TOTALWT", "OLDTARG", "MSPERIOD")
+
+@inline function _ev_metric_cv(k::Symbol, v::Float32)::Float32
+    k === :ha && return v / ACRE_TO_HA
+    k === :v3 && return v * FT3PACRE_TO_M3PHA
+    k === :b2 && return v * FT2PACRE_TO_M2PHA
+    k === :m  && return v * _EV_FTtoM
+    k === :cm && return v * _EV_INtoCM
+    return v
+end
+const _EV_FTtoM = 0.3048f0; const _EV_INtoCM = 2.54f0; const _EV_CMtoIN = 0.3937f0; const _EV_MtoFT = 3.28084f0
+const _EV_HAtoACR = 2.471f0; const _EV_TItoTM = 0.90718f0                       # common/METRIC.F77 PARAMETERs
+
 function _event_var(name::AbstractString, ctx::EventCtx)::Float32
+    v = _event_var_raw(name, ctx)
+    st = ctx.state
+    (st === nothing || !_metric_variant(st.variant)) && return v
+    cv = st.control.compute_vars                    # a user variable (TSTV5) is loaded as stored
+    ((!isempty(cv) && haskey(cv, name)) || name in st.control.compute_names) && return v
+    name in _EV_PPE7 && throw(EvAbort(2))
+    k = get(_EV_METRIC_VAR, name, :none)
+    return k === :none ? v : _ev_metric_cv(k, v)
+end
+
+function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     if ctx.state !== nothing                       # COMPUTE user variables (checked first)
         cv = ctx.state.control.compute_vars
         (!isempty(cv) && haskey(cv, name)) && return cv[name]
@@ -675,6 +725,12 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
         haskey(sf, :bdft_vol)       && (d["BBDFT"]  = sf[:bdft_vol] / g)
         haskey(sf, :saw_cuft_vol)   && (d["BSCUFT"] = sf[:saw_cuft_vol] / g)
     end
+    if _metric_variant(s.variant)
+        # The metric vols.f (canada/on, canada/bc) never load MCFV/SCFV (merch lives in WK1) and BC zeroes BFV (bc/vols.f:238),
+        # so OMCCUR(7)/OSCCUR(7) — and BC's OBFCUR(7) — are 0 (MEASURED FVSon_up/FVSbc_up BMCUFT = BSCUFT = BBDFT = 0).
+        d["BMCUFT"] = 0f0; d["BSCUFT"] = 0f0
+        haskey(sf, :bdft_vol) || (d["BBDFT"] = 0f0)
+    end
     d["BBA"] = dn.ba / g
     d["BCCF"] = dn.relden                                                      # TSTV1(8) = RELDEN (no /GROSPC)
     d["BTOPHT"] = dn.avh
@@ -770,6 +826,8 @@ function _ev_load_g2!(s::StandState, rem)
     rt = get(sf, :rem_tpa, 0f0); rc = get(sf, :rem_cuft, 0f0); rm = get(sf, :rem_mcuft, 0f0)
     rb = get(sf, :rem_bdft, 0f0); rs = get(sf, :rem_scuft, 0f0)
     rem.tpa > 0f0 || (rt = 0f0; rc = 0f0; rm = 0f0; rb = 0f0; rs = 0f0)
+    met = _metric_variant(s.variant)
+    met && (rm = 0f0; rs = 0f0)                                                # CMCUT = Σ PREM·MCFV with MCFV ≡ 0 (metric vols.f)
     d["RTPA"] = rt / g; d["RTCUFT"] = rc / g; d["RMCUFT"] = rm / g
     d["RBDFT"] = rb / g; d["RSCUFT"] = rs / g
     d["ASDIMAX"] = s.trees.n > 0 ? stand_sdimax(s) : 0f0                       # ATSDIX (grincr.f:332)
@@ -780,6 +838,10 @@ function _ev_load_g2!(s::StandState, rem)
     haskey(sf, :merch_cuft_vol) && (d["AMCUFT"] = (sf[:merch_cuft_vol] - rm) / g)
     haskey(sf, :bdft_vol)       && (d["ABDFT"]  = (sf[:bdft_vol] - rb) / g)
     haskey(sf, :saw_cuft_vol)   && (d["ASCUFT"] = (sf[:saw_cuft_vol] - rs) / g)
+    if met                                                                     # OMCCUR/OSCCUR (and BC's OBFCUR) ≡ 0
+        d["AMCUFT"] = 0f0; d["ASCUFT"] = 0f0
+        haskey(sf, :bdft_vol) || (d["ABDFT"] = 0f0)
+    end
     adw, ahw = _ev_wtba(s, dn.ba)
     d["ADBHWTBA"] = adw; d["AHTWTBA"] = ahw
     d["ARDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
@@ -835,6 +897,84 @@ _ev_in_species(s, J::Int, sp::Integer) = J == 0 || J == sp || (J < 0 && Int32(sp
 function _ev_evldx(nm::Symbol, ctx::EventCtx, x::Vector{Float32})::Float32
     ctx.state === nothing && return NaN32
     s = ctx.state::StandState
+    _metric_variant(s.variant) && return _ev_evldx_metric(nm, ctx, s, x)
+    return _ev_evldx_imp(nm, ctx, s, x)
+end
+
+# metric/base/evldx.f (ON, BC): the function blocks take their DBH/height bounds in cm/m (·CMtoIN, ·MtoFT before the call)
+# and convert the result to metric; the argument checks that differ from base are SPMCDBH L ≤ 14 (no sawlog attribute,
+# evldx.f:248), DBHDIST I ≤ 11 (no OSCCUR/OSCREM, :589) and SUMSTAT J ≤ 17 (:641). Results are converted only when
+# defined (an undefined result is GOTO 1001 before the conversion). Conversions follow the Fortran statement order:
+# `RVAL * TItoTM / ACRtoHA` is (RVAL·TItoTM)/ACRtoHA.
+function _ev_evldx_metric(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
+    na = length(x)
+    _cv(f, r) = isnan(r) ? r : f(r)
+    if nm === :SPMCDBH                                        # evldx.f:281-284 bounds; :491-535 result by attribute L
+        y = copy(x)
+        na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
+        na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
+        r = _ev_spmcdbh(ctx, y)
+        isnan(r) && return r
+        L = unsafe_trunc(Int, x[1] + 0.5f0)
+        k = L == 1 ? :ha : L == 2 ? :b2 : L == 3 ? :v3 : L == 5 ? :cm : L == 6 ? :m : L == 9 ? :v3 : L == 10 ? :cm :
+            11 <= L <= 14 ? :ha : :none                       # 4 (board ft), 7 (cover %), 8 (DMR) unconverted
+        return _ev_metric_cv(k, r)
+    elseif nm === :SUMSTAT                                    # evldx.f:636-662
+        na < 2 && throw(EvAbort(2))
+        i = _ev_nint(x[1]); j = _ev_nint(x[2])
+        (i <= 0 || i > MAXCY1) && return NaN32
+        (j <= 0 || j > 17) && throw(EvAbort(2))
+        r = _ev_sumstat(s, ctx, x)
+        k = (j == 3 || j == 7) ? :ha : (j == 4 || j == 5 || j == 8 || j == 9 || j == 15 || j == 16) ? :v3 :
+            j == 11 ? :b2 : j == 13 ? :m : :none
+        return _cv(v -> _ev_metric_cv(k, v), r)
+    elseif nm === :DBHDIST                                    # evldx.f:586-634: every attribute ·INtoCM (sic)
+        na < 2 && throw(EvAbort(2))
+        i = _ev_nint(x[1]); (i <= 0 || i > 11) && throw(EvAbort(2))
+        return _cv(v -> v * _EV_INtoCM, _ev_dbhdist(s, x))
+    elseif nm === :HTDIST                                     # evldx.f:1117 XLDREG(1) = HT(ISRTI)·FTtoM
+        return _cv(v -> v * _EV_FTtoM, _ev_htdist(s, x))
+    elseif nm === :ACORNS                                     # evldx.f:1295 ·LBtoKG/ACRtoHA
+        return _cv(v -> (v * LB_TO_KG) / ACRE_TO_HA, _ev_acorns(s, x))
+    elseif nm === :STRSTAT                                    # evldx.f:890-899 X by attribute L
+        r = _ev_strstat(s, x)
+        L = _ev_nint(x[1])
+        f = (L == 1 || L == 11 || L == 21) ? _EV_INtoCM : (2 <= L <= 5 || 12 <= L <= 15 || 22 <= L <= 25) ? _EV_FTtoM :
+            (L == 10 || L == 20 || L == 30) ? _EV_HAtoACR : 1f0
+        return _cv(v -> v * f, r)
+    elseif nm in _EV_FFE_FUNS
+        y = x
+        if nm === :SNAGS                                      # evldx.f:737-740 bounds (args 4-7)
+            y = copy(x)
+            na >= 4 && (y[4] = x[4] * _EV_CMtoIN); na >= 5 && (y[5] = x[5] * _EV_CMtoIN)
+            na >= 6 && (y[6] = x[6] * _EV_MtoFT);  na >= 7 && (y[7] = x[7] * _EV_MtoFT)
+        elseif nm === :SALVVOL                                # evldx.f:856-857 (args 2-3)
+            y = copy(x)
+            na >= 2 && (y[2] = x[2] * _EV_CMtoIN); na >= 3 && (y[3] = x[3] * _EV_CMtoIN)
+        elseif nm === :TREEBIO                                # evldx.f:1048-1051 (args 5-8)
+            y = copy(x)
+            na >= 5 && (y[5] = x[5] * _EV_CMtoIN); na >= 6 && (y[6] = x[6] * _EV_CMtoIN)
+            na >= 7 && (y[7] = x[7] * _EV_MtoFT);  na >= 8 && (y[8] = x[8] * _EV_MtoFT)
+        end
+        r = _ev_ffe(nm, s, y)
+        isnan(r) && return r
+        tons(v) = (v * _EV_TItoTM) / ACRE_TO_HA
+        nm === :FUELLOAD && return tons(r)                    # :690
+        nm === :SNAGS    && return r * FT3PACRE_TO_M3PHA      # :744
+        nm === :POTFLEN  && return r * _EV_FTtoM              # :772
+        nm === :POTFMORT && return _ev_nint(x[1]) <= 2 ? r : r * FT3PACRE_TO_M3PHA   # :798-802
+        nm === :SALVVOL  && return r * FT3PACRE_TO_M3PHA      # :861
+        nm === :POTSRATE && return r * _EV_FTtoM              # :949
+        nm === :POTREINT && return (r * BTU_TO_KJ) / FT2_TO_M2   # :975
+        nm === :TREEBIO  && return tons(r)                    # :1055
+        nm === :HERBSHRB && return tons(r)                    # :1131
+        nm === :DWDVAL   && return _ev_nint(x[1]) == 1 ? r * FT3PACRE_TO_M3PHA : r   # :1180
+        return r                                              # FUELMODS, POTFTYPE, CARBSTAT: unconverted
+    end
+    return _ev_evldx_imp(nm, ctx, s, x)                       # BCCFSP/ACCFSP, POINTID, CLSPVIAB: unconverted
+end
+
+function _ev_evldx_imp(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float32})::Float32
     nm === :SPMCDBH  && return _ev_spmcdbh(ctx, x)
     nm === :SUMSTAT  && return _ev_sumstat(s, ctx, x)
     (nm === :BCCFSP || nm === :ACCFSP) && return _ev_ccfsp(s, nm === :ACCFSP, x)
@@ -1072,8 +1212,10 @@ function _ev_cur_dists!(s::StandState)
     _ev_setdist!(ex, 3, _ev_pctile_dist(n, ind, tp, t.dbh))
     _ev_setdist!(ex, 4, _ev_pctile_dist(n, ind, Float32[t.cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     _ev_setdist!(ex, 6, _ev_pctile_dist(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
-    _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
-    _ev_setdist!(ex, 12, _ev_pctile_dist(n, ind, Float32[t.saw_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    # metric builds: MCFV/SCFV are never loaded (jl's merch_cuft_vol carries ON/BC's WK1) ⇒ OMCCUR/OSCCUR ≡ 0
+    met = _metric_variant(s.variant)
+    _ev_setdist!(ex, 5, _ev_pctile_dist(n, ind, Float32[met ? 0f0 : t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
+    _ev_setdist!(ex, 12, _ev_pctile_dist(n, ind, Float32[met ? 0f0 : t.saw_cuft_vol[i] * t.tpa[i] for i in 1:n], t.dbh))
     return
 end
 
@@ -1090,7 +1232,8 @@ function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::
     @inbounds for i in 1:n; (wk3[i] > 0f0 && t.dbh[i] > dmax) && (dmax = t.dbh[i]); end
     _ev_setdist!(ex, 7, _ev_pctile_dist(n, ind, view(wk3, 1:n), t.dbh))
     _ev_setdist!(ex, 8, _ev_pctile_dist(n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh))
-    wm = Float32[prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
+    met = _metric_variant(s.variant)                          # MCFV ≡ 0 in the metric builds (CMCUT stays 0)
+    wm = Float32[met ? 0f0 : prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
     if any(>(0f0), wm)
         _ev_setdist!(ex, 9, _ev_pctile_dist(n, ind, wm, t.dbh))
         _ev_setdist!(ex, 13, _ev_pctile_dist(n, ind, Float32[prem2[i] * t.saw_cuft_vol[i] for i in 1:n], t.dbh))
@@ -1488,9 +1631,11 @@ function _ev_treebio(s::StandState, istand::Int, ityp::Int, ipart::Int, J::Int,
     return r
 end
 
-_ev_fmcons_sets(v) = v isa InlandEmpire || v isa SouthCentralOregon || v isa BritishColumbia
+# FMCONS(ICALL=0) EVSET4 20 (FIRE=1), 23 (FIREYEAR=IYR), 21 (MINSOIL=EXPOSR): every build's fmcons.f does it — fire/ie/fmcons.f
+# (:87-88, :245) is linked by all 22 US variants but SO, fire/so/fmcons.f (:91-92, :277) by SO, canada/fire/bc/fmcons.f
+# (:89-90, :345) by BC and ON. (jl had gated it to IE/SO/BC — the directories that hold an fmcons.f — so a FIRE/FIREYEAR/
+# MINSOIL read the cycle after a burn was 0/−1/−1 elsewhere; MEASURED FVSls_up/FVSon_up: 1, the burn year, the exposure.)
 function ev_fmcons!(s::StandState, year::Integer, exposr::Float32)
-    _ev_fmcons_sets(s.variant) || return
     ex = s.control.ev_x
     ex.fmcons_year = Int32(year); ex.minsoil = exposr
     return
@@ -1673,7 +1818,8 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     L = unsafe_trunc(Int, x[1] + 0.5f0)
     J = _ev_ispc(x[2])
     K = unsafe_trunc(Int, x[3] + 0.5f0)
-    (1 <= L <= 15) || throw(EvAbort(2))                       # evldx.f GOTO 1002: attribute out of range
+    met = _metric_variant(s.variant)
+    (1 <= L <= (met ? 14 : 15)) || throw(EvAbort(2))          # evldx.f GOTO 1002: attribute out of range (metric: no 15)
     _ev_bad_species(s, J) && throw(EvAbort(2))                # species > MAXSP / undefined SPGROUP
     (0 <= K <= 3) || throw(EvAbort(2))                        # management code out of range
     xldbh = na >= 4 ? x[4] : 0f0; xhdbh = na >= 5 ? x[5] : 1f30
@@ -1754,7 +1900,10 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             cw = cut ? ex.cutrecs[r].crw : stored_crwdth(s, r)
             push!(work1, cw * cw * tpa * 0.785398f0)
         elseif L == 8;  acc += Float32(cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) * tpa   # MISGET IDMR (evldx.f:360-362)
-        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv : dead ? _ev_pvol(ex, r, 2) : t.merch_cuft_vol[r])
+        # metric evldx.f:428-434: WK1 for live/cut — jl's ON/BC merch_cuft_vol — and PMRCFV for dead: ON's base/grincr.f:386
+        # PMRCFV = MCFV ≡ 0, BC's own canada/bc/grincr.f:381 PMRCFV = WK1 (MEASURED FVSbc_up Fir.20 2040: 0.0151 m³/ha)
+        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv :
+                                      dead ? (s.variant isa Ontario ? 0f0 : _ev_pvol(ex, r, 2)) : t.merch_cuft_vol[r])
         elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
         elseif L == 12; acc += (tpa * silvah_treerd(s, sp, d)) / g
@@ -2141,24 +2290,16 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
     conds = s.control.conditionals
     ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
-    on_err = s.variant isa Ontario && s.control.evmon_err_cycle != Int32(fvscyc)
     for _ in 1:50                                       # MXPASS
         nsched = 0
         for c in conds
             c.posted == Int32(-1) || continue
-            if s.variant isa Ontario && _ev_has_cmp(c.cond)
-                # ON (metric build) ALGEVL: a comparison/logical IF condition reports FVS21 twice per cycle (EVMON phases 1+2) and the
-                # event never fires (see _ev_has_cmp); recorded once per IF block on the first look of each cycle.
-                on_err && (errgro!(s, 21); errgro!(s, 21))
-                continue
-            end
             v, irc = eval_event_rc(c.cond, ctx)
             irc > 1 && errgro!(s, 21)                    # evmon.f: IF (IRC.GT.1) CALL ERRGRO (.TRUE.,21)
             (irc == 0 && v != 0f0) || continue           # LREG(1) .AND. IRC.EQ.0
             c.posted = Int32(yr)
             nsched += _ev_schedule!(s, c, yr)
         end
-        on_err = false
         nsched == 0 && break
         _ev_computes!(s, ctx, fvscyc, yr)               # EVTSTV(1)
     end
