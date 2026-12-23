@@ -680,3 +680,17 @@ whose JSP code is blank, like an out-of-range one), not in a value for the growt
 (NaN in the establishment height growth). The only other consumer, FMCROWW with SPIE 0 (fmcrow.f ISPMAP 0 for these slots),
 is ported from the reading (zero crown, test_core_resid.jl) — unreachable live for the same reason.
 
+
+## DBS user-SQL defects (dbsprssql.f, dbsin.f STANDIN) — no crash, reproduced faithfully (NOT patched)
+
+1. **dbsprssql.f:56-73 inverted ALGKEY test.** For a `%NAME%` token in a scheduled SQLIN/SQLOUT, `CALL ALGKEY(CTOK,…,IRETVAL,IRC)`
+   returns the variable code in IRETVAL (non-zero when found) and EVLDX never changes it, yet the substitution is taken under
+   `IF(IRETVAL.EQ.0)`. A variable ALGKEY knows becomes ` NULL`; an unknown name substitutes RVAL — a local that the
+   `-fno-automatic` build keeps from the last EVLDX call. MEASURED FVSsn_up (test/fixtures/dbssql sn_sql): `%BBA%` ⇒ NULL,
+   `%ZZQQ%` ⇒ the BBA value. Intended: `IF(IRC.EQ.0)`.
+2. **dbsprssql.f FVSCASE leaves KODE = 0.** The FVSCASE branch never sets KODE = 1, so a statement whose last substitution is
+   `%FVSCASE%` fails with "SQLOUT/SQLIN PARSING FAILED".
+3. **dbsin.f option 7 STANDIN can never succeed.** DBSIN_GETCMD always appends ';' to the column list, which DBSPRS keeps on
+   the last column, so the built statement is `SELECT c1,c2; FROM FVS_StandInit …`; the prepared statement ends before FROM.
+   MEASURED FVSsn_up (dbssql sn_standin): "no such column", SQL COMMAND FAILED. (Inv_Year is also IY(1) at keyword time, 0
+   unless INVYEAR came first.)
