@@ -4,7 +4,7 @@ Run from this directory:  python3 make_stand_dbs.py   (the sources are opened re
 import os, sqlite3
 here = os.path.dirname(os.path.abspath(__file__))
 tiered = os.path.join(here, '..', 'tiered')
-STANDS = {'sn_db': ('sn', '157577477010854'), 'ne_db': ('ne', '66746760010538'), 'cs_db': ('cs', '1229648290290487'),
+STANDS = {'sn_db': ('sn', '157577477010854'), 'ne_db': ('ne', '66746760010538'), 'ne_card': ('ne', '66746760010538'), 'cs_db': ('cs', '1229648290290487'),
           'ls_db': ('ls', '68756497010661'), 'ie_db': ('ie', '3285544010690'), 'pn_db': ('pn', '22404062010497'),
           'ie_wdl': ('ie', '3356357010690')}   # ie_wdl: woodland MM/PI/JU records (the refusal test)
 for case, (v, sid) in STANDS.items():
