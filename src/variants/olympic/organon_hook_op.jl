@@ -95,7 +95,7 @@ function op_organon_prepare!(s::StandState)
     si_1, si_2 = _op_organon_site(s)                        # RAW SITEAR(16)/(19); PREPARE's own DF↔WH conv handles ≤0
     npts = max(1, Int(round(pival)))
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
-                         ieven = ieven)
+                         ieven = ieven, ver = op_organon_version(s))
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n
@@ -160,9 +160,9 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
                         babt = th[11], bart = th[6:10], yt = th[1:5],
-                        mort = s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
+                        mort = s.control.org_inds[9] == 1, ver = op_organon_version(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     (g !== nothing && _ev_wants_org(s)) &&
-        ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 3)
+        ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n
@@ -209,3 +209,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     c.op_org_ran = (g !== nothing)
     return nothing
 end
+
+"""ORGANON VERSION for OP (op/sitset.f:60-70 `VERSION = IMODTY`, 2 = NWO unless ORGINFO set 3 = SMC; orin.f:145-149 clamps
+anything else to 2). Every NWO kernel takes it (`ver`) and switches to the *_SMC tables at 3."""
+op_organon_version(s::StandState) = s.control.org_imodty == 3 ? 3 : 2

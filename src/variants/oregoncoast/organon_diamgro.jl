@@ -293,7 +293,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
     xsi_1 = si_1 - 4.5f0; xsi_2 = si_2 - 4.5f0
     _dib(g, d) = swo ? oc_dib_swo(g, d) : OP_DIB_NWO_B0[g] * fpow(d, OP_DIB_NWO_B1[g])
     _dob(g, d) = swo ? oc_dob_swo(g, d) : fpow(d / OP_DIB_NWO_B0[g], 1f0 / OP_DIB_NWO_B1[g])
-    _hd(g, d)  = swo ? oc_a_hd_swo(g, d) : op_hd_nwo(g, d)
+    _hd(g, d)  = swo ? oc_a_hd_swo(g, d) : op_hd_nwo(g, d; ver = version)
     # DIAMGRO (diamcal.f:172-215): SITE = SI_1 (SWO); NWO: SI_2 for WH (FIA 263), else SI_1
     function _pdg(k, d, c, sba, ball, bal)
         sbal = oc_get_bal(d, ball, bal)
@@ -301,7 +301,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
         if swo
             return oc_dg_swo(g, d, c, xsi_1, sbal, sba)
         else
-            return op_dg_nwo(g, d, c, species[k] == 263 ? xsi_2 : xsi_1, sbal, sba)
+            return op_dg_nwo(g, d, c, species[k] == 263 ? xsi_2 : xsi_1, sbal, sba; ver = version)
         end
     end
     pdg = zeros(Float32, ntrees); growth = zeros(Float32, ntrees)
@@ -366,7 +366,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
             sbal = oc_get_bal(dbh[i], ball2, bal2)
             g = Int(spgrp[i])
             pmk, pw = swo ? oc_pm_swo(g, dbh[i], cr[i], xsi_1, sbal, og) :
-                            op_pm_nwo(g, dbh[i], cr[i], xsi_1, xsi_2, sbal)
+                            op_pm_nwo(g, dbh[i], cr[i], xsi_1, xsi_2, sbal; ver = version)
         end
         xpm = 1f0 / (1f0 + fexp(-pmk))
         ps = fpow(1f0 - xpm, pw)

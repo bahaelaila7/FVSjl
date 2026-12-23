@@ -27,8 +27,8 @@
 #   BA/PCT/PTBAL/AVH from grow_cycle!'s compute_density!) — MORTS runs before UPDATE applies the DG.
 #   DGT/G/RELDBH/AVED (morts.f:280-347) are DEAD in the RIP path (leftover WC/PN scaffolding); omitted.
 #
-# The IMODTY==3 (SMC) DF override (morts.f:380-387) is UNREACHABLE on the RIP path: it fires only for
-# ISPC==16 (DF), which is big-6, so ORGANON always runs for a DF stand ⇒ the MORTEXP path, not here.
+# The IMODTY==3 (SMC) DF override (morts.f:380-388) IS reachable: the RIP path runs whenever no record is a valid
+# ORGANON tree (SMORMT=0), e.g. a DF stand whose trees are all below ORGANON's size floor; ported below.
 # The op/morts.f SDIMAX-cap over-density iterative pass (morts.f:508-556) is _op_sdi_pass! (ported 2026-12-23).
 # (Historical note:) both were inert for a below-SDImax stand
 # with no CLIMATE block — PROVEN inert by the bit-exact A/B (if either fired in the oracle, TPA/SDI would
@@ -129,6 +129,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
     sdimax = clim_sdical_xmax(s, stand_sdimax(s), fint)   # op/morts.f SDICAL (+ sdical.f:216 CLMAXDEN)
     year   = current_cycle_year(s)
     fscale = fint / 5f0
+    smc    = s.control.org_imodty == 3          # op/morts.f IMODTY (ORGINFO VERSION 3 = SMC)
     is_stale = Int(t.species[n])            # op/morts.f:480 BARK=BRATIO(IS,...): IS is the stale ISP(ITRN)
     @inbounds for i in 1:n
         pr = t.tpa[i]; pr <= 0f0 && continue
@@ -144,6 +145,10 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
         b3 = OP_BM3[ispc]; b4 = OP_BM4[ispc]; b5 = OP_BM5[ispc]
         rip = 0f0
         imr = OP_MORTMAP[ispc]
+        if smc && ispc == 16                               # morts.f:381-388 IMODTY==3 DF: case 4 w/ PM_SMC DF coefs
+            imr = 4                                        # (RBM2 keeps BM2(16): not overridden)
+            b0 = -3.12161659f0; b1 = -0.44724396f0; b3 = -2.48387172f0; b4 = 0.01843137f0; b5 = 0.01353918f0
+        end
         if imr == 1
             rip = b0 + b1 * fpow(dd, 0.5f0) + b3 * fpow(cr, 0.25f0) + b4 * (xsite1 + 4.5f0) + b5 * bal
             rip = 1f0 / (1f0 + fexp(-rip)); rip = fpow(1f0 - rip, 0.2f0); rip = 1f0 - rip * cradj
