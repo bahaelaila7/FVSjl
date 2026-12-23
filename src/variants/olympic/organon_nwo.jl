@@ -496,11 +496,12 @@ ORGANON FIA species is WH (263) else SI_1 (diagro.f:45-50). Fert/thin = 1.0 on c
 function op_dg_nwo_pass(buf::OrganonBuffer, spgrp::Vector{Int32}; si_1::Float32, si_2::Float32,
         msdi_1::Float32=0f0, msdi_2::Float32=0f0, msdi_3::Float32=0f0, cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5), ver::Int = 2)
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5), ver::Int = 2,
+        resubmax::Bool = false)
     n = buf.ntrees
     sba1, bal1, ball1, _, _, _, _ = op_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n; ver = ver)
-    # execute2.f:327-331: SUBMAX only at CYCLG≤0 (or A1/A2 unset) — later cycles reuse STOR(3)/STOR(4).
-    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0
+    # execute2.f:327-331: SUBMAX at CYCLG≤0, A1/A2 unset, or OSTORY/INGRO/B6THIN (INDS(11..13)) — else reuse STOR(3)/(4).
+    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0 || resubmax
         a1, a2 = op_submax(spgrp, buf.dbh1, buf.expan1, n, msdi_1, msdi_2, msdi_3)
     else
         a1, a2 = stor[3], stor[4]
@@ -1029,7 +1030,7 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
         calib2::Vector{Float32}=ones(Float32,11), cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
         babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
-        mort::Bool=true, ver::Int = 2)
+        mort::Bool=true, ver::Int = 2, resubmax::Bool = false)
     # MSDI_1/2/3 = RVARS(3/4/5) = SDIDEF(16=DF)/SDIDEF(3=GF)/SDIDEF(19=WH) (op/sitset.f:325-327). Back-compat:
     # a single `msdi` fills all three (the validated 27-tree unit test path); pass msdi_1/2/3 for the real fan.
     isnan(msdi_1) && (msdi_1 = msdi); isnan(msdi_2) && (msdi_2 = msdi); isnan(msdi_3) && (msdi_3 = msdi)
@@ -1037,7 +1038,8 @@ function op_execute_nwo(buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}; 
     spgrp = Int32[op_spgroup_nwo(Int(isp)) for isp in isp_fvs]
     dgro, sba1, bal1, ball1, a1, a2 = op_dg_nwo_pass(buf, spgrp; si_1=si_1, si_2=si_2,
                                           msdi_1=msdi_1, msdi_2=msdi_2, msdi_3=msdi_3, cyclg=cyclg,
-                                          calib3=calib3, stor=stor, babt=babt, bart=bart, yt=yt, ver = ver)
+                                          calib3=calib3, stor=stor, babt=babt, bart=bart, yt=yt, ver = ver,
+                                          resubmax = resubmax)
     hgro = op_hg_nwo_pass(buf, dgro, spgrp; si_1=si_1, si_2=si_2, cyclg=cyclg, calib1=calib1,
                           babt=babt, bart=bart, yt=yt, ver = ver)
     deadexp = op_mortal_nwo(buf, dgro, spgrp, bal1, ball1, a1, a2; si_1=si_1, si_2=si_2, cyclg=cyclg, stor=stor,

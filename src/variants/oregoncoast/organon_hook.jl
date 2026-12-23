@@ -23,6 +23,23 @@
 # =============================================================================
 
 """
+    _organon_bare_ground!(s)
+
+op/dgdriv.f:129-132 = oc/dgdriv.f:134-137: a cycle that reaches DGDRIV with no tree records (ITRN=0 — a clearcut, a
+bare-ground start) marks the stand even-aged (INDS(4)=1) with its overstory removed (INDS(11)=1). Nothing resets
+either, so from then on EXECUTE treats the stand as EVEN and recomputes SUBMAX's A1/A2 every cycle (OSTORY).
+"""
+function _organon_bare_ground!(s::StandState)
+    if s.trees.n == 0
+        s.control.org_inds[4] = 1; s.control.org_inds[11] = 1
+    end
+    return
+end
+
+"execute2.f:118-127,327-328 OSTORY/INGRO/B6THIN = INDS(11)/(12)/(13): SUBMAX's A1/A2 are recomputed every cycle."
+organon_resubmax(s::StandState) = (i = s.control.org_inds; i[11] == 1 || i[12] == 1 || i[13] == 1)
+
+"""
     organon_thin_update!(th, ba, cyclg) -> th
 
 oc|op/dgdriv.f:304-327 "MANAGE THE THINNING VARIABLES": with OLDBA (grincr.f:283, pre-CUTS BA, th[12]) above the current
@@ -66,6 +83,7 @@ inspection. Deterministic (DGSD=0). Non-ORGANON records are left unchanged (see 
 function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 0,
                                fint::Float32 = 5f0, msdi2::Float32 = msdi, msdi3::Float32 = msdi)
     t = s.trees
+    _organon_bare_ground!(s)                         # oc/dgdriv.f:134-137 ITRN=0 ⇒ INDS(4)=INDS(11)=1
     # oc/dgdriv.f:494-513 COR/HCOR attenuation toward the LSTART calibration goal WCI (shared with OP). DGF below reads
     # COR (CONSPP=DGCON+COR); REGENT reads HCOR. Inert (0) when no species calibrated.
     _organon_cor_attenuate!(s, Float32(current_cycle_year(s) - Int(s.control.cycle_year[1])), fint)
@@ -81,7 +99,8 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # calibration (organon/htgrowth.f:235-236). Inert (1.0) on FVS/FIA inventory unless a minor
     # ORGANON species had ≥2 measured-height trees; HTGRO1 (big-6) ignores it (htgrowth.f:56).
     # execute2.f:231-252 CALIB = the cycle-decayed ACALIB (CALH/CALD on): row 1 → HTGRO2, row 3 → DIAMGRO_RUN.
-    th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)
+    # oc/dgdriv.f:308 thinning bookkeeping sits past the :254-259 NBIG6=0 ⇒ GO TO 261 exit (see the OP hook).
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)
     calib1 = Float32[cal[1, g] for g in 1:18]
     calib3 = Float32[cal[3, g] for g in 1:18]
@@ -89,7 +108,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     g = buf.runs ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
                        msdi_1=msdi, msdi_2=msdi2, msdi_3=msdi3, cyclg=cyclg, calib1=calib1, calib3=calib3,
                        stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5],
-                       mort=s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
+                       mort=s.control.org_inds[9] == 1, resubmax=organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, oc_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 5)
     fscale = fint/5f0

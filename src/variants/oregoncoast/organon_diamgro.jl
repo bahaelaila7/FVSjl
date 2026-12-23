@@ -425,16 +425,17 @@ copy-back seam (FVS-native shared engine), not this chunk.
 function organon_dg_swo(buf::OrganonBuffer; si_1::Float32, msdi_1::Float32=0.0f0,
         msdi_2::Float32=0.0f0, msdi_3::Float32=0.0f0, cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
+        resubmax::Bool = false)
     n = buf.ntrees
     spgrp = Vector{Int32}(undef, n)
     @inbounds for i in 1:n
         spgrp[i] = oc_spgroup_swo(buf.species[i])
     end
     sba1, bal1, ball1, _, _, _, _ = oc_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)
-    # execute2.f:327-331: SUBMAX only at CYCLG≤0 (or A1/A2 unset; OSTORY/INGRO/B6THIN = INDS(11..13), 0 here) — later
-    # cycles reuse the A1/A2 carried in STOR(3)/STOR(4).
-    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0
+    # execute2.f:327-331: SUBMAX at CYCLG≤0, A1/A2 unset, or OSTORY/INGRO/B6THIN (INDS(11..13); OSTORY is set by
+    # dgdriv's ITRN=0 bare-ground branch) — else reuse the A1/A2 carried in STOR(3)/STOR(4).
+    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0 || resubmax
         a1, a2 = oc_submax(spgrp, buf.dbh1, buf.expan1, n, msdi_1, msdi_2, msdi_3)
     else
         a1, a2 = stor[3], stor[4]

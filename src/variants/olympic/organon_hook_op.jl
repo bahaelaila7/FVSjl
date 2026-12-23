@@ -139,6 +139,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                           tripling::Bool = false, kwargs...)
     t, c, p = s.trees, s.calib, s.plot
     n = t.n
+    _organon_bare_ground!(s)                                # op/dgdriv.f:129-132 ITRN=0 ⇒ INDS(4)=INDS(11)=1
     # COR attenuation toward the calibration goal (dgdriv.f:508-513); dgf! reads c.dg_cor. Elapsed-time
     # clock from the IY schedule (cormlt=1 at the first projection cycle). Inert (COR=0) when no calibration.
     elapsed = Float32(current_cycle_year(s) - Int(s.control.cycle_year[1]))
@@ -151,7 +152,9 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     m1, m2, m3 = _op_organon_msdi(s)
     cyclg = Int(s.control.cycle)                            # CYCLG = ICYC-1 = jl cycle (0-based)
     isp_fvs = Int[Int(t.species[i]) for i in 1:n]
-    th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)   # op/dgdriv.f:304-327 (== oc)
+    # op/dgdriv.f:304-327 (== oc) runs only past the :254-259 NBIG6=0 ⇒ GO TO 261 exit (and :167 LORGANON): a cycle with
+    # no valid DF/GF tree (a clearcut, an all-seedling planting) never registers the BA drop as a thinning.
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)   # execute2.f:231-252 cycle-decayed CALIB
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]
@@ -160,7 +163,8 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
                         babt = th[11], bart = th[6:10], yt = th[1:5],
-                        mort = s.control.org_inds[9] == 1, ver = op_organon_version(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
+                        mort = s.control.org_inds[9] == 1, ver = op_organon_version(s),
+                        resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
