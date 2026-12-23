@@ -263,8 +263,9 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # FMKILL(1) sprout age (fmkill.f:60-64): ISHAG = IY(ICYC+1)−BURNYR when that is ≤ IFINT, else IY(ICYC+1)−PBURNYR.
         # BURNYR/PBURNYR are cycle-start years (FMMAIN IYR=IFMYR1, fmmain.f:96), so the first branch holds exactly when this
         # fire set BURNYR. A fire whose SCH ≤ PBSCOR (SNAGPBN field 5; or T > 140 °F ⇒ SCH < 0) falls through to PBURNYR — −1
-        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 + SNAGPBN PBSCOR 1000: the fire-
-        # killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft).
+        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 at 141 °F (SCH −32069 ft): the
+        # fire-killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft); SNAGPBN PBSCOR 1000
+        # at the default 70 °F, same fallback (.sum 2022 differs from the run with a same-cycle PILEBURN).
         _ifint = round(Int, cyclen)
         _ishag = Int32(burn_sets_byr ? _ifint : Int(year) + _ifint - Int(fs.pburnyr))
         _fire_pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]

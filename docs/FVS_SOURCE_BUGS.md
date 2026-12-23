@@ -676,3 +676,80 @@ guard as `dm_pushback` (src/variants/britishcolumbia/newspred.jl); goldens cap0/
 patched oracle traps at dmadlv.f:283 (`Loss = VecWt * Op`); FVSjl stops with an InexactError (NaN → Int). Once DMCAP is far
 below the pool magnitude the NISI pools diverge, so there is no finite reference; no test case.
 Upstream draft: /workspace/.postswap/resume/upstream_bc_dmcap_dmbci.md.
+
+## fire/vbase/fmburn.f + fmpofl.f (and the canada/metric copies) scorch height 63/(140−T): T = 140 °F divides by zero ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+The Van Wagner scorch height `SCH = (63.0 / (140.0 - ATEMP)) * (BYRAM ** (7.0/6.0) / (BYRAM + FWIND ** 3.0) ** 0.5)` is
+singular at 140 °F (60 °C, the lethal foliage temperature) and no code path guards it. It occurs in four sources, each at
+two sites (surface fire and the crown-fire FINTEN recompute):
+
+| source | sites | linked by | temperature |
+|---|---|---|---|
+| fire/vbase/fmburn.f | :471, :579 | all 22 US FFE variants | SIMFIRE field 4, `ATEMP = INT(CPRMS(3))` (fmburn.f:286) |
+| canada/fire/bc/fmburn.f | :490, :599 | BC, ON | the same, after metric fmin.f converts °C (`ARRAY(4)*CtoF1+CtoF2`) |
+| fire/vbase/fmpofl.f | :162, :190 | all US FFE variants | POTFTEMP (fmin.f opt 36), REAL, not truncated |
+| metric/fire/vbase/fmpofl.f | :198, :233 | BC, ON | POTFTEMP in °C (metric fmin.f) |
+
+(wwpb/bmfire.f:308 has the same expression, but there ATEMP is hard-coded to 70 or 90 °F, bmfire.f:131-164, so it cannot be reached.)
+
+Because SIMFIRE truncates, every temperature in [140, 141) °F traps, which in the metric builds is 60.0 to 60.55 °C.
+MEASURED (all with `ulimit -c 0`):
+- FVSie_up 3356357010690, `SIMFIRE 2 , , 140`: SIGFPE at fmburn.f:472, called from fmmain.f:170 and gradd.f:118.
+- FVSie_up, `POTFTEMP 140 140`: SIGFPE at fmpofl.f:163, called from fmmain.f:196. This is the potential-fire report, which runs every cycle.
+- FVSbc_up YSM029-265, `SIMFIRE` at 60 °C and at 60.1 °C: SIGFPE at canada/fire/bc/fmburn.f:491.
+- FVSbc_up, `POTFTEMP 60 60`: traps.
+
+A release build instead gets SCH = +Inf (or NaN if BYRAM is 0), and that value then flows into FMEFF and the reports.
+
+On the strict oracles the neighbouring temperatures run. 139 °F gives Scorch_Ht 32069 ft. 141 °F gives a negative scorch
+(−32069 ft) and 150 °F gives −3207 ft. That is a second consequence of the same singularity, and it is non-trapping in the US
+variants (see the sprout-age bug below).
+
+FIX (minimal guard; every non-trapping input stays bit-identical): `SCHDEN = 140.0 - T; IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0`.
+A zero denominator becomes 1, which is the value at 139 °F, the nearest temperature SIMFIRE can represent below the pole.
+This matches the physical limit from below: at the lethal temperature the whole crown scorches.
+Temperatures above 140 °F keep their stock (negative) scorch. The upstream note proposes rejecting T ≥ 140 when the keyword is read instead.
+
+Patch: docs/patches/livecrash_fmburn_scorch140.patch (`git apply`-clean on upstream-1220 9f4c056d).
+
+Private oracles: /workspace/.fvsup/tmp/fm140/FVSie_fm140 and FVSbc_fm140. They are built by build.sh in that directory, which
+relinks FVS{v}_up's objects (the untouched relink reproduces the strict sha256) and recompiles fmburn.o and fmpofl.o with the
+stock strict flags. The sha256 values are:
+- FVSie_fm140: 88dd69144be11b5915db4d1c4f6f92ab971511b6f6131ecbe0701325ee971764
+- FVSbc_fm140: 955e644d0645e3243f529d9b92d6f84c9be734cd9f5788f1a01a3782ab9149c4
+
+Zero regression: at 139, 141 and 139.5 °F (SIMFIRE and POTFTEMP) and at 59.9, 60.1 and 60.6 °C (BC POTFTEMP), and at
+59.9 °C (BC SIMFIRE), every output table and the .sum match the stock oracle.
+At the singular input the guarded run equals the 139 °F run. The only difference is FVS_PotFire_Cond, which records the
+temperature itself.
+
+FVSjl ports the guard as `_sch_den` (src/engine/fire/fire_effects.jl), used at all four sites. Test:
+test/integration/test_fm140.jl, with goldens from test/fixtures/fm140/make_goldens.py.
+
+Upstream draft: /workspace/.postswap/resume/upstream_fmburn_scorch140.md.
+
+## fire/base/fmkill.f:60-64 FMKILL sprout age falls back to PBURNYR = −1 ⇒ ~2000-year-old sprouts; BC then traps in htgf (OPEN — not patched, 2026-12-23)
+
+`IF ((IY(ICYC+1) - BURNYR) .LE. IFINT) THEN ISHAG = IY(ICYC+1)-BURNYR ELSE ISHAG = IY(ICYC+1)-PBURNYR`.
+
+BURNYR is set only when SCH > PBSCOR (fmburn.f:414/478, where PBSCOR comes from SNAGPBN field 5, default 0).
+PBURNYR is set only by a PILEBURN (fmtret.f:137), and starts at −1 (fminit.f:112).
+
+So a fire that burns and kills, but whose scorch does not exceed PBSCOR, ages every fire-killed sprout IY(ICYC+1)+1 years.
+This happens with a negative scorch (T > 140 °F) or with any SNAGPBN PBSCOR above the scorch height.
+
+MEASURED:
+- FVSie_up 3356357010690, SIMFIRE 2 at 141 °F: the 2022 fire-killed MM sprouts are 1184-1482 ft tall.
+- FVSie_up, `SNAGPBN , , , , 1000` + SIMFIRE 2 at 70 °F: the run completes with the same fallback.
+- FVSbc_up YSM029-265, the same two keywords: SIGFPE at canada/bc/htgf.f:2106, called from htgf.f:1635 and grincr.f:447 (the
+  V3 height-growth EXP/power on the ~380 m sprouts). It also traps at SIMFIRE 60.6 °C (141 °F), on both stock and FVSbc_fm140.
+- Adding a same-cycle `PILEBURN 2 1 1 1 1 0` (which sets PBURNYR) makes the BC run complete. That confirms the root cause.
+
+The comment at fmkill.f:54-58 states the intent: "If there was a simulated fire this cycle, use its year …". A fire whose scorch
+stays under PBSCOR is still a simulated fire this cycle, so the fallback is a bug.
+
+FVSjl now ports the STOCK rule (fmburn.jl `_ishag`), so it matches FVSie_up (test_fm140 cases ie_s141, ie_pbs, ie_pbspile,
+ie_fadj). On BC jl runs to completion where stock traps, and there is no reference for that case.
+
+Not patched, because any FMKILL fix (e.g. ISHAG = IFINT when neither BURNYR nor PBURNYR is this cycle) also changes the
+non-trapping US outputs. Whether to patch FMKILL (with jl following) or to guard only the BC htgf trap is a decision for the coordinator.
