@@ -803,3 +803,38 @@ no projection is affected. Upstream fix: initialise those locals (or print them 
   SCF, which :169-171 zeroed ⇒ the TWIGS cubic option would report 0. VOLUME/BFVOLUME remap methods 1,2,3,4,7,8 to 6 at
   read time (vbase/initre.f:1800-1809 FVS48 / :1970-1980 FVS47), so neither this nor OBFVOL/TWIGBF is reached; jl ports
   the remap. Upstream draft: /workspace/.postswap/resume/upstream_ocfvol_imc0.md.
+
+## canada/newmist (BC NEWSPRED): DMBCI echo WRITE dies on every valid card; DMCAP 0 / small DMCAP trap in DMCYCL (FIXED: private oracle, 2026-12-23)
+
+**(1) metric/newmist/misin.f:1361 DMBCI.** The keyword echo
+`WRITE(JOSTND,2902) KEYWRD,I,KARD(2)(1:3),(BC(I)%Mort(K),K=1,ACTIVE),…` feeds FORMAT 2902
+`(/A8,/T8,'…Agent: ',I2,/T8,'Host species: ',A,' (CODE= ',I2,')',…4F10.1…)` — the `(CODE= ',I2,')'` edit has no integer
+item, so the first REAL (Mort(1)) meets `I2` and gfortran stops the run: `Fortran runtime error: Expected INTEGER or
+UNSIGNED for item 4 in formatted transfer, got REAL` (misin.f:1362 ← initre.f:3448). Every DMBCI card with a valid agent
+(1..5) kills the run while the keywords are read (MEASURED FVSbc_up and FVSbc_dbfix, YSM029-265, `DMBCI 1 PL` + its three
+records). FIX: write the decoded species code, `KARD(2)(1:3),ISPL,` (the `BC(I)%Spp = ISPL` just above).
+
+**(2) canada/newmist/dmcycl.f:509-510 DMCAP pushback.** `New = xPrv + (DMCAP(ISPC)-xPrv) *
+(1.0 - EXP((-1.0/DMCAP(ISPC)) * (xNow-xPrv)))` runs for every crown third of every host record every simulated year.
+The life-history pools are not bounded by DMCAP (YSM029-265 cycle 1: xPrv 2744.6 vs DMCAP 3), so when a third's
+observable loading falls (xNow < xPrv) the argument is (xPrv−xNow)/DMCAP: with DMCAP 1 tree 10 third 3 has
+xNow 2530.8, xPrv 2744.6 ⇒ EXP(213.8) overflows ⇒ SIGFPE (strict trap set) at dmcycl.f:510 ← dmtreg.f:509 ← mistoe.f:252
+← gradd.f:96. DMCAP 0 — what a blank DMCAP field gives (misin.f opt 22: blank or < 0 ⇒ 0) — traps at once on −1.0/0.
+A release build gets ±Inf/NaN pools instead. FIX (guard, every finite stock evaluation bit-identical): no change
+(xNow = xPrv) keeps xPrv (EXP(0) = 1; avoids (−1/0)·0); DMCAP ≤ 0 takes the IEEE limits of the stock expression (growth:
+EXP(−Inf) = 0 ⇒ xPrv + (DMCAP − xPrv); decline: the overflow regime); an argument > 88.72283 or a product that would leave
+the REAL range leaves the pools unscaled (New = xNow ⇒ x = 1, the authors' own commented-out `isnan ⇒ x = 1.0` fallback at
+dmcycl.f:520-527/563-565); an argument < −87 gives 1.0 − EXP = 1.0 exactly without the underflow trap.
+
+Patch (both): docs/patches/livecrash_bc_dmcap_dmbci.patch (`git apply`-clean on upstream-1220 9f4c056d). Private oracle
+`/workspace/.fvsup/tmp/bcdm/fix/FVSbc_dmfix` (build.sh there: relinks FVSbc_up's objects — the untouched relink reproduces
+FVSbc_up's sha256 — recompiling misin.o and dmcycl.o with the stock flags), sha256
+90f5752729f22c8460f3aaa8a6c4f4e48e340981f7683476b3b3bd48f8f1b5d3. Zero regression: identical .sum, FVS_DM_Stnd_Sum_Metric
+and FVS_DM_Spp_Sum_Metric to FVSbc_up on every non-trapping NEWSPRED case of test/fixtures/bcdm (and the earlier DMTABLE /
+DMBCA / DMITUNE-3 / DMCAP-6 / DMCAP-PL-2 / DMLIGHT runs). With the fix, `DMCAP 0` runs to completion and `DMBCI` runs
+(inert: BC agents act only through activity 2010, which nothing schedules — DMBCA files MISTHMOD's 2004). FVSjl ports the
+guard as `dm_pushback` (src/variants/britishcolumbia/newspred.jl); goldens cap0/bci come from FVSbc_dmfix.
+**OPEN:** `DMCAP 1` on YSM029-265 is still not runnable — past the dmcycl.f guard the pools leave the REAL*4 range and the
+patched oracle traps at dmadlv.f:283 (`Loss = VecWt * Op`); FVSjl stops with an InexactError (NaN → Int). Once DMCAP is far
+below the pool magnitude the NISI pools diverge, so there is no finite reference; no test case.
+Upstream draft: /workspace/.postswap/resume/upstream_bc_dmcap_dmbci.md.

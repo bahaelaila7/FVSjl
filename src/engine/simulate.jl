@@ -680,13 +680,17 @@ function _record_move_hook0(s::StandState)
     # to the survivors by _dub_stash_trim! (only while it still covers exactly the pre-compaction record set).
     dub = _dub_stash_live(s) ? s.calib : nothing
     byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    # TREMOV's MISGET/MISPUT (tremov.f:190-195): the BC NISI per-record DM pools (dm_tdel!).
+    dm = _bc_newsi(s) ? true : nothing
     if byp === nothing || isempty(byp)
-        br === nothing && sv === nothing && dub === nothing && return rd
+        br === nothing && sv === nothing && dub === nothing && dm === nothing && return rd
         return (iv, ir) -> (rd === nothing || rd(iv, ir); br === nothing || wpbr_tdel!(s, iv, ir);
-                            sv === nothing || svs_move!(s, iv, ir); dub === nothing || _dub_stash_move!(dub, iv, ir))
+                            sv === nothing || svs_move!(s, iv, ir); dub === nothing || _dub_stash_move!(dub, iv, ir);
+                            dm === nothing || dm_tdel!(s, iv, ir))
     end
     return (iv, ir) -> begin
         rd === nothing || rd(iv, ir)
+        dm === nothing || dm_tdel!(s, iv, ir)
         br === nothing || wpbr_tdel!(s, iv, ir)
         sv === nothing || svs_move!(s, iv, ir)
         dub === nothing || _dub_stash_move!(dub, iv, ir)
@@ -861,7 +865,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         _dm_spread!(s; fint = fint)
         dm_misinf!(s)
         # mistoe.f:522 MISMRT → mismrt.f:191 WK2 = MAX(WK2, PROB·rate(post-spread DMR)) on the tripled full-PROB list
-        if _dm_effects_on(s) || s.variant isa CentralRockies
+        if (_dm_effects_on(s) || s.variant isa CentralRockies) && !_dm_mismrt_off(s)
             @inbounds for c in 1:min(t.n, length(mk))
                 dmr = Int(t.dmr[c]); dmr == 0 && continue
                 pr = t.tpa[c]; pr <= 0f0 && continue
@@ -1047,6 +1051,11 @@ function latch_itrn_grincr!(s::StandState)
     if c.itrn_grincr_cycle != c.cycle
         c.itrn_grincr = Int32(s.trees.n); c.itrn_grincr_cycle = c.cycle
         c.grincr_oldba = s.plot.basal_area; c.grincr_reldm1 = s.plot.relative_density   # grincr.f:293-294
+        # bc/grincr.f:288 OLDTPA=TPROB, just before CUTS: BC NISI DMSHAP reads TPA = MAX(TPROB, OLDTPA) (dmshap.f:209), so a
+        # thinned cycle keeps the PRE-thin density. Latched here, not in grow_cycle!, because the .sum driver runs CUTS ahead
+        # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
+        # 60.70/60.70 ⇒ a different crown-shape score, DMINF off from cycle 2, 2048 .sum Ht/MCuFt off).
+        _bc_newsi(s) && dm_oldtpa!(s)
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
         # at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.) Cycle 1's WK1
@@ -1245,6 +1254,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     _dl = _dub_stash_live(s)
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
+    _bc_newsi(s) && dm_sync_rows!(s)                        # BC NISI DM rows follow the COMCUP record count (+ post-COMCUP TPROB)
     _dub_stash_trim!(s, _dl)
     # comcup.f:72-95: the COMPRESS (act 250) request runs on the list that TREDEL just compacted — after the CUTS-entry
     # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
@@ -1407,7 +1417,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # 5278473010690 MISTPINF 1 0 1.0 3.0 — MISINF's MISRAN visits the 27 TRIPLED records (live MistCD round-robin
     # 1,2,3 over the post-REASS physical index); jl ran it pre-TRIPLE on 9 records and the copies inherited the
     # parent's DMR (2015 DMR1 16.8 vs live 102 TPA, Mort 16 vs 17).
-    mis_defer = (_base_mistoe_on(s) || s.variant isa CentralRockies) && (stash !== nothing)   # + BC (west-kcwa-2)
+    mis_defer = (_base_mistoe_on(s) || s.variant isa CentralRockies || _bc_newsi(s)) && (stash !== nothing)   # + BC (west-kcwa-2)
     # mis_post: on a NON-fire tripling cycle the WHOLE GRADD MISTOE call (mistoe.f: spread → MISINF :517 →
     # MISMRT :522) runs post-TRIPLE on the tripled records at full pre-UPDATE PROB (the post-triple block
     # below) — not just the spread. MISINF must follow the spread (else the spread intensifies the
@@ -1421,6 +1431,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # on the pre-growth heights, jl (post-growth) took the else branch and desynced the stream.
         _base_mistoe_on(s) && _oc_with_pre_dims(() -> ie_mistoe!(s; fint = fint), s)   # western MISTOE spread (mistoe.f) — shared across N-Rockies Wykoff + BC
         s.variant isa CentralRockies && cr_mistoe!(s; fint = fint)   # CR MISTOE spread (cr links the same mistoe.f; 38-sp DATA)
+        _bc_newsi(s) && bc_newsi_mistoe!(s; fint = fint)   # BC NEWSI: DMTREG + DMMDMR (canada/newmist/mistoe.f:252-253)
     end
     mis_defer || dm_misinf!(s)   # MISTPINF forced initial DM infection (misinf.f MISINF, mistoe.f:517 — after spread, before DM mortality); inert w/o a card
     # The report driver's hook onto the FMMAIN point (gradd.f:118 — after REGENT's direct small-tree DBH/ICR, GRINCR's
@@ -1430,10 +1441,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # 374286168489998 SALVAGE cycle 0: the seam annual loop ran before the spread ⇒ 2025 Standing_Dead 3.243 vs live 3.783).
     fmm_late = mis_post && fmmain_hook !== nothing
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
-    # BC NEWSPRED spatial dwarf-mistletoe spread (canada/newmist DMTREG) — updates per-tree DMR via the
-    # spatial model, then publishes ms.dmr→t.dmr for the base misdgf/mismrt effects. Self-guards on the
-    # NEWSPRED keyword (NEWSI = NEWMOD, canada/newmist/mistoe.f:168); inert otherwise. lastyr = cycle length (yr).
-    s.variant isa BritishColumbia && dm_tregro!(s, round(Int, fint))
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
     # RDSTP, then RDEND, then RDGROW) in GRADD (gradd.f:131) AFTER GRINCR's TRIPLE (grincr.f:543). MORTS only
     # sets the WK2 kill array (PROB is untouched); TRIPLE (triple.f:67/129) splits PROB *and* WK2 proportionally;

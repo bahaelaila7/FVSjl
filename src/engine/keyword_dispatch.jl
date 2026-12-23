@@ -4806,7 +4806,8 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "BMIN";     kw_wwpbin!(s, rec, kr)     # Westwide Pine Beetle stand-level block (keywds.f opt 126; MAINOUT/TREEOUT/BKPOUT/VOLOUT/END → s.wwpb; INERT — output-only, PPE outbreak driver absent)
     elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension
     elseif kw == "NEWSPRED"; kw_newspred!(s, rec)      #   use the NISI spatial spread model (misin.f opt 12)
-    elseif kw == "DMAUTO";   kw_dmauto!(s, rec)        #   spatial autocorrelation decay (DMALPHA/DMBETA)
+    elseif kw in _DM_TUNE_KEYWORDS && s.variant isa BritishColumbia   # metric/newmist/misin.f opts 13-30: NISI tuning
+        kw_dmtune!(s, rec, kr, kw)                      #   (DMCRTHRD/DMSED/DMOPAQ/…/DMBCI/DMBCA; other variants' misin: FVS01)
     elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
     elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
     elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
@@ -4925,6 +4926,13 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         elseif kw in ext_silent_stub_keywords(s.variant)
             s.control.ext_stub_strict = true; continue
         elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
+            errgro!(s, 1; irecnt = kr.record_count); continue
+        elseif s.control.dm_block_open && !(kw in _MISIN_KEYWORDS)
+            # Inside a MISTOE block every record goes to MISIN, whose FNDKEY knows only its own TABLE: anything else — a
+            # base keyword included — is ERRGRO(.TRUE.,1) FVS01 and ignored (mistoe/misin.f:151, metric/newmist/misin.f:181).
+            # MEASURED FVSbc_dbfix: a DMLIGHT whose point list swallowed MISTOE's END left DATABASE/SUMMARY/MISRPTS/TREELIDB
+            # each FVS01 (no DBS tables written) until the DATABASE block's END closed MISTOE.
+            (isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
             errgro!(s, 1; irecnt = kr.record_count); continue
         elseif !(kw in FVS_BASE_KEYWORDS) && !(s.control.dm_block_open && kw in _MISIN_KEYWORDS)
             # initre.f:140-170: the base reader's FNDKEY knows only keywds.f's TABLE — an FFE (fmin.f), ESTAB (esin.f),

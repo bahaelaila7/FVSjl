@@ -814,6 +814,7 @@ No-op for non-IE / uninfected. Order-independent (per-tree max).
 """
 function ie_dm_mortality_combine!(killed::AbstractVector{Float32}, s::StandState, fint::Float32, n::Int)
     _dm_effects_on(s) || return
+    _dm_mismrt_off(s) && return
     s.control.dm_mrt_defer && return   # tripling cycle: MISMRT runs post-TRIPLE (ie_dm_mismrt_post!), not in MORTS
     t = s.trees
     @inbounds for i in 1:n
@@ -838,6 +839,7 @@ tripled PROB; raise the kill wherever the DM kill is larger.
 function ie_dm_mismrt_post!(s::StandState, full_prob::AbstractVector{Float32}, fint::Float32;
                             wk2::Union{Nothing,AbstractVector{Float32}} = nothing)
     (_dm_effects_on(s) || s.variant isa CentralRockies) || return   # CR: cr/mismrt.f, same seam
+    _dm_mismrt_off(s) && return
     t = s.trees
     @inbounds for c in 1:t.n
         dmr = Int(t.dmr[c]); dmr == 0 && continue
@@ -855,7 +857,8 @@ end
 
 # MISTOE spread for the active DM model (cr_mistoe! for CR, ie_mistoe! for the shared western model).
 _dm_spread!(s::StandState; fint::Float32) =
-    s.variant isa CentralRockies ? cr_mistoe!(s; fint = fint) : ie_mistoe!(s; fint = fint)
+    s.variant isa CentralRockies ? cr_mistoe!(s; fint = fint) :
+    _bc_newsi(s) ? bc_newsi_mistoe!(s; fint = fint) : ie_mistoe!(s; fint = fint)
 
 """
     ie_mistoe!(s; fint)
@@ -1015,7 +1018,7 @@ shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 function dm_misinf!(s::StandState)
     isempty(s.control.mistpinf) && return s
     is_cr = s.variant isa CentralRockies
-    (is_cr || _base_mistoe_on(s)) || return s
+    (is_cr || _base_mistoe_on(s) || _bc_newsi(s)) || return s     # canada/newmist/mistoe.f:547 MISINF also under NEWSI
     t = s.trees; n = t.n; n == 0 && return s
     c = s.control
     yr = Int(current_cycle_year(s)); per = cycle_period_at(c, Int(c.cycle)); fvscyc = Int(c.cycle) + 1

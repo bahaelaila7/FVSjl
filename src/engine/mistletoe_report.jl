@@ -29,6 +29,10 @@ MEASURED FVSem_g16 231908428020004 MISTPINF: one 2023 FVS_DM_Stnd_Sum row, Inf_T
 """
 function _dm_report_active(s::StandState)::Bool
     _dm_report_variant(s.variant) || return false
+    # BC's metric/newmist/misprt.f:396 `IF(.NOT.DMFLAG .AND. .NOT.NEWMOD) GOTO 9000`: under NEWSPRED the report runs every
+    # cycle, infected or not. MEASURED FVSbc_up-objects SkyRanch-0.3m MISTOE+NEWSPRED: a 2059 FVS_DM_Spp_Sum PL row with
+    # every DMR 0 (jl skipped it).
+    s.variant isa BritishColumbia && s.mistletoe isa MistletoeState && s.mistletoe.newmod && return true
     ((_base_mistoe_on(s) || s.variant isa CentralRockies) && s.control.cycle > 0 && s.control.dm_flag) && return true
     t = s.trees
     @inbounds for i in 1:t.n

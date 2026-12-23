@@ -142,7 +142,13 @@ end
     if !isfile(key) || !isfile(db)
         @test_skip "YSM reproducer DB fixture not available"
     else
-        out = FVSjl.run_keyfile(key; variant = FVSjl.BritishColumbia())
+        # The reproducer's MISTOE block has no END: live MISIN then reads PROCESS as an invalid keyword (FVS01, then FVS06
+        # / FVS02 at STOP — no projection), and so does FVSjl now that a MISTOE block hands every record to MISIN. Run the
+        # key with the END added, as the live reference figures below were made (MEASURED FVSbc_up = FVSbc_dbfix = FVSjl,
+        # all 25 .sum rows).
+        kfix = joinpath(mktempdir(), "ysm271_dm.key")
+        write(kfix, replace(read(key, String), r"^MISTPRT\r?$"m => "MISTPRT\nEND"))
+        out = FVSjl.run_keyfile(kfix; variant = FVSjl.BritishColumbia())
         rows = [split(l) for l in split(out, "\n")
                 if length(split(l)) >= 5 && (y = tryparse(Int, first(split(l)));
                                              y !== nothing && 2000 < y < 2200)]
