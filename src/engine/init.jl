@@ -218,6 +218,9 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     reason = process_keywords!(s, kr, base_path)
     # initre.f:478-481: DEFECT field 3 > 0 (IGNDEF) wipes every input DEFECT percentage, live and dead, once the trees are read.
     s.control.defect_ignore_input && fill!(s.trees.defect, Int32(0))
+    # initre.f:141-144 STOP (KODE 3) and :147-151 EOF (FVS02) RETURN before the INITRE tail (:469 SITSET), so a stand
+    # cut off there never raises SITSET's ERRGRO rows (MEASURED FVSls_up probe_ls: no FVS54 on the trailing STOP case).
+    reason === :process || return reason
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)

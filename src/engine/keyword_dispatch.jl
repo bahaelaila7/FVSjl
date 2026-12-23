@@ -1067,10 +1067,10 @@ function _stdinfo_forkod!(s::StandState)
     p.latitude  == 0f0 && (p.latitude  = lat0)
     p.longitude == 0f0 && (p.longitude = long0)
     p.elevation == 0f0 && (p.elevation = elev0)
-    # ON forkod.f: a zeroed/unrecognized forest resolves to the US Superior default (KODFOR 915/916) →
-    # TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) if still unset. Feeds the Hopkins index for
-    # hardwood open-grown crowns.
-    if s.variant isa Ontario
+    # canada/on/forkod.f: only KODFOR 915/916 (US Superior — also the unrecognized/zero-forest default, grinit IFOR=9)
+    # default TLAT=46.78, TLONG=92.11, ELEV=16 (hundreds of ft) when unset; the Ontario forests 902-913/924 keep 0.
+    # Feeds the Hopkins index for hardwood open-grown crowns (MEASURED FVSon_up forest 902: CCF 253 live).
+    if s.variant isa Ontario && ON_JFOR[something(findfirst(==(Int32(p.user_forest_code)), ON_JFOR), 9)] in (915, 916)
         p.latitude  == 0f0 && (p.latitude  = 46.78f0)
         p.longitude == 0f0 && (p.longitude = 92.11f0)
         p.elevation == 0f0 && (p.elevation = 16f0)
