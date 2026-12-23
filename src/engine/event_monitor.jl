@@ -60,7 +60,7 @@ EventCtx(cycle::Integer, year::Integer, state) = EventCtx(Int(cycle), Int(year),
 # `(BBA GT 10)`, `(1 EQ 1)`, `(A AND B)`, errors twice per cycle and never fires; `IF (BBA)` and COMPUTE evaluate normally).
 _ev_has_cmp(n::EvNode)::Bool = n isa EvCall ? any(_ev_has_cmp, n.args) : n isa EvBin ? (n.op in (:gt, :ge, :lt, :le, :eq, :ne, :and, :or) || _ev_has_cmp(n.a) || _ev_has_cmp(n.b)) :
                                n isa EvUn ? _ev_has_cmp(n.a) : n isa EvFun ? (_ev_has_cmp(n.a) || _ev_has_cmp(n.b)) :
-                               n isa EvTime ? any(_ev_has_cmp, n.args) : false
+                               n isa EvTime ? any(_ev_has_cmp, n.args) : n isa EvPostfix ? any(_ev_has_cmp, n.items) : false
 
 # --- evaluator (single recursive function, no closures) ---------------------
 # ALGEVL (algevl.f) keeps a status bit per stack value: an UNDEFINED value (a variable not known yet, a function's EVLDX
@@ -150,7 +150,13 @@ end
 const _EV_CMPOPS = (:gt, :ge, :lt, :le, :eq, :ne)
 
 function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
-    if n isa EvNum
+    if n isa EvHole                                          # an operand already on the stack (EvPostfix operator)
+        return
+    elseif n isa EvPostfix                                   # a malformed postfix (ALGCMP): run it as compiled
+        for it in n.items; _ev_push!(m, it, ctx); end
+    elseif n isa EvBad                                       # a compile error (only reachable through PPE's ALGEVL)
+        throw(EvAbort(2))
+    elseif n isa EvNum
         # A literal is a PARMS constant: ALGCMP files it from the top of the pool down (ITCONS = ITOPRM = MAXPRM = 7999,
         # algcmp.f:392-395; opinit.f:26), so its load code is 1000+slot ≥ 7000. The metric builds (ON, BC) link
         # metric/base/evldx.f, whose constant load stops at INSTR < 7000 (evldx.f:77; base: < 9000) — every literal falls
@@ -381,6 +387,8 @@ function _ev_resolve_consts(s, n::EvNode)
         return EvUn(n.op, _ev_resolve_consts(s, n.a))
     elseif n isa EvFun
         return EvFun(n.name, _ev_resolve_consts(s, n.a), n.b)
+    elseif n isa EvPostfix
+        return EvPostfix(EvNode[_ev_resolve_consts(s, a) for a in n.items])
     end
     return n
 end
@@ -400,6 +408,8 @@ function _ev_register_unknown!(s, n::EvNode)
         _ev_register_unknown!(s, n.a)
     elseif n isa EvFun
         _ev_register_unknown!(s, n.a)
+    elseif n isa EvPostfix
+        for a in n.items; _ev_register_unknown!(s, a); end
     end
     return
 end
@@ -1161,6 +1171,8 @@ function _ev_collect!(u::Set{Symbol}, n::EvNode)
         _ev_collect!(u, n.a); _ev_collect!(u, n.b)
     elseif n isa EvTime
         for a in n.args; _ev_collect!(u, a); end
+    elseif n isa EvPostfix
+        for a in n.items; _ev_collect!(u, a); end
     end
     return u
 end
@@ -1410,7 +1422,7 @@ function _ev_ffe_vars_used(s::StandState)
     hit = Ref(false)
     f(n) = n isa EvVar ? (n.name in _EV_FFE_VARS && (hit[] = true)) :
            n isa EvCall ? foreach(f, n.args) : n isa EvBin ? (f(n.a); f(n.b)) : n isa EvUn ? f(n.a) :
-           n isa EvFun ? (f(n.a); f(n.b)) : n isa EvTime ? foreach(f, n.args) : nothing
+           n isa EvFun ? (f(n.a); f(n.b)) : n isa EvTime ? foreach(f, n.args) : n isa EvPostfix ? foreach(f, n.items) : nothing
     for (_, _, ast) in s.control.compute_defs; f(ast); end
     for c in s.control.conditionals
         f(c.cond)
@@ -2039,48 +2051,6 @@ function _event_bsdi(s::StandState)::Float32
     return sprob * a + b * sdsq
 end
 
-# --- tokenizer --------------------------------------------------------------
-function _ev_tokens(s::AbstractString)
-    toks = String[]; i = 1; n = lastindex(s)
-    while i <= n
-        c = s[i]
-        if isspace(c)
-            i = nextind(s, i)
-        elseif c == '*' && i < n && s[nextind(s, i)] == '*'   # ** exponentiation (algcmp.f:103, precedence 8)
-            push!(toks, "**"); i = nextind(s, nextind(s, i))
-        elseif c in ('(', ')', ',', '+', '-', '*', '/')
-            push!(toks, string(c)); i = nextind(s, i)
-        elseif c in ('<', '>', '=', '!', '&', '|')
-            # Symbolic relational/logical operators (FVS 5d725206, algcmp.f:264-289 + algkey.f CTAB1/CTAB2): a 1-char
-            # token, or 2 chars when the next is one of '=&|'. '<','<=','>','>=','==','!=','!','&&','||' map to the
-            # LT/LE/GT/GE/EQ/NE/NOT/AND/OR opcodes; anything else ('=', '&', '|', '<&', …, and a 3rd operator char or
-            # '!<'/'!>', which ALGCMP rejects at 460) stays an unrecognized token, i.e. an expression error.
-            j = nextind(s, i)
-            if j <= n && s[j] in ('=', '&', '|')
-                tok = string(c, s[j]); j = nextind(s, j)
-                (j <= n && s[j] in ('<', '>', '=', '&', '|')) && (tok *= "?")
-            else
-                tok = string(c)
-                (c == '!' && j <= n && s[j] in ('<', '>')) && (tok *= "?")
-            end
-            push!(toks, get(_EV_SYMOP, tok, tok)); i = j
-        elseif isdigit(c) || c == '.'
-            j = i
-            while j <= n && (isdigit(s[j]) || s[j] == '.' || s[j] == 'E' || s[j] == 'e'); j = nextind(s, j); end
-            push!(toks, s[i:prevind(s, j)]); i = j
-        else
-            j = i
-            while j <= n && (isletter(s[j]) || isdigit(s[j]) || s[j] == '%'); j = nextind(s, j); end   # DTPA%, ORG%CC
-            j == i && (j = nextind(s, j))
-            push!(toks, uppercase(s[i:prevind(s, j)])); i = j
-        end
-    end
-    return toks
-end
-
-const _EV_SYMOP = Dict("<"=>"LT", "<="=>"LE", ">"=>"GT", ">="=>"GE", "=="=>"EQ", "!="=>"NE",
-                       "!"=>"NOT", "&&"=>"AND", "||"=>"OR")
-const _EV_CMP = Dict("GT"=>:gt, "GE"=>:ge, "LT"=>:lt, "LE"=>:le, "EQ"=>:eq, "NE"=>:ne)
 # One-argument intrinsics (algkey.f opcodes 22-34) and the functions of several arguments (opcodes 101NN-135NN; NN = the
 # argument count ALGCMP counts). RANN (opcode 900) is a variable: a fresh draw each time it is loaded.
 const _EV_FUN = Dict("SQRT"=>:SQRT, "EXP"=>:EXP, "ALOG"=>:ALOG, "ALOG10"=>:ALOG10, "FRAC"=>:FRAC, "INT"=>:INT,
@@ -2091,111 +2061,225 @@ const _EV_CALL = Dict(f => Symbol(f) for f in ("MOD", "DECADE", "SUMSTAT", "DBHD
                       "POTFLEN", "INDEX", "POTFMORT", "FUELMODS", "SALVVOL", "POINTID", "STRSTAT", "POTFTYPE", "POTSRATE",
                       "POTREINT", "TREEBIO", "CARBSTAT", "HTDIST", "HERBSHRB", "DWDVAL", "ACORNS", "CLSPVIAB"))
 
-# --- recursive-descent parser → AST -----------------------------------------
-mutable struct _EvP; toks::Vector{String}; pos::Int; end
-_peek(p) = p.pos <= length(p.toks) ? p.toks[p.pos] : ""
-_next!(p) = (t = _peek(p); p.pos += 1; t)
+# --- ALGCMP (base/algcmp.f) -------------------------------------------------------------------------------------------
+# The expression compiler, ported as FVS runs it, so that every expression FVS accepts — well-formed or not — yields the
+# same postfix code ALGEVL executes:
+#  * scan (algcmp.f:150-421): '(' ',' and the logical/relational operators leave LSTONE true (a following '-' is UNARY,
+#    a '+' is dropped); every other token sets it false — so `2*-3`, `2--3` and `2**-2` are a BINARY minus after an
+#    operator (an operand short ⇒ ALGEVL stack underflow ⇒ undefined, MEASURED FVSsn_up). COPS '()+-*/, <>=!&|' ends a
+#    token; a token starting with a digit or '.' is a number (an 'E' may be followed by its sign); a token of ≥ MXTOK=20
+#    characters is error 460. Words go to ALGKEY: NOT AND OR EQ NE GT GE LT LE (opcodes 1-9) are OPERATORS wherever they
+#    stand (`XX = AND` compiles; it underflows), intrinsics (22-34) and functions (101NN-135NN) are operators of
+#    precedence 9, anything else loads an operand (EVMKV makes an unknown name a user variable).
+#  * infix → postfix (algcmp.f:422-640), the shunting yard as coded: precedences IPRMAP 3,2,1,4×6,·,5,5,6,6,8,7 (NOT AND
+#    OR EQ…LE · + - * / ** unary-), 9 for functions; an operator of precedence ≤ the stack top's pops it, and on EQUAL
+#    precedence (or a one-deep stack) it takes its place without re-checking — so `2**3**2` = (2**3)**2 = 64 and a prefix
+#    `EQ 3 4` compiles to 3 4 EQ. A ')' or ',' with no '(' on the stack pops everything but leaves NTMP = J = 1 (the DO
+#    variable after a full loop), so the bottom operator is emitted again at the end. Functions carry the comma count of
+#    their enclosing context (ISYM+NCOMMA) and emit NCOMMA+1 arguments.
+#  * errors: 410 parentheses (IRC 2), 440/446 commas (5), 460 token (6), 470 illegal variable (7), 480 the LIF check —
+#    relational operators ≠ AND/OR + 1 (8), 490 empty (9). EVUSRV / EVCOMP turn IRC > 0 into FVS12.
+# A well-formed postfix is rebuilt into the AST the evaluator walks (children pushed first = the same ALGEVL sequence);
+# a malformed one becomes `EvPostfix`, whose operators are `EvHole`-operand nodes applied to the stack as it stands.
+struct EvHole <: EvNode; end
+struct EvPostfix <: EvNode; items::Vector{EvNode}; end
+struct EvBad <: EvNode; irc::Int; end               # an ALGCMP compile error (IRC > 0)
 
-function _ev_or(p)
-    a = _ev_and(p)
-    while _peek(p) == "OR"; _next!(p); a = EvBin(:or, a, _ev_and(p)); end
-    return a
-end
-function _ev_and(p)
-    a = _ev_not(p)
-    while _peek(p) == "AND"; _next!(p); a = EvBin(:and, a, _ev_not(p)); end
-    return a
-end
-function _ev_not(p)
-    # Only NOT is the negation operator (algkey.f CTAB3). `NO`/`ALL` are NOT operators — they are the
-    # constant 0.0 (test-var code 112, evtstv.f:82,281), resolved as a variable below.
-    _peek(p) == "NOT" && (_next!(p); return EvUn(:not, _ev_not(p)))
-    return _ev_cmp(p)
-end
-function _ev_cmp(p)
-    a = _ev_add(p); op = _peek(p)
-    haskey(_EV_CMP, op) && (_next!(p); return EvBin(_EV_CMP[op], a, _ev_add(p)))
-    return a
-end
-function _ev_add(p)
-    a = _ev_mul(p)
-    while _peek(p) in ("+", "-"); op = _next!(p); a = EvBin(op == "+" ? :add : :sub, a, _ev_mul(p)); end
-    return a
-end
-function _ev_mul(p)
-    a = _ev_unary(p)
-    while _peek(p) in ("*", "/"); op = _next!(p); a = EvBin(op == "*" ? :mul : :div, a, _ev_unary(p)); end
-    return a
-end
-function _ev_unary(p)
-    _peek(p) == "-" && (_next!(p); return EvUn(:neg, _ev_unary(p)))
-    _peek(p) == "+" && (_next!(p); return _ev_unary(p))
-    return _ev_pow(p)
-end
-# Exponentiation `**` (algcmp.f:103 precedence 8 — binds TIGHTER than unary minus `7`, so `-a**b` = `-(a**b)`;
-# RIGHT-associative like Fortran, and the exponent may carry a unary sign, e.g. `a**-2`). algevl.f:339.
-function _ev_pow(p)
-    a = _ev_atom(p)
-    _peek(p) == "**" && (_next!(p); return EvBin(:pow, a, _ev_unary(p)))
-    return a
-end
-function _ev_atom(p)
-    t = _next!(p)
-    if t == "("
-        a = _ev_or(p); _peek(p) == ")" && _next!(p); return a
-    elseif t == "TIME"                       # variadic year-step fn (algevl.f:303) — keep ALL args
-        _peek(p) == "(" && _next!(p)
-        args = EvNode[_ev_or(p)]
-        while _peek(p) == ","; _next!(p); push!(args, _ev_or(p)); end
-        _peek(p) == ")" && _next!(p)
-        return EvTime(args)
-    elseif haskey(_EV_CALL, t) && _peek(p) == "("   # variadic function: every argument kept (SPMCDBH, SUMSTAT, …)
-        _next!(p)
-        args = EvNode[_ev_or(p)]
-        while _peek(p) == ","; _next!(p); push!(args, _ev_or(p)); end
-        _peek(p) == ")" && _next!(p)
-        return EvCall(_EV_CALL[t], args)
-    elseif haskey(_EV_FUN, t) && _peek(p) == "("
-        _next!(p)
-        a = _ev_or(p); b = EvNum(0f0)
-        while _peek(p) == ","; _next!(p); b = _ev_or(p); end
-        _peek(p) == ")" && _next!(p)
-        return EvFun(_EV_FUN[t], a, b)
-    else
-        num = tryparse(Float32, t)
-        return num !== nothing ? EvNum(num) : EvVar(t)
+const _ALG_COPS = "()+-*/, <>=!&|"
+const _ALG_OPWORD = Dict("NOT"=>1, "AND"=>2, "OR"=>3, "EQ"=>4, "NE"=>5, "GT"=>6, "GE"=>7, "LT"=>8, "LE"=>9)
+# algkey.f CTAB1/CTAB2 symbolic forms ('/=' is unreachable: '/' is the division operator before ALGKEY sees it).
+const _ALG_SYMOP = Dict(">"=>6, "<"=>8, "!"=>1, ">="=>7, "<="=>9, "=="=>4, "!="=>5, "||"=>3, "&&"=>2)
+const _ALG_IPRMAP = (3, 2, 1, 4, 4, 4, 4, 4, 4, 0, 5, 5, 6, 6, 8, 7)
+const _ALG_BINSYM = Dict(2=>:and, 3=>:or, 4=>:eq, 5=>:ne, 6=>:gt, 7=>:ge, 8=>:lt, 9=>:le,
+                         11=>:add, 12=>:sub, 13=>:mul, 14=>:div, 15=>:pow)
+
+# scan item: (kind, code, payload, saved-NCOMMA). kind ∈ :load (payload = leaf), :op (code 1-16), :intr (payload =
+# Symbol), :fn (payload = name), :lpar, :rpar, :comma.
+const _AlgItem = Tuple{Symbol,Int,Any,Int}
+_alg_prec(it::_AlgItem) = it[1] === :op ? _ALG_IPRMAP[it[2]] : 9
+
+"""
+    ev_compile(expr; lif=false) -> (node, irc, leaves)
+
+ALGCMP on `expr`: the AST (or `EvPostfix` for a malformed postfix), IRC (0 ok; > 0 ⇒ `node` is `EvBad`), and the operand
+leaves met in scan order (EVMKV registers the unknown names among them even when the compile then fails). `lif` = the
+IF-condition check (algcmp.f:647-664).
+"""
+function ev_compile(expr::AbstractString; lif::Bool = false)
+    c = collect(uppercase(expr)); n = length(c)
+    items = _AlgItem[]; leaves = EvNode[]
+    bad(irc) = (EvBad(irc), irc, leaves)
+    lstone = true; i = 1
+    while i <= n
+        ch = c[i]
+        if ch == '('
+            push!(items, (:lpar, 0, nothing, 0)); lstone = true; i += 1
+        elseif ch == ')'
+            push!(items, (:rpar, 0, nothing, 0)); lstone = false; i += 1
+        elseif ch == ','
+            push!(items, (:comma, 0, nothing, 0)); lstone = true; i += 1
+        elseif ch == '+'
+            lstone ? (lstone = false) : push!(items, (:op, 11, nothing, 0)); i += 1
+        elseif ch == '-'
+            push!(items, (:op, lstone ? 16 : 12, nothing, 0)); lstone = false; i += 1
+        elseif ch == '/'
+            push!(items, (:op, 14, nothing, 0)); lstone = false; i += 1
+        elseif ch == '*'
+            if i < n && c[i+1] == '*'
+                push!(items, (:op, 15, nothing, 0)); i += 2
+            else
+                push!(items, (:op, 13, nothing, 0)); i += 1
+            end
+            lstone = false
+        elseif ch == ' ' || ch == '\t'
+            i += 1
+        elseif ch in "<>=!&|"                         # algcmp.f:264-289
+            tok = string(ch); i += 1
+            if i <= n
+                if c[i] in "=&|"
+                    tok *= c[i]; i += 1
+                    (i <= n && c[i] in "<>=&|") && return bad(6)
+                elseif ch == '!' && c[i] in "<>"
+                    return bad(6)
+                end
+            end
+            code = get(_ALG_SYMOP, tok, 0)
+            code == 0 && return bad(7)                 # ALGKEY miss; EVMKV refuses the name ⇒ 470
+            push!(items, (:op, code, nothing, 0)); lstone = true
+        else                                           # algcmp.f:291-324: a number or a word
+            lnumb = ch in "0123456789."
+            buf = Char[]
+            while true
+                cc = c[i]
+                if lnumb && cc == 'E'
+                    push!(buf, cc); length(buf) >= 20 && return bad(6); i += 1
+                    i > n && break
+                    cc = c[i]
+                    if cc == '+' || cc == '-'
+                        push!(buf, cc); length(buf) >= 20 && return bad(6); i += 1
+                        i > n && break
+                        continue
+                    end
+                end
+                cc in _ALG_COPS && break
+                push!(buf, cc); length(buf) >= 20 && return bad(6); i += 1
+                i > n && break
+            end
+            tok = String(buf)
+            if lnumb
+                # algcmp.f:340-344 appends '.' to a token without one, so an exponent without a point ("1E-1." / "3E.")
+                # makes READ(G20.0) abort the run — an FVS crash; the private FVS<v>_algfix (docs/patches/
+                # algcmp_number_read.patch) appends it only when there is no 'E' either, and an unreadable token is 470.
+                v = tryparse(Float32, ('.' in tok || 'E' in tok) ? tok : tok * ".")
+                v === nothing && return bad(7)
+                leaf = EvNum(v); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
+            elseif (code = get(_ALG_OPWORD, tok, 0)) > 0
+                push!(items, (:op, code, nothing, 0)); lstone = true
+            elseif haskey(_EV_FUN, tok)
+                push!(items, (:intr, 0, _EV_FUN[tok], 0)); lstone = false
+            elseif tok == "TIME" || haskey(_EV_CALL, tok)
+                push!(items, (:fn, 0, tok, 0)); lstone = false
+            else
+                leaf = EvVar(tok); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
+            end
+        end
     end
-end
-
-"Parse an IF condition expression into an `EvNode` AST."
-parse_event_condition(expr::AbstractString) = _ev_or(_EvP(_ev_tokens(expr), 1))
-
-# ALGCMP rejects an operator-character token that is not one of the symbolic operators (algcmp.f GOTO 460 / ALGKEY
-# miss: a lone '=', '&' or '|', '!<', a 3-char run, …) ⇒ EVCOMP reports FVS12 and the IF event is dropped. Since FVS
-# 5d725206 such a character always splits tokens (COPS gained '<>=!&|'), so e.g. `BBA > 100 & CYCLE > 1` (a mid-line '&'
-# is no longer a continuation) is a compile error.
-_ev_bad_symop(expr::AbstractString) = any(t -> !isempty(t) && all(in("<>=!&|?"), t), _ev_tokens(expr))
-
-# ALGCMP's LIF check for an IF condition (algcmp.f:647-664): the postfix code must hold exactly one relational operator
-# (opcodes 4-9) more than boolean AND/OR (2-3) — e.g. `SUMSTAT(1)` (none) or `(5 + (BBA GT 3)) GT 0` (two, no AND/OR)
-# is "A LOGICAL EXPRESSION WAS EXPECTED BUT NOT FOUND" ⇒ FVS12.
-function _ev_logical_ok(n::EvNode)
-    nc = Ref(0); nb = Ref(0)
-    _ev_count_ops!(n, nc, nb)
-    return nc[] - 1 == nb[]
-end
-function _ev_count_ops!(n::EvNode, nc, nb)
-    if n isa EvBin
-        n.op in _EV_CMPOPS && (nc[] += 1)
-        (n.op === :and || n.op === :or) && (nb[] += 1)
-        _ev_count_ops!(n.a, nc, nb); _ev_count_ops!(n.b, nc, nb)
-    elseif n isa EvUn || n isa EvFun
-        _ev_count_ops!(n.a, nc, nb)
-    elseif n isa EvCall || n isa EvTime
-        for a in n.args; _ev_count_ops!(a, nc, nb); end
+    isempty(items) && return bad(9)
+    # infix → postfix (algcmp.f:432-640)
+    out = _AlgItem[]; tmp = _AlgItem[]; ncomma = 0
+    function emit!(it::_AlgItem)
+        if it[1] === :fn                              # ITMP > 10000: NCOMMA+1 operands, restore the saved count
+            push!(out, (:fn, ncomma + 1, it[3], 0)); ncomma = it[4]
+        else
+            push!(out, it)
+        end
     end
-    return
+    pushfn(it) = it[1] === :fn ? (s = (:fn, 0, it[3], ncomma); ncomma = 0; s) : it
+    for it in items
+        if it[1] === :load
+            push!(out, it)
+        elseif isempty(tmp) || it[1] === :lpar
+            (it[1] === :rpar || it[1] === :comma) && return bad(2)
+            push!(tmp, pushfn(it))
+        elseif it[1] === :rpar || it[1] === :comma
+            j = 0
+            for k in 1:length(tmp)
+                j = length(tmp) - k + 1
+                if tmp[j][1] !== :lpar
+                    emit!(tmp[j])
+                else
+                    if it[1] === :comma
+                        ncomma += 1; ncomma > 98 && return bad(5)
+                    else
+                        j -= 1
+                    end
+                    break
+                end
+            end
+            resize!(tmp, j)                            # NTMP = J (1 after a loop that found no '(')
+        else
+            while true                                 # label 330
+                if tmp[end][1] === :lpar
+                    push!(tmp, pushfn(it)); break
+                end
+                jp = _alg_prec(it); itest = _alg_prec(tmp[end])
+                if jp <= itest
+                    emit!(tmp[end])
+                    if length(tmp) == 1 || jp == itest
+                        tmp[end] = it                  # no ISYM+NCOMMA here (algcmp.f:577)
+                        break
+                    end
+                    pop!(tmp)
+                else
+                    push!(tmp, pushfn(it)); break
+                end
+            end
+        end
+    end
+    for j in length(tmp):-1:1
+        tmp[j][1] === :lpar && return bad(2)
+        emit!(tmp[j])
+    end
+    ncomma > 0 && return bad(5)
+    if lif
+        nrel = count(it -> it[1] === :op && 4 <= it[2] <= 9, out)
+        nbool = count(it -> it[1] === :op && 2 <= it[2] <= 3, out)
+        nrel - 1 == nbool || return bad(8)
+    end
+    # postfix → AST; a malformed postfix (underflow / values left) runs as EvPostfix
+    st = EvNode[]; ok = true
+    for it in out
+        k = it[1]
+        if k === :load
+            push!(st, it[3])
+        elseif k === :op && (it[2] == 1 || it[2] == 16)
+            isempty(st) && (ok = false; break)
+            push!(st, EvUn(it[2] == 1 ? :not : :neg, pop!(st)))
+        elseif k === :op
+            length(st) < 2 && (ok = false; break)
+            b = pop!(st); a = pop!(st); push!(st, EvBin(_ALG_BINSYM[it[2]], a, b))
+        elseif k === :intr
+            isempty(st) && (ok = false; break)
+            push!(st, EvFun(it[3], pop!(st), EvNum(0f0)))
+        else                                           # :fn with it[2] arguments
+            na = it[2]
+            length(st) < na && (ok = false; break)
+            args = EvNode[st[end-na+1:end]...]; resize!(st, length(st) - na)
+            push!(st, it[3] == "TIME" ? EvTime(args) : EvCall(_EV_CALL[it[3]], args))
+        end
+    end
+    (ok && length(st) == 1) && return (st[1], 0, leaves)
+    h = EvHole()
+    seq = EvNode[it[1] === :load ? it[3] :
+                 it[1] === :op ? (it[2] == 1 ? EvUn(:not, h) : it[2] == 16 ? EvUn(:neg, h) : EvBin(_ALG_BINSYM[it[2]], h, h)) :
+                 it[1] === :intr ? EvFun(it[3], h, EvNum(0f0)) :
+                 it[3] == "TIME" ? EvTime(EvNode[h for _ in 1:it[2]]) : EvCall(_EV_CALL[it[3]], EvNode[h for _ in 1:it[2]])
+                 for it in out]
+    return (EvPostfix(seq), 0, leaves)
 end
+
+"Compile an event-monitor expression (ALGCMP) into an `EvNode`; a compile error gives `EvBad`."
+parse_event_condition(expr::AbstractString) = ev_compile(expr)[1]
 
 """
     evmon!(s)

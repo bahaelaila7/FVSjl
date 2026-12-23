@@ -5,6 +5,10 @@
 #   sn_err      undefined vs error branches: SUMSTAT(1,23) (1002 ⇒ COMPUTE deleted for the cycle, IF ⇒ FVS21 per EVMON
 #               phase), DECADE/INDEX/MIN on phase-2 ATPA, POINTID(99), BOUND(5,1,3), LININT/MOD/divide-by-zero undefined,
 #               TIME/DECADE/LININT/PARMS/NORMAL with an undefined argument, SUMSTAT(1,24−CYCLE) (per-cycle deletion).
+#               + ALGCMP as compiled (B28-B61): bare operator words (`AND`, `EQ 3 4`), a COMPUTE of a logical expression
+#               (XREG(1): `3 NE 4` = 3), LSTONE (`2*-3`, `2--3`, `2**-2` underflow), left-assoc `**`, compile errors
+#               (parentheses, SQRT(4,9), stray ')') ⇒ FVS12.
+#   sn_algnum   number tokens with an exponent / unreadable (`1E-1`, `3E`, `3NE4`) — the private FVSsn_algfix oracle.
 #   sn_args     every EVLDX argument-count/range error, FFE functions without FFE and CLSPVIAB without Climate (1002),
 #               SPMCDBH errors, unknown names (undefined user variables with an FVS_Compute column), the ALGEVL register
 #               semantics (a COMPUTE of a comparison stores XREG(1); arithmetic on a logical / NOT on a number = irc 4).
@@ -52,7 +56,8 @@ using Test, FVSjl, SQLite, SHA
 const _EMF_DIR = joinpath(@__DIR__, "..", "fixtures", "em_functions")
 const _EMF_CASES = ["sn_alg", "sn_err", "sn_args", "sn_sumstat", "sn_dist", "sn_ffe", "ie_ffe", "ie_clim", "sn_snags",
                     "ie_snags", "sn_sstage", "sn_sstage_off",
-                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org", "oc_org40", "op_org40", "oc_h40w", "op_h40w"]
+                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org", "oc_org40", "op_org40", "oc_h40w", "op_h40w",
+                    "sn_algnum"]   # sn_algnum: goldens from the private FVSsn_algfix (exponent numbers crash the strict build)
 const _EMF_TABLES = ["FVS_Compute" => "Year", "FVS_Summary" => "Year", "FVS_Error" => "rowid"]
 _emf_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _emf_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)

@@ -4311,10 +4311,11 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         if String(name) in _EV_KNOWN_NAMES || _ev_alpha_const(String(name), s) !== nothing
             errgro!(s, 15); continue
         end
-        ast = _ev_resolve_consts(s, parse_event_condition(String(expr)))   # ALGSPP/ALGPTG at compile time
-        push!(s.control.compute_defs, (date, String(name), ast))
-        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)
-        _ev_register_unknown!(s, ast)                                                           # unknown RHS names (EVUSRV)
+        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
+        ast, irc, leaves = ev_compile(String(expr))
+        for l in leaves; _ev_register_unknown!(s, l); end          # ALGCMP's EVMKVs (scan order), kept on a compile error
+        irc > 0 && (errgro!(s, 12); continue)                        # evusrv.f:96-99: FVS12, no COMPUTE activity
+        push!(s.control.compute_defs, (date, String(name), _ev_resolve_consts(s, ast)))   # ALGSPP/ALGPTG at compile time
     end
     return
 end
@@ -4385,12 +4386,13 @@ function _ev_close!(s::StandState)
     ev === nothing && return
     s.control.ev_open = nothing; s.control.lopevn = false
     append!(s.control.ag_groups, ev.leg_labels)
-    if _ev_bad_symop(ev.cond) || !_ev_logical_ok(parse_event_condition(ev.cond))   # ALGCMP compile error ⇒ FVS12, the event is ignored (evcomp.f)
+    cond, irc, _ = ev_compile(ev.cond; lif = true)
+    if irc > 0                                          # ALGCMP compile error (incl. the LIF check) ⇒ FVS12, event ignored (evcomp.f)
         errgro!(s, 12)
         return
     end
     push!(s.control.conditionals,
-          ConditionalActivity(_ev_resolve_consts(s, parse_event_condition(ev.cond)), ev.acts, strip(ev.cond), ev.leg_labels[1],
+          ConditionalActivity(_ev_resolve_consts(s, cond), ev.acts, strip(ev.cond), ev.leg_labels[1],
                               ev.items, ev.iwait, Int32(-1)))
     return
 end
