@@ -62,7 +62,14 @@ mutable struct KeywordReader
     io::IO
     record_count::Int
     heading_done::Bool
+    # Run-level Fortran unit state (survives across stands like the Fortran units do): `units` = data-set reference
+    # numbers bound by OPEN (keyopn.f MYOPEN; CLOSE unbinds), `istdat` = TREEDATA's input unit ISTDAT (initre.f:628,
+    # default 2 = the keyfile-base .tre that filopn.f:176 opens).
+    units::Dict{Int,String}
+    istdat::Int
 end
+KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
+    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without

@@ -40,6 +40,8 @@ const _DM_ORACLE = Dict(
               Inf_TPA_Pct=75, Mort_TPA_Pct=4, Stnd_TPA_Pct=85)),
 )
 
+# DATABASE/DSNOUT comes FIRST: forest 303 is outside the IE/UT regions, so STDINFO raises FVS03, which opens the DBS
+# case (errgro.f → DBSERROR → DBSCASE(1)) — a DSNOUT after it is refused (FVS16) in live FVS and jl alike.
 function _run_dm(variant, dir)
     tre_src = joinpath(@__DIR__, "..", "fixtures", "dm", "dm6.tre")
     cp(tre_src, joinpath(dir, "dm6.tre"))          # tree file read by keyfile basename (dm6.key → dm6.tre)
@@ -48,6 +50,12 @@ function _run_dm(variant, dir)
         print(io, """
 STDIDENT
 DM6 DWARF MISTLETOE TEST
+DATABASE
+DSNOUT
+$dbp
+SUMMARY
+MISRPTS
+END
 DESIGN                                        11.0       1.0
 STDINFO          303    001010      60.0     315.0      30.0      88.0
 INVYEAR         1990
@@ -60,12 +68,6 @@ $(joinpath(dir, "dm6.tre"))
 TREEDATA          55
 MISTOE
 MISTPRT
-END
-DATABASE
-DSNOUT
-$dbp
-SUMMARY
-MISRPTS
 END
 PROCESS
 STOP

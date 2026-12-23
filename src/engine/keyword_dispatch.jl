@@ -3896,6 +3896,55 @@ function kw_mgmtid!(s::StandState, kr::KeywordReader)
 end
 
 # OPTION 5 — TREEFMT (initre.f:646): custom tree-record format, 2×80 raw lines.
+"""
+    kw_open!(s, rec, kr)
+
+OPEN (initre.f option 84 → base/keyopn.f): the next record is a data-set name bound to reference number ARRAY(1).
+KEYOPN reads that record FIRST (so it is consumed even when the keyword is then rejected), then: ARRAY(1) ≤ 0 or a
+STATUS code ARRAY(3) outside 0-3 ⇒ KEYDMP + FVS04 and no binding. The name is UNBLNK'd (every blank removed). A
+.KCP/.ADD name opens STATUS='OLD', so a missing file ⇒ FVS31. EOF on the name record ⇒ ERRGRO(.FALSE.,2).
+"""
+function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    if eof(kr.io)
+        errgro!(s, 2; irecnt = kr.record_count); return
+    end
+    name = read_raw_line!(kr)
+    a1 = rec.present[1] ? rec.values[1] : 0f0
+    is = trunc(Int, (rec.present[3] ? rec.values[3] : 0f0) + 1f0)    # IS=INT(ARRAY(3)+1.)
+    if a1 <= 0f0 || is <= 0 || is > 4
+        errgro!(s, 4); return
+    end
+    name = replace(name, ' ' => "")                                   # UNBLNK
+    # keyopn.f:81-90: EXTENSION = the 3 chars after the LAST '.', compared case-sensitively ('kcp' does not match)
+    d = findlast('.', name)
+    ext = d === nothing ? "" : first(name[nextind(name, d):end], 3)
+    is == 4 && (is = 5)                                               # FRESH ⇒ MYOPEN ISTAT 5 = 'REPLACE'
+    (ext == "KCP" || ext == "ADD") && (is = 3)                        # ⇒ STATUS='OLD'
+    # MYOPEN (myopen.f) OPEN(STATUS=…, ERR=100): UNKNOWN creates a missing file, NEW creates it and fails if it exists,
+    # OLD fails if it is missing, REPLACE creates/truncates. A failed OPEN leaves the unit unconnected (intree.f:163
+    # then falls back to the keyfile-base .tre); only a .KCP/.ADD failure is an error (FVS31).
+    ok = is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
+    if !ok
+        (ext == "KCP" || ext == "ADD") && errgro!(s, 31)
+        return
+    end
+    if is == 5
+        open(io -> nothing, name, "w")
+    elseif !ispath(name)
+        touch(name)
+    end
+    kr.units[Int(trunc(a1))] = name
+    return
+end
+
+"""TREEDATA's source file (base/intree.f:163-178): the file OPEN bound to unit ISTDAT if any, else the keyfile base
+name + `.TRE`/`.tre` (the default unit-2 file filopn.f opens, or intree's own fallback for an unconnected unit)."""
+function _istdat_path(kr::KeywordReader, base_path::AbstractString)
+    p = get(kr.units, kr.istdat, nothing)
+    p === nothing && return base_path * ".tre"      # load_trees! also tries the upper-case name
+    return p
+end
+
 function kw_treefmt!(s::StandState, kr::KeywordReader)
     line1 = read_raw_line!(kr)
     line2 = read_raw_line!(kr)
@@ -4111,7 +4160,15 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     # processor rejects a standalone SPROUT with "INVALID KEYWORD"). Handled in kw_estab!.
     elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
         _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
-        load_trees!(s, base_path * ".tre"; kr = kr); fl.trees_loaded = true
+        rec.present[1] && (kr.istdat = Int(trunc(rec.values[1])))   # initre.f:628 ISTDAT=IFIX(ARRAY(1))
+        load_trees!(s, _istdat_path(kr, base_path); kr = kr); fl.trees_loaded = true
+    elseif kw == "OPEN";   kw_open!(s, rec, kr)       # initre.f opt 84 → keyopn.f
+    elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
+        if rec.present[1] && rec.values[1] > 0f0
+            delete!(kr.units, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
+        else
+            errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
+        end
     elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
     elseif kw == "NOAUTOES"                            # initre.f opt-72 → ESNOAU (esin.f:783): clear ALL auto
         s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
