@@ -232,30 +232,6 @@ CREATE TABLE IF NOT EXISTS FVS_EconHarvestValue(
   TPA_Removed int, TPA_Value int, Tons_Per_Acre int, Ft3_Removed int, Ft3_Value int,
   Board_Ft_Removed int, Board_Ft_Value int, Total_Value int)"""
 
-"""
-    write_dbs_econharvest!(dbpath, caseid, rows) -> dbpath
-
-Write the log-graded harvest-value detail (`FVS_EconHarvestValue`, dbsecharv.f) — one row per
-(year, species, unit, DIB grade) from `econ_harvest_value_rows`. Board-foot (unit 4) and cubic-foot
-(unit 5) removed/value/total are filled per row; the TPA/Tons/DBH columns are null.
-"""
-function write_dbs_econharvest!(dbpath::AbstractString, caseid::AbstractString, rows::AbstractVector)
-    db = _dbs_out_db(dbpath)
-    try
-        _ensure_table!(db, _FVS_ECONHARVEST_CREATE)
-        ins = "INSERT INTO FVS_EconHarvestValue VALUES (" * join(fill("?", 17), ",") * ")"
-        stmt = DBInterface.prepare(db, ins)
-        for r in rows
-            DBInterface.execute(stmt, (caseid, r.year, r.sp_fvs, r.sp_plants, r.sp_fia,
-                r.min_dib, r.max_dib, missing, missing,
-                missing, missing, missing, r.ft3_removed, r.ft3_value,
-                r.bf_removed, r.bf_value, r.total_value))
-        end
-    finally
-        SQLite.close(db)
-    end
-    return dbpath
-end
 
 """
     write_dbs_econharvest_rows!(dbpath, caseid, rows, coef) -> dbpath
@@ -283,7 +259,7 @@ function write_dbs_econharvest_rows!(dbpath::AbstractString, caseid::AbstractStr
             for k in 1:12; vals[k] === missing || (sticky[k] = vals[k]); end
             sp = r.sp
             DBInterface.execute(stmt, (caseid, r.year, String(strip(coef.code_alpha[sp])),
-                String(strip(coef.code_plants[sp])), String(strip(coef.code_fia[sp])), sticky...))
+                String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), sticky...))
         end
     finally
         SQLite.close(db)
@@ -452,10 +428,9 @@ cohort). `coef` supplies the FVS/PLANTS/FIA species-code triplet (as `write_dbs_
 function write_dbs_snagdet!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
     isempty(rows) && return dbpath
-    fia3(x)   = lpad(strip(string(x)), 3, '0')
     fvs(i)    = String(strip(coef.code_alpha[i]))
     plants(i) = String(strip(coef.code_plants[i]))
-    fia(i)    = String(fia3(coef.code_fia[i]))
+    fia(i)    = String(_fiajsp3(coef.code_fia[i]))
     db = _dbs_out_db(dbpath)
     try
         tbl = metric ? "FVS_SnagDet_Metric" : "FVS_SnagDet"
@@ -512,10 +487,9 @@ Absent species/strata are stored as "--" / 0 (matching the Fortran emitter).
 """
 function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    fia3(x)   = lpad(strip(x), 3, '0')                    # FIAJSP as a 3-char zero-padded code (oracle "017")
     fvs(i)    = i > 0 ? String(strip(coef.code_alpha[i]))  : "--"
     plants(i) = i > 0 ? String(strip(coef.code_plants[i])) : "--"
-    fia(i)    = i > 0 ? String(fia3(coef.code_fia[i]))     : "--"
+    fia(i)    = i > 0 ? String(_fiajsp3(coef.code_fia[i]))     : "--"
     db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsstrclass.f (BC/ON): FVS_StrClass_Metric; metric/base/sstage.f:700-720 passes DBHS·INtoCM
@@ -579,7 +553,6 @@ WeightToInput = WC, ReadCorMult = exp(COR/WC). Then the small-tree HTG calibrati
 """
 function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
                                standid::AbstractString, calib, coef; fnmin::Float32 = 5f0)
-    fia3(x) = lpad(strip(x), 3, '0')
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_CALIBSTATS_CREATE)
@@ -594,7 +567,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
             # RCORMULT = EXP(LOG(DCORTEM)/DWCI) in REAL*8 (dbscalib.f:163, glibc exp/log) — not Float32 then widened
             readcor = wc > 0f0 ? dexp(dlog(Float64(scale)) / Float64(wc)) : Float64(scale)
             DBInterface.execute(stmt, (caseid, standid, "LG", Int(sp),
-                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])),
+                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                 Int(n), Float64(scale), Float64(calib.cal_stdrat[sp]), Float64(wc), readcor))
         end
         # regent.f → DBSCALIB(2) (dbsqlite/dbscalib.f:118-171): the small-tree HTG calibration 'SM' rows, one per species
@@ -603,7 +576,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
             n = calib.cal_sm_n[sp]; cort = calib.cal_sm_cortem[sp]
             (cort != 1f0 || Float32(n) >= fnmin) || continue
             DBInterface.execute(stmt, (caseid, standid, "SM", Int(sp),
-                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])),
+                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                 Int(n), Float64(cort), missing, missing, Float64(cort)))
         end
     finally
@@ -636,7 +609,6 @@ variant's JSP is ≤ 2 characters, so that is the row's own species).
 """
 function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef)
     yr, species, stand = stats
-    fia3(x) = lpad(strip(x), 3, '0')
     db = _dbs_out_db(dbpath)
     try
         if !isempty(stand)
@@ -652,7 +624,7 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
             for (sp, tpa, ba, cf, bf, bio, carb) in species
                 DBInterface.execute(stmt, (caseid, standid, yr, String(strip(coef.code_alpha[sp])),
-                    String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
+                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
                     Float64(cf), Float64(bf), Float64(bio), Float64(carb)))
             end
         end
@@ -676,14 +648,13 @@ DBSINGROW (dbsingrow.f): `rows` = the stand's `(KDT, TTOTTP, [(species, TOTTPA).
 species (TOTTPA > 0, species order). Codes JSP / PLNJSP / FIAJSP of the species whose JSP equals NSP(M,1)(1:2).
 """
 function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows, coef)
-    fia3(x) = lpad(strip(x), 3, '0')
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Regen_Ingrow VALUES (" * join(fill("?", 8), ",") * ")")
         for (kdt, ttot, sps) in rows, (sp, tpa) in sps
             DBInterface.execute(stmt, (caseid, standid, Int(kdt), Float64(ttot), String(strip(coef.code_alpha[sp])),
-                String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])), Float64(tpa)))
+                String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa)))
         end
     finally
         SQLite.close(db)
@@ -726,7 +697,7 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             for r in rep
                 sp = r.sp
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                    strip(coef.code_alpha[sp]), strip(coef.code_plants[sp]), strip(coef.code_fia[sp]),
+                    strip(coef.code_alpha[sp]), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp]),
                     # dbsclsum.f:66-76 builds the INSERT with a list-directed WRITE(SQLStmtStr,*): each REAL*4 reaches
                     # SQLite as 9-significant-digit text (e.g. 0.775909066), not a bound double (jl stored the exact
                     # Float32, 0.7759090662002563 — every FVS_Climate real cell off). _r9 = that text through the
@@ -828,7 +799,7 @@ function write_dbs_dm_sppsum!(dbpath::AbstractString, caseid::AbstractString,
                 # dbsmis.f DBSMIS1: SpeciesFVS/SpeciesPLANTS/SpeciesFIA = JSP/PLNJSP/FIAJSP of the top-4 species
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
                     String(strip(coef.code_alpha[sp.sp])), String(strip(coef.code_plants[sp.sp])),
-                    String(strip(coef.code_fia[sp.sp])),
+                    String(_fiajsp3(coef.code_fia[sp.sp])),
                     Float64(sp.mean_dmr), Float64(sp.mean_dmi),
                     ni(t(sp.inf_tpa)), ni(t(sp.mort_tpa)),
                     ni(sp.inf_pct), ni(sp.mort_pct), ni(sp.comp_pct)))
@@ -1085,7 +1056,6 @@ per species with a tree record in the patch); `coef` supplies the FVS/PLANTS/FIA
 """
 function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector, coef)
-    fia3(x) = lpad(strip(x), 3, '0')
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_RD_DET_CREATE)
@@ -1095,7 +1065,7 @@ function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
             for r in rpt
                 sp = r.species
                 DBInterface.execute(stmt, (caseid, standid, Int(yr), r.RD_Type, Float64(r.RD_Area),
-                    String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])),
+                    String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                     Float64(r.Mort_pct[1]), Float64(r.Mort_pct[2]), Float64(r.Mort_pct[3]),
                     Float64(r.Mort_pct[4]), Float64(r.Mort_pct[5]), Float64(r.Mort_pct[6]),
                     Float64(r.Mort_TPA),
@@ -1584,7 +1554,6 @@ mortality expansion; CutList: WK3/GROSPC and DP=0).
 function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false,
                        cuts1::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
-    fia3(x) = _fiajsp3(x)
     sp = Int(t.species[i])
     cw = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
     # cwidth.f IWHO=0 for EVERY variant (live FVSsn CutList/TreeList CrWidth == forest-grown; the open-grown value was wrong)
@@ -1598,7 +1567,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
     actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
     return Any[_fvs_tree_id(t.tree_id[i]), Int(i), strip(c.code_alpha[sp]),
-        strip(c.code_plants[sp]), fia3(c.code_fia[sp]),
+        strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
         Int(t.mort_code[i]), Int(t.special[i]), pid,           # TreeVal, SSCD, PtIndex
         tpa, mortpa,                                          # TPA, MortPA
         # DG: at the inventory (ICYC=0 and TEM=0) dbstrls.f:215-216 binds WORK1(I), which dgdriv.f:785-805 set to the
@@ -1628,7 +1597,9 @@ end
 # FIAJSP as FVS writes it (CSPECIE3 = FIAJSP(ISP), dbstrls.f:222): every variant's blkdat.f DATA holds 3-digit zero-padded
 # codes ('015', '073', …) or blank. The jl data keep some western codes unpadded ("15") so resolve_species string-matches
 # the input SPCD; pad on output. (Was CR-only: IE/NC/PN/… TreeList/CutList/InvReference rows printed "15" vs live "015".)
-_fiajsp3(x) = (y = strip(x); isempty(y) ? y : lpad(y, 3, '0'))
+# FIAJSP is CHARACTER*3 zero-padded ('073') in every blkdat.f and bound with len_trim (dbsecharv.f:103, dbsmis.f, dbsclsum.f):
+# jl's species tables dropped the leading zeros, a blank code ('   ', e.g. CS/NE/LS/PN/WC 'other') stays blank.
+_fiajsp3(x) = (y = strip(string(x)); isempty(y) ? y : lpad(y, 3, '0'))
 
 # Variants whose CRWDTH is the western forest-grown cwcalc value in _forest_crwdth (the same list as its branches).
 _has_forest_crwdth(v) = v isa WestSierra || v isa Klamath || v isa CentralCalifornia || v isa BlueMountains ||
@@ -1668,7 +1639,6 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # SpeciesFIA: FVS emits the 3-char zero-padded FIA code (FIAJSP). CR's data has 2-digit western codes
     # unpadded ("15","93") vs live "015"/"093" — pad on output (CR-gated; the DATA stays unpadded so
     # resolve_species still string-matches the unpadded input SPCD). Eastern codes are already 3-char.
-    fia3(x) = _fiajsp3(x)
     # dbstrls.f: DO ISPC=1,MAXSP / DO I3=ISCT(ISPC,1),ISCT(ISPC,2) / I=IND1(I3) — species order, IND1 (SPESRT
     # lineage-key) order within a species: after TRIPLE a record's copies interleave upper/central/lower
     # (measured live BM 41134550010497 2012: TreeIndex 4,1,5,6,2,7,…), NOT ascending record index.
@@ -1725,7 +1695,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
             actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
             # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
             rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), strip(c.code_alpha[sp]),
-                strip(c.code_plants[sp]), fia3(c.code_fia[sp]),
+                strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
                 Int(t.mort_code[i]), Int(t.special[i]), pid,
                 0.0, Float64(t.tpa[i] / g),                # TPA=0, MortPA = mortality expansion
                 Float64(dd), 0.0, Float64(t.height[i]),    # DBH, DG=0, Ht
@@ -1871,7 +1841,6 @@ function invref_rows(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     c = s.control; co = s.coef; p = s.plot
     nsp = nspecies(s.variant)   # the variant's real species count (code arrays are padded to MAXSP capacity)
-    fia3(x) = _fiajsp3(x)   # 3-char FIAJSP
     sditype = lpad(c.zeide_sdi ? "ZEIDE" : "REINEKE", 7)   # Fortran right-justifies (e.g. "  ZEIDE")
     rows = Tuple[]
     for sp in 1:nsp
@@ -1883,7 +1852,7 @@ function invref_rows(s::StandState)
         end
         push!(rows, (sp,
             String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])),
-            String(fia3(co.code_fia[sp])), sditype,
+            String(_fiajsp3(co.code_fia[sp])), sditype,
             trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, p.sp_site_index[sp] + 0.5f0),  # FVS NINT (round half up)
             "FVS", invref_voleq(s, sp),
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]),

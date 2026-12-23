@@ -388,6 +388,17 @@ function cycle_year_at(c::Control, cyc::Integer)
     per = round(Int, c.year); per < 1 && (per = 5)
     return Int(c.cycle_year[1]) + Int(cyc) * per
 end
+"""
+    opcycl_hit(c, d, cs, ce) -> Bool
+
+OPCYCL (base/opcycl.f) containing-cycle test for a CALENDAR date `d` (≥ 1000) against the current cycle [cs, ce): the
+sorted activity list is handed out cycle by cycle as every not-yet-assigned date < IY(I+1), so cycle I gets
+IY(I) ≤ d < IY(I+1) — and cycle 1 ALSO gets every date before the inventory year IY(1) (MEASURED FVSop_up: THINBBA 2015
+on a 2022 inventory ⇒ "DONE IN 2022"; PLANT 2015 ⇒ the 400 TPA appear in cycle 1).
+"""
+# (The pre-inventory clause is for calendar dates only: a 1..999 cycle-number date is matched by its own `== ICYC` test.)
+@inline opcycl_hit(c::Control, d::Integer, cs::Integer, ce::Integer) = (cs <= d < ce) || (1000 <= d < cs && c.cycle == 0)
+
 "Calendar year at the start of the current cycle (`control.cycle`)."
 current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle))
 "Length in years of cycle `cyc` (0-based) = next boundary − this boundary."
@@ -470,7 +481,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     ce = cycle_year_at(c, Int(c.cycle) + 1); ce <= yr && (ce = yr + 1)
     @inbounds for ev in c.fertilize_events           # a fert scheduled this cycle becomes active (OPDONE)
         # an OPFIND date < 1000 is a CYCLE NUMBER (FERTILIZ with a blank date is IDT=1, ffin.f:9-10): it fires in the cycle whose 1-based index it is
-        ((yr <= Int(ev.year) < ce) || (0 < Int(ev.year) < 1000 && Int(ev.year) == Int(c.cycle) + 1)) &&
+        ((Int(ev.year) >= 1000 && opcycl_hit(c, ev.year, yr, ce)) || (0 < Int(ev.year) < 1000 && Int(ev.year) == Int(c.cycle) + 1)) &&
             (c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1])
     end
     c.ifert_date < 0 && return s
@@ -529,11 +540,11 @@ function _due_fire_index(s::StandState)::Int
     sched = s.fire.fire_schedule
     if isempty(sched)
         fy = Int(s.fire.fire_year)
-        return (fy != 0 && cs <= fy < ce) ? -1 : 0   # -1 = legacy scalar path
+        return (fy != 0 && opcycl_hit(s.control, fy, cs, ce)) ? -1 : 0   # -1 = legacy scalar path
     end
     @inbounds for i in 1:length(sched)
         fy = Int(sched[i][1])
-        cs <= fy < ce && return i
+        opcycl_hit(s.control, fy, cs, ce) && return i
     end
     return 0
 end

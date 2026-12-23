@@ -655,7 +655,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-              ((yr <= a.year < yr + per) || (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc))]
+              ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, yr, yr + per)) ||
+               (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc))]
 
     # NPTIDS = IPTINV − NONSTK (esplt2.f:74): the STOCKABLE inventory points, not the raw
     # plot count. Driving DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
@@ -1766,7 +1767,7 @@ function estab_prep_cancel_cycle!(s::StandState)
         (a.icflag == Int32(491) || a.icflag == Int32(493)) || continue
         haskey(st, i) && continue
         d = _prep_date(s, a)
-        (y1 <= d < y2) && (st[i] = Int32(-1))
+        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1))
     end
     return
 end
@@ -1827,7 +1828,8 @@ function estab_prep_esnutr!(s::StandState)
         else
             y1 = Int(current_cycle_year(s))
             npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                                ((y1 <= Int(a.year) < y2) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), sched)
+                                ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, y1, y2)) ||
+                                 (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), sched)
             if npnats > 0
                 estb_like = s.variant isa CentralIdaho || s.variant isa Kootenai || s.variant isa SoutheastAlaska
                 ntally = estb_like ? 99 : 1
@@ -1903,7 +1905,8 @@ function estab_prep_npnats_estb!(s::StandState)
     icyc = Int(s.control.cycle) + 1
     y1 = Int(current_cycle_year(s)); y2 = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
     any(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-             ((y1 <= Int(a.year) < y2) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), s.control.schedule) || return
+             ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, y1, y2)) ||
+              (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), s.control.schedule) || return
     estab_prep_tally!(s, 99, y2 - 20, y2 - 1)
     return
 end

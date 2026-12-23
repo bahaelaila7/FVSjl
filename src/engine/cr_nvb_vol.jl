@@ -347,7 +347,8 @@ NINT DIBs) are rescaled by VolFactor = Vmerch/TOTLOGV (Σ unrounded log cubic) s
 stump→HTmrch volume Vtotib·Rmrch − Vstumpib (nsvb.f:470-484). `minlen`/`merchl` are the region MRULES mins."""
 function _nvb_merch_cuft(d::Float32, h::Float32, vtotib::Float32, stump::Float32, mtop::Float32,
                          a::Float32, b::Float32, minlen::Float32, merchl::Float32, ob; opt::Int = _NVB_R3_OPT,
-                         brkht::Float32 = 0f0, ht_out = nothing)::Float32
+                         brkht::Float32 = 0f0, ht_out = nothing, logs = nothing)::Float32
+    # `logs` ← ECVOL cubic pairs (LOGDIA(I+1,1), LOGVOL(4,I)·VolFactor) — nsvb.f:478-481 rescales each LOGVOL(4,I)
     vtotib <= 0f0 && return 0f0
     ht1prd = _nvb_ht1prd_ob(d, h, mtop, ob)
     (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:340 broken top caps the merch height
@@ -387,7 +388,9 @@ function _nvb_merch_cuft(d::Float32, h::Float32, vtotib::Float32, stump::Float32
         ht2 = ht2 + _NVB_R3_TRIM + loglen[i]
         dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
         logcv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-        vol4 += _anint10(logcv) * vf
+        lv4 = _anint10(logcv) * vf
+        vol4 += lv4
+        logs === nothing || push!(logs, (Float32(dibs), lv4))
         dibl = dibs
     end
     return vol4 < 0f0 ? 0f0 : vol4                                    # nsvb.f:523 IF(VOL(4).LT.0.0) VOL(4)=0
@@ -397,7 +400,10 @@ end
 NVEL 20260326) and sum SCRIB(NINT(DOB·Ib2ObRatio), len) per log."""
 function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bftop::Float32,
                     a::Float32, b::Float32, minlen::Float32, merchl::Float32, ob; opt::Int = _NVB_R3_OPT,
-                    cor::Char = 'Y', brkht::Float32 = 0f0, ht_out = nothing, mtops::Float32 = bftop)::Float32
+                    cor::Char = 'Y', brkht::Float32 = 0f0, ht_out = nothing, mtops::Float32 = bftop,
+                    logs = nothing)::Float32
+    # `logs` ← ECVOL board pairs (LOGDIA(I+1,1), LOGVOL(1,I)) of EVERY log NVB_CalcLOGVOL bucked in this call — the
+    # sawlogs and, after them, the topwood logs to MTOPS (booked to VOL(12), not VOL(2), but ECVOL copies them all)
     vtotib <= 0f0 && return 0f0
     ht1prd = _nvb_ht1prd_ob(d, h, bftop, ob)
     (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)     # nsvb.f:340
@@ -415,6 +421,9 @@ function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bft
         ht2prd < stump && (ht2prd = stump)
         lmerch = ht2prd - stump
         (lmerch >= minlen && ht2prd > merchl + stump + _NVB_R3_TRIM) || return 0f0
+        sawlogs = false
+    else
+        sawlogs = true
     end
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
     (numseg == 0 || numseg > 20) && return 0f0
@@ -426,7 +435,28 @@ function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bft
         dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
         # nsvb.f:1176-1181 NVB_CalcLOGVOL: COR='Y' → LOGV·10 (decimal-C); COR='N' → ANINT(LOGV)
         logv = _scrib(dibs, loglen[i], cor)
-        vol2 += cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))
+        lv1 = cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))
+        vol2 += lv1
+        logs === nothing || push!(logs, (Float32(dibs), lv1))
+    end
+    (logs === nothing || !sawlogs) && return vol2
+    # nsvb.f:398-457 topwood of the board call: HT2PRD to MTOPS (broken-top capped, ≥ HTsaw), bucked from HTsaw when
+    # LMERCH ≥ MINLENT and HT2PRD > MERCHL+STUMP+TRIM, LOGST+NUMSEG ≤ 20; NUMLOG on MINLEN, SEGMNT on MINLENT (= MINLEN).
+    mtops < d || return vol2
+    ht2prd = _nvb_ht1prd_ob(d, h, mtops, ob)
+    (brkht > 0f0 && brkht < ht2prd) && (ht2prd = brkht)
+    ht2prd < ht2 && (ht2prd = ht2)
+    lmt = ht2prd - ht2
+    (lmt >= minlen && ht2prd > merchl + stump + _NVB_R3_TRIM) || return vol2
+    nt = _nvb_numlog(opt, _NVB_R3_EVOD, lmt, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
+    nt == 0 && return vol2
+    loglt, nt = _nvb_segmnt(opt, _NVB_R3_EVOD, lmt, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, nt)
+    numseg + nt > 20 && return vol2
+    @inbounds for i in 1:nt
+        ht2 += _NVB_R3_TRIM + loglt[i]
+        dibs = _nint(_nvb_diaatht(vob, aob, bob, h, ht2) * rat)
+        logv = _scrib(dibs, loglt[i], cor)
+        push!(logs, (Float32(dibs), cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))))
     end
     return vol2
 end
@@ -453,7 +483,7 @@ VOL[1]=Vtotib=TCF, VOL[4]=merch cubic, VOL[2]=Scribner board feet."
 function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32 = 1f0,
                     topd::Float32 = 4f0, stump::Float32 = 1f0, bftopd::Float32 = 6f0,
                     iregn::Int = 3, wdsg::Float32 = 0f0, brkht::Float32 = 0f0, ht2td = nothing,
-                    fiaspcd::Int = 0)
+                    fiaspcd::Int = 0, log_bf = nothing, log_ft3 = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call] (nsvb.f:322-333)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     vol = zeros(Float32, 15)
@@ -492,9 +522,9 @@ function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32
         cor = (iregn == 6 || iregn == 11) ? 'N' : 'Y'
         hc = Ref(0f0); hb = Ref(0f0)
         vol[4] = _nvb_merch_cuft(d, h, vib, stump, topd, r5[1], r5[2], minl, merl, ob; opt = opt, brkht = brkht,
-                                 ht_out = hc)
+                                 ht_out = hc, logs = log_ft3)
         vol[2] = _nvb_board(d, h, vib, stump, bftopd, r5[1], r5[2], minl, merl, ob; opt = opt, cor = cor,
-                            brkht = brkht, ht_out = hb, mtops = min(topd, bftopd))
+                            brkht = brkht, ht_out = hb, mtops = min(topd, bftopd), logs = log_bf)
         ht2td === nothing || (ht2td[1] = hc[]; ht2td[2] = hb[])
     end
     return vol

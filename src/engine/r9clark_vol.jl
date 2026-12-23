@@ -383,6 +383,118 @@ function _r9_bucked_bf(st::_R9State, sawHt::Float32, stump::Float32,
     return round(bf)                            # r9bdft:1499 vol(10)=NINT(vol(10)) / vol(2)=NINT(vol(2))
 end
 
+# R9LOGLEN (r9logs.f:210-289): ILOG..JLOG full MAXLEN logs, the LEFTOV log appended when ≥ MINLEN+TRIM, then the
+# even-foot resegmentation of the top one/two logs. JLOG and NUMSEG are Fortran by-reference ⇒ returned.
+function _r9_loglen!(loglen::Vector{Float32}, ilog::Int, jlog::Int, numseg::Int, minLen::Float32, maxLen::Float32,
+                     trim::Float32, leftov::Float32)
+    if jlog > 0
+        jlog > 20 && return (jlog, numseg, true)
+        for i in ilog:jlog; loglen[i] = maxLen; end
+    end
+    if leftov >= minLen + trim
+        numseg += 1; jlog += 1
+        jlog > 20 && return (jlog, numseg, true)
+        loglen[jlog] = leftov
+    end
+    ev(x) = Float32(trunc(Int, Float32(trunc(Int, x)) / 2f0) * 2)        # INT(INT(x)/2)*2 (REAL / 2)
+    if numseg == 1
+        loglen[ilog] = ev(loglen[ilog])
+    elseif leftov < minLen
+        loglen[jlog] = ev(loglen[jlog])
+    else
+        loglen[jlog] = Float32(trunc(Int, (maxLen + leftov) / 2f0)); loglen[jlog] = ev(loglen[jlog])
+        loglen[jlog - 1] = Float32(trunc(Int, maxLen + leftov - loglen[jlog])); loglen[jlog - 1] = ev(loglen[jlog - 1])
+    end
+    return (jlog, numseg, false)
+end
+
+# R9LOGS (r9logs.f:29-197) bucking: sawlogs on [STUMP, SAWHT] (or, SAWHT ≤ 0, pulp logs on [STUMP, PLPHT]) plus the
+# topwood logs on [top of the sawlogs, PLPHT] when PLPHT > SAWHT. Returns (NOLOGP, NOLOGS, ERRFLG≠0); LOGLEN(1:TLOGS).
+# r9clark.f zeroes LOGLEN on entry (and NOLOGP/NOLOGS = 0), so `loglen` is cleared here.
+function _r9_logs!(loglen::Vector{Float32}, sawHt::Float32, plpHt::Float32, stump::Float32,
+                   minLen::Float32, maxLen::Float32, trim::Float32)
+    fill!(loglen, 0f0)
+    nologp = 0; nologs = 0
+    numseg = sawHt > 0f0 ? trunc(Int, (sawHt - stump) / (maxLen + trim)) : trunc(Int, (plpHt - stump) / (maxLen + trim))
+    numseg > 20 && return (0, 0, true)
+    if sawHt > 0f0
+        lmerch = sawHt - stump
+        nologp = trunc(Int, lmerch / (maxLen + trim))
+        leftov = lmerch - ((maxLen + trim) * Float32(nologp)) - trim
+        if !(lmerch < minLen + trim || (nologp == 0 && leftov < minLen + trim))
+            jlog, nologp, err = _r9_loglen!(loglen, 1, nologp, nologp, minLen, maxLen, trim, leftov)
+            err && return (0, 0, true)
+            nologp = jlog                                           # r9logs.f "NOLOGP = JLOG" (20260921)
+        end
+        if plpHt > 0f0 && plpHt > sawHt                             # r9logs.f:112-139 topwood
+            sh = stump
+            for i in 1:nologp; sh = sh + loglen[i] + trim; end       # SAWHT = SAWHT + LOGLEN(I) + TRIM
+            lm = plpHt - sh
+            nologs = trunc(Int, lm / (maxLen + trim))
+            lo = lm - ((maxLen + trim) * Float32(nologs)) - trim
+            (lm < minLen + trim || (nologs == 0 && lo < minLen + trim)) && (nologs = 0)
+            if nologs > 0 || lo > minLen + trim
+                ilog = nologp + 1; jlog = ilog + nologs - 1
+                jlog > 20 && return (0, 0, true)
+                jlog, nologs, err = _r9_loglen!(loglen, ilog, jlog, nologs, minLen, maxLen, trim, lo)
+                err && return (0, 0, true)
+            end
+        end
+    else
+        lmerch = plpHt - stump
+        nologs = trunc(Int, lmerch / (maxLen + trim))
+        leftov = lmerch - ((maxLen + trim) * Float32(nologs)) - trim
+        (lmerch < minLen + trim || (nologs == 0 && leftov < minLen + trim)) && (nologs = 0)
+        if nologs > 0
+            _, nologs, err = _r9_loglen!(loglen, 1, nologs, nologs, minLen, maxLen, trim, leftov)
+            err && return (0, 0, true)
+        end
+    end
+    return (nologp, nologs, false)
+end
+
+# ECVOL per-log capture of one R9CLARK call (r9clark.f:369-487): R9LOGDIB DIBs (HT = (HT+TRIM)+LOGLEN, class
+# INT(DIB+0.499)); cubic LOGVOL(4) = R9LGCFT Smalian on the raw DIBs, rescaled to TCFVOL = VOL(4)+VOL(7) (pre-r9cor);
+# board LOGVOL(1) = R9BDFT nint(LEN·SCRBNR(INT(DIB))) for every bucked log (sawlogs → VOL(2), topwood → VOL(12)) when
+# NUMSEG = NOLOGP > 0, then ×cf4 by r9cor (not re-rounded). ecvol.f walks logs while LOGDIA(log+1,1) > 0.
+function _r9_ecvol_logs!(logs, st::_R9State, sawHt::Float32, plpHt::Float32, stump::Float32, minLen::Float32,
+                         maxLen::Float32, trim::Float32, spp::Int, board::Bool, tcfvol::Float32)
+    loglen = zeros(Float32, 20)
+    nologp, nologs, err = _r9_logs!(loglen, sawHt, plpHt, stump, minLen, maxLen, trim)
+    err && return logs
+    tlogs = nologp + nologs
+    tlogs == 0 && return logs
+    raw = Vector{Float32}(undef, tlogs + 1)
+    raw[1] = _r9_dib(st, 4.5f0)
+    ht = stump
+    for i in 1:tlogs
+        ht = ht + trim + loglen[i]
+        raw[i + 1] = _r9_dib(st, ht)
+    end
+    cls(x) = Float32(trunc(Int, x + 0.499f0))
+    if board
+        nologp > 0 || return logs                                   # r9bdft: IF(NUMSEG.GT.0)
+        cf4 = spp < 300 ? 1.04f0 : ((741 <= spp <= 746) || spp == 621) ? 1f0 : 1.1f0
+        for i in 1:tlogs
+            dc = cls(raw[i + 1]); dc > 0f0 || break
+            idib = trunc(Int, dc)
+            lv = idib >= 1 ? round(loglen[i] * _R9_SCRBNR[min(idib, 120)], RoundNearestTiesAway) : 0f0
+            push!(logs, (dc, lv * cf4))
+        end
+    else
+        lv = Vector{Float32}(undef, tlogs); tot = 0f0
+        for i in 1:tlogs
+            lv[i] = 0.00272708f0 * (raw[i] * raw[i] + raw[i + 1] * raw[i + 1]) * loglen[i]
+            tot += lv[i]
+        end
+        for i in 1:tlogs
+            dc = cls(raw[i + 1]); dc > 0f0 || break
+            push!(logs, (dc, (lv[i] / tot) * tcfvol))
+        end
+    end
+    return logs
+end
+
 # International ¼" (vol10 — NE/CS) and Scribner Decimal-C (vol2 — LS) board-foot wrappers over the
 # shared R9LOGS bucking. Same log lengths + DIBs; only the per-log kernel differs.
 @inline _r9_intlqtr_bf(st::_R9State, sawHt, stump, minLen, maxLen, trim, logbuf = nothing) =
@@ -406,13 +518,15 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        vbuf::Union{Vector{Float32},Nothing} = nothing,
                        logbuf::Union{Vector{Float32},Nothing} = nothing,
                        hts::Union{Vector{Float32},Nothing} = nothing,
-                       bfpflg::Bool = false)::Vector{Float32}
+                       bfpflg::Bool = false, log_bf = nothing, log_ft3 = nothing)::Vector{Float32}
+    # `log_ft3`/`log_bf` ← ECVOL (LOGDIA(I+1,1), LOGVOL(4|1,I)) of the cubic call / board call (`_r9_ecvol_logs!`).
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),
     # and the board call's HT1PRD = the same saw height to BFTOPD/BFSTMP. fvsvol.f turns them into HT2TD.
     hts === nothing || fill!(hts, 0f0)
     vol = vbuf === nothing ? zeros(Float32, 15) : fill!(vbuf, 0f0)
     iProd = prod == "01" ? 1 : 2
+    sawHtLog = Ref(0f0)                                     # the (zeroed) sawHt R9LOGS receives
     co = _r9_coef(spp)
     maxLen, minLen, minLenT, merchL, trim, mTopP, mTopS, stump =
         _r9_mrules(spp, prod, mTopP, mTopS, stump)
@@ -481,6 +595,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         (topDib <= sawDib && topHt < sawHt) && (sawHt = topHt)
         sawHt < merchL + trim + stump && (sawHt = 0f0)
         hts === nothing || (hts[1] = sawHt)
+        sawHtLog[] = sawHt
         scfVol = 0f0
         if sawHt > 0f0
             scfVol = _r9_cuft(st, stump, sawHt)
@@ -507,6 +622,14 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         (vol[2] = board_scribner ? _r9_scribner_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf) :
                                    _r9_intlqtr_bf(st, bfHt, bfSt, minLen, maxLen, trim, logbuf))
 
+    # ECVOL logs (vols.f:346 SCFV>0 / :433 BFV>0 ⇒ prod-'01' cubic call; the board call, or the cubic call when BFPFLG=1).
+    if log_ft3 !== nothing && iProd == 1
+        _r9_ecvol_logs!(log_ft3, st, hts === nothing ? sawHtLog[] : hts[1], spFlg ? plpHt : 0f0, stump, minLen, maxLen,
+                        trim, spp, false, vol[4] + vol[7])
+    end
+    if log_bf !== nothing && bfHt > 0f0
+        _r9_ecvol_logs!(log_bf, st, bfHt, (bfpflg && spFlg) ? plpHt : 0f0, bfSt, minLen, maxLen, trim, spp, true, 0f0)
+    end
     # FVS r9clark.f:454-462 applies the correction (r9cor) FIRST, THEN nint-rounds. The port had these
     # REVERSED (round-half-even then cor), so each printed value was cor×(0.1-multiple) instead of the clean
     # nint(cor×raw) FVS emits — a consistent ~0.3% high bias on TCuFt/BdFt (per-tree within .trl print
@@ -660,6 +783,7 @@ function compute_volumes_ne!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f:337-339, 484-487) refills it.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     hts = zeros(Float32, 3)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE) also volumes the cycle-0 input dead records (FVS_TreeList rows only).
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
@@ -680,6 +804,7 @@ function compute_volumes_ne!(s::StandState)
         # built on the SHORT broken height (net01 SM d10.4 HTTOPK49: jl TOT 13.8 vs live 15.4).
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)   # vols.f:146 H=NORMHT(I)/100.0 (a divide, not ×0.01)
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call
         fias = strip(string(co.code_fia[sp]))
         fia = isempty(fias) ? 0 : parse(Int, fias)
         # D35: VOLUME field-7 METHC==5 selects the CS DVEE/Gevorkiantz model ('900DVEE', r9vol.f R9VOL)
@@ -699,7 +824,7 @@ function compute_volumes_ne!(s::StandState)
             _mtopp = d >= _scfm ? md.sp_scf_topd[sp] : _topd
             _vc = r9clark_cubic(fia, d, h, _prod, _mtopp, _topd, 0f0, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                                 board_scribner = board_scribner,
-                                vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts)
+                                vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf)
             bf = (d >= md.sp_bf_dbhmin[sp] && d > md.sp_bf_topd[sp]) ? _vc[2] : 0f0
             # VEQNNB (900CLKE) ≠ VEQNNC (900DVEE) ⇒ BFPFLG=0: the Clark board call's HT1PRD → HT2TD(IT,1) (fvsvol.f:485)
             d >= md.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = hts[3])
@@ -710,6 +835,7 @@ function compute_volumes_ne!(s::StandState)
             end
             t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
             t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
+            econ_log_store!(ecl, i, bf, scf, lbf, nothing)   # R9VOL (DVEE) cubic call carries no logs
             continue
         end
         dbhmin = md.sp_dbh_min[sp]; topd = md.sp_top_diam[sp]
@@ -727,7 +853,8 @@ function compute_volumes_ne!(s::StandState)
         bfpflg = d >= bfmind && bfmind == scfmind && md.sp_bf_stump[sp] == scfstmp && md.sp_bf_topd[sp] == scftopd
         v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, md.sp_bf_topd[sp], md.sp_bf_stump[sp];
                           board_scribner = board_scribner,
-                          vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg)
+                          vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg,
+                          log_bf = lbf, log_ft3 = lft)
         # fvsvol.f:337-339 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 (R9, D≥BFMIND, board eq/standards =
         # the sawtimber ones) ⇒ HT2TD(IT,1)=HT1PRD of this call; otherwise the separate board call's HT1PRD
         # (fvsvol.f:485, D≥BFMIND) — the saw height to BFTOPD/BFSTMP, which `hts[3]` carries.
@@ -770,6 +897,7 @@ function compute_volumes_ne!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i]   = scf
         t.bdft_vol[i]       = bf
+        econ_log_store!(ecl, i, bf, scf, lbf, lft)   # ie/vols.f:346 (SCFV>0, CS/LS/NE/SN) / :433 (BFV>0) ECVOL
     end
     return s
 end

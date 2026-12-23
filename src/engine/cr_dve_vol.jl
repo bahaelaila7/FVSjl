@@ -278,6 +278,7 @@ function compute_volumes_cr!(s::StandState)
     # HT1PRD of the cubic (TOPD·BARK) and board (BFTOPD·BARK) calls. DVE (dvest.f) returns no HT1PRD ⇒ 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     # Include the DEAD partition (t.n+1 : t.n+ndead) so the cycle-0 FVS_TreeList dead records carry volume
     # (dbstrls.f emits input dead trees with volume). Dead slots never feed stand totals (summary iterates
     # 1:t.n), so this is side-effect-free for the .sum; it only fills the otherwise-unused dead vol slots.
@@ -293,6 +294,7 @@ function compute_volumes_cr!(s::StandState)
         eq = veq[sp]
         mdl = length(eq) >= 6 ? eq[4:6] : "   "
         nvb = startswith(eq, "NVB")
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         vbark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : cr_bratio(sd, sp, d, imodty)
@@ -306,10 +308,10 @@ function compute_volumes_cr!(s::StandState)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
             brk = (i <= t.n && t.trunc[i] > 0 && h >= 4.5f0) ? Float32(t.trunc[i]) / 100f0 : 0f0
             cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, brkht = brk,
-                       ht2td = htb)   # TCF+MCF+board
+                       ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
         elseif mdl == "FW2"
             cr_fw2_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, sf_hs = true,
-                       ht2td = htb)   # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
+                       ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
         else
             zeros(Float32, 15)
         end
@@ -333,6 +335,7 @@ function compute_volumes_cr!(s::StandState)
         end
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end

@@ -325,19 +325,17 @@ end
 # ---------------------------------------------------------------------------
 function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
                       mTopp::Float32, mTopS::Float32, stump::Float32,
-                      prod::AbstractString; log_dib::Union{Nothing,Base.RefValue{Dict{Int,Float32}}} = nothing,
-                      log_cuft::Union{Nothing,Base.RefValue{Dict{Int,Float32}}} = nothing,
+                      prod::AbstractString; log_dib::Union{Nothing,Vector{NTuple{2,Float32}}} = nothing,
+                      log_cuft::Union{Nothing,Vector{NTuple{2,Float32}}} = nothing,
                       intl_bf::Bool = false, spflg::Bool = true,
                       buf::Union{Nothing,Vector{Float32}} = nothing,
                       logbuf::Union{Nothing,Vector{Float32}} = nothing)
     # `intl_bf`: report vol[10] as INTERNATIONAL ¼" board feet instead of Scribner. FVS volinit2.f:291-297
     # replaces vol(2) with vol(10) (International) for R8 National Forests IFORST∈{4,5,8,11,12,14,19,20,21,
     # 22,24,30}; other R8 forests keep Scribner. Same even-foot sawtimber bucking, different per-log rule.
-    # `log_dib` (a Ref) is the opt-in per-log-DIB Scribner BF breakdown for the log-graded HRVRVN report
-    # (#38): when supplied, the board-feet block below ALSO fills it via `_r8_scribner_bf_by_dib` with the
-    # SAME merch params. nothing (the default for all non-econ callers) ⇒ no extra work; return arity unchanged.
-    # `log_cuft` is the cubic (HRVRVN unit 5, FT3_100_LOG) analog — per-log gross cuft via `_r8_cuft_by_dib`
-    # (R9LGCFT), renormalized to VOL(4)+VOL(7); filled in the same sawtimber block.
+    # `log_dib` / `log_cuft`: opt-in ECVOL per-log buffers (econ_log_bufs) — board logs via `_r8_ecvol_bf_logs!`,
+    # cubic via `_r8_ecvol_ft3_logs!` (R9LGCFT, renormalized to VOL(4)+VOL(7)), filled in the sawtimber block with the
+    # SAME merch params. nothing (all non-ECON callers) ⇒ no extra work; return arity unchanged.
 
     # Optional caller-supplied 15-vector (pillar-2: the hot volume path reuses a per-cycle buffer instead
     # of allocating a fresh vector per tree). Zeroed here so the fill logic is identical to zeros(15). The
@@ -452,10 +450,13 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
             _r8_intlqtr_bf(R,C,E,P,B,A, totHt,dbhIb,dib17, sawHt, stump, minLen, maxLen, trim) :
             _r8_scribner_bf(R,C,E,P,B,A, totHt,dbhIb,dib17,
                                    sawHt, plpHt, stump, minLen, maxLen, trim; logbuf = logbuf)
-        log_dib !== nothing && (log_dib[] = _r8_scribner_bf_by_dib(R,C,E,P,B,A, totHt,dbhIb,dib17,
-                                   sawHt, plpHt, stump, minLen, maxLen, trim))
-        log_cuft !== nothing && (log_cuft[] = _r8_cuft_by_dib(R,C,E,P,B,A, totHt,dbhIb,dib17,
-                                   sawHt, plpHt, stump, minLen, maxLen, trim, vol[4] + vol[7]))
+        # R9LOGS buckets topwood to PLPHT only when the pulp section ran (SPFLG=1); the BFPFLG=0 board call
+        # (fvsvol.f:356-405, SPFLG=0) bucks sawlogs only (MEASURED FVSsn_up BFVOLUME split: BFLDIA has no topwood logs).
+        lplp = spflg ? plpHt : 0f0
+        log_dib !== nothing && _r8_ecvol_bf_logs!(log_dib, R,C,E,P,B,A, totHt,dbhIb,dib17,
+                                   sawHt, lplp, stump, minLen, maxLen, trim)
+        log_cuft !== nothing && _r8_ecvol_ft3_logs!(log_cuft, R,C,E,P,B,A, totHt,dbhIb,dib17,
+                                   sawHt, lplp, stump, minLen, maxLen, trim, vol[4] + vol[7])
     end
 
     # 7. Stump volume (vol[14]) and tip volume (vol[15])
@@ -597,15 +598,14 @@ function _r9loglen!(logLen::Vector{Float32}, ilog::Int, jlog::Int, numseg::Int,
     return jlog
 end
 
-# Full-stem per-LOG-DIB GROSS Scribner board feet — ports R9LOGS (sawtimber + topwood segmentation,
-# r9logs.f) → R9LOGDIB → R9BDFT (r9clark.f:1433). Returns Dict{idib => Σ gross bf of all logs (saw AND
-# pulp, to the pulpwood top) whose rounded end-DIB == idib}. UNLIKE `_r8_scribner_bf` (which sums only
-# the sawtimber logs = the net board feet vol[10]), this includes the small topwood logs, so
-# `sum(values)` = FVS's ECHARV `treeVol` — the denominator of the log-grade defect proportion
-# (defProp = treeVol / netBF). This is what ECHARV (echarv.f) needs to price each log by its DIB grade.
-function _r8_scribner_bf_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
-                                sawHt, plpHt, stump, minLen, maxLen, trim)::Dict{Int,Float32}
-    out = Dict{Int,Float32}()
+# ECVOL board logs of an R8 CLARK call (ecvol.f via fvsvol.f BFLDIA/BFLVOL): R9LOGS (sawtimber + topwood segmentation,
+# r9logs.f) → R9LOGDIB (class LOGDIA(I+1,1) = INT(DIB+0.499)) → R9BDFT (r9clark.f:1433) LOGVOL(1) = NINT(LEN·SCRBNR(INT(DIB)))
+# for EVERY bucked log (saw AND pulp, to the pulpwood top) when NUMSEG = NOLOGP > 0. REGN 8 ⇒ no r9cor. Unlike
+# `_r8_scribner_bf` (only the sawtimber logs = net vol[10]) the topwood logs are included, so Σ = ECHARV `treeVol`, the
+# defProp numerator. Pushes (class DIB, bf) per log; stops at the first class DIB <= 0 (ecvol.f loop).
+function _r8_ecvol_bf_logs!(logs, R, C, E, P, B, A, totHt, dbhIb, dib17,
+                            sawHt, plpHt, stump, minLen, maxLen, trim)
+    out = logs
     sawHt > 0f0 || return out
     logLen = zeros(Float32, 40)
     # --- Sawtimber segmentation (r9logs.f:74-102) ---
@@ -640,35 +640,31 @@ function _r8_scribner_bf_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
         end
     end
     tlogs = nologp + nologs
-    tlogs == 0 && return out
+    (tlogs == 0 || nologp == 0) && return out                        # R9BDFT: IF(NUMSEG.GT.0)
     # --- R9LOGDIB + R9BDFT: DIB at each log top, round, gross Scribner per log ---
     ht = stump
     for i in 1:tlogs
         len = logLen[i]
-        ht_top = ht + trim + len
-        ht = ht_top
-        len > 0f0 || continue
-        dib = Float32(trunc(Int, _r9dib_clark(R,C,E,P,B,A, totHt,dbhIb,dib17, ht_top) + 0.499f0))  # LOGDIA(.,1)
-        idib = trunc(Int, dib)                                       # R9BDFT iDib = int(dib)
-        if idib >= 1 && idib <= 120
-            out[idib] = get(out, idib, 0f0) + round(len * Float32(_SCRBNR[idib]), RoundNearestTiesAway)
-        end
+        ht = ht + trim + len                                         # r9logs.f:334 HT=(HT+TRIM)+LOGLEN(I)
+        dc = Float32(trunc(Int, _r9dib_clark(R,C,E,P,B,A, totHt,dbhIb,dib17, ht) + 0.499f0))  # LOGDIA(I+1,1)
+        dc > 0f0 || break
+        idib = trunc(Int, dc)                                        # R9BDFT iDib = int(dib)
+        push!(out, (dc, round(len * Float32(_SCRBNR[min(idib, 120)]), RoundNearestTiesAway)))
     end
     return out
 end
 
-# Full-stem per-LOG-DIB GROSS cubic feet — ports R9LOGS (segmentation, shared with the board path) →
+# ECVOL cubic logs of an R8 CLARK call (fvsvol.f CFLDIA/CFLVOL): R9LOGS (segmentation, shared with the board path) →
 # R9LOGDIB (boundary DIBs) → R9LGCFT (r9logs.f:364). Each log's cubic is the Smalian estimate
 # 0.00272708·(Dbot²+Dtop²)·len over the predicted (index-2) boundary DIBs, then ALL logs are renormalized
-# so Σ = `cfvol` (= VOL(4)+VOL(7), the gross merch cubic; r9clark.f:428). Returns Dict{idib => Σ gross
-# cuft of logs whose rounded top scaling-DIB == idib}; `sum(values)` = ECHARV `treeVol` (= cfvol), the
-# defProp denominator's numerator. Mirrors `_r8_scribner_bf_by_dib` exactly except for the per-log measure.
-function _r8_cuft_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
-                         sawHt, plpHt, stump, minLen, maxLen, trim, cfvol)::Dict{Int,Float32}
-    out = Dict{Int,Float32}()
+# so Σ = `cfvol` (= VOL(4)+VOL(7), the gross merch cubic; r9clark.f:428) = ECHARV `treeVol`. Pushes
+# (class DIB, cuft) per log, class = the log-top scaling DIB INT(DIB+0.499); same bucking as `_r8_ecvol_bf_logs!`.
+function _r8_ecvol_ft3_logs!(logs, R, C, E, P, B, A, totHt, dbhIb, dib17,
+                             sawHt, plpHt, stump, minLen, maxLen, trim, cfvol)
+    out = logs
     (sawHt > 0f0 && cfvol > 0f0) || return out
     logLen = zeros(Float32, 40)
-    # --- segmentation identical to _r8_scribner_bf_by_dib (R9LOGS sawtimber + topwood) ---
+    # --- segmentation identical to _r8_ecvol_bf_logs! (R9LOGS sawtimber + topwood) ---
     lmerch = sawHt - stump
     nologp = clamp(trunc(Int, lmerch / (maxLen + trim)), 0, 39)
     leftov = lmerch - (maxLen + trim) * nologp - trim
@@ -710,19 +706,15 @@ function _r8_cuft_by_dib(R, C, E, P, B, A, totHt, dbhIb, dib17,
         len = logLen[i]
         ht = ht + trim + len                                                # R9LOGDIB r9logs.f:334 HT=HT+TRIM+LOGLEN(I) = (HT+TRIM)+LOGLEN
         dib_top = _r9dib_clark(R,C,E,P,B,A, totHt,dbhIb,dib17, ht)           # LOGDIA(I+1,2)
-        if len > 0f0
-            sm[i] = 0.00272708f0 * (dib_bot^2 + dib_top^2) * len            # R9LGCFT:392
-            tlogvol += sm[i]
-            idibs[i] = trunc(Int, dib_top + 0.499f0)                        # LOGDIA(I+1,1) = grading scaling-DIB
-        end
+        sm[i] = 0.00272708f0 * (dib_bot^2 + dib_top^2) * len                # R9LGCFT:392
+        tlogvol += sm[i]
+        idibs[i] = trunc(Int, dib_top + 0.499f0)                            # LOGDIA(I+1,1) = grading scaling-DIB
         dib_bot = dib_top
     end
     tlogvol > 0f0 || return out
     for i in 1:tlogs
-        sm[i] > 0f0 || continue
-        idib = idibs[i]
-        (idib >= 1 && idib <= 120) || continue
-        out[idib] = get(out, idib, 0f0) + sm[i] / tlogvol * cfvol           # R9LGCFT:407 renormalize to cfvol
+        idibs[i] > 0 || break                                               # ecvol.f: while LOGDIA(log+1,1) > 0
+        push!(out, (Float32(idibs[i]), sm[i] / tlogvol * cfvol))            # R9LGCFT:407 renormalize to cfvol
     end
     return out
 end

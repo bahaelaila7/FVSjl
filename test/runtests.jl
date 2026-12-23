@@ -45,6 +45,8 @@ using FVSjl
     include("unit/test_dm_dbs.jl")          # FVS_DM_Stnd_Sum/Spp_Sum DBS tables (dbsmis.f, MISRPTS): mistletoe_report + write_dbs_dm_* — cyc0 bit-exact vs FVSie_clean .out (all columns incl DM mortality)
     include("unit/test_mistmult.jl")        # MISTMULT DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT → cr_mistoe!/ie_mistoe!): mult=1.0 byte-identical (RNG-safe), cyc0 bit-exact vs FVScr_clean, inc=2.0 signed delta matches oracle (cyc1+ cornered on the DM-report AUTOES-regen projection straddle)
     include("unit/test_mistpinf.jl")        # MISTPINF forced initial DM infection (misin.f opt 10 → misinf.f MISINF, activity 2006 + MISRAN JRAN LCG): no-card byte-identical (RNG-safe), LEVEL=1 introduction cycle bit-exact vs FVScr_clean (all 3 methods), out-of-range cards rejected; LEVEL>1/partial-prop cornered on the central-record-DMR / tripled-treelist round-robin gap
+    include("unit/test_open_keyword.jl")    # OPEN/CLOSE unit binding (keyopn.f/myopen.f) + TREEDATA ISTDAT unit and intree.f base-.tre fallback: 6 cases (FVS04 paths, UNBLNK, case-sensitive KCP, CLOSE) vs FVScr_up
+    include("unit/test_opcycl_pre_inventory.jl")   # OPCYCL: activities dated before the inventory year run in cycle 1 (THINBBA/PLANT/SIMFIRE 2015 on a 2022 stand + cycle-number control) vs FVSop_up
     include("unit/test_bm_dbs.jl")          # FVS_BM_Main DBS table (dbsbmmain.f, PPBMMAIN): wwpb_main_report + write_dbs_bm_main! — aggregation bit-exact vs bmout.f gfortran-16 golden (WWPB reconstruction bar; no live oracle)
     include("unit/test_rd_dbs.jl")          # FVS_RD_Sum DBS table (dbsrd.f DBSRD1, RDSUM+RRDOUT): rd_sum_report (rdpr.f aggregation) — LIVE-oracle vs FVSkt_clean, ALL 20 cols (Ave_Pct_Root_Inf=PRINF + New_Inf_Prp_Ins/Exp/Tot=CORINF/EXPINF) BIT-EXACT at inventory+first projected cycle, cornered later (#206 WRD growth+spread straddle)
     include("unit/test_rd_det_dbs.jl")      # FVS_RD_Det DBS table (dbsrd.f DBSRD2, RDDETAIL+RRDOUT): rd_det_report (rddout.f RDPSRT→PCTILE→RDDST per-species percentile DBH) — LIVE-oracle vs FVSkt_clean, 1990 inventory row BIT-EXACT (102/102) + aggregates cornered (#206 WRD growth straddle; DBH-percentile cols amplify it)
@@ -308,6 +310,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_snag.jl")                # FFE-F7: snag falldown + decay dynamics (FMSFALL)
     include("unit/test_consumption.jl")         # FFE-F7/F8: fire fuel consumption + carbon release (FMCONS)
     include("unit/test_econ.jl")                # C8: ECON economic-analysis core (eccalc.f)
+    include("integration/test_econ_logs.jl")    # ECON per-log HRVRVN 4/5: ECVOL slots + ECHARV vs oracle, 38 cases / 22 variants (fixtures/econ_logs)
     include("integration/test_longrun.jl")# C4: COMCUP zero-PROB record deletion (long unthinned run)
     include("integration/test_event_monitor.jl")# C4: event monitor (IF/THEN/ENDIF) evaluator + firing
     include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) + SPMCDBH/TREEBIO/ECON/PARMS/ORGANON vars vs FVS{v}_up: 23 cases, .sum + SHA-256 of FVS_Compute/Summary/Error

@@ -1,0 +1,48 @@
+S|1990|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|260|909|0.0|missing
+S|2000|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2010|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|1483|0|0.0|missing
+S|2030|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |180.0|0.0|180.0|0.0|-180.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |210.0|0.0|210.0|0.0|-210.0|missing|0.0|missing|missing|missing|missing|2948|13098|0.0|missing
+S|2060|80|NO |240.0|0.0|240.0|0.0|-240.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |270.0|0.0|270.0|0.0|-270.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |300.0|0.0|300.0|0.0|-300.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+H|1990|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|215|4|4
+H|1990|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|339|20|20
+H|1990|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|67|13|339|20|13
+H|1990|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|71|43|339|20|43
+H|1990|RA|ALRU2|351|4.0|8.0|missing|missing|missing|missing|missing|71|43|173|3|3
+H|1990|RA|ALRU2|351|8.0|12.0|missing|missing|missing|missing|missing|71|43|183|11|11
+H|1990|RA|ALRU2|351|4.0|8.0|missing|missing|missing|missing|missing|53|11|183|11|11
+H|1990|RA|ALRU2|351|8.0|12.0|missing|missing|missing|missing|missing|69|42|183|11|42
+H|2020|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|382|76|missing|missing|76
+H|2020|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|144|29|missing|missing|29
+H|2020|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|495|99|missing|missing|99
+H|2020|RA|ALRU2|351|4.0|8.0|missing|missing|missing|missing|missing|462|92|missing|missing|92
+H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|missing|missing|32|1|1
+H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|missing|missing|33|2|2
+H|2050|SS|PISI|098|4.0|8.0|missing|missing|missing|missing|missing|21|4|33|2|4
+H|2050|SS|PISI|098|8.0|12.0|missing|missing|missing|missing|missing|33|20|33|2|20
+H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|33|20|482|10|10
+H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|33|20|328|20|20
+H|2050|LP|PICO|108|4.0|8.0|missing|missing|missing|missing|missing|239|48|328|20|48
+H|2050|LP|PICO|108|8.0|12.0|missing|missing|missing|missing|missing|135|81|328|20|81
+H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|135|81|180|4|4
+H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|135|81|628|38|38
+H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|135|81|141|21|21
+H|2050|WH|TSHE|263|4.0|8.0|missing|missing|missing|missing|missing|53|11|141|21|11
+H|2050|WH|TSHE|263|8.0|12.0|missing|missing|missing|missing|missing|161|96|141|21|96
+H|2050|WH|TSHE|263|12.0|16.0|missing|missing|missing|missing|missing|52|79|141|21|79
+H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|52|79|256|5|5
+H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|52|79|724|43|43
+H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|52|79|222|33|33
+H|2050|MH|TSME|264|4.0|8.0|missing|missing|missing|missing|missing|81|16|222|33|16
+H|2050|MH|TSME|264|8.0|12.0|missing|missing|missing|missing|missing|170|102|222|33|102
+H|2050|MH|TSME|264|12.0|16.0|missing|missing|missing|missing|missing|36|54|222|33|54
+H|2050|RA|ALRU2|351|4.0|8.0|missing|missing|missing|missing|missing|36|54|1033|21|21
+H|2050|RA|ALRU2|351|8.0|12.0|missing|missing|missing|missing|missing|36|54|5355|321|321
+H|2050|RA|ALRU2|351|12.0|16.0|missing|missing|missing|missing|missing|36|54|3683|552|552
+H|2050|RA|ALRU2|351|4.0|8.0|missing|missing|missing|missing|missing|355|71|3683|552|71
+H|2050|RA|ALRU2|351|8.0|12.0|missing|missing|missing|missing|missing|1007|604|3683|552|604
+H|2050|RA|ALRU2|351|12.0|16.0|missing|missing|missing|missing|missing|603|904|3683|552|904
