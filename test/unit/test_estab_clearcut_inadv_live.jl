@@ -19,11 +19,21 @@
 #                inventory points, 3 with trees, stand slope 25%): THINDBH 2011 clearcut. esplt2.f:216-227 resolves the
 #                empty point's PSLO/PASP to the stand XXSLP/XXASP whenever IPTKNT>0 — an inventory property, NOT the
 #                post-clearcut s.trees.n > 0 (the reader's 0 would un-suppress ESTPP's −2.76·PSLO term on that point)
+#   kt_cc        KT, STDINFO location 11406001, THINDBH 1990 (inventory-year) clearcut, NTALLY=1 disturbance tally (FVSkt_up).
+#                estab.f:212-218 matches the KODFOR FORKOD left (kt/forkod.f:170 KODFOR=JFOR(IFOR) = 114 ⇒ IFORCD ⇒ IFO 14);
+#                jl fed the raw 11406001 ⇒ IFO 4 ⇒ every ESPADV/ESPSUB/ESPXCS forest term wrong (2000 TPA 933 vs 897)
+#   em_cc        EM, the same clearcut stand (aspen sprouts + the disturbance tally, FVSem_up). Two mechanisms:
+#                (a) HCOR: the LSTART calibration's raw small-tree HCOR (DF 1.37) stays in effect for a species absent at
+#                    the cycle-1 DGDRIV (dgdriv.f:188-189 skips it), so ESGENT's REGENT(LESTB) grows the new DF with it;
+#                    jl's attenuated copy started at 0 (regen HTG 0.1 vs live 0.1368)
+#                (b) ESPREP (estab.f:370) reads /PLOT/ BA of the gradd.f:192 DENSE — 0 after the clearcut; jl summed the
+#                    fresh ESUCKR aspen sprouts (9.54) ⇒ wrong PNONE/PMECH/PBURN ⇒ wrong per-plot IPREP
 using Test, FVSjl, SQLite, DBInterface
 include(joinpath(@__DIR__, "live_sum_tl.jl"))
 const _ECI_FX = joinpath(@__DIR__, "..", "fixtures", "estab_clearcut_inadv")
 
 @testset "cycle-1 clearcut + AUTOES tallies == FVS$(lowercase(v))_up: $k" for (k, v) in
-        (("ie_cc", "IE"), ("ie_cc_empty", "IE"), ("ie_cc_noauto", "IE"), ("ie_cc_fia", "IE"))
+        (("ie_cc", "IE"), ("ie_cc_empty", "IE"), ("ie_cc_noauto", "IE"), ("ie_cc_fia", "IE"),
+         ("kt_cc", "KT"), ("em_cc", "EM"))
     live_sum_tl_check(_ECI_FX, k, variant_from_code(v))
 end

@@ -315,6 +315,13 @@ function setup_growth!(s::StandState)
                                           # FU/FM/FL spread; ont01 cyc1 PW DG .0658 cm ×3 vs live .0615/.0795/.0509) and
                                           # the whole RNG stream sat ahead of live by the skipped OLDRN draws.
     end
+    # HCOR is ONE array in FVS: the LSTART REGENT calibration stores the raw ln(CORNEW) in it, and dgdriv.f:186-207
+    # overwrites it (WCI+CORMLT·DIFH) only for a species with records at that DGDRIV (`I1=ISCT(ISPC,1); IF(I1.EQ.0) GO TO
+    # 50`). A species absent at the cycle-1 DGDRIV (every species after an inventory-year clearcut) keeps the RAW value,
+    # and ESTAB's REGENT(LESTB) grows its new regen with CON=RHCON·EXP(HCOR_raw). jl kept the attenuated copy at 0 until
+    # the first attenuation. MEASURED FVSem_up (THINDBH 1990 clearcut, ESGENT trace): DF regen HTG 0.13676834 = 0.1·1.37
+    # (DF SMALL TREE HEIGHT scale factor 1.37), jl 0.1.
+    copyto!(s.calib.htg_cor_small, s.calib.htg_cor_init)
     cratet_findag_dub!(s)                 # cratet.f "ESTIMATE MISSING TOTAL TREE AGES" (FINDAG → ABIRTH) for the
                                           # variants whose own growth never reads ABIRTH (Climate-FVS BIRTHYR only)
     # SDICHK — reset the species SDImax when the inventory is over-dense. Every variant's cratet.f calls it LAST
@@ -1858,6 +1865,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # jl's density.point_ccf was still the start-of-cycle one (MEASURED FVSsn_g16 161035853010854 PLANT cycle 2:
     # PCCF 105.02 live vs 78.60 ⇒ planted crowns 87/86 vs 88/87).
     es_pccf_pre = _fresh_point_ccf(s)
+    # estb/esprep.f (estab.f:370 default site-prep proportions) reads /PLOT/ BA — the gradd.f:192 DENSE's, before ESNUTR's
+    # ESUCKR adds this cycle's stump/root sprouts (esnutr.f:132; no DENSE until gradd.f:244). MEASURED FVSem_up THINDBH
+    # 1990 clearcut: ESPREP BA 0.0 while jl summed the fresh aspen sprouts (9.54) ⇒ PNONE/PMECH/PBURN .631/.249/.120 vs
+    # live .467/.286/.247 ⇒ point 1's 5th plot IPREP 1 instead of 2 ⇒ its ADV/SUBS draw, height and WK4.
+    es_gradd_ba = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                   s.variant isa CentralIdaho) ? _estb_dense_ba(s) : 0f0
     # SO/WS/CA/NC (strp esgent): REGENT(LESTB) reads that same gradd.f:192 DENSE for RELDEN/BA/AVH too (post-growth,
     # before ESUCKR's sprouts and the new regen — ESGENT runs inside ESTAB, before gradd.f:244's post-regen DENSE).
     _strp_esg = s.variant isa SouthCentralOregon || s.variant isa WestSierra || s.variant isa CentralCalifornia ||
@@ -1906,7 +1919,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
               wc_ptba = es_wc_ptba, wc_pccf = es_wc_pccf, wc_avh = es_wc_avh, wc_relden = es_wc_relden, wc_ba = es_wc_ba,
               em_relden = es_em_relden_pre, em_ba = es_em_ba_pre, em_pccf = es_em_pccf_pre, pccf = es_pccf_pre,
               st_relden = es_st_relden_pre, st_ba = es_st_ba_pre, st_avh = es_st_avh_pre,
-              bm_relden = es_bm_relden_pre, bm_avh = es_bm_avh_pre, ie_relden = es_ie_relden_pre, ie_ba = es_ie_ba_pre)
+              bm_relden = es_bm_relden_pre, bm_avh = es_bm_avh_pre, ie_relden = es_ie_relden_pre, ie_ba = es_ie_ba_pre,
+              gradd_ba = es_gradd_ba)
     # esnutr.f:391 (strp :311): a user tally due this cycle (NTODO>0) with ITRN > MAXTRE*.7 compresses the list to NCLAS
     # before CALL ESTAB. AK runs its own ESNUTR (ak_esnutr!, ak/esnutr.f:402) after establish!.
     s.variant isa SoutheastAlaska || esnutr_escprs!(s)

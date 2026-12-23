@@ -2090,7 +2090,7 @@ end
 
 function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Bool, kdt::Integer, inv_year::Integer,
                              icyc::Integer, year::Integer, next_year::Integer, ihab_code::Integer, baaa::Float32,
-                             es_slope::Float32, es_aspect::Float32)
+                             es_slope::Float32, es_aspect::Float32, gradd_ba::Float32)
     prep_sumup = nothing
     p = s.plot
     # LOAD (ESHAP): estab.f:167-170 clears it once the call is >20 yr past the inventory, :246 on an ingrowth call;
@@ -2128,7 +2128,7 @@ function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Boo
             # MYTYPE 1, ESTAB ISER 5; DENSE BA 103.98 vs point-1 BAAA 420.8): live PNONE/PMECH/PBURN 0.5041/0.4955/0.0003,
             # jl 0.6363/0.3636/0.0001 ⇒ 25 vs 18 MECH plots ⇒ the IPREP-2 species mix / ESSUBH heights on 7 plots ⇒
             # 2020 TPA 340 vs 339 after every THIN on that stand.
-            pn0, pm0, pb0 = ie_esprep(_estb_mytype(s), p.aspect, p.slope, _estb_dense_ba(s), p.elevation)
+            pn0, pm0, pb0 = ie_esprep(_estb_mytype(s), p.aspect, p.slope, gradd_ba, p.elevation)
             prep_sumup = ie_esetpr_normalize(pn0, pm0, pb0, 0, 0)
         end
     end
@@ -2216,6 +2216,14 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
         s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) :
         Int(s.plot.habitat_code)
+    # estab.f:212-218 matches KODFOR — the code FORKOD LEFT, `KODFOR=JFOR(IFOR)` (kt/forkod.f:170, ie :161, em, ci :98) —
+    # against IFORCD for the forest index IFO (ESPADV/ESPSUB/ESPXCS/ESTOCK forest terms; unlisted ⇒ IFO 4, STOADJ 0).
+    # IE/EM write that mapped code back to user_forest_code, KT keeps the raw location code there (its KOTFOR/IFOR
+    # are re-derived from it), so read stand_kodfor. MEASURED FVSkt_up DEBUG ESTAB, STDINFO 11406001 (→ JFOR(8)=114):
+    # IFO=14 — jl's raw 11406001 missed IFORCD ⇒ IFO 4 ⇒ PADV RC .062 vs .174, PSUB GF .502 vs .250, LP .028 vs .105.
+    kodfor_es = stand_kodfor(s)
+    # /PLOT/ BA of the gradd.f:192 DENSE (ESPREP, estab.f:370): snapshotted by grow_cycle! before ESUCKR's sprouts
+    _gradd_ba = esg === nothing ? _estb_dense_ba(s) : Float32(esg.gradd_ba)
     per = round(Int, fint)
     year = Int(current_cycle_year(s))
     next_year = year + per
@@ -2338,7 +2346,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # 550→ihab 9, MAXTPP 21 ⇒ body 127) advanced the stream WRONG and desynced every tally after the first
     # (jl 2nd seed 61677 vs live 61997). Deriving body_es from THIS stand's ihab makes the seed chain bit-exact
     # vs live (43303→61997→49053 on the under-stocked fixture).
-    _idx_es = ie_estab_indices(ihab_code, Int(p.user_forest_code))
+    _idx_es = ie_estab_indices(ihab_code, kodfor_es)
     body_es = 16 + 3 * nsp + 2 * _IE_MAXTPP[_idx_es.ihab]
     if _ntally == 1 || _ntally == 99
         # estab.f:290-295 CALL ESRANN(DRAW) draws seed0 from the SHARED establishment stream ESS0 (ESRNCM),
@@ -2389,7 +2397,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         _sl0 = isempty(pslo_es) ? Float32(p.slope_raw) * 0.01f0 : Float32(pslo_es[1])
         _as0 = isempty(pasp_es) ? Float32(p.aspect_deg) * 0.0174533f0 : Float32(pasp_es[1])
         _ps = _autoes_prep_sumup!(s, est, _ntally, _ntally == 99, kdt, inv_year, icyc, year, next_year, ihab_code,
-                                  _baaa0, _sl0, _as0)
+                                  _baaa0, _sl0, _as0, _gradd_ba)
         if _ntally == 99
             # estab.f:241-258 (the one estb file IE/EM/KT/CI share): the ingrowth catch-all sets PNONE=1 ⇒ every plot
             # IPREP 1 — for every estb variant, not CI only (inert on the measured IE/KT/EM NOAUTOES cases).
@@ -2403,7 +2411,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                 est.es_ipprep = Int32.(ie_esetpr_sample(_ps, _wk6, nptids, idup))
             end
         end
-        let _idx = ie_estab_indices(ihab_code, Int(p.user_forest_code)), _opba = zeros(Float32, nptids)
+        let _idx = ie_estab_indices(ihab_code, kodfor_es), _opba = zeros(Float32, nptids)
             _pi = p.pi; _gs = p.gross_space
             _ord, _dbhv, _tpav, _plv, _ = estab_dense_view(s)                    # pre-ESCPRS when esnutr.f:391 compressed
             @inbounds for i in _ord
@@ -2514,7 +2522,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # NSTORE from PLPROB 29.6 (plot 1: TREES 2, NEW 0); jl's compute-once guard skipped it ⇒ NSTORE=PNN=0 ⇒ every
         # cycle-2 regen record at full PROB (TPA 5.047 vs 0.419).
         begin
-            idx0 = ie_estab_indices(ihab_code, Int(p.user_forest_code))
+            idx0 = ie_estab_indices(ihab_code, kodfor_es)
             # ESB reads the small-tree (D<REGNBK) TPACRE from the live tree list at the tally (estab.f:301-322 —
             # the current small-tree stocking, NOT frozen at inventory: only ESB1's BAAOLD is the frozen inventory value).
             tpacre = 0f0
@@ -2693,7 +2701,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # date → normalized SUMUP for ie_autoes_tally's per-plot IPPREP sampler. No keyword ⇒ prep_sumup=nothing ⇒
     # every plot IPREP=1 (byte-identical to the pre-wire behaviour).
     prep_sumup = _autoes_prep_sumup!(s, est, _ntally, is_ingro, kdt, inv_year, icyc, year, next_year, ihab_code,
-                                     baaa, es_slope, es_aspect)
+                                     baaa, es_slope, es_aspect, _gradd_ba)
     # ★#143 follow-on: the END-OF-CYCLE stocking PN (estab.f:572 ESTOCK(BAA=BAAA(NNID))) uses the POST-growth
     # per-point BA. jl's s.density was last refreshed PRE-growth (simulate.jl:548, before diameter/height growth),
     # so point_ba lagged one cycle — MEASURED jl 62.51 vs live end-cycle BAAA 77.51 at ic=1 ⇒ PN too low ⇒ PROB1
@@ -2775,7 +2783,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         end
     end
     # estab.f:473-493: the per-point ESSUBH inputs the DO 322 planted heights read (see Establishment.es_pt_hin).
-    let _idx = ie_estab_indices(ihab_code, Int(p.user_forest_code)), _bp = clamp(baaa_pn, 1f0, 400f0)
+    let _idx = ie_estab_indices(ihab_code, kodfor_es), _bp = clamp(baaa_pn, 1f0, 400f0)
         est.es_pt_hin = map(1:nptids) do k
             baa_k = (k <= length(overstory_pba)) ? clamp(Float32(overstory_pba[k]), 1f0, 400f0) : _bp
             sl_k = (k <= length(pslo_es)) ? Float32(pslo_es[k]) : es_slope
@@ -2788,7 +2796,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # FVS_Regen_Ingrow (estab.f label 258, INGRO=1): TOTTPA/TTOTTP from the tally's DO 215. With PLANT/NATURAL trees in
     # the same ESTAB call (MODE 1) estab.f:1376 also adds them per plot BEFORE DO 215 — not captured here, so no rows.
     _ingrow_tot = (is_ingro && s.control.dbs_regrepts && isempty(_plant_acts)) ? zeros(Float32, nsp + 1) : nothing
-    r = ie_autoes_run(habitat_code = ihab_code, forest_code = Int(p.user_forest_code), nsp = nsp, tottpa_out = _ingrow_tot,
+    r = ie_autoes_run(habitat_code = ihab_code, forest_code = kodfor_es, nsp = nsp, tottpa_out = _ingrow_tot,
                       seed0 = seed0, dupnpt = dupnpt, slo = es_slope, aspect = es_aspect,
                       elev = p.elevation, baa = clamp(baaa_pn, 1f0, 400f0), time = time, esb_shift = esb_shift,
                       # Per-point stocking shift ESB−ESB1(NNID) for the ingrowth per-point PROB1 (fixes the M333
