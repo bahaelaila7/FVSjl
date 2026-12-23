@@ -106,7 +106,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralStates; fint::Float32
                         dgsm = (dkk - dk) * bark * xrdgro
                         dgsm < 0f0 && (dgsm = 0f0)
                         dds = dgsm * (2f0 * bark * d + dgsm) * scale2
-                        dgsm = sqrt((d * bark)^2 + dds) - bark * d
+                        dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # cs/regent.f:366 (D*BARK)**2.0 — powf in the CS build (regent.o calls powf), not x*x
                         dgsm < 0f0 && (dgsm = 0f0)
                         dggr = dgsm * (1f0 - xwt) + xwt * dgk_l
                         dg = max(dggr, 0.1f0)

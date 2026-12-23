@@ -119,7 +119,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                         dgsm = (dkk - dk) * bark * xrdgro
                         dgsm < 0f0 && (dgsm = 0f0)
                         dds = dgsm * (2f0 * bark * d + dgsm) * scale2
-                        dgsm = sqrt((d * bark)^2 + dds) - bark * d
+                        dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # ne/regent.f:365 (D*BARK)**2.0 — powf in the NE build (regent.o calls powf), not x*x
                         dgsm < 0f0 && (dgsm = 0f0)
                     end
                     dggr = dgsm * (1f0 - xwt) + xwt * dgk_l   # blend with PER-TRIPLE large-tree DG (regent.f:373)
