@@ -35,6 +35,8 @@
 #   ne_spm      exmist.f MISGET (DMR 0 on NE) and the NE DO-220 dub DG at cycle 1 (attribute 10).
 #   sn_parms    PARMS on THINBTA/THINBBA/MORTMULT/BAIMULT (OPNEWC/OPEVAL), '&' continuation, IF-block PARMS, FVS25, FVS21.
 #   oc_org / op_org  ORG%CC / ORGAHT from ORGANON EXECUTE2 (CRNCLO CC, HTFORTY) with a thin.
+#   oc_org40 / op_org40  the same stands all Douglas-fir and unthinned: > 40 big-6 TPA, so HTFORTY takes the TRDIFF part-class
+#               cut at 40 TPA (statsorg.f:96-103) every cycle.
 # Also pinned: XREG persistence — an undefined operand leaves its register's stale value, and an EVLDX function's
 # LAST argument is not checked for definedness (algevl.f:223), so BCCFSP(GRP1) with GRP1 an undefined user variable
 # (SPGROUP read after the COMPUTE) runs on the stale 0 = all species; ALGCMP's IF check (one more relational operator
@@ -47,7 +49,7 @@ using Test, FVSjl, SQLite, SHA
 const _EMF_DIR = joinpath(@__DIR__, "..", "fixtures", "em_functions")
 const _EMF_CASES = ["sn_alg", "sn_err", "sn_args", "sn_sumstat", "sn_dist", "sn_ffe", "ie_ffe", "ie_clim", "sn_snags",
                     "ie_snags", "sn_sstage", "sn_sstage_off",
-                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org"]
+                    "sn_vars", "ie_bio", "bm_econ", "sn_spm", "sn_spm2", "ie_spm", "ie_spm2", "ne_spm", "sn_parms", "oc_org", "op_org", "oc_org40", "op_org40"]
 const _EMF_TABLES = ["FVS_Compute" => "Year", "FVS_Summary" => "Year", "FVS_Error" => "rowid"]
 _emf_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _emf_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
