@@ -567,7 +567,7 @@ end
 # variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!); the 491 is added only when EXPOSR > 0 so the (usual)
 # EXPOSR = 0 fire stays byte-identical.
 _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana ||
-                                                    s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: fire/base/fmcons.f too
+                                                    s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: links fire/ie/fmcons.f (FVSci_sourceList.txt)
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
     push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
