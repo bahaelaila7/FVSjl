@@ -13,8 +13,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 def kw(n, *f):
     return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
 STANDS = {'ie': '11855985010690', 'ut': '2390216010690', 'ak': '10706662010497', 'sn': '156207237010854',
-          'ls': '103337570010661'}
-SP = {'ie': ('DF', 'LP'), 'ut': ('DF', 'AF'), 'ak': ('WS', 'WH'), 'sn': ('LP', 'SU'), 'ls': ('JP', 'RM')}
+          'ls': '103337570010661', 'em': '196378260020004'}
+SP = {'ie': ('DF', 'LP'), 'ut': ('DF', 'AF'), 'ak': ('WS', 'WH'), 'sn': ('LP', 'SU'), 'ls': ('JP', 'RM'), 'em': ('DF', 'LP')}
 def plants(v):
     a, b = SP[v]
     return kw('PLANT', 2, a, 300) + kw('PLANT', 2, b, 300) + kw('PLANT', 4, a, 300) + kw('PLANT', 4, b, 300)
@@ -37,6 +37,14 @@ CASES.update({
     # DESIGN counts a nonstockable point no record marks: esplt2.f:80-100 keeps all 4 tree-data points as establishment
     # points (NPTIDS 4, not IPTINV-NONSTK = 3) — the DUPNPT/IDUP replication and so every planted record
     'ut_pts': ('ut', '', kw('DESIGN', '', '', '', 4.0, 1.0)),
+    # dated MANAGED = OPNEW activity 82 with field 2 as is (blank => 0, initre.f:10000-10020), applied by MULTS(7) at the
+    # top of each growth cycle's DGDRIV (sn/dgdriv.f, em/dgdriv.f): MANAGD drives the SN/EM DGF planted/managed term
+    'sn_managed': ('sn', '', kw('MANAGED', 3, 1.0) + kw('MANAGED', 5)),
+    # ESRANSD (esin.f option 17 -> ESRNSD): reseeds the establishment stream that the NTALLY==1 ESDRAW is drawn from; an
+    # even seed is forced odd (esrann.f ENTRY ESRNSD)
+    'ie_esransd': ('ie', kw('ESRANSD', 12345.0)),
+    'sn_esransd': ('sn', kw('ESRANSD', 12352.0)),   # forced to 12353: ESDRAW 9669 (12352 itself draws 9667)
+    'em_managed': ('em', '', kw('MANAGED') + kw('MANAGED', 3, 0.0) + kw('MANAGED', 4, 1.0)),
 })
 
 def key_text(v, cards, pre=''):

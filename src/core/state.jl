@@ -656,6 +656,7 @@ mutable struct Control
     # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
     lorgprep::Bool
     fvb::FiaVbc                     # FIAVBC NSVB state (nsvb.jl / fiavbc.jl)
+    dbs_in_file::String             # DBSCOM DSNIN: the input database (persists across DATABASE blocks; SQLIN / act 101)
 end
 
 function Control()
@@ -767,6 +768,7 @@ function Control()
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
         FiaVbc(),                                                # fvb (FIAVBC)
+        "",                                                      # dbs_in_file (DSNIN)
     )
 end
 

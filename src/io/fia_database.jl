@@ -814,9 +814,13 @@ function load_fia_stand!(s::StandState, dbpath::AbstractString,
     # database — it must never create/modify/journal the source file.
     db = SQLite.DB(startswith(dbpath, "file:") ? dbpath : "file:$(dbpath)?mode=ro&immutable=1")
     try
-        srows = _fia_rows(db, standsql, sid)
-        isempty(srows) && error("FIA database: no FVS_STANDINIT row for stand '$sid'")
-        apply_fia_stand!(s, srows[1])
+        # dbsin.f options 11 / 12 run StandSQL (DBSSTANDIN) and TreeSQL (INTREE via DBSTREESIN) each on its own: a TreeSQL
+        # with no StandSQL reads the trees under the keyword/default stand attributes (MEASURED FVSsn_up).
+        if !isempty(standsql)
+            srows = _fia_rows(db, standsql, sid)
+            isempty(srows) && error("FIA database: no FVS_STANDINIT row for stand '$sid'")
+            apply_fia_stand!(s, srows[1])
+        end
         isempty(treesql) || apply_fia_trees!(s, _fia_rows(db, treesql, sid))
     finally
         SQLite.close(db)

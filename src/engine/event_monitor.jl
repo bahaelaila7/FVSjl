@@ -22,7 +22,8 @@ struct EvUn  <: EvNode; op::Symbol; a::EvNode; end
 struct EvBin <: EvNode; op::Symbol; a::EvNode; b::EvNode; end
 struct EvFun <: EvNode; name::Symbol; a::EvNode; b::EvNode; end   # one-argument intrinsic (b unused)
 struct EvTime <: EvNode; args::Vector{EvNode}; end                # TIME(v0,y1,v1,…) variadic year-step fn
-struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end   # functions of several arguments (algevl.f 300-410, evldx.f)
+struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end
+struct EvSql <: EvNode; act::Int32; sql::String; end                # a scheduled SQLIN (101) / SQLOUT (102) — dbsevm.f, run by EVTSTV   # functions of several arguments (algevl.f 300-410, evldx.f)
 
 """
 PPE MXHRVP landscape/policy variables an ALGEVL harvest expression (TARGET/PRIORITY/
@@ -315,7 +316,8 @@ function snapshot_compute!(s::StandState, year::Integer, cycle::Integer)
     isempty(defs) && return Tuple{String,Float32}[]
     fvscyc = Int32(Int(cycle) + 1)
     snap = Tuple{String,Float32}[]
-    for (k, (_, nm, _)) in enumerate(defs)
+    for (k, (_, nm, ast)) in enumerate(defs)
+        ast isa EvSql && continue                         # SQLIN/SQLOUT activities are not COMPUTEs (dbscmpu.f IACT 33)
         d = get(s.control.compute_done, k, nothing)
         (d !== nothing && d[1] == fvscyc) && push!(snap, (nm, d[2]))
     end
@@ -2405,6 +2407,10 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         d = get(done, k, nothing)
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
+        if ast isa EvSql                                # evtstv.f:640-641 → dbsevm.f: run it, OPDONE when IRC 0
+            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32))
+            continue
+        end
         v, irc = eval_event_rc(ast, ctx; compute = true)
         s.control.compute_vars[nm] = v
         if irc == 0

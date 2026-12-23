@@ -1155,6 +1155,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # ECSTATUS(…,0) (grincr.f:273, cycle start before CUTS). Inert unless an ECON block is active.
     econ_cycle_start!(s)
     root_disease_mn2!(s, fint)           # WRD grincr.f RDMN2 seam (cycle start) — inert unless an RDIN block is active
+    mults_managed!(s)                    # dgdriv.f MULTS(7,…): a dated MANAGED (activity 82) sets MANAGD before DGF
     # Climate-FVS: realize the cycle-scheduled GrowMult/MortMult weights for this cycle (FVS ICYC = jl cycle+1)
     # BEFORE growth/mortality read growmult/mortmult. Inert unless a CLIMATE block parsed GrowMult/MortMult events.
     (s.climate !== nothing && s.climate.active) && apply_climate_schedule!(s, Int(s.control.cycle) + 1)
@@ -2141,6 +2142,11 @@ function run_keyfile(keypath::AbstractString;
             # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
             # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
             s.calib.organon_com = [copy(v) for v in prev_stand[].calib.organon_com]
+            # ESCOMN XSTORE(NCOUNT) (estb/estab.f:676-677, ak/estab.f:1121-1122): no esinit resets it, so a continuation tally
+            # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
+            append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
+            pak = prev_stand[].estab.ak_state
+            pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
         end
         prev_stand[] = s
         notre!(s)

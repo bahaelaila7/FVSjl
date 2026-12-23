@@ -319,20 +319,35 @@ function dunn!(::Ontario, p, ss::Float32)
 end
 
 """
+    mults_managed!(s)
+
+base/mults.f KIND 7 (called at the top of every growth cycle's DGDRIV, e.g. ak/dgdriv.f:130-133, not during calibration):
+OPFIND(1,82) the dated MANAGED activities of this cycle in IOPSRT order, OPDONE each, MANAGD = INT(PRM(1)) of the last.
+"""
+function mults_managed!(s::StandState)
+    for i in _esnutr_opfind(s, Int32(82), Int(s.control.cycle) + 1)
+        s.plot.managed = unsafe_trunc(Int32, s.control.schedule[i].params[1])
+    end
+    return s
+end
+
+"""
     kw_managed!(s, rec)
 
 MANAGED (initre.f:10000): set the managed-stand flag (`MANAGD`), which turns on the DGF
 planted/managed diameter-growth term — `kplant = MANAGD>0 ? 1 : 0`, added as
 `dg_planted[sp]·kplant` to ln(DDS) (dgf.f:179/328). With no date (or date ≤ 0): immediate
 — an explicit field-2 value of 0 sets unmanaged, anything else (incl. a bare `MANAGED`
-card) sets managed. A *dated* MANAGED (field 1 > 0) is scheduled by FVS for that cycle
-(OPNEW act 82); that deferred path is not yet ported (rare — MANAGED is normally a
-stand-level setup flag).
+card) sets managed. A *dated* MANAGED (field 1 > 0) is OPNEW(…,IDT,82,1,ARRAY(2)) with field 2 taken as is (blank ⇒ 0,
+no default to 1, initre.f:10000-10020); `mults_managed!` applies it.
 """
 function kw_managed!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
     idt = p[1] ? nint(v[1]) : Int32(0)
-    idt > 0 && return                                  # dated MANAGED (OPNEW act 82) — deferred
+    if idt > 0
+        push!(s.control.schedule, ScheduledActivity(idt, Int32(82), (p[2] ? Float32(v[2]) : 0f0, 0f0, 0f0, 0f0, 0f0, 0f0), 0f0))
+        return
+    end
     s.plot.managed = (p[2] && v[2] == 0f0) ? Int32(0) : Int32(1)
     return
 end
@@ -953,10 +968,25 @@ present non-zero field 1 installs that seed (forced odd); a present field-1 of 0
 GETSED — a clock-based seed, intentionally NOT reproduced (non-deterministic); a blank
 field restarts the stream from its saved seed `ss`. Set at keyword time, before any draw.
 """
+# base/getsed.f: a clock seed from the local time's minutes I1, seconds I2 and their last digit I3, with the SAVEd I4
+# (DATA 100) advancing by I3 every call (reset to 100+I3 past 300); IFIX of the single-precision expression, forced odd.
+const _GETSED_I4 = Ref{Int32}(Int32(100))
+function getsed()::Float32
+    tim = Libc.strftime("%H:%M:%S", time())                          # GRDTIM TIM (HH:MM:SS)
+    i1 = parse(Int32, tim[4:5]); i2 = parse(Int32, tim[7:8]); i3 = parse(Int32, tim[8:8])
+    i4 = _GETSED_I4[] + i3
+    i4 > Int32(300) && (i4 = Int32(100) + i3)
+    _GETSED_I4[] = i4
+    i3 = mod(i3, Int32(2)) + Int32(1)
+    sed = Float32(unsafe_trunc(Int32, (Float32(i2) * 10000f0 + Float32(i1) * 100f0 + Float32(i2)) / (Float32(i1) + 1f0) *
+                                      Float32(i2 + i4) / Float32(10^i3)))
+    (sed % 2f0 == 0f0) && (sed += 1f0)
+    return sed
+end
+
 function kw_rannseed!(s::StandState, rec::KeywordRecord)
     if rec.present[1]
-        rec.values[1] == 0f0 && return                 # GETSED clock seed — non-deterministic
-        ranseed!(s.rng, true, Float32(rec.values[1]))
+        ranseed!(s.rng, true, rec.values[1] == 0f0 ? getsed() : Float32(rec.values[1]))   # initre.f: 0 ⇒ GETSED
     else
         ranseed!(s.rng, false, 0f0)                     # restart from the saved seed
     end
@@ -3088,6 +3118,17 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 mr = nint(r.values[1])
                 s.estab.minrep = mr < Int32(20) ? Int32(20) : mr
             end
+        elseif k == "ESRANSD"
+            # esin.f option 17 (:516-522): a field-1 0 ⇒ GETSED; ESRNSD(LNOTBK(1),ARRAY(1)) (esrann.f ENTRY ESRNSD): blank ⇒
+            # ESS0 = ESSS (the saved 55329), else ESS0 = the seed forced odd. Re-seeds the establishment stream from which the
+            # NTALLY==1 ESDRAW is drawn (strp/estab.f:174-178, estb/estab.f).
+            if r.present[1]
+                sd = r.values[1] == 0f0 ? getsed() : Float32(r.values[1])
+                (sd % 2f0 == 0f0) && (sd += 1f0)
+                s.rng.es0 = Float64(sd)
+            else
+                s.rng.es0 = Float64(s.rng.ess)
+            end
         elseif k == "PASSALL"
             # esin.f opt 18 → IBLK=1, CONFID=max(ARRAY(1),1) → PASMAX (esin.f:551-558; estab.f:171 PASMAX=CONFID).
             # PASMAX is the MAXIMUM number of EXCESS regeneration trees passed per plot per species: it caps the
@@ -3145,21 +3186,27 @@ DATABASE (dbsin.f): the DBS output block. Read to END; `DSNOUT` sets the output 
 FVS_Summary table (ISUMARY=1). Other DBS sub-keywords (SQLOUT/COMPUTDB/TREELIDB/…) are
 recognized and skipped — only the Summary table is emitted so far (see `write_dbs_summary!`).
 """
-# Read a DBS SQL block (StandSQL/TreeSQL … EndSQL): the SQL text spans the raw lines
-# following the sub-keyword up to a line reading `EndSQL` (dbsin.f). Joined with spaces.
+# Read a DBS SQL block (StandSQL/TreeSQL/SQLIN/SQLOUT … EndSQL) — dbsin.f DBSIN_GETCMD (:910-958): each record is read as
+# CHARACTER*140 (longer lines are cut), a record CONTAINING "ENDSQL" (any case, anywhere) ends it; every other record is
+# left-adjusted and appended after one blank (an empty record adds just the blank); at the end the command is cut at its
+# first ';' and one ';' appended. A command reaching MXLEN = 5000 (CHARACTER*5000 SQLSTR/STNDSQL) is "SQL COMMAND TOO LONG"
+# (RCDSET 2,.TRUE.: exit code only) ⇒ `nothing` (KODE 1).
 function _read_dbs_sql!(kr::KeywordReader)
-    buf = IOBuffer(); first = true
+    cmd = ""; i1 = 1
     while !eof(kr.io)
-        line = read_raw_line!(kr)
-        uppercase(strip(line)) == "ENDSQL" && break
-        isempty(strip(line)) && continue
-        first || print(buf, ' '); print(buf, strip(line)); first = false
+        line = first(read_raw_line!(kr), 140)
+        occursin("ENDSQL", uppercase(line)) && break
+        l = strip(line)
+        i1 + length(l) >= 5000 && return nothing          # KODE 1: the caller skips; the rest is read as keywords
+        cmd = rpad(cmd, i1 - 1) * l
+        i1 += length(l) + 1
     end
-    return String(take!(buf))
+    k = findfirst(';', rstrip(cmd))
+    return (k === nothing ? rstrip(cmd) : cmd[1:prevind(cmd, k)]) * ";"
 end
 
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
-    dbs_in = ""; standsql = ""; treesql = ""          # DATABASE input block (DSNIN/StandSQL/TreeSQL)
+    dbs_in = s.control.dbs_in_file; standsql = ""; treesql = ""   # DSNIN persists (DBSCOM); StandSQL/TreeSQL per block
     out_req = false                                    # an output table was requested in this block
     while true
         r = read_keyword!(kr)
@@ -3189,15 +3236,46 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
+            s.control.dbs_in_file = dbs_in
+        elseif k == "STANDIN"
+            # dbsin.f option 7 (:252-283): DBSIN_GETCMD reads blank-separated column names (DBSPRS, CHARACTER*20 each) and
+            # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. GETCMD
+            # always appends ';' to the list, so the last column carries it and the prepared statement ends before FROM —
+            # MEASURED FVSsn_up "SELECT ELEVFT,ASPECT; FROM …" ⇒ "no such column", SQL COMMAND FAILED, which returns
+            # before DBSCASE (vdbsqlite/dbsstandin.f:199-216): no effect. A prepare that does succeed feeds DBSSTANDIN.
+            cols = _read_dbs_sql!(kr)
+            if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
+                q = "SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
+                    rstrip(s.plot.stand_id) * "' AND Inv_Year = " * string(Int(s.control.cycle_year[1]))
+                ok = try
+                    db = SQLite.DB(dbs_in); try SQLite.Stmt(db, q); true finally close(db) end
+                catch
+                    false
+                end
+                ok && (standsql = q)
+            end
+        elseif k == "SQLOUT" || k == "SQLIN"
+            # dbsin.f options 3 / 16 (:178-201, :422-441): DBSIN_GETCMD reads the SQL to EndSQL; field 1 blank ⇒ DBSEXECSQL now
+            # (LSCHED false) on the output / input database, else OPNEW(IDT, 102 / 101) + OPCACT — EVTSTV runs it (dbsevm.f).
+            sql = _read_dbs_sql!(kr)
+            if sql !== nothing && sql != ";"                       # an empty command prepares no statement (nothing runs)
+                act = k == "SQLOUT" ? Int32(102) : Int32(101)
+                if r.present[1]
+                    idt = unsafe_trunc(Int32, Float32(r.values[1]))
+                    push!(s.control.compute_defs, (idt, "", EvSql(act, sql)))
+                else
+                    dbsexecsql!(s, act, sql, false)
+                end
+            end
         elseif k == "STANDSQL"
-            standsql = _read_dbs_sql!(kr)
+            standsql = something(_read_dbs_sql!(kr), "")
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
             # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
             _metric_variant(s.variant) || dbs_force_case!(s)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
         elseif k == "TREESQL"
-            treesql = _read_dbs_sql!(kr)
+            treesql = something(_read_dbs_sql!(kr), "")
         elseif k == "SUMMARY"
             s.control.dbs_summary = true
         elseif k == "CUTLIDB"
@@ -3279,10 +3357,10 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     (out_req && isempty(s.control.dbs_out_file)) && (s.control.dbs_out_file = "FVSOut.db")
     # DATABASE INPUT: pull the stand + tree list from the FIA "FVS-ready" SQLite DB, the
     # STDINFO/SITECODE/DESIGN/TREEDATA-card equivalent (dbsstandin.f/dbstreesin.f).
-    (!isempty(dbs_in) && !isempty(standsql)) && load_fia_stand!(s, dbs_in, standsql, treesql)
+    (!isempty(dbs_in) && (!isempty(standsql) || !isempty(treesql))) && load_fia_stand!(s, dbs_in, standsql, treesql)
     # dbsin.f:356-362: an executed TreeSQL sets MORDAT=.TRUE., so INITRE's "ensure INTREE was called" fallback
     # (initre.f:271) never reads the <stem>.tre file on top of the database trees. Tell the caller.
-    return !isempty(dbs_in) && !isempty(standsql) && !isempty(treesql)
+    return !isempty(dbs_in) && !isempty(treesql)
 end
 
 """
