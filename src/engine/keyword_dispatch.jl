@@ -3806,8 +3806,10 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         eq === nothing && continue
         name = uppercase(strip(t[1:eq-1])); expr = strip(t[eq+1:end])
         (isempty(name) || isempty(expr)) && continue
-        push!(s.control.compute_defs, (date, String(name), parse_event_condition(String(expr))))
+        ast = parse_event_condition(String(expr))
+        push!(s.control.compute_defs, (date, String(name), ast))
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # CTSTV5 (registration order)
+        _ev_register_unknown!(s, ast)                                                           # unknown RHS names (EVUSRV)
     end
     return
 end

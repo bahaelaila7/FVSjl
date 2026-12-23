@@ -76,76 +76,131 @@ struct EvAbort <: Exception
 end
 
 """
-    eval_event_rc(n, ctx) -> (value, irc)
+    eval_event_rc(n, ctx; compute=false) -> (value, irc)
 
-ALGEVL: the expression's value and return code — 0 defined, 1 undefined (value NaN32), ≥ 2 error (value NaN32).
+ALGEVL (algevl.f) on the expression's postfix code: a REAL register stack XREG with its per-entry "undefined" flags and a
+LOGICAL stack LREG. Return code 0 defined, 1 undefined (value NaN32: an undefined result, or a comparison reading an
+undefined operand — which exits at once), 2 undecipherable / EVLDX argument error, 3 values left over, 4 stack
+under/overflow (e.g. arithmetic on a comparison's result). The value is LREG(1) as 1/0 when the expression ends logical,
+else XREG(1); `compute=true` returns XREG(1) regardless — what EVTSTV stores for a COMPUTE (for a logical expression
+that is the last value that sat at the bottom of the register stack).
 """
-function eval_event_rc(n::EvNode, ctx::EventCtx)::Tuple{Float32,Int}
-    v = try
-        _ev(n, ctx)
+function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false)::Tuple{Float32,Int}
+    m = _EvMach()
+    try
+        _ev_push!(m, n, ctx)
     catch e
         e isa EvAbort || rethrow()
         return (NaN32, e.irc)
     end
-    return (v, isnan(v) ? 1 : 0)
+    irc = m.il + m.ix == 1 ? 0 : 3                           # algevl.f 1020: one value left
+    m.xu1 && return (NaN32, 1)                               # LREG(MXL): XREG(1) undefined ⇒ 2010
+    irc == 0 || return (NaN32, irc)
+    (compute || m.il == 0) && return (m.x1, 0)
+    return (m.l[1] ? 1f0 : 0f0, 0)
 end
 
 "The expression's value; NaN32 when it is undefined or in error (see `eval_event_rc`)."
 eval_event(n::EvNode, ctx::EventCtx)::Float32 = eval_event_rc(n, ctx)[1]
 
-function _ev(n::EvNode, ctx::EventCtx)::Float32
+# ALGEVL's registers. `x1`/`xu1` shadow XREG(1)/LREG(MXL), which keep the last value written to the stack bottom.
+mutable struct _EvMach
+    x::Vector{Float32}
+    xu::Vector{Bool}
+    l::Vector{Bool}
+    ix::Int
+    il::Int
+    x1::Float32
+    xu1::Bool
+end
+_EvMach() = _EvMach(Float32[], Bool[], Bool[], 0, 0, 0f0, false)
+
+function _ev_setx!(m::_EvMach, k::Int, v::Float32, u::Bool)
+    while length(m.x) < k; push!(m.x, 0f0); push!(m.xu, false); end
+    m.x[k] = v; m.xu[k] = u
+    k == 1 && (m.x1 = v; m.xu1 = u)
+    return
+end
+# push a value (NaN32 = undefined, held as 0 with its flag set, algevl.f:40-42)
+_ev_pushx!(m::_EvMach, v::Float32) = (m.ix += 1; _ev_setx!(m, m.ix, isnan(v) ? 0f0 : v, isnan(v)))
+function _ev_setl!(m::_EvMach, k::Int, b::Bool)
+    while length(m.l) < k; push!(m.l, false); end
+    m.l[k] = b
+    return
+end
+
+const _EV_CMPOPS = (:gt, :ge, :lt, :le, :eq, :ne)
+
+function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
     if n isa EvNum
-        return n.v
+        _ev_pushx!(m, n.v)
     elseif n isa EvVar
         # RANN (algkey.f opcode 900 ⇒ evldx.f:126 CALL RANN): one draw from the main stream at each evaluation.
-        (n.name == "RANN" && ctx.state !== nothing) && return rann!(ctx.state.rng)
-        return _event_var(n.name, ctx)
+        _ev_pushx!(m, (n.name == "RANN" && ctx.state !== nothing) ? rann!(ctx.state.rng) : _event_var(n.name, ctx))
     elseif n isa EvUn
-        x = _ev(n.a, ctx)
-        isnan(x) && return NaN32                             # undefined stays undefined
-        return n.op === :neg ? -x : (x == 0f0 ? 1f0 : 0f0)   # :neg | :not
-    elseif n isa EvFun                                       # one-argument intrinsics (algevl.f:70-84), REAL*4 libm
-        x = _ev(n.a, ctx)
-        isnan(x) && return NaN32
-        nm = n.name
-        nm === :SQRT   && return sqrt(x)
-        nm === :EXP    && return expf(x)
-        nm === :ALOG   && return logf(x)
-        nm === :ALOG10 && return log10f(x)
-        nm === :FRAC   && return x - trunc(x)                # X − AINT(X)
-        nm === :INT    && return trunc(x)                    # AINT
-        nm === :SIN    && return fsin(x)
-        nm === :COS    && return fcos(x)
-        nm === :TAN    && return ftan(x)
-        nm === :ARCSIN && return fasin(x)
-        nm === :ARCCOS && return facos(x)
-        nm === :ARCTAN && return fatan(x)
-        nm === :ABS    && return abs(x)
-        throw(EvAbort(2))
-    elseif n isa EvCall
-        return _ev_call(n, ctx)
-    elseif n isa EvTime
-        return _ev_time(Float32[_ev(a, ctx) for a in n.args], ctx.year)
-    else  # EvBin
-        b = n::EvBin
-        a = _ev(b.a, ctx); c = _ev(b.b, ctx)
-        op = b.op
-        if op === :gt || op === :ge || op === :lt || op === :le || op === :eq || op === :ne
-            (isnan(a) || isnan(c)) && throw(EvAbort(1))       # algevl.f:204 IF EITHER OPERAND IS NOT DEFINED, BRANCH TO EXIT
-            r = op === :gt ? a >  c : op === :ge ? a >= c :
-                op === :lt ? a <  c : op === :le ? a <= c :
-                op === :eq ? a == c : a != c
-            return r ? 1f0 : 0f0
+        _ev_push!(m, n.a, ctx)
+        if n.op === :not                                     # opcode 10: NOT on LREG(ILSTK)
+            m.il == 0 && throw(EvAbort(4))
+            m.l[m.il] = !m.l[m.il]
+        else                                                 # opcode 16: unary minus on XREG(IXSTK)
+            m.ix == 0 && throw(EvAbort(4))
+            m.xu[m.ix] || _ev_setx!(m, m.ix, -m.x[m.ix], false)
         end
-        (isnan(a) || isnan(c)) && return NaN32                # arithmetic on an undefined operand is undefined
-        op === :add && return a + c
-        op === :sub && return a - c
-        op === :mul && return a * c
-        op === :div && return c == 0f0 ? NaN32 : a / c        # algevl.f:332-333 divide by zero ⇒ undefined
-        op === :pow && return powf(a, c)                      # ** (algevl.f:339 XREG**XREG, REAL*4 powf)
-        op === :and && return (a != 0f0 && c != 0f0) ? 1f0 : 0f0
-        return (a != 0f0 || c != 0f0) ? 1f0 : 0f0             # :or
+    elseif n isa EvFun                                       # one-argument intrinsics (algevl.f:70-84), REAL*4 libm
+        _ev_push!(m, n.a, ctx)
+        m.ix == 0 && throw(EvAbort(4))
+        m.xu[m.ix] && return
+        x = m.x[m.ix]; nm = n.name
+        r = nm === :SQRT ? sqrt(x) : nm === :EXP ? expf(x) : nm === :ALOG ? logf(x) : nm === :ALOG10 ? log10f(x) :
+            nm === :FRAC ? x - trunc(x) : nm === :INT ? trunc(x) :            # X − AINT(X), AINT
+            nm === :SIN ? fsin(x) : nm === :COS ? fcos(x) : nm === :TAN ? ftan(x) :
+            nm === :ARCSIN ? fasin(x) : nm === :ARCCOS ? facos(x) : nm === :ARCTAN ? fatan(x) :
+            nm === :ABS ? abs(x) : throw(EvAbort(2))
+        _ev_setx!(m, m.ix, isnan(r) ? 0f0 : r, isnan(r))     # (a NaN result traps in the strict build; undefined here)
+    elseif n isa EvCall || n isa EvTime
+        args = n.args
+        for a in args; _ev_push!(m, a, ctx); end
+        j = length(args)
+        m.ix < j && throw(EvAbort(4))
+        k0 = m.ix - j + 1
+        x = Float32[m.xu[k] ? NaN32 : m.x[k] for k in k0:m.ix]
+        r = n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx)
+        m.ix = k0 - 1
+        _ev_pushx!(m, r)
+    else
+        b = n::EvBin; op = b.op
+        _ev_push!(m, b.a, ctx); _ev_push!(m, b.b, ctx)
+        if op in _EV_CMPOPS                                  # opcodes 2-7: pop two values, push a logical
+            m.ix -= 2
+            m.ix < 0 && throw(EvAbort(4))
+            (m.xu[m.ix+1] || m.xu[m.ix+2]) && throw(EvAbort(1))   # IF EITHER OPERAND IS NOT DEFINED, BRANCH TO EXIT
+            a = m.x[m.ix+1]; c = m.x[m.ix+2]
+            m.il += 1
+            _ev_setl!(m, m.il, op === :gt ? a > c : op === :ge ? a >= c : op === :lt ? a < c :
+                               op === :le ? a <= c : op === :eq ? a == c : a != c)
+        elseif op === :and || op === :or                     # opcodes 8-9 on the two top logicals
+            m.il <= 1 && throw(EvAbort(4))
+            m.il -= 1
+            m.l[m.il] = op === :and ? (m.l[m.il+1] && m.l[m.il]) : (m.l[m.il+1] || m.l[m.il])
+        else                                                 # opcodes 11-15
+            m.ix -= 1
+            m.ix <= 0 && throw(EvAbort(4))
+            u = m.xu[m.ix] || m.xu[m.ix+1]
+            if u
+                _ev_setx!(m, m.ix, 0f0, true)
+                return
+            end
+            a = m.x[m.ix]; c = m.x[m.ix+1]
+            if op === :div && c == 0f0                       # algevl.f:332-333 divide by zero ⇒ undefined
+                _ev_setx!(m, m.ix, a, true)
+                return
+            end
+            r = op === :add ? a + c : op === :sub ? a - c : op === :mul ? a * c : op === :div ? a / c :
+                powf(a, c)                                   # ** (XREG**XREG, REAL*4 powf)
+            _ev_setx!(m, m.ix, r, false)
+        end
     end
+    return
 end
 
 # TIME(v0,y1,v1,y2,v2,…) (algevl.f:303-320): v0 while YEAR < y1, else the vk of the last critical year yk ≤ YEAR (years
@@ -168,12 +223,10 @@ function _ev_time(x::Vector{Float32}, iyrcur::Int)::Float32
     return r
 end
 
-# Functions of more than one argument (algevl.f:300-410; EVLDX for the stand/extension functions). Every argument is
-# evaluated first (postfix order), then the function decides how undefined arguments propagate.
-function _ev_call(n::EvCall, ctx::EventCtx)::Float32
-    x = Float32[_ev(a, ctx) for a in n.args]
+# Functions of more than one argument (algevl.f:300-410; EVLDX for the stand/extension functions) on their evaluated
+# arguments (NaN32 = undefined; postfix order), deciding how undefined arguments propagate.
+function _ev_call(nm::Symbol, x::Vector{Float32}, ctx::EventCtx)::Float32
     j = length(x)
-    nm = n.name
     if nm === :MOD                                            # 301: AMOD; undefined argument or divisor 0 ⇒ undefined
         (j < 2 || isnan(x[1]) || isnan(x[2]) || x[2] == 0f0) && return NaN32
         return rem(x[1], x[2])
@@ -257,6 +310,49 @@ function _compute_due(cd::Integer, s::StandState, yr::Integer, fvscyc::Integer):
     return cs <= Int(cd) < ce
 end
 
+# Every name ALGKEY knows (algkey.f:270-420: operators, functions, the EVTSTV variable groups). A name outside it (and
+# not a species / SPGROUP / point-group constant) compiles as a user variable that stays UNDEFINED until a COMPUTE sets
+# it (evusrv.f) — FVS_Compute even gets its column.
+const _EV_KNOWN_NAMES = Set{String}([
+    "AABVBIO", "AABVCRB", "AADBH", "ABA", "ABDFT", "ABS", "ACANCOV", "ACC", "ACCF", "ACCFSP", "ACORNS", "ADBHWTBA",
+    "AFOLBIO", "AFOLCRB", "AGE", "AGECMP", "AGMD", "AHTWTBA", "ALL", "ALOG", "ALOG10", "AMAXHS", "AMCUFT", "AMERBIO",
+    "AMERCRB", "AMINHS", "AND", "ANUMSS", "ARCCOS", "ARCSIN", "ARCTAN", "ARDEN", "ARDEN2", "ASAWBIO", "ASAWCRB",
+    "ASCLASS", "ASCUFT", "ASDI", "ASDI2", "ASDIMAX", "ASPECT", "ASTRDBH", "ATCUFT", "ATOPHT", "ATPA", "AVACC",
+    "AVBBA", "AVBBDFT", "AVBMCUFT", "AVBTCUFT", "AVBTPA", "AVMORT", "BABVBIO", "BABVCRB", "BADBH", "BBA", "BBDFT",
+    "BCANCOV", "BCCF", "BCCFSP", "BDBHWTBA", "BFOLBIO", "BFOLCRB", "BGMD", "BHTWTBA", "BMAXHS", "BMCUFT", "BMERBIO",
+    "BMERCRB", "BMINHS", "BNUMSS", "BOUND", "BRDEN", "BRDEN2", "BSAWBIO", "BSAWCRB", "BSCLASS", "BSCUFT", "BSDI",
+    "BSDI2", "BSDIMAX", "BSTRDBH", "BTCUFT", "BTOPHT", "BTPA", "BW%STND", "CARBSTAT", "CENDYEAR", "CLSPVIAB", "COS",
+    "COUNTY", "CRBASEHT", "CRBULKDN", "CROWNIDX", "CUT", "CYCLE", "DBA", "DBA%", "DBHDIST", "DCCF", "DCCF%",
+    "DECADE", "DISCCOST", "DISCRATE", "DISCREVN", "DTPA", "DTPA%", "DWDVAL", "ECBDFT", "ECCUFT", "ELEV", "EQ",
+    "EVPHASE", "EXP", "FIRE", "FIREYEAR", "FISHERIN", "FORSTVAL", "FORTYP", "FRAC", "FUELLOAD", "FUELMODS", "GE",
+    "GT", "HABTYPE", "HARVCOST", "HARVREVN", "HERBSHRB", "HTDIST", "INDEX", "INT", "INVYEAR", "IRR", "LAT", "LE",
+    "LININT", "LOCCODE", "LONG", "LT", "MAI", "MAX", "MAXINDEX", "MIN", "MININDEX", "MINSOIL", "MOD", "MORT",
+    "MPBPROB", "MPBTPAK", "MSPERIOD", "NE", "NO", "NORMAL", "NOT", "NUMTREES", "OLDTARG", "OR", "ORG%CC", "ORGAHT",
+    "PAI", "PARMS", "PCTCOST", "PNV", "POINTID", "POTFLEN", "POTFMORT", "POTFTYPE", "POTREINT", "POTSRATE",
+    "PROPSTK", "RABVBIO", "RABVCRB", "RANN", "RBDFT", "RFOLBIO", "RFOLCRB", "RMCUFT", "RMERBIO", "RMERCRB",
+    "RPRODVAL", "RSAWBIO", "RSAWCRB", "RSCUFT", "RTCUFT", "RTPA", "SALVVOL", "SAMPWT", "SEV", "SILVAHFT", "SIN",
+    "SITE", "SIZCLS", "SLOPE", "SMR", "SNAGS", "SPMCDBH", "SQRT", "STATE", "STKCLS", "STRSTAT", "SUMSTAT", "TAN",
+    "TIME", "TM%DF", "TM%GF", "TM%STND", "TORCHIDX", "TOTALWT", "TREEBIO", "UNDISCST", "UNDISRVN", "YEAR", "YES"])
+
+# EVUSRV's registration of the user variables a COMPUTE expression reads but nobody defined yet (in expression order),
+# after the assigned name: FVS_Compute carries a column for each.
+function _ev_register_unknown!(s, n::EvNode)
+    if n isa EvVar
+        nm = n.name
+        (nm in _EV_KNOWN_NAMES || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
+            push!(s.control.compute_names, nm)
+    elseif n isa EvCall || n isa EvTime
+        for a in n.args; _ev_register_unknown!(s, a); end
+    elseif n isa EvBin
+        _ev_register_unknown!(s, n.a); _ev_register_unknown!(s, n.b)
+    elseif n isa EvUn
+        _ev_register_unknown!(s, n.a)
+    elseif n isa EvFun
+        _ev_register_unknown!(s, n.a)
+    end
+    return
+end
+
 "Resolve an event-monitor variable to its current value. Extend as scenarios need."
 function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     if ctx.state !== nothing                       # COMPUTE user variables (checked first)
@@ -305,7 +401,8 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     name == "OLDTARG"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.oldtarg)   :
     name == "SELECTED" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.selected)  :
     (ac = _ev_alpha_const(name, ctx.state)) !== nothing ? ac :
-    error("event-monitor variable not yet ported: $name")
+    name in _EV_KNOWN_NAMES ? error("event-monitor variable not yet ported: $name") :
+    NaN32                                      # a name FVS does not know is a never-computed user variable (EVUSRV)
 end
 
 # ============================================================================================================
@@ -541,6 +638,7 @@ function _ev_evldx(nm::Symbol, ctx::EventCtx, x::Vector{Float32})::Float32
     nm === :DBHDIST  && return _ev_dbhdist(s, x)
     nm === :STRSTAT  && return _ev_strstat(s, x)
     nm in _EV_FFE_FUNS && return _ev_ffe(nm, s, x)
+    nm === :CLSPVIAB && return _ev_clspviab(s, ctx, x)
     error("event-monitor function not yet ported: $nm")
 end
 
@@ -1063,6 +1161,22 @@ function ev_fmmain!(s::StandState, year::Integer, row)
     return
 end
 
+# CLSPVIAB(I) (evldx.f MYSTR 13500 → clauestb.f CLSPVIAB): the Climate-FVS viability score of species IFIX(I) at
+# IY(ICYC)+FINT/2 (ALGSLP over the climate years); no Climate-FVS, a species out of range or without a score ⇒ GOTO 1002.
+function _ev_clspviab(s::StandState, ctx::EventCtx, x::Vector{Float32})::Float32
+    c = s.climate
+    (c === nothing || !c.active) && throw(EvAbort(2))
+    length(x) == 1 || throw(EvAbort(2))
+    isp = unsafe_trunc(Int, x[1])
+    (isp <= 0 || isp > nspecies(s.variant) || isp > length(c.plant_symbols)) && throw(EvAbort(2))
+    col = findfirst(==(c.plant_symbols[isp]), c.data.labels)
+    col === nothing && throw(EvAbort(2))
+    cyc = Int(s.control.cycle)
+    fint = Float32(cycle_year_at(s.control, cyc + 1) - cycle_year_at(s.control, cyc))
+    thisyr = Float32(cycle_year_at(s.control, cyc)) + fint / 2f0
+    return algslp(thisyr, c.data.years, view(c.data.attrs, :, col))
+end
+
 # SPMCDBH (evldx.f:139-430, MYSTR 10600): a class sum over the live records I=1..ITRN (record order) — attribute L of
 # species J (0 all, −g SPGROUP g), management code K (0 all, else IMC), DBH in [x4,x5), HT in [x6,x7); x8 = 3 "residual"
 # (phase 2 only; PROB after CUTS); x9 = an inventory point (→ its sequential index; TPA·(PI−NONSTK)) or −PTGROUP (each
@@ -1422,7 +1536,7 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         d = get(done, k, nothing)
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
-        v, irc = eval_event_rc(ast, ctx)
+        v, irc = eval_event_rc(ast, ctx; compute = true)
         s.control.compute_vars[nm] = v
         if irc == 0
             done[k] = (Int32(fvscyc), v)

@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Regenerate the event-monitor function goldens from the strict live oracles (FVS<v>_up). Run from this directory:
+    python3 make_goldens.py [/path/to/oracle/dir]
+Each case <name>.key.in (variant = the name's prefix) runs with its <name>.tre; @OUT@ is the output database. Writes
+<case>.sum.save and tables.sha256: one line per case x table with the SHA-256 over the table's rows — FVS_Compute and
+FVS_Summary by Year, FVS_Error in written (rowid) order — every column but CaseID; REAL as big-endian IEEE-754 double
+hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated; 'absent' when the case writes
+no such table. test/integration/test_em_functions.jl hashes FVSjl the same way."""
+import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+CASES = ['sn_alg', 'sn_err', 'sn_sumstat', 'sn_dist', 'sn_ffe', 'ie_ffe', 'ie_clim']
+TABLES = [('FVS_Compute', 'Year'), ('FVS_Summary', 'Year'), ('FVS_Error', 'rowid')]
+
+def field(v):
+    if v is None: return 'N'
+    if isinstance(v, float): return struct.pack('>d', v).hex()
+    return str(v)
+
+def table_hash(c, table, order):
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    if not cols: return 'absent'
+    h = hashlib.sha256()
+    for row in c.execute(f"select {','.join(cols)} from {table} order by {order}"):
+        h.update(('|'.join(field(v) for v in row) + '\n').encode())
+    return h.hexdigest()
+
+here = os.path.dirname(os.path.abspath(__file__))
+lines = []
+with tempfile.TemporaryDirectory() as td:
+    for case in CASES:
+        v = case.split('_')[0]
+        key = open(os.path.join(here, f'{case}.key.in')).read().replace('@OUT@', f'{case}.out.db')
+        open(os.path.join(td, f'{case}.key'), 'w').write(key)
+        shutil.copy(os.path.join(here, f'{case}.tre'), td)
+        subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
+        c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
+        for t, order in TABLES:
+            lines.append(f'{case} {t} {table_hash(c, t, order)}')
+open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+print('\n'.join(lines))
