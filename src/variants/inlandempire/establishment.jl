@@ -2147,8 +2147,6 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # a fired STOCKADJ — or the 0.0 set at keyword-read time by NATURAL (esin.f:253) / NOAUTOES→ESNOAU (esin.f:788) —
     # carries into every later cycle until another STOCKADJ fires. (Formerly reset to 1.0 each cycle ⇒ a STOCKADJ
     # held for one cycle only and NATURAL/NOAUTOES never suppressed natural regen: live 364 vs jl 911 TPA.)
-    # The estab.f:217 "unlisted KODFOR ⇒ STOADJ=0" site is unreachable for IE/EM: forkod.f always rewrites KODFOR to
-    # a JFOR member (IE {103,104,105,106,621,110,113,114,116,117,118}, EM {102,108,109,111,112,115}), all in IFORCD.
     let per0 = round(Int, fint), yr0 = Int(current_cycle_year(s)), icyc0 = Int(s.control.cycle) + 1
         for a in s.control.schedule
             a.icflag == Int32(440) || continue
@@ -2158,6 +2156,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             est.stoadj = a.params[1]
         end
     end
+    # estab.f:212-218: a KODFOR (post-FORKOD, `KODFOR=JFOR(IFOR)`) that is not in IFORCD takes IFO=4 AND sets the
+    # persistent STOADJ=0.0 — every ESTAB call, so a STOCKADJ fired by ESNUTR just before (esnutr.f:88) never reaches
+    # the stocked branch (estab.f:504/653/958/1077). STOADJ is read only inside ESTAB, so zeroing it here (after this
+    # cycle's 440s, before the tally gate below) is the same. Reachable only in CI: ci/forkod.f:42 JFOR 406/413/414 are
+    # not in ci/blkdat.f:127 IFORCD; IE/EM/KT FORKOD always leave an IFORCD member (IE/KT 613 → 113, ie/forkod.f:146).
+    # MEASURED FVSci_up STDINFO 406/413 + STOCKADJ 1.0 + PLANT: .sum = the STOCKADJ-0 no-stocking run.
+    any(==(stand_kodfor(s)), _IE_ESTAB_IFORCD) || (est.stoadj = 0f0)
     # INADV=1 bare-stand bypass (estab.f:319,511 `IF(INADV.EQ.1 .OR. NTALLY.NE.1) GO TO …`): on a bare stand FVS
     # runs the establishment scheduler REGARDLESS of the LAUTAL/LINGRW auto-tally flags (so a bare stand with
     # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inadv persists from
