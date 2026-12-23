@@ -823,15 +823,17 @@ function _cuts_pctile_removals!(s::StandState)
     length(wk3) == n || return
     ind = Vector{Int32}(undef, n); _rdpsrt!(view(t.dbh, 1:n), ind)
     a = 0f0; b = 0f0; m = 0f0; sc = 0f0; bf = 0f0
+    prem2 = Vector{Float32}(undef, n)
     @inbounds for k in n:-1:1
         i = Int(ind[k]); pr = wk3[i]
         p2 = _cut_prem2(s, i, pr)                          # WK5/WK7/WK6 = PREM2·MCFV/SCFV/BFV (cuts.f:1689-1692)
+        prem2[i] = p2
         a += pr; b += pr * t.cuft_vol[i]; m += p2 * t.merch_cuft_vol[i]
         sc += p2 * t.saw_cuft_vol[i]; bf += p2 * t.bdft_vol[i]
     end
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
-    _ev_removal_dists!(s, ind, wk3, f)              # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820)
+    _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
     return
 end
 

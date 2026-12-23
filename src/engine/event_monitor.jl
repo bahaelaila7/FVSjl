@@ -944,7 +944,8 @@ end
 # CUTS' removal distributions (cuts.f:1772-1820): removed TPA (WK3), removed total cubic (PREM·CFV), merch/sawlog cubic
 # and board feet net of yarding loss (only when some was cut, CMCUT/BFCUT > 0); the max DBH is replaced by DMAX, the
 # largest DBH of a record any of which was cut. Called from `_cuts_pctile_removals!` with CUTS' entry IND.
-function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::AbstractVector{Float32}, f::Float32)
+function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::AbstractVector{Float32},
+                            prem2::AbstractVector{Float32})   # PREM2 per record (cuts.f:1689-1692: PREM net of yard loss + snag)
     ex = s.control.ev_x
     ex.cut = true
     :DBHDIST in ex.uses || return
@@ -953,12 +954,12 @@ function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::
     @inbounds for i in 1:n; (wk3[i] > 0f0 && t.dbh[i] > dmax) && (dmax = t.dbh[i]); end
     _ev_setdist!(ex, 7, _ev_pctile_dist(n, ind, view(wk3, 1:n), t.dbh))
     _ev_setdist!(ex, 8, _ev_pctile_dist(n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh))
-    wm = Float32[wk3[i] * f * t.merch_cuft_vol[i] for i in 1:n]
+    wm = Float32[prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
     if any(>(0f0), wm)
         _ev_setdist!(ex, 9, _ev_pctile_dist(n, ind, wm, t.dbh))
-        _ev_setdist!(ex, 13, _ev_pctile_dist(n, ind, Float32[wk3[i] * f * t.saw_cuft_vol[i] for i in 1:n], t.dbh))
+        _ev_setdist!(ex, 13, _ev_pctile_dist(n, ind, Float32[prem2[i] * t.saw_cuft_vol[i] for i in 1:n], t.dbh))
     end
-    wb = Float32[wk3[i] * f * t.bdft_vol[i] for i in 1:n]
+    wb = Float32[prem2[i] * t.bdft_vol[i] for i in 1:n]
     any(>(0f0), wb) && _ev_setdist!(ex, 10, _ev_pctile_dist(n, ind, wb, t.dbh))
     for k in (7, 8, 9, 10, 13); ex.dist[6, k] = dmax; end
     return
