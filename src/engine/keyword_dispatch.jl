@@ -968,10 +968,25 @@ present non-zero field 1 installs that seed (forced odd); a present field-1 of 0
 GETSED — a clock-based seed, intentionally NOT reproduced (non-deterministic); a blank
 field restarts the stream from its saved seed `ss`. Set at keyword time, before any draw.
 """
+# base/getsed.f: a clock seed from the local time's minutes I1, seconds I2 and their last digit I3, with the SAVEd I4
+# (DATA 100) advancing by I3 every call (reset to 100+I3 past 300); IFIX of the single-precision expression, forced odd.
+const _GETSED_I4 = Ref{Int32}(Int32(100))
+function getsed()::Float32
+    tim = Libc.strftime("%H:%M:%S", time())                          # GRDTIM TIM (HH:MM:SS)
+    i1 = parse(Int32, tim[4:5]); i2 = parse(Int32, tim[7:8]); i3 = parse(Int32, tim[8:8])
+    i4 = _GETSED_I4[] + i3
+    i4 > Int32(300) && (i4 = Int32(100) + i3)
+    _GETSED_I4[] = i4
+    i3 = mod(i3, Int32(2)) + Int32(1)
+    sed = Float32(unsafe_trunc(Int32, (Float32(i2) * 10000f0 + Float32(i1) * 100f0 + Float32(i2)) / (Float32(i1) + 1f0) *
+                                      Float32(i2 + i4) / Float32(10^i3)))
+    (sed % 2f0 == 0f0) && (sed += 1f0)
+    return sed
+end
+
 function kw_rannseed!(s::StandState, rec::KeywordRecord)
     if rec.present[1]
-        rec.values[1] == 0f0 && return                 # GETSED clock seed — non-deterministic
-        ranseed!(s.rng, true, Float32(rec.values[1]))
+        ranseed!(s.rng, true, rec.values[1] == 0f0 ? getsed() : Float32(rec.values[1]))   # initre.f: 0 ⇒ GETSED
     else
         ranseed!(s.rng, false, 0f0)                     # restart from the saved seed
     end
@@ -3092,6 +3107,17 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if r.present[1]
                 mr = nint(r.values[1])
                 s.estab.minrep = mr < Int32(20) ? Int32(20) : mr
+            end
+        elseif k == "ESRANSD"
+            # esin.f option 17 (:516-522): a field-1 0 ⇒ GETSED; ESRNSD(LNOTBK(1),ARRAY(1)) (esrann.f ENTRY ESRNSD): blank ⇒
+            # ESS0 = ESSS (the saved 55329), else ESS0 = the seed forced odd. Re-seeds the establishment stream from which the
+            # NTALLY==1 ESDRAW is drawn (strp/estab.f:174-178, estb/estab.f).
+            if r.present[1]
+                sd = r.values[1] == 0f0 ? getsed() : Float32(r.values[1])
+                (sd % 2f0 == 0f0) && (sd += 1f0)
+                s.rng.es0 = Float64(sd)
+            else
+                s.rng.es0 = Float64(s.rng.ess)
             end
         elseif k == "PASSALL"
             # esin.f opt 18 → IBLK=1, CONFID=max(ARRAY(1),1) → PASMAX (esin.f:551-558; estab.f:171 PASMAX=CONFID).

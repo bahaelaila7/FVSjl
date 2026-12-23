@@ -40,6 +40,10 @@ CASES.update({
     # dated MANAGED = OPNEW activity 82 with field 2 as is (blank => 0, initre.f:10000-10020), applied by MULTS(7) at the
     # top of each growth cycle's DGDRIV (sn/dgdriv.f, em/dgdriv.f): MANAGD drives the SN/EM DGF planted/managed term
     'sn_managed': ('sn', '', kw('MANAGED', 3, 1.0) + kw('MANAGED', 5)),
+    # ESRANSD (esin.f option 17 -> ESRNSD): reseeds the establishment stream that the NTALLY==1 ESDRAW is drawn from; an
+    # even seed is forced odd (esrann.f ENTRY ESRNSD)
+    'ie_esransd': ('ie', kw('ESRANSD', 12345.0)),
+    'sn_esransd': ('sn', kw('ESRANSD', 12346.0)),
     'em_managed': ('em', '', kw('MANAGED') + kw('MANAGED', 3, 0.0) + kw('MANAGED', 4, 1.0)),
 })
 
