@@ -123,7 +123,7 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
             htmod = rlhtmd > 1f0 ? 1f0 : rlhtmd
             htg = phtg * htmod
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = htg * (scale * xht)          # htgf.f:366 HTG=SCALE*XHT*HTG
+            t.ht_growth[i] = htg * (scale * xht) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         elseif sp == 6
             # RM juniper: em/htgf.f:231 GO TO 30 — ALL height growth comes from REGENT. Leave 0.
             continue
@@ -135,7 +135,7 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
             # htgf.f:224 HTG=EXP(CON+HDGCOF*ALOG(DG))+0.4809 — DG=0 ⇒ ALOG=−Inf ⇒ EXP=0 ⇒ 0.4809 (not 0.1)
             htg = (dg > 0f0 ? fexp(con + ll_hdgcof * flog(dg)) : 0f0) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = htg * (scale * xht)          # htgf.f:366 HTG=SCALE*XHT*HTG
+            t.ht_growth[i] = htg * (scale * xht) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         else
             # LM(4)/CO(11,13-16,19)/aspen(12,17) — Schreuder-Hafley SB height (em/htgf.f:236-358). COFLM for
             # sp4, COFAS otherwise. Young-tree accelerator at :311 DOES fire on FIA stands (IAGE=STAND_AGE, e.g. 18).
@@ -146,7 +146,7 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
             cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
             # bounds: outside the fitted SB range ⇒ HTG=0.1 (from regent for these small trees)
             if h <= 4.5f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h || d <= 0.1f0
-                t.ht_growth[i] = 0.1f0 * (scale * xht); continue
+                t.ht_growth[i] = 0.1f0 * (scale * xht) * mis_hg_mult(s, i); continue
             end
             temd = d <= 0.2f0 ? 0.2f0 : d
             y1 = (temd - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
@@ -177,9 +177,9 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
                       fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
                 hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
                 hnew < h && (hnew = h)
-                t.ht_growth[i] = (hnew - h) * (scale * xht)
+                t.ht_growth[i] = (hnew - h) * (scale * xht) * mis_hg_mult(s, i)
             else
-                t.ht_growth[i] = 0.1f0 * (scale * xht)
+                t.ht_growth[i] = 0.1f0 * (scale * xht) * mis_hg_mult(s, i)
             end
         end
     end

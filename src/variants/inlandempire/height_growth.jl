@@ -60,9 +60,9 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         con = 0.0f0
         htg = 0.0f0
         if sp <= 12 || sp == 14 || sp == 23
-            dg <= 0.0f0 && continue                        # ln(DG) undefined
+            # DG ≤ 0 (e.g. MISTGMOD 0): EXP(CON+HDGCOF·ALOG(0)) = 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + IE_HGLD[sp] * flog(d) + IE_HGLH * flog(hti)
-            htg = fexp(con + hdgcof * flog(dg)) + IE_HTBIAS
+            htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + IE_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         elseif sp == 15 || sp == 16
             continue                                       # PI/JU: HTG stays 0
@@ -118,6 +118,7 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         else
             htg = htg * scale * xht
         end
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = ctl.sp_size_cap[sp, 4]
         if hti + htg > cap
             htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
@@ -169,8 +170,7 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
         function copy_htg(dgc::Float32)::Float32
-            dgc <= 0.0f0 && return -1.0f0                 # ln(DG) undefined ⇒ leave copy flat (parent HTG)
-            h = fexp(con + hdgcof * flog(dgc)) + IE_HTBIAS
+            h = (dgc > 0.0f0 ? fexp(con + hdgcof * flog(dgc)) : 0.0f0) + IE_HTBIAS   # ALOG(0) ⇒ EXP term 0 (patched htgf.f)
             h < 0.1f0 && (h = 0.1f0)
             h = h * scale * xht
             if hti + h > cap

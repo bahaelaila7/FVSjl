@@ -641,3 +641,29 @@ zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecra
 a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
 it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
 assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+## htgf.f ALOG(DG): a MISTGMOD proportion <= 0 zeroes DG ⇒ SIGFPE in AK/CI/IE/KT height growth (FIXED: private oracles, 2026-12-23)
+
+**Symptom.** Live FVSak_up / FVSci_up / FVSie_up / FVSkt_up SIGFPE in HTGF (← GRINCR ← TREGRO) in the first cycle when a MISTOE
+block carries `MISTGMOD` with a proportion of 0 (or a negative one) for an infected tree's DMR class:
+ak/htgf.f:286, ci/htgf.f:440, ie/htgf.f:151, kt/htgf.f:114. The other western variants complete the same run.
+Repro: test/fixtures/mistmod/{ak,ci,ie,kt}_zero.key.in (MISTGMOD 0.0 0.0 −0.5 −0.5 0.0 0.0 + MISTPINF).
+
+**Root cause.** `mistoe/misdgf.f:150-161` clamps MISDGF to [0,1] and misin.f option 7 documents values near 0 as valid, so
+DGDRIV's `DG(I)=DG(I)*MISDGF(I,ISPC)` can be exactly 0. The Wykoff height-growth form then takes its log:
+`HTG(x)=EXP(CON+HDGCOF*ALOG(DG(x)))+BIAS` (ie/ci/kt, central record and both tripled copies), and AK's
+`B6*LOG(DG10)` with `DG10 = DGLT/BRAT`, DGLT being DG(I) *before* the routine's own `IF(DG(I).LE.0.) DG(I)=0.0001` (:245).
+The repository makefile builds with `-ffpe-trap=invalid,zero,…`, so log(0) traps.
+
+**Fix** — `docs/patches/livecrash_htgf_alog_dg.patch`: ie/ci/kt `IF(DG(x).GT.0.0) THEN <expression> ELSE HTG(x)=BIAS` (EXP(−∞) = 0,
+the untrapped value); ak `IF(DG10.LE.0.0) THEN HTG(I)=0.1; GO TO 161` (the untrapped path ends at the routine's own
+`IF(DG(I).LE.0.04) HTG(I)=0.1`). Upstream report draft: /workspace/.postswap/resume/upstream_htgf_alog_dg.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/htgfdg/FVS{ak,ci,ie,kt}_htgfix` (build.sh: stock objects, relink sha256-identical to
+FVS<v>_up first, only htgf.o rebuilt). Zero regression stock vs patched (.sum + .out, date/time masked): every tiered keyfile of
+the four variants, 442/442 identical (regress.py).
+
+**FVSjl.** IE/CI/KT HTGF take the EXP term as 0 for DG ≤ 0 (central and tripled copies; previously the central record was skipped
+with HTG 0 and its copies left flat); AK already reached HTG 0.1. jl {ak,ci,ie,kt}_zero = the patched builds (.sum +
+FVS_TreeList + FVS_DM_*) — test/integration/test_mistmod.jl.
+

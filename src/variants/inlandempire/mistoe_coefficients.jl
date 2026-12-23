@@ -649,8 +649,11 @@ mishgf.f: MISHGF = HGPDMR(ISPC, DMR+1) for an infected record (1.0 when DMR=0), 
 variants whose live HGPDMR is not all 1.0 carry an HGP table (_mis_hgp); everyone else returns 1 (inert).
 """
 @inline function mis_hg_mult(s, i::Integer)::Float32
-    hgp = _mis_hgp(s.variant); hgp === nothing && return 1f0
-    _dm_effects_on(s) || return 1f0
+    _mis_mod_on(s) || return 1f0
+    _mis_mod_fold!(s, Int32(2004))                       # mishgf.f:86-130: MISTHMOD folded at the cycle's first call
+    hgp = s.control.acts.mis_hgp
+    hgp === nothing && (hgp = _mis_hgp(s.variant))
+    hgp === nothing && return 1f0
     dmr = Int(s.trees.dmr[i]); dmr == 0 && return 1f0
     sp = Int(s.trees.species[i]); (sp < 1 || sp > size(hgp, 2)) && return 1f0
     m = @inbounds hgp[dmr + 1, sp]
@@ -662,8 +665,96 @@ const BC_MIS_HGP = zeros(Float32, 7, 15)
 @inline _mis_hgp(v) = v isa WestSierra ? WS_MIS_HGP : v isa CentralCalifornia ? CA_MIS_HGP :
                       v isa BritishColumbia ? BC_MIS_HGP : v isa OregonCoast ? OC_MIS_HGP : nothing
 
-@inline ie_dm_dg_mult(dgp, maxsp::Integer, sp::Integer, dmr::Integer) =
-    (sp < 1 || sp > maxsp) ? 1f0 : @inbounds dgp[dmr + 1, sp]
+# misdgf.f:150-161: MISDGF = DGPDMR(ISPC,IDMR+1), 1.0 when IDMR = 0, clamped to [0,1] (a MISTGMOD value may be > 1).
+@inline function ie_dm_dg_mult(dgp, maxsp::Integer, sp::Integer, dmr::Integer)
+    (sp < 1 || sp > maxsp || dmr == 0) && return 1f0
+    m = Float32(@inbounds dgp[dmr + 1, sp])
+    return m > 1f0 ? 1f0 : (m < 0f0 ? 0f0 : m)
+end
+
+# ---- MISTGMOD / MISTHMOD / MISTMORT (activities 2005 / 2004 / 2003) -------------------------------------------------
+# misdgf.f:98-148 and mishgf.f:84-130 OPFIND their activity at the cycle's FIRST call (MISCYC(1|2,ICYC)), mismrt.f:93-120
+# at every call (OPDONE makes the rest no-ops), and fold each card due this cycle, in order, into the MISCOM array:
+# species ≠ 0 ⇒ that species, 0 ⇒ every species 1..MAXSP; a MISFIT host gets the card's value(s), a non-host 1.0 for
+# DGPDMR/HGPDMR (misdgf.f:120-145) and value·MISFIT = 0 for DMMMLT (mismrt.f:110-118). The arrays persist for the stand.
+# jl folds lazily at the same seams (the DG/HTG multipliers and every DM mortality-rate evaluation).
+@inline _mis_mod_on(s)::Bool = s.variant isa CentralRockies || _dm_effects_on(s)
+
+# `fvscyc` = the cycle whose activity list OPFIND searches: the projection seams run in cycle c.cycle+1; the end-of-cycle
+# MISPRT report (fvs.f:410, MISMRT(.FALSE.) before ICYC=ICYC+1 at :441) in the cycle that just ended (= c.cycle when jl
+# writes that row); the inventory MISPRT (fvs.f:337, ICYC 0) already sees cycle 1's list. MEASURED FVSem_up 196378260020004:
+# a cycle-1 MISTMORT scales the inventory-row Mort_TPA, a cycle-3 one does not scale the 2032 (end-of-cycle-2) row.
+function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycle) + 1))
+    a = s.control.acts
+    isempty(a.mismod) && return
+    c = s.control
+    k = Int(code) - 2002
+    a.mis_cyc[k] >= fvscyc && return
+    a.mis_cyc[k] = fvscyc
+    yr = Int(cycle_year_at(c, Int(fvscyc) - 1)); per = cycle_period_at(c, Int(fvscyc) - 1)
+    due(x) = x.icflag == code && ((Int(x.year) >= 1000 && opcycl_hit(c, x.year, yr, yr + per)) ||
+                                  (0 < Int(x.year) < 1000 && Int(x.year) == fvscyc))
+    any(due, a.mismod) || return
+    is_cr = s.variant isa CentralRockies
+    misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) : (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
+    mf(sp) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0
+    keep = similar(a.mismod, 0)
+    for x in a.mismod
+        due(x) || (push!(keep, x); continue)
+        isp = round(Int, x.params[1])
+        sps = isp != 0 ? (isp:isp) : (1:maxsp)
+        if code == Int32(2003)
+            if a.mis_dmmmlt === nothing
+                a.mis_dmmmlt = ones(Float32, maxsp)
+            end
+            for sp in sps
+                a.mis_dmmmlt[sp] = x.params[2] * Float32(mf(sp))
+            end
+        else
+            vals = (x.params[2], x.params[3], x.params[4], x.params[5], x.params[6], x.aux)
+            m = code == Int32(2005) ? a.mis_dgp : a.mis_hgp
+            if m === nothing
+                m = code == Int32(2005) ? _mis_dgp_default(s, maxsp) : _mis_hgp_default(s, maxsp)
+                code == Int32(2005) ? (a.mis_dgp = m) : (a.mis_hgp = m)
+            end
+            for sp in sps, idmr in 2:7
+                m[idmr, sp] = mf(sp) == 1 ? vals[idmr - 1] : 1f0
+            end
+        end
+    end
+    a.mismod = keep
+    return
+end
+
+function _mis_dgp_default(s, maxsp)
+    if s.variant isa CentralRockies
+        m = ones(Float32, 7, maxsp)
+        for sp in 1:maxsp, j in 1:7
+            m[j, sp] = Float32(CR_DM_DGPDMR[sp][j])
+        end
+        return m
+    end
+    return Matrix{Float32}(_mis_tables(s.variant)[2])
+end
+function _mis_hgp_default(s, maxsp)
+    h = _mis_hgp(s.variant)
+    return h === nothing ? ones(Float32, 7, maxsp) : Matrix{Float32}(h)
+end
+
+"the DGPDMR table MISDGF reads this cycle (MISTGMOD folded first)"
+function _mis_dgp(s)
+    _mis_mod_fold!(s, Int32(2005))
+    d = s.control.acts.mis_dgp
+    d !== nothing && return d
+    return _mis_tables(s.variant)[2]
+end
+
+"DMMMLT(sp) as MISMRT reads it (MISTMORT folded first)"
+@inline function _mis_dmmmlt(s, sp::Integer; report::Bool = false)::Float32
+    _mis_mod_fold!(s, Int32(2003), Int32(report ? max(Int(s.control.cycle), 1) : Int(s.control.cycle) + 1))
+    v = s.control.acts.mis_dmmmlt
+    return (v === nothing || sp < 1 || sp > length(v)) ? 1f0 : v[sp]
+end
 
 """
     ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint; dmmmlt=1.0) -> Float32
@@ -700,8 +791,10 @@ function ie_dm_growth_loss!(s::StandState, stash)
     _dm_effects_on(s) || return
     _mis_dg_in_driver(s.variant) && return   # applied inside the DG driver before DGBND (_misdrv)
     t = s.trees
-    _, dgp, _, maxsp = _mis_tables(s.variant)
+    maxsp = _mis_tables(s.variant)[4]
     n = stash === nothing ? t.n : stash.nlive
+    n > 0 || return
+    dgp = _mis_dgp(s)
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
         m = Float32(ie_dm_dg_mult(dgp, maxsp, Int(t.species[i]), dmr))
@@ -723,11 +816,10 @@ function ie_dm_mortality_combine!(killed::AbstractVector{Float32}, s::StandState
     _dm_effects_on(s) || return
     s.control.dm_mrt_defer && return   # tripling cycle: MISMRT runs post-TRIPLE (ie_dm_mismrt_post!), not in MORTS
     t = s.trees
-    _, _, pmc, maxsp = _mis_tables(s.variant)
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
         pr = t.tpa[i]; pr <= 0f0 && continue
-        rate = ie_dm_mortality_rate(pmc, maxsp, Int(t.species[i]), dmr, t.dbh[i], fint)
+        rate = _dm_mortality_rate(s, Int(t.species[i]), dmr, t.dbh[i], fint)
         wki = pr * rate
         killed[i] < wki && (killed[i] = wki)
     end

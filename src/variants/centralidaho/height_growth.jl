@@ -41,9 +41,9 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         htg = 0.0f0
         if !_ci_is_weibull(sp)
-            dg <= 0.0f0 && continue                            # ln(DG) undefined
+            # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
-            htg = fexp(con + hdgcof * flog(dg)) + CI_HTBIAS
+            htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + CI_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         else
             iicr = trunc(Int, Float32(t.crown_pct[i]) / 10.0f0 + 0.5f0)
@@ -91,6 +91,7 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         else
             htg = htg * scale * xht
         end
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = ctl.sp_size_cap[sp, 4]
         if hti + htg > cap
             htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
@@ -124,7 +125,7 @@ function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         sp = Int(t.species[i])
         (_ci_is_weibull(sp) || sp == 14 || sp == 15) && continue          # CASE(11:17,19): TEMHTG
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0 || t.diam_growth[i] <= 0.0f0) && continue   # central skipped ⇒ copies flat
+        (d <= 0.0f0 || hti <= 0.0f0) && continue                                # central skipped ⇒ copies flat
         htcon = hghch + CI_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)

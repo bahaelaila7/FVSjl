@@ -237,6 +237,7 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
             end
         end
         # 161: MISHGF (mistletoe, 1 baseline) then SIZCAP(ISPC,4) height cap.
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = s.control.sp_size_cap[ispc, 4]
         if h + htg > cap
             htg = cap - h
