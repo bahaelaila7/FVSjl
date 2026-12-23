@@ -278,25 +278,45 @@ function _nsvb_brchrem(brkht::Float32, httot::Float32, cr::Float32)::Float32
     return br
 end
 
-# HT2 after NVB_CalcLOGVOL bucks `numseg` logs of `loglen` from `ht2` (nsvb.f:1150-1151: HT2 = HT2+TRIM+LOGLEN(I)).
-@inline function _nsvb_buck_ht(ht2::Float32, trim::Float32, loglen, numseg::Int)::Float32
-    @inbounds for i in 1:numseg; ht2 = ht2 + trim + loglen[i]; end
-    return ht2
+# Fortran NINT / ANINT (round half away from zero) on REAL*4.
+@inline _fvb_nint(x::Float32) = Float32(round(x, RoundNearestTiesAway))
+
+"""NVB_CalcLOGVOL (nsvb.f:1140-1186), cubic leg: for logs I = LOGST+1 … LOGST+NUMSEG (lengths `loglen[I−LOGST]`), HT2 +=
+TRIM + LOGLEN; DIB = NVB_CalcDiaAtHT(Vtotob2, aOB, bOB, HTTOT, HT2)·Ib2ObRatio; LOGDIA(I+1,1) = NINT(DIB);
+LOGCV = .00272708·(DIBL²+DIBS²)·LOGLEN; TOTLOGV += LOGCV; LOGVOL(4,I) = ANINT(LOGCV·10)/10; DIBL = DIBS. (The Scribner /
+International legs feed VOL(2)/(10)/(12), which FVS's NATCRS does not read from the NSVB cubic call.)
+Returns (HT2, DIBL, TOTLOGV)."""
+function _nvb_calclogvol!(ldia, lvol, logst::Int, numseg::Int, dibl::Float32, ht2::Float32, vob::Float32, trim::Float32,
+                          httot::Float32, loglen, aob::Float32, bob::Float32, rat::Float32, totlogv::Float32)
+    @inbounds for k in 1:numseg
+        i = logst + k
+        ht2 = ht2 + trim + loglen[k]
+        dibs = _fvb_nint(_nvb_diaatht(vob, aob, bob, httot, ht2) * rat)
+        ldia[i] = dibs
+        logcv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[k]
+        totlogv = totlogv + logcv
+        lvol[i] = Float32(round(logcv * 10f0, RoundNearestTiesAway)) / 10f0
+        dibl = dibs
+    end
+    return (ht2, dibl, totlogv)
 end
 
 """
     nvbc_fia!(drybio, voleq, regn, dbhob, httot, mtopp, mtops, stump, prod, brkht, live, cr, cull, decaycd, fiaspcd)
         -> (vol1, vol4, vol7, ht1prd, ht2prd)
 
-NVBC (nsvb.f:20-636) for CTYPE 'I' — the FIA cruise type FIAVBC's default merch standard sets (initre.f:6191
-CFCTYPE='I') — called from VOLINITNVB with HT1PRD = HT2PRD = 0 and BRKHTD = 0 (fvsvol.f:281-287). Fills `drybio`
+NVBC (nsvb.f:20-636) called from VOLINITNVB with HT1PRD = HT2PRD = 0 and BRKHTD = 0 (fvsvol.f:281-287), for the cruise
+type `ctype` = CFCTYPE: 'I' (FIA, FIAVBC field 1 = 0: the stump-to-top ratio volumes, nsvb.f:346/416/504) or 'F' (FVS,
+field 1 = 1: the merch tops converted to outside bark and VOL(4)/VOL(7) = the VolFactor-rescaled log sums). Fills `drybio`
 (DRYBIO(1:15), dry lb) and returns the sound total / sawlog / topwood cubic (VOL(1), VOL(4), VOL(7)) and the merch
-heights. A CALC_EQVW failure (D < 1 or H < 5) returns all zeros, as FVS's ERRFLG RETURN does.
+heights. `logs` (optional) receives ECVOL's cubic pairs (LOGDIA(k+1,1), LOGVOL(4,k)) of the bucked logs (ecvol.f:42-50).
+A CALC_EQVW failure (D < 1 or H < 5) returns all zeros, as FVS's ERRFLG RETURN does.
 """
 function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn::Int, dbhob::Float32, httot::Float32,
                    mtopp::Float32, mtops::Float32, stump::Float32, prod::AbstractString, brkht::Float32, live::Char,
-                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int)
+                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int; ctype::Char = 'I', logs = nothing)
     fill!(drybio, 0f0)
+    logs === nothing || empty!(logs)
     z = (0f0, 0f0, 0f0, 0f0, 0f0)
     voleq = rpad(voleq, 11)
     voleq[1:3] == "NVB" || return z                                   # nsvb.f:66 ERRFLG 1
@@ -305,13 +325,21 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     all(i -> '0' <= voleq[i] <= '9', 7:10) || return z               # nsvb.f:79-84
     fiaspcd == 2042 && (fiaspcd = 42); fiaspcd == 2098 && (fiaspcd = 98)
     fiaspcd == 2242 && (fiaspcd = 242); fiaspcd == 2263 && (fiaspcd = 263)
-    spcd = fiaspcd > 0 ? fiaspcd : something(tryparse(Int, strip(voleq[8:10])), 0)
+    # nsvb.f:150-163: SPCD = FIASPCD, else from VOLEQ — cols 8-11 when col 11 is a digit (a 4-digit species), else 8-10
+    eq4 = length(rstrip(voleq)) == 11 && '0' <= voleq[11] <= '9'
+    spcd = fiaspcd > 0 ? fiaspcd : something(tryparse(Int, strip(eq4 ? voleq[8:11] : voleq[8:10])), 0)
     spcd == 204 && (spcd = 202)
     spcd < 10 && return z                                             # ERRFLG 6 (Jenkins SPGRP needs the FIA code)
     (live == 'D' && decaycd == 0) && (decaycd = 3)                    # nsvb.f:172
     sfthrd, spgrpcd, wdsg, cf = nsvb_refspc(spcd)
-    length(rstrip(voleq)) == 11 && voleq[11] != 'P' && '0' <= voleq[11] <= '9' &&
-        error("FIAVBC: 4-digit-species NVB equation $(voleq) (nsvb.f:181-195) is not ported")
+    if eq4                                                            # nsvb.f:181-195: reset a 4-digit-species VOLEQ
+        if spcd > 999                                                 # 'NVB000000'//JKSPGRP (I1: a group ≥ 10 → '*')
+            voleq = rpad("NVB000000" * (0 <= spgrpcd <= 9 ? string(spgrpcd) : "*"), 11)
+        else                                                          # SPC = I3 of SPCD (≥ 10 here)
+            spc = lpad(string(spcd), 3)
+            voleq = rpad(spcd < 100 ? voleq[1:7] * "0" * spc[2:3] : voleq[1:7] * spc, 11)
+        end
+    end
     cor, evod, opt, maxlen, minlen, merchl, minlent, trim, mtopp, mtops, stump =
         nsvb_mrules(regn, voleq[1:10], dbhob, mtopp, mtops, stump, prod)
     mtops > mtopp && (mtops = mtopp)                                  # nsvb.f:200
@@ -354,64 +382,113 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     vstumpob = vtotob * rstump
     vstumpbk = vstumpob - vstumpib
     vstumpibsound = vstumpib * cullk
-    # (5) sawlog: FIA (CTYPE 'I') top is outside bark as given; height on the Table-S4 Vob taper
+    # Ib2ObRatio (nsvb.f:309) and the outside-bark taper of the log-end diameters (NVB_GetRatioCOEFob, nsvb.f:362)
+    rat = sqrt(vtotib / (vtotib + vtotbk))
+    aob, bob = nsvb_ratio_coef("s4_ratio_ob", voleq, spgrpcd)
+    fia = ctype == 'I'
+    # (5) sawlog: FIA ('I') takes the top outside bark as given, FVS ('F') converts MTOPP to outside bark (nsvb.f:327-339)
     ht1prd = 0f0
     if mtopp < dbhob
-        ht1prd = _nsvb_ht2topdob(voleq, dbhob, httot, vtotob2, mtopp, spgrpcd)
+        ht1prd = _nsvb_ht2topdob(voleq, dbhob, httot, vtotob2, fia ? mtopp : mtopp / rat, spgrpcd)
         (brkht > 0f0 && brkht < ht1prd) && (ht1prd = brkht)
     end
     ht1prd < stump && (ht1prd = stump)
-    rsaw2 = _nvb_calcratio(httot, ht1prd, a, b)
-    vsawib2 = vtotib * rsaw2 - vstumpib
-    vsawob2 = vtotob * rsaw2 - vstumpob
-    vsawbk2 = vsawob2 - vsawib2
+    rsaw2 = 0f0; vsawib2 = 0f0; vsawob2 = 0f0; vsawbk2 = 0f0
+    if fia                                                            # nsvb.f:346-351 (CTYPE 'I' or 'B')
+        rsaw2 = _nvb_calcratio(httot, ht1prd, a, b)
+        vsawib2 = vtotib * rsaw2 - vstumpib
+        vsawob2 = vtotob * rsaw2 - vstumpob
+        vsawbk2 = vsawob2 - vsawib2
+    end
     lmerch = ht1prd - stump
     lmerch < 0f0 && (lmerch = 0f0)
-    logst = 0; htsaw = stump; ht2 = stump
+    logst = 0; nologp = 0; totlogv = 0f0; htsaw = stump
+    vsawib = 0f0; vsawob = 0f0; vsawbk = 0f0; vtwib = 0f0; vtwob = 0f0; vtwbk = 0f0
+    # LOGDIA(1,1) = NINT(DIB at 4.5 ft) is the butt log's large end (nsvb.f:361-369)
+    dibl = _fvb_nint(_nvb_diaatht(vtotob2, aob, bob, httot, 4.5f0) * rat)
+    ldia = zeros(Float32, 20); lvol = zeros(Float32, 20)              # LOGDIA(2:21,1), LOGVOL(4,1:20) (nsvb.f:95-96)
+    ht2 = stump
     if lmerch >= merchl
         numseg = _nvb_numlog(opt, evod, lmerch, maxlen, minlen, trim)
         loglen, numseg = _nvb_segmnt(opt, evod, lmerch, maxlen, minlen, trim, numseg)
-        ht2 = _nsvb_buck_ht(ht2, trim, loglen, numseg)
-        logst = numseg
+        ht2, dibl, totlogv = _nvb_calclogvol!(ldia, lvol, 0, numseg, dibl, ht2, vtotob2, trim, httot, loglen, aob, bob,
+                                              rat, totlogv)
+        logst = numseg; nologp = numseg
         htsaw = ht2
+        rsaw = _nvb_calcratio(httot, htsaw, a, b)                     # nsvb.f:383-387
+        vsawib = vtotib * rsaw - vstumpib
+        vsawob = vtotob * rsaw - vstumpob
+        vsawbk = vsawob - vsawib
     end
     htmrch = htsaw
     ht1prd <= 0f0 && (ht1prd = htsaw)
-    # (6) topwood: HT2PRD to the secondary top (outside bark for 'I')
+    # (6) topwood: HT2PRD to the secondary top (outside bark for 'I', MTOPS/Ib2ObRatio for 'F')
     ht2prd = 0f0
     if mtops < dbhob
-        ht2prd = _nsvb_ht2topdob(voleq, dbhob, httot, vtotob2, mtops, spgrpcd)
+        ht2prd = _nsvb_ht2topdob(voleq, dbhob, httot, vtotob2, fia ? mtops : mtops / rat, spgrpcd)
         (brkht > 0f0 && brkht < ht2prd) && (ht2prd = brkht)
     end
-    rmrch2 = _nvb_calcratio(httot, ht2prd, a, b)
-    vmrchib2 = vtotib * rmrch2 - vstumpib
-    vmrchob2 = vtotob * rmrch2 - vstumpob
-    vtwib2 = vmrchib2 - vsawib2
-    vtwob2 = vmrchob2 - vsawob2
-    vtwbk2 = vtwob2 - vtwib2
+    rmrch2 = 0f0; vtwib2 = 0f0; vtwbk2 = 0f0
+    if fia                                                            # nsvb.f:416-424
+        rmrch2 = _nvb_calcratio(httot, ht2prd, a, b)
+        vmrchib2 = vtotib * rmrch2 - vstumpib
+        vmrchob2 = vtotob * rmrch2 - vstumpob
+        vtwib2 = vmrchib2 - vsawib2
+        vtwob2 = vmrchob2 - vsawob2
+        vtwbk2 = vtwob2 - vtwib2
+    end
     ht2prd < htsaw && (ht2prd = htsaw)
     lmerch = ht2prd - htsaw
     if lmerch >= minlent && ht2prd > merchl + stump + trim
         numseg = _nvb_numlog(opt, evod, lmerch, maxlen, minlen, trim)
         loglent, numseg = _nvb_segmnt(opt, evod, lmerch, maxlen, minlent, trim, numseg)
-        if logst + numseg <= 20
-            ht2 = _nsvb_buck_ht(ht2, trim, loglent, numseg)
+        if logst + numseg <= 20                                       # nsvb.f:440-450 (LOGST+NUMSEG > 20: ERRFLG2 12)
+            ht2, dibl, totlogv = _nvb_calclogvol!(ldia, lvol, logst, numseg, dibl, ht2, vtotob2, trim, httot, loglent,
+                                                  aob, bob, rat, totlogv)
+            logst += numseg
         end
         htmrch = ht2
+        rmrch = _nvb_calcratio(httot, htmrch, a, b)                   # nsvb.f:451-457
+        vmrchib = vtotib * rmrch - vstumpib
+        vmrchob = vtotob * rmrch - vstumpob
+        vtwib = vmrchib - vsawib
+        vtwob = vmrchob - vsawob
+        vtwbk = vtwob - vtwib
     end
     ht2prd <= 0f0 && (ht2prd = htmrch)
-    # tip (CTYPE 'I': R = Rmrch2)
-    vtipib = vtotib * (1f0 - rmrch2)
-    vtipob = vtotob * (1f0 - rmrch2)
+    # nsvb.f:470-481: the logs are rescaled to Vmerch = Vtotib·R(HTmrch) − Vstumpib (VolFactor) and summed into VOL(4)
+    # (the NOLOGP sawlogs) / VOL(7)
+    rmrch = _nvb_calcratio(httot, htmrch, a, b)
+    vmerch = vtotib * rmrch - vstumpib
+    volfactor = (totlogv > 0f0 && vmerch > 0f0) ? vmerch / totlogv : 1f0
+    vol4 = 0f0; vol7 = 0f0
+    @inbounds for i in 1:20
+        lvol[i] = lvol[i] * volfactor
+        i <= nologp ? (vol4 = vol4 + lvol[i]) : (vol7 = vol7 + lvol[i])
+    end
+    # tip: 'I' R = Rmrch2, else Rmrch (nsvb.f:489-493)
+    r = fia ? rmrch2 : rmrch
+    vtipib = vtotib * (1f0 - r)
+    vtipob = vtotob * (1f0 - r)
     vtipbk = vtipob - vtipib
     vtipibsound = (vtipib - vibmiss) * cullk
     vtipbksound = vtipbk - vbkmiss
     vtipibsound < 0f0 && (vtipibsound = 0f0)
     vtipbksound < 0f0 && (vtipbksound = 0f0)
-    # FIA volumes (nsvb.f:505-513)
-    vol4 = vsawib2 * cullk
-    vol7 = vtwib2 * cullk
-    vsawib = vsawib2; vsawbk = vsawbk2; vtwib = vtwib2; vtwbk = vtwbk2
+    if fia                                                            # nsvb.f:504-512: FIA does not use the logs
+        vol4 = vsawib2 * cullk
+        vol7 = vtwib2 * cullk
+        vsawib = vsawib2; vsawbk = vsawbk2; vtwib = vtwib2; vtwbk = vtwbk2
+    end
+    # nsvb.f:518 LOGVOL = LOGVOL·(1−CULL/100) (the original CULL; VOL(4)/(7) of 'F' keep the gross log sum)
+    @inbounds for i in 1:20; lvol[i] = lvol[i] * cullk; end
+    if logs !== nothing                                               # ECVOL (ecvol.f:42-50): while LOGDIA(k+1,1) > 0
+        empty!(logs)
+        @inbounds for k in 1:20
+            ldia[k] > 0f0 || break
+            push!(logs, (ldia[k], lvol[k] > 0f0 ? lvol[k] : 0f0))
+        end
+    end
     vsawibsound = vsawib * cullk
     vtwibsound = vtwib * cullk
     vsawibsound < 0f0 && (vsawibsound = 0f0)

@@ -252,7 +252,12 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq
     ifor = Int(s.plot.forest_idx)
-    topd = 4.5f0; bftopd = 4.5f0; stump = 1.0f0
+    c = s.control
+    # The merch standards (ie/grinit.f:90-135 defaults: TOPD/BFTOPD 4.5, STMP/BFSTMP 1, DBHMIN/BFMIND 7 — LP 6 — as
+    # changed by VOLUME/BFVOLUME) reach NATCRS per species; the Behre/DVE paths below keep their fixed tops.
+    # `c.fvb.raw_bf` (FIAVBC's board call, _fiavbc_kernel_bf!) leaves out ie/vols.f:351-363's BFMIND/BFTOPD gate,
+    # which _fiavbc_override! applies with the NSVB SCFV.
+    rawbf = c.fia_nvb && c.fvb.raw_bf
     # fvsvol.f:90-96 IREGN = KODFOR/100 (KODFOR/10000 for a 5-digit code) — the NVEL region VOLINIT receives, whose
     # mrules.f merch rules the FW2 volumes follow: REGN 1 (FW2) COR='Y' (Scribner ×10 decimal-C), OPT 22; REGN 6 (the
     # Colville, KODFOR 621) COR='N' (raw Scribner, ANINT), OPT 23. jl hard-wired region 1 (MEASURED FVSie_g16
@@ -270,8 +275,11 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
-        dbhmin = sp == 7 ? 6f0 : 7f0
-        bfmind = sp == 7 ? 6f0 : 7f0
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
+        topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
+        bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
+        # ie/vols.f:351-363: D < BFMIND or D ≤ BFTOPD ⇒ BFV = 0 (label 150; SCFV is 0 outside FIAVBC)
+        bfgate(bf) = (!rawbf && (d < bfmind || d <= bftopd)) ? 0f0 : bf
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ie_bratio(sp, d)
@@ -295,7 +303,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = d >= dbhmin ? max(mcf, 0f0) : 0f0
             t.saw_cuft_vol[i] = 0f0
-            t.bdft_vol[i] = d >= bfmind ? max(bf, 0f0) : 0f0
+            t.bdft_vol[i] = bfgate(d >= bfmind ? max(bf, 0f0) : 0f0)
             econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
             continue
         end
@@ -309,21 +317,33 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
             # sf_hs: MERLEN's merch-top height via the faithful SF_HS Newton (profile.f MERLEN → sf_hs.f), which also
             # supplies HT1PRD → HT2TD (fvsvol.f:337-339 cubic, :484-487 board).
-            v = cr_fw2_vol(eq, d, hbase; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
-                           board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb,
-                           log_bf = lbf, log_ft3 = lft)
+            # fvsvol.f:355: a second VOLINIT (BF only, MTOPP = BFTOPD, STUMP = BFSTMP) when the board top or stump
+            # differs from the cubic ones (BFPFLG = 0); one call otherwise.
+            if bfstmp == stump
+                v = cr_fw2_vol(eq, d, hbase; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
+                               board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb,
+                               log_bf = lbf, log_ft3 = lft)
+                bfv = v[2]; htbf = htb[2]
+            else
+                v = cr_fw2_vol(eq, d, hbase; bark = bark, topd = topd, bftopd = topd, stump = stump, iregn = iregn,
+                               board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb, log_ft3 = lft)
+                htcf = htb[1]
+                vb = cr_fw2_vol(eq, d, hbase; bark = bark, topd = bftopd, bftopd = bftopd, stump = bfstmp, iregn = iregn,
+                                board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = htb, log_bf = lbf)
+                bfv = vb[2]; htbf = htb[2]; htb[1] = htcf
+            end
             d >= dbhmin && (t.merch_top_cf[i] = htb[1])
-            d >= bfmind && (t.merch_top_bf[i] = htb[2])
+            d >= bfmind && (t.merch_top_bf[i] = htbf)
             tcf = max(v[1], 0f0)
             mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
-            bf  = d >= bfmind ? v[2] : 0f0
+            bf  = d >= bfmind ? bfv : 0f0
             if broken && tcf > 0f0 && hbase >= 4.5f0
                 vmax = tcf
                 tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
-                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, bftopd)
+                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)   # bftopk.f BFSTMP/BFTOPD
             end
             t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = max(mcf, 0f0)
-            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
+            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfgate(max(bf, 0f0))
         else                                              # region-1/2 NVEL DVE (aspen/cottonwood/mm/birch/pinyon)
             # FVS routes these by VOLEQ prefix (R1KEMP / R1ALLENC / R2OLDV), PROD='02' total-cubic call.
             broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
@@ -340,7 +360,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
                 bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), 1f0, 4.5f0)
             end
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
-            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
+            t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfgate(max(bf, 0f0))
         end
         econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end

@@ -168,6 +168,11 @@ mutable struct TreeList
     # Per-SLOT shadow of DBH above ITRN (like stale_ht): what TREDEL left in a slot it vacated (TREMOV swaps the records,
     # tremov.f), 0 for a slot never used — the DBH(14) ec/fmcfmd.f:171-176 reads when ITRN < 14.
     stale_dbh::Vector{Float32}
+    # Per-SLOT shadow (like stale_ht) of the six FIAVBC arrays base/triple.f:94-99 writes to slot ITRN instead of ITFN
+    # (FOLI_BIO, ABVGRD_CARB, MERCH_CARB, CUBSAW_CARB, FOLI_CARB, CARB_FRAC): a tripled copy keeps what its slot held —
+    # TREDEL's leftover (TREMOV swaps, tremov.f:65/133/172), 0 if never used — until a VOLS recomputes it (PROB > 0).
+    # Rows: 1 foliage_bio, 2 abvgrd_carb, 3 merch_carb, 4 cubsaw_carb, 5 foliage_carb, 6 carbon_frac.
+    stale_fvb6::Matrix{Float32}
     # Per-SLOT LBIRTH (the TreeAge gate of dbstrls/dbscuts/dbsatrtls: TREAGE = LBIRTH(I) ? ABIRTH(I) : 0). FVS sets
     # LBIRTH only at input (intree.f:190-194, the IREC1 live slots) and in TRIPLE (triple.f:82 LBIRTH(ITFN)=LBIRTH(I));
     # TREMOV (tremov.f), COMPRS and ESTAB never touch it, so it stays with the SLOT: a record TREDEL moves into a hole
@@ -210,6 +215,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # fm_oldcrl
         zeros(Float32, maxtre),                 # fm_prob (fminit.f:947 FMPROB=0)
         zeros(Float32, maxtre),                 # stale_dbh
+        zeros(Float32, 6, maxtre),              # stale_fvb6
         zeros(Bool, maxtre),                    # slot_lbirth
     )
 end
@@ -323,6 +329,29 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
         t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
+        t.stale_fvb6[1, k] = t.foliage_bio[src];  t.stale_fvb6[2, k] = t.abvgrd_carb[src]
+        t.stale_fvb6[3, k] = t.merch_carb[src];   t.stale_fvb6[4, k] = t.cubsaw_carb[src]
+        t.stale_fvb6[5, k] = t.foliage_carb[src]; t.stale_fvb6[6, k] = t.carbon_frac[src]
+    end
+    return t
+end
+
+"""
+    triple_fvb6_slot!(t, dst, src)
+
+Set the six FIAVBC fields base/triple.f:94-99 addresses through slot ITRN (FOLI_BIO, ABVGRD_CARB, MERCH_CARB,
+CUBSAW_CARB, FOLI_CARB, CARB_FRAC) of record `dst` from record `src` when `src > 0`, else from `dst`'s stale slot
+shadow (`stale_fvb6`).
+"""
+@inline function triple_fvb6_slot!(t::TreeList, dst::Int, src::Int)
+    @inbounds if src > 0
+        t.foliage_bio[dst] = t.foliage_bio[src]; t.abvgrd_carb[dst] = t.abvgrd_carb[src]
+        t.merch_carb[dst] = t.merch_carb[src];   t.cubsaw_carb[dst] = t.cubsaw_carb[src]
+        t.foliage_carb[dst] = t.foliage_carb[src]; t.carbon_frac[dst] = t.carbon_frac[src]
+    else
+        t.foliage_bio[dst] = t.stale_fvb6[1, dst]; t.abvgrd_carb[dst] = t.stale_fvb6[2, dst]
+        t.merch_carb[dst] = t.stale_fvb6[3, dst];  t.cubsaw_carb[dst] = t.stale_fvb6[4, dst]
+        t.foliage_carb[dst] = t.stale_fvb6[5, dst]; t.carbon_frac[dst] = t.stale_fvb6[6, dst]
     end
     return t
 end

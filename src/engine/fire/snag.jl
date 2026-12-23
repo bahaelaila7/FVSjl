@@ -402,7 +402,7 @@ end
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    s.variant isa SoutheastAlaska ? ak_tree_vol(s, sp, d, h)[1] :
+    (s.variant isa SoutheastAlaska && !s.control.fia_nvb) ? ak_tree_vol(s, sp, d, h)[1] :
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
 # fmcwd.f ENTRY CWD3 (the downed yarding loss of a cut tree): HIHT(2)=HTH, LOHT(2)=.1, hard only. akffe 1993
@@ -999,7 +999,10 @@ function ffe_add_snaginit!(s::StandState)
         # R9 Clark merch (v4+v7, the same basis as the live-tree `merch_cuft_vol`); SN uses R8 Clark v[4]. Using
         # the SN R8 path for NE returns 0 (the NE vol_eq is not an R8 Clark string) ⇒ snag_bole_carbon then falls
         # back to the full Jenkins ABOVEGROUND (crown+bole) ⇒ the snag carbon was ~8× too high.
-        if s.variant isa Northeast || s.variant isa LakeStates
+        if s.control.fia_nvb && !_ffe_west_vol(s.variant)
+            # FIAVBC (METHC 10): FMSVOL = NATCRS's NSVB volumes — bole = MCF (eastern VOL2HT basis), fall = TCF
+            tcuft, mcuft, _ = fiavbc_fmsvol(s, sp, d, h)
+        elseif s.variant isa Northeast || s.variant isa LakeStates
             # LS + NE use the R9 Clark merch (v4+v7) — the same basis as their live-tree merch_cuft_vol; LS
             # vol_eq is EMPTY (R9, not an R8 Clark string), so the R8 path below returns 0 ⇒ snag_bole_carbon
             # falls back to the full Jenkins aboveground (~2× too high). LS reads its own IFOR merch standards.
@@ -1121,9 +1124,22 @@ function _fmsalv!(s::StandState)::Bool
             # fmsalv.f:270-285: the salvage joins the harvested-wood C accounting — X = (CUTDIS·ISOFTV2 + CUTDIH·IHARDV2)·V2T·(1−PROPLV) with
             # ISOFTV2/IHARDV2 = FMSVL2('D', LMERCH) at HTDEAD cut at HTIS/HTIH; the eastern LMERCH=FALSE form (MAX(0.005454154·H, MCF)) is the
             # same volume as ISOFTV/IHARDV. FATE(J,K,ICYC): K = softwood/hardwood by BIOGRP, J = pulp/saw by DBHS vs CDBRK(K).
-            (_snag_east_vol(s.variant) || s.variant isa Ontario) &&
+            if _snag_east_vol(s.variant) || s.variant isa Ontario
                 accrue_harvest_carbon!(s, Int(sn.sp[i]), sn.dbh[i],
                                        (cutdis * isoftv + cutdih * ihardv) * (v2t[sn.sp[i]] / 2000f0) * (1f0 - proplv), yr)
+            elseif west && sn.height[i] > 0f0
+                # LVWEST ⇒ LMERCH = .TRUE. (fmsalv.f:107-108): ISOFTV2/IHARDV2 = FMSVL2(…,HTDEAD,HTIS|HTIH,…,'D',.TRUE.) =
+                # NATCRS at (DBHS, HTDEAD) then CFTOPK at INT(XHT·100) ⇒ VOL2HT = the trimmed MCF (fmsvol.f:152-153, no
+                # cone floor). jl booked no western salvage products: MEASURED FVSut_up 2402179010690 SALVAGE 2013
+                # FVS_Hrv_Carbon 2013 Products 0.0028948 live / 0 jl.
+                sp_i = Int(sn.sp[i])
+                isoftv2 = cutdis > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur_soft[i];
+                                                              always = true, merch = true) : 0f0
+                ihardv2 = cutdih > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur[i];
+                                                              always = true, merch = true) : 0f0
+                accrue_harvest_carbon!(s, sp_i, sn.dbh[i],
+                                       (cutdis * isoftv2 + cutdih * ihardv2) * (v2t[sp_i] / 2000f0) * (1f0 - proplv), yr)
+            end
             fired = true
         end
         # fmsalv.f:294 SVSALV after the activity's OPDONE: the same salvage applied to the SVS snag objects.

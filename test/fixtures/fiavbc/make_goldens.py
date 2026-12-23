@@ -7,9 +7,12 @@ one line per case x output table (every table the oracle writes but FVS_Cases, a
 table's rows ordered by every column (CaseID excluded) — FVS_Error in its INSERT (rowid) order; REAL as big-endian
 IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows newline-terminated; 'absent'
 when the case writes no such table. test/integration/test_fiavbc.jl hashes FVSjl the same way.
-Oracle exit codes 0/10 (warnings) are kept."""
+Oracle exit codes 0/10 (warnings) are kept (20 for the BC/ON FVS01 cases)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+# BC's DB-reading oracle is the private dbfix build (ORACLE_SOURCE_AUDIT section 7); the other variants use FVS<v>_up.
+ORACLE = {'bc': '/workspace/.bcwork/dbfix/FVSbc_dbfix'}
+STRICT = '/workspace/.fvsup/tmp/strict'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
 
@@ -36,9 +39,11 @@ with tempfile.TemporaryDirectory() as td:
         for ext in ('.tre', '.stand.db'):
             f = os.path.join(here, case + ext)
             os.path.exists(f) and shutil.copy(f, td)
-        r = subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+        exe = ORACLE.get(v, f'{ODIR}/FVS{v}_up')
+        r = subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        assert r.returncode in (0, 10), f'{case}: oracle rc {r.returncode}'
+        # bc_proc/on_proc: the VBC*DB records are FVS01 INVALID KEYWORD errors in those builds (rc 20, expected)
+        assert r.returncode in ((0, 10, 20) if case in ('bc_proc', 'on_proc') else (0, 10)), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         new = open(os.path.join(td, f'{case}.sum')).read()
         dst = os.path.join(here, f'{case}.sum.save')
@@ -49,4 +54,14 @@ with tempfile.TemporaryDirectory() as td:
         for t in sorted(tabs | {'FVS_Error'}):
             lines.append(f'{case} {t} {table_hash(c, t)}')
 open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+# nvbc_drv.f: NVBC called directly (the 4-digit-species VOLEQ path no FVS build reaches), linked against the objects of
+# the strict SN oracle (main.o replaced by the driver); its output (hex REALs) is nvbc_drv.golden.
+with tempfile.TemporaryDirectory() as td:
+    objs = sorted(os.path.join(STRICT, 'work/sn/obj', f) for f in os.listdir(os.path.join(STRICT, 'work/sn/obj'))
+                  if f.endswith('.o') and f != 'main.o')
+    subprocess.run(['gfortran-16', '-c', '-std=legacy', '-w', os.path.join(here, 'nvbc_drv.f'), '-o', f'{td}/drv.o'], check=True)
+    subprocess.run(['gfortran-16', '-o', f'{td}/drv', f'{td}/drv.o', *objs, f'{STRICT}/shims/isoc23_shim.o',
+                    '-lpthread', '-ldl'], check=True)
+    out = subprocess.run(f'ulimit -c 0; {td}/drv', shell=True, check=True, capture_output=True, text=True).stdout
+    open(os.path.join(here, 'nvbc_drv.golden'), 'w').write(out)
 print('\n'.join(lines))

@@ -150,6 +150,8 @@ Base.@kwdef mutable struct FiaVbc
     atrrows::Vector{Any} = Any[]                 # FVS_FIAVBC_ATRTList rows (DBS_FIAVBC_ATRTLS)
     last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
     first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
+    nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
+    raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
 end
 
 Base.@kwdef mutable struct EvExtra

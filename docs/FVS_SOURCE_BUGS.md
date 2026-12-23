@@ -641,3 +641,49 @@ zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecra
 a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
 it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
 assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+## base/triple.f:94-99 — six FIAVBC arrays are written to slot ITRN instead of the new copy ITFN (EMULATED, no patch)
+TRIPLE copies every per-record attribute of record I to its two new copies ITFN = ITRN+2I−1 and ITRN+2I, but six of the
+FIAVBC (LFIANVB) arrays use the wrong subscript:
+```
+      FOLI_BIO(ITRN) = FOLI_BIO(I)          ! triple.f:94  (ABVGRD_BIO/MERCH_BIO/CUBSAW_BIO above use ITFN)
+      ABVGRD_CARB(ITRN) = ABVGRD_CARB(I)    ! :95
+      MERCH_CARB(ITRN) = MERCH_CARB(I)      ! :96
+      CUBSAW_CARB(ITRN) = CUBSAW_CARB(I)    ! :97
+      FOLI_CARB(ITRN) = FOLI_CARB(I)        ! :98
+      CARB_FRAC(ITRN) = CARB_FRAC(I)        ! :99
+```
+Effect: (1) a tripled copy keeps whatever its slot held for these six values — what TREDEL left there (TREMOV swaps,
+tremov.f:65/133/172), 0 for a never-used slot; (2) slot ITRN is overwritten 2·ITRN times and ends with record ITRN−1's
+values (the I = ITRN pass copies the slot onto itself). ie/vols.f recomputes all six for every record with PROB > 0
+(ie/vols.f:130 `IF(P.LE.0.0) GO TO 200`), so the defect is visible only on records VOLS skips: records whose PROB a
+cycle's mortality drove to 0 report the stale values in FVS_FIAVBC_TreeList (and anything reading them before the next VOLS).
+MEASURED (FVSie_up, FIAVBC + FFE SIMFIRE/SALVAGE 2010, IE stand 3285544010690 = test/fixtures/fiavbc/ie_ffe): the 2012
+FVS_FIAVBC_TreeList rows of the tripled copies (TreeIndex 115-120) of three dead subalpine-fir seedling records report
+CarbFrac 0 while their parent records report 0.481; FVSjl copying the parent gave 0.481 (6 cells).
+FVSjl reproduces it (`triple_fvb6_slot!`, src/core/trees.jl, called from `triple_records!`; per-slot shadow
+`TreeList.stale_fvb6` maintained by `_stale_slot!` in TREDEL). The intended code is `…(ITFN) = …(I)` for all six.
+No patch or upstream draft (the effect is limited to FIAVBC outputs of PROB-0 records).
+
+## BC / ON: FIAVBC (keywds.f option 147) falls through the INITRE computed GO TO into PROCESS (EMULATED, no patch)
+Both builds take their keyword table from the shared base/keywds.f (FIAVBC = entry 147), but their own INITRE dispatch
+stops short of it: canada/bc/initre.f:228-243 `GO TO (…, 14600), NUMBER` has 146 targets and metric/vbase/initre.f
+(ON) 145. An out-of-range computed GO TO continues with the next statement, which is option 1 (PROCESS). Their DBSIN
+(metric/dbsqlite/dbsin.f) has no VBCSUMDB/VBCTRLDB/VBCCUTDB/VBCATRDB either (dbsqlite/dbsin.f:51-52 adds them as 40-43).
+MEASURED (FVSbc_dbfix on BC SkyRanch-Control, FVSon_up on ON 21047926010661; keyfile = test/fixtures/fiavbc/pn_db
+layout): the main output echoes `FIAVBC     PROCESS THE STAND.`, the stand is projected without any NSVB volume or
+FIAVBC table, the keywords after FIAVBC start a second stand (blank StandID, FVS08 "TOO FEW PROJECTABLE TREE RECORDS"),
+and each VBC*DB record raises FVS01 "INVALID KEYWORD". No crash. FVSjl reproduces both (keyword_dispatch.jl: FIAVBC ⇒
+`:process` for BC/ON; VBC*DB ⇒ ERRGRO 1); fixtures bc_proc / on_proc place FIAVBC where PROCESS would be. The intended
+behaviour (an NSVB port for these builds' own vols.f) does not exist in FVS, so there is nothing to patch.
+
+## organon/vols.f (OC/OP) under FIAVBC: unsubscripted `CUBSAW_CARB = 0` and no `SCFV(I) = SCF` (EMULATED, no patch)
+organon/vols.f:357 writes `CUBSAW_CARB = 0` where ie/vols.f:226 writes `CUBSAW_CARB(I) = 0`; on the whole array this zeroes
+every record's sawlog carbon at each record VOLS processes, so after VOLS only the last processed record (the last live
+one, or at the inventory the dead record in slot MAXTRE) keeps a nonzero CUBSAW_CARB. organon/vols.f also omits
+ie/vols.f:207-208 (`… .OR. LFIANVB) SCFV(I)=SCF`), so the sawlog cubic of OC/OP stays 0 under FIAVBC, and it leaves MCFV
+without the cubic defect (`IF(.NOT.LFIANVB)`, :452) while applying the board defect to SCFV unconditionally (:537/:540).
+MEASURED (FVSop_up, OP 12973618010497 = fixture op_db): FVS_FIAVBC_TreeList has exactly one record per year with
+SawCarb > 0 (TreeIndex 3000 at 2005, 6 afterwards) and SCuFt = 0 everywhere; FVS_FIAVBC_Summary SawCarb is that one
+record's value. FVSjl reproduces it (`_fiavbc_override!` with `scfv0`). Intended: `CUBSAW_CARB(I) = 0` and the
+ie/vols.f SCFV assignment. No patch (the volume and the other biomass outputs are unaffected).

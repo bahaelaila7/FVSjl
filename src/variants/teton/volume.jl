@@ -15,7 +15,7 @@ const TT_VOL_EQ = String[
 # R4D2H (volume/NVEL/r4d2h.f): Chojnacky INT-339 D2H woodland cubic. VOL(1)=(a+b·D2H^⅓+c·MSTEM)³,
 # D2H=DBH²·HTTOT (DRC=0 in the FVS call ⇒ DBH used), MSTEM=0 (FCLASS=0 ⇒ c-term drops). UJ/PM get a
 # 0.1 floor for DBH<3. Returns VOL(1) (= the entire-cubic TCF; VOL(4)=VOL(1)). eq = 10-char VOLEQ.
-@inline function r4d2h_vol1(eq::AbstractString, d::Float32, h::Float32)
+@inline function r4d2h_vol1(eq::AbstractString, d::Float32, h::Float32; mstem::Int = 0)
     (d <= 0f0 || h <= 0f0) && return 0f0
     d2h = d * d * h
     c = fpow(d2h, 1f0 / 3f0)                                 # D2H**(1./3.) via gfortran powf (doctrine #8)
@@ -25,23 +25,26 @@ const TT_VOL_EQ = String[
     se = strip(eq)
     length(se) < 10 && return 0f0
     code = se[8:10]
+    # r4d2h.f:54-58 MSTEM = 1 when FCLASS = 1 (single stem) else 0; the variant VOLS pass a non-1 form class (MSTEM 0 ⇒
+    # every `k·MSTEM` term adds an exact 0); FIAVBC passes FCLASS = WDLDSTEM (fvsvol.f:124).
+    ms = Float32(mstem)
     if code == "064"          # Western Juniper (WJ) — r4d2h.f:63-65 (no DBH<3 floor)
-        return fpow(-0.22048f0 + 0.125468f0 * c, 3f0)
+        return fpow(-0.22048f0 + 0.125468f0 * c + 0.100092f0 * ms, 3f0)
     elseif code == "106"      # Pinyon Pine (PI) — r4d2h.f:101-103 (no DBH<3 floor)
-        return fpow(-0.20296f0 + 0.150283f0 * c, 3f0)
+        return fpow(-0.20296f0 + 0.150283f0 * c + 0.054178f0 * ms, 3f0)
     elseif code == "066"      # Rocky Mountain Juniper (RM)
         return fpow(0.02434f0 + 0.119106f0 * c, 3f0)
     elseif code == "065"      # Utah Juniper (UJ) — TT uses 401 ⇒ VOLEQ(2:3)="01" (W.CO/E.UT/WY)
-        v = se[2:3] == "01" ? fpow(-0.08728f0 + 0.135420f0 * c, 3f0) :
-            se[2:3] == "02" ? fpow(-0.03655f0 + 0.135689f0 * c, 3f0) :
-            se[2:3] == "03" ? fpow( 0.04829f0 + 0.114358f0 * c, 3f0) :
-                                     fpow(-0.13386f0 + 0.133726f0 * c, 3f0)
+        v = se[2:3] == "01" ? fpow(-0.08728f0 + 0.135420f0 * c - 0.019587f0 * ms, 3f0) :
+            se[2:3] == "02" ? fpow(-0.03655f0 + 0.135689f0 * c - 0.018476f0 * ms, 3f0) :
+            se[2:3] == "03" ? fpow( 0.04829f0 + 0.114358f0 * c - 0.045779f0 * ms, 3f0) :
+                                     fpow(-0.13386f0 + 0.133726f0 * c + 0.036329f0 * ms, 3f0)
         return d < 3f0 ? 0.1f0 : v
     elseif code == "133"      # Single-leaf Pinyon Pine (PM)
-        v = fpow(-0.14240f0 + 0.148190f0 * c, 3f0)
+        v = fpow(-0.14240f0 + 0.148190f0 * c - 0.016712f0 * ms, 3f0)
         return d < 3f0 ? 0.1f0 : v
     elseif code == "475"      # Curl-leaf Mtn-Mahogany (MC)
-        return fpow(-0.13363f0 + 0.128222f0 * c, 3f0)
+        return fpow(-0.13363f0 + 0.128222f0 * c + 0.080208f0 * ms, 3f0)
     elseif code == "998"      # Other Hardwoods (OH)
         return fpow(-0.13822f0 + 0.121850f0 * c, 3f0)
     end

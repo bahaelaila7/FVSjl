@@ -998,6 +998,13 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
     (v isa OregonCoast || v isa Olympic) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
+    # CR/UT/SO/WS/EC/NC/WC/PN: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
+    # read it, cycle0_do220_dg / rd_cycle_start!) — cycle 1's DG(I) as the CUTS lists bind it (dbscuts.f:207,
+    # dbsatrtls.f:209 DGI=DG(I)). MEASURED FVSpn_up 22404062010497 THINBTA 2012 and FVSut_up 2402179010690 THINBTA 2008:
+    # FVS_CutList / FVS_ATRTList DG 0.2166, 0.4409, … where jl reported the input increment (0).
+    (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
+     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
+        return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
     # SN/CS/LS/NE: dgdriv.f DO 220 (eastern_do220_dg) — cycle 1's DG(I) for the event monitor and the CutList DG.
     (v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast) &&
         return full2 ? eastern_do220_dg(s, Int(i)) : nothing
