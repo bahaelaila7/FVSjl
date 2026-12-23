@@ -97,10 +97,18 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
 end
 
 # tt/morts.f MORCON — PP CI-variant REIN (potential mort rate) + GMULT (DG size multiplier) by size class
-# IP (1=D>5, 2=D≤5). IPDG=12→POT=0.80, IPDG2=41→POT=2.25 are fixed ⇒ these are constants.
+# IP (1=D>5, 2=D≤5). IPDG=12→POT=0.80, IPDG2=41→POT=2.25 are fixed (DATA).
 # REIN(1)=(1−(0.80/20+1)^−1.605)/0.06821, REIN(2)=(1−(2.25+1)^−1.605)/0.86610; GMULT(1)=0.90/0.80, GMULT(2)=2.50/2.25.
-const TT_PP_REIN  = (Float32(0.89443f0), Float32(0.98042f0))    # (IP=1, IP=2)
-const TT_PP_GMULT = (Float32(1.125f0),   Float32(1.111111f0))
+# Evaluated in REAL*4 at run time exactly as MORCON does (powf via fpow, single-precision divides), as the IE/KT/CI/EM/BC
+# ports do: the former rounded-decimal constants 0.89443/0.98042/1.111111 were off by 63 ULP / 4.7E-5 / 1 ULP (MEASURED
+# FVStt_up morts.f:562 POTENT 0x3F64F91E and 0x3F7B0088 on a thinned PP stand; G·GMULT(2) 1 ULP) — invisible until a
+# negative RZ after a thin stopped RIPP = RIP from absorbing the difference.
+@inline function _tt_pp_morcon()
+    poten1 = 0.80f0; poten2 = 2.25f0                         # POT(IPDG=12), POT(IPDG2=41)
+    gmult1 = 0.90f0 / poten1; rein1 = (1f0 - fpow(poten1 / 20f0 + 1f0, -1.605f0)) / 0.06821f0
+    gmult2 = 2.50f0 / poten2; rein2 = (1f0 - fpow(poten2 + 1f0, -1.605f0)) / 0.86610f0
+    return (gmult1, gmult2), (rein1, rein2)
+end
 
 # tt/morts.f label-220 iterative linear-fn fit between the 55%/85% SDI lines → TN10 (target tree count at
 # D10). IPATH2=true (came from T≤T55D0, T>T55D10) computes the line once (TEM=T) then goes to 230; IPATH2=false
@@ -147,6 +155,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     ba = p.basal_area
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
+    pp_gmult, pp_rein = _tt_pp_morcon()                     # tt/morts.f MORCON (:1192-1197)
     # grown-stand sums (morts.f): T (total tpa), DQ10/DQ0, AVED (BA-weighted mean DBH).
     # ★ #148 (Zeide-QMD fix): TT is a Zeide-SDI variant (tt/grinit.f LZEIDE), so the self-thin diameter is
     # Reineke's DR10=(Σ p·(D+G)^1.605 / T)^(1/1.605), NOT the quadratic mean (tt/morts.f LZEIDE path) — same as UT
@@ -191,7 +200,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     tmd0  = const_ * fpow(dq0, -1.605f0);  tmd0  > 35000f0 && (tmd0  = 35000f0)
     t85d0  = tmd0  * pmsdiu; t55d0  = tmd0  * pmsdil
     # BAMAX defaults from weighted SDImax (sdical.f:204 BAMAX = SDImax·0.5454154·PMSDIU); PP consumes RZ/BAMAX.
-    bamax = sdimax0 * 0.5454154f0 * pmsdiu       # LBAMAX=false default (no user BAMAX keyword in ttpp)   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
+    bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu       # LBAMAX keeps the user BAMAX (sdical.f:203)   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     # tt/morts.f:368 CALL SDICAL leaves the common BAMAX (sdical.f:204, unless the user set BAMAX) — the value the
     # cycle-end CROWN reads for the PP RELSDI=BA/BAMAX (tt/crown.f:179-181).
     s.control.ba_max > 0f0 || (s.control.sdical_bamax = bamax)
@@ -283,12 +292,12 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
                 ((Int(s.control.cycle) == 0 || wk1 == 0f0) && dgcur > 0.5f0) &&
                     (g = dgcur / (bark * 10f0))           # tt/morts.f:551-552 (ICYC.EQ.1 .OR. WK1.EQ.0) .AND. DG>0.5
                 ip = dm <= 5f0 ? 2 : 1
-                g *= TT_PP_GMULT[ip]
+                g *= pp_gmult[ip]
                 rip = 2.76253f0 + 0.222310f0 * sqrt(dm) - 0.0460508f0 * sqrt(ba) + 11.2007f0 * g -
                       0.554421f0 / dm + TT_PMSC[10] + 0.246301f0 * reldbh + 6.07129f0 * g / dm
                 rip = rip > 88.5f0 ? 88.5f0 : (rip < -88.5f0 ? -88.5f0 : rip)
                 rip = 1f0 / (1f0 + fexp(rip))
-                rip *= TT_PP_REIN[ip]                     # POTENT = REIN(IP)
+                rip *= pp_rein[ip]                     # POTENT = REIN(IP)
                 i == lastrec && (lastrip = rip)
                 ripp = ba * rz
                 ba <= bamax && (ripp += (bamax - ba) * rip)
@@ -298,11 +307,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
                 # tt/morts.f:577-590: X=XMORT inside [D1,D2) on the clamped D (MORTMULT); establishment "best" trees
                 # X=X·(1−XCHECK), XCHECK=clamp((IESTAT−IY(ICYC))/FINT,0,1); WKI=P·(1−(1−RIPP)**FINT)·X.
                 x = active_mort_mult(s.control, sp, current_cycle_year(s), dm)
-                if t.iestat[i] > 0
-                    iyc = Int32(current_cycle_year(s))
-                    iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-                    x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-                end
+                x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
                 wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x
                 wki > pr && (wki = pr)
                 sdimax < 5f0 && (wki = pr)
@@ -344,7 +349,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     # ADJFAC=(BANEW−BAMAX)/BADEAD, iterating ≤100× until residual BA ≤ BAMAX. This own-copy had OMITTED it (the
     # shared southern/mortality.jl + NC/UT have it). Inert (immediate break) whenever residual BA ≤ BAMAX, so it
     # cannot regress ttt01 or below-cap stands. BA uses tt_bratio (== tt/morts.f BRATIO) and g=diam_growth/bark.
-    let bamax = sdimax0 * 0.5454154f0 * pmsdiu
+    let bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu
         if sdimax >= 5f0 && bamax > 0f0
             for _ in 1:100
                 banew = 0f0; badead = 0f0

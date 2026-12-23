@@ -32,6 +32,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralStates; fint::Float32
     scale2 = CS_REGENT_YR / fint                    # YR/FNT
     random_on = s.control.dg_stddev_bound >= 1f0
     cur_year = current_cycle_year(s)
+    wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:nspecies(s.variant)
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
@@ -96,8 +97,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralStates; fint::Float32
                     dg = 0f0; direct = d + 0.001f0 * hk
                 else
                     bark = bark_ratio(c.bark_a, c.bark_b, sp, d)
-                    dkk = _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true)
-                    dk  = h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true)
+                    w = regent_wykoff_dk(wyk, sp, d, h, hk)   # NOHTDREG-calibrated: Wykoff (ce/regent.f Wykoff block + LHTDRG/IABFLG gate)
+                    dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true) : w[2]
+                    dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true)) : w[1]
                     if dk < 0f0 || dkk < 0f0
                         dg = htg * 0.2f0 * bark * xrdgro
                     else

@@ -1,0 +1,8 @@
+#TREELISTINDEX
+"Stand=196396140020004 Year=2012 Inventory conditions" "pileburn_001.svs"
+"Stand=196396140020004 Year=2022 Beginning of cycle" "pileburn_002.svs"
+"Stand=196396140020004 Year=2032 Beginning of cycle" "pileburn_003.svs"
+"Stand=196396140020004 Year=2032 Beginning of fire (01/03)" "pileburn_004.svs"
+"Stand=196396140020004 Year=2032 During the fire (02/03)" "pileburn_005.svs"
+"Stand=196396140020004 Year=2032 After the fire (03/03)" "pileburn_006.svs"
+"Stand=196396140020004 Year=2042 End of projection" "pileburn_007.svs"

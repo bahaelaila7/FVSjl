@@ -510,6 +510,10 @@ function fmscut_removal!(s::StandState)
     @inbounds for i in recs
         wk3, ssng, dsng, ctcrwn, tkcrwn = acc[i]
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        (ctcrwn > 0f0 || dsng > 0f0) && (fs.harvyr = Int32(current_cycle_year(s)))   # fmscut.f:75-76 HARVYR
+        # FMSSEE(I,ISP,DBH,HT,SSNG(I),0) (fmscut.f:79): the record's standing yarding-loss snags, binned by the one
+        # FMSADD(IY(ICYC),2) after CUTS (fmscut.f:157; fmsadd.f is the same in every variant build)
+        ssng > 0f0 && push!(fs.pend_cut, (Float32(sp), d, h, h, h, ssng, -1f0))
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         # fmscut.f:79-96 in record order: crown slash into the category-2 CWD of the species' decay class (foliage → litter 10,
         # branches 1-5; X = CTCRWN·P2T, CWD += CROWNW·X), then CWD3 of the downed yarding loss DSNG
@@ -541,11 +545,30 @@ function fmscut_removal!(s::StandState)
             accrue_harvest_carbon!(s, sp, d, xf * (v2t[sp] / 2000f0) * hrvtre, Int(current_cycle_year(s)))
         end
     end
-    # FMSADD(IY(ICYC),2) (fmscut.f:157): the standing yarding-loss snags' roots, RBIO·SNGNEW·XDCAY(=1) (fmsadd.f:313-320)
+    # FMSADD(IY(ICYC),2) (fmscut.f:157), DO 50 I=1,ITRN (fmsadd.f:263): per record with SNGNEW = SSNG(I) > 0,
+    # FMSCRO(I,SPCL,YEAR,UNFIRE,2) (:306) — the standing loss's crowns wait in CWD2B2 (they are not in CTCRWN; CROWNW =
+    # FMCROW's, _ffe_crownw) — then the roots, RBIO·SNGNEW·XDCAY(=1) (:313-320). Once per record with the CUTS's summed
+    # SSNG, in record order, and only for a cut that is carried out (jl booked FMSCRO per method in cut order, before a
+    # MINHARV cancel). AK: akffe 1993 Standing_Snag_lt3 0.01872 live vs 0.01228 without these crowns.
+    # ICALL=2 crown lift (fmscro.f:81-89, 105-108): X = ((NEWBOT−OLDBOT)/OLDCRL)/YRSCYC from FMOLDC's OLDHT/OLDCRL and
+    # NEWBOT = HT − HT·FMICR/100 (FMICR = FMSDIT's ICR, fmsdit.f:83), YRSCYC = IY(ICYC+1) − YEAR, and every woody size gets
+    # ANNUAL = CROWNW + YRSCYC·OLDCRW·X on the FMSDIT-scaled OLDCRW (floored at 0.0000625 first). MEASURED FVSkt_up
+    # 196396140020004 NOAUTOES THINAUTO 2012 + YARDLOSS 2025: 2022 Standing_Snag_lt3 3.0917818 live, 3.0917813 without it.
+    yrscyc = Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - current_cycle_year(s))
     @inbounds for i in recs
         ssng = acc[i][2]
         ssng > 0f0 || continue
-        sp = Int(t.species[i])
+        sp = Int(t.species[i]); h = t.height[i]
+        oldcrl = t.fm_oldcrl[i]
+        oldbot = t.fm_oldht[i] - oldcrl
+        newbot = h - (h * Float32(Int(t.crown_pct[i])) / 100f0)
+        x = (oldcrl > 0f0 && (newbot - oldbot) > 0f0) ? ((newbot - oldbot) / oldcrl) / yrscyc : 0f0
+        _fmscro_oldcrw_floor!(t, i)                                  # fmscro.f:146-147 (ICALL≠4): sub-0.0000625 OLDCRW zeroed
+        xc = _ffe_crownw(s, i, sp, t.dbh[i], h, Int(round(t.crown_pct[i])))
+        oc = t.ffe_oldcrw
+        xv = (xc[1], xc[2] + (yrscyc * oc[1, i]) * x, xc[3] + (yrscyc * oc[2, i]) * x, xc[4] + (yrscyc * oc[3, i]) * x,
+              xc[5] + (yrscyc * oc[4, i]) * x, xc[6] + (yrscyc * oc[5, i]) * x)
+        fmscro!(s, sp, t.dbh[i], xv, ssng, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 2)
         _, _, rbio = jenkins_biomass(s.coef, sp, t.dbh[i]; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + (rbio * ssng) * 1f0
     end

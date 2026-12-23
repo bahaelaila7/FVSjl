@@ -28,6 +28,7 @@ function setup_growth!(s::StandState)
     # for other variants and for OC stands without a big-6 tree.
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
+    s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
     s.variant isa Utah && ut_cratet_site_adjust!(s)   # ut/cratet.f:99-150 50-yr-base SITEAR (TEMCCF on NOTRE-expanded PROB)
     s.variant isa Teton && tt_cratet_site_adjust!(s)  # tt/cratet.f:99-148 the same conversion, same NOTRE-expanded TEMCCF
     s.variant isa CentralIdaho && ci_cratet_site_adjust!(s)   # ci/cratet.f:127-168 WB/LM/PY, same TEMCCF
@@ -386,11 +387,13 @@ basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 function compute_density!(s::StandState; cratet_ind::Bool = false)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
-    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON; ON's Penner
-    # dgf! (ontario/diameter_growth.jl) reads it as `p.qmd*ON_INtoCM`. No other variant reads
-    # p.qmd (summary QMD comes from stand_qmd() directly), so this is inert elsewhere; gate to
-    # Ontario to keep the shared density path byte-identical for every other variant.
-    (s.variant isa Ontario || s.variant isa LakeStates) && (s.plot.qmd = stand_qmd(s))   # LS BALMOD reads it (htgf/regent)
+    # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read
+    # THAT value, not a fresh sum: ON's Penner dgf! (p.qmd*ON_INtoCM), LS BALMOD, and every aspen DGFASP (REL=D/RMSQD,
+    # GOFAD). The CUTS-entry TREDEL (cuts.f:255-275) drops last cycle's dead records WITHOUT a DENSE, so a fresh sum over
+    # the compacted, re-sorted list rounds differently (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE 2002, instrumented
+    # tt/dgf.f:566 cycle 2: RMSQD 0x411C9BC4 = the 1164-record DENSE, jl's fresh 1118-record sum 0x411C9BC3 ⇒ aspen DG
+    # 8-16 ULP on 6 records).
+    s.plot.qmd = stand_qmd(s)
     point_basal_area!(s; cratet_ind = cratet_ind)
     point_density!(s)                  # PCCF/PTPA per point (regen crown ratio + TCONDMLT weights)
     stand_pct!(s; cratet_ind = cratet_ind)  # PCT = stand BA percentile (for DGF competition)
@@ -530,6 +533,19 @@ function _fire_duff_moisture(s::StandState, year::Int)::Float32
     return Float32(mois[1, 5])
 end
 
+# FMCONS's AUTOES disturbance seam (fmcons.f:247-258, ICALL≠1 — a fire that carries or a PILEBURN, fmtret.f:122): with
+# LAUTAL the year is a disturbance ⇒ OPADD TALLY (427, PRMS(1)=IYR) + BurnPrep (491, PRMS(1)=EXPOSR). Gated to the AUTOES
+# variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!); the 491 is added only when EXPOSR > 0 so the (usual)
+# EXPOSR = 0 fire stays byte-identical.
+_fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana ||
+                                                    s.variant isa Kootenai || s.variant isa SoutheastAlaska)
+function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
+    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    exposr > 0f0 && push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491),
+                                                               (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
+    return nothing
+end
+
 """
     _maybe_burn!(s, fint) -> fire_mort
 
@@ -584,18 +600,14 @@ function _maybe_burn!(s::StandState, fint::Float32)::Float32
     # (the ESFLTR-frozen inventory BA) so the post-fire tally calibrates against inventory, not the depleted BA.
     # AK too: ak/esinit.f also defaults LAUTAL=.TRUE. and links the same fmcons.f:247-258 (FVSak_g16 644809321126144
     # simfire: the 2026 fire's TALLY ⇒ NTALLY=1, BurnPrep 60.52% ⇒ PBURN 0.6052; jl ran the NTALLY=99 ingrowth tally).
-    if s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
-                          s.variant isa SoutheastAlaska)
-        push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427),
-              (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    if _fmcons_lautal(s)
         # EXPOSR (fmcons.f:186-208): PRDUF(%) = 83.7 − 0.426·m_duff%, floored 0; EXPOSR = (−8.98 + 0.899·PRDUF)·
-        # PSBURN/100, zeroed when PRDUF<10. Added only when >0 so the (usual) EXPOSR=0 fire stays byte-identical.
+        # PSBURN/100, zeroed when PRDUF<10.
         mduff = _fire_duff_moisture(s, Int(yr))
         prduf = 83.7f0 - 0.426f0 * mduff * 100f0
         prduf < 0f0 && (prduf = 0f0)
         exposr = prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf) * (Float32(s.fire.psburn) / 100f0)
-        exposr > 0f0 && push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491),
-              (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
+        _fmcons_autoes!(s, yr, exposr)
     end
     # One-shot: drop the just-fired event (index `di`, captured before firing — no deletions in between, so
     # it is still valid) from the schedule; resync the scalars to the next pending fire so a later cycle's
@@ -751,7 +763,8 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              stash = nothing,
                              post_fire::Union{Nothing,Function} = nothing,
                              book_snags::Bool = true,
-                             mis_fire::Bool = false)
+                             mis_fire::Bool = false,
+                             full_prob_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
     fire_now = _fire_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
     if !fire_now
@@ -806,6 +819,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     end
     n   = t.n
     pre = Float32[t.tpa[i] for i in 1:n]                       # cycle-start TPA on the (now tripled) set
+    full_prob_out === nothing || (resize!(full_prob_out, n); copyto!(full_prob_out, pre))   # the WRD fire seam's RDTREG PROB
     empty!(s.fire.fmicr)                                       # FMICR of THIS burn only (set by fmburn!)
     empty!(s.fire.firkil)                                      # FIRKIL of THIS burn only: fmburn! refills it; a fire-due
                                                                # cycle whose burn never reaches FMEFF keeps WK2 = MORTS
@@ -874,48 +888,59 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     return (mort, tripled)
 end
 
-# grincr.f:74 LTRIP's ITRN (see Control.itrn_grincr): the record count at GRINCR entry of the current cycle, latched once.
 # Cycle 1's WK1 = the DG(I) CRATET's LSTART DO 220 leaves on each record (dgdriv.f DO 5 WK1(I)=DG(I), read by MORTS' vigor
-# term): put on dg_prev from the inventory-indexed calibration stash. Returns true when this variant's DO-220 seed applies
-# (IE: false ⇒ grow_cycle!'s measured-DG fallback). One implementation, called before CUTS (latch_itrn_grincr!) or, after a
-# pending RDMN1 compression, from grow_cycle!.
+# term): put on dg_prev from the calibration stash calib.dub_wk2/dub_wk3, which follows its record through the CUTS/COMCUP
+# TREDELs (_record_move_hook — TREMOV moves DG(I)), so grow_cycle! seeds it after the cycle-1 thin. Returns true when this
+# variant's DO-220 seed applies (IE: false ⇒ grow_cycle!'s measured-DG fallback). The per-record value is
+# _cycle1_do220_dg (also the cycle-1 CutList/ATRTList DG, dbsatrtls.f:209 DGI=DG(I)).
 function _seed_cycle1_wk1!(s::StandState)::Bool
     t = s.trees; v = s.variant
-    full = length(s.calib.dub_wk2) == t.n
+    @inbounds for i in 1:t.n
+        x = _cycle1_do220_dg(s, i)
+        x === nothing || (t.dg_prev[i] = x)
+    end
+    return v isa InlandEmpire ? (length(s.calib.dub_wk2) == t.n && length(s.calib.dub_wk3) == t.n) : true
+end
+
+# DG(I) on record i as cycle 1 starts — CRATET's LSTART DO 220 result from the calibration stash (`nothing` ⇒ this
+# variant's cycle-1 WK1 is not taken from it: dg_prev stays, IE falls back to the measured DG in grow_cycle!).
+function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
+    t = s.trees; v = s.variant; c = s.calib
+    full = length(c.dub_wk2) == t.n
+    full2 = full && length(c.dub_wk3) == t.n
+    sp = Int(t.species[i])
     # EM: the .tre carries a measured past DG (intree.f:151 reads DG(I) into diam_growth); FVS's cycle-1 WK1 is that
-    # value verbatim (oracle FVSem_g16 WK1={1.0,2.3,0.6,0.7} == em_LM.tre DG field). jl's post-cycle snapshot left
-    # dg_prev=0 at cycle 1 ⇒ the LM/added-species Hamilton G collapsed ⇒ ~2.5× first-cycle mortality over-kill.
-    # ON: the same dgdriv.f DO 5 `WK1(I)=DG(I)` — ON's MORTS does not read it, but a record MORTS empties keeps it: VOLS
-    # skips P≤0 (vols.f:125), so its FVS_TreeList MCuM (WK1·FT3toM3) is this DG (compute_volumes_on!).
-    (v isa BritishColumbia || v isa EasternMontana || v isa Ontario) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
-    # BC: canada/bc dgdriv.f DO 5 WK1(I)=DG(I) — at cycle 1 the DO-220 calibration DG (dgdriv.f:741-781), read by the V2 MORTS
-    # vigor term (morts.f:558-568). After an RDMN1 compression the record set changed and DG already holds that DG, merged.
-    (v isa BritishColumbia && full) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))); end)
-    (v isa Ontario && full) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = on_do220_dg(s, i); end)   # cycle 1's WK1 = the LSTART DO-220 DG
-    v isa EasternMontana && em_cycle0_wk1!(s)   # dgdriv.f DO 220 precedence
+    # value verbatim (oracle FVSem_g16 WK1={1.0,2.3,0.6,0.7} == em_LM.tre DG field) unless the DO 220 replaced it
+    # (em/dgdriv.f DO 220 precedence, em_do220_dg). ON: the same dgdriv.f DO 5 `WK1(I)=DG(I)` — ON's MORTS does not read
+    # it, but a record MORTS empties keeps it: VOLS skips P≤0 (vols.f:125), so its FVS_TreeList MCuM (WK1·FT3toM3) is this
+    # DG (compute_volumes_on!).
+    # BC: canada/bc dgdriv.f DO 5 WK1(I)=DG(I) — at cycle 1 the DO-220 calibration DG (dgdriv.f:741-781), read by the V2
+    # MORTS vigor term (morts.f:558-568). After an RDMN1 compression the record set changed and DG already holds that DG.
+    v isa BritishColumbia && return full ? do220_dg(s, Int(i), t.dbh[i], bc_bratio(sp)) : t.diam_growth[i]
+    v isa Ontario && return full ? on_do220_dg(s, Int(i)) : t.diam_growth[i]
+    v isa EasternMontana && return full2 ? em_do220_dg(s, Int(i)) : t.diam_growth[i]
     # IE: same ie/morts.f Hamilton path (WK1=DG at dgdriv.f:142). The faithful cycle-1 WK1 is ie/dgdriv.f's DO-220 result
-    # (ie_cycle0_wk1!, from the calibration's DGF(WK3) re-call and the calibration OLDRN — so BEFORE diameter_growth!
-    # advances OLDRN); without that stash grow_cycle! falls back to the measured DG + its post-DGDRIV dub (see there).
-    ie = v isa InlandEmpire && full
-    ie && ie_cycle0_wk1!(s)
+    # (from the calibration's DGF(WK3) re-call and the calibration OLDRN — so BEFORE diameter_growth! advances OLDRN);
+    # without that stash grow_cycle! falls back to the measured DG + its post-DGDRIV dub (see there).
+    v isa InlandEmpire && return full2 ? ie_do220_dg(s, Int(i)) : nothing
     # CI: ci/dgdriv.f:169-172 WK1(I)=DG(I) at the top of DGDRIV — at cycle 1 that is the DO-220 calibration DG (the
     # measured increment, capped at the inside-bark DBH when IDG<2; 0 at HT≤4.5; else the DGF dub), which ci/morts.f
     # reads as the vigor term G=WK1/(BARK·OLDFNT). jl fed its own cycle-1 prediction: FIA 753188889290487 LP (past DBH
     # 6.8→8.0, DG_MEASURE 10) WK1 0.47 vs live ~1.13 ⇒ G halved ⇒ LP cycle-1 kill 1.152 vs live 0.568 of 6.
-    (v isa CentralIdaho && full) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = ci_do220_dg(s, i, t.dbh[i]); end)
+    v isa CentralIdaho && return full ? ci_do220_dg(s, Int(i), t.dbh[i]) : nothing
     # KT: the same kt/dgdriv.f:130-132 WK1(I)=DG(I) — cycle 1 reads the DO-220 calibration DG (kt/dgdriv.f:716-741), the
     # kt/morts.f:259-264 vigor G=WK1/(BARK·OLDFNT) of every record whose DG≤0.5 (the :268 override covers the rest).
-    # MEASURED FVSkt_up 196396140020004 THINBTA 2012: seeded after the thin's TREDEL (n changed) it was all 0 ⇒ 84 vs 69 mort.
-    (v isa Kootenai && full) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = kt_do220_dg(s, i, t.dbh[i]); end)
+    # MEASURED FVSkt_up 196396140020004 THINBTA 2012: without a stash that follows the thin's TREDEL, WK1 was all 0 ⇒ 84
+    # vs 69 mort.
+    v isa Kootenai && return full ? kt_do220_dg(s, Int(i), t.dbh[i]) : nothing
     # TT: the same tt/dgdriv.f WK1(I)=DG(I) — tt/morts.f:543-552 (PP, CASE 10) reads it as G=WK1/(BARK·OLDFNT).
-    (v isa Teton && full) &&
-        (@inbounds for i in 1:t.n; t.dg_prev[i] = tt_do220_dg(s, i, t.dbh[i]); end)
-    return v isa InlandEmpire ? ie : true
+    v isa Teton && return full ? tt_do220_dg(s, Int(i), t.dbh[i]) : nothing
+    # OC/OP: oc/op dgdriv.f DO 220 (the shared form: cap at D, DGBND = ie/wc dgbnd.f SIZCAP only; SCALE = 1/(YR/FINT),
+    # YR = 5), BARK = ca/pn bratio.f. Read by cycle 1's CUTS (FVS_CutList DG, dbscuts.f:207 DGI=DG(I)). MEASURED FVSoc_up
+    # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
+    (v isa OregonCoast || v isa Olympic) &&
+        return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
+    return nothing
 end
 
 # Cycle 1's OLDPCT (IE/EM/KT/BC cratet.f OLDPCT=PCT of the backdating DENSE) on each record — seeded before CUTS moves
@@ -950,13 +975,12 @@ function latch_itrn_grincr!(s::StandState)
     if c.itrn_grincr_cycle != c.cycle
         c.itrn_grincr = Int32(s.trees.n); c.itrn_grincr_cycle = c.cycle
         c.grincr_oldba = s.plot.basal_area; c.grincr_reldm1 = s.plot.relative_density   # grincr.f:293-294
-        # Cycle 1's WK1 is DG(I) as CRATET's DO 220 left it on each record; CUTS (grincr.f:302) and COMCUP then MOVE
-        # records (TREMOV carries DG), so it must be put on the per-record dg_prev here, while the records are still in
-        # inventory order — jl's stash (calib.dub_wk2) is inventory-indexed. (Not ahead of a pending RDMN1 compression,
-        # which runs at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.)
+        # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
+        # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
+        # at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.) Cycle 1's WK1
+        # (the DO-220 DG) needs no pre-seed: its stash follows the records (_record_move_hook) and grow_cycle! seeds it.
         rd = s.root_disease
         pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && rd.setp_deferred)
-        c.wk1_preseeded = pre && _seed_cycle1_wk1!(s)
         c.oldpct_preseeded = pre && _seed_cycle1_oldpct!(s)
     end
     return c.itrn_grincr
@@ -1052,8 +1076,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
     _rd_nodense ? (s.root_disease.skip_dense = false) :
-    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) &&
-                                      s.control.cycle == Int32(0)))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                      !s.density.ind_resorted))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
     let d = s.density
@@ -1219,11 +1244,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # DG: the measured input increment at cycle 1, or the previous cycle's DG later. Snapshot it before
     # diameter_growth! overwrites diam_growth. Without it WK1=0 ⇒ the Hamilton G collapses to the DGT floor ⇒
     # RIP over-predicts ⇒ over-kill. (KT/IE/TT/CI use the post-update snapshot at :791, which misses cycle-1's measured DG.)
-    # Cycle 1: the per-variant DO-220 WK1 (_seed_cycle1_wk1!), normally already seeded before CUTS by latch_itrn_grincr!.
-    _wk1_pre = Int(s.control.cycle) == 0 && s.control.wk1_preseeded   # already on dg_prev (latch_itrn_grincr!)
-    (s.variant isa BritishColumbia || s.variant isa EasternMontana || s.variant isa Ontario) && !_wk1_pre &&
+    # Cycle 1: the per-variant DO-220 WK1 (_seed_cycle1_wk1!, from the record-following calibration stash).
+    (s.variant isa BritishColumbia || s.variant isa EasternMontana || s.variant isa Ontario) &&
         (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
-    _ie_wk1_do220 = _wk1_pre || (Int(s.control.cycle) == 0 && _seed_cycle1_wk1!(s))
+    _ie_wk1_do220 = Int(s.control.cycle) == 0 && _seed_cycle1_wk1!(s)
     (s.variant isa InlandEmpire && Int(s.control.cycle) == 0 && !_ie_wk1_do220) &&
         (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
     # DFTM DFTMGO+TMBMAS predict seam (grincr.f:402/424, BEFORE DGDRIV): on a scheduled tussock-moth
@@ -1343,7 +1367,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_stand = (s.root_disease !== nothing) && rd_active(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
     rd_post_triple = rd_stand && (stash !== nothing) && !_fire_due(s)
-    rd_post_triple || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    # A FIRE tripling cycle triples inside mortality_and_fire! (MORTS → TRIPLE → FMBURN → FMKILL(1)); FVS's RDTREG
+    # (gradd.f:131) follows FMKILL(1) on those tripled full-PROB records with WK2 = MAX(MORTS, FIRKIL), so the chain is
+    # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
+    # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
+    rd_fire_post = rd_stand && (stash !== nothing) && _fire_due(s)
+    (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
     # whichever is LARGER, density/background MORTS or fire, NOT both summed. The old code ran
@@ -1393,8 +1422,35 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _fire_due(s)
     post_book = stash !== nothing && !fire_cyc
+    rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
-                                           mis_fire = mis_defer && !mis_post)
+                                           mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp)
+    if rd_fire_post && tripled
+        # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
+        # RDEND folds the RD kill into WK2 (= MAX(MORTS, FIRKIL) [+ BRTREG], fmkill.f:86) and re-applies it; RDGROW below.
+        rd_triple_driver!(s.root_disease, stash.nlive)
+        n2 = t.n
+        surv = Float32[t.tpa[c] for c in 1:n2]
+        wk2f = Float32[t.mort_pa[c] for c in 1:n2]
+        @inbounds for c in 1:n2; t.tpa[c] = rd_fp[c]; end
+        # RDROOT's small-tree radius reads PLOT BA (rdroot.f:72); FVS has not re-DENSEd yet at gradd.f:131 (MEASURED
+        # instrumented rdtreg.f DO 1001, TT ttfs cycle 1: BA 68.99 = the cycle-start BA, not jl's post-fire 49.85).
+        ba_post = s.plot.basal_area; s.plot.basal_area = rd_ba0
+        root_disease_treg!(s, fint)
+        s.plot.basal_area = ba_post
+        @inbounds for c in 1:n2; t.tpa[c] = surv[c]; end
+        wk2r = Float32[t.tpa[c] == rd_fp[c] - wk2f[c] ? wk2f[c] : rd_fp[c] - t.tpa[c] for c in 1:n2]
+        wk2e = rd_end_apply!(s.root_disease, s, rd_fp; wk2_in = wk2r)
+        if wk2e !== nothing
+            mortf = 0f0
+            @inbounds for c in 1:n2
+                m = t.tpa[c] == rd_fp[c] - wk2e[c] ? wk2e[c] : rd_fp[c] - t.tpa[c]
+                mortf += m * t.cuft_vol[c]
+                t.mort_pa[c] = m
+            end
+        end
+    end
     s.control.dm_mrt_defer = false
     # WRD rd/rdend.f: reconcile the RD infected-tree kill (RRKILL) with FVS's just-applied
     # MORTS WK2 (= old_tpa − t.tpa) and re-apply the RD-adjusted WK2 — FVS runs RDEND at
@@ -1488,6 +1544,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # FVS_TreeList MortPA (dbstrls.f DP=WK2/GROSPC) and OMORT (Σ WK2·CFV) read MORTS's WK2 itself, not the
         # PROB−(PROB−WK2) difference, which rounds to the survivor's ULP (±10-20 ULP of WK2 on small kills).
         wk2_0 = _morts_wk2(s, old_tpa, nlive)
+        # A fire cycle that did not TRIPLE (OC/OP never triple): mortality_and_fire! already set mort_pa to FMKILL(1)'s
+        # WK2 = MAX(MORTS, FIRKIL) (fmkill.f:86). Past the fire the PROB−survivor recovery above rounds FIRKIL (OC oct01
+        # FFE stand 2008 MortPA 1.4498478 live vs 1.4498476), so keep that WK2 where nothing after FMKILL re-killed it.
+        if fire_cyc && s.fire !== nothing && length(s.fire.firkil) >= nlive
+            @inbounds for i in 1:nlive
+                t.tpa[i] == max(0f0, old_tpa[i] - t.mort_pa[i]) && (wk2_0[i] = t.mort_pa[i])
+            end
+        end
         if rd_wk2 !== nothing                  # RDEND's WK2 where nothing after it re-killed the record
             @inbounds for i in 1:min(nlive, length(rd_wk2))
                 t.tpa[i] == max(0f0, old_tpa[i] - rd_wk2[i]) && (wk2_0[i] = rd_wk2[i])
@@ -1634,7 +1698,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
     # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
     # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
-    if !tripled && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         rd_grow_apply!(s.root_disease, s, fint)
     end
@@ -1717,7 +1781,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Mowraski NMV) uses the pre-increment age this cycle. The one ABIRTH aging for every variant that reads it.
     _age_up && @inbounds(for i in 1:n; t.birth_age[i] += fint; end)
     accr = 0f0
-    @inbounds for i in 1:n
+    # OC/OP ORGVOLS: organon/vols.f:121 WK5(I)=0, and the LORGVOLS branch GOes TO 200 before WK5 is loaded ⇒ OACC = 0.
+    _lorgvols(s) || @inbounds for i in 1:n
         d = t.cuft_vol[i] - old_cfv2[i]     # OACC over the tripled set; FVS clamps
         d > 0f0 && (accr += d * t.tpa[i])   # negative growth to 0 (vols.f: CFV>tcf ⇒ WK5=0)
     end
@@ -1902,7 +1967,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # driver over this cycle's regen HERE, then report — post DBH-UPDATE (grown DBH for Live_BA), post the end-of-period
     # VOLS, post rd_grow_apply!→rdinoc decay. jl reported before establishment and entered the regen only at the next
     # cycle start (MEASURED FVSem_g16 196378260020004 rootdis 2032: UnInf_TPA live 341.25, jl 284.12 — the 2031 cohort).
-    if !tripled && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
+    if (!tripled || rd_fire_post) && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
        s.root_disease.driver !== nothing
         let rd = s.root_disease, d = rd.driver::RDDriver
             d.n != s.trees.n && (rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s))
@@ -1952,6 +2017,12 @@ function run_keyfile(keypath::AbstractString;
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
+        if prev_stand[] !== nothing                       # COMMON carried from the previous stand of the run
+            pc = prev_stand[].control
+            copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+            copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
+            carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
+        end
         prev_stand[] = s
         notre!(s)
         setup_growth!(s)
@@ -2033,6 +2104,7 @@ function run_keyfile(keypath::AbstractString;
             svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
+        svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.
@@ -2108,7 +2180,8 @@ function run_keyfile(keypath::AbstractString;
                 write_dbs_rd_det!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.det_rows, s.coef)
             end
             s.control.dbs_calibstats &&
-                write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef)
+                write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef;
+                                      fnmin = s.control.cal_fnmin)
             (s.control.dbs_invstats && stats_res !== nothing) &&     # DBSSTATS (stats.f → dbsstats.f, ISTATS1/2)
                 write_dbs_stats!(s.control.dbs_out_file, caseid, String(sid), stats_res, s.coef)
             (s.control.dbs_regrepts && !isempty(s.control.regen_ingrow)) &&   # DBSINGROW (estab.f label 258, IREG5)

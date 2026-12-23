@@ -99,6 +99,7 @@ include("variants/britishcolumbia/becset.jl")           # BC BEC-zone parse (hab
 include("variants/britishcolumbia/site_index.jl")       # BC site/habitat (chunk 2): KODTYP→ITYPE + Stage SDImax
 include("variants/britishcolumbia/dg_coefficients.jl")  # BC V3 DG coeffs (ZNKONST/SSKONST) + matcher/DDS/bark — chunk 3
 include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!) — chunk 3 (not yet in simulate dispatch)
+include("variants/britishcolumbia/v2_sei.jl")           # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/V2SEICOR/JBECY/ITYPE)
 include("variants/britishcolumbia/v2_diameter_growth.jl") # BC V2-regime large-tree DDS formula (ESSF/MS/PP) — chunk 2b (task #133)
 include("variants/britishcolumbia/height_growth_coefficients.jl") # BC V3 HTG coeffs (LTHG/LTSP) + bc_v3_htg — chunk 4
 include("variants/britishcolumbia/height_growth.jl")             # BC height_growth!(::BritishColumbia) — chunk 4 (V3)
@@ -250,6 +251,7 @@ include("variants/oregoncoast/organon_cratet.jl")    # OC setup height dubbing (
 include("variants/oregoncoast/organon_dgf.jl")       # OC FVS-native Wykoff DGF for IORG=0 trees (oc/dgf.f + DGCONS + forkod) — chunk C9
 include("variants/oregoncoast/organon_htgf.jl")      # OC FVS-native HTGF for IORG=0 trees (oc/htgf.f + findag + htcalc) — chunk C9 step 4
 include("variants/oregoncoast/organon_volume.jl")    # OC BLM cubic volume (blmvol/blmtap/formcl BLM711) — chunk C10a
+include("variants/oregoncoast/organon_orgvol.jl")    # OC/OP ORGVOLS: ORGANON OSU volume equations (organon/orgvol.f + voleqns.f + vols.f LORGVOLS)
 include("variants/oregoncoast/small_tree_growth.jl") # OC/OP REGENT small-tree height+DBH (regent.f+smhtgf.f) for D<XMAX IORG=0 trees
 include("variants/oregoncoast/crown.jl")             # OC FVS-native rank-Weibull crown CHANGE for IORG=0 trees (oc/crown.f CASE DEFAULT)
 include("variants/oregoncoast/ffe_coefficients.jl")  # OC FFE crown-biomass coeffs (fmvinit.f V2T / fmcrow.f ISPMAP / dbh_min)

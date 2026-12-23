@@ -100,6 +100,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     dbh0 = s.calib.oc_dbh0; resize!(dbh0, t.n)
     ht0 = s.calib.oc_ht0; cr0 = s.calib.oc_cr0; resize!(ht0, t.n); resize!(cr0, t.n)
     @inbounds for i in 1:t.n; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
+    s.calib.oc_cr0_cycle = s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
     @inbounds for i in 1:t.n; dbh0[i] = t.dbh[i]; end
     @inbounds for i in 1:t.n
         d0 = t.dbh[i]; d0 <= 0f0 && continue
@@ -162,21 +163,6 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         end
         t.ht_growth[i] = htg
         t.height[i] = h_old + htg
-        if iorg && g !== nothing
-            # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
-            # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
-            # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
-            # CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
-            icr_old = Int(t.crown_pct[i])
-            icri = trunc(Int, (Float32(icr_old) + (crnew_org - Float32(icr_old))) + 0.5f0)
-            if icr_old != 0
-                crln = t.height[i] * Float32(icr_old) / 100f0
-                crmax = (crln + htg) / (t.height[i] + htg) * 100f0
-                Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
-            end
-            icri > 95 && (icri = 95); icri < 1 && (icri = 1)
-            t.crown_pct[i] = Int32(icri)
-        end
         t.diam_growth[i] = dg            # YR-basis DG: MORTS reads it so (morts.f:210 G=(DG/BARK)*(FINT/5)); gradd_dg_scale! rescales it after MORTS
         # gradd.f:67-90 (FINT≠YR): DG → FINT basis, BARK=BRATIO(D,HT) at the pre-UPDATE D — the value UPDATE then adds to DBH.
         dg_upd = dg
@@ -193,6 +179,27 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # is applied at UPDATE), so the pre-UPDATE DBH those passes read is that value, not the start-of-cycle one: MEASURED FVSoc_tiered
         # 15148784010497 plant_cyc cycle 3 MORTS ES014 D=0.10667 (REGENT) vs start 0.10261 ⇒ TOKILL 7.696978 vs 7.696754.
         dbh_direct === nothing || (dbh0[i] = dbh_direct)
+        if iorg && g !== nothing
+            # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
+            # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
+            # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
+            # CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
+            # CRNMULT (oc/crown.f:353-363): in the DLOW/DHI band on the UPDATEd DBH, CRNEW = ICR + CHG·CRNMLT, and an ICR=0
+            # record's ICRI is then ×CRNMLT (9052). Computed here, after the DBH update below it in FVS order.
+            icr_old = Int(t.crown_pct[i])
+            cmult, cdlow, cdhi = crn_mult_band(s.control, sp, current_cycle_year(s))
+            inband = cdlow <= t.dbh[i] <= cdhi
+            chg_o = crnew_org - Float32(icr_old)
+            icri = trunc(Int, (Float32(icr_old) + (inband ? chg_o * cmult : chg_o)) + 0.5f0)
+            (icr_old == 0 && inband) && (icri = trunc(Int, Float32(icri) * cmult))
+            if icr_old != 0
+                crln = t.height[i] * Float32(icr_old) / 100f0
+                crmax = (crln + htg) / (t.height[i] + htg) * 100f0
+                Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
+            end
+            icri > 95 && (icri = 95); icri < 1 && (icri = 1)
+            t.crown_pct[i] = Int32(icri)
+        end
         # Broken/dead-top trees: grow the NORMAL (NORMHT) height by the same increment as the standing
         # height (update.f:65-67 `NORMHT=INT(REAL(NORMHT)+(HTG*100.+.5))`; op order matched exactly).
         t.norm_ht[i] > 0 &&

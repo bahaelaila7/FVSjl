@@ -22,7 +22,7 @@
 const KNOWN_NOOP = Set([
     # pure I/O / echo / debug / report control
     "SCREEN", "NOSCREEN", "ECHOSUM", "ECHO", "NOECHO", "NOSUM",
-    "NODEBUG", "DEBUG", "CALBSTAT", "REWIND", "ENDFILE", "FVSSTAND",
+    "NODEBUG", "DEBUG", "REWIND", "ENDFILE", "FVSSTAND",
     # CCADJ (sstage.f act 444): adjusts CCCOEF/CCCOEF2 used ONLY inside SSTAGE (the structural-
     # stage CLASSIFICATION, Stage et al.) — verified .sum-inert (FVSjl doesn't emit SSTAGE; the
     # coefficient never reaches DGF/CCF growth). Variant-agnostic (sstage is base). Recognize when
@@ -148,13 +148,11 @@ function kw_strclass!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# NOHTDREG (sn keyword option 60) — HT-DBH REGRESSION CALIBRATION control (LHTDRG), NOT an establishment flag.
-# Per sn keyword option-60 handling: field 2 > 0 INVOKES the per-species height-diameter calibration
-# (LHTDRG=.TRUE.); blank/zero SUPPRESSES it (= the SN default, grinit.f:104 LHTDRG=.FALSE.). jl models only the
-# default/suppress path: regent.f's HTDBH-inventory-inverse small-tree DBH branch (which is exactly what fires
-# when LHTDRG=.FALSE. OR a species is Wykoff-calibrated, IABFLG=1). The INVOKE form would (a) switch IABFLG≠1
-# species to regent.f's Wykoff HT-DBH equation branch and (b) run cratet.f's ≥3-obs HT-DBH regression fit —
-# both UNPORTED. So the suppress/default form is a faithful no-op; the invoke form is flagged, not silently wrong.
+# NOHTDREG (keyword option 60) — HT-DBH REGRESSION CALIBRATION control (LHTDRG), NOT an establishment flag.
+# Field 2 > 0 INVOKES the per-species height-diameter calibration (LHTDRG=.TRUE.); blank/zero SUPPRESSES it (the
+# eastern default, sn/grinit.f:104). The invoke form drives: cratet.f's ≥3-obs Wykoff intercept fit + calibrated dub
+# (dub_missing_heights!, HT2 from eastern_wykoff_ht12 for SN/CS/LS/NE), and regent.f's Wykoff small-tree / LESTB DBH
+# branch for IABFLG≠1 species (regent_wykoff_dk).
 function kw_nohtdreg!(s::StandState, rec::KeywordRecord)
     # initre.f:2605-2674: field 1 = species (SPDECD; <0 group / 0 or blank = all / >0 one), field 2 = invoke flag.
     # field 2 > 0 ⇒ LHTDRG[sp]=TRUE (invoke the HT-DBH calibration); blank/0 ⇒ LHTDRG[sp]=FALSE (= grinit default).
@@ -229,18 +227,35 @@ function kw_invyear!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# OPTION 94 — SITECODE (initre.f:2546): site index for the site species / all.
-# Fields: array[1]=species (or 0=all), array[2]=site index.
+# OPTION 94 — SITECODE (vbase/initre.f:9600-9634). Field 1 = species (alpha/FIA/numeric code, SPGROUP name, or
+# 0/blank/ALL = every species) decoded by SPDECD; field 2 = site index; field 3 > 0 = force this species to be the
+# site species. The site species is the FIRST SITECODE species (ISISP set only while still 0, :9604/:9625), and a
+# value ≤ 7 is a Dunning code, never stored as SITEAR (:9631 `> 7.`, group :9608 / all :9613 `> 5.`).
+# (jl had read field 1 numerically only: an alpha code `SITECODE ES 90` decoded to 0 ⇒ every species got SI 90 and
+# the site species stayed the SITSET default.)
 function kw_sitecode!(s::StandState, rec::KeywordRecord)
-    si = rec.values[2]
-    isp = nint(rec.values[1])
-    if isp <= 0
-        fill!(s.plot.sp_site_index, si)
-    elseif 1 <= isp <= MAXSP
-        s.plot.sp_site_index[isp] = si
-        s.plot.site_species = Int32(isp)        # ISISP — the site species
+    v = rec.values; pr = rec.present; p = s.plot
+    is = _spdecd_field(s, rec, 1)
+    is === nothing && return                                   # :9603 IS=-999 ⇒ GOTO 10
+    if is < 0                                                  # :9605-9612 species group
+        grp = s.control.sp_groups[-is]
+        (p.site_species == 0 && !isempty(grp)) && (p.site_species = grp[1])
+        if pr[2] && v[2] > 5f0
+            for sp in grp; p.sp_site_index[sp] = v[2]; end
+        end
+    elseif is == 0                                             # :9613-9622 all species
+        if !pr[2]
+            errgro!(s, 4); return                              # KEYDMP + ERRGRO(.TRUE.,4) ⇒ GOTO 10
+        end
+        v[2] > 5f0 && fill!(p.sp_site_index, v[2])
+    else                                                       # :9624-9633 one species
+        p.site_species == 0 && (p.site_species = Int32(is))
+        (pr[2] && v[2] > 7f0) && (p.sp_site_index[is] = v[2])
+        (pr[3] && v[3] > 0f0) && (p.site_species = Int32(is))
     end
-    rec.present[2] && (s.plot.site_index = si)
+    # :9636-9648 a field-2 value ≤ 7 is a Dunning site class (CALL DUNN) — not ported (DUNN is a dummy in the
+    # eastern variants; the western CA/NC/SO/WS/OC DUNN tables are open).
+    pr[2] && (p.site_index = v[2])
     return
 end
 
@@ -288,7 +303,7 @@ per-species SDI constants, so the SDImax-driven self-thinning mortality is keyed
 user's BAMAX. Without the keyword (`ba_max == 0`) the SDImax stays dynamic, as before.
 """
 function kw_bamax!(s::StandState, rec::KeywordRecord)
-    rec.present[1] && rec.values[1] > 0f0 && (s.control.ba_max = Float32(rec.values[1]))
+    rec.present[1] && rec.values[1] > 0f0 && (s.control.ba_max = Float32(rec.values[1]); s.control.lbamax = true)   # initre.f:2556-2559
     return
 end
 
@@ -804,7 +819,10 @@ function kw_svs!(s::StandState, rec::KeywordRecord)
     c.svs_irpoles = Int32(clamp(trunc(Int, rec.present[3] ? rec.values[3] : 0.0), 0, 1))   # IRPOLES=IFIX(ARRAY(3))
     c.svs_idplots = Int32(clamp(trunc(Int, rec.present[4] ? rec.values[4] : 0.0), 0, 1))   # IDPLOTS=IFIX(ARRAY(4))
     c.svs_imetric = Int32(clamp(trunc(Int, rec.present[6] ? rec.values[6] : 0.0), 0, 1))   # IMETRIC=IFIX(ARRAY(6))
-    c.svs_on      = !rec.present[7]     # field 7 present ⇒ JSVOUT=-1 (no files); else JSVOUT=90 (on)
+    # field 7 present ⇒ JSVOUT=-1 (svkey.f:82): SVS processes but SVOUT takes GOTO 26 (svout.f:123) — no picture, no index
+    # line, no NIMAGE — and nothing it does reaches the .sum or a later stand (svs_engine/kt/ms_jsv vs FVSkt_up: stand 2's
+    # pictures identical), so jl keeps SVS off; else JSVOUT=90 (on)
+    c.svs_on      = !rec.present[7]
     return
 end
 
@@ -1387,7 +1405,7 @@ function apply_setsite!(s::StandState)::Bool
         ((0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce)) || continue
         prm = a.params
         bamax = prm[2]; isp = round(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
-        bamax > 0f0 && (s.control.ba_max = bamax)
+        bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
             if siflag == 0f0
@@ -1464,6 +1482,21 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         d1m >= d2m && (errgro!(s, 4); return)
         push!(s.control.multipliers,
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
+        return
+    end
+    if kind === :crn
+        # initre.f option 96 (:3220-3243): IDT=1 unless field 1 (IFIX); species by SPDECD(2) (undecodable ⇒ card dropped);
+        # OPNEW(IDT,81,5,ARRAY(2..6)) stores the RAW fields — the `IF(ARRAY(5).LE.0.) ARRAY(5)=99.` default runs AFTER
+        # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
+        # rule). A blank multiplier is 0 (crown.f applies PRM(2) when ≥ 0). Field 6 = the DUB FLAG (ICFLG when > 0).
+        # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
+        # _ON_KW_METRIC in the dispatch loop.)
+        isp = _spdecd_field(s, rec, spfield)
+        isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        push!(s.control.multipliers,
+              GrowthMultiplier(kind, idt, Int32(isp), pr[3] ? Float32(v[3]) : 0f0, pr[4] ? Float32(v[4]) : 0f0,
+                               pr[5] ? Float32(v[5]) : 0f0, length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0))
         return
     end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
@@ -1676,22 +1709,49 @@ per-species value, whatever this tree's diameter is.
 """
 function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false,
                        def_mult::Float32 = 1f0, def_dlow::Float32 = 0f0, def_dhi::Float32 = 99f0)
-    mult, dlow, dhi = def_mult, def_dlow, def_dhi
+    mult, dlow, dhi, icflg = def_mult, def_dlow, def_dhi, false
     isempty(c.multipliers) && return (mult, dlow, dhi)
-    bestyr = typemin(Int32); bestspec = false
+    anycrn = false
     @inbounds for m in c.multipliers
-        (m.kind === :crn && sp_field_matches(c, m.species, sp) && m.year <= year) || continue
-        # crown.f statement 60 reverts a DUB-FLAG entry to 1.0 right after the LSTART pass, so it scales
-        # the inventory dub only. `c.start_year` is ISTDAT and is 0 unless a STDINFO/START date was
-        # given; the LSTART year is the FIRST CYCLE BOUNDARY (INVYEAR), which cycle_year[1] always holds.
-        (m.oneshot && !lstart && m.year <= c.cycle_year[1]) && continue
-        spec = m.species != 0
-        if m.year > bestyr || (m.year == bestyr && spec && !bestspec)
-            mult = m.value                       # PRM(2), applied when >= 0 (crown.f:150)
-            m.d1 > 0f0 && (dlow = m.d1)          # PRM(3) — only overwritten when > 0
-            dhi = m.d2                           # PRM(4) — initre.f forces it > 0 (blank => 99)
-            bestyr = m.year; bestspec = spec
+        (m.kind === :crn && sp_field_matches(c, m.species, sp)) && (anycrn = true; break)
+    end
+    anycrn || return (mult, dlow, dhi)
+    # The activity schedule (opexpn.f/opcycl.f, as _mults_active_index): a date 1..MAXCYC (≤ NCYC+1) is that cycle's
+    # start year; a dated activity fires in the cycle holding its date (before IY(2) ⇒ cycle 1); a date ≤ 0 fires in
+    # EVERY cycle, sequenced after that cycle's originals. Within a cycle: (date, input order) — OPSORT. crown.f's
+    # OPFIND at the top of each CROWN call applies them to the persistent CRNMLT/DLOW/DHI/ICFLG (crown.f:150-171:
+    # PRM(2) ≥ 0, PRM(3) > 0, PRM(4) > 0, PRM(5) > 0). Cycle 1's activities fire in the LSTART (CRATET) CROWN pass; at
+    # the end of that pass statement 60 resets CRNMLT=1 / ICFLG=0 for a DUB-FLAG species, and cycle 1's own CROWN
+    # finds nothing left to fire.
+    qc = _mults_cycle(c, Int(year))
+    for q in 0:(lstart ? 0 : qc)
+        # firings of cycle q in key order (date, every-cycle flag, k): repeated min-search (allocation-free, n small)
+        last = (typemin(Int), -1, 0)
+        while true
+            best = (typemax(Int), 2, typemax(Int)); bk = 0
+            @inbounds for (k, m) in enumerate(c.multipliers)
+                (m.kind === :crn && sp_field_matches(c, m.species, sp)) || continue
+                my = Int(m.year)
+                key = if my <= 0
+                    (cycle_year_at(c, q), 1, k)
+                else
+                    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my
+                    _mults_cycle(c, d) == q || continue
+                    (d, 0, k)
+                end
+                (key > last && key < best) && (best = key; bk = k)
+            end
+            bk == 0 && break
+            m = c.multipliers[bk]
+            m.value >= 0f0 && (mult = m.value)
+            m.d1 > 0f0 && (dlow = m.d1)
+            m.d2 > 0f0 && (dhi = m.d2)
+            m.oneshot && (icflg = true)
+            last = best
         end
+        # crown.f statement 60 after the LSTART pass — which CRATET runs only `IF(MISSCR)`; with no missing crown cycle 1's
+        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists.
+        (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
     end
     return (mult, dlow, dhi)
 end
@@ -2758,7 +2818,8 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         isempty(k) && continue
         k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
               "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
-              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB") && (out_req = true)
+              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB",
+              "FUELSOUT", "FUELREDB", "BURNREDB", "MORTREDB") && (out_req = true)
         if k == "END"
             break
         elseif k == "DSNOUT"
@@ -2768,10 +2829,14 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # ⇒ FVS16 "DSNOUT DATA BASE CAN NOT BE REDEFINED" — the name is read and discarded, output stays put.
             else
                 s.control.dbs_out_file = fname
-                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
                 # dbsin.f:127-173: DBSOPEN then DBSCASE(1) — IFORSURE=1 forces the case (dbscase.f:135 IFORSR=IFORSURE), so
-                # CASEID is assigned now whether or not an output table has been requested.
-                s.control.dbs_caseid_set = true
+                # CASEID is assigned now whether or not an output table has been requested. The BC/ON build links
+                # metric/dbsqlite/dbsin.f instead, whose DSNOUT (:167-171) only DBSOPENs and blanks CASEID — no case yet,
+                # so a later DSNOUT is still accepted (measured: FVSon_up writes the second DSNOUT's file).
+                if !_metric_variant(s.variant)
+                    s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # Stand_CN fixed at DBSCASE(1)
+                    s.control.dbs_caseid_set = true
+                end
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
@@ -2780,8 +2845,11 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
-            s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
-            s.control.dbs_caseid_set = true
+            # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
+            if !_metric_variant(s.variant)
+                s.control.case_cn === nothing && (s.control.case_cn = s.control.stand_cn)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
+                s.control.dbs_caseid_set = true
+            end
         elseif k == "TREESQL"
             treesql = _read_dbs_sql!(kr)
         elseif k == "SUMMARY"
@@ -3688,20 +3756,35 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             end
             (s.variant isa Olympic && c.org_imodty == 3) &&
                 error("ORGANON ORGINFO VERSION 3 (SMC) is not yet ported in FVSjl (OP runs NWO only)")
-        elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS (ORGANON/OSU volumes)
-            if r.present[1] && r.values[1] >= 1
-                c.lorgvols = true
-                error("ORGANON ORGVOLS (OSU volume equations, orgvol.f) is not yet ported in FVSjl")
+        elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS: organon/vols.f computes
+            if r.present[1] && r.values[1] >= 1       # every record's volume with the OSU equations (VOLCAL)
+                c.lorgvols = true                     # — compute_volumes_orgvols! (organon_orgvol.jl)
             end
+        elseif k == "OSUCFVOL"                        # orin.f:500-530 — cubic specs (field blank ⇒ keep)
+            if r.present[1]
+                v = Float32(r.values[1]); c.org_cftd = v < 0f0 ? 0f0 : v > 6f0 ? 6f0 : v   # CFTD clamped to [0,6]
+            end
+            if r.present[2]
+                v = Float32(r.values[2]); c.org_cfsh = v >= 4.5f0 ? 4.49f0 : v              # CFSH
+            end
+            r.present[3] && (c.org_cftdhw = Float32(r.values[3]))                          # CFTDHW
+        elseif k == "OSUBFVOL"                        # orin.f:600-650 — board-foot log specs
+            if r.present[1]
+                v = Float32(r.values[1]); c.org_logtd = v < 2f0 ? 2f0 : v                   # LOGTD ≥ 2
+            end
+            r.present[2] && (c.org_logta = Float32(r.values[2]))                            # LOGTA (inches)
+            if r.present[3]
+                v = Float32(r.values[3]); c.org_logsh = v >= 4.5f0 ? 4.49f0 : v             # LOGSH
+            end
+            r.present[4] && (c.org_logll = Float32(r.values[4]))                            # LOGLL
+            r.present[5] && (c.org_logml = Float32(r.values[5]))                            # LOGML
         elseif k == "INPFILE"                         # orin.f:400 — next record is an ORGANON tree-file name (ORG_INTREE)
             read_raw_line!(kr)
             error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
-            c.lorganon = false
-            error("ORGANON ORGOFF (FVS-native growth/mortality for the ORGANON species) is not yet ported in FVSjl")
+            c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
-        # OSUCFVOL / OSUBFVOL (orin.f:500/600) set the OSU volume merchandising limits, read only by orgvol.f when
-        # LORGVOLS — inert without ORGVOLS.
+        # OSUCFVOL / OSUBFVOL values are read only by orgvol.f VOLCAL under LORGVOLS — inert without ORGVOLS.
     end
     return
 end
@@ -3908,6 +3991,11 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
     elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
     elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
+    elseif kw == "CALBSTAT"                            # initre.f:2757-2763 opt 83: JOCALB (the text report is not emitted)
+        rec.present[2] && (s.control.cal_fnmin = Float32(rec.values[2]))   # FNMIN (large-tree DG calibration minimum)
+        s.control.cal_fnmin < 3f0 && (s.control.cal_fnmin = 3f0)
+        rec.present[3] && (s.control.cal_ncalht = trunc(Int, Float32(rec.values[3])))   # NCALHT=IFIX(ARRAY(3))
+        s.control.cal_ncalht < 3 && (s.control.cal_ncalht = 3)
     elseif kw == "STATS"                               # initre.f:1323-1335 opt 36: LSTATS; field 1 = ALPHA (∉(0,1) ⇒ 0.05)
         s.control.lstats = true
         rec.present[1] && (s.control.stats_alpha = Float32(rec.values[1]))
@@ -4084,8 +4172,10 @@ TREEDATA). Returns the terminating reason (:process, :stop, :eof).
 # (initre.f:280-285), and the default HABTYP call with a blank code for a stand whose KODTYP was never set
 # (initre.f:384-387 — no DB PV_CODE, no STDINFO habitat).
 function _process_errgro!(s::StandState, notrees::Bool)
-    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
+    # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
     (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
+    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
     return
 end
 

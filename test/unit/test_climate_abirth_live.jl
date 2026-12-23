@@ -8,18 +8,20 @@
 # GRADD ages every record +FINT (gradd.f:205).
 #
 #   ie5c  CLIMATE GROWMULT 1.1, CGCM3_A2 with pSite + DE* columns, no keywords (AUTOES regen; ESCPRS in ESTAB).
+#   ie5e  ie5c + COMPRESS 2002 (target 100): the cycle-1 COMCUP compression runs before any ESCPRS, so the COMCUP dub
+#         (comcup.f:174-189) is the one that ages the inventory records; COMPRS also classifies on the DO-220 DG.
 #   ie5d  as ie5c without pSite (XGSITE≡1 so XRELGR is never masked by MIN(XGSITE,…)), + ESTAB PLANT 2005 PP 300.
 #         Before the escprs/comcup FINDAG dub was ported for IE, four AF records carried ABIRTH 10 instead of
 #         11.88/12.44/12.13/11.72 at the 2022 CLGMULT ⇒ FVS_Climate 2022 AF GrowthMult 1.01495 vs live 1.01629 and 895
 #         TreeList rows ~1e-6 off in 2032.
 #
 # Expectations: the oracle .sum rows, every numeric FVS_Climate column (all years × species) and TreeList TPA/DBH/Ht for
-# every record of every year. One named open residual: ie5c 2012 TreeIndex 2708 (DF regen) DBH/Ht ~1e-7 rel, present
-# with or without the ABIRTH changes (see /workspace/.postswap/resume/port-escprs-followups.md).
+# every record of every year. (ie5c 2012 TreeIndex 2708 — DF regen DBH/Ht 1 ULP — was BACHLO's ALOG: jl used Julia's Float32
+# log, FVS glibc logf; MEASURED ie/regent.f ZZRAN 0xBF99F473 live vs 0xBF99F474 jl. Closed in core/rng.jl.)
 
 using Test, FVSjl, SQLite, DBInterface
 const _AB_FX = joinpath(@__DIR__, "..", "fixtures", "climate_abirth")
-const _AB_OPEN = Dict("ie5c" => Set([(2012, 2708)]), "ie5d" => Set{Tuple{Int,Int}}())
+const _AB_OPEN = Dict("ie5c" => Set{Tuple{Int,Int}}(), "ie5d" => Set{Tuple{Int,Int}}(), "ie5e" => Set{Tuple{Int,Int}}())
 
 function _ab_csv(path)
     rows = Vector{Vector{SubString{String}}}()
@@ -30,7 +32,7 @@ function _ab_csv(path)
     return rows
 end
 
-@testset "Climate ABIRTH (CLGMULT/CLMORTS BIRTHYR) == FVSie_up: $k" for k in ("ie5c", "ie5d")
+@testset "Climate ABIRTH (CLGMULT/CLMORTS BIRTHYR) == FVSie_up: $k" for k in ("ie5c", "ie5d", "ie5e")
     dir = mktempdir()
     for ext in (".key", ".tre"); cp(joinpath(_AB_FX, k * ext), joinpath(dir, k * ext)); end
     txt = cd(() -> FVSjl.run_keyfile(k * ".key"; variant = FVSjl.InlandEmpire(), output = :sum), dir)

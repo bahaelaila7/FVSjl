@@ -283,7 +283,7 @@ function dgf!(s::StandState, ::SouthCentralOregon)
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + conspp
         elseif isp == 24                                          # AS: aspen DGFASP (UT), raw crown pct
             cr_raw = Float32(t.crown_pct[i])
-            rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : stand_qmd(s)
+            rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250)
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             dds = aspdg + flog(cor2_of(s, isp)) + cor
         elseif isp == 22                                          # RA: red alder decreasing-increment eqn

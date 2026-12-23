@@ -453,6 +453,10 @@ function apply_pileburn!(s::StandState)::Bool
     for a in sort!(filter(a -> a.icflag == Int32(2523) && act_due(s, a.year), s.control.schedule); by = a -> act_year(s, a.year))
         last = a
     end
+    # FMMAIN runs FMCBA(IYR,0) (fmmain.f:139) BEFORE FMTRET (:158): on the first FFE cycle that call loads the initial dead
+    # fuels the pile burn then works on; jl's load otherwise comes later (ffe_fuel_update!). MEASURED FVSkt_up 196396140020004
+    # PILEBURN 2012 (inventory year) + SIMFIRE 2022: #PRE_FIRE_LOAD 2.35 29.95 3.40 0.42 5.65 26.96 live, jl burned nothing.
+    (last !== nothing && !fs.fuels_init) && fmcba!(s)
     for a in (last === nothing ? () : (last,))
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0
         fulcon = a.params[4] / 100f0; trmort = clamp(a.params[5] / 100f0, 0f0, 1f0)
@@ -472,6 +476,7 @@ function apply_pileburn!(s::StandState)::Bool
                 cwd[sz, k, l] = cwd[sz, k, l] - pile; piled[sz, k, l] = pile
             end
         end
+        svs_fmcons_tcwd!(s, piled)                             # FMCONS(…,ICALL=0) TCWD over CWD(1,·) then CWD(2,·) (fmcons.f:268)
         @inbounds for j in 1:11
             burnz = 0f0
             for k in 1:2, l in 1:4; burnz = burnz + piled[j, k, l]; end
@@ -484,6 +489,9 @@ function apply_pileburn!(s::StandState)::Bool
             cwd[sz, k, l] = cwd[sz, k, l] + piled[sz, k, l]
         end
         fs.exposr_last = (affect * atreat) * 100f0             # EXPOSR = PLAREA*100 (fmcons.f:249)
+        # the same FMCONS (ICALL 0) then marks the year a disturbance (fmcons.f:247-258). MEASURED FVSkt_up 196396140020004
+        # PILEBURN 2022 1/50/30/70/0: 2032 TPA 719 live, 670 without the TALLY.
+        _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last)
         # optional uniform tree mortality → snags + crown debris (mirrors the fmburn! fire kill→snag path)
         if trmort > 0f0
             t = s.trees; coef = s.coef

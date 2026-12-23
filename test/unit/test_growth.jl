@@ -24,10 +24,11 @@ const KEY3 = "/workspace/ForestVegetationSimulator/tests/FVSsn/snt01.key"
     # the WC·CORI calibration point, snt01): live COR SK=0.700993, AB=1.085818 — jl matches BIT-EXACT
     # (Float32). The old targets 0.656/1.016 were Oracle A's (FVSjulia) values, ~7% wrong; the loose
     # atol 0.05/0.08 existed only to absorb that OA error. (jl's snt01.sum is bit-exact vs live all cycles.)
-    # Float32-ULP floor: jl matches the 6-decimal live stamp to |Δ|=1.19e-7 (one Float32 ULP at this
-    # magnitude — the stamp literal rounds to a neighbouring Float32). atol 2f-7 corners that single op
-    # (was 1f-4, ~1000× padded; the old 0.05/0.08 absorbed Oracle-A's ~7% error, since removed).
-    @test_broken s.calib.dg_cor[65] == 0.700993f0   # jl f32 vs 6-decimal live COR stamp; doctrine #9 (final-rounding ULP)
+    # SK exact bits from the strict oracle (instrumented sn/dgdriv.f after :589 COR(ISPC)=WC*CORI, WRITE Z8 of
+    # TRANSFER(COR(ISPC),1), snt01 stand 1, 2026-12-23): 0x3F337448. The old literal 0.700993f0 was the 6-decimal debug
+    # stamp, which rounds to the neighbouring Float32 0x3F337447 — a test-side artifact, not an engine residual.
+    @test s.calib.dg_cor[65] == reinterpret(Float32, 0x3f337448)   # BIT-EXACT vs FVSsn_strict
+    @test s.calib.dg_cor[33] == reinterpret(Float32, 0x3f8afc16)   # AB, same dump
     # AB now EXACT after the calibration-AVH fix (calibrate_diameter_growth! uses the CURRENT-stand
     # AVHT40 in the past-state DGF, not the backdated one — FVS DENSE doesn't backdate AVH). The fix
     # was root-caused on FIA stand 160545945010854 (backdated AVH gave COR 1.377 vs live 1.548, a 19%

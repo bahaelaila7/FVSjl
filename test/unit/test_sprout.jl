@@ -52,14 +52,21 @@ using FVSjl: nsprec_sn, sprtht_sn, essprt_sn, sprout_dbh, coefficients, Southern
                                   (1f0 / ((10f0/0.7788f0) - 0.4403f0)))))
     end
 
-    @testset "ESUCKR sprout DBH (Wykoff H-D inverse, IABFLG=1)" begin
-        # DBH = HT2/(ln(HT-4.5) - HT1) - 1, floored at 0.1; HT<=4.5 -> 0.1.
-        # sp65: HT1=4.5142, HT2=-5.2205
-        @test sprout_dbh(coef, 65, 15.0f0) == (-5.2205f0 / (log(15f0 - 4.5f0) - 4.5142f0) - 1f0)
-        @test sprout_dbh(coef, 33, 12.0f0) == (-4.7206f0 / (log(12f0 - 4.5f0) - 4.4772f0) - 1f0)
-        @test sprout_dbh(coef, 22,  4.5f0) == 0.1f0     # HT == 4.5 -> floor
-        @test sprout_dbh(coef, 22,  3.0f0) == 0.1f0     # HT < 4.5  -> floor
-        @test sprout_dbh(coef, 65, 15.0f0) >= 0.1f0     # never below floor
+    @testset "ESUCKR sprout DBH (strp/esuckr.f:296-307, SN/CS/LS/NE eastern_sprout_dbh)" begin
+        # DBH = HT2/(ALOG(HT-4.5) - AX) - 1, floored at 0.1; HT<=4.5 -> 0.1. ALOG = glibc logf (FVSjl.flog).
+        # AX = HT1 when IABFLG=1 (default), else the cratet NOHTDREG intercept AA. sp65: HT1=4.5142, HT2=-5.2205.
+        st = StandState(Southern()); init_blockdata!(st, st.variant)
+        esd(sp, h) = FVSjl.eastern_sprout_dbh(st, sp, h)
+        @test esd(65, 15.0f0) == (-5.2205f0 / (FVSjl.flog(15f0 - 4.5f0) - 4.5142f0) - 1f0)
+        @test esd(33, 12.0f0) == (-4.7206f0 / (FVSjl.flog(12f0 - 4.5f0) - 4.4772f0) - 1f0)
+        @test esd(22,  4.5f0) == 0.1f0     # HT == 4.5 -> floor
+        @test esd(22,  3.0f0) == 0.1f0     # HT < 4.5  -> floor
+        # NOHTDREG-calibrated species (IABFLG=0): AX = AA, not HT1 (esuckr.f:298-302)
+        st.calib.ht_dbh_iabflg[65] = Int32(0); st.calib.ht_dbh_aa[65] = 4.40f0
+        @test esd(65, 15.0f0) == (-5.2205f0 / (FVSjl.flog(15f0 - 4.5f0) - 4.40f0) - 1f0)
+        # Fort Bragg (IFOR=20) HT1/HT2 overrides (sn/sitset.f:846-858): sp13 HT1 4.79, HT2 -8.5
+        st.plot.forest_idx = Int32(20)
+        @test esd(13, 20.0f0) == (-8.5f0 / (FVSjl.flog(20f0 - 4.5f0) - 4.79f0) - 1f0)
     end
 
     @testset "ESTUMP cut-log fidelity (_log_cut!)" begin

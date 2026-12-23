@@ -404,6 +404,8 @@ still < 1 (a fire-scorched survivor keeps its reduced crown, fmeff.f:494-509, fm
 function ffe_fmcrow!(s::StandState)
     fs = s.fire; (fs === nothing || !fs.active) && return s
     fs.fmcrow_on = true
+    # cr/fmcrow.f:106 runs ahead of `IF (ITRN.EQ.0) RETURN` (fmcrow.f:115): an empty Black Hills stand still sets ISPMAP(13)=25
+    s.variant isa CentralRockies && _cr_fmcrow_latch!(s)
     t = s.trees; n = t.n
     n == 0 && return s
     ord = Vector{Int32}(undef, n)

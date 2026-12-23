@@ -853,7 +853,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          ipprep_in::AbstractVector = Int[],
                          ipprep_out::Union{Nothing,Vector{Int32}} = nothing,
                          prob1_pt_ip::AbstractMatrix = Array{Float32}(undef, 0, 0),
-                         nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0))
+                         nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
+                         match_plprob::AbstractVector = Float32[])   # estab.f MATCH=1: per-point PLPROB (empty ⇒ MATCH=0)
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     # Per-INVENTORY-POINT tally accumulation (optional out-param): plot n belongs to point
     # div(n-1,idup)+1 (same NCOUNT order as the NSTORE fill). Filled when caller supplies a sized
@@ -1086,9 +1087,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         _ipn = (_use_prep && n <= length(ipprep)) ? Int(ipprep[n]) : Int(iprep)
         (has_state && _ptn <= size(nstore_ptip, 1) && 1 <= _ipn <= size(nstore_ptip, 2)) &&
             (nstore[n] = nstore_ptip[_ptn, _ipn])
-        ns = has_state ? Int(nstore[n]) : 0
+        ns_in = has_state ? Int(nstore[n]) : 0
         pn = has_state ? pnn[n] : 0f0
-        newtpp = max(0, itpp - ns)
         # Per-plot PROB1 (estab.f:572-584): on the DISTURBANCE tally the stocking logit ie_estock carries a
         # per-IPREP SPRE term (estock.f), so each plot's PROB1 depends on its sampled IPPREP. `prob1_prep`
         # (=[PROB1(IPREP=1..3)], supplied only when the default/keyword prep is active) selects it; otherwise
@@ -1109,10 +1109,20 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                Float32(prob1_prep[ipprep[n]]) : p1)
         # estab.f:583 IF(FTEMP.LT.PNN(NCOUNT)) FTEMP=PNN(NCOUNT)+0.0001 — after the [0.0001,0.999] clamp.
         (has_state && p1n < pn) && (p1n = pn + 0.0001f0)
+        # estab.f:236-237 MATCH=1 (a TALLY 1 more than 20 years after the inventory): :588-591 NSTORE(NCOUNT)=
+        # INT((PLPROB(NNID)·DUPNPT)/(FTEMP·300)+0.5) with FTEMP = this plot's PROB1, so the existing sub-REGNBK trees of
+        # the point count against ITPP (:683 NEWTPP=ITPP−NSTORE) and :950 books every tree at PROB1·NEWTPP/ITPP — "do
+        # not create tree records that would essentially be redundant with those in the inventory". MEASURED FVSkt_up
+        # 196396140020004 THINBTA 2032 (inventory 2012, tally KDT 2041): point 3 PLPROB 8.616 ⇒ NSTORE 2 ⇒ 0 new trees
+        # per plot, ESPROB 0.0001; jl booked a fresh cohort there (point 3 89.4 TPA vs live 9.0; stand +80 TPA).
+        ns = isempty(match_plprob) ? ns_in :
+             unsafe_trunc(Int, (Float32(match_plprob[clamp(_ptn, 1, length(match_plprob))]) * Float32(dupnpt)) /
+                               (p1n * 300f0) + 0.5f0)
+        newtpp = max(0, itpp - ns)
         # ESPROB (estab.f:944-951): a tree at plot-index I gets full PROB1 if new (I>NSTORE); an old tree
         # (I≤NSTORE) gets the increment PROB1-PNN; an ingrowth tally scales ALL trees by NEWTPP/ITPP.
         prob_old = max(p1n - pn, 0.0001f0)
-        esprob(i) = is_ingro ? max(p1n * (Float32(newtpp) / Float32(itpp)), 0.0001f0) : (i <= ns ? prob_old : p1n)   # estab.f:945-950 FTEMP2=NEWTPP/ITPP first, then FTEMP*FTEMP2
+        esprob(i) = (is_ingro || !isempty(match_plprob)) ? max(p1n * (Float32(newtpp) / Float32(itpp)), 0.0001f0) : (i <= ns ? prob_old : p1n)   # estab.f:945-950 FTEMP2=NEWTPP/ITPP first, then FTEMP*FTEMP2
         wk6n = ntuple(_ -> ie_esrann!(rng), 6); wk6s = ntuple(_ -> ie_esrann!(rng), 6)
         numspe = 1
         if itpp != 1
@@ -1843,6 +1853,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                        ipprep_out::Union{Nothing,Vector{Int32}} = nothing,
                        esb_shift_ptip::AbstractMatrix = Array{Float32}(undef, 0, 0),
                        nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
+                       match_plprob::AbstractVector = Float32[],
                        tottpa_out::Union{Nothing,Vector{Float32}} = nothing)
     idx = ie_estab_indices(habitat_code, forest_code)
     sl = Float32(slo); asp = Float32(aspect); tm = Float32(time)
@@ -2039,7 +2050,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                             point_baa = point_ba,
                             over_pt = over_pt,
                             plant_sp = plant_sp, ipprep_in = ipprep_in, ipprep_out = ipprep_out,
-                            prob1_pt_ip = prob1_pt_ip, nstore_ptip = nstore_ptip)
+                            prob1_pt_ip = prob1_pt_ip, nstore_ptip = nstore_ptip, match_plprob = match_plprob)
     return (tally = tally, tally_pt = tally_pt, prob1 = prob1, idx = idx, emit = emit_recs, emit_plot = emit_plot,
             emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate = ph_dil, ph_note = ph_note)
 end
@@ -2653,6 +2664,17 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # (em_474…: live 127 vs jl 23). point_small[pt] = the point's DBH<2.999 TPA (t.plot_id = point index 1..nptids).
     tpacre_ingro = 0f0
     point_small = zeros(Float32, nptids)
+    # estab.f:236-237 MATCH=1 ⇔ NTALLY=1 .AND. KDT+1−IY(1)>20. PLPROB(N) (estab.f:302-315): over I=1..ITRN, the trees
+    # with DBH<REGNBK accumulate PROB/DUP into their point N=ITRE(I), read back as PLPROB(NNID) of plot group NN.
+    _match_plprob = Float32[]
+    if _ntally == 1 && kdt + 1 - inv_year > 20
+        _match_plprob = zeros(Float32, nptids)
+        _dup = Float32(idup)
+        @inbounds for i in 1:s.trees.n
+            s.trees.dbh[i] < 2.999f0 || continue
+            pid = _es_nn(Int(s.trees.plot_id[i])); pid != 0 && (_match_plprob[pid] += s.trees.tpa[i] / _dup)
+        end
+    end
     if is_ingro
         @inbounds for i in 1:s.trees.n
             s.trees.dbh[i] < 2.999f0 || continue
@@ -2793,6 +2815,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       ipprep_in = est.es_ipprep, ipprep_out = est.es_ipprep,
                       esb_shift_ptip = esb_shift != 0f0 ? est.esb_shift_ptip : Array{Float32}(undef, 0, 0),
                       nstore_ptip = nstore_ptip_d1b,
+                      match_plprob = _match_plprob,
                       over_sp = over_sp,        # per-species overstory BA (D≥REGNBK) at point 1 (dense.f OVER); empty ⇒ over=0
                       over_pt = over_pt,        # per-species PER-POINT overstory BA (10×nptids); empty ⇒ scalar/point-1 fallback
                       stoadj = est.stoadj,      # STOCKADJ keyword multiplier (default 1.0 ⇒ inert)

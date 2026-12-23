@@ -376,11 +376,11 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue                                         # NCALHT
+        sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)
+        c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nh, cornew))
     end
     return s
 end
@@ -564,8 +564,10 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 # DOMINATES the density rise (stand 335: large-tree DO6 gives Δ1.24, the small-tree feedback adds ~2.7
                 # more → RDNEXT(2) 28.7→32.7, PPCCF 1.137). `pr` supplies the ·P that CCFCAL folds in.
                 if j < nper && d < 3.0f0 && h2 > 4.5f0
-                    cc1f = tt_tree_ccf(sp, d1s); cc2f = tt_tree_ccf(sp, d2)
-                    rdnext[j+1] += ky * (cc2f - cc1f) / 10f0 * pr * kymort
+                    # CCFCAL returns CCFT·P (tt/ccfcal.f:166), so P is applied to C1/C2 BEFORE the difference (regent.f:582-584);
+                    # `·(c2−c1)/10·P` rounded differently ⇒ RDNEXT(2) 1 ULP ⇒ PPCCF/TPCCF 1-2 ULP (instrumented TT ttrb cycle 2).
+                    cc1f = tt_tree_ccf(sp, d1s) * pr; cc2f = tt_tree_ccf(sp, d2) * pr
+                    rdnext[j+1] += Float32(ky) * (cc2f - cc1f) / 10f0 * kymort
                     banext[j+1] += _TT_BACON * (d2 * d2 - d1s * d1s) * pr * kymort
                 end
             end

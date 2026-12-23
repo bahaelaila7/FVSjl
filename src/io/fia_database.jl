@@ -41,6 +41,16 @@ _fia_num(x) = x isa AbstractString ? tryparse(Float64, strip(x)) : Float64(x)
 _fia_f32(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? Float32(v) : dv
 _fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? round(Int, v) : dv
 _fia_str(d, k, dv) = _fia_present(d, k) ? strip(string(d[k])) : dv
+# fsql3_coltext (dbsqlite/fvsqlite3.c:673-700) into a CHARACTER(mx): INTEGER cell "%d", FLOAT cell "%lf" (both snprintf'd to
+# mx−1 characters), TEXT cell its first mx bytes (an empty one = the NULL default), NULL ⇒ the CHAR(0) default — "" here.
+function _fia_coltext(d, k, mx::Integer)::String
+    _fia_present(d, k) || return ""
+    x = d[k]
+    x isa Integer && return first(string(x), mx - 1)
+    x isa AbstractFloat && return first(Printf.@sprintf("%f", Float64(x)), mx - 1)
+    s = String(string(x))
+    return ncodeunits(s) <= mx ? s : String(codeunits(s)[1:mx])
+end
 # fsql3_colint (dbsqlite/fvsqlite3.c:585-610), the reader of every INTEGER column of dbstreesin.f: an INTEGER cell as is, a
 # FLOAT cell C-truncated `(int) sqlite3_column_double`, a TEXT cell `sscanf("%d")` (its leading integer), NULL ⇒ the
 # default. Not NINT: MEASURED FVSbc_dbfix Fir.20 (CrRatio stored REAL 71.523) ⇒ ICR 71 (FVS_TreeList_Metric PctCr).
@@ -597,6 +607,20 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             end
         end                                        # Dunning class code (≤7): SITSET defaults SI (site species kept above)
     end
+    # MAX_BA / MAX_SDI (dbsstandin.f:790-799; metric/vdbsqlite/dbsstandin.f:425-432, 882-891): MAX_BA ⇒ BAMAX and, when
+    # > 0, LBAMAX (SDICAL then keeps the user BAMAX, sdical.f:203-209); MAX_SDI ⇒ SDIDEF of EVERY species (SITSET only
+    # fills SDIDEF ≤ 0, so the DB value stands). BC/ON (metric DB): MAX_BA m²/ha × M2pHAtoFT2pACR, MAX_SDI ÷ HAtoACR.
+    if _fia_present(d, "MAX_BA") && _fia_num(d["MAX_BA"]) !== nothing
+        bamax = _fia_f32(d, "MAX_BA", 0f0)
+        (s.variant isa Ontario || s.variant isa BritishColumbia) && (bamax *= M2PHA_TO_FT2PACRE)
+        s.control.ba_max = bamax
+        bamax > 0f0 && (s.control.lbamax = true)
+    end
+    if _fia_present(d, "MAX_SDI") && _fia_num(d["MAX_SDI"]) !== nothing
+        sdi = _fia_f32(d, "MAX_SDI", 0f0)
+        (s.variant isa Ontario || s.variant isa BritishColumbia) && (sdi /= HA_TO_ACRE)
+        fill!(p.sp_sdi_def, sdi)
+    end
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
     # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a
     # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))
@@ -621,6 +645,19 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     end
     p.ffe_fuel_hard = lfmyes ? hard : Float32[]
     p.ffe_fuel_soft = lfmyes2 ? soft : Float32[]
+    # PHOTO_REF (fsql3_colint) / PHOTO_CODE (fsql3_coltext into CHARACTER(15)) (dbsstandin.f:463-470, 1008-1065): a reference
+    # 1..32 other than 4 and 10 (LFOTO) and a code FMPHOTOCODE finds in it (LFOTO2: the text cut at CHAR(0), ADJUSTL'd, its
+    # first 13 characters) ⇒ FOTODATA = (ref, FKOD), OPNEW(2548). Anything else is only an .out warning — nothing scheduled.
+    p.ffe_fuel_photo = Float32[]
+    let ref = _fia_colint(d, "PHOTO_REF", -1), code = _fia_coltext(d, "PHOTO_CODE", 15)
+        lfoto = ref != 4 && ref != 10 && 1 <= ref <= 32
+        k = findfirst(==('\0'), code); k === nothing || (code = code[1:prevind(code, k)])
+        code = lstrip(code, ' ')
+        if lfoto && !isempty(rstrip(code, ' '))
+            fkod = fmphotocode(ref, code)
+            fkod != -1 && (p.ffe_fuel_photo = Float32[ref, fkod])
+        end
+    end
     ffe_schedule_db_fuels!(s)
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model that FVS injects as a FUELMODL
     # activity (fmusrfm.f LUSRFM), overriding FMCFMD auto-selection. 0/missing ⇒ auto-select (unchanged).

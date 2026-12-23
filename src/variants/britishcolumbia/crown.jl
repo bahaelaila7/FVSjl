@@ -81,6 +81,7 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
     bc_lmhtdub = nothing
     dgsd = s.control.dg_sd
     # crown.f DO 70 ISPC / DO 60 I3 / I=IND1(I3): species-major IND1 — the order of the LSTART BACHLO draws below.
+    cur_year = current_cycle_year(s)   # canada/bc/crown.f:312-336 CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))
         # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
@@ -89,6 +90,8 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         d <= 0f0 && continue
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        inband = cdlow <= d < cdhi                             # canada/bc/crown.f:505,589 `.GE. DLOW .AND. .LT. DHI`
         if d * BC_INtoCM < 2f0                                 # crown.f:434 <2cm (V3) → statement 58
             lstart || continue                                 # crown.f:579 IF(.NOT.LSTART) GO TO 60
             # crown.f:580-587: XCRCON; BAL=(1-PCT/100)*BA; DUBSCR(V3) → CRNMD(…,YSD=0); CR∈[0.05,0.95]; ICRI=INT(CR*100+.5)
@@ -98,7 +101,8 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
             crd = bc_crnmd_sub2cm(xcd, crhtdbh[sp], crht[sp], crdbh2[sp], crbal[sp], s.calib.ht_dbh_aa[sp], lmd[sp], bald)
             crd < 0.05f0 && (crd = 0.05f0); crd > 0.95f0 && (crd = 0.95f0)   # dubscr.f bounds
             icrd = trunc(Int, crd * 100.0f0 + 0.5f0)
-            icrd > 95 && (icrd = 95); icrd < 5 && (icrd = 5)               # crown.f:596-597 (CRNMLT=1)
+            inband && (icrd = trunc(Int, Float32(icrd) * cmult))           # crown.f:589-590 CRNMLT on the dubbed value
+            icrd > 95 && (icrd = 95); (icrd < 5 && cmult == 1f0) && (icrd = 5)   # crown.f:596-597
             t.crown_pct[i] = Int32(icrd)
             continue
         end
@@ -115,7 +119,8 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
             # crown.f:469-470 OLDPCT fallback: ≤0, or >PCT in a cycle that removed trees (ONTREM(7)>0)
             pb = t.old_crown_pct[i]
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
-            pb < 0.01f0 && (pb = 0.01f0)
+            # crown.f:471 P=OLDPCT(I) is NOT floored (only the current P=PCT(I) is, crown.f:442). MEASURED FVSbc_up V2
+            # KAM-MSdk/01 LW record with 2030 PCT 0.0039: ICR 46 live vs 45 with a 0.01 floor.
             balb = (1f0 - pb/100f0) * p.old_ba               # crown.f:472 BAL uses OLDBA itself, not the RDM1<100 OBA fallback
             # V3 backdated CR reuses XCRCON (crown.f:486) — DCRCON is the V2-only branch; density term not re-backdated.
             expdcr = bc_crnmd(xcrcon, crhtdbh[sp], crht[sp], crdbh2[sp], crbal[sp], db, hb, balb)
@@ -126,7 +131,7 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
             pdifpy > 0.01f0  && (chg = Float32(icr) * 0.01f0 * fint / 100f0)
             pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint / 100f0)
         end
-        icri = trunc(Int, Float32(icr) + chg*100f0 + 0.50005f0)     # CRNMLT=1, DLOW/DHI defaults
+        icri = trunc(Int, Float32(icr) + (inband ? cmult*chg*100f0 : chg*100f0) + 0.50005f0)   # crown.f:505-509 CRNMULT band
         # canada/bc/crown.f:510-512: at LSTART (with DGSD ≥ 1) the dubbed ratio gets a random error,
         # ICRI = INT(BACHLO(XCR=ICRI, CRSD(ISPC), RANN)). MEASURED FVSbc_dbfix SkyRanch-Control: CRATET draws 207 RANN
         # numbers before the calibration DGDRIV (61 ≥2-cm records with no CrRatio); jl drew none ⇒ every later draw shifted.
@@ -135,7 +140,7 @@ function crown_ratio_update!(s::StandState, ::BritishColumbia; fint::Float32 = 1
         # height. The sub-2cm records `continue` above, so only this (PCR) path reaches the bounds.
         lstart && (icri = topkill_icri(t, i, icri))
         icri > 95 && (icri = 95)
-        icri < 5 && (icri = 5)                                       # CRNMLT==1 lower bound
+        (icri < 5 && cmult == 1f0) && (icri = 5)                     # crown.f:597 (CRNMLT==1 lower bound)
         t.crown_pct[i] = Int32(icri)
     end
     lstart && bc_dead_crown_dub!(s, crcon, crhtdbh, crht, crdbh2, crbal, crlnccf)
@@ -198,7 +203,22 @@ const BC_CR_PARM = ([  # [sp][1..14]
 # crown.f has its OWN MAPHAB(30,MAXSP) (DISTINCT from dgf.f's) — ICRHAB=MAPHAB(ITYPE,sp). ITYPE=4 (grinit
 # default, confirmed via CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). Column ITYPE=4, sp1..15.
 # ⚠ Full crown MAPHAB[30,15] deferred until a non-default-ITYPE V2 stand appears.
-const BC_CR_ICRHAB = Int[2,2,4,2,1,1,2,2,2,1,1,1,1,2,1]   # crown MAPHAB(ITYPE=4, sp)
+const BC_CROWN_MAPHAB = (
+    Int[2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,5,5,5,6,6,1,6,1,7,1,6,6,6,6],
+    Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],
+    Int[2,2,2,4,4,4,6,7,4,8,8,5,9,10,10,10,11,11,8,1,12,12,13,1,3,1,3,1,1,1],
+    Int[2,2,2,2,2,2,2,2,2,1,1,2,3,4,4,4,5,5,6,1,7,7,7,1,8,1,7,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,1,1,1,1,1,1,1,1,1,1,1],
+    Int[2,2,2,2,2,2,4,5,5,2,2,6,7,8,8,8,9,9,10,11,11,12,11,1,13,1,14,3,3,11],
+    Int[2,2,2,2,2,2,2,3,2,1,1,2,4,5,5,5,6,6,7,8,8,9,8,10,11,1,1,12,12,8],
+    Int[2,2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,4,5,6,6,7,6,1,8,1,9,10,10,6],
+    Int[2,2,4,1,1,1,5,6,1,1,1,8,7,9,9,9,3,3,3,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1],
+    Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,4,1,1,1,5,1,6,1,1,1,1,1])   # [sp][ITYPE] (crown.f DATA MAPHAB(30,MAXSP))
 const BC_CR_CRHAB = ([  # [sp][1..14 habitat]
     Float32[0.8884,0.7309,0.9347,0.9888,0.9945,1.1126,1.0263,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
     Float32[0.06533,0.03441,0.2307,0.1661,-0.1253,-0.05018,0.11005,0.08113,0.1782,0.03919,0.2107,0.0,0.0,0.0],
@@ -259,7 +279,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     lnba = flog(ba); lnrd = flog(relden)
     x1 = oba > 0f0 ? flog(oba) : 0f0; x2 = rdm1 > 0f0 ? flog(rdm1) : 0f0
     ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
-    it = BC_V2_ITYPE
+    it = bc_v2_bec!(s).bc_itype                                # BECSET's ITYPE (crown.f:652 MAPHAB(ITYPE,I))
     dgsd = s.control.dg_sd
     # crown.f:580 (label 58, LSTART only) re-assigns the species-loop XCRCON = CRCON(ISPC) + CRLNCCF(ISPC)*LOG(MAX(0.01,RELDEN))
     # before its DUBSCR call, and XCRCON is NOT recomputed until the next DO 70 species: every later large tree of that
@@ -268,6 +288,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
     # MEASURED (FVSbc_dbfix CROWN debug, V2 MSxk/01 FD stand): XCRCON 0.095 printed, then after the first D<3 DUBSCR
     # EXPPCR 1.221 = EXP(CRCON + tree terms) ⇒ ICRI 95.
     xc_reset_sp = 0
+    cur_year = current_cycle_year(s)   # canada/bc/crown.f:312-336 CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in (lstart ? species_major_order(s) : (1:t.n))   # crown.f DO 70 ISPC / DO 60 I3: IND1 order at LSTART (the RANN draws)
         # crown.f DO 60 has no PROB guard: a record whose PROB this cycle's mortality drove to 0 (still in ITRN until
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
@@ -276,10 +297,13 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         d <= 0f0 && continue
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        inband = cdlow <= d < cdhi                             # canada/bc/crown.f:505,589 `.GE. DLOW .AND. .LT. DHI`
         if d < 3f0                                            # V2 small-tree: label 58 (crown.f:432)
             lstart || continue                                # crown.f:579 IF(.NOT.LSTART) GO TO 60
             icrd = trunc(Int, bc_v2_dubscr(s, sp, d, h, ba) * 100f0 + 0.5f0)   # crown.f:580-585 DUBSCR(LV2ATV,…,BA,…); ICRI=INT(CR*100+.5)
-            icrd > 95 && (icrd = 95); icrd < 5 && (icrd = 5)                   # crown.f:596-597 (CRNMLT=1)
+            inband && (icrd = trunc(Int, Float32(icrd) * cmult))               # crown.f:589-590
+            icrd > 95 && (icrd = 95); (icrd < 5 && cmult == 1f0) && (icrd = 5) # crown.f:596-597
             t.crown_pct[i] = Int32(icrd)
             xc_reset_sp = sp
             continue
@@ -287,7 +311,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
         bark = bc_bratio(sp)                                   # crown.f:422 BRATIO(ISPC,D,H) = canada/bc/bratio.f BARK1
         (!lstart && (d - t.diam_growth[i]/bark) < 3f0) && continue   # backdated D<3in → keep (crown.f:440)
         prm = BC_CR_PARM[sp]
-        crcon = BC_CR_CRHAB[sp][BC_CR_ICRHAB[sp]]            # crown's own MAPHAB (ITYPE=4), NOT dgf's
+        crcon = BC_CR_CRHAB[sp][BC_CROWN_MAPHAB[sp][it]]     # crown's own MAPHAB(ITYPE,sp) (crown.f:652), NOT dgf's
         xcrcon = xc_reset_sp == sp ? crcon :                  # crown.f:580 overwrite (CRLNCCF=0 on V2), see above
                  crcon + prm[1]*ba + prm[2]*ba*ba + prm[3]*lnba +
                  prm[4]*relden + prm[5]*relden*relden + prm[6]*lnrd
@@ -303,7 +327,7 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
             hb = h - t.ht_growth[i]; hb <= 0f0 && (hb = h)
             pb = t.old_crown_pct[i]                                          # crown.f:469-470 (see above)
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
-            pb < 0.01f0 && (pb = 0.01f0)
+            # (no 0.01 floor on the backdated P — crown.f:471; see the V3 branch above)
             dcr = dcrcon + prm[7]*db + prm[8]*db*db + prm[9]*flog(db) + prm[10]*hb + prm[11]*hb*hb +
                   prm[12]*flog(hb) + prm[13]*pb + prm[14]*flog(pb)
             expdcr = fexp(dcr)
@@ -314,12 +338,12 @@ function bc_v2_crown_ratio_update!(s::StandState; fint::Float32 = 10.0f0, lstart
             pdifpy > 0.01f0  && (chg = Float32(icr) * 0.01f0 * fint / 100f0)
             pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint / 100f0)
         end
-        icri = trunc(Int, Float32(icr) + chg*100f0 + 0.50005f0)
+        icri = trunc(Int, Float32(icr) + (inband ? cmult*chg*100f0 : chg*100f0) + 0.50005f0)   # crown.f:505-509 CRNMULT band
         # crown.f:510-512 (V2 too): at LSTART with DGSD ≥ 1 the dubbed ratio gets a random error, ICRI = INT(BACHLO(XCR=ICRI, CRSD, RANN)); V2's CRSD = 6.35
         (lstart && dgsd >= 1f0) && (icri = trunc(Int, bachlo(s.rng, Float32(icri), 6.35f0)))
         lstart && (icri = topkill_icri(t, i, icri))           # statement 55 — top-killed inventory records re-expressed on the normal height
         icri > 95 && (icri = 95)
-        icri < 5 && (icri = 5)
+        (icri < 5 && cmult == 1f0) && (icri = 5)                     # crown.f:597
         t.crown_pct[i] = Int32(icri)
     end
     lstart && bc_v2_dead_crown_dub!(s)                        # crown.f:606-628 DO 79

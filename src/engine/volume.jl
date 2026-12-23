@@ -60,6 +60,66 @@ end
     return ht1, ht2
 end
 
+"""
+    eastern_wykoff_sp(s, sp) -> (ht1, ht2)
+    eastern_wykoff_ht12(s) -> (ht1::Vector, ht2::Vector)
+
+The Wykoff HT-DBH coefficients HT1/HT2 as SITSET/BLOCKDATA leave them for this stand, for the eastern variants'
+NOHTDREG (LHTDRG) calibration: the cratet.f intercept fit + calibrated dub and the regent.f Wykoff small-tree branch.
+SN: sn/sitset.f:662-842 (the `wykoff_ht1/ht2` table) with the Fort Bragg IFOR=20 overrides of sp 5/6/8/11/13
+(sn/sitset.f:846-858). CS/LS: cs|ls/blkdat.f DATA HT1/HT2; NE: ne/sitset.f with the Allegheny IFOR=3 overrides —
+the htdbh_ht1/ht2 columns via `_htdbh_wykoff` (one source with htdbh.f's IWYKCA=0 Wykoff form). Cold path: called
+only when some species invoked LHTDRG.
+"""
+@inline function eastern_wykoff_sp(s::StandState, sp::Integer)
+    ifor = Int(s.plot.forest_idx)
+    if s.variant isa Southern
+        ht1 = coef_col(s.coef, :wykoff_ht1)[sp]; ht2 = coef_col(s.coef, :wykoff_ht2)[sp]
+        if ifor == 20                                                   # LOAD FORT BRAGG HT-DBH CONSTANTS (sitset.f:846-858)
+            sp == 5  && (ht1 = 4.705f0; ht2 = -7.904f0)
+            sp == 6  && (ht1 = 4.787f0; ht2 = -8.015f0)
+            sp == 8  && (ht1 = 4.562f0; ht2 = -7.314f0)
+            sp == 11 && (ht1 = 4.806f0; ht2 = -9.573f0)
+            sp == 13 && (ht1 = 4.79f0;  ht2 = -8.5f0)
+        end
+        return ht1, ht2
+    end
+    return _htdbh_wykoff(s.coef.species, sp, ifor, s.variant isa Northeast)
+end
+function eastern_wykoff_ht12(s::StandState)
+    n = s.variant isa Southern ? length(coef_col(s.coef, :wykoff_ht1)) : length(s.coef.species[:htdbh_ht1])
+    ht1 = Vector{Float32}(undef, n); ht2 = Vector{Float32}(undef, n)
+    @inbounds for sp in 1:n; ht1[sp], ht2[sp] = eastern_wykoff_sp(s, sp); end
+    return ht1, ht2
+end
+
+"""
+    regent_wykoff_ctx(s) -> ctx or nothing
+
+The per-stand inputs of regent.f's NOHTDREG Wykoff small-tree branch — (LHTDRG, IABFLG, AA, HT2) — or `nothing` when
+no species invoked LHTDRG (the default: no allocation, the inventory HTDBH inverse applies). Eastern variants only.
+"""
+@inline regent_wykoff_ctx(s::StandState) = any(s.control.ht_drag_sp) ?
+    (s.control.ht_drag_sp, s.calib.ht_dbh_iabflg, s.calib.ht_dbh_aa, eastern_wykoff_ht12(s)[2]) : nothing
+
+"""
+    regent_wykoff_dk(ctx, sp, d, h, hk) -> (dk, dkk) or nothing
+
+regent.f's Wykoff HT-DBH inverse for a small tree (sn/regent.f:294-305, cs :301-312, ls :302-313, ne :300-311), used
+only when NOHTDREG calibrated the species (LHTDRG ∧ IABFLG≠1, regent.f:315-316): AX = AA (the cratet fit), BX = HT2,
+DKK = BX/(ALOG(HK−4.5)−AX) − 1, DK = D when H ≤ 4.5 else BX/(ALOG(H−4.5)−AX) − 1. Returns `nothing` when the
+inventory HTDBH inverse applies. ALOG = glibc logf (`flog`). The same DKK is REGENT(LESTB)'s establishment DBH.
+"""
+@inline function regent_wykoff_dk(ctx, sp::Integer, d::Float32, h::Float32, hk::Float32)
+    ctx === nothing && return nothing
+    lhtdrg, iabflg, aa, wht2 = ctx
+    (!lhtdrg[sp] || iabflg[sp] == 1) && return nothing
+    ax = aa[sp]; bx = wht2[sp]
+    dkk = (bx / (flog(hk - 4.5f0) - ax)) - 1.0f0
+    dk = h <= 4.5f0 ? d : (bx / (flog(h - 4.5f0) - ax)) - 1.0f0
+    return (dk, dkk)
+end
+
 "HTDBH mode-0 predicted total height (ft) for `sp` at DBH `d` (htdbh.f)."
 @inline function _htdbh_height(sd, sp::Integer, d::Float32, ifor::Integer = 0; isne::Bool = false)
     if _uses_wykoff(sd, sp)
@@ -301,6 +361,8 @@ function dub_missing_heights!(s::StandState)
     bc_ht = s.variant isa BritishColumbia ? bc_ht_coefs(s) : nothing
     ht2 = !any(lhtdrg) ? nothing : bc_ht !== nothing ? bc_ht[2] : s.variant isa BlueMountains ? BM_BLK_HT2 :
           s.variant isa EasternMontana ? EM_BLK_HT2 : s.variant isa CentralIdaho ? CI_BLK_HT2 :
+          (s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates ||
+           s.variant isa Northeast) ? eastern_wykoff_ht12(s)[2] :     # sn/cs/ls/ne cratet.f BX=HT2(ISPC) as SITSET left it
           coef_col(s.coef, (s.variant isa InlandEmpire || s.variant isa Utah) ? :ht2 : :wykoff_ht2)
     # TT height-dubbing (tt/cratet.f CASE DEFAULT) uses its OWN Wykoff HT-DBH: H=exp(AX+HT2/(D+1))+4.5,
     # AX=AA(calibrated,IABFLG==0) else HT1(default); PP(sp10,D≤3) linear special. NOT the shared Curtis-Arney
@@ -1007,12 +1069,15 @@ function compute_volumes!(s::StandState)
     return s
 end
 
+@inline _lorgvols(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols
+
 function _compute_volumes_all!(s::StandState)
     r = _compute_volumes_kernel!(s)
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
+    # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).
     (s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
-     s.variant isa Ontario) || west_vols_defect!(s)
+     s.variant isa Ontario || _lorgvols(s)) || west_vols_defect!(s)
     return r
 end
 
@@ -1037,6 +1102,8 @@ function _compute_volumes_kernel!(s::StandState)
     s.variant isa WestSierra && return compute_volumes_ws!(s)      # WS = 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
     s.variant isa SoutheastAlaska && return compute_volumes_ak!(s) # AK = R10 VOLEQDEF→NVEL (chunk 8, not yet ported — cuft stubbed 0)
     s.variant isa SouthCentralOregon && return compute_volumes_so!(s) # SO = R6 Behre 616BEHW + INGY FW2 (so/formcl.f) — chunk 8
+    # ORGVOLS (LORGVOLS): organon/vols.f:184-237 replaces the NVEL path with the ORGANON OSU equations for every record.
+    (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols && return compute_volumes_orgvols!(s)
     s.variant isa OregonCoast && return compute_volumes_oc!(s)     # OC = BLM Behre-taper cubic (blmvol/blmtap) — chunk C10a; board-foot C10b
     s.variant isa Olympic && return compute_volumes_op!(s)         # OP = BLM Behre-taper cubic+board (blmvol/blmtap, reuse OC) — chunk 2
     s.variant isa Ontario && return compute_volumes_on!(s)        # ON = canada ZAK/HONER (volont.f) total+merch cubic + Mowraski NMV

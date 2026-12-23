@@ -181,6 +181,7 @@ using FVSjl
     include("integration/test_svs_snag.jl") # SVS mortality→snag: standing-dead aging + display bit-exact vs live FVSkt
     include("integration/test_svs_engine.jl") # SVS driven by run_keyfile: every .svs/index/.grd byte-identical to FVSkt/FVSie_up
     include("integration/test_cuts_cycle1.jl") # cycle-1 thin crown/mortality seeds + dated YARDLOSS (activity 203) vs FVSkt/FVSie_up .sum
+    include("integration/test_thinauto.jl")    # THINAUTO: AUTSTK per build, ONTCUR(7) STOCK, YARDLOSS in force, vs FVS<v>_up (kt cr cs sn ie on)
     include("integration/test_cr_simfire1.jl")  # CR cycle-1 SIMFIRE: Black Hills PP crown group 25 + fuel-model snag BD on current height vs FVScr_up
     include("integration/test_treedata.jl")# C1: .tre parser vs Oracle A
     include("integration/test_keyword.jl") # C1: keyword lexer vs Oracle A
@@ -188,6 +189,7 @@ using FVSjl
     include("integration/test_dbs_summary.jl")# C6: DBS FVS_Summary SQLite table vs Fortran
     include("integration/test_dbs_treelist.jl")# C6: DBS FVS_TreeList per-tree table
     include("integration/test_dbs_compute.jl") # C6: DBS FVS_Compute event-monitor vars table
+    include("integration/test_dbs_max_ba.jl")  # FVS_STANDINIT MAX_BA/MAX_SDI ⇒ BAMAX+LBAMAX / SDIDEF vs strict oracle
     include("integration/test_dbs_invref.jl")  # C6: DBS FVS_InvReference per-species reference table
     include("integration/test_dbs_cutlist.jl") # C6: DBS FVS_CutList removed-record table
     include("integration/test_dbs_atrtlist.jl")   # FVS_ATRTList (dbsatrtls.f, PRTRLS(3) gating) + DSNOUT redefinition (dbsin.f:116-122), live-verified
@@ -261,7 +263,14 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_cycleat.jl")      # CYCLEAT extra cycle boundary (non-uniform IY schedule) vs Fortran
     include("integration/test_readcor.jl")      # READCOR/REUSCOR growth-constant corrections (COR2/HCOR2/RCOR2) vs Fortran
     include("integration/test_setsite.jl")      # SETSITE scheduled mid-run site-index change (act 120) vs Fortran
-    include("integration/test_nohtdreg.jl")     # NOHTDREG HT-DBH (LHTDRG) calibration control: suppress no-op / invoke warn
+    include("integration/test_nohtdreg.jl")     # NOHTDREG HT-DBH (LHTDRG) calibration: keyword control + invoke form vs strict oracle (SN/CS/LS/NE)
+    include("integration/test_orgoff.jl")       # ORGANON ORGOFF (OC/OP FVS-native for every species) + op/morts.f PASS loop vs strict oracles
+    include("integration/test_crnmult_oracle.jl")   # CRNMULT, 24 variants vs strict oracles (schedule replay, MISSCR-gated DUB FLAG, BC/ON cm)
+    include("integration/test_bcv2sei.jl")  # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/JBECY/ITYPE → DGCONS/DGF/SEIMORT/MORCON/REGENT) vs FVSbc_up: 6 BEC/site stands, .sum + per-year SHA-256 of every FVS_TreeList_Metric column, 5 cycles
+    include("integration/test_op_rwcal.jl")  # OP redwood LESTB DBH + LSTART small-tree HTG calibration (FVS27, FVS_CalibStats SM rows in IREF order, CALBSTAT FNMIN/NCALHT) vs FVSop_up: 7 cases, .sum + SHA-256 of TreeList/StrClass/CalibStats/Error
+    include("integration/test_kt_match.jl")  # estb MATCH tally (TALLY 1 >20 yr after inventory: PLPROB→NSTORE, ESPROB·NEWTPP/ITPP) + IPVEC/LBIRTH COMMON carried across stands vs FVSkt_up: .sum + SHA-256 of TreeList/Summary/Error
+    include("integration/test_oc_firemort.jl")  # OC multi-stand: non-tripling fire cycle MortPA = FMKILL WK2 MAX(MORTS,FIRKIL) + carried IPVEC vs FVSoc_up: .sum + SHA-256 of TreeList/Summary
+    include("integration/test_orgvols.jl")      # ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL volumes (OC SWO, OP NWO) vs strict oracles + fvs-17/fvs-20 guards
     include("integration/test_mortmsb.jl")       # MORTMSB/MSBMRT alternate mature-stand-breakup mortality vs live FVS
     include("integration/test_sprout_table.jl")  # SPROUT per-species/DBH-range multiplier table (esuckr act 450) vs live FVS
     include("integration/test_estab_pccf.jl")     # regen crown ratio uses stand CCF (PCCF), not 0 — vs live FVS
@@ -307,9 +316,25 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwcov_on.jl")       # ON (metric) keyword-isolation vs the stock-flag live oracle (kwcov_on fixtures)
     include("integration/test_kwcov_ext.jl")      # CS/LS/NE/ON extension-stub parity vs the stock-flag live oracles (kwcov_ext fixtures)
     include("integration/test_fia_reader.jl") # FIA "FVS-ready" DATABASE/DSNIN reader: cycle-0 bit-exact vs live
+    include("integration/test_ocop_do220.jl")    # OC/OP cycle-1 CUTS DG = CRATET LSTART DO 220 dub (dgdriv.f:1055-1081, dbscuts.f:207) vs FVSoc_up/FVSop_up: .sum + SHA-256 CutList/TreeList/Summary
     include("unit/test_west_tail3.jl")      # west-tail round 3: live-fixture regressions (FUELDCAY SETDECAY semantics, all-dead crown dub, ...) vs FVS{v}_g16 goldens
     include("unit/test_west_tail4.jl")      # west-tail round 4: live-fixture regressions (BC V2 LSTART crown dub, ...) vs live goldens
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
+    # Live-oracle regressions (FVS{v}_up) that were written but never registered (checklist (h), 2026-12-22):
+    include("unit/test_fire1.jl")                      # SIMFIRE in cycle 1, end to end, one FIA stand per variant (bm/ca/cs)
+    include("unit/test_rd_sprout_no_rdestb.jl")        # ESUCKR sprouts get no RDESTB entry (esuckr.f vs estab.f)
+    include("unit/test_tally_dsdat_live.jl")           # TALLY/TALLYONE/TALLYTWO date of disturbance (esin.f, esnutr.f)
+    include("unit/test_besttree_immunity_live.jl")     # OP/BC ESFLTR best-tree mortality immunity + BC MORTMULT window
+    include("unit/test_climate_abirth_live.jl")        # Climate-FVS BIRTHYR from ABIRTH (ESTAB/ESCPRS/COMCUP FINDAG dub) vs FVSie_up
+    include("unit/test_compress_cycle0_live.jl")       # cycle-1 COMCUP compression classifies on the DO-220 DG
+    include("unit/test_do220_tredel_live.jl")          # the LSTART DO-220 DG follows its record through an inventory-year TREDEL
+    include("unit/test_findag_dub_compress_live.jl")   # COMCUP FINDAG dub in BM and EM (comcup.f:174-189)
+    include("unit/test_rd_regen_wk1_live.jl")          # WRD RDPR Live_Merch_CuFt of last cycle's regen (FVS_RD_Sum vs FVStt_up)
+    include("unit/test_rd_stand_entry_live.jl")        # WRD stand entry RDSTR (cuts.f:1718) + RDSHRK vs FVStt_up
+    include("unit/test_sitecode_live.jl")              # SITECODE (initre.f:9600-9634) vs FVSem_up
+    include("unit/test_tt_invyear_thin_live.jl")       # TT inventory-year thin vs FVStt_up
+    include("unit/test_tt_rd_simfire_live.jl")         # WRD on a SIMFIRE tripling cycle (TT RRTYPE 3 + SIMFIRE 2002)
+    include("unit/test_tt_regent_rdnext_live.jl")      # TT REGENT subcycle RDNEXT(J+1) (tt/regent.f:581-586)
     # include("integration/test_sndb.jl")   # enabled at C6
     # include("integration/test_snt02.jl")  # enabled at C8
 end

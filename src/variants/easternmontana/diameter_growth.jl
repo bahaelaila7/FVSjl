@@ -158,7 +158,8 @@ end
     # SCALE = YR/FINT, then SCALE = 1./SCALE (dgdriv.f:385/775). The EM/IE/KT/TT/CI/BC callers keep FINT/10 (the same value
     # at FINT 5/10; their tiered FINT 6/7/11/12/13 stands are not yet re-measured with the 1/(YR/FINT) form) — OPEN.
     sc = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestSierra ||
-          s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest) ?
+          s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest ||
+          s.variant isa OregonCoast || s.variant isa Olympic) ?
          1f0 / (htg_period(s.variant) / inventory_fint(s)) : s.control.growth_fint / 10f0
     dd = c.dub_wk3[i] * bark
     ex = fexp(c.dub_wk2[i] + t.old_random[i])
@@ -232,7 +233,7 @@ function dgf!(s::StandState, ::EasternMontana)
             cr_raw = Float32(t.crown_pct[i])
             bark = em_bratio(sp, d)
             si = p.sp_site_index[sp]
-            rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : stand_qmd(s)   # #195: current RMSQD during DGSCOR calibration
+            rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]

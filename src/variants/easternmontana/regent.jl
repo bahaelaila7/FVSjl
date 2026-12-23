@@ -261,11 +261,11 @@ function em_regent_aspen_calib!(s::StandState)
             pr = t.tpa[i]
             snp += pr; snx += edh_t * pr; sny += htg * scale3 * pr; nrec += 1
         end
-        nrec < 5 && continue                                       # NCALHT (regent.f:1352)
+        sm_cal_skip!(s, sp, nrec) && continue   # NCALHT (regent.f:1352)
         snx /= snp; sny /= snp
         cornew = snx != 0f0 ? sny / snx : 1f0
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)   # em/regent.f HCOR(ISPC)=ALOG(CORNEW) → glibc logf
+        c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nrec, cornew))   # em/regent.f HCOR(ISPC)=ALOG(CORNEW) → glibc logf
     end
     return s
 end
@@ -277,7 +277,7 @@ const _EM_PLNJSP = String["PIAL","LAOC","PSME","PIFL2","LALY","JUSC2","PICO","PI
                           "FRPE","POTR5","POBAT","POBA2","PODEM","POAN3","BEPA","2TN","2TB"]
 climate_plant_symbols(::EasternMontana) = _EM_PLNJSP
 
-function em_findag_abirth!(s::StandState)
+function em_findag_abirth!(s::StandState; mark_known::Bool = true)
     t = s.trees; p = s.plot
     isisp = Int(p.site_species); sitisp = (1 <= isisp <= length(p.sp_site_index)) ? p.sp_site_index[isisp] : 0f0
     @inbounds for i in 1:t.n
@@ -322,7 +322,7 @@ function em_findag_abirth!(s::StandState)
         end
         isnan(efage) && continue
         t.birth_age[i] = efage
-        t.age_known[i] = true
+        mark_known && (t.age_known[i] = true)
     end
     return s
 end

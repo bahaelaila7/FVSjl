@@ -212,11 +212,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
                     x = active_mort_mult(ctl, sp, cur_year, dd)
                     # em/morts.f:705-711 establishment "best"-tree immunity: IY(ICYC)≥IESTAT clears it, else
                     # X·(1−clamp((IESTAT−IY)/FINT,0,1)).
-                    if t.iestat[i] > 0
-                        iyc = Int32(cur_year)
-                        iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-                        x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-                    end
+                    x = besttree_mort_x!(t, i, x, cur_year, fint)
                     # species-group share of the NI rate: LL full, RM 20%, the rest 60% (em/morts.f:717-723)
                     wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x
                     sp == 6 ? (wki = wki * 0.2f0) : (sp != 5 && (wki = wki * 0.6f0))

@@ -172,12 +172,22 @@ end
     @test 0f0 < fs.percov <= 100f0
     # forest 520 → hardwood (IFFEFT 1) → hardwood live fuels FULIV[2]
     @test fs.flive == (0.01f0, 0.03f0)
-    # the BA-weighted decay-class split conserves each size class's FUINI total. The split multiplies fd[isz]
-    # by per-class Float32 fractions that sum back to 1 only to Float32 precision, so Σcwd == fd·(Σfrac) differs
-    # from fd by a NON-ASSOCIATIVE SUM-ORDER ULP (measured max|Δ|=1.19e-7 = 1 Float32 eps). atol 2f-7 = that
-    # sum-order width (was the loose ≈ default rtol≈3.4e-4).
+    # the BA-weighted decay-class split, in FVS's own arithmetic (fire/sn/fmcba.f:189-193, 375-385): per species, in
+    # species order, CWD(1,ISZ,2,DKRCLS(KSP)) += (TBA(KSP)/TOTBA)·STFUEL(ISZ,2), with BA1 = 3.14159·(DBH/24)·(DBH/24)
+    # and TBA += BA1·FMPROB. Each (size, decay-class) cell is asserted BIT-EXACT against that expression. (The old check
+    # Σ_idc cwd == FUINI is not an FVS identity — FVS's own per-class Float32 products do not re-sum to FUINI either.)
     fd = ffe_dead_fuel_loading(coefficients(Southern()), 520)
-    @test_broken all(sum(@view fs.cwd[isz, 2, :]) == fd[isz] for isz in 1:11)   # per-class f32 fractions re-sum; doctrine #9 (non-assoc sum-order ULP)
+    let t = s.trees, tba = zeros(Float32, 200), totba = 0f0, exp = zeros(Float32, 11, 4)
+        for i in 1:t.n
+            d = t.dbh[i]; tba[t.species[i]] += 3.14159f0 * (d / 24f0) * (d / 24f0) * t.tpa[i]
+        end
+        for k in eachindex(tba); totba += tba[k]; end
+        for isz in 1:11, k in eachindex(tba)
+            tba[k] > 0f0 || continue
+            exp[isz, FVSjl.ffe_dkr_cls(s, k)] += (tba[k] / totba) * fd[isz]
+        end
+        @test all(fs.cwd[isz, 2, idc] == exp[isz, idc] for isz in 1:11, idc in 1:4)   # BIT-EXACT vs the FMCBA expression
+    end
     # determinism
     s2 = build(); fmcba!(s2)
     @test s2.fire.covtyp == fs.covtyp && s2.fire.percov == fs.percov

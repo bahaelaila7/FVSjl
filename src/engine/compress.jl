@@ -162,8 +162,36 @@ fraction of classes found by Method 1 (gap clustering); the rest by Method 2 (ra
 splitting). No-op (returns false) unless `nclas < n`. Conserves total TPA exactly.
 """
 function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::Bool
+    t = s.trees
+    (nclas >= t.n || t.n < 2) && return false
+    # FMKILL's crown hand-back is ICR = -FMICR (fmkill.f:92-94): the SIGN is part of ICR, so COMPRS classifies on it
+    # (comprs.f:173/194/303 WK4/OBSERV/XICRI read ICR(I)), merges it (comprs.f:853/912 XICRI = ICR·XP, :959 NINT) and
+    # moves it with the record. jl keeps that value in s.fire.crown_bypass beside a positive crown_pct, so put the sign
+    # back on crown_pct for the compression and split it out again after (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE
+    # 2002, instrumented escprs.f:38: 711 of 1500 records enter the cycle-1 ESCPRS with ICR < 0).
+    byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    signed = byp !== nothing && any(!=(Int32(0)), byp)
+    if signed
+        @inbounds for i in 1:min(length(byp), t.n)
+            byp[i] != 0 && (t.crown_pct[i] = -abs(t.crown_pct[i]))
+        end
+    end
+    done = _compress_records!(s, nclas, pn1, wk2)
+    if signed
+        resize!(byp, t.n)
+        @inbounds for i in 1:t.n
+            if t.crown_pct[i] < 0
+                t.crown_pct[i] = -t.crown_pct[i]; byp[i] = t.crown_pct[i]
+            else
+                byp[i] = Int32(0)
+            end
+        end
+    end
+    return done
+end
+
+function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool)::Bool
     t = s.trees; n = t.n
-    (nclas >= n || n < 2) && return false
 
     # --- classification variables + standardization (comprs.f:160-236) ----------
     htv(i)  = Float64(t.height[i]);  icrv(i) = Float64(t.crown_pct[i])
@@ -541,7 +569,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     survs = sort(dstc)
     vacs  = Int[i for i in 1:itrn if slot_class[i] == 0]   # ascending (i increasing)
     iv = 1; ir = length(survs)
-    s.svs === nothing || svs_tdel_slots!(s, Bool[slot_class[i] != 0 for i in 1:itrn])   # SVTDEL (tredel.f:73)
+    svs_tdel_slots!(s, Bool[slot_class[i] != 0 for i in 1:itrn])   # SVTDEL (tredel.f:73) + the ITRE/DBH leftovers
     rdmv = rd_tdel_hook(s)                                 # RDTDEL (tredel.f:95) follows each TREMOV of comprs.f:1007
     @inbounds while iv <= length(vacs) && ir >= 1
         vacs[iv] > survs[ir] && break                      # IVAC > IREC ⇒ done (tredel.f:86)
@@ -670,7 +698,16 @@ function apply_compress!(s::StandState)::Bool
     # compress! STEP5 `ind1[ncls1]=n` where ncls1 would clamp to nclas≤0 (comcup.f only fires when
     # ITARG>0 and NCLAS>ITARG).
     (nclas < 1 || nclas >= s.trees.n) && return false
+    # comprs.f:187/197 classify on DG(I) and comprs.f:800-929 merge it; at the first cycle DG still holds the LSTART
+    # dgdriv.f DO-220 DG (measured increment, 0 at HT<=4.5, else the calibration dub), kept lazily in the calib stash.
+    # The merged DG is then cycle 1's WK1 (dgdriv.f WK1(I)=DG(I)). MEASURED FVSie_up COMPRESS 2002 (IE3, 2870 records):
+    # live DG 1.0125/1.2331/0.3577… at COMPRS, jl 0 ⇒ different classes ⇒ cycle-1 Acc 25 vs 24, Mort 15 vs 16.
+    dg0 = Int(s.control.cycle) == 0 ? cycle0_do220_dg(s) : nothing
+    if dg0 !== nothing
+        copyto!(s.trees.diam_growth, 1, dg0, 1, s.trees.n)
+    end
     fired = compress!(s, nclas, pn1)
+    dg0 === nothing || copyto!(s.trees.dg_prev, 1, s.trees.diam_growth, 1, s.trees.n)
     if fired
         # (the caller, grow_cycle!, re-DENSEs: comcup.f:139)
         s.control.no_tripling = true                   # COMCUP sets NOTRIP=.TRUE. (comcup.f:126) — but LTRIP for
@@ -679,4 +716,29 @@ function apply_compress!(s::StandState)::Bool
                                                        # suppresses only SUBSEQUENT cycles.
     end
     return fired
+end
+
+"""
+    cycle0_do220_dg(s) -> Union{Nothing,Vector{Float32}}
+
+DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record (what COMPRS reads at the first cycle and
+what cycle 1's WK1 copies), for the builds whose DO 220 jl ports: EM/IE/KT/TT/CI/BC/CR/UT/SO/WS/EC/NC/WC/PN through
+`do220_dg` with the variant bark ratio, ON (`on_do220_dg`), BM (`bm_cycle0_dg`). `nothing` when the calibration stash
+does not cover the record set (or for a build without a ported DO 220).
+"""
+function cycle0_do220_dg(s::StandState)
+    t = s.trees; n = t.n; v = s.variant
+    v isa BlueMountains && return bm_cycle0_dg(s)
+    (length(s.calib.dub_wk2) == n && length(s.calib.dub_wk3) == n) || return nothing
+    v isa Ontario && return Float32[on_do220_dg(s, i) for i in 1:n]
+    v isa BritishColumbia && return Float32[do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))) for i in 1:n]
+    v isa InlandEmpire && return Float32[ie_do220_dg(s, i) for i in 1:n]
+    v isa EasternMontana && return Float32[em_do220_dg(s, i) for i in 1:n]
+    v isa Kootenai && return Float32[kt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    v isa Teton && return Float32[tt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    v isa CentralIdaho && return Float32[ci_do220_dg(s, i, t.dbh[i]) for i in 1:n]
+    (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
+     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
+        return Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n]
+    return nothing
 end

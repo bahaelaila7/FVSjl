@@ -107,20 +107,18 @@ LS sprout height (essprt.f ENTRY SPRTHT `CASE('LS','ON')`): sprouting hardwoods 
 end
 
 """
-    ne_sprout_dbh(coef, ispc, ht) -> Float32
+    eastern_sprout_dbh(s, ispc, ht) -> Float32
 
-NE sprout DBH (esuckr.f:294-301) — the same Wykoff-form inverse as `sprout_dbh` but reading
-NE's `:htdbh_ht1`/`:htdbh_ht2` columns: `DBH = HT2/(ln(HT−4.5) − HT1) − 1`, floored 0.1, with
-HT≤4.5 ⇒ 0.1. This is the IABFLG=1 path (the default; the IABFLG=0/AA branch needs the LHTDRG
-per-stand HT-DBH re-fit, which a no-measured-height SPROUT stand never triggers — cratet.f:311).
+SN/CS/LS/NE sprout DBH (strp/esuckr.f:296-307, the source all four link): HT>4.5 ⇒ BX=HT2(ISSP), AX=HT1(ISSP) when
+IABFLG=1 (the default) else the cratet NOHTDREG fit AA(ISSP); DBH = BX/(ALOG(HT−4.5)−AX) − 1 floored 0.1; HT≤4.5 ⇒ 0.1.
+HT1/HT2 as SITSET/BLOCKDATA leave them (`eastern_wykoff_sp`: SN Fort Bragg and NE Allegheny overrides). ALOG = logf.
+MEASURED live FVSne 68474457010538 simfire post-fire sprouts (Allegheny): RM DBH 1.0904, RO 2.0393 (base HT1/HT2 gave
+0.8845 / 1.4325).
 """
-@inline function ne_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32; ifor::Integer = 0,
-                               isne::Bool = false)::Float32
+@inline function eastern_sprout_dbh(s::StandState, ispc::Integer, ht::Float32)::Float32
     ht > 4.5f0 || return 0.1f0
-    # AX/BX = the /COEFFS/ HT1/HT2 — for NE on IFOR 3 (Allegheny) ne/sitset.f:428-489 overwrites 20 species' values
-    # (the same table _htdbh_wykoff applies); ALOG = logf. MEASURED live FVSne 68474457010538 simfire post-fire
-    # sprouts: RM DBH 1.0904 live vs 0.8845 jl (the base HT1/HT2), RO 2.0393 vs 1.4325.
-    ax, bx = _htdbh_wykoff(coef.species, ispc, ifor, isne)
+    ht1, bx = eastern_wykoff_sp(s, ispc)
+    ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? ht1 : s.calib.ht_dbh_aa[ispc]
     d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
@@ -422,21 +420,6 @@ end
 @inline function sprtht_cs(issp::Integer, si::Float32, iag::Real)::Float32
     a = Float32(iag)
     return _sprtht_cs_curve(issp) ? (0.1f0 + si / 50f0) * a : 0.5f0 + 0.5f0 * a
-end
-
-"""
-    cs_sprout_dbh(coef, ispc, ht) -> Float32
-
-CS sprout DBH (in) from height `ht` via the ESUCKR Wykoff inverse `HT2/(ln(HT−4.5)−HT1)−1`
-(cs/esuckr.f:297-307; AX=HT1 by default — IABFLG defaults 1, AA only with explicit HT-DBH
-calibration). Uses the CS htdbh Wykoff coefficients. Heights ≤ 4.5 ft get the 0.1-in floor.
-"""
-@inline function cs_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32
-    ht > 4.5f0 || return 0.1f0
-    ax = coef_col(coef, :htdbh_ht1)[ispc]
-    bx = coef_col(coef, :htdbh_ht2)[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
-    return d < 0.1f0 ? 0.1f0 : d
 end
 
 "Special-establishment forests (R8/R9 NFs) that trigger the ESSPRT overrides."
@@ -997,9 +980,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             end
             ht += randev * ht / 5.5f0
             dbh = on ? on_sprout_dbh(issp, ht) :
-                  ne ? ne_sprout_dbh(coef, issp, ht; ifor = Int(s.plot.forest_idx), isne = true) :
-                  cs ? cs_sprout_dbh(coef, issp, ht) :
-                  ls ? ne_sprout_dbh(coef, issp, ht) :
+                  (ne || cs || ls || s.variant isa Southern) ? eastern_sprout_dbh(s, issp, ht) :   # strp/esuckr.f:296-307
                   cr ? ie_em_sprout_dbh(s, issp, ht) :   # cr/esuckr.f:296-307 AX=HT1 (IABFLG=1) else the cratet AA fit
                   tt ? tt_sprout_dbh(s, coef, issp, ht) :
                   ut ? tt_sprout_dbh(s, coef, issp, ht) :

@@ -30,14 +30,15 @@ end
 """
     ffe_schedule_db_fuels!(s)
 
-dbsstandin.f:1069-1075: the FVS_STANDINIT FUEL_* row is OPNEW'd as a FUELINIT (2521, 12 parms) and/or FUELSOFT (2553, 9 parms)
-activity dated cycle 1 at the moment the DATABASE block's STANDSQL is read (dbsin.f:330), i.e. in keyword order. jl's activity
+dbsstandin.f:1053-1075: the FVS_STANDINIT PHOTO_REF/PHOTO_CODE pair is OPNEW'd as a FUELFOTO (2548, 2 parms), then the FUEL_* row
+as a FUELINIT (2521, 12 parms) and/or FUELSOFT (2553, 9 parms) activity, each dated cycle 1 at the moment the DATABASE block's STANDSQL is read (dbsin.f:330), i.e. in keyword order. jl's activity
 list lives in the FFE state, so a DB read that precedes FMIN parks the parms in `plot.ffe_fuel_hard/soft` and kw_fmin! schedules
 them when it creates the state — still ahead of every FMIN card, as in FVS. Clears the parked parms once scheduled.
 """
 function ffe_schedule_db_fuels!(s::StandState)
     s.fire === nothing && return nothing
     p = s.plot
+    isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
     return nothing
@@ -183,3 +184,45 @@ function _load_photo(path::AbstractString)
     d
 end
 const _PHOTO = _load_photo(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_series.csv"))
+
+# FMPHOTOCODE (fire/base/fmphotocode.f) code tables: reference ⇒ (compare width L, REFnCOD(1:N) padded to L). From
+# data/fire/photo_codes.csv (test/harness/fmphoto/gen_codes.py over the oracle source).
+function _load_photo_codes(path::AbstractString)
+    d = Dict{Int,Tuple{Int,Vector{String}}}()
+    for line in eachline(path)
+        (isempty(line) || line[1] == '#' || startswith(line, "ref,")) && continue
+        f = split(line, ',')
+        ref = parse(Int, f[1]); L = parse(Int, f[2]); i = parse(Int, f[3])
+        _, v = get!(d, ref, (L, String[]))
+        length(v) + 1 == i || error("photo_codes.csv: reference $ref index $i out of order")
+        push!(v, rpad(f[4], L))
+    end
+    return d
+end
+const _PHOTO_CODES = _load_photo_codes(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_codes.csv"))
+
+"""
+    fmphotocode(ref, code) -> Int
+
+FMPHOTOCODE(FOTOREF, CFOTOCODE(1:13), FOTOCODE, ICALL=1) (fmphotocode.f:349-640): the photo index of a photo-series code
+string, −1 when the reference has no such code. The 13-character code is upper-cased one character at a time and each
+'-' squeezed out as it is met (:353-364) — the character that slides into the dash's place is not itself upper-cased or
+re-tested, exactly as the DO I=1,13 loop does — then CFOTOCODE(1:L) is matched against the reference's REFnCOD list.
+"""
+function fmphotocode(ref::Integer, code::AbstractString)::Int
+    c = collect(rpad(first(code, 13), 13))
+    for i in 1:13
+        ('a' <= c[i] <= 'z') && (c[i] = uppercase(c[i]))                    # UPCASE (base/upcase.f): a-z only
+        if c[i] == '-'
+            deleteat!(c, i); push!(c, ' ')                                   # CFOTOTMP(1:I-1)//CFOTOTMP(I+1:), blank-padded
+        end
+    end
+    tab = get(_PHOTO_CODES, Int(ref), nothing)
+    tab === nothing && return -1                                             # no CASE for the reference
+    L, codes = tab
+    key = String(c[1:L])
+    for (i, v) in enumerate(codes)
+        key == v && return i
+    end
+    return -1
+end

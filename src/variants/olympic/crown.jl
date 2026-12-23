@@ -78,6 +78,7 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
     # when a RW record is present.
     rwpt = any(i -> t.species[i] == 17, 1:n) ? point_crown_inputs(s; lstart = lstart) : nothing
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
+    cur_year = current_cycle_year(s)   # op/crown.f:149-172 CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in species_major_order(s)
         # op/crown.f DO 60 I3=I1,I2 visits EVERY record of ITRN (SPESRT lists them all), including one whose PROB MORTS/UPDATE just
         # took to 0 this cycle — its crown still changes and prints in FVS_TreeList. MEASURED FVSop_tiered 30194263010497 TIMEINT 10:
@@ -93,12 +94,17 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
         else
             pt = Int(t.plot_id[i]); prd = rwpt[1](pt); qmdplt = rwpt[2](pt)
         end
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        inband = cdlow <= d <= cdhi                         # op/crown.f `.GE. DLOW .AND. .LE. DHI`
         # op/crown.f:275 — d<1" at LSTART routes to statement 58 (DUBSCR).
         if d < 1f0 && lstart
             icr != 0 && continue                            # op/crown.f:407 IF(ICR.NE.0) GO TO 60
             cr = _op_dubscr(s.rng, sp, d, h, ba, prd, qmdplt)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
-            icri > 95 && (icri = 95); icri < 1 && (icri = 1)   # LORGANON=.TRUE. (op/grinit.f:340) ⇒ no <10 bump (crown.f:429)
+            inband && (icri = trunc(Int, Float32(icri) * cmult))            # op/crown.f:412-414 DUBSCR band
+            icri > 95 && (icri = 95)
+            (!s.control.lorganon && icri < 10 && cmult == 1f0) && (icri = 10)   # op/crown.f:426-428 — ORGOFF only
+            icri < 1 && (icri = 1)
             t.crown_pct[i] = Int32(icri)
             continue
         end
@@ -142,11 +148,12 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
                 pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint)
             end
         end
-        # op/crown.f:347-352 statement 41 — CRNEW = ICR + CHG (CRNMLT=1, DLOW/DHI cover all d).
+        # op/crown.f:347-352 statement 41 — CRNEW = ICR + CHG·CRNMLT in the DLOW/DHI band, else ICR + CHG.
         if !(lstart || icr == 0) || iorg
-            crnew = Float32(icr) + chg
+            crnew = Float32(icr) + (inband ? chg * cmult : chg)
         end
         icri = trunc(Int, crnew + 0.5f0)                    # 9052
+        ((lstart || icr == 0) && inband) && (icri = trunc(Int, Float32(icri) * cmult))   # op/crown.f:354-357
         # CRMAX cap (op/crown.f:365-378, cycling with ICR>0).
         if !(lstart || icr == 0)
             htg = t.ht_growth[i]
@@ -156,10 +163,11 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
             # ICRI<10 ⇒ CRMAX bump never applies (not even to the non-ORGANON trees): a scorched LP stays at ICR 1 (MEASURED
             # FVSop_tiered 24164991010900 2017 TreeList PctCr 1 live, 10 jl).
             Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
+            (!s.control.lorganon && !iorg && icri < 10 && cmult == 1f0) && (icri = trunc(Int, crmax + 0.5f0))   # op/crown.f:383-385 (ORGOFF)
         end
         lstart && (icri = topkill_icri(t, i, icri))   # crown.f stmt 55 (crown_init.jl)
         icri > 95 && (icri = 95)                            # statement 59
-        # op/crown.f:429 — same LORGANON guard ⇒ no ICRI<10→10 bump.
+        (!s.control.lorganon && !iorg && icri < 10 && cmult == 1f0) && (icri = 10)   # op/crown.f:426-428 — ORGOFF only
         icri < 1 && (icri = 1)
         t.crown_pct[i] = Int32(icri)
     end

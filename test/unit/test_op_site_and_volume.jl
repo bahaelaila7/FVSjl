@@ -77,3 +77,11 @@ end
         @test bf  ≈ obf  atol=0.5      # Scribner board (D≥BFMIND 7)
     end
 end
+
+# op/cratet.f DO 145 dead-record missing-height dub → HTDBH (pn/htdbh.f, LHTDRG=.FALSE.): EXP and D**P4 are gfortran's
+# REAL*4 expf/powf. MEASURED FVSop_up (instrumented op/cratet.f:794) oct01 S248112 at location 609 (IFOR 1): dead LP
+# (ISPC 11) D 7.2 → H 37.8332596; the former native exp/^ copy gave 37.833263 (one ULP up).
+@testset "OP HTDBH dead-record dub == FVSop_up (pn/htdbh.f, gfortran libm)" begin
+    @test FVSjl.op_htdbh_height(1, 11, 7.2f0) === 37.8332596f0
+    @test FVSjl.op_htdbh_height(7, 11, 7.2f0) === FVSjl.op_htdbh_height(1, 11, 7.2f0)   # IFOR outside 1..6 → 1
+end

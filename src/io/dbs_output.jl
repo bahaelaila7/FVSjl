@@ -541,6 +541,19 @@ function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
     return dbpath
 end
 
+# dbstrls.f:215-216 inventory-row DG = WORK1(I) of dgdriv.f DO 220: the measured DG (DG>0 .AND. HT>4.5), reset to the
+# inside-bark DBH when IDG<2 and it exceeds it; 0 otherwise.
+function _inventory_dg(s::StandState, i::Integer)::Float32
+    t = s.trees
+    dg = t.diam_growth[i]
+    (dg > 0f0 && t.height[i] > 4.5f0) || return 0f0
+    if s.control.growth_idg < 2
+        dbark = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
+        dg > dbark && (dg = dbark)
+    end
+    return dg
+end
+
 # FVS_CalibStats schema (dbscalib.f:88-100) — the DGSCOR large-tree DG-calibration sample statistics per calibrated
 # species (one row per species with NUMCAL>0). Written once per stand after calibration.
 const _FVS_CALIBSTATS_CREATE = """
@@ -554,25 +567,36 @@ CREATE TABLE IF NOT EXISTS FVS_CalibStats(
 
 Write the DGSCOR large-tree DG-calibration statistics to the `FVS_CalibStats` DBS table (dbscalib.f). One row per
 large-tree-calibrated species (`calib.cal_ntree[sp] > 0`): ScaleFactor = exp(COR), StdErrRatio = STDRAT,
-WeightToInput = WC, ReadCorMult = exp(COR/WC).
+WeightToInput = WC, ReadCorMult = exp(COR/WC). Then the small-tree HTG calibration 'SM' rows (regent.f DBSCALIB(2)).
 """
 function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
-                               standid::AbstractString, calib, coef)
+                               standid::AbstractString, calib, coef; fnmin::Float32 = 5f0)
     fia3(x) = lpad(strip(x), 3, '0')
     db = SQLite.DB(dbpath)
     try
         _ensure_table!(db, _FVS_CALIBSTATS_CREATE)
         ins = "INSERT INTO FVS_CalibStats VALUES (" * join(fill("?", 12), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
-        for sp in 1:length(calib.cal_ntree)
+        order = isempty(calib.cal_sp_order) ? Int32.(1:length(calib.cal_ntree)) : calib.cal_sp_order
+        for sp in order                                        # DO K=1,MAXSP over IREFI (first-appearance order)
             n = calib.cal_ntree[sp]
             n > 0 || continue
             wc = calib.cal_wci[sp]
             scale = calib.cal_cortem[sp]                       # CORTEM = exp(COR) at calibration time
-            readcor = wc > 0f0 ? exp(log(scale) / wc) : scale  # exp(LOG(CORTEM)/WC)
+            # RCORMULT = EXP(LOG(DCORTEM)/DWCI) in REAL*8 (dbscalib.f:163, glibc exp/log) — not Float32 then widened
+            readcor = wc > 0f0 ? dexp(dlog(Float64(scale)) / Float64(wc)) : Float64(scale)
             DBInterface.execute(stmt, (caseid, standid, "LG", Int(sp),
                 String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])),
-                Int(n), Float64(scale), Float64(calib.cal_stdrat[sp]), Float64(wc), Float64(readcor)))
+                Int(n), Float64(scale), Float64(calib.cal_stdrat[sp]), Float64(wc), readcor))
+        end
+        # regent.f → DBSCALIB(2) (dbsqlite/dbscalib.f:118-171): the small-tree HTG calibration 'SM' rows, one per species
+        # with CORTEM≠1 or NUMCAL≥FNMIN; StdErrRatio/WeightToInput are never bound (NULL) and ReadCorMult = CORTEM.
+        for sp in order
+            n = calib.cal_sm_n[sp]; cort = calib.cal_sm_cortem[sp]
+            (cort != 1f0 || Float32(n) >= fnmin) || continue
+            DBInterface.execute(stmt, (caseid, standid, "SM", Int(sp),
+                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(fia3(coef.code_fia[sp])),
+                Int(n), Float64(cort), missing, missing, Float64(cort)))
         end
     finally
         SQLite.close(db)
@@ -1549,7 +1573,8 @@ HtG, PctCr, CrWidth, MistCD, BAPctile, PtBAL, TCuFt, MCuFt, SCuFt, BdFt, MDefect
 Ht2TDCF, Ht2TDBF, TreeAge]. `tpa`/`mortpa` are the per-acre values the caller binds (TreeList: PROB/GROSPC and the
 mortality expansion; CutList: WK3/GROSPC and DP=0).
 """
-function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false)
+function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64; cycle0::Bool = false,
+                       cuts1::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     fia3(x) = _fiajsp3(x)
     sp = Int(t.species[i])
@@ -1563,7 +1588,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
     # EstHt = (REAL(NORMHT)+5)/100 in REAL (Float32) arithmetic, else HT (dbstrls.f:199-203 / dbscuts.f)
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-    actpt = (1 <= pid <= length(s.plot.point_ids)) ? Int(s.plot.point_ids[pid]) : pid
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
     return Any[_fvs_tree_id(t.tree_id[i]), Int(i), strip(c.code_alpha[sp]),
         strip(c.code_plants[sp]), fia3(c.code_fia[sp]),
         Int(t.mort_code[i]), Int(t.special[i]), pid,           # TreeVal, SSCD, PtIndex
@@ -1572,9 +1597,11 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
         # measured increment when DG>0 .AND. HT>4.5 and to 0 otherwise — not the calibration's −1 "missing" sentinel
         # (MEASURED FVSem_g16 3006831010690 1989: every no-DG record DG 0, jl −1).
         # Cycle 1's CUTS rows (FVS_CutList / FVS_ATRTList, dbscuts.f / dbsatrtls.f:209 DGI=DG(I)) see DG(I) as CRATET's
-        # DO 220 left it — jl's dg_prev once seeded before CUTS (MEASURED FVSkt_up 196396140020004 THINBTA 2012 ATRTList).
-        Float64(t.dbh[i]), Float64(cycle0 ? (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0 ? t.diam_growth[i] : 0f0) :
-                                   (s.control.cycle == Int32(0) && s.control.wk1_preseeded) ? t.dg_prev[i] :
+        # DO 220 left it — the calibration stash's DO-220 DG (MEASURED FVSkt_up 196396140020004 THINBTA 2012 ATRTList).
+        # The inventory row's measured increment is first capped (dgdriv.f DO 220, every build): IDG<2 and DG > DBH·BRATIO
+        # ⇒ "DG RESET TO INSIDE BARK DBH", DG = DBH·BARK (MEASURED FVSop_up: DG 6.0 on a 5.2" DF reported 4.617039).
+        Float64(t.dbh[i]), Float64(cycle0 ? _inventory_dg(s, i) :
+                                   cuts1 ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) :
                                             t.diam_growth[i]), Float64(t.height[i]),
         # HtG: dbstrls.f:256 binds HTG(I). A missing height increment stays 0 (cratet.f converts only HTG>0;
         # apply_growth_input_types! now matches, so no output-side patch is needed).
@@ -1687,7 +1714,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
             df = Int(t.defect[i])
             mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
             estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-            actpt = (1 <= pid <= length(s.plot.point_ids)) ? Int(s.plot.point_ids[pid]) : pid
+            actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
             # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
             rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), strip(c.code_alpha[sp]),
                 strip(c.code_plants[sp]), fia3(c.code_fia[sp]),
@@ -1916,7 +1943,7 @@ function cutlist_rows(s::StandState, removed::AbstractVector{Float32})
     for i in _ind1_order(s)                             # dbscuts.f: species-major IND1 (lineage-key) order
         i <= length(removed) || continue
         removed[i] > 0f0 || continue
-        r = _treelist_row(s, i, Float64(removed[i] / g), 0.0)
+        r = _treelist_row(s, i, Float64(removed[i] / g), 0.0; cuts1 = s.control.cycle == Int32(0))
         push!(rows, _metric_variant(s.variant) ?
               _metric_cutlist_row(r, t.trunc[i], i <= length(s.density.point_bal) ? s.density.point_bal[i] : 0f0; cut = true) : r)
     end
@@ -1937,7 +1964,7 @@ function atrtlist_rows(s::StandState)
     rows = Vector{Any}[]
     for i in _ind1_order(s)                             # dbsatrtls.f:121-127 species-major IND1 order
         t.tpa[i] > 0f0 || continue
-        r = _treelist_row(s, i, Float64(t.tpa[i] / g), 0.0)
+        r = _treelist_row(s, i, Float64(t.tpa[i] / g), 0.0; cuts1 = s.control.cycle == Int32(0))
         push!(rows, _metric_variant(s.variant) ? _metric_cutlist_row(r, t.trunc[i], 0f0; cut = false) : r)
     end
     return rows

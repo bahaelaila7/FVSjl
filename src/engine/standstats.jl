@@ -156,6 +156,16 @@ base algorithm. Used by the mortality SDImax cap and the structure-stage PCTSMX 
 # live 464FA6A5 vs the per-tree form 464FA6A8.
 function stand_sdimax(s::StandState)
     t = s.trees; p = s.plot
+    # sdical.f:203-209: with a USER BAMAX in force (LBAMAX) SDICAL keeps BAMAX and returns XMAX = BAMAX/(0.5454154·TEM),
+    # TEM = PMSDIU (/100 when > 1) — the species-weighted average below (sdical.f:166-172) is overridden, whatever the
+    # per-species SDIDEF (an SDIMAX keyword then only reaches the point XMAXPT and CROWN's species RELSDI). MEASURED
+    # FVSsn_up s3_density (BAMAX 250 + SDIMAX HI 500): live ignores the HI SDIMAX in MORTS; jl's weighted XMAX did not ⇒
+    # 2005 TPA 484 vs 486.
+    if s.control.lbamax
+        pm = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
+        tem = pm > 1f0 ? pm / 100f0 : pm
+        return s.control.ba_max / (0.5454154f0 * tem)
+    end
     t.n == 0 && return 1f0
     baxsp = s.scratch.sdi_baxsp; fill!(baxsp, 0f0); totba = 0f0
     @inbounds for i in _ind1_order(s)

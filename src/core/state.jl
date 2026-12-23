@@ -426,12 +426,21 @@ mutable struct Control
     # last DENSE — at cycle 1 the inventory's, so a cycle-1 thin does not leak into the KT/IE/EM/BC crown backdating.
     grincr_oldba::Float32
     grincr_reldm1::Float32
-    # cycle 1's WK1 (the CRATET DO-220 DG, dgdriv.f) was put on dg_prev at that latch, before CUTS moved any record
-    wk1_preseeded::Bool
     oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
     # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
     # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
     cr_ispmap13_bh::Bool
+    # FMCOM TCWD(6) (fire/ie/fmcons.f:268-287, so/fmcons.f:300-319, canada/fire/bc/fmcons.f:288; set by every consuming
+    # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
+    # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
+    fm_tcwd::Vector{Float32}
+    # ITRE/DBH as the COMMON arrays hold them in slots 1..MXDEAD (SVDEAD.F77:9) ABOVE ITRN, which SVESTB/SVRMOV's overlap
+    # test reads through a SNAG slot (svestb.f:326-333, svrmov.f:452-459): what TREDEL left there (tredel.f:79-107 fills
+    # holes from the end and never clears the vacated top slots) — in this stand or, as the arrays are never cleared
+    # between stands, an EARLIER stand of the run (its final records and its own TREDEL leftovers); never-written slots are
+    # the zero COMMON. Captured at every SVTDEL whether or not SVS is on (svs_tdel!/svs_tdel_slots!), carried stand to stand.
+    svs_shplot::Vector{Int32}
+    svs_shdbh::Vector{Float32}
     # IPTINV / NONSTK given by DESIGN fields 4/5 or the DB NUM_PLOTS / NONSTK_PLOTS (grinit.f:206 default −9999 ⇒
     # initre.f:330-331 takes the counted IPTKNT / NSTKNT, kept in lstknt / nstknt by the tree reader).
     iptinv_set::Bool
@@ -480,6 +489,8 @@ mutable struct Control
     ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
     compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
     ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
+    ev_dsng::Vector{Float32}        # CUTS DSNG(IT)/SSNG(IT): this CUTS call's per-record yarding-loss pools, each method's
+    ev_ssng::Vector{Float32}        # DO-1100 PREM·PRLOST split by PRDSNG (cuts.f:1382-1385); DO 1700 PREM2 = PREM−DSNG−SSNG
     # ORGANON control (oc/op grinit.f:340-372, read by vorganon/orin.f ORGINFO/ORGVOLS/ORGOFF): INDS(1..30) — 1 CALH, 2 CALC,
     # 3 CALD (height / crown-base / diameter calibration), 4 EVEN (even-aged), 9 MORT (SDI-based mortality); LORGANON;
     # LORGVOLS; IMODTY (ORGINFO field 1 — OC forces 1, OP 2 or 3).
@@ -487,6 +498,18 @@ mutable struct Control
     lorganon::Bool
     lorgvols::Bool
     org_imodty::Int32
+    # ORGANON OSU volume specifications (oc/op grinit.f:409-420 defaults; vorganon/orin.f OSUCFVOL opt 500 /
+    # OSUBFVOL opt 600; read only by organon/orgvol.f VOLCAL under LORGVOLS, which also resets non-positive ones):
+    # CFTD/CFSH/CFTDHW = conifer cubic top DIB / stump ht / hardwood cubic top DIB; LOGTD/LOGTA(inches)/LOGSH/LOGLL/
+    # LOGML = board-foot log top DIB / trim / stump ht / target log length / minimum log length.
+    org_cftd::Float32
+    org_cfsh::Float32
+    org_cftdhw::Float32
+    org_logtd::Float32
+    org_logta::Float32
+    org_logsh::Float32
+    org_logll::Float32
+    org_logml::Float32
     # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
     # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
     cuts_tcut::Float32
@@ -503,6 +526,26 @@ mutable struct Control
     # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
     # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
     regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
+    # LBAMAX: a USER maximum basal area is in force — the BAMAX keyword (initre.f:2557-2558), SETSITE's BAMAX field
+    # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
+    # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
+    lbamax::Bool
+    # cratet.f `IF(MISSCR) CALL CROWN` (every variant): CRATET runs the LSTART CROWN pass only when some live or cycle-0
+    # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
+    # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
+    crn_lstart_pass::Bool
+    # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
+    # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
+    cal_fnmin::Float32
+    cal_ncalht::Int
+    # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
+    # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
+    # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
+    # `intree_tail` = the LBIRTH intree.f leaves in slot IREC1+1 (= ITRN+1): a nonstockable/LDELTR record read after the
+    # last live one re-reads into it (GO TO 30) and keeps its own LBIRTH, a dead one zeroes it (:609); −1 ⇒ untouched.
+    ipvec::Vector{Int32}
+    intree_npts::Int32
+    intree_tail::Int8
 end
 
 function Control()
@@ -587,8 +630,10 @@ function Control()
         String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
-        false, false,                                            # wk1_preseeded, oldpct_preseeded
+        false,                                                   # oldpct_preseeded
         false,                                                   # cr_ispmap13_bh
+        zeros(Float32, 6),                                       # fm_tcwd
+        zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
         zeros(Bool, MAXSP), zeros(Float32, 9, MAXSP),            # cweqn_on (LSPCWE), cweqn_coef (CWTDBH/CWDS*/CWDL*) — grinit.f:110-119
@@ -597,11 +642,16 @@ function Control()
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
         false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
-        Dict{Int,Tuple{Int32,Float32}}(), Float32[],             # ev_phase … compute_done, ev_wk3
+        Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
+        0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
+        false,                                                   # lbamax (LBAMAX)
+        true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
+        5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
+        zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
     )
 end
 
@@ -704,6 +754,9 @@ mutable struct PlotData
     # scheduled as activities 2521/2553 by ffe_schedule_db_fuels! (dbsstandin.f:1069-1075).
     ffe_fuel_hard::Vector{Float32}
     ffe_fuel_soft::Vector{Float32}
+    # PHOTO_REF/PHOTO_CODE (dbsstandin.f:1008-1065): FOTODATA = (reference, FMPHOTOCODE index) when both are valid, to be
+    # OPNEW'd as a FUELFOTO (2548, 2 parms) ahead of the FUEL_* activities; EMPTY = none / already scheduled.
+    ffe_fuel_photo::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
     # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
     # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
@@ -732,7 +785,7 @@ function PlotData()
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,
         zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
-        Float32[], Float32[],
+        Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
         Bool[],                         # point_nonstk (treeinput.jl ingest)
@@ -808,6 +861,8 @@ mutable struct Calibration
     oc_cr0::Vector{Int32}            #     [ht0 as Float32 bits via reinterpret, crown_pct at cycle start]
     oc_dbh0::Vector{Float32}         # OC: each record's START-of-cycle DBH (organon_apply_growth! grows DBH inline in the
                                      # DG driver; GRADD's MISTOE/MISMRT reads the pre-UPDATE DBH)
+    oc_cr0_cycle::Int32              # OC: the cycle whose hook filled oc_cr0 (−1 = none). organon/vols.f's ORGVOLS branch reads
+                                     # ICR at UPDATE — still the cycle-start crown (CROWN runs after), which the hook overwrote
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -874,6 +929,21 @@ mutable struct Calibration
     # attenuation, so COR is advanced (for the NEXT cycle's DGF) only for species present in that cycle. A species absent for
     # a cycle keeps the COR it had; when it reappears (sprouts, regen) DGF uses that stale value, not the elapsed-time curve.
     dg_cor_present::Vector{Bool}
+    # BC V2 (LV2ATV) SEI recalibration resolved by BECSET once per stand (bc_v2_bec!, canada/bc/becset.f): LLTDGOK,
+    # DGCON2 and V2SEICOR = EXP(DGCON2) per species (dgf.f:2051-2058), JBECY (LTHGMOD/MORTMOD index) and ITYPE.
+    bc_bec_done::Bool
+    bc_lltdgok::Vector{Bool}
+    bc_dgcon2::Vector{Float32}
+    bc_v2seicor::Vector{Float32}
+    bc_jbecy::Int
+    bc_itype::Int
+    # FVS_CalibStats 'SM' rows (regent.f label 80 → DBSCALIB(2)): NUMCAL = N small-tree HTG calibration records per
+    # species with trees, CORTEM = CORNEW after the FVS27 trap (1 when not computed). Row when CORTEM≠1 or N≥FNMIN.
+    cal_sm_n::Vector{Int32}
+    cal_sm_cortem::Vector{Float32}
+    # IREF (lnkchn.f:28-32): the species in order of their first live record at LSTART — DBSCALIB writes the
+    # FVS_CalibStats rows in this order (DO K=1,MAXSP over IREFI), for both the 'LG' and the 'SM' rows.
+    cal_sp_order::Vector{Int32}
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -889,6 +959,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # organon_msdi (RVARS 3-5)
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
+    Int32(-1),                                                       # oc_cr0_cycle
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
@@ -904,7 +975,10 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
     -1f0,                                                            # cur_rmsqd (calibration-time RMSQD stash)
-    fill(false, MAXSP))                                              # dg_cor_present (species present at the previous DGDRIV)
+    fill(false, MAXSP),                                              # dg_cor_present (species present at the previous DGDRIV)
+    false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
+    zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
+    Int32[])                                                          # cal_sp_order (IREF order)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
@@ -926,10 +1000,13 @@ mutable struct Density
     # (grincr.f:305-312 DENSE only when ONTREM(7)>0), so the cycle's DGDRIV/MORTS read the old value of each SLOT.
     ptbal_stale::Vector{Float32}
     ptbal_stale_n::Int           # 0 = none saved
+    # CUTS re-sorted IND this cycle (cuts.f:301-302 / :1839-1840 `RDPSRT(ITRN,DBH,IND,.TRUE.)` after a TREDEL that deleted
+    # records): the first cycle's DENSEs then no longer read CRATET's IND (bm_cratet_ind!). Cleared by grow_cycle!.
+    ind_resorted::Bool
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0)
+                    zeros(Float32, maxtre), 0, false)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
@@ -986,12 +1063,14 @@ mutable struct Scratch
     # NE /TWIGCOM/ EBAU(50): the BAL-by-DBH-class array BADIST fills inside DGF (ne/dgf.f:109, its only caller) and
     # that BALMOD reads until the next DGF — so the end-of-cycle REGENT(LESTB) sees THIS cycle's DGF basis.
     ne_ebau::Vector{Float32}
+    # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
+    wk_op_pass::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
                     zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40),
-                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50))
+                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt))
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.
@@ -1607,8 +1686,7 @@ mutable struct EconCalc
     #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
     cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
     cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-    cut_dsng::Vector{Float32}            # DSNG(IT) yarding-loss downed pool
-    cut_ssng::Vector{Float32}            # SSNG(IT) yarding-loss standing pool
+                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
     cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
@@ -1637,7 +1715,7 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[], Float32[], Float32[],
+             Int32[], Float32[], Float32[],
              Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end
