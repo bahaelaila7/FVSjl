@@ -1,0 +1,2 @@
+cs_bj52_fire tiered/cs/stands.db
+ne_mg81_thin essprt/ne_mg.db

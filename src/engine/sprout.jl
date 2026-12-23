@@ -226,8 +226,8 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
         return prem * 0.50f0
     elseif issp == 79
         return prem * (dstmp < 8f0 ? 0.80f0 : 0.50f0)
-    elseif issp == 81
-        return prem * (1f0 / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp)))))
+    elseif issp == 81    # essprt.f:472 `PREM * 1. / (1. + EXP(…))` = (PREM*1.)/(1.+EXP) left to right — not PREM*(1/(…))
+        return prem / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp))))
     elseif issp == 99
         return prem * (dstmp < 15f0 ? 0.60f0 : 0.30f0)
     elseif issp == 104
@@ -340,8 +340,9 @@ kept in the exact FVS expression for bit-exactness.
         return prem * (d < 10f0 ? 0.80f0 : 0.50f0)
     elseif issp == 50
         return prem * logi(6.0065f0, -0.0777f0, (d / 0.7801f0) * 2.54f0)
-    elseif issp == 52
-        return prem * (1f0 / (1f0 + fexp(-(2.3656f0 - 0.2781f0 * (d / 0.7801f0)))))
+    elseif issp == 52    # essprt.f:205-206 `PREM * 1. / (1. + EXP(…))` = PREM/(1.+EXP) left to right (MEASURED FVScs_up
+        # 1229648290290487 SIMFIRE 2: ISSP 52 sprout PROB 0x3EC23CC8; PREM*(1/(…)) was 1 ULP off on 10 of 27 records)
+        return prem / (1f0 + fexp(-(2.3656f0 + (-0.2781f0 * (d / 0.7801f0)))))
     elseif issp == 54
         return 0.9f0 * (prem * logi(1.6134f0, -0.0184f0, ((d / 0.7788f0) - 0.4403f0) * 2.54f0))
     elseif issp == 56 || issp == 59
