@@ -88,9 +88,11 @@ end
 
 # IE sp17 (PY, VEQNNC 616BEHW231) region-6 Behre volume — reuses the validated BM/SO R6 machinery
 # (bm_r6vol3/bm_r6dibs/bm_r6vol1) with the IE form class. IE TOPD=BFTOPD=4.5 ⇒ MTOPP=4.5 [×BARK until FVS abe179c7] (fvsvol.f).
-function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
-    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, ie_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
+function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing,
+                      mtopp::Float32 = 4.5f0)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture.
+    # `mtopp`: the NATCRS call's MTOPP — TOPD(ISPC) for the cubic call, BFTOPD(ISPC) for the board one (fvsvol.f:372-373).
+    v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, ie_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = mtopp)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0), ht1)   # 4th = HT1PRD (fvsvol.f → HT2TD)
 end
 
@@ -292,13 +294,23 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # vs live 9.2/7.4/29.5.)
             broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
-            tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, lft = lft)
-            d >= dbhmin && (t.merch_top_cf[i] = ht1)           # fvsvol.f:337-339 (CF call, same MTOPP)
-            d >= bfmind && (t.merch_top_bf[i] = ht1)           # fvsvol.f:484-487 (BF call)
-            if broken && tcf > 0f0 && hbase >= 4.5f0
+            # fvsvol.f:245-251/356-373: IREGN 1 ⇒ BFPFLG = 0 ⇒ the board feet come from a second VOLINIT (MTOPP =
+            # BFTOPD, STUMP = BFSTMP — R6VOL takes no stump — HT1PRD reset) whenever D ≥ BFMIND; the CF call runs on
+            # TOPD. One call when the two tops agree (identical result). MEASURED FVSie_up ie_bfvol2 (BFVOLUME 7/14,
+            # VOLUME TOPD 5): yew 15.3" BdFt 114 / Ht2TDBF 17.3 (jl had the 4.5" top: 249 / 83.4).
+            if bftopd == topd
+                tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, lft = lft, mtopp = topd)
+                htbf = ht1
+            else
+                tcf, mcf, _, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lft = lft, mtopp = topd)
+                _, _, bf, htbf = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, mtopp = bftopd)
+            end
+            d >= dbhmin && (t.merch_top_cf[i] = ht1)           # fvsvol.f:337-339 (CF call)
+            d >= bfmind && (t.merch_top_bf[i] = htbf)          # fvsvol.f:484-487 (BF call)
+            if broken && tcf > 0f0 && hbase >= 4.5f0           # ie/cftopk.f:72-73 STMP/TOPD, bftopk.f:46-55 BFSTMP/BFTOPD
                 vmax = tcf
-                tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), 1f0, 4.5f0)
-                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), 1f0, 4.5f0)
+                tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
+                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
             end
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = d >= dbhmin ? max(mcf, 0f0) : 0f0
@@ -353,11 +365,11 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
             bf  = d >= bfmind ? max(v[2], 0f0) : 0f0
             # CFTOPK/BFTOPK (vols.f:191-193): broken-top trees have their full-height cubic + board
-            # reduced to the standing broken stem via the Behre taper (TOPD=4.5).
+            # reduced to the standing broken stem via the Behre taper (ie/cftopk.f STMP/TOPD, bftopk.f BFSTMP/BFTOPD).
             if broken && tcf > 0f0 && hbase >= 4.5f0
                 vmax = tcf
-                tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), 1f0, 4.5f0)
-                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), 1f0, 4.5f0)
+                tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
+                bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
             end
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfgate(max(bf, 0f0))

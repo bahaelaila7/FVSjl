@@ -313,13 +313,15 @@ function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, d
     vol2 = 0f0; vol4 = 0f0
     v1 = if hv <= 17.3f0                              # R6VOL short-tree guard (TTH≤FC_HT):
         0.00272708f0 * (dbhib * dbhib) * hv          # r6vol.f:104 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH (NOT (K·d)·d)
-    else
+    elseif dbhib < mtopp                              # r6vol.f:107-110: only the total cubic (R6VOL3) — no R6DIBS, so no
+        bm_r6vol3(d, dbtbh, fclass, hv, 1)           # logs, VOL(2) = VOL(4) = 0, HT1PRD = 0 (R6DIBS would cut one log to
+    else                                              # the top: FVSie_up ie_bft2 BFTOPD 14, yew 10.96": BdFt 0, jl had 114)
         v = bm_r6vol3(d, dbtbh, fclass, hv, 1)       # ZONE 1 total cubic → VOL(1)
         # TOPDIAM = TOPD (no ×BARK, FVS abe179c7) (fvsvol.f) — the `mtopp` keyword
         xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, hv) # log bucking → small-end diams
         # r6vol.f:121-125: HT1PRD = 1.0 + Σ XLEN(1:20) (TTH>0), identical for the CF and BF NATCRS calls
         # (same MTOPP=TOPD [×BARK until FVS abe179c7]); the TTH≤FC_HT cylinder branch above never reaches here (HT1PRD=0).
-        if d >= dbhmin && dbhib >= mtopp                 # r6vol.f DBHIB<MTOPP ⇒ GO TO 1000 before R6DIBS
+        if d >= dbhmin                                   # (DBHIB < MTOPP returned above, r6vol.f:107-110)
             ht1 = 1.0f0
             for k in 1:20; ht1 += xl[k]; end
         end
