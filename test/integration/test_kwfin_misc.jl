@@ -69,3 +69,21 @@ end
     end
     rm(d; recursive = true, force = true)
 end
+
+# FIAVBC (initre.f opt 147, LFIANVB) switches every species to NSVB volume + biomass/carbon; it changes the live .sum
+# (FVSsn_up sn_offblk stand + FIAVBC: 1990 TCuFt 1384→1412, MCuFt 1239→1170). Unported in jl ⇒ it must refuse the run,
+# never ignore the keyword (it was a silent SN no-op, an unrecognized keyword elsewhere).
+@testset "FIAVBC refuses (unported NSVB path), never silently ignored" begin
+    d = mktempdir()
+    for c in ("sn_offblk", "kt_pbkill")
+        v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
+        key = joinpath(d, "$c.key")
+        k = replace(read(joinpath(_KWM_DIR, "$c.key.in"), String), "@OUT@" => joinpath(d, "$c.out.db"))
+        write(key, replace(k, r"\nPROCESS"m => "\nFIAVBC\nPROCESS"; count = 1))
+        isfile(joinpath(_KWM_DIR, "$c.tre")) && cp(joinpath(_KWM_DIR, "$c.tre"), joinpath(d, "$c.tre"); force = true)
+        for f in filter(endswith(".db"), readdir(_KWM_DIR)); cp(joinpath(_KWM_DIR, f), joinpath(d, f); force = true); end
+        err = try cd(() -> FVSjl.run_keyfile(key; variant = v), d); nothing catch e; e end
+        @test err isa ErrorException && occursin("FIAVBC", err.msg)
+    end
+    rm(d; recursive = true, force = true)
+end

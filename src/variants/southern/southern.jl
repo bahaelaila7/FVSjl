@@ -25,8 +25,6 @@ nspecies(::Southern) = 90
 #   FIXCW  (sn/cwidth.f): crown-width override — verified .sum-inert in SN (CRWDTH is output-
 #          only; a live-Fortran SN FIXCW run is byte-identical). Other variants may feed crown
 #          width into cover/growth.
-#   FIAVBC: switches volume/biomass to the FIA National Volume Library — FVSjl has only the R8
-#          Clark equations (SN default LFIANVB=.FALSE.). A variant on the NVB path would diverge.
 #   NOAUTOES / AUTOES: establishment-control flags — establishment is variant-specific; their inertness
 #          is a current-state assumption (AUTOES would need the auto-establishment trigger ported — a
 #          latent gap of the MANAGED kind).
@@ -34,7 +32,7 @@ nspecies(::Southern) = 90
 #          form (field 2 > 0) is a real gap, so it gets a dedicated handler (kw_nohtdreg!) that no-ops the
 #          faithful suppress/default form but @warns on the unported invoke form — not a silent no-op.
 const KNOWN_NOOP_SN = Set([
-    "FIXCW", "FIAVBC", "NOAUTOES", "AUTOES",
+    "FIXCW", "NOAUTOES", "AUTOES",
 ])
 
 # Insect/disease EXTENSIONS that FVS itself STUBS OUT of the SN variant — the SN build links only the
