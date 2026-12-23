@@ -598,6 +598,41 @@ end
 
 # GETORGV(1|2) (evtstv.f:485-488): ORGANON's OCC/OAHT (organon/getorgv.f) — the crown closure 100·(1−e^(−CC/100)) and
 # HT40 EXECUTE2 set at the start of its last growth (execute2.f:343-363); base/exorganon.f's stub gives 0 elsewhere.
+"""
+    ev_organon_sog!(s, buf, spgrp, cch, ib)
+
+organon/execute2.f:343-363 — the event-monitor ORGANON variables at the start of growth: OCC2 = 100·(1−EXP(−0.01·CC)),
+CC = CCH(1) of CRNCLO(0, 0.0, …) (`cch`, the variant's crown-closure profile of the SOG tree list), and OAHT2 = HT40,
+HTFORTY(0.0, VERSION, IB, …) (statsorg.f:69-113: the expansion-weighted height of the 40 largest big-6 trees per acre in
+1-inch DBH classes, IB = 5 SWO / 3 NWO). EXECUTE hands them back as OCC/OAHT (oc/op dgdriv.f), which GETORGV gives the
+next EVMON (evtstv.f:485-487).
+"""
+function ev_organon_sog!(s::StandState, buf, spgrp::AbstractVector{Int32}, cch::AbstractVector{Float32}, ib::Int)
+    ex = s.control.ev_x
+    htcl = zeros(Float32, 100); trcl = zeros(Float32, 100)
+    @inbounds for i in 1:buf.ntrees
+        Int(spgrp[i]) <= ib || continue
+        id = min(unsafe_trunc(Int, buf.dbh1[i]) + 1, 100)
+        e = buf.expan1[i]
+        htcl[id] = htcl[id] + buf.ht1or[i] * e
+        trcl[id] = trcl[id] + e
+    end
+    totht = 0f0; tottr = 0f0
+    @inbounds for i in 100:-1:1
+        totht = totht + htcl[i]; tottr = tottr + trcl[i]
+        if tottr > 40f0
+            trdiff = trcl[i] - (tottr - 40f0)
+            totht = totht - htcl[i] + ((htcl[i] / trcl[i]) * trdiff)
+            tottr = 40f0
+            break
+        end
+    end
+    ex.org_oaht = tottr > 0f0 ? totht / tottr : 0f0
+    ex.org_occ = 100f0 * (1f0 - expf(-0.01f0 * cch[1]))
+    return
+end
+_ev_wants_org(s::StandState) = !isempty(s.control.conditionals) || !isempty(s.control.compute_defs)
+
 _ev_getorgv(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) ?
                              (s.control.ev_x.org_occ, s.control.ev_x.org_oaht) : (0f0, 0f0)
 
