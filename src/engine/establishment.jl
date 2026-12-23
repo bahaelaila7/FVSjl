@@ -524,12 +524,13 @@ function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32
     iphy = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_iphy) : 3
     ipr = clamp(iprep, 1, 4)
     disp = emsqr * dil * _IE_ES_BNORML[iage]
+    bwp = s.estab.bw_plant[iprep == 2 ? 2 : iprep == 3 ? 3 : 1]     # /ESWSBW/ (BWB4, BWAF) at :1023 (estab.f:631-637)
     hht = if s.variant isa InlandEmpire || s.variant isa Kootenai   # kt/essubh.f = ie/essubh.f's species 1-11
-        ie_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp)
+        ie_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp; bwb4 = bwp[1], bwaf = bwp[2])
     elseif s.variant isa CentralIdaho                               # ci/essubh.f (BNORML = ci/blkdat.f, = IE's)
-        ci_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp)
+        ci_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp; bwb4 = bwp[1], bwaf = bwp[2])
     else
-        em_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp)   # em/essubh.f (EM species map)
+        em_essubh(sp, age, baa, ihts, ipr, iphy, xc, xs, slo, s.plot.elevation, disp; bwb4 = bwp[1], bwaf = bwp[2])   # em/essubh.f (EM species map)
     end
     hadj = isempty(s.estab.ht_adj) ? 0f0 : get(s.estab.ht_adj, Int32(sp), 0f0)
     treeht = a.params[5]

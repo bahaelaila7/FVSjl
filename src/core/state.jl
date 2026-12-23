@@ -1359,6 +1359,18 @@ mutable struct Establishment
     # (DO 33) → excess (DO 228) → PLANT/NATURAL (DO 35) records after that plot's room check (estab.f:1183-1190), so
     # ie_autoes_establish! hands its plot-tagged records to establish!'s plot loop (ie_book_pending!). nothing otherwise.
     es_pending::Any
+    # BUDWORM (esin.f option 8): IBWHST(1:2, 1:NBWHST) — the western spruce budworm activity windows [from, to] (≤ 20;
+    # esinit.f:49 NBWHST=0 per stand) that ESTIME (estb/estime.f) turns into BWB4/BWAF/SQBWAF for the estb models.
+    bw_hist::Vector{NTuple{2,Int32}}
+    # (BWB4, BWAF) the DO 322 PLANT/NATURAL ESSUBH (estab.f:1023) reads from /ESWSBW/ — the plot loop's last ESTIME:
+    # :795 on a stocked plot, :642 when STOCKADJ<0.0001 jumps past it (whose IEVTYR follows the plot's IPREP) — by IPREP
+    # (1 = none/roads, 2 = mech, 3 = burn).
+    bw_plant::NTuple{3,NTuple{2,Float32}}
+    # /ESHAP/ ZMECH, ZBURN: the site-prep years of the last fresh tally (ESETPR, floored at ZHARV, estab.f:265-268) or
+    # ZHARV=KDT+1−SHORTY on an ingrowth tally (:254-255); COMMON, so a continuation keeps them. A plot with IPREP 2|3
+    # measures TIME=FLOKDT+1−ZMECH|ZBURN and IEVTYR=IFIX(ZMECH|ZBURN) from them (:512-519, :555-561, :631-637).
+    zmech::Float32
+    zburn::Float32
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1368,7 +1380,8 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing)
+                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
+                                NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0)
 
 mutable struct DbsState
     enabled::Bool

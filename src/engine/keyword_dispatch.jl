@@ -3108,6 +3108,21 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 mr = nint(r.values[1])
                 s.estab.minrep = mr < Int32(20) ? Int32(20) : mr
             end
+        elseif k == "BUDWORM"
+            # esin.f option 8 (:324-343): ≥ 20 windows ⇒ "EXCEEDED MAX" + FVS01; a blank/0 field 2 = field 1; field 1 of 0 or
+            # past field 2 ⇒ FVS04; else window [IFIX(ARRAY(1)), IFIX(ARRAY(2))].
+            if length(s.estab.bw_hist) >= 20
+                errgro!(s, 1)
+            else
+                a1 = r.present[1] ? Float32(r.values[1]) : 0f0
+                a2 = r.present[2] ? Float32(r.values[2]) : 0f0
+                a2 == 0f0 && (a2 = a1)
+                if a1 == 0f0 || a1 > a2
+                    errgro!(s, 4)
+                else
+                    push!(s.estab.bw_hist, (unsafe_trunc(Int32, a1), unsafe_trunc(Int32, a2)))
+                end
+            end
         elseif k == "ESRANSD"
             # esin.f option 17 (:516-522): a field-1 0 ⇒ GETSED; ESRNSD(LNOTBK(1),ARRAY(1)) (esrann.f ENTRY ESRNSD): blank ⇒
             # ESS0 = ESSS (the saved 55329), else ESS0 = the seed forced odd. Re-seeds the establishment stream from which the
