@@ -360,6 +360,10 @@ function _ak_cur_lmerch(d::Float32, h::Float32, top::Float32, stump::Float32)::F
     xll = 1f0 - (2f0/3f0) * (limd / d)
     hh = h * xll
     rh = (h - hh) / (h - 4.5f0)
+    # RH ≤ 1 (patched R10HTS, docs/patches/nvel_r10hts_rh_cap.patch): a top above 1.5·DBH makes XLL < 0 ⇒ RH > 1 (below
+    # breast height, outside the taper's domain); unbounded, the Newton search diverges until RH40**40 overflows (live
+    # SIGFPE profile.f:1936, FVSwc forest 603 RA D=1.9"/H=13'). Only sub-DBHMIN trees reach it ⇒ zero merch either way.
+    rh > 1f0 && (rh = 1f0)
     _, rh32, rh40 = _ak_cur_clamp(rh, true)
     dst = (limd * limd) / (d * d)
     dslo = dst - 0.0001f0; dshi = dst + 0.0001f0
@@ -371,6 +375,7 @@ function _ak_cur_lmerch(d::Float32, h::Float32, top::Float32, stump::Float32)::F
     @inbounds for _ in 1:10
         (ds > dslo && ds < dshi) && break
         rh = taper != 0f0 ? rh + (dst - ds) / taper : rh
+        rh > 1f0 && (rh = 1f0)                                   # patched R10HTS RH ≤ 1 (see above)
         rh, rh32, rh40 = _ak_cur_clamp(rh, false)
         ds = _ak_cur_dvreda(rh, rh32, rh40, h, d); ds < 0f0 && (ds = 0f0)
     end
@@ -415,6 +420,14 @@ function _ak_r10vol_small(d::Float32, h::Float32)
 end
 @inline _ak_r10_is_small(d::Float32, h::Float32) = h <= 40f0 || d < 9.0f0   # volinit.f R10VOL routing (HTTYPE 'F')
 
+# ECVOL logs of the R10VOL small-tree branch: SECGRO (D>3.5 and H>=18) writes one log, LOGVOL(4,1) = VOL(4) at
+# LOGDIA(2,1) = MTOPP (r10vol.f SECGRO block; MTOPP<=0 ⇒ 6.0); FSTGRO writes none. Cubic call MTOPP = TOPD.
+@inline function _ak_r10vol_small_log!(log_ft3, d::Float32, h::Float32, v4::Float32, mtopp::Float32)
+    (log_ft3 === nothing || d <= 3.5f0 || h < 18f0) && return
+    push!(log_ft3, (mtopp <= 0f0 ? 6f0 : mtopp, v4))
+    return
+end
+
 # A32 bucking for the CUR profile — the same profile.f bucking as the F32 trees (`_ak_buck_lm`, VOLEQ(2:3)='32'
 # takes the same MINLEN reset and 32-ft board rule) with the R10HTS-derived merch length (`lmerch`).
 _ak_cur_buck(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg = _AK_RG10; log_bf = nothing, log_ft3 = nothing) =
@@ -428,6 +441,7 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
     # forest every CUR tree runs PROFILE (TCUBIC of R10TAP + R10HTS merch length).
     if rg.r10 && _ak_r10_is_small(d, h)
         v1, v4 = _ak_r10vol_small(d, h)
+        _ak_r10vol_small_log!(log_ft3, d, h, v4, m.topd)
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)
@@ -597,6 +611,7 @@ function _ak_dem_vol(sp::Int, d::Float32, h::Float32, m, bk::Float32 = -1f0; log
     (d < 1f0 || h <= 0f0) && return (0f0, 0f0, 0f0)
     if _ak_r10_is_small(d, h)                              # r10vol.f small-tree branch
         v1, v4 = _ak_r10vol_small(d, h)
+        _ak_r10vol_small_log!(log_ft3, d, h, v4, m.topd)
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)

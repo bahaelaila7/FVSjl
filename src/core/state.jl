@@ -1733,6 +1733,8 @@ mutable struct EconCalc
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
     tree_logs_ft3::Dict{Int,Vector{NTuple{2,Float32}}}   # logDibFt3/logFt3Vol (LOGVOL(4,·) gross cubic)
+    log_nlive::Int                       # live-record count of the current VOLS pass (econ_log_capture): FVS keeps
+                                         # dead records at IREC2..MAXTRE, so their ECVOL slots never alias a live one
     hv_rows::Vector{Any}                 # FVS_EconHarvestValue rows (eccalc.f:745-855 DBSECHARV_insert)
     hv_open::Bool                        # DBSECHARV_open ran (eccalc.f:745-746: a non-PCT harvest with IDBSECON=2) — the
                                          # table is created even when no HRVRVN-valued row follows
@@ -1758,7 +1760,7 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
              Int32[], Float32[], Float32[],
-             Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), Any[], false,
+             Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), 0, Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end
 
