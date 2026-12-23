@@ -25,7 +25,8 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
     # Region-2 DVE (VOLEQ 1:1=='2') → R2OLDV (volume/NVEL/r2oldv.f). CR's region-2 DVE set is all WOODLAND/
     # hardwood (065/066/069/106/814/823/998 + 475): Chojnacky INT-339 cubes TCUFT=(a+b·(D²H)^⅓+c·MSTEM)³, D²H
     # on DRC if present, MSTEM=1 single-stem (FCLASS==1) else 0. GCUFT=TCUFT (VOL1=VOL4=TCUFT, no board). The
-    # `**3.` is gfortran-folded to X·X·X (integer cube — negatives cube to <0 → floored to 0, not NaN).
+    # `**3.` is a REAL exponent ⇒ powf(X, 3.0), not X·X·X (MEASURED FVScr_up forest 207 PI D 7.0 H 14: TCuFt 1.4141792
+    # = powf, X·X·X gives 1.4141793); powf of a negative base with an integral exponent stays negative ⇒ floored to 0.
     if reg[1] == '2'
         h <= 0.0f0 && return vol
         dd2h = drc > 0.0f0 ? drc * drc * h : d2h
@@ -41,7 +42,7 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
             elseif spc == "998";  -0.13822f0 + 0.121850f0*cr3                    # other hardwoods
             else; return vol                                                     # region-2 conifer — not in CR forest table
             end
-        tcuft = b * b * b
+        tcuft = fpow(b, 3.0f0)
         spc == "475" && drc < 3.0f0 && d < 3.0f0 && (tcuft = 0.1f0)              # FIA <3" floor (r2oldv.f:447)
         tcuft < 0.0f0 && (tcuft = 0.0f0)
         vol[1] = tcuft; vol[4] = tcuft                                           # VOL1 total, VOL4 gross-merch

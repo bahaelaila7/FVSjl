@@ -49,6 +49,7 @@ using FVSjl
     include("unit/test_opcycl_pre_inventory.jl")   # OPCYCL: activities dated before the inventory year run in cycle 1 (THINBBA/PLANT/SIMFIRE 2015 on a 2022 stand + cycle-number control) vs FVSop_up
     include("integration/test_d38_r9ht.jl")   # D38: the two SN FIA stands that SIGFPE'd FPE-trapping FVS in r9ht (short trees) run bit-exact vs strict FVSsn_up, 10 cycles (Summary + TreeList SHA-1)
     include("integration/test_cwcalc_bafloor.jl")   # vie/cwcalc.f BAREA floor (BA<=1 => 1) in the CR/CA crown-width kernels: sparse stand + post-fire dead records vs FVScr_up (TreeList SHA-256)
+    include("integration/test_cr_r2woodland.jl")    # r2oldv.f `(…)**3.` = powf(X,3.0) in the CR/EM region-2 woodland volumes: Black Hills forest 207 vs FVScr_up (TreeList/Summary SHA-256)
     include("integration/test_em_metric.jl")        # metric/base/evldx.f (ON/BC): slot conversions, literal-constant IRC=2, metric function bounds/results, FFE FIRE vars + stale RFINAL vs FVS{on,bc,ls}_up
     include("unit/test_bm_dbs.jl")          # FVS_BM_Main DBS table (dbsbmmain.f, PPBMMAIN): wwpb_main_report + write_dbs_bm_main! — aggregation bit-exact vs bmout.f gfortran-16 golden (WWPB reconstruction bar; no live oracle)
     include("unit/test_rd_dbs.jl")          # FVS_RD_Sum DBS table (dbsrd.f DBSRD1, RDSUM+RRDOUT): rd_sum_report (rdpr.f aggregation) — LIVE-oracle vs FVSkt_clean, ALL 20 cols (Ave_Pct_Root_Inf=PRINF + New_Inf_Prp_Ins/Exp/Tot=CORINF/EXPINF) BIT-EXACT at inventory+first projected cycle, cornered later (#206 WRD growth+spread straddle)
