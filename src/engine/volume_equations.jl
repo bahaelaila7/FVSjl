@@ -147,6 +147,11 @@ end
 
 # KT per-species VOLUME FIA code (kt/sitset.f FIAJSP), validated vs live VEQNNC. sp11 OT = 260 (not code_fia 999).
 const KT_VOL_FIA = Int[119, 73, 202, 17, 260, 242, 108, 93, 19, 122, 260]
+# KT FIAJSP itself (kt/blkdat.f) — the code VOLEQDEF gets; R1_EQN maps 263/999 as KT_VOL_FIA's 260, R6_EQN does not.
+const KT_FIAJSP = Int[119, 73, 202, 17, 263, 242, 108, 93, 19, 122, 999]
+# kt/sitset.f:78 / fvsvol.f:89-95 IREGN = KODFOR/100, KODFOR being kt/forkod.f:168's KODFOR=JFOR(IFOR) — so Kaniksu-by-
+# Colville 613 (IFOR 12→7) is region 1 (MEASURED FVSkt_up 613: I00FW2W) and only Colville 621 is region 6.
+kt_iregn(s::StandState) = KT_JFOR[kt_ifor(Int(s.plot.user_forest_code))] ÷ 100 == 6 ? 6 : 1
 
 # ---------------------------------------------------------------------------------
 # BM (region-6 eastside) VOLEQDEF — faithful port of voleqdef.f R6_EQN eastside branch
@@ -356,8 +361,11 @@ end
 westside), else `nothing` (the BLM 7xx forests take a different VOLEQDEF region)."
 function r6_voleq_oc_op(s::StandState, sp::Int)
     kodfor = Int(s.plot.user_forest_code)
-    600 <= kodfor < 700 || return nothing
     fia = something(tryparse(Int, strip(s.coef.code_fia[sp])), 0)
+    # OP Quinault IR 800 (IREGN 8): op/sitset.f:265-268 IRDUM=6, FORDUM='09' — volumed as Olympic 609 (fvsvol.f:97-100
+    # does the same remap for NATCRS). MEASURED FVSop_up STDINFO 800 (jl had the BLMVOL path: TCuFt 1458 vs live 1859).
+    (s.variant isa Olympic && kodfor ÷ 100 == 8) && return r6_eqn_westside(9, 0, fia)
+    600 <= kodfor < 700 || return nothing
     return r6_eqn_westside(kodfor % 100, 0, fia)
 end
 
@@ -443,7 +451,11 @@ function setup_volume_equations!(s::StandState)
             # (FIAJSP, NOT code_fia — sp11 OT is 260 not 999). Validated vs live VEQNNC dump for all 11 species.
             # KT has 11 species; the loop runs to the global MAXSP under @inbounds, so a slot past KT_VOL_FIA gets the
             # blank equation the other variants give their unused slots (it read past the array before).
-            s.species.vol_eq[sp] = sp <= length(KT_VOL_FIA) ? "I00FW2W" * lpad(string(KT_VOL_FIA[sp]), 3, '0') : "           "
+            s.species.vol_eq[sp] = sp > length(KT_VOL_FIA) ? "           " :
+                # kt/sitset.f:75-78 IREGN=KODFOR/100: Colville (621, KT's only region-6 forest) ⇒ VOLEQDEF R6_EQN eastside
+                # (FORST 21) on the species' FIAJSP — INGY I11/I12/I13FW2W + 616BEHW999 for OT (MEASURED FVSkt_up VEQNNC).
+                kt_iregn(s) == 6 ? _bm_r6_eqn(kodfor % 100, 0, KT_FIAJSP[sp]) :
+                "I00FW2W" * lpad(string(KT_VOL_FIA[sp]), 3, '0')
         elseif s.variant isa InlandEmpire
             # IE VOLEQDEF (ie/sitset.f, VAR='IE') is FOREST-KEYED. Region-1 forests (10 of 11) use the forest-118
             # FW2/DVE table; Colville (IFOR==5, forest 621) is IE's only region-6 forest and uses INGY-subregion
@@ -503,7 +515,10 @@ function setup_volume_equations!(s::StandState)
             # EC VOLEQDEF (voleqdef.f R6_EQN, VAR='EC') — FORNUM 8 (Okanogan) INGY I11/I12 + region-6 Behre.
             s.species.vol_eq[sp] = _ec_r6_eqn(kodfor % 100, ifia)
         else
-            s.species.vol_eq[sp] = (iregn == 8 && ifia > 0) ? _r8_ceqn(forst, dist, ifia) : "           "
+            s.species.vol_eq[sp] = (iregn == 8 && ifia > 0) ? _r8_ceqn(forst, dist, ifia) :
+                # SN on a region-9 forest (forkod.f CASE (905,908), ISEFOR=0 ⇒ sitset.f:375-385 IREGN=9): VOLEQDEF →
+                # R9_EQN with a blank VOLEQ ⇒ '900CLKE' + the FIA code (voleqdef.f:2336-2347), the NE/CS/LS Clark equation.
+                (iregn == 9 && s.variant isa Southern) ? "900CLKE" * lpad(string(ifia), 3, '0') : "           "
         end
     end
     return s

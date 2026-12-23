@@ -92,6 +92,8 @@ stand id (A26); FVS09 the counted plots IPTKNT and nonstockable plots NSTKNT (bo
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     msg = if ierrn == 1
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
+    elseif ierrn == 2
+        "FVS02 ERROR:  NO \"STOP\" RECORD IN KEYWORD FILE;  RECORDS READ=" * _fI(irecnt, 4) * "; END-OF-FILE."   # errgro.f:1211
     elseif ierrn == 16
         "FVS16 ERROR:  KEYWORD ENTERED IS USED IN WRONG CONTEXT AND WAS IGNORED.  RECORDS READ=" * _fI(irecnt, 4)   # errgro.f:2611
     elseif ierrn == 9
@@ -104,6 +106,12 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
         _ERRGRO_TEXT[Int(ierrn)]
     end
     push!(s.control.error_msgs, msg)
+    # errgro.f:9000 CALL DBSERROR → dbserror.f:13 DBSCASE(1): IFORSURE=1 forces the case (dbscase.f:135), opening the
+    # current DSNOUT (the DBSINIT default 'FVSOut.db' if none was given yet) and assigning CASEID ⇒ a DSNOUT later in this
+    # stand's keywords is refused (dbsin.f:116-122). MEASURED FVSop_up: an FVS03/FVS14 warning before DATABASE ⇒
+    # "DSNOUT DATA BASE CAN NOT BE REDEFINED", every table in FVSOut.db. The BC/ON metric dbsin.f DSNOUT does not test
+    # CASEID (it re-opens and blanks it), so the flag is not set for them here.
+    _metric_variant(s.variant) || dbs_force_case!(s)
     return s
 end
 
@@ -147,6 +155,19 @@ variants whose habtyp.f branches are ported here (IE ie/habtyp.f:84-135, EM em/h
 90-163). The habitat RESOLUTION itself is done by the FIA reader / site setup; this only mirrors the error branches.
 """
 habtyp_errors!(::StandState, ::AbstractString, ::AbstractString, ::Integer) = nothing
+# sn/habtyp.f + base/hbdecd.f: IFIX(ARRAY2) in 1..NPA indexes SNECU; with 0 the alpha code (from its first non-blank
+# character, ≤8 characters, upcased) must match an SNECU entry — blank or a leading '0' is 'DEFAULT', no match. Anything
+# else falls to label 30: ERRGRO(.TRUE.,14) and the default unit 122 (MEASURED FVSsn_up: every blank-habitat NOTREES stand
+# carries FVS14; jl had no SN branch).
+function habtyp_errors!(s::StandState{Southern}, kard2::AbstractString, ::AbstractString, ihb::Integer)
+    1 <= ihb <= length(SNECU) && return nothing
+    k = lstrip(kard2)
+    if ihb == 0 && !isempty(k) && k[1] != '0'
+        first(uppercase(k), 8) in SNECU && return nothing
+    end
+    errgro!(s, 14)
+    return nothing
+end
 function habtyp_errors!(s::StandState{InlandEmpire}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
     k = _habtyp_kard2(pv); lpvxxx = false; kodtyp = Int(kodtyp)
     if !isempty(cpvref)
@@ -518,7 +539,7 @@ One FVS_Error row per ERRGRO message (dbserror.f), Message = the 256-char blank-
 """
 function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractString, msgs::AbstractVector{<:AbstractString})
     isempty(msgs) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_ERROR_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Error VALUES (?,?,?)")

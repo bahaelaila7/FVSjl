@@ -731,6 +731,11 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 svar = devsq[sp] - dev[sp]^2 / fn[sp]
                 svar_v = (svar / (fn[sp] - 1f0)) / fn[sp]
                 psigsq = dg_psigsq(s.variant, sp)
+                # so/dgdriv.f:584-591 Warm Springs (SO IFOR 10) borrows EC/WC equations ⇒ their PVAR
+                if s.variant isa SouthCentralOregon && s.plot.forest_idx == 10
+                    sp == 7 && (psigsq = 0.0636f0)
+                    sp in (1, 2, 6, 18, 32) && (psigsq = 0.0898f0)
+                end
                 temp = min(cornew * cornew / psigsq, 72f0)
                 wc = 1f0 / (1f0 + fexp(-0.5f0 * temp) * sqrt(svar_v / psigsq))   # gfortran single-precision EXP
                 corv = wc * cornew

@@ -66,6 +66,9 @@ end
 # NE forest location codes (ne/forkod.f JFOR) and the default IFOR (grinit.f:189 sets IFOR=2).
 const _NE_JFOR = Int32[914, 922, 919, 920, 921, 911, 930]
 const _NE_DEFAULT_IFOR = 2
+# ne/forkod.f SELECT CASE (KODFOR): tribal pseudo-codes → IFOR (8214-8218 → Finger Lakes 7, remapped to 4 below).
+const _NE_FORKOD_RES = Dict{Int,Int}(8200=>2, 8201=>2, 8202=>2, 8203=>2, 8204=>2, 8206=>2, 8208=>2, 8209=>2, 8211=>2,
+    8214=>7, 8215=>7, 8216=>7, 8217=>7, 8218=>7)
 # Per-IFOR default (lat, long, elev) — forkod.f:187-208. CASE(6)/(7) are remapped to 1/4 first.
 const _NE_FOR_DEFAULTS = Dict(
     1 => (39.33f0, 82.10f0,  9f0),
@@ -90,9 +93,11 @@ function ne_forkod_defaults!(s::StandState)
     code = Int32(p.user_forest_code)
     ifor = _NE_DEFAULT_IFOR
     idx = findfirst(==(code), _NE_JFOR)
-    idx !== nothing && (ifor = idx)
+    # the CASE table first (MEASURED FVSne_up ne_cov0 STDINFO 8218: jl ran the default IFOR 2)
+    haskey(_NE_FORKOD_RES, Int(code)) ? (ifor = _NE_FORKOD_RES[Int(code)]) : idx !== nothing && (ifor = idx)
     ifor == 6 && (ifor = 1)                 # Wayne-Hoosier (911) → Wayne (914)
     ifor == 7 && (ifor = 4)                 # Finger Lakes (930) → Green Mtn (920)
+    p.user_forest_code = _NE_JFOR[ifor]     # forkod.f: KODFOR = JFOR(IFOR)
     lat0, long0, elev0 = _NE_FOR_DEFAULTS[ifor]
     p.latitude  == 0f0 && (p.latitude  = lat0)
     p.longitude == 0f0 && (p.longitude = long0)

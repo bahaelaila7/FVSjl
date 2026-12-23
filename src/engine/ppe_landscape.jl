@@ -382,6 +382,7 @@ PPELiveMember(keyfile::AbstractString; area::Real=1.0, xloc::Real=0.0, yloc::Rea
 function _ppe_member_state(keyfile::AbstractString; variant, faithful::Bool=true)
     local st = nothing
     for s in each_stand(keyfile; variant = variant, faithful = faithful)
+        s.control.unprocessed && continue          # never reached PROCESS (each_stand)
         st = s; break                          # one stand per member keyfile
     end
     st === nothing && error("PPE live: keyfile $keyfile produced no stand")

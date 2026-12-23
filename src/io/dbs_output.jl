@@ -13,6 +13,14 @@
 using SQLite
 using DBInterface
 
+# Every DSNOUT writer opens through here. A warning with no DATABASE block now writes FVSOut.db (DBSERROR's forced case),
+# so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
+function _dbs_out_db(dbpath::AbstractString)
+    db = SQLite.DB(dbpath)
+    SQLite.busy_timeout(db, 60_000)
+    return db
+end
+
 # Robust table creation: `CREATE TABLE IF NOT EXISTS` keeps a STALE table from an older jl
 # version (different column count) → the current INSERT throws "table X has N columns but M
 # values supplied". FVS itself tolerates a pre-existing DB; a faithful drop-in must too. This
@@ -78,7 +86,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
                           title::AbstractString = "", keyword_file::AbstractString = "",
                           sampling_wt::Real = 1.0, stand_cn::AbstractString = "",
                           groups::AbstractString = "", run_datetime::AbstractString = "")
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_CASES_CREATE)
         DBInterface.execute(db, "INSERT OR REPLACE INTO FVS_Cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -112,7 +120,7 @@ function write_dbs_summary!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector{SummaryRow};
                             mgmt_id::AbstractString = "NONE", variant::AbstractString = "SN",
                             title::AbstractString = "")
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_SUMMARY_CREATE)     # FVS_Cases is registered by write_dbs_cases!
         ins = "INSERT INTO FVS_Summary VALUES (" * join(fill("?", 31), ",") * ")"
@@ -156,7 +164,7 @@ stays EMPTY (live FVSon_g16: 0 rows). Reproduced: the table is created, nothing 
 """
 function write_dbs_summary_metric!(dbpath::AbstractString, caseid::AbstractString,
                                    standid::AbstractString, rows::AbstractVector{SummaryRow}; east::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, east ? _FVS_SUMMARY_EAST_METRIC_CREATE : _FVS_SUMMARY_METRIC_CREATE)
         east && return dbpath                     # prepare fails on the SCuM/NCuM/RSCuM/RNCuM names ⇒ no rows
@@ -191,7 +199,7 @@ Carbon_Released_From_Fire the row's 6th element.
 """
 function write_dbs_carbon!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsfmcrpt.f (BC/ON): the same columns in FVS_Carbon_Metric (the values arrive already in the
         # ICMETRC units fmcrbout.f converts to; fminit.f sets ICMETRC=1 for BC/ON).
@@ -232,7 +240,7 @@ Write the log-graded harvest-value detail (`FVS_EconHarvestValue`, dbsecharv.f) 
 (unit 5) removed/value/total are filled per row; the TPA/Tons/DBH columns are null.
 """
 function write_dbs_econharvest!(dbpath::AbstractString, caseid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_ECONHARVEST_CREATE)
         ins = "INSERT INTO FVS_EconHarvestValue VALUES (" * join(fill("?", 17), ",") * ")"
@@ -257,7 +265,7 @@ Faithful `FVS_EconHarvestValue` (dbsecharv.f DBSECHARV_insert) from `econ_calc!`
 strings are JSP / PLNJSP / FIAJSP (trimmed); each dimension/volume/value binds only when ≥ 0, else NULL.
 """
 function write_dbs_econharvest_rows!(dbpath::AbstractString, caseid::AbstractString, rows::AbstractVector, coef)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     g0r(x) = x >= 0f0 ? Float64(x) : missing
     g0i(x) = x >= 0 ? x : missing
     try
@@ -302,7 +310,7 @@ IRR / BC_Ratio / RRR / SEV / Value_of_Forest / Value_of_Trees / Given_SEV bind o
 """
 function write_dbs_econsummary!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
                                 rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     nn(x) = x === nothing ? missing : Float64(x)
     ge0(x) = x >= 0f0 ? Float64(x) : missing
     try
@@ -339,7 +347,7 @@ collection from the main simulation, where `fuel` is an `ffe_fuel_loadings` name
 """
 function write_dbs_fuels!(dbpath::AbstractString, caseid::AbstractString,
                           standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/fire/base/fmdout.f:366-374 (BC/ON): every load ×CONV (= TItoTM/ACRtoHA, REAL*4) before
         # metric/dbsqlite/dbsfuels.f writes FVS_Fuels_Metric (inch bins renamed to mm), NINT(x·CONV) for the INT columns.
@@ -402,7 +410,7 @@ Write the FFE snag-summary densities to the `FVS_SnagSum` DBS table (dbsfmssnag.
 """
 function write_dbs_snagsum!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/fire/vbase/fmssum.f:55-59: every THD/TSF density is divided by ACRtoHA, THDSF = THD(7)+TSF(7) afterwards
         tbl = metric ? "FVS_SnagSum_Metric" : "FVS_SnagSum"
@@ -448,7 +456,7 @@ function write_dbs_snagdet!(dbpath::AbstractString, caseid::AbstractString,
     fvs(i)    = String(strip(coef.code_alpha[i]))
     plants(i) = String(strip(coef.code_plants[i]))
     fia(i)    = String(fia3(coef.code_fia[i]))
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         tbl = metric ? "FVS_SnagDet_Metric" : "FVS_SnagDet"
         _ensure_table!(db, metric ? _metric_ddl(_FVS_SNAGDET_CREATE, "FVS_SnagDet") : _FVS_SNAGDET_CREATE)
@@ -508,7 +516,7 @@ function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
     fvs(i)    = i > 0 ? String(strip(coef.code_alpha[i]))  : "--"
     plants(i) = i > 0 ? String(strip(coef.code_plants[i])) : "--"
     fia(i)    = i > 0 ? String(fia3(coef.code_fia[i]))     : "--"
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsstrclass.f (BC/ON): FVS_StrClass_Metric; metric/base/sstage.f:700-720 passes DBHS·INtoCM
         # and INT(IHTS·FTtoM) for the four heights (cover/species/status unchanged).
@@ -572,7 +580,7 @@ WeightToInput = WC, ReadCorMult = exp(COR/WC). Then the small-tree HTG calibrati
 function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
                                standid::AbstractString, calib, coef; fnmin::Float32 = 5f0)
     fia3(x) = lpad(strip(x), 3, '0')
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_CALIBSTATS_CREATE)
         ins = "INSERT INTO FVS_CalibStats VALUES (" * join(fill("?", 12), ",") * ")"
@@ -629,7 +637,7 @@ variant's JSP is ≤ 2 characters, so that is the row's own species).
 function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef)
     yr, species, stand = stats
     fia3(x) = lpad(strip(x), 3, '0')
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         if !isempty(stand)
             _ensure_table!(db, _FVS_STATS_STAND_CREATE)
@@ -669,7 +677,7 @@ species (TOTTPA > 0, species order). Codes JSP / PLNJSP / FIAJSP of the species 
 """
 function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows, coef)
     fia3(x) = lpad(strip(x), 3, '0')
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Regen_Ingrow VALUES (" * join(fill("?", 8), ",") * ")")
@@ -700,7 +708,7 @@ CLIMREDB toggle). `rows` is the `(year, report_vector)` collection, where each `
 """
 function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsclsum.f (BC/ON): the first call CREATEs FVS_Climate_Metric (TPH, AutoEstbTPH) but then
         # INSERTs INTO FVS_Climate (absent) with no ')' before VALUES ⇒ the exec fails ⇒ ICLIM=0 ⇒ an EMPTY
@@ -765,7 +773,7 @@ the `(year, report)` collection, each `report` a `mistletoe_report` result.
 """
 function write_dbs_dm_stndsum!(dbpath::AbstractString, caseid::AbstractString,
                                standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric (BC/ON: metric/newmist/misprt.f:665-670 → metric/dbsqlite/dbsmis.f DBSMIS2): FVS_DM_Stnd_Sum_Metric with
         # TPH/BA/Vol columns NINT(x/ACRtoHA), NINT(BA·FT2pACRtoM2pHA), NINT(VOL·FT3pACRtoM3pHA) (REAL*4 products).
@@ -804,7 +812,7 @@ the actually-infected species (`report.species`) are written (FVS skips the `**`
 """
 function write_dbs_dm_sppsum!(dbpath::AbstractString, caseid::AbstractString,
                               standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric (metric/newmist/misprt.f:648-662 SPINF4_M/SPMRT4_M = SPINF4/SPMRT4 / ACRtoHA → DBSMIS1 NINT):
         # FVS_DM_Spp_Sum_Metric with the TPA columns renamed TPH.
@@ -841,7 +849,7 @@ the MISTPRT report keyword (PRTMIS) in addition to MISRPTS.
 """
 function write_dbs_dm_szsum!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_DM_SZSUM_CREATE)
         ins = "INSERT INTO FVS_DM_Sz_Sum VALUES (" * join(fill("?", 14), ",") * ")"
@@ -882,7 +890,7 @@ reconstructed harness, so values are cornered per the WWPB bar).
 """
 function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_BM_MAIN_CREATE)
         ins = "INSERT INTO FVS_BM_Main VALUES (" * join(fill("?", 23), ",") * ")"
@@ -924,7 +932,7 @@ per-class report vectors; SAN (sanitation) is 0 absent a harvest keyword.
 """
 function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_BM_TREE_CREATE)
         ncol = 3 + 5 * WWPB_NSCL
@@ -954,7 +962,7 @@ from the per-class report vectors.
 """
 function write_dbs_bm_vol!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_BM_VOL_CREATE)
         ncol = 3 + 3 * WWPB_NSCL
@@ -992,7 +1000,7 @@ order verbatim from the DBSBMBKP arg list. The 6 landscape-dispersal columns are
 """
 function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_BM_BKP_CREATE)
         ins = "INSERT INTO FVS_BM_BKP VALUES (" * join(fill("?", 27), ",") * ")"
@@ -1031,7 +1039,7 @@ the `(year, report)` collection where `report` is a `rd_sum_report` NamedTuple (
 """
 function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsrd.f (BC/ON): FVS_RD_Sum_Metric, the metric column names (the LMTRIC values rdpr.f passes).
         tbl = metric ? "FVS_RD_Sum_Metric" : "FVS_RD_Sum"
@@ -1078,7 +1086,7 @@ per species with a tree record in the patch); `coef` supplies the FVS/PLANTS/FIA
 function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector, coef)
     fia3(x) = lpad(strip(x), 3, '0')
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_RD_DET_CREATE)
         ins = "INSERT INTO FVS_RD_Det VALUES (" * join(fill("?", 24), ",") * ")"
@@ -1118,7 +1126,7 @@ kg/m³ conversion (·0.45359237/(4046.856422·0.3048)).
 """
 function write_dbs_canprofile!(dbpath::AbstractString, caseid::AbstractString,
                                standid::AbstractString, rows::AbstractVector)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_CANPROFILE_CREATE)
         ins = "INSERT INTO FVS_CanProfile VALUES (" * join(fill("?", 7), ",") * ")"
@@ -1163,7 +1171,7 @@ CREATE TABLE IF NOT EXISTS FVS_Down_Wood_Cov(
 
 "Write the FFE down-wood VOLUME (cuft/ac) to FVS_Down_Wood_Vol (dbsfmdwvol.f). `rows[i][5]` = `ffe_down_wood`."
 function write_dbs_dwd_vol!(dbpath, caseid::AbstractString, standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         tbl = metric ? "FVS_Down_Wood_Vol_Metric" : "FVS_Down_Wood_Vol"
         _ensure_table!(db, metric ? _metric_ddl(_FVS_DWDVOL_CREATE, "FVS_Down_Wood_Vol") : _FVS_DWDVOL_CREATE)
@@ -1183,7 +1191,7 @@ end
 
 "Write the FFE down-wood percent COVER to FVS_Down_Wood_Cov (dbsfmdwcov.f). `rows[i][5]` = `ffe_down_wood`."
 function write_dbs_dwd_cov!(dbpath, caseid::AbstractString, standid::AbstractString, rows::AbstractVector; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         tbl = metric ? "FVS_Down_Wood_Cov_Metric" : "FVS_Down_Wood_Cov"      # cover is a percent: no unit conversion (fmdout.f:527)
         _ensure_table!(db, metric ? _metric_ddl(_FVS_DWDCOV_CREATE, "FVS_Down_Wood_Cov") : _FVS_DWDCOV_CREATE)
@@ -1221,7 +1229,7 @@ Slope is 0 (the SN surface-fire path does not apply a slope term).
 function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::AbstractString, burns::AbstractVector;
                                metric::Bool = false)
     isempty(burns) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/fire/vbase/fmfout.f:101-104 (BC/ON, reachable since FVS 5315d09e dropped the IFMBRB gate): FWIND·MItoKM,
         # FLAME·FTtoM, SCH·FTtoM (REAL*4) into metric/dbsqlite/dbsfmburn.f FVS_BurnReport_Metric (same columns).
@@ -1268,7 +1276,7 @@ per species (from `b.species_mort`) plus the stand 'ALL' aggregate row."
 function write_dbs_mortality!(dbpath, caseid::AbstractString, standid::AbstractString, burns::AbstractVector;
                              metric::Bool = false)
     isempty(burns) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric builds (metric/fire/vbase/fmfout.f:351-352 → metric/dbsqlite/dbsfmmort.f): FVS_Mortality_Metric, the
         # REAL arrays converted before the call — CLSKIL/ACRtoHA, TOTCLS/ACRtoHA, TOTBAK·FT2pACRtoM2pHA,
@@ -1314,7 +1322,7 @@ CREATE TABLE IF NOT EXISTS FVS_Consumption(
 function write_dbs_consumption!(dbpath, caseid::AbstractString, standid::AbstractString, burns::AbstractVector;
                                 metric::Bool = false)
     isempty(burns) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         tbl = metric ? "FVS_Consumption_Metric" : "FVS_Consumption"
         _ensure_table!(db, metric ? _metric_ddl(_FVS_CONSUMPTION_CREATE, "FVS_Consumption";
@@ -1375,7 +1383,7 @@ FVS_PotFire. The mortality columns are the INT'd FMPOFL values bound as integers
 function write_dbs_potfire!(dbpath, caseid::AbstractString, standid::AbstractString, rows::AbstractVector;
                             east::Bool = false, metric::Bool = false)
     isempty(rows) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/fire/vbase/fmpofl.f:341-350 (BC/ON; reachable since FVS 5315d09e dropped `IF (IPFLMB .GT. 0) RETURN`):
         # flames ·FTtoM, torch/crown index ·MItoKM, INT(ACTCBH·FTtoM), INT(POVOLK·FT3pACRtoM3pHA), PSMOKE·P2T·CONV (REAL*4,
@@ -1422,7 +1430,7 @@ FVS_PotFire_Cond (DBSFMPFC, dbsfmpfc.f): written by FMPOFL in cycle 1 — one "S
 scenario wind PREWND, INT(POTEMP) and the seven fuel moistures ×100 (REAL*4, bound as doubles).
 """
 function write_dbs_potfire_cond!(dbpath, caseid::AbstractString, standid::AbstractString, cond; metric::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric/fire/vbase/fmpofl.f:333-337: PREWND·MItoKM and INT(POTEMP·FtoC1+FtoC2) into FVS_PotFire_Cond_Metric
         tbl = metric ? "FVS_PotFire_Cond_Metric" : "FVS_PotFire_Cond"
@@ -1456,7 +1464,7 @@ Landfill / Energy / Emissions / Stored / Removed, metric tons C/ha).
 """
 function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractString, rows::AbstractVector)
     isempty(rows) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_HRVCARBON_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Hrv_Carbon VALUES (" * join(fill("?", 9), ",") * ")")
@@ -1902,7 +1910,7 @@ end
 function write_dbs_invref!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, s::StandState; rows = nothing)
     rows === nothing && (rows = invref_rows(s))
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         loc = _invref_loccode(s.variant)
         _ensure_table!(db, loc ? _FVS_INVREF_CREATE_LOC : _FVS_INVREF_CREATE)
@@ -1977,7 +1985,7 @@ Write the per-cycle after-treatment rows (`atrtlist_rows`) to FVS_ATRTList (list
 """
 function write_dbs_atrtlist!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, cycles; metric::Bool = false, east::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric builds: FVS_ATRTList_Metric / FVS_ATRTList_East_Metric (dbsatrtls.f:122-136), 34 columns
         tbl = metric ? (east ? "FVS_ATRTList_East_Metric" : "FVS_ATRTList_Metric") : "FVS_ATRTList"
@@ -2082,7 +2090,7 @@ Write the per-cycle removed-record rows (`cutlist_rows`) to FVS_CutList. `cycles
 """
 function write_dbs_cutlist!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, cycles; metric::Bool = false, east::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         # metric builds: FVS_CutList_Metric / FVS_CutList_East_Metric (dbscuts.f:122-136), 34 columns
         tbl = metric ? (east ? "FVS_CutList_East_Metric" : "FVS_CutList_Metric") : "FVS_CutList"
@@ -2112,7 +2120,7 @@ a variable not yet active in a given cycle is written NULL. Only the growing cyc
 function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, var_names::Vector{String}, rows)
     isempty(var_names) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         cols = join(("\"$v\" real null" for v in var_names), ", ")
         DBInterface.execute(db, "CREATE TABLE IF NOT EXISTS FVS_Compute(" *
@@ -2140,7 +2148,7 @@ Write the per-cycle tree snapshots (`treelist_snapshot` tuples) to the FVS_TreeL
 """
 function write_dbs_treelist!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, cycles)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_TREELIST_CREATE)
         ins = "INSERT INTO FVS_TreeList VALUES (" * join(fill("?", 35), ",") * ")"
@@ -2233,7 +2241,7 @@ Metric DBSTRLS: write the `treelist_snapshot` metric rows to FVS_TreeList_Metric
 """
 function write_dbs_treelist_metric!(dbpath::AbstractString, caseid::AbstractString,
                                     standid::AbstractString, cycles; east::Bool = false)
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _metric_treelist_create(east))
         tbl = east ? "FVS_TreeList_East_Metric" : "FVS_TreeList_Metric"

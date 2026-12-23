@@ -82,30 +82,26 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     p = s.plot; c = s.control
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
-    # LOCATION (KODFOR): direct if present, else composite REGION*100 + FOREST (dbsstandin.f:569).
-    # ⚠ FAITHFULNESS NOTE (latent, inert on all FIA data): dbsstandin.f uses a WIDER composite for a couple of
-    # variants — KT builds RFFDDCCC (region*10^6 + forest*10^3 + district*... ) and WS/SN build RFFDD
-    # (region*10^4 + forest*100 + district). We deliberately DO NOT port those encodings: the REGION*100+FOREST
-    # fallback only fires when LOCATION is absent, which never happens on the western FIA tables (LOCATION is
-    # populated on every stand); KT has ZERO FIA stands (so its encoding can never be oracle-validated); and WS's
-    # composite equals its LOCATION anyway. Documenting rather than adding unexercised, un-testable encoding code.
-    loc = _fia_int(d, "LOCATION", 0)
-    (loc == 0 && _fia_present(d, "REGION")) && (loc = _fia_int(d, "REGION", 0) * 100 + _fia_int(d, "FOREST", 0))
-    loc != 0 && (p.user_forest_code = Int32(loc))
-    # tt/ut forkod.f: dbsstandin.f:525-552 calls FORKOD for the REGION*100+FOREST composite and AGAIN for the LOCATION
-    # override; each call with a code outside JFOR and the reservation pseudo-codes raises ERRGRO(3) (FVS03).
-    if s.variant isa Teton || s.variant isa Utah || s.variant isa OregonCoast
-        calls = Int[]
-        (_fia_present(d, "REGION") && _fia_present(d, "FOREST")) &&
-            push!(calls, _fia_int(d, "REGION", 0) * 100 + _fia_int(d, "FOREST", 0))
-        _fia_present(d, "LOCATION") && push!(calls, _fia_int(d, "LOCATION", 0))
-        for k in calls
-            known = s.variant isa Teton ? (k == 7306 || k == 8107 || k in TT_JFOR) :
-                    s.variant isa Utah  ? (haskey(UT_FOR_RESERV, k) || k in UT_JFOR) :
-                                          oc_forkod_known(k)   # oc/forkod.f (live FVSoc_up LOCATION 515: FVS03 ×2)
-            known || errgro!(s, 3)
+    # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
+    # when both are present — KT/WS/SN widen it to RFFDD (×100 + DISTRICT) and KT further to RFFDDCCC (×1000 +
+    # COMPARTMENT) — then a present LOCATION overrides it. FORKOD runs on each (and once with KODFOR=0 if neither
+    # ran); every call that misses the variant's tables raises FVS03 (io/forkod_errgro.jl; live FVSoc_up LOCATION 515:
+    # FVS03 ×2). (An earlier port used the narrow REGION*100+FOREST for every variant: an SN stand without LOCATION
+    # then ran forest 8 ⇒ FORFOUND=.FALSE. ⇒ 80106 instead of its RFFDD forest.)
+    kod = 0
+    if _fia_present(d, "REGION") && _fia_present(d, "FOREST")
+        kod = _fia_int(d, "REGION", 0) * 100 + _fia_int(d, "FOREST", 0)
+        if s.variant isa Kootenai || s.variant isa WestSierra || s.variant isa Southern
+            kod *= 100; _fia_present(d, "DISTRICT") && (kod += _fia_int(d, "DISTRICT", 0))
         end
+        if s.variant isa Kootenai
+            kod *= 1000; _fia_present(d, "COMPARTMENT") && (kod += _fia_int(d, "COMPARTMENT", 0))
+        end
+        forkod_errgro!(s, kod)
     end
+    _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); forkod_errgro!(s, kod))
+    s.control.forkod_ran || forkod_errgro!(s, 0)
+    kod != 0 && (p.user_forest_code = Int32(kod))
     # Fort Bragg (forkod.f CASE 701): a region-7/forest-1 FIA code (composite LOCATION=701) is remapped to
     # NC Uwharrie 81110 (region 8) — forkod runs for every stand, incl. DB input. Without it VOLEQDEF sees
     # region 7 ⇒ no R8 Clark equation ⇒ zero volume. (Shared with kw_stdinfo!.)
@@ -180,6 +176,12 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # before, a documented follow-up if their FIA differentials show an analogous gap).
     if s.variant isa Southern && _fia_present(d, "ECOREGION")
         p.eco_unit = rpad(resolve_eco_unit(_fia_str(d, "ECOREGION", ""), 0), 10)
+        # dbsstandin.f:607-620: SN runs HABTYP on the ecoregion (READ(CECOREG,'(I10)',ERR=41) ⇒ 0 for an alpha code)
+        ceco = strip(_fia_str(d, "ECOREGION", ""))
+        if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
+            habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
+            s.control.habtyp_done = true
+        end
     elseif s.variant isa BritishColumbia && _fia_present(d, "ECOREGION")
         # BC's ECOREGION is the BEC string (e.g. 'CAR-IDFdk3/01'), which bc_habtyp/bc_becset parse to the
         # zone/subzone/series driving the V3 DGCON coefficients (dgf.f ZNKONST/SSKONST). Store it RAW — do
