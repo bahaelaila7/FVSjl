@@ -9,11 +9,10 @@ test/integration/test_grinit_location.jl hashes FVSjl the same way."""
 import glob, hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
-# Variants whose projected cycle carries a residual independent of the stand location (FVSjl 2026-12-23, open): only
-# the inventory-year TreeList rows ('FVS_TreeList:inv' — CrWidth, volumes, every column at the grinit location) are
-# pinned, plus FVS_Summary where it matches. bc: FVS_TreeList_Metric MCuM of 15 tripled hardwood (EP/AC/OH) records in
-# 2002; cr: 3 MCuFt 1-ULP in 2000; kt: cycle-1 TPA/MortPA ~1e-4 relative (Summary QMD/TCuFt too); oc: one HtG in 1995.
-INV_ONLY = {'bc': True, 'cr': True, 'kt': False, 'oc': True}   # value: whether FVS_Summary is still pinned
+# Variants whose projected cycle carries a residual independent of the stand location pin only the inventory-year
+# TreeList rows ('FVS_TreeList:inv') — none since 2026-12-23 (BC emptied-record MCuM, CR R3 DVE power association,
+# KT blank-forest IGL, OC regent BAL all fixed); keep the mechanism for future use.
+INV_ONLY = {}   # variant -> whether FVS_Summary is still pinned
 
 def field(v):
     if v is None: return 'N'
