@@ -74,6 +74,15 @@ function op_organon_prepare!(s::StandState)
             iorg[i] = (sp in OP_ORGANON_VALID) ? Int32(1) : Int32(0)
         end
     end
+    # op/cratet.f:160-189 writes the slot-indexed IORG(1..IREC1) (zeroed again at :204-208 with no big-6); ORGOFF skips it
+    # (:139 GO TO 261). Nothing rewrites a slot until DGDRIV runs with ITRN ≥ it, so after a clearcut the records ESTAB
+    # adds read the INVENTORY record's flag in CROWN (op/crown.f:279, CR2=0 ⇒ ICR 1). MEASURED FVSop_up rw.db stand
+    # THINDBH 2008 + PLANT DF: RW stump sprouts in slots whose inventory tree was a valid ORGANON species print PctCr 1.
+    if s.control.lorganon
+        c = s.calib
+        length(c.op_iorg) < n && resize!(c.op_iorg, n)
+        @inbounds for i in 1:n; c.op_iorg[i] = nbig6 == 0 ? Int32(0) : iorg[i]; end
+    end
     (nbig6 == 0 || !s.control.lorganon) && return nothing   # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF: op/cratet.f:139 GO TO 261
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
@@ -137,6 +146,7 @@ ORGANON HGRO/CR2/MORTEXP on `s.calib` for height_growth!/crown_ratio_update!/mor
 """
 function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                           tripling::Bool = false, kwargs...)
+    organon_dgdriv_bare!(s)                                 # op/dgdriv.f:129-132 (ITRN=0 ⇒ INDS(4)=INDS(11)=1)
     t, c, p = s.trees, s.calib, s.plot
     n = t.n
     # COR attenuation toward the calibration goal (dgdriv.f:508-513); dgf! reads c.dg_cor. Elapsed-time
@@ -151,7 +161,10 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     m1, m2, m3 = _op_organon_msdi(s)
     cyclg = Int(s.control.cycle)                            # CYCLG = ICYC-1 = jl cycle (0-based)
     isp_fvs = Int[Int(t.species[i]) for i in 1:n]
-    th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)   # op/dgdriv.f:304-327 (== oc)
+    # op/dgdriv.f:298-321 (== oc) sits after the big-6 gate (:253 GO TO 261) and the ORGOFF exit (:167 GO TO 262): no thinning
+    # is recorded in a cycle ORGANON does not run (e.g. the clearcut cycle, ITRN=0). MEASURED FVSop_up rw.db THINDBH 2008 +
+    # PLANT DF: INDS(7)=0, BART=0 at every later DGDRIV (jl had booked BART(1)=126 ⇒ HG_THIN/DG_THIN on the plantation).
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)   # execute2.f:231-252 cycle-decayed CALIB
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]
@@ -160,7 +173,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
                         babt = th[11], bart = th[6:10], yt = th[1:5],
-                        mort = s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
+                        mort = s.control.org_inds[9] == 1, resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 3)
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).

@@ -23,6 +23,24 @@
 # =============================================================================
 
 """
+    organon_dgdriv_bare!(s)
+
+{oc,op}/dgdriv.f:129-132 (cycling only; LSTART jumps to 100 first): with no tree records "ASSUME THIS RUN IS GOING TO BE
+A BARE GROUND PLANT FROM THIS POINT FORWARD" — INDS(4)=1 (even-aged) and INDS(11)=1 (overstory removed). Nothing resets
+INDS(11) after grinit.f, so from then on OSTORY makes every EXECUTE re-run SUBMAX (execute2.f:327-331). MEASURED FVSop_up
+(rw.db stand, THINDBH 2008 clearcut + PLANT DF): INDS(11)=1 at every later DGDRIV.
+"""
+function organon_dgdriv_bare!(s::StandState)
+    if s.trees.n == 0
+        s.control.org_inds[4] = Int32(1); s.control.org_inds[11] = Int32(1)
+    end
+    return s
+end
+
+"execute2.f:327-328 `OSTORY .OR. INGRO .OR. B6THIN` (INDS(11..13)): SUBMAX re-runs every cycle, not only at CYCLG ≤ 0."
+organon_resubmax(s::StandState) = (i = s.control.org_inds; i[11] == 1 || i[12] == 1 || i[13] == 1)
+
+"""
     organon_thin_update!(th, ba, cyclg) -> th
 
 oc|op/dgdriv.f:304-327 "MANAGE THE THINNING VARIABLES": with OLDBA (grincr.f:283, pre-CUTS BA, th[12]) above the current
@@ -81,7 +99,9 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # calibration (organon/htgrowth.f:235-236). Inert (1.0) on FVS/FIA inventory unless a minor
     # ORGANON species had ≥2 measured-height trees; HTGRO1 (big-6) ignores it (htgrowth.f:56).
     # execute2.f:231-252 CALIB = the cycle-decayed ACALIB (CALH/CALD on): row 1 → HTGRO2, row 3 → DIAMGRO_RUN.
-    th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)
+    # oc/dgdriv.f:304-327 sits after the big-6 gate (:259 GO TO 261) and the ORGOFF exit (:172 GO TO 262): a cycle in which
+    # ORGANON does not run (no big-6, or no records at all after a clearcut) records no thinning.
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)
     calib1 = Float32[cal[1, g] for g in 1:18]
     calib3 = Float32[cal[3, g] for g in 1:18]
@@ -89,7 +109,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     g = buf.runs ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
                        msdi_1=msdi, msdi_2=msdi2, msdi_3=msdi3, cyclg=cyclg, calib1=calib1, calib3=calib3,
                        stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5],
-                       mort=s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
+                       mort=s.control.org_inds[9] == 1, resubmax=organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, oc_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 5)
     fscale = fint/5f0
@@ -237,6 +257,7 @@ end
 # (no tripling: INDS(5)=0, DGSD=0 on OC).
 function diameter_growth!(s::StandState, ::OregonCoast; tripling::Bool = false,
                           sfint::Float32 = 5f0, kwargs...)
+    organon_dgdriv_bare!(s)
     # inert on ocmin (RD≤RDCC base mortality) but faithful for dense stands; sp_sdi_def from site_setup! (sitset).
     # organon/execute2.f:138-140 MSDI_1/2/3 = RVARS(3/4/5), which oc/sitset.f:327-329 loads with SDIDEF(7) (DF),
     # SDIDEF(4) (WF/GF), SDIDEF(18) (PP) — each its own value (they differ when the ecoclass gives species SDImax).
