@@ -2104,6 +2104,9 @@ function run_keyfile(keypath::AbstractString;
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
             carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
+            # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
+            # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
+            s.calib.organon_com = [copy(v) for v in prev_stand[].calib.organon_com]
         end
         prev_stand[] = s
         notre!(s)

@@ -105,7 +105,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         local crnew::Float32
         local chg::Float32 = 0f0
         if iorg                                           # ORGANON crown (oc/crown.f:281-288) — LSTART only
-            cr2 = (lstart || i <= length(c.op_mortexp)) && i <= length(c.op_cr2) ? c.op_cr2[i] : 0f0   # execute2.f:210 CR2(I)=0 beyond NTREES
+            cr2 = organon_cr2_slot(c, i, (lstart || i <= length(c.op_mortexp)) && i <= length(c.op_cr2))   # COMMON CR2 beyond the stash
             crnew = round(cr2 * 100f0, RoundNearestTiesAway)   # ANINT(CR2*100)
             chg = crnew - Float32(icr)
         elseif sp == 23 || sp == 50                       # RW/GS logistic (oc/crown.f CASE(23,50))
