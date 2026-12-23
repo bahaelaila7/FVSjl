@@ -74,7 +74,8 @@ function op_organon_prepare!(s::StandState)
             iorg[i] = (sp in OP_ORGANON_VALID) ? Int32(1) : Int32(0)
         end
     end
-    (nbig6 == 0 || !s.control.lorganon) && return nothing   # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF: op/cratet.f:139 GO TO 261
+    # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF / INPFILE's LORGPREP: op/cratet.f:139 GO TO 261
+    (nbig6 == 0 || !s.control.lorganon || s.control.lorgprep) && return nothing
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
     ht1or   = Vector{Float32}(undef, n); cr1 = Vector{Float32}(undef, n)

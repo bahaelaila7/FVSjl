@@ -30,7 +30,7 @@ function finalize_design!(s::StandState)
     p.points_inv > MAXPLT && (p.points_inv = iptknt)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
     # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
-    if s.trees.n >= 1 && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
+    if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
     end

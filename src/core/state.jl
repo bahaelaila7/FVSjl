@@ -618,6 +618,9 @@ mutable struct Control
     intree_tail::Int8
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
     acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
+    # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
+    # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
+    lorgprep::Bool
 end
 
 function Control()
@@ -727,6 +730,7 @@ function Control()
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
+        false,                                                   # lorgprep (INPFILE)
     )
 end
 

@@ -13,7 +13,10 @@
 #   kt_pbkill   PILEBURN 2022 TRMORT 20 + SIMFIRE 2032 (KT DSNin stand, FVS_Fuels/PotFire/SnagSum)
 #   kt_pbfire   PILEBURN TRMORT 15 + SIMFIRE in the same FMMAIN (one FMCBA, pre-kill PERCOV; FIRKIL = pile + fire)
 #   kt_pbkill0  inventory-year PILEBURN TRMORT 25 + FUELMOVE (KT)
-# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,ws,bc,kt}_up
+#   oc_inp      ORGANON INPFILE (orin.f:400 → org_intree.f): the stand's trees from a prepared .INP file (header SITEAR/SDIDEF/
+#   op_inp      INDS/IAGE/IPTINV, ACALIB records, ICR = NINT(CR·100) unconverted, a DBH-0 record screened), BAF −1 / BRK 0,
+#               LNOTRE (IPTKNT 0, no FVS09) and LORGPREP (CRATET skips PREPARE: the file's ACALIB stands)
+# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,op,ws,bc,kt}_up
 # 2026-12-23) — each .sum (when written) + SHA-256 of every output table.
 
 using Test, FVSjl, SQLite, SHA
@@ -44,13 +47,14 @@ for l in eachline(joinpath(_KWM_DIR, "tables.sha256"))
 end
 
 @testset "keyword reader FVS01 + HABTYP FVS14/FVS03 vs FVS{v}_up" begin
-    @test length(_KWM_CASES) == 13
+    @test length(_KWM_CASES) == 15
     d = mktempdir()
     for c in _KWM_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
         write(key, replace(read(joinpath(_KWM_DIR, "$c.key.in"), String), "@OUT@" => out))
         isfile(joinpath(_KWM_DIR, "$c.tre")) && cp(joinpath(_KWM_DIR, "$c.tre"), joinpath(d, "$c.tre"))
+        isfile(joinpath(_KWM_DIR, "$c.inp")) && cp(joinpath(_KWM_DIR, "$c.inp"), joinpath(d, "$c.inp"); force = true)
         for f in filter(endswith(".db"), readdir(_KWM_DIR))      # DSNin input databases (kt_stands.db)
             cp(joinpath(_KWM_DIR, f), joinpath(d, f); force = true)
         end

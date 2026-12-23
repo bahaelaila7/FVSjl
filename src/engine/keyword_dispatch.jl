@@ -4084,9 +4084,9 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             end
             r.present[4] && (c.org_logll = Float32(r.values[4]))                            # LOGLL
             r.present[5] && (c.org_logml = Float32(r.values[5]))                            # LOGML
-        elseif k == "INPFILE"                         # orin.f:400 — next record is an ORGANON tree-file name (ORG_INTREE)
-            read_raw_line!(kr)
-            error("ORGANON INPFILE (ORG_INTREE tree input) is not yet ported in FVSjl")
+        elseif k == "INPFILE"                         # orin.f:400-318 — next record (A80) names a prepared ORGANON .INP file,
+            fname = strip(first(read_raw_line!(kr), 80))  # opened from the run directory; one that does not open is only echoed
+            org_intree!(s, fname)                     # (orin.f:420) — ORG_INTREE (organon_intree.jl)
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
             c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
@@ -4590,11 +4590,14 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this, and a
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
     finish(reason) = (_ev_close!(s);
-                      nkw > 0 && !fl.trees_loaded && !fl.notrees &&
+                      nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
                       load_trees!(s, base_path * ".tre");
+                      # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
+                      # (initre.f:263-267 LSTKNT=1, NSTKNT=0 ⇒ IPTKNT 0 ⇒ IPTINV 1 unless the file's NPTS / DESIGN gave it)
+                      (s.control.lorgprep && !fl.trees_loaded) && (s.control.lstknt = Int32(0); s.control.nstknt = Int32(0));
                       reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
                       reason === :process && !s.control.forkod_ran && forkod_errgro!(s, 0);   # its FVS03 (KODFOR=0), before HABTYP's
-                      reason === :process && _process_errgro!(s, fl.notrees); reason)
+                      reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
         rec = read_keyword!(kr)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
