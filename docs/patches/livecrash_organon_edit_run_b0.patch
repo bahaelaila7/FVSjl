@@ -1,0 +1,12 @@
+--- a/organon/execute2.f
++++ b/organon/execute2.f
+@@ -895,8 +895,7 @@
+            CASE(202)
+               B0=19.04942539
+            CASE(263)
+-              IF(VERSION .EQ. 2 .OR. VERSION .EQ. 3)B0=19.04942539
+-              IF(VERSION .EQ. 4)B0=19.04942539
++              B0=19.04942539
+            CASE(17,15)
+               B0=16.26279948
+            CASE(122)

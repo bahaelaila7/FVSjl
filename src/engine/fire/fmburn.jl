@@ -400,7 +400,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     @inbounds for sp in sort!(collect(keys(sp_tot)))
         kil = get(sp_kil, sp, zeros(Float32, 7))
         push!(species_mort, (; fvs = strip(coef.code_alpha[sp]), plants = strip(coef.code_plants[sp]),
-              fia = (local _f = strip(coef.code_fia[sp]); isempty(_f) ? "" : lpad(_f, 3, '0')), clskil = Tuple(kil), totcls = Tuple(sp_tot[sp]),
+              fia = _fiajsp3(coef.code_fia[sp]), clskil = Tuple(kil), totcls = Tuple(sp_tot[sp]),
               bakill = get(sp_bak, sp, 0f0), volkill = get(sp_vol, sp, 0f0)))
     end
     # capture the burn-event record for the FVS_BurnReport / Mortality / Consumption DBS tables

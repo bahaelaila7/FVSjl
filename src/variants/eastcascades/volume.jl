@@ -32,23 +32,9 @@ end
 _ec_r6_eqn(fornum::Int, fia::Int)::String = _bm_r6_eqn(fornum, 0, fia)
 
 # EC Behre per-tree volume — reuse the BM R6 machinery + EC form class.
-function ec_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32)
-    fclass = ec_formcl(sp, ifor, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
-    vol2 = 0f0; vol4 = 0f0
-    v1 = if h <= 17.3f0
-        0.00272708f0 * (dbhib * dbhib) * h
-    else
-        v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = 4.5f0
-        xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k]); vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+function ec_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, ec_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
@@ -61,6 +47,7 @@ function compute_volumes_ec!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         htb[1] = 0f0; htb[2] = 0f0
@@ -75,14 +62,16 @@ function compute_volumes_ec!(s::StandState)
         dbhmin = sp == 7 ? 6.0f0 : 7.0f0                # ec/sitset.f westside: LP(sp7)=6, else 7
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
+        lbf, lft = econ_log_bufs(ecl)
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; ht2td = htb)   # F-prefix westside SHP (not used on forest 8)
+            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft)   # F-prefix westside SHP (not used on forest 8)
         elseif mdl == "FW2"
             v = cr_fw2_vol(eq, d, hv; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb)   # MRULES REGN 6
+                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,
+                           log_bf = lbf, log_ft3 = lft)   # MRULES REGN 6
             tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
         else                                            # 616BEHW
-            tcf, mcf, bf = ec_behre_vol(sp, ifor, d, hv, bark)
+            tcf, mcf, bf = ec_behre_vol(sp, ifor, d, hv, bark; lbf = lbf, lft = lft)
             htb[1] = r6vol_ht1prd(d, ec_formcl(sp, ifor, d), 4.5f0, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
         end
         # fvsvol.f:337-339 / 484-487 (BFMIND = DBHMIN, ec/sitset.f)
@@ -96,6 +85,7 @@ function compute_volumes_ec!(s::StandState)
         t.merch_cuft_vol[i] = d >= dbhmin ? max(mcf, 0f0) : 0f0
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = d >= dbhmin ? max(bf, 0f0) : 0f0
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # vols.f:348/433 ECVOL (MCFV>0 / BFV>0)
     end
     return s
 end

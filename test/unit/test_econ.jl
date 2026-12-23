@@ -192,7 +192,7 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
 
     @testset "log-graded HRVRVN revenue → FVS_EconHarvestValue (echarv.f)" begin
         # HRVRVN unit 4 (BF_1000_LOG): the R9LOGS full-stem log-bucking + DIB-grading (echarv.f /
-        # _r8_scribner_bf_by_dib → accrue_log_grade!) priced per log by inside-bark DIB class. The
+        # _r8_ecvol_bf_logs! → econ_log_store! → econ_harv!) priced per log by inside-bark DIB class. The
         # critical mechanism is the defect proportion defProp = treeVol(Σ all logs incl. small topwood) /
         # netBF(saw board feet) — without the topwood logs in treeVol, the ≥10" logs are over-credited.
         # VALIDATED BIT-EXACT vs live FVSsn FVS_EconHarvestValue (econ_strtecon.key: HRVRVN 300 4 10.0 ALL,
@@ -206,8 +206,8 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
                                      stand_id = strip(st.plot.stand_id), mgmt_id = "NONE")
                 s = st
             end
-            rows = FVSjl.econ_harvest_value_rows(s.econ, s.coef)
-            byfvs = Dict(r.sp_fvs => r for r in rows)
+            rows = s.econ.calc.hv_rows        # ECHARV (econ_calc.jl econ_harv!) over the ECVOL log slots
+            byfvs = Dict(String(strip(s.coef.code_alpha[r.sp])) => r for r in rows)
             @test length(rows) == 4
             # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up (upstream-1220: NVEL R8 MRULES TRIM 0.3)
             # FVS_EconHarvestValue of econ_strtecon.key: AB 43/$13, SK 6/$2 (FVSsn_ctl, old source: AB 41/$12, SK 5/$1).
@@ -215,10 +215,10 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
                 @test haskey(byfvs, sp)
                 r = byfvs[sp]
                 @test r.year == 2000
-                @test r.bf_removed == bf
+                @test r.bf_vol == bf
                 @test r.bf_value == val
-                @test r.min_dib == 10.0   # log-grade lower DIB = 10.0 exactly (exact in Float32; was ≈ default-rtol)
-                @test r.max_dib == 999.9f0   # log-grade "no upper limit" SENTINEL = Float32(999.9) exactly (was atol 0.1, ~4000× padding the Float32-repr 2.4e-5)
+                @test r.min_dia == 10.0   # log-grade lower DIB = 10.0 exactly (exact in Float32; was ≈ default-rtol)
+                @test r.max_dia == 999.9f0   # log-grade "no upper limit" SENTINEL = Float32(999.9) exactly (was atol 0.1, ~4000× padding the Float32-repr 2.4e-5)
             end
         else
             @test_skip "econ_strtecon.key not available"
@@ -227,7 +227,7 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
 
     @testset "log-graded CUBIC HRVRVN revenue → FVS_EconHarvestValue (FT3_100_LOG, unit 5)" begin
         # HRVRVN unit 5 (FT3_100_LOG): the cubic analog of unit 4. Per-log gross cuft via R9LGCFT
-        # (r8clark_vol.jl `_r8_cuft_by_dib`: Smalian 0.00272708·(Dbot²+Dtop²)·len over the predicted
+        # (r8clark_vol.jl `_r8_ecvol_ft3_logs!`: Smalian 0.00272708·(Dbot²+Dtop²)·len over the predicted
         # boundary DIBs, renormalized to VOL(4)+VOL(7)), graded by the rounded log-top scaling-DIB, then
         # defProp = treeVol / SCFV — the EASTERN-variant ft3PerTree is the SAWTIMBER cubic SCFV (cuts.f:
         # 1667-1669), NOT merch MCFV. VALIDATED BIT-EXACT vs live FVSsn FVS_EconHarvestValue (econ_u5.key:
@@ -243,8 +243,8 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
                                      stand_id = strip(st.plot.stand_id), mgmt_id = "NONE")
                 s = st
             end
-            rows = FVSjl.econ_harvest_value_rows(s.econ, s.coef)
-            byfvs = Dict(r.sp_fvs => r for r in rows)
+            rows = s.econ.calc.hv_rows        # ECHARV (econ_calc.jl econ_harv!) over the ECVOL log slots
+            byfvs = Dict(String(strip(s.coef.code_alpha[r.sp])) => r for r in rows)
             @test length(rows) == 4
             # RE-BLESSED 2026-12-20 from /workspace/.fvsup/oracles/FVSsn_up FVS_EconHarvestValue of econ_u5.key: AB 8/$24,
             # SK 1/$4 (FVSsn_ctl, old source: AB 8/$23, SK 1/$3; same Ft3_Removed, the value moves with the R8 TRIM 0.3 logs).
@@ -252,12 +252,12 @@ using FVSjl: econ_present_value, econ_pnv, econ_bc_ratio, econ_rate_of_return,
                 @test haskey(byfvs, sp)
                 r = byfvs[sp]
                 @test r.year == 2000
-                @test r.ft3_removed == ft3        # Ft3_Removed = nint(Σ qualifying-log cuft)
+                @test r.ft3_vol == ft3            # Ft3_Removed = nint(Σ qualifying-log cuft)
                 @test r.ft3_value == val          # Ft3_Value = Total_Value = nint(Σft3/100 · price)
-                @test r.total_value == val
-                @test r.bf_removed === missing     # the board columns are null on a cubic row
-                @test r.min_dib == 10.0   # log-grade lower DIB = 10.0 exactly (exact in Float32; was ≈ default-rtol)
-                @test r.max_dib == 999.9f0   # log-grade "no upper limit" SENTINEL = Float32(999.9) exactly (was atol 0.1, ~4000× padding the Float32-repr 2.4e-5)
+                @test r.total == val
+                @test r.bf_vol == -1               # the board columns are NULL (-1 sentinel) on a cubic row
+                @test r.min_dia == 10.0   # log-grade lower DIB = 10.0 exactly (exact in Float32; was ≈ default-rtol)
+                @test r.max_dia == 999.9f0   # log-grade "no upper limit" SENTINEL = Float32(999.9) exactly (was atol 0.1, ~4000× padding the Float32-repr 2.4e-5)
             end
         else
             @test_skip "econ_u5.key not available"

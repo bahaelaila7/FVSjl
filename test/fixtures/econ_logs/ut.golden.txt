@@ -1,0 +1,27 @@
+S|1990|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|0|920|0.0|missing
+S|2000|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2010|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|0|2030|0.0|missing
+S|2030|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |180.0|0.0|180.0|0.0|-180.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |210.0|0.0|210.0|0.0|-210.0|missing|0.0|missing|missing|missing|missing|0|10165|0.0|missing
+S|2060|80|NO |240.0|0.0|240.0|0.0|-240.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |270.0|0.0|270.0|0.0|-270.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |300.0|0.0|300.0|0.0|-300.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+H|1990|AS|POTR5|746|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|246|5|5
+H|1990|LP|PICO|108|6.0|10.0|missing|missing|missing|missing|missing|missing|missing|361|18|18
+H|1990|ES|PIEN|093|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|312|6|6
+H|2020|WB|PIAL|101|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|7|0|0
+H|2020|WF|ABCO|015|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|86|2|2
+H|2020|LP|PICO|108|6.0|10.0|missing|missing|missing|missing|missing|missing|missing|1376|69|69
+H|2020|LP|PICO|108|10.0|20.0|missing|missing|missing|missing|missing|missing|missing|341|34|34
+H|2020|ES|PIEN|093|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|219|4|4
+H|2050|WB|PIAL|101|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|692|14|14
+H|2050|WB|PIAL|101|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|54|3|3
+H|2050|WF|ABCO|015|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|2225|45|45
+H|2050|WF|ABCO|015|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|967|48|48
+H|2050|AS|POTR5|746|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|785|16|16
+H|2050|AS|POTR5|746|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|1726|86|86
+H|2050|AS|POTR5|746|14.0|20.0|missing|missing|missing|missing|missing|missing|missing|553|166|166
+H|2050|ES|PIEN|093|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|1737|35|35
+H|2050|ES|PIEN|093|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|1426|71|71

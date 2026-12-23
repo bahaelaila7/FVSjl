@@ -34,6 +34,7 @@ function compute_volumes_ut!(s::StandState)
     # 337-339 cubic, 484-487 board). R4VOL (MATW) and DVE leave HT1PRD at its input 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0
@@ -41,6 +42,7 @@ function compute_volumes_ut!(s::StandState)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
         eq = veq[sp]; se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         # ut/vols.f:132,150-151: BARK=BRATIO(ISPC,D,H) with D=DBH(I) BEFORE `D=D+DG(I)/BARK`, so a projected cycle's
         # volumes use the START-of-cycle bark (stashed vol_bark); the grown-DBH bark only at cycle 0 / dead records.
         # It sets the merch top MTOPS=TOPD [×BARK until FVS abe179c7] (fvsvol.f:172) — e.g. PP D9.90 (D_start 8.30) merch 5.1 → live 5.4.
@@ -50,15 +52,15 @@ function compute_volumes_ut!(s::StandState)
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         if mdl == "MAT"
             mtopp = 6.0f0                             # TOPD=6 outside-bark → inside-bark top
-            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0)
+            tcf, mcf = r4vol_volumes(eq, d, hv, mtopp, 0f0; logs = lft)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-            bf = d >= dbhmin ? r4vol_board(eq, d, hv, mtopp, 0f0) : 0f0
+            bf = d >= dbhmin ? r4vol_board(eq, d, hv, mtopp, 0f0; logs = lbf) : 0f0
             tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, max(tcf, 0f0), mcf, bf, utmerch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         elseif mdl == "FW2"
             v = cr_fw2_vol(eq, d, hv; bark = bark, topd = 6.0f0, bftopd = 6.0f0, stump = 1f0, iregn = 4, sf_hs = true,
-                           ht2td = htb)
+                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
             d >= dbhmin && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])   # BFMIND = DBHMIN (ut/grinit.f)
             tcf = max(v[1], 0f0)
             mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
@@ -79,6 +81,7 @@ function compute_volumes_ut!(s::StandState)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0
         end
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end
