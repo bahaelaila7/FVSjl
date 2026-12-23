@@ -2141,6 +2141,11 @@ function run_keyfile(keypath::AbstractString;
             # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
             # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
             s.calib.organon_com = [copy(v) for v in prev_stand[].calib.organon_com]
+            # ESCOMN XSTORE(NCOUNT) (estb/estab.f:676-677, ak/estab.f:1121-1122): no esinit resets it, so a continuation tally
+            # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
+            append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
+            pak = prev_stand[].estab.ak_state
+            pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
         end
         prev_stand[] = s
         notre!(s)

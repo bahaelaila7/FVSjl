@@ -17,17 +17,19 @@ Cases (<case>.key.in with @OUT@ = output DB; tree data per CASES below):
   v414  control on stand95.tre: forest 414 THINBTA + AUTALLY + STOCKADJ 1.0
   x117  j117 with DESIGN 11 points / 1 nonstockable but no record marking one (IMC1 8): esplt2.f:80-100 keeps all 11
         tree-data points (NPTIDS 11, not IPTINV-NONSTK = 10)
+  y412  two stands in one run (stand2.tre = stand.tre, -999, stand.tre): d117 then f412 as S248113. XSTORE (ESCOMN) is never
+        reset per stand, so f412's continuation reads d117's stocked-tally draws (2010 TPA 1568, alone 556)
 Writes <case>.sum.save and tables.sha256 (one line per case x table, SHA-256 over the table rows, every column but
 CaseID; REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows
 '\\n'-terminated). test/integration/test_ci_stocktally_live.jl hashes FVSjl the same way. The oracle runs in a
 scratch directory created next to this file (removed afterwards), never under /tmp."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles/FVSci_up'
-TABLES = [('FVS_TreeList', 'Year,TreeId,TreeIndex'), ('FVS_Summary', 'Year')]
+TABLES = [('FVS_TreeList', 'StandID,Year,TreeId,TreeIndex'), ('FVS_Summary', 'StandID,Year')]
 CASES = {'d117': 'stand.tre', 'e402': 'stand.tre', 'f412': 'stand.tre', 'g117': 'stand.tre', 'h402': 'stand.tre',
          'i412': 'stand.tre', 'u413': 'stand.tre',
          'j117': 'stand95.tre', 'k402': 'stand95.tre', 'l412': 'stand95.tre', 'n117': 'stand95.tre',
-         'p117': 'stand95.tre', 'v414': 'stand95.tre', 'x117': 'stand95.tre'}
+         'p117': 'stand95.tre', 'v414': 'stand95.tre', 'x117': 'stand95.tre', 'y412': 'stand2.tre'}
 
 def field(v):
     if v is None: return 'N'

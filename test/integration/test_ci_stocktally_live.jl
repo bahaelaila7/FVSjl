@@ -12,7 +12,7 @@
 using Test, FVSjl, SQLite, SHA
 
 const _CIST_DIR = joinpath(@__DIR__, "..", "fixtures", "ci_stocktally")
-const _CIST_TABLES = [("FVS_TreeList", "Year,TreeId,TreeIndex"), ("FVS_Summary", "Year")]
+const _CIST_TABLES = [("FVS_TreeList", "StandID,Year,TreeId,TreeIndex"), ("FVS_Summary", "StandID,Year")]
 const _CIST_STAND95 = Set(["j117", "k402", "l412", "n117", "p117", "v414", "x117"])
 _cist_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _cist_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
@@ -43,7 +43,7 @@ end
     d = mktempdir()
     for c in _CIST_CASES
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
-        cp(joinpath(_CIST_DIR, c in _CIST_STAND95 ? "stand95.tre" : "stand.tre"), joinpath(d, "$c.tre"); force = true)
+        cp(joinpath(_CIST_DIR, c == "y412" ? "stand2.tre" : c in _CIST_STAND95 ? "stand95.tre" : "stand.tre"), joinpath(d, "$c.tre"); force = true)
         write(key, replace(read(joinpath(_CIST_DIR, "$c.key.in"), String), "@OUT@" => out))
         sum_jl = cd(() -> FVSjl.run_keyfile(key; variant = FVSjl.CentralIdaho()), d)
         gold = _cist_rows(read(joinpath(_CIST_DIR, "$c.sum.save"), String))
