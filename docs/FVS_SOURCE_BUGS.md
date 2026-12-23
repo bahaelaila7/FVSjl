@@ -376,6 +376,35 @@ PASS1 (or, at :216, a negative PASS1 so small that the next `(1.0-EFFTR)**NPASS`
 sweeps. ca/ec/ws/so/nc/tt/ut/on carry no `TEMSUM .EQ. 0.` guard (the 2026-07 div-by-zero patch covered cs/ls/ne/sn/cr only).
 The root oddity — `PASS1=PASS1-EFFTR(I)` subtracting an efficiency from a PROB-weighted sum — is FVS's model and is kept.
 
+## rd/rdrate.f:121-125 `RRA(GCENTS+1)` out-of-bounds read/write at 100 disease centers (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVStt_up / FVSie_up SIGFPE in RDRATE (`rdrate.f:124` ← rdsprd.f:581 ← rdcntl.f:195 ← rdtreg.f:197 ←
+gradd.f:131) once a WRD disease type reaches the 100-center cap: RRTYPE 2 + `SPORE 2002 .3 10 2 .8 2` + an ES clearcut
+(test/fixtures/rd_spore_rdrate/tt_spore, ie_spore) — the ~92 spore stumps become centers in 2012-2021 (capped at 100), and
+the next RDRATE has GCENTS = 100 > NSIM = 10.
+
+**Root cause.** In the GCENTS > NSIM branch, `DO 250` assigns `RRA(I)`, increments I, then tests `RRA(I) .EQ. 0.0` — a
+look-ahead that reads `RRA(GCENTS+1)` = `RRA(101)` (RRA is dimensioned 100; garbage ⇒ the `invalid`/`denormal` trap).
+The REAL-accumulated `NUM = INT(DIV+REM)` can also overshoot GCENTS (GCENTS 100: 32 of the 50 NSIM values; NSIM 3 writes
+`RRA(100..133)`). Below 100 centers the overshoot stays inside RRA and is never read.
+
+**Fix** — `docs/patches/livecrash_rd_rdrate_oob.patch` (`git apply`-clean on upstream-1220): `IF (I .GT. GCENTS) GOTO 260`
+before the assignment, and the look-ahead only while `I .LE. GCENTS`. Exhaustive driver check (NSIM 1-50 × GCENTS NSIM+1..100
+× 3 MCRATE patterns = 11,175 cases, original with RRA padded to 200): 0 differences in RRA(1:GCENTS) and LZERO — LZERO is
+already .TRUE. after the first pass (it reads the unassigned RRA(2) = 0), so the guard changes nothing where the original is
+defined. Upstream report draft: /workspace/.postswap/resume/upstream_rdrate_oob.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/rdrate_oob/FVS{tt,ie}_rdrate`, built by `/workspace/.fvsup/tmp/rdrate_oob/build.sh <v>`
+from the FVS<v>_up objects (`/workspace/.fvsup/tmp/strict/work/<v>/obj`): relinking them unchanged reproduces FVS<v>_up's
+sha256; the unpatched rdrate.f recompiled with the stock flags gives identical .text/.data and disassembly (only the embedded
+source path in .rodata differs); only rdrate.o is swapped. Zero regression stock vs patched (.sum, header dropped): 38 TT/IE
+RD keyfiles (tiered rootdis, rd_* fixtures, SPORE+BORATE) + the canonical tests/FVStt, tests/FVSie keyfiles, all identical.
+
+**FVSjl.** `rd_rate!` carries the same guard. The crash scenario was not reachable in jl before because the SPORE (2431) and
+BORATE (2430) keywords were unported (rdinit SPINF 0.1/SPDBH 14 ⇒ 45 centers vs live 100); both are now ported
+(rdin.f options 30/31, rdcntl.f:101-115, rdspup.f:69-104) and test/unit/test_rd_spore_rdrate_live.jl matches the patched
+oracles (.sum, FVS_TreeList, FVS_RD_Sum).
+
 ## NE summary volume dropped to 0 at extreme-height cycles (FVSjl reproduces the CORRECT nonzero volume)
 Found via the FIA-compat sweep (audit 43do), NE stand 207147469020004 (dense regen, 900 TPA seedlings → sawtimber).
 The NE .sum reports **0 for ALL volume columns (TCuFt/MCuFt/SCuFt/BdFt) at 2053 and 2063** while the stand carries
