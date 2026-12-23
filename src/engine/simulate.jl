@@ -643,6 +643,12 @@ end
 # FMKILL's ICR=-FMICR travels with the record in FVS (the sign is part of ICR). jl keeps the kept crown %
 # in s.fire.crown_bypass, so a COMCUP swap-from-end must carry it too (composed with the RDTDEL hook).
 function _record_move_hook(s::StandState)
+    h = _record_move_hook0(s)
+    ex = s.control.ev_x
+    isempty(ex.pvol) && return h
+    return (iv, ir) -> (h === nothing || h(iv, ir); ev_pvol_move!(ex, iv, ir))
+end
+function _record_move_hook0(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
@@ -962,6 +968,9 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
     (v isa OregonCoast || v isa Olympic) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
+    # SN/CS/LS/NE: dgdriv.f DO 220 (eastern_do220_dg) — cycle 1's DG(I) for the event monitor and the CutList DG.
+    (v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast) &&
+        return full2 ? eastern_do220_dg(s, Int(i)) : nothing
     return nothing
 end
 
@@ -1745,6 +1754,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
+    ev_save_pvol!(s)                       # PTOCFV/PMRCFV/PMRBFV/PSCFV (grincr.f:384-388) for next cycle's SPMCDBH dead
     # DBHDIST 1-2 (OACC/OMORT): UPDATE's IND and the start-of-cycle DBH, only when an expression reads DBHDIST
     ev_dd = :DBHDIST in s.control.ev_x.uses
     ev_ind = ev_dd ? _ev_update_ind(s, nlive, n) : Int32[]

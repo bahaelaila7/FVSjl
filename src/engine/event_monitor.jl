@@ -534,7 +534,7 @@ function _ev_smr(s::StandState)::Float32
     prb = 0f0; dmr = 0f0
     @inbounds for i in 1:t.n
         prb = prb + t.tpa[i]
-        dmr = dmr + Float32(t.dmr[i]) * t.tpa[i]
+        dmr = dmr + Float32(_ev_misget(s, i)) * t.tpa[i]
     end
     return prb < 0.000001f0 ? 0f0 : dmr / prb
 end
@@ -684,6 +684,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     _ev_scan_uses!(s)
     ex.ifmyr1 = Int32(-1)                                                      # FMSDIT (grincr.f:230): IFMYR1 = −1
     ex.salv = nothing                                                          # this cycle's CUTS runs FMSALV afresh
+    empty!(ex.cutrecs); ex.wk2cut = nothing                                    # cuts.f:356-357 WK3 = 0 at every CUTS
     :BCCFSP in ex.uses && (ex.bccfsp = _ev_reldsp(s))
     ex.cut = false                                                             # cuts.f:324 zeroes the removal dists
     @views fill!(ex.dist[:, 7:11], 0f0); @views fill!(ex.dist[:, 13], 0f0)
@@ -1630,7 +1631,7 @@ end
 function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     st = ctx.state
     st === nothing && return NaN32
-    s = st::StandState; t = s.trees; c = s.control; p = s.plot
+    s = st::StandState; t = s.trees; c = s.control; p = s.plot; ex = c.ev_x
     na = length(x)
     na < 3 && throw(EvAbort(2))
     L = unsafe_trunc(Int, x[1] + 0.5f0)
@@ -1639,12 +1640,10 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     (1 <= L <= 15) || throw(EvAbort(2))                       # evldx.f GOTO 1002: attribute out of range
     _ev_bad_species(s, J) && throw(EvAbort(2))                # species > MAXSP / undefined SPGROUP
     (0 <= K <= 3) || throw(EvAbort(2))                        # management code out of range
-    L in (7, 8, 10) && error("SPMCDBH attribute $L not yet ported")
     xldbh = na >= 4 ? x[4] : 0f0; xhdbh = na >= 5 ? x[5] : 1f30
     xlht = na >= 6 ? x[6] : 0f0;  xhht = na >= 7 ? x[7] : 1f30
-    kind = na >= 8 ? x[8] : 0f0
-    (kind == 1f0 || kind == 2f0 || kind == 4f0) && error("SPMCDBH dead/cut/infected option not yet ported")
-    res = kind == 3f0
+    kind = na >= 8 ? x[8] : 0f0                               # evldx.f:217-220: exactly 1 dead, 2 cut, 3 residual, 4 infected
+    dead = kind == 1f0; cut = kind == 2f0; res = kind == 3f0; idmi = kind == 4f0
     jpnum = 0; jptgrp = 0
     if na >= 9
         jpnum = x[9] < 0f0 ? unsafe_trunc(Int, x[9] - 0.5f0) : unsafe_trunc(Int, x[9] + 0.5f0)
@@ -1655,7 +1654,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         k == 0 && return 0f0                                  # GO TO 1000 with XLDREG(1) = 0
         jpnum = k
     end
-    (res && c.ev_phase < 2) && return NaN32                   # evldx.f:257-258 GOTO 1001
+    ((cut || res) && c.ev_phase < 2) && return NaN32          # evldx.f:256-257 GOTO 1001
     stagea = 0f0; stageb = 0f0; tfac = 0f0; dfac = 0f0
     if L == 11                                                # SDICLS(0,0.,999.,1,…) STAGE A/B over the stand
         ord = _ind1_order(s); thr = c.dbh_stage; sprob = 0f0; sdsq = 0f0
@@ -1673,9 +1672,19 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     pins = p.pi - Float32(p.nonstockable)
     g = p.gross_space
     acc = 0f0; sump = 0f0
+    work1 = L == 7 ? Float32[] : _EV_NOF32                    # WORK1: crown areas for COVOLP (L = 7)
     grps = c.sp_groups
-    @inbounds for i in 1:t.n
-        sp = Int(t.species[i])
+    # CUT (evldx.f:259): I = 1..MAXTRE over WK4 = CUTS's WK3 (grincr.f:306-309) on the post-TREDEL slots — the cut
+    # records `ev_x.cutrecs` (in that slot order) carry every attribute the sum reads; the other slots have WK4 = 0.
+    nrec = cut ? length(ex.cutrecs) : t.n
+    fvscyc = Int(c.cycle) + 1
+    @inbounds for r in 1:nrec
+        if cut
+            cr = ex.cutrecs[r]
+            sp = Int(cr.sp); d = cr.dbh; h = cr.ht; imc = Int(cr.imc); pid = Int(cr.plot)
+        else
+            sp = Int(t.species[r]); d = t.dbh[r]; h = t.height[r]; imc = Int(t.mort_code[r]); pid = Int(t.plot_id[r])
+        end
         lincl = J == 0 || J == sp || (J < 0 && sp in grps[-J])
         jp = jpnum
         if jptgrp > 0
@@ -1684,44 +1693,120 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
             for jj in 2:cnt+1
                 gp = Int(c.ptgroup_assign[jptgrp, jj])
                 if c.ithnpi == Int32(1)
-                    pid = s.control.ipvec                 # IPVEC (evldx.f), carried COMMON
-                    (1 <= t.plot_id[i] <= length(pid) && gp == pid[t.plot_id[i]]) && (jp = Int(t.plot_id[i]); found = true; break)
+                    pv = s.control.ipvec                  # IPVEC (evldx.f), carried COMMON
+                    (1 <= pid <= length(pv) && gp == pv[pid]) && (jp = pid; found = true; break)
                 else
-                    gp == t.plot_id[i] && (jp = Int(t.plot_id[i]); found = true; break)
+                    gp == pid && (jp = pid; found = true; break)
                 end
             end
             found || (lincl = false)
         end
-        (jp > 0 && jp != t.plot_id[i]) && (lincl = false)
-        d = t.dbh[i]; h = t.height[i]
-        (lincl && (K == 0 || K == t.mort_code[i]) && d >= xldbh && d < xhdbh && h >= xlht && h < xhht) || continue
-        tpa = t.tpa[i]
+        (jp > 0 && jp != pid) && (lincl = false)
+        (lincl && (K == 0 || K == imc) && d >= xldbh && d < xhdbh && h >= xlht && h < xhht) || continue
+        # evldx.f:306-318: TPA = PROB, or WK2 (dead; 0 in cycle 1), WK4 (cut), PROB of a DMR > 0 record (infected)
+        tpa = cut ? ex.cutrecs[r].tpa : dead ? (fvscyc <= 1 ? 0f0 : _ev_wk2(s, r)) : t.tpa[r]
+        idmi && (cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) == 0 && (tpa = 0f0)
         jp > 0 && (tpa = tpa * pins)
         sump += tpa
         if L == 1;      acc += tpa
         elseif L == 2;  acc += tpa * d * d * 0.005454154f0
-        elseif L == 3;  acc += tpa * t.cuft_vol[i]
-        elseif L == 4;  acc += tpa * t.bdft_vol[i]
+        elseif L == 3;  acc += tpa * (cut ? ex.cutrecs[r].cfv : dead ? _ev_pvol(ex, r, 1) : t.cuft_vol[r])
+        elseif L == 4;  acc += tpa * (cut ? ex.cutrecs[r].bfv : dead ? _ev_pvol(ex, r, 3) : t.bdft_vol[r])
         elseif L == 5;  acc += tpa * d * d
         elseif L == 6;  acc += tpa * h
-        elseif L == 9;  acc += tpa * t.merch_cuft_vol[i]
+        elseif L == 7                                         # evldx.f:351-358 WORK1 = CRWDTH²·TPA·0.785398
+            cw = cut ? ex.cutrecs[r].crw : stored_crwdth(s, r)
+            push!(work1, cw * cw * tpa * 0.785398f0)
+        elseif L == 8;  acc += Float32(cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) * tpa   # MISGET IDMR (evldx.f:360-362)
+        elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv : dead ? _ev_pvol(ex, r, 2) : t.merch_cuft_vol[r])
+        elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
         elseif L == 12; acc += (tpa * silvah_treerd(s, sp, d)) / g
         elseif L == 13; d < c.dbh_zeide || (acc += fpow(d / 10f0, 1.605f0) * tpa)
         elseif L == 14; d < c.dbh_stage || (acc += (tfac + dfac * fpow(d, 2f0)) * tpa)
-        elseif L == 15; acc += tpa * t.saw_cuft_vol[i]
+        elseif L == 15; acc += tpa * (cut ? ex.cutrecs[r].scfv : dead ? _ev_pvol(ex, r, 4) : t.saw_cuft_vol[r])
         end
     end
     if ((1 <= L <= 4) || L == 9 || (11 <= L <= 14)) && jptgrp > 0 && c.ptgroup_assign[jptgrp, 1] > 0
         acc = acc / Float32(c.ptgroup_assign[jptgrp, 1])
     end
-    if L == 5 || L == 6
+    if L == 5 || L == 6 || L == 8 || L == 10
         acc = sump > 0.0001f0 ? (L == 5 ? sqrt(acc / sump) : acc / sump) : 0f0
+    elseif L == 7                                             # COVOLP (covolp.f): PCCU = CCCOEF·(ΣWORK1/43560)
+        sm = 0f0; for w in work1; sm = sm + w; end
+        acc = 0f0
+        if !isempty(work1)
+            pccu = Float32(c.cc_coef) * (sm / 43560f0)
+            acc = pccu > 5f0 ? 100f0 : (1f0 - expf(-pccu)) * 100f0
+        end
     elseif (1 <= L <= 4) || L == 9
         acc = acc / g
     end
     return acc
 end
+const _EV_NOF32 = Float32[]
+# MISGET(I,IDMR): IMIST(I) in the builds that link mistoe/misget.f, IDMR = 0 from base/exmist.f in the rest (SN/CS/LS/NE/ON
+# source lists). MEASURED FVSne_up: a .tre DMR column leaves SPMCDBH(8,…) = 0 (jl had read the input rating).
+@inline _ev_misget(s::StandState, i::Int) = _dm_report_variant(s.variant) ? Int(s.trees.dmr[i]) : 0
+# DG(I) at the event monitor: the previous cycle's increment, or at the first cycle the DG CRATET's LSTART DO 220 left
+# (measured increment, else the calibration dub — _cycle1_do220_dg).
+_ev_dg(s::StandState, i::Int) =
+    s.control.cycle == 0 ? something(_cycle1_do220_dg(s, i), s.trees.diam_growth[i]) : s.trees.diam_growth[i]
+
+"""
+    ev_cut_records!(s, wk3)
+
+The SPMCDBH cut option's view of CUTS (grincr.f:306-309 WK4 = WK3 over MAXTRE): the records this CUTS removed from
+(WK3 > 0), with their attributes, in the slot order TREDEL leaves them (tredel.f: the lowest vacated slot takes the
+highest surviving record — TREMOV swaps the two — so a fully cut record ends in a survivor's old slot).
+"""
+function ev_cut_records!(s::StandState, wk3::AbstractVector{Float32})
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || return
+    t = s.trees; n = t.n
+    perm = collect(1:n)                                    # slot → record after tredel_compact!(t) (thresh 0)
+    iv = 1; ir = n
+    while true
+        while iv <= n && t.tpa[perm[iv]] > 0f0; iv += 1; end
+        while ir >= 1 && t.tpa[perm[ir]] <= 0f0; ir -= 1; end
+        iv >= ir && break
+        perm[iv], perm[ir] = perm[ir], perm[iv]; iv += 1; ir -= 1
+    end
+    empty!(ex.cutrecs)
+    for k in 1:n
+        i = perm[k]
+        (i <= length(wk3) && wk3[i] > 0f0) || continue
+        push!(ex.cutrecs, (sp = t.species[i], dbh = t.dbh[i], ht = t.height[i], imc = t.mort_code[i], plot = t.plot_id[i],
+                           tpa = wk3[i], cfv = t.cuft_vol[i], bfv = t.bdft_vol[i], mcfv = t.merch_cuft_vol[i],
+                           scfv = t.saw_cuft_vol[i], crw = stored_crwdth(s, i), dg = _ev_dg(s, i), dmr = _ev_misget(s, i)))
+    end
+    return
+end
+
+# grincr.f:384-388 PTOCFV(I)=CFV(I) … for I = 1..ITRN after CUTS — what the next cycle's SPMCDBH dead option reads.
+function ev_save_pvol!(s::StandState)
+    ex = s.control.ev_x
+    :SPMCDBH in ex.uses || (isempty(ex.pvol) || empty!(ex.pvol); return)
+    t = s.trees
+    resize!(ex.pvol, t.n)
+    @inbounds for i in 1:t.n
+        ex.pvol[i] = (t.cuft_vol[i], t.merch_cuft_vol[i], t.bdft_vol[i], t.saw_cuft_vol[i])
+    end
+    return
+end
+# TREMOV (tremov.f:111-114,154-157) swaps the P-volumes of the moved and the deleted record.
+function ev_pvol_move!(ex, iv::Int, ir::Int)
+    pv = ex.pvol
+    (iv <= length(pv) && ir <= length(pv)) && ((pv[iv], pv[ir]) = (pv[ir], pv[iv]))
+    return
+end
+
+# WK2(I) as SPMCDBH's dead option reads it (evldx.f:309-313): the previous cycle's per-record mortality (MortPA),
+# or — after this cycle's CUTS ran a thinning — the removal priorities CUTS left in WK2 (cuts.f:1017-1102).
+_ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.trees.mort_pa[i] : (i <= length(w) ? w[i] : 0f0))
+# PTOCFV/PMRCFV/PMRBFV/PSCFV(I) (grincr.f:384-388): the record's previous-cycle post-CUTS volume (k = 1 total, 2 merch,
+# 3 board, 4 sawlog), carried with the record through TRIPLE/TREDEL; 0 for a record established since.
+_ev_pvol(ex, i::Int, k::Int) = i <= length(ex.pvol) ? ex.pvol[i][k] : 0f0
 
 # BSDI = SDIBC (evtstv.f:116) = the before-cut REINEKE stand density index — the
 # `SDIC = SPROB·A + B·SDSQ` Taylor form (sdical.f:281-327, via SDICLS). This is a DIFFERENT

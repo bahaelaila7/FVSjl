@@ -843,6 +843,23 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         s.scratch.wk[2, 1:t.n] .= _wk2_keep
         s.calib.cur_rmsqd = -1.0f0
     end
+    # SN/CS/LS/NE dgdriv.f `215 CALL DGF(WK3)` (sn :697, cs/ne :698, ls :716) → DO 220: the same re-call after the
+    # correction terms, same context as the calibration DGF above (FORTYP 0, current AVH, current-DBH BADIST/bark for
+    # NE/CS/LS). Its DG(I) is cycle 1's DG as the event monitor (SPMCDBH attribute 10, evldx.f:370) and the cycle-1
+    # CutList read it (eastern_do220_dg). MEASURED FVSsn_up (evldx.f:372 WRITE): unmeasured-DG records 0.528887,
+    # 0.551522, 0.107049, 0.185307, 0.682367 at the 1990 EVMON.
+    if s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
+        _wk2_keep = s.scratch.wk[2, 1:t.n]
+        _sft = s.plot.forest_type; _savh = s.plot.avg_height
+        s.plot.forest_type = 0; s.plot.avg_height = _cur_avh
+        s.variant isa Southern || (c.calib_dbh = saved_dbh)
+        dgf!(s, s.variant)
+        c.calib_dbh = Float32[]
+        c.dub_wk2 = Float32[s.scratch.wk[2, i] for i in 1:t.n]
+        c.dub_wk3 = Float32[t.dbh[i] for i in 1:t.n]
+        s.plot.forest_type = _sft; s.plot.avg_height = _savh
+        s.scratch.wk[2, 1:t.n] .= _wk2_keep
+    end
 
     # Small-tree height-growth calibration: HCOR_init (regent.f:411-516). For each
     # LHTCAL species (all by default) regress measured-vs-predicted small-tree (dbh<5)

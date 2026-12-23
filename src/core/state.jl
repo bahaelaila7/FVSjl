@@ -133,6 +133,9 @@ Base.@kwdef mutable struct EvExtra
     minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
     salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
+    pvol::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[]   # PTOCFV/PMRCFV/PMRBFV/PSCFV per record (grincr.f:384-388), SPMCDBH dead
+    cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
+    wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
 end
