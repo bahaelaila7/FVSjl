@@ -407,6 +407,7 @@ include("engine/volume_equations.jl")
 include("engine/volume.jl")
 include("engine/standstats.jl")
 include("engine/event_monitor.jl")
+include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)
 include("engine/cuts.jl")
 include("engine/ppe_harvest.jl")          # PPE MXHRVP multistand harvest scheduling (hv*.f): hvsel!/hvccut deterministic kernels bit-exact vs gfortran-16 driver-goldens + eval_policy_expr (ALGCMP/ALGEVL over PPE PTSTV1 vars, reuses event_monitor); additive/inert until the master-cycle seam
 include("engine/quickersort.jl")        # RDPSRT/IQRSRT (Scowen 1965) — faithful sorts for COMPRESS

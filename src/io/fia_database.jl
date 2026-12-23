@@ -206,6 +206,23 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
         s.control.habtyp_done = true
     end
+    s.control.ev_x.hab_forkod = true                    # dbsstandin.f:556 IF(KODFOR.EQ.0) CALL FORKOD (before the habitat)
+    # The Event Monitor's ICL5/KODTYP (ev_habtype.jl), in dbsstandin.f order: the PV_CODE block (:575-605 — SN with an
+    # ECOREGION zeroes both, else KODTYP=ICL5=IFIX(READ(CHAB,'(I10)')); HABTYP; IF(ICL5.LE.0) ICL5=KODTYP), then the
+    # ECOREGION block (SN :607-623 the same sequence on the ecoregion; BC metric dbsstandin.f:704-708 zeroes both).
+    if _fia_present(d, "PV_CODE")
+        chab = String(strip(_fia_str(d, "PV_CODE", "")))
+        if s.variant isa Southern && _fia_present(d, "ECOREGION")
+            ev_hab_zero!(s)
+        elseif !isempty(chab)
+            ev_hab_input!(s, chab, something(tryparse(Int, chab), 0), p.pv_ref)
+        end
+    end
+    if _fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))
+        ceco = String(strip(_fia_str(d, "ECOREGION", "")))
+        s.variant isa Southern && ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref)
+        s.variant isa BritishColumbia && ev_hab_zero!(s)
+    end
     # PV_CODE (potential-vegetation / habitat-type code, e.g. 531) → habitat_code (KODTYP), the input to
     # habtyp. KT/western: the DG habitat term (KKTYPE→MAPHAB→DGHAB) needs it; site_setup!(::Kootenai) maps
     # KODTYP→KKTYPE. Eastern variants key DG off forest type (habitat-input left a documented gap there), so

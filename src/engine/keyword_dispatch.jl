@@ -1061,6 +1061,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # That FORKOD raises FVS03 for a code the variant's forkod.f does not recognize — BEFORE HABTYP's own errors (live
     # FVSoc_up STDINFO 515: FVS_Error = [FVS03]); every variant, see io/forkod_errgro.jl.
     rec.present[1] && forkod_errgro!(s, p.user_forest_code)
+    rec.present[1] && (s.control.ev_x.hab_forkod = true)
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.
     (s.variant isa EasternMontana && rec.present[2] && trunc(Int, v[2]) > 0) && (s.control.icl5 = Int32(trunc(Int, v[2])))
@@ -1069,6 +1070,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     if rec.present[2]
         habtyp_errors!(s, strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
         s.control.habtyp_done = true
+        ev_hab_input!(s, rec.fields[2], v[2], p.pv_ref)      # initre.f:895-898 ICL5 (Event Monitor HABTYPE)
     end
     # SN: STDINFO field 2 is the habitat/ecological-unit field, decoded by HABTYP
     # (numeric → index into SNECU; alpha → matched, uppercased) into the PCOM code.
@@ -1462,9 +1464,27 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
     si     = pr[5] ? Float32(v[5]) : 0f0
     siflag = pr[6] ? Float32(v[6]) : 0f0
     sdimax = pr[7] ? Float32(v[7]) : 0f0
-    push!(s.control.schedule, ScheduledActivity(date, Int32(120), (ihab, bamax, isp, si, siflag, sdimax)))
+    # initre.f:5705-5722: OPNEW stores ARRAY(2) = FLOAT(KODTYP) after HABTYP — kept in `aux` (only the Event Monitor's
+    # ICL5 reads it, grincr.f:98-105); params[1] keeps the raw field.
+    prm1 = pr[2] ? ev_setsite_prm1(s, rec.fields[2], v[2]) : 0f0
+    push!(s.control.schedule, ScheduledActivity(date, Int32(120), (ihab, bamax, isp, si, siflag, sdimax), prm1))
     return
 end
+
+# OPFIND (grincr.f:92): the cycle window a SETSITE (act 120) must fall in to be processed this cycle — `(yr, fvscyc, ce)`
+# for `setsite_due`.
+function setsite_window(s::StandState)
+    yr = current_cycle_year(s); fvscyc = Int(s.control.cycle) + 1
+    # OPCYCL containing-cycle bucketing (opcycl.f:58-64, same gate as SIMFIRE `_fire_due` / VOLUME): a SETSITE
+    # dated D fires in the cycle [cs,ce) that CONTAINS D — so a mid-cycle date (2005 in a 10-yr NE cycle
+    # 2000→2010) fires that cycle instead of NEVER (the old `D==cs` only matched boundary dates, so mid-cycle
+    # SETSITE silently no-op'd on NE/CS/LS). Boundary dates (SN 5-yr, D==cs) are unchanged ⇒ SN bit-exact. The
+    # `cs ≤ D < ce` window fires exactly ONCE (next cycle cs'=ce ⇒ D<cs' fails), matching a one-shot site change.
+    ce = cycle_year_at(s.control, Int(s.control.cycle) + 1); ce <= yr && (ce = yr + 1)
+    return (yr, fvscyc, ce)
+end
+setsite_due(a::ScheduledActivity, (yr, fvscyc, ce)) =
+    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce))
 
 """
     apply_setsite!(s) -> Bool
@@ -1478,18 +1498,10 @@ habitat is ignored (documented gap). No-op unless a SETSITE is due.
 """
 function apply_setsite!(s::StandState)::Bool
     isempty(s.control.schedule) && return false
-    p = s.plot; yr = current_cycle_year(s); fvscyc = Int(s.control.cycle) + 1
-    # OPCYCL containing-cycle bucketing (opcycl.f:58-64, same gate as SIMFIRE `_fire_due` / VOLUME): a SETSITE
-    # dated D fires in the cycle [cs,ce) that CONTAINS D — so a mid-cycle date (2005 in a 10-yr NE cycle
-    # 2000→2010) fires that cycle instead of NEVER (the old `D==cs` only matched boundary dates, so mid-cycle
-    # SETSITE silently no-op'd on NE/CS/LS). Boundary dates (SN 5-yr, D==cs) are unchanged ⇒ SN bit-exact. The
-    # `cs ≤ D < ce` window fires exactly ONCE (next cycle cs'=ce ⇒ D<cs' fails), matching a one-shot site change.
-    ce = cycle_year_at(s.control, Int(s.control.cycle) + 1); ce <= yr && (ce = yr + 1)
+    p = s.plot; w = setsite_window(s)
     applied = false
     for a in s.control.schedule
-        a.icflag == Int32(120) || continue
-        ay = Int(a.year)
-        ((0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce)) || continue
+        setsite_due(a, w) || continue
         prm = a.params
         bamax = prm[2]; isp = round(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
@@ -4308,6 +4320,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
     # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
     (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
     s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    ev_hab_process!(s)                                     # initre.f:384-388 / ca|oc sitset.f ICL5 (Event Monitor HABTYPE)
     return
 end
 
