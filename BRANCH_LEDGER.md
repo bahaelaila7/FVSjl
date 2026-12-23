@@ -359,6 +359,8 @@ Done on master `b9365a10`:
 | `integ-1223` | 11e1b9ac | the two above | merged to master — delete |
 | `svs-engine`, `estab-followups` | aa05cd38, 68496730 | SVS engine/fire path + cycle-1 thin + YARDLOSS + CR fire; TALLY/ESFLTR/DO-220/RD regen/FINDAG | merged @tip via integ-1223b — **KEEP** (agents continue on them; later commits go in the next integration) |
 | `integ-1223b` | (this merge) | the two above | merged to master — delete |
+| `p4-code`, `svs-engine`, `estab-followups`, `orgvols` | 0e0abb67, c3e405ca, 246fd847, 2e152993 | Phase-4 code: small-tree calibration/CalibStats + OP RW LESTB; estb MATCH, IPVEC/LBIRTH carry, FVS08 order, non-tripling fire MortPA (FMKILL WK2); ORGOFF port; OP HTDBH = pn_htdbh_height; CUTS double FFE booking removed; OC/OP cycle-1 CUTS DG (DO 220); ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL | merged via integ-1223c — `orgvols` delete; `p4-code`/`svs-engine`/`estab-followups` **KEEP** (work continues on them) |
+| `integ-1223c` | (this merge) | the four above | merged to master — delete |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 
