@@ -930,6 +930,11 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     v isa Kootenai && return full ? kt_do220_dg(s, Int(i), t.dbh[i]) : nothing
     # TT: the same tt/dgdriv.f WK1(I)=DG(I) — tt/morts.f:543-552 (PP, CASE 10) reads it as G=WK1/(BARK·OLDFNT).
     v isa Teton && return full ? tt_do220_dg(s, Int(i), t.dbh[i]) : nothing
+    # OC/OP: oc/op dgdriv.f DO 220 (the shared form: cap at D, DGBND = ie/wc dgbnd.f SIZCAP only; SCALE = 1/(YR/FINT),
+    # YR = 5), BARK = ca/pn bratio.f. Read by cycle 1's CUTS (FVS_CutList DG, dbscuts.f:207 DGI=DG(I)). MEASURED FVSoc_up
+    # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
+    (v isa OregonCoast || v isa Olympic) &&
+        return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
     return nothing
 end
 
