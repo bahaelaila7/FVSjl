@@ -3361,6 +3361,48 @@ function _fire_sync!(fs)
     return
 end
 
+"""
+    fmvinit_snag_htx(variant, coef, sp) -> NTuple{4,Float32} or nothing
+
+FMVINIT's HTX(KSP,1:4) snag height-loss multipliers for species `sp` — set in every build (fminit.f calls FMVINIT whether
+or not FMIN is used), read by FMSNGHT for the FFE snags and the SVS snags alike. `nothing` = no entry: SN/CS keep HTX 0
+(no loss); SO leaves −1 for FMCBA / SVSTART's SNGCOE to fill per forest (_so_snag_params!, svs.jl).
+- LS / ON (fire/ls/fmvinit.f:823-875): per snag class (class1 3.0, class2 1.0, class3/4 0, class5 0.65, class6 0.45,
+  hemlock sp12 0) — the coef :snag_htx column. NE (ne/fmvinit.f:1221): 1.0 for all species (NE was once mis-assumed
+  HTX=0 ⇒ snags never shrank ⇒ StandDead carbon ran high — S94/#102).
+- EM (em/fmvinit.f): 0.9/1.0/1.1 per species (HTR1 0.0228, HTR2 0.01, HTXSFT 2) — EM snags lose height every year
+  (LP input cohort 196378260020004: live 51.5→40.4 ft by 2022, jl held 53.6).
+- ie/kt/ci/tt/ut/ak/… fmvinit.f: the west_ffe.jl tables.
+- NC / OC (nc/fmvinit.f:278-283, oc/fmvinit.f:481-490): HTX(I,1)=HTX(I,3)=1, HTX(I,2)=HTX(I,4)=0 (HTR1 0.03406, HTR2 0.01,
+  HTXSFT 10): loss at HTR1 down to 50 % of HTD, then none (FMSNGHT CASE DEFAULT). MEASURED FVSnc_g16 23660512010900
+  simfire FVS_SnagDet 2011 (fire snags 44.11→37.09 ft live) and FVSoc_tiered 30193600010497 2018 (48.9→41.1 ft).
+- WS / CA (ws/fmvinit.f:221-225, ca/fmvinit.f:483-488): the same 1/0/1/0, except WS singleleaf pinyon etc. sp 12 (0.0978),
+  21 (0.0462) and 41 (1.0) (ws/fmvinit.f:371-373/484-486/598-600). MEASURED FVSws_g16 1123894228290487 2031.
+- bm/ec/pn/op/wc fmvinit.f: 1.0 for every species ⇒ FMSNGHT takes the FMR6HTLS random loss.
+"""
+function fmvinit_snag_htx(v, coef, sp::Integer)::Union{Nothing,NTuple{4,Float32}}
+    if _ls_ffe(v)      # ON links fire/ls/fmvinit.f
+        htxcol = coef_col(coef, :snag_htx)
+        sp <= length(htxcol) || return nothing
+        h = htxcol[sp]; return (h, h, h, h)
+    elseif v isa Northeast
+        return (1f0, 1f0, 1f0, 1f0)
+    elseif v isa EasternMontana
+        h = EM_FM_HTX[sp]; return (h, h, h, h)
+    elseif (tab = _ffe_west_htx(v)) !== nothing
+        return sp <= length(tab) ? tab[sp] : nothing
+    elseif v isa Klamath || v isa OregonCoast
+        return (1f0, 0f0, 1f0, 0f0)
+    elseif v isa WestSierra || v isa CentralCalifornia
+        ws = v isa WestSierra
+        h = ws && sp == 12 ? 0.0978f0 : ws && sp == 21 ? 0.0462f0 : ws && sp == 41 ? 1f0 : -1f0
+        return h >= 0f0 ? (h, h, h, h) : (1f0, 0f0, 1f0, 0f0)
+    elseif r6_ffe_code(v) !== :none && !(v isa SouthCentralOregon)
+        return (1f0, 1f0, 1f0, 1f0)
+    end
+    return nothing
+end
+
 function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     if s.fire === nothing
         s.fire = FireState()
@@ -3380,54 +3422,14 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # a later SNAGBRK keyword overrides specific species. (NE was previously mis-assumed HTX=0 ⇒ snags never
     # shrank ⇒ StandDead carbon ran high — S94/#102.)
     if isempty(fs.params.snag_htx)
-        if _ls_ffe(s.variant)      # ON links fire/ls/fmvinit.f
-            htxcol = coef_col(s.coef, :snag_htx)
-            @inbounds for sp in 1:min(nspecies(s.variant), length(htxcol))
-                h = htxcol[sp]; fs.params.snag_htx[Int32(sp)] = (h, h, h, h)
-            end
-        elseif s.variant isa Northeast
-            @inbounds for sp in 1:nspecies(s.variant)
-                fs.params.snag_htx[Int32(sp)] = (1f0, 1f0, 1f0, 1f0)
-            end
-        elseif s.variant isa EasternMontana
-            # em/fmvinit.f: HTX(I,1:4) = 0.9/1.0/1.1 per species (HTR1 0.0228, HTR2 0.01, HTXSFT 2) — EM snags
-            # lose height every year (LP input cohort 196378260020004: live 51.5→40.4 ft by 2022, jl held 53.6).
-            @inbounds for sp in 1:nspecies(s.variant)
-                h = EM_FM_HTX[sp]; fs.params.snag_htx[Int32(sp)] = (h, h, h, h)
-            end
-            fs.params.pb_size = 10f0   # em/fmvinit.f:490 PBSIZE=10 (SN default 12) — post-burn small-snag breakpoint
-        elseif (tab = _ffe_west_htx(s.variant)) !== nothing
-            # ie/kt/ci/tt/ut fmvinit.f HTX(I,1:4) (west_ffe.jl tables): these snags lose height every year too.
-            @inbounds for sp in 1:min(nspecies(s.variant), length(tab))
-                fs.params.snag_htx[Int32(sp)] = tab[sp]
-            end
-        elseif s.variant isa Klamath || s.variant isa OregonCoast
-            # oc/fmvinit.f:481-490 (same block): HTX(I,1)=HTX(I,3)=1.0, HTX(I,2)=HTX(I,4)=0.0 for every species (OC HTR1 0.03406,
-            # HTR2 0.01, HTXSFT 10; MEASURED FVSoc_tiered 30193600010497 2018 FMDOUT: the 2013 fire snags 48.9 -> 41.1 ft live).
-            # nc/fmvinit.f:278-283: HTX(I,1)=HTX(I,3)=1.0, HTX(I,2)=HTX(I,4)=0.0 for every species (HTR1 0.03406,
-            # HTR2 0.01, HTXSFT 10): snags lose height at HTR1 until 50% of HTD, then stop (FMSNGHT CASE DEFAULT).
-            # MEASURED FVSnc_g16 23660512010900 simfire FVS_SnagDet 2011: the 2006 fire snags 44.11→37.09 ft live; jl held them.
-            @inbounds for sp in 1:nspecies(s.variant)
-                fs.params.snag_htx[Int32(sp)] = (1f0, 0f0, 1f0, 0f0)
-            end
-        elseif s.variant isa WestSierra || s.variant isa CentralCalifornia
-            # ws/fmvinit.f:221-225, ca/fmvinit.f:483-488: HTX(I,1)=HTX(I,3)=1, HTX(I,2)=HTX(I,4)=0 for every species (HTR1
-            # 0.03406, HTR2 0.01, HTXSFT 10 — FMSNGHT CASE DEFAULT); WS overrides HTX(I,1:4) for singleleaf pinyon 12 (0.0978),
-            # 21 (0.0462) and 41 (1.0) (ws/fmvinit.f:371-373/484-486/598-600). jl seeded none ⇒ WS/CA snags never lost height
-            # (MEASURED FVSws_g16 1123894228290487 2031: SnagSum counts equal, Standing_Snag_ge3 41.28 live / 43.56 jl).
-            ws = s.variant isa WestSierra
-            @inbounds for sp in 1:nspecies(s.variant)
-                h = ws && sp == 12 ? 0.0978f0 : ws && sp == 21 ? 0.0462f0 : ws && sp == 41 ? 1f0 : -1f0
-                fs.params.snag_htx[Int32(sp)] = h >= 0f0 ? (h, h, h, h) : (1f0, 0f0, 1f0, 0f0)
-            end
-        elseif r6_ffe_code(s.variant) !== :none && !(s.variant isa SouthCentralOregon)
-            # bm/ec/pn/op/wc fmvinit.f: HTX(I,1:4) = 1.0 for every species ⇒ FMSNGHT takes the FMR6HTLS random
-            # loss (snag.jl). SO sets its snag parameters per forest in FMCBA (so/fmcba.f:925-990) — not here.
-            @inbounds for sp in 1:nspecies(s.variant)
-                fs.params.snag_htx[Int32(sp)] = (1f0, 1f0, 1f0, 1f0)
-            end
-            # fmvinit.f PBSOFT = PBSMAL = 0 ⇒ FMSFALL computes no post-burn fall rates (RSOFT = RSMAL = 0,
-            # fmsfall.f:25-38 `IF (PBSOFT .GT. 0.0)`); the 1.0/0.9 defaults are the SN/interior/California values.
+        @inbounds for sp in 1:nspecies(s.variant)
+            h = fmvinit_snag_htx(s.variant, s.coef, sp)
+            h === nothing || (fs.params.snag_htx[Int32(sp)] = h)
+        end
+        s.variant isa EasternMontana && (fs.params.pb_size = 10f0)   # em/fmvinit.f:490 PBSIZE=10 (SN default 12)
+        # bm/ec/pn/op/wc fmvinit.f PBSOFT = PBSMAL = 0 ⇒ FMSFALL computes no post-burn fall rates (RSOFT = RSMAL = 0,
+        # fmsfall.f:25-38 `IF (PBSOFT .GT. 0.0)`); the 1.0/0.9 defaults are the SN/interior/California values.
+        if r6_ffe_code(s.variant) !== :none && !(s.variant isa SouthCentralOregon) && _ffe_west_htx(s.variant) === nothing
             fs.params.pb_soft = 0f0; fs.params.pb_smal = 0f0
         end
         if s.variant isa SoutheastAlaska

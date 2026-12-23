@@ -589,14 +589,11 @@ end
 function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     fs = s.fire
     (fs !== nothing && !isempty(fs.params.snag_htx)) && return get(fs.params.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))
-    tab = _ffe_west_htx(s.variant)
-    tab !== nothing && return tab[sp]
-    s.variant isa EasternMontana && (h = EM_FM_HTX[sp]; return (h, h, h, h))
-    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)
-    s.variant isa Northeast && return (1f0, 1f0, 1f0, 1f0)
     # SO: FMVINIT leaves HTX = −1 and SVSTART's SNGCOE (so/fmcba.f:936-976) sets 1/0/1/0 (California) or 1 (Oregon)
-    _svs_so_ca(s) && return (1f0, 0f0, 1f0, 0f0)
-    r6_ffe_code(s.variant) !== :none && return (1f0, 1f0, 1f0, 1f0)    # bm/ec/pn/op/wc/so fmvinit.f HTX(I,1:4) = 1.0
+    s.variant isa SouthCentralOregon && return _svs_so_ca(s) ? (1f0, 0f0, 1f0, 0f0) : (1f0, 1f0, 1f0, 1f0)
+    h = fmvinit_snag_htx(s.variant, s.coef, sp)
+    h !== nothing && return h
+    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)   # sn/cs fmvinit.f HTX 0
     error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
 end
 
@@ -2260,8 +2257,10 @@ const _SVCWD_BP = (0.000f0, 3.000f0, 6.000f0, 12.000f0, 999.000f0)      # svcwd.
 _svs_fmprob(s::StandState, i::Integer) = (s.svs::SVSState).fmprob[i]
 _svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copyto!(sv.fmprob, 1, src, 1, n); nothing)
 
-# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF)).
+# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF); the
+# CS/LS/NE/SN builds take MAX(X,MCF), fire/base/fmsvol.f:146-148 — the FFE eastern snag FMSVOL).
 function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
+    _snag_east_vol(s.variant) && return ffe_east_snag_vol_at(s, sp, d, h, xht)
     v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
     v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
     return v
