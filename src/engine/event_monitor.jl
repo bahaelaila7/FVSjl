@@ -649,6 +649,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["STATE"] = Float32(p.state); d["COUNTY"] = Float32(p.county)
     d["CENDYEAR"] = Float32(cycle_year_at(c, Int(c.cycle) + 1) - 1)
     d["EVPHASE"] = 1f0
+    d["HABTYPE"] = ev_icl5(s)                                                   # TSTV1(26) = ICL5 (evtstv.f:310)
     # TSTV1(35) = STNDSI if ISISP > 0 — STNDSI = SITEAR(ISISP) (initre.f:470 after SITSET; grincr.f:196 SETSITE)
     d["SITE"] = (1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
     d["CUT"] = 0f0
@@ -1908,6 +1909,11 @@ function evmon!(s::StandState)
     (isempty(conds) && isempty(s.control.compute_defs)) && return      # LEVUSE (no IF, no COMPUTE)
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
+    # grincr.f:92-105: this cycle's SETSITE habitat reaches ICL5 at the top of GRINCR, before EVMON (grincr.f:270).
+    if !isempty(s.control.schedule)
+        w = setsite_window(s)
+        for a in s.control.schedule; setsite_due(a, w) && ev_hab_setsite!(s, a.aux); end
+    end
     s.control.ev_phase = Int32(1)
     _ev_load_g1!(s, fvscyc, yr)                         # EVTSTV(0) phase 1: TSTV1 + TSTV3
     if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1, not in phase 2)
