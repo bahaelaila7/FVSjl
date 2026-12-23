@@ -1050,7 +1050,8 @@ function _ev_ffe(nm::Symbol, s::StandState, x::Vector{Float32})::Float32
         M = na >= 8 ? unsafe_trunc(Int, x[8]) : 0
         (M == 1 && s.control.ev_phase < 2) && return NaN32
         und && return NaN32
-        error("event-monitor SNAGS (FMEVSNG snag-list hard/soft TPA/BA/FMSVOL volume) not yet ported")
+        return _ev_snags(s, ex.fm.snags, L, J, K, na >= 4 ? x[4] : 0f0, na >= 5 ? x[5] : 1f30,
+                         na >= 6 ? x[6] : 0f0, na >= 7 ? x[7] : 1f30)
     elseif nm === :SALVVOL
         na < 3 && throw(EvAbort(2))
         J = _ev_ispc(x[1]); _ev_bad_species(s, J) && throw(EvAbort(2))
@@ -1072,7 +1073,15 @@ function _ev_ffe(nm::Symbol, s::StandState, x::Vector{Float32})::Float32
         L = _ev_nint(x[1]); J = _ev_nint(x[2]); K = _ev_nint(x[3]); M = _ev_nint(x[4])
         (L < 1 || L > 2 || J < 0 || J > 2 || K < 1 || K > 7 || M < 1 || M > 7 || K > M) && throw(EvAbort(2))
         und && return NaN32
-        error("event-monitor DWDVAL (FMDWD CWDVOL/CWDCOV) not yet ported")
+        # FMDWD (fmevmon.f:932-971) on FMDOUT's CWDVOL/CWDCOV(3, size, soft|hard, 5): classes 1-7 = sizes (1:3), 4 … 9
+        ilo = K > 1 ? K + 2 : K; ihi = M + 2
+        cw = ex.fm.cwd; r = 0f0
+        for i in ilo:ihi
+            sf = L == 1 ? ffe_cwdvol(cw, i, 1) : ffe_cwdcov(cw, i, 1)
+            hd = L == 1 ? ffe_cwdvol(cw, i, 2) : ffe_cwdcov(cw, i, 2)
+            r = J == 0 ? (r + sf) + hd : J == 1 ? r + hd : r + sf
+        end
+        return r
     end
 end
 
@@ -1136,8 +1145,45 @@ function ev_fm_snap!(s::StandState, crb, released::Float32, hrv)
         cv[12] = hrv.products; cv[13] = hrv.landfill; cv[14] = hrv.energy
         cv[15] = hrv.emissions; cv[16] = hrv.stored; cv[17] = hrv.removed
     end
-    ex.fm = (; row = ex.fm === nothing ? nothing : ex.fm.row, cwd = copy(fs.cwd), flive = fs.flive, carb = cv)
+    ex.fm = (; row = ex.fm === nothing ? nothing : ex.fm.row, cwd = copy(fs.cwd), flive = fs.flive, carb = cv,
+             snags = :SNAGS in ex.uses ? _ev_snag_snap(s) : nothing)
     return
+end
+
+# FMEVSNG's view of the snag list at FMMAIN's EVTSTV (after FMSOUT, before the annual FMSNAG loop): per record
+# (species, DBHS, HARD, DENIH, HTIH, FMSVOL(HTIH), DENIS, HTIS, FMSVOL(HTIS)) — the FMSVOL of fmsout.f (LMERCH .FALSE.).
+function _ev_snag_snap(s::StandState)
+    sn = s.fire.snags; iyr = Int(current_cycle_year(s))
+    out = Vector{NTuple{9,Float32}}()
+    for i in eachindex(sn.sp)
+        sp = Int(sn.sp[i]); d = sn.dbh[i]
+        vol_at(h) = _ffe_west_vol(s.variant) ? ffe_west_snag_vol_at(s, sp, d, sn.height[i], h; always = true) :
+                    _snag_east_vol(s.variant) ? ffe_east_snag_vol_at(s, sp, d, sn.height[i], h) :
+                    _snag_merch_cuft_on(s, sp, d, h)
+        dh = sn.den_hard[i]; ds = sn.den_soft[i]; hh = sn.htcur[i]; hs = sn.htcur_soft[i]
+        push!(out, (Float32(sp), d, _snag_hard_flag(s, i, iyr) ? 1f0 : 0f0, dh, hh, dh > 0f0 ? vol_at(hh) : 0f0,
+                    ds, hs, ds > 0f0 ? vol_at(hs) : 0f0))
+    end
+    return out
+end
+
+# FMEVSNG (fmevmon.f:172-262): TPA (L=1), BA (2) or volume (3) of the snags of species J in [XLDBH,XHDBH) whose pool
+# height is in [XLHT,XHHT); the initially-hard pool counts hard while HARD, the initially-soft pool always soft;
+# K = 1 hard, 2 soft, else both.
+function _ev_snags(s::StandState, recs, L::Int, J::Int, K::Int, xld::Float32, xhd::Float32, xlh::Float32, xhh::Float32)
+    xh = 0f0; xs = 0f0
+    for r in recs
+        (sp, d, hard, dh, hh, vh, ds, hs, vs) = r
+        (_ev_in_species(s, J, Int(sp)) && d >= xld && d < xhd) || continue
+        if dh > 0f0 && hh >= xlh && hh < xhh
+            x = L == 1 ? dh : L == 2 ? dh * d * d * 0.005454154f0 : dh * vh
+            hard != 0f0 ? (xh = xh + x) : (xs = xs + x)
+        end
+        if ds > 0f0 && hs >= xlh && hs < xhh
+            xs = xs + (L == 1 ? ds : L == 2 ? ds * d * d * 0.005454154f0 : ds * vs)
+        end
+    end
+    return K == 1 ? xh : K == 2 ? xs : xh + xs
 end
 
 """
