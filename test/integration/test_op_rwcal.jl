@@ -11,6 +11,7 @@
 #            RW HCOR reaches growth (CON=exp(HCOR), attenuated). Rows in IREF (first-appearance) order: RW before DF.
 #   cal3     cal2 with CALBSTAT 0 3 7 (initre.f opt 83): NCALHT=7 leaves DF (6 records) uncalibrated, but NUMCAL 6 ≥
 #            FNMIN 3 still writes its row with ScaleFactor 1.
+#   cal4     cal2 with CALBSTAT 0 7 7: FNMIN 7 > NUMCAL 6 and CORTEM 1 ⇒ no DF row (vbase/initre.f opt 83, dbscalib.f).
 #   rwest    ESTAB 2008 PLANT RW 300 (4 ft) + PLANT 2013 RW 200 (2 ft), FINT 5: a planted RW past 4.5 ft takes the
 #            op/regent.f LESTB redwood DBH = max(HTDBH⁻¹(HK), DIAM) + 0.001·HK (jl had DBH = DIAM 0.2).
 #   rwest10  rwest on 10-yr cycles: FINT>5 ⇒ the LESTB height is the RW site curve ·SCALE·CON·WK4.
@@ -20,7 +21,7 @@
 using Test, FVSjl, SQLite, SHA
 
 const _OPR_DIR = joinpath(@__DIR__, "..", "fixtures", "op_rwcal")
-const _OPR_CASES = ["cal" => "cal.db", "calg" => "calg.db", "cal2" => "cal2.db", "cal3" => "cal2.db", "rwest" => "rw.db", "rwest10" => "rw.db"]
+const _OPR_CASES = ["cal" => "cal.db", "calg" => "calg.db", "cal2" => "cal2.db", "cal3" => "cal2.db", "cal4" => "cal2.db", "rwest" => "rw.db", "rwest10" => "rw.db"]
 const _OPR_TABLES = ["FVS_TreeList" => "Year,TreeId,TreeIndex", "FVS_StrClass" => "Year", "FVS_CalibStats" => "rowid",
                      "FVS_Error" => "rowid"]
 _opr_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
@@ -62,6 +63,6 @@ end
         SQLite.close(db_out)
     end
     # non-vacuity: the calibration cases differ in their CalibStats; FVS_Error carries 0 (cal2), 1 (cal), 2 (calg) FVS27
-    @test length(unique(_OPR_GOLD[(c, "FVS_CalibStats")] for c in ("cal", "calg", "cal2", "cal3"))) == 4
+    @test length(unique(_OPR_GOLD[(c, "FVS_CalibStats")] for c in ("cal", "calg", "cal2", "cal3", "cal4"))) == 5
     @test length(unique(_OPR_GOLD[(c, "FVS_Error")] for c in ("cal", "calg", "cal2"))) == 3
 end

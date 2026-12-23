@@ -4156,8 +4156,10 @@ TREEDATA). Returns the terminating reason (:process, :stop, :eof).
 # (initre.f:280-285), and the default HABTYP call with a blank code for a stand whose KODTYP was never set
 # (initre.f:384-387 — no DB PV_CODE, no STDINFO habitat).
 function _process_errgro!(s::StandState, notrees::Bool)
-    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+    # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
+    # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
     (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
+    s.control.habtyp_done || habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
     return
 end
 

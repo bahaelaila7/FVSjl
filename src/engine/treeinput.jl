@@ -100,6 +100,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     dead = Tuple{Any,Int32,Int32,Int32,Bool}[]  # (record, species idx, subplot, input seq) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
+    tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
 
     for rec in records
         # Subplot index (IPVEC/ITRE) is assigned to EVERY record before the dead /
@@ -112,7 +113,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         end
 
         # IMC1 == 8 marks a non-stockable plot record — not a tree (intree.f:358-362 NSTKNT=NSTKNT+1)
-        rec.mort_code == 8 && (s.control.nstknt += Int32(1); continue)
+        rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.birth_age > 0f0); continue)
 
         idx, fmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)
         p.sp_format[idx] = fmt
@@ -127,7 +128,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         dub01 && (dq = 0.1f0)
         c = s.control
         lincl = sp_field_matches(c, c.scrn_sp, idx)
-        (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) && continue
+        (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) && (tail = Int8(rec.birth_age > 0f0); continue)
 
         # Dead trees (history/ITH 6-9) are partitioned out of the live stand (intree.f:516):
         # collected here, stored after the live records so live stats use 1:n but the dead
@@ -135,6 +136,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         seqc += Int32(1)
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01))
+            tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
             continue
         end
 
@@ -143,6 +145,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         _store_tree!(t, i, rec, idx, Int32(pj); metric=metric)
         dub01 && (t.dbh[i] = 0.1f0)
         t.slot_lbirth[i] = t.lbirth[i]          # intree.f:190-194 sets LBIRTH of live slot IREC1
+        tail = Int8(-1)
         # intree.f:621-623 (label 100): a live record's IMC = IMC1 clamped to 1..3 (blank/0 ⇒ 1).
         imc = t.mort_code[i]; t.mort_code[i] = imc > 3 ? Int32(3) : imc <= 0 ? Int32(1) : imc
         t.n = i
@@ -172,9 +175,36 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # internal index (1..NPTS); plot_ids[plot_id] is the original .tre point number.
     @inbounds for k in 1:min(length(plot_ids), length(p.point_ids))
         p.point_ids[k] = plot_ids[k]
+        k <= length(s.control.ipvec) && (s.control.ipvec[k] = plot_ids[k])
     end
+    s.control.intree_npts = max(s.control.intree_npts, Int32(length(plot_ids)))
+    isempty(records) || (s.control.intree_tail = tail)
     p.point_nonstk = pt_nonstk
     return t.n - n0
+end
+
+"""
+    carry_intree_commons!(s, prev)
+
+The intree COMMON FVS carries from the previous stand of the same run into `s` (called once the new stand is read,
+before it is projected): IPVEC beyond the points `s` read (Control.ipvec, the reported ActPt) and LBIRTH of every slot
+above ITRN (TreeList.slot_lbirth, the reported TreeAge of the records that later occupy those slots — ESTAB and TRIPLE
+never set it). Slot ITRN+1 instead takes Control.intree_tail when a record was read after the last live one.
+MEASURED FVSkt_up, 10 FIA stands in one keyfile: the bare stand 22404917010497 after 196396140020004 reports ActPt 2
+(the previous stand's IPVEC(1)) and its ES records the ages of the slots the previous stand left LBIRTH on; FVSjl wrote
+0/0 (single-stand runs: 0/0 on both). Not modelled: FVS's input-dead records sit at IREC2..MAXTRE with their own LBIRTH,
+which matters only to a following stand reaching those slots.
+"""
+function carry_intree_commons!(s::StandState, prev::StandState)
+    c = s.control; pc = prev.control
+    @inbounds for k in (Int(c.intree_npts) + 1):min(length(c.ipvec), length(pc.ipvec))
+        c.ipvec[k] = pc.ipvec[k]
+    end
+    t = s.trees; pt = prev.trees; lo = t.n + 1
+    @inbounds for k in lo:min(length(t.slot_lbirth), length(pt.slot_lbirth))
+        t.slot_lbirth[k] = (k == lo && c.intree_tail >= 0) ? c.intree_tail == 1 : pt.slot_lbirth[k]
+    end
+    return s
 end
 
 # Fill all per-tree fields of record `rec` (resolved species `idx`, subplot `pj`)

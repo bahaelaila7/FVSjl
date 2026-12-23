@@ -1539,6 +1539,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # FVS_TreeList MortPA (dbstrls.f DP=WK2/GROSPC) and OMORT (Σ WK2·CFV) read MORTS's WK2 itself, not the
         # PROB−(PROB−WK2) difference, which rounds to the survivor's ULP (±10-20 ULP of WK2 on small kills).
         wk2_0 = _morts_wk2(s, old_tpa, nlive)
+        # A fire cycle that did not TRIPLE (OC/OP never triple): mortality_and_fire! already set mort_pa to FMKILL(1)'s
+        # WK2 = MAX(MORTS, FIRKIL) (fmkill.f:86). Past the fire the PROB−survivor recovery above rounds FIRKIL (OC oct01
+        # FFE stand 2008 MortPA 1.4498478 live vs 1.4498476), so keep that WK2 where nothing after FMKILL re-killed it.
+        if fire_cyc && s.fire !== nothing && length(s.fire.firkil) >= nlive
+            @inbounds for i in 1:nlive
+                t.tpa[i] == max(0f0, old_tpa[i] - t.mort_pa[i]) && (wk2_0[i] = t.mort_pa[i])
+            end
+        end
         if rd_wk2 !== nothing                  # RDEND's WK2 where nothing after it re-killed the record
             @inbounds for i in 1:min(nlive, length(rd_wk2))
                 t.tpa[i] == max(0f0, old_tpa[i] - rd_wk2[i]) && (wk2_0[i] = rd_wk2[i])
@@ -2007,6 +2015,7 @@ function run_keyfile(keypath::AbstractString;
             pc = prev_stand[].control
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
+            carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
         end
         prev_stand[] = s
         notre!(s)

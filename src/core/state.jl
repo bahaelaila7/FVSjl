@@ -526,6 +526,14 @@ mutable struct Control
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
     cal_fnmin::Float32
     cal_ncalht::Int
+    # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
+    # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
+    # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
+    # `intree_tail` = the LBIRTH intree.f leaves in slot IREC1+1 (= ITRN+1): a nonstockable/LDELTR record read after the
+    # last live one re-reads into it (GO TO 30) and keeps its own LBIRTH, a dead one zeroes it (:609); −1 ⇒ untouched.
+    ipvec::Vector{Int32}
+    intree_npts::Int32
+    intree_tail::Int8
 end
 
 function Control()
@@ -630,6 +638,7 @@ function Control()
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
+        zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
     )
 end
 

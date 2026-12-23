@@ -91,11 +91,11 @@ end
 end
 
 # ORGANON options not ported yet must stop with an explicit error rather than run the default model silently
-# (ORGOFF: FVS-native growth for the ORGANON species; ORGINFO VERSION 3: OP SMC). Live FVSoc_up/FVSop_up output differs
-# from the default run for both (organon/notported/*.key).
+# (ORGINFO VERSION 3: OP SMC). Live FVSop_up output differs from the default run (organon/notported/op_smc.key).
+# ORGOFF was ported in 8cd25e10 and is checked against live FVSoc_up/FVSop_up in test_orgoff.jl.
 @testset "ORGANON not-yet-ported options raise" begin
     dir = joinpath(_KG_DIR, "organon", "notported")
-    for (stem, msg) in (("oc_orgoff", "ORGOFF"), ("op_smc", "SMC"))
+    for (stem, msg) in (("op_smc", "SMC"),)
         v = FVSjl.variant_from_code(uppercase(split(stem, '_')[1]))
         mktempdir() do tmp
             write(joinpath(tmp, "t.key"), replace(read(joinpath(dir, stem * ".key"), String), "@OUTDB@" => joinpath(tmp, "out.db")))
