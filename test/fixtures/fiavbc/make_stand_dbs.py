@@ -36,18 +36,15 @@ _DVE = ["UPDATE main.FVS_TREEINIT_COND SET SPECIES = '746' WHERE (PLOT_ID, TREE_
         "UPDATE main.FVS_TREEINIT_COND SET SPECIES = '747' WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 12), (1, 8), (3, 8))",
         # broken tops (CFTOPK/BFTOPK on the VOLUME/BFVOLUME standards) on a yew, an aspen, a birch and a redcedar
         "UPDATE main.FVS_TREEINIT_COND SET HTTOPK = round(HT*0.7) WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 9), (2, 4), (3, 3), (3, 1))",
-        # cubic / board defect (ie/vols.f + organon/vols.f LFIANVB defect blocks)
-        "UPDATE main.FVS_TREEINIT_COND SET DEFECT_CUBIC = 15, DEFECT_BOARD = 25 WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 2), (1, 13), (3, 5))"]
+]
 MODS = {'ie_bft2': _DVE, 'ie_bfvol2': _DVE,
         # tt_wdl2: mature junipers recoded to singleleaf pinyon 133 and maples 321/322 (WOODLAND_BIO's SPN remaps
         # 133-143 -> 106 and 321/322 -> 310, fia_rm.f).
         'tt_wdl2': ["UPDATE main.FVS_TREEINIT_COND SET SPECIES = '133' WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 9), (3, 6), (1, 2), (4, 12), (4, 8), (3, 3), (2, 1), (1, 1))",
                     "UPDATE main.FVS_TREEINIT_COND SET SPECIES = '321' WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 8), (4, 13), (3, 1), (4, 10))",
                     "UPDATE main.FVS_TREEINIT_COND SET SPECIES = '322' WHERE (PLOT_ID, TREE_ID) IN (VALUES (3, 5), (1, 5), (4, 4), (4, 6))"],
-        # op_dfct: cubic / board defect on the ORGANON records (organon/vols.f LFIANVB defect block: no MCFV cubic defect,
-        # the board defect on SCFV unconditionally)
-        'op_dfct': ["UPDATE main.FVS_TREEINIT_COND SET DEFECT_CUBIC = 15, DEFECT_BOARD = 25 WHERE TREE_ID IN (191, 193, 129)",
-                    "UPDATE main.FVS_TREEINIT_COND SET DEFECT_CUBIC = 40, DEFECT_BOARD = 10 WHERE TREE_ID IN (192, 194)"],
+        # op_dfct (no MODS): its key's BFDEFECT curve drives organon/vols.f's LFIANVB board defect (BFV and SCFV); the
+        # FVS_TREEINIT_COND DEFECT_* columns leave DEFECT(I) = 0 in FVS (MEASURED: identical outputs with and without them).
         'ie_jk': ["UPDATE main.FVS_TREEINIT_COND SET HT = 0.8 WHERE (PLOT_ID, TREE_ID) IN (VALUES (1, 7), (3, 2), (3, 4))"],
         'ut_wdl6': ["UPDATE main.FVS_STANDINIT_COND SET STATE = 6"] + _TOPKILL,
         'ut_wdl41': ["UPDATE main.FVS_STANDINIT_COND SET STATE = 41"] + _TOPKILL}
