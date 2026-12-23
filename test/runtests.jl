@@ -326,6 +326,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwcov_ext.jl")      # CS/LS/NE/ON extension-stub parity vs the stock-flag live oracles (kwcov_ext fixtures)
     include("integration/test_fia_reader.jl") # FIA "FVS-ready" DATABASE/DSNIN reader: cycle-0 bit-exact vs live
     include("integration/test_ocop_do220.jl")    # OC/OP cycle-1 CUTS DG = CRATET LSTART DO 220 dub (dgdriv.f:1055-1081, dbscuts.f:207) vs FVSoc_up/FVSop_up: .sum + SHA-256 CutList/TreeList/Summary
+    include("integration/test_ocop_clearcut.jl")  # OC/OP ORGANON after a clearcut + PLANT: CRATET slot IORG, bare-ground INDS(4)/INDS(11) SUBMAX, no thin booking when ORGANON skips; .sum + SHA-256 TreeList/StrClass vs FVSoc_up/FVSop_up
     include("unit/test_west_tail3.jl")      # west-tail round 3: live-fixture regressions (FUELDCAY SETDECAY semantics, all-dead crown dub, ...) vs FVS{v}_g16 goldens
     include("unit/test_west_tail4.jl")      # west-tail round 4: live-fixture regressions (BC V2 LSTART crown dub, ...) vs live goldens
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
