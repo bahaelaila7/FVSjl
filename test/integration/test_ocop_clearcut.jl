@@ -17,7 +17,12 @@
 #           survivor expansion zeroed below 1E-5 (grow.f:170-180, mortality.f:317-319) ⇒ HG 0 on the last cycle.
 #   occcmix occcpp as a dense DF/PP plantation + `PLANT 2023 WF` (no WF in OC: SPDECD FVS04, nothing planted) and the same
 #           post-mortality MA HTGRO2.
-# Goldens (test/fixtures/ocop_clearcut/make_goldens.py, FVSop_up/FVSoc_up 2026-12-23): <case>.sum.save + SHA-256 over
+#   opcca0  opccdf with the stand AGE blanked, occca0 occcdf likewise: SITSET makes the ageless stand uneven-aged (INDS(4)=0),
+#           the clearcut DGDRIV flips it even-aged (INDS(4)=1), so the cycle-2 EXECUTE sees STAGE=5, BHAGE=STAGE−5=0 and EDIT_RUN
+#           stops it (SERROR(6), execute2.f:529). Nothing is written: the cycle copies back /ORGANON/ DGRO/HGRO/CR2/MORTEXP as
+#           they stood (all 0 — ORGANON never ran) ⇒ DDS floor, HTG floor, ICR 1, FVS-native mortality. The stock oracles SIGFPE on
+#           that DGRO=0 at {op,oc}/dgdriv.f ALOG(0); goldens from the private FVS{op,oc}_dgdfix (docs/FVS_SOURCE_BUGS.md).
+# Goldens (test/fixtures/ocop_clearcut/make_goldens.py, FVSop_up/FVSoc_up [+ _dgdfix] 2026-12-23): <case>.sum.save + SHA-256 over
 # FVS_TreeList / FVS_StrClass (every column but CaseID, full Float64 bits).
 
 using Test, FVSjl, SQLite, SHA
@@ -25,7 +30,8 @@ using Test, FVSjl, SQLite, SHA
 const _OCC_DIR = joinpath(@__DIR__, "..", "fixtures", "ocop_clearcut")
 const _OCC_CASES = [("opccdf", "op.db", FVSjl.Olympic()), ("opccrw", "op.db", FVSjl.Olympic()),
                     ("occcdf", "oc.db", FVSjl.OregonCoast()), ("occcpp", "oc.db", FVSjl.OregonCoast()),
-                    ("opccmix", "op.db", FVSjl.Olympic()), ("occcmix", "oc.db", FVSjl.OregonCoast())]
+                    ("opccmix", "op.db", FVSjl.Olympic()), ("occcmix", "oc.db", FVSjl.OregonCoast()),
+                    ("opcca0", "op0.db", FVSjl.Olympic()), ("occca0", "oc0.db", FVSjl.OregonCoast())]
 const _OCC_TABLES = ["FVS_TreeList" => "Year,TreeId,TreeIndex", "FVS_StrClass" => "Year"]
 _occ_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _occ_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)

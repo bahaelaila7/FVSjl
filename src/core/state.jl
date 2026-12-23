@@ -908,6 +908,9 @@ mutable struct Calibration
     op_cr2::Vector{Float32}
     op_mortexp::Vector{Float32}
     op_org_ran::Bool                 # true ⇒ ORGANON EXECUTE ran this cycle (SMORMT>0 ⇒ MORTEXP-for-all in mortality!)
+    organon_com::Vector{Vector{Float32}}   # /ORGANON/ DGRO, HGRO, CR2, MORTEXP as the COMMON holds them (slot-indexed, grow-only):
+                                     # written by a completed EXECUTE (execute2.f:411-433; CR2 zeroed 1..2000 at :210), MORTEXP(1..ITRN)
+                                     # zeroed by a no-big-6 DGDRIV; an EDIT_RUN error leaves them all as they were (organon_edit_run_error)
     organon_stor::Vector{Float32}    # /ORGANON/ STOR(1:6) carried across cycles (execute2.f:147-152 load, :442-447 store):
                                      # NO, RD0, A1, A2, A1MAX, PA1MAX — zeroed at {oc,op}/grinit.f:422-427
     organon_thin::Vector{Float32}    # ORGANON thinning state carried across cycles (/ORGANON/ YST(1:5)=[1:5], BART(1:5)=[6:10], BABT=[11],
@@ -1011,6 +1014,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # dg_dsq, dg_ccf (EM), sm_const (BM)
     ones(Float32, 3, 18),                                            # organon_acalib (OC) — default all-1.0
     Int32[], Float32[], Float32[], Float32[], false,                 # OP ORGANON per-tree stash (empty until diameter_growth!)
+    [Float32[], Float32[], Float32[], Float32[]],                    # organon_com (/ORGANON/ DGRO/HGRO/CR2/MORTEXP)
     zeros(Float32, 6),                                               # organon_stor (ORGANON STOR)
     zeros(Float32, 14),                                              # organon_thin (YST/BART/BABT/OLDBA/last cycle)
     Float32[],                                                       # organon_msdi (RVARS 3-5)

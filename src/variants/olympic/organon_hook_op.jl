@@ -169,13 +169,21 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]
     calib3 = Float32[cal[3, g] for g in 1:11]
-    g = buf.runs ? op_execute_nwo(buf, isp_fvs; si_1 = si1r - 4.5f0, si_2 = si2r - 4.5f0,
+    # execute2.f:153-162 EDIT_RUN: an input error stops EXECUTE before it writes anything ⇒ the stale /ORGANON/ outputs.
+    stage, bhage = organon_dgdriv_ages(s)
+    err = buf.runs && organon_edit_run_error(buf, Int32[op_spgroup_nwo(Int(isp)) for isp in isp_fvs], 3;
+              even = s.control.org_inds[4] == 1, stage = stage, bhage = bhage, babt = th[11], bart = view(th, 6:10),
+              yst = view(th, 1:5), thin = s.control.org_inds[7] == 1 || th[11] > 0f0, cyclg = cyclg, site_1 = si1r,
+              site_2 = si2r, msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, acalib = s.calib.organon_acalib)
+    g = (buf.runs && !err) ? op_execute_nwo(buf, isp_fvs; si_1 = si1r - 4.5f0, si_2 = si2r - 4.5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
                         babt = th[11], bart = th[6:10], yt = th[1:5],
                         mort = s.control.org_inds[9] == 1, resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
+    organon_common_store!(c, g, n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 3)
+    err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n

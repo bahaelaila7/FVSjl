@@ -7,8 +7,12 @@ decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated. test
 FVSjl the same way."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+DGD = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/dgdlog'
 CASES = {'opccdf': ('FVSop_up', 'op.db'), 'opccrw': ('FVSop_up', 'op.db'), 'occcdf': ('FVSoc_up', 'oc.db'),
-         'occcpp': ('FVSoc_up', 'oc.db'), 'opccmix': ('FVSop_up', 'op.db'), 'occcmix': ('FVSoc_up', 'oc.db')}
+         'occcpp': ('FVSoc_up', 'oc.db'), 'opccmix': ('FVSop_up', 'op.db'), 'occcmix': ('FVSoc_up', 'oc.db'),
+         # ageless stand: the stock oracles SIGFPE at {oc,op}/dgdriv.f ALOG(0) (docs/FVS_SOURCE_BUGS.md); goldens from the
+         # private FVS{op,oc}_dgdfix (one unit, dgdriv.f, rebuilt with the guard; relink sha256-identical to stock first)
+         'opcca0': (DGD + '/FVSop_dgdfix', 'op0.db'), 'occca0': (DGD + '/FVSoc_dgdfix', 'oc0.db')}
 TABLES = [('FVS_TreeList', 'Year,TreeId,TreeIndex'), ('FVS_StrClass', 'Year')]
 
 def field(v):

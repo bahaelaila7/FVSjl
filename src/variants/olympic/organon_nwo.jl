@@ -54,7 +54,10 @@ end
 @inline function op_organon_dds(is::Integer, dbh::Float32, dgro::Float32)
     bark = op_bratio(is, dbh)
     diagr = dgro*bark
-    dds = flog(diagr*(2.0f0*dbh*bark + diagr))
+    arg = diagr*(2.0f0*dbh*bark + diagr)
+    # op/dgdriv.f ALOG(arg) traps (SIGFPE) for arg ≤ 0 — a DGRO of 0 from an EXECUTE that stopped in EDIT_RUN; the private
+    # FVSop_dgdfix guards it to the routine's own floor (docs/patches/livecrash_organon_dgdriv_alog.patch).
+    dds = arg <= 0f0 ? -9.21f0 : flog(arg)
     dds < -9.21f0 && (dds = -9.21f0)
     return bark, diagr, dds
 end

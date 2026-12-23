@@ -591,3 +591,37 @@ tiered/op + olympic + econ_logs/op* 103/103 (the one crasher in both builds is o
 
 **FVSjl.** jl does not model the warning-only check; jl ocwh = FVSoc_e2fix (FVS_Summary, FVS_EconSummary,
 FVS_EconHarvestValue bit-identical); locked by the `ocwh` case of test/integration/test_econ_logs.jl.
+
+## {oc,op}/dgdriv.f ALOG(0): an EXECUTE stopped by EDIT_RUN hands back DGRO = 0 ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSop_up / FVSoc_up SIGFPE at `op/dgdriv.f:436` / `oc/dgdriv.f:448`
+(`DDS = ALOG( (DIAGR * (2.0 * DBH(I) * BARK + DIAGR)) )` ← GRINCR ← TREGRO) on any stand with no stand age that is clear-cut
+in cycle 1 and replanted with a big-6 species (5-year cycles). Repro: test/fixtures/ocop_clearcut/{opcca0,occca0}
+(op0.db / oc0.db = the clearcut fixtures with FVS_STANDINIT_COND.AGE blanked). Likely the same site as the
+"dgdriv.f:448 ×3" OC crashes noted in the varmrt section above (not re-run: no sweeps).
+
+**Root cause.** SITSET makes an ageless stand uneven-aged (`{oc,op}/sitset.f:314-320` INDS(4)=0). The clear-cut cycle's DGDRIV
+finds ITRN=0 and declares a bare-ground plant (`dgdriv.f:129-132` INDS(4)=1, INDS(11)=1). The next DGDRIV computes
+`STAGE = IAGE+IY(ICYC)−IY(1) = 5`, `BHAGE = STAGE−5 = 0` (`dgdriv.f:190-196`), and EXECUTE's EDIT_RUN flags
+`EVEN .AND. BHAGE .LE. 0` (SERROR(6), `organon/execute2.f:528-530`) ⇒ ERROR ⇒ EXECUTE RETURNs (`execute2.f:158-162`) before it
+zeroes or writes a single output. DGDRIV only reports IERROR under DEBUG (`dgdriv.f:369-416`) and goes on to fold
+/ORGANON/ DGRO into WK2: never written (ORGANON has not run in this stand) ⇒ DGRO = 0 ⇒ `ALOG(0)` traps under the makefile's
+`-ffpe-trap=invalid,zero,…`. (Measured with an instrumented FVSop: ICYC 2 IERROR=1, SERROR(6)=1, STAGE=5, BHAGE=0, INDS(4)=1.)
+The same stop is reachable in a stand where ORGANON already ran (e.g. SERROR(16): a second thin booking after a
+BART(1)=0 one), where the copy-back silently reads the previous EXECUTE's DGRO/HGRO/CR2/MORTEXP by slot.
+
+**Fix** — `docs/patches/livecrash_organon_dgdriv_alog.patch`: guard the argument, `IF(arg .LE. 0.0) DDS=-9.21 ELSE
+DDS=ALOG(arg)` — −9.21 is the routine's own floor on the next line, so every non-trapping run is unchanged. The ignored
+IERROR itself is left as FVS has it (that is the behaviour being ported). Upstream report draft:
+/workspace/.postswap/resume/upstream_organon_dgdriv_alog.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/dgdlog/FVS{op,oc}_dgdfix` (swap1/build.sh: stock objects, relink sha256-identical to
+FVS{op,oc}_up first, only dgdriv.o rebuilt from dgdriv.{op,oc}.fix.f). Zero regression stock vs patched (.sum + .out, date/time
+masked): every tiered/op + olympic + econ_logs/op* + ocop_clearcut/op* keyfile 106/106, tiered/oc + oregoncoast + econ_logs/oc*
++ ocop_clearcut/oc* 109/109 (the ageless repro cases excluded; the crashers in both builds are oporg, the known fvs-17
+voleqns.f:844, and ocwh, the EDIT_RUN B0 trap above, which this build does not carry).
+
+**FVSjl.** `organon_edit_run_error` (oregoncoast/organon_execute.jl) ports EDIT_RUN's reachable checks for the growth-cycle
+EXECUTE; on an error the cycle copies back `organon_com` (/ORGANON/ DGRO/HGRO/CR2/MORTEXP as the COMMON holds them,
+`organon_common_store!`) and STOR is not updated; `{op,oc}_organon_dds` floors arg ≤ 0 like the patch. jl opcca0/occca0 =
+FVS{op,oc}_dgdfix (.sum + every FVS_TreeList/FVS_StrClass column) — test/integration/test_ocop_clearcut.jl.

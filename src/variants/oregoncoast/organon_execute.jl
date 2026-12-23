@@ -70,7 +70,10 @@ LN(DDS): `BARK=BRATIO`, `DIAGR=DGRO·BARK`, `DDS=ln(DIAGR·(2·DBH·BARK+DIAGR))
 @inline function oc_organon_dds(is::Integer, dbh::Float32, dgro::Float32)
     bark = oc_bratio(is, dbh)
     diagr = dgro*bark
-    dds = flog(diagr*(2.0f0*dbh*bark + diagr))
+    arg = diagr*(2.0f0*dbh*bark + diagr)
+    # oc/dgdriv.f ALOG(arg) traps (SIGFPE) for arg ≤ 0 — a DGRO of 0 from an EXECUTE that stopped in EDIT_RUN; the private
+    # FVSoc_dgdfix guards it to the routine's own floor (docs/patches/livecrash_organon_dgdriv_alog.patch).
+    dds = arg <= 0f0 ? -9.21f0 : flog(arg)
     dds < -9.21f0 && (dds = -9.21f0)
     return bark, diagr, dds
 end
@@ -105,6 +108,108 @@ struct OrganonGrowth
     sba1    ::Float32
     a1      ::Float32
     a2      ::Float32
+end
+
+"""
+    organon_dgdriv_ages(s) -> (stage, bhage)
+
+{oc,op}/dgdriv.f:190-196 (oc :195-201): even-aged (INDS(4)=1) STAGE = IAGE+IY(ICYC)−IY(1), BHAGE = STAGE−5; else 0, 0.
+"""
+function organon_dgdriv_ages(s::StandState)
+    s.control.org_inds[4] == 1 || return 0, 0
+    stage = Int(s.plot.stand_age) + current_cycle_year(s) - Int(s.control.cycle_year[1])
+    return stage, stage - 5
+end
+
+"""
+    organon_edit_run_error(buf, spgrp, ib; even, stage, bhage, babt, bart, yst, thin, cyclg, site_1, site_2,
+                           msdi_1, msdi_2, msdi_3, acalib) -> Bool
+
+organon/execute2.f EDIT_RUN as EXECUTE calls it each cycle (:153-162): any stand error SERROR(1..34) (:546-658), tree error
+TERROR (:668-690) or SERROR(5) (no big-6 BA, :731-735) sets ERROR and EXECUTE RETURNs at once — before it zeroes or writes a
+single output. {oc,op}/dgdriv.f only prints IERROR under DEBUG (:369-416), so the cycle then copies back whatever
+/ORGANON/ DGRO/HGRO/CR2/MORTEXP last held (`organon_com`), STOR is not updated, and MORTS's SMORMT reads the stale MORTEXP.
+Reachable: an ageless stand (SITSET INDS(4)=0) clear-cut in cycle 1 turns even-aged at the bare DGDRIV (INDS(4)=1) and
+reaches the next EXECUTE with STAGE=5, BHAGE=0 ⇒ SERROR(6); a second thin booking after a BART(1)=0 one ⇒ SERROR(16).
+Not checked (cannot fire from FVS): VERSION (2), NPTS ≤ 0 (3), the FERT/GENETICS/SWISSNC inputs (9-12, 22-31: INDS(8),
+INDS(14), INDS(15) and RVARS(6-8) are never set by a keyword), VERSION 4 (32-35), CKSP_RUN (ORGSPC only yields codes it
+accepts), SCR1B (always 0).
+"""
+function organon_edit_run_error(buf::OrganonBuffer, spgrp::AbstractVector{<:Integer}, ib::Int; even::Bool, stage::Int,
+        bhage::Int, babt::Float32, bart::AbstractVector{Float32}, yst::AbstractVector{Float32}, thin::Bool, cyclg::Int,
+        site_1::Float32, site_2::Float32, msdi_1::Float32, msdi_2::Float32, msdi_3::Float32, acalib::AbstractMatrix{Float32})
+    n = buf.ntrees
+    (n < 1 || n > 2000) && return true                                           # SERROR(1)
+    (site_1 <= 0f0 && site_2 <= 0f0) && return true                              # SERROR(4)
+    (even && bhage <= 0) && return true                                          # SERROR(6)
+    (!even && bhage > 0) && return true                                          # SERROR(7)
+    (even && (stage - bhage) < 1) && return true                                 # SERROR(8)
+    (thin && bart[1] >= babt) && return true                                     # SERROR(13)
+    @inbounds for i in 1:5
+        (!thin && (yst[i] != 0f0 || bart[i] != 0f0)) && return true              # SERROR(14)
+        if thin
+            (even && yst[i] > Float32(stage)) && return true                     # SERROR(15)
+            (i > 1 && yst[i] != 0f0 && bart[i] <= 0f0) && return true            # SERROR(16)
+            babt <= 0f0 && return true                                           # SERROR(17)
+        end
+    end
+    (thin && yst[1] == Float32(5*cyclg)) && return true                          # SERROR(18): MGEXP is always 0 from DGDRIV
+    cyclg < 0 && return true                                                     # SERROR(19)
+    @inbounds for j in 1:18, i in 1:3
+        (acalib[i, j] > 2f0 || acalib[i, j] < 0.5f0) && return true              # SERROR(20)
+    end
+    (msdi_1 > 1000f0 || msdi_2 > 1000f0 || msdi_3 > 1000f0) && return true       # SERROR(21)
+    @inbounds for i in 1:n                                                       # TERROR(I,2..5)
+        (buf.dbh1[i] <= 0.09f0 || buf.ht1or[i] <= 4.5f0 || buf.cr1[i] <= 0f0 || buf.cr1[i] > 1f0 || buf.expan1[i] < 0f0) &&
+            return true
+    end
+    b6sba = 0f0
+    @inbounds for i in 1:n
+        buf.expan1[i] <= 0f0 && continue
+        spgrp[i] <= ib && (b6sba += buf.dbh1[i]^2 * buf.expan1[i])
+    end
+    return b6sba <= 0f0                                                          # SERROR(5)
+end
+
+"""
+    organon_common_growth(c, buf, dds_fn) -> OrganonGrowth
+
+The ORGANON outputs a cycle whose EXECUTE stopped in EDIT_RUN copies back: /ORGANON/ DGRO/HGRO/CR2/MORTEXP as the last
+completed EXECUTE (or a no-big-6 DGDRIV, for MORTEXP) left them, slot by slot (0 where never written). DDS for an IORG=1
+record is {oc,op}/dgdriv.f:432-441 on that DGRO (`dds_fn(isp, dbh, dgro)`).
+"""
+function organon_common_growth(c, buf::OrganonBuffer, isp_fvs::AbstractVector{<:Integer}, dds_fn)
+    n = buf.ntrees; com = c.organon_com
+    v(k) = Float32[i <= length(com[k]) ? com[k][i] : 0f0 for i in 1:n]
+    dgro, hgro, cr2, mort = v(1), v(2), v(3), v(4)
+    dds = zeros(Float32, n)
+    @inbounds for i in 1:n
+        buf.iorg[i] == 1 && (dds[i] = dds_fn(Int(isp_fvs[i]), buf.dbh1[i], dgro[i])[3])
+    end
+    return OrganonGrowth(dgro, hgro, cr2, mort, dds, zeros(Int32, n), 0f0, c.organon_stor[3], c.organon_stor[4])
+end
+
+"""
+    organon_common_store!(c, g, n; ran, lorganon)
+
+Keep `organon_com` in step with /ORGANON/: a completed EXECUTE writes DGRO/HGRO/MORTEXP(1..NTREES) and CR2(1..NTREES) after
+zeroing CR2(1..2000) (execute2.f:210, :411-433); a DGDRIV with no big-6 zeroes MORTEXP(1..ITRN) ({oc,op}/dgdriv.f:216-221);
+an EDIT_RUN error writes nothing.
+"""
+function organon_common_store!(c, g, n::Int; ran::Bool, nobig6::Bool)
+    com = c.organon_com
+    for k in 1:4
+        length(com[k]) < n && append!(com[k], zeros(Float32, n - length(com[k])))
+    end
+    if ran
+        fill!(com[3], 0f0)
+        @inbounds for i in 1:n
+            com[1][i] = g.dgro[i]; com[2][i] = g.hgro[i]; com[3][i] = g.cr2[i]; com[4][i] = g.deadexp[i]
+        end
+    elseif nobig6
+        @inbounds for i in 1:n; com[4][i] = 0f0; end
+    end
+    return c
 end
 
 """

@@ -109,12 +109,21 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     calib1 = Float32[cal[1, g] for g in 1:18]
     calib3 = Float32[cal[3, g] for g in 1:18]
     # ORGANON growth (only when a big-6 tree exists); else the whole stand is FVS-native.
-    g = buf.runs ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
+    # execute2.f:153-162 EDIT_RUN: an input error stops EXECUTE before it writes anything ⇒ the stale /ORGANON/ outputs.
+    stage, bhage = organon_dgdriv_ages(s)
+    err = buf.runs && organon_edit_run_error(buf, Int32[oc_spgroup_swo(buf.species[i]) for i in 1:buf.ntrees], 5;
+              even = s.control.org_inds[4] == 1, stage = stage, bhage = bhage, babt = th[11], bart = view(th, 6:10),
+              yst = view(th, 1:5), thin = s.control.org_inds[7] == 1 || th[11] > 0f0, cyclg = cyclg,
+              site_1 = s.plot.sp_site_index[7], site_2 = s.plot.sp_site_index[18], msdi_1 = msdi, msdi_2 = msdi2,
+              msdi_3 = msdi3, acalib = s.calib.organon_acalib)
+    g = (buf.runs && !err) ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
                        msdi_1=msdi, msdi_2=msdi2, msdi_3=msdi3, cyclg=cyclg, calib1=calib1, calib3=calib3,
                        stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5],
                        mort=s.control.org_inds[9] == 1, resubmax=organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
+    organon_common_store!(s.calib, g, t.n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, oc_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 5)
+    err && (g = organon_common_growth(s.calib, buf, isp_fvs, oc_organon_dds))
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).
