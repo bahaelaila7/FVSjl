@@ -2659,19 +2659,17 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
             v = r.values
             yr   = r.present[1] ? nint(v[1]) : Int32(1)
-            # species (field 2) is SPDECD-decoded: a numeric species index is used directly,
-            # but a 2-letter ALPHA code (e.g. LP) must be resolved to its index — the old
-            # numeric-only `Float32(v[2])` left alpha codes as 0, so the planting silently
-            # created no trees.
-            spfld = length(r.fields) >= 2 ? strip(r.fields[2]) : ""
-            sp = if isempty(spfld) || tryparse(Int, spfld) !== nothing
-                Float32(v[2])                                  # numeric index (or blank → 0)
-            else
-                Float32(species_selector(s, spfld))            # alpha code → species index
-            end
+            # esin.f:1221-1224 species (field 2) = SPDECD: a numeric field is the species index (> MAXSP ⇒ error), an alpha
+            # field matches the 2-letter JSP code or an SPGROUP name; anything else is KEYDMP + ERRGRO 4 and the keyword is
+            # dropped (IS=-999 ⇒ GO TO 10). jl had resolved alpha codes through the FIA/PLANTS crosswalk and fallen back to
+            # 0 = ALL species: MEASURED FVSoc_up `PLANT 2023 WF` (no WF in OC) ⇒ FVS04, nothing planted; jl planted 100 TPA.
+            spd = spdecd(s, length(r.fields) >= 2 ? r.fields[2] : ""; kw = k)
+            spd === nothing && continue
+            sp = Float32(spd)
             tpa  = Float32(v[3])
             ht6  = Float32(v[6])
-            tpa <= 0f0 && continue                                # esin.f:143 (TPA must be >0)
+            # esin.f:1225-1228 ARRAY(3) ≤ 0 ⇒ KEYDMP + ERRGRO(.TRUE.,4), keyword ignored
+            tpa <= 0f0 && (errgro!(s, 4); continue)
             surv = (v[4] < 0.001f0 || v[4] > 100f0) ? 100f0 : Float32(v[4])  # esin.f:149
             push!(sched, ScheduledActivity(yr, ic, (sp, tpa, surv, Float32(v[5]), ht6, Float32(v[7]))))
         elseif k == "SPROUT"                                  # esin.f opt 26: enable stump sprouting
