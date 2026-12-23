@@ -11,9 +11,10 @@
 #   ie_cc        THINDBH 2002 0-999 (everything) on a 50-point inventory, AUTOES tallies 2011/2021 + later ingrowth
 #   ie_cc_empty  the same with DESIGN 60 points (10 inventory-empty points; TREEDATA carries no point slope, so the
 #                esplt2.f empty-point resolution has nothing to resolve here — ie_cc_fia covers it)
-#   ie_cc_noauto ie_cc + ESTAB NOAUTALY/NOINGROW: a clearcut stand is NOT bare, so with the automatic tallies off live runs
-#                no tally at all (estab.f:319 / esnutr.f INADV gate) — the former inline `cycle 1 && trees.n == 0` bare
-#                catch would have run one
+#   ie_cc_noauto ie_cc + ESTAB NOAUTALY/NOINGROW: a clearcut stand is not bare, and with the automatic tallies off live
+#                runs no tally at all. (The removed `_bare` cycle-1 `trees.n == 0` catch is an equivalent mutant here and
+#                passes too — past that gate every ie_autoes_schedule! rule keys on LAUTAL/LINGRW — so this case pins the
+#                behaviour, not that line.)
 #   ie_cc_fia    DATABASE input (ie_cc_fia.db = tiered IE FIA stand 51032748020004 with point 3's tree rows removed: 4
 #                inventory points, 3 with trees, stand slope 25%): THINDBH 2011 clearcut. esplt2.f:216-227 resolves the
 #                empty point's PSLO/PASP to the stand XXSLP/XXASP whenever IPTKNT>0 — an inventory property, NOT the
