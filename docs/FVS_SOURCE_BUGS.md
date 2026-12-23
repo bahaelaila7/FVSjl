@@ -538,3 +538,26 @@ regression by construction: the patched lines execute only inside ENTRY BMIN, wh
 **FVSjl.** BC already stubs BMIN (ext_stub_keywords ⇒ FVS11 / FVS01s, bit-identical .sum + FVS_Error vs FVSbc_bmfix).
 OPEN QUESTION (user): the western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
 FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while jl runs those extensions in the western variants.
+
+## organon/execute2.f:909 EDIT_RUN reads an unset B0 for western hemlock (FIA 263) under SWO ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSoc_up SIGFPE in EDIT_RUN (`execute2.f:909` ← EXECUTE ← oc/dgdriv.f) whenever a WH record is reached
+before any other species has set B0 — the "38 identical crashes, execute2.f:909 ×30" seen on PN/WC FIA stands run in OC
+(varmrt section above). Minimal repro: the OC ECON fixture with its first two records changed to WH
+(test/fixtures/econ_logs/ocwh.{key,tre}).
+
+**Root cause.** The height-sanity loop `PHT = 4.5 + B0·DBH/(1 − B1·DBH)` sets B0 per species, but `CASE(263)` assigns it only
+`IF(VERSION .EQ. 2 .OR. VERSION .EQ. 3)` / `IF(VERSION .EQ. 4)`; OC runs SWO (VERSION 1), so B0 keeps the previous tree's
+value — or uninitialised stack memory for the first tree (an instrumented build read B0 = 0x00000000 for records 1-2;
+the stock build traps). PHT only sets TWARNING(I), which nothing on the FVS side reads, so the value has no effect on any
+output — only the trap does.
+
+**Fix** — `docs/patches/livecrash_organon_edit_run_b0.patch`: `CASE(263)  B0=19.04942539` for every version (both
+existing branches already use that value). Upstream report draft: /workspace/.postswap/resume/upstream_organon_edit_run_b0.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/swap1/FVS{oc,op}_e2fix` (swap1/build.sh, relink sha256-checked, only execute2.o
+swapped). Zero regression stock vs patched (.sum + .out): every tiered/oc + oregoncoast + econ_logs/oc* keyfile 105/105,
+tiered/op + olympic + econ_logs/op* 103/103 (the one crasher in both builds is oporg, the known fvs-17 voleqns.f:844).
+
+**FVSjl.** jl does not model the warning-only check; jl ocwh = FVSoc_e2fix (FVS_Summary, FVS_EconSummary,
+FVS_EconHarvestValue bit-identical); locked by the `ocwh` case of test/integration/test_econ_logs.jl.

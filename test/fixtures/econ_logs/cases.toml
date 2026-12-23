@@ -125,3 +125,8 @@ note = "R10HTS RH>1 SIGFPE in stock FVSwc_up (docs/patches/livecrash_nvel_r10hts
 
 [ws]
 variant = "ws"
+
+[ocwh]
+variant = "oc"
+oracle = "/workspace/.fvsup/tmp/swap1/FVSoc_e2fix"
+note = "first trees WH (FIA 263): stock FVSoc_up SIGFPE at organon/execute2.f:909 (EDIT_RUN B0 unset for 263 under SWO; docs/patches/livecrash_organon_edit_run_b0.patch)"
