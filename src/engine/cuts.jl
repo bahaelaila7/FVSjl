@@ -1073,11 +1073,6 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
                 end
                 wk4[it] = orgwk4                                      # label 1046
                 cut = remove - totcut
-                if prem < 0.00001f0                                   # see _thin_rdsl!: FFE booking DO 1700 skips
-                    _rden_book_unapplied!(s, it, prem)
-                elseif prem > orgwk4
-                    _rden_book_unapplied!(s, it, prem - orgwk4)
-                end
             end
             totcut += cut                                             # label 1050
             _do1100_commit!(s, wk4, it, prem)
@@ -1222,28 +1217,12 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
             end
             wk4[it] = orgwk4                            # label 1048
             cut = remove - totcut                       # cuts.f:1365
-            prem < 0.00001f0 && _rden_book_unapplied!(s, it, prem)
         end
         totcut += cut                                   # label 1050
         _do1100_commit!(s, wk4, it, prem)
     end
 
     return _cuts_do1700!(s, t, ord, wk4)
-end
-
-# A THINRDEN boundary record whose iterated PREM ends below DO 1700's 0.00001 floor is never removed (cuts.f:1634 →
-# 1650), but DO 1100 has already booked it into the FFE per-record pools (cuts.f:1381-1391: SSNG/DSNG += LOSS shares,
-# CTCRWN += PRCRWN·(PREM−LOSS) + LOSS·PRDSNG, TKCRWN += (1−PRCRWN)·(PREM−LOSS), with PREM usually NEGATIVE here), and
-# FMSCUT then books CROWNW·CTCRWN for every record (fmscut.f:70-95). jl books those pools in `_log_cut!` from DO 1700,
-# which never sees this record — so book its signed share here (WK3 is untouched: DO 1700 sets WK3 only for cut records).
-function _rden_book_unapplied!(s::StandState, it, prem::Float32)
-    (s.fire !== nothing && s.fire.active && haskey(s.coef.species, :v2t)) || return
-    loss = prem * s.control.yardloss_prlost
-    pd = s.control.yardloss_prdsng; pc = s.control.yardloss_prcrwn
-    a = get(s.fire.cut_acc, Int32(it), (0f0, 0f0, 0f0, 0f0, 0f0))
-    s.fire.cut_acc[Int32(it)] = (a[1], a[2] + loss * (1f0 - pd), a[3] + loss * pd,
-                                 a[4] + ((pc * (prem - loss)) + (loss * pd)), a[5] + ((1f0 - pc) * (prem - loss)))
-    return
 end
 
 # =============================================================================
@@ -1444,14 +1423,8 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
                 end
                 wk4[it] = orgwk4                        # label 1048
                 cut = remove - totcut                   # cuts.f:1365
-                # DO 1100 books the FFE pools with this PREM (cuts.f:1381-1391); DO 1700 sees PROB−WK4 instead: book the
-                # part it will not — all of a PREM below its 0.00001 floor (cuts.f:1634), or the overshoot of a PREM past
-                # ORGWK4 (WK4 < 0 ⇒ DO 1700 removes exactly PROB).
-                if prem < 0.00001f0
-                    _rden_book_unapplied!(s, it, prem)
-                elseif prem > orgwk4
-                    _rden_book_unapplied!(s, it, prem - orgwk4)
-                end
+                # DO 1100 books the FFE pools with this PREM as it stands — negative, or past ORGWK4 — at label 1050
+                # (_do1100_commit!, cuts.f:1381-1391), though DO 1700 later removes nothing / exactly PROB for it.
             end
             totcut += cut                               # label 1050
             _do1100_commit!(s, wk4, it, prem)
@@ -2080,7 +2053,6 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
                 end
                 wk4[it] = orgwk4                         # label 1048
                 cut = remove - totcut
-                prem < 0.00001f0 && _rden_book_unapplied!(s, it, prem)
             end
             totcut += cut                                # label 1050
             tsumd2 = tsumd2 - prem * d * d
