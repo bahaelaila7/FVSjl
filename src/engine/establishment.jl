@@ -55,7 +55,7 @@ const _ES_MINREP = 50          # MINREP: target plot replication (esinit.f) — 
                                # MINPLOTS keyword (esin.f opt 20), read at both idup call sites as est.minrep.
 
 # XMIN: per-species establishment min height (blkdat.f) lives in
-# data/southern/species_coefficients.csv as the `estab_min_ht` column.
+# data/southern/species_coefficients.csv as the `estab_min_ht` column (= sn/blkdat.f:67-76 DATA XMIN, all 90 species; LS = ls/blkdat.f:80-87).
 # HHTMAX: per-species max establishment height (blkdat.f).
 const _ES_HHTMAX = Float32[23.0,27.0,21.0,21.0,22.0,20.0,24.0,18.0,18.0,17.0,22.0,
     (20.0 for _ in 12:90)...]
@@ -672,7 +672,11 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # which moves the stream the NEXT NTALLY=1 draws its ESDRAW from. MEASURED FVStt_g16 (ESTAB 1992 + ESTAB 2012
     # PLANTs): live ESTAB 2012 runs NTALLY=1 with ESDRAW 73599; jl kept counting (NTALLY=3, the 1992 seed) ⇒ every
     # 2012 seedling height off.
-    strp = s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario   # ON: metric/strp/estab.f == strp/estab.f
+    # Every build whose ESTAB is strp/estab.f, ls/estab.f (CS/LS/NE) or metric/strp/estab.f (BC/ON) has this preamble
+    # (strp :174-205, ls :179-209, metric :184-214); only the estb (IE/EM/KT/CI) and AK ESTABs run their own tally.
+    # (Was TT/UT/ON only: MEASURED FVSsn_up PLANT cycle 2 + PLANT cycle 4 — the cycle-4 tally is fresh, KDT−IDSDAT = 29,
+    # but jl's fallback counted NTALLY=2 and reused the cycle-2 ESDRAW ⇒ every cycle-4 SU height = the cycle-2 one.)
+    strp = !_estab_own_tally(s.variant)
     strp_nt = (strp && s.estab.cyc_ntally_year == yr) ? Int(s.estab.cyc_ntally) : -1
     if isempty(due)
         # A tally / continuation ESTAB call with no PLANT/NATURAL due (esnutr.f decision: est.cyc_ntally) still runs the
@@ -1652,6 +1656,35 @@ function _esnutr_opfind(s::StandState, code::Int32, icyc::Integer)
     end
     sort!(v)
     return Int[i for (_, i) in v]
+end
+
+"""
+    esnutr_opts!(s)
+
+ESNUTR's SPECMULT/HTADJ step (strp/esnutr.f:50-91 = estb/esnutr.f:60-104 = ak/esnutr.f:72-118): OPFIND the activities 95
+(SPECMULT) and 442 (HTADJ) of this cycle, in IOPSRT order, and set XESMLT / HTADJ to PRMS(2) for J = IFIX(PRMS(1)): a group
+(J < 0), every species (J = 0) or one species. The values persist (esinit.f:43-44 set 1.0 / 0.0 once per stand). Activity 440
+(STOCKADJ, the same OPFIND) is applied by the IE-family and AK ESNUTRs, the only builds whose ESTAB reads STOADJ.
+"""
+function esnutr_opts!(s::StandState)
+    icyc = Int(s.control.cycle) + 1
+    est = s.estab
+    for code in (Int32(95), Int32(442))
+        tgt = code == Int32(95) ? est.spec_mult : est.ht_adj
+        for i in _esnutr_opfind(s, code, icyc)
+            a = s.control.schedule[i]
+            j = unsafe_trunc(Int, a.params[1]); v = a.params[2]
+            if j < 0
+                g = -j
+                (1 <= g <= length(s.control.sp_groups)) && for sp in s.control.sp_groups[g]; tgt[Int32(sp)] = v; end
+            elseif j == 0
+                for sp in 1:nspecies(s.variant); tgt[Int32(sp)] = v; end
+            else
+                tgt[Int32(j)] = v
+            end
+        end
+    end
+    return s
 end
 
 """

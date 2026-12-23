@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Regenerate the ESTAB SPECMULT / HTADJ goldens (estb/esin.f options 7/15 → activities 95/442, applied by ESNUTR when due:
+strp/esnutr.f:50-91, estb/esnutr.f:60-104, ak/esnutr.f:72-118) from the strict FVS<v>_up oracles. Run from anywhere:
+    python3 make_goldens.py [/path/to/oracles]
+Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with an ESTAB block of PLANT cards plus the cards below.
+Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256 over FVS_TreeList rows, every
+column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended,
+ordered by Year,TreeIndex). test/integration/test_esopts.jl hashes FVSjl alike."""
+import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+here = os.path.dirname(os.path.abspath(__file__))
+
+def kw(n, *f):
+    return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
+STANDS = {'ie': '11855985010690', 'ut': '2390216010690', 'ak': '10706662010497', 'sn': '156207237010854',
+          'ls': '103337570010661'}
+SP = {'ie': ('DF', 'LP'), 'ut': ('DF', 'AF'), 'ak': ('WS', 'WH'), 'sn': ('LP', 'SU'), 'ls': ('JP', 'RM')}
+def plants(v):
+    a, b = SP[v]
+    return kw('PLANT', 2, a, 300) + kw('PLANT', 2, b, 300) + kw('PLANT', 4, a, 300) + kw('PLANT', 4, b, 300)
+def dated(v):
+    a, b = SP[v]   # cycle-3 cards: the cycle-2 plantings keep the defaults, the cycle-4 ones see the new values
+    return (kw('HTADJ', 3, a, 5.0) + kw('HTADJ', 3, 0, 2.0) + kw('HTADJ', 3, b, -1.0) + kw('SPECMULT', 3, 0, 0.3) +
+            kw('SPECMULT', 3, a, 2.0))
+CASES = {f'{v}_dated': (v, dated(v)) for v in ('ie', 'ut', 'ak', 'sn')}
+CASES.update({
+    # the last card of a cycle wins; a later cycle overrides; blank value ⇒ FVS04 (ignored); negative SPECMULT ⇒ 0
+    'ie_seq': ('ie', kw('HTADJ', 1, 'DF', 3.0) + kw('HTADJ', 4, 'DF', -2.0) + kw('HTADJ', 2, 'DF') +
+               kw('SPECMULT', 1, 'LP', -1.0) + kw('SPECMULT', 4, 0, 1.5)),
+    # PARMS forms (OPNEWC, evaluated when ESNUTR's OPGET fetches them): species index + an expression
+    'ie_parms': ('ie', kw('HTADJ', 3, 'PARMS(3, 2*2.5)') + kw('SPECMULT', 3, 'PARMS(0, CYCLE/10)')),
+    'ut_parms': ('ut', kw('HTADJ', 3, 'PARMS(0, 1.5+CYCLE)')),
+    # HTADJ -10 floors every planted height at XMIN (strp/estab.f:488-489, ls/estab.f:492-493): pins the XMIN tables —
+    # SN species 73-90 (sn/blkdat.f:67-76; jl had 0) and every LS species (ls/blkdat.f:80-87; jl had 0.5)
+    'sn_xmin': ('sn', kw('PLANT', 2, 'OH', 300) + kw('PLANT', 2, 'WK', 300) + kw('PLANT', 2, 'BK', 300) + kw('HTADJ', 1, 0, -10.0)),
+    'ls_xmin': ('ls', kw('PLANT', 2, 'BF', 300) + kw('PLANT', 2, 'NP', 300) + kw('HTADJ', 1, 0, -10.0)),
+})
+
+def key_text(v, cards):
+    return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
+            "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
+            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\nNUMCYCLE         5.0\n"
+            'ESTAB\n' + plants(v) + cards + 'END\n' +
+            'DATABASE\nSUMMARY\nTREELIDB\nEND\n' + kw('TREELIST', 0) + 'ECHOSUM\nPROCESS\nSTOP\n')
+
+def field(x):
+    if x is None: return 'N'
+    if isinstance(x, float): return struct.pack('>d', x).hex()
+    return str(x)
+
+def table_hash(c, table, order):
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    if not cols: return 'absent'
+    h = hashlib.sha256()
+    for row in c.execute(f"select {','.join(cols)} from {table} order by {order}"):
+        h.update(('|'.join(field(x) for x in row) + '\n').encode())
+    return h.hexdigest()
+
+if __name__ == '__main__':
+    lines = []
+    for case, (v, cards) in sorted(CASES.items()):
+        txt = key_text(v, cards)
+        open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
+            open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
+            subprocess.run(f'ulimit -c 0; {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key', shell=True, cwd=td,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
+            if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], case), dirs_exist_ok=True)
+            c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
+            lines.append(f'{case} FVS_TreeList {table_hash(c, "FVS_TreeList", "Year,TreeIndex")}')
+    open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))

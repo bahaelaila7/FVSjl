@@ -3006,24 +3006,20 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if r.present[1]; s.estab.thres1 = clamp(Float32(r.values[1]) / 100f0, 0.025f0, 0.950f0); end
             if r.present[2]; s.estab.thres2 = clamp(Float32(r.values[2]) / 100f0, 0.050f0, 0.975f0); end
         elseif k == "SPECMULT" || k == "HTADJ"
-            # esin.f opt 7/15 → esnutr.f IACTK 95/442: per-species establishment occupancy multiplier XESMLT
-            # (SPECMULT, default 1.0) / height adjustment HTADJ (default 0.0). Fields: 1=date (activity schedule;
-            # jl applies at establishment like STOCKADJ), 2=species selector (SPDECD: 0/blank⇒ALL, <0⇒group, >0⇒
-            # single), 3=value (esin.f:302 SPECMULT clamps ARRAY(3)<0⇒0). esnutr.f:71-103 expands 0⇒all / <0⇒group.
-            sel = r.present[2] ? Int(round(r.values[2])) : 0
-            val = r.present[3] ? Float32(r.values[3]) : (k == "SPECMULT" ? 1f0 : 0f0)
-            k == "SPECMULT" && val < 0f0 && (val = 0f0)       # esin.f:305 IF(ARRAY(3).LT.0.0) ARRAY(3)=0.0
-            tgt = k == "SPECMULT" ? s.estab.spec_mult : s.estab.ht_adj
-            nsp = length(s.coef.code_alpha)
-            sps = if sel == 0
-                1:nsp                                          # ALL species
-            elseif sel < 0
-                g = -sel                                       # species group
-                (1 <= g <= length(s.control.sp_groups)) ? Int.(s.control.sp_groups[g]) : Int[]
+            # esin.f opt 7/15 (:287-327, :501-541): IDT = field 1 (default 1); a blank field 3 ⇒ KEYDMP + FVS04, ignored;
+            # SPECMULT clamps a negative value to 0 (:305); field 2 = SPDECD (−999 ⇒ ignored); OPNEW(IDT, 95 | 442, 2,
+            # (IS, value)). The per-species XESMLT / HTADJ change when ESNUTR fetches the activity in its cycle
+            # (esnutr.f:60-104, `esnutr_opts!`) and persist from then on — not at keyword time.
+            idt = r.present[1] ? unsafe_trunc(Int32, Float32(r.values[1])) : Int32(1)
+            if !r.present[3]
+                errgro!(s, 4)
             else
-                sel:sel                                        # single species index
+                val = Float32(r.values[3])
+                k == "SPECMULT" && val < 0f0 && (val = 0f0)
+                is = _spdecd_field(s, r, 2)
+                is === nothing || push!(sched, ScheduledActivity(idt, Int32(k == "SPECMULT" ? 95 : 442),
+                                                                 (Float32(is), val, 0f0, 0f0, 0f0, 0f0)))
             end
-            for sp in sps; (1 <= sp <= nsp) && (tgt[Int32(sp)] = val); end
         elseif k == "OUTPUT" || k == "HABGROUP"
             # esin.f opt 6 (OUTPUT: IPRINT flag + JOREGT unit) / opt 14 (HABGROUP: prints the habitat-type-groups
             # table via ESMSGS). Report control only — no .sum/RNG effect. OUTPUT field 1 = IPRINT (esin.f:1603-1606,
@@ -4353,7 +4349,8 @@ const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, In
 # NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade — ESTAB's OPGET, after EVMON phase 2), STOCKADJ (440)
 # and RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
 const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
-                          "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage))
+                          "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage),
+                          "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)))
 _parms_spec(kw::AbstractString) = haskey(_PARMS_KW, kw) ? _PARMS_KW[kw] :
                                   haskey(_FMIN_PARMS, kw) ? _FMIN_PARMS[kw] : _ESTAB_PARMS[kw]
 
