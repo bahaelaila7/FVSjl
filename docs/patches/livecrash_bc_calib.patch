@@ -1,0 +1,76 @@
+# fu-1224 (2026-12-24): private FVSbc_calib guards, applied ON TOP of livecrash_bc_sthgzone.patch (+ the fm140 htgf.f V3HTG
+# guard, which the htgf.f hunk's context includes). See docs/FVS_SOURCE_BUGS.md, sections dated 2026-12-24 fu-1224.
+diff -ru a/canada/bc/dgf.f b/canada/bc/dgf.f
+--- a/canada/bc/dgf.f
++++ b/canada/bc/dgf.f
+@@ -117,6 +117,10 @@
+       INTEGER I,J,K,M,I1,I2,I3,IP,JP,ISPC,IPAS,iSeries
+       INTEGER IPOS(MAXSP),JPOS(MAXSP)
+       REAL    D,CR,BAL,BALD1,BALD2,DDS,CONSPP,PELEV,D2
++C  EP/OH OUTSIDE IDF/ICH (CASE (11,15) BELOW) ASSIGN NO DDS AND READ THE
++C  PREVIOUS TREE'S VALUE; FOR THE FIRST TREE OF A CALL THAT WAS AN
++C  UNDEFINED (STACK) VALUE.  KEEP THE LAST CALL'S VALUE INSTEAD (0 AT START).
++      DATA DDS/0.0/
+       REAL    BRATIO
+ 
+       LOGICAL DEBUG
+diff -ru a/canada/bc/htgf.f b/canada/bc/htgf.f
+--- a/canada/bc/htgf.f
++++ b/canada/bc/htgf.f
+@@ -2098,6 +2098,11 @@
+       D   = DBH * INtoCM
+       DGM = DG  * INtoCM
+ 
++C  GUARD: A ZERO OR NEGATIVE HEIGHT (LEFT BY A NEGATIVE V3 HEIGHT INCREMENT, THE
++C  DGM**2 TERM OF A LARGE DIAMETER INCREMENT) HAS NO REAL POWER HTM**X;
++C  GIVE IT ZERO GROWTH.
++      IF (HTM .LE. 0.0) RETURN
++
+ C  GUARD: FOR AN IMPLAUSIBLY TALL TREE (E.G. A FIRE SPROUT AGED FROM
+ C  PBURNYR=-1 IN FMKILL) EXP(COEF*HTM*HTM) OR THE PRODUCT UNDERFLOWS.
+ C  THE FACTORS ARE THE STOCK ONES; A PRODUCT BELOW THE SMALLEST NORMAL
+diff -ru a/canada/bc/morts.f b/canada/bc/morts.f
+--- a/canada/bc/morts.f
++++ b/canada/bc/morts.f
+@@ -89,6 +89,7 @@
+       INTEGER I1,I2,I3,IP,ITODO,KPOINT,J,K,M
+       INTEGER IPOS(MAXSP),IPAS,KBIG,IG,IX
+       INTEGER MRTCLS,DBHCLS,BACLS,BECCLS,IDMFLG
++      REAL      SURV1
+       INTEGER IGRP,IULIM
+       REAL    PRM,T,SD2SQ,P,D,G,CIOBDS,DQ10,DELTBA,BA10,TB
+       REAL    TTB,RZ,BARK,XMORT,DX,BAX
+@@ -657,7 +658,13 @@
+ C  APPLY 60 PERCENT OF NI RATE FOR LM,PY,AS,CO,MM,PB,OH. - New in NI
+ C  DO NOT APPLY TO BC
+ C----------  
+-          WKI=P*(1.0-(1.0- RIPP)**FINT)*X !!!*0.6
++C  GUARD: (1-RIPP)**FINT UNDERFLOWS WHEN RIPP IS NEAR 1 (RIPP 0.99989,
++C  FINT 10: 1.1E-4**10 = 1E-40); ITS LIMIT IS 0.
++          SURV1=1.0- RIPP
++          IF (SURV1 .GT. 0.0) THEN
++            IF (FINT*LOG(SURV1) .LT. -87.33654) SURV1=0.0
++          ENDIF
++          WKI=P*(1.0-SURV1**FINT)*X !!!*0.6
+ C          
+           BARK=BRATIO(ISPC,D,HT(I))
+           G = (DG(I)/BARK) * (FINT/10.0)
+diff -ru a/dbsqlite/dbscalib.f b/dbsqlite/dbscalib.f
+--- a/dbsqlite/dbscalib.f
++++ b/dbsqlite/dbscalib.f
+@@ -177,7 +177,14 @@
+           ENDIF
+             
+           IF(ICFROM.EQ.1)THEN
+-            RCORMULT=EXP(LOG(DCORTEM)/DWCI)
++C           WCI=0 (CALIBRATION ABORTED: POOR SELECTION OF GROWTH SAMPLE
++C           TREES, DGDRIV GO TO 190) => NO WEIGHT GIVEN TO THE INPUT DATA;
++C           REPORT THE SCALE FACTOR ITSELF INSTEAD OF LOG(1)/0.
++            IF(DWCI.GT.0.0D0) THEN
++              RCORMULT=EXP(LOG(DCORTEM)/DWCI)
++            ELSE
++              RCORMULT=DCORTEM
++            ENDIF
+             ColNumber=ColNumber+1       ! ScaleFactor
+           ELSE
+             RCORMULT=DCORTEM

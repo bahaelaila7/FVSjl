@@ -37,6 +37,18 @@ function finalize_design!(s::StandState)
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
     end
+    # esplt2.f:184-193 (called from INITRE after the whole keyword deck, i.e. with the FINAL IPTINV/NONSTK): when the tree
+    # data has fewer points than IPTINV−NONSTK, the establishment point list is padded with record-less points (PSLO/PASP
+    # −1 ⇒ XXSLP/XXASP, resolved per variant). The DB reader sized p.point_slope/point_aspect to IPTINV−NONSTK as known at
+    # TreeSQL time; a DESIGN card AFTER the DATABASE block that raises the point count must extend them here too, else
+    # the extra point fell back to point 1's slope/aspect (MEASURED FVSie_up FIA 11855985010690 + DESIGN 5 points:
+    # live plot 5 SLO 0.40 = the stand slope, jl 0.10 = plot 1 ⇒ PROB1 0.8116 vs 0.7949, 2016 TPA 2410 vs 2378).
+    # Empty ⇒ no DB tree records (TREEDATA / bare stand: every point reads the stand values).
+    npt_inv = max(1, Int(p.points_inv) - Int(p.nonstockable))
+    if !isempty(p.point_slope) && length(p.point_slope) < npt_inv
+        append!(p.point_slope, zeros(Float32, npt_inv - length(p.point_slope)))
+        append!(p.point_aspect, zeros(Float32, npt_inv - length(p.point_aspect)))
+    end
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
     if p.gross_space < 0f0                             # default (set to -1 at stand start)

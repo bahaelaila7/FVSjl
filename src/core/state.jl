@@ -492,7 +492,8 @@ mutable struct Control
     ffe_mortrept::Bool
     dbs_fuelcons::Bool
     ffe_fuelrept::Bool
-    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column (-1 = never set).
+    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column, or as the BC/ON
+    # GROWTH keyword sets it (canada/bc/initre.f:2300, metric/vbase/initre.f:834: IFINT = IFIX(ARRAY(2))) (-1 = never set).
     # Before cycling only grinit (IFINT=10; 5 in SN/OC/OP) and this set it (grincr.f:65 sets it per cycle), so the
     # inventory FVS_TreeList's PrdLen is this value, else grinit's.
     dbs_ifint::Int32
@@ -1444,7 +1445,8 @@ mutable struct Establishment
     esetpr_year::Int32
     # The INVENTORY bare latch: fewer than 1 projectable tree record READ (vbase/initre.f:280-292 IREC1<1 ⇒ ESEZCR
     # INADV=1 AND LSTKNT=1 ⇒ IPTKNT=0). Separate from `inadv`, which the EZCRUISE keyword (esin.f:348-350) also sets
-    # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT nor the bare path.
+    # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT (the padded/empty
+    # points' PSLO/PASP, ie_autoes_establish!). Reached by esopts ie_ezcruise_d5 (EZCRUISE + a DESIGN-padded point).
     inv_bare::Bool
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),

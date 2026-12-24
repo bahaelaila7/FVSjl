@@ -2275,13 +2275,12 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # not in ci/blkdat.f:127 IFORCD; IE/EM/KT FORKOD always leave an IFORCD member (IE/KT 613 → 113, ie/forkod.f:146).
     # MEASURED FVSci_up STDINFO 406/413 + STOCKADJ 1.0 + PLANT: .sum = the STOCKADJ-0 no-stocking run.
     any(==(stand_kodfor(s)), _IE_ESTAB_IFORCD) || (est.stoadj = 0f0)
-    # INADV=1 bare-stand bypass (estab.f:319,511 `IF(INADV.EQ.1 .OR. NTALLY.NE.1) GO TO …`): on a bare stand FVS
-    # runs the establishment scheduler REGARDLESS of the LAUTAL/LINGRW auto-tally flags (so a bare stand with
-    # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inv_bare persists from
-    # stand setup (simulate.jl setup_growth!, IREC1<1 at inventory read — initre.f:280-289). NON-bare stands (INADV=0)
-    # keep the original gate exactly. (The former inline `cycle 1 && trees.n == 0` catch also fired on a cycle-1
-    # CLEARCUT — an inventoried stand with ITRN=0 only post-harvest — which FVS never treats as bare.)
-    _bare = est.inv_bare
+    # No bare-stand bypass: ESNUTR has none (estb esnutr.f — LAUTAL :264, the TALLY continuation :298, LINGRW :313 whose
+    # ITRN.EQ.0 .AND. ICYC.EQ.1 bare-ingrowth test :331 sits INSIDE `IF (LINGRW)`, the PLANT/NATURAL catch-all :345;
+    # INADV is read only by ESTAB's ESB calibration, estab.f:319/511). A former `|| est.inv_bare` term here was inert
+    # (fu-1224): with LAUTAL = LINGRW = .FALSE. the scheduler below can only fire through a user tally (_utally), the
+    # continuation (_ucont) or a due PLANT/NATURAL (_catchall), each already in this gate, and the path it opened had no
+    # other side effect (idsdat's one-time init, last_xtes = 0 without LAUTAL).
     # esnutr.f:345-359: with the automatic tallies off, a PLANT/NATURAL due this cycle still CALLs ESTAB (NTALLY=99);
     # with STOADJ<0.0001 its plot loop is the no-stocking branch below — no natural record, but the per-plot ESAVE
     # chain + EMSQR that the DO 322 keyword trees' ESSUBH heights read (estab.f:957-1075). CI runs this by default
@@ -2305,7 +2304,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     end
     # …and so is the ≤19-yr continuation of an earlier TALLY (esnutr.f:298, NTALLY>0 — not gated on LAUTAL either)
     _ucont = est.ntally > 0 && (Int(current_cycle_year(s)) + round(Int, fint) - 1 - Int(est.idsdat)) <= 19
-    if !(est.lautal || est.lingrw || _bare || _catchall || _utally || _ucont)
+    if !(est.lautal || est.lingrw || _catchall || _utally || _ucont)
         # NOAUTOES stand: FVS ESNUTR still calls ESTAB for a PLANT/NATURAL due this cycle — with NTALLY=99 in the
         # estb family (esnutr.f:353-355), whose estab.f:223-230 then cancels this cycle's site preps.
         estab_prep_npnats_estb!(s)
