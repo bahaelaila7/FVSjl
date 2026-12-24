@@ -101,6 +101,16 @@ mutable struct WwpbPpeCtx
     lprhdbml::Bool; lprhdbmc::Bool; bml::IOBuffer; bmc::IOBuffer
     # bmsetp.f IBMMRT (BMCOM: years of dispersal this master cycle) and bmkill.f's SAVEd DMX
     ibmmrt::Int; kl_dmx::Float32
+    # bmkill.f's local BTKL(MAXTRE) (the SVMORT(2,…) argument), static under -fno-automatic and NEVER zeroed: the
+    # reset loop `DO I = 1, MAXTREE` (bmkill.f:88) bounds on an undeclared implicit-INTEGER MAXTREE (typo for MAXTRE)
+    # = 0 (MEASURED FVSppbmp_sdmp 'X' dump: MAXTREE 0), so a record keeps the value the last call left at its index.
+    btkl::Vector{Float32}
+    # PPSPLA (ppbase sp*.f): the AREALOCS records (id, x, y, area; -99999 = blank field) and LAORD. BMSETP's
+    # SPLAEX(BMSTDS, BMSTND) (bmsetp.f:248) rebuilds LAORD by BM-list position, zeroed up to MXSTND (spextr.f), and
+    # LDAREA never runs again (ldarea.f: LAREAS), so every later SPLAAR/SPLALO/SPLADS(k) reads the record of BMSTDS(k):
+    # `sarea`/`xloc`/`yloc` are then the MXSTND-long SPLAAR/SPLALO results and `locok[k]` SPLALO/SPLADS's IRC = 0
+    # (`k ≤ NLAS`, a record, X ≠ -99999). `locs === nothing` keeps the caller-supplied tables (routine replays).
+    locs::Any; locok::Vector{Bool}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -108,7 +118,7 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                     xloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)),
                     yloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)),
                     stdids::AbstractVector{<:AbstractString} = String[],
-                    locids::AbstractVector{<:AbstractString} = String[])
+                    locids::AbstractVector{<:AbstractString} = String[], locs = nothing)
     z = () -> zeros(Float32, 7)
     WwpbPpeCtx(p, Int(micyc), Int.(miy), Int(bmend), Float32.(sarea), zeros(Int32, WWPB_MXSTND),
                0, 0, 0, zeros(Float32, 4), 0f0, 0f0, 0f0, zeros(Float32, WWPB_NSCL, 2),
@@ -135,8 +145,44 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                zeros(Float32, WWPB_NSCL, 2), 0f0, Int32(0), Int32(0),
                0f0, 0f0, 0, zeros(Float32, 20), zeros(Float32, 18), zeros(Float32, 16, WWPB_MXSTND),
                false, false, IOBuffer(), IOBuffer(),
-               0, 0f0)
+               0, 0f0, zeros(Float32, MAXTRE),
+               locs, fill(true, length(sarea)))
 end
+
+# SPLAEX (bmsetp.f:248 → spextr.f) over the BM list `ids` = BMSTDS(1:BMSTND): LAORD(k) = the LAST AREALOCS record
+# whose 26-character id equals ids[k] (DO 60 over the records), 0 past BMSTND. Fills the SPLAAR (area, 0 when no
+# record or a blank area) and SPLALO (x, y, 0 when k > NLAS, no record or a blank X) tables up to MXSTND. Returns
+# SPEXTR's IRC (1 when some id has no record) and whether every found record has an area (SPLAAR IRC = 0).
+function _wwpb_splaex!(c::WwpbPpeCtx, ids::AbstractVector{<:AbstractString})
+    locs = c.locs
+    nlas = length(locs)
+    m = WWPB_MXSTND
+    resize!(c.sarea, m); resize!(c.xloc, m); resize!(c.yloc, m); resize!(c.locok, m)
+    fill!(c.sarea, 0f0); fill!(c.xloc, 0f0); fill!(c.yloc, 0f0); fill!(c.locok, false)
+    irc = 0; aok = true
+    for k in eachindex(ids)
+        id = rpad(ids[k], 26)
+        r = 0
+        for j in 1:nlas
+            rpad(locs[j].id, 26) == id && (r = j)
+        end
+        if r == 0
+            irc = 1
+            continue
+        end
+        l = locs[r]
+        l.area != -99999.0f0 ? (c.sarea[k] = l.area) : (aok = false)
+        if k <= nlas && l.x != -99999.0f0
+            c.xloc[k] = l.x; c.yloc[k] = l.y; c.locok[k] = true
+        end
+    end
+    return irc, aok
+end
+
+# BMSTND (the DO 10/20/40/45 and landscape-routine bound) and STOCK(k) — a BMCOM LOGICAL(MXSTND) that bmsetp.f:174
+# sets only for 1..BMSTND, so a GP stand-list entry past it reads .FALSE.
+@inline _bm_nstd(c::WwpbPpeCtx, stands) = min(Int(c.p.bmstnd), length(stands))
+@inline _stk(c::WwpbPpeCtx, k::Integer) = 1 <= k <= length(c.stock) && c.stock[k]
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
 # returns the stream after a kernel call. coeffs = the BMINIT tables of `p`.
@@ -212,15 +258,22 @@ ATTRACT/OW parameters, SDD/RVOD from the drought model and the bad-year LBAD/IBA
 """
 function bmatct_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p; w = _wwpb_w!(c)
-    n = length(stands)
+    n = _bm_nstd(c, stands)
+    # BM arrays (NUMER/BKP/ATTC …, STOCK) at the list position CURR; the spatial data at SPLAAR/SPLALO/SPLADS
+    # (BMSDIX(CURR)) — bmatct.f:241/277/409/422/572/604
+    sp = [Int(c.bmsdix[i]) for i in 1:n]
     if c.ls === nothing
-        c.ls = WwpbLandscape(c.xloc[1:n], c.yloc[1:n], c.sarea[1:n], c.stock[1:n];
+        c.ls = WwpbLandscape(c.xloc[sp], c.yloc[sp], c.sarea[sp], Bool[_stk(c, i) for i in 1:n];
                              cbkpo = p.cbkpo, cbaho = p.cbaho, cbaspo = p.cbaspo, cspo = p.cspo,
                              cbao = p.cbao, crvond = p.crvond)
         c.ls.acdone = p.acdone
     end
     ls = c.ls
-    ls.stock .= c.stock[1:n]
+    for i in 1:n
+        ls.stock[i] = _stk(c, i)
+        k = sp[i]; ls.xloc[i] = c.xloc[k]; ls.yloc[i] = c.yloc[k]; ls.area[i] = c.sarea[k]
+        ls.locok[i] = k <= length(c.locok) && c.locok[k]
+    end
     if !p.outoff
         if _wwpb_gpget2!(c.at_prms, p.gp, 310, iyr, 7)
             c.at_prms[1] >= 0f0 && (ls.cbkpo[1] = c.at_prms[1]); c.at_prms[2] >= 0f0 && (ls.cbaho[1] = c.at_prms[2])
@@ -582,15 +635,15 @@ wwpb/bmpher.f BMPHER — repelling pheromone (RPHERO, GP 302): REPPHE = 1 for ev
 """
 function bmpher!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
-    for i in eachindex(stands)
-        c.stock[i] && (stands[i].repphe = 1f0)              # bmpher.f:66-68
+    for i in 1:_bm_nstd(c, stands)
+        _stk(c, i) && (stands[i].repphe = 1f0)              # bmpher.f:58-68 DO 15 ISTD = 1, BMSTND
     end
     lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 302, iyr, 7)   # :73
     lst === nothing && return stands
     propeff = c.ph_prms[1] / 100f0                          # :76
     propeff <= 0f0 && return stands
     for istd in lst
-        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue   # :82 (STOCK(ISTD) .OR. ISTD.LE.0)
+        (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue   # :82 (STOCK(ISTD) .OR. ISTD.LE.0)
         st = stands[istd]
         infest = 0f0; totree = 0f0
         for isiz in 1:WWPB_NSCL
@@ -614,14 +667,14 @@ PRMS(1)·0.01 for the listed ones.
 """
 function bmaph!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
-    for i in eachindex(stands)
-        c.stock[i] && (stands[i].atrphe = 0f0)              # bmpher.f:126-128
+    for i in 1:_bm_nstd(c, stands)
+        _stk(c, i) && (stands[i].atrphe = 0f0)              # bmpher.f:119-128 DO 100 ISTD = 1, BMSTND
     end
     lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 303, iyr, 7)   # :133 (shares BMPHER's PRMS)
     lst === nothing && return stands
     x = c.ph_prms[1] * 0.01f0
     for istd in lst
-        (istd > 0 && istd <= length(stands) && c.stock[istd]) && (stands[istd].atrphe = x)
+        (istd > 0 && istd <= length(stands) && _stk(c, istd)) && (stands[istd].atrphe = x)
     end
     return stands
 end
@@ -636,8 +689,8 @@ the routine still runs the yearly shift.)
 """
 function bmpstc!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
-    for i in eachindex(stands)
-        if c.stock[i]                                         # bmpstc.f:44-49
+    for i in 1:_bm_nstd(c, stands)
+        if _stk(c, i)                                         # bmpstc.f:44-49 DO 3 ISTD = 1, BMSTND
             stands[i].spray = stands[i].spray2
             stands[i].spray2 = 0f0
         end
@@ -646,7 +699,7 @@ function bmpstc!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     lst === nothing && return stands
     c.ps_pspray = c.ps_prms[1]
     for istd in lst
-        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
         any(>(0f0), st.pbkill) && continue                   # :76-82 INFEST
         st.spray = c.ps_pspray; st.spray2 = c.ps_pspray
@@ -666,8 +719,11 @@ function bmavg!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, kdbh::Float32, khigh::
     tarea = 0f0; thigh = 0f0; tsdi = 0f0; twet = 0f0
     tba = zeros(Float32, length(stands))
     wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
-    for i in eachindex(stands)                                # bmavg.f DO 500
-        c.stock[i] || continue
+    nstd = _bm_nstd(c, stands)
+    # STOCK at the list position ISTD; the BM arrays, SPLAAR and WTSC at SINDX = BMSDIX(ISTD) (bmavg.f:81-85)
+    for istd in 1:nstd                                        # bmavg.f DO 500
+        _stk(c, istd) || continue
+        i = Int(c.bmsdix[istd])
         st = stands[i]; sarea = c.sarea[i]
         sarea == 0f0 && continue
         tarea += sarea
@@ -713,8 +769,9 @@ function bmavg!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, kdbh::Float32, khigh::
     kwet != 0f0 && (c.avwet = twet / tarea)
     ksdi != 0f0 && (c.avsdi = tsdi / tarea)
     thigh = 0f0; tsdi = 0f0; twet = 0f0
-    for i in eachindex(stands)                                # DO 900
-        c.stock[i] || continue
+    for istd in 1:nstd                                        # DO 900
+        _stk(c, istd) || continue
+        i = Int(c.bmsdix[istd])
         st = stands[i]; sarea = c.sarea[i]
         sarea == 0f0 && continue
         khigh != 0f0 && (d = c.avhigh - st.high; thigh += sarea * (d * d))
@@ -776,8 +833,9 @@ function bmdrgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
         rvdl = 1f0 + c.sdd
     end
     wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
-    for i in eachindex(stands)                                # DO 900
-        c.stock[i] || continue
+    for istd in 1:_bm_nstd(c, stands)                         # DO 900: STOCK(ISTD), the rest at SINDX = BMSDIX(ISTD)
+        _stk(c, istd) || continue
+        i = Int(c.bmsdix[istd])
         st = stands[i]
         rvdst = 0f0; stdeff = 0f0
         (c.dr_khigh != 0f0 && c.sdhigh != 0f0) && (stdeff = stdeff + c.dr_khigh * (st.high - c.avhigh) / c.sdhigh)
@@ -920,7 +978,12 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         end
         c.bmend = bmstnd - nsst                                     # :244
         p.bmstnd = Int32(bmstnd)
-        p.lbmspr = all(id -> id in c.locids, p.bmstds[1:bmstnd])    # SPLAEX + SPLAAR (:250-262)
+        if c.locs === nothing
+            p.lbmspr = all(id -> id in c.locids, p.bmstds[1:bmstnd])    # SPLAEX + SPLAAR (:250-262)
+        else
+            irc, aok = _wwpb_splaex!(c, p.bmstds[1:bmstnd])
+            p.lbmspr = irc == 0 && aok                                  # :248-250, DO 50 SPLAAR IRC (a blank area)
+        end
         if p.lbmspr                                                  # :263-272 TACRES / STKACR
             c.tacres = 0f0; c.stkacr = 0f0
             for i in 1:min(bmstnd, length(c.sarea))  # (a supplemental NONSTOCK stand only adds to TACRES,
@@ -1182,7 +1245,7 @@ function bmsani!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     c.sa_effc <= 0f0 && return stands
     minsc = c.sa_minsc; maxsc = c.sa_maxsc; rvmax = c.sa_rvmax; effc = c.sa_effc
     for istd in mylst
-        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
         ipc = Int(st.iqptyp[1])
         vremov = 0f0; sm = 0f0
@@ -1251,7 +1314,7 @@ function bmsalv!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
         (p.l2d[isiz] == c.sv_maxsc && maxliv == -1) && (maxliv = isiz)
     end
     for istd in Int.(r.stands)
-        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
         sm = 0f0
         for ipc in 1:3, isc in c.sv_minsc:c.sv_maxsc, iag in 1:c.sv_maxage
@@ -1294,7 +1357,7 @@ function bmsmgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     n = min(length(r.prms), 7, 2); c.sm_prms[1:n] .= r.prms[1:n]
     c.sm_pslrem[1] = c.sm_prms[1]; c.sm_pslrem[2] = c.sm_prms[2]
     for istd in Int.(r.stands)
-        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
         for isc in 1:WWPB_MXDWHZ
             jsc = min(isc, WWPB_MXDWSZ)
@@ -1749,7 +1812,8 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         ips_slsh += st.dwphos[j, k]
     end
     cb = view(c.bo_cb, :, istd)
-    bkpa = c.ls === nothing ? 0f0 : c.ls.bkpa[istd]
+    # BKPA(MXSTND) is written by BMATCT at the list positions 1..BMSTND only; BMOUT reads it at SINDX
+    bkpa = (c.ls === nothing || istd > length(c.ls.bkpa)) ? 0f0 : c.ls.bkpa[istd]
     if p.lbmcyc
         if iyr == c.miy[c.micyc - 1]
             cb[1] = bkpa; cb[2] = st.grfstd; cb[3] = st.bastd; cb[4] = st.bah[WWPB_NSCL+1]
@@ -1817,7 +1881,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             c.lprhdbmc = true
         end
         F = _fortran_f
-        print(io, " ", _fortran_i(c.miy[c.micyc - 1], 4), " ", _fortran_i(iyr, 4), " ", rpad(p.bmstds[istd], 26)[1:26],
+        print(io, " ", _fortran_i(c.miy[c.micyc - 1], 4), " ", _fortran_i(iyr, 4), " ", (istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26),
               F(cb[1], 6, 2), " ", F(cb[2], 3, 1), " ", F(cb[3], 5, 1), " ", F(cb[4], 5, 1), " ", F(cb[10], 5, 1),
               " ", F(cb[5], 6, 1), " ", F(cb[6], 6, 1), " ", F(cb[11], 6, 1),
               " ", F(cb[7], 7, 1), " ", F(cb[8], 7, 1), " ", F(cb[12], 7, 1), " ", F(cb[9], 7, 2),
@@ -1906,19 +1970,22 @@ fast/slow/beetle kill = min(TPBK·1/OTPA, 1)·PROB (host or nonhost row by HSPEC
 Prognosis WK2 the slow part gives way, otherwise the extra Prognosis mortality goes to the standing and
 down dead-wood pools over IBMMRT years (SDECRT/DDECRT/FALLRT, the SAVEd DMX carries over trees and calls,
 never reset); WK2 ≤ PROB − 1e-6; and on a sanitation (LOKS) stand listed in MYLSTS the host classes
-MINSCS..MAXSCS add AREMS/ATREEI·PROB. Returns CVOLREM(·,1)+CVOLREM(·,2), the OCVREM(7) increment.
-BTKL→SVMORT (SVS snag display) is not ported (output only).
+MINSCS..MAXSCS add AREMS/ATREEI·PROB. A host record's SVS share goes to `c.btkl` (bmkill.f:285-297: the final WK2
+when the Prognosis WK2 did not exceed it, else MBTL); other records keep whatever an earlier call left there (see
+`btkl`). Returns `nothing` when the stand takes the early exit (:66/:83 — no SVMORT(2) and no OCVREM(7) update),
+else (CVOLREM(IBMSTD,1), CVOLREM(IBMSTD,2)), the two OCVREM(7) addends of bmkill.f:318 (the caller adds them left to
+right and runs SVMORT(2, BTKL, MIY(ICYC)), bmkill.f:309).
 """
 function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, trees, wk2::AbstractVector{Float32};
                      order, hspec::AbstractMatrix{<:Integer}, ispfll::AbstractVector{<:Integer} = c.p.ispfll)
     p = c.p
-    p.ibmyr1 == 0 && return 0f0                                      # :66
+    p.ibmyr1 == 0 && return nothing                                  # :66
     nstd = Int(p.bmstnd)
     ibmstd = 0
     for j in 1:nstd                                                  # OPBISR (BMSDIX ascending)
         c.bmsdix[j] == istnd && (ibmstd = j; break)
     end
-    (ibmstd <= 0 || !c.stock[ibmstd]) && return 0f0                  # :83
+    (ibmstd <= 0 || !c.stock[ibmstd]) && return nothing              # :83
     st = stands[ibmstd]
     pb = Int(p.pbspec)
     upage = (0, 1, 5, 10, 300)
@@ -1937,6 +2004,7 @@ function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, t
             mbtl  = min(st.tpbk[k, ty, 3] * x, 1.0f0) * prob
             msum = mfast + mslow + mbtl
             mprg = wk2[i]
+            basmrt = wk2[i]                                          # :143 BASMRT (the Prognosis WK2)
             if msum > mprg
                 if (mfast + mbtl) < mprg
                     mslow = mslow - (msum - mprg)
@@ -1972,7 +2040,8 @@ function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, t
                     (prob - wk2[i]) <= 1.0f-5 && (wk2[i] = prob - 1.0f-6)
                 end
             end
+            lx && (c.btkl[i] = basmrt <= wk2[i] ? wk2[i] : mbtl)      # :291-297
         end
     end
-    return st.cvolrem[1] + st.cvolrem[2]
+    return (st.cvolrem[1], st.cvolrem[2])
 end

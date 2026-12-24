@@ -198,3 +198,28 @@ C     (I, ISPC, DBH, PROB, CFV, WK2).
       CLOSE (96)
       RETURN
       END
+      SUBROUTINE BMKBTK(ISTD, IYR, BTKL, MAXTRX)
+C     BMKILL's SVMORT(2,...) argument (gated on WWPB_DMP=BMKILL): 'X' header (PPE stand, BM stand, year,
+C     ITRN, bmkill.f's implicit-INTEGER MAXTREE = the bound of its BTKL zeroing loop), then 'x' I BTKL(I)
+C     for every record 1..ITRN.
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'CONTRL.F77'
+      INTEGER ISTD, IYR, MAXTRX, I, LY
+      REAL BTKL(*)
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMKILL') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,6I8)') 'X',ISTND,ISTD,IYR,ITRN,MAXTRX
+      DO 10 I = 1, ITRN
+        WRITE (96,'(A,I6,1X,Z8.8)') 'x',I,BTKL(I)
+   10 CONTINUE
+      CLOSE (96)
+      RETURN
+      END

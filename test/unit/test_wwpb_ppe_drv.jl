@@ -34,7 +34,7 @@ function _drv_records(path)
             cur["G"] = (t[2] == "T", t[3] == "T", _h32.(t[4:end])...)
         elseif t[1] == "IQPTYP"
             cur["IQPTYP"] = parse.(Int, t[2:end])
-        elseif t[1] in ("K", "H", "T", "W")            # BMSDIT / BMKILL tree inputs (see _sdit_blocks, _kill_replay)
+        elseif t[1] in ("K", "H", "T", "W", "X", "x")  # BMSDIT / BMKILL tree inputs, BTKL (see _sdit_blocks, _kill_replay)
             continue
         else
             cur[t[1]] = _h32.(t[2:end])
@@ -137,6 +137,7 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
                          xloc = Float32[loc[id].x for id in ids], yloc = Float32[loc[id].y for id in ids],
                          micyc = 2, bmend = recs[1]["L"][4],
                          stdids = [strip(x) for x in m.stand_ids], locids = [strip(l.id) for l in m.locs])
+    c.bmsdix = collect(1:nstd)                               # DISPERSE lists every stand, in order (BMSDIX = 1..N)
     land = routine in _DRV_LANDSCAPE
     lastcyc = 0; ncall = 0; nmoved = 0; bad = String[]
     i = 1
@@ -473,9 +474,25 @@ function _kill_blocks(path)
     return blocks
 end
 
-function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = false)
+# bmkill.f:309's SVMORT(2, BTKL, …) argument after each call: 'X' ISTND ISTD IYR ITRN MAXTREE, then 'x' I BTKL(I)
+function _btkl_blocks(path)
+    blocks = Dict{Tuple{Int,Int},Any}(); cur = nothing
+    for l in eachline(path)
+        t = split(l)
+        if t[1] == "X"
+            cur = (itrn = parse(Int, t[5]), maxtree = parse(Int, t[6]), v = Float32[])
+            blocks[(parse(Int, t[4]), parse(Int, t[2]))] = cur
+        elseif t[1] == "x" && cur !== nothing
+            push!(cur.v, _h32(t[3]))
+        end
+    end
+    return blocks
+end
+
+function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = false, freshbtkl::Bool = false)
     recs = _drv_records(joinpath(_DRV, "$case.BMKILL.dump"))
     blk = _kill_blocks(joinpath(_DRV, "$case.BMKILL.dump"))
+    btk = _btkl_blocks(joinpath(_DRV, "$case.BMKILL.dump"))
     m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
     tweak === nothing || tweak(p)
     nstd = maximum(r["istd"] for r in recs)
@@ -508,6 +525,7 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
             for h in b["H"]; hspec[:, h[1]] .= h[2:4]; @assert ispfll[h[1]] == h[5]; end
             trees = (n = n, dbh = dbh, tpa = tpa, cuft_vol = cfv)
             wk0 = copy(wk2)
+            freshbtkl && fill!(c.btkl, 0f0)          # mutation: the intended `DO I = 1, MAXTRE` zeroing
             ov = FVSjl.bmkill_ppe!(c, sts, istnd, trees, wk2; order = order, hspec = hspec)
             ncall += 1
             d = _drv_diff(sts[ibmstd], ps)
@@ -515,7 +533,11 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
             all(reinterpret(UInt32, wk2[i]) == reinterpret(UInt32, v) for (i, v) in exp) || push!(d, "WK2")
             reinterpret(UInt32, c.kl_dmx) == reinterpret(UInt32, bp["K"][6]) || push!(d, "DMX")
             c.loks1 == ps["Q"][4] || push!(d, "LOKS1")
-            ov == ps["R"][3] + ps["R"][4] || push!(d, "OCVREM7")
+            ov == (ps["R"][3], ps["R"][4]) || push!(d, "OCVREM7")
+            bk = btk[(y, istnd)]
+            (bk.maxtree == 0 && bk.itrn == n && length(bk.v) == n) || push!(d, "BTKL-hdr")
+            all(reinterpret(UInt32, c.btkl[i]) == reinterpret(UInt32, bk.v[i]) for i in 1:min(n, length(bk.v))) ||
+                push!(d, "BTKL")
             (any(wk0[i] != v for (i, v) in exp) || !isempty(_drv_diff(_drv_load(r), ps)) || b["K"][6] != bp["K"][6]) && (nmoved += 1)
             isempty(d) || push!(bad, "$y/$(r["istd"]): " * join(d, ","))
         end
@@ -524,7 +546,7 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
 end
 
 @testset "WWPB BMKILL (beetle kill -> FVS WK2, dead wood, sanitation) vs FVSppbmp" begin
-    for (case, n) in (("d_year", 6), ("d_mgmt", 2), ("d_stress", 4), ("d_stress2", 4), ("d_ips4", 2))
+    for (case, n) in (("d_year", 6), ("d_mgmt", 2), ("d_stress", 4), ("d_stress2", 4), ("d_ips4", 2), ("d_svs", 6))
         ncall, nmoved, bad = _kill_replay(case)
         isempty(bad) || @info "BMKILL" case bad[1:min(end, 6)]
         @test ncall == n && isempty(bad)
@@ -533,6 +555,9 @@ end
     # the sanitation removals (LOKS, MYLSTS) and the extra-Prognosis dead wood each move the result
     @test !isempty(_kill_replay("d_mgmt"; noloks = true)[3])
     @test !isempty(_kill_replay("d_year"; nodw = true)[3])
+    # BTKL is never zeroed (bmkill.f:88 loops to the undeclared MAXTREE = 0): the non-host and past-ITRN entries keep
+    # the previous stand's / cycle's values, and that stale argument is what SVMORT(2) gets
+    @test any(occursin("BTKL", b) for b in _kill_replay("d_year"; freshbtkl = true)[3])
     # Unreachable in FVS (documented, not mutation-killable): the slow-kill give-way `MSLOW = MSLOW-(MSUM-MPRG)`
     # (bmkill.f:152) needs TPBK(,,2) > 0, but every OAKILL writer (bmcwin/bmfmrt/bmqmrt) runs before the FAST
     # BMMORT, which zeroes OAKILL, so the slow pass always adds 0; and the age class past UPAGE(4)=10 needs

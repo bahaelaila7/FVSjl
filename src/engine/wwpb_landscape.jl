@@ -753,6 +753,7 @@ mutable struct WwpbLandscape
     selfbkp::Matrix{Float32}  # SELFBKP(2,n)
     bkps   ::Vector{Float32}  # BKPS(n)
     bkpa   ::Vector{Float32}  # BKPA(n) — post-dispersal BKP of the main beetle (bmatct.f:725/743; bmout)
+    locok  ::Vector{Bool}     # SPLADS IRC = 0 for the stand (a location record); else splads.f returns DIST = 0
 end
 
 function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
@@ -767,7 +768,7 @@ function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
                   0.0f0, 0.0f0,
                   Float32.(cbkpo), Float32.(cbaho), Float32.(cbaspo), Float32.(cspo),
                   Float32(cbao), Float32(crvond),
-                  z2(), z2(), z2(), zeros(Float32, n), zeros(Float32, n))
+                  z2(), z2(), z2(), zeros(Float32, n), zeros(Float32, n), fill(true, n))
 end
 
 # -----------------------------------------------------------------------------
@@ -927,7 +928,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
                     else
                         dx0 = ls.xloc[targ] - ls.xloc[curr]
                         dy0 = ls.yloc[targ] - ls.yloc[curr]
-                        dist = _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI
+                        dist = (ls.locok[targ] && ls.locok[curr]) ? _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI : 0f0   # SPLADS
                         tarea = ls.area[targ] * AC2SQM
                         tdist = 0.5f0 * _wwpb_sqrtf(tarea)
                         dist < (cdist + tdist) && (dist = cdist + tdist)
@@ -1051,7 +1052,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 dx0 = ls.xloc[targ] - ls.xloc[curr]
                 dy0 = ls.yloc[targ] - ls.yloc[curr]
-                dist = _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI
+                dist = (ls.locok[targ] && ls.locok[curr]) ? _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI : 0f0   # SPLADS
                 tarea = ls.area[targ] * AC2SQM
                 tdist = 0.5f0 * _wwpb_sqrtf(tarea)
                 dist < (cdist + tdist) && (dist = cdist + tdist)

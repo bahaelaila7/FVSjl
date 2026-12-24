@@ -207,7 +207,7 @@ function wwpb_ppe_init(maxsp::Integer = 18)
         false, false, false, false, false, false, false, false, false, Int32(0), Int32(0), Int32(0), Int32(0),
         true,
         false, 0f0,
-        Int32(0), fill(" "^26, WWPB_MXSTND), zeros(Float32, WWPB_MXSTND, 3, 2),
+        Int32(0), fill("\0"^26, WWPB_MXSTND), zeros(Float32, WWPB_MXSTND, 3, 2),   # BMSTDS: COMMON, never initialized ⇒ NUL bytes
         Int32(0), String[], Float32[], String[],
         zeros(Float32, 8), 0f0, 0f0, 0f0, " "^26,
         WwpbGP())

@@ -1159,10 +1159,17 @@ const _FATAL_GROW = (; accretion = 0f0, mortality = 0f0)
 # AND TRIPLE — and BMKILL before GRADD's UPDATE. `pre(s, old_tpa, fint)` is the non-tripling-cycle seam (the
 # same place as a plain `wwpb_barrier` Function); on a tripling cycle the seam moves after TRIPLE:
 # `post(s, full_prob, wk2)` sees the tripled records at full PROB with TRIPLE's WK2 split and may raise `wk2`.
+# `cvrem()` (asked by write_sum_file once per grown cycle) returns that cycle's BMKILL OCVREM(7) addends
+# (CVOLREM(·,1), CVOLREM(·,2)) — `nothing` when BMKILL took its early exit. `phase1(s)` is called where ppmain.f's
+# phase-1 loop would GETSTD the stand (write_sum_file, just before GRINCR's SVS picture): the PPE SVS common swap.
 struct PPEWwpbSeam
     pre::Function
     post::Function
+    cvrem::Function
+    phase1::Function
 end
+PPEWwpbSeam(pre::Function, post::Function) = PPEWwpbSeam(pre, post, () -> nothing, s -> nothing)
+PPEWwpbSeam(pre::Function, post::Function, cvrem::Function) = PPEWwpbSeam(pre, post, cvrem, s -> nothing)
 
 function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
