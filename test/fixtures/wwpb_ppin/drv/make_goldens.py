@@ -11,6 +11,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 ROUTINES = {
     'd_stress':  (2001, ['BMCWIN', 'BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
     'd_stress2': (2001, ['BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
+    'd_stress3': (2001, ['BMLITE', 'BMOBB', 'BMQMRT']),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
     shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)

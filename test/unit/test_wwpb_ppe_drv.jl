@@ -115,7 +115,8 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
 end
 
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
-                   [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")]
+                   [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
+                   [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES

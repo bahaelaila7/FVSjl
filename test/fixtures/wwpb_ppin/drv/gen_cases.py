@@ -46,5 +46,10 @@ C["d_stress"] = master(f("LIGHTN", "1.", "0.05") + f("QWINDTH", "1.", "15.", "8.
 C["d_stress2"] = master(f("LIGHTN", "1.", "0.3") + f("LIGHTN", "1993.", "0.")
                         + f("QMORT", "1.", "5.", "2.", None, None, "0.8") + f("OTHERBB", "1995.", "2.", None, "0.", "0.9", "1.")
                         + f("QDEFOL", "1992.", "1.", "0.9") + BASE, HIST)
+# fractional strike counts (DENS*SAREA = 0.548: the remainder draw), OTHATT past the 1.0 cap and a GRF screen,
+# and three QMORT windows so NYR reaches 3 (R**NYR as __powisf2)
+C["d_stress3"] = master(f("LIGHTN", "1.", "0.0137") + f("OTHERBB", "1.", "15.", "3.", "0.", "1.5", "0.97")
+                        + f("QMORT", "1.", "6.", "1.", "3.", "20.", "0.3") + f("QMORT", "1993.", "6.", "1.", "3.", "20.", "0.3")
+                        + f("QMORT", "1996.", "6.", "1.", "3.", "20.", "0.3") + BASE, HIST)
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
