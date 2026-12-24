@@ -1769,19 +1769,6 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
                         0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1))
 
-"""
-One ECON harvest cost or revenue record (HRVVRCST / HRVRVN): `amount` per `unit`,
-applied to harvested trees with DBH in `[dbh_lo, dbh_hi)`. `sp` is the species the
-record applies to (0 = all). Unit codes (ECNCOM.F77): 1=per tree, 2=per MBF, 3=per CCF.
-"""
-struct EconCostRev
-    amount::Float32
-    unit::Int32
-    dbh_lo::Float32
-    dbh_hi::Float32
-    sp::Int32
-end
-EconCostRev(amount, unit, lo, hi) = EconCostRev(Float32(amount), Int32(unit), Float32(lo), Float32(hi), Int32(0))
 
 # ---------------------------------------------------------------------------
 # ECON faithful per-cycle engine state — COMMON /ECNCOM/ (ECNCOM.F77, keyword tables + control) and
@@ -1918,21 +1905,12 @@ function EconCalc(nsp::Integer)
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end
 
-"ECON economic-analysis state (no globals): discount rate, cost/revenue keyword tables, accumulated streams."
+"ECON extension state (no globals): on/off + the faithful ECIN/ECSTATUS/ECHARV/ECCALC engine (econ_calc.jl)."
 mutable struct EconState
     active::Bool
-    discount_rate::Float32                # discount/interest rate (fraction); STRTECON field 2 / 100 (default 0, ecinit.f:15)
-    ann_cost::Float32                     # ANNUCST total annual management cost ($/ac/yr)
-    hrv_cost::Vector{EconCostRev}         # HRVVRCST variable harvest costs
-    hrv_rev::Vector{EconCostRev}          # HRVRVN harvest revenues (per species)
-    base_year::Int32                      # ECON analysis start year (−1 until set)
-    harvests::Vector{NTuple{3,Float32}}   # accumulated (year, cost, revenue) per harvest
-    cycle_cost::Float32                   # this cycle's harvest cost so far (accrued per cut tree)
-    cycle_rev::Float32                    # this cycle's harvest revenue so far
     calc::Union{Nothing,EconCalc}                   # faithful ECSTATUS/ECHARV/ECCALC engine (built at ECIN time)
 end
-EconState() = EconState(false, 0.0f0, 0f0, EconCostRev[], EconCostRev[], Int32(-1),
-                        NTuple{3,Float32}[], 0f0, 0f0, nothing)
+EconState() = EconState(false, nothing)
 
 # ---------------------------------------------------------------------------
 # StandState{V} — the whole simulation state for ONE stand. Parametric on the

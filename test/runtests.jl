@@ -327,7 +327,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_ec_volume_topkill.jl")     # EC broken-top TOTAL-cubic CFTOPK trim (ect01 cyc0 bit-exact vs FVSec_g16; closed the TCuFt +2 corner via r4_topkill in the FW2 branch)
     include("unit/test_snag.jl")                # FFE-F7: snag falldown + decay dynamics (FMSFALL)
     include("unit/test_consumption.jl")         # FFE-F7/F8: fire fuel consumption + carbon release (FMCONS)
-    include("unit/test_econ.jl")                # C8: ECON economic-analysis core (eccalc.f)
+    include("unit/test_econ.jl")                # C8: ECON keyword block + log-graded harvest revenue (ecin.f / echarv.f)
     include("integration/test_econ_logs.jl")    # ECON per-log HRVRVN 4/5: ECVOL slots + ECHARV vs oracle, 38 cases / 22 variants (fixtures/econ_logs)
     include("integration/test_longrun.jl")# C4: COMCUP zero-PROB record deletion (long unthinned run)
     include("integration/test_event_monitor.jl")# C4: event monitor (IF/THEN/ENDIF) evaluator + firing
