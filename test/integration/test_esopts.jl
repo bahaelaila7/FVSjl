@@ -21,6 +21,8 @@
 # ie_design5 / kt_design5: a DESIGN card after the DATABASE block declaring 5 points for 4 tree-data points — the padded record-less
 # point's PSLO/PASP are the stand slope/aspect (esplt2.f:184-193, :216-227); FVSjl sized the per-point topography at TreeSQL time
 # and fed that point plot 1's (IE 2016 TPA 2410 vs 2378). Fixed in finalize_design! (standstats.jl).
+# ie_ezcruise_d5: the same + EZCRUISE — INADV=1 but IPTKNT>0 (only an inventory with no projectable tree latches LSTKNT,
+# initre.f:280-292), so the padded point keeps the stand slope; the separate estab.inv_bare latch is what does that.
 # Fixtures + generator: test/fixtures/esopts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -52,7 +54,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 42
+@test length(_EO_CASES) == 43
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

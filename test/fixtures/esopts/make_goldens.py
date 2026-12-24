@@ -112,6 +112,10 @@ CASES.update({
 CASES.update({
     'ie_design5': ('ie', '', kw('DESIGN', '', '', '', 5.0, 0.0), False),
     'kt_design5': ('kt', '', kw('DESIGN', '', '', '', 5.0, 0.0), False, '196396140020004'),
+    # EZCRUISE on a stand WITH trees sets INADV (esin.f:348-350) but not LSTKNT/IPTKNT (only initre.f:280-292's IREC1<1
+    # does): the padded record-less point still gets the stand slope/aspect (esplt2.f:72-77,216-227), which only the
+    # separate inventory-bare latch (estab.inv_bare) keeps — a merged inadv would leave it the zero PSLO.
+    'ie_ezcruise_d5': ('ie', kw('EZCRUISE'), kw('DESIGN', '', '', '', 5.0, 0.0), False),
 })
 
 # TT planted ponderosa pine (tt/essubh.f CASE(10)): HHT = EXP(PN + EMSQR·DILATE·BNORM·0.49076) with PN reading the plot's
