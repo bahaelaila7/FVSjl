@@ -113,7 +113,8 @@ end
 # ROLE (measured, cont.64): this is the AUTO-ESTABLISHMENT height-class model (estab.f:931). It is NOT
 # the NATURAL-keyword height path — live instrumentation showed the single CALL ESXCSH never fires for
 # NATURAL regen (XCSHTRC=0 while regen occurs), same as essubh (auto-estab, cont.56). Serves the auto-estab
-# mode; the NATURAL-keyword per-tree height source remains unresolved (additive placeholder in establish!).
+# mode; NATURAL-keyword trees take their height from the estab.f DO 322 planted/natural path (estb_planted_height),
+# in establish! and in the AUTOES tally alike.
 # Coefficients by time-class (ITIME 1/2/3) × species. sp 13,15-17 → 0.5; sp 18-22 → 5.0 (fixed).
 const _IE_ESXCSH_SHIFT = Float32[4.0,4.0,2.0,2.0,2.0,2.0,4.0,2.0,2.0,4.0,2.0, 0,0,0,0,0,0,0,0,0,0,0,0]
 # BB/CC (3 time-classes × 23 species). Access [itime, sp].
@@ -2276,11 +2277,11 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     any(==(stand_kodfor(s)), _IE_ESTAB_IFORCD) || (est.stoadj = 0f0)
     # INADV=1 bare-stand bypass (estab.f:319,511 `IF(INADV.EQ.1 .OR. NTALLY.NE.1) GO TO …`): on a bare stand FVS
     # runs the establishment scheduler REGARDLESS of the LAUTAL/LINGRW auto-tally flags (so a bare stand with
-    # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inadv persists from
+    # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inv_bare persists from
     # stand setup (simulate.jl setup_growth!, IREC1<1 at inventory read — initre.f:280-289). NON-bare stands (INADV=0)
     # keep the original gate exactly. (The former inline `cycle 1 && trees.n == 0` catch also fired on a cycle-1
     # CLEARCUT — an inventoried stand with ITRN=0 only post-harvest — which FVS never treats as bare.)
-    _bare = est.inadv
+    _bare = est.inv_bare
     # esnutr.f:345-359: with the automatic tallies off, a PLANT/NATURAL due this cycle still CALLs ESTAB (NTALLY=99);
     # with STOADJ<0.0001 its plot loop is the no-stocking branch below — no natural record, but the per-plot ESAVE
     # chain + EMSQR that the DO 322 keyword trees' ESSUBH heights read (estab.f:957-1075). CI runs this by default
@@ -2430,9 +2431,10 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # keeps NPTIDS=IPTINV−NONSTK with the unset PSLO/PASP=0 for the record-less points for the WHOLE run. Testing the
     # current s.trees.n turned that 0 into the stand slope from cycle 2 on, once the cycle-1 ingrowth existed (FIA IE
     # 49325473020004 plant, 8 dead records on 3 of 4 points: live ESTAB debug point 4 SLO 0.00 ASP 0, jl 0.45/71°).
-    # IPTKNT>0 ⟺ !INADV (the setup latch on the inventory count; EZCRUISE is unported). NOT the current s.trees.n,
-    # which is 0 after a clearcut although the inventory had projectable trees (esplt2.f resolves the empty points).
-    if !est.inadv && !isempty(p.point_slope)
+    # IPTKNT>0 ⟺ !inv_bare (the setup latch on the inventory count; an EZCRUISE keyword sets INADV but not IPTKNT).
+    # NOT the current s.trees.n, which is 0 after a clearcut although the inventory had projectable trees (esplt2.f
+    # resolves the empty points).
+    if !est.inv_bare && !isempty(p.point_slope)
         _need = false
         @inbounds for k in 1:length(p.point_slope)
             (k > length(p.point_ids) || p.point_ids[k] == 0) && (_need = true; break)

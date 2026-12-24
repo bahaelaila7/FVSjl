@@ -87,12 +87,16 @@ function bc_crcons!(s::StandState)
     crcon = zeros(Float32, nsp); crhtdbh = zeros(Float32, nsp); crht = zeros(Float32, nsp)
     crdbh2 = zeros(Float32, nsp); crbal = zeros(Float32, nsp); crlnccf = zeros(Float32, nsp)
     crsd = zeros(Float32, nsp)
+    dw1 = occursin("SBSdw1", series)
     @inbounds for i in 1:15
         j = z.seq[i]; (j < 1 || j > nsp) && continue         # unused column
-        crcon[j] = z.con[i] + z.el[i]*elm + z.el2[i]*elm*elm +
-                   z.slp[i]*slp + z.slp2[i]*slp*slp + z.sasp[i]*sn*slp + z.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
-        crhtdbh[j] = z.htdbh[i]; crht[j] = z.ht[i]; crdbh2[j] = z.dbh2[i]
-        crbal[j] = z.bal[i]; crlnccf[j] = z.lnccf[i]; crsd[j] = sqrt(z.see[i])
+        # crown.f:696-701: in SBSdw1, species 9/11/12 (BL/EP/AT) take the IDF coefficients of the SAME column I (IZN =
+        # MRT_IDF for that I only, then IZN = OLDZN) — the column, not the species, so CRKONST(IDF)%SEQ is not consulted.
+        zc = (dw1 && (j == 9 || j == 11 || j == 12)) ? _BC_CR_IDF : z
+        crcon[j] = zc.con[i] + zc.el[i]*elm + zc.el2[i]*elm*elm +
+                   zc.slp[i]*slp + zc.slp2[i]*slp*slp + zc.sasp[i]*sn*slp + zc.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
+        crhtdbh[j] = zc.htdbh[i]; crht[j] = zc.ht[i]; crdbh2[j] = zc.dbh2[i]
+        crbal[j] = zc.bal[i]; crlnccf[j] = zc.lnccf[i]; crsd[j] = sqrt(zc.see[i])
     end
     return (crcon, crhtdbh, crht, crdbh2, crbal, crlnccf, crsd)
 end

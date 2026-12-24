@@ -317,8 +317,8 @@ end
 # --- DMNDMR (dmndmr.f) — recompute each tree's DMR (dwarf-mistletoe rating 0..6) from the
 # infection pools after a spread cycle. Per crown third: x = ACTIVE + SUPRSD + DEAD infection;
 # rating k = 2 if x>2, else INT(x) with a stochastic +1 (DMRANN draw ≤ frac). DMR = Σ over the
-# 3 thirds (so 0..6, Hawksworth). Biocontrol pools (DMINF_BC, MISBCI) are omitted — unported and
-# zero for BC/YSM. Stochastic (fractional rounding). Runs after the spread core each cycle.
+# 3 thirds (so 0..6, Hawksworth). Biocontrol pools (DMINF_BC, MISBCI) are omitted — they stay 0 in FVS too: DMCYCL
+# applies biocontrol from activity 2010, which no keyword schedules (DMBCA files 2004; see dm_cycl! below). Stochastic (fractional rounding). Runs after the spread core each cycle.
 # Grow the DM per-tree arrays to the current tree count `n` (the treelist expands between cycles via
 # tripling/regen, but dm_init! only sized to the inventory count). The PERSISTENT infection state
 # (dmr + dminf pools) is preserved for the existing records + zero-filled for new ones; the per-cycle

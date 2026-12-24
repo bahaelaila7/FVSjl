@@ -1001,6 +1001,9 @@ mutable struct Calibration
                                      # DG driver; GRADD's MISTOE/MISMRT reads the pre-UPDATE DBH)
     oc_cr0_cycle::Int32              # OC: the cycle whose hook filled oc_cr0 (−1 = none). organon/vols.f's ORGVOLS branch reads
                                      # ICR at UPDATE — still the cycle-start crown (CROWN runs after), which the hook overwrote
+    oc_nh0::Vector{Int32}            # OC: the cycle-start NORMHT, the ORGANON CR2 crown ANINT(CR2·100) and whether REGENT wrote
+    oc_crnew::Vector{Float32}        #     DBH(K) itself — what `organon_ffert_update!` needs to redo the inline UPDATE/CROWN after
+    oc_direct::Vector{Bool}          #     FFERT changed DG/HTG (grincr.f:574 runs FFERT after MORTS, before GRADD's UPDATE)
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -1085,6 +1088,16 @@ mutable struct Calibration
     # BC V3 DGF's local DDS, SAVEd across calls (-fno-automatic): an EP/OH record outside IDF/ICH reads it unassigned
     # (canada/bc/dgf.f:1950-1964), i.e. the previous record's WK2 — or, first in a call, the last call's.
     bc_dgf_dds::Float32
+    # BC COMMON that nothing resets between the stands of a run (carried by run_keyfile): the ZNKONST row whose slopes
+    # DGCONS last loaded into /DGCOEFFS/ DGLD1…DGDSQ1,DGCCF1 per species (dgf.f:2207-2214; a species DGCONS skips at
+    # :2191 GOTO 11 keeps them), and the ST_COEF row whose STG%SD REGENT's DO 30 reads for an unfit species (regent.f:1547,
+    # loaded at :2093-2106 only for a fit one). 0 = never loaded (the zero static init of a fresh process).
+    bc_dg_ip::Vector{Int32}
+    bc_stg_ip::Vector{Int32}
+    # CR/TT/UT stagnation (cr|tt|ut/dgf.f DSTAG): ISTAGF per species from SDIMAX field 7 (vbase/initre.f:2968-2995, 0 by
+    # grinit), and DSTAG, the COMMON multiplier every DGF call recomputes and HTGF reads (1 by grinit).
+    istagf::Vector{Int32}
+    dstag::Float32
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -1102,6 +1115,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
     Int32(-1),                                                       # oc_cr0_cycle
+    Int32[], Float32[], Bool[],                                      # oc_nh0, oc_crnew, oc_direct (FFERT redo)
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
@@ -1121,7 +1135,9 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
     zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
     Int32[],                                                          # cal_sp_order (IREF order)
-    0f0)                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
+    0f0,                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
+    zeros(Int32, MAXSP), zeros(Int32, MAXSP),                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
+    zeros(Int32, MAXSP), 1f0)                                         # istagf, dstag (CR/TT/UT stagnation)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
@@ -1426,6 +1442,10 @@ mutable struct Establishment
     # PMECH/PBURN = its PRMS(1)/100; IALN(2|3) = 1 when one was found) for the ESTAB call of cycle year `esetpr_year`.
     esetpr::typeof(ESETPR_NONE)
     esetpr_year::Int32
+    # The INVENTORY bare latch: fewer than 1 projectable tree record READ (vbase/initre.f:280-292 IREC1<1 ⇒ ESEZCR
+    # INADV=1 AND LSTKNT=1 ⇒ IPTKNT=0). Separate from `inadv`, which the EZCRUISE keyword (esin.f:348-350) also sets
+    # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT nor the bare path.
+    inv_bare::Bool
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1437,7 +1457,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1))
+                                ESETPR_NONE, Int32(-1), false)
 
 mutable struct DbsState
     enabled::Bool

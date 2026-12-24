@@ -8,34 +8,18 @@
 # sibling of the already-ported R8 Clark (r8clark_vol.jl) — same profile family,
 # different coefficient fit (volume/NVEL/r9coeff.inc, 47 species/groups).
 #
-# Entry: `r9clark_cubic(spp, dbhOb, htTot, prod, mTopP, mTopS, stump)` → vol[15]
-# (vol[1]=total cuft, vol[4]=saw cuft, vol[7]=topwood cuft). Board feet (vol[2])
-# needs the R9LOGS/r9bdft Scribner path (separate follow-up).
+# Entry: `r9clark_cubic(spp, dbhOb, htTot, prod, mTopP, mTopS, stump, bfTopP, bfStmp; ...)` → vol[15]
+# (vol[1]=total cuft, vol[4]=saw cuft, vol[7]=topwood cuft, vol[2]=board feet: International ¼", or Scribner for LS).
+# Board feet are the r9bdft logs of the R9LOGS bucking (`_r9_bucked_bf`, `_r9_scribner_bf`, below).
 #
-# ── VALIDATION STATE (WIP — NOT yet wired into compute_volumes!) ────────────
-# Validated PER-TREE against the live FVSne_new cycle-0 COMPLETE TREE LIST (.trl),
-# computing on the oracle's OWN (dbh,ht,species) — apples to apples:
-#   per-tree CLOSE: SM d=18.1 h=91.9: 65.8 vs 66.0; JP d=11.5: 20.8 vs 20.8;
-#   max per-tree total-cuft diff 1.65 (after the d<1 guard).
-# Aggregated over the oracle's cyc0 trees (Σ vol·tpa, with the d<1→0 guard that
-# compute_volumes! already applies):
-#   TOT 1546.5 / 1558.8    MCH 1338.0 / 1346.7    SAW 294.1 / 292.5   — ALL <1%.
-# (The earlier "6% / 26%" gaps were ARTIFACTS — a whitespace-split column
-# misalignment in the diff harness, and the missing small-tree guard: one YB d=0.1
-# seedling gave 2.5 cuft × 27 tpa ≈ the whole apparent total-cuft gap.) The kernels
-# (r9dia417/r9totHt/r9cuft/r9ht) + r9Prep group-fallback + MRULES R9 + r9cor are
-# faithful. Remaining <1% is per-tree Float32 rounding (Fortran nint vs round) + a
-# few medium-tree residuals (e.g. SM d=10.4: 13.8 vs 15.4) + the exact small-tree
-# cutoff — refinements, not structural. NEXT: wire into compute_volumes! (variant-
-# dispatch + d<1 guard), close the <1% residual, then add board feet (vol[2]).
+# Wired: `compute_volumes_ne!` (this file) is the NATCRS driver for NE/CS/LS and the SN R9 forests (volume.jl
+# compute_volumes! dispatch), also read by the FFE snag volumes (fire/snag.jl) and `r9_natcrs_cuft`. Validated
+# end-to-end in the tiered suite (NE/CS/LS .sum cubic + board feet, FVS_TreeList volumes) against FVS{ne,cs,ls}_up.
 #
-# PER-TREE ORACLE RECIPE (this unblocked the diagnosis): build a clean SINGLE-stand
-# keyfile (CR→LF; take lines up to the first PROCESS), insert a `DATABASE/DSNOUT/
-# <db>/SUMMARY/TREELIDB/END` block BEFORE `TREEDATA`, and NAME THE TREE FILE TO MATCH
-# THE KEYFILE STEM (TREEDATA reads <stem>.tre). Run /tmp/FVSne_new → the `.trl`
-# COMPLETE TREE LIST has per-tree TOT CU / MCH CU / SAW CU / SAW BD columns.
-#
-# Board feet (vol[2]) is also unported. NOT bit-exact → standalone module, not wired.
+# PER-TREE ORACLE RECIPE (from the port): build a clean SINGLE-stand keyfile (CR→LF; take lines up to the first
+# PROCESS), insert a `DATABASE/DSNOUT/<db>/SUMMARY/TREELIDB/END` block BEFORE `TREEDATA`, and NAME THE TREE FILE TO
+# MATCH THE KEYFILE STEM (TREEDATA reads <stem>.tre). The `.trl` COMPLETE TREE LIST has per-tree TOT CU / MCH CU /
+# SAW CU / SAW BD columns.
 # =============================================================================
 
 # --- R9 Clark coefficients (volume/NVEL/r9coeff.inc → CSV) -------------------
@@ -508,8 +492,9 @@ end
 R9 Clark cubic volumes for FIA species `spp`. `prod`="01" (sawtimber) or "02"
 (pulpwood). Returns vol[15]: vol[1]=total cuft, vol[4]=sawtimber cuft, vol[7]=
 topwood cuft (so merch cuft = vol[4]+vol[7]). Mirrors r9clark's prod-01 cubic
-branch + the NATCRS flags (CUTFLG=CUPFLG=SPFLG=1); board feet (vol[2]) is not yet
-computed here (needs R9LOGS/r9bdft). NaN/short-tree guards follow the Fortran.
+branch + the NATCRS flags (CUTFLG=CUPFLG=SPFLG=1). With `bfTopP`/`bfStmp` ≥ 0 it also returns the board
+feet of the R9LOGS-bucked logs (r9bdft) in vol[2]: International ¼", or Scribner Decimal-C under `board_scribner`
+(LS). NaN/short-tree guards follow the Fortran.
 """
 function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        mTopP::Float32, mTopS::Float32, stump::Float32,

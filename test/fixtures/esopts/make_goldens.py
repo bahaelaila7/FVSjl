@@ -95,6 +95,16 @@ CASES.update({
                    kw('BUDWORM', 2016, 2030), '', False),
 })
 
+# EZCRUISE (esin.f option 9: INADV=1 on a stand WITH inventory trees) — estab.f:319/511 skip the ESB inventory-stocking
+# calibration in the AUTOES ingrowth tallies (ie/em) and in a dated TALLYONE after a thin (ie_ezcruise_t).
+CASES.update({
+    'ie_ezcruise': ('ie', kw('EZCRUISE'), '', False),
+    'ie_ezcruise_t': ('ie', kw('EZCRUISE') + kw('TALLYONE', 2016, 2016), kw('THINBTA', 2016, 60.0), False),
+    'em_ezcruise': ('em', kw('EZCRUISE'), '', False),
+    # automatic tallies off: an EZCRUISE stand WITH trees is not a bare stand (esnutr.f:331 ITRN.EQ.0) — no establishment
+    'ie_ezcruise_na': ('ie', kw('EZCRUISE') + kw('NOINGROW') + kw('NOAUTALY'), '', False),
+})
+
 # TT planted ponderosa pine (tt/essubh.f CASE(10)): HHT = EXP(PN + EMSQR·DILATE·BNORM·0.49076) with PN reading the plot's
 # BAA = BAAA(NNID) clamped [1,400] (strp/estab.f:349-352; dense.f:212-213 post-growth OVERSTORY BA ×PI/GROSPC) and
 # UPRE(IPREP); IPPREP from the plot data when LOAD=1 (strp/estab.f:207-226), else ESPREP/ESETPR sampling. Occupied stands:

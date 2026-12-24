@@ -29,10 +29,12 @@ function bc_dgcons!(s::StandState)
     @inbounds for sp in 1:nspecies(BritishColumbia())
         ip, jp = bc_resolve_ipjp(sp, series, zone)
         if ip < 1 || jp < 1
+            # dgf.f:2187-2191: DGCON(I)=0.0, then GOTO 11 — ATTEN and the /DGCOEFFS/ slopes keep what the last DGCONS
+            # (an earlier stand of the run, V2 or V3) stored: c.atten / c.bc_dg_ip are carried by run_keyfile (0 fresh).
             c.dg_const[sp] = 0f0
-            c.atten[sp] = 0f0
             continue
         end
+        c.bc_dg_ip[sp] = Int32(ip)                                  # dgf.f:2207-2214 DGCCF1…DGDBAL2 = ZNKONST(IP)
         dgcon = bc_dgcon(ip, jp, Float32(elev), asp, slope; wp = sp == 1)
         (s.control.dg_cor2_on && c.dg_cor2[sp] > 0f0) && (dgcon += flog(c.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
@@ -51,11 +53,13 @@ function dgf!(s::StandState, ::BritishColumbia)
     inICH = occursin("ICH", zone); inIDF = occursin("IDF", zone)
     nsp = nspecies(BritishColumbia())
     # DGCONS populates DGCCF1 and the slope arrays only for a species with BOTH a ZNKONST and an SSKONST block
-    # (dgf.f:2194 GOTO 11); the others run with zeros (BC_ZN_ZERO) — every species of an SBS/SBPS stand.
+    # (dgf.f:2194 GOTO 11); the others run with what /DGCOEFFS/ holds — the block an earlier stand of the run loaded
+    # (c.bc_dg_ip, carried by run_keyfile), else zeros (BC_ZN_ZERO): every species of an SBS/SBPS stand.
     ip = zeros(Int, nsp); dgccf1 = zeros(Float32, nsp)
     @inbounds for sp in 1:nsp
         i, j = bc_resolve_ipjp(sp, series, zone)
-        (i > 0 && j > 0) || continue
+        (i > 0 && j > 0) || (i = Int(c.bc_dg_ip[sp]))
+        i > 0 || continue
         ip[sp] = i
         dgccf1[sp] = BC_ZNKONST[i].CCFA
     end

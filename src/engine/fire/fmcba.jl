@@ -182,7 +182,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
            s.variant isa BritishColumbia                                    # BC: canada/fire/bc/fmcba.f = the IE FMCBA
         # Western (CR/IE/KT/EM/…): live fuel = FULIVE/FULIVI[COVTYP] interpolated by PERCOV — DEFERRED to after
         # the cover-type block below (needs COVTYP + PERCOV). NC additionally needs the top-2 COVCA/COVCAWT.
-        # Placeholder here.
+        # Zeroed here; set below once COVTYP/PERCOV are known.
         fs.flive = (0f0, 0f0)
     else
         ovr = ffe_live_fuel_override(s)

@@ -122,7 +122,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             t.ht_growth[i] = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
                 Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true,
-                mis = mis_hg_mult(s, i))
+                mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
             continue
         elseif !_tt_default_ht(sp)
             # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species

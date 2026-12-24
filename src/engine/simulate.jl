@@ -49,7 +49,7 @@ function setup_growth!(s::StandState)
     # calibration (estab.f:319,511). jl formerly latched INADV inside the cycle-1 tally on the POST-CUT count ⇒ an IE
     # cycle-1 THINDBH clearcut lost its ESB shift (−2.1972−ESB1 ≈ −1.59 logit) ⇒ PROB1 0.9066 vs live 0.6651 ⇒
     # 2012 TPA 1318 vs live 971 (FVSie_up). Read by the estb ESTAB ports (ie_autoes_establish!: IE/EM/KT/CI) and AK.
-    s.trees.n < 1 && (s.estab.inadv = true)
+    s.trees.n < 1 && (s.estab.inadv = true; s.estab.inv_bare = true)
     snapshot_esb_inputs!(s)              # ESFLTR (fvs.f:201): freeze the AUTOES ESB inventory-calibration inputs
     ak_esfltr!(s)                        # AK ESFLTR (fvs.f:201): inventory per-point overstory BAAINV/TPAAINV
     esfltr_best_trees!(s)                # ESFLTR best trees (esfltr.f:72-181): an inventory TALLYONE's IDSDAT + IESTAT flags
@@ -497,11 +497,14 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     feff = c.ifert_eff
     t = s.trees; ba = s.plot.basal_area
     yr = htg_period(s.variant)                       # /CONTRL/ YR (5 SN, 10 for the 10-yr-native variants)
+    # OC grew DBH/HT inline in its DG driver (organon_apply_growth!): FFERT reads the pre-UPDATE DBH/HT (the stash), and the
+    # fertilized DG/HTG are then re-applied by organon_ffert_update! (UPDATE + CROWN follow FFERT in FVS, gradd.f:180,250).
+    oc = s.variant isa OregonCoast && length(s.calib.oc_dbh0) == t.n
     @inbounds for i in 1:t.n
-        d = t.dbh[i]; d <= 0f0 && continue
+        d = oc ? s.calib.oc_dbh0[i] : t.dbh[i]; d <= 0f0 && continue
         # ffert.f:150 BARKS=BRATIO(ISPC,D,HT(I)) — the variant's own bark ratio. The linear bark_a/bark_b cache is only
         # SN-family's BRATIO: it is 0 (⇒ 0.80 floor) for CR, a 0.9 stand-in for NC redwood, 1 ULP off KT's BKRAT, ….
-        dib = d * variant_bratio(s, Int(t.species[i]), d, t.height[i])
+        dib = d * variant_bratio(s, Int(t.species[i]), d, oc ? reinterpret(Float32, s.calib.oc_ht0[i]) : t.height[i])
         bal = (1f0 - t.crown_ratio[i] / 100f0) * ba   # basal area in larger trees (PCT in crown_ratio)
         rdds = fexp(0.1108f0 * flog(d) + 0.003004f0 * bal / flog(d + 1f0))   # ffert.f EXP/ALOG = glibc expf/logf (fmath.jl)
         rdds > 2.6f0 && (rdds = 2.6f0)
@@ -512,6 +515,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
         htgit = (t.ht_growth[i] / yr) * (1.1626f0 * iflen * feff + ifint - iflen)
         t.ht_growth[i]   = htgit * yr / fint
     end
+    oc && organon_ffert_update!(s, fint)
     return s
 end
 
@@ -2160,6 +2164,14 @@ function run_keyfile(keypath::AbstractString;
             append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
             pak = prev_stand[].estab.ak_state
             pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
+            if s.variant isa BritishColumbia
+                # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
+                # values), STG%SD (regent.f:2093-2106 loads only fit species), and DGF's local DDS (dgf.f:1950-1964 EP/OH
+                # outside IDF/ICH). MEASURED FVSbc_up: KAM-SBSmm/03 after NEL-ICHmw2/01 in one keyfile 2070 TPH 907 vs 2200 alone.
+                pcb = prev_stand[].calib
+                copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
+                copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
+            end
         end
         prev_stand[] = s
         notre!(s)

@@ -271,7 +271,7 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
         t.ht_growth[i] = _cr_htg_tree(imodty, sp, ssite, _CR_HTOSI[imodty, sp], d, hnow, bark,
             bau[icls] / ba, dens.point_ccf[Int(t.plot_id[i])], t.diam_growth[i], t.birth_age[i],
             agerng, ba, t.crown_ratio[i], c.htg_cor[sp], scale, xhmult, s.control.sp_size_cap[sp, 4], zzran;
-            mis = mis_hg_mult(s, i))
+            mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
     end
     return s
 end
@@ -286,7 +286,8 @@ Deterministic: the ZZRAN stochastic term (DGSD>0) is omitted — the caller adds
 function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::Float32, hnow::Float32,
                       bark::Float32, bautba::Float32, pccfi::Float32, dgi::Float32, birth_age::Float32,
                       agerng::Float32, ba::Float32, pct::Float32, htcon::Float32, scale::Float32,
-                      xhmult::Float32, cap::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false, mis::Float32 = 1f0)::Float32
+                      xhmult::Float32, cap::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false, mis::Float32 = 1f0,
+                      dstag::Union{Nothing,Float32} = nothing)::Float32
     ap = _cr_bhage_adjust(birth_age, imodty, sp, ssite)
     hhe1, hhu1, ihtg, htgi = cr_gemht(imodty, ssite, d, hnow, sp, ba, ap, bautba, pccfi, dgi, bark)
     # TT NC/OH (tt/htgf.f:332-399) inlines GEMHT: the even-aged HHE is the IMODTY=4 curve (as above), but the uneven-aged
@@ -336,6 +337,8 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
         end
     end
     htg = htg + zzran * 0.1f0                          # ZZRAN stochastic increment (htgf.f:295)
+    # htgf.f:300 (tt/htgf.f:434): ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5 — `dstag` passed only for a flagged species
+    dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)
     htg < 0.1f0 && (htg = 0.1f0)                        # floor AFTER the random add (htgf.f:301)
     htg = htg * fexp(htcon) * scale * xhmult            # HTCON calib × SCALE × XHMULT
     htg *= mis                                          # cr/htgf.f:326 HTG·MISHGF (MISTHMOD; 1 by default)

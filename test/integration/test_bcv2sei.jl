@@ -31,7 +31,19 @@
 #   sbsmmh   sbsmm on SBS15h (a measured HTG on every record): the V3 small-tree height calibration (regent.f:1775-1925),
 #            SBS form without the CCFL floor ⇒ FVS_CalibStats 'SM' rows
 #   ichh     NEL-ICHmw2/01 on SBS15h: the same calibration with the log-linear ST_COEF EDH (regent.f:1836-1841)
-# CAR-SBPSmk/01 (SBS15) and CAR-SBSdw1/01 (a 6-species small list) cannot be goldened: FVSbc_up dies with SIGFPE on both.
+# Five more (2026-12-24 gaps-1224):
+#   sbpsmk / sbsdw1  CAR-SBPSmk/01 / CAR-SBSdw1/01 on SBS15. Stock FVSbc_up traps (SIGFPE) on both — SBPS takes the log-linear
+#            HTGRL with the Zumrawi logistic constants (regent.f:1401 EXP overflow: INDEX('SBPS','SBS')=0) and the SBSdw1
+#            logistic exponent underflows (:1392). Goldened from the private patched oracle FVSbc_sthgzone (SBPS routed to the
+#            logistic model + the underflow guard; byte-identical to FVSbc_up wherever stock completes), see
+#            docs/FVS_SOURCE_BUGS.md and docs/patches/livecrash_bc_sthgzone.patch.
+#   sbsmmh10 / ichh10 / msdkh10  GROWTH FINTH 10 ⇒ NPER 2 in the small-tree height calibration (regent.f:1705-1734 DO 49
+#            BA/CCF projection from the measured DG + the per-subcycle EDH loop :1816-1863), in SBS / ICH / V2 MSdk;
+#            ichh10/msdkh10 on SBS15hd (SBS15h + measured DG).
+# Multi-stand keyfiles (cross-stand COMMON nothing resets between stands): carry_ich_sbs = ichh then sbsmm on SBS15 (the
+# ICH /DGCOEFFS/ slopes reach SBS's DGCONS-skipped species, dgf.f:2191 GOTO 11; STG%SD regent.f:2093-2106; the ICH-slope
+# heights reach the htgf.f:1656 SIZCAP); carry_v2_sbs = bigmsdk then sbsmm on BIGDG (V2big + measured DG: the V2
+# ATTEN reaches SBS's DGDRIV XNOB; bigmsdk's COR hits the BC-only dgdriv.f:611 ln(4) cap).
 # Goldens (make_goldens.py, FVSbc_up 2026-12-23; V3 stands + CalibStats 2026-12-24): each .sum, plus a SHA-256 per stand×year over every
 # FVS_TreeList_Metric column (CaseID excepted) at full Float64 bits, one over FVS_InvReference and one over FVS_CalibStats. So a 1-ULP difference in any tree record fails.
 # Both bit-level fixes the oracle measured are therefore locked:
@@ -43,7 +55,14 @@ using Test, FVSjl, SQLite, SHA
 const _V2S_DIR = joinpath(@__DIR__, "..", "fixtures", "bcv2sei")
 const _V2S_STANDS = ["msxk01" => "V2blank", "kamdk03" => "V2blank", "nelwm01" => "V2blank", "carkdc" => "V2blank",
                      "neldef" => "V2blank", "kamdk01s" => "V2blank", "bigmsdk" => "V2big", "bigwm" => "V2big",
-                     "pysi" => "V2py", "sbsmm" => "SBS15", "sbsdk" => "V2blank", "sbsmmh" => "SBS15h", "ichh" => "SBS15h"]
+                     "pysi" => "V2py", "sbsmm" => "SBS15", "sbsdk" => "V2blank", "sbsmmh" => "SBS15h", "ichh" => "SBS15h",
+                     "sbpsmk" => "SBS15", "sbsdw1" => "SBS15", "sbsmmh10" => "SBS15h", "ichh10" => "SBS15hd",
+                     "msdkh10" => "SBS15hd"]
+const _V2S_EXTRA = Dict(k => "GROWTH             0        10         0        10        10\n" for k in ("sbsmmh10", "ichh10", "msdkh10"))
+const _V2S_MULTI = ["carry_ich_sbs" => ["ichh" => "SBS15", "sbsmm" => "SBS15"],
+                    "carry_v2_sbs" => ["bigmsdk" => "BIGDG", "sbsmm" => "BIGDG"]]
+_v2s_key(tmpl, st, trees, db, out) = replace(tmpl, "@STAND@" => st, "@TREES@" => trees, "@DB@" => db, "@OUT@" => out,
+                                             "@EXTRA@\n" => get(_V2S_EXTRA, st, ""))
 _v2s_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _v2s_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _v2s_field(v::Integer) = string(v)
@@ -62,16 +81,18 @@ end
 
 # make_goldens.py's SHA-256s: per year over FVS_TreeList_Metric (rows by TreeId,TreeIndex), and "inv" over
 # FVS_InvReference (by SpeciesNum); CaseID dropped.
-function _v2s_year_hashes(dbfile)
+function _v2s_year_hashes(dbfile, stand = "")
     d = SQLite.DB(dbfile)
+    w = isempty(stand) ? "" : "StandID='$stand' and "
     years = [Int(r.Year) for r in SQLite.DBInterface.execute(d,
-             "select distinct Year from FVS_TreeList_Metric order by Year")]
+             "select distinct Year from FVS_TreeList_Metric where $(w)1 order by Year")]
     out = Dict{String,String}()
     for y in years
-        out[string(y)] = _v2s_table_hash(d, "FVS_TreeList_Metric", "where Year=$y", "TreeId,TreeIndex")
+        out[string(y)] = _v2s_table_hash(d, "FVS_TreeList_Metric", "where $(w)Year=$y", "TreeId,TreeIndex")
     end
-    out["inv"] = _v2s_table_hash(d, "FVS_InvReference", "", "SpeciesNum")
-    out["cal"] = _v2s_table_hash(d, "FVS_CalibStats", "", "rowid")
+    wc = isempty(stand) ? "" : "where StandID='$stand'"
+    out["inv"] = _v2s_table_hash(d, "FVS_InvReference", wc, "SpeciesNum")
+    out["cal"] = _v2s_table_hash(d, "FVS_CalibStats", wc, "rowid")
     SQLite.close(d)
     return out
 end
@@ -105,14 +126,14 @@ const _V2S_SPP = ["PW", "LW", "FD", "BG", "HW", "CW", "PL", "SE", "BL", "PY", "E
     end
 end
 
-@testset "BC V2 SEI + V3 SBS vs strict oracle: .sum + every TreeList record + InvReference + CalibStats, 5 cycles × 13 stands" begin
+@testset "BC V2 SEI + V3 SBS vs strict oracle: .sum + every TreeList record + InvReference + CalibStats, 5 cycles × 18 stands" begin
     tmpl = read(joinpath(_V2S_DIR, "stand.key.in"), String)
     d = mktempdir()
     cp(joinpath(_V2S_DIR, "stands.db"), joinpath(d, "stands.db"))
     nyears = 0
     for (st, trees) in _V2S_STANDS
         key = joinpath(d, "$st.key"); out = joinpath(d, "$st.out.db")
-        write(key, replace(tmpl, "@STAND@" => st, "@TREES@" => trees, "@DB@" => joinpath(d, "stands.db"), "@OUT@" => out))
+        write(key, _v2s_key(tmpl, st, trees, joinpath(d, "stands.db"), out))
         sum_jl = FVSjl.run_keyfile(key; variant = FVSjl.BritishColumbia())
         gold = _v2s_rows(read(joinpath(_V2S_DIR, "$st.sum.save"), String))
         @test length(gold) == 6
@@ -123,9 +144,31 @@ end
             nyears += 1
         end
     end
-    @test nyears == 8 * 13
-    # non-vacuity: the thirteen stands really produce thirteen different projections, and the two measured-HTG V3 stands
-    # write FVS_CalibStats 'SM' rows (the others an empty table)
-    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 13
-    @test length(unique(_V2S_GOLD[(st, "cal")] for (st, _) in _V2S_STANDS)) == 3
+    @test nyears == 8 * 18
+    # non-vacuity: the eighteen stands really produce eighteen different projections; the measured-HTG stands write
+    # FVS_CalibStats 'SM' rows (the others an empty table) and FINTH 10 changes them (sbsmmh vs sbsmmh10)
+    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 18
+    @test length(unique(_V2S_GOLD[(st, "cal")] for (st, _) in _V2S_STANDS)) == 6
+    @test _V2S_GOLD[("sbsmmh", "cal")] != _V2S_GOLD[("sbsmmh10", "cal")]
+end
+
+@testset "BC cross-stand COMMON carry: multi-stand keyfiles mixing BEC zones vs strict oracle" begin
+    tmpl = read(joinpath(_V2S_DIR, "stand.key.in"), String)
+    d = mktempdir()
+    cp(joinpath(_V2S_DIR, "stands.db"), joinpath(d, "stands.db"))
+    for (case, stands) in _V2S_MULTI
+        key = joinpath(d, "$case.key"); out = joinpath(d, "$case.out.db")
+        write(key, join(replace(_v2s_key(tmpl, st, trees, joinpath(d, "stands.db"), out), "STOP\n" => "")
+                        for (st, trees) in stands) * "STOP\n")
+        sum_jl = FVSjl.run_keyfile(key; variant = FVSjl.BritishColumbia())
+        @test (case, _v2s_rows(sum_jl)) == (case, _v2s_rows(read(joinpath(_V2S_DIR, "$case.sum.save"), String)))
+        for (st, _) in stands
+            hs = _v2s_year_hashes(out, st)
+            for y in ["2020", "2030", "2040", "2050", "2060", "2070", "inv", "cal"]
+                @test (case, st, y, get(hs, y, "missing")) == (case, st, y, _V2S_GOLD[("$case:$st", y)])
+            end
+        end
+    end
+    # non-vacuity: the carried state changes the second stand (vs the same stand run alone)
+    @test _V2S_GOLD[("carry_ich_sbs:sbsmm", "2070")] != _V2S_GOLD[("sbsmm", "2070")]
 end

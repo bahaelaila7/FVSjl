@@ -1479,8 +1479,9 @@ end
 # FVS_BM_Main column names. Deterministic given the stand state; the arithmetic
 # is BIT-EXACT vs gfortran-16 bmout.f (scratchpad/wwpb/bmdbs/golden_bmmain.f) on
 # a controlled state. Sanitation columns (BA_San_Remv … VolRemSalv) are 0 unless
-# a WWPB sanitation-harvest keyword ran (MXHRVP path, not yet ported) — matching
-# the oracle, which also emits 0 there absent a sanitation cut. The outbreak
+# a WWPB SANITIZE/SALVAGE keyword ran — those are BMPPIN (PPE-only) keywords, unreachable in the current FVS
+# builds (no PPE driver; single-stand links base/exbm.f) and not ported — matching the oracle, which also emits 0
+# there absent a sanitation cut. The outbreak
 # STATE feeding this is jl's reconstructed single-stand harness (cornered, like
 # every wwpb_apply! kill), so run_keyfile FVS_BM_Main rows are cornered; the
 # aggregation + serialization themselves are transcription-golden.

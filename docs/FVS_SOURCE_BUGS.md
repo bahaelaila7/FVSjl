@@ -1084,3 +1084,125 @@ WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT (update.f:72-93). jl summed record-order Σ(
 totals with `update_accmort_wk` + `pctile_total` over UPDATE's IND (`_ev_update_ind`), the arrays the DBHDIST event-monitor
 distributions already used (src/engine/event_monitor.jl). On a BAF-60 point (sn_t2999b60) the 1990 mortality is 53603 live and
 with the PCTILE total, 53604 with the record-order sum. Tests: test_errgro_fatal.jl sn_t2999b40, sn_t2999b60 (stock FVSsn_up).
+
+## canada/bc/regent.f:1392 + :1401 V3 small-tree height: SBPS stands evaluate the SBS logistic coefficients in the log-linear form (EXP overflow), and the SBS logistic EXP underflows — SIGFPE (FIXED: private oracle, 2026-12-24)
+
+Two traps in the V3 small-tree height increment (REGENT, called from grincr.f:453). Both kill FVSbc_up and also the older
+FVSbc_up.pre_strict build, at the same lines. The fixture is two copies of bcv2sei stand kamdk01s with only the Ecoregion
+changed, `CAR-SBPSmk/01` and `CAR-SBSdw1/01`, run on tree set SBS15 (1540 small trees cycling through all 15 species).
+
+**Root cause 1 (SBPS, :1401). The zone test does not match the coefficient sets.** The Zumrawi logistic small-tree sets
+ST_COEF(21-27) (FD ×2, SX ×2, PL "SBS & SBPS", BL, AT; EXPMLT/HCCFL/CCFSL ≠ 0) list the PrettyNames `SBPSmc/01`,
+`SBPSmk/01`, `SBPSdc/01` and `SBPSxc/01` next to the eight SBS subzones. No other set names an SBPS subzone, and the
+`SBPS/all` fallback matches nothing. So in an SBPS stand every species with a small-tree fit gets a logistic set. The
+form, however, is chosen by `INDEX(BEC%Zone,'SBS') .GT. 0` (:1252 SBSCC partition, :1343 CCFS/CCFL, :1386 form; the
+calibration copies at :1755 and :1831), and `INDEX('SBPS','SBS') = 0`. SBPS therefore falls into the Temesgen
+log-linear branch, `EXP(CON + LNHT·ln H + HT·H + …)`, with logistic coefficients: CON = 172.1 / 157.0 / 301.2 / 76.4 /
+178.2 cm.
+
+becset.f:856-859 shows the authors know the pitfall: it tests `'SBS'` and `'SBPS'` separately. REGENT forgot to.
+Consequences:
+- FD, SX, PL and AT always overflow.
+- BL overflows when H ≥ 3.05 m. Below that it grows ~1e36 ft and then traps at :1444 (`AA*(H2-4.5)**BB`) or later.
+- MEASURED: every SBPS probe with a small FD/SX/PL/BL/AT record traps (see the table below). The only SBPS stands that run
+  are those without such records (NOFIT, V2big).
+
+**Root cause 2 (SBS, :1386-1392). The logistic denominator underflows.** The denominator is
+`1 + EXPMLT·EXP(HCCFL·H1m/max(CCFL,36) + CCFSL·CCFS/max(CCFL,36))`. AT has CCFSL = −2034.2 (BL −2.9184, SX −4.0851/−9.49),
+so any record with appreciable CCF below it drives the exponent far under −87.34 and EXP underflows. Without the trap,
+IEEE gives a subnormal or 0, the denominator is exactly 1.0, and HTGRL is the asymptote (CON + HT·H1m)·CMtoFT. That is a
+sensible value, so this is a trap-only bug. The calibration copy (:1831-1836, which divides by CCFL with no 36 floor) has
+the same underflow.
+
+MEASURED (strict FVSbc_up; operands from hex-only instrumentation with GFORTRAN_UNBUFFERED_ALL=y, replayed in float32
+with fenv flags):
+
+| case | trap site | ISPC / record | operands | what traps |
+|---|---|---|---|---|
+| sbpsmk (CAR-SBPSmk/01, SBS15) | regent.f:1401 | 3 FD, I=3 | BEC%Zone='SBPS'; H1 = 21.017061 ft, RDJ = 95.80, BAL = 45.45; STG%CON = 172.1, HT = −0.3657, LNHT = CCF = BAL = 0, RHCON = 0; CCFL = CCFS = 0 (the SBSCC block was skipped) | HTGRL = 169.75732, EXP(169.76) overflows |
+| sbsdw1 (CAR-SBSdw1/01, SBS15) | regent.f:1392 | 12 AT, I=12 | H1 = 19.4717846 ft, CCFL = 95.7064056, CCFS = 27.6699886; CON 178.2, HT 5.0664, EXPMLT 1.0, HCCFL 273.3, CCFSL −2034.2 | exponent 16.948 − 588.114 = −571.166, expf → 0 + FE_UNDERFLOW (IEEE HTGRL would be 6.83297539 ft) |
+| sbsdw1 + SBS15h (HTG on every record) | regent.f:1839 (calibration) | 12 AT, I=12 | H = 18.3234901 ft, same CCFL/CCFS | exponent −572.166, underflow |
+| sbpsmk + SBS15h | regent.f:1859 (calibration EDH3 `EXP(MAX(-88,EDH))`) | the same SBPS mis-route (not separately instrumented) | — | EXP overflow |
+
+The FMKILL-sprout guard at :1401 (livecrash_bc_htgf_sproutage, previous sections) happens to stop the SBPS trap. It does so
+by giving every small FD/SX/PL/AT in the zone 0 growth, and small BL still traps at :1444. It hides the mis-route and does
+not fix it.
+
+PATCH (docs/patches/livecrash_bc_sthgzone.patch, against stock; it composes with livecrash_bc_htgf_sproutage.patch:
+stock + both = the private src/canada/bc/regent.f, checked with `patch`):
+- Each of the five zone tests (:1252, :1343, :1386, :1755, :1831) becomes
+  `INDEX(BEC%Zone,'SBS') .GT. 0 .OR. INDEX(BEC%Zone,'SBPS') .GT. 0`, the becset.f idiom. SBPS now takes the logistic form
+  its coefficient sets were fitted for, over the SBSCC partition.
+- Logistic underflow guard, at both the subcycle copy and the calibration copy. `SBSX` is computed with the exact stock
+  sub-expression (same operation order).
+  - If `SBSX .LT. -87.33654`: `HTGRL` (or `EDH`) = `STG%CON + STG%HT·(H·FTtoM)`. This is the numerator, i.e. denominator
+    1.0.
+  - Otherwise the untouched stock statement runs.
+  - −87.33654 (REAL −87.3365402) is the smallest REAL whose glibc expf is normal. The next REAL down gives a subnormal with
+    FE_UNDERFLOW (verified by enumerating the neighbouring floats).
+  - So the guard fires exactly where stock traps. It returns the IEEE value: every EXPMLT is ≤ 22.6 and EXP < 2^-126, so
+    `1+EXPMLT·EXP` rounds to 1.0, and num/1.0 = num.
+
+Why route rather than guard SBPS: a value guard (0 growth, as at :1401) would freeze every small conifer in the zone, and
+it would leave BL trapping. The data blocks say explicitly that these SBPS subzones use the logistic sets. Because every
+stock SBPS run that reaches the changed code traps, the routing changes no non-trapping output (proved below).
+
+Private oracle: /workspace/.fvsup/tmp/bc_sthgzone/FVSbc_sthgzone, sha256
+6a2e6d11fda9ee0941342f1298518f0d18e6ead613a0731bf11fa573ea0466fa. `build.sh` there relinks FVSbc_up's objects (the
+untouched relink is sha-identical to FVSbc_up). It then recompiles four units with the stock strict flags:
+- fmburn.o, fmpofl.o and htgf.o from the fm140 sources verbatim;
+- regent.o from fm140's regent.f plus this patch.
+
+It therefore carries every FVSbc_fm140 guard and supersedes FVSbc_fm140 for BC. The sources are in src/; orig/ holds the
+stock copies.
+
+ZERO REGRESSION. Compared with stock FVSbc_up, matching means: the .sum minus the −999 header line, every output DB table
+row-by-row minus CaseID/RunDateTime, and the .out and .trl minus the lines that carry the run date/time.
+- 90 tiered BC keyfiles (test/fixtures/tiered/bc; all IDF stands) and the 13 bcv2sei stands (keys regenerated from
+  stand.key.in as make_goldens.py does; these include sbsmm, sbsdk and sbsmmh, which are SBS `SBS/all` stands that run the
+  logistic branch): 103/103 identical, 496 tables, 186,896 rows.
+- The 9 BC test_fm140 cases, compared with FVSbc_fm140: 9/9 identical.
+- Probe matrix: 12 logistic subzones (4 SBPS, 8 SBS, CAR-) × 7 tree sets (SBS15, SBS15h, V2blank = all FD, V2big = no
+  small trees, NOFIT = the 10 unfit species, FDSEPL, BLONLY) = 84 runs.
+  - All 40 runs that complete on stock are identical (160 tables, 514,432 rows). These include the SBS FD-only and FD/SE/PL
+    logistic runs, where the stock logistic runs without trapping, and the SBPS NOFIT/V2big runs, where the newly-enabled
+    SBSCC block goes unused.
+  - The 44 stock traps (16 at :1392, 16 at :1401, 8 at :1839, 4 at :1859) all run to completion on the private oracle.
+    Exit 0, or 20 for SBS15h, the same as stock sbsmmh.
+
+The two crash stands on FVSbc_sthgzone (.sum; the SBS15h variants give the same .sum):
+
+| year | sbpsmk TPH | BA | SDI | CCF | TopHt | QMD | TCuM | sbsdw1 TPH | BA | SDI | CCF | TopHt | QMD | TCuM |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2030 | 2893 | 20 | 605 | 137 | 17 | 9.6 | 95 | 2891 | 21 | 620 | 140 | 17 | 9.7 | 98 |
+| 2040 | 2658 | 25 | 699 | 158 | 20 | 11.1 | 142 | 2651 | 26 | 721 | 163 | 20 | 11.3 | 148 |
+| 2050 | 2458 | 28 | 741 | 167 | 21 | 12.0 | 170 | 2436 | 29 | 773 | 174 | 21 | 12.4 | 182 |
+| 2060 | 2268 | 30 | 783 | 176 | 22 | 13.1 | 203 | 2253 | 31 | 805 | 181 | 22 | 13.4 | 213 |
+| 2070 | 2097 | 32 | 810 | 181 | 23 | 14.0 | 234 | 2078 | 33 | 832 | 187 | 23 | 14.4 | 246 |
+
+Left unguarded (unmeasured, no case reaches them):
+- The logistic overflow tail, an exponent > ln(HUGE/EXPMLT) ≈ 86-88.7. For AT it needs H1 > ~11.7 m at CCFL = 36; IEEE
+  would give HTGRL = 0.
+- The calibration copy dividing by CCFL = 0.
+
+Not bugs, left alone: ST_COEF(22) and (24) can never be reached, because sets 21 and 23 list the same species and zones
+first. And in `SBS/all` stands, PL/AT/AC/OH get log-linear sets (6, 20, EXPMLT = 0) that are evaluated in the logistic
+form, i.e. HTGRL = CON + HT·H1m. That is stock behaviour and does not trap.
+
+FVSjl (done 2026-12-24, gaps-1224: `bc_sthg_logistic` in britishcolumbia/regent.jl; sbpsmk / sbsdw1 goldened from
+FVSbc_sthgzone in test/fixtures/bcv2sei, bit-exact; sbsdw1 also needed the crown.f:696-701 SBSdw1 BL/EP/AT IDF-crown
+override, unrelated to the trap):
+- Route SBPS to the logistic path at all three sites:
+  - britishcolumbia/regent.jl:81 (subcycles),
+  - regent.jl:338 (the ESTAB copy),
+  - southern/diameter_growth.jl:1214 (V3 small-tree height calibration).
+
+  The predicate is `sbs = !v2 && (occursin("SBS", zone) || occursin("SBPS", zone))`, the same idiom as mortality.jl:85.
+- No code is needed for the underflow guard. `bc_v3_sthg_sbs` computes `1f0 + b.EXPMLT*fexp(x)`, and for x < −87.33654f0
+  `fexp` (expf or Julia exp) returns a value < 2^-126, so the sum is exactly 1f0. This is bit-identical to the oracle's
+  guard branch. An explicit `x < -87.33654f0 && return ((con + b.HT*(h1*BC_FTtoM)) * BC_CMtoFT) * fexp(Float32(rhcon))`
+  is equivalent.
+- regent_stcoef.csv matches all 27 Fortran ST_COEF blocks: species, zone lists and all 12 coefficients as Float32, 0
+  mismatches.
+
+Upstream draft: /workspace/.postswap/resume/upstream_bc_sthgzone.md.

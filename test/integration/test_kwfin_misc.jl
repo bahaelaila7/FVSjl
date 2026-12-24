@@ -21,8 +21,12 @@
 #   sn_fminbad  FMIN with two names fmin.f's TABLE lacks (FUELBOGS, NOTAKEY): FNDKEY KODE=1 ⇒ FVS01 each, block goes on
 #   cr_fertiliz FERTILIZ (ffert.f:148-166) on a DSNin stand: BARKS = the variant's BRATIO(ISPC,D,HT) and the YR basis —
 #   ca_fertiliz CR's linear bark cache is 0 (⇒ the 0.80 floor), CA's bark is wc_bratio's power/linear per species
+#   oc_fertiliz FERTILIZ on OC (ORGANON + FVS-native records, 10-yr cycles ⇒ GRADD's FINT/YR rescale): FFERT runs after MORTS
+#   oc_fertiliz5 (grincr.f:574) on the pre-UPDATE DBH/HT, then UPDATE/CROWN apply the boosted DG/HTG; OC grows inline in its
+#               DG driver, so organon_ffert_update! re-applies them. oc_fertiliz5: TIMEINT 5, a cycle-2 application carried
+#               into cycle 3 (IFSTRT 5). op_fertiliz: OP (the shared UPDATE loop) on its largest tiered stand
 # FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,op,ws,bc,kt,cr}_up
-# 2026-12-23; sn_sitetree/sn_fminbad/cr_fertiliz/ca_fertiliz 2026-12-24) — each .sum (when written) + SHA-256 of every output table.
+# 2026-12-23; sn_sitetree/sn_fminbad/cr_fertiliz/ca_fertiliz 2026-12-24; oc_fertiliz/oc_fertiliz5/op_fertiliz 2026-12-24 gaps-1224) — each .sum (when written) + SHA-256 of every output table.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -52,7 +56,7 @@ for l in eachline(joinpath(_KWM_DIR, "tables.sha256"))
 end
 
 @testset "keyword reader FVS01 + HABTYP FVS14/FVS03 + site trees + FERTILIZ vs FVS{v}_up" begin
-    @test length(_KWM_CASES) == 19
+    @test length(_KWM_CASES) == 22
     d = mktempdir()
     for c in _KWM_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

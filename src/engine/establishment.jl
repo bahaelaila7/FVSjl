@@ -35,10 +35,8 @@
 # {1,5}: e.g. (EXCESS=6,PASMAX=5)→BRK=2,XCS=2.5 (uncapped 3.0 → capped), (EXCESS=5,
 # PASMAX=1)→BRK=2,XCS=0.5, (EXCESS=4,PASMAX=5)→BRK=1,XCS=4.0 (uncapped, 4<5). See
 # test/unit/test_estab_passall.jl. Default PASMAX=5 (CONFID, esinit.f:50); the AUTOES
-# ingrowth path overrides PASMAX=15 (estab.f:249, NTALLY==99). This kernel is the ported,
-# oracle-validated primitive; the live IE tally seam is not yet wired to it (the excess
-# TPA effect is cornered by the placeholder-height / probabilistic-excess establishment
-# approximation — see the PASSALL branch in keyword_dispatch.jl:kw_estab!).
+# ingrowth path overrides PASMAX=15 (estab.f:249, NTALLY==99). Called per plot × species by the
+# estb tally (inlandempire/establishment.jl, the NOTE/EXCESS split) with est.pasmax (PASSALL).
 # =============================================================================
 function es_pasmax_xcsmax(excess::Real, pasmax::Real)
     exc = Float32(excess)
