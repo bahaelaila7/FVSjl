@@ -2,11 +2,16 @@
 # variant: each large/small-tree height-growth routine ends with IF(HT+HTG > SIZCAP(ISPC,4)) HTG = max(SIZCAP−HT, 0.1)
 # for the record and for each tripled copy, including the trees that skip the growth model with HTG=0 (a tree already
 # above the cap still gets 0.1). A copy is capped against HT(ITFN), the slot it is about to fill — TRIPLE has not yet
-# copied the height, so it is the slot's stale record (0 if never used). <v>_cap: a cap below many of the stand's trees
-# with the default tripling; <v>_capnt: the same with NOTRIPLE; <v>_capthin: a thin from above at the second tripling
-# cycle, so the copies' slots hold the cut tall records. ie_cap0: a 0 cap is a real cap. ie_capsp: alpha species codes (SPDECD)
-# and an invalid card (proportion 2 ⇒ KEYDMP + FVS04, ignored). .sum rows + FVS_TreeList hashed cell-for-cell.
-# Fixtures + generator: test/fixtures/sizecap/make_goldens.py.
+# copied the height, so it is the slot's stale record (0 if never used).
+#   <v>_cap        a cap below many of the stand's trees, default tripling
+#   <v>_capnt      the same with NOTRIPLE
+#   <v>_capthin    + a thin from above at the second tripling cycle: the copies' slots hold the cut tall records
+#   ut_capwd/_capmc  UT woodland stands (HTG=0 species still capped, then REGENT-blended; the MC MCBI model)
+#   em_caprm       EM RM juniper, which never reaches the cap (em/htgf.f:231)
+#   {nc,cr}_caplow a cap just above the regeneration in REGENT's XWT window: each copy blends its own HTG(K)
+#   ie_cap0        a 0 cap is a real cap
+#   ie_capsp       alpha species codes (SPDECD) and an invalid card (proportion 2 ⇒ KEYDMP + FVS04, ignored)
+# .sum rows + FVS_TreeList hashed cell-for-cell. Fixtures + generator: test/fixtures/sizecap/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _SC_DIR = joinpath(@__DIR__, "..", "fixtures", "sizecap")
@@ -35,7 +40,7 @@ end
 const _SC_CASES = filter(c -> isempty(get(ENV, "SC_ONLY", "")) || startswith(c, ENV["SC_ONLY"]), sort(collect(keys(_SC_GOLD))))
 
 @testset "TREESZCP height cap" begin
-isempty(get(ENV, "SC_ONLY", "")) && @test length(_SC_CASES) == 74
+isempty(get(ENV, "SC_ONLY", "")) && @test length(_SC_CASES) == 79
 @testset "TREESZCP height cap vs live: $c" for c in _SC_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

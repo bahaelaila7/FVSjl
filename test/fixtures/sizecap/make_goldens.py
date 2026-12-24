@@ -41,6 +41,20 @@ for v, (st, cap) in STANDS.items():
     yr, tpa = _cycle2(v)
     CASES[f'{v}_capthin'] = (v, st, kw('TREESZCP', 0, '', '', '', cap) + kw('THINATA', yr, round(0.7 * tpa)))
 CASES.update({
+    # UT woodland: ut/htgf.f gives the woodland species (11-16, 24; JU/GO here) HTG=0 and still reaches the SIZCAP test
+    # (:740-743), so a woodland tree already above the cap grows 0.1, which REGENT then blends (2390216010690: JU+GO,
+    # 5-26 ft); 286789233489998: a curlleaf mountain-mahogany stand (8-23 ft, the MC MCBI model)
+    'ut_capwd': ('ut', '2390216010690', kw('TREESZCP', 0, '', '', '', 14.0)),
+    'ut_capmc': ('ut', '286789233489998', kw('TREESZCP', 0, '', '', '', 14.0)),
+    # EM RM juniper (em/htgf.f:231 GO TO 30): no HTG, no SIZCAP — a juniper above the cap keeps growing via REGENT, its
+    # tripled copies take their slots' stale HTG; DF beside it is capped (196420598020004: DF 13-50 ft + 2 RM 13-21 ft)
+    'em_caprm': ('em', '196420598020004', kw('TREESZCP', 0, '', '', '', 12.0)),
+    # a cap just above the regeneration in nc/regent.f's XWT window (DF/TO 2.4-2.9" at 20-22 ft): the central's HTGF
+    # value is capped, its tripled copies' TEMHTG (capped against their empty slots) is not, and the label-18 loop blends
+    # each copy with its own HTG(K) before REGENT's own cap
+    'nc_caplow': ('nc', STANDS['nc'][0], kw('TREESZCP', 0, '', '', '', 23.0)),
+    # the same for CR (AF 1.9" at 12 ft, XWT 0.93)
+    'cr_caplow': ('cr', STANDS['cr'][0], kw('TREESZCP', 0, '', '', '', 13.0)),
     # a 0 height cap is a real cap (only a negative value is an error): every tree grows 0.1 ft a cycle
     'ie_cap0': ('ie', STANDS['ie'][0], kw('TREESZCP', 0, '', '', '', 0.0)),
     # alpha species code (SPDECD) + a later all-species card; an invalid card (proportion > 1) = KEYDMP + FVS04, ignored
