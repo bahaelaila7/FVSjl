@@ -12,10 +12,12 @@ and tables.sha256, one line per case x item:
                                     IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended.
 test/integration/test_errgro_fatal.jl hashes FVSjl the same way. Oracle exit codes 0/10/20/30 (STOP 10*ICCODE) are kept.
 Live core dumps are suppressed (ulimit -c 0)."""
-import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
+
+nodate = lambda t: re.sub(r'\d\d-\d\d-\d{4} \d\d:\d\d:\d\d', '', t)
 
 def field(v):
     if v is None: return 'N'
@@ -44,8 +46,10 @@ with tempfile.TemporaryDirectory() as td:
         r = subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=cd,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
         assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
-        sf = os.path.join(cd, f'{case}.sum')
-        open(os.path.join(here, f'{case}.sum.save'), 'w').write(open(sf).read() if os.path.exists(sf) else '')
+        sf, dst = os.path.join(cd, f'{case}.sum'), os.path.join(here, f'{case}.sum.save')
+        new = open(sf).read() if os.path.exists(sf) else ''
+        if not (os.path.exists(dst) and nodate(open(dst).read()) == nodate(new)):   # keep a save that differs only in its run stamp
+            open(dst, 'w').write(new)
         c = sqlite3.connect(os.path.join(cd, f'{case}.out.db'))
         tabs = sorted(r[0] for r in c.execute("select name from sqlite_master where type='table'"))
         lines.append(f"{case} TABLES {'|'.join(tabs)}")

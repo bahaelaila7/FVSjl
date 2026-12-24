@@ -3,7 +3,8 @@
 #
 #   sn_c39a/b      FVS39 (algexp.f:310) — a COMPUTE name with a special character, in stand 1 (no .sum, no later stand)
 #                  and in stand 2 (stand 1's .sum + Summary only)
-#   sn_fvs38a/b    FVS38 (initre.f:330) — DESIGN IPTINV 2 but more plot ids in the tree data; the FVS09 that follows is
+#   sn_fvs38a/b    FVS38 (initre.f:330) — DESIGN IPTINV 2 but more plot ids in the tree data (sn_fvs38db: DSNin NUM_PLOTS 2,
+#   sn_fvs38db     3 PLOT_IDs, sn38_stands.db); the FVS09 that follows is
 #                  not in FVS_Error (DB closed)
 #   sn_ev150/151   FVS10 (evif.f:51) — 150 IF events run, the 151st is fatal; sn_ev151b: an FVS12 compile-error event
 #   sn_ev151b      counts toward MAXEVT (evtact.f:266)
@@ -49,7 +50,7 @@ for l in eachline(joinpath(_EGF_DIR, "tables.sha256"))
 end
 
 @testset "fatal ERRGRO stops the run vs FVS{v}_up" begin
-    @test length(_EGF_CASES) == 31
+    @test length(_EGF_CASES) == 32
     d = mktempdir()
     for c in _EGF_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
