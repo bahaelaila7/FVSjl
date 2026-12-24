@@ -1449,6 +1449,12 @@ mutable struct Establishment
     # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT (the padded/empty
     # points' PSLO/PASP, ie_autoes_establish!). Reached by esopts ie_ezcruise_d5 (EZCRUISE + a DESIGN-padded point).
     inv_bare::Bool
+    # The two terms of the LAUTAL removal fraction cuts! stashes with `last_xtes` (esnutr.f:271-274): ONTREM(7), the TPA
+    # this cycle's thin removed, and XCUF = OCVREM(7)/OCVCUR(7). WRD RDRDEL (rd/rdrdel.f:138, RRTREIN, only when it deleted
+    # records) refreshes ONTCUR(7) to the post-thin, post-deletion stand before ESNUTR reads XTPA = ONTREM(7)/ONTCUR(7):
+    # rd_rdel! re-forms last_xtes from these (MEASURED FVSie_up THINDBH 0.25 + RRTREIN: XTPA 0.3495, not 0.25).
+    last_ontrem::Float32
+    last_xcuf::Float32
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1460,7 +1466,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1), false)
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0)
 
 mutable struct DbsState
     enabled::Bool

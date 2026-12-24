@@ -1064,10 +1064,12 @@ function latch_itrn_grincr!(s::StandState)
         _bc_newsi(s) && dm_oldtpa!(s)
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
-        # at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.) Cycle 1's WK1
-        # (the DO-220 DG) needs no pre-seed: its stash follows the records (_record_move_hook) and grow_cycle! seeds it.
+        # at fvs.f:346 before the cycle loop: rd_mn1_compress! seeds it on the inventory records just before its COMPRS,
+        # leaving oldpct_preseeded set — or, for a variant with no backdated OLDPCT, _seed_cycle1_oldpct! is a no-op.)
+        # Cycle 1's WK1 (the DO-220 DG) needs no pre-seed: its stash follows the records (_record_move_hook) and
+        # grow_cycle! seeds it.
         rd = s.root_disease
-        pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && (rd.setp_deferred || rd.mn1_compressed))
+        pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && rd.setp_deferred)
         c.oldpct_preseeded = c.oldpct_preseeded || (pre && _seed_cycle1_oldpct!(s))
     end
     return c.itrn_grincr
@@ -1323,10 +1325,13 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= (variant_maxtre(s.variant) - Int(t.ndead)) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
     # rd/rdtrp.f (grincr.f:220 CALL RDTRP(LTRIP)): with root disease active (RDATV LGO) LTRIP is REPLACED by
     # ICYC.LE.ICL4 .AND. ITRN.LE.IRRTRE/3 .AND. .NOT.NOTRIP — RD's PROBI/PROPI arrays hold IRRTRE=1500 records, so a
-    # stand of >500 records is not tripled. ITRN is the post-CUTS count at :220. MEASURED FVSbc_instr SkyRanch-Control
+    # stand of >500 records is not tripled. ITRN there is the PRE-CUTS count: RDTRP is grincr.f:226, CUTS is :302 (so the
+    # grincr-start ITRN latched by latch_itrn_grincr!, as in the base gate). MEASURED FVSbc_instr SkyRanch-Control
     # rootdis (≈1100 records): live RDMORT walks the untripled records (PROBI 1.109), jl the tripled ones (0.6×).
+    # MEASURED FVSie_up rdin_kw ie_k_jctl (464 records tripled to 1392 in cycle 1, THINBBA 2012 leaves ≈330): live does
+    # not triple cycle 2 (ITRN 1392 > 500 at :226); gating on the post-thin count tripled it (2022 RD_Area 39.72 vs 39.22).
     (s.root_disease isa RootDiseaseState && rd_active(s.root_disease)) &&
-        (trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && nlive <= RD_IRRTRE ÷ 3)
+        (trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= RD_IRRTRE ÷ 3)
     crown_sdi = stand_sdi_reineke(s)   # pre-growth Reineke SDI for CROWN's RELSDI (SDIBC, grincr.f:241)
     # grincr.f:240/322 SDICAL(0,…) sets the common BAMAX = XMAX·0.5454154·PMSDIU every cycle (sdical.f:203-204, unless the
     # user BAMAX); MORTS's SDICAL overwrites it later, but a stand with no records at MORTS (bare-ground PLANT, cycle 1)
@@ -2137,7 +2142,8 @@ Full multi-stand run: project EVERY stand in `keypath` (the FVS `main.f` stand l
 and return the concatenated `.sum` text — one `-999` header + per-cycle rows per
 stand, nothing else (FVS's .sum). `output = :out` instead returns the report text FVS writes to the `.out`
 (JOSTND) that jl renders — the FFE Stand Carbon Report (fmcrbout.f, CARBREPT) and the COVER canopy statistics
-(cvout.f) — from the same single simulation; `output = :csv` the named-column summary. Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
+(cvout.f), the WRD BBOUT bark-beetle table (rdbout.f) — from the same single simulation; `output = :csv` the named-column summary; `report = io` also writes that
+report text to `io` whatever `output` returns. Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
 by `write_sum_file`, which runs the per-cycle loop including scheduled management
 (CUTS/ESTAB/fire). Stands are independent (`each_stand` gives each a fresh state with
 the tree format carried across), so this is also the unit of thread-parallelism.
@@ -2146,7 +2152,8 @@ function run_keyfile(keypath::AbstractString;
                      variant::Union{AbstractVariant,Nothing} = nothing,
                      output::Union{Symbol,AbstractString,Nothing} = nothing,
                      faithful::Bool = true, period::Integer = 5,
-                     date::AbstractString = "", time::AbstractString = "")
+                     date::AbstractString = "", time::AbstractString = "",
+                     report::Union{IO,Nothing} = nothing)
     # Output format: :sum (legacy fixed-column, the default) or :csv (named columns). Resolution
     # mirrors `variant` — an explicit `output=` wins; else the YAML's `output_format:`; else :sum.
     outfmt = _resolve_output(keypath, output)
@@ -2161,6 +2168,7 @@ function run_keyfile(keypath::AbstractString;
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
+    rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2305,6 +2313,18 @@ function run_keyfile(keypath::AbstractString;
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
         (!fatal && s.cover !== nothing && s.cover.active) &&
             cover_report(s.cover, rep, String(sid), mid, strip(s.control.title))
+        if s.root_disease isa RootDiseaseState
+            rd = s.root_disease
+            # fvs.f:474 GENPRT: RDBOUT's beetle table (general report) into the .out
+            fatal || for l in rd.bbout_lines; println(rep, l); end
+            # RDIOUT's records went straight to unit ISDOUT as they were written; the unit stays connected across stands
+            if !isempty(rd.isd_lines)
+                open(rd.isd_path, rd.isd_path in rd_units_written ? "a" : "w") do io
+                    for l in rd.isd_lines; println(io, l); end
+                end
+                push!(rd_units_written, rd.isd_path)
+            end
+        end
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
         if has_db
             case += 1
@@ -2453,6 +2473,7 @@ function run_keyfile(keypath::AbstractString;
     if outfmt === :csv
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
     end
+    report === nothing || write(report, take!(copy(rep)))   # the .out report text alongside a :sum/:csv run
     outfmt === :out && return String(take!(rep))
     return String(take!(out))
 end

@@ -9,11 +9,17 @@
 # r_ann1/r_ann12 (annosus RRTREIN): RDRDEL deletes records live; RDKILL of the vacated tail slots is not zeroed by RDMORT.
 # k_infk0/r_infk0: INFKILL 0 traps live FVS (rdmort.f:147 0/0, rdranp.f:86 5/0) — goldens from the private patched oracle
 # (docs/patches/livecrash_rd_pkills0.patch, docs/FVS_SOURCE_BUGS.md); FVSjl had NaN PROPI / an InexactError.
+# Byte-exact file outputs: every case's BBOUT .out table (rdbout.f) — the `<case>.bbout.save` cut from the live .out — and
+# the INFSIMS per-simulation table RDIOUT writes to the ISDOUT unit (`<case>.isd.save`: fort.25 or the OPEN-bound file).
+# k_jctl/k_rrjump: RDTRP (grincr.f:226) gates the RD tripling on the PRE-cut ITRN. e_*: annosus non-hosts (IDI = 0) read
+# PAREA(0) out of bounds live (SIGFPE in e_bbas2) — e_orbb/e_bbas2 from the patched oracle. r_th25/r_th09: RDRDEL's
+# ONTCUR(7) refresh feeds ESNUTR's LAUTAL removal fraction. m_ms: 4 stands — BBOUT/INFSIMS persist across stands.
+# m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned, rdpr.f WK1 leftover; stand 2 = stand 1 there).
 # Fixtures + generator: test/fixtures/rdin_kw/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _RK_DIR = joinpath(@__DIR__, "..", "fixtures", "rdin_kw")
-const _RK_VAR = Dict("ie" => FVSjl.InlandEmpire(), "bm" => FVSjl.BlueMountains())
+const _RK_VAR = Dict("ie" => FVSjl.InlandEmpire(), "bm" => FVSjl.BlueMountains(), "bc" => FVSjl.BritishColumbia())
 const _RK_TABLES = ("FVS_TreeList", "FVS_RD_Sum", "FVS_RD_Beetle")
 _rk_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _rk_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
@@ -38,10 +44,11 @@ for l in eachline(joinpath(_RK_DIR, "tables.sha256"))
     _RK_GOLD[(String(c), String(t))] = String(h)
 end
 const _RK_CASES = sort(unique(first.(collect(keys(_RK_GOLD)))))
-const _RK_TRE = Dict(String(a) => String(b) for (a, b) in (split(l) for l in eachline(joinpath(_RK_DIR, "trees.map")) if !isempty(strip(l))))
-_rk_tre(c) = _RK_TRE[c]
+const _RK_MAP = Dict(String(f[1]) => (String(f[2]), String(f[3])) for f in (split(l) for l in eachline(joinpath(_RK_DIR, "trees.map")) if !isempty(strip(l))))
+_rk_tre(c) = _RK_MAP[c][1]
+_rk_isd(c) = _RK_MAP[c][2]            # the INFSIMS (ISDOUT) file the case writes, "-" when none
 
-@test length(_RK_CASES) == 67
+@test length(_RK_CASES) == 83
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem
@@ -59,6 +66,28 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
     @test !_rk_same("ie_k_plread", "ie_k_plread0")
     @test !_rk_same("ie_k_dnscalc", "ie_k_dnsctl") && !_rk_same("ie_k_dnscalc2", "ie_k_dnsctl40")
     @test !_rk_same("ie_k_rrjumpb", "ie_k_jctlb")
+    @test !_rk_same("ie_k_rrjump", "ie_k_jctl") && !_rk_same("ie_k_jctl", "ie_k_ctl") && !_rk_same("bm_k_jctl", "bm_k_ctl")
+    # AUTOES removal fraction on the RDRDEL-refreshed ONTCUR(7): both thins change the tally type live
+    @test !_rk_same("ie_r_th25", "ie_r_ann1") && !_rk_same("ie_r_th09", "ie_r_ann1") && !_rk_same("ie_r_th25", "ie_r_th09")
+    # annosus non-host beetle cases (e_bbas2/e_orbb patched: the strict build traps / mis-books PAREA(0))
+    for v in ("ie", "bm")
+        @test !_rk_same("$(v)_e_bbas", "$(v)_e_bbas2")
+    end
+    @test !_rk_same("ie_e_orbb", "ie_e_bbas")
+    # m_rr (patched): both stands project exactly as r_ctl
+    let g = _rk_rows(read(joinpath(_RK_DIR, "ie_m_rr.sum.save"), String))
+        @test g[1:7] == g[8:14] == _rk_rows(read(joinpath(_RK_DIR, "ie_r_ctl.sum.save"), String))
+    end
+    # INFSIMS field 2 (ISDOUT) only adds the file: ie_k_isd equals plain INFSIMS 5; bm_k_isd's NINSIM moves it vs k_ctl
+    @test _rk_same("ie_k_isd", "ie_k_infsim") && !_rk_same("bm_k_isd", "bm_k_ctl")
+    for c in ("ie_k_isd", "ie_k_isdo", "bm_k_isd", "ie_m_ms")
+        @test _rk_isd(c) != "-" && filesize(joinpath(_RK_DIR, "$c.isd.save")) > 0
+    end
+    # every case's live .out has a BBOUT table (m_ms: stands B and D inherit stand A's BBOUT) — except k_plread0, whose
+    # RRINIT books no disease (no FVS_RD_Sum either): RDBOUT never runs
+    for c in _RK_CASES
+        @test (filesize(joinpath(_RK_DIR, "$c.bbout.save")) > 0) == (c != "ie_k_plread0")
+    end
     @test !_rk_same("ie_k_bb2", "ie_k_wind")
     @test !_rk_same("ie_r_tdead", "ie_r_ctl")
     for c in ("k_carry", "k_open", "k_windn", "k_timedead")
@@ -97,10 +126,14 @@ end
     mktempdir() do d
         cp(joinpath(_RK_DIR, "$c.key"), joinpath(d, "$c.key"))
         cp(joinpath(_RK_DIR, _rk_tre(c) * ".tre"), joinpath(d, "$c.tre"))
-        sum_jl = cd(() -> FVSjl.run_keyfile(joinpath(d, "$c.key"); variant = _RK_VAR[v]), d)
+        rep = IOBuffer()
+        sum_jl = cd(() -> FVSjl.run_keyfile(joinpath(d, "$c.key"); variant = _RK_VAR[v], report = rep), d)
         gold = _rk_rows(read(joinpath(_RK_DIR, "$c.sum.save"), String))
-        @test length(gold) == 7
+        @test length(gold) == (c == "ie_m_ms" ? 28 : c == "ie_m_rr" ? 14 : 7)
         @test _rk_rows(sum_jl) == gold
+        @test String(take!(rep)) == read(joinpath(_RK_DIR, "$c.bbout.save"), String)
+        isd = _rk_isd(c)
+        isd == "-" || @test read(joinpath(d, isd), String) == read(joinpath(_RK_DIR, "$c.isd.save"), String)
         dbo = SQLite.DB(joinpath(d, "FVSOut.db"))
         for t in _RK_TABLES
             @test _rk_hash(dbo, t) == _RK_GOLD[(c, t)]
