@@ -30,7 +30,8 @@ function finalize_design!(s::StandState)
     p.points_inv > MAXPLT && (p.points_inv = iptknt)
     # initre.f:330-331: more than one plot specified but MORE plots in the tree data ⇒ ERRGRO(.FALSE.,38) — the run stops
     # (MEASURED FVSsn_up: DESIGN IPTINV 2, 11 plots read ⇒ FVS_Error = [FVS38]; the FVS09 that follows is lost).
-    (p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
+    # BC and ON have no such check (canada/bc/initre.f:335, metric/vbase/initre.f:318: FVS09 only; MEASURED FVSbc_up).
+    (!_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
     # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
     if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
@@ -51,6 +52,9 @@ function finalize_design!(s::StandState)
     end
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
+    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
+    # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
+    (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
     if p.gross_space < 0f0                             # default (set to -1 at stand start)
         g = (p.pi - Float32(p.nonstockable)) / p.pi
         g > 1f0 && (g = 1f0)

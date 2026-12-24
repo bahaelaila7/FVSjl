@@ -1,4 +1,5 @@
 bc_k_bbm bcrd fort.25
+bc_d_k_bbm bcrd -
 bm_k_ctl big -
 bm_k_actl big -
 bm_k_bb1 big -
@@ -23,6 +24,9 @@ bm_k_jctl big -
 bm_k_isd big fort.25
 bm_e_bbas big -
 bm_e_bbas2 big -
+ie_d_e_orbb big -
+ie_d_k_actl big -
+ie_d_k_ctl big -
 ie_e_bbas big -
 ie_e_bbas2 big -
 ie_e_orbb big -

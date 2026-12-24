@@ -781,7 +781,7 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
         iptinv = Int(p.points_inv) <= 0 ? iptknt : Int(p.points_inv)
         iptinv > MAXPLT && (iptinv = iptknt)
         # initre.f:330-333: FVS38 (fatal, raised by finalize_design! at PROCESS) precedes FVS09, whose row is then lost
-        fvs38 = iptinv > 1 && iptinv < iptknt
+        fvs38 = !_metric_variant(s.variant) && iptinv > 1 && iptinv < iptknt   # no FVS38 in BC/ON (canada/bc/initre.f:335)
         !fvs38 && (iptinv != iptknt || Int(p.nonstockable) != nstknt) && errgro!(s, 9; irec1 = iptknt, irecrd = nstknt)
     end
     npt_trees = s.trees.n > 0 ? maximum(Int(pp) for pp in @view s.trees.plot_id[1:s.trees.n]) : 0

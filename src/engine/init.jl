@@ -316,15 +316,18 @@ function each_stand(keypath::AbstractString;
     fmt = ""                                       # TREFMT carried across stands
     akff = false                                   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
     dsnout = ""                                    # DSNOUT stays open across stands (DBSINIT does not reset it)
+    dbsinit = false                                # DBSINIT not yet run in this process (state.jl dbs_inited)
     while true
         s = StandState(variant; faithful = faithful)
         s.control.ak_forfound = akff
         s.control.dbs_out_file = dsnout
+        s.control.dbs_inited = dbsinit
         rc0 = kr.record_count
         reason = initialize!(s, kr, base; inherited_format = fmt)
         fmt = s.control.tree_format                # may have been set by a TREEFMT keyword
         akff = s.control.ak_forfound
         dsnout = s.control.dbs_out_file
+        dbsinit = s.control.dbs_inited
         if reason === :process
             push!(stands, s)
         elseif reason === :fatal
@@ -343,7 +346,10 @@ function each_stand(keypath::AbstractString;
             reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
             if !isempty(s.control.error_msgs)
                 # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
-                (kr.record_count == rc0 && !isempty(stands)) && (s.plot.stand_id = stands[end].plot.stand_id)
+                if kr.record_count == rc0 && !isempty(stands)
+                    s.plot.stand_id = stands[end].plot.stand_id
+                    fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
+                end
                 s.control.unprocessed = true
                 push!(stands, s)
             end

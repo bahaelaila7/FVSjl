@@ -1202,8 +1202,33 @@ function dbs_force_case!(s::StandState)
     c = s.control
     isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
+    # dbscase.f:266-279: the row is INSERTed now, with NPLT/MGMID/ITITLE/SAMWT/SLSET as they stand
+    c.case_snap === nothing && (c.case_snap = (stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
+        title = String(strip(replace(c.title, '\'' => ' '))), sample_weight = s.plot.sample_weight,
+        groups = _case_groups(c), updated = false))
     c.dbs_caseid_set = true
     return s
+end
+
+# SLSET as FVS_Cases.Groups takes it (dbscase.f:278 / :114)
+_case_groups(c) = c.stand_labels === nothing ? "" : join(c.stand_labels, ", ")
+
+"""
+    case_fields(s) -> (stand_id, mgmt_id, title, sampling_wt, groups)
+
+The FVS_Cases values FVS leaves in the row. Not forced during the keyword read ⇒ DBSCASE(1) inserts it after PROCESS with the
+final values. Forced earlier (an ERRGRO, DSNOUT, STANDSQL — `case_snap`) ⇒ the INSERT-time values, of which the US INITRE's
+DBSCASE(2) (vbase/initre.f:342, after the FVS38/FVS09 checks) rewrites StandID/SamplingWt/Groups only; BC and ON have no
+such call (canada/bc/initre.f, metric/vbase/initre.f) ⇒ the row keeps all of them (MEASURED FVSbc_up: FVS03 at STDINFO
+before STDIDENT ⇒ StandID '', SamplingWt -9.99999956E+24, MgmtID NONE; FVSie_up the same with the FVS38 fatal first).
+"""
+function case_fields(s::StandState)
+    c = s.control; snap = c.case_snap
+    cur = (String(strip(s.plot.stand_id)), String(strip(s.plot.mgmt_id)), String(strip(replace(c.title, '\'' => ' '))),
+           s.plot.sample_weight, _case_groups(c))
+    snap === nothing && return cur
+    snap.updated && return (cur[1], snap.mgmt_id, snap.title, cur[4], cur[5])
+    return (snap.stand_id, snap.mgmt_id, snap.title, snap.sample_weight, snap.groups)
 end
 
 function kw_stdinfo!(s::StandState, rec::KeywordRecord)
@@ -4973,6 +4998,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         kw = strip(rec.name)
         isempty(kw) && continue                      # blank-line record
         nkw += 1
+        kw in FVS_BASE_KEYWORDS && (s.control.dbs_inited = true)   # FNDKEY found ⇒ LFIRST: GRINIT … DBSINIT (initre.f:172-196)
         # ex*.f stub IN entry (exrd.f RDIN, excov.f CVIN, exmist.f MISIN, exclim.f CLIN): ERRGRO(.TRUE.,11) and return
         # without reading the block, so every following record goes through the base reader (initre.f FNDKEY): a name
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.

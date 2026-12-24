@@ -520,6 +520,16 @@ mutable struct Control
     # `ext_stub_strict`: an extension IN keyword hit its ex*.f stub (FVS11) ⇒ the following records are read by the base
     # reader (FVS01 for any non-keywds.f name). `dm_block_open`: a linked MISTOE block whose sub-keywords jl reads here.
     error_msgs::Vector{String}
+    # NPLT when each message was raised (dbserror.f:31 TRIM(NPLT)) — '' for an ERRGRO before STDIDENT.
+    error_sids::Vector{String}
+    # The FVS_Cases row as DBSCASE(1) INSERTed it (dbscase.f:266-279) when the case was forced during the keyword read:
+    # (stand_id, mgmt_id, title, sample_weight, groups) at that moment; `nothing` = not forced before the stand ran.
+    case_snap::Any
+    # DBSINIT has run in this FVS process (initre.f:196, at the first keyword FNDKEY finds). Before it CASEID holds the
+    # never-initialised COMMON bytes (dbsblkd.f has no DATA for it) ⇒ DBSCASE(1) bails at `CASEID.NE.""` and DBSERROR's
+    # INSERT goes to IoutDBref -1: an ERRGRO there writes no row and forces no case. each_stand clears it for the run's
+    # first stand; true elsewhere.
+    dbs_inited::Bool
     ext_stub_strict::Bool
     dm_block_open::Bool
     habtyp_done::Bool          # HABTYP ran for this stand (DB PV_CODE / STDINFO) ⇒ initre.f:384 skips its default call
@@ -758,7 +768,8 @@ function Control()
         0f0,                                                     # sdical_bamax
         false, false, false, false, false, false,                # CARBREDB, POTFIRDB, SNAGSUDB, SNAGOUDB, DWDVLDB, DWDCVDB
         false, false, false, false,                              # FMIN SNAGSUM, SNAGOUT, DWDVLOUT, DWDCVOUT
-        String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
+        String[], String[], nothing, true,                       # error_msgs, error_sids, case_snap, dbs_inited
+        false, false, false, Int32(-1),                          # ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded

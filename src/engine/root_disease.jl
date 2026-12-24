@@ -586,33 +586,49 @@ end
 # rd_sum_report, grouped by species. Values are the DBSRD2 units the build emits: raw
 # imperial for KT, or (BC/ON) DBH·INTOCM, X·/ACRtoHA, area·ACRtoHA under LMTRIC.
 function rd_det_report(rd::RootDiseaseState, s::StandState, year::Integer)
+    # rdpr.f:91 DO 5000 IRRSP=MINRR,MAXRR … :107 CALL RDDOUT — one block of rows per disease type, in IRRSP order
+    # (MEASURED FVSie_up RRTYPE 1 2: P rows then S rows each report year).
+    rows = Any[]
+    for idi in Int(rd.minrr):Int(rd.maxrr)
+        append!(rows, _rd_det_rows(rd, s, idi))
+    end
+    return rows
+end
+
+function _rd_det_rows(rd::RootDiseaseState, s::StandState, idi::Int)
     d = rd.driver::RDDriver; t = s.trees; n = t.n
-    idi = Int(rd.minrr)
     parea = rd.parea[idi]; pdiv = parea + 1.0f-9
     rdtype = 1 <= idi <= 4 ? _RD_TYPE_CHAR[idi] : "A"
     prinf_sp = length(rd.prinf_sp) >= length(s.coef.code_alpha) ? rd.prinf_sp : rd_prinf(rd, s)[2]
     nsp = length(s.coef.code_alpha)
     metric = (s.variant isa BritishColumbia) || (s.variant isa Ontario)
     intocm = 2.54f0
-    # group live tree records by species
-    present = falses(nsp)
-    @inbounds for i in 1:n
-        sp = Int(t.species[i]); (1 <= sp <= nsp) && (present[sp] = true)
-    end
+    istep = max(1, Int(rd.istep))
     rows = Any[]
     parea == 0.0f0 && return rows                  # rddout.f:102-105 PAREA(IRRSP) = 0 ⇒ "no disease area", RETURN (no DBSRD2)
+    # ISCT(KSP,1:2): each species' contiguous range of IND1 (species-sorted record order)
+    ord = _ind1_order(s)
+    first = zeros(Int, nsp); last = zeros(Int, nsp)
+    @inbounds for k in eachindex(ord)
+        sp = Int(t.species[ord[k]]); (1 <= sp <= nsp) || continue
+        first[sp] == 0 && (first[sp] = k); last[sp] = k
+    end
     for sp in 1:nsp
         # rddout.f:246-249: IDI = IRRSP, remapped to the species' annosus type IDITYP(IRTSPC(KSP)) when IRRSP < 3 — a species
         # with no records (ISCT(KSP,1) = 0) or not a host of this disease type is skipped (MEASURED FVSie_up RRTYPE 1: only the
         # P-type hosts LP/PP get rows; GF/RC/DF/... none).
-        present[sp] || continue
+        first[sp] == 0 && continue
         (idi < 3 && Int(rd.idityp[Int(rd.irtspc[sp])]) != idi) && continue
         oprobi = 0.0f0; oprobu = 0.0f0; orrkil = 0.0f0
         dkl = Float32[]; wkl = Float32[]      # killed: dbh, density
         dlv = Float32[]; wlv = Float32[]      # live-in-patch: dbh, density
-        @inbounds for i in 1:n
-            Int(t.species[i]) == sp || continue
-            tmpi = d.probit[i]
+        @inbounds for k in first[sp]:last[sp]  # DO 750 J=I1,I2; I=IND1(J)
+            i = Int(ord[k])
+            tmpi = 0.0f0
+            for l in 1:istep                   # DO 760: TMPI = Σ PROBI(I,L,1) + PROBI(I,L,2)
+                tmpi += d.probi[i, l, 1]
+                tmpi += d.probi[i, l, 2]
+            end
             tmpi > 0.0f0 && (oprobi += tmpi)
             if d.probiu[i] > 0.0f0
                 oprobu += d.probiu[i]
@@ -623,7 +639,7 @@ function rd_det_report(rd::RootDiseaseState, s::StandState, year::Integer)
                 push!(dkl, t.dbh[i]); push!(wkl, d.rdkill[i] / pdiv)
             end
         end
-        mort_pct = _rd_pctile_dbh(dkl, wkl)
+        mort_pct = _rd_pctile_dbh(dkl, wkl)    # ONDTRE/ONLTRE: zero for N = 0 (rddout.f DO 790 zeroes them after each species)
         live_pct = _rd_pctile_dbh(dlv, wlv)
         x1 = orrkil / pdiv; x2 = oprobu / pdiv; x3 = oprobi / pdiv
         x4 = 100.0f0 * prinf_sp[sp]

@@ -10,7 +10,8 @@ Inputs (written here first, from committed fixtures, so the generator is self-co
                 (history 7) copies of plot-2 records with 61 2 — the RRTREIN/RDDAM tree-record initialisation input
     base.tre  = test/fixtures/rd_kw/tt_rd2t_cc.tre (300 records) — RRJUMP on a stand RDTRP lets triple in cycle 2
     bcrd.tre  = (committed) the BC host stand BC_TRE_RD of test/unit/test_root_disease.jl (30 records), for bc_k_bbm
-Writes <v>_<case>.key, <v>_<case>.sum.save and tables.sha256: SHA-256 per table (FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle)
+Writes <v>_<case>.key, <v>_<case>.sum.save and tables.sha256: SHA-256 per table (FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle,
+FVS_RD_Det and the BC/ON *_Metric four)
 over every column but CaseID/StandID (so a case and its control compare) in rowid order (REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N';
 '|'-joined, '\\n'-ended); 'absent' when the oracle did not create the table. test/integration/test_rdin_keywords.jl hashes
 FVSjl's FVSOut.db alike."""
@@ -135,11 +136,18 @@ MS = [('msA', True), ('msB', False), ('msC', None), ('msD', False)]
 # (stack 2.1E-19) and the previous stand's BA (2.0E-12 root radius, not 0.01) and reports the previous stand's WK1 as the
 # 2002 Live_Merch_CuFt; the patched oracle (HHT = 0, WK1 cleared per stand) projects stand 2 = stand 1, as FVSjl does.
 PATCHED.add('m_rr')
+# RDDETAIL (FVS_RD_Det, rddout.f via rdpr.f:107 for each disease type IRRSP): RDIN RRDOUT + DATABASE RDDETAIL on the
+# Armillaria, the two-type annosus (P then S rows each year) and the e_orbb runs; bc_d_k_bbm the metric
+# FVS_RD_Det_Metric (metric/dbsqlite/dbsrd.f, TPH column names).
+DETAIL = {'d_k_ctl': 'k_ctl', 'd_k_actl': 'k_actl', 'd_e_orbb': 'e_orbb'}
+for d, b in DETAIL.items():
+    CASES[d] = (CASES[b][0], CASES[b][1] + ['RRDOUT'], CASES[b][2])
+PATCHED.add('d_e_orbb')
 VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
                                'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
                                'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12', 'k_jctl', 'k_isd', 'e_bbas', 'e_bbas2']),
-            'bc': ('', '', ['k_bbm'])}
+            'bc': ('', '', ['k_bbm', 'd_k_bbm'])}
 # BC is a metric build (rdinit.f LMTRIC): k_bbm = BBTYPE1 on FD + BBOUT + INFSIMS on the BC host stand of
 # test/unit/test_root_disease.jl (bcrd.tre, its BC_TRE_RD) — the BBOUT table per HECTARE (rdbout.f FORMAT 1215/1225/1235,
 # /ACRtoHA) and the RDIOUT file.
@@ -151,19 +159,21 @@ BC_HEAD = ('NOAUTOES\nNOTRIPLE\nSTDINFO        80106   231Dd        60.0     315
 BC_RD = [kw('RRTYPE', 3), kw('RRINIT', 0, 10, 10, 20, 0.1, 10, 3), kw('SAREA', 100), kw('BBTYPE1', 1990, 'FD', 0.0, 1.0, 0.2),
          kw('INFSIMS', 5, 'Y')]
 
-def stand_text(v, sid, pre, rd, bbout=True, rewind=False):
+def stand_text(v, sid, pre, rd, bbout=True, rewind=False, detail=False):
     loc, hab, _ = VARIANTS[v]
     rdin = ('RDIN\n' + '\n'.join(rd) + ('\nBBOUT' if bbout else '') + '\nEND\n') if rd is not None else ''
     return (f'STDIDENT\n{sid}\n' + kw('STDINFO', loc, hab, 60, 0, 30, 40) + '\n' +
             kw('DESIGN', -1.0, 1.0, 999.0, 50.0) + '\n' + kw('INVYEAR', 2002) + '\n' + kw('NUMCYCLE', 6) + '\nTREEFMT\n'
             '(I4,I6,F8.3,I1,A3,F6.1,F5.2,F6.1,F6.1,F5.1,I3,6I2,2I1,5I1,F4.0)\n\n' + pre + rdin +
-            'DATABASE\nRDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\n' +
+            'DATABASE\n' + ('RDDETAIL\n' if detail else '') + 'RDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\n' +
             (kw('REWIND', 2) + '\n' if rewind else '') + 'TREEDATA\nPROCESS\n')
 
 def key_text(v, case):
     if v == 'bc':
-        return (BC_HEAD.format(sid=f'{v}_{case}') + 'RDIN\n' + '\n'.join(BC_RD) + '\nBBOUT\nEND\n'
-                'DATABASE\nRDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\nTREEDATA\nPROCESS\nSTOP\n')
+        det = case.startswith('d_')
+        return (BC_HEAD.format(sid=f'{v}_{case}') + 'RDIN\n' + '\n'.join(BC_RD + (['RRDOUT'] if det else [])) + '\nBBOUT\nEND\n'
+                'DATABASE\n' + ('RDDETAIL\n' if det else '') +
+                'RDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\nTREEDATA\nPROCESS\nSTOP\n')
     if case == 'm_rr':
         return ''.join(stand_text(v, sid, '', RTI, rewind=k > 0) for k, sid in enumerate(('rrA', 'rrB'))) + 'STOP\n'
     if case == 'm_ms':
@@ -171,7 +181,7 @@ def key_text(v, case):
         return ''.join(stand_text(v, sid, '', None if a is None else rd + ([kw('INFSIMS', 5, 'Y')] if a else []),
                                   bbout=bool(a), rewind=k > 0) for k, (sid, a) in enumerate(MS)) + 'STOP\n'
     tre, rd, pre = CASES[case]
-    return stand_text(v, f'{v}_{case}', pre, rd) + 'STOP\n'
+    return stand_text(v, f'{v}_{case}', pre, rd, detail=case in DETAIL) + 'STOP\n'
 
 def _tre(v, case):
     return 'bcrd' if v == 'bc' else 'rtree' if case == 'm_rr' else CASES[case][0] if case in CASES else 'big'
@@ -228,7 +238,8 @@ def table_hash(c, table):
         h.update(('|'.join(field(x) for x in row) + '\n').encode())
     return h.hexdigest()
 
-TABLES = ('FVS_TreeList', 'FVS_RD_Sum', 'FVS_RD_Beetle')
+TABLES = ('FVS_TreeList', 'FVS_RD_Sum', 'FVS_RD_Beetle', 'FVS_RD_Det',
+          'FVS_TreeList_Metric', 'FVS_RD_Sum_Metric', 'FVS_RD_Beetle_Metric', 'FVS_RD_Det_Metric')
 if __name__ == '__main__':
     write_trees()
     lines = []

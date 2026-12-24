@@ -15,12 +15,14 @@
 # PAREA(0) out of bounds live (SIGFPE in e_bbas2) — e_orbb/e_bbas2 from the patched oracle. r_th25/r_th09: RDRDEL's
 # ONTCUR(7) refresh feeds ESNUTR's LAUTAL removal fraction. m_ms: 4 stands — BBOUT/INFSIMS persist across stands.
 # m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned, rdpr.f WK1 leftover; stand 2 = stand 1 there).
+# d_*: RRDOUT + DATABASE RDDETAIL ⇒ FVS_RD_Det (one block per disease type, rdpr.f:91/:107), bc_d_k_bbm the metric tables.
 # Fixtures + generator: test/fixtures/rdin_kw/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _RK_DIR = joinpath(@__DIR__, "..", "fixtures", "rdin_kw")
 const _RK_VAR = Dict("ie" => FVSjl.InlandEmpire(), "bm" => FVSjl.BlueMountains(), "bc" => FVSjl.BritishColumbia())
-const _RK_TABLES = ("FVS_TreeList", "FVS_RD_Sum", "FVS_RD_Beetle")
+const _RK_TABLES = ("FVS_TreeList", "FVS_RD_Sum", "FVS_RD_Beetle", "FVS_RD_Det",
+                    "FVS_TreeList_Metric", "FVS_RD_Sum_Metric", "FVS_RD_Beetle_Metric", "FVS_RD_Det_Metric")
 _rk_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _rk_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _rk_field(v::Integer) = string(v)
@@ -48,7 +50,7 @@ const _RK_MAP = Dict(String(f[1]) => (String(f[2]), String(f[3])) for f in (spli
 _rk_tre(c) = _RK_MAP[c][1]
 _rk_isd(c) = _RK_MAP[c][2]            # the INFSIMS (ISDOUT) file the case writes, "-" when none
 
-@test length(_RK_CASES) == 83
+@test length(_RK_CASES) == 87
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem

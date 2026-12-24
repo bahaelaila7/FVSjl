@@ -1034,6 +1034,15 @@ function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
     return dbpath
 end
 
+# A CREATE statement with each `from => to` substring renamed (the metric dbsrd.f tables), every rename required to apply.
+function _metric_names(sql::AbstractString, kvs::Pair...)
+    for kv in kvs
+        occursin(kv.first, sql) || error("metric rename: $(kv.first) not in schema")
+        sql = replace(sql, kv)
+    end
+    return sql
+end
+
 # FVS_RD_Beetle schema (dbsqlite/dbsrd.f DBSRD3 :472-508) — WRD bark-beetle kill per species and 5-inch DBH class.
 const _FVS_RD_BEETLE_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_RD_Beetle (CaseID text not null,StandID text not null,Year Int null,
@@ -1055,11 +1064,16 @@ Write the WRD bark-beetle mortality rows (`rd_bout_rows!`, rd/rdbout.f) to `FVS_
 RDIN BBOUT + DATABASE RDBBMORT): the REAL*4 values bound as doubles, species codes from JSP/PLNJSP/FIAJSP.
 """
 function write_dbs_rd_beetle!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
-                              rows::AbstractVector, coef)
+                              rows::AbstractVector, coef; metric::Bool = false)
     db = _dbs_out_db(dbpath)
     try
-        _ensure_table!(db, _FVS_RD_BEETLE_CREATE)
-        stmt = DBInterface.prepare(db, "INSERT INTO FVS_RD_Beetle VALUES (" * join(fill("?", 34), ",") * ")")
+        # metric/dbsqlite/dbsrd.f:610 (BC/ON): FVS_RD_Beetle_Metric, the DBH classes named in cm (the values are rdbout.f's)
+        tbl = metric ? "FVS_RD_Beetle_Metric" : "FVS_RD_Beetle"
+        _ensure_table!(db, metric ? _metric_names(_FVS_RD_BEETLE_CREATE, "FVS_RD_Beetle " => "FVS_RD_Beetle_Metric ",
+            "_0_5_DBH" => "_0_127_DBH", "_5_10_DBH" => "_127_254_DBH", "_10_15_DBH" => "_254_381_DBH",
+            "_15_20_DBH" => "_381_508_DBH", "_20_25_DBH" => "_508_635_DBH", "_25_30_DBH" => "_635_762_DBH",
+            "_30_DBH" => "_762_DBH") : _FVS_RD_BEETLE_CREATE)
+        stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", 34), ",") * ")")
         for (yr, sp, min_, iit, iil, mun, iut, iul, mout, ot, ol, tot) in rows
             DBInterface.execute(stmt, (caseid, standid, Int(yr),
                 String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
@@ -1093,12 +1107,16 @@ is the `(year, report_vector)` collection where each `report_vector` is a `rd_de
 per species with a tree record in the patch); `coef` supplies the FVS/PLANTS/FIA species codes.
 """
 function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
-                           standid::AbstractString, rows::AbstractVector, coef)
+                           standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
     all(isempty(rpt) for (_, rpt) in rows) && return nothing   # DBSRD2 is called per species row (rddout.f:351): none ⇒ no table
     db = _dbs_out_db(dbpath)
     try
-        _ensure_table!(db, _FVS_RD_DET_CREATE)
-        ins = "INSERT INTO FVS_RD_Det VALUES (" * join(fill("?", 24), ",") * ")"
+        # metric/dbsqlite/dbsrd.f:353 (BC/ON): FVS_RD_Det_Metric, the per-species totals named per hectare
+        tbl = metric ? "FVS_RD_Det_Metric" : "FVS_RD_Det"
+        _ensure_table!(db, metric ? _metric_names(_FVS_RD_DET_CREATE, "FVS_RD_Det(" => "FVS_RD_Det_Metric(",
+            "Mort_TPA_Total" => "Mort_TPH_Total", "UnInf_TPA_Total" => "UnInf_TPH_Total", "Inf_TPA_Total" => "Inf_TPH_Total") :
+            _FVS_RD_DET_CREATE)
+        ins = "INSERT INTO $tbl VALUES (" * join(fill("?", 24), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
         for (yr, rpt) in rows
             for r in rpt
@@ -2464,7 +2482,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
     once = final && !(k in o.called)          # the stand-end call that the writer always made (it may create an empty table)
     if k === :error                                       # DBSERROR (errgro.f:666), each message as ERRGRO raises it
         pend = _dbs_pending(o, k, c.error_msgs)
-        isempty(pend) || write_dbs_error!(p, id, sid, pend)
+        isempty(pend) || write_dbs_error!(p, id, sid, pend; sids = _dbs_pending(o, k, c.error_sids))
         _dbs_mark!(o, k, c.error_msgs)
     elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
         (c.dbs_calibstats && !(k in o.called)) || return
@@ -2545,7 +2563,8 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         pend = _dbs_pending(o, k, src)
         if on && !isempty(pend)
             k === :rd_sum ? write_dbs_rd_sum!(p, id, sid, pend; metric = met) :
-            k === :rd_beetle ? write_dbs_rd_beetle!(p, id, sid, pend, s.coef) : write_dbs_rd_det!(p, id, sid, pend, s.coef)
+            k === :rd_beetle ? write_dbs_rd_beetle!(p, id, sid, pend, s.coef; metric = met) :
+                                write_dbs_rd_det!(p, id, sid, pend, s.coef; metric = met)
         end
         _dbs_mark!(o, k, src)
     elseif k === :regen                                   # DBSINGROW (estab.f:1628, ESNUTR gradd.f:229)

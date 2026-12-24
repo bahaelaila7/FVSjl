@@ -2198,12 +2198,13 @@ function run_keyfile(keypath::AbstractString;
             case += 1
             usid = String(strip(s.plot.stand_id)); ucid = string(usid, "-", case)
             isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
-            write_dbs_cases!(s.control.dbs_out_file, ucid, usid; mgmt_id = String(strip(s.plot.mgmt_id)),
-                             variant = variant_code(s.variant), title = strip(replace(s.control.title, '\'' => ' ')),
+            csid, cmid, ctitle, cwt, _ = case_fields(s)
+            write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
+                             variant = variant_code(s.variant), title = ctitle,
                              keyword_file = isempty(keypath) ? "" : first(splitext(basename(keypath))),
-                             sampling_wt = s.plot.sample_weight, stand_cn = something(s.control.case_cn, s.control.stand_cn),
+                             sampling_wt = cwt, stand_cn = something(s.control.case_cn, s.control.stand_cn),
                              groups = "", run_datetime = strip(string(date, " ", time)))
-            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs)
+            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs; sids = s.control.error_sids)
             continue
         end
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
@@ -2316,12 +2317,13 @@ function run_keyfile(keypath::AbstractString;
                           pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
                           stats = stats_res)
         kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
-        write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
-                         mgmt_id = mid, variant = variant_code(s.variant),
-                         title = strip(replace(s.control.title, '\'' => ' ')),   # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
-                         keyword_file = kwfile, sampling_wt = s.plot.sample_weight,
+        csid, cmid, ctitle, cwt, cgrp = case_fields(s)   # the row's values: INSERT time, then the US DBSCASE(2) update
+        write_dbs_cases!(s.control.dbs_out_file, caseid, csid;
+                         mgmt_id = cmid, variant = variant_code(s.variant),
+                         title = ctitle,                                # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
+                         keyword_file = kwfile, sampling_wt = cwt,
                          stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
-                         groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET
+                         groups = cgrp,                                 # SLSET
                          run_datetime = strip(string(date, " ", time)))
         # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
         # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).

@@ -139,6 +139,7 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
     s.control.fatal && return s
+    s.control.dbs_inited || return s          # before the run's first DBSINIT: no FVS_Error row, no case (dbs_inited)
     msg = if ierrn == 1
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
     elseif ierrn == 2
@@ -158,6 +159,7 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
         _ERRGRO_TEXT[Int(ierrn)]
     end
     push!(s.control.error_msgs, msg)
+    push!(s.control.error_sids, String(strip(s.plot.stand_id)))   # dbserror.f:31 TRIM(NPLT), as it is now
     # errgro.f:9000 CALL DBSERROR → dbserror.f:13 DBSCASE(1): IFORSURE=1 forces the case (dbscase.f:135), opening the
     # current DSNOUT (the DBSINIT default 'FVSOut.db' if none was given yet) and assigning CASEID ⇒ a DSNOUT later in this
     # stand's keywords is refused (dbsin.f:116-122). MEASURED FVSop_up: an FVS03/FVS14 warning before DATABASE ⇒
@@ -617,14 +619,16 @@ CREATE TABLE IF NOT EXISTS FVS_Error(
 
 One FVS_Error row per ERRGRO message (dbserror.f), Message = the 256-char blank-padded CMSG.
 """
-function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractString, msgs::AbstractVector{<:AbstractString})
+function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractString, msgs::AbstractVector{<:AbstractString};
+                          sids::Union{Nothing,AbstractVector{<:AbstractString}} = nothing)
     isempty(msgs) && return dbpath
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_ERROR_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Error VALUES (?,?,?)")
-        for m in msgs
-            DBInterface.execute(stmt, (caseid, standid, rpad(first(m, 256), 256)))
+        for (k, m) in enumerate(msgs)
+            # each row's StandID is NPLT when ERRGRO raised it (dbserror.f:31), `sids[k]` when given
+            DBInterface.execute(stmt, (caseid, sids === nothing ? standid : sids[k], rpad(first(m, 256), 256)))
         end
     finally
         SQLite.close(db)
