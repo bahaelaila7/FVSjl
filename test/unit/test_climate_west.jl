@@ -52,7 +52,7 @@ function _cw_golden(name)
     return g
 end
 
-_cw_close(a, b) = abs(a - b) <= max(1e-3, 1e-4 * abs(a))
+_cw_close(a, b) = a == b   # exact vs live (was max(1e-3, 1e-4·|a|))
 
 @testset "Climate-FVS western wiring vs live (#252)" begin
     for (name, variant, cols) in (("ut_39467329010690", FVSjl.Utah(), 1:9),

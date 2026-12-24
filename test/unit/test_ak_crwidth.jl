@@ -10,10 +10,10 @@ using FVSjl
 
 @testset "AK FVS_TreeList CrWidth — national cwcalc.f AKMAP, bit-exact vs FVSak_clean" begin
     cw(sp, d, h, cr, ba) = FVSjl.ak_cwcalc(sp, Float32(d), Float32(h), Float32(cr), Float32(ba), 45f0, 0f0)
-    @test isapprox(cw(4, 2.0, 15.0, 80, 40.0),  3.4914186f0; atol = 1f-5)  # TA 09508 ('08' form)
-    @test isapprox(cw(5, 3.0, 20.0, 75, 50.0),  3.4778612f0; atol = 1f-5)  # WS 09408 ('08' + EL/BAREA)
-    @test isapprox(cw(1, 3.0, 25.0, 70, 60.0),  7.1348195f0; atol = 1f-5)  # SF 01105 (R6-m2)
-    @test isapprox(cw(15, 5.0, 20.0, 60, 30.0), 15.259793f0; atol = 1f-4)  # RA 35106 (Donnelly power)
+    @test cw(4, 2.0, 15.0, 80, 40.0) == 3.4914186f0   # TA 09508 ('08' form)
+    @test cw(5, 3.0, 20.0, 75, 50.0) == 3.4778612f0   # WS 09408 ('08' + EL/BAREA)
+    @test cw(1, 3.0, 25.0, 70, 60.0) == 7.1348195f0   # SF 01105 (R6-m2)
+    @test cw(15, 5.0, 20.0, 60, 30.0) == 15.259793f0   # RA 35106 (Donnelly power)
     # '08' form: D<0.1 ⇒ flat 0.5 (no small-tree scaling):
     @test cw(4, 0.05, 2.0, 80, 40.0) == 0.5f0
     @test 0.5f0 <= cw(1, 0.05, 0.5, 40, 2.0) <= 99.9f0

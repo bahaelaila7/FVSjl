@@ -35,7 +35,7 @@ using SQLite, DBInterface
     @test row !== nothing
 
     # cyc-0 stratum-1 (dominant): BIT-EXACT vs the oracle (deterministic on the bit-exact inventory tree list)
-    @test isapprox(Float64(row["Stratum_1_DBH"]), 7.169552803039551; atol = 1e-4)
+    @test Float64(row["Stratum_1_DBH"]) == 7.169552803039551
     @test row["Stratum_1_Nom_Ht"] == 37
     @test row["Stratum_1_Lg_Ht"] == 75
     @test row["Stratum_1_Sm_Ht"] == 2

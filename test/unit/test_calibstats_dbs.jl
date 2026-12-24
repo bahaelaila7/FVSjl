@@ -7,6 +7,7 @@
 # final dg_cor). Oracle values dumped 2026-08-22.
 
 using Test
+using Printf
 using FVSjl
 using SQLite, DBInterface
 
@@ -37,14 +38,14 @@ using SQLite, DBInterface
     @test strip(String(wf["SpeciesPLANTS"])) == "ABCO"
     @test strip(String(wf["SpeciesFIA"])) == "015"
     @test wf["NumTrees"] == 5
-    @test isapprox(Float64(wf["ScaleFactor"]),   1.4653407; atol = 1e-4)   # CORTEM = exp(COR)
-    @test isapprox(Float64(wf["StdErrRatio"]),   2.0792110; atol = 1e-4)
-    @test isapprox(Float64(wf["WeightToInput"]), 0.8554077; atol = 1e-4)   # WC
-    @test isapprox(Float64(wf["ReadCorMult"]),   1.5631036; atol = 1e-4)   # exp(log(CORTEM)/WC)
+    @test @sprintf("%.7f", wf["ScaleFactor"]) == "1.4653407"   # CORTEM = exp(COR)
+    @test @sprintf("%.7f", wf["StdErrRatio"]) == "2.0792110"
+    @test @sprintf("%.7f", wf["WeightToInput"]) == "0.8554077"   # WC
+    @test @sprintf("%.7f", wf["ReadCorMult"]) == "1.5631036"   # exp(log(CORTEM)/WC)
 
     es = rows["ES"]
     @test es["NumTrees"] == 6
-    @test isapprox(Float64(es["ScaleFactor"]),   0.8065776; atol = 1e-4)
-    @test isapprox(Float64(es["StdErrRatio"]),   1.5855684; atol = 1e-4)
-    @test isapprox(Float64(es["WeightToInput"]), 0.7788284; atol = 1e-4)
+    @test @sprintf("%.7f", es["ScaleFactor"]) == "0.8065776"
+    @test @sprintf("%.7f", es["StdErrRatio"]) == "1.5855684"
+    @test @sprintf("%.7f", es["WeightToInput"]) == "0.7788284"
 end

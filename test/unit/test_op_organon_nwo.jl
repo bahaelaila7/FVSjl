@@ -6,8 +6,8 @@
 # engine outputs against the oracle per-tree dump:
 #   • C2 PREPARE : ACALIB(1,1)=0.795231164 (height), ACALIB(2,1)=0.667298734 (crown)  — BIT-EXACT
 #   • C3 DG_NWO  : DGRO for the 7 IORG=1 (DF) trees                                    — BIT-EXACT
-#   • C4 HG_NWO  : HGRO for all 27 buffer trees                       — bit-exact-or-1-ULP (libm floor)
-#   • C5 CROWGRO : CR2  for all 27 buffer trees (NWO CALIB(2) path)   — bit-exact-or-≤2-ULP
+#   • C4 HG_NWO  : HGRO for all 27 buffer trees                                         — BIT-EXACT
+#   • C5 CROWGRO : CR2  for all 27 buffer trees (NWO CALIB(2) path)   — 18 bit-exact, 9 ≤4 ULP (pinned)
 #   • C6 PM_NWO  : MORTEXP (DEADEXP) for all 27 buffer trees                            — BIT-EXACT
 # ORGANON is DGSD=0 (deterministic) ⇒ these are genuine bit-exact targets; residuals are the
 # documented irreducible gfortran/Julia libm exp/log/pow ULP.
@@ -62,8 +62,12 @@ const F = FVSjl
      2.60991566e-2,5.78977503e-2,1.41518009,6.07447767,0.424153298,0.870218158,0.168391213]
 
     for (i,r) in ref_dgro; @test g.dgro[i] == r; end                       # DGRO bit-exact
-    @test maximum(abs(g.hgro[i]-ref_hgro[i]) for i in 1:n) <= 1f-6         # HGRO ≤1 ULP
-    @test maximum(abs(g.cr2[i]-ref_cr2[i])   for i in 1:n) <= 2f-7         # CR2  ≤2 ULP
+    @test g.hgro[1:n] == ref_hgro                                           # HGRO bit-exact (was ≤1 ULP slack)
+    # CR2: 18/27 bit-exact; trees 3,5,8,10,12,17,22,23,24 sit 1-4 Float32 ULPs (eps of the value) off the FVSop_clean
+    # dump. Unresolved (needs an instrumented strict build to localize) — pinned: the exact set, and ≤4 ULP each
+    # (porting crngrow.f:22-23 PHT/PDBH re-derivation took tree 5 from 8 to 4 ULP; the old ≤2e-7 bound hid that).
+    @test [i for i in 1:n if g.cr2[i] != ref_cr2[i]] == [3, 5, 8, 10, 12, 17, 22, 23, 24]
+    @test all(abs(g.cr2[i] - ref_cr2[i]) <= 4 * eps(ref_cr2[i]) for i in 1:n)
     for i in 1:n; @test g.deadexp[i] == ref_mort[i]; end                    # MORTEXP bit-exact
 
     # C2 PREPARE — ACALIB(1,1)/ACALIB(2,1) bit-exact (HT floored to 4.6 as cratet.f:234; tree20 blank)

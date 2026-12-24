@@ -9,6 +9,7 @@
 # ongoing mortality (grows well past the input-dead-only baseline); pre-fix it stayed ~14.76 and decayed.
 
 using Test
+using Printf
 using FVSjl
 using SQLite, DBInterface
 
@@ -32,8 +33,9 @@ using SQLite, DBInterface
     end
     SQLite.close(db)
 
-    # cycle 0 (inventory 1993) = input-dead only (2 records, LP+SP died 1988) = 14.76, matching the oracle.
-    @test isapprox(tot[1993], 14.76; atol = 0.05)
+    # cycle 0 (inventory 1993) = input-dead only (2 records, LP+SP died 1988) == the oracle's 14.76 (2-dp print).
+    # (whole FVS_SnagSum/FVS_SnagDet/FVS_Summary re-measured BIT-EXACT vs strict FVSoc_up 2026-12-24)
+    @test @sprintf("%.2f", tot[1993]) == "14.76"
     # projected cycles RECRUIT ongoing ORGANON mortality: the pool must climb well past the input baseline.
     # (pre-fix it stayed <= 14.76 and decayed via fall-down; here it grows to ~70 by 2008.)
     @test tot[1998] > 30.0
@@ -53,12 +55,13 @@ using SQLite, DBInterface
         detsum[r.Year] = r.s
     end
     for y in keys(detsum)
-        @test isapprox(detsum[y], tot[y]; atol = 1e-3)
+        # (c) SQLite double sum of the REAL*4 rows vs FVS's REAL*4 running total: summation order only (measured ≤3.4e-8 rel)
+        @test isapprox(detsum[y], tot[y]; rtol = 1e-6)
     end
     # BIT-EXACT input-dead rows at 1993 (LP class1 died 1988, dens 14.15; SP class5 died 1988, dens 0.61) —
     # matches ocsnag_oracle.db FVS_SnagDet exactly (Death_DBH 7.2/34.6, Density 14.15/0.61).
     lp93 = first(DBInterface.execute(db2,
         "SELECT Death_DBH d, Density_Total t, Year_Died y FROM FVS_SnagDet WHERE Year=1993 AND SpeciesFVS='LP'"))
-    @test lp93.y == 1988 && isapprox(lp93.d, 7.2; atol = 0.05) && isapprox(lp93.t, 14.15; atol = 0.05)
+    @test lp93.y == 1988 && Float32(lp93.d) == 7.2f0 && @sprintf("%.2f", lp93.t) == "14.15"
     SQLite.close(db2)
 end

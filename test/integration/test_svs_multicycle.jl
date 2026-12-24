@@ -10,11 +10,9 @@
 #                           preserving each object's (x,y). The .60/.625 object split reproduces
 #                           the oracle's tree# remapping (WL rec2→{2,8}, LP rec4→{4,4,12}).
 #
-# The SVS DATA PATH is bit-exact: object count, ordering, (x,y) placement, species, tree# pointer
-# remapping, and DBH are byte-identical to the oracle on every record. The only residual is the
-# grown HT (±1 ft) / crown-ratio (±2%) of the tripled UPPER records — a pre-existing growth-engine
-# height-growth-on-tripled-records artifact (the arrays SVS reads), cornered at the .sum. Object
-# mortality→dead-snag conversion (oracle 2-cyc _003) is the NEXT chunk and is not asserted here.
+# Every picture is BYTE-IDENTICAL to the oracle (re-measured 2026-12-24 vs a fresh strict FVSkt_up run, which also
+# reproduces the shipped .svs.oracle files byte-for-byte): object count, ordering, (x,y), species, tree# pointer
+# remapping, DBH, and the grown HT / crown ratio of the tripled UPPER records (formerly ±1-2 ft / ±2% "cornered").
 
 using Test, FVSjl
 
@@ -44,8 +42,8 @@ _fld_yloc(r) = r[end-1]
 # crown ratio is the first "cr" after dbh/ht/lean(0)/dir(0)/edia(0)/crad — index 12
 _fld_cr(r)   = parse(Float64, r[12])
 
-# Assert the SVS-specific structure is bit-exact and HT/CR are within the cornered growth residual.
-function _svs_assert_picture(got_path, oracle_path; ht_tol = 1.0, cr_tol = 0.021)
+# Assert every SVS field (and the whole picture) is byte-identical to the oracle.
+function _svs_assert_picture(got_path, oracle_path)
     ghdr, grecs = _svs_parse(got_path)
     ohdr, orecs = _svs_parse(oracle_path)
     @test ghdr == ohdr                                   # #TITLE/#TREEFORM/... header byte-identical
@@ -57,10 +55,10 @@ function _svs_assert_picture(got_path, oracle_path; ht_tol = 1.0, cr_tol = 0.021
         @test _fld_dbh(g)  == _fld_dbh(o)                # DBH
         @test _fld_xloc(g) == _fld_xloc(o)               # xloc (persists across cycles)
         @test _fld_yloc(g) == _fld_yloc(o)               # yloc
-        # grown HT / crown-ratio — cornered on tripled-upper records (growth engine):
-        @test abs(_fld_ht(g) - _fld_ht(o)) <= ht_tol
-        @test abs(_fld_cr(g) - _fld_cr(o)) <= cr_tol
+        @test _fld_ht(g) == _fld_ht(o)                   # grown HT (was ±1 ft on tripled-upper records)
+        @test _fld_cr(g) == _fld_cr(o)                   # crown ratio (was ±0.021)
     end
+    @test read(got_path, String) == read(oracle_path, String)   # whole picture byte-identical
 end
 
 @testset "SVS multi-cycle — end-of-projection + begin-cycle pictures vs live FVSkt" begin
@@ -79,7 +77,7 @@ end
           read(joinpath(_SVSMC_DIR, "kt0_001.svs.oracle"), String)
     @test read(stem1 * "_index.svs", String) ==
           read(joinpath(_SVSMC_DIR, "kt0_index.svs.oracle"), String)
-    # _002 End of projection — SVS structure bit-exact; HT/CR cornered on 2 tripled-upper records.
+    # _002 End of projection — byte-identical.
     _svs_assert_picture(stem1 * "_002.svs", joinpath(_SVSMC_DIR, "kt0_002.svs.oracle"))
 
     # --- 2-cycle projection (kt2c): exercises the GRINCR "Beginning of cycle" seam + 3-line index ---
@@ -93,15 +91,13 @@ end
     # 3-line index (Inventory / Beginning of cycle / End of projection) BYTE-IDENTICAL.
     @test read(stem2 * "_index.svs", String) ==
           read(joinpath(_SVSMC_DIR, "kt2c_index.svs.oracle"), String)
-    # _002 "Beginning of cycle" (2000) — SVS structure bit-exact; same 2 tripled-upper residuals.
+    # _002 "Beginning of cycle" (2000) — byte-identical.
     _svs_assert_picture(stem2 * "_002.svs", joinpath(_SVSMC_DIR, "kt2c_002.svs.oracle"))
 
     # --- _003 "End of projection" (2010): SVS mortality→snag #2 (svmort/svrmov/svsnad seam) ---
     # The cycle-2 SVMORT removes the tripled-upper WL object (rec8) and converts it to a standing
-    # snag (SVSNAD). The SVS DATA PATH is bit-exact — object count/order, species, tree# (incl. the
-    # snag's IDEAD=1), tree CLASS (0 live / 98 red standing dead), DBH, and (x,y) — while displayed
-    # HT/CR are the pre-existing tripled-record growth residual (accumulated over 2 cycles, ≤2 ft),
-    # the same residual already cornered in _002. The RNG stream is byte-synced at the SVMORT seam
+    # snag (SVSNAD). Byte-identical — object count/order, species, tree# (incl. the snag's IDEAD=1),
+    # tree CLASS (0 live / 98 red standing dead), DBH, (x,y) and HT/CR. The RNG stream is byte-synced at the SVMORT seam
     # (svrann draws #17/#18/#19 = 0.4955/0.1365/0.2479, verified vs the live oracle).
     ghdr, grecs = _svs_parse(stem2 * "_003.svs")
     ohdr, orecs = _svs_parse(joinpath(_SVSMC_DIR, "kt2c_003.svs.oracle"))
@@ -115,9 +111,10 @@ end
         @test _fld_dbh(g)  == _fld_dbh(o)                # DBH bit-exact (snag ODIA=10.1)
         @test _fld_xloc(g) == _fld_xloc(o)               # xloc bit-exact
         @test _fld_yloc(g) == _fld_yloc(o)               # yloc bit-exact
-        @test abs(_fld_ht(g) - _fld_ht(o)) <= 2.0        # HT cornered: tripled-upper residual (2 cyc)
-        @test abs(_fld_cr(g) - _fld_cr(o)) <= 0.021      # crown-ratio cornered
+        @test _fld_ht(g) == _fld_ht(o)                   # HT exact (was ≤2 ft tripled-upper residual)
+        @test _fld_cr(g) == _fld_cr(o)                   # crown ratio exact (was ±0.021)
     end
+    @test read(stem2 * "_003.svs", String) == read(joinpath(_SVSMC_DIR, "kt2c_003.svs.oracle"), String)
     # The one snag object: WL, tree#=1 (IDEAD), class 98 (red standing dead), at rec8's (x,y).
     snag = only(filter(r -> _fld_cls(r) == "98", grecs))
     @test _fld_sp(snag) == "WL" && _fld_tr(snag) == "1"

@@ -9,9 +9,9 @@ using FVSjl
 
 @testset "KT FVS_TreeList CrWidth — national cwcalc.f KTMAP → ie_cwcalc, bit-exact vs FVSkt_clean" begin
     cw(sp, d, h, cr, ba) = FVSjl.kt_cwcalc(sp, Float32(d), Float32(h), Float32(cr), Float32(ba), 45f0, 0f0)
-    @test isapprox(cw(1, 0.7, 5.0, 90, 3.0),   2.896856f0;  atol = 1f-5)   # WP 11903 (log, BAREA)
-    @test isapprox(cw(7, 1.0, 8.0, 85, 30.0),  4.0850024f0; atol = 1f-5)   # LP 10803 (log)
-    @test isapprox(cw(11, 2.0, 12.0, 80, 50.0), 5.0578794f0; atol = 1f-5)  # MH/OT 26405 (R6M2, elev)
+    @test cw(1, 0.7, 5.0, 90, 3.0) == 2.896856f0   # WP 11903 (log, BAREA)
+    @test cw(7, 1.0, 8.0, 85, 30.0) == 4.0850024f0   # LP 10803 (log)
+    @test cw(11, 2.0, 12.0, 80, 50.0) == 5.0578794f0   # MH/OT 26405 (R6M2, elev)
     # KTMAP[sp] == IEMAP[sp] for sp 1..11 — kt_cwcalc delegates:
     @test FVSjl._KT_CWMAP == FVSjl._IE_CWMAP[1:11]
     @test cw(1, 0.7, 5.0, 90, 3.0) == FVSjl.ie_cwcalc(1, 0.7f0, 5.0f0, 90f0, 3.0f0, 45f0, 0f0)

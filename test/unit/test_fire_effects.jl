@@ -18,10 +18,9 @@ using FVSjl: fire_bark_thickness, fire_mortality_group, fire_tree_mortality,
         # general species: DBH · B1[EQNUM[sp]]
         for (sp, d) in ((1, 10f0), (65, 12f0), (33, 8f0), (90, 20f0))
             eq = Int(coef_col(coef, :bark_eqnum)[sp])
-            # jl computes Float32(d)·Float32(b1) throughout; the ref rounds the Float64 product d·b1[eq] to
-            # Float32 — they differ only in the LAST BIT (measured max|Δ|=5.96e-8 = 0.5 Float32 ULP). atol
-            # 1.2f-7 = one Float32 ULP, the irreducible final-rounding width (was the loose ≈ default).
-            @test isapprox(fire_bark_thickness(coef, sp, Float32(d)), Float32(d * b1[eq]); atol = 1.2f-7)
+            # fmbrkt.f BRKTHK = DBH·B1 in REAL*4 — recomputed in the same Float32 order, exact (was atol 1.2f-7
+            # against the Float64 product rounded to Float32)
+            @test fire_bark_thickness(coef, sp, Float32(d)) == Float32(d) * Float32(b1[eq])
         end
         # shortleaf pine (5): Harmon quadratic
         d = 10f0

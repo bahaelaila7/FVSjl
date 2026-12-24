@@ -102,6 +102,6 @@ end
     @test Int(s.plot.site_species) == 8                      # FIA 93 → TT Engelmann spruce (idx 8), not 0/fill-all
     # aspen (idx 6) SITEAR is INTERPOLATED from the site species SI (SITSET), not the raw 86:
     #   SITELO[6]=30 + (86−40)/(100−40)·(70−30) = 60.667 (bit-matches live FVStt SITEAR(6)).
-    @test isapprox(Float64(s.plot.sp_site_index[6]), 60.667; atol = 0.05)
+    @test s.plot.sp_site_index[6] == 30f0 + (86f0 - 40f0) / (100f0 - 40f0) * (70f0 - 30f0)   # tt/sitset.f:77-79 REAL*4 order (=60.666664)
     @test s.plot.sp_site_index[6] < 85f0                     # decisively NOT the fill-all value 86
 end

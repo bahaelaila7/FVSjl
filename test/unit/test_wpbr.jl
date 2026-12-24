@@ -301,15 +301,14 @@ _fhw(h) = reinterpret(Float32, parse(UInt32, h; base = 16))   # hex string → F
 
     @testset "BRGI growth index + BRSTAR sum-target (GI, TSTARG)" begin
         # HTARG cyc0 goldens: iiag=60 (stand age), hht = HT·0.3048.
-        # TSTARG is bit-exact; GI matches ≤1 ULP — the McDonald `base**(-2.071822)`
-        # is an openlibm-vs-glibc powf 1-ULP edge (r4). GI is REPORT-ONLY (AVGGI),
-        # NOT in the BRECAN/BRCGRO mortality path, so it never reaches the .sum.
+        # GI and TSTARG bit-exact. (The old ≤1-ULP GI "powf edge" was the multiply order: brgi.f:29 evaluates
+        # (0.466·(HHT−0.05))·powf, jl had 0.466·((HHT−0.05)·powf).) GI is REPORT-ONLY (AVGGI).
         g1, t1 = _FW.wpbr_brgi(60, Float32(65 * 0.3048f0))
         @test _hexw(g1) == "41820533" && _hexw(t1) == "463995D7"
         g2, t2 = _FW.wpbr_brgi(60, Float32(50 * 0.3048f0))
         @test _hexw(g2) == "4173D70A" && _hexw(t2) == "462A0637"
         g4, t4 = _FW.wpbr_brgi(60, Float32(73 * 0.3048f0))
-        @test _ulps(g4, _fhw("41921034")) <= 1 && _hexw(t4) == "4659855B"
+        @test _hexw(g4) == "41921034" && _hexw(t4) == "4659855B"
         @test _FW.wpbr_brstar(19.812f0) > 0.0f0
         # GI clamps: old + short → 15.24 floor; young + tall → 38.10 cap
         gs, _ = _FW.wpbr_brgi(400, 0.1f0); @test gs == 15.24f0

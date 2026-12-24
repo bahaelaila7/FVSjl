@@ -11,10 +11,11 @@
 # matter: the row is captured AFTER rd_grow_apply!→rdinoc (decayed stump pool PROBDA) AND after the
 # DBH-UPDATE + compute_volumes! (grown DBH for Live_BA). Ave_Pct_Root_Inf = 100·PRINF(IDI)
 # (rdcntl.f DO-800) and the 3 new-infection columns (New_Inf_Prp_Ins/Exp/Tot = CORINF/EXPINF,
-# rdinsd.f/rdinf.f) are now filled — ALL 20 columns validated: BIT-EXACT at inventory + first
-# projected cycle(s), cornered later by the #206 WRD growth+spread straddle.
+# rdinsd.f/rdinf.f) are now filled. 2026-12-24: re-measured vs the strict FVSkt_up — ALL 11 rows × every column
+# BIT-EXACT (the old "cornered later by the #206 straddle" no longer holds); asserted via rd_sum_golden.csv.
 
 using Test
+using Printf
 using FVSjl
 using FVSjl: run_keyfile, Kootenai
 using SQLite, DBInterface
@@ -68,6 +69,24 @@ STOP
     return dbp
 end
 
+
+# Every row/column of `table` (but CaseID) == the strict FVSkt_up golden (fixtures/rd/make_goldens.py → `csv`).
+function _rd_golden_rows(db, table, csv)
+    lines = readlines(joinpath(@__DIR__, "..", "fixtures", "rd", csv))
+    names = Symbol.(split(lines[1], ","))
+    gold = [split(l, ",") for l in lines[2:end]]
+    got = [NamedTuple(r) for r in DBInterface.execute(db, "SELECT * FROM $table")]
+    @test length(got) == length(gold)
+    cell(v, g) = v isa AbstractFloat ? v == parse(Float64, g) : v isa Integer ? v == parse(Int, g) : strip(string(v)) == g
+    sk = :SpeciesFVS in names ? (r -> (r.Year, strip(r.SpeciesFVS))) : (r -> (r.Year,))
+    rows = sort([(sk(r), [getproperty(r, n) for n in names]) for r in got]; by = first)
+    for ((k, vals), g) in zip(rows, gold)
+        for (n, v, gs) in zip(names, vals, g)
+            @test (k, n, cell(v, gs)) == (k, n, true)
+        end
+    end
+end
+
 @testset "FVS_RD_Sum WRD root-disease summary (RDSUM) vs FVSkt_clean" begin
     mktempdir() do dir
         dbp = _run_rd(dir)
@@ -81,35 +100,19 @@ end
                 r = first(DBInterface.execute(db, "SELECT * FROM FVS_RD_Sum WHERE Year=$yr"))
                 @test r.Age == age && strip(r.RD_Type) == typ && r.Num_Centers == nc
                 if yr == 1990
-                    # inventory row: BIT-EXACT (pre-projection)
-                    @test isapprox(Float32(r.RD_Area), Float32(area); atol = 5f-3)
                     @test r.Spread_Ft_per_Year == 0.0 && r.Stumps_per_Acre == 0.0 && r.Mort_TPA == 0.0
-                    @test isapprox(Float32(r.UnInf_TPA), Float32(uninf); atol = 0.1f0)
-                    @test isapprox(Float32(r.Inf_TPA), Float32(inf); atol = 0.1f0)
-                    @test isapprox(Float32(r.Live_BA), Float32(ba); atol = 0.1f0)
-                    # Ave_Pct_Root_Inf = 100·PRINF(IDI) (rdcntl.f DO-800) — BIT-EXACT at inventory
-                    @test isapprox(Float32(r.Ave_Pct_Root_Inf), 9.9819f0; atol = 5f-3)
                     # New-infection proportions = 0 pre-projection (no spread yet)
                     @test r.New_Inf_Prp_Ins == 0.0 && r.New_Inf_Prp_Exp == 0.0 && r.New_Inf_Prp_Tot == 0.0
-                elseif yr == 2000
-                    # first projected cycle: Area/Spread/Mort BIT-EXACT; Stumps/Inf/BA cornered
-                    @test isapprox(Float32(r.RD_Area), Float32(area); atol = 5f-3)
-                    @test isapprox(Float32(r.Spread_Ft_per_Year), Float32(spr); atol = 5f-3)
-                    @test isapprox(Float32(r.Mort_TPA), Float32(mort); atol = 0.05f0)
-                    @test isapprox(Float32(r.Inf_TPA), Float32(inf); rtol = 0.02f0)
-                    @test isapprox(Float32(r.Live_BA), Float32(ba); rtol = 0.03f0)
-                    @test isapprox(Float32(r.Ave_Pct_Root_Inf), 40.4337f0; rtol = 0.02f0)  # PRINF cornered
-                    # New-infection proportions (CORINF/EXPINF) — BIT-EXACT at the first projected cycle
-                    @test isapprox(Float32(r.New_Inf_Prp_Ins), 0.2515f0; atol = 2f-3)
-                    @test isapprox(Float32(r.New_Inf_Prp_Exp), 0.4683f0; atol = 2f-3)
-                    @test isapprox(Float32(r.New_Inf_Prp_Tot), 0.2941f0; atol = 2f-3)
-                else
-                    # later cycles: cornered by the WRD DGSCOR/OLDRN #206 growth+spread straddle
-                    @test isapprox(Float32(r.RD_Area), Float32(area); rtol = 0.04f0)
-                    @test isapprox(Float32(r.Live_BA), Float32(ba); rtol = 0.12f0)
-                    @test isapprox(Float32(r.Mort_TPA), Float32(mort); rtol = 0.20f0)
                 end
+                # the transcribed oracle values at their printed (4-dp) precision
+                p4(x) = @sprintf("%.4f", x)
+                @test (yr, p4(r.RD_Area), p4(r.Spread_Ft_per_Year), p4(r.Stumps_per_Acre), p4(r.Mort_TPA),
+                       p4(r.UnInf_TPA), p4(r.Inf_TPA), p4(r.Live_BA)) ==
+                      (yr, p4(area), p4(spr), p4(stmp), p4(mort), p4(uninf), p4(inf), p4(ba))
             end
+            # every cycle, every column BIT-EXACT vs FVSkt_up (formerly 1990/2000 ≈ and later cycles
+            # rtol 0.04-0.20 "cornered by the #206 straddle" — re-measured 2026-12-24: all 11 rows identical)
+            _rd_golden_rows(db, "FVS_RD_Sum", "rd_sum_golden.csv")
         finally
             SQLite.close(db)
         end

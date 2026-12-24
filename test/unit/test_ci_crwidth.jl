@@ -10,11 +10,11 @@ using FVSjl
 
 @testset "CI FVS_TreeList CrWidth — national cwcalc.f CIMAP, bit-exact vs FVSci_clean" begin
     cw(sp, d, h, cr, ba) = FVSjl.ci_cwcalc(sp, Float32(d), Float32(h), Float32(cr), Float32(ba), 50f0, 0f0)
-    @test isapprox(cw(1, 0.7, 5.0, 90, 3.0),    2.896856f0; atol = 1f-5)  # WP 11903 (log, shared)
-    @test isapprox(cw(5, 2.0, 12.0, 80, 50.0),  7.21589f0;  atol = 1f-5)  # WH 26305 (R6-m2, CI-added)
-    @test isapprox(cw(9, 2.0, 12.0, 80, 50.0),  5.55459f0;  atol = 1f-5)  # AF 01905 (R6-m2, CI-added)
-    @test isapprox(cw(14, 3.0, 10.0, 70, 40.0), 6.866664f0; atol = 1f-5)  # WJ 06405 (R6-m2 no-elev, CI-added)
-    @test isapprox(cw(15, 6.0, 25.0, 60, 80.0), 9.1771f0;   atol = 1f-4)  # MC 47502 (Bechtold-m2, CI-added)
+    @test cw(1, 0.7, 5.0, 90, 3.0) == 2.896856f0   # WP 11903 (log, shared)
+    @test cw(5, 2.0, 12.0, 80, 50.0) == 7.21589f0   # WH 26305 (R6-m2, CI-added)
+    @test cw(9, 2.0, 12.0, 80, 50.0) == 5.55459f0   # AF 01905 (R6-m2, CI-added)
+    @test cw(14, 3.0, 10.0, 70, 40.0) == 6.866664f0   # WJ 06405 (R6-m2 no-elev, CI-added)
+    @test cw(15, 6.0, 25.0, 60, 80.0) == 9.1771f0   # MC 47502 (Bechtold-m2, CI-added)
     # FIA-122 disambiguation by index:
     @test FVSjl._CI_CWMAP[10] == "12203"   # PP log-form
     @test FVSjl._CI_CWMAP[18] == "12205"   # OS R6-m2
