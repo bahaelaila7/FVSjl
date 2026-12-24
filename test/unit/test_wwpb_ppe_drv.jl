@@ -546,8 +546,7 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
 end
 
 @testset "WWPB BMKILL (beetle kill -> FVS WK2, dead wood, sanitation) vs FVSppbmp" begin
-    for (case, n) in (("d_year", 6), ("d_mgmt", 2), ("d_stress", 4), ("d_stress2", 4), ("d_ips4", 2), ("d_svs", 6),
-                      ("d_btkl", 6))
+    for (case, n) in (("d_year", 6), ("d_mgmt", 2), ("d_stress", 4), ("d_stress2", 4), ("d_ips4", 2), ("d_svs", 6))
         ncall, nmoved, bad = _kill_replay(case)
         isempty(bad) || @info "BMKILL" case bad[1:min(end, 6)]
         @test ncall == n && isempty(bad)

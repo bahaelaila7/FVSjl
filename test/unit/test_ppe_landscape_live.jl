@@ -181,7 +181,7 @@ _svs_cmp(t) = [occursin(r"^[A-Z][A-Z0-9] ", l) ? (f = split(l); f[[11, 13, 15, 1
         jy == oy || @info "PPE master runner per-stand .sum mismatch" case
         @test length(jy) == length(oy) >= 2 * 2
         @test jy == oy
-        gsv = sort([f for f in readdir(_PPE_DRV) if startswith(f, "$(case)_")])   # SVS cases (d_svs, d_btkl)
+        gsv = sort([f for f in readdir(_PPE_DRV) if startswith(f, "$(case)_")])   # SVS case d_svs
         @test sort(collect(keys(res.files))) == gsv
         for f in gsv
             a = _svs_cmp(res.files[f]); b = _svs_cmp(read(joinpath(_PPE_DRV, f), String))

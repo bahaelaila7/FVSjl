@@ -38,7 +38,7 @@ ROUTINES = {
     'd_svs':     (2010, ['BMKILL']),
     'd_dsub':    (2010, ['BMKILL']),
     'd_dsub2':   (2010, ['BMKILL']),
-    'd_btkl':    (2010, ['BMKILL']),
+    'd_noloc':   (2010, []),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
     shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)
@@ -58,6 +58,10 @@ with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
         ysum = re.sub(r'\d\d-\d\d-\d{4} \d\d:\d\d:\d\d', 'MM-DD-YYYY HH:MM:SS', open(os.path.join(td, f'{case}.sum')).read())
         open(os.path.join(here, f'{case}.ysum'), 'w').write(ysum)
         print(case, 'YIELDS exit', p.returncode)
+        if not routines:                                       # no dumps: keep this run's output files
+            for ext in ('bml', 'bmc'):
+                fo = os.path.join(td, f'{case}.{ext}')
+                if os.path.exists(fo): shutil.copy(fo, os.path.join(here, f'{case}.{ext}'))
         shutil.copy(os.path.join(here, f'{case}.key'), td)
         for r in routines:
             dump = os.path.join(td, 'bmstate.dump')

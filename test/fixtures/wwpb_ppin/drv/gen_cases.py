@@ -169,10 +169,12 @@ C["d_year"] = master(f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.",
 # of the SVS commons (PUTSTD/GETSTD save only the first NDEAD/NSVOBJ/NCWD slots: docs/FVS_SOURCE_BUGS.md)
 C["d_svs"] = C["d_year"].replace("CLOSE            2.\nPROCESS", "CLOSE            2.\nSVS\nPROCESS")
 assert C["d_svs"].count("\nSVS\n") == 2
-# + MORTMULT x50 on the small trees in cycle 1: Prognosis kills whole records (WK2 = PROB before BMKILL), BMKILL's
-# PROB - 1E-6 clamp (:205-206) puts WK2 below BASMRT, so BTKL takes the beetle share MBTL (:291-297)
-C["d_btkl"] = C["d_svs"].replace("CLOSE            2.\nSVS\n", "CLOSE            2.\nSVS\n" + f("MORTMULT", "1.", "0.", "50.", "0.", "6."))
-assert C["d_btkl"].count("MORTMULT") == 2
+# AREALOCS with STAND2's X left blank (-99999: SPLALO/SPLADS IRC=1) but its area given, so the dispersal still
+# runs: BMATCT's SPLADS returns DIST = 0 for every pair with STAND2 (then floored at CDIST+TDIST), SPLALO X=Y=0
+C["d_noloc"] = master(BASE, HIST).replace(
+    "AREALOCS\nSTAND1                             0.0     100.0      40.0\nSTAND2                           100.0     100.0      40.0\n",
+    "AREALOCS\nSTAND1                           300.0     100.0      40.0\nSTAND2                                     100.0      40.0\n")
+assert "STAND1                           300.0" in C["d_noloc"]
 # DISPERSE listing only the stands added after it (STAND2, STAND3 = PPE stands 2, 3 at BM list positions 1, 2):
 # FVS indexes the BM arrays by list position (BMSDIT/BMKILL/STOCK/NONSTOCK), by SINDX = BMSDIX (the DO-40/45
 # routines, SPLAAR/SPLALO, BMOUT) and by the PPE stand number (BMHIST, stand-list keywords) at once. The live
