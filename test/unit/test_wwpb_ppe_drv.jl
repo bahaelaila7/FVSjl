@@ -23,6 +23,8 @@ function _drv_records(path)
             push!(recs, cur)
         elseif t[1] == "L"
             cur["L"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", parse(Int, t[5]), _h32(t[6]), _h32(t[7]))
+        elseif t[1] == "G"
+            cur["G"] = (t[2] == "T", t[3] == "T", _h32.(t[4:end])...)
         elseif t[1] == "IQPTYP"
             cur["IQPTYP"] = parse.(Int, t[2:end])
         else
@@ -74,10 +76,20 @@ function _drv_diff(st, r)
 end
 
 const _DRV_FN = Dict("BMCWIN" => FVSjl.bmcwin!, "BMLITE" => FVSjl.bmlite!, "BMOBB" => FVSjl.bmobb!,
-                     "BMDFOL" => FVSjl.bmdfol!, "BMQMRT" => FVSjl.bmqmrt!)
+                     "BMDFOL" => FVSjl.bmdfol!, "BMQMRT" => FVSjl.bmqmrt!,
+                     "BMPHER" => FVSjl.bmpher!, "BMAPH" => FVSjl.bmaph!, "BMPSTC" => FVSjl.bmpstc!,
+                     "BMDRGT" => FVSjl.bmdrgt!)
+const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT")   # called once per year with all stands
+const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307,
+                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309)
+
+_g(c, p) = (c.dryon, p.wasdry, p.rvod, c.avhigh, c.sdhigh, c.avsdi, c.sdsdi, c.avwet, c.sdwet, c.sdd)
+function _g!(c, p, g)
+    c.dryon, p.wasdry, p.rvod, c.avhigh, c.sdhigh, c.avsdi, c.sdsdi, c.avwet, c.sdwet, c.sdd = g
+end
+_gbits(g) = (g[1], g[2], reinterpret.(UInt32, Float32[g[3:end]...])...)
 
 # Replays one dump; returns (ncalls, nmoved, mismatches::Vector{String}).
-const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307)
 function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false)
     m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key"))
     p = m.wwpb
@@ -86,45 +98,64 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
     recs = _drv_records(joinpath(_DRV, "$case.$routine.dump"))
     miy = [1990, 2000, 2010, 2020]
     FVSjl.gp_cset!(p.gp, miy, 3)
-    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = Float32[40, 40], micyc = 2, bmend = recs[1]["L"][4])
+    nstd = maximum(r["istd"] for r in recs)
+    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = fill(40f0, nstd), micyc = 2, bmend = recs[1]["L"][4])
+    land = routine in _DRV_LANDSCAPE
     lastcyc = 0; ncall = 0; nmoved = 0; bad = String[]
-    for i in 1:2:length(recs)
-        pre, pst = recs[i], recs[i+1]
-        @assert pre["pre"] && !pst["pre"] && pre["istd"] == pst["istd"]
-        micyc = pre["L"][1]
+    i = 1
+    while i <= length(recs)
+        nb = land ? nstd : 1                                 # BMSDML dumps all stands PRE, then all PST
+        pres = recs[i:i+nb-1]; psts = recs[i+nb:i+2nb-1]; i += 2nb
+        @assert all(r["pre"] for r in pres) && !any(r["pre"] for r in psts)
+        pre1 = pres[1]
+        micyc = pre1["L"][1]
         if micyc != lastcyc                                  # gpload.f -> GPCYCL at each master cycle
             c.micyc = micyc
             FVSjl.gp_cycl!(p.gp, miy[micyc-1], miy[micyc]); lastcyc = micyc
         end
-        @assert miy[micyc] == pre["L"][2]
-        istd = pre["istd"]
-        st = _drv_load(pre)
-        c.nyr[istd] = Int32(pre["IQPTYP"][3])
-        p.rng_s0 = pre["bms0"]                               # the BMRANN stream at entry (other routines draw too)
-        p.dens = pre["L"][5]                                 # DENS (BMCOM; only BMLITE writes it)
+        @assert miy[micyc] == pre1["L"][2]
+        sts = [_drv_load(r) for r in pres]
+        for r in pres
+            c.nyr[r["istd"]] = Int32(r["IQPTYP"][3]); c.stock[r["istd"]] = r["L"][3]
+        end
+        p.rng_s0 = pre1["bms0"]                              # the BMRANN stream at entry (other routines draw too)
+        p.dens = pre1["L"][5]                                # DENS (BMCOM; only BMLITE writes it)
+        haskey(pre1, "G") && _g!(c, p, pre1["G"])
         ncall += 1
-        fn(c, st, istd, pre["iyr"])
-        d = _drv_diff(st, pst)
-        reinterpret(UInt32, p.dens) == reinterpret(UInt32, pst["L"][5]) || push!(d, "DENS")
-        p.rng_s0 == pst["bms0"] || push!(d, "BMS0")
-        c.nyr[istd] == pst["IQPTYP"][3] || push!(d, "NYR")
-        isempty(d) || push!(bad, "$(pre["iyr"])/$(istd): " * join(d, ","))
-        (_drv_diff(_drv_load(pre), pst) != String[] || pre["bms0"] != pst["bms0"]) && (nmoved += 1)
+        land ? fn(c, sts, pre1["iyr"]) : fn(c, sts[1], pre1["istd"], pre1["iyr"])
+        d = String[]
+        for (st, r) in zip(sts, psts)
+            append!(d, _drv_diff(st, r))
+            c.nyr[r["istd"]] == r["IQPTYP"][3] || push!(d, "NYR")
+        end
+        pst1 = psts[1]
+        reinterpret(UInt32, p.dens) == reinterpret(UInt32, pst1["L"][5]) || push!(d, "DENS")
+        p.rng_s0 == pst1["bms0"] || push!(d, "BMS0")
+        haskey(pst1, "G") && (_gbits(_g(c, p)) == _gbits(pst1["G"]) || push!(d, "G"))
+        isempty(d) || push!(bad, "$(pre1["iyr"])/$(pre1["istd"]): " * join(unique(d), ","))
+        moved = any(_drv_diff(_drv_load(a), b) != String[] for (a, b) in zip(pres, psts)) ||
+                pre1["bms0"] != pst1["bms0"] || (haskey(pre1, "G") && _gbits(pre1["G"]) != _gbits(pst1["G"]))
+        moved && (nmoved += 1)
     end
     return ncall, nmoved, bad
 end
 
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
-                   [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT")]
+                   [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT")] ∪
+                   [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT")] ∪ [("d_land2", "BMDRGT")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
         n, moved, bad = _drv_replay(case, routine)
         isempty(bad) || @info "$case $routine mismatches" bad[1:min(end, 5)]
-        @test n == 24
+        @test n == (routine in _DRV_LANDSCAPE ? 12 : 24)
         @test isempty(bad)
-        if routine == "BMCWIN"
+        if routine == "BMPSTC"
+            # SPRAY is INERT in FVS: BMPPIN's SPRAY stand-list read (bmppin.f) tests a stale SUPLRECS, so
+            # the GP 304 list never holds a stand; BMPSTC only shifts SPRAY(,2) -> SPRAY(,1) each year.
+            @test moved == 0
+        elseif routine == "BMCWIN"
             # QWINDTH is INERT in FVS: bmppin.f:898 files NPARMS=3, so bmcwin.f reads CRASH from its own
             # never-written PRMS(4) = 0 and returns before any windthrow (no call changes the state).
             @test moved == 0

@@ -51,5 +51,17 @@ C["d_stress2"] = master(f("LIGHTN", "1.", "0.3") + f("LIGHTN", "1993.", "0.")
 C["d_stress3"] = master(f("LIGHTN", "1.", "0.0137") + f("OTHERBB", "1.", "15.", "3.", "0.", "1.5", "0.97")
                         + f("QMORT", "1.", "6.", "1.", "3.", "20.", "0.3") + f("QMORT", "1993.", "6.", "1.", "3.", "20.", "0.3")
                         + f("QMORT", "1996.", "6.", "1.", "3.", "20.", "0.3") + BASE, HIST)
+# landscape-level routines (bmdrv.f:70-85): drought (VARYRAIN + WETSCORE), pheromones, spray.
+# Only STAND1 carries a BMHIST seed, so STAND2 is uninfested (SPRAY / RPHERO screens).
+HIST1 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 20.0) + "-999\n"
+C["d_land"] = master(f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + BASE,
+                     HIST1 + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND1", 0.9) + "%-26s    %10.3f\n" % ("STAND2", 0.1) + "-999\n"
+                     + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                     + f("RPHERO", "1993.", None, "30.") + "STAND2\n-999\n"
+                     + f("APHERO", "1991.", None, "80.") + "STAND2\n-999\n"
+                     + f("SPRAY", "1990.", None, "0.7") + "STAND2\n-999\n"
+                     + f("SPRAY", "1995.", None, "0.4") + "STAND1\nSTAND2\n-999\n")
+# fixed-preset drought (RVDL = 1 + SDD) switched off in 1995 (PRESET -1); KSDI default -1, no KWET
+C["d_land2"] = master(f("VARYRAIN", "1.", "1.", "-0.3", "0.5") + f("VARYRAIN", "1995.", "-1.") + BASE, HIST)
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

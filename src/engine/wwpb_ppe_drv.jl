@@ -52,6 +52,17 @@ mutable struct WwpbPpeCtx
     # BMQMRT SAVE
     qm_icnt::Int; qm_iyr1::Int; qm_iyr2::Int; qm_prms::Vector{Float32}
     qm_ityp::Int; qm_minsiz::Int; qm_maxsiz::Int; qm_tsurv::Float32; qm_nyear::Int
+    # landscape level (bmdrv.f:70-85)
+    stock::Vector{Bool}              # STOCK(ISTD)
+    dryon::Bool; sdd::Float32        # DRYON, SDD (BMCOM; SDD also feeds BMATCT)
+    avhigh::Float32; sdhigh::Float32; avsdi::Float32; sdsdi::Float32; avwet::Float32; sdwet::Float32
+    # BMDRGT SAVE
+    dr_prms::Vector{Float32}; dr_preset::Int
+    dr_kdbh::Float32; dr_khigh::Float32; dr_ksdi::Float32; dr_kwet::Float32
+    # BMPSTC SAVE
+    ps_prms::Vector{Float32}; ps_pspray::Float32
+    # BMPHER/BMAPH (locals; -fno-automatic keeps PRMS between calls)
+    ph_prms::Vector{Float32}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -62,7 +73,11 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                0, 0, 0, z(),
                0, 0, 0, z(), 0, 0f0, 0f0, 0f0,
                0, 0, 0, zeros(Float32, 4), 0f0, 0, 0,
-               0, 0, 0, zeros(Float32, 6), 0, 0, 0, 0f0, 0)
+               0, 0, 0, zeros(Float32, 6), 0, 0, 0, 0f0, 0,
+               fill(true, length(sarea)), false, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0,
+               zeros(Float32, 7), 0, 0f0, 0f0, 0f0, 0f0,
+               zeros(Float32, 1), 0f0,
+               zeros(Float32, 7))
 end
 
 # BMRANN on the PPE stream (COMMON /BMRNCM/ BMS0) — same generator as wwpb_rand!.
@@ -365,4 +380,258 @@ function bmqmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     c.nyr[istd] == c.qm_nyear && (c.nyr[istd] = 0)
     return st
+end
+
+# =============================================================================
+# Landscape-level routines (bmdrv.f:70-85: called once per year with all stands). `stands[i]` is the
+# BMCOM slot of stand i (BMSDIX(ISTD) = ISTD in a PPE run whose stands are all in the dispersal list).
+# =============================================================================
+
+# GPGET2 with a stand list (MAXSTD = MXSTND): returns the list's stands or nothing.
+function _wwpb_gpget2_stands!(prms::Vector{Float32}, gp::WwpbGP, actk::Integer, iyr::Integer, maxprm::Integer)
+    r = gp_get2!(gp, actk, iyr)
+    r === nothing && return nothing
+    n = min(length(r.prms), maxprm, length(prms))
+    @inbounds for j in 1:n
+        prms[j] = r.prms[j]
+    end
+    return r.stands
+end
+
+"""
+    bmpher!(c, stands, iyr)
+
+wwpb/bmpher.f BMPHER — repelling pheromone (RPHERO, GP 302): REPPHE = 1 for every stocked stand, then
+1 − PRMS(1)/100 for the listed MPB stands larger than 2.5 acres with infestation ≤ 10%.
+"""
+function bmpher!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        c.stock[i] && (stands[i].repphe = 1f0)              # bmpher.f:66-68
+    end
+    lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 302, iyr, 7)   # :73
+    lst === nothing && return stands
+    propeff = c.ph_prms[1] / 100f0                          # :76
+    propeff <= 0f0 && return stands
+    for istd in lst
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue   # :82 (STOCK(ISTD) .OR. ISTD.LE.0)
+        st = stands[istd]
+        infest = 0f0; totree = 0f0
+        for isiz in 1:WWPB_NSCL
+            infest += st.pbkill[isiz]
+            totree += st.tree[isiz, 1]
+        end
+        if totree > 0f0
+            if p.pbspec == 1 && c.sarea[istd] > 2.5f0 && infest / (infest + totree) <= 0.1f0
+                st.repphe = 1f0 - propeff                    # :99
+            end
+        end
+    end
+    return stands
+end
+
+"""
+    bmaph!(c, stands, iyr)
+
+wwpb/bmpher.f ENTRY BMAPH — attracting pheromone (APHERO, GP 303): ATRPHE = 0 for every stocked stand,
+PRMS(1)·0.01 for the listed ones.
+"""
+function bmaph!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        c.stock[i] && (stands[i].atrphe = 0f0)              # bmpher.f:126-128
+    end
+    lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 303, iyr, 7)   # :133 (shares BMPHER's PRMS)
+    lst === nothing && return stands
+    x = c.ph_prms[1] * 0.01f0
+    for istd in lst
+        (istd > 0 && istd <= length(stands) && c.stock[istd]) && (stands[istd].atrphe = x)
+    end
+    return stands
+end
+
+"""
+    bmpstc!(c, stands, iyr)
+
+wwpb/bmpstc.f — pesticide (SPRAY, GP 304): SPRAY(·,1) ← SPRAY(·,2), SPRAY(·,2) ← 0 each year; listed
+stands with NO beetle-killed class get SPRAY = PRMS(1) for this and next year. (BMPPIN's SPRAY stand-list
+read tests a stale SUPLRECS — see kw_bmppin! — so in FVS the list is always empty and SPRAY is inert;
+the routine still runs the yearly shift.)
+"""
+function bmpstc!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        if c.stock[i]                                         # bmpstc.f:44-49
+            stands[i].spray = stands[i].spray2
+            stands[i].spray2 = 0f0
+        end
+    end
+    lst = _wwpb_gpget2_stands!(c.ps_prms, p.gp, 304, iyr, 7)
+    lst === nothing && return stands
+    c.ps_pspray = c.ps_prms[1]
+    for istd in lst
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        st = stands[istd]
+        any(>(0f0), st.pbkill) && continue                   # :76-82 INFEST
+        st.spray = c.ps_pspray; st.spray2 = c.ps_pspray
+    end
+    return stands
+end
+
+"""
+    bmavg!(c, stands, kdbh, khigh, ksdi, kwet)
+
+wwpb/bmavg.f — stand-area-weighted landscape means/SDs of HIGH, WTSC, BMSDI and the per-stand
+BA-weighted size-class DBH (SCDBH/AVDBH/SDDBH) for the drought model. HIGH is never set by any WWPB
+routine (stays 0); WTSC is indexed by WETSCORE record order, not stand (wtsc[sindx]) — both faithful.
+"""
+function bmavg!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, kdbh::Float32, khigh::Float32, ksdi::Float32, kwet::Float32)
+    p = c.p
+    tarea = 0f0; thigh = 0f0; tsdi = 0f0; twet = 0f0
+    tba = zeros(Float32, length(stands))
+    wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
+    for i in eachindex(stands)                                # bmavg.f DO 500
+        c.stock[i] || continue
+        st = stands[i]; sarea = c.sarea[i]
+        sarea == 0f0 && continue
+        tarea += sarea
+        tba[i] = 0f0
+        khigh != 0f0 && (thigh += sarea * st.high)
+        kwet != 0f0 && (twet += sarea * wtsc(i))
+        if kdbh != 0f0
+            st.avdbh = 0f0
+            for isiz in 1:WWPB_NSCL
+                ba = st.bah[isiz] + st.banh[isiz]
+                if ba <= 0f0
+                    st.scdbh[isiz] = 0f0; continue
+                end
+                xd = st.tree[isiz, 1] + st.tree[isiz, 2]
+                if xd <= 0f0
+                    st.scdbh[isiz] = 0f0; continue
+                end
+                tba[i] += ba
+                st.scdbh[isiz] = 12f0 * sqrt(1.273239545f0 * ba / xd)
+                st.avdbh = st.avdbh + ba * st.scdbh[isiz]
+            end
+            tba[i] > 0f0 && (st.avdbh = st.avdbh / tba[i])
+        end
+        if ksdi != 0f0
+            totden = 0f0; ba = 0f0
+            for isiz in 1:WWPB_NSCL
+                totden = totden + st.tree[isiz, 1] + st.tree[isiz, 2]
+                tba[i] == 0f0 && (ba = ba + st.bah[isiz] + st.banh[isiz])
+            end
+            tba[i] == 0f0 && (tba[i] = ba)
+            if tba[i] <= 0f0
+                st.bmsdi = 0f0
+            else
+                asd = 12f0 * sqrt(1.273239545f0 * tba[i] / totden)
+                slope = -1.605f0
+                st.bmsdi = powf(10f0, log10f(totden) - (slope * log10f(asd)) + slope)
+                tsdi += sarea * st.bmsdi
+            end
+        end
+    end
+    tarea == 0f0 && return stands
+    khigh != 0f0 && (c.avhigh = thigh / tarea)
+    kwet != 0f0 && (c.avwet = twet / tarea)
+    ksdi != 0f0 && (c.avsdi = tsdi / tarea)
+    thigh = 0f0; tsdi = 0f0; twet = 0f0
+    for i in eachindex(stands)                                # DO 900
+        c.stock[i] || continue
+        st = stands[i]; sarea = c.sarea[i]
+        sarea == 0f0 && continue
+        khigh != 0f0 && (d = c.avhigh - st.high; thigh += sarea * (d * d))
+        kwet != 0f0 && (d = c.avwet - wtsc(i); twet += sarea * (d * d))
+        ksdi != 0f0 && (d = c.avsdi - st.bmsdi; tsdi += sarea * (d * d))
+        if kdbh != 0f0
+            st.sddbh = 0f0
+            for isiz in 1:WWPB_NSCL
+                ba = st.bah[isiz] + st.banh[isiz]
+                d = st.avdbh - st.scdbh[isiz]
+                st.sddbh = st.sddbh + ba * (d * d)
+            end
+            tba[i] > 0f0 && (st.sddbh = sqrt(st.sddbh / tba[i]))
+        end
+    end
+    khigh != 0f0 && (c.sdhigh = sqrt(thigh / tarea))
+    kwet != 0f0 && (c.sdwet = sqrt(twet / tarea))
+    ksdi != 0f0 && (c.sdsdi = sqrt(tsdi / tarea))
+    return stands
+end
+
+"""
+    bmdrgt!(c, stands, iyr)
+
+wwpb/bmdrgt.f — drought rating values (VARYRAIN, GP 309; WETSCORE feeds KWET): a landscape drought
+deviate RVDL (Box-Muller from two BMRANN draws when PRESET = 0, else 1+SDD) adjusted per stand/class
+by the standardized HIGH/SDI/WET/DBH effects; RVDSC = smoothed TRURVD clamped to [0.01, 1]; RVOD = the
+area-weighted host-BA mean. VARYRAIN with PRESET −1 turns the model off (RVDSC = 1 everywhere).
+"""
+function bmdrgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    if _wwpb_gpget2!(c.dr_prms, p.gp, 309, iyr, 7)          # bmdrgt.f:73
+        c.dr_preset = trunc(Int, c.dr_prms[1])
+        if c.dr_prms[1] != -1f0
+            c.dryon = true
+            c.sdd = c.dr_prms[2]; c.dr_kdbh = c.dr_prms[3]; c.dr_khigh = c.dr_prms[4]
+            c.dr_ksdi = c.dr_prms[5]; c.dr_kwet = c.dr_prms[6]
+        else
+            c.dryon = false
+            c.sdd = 0f0; c.dr_kdbh = 0f0; c.dr_khigh = 0f0; c.dr_ksdi = 0f0; c.dr_kwet = 0f0
+        end
+    end
+    if !c.dryon                                               # :104-113 (all MXSTND slots)
+        p.wasdry = false
+        p.rvod = 1f0
+        for st in stands
+            fill!(st.rvdsc, 1f0)
+        end
+        return stands
+    end
+    bmavg!(c, stands, c.dr_kdbh, c.dr_khigh, c.dr_ksdi, c.dr_kwet)   # :117
+    p.rvod = 0f0
+    tarea = 0f0
+    if c.dr_preset == 0                                       # :126-133
+        rnd1 = _wwpb_ppe_rand!(p)
+        rnd2 = _wwpb_ppe_rand!(p)
+        rvdl = 1f0 + c.sdd * sqrt(-2f0 * logf(rnd1)) * fcos(2f0 * 3.141592654f0 * rnd2)
+    else
+        rvdl = 1f0 + c.sdd
+    end
+    wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
+    for i in eachindex(stands)                                # DO 900
+        c.stock[i] || continue
+        st = stands[i]
+        rvdst = 0f0; stdeff = 0f0
+        (c.dr_khigh != 0f0 && c.sdhigh != 0f0) && (stdeff = stdeff + c.dr_khigh * (st.high - c.avhigh) / c.sdhigh)
+        (c.dr_ksdi != 0f0 && c.sdsdi != 0f0) && (stdeff = stdeff + c.dr_ksdi * (st.bmsdi - c.avsdi) / c.sdsdi)
+        (c.dr_kwet != 0f0 && c.sdwet != 0f0) && (stdeff = stdeff + c.dr_kwet * (wtsc(i) - c.avwet) / c.sdwet)
+        for isiz in 1:WWPB_NSCL
+            if c.dr_kdbh != 0f0 && st.sddbh != 0f0
+                toteff = stdeff + c.dr_kdbh * (st.scdbh[isiz] - st.avdbh) / st.sddbh
+            else
+                toteff = stdeff
+            end
+            rvtemp = rvdl + abs(1f0 - rvdl) * toteff
+            if p.wasdry
+                st.trurvd[isiz] = (st.trurvd[isiz] + rvtemp) / 2f0
+            else
+                st.trurvd[isiz] = (1f0 + rvtemp) / 2f0
+            end
+            st.rvdsc[isiz] = st.trurvd[isiz]
+            st.rvdsc[isiz] < 0.01f0 && (st.rvdsc[isiz] = 0.01f0)
+            st.rvdsc[isiz] > (1f0 + abs(c.sdd)) && (st.rvdsc[isiz] = 1f0 + abs(c.sdd))
+            st.rvdsc[isiz] > 1f0 && (st.rvdsc[isiz] = 1f0)
+            rvdst = rvdst + st.rvdsc[isiz] * st.bah[isiz]
+        end
+        if st.bah[WWPB_NSCL+1] > 0f0
+            rvdst = rvdst / st.bah[WWPB_NSCL+1]
+            tarea += c.sarea[i]
+            p.rvod = p.rvod + rvdst * c.sarea[i]
+        end
+    end
+    p.rvod = tarea > 0f0 ? p.rvod / tarea : 1f0
+    p.wasdry = true
+    return stands
 end

@@ -12,6 +12,8 @@ ROUTINES = {
     'd_stress':  (2001, ['BMCWIN', 'BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
     'd_stress2': (2001, ['BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
     'd_stress3': (2001, ['BMLITE', 'BMOBB', 'BMQMRT']),
+    'd_land':    (2001, ['BMPHER', 'BMAPH', 'BMPSTC', 'BMDRGT']),
+    'd_land2':   (2001, ['BMDRGT']),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
     shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)
