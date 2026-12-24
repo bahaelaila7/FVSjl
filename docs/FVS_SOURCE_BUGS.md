@@ -1540,3 +1540,33 @@ ERRGRO(.FALSE.,2) (FVS02). The run still exits 0 after PROJECT; STOP is ignored.
 (dbdbb998). Not the reason the per-stand summaries are missing: PPE writes them only through post-PROJECT output
 keywords (ppin.f options 21 COPYSUM, 26 YIELDS → yields.f SUMOUT; STNDTABS → sndtbs.f). make_goldens.py adds
 `COPYSUM` + `YIELDS` before STOP to get <case>.ysum, the reference for FVSjl's per-stand .sum.
+
+## ws/htgf.f:503-634 — CASE(41) (curl-leaf mountain-mahogany) never sets HTG(ITFN)/HTG(ITFN+1); in a multi-stand run the tripled MC copies grow by the previous stand's HTG (2026-12-24, not patched)
+
+Every other ws/htgf.f species branch ends with the LTRIP block that hands the two tripled copies their height growth
+(e.g. :795-815, `HTG(ITFN)=TEMHTG`, `HTG(ITFN+1)=TEMHTG`). The MC branch, CASE(41), falls from label 161 to END SELECT
+without it. The copies therefore keep whatever the HTG array held at ITRN+2I-1 and ITRN+2I.
+
+* Within one stand that is the HTG the slot last held (0 for a slot never used). FVSjl ports this as `t.stale_htg`
+  (src/variants/westsierra/height_growth.jl `ws_triple_htg!`, FIA WS 7689598010901).
+* HTG is not cleared between stands. In a keyfile with several stands, stand N's MC copies grow by stand N−1's values, so
+  results depend on stand order.
+
+MEASURED with FVSws_up, FIA WS stand 24221943010900 (29 MC records), cycle 1 (2003-2013):
+
+| Run | 2013 TopHt | 2013 TCuFt |
+|---|---|---|
+| alone | 33 | 4802 |
+| after stand 23790553010900 | 33 | 4861 |
+| 12th stand of a 30-stand keyfile | 37 | 5252 |
+
+FVSjl gives 33 / 4802, the single-stand result. A full DEBUG trace of the alone and chained runs is identical up to the
+cycle-end VOLS, where copy 51 (MC, original height 17.0) has HT 17.0 alone and 30.81 chained.
+
+The same chained trace also shows WK4(I) printed by SDICLS (vbase/sdical.f:264) and the I1 argument printed by the
+VOLINIT debug line differing between runs. Those values are not used (SDICLS reads WK4 only with IWHO = 2), so they do not
+change results.
+
+Consequence for validation: compare FVSjl with FVS one stand per FVS run. The FIA sweep harness already does.
+
+Upstream draft: /workspace/.postswap/resume/upstream_ws_htgf_mc_ltrip.md.
