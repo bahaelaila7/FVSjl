@@ -962,3 +962,125 @@ integration.
 Not patched: it does not trap, and the "crash-only" rule applies. FVSjl emulates the in-COMMON part (volume.jl
 `_bc_log_loop_overrun`, only when NL > 50) and is bit-exact on every TreeList row. NOT emulated: the CDF writes, which persist and
 would only matter if root disease were active in a stand with trees over 150 m.
+
+## rd/rdin.f:267 + vorganon/orin.f:78 (+ metric/estb/esin.f:107) EOF inside an RDIN / ORGANON block: the fatal FVS02 is not followed by a return-code test ⇒ the run loops forever (FIXED: private oracle, 2026-12-24)
+
+Every other keyword-block reader handles end-of-file inside its block the same way (fire/base/fmin.f:116-118,
+covr/cvin.f:142-144, estb/esin.f:104 and the ECON/CLIMATE/MISTOE readers):
+```fortran
+      IF (KODE .EQ. 2) CALL ERRGRO(.FALSE.,2)
+      CALL fvsGetRtnCode(IRTNCD)
+      IF (IRTNCD.NE.0) RETURN
+      CALL ERRGRO (.TRUE.,6)
+      GOTO 10
+```
+The fatal ERRGRO (errgro.f:9000: DBSERROR, then fvsSetRtnCode ⇒ cmdline.f:382 FILCLOSE) closes the output files, the reader
+returns, and INITRE returns at its label-10 rtn-code test (vbase/initre.f:127-128). rd/rdin.f:266-269 (RDIN, root disease),
+vorganon/orin.f:77-80 (ORIN, ORGANON) and metric/estb/esin.f:106-109 lack the two middle lines: after the FVS02 they call
+ERRGRO(.TRUE.,6) (an FVS06 to the now-closed unit, i.e. fort.16) and GO TO the keyword read again, which returns EOF again.
+
+MEASURED (all with `ulimit -c 0`, `timeout`): a 2-stand IE keyfile whose second stand ends with `RDIN` / `RRTREIN` (no `END`, no
+`STOP`) — FVSie_up never ends (killed at 20 s; .out ends with the FVS02 line). The same file hangs FVS{bm,bc,ci,cr,ec,em,kt,nc,pn,
+so,tt,ut,wc,ws}_up — every variant that links rd/rdin.f. OC stands ending with `ORGANON` / `ORGVOLS 1.0` hang FVSoc_up and FVSop_up.
+metric/estb/esin.f is not linked in any build (BC/ON link metric/strp/esin.f, which has the test) and no longer compiles
+(stale 6-argument SPDECD calls at :309/:515/:659, stock and patched alike), so it cannot be measured; it is patched for
+completeness only.
+The same unguarded pattern is in the unlinked readers dftm/dftmin.f:108, lpmpb/mpbin.f:78, dfb/dfbin.f:129, metric/dfb/dfbin.f:126,
+wwpb/bmin.f:54, {,metric/}wwpb/bmppin.f:151-152, wpbr/brin.f:133, rd/rdinca.f:261 and metric/rd/rdin{,ca,cr,ie,so33,ut}.f.
+
+FIX (the FMIN/ESTAB pattern, nothing else): `CALL fvsGetRtnCode(IRTNCD); IF (IRTNCD.NE.0) RETURN` after the FVS02, plus the
+`IRTNCD` declaration. Patch: docs/patches/livecrash_rdin_orin_eof.patch (rd/rdin.f, vorganon/orin.f, metric/estb/esin.f).
+Patched behaviour = the FMIN/ESTAB EOF case: the earlier stands complete, the fatal stand gets FVS_Cases + its FVS_Error rows
+(the FVS02 last) and no .sum/Summary, exit code 20.
+
+FVSjl already ends the run this way: its RDIN (root-disease) and ORGANON block readers stop at EOF, and the stand reader's EOF
+FVS02 (src/engine/init.jl:343) ends the run with the same rows (no jl change).
+Tests: test/integration/test_errgro_fatal.jl cases ie_eofrdin and oc_eoforg, goldens from the private oracles via
+test/fixtures/errgro_fatal/make_goldens.py.
+
+## sn/dgdriv.f:494-504 (every variant's dgdriv.f) a zero-variance DG growth sample: CSNXX = 0 passes the `CSNXX .LT. 0.` guard and divides by zero ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+DGDRIV's large-tree DG calibration regresses the ln residual on predicted DDS (EDDS) per species:
+`CSNXX=SNXX-BNX*BNX*SNP` (:493) is the corrected sum of squares of EDDS. Mathematically CSNXX ≥ 0, and the code's only guard,
+`IF(CSNXX .LT. 0.)` ⇒ "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED … CALIBRATION ABORTED" (:494-500, GO TO 190), catches the
+REAL*4 cancellation that makes it slightly negative. When every growth-sample tree of the species has the same EDDS — identical
+records — the cancellation can come out exactly 0, and then `SLOP=CSNXY/CSNXX` (:504) divides by zero (and
+`DIST=ABS(BPOPX-BNX)/SDPRED` (:513) by SDPRED = 0).
+
+MEASURED: FVSsn_up, a stand of 500 one-tree plots (test/fixtures/errgro_fatal/sn_p500: the sn_p501 30-record pattern ×16⅔, so 17
+identical SO records with DG): SIGFPE at sn/dgdriv.f:504 ← cratet.f:551. Instrumented operands for SO: FN 17, SNP 6.1095285,
+SNX 24.653875, SNXX 99.486168, BNX 4.0353155, CSNXX 0.0, CSNXY −3.81e-6. (500 plots also trip the sdical overrun below, but the
+trap comes first: an sdical-only private build still traps at :504.) Whether the cancellation lands exactly on 0 is luck: the
+first 480 records of the same file (16 identical SO) run on FVSsn_up, as does the 480-plot file on FVS{cs,ls,ne}_up. The other
+variants' copies are identical code; no trapping input was constructed for them.
+
+Every variant has the same code (ak bm ca ci cr cs ec em ie kt ls nc ne oc op sn tt ut wc ws, canada/bc, canada/on dgdriv.f).
+so/dgdriv.f has NO guard at all (:498-512): a negative CSNXX traps there too, in `SDPRED=SQRT(CSNXX/…)` (:512, invalid).
+
+FIX: `IF(CSNXX .LE. 0.)THEN` in the 22 guarded copies, and the same 7-line POOR SELECTION block (label 161, GO TO 190) inserted
+after so/dgdriv.f:499. A zero (or, in SO, negative) CSNXX now takes the existing abort branch: that species is not calibrated.
+Both changes fire only where the stock build traps. Patch: docs/patches/livecrash_dgdriv_csnxx0.patch.
+
+FVSjl (src/variants/southern/diameter_growth.jl `calibrate_diameter_growth!`, shared by every variant) had `if csnxx >= 0f0`, so
+a zero CSNXX calibrated with SLOP = ±Inf and the NaN reached `round(Int, …)` (InexactError, run aborted). Now `csnxx > 0f0`, the
+patched oracle's branch. Test: test_errgro_fatal.jl sn_p500 (private FVSsn_fb1224).
+
+## vbase/sdical.f:113 + :183 the point loops run to NPNT+10 = IPTINV+10 but BAXPSP(MAXSP,MAXPLT) and XMAXPT(MAXPLT) hold MAXPLT = 500 points ⇒ IPTINV ≥ 491 overruns them (FIXED: private oracle, 2026-12-24)
+
+```fortran
+      NPNT = INT(PI)
+      DO I=1,MAXSP
+        DO II=1,(NPNT+10)   ! initialize for up to 10 unregistered plots
+          BAXPSP(I,II) = 0.0          ! local REAL BAXPSP(MAXSP,MAXPLT)
+      …
+      DO 65 II=1,(NPNT+10)
+        XMAXPT(II) = 0.0              ! COMMON /VARCOM/ XMAXPT(MAXPLT), the last member
+```
+PI = FLOAT(IPTINV), which initre.f:327 caps at MAXPLT (500) — so with IPTINV in 491-500 (a DESIGN field 4, or simply ≥ 491
+plot IDs, since IPTINV defaults to IPTKNT) both loops write up to 10 columns/elements past the arrays: the zeros and the stand
+XMAX land on whatever follows the static BAXPSP and /VARCOM/. The "10 unregistered plots" can never exist at that size: FVS38
+(initre.f:330) stops any stand with more plot IDs than IPTINV > 1, and FVS13 any stand with more than MAXPLT plots.
+
+MEASURED (FVSsn_up): sn_t2999 (2999 records, one plot) + `DESIGN … 500` ⇒ SIGSEGV inside the sqlite step of DBSERROR
+(dbserror.f:54 ← errgro.f:666 ← sdichk.f:103 FVS41 ← cratet.f:624). A -fcheck=bounds build of the same sources stops at
+sdical.f:114 `Index '501' of dimension 2 of array 'baxpsp' above upper bound of 500`, then (that loop capped) at :185 for XMAXPT.
+A 30-record stand: IPTINV 490 and 491 run, 495 and 500 SIGSEGV. FVSie_up, an FIA stand + `DESIGN … 500` ⇒ SIGSEGV at
+sdical.f:136. sdical.f is vbase (all 24 variants). With 500 one-tree plots (no DESIGN) FVSso_up SIGSEGVs in dbsreference.f:55.
+The western `I2 = INT(PI)` point loops (pn/dgf.f:364 ZRD(MAXPLT) etc.) stop at NPNT ≤ MAXPLT and are safe.
+
+FIX: `DO II=1,MIN(NPNT+10,MAXPLT)` at both loops (no point index ITRE can exceed MAXPLT). Every IPTINV ≤ 490 is byte-identical;
+IPTINV 491 (one column over) also gave the same .sum stock vs patched. Patch: docs/patches/livecrash_sdical_maxplt.patch.
+
+FVSjl's point arrays are sized to the data (src/engine/crown_init.jl `point_zeide!`), so it never overran: the jl .sum for
+sn_t2999 + IPTINV 500 already equalled the bounds-capped build. Tests: test_errgro_fatal.jl sn_ipt495, sn_t2999i500 (private
+FVSsn_fb1224).
+
+### Private oracles for the three sections above
+/workspace/.fvsup/tmp/fvsbug1224/build.sh <v> relinks FVS<v>_up's objects (the untouched relink reproduces the strict sha256) and
+recompiles dgdriv.o, sdical.o and, where linked, rdin.o / orin.o with the stock strict flags from the patched sources in
+/workspace/.fvsup/tmp/fvsbug1224/gitsrc (a git repo: `git diff` = the union of the three patches):
+- FVSsn_fb1224 f0d94c80eae986f7e9051154115b7539d62997110e4ba27a1695dfce88e02129
+- FVSie_fb1224 6e4e718a62d91a1418bab6a5800d7aa7f8f06dd2e517f26bb2bb7b1d405216a9
+- FVSoc_fb1224 7d1d07e1e35a513b0dd3540451007f9e936a6536db0bd833ccbc142dbb4d8938
+- FVSop_fb1224 098a1d1635146d6e48dc265715ed9f4fdb51934ed2e8ec26d8cd074c791b6966
+- FVSso_fb1224 5a86274f8b90b0c54e1b1b44d2ee1e66b61e1265b45ced503cb3ffa33222dc79
+
+Zero regression, stock FVS<v>_up vs FVS<v>_fb1224 (.sum and .out with dates/times masked, every output-DB table, rows sorted):
+591/591 identical — every tiered keyfile of sn (132), ie (132), oc (107), op (106), so (110), plus kwgap/organon/{oc,op}_*,
+econ_logs/{oc,op}org and escprs/ie_rd_entry (the ORGANON / RDIN block keyfiles). The one crasher (econ_logs/oporg, the known
+fvs-17 voleqns.f:844 SIGFPE) crashes identically in both.
+
+Upstream drafts: /workspace/.postswap/resume/upstream_rdin_orin_eof.md, upstream_dgdriv_csnxx0.md, upstream_sdical_maxplt.md.
+
+## vbase/sumout.f FORMAT 2/9014 overflow ⇒ `*****`, and the .sum accretion/mortality are PCTILE totals (jl formatting/summation, 2026-12-24 — not an FVS bug)
+
+Not a source bug; recorded with the crash work that found it. With 2999 trees on one BAF-40 point (sn_t2999b40) the per-acre
+values overflow the .sum fields: gfortran prints every I field that does not fit as w asterisks (jl already did, `_fi`) and also
+the F5.1 QMD/ATQMD and the F6.1 MAI (54048.5 ⇒ `******`), which jl printed as numbers. jl now formats those through `_ff`
+(src/io/summary.jl), and the header's I5/I3 through `_fi`. The same case's 1995 accretion was 18256 live and 18255 in jl: FVS's
+OACC(7) is the PCTILE total (pctile.f) of WK5(I) = (TCF−CFV(I))·P/FINT — each record divided by FINT, summed in REAL*4 from the
+last IND entry back to the first (vols.f:279-283, called from update.f:108 before gradd.f:186 re-sorts) — and OMORT(7) likewise of
+WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT (update.f:72-93). jl summed record-order Σ(ΔCFV·P) and divided once. grow_cycle! now forms both
+totals with `update_accmort_wk` + `pctile_total` over UPDATE's IND (`_ev_update_ind`), the arrays the DBHDIST event-monitor
+distributions already used (src/engine/event_monitor.jl). On a BAF-60 point (sn_t2999b60) the 1990 mortality is 53603 live and
+with the PCTILE total, 53604 with the record-order sum. Tests: test_errgro_fatal.jl sn_t2999b40, sn_t2999b60 (stock FVSsn_up).

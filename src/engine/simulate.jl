@@ -1074,9 +1074,9 @@ end
 
 Advance the stand by one growth cycle: recompute density, grow diameters/heights
 (with record tripling), apply mortality, update dimensions, and recompute volumes.
-Returns the period's per-acre cubic accretion and mortality (OACC/OMORT,
-vols.f:190 / update.f:60): accretion = Σ(newCFV−oldCFV)·survivingTPA / fint,
-mortality = Σ killedTPA·oldCFV / fint, both ÷ gross area. Requires the cycle-start
+Returns the period's per-acre annual cubic accretion and mortality: OACC(7)/OMORT(7), the PCTILE totals (UPDATE's IND
+order) of WK5 = (newCFV−oldCFV)·survivingTPA/fint (vols.f:279-283) and WK6 = MIN(WK2,PROB)·oldCFV/fint (update.f:72-93),
+both ÷ gross area. Requires the cycle-start
 volumes to be present in `trees.cuft_vol` (run `compute_volumes!` once at setup).
 """
 # The MORTS kill WK2 per original record, EXACT: the applied kill buffer (mortality! leaves `killed` in
@@ -1304,8 +1304,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     apply_volume_overrides!(s; fint = fint)  # VOLUME/BFVOLUME merch-standard overrides (volkey.f)
     t = s.trees
     nlive = t.n                              # ORIGINAL live records (pre-tripling)
-    # Cycle-start volume + TPA of the originals, for the period accounting.
-    old_cfv = Float32[t.cuft_vol[i] for i in 1:nlive]
+    # Cycle-start TPA of the originals, for the period accounting.
     old_tpa = Float32[t.tpa[i]      for i in 1:nlive]
     # Tripling is active only for the first ICL4 cycles (s.control.icl4; default 2, set to 0
     # by NOTRIPLE / to n by NUMTRIP); afterwards growth is the stochastic serial-correlation path.
@@ -1523,7 +1522,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
-    (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
+    (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp, fkv_out = rd_fk)
     s.control.fatal && return _FATAL_GROW            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
@@ -1543,10 +1542,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         wk2r = Float32[t.tpa[c] == rd_fp[c] - wk2f[c] ? wk2f[c] : rd_fp[c] - t.tpa[c] for c in 1:n2]
         wk2e = rd_end_apply!(s.root_disease, s, rd_fp; wk2_in = wk2r)
         if wk2e !== nothing
-            mortf = 0f0
             @inbounds for c in 1:n2
                 m = t.tpa[c] == rd_fp[c] - wk2e[c] ? wk2e[c] : rd_fp[c] - t.tpa[c]
-                mortf += m * t.cuft_vol[c]
                 t.mort_pa[c] = m
             end
         end
@@ -1639,11 +1636,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                             @inbounds(for i in 1:nl; v[i] = wk2_u[i] * 0.60f0; v[nl+2i-1] = wk2_u[i] * 0.25f0;
                                                      v[nl+2i] = wk2_u[i] * 0.15f0; end); v)
     g = s.plot.gross_space
-    # Mortality volume (OMORT): MORTS deaths AND the fire kill (the MAX per record), reduced t.tpa from
-    # the cycle-start old_tpa at the same cycle-start CFV. Fire cycle: computed inside (on the tripled set).
-    mort = mortf
+    # Per-record period mortality WK2 (t.mort_pa): MORTS deaths AND the fire kill (the MAX per record). OMORT is formed
+    # from it after VOLS (update_accmort_wk + pctile_total). Fire cycle: set inside mortality_and_fire! (tripled set).
     if !tripled
-        mort = 0f0
         # FVS_TreeList MortPA (dbstrls.f DP=WK2/GROSPC) and OMORT (Σ WK2·CFV) read MORTS's WK2 itself, not the
         # PROB−(PROB−WK2) difference, which rounds to the survivor's ULP (±10-20 ULP of WK2 on small kills).
         wk2_0 = _morts_wk2(s, old_tpa, nlive)
@@ -1660,11 +1655,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 t.tpa[i] == max(0f0, old_tpa[i] - rd_wk2[i]) && (wk2_0[i] = rd_wk2[i])
             end
         end
-        _on_wk = s.variant isa Ontario
         @inbounds for i in 1:nlive
-            m = wk2_0[i]
-            mort += (_on_wk ? min(m, old_tpa[i]) : m) * old_cfv[i]   # update.f:72-74 WK6 = MIN(WK2,PROB)·CFV
-            t.mort_pa[i] = m                   # per-record period mortality (FVS_TreeList MortPA), pre-TRIPLE
+            t.mort_pa[i] = wk2_0[i]            # per-record period mortality (FVS_TreeList MortPA), pre-TRIPLE
         end
         if mis_post && !rd_post_triple
             # ==== FVS-faithful MISTOE seam on a tripling cycle (gradd.f:96, after MORTS+TRIPLE, before UPDATE):
@@ -1689,11 +1681,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             wk2t = _wk2_trip(wk2_u, nlive)            # triple.f WK2·WEIGHT per record
             ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # mistoe.f:522 MISMRT → WK2=MAX(WK2,PROB·rate)
             br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
-            mort = 0f0
             @inbounds for c in 1:n2
                 # MortPA/OMORT = WK2; a record BRTREG re-killed falls back to the survivor difference
                 m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
-                mort += m * t.cuft_vol[c]
                 t.mort_pa[c] = m
             end
         elseif rd_post_triple
@@ -1730,11 +1720,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             wk2r = Float32[t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
             wk2e = rd_end_apply!(s.root_disease, s, full_prob; wk2_in = wk2r)   # RDEND: fold RRKILL into WK2, re-apply
             wk2e === nothing || (wk2t = wk2e)                            # OMORT/MortPA read RDEND's WK2
-            mort = 0f0                                                   # OMORT + MortPA from the final tripled kill
-            @inbounds for c in 1:n2
+            @inbounds for c in 1:n2                                      # OMORT + MortPA from the final tripled kill
                 # WK2 where BRTREG/RDEND left the record's kill untouched; else the survivor difference
                 m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
-                mort += m * t.cuft_vol[c]
                 t.mort_pa[c] = m
             end
         elseif stash !== nothing
@@ -1762,7 +1750,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 wpbr_brtreg!(s, fint, full_prob_p; wk2_hint = _wk2_trip(wk2_u, nlive))
                 @inbounds for c in 1:t.n       # a BR canker kill (WK2=PROB·0.99999) adds to OMORT/MortPA
                     d = surv[c] - t.tpa[c]
-                    d != 0f0 && (mort += d * t.cuft_vol[c]; t.mort_pa[c] += d)
+                    d != 0f0 && (t.mort_pa[c] += d)
                 end
             end
         else
@@ -1821,9 +1809,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
     ev_save_pvol!(s)                       # PTOCFV/PMRCFV/PMRBFV/PSCFV (grincr.f:384-388) for next cycle's SPMCDBH dead
-    # DBHDIST 1-2 (OACC/OMORT): UPDATE's IND and the start-of-cycle DBH, only when an expression reads DBHDIST
+    # UPDATE's IND: OACC(7)/OMORT(7) (the .sum accretion/mortality) are PCTILE totals summed in this DBH order
+    # (update.f:93, vols.f PCTILE). DBHDIST 1-2 also need the start-of-cycle DBH, only when an expression reads DBHDIST.
     ev_dd = :DBHDIST in s.control.ev_x.uses
-    ev_ind = ev_dd ? _ev_update_ind(s, nlive, n) : Int32[]
+    upd_ind = _ev_update_ind(s, nlive, n)
     ev_dbh0 = ev_dd ? Float32[t.dbh[i] for i in 1:n] : Float32[]
     sd = s.coef.species
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
@@ -1897,13 +1886,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # gradd.f:205 `ABIRTH(I)=ABIRTH(I)+FINT` — AFTER UPDATE and its VOLS (above), so an age-dependent volume (ON's
     # Mowraski NMV) uses the pre-increment age this cycle. The one ABIRTH aging for every variant that reads it.
     _age_up && @inbounds(for i in 1:n; t.birth_age[i] += fint; end)
-    accr = 0f0
-    # OC/OP ORGVOLS: organon/vols.f:121 WK5(I)=0, and the LORGVOLS branch GOes TO 200 before WK5 is loaded ⇒ OACC = 0.
-    _lorgvols(s) || @inbounds for i in 1:n
-        d = t.cuft_vol[i] - old_cfv2[i]     # OACC over the tripled set; FVS clamps
-        d > 0f0 && (accr += d * t.tpa[i])   # negative growth to 0 (vols.f: CFV>tcf ⇒ WK5=0)
-    end
-    ev_dd && ev_accmort_dists!(s, ev_ind, ev_dbh0, old_cfv2, old_tpa, fint, _lorgvols(s))
+    # OACC(7)/OMORT(7): PCTILE totals of the per-record WK5 = (TCF−CFV)·P/FINT (vols.f:279-283; 0 when the volume shrank,
+    # and OC/OP ORGVOLS leaves WK5 = 0, organon/vols.f:121) and WK6 = MIN(WK2,PROB)·CFV/FINT (update.f:72-75), summed in
+    # UPDATE's IND order — each record divided by FINT first. Σ(record order)/FINT rounds differently once the total is
+    # large: 2999 trees on one BAF-40 point accrete 18255.5 ⇒ live 18256, the record-order sum 18255.
+    wk5, wk6 = update_accmort_wk(s, old_cfv2, old_tpa, fint, _lorgvols(s))
+    acc_tot = pctile_total(n, upd_ind, wk5)
+    mort_tot = pctile_total(n, upd_ind, wk6)
+    ev_dd && ev_accmort_dists!(s, upd_ind, ev_dbh0, wk5, wk6)
     # GRADD order (gradd.f): UPDATE → DENSE → ESNUTR → DENSE → CROWN → VOLS. Establish
     # scheduled regen AFTER growth+mortality (fresh, full TPA this period) but BEFORE
     # CROWN, so the new trees' crown ratio (ICR) is computed this cycle (not carried
@@ -2108,7 +2098,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         end
     end
     s.control.cycle += Int32(1)
-    return (; accretion = accr / fint / g, mortality = mort / fint / g)
+    return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end
 
 """
