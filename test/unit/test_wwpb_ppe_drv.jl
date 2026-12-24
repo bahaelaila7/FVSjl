@@ -524,7 +524,7 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
 end
 
 @testset "WWPB BMKILL (beetle kill -> FVS WK2, dead wood, sanitation) vs FVSppbmp" begin
-    for (case, n) in (("d_year", 6), ("d_mgmt", 2))
+    for (case, n) in (("d_year", 6), ("d_mgmt", 2), ("d_stress", 4), ("d_stress2", 4), ("d_ips4", 2))
         ncall, nmoved, bad = _kill_replay(case)
         isempty(bad) || @info "BMKILL" case bad[1:min(end, 6)]
         @test ncall == n && isempty(bad)
@@ -533,4 +533,8 @@ end
     # the sanitation removals (LOKS, MYLSTS) and the extra-Prognosis dead wood each move the result
     @test !isempty(_kill_replay("d_mgmt"; noloks = true)[3])
     @test !isempty(_kill_replay("d_year"; nodw = true)[3])
+    # Unreachable in FVS (documented, not mutation-killable): the slow-kill give-way `MSLOW = MSLOW-(MSUM-MPRG)`
+    # (bmkill.f:152) needs TPBK(,,2) > 0, but every OAKILL writer (bmcwin/bmfmrt/bmqmrt) runs before the FAST
+    # BMMORT, which zeroes OAKILL, so the slow pass always adds 0; and the age class past UPAGE(4)=10 needs
+    # IBMMRT > 10 (a master cycle longer than 10 years).
 end

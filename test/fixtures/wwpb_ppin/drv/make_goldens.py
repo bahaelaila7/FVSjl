@@ -10,8 +10,8 @@ import os, shutil, subprocess, sys, tempfile
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ppbmp/dmp/FVSppbmp_sdmp'
 here = os.path.dirname(os.path.abspath(__file__))
 ROUTINES = {
-    'd_stress':  (2001, ['BMCWIN', 'BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
-    'd_stress2': (2001, ['BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
+    'd_stress':  (2001, ['BMCWIN', 'BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT', 'BMKILL']),
+    'd_stress2': (2001, ['BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT', 'BMKILL']),
     'd_stress3': (2001, ['BMLITE', 'BMOBB', 'BMQMRT', 'BMAGDW']),
     'd_land':    (2001, ['BMPHER', 'BMAPH', 'BMPSTC', 'BMDRGT', 'BMAGDW']),
     'd_land2':   (2001, ['BMDRGT']),
@@ -29,7 +29,7 @@ ROUTINES = {
     'd_out2':    (2009, ['BMOUT']),
     'd_ips':     (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_ips3':    (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
-    'd_ips4':    (1995, ['BMIPS']),
+    'd_ips4':    (1995, ['BMIPS', 'BMKILL']),
     'd_ips5':    (1995, ['BMIPS']),
     'd_core':    (1994, ['BMSETP', 'BMMORTF', 'BMCGRF', 'BMCBKP', 'BMCNUM', 'BMATCT', 'BMISTD', 'BMOUT', 'BMMORTS']),
 }
