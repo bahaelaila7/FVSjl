@@ -94,6 +94,11 @@ mutable struct WwpbPpeCtx
     fc_depth::Float32; fc_atemp::Int32; fc_fwind::Float32; fc_flag::Vector{Int32}; fc_nd::Int; fc_nl::Int
     fn_phis::Float32; fn_mdcsa::Vector{Float32}
     fm_pmort::Matrix{Float32}; fm_cslp::Float32; fm_ils::Int32; fm_ihs::Int32
+    # BMOUT (/BMPCOM/): STKACR (bmsetp), the landscape-year accumulators (JCNT, WTD_*/w_*, LS_*), the
+    # per-stand master-cycle accumulators CB_*/CT_*/CY* (16 × stand), header flags, the .bml/.bmc files
+    stkacr::Float32; tacres::Float32
+    bo_jcnt::Int; bo_w::Vector{Float32}; bo_ls::Vector{Float32}; bo_cb::Matrix{Float32}
+    lprhdbml::Bool; lprhdbmc::Bool; bml::IOBuffer; bmc::IOBuffer
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -125,7 +130,9 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                zeros(Float32, 2, 3), zeros(Int32, 2, 3), zeros(Float32, 2, 7), zeros(Float32, 3),
                0f0, Int32(0), 0f0, zeros(Int32, 3), 0, 0,
                0f0, zeros(Float32, 2),
-               zeros(Float32, WWPB_NSCL, 2), 0f0, Int32(0), Int32(0))
+               zeros(Float32, WWPB_NSCL, 2), 0f0, Int32(0), Int32(0),
+               0f0, 0f0, 0, zeros(Float32, 20), zeros(Float32, 18), zeros(Float32, 16, WWPB_MXSTND),
+               false, false, IOBuffer(), IOBuffer())
 end
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
@@ -911,6 +918,13 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         c.bmend = bmstnd - nsst                                     # :244
         p.bmstnd = Int32(bmstnd)
         p.lbmspr = all(id -> id in c.locids, p.bmstds[1:bmstnd])    # SPLAEX + SPLAAR (:250-262)
+        if p.lbmspr                                                  # :263-272 TACRES / STKACR
+            c.tacres = 0f0; c.stkacr = 0f0
+            for i in 1:min(bmstnd, length(c.sarea))  # (a supplemental NONSTOCK stand only adds to TACRES,
+                c.tacres += c.sarea[i]                # which nothing reads)
+                c.stock[i] && (c.stkacr += c.sarea[i])
+            end
+        end
         if !p.lbmspr
             p.ibmyr1 = 0; p.bmstnd = 0                              # :310-315 "... CANCELLED ..."
             return stands
@@ -1661,6 +1675,149 @@ function bmfmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer, sh::
             error("WWPB bmfmrt: IQPTYP($istd,$ityp)=0 with killed volume — bmfmrt.f:203 writes SDWP out of bounds")
         end
         (ityp == 1 && c.fm_cslp > 25.0f0) && (st.scorch[isiz] = 1.0f0 - pmort[isiz, ityp])
+    end
+    return st
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# gfortran Fw.d edit descriptor for a REAL: the exact binary value rounded to d decimals (an exact tie goes
+# to even: 0.125 -> 0.12, 0.375 -> 0.38, as gfortran-16 prints them), a leading "0" only when it fits, a "-" kept on negatives that round to zero, '*'×w on overflow.
+function _fortran_f(x::Real, w::Int, d::Int)
+    xf = Float32(x)
+    isnan(xf) && return lpad("NaN", w)
+    if isinf(xf)
+        s = w >= 8 ? "Infinity" : "Inf"
+        xf < 0 && (s = "-" * s)
+        return length(s) <= w ? lpad(s, w) : "*"^w
+    end
+    v = round(BigInt, abs(Rational{BigInt}(xf)) * big(10)^d, RoundNearest)  # exact; ties to even
+    digs = string(v)
+    if d > 0
+        digs = lpad(digs, d + 1, '0')
+        s = digs[1:end-d] * "." * digs[end-d+1:end]
+    else
+        s = digs * "."
+    end
+    signbit(xf) && (s = "-" * s)
+    if length(s) > w
+        s2 = replace(s, r"^(-?)0\." => s"\1.")
+        s = s2
+    end
+    return length(s) <= w ? lpad(s, w) : "*"^w
+end
+_fortran_i(x::Integer, w::Int) = (s = string(x); length(s) <= w ? lpad(s, w) : "*"^w)
+
+"""
+    bmout!(c, st, istd, iyr)
+
+wwpb/bmout.f — per-stand output step (bmdrv.f:179, every stocked stand every year): with BMOUT/BMTOTALS
+(LBMLPY ⇒ `<keyfile>.bml`, LBMCYC ⇒ `<keyfile>.bmc`) it accumulates the year's stand statistics; once all
+BMEND stocked stands are in, the acre-weighted landscape averages go to .bml (one line per year), and at
+each master cycle's last year one .bmc line per stand carries the cycle-begin state and the cycle's kills,
+sanitation and salvage. Faithful quirks: the JCNT reset zeroes an undeclared `w_SPCL`, so the COMMON
+`w_SPCLT` (landscape #SPCL) accumulates over the whole run; REMBKP is never in COMMON (0). The per-stand
+MAINOUT/TREEOUT/VOLOUT/BKPOUT tables are BM stand keywords (IBEG/IEND = −1 here) — not reached.
+"""
+function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    (p.lbmlpy || p.lbmcyc) || return st                             # :180-196 → 800 → 900 (no stand tables)
+    msba = p.msba
+    bak_yr = 0f0; tpa_yr = 0f0; tpak_yr = 0f0; vol_yr = 0f0; volh_yr = 0f0; volk_yr = 0f0
+    ba_sp = 0f0; spcl_tpa = 0f0; sanbarem = 0f0; sanitrem = 0f0; ips_slsh = 0f0
+    for isiz in 1:WWPB_NSCL                                         # DO 20
+        tpakll = st.pbkill[isiz] + st.allkll[isiz]
+        prophkld = st.tree[isiz, 1] > 1f-6 ? tpakll / st.tree[isiz, 1] : 0f0
+        bak_sc = st.bah[isiz] * prophkld
+        tpa_sc = st.tree[isiz, 1] + st.tree[isiz, 2]
+        tvol_sc = st.tvol[isiz, 1] * st.tree[isiz, 1] + st.tvol[isiz, 2] * st.tree[isiz, 2]
+        hvol_sc = st.tvol[isiz, 1] * st.tree[isiz, 1]
+        volk_sc = tpakll * st.tvol[isiz, 1]
+        spcl_tre = st.spclt[isiz, 1] * st.tree[isiz, 1]
+        bak_yr += bak_sc; tpa_yr += tpa_sc; tpak_yr += tpakll
+        vol_yr += tvol_sc; volh_yr += hvol_sc; volk_yr += volk_sc
+        ba_sp = ba_sp + st.tree[isiz, 1] * msba[isiz] * st.spclt[isiz, 1]
+        spcl_tpa += spcl_tre
+        sanbarem = sanbarem + st.aarems[isiz] * msba[isiz]
+        sanitrem += st.aarems[isiz]
+    end
+    for j in 1:2, k in 1:WWPB_MXDWHZ                                # DO 300
+        ips_slsh += st.dwphos[j, k]
+    end
+    cb = view(c.bo_cb, :, istd)
+    bkpa = c.ls === nothing ? 0f0 : c.ls.bkpa[istd]
+    if p.lbmcyc
+        if iyr == c.miy[c.micyc - 1]
+            cb[1] = bkpa; cb[2] = st.grfstd; cb[3] = st.bastd; cb[4] = st.bah[WWPB_NSCL+1]
+            cb[5] = st.tree[WWPB_NSCL+1, 1] + st.tree[WWPB_NSCL+1, 2]; cb[6] = st.tree[WWPB_NSCL+1, 1]
+            cb[7] = vol_yr; cb[8] = volh_yr; cb[9] = ips_slsh
+            cb[10:16] .= 0f0
+        end
+        cb[10] += bak_yr; cb[11] += tpak_yr; cb[12] += volk_yr; cb[13] += sanbarem
+        cb[14] += st.sremov; cb[15] += st.volrem[1]; cb[16] += st.volrem[2]
+    end
+    if p.lbmlpy                                                     # 400
+        w = c.bo_w; ls = c.bo_ls
+        c.bo_jcnt >= c.bmend && (c.bo_jcnt = 0)
+        if c.bo_jcnt == 0
+            for k in 1:20
+                k == 13 && continue        # `w_SPCL = 0.0` (an undeclared local) — COMMON w_SPCLT is never reset
+                w[k] = 0f0
+            end
+            fill!(ls, 0f0)
+        end
+        c.bo_jcnt += 1
+        acres = c.sarea[istd]; acres <= 0f0 && (acres = 1.0f0)
+        w[1] += st.oldbkp * acres; w[2] += st.grfstd * acres; w[3] += st.bastd * acres
+        w[4] += st.bah[WWPB_NSCL+1] * acres; w[5] += bak_yr * acres; w[6] += tpa_yr * acres
+        w[7] += st.tree[WWPB_NSCL+1, 1] * acres; w[8] += tpak_yr * acres; w[9] += vol_yr * acres
+        w[10] += volh_yr * acres; w[11] += volk_yr * acres; w[12] += ba_sp * acres
+        w[13] += spcl_tpa * acres; w[14] += ips_slsh * acres
+        if st.sremov > 0
+            w[15] += acres; w[16] += sanbarem * acres; w[17] += st.sremov * acres; w[18] += st.volrem[1] * acres
+        end
+        if st.volrem[2] > 0
+            w[19] += acres; w[20] += st.volrem[2] * acres
+        end
+        if c.bo_jcnt >= c.bmend
+            stk = c.stkacr
+            for k in 1:14
+                ls[k] = w[k] / stk
+            end
+            if w[15] > 0
+                ls[15] = w[16] / w[15]; ls[16] = w[17] / w[15]; ls[17] = w[18] / w[15]
+            end
+            w[19] > 0 && (ls[18] = w[20] / w[19])
+            io = c.bml
+            if !c.lprhdbml
+                print(io, " YEAR     BKP   RV    BA   BAH   BAK    TPA   TPAH   TPAK  TOTVOL    VOLH  VOLKLD BASPCL ",
+                      " #SPCL IPSSLSH BASAN TPASAN  VOLSAN SANACRE  VOLSAL SALACRE STKACRE\n")
+                c.lprhdbml = true
+            end
+            F = _fortran_f
+            print(io, " ", _fortran_i(iyr, 4), " ", F(ls[1], 7, 3), " ", F(ls[2], 4, 2),
+                  " ", F(ls[3], 5, 1), " ", F(ls[4], 5, 1), " ", F(ls[5], 5, 1),
+                  " ", F(ls[6], 6, 1), " ", F(ls[7], 6, 1), " ", F(ls[8], 6, 1),
+                  " ", F(ls[9], 7, 1), " ", F(ls[10], 7, 1), " ", F(ls[11], 7, 1),
+                  " ", F(ls[12], 6, 2), " ", F(ls[13], 6, 2), " ", F(ls[14], 7, 2),
+                  " ", F(ls[15], 5, 1), " ", F(ls[16], 6, 2), " ", F(ls[17], 7, 2), " ", F(w[15], 7, 1),
+                  " ", F(ls[18], 7, 2), " ", F(w[19], 7, 1), " ", F(stk, 7, 1), "\n")
+        end
+    end
+    if iyr == c.miy[c.micyc] - 1 && p.lbmcyc                        # 500
+        acres = c.sarea[istd]; acres <= 0f0 && (acres = 1.0f0)
+        io = c.bmc
+        if !c.lprhdbmc
+            print(io, " YR_B YR_E STAND ID                     BKP  RV    BA   BAH   BAK    TPA   TPAH   TPAK  TOTVOL ",
+                  "   VOLH  VOLKLD IPSSLSH BASAN TPASAN  VOLSAN  VOLSAL TOTACRE\n")
+            c.lprhdbmc = true
+        end
+        F = _fortran_f
+        print(io, " ", _fortran_i(c.miy[c.micyc - 1], 4), " ", _fortran_i(iyr, 4), " ", rpad(p.bmstds[istd], 26)[1:26],
+              F(cb[1], 6, 2), " ", F(cb[2], 3, 1), " ", F(cb[3], 5, 1), " ", F(cb[4], 5, 1), " ", F(cb[10], 5, 1),
+              " ", F(cb[5], 6, 1), " ", F(cb[6], 6, 1), " ", F(cb[11], 6, 1),
+              " ", F(cb[7], 7, 1), " ", F(cb[8], 7, 1), " ", F(cb[12], 7, 1), " ", F(cb[9], 7, 2),
+              " ", F(cb[13], 5, 1), " ", F(cb[14], 6, 2), " ", F(cb[15], 7, 2), " ", F(cb[16], 7, 2),
+              " ", F(acres, 6, 1), "\n")
     end
     return st
 end

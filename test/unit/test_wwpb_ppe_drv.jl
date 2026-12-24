@@ -29,6 +29,7 @@ function _drv_records(path)
             cur["Q"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", t[5] == "T", parse(Int, t[6]))
         elseif t[1] == "B"
             cur["B"] = (parse(Int, t[2]), parse(Int, t[3]), parse(Int, t[4]), parse(Int, t[5]), t[6] == "T", parse(Int, t[7]))
+            length(t) >= 9 && (cur["B2"] = (_h32(t[8]), _h32(t[9])))        # STKACR, BKPA(ISTD)
         elseif t[1] == "G"
             cur["G"] = (t[2] == "T", t[3] == "T", _h32.(t[4:end])...)
         elseif t[1] == "IQPTYP"
@@ -158,6 +159,7 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
         haskey(pre1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) = pre1["Q"][1:4])
         if haskey(pre1, "B") && routine != "BMSETP"            # BMSETP outputs; injected for the others
             p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt = pre1["B"]
+            haskey(pre1, "B2") && (c.stkacr = pre1["B2"][1])
         end
         ncall += 1
         land ? fn(c, sts, pre1["iyr"]) : fn(c, sts[1], pre1["istd"], pre1["iyr"])
@@ -172,6 +174,7 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
         haskey(pst1, "G") && (_gbits(_g(c, p)) == _gbits(pst1["G"]) || push!(d, "G"))
         haskey(pst1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) == pst1["Q"][1:4] || push!(d, "Q"))
         haskey(pst1, "B") && ((p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt) == pst1["B"] || push!(d, "B"))
+        haskey(pst1, "B2") && (reinterpret(UInt32, c.stkacr) == reinterpret(UInt32, pst1["B2"][1]) || push!(d, "STKACR"))
         for r in psts
             c.stock[r["istd"]] == r["L"][3] || push!(d, "STOCK")
         end
@@ -307,4 +310,53 @@ end
     @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 1; linvon = false, dedyrs = 2, miy1 = 1990, iy1 = 1990)
     @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 1; linvon = true, dedyrs = 2, miy1 = 1995, iy1 = 1990)
     @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 8; linvon = true, dedyrs = 2, miy1 = 1990, iy1 = 1990)
+end
+
+# ---- BMOUT: the .bml (landscape, yearly) / .bmc (per stand, per master cycle) files, byte-exact -----------
+function _bmout_replay(case; lpy = nothing, cyc = nothing)
+    recs = _drv_records(joinpath(_DRV, "$case.BMOUT.dump"))
+    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    lpy === nothing || (p.lbmlpy = lpy); cyc === nothing || (p.lbmcyc = cyc)
+    area = Dict(strip(l.id) => l.area for l in m.locs)
+    sarea = Float32[area[strip(x)] for x in m.stand_ids]
+    c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010, 2020], sarea = sarea)
+    n = length(sarea)
+    c.ls = FVSjl.WwpbLandscape(zeros(Float32, n), zeros(Float32, n), sarea, fill(true, n))
+    for (i, x) in enumerate(m.stand_ids); p.bmstds[i] = rpad(x, 26); end
+    bad = String[]; ncall = 0
+    for k in 1:2:length(recs)
+        pre, pst = recs[k], recs[k+1]
+        istd = pre["istd"]; iyr = pre["iyr"]
+        c.micyc = pre["L"][1]; c.bmend = pre["L"][4]
+        c.stkacr, c.ls.bkpa[istd] = pre["B2"]
+        st = _drv_load(pre)
+        FVSjl.bmout!(c, st, istd, iyr)
+        ncall += 1
+        append!(bad, ["$iyr/$istd: $x" for x in _drv_diff(st, pst)])   # BMOUT writes no BMCOM state
+    end
+    return ncall, bad, String(take!(c.bml)), String(take!(c.bmc)), maximum(r["iyr"] for r in recs)
+end
+_bmout_lines(path, lasty, col) = isfile(path) ?
+    [l for l in readlines(path) if (y = tryparse(Int, strip(l[col]))) === nothing || y <= lasty] : String[]
+
+@testset "WWPB BMOUT .bml/.bmc output files byte-exact vs FVSppbmp" begin
+    for case in ("d_out", "d_out2")
+        ncall, bad, bml, bmc, lasty = _bmout_replay(case)
+        isempty(bad) || @info "BMOUT state" case bad[1:min(end, 5)]
+        @test ncall == 40 && isempty(bad)
+        gbml = _bmout_lines(joinpath(_DRV, "$case.bml"), lasty, 2:5)
+        gbmc = _bmout_lines(joinpath(_DRV, "$case.bmc"), lasty, 7:10)
+        jbml = split(bml, '\n'; keepempty = false); jbmc = split(bmc, '\n'; keepempty = false)
+        @test jbml == gbml
+        @test jbmc == gbmc
+        @test case == "d_out" ? (length(gbml) == 21 && length(gbmc) == 5) : (isempty(gbml) && length(gbmc) == 5)
+        # moves vs control: without BMOUT/BMTOTALS (LBMLPY = LBMCYC = false) nothing is written
+        _, _, b0, c0, _ = _bmout_replay(case; lpy = false, cyc = false)
+        @test isempty(b0) && isempty(c0)
+    end
+    # gfortran-16 Fw.d edge cases (exact ties to even, leading-zero drop, "-0.00", overflow) as printed by
+    # gfortran-16 -std=legacy: [ 0.12] [0.38] [.25] [ -0.00] [*****]
+    @test FVSjl._fortran_f(0.125f0, 5, 2) == " 0.12" && FVSjl._fortran_f(0.375f0, 4, 2) == "0.38"
+    @test FVSjl._fortran_f(0.25f0, 3, 2) == ".25"
+    @test FVSjl._fortran_f(-0.001f0, 6, 2) == " -0.00" && FVSjl._fortran_f(12345.6f0, 5, 1) == "*****"
 end

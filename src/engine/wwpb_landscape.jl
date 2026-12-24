@@ -752,6 +752,7 @@ mutable struct WwpbLandscape
     bkpin  ::Matrix{Float32}  # BKPIN(2,n)
     selfbkp::Matrix{Float32}  # SELFBKP(2,n)
     bkps   ::Vector{Float32}  # BKPS(n)
+    bkpa   ::Vector{Float32}  # BKPA(n) — post-dispersal BKP of the main beetle (bmatct.f:725/743; bmout)
 end
 
 function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
@@ -766,7 +767,7 @@ function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
                   0.0f0, 0.0f0,
                   Float32.(cbkpo), Float32.(cbaho), Float32.(cbaspo), Float32.(cspo),
                   Float32(cbao), Float32(crvond),
-                  z2(), z2(), z2(), zeros(Float32, n))
+                  z2(), z2(), z2(), zeros(Float32, n), zeros(Float32, n))
 end
 
 # -----------------------------------------------------------------------------
@@ -1113,6 +1114,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 s.bkp = 0.0f0; ls.bkps[curr] = 1.0f0
             end
+            ls.bkpa[curr] = s.bkp
             if newbkp[2, curr] > 0.0f0
                 s.bkpips = s.tfood[2] * (1.0f0 - _wwpb_expf(-(alpha * newbkp[2, curr] / (s.tfood[2] + 1.0f-6))))
             else
@@ -1125,6 +1127,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 s.bkpips = 0.0f0; ls.bkps[curr] = 1.0f0
             end
+            ls.bkpa[curr] = s.bkpips
         end
     end
     return ls

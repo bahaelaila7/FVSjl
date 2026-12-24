@@ -20,6 +20,8 @@ ROUTINES = {
     'd_fire':    (2002, ['BMFIRE']),
     'd_fire2':   (1996, ['BMFIRE']),
     'd_dam':     (2010, ['BMSDIT']),
+    'd_out':     (2009, ['BMOUT']),
+    'd_out2':    (2009, ['BMOUT']),
     'd_ips':     (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_ips3':    (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_core':    (1994, ['BMSETP', 'BMMORTF', 'BMCGRF', 'BMCBKP', 'BMCNUM', 'BMATCT', 'BMISTD', 'BMOUT', 'BMMORTS']),
@@ -39,4 +41,8 @@ with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
             p = subprocess.run(f'ulimit -c 0; timeout 300 {ORACLE}', shell=True, cwd=td, input=rsp.encode(),
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.copy(dump, os.path.join(here, f'{case}.{r}.dump'))
+            if r == 'BMOUT':                      # the .bml/.bmc output files (byte-exact goldens)
+                for ext in ('bml', 'bmc'):
+                    fo = os.path.join(td, f'{case}.{ext}')
+                    if os.path.exists(fo): shutil.copy(fo, os.path.join(here, f'{case}.{ext}'))
             print(case, r, 'exit', p.returncode)

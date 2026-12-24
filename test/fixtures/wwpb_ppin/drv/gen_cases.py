@@ -104,5 +104,13 @@ _lp = open(os.path.join(here, "..", "lpst.tre")).read().splitlines()
 open(os.path.join(here, "dmst.tre"), "w").write("".join(
     l.ljust(39) + "".join("%2d" % c for c in _dm[i % len(_dm)]) + "\n" if i % 3 == 0 else l + "\n" for i, l in enumerate(_lp)))
 C["d_dam"] = master(f("BMDAMAGE", "2.") + BASE, HIST, tres={"STAND1": "dmst.tre"}, fmts={"STAND1": DFMT})
+# BMOUT writer: BMTOTALS (.bml + .bmc) over two master cycles with sanitation/salvage on an outbreak;
+# BMOUT 0 1 (.bmc only) with the obsolete BMDETAIL and the inert NOTOTAL.
+_SV = (f("SANITIZE", "1993.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+       + f("SALVAGE", "1995.", None, "5.", "40.", "4.", "0.", "0.7") + "STAND2\n-999\n")
+C["d_out"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMTOTALS"), HISTH2 + _SV,
+                    areas=(40.0, 25.0))
+C["d_out2"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMDETAIL") + f("NOTOTAL")
+                     + f("BMOUT", "0.", "1."), HIST)
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
