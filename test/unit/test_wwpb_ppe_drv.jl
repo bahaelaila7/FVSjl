@@ -78,10 +78,10 @@ end
 const _DRV_FN = Dict("BMCWIN" => FVSjl.bmcwin!, "BMLITE" => FVSjl.bmlite!, "BMOBB" => FVSjl.bmobb!,
                      "BMDFOL" => FVSjl.bmdfol!, "BMQMRT" => FVSjl.bmqmrt!,
                      "BMPHER" => FVSjl.bmpher!, "BMAPH" => FVSjl.bmaph!, "BMPSTC" => FVSjl.bmpstc!,
-                     "BMDRGT" => FVSjl.bmdrgt!)
+                     "BMDRGT" => FVSjl.bmdrgt!, "BMAGDW" => FVSjl.bmagdw!)
 const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT")   # called once per year with all stands
 const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307,
-                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309)
+                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0)
 
 _g(c, p) = (c.dryon, p.wasdry, p.rvod, c.avhigh, c.sdhigh, c.avsdi, c.sdsdi, c.avwet, c.sdwet, c.sdd)
 function _g!(c, p, g)
@@ -99,7 +99,10 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
     miy = [1990, 2000, 2010, 2020]
     FVSjl.gp_cset!(p.gp, miy, 3)
     nstd = maximum(r["istd"] for r in recs)
-    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = fill(40f0, nstd), micyc = 2, bmend = recs[1]["L"][4])
+    # SPLAAR: the AREALOCS area of each stand (stand order == AREALOCS order in these cases)
+    area = Dict(strip(l.id) => l.area for l in m.locs)
+    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = Float32[area[strip(id)] for id in m.stand_ids[1:nstd]],
+                         micyc = 2, bmend = recs[1]["L"][4])
     land = routine in _DRV_LANDSCAPE
     lastcyc = 0; ncall = 0; nmoved = 0; bad = String[]
     i = 1
@@ -143,15 +146,21 @@ end
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT")] ∪
-                   [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT")] ∪ [("d_land2", "BMDRGT")]
+                   [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMAGDW")] ∪ [("d_land2", "BMDRGT")] ∪
+                   [("d_land3", "BMPHER")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
         n, moved, bad = _drv_replay(case, routine)
         isempty(bad) || @info "$case $routine mismatches" bad[1:min(end, 5)]
-        @test n == (routine in _DRV_LANDSCAPE ? 12 : 24)
+        @test n == (case == "d_land3" ? 6 : routine in _DRV_LANDSCAPE ? 12 : 24)
         @test isempty(bad)
-        if routine == "BMPSTC"
+        if routine == "BMAGDW"
+            @test moved > 0                                   # runs every year, no keyword (no control)
+        elseif case == "d_land3"
+            # RPHERO screens (bmpher.f:94-96): STAND1 > 10% infested, STAND2 only 2 acres => REPPHE stays 1
+            @test all(isempty(_drv_replay(case, routine; control = true)[3]))
+        elseif routine == "BMPSTC"
             # SPRAY is INERT in FVS: BMPPIN's SPRAY stand-list read (bmppin.f) tests a stale SUPLRECS, so
             # the GP 304 list never holds a stand; BMPSTC only shifts SPRAY(,2) -> SPRAY(,1) each year.
             @test moved == 0

@@ -635,3 +635,45 @@ function bmdrgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p.wasdry = true
     return stands
 end
+
+"""
+    bmagdw!(c, st, istd, iyr)
+
+wwpb/bmagdw.f — age the dead-wood pools once a year (bmdrv.f DO 45, last call per stand): standing pools
+decay (SDECRT) and fall (FALLRT, into the downed pool as V2T tons), downed pools decay (DDECRT), every
+pool moves PTRANS(K) of its content to the next age class (oldest first), and DWPHOS is cleared.
+"""
+function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    ptrans = (1f0 / 1f0, 1f0 / 1f0, 1f0 / 3f0, 1f0 / 5f0)          # bmagdw.f:50-53
+    sdwp = st.sdwp; ddwp = st.ddwp
+    for j in 1:(WWPB_MXDWHZ + 1)                                   # DO 200
+        jj = min(j, WWPB_MXDWSZ)
+        for k in 1:5                                               # MXDWAG
+            fall = 0f0
+            for i in 1:3                                           # MXDWPC
+                sdwp[i, j, k] = sdwp[i, j, k] * p.sdecrt[jj]
+                fall = fall + sdwp[i, j, k] * p.fallrt[i]
+                sdwp[i, j, k] = sdwp[i, j, k] * (1f0 - p.fallrt[i])
+            end
+            j <= WWPB_MXDWSZ && (ddwp[j, k] = ddwp[j, k] * p.ddecrt[j])
+            ddwp[jj, k] = ddwp[jj, k] + fall * WWPB_V2T
+        end
+    end
+    for j in 1:(WWPB_MXDWHZ + 1)                                   # DO 300
+        for k in 4:-1:1
+            for i in 1:3
+                x = sdwp[i, j, k] * ptrans[k]
+                sdwp[i, j, k] = sdwp[i, j, k] - x
+                sdwp[i, j, k+1] = sdwp[i, j, k+1] + x
+            end
+            if j <= WWPB_MXDWSZ
+                x = ddwp[j, k] * ptrans[k]
+                ddwp[j, k] = ddwp[j, k] - x
+                ddwp[j, k+1] = ddwp[j, k+1] + x
+            end
+        end
+    end
+    fill!(st.dwphos, 0f0)                                          # DO 500
+    return st
+end

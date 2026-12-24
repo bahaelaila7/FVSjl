@@ -27,8 +27,8 @@ CLOSE            2.
 PROCESS
 
 """
-def master(pre, post, stands=("STAND1", "STAND2")):
-    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{40.0:10.1f}\n" for i, x in enumerate(stands)) + "-999\n"
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0)):
+    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas))) + "-999\n"
     s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
@@ -63,5 +63,9 @@ C["d_land"] = master(f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + 
                      + f("SPRAY", "1995.", None, "0.4") + "STAND1\nSTAND2\n-999\n")
 # fixed-preset drought (RVDL = 1 + SDD) switched off in 1995 (PRESET -1); KSDI default -1, no KWET
 C["d_land2"] = master(f("VARYRAIN", "1.", "1.", "-0.3", "0.5") + f("VARYRAIN", "1995.", "-1.") + BASE, HIST)
+# RPHERO screens: STAND1 heavily infested (> 10%), STAND2 only 2 acres (<= 2.5) -> neither repelled
+HISTH = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 300.0) + "-999\n"
+C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                      + f("RPHERO", "1991.", None, "60.") + "STAND2\n-999\n", areas=(40.0, 2.0))
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
