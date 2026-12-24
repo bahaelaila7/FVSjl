@@ -1259,6 +1259,41 @@ mutable struct AddTreesActivity
     fired::Bool      # OPDONE — already executed (idempotent per cycle)
 end
 
+"""
+    RegenRpt
+
+One ESTAB call's regeneration-summary accumulators (estb/estab.f, strp/estab.f, ls/estab.f, metric/strp/estab.f,
+ak/estab.f — all zeroed at ESTAB entry): TOTTPA/BESTPA/PASTPA (all/best/small trees per species), SUMPX/SUMPI
+(ESGENT's PROB·HT and PROB over the IMC=1 new records), TTOTTP/TCROP1/TCROP2, SUMPRB (Σ PROB1 per plot, estb/AK),
+SUMPRE(1:5) (plots per site prep + total) and IHABT(1:16) (plots per habitat group), and what the report section
+needs to emit its DBSSITEPREP/DBSPLOTHAB/DBSTALLY rows (`family` = :estb, :ak, :strp, :metric).
+"""
+mutable struct RegenRpt
+    family::Symbol
+    kdt::Int
+    ntally::Int
+    idup::Int
+    dupnpt::Float32
+    tottpa::Vector{Float32}
+    bestpa::Vector{Float32}
+    pastpa::Vector{Float32}
+    sumpx::Vector{Float32}
+    sumpi::Vector{Float32}
+    ttottp::Float32
+    tcrop1::Float32
+    tcrop2::Float32
+    sumprb::Float32
+    sumpre::Vector{Float32}
+    ihabt::Vector{Int}
+    zharv::Float32
+    zmech::Float32
+    zburn::Float32
+end
+RegenRpt(family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real, nsp::Integer) =
+    RegenRpt(family, Int(kdt), Int(ntally), Int(idup), Float32(dupnpt), zeros(Float32, nsp), zeros(Float32, nsp), zeros(Float32, nsp),
+             zeros(Float32, nsp), zeros(Float32, nsp), 0f0, 0f0, 0f0, 0f0, zeros(Float32, 5), zeros(Int, 16),
+             0f0, 0f0, 0f0)
+
 "Pre-ESCPRS copy of the tree fields DENSE reads (record-indexed) plus its IND1 order — see Establishment.dense_snap."
 struct EstabDenseSnap
     order::Vector{Int32}
@@ -1465,6 +1500,10 @@ mutable struct Establishment
     # rd_rdel! re-forms last_xtes from these (MEASURED FVSie_up THINDBH 0.25 + RRTREIN: XTPA 0.3495, not 0.25).
     last_ontrem::Float32
     last_xcuf::Float32
+    # The ESTAB call's regeneration-summary accumulators (RegenRpt) between its booking and its report section
+    # (estab.f:1509-1600 estb, strp :712-790, ls, metric/strp, ak :2373-2428), which follows the closing ESGENT that
+    # accumulates SUMPX/SUMPI. Set only when the DBS REGREPTS tables are requested; nothing otherwise.
+    rpt::Any
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1476,7 +1515,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0)
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing)
 
 mutable struct DbsState
     enabled::Bool

@@ -577,8 +577,10 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
-    s.variant isa Teton && Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
-    if ntally == 1 && s.variant isa Teton
+    # BC/ON (metric/strp/estab.f) report the site preps (DBSSITEPREP, :739) — sample them too (no draw: WK6 is filled anyway).
+    _ipv = s.variant isa Teton || s.variant isa BritishColumbia || s.variant isa Ontario
+    _ipv && Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
+    if ntally == 1 && _ipv
         ep = esetpr_current(s)                     # strp/estab.f:157 ESETPR over [IDSDAT, KDT] (estab_prep_esnutr!)
         # ESETPR (strp/esetpr.f): a MECHPREP/BURNPREP in the window sets IP=LOAD=0 (:28/:58).
         (ep.ialn2 == 1 || ep.ialn3 == 1) && (s.estab.load = false)
@@ -597,6 +599,179 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
         s.estab.es_ipprep = Int32.(ie_esetpr_sample(sumup, wk6, nptids, idup))
     end
     return s
+end
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# The regeneration summary's DBS rows (DATABASE REGREPTS: DBSSITEPREP / DBSPLOTHAB / DBSTALLY). Every ESTAB zeroes its
+# accumulators at entry (estb/estab.f:160-180, strp :107-116, ak, metric/strp), books them while it passes trees to the list,
+# ESGENT adds SUMPX/SUMPI (strp|estb|ak/esgent.f: IMC=1 records, after the height update), and the report section after
+# the closing ESGENT (estb :1509-1600, strp :712-790, ls :716-795, metric/strp :705-815, ak :2340-2428) emits the rows.
+# `regen_rpt_open!` starts one (only when REGREPTS is on), `regen_rpt_esgent!` is the ESGENT accumulation,
+# `regen_rpt_emit!` the report section.
+
+"""
+    regen_rpt_open!(s, family, kdt, ntally, idup, dupnpt) -> Union{Nothing,RegenRpt}
+
+Start the regeneration-summary accumulators of an ESTAB call (all zero, estab.f entry). `nothing` unless DATABASE
+REGREPTS is on (nothing else reads them).
+"""
+function regen_rpt_open!(s::StandState, family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real)
+    s.control.dbs_regrepts || (s.estab.rpt = nothing; return nothing)
+    r = RegenRpt(family, kdt, ntally, idup, dupnpt, MAXSP)
+    s.estab.rpt = r
+    return r
+end
+
+"""
+    regen_rpt_inventory!(r, s)
+
+strp/estab.f:184-197 DO 177 (ls :188-201, metric/strp :194-207, estb :335-347, ak): the inventory records below the
+regeneration break DBH (REGNBK) count as "trees < REGNBK being projected": PASTPA(ISP) += PROB, TCROP2 += PROB, in record
+order over 1..ITRN at ESTAB entry.
+"""
+function regen_rpt_inventory!(r::RegenRpt, s::StandState)
+    t = s.trees; regnbk = _regnbk(s.variant)
+    @inbounds for i in 1:t.n
+        t.dbh[i] >= regnbk && continue
+        sp = Int(t.species[i]); (1 <= sp <= length(r.pastpa)) || continue
+        r.pastpa[sp] += t.tpa[i]; r.tcrop2 += t.tpa[i]
+    end
+    return r
+end
+
+"""
+    regen_rpt_plant!(r, sp, ftemp)
+
+strp/estab.f:591-596 (ls :595-600, metric/strp :601-606, estb :1376-1381, ak): a PLANT/NATURAL tree passed to the list
+counts as all, best and projected: TOTTPA/PASTPA/BESTPA(I) += FTEMP, TCROP1/TCROP2/TTOTTP += FTEMP.
+"""
+function regen_rpt_plant!(r::RegenRpt, sp::Int, ftemp::Float32)
+    r.tottpa[sp] += ftemp; r.pastpa[sp] += ftemp; r.bestpa[sp] += ftemp
+    r.tcrop1 += ftemp; r.tcrop2 += ftemp; r.ttottp += ftemp
+    return r
+end
+
+"""
+    regen_rpt_esgent!(s, lo, hi)
+
+esgent.f (strp :52-54, estb :75-77, ak :78-80): after the REGENT/WK4 height update of records ITRNIN..ITRN, every IMC=1
+record adds SUMPX(ISP) += PROB·HT and SUMPI(ISP) += PROB. Run after each ESGENT of an ESTAB call — the closing one and a
+mid-call one before ESCPRS.
+"""
+function regen_rpt_esgent!(s::StandState, lo::Int, hi::Int)
+    r = s.estab.rpt; r isa RegenRpt || return
+    t = s.trees
+    @inbounds for i in lo:hi
+        t.mort_code[i] == Int32(1) || continue
+        sp = Int(t.species[i]); (1 <= sp <= length(r.sumpx)) || continue
+        r.sumpx[sp] += t.tpa[i] * t.height[i]; r.sumpi[sp] += t.tpa[i]
+    end
+    return
+end
+
+"""
+    _strp_rpt_open!(s, ntally, nptids, idup)
+
+Open the report accumulators of a strp/ls/metric-strp ESTAB call (strp/estab.f:107-116 zeroing + the DO 177 inventory
+pass, :184-197) — the family is :metric for BC/ON (metric/strp/estab.f: per-hectare rows + DBSSITEPREP), else :strp.
+"""
+function _strp_rpt_open!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer)
+    s.control.dbs_regrepts || return nothing
+    fam = (s.variant isa BritishColumbia || s.variant isa Ontario) ? :metric : :strp
+    kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1       # KDT = IY(ICYC+1)−1 (esnutr.f)
+    r = regen_rpt_open!(s, fam, kdt, ntally, idup, nptids * idup)
+    regen_rpt_inventory!(r, s)
+    return r
+end
+
+"""
+    _strp_rpt_siteprep!(s, nptids, idup)
+
+metric/strp/estab.f's site-prep summary inputs (strp/estab.f the same, unreported): each plot's SUMPRE(IPREP) += 1 and
+SUMPRE(5) += 1 (:669-670; IPREP = IPPREP of the plot, outside 1..4 ⇒ 1, :333-336), ZHARV = IDSDAT (:87), and ESETPR's
+ZMECH/ZBURN floored at ZHARV (:158-160). After the NTALLY=1 IPPREP sampling (`_strp_estab_rng!`).
+"""
+function _strp_rpt_siteprep!(s::StandState, nptids::Integer, idup::Integer)
+    r = s.estab.rpt; (r isa RegenRpt && r.family === :metric && r.ntally == 1) || return
+    ip = s.estab.es_ipprep
+    for k in 1:(nptids * idup)
+        p = k <= length(ip) ? Int(ip[k]) : 1; (1 <= p <= 4) || (p = 1)
+        r.sumpre[p] += 1f0; r.sumpre[5] += 1f0
+    end
+    r.zharv = Float32(s.estab.prep_idsdat)
+    ep = esetpr_current(s)
+    r.zmech = ep.zmech < r.zharv ? r.zharv : ep.zmech
+    r.zburn = ep.zburn < r.zharv ? r.zharv : ep.zburn
+    return
+end
+
+_rpt_nint(x::Float32) = Int(round(x, RoundNearestTiesAway))
+
+"""
+    regen_rpt_emit!(s)
+
+The report section of the ESTAB call whose accumulators are open (IPRINT ≠ 0): on the first tally (NTALLY=1) the site-prep
+summary SUMPRE(I)=SUMPRE(I)/SUMPRE(5)·100 and the habitat-group plot counts IHABT(I)/IDUP, then per species
+AVEHT=SUMPX/(SUMPI+1e-5) (0 when BESTPA<0.5) and the %-of-total columns, and the rows: DBSSITEPREP(J,K,L,N,NN,ITEMP) +
+DBSPLOTHAB for each group with plots (estb/AK, NTALLY=1; metric/strp DBSSITEPREP only), DBSTALLY per species with any
+trees (WTAVEHT = Σ AVEHT·BESTPA in species order) and the "ALL" row (WTAVEHT/TCROP1). strp/ls pass SUMPRB=1.1 (no
+ProbStock column), estb/AK the plots' mean stocking probability (0 when STOCKADJ<0.0001), metric/strp the per-hectare /
+metre conversions (TPA/ACRtoHA, HT·FTtoM).
+"""
+function regen_rpt_emit!(s::StandState)
+    r = s.estab.rpt; s.estab.rpt = nothing
+    r isa RegenRpt || return
+    c = s.control
+    (c.dbs_regrepts && c.es_iprint != 0) || return
+    rows = c.regen_rows
+    fam = r.family; met = fam === :metric
+    prbstk = if fam === :estb || fam === :ak
+        p = r.sumprb / r.dupnpt                              # SUMPRB=SUMPRB/DUPNPT
+        s.estab.stoadj < 0.0001f0 ? 0f0 : p
+    else
+        1.1f0
+    end
+    if r.ntally == 1
+        sp = r.sumpre
+        for i in 1:4; sp[i] = (sp[i] / sp[5]) * 100f0; end
+        n = unsafe_trunc(Int, sp[1] + 0.5f0); nn = unsafe_trunc(Int, sp[2] + sp[4] + 0.5f0)
+        itemp = unsafe_trunc(Int, sp[3] + 0.5f0)
+        j = unsafe_trunc(Int, r.zharv + 0.5f0); k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
+        if fam !== :strp
+            push!(rows, (:siteprep, (j, k, l, n, nn, itemp)))
+            if fam !== :metric
+                for m in 1:16
+                    h = r.ihabt[m] ÷ r.idup
+                    h > 0 && push!(rows, (:habtype, (h, m)))
+                end
+            end
+        end
+    end
+    ttp = r.ttottp + 0.00001f0; tc1 = r.tcrop1 + 0.00001f0; tc2 = r.tcrop2 + 0.00001f0
+    wtaveht = 0f0
+    acr = 0.4046945f0; ftm = 0.3048f0                       # METRIC.F77 ACRtoHA, FTtoM
+    for i in eachindex(r.tottpa)
+        (r.tottpa[i] <= 0f0 && r.bestpa[i] <= 0f0 && r.pastpa[i] <= 0f0) && continue
+        aveht = r.sumpx[i] / (r.sumpi[i] + 0.00001f0)
+        r.bestpa[i] < 0.5f0 && (aveht = 0f0)
+        totpct = (r.tottpa[i] / ttp) * 100f0
+        bespct = (r.bestpa[i] / tc1) * 100f0
+        paspct = (r.pastpa[i] / tc2) * 100f0
+        wtaveht = aveht * r.bestpa[i] + wtaveht
+        tot, bes, pas, ah = met ? (r.tottpa[i] / acr, r.bestpa[i] / acr, r.pastpa[i] / acr, aveht * ftm) :
+                                  (r.tottpa[i], r.bestpa[i], r.pastpa[i], aveht)
+        push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = i, iyear = r.kdt + 1,
+                              sumtpa = _rpt_nint(tot), sumpct = _rpt_nint(totpct), besttpa = _rpt_nint(bes),
+                              bestpct = _rpt_nint(bespct), aveht = ah, pastpa = _rpt_nint(pas),
+                              paspct = _rpt_nint(paspct))))
+    end
+    r.tcrop1 > 0f0 && (wtaveht = wtaveht / r.tcrop1)
+    tt, t1, t2, wa = met ? (r.ttottp / acr, r.tcrop1 / acr, r.tcrop2 / acr, wtaveht * ftm) :
+                           (r.ttottp, r.tcrop1, r.tcrop2, wtaveht)
+    push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = 0, iyear = r.kdt + 1,
+                          sumtpa = _rpt_nint(tt), sumpct = 100, besttpa = _rpt_nint(t1), bestpct = 100, aveht = wa,
+                          pastpa = _rpt_nint(t2), paspct = 100)))
+    return
 end
 
 # estab.f:1496-1505 (IE/EM, after ESGENT): ABIRTH(I)=ABIRTH(I)+GENTIM for every record established this cycle,
@@ -692,6 +867,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         # A tally / continuation ESTAB call with no PLANT/NATURAL due (esnutr.f decision: est.cyc_ntally) still runs the
         # per-plot room check (strp/estab.f:562-568): it books nothing, so only plot 1 can fire — ESGENT(ITRNIN) of no
         # records, ESCPRS(MXRR/2), ITRNIN=ITRN+1. The estb/AK ESTAB calls are ie_autoes_establish!/ak_estab!.
+        strp_nt > 0 && _strp_rpt_open!(s, strp_nt, nptids, idup)   # DO 177 precedes the plot loop's room check
         if s.estab.cyc_ntally_year == yr && s.estab.cyc_ntally > 0 && !_estab_own_tally(s.variant)
             mxrr0 = _rdescp(s)
             if s.trees.n >= mxrr0 - 99
@@ -701,6 +877,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         end
         if strp_nt > 0
             _strp_estab_rng!(s, strp_nt, nptids, idup, yr, per)
+            _strp_rpt_siteprep!(s, nptids, idup)
             for _ in 1:(nptids * idup)                               # estab.f:394-417 EMSQR ×2, ESAVE, then :528 reseed
                 esrann!(s.rng); esrann!(s.rng)
                 _esave = floor(esrann!(s.rng) * 100000f0 + 0.5f0)
@@ -816,6 +993,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         if strp
             _strp_estab_rng!(s, strp_nt > 0 ? strp_nt : 1, nptids, idup, yr, per)
             s.estab.ntally = Int32(strp_nt > 0 ? strp_nt : 1)
+            _strp_rpt_open!(s, strp_nt > 0 ? strp_nt : 1, nptids, idup)
+            _strp_rpt_siteprep!(s, nptids, idup)
         else
             s.estab.ntally += Int32(1)
             if s.estab.ntally == Int32(1)
@@ -1135,6 +1314,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 _pdg = Float32(clamp(delay, -3, per))
                 _gchain = (Float32(per) - _pdg) < 5f0 ? 0f0 : Float32(per) - _pdg - 5f0
             end
+            _rpt = s.estab.rpt; _rpt isa RegenRpt && regen_rpt_plant!(_rpt, sp, ptree)   # estab.f DO 35 TOTTPA… += FTEMP
             ibrkup = floor(Int, ptree / 10f0 + 1f0); brk = Float32(ibrkup)
             # Establishment DBH from the grown seedling height (esgent.f:55-62). A seedling still BELOW
             # breast height (HT < 4.5 ft) has no real DBH — FVS assigns the nominal `DBH = 0.1 + 0.001·HT`
@@ -1462,6 +1642,7 @@ function estab_esgent_mid!(s::StandState, itrnin::Int, esg, fint::Float32)
     finally
         s.estab.esgent_mid = false
     end
+    regen_rpt_esgent!(s, itrnin, s.trees.n)             # esgent.f SUMPX/SUMPI of the records this ESGENT grew
     estab_wk1_copy!(s, itrnin, s.trees.n)               # their WK1=DG, before the ESCPRS that follows merges DG
     return nothing
 end

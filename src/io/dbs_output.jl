@@ -760,8 +760,11 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                 if v.sp == 0
                     s1 = s2 = s3 = "ALL"
                 else
-                    s1 = String(strip(coef.code_alpha[v.sp])); s2 = String(strip(coef.code_plants[v.sp]))
-                    s3 = String(_fiajsp3(coef.code_fia[v.sp]))
+                    # dbstally.f: CSP=NSP(I,1); the LAST species I with JSP(I) = CSP(1:2) supplies JSP/PLNJSP/FIAJSP
+                    key = rstrip(first(String(coef.code_alpha[v.sp]), 2))
+                    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), v.sp)
+                    s1 = String(strip(coef.code_alpha[j])); s2 = String(strip(coef.code_plants[j]))
+                    s3 = String(_fiajsp3(coef.code_fia[j]))
                 end
                 vals = (v.iyear, v.ntally, s1, s2, s3, v.sumtpa, v.sumpct, v.besttpa, v.bestpct, Float64(v.aveht),
                         v.pastpa, v.paspct)
