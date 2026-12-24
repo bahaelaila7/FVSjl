@@ -55,3 +55,25 @@ end
     l2 = FVSjl.twigcf(FVSjl.LakeStates(), 1, 60f0, 12f0, 2, 60f0, 9f0, 4f0, 7.6f0)
     @test l2[1] == FVSjl._TWIGCF_LS[1][9] * l1[1] && l2[2] == 0f0 && l1[2] > 0f0
 end
+
+
+@testset "OCFVOL gate + clamps (fvsvol.f ENTRY OCFVOL, twigcf.f IMC branches)" begin
+    # twigcf.f NE: the merch (sawlog) volume is computed only for IMC(IT)=1 and D ≥ BFMIND (`IF(D.LT.BFMIND .OR.
+    # IMC(IT).NE.1) GOTO 300`); at D = BFTOPD the sawlog height SH is 0 and VM = NECF4 < 0 (species 1).
+    vn1, vm1 = FVSjl.twigcf(FVSjl.Northeast(), 1, 50f0, 9f0, 1, 30f0, 9f0, 4f0, 9f0)
+    @test vn1 > 0f0 && vm1 < 0f0 && vm1 == FVSjl._TWIGCF_NE[1][4]
+    @test FVSjl.twigcf(FVSjl.Northeast(), 1, 50f0, 9f0, 2, 30f0, 9f0, 4f0, 9f0) == (vn1, 0f0)
+    # OCFVOL: VN = VM = 0 when IMC(0) ≥ 3 or D < DBHMIN; else TWIGCF, then each ≤ 0 ⇒ 0 (IMC(0) = IDTREE(MAXTRE),
+    # the stored id while the tree list is not full — ocfvol_imc0).
+    s = FVSjl.StandState(FVSjl.Northeast())
+    ns = length(s.control.sp_dbh_min); sp = 1
+    s.plot.sp_site_index[sp] = 30f0
+    s.control.sp_dbh_min[sp] = 5f0; s.control.sp_bf_dbhmin[sp] = 9f0
+    s.control.sp_top_diam[sp] = 4f0; s.control.sp_bf_topd[sp] = 9f0
+    oc(imc, d) = (s.control.idtree_maxtre = Int32(imc); FVSjl.ocfvol_r9(s, sp, d, 50f0))
+    @test oc(1, 9f0) == (vn1, 0f0)                        # VM < 0 clamped to 0
+    @test oc(2, 9f0) == (vn1, 0f0)
+    @test oc(3, 9f0) == (0f0, 0f0) && oc(4, 9f0) == (0f0, 0f0) && oc(1000, 9f0) == (0f0, 0f0)
+    @test oc(1, 4.9f0) == (0f0, 0f0)                      # D < DBHMIN
+    @test oc(1, 5f0)[1] == FVSjl.twigcf(FVSjl.Northeast(), 1, 50f0, 5f0, 1, 30f0, 9f0, 4f0, 9f0)[1] > 0f0
+end

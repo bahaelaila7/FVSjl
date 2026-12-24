@@ -34,5 +34,6 @@ ne_19_b5 tiered/ne/stands.db
 ne_21_b5 tiered/ne/stands.db
 ne_22_b5 tiered/ne/stands.db
 ne_30_bo5 tiered/ne/stands.db
+ne_8218_b5 tiered/ne/stands.db
 ne_c8b5 tiered/ne/stands.db
 ne_c8b8 tiered/ne/stands.db

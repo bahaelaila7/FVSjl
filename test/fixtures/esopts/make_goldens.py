@@ -75,6 +75,20 @@ CASES.update({
     'ie_bwnostock': ('ie', kw('TALLYONE', 2016, 2016) + kw('MECHPREP', 2019, 40.0) + kw('BURNPREP', 2021, 30.0) +
                      kw('BUDWORM', 2017, 2020) + kw('PLANT', 2018, 'DF', 200) + kw('STOCKADJ', 1, 0.0),
                      kw('THINBTA', 2016, 60.0), False),
+    # mutation-killing windows (2026-12-24): BWB4 = 4 exactly (ESDLAY advance BBW2 needs BWB4 > 3.5, esdlay.f);
+    # BWB4+BWAF = 3 exactly (subsequent IBW > 2); STOCKADJ 0 with planted LODGEPOLE (the only ie/essubh.f species with
+    # the BWAF/BWB4 term, case 7) on MECHPREP/BURNPREP plots (each plot's own :642 window); a MECHPREP dated before the
+    # disturbance year (ESETPR floors ZMECH at ZHARV=IDSDAT, estab.f:267-268); and an ingrowth tally after a prep tally
+    # with a budworm year at ZHARV−1 (estab.f:250-255 ZHARV=FLOAT(KDT+1)−SHORTY).
+    'ie_bw4': bw_tally('ie', 2016, kw('BUDWORM', 2012, 2015)),
+    'ie_bw3': bw_tally('ie', 2016, kw('BUDWORM', 2014, 2016)),
+    'ie_bwnostock_lp': ('ie', kw('TALLYONE', 2016, 2016) + kw('MECHPREP', 2019, 40.0) + kw('BURNPREP', 2021, 30.0) +
+                        kw('BUDWORM', 2017, 2020) + kw('PLANT', 2018, 'LP', 300) + kw('STOCKADJ', 1, 0.0),
+                        kw('THINBTA', 2016, 60.0), False),
+    'ie_prepfloor': ('ie', kw('TALLYONE', 2016, 2019) + kw('MECHPREP', 2017, 50.0) + kw('BURNPREP', 2017, 30.0) +
+                     kw('BUDWORM', 2012, 2022), kw('THINBTA', 2016, 60.0), False),
+    'ie_bwingrow_prep': ('ie', kw('TALLYONE', 2016, 2016) + kw('MECHPREP', 2016, 50.0) + kw('BURNPREP', 2016, 30.0) +
+                         kw('BUDWORM', 2024, 2024) + kw('BUDWORM', 2034, 2034), kw('THINBTA', 2016, 60.0), False),
     # CI (STOCKADJ 0 by default, ci/esinit.f): planted lodgepole's ESSUBH BWAF/BWB4 term (ci/essubh.f case 7)
     'ci_bwplant': ('ci', kw('PLANT', 2, 'LP', 300) + kw('PLANT', 4, 'LP', 300) + kw('BUDWORM', 1990, 2010) +
                    kw('BUDWORM', 2016, 2030), '', False),
