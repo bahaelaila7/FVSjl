@@ -238,7 +238,7 @@ include("variants/klamath/mortality.jl")             # NC mortality (nc/morts.f 
 include("variants/klamath/crown.jl")                 # NC crown ratio (nc/crown.f — Weibull) — chunk 5
 include("variants/klamath/volume.jl")                # NC volume (nc VEQNNC): WO2W R5TAP taper + DVEW r5harv — chunk 8
 include("variants/oregoncoast/oregoncoast.jl")       # OC (Oregon Coast) singleton + registration (MAXSP 50, ORGANON SWO) — chunk 0 foundation
-include("variants/oregoncoast/species.jl")           # OC species block-data init (oc/blkdat.f + grinit.f) — chunk 1; growth = UNPORTED ORGANON
+include("variants/oregoncoast/species.jl")           # OC species block-data init (oc/blkdat.f + grinit.f) — chunk 1; growth = ORGANON SWO (organon_*.jl)
 include("variants/oregoncoast/organon_interface.jl") # OC FVS↔ORGANON boundary marshalling (orgspc/IORG/big-6/buffer) — chunk C1
 include("variants/oregoncoast/organon_setup.jl")     # OC ORGANON PREPARE setup calibration (ACALIB/TMPCAL + HT/CR dubbing, SWO) — chunk C2
 include("variants/oregoncoast/organon_diamgro.jl")   # OC ORGANON SWO diameter growth (DG_SWO/DIAMGRO_RUN + SSTATS/GET_BAL/SUBMAX/DGCALIB) — chunk C3
@@ -280,7 +280,7 @@ include("variants/westcascades/site_index.jl")       # WC site index + Reineke S
 include("variants/westcascades/crown.jl")            # WC crown ratio (wc/crown.f + wc/dubscr.f): Weibull CR + RW logistic + DUBSCR — chunk 5
 include("variants/westcascades/regent.jl")           # WC small-tree growth (wc/regent.f + vwc/smhgdg.f + wc/htdbh.f + dgbnd.f): SMHGDG + small_tree_growth! — chunk 6
 include("variants/westcascades/volume.jl")           # WC volume (R6 NVEL): westside Flewelling SHP_W3/W4/W5 + INGY + Behre + wc_formcl — chunk 8
-include("variants/westcascades/mortality.jl")        # WC mortality — chunk 7 PLACEHOLDER no-op (vwc/morts.f ORGANON RIP not yet ported; unblocks cyc0 .sum)
+include("variants/westcascades/mortality.jl")        # WC mortality (vwc/morts.f): ORGANON logistic annual RIP + Gould-Harrington small-tree RIP + SDI/BA self-thin — chunk 7
 
 # --- pacificnorthwest (PN) — R6 westside Prognosis near-clone of WC (coefficient swap on the shared engine) ---
 include("variants/pacificnorthwest/pacificnorthwest.jl")  # PN singleton + registration (MAXSP 39, Reineke, slot-6 SS) — chunk 0
@@ -323,7 +323,7 @@ include("variants/southcentraloregon/htdbh.jl")             # SO height↔DBH (s
 include("variants/southcentraloregon/height_growth.jl")     # SO large-tree HTG (so/htgf.f + so/findag.f): potential-ht + Hoerl/CR + Ritchie-Hann + Johnson-SBB — chunk 4b
 include("variants/southcentraloregon/crown.jl")             # SO crown ratio (so/crown.f + so/dubscr.f): rank-Weibull + logistic/linear DUBSCR — chunk 5
 include("variants/southcentraloregon/mortality.jl")         # SO mortality VARMRT (so/scomrt.f): PEFF·VARADJ·0.01 — chunk 7
-include("variants/southcentraloregon/small_tree_growth.jl") # SO small-tree HEIGHT (so/smhtgf.f) so_smhtgf — chunk 6 step 1 (driver TODO)
+include("variants/southcentraloregon/small_tree_growth.jl") # SO small-tree growth (so/regent.f + so/smhtgf.f): so_smhtgf + small_tree_growth! — chunk 6
 include("variants/southcentraloregon/volume.jl")           # SO volume (so/formcl.f + VOLEQDEF): Behre 616BEHW + INGY FW2 — chunk 8
 include("variants/westsierra/westsierra.jl")                # WS (Western Sierra Nevada) singleton + registration (MAXSP 43, DGSD 2.0, Zeide, seed 55329) — chunk 0
 include("variants/westsierra/species.jl")                   # WS species table binding + ws_bratio (ws/bratio.f IMAP dispatch) — chunk 1
