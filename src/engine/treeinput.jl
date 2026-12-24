@@ -109,7 +109,17 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # own ITH. The first record of a later stand sees the previous stand's last ITH — applied by carry_intree_commons!.
     prev_ith = Int32(0); first = true
     fvb = s.control.fvb; fvb.first_slot = 0
+    # intree.f:128-138 / :344-345: before each read (label 10, reached at entry and after every STORED live or dead record —
+    # the GO TO 30 skips of nonstockable/screened records bypass it) the live slots IREC1 and the dead slots MAXTP1−IREC2 must
+    # leave room for one more (IREC1+1 < IREC2), and a new plot must not be the (MAXPLT+1)th; else ERRGRO(.FALSE.,13) with
+    # IRECRD records read and PLOT COUNT LSTKNT=IPTKNT. Fatal ⇒ the run stops (MEASURED FVSsn_up: 3000 live records ⇒
+    # "NUMBER READ =  3000; PLOT COUNT =  1" though the file ends there; 2999 run; 501 one-tree plots ⇒ "501; …=501").
+    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = 0
+    fold1 = s.control.iptinv_set && p.points_inv == 1          # intree.f:328-338 IPTINV=1: every plot id folds onto plot 1
+    room() = t.n + length(dead) + ndead0 < maxtre
+    room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
     for rec in records
+        irecrd += 1
         if db
             dec = rec.decay
             rec.history > 5 ? ((dec < 1 || dec > 5) && (dec = Int32(3))) : (dec = Int32(0))
@@ -123,6 +133,10 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         # so the numbering matches FVS even when some records aren't kept.
         pj = findfirst(==(rec.plot), plot_ids)
         if pj === nothing
+            if !fold1 && length(plot_ids) >= MAXPLT                   # intree.f:344-345 IPTKNT > MAXPLT ⇒ GO TO 15
+                errgro_fatal!(s, 13; irecrd = irecrd, irec1 = length(plot_ids) + 1)
+                return t.n - n0
+            end
             push!(plot_ids, rec.plot); pj = length(plot_ids)
             push!(pt_nonstk, rec.mort_code == 8)     # esplt1.f:59-62 ESPLT1 on the point's first record: IMC1=8 ⇒ IPPREP=−1
         end
@@ -152,6 +166,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
+            room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = length(plot_ids)); return t.n - n0)
             continue
         end
 
@@ -167,6 +182,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         imc = t.mort_code[i]; t.mort_code[i] = imc > 3 ? Int32(3) : imc <= 0 ? Int32(1) : imc
         t.n = i
         push!(live_seq, seqc)
+        room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
     # append the dead records after the live ones (indices n+1 : n+ndead)

@@ -2969,6 +2969,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         if r.status == KW_PARMS && haskey(_ESTAB_PARMS, k)    # esin.f OPNEWC branches
             k == "NATURAL" && (s.estab.lautal = false; s.estab.lingrw = false; s.estab.stoadj = 0f0)
             kw_parms!(s, r, kr, k; anyfield = true)
+            s.control.fatal && return                       # esin.f: IRTNCD ≠ 0 after OPNEWC ⇒ RETURN
             continue
         end
         if k == "END"
@@ -3848,6 +3849,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         isempty(k) && continue
         if r.status == KW_PARMS && haskey(_FMIN_PARMS, k)  # fmin.f OPNEWC branches
             kw_parms!(s, r, kr, k)                         # (inside IF…THEN the enclosing FMIN capture takes it)
+            s.control.fatal && return                      # fmin.f: IRTNCD ≠ 0 after OPNEWC ⇒ RETURN
             continue
         end
         if k == "END"
@@ -4277,6 +4279,7 @@ function kw_organon!(s::StandState, kr::KeywordReader)
         elseif k == "INPFILE"                         # orin.f:400-318 — next record (A80) names a prepared ORGANON .INP file,
             fname = strip(first(read_raw_line!(kr), 80))  # opened from the run directory; one that does not open is only echoed
             org_intree!(s, fname)                     # (orin.f:420) — ORG_INTREE (organon_intree.jl)
+            s.control.fatal && return                 # org_intree.f:187 FVS13 ⇒ orin.f IRTNCD test ⇒ RETURN
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
             c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
         end
@@ -4323,7 +4326,7 @@ STATUS code ARRAY(3) outside 0-3 ⇒ KEYDMP + FVS04 and no binding. The name is 
 """
 function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     if eof(kr.io)
-        errgro!(s, 2; irecnt = kr.record_count); return
+        errgro_fatal!(s, 2; irecnt = kr.record_count); return       # keyopn.f:93-96 (fatal)
     end
     name = read_raw_line!(kr)
     a1 = rec.present[1] ? rec.values[1] : 0f0
@@ -4379,7 +4382,7 @@ end
 # (initre.f:78); '*' or '!' in column 1 before any expression text is a comment; the scan stops at the first '&' and
 # keeps the LAST '=' before it; `END` in columns 1-5 ends the block. The name (CLEFT) is the non-blank characters left of
 # '=' (inner blanks squeezed, ≤ 20 kept, upper-cased) — a special character among the first 8 is FVS39 (fatal: PROJECTION
-# TERMINATED; jl reports it and drops the assignment — the stop itself is not modelled), a longer name is cut to 8. The
+# TERMINATED — errgro_fatal!, the stand and the run stop), a longer name is cut to 8. The
 # expression is every record's text from after '=' (or the whole record when continuing) to its last non-blank, '&'
 # joining records with one blank; CLEFT/LCLFT/LENCEX persist across records until an assignment completes (label 1), so
 # `X =` followed by `5` defines X = 5, and a record with neither '=' nor '&' before any name is skipped. > MXEXPR = 2000
@@ -4388,7 +4391,7 @@ const _ALGEXP_CHRSPCL = "^!\"#%&'()*+,-./:;<=>?@[\\]^`{|}~"
 function _algexp!(s::StandState, kr::KeywordReader)
     cleft = Char[]; lclft = 0; cex = Char[]
     while true
-        eof(kr.io) && (errgro!(s, 2); return (:eof, "", ""))   # algexp.f:176 (fatal in FVS)
+        eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return (:eof, "", ""))   # algexp.f:175-178 (fatal)
         r = collect(read_raw_line!(kr))
         rec = length(r) >= 250 ? r[1:250] : vcat(r, fill(' ', 250 - length(r)))
         (isempty(cex) && (rec[1] == '*' || rec[1] == '!')) && continue
@@ -4406,8 +4409,10 @@ function _algexp!(s::StandState, kr::KeywordReader)
                 lclft <= 20 && push!(cleft, uppercase(rec[i]))
             end
             if any(c -> c in _ALGEXP_CHRSPCL, cleft[1:min(8, end)])
-                errgro!(s, 39)
-                cleft = Char[]; lclft = 0; cex = Char[]; continue          # GOTO 1
+                # algexp.f:310-312 ERRGRO(.FALSE.,39) then GOTO 1: FILClose has closed the keyword unit, so the next READ hits
+                # END= ⇒ the block, INITRE and the run stop here (MEASURED FVSsn_up `B39 = 2 >= 1`: FVS_Error = [FVS39]).
+                errgro_fatal!(s, 39)
+                return (:fatal, "", "")
             end
             if lclft > 8
                 lclft = 8; resize!(cleft, 8)
@@ -4481,14 +4486,23 @@ and what it schedules is attached to the event (`_ev_capture!`) with its date fi
 """
 function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     _ev_close!(s)
+    # evif.f:51-53: EVEND above advanced IEVT; past MAXEVT ⇒ ERRGRO(.FALSE.,10), the run stops (MEASURED FVSsn_up: the
+    # 151st IF of a stand ⇒ FVS10, FVS_Cases + FVS_Error only; events with an FVS12 compile error count too).
+    s.control.ev_x.ievt > MAXEVT && (errgro_fatal!(s, 10); return)
     iwait = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
     cond = ""
-    while !eof(kr.io)
+    need = true                               # evcomp.f:41 READ … END=50 still due (first record, or after a trailing '&')
+    while true
+        if eof(kr.io)
+            need && errgro_fatal!(s, 2; irecnt = kr.record_count)   # evcomp.f:109-112 (fatal)
+            break
+        end
         line = strip(read_raw_line!(kr))
+        need = false
         (isempty(line) || startswith(uppercase(line), "THEN")) && (isempty(line) ? continue : break)
         # evcomp.f (FVS 5d725206): only a TRAILING '&' (the last non-blank character, not the second '&' of an
         # '&&' AND operator) is a continuation mark — it is blanked and the next record appended.
-        (endswith(line, "&") && !endswith(line, "&&")) && (line = rstrip(chop(line)))
+        (endswith(line, "&") && !endswith(line, "&&")) && (line = rstrip(chop(line)); need = true)
         cond *= " " * line
         uppercase(line) == "THEN" && break
     end
@@ -4522,6 +4536,7 @@ function _ev_close!(s::StandState)
     ev = s.control.ev_open
     ev === nothing && return
     s.control.ev_open = nothing; s.control.lopevn = false
+    s.control.ev_x.ievt += 1                            # evtact.f:266 IEVT=IEVT+1 (compile errors included)
     append!(s.control.ag_groups, ev.leg_labels)
     cond, irc, _ = ev_compile(ev.cond; lif = true)
     if irc > 0                                          # ALGCMP compile error (incl. the LIF check) ⇒ FVS12, event ignored (evcomp.f)
@@ -4626,7 +4641,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
     (rec.parms_field != 2 && !anyfield) && (errgro!(s, 25); return)
     txt = uppercase(join(rec.fields[rec.parms_field:min(7, length(rec.fields))]))
     while (a = findfirst('&', txt)) !== nothing           # opnewc.f:35-57: '&' ⇒ the next record replaces it onward
-        eof(kr.io) && (errgro!(s, 2); return)
+        eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # opnewc.f:160-163 (fatal)
         txt = txt[1:prevind(txt, a)] * uppercase(rstrip(read_raw_line!(kr)))
     end
     ast = try
@@ -4917,6 +4932,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     finish(reason) = (_ev_close!(s);
                       nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
                       load_trees!(s, base_path * ".tre");
+                      s.control.fatal && return :fatal;      # INTREE's FVS13 (initre.f:2108 IRTNCD test ⇒ RETURN)
                       # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
                       # (initre.f:263-267 LSTKNT=1, NSTKNT=0 ⇒ IPTKNT 0 ⇒ IPTINV 1 unless the file's NPTS / DESIGN gave it)
                       (s.control.lorgprep && !fl.trees_loaded) && (s.control.lstknt = Int32(0); s.control.nstknt = Int32(0));
@@ -4966,6 +4982,9 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
+        # fvsGetRtnCode ≠ 0 after the option (initre.f's IRTNCD tests, e.g. :1304 after EVUSRV, :2786 after KEYOPN): INITRE
+        # RETURNs at once — no INITRE tail (tree read, FORKOD, SITSET), fvs.f:100-101 RETURNs, main.f90 stops the run.
+        s.control.fatal && return :fatal
         r === :process && return finish(:process)   # finish: initre.f:257 EVEND(…,IPRMPT=-1) closes an IF left open
     end
 end

@@ -28,6 +28,9 @@ function finalize_design!(s::StandState)
     c.nonstk_set || (p.nonstockable = c.nstknt)
     p.points_inv <= 0 && (p.points_inv = Int32(1))
     p.points_inv > MAXPLT && (p.points_inv = iptknt)
+    # initre.f:330-331: more than one plot specified but MORE plots in the tree data ⇒ ERRGRO(.FALSE.,38) — the run stops
+    # (MEASURED FVSsn_up: DESIGN IPTINV 2, 11 plots read ⇒ FVS_Error = [FVS38]; the FVS09 that follows is lost).
+    (p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
     # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
     if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&

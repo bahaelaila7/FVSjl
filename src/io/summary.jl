@@ -478,6 +478,8 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
             fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
             pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
+            # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
+            s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)
             pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
         end
         # FVS_CanProfile (fmpocr.f mode 2, fmmain.f:188): the PRE-growth (cycle-start inventory) canopy crown-fuel
@@ -489,7 +491,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             seam || compute_density!(s)
             push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
         end
-        ev_ffe && !last && !fire_this_cycle && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
+        ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
         end
         last && _ffe_reports!()
         # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
@@ -648,6 +650,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             pf_fire = potfire_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
             cp_fire = canprof_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
             chook = (fire_cycle || pf_fire || cp_fire) ? (st -> begin
+                        st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
                         compute_density!(st)
                         fire_cycle && _carb_push(st)
                         cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
@@ -684,6 +687,12 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             gr = grow_cycle!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                              fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                              wwpb_barrier = wwpb_barrier)   # advances cycle (PPE mode-2 LIVE seam)
+            if s.control.fatal
+                # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
+                # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
+                s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
+                break
+            end
             # FMCHRVOUT (fmmain.f:206, right after FMCRBOUT): the harvested-products report of THIS cycle's FMMAIN — after CUTS and FMSALV, which
             # both run inside grow_cycle! (a salvage books its FATE there), so the row is taken once grow_cycle! has returned.
             hrvcarbon_collect === nothing || s.fire === nothing || !s.fire.active ||

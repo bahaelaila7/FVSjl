@@ -41,6 +41,9 @@ the dead moisture of extinction.
     # (fminit.f "ADD IN THE 40 NEW FUEL MODELS" runs for every variant): MEASURED FVSls_tiered DEBUG FMCFMD2 DINDEX FM=181..189
     ffm = s.coef.ffe_fuel_models
     haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
+    # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
+    # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
+    Int(model) > size(ffm, 1) && return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 
@@ -65,7 +68,19 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32})
         load[1, 4] = (1f0 - wt) * herb
         load[2, 2] = wt * herb
     end
+    # fmgfmv.f:96-133: no dead (ND) and no live (NL) class carrying a load (after the curing above), ΣSAV ≤ 0, or DEPTH ≤ 0 —
+    # a model FUELMODL selected that no table or DEFULMOD defines — ⇒ ERRGRO(.FALSE.,4), "FFE: FATAL PROBLEM": the run stops
+    # (MEASURED FVSsn_up FUELMODL 15: FVS04 in FVS_Error, no .sum/FVS_Summary for the stand, the FFE tables up to that
+    # FMMAIN year, no later stand).
+    nd = count(>(0f0), @view load[1, :]); nl = count(>(0f0), @view load[2, :])
+    ((nd <= 0 && nl <= 0) || sum(sav) <= 0f0 || depth <= 0f0) && errgro_fatal!(s, 4)
     return (load, sav, depth, mext)
+end
+
+function _undefined_fuel_model()
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
+    sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
+    return (load, sav, 0f0, 0f0)
 end
 
 function standard_fuel_model(coef::SpeciesCoefficients, model::Integer)

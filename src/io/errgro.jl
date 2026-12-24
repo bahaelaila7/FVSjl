@@ -52,6 +52,10 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     3 => "FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  " *
          "DEFAULT CODE IS USED.",
     11 => "FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.",
+    10 => "FVS10 ERROR:  OPTION/ACTIVITY STORAGE AREA IS FULL;  REQUEST(S) IGNORED.",                 # errgro.f:2011
+    38 => "FVS38 ERROR:  MORE PLOTS FOUND IN TREE DATA THAN SPECIFIED IN STAND DATA; PROJECTION TERMINATED.",   # :4811
+    39 => "FVS39 ERROR:  USER DEFINED COMPUTE VARIABLE NAME CONTAINS INVALID SPECIAL CHARACTERS. PROJECTION " *
+          "TERMINATED.",                                                                             # errgro.f:4911
     12 => "FVS12 ERROR:  ERROR COMPILING EXPRESSION RENDERS IT USELESS.  IT WILL BE IGNORED.",   # errgro.f:2211
     27 => "FVS27 WARNING:  CALCULATED CALIBRATION VALUE OUTSIDE REASONABLE RANGE. CALIBRATION OF THIS SPECIES " *
           "BEING TURNED OFF.",                                                                 # errgro.f:3711
@@ -108,6 +112,9 @@ FVS01 carries the keyword record count IRECNT (I4); FVS08 the projectable/total 
 stand id (A26); FVS09 the counted plots IPTKNT and nonstockable plots NSTKNT (both I4, passed as irec1/irecrd).
 """
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
+    # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
+    # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
+    s.control.fatal && return s
     msg = if ierrn == 1
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
     elseif ierrn == 2
@@ -117,6 +124,9 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
     elseif ierrn == 9
         "FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED." *   # errgro.f:1911
             "PLOT COUNT=" * _fI(irec1, 4) * "; NONSTOCKABLE COUNT=" * _fI(irecrd, 4)
+    elseif ierrn == 13
+        "FVS13 ERROR:  THE MAXIMUM NUMBER OF USEABLE TREE RECORDS HAVE BEEN PROCESSED.  NUMBER READ =" *   # errgro.f:2311
+            _fI(irecrd, 6) * "; PLOT COUNT =" * _fI(irec1, 3)
     elseif ierrn == 8
         "FVS08 WARNING:  TOO FEW PROJECTABLE TREE RECORDS.  PROJECTABLE RECORDS:" * _fI(irec1, 2) *   # errgro.f:1811
             "; TREE RECORDS:" * _fI(irecrd, 4) * "; STAND ID: " * rpad(first(s.plot.stand_id, 26), 26)
@@ -132,6 +142,23 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
     # so a second DSNOUT is accepted but one after an ERRGRO is not (MEASURED FVSon_up: ECON's FVS11/FVS01 before
     # DATABASE ⇒ FVS16 at DSNOUT, tables in FVSOut.db).
     dbs_force_case!(s)
+    return s
+end
+
+"""
+    errgro_fatal!(s, ierrn; irecnt, irec1, irecrd)
+
+ERRGRO(.FALSE.,IERRN): the message and its FVS_Error row exactly as `errgro!`, then errgro.f:9000
+`CALL fvsSetRtnCode(ICCODE)` — cmdline.f:369-382 stores the return code and, being non-zero, FILClose (filopn.f:253)
+closes the output database, the .out/.sum and the keyword file. Every caller then tests fvsGetRtnCode and RETURNs
+(INITRE / EVIF / ALGEXP / INTREE / FMMAIN → GRADD → TREGRO → FVS), main.f90 EXITs its stand loop and STOPs with the
+ICCODE: the current stand ends where it is, nothing more is written for it, and no later stand runs. `s.control.fatal`
+is that return code; the jl unwinding points test it where FVS's callers test fvsGetRtnCode.
+"""
+function errgro_fatal!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
+    s.control.fatal && return s
+    errgro!(s, ierrn; irecnt = irecnt, irec1 = irec1, irecrd = irecrd)
+    s.control.fatal = true
     return s
 end
 

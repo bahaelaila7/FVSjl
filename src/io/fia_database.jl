@@ -755,6 +755,7 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
     # the same class as the BC bug 42eb555.)
     metric_db = s.variant isa BritishColumbia || s.variant isa Ontario
     res = ingest_tree_records!(s, recs; metric = metric_db, db = true)
+    s.control.fatal && return res                  # INTREE's FVS13 (errgro_fatal!): INITRE returns at once
     # TREE_COUNT is read raw (dbstreesin.f:100): the METRIC readers (BC/ON) convert the design factors instead (see
     # BASAL_AREA_FACTOR), so notre.f's expansion yields trees/acre.
     p = s.plot
@@ -767,7 +768,9 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
         nstknt = count(r -> r.mort_code == 8, recs)
         iptinv = Int(p.points_inv) <= 0 ? iptknt : Int(p.points_inv)
         iptinv > MAXPLT && (iptinv = iptknt)
-        (iptinv != iptknt || Int(p.nonstockable) != nstknt) && errgro!(s, 9; irec1 = iptknt, irecrd = nstknt)
+        # initre.f:330-333: FVS38 (fatal, raised by finalize_design! at PROCESS) precedes FVS09, whose row is then lost
+        fvs38 = iptinv > 1 && iptinv < iptknt
+        !fvs38 && (iptinv != iptknt || Int(p.nonstockable) != nstknt) && errgro!(s, 9; irec1 = iptknt, irecrd = nstknt)
     end
     npt_trees = s.trees.n > 0 ? maximum(Int(pp) for pp in @view s.trees.plot_id[1:s.trees.n]) : 0
     # ★ Size point_slope/point_aspect to the FULL inventory-point count (IPTINV-NONSTK = nptids) — but ONLY when

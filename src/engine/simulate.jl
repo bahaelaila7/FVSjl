@@ -1146,6 +1146,9 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
     return nothing
 end
 
+# grow_cycle!'s result once a fatal ERRGRO (errgro_fatal!) stopped the cycle: the caller (write_sum_file) stops the stand there.
+const _FATAL_GROW = (; accretion = 0f0, mortality = 0f0)
+
 function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
                      pofl_hook::Union{Nothing,Function} = nothing,
@@ -1441,6 +1444,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # 374286168489998 SALVAGE cycle 0: the seam annual loop ran before the spread ⇒ 2025 Standing_Dead 3.243 vs live 3.783).
     fmm_late = mis_post && fmmain_hook !== nothing
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
+    s.control.fatal && return _FATAL_GROW            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
     # RDSTP, then RDEND, then RDGROW) in GRADD (gradd.f:131) AFTER GRINCR's TRIPLE (grincr.f:543). MORTS only
     # sets the WK2 kill array (PROB is untouched); TRIPLE (triple.f:67/129) splits PROB *and* WK2 proportionally;
@@ -1519,6 +1523,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (mortf, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp, fkv_out = rd_fk)
+    s.control.fatal && return _FATAL_GROW            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
         # RDEND folds the RD kill into WK2 (= MAX(MORTS, FIRKIL) [+ BRTREG], fmkill.f:86) and re-applies it; RDGROW below.
@@ -1672,6 +1677,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             dm_misinf!(s)                      # mistoe.f:517 MISINF
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
+            s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
             fuel_late && ffe_fuel_update!(s, fuel_period)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
             @inbounds for i in 1:nlive
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
@@ -1707,6 +1713,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             end
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
+            s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
             fuel_late && ffe_fuel_update!(s, fuel_period)                # fmmain.f:228 annual loop (same FMMAIN)
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
@@ -2237,14 +2244,20 @@ function run_keyfile(keypath::AbstractString;
             end
         end : nothing
         invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
-        write_sum_file(out, s; period = Int(period), stand_id = String(sid),
+        sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
+        write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
                        mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time,
                        collect_rows = rows, cycle_hook = hook, compute_collect = cp_rows,
                        cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
                        hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
                        dm_collect = dm_rows, dm_top4 = dm_top4,
                        canprof_collect = cprof_rows, strclass_collect = strcl_rows)
-        if s.svs isa SVSState                     # MAIN's "End of projection" picture (fvs.f:463)
+        # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
+        # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
+        # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
+        fatal = s.control.fatal
+        fatal || write(out, take!(sio))
+        if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
             svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
@@ -2252,11 +2265,18 @@ function run_keyfile(keypath::AbstractString;
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.
-        carb_rows === nothing ||
+        fy = Int(s.control.fatal_year)            # FMMAIN year of a projection fatal: its FMDOUT/FMCRBOUT rows never came
+        carb_snag = carb_rows
+        if fatal && carb_rows !== nothing
+            fsn = s.control.fatal_snags
+            carb_snag = filter(r -> r[1] < fy || (r[1] == fy && fsn), carb_rows)
+            carb_rows = filter(r -> r[1] < fy, carb_rows)
+        end
+        fatal || carb_rows === nothing ||
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
-        (s.cover !== nothing && s.cover.active) &&
+        (!fatal && s.cover !== nothing && s.cover.active) &&
             cover_report(s.cover, rep, String(sid), mid, strip(s.control.title))
-        csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
+        fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
         if has_db
             case += 1
             caseid = string(sid, "-", case)
@@ -2276,7 +2296,7 @@ function run_keyfile(keypath::AbstractString;
             write_dbs_fiavbc!(s.control.dbs_out_file, caseid, String(sid), s)   # FVS_FIAVBC_* (FIAVBC keyword)
             # BC/ON link metric/dbsqlite: DBSSUMRY/DBSTRLS write the *_Metric tables (East naming for ON) instead.
             met = _metric_variant(s.variant); east = s.variant isa Ontario
-            if sum_on
+            if sum_on && !fatal
                 met ? write_dbs_summary_metric!(s.control.dbs_out_file, caseid, String(sid), rows; east = east) :
                       write_dbs_summary!(s.control.dbs_out_file, caseid, String(sid), rows;
                                          mgmt_id = mid, variant = variant_code(s.variant))
@@ -2339,10 +2359,11 @@ function run_keyfile(keypath::AbstractString;
                 ctl1 = s.control
                 ctl1.dbs_carbrept &&                                     # dbsfmcrpt.f ICMRPT (CARBREDB)
                     write_dbs_carbon!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
+                snr = fatal ? carb_snag : carb_rows                      # FMSOUT/FMSSUM precede a fatal in FMPOFL
                 (ctl1.dbs_snagsum && ctl1.ffe_snagsum) &&                # fmssum.f ISNGSM≠−1 + dbsfmssnag.f ISSUM
-                    write_dbs_snagsum!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
+                    write_dbs_snagsum!(ctl1.dbs_out_file, caseid, String(sid), snr; metric = met)
                 (ctl1.dbs_snagdet && ctl1.ffe_snagout) &&                # fmsout.f window + dbsfmdsnag.f ISDET
-                    write_dbs_snagdet!(ctl1.dbs_out_file, caseid, String(sid), [(r[1], r[7]) for r in carb_rows], s.coef; metric = met)
+                    write_dbs_snagdet!(ctl1.dbs_out_file, caseid, String(sid), [(r[1], r[7]) for r in snr], s.coef; metric = met)
                 ctl1.dbs_dwdvol &&                                       # dbsfmdwvol.f IDWDVOL (LPRINT2 always, 5315d09e)
                     write_dbs_dwd_vol!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
                 ctl1.dbs_dwdcov &&                                       # dbsfmdwcov.f IDWDCOV (LPRINT3 always, 5315d09e)
@@ -2375,7 +2396,7 @@ function run_keyfile(keypath::AbstractString;
             # writes a row every FFE year once CARBREDB set ICHRPT — zero rows included (jl required a removal).
             hc_rows === nothing || isempty(hc_rows) ||
                 write_dbs_hrvcarbon!(s.control.dbs_out_file, caseid, String(sid), hc_rows)
-            if cp_on
+            if cp_on && !fatal                    # FVS_Compute: DBSCMPU at the end of the projection
                 var_names = s.control.compute_names
                 write_dbs_compute!(s.control.dbs_out_file, caseid, String(sid), var_names, cp_rows)
             end
@@ -2394,6 +2415,7 @@ function run_keyfile(keypath::AbstractString;
                 write_dbs_econharvest_rows!(s.control.dbs_out_file, caseid, s.econ.calc.hv_rows, s.coef)
             end
         end
+        fatal && break                            # main.f90: `IF (rtnCode .NE. 0) EXIT` — no later stand
     end
     if outfmt === :csv
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
