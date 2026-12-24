@@ -191,7 +191,9 @@ AKEstabState() = AKEstabState(0, 0f0, -99, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0,
                               zeros(Int, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT),
                               ones(Int, AK_ES_MAXPLT + 1), 0f0, 0f0, 0f0, Float32[], 1f0, 0, Int32[])
 
-@inline _ak_es_state(s::StandState) = (s.estab.ak_state === nothing && (s.estab.ak_state = AKEstabState());
+# LOAD starts as the input's esplt2.f:274 flag (tree records carrying plot data ⇒ 1, s.estab.load); ak/estab.f clears it.
+@inline _ak_es_state(s::StandState) = (s.estab.ak_state === nothing &&
+                                       (s.estab.ak_state = AKEstabState(); s.estab.ak_state.load = s.estab.load ? 1 : 0);
                                        s.estab.ak_state::AKEstabState)
 
 "ESFLTR (fvs.f:201) for AK: the inventory per-point overstory BAAINV/TPAAINV (D≥REGNBK, ×PIX=PI−NONSTK)."
@@ -548,7 +550,12 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     if est.ntally == 1
         if st.load == 1
-            for i in 1:nptids; st.ipprep[i] = st.ipprep[i]; end
+            # ak/estab.f LOAD=1: IPPREP(NN)=IPPREP(IPTIDS(NN)) — the plot data's site prep (esplt1.f:73, estab.point_prep)
+            _ipt = estab_iptids(s); _pp = s.estab.point_prep
+            for i in 1:nptids
+                k = i <= length(_ipt) ? Int(_ipt[i]) : i
+                st.ipprep[i] = (1 <= k <= length(_pp)) ? Int(_pp[k]) : 1
+            end
             if idup >= 2
                 for i in 1:idup, n in 1:nptids
                     j = i * nptids + n; j <= length(st.ipprep) && (st.ipprep[j] = st.ipprep[n])

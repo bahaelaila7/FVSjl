@@ -569,6 +569,24 @@ end
 # or, with neither keyword, strp/esprep.f's flat 0.75/0.20/0.05 — and later tallies reuse it. Each point's replicates
 # are processed grouped by prep type (DO 202 ITYPEP), so replicate slot k of a point takes the k-th smallest prep of its
 # block (ie_esetpr_sample). Only TT's PP essubh reads it (UPRE(IPREP), tt/essubh.f:57,123).
+"""
+    es_load_ipprep(s, iptids, idup) -> Vector{Int32}
+
+ESTAB's LOAD=1 site preps (estb/estab.f:338-352, strp/estab.f:207-221): IPPREP(NN)=IPPREP(IPTIDS(NN)) — the plot data's
+code of each stockable point (`estab.point_prep`) — then IPPREP(I·NPTIDS+N)=IPPREP(N) for I=1..IDUP, so flat slot j holds
+point mod1(j,NPTIDS)'s code. The tally reads point NN's IDUP plots as the contiguous block (NN−1)·IDUP+1..NN·IDUP (DO 39) and
+processes them by ascending prep (DO 202), so each block is returned sorted, as `ie_esetpr_sample` does.
+"""
+function es_load_ipprep(s::StandState, iptids::AbstractVector{<:Integer}, idup::Integer)::Vector{Int32}
+    pp = s.estab.point_prep; np = length(iptids); di = Int(idup)
+    base = Int32[(k = Int(iptids[nn]); 1 <= k <= length(pp) ? pp[k] : Int32(1)) for nn in 1:np]
+    f = Int32[base[mod1(j, np)] for j in 1:(np * di)]
+    if di > 1
+        for b in 0:(np - 1); sort!(view(f, b * di + 1:(b + 1) * di)); end
+    end
+    return f
+end
+
 function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer, yr::Integer, per::Integer)
     ntally == 1 && (s.estab.es_seed = floor(esrann!(s.rng) * 100000f0 + 0.5f0))
     esd = s.estab.es_seed
@@ -588,7 +606,8 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
             # strp/estab.f:207-226 LOAD=1: IPPREP replicated from the plot data — esplt1.f:73 IPVARS(5) (the tree records'
             # SITEPREP), esplt2.f:229 anything outside 1..4 ⇒ 1 (NONE); FIA SITEPREP is NULL ⇒ every plot 1. No ESPREP
             # sampling. MEASURED FVStt_up 2780339010690 PLANT PP: IPREP 1 on all 50 plots (jl sampled ESPREP 0.75/0.20/0.05 ⇒ 13 plots IPREP 2|3).
-            s.estab.es_ipprep = ones(Int32, nptids * idup)
+            _ipt = estab_iptids(s)
+            s.estab.es_ipprep = es_load_ipprep(s, length(_ipt) == nptids ? _ipt : collect(1:nptids), idup)
             return s
         end
         sumup = if ep.ialn2 == 1 || ep.ialn3 == 1

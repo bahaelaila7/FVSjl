@@ -2555,8 +2555,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             # IPREP 1 — for every estb variant, not CI only (inert on the measured IE/KT/EM NOAUTOES cases).
             est.es_ipprep = ones(Int32, Int(dupnpt))
         elseif _ntally == 1
-            if _ps === nothing
-                est.es_ipprep = ones(Int32, Int(dupnpt))
+            if _ps === nothing                                    # LOAD=1: the plot data's site preps (estab.f:338-352)
+                est.es_ipprep = es_load_ipprep(s, iptids, idup)
             else
                 _rng = IEEstabRNG(isodd(seed0) ? seed0 : seed0 + 1)
                 _wk6 = Float32[ie_esrann!(_rng) for _ in 1:Int(dupnpt)]

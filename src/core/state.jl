@@ -1508,6 +1508,10 @@ mutable struct Establishment
     # (estab.f:1509-1600 estb, strp :712-790, ls, metric/strp, ak :2373-2428), which follows the closing ESGENT that
     # accumulates SUMPX/SUMPI. Set only when the DBS REGREPTS tables are requested; nothing otherwise.
     rpt::Any
+    # Each inventory point's site-prep code from the tree data (esplt1.f:73 IPPREP(NPTIDS)=IPVARS(5), the first record of the
+    # point — DB column SITEPREP; esplt2.f:229 anything outside 1..4 ⇒ 1), by internal point id. ESTAB's LOAD=1 tally
+    # replicates it (estab.f:338-352, strp :207-221, ak). Empty ⇒ every point 1 (NULL SITEPREP, TREEDATA input).
+    point_prep::Vector{Int32}
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1519,7 +1523,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing)
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, Int32[])
 
 mutable struct DbsState
     enabled::Bool
