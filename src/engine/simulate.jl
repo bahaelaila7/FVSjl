@@ -2356,14 +2356,19 @@ function run_keyfile(keypath::AbstractString;
             cover_report(s.cover, rep, String(sid), mid, strip(s.control.title))
         if s.root_disease isa RootDiseaseState
             rd = s.root_disease
-            # fvs.f:474 GENPRT: RDBOUT's beetle table (general report) into the .out
-            fatal || for l in rd.bbout_lines; println(rep, l); end
-            # RDIOUT's records went straight to unit ISDOUT as they were written; the unit stays connected across stands
-            if !isempty(rd.isd_lines)
-                open(rd.isd_path, rd.isd_path in rd_units_written ? "a" : "w") do io
-                    for l in rd.isd_lines; println(io, l); end
+            # fvs.f:474 GENPRT: the RD general reports in GETID order — RDDOUT's detail table, RDPR's summary, RDBOUT's
+            # beetle table
+            fatal || for g in rd.genrpt
+                for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(rep, l); end
+            end
+            # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
+            # were written; a unit stays connected across stands
+            for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
+                isempty(lines) && continue
+                open(path, path in rd_units_written ? "a" : "w") do io
+                    for l in lines; println(io, l); end
                 end
-                push!(rd_units_written, rd.isd_path)
+                push!(rd_units_written, path)
             end
         end
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))

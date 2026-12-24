@@ -73,9 +73,10 @@ mutable struct KeywordReader
     # (rdin.f:1096-1100, set only by INFSIMS).
     rd_ibbout::Bool
     rd_isdout::Int32
+    rd_imcout::Int32          # IMCOUT (rdin.f:2576 SMCOUT; never reset): RDSOUT's Monte-Carlo spread table unit
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
-    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, false, Int32(0))
+    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, false, Int32(0), Int32(0))
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without

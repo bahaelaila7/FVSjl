@@ -192,6 +192,21 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     isdout::Int32             # ISDOUT (rdin.f:1096 INFSIMS; NOT reset by rdinit.f): RDIOUT's output unit, 0 = off
     isd_path::String          # the file ISDOUT is connected to (OPEN-bound name, else fort.<ISDOUT>)
     isd_lines::Vector{String} # RDIOUT records this stand (rdiout.f), appended to isd_path by run_keyfile
+    det_lines::Vector{String} # RDDOUT's detail table (IDRDOUT(2), RRDOUT) as GENPRT prints it into the .out
+    pr_lines::Vector{String}  # RDPR's summary table (IDRDOUT(1)) as GENPRT prints it into the .out
+    genrpt::Vector{Symbol}    # the RD general reports in GETID order (:det RDDOUT, :pr RDPR, :bb RDBOUT): GENPRT prints by id
+    irgen2::Int32             # IRGEN(2) (rdinit.f:182,588 24; RRECHO field 1): RDPR's machine-readable output unit
+    irgen7::Bool              # IRGEN(7) = 1 (RRECHO, rdin.f:1911; rdinit.f:588 0): RDPR writes FORMAT 4099 to IRGEN(2)
+    rrecho_path::String       # the file IRGEN(2) is connected to (OPEN-bound name, else fort.<IRGEN(2)>)
+    rrecho_lines::Vector{String}  # RDPR FORMAT 4099 records this stand
+    imcout::Int32             # IMCOUT (SMCOUT rdin.f:2576-2577, default unit 26; COMMON, never reset): RDSOUT's unit, 0 = off
+    smc_path::String          # the file IMCOUT is connected to
+    smc_lines::Vector{String} # RDSOUT records this stand (rdsout.f)
+    smc_firstl::Bool          # rdsout.f FIRSTL (DATA .FALSE.; .TRUE. at the ISTEP-2 head, .FALSE. after the first labelled rows)
+    sdrate::Vector{Float32}   # SDRATE(ITOTRR): RDSPRD's s.d. of the Monte-Carlo spread rates (rdsprd.f:567-572)
+    mc_rate::Matrix{Float32}  # MCRATE(ITOTRR,50): RDSPRD's per-simulation spread rates (rdsprd.f:552-557)
+    mc_tree::Matrix{Int32}    # MCTREE(ITOTRR,50): trees in each simulation (rdsprd.f:332)
+    sprqmd::Matrix{Float32}   # SPRQMD(ITOTRR,50): QMD of each simulation's trees (rdsprd.f:328-331)
     anuinf::Matrix{Float32}   # ANUINF(ITOTRR,50) (rdinit.f:419 0): new infections per RDINSD simulation
     infisd::Matrix{Int32}     # INFISD(ITOTRR,50) (rdinit.f:421 0): inoculum sources (IRINCS) per RDINSD simulation
     irdout::Bool              # IRDOUT (rdinit.f:700 0; RRDOUT rdin.f:1395 = 1): RDPR calls RDDOUT ⇒ FVS_RD_Det (DBSRD2)
@@ -236,6 +251,11 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.reinek = Float32[0, 0, 0, -1.605]; rd.dedage = Int32[5, 10, 15, 15, 15]
     rd.irdplt = zeros(Int32, RD_ITOTRR, 50); rd.idobb = Int32(0); rd.ibbout = false; rd.irdout = false; rd.bb_rows = Any[];
     rd.bbout_lines = String[]; rd.bbout_id = false; rd.isdout = Int32(0); rd.isd_path = ""; rd.isd_lines = String[]
+    rd.det_lines = String[]; rd.pr_lines = String[]; rd.genrpt = Symbol[]
+    rd.irgen2 = Int32(24); rd.irgen7 = false; rd.rrecho_path = ""; rd.rrecho_lines = String[]
+    rd.imcout = Int32(0); rd.smc_path = ""; rd.smc_lines = String[]; rd.smc_firstl = false
+    rd.sdrate = zeros(Float32, RD_ITOTRR); rd.mc_rate = zeros(Float32, RD_ITOTRR, 50)
+    rd.mc_tree = zeros(Int32, RD_ITOTRR, 50); rd.sprqmd = zeros(Float32, RD_ITOTRR, 50)
     rd.anuinf = zeros(Float32, RD_ITOTRR, 50); rd.infisd = zeros(Int32, RD_ITOTRR, 50); rd.fringe = zeros(Float32, RD_ITOTRR); rd.stread_pend = Any[]; rd.rowibp2 = 1.0f0
     rd.lplinf = false; rd.ianplt = zeros(Int32, RD_ITOTRR, 50); rd.plprop = zeros(Float32, RD_ITOTRR, 50)
     rd.iprfl = Int32[]; rd.idplot = Int32[]
@@ -331,18 +351,202 @@ const _RD_TYPE_CHAR = ("P", "S", "A", "W") # CHTYPE (rd/rdpr.f DATA CHTYPE/'P','
 # not only when FVS_RD_Sum is requested. With no diseased area (PAREA≤0) there is no DBSRD1 row; if the area was
 # positive at the previous RDPR (LYAREA>0) the 6000 branch zeroes the spread rate RRRATE. LYAREA ← PAREA afterwards.
 # (LYAREA is an un-SAVEd local upstream — oracle patch fvs-15 adds SAVE LYAREA, which -fno-automatic used to give.)
+#
+# The same call writes RDPR's general-report summary table (rdpr.f:111-139 head at ISTEP 1 + GETID(IDRDOUT(1)); FORMAT
+# 2098 rows for a diseased type, 2199 when the area just vanished, a 130-dash line after the types when one 2098 row was
+# written and MINRR ≠ MAXRR), RDDOUT's detail table first when RRDOUT is on (rdpr.f:107), and with RRECHO a FORMAT 4099
+# record per type to unit IRGEN(2). (rdpr.f:134-137's combined-pest LXNOTE note needs an MPB/DFB keyword block in the same
+# run, whose own .out tables FVSjl does not write: not ported.)
 function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
     d = rd.driver::RDDriver
-    for idi in Int(rd.minrr):Int(rd.maxrr)                   # rdpr.f DO 5000 IRRSP = MINRR,MAXRR: one row per type
+    lm = _rd_lmtric(s)
+    minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
+    firstl = true                                            # rdpr.f:83
+    for idi in minrr:maxrr                                   # rdpr.f DO 5000 IRRSP = MINRR,MAXRR: one row per type
+        rd.irdout && _rd_dout_text!(rd, s, idi, yr)          # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+        if Int(rd.istep) == 1 && idi == minrr                # rdpr.f:111 GETID(IDRDOUT(1)) + the table head
+            push!(rd.genrpt, :pr); _rd_pr_head!(rd, s, lm)
+        end
+        L = (:pr in rd.genrpt) ? rd.pr_lines : String[]      # IDRDOUT(1) = 0 (no GETID yet) ⇒ GENPRT never prints them
         parea = rd.parea[idi]
+        rr = idi <= length(d.rrrate) ? d.rrrate[idi] : 0f0
+        ncent = idi <= length(rd.ncents) ? Int(rd.ncents[idi]) : 0
+        ty = 1 <= idi <= 4 ? _RD_TYPE_CHAR[idi] : "A"
+        a  = lm ? parea * _RD_ACRtoHA : parea
+        ech = nothing                                        # FORMAT 4099's TSTMPS..TPRINF, CORE/EXPAND/TOTINF (0 off the 2098 path)
         if parea <= 0f0
-            rd.lyarea[idi] > 0f0 && idi <= length(d.rrrate) && (d.rrrate[idi] = 0f0)
+            if rd.lyarea[idi] > 0f0                          # rdpr.f:6000 — FORMAT 2199, then RRRATE = 0
+                push!(L, _rd_genprt(_rdI(yr, 4) * _rdI(iage, 6) * "    " * ty * _rdI(ncent, 4) * _rdF(a, 8, 2) *
+                                    _rdF(lm ? rr * _RD_FTtoM : rr, 8, 2)))
+                idi <= length(d.rrrate) && (d.rrrate[idi] = 0f0)
+                rr = 0f0
+            end
         else
-            s.control.dbs_rd_sum && push!(rd.sum_rows, (yr, rd_sum_report(rd, s, yr, iage, idi)))
+            rec = rd_sum_report(rd, s, yr, iage, idi)
+            s.control.dbs_rd_sum && push!(rd.sum_rows, (yr, rec))
+            push!(L, _rd_genprt(_rdI(yr, 4) * _rdI(iage, 6) * "    " * ty * _rdI(ncent, 4) * _rdF(rec.RD_Area, 8, 2) *
+                                _rdF(rec.Spread, 8, 2) * _rdF(rec.Stumps, 8, 1) * _rdF(rec.Stumps_BA, 8, 1) *
+                                _rdF(rec.Mort_TPA, 8, 1) * _rdF(rec.Mort_CuFt, 8, 1) * "   " * _rdF(rec.UnInf_TPA, 8, 1) *
+                                _rdF(rec.Inf_TPA, 8, 1) * _rdF(rec.Ave_Pct_Root_Inf, 8, 1) *
+                                _rdF(rec.Live_Merch_CuFt, 8, 0) * _rdF(rec.Live_BA, 7, 0) * " " *
+                                _rdF(rec.New_Inf_Prp_Ins, 5, 3) * "   " * _rdF(rec.New_Inf_Prp_Exp, 5, 3) * "   " *
+                                _rdF(rec.New_Inf_Prp_Tot, 5, 3)))
+            firstl = false
+            ech = rec
+        end
+        if rd.irgen2 > 0 && rd.irgen7                        # rdpr.f:290-305 FORMAT 4099 to unit IRGEN(2)
+            darea = parea - rd.lyarea[idi]
+            z = 0f0
+            push!(rd.rrecho_lines, _rdI(yr, 4) * _rdI(iage, 6) * "    " * ty * _rdI(ncent, 4) * _rdF(a, 8, 2) *
+                  _rdF(lm ? rr * _RD_FTtoM : rr, 8, 2) *
+                  _rdF(ech === nothing ? z : ech.Stumps, 8, 1) * _rdF(ech === nothing ? z : ech.Stumps_BA, 8, 1) *
+                  _rdF(ech === nothing ? z : ech.Mort_TPA, 8, 1) * _rdF(ech === nothing ? z : ech.Mort_CuFt, 8, 1) * "   " *
+                  _rdF(ech === nothing ? z : ech.UnInf_TPA, 8, 1) * _rdF(ech === nothing ? z : ech.Inf_TPA, 8, 1) *
+                  _rdF(ech === nothing ? z : ech.Ave_Pct_Root_Inf, 8, 1) * _rdF(lm ? darea * _RD_ACRtoHA : darea, 8, 2) * " " *
+                  _rdF(ech === nothing ? z : ech.New_Inf_Prp_Ins, 5, 3) * "   " *
+                  _rdF(ech === nothing ? z : ech.New_Inf_Prp_Exp, 5, 3) * "   " *
+                  _rdF(ech === nothing ? z : ech.New_Inf_Prp_Tot, 5, 3))
         end
         rd.lyarea[idi] = parea
         rd.corinf[idi, 1] = 0.0f0; rd.corinf[idi, 2] = 0.0f0   # rdpr.f:316-319 (every path reaches 7300)
         rd.expinf[idi, 1] = 0.0f0; rd.expinf[idi, 2] = 0.0f0
+    end
+    (!firstl && minrr != maxrr && :pr in rd.genrpt) && push!(rd.pr_lines, _rd_genprt("-"^130))   # rdpr.f:324-325
+    return nothing
+end
+
+_rd_stars130() = _rd_genprt("* "^65)
+_rd_standid_line(s::StandState) = _rd_genprt(" "^33 * "STAND ID= " * first(rpad(s.plot.stand_id, 26), 26) * " "^5 *
+                                             "MANAGEMENT ID= " * first(rpad(s.plot.mgmt_id, 4), 4))
+
+# rdpr.f:113-139 — '(2(/1X,I5))' (an id-less empty record, then two blank lines) and FORMATs 1100-1155 / 1250-1255
+function _rd_pr_head!(rd::RootDiseaseState, s::StandState, lm::Bool)
+    L = rd.pr_lines
+    push!(L, "", "", "", _rd_stars130(), _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), _rd_stars130(),
+          _rd_standid_line(s),
+          _rd_genprt(" "^25 * "SUMMARY STATISTICS FOR ROOT DISEASE AREAS (PER ACRE BASED ON DISEASED AREA ONLY)"),
+          _rd_genprt("-"^130),
+          _rd_genprt(" "^16 * "DISEASE STATISTICS" * " "^9 * "DEAD TREE CHARACTERISTICS" * " "^8 * "LIVE TREE CHARACTERISTICS"),
+          _rd_genprt(" "^42 * "STUMPS" * " "^6 * "LOSSES FROM DISEASE"),
+          _rd_genprt(" "^11 * "-"^26 * " "^3 * "-"^12 * " "^2 * "-"^19 * " " * "-"^35),
+          _rd_genprt(" "^40 * "   " * " "^31 * "UNINF" * " "^4 * "INFECTED" * " "^9 * "OVERALL"),
+          _rd_genprt(" "^55 * "NO OF" * " "^3 * "VOLUME"),
+          _rd_genprt(" "^17 * "NO" * " "^3 * "DISEASE" * " "^2 * "SPREAD" * " "^10 * "BA/" * " "^4 * "TREES" * " "^3 *
+                     "LOSSES" * " "^5 * "NO OF" * " "^3 * "NO OF" * " "^4 * "AVE" * " "^3 * "MERCH" * " "^4 * "BA/" * " "^3 *
+                     "NEWLY INFECTED"))
+    if lm
+        push!(L, _rd_genprt(" "^17 * "OF" * " "^4 * "AREA" * " "^5 * "RATE" * " "^3 * "TOTAL" * " "^3 * "HA  " * " "^4 *
+                            "KILLED" * " "^2 * "CU M " * " "^6 * "TREES" * " "^3 * "TREES" * " "^2 * "%ROOTS" * " "^2 *
+                            "CU M " * " "^2 * " HA " * " "^5 * "PROPORTION"),
+                 _rd_genprt("YEAR" * " "^3 * "AGE" * " TYPE" * " CENTS" * " "^2 * " HA  " * " "^3 * " M/YR" * " "^3 *
+                            " /HA " * " "^2 * "SQ M" * " "^4 * " /HA " * " "^3 * " /HA " * " "^3 * (" "^3 * " /HA ")^2 *
+                            " INFECTED" * "  /HA " * " "^3 * "SQ M" * " INSIDE" * " "^2 * "EXPAND" * " "^2 * "TOTAL"))
+    else
+        push!(L, _rd_genprt(" "^17 * "OF" * " "^4 * "AREA" * " "^5 * "RATE" * " "^3 * "TOTAL" * " "^3 * "ACRE" * " "^4 *
+                            "KILLED" * " "^2 * "CU FT" * " "^6 * "TREES" * " "^3 * "TREES" * " "^2 * "%ROOTS" * " "^2 *
+                            "CU FT" * " "^2 * "ACRE" * " "^5 * "PROPORTION"),
+                 _rd_genprt("YEAR" * " "^3 * "AGE" * " TYPE" * " CENTS" * " "^2 * "ACRES" * " "^3 * "FT/YR" * " "^3 *
+                            "/ACRE" * " "^2 * "SQFT" * " "^4 * "/ACRE" * " "^3 * "/ACRE" * " "^3 * (" "^3 * "/ACRE")^2 *
+                            " INFECTED" * " /ACRE" * " "^3 * "SQFT" * " INSIDE" * " "^2 * "EXPAND" * " "^2 * "TOTAL"))
+    end
+    push!(L, _rd_genprt("-"^130))
+    return nothing
+end
+
+# rd/rddout.f (RRDOUT) — the detail table's general-report records for disease type `idi`: at ISTEP ≤ 1 for MINRR the
+# GETID(IDRDOUT(2)) + head (FORMATs 1100-1145 / 1230-1240), then FORMAT 2105 (year, type, area) for MINRR or 2106 for the
+# next type, then a 130-dash line and nothing else when PAREA = 0, else one FORMAT 2110 row per host species with records
+# (the same values as DBSRD2, _rd_det_rows). The closing 2121/2120 WRITEs carry no id (IR = 0): GENPRT never prints them.
+function _rd_dout_text!(rd::RootDiseaseState, s::StandState, idi::Int, yr::Integer)
+    s.trees.n == 0 && return                                 # rddout.f:180 IF (ITRN .EQ. 0) RETURN
+    lm = _rd_lmtric(s)
+    minrr = Int(rd.minrr)
+    if !(Int(rd.istep) > 1 || idi != minrr)                  # rddout.f:205-226
+        push!(rd.genrpt, :det)
+        push!(rd.det_lines, "", "", "", _rd_stars130(), _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), _rd_stars130(),
+              _rd_standid_line(s),
+              _rd_genprt(" "^32 * "DETAILED OUTPUT OF STAND ATTRIBUTES INSIDE ROOT DISEASE PATCHES"),
+              _rd_genprt("-"^130),
+              _rd_genprt(" "^7 * "ROOT" * " "^18 * "KILLED TREES" * " "^33 * "ALIVE TREES"),
+              lm ? _rd_genprt(" "^6 * "DISEASE" * " "^3 * (" "^6 * " %TILE POINTS BY DBH (CM)       TOTAL")^2 * "       TOTAL") :
+                   _rd_genprt(" "^6 * "DISEASE" * " "^3 * (" "^6 * "%TILE POINTS BY DBH (INCHES)    TOTAL")^2 * "       TOTAL"),
+              _rd_genprt(" "^5 * "-"^9 * " "^8 * "-"^28 * "    KILLED" * " "^5 * "-"^28 * "   UNINFECTED  INFECTED" * " "^4 *
+                         "% ROOTS"),
+              lm ? _rd_genprt("YEAR TYPE AREA  SP" * (" "^5 * "10   30   50   70" * "   90  100   TREES/HA ")^2 * "  TREES/HA  " *
+                              " "^2 * "INFECTED") :
+                   _rd_genprt("YEAR TYPE AREA  SP" * (" "^5 * "10   30   50   70" * "   90  100  TREES/ACRE")^2 * " TREES/ACRE" *
+                              " "^2 * "INFECTED"),
+              _rd_genprt("---- ---------  --" * (" "^3 * " ----"^6 * " ----------")^2 * " ----------"^2))
+    end
+    :det in rd.genrpt || return                              # IDRDOUT(2) = 0: GENPRT never prints these records
+    L = rd.det_lines
+    parea = rd.parea[idi]
+    ty = 1 <= idi <= 4 ? _RD_TYPE_CHAR[idi] : "A"
+    a = lm ? parea * _RD_ACRtoHA : parea
+    push!(L, _rd_genprt(idi == minrr ? _rdI(yr, 4) * "  " * ty * _rdF(a, 7, 1) :     # FORMAT 2105 / 2106
+                                       " "^6 * ty * _rdF(a, 7, 1)))
+    parea == 0f0 && (push!(L, _rd_genprt("-"^130)); return)                   # rddout.f:233-236 FORMAT 2120
+    codes = s.coef.code_alpha
+    for r in _rd_det_rows(rd, s, idi)                        # FORMAT 2110
+        jsp = first(rpad(codes[r.species], 2), 2)
+        line = " "^16 * jsp * "   "
+        for v in r.Mort_pct; line *= _rdF(v, 5, 1); end
+        line *= "  " * _rdF(r.Mort_TPA, 6, 1) * "   " * "   "
+        for v in r.Live_pct; line *= _rdF(v, 5, 1); end
+        line *= "  " * _rdF(r.UnInf_TPA, 6, 1) * "   " * "  " * _rdF(r.Inf_TPA, 6, 1) * _rdF(r.Pct_Roots_Inf, 10, 2)
+        push!(L, _rd_genprt(line))
+    end
+    return nothing
+end
+
+# rd/rdsout.f (SMCOUT) — RDCNTL's `IF (IRSPTY .GE. 1) CALL RDSOUT` (rdcntl.f:201), after the DO 75 spread loop: the
+# Monte-Carlo spread-rate table, written straight to unit IMCOUT (not the general report). At ISTEP 2 the head; per type
+# with PAREA > 0 a FORMAT 2099 row dated IY(ISTEP)−1 (NMONT, the mean and s.d. of MCRATE, the stand's FFPROB density of the
+# type's hosts, MCRATE(1:10)), the per-simulation tree counts and QMDs (labelled once per head, FIRSTL), and from ISTEP 2 on
+# a ' ' separator.
+function rd_sout!(rd::RootDiseaseState, s::StandState)
+    (rd.iroot == 0 || rd.imcout <= 0) && return              # rdsout.f:62-63
+    d = rd.driver::RDDriver; t = s.trees; lm = _rd_lmtric(s)
+    L = rd.smc_lines; istep = Int(rd.istep)
+    if istep == 2                                            # rdsout.f:67-85
+        push!(L, "* "^53, " "^43 * "WESTERN ROOT DISEASE MODEL", "* "^53,
+              " "^33 * "STAND ID= " * first(rpad(s.plot.stand_id, 26), 26) * " "^5 * "MANAGEMENT ID= " *
+              first(rpad(s.plot.mgmt_id, 4), 4),
+              " "^35 * "SPREAD RATE MONTE CARLO SIMULATION RESULTS", "-"^106,
+              "YEAR  TYPE  NUM  AVG   SD   DENS    " * join("    #" * _rdI(n, 2) for n in 1:10), "-"^106)
+        rd.smc_firstl = true
+    end
+    jyr = cycle_year_at(s.control, istep - 1) - 1            # IY(ISTEP) − 1
+    nmont = Int(rd.nmont)
+    for irrsp in Int(rd.minrr):Int(rd.maxrr)
+        rd.parea[irrsp] <= 0f0 && continue
+        sumx = 0f0
+        for ij in 1:nmont; sumx += rd.mc_rate[irrsp, ij]; end
+        avg = sumx / Float32(nmont)
+        sfprob = 0f0
+        for i in 1:t.n                                        # DO 130 I = 1,ITRN (record order)
+            idi = irrsp < 3 ? Int(rd.idityp[Int(rd.irtspc[Int(t.species[i])])]) : irrsp
+            idi == irrsp && (sfprob += d.ffprob[i, 1])
+        end
+        ty = 1 <= irrsp <= 4 ? _RD_TYPE_CHAR[irrsp] : "A"
+        ft = lm ? _RD_FTtoM : 1f0
+        line = _rdI(jyr, 4) * "    " * ty * "   " * _rdI(nmont, 2) * "  " * _rdF(lm ? avg * ft : avg, 4, 2) * "  " *
+               _rdF(lm ? rd.sdrate[irrsp] * ft : rd.sdrate[irrsp], 4, 2) * "  " * _rdF(lm ? sfprob / _RD_ACRtoHA : sfprob, 6, 2) *
+               "  " * join("   " * _rdF(lm ? rd.mc_rate[irrsp, j] * ft : rd.mc_rate[irrsp, j], 4, 2) for j in 1:10)
+        push!(L, line)
+        q(j) = lm ? rd.sprqmd[irrsp, j] * 2.54f0 : rd.sprqmd[irrsp, j]
+        # FORMAT 2210/2199 10(3X,I2,2X): the trailing 2X of the last item is never written (gfortran emits X only before
+        # further output), so the record ends at the tenth count
+        cnt = chop(join("   " * _rdI(rd.mc_tree[irrsp, j], 2) * "  " for j in 1:10); tail = 2)
+        if rd.smc_firstl
+            push!(L, "   NUM TREES IN MC SIM." * " "^13 * cnt,
+                     "   QMD OF TREES IN SIM." * " "^13 * join("   " * _rdF(q(j), 4, 1) for j in 1:10))
+            rd.smc_firstl = false
+        else
+            push!(L, " "^36 * cnt,
+                     " "^36 * join("   " * _rdF(q(j), 4, 1) for j in 1:10))
+        end
+        istep != 1 && push!(L, " ")
     end
     return nothing
 end
@@ -1381,6 +1585,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         s.root_disease = RootDiseaseState()
         # IBBOUT / ISDOUT are not reset by rdinit.f, so a stand inherits the previous stands' BBOUT / INFSIMS output requests
         s.root_disease.ibbout = kr.rd_ibbout; s.root_disease.isdout = kr.rd_isdout
+        s.root_disease.imcout = kr.rd_imcout
     end
     rd = s.root_disease
     rd.irtspc = copy(rd_irtspc_for(s.variant))  # rdblk1<v>.f — per-variant host crosswalk
@@ -1488,8 +1693,13 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             rd.ibbout = true; kr.rd_ibbout = true
         elseif k == "RRDOUT"                # rd/rdin.f option 12 :1395: IRDOUT = 1 ⇒ RDPR calls RDDOUT (rdpr.f:107) ⇒ DBSRD2
             rd.irdout = true
-        elseif k == "RRECHO" || k == "SMCOUT"
-            # report-request sub-keywords — recognized, no state effect for chunk 0
+        elseif k == "RRECHO"                # rd/rdin.f option 20 :1910-1911: IRGEN(2) = unit (field 1 > 0), IRGEN(7) = 1
+            (r.present[1] && r.values[1] > 0f0) && (rd.irgen2 = Int32(trunc(Int, r.values[1])))
+            rd.irgen7 = true
+        elseif k == "SMCOUT"                # rd/rdin.f option 34 :2576-2577: IMCOUT = 26, or field 1 when > 0
+            rd.imcout = Int32(26)
+            (r.present[1] && r.values[1] > 0f0) && (rd.imcout = Int32(trunc(Int, r.values[1])))
+            kr.rd_imcout = rd.imcout
         else
             # RD sub-keyword not yet ported (SPREAD/CARRY/PSTUMP/RRTREIN/…); record it
             (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
@@ -1497,6 +1707,8 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     end
     # RDIOUT writes to unit ISDOUT: the file an OPEN bound to it, else gfortran's implicit connection fort.<unit>
     rd.isd_path = rd.isdout > 0 ? get(kr.units, Int(rd.isdout), "fort.$(rd.isdout)") : ""
+    rd.rrecho_path = rd.irgen2 > 0 ? get(kr.units, Int(rd.irgen2), "fort.$(rd.irgen2)") : ""
+    rd.smc_path = rd.imcout > 0 ? get(kr.units, Int(rd.imcout), "fort.$(rd.imcout)") : ""
     return nothing
 end
 
@@ -2737,6 +2949,7 @@ the live FVSkt oracle. Does not consume `parea`/`sarea` directly — the caller 
 already reduced them into `rrsare`/`rrsdim`.
 """
 function rd_sprd!(rd::RootDiseaseState, idi::Int;
+                  mctree = nothing, sprqmd = nothing,
                   nmont::Int, irsnyr::Int, nrstep::Int, irstyp::Int,
                   rrsfrn::Float32, pint::Real, fint::Real,
                   rrsare::Float32, rrsdim::Float32, xminkl::Float32,
@@ -2785,6 +2998,12 @@ function rd_sprd!(rd::RootDiseaseState, idi::Int;
             end
         end
         ntrees == 0 && (mcrate[_jt] = 0.0f0; continue)
+        if sprqmd !== nothing && _jt <= length(sprqmd)        # rdsprd.f:328-332 SPRQMD / MCTREE (RDSOUT's table)
+            q = 0.0f0
+            for i in 1:ntrees; q += rrsdbh[i]^2; end
+            sprqmd[_jt] = sqrt(q / Float32(ntrees))
+            mctree[_jt] = Int32(ntrees)
+        end
 
         # --- root radius crowding + kill radius (DO 105); EFFSDI≡1, YTKX=1 ---
         for i in 1:ntrees
@@ -3795,7 +4014,7 @@ function rd_bout!(rd::RootDiseaseState, s::StandState, rrobnk::Vector{Float32})
     lm = _rd_lmtric(s)
     L = rd.bbout_lines
     if Int(rd.istep) == 2                               # rdbout.f:114-149 GETID + the table head
-        rd.bbout_id = true
+        rd.bbout_id = true; push!(rd.genrpt, :bb)
         push!(L, "", "")                                # '(2(/1X,I5))' — the leading empty record has no id (IR = 0)
         stars = _rd_genprt("* "^63)
         push!(L, stars, _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), stars)
@@ -4702,6 +4921,10 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         rd_shrk!(rd, d, idi, order, fintf)
         gcents = ncents - Int(d.nscen[idi])
         d.rrrate[idi] = 0.0f0                                   # rdsprd.f:29
+        rd.sdrate[idi] = 0.0f0                                  # rdsprd.f:161-168 (RDSOUT's MC table)
+        for jt in 1:min(nmont, 50)
+            rd.mc_rate[idi, jt] = 0.0f0; rd.mc_tree[idi, jt] = Int32(0); rd.sprqmd[idi, jt] = 0.0f0
+        end
         if gcents <= 0 || rd.parea[idi] == 0.0f0
             # rdsprd.f:37-45: no growing center (or no area) ⇒ RRRATE = the mean of the per-center RRATES (RDSHRK's shrink
             # rates), no RDRATE
@@ -4738,8 +4961,15 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                                      rrsfrn = rd.rrsfrn, pint = pint, fint = fintf,
                                      rrsare = rrsare, rrsdim = rrsdim, xminkl = rd.xminkl[idi],
                                      dbh = dbh_o, rootl = rootl_o, ffprob = ffp_o, ksp = ksp_o,
-                                     habsp = habsp_o, rrpswt = rrps_o)
+                                     habsp = habsp_o, rrpswt = rrps_o,
+                                     mctree = @view(rd.mc_tree[idi, :]), sprqmd = @view(rd.sprqmd[idi, :]))
                 d.rrrate[idi] = mrate                           # rdsprd.f:565 the Monte-Carlo mean (IRSPTY 2 keeps it)
+                sd = 0.0f0                                      # rdsprd.f:567-572 SDRATE
+                for jt in 1:nmont
+                    jt <= 50 && (rd.mc_rate[idi, jt] = mcrate[jt])
+                    sd += (mcrate[jt] - mrate)^2
+                end
+                rd.sdrate[idi] = sqrt(sd / Float32(nmont - 1))
             end
             if rd.irspty == 1
                 rout, rrate = rd_rate!(mcrate, ncents, Int(d.nscen[idi]),   # rdsprd.f:576-582 RDRATE(NMONT)
@@ -4752,6 +4982,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         end
 
     end
+    rd.irspty >= 1 && rd_sout!(rd, s)                        # rdcntl.f:201 IF (IRSPTY .GE. 1) CALL RDSOUT
     # rdcntl.f:206-214: MRAT = the larger of RRRATE(1), RRRATE(2); a stand-entry carryover (INFLAG 1/3, set by RDSTR) is
     # cancelled unless MRAT < 0 — with one type the other's RRRATE stays 0, so only RRTYPE 1 2 can carry over.
     mrat = d.rrrate[1]

@@ -143,11 +143,23 @@ DETAIL = {'d_k_ctl': 'k_ctl', 'd_k_actl': 'k_actl', 'd_e_orbb': 'e_orbb'}
 for d, b in DETAIL.items():
     CASES[d] = (CASES[b][0], CASES[b][1] + ['RRDOUT'], CASES[b][2])
 PATCHED.add('d_e_orbb')
+# RRECHO (rdin.f option 20: IRGEN(2) = unit, default 24, reset per stand by rdinit.f:588) — RDPR's machine-readable FORMAT
+# 4099 record per type; SMCOUT (option 34: IMCOUT = 26 or field 1, COMMON, never reset) — RDSOUT's Monte-Carlo spread
+# table (rdcntl.f:201). Both straight to their units. o_echo: two annosus types (+ the RRDOUT detail table), default
+# units; o_echou: unit 33 OPEN-bound to a file, SMCOUT on unit 34; bc o_echom the metric forms; m_ms: stand A asks for
+# both — B and D still write the SMCOUT table (IMCOUT persists), not the RRECHO records (IRGEN(7) reset).
+ECHO = ['RRECHO', 'SMCOUT']
+CASES.update({
+    'o_echo': ('big', CASES['k_actl'][1] + ['RRDOUT'] + ECHO, ''),
+    'o_echou': ('big', ARM + [kw('OPEN', 33), 'rdecho_test.txt', kw('RRECHO', 33), kw('SMCOUT', 34)], ''),
+})
+UNITS = {'o_echo': ['fort.24', 'fort.26'], 'o_echou': ['rdecho_test.txt', 'fort.34'], 'o_echom': ['fort.24', 'fort.26'],
+         'm_ms': ['fort.24', 'fort.26']}
 VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
                                'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
                                'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12', 'k_jctl', 'k_isd', 'e_bbas', 'e_bbas2']),
-            'bc': ('', '', ['k_bbm', 'd_k_bbm'])}
+            'bc': ('', '', ['k_bbm', 'd_k_bbm', 'o_echom'])}
 # BC is a metric build (rdinit.f LMTRIC): k_bbm = BBTYPE1 on FD + BBOUT + INFSIMS on the BC host stand of
 # test/unit/test_root_disease.jl (bcrd.tre, its BC_TRE_RD) — the BBOUT table per HECTARE (rdbout.f FORMAT 1215/1225/1235,
 # /ACRtoHA) and the RDIOUT file.
@@ -170,15 +182,16 @@ def stand_text(v, sid, pre, rd, bbout=True, rewind=False, detail=False):
 
 def key_text(v, case):
     if v == 'bc':
-        det = case.startswith('d_')
-        return (BC_HEAD.format(sid=f'{v}_{case}') + 'RDIN\n' + '\n'.join(BC_RD + (['RRDOUT'] if det else [])) + '\nBBOUT\nEND\n'
+        det = case.startswith('d_') or case == 'o_echom'
+        return (BC_HEAD.format(sid=f'{v}_{case}') + 'RDIN\n' +
+                '\n'.join(BC_RD + (['RRDOUT'] if det else []) + (ECHO if case == 'o_echom' else [])) + '\nBBOUT\nEND\n'
                 'DATABASE\n' + ('RDDETAIL\n' if det else '') +
                 'RDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\nTREEDATA\nPROCESS\nSTOP\n')
     if case == 'm_rr':
         return ''.join(stand_text(v, sid, '', RTI, rewind=k > 0) for k, sid in enumerate(('rrA', 'rrB'))) + 'STOP\n'
     if case == 'm_ms':
         rd = ARM + [kw('BBTYPE1', 2012, 'DF', 0.0, 1.0, 0.2)]
-        return ''.join(stand_text(v, sid, '', None if a is None else rd + ([kw('INFSIMS', 5, 'Y')] if a else []),
+        return ''.join(stand_text(v, sid, '', None if a is None else rd + ([kw('INFSIMS', 5, 'Y')] + ECHO if a else []),
                                   bbout=bool(a), rewind=k > 0) for k, (sid, a) in enumerate(MS)) + 'STOP\n'
     tre, rd, pre = CASES[case]
     return stand_text(v, f'{v}_{case}', pre, rd, detail=case in DETAIL) + 'STOP\n'
@@ -186,22 +199,37 @@ def key_text(v, case):
 def _tre(v, case):
     return 'bcrd' if v == 'bc' else 'rtree' if case == 'm_rr' else CASES[case][0] if case in CASES else 'big'
 
-def bbout_block(out_lines):
-    """The RDBOUT tables (rdbout.f, BBOUT) cut from a live .out: from 6 lines above each 'TREES PER ACRE|HA KILLED BY BARK
-    BEETLES' header through the blank line after the last species row (2 after an 'outside' row, 1 after 'no beetle kill')."""
+def rd_block(out_lines):
+    """The RD general reports GENPRT prints into a live .out, in .out order: RDDOUT's detail table (rddout.f, RRDOUT) and
+    RDPR's summary table (rdpr.f) — each from the 3 blank lines above its stars through its last row — and RDBOUT's beetle
+    table (rdbout.f, BBOUT): from 6 lines above its 'TREES PER ACRE|HA KILLED BY BARK BEETLES' header through the blank
+    line after the last species row (2 after an 'outside' row, 1 after 'no beetle kill')."""
     import re
     blocks = []
     for h, l in enumerate(out_lines):
-        if not re.search(r'TREES PER (ACRE|HA) KILLED BY BARK BEETLES', l): continue
-        k = h + 7; last = k
-        while k < len(out_lines):
-            x = out_lines[k]
-            if re.match(r'^\s+outside  ', x): last = k + 2
-            elif re.search(r'no beetle kill$', x): last = k + 1
-            elif re.match(r'^ \d{4} |^\s+in-|^\s{10}\S', x) or x == '': pass
-            else: break
+        if l.strip() != 'WESTERN ROOT DISEASE MODEL' or not out_lines[h - 1].startswith('* * *') or h + 3 >= len(out_lines):
+            continue
+        title = out_lines[h + 3]
+        if re.search(r'TREES PER (ACRE|HA) KILLED BY BARK BEETLES', title):
+            k = h + 10; last = k
+            while k < len(out_lines):
+                x = out_lines[k]
+                if re.match(r'^\s+outside  ', x): last = k + 2
+                elif re.search(r'no beetle kill$', x): last = k + 1
+                elif re.match(r'^ \d{4} |^\s+in-|^\s{10}\S', x) or x == '': pass
+                else: break
+                k += 1
+            blocks += out_lines[h - 3:last + 1]
+            continue
+        if 'DETAILED OUTPUT OF STAND ATTRIBUTES' in title:
+            k, row = h + 10, r'^\d{4}  \S|^ {6}\S |^ {16}\S\S? |^-{130}$'
+        elif 'SUMMARY STATISTICS FOR ROOT DISEASE' in title:
+            k, row = h + 14, r'^\d{4} |^-{130}$'
+        else:
+            continue
+        while k < len(out_lines) and re.match(row, out_lines[k]):
             k += 1
-        blocks += out_lines[h - 6:last + 1]
+        blocks += out_lines[h - 4:k]
     return blocks
 
 def write_trees():
@@ -252,11 +280,16 @@ if __name__ == '__main__':
                 open(os.path.join(td, f'{name}.key'), 'w').write(txt)
                 shutil.copy(os.path.join(here, _tre(v, case) + '.tre'), os.path.join(td, f'{name}.tre'))
                 exe = os.path.join(PATCHED_ORA, f'FVS{v}_rdp') if case in PATCHED else os.path.join(ORA, f'FVS{v}_up')
-                subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={name}.key',
-                               shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for _try in range(3):   # deterministic output; a run killed from outside (no .sum) is retried
+                    r = subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={name}.key',
+                                       shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if os.path.exists(os.path.join(td, f'{name}.sum')): break
+                    print(f'{name}: oracle rc {r.returncode} without a .sum, retrying', file=sys.stderr)
                 shutil.copy(os.path.join(td, f'{name}.sum'), os.path.join(here, f'{name}.sum.save'))
-                bb = bbout_block(open(os.path.join(td, f'{name}.out')).read().split('\n'))
-                open(os.path.join(here, f'{name}.bbout.save'), 'w').write(''.join(l + '\n' for l in bb))
+                bb = rd_block(open(os.path.join(td, f'{name}.out')).read().split('\n'))
+                open(os.path.join(here, f'{name}.rdout.save'), 'w').write(''.join(l + '\n' for l in bb))
+                for f in UNITS.get(case, []):
+                    shutil.copy(os.path.join(td, f), os.path.join(here, f'{name}.u_{f}.save'))
                 if case in ISD:
                     shutil.copy(os.path.join(td, ISD[case]), os.path.join(here, f'{name}.isd.save'))
                 if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], name), dirs_exist_ok=True)
@@ -265,6 +298,8 @@ if __name__ == '__main__':
                     lines.append(f'{name} {t} {table_hash(c, t)}')
                 c.close()
     open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    open(os.path.join(here, 'units.map'), 'w').write(''.join(f'{v}_{c} {f}\n' for v, (_, _, cs) in sorted(VARIANTS.items())
+                                                         for c in cs for f in UNITS.get(c, [])))
     open(os.path.join(here, 'trees.map'), 'w').write(''.join(f'{v}_{c} {_tre(v, c)} {ISD.get(c, "-")}\n'
                                                          for v, (_, _, cs) in sorted(VARIANTS.items()) for c in cs))
     print('\n'.join(lines))

@@ -1,5 +1,6 @@
 bc_k_bbm bcrd fort.25
 bc_d_k_bbm bcrd -
+bc_o_echom bcrd -
 bm_k_ctl big -
 bm_k_actl big -
 bm_k_bb1 big -
@@ -75,6 +76,8 @@ ie_k_ttda big -
 ie_k_ttdy big -
 ie_k_wind big -
 ie_k_windn big -
+ie_o_echo big -
+ie_o_echou big -
 ie_p_plotinf big -
 ie_r_ann1 atree -
 ie_r_ann12 atree -
