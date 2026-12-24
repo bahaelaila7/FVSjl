@@ -156,7 +156,7 @@ function _tt_rg_cu_dg(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32,
         dg > dgmx && (dg = dgmx)                    # regent.f:1039 DGMX=DGMAX(ISPC) (not FINT-scaled for UTVAR)
     end
     dds = (dg * (2f0 * bark * d + dg)) * scale2     # regent.f:1041-1046 DDS period/bark conversion
-    arg = (d * bark) * (d * bark) + dds
+    arg = fpow(d * bark, 2f0) + dds                 # tt/regent.f:1046 (D*BARK)**2.0 = powf
     dg = sqrt(max(arg, 0f0)) - bark * d
     return (dg, bark)
 end
