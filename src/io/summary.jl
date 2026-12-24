@@ -221,7 +221,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         strclass_collect::Union{Nothing,Vector} = nothing,
                         dm_collect::Union{Nothing,Vector} = nothing,
                         dm_top4::Vector{Int} = Int[],
-                        wwpb_barrier::Union{Nothing,Function} = nothing)
+                        wwpb_barrier = nothing)
     build_cycle_schedule!(s)                 # ensure the IY boundary-year array is current (idempotent)
     # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
     # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).

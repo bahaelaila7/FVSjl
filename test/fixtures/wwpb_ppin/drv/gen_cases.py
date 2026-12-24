@@ -7,7 +7,7 @@ def f(name, *vals):
     for v in vals:
         s += f"{'' if v is None else v:>10s}"
     return s.rstrip() + "\n"
-def stand(sid, si="60.0"):
+def stand(sid, si="60.0", tre="lpst.tre", fmt=None):
     return f"""ADDSTAND
 
 STDIDENT
@@ -18,18 +18,21 @@ STDINFO        614.0       12.      {si}     315.0      30.0      45.0
 INVYEAR       1990.0
 NUMCYCLE         3.0
 TREEFMT
-(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,
-T60,7I1,T60,F3.0)
+{fmt or TFMT}
 OPEN            2.
-lpst.tre
+{tre}
 TREEDATA         2.
 CLOSE            2.
 PROCESS
 
 """
-def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0)):
-    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas))) + "-999\n"
-    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
+TFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,\nT60,7I1,T60,F3.0)"
+# damage codes (3 code/severity pairs) in cols 40-51
+DFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T40,6I2,\nT60,7I1,T60,F3.0)"
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}, fmts={}):
+    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas)))
+    s += "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre"), fmt=fmts.get(x)) for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
 BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
@@ -67,5 +70,97 @@ C["d_land2"] = master(f("VARYRAIN", "1.", "1.", "-0.3", "0.5") + f("VARYRAIN", "
 HISTH = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 300.0) + "-999\n"
 C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
                       + f("RPHERO", "1991.", None, "60.") + "STAND2\n-999\n", areas=(40.0, 2.0))
+# the core per-year kernels at FVS defaults (bmdrv.f:120-189)
+C["d_core"] = master(BASE, HIST)
+# BMSETP (alstd1.f, each master cycle): NONSTOCK of a projected stand + a supplemental (location-only) stand
+C["d_nstk"] = master(BASE, HIST + f("NONSTOCK") + "STAND2\nSTAND9\n-999\n", extra_locs=(("STAND9", 25.0),))
+# Ips: as a driving variable of MPB (IPSDV => IPSON) and as the main beetle (BMPARM PBSPEC 3). BMHIST
+# species 3 records only reach ALLKLL through bmsetp.f's stale IP (the previous record's stand).
+HIST3 = f("BMHIST", None, "3.") + "%-26s    %10d%10.1f\n" % ("STAND2", 4, 30.0) + "%-26s    %10d%10.1f\n" % ("STAND1", 3, 50.0) + "-999\n"
+C["d_ips"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + BASE, HIST + HIST3)
+# d_ips3 also gets defoliation (class-varying GRF), a 3-year Ips bad-year multiplier (BKPKILL type 3 x5) and
+# sanitation slash (host DWPHOS => the PSLASH colonization branch of bmips.f)
+C["d_ips3"] = master(f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("BKPKILL", "1991.", "3.", "3.", "5.")
+                     + f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HIST3 + HIST
+                     + f("SANITIZE", "1990.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1992.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n")
+# management: sanitation, salvage, slash management on a heavy outbreak
+HISTH2 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 6, 40.0) + "-999\n"
+# + a dry fire in 1991 (nonhost dead wood in its own pool => SALVAGE's non-host slash path), a 1990 salvage
+# (BMHIST-seeded PBKILL cut by EFFC) and a 1994 sanitation whose THRVOL is never reached
+C["d_mgmt"] = master(f("QFIRE", "1991.", "2.", "1.") + BASE, HISTH2
+    + f("SALVAGE", "1990.", None, "5.", "18.", "4.", "0.", "0.6") + "STAND1\n-999\n"
+    + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1000000.", "0.5") + "STAND1\n-999\n"
+    + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+    + f("SANITIZE", "1993.", None, "8.", "30.", "1.", "1.", "0.9") + "STAND2\n-999\n"
+    + f("SALVAGE", "1992.", None, "5.", "40.", "4.", "0.", "0.7") + "STAND1\nSTAND2\n-999\n"
+    + f("SALVAGE", "1994.", None, "2.", "12.", "2.", "0.", "1.5") + "STAND2\n-999\n"
+    + f("SLASHMGT", "1992.", None, "0.5", "0.9") + "STAND1\nSTAND2\n-999\n"
+    + f("SLASHMGT", "1993.", None, "0.2", "0.4") + "STAND1\n-999\n", tres={"STAND2": "gfst.tre"})
+# QFIRE: dry fire every 2 years from 1991; wet (moisture 4) fire from 1992 that may not carry
+# QFIRE re-files (GPADD) do not enter the current cycle's option set, so in-cycle repeats need their own
+# records; the 1998 fire re-files for 2001 = cycle 2 (the GPADD path). STAND2 is ponderosa pine (ISPH=10:
+# the Peterson-Arbaugh mortality branch); SMALL/LARGE accumulate => fuel models 8 -> 10/12/13.
+C["d_fire"] = master(f("QFIRE", "1991.", "2.", "1.") + f("QFIRE", "1993.", "2.", "1.") + f("QFIRE", "1995.", "2.", "2.")
+                     + f("QFIRE", "1998.", "3.", "1.") + BASE, HISTH2
+                     + f("SANITIZE", "1992.", None, "1.", "24.", "1.", "1.", "0.9") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1994.", None, "1.", "24.", "1.", "1.", "0.9") + "STAND1\nSTAND2\n-999\n",
+                     tres={"STAND2": "ppst.tre"})
+C["d_fire2"] = master(f("QFIRE", "1992.", "3.", "4.") + BASE, HIST)
+# grand fir instead of Douglas-fir as the nonhost (ISPFLL 1, not the host's dead-wood pool 2)
+open(os.path.join(here, "gfst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("DF ", "GF "))
+# the ponderosa-pine stand: lpst.tre with the species recoded LP -> PP
+open(os.path.join(here, "ppst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("LP ", "PP "))
+# BMDAMAGE: damaged lodgepole on STAND1 (dmst.tre: damage pairs in cols 40-51 - matching (2,0)/(1,3)/(6,0)
+# and non-matching (3,0)/(2,1)); STAND2 undamaged. A second case with DEDYRS too short for the inventory.
+_dm = [(2, 0, 0, 0, 0, 0), (3, 0, 0, 0, 0, 0), (0, 0, 1, 3, 0, 0), (2, 1, 0, 0, 0, 0), (0, 0, 0, 0, 6, 0)]
+_lp = open(os.path.join(here, "..", "lpst.tre")).read().splitlines()
+open(os.path.join(here, "dmst.tre"), "w").write("".join(
+    l.ljust(39) + "".join("%2d" % c for c in _dm[i % len(_dm)]) + "\n" if i % 3 == 0 else l + "\n" for i, l in enumerate(_lp)))
+C["d_dam"] = master(f("BMDAMAGE", "2.") + BASE, HIST, tres={"STAND1": "dmst.tre"}, fmts={"STAND1": DFMT})
+# BMOUT writer: BMTOTALS (.bml + .bmc) over two master cycles with sanitation/salvage on an outbreak;
+# BMOUT 0 1 (.bmc only) with the obsolete BMDETAIL and the inert NOTOTAL.
+_SV = (f("SANITIZE", "1993.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+       + f("SALVAGE", "1995.", None, "5.", "40.", "4.", "0.", "0.7") + "STAND2\n-999\n")
+C["d_out"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMTOTALS"), HISTH2 + _SV,
+                    areas=(40.0, 25.0))
+C["d_out2"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMDETAIL") + f("NOTOTAL")
+                     + f("BMOUT", "0.", "1."), HIST)
+# never-hit branches: half-acre stands under 200 strikes/acre/yr saturate a class (STRIKE >= 1: the
+# strike moves on to the next class, bmlite.f:139); OTHERBB with GRFMAX 0.005 between the GRF of 0 (first
+# year) and the 0.01 floor (later) exercises the GRF screen (bmobb.f:105/115) both ways.
+C["d_cov"] = master(f("LIGHTN", "1.", "200.") + f("OTHERBB", "1.", "15.", "3.", "0.", "0.6", "0.005") + BASE, HIST,
+                    areas=(0.5, 0.5))
+# BKPKILL bad years (bmcbkp.f:119-170): main beetle 1991-92, then Ips (type 3, with IPSDV) 1994-95
+C["d_bkpk"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("BKPKILL", "1990.", "2.", "1.", "0.5", "0.05")
+                     + f("BKPKILL", "1992.", "2.", "4.", "0.4", "2.") + f("BKPKILL", "1994.", "2.", "3.", "0.8", "0.2")
+                     + BASE, HIST + HIST3)
+# Outside World (bmatct.f:190-225): OWVALUES from 1992, OWIPSDV (Ips, with IPSDV) from 1993, OWTYPE float 1
+C["d_ow"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                   + f("OWIPSDV", "1993.", "1.5", "25.", "8.", "4.") + f("OWTYPE", "1.", "1.", "40.") + BASE, HIST + HIST3)
+# Ips outbreaks (Ips main beetle, BMHIST seeds, class-varying GRF from QDEFOL, sanitation slash): d_ips4 heavy
+# (x20 bad-year multiplier: bmips.f's iterative allocation repeats, TOTKL >= 2*NUMSIZ, and the slash pools
+# are colonized up to PFSLSH), d_ips5 moderate (x2: not every class fills, so the PSCALE=TREE/GRF weights matter)
+for case, seeds, mult in (("d_ips4", (150.0, 120.0, 80.0), "20."), ("d_ips5", (40.0, 30.0, 20.0), "2.")):
+    HISTI = f("BMHIST") + "".join("%-26s    %10d%10.1f\n" % (sd, c, t) for sd in ("STAND1", "STAND2")
+                                  for c, t in zip((3, 4, 5), seeds)) + "-999\n"
+    C[case] = master(f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("BKPKILL", "1990.", "4.", "3.", mult)
+                     + f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HISTI
+                     + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n")
+# whole-year replay of bmdrv.f: every keyword family at once (stressors, drought, pheromones, BKPKILL, Ips as
+# a driving variable, Outside World, fire, sanitation/salvage/slash, BMOUT) over two master cycles; dumped
+# before BMPHER of each year (all stands)
+C["d_year"] = master(f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.")
+                     + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5")
+                     + f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + f("IPSDV", "3.", "12.", "2.", "0.5")
+                     + f("BKPKILL", "1993.", "2.", "4.", "0.5", "2.") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                     + f("QFIRE", "1995.", "2.", "1.") + f("ATTRACT", None, "3.", "1.2", "4.", "0.8", "12.")
+                     + f("REPRODN", "1.", "5.", "3.", "20.") + f("BMFDBK", "40.") + f("RVDENSE") + f("RANNSEED", "12345.") + BASE, HISTH2 + HIST3
+                     + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND1", 0.7) + "%-26s    %10.3f\n" % ("STAND2", 0.3) + "-999\n"
+                     + f("RPHERO", "1991.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+                     + f("SALVAGE", "1996.", None, "5.", "18.", "4.", "0.", "0.7") + "STAND2\n-999\n"
+                     + f("SLASHMGT", "1997.", None, "0.5", "0.9") + "STAND1\n-999\n", areas=(40.0, 25.0),
+                     tres={"STAND2": "gfst.tre"})
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

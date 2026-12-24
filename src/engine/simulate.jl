@@ -1155,11 +1155,20 @@ end
 # grow_cycle!'s result once a fatal ERRGRO (errgro_fatal!) stopped the cycle: the caller (write_sum_file) stops the stand there.
 const _FATAL_GROW = (; accretion = 0f0, mortality = 0f0)
 
+# The PPE BMPPIN seam pair (ppe_landscape.jl master path): ppmain.f runs BMSDIT after GRINCR — i.e. after MORTS
+# AND TRIPLE — and BMKILL before GRADD's UPDATE. `pre(s, old_tpa, fint)` is the non-tripling-cycle seam (the
+# same place as a plain `wwpb_barrier` Function); on a tripling cycle the seam moves after TRIPLE:
+# `post(s, full_prob, wk2)` sees the tripled records at full PROB with TRIPLE's WK2 split and may raise `wk2`.
+struct PPEWwpbSeam
+    pre::Function
+    post::Function
+end
+
 function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
                      pofl_hook::Union{Nothing,Function} = nothing,
                      fuel_period::Union{Nothing,Real} = nothing,
-                     wwpb_barrier::Union{Nothing,Function} = nothing,
+                     wwpb_barrier::Union{Nothing,Function,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
     s.control.cycle == Int32(0) && rd_mn1_compress!(s)   # rd/rdmn1.f RDMN1(2) (fvs.f:346): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
@@ -1610,9 +1619,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # stand here, runs the bmdrv_multi! dispersal ONCE across the whole landscape, and hands each
     # stand's beetle kill back. `wwpb_barrier === nothing` (every ordinary run) is byte-identical to
     # the prior single-stand path (the guard test_multicycle stays 339/11).
+    seam = wwpb_barrier isa PPEWwpbSeam
+    seam && (tripled || (rd_post_triple && stash !== nothing)) &&
+        error("PPE WWPB (BMPPIN): a tripling cycle with an FFE fire or root disease is not supported")
     if !tripled
-        if wwpb_barrier !== nothing
+        if wwpb_barrier isa Function
             wwpb_barrier(s, old_tpa, fint)
+        elseif seam
+            stash === nothing && wwpb_barrier.pre(s, old_tpa, fint)   # tripling cycle: the post-TRIPLE seam below
         elseif s.wwpb !== nothing && (s.wwpb::WwpbState).outbreak
             wwpb_apply!(s, old_tpa, fint)
         end
@@ -1671,18 +1685,24 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             triple_records!(s, stash)
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]
+            # PPE BMPPIN: BMSDIT (end of GRINCR) and BMKILL (before GRADD) see the tripled full-PROB records
+            wk2s = seam ? (w = _wk2_trip(wk2_u, nlive); wwpb_barrier.post(s, full_prob, w); w) : nothing
             _dm_spread!(s; fint = fint)        # mistoe.f spread (rann! over ITRN×3)
             dm_misinf!(s)                      # mistoe.f:517 MISINF
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
             fuel_late && ffe_fuel_update!(s, fuel_period)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
+            if wk2s === nothing
             @inbounds for i in 1:nlive
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
                 t.tpa[nlive+2i-1] = full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0
                 t.tpa[nlive+2i]   = full_prob[nlive+2i]   - wk2_u[i] * 0.15f0
             end
-            wk2t = _wk2_trip(wk2_u, nlive)            # triple.f WK2·WEIGHT per record
+            else
+                @inbounds for c in 1:3nlive; t.tpa[c] = full_prob[c] - wk2s[c]; end
+            end
+            wk2t = wk2s === nothing ? _wk2_trip(wk2_u, nlive) : wk2s   # triple.f WK2·WEIGHT per record (+ BMKILL)
             ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # mistoe.f:522 MISMRT → WK2=MAX(WK2,PROB·rate)
             br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
             @inbounds for c in 1:n2
@@ -1739,11 +1759,20 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
             triple_records!(s, stash)          # TRIPLE splits the FULL pre-mortality PROB
             full_prob_p = br_post ? Float32[t.tpa[i] for i in 1:t.n] : Float32[]
+            if seam                            # ppmain.f BMSDIT (tripled, full PROB) … BMKILL raises WK2 before UPDATE
+                full = Float32[t.tpa[i] for i in 1:3nlive]
+                wk2t = _wk2_trip(wk2_u, nlive)
+                wwpb_barrier.post(s, full, wk2t)
+                @inbounds for c in 1:3nlive
+                    t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
+                end
+            else
             @inbounds for i in 1:nlive
                 t.tpa[i]          = max(0f0, t.tpa[i]          - wk2_u[i] * 0.60f0)
                 t.tpa[nlive+2i-1] = max(0f0, t.tpa[nlive+2i-1] - wk2_u[i] * 0.25f0)
                 t.tpa[nlive+2i]   = max(0f0, t.tpa[nlive+2i]   - wk2_u[i] * 0.15f0)
                 t.mort_pa[i] = wk2_u[i] * 0.60f0; t.mort_pa[nlive+2i-1] = wk2_u[i] * 0.25f0; t.mort_pa[nlive+2i] = wk2_u[i] * 0.15f0
+            end
             end
             if (s.root_disease !== nothing) && rd_active(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
