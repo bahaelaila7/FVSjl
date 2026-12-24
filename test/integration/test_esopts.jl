@@ -18,6 +18,9 @@
 # 4-point, padded-point, >20-yr (LOAD cleared, :94-98) and MECHPREP/BURNPREP (ESETPR) stands.
 # ie_ezcruise / ie_ezcruise_t / em_ezcruise / ie_ezcruise_na (automatic tallies off: not a bare stand): EZCRUISE (esin.f option 9, INADV=1 on a stand WITH inventory trees) — no ESB
 # inventory-stocking calibration in the AUTOES ingrowth / dated TALLYONE (estab.f:319/511); FVSjl ignored the card.
+# ie_design5 / kt_design5: a DESIGN card after the DATABASE block declaring 5 points for 4 tree-data points — the padded record-less
+# point's PSLO/PASP are the stand slope/aspect (esplt2.f:184-193, :216-227); FVSjl sized the per-point topography at TreeSQL time
+# and fed that point plot 1's (IE 2016 TPA 2410 vs 2378). Fixed in finalize_design! (standstats.jl).
 # Fixtures + generator: test/fixtures/esopts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -49,7 +52,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 40
+@test length(_EO_CASES) == 42
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

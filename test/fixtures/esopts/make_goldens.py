@@ -105,6 +105,15 @@ CASES.update({
     'ie_ezcruise_na': ('ie', kw('EZCRUISE') + kw('NOINGROW') + kw('NOAUTALY'), '', False),
 })
 
+# DESIGN declaring one point more than the tree data (a DESIGN card after the DATABASE block, so IPTINV 5 is final only at
+# INITRE's end): esplt2.f:184-193 pads a record-less point whose PSLO/PASP −1 resolve to the stand XXSLP/XXASP (:216-227), which
+# the AUTOES ingrowth stocking (ESTOCK PN, ESB1(BAAINV)), ESTPP and the species/height models read for that point. FVSjl had sized
+# the per-point topography at TreeSQL time (4 points) and fell back to point 1's slope/aspect (IE 2016 TPA 2410 vs 2378).
+CASES.update({
+    'ie_design5': ('ie', '', kw('DESIGN', '', '', '', 5.0, 0.0), False),
+    'kt_design5': ('kt', '', kw('DESIGN', '', '', '', 5.0, 0.0), False, '196396140020004'),
+})
+
 # TT planted ponderosa pine (tt/essubh.f CASE(10)): HHT = EXP(PN + EMSQR·DILATE·BNORM·0.49076) with PN reading the plot's
 # BAA = BAAA(NNID) clamped [1,400] (strp/estab.f:349-352; dense.f:212-213 post-growth OVERSTORY BA ×PI/GROSPC) and
 # UPRE(IPREP); IPPREP from the plot data when LOAD=1 (strp/estab.f:207-226), else ESPREP/ESETPR sampling. Occupied stands:
