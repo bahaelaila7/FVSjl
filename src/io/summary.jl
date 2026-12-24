@@ -554,6 +554,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
             # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
             root_disease_mn2!(s, Float32(per))
+            wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
             svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing
@@ -707,6 +708,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(s, r.year, _fm_ichabt(s))))
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
+            # PPE BMPPIN: BMKILL (phase 2, before GRADD) adds the cycle's WWPB sanitation/salvage volume to OCVREM(7)
+            # left to right (bmkill.f:318, after CUTS' own total), and LDSUM(2) books IOSUM(8,ICYC) =
+            # OCVREM(7)/GROSPC+.5 (ldsum.f:181) whether or not trees were cut (ONTREM(7) stays 0, so no other column moves)
+            if wwpb_barrier isa PPEWwpbSeam
+                cv = wwpb_barrier.cvrem()
+                cv === nothing || (r.rem_cuft = di(((Float32(rem.cuft) + cv[1]) + cv[2]) / g))
+            end
             # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
             # in EVMON phase 1 or 2, or FMMAIN's EVTSTV(IYR) pass — holding the values computed then.
             if compute_collect !== nothing

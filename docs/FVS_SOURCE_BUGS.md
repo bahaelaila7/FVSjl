@@ -1351,9 +1351,23 @@ Found while porting the BMDRV routines against the state-dump oracle FVSppbmp_sd
 (src/engine/wwpb_ppe_drv.jl, wwpb_landscape.jl) reproduces each, and the bit-exact replays in
 test/unit/test_wwpb_ppe_drv.jl lock that.
 
-1. bmdrv.f:90-92/158-160 hand every DO 40/DO 45 routine SINDX = BMSDIX(ISTD), a PPE stand number. BMSDIT and
-   BMKILL (OPBISR) and the STOCK flags use ISTD, the stand's position in the DISPERSE list. The two index sets agree only
-   when DISPERSE lists stands 1..N in order. FVSjl's master runner refuses any other layout.
+1. The BM stand arrays are indexed three ways at once. bmdrv.f:90-92/158-160 hand every DO 40/DO 45 routine
+   SINDX = BMSDIX(ISTD), a PPE stand number; BMOUT, BMAVG/BMDRGT (after their STOCK(ISTD) test) and the spatial lookups
+   SPLAAR/SPLALO/SPLADS (bmatct.f, bmavg.f) use SINDX too. BMSDIT and BMKILL (OPBISR), the STOCK flags, NONSTOCK and
+   BMATCT's own arrays use ISTD, the stand's position in the DISPERSE list; BMPHER/BMAPH/BMPSTC loop ISTD = 1..BMSTND.
+   BMHIST and the stand-list keywords (RPHERO, APHERO, SANITIZE, SALVAGE, SLASHMGT, SPRAY) use the PPE stand number
+   itself. BMSETP's SPLAEX(BMSTDS, BMSTND) (bmsetp.f:248) rebuilds LAORD by list position, so from the first master cycle
+   on SPLAAR(k) is the area of BMSTDS(k). STOCK and BMSTDS past BMSTND read .FALSE. / NUL bytes (never set). The
+   index sets agree only when DISPERSE lists stands 1..N in order; with any other layout BMOUT dies first (next section).
+   FVSjl reproduces all of it (wwpb_ppe_drv.jl `_bm_nstd`/`_stk`/`_wwpb_splaex!`, the SINDX maps in bmavg!/bmdrgt!/
+   bmatct_ppe!/bmout!; wwpb_landscape.jl `locok` for SPLADS's DIST = 0). MEASURED: cases d_dsub (DISPERSE after STAND1:
+   BMSDIX = [2,3]) and d_dsub2 (the same layout with every d_year keyword family) .bml/.bmc and per-stand .sum rows equal
+   the patched oracle's (test_ppe_landscape_live.jl (D)); the .bmc row of BM index 3 carries a 26-NUL stand label, area
+   0 → 1.0. d_noloc (an AREALOCS record with a blank X) locks SPLADS's DIST = 0. FVSjl applies SPLADS's `I .LE. NLAS`
+   test to both stands (splads.f tests only I = the target); they differ only if the BM list holds more located entries
+   than there are AREALOCS records, i.e. a duplicated BMSTDS entry. BMDRGT's SINDX (vs ISTD) is not observable: both read
+   the stand arrays, SPLAAR and WTSC at the same index, and the slots only one of them visits carry no trees in a DO-40
+   routine.
 2. bmkill.f:178-186 `DMX` is used before it is set and never reset. It is static under -fno-automatic, so the down-wood
    increment carries over trees, stands and master cycles.
 3. bmmort.f:88-92/137 accumulate left to right: (FASTK+a)+b and (TPBK+PBKILL)+ALLKLL. Julia's `x += a + b` is not
@@ -1448,3 +1462,71 @@ FVSjl already followed the patched semantics, except in two places, both now fix
 FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is 0. Tests: test_rdin_keywords.jl
 {ie,bm}_e_bbas (strict), {ie,bm}_e_bbas2, ie_e_orbb, and ie_m_ms (the 4-stand run). The last three take their goldens
 from the patched oracle (make_goldens.py PATCHED).
+
+14. bmkill.f:88 `DO I = 1, MAXTREE` zeroes BTKL up to an undeclared implicit-INTEGER MAXTREE (a typo for MAXTRE) = 0, so
+    the loop never runs. BTKL is static (-fno-automatic): each host record sets BTKL(I) (:285-297, WK2 or MBTL) and every
+    other entry keeps the value the previous stand / master cycle left at that index. That stale vector is the
+    SVMORT(2, BTKL, MIY(ICYC)) argument (:309): non-host records can become WWPB (status 90) SVS snags. MEASURED: the
+    instrumented oracle prints MAXTREE 0 and BTKL after every call (bmsdmp.f BMKBTK, 'X'/'x' records in
+    <case>.BMKILL.dump); FVSjl's `WwpbPpeCtx.btkl` replays them bit-exact (test_wwpb_ppe_drv.jl BMKILL; zeroing BTKL per
+    call fails it), and d_svs's 2000 STAND2 picture has a grand-fir status-90 snag. The BTKL = MBTL branch needs
+    BASMRT > WK2 after BMKILL's PROB − 1E-6 clamp (:205-206), i.e. Prognosis mortality within 1E-6 of PROB; BM MORTS
+    does not produce that (MEASURED max WK2/PROB 0.175, even with MORTMULT ×50 on small trees), so it is ported but
+    not reached by any case.
+15. OCVREM(7) (bmkill.f:318) gets CVOLREM(ISTD,1) + CVOLREM(ISTD,2) of the WWPB sanitation/salvage after CUTS has set it;
+    LDSUM books IOSUM(8) = OCVREM(7)/GROSPC + .5 (ldsum.f:181) whether or not a tree was cut, so the .sum "removed total
+    cuft" shows beetle-management volume with 0 removed trees (d_year 1990: 2514 / 2512). Not a bug, ported
+    (summary.jl after grow_cycle!).
+
+## wwpb/bmout.f:641-642, 712-713, 772-773 MOD(…, ISTP(k,I)) with ISTP = 0 when DISPERSE does not list the stands 1..N ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+Historical PPE tree (bc6e2377^), oracle FVSppbmp (test/fixtures/wwpb_ppin/build_fvsppbmp.sh). BMOUT's per-stand output
+gates read `IF ((IYEAR .GT. IEND(k,I)) .OR. (IYEAR .NE. IBEG(k,I) .AND. MOD(IYEAR-IBEG(k,I),ISTP(k,I)) .NE. 0))`
+with I = SINDX = BMSDIX(ISTD), a PPE stand number. BMSETP initializes IBEG/IEND/ISTP to -1 only for I = 1..BMSTND
+(bmsetp.f:174-184), so when the DISPERSE list does not hold the stands 1..N (e.g. DISPERSE placed after the first stand:
+BMSDIX = [2,3], BMSTND = 2) the entry I = 3 is still 0. Fortran gives no short-circuit guarantee and gfortran evaluates
+the MOD although IYEAR > IEND = 0 already decides the test: integer division by zero ⇒ SIGFPE (exit 136) in the first
+BMOUT call of the stand, whenever BMOUT/BMTOTALS output is on (LBMLPY/LBMCYC; without it bmout jumps to 800 first).
+Operands (a -g copy with a WRITE before the gate; backtrace bmout.f:641 ← bmdrv ← alstd2): IYEAR 1990, I 3, BMSTND 2,
+IBEG/IEND/ISTP(1,3) = 0/0/0 (the I = 2 call before it: -1/-1/-1). The fourth gate (:836-837) reads ISTP(3,1),
+a typo for ISTP(3,I), and cannot trap.
+
+Correct limit: evaluate the MOD only when the IEND test has not already bypassed — split each gate into
+`IF (IYEAR .GT. IEND(k,I)) GOTO lab` and `IF (IYEAR .NE. IBEG(k,I) .AND. MOD(…) .NE. 0) GOTO lab`. Same result
+whenever the stock code does not trap (an unset I always bypasses, IEND = 0 < IYEAR).
+
+PATCH: docs/patches/livecrash_bmout_istp0.patch (applied by build_fvsppbmp.sh). ZERO REGRESSION: the 22 committed
+drv cases rerun on the patched oracle — every .bml/.bmc byte-identical to the goldens. Case d_dsub (the layout above)
+completes and is the golden for FVSjl's faithful mixed indexing (previous section, item 1). Upstream draft:
+/workspace/.postswap/resume/upstream_bmout_istp0.md.
+
+## ppbase/src/putstd.f + getstd.f save the SVS commons only up to NDEAD / NSVOBJ / NCWD — stands share the slots past them (EMULATED, no patch, 2026-12-24)
+
+PPE swaps each stand in and out of the FVS commons with PUTSTD/GETSTD. For SVS it saves ISNSP IYRCOD ISTATUS OIDTRE
+CRNDIA CRNRTO OLEN ODIA FALLDIR PBFALL SNGDIA SNGLEN SPROBS for 1..NDEAD, IOBJTP IS2F XSLOC YSLOC for 1..NSVOBJ and
+CWDDIA CWDLEN CWDPIL CWDDIR for 1..NCWD (putstd.f:368-373, 755-791), and never SNGCNWT, CWDWT, SVMSAVE or FMSVCM. The
+slots past a stand's counts keep the previously processed stand's data. SVSNAD looks for free snag slots over all
+MXDEAD entries (ISTATUS = 0, svsnad.f:154/335/479/530) and SVOUT's compress also scans MXDEAD (svout.f:737). So in a
+2-stand SVS run STAND2's cycle-1 snags go to slots 486..970 behind STAND1's leftovers, STAND2's PUTSTD saves the
+leftovers 1..485 as its own, and at the next picture each stand's compress picks up the other's snags (NDEAD 485 → 970;
+the STAND2 pictures show tree numbers up to 970 and unaged status-90/98 snags). MEASURED (FVSppbmp with SVMORT/SVSNAD/
+SVOUT traces): `SVO 1 2 2000 485`, then `SVM 1 2 2 2000 970`. No crash; only the SVS pictures are affected.
+
+FVSjl emulates it in the PPE runner: the stands' SVS arrays are one shared set (svs.jl `svs_ppe_adopt!`), PUTSTD/GETSTD
+copy the first NDEAD/NSVOBJ/NCWD entries (`svs_ppe_putstd`/`svs_ppe_getstd!`) at the ppmain.f points (initial
+processing, phase 1 GRINCR…BMSDIT, phase 2 BMKILL…GRADD, with a phase-1 rendezvous so the order is P2(1) P2(2) P1(1)
+P1(2)), and BMKILL's SVMORT(2, BTKL) runs after the stand's phase-2 GETSTD. Case d_svs (d_year + SVS): all six
+pictures, the index and the ground file equal the oracle's except the four crown-diameter fields, which come from the
+historical BM crown-width equation (4.0 ft; the current FVSbm_g16 single-stand run of STAND1 draws 5.0, as FVSjl does).
+PPE writes no "End of projection" picture (that SVOUT is MAIN's, fvs.f:463). Not emulated: the never-saved SNGCNWT /
+CWDWT / FMSVCM scalars (FFE fire pictures under PPE) and the SVS bookkeeping of stands without an SVS keyword (their
+SVMORT calls still run on the shared common in FVS).
+
+## ppbase/src/ppin.f:84-91 a STOP record (KEYRDR KODE = 3) is reported as FVS06 then FVS02 (cosmetic, NOT patched, 2026-12-24)
+
+KEYRDR returns KODE = 3 for STOP (base/src/keyrdr.f:59-62); PPIN only knows 0/1/2, so `IF (KODE.NE.2) GOTO 20` calls
+ERRGRO(.TRUE.,6) ("FVS06 … RECORDS READ=…", the count being the restored stand's IRECNT), reads on, hits EOF and calls
+ERRGRO(.FALSE.,2) (FVS02). The run still exits 0 after PROJECT; STOP is ignored. Present since the open-fvs import
+(dbdbb998). Not the reason the per-stand summaries are missing: PPE writes them only through post-PROJECT output
+keywords (ppin.f options 21 COPYSUM, 26 YIELDS → yields.f SUMOUT; STNDTABS → sndtbs.f). make_goldens.py adds
+`COPYSUM` + `YIELDS` before STOP to get <case>.ysum, the reference for FVSjl's per-stand .sum.

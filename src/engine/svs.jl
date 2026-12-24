@@ -1661,9 +1661,11 @@ the main one (RANNGET(SVS0)), lay out the subplots (SVGTPL), place every record'
 records become snags), and write the "Inventory conditions" picture. With FFE on, that picture's CWD comes from an
 FMCBA(IY(1),1) dead-fuel load that SVSTART then zeroes (svstart.f:66-111) — run here on a copy of the fire state.
 """
-function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true)
+function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true,
+                    common::Union{Nothing,SVSState} = nothing)
     s.control.svs_on || return nothing
     sv = SVSState(stem, s)
+    common === nothing || svs_ppe_adopt!(sv, common)                     # PPE: one SVDATA/SVDEAD common for all stands
     sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
     s.svs = sv
     new_index && open(string(sv.stem, "_index.svs"), "w") do f; print(f, "#TREELISTINDEX\n"); end
@@ -1681,6 +1683,48 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
         _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
     end
     return nothing
+end
+
+# ---- PPE stand swapping of the SVS commons (ppbase/src/putstd.f:252-279,368-373,753-791; getstd.f the mirror) ----
+# The SVDATA/SVDEAD/FMSVCM arrays are ONE common that every PPE stand shares. PUTSTD saves, and GETSTD restores, only the
+# first NDEAD snag slots (ISNSP IYRCOD ISTATUS OIDTRE CRNDIA CRNRTO OLEN ODIA FALLDIR PBFALL SNGDIA SNGLEN SPROBS), the
+# first NSVOBJ objects (IOBJTP IS2F XSLOC YSLOC) and the first NCWD CWD pieces (CWDDIA CWDLEN CWDPIL CWDDIR); CWDWT and
+# FMSVCM's IOBJTPTMP/IS2FTMP are not saved at all. The slots past a stand's counts keep whatever the previously
+# processed stand left there, and SVSNAD (svsnad.f:154/335/479/530) and SVOUT's compress (svout.f:737) scan all
+# MXDEAD slots — so a stand adds its new snags into the slots after the other stand's leftovers (ISTATUS ≠ 0), its
+# PUTSTD then saves the leftovers as its own, and SVOUT's compress of the next stand counts them (NDEAD 485 → 970,
+# MEASURED FVSppbmp, docs/FVS_SOURCE_BUGS.md "ppbase/src/putstd.f + getstd.f save the SVS commons only up to …").
+# Reproduced by sharing the arrays.
+const _SVS_PPE_NDEAD  = (:isnsp, :iyrcod, :istatus, :oidtre, :crndia, :crnrto, :olen, :odia, :falldir, :pbfall,
+                         :sngdia, :snglen)
+const _SVS_PPE_NOBJ   = (:iobjtp, :is2f, :xsloc, :ysloc)
+const _SVS_PPE_NCWD   = (:cwddia, :cwdlen, :cwdpil, :cwddir)
+const _SVS_PPE_COMMON = (_SVS_PPE_NDEAD..., :sprobs, _SVS_PPE_NOBJ..., _SVS_PPE_NCWD..., :cwdwt, :iobjtptmp, :is2ftmp)
+
+"Point `sv`'s common arrays at `common`'s (the PPE's single SVDATA/SVDEAD/FMSVCM storage)."
+svs_ppe_adopt!(sv::SVSState, common::SVSState) =
+    (for f in _SVS_PPE_COMMON; setfield!(sv, f, getfield(common, f)); end; sv)
+
+"PUTSTD: the saved part of the stand's SVS arrays (first NDEAD / NSVOBJ / NCWD entries)."
+function svs_ppe_putstd(sv::SVSState)
+    d = Pair{Symbol,Any}[]
+    for f in _SVS_PPE_NDEAD; push!(d, f => getfield(sv, f)[1:sv.ndead]); end
+    push!(d, :sprobs => sv.sprobs[1:sv.ndead, :])
+    for f in _SVS_PPE_NOBJ; push!(d, f => getfield(sv, f)[1:sv.nsvobj]); end
+    for f in _SVS_PPE_NCWD; push!(d, f => getfield(sv, f)[1:sv.ncwd]); end
+    return d
+end
+
+"GETSTD: write a PUTSTD image back into the (shared) arrays; everything past the saved counts is left as it is."
+function svs_ppe_getstd!(sv::SVSState, d)
+    for (f, v) in d
+        if f === :sprobs
+            sv.sprobs[1:size(v, 1), :] .= v
+        else
+            copyto!(getfield(sv, f), 1, v, 1, length(v))
+        end
+    end
+    return sv
 end
 
 "GRINCR's \"Beginning of cycle\" picture (grincr.f:285-287, ICYC>1, after EVMON/ECSTATUS, before CUTS); once per cycle."

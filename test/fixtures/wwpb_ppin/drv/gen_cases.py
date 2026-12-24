@@ -7,7 +7,7 @@ def f(name, *vals):
     for v in vals:
         s += f"{'' if v is None else v:>10s}"
     return s.rstrip() + "\n"
-def stand(sid, si="60.0", tre="lpst.tre", fmt=None):
+def stand(sid, si="60.0", tre="lpst.tre", fmt=None, extra=""):
     return f"""ADDSTAND
 
 STDIDENT
@@ -23,16 +23,19 @@ OPEN            2.
 {tre}
 TREEDATA         2.
 CLOSE            2.
-PROCESS
+{extra}PROCESS
 
 """
 TFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,\nT60,7I1,T60,F3.0)"
 # damage codes (3 code/severity pairs) in cols 40-51
 DFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T40,6I2,\nT60,7I1,T60,F3.0)"
-def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}, fmts={}):
+def locs(stands, areas, extra_locs=()):
     s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas)))
-    s += "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
-    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre"), fmt=fmts.get(x)) for x in stands)
+    return s + "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}, fmts={}, extra=""):
+    s = locs(stands, areas, extra_locs)
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre"), fmt=fmts.get(x), extra=extra)
+                                             for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
 BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
@@ -162,5 +165,42 @@ C["d_year"] = master(f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.",
                      + f("SALVAGE", "1996.", None, "5.", "18.", "4.", "0.", "0.7") + "STAND2\n-999\n"
                      + f("SLASHMGT", "1997.", None, "0.5", "0.9") + "STAND1\n-999\n", areas=(40.0, 25.0),
                      tres={"STAND2": "gfst.tre"})
+# d_year with SVS pictures in both stands: BMKILL's SVMORT(2, BTKL) WWPB snags (status 90) and the PPE stand swap
+# of the SVS commons (PUTSTD/GETSTD save only the first NDEAD/NSVOBJ/NCWD slots: docs/FVS_SOURCE_BUGS.md)
+C["d_svs"] = C["d_year"].replace("CLOSE            2.\nPROCESS", "CLOSE            2.\nSVS\nPROCESS")
+assert C["d_svs"].count("\nSVS\n") == 2
+# AREALOCS with STAND2's X left blank (-99999: SPLALO/SPLADS IRC=1) but its area given, so the dispersal still
+# runs: BMATCT's SPLADS returns DIST = 0 for every pair with STAND2 (then floored at CDIST+TDIST), SPLALO X=Y=0
+C["d_noloc"] = master(BASE, HIST).replace(
+    "AREALOCS\nSTAND1                             0.0     100.0      40.0\nSTAND2                           100.0     100.0      40.0\n",
+    "AREALOCS\nSTAND1                          1000.0     100.0      40.0\nSTAND2                                     100.0      40.0\n")
+assert "STAND1                          1000.0" in C["d_noloc"]   # 0.62 mi from (0,100): past the 0.25 mi CDIST+TDIST floor
+# DISPERSE listing only the stands added after it (STAND2, STAND3 = PPE stands 2, 3 at BM list positions 1, 2):
+# FVS indexes the BM arrays by list position (BMSDIT/BMKILL/STOCK/NONSTOCK), by SINDX = BMSDIX (the DO-40/45
+# routines, SPLAAR/SPLALO, BMOUT) and by the PPE stand number (BMHIST, stand-list keywords) at once. The live
+# oracle needs the bmout.f ISTP=0 fix (docs/patches/livecrash_bmout_istp0.patch) to finish this run.
+_H23 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND2", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND3", 6, 40.0) + "-999\n"
+C["d_dsub"] = (locs(("STAND1", "STAND2", "STAND3"), (40.0, 25.0, 30.0)) + stand("STAND1") + "BMPPIN\n" + BASE + "END\n"
+               + stand("STAND2") + stand("STAND3", tre="ppst.tre") + "BMPPIN\n" + _H23
+               + f("SANITIZE", "1993.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND2\nSTAND3\n-999\n"
+               + "END\nPROJECT\nSTOP\n")
+# d_dsub with every keyword family of d_year (drought + WETSCORE, pheromones, Ips, OW, fire, BKPKILL, sanitation /
+# salvage / slash): BMAVG/BMDRGT test STOCK at the list position and read the arrays, SPLAAR and WTSC at SINDX (WTSC
+# is filled by WETSCORE record order: SINDX 3 reads the never-set WTSC(3) = 0); STAND3 carries grand fir.
+_HY = (f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND2", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND3", 6, 40.0) + "-999\n"
+       + f("BMHIST", None, "3.") + "%-26s    %10d%10.1f\n" % ("STAND3", 4, 30.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 3, 50.0) + "-999\n")
+C["d_dsub2"] = (locs(("STAND1", "STAND2", "STAND3"), (40.0, 25.0, 30.0)) + stand("STAND1") + "BMPPIN\n"
+                + f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.")
+                + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5")
+                + f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + f("IPSDV", "3.", "12.", "2.", "0.5")
+                + f("BKPKILL", "1993.", "2.", "4.", "0.5", "2.") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                + f("QFIRE", "1995.", "2.", "1.") + f("ATTRACT", None, "3.", "1.2", "4.", "0.8", "12.")
+                + f("REPRODN", "1.", "5.", "3.", "20.") + f("BMFDBK", "40.") + f("RVDENSE") + f("RANNSEED", "12345.") + BASE
+                + "END\n" + stand("STAND2") + stand("STAND3", tre="gfst.tre") + "BMPPIN\n" + _HY
+                + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND2", 0.7) + "%-26s    %10.3f\n" % ("STAND3", 0.3) + "-999\n"
+                + f("RPHERO", "1991.", None, "60.") + "STAND2\nSTAND3\n-999\n"
+                + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND2\nSTAND3\n-999\n"
+                + f("SALVAGE", "1996.", None, "5.", "18.", "4.", "0.", "0.7") + "STAND3\n-999\n"
+                + f("SLASHMGT", "1997.", None, "0.5", "0.9") + "STAND2\n-999\n" + "END\nPROJECT\nSTOP\n")
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
