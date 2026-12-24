@@ -22,6 +22,8 @@ ROUTINES = {
     'd_dam':     (2010, ['BMSDIT']),
     'd_out':     (2009, ['BMOUT']),
     'd_cov':     (1995, ['BMLITE', 'BMOBB']),
+    'd_bkpk':    (1996, ['BMCBKP']),
+    'd_ow':      (1995, ['BMATCT']),
     'd_out2':    (2009, ['BMOUT']),
     'd_ips':     (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_ips3':    (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),

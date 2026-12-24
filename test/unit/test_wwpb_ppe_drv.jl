@@ -118,11 +118,13 @@ end
 _gbits(g) = (g[1], g[2], reinterpret.(UInt32, Float32[g[3:end]...])...)
 
 # Replays one dump; returns (ncalls, nmoved, mismatches::Vector{String}).
-function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false)
+function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false, drop = (), tweak = nothing)
     m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key"))
     p = m.wwpb
     # control: the same run without the routine's keyword (its GP lists dropped)
     control && filter!(l -> l.actk != _DRV_ACTK[routine], p.gp.lists)
+    filter!(l -> !(l.actk in drop), p.gp.lists)
+    tweak === nothing || tweak(p)
     recs = _drv_records(joinpath(_DRV, "$case.$routine.dump"))
     miy = [1990, 2000, 2010, 2020]
     FVSjl.gp_cset!(p.gp, miy, 3)
@@ -187,10 +189,10 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
 end
 
 # replayed calls per dump: years in the dump window × (1 landscape call | 2 stand calls)
-_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt", "d_cov") ? 6 : case == "d_core" ? 5 :
+_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt", "d_cov", "d_ow") ? 6 : case == "d_bkpk" ? 7 : case == "d_core" ? 5 :
                     case == "d_fire" ? 13 : case == "d_fire2" ? 7 : 12
 const _DRV_NCALL = Dict((c, l) => _drv_years(c) * (l ? 1 : 2) for c in ("d_stress", "d_stress2", "d_stress3",
-                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt", "d_fire", "d_fire2", "d_cov") for l in (false, true))
+                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt", "d_fire", "d_fire2", "d_cov", "d_bkpk", "d_ow") for l in (false, true))
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
@@ -201,7 +203,8 @@ const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDF
                    [(c, r) for c in ("d_ips", "d_ips3") for r in ("BMSETP", "BMCBKP", "BMIPS")] ∪
                    [("d_mgmt", r) for r in ("BMSANI", "BMSALV", "BMSMGT")] ∪
                    [("d_fire", "BMFIRE"), ("d_fire2", "BMFIRE")] ∪
-                   [("d_cov", "BMLITE"), ("d_cov", "BMOBB")]
+                   [("d_cov", "BMLITE"), ("d_cov", "BMOBB")] ∪
+                   [("d_bkpk", "BMCBKP"), ("d_ow", "BMATCT")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
@@ -290,6 +293,15 @@ function _sdit_replay(case; damage = true)
         append!(bad, ["$(key[1])/$(key[2]): $x" for x in d])
     end
     return n, moved, bad, tre
+end
+
+@testset "WWPB BKPKILL / OWVALUES / OWIPSDV / OWTYPE move BMCBKP / BMATCT vs FVSppbmp" begin
+    @test !isempty(_drv_replay("d_bkpk", "BMCBKP"; drop = (317,))[3])          # bad years (both beetle types)
+    @test !isempty(_drv_replay("d_bkpk", "BMCBKP"; tweak = p -> filter!(l -> !(l.actk == 317 && l.prms[2] == 3f0), p.gp.lists))[3])
+    @test !isempty(_drv_replay("d_ow", "BMATCT"; drop = (310,))[3])            # OWVALUES
+    @test !isempty(_drv_replay("d_ow", "BMATCT"; drop = (311,))[3])            # OWIPSDV
+    q = FVSjl.ppe_read_master(joinpath(_DRV, "d_bkpk.key")).wwpb             # FVS defaults (no OWTYPE)
+    @test !isempty(_drv_replay("d_ow", "BMATCT"; tweak = p -> (p.outoff = q.outoff; p.ufloat = q.ufloat; p.stocko = q.stocko))[3])
 end
 
 @testset "WWPB BMSDIT tree bridge + BMDAMAGE seed vs FVSppbmp" begin

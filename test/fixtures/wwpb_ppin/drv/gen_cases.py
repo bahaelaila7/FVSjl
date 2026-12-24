@@ -117,5 +117,11 @@ C["d_out2"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", 
 # year) and the 0.01 floor (later) exercises the GRF screen (bmobb.f:105/115) both ways.
 C["d_cov"] = master(f("LIGHTN", "1.", "200.") + f("OTHERBB", "1.", "15.", "3.", "0.", "0.6", "0.005") + BASE, HIST,
                     areas=(0.5, 0.5))
+# BKPKILL bad years (bmcbkp.f:119-170): main beetle 1991-92, then Ips (type 3, with IPSDV) 1994-95
+C["d_bkpk"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("BKPKILL", "1991.", "2.", "1.", "0.5", "0.05")
+                     + f("BKPKILL", "1994.", "2.", "3.", "0.8", "0.2") + BASE, HIST + HIST3)
+# Outside World (bmatct.f:190-225): OWVALUES from 1992, OWIPSDV (Ips, with IPSDV) from 1993, OWTYPE float 1
+C["d_ow"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                   + f("OWIPSDV", "1993.", "1.5", "25.", "8.", "4.") + f("OWTYPE", "1.", "1.", "40.") + BASE, HIST + HIST3)
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
