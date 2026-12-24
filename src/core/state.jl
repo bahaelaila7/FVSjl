@@ -1425,7 +1425,7 @@ mutable struct Establishment
                                     # cross-index of the DO 322 PLANT ABIRTH (estab.f:990/1064/1414); empty ⇒ ITPP=0
     es_xstore::Vector{Float32}      # XSTORE(NCOUNT) (ESHAP2): the ESTPP draw stored on a fresh stocked tally (estab.f:676)
                                     # and re-read by every later call (:677); empty ⇒ the zero-initialised COMMON
-    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×3). estab.f:510-545
+    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×4: IPREP 4 = ROAD). estab.f:510-545
                                 # computes ESB1(NCOUNT) inside the per-plot loop with THAT plot's IPREP (and prep-specific
                                 # TIME), so the SPRE(IPREP) stocking term cancels in PN(IPREP)+ESB−ESB1(IPREP) on the
                                 # fresh AND continuation tallies. Empty ⇒ callers fall back to esb_shift_pt / scalar.

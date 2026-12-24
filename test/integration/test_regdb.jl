@@ -4,8 +4,9 @@
 #   metric/strp/estab.f:705-815); FVS_Regen_Sprouts[_Metric] (DBSSPRT, esuckr.f:350-379); FVS_Summary2[_Metric|_East_Metric]
 #   (DBSSUMRY2, disply.f:427; SUMMARY field 1 = 2).
 # Every FVS_Regen_* / FVS_Summary2* table FVSjl writes must be the set the oracle wrote, each hashed cell-for-cell in row
-# order. Cases (estb IE/EM/KT/CI, AK, strp TT/UT/SN, ls LS/NE/CS, metric BC/ON, sprouts, Summary2 plain/thinned) and the
-# hash scheme: test/fixtures/regdb/make_goldens.py.
+# order. Cases (estb IE/EM/KT/CI, AK, strp TT/UT/SN, ls LS/NE/CS, metric BC/ON, sprouts, Summary2 plain/thinned, and the
+# *_siteprep runs whose TreeSQL supplies a per-plot SITEPREP — the LOAD=1 plot-data site preps incl. ROAD) and the hash
+# scheme: test/fixtures/regdb/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _RD_DIR = joinpath(@__DIR__, "..", "fixtures", "regdb")
@@ -47,7 +48,7 @@ for l in eachline(joinpath(_RD_DIR, "tables.sha256"))
 end
 const _RD_CASES = sort(collect(keys(_RD_GOLD)))
 
-@test length(_RD_CASES) == 29
+@test length(_RD_CASES) == 34
 @testset "regen reports / Summary2 vs live: $c" for c in _RD_CASES
     v = String(split(c, '_')[c[1:2] == "s2" ? 2 : 1])
     d = mktempdir()

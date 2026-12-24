@@ -9,7 +9,8 @@ Tables (DATABASE REGREPTS ⇒ IREG1..IREG4, SUMMARY 2 ⇒ ISUMARY=2):
                                              then ALL)
   FVS_Regen_Sprouts[_Metric]    DBSSPRT      strp|estb|metric/strp esuckr.f:350-379 (ESNUTR, LSPRUT)
   FVS_Summary2[_Metric|_East_Metric]  DBSSUMRY2  disply.f:427 (cycle rows + RmvCode 1/2 rows of a cut cycle + final row)
-Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with the cards below. Writes <case>.key.in
+Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with the cards below (ONLY=<case,...> regenerates
+just those keyfiles and prints their hashes without rewriting tables.sha256). Writes <case>.key.in
 (@DB@/@OUT@ placeholders) and tables.sha256: per case, one line per FVS_Regen_* / FVS_Summary2* table the oracle wrote
 (`<case> <table> <sha256>`; SHA-256 over the rows in insertion (rowid) order, every column but CaseID; REAL big-endian
 IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended), or `<case> - none` when it wrote
@@ -78,10 +79,40 @@ CASES = {
     's2_ls':      ('ls', '103337570010661', '', None, kw('SUMMARY', 2)),
 }
 
-def key_text(stand, pre, estab, dbx):
+# Plot-data site preps (esplt1.f:73 IPPREP=IPVARS(5), the tree rows' SITEPREP; esplt2.f:229 outside 1..4 ⇒ 1; esplt2.f:274
+# LOAD=1): with no MECHPREP/BURNPREP the NTALLY=1 tally takes each point's code, replicated IDUP times (estab.f:338-352,
+# strp :207-221, ak) — SUMPRE(2)+SUMPRE(4) is the report's PcntMech, IPREP drives ESTOCK/ESSUBH. FIA SITEPREP is NULL, so
+# the TreeSQL substitutes a code per PLOT_ID (every other column as stored).
+PREP = "CASE PLOT_ID WHEN 1 THEN 4 WHEN 2 THEN 2 WHEN 3 THEN 3 ELSE 9 END"
+SITEPREP_CASES = {
+    # NOINGROW: an AUTOES ingrowth call clears LOAD for good (estb/estab.f:246), so without it the plot preps never reach
+    # the dated tally
+    'ie_siteprep': ('ie', '11855985010690', kw('THINBTA', 2016, 5.0), kw('NOINGROW') +
+                    kw('TALLYONE', 2016, 2016) + kw('PLANT', 2016, 'DF', 300) + kw('TALLYTWO', 2026, 2016), S2, PREP),
+    'em_siteprep': ('em', '196378260020004', kw('THINBTA', 2, 20.0),
+                    kw('NOINGROW') + kw('TALLYONE', 2, 2) + kw('PLANT', 2, 'DF', 200), S2, PREP),
+    'tt_siteprep': ('tt', '2750433010690', '', kw('PLANT', 2, 'PP', 300) + kw('PLANT', 2, 'DF', 100), S2, PREP),
+    'ak_siteprep': ('ak', '10709344010497', kw('THINBTA', 2, 20.0), kw('TALLYONE', 2, 2) + kw('PLANT', 2, 'WS', 200), S2, '3'),
+    'on_siteprep': ('on', '21047926010661', kw('THINBTA', 2, 40.0), kw('PLANT', 2, 'SW', 600), S2, '4'),
+}
+
+def tree_sql(v, prep):
+    if prep is None:
+        return "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\n"
+    c = sqlite3.connect(f"file:{os.path.join(here, '..', 'tiered', v, 'stands.db')}?mode=ro", uri=True)
+    cols = [r[1] for r in c.execute('pragma table_info(FVS_TREEINIT_COND)') if r[1] != 'SITEPREP']
+    c.close()
+    lines, cur = [], 'SELECT'
+    for col in cols:                                    # FVS keeps each SQL line; keep them short
+        if len(cur) + len(col) > 70: lines.append(cur); cur = ''
+        cur += ' ' + col + ','
+    lines += [cur, f' {prep}', ' AS SITEPREP']               # FVS reads keyword-file records to column 80
+    return '\n'.join(lines) + "\nFROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\n"
+
+def key_text(stand, pre, estab, dbx, v=None, prep=None):
     return (f'STDIDENT\n{stand}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
-            "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
-            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + pre + kw('NUMCYCLE', 5.0) +
+            "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n" +
+            tree_sql(v, prep) + "EndSQL\nEND\n" + pre + kw('NUMCYCLE', 5.0) +
             ('ESTAB\n' + estab + 'END\n' if estab is not None else '') + 'DATABASE\n' + dbx + 'END\nPROCESS\nSTOP\n')
 
 def field(x):
@@ -102,8 +133,12 @@ def table_hash(c, table):
 
 if __name__ == '__main__':
     lines = []
-    for case, (v, stand, pre, estab, dbx) in sorted(CASES.items()):
-        txt = key_text(stand, pre, estab, dbx)
+    ALL = {c: spec + (None,) for c, spec in CASES.items()}
+    ALL.update(SITEPREP_CASES)
+    only = os.environ.get('ONLY')
+    for case, (v, stand, pre, estab, dbx, prep) in sorted(ALL.items()):
+        if only and case not in only.split(','): continue
+        txt = key_text(stand, pre, estab, dbx, v, prep)
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory(dir=os.environ.get('REGDB_TMP')) as td:
             shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
@@ -114,5 +149,5 @@ if __name__ == '__main__':
             ts = tables(c)
             lines += [f'{case} {t} {table_hash(c, t)}' for t in ts] or [f'{case} - none']
             c.close()
-    open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    if not only: open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))
