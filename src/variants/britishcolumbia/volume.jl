@@ -5,7 +5,8 @@
 # taper dib(h)=FF·X^EXPO in METRIC (m³); MIN wraps it (imperial↔metric); CFVOL gates merch. all_BC
 # exercises TOTAL cubic only (merch=0). Coefficients: data/britishcolumbia/vol_taper_iz2.csv (the IZ=2
 # / FIZ=2 column, the only one BC uses) + vol_sptr.csv (BC species → Kozak species). Thresholds from
-# grinit.f: STMP=30cm, TOPD=10cm, DBHMIN=17.5cm (12.5 for PL sp7). ⚠ merch/board (BFVOL) TODO.
+# grinit.f: STMP=30cm, TOPD=10cm, DBHMIN=17.5cm (12.5 for PL sp7). Merch cubic = TVOL below; board feet are
+# always 0 in BC (canada/bc/vols.f:238 BFV(I)=0.0, "Board feet not computed in this variant").
 # =============================================================================
 
 const BC_M3toFT3 = 35.314455f0

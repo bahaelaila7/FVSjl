@@ -928,8 +928,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         smult <= 0f0 && continue                       # esuckr.f:211 — SMULT≤0 ⇒ no sprouts for this stump
         # NE and SN share the ESUCKR structure: NUMSPR=NSPREC records, each PREM reduced by ESSPRT survival
         # (both VARACD-branched in essprt.f). NE uses its own CASE('NE') tables (nsprec_ne / essprt_ne); SN
-        # uses nsprec_sn / essprt_sn. ⚠ NE aspen suckering (ESASID(NE)=49 → ASSPTN) is still TODO — for a cut
-        # sp49 record NE would call ASSPTN to reset PREM before ESSPRT; absent it, sp49 uses the plain PREM.
+        # uses nsprec_sn / essprt_sn. Aspen (NE ESASID=49 and the other variants' asp_idx) goes through ASSPTN below.
         numspr = on ? 2 : ne ? nsprec_ne(issp, dstmp) : cs ? nsprec_cs(issp, dstmp) : ls ? nsprec_ls(issp, dstmp) : cr ? nsprec_cr(issp, dstmp) : tt ? nsprec_tt(issp, dstmp) : ut ? nsprec_ut(issp, dstmp) : so ? nsprec_so(issp, dstmp) : nc ? nsprec_nc(issp, dstmp) : ie ? nsprec_ie(issp, dstmp) : ci ? nsprec_ci(issp, dstmp) : em ? nsprec_em(issp, dstmp) : bm ? nsprec_bm(issp, dstmp) : west ? nsprec_west(wv, issp, dstmp) : nsprec_sn(issp, dstmp)
         # NE/CS aspen: ASSPTN replaces PREM with the Crouch-polynomial sucker TPA (per cut aspen) BEFORE
         # ESSPRT (esuckr.f:225-228). SPA = poly(ISHAG) clamped [2608,30125], scaled by cut-aspen BA/198.

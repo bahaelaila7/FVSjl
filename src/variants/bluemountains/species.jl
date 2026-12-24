@@ -46,9 +46,9 @@ end
 
 load_species_coefficients!(s::StandState, v::BlueMountains) = init_blockdata!(s, v)
 
-# Species crosswalk (SPCTRN, bm/spctrn.f: shared western ASPT, BM target = FOREST-DEPENDENT column 4..13;
-# default col 4). NOTE (chunk 0): data/bluemountains/species_translation.csv carries EM's rows as a
-# PLACEHOLDER — native BM stands resolve by direct alpha match; real BM ASPT extraction is a species TODO.
+# Species crosswalk (SPCTRN, vie/spctrn.f: shared western ASPT, BM column selected by VARACD). The target lands in
+# col 4 of the 7-col CSV; data/bluemountains/species_translation.csv is the full 442-row ASPT column for BM (vie/spctrn.f SELECT CASE(VARACD)), regenerated from the oracle
+# source and audited in dbfe6bb1 — regression asserts in test/unit/test_species.jl.
 spctrn_column(::BlueMountains) = 4
 
 # Catch-all for a code absent from the crosswalk: BM SPTRN default ISPC1=MAXSP=18 (OH).

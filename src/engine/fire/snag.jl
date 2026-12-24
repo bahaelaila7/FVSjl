@@ -32,8 +32,7 @@ function snag_fall_density(coef::SpeciesCoefficients, ksp::Integer, d::Float32,
     (r6 === :SO && _so_california_fall(kodfor)) && (r6 = :none)
     r6 === :none || return r6_fall_base(r6, ksp, d, itype, kodfor) * fallx * denttl
     # BASE fall rate (fmsfall.f:128/130) is VARIANT-SPECIFIC: SN/CS use −0.001679·d+0.064311; LS uses the
-    # "new equation" −0.006·d+0.18 (a much faster fall); NE uses an ALGSLP table (not yet ported — NE keeps
-    # the SN form here). The small-snag LINEAR-fall breakpoint also differs: SN/CS = 12" (redcedar ksp2 keeps
+    # "new equation" −0.006·d+0.18 (a much faster fall); NE uses an ALGSLP table (the Northeast branch below). The small-snag LINEAR-fall breakpoint also differs: SN/CS = 12" (redcedar ksp2 keeps
     # the last-5% ramp); LS = 18", except cedar/tamarack (ksp 10,11,14) at 12" (fmsfall.f LS:139-145).
     if _ls_ffe(variant)    # ON links fire/ls/fmsfall.f
         modrate = clamp((-0.006f0 * d + 0.18f0) * fallx, 0.01f0, 1f0)   # FVS clamps MODRATE (not base)

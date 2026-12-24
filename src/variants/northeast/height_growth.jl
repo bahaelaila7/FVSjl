@@ -21,8 +21,8 @@
 #   HTG    = SCALE·XHT·HTG·exp(HTCON)             (SCALE=FINT/YR, YR=10; XHT=HTGMULT)
 #   size-cap to SIZCAP[sp,4]
 #
-# HTCON (= ln(HCOR2) when the small-tree height calibration LHCOR2 is on; else 0)
-# rides in via calib.htg_cor — currently 0 for NE (HCOR2 calibration not yet ported).
+# HTCON = calib.htg_cor + ln(HCOR2) when READCORH/REUSCORH set LHCOR2 (htgf.f:172-174 HTCONS entry; see the loop below;
+# strict test test/fixtures/kwcov/ne_readcorh).
 # =============================================================================
 
 include("_htcalc_tables.jl")   # const MAPNE (108), LTBHEC (127×(B1..B5,BH))

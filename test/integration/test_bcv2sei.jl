@@ -8,7 +8,7 @@
 #   - MORCON: GMULT/REIN per species at POT(IPDG(ITYPE,IFOR)) and POT(IPDG2(ITYPE,IFOR)), × V2SEICOR
 #     (morts.f:1004-1031);
 #   - REGENT: RHCON += LOG(V2SEICOR) (regent.f:2032-2035); crown, htgf and regent use MAPHAB(ITYPE).
-# Nine stands in fixtures/bcv2sei/stands.db. The first six share one 1540-tree list of small FD (trees from the
+# Thirteen stands in fixtures/bcv2sei/stands.db. The first six share one 1540-tree list of small FD (trees from the
 # V2-blank fixture, crowns filled from the oracle's cycle-0 PctCr) and differ only in BEC series and site:
 #   msxk01   KAM-MSxk/01    0% 0° 1150 m   DEFAULT ⇒ renamed MSdk, ITYPE stays 4, JBECY = MSdk
 #   kamdk03  KAM-MSdk/03   35% 210° 1300 m  matched ⇒ ITYPE 11
@@ -22,8 +22,18 @@
 #                    exercise the unfloored backdated OLDPCT (crown.f:471).
 #   pysi             the small-FD list with every 7th tree PY and PY site index 20 m: cratet.f:97-103 50-yr PY SITEAR
 #                    (feet), reported in FVS_InvReference (hashed per stand).
-# Goldens (make_goldens.py, 2026-12-23 FVSbc_up): each .sum, plus a SHA-256 per stand×year over every
-# FVS_TreeList_Metric column (CaseID excepted) at full Float64 bits, and one over FVS_InvReference. So a 1-ULP difference in any tree record fails.
+# Four V3 (LV2ATV false) stands, all kamdk01s's site under another BEC (2026-12-24):
+#   sbsmm    KAM-SBSmm/03 on SBS15 (the small list, species cycling through all 15): the SBS logistic small-tree HTG over
+#            the SBSCC CCF partition (regent.f:1249-1268, 1342-1393); DGCONS with no SSKONST block for any SBS series
+#            ⇒ zero DG slopes (dgf.f:2194 GOTO 11); EP/OH's CASE (11,15) leaving DDS as the previous record's
+#            (dgf.f:1950-1964); species without an ST_COEF fit still in REGENT's DO 30 (ZZRAN, XWT blend, DBH dub)
+#   sbsdk    KAM-SBSdk/01 (no SBSdk series anywhere ⇒ every lookup falls to SBS/all) on the small-FD list
+#   sbsmmh   sbsmm on SBS15h (a measured HTG on every record): the V3 small-tree height calibration (regent.f:1775-1925),
+#            SBS form without the CCFL floor ⇒ FVS_CalibStats 'SM' rows
+#   ichh     NEL-ICHmw2/01 on SBS15h: the same calibration with the log-linear ST_COEF EDH (regent.f:1836-1841)
+# CAR-SBPSmk/01 (SBS15) and CAR-SBSdw1/01 (a 6-species small list) cannot be goldened: FVSbc_up dies with SIGFPE on both.
+# Goldens (make_goldens.py, FVSbc_up 2026-12-23; V3 stands + CalibStats 2026-12-24): each .sum, plus a SHA-256 per stand×year over every
+# FVS_TreeList_Metric column (CaseID excepted) at full Float64 bits, one over FVS_InvReference and one over FVS_CalibStats. So a 1-ULP difference in any tree record fails.
 # Both bit-level fixes the oracle measured are therefore locked:
 #   - the decimal POT literals (carkdc: .70 = 0x3F333333);
 #   - BACHLO's ALOG = logf (msxk01: REGENT ZZRAN).
@@ -33,7 +43,7 @@ using Test, FVSjl, SQLite, SHA
 const _V2S_DIR = joinpath(@__DIR__, "..", "fixtures", "bcv2sei")
 const _V2S_STANDS = ["msxk01" => "V2blank", "kamdk03" => "V2blank", "nelwm01" => "V2blank", "carkdc" => "V2blank",
                      "neldef" => "V2blank", "kamdk01s" => "V2blank", "bigmsdk" => "V2big", "bigwm" => "V2big",
-                     "pysi" => "V2py"]
+                     "pysi" => "V2py", "sbsmm" => "SBS15", "sbsdk" => "V2blank", "sbsmmh" => "SBS15h", "ichh" => "SBS15h"]
 _v2s_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _v2s_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _v2s_field(v::Integer) = string(v)
@@ -42,6 +52,7 @@ _v2s_field(::Missing) = "N"
 
 function _v2s_table_hash(d, table, cond, order)
     cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
+    isempty(cols) && return "absent"
     ctx = SHA.SHA256_CTX()
     for r in SQLite.DBInterface.execute(d, "select $(join(cols, ',')) from $table $cond order by $order")
         SHA.update!(ctx, Vector{UInt8}(join((_v2s_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
@@ -60,6 +71,7 @@ function _v2s_year_hashes(dbfile)
         out[string(y)] = _v2s_table_hash(d, "FVS_TreeList_Metric", "where Year=$y", "TreeId,TreeIndex")
     end
     out["inv"] = _v2s_table_hash(d, "FVS_InvReference", "", "SpeciesNum")
+    out["cal"] = _v2s_table_hash(d, "FVS_CalibStats", "", "rowid")
     SQLite.close(d)
     return out
 end
@@ -93,7 +105,7 @@ const _V2S_SPP = ["PW", "LW", "FD", "BG", "HW", "CW", "PL", "SE", "BL", "PY", "E
     end
 end
 
-@testset "BC V2 SEI vs strict oracle: .sum + every TreeList record + InvReference, 5 cycles × 9 stands" begin
+@testset "BC V2 SEI + V3 SBS vs strict oracle: .sum + every TreeList record + InvReference + CalibStats, 5 cycles × 13 stands" begin
     tmpl = read(joinpath(_V2S_DIR, "stand.key.in"), String)
     d = mktempdir()
     cp(joinpath(_V2S_DIR, "stands.db"), joinpath(d, "stands.db"))
@@ -106,12 +118,14 @@ end
         @test length(gold) == 6
         @test _v2s_rows(sum_jl) == gold
         hs = _v2s_year_hashes(out)
-        for y in ["2020", "2030", "2040", "2050", "2060", "2070", "inv"]
+        for y in ["2020", "2030", "2040", "2050", "2060", "2070", "inv", "cal"]
             @test (st, y, get(hs, y, "missing")) == (st, y, _V2S_GOLD[(st, y)])
             nyears += 1
         end
     end
-    @test nyears == 63
-    # non-vacuity: the nine stands really produce nine different projections
-    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 9
+    @test nyears == 8 * 13
+    # non-vacuity: the thirteen stands really produce thirteen different projections, and the two measured-HTG V3 stands
+    # write FVS_CalibStats 'SM' rows (the others an empty table)
+    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 13
+    @test length(unique(_V2S_GOLD[(st, "cal")] for (st, _) in _V2S_STANDS)) == 3
 end

@@ -13,9 +13,9 @@
 # ALGSLP(D, [DCTLOW,DBHCUT,DCTHGH], [1,0.5,0]). For D > DCTHGH SMWGT=0 (pure large tree, X=1);
 # for D < DCTLOW pure small tree. crt01 trees are all > DCTHGH so the large-tree path dominates.
 #
-# STATUS: crt01-exercised species groups (SPIE 4 grand/white fir, 13 ponderosa, 15 western white
-# pine, 18 Engelmann spruce) are ported + validated per-tree vs the live FMCROWW dump
-# (/workspace/.crwork/fmcroww_live_dump.txt). Other groups error loudly (doctrine #5) until ported.
+# STATUS: every SPIE group an FVS ISPMAP can route to FMCROWW is ported (0-25 except 2, which no western
+# ISPMAP uses — the FMCROWE species are routed away in crown_biomass.jl). The `error` branches below are
+# unreachable guards for a group outside that set.
 #
 # REAL*4 EXP/LOG/LOG10 and REAL**REAL are glibc expf/logf/log10f/powf in the gfortran build (fexp/flog/log10f/fpow),
 # not Julia's own Float32 exp/log/^, which differ by an ULP on some inputs (MEASURED FVSie_g16 11855985010690 2006
@@ -190,7 +190,7 @@ end
 
 FMCROWW crown weight XV(0:5) in lb for CR species-group `spie`. `d` DBH(in), `h` HT(ft),
 `ic` crown ratio %, `hp` height percentile (0-100), `sg` V2T (only used by Gambel oak).
-Mirrors cr/fmcroww.f. Errors on species groups not yet ported.
+Mirrors cr/fmcroww.f. Errors on a group no ISPMAP produces (2, or > 25).
 """
 function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::Integer,
                    hp::Float32, sg::Float32)::NTuple{6,Float32}

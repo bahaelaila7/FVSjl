@@ -2,7 +2,7 @@
 # westcascades.jl — the WC (West Cascades) variant singleton + registration.
 #
 # Ported from: wc/*.f (FVS "WEST CASCADES"). WC is the westside R6 "Prognosis" family's
-# STRUCTURAL ANCHOR (roadmap docs/WESTERN_UNPORTED_VARIANTS_ROADMAP.md): PN/EC/CA/WS borrow
+# STRUCTURAL ANCHOR of the westside family: PN/EC/CA/WS borrow
 # its htgf/regent/cratet/dgdriv. It is a western Wykoff-DDS variant, template = BM
 # (formcl/htdbh/sichg/ecocls identical structure).
 # Distinguishing infra (MEASURED, wc/grinit.f + wc/blkdat.f):
@@ -16,19 +16,17 @@
 # Oracle: /workspace/.wcwork/FVSwc_clean (relink bin/FVSwc_buildDir/*.o + isoc23 shim; relink_wc.sh).
 # Canonical test stand: wct01 (tests/FVSwc/wct01.{key,tre}; stand 248112, forest JFOR=6).
 #
-# PORT STATUS — chunk 0 foundation + chunk 3 large-tree DGF + chunk 4 large-tree HTG (both
-# VALIDATED at formula level vs FVSwc_clean DEBUG: DGF DEFAULT DDS 27/27 bit-exact; HTG
-# FINDAG→HTCALC→HGMDCR/HGMDRH 24/24 DEFAULT trees bit-exact, 0 SITAGE mismatches, worst |Δ|
-# 0.00008 = AVH print floor. MEASURED HTCON≡0, XHT≡1, SCALE=1.0 ⇒ htg_period=10, see below).
-# Remaining chunks (species CSV / site / density / regent / crown / mortality / volume) are
-# TODO — dispatching the un-ported hooks on WestCascades() errors loudly (doctrine #5).
+# PORT STATUS — complete: species, site (site_index.jl), DGF (diameter_growth.jl), HTG (height_growth.jl),
+# crown (crown.jl), small trees (regent.jl), mortality (mortality.jl, vwc/morts.f) and volume (volume.jl) are
+# ported; WC is in the tiered strict-oracle suite (test/fixtures/tiered/wc). HTG note: MEASURED HTCON≡0, XHT≡1,
+# SCALE=1.0 ⇒ htg_period=10, see below.
 # =============================================================================
 
 """
     WestCascades <: AbstractVariant
 
 The FVS West Cascades variant (VARACD "WC", MAXSP = 39) — westside R6 Wykoff-DDS anchor,
-Reineke SDI (BM template). PORT IN PROGRESS (chunk 0 foundation + chunk 3 DGF validated).
+Reineke SDI (BM template).
 """
 struct WestCascades <: AbstractVariant end
 

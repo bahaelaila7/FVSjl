@@ -12,7 +12,8 @@
 # Precision: the Fortran does the form/taper math in DOUBLE, stores RFLW/RHFW/TAPCOE as REAL*4, and
 # integrates TCUBIC in REAL(single) — mirrored here (Float64 kernels, Float32 at those boundaries).
 # The 0.1-rounded VOL(1) gives slack. Only the module-free 2-point path is ported (no 3-pt/sf_zero,
-# no upper-stem measurement — the standard FVS case). Small trees (HT≤15, FWSMALL) TODO.
+# no upper-stem measurement — the standard FVS case). Small trees (HT≤15) take the FWSMALL stump dib
+# (profile.f:1411, _fw2_fwsmall below).
 # =============================================================================
 
 include(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "fw2", "fw2_coefs.jl"))

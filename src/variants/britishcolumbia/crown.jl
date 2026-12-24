@@ -3,7 +3,8 @@
 #
 # Standard western CCF (same form as KT): D≥10" → RD1(IC)+D·RD2(IC)+D²·RD3(IC); D<10" → RDA(IC)·D^RDB(IC);
 # clamp ≥0.001; ×P (TPA). NI-derived RD arrays (11 IC classes) for sp1-10,14 (IC=sp for 1-10, IC=3=FD for 14).
-# ⚠ PN-derived (sp11-13,15) uses pnRD/INDCCF — TODO (not exercised by all_BC = sp14). Crown-width (B1-6) TODO.
+# PN-derived (sp11-13,15) take the PN pnRD equations via INDCCF (BC_CCF_PN below, ccfcal.f:200-221). Crown width for
+# FVS_TreeList is crown_width.jl (national cwcalc.f BCMAP; test/unit/test_bc_crwidth.jl).
 # This CCF is the density SPINE: feeds RELDEN (dgf DGCCF term) + regent per-subcycle density (RDJ).
 # =============================================================================
 

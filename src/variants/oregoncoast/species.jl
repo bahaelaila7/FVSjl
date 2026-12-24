@@ -4,8 +4,8 @@
 # Copies the 50 OC species codes into the stand and sets the ORGANON-style control defaults
 # (MEASURED, oc/grinit.f): 5-yr cycle (FINT=5), Stage SDI (LZEIDE=.FALSE.), DGSD=0 (no DG serial
 # correlation — ORGANON is self-contained), LHTDRG=.FALSE. all species. RNG seed 55329 (shared,
-# oc/blkdat.f). ORGANON coefficients (DG/HTG/CR/mortality/volume) live in the ORGANON subsystem
-# (organon/ + vorganon/, UNPORTED) — this scaffold carries only the species codes.
+# oc/blkdat.f). ORGANON coefficients (DG/HTG/CR/mortality/volume) live in the ORGANON subsystem port
+# (organon_*.jl in this directory); this file carries the species codes and control defaults.
 # =============================================================================
 
 const OC_RNG_SEED = 55329.0f0   # oc/blkdat.f DATA S0/SS (shared across all variants)
@@ -40,8 +40,9 @@ end
 
 load_species_coefficients!(s::StandState, v::OregonCoast) = init_blockdata!(s, v)
 
-# Species crosswalk: OC SPCTRN column (oc/spctrn.f). Placeholder col 4 (mirrors 7-col layout);
-# native OC stands resolve by direct alpha match. Real ASPT extraction is a species-chunk TODO.
+# Species crosswalk: OC SPCTRN (vie/spctrn.f CASE('OC')); the target lands in col 4 of the 7-col CSV, and
+# data/oregoncoast/species_translation.csv is the full 442-row ASPT column for OC (vie/spctrn.f SELECT CASE(VARACD)), regenerated from the oracle
+# source and audited in dbfe6bb1 — regression asserts in test/unit/test_species.jl.
 spctrn_column(::OregonCoast) = 4
 
 # Catch-all for a code absent from the crosswalk: OC SPCTRN default (last species OH-ish). The

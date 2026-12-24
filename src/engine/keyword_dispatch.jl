@@ -3428,10 +3428,9 @@ end
 """
     kw_fmin!(s, rec, kr)
 
-Parse the FMIN Fire & Fuels keyword block (read to END, like ESTAB). Activates the FFE
-and captures the SIMFIRE event (date + fire conditions) and FLAMEADJ (flame multiplier /
-crown-fire fraction). The remaining FMIN keywords (snag/fuel setup, reports) are
-recognized but not yet ported, so they are skipped.
+Parse the FMIN Fire & Fuels keyword block (read to END, like ESTAB) and activate the FFE. Every keyword of
+fmin.f's TABLE (54) has a branch below; the text-report-only ones (_FFE_REPORT_KEYWORDS) are no-ops because
+jl emits the DBS tables instead. A name outside the TABLE is FVS01 (fmin.f:127-130 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)).
 """
 # Report-only FFE keywords (text reports); recognized but intentionally no-ops here — the equivalent data
 # is emitted via the DBS path. Distinguished from genuinely-unported MODEL keywords (which get a warning).
@@ -4152,11 +4151,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # report-only FFE keywords (BURNREPT/FUELOUT/SNAGSUM/…): the text reports aren't emitted; the
             # equivalent data is available via the DBS path. Recognized, intentionally a no-op here.
         else
-            # Transparency: jl handles only a subset of the ~53 FMIN/FFE keywords (fmin.f TABLE). The rest
-            # are model/override keywords (MOISTURE/SNAGPBN/FUELMODL/FUELINIT/…) that change the simulation
-            # when used — silently skipping them would produce wrong results with no signal. Warn so the run
-            # is not silently unfaithful. (See docs/audit/INDEX.md "SYSTEMATIC GAP — FMIN handler".)
-            @warn "FMIN/FFE keyword not yet ported — IGNORED (using defaults; result may diverge from FVS)" keyword=k
+            # Every fmin.f TABLE keyword is handled above, so this is a name FMIN does not know: fmin.f:127-130
+            # FNDKEY KODE=1 ⇒ ERRGRO(.TRUE.,1) (FVS01) and read the next record.
+            errgro!(s, 1; irecnt = kr.record_count)
         end
     end
     return
@@ -4165,10 +4162,9 @@ end
 """
     kw_econ!(s, rec, kr)
 
-Parse the ECON economic-analysis keyword block (read to END). Captures the management
-costs (ANNUCST), variable harvest costs by DBH class (HRVVRCST) and harvest revenues by
-species + DBH (HRVRVN) into `EconState` for the discounting core; other ECON keywords
-are recognized but not yet ported.
+Parse the ECON economic-analysis keyword block (read to END). Every ecin.f keyword (_ECON_KEYWORDS) is stored
+by `econ_keyword!` (econ_calc.jl) for the ECCALC / FVS_EconSummary engine; ANNUCST/HRVVRCST/HRVRVN/STRTECON are
+also kept in `EconState` for the legacy whole-tree accumulator. A name outside the list is FVS01 (ecin.f CASE DEFAULT).
 """
 # the ECIN (ecin.f) SELECT CASE keywords
 const _ECON_KEYWORDS = Set(["ANNUCST", "ANNURVN", "BURNCST", "END", "HRVFXCST", "HRVVRCST", "HRVRVN", "LBSCFV", "MECHCST", "NOTABLE",

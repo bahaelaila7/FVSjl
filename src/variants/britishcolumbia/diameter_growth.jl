@@ -8,7 +8,7 @@
 #
 # Coefficients/matcher/DDS/bark in dg_coefficients.jl (VALIDATED: matcher 15/15, DDS 97.1% bit-exact,
 # DGCON = oracle CONSPP on all_BC). Wiring MEASURED: BAL uses FVS PCT = jl `t.crown_ratio` (trees.jl:51
-# "(PCT)"); CR = `t.crown_pct`·0.01. ⚠ V2 regime (non ICH/IDF/SBS/SBPS zones) NOT yet ported.
+# "(PCT)"); CR = `t.crown_pct`·0.01. The V2 regime (ESSF/MS/PP) is bc_v2_dgcons!/bc_v2_dgf! (v2_diameter_growth.jl).
 #
 # ⚠ PENDING full engine-run validation (needs BEC zone on StandState + RELDEN/BA/PCT from engine).
 # TEMP: bc_stand_zone hardcodes all_BC (ICH/ICHmw2/01) until chunk-2 becset habitat→zone is ported.
@@ -50,17 +50,21 @@ function dgf!(s::StandState, ::BritishColumbia)
     bc_lv2atv(zone) && return bc_v2_dgf!(s)      # V2 regime (ESSF/MS/PP): imperial IE-form DDS (chunk 2b)
     inICH = occursin("ICH", zone); inIDF = occursin("IDF", zone)
     nsp = nspecies(BritishColumbia())
+    # DGCONS populates DGCCF1 and the slope arrays only for a species with BOTH a ZNKONST and an SSKONST block
+    # (dgf.f:2194 GOTO 11); the others run with zeros (BC_ZN_ZERO) — every species of an SBS/SBPS stand.
     ip = zeros(Int, nsp); dgccf1 = zeros(Float32, nsp)
     @inbounds for sp in 1:nsp
-        i, _ = bc_resolve_ipjp(sp, series, zone)
+        i, j = bc_resolve_ipjp(sp, series, zone)
+        (i > 0 && j > 0) || continue
         ip[sp] = i
-        i > 0 && (dgccf1[sp] = BC_ZNKONST[i].CCFA)
+        dgccf1[sp] = BC_ZNKONST[i].CCFA
     end
-    @inbounds for i in 1:t.n
+    dds_prev = c.bc_dgf_dds                     # DGF's SAVEd local DDS (-fno-automatic) as the last call left it
+    @inbounds for i in species_major_order(s)   # DO 20 ISPC / DO 10 I3=I1,I2 (IND1) — the order the stale DDS follows
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
-        (sp < 1 || sp > nsp || ip[sp] < 1) && continue
+        (sp < 1 || sp > nsp) && continue
         # RELDN2: per-species CCF floors (dgf.f:1888-1903)
         reldn2 = relden
         (sp == 5 && inICH) && (reldn2 = max(100f0, relden))
@@ -73,7 +77,8 @@ function dgf!(s::StandState, ::BritishColumbia)
         cr  = Float32(t.crown_pct[i]) * 0.01f0
         # crown caps in ICH/IDF for HW/BL/EP-OH (dgf.f:1925-1935)
         ((sp == 5 && inICH) || ((sp == 11 || sp == 15) && (inICH || inIDF))) && (cr = min(0.8f0, cr))
-        wk2[i] = bc_v3_dds(sp, ip[sp], zone, d, bal, cr, conspp, bc_bratio(sp))
+        wk2[i] = dds_prev = bc_v3_dds(sp, ip[sp], zone, d, bal, cr, conspp, bc_bratio(sp), dds_prev)
     end
+    c.bc_dgf_dds = dds_prev
     return s
 end
