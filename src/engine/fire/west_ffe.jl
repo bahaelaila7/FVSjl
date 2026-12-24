@@ -47,14 +47,19 @@ function bc_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Float32)
     ltkil = xht > -1f0
     ltkil || (xht = h)
     iht = unsafe_trunc(Int32, xht * 100f0)
-    # CFVOL / CFTOPK read the species' STMP/TOPD/DBHMIN (the VOLUME-changed Control.sp_*, inches/feet)
-    s.control.merch_init || init_merch_standards!(s)
-    c = s.control
-    vn, vm = bc_tree_vol(sp, d, h, Int(iht); stmp_ft = c.sp_stump_ht[sp], topd_in = c.sp_top_diam[sp],
-                         dbhmin_in = c.sp_dbh_min[sp])
+    # CFVOL / CFTOPK read the species' STMP/TOPD/DBHMIN (the VOLUME-changed Control.sp_*, inches/feet); with no stand
+    # (`s === nothing`, the replayed-call unit test) the bc/grinit.f:99-108 defaults.
+    if s === nothing
+        stmp = bc_vol_stmp(sp) * BC_CMtoFT; topd = bc_vol_topd(sp) * BC_CMtoIN; dbhmin = bc_vol_dbhmin(sp) * BC_CMtoIN
+    else
+        s.control.merch_init || init_merch_standards!(s)
+        c = s.control
+        stmp = c.sp_stump_ht[sp]; topd = c.sp_top_diam[sp]; dbhmin = c.sp_dbh_min[sp]
+    end
+    vn, vm = bc_tree_vol(sp, d, h, Int(iht); stmp_ft = stmp, topd_in = topd, dbhmin_in = dbhmin)
     if ltkil
         bark = bc_bratio(sp)
-        vn, vm = cr_cftopk(vn, vm, d, h, vn, bark, Int(iht), c.sp_stump_ht[sp], c.sp_top_diam[sp])
+        vn, vm = cr_cftopk(vn, vm, d, h, vn, bark, Int(iht), stmp, topd)
     end
     return (vn, vm)
 end
