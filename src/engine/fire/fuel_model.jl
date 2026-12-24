@@ -323,6 +323,26 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     return models
 end
 
+"""
+    fmcfmd_fmtba(s, nsp) -> Vector{Float32}
+
+FMTBA(1:nsp) as FMCFMD reads it from FMCOM (bm/ca/ci/ec/nc/ws/vop/vpn/vut fmcfmd.f): the per-species
+`FMPROB·DBH·DBH·0.0054542` the last FMCBA accumulated. Only SN re-runs FMCBA after a burn (fmburn.f:586-589), so the
+post-burn FMCFMD3 (fmmain.f:189-190) still sees the PRE-fire stand (MEASURED FVSws_up 22959277010497 SIMFIRE 2017:
+post-fire Fuel_Mod2 8 live vs 9 from the survivors' BA). Before any FMCBA, the live list.
+"""
+function fmcfmd_fmtba(s::StandState, nsp::Integer)::Vector{Float32}
+    fb = s.fire.fmtba
+    length(fb) >= nsp && return fb[1:nsp]
+    t = s.trees; out = zeros(Float32, nsp)
+    @inbounds for i in 1:t.n
+        t.tpa[i] > 0f0 || continue
+        sp = Int(t.species[i]); (1 <= sp <= nsp) || continue
+        out[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
+    end
+    return out
+end
+
 @inline _fm_input_override(s::StandState) =
     s.plot.fuel_model_input > 0 && (s.plot.fuel_model_input <= 14 || haskey(_SB_FUEL_MODELS, Int(s.plot.fuel_model_input)))
 
@@ -1208,12 +1228,7 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # PRLONG: BA-fraction in sp {1,10} (long-needle pines). FMTBA = per-species BA (ci/fmcba.f uses 0.0054542·D²·TPA).
     # ci/fmcba.f:332 FMTBA(KSP) += FMPROB·DBH·DBH·0.0054542 per record, then ci/fmcfmd.f:124-132 STNDBA/PRLONG sum
     # FMTBA over SPECIES 1..MAXSP (not per record) — the Float32 association of the BM fix (bm/fmcfmd.f:130).
-    fmtba = zeros(Float32, nspecies(s.variant))
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); (1 <= sp <= length(fmtba)) || continue
-        fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, nspecies(s.variant))
     prlong = 0f0; stndba = 0f0
     @inbounds for sp in 1:length(fmtba)
         stndba += fmtba[sp]

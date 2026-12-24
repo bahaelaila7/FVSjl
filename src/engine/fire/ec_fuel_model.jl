@@ -40,12 +40,7 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
 
     # per-species FFE basal area (FMTBA, ec/fmcfmd.f:206-208 / fmcba.f:375).
     nsp = length(coef_col(s.coef, :dbh_min))
-    fmtba = zeros(Float32, nsp)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i])
-        fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, nsp)
     stndba = 0f0
     @inbounds for sp in 1:nsp; stndba += fmtba[sp]; end
 
