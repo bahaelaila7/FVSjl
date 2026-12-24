@@ -51,6 +51,9 @@ PHOTO = 'PHOTOBAD1'   # a copy of DFGF with PHOTO_REF 1, PHOTO_CODE 'ZZZZ' (writ
 FRACWT = 'FRACWT1'    # a copy of DFGF with SAM_WT 6.0185 (FVS_Cases.SamplingWt goes through list-directed text, dbscase.f:268-275)
 BIG = 'BIG3100'       # DFGF's 50 tree rows 62 times: INTREE stops at MAXTRE = 3000 with the fatal FVS13 (intree.f:136)
 hab520 = kw('STDINFO', '', '520.0')
+_if = lambda last: ('IF\n' + 'BBA GT 1.0'.ljust(225) + '&\n' + (' ' * 225 + '&\n') * 7 + last + '\nTHEN\n' +
+                    'THINBBA           0.0      10.0       1.0\nENDIF\n')
+_parms = lambda n: 'THINBBA         2007PARMS(10.0 + &\n' + (' ' * 79 + '&\n') * n + '0, 1.0, 0., 999., 0., 999.)\n'
 plant100 = lambda y, sp: kw('ESTAB', y) + kw('MINPLOTS', '1.0') + kw('PLANT', y, sp, '10.0', '90.0') * 100 + 'END\n'
 CASES = {
     'ie_fert_ok':    (DFGF, 2, hab520 + kw('FERTILIZ', '2007.0')),
@@ -89,6 +92,17 @@ CASES = {
     # three stands from the FIA DB: the second has 3100 tree rows ⇒ FVS13 (fatal ERRGRO, exit 20): stand 1 complete, stand 2
     # only FVS_Cases + FVS_Error, stand 3 never runs (fia_database.jl INTREE return, run_keyfile break)
     'ie_fvs13db':    ((FRACWT, BIG, DFGF), 1, ''),
+    # MXEXPR = 2000 (OPCOM.F77). IF (evcomp.f:41-66): each record is READ into RECORD*250 and copied to CEXPRS(I..MIN(I+249,
+    # MXEXPR)), a trailing '&' at column J starting the next record at I = J+1 — eight 226-column records ending in '&' put
+    # the ninth at I = 1801, so only its first 200 columns fit; non-blank text past them is dropped with "nn CHARS IGNORED" +
+    # RCDSET 2 and the condition compiles without it (if_trunc thins: "AND BBA GT 9999" is cut). PARMS (opnewc.f:84-97):
+    # continuation records (RECORD*80) past MXEXPR ⇒ ERRGRO(.TRUE.,4), no activity, the rest read as keywords (FVS01).
+    'ie_if_trunc':   (DFGF, 2, _if(' ' * 178 + 'AND BBA GT 2  AND BBA GT 9999')),
+    'ie_if_blank':   (DFGF, 2, _if(' ' * 178 + 'AND BBA GT 2' + ' ' * 40)),
+    'ie_if_short':   (DFGF, 2, _if(' ' * 178 + 'AND BBA GT 2')),
+    'ie_if_bad':     (DFGF, 2, _if(' ' * 178 + 'AND BBA GT    2.0')),
+    'ie_parms_long': (DFGF, 2, _parms(30)),
+    'ie_parms_ok':   (DFGF, 2, _parms(3)),
 }
 
 def field(v):
@@ -161,7 +175,7 @@ with tempfile.TemporaryDirectory() as td:
             lines.append(f'{case} {t} {table_hash(c, t)}')
         lines.append(f'{case} FVS_Cases {cases_hash(c)}')
         c.close()
-        shutil.copy(os.path.join(td, f'{case}.out'), os.path.join(os.environ.get('EXIT_OUTDIR', td), f'{case}.out'))
+        os.environ.get('EXIT_OUTDIR') and shutil.copy(os.path.join(td, f'{case}.out'), os.path.join(os.environ['EXIT_OUTDIR'], f'{case}.out'))
         print(case, r.returncode)
 open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
 open(os.path.join(here, 'rc.txt'), 'w').write('\n'.join(rcs) + '\n')

@@ -6,7 +6,10 @@
 # dbsin.f:936-941 with the stray ENDSQL an FVS01); label sets (lbsplr.f/lbaglr.f); an unknown FIA PHOTO_CODE
 # (fmphotocode.f:647-651); COVER SHRUBS habitat 999 (cvbrow.f:446-454); CLIMDATA with no rows for the stand / a missing file
 # (clin.f:190-203, :298-301); a 3-stand FIA run whose second stand has 3100 tree rows (fatal FVS13: stand 3 never runs) and
-# whose first has SAM_WT 6.0185 (FVS_Cases.SamplingWt via list-directed text, dbscase.f:268-275). Each case: .sum rows, SHA-256 of every output table and run_keyfile's status.
+# whose first has SAM_WT 6.0185 (FVS_Cases.SamplingWt via list-directed text, dbscase.f:268-275); the MXEXPR = 2000
+# expression buffer: IF records past it (evcomp.f:41-66, "nn CHARS IGNORED" + RCDSET 2, the rest compiled — if_trunc
+# thins) and PARMS continuations past it (opnewc.f:84-97, FVS04 + FVS01, no activity). Each case: .sum rows, SHA-256 of
+# every output table and run_keyfile's status.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -40,7 +43,7 @@ end
 const _XS_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in eachline(joinpath(_XS_DIR, "rc.txt"))))
 
 @testset "exit status + FFERT/ESTAB warning paths vs FVS{v}_up" begin
-    @test length(_XS_CASES) == length(_XS_GOLD) == length(_XS_RC) == 22
+    @test length(_XS_CASES) == length(_XS_GOLD) == length(_XS_RC) == 28
     d = mktempdir()
     cp(joinpath(_XS_DIR, "stands.db"), joinpath(d, "stands.db"); force = true)
     for c in _XS_CASES

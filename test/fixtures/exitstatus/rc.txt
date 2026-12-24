@@ -11,6 +11,12 @@ ie_fert_len 10
 ie_fert_ok 0
 ie_fert_sp 10
 ie_fvs13db 20
+ie_if_bad 20
+ie_if_blank 0
+ie_if_short 0
+ie_if_trunc 20
+ie_parms_long 20
+ie_parms_ok 0
 ie_photo_bad 20
 ie_plant100 10
 ie_splabel_long 10

@@ -4526,6 +4526,7 @@ IWAIT, the minimum delay between responses (default 1, IEVNTS(IEVT,3)); EVCOMP r
 the event's first activity group (EVTHEN). Every keyword until ENDIF then goes through its normal handler with LOPEVN set,
 and what it schedules is attached to the event (`_ev_capture!`) with its date field read as a delay (OPNEW `IF (LOPEVN)`).
 """
+const _EV_MXEXPR = 2000                       # OPCOM.F77 MXEXPR: the CEXPRS expression buffer
 function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     _ev_close!(s)
     # evif.f:51-53: EVEND above advanced IEVT; past MAXEVT ⇒ ERRGRO(.FALSE.,10), the run stops (MEASURED FVSsn_up: the
@@ -4534,17 +4535,30 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     iwait = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
     cond = ""
     need = true                               # evcomp.f:41 READ … END=50 still due (first record, or after a trailing '&')
+    pos = 1                                   # evcomp.f I: the CEXPRS slot this record starts at
     while true
         if eof(kr.io)
             need && errgro_fatal!(s, 2; irecnt = kr.record_count)   # evcomp.f:109-112 (fatal)
             break
         end
-        line = strip(read_raw_line!(kr))
+        raw = read_raw_line!(kr)
+        line = strip(raw)
         need = false
         (isempty(line) || startswith(uppercase(line), "THEN")) && (isempty(line) ? continue : break)
+        # evcomp.f:41-66: READ (A) into the 250-character RECORD (initre.f:78), copied to CEXPRS(I..MIN(I+249,MXEXPR));
+        # what does not fit is dropped, and if any of it is non-blank: "nn CHARS IGNORED" + RCDSET(2) (MEASURED FVSie_up:
+        # the condition is compiled without it).
+        r = first(raw, 250)
+        keep = clamp(_EV_MXEXPR - pos + 1, 0, 250)
+        (keep < length(r) && !all(isspace, r[nextind(r, 0, keep + 1):end])) && rcdset!(s, 2)
+        rk = first(r, keep)
+        line = strip(rk)
         # evcomp.f (FVS 5d725206): only a TRAILING '&' (the last non-blank character, not the second '&' of an
-        # '&&' AND operator) is a continuation mark — it is blanked and the next record appended.
-        (endswith(line, "&") && !endswith(line, "&&")) && (line = rstrip(chop(line)); need = true)
+        # '&&' AND operator) is a continuation mark — it is blanked and the next record starts in its slot (I=J+1).
+        if endswith(line, "&") && !endswith(line, "&&")
+            pos += findlast('&', rk)
+            line = rstrip(chop(line)); need = true
+        end
         cond *= " " * line
         uppercase(line) == "THEN" && break
     end
@@ -4684,7 +4698,13 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
     txt = uppercase(join(rec.fields[rec.parms_field:min(7, length(rec.fields))]))
     while (a = findfirst('&', txt)) !== nothing           # opnewc.f:35-57: '&' ⇒ the next record replaces it onward
         eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # opnewc.f:160-163 (fatal)
-        txt = txt[1:prevind(txt, a)] * uppercase(rstrip(read_raw_line!(kr)))
+        nxt = uppercase(rstrip(first(read_raw_line!(kr), 80)))   # RECORD*80 (opnewc.f:37), chars 1..ISTLNB (J=1 if blank)
+        isempty(nxt) && (nxt = " ")
+        # opnewc.f:84-97: each char before the record's first '&' advances ICEX from IAMP; past MXEXPR ⇒ ERRGRO(.TRUE.,4),
+        # KODE=1: no activity, and the rest of the expression is read as keywords (MEASURED FVSie_up: FVS04 + FVS01).
+        k = findfirst('&', nxt)
+        (a - 1) + (k === nothing ? length(nxt) : k - 1) >= _EV_MXEXPR && (errgro!(s, 4); return)
+        txt = txt[1:prevind(txt, a)] * nxt
     end
     ast = try
         _ev_resolve_consts(s, parse_event_condition(String(strip(txt))))
