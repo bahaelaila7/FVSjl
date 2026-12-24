@@ -1078,4 +1078,5 @@ OACC(7) is the PCTILE total (pctile.f) of WK5(I) = (TCF−CFV(I))·P/FINT — ea
 last IND entry back to the first (vols.f:279-283, called from update.f:108 before gradd.f:186 re-sorts) — and OMORT(7) likewise of
 WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT (update.f:72-93). jl summed record-order Σ(ΔCFV·P) and divided once. grow_cycle! now forms both
 totals with `update_accmort_wk` + `pctile_total` over UPDATE's IND (`_ev_update_ind`), the arrays the DBHDIST event-monitor
-distributions already used (src/engine/event_monitor.jl).
+distributions already used (src/engine/event_monitor.jl). On a BAF-60 point (sn_t2999b60) the 1990 mortality is 53603 live and
+with the PCTILE total, 53604 with the record-order sum. Tests: test_errgro_fatal.jl sn_t2999b40, sn_t2999b60 (stock FVSsn_up).

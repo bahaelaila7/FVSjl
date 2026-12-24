@@ -30,6 +30,7 @@
 #   sn_t2999i500   stock SIGSEGV (in DBSERROR's sqlite step); private oracle caps the loops at MAXPLT (livecrash_sdical_maxplt)
 #   sn_t2999b40    2999 trees on one BAF-40 point: SDI/CCF/volumes overflow their I-fields and MAI its F6.1 (`******`), and the
 #                  accretion is the PCTILE total of the per-record WK5 in UPDATE's IND order (18256, record-order Σ gave 18255)
+#   sn_t2999b60    the same on a BAF-60 point: the 1990 mortality is OMORT(7), the PCTILE total of WK6 (53603; record-order 53604)
 # Goldens: test/fixtures/errgro_fatal/make_goldens.py (FVS{sn,ie,bc}_up 2026-12-24; the cases above marked private on
 # /workspace/.fvsup/tmp/fvsbug1224/FVS{ie,oc,sn}_fb1224) — each .sum, the table set, the FVS_Cases StandIDs and the SHA-256 of
 # every other table.
@@ -62,7 +63,7 @@ for l in eachline(joinpath(_EGF_DIR, "tables.sha256"))
 end
 
 @testset "fatal ERRGRO stops the run vs FVS{v}_up" begin
-    @test length(_EGF_CASES) == 42
+    @test length(_EGF_CASES) == 43
     d = mktempdir()
     for c in _EGF_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
