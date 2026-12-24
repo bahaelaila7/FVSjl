@@ -1343,3 +1343,72 @@ FVSjl (src/engine/root_disease.jl):
 
 Both now follow the patched oracle. Tests: test/integration/test_rdin_keywords.jl {ie,bm}_{k,r}_infk0. Their goldens come
 from the patched oracle; make_goldens.py's PATCHED set.
+
+## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (FIXED: private oracle, 2026-12-24)
+
+**PAREA(0).** In an annosus run (RRTYPE 1 and/or 2, so MAXRR < 3), a species that is not a host of the active types gets
+IDI = IDITYP(IRTSPC(ISP)) = 0. Several routines then index the per-type arrays with it:
+
+* rdestb.f:68 `PROBIU(N) = ANS*PAREA(IDI)` (new regeneration records);
+* rdbout.f:188/:211-:242 (the BBOUT table: SUMLIV/ROWSUM/CLKILL divided by PAREA(IDI), and SAREA − PAREA(IDI));
+* rdbbdo.f:191-192 (PAREA(RRTYPE), FRINGE(RRTYPE) with RRTYPE = 0);
+* rdcsd.f:151/:198/:200/:284 and rdbb3.f:102/:123, rdbb4.f:121/:146/:204 (the same RRTYPE = 0 reads).
+
+In /RDCOM/ the word before PAREA is ORATE(3·MAXSP) and the word before FRINGE is EXPINF(4,2). Both are normally 0.
+ORATE(3·MAXSP) becomes non-zero only once 3·MAXSP bark-beetle events are booked in a cycle (69 for IE).
+
+MEASURED with FVSie_up and FVSbm_up. Every case is the 464-record test stand, AS/OH/DF PLANT in 2012, and
+`BBTYPE1 2022 AS`. The test/fixtures/rdin_kw cases:
+
+* e_bbas (RRTYPE 1): exact. PAREA(0) = 0, and the non-host is booked as outside-only.
+* e_bbas2 (RRTYPE 1 2): SIGFPE (invalid, 0/0) at rdbout.f:211 `SUMLIV(J,SP)/PAREA(IDI)`, called from rdoagm.f:140 ←
+  rdtreg.f:188 ← gradd.f:131. rc 136.
+* e_orbb (RRTYPE 1 plus 69 × `BBTYPE1 2002 DF … 0.05 1`, so ORATE(69) = PAREA(0) = 0.05): no trap, but wrong output.
+  A debug print in RDESTB showed PROBIU = 0.27 for the AS/OH regeneration (ANS·0.05). Live therefore books 27% of each
+  non-host record as inside-patch uninfected. The AS beetle row then shows an in-uninfected kill of 0.128, and the outside
+  kill is computed over SAREA − PAREA(0) = 99.95 acres.
+
+**HHT.** rdprin.f:100 `CALL RDROOT(KSP,DBH,ANS,PROOT,RSLOP,HHT)` sizes each infected inventory stump. HHT is a local
+that is never assigned. It is automatic, since the build does not use -fno-automatic. RDROOT uses the height only for a
+stump under 3.5" DBH, and only when BA > 0: `EXP(0.61157·ALOG(HEI)+0.04032·ALOG(BA)−0.80815)`. In a run's first stand,
+BA is 0 at NOTRE, so ANS = 0.01. From the second stand on, BA holds the previous stand's value.
+
+MEASURED with a WRITE in rdprin.f. The input is two identical RRTREIN stands (ie_r_ctl twice, REWIND 2). Stand 2 read
+HHT = 2.11E-19 (stack contents) and BA = 75.14, so the < 3.5" stumps got a root radius of 2.0E-12 instead of 0.01. As a
+result, every FVS_RD_Sum year of stand 2 differs from stand 1. For example, 2012 has 4.14 vs 1.41 infected TPA.
+
+The EFFECT factor in the same RDROOT call is always 1 here. SDINEW = OLDTPA/GROSPC·(ORMSQD/10)^1.605, and every variant's
+GRINIT sets ORMSQD = 0 (e.g. ie/grinit.f:241). That happens before NOTRE (fvs.f:165), and the first ORMSQD assignment is
+at fvs.f:447. So SDINEW = 0, and EFFECT = 1.
+
+**WK1.** rdpr.f:215 `CFVPA = CFVPA + TCLAS*WK1(I)/…` feeds FVS_RD_Sum Live_Merch_CuFt. The US VOLS no longer loads WK1
+(ie/vols.f:202-205: "WK1 array has been replaced with MCFV"; canada/bc/vols.f:169 still does).
+
+* At the inventory RDPR (fvs.f, before any growth), WK1 holds whatever the previous stand left: 0 in a run's first stand,
+  then the previous stand's last values.
+* MEASURED with the same two-stand run, after the HHT patch: 2002 Live_Merch_CuFt is 0 for stand 1 and 22.58 for
+  stand 2. A 4-stand run (BBOUT + INFSIMS stand A, then B, C without RD, D) gave 34.06 and 33.52 for B and D.
+* During the projection, WK1 holds DGDRIV's DG (ie/dgdriv.f:142). So in US variants the column reports Σ TCLAS·DG, not
+  merchantable volume. That is a separate design-level bug. FVSjl matches it, and it is reported upstream, not patched.
+
+FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdfu1224, which also
+carries livecrash_rd_pkills0.patch):
+
+* PAREA/FRINGE: PA (and FR) = 0 when IDI (RRTYPE) ≤ 0. RDESTB: PROBIU = 0. RDBOUT: the inside-patch SUMLIV/ROWSUM/CLKILL
+  are set to 0 when PA ≤ 0, because no patch means no inside-patch density. RDBB3/RDBB4 skip a type-0 record.
+* rdprin.f: `HHT = 0.0` before the RDROOT call. A stump has no height, and RDIN's STREAD path passes 0.0 the same way
+  (rdin.f:2005).
+* rdinit.f: WK1(1:MAXTRE) = 0 per stand, which is what the first stand finds.
+
+Zero regression: FVS{ie,bm}_rdp reproduces all 67 pre-existing goldens of test/fixtures/rdin_kw (.sum rows,
+FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle). With the patch, stand 2 of the two-stand run is identical to stand 1 (.sum,
+FVS_RD_Sum, FVS_TreeList).
+
+FVSjl already followed the patched semantics, except in two places, both now fixed in src/engine/root_disease.jl:
+
+* RDESTB set FPROB/FFPROB only for host regeneration. rdestb.f:56-57 sets it for every new record, so e_bbas differed.
+* `rd_bout!` divided by PA = 0, which gives NaN.
+
+FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is 0. Tests: test_rdin_keywords.jl
+{ie,bm}_e_bbas (strict), {ie,bm}_e_bbas2, ie_e_orbb, and ie_m_ms (the 4-stand run). The last three take their goldens
+from the patched oracle (make_goldens.py PATCHED).

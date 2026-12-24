@@ -8,8 +8,8 @@ Inputs (written here first, from committed fixtures, so the generator is self-co
     big.tre   = the plot <= 16 records of test/fixtures/escprs/ie_rd_entry.tre (464 records, 16 plots)
     rtree.tre = big.tre with damage code 61 (Armillaria) severity 1/2/3 on every 3rd record of plots <= 6, plus 6 dead
                 (history 7) copies of plot-2 records with 61 2 — the RRTREIN/RDDAM tree-record initialisation input
-    base.tre  = test/fixtures/rd_kw/tt_rd2t_cc.tre (300 records) — the RRJUMP case, whose big.tre+THINBBA form is an
-                open pre-existing cut-path divergence (docs: /workspace/.postswap/resume/rdkw-1224.md)
+    base.tre  = test/fixtures/rd_kw/tt_rd2t_cc.tre (300 records) — RRJUMP on a stand RDTRP lets triple in cycle 2
+    bcrd.tre  = (committed) the BC host stand BC_TRE_RD of test/unit/test_root_disease.jl (30 records), for bc_k_bbm
 Writes <v>_<case>.key, <v>_<case>.sum.save and tables.sha256: SHA-256 per table (FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle)
 over every column but CaseID/StandID (so a case and its control compare) in rowid order (REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N';
 '|'-joined, '\\n'-ended); 'absent' when the oracle did not create the table. test/integration/test_rdin_keywords.jl hashes
@@ -72,15 +72,20 @@ CASES = {
     'k_open': ('big', ARM + [kw('OPEN', 31), 'rdopen_test.txt'], ''),            # no-op live (opens a file only)
     'k_jctlb': ('base', ARM, THIN + '\n'),                                       # control for k_rrjumpb
     'k_rrjumpb': ('base', ARM + [kw('RRJUMP', '', '', 3.0)], THIN + '\n'),
+    # big.tre + THINBBA: 464 records tripled to 1392 in cycle 1, so RDTRP (grincr.f:226, BEFORE CUTS :302) suppresses
+    # the cycle-2 tripling though the thin leaves ≈330 records (rd/rdtrp.f ITRN.LE.IRRTRE/3)
+    'k_jctl': ('big', ARM, THIN + '\n'),                                        # control for k_rrjump
+    'k_rrjump': ('big', ARM + [kw('RRJUMP', '', '', 3.0)], THIN + '\n'),
     'p_plotinf': ('big', ARM + [kw('PLOTINF', 3), '   1 0.50', '   4 0.30', '-999'], ''),   # vs k_ctl
     'r_ctl': ('rtree', RTI, ''),                                                 # RRTREIN (vs k_ctl)
     'r_tdead': ('rtree', RTI + [kw('TIMEDEAD', 1, 1, 30, 30, 30)], ''),          # vs r_ctl (inventory stumps age)
 }
-# INFKILL 0 (PKILLS = 0) traps in the strict oracles (rdmort.f:147 CURAGE = PROPI*YTKILL/PKILLS 0/0; RRTREIN also
-# rdranp.f:86 NINT(5/PROPIN) from RDSETP's TPROP = PKILLS*0.65): goldens from the PRIVATE patched FVS<v>_rdm0
-# (/workspace/.fvsup/tmp/rdmort0, docs/patches/livecrash_rd_pkills0.patch; docs/FVS_SOURCE_BUGS.md)
-PATCHED = {'k_infk0', 'r_infk0'}
-PATCHED_ORA = os.environ.get('RDM0', '/workspace/.fvsup/tmp/rdmort0')
+# PATCHED cases: goldens from the PRIVATE patched FVS<v>_rdp (/workspace/.fvsup/tmp/rdfu1224 — the strict build +
+# docs/patches/livecrash_rd_pkills0.patch + docs/patches/rd_nonhost_parea0_hht_wk1.patch; docs/FVS_SOURCE_BUGS.md), which
+# reproduces every strict golden here (zero regression). INFKILL 0 (PKILLS = 0) traps in the strict oracles
+# (rdmort.f:147 CURAGE = PROPI*YTKILL/PKILLS 0/0; RRTREIN also rdranp.f:86 NINT(5/PROPIN) from RDSETP's TPROP = PKILLS*0.65).
+PATCHED = {'k_infk0', 'r_infk0', 'e_orbb', 'e_bbas2', 'm_ms'}
+PATCHED_ORA = os.environ.get('RDP', '/workspace/.fvsup/tmp/rdfu1224')
 CASES.update({
     'k_infk0': ('big', ARM + [kw('INFKILL', 0, 'DF', 0.0)], ''),                 # vs k_ctl
     'r_infk0': ('rtree', RTI + [kw('INFKILL', 0, 0), all23('0.0')], ''),         # vs r_ctl
@@ -93,19 +98,101 @@ CASES.update({
     'r_ann1': ('atree', RTA((1,)), ''),
     'r_ann12': ('atree', RTA((1, 2)), ''),
 })
-VARIANTS = {'ie': ('118', '570', sorted(CASES)),
+# INFSIMS field 2 (rdin.f): ISDOUT = 25, or the unit in field 3 — RDIOUT (rdcntl.f:147) writes the per-simulation infection
+# table there (k_isdo: unit 31 bound to a file by the RDIN OPEN keyword). ISD names the file each case's golden saves.
+CASES.update({
+    'k_isd': ('big', ARM + [kw('INFSIMS', 5, 'Y')], ''),                         # vs k_infsim (same run, + fort.25)
+    'k_isdo': ('big', ARM + [kw('OPEN', 31), 'rdisd_test.txt', kw('INFSIMS', 7, 'Y', 31)], ''),
+})
+ISD = {'k_isd': 'fort.25', 'k_isdo': 'rdisd_test.txt', 'm_ms': 'fort.25'}
+# Non-hosts of an annosus run (MAXRR < 3: IDI = IDITYP(IRTSPC) = 0) read PAREA(0)/FRINGE(0) out of bounds — the words
+# before PAREA/FRINGE in /RDCOM/: ORATE(3*MAXSP) and EXPINF(4,2), 0 unless 3*MAXSP beetle events book an ORATE
+# (rdestb.f:68 PROBIU, rdbout.f:211, rdbbdo.f:192, rdcsd.f, rdbb3/4.f). e_bbas: AS regen (non-host) + a BBTYPE1 on AS —
+# the outside-only FPROB path, exact live. e_bbas2 (types 1+2): rdbout.f:211 SUMLIV/PAREA(0) = 0/0 SIGFPE live;
+# e_orbb: 69 (= 3*MAXSP IE) BBTYPE1 events make ORATE(69) = PAREA(0) = 0.05 — live books 27% of the AS regen as
+# inside-patch uninfected and kills it there. Goldens from the patched oracle (PA = 0 for IDI = 0).
+EST = kw('ESTAB', 2012) + '\n' + '\n'.join(kw('PLANT', 2012, sp, n, 90) for sp, n in (('AS', 300), ('OH', 200), ('DF', 100))) + '\nEND\n'
+BBAS = kw('BBTYPE1', 2022, 'AS', 0.0, 0.0, 0.3)
+CASES.update({
+    'e_bbas': ('big', [kw('RRTYPE', 1)] + ANN[1:] + [BBAS], EST),
+    'e_bbas2': ('big', ANN + [BBAS], EST),
+    'e_orbb': ('big', [kw('RRTYPE', 1)] + ANN[1:] + [BBAS] + [kw('BBTYPE1', 2002, 'DF', 0.0, 0.0, 0.05, 1)] * 69, EST),
+})
+# AUTOES (IE LAUTAL): with RRTREIN, RDRDEL (rdrdel.f:138) refreshes ONTCUR(7) after its deletions, and ESNUTR's removal
+# fraction XTPA = ONTREM(7)/ONTCUR(7) (esnutr.f:272) reads that post-thin, post-deletion total: THINDBH 25% gives XTPA
+# 0.3495 (≥ THRES2 0.3: a full tally sequence), 9% gives 0.1037 (≥ THRES1: one tally) — vs 0.25 / 0.09 on the pre-thin TPA.
+THD = lambda e: kw('THINDBH', 2012, 0.0, 999.0, e, 0.0, 0.0, 0.0) + '\n'
+CASES.update({
+    'r_th25': ('atree', RTA((1,)), THD(0.25)),                                  # vs r_ann1
+    'r_th09': ('atree', RTA((1,)), THD(0.09)),
+})
+# Multi-stand (m_ms, 4 stands; REWIND 2 re-reads the tree file): BBOUT (IBBOUT) and the INFSIMS unit (ISDOUT) are set by
+# stand A only and persist — RDINIT (initre.f:188) never resets them — so B and D (RD, no BBOUT/INFSIMS) still write the
+# .out table, FVS_RD_Beetle and fort.25 blocks; C has no RD. Patched oracle: live stand B+ reads two values the previous
+# stand left (rdprin.f HHT, an unassigned local; rdpr.f WK1 at the inventory RDPR) — see docs/FVS_SOURCE_BUGS.md.
+MS = [('msA', True), ('msB', False), ('msC', None), ('msD', False)]
+# m_rr: r_ctl twice in one run. Live (strict), stand 2 sizes its < 3.5" inventory stumps with rdprin.f's unassigned HHT
+# (stack 2.1E-19) and the previous stand's BA (2.0E-12 root radius, not 0.01) and reports the previous stand's WK1 as the
+# 2002 Live_Merch_CuFt; the patched oracle (HHT = 0, WK1 cleared per stand) projects stand 2 = stand 1, as FVSjl does.
+PATCHED.add('m_rr')
+VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
                                'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
-                               'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12'])}
+                               'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12', 'k_jctl', 'k_isd', 'e_bbas', 'e_bbas2']),
+            'bc': ('', '', ['k_bbm'])}
+# BC is a metric build (rdinit.f LMTRIC): k_bbm = BBTYPE1 on FD + BBOUT + INFSIMS on the BC host stand of
+# test/unit/test_root_disease.jl (bcrd.tre, its BC_TRE_RD) — the BBOUT table per HECTARE (rdbout.f FORMAT 1215/1225/1235,
+# /ACRtoHA) and the RDIOUT file.
+ISD['k_bbm'] = 'fort.25'
+BC_HEAD = ('NOAUTOES\nNOTRIPLE\nSTDINFO        80106   231Dd        60.0     315.0      30.0       7.0\nSTDIDENT\n{sid}\n'
+           'DESIGN                                        11.0       1.0\nINVYEAR       1990.0\nNUMCYCLE         6.0\nTREEFMT\n'
+           '(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,\n'
+           'T52,I2,T66,5I1,T54,7I1,T75,F3.0)\n')
+BC_RD = [kw('RRTYPE', 3), kw('RRINIT', 0, 10, 10, 20, 0.1, 10, 3), kw('SAREA', 100), kw('BBTYPE1', 1990, 'FD', 0.0, 1.0, 0.2),
+         kw('INFSIMS', 5, 'Y')]
+
+def stand_text(v, sid, pre, rd, bbout=True, rewind=False):
+    loc, hab, _ = VARIANTS[v]
+    rdin = ('RDIN\n' + '\n'.join(rd) + ('\nBBOUT' if bbout else '') + '\nEND\n') if rd is not None else ''
+    return (f'STDIDENT\n{sid}\n' + kw('STDINFO', loc, hab, 60, 0, 30, 40) + '\n' +
+            kw('DESIGN', -1.0, 1.0, 999.0, 50.0) + '\n' + kw('INVYEAR', 2002) + '\n' + kw('NUMCYCLE', 6) + '\nTREEFMT\n'
+            '(I4,I6,F8.3,I1,A3,F6.1,F5.2,F6.1,F6.1,F5.1,I3,6I2,2I1,5I1,F4.0)\n\n' + pre + rdin +
+            'DATABASE\nRDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\n' +
+            (kw('REWIND', 2) + '\n' if rewind else '') + 'TREEDATA\nPROCESS\n')
 
 def key_text(v, case):
-    loc, hab, _ = VARIANTS[v]
+    if v == 'bc':
+        return (BC_HEAD.format(sid=f'{v}_{case}') + 'RDIN\n' + '\n'.join(BC_RD) + '\nBBOUT\nEND\n'
+                'DATABASE\nRDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\nTREEDATA\nPROCESS\nSTOP\n')
+    if case == 'm_rr':
+        return ''.join(stand_text(v, sid, '', RTI, rewind=k > 0) for k, sid in enumerate(('rrA', 'rrB'))) + 'STOP\n'
+    if case == 'm_ms':
+        rd = ARM + [kw('BBTYPE1', 2012, 'DF', 0.0, 1.0, 0.2)]
+        return ''.join(stand_text(v, sid, '', None if a is None else rd + ([kw('INFSIMS', 5, 'Y')] if a else []),
+                                  bbout=bool(a), rewind=k > 0) for k, (sid, a) in enumerate(MS)) + 'STOP\n'
     tre, rd, pre = CASES[case]
-    return (f'STDIDENT\n{v}_{case}\n' + kw('STDINFO', loc, hab, 60, 0, 30, 40) + '\n' +
-            kw('DESIGN', -1.0, 1.0, 999.0, 50.0) + '\n' + kw('INVYEAR', 2002) + '\n' + kw('NUMCYCLE', 6) + '\nTREEFMT\n'
-            '(I4,I6,F8.3,I1,A3,F6.1,F5.2,F6.1,F6.1,F5.1,I3,6I2,2I1,5I1,F4.0)\n\n' + pre + 'RDIN\n' + '\n'.join(rd) +
-            '\nBBOUT\nEND\nDATABASE\nRDSUM\nRDBBMORT\nTREELIDB       2\nEND\nTREELIST       0\nECHOSUM\nTREEDATA\n'
-            'PROCESS\nSTOP\n')
+    return stand_text(v, f'{v}_{case}', pre, rd) + 'STOP\n'
+
+def _tre(v, case):
+    return 'bcrd' if v == 'bc' else 'rtree' if case == 'm_rr' else CASES[case][0] if case in CASES else 'big'
+
+def bbout_block(out_lines):
+    """The RDBOUT tables (rdbout.f, BBOUT) cut from a live .out: from 6 lines above each 'TREES PER ACRE|HA KILLED BY BARK
+    BEETLES' header through the blank line after the last species row (2 after an 'outside' row, 1 after 'no beetle kill')."""
+    import re
+    blocks = []
+    for h, l in enumerate(out_lines):
+        if not re.search(r'TREES PER (ACRE|HA) KILLED BY BARK BEETLES', l): continue
+        k = h + 7; last = k
+        while k < len(out_lines):
+            x = out_lines[k]
+            if re.match(r'^\s+outside  ', x): last = k + 2
+            elif re.search(r'no beetle kill$', x): last = k + 1
+            elif re.match(r'^ \d{4} |^\s+in-|^\s{10}\S', x) or x == '': pass
+            else: break
+            k += 1
+        blocks += out_lines[h - 6:last + 1]
+    return blocks
 
 def write_trees():
     src = open(os.path.join(fix, 'escprs', 'ie_rd_entry.tre')).read().splitlines()
@@ -152,17 +239,21 @@ if __name__ == '__main__':
             open(os.path.join(here, f'{name}.key'), 'w').write(txt)
             with tempfile.TemporaryDirectory() as td:
                 open(os.path.join(td, f'{name}.key'), 'w').write(txt)
-                shutil.copy(os.path.join(here, CASES[case][0] + '.tre'), os.path.join(td, f'{name}.tre'))
-                exe = os.path.join(PATCHED_ORA, f'FVS{v}_rdm0') if case in PATCHED else os.path.join(ORA, f'FVS{v}_up')
+                shutil.copy(os.path.join(here, _tre(v, case) + '.tre'), os.path.join(td, f'{name}.tre'))
+                exe = os.path.join(PATCHED_ORA, f'FVS{v}_rdp') if case in PATCHED else os.path.join(ORA, f'FVS{v}_up')
                 subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={name}.key',
                                shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 shutil.copy(os.path.join(td, f'{name}.sum'), os.path.join(here, f'{name}.sum.save'))
+                bb = bbout_block(open(os.path.join(td, f'{name}.out')).read().split('\n'))
+                open(os.path.join(here, f'{name}.bbout.save'), 'w').write(''.join(l + '\n' for l in bb))
+                if case in ISD:
+                    shutil.copy(os.path.join(td, ISD[case]), os.path.join(here, f'{name}.isd.save'))
                 if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], name), dirs_exist_ok=True)
                 c = sqlite3.connect(os.path.join(td, 'FVSOut.db'))
                 for t in TABLES:
                     lines.append(f'{name} {t} {table_hash(c, t)}')
                 c.close()
     open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
-    open(os.path.join(here, 'trees.map'), 'w').write(''.join(f'{v}_{c} {CASES[c][0]}\n' for v, (_, _, cs) in
-                                                         sorted(VARIANTS.items()) for c in cs))
+    open(os.path.join(here, 'trees.map'), 'w').write(''.join(f'{v}_{c} {_tre(v, c)} {ISD.get(c, "-")}\n'
+                                                         for v, (_, _, cs) in sorted(VARIANTS.items()) for c in cs))
     print('\n'.join(lines))

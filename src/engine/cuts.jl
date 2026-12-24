@@ -593,6 +593,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         xtpa = rem.tpa / autoes_pre_tpa
         xcuf = autoes_pre_cuft > 0f0 ? rem.cuft / autoes_pre_cuft : 0f0
         s.estab.last_xtes = max(xtpa, xcuf)
+        s.estab.last_ontrem = rem.tpa; s.estab.last_xcuf = xcuf     # for WRD RDRDEL's ONTCUR(7) refresh (rd_rdel!)
     end
     # ONTREM(7): this cycle's removed TPA (cuts.f), read by crown.f:479's OLDPCT reset; cleared at the cycle end
     # (fvs.f:432). cuts! can run twice per cycle (the .sum writer's pre-growth call, then grow_cycle!'s idempotent one).
