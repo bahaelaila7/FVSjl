@@ -35,7 +35,7 @@ end
 # ECON cases (case => (variant, econ_logs stand)): the econ_logs .key with the card before ECON, its .tre, 10 cycles
 const _LV_ECON = Dict(String(a) => (String(b), String(c)) for (a, b, c) in
                       (split(l) for l in eachline(joinpath(_LV_DIR, "econ_cases.txt")) if !isempty(strip(l))))
-const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || startswith(c, ENV["LV_ONLY"]),
+const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c, p), split(ENV["LV_ONLY"], ',')),
                          sort(unique(first.(collect(keys(_LV_GOLD))))))
 
 @testset "legacy volume methods" begin
