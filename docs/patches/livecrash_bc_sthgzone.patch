@@ -1,0 +1,96 @@
+diff --git a/canada/bc/regent.f b/canada/bc/regent.f
+--- a/canada/bc/regent.f
++++ b/canada/bc/regent.f
+@@ -144,7 +144,7 @@
+       REAL     CORTEM,SCALE3,CORNEW,SNP,SNX,SNY,EDH,TERM
+       REAL     TEMBA,TEMCCF,TEMAHT
+       REAL     SBSCC1(MAXTRE),SBSCC2(MAXTRE)
+-      REAL     SBSCCF,CCFS,CCFL
++      REAL     SBSCCF,CCFS,CCFL,SBSX
+ C     v2
+       LOGICAL  LSPPOK
+       INTEGER  MAPHAB
+@@ -1249,7 +1249,8 @@
+ C     SBSCC1 CONTAINS CCF FOR EACH RECORD, SBSCC2 CONTAINS CCF IN TREES UP TO
+ C     BUT NOT INCLUDING THE CURRENT RECORD. SORTING IS BY DBH.
+ 
+-      IF (.NOT. LV2ATV .AND. INDEX(BEC%Zone,'SBS') .GT. 0) THEN
++      IF (.NOT. LV2ATV .AND. (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
++     >    INDEX(BEC%Zone,'SBPS') .GT. 0)) THEN
+         SBSCCF = 0.0
+         DO I = 1,ITRN
+           CALL CCFCAL(ISP(I),DBH(I),HT(I),ICR(I),PROB(I),
+@@ -1340,7 +1341,8 @@
+               CALL CCFCAL(ISPC,D,H1,ICR(I),P,.FALSE.,C1,CW,1)
+             IF(DEBUG)WRITE(JOSTND,*)'BACK FROM CCFCAL V2'
+             ELSE
+-              IF(INDEX(BEC%Zone,'SBS') .GT. 0) THEN
++              IF(INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
++     >           INDEX(BEC%Zone,'SBPS') .GT. 0) THEN
+                 CCFS = SBSCC2(I) * RDJ/SBSCCF
+                 CCFL = (SBSCCF - SBSCC1(I)) * RDJ/SBSCCF
+               ENDIF
+@@ -1383,13 +1385,25 @@
+                 HTGRL=(CON+BH*ALOG(H1)+BCCF*RDJ+BBAL*BAL)
+               ENDIF
+             ELSE
+-              IF (INDEX(BEC%Zone,'SBS') .GT. 0) THEN
++              IF (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
++     >            INDEX(BEC%Zone,'SBPS') .GT. 0) THEN
++C  GUARD: THE LOGISTIC EXPONENT CAN BE FAR BELOW THE EXP UNDERFLOW
++C  LIMIT (E.G. AT CCFS/CCFL COEFFICIENT -2034.2). BELOW -87.33654
++C  (THE SMALLEST REAL WHOSE EXP IS NORMAL) THE DENOMINATOR IS 1.0,
++C  WHICH IS WHAT IEEE ARITHMETIC GIVES WITHOUT THE TRAP.
++                SBSX = (STG%HCCFL(ISPC) * H1 * FTtoM / MAX(CCFL,36.))
++     >            + (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.))
++                IF (SBSX .LT. -87.33654) THEN
++                  HTGRL = STG%CON(ISPC) +
++     >              (STG%HT(ISPC) * (H1 * FTtoM))
++                ELSE
+                 HTGRL =
+      >            (STG%CON(ISPC) +
+      >            (STG%HT(ISPC) * (H1 * FTtoM))) /
+      >            (1.0 + (STG%EXPMLT(ISPC) *
+      >            EXP((STG%HCCFL(ISPC) * H1 * FTtoM / MAX(CCFL,36.)) +
+      >            (STG%CCFSL(ISPC) * CCFS/MAX(CCFL,36.)))))
++                ENDIF
+                 HTGRL = HTGRL * CMtoFT * EXP(RHCON(ISPC))
+               ELSE
+                 IF(DEBUG)WRITE(JOSTND,*)'REGENT: PRE-HTGRL'
+@@ -1752,7 +1766,8 @@
+ 
+       IF(DEBUG) WRITE(JOSTND,*) 'REGENT: LV2ATV, BEC%Zone',
+      &  LV2ATV, BEC%Zone
+-      IF (.NOT. LV2ATV .AND. INDEX(BEC%Zone,'SBS') .GT. 0) THEN
++      IF (.NOT. LV2ATV .AND. (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
++     >    INDEX(BEC%Zone,'SBPS') .GT. 0)) THEN
+         SBSCCF = 0.0
+         DO I = 1,ITRN
+           CALL CCFCAL(ISP(I),DBH(I),HT(I),ICR(I),PROB(I),
+@@ -1828,15 +1843,25 @@
+             ELSE
+               BAL = (1.0 - (PCT(I)/100.)) * BAJ
+               IF(DEBUG) WRITE(JOSTND,*) 'REGENT: BAL2= ', BAL
+-              IF (INDEX(BEC%Zone,'SBS') .GT. 0) THEN
++              IF (INDEX(BEC%Zone,'SBS') .GT. 0 .OR.
++     >            INDEX(BEC%Zone,'SBPS') .GT. 0) THEN
+                 CCFS = SBSCC2(I) * RDJ/SBSCCF
+                 CCFL = (SBSCCF - SBSCC1(I)) * RDJ/SBSCCF
++C  GUARD: THE SAME EXP UNDERFLOW AS THE SUBCYCLE COPY ABOVE; BELOW
++C  -87.33654 THE DENOMINATOR IS 1.0 (THE IEEE RESULT WITHOUT THE TRAP).
++                SBSX = (STG%HCCFL(ISPC) * H * FTtoM / CCFL) +
++     >            (STG%CCFSL(ISPC) * CCFS/CCFL)
++                IF (SBSX .LT. -87.33654) THEN
++                  EDH = STG%CON(ISPC) +
++     >              (STG%HT(ISPC) * (H * FTtoM))
++                ELSE
+                 EDH =
+      >            (STG%CON(ISPC) +
+      >            (STG%HT(ISPC) * (H * FTtoM))) /
+      >            (1.0 + (STG%EXPMLT(ISPC) *
+      >            EXP((STG%HCCFL(ISPC) * H * FTtoM / CCFL) +
+      >            (STG%CCFSL(ISPC) * CCFS/CCFL) ) ) )
++                ENDIF
+                   EDH = EDH * CMtoFT * EXP(RHCON(ISPC))
+                   IF(DEBUG) WRITE(JOSTND,*) 'REGENT: EDH2= ', EDH
+               ELSE

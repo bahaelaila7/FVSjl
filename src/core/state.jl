@@ -1088,6 +1088,12 @@ mutable struct Calibration
     # BC V3 DGF's local DDS, SAVEd across calls (-fno-automatic): an EP/OH record outside IDF/ICH reads it unassigned
     # (canada/bc/dgf.f:1950-1964), i.e. the previous record's WK2 — or, first in a call, the last call's.
     bc_dgf_dds::Float32
+    # BC COMMON that nothing resets between the stands of a run (carried by run_keyfile): the ZNKONST row whose slopes
+    # DGCONS last loaded into /DGCOEFFS/ DGLD1…DGDSQ1,DGCCF1 per species (dgf.f:2207-2214; a species DGCONS skips at
+    # :2191 GOTO 11 keeps them), and the ST_COEF row whose STG%SD REGENT's DO 30 reads for an unfit species (regent.f:1547,
+    # loaded at :2093-2106 only for a fit one). 0 = never loaded (the zero static init of a fresh process).
+    bc_dg_ip::Vector{Int32}
+    bc_stg_ip::Vector{Int32}
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -1125,7 +1131,8 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
     zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
     Int32[],                                                          # cal_sp_order (IREF order)
-    0f0)                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
+    0f0,                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
+    zeros(Int32, MAXSP), zeros(Int32, MAXSP))                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.

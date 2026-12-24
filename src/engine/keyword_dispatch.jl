@@ -213,6 +213,15 @@ function kw_growth!(s::StandState, rec::KeywordRecord)
     pr[3] && (s.control.growth_ihtg = nint(v[3]))
     pr[4] && v[4] > 0f0 && (s.control.growth_finth = Float32(v[4]))
     pr[5] && v[5] > 0f0 && (s.control.growth_fintm = Float32(v[5]))
+    # canada/bc/initre.f:2300 (and ON's metric/vbase/initre.f:832-838) keep the INTEGER periods vbase comments out:
+    # IFINT = IFIX(ARRAY(2)), FINT = FLOAT(IFINT), IFINTH = IFIX(ARRAY(4)), FINTH = FLOAT(IFINTH). IFINTH is the LSTART
+    # small-tree height calibration's NTYR (bc/regent.f:1106 ⇒ NPER subcycles); vbase never sets it from GROWTH.
+    if s.variant isa BritishColumbia || s.variant isa Ontario
+        ctl = s.control
+        ctl.growth_fint = Float32(trunc(Int32, ctl.growth_fint))   # IFINT is IFIX(FINT) wherever else it is set (dbsstandin)
+        pr[4] && v[4] > 0f0 && (ctl.growth_ifinth = trunc(Int32, v[4]))
+        ctl.growth_finth = Float32(ctl.growth_ifinth)
+    end
     return
 end
 

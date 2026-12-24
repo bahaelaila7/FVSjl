@@ -739,6 +739,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 temp = min(cornew * cornew / psigsq, 72f0)
                 wc = 1f0 / (1f0 + fexp(-0.5f0 * temp) * sqrt(svar_v / psigsq))   # gfortran single-precision EXP
                 corv = wc * cornew
+                # canada/bc/dgdriv.f:608-615 (BC only): CAP SCALING TERM AT 4 — COR > 1.38629 (ln 4) ⇒ 1.38629 (marked '*'), before
+                # the trap below. MEASURED FVSbc_up KAM-MSdk/01 with measured DG on 300 large trees: CORTEM 3.9999824 on all 5 species.
+                (s.variant isa BritishColumbia && corv > 1.38629f0) && (corv = 1.38629f0)
                 # out-of-range trap (cortem = exp(COR)) — dgdriv.f:603-611 ERRGRO(.TRUE.,27) "FVS27", CORTEM=1, COR=0
                 if fexp(corv) < 0.0821f0 || fexp(corv) > 12.1825f0
                     errgro!(s, 27)
@@ -1169,6 +1172,10 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # this jl's htg_cor stayed 0 ⇒ V2 small-tree under-grew (essf HCOR(14)=0.5439). VERIFIED via FVSbc RGHCOR14.
     if s.variant isa BritishColumbia
         _bc_zone, _bc_series = bc_stand_zone(s)
+        # regent.f:1105-1121 NTYR = IFINTH at LSTART ⇒ NPER 5-year subcycles (KPER), and :1705-1734 (IFINTH > 5) the DO 49 BA/CCF
+        # projection to each subcycle's start from the backdated DBH WK3 and the DO-220 DG (CCFCAL at D1 and D2 with PROB).
+        _bc_banext, _bc_rdnext = bc_regcal_density(s, _bc_bd_ba, _bc_bd_relden)
+        _bc_nper = length(_bc_banext)
         if bc_lv2atv(_bc_zone)
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden       # BACKDATED stand (REGCAL uses the past-period stand)
             _bc_pct = _bc_bd_pct                              # BACKDATED percentile
@@ -1185,12 +1192,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     h_bd = t.height[i] - t.ht_growth[i]           # backdated H (IHTG<2)
                     h_bd < 1.37f0 * 3.28084f0 && continue         # H ≥ 1.37 m (regent.f:1809; MtoFT)
                     t.ht_growth[i] < 0.001f0 && continue          # measured HTG present
-                    bal = ba_c * (100f0 - _bc_pct[i]) * 0.0001f0
-                    # bc/regent.f:1826 EDH=EXP(BHAB + BLH*ALOG(HK) + BCCF*RDJ + BBAL*BAL) — expf/logf; then HK=HK+EDH (:1862) and
-                    # EDH=HK-H (:1865) with HK=H on entry ⇒ the Float32 round trip (H+EDH)−H, not EDH itself.
-                    edh = fexp(rhcon_sp + BC_RG_V2_RHLH[sp]*flog(h_bd) +
-                               BC_RG_V2_RHCCF[sp]*relden_c + BC_RG_V2_RHBAL[sp]*bal)
-                    edh = (h_bd + edh) - h_bd
+                    # bc/regent.f:1816-1826 DO 55 J=1,NPER: BAL=BAJ·(100−PCT)·0.0001, EDH=EXP(BHAB + BLH*ALOG(HK) + BCCF*RDJ + BBAL*BAL)
+                    # (expf/logf), HK=HK+EDH (:1862); then EDH=HK-H (:1865) ⇒ the Float32 round trip, not the sum of the EDHs.
+                    hk = h_bd
+                    for j in 1:_bc_nper
+                        bal = _bc_banext[j] * (100f0 - _bc_pct[i]) * 0.0001f0
+                        hk += fexp(rhcon_sp + BC_RG_V2_RHLH[sp]*flog(hk) +
+                                   BC_RG_V2_RHCCF[sp]*_bc_rdnext[j] + BC_RG_V2_RHBAL[sp]*bal)
+                    end
+                    edh = hk - h_bd
                     snp += t.tpa[i]                               # SNP=SNP+P
                     snx += edh * t.tpa[i]
                     sny += t.ht_growth[i] * scale3 * t.tpa[i]
@@ -1211,7 +1221,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden; _bc_pct = _bc_bd_pct
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             ipst, rhcon = bc_regcons!(s)
-            sbs = occursin("SBS", _bc_zone)
+            sbs = bc_sthg_logistic(_bc_zone)                  # :1755/:1831 SBS (+ SBPS, the patched routing)
             sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
@@ -1225,14 +1235,18 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     h_bd = t.height[i] - t.ht_growth[i]
                     h_bd < 1.37f0 * 3.28084f0 && continue
                     t.ht_growth[i] < 0.001f0 && continue
-                    edh = if sbs                                  # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(1) = TEMCCF
-                        bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*relden_c)/sbsccf,
-                                       ((sbsccf - sbscc1[i])*relden_c)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false)
-                    else                                          # :1823 BAL=(1-PCT/100)·BAJ
-                        bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * ba_c, relden_c, rhcon[sp],
-                                   asp, slp; guard = false)
+                    hk = h_bd                                     # DO 55 J=1,NPER (:1816-1863): the V3 EDH reads H, not HK
+                    for j in 1:_bc_nper
+                        rdj = _bc_rdnext[j]
+                        hk += if sbs                              # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(J)
+                            bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf,
+                                           ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false)
+                        else                                      # :1823 BAL=(1-PCT/100)·BAJ
+                            bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rdj, rhcon[sp],
+                                       asp, slp; guard = false)
+                        end
                     end
-                    edh = (h_bd + edh) - h_bd                     # HK=HK+EDH (:1862); EDH=HK-H (:1865)
+                    edh = hk - h_bd                               # HK=HK+EDH (:1862); EDH=HK-H (:1865)
                     snp += t.tpa[i]
                     snx += edh * t.tpa[i]
                     sny += t.ht_growth[i] * scale3 * t.tpa[i]

@@ -2174,6 +2174,14 @@ function run_keyfile(keypath::AbstractString;
             append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
             pak = prev_stand[].estab.ak_state
             pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
+            if s.variant isa BritishColumbia
+                # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
+                # values), STG%SD (regent.f:2093-2106 loads only fit species), and DGF's local DDS (dgf.f:1950-1964 EP/OH
+                # outside IDF/ICH). MEASURED FVSbc_up: KAM-SBSmm/03 after NEL-ICHmw2/01 in one keyfile 2070 TPH 907 vs 2200 alone.
+                pcb = prev_stand[].calib
+                copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
+                copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
+            end
         end
         prev_stand[] = s
         notre!(s)
