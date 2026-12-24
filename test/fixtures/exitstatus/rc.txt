@@ -10,6 +10,7 @@ ie_fert_hab 10
 ie_fert_len 10
 ie_fert_ok 0
 ie_fert_sp 10
+ie_fvs13db 20
 ie_photo_bad 20
 ie_plant100 10
 ie_splabel_long 10

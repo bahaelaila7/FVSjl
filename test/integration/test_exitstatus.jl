@@ -5,7 +5,8 @@
 # dbsexecsql.f:96-111, TreeSQL/StandSQL dbsin.f:357-368 / dbsstandin.f:199-206, STANDIN, a 5000-character command
 # dbsin.f:936-941 with the stray ENDSQL an FVS01); label sets (lbsplr.f/lbaglr.f); an unknown FIA PHOTO_CODE
 # (fmphotocode.f:647-651); COVER SHRUBS habitat 999 (cvbrow.f:446-454); CLIMDATA with no rows for the stand / a missing file
-# (clin.f:190-203, :298-301). Each case: .sum rows, SHA-256 of every output table and run_keyfile's status.
+# (clin.f:190-203, :298-301); a 3-stand FIA run whose second stand has 3100 tree rows (fatal FVS13: stand 3 never runs) and
+# whose first has SAM_WT 6.0185 (FVS_Cases.SamplingWt via list-directed text, dbscase.f:268-275). Each case: .sum rows, SHA-256 of every output table and run_keyfile's status.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -17,10 +18,13 @@ _xs_field(v::Integer) = string(v)
 _xs_field(v::AbstractString) = String(v)
 _xs_field(::Missing) = "N"
 
+# FVS_Cases: every column but the build/run metadata (CaseID, Version, RV, RunDateTime), in rowid (stand) order
+const _XS_CASES_SKIP = ("CaseID", "Version", "RV", "RunDateTime")
 function _xs_table_hash(d, table)
-    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
+    skip = table == "FVS_Cases" ? _XS_CASES_SKIP : ("CaseID",)
+    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if !(r.name in skip)]
     isempty(cols) && return "absent"
-    order = table == "FVS_Error" ? "rowid" : join(cols, ',')
+    order = table in ("FVS_Error", "FVS_Cases") ? "rowid" : join(cols, ',')
     ctx = SHA.SHA256_CTX()
     for r in SQLite.DBInterface.execute(d, "select $(join(cols, ',')) from $table order by $order")
         SHA.update!(ctx, Vector{UInt8}(join((_xs_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
@@ -36,7 +40,7 @@ end
 const _XS_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in eachline(joinpath(_XS_DIR, "rc.txt"))))
 
 @testset "exit status + FFERT/ESTAB warning paths vs FVS{v}_up" begin
-    @test length(_XS_CASES) == length(_XS_GOLD) == length(_XS_RC) == 21
+    @test length(_XS_CASES) == length(_XS_GOLD) == length(_XS_RC) == 22
     d = mktempdir()
     cp(joinpath(_XS_DIR, "stands.db"), joinpath(d, "stands.db"); force = true)
     for c in _XS_CASES

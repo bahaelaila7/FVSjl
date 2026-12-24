@@ -35,13 +35,12 @@ SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'
 EndSQL
 END
 """
-TAIL = """DATABASE
+STAND_TAIL = """DATABASE
 SUMMARY
 TREELIDB
 END
 ECHOSUM
 PROCESS
-STOP
 """
 DFGF, NODF, BM = '12278959010690', '11802509010690', '1127530848290487'   # IE 2007 (all DF/GF), IE 2006 (no DF/GF), BM 2021
 # a CLIMDATA header + one row for stand JUNK (test/fixtures/climate/clim_iet.key:40-41)
@@ -49,6 +48,8 @@ _ck = open(os.path.join(here, '..', 'climate', 'clim_iet.key')).read().splitline
 CLIMHDR, CLIMROW = _ck[39], _ck[40]
 assert CLIMHDR.startswith('Stand_ID,') and CLIMROW.startswith('JUNK,')
 PHOTO = 'PHOTOBAD1'   # a copy of DFGF with PHOTO_REF 1, PHOTO_CODE 'ZZZZ' (written below)
+FRACWT = 'FRACWT1'    # a copy of DFGF with SAM_WT 6.0185 (FVS_Cases.SamplingWt goes through list-directed text, dbscase.f:268-275)
+BIG = 'BIG3100'       # DFGF's 50 tree rows 62 times: INTREE stops at MAXTRE = 3000 with the fatal FVS13 (intree.f:136)
 hab520 = kw('STDINFO', '', '520.0')
 plant100 = lambda y, sp: kw('ESTAB', y) + kw('MINPLOTS', '1.0') + kw('PLANT', y, sp, '10.0', '90.0') * 100 + 'END\n'
 CASES = {
@@ -85,6 +86,9 @@ CASES = {
     'ie_clim_nofile': (DFGF, 2, 'CLIMATE\nClimData\nCGCM3_A2\nno_such_climate_file.csv\nEND\n'),
     # COVER SHRUBS on a habitat cvbrow.f's 34-code list lacks: shrubs off, RCDSET 10 (cvbrow.f:446-454)
     'ie_cover_badhab': (DFGF, 2, 'COVER\nSHRUBS           0.0     999.0\nEND\n'),
+    # three stands from the FIA DB: the second has 3100 tree rows ⇒ FVS13 (fatal ERRGRO, exit 20): stand 1 complete, stand 2
+    # only FVS_Cases + FVS_Error, stand 3 never runs (fia_database.jl INTREE return, run_keyfile break)
+    'ie_fvs13db':    ((FRACWT, BIG, DFGF), 1, ''),
 }
 
 def field(v):
@@ -101,6 +105,14 @@ def table_hash(c, table):
         h.update(('|'.join(field(v) for v in row) + '\n').encode())
     return h.hexdigest()
 
+# FVS_Cases without the build/run metadata (CaseID, Version, RV, RunDateTime), in rowid (stand) order
+def cases_hash(c):
+    cols = [r[1] for r in c.execute("pragma table_info(FVS_Cases)") if r[1] not in ('CaseID', 'Version', 'RV', 'RunDateTime')]
+    h = hashlib.sha256()
+    for row in c.execute(f"select {','.join(cols)} from FVS_Cases order by rowid"):
+        h.update(('|'.join(field(v) for v in row) + '\n').encode())
+    return h.hexdigest()
+
 dst = os.path.join(here, 'stands.db')
 os.path.exists(dst) and os.remove(dst)
 out = sqlite3.connect(dst)
@@ -108,7 +120,7 @@ out.execute(f"ATTACH 'file:{FIA}?mode=ro' AS src")
 for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
     ddl = out.execute("select sql from src.sqlite_master where type='table' and name=?", (t,)).fetchone()[0]
     out.execute(ddl.replace(f'CREATE TABLE {t}', f'CREATE TABLE main.{t}', 1).replace(f'CREATE TABLE "{t}"', f'CREATE TABLE main."{t}"', 1))
-    for sid in sorted({c[0] for c in CASES.values()} - {PHOTO}):
+    for sid in sorted({x for c in CASES.values() for x in (c[0] if isinstance(c[0], tuple) else (c[0],))} - {PHOTO, FRACWT, BIG}):
         out.execute(f'INSERT INTO main.{t} SELECT * FROM src.{t} WHERE STAND_CN = ?', (sid,))
 out.commit(); out.execute('DETACH src')
 for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
@@ -116,6 +128,13 @@ for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
     sel = ','.join('?' if c == 'STAND_CN' else c for c in cols)
     out.execute(f'INSERT INTO {t} ({",".join(cols)}) SELECT {sel} FROM {t} WHERE STAND_CN = ?', (PHOTO, DFGF))
 out.execute("UPDATE FVS_STANDINIT_COND SET PHOTO_REF = 1, PHOTO_CODE = 'ZZZZ' WHERE STAND_CN = ?", (PHOTO,))
+for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
+    cols = [r[1] for r in out.execute(f'pragma table_info({t})')]
+    sel = ','.join('?' if c == 'STAND_CN' else c for c in cols)
+    for sid, n in ((FRACWT, 1), (BIG, 62 if t == 'FVS_TREEINIT_COND' else 1)):
+        for _ in range(n):
+            out.execute(f'INSERT INTO {t} ({",".join(cols)}) SELECT {sel} FROM {t} WHERE STAND_CN = ?', (sid, DFGF))
+out.execute("UPDATE FVS_STANDINIT_COND SET SAM_WT = 6.0185 WHERE STAND_CN = ?", (FRACWT,))
 out.commit(); out.close()
 
 lines, rcs = [], []
@@ -123,7 +142,8 @@ with tempfile.TemporaryDirectory() as td:
     shutil.copy(dst, td)
     for case, (sid, ncyc, act) in sorted(CASES.items()):
         v = case.split('_')[0]
-        key = HEAD.format(sid=sid) + kw('NUMCYCLE', f'{ncyc}.0') + act + TAIL
+        key = ''.join(HEAD.format(sid=x) + kw('NUMCYCLE', f'{ncyc}.0') + act + STAND_TAIL
+                      for x in (sid if isinstance(sid, tuple) else (sid,))) + 'STOP\n'
         open(os.path.join(here, f'{case}.key.in'), 'w').write(key)
         open(os.path.join(td, f'{case}.key'), 'w').write(key.replace('@OUT@', f'{case}.out.db'))
         r = subprocess.run(f'ulimit -c 0; timeout 600 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
@@ -139,6 +159,7 @@ with tempfile.TemporaryDirectory() as td:
         tabs = {r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'}
         for t in sorted(tabs | {'FVS_Error'}):
             lines.append(f'{case} {t} {table_hash(c, t)}')
+        lines.append(f'{case} FVS_Cases {cases_hash(c)}')
         c.close()
         shutil.copy(os.path.join(td, f'{case}.out'), os.path.join(os.environ.get('EXIT_OUTDIR', td), f'{case}.out'))
         print(case, r.returncode)

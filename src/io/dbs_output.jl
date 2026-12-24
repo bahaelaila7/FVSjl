@@ -90,7 +90,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
     try
         _ensure_table!(db, _FVS_CASES_CREATE)
         DBInterface.execute(db, "INSERT OR REPLACE INTO FVS_Cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (caseid, stand_cn, standid, mgmt_id, title, keyword_file, Float64(sampling_wt),
+            (caseid, stand_cn, standid, mgmt_id, title, keyword_file, _r9(sampling_wt),   # dbscase.f:268-275 list-directed SAMWT text
              variant, FVSJL_VERSION, FVSJL_RV, groups, run_datetime))
     finally
         SQLite.close(db)
