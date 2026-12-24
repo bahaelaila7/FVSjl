@@ -2332,6 +2332,10 @@ function run_keyfile(keypath::AbstractString;
             if s.root_disease !== nothing && s.control.dbs_rd_sum && !isempty(s.root_disease.sum_rows)
                 write_dbs_rd_sum!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.sum_rows; metric = met)
             end
+            # FVS_RD_Beetle (WRD bark-beetle kill, rd/rdbout.f → dbsrd.f DBSRD3): rows accumulated per cycle by RDOAGM.
+            if s.root_disease !== nothing && s.control.dbs_rd_bbmort && !isempty(s.root_disease.bb_rows)
+                write_dbs_rd_beetle!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.bb_rows, s.coef)
+            end
             # FVS_RD_Det (WRD per-species patch detail): rows accumulated per cycle (dbs/dbsrd.f DBSRD2).
             if s.root_disease !== nothing && s.control.dbs_rd_detail && !isempty(s.root_disease.det_rows)
                 write_dbs_rd_det!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.det_rows, s.coef)
