@@ -2135,7 +2135,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
             iage = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
             rd_pr!(s.root_disease, s, yr, iage)
-            s.control.dbs_rd_detail && push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
+            (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+                push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
     s.control.cycle += Int32(1)
@@ -2177,6 +2178,7 @@ function run_keyfile(keypath::AbstractString;
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
     rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
+    _PRSSQL_RVAL[] = 0f0                              # dbsprssql.f RVAL: one value per FVS process (SAVE, DATA 0 — patch)
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
             case += 1
@@ -2288,6 +2290,29 @@ function run_keyfile(keypath::AbstractString;
             end
         end : nothing
         invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
+        # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
+        # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
+        # FVS_InvReference), ahead of any SQLOUT the projection runs.
+        case += 1
+        caseid = string(sid, "-", case)
+        met = _metric_variant(s.variant)
+        dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
+                          sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
+                          rows = rows, tl = tl_cycles, cp = cp_rows, cl = cl_cycles, al = al_cycles, carb = carb_rows,
+                          pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
+                          stats = stats_res)
+        kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
+        write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
+                         mgmt_id = mid, variant = variant_code(s.variant),
+                         title = strip(replace(s.control.title, '\'' => ' ')),   # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
+                         keyword_file = kwfile, sampling_wt = s.plot.sample_weight,
+                         stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
+                         groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET
+                         run_datetime = strip(string(date, " ", time)))
+        # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
+        # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
+        write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
+        dbs_write!(dbo, _DBS_INIT)
         sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
         write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
                        mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time,
@@ -2295,7 +2320,7 @@ function run_keyfile(keypath::AbstractString;
                        cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
                        hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
                        dm_collect = dm_rows, dm_top4 = dm_top4,
-                       canprof_collect = cprof_rows, strclass_collect = strcl_rows)
+                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, dbs_out = dbo)
         # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
         # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
@@ -2309,13 +2334,6 @@ function run_keyfile(keypath::AbstractString;
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.
-        fy = Int(s.control.fatal_year)            # FMMAIN year of a projection fatal: its FMDOUT/FMCRBOUT rows never came
-        carb_snag = carb_rows
-        if fatal && carb_rows !== nothing
-            fsn = s.control.fatal_snags
-            carb_snag = filter(r -> r[1] < fy || (r[1] == fy && fsn), carb_rows)
-            carb_rows = filter(r -> r[1] < fy, carb_rows)
-        end
         fatal || carb_rows === nothing ||
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
         (!fatal && s.cover !== nothing && s.cover.active) &&
@@ -2333,148 +2351,9 @@ function run_keyfile(keypath::AbstractString;
             end
         end
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
-        if has_db
-            case += 1
-            caseid = string(sid, "-", case)
-            # FVS_Cases registry + FVS_InvReference reference dump accompany any DBS output.
-            kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
-            write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
-                             mgmt_id = mid, variant = variant_code(s.variant),
-                             title = strip(replace(s.control.title, '\'' => ' ')),   # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
-                             keyword_file = kwfile, sampling_wt = s.plot.sample_weight,
-                             stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
-                             groups = s.control.stand_labels === nothing ? "" : join(s.control.stand_labels, ", "),  # SLSET
-                             run_datetime = strip(string(date, " ", time)))
-            # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
-            # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
-            write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
-            write_dbs_error!(s.control.dbs_out_file, caseid, String(sid), s.control.error_msgs)   # DBSERROR rows
-            write_dbs_fiavbc!(s.control.dbs_out_file, caseid, String(sid), s)   # FVS_FIAVBC_* (FIAVBC keyword)
-            # BC/ON link metric/dbsqlite: DBSSUMRY/DBSTRLS write the *_Metric tables (East naming for ON) instead.
-            met = _metric_variant(s.variant); east = s.variant isa Ontario
-            if sum_on && !fatal
-                met ? write_dbs_summary_metric!(s.control.dbs_out_file, caseid, String(sid), rows; east = east) :
-                      write_dbs_summary!(s.control.dbs_out_file, caseid, String(sid), rows;
-                                         mgmt_id = mid, variant = variant_code(s.variant))
-            end
-            # DBSTRLS/DBSCUTS create their table only when actually called for an accomplished list request
-            if tl_on && !isempty(tl_cycles)
-                met ? write_dbs_treelist_metric!(s.control.dbs_out_file, caseid, String(sid), tl_cycles; east = east) :
-                      write_dbs_treelist!(s.control.dbs_out_file, caseid, String(sid), tl_cycles)
-            end
-            (cl_on && any(c -> !isempty(c[3]), cl_cycles)) &&
-                write_dbs_cutlist!(s.control.dbs_out_file, caseid, String(sid), cl_cycles; metric = met, east = east)
-            (al_on && any(c -> !isempty(c[3]), al_cycles)) &&
-                write_dbs_atrtlist!(s.control.dbs_out_file, caseid, String(sid), al_cycles; metric = met, east = east)
-            clim_rows === nothing ||
-                write_dbs_climate!(s.control.dbs_out_file, caseid, String(sid), clim_rows, s.coef; metric = met)
-            cprof_rows === nothing ||
-                write_dbs_canprofile!(s.control.dbs_out_file, caseid, String(sid), cprof_rows)
-            (strcl_rows === nothing || isempty(strcl_rows)) ||   # DBSSTRCLASS creates the table on its first row
-                write_dbs_strclass!(s.control.dbs_out_file, caseid, String(sid), strcl_rows, s.coef; metric = met)
-            if dm_rows !== nothing && !isempty(dm_rows)
-                # FVS_DM_Stnd_Sum + FVS_DM_Spp_Sum (DBSMIS2/DBSMIS1); the by-DBH-class FVS_DM_Sz_Sum
-                # (DBSMIS3) additionally needs the MISTPRT report keyword (PRTMIS).
-                write_dbs_dm_stndsum!(s.control.dbs_out_file, caseid, String(sid), dm_rows; metric = met)
-                write_dbs_dm_sppsum!(s.control.dbs_out_file, caseid, String(sid), dm_rows, s.coef; metric = met)
-                s.control.mistprt_on &&
-                    write_dbs_dm_szsum!(s.control.dbs_out_file, caseid, String(sid), dm_rows)
-            end
-            # FVS_BM_Main/Tree/Vol (WWPB MAINOUT/TREEOUT/VOLOUT): rows accumulated per outbreak cycle.
-            if s.wwpb !== nothing && !isempty((s.wwpb::WwpbState).main_rows)
-                bm_rows = (s.wwpb::WwpbState).main_rows
-                s.control.dbs_bm_main &&
-                    write_dbs_bm_main!(s.control.dbs_out_file, caseid, String(sid), bm_rows)
-                s.control.dbs_bm_tree &&
-                    write_dbs_bm_tree!(s.control.dbs_out_file, caseid, String(sid), bm_rows)
-                s.control.dbs_bm_vol &&
-                    write_dbs_bm_vol!(s.control.dbs_out_file, caseid, String(sid), bm_rows)
-                s.control.dbs_bm_bkp &&
-                    write_dbs_bm_bkp!(s.control.dbs_out_file, caseid, String(sid), bm_rows)
-            end
-            # FVS_RD_Sum (WRD root-disease summary): rows accumulated per cycle after rd_end_apply!.
-            if s.root_disease !== nothing && s.control.dbs_rd_sum && !isempty(s.root_disease.sum_rows)
-                write_dbs_rd_sum!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.sum_rows; metric = met)
-            end
-            # FVS_RD_Beetle (WRD bark-beetle kill, rd/rdbout.f → dbsrd.f DBSRD3): rows accumulated per cycle by RDOAGM.
-            if s.root_disease !== nothing && s.control.dbs_rd_bbmort && !isempty(s.root_disease.bb_rows)
-                write_dbs_rd_beetle!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.bb_rows, s.coef)
-            end
-            # FVS_RD_Det (WRD per-species patch detail): rows accumulated per cycle (dbs/dbsrd.f DBSRD2).
-            if s.root_disease !== nothing && s.control.dbs_rd_detail && !isempty(s.root_disease.det_rows)
-                write_dbs_rd_det!(s.control.dbs_out_file, caseid, String(sid), s.root_disease.det_rows, s.coef)
-            end
-            s.control.dbs_calibstats &&
-                write_dbs_calibstats!(s.control.dbs_out_file, caseid, String(sid), s.calib, s.coef;
-                                      fnmin = s.control.cal_fnmin)
-            (s.control.dbs_invstats && stats_res !== nothing) &&     # DBSSTATS (stats.f → dbsstats.f, ISTATS1/2)
-                write_dbs_stats!(s.control.dbs_out_file, caseid, String(sid), stats_res, s.coef)
-            (s.control.dbs_regrepts && !isempty(s.control.regen_ingrow)) &&   # DBSINGROW (estab.f label 258, IREG5)
-                write_dbs_regen_ingrow!(s.control.dbs_out_file, caseid, String(sid), s.control.regen_ingrow, s.coef)
-            # metric/fire/vbase/fmin.f FUELOUT sets IFLALB = IY(1) > 0 ⇒ fmdout.f:366 `IF (.NOT. LPRINT) GOTO 750` (LPRINT =
-            # IFLALB ≤ 0) precedes DBSFUELS ⇒ BC/ON never write FVS_Fuels_Metric (MEASURED FVSon_tiered kwcov_on: absent).
-            _fuels_db && carb_rows !== nothing &&
-                write_dbs_fuels!(s.control.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
-            if carb_rows !== nothing
-                ctl1 = s.control
-                ctl1.dbs_carbrept &&                                     # dbsfmcrpt.f ICMRPT (CARBREDB)
-                    write_dbs_carbon!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
-                snr = fatal ? carb_snag : carb_rows                      # FMSOUT/FMSSUM precede a fatal in FMPOFL
-                (ctl1.dbs_snagsum && ctl1.ffe_snagsum) &&                # fmssum.f ISNGSM≠−1 + dbsfmssnag.f ISSUM
-                    write_dbs_snagsum!(ctl1.dbs_out_file, caseid, String(sid), snr; metric = met)
-                (ctl1.dbs_snagdet && ctl1.ffe_snagout) &&                # fmsout.f window + dbsfmdsnag.f ISDET
-                    write_dbs_snagdet!(ctl1.dbs_out_file, caseid, String(sid), [(r[1], r[7]) for r in snr], s.coef; metric = met)
-                ctl1.dbs_dwdvol &&                                       # dbsfmdwvol.f IDWDVOL (LPRINT2 always, 5315d09e)
-                    write_dbs_dwd_vol!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
-                ctl1.dbs_dwdcov &&                                       # dbsfmdwcov.f IDWDCOV (LPRINT3 always, 5315d09e)
-                    write_dbs_dwd_cov!(ctl1.dbs_out_file, caseid, String(sid), carb_rows; metric = met)
-            end
-            # Fire-EVENT DBS tables: one row per SIMFIRE event (captured by fmburn!), independent of CARBREPT
-            if s.fire !== nothing && s.fire.active && !isempty(s.fire.burn_reports)
-                br = s.fire.burn_reports
-                # fmfout.f (FVS 5315d09e): the BURNREPT/FUELREPT/MORTREPT windows are gone — `IF (IFIRE .GE. 0)` alone — so
-                # each table needs only its DATABASE toggle (dbsfmburn/-mort/-fuel); metric fmfout likewise (no IFMBRB < 0 test).
-                ctl = s.control
-                ctl.dbs_burnrept &&
-                    write_dbs_burnreport!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
-                ctl.dbs_mortrept &&
-                    write_dbs_mortality!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
-                ctl.dbs_fuelcons &&
-                    write_dbs_consumption!(ctl.dbs_out_file, caseid, String(sid), br; metric = met)
-            end
-            # DBSFMPF/DBSFMPFC need POTFIRDB (IPOTFIRE/IPOTFIREC, dbsin.f:379-380); the conditions rows come from the
-            # ICYC=1 FMPOFL call (fmpofl.f:279), the report rows from every FMPOFL year.
-            # metric (BC/ON): FVS 5315d09e removed metric fmpofl.f's `IF (IPFLMB .GT. 0) RETURN`, so the metric DBSFMPF/DBSFMPFC
-            # now write FVS_PotFire(_East)_Metric / FVS_PotFire_Cond_Metric (ON takes the East layout, dbsfmpf.f VARACD test).
-            if pf_rows !== nothing && s.control.dbs_potfire && !isempty(pf_rows)
-                write_dbs_potfire!(s.control.dbs_out_file, caseid, String(sid), pf_rows;
-                                   east = _pofl_east(s.variant) || s.variant isa Ontario, metric = met)
-                pf_rows[1][3] && write_dbs_potfire_cond!(s.control.dbs_out_file, caseid, String(sid), pf_rows[1][2].cond;
-                                                         metric = met)
-            end
-            # fmchrvout.f: ICHRVB defaults to 9999 (fminit.f:899), so the `ICHRVB .EQ. 0` exit never fires and DBSFMHRPT
-            # writes a row every FFE year once CARBREDB set ICHRPT — zero rows included (jl required a removal).
-            hc_rows === nothing || isempty(hc_rows) ||
-                write_dbs_hrvcarbon!(s.control.dbs_out_file, caseid, String(sid), hc_rows)
-            if cp_on && !fatal                    # FVS_Compute: DBSCMPU at the end of the projection
-                var_names = s.control.compute_names
-                write_dbs_compute!(s.control.dbs_out_file, caseid, String(sid), var_names, cp_rows)
-            end
-            # FVS_EconHarvestValue: log-graded HRVRVN harvest-value detail (echarv.f). Emit when an
-            # active ECON run has accumulated log-graded (unit-4) revenue over the projection's cuts.
-            # FVS_EconSummary (DBSECSUM, called from ECCALC each period): only when ECONRPTS set IDBSECON>0.
-            if s.econ !== nothing && s.econ.calc !== nothing && s.econ.calc.dbs_econ > 0 && !isempty(s.econ.calc.rows)
-                write_dbs_econsummary!(s.control.dbs_out_file, caseid, String(sid), s.econ.calc.rows)
-            end
-            # FVS_EconHarvestValue (DBSECHARV, eccalc.f:745-855): faithful per-cycle rows from revVolume (all
-            # revenue units); written only when ECONRPTS set IDBSECON=2 (dbsecharv.f:16,86).
-            # DBSECHARV_open creates the table on every non-PCT harvest even when no HRVRVN-valued row is inserted
-            # (MEASURED FVSem_g16 231908428020004 econ: empty FVS_EconHarvestValue present).
-            if s.econ !== nothing && s.econ.calc !== nothing && s.econ.calc.dbs_econ == 2 &&
-               (s.econ.calc.hv_open || !isempty(s.econ.calc.hv_rows))
-                write_dbs_econharvest_rows!(s.control.dbs_out_file, caseid, s.econ.calc.hv_rows, s.coef)
-            end
-        end
+        # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE
+        # (fvs.f:459) and every row not yet written — a fatal's per-cycle tables keep exactly what came before it.
+        dbs_write!(dbo, _DBS_ALL; final = true)
         fatal && break                            # main.f90: `IF (rtnCode .NE. 0) EXIT` — no later stand
     end
     if outfmt === :csv

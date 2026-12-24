@@ -194,6 +194,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     isd_lines::Vector{String} # RDIOUT records this stand (rdiout.f), appended to isd_path by run_keyfile
     anuinf::Matrix{Float32}   # ANUINF(ITOTRR,50) (rdinit.f:419 0): new infections per RDINSD simulation
     infisd::Matrix{Int32}     # INFISD(ITOTRR,50) (rdinit.f:421 0): inoculum sources (IRINCS) per RDINSD simulation
+    irdout::Bool              # IRDOUT (rdinit.f:700 0; RRDOUT rdin.f:1395 = 1): RDPR calls RDDOUT ⇒ FVS_RD_Det (DBSRD2)
     bb_rows::Vector{Any}      # RDBOUT rows (year, species, MRTIN(7), …) for FVS_RD_Beetle
     fringe::Vector{Float32}   # FRINGE(ITOTRR): RDBB4's patch-expansion fringe area (zeroed per RDOAGM for MINRR..MAXRR)
     lplinf::Bool              # LPLINF: PLOTINF used (rdin.f option 36)
@@ -233,7 +234,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.irgen4 = Int32(3000); rd.irgen8 = Int32(3000); rd.irgen9 = Int32(3000)
     rd.irstyp = Int32(0); rd.rrsfrn = 1.0f0; rd.ninsim = Int32(1)
     rd.reinek = Float32[0, 0, 0, -1.605]; rd.dedage = Int32[5, 10, 15, 15, 15]
-    rd.irdplt = zeros(Int32, RD_ITOTRR, 50); rd.idobb = Int32(0); rd.ibbout = false; rd.bb_rows = Any[];
+    rd.irdplt = zeros(Int32, RD_ITOTRR, 50); rd.idobb = Int32(0); rd.ibbout = false; rd.irdout = false; rd.bb_rows = Any[];
     rd.bbout_lines = String[]; rd.bbout_id = false; rd.isdout = Int32(0); rd.isd_path = ""; rd.isd_lines = String[]
     rd.anuinf = zeros(Float32, RD_ITOTRR, 50); rd.infisd = zeros(Int32, RD_ITOTRR, 50); rd.fringe = zeros(Float32, RD_ITOTRR); rd.stread_pend = Any[]; rd.rowibp2 = 1.0f0
     rd.lplinf = false; rd.ianplt = zeros(Int32, RD_ITOTRR, 50); rd.plprop = zeros(Float32, RD_ITOTRR, 50)
@@ -599,8 +600,13 @@ function rd_det_report(rd::RootDiseaseState, s::StandState, year::Integer)
         sp = Int(t.species[i]); (1 <= sp <= nsp) && (present[sp] = true)
     end
     rows = Any[]
+    parea == 0.0f0 && return rows                  # rddout.f:102-105 PAREA(IRRSP) = 0 ⇒ "no disease area", RETURN (no DBSRD2)
     for sp in 1:nsp
+        # rddout.f:246-249: IDI = IRRSP, remapped to the species' annosus type IDITYP(IRTSPC(KSP)) when IRRSP < 3 — a species
+        # with no records (ISCT(KSP,1) = 0) or not a host of this disease type is skipped (MEASURED FVSie_up RRTYPE 1: only the
+        # P-type hosts LP/PP get rows; GF/RC/DF/... none).
         present[sp] || continue
+        (idi < 3 && Int(rd.idityp[Int(rd.irtspc[sp])]) != idi) && continue
         oprobi = 0.0f0; oprobu = 0.0f0; orrkil = 0.0f0
         dkl = Float32[]; wkl = Float32[]      # killed: dbh, density
         dlv = Float32[]; wlv = Float32[]      # live-in-patch: dbh, density
@@ -1464,7 +1470,9 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             rd_in_plotinf!(rd, r, kr)
         elseif k == "BBOUT"                 # rd/rdin.f option 35 :2587-2616: IBBOUT = 999 ⇒ RDOAGM calls RDBOUT
             rd.ibbout = true; kr.rd_ibbout = true
-        elseif k == "RRDOUT" || k == "RRECHO" || k == "SMCOUT"
+        elseif k == "RRDOUT"                # rd/rdin.f option 12 :1395: IRDOUT = 1 ⇒ RDPR calls RDDOUT (rdpr.f:107) ⇒ DBSRD2
+            rd.irdout = true
+        elseif k == "RRECHO" || k == "SMCOUT"
             # report-request sub-keywords — recognized, no state effect for chunk 0
         else
             # RD sub-keyword not yet ported (SPREAD/CARRY/PSTUMP/RRTREIN/…); record it
@@ -4905,7 +4913,7 @@ function root_disease_setup!(s::StandState)
         rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
         yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
         rd_pr!(rd, s, yr, iage)
-        s.control.dbs_rd_detail && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))
+        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
     end
     return nothing
 end
@@ -4947,7 +4955,7 @@ function rd_mn1_compress!(s::StandState)
         rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
         yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
         rd_pr!(rd, s, yr, iage)
-        s.control.dbs_rd_detail && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))
+        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
     end
     return nothing
 end

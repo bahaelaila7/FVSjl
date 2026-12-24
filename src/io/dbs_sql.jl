@@ -16,7 +16,11 @@ function _dbsprs(src::AbstractString)
     return String(s[ib:ie-1]), (ie + 1 <= n ? String(s[ie+1:end]) : "")
 end
 
-# EVLDX's RVAL in DBSPRSSQL is a local array; the FVS build is -fno-automatic, so it keeps the last value EVLDX stored.
+# EVLDX's RVAL in DBSPRSSQL is a local array read even when no EVLDX call defined it (the inverted test below). The stock
+# build leaves it on the stack — usually the last value EVLDX stored, but uninitialised garbage can trap at IFIX (SIGFPE,
+# dbsprssql.f:103; MEASURED FVSsn_up with LIKE 'FVS%' from FMMAIN's EVTSTV). FVSjl follows the private FVSsn_rvalfix
+# (docs/patches/livecrash_dbsprssql_rval_uninit.patch: SAVE RVAL, DATA 0): the last value EVLDX loaded in this run, 0
+# before any — reset per run_keyfile (one FVS process).
 const _PRSSQL_RVAL = Ref(0f0)
 
 """

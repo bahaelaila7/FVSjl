@@ -1088,7 +1088,7 @@ end
 # (dbsqlite/dbs_fiavbc_trls.f, fvs.f:339/423 after PRTRLS(1)), FVS_FIAVBC_CutList / FVS_FIAVBC_ATRTList
 # (dbs_fiavbc_cutlst.f / dbs_fiavbc_atrtls.f, cuts.f:1739/1741 after PRTRLS(2)/(3)). Each writer returns at once
 # when its DATABASE keyword is absent, and raises ERRGRO 52 (no table) when FIAVBC is not in effect. Rows are
-# collected in Control.fvb and written at the end of the stand (write_dbs_fiavbc!).
+# collected in Control.fvb and appended at those call points by dbs_write! (io/dbs_output.jl).
 # ============================================================================================================
 
 """
@@ -1218,26 +1218,23 @@ const _FIAVBC_SUM_CREATE = "CREATE TABLE FVS_FIAVBC_Summary (CaseID text not nul
     "RFoliCarb real)"
 
 """
-    write_dbs_fiavbc!(dbpath, caseid, standid, s)
+    write_dbs_fiavbc!(dbpath, caseid, standid, tbl, rows)
 
-Write the collected FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList rows (each table created on its first row,
-in the DDL of its Fortran writer).
+Append `rows` to one of FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList (created on its first row, in the DDL of
+its Fortran writer). Each is written when FVS calls its writer (dbs_write!: DBS_FIAVBC_TRLS fvs.f:339/423, DBS_FIAVBC_CUTLST/
+ATRTLS cuts.f:1739/1741, DBSCARBBIOSUMRY disply.f:428).
 """
-function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, s::StandState)
-    f = s.control.fvb
-    (isempty(f.trlrows) && isempty(f.sumrows) && isempty(f.cutrows) && isempty(f.atrrows)) && return dbpath
+function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
+                           tbl::AbstractString, rows::AbstractVector)
+    isempty(rows) && return dbpath
     db = _dbs_out_db(dbpath)
     try
-        for (tbl, rows) in (("FVS_FIAVBC_TreeList", f.trlrows), ("FVS_FIAVBC_Summary", f.sumrows),
-                            ("FVS_FIAVBC_CutList", f.cutrows), ("FVS_FIAVBC_ATRTList", f.atrrows))
-            isempty(rows) && continue
-            ddl = tbl == "FVS_FIAVBC_Summary" ? _FIAVBC_SUM_CREATE : "CREATE TABLE $tbl " * _FIAVBC_LIST_COLS
-            _ensure_table!(db, replace(ddl, "CREATE TABLE " => "CREATE TABLE IF NOT EXISTS "; count = 1))
-            n = length(first(rows)) + 2
-            stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", n), ",") * ")")
-            for r in rows
-                DBInterface.execute(stmt, (caseid, standid, r...))
-            end
+        ddl = tbl == "FVS_FIAVBC_Summary" ? _FIAVBC_SUM_CREATE : "CREATE TABLE $tbl " * _FIAVBC_LIST_COLS
+        _ensure_table!(db, replace(ddl, "CREATE TABLE " => "CREATE TABLE IF NOT EXISTS "; count = 1))
+        n = length(first(rows)) + 2
+        stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", n), ",") * ")")
+        for r in rows
+            DBInterface.execute(stmt, (caseid, standid, r...))
         end
     finally
         SQLite.close(db)
