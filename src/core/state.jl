@@ -1288,11 +1288,15 @@ mutable struct RegenRpt
     zharv::Float32
     zmech::Float32
     zburn::Float32
+    # estb/AK: the per-plot bookings (plot NCOUNT, phase, species, TPA, best) replayed in estab.f's plot order — per plot
+    # the excess trees (phase 1, DO 228 :1356), the PLANT/NATURAL trees (2, DO 35 :1376) and the naturals (3, DO 215
+    # :1456; `best` = NOTE=1) — because jl books the tally's plots before establish! books the keyword trees.
+    ev::Vector{Tuple{Int,Int,Int,Float32,Bool}}
 end
 RegenRpt(family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real, nsp::Integer) =
     RegenRpt(family, Int(kdt), Int(ntally), Int(idup), Float32(dupnpt), zeros(Float32, nsp), zeros(Float32, nsp), zeros(Float32, nsp),
              zeros(Float32, nsp), zeros(Float32, nsp), 0f0, 0f0, 0f0, 0f0, zeros(Float32, 5), zeros(Int, 16),
-             0f0, 0f0, 0f0)
+             0f0, 0f0, 0f0, Tuple{Int,Int,Int,Float32,Bool}[])
 
 "Pre-ESCPRS copy of the tree fields DENSE reads (record-indexed) plus its IND1 order — see Establishment.dense_snap."
 struct EstabDenseSnap

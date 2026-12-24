@@ -705,6 +705,31 @@ function _strp_rpt_siteprep!(s::StandState, nptids::Integer, idup::Integer)
     return
 end
 
+"""
+    regen_rpt_replay!(r)
+
+Apply the estb/AK per-plot bookings (`r.ev`) in estab.f order: plot by plot (NCOUNT), its excess trees (DO 228:
+PASTPA/TCROP2), its PLANT/NATURAL trees (DO 35: all six sums), then its naturals (DO 215: TOTTPA/TTOTTP, and for a best
+tree NOTE=1 BESTPA/TCROP1/PASTPA/TCROP2) — each in booking order.
+"""
+function regen_rpt_replay!(r::RegenRpt)
+    isempty(r.ev) && return r
+    for (_, ph, sp, v, best) in sort(r.ev; by = e -> (e[1], e[2]), alg = Base.Sort.DEFAULT_STABLE)
+        if ph == 1
+            r.pastpa[sp] += v; r.tcrop2 += v
+        elseif ph == 2
+            regen_rpt_plant!(r, sp, v)
+        else
+            r.tottpa[sp] += v; r.ttottp += v
+            if best
+                r.bestpa[sp] += v; r.tcrop1 += v; r.pastpa[sp] += v; r.tcrop2 += v
+            end
+        end
+    end
+    empty!(r.ev)
+    return r
+end
+
 _rpt_nint(x::Float32) = Int(round(x, RoundNearestTiesAway))
 
 """
@@ -723,6 +748,7 @@ function regen_rpt_emit!(s::StandState)
     r isa RegenRpt || return
     c = s.control
     (c.dbs_regrepts && c.es_iprint != 0) || return
+    regen_rpt_replay!(r)
     rows = c.regen_rows
     fam = r.family; met = fam === :metric
     prbstk = if fam === :estb || fam === :ak
@@ -1314,7 +1340,11 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 _pdg = Float32(clamp(delay, -3, per))
                 _gchain = (Float32(per) - _pdg) < 5f0 ? 0f0 : Float32(per) - _pdg - 5f0
             end
-            _rpt = s.estab.rpt; _rpt isa RegenRpt && regen_rpt_plant!(_rpt, sp, ptree)   # estab.f DO 35 TOTTPA… += FTEMP
+            _rpt = s.estab.rpt                                  # estab.f DO 35 TOTTPA… += FTEMP (estb/AK: in plot order)
+            if _rpt isa RegenRpt
+                _rpt.family === :estb ? push!(_rpt.ev, ((nn - 1) * idup + rep, 2, sp, ptree, true)) :
+                                        regen_rpt_plant!(_rpt, sp, ptree)
+            end
             ibrkup = floor(Int, ptree / 10f0 + 1f0); brk = Float32(ibrkup)
             # Establishment DBH from the grown seedling height (esgent.f:55-62). A seedling still BELOW
             # breast height (HT < 4.5 ft) has no real DBH — FVS assigns the nominal `DBH = 0.1 + 0.001·HT`

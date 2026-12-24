@@ -746,6 +746,16 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                 n, m = v
                 DBInterface.execute(db, "INSERT INTO FVS_Regen_HabType VALUES (?,?,?,?,?,?)",
                                     (caseid, standid, ES_HAB_SERIES[m], m, ES_HABTYP[m], n))
+            elseif kind === :sprout
+                # dbssprt.f (metric/dbsqlite/dbssprt.f: FVS_Regen_Sprouts_Metric, SprtTph)
+                tbl = metric ? "FVS_Regen_Sprouts_Metric" : "FVS_Regen_Sprouts"
+                _ensure_table!(db, "CREATE TABLE IF NOT EXISTS $tbl(CaseID text not null,StandID text not null," *
+                    "Year int null,SpeciesFVS text null,SpeciesPLANTS text null,SpeciesFIA text null," *
+                    (metric ? "SprtTph int" : "SprtTpa int") * ",SprtAveHt real)")
+                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                h = Float64(v.ht)
+                DBInterface.execute(db, "INSERT INTO $tbl VALUES (?,?,?,?,?,?,?,?)",
+                                    (caseid, standid, v.iyear + 1, s1, s2, s3, v.tpa, isnan(h) ? missing : h))
             elseif kind === :tally
                 c.regen_tally_off && continue
                 tbl = metric ? "FVS_Regen_Tally_Metric" : "FVS_Regen_Tally"
@@ -757,15 +767,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                     c.regen_tally_off = true             # dbstally.f: fsql3_prepare fails ⇒ IREG4 = 0
                     continue
                 end
-                if v.sp == 0
-                    s1 = s2 = s3 = "ALL"
-                else
-                    # dbstally.f: CSP=NSP(I,1); the LAST species I with JSP(I) = CSP(1:2) supplies JSP/PLNJSP/FIAJSP
-                    key = rstrip(first(String(coef.code_alpha[v.sp]), 2))
-                    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), v.sp)
-                    s1 = String(strip(coef.code_alpha[j])); s2 = String(strip(coef.code_plants[j]))
-                    s3 = String(_fiajsp3(coef.code_fia[j]))
-                end
+                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
                 vals = (v.iyear, v.ntally, s1, s2, s3, v.sumtpa, v.sumpct, v.besttpa, v.bestpct, Float64(v.aveht),
                         v.pastpa, v.paspct)
                 names = metric ? "TphAll,PctOfTotalAll,TphBest,PctOfTotalBest,AverageHt,TphLt76cm,PctOfTotalLt76cm" :
@@ -785,6 +787,15 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
         SQLite.close(db)
     end
     return dbpath
+end
+
+# dbstally.f / dbssprt.f species columns: CSP = NSP(I,1) ("ALL" for the total row); the LAST species I with JSP(I) = CSP(1:2)
+# supplies JSP/PLNJSP/FIAJSP.
+function _regen_sp_codes(coef, sp::Int)
+    sp == 0 && return ("ALL", "ALL", "ALL")
+    key = rstrip(first(String(coef.code_alpha[sp]), 2))
+    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
+    return (String(strip(coef.code_alpha[j])), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end
 
 # estb/estab.f:114-138 (ak/estab.f the same DATA): the 16 habitat-type groups of the regeneration summary.

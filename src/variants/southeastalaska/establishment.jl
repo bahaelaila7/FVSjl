@@ -474,6 +474,9 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     idup = unsafe_trunc(Int, dup + 0.5f0)
     dupnpt = flonpt * dup
+    # The report accumulators of this ESTAB call (ak/estab.f:2337-2428); an ingrowth call (NTALLY 99 ⇒ INGRO=1) reports
+    # FVS_Regen_Ingrow instead (:2360 GO TO 258). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
+    rpt = est.ntally == 99 ? (est.rpt = nothing) : regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
     expand = ift in (1, 2, 10, 11, 12) ? 250f0 : 300f0
     # STEP 2
     if est.ntally > 1
@@ -988,7 +991,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 # +GENTIM is only the closing DO 230), ESCPRS(MXRR/2), ITRNIN=ITRN+1, OPFIND(2,MYACTS,NTODO) (re-arms the
                 # PLANT/NATURAL OPGET cursor; jl iterates `plants` directly). MXRR = MAXTRE (ak links the base/exrd.f stub).
                 if t.n >= mxrr - 99
-                    t.n >= itrnin && ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+                    if t.n >= itrnin
+                        ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+                        regen_rpt_esgent!(s, itrnin, t.n)        # ak/esgent.f:78-80 SUMPX/SUMPI
+                    end
                     rd_estb_sync!(s)                     # (FVSak links exrd.f: inert)
                     escprs!(s, mxrr ÷ 2)
                     itrnin = t.n + 1
@@ -1045,6 +1051,13 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 # STEP 11 (estab.f:2291-2302 DO 215): TOTTPA(ICODE(I)) / TTOTTP += FTEMP2=(ESPROB(I)*EXPAND)/DUPNPT for
                 # I=1..ITPP (and BESTPA/TCROP1/PASTPA/TCROP2 for NOTE(I)=1) — the regeneration-summary totals.
                 # (`nn` is the enclosing point loop's variable — do not rebind it here)
+                # ak/estab.f:2287-2290: SUMPRB += PROB1(NCOUNT), SUMPRE(IPREP) += 1, SUMPRE(5) += 1, IHABT(IHAB) += 1 — IHAB =
+                # IPHAB(NNID) = the esplt2.f group of ICL5, which ak/habtyp.f fixes at 999 ⇒ group 16.
+                if rpt isa RegenRpt
+                    rpt.sumprb += st.prob1[ncount]
+                    rpt.sumpre[(1 <= iprep <= 4) ? iprep : 1] += 1f0; rpt.sumpre[5] += 1f0
+                    rpt.ihabt[16] += 1
+                end
                 for i215 in 1:itpp
                     sp215 = icode[i215]
                     ft215 = (esprob[i215] * expand) / dupnpt
@@ -1065,9 +1078,17 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     nadd = t.n - itrnin + 1
     if nadd > 0
         ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+        regen_rpt_esgent!(s, itrnin, t.n)                      # ak/esgent.f:78-80 SUMPX/SUMPI
         @inbounds for i in itrnin:t.n
             t.birth_age[i] = t.birth_age[i] + gentim           # estab.f:2330 ABIRTH=ABIRTH+GENTIM
         end
+    end
+    if rpt isa RegenRpt                                        # ak/estab.f:2337-2428 the report section
+        copyto!(rpt.tottpa, tottpa); copyto!(rpt.bestpa, bestpa); copyto!(rpt.pastpa, pastpa)
+        rpt.ttottp = ttottp; rpt.tcrop1 = tcrop1; rpt.tcrop2 = tcrop2
+        rpt.ntally = Int(est.ntally)
+        rpt.zharv = zharv; rpt.zmech = st.zmech; rpt.zburn = st.zburn
+        regen_rpt_emit!(s)
     end
     st.kdtold = Int(kdt)
     return nadd
