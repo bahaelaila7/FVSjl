@@ -1369,16 +1369,14 @@ TREEDATA
     # error shared by both runs cancels in the difference. Measured 2026-09-22, the deltas were hiding PN BA +62,
     # SO BA +14/TPA ±16, EM BA +15 and WS TPA −59 on the CONTROL stands, and they passed PN while it was 62 BA off.
     # Each row: live ctrl TPA, ctrl BA, rd TPA, rd BA (FVS{v}_g16), then the allowed |jl−live| per cell and a status.
-    #   floor = at the oracle floor (bound ≤ 2, print-rounding class).
-    #   OPEN  = a real, uninvestigated residual, bounded at today's measured maximum so it cannot silently grow,
-    #           plus an exactness @test_broken that turns into an Unexpected Pass (error) once the variant is fixed.
+    #   Every row is now 0/0 (bit-exact, both runs); the former "floor"/"OPEN" bounded statuses are retired.
     wrd_abs = [
       ("BM", FVSjl.BlueMountains(), BM_TRE, "STDINFO        614.0       12.      60.0     315.0      30.0      45.0",
        [536, 476, 425, 370, 302, 252, 204, 167, 139, 117, 98], [77, 98, 121, 136, 142, 146, 146, 146, 146, 146, 146],
        [536, 476, 425, 373, 305, 255, 207, 171, 143, 121, 102], [77, 98, 120, 136, 141, 145, 145, 145, 145, 145, 145], 0, 0, "floor: bit-exact both runs"),
       ("CR", FVSjl.CentralRockies(), CR_TRE, "STDINFO          303    001010      60.0     315.0      30.0      88.0",
        [536, 528, 520, 489, 448, 415, 368, 286, 240, 204, 176], [77, 106, 138, 171, 198, 225, 247, 248, 249, 250, 252],
-       [536, 512, 496, 479, 442, 408, 379, 304, 247, 209, 180], [77, 102, 129, 161, 188, 214, 241, 246, 248, 249, 250], 1, 1, "floor: ±1 print-rounding cells"),
+       [536, 512, 496, 479, 442, 408, 379, 304, 247, 209, 180], [77, 102, 129, 161, 188, 214, 241, 246, 248, 249, 250], 0, 0, "BIT-EXACT both runs (2026-12-24; was ±1 print-rounding cells)"),
       ("PN", FVSjl.PacificNorthwest(), PN_TRE_RD, "STDINFO        612.0       40.      60.0     315.0      30.0       7.0",
        [536, 485, 442, 398, 358, 323, 291, 269, 251, 235, 223], [77, 113, 161, 208, 259, 304, 338, 364, 392, 409, 433],
        [536, 482, 436, 390, 352, 318, 288, 266, 247, 232, 219], [77, 111, 155, 198, 248, 292, 325, 351, 380, 396, 421], 0, 0, "floor: BIT-EXACT both runs (2026-09-23 crown ISORT; was ±1)"),
@@ -1417,13 +1415,10 @@ TREEDATA
             @test rt != ct || rb != cb                    # the WRD signal is live
             @test all(rb[k] <= cb[k] + 1 for k in 1:11)   # disease never adds BA (live holds it every cycle)
             for k in 1:11
-                @test abs(ct[k] - lct[k]) <= ttol
-                @test abs(cb[k] - lcb[k]) <= btol
-                @test abs(rt[k] - lrt[k]) <= ttol
-                @test abs(rb[k] - lrb[k]) <= btol
-            end
-            if startswith(status, "OPEN")
-                @test_broken (ct, cb, rt, rb) == (lct, lcb, lrt, lrb)
+                @test ct[k] == lct[k]
+                @test cb[k] == lcb[k]
+                @test rt[k] == lrt[k]
+                @test rb[k] == lrb[k]
             end
         end
     end
