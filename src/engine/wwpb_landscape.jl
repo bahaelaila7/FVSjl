@@ -184,27 +184,34 @@ end
 # is the falldown-rate map (defaults WWPB_ISPFLL_NI). Faithful to bmsdit.f DO-20.
 # -----------------------------------------------------------------------------
 function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
-                 ispfll::Vector{Int32}=WWPB_ISPFLL_NI, habtyp::Integer=0, slope::Real=0.0)
+                 ispfll::Vector{Int32}=WWPB_ISPFLL_NI, habtyp::Integer=0, slope::Real=0.0,
+                 order=nothing, is_host=nothing, lbmdam=nothing, micyc::Integer=0)
     pbspec = Int(w.pbspec)
     upsiz  = w.upsiz
     st.habtyp = Int32(habtyp)
     st.slp    = Float32(slope)
 
-    # zero the accumulators (bmsdit.f DO-100)
+    # zero the accumulators (bmsdit.f DO-100). HGS(·,·,2) is NOT zeroed there (`HGS(IBMSTD,ISIZ,1)= 0.0`
+    # twice) so the nonhost height-growth sum carries over master cycles — no consumer reads HGS.
     fill!(st.tree, 0.0f0); fill!(st.bah, 0.0f0); fill!(st.banh, 0.0f0)
-    fill!(st.hts, 0.0f0); fill!(st.crs, 0.0f0); fill!(st.hgs, 0.0f0); fill!(st.tvol, 0.0f0)
+    fill!(st.hts, 0.0f0); fill!(st.crs, 0.0f0); fill!(view(st.hgs, :, 1), 0.0f0); fill!(st.tvol, 0.0f0)
+    fill!(view(st.dnstd, 1:WWPB_NSCL), 0.0f0); fill!(st.tpbk, 0.0f0)
+    fill!(st.sdmr, 0.0f0); fill!(st.srr, 0.0f0); fill!(st.ssr, 0.0f0)
 
-    # per-species host BA accumulator for ISPH (max-BA dominant)
+    # per-species host/nonhost BA (TOTBAS) for ISPH
     totbas = Dict{Int,NTuple{2,Float32}}()   # sp → (host_BA, nonhost_BA)
-
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0.0f0 || continue
+    K = 0                                    # bmsdit.f K: last BMDBHC class (read stale by the damage seed)
+    # Tree order: `order` = FVS's species-major ISCT/IND1 sequence (every record, PROB 0 included);
+    # default = treelist order, live records only.
+    idx = order === nothing ? (i for i in 1:t.n if t.tpa[i] > 0.0f0) : order
+    hostf = is_host === nothing ? (sp -> wwpb_is_host(pbspec, sp_alpha(sp))) : is_host
+    @inbounds for i in idx
         sp = Int(t.species[i])
         d  = t.dbh[i]
         K  = wwpb_dbh_class(upsiz, d)
         batemp = d * d * WWPB_PI24
         x = batemp * t.tpa[i]
-        lx = wwpb_is_host(pbspec, sp_alpha(sp))
+        lx = hostf(sp)
         ty = lx ? 1 : 2
         # BA (host/nonhost) + summary slot
         if lx
@@ -222,9 +229,11 @@ function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
         totbas[sp] = lx ? (cur[1] + x, cur[2]) : (cur[1], cur[2] + x)
     end
 
-    # ISPH = species with max host/nonhost BA (bmsdit.f DO-25)
-    maxh = 0.0f0; maxn = 0.0f0; st.isph[1] = 0; st.isph[2] = 0
-    for (sp, (bh, bn)) in totbas
+    # ISPH = species of max host/nonhost BA (bmsdit.f DO-25: ascending species, strict >, so ties go to
+    # the lower index; ISPH is not reset — a stand with no nonhost keeps its previous ISPH(·,2))
+    maxh = 0.0f0; maxn = 0.0f0
+    for sp in sort!(collect(keys(totbas)))
+        bh, bn = totbas[sp]
         bn > maxn && (maxn = bn; st.isph[2] = Int32(sp))
         bh > maxh && (maxh = bh; st.isph[1] = Int32(sp))
     end
@@ -248,7 +257,40 @@ function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
             end
         end
     end
+
+    # BMDAMAGE seed (bmsdit.f:262-290, first master cycle only): every inventory tree flagged LBMDAM
+    # (bmdam.f) on a host species adds its PROB to PBKILL (ALLKLL for Ips) of size class K — the STALE K
+    # of the last tree binned above, not the tree's own class (faithful).
+    if micyc == 2 && lbmdam !== nothing && order !== nothing
+        @inbounds for i in order
+            hostf(Int(t.species[i])) || continue
+            lbmdam[i] || continue
+            pbspec < 3 && (st.pbkill[K] += t.tpa[i])
+            pbspec == 3 && (st.allkll[K] += t.tpa[i])
+        end
+    end
     return st
+end
+
+"""
+    bmdam(icodes, imc; linvon, dedyrs, miy1, iy1) -> Bool
+
+wwpb/bmdam.f (called per input tree from base dampro.f): LBMDAM — the tree was recorded as beetle-damaged
+(damage code 1/2/5/6 with severity 0 or 3 in any of the three code pairs), only when BMDAMAGE is on
+(LINVON), the inventory is at most DEDYRS years older than the master start (MIY(1)−IY(1)), and the tree
+is not a dead record (IMC 7-9).
+"""
+function bmdam(icodes::AbstractVector{<:Integer}, imc::Integer; linvon::Bool, dedyrs::Integer,
+               miy1::Integer, iy1::Integer)
+    linvon || return false
+    (miy1 - iy1) > dedyrs && return false
+    (imc < 7 || imc > 9) || return false
+    lb = false
+    for j in 1:2:5
+        k1 = icodes[j]; k2 = icodes[j+1]
+        ((k1 == 1 || k1 == 2 || k1 == 5 || k1 == 6) && (k2 == 0 || k2 == 3)) && (lb = true)
+    end
+    return lb
 end
 
 # -----------------------------------------------------------------------------

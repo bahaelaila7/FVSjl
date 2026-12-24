@@ -123,3 +123,39 @@ C     all PPE stands (1..NOSTND) for the master-cycle BMSETP call (alstd1.f); IY
    10 CONTINUE
       RETURN
       END
+
+      SUBROUTINE BMSDMT(ISTD, IYR)
+C     Tree inputs of BMSDIT (gated like BMSDMP on WWPB_DMP=BMSDIT).
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'ARRAYS.F77'
+      INCLUDE 'CONTRL.F77'
+      INCLUDE 'PLOT.F77'
+      INCLUDE 'BMCOM.F77'
+      INTEGER ISTD, IYR, ISPC, II, I, LY, K
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMSDIT') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,3I8,1X,Z8.8,2I8)') 'K',ISTD,IYR,MICYC,SLOPE,
+     >   KODTYP, ITRN
+      DO 20 ISPC = 1, MAXSP
+        IF (ISCT(ISPC,1) .EQ. 0) GOTO 20
+        WRITE (96,'(A,4I4)') 'H',ISPC,HSPEC(1,ISPC),HSPEC(2,ISPC),
+     >     HSPEC(3,ISPC)
+        DO 10 II = ISCT(ISPC,1), ISCT(ISPC,2)
+          I = IND1(II)
+          WRITE (96,'(A,3I6,5(1X,Z8.8),L2,I4,6I4)') 'T',I,ISPC,ICR(I),
+     >      DBH(I),PROB(I),HT(I),HTG(I),CFV(I),LBMDAM(I),IMC(I),
+     >      (DAMSEV(K,I),K=1,6)
+   10   CONTINUE
+   20 CONTINUE
+      CLOSE (96)
+      RETURN
+      END

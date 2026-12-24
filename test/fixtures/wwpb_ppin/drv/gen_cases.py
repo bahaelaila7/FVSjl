@@ -7,7 +7,7 @@ def f(name, *vals):
     for v in vals:
         s += f"{'' if v is None else v:>10s}"
     return s.rstrip() + "\n"
-def stand(sid, si="60.0", tre="lpst.tre"):
+def stand(sid, si="60.0", tre="lpst.tre", fmt=None):
     return f"""ADDSTAND
 
 STDIDENT
@@ -18,8 +18,7 @@ STDINFO        614.0       12.      {si}     315.0      30.0      45.0
 INVYEAR       1990.0
 NUMCYCLE         3.0
 TREEFMT
-(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,
-T60,7I1,T60,F3.0)
+{fmt or TFMT}
 OPEN            2.
 {tre}
 TREEDATA         2.
@@ -27,10 +26,13 @@ CLOSE            2.
 PROCESS
 
 """
-def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}):
+TFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,\nT60,7I1,T60,F3.0)"
+# damage codes (3 code/severity pairs) in cols 40-51
+DFMT = "(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T40,6I2,\nT60,7I1,T60,F3.0)"
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}, fmts={}):
     s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas)))
     s += "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
-    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre")) for x in stands)
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre"), fmt=fmts.get(x)) for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
 BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
@@ -95,5 +97,12 @@ C["d_fire"] = master(f("QFIRE", "1991.", "2.", "1.") + f("QFIRE", "1993.", "2.",
 C["d_fire2"] = master(f("QFIRE", "1992.", "3.", "4.") + BASE, HIST)
 # the ponderosa-pine stand: lpst.tre with the species recoded LP -> PP
 open(os.path.join(here, "ppst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("LP ", "PP "))
+# BMDAMAGE: damaged lodgepole on STAND1 (dmst.tre: damage pairs in cols 40-51 - matching (2,0)/(1,3)/(6,0)
+# and non-matching (3,0)/(2,1)); STAND2 undamaged. A second case with DEDYRS too short for the inventory.
+_dm = [(2, 0, 0, 0, 0, 0), (3, 0, 0, 0, 0, 0), (0, 0, 1, 3, 0, 0), (2, 1, 0, 0, 0, 0), (0, 0, 0, 0, 6, 0)]
+_lp = open(os.path.join(here, "..", "lpst.tre")).read().splitlines()
+open(os.path.join(here, "dmst.tre"), "w").write("".join(
+    l.ljust(39) + "".join("%2d" % c for c in _dm[i % len(_dm)]) + "\n" if i % 3 == 0 else l + "\n" for i, l in enumerate(_lp)))
+C["d_dam"] = master(f("BMDAMAGE", "2.") + BASE, HIST, tres={"STAND1": "dmst.tre"}, fmts={"STAND1": DFMT})
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

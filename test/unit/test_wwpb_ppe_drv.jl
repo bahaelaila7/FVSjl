@@ -33,6 +33,8 @@ function _drv_records(path)
             cur["G"] = (t[2] == "T", t[3] == "T", _h32.(t[4:end])...)
         elseif t[1] == "IQPTYP"
             cur["IQPTYP"] = parse.(Int, t[2:end])
+        elseif t[1] in ("K", "H", "T")                 # BMSDIT tree inputs (see _sdit_blocks)
+            continue
         else
             cur[t[1]] = _h32.(t[2:end])
         end
@@ -223,4 +225,86 @@ const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDF
             @test !isempty(_drv_replay(case, routine; control = true)[3])
         end
     end
+end
+
+# ---- BMSDIT (FVS -> WWPB tree bridge) + BMDAMAGE (bmdam.f LBMDAM seed) ------------------------------------
+# FVSppbmp_sdmp brackets bmsdit.f (instr_bmsdit.py): PRE/PST state + K (stand, year, MICYC, SLOPE, KODTYP),
+# H (HSPEC per species) and T (each tree in the routine's ISCT/IND1 species-major order) lines.
+function _sdit_blocks(path)
+    blocks = Dict{Tuple{Int,Int},Dict{String,Any}}()
+    recs = _drv_records(path)
+    tre = Dict{Tuple{Int,Int},Any}()
+    cur = nothing
+    for line in eachline(path)
+        t = split(line)
+        isempty(t) && continue
+        if t[1] == "S"
+            cur = (parse(Int, t[3]), parse(Int, t[4]))
+            t[2] == "PRE" && (tre[cur] = Dict{String,Any}("T" => Any[], "H" => Dict{Int,NTuple{3,Int}}()))
+            t[2] == "PST" && (cur = nothing)
+        elseif cur !== nothing && t[1] == "K"
+            tre[cur]["K"] = (parse(Int, t[4]), reinterpret(Float32, parse(UInt32, t[5]; base = 16)), parse(Int, t[6]))
+        elseif cur !== nothing && t[1] == "H"
+            tre[cur]["H"][parse(Int, t[2])] = (parse(Int, t[3]), parse(Int, t[4]), parse(Int, t[5]))
+        elseif cur !== nothing && t[1] == "T"
+            h(x) = reinterpret(Float32, parse(UInt32, x; base = 16))
+            push!(tre[cur]["T"], (i = parse(Int, t[2]), sp = parse(Int, t[3]), icr = parse(Int, t[4]), dbh = h(t[5]),
+                                  prob = h(t[6]), ht = h(t[7]), htg = h(t[8]), cfv = h(t[9]), lbm = t[10] == "T",
+                                  imc = parse(Int, t[11])))
+        end
+    end
+    return recs, tre
+end
+
+function _sdit_replay(case; damage = true)
+    recs, tre = _sdit_blocks(joinpath(_DRV, "$case.BMSDIT.dump"))
+    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010, 2020], sarea = Float32[40, 40])
+    FVSjl._wwpb_w!(c)
+    n = 0; bad = String[]; moved = 0
+    for k in 1:2:length(recs)
+        pre, pst = recs[k], recs[k+1]
+        key = (pre["iyr"], pre["istd"]); tr = tre[key]
+        st = _drv_load(pre)
+        T = tr["T"]
+        t = (n = length(T), tpa = Float32[x.prob for x in T], species = Int32[x.sp for x in T], dbh = Float32[x.dbh for x in T],
+             height = Float32[x.ht for x in T], crown_pct = Int32[x.icr for x in T], ht_growth = Float32[x.htg for x in T],
+             cuft_vol = Float32[x.cfv for x in T])
+        H = tr["H"]; pb = Int(p.pbspec)
+        is_host = sp -> begin
+            h = H[sp]
+            ((pb == 1 || pb == 4) && h[1] == 1) || ((pb == 2 || pb == 4) && h[2] == 1) || (pb == 3 && h[3] == 1)
+        end
+        micyc, slope, kodtyp = tr["K"]
+        FVSjl.bmsdit!(st, t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = kodtyp, slope = slope, order = 1:t.n,
+                      is_host = is_host, lbmdam = damage ? Bool[x.lbm for x in T] : nothing, micyc = micyc)
+        n += 1
+        d = _drv_diff(st, pst)
+        (st.habtyp, st.isph[1], st.isph[2], st.slp) == pst["F"] || push!(d, "F")
+        st.iqptyp == Int32.(pst["IQPTYP"][1:2]) || push!(d, "IQPTYP")
+        isempty(_drv_diff(_drv_load(pre), pst)) || (moved += 1)
+        append!(bad, ["$(key[1])/$(key[2]): $x" for x in d])
+    end
+    return n, moved, bad, tre
+end
+
+@testset "WWPB BMSDIT tree bridge + BMDAMAGE seed vs FVSppbmp" begin
+    n, moved, bad, tre = _sdit_replay("d_dam")
+    isempty(bad) || @info "BMSDIT mismatches" n moved bad[1:min(end, 8)]
+    @test n == 6 && moved == 6 && isempty(bad)
+    # BMDAMAGE moves the outcome: without the LBMDAM seed STAND1's first-cycle PBKILL differs
+    _, _, badc, _ = _sdit_replay("d_dam"; damage = false)
+    @test !isempty(badc) && all(occursin("1990/1", x) for x in badc)
+    # bmdam.f reproduces the oracle's LBMDAM from the damage codes written into dmst.tre (cols 40-51)
+    lines = readlines(joinpath(_DRV, "dmst.tre"))
+    codes(l) = length(l) >= 51 ? [parse(Int, l[c:c+1]) for c in 40:2:50] : zeros(Int, 6)
+    T1 = tre[(1990, 1)]["T"]
+    @test count(x -> x.lbm, T1) > 0
+    for x in T1
+        x.i <= length(lines) || continue        # records past 75 are cycle-1 tripling copies (no damage codes)
+        @test FVSjl.bmdam(codes(lines[x.i]), x.imc; linvon = true, dedyrs = 2, miy1 = 1990, iy1 = 1990) == x.lbm
+    end
+    @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 1; linvon = false, dedyrs = 2, miy1 = 1990, iy1 = 1990)
+    @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 1; linvon = true, dedyrs = 2, miy1 = 1995, iy1 = 1990)
+    @test !FVSjl.bmdam([2, 0, 0, 0, 0, 0], 8; linvon = true, dedyrs = 2, miy1 = 1990, iy1 = 1990)
 end
