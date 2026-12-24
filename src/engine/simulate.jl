@@ -1063,8 +1063,8 @@ function latch_itrn_grincr!(s::StandState)
         # at fvs.f:346 before the cycle loop: grow_cycle! then seeds it after rd_mn1_compress! as before.) Cycle 1's WK1
         # (the DO-220 DG) needs no pre-seed: its stash follows the records (_record_move_hook) and grow_cycle! seeds it.
         rd = s.root_disease
-        pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && rd.setp_deferred)
-        c.oldpct_preseeded = pre && _seed_cycle1_oldpct!(s)
+        pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && (rd.setp_deferred || rd.mn1_compressed))
+        c.oldpct_preseeded = c.oldpct_preseeded || (pre && _seed_cycle1_oldpct!(s))
     end
     return c.itrn_grincr
 end
@@ -1799,6 +1799,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
     if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
+        # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
+        n_rdel = t.n
+        rd_rdel!(s.root_disease, s, old_tpa) > 0 && nlive == n_rdel && (nlive = t.n)
         rd_grow_apply!(s.root_disease, s, fint)
     end
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
