@@ -4,7 +4,8 @@
 FVSppbmp_sdmp = FVSppbmp (../build_fvsppbmp.sh, private patched oracle) with wwpb/bmdrv.f bracketed by
 per-call BMCOM state dumps (../instr_bmdrv.py + ../bmsdmp.f, ../build_sdmp.sh). For each <case>.key and each
 routine listed in ROUTINES[case], runs the oracle with WWPB_DMP=<routine> WWPB_DMPY=<last year> and writes
-<case>.<routine>.dump (PRE_/PST_ records around every call, REAL as Z8.8 hex, BMS0 as Z16.16)."""
+<case>.<routine>.dump (PRE_/PST_ records around every call, REAL as Z8.8 hex, BMS0 as Z16.16), plus the run's
+<case>.bml/<case>.bmc output files."""
 import os, shutil, subprocess, sys, tempfile
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ppbmp/dmp/FVSppbmp_sdmp'
 here = os.path.dirname(os.path.abspath(__file__))
@@ -48,8 +49,9 @@ with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
             p = subprocess.run(f'ulimit -c 0; timeout 300 {ORACLE}', shell=True, cwd=td, input=rsp.encode(),
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.copy(dump, os.path.join(here, f'{case}.{r}.dump'))
-            if r == 'BMOUT':                      # the .bml/.bmc output files (byte-exact goldens)
-                for ext in ('bml', 'bmc'):
-                    fo = os.path.join(td, f'{case}.{ext}')
-                    if os.path.exists(fo): shutil.copy(fo, os.path.join(here, f'{case}.{ext}'))
+            # the .bml/.bmc output files (byte-exact goldens of bmout.f and of the end-to-end PPE runner; the
+            # dumps do not change them, so every routine's run writes the same files)
+            for ext in ('bml', 'bmc'):
+                fo = os.path.join(td, f'{case}.{ext}')
+                if os.path.exists(fo): shutil.copy(fo, os.path.join(here, f'{case}.{ext}'))
             print(case, r, 'exit', p.returncode)

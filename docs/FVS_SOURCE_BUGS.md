@@ -1308,3 +1308,39 @@ stock-completing runs (test/fixtures/wwpb_ppin p03 p05-p10 + two 2-stand outbrea
 abort on stock (p01/p02 OWIPSDV, p04 WETSCORE) complete. FVSjl ports the fixed form (src/engine/wwpb_ppin.jl kw_bmppin!);
 test/unit/test_wwpb_ppin.jl locks the BMPPIN state dump (bmpdmp.f) for all ten cases. Upstream draft:
 /workspace/.postswap/resume/upstream_bmppin_format_reversion.md.
+
+## WWPB under PPE (wwpb/bm*.f, historical bc6e2377^) — quirks ported AS-IS (no crash; FVSjl reproduces them, 2026-12-24)
+
+Found while porting the BMDRV routines against the state-dump oracle FVSppbmp_sdmp
+(test/fixtures/wwpb_ppin/build_sdmp.sh). None aborts a run, so none is patched: FVSjl
+(src/engine/wwpb_ppe_drv.jl, wwpb_landscape.jl) reproduces each, and the bit-exact replays in
+test/unit/test_wwpb_ppe_drv.jl lock that.
+
+1. bmdrv.f:90-92/158-160 hand every DO 40/DO 45 routine SINDX = BMSDIX(ISTD), a PPE stand number. BMSDIT and
+   BMKILL (OPBISR) and the STOCK flags use ISTD, the stand's position in the DISPERSE list. The two index sets agree only
+   when DISPERSE lists stands 1..N in order. FVSjl's master runner refuses any other layout.
+2. bmkill.f:178-186 `DMX` is used before it is set and never reset. It is static under -fno-automatic, so the down-wood
+   increment carries over trees, stands and master cycles.
+3. bmmort.f:88-92/137 accumulate left to right: (FASTK+a)+b and (TPBK+PBKILL)+ALLKLL. Julia's `x += a + b` is not
+   the same; it was a FVSjl bug, fixed in 5f08092f.
+4. REMBKP is declared in BMCOM.F77 but is not in COMMON /BMPCOM/. It is routine-local, so it is always 0 in the
+   .bmc/.bml output.
+5. bmout.f's JCNT reset zeroes an undeclared `W_SPCL` (a typo for W_SPCLT), so W_SPCLT accumulates over the whole run.
+   VOLREM(·,2) is never reset.
+6. bmsdit.f:
+   - HGS(·,·,2) is never zeroed (`HGS(IBMSTD,ISIZ,1)` twice; no consumer reads it).
+   - DWT is never accumulated, so SDMR/SRR/SSR always end at 0. Mistletoe, root rot and stem rust therefore never reach
+     the WWPB GRF.
+   - The BMDAMAGE seed uses the stale K (the class of the last binned tree).
+   - ISPH uses ascending species and a strict >, and is not reset.
+7. bmfire.f passes the INTEGER fuel model to bmfmrt.f's REAL dummy FM, so the small-tree branch always gives PMORT=1.
+   That branch is unreachable anyway: UPSIZ(1)=3, so DBH(1)=1.5. Also in bmfire.f:
+   - MPS is INTEGER, so `MPS(2,1)=.092` truncates to 0.
+   - SMALL/LARGE are SAVEd and never reset.
+   - bmfint.f's FLAG(1)=1 (fire goes out) is unreachable: the largest MOIS, 0.18, is below the smallest MEXT, 0.2.
+8. bmsani.f: the TARVR block is unreachable (GO TO 35).
+9. QWINDTH is inert: bmppin.f files NPARMS=3, so CRASH=PRMS(4) never reaches bmcwin.f.
+10. SPRAY is inert: BMPPIN's stand list tests a stale SUPLRECS, so no stand is ever listed.
+11. QRROT/QSRUST are inert: BMRRSS has no caller.
+12. BMDVOUT is inert: its calls are commented out at bmdrv.f:180-181.
+13. QFIRE "years between" re-files (GPADD) enter only the NEXT master cycle's option set.

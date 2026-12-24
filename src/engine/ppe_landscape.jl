@@ -450,9 +450,10 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
                                  selfa::NTuple{3,Float32}=(1.0f0,1.0f0,1.0f0),
                                  userc::NTuple{3,Float32}=(100.0f0,100.0f0,100.0f0),
                                  urmax::NTuple{3,Float32}=(15.0f0,15.0f0,15.0f0),
-                                 outoff::Bool=true)
+                                 outoff::Bool=true, master = nothing)
     n = length(members)
     n == 0 && error("PPE live: empty landscape")
+    mm = master !== nothing && master.wwpb !== nothing   # BMPPIN master path (FVS semantics, below)
 
     # shared landscape dispersal state (one BMRANN stream, matching bmdrv_multi!/PPMAIN).
     w = wwpb_defaults!(variant)
@@ -474,6 +475,31 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     end
     ncyc = Int(states[1].control.ncycle_eff); ncyc < 1 && (ncyc = Int(states[1].control.ncycle))
 
+    # BMPPIN master path: the PPE's own WWPB state (bmppin.f options with FVS defaults — OUTOFF=F,
+    # UFLOAT=1, DENS=.002 lightning, ...) drives ALSTD1 (GPLOAD + BMSETP), BMSDIT, BMDRV and BMKILL
+    # exactly as ppmain.f sequences them; the BM stand arrays persist across master cycles.
+    if mm
+        pw = master.wwpb
+        miy = Int[Int(states[1].control.cycle_year[k]) for k in 1:ncyc+1]
+        sarea_m = Dict(strip(l.id) => l.area for l in master.locs); loc_m = Dict(strip(l.id) => l for l in master.locs)
+        sids = [strip(x) for x in master.stand_ids]
+        ctx = WwpbPpeCtx(pw; miy = miy, micyc = 2, bmend = 0,
+                         sarea = Float32[get(sarea_m, id, 0f0) for id in sids],
+                         xloc = Float32[haskey(loc_m, id) ? loc_m[id].x : 0f0 for id in sids],
+                         yloc = Float32[haskey(loc_m, id) ? loc_m[id].y : 0f0 for id in sids],
+                         stdids = sids, locids = [strip(l.id) for l in master.locs])
+        _wwpb_w!(ctx)
+        gp_cset!(pw.gp, miy, ncyc)
+        bm = [WwpbStand() for _ in 1:max(n, WWPB_MXSTND)]
+        for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end   # BMCOM starts zeroed (WwpbStand() presets these to 1)
+        trees_at = Vector{Any}(undef, n); fmort_at = Vector{Vector{Float32}}(undef, n)
+        kill_out = Vector{Vector{Float32}}(undef, n); ocvrem7 = [Float32[] for _ in 1:n]
+        hostf = sp -> begin                                  # HSPEC host test of bmsdit.f / bmkill.f
+            pb = Int(pw.pbspec); h(j) = pw.hspec[j, sp] == 1
+            ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) || (pb == 3 && h(3))
+        end
+    end
+
     # per-cycle records + rendezvous channels.
     kills   = [Vector{Vector{Float32}}() for _ in 1:n]
     snaps   = [Vector{Any}()             for _ in 1:n]
@@ -483,7 +509,20 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     arrivals = Channel{Int}(n)
     releases = [Channel{Nothing}(1) for _ in 1:n]
 
-    make_barrier(i) = (s, old_tpa, fint) -> begin
+    # BMPPIN path: GRINCR's records at full PROB + its WK2 at the seam (post-TRIPLE on a tripling cycle)
+    master_seam(i, s, wk2) = begin
+        push!(snaps[i], _ppe_tree_snapshot(s.trees)); push!(fvsmort[i], copy(wk2))
+        trees_at[i] = s; fmort_at[i] = wk2
+        put!(arrivals, i); take!(releases[i])                 # coordinator: BMSETP, BMSDIT, BMDRV, BMKILL
+        copyto!(wk2, kill_out[i]); push!(kills[i], copy(wk2))
+    end
+    make_barrier(i) = mm ? PPEWwpbSeam((s, old_tpa, fint) -> begin
+        t = s.trees; nn = t.n
+        wk2 = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]   # the Prognosis WK2 of GRINCR
+        @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # PROB is still the cycle-start PROB
+        master_seam(i, s, wk2)
+        @inbounds for k in 1:nn; t.tpa[k] = max(old_tpa[k] - wk2[k], 0.0f0); end
+    end, (s, full, wk2) -> master_seam(i, s, wk2)) : (s, old_tpa, fint) -> begin
         t = s.trees; nn = t.n
         fmort = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]
         @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # beetle works on cycle-start stand
@@ -511,10 +550,23 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
                            date = date, time = time, wwpb_barrier = make_barrier(i))
             String(take!(io))
         end
+        bind(arrivals, tasks[i])                             # a failing stand closes the rendezvous (no hang)
     end
 
     for _cyc in 1:ncyc                                        # coordinator (lockstep master cycles)
-        for _ in 1:n; take!(arrivals); end                   # wait for every stand at the seam
+        for _ in 1:n                                         # wait for every stand at the seam
+            try
+                take!(arrivals)
+            catch
+                for tk in tasks; istaskfailed(tk) && fetch(tk); end   # rethrow the stand's own error
+                rethrow()
+            end
+        end
+        if mm
+            _ppe_master_cycle!(ctx, bm, _cyc, miy, trees_at, fmort_at, kill_out, ocvrem7, hostf, loc_m)
+            for i in 1:n; put!(releases[i], nothing); end
+            continue
+        end
         ls = WwpbLandscape(xloc, yloc, area, stock)
         bmdrv_multi!(ls, dep, w, coeffs; area = area, iyr1 = Int(iyr1), iyr2 = Int(iyr2),
                      usera = usera, selfa = selfa, userc = userc, urmax = urmax, outoff = outoff)
@@ -523,11 +575,96 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     end
 
     sums = String[fetch(tasks[i]) for i in 1:n]
+    mm && return (sums = sums, kills = kills, snaps = snaps, fvsmort = fvsmort, stand_ids = stand_ids, ncyc = ncyc,
+                  ctx = ctx, bm = bm, ocvrem7 = ocvrem7,
+                  bml = String(take!(ctx.bml)), bmc = String(take!(ctx.bmc)))
     return (sums = sums, kills = kills, snaps = snaps, fvsmort = fvsmort,
             landscapes = landscapes, stand_ids = stand_ids, ncyc = ncyc,
             seed = seed, area = area, xloc = xloc, yloc = yloc, stock = stock,
             spαs = spαs, w0_seed = w0_seed, iyr1 = Int(iyr1), iyr2 = Int(iyr2),
             usera = usera, selfa = selfa, userc = userc, urmax = urmax, outoff = outoff)
+end
+
+# One master cycle of the BMPPIN path, run by the coordinator once every stand waits at its seam (ppmain.f):
+# ALSTD1 = GPLOAD (gp_cycl!) + BMSETP (reads no tree state, so running it at the seam is the same as before
+# phase 1); phase 1's BMSDIT per stand (IBMSTD = the stand's position in BMSDIX, stocked only; trees in the
+# species-major ISCT/IND1 order, HSPEC hosts, BMDAMAGE LBMDAM from the inventory damage codes); ALSTD2 =
+# BMDRV; phase 2's BMKILL per stand in processing order (bmkill.f SAVEs DMX across stands, so it is not run
+# inside the stand tasks).
+function _ppe_master_cycle!(c, bm, cyc, miy, trees_at, fmort_at, kill_out, ocvrem7, hostf, locs)
+    p = c.p; n = length(trees_at)
+    c.micyc = cyc + 1
+    gp_cycl!(p.gp, miy[cyc], miy[cyc+1])
+    bmsetp!(c, bm)
+    _wwpb_w!(c)
+    nstd = Int(p.bmstnd)
+    # SPLAEX/SPLAAR index the AREALOCS data by BM list position: the supplemental NONSTOCK slots past the PPE
+    # stands (bmsetp.f:222-231) get their location/area from AREALOCS too
+    for j in (length(c.sarea) + 1):nstd
+        l = get(locs, strip(p.bmstds[j]), nothing)
+        push!(c.sarea, l === nothing ? 0f0 : l.area); push!(c.xloc, l === nothing ? 0f0 : l.x)
+        push!(c.yloc, l === nothing ? 0f0 : l.y)
+    end
+    # bmdrv.f hands its routines SINDX = BMSDIX(ISTD) (a PPE stand number) while BMSDIT/BMKILL and the STOCK
+    # flags use the DISPERSE-list position: the two agree only when DISPERSE lists the stands 1..BMSTD0 in order.
+    view(c.bmsdix, 1:nstd) == 1:nstd ||
+        error("PPE WWPB: DISPERSE must list every stand in order (FVS indexes the BM arrays inconsistently otherwise)")
+    orders = Vector{Any}(undef, n)
+    for i in 1:n
+        s = trees_at[i]; t = s.trees
+        ind1 = _ind1_order(s)
+        ord = Tuple{Int,Vector{Int}}[]
+        for r in ind1
+            sp = Int(t.species[r])
+            (isempty(ord) || ord[end][1] != sp) && push!(ord, (sp, Int[]))
+            push!(ord[end][2], r)
+        end
+        orders[i] = ord
+        nstd > 0 || continue                                          # bmsdit.f: BMSTND <= 0 => return
+        ib = something(findfirst(==(i), view(c.bmsdix, 1:nstd)), 0)   # OPBISR
+        (ib > 0 && c.stock[ib]) || continue
+        lbm = c.micyc == 2 ? Bool[bmdam(view(t.damage, :, r), Int(t.mort_code[r]); linvon = p.linvon,
+                                         dedyrs = Int(p.dedyrs), miy1 = miy[1],
+                                         iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
+        bmsdit!(bm[ib], t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
+                slope = s.plot.slope, order = collect(ind1), is_host = hostf, lbmdam = lbm, micyc = c.micyc)
+    end
+    bmdrv_ppe!(c, bm[1:nstd])
+    for i in 1:n                                                      # phase 2 (ISNSRT order)
+        t = trees_at[i].trees
+        wk2 = copy(fmort_at[i])
+        push!(ocvrem7[i], nstd > 0 ? bmkill_ppe!(c, bm, i, t, wk2; order = orders[i], hspec = p.hspec) : 0f0)
+        kill_out[i] = wk2
+    end
+    return bm
+end
+
+"""
+    ppe_run_keyfile(path; variant, period=5, ...) -> NamedTuple
+
+Run a PPE master keyfile (ADDSTAND stands + AREALOCS + BMPPIN; ppe_read_master) through the live lockstep
+landscape with the BMPPIN WWPB path (ppe_run_landscape_live!'s `master`). The stands' OPEN'd tree files
+resolve against the master keyfile's directory, as FVS run from there would.
+"""
+function ppe_run_keyfile(path::AbstractString; variant, period::Integer = 5, faithful::Bool = true,
+                         date::AbstractString = "01-01-2026", time::AbstractString = "00:00:00")
+    m = ppe_read_master(path)
+    dir = dirname(abspath(path))
+    tmp = mktempdir()
+    try
+        members = PPELiveMember[]
+        for (k, txt) in enumerate(m.stand_texts)
+            kf = joinpath(tmp, "ppe_stand$(k).key")
+            write(kf, txt * "STOP\n")
+            push!(members, PPELiveMember(kf))
+        end
+        return cd(dir) do
+            ppe_run_landscape_live!(members; variant = variant, iyr1 = 0, iyr2 = 0, period = period,
+                                    faithful = faithful, date = date, time = time, master = m)
+        end
+    finally
+        rm(tmp; recursive = true, force = true)
+    end
 end
 
 """
