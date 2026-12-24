@@ -76,12 +76,17 @@ mutable struct WwpbPpeCtx
     xloc::Vector{Float32}; yloc::Vector{Float32}
     ls::Any
     at_prms::Vector{Float32}
+    # BMSETP: PPE stand ids (STDIDS, 26-char) and the AREALOCS ids (SPLAEX), BMSDIX
+    stdids::Vector{String}; locids::Vector{String}; bmsdix::Vector{Int}
+    se_prms::Vector{Float32}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
                     micyc::Integer = 2, bmend::Integer = length(sarea),
                     xloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)),
-                    yloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)))
+                    yloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)),
+                    stdids::AbstractVector{<:AbstractString} = String[],
+                    locids::AbstractVector{<:AbstractString} = String[])
     z = () -> zeros(Float32, 7)
     WwpbPpeCtx(p, Int(micyc), Int.(miy), Int(bmend), Float32.(sarea), zeros(Int32, WWPB_MXSTND),
                0, 0, 0, zeros(Float32, 4), 0f0, 0f0, 0f0, zeros(Float32, WWPB_NSCL, 2),
@@ -95,7 +100,8 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                zeros(Float32, 7),
                wwpb_defaults!(nothing), nothing, zeros(Float32, WWPB_NSCL),
                0, 0, 0, zeros(Float32, 7), 0f0, 0f0, false, zeros(Float32, 3),
-               Float32.(xloc), Float32.(yloc), nothing, zeros(Float32, 7))
+               Float32.(xloc), Float32.(yloc), nothing, zeros(Float32, 7),
+               [rpad(x, 26) for x in stdids], [rpad(x, 26) for x in locids], Int[], zeros(Float32, 7))
 end
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
@@ -812,4 +818,87 @@ function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     fill!(st.dwphos, 0f0)                                          # DO 500
     return st
+end
+
+"""
+    bmsetp!(c, stands)
+
+wwpb/bmsetp.f — the master-cycle WWPB setup (ppbase alstd1.f, after GPLOAD). First master cycle: the
+BMHIST seeds (PBKILL, or ALLKLL for Ips; + Ips ALLKLL when IPSON) into the PPE stands found by C26BSR.
+Then the DISPERSE list (GPGET 301, any date in this master cycle): first time only, BMSTDS/STOCK from the
+listed stands, NONSTOCK marks listed stands unstockable or appends supplemental unstocked slots,
+BMEND = BMSTND − NSSTND, SPLAEX (every BMSTDS id needs an AREALOCS record) decides LBMSPR. Every cycle:
+IBMYR1/IBMYR2, re-filing the remainder of a window that runs past MIY(MICYC) (strict >, :300).
+`stands` are the PPE stands (index = PPE stand number); supplemental slots exist only in `c.stock`.
+"""
+function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
+    p = c.p
+    nostnd = length(c.stdids)
+    pbspec = Int(p.pbspec)
+    if c.micyc == 2 && p.bmcnt > 0                                  # bmsetp.f:58-95
+        iord = collect(1:nostnd); ppe_index_qsort!(iord, c.stdids; lseq = true)
+        ip = 0
+        for i in 1:p.bmcnt
+            j = trunc(Int, p.bmini[i, pbspec, 1])
+            if j > 0 && j <= WWPB_NSCL
+                ip = ppe_c26bsr(c.stdids, iord, rpad(p.bmstds[i], 26))
+                if ip > 0
+                    pbspec < 3 && (stands[ip].pbkill[j] = p.bmini[i, pbspec, 2])
+                    pbspec == 3 && (stands[ip].allkll[j] = p.bmini[i, pbspec, 2])
+                end
+            end
+            if p.ipson && ip > 0                                    # IP is stale when J was out of range
+                j = trunc(Int, p.bmini[i, 3, 1])
+                (j > 0 && j <= WWPB_NSCL) && (stands[ip].allkll[j] = p.bmini[i, 3, 2])
+            end
+        end
+    end
+    p.ibmyr1 = 0
+    bmstd0 = 0
+    r = gp_get!(p.gp, 301)                                          # :98 GPGET(...,MXSTND,BMSTD0,BMSDIX)
+    if r !== nothing
+        n = min(length(r.prms), 7); c.se_prms[1:n] .= r.prms[1:n]
+        p.ibmyr1 = Int32(r.date); bmstd0 = length(r.stands)
+        length(c.bmsdix) < bmstd0 && resize!(c.bmsdix, bmstd0)
+        c.bmsdix[1:bmstd0] .= r.stands                              # slots past BMSTD0 keep their values
+    end
+    p.ibmyr1 <= 0 && return stands
+    if !p.lbmsetp                                                   # :106-265
+        resize!(c.bmsdix, bmstd0)
+        resize!(p.bmstds, max(length(p.bmstds), bmstd0 + length(p.nsstds)))
+        for i in 1:bmstd0
+            p.bmstds[i] = (1 <= c.bmsdix[i] <= nostnd) ? c.stdids[c.bmsdix[i]] : rpad("", 26)
+        end
+        bmstnd = bmstd0
+        c.stock = fill(true, bmstnd)
+        iord = collect(1:bmstnd); bmstnd > 0 && ppe_index_qsort!(iord, p.bmstds[1:bmstnd]; lseq = true)
+        nsst = Int(p.nsstnd)
+        for i in 1:nsst
+            id = rpad(p.nsstds[i], 26)
+            ip = ppe_c26bsr(p.bmstds[1:bmstd0], iord, id)
+            if ip > 0
+                c.stock[ip] = false
+            else
+                bmstnd += 1
+                bmstnd > WWPB_MXSTND && break
+                push!(c.bmsdix, bmstnd); p.bmstds[bmstnd] = id; push!(c.stock, false)
+            end
+        end
+        c.bmend = bmstnd - nsst                                     # :244
+        p.bmstnd = Int32(bmstnd)
+        p.lbmspr = all(id -> id in c.locids, p.bmstds[1:bmstnd])    # SPLAEX + SPLAAR (:250-262)
+        if !p.lbmspr
+            p.ibmyr1 = 0; p.bmstnd = 0                              # :310-315 "... CANCELLED ..."
+            return stands
+        end
+        p.lbmsetp = true
+    end
+    p.ibmyr2 = Int32(p.ibmyr1 + trunc(Int, c.se_prms[1]) - 1)      # :296
+    miyc = c.miy[c.micyc]
+    if p.ibmyr2 > miyc
+        c.se_prms[1] = Float32(p.ibmyr2 - miyc + 1)
+        gp_add!(p.gp, miyc, 301, c.se_prms[1:1], Int32.(c.bmsdix[1:bmstd0]))
+        p.ibmyr2 = Int32(miyc - 1)
+    end
+    return stands
 end

@@ -27,8 +27,9 @@ CLOSE            2.
 PROCESS
 
 """
-def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0)):
-    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas))) + "-999\n"
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=()):
+    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas)))
+    s += "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
     s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
@@ -69,5 +70,7 @@ C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\
                       + f("RPHERO", "1991.", None, "60.") + "STAND2\n-999\n", areas=(40.0, 2.0))
 # the core per-year kernels at FVS defaults (bmdrv.f:120-189)
 C["d_core"] = master(BASE, HIST)
+# BMSETP (alstd1.f, each master cycle): NONSTOCK of a projected stand + a supplemental (location-only) stand
+C["d_nstk"] = master(BASE, HIST + f("NONSTOCK") + "STAND2\nSTAND9\n-999\n", extra_locs=(("STAND9", 25.0),))
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

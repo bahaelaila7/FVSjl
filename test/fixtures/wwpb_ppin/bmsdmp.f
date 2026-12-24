@@ -28,6 +28,8 @@ C     and IYR <= env WWPB_DMPY. Appends to bmstate.dump. REAL as Z8.8.
       WRITE(96,'(A,1X,A,2I6,1X,Z16.16)') 'S',TAG(1:3),IYR,ISTD,BMS0
       WRITE(96,'(A,2I6,L2,I6,2(1X,Z8.8))') 'L',MICYC,MIY(MICYC),
      >   STOCK(ISTD),BMEND,DENS,SDD
+      WRITE(96,'(A,4I6,L2,I6)') 'B',IBMYR1,IBMYR2,BMSTND,BMEND,LBMSPR,
+     >   BMCNT
       WRITE(96,'(A,2L2,8(1X,Z8.8))') 'G',DRYON,WASDRY,RVOD,AVHIGH,
      >   SDHIGH,AVSDI,SDSDI,AVWET,SDWET,SDD
       WRITE(96,'(A,22(1X,Z8.8))') 'TREE',((TREE(ISTD,I,J),I=1,NSCL+1),
@@ -97,6 +99,18 @@ C     all-stand variant of BMSDMP for the landscape-level BMDRV calls
       INTEGER IYR, ISTD
       DO 10 ISTD = 1, BMSTND
         CALL BMSDMP(TAG, BMSDIX(ISTD), IYR)
+   10 CONTINUE
+      RETURN
+      END
+      SUBROUTINE BMSDMN (TAG)
+C     all PPE stands (1..NOSTND) for the master-cycle BMSETP call (alstd1.f); IYR = MIY(MICYC-1)
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      CHARACTER*(*) TAG
+      INTEGER ISTD
+      DO 10 ISTD = 1, NOSTND
+        CALL BMSDMP(TAG, ISTD, MIY(MICYC-1))
    10 CONTINUE
       RETURN
       END
