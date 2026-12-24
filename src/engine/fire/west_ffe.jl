@@ -84,7 +84,7 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
     stp = c.sp_stump_ht[sp]; tpd = c.sp_top_diam[sp]
     if eq === nothing                                          # BLM forests: NVEL BLMVOL (Behre taper)
         tcf, v4, _ = _blm_natcrs(op ? op_blm_voleq(sp, ifor) : oc_blm_voleq(sp, ifor),
-                                 op ? op_formcl(sp, ifor) : oc_formcl(sp, ifor), d, h, bark, tpd, tpd, 999f0)
+                                 op ? op_formcl(sp, ifor; frmcls = c.sp_form_class[sp]) : oc_formcl(sp, ifor; frmcls = c.sp_form_class[sp]), d, h, bark, tpd, tpd, 999f0)
     else                                                       # R6 national forests: NATCRS on the R6_EQN VEQNNC
         se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
@@ -94,7 +94,7 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0)
         else
-            v1, _, v4, _ = r6_behre_vol(d, h, bark, op ? pn_formcl(sp, ifor, d) : ca_formcl(sp, ifor, d), 0f0, nothing,
+            v1, _, v4, _ = r6_behre_vol(d, h, bark, op ? pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing,
                                         nothing; mtopp = tpd)                  # (VOL1, VOL2, VOL4, HT1PRD)
             tcf = v1
         end
@@ -174,7 +174,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                            iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         else
-            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ec_formcl(sp, Int(s.plot.forest_idx), d), 0f0, nothing, nothing; mtopp = tpd)
+            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ec_formcl(sp, Int(s.plot.forest_idx), d; frmcls = s.control.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = tpd)
         end
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa WestCascades || v isa PacificNorthwest        # wc/pn: compute_volumes_{wc,pn}! kernels at (D,H)
@@ -188,7 +188,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         elseif se[1] == 'B' || se[1] == 'b'                    # BLM forests → NVEL BLMVOL
-            fc = v isa WestCascades ? wc_formcl(sp, ifor, d) : pn_formcl(sp, ifor, d)
+            fc = v isa WestCascades ? wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp])
             tcf, mcf, _ = _blm_natcrs(eq, fc, d, h, bark, topd, bftopd, bfmind)
         elseif v isa WestCascades && mdl == "CUR"              # 603 red alder PROFILE + R10TAP
             tcf, mcf, _ = wc_cur_vol(d, h, bark; topd = topd, bftopd = bftopd, stump = stmp, bfmind = bfmind)
@@ -196,8 +196,8 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             w = cr_nvb_vol(eq, d, h; bark = bark, topd = topd, stump = stmp, bftopd = bftopd, iregn = 6, brkht = 0f0)
             tcf = w[1]; mcf = w[4]
         else                                                   # 616BEHW
-            tcf, mcf, _ = v isa WestCascades ? wc_behre_vol(sp, ifor, d, h, bark; topd = topd) :
-                                               pn_behre_vol(sp, ifor, d, h, bark; topd = topd)
+            tcf, mcf, _ = v isa WestCascades ? wc_behre_vol(sp, ifor, d, h, bark; topd = topd, frmcls = s.control.sp_form_class[sp]) :
+                                               pn_behre_vol(sp, ifor, d, h, bark; topd = topd, frmcls = s.control.sp_form_class[sp])
         end
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa SouthCentralOregon                            # so: compute_volumes_so! kernels at (D,H)
@@ -217,7 +217,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                                iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
                 tcf = w[1]; mcf = w[4] + w[7]
             else
-                tcf, _, mcf, _ = r6_behre_vol(d, h, bark, so_formcl(sp, ifor, d), 0f0, nothing, nothing; mtopp = topd)
+                tcf, _, mcf, _ = r6_behre_vol(d, h, bark, so_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = topd)
             end
         end
         return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)   # so/grinit.f DBHMIN 9
@@ -239,7 +239,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                                iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
                 tcf = w[1]; mcf = w[4] + w[7]
             else
-                tcf, mcf, _ = nc_behre_vol(sp, d, h, bark; topd = tpd)
+                tcf, mcf, _ = nc_behre_vol(sp, d, h, bark; topd = tpd, frmcls = s.control.sp_form_class[sp])
             end
         else
             tcf, mcf, _ = nvel_r5_vol(NC_VOL_EQ[sp], d, h, bark, c, sp)
@@ -262,7 +262,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         if cse[1] == '5'
             tcf, mcf, _ = nvel_r5_vol(ceq, d, h, bark, c, sp)
         elseif cse[1] == 'B'
-            tcf, mcf, _ = _blm_natcrs(ceq, ca_formcl(sp, ifor, d), d, h, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
+            tcf, mcf, _ = _blm_natcrs(ceq, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, h, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
                                       c.sp_bf_dbhmin[sp])
         elseif cm == "FW2" && (cse[1] == 'F' || cse[1] == 'f')
             tcf, mcf, _ = wc_fw2_westside_vol(ceq, d, h, bark; topd = c.sp_top_diam[sp], bftopd = c.sp_top_diam[sp],
@@ -272,7 +272,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                            stump = c.sp_stump_ht[sp], iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         else
-            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ca_formcl(sp, ifor, d), 0f0, nothing, nothing; mtopp = c.sp_top_diam[sp])
+            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = c.sp_top_diam[sp])
         end
         return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)   # ca/grinit.f DBHMIN
     elseif v isa InlandEmpire                                  # ie: region-6 Behre / FW2 / region-1-2 DVE
@@ -280,7 +280,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         bark = ie_bratio(sp, d); dbhmin = c.sp_dbh_min[sp]
         tpd = c.sp_top_diam[sp]; stp = c.sp_stump_ht[sp]       # NATCRS CF call: the species' TOPD/STMP
         if occursin("BEH", eq)
-            tcf, mcf, _, _ = ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark; mtopp = tpd)
+            tcf, mcf, _, _ = ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark; mtopp = tpd, frmcls = s.control.sp_form_class[sp])
             return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
         end
         # NATCRS gets the stand's NVEL region (fvsvol.f:90-96 IREGN=KODFOR/100) exactly as compute_volumes! — the Colville

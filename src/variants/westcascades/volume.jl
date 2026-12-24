@@ -34,7 +34,8 @@ const WC_FORMCL = let
     A
 end
 
-function wc_formcl(sp::Integer, ifor::Int, d::Real)::Int
+function wc_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 39) && return 80
     (ifor < 1 || ifor > 10) && (ifor = 6)       # default Willamette
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -352,9 +353,9 @@ end
 
 # --- Behre (616BEHW) per-tree volume — reuse the BM R6 machinery + WC form class. ---
 function wc_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0,
-                      ht2td = nothing, lbf = nothing, lft = nothing)
+                      ht2td = nothing, lbf = nothing, lft = nothing, frmcls::Real = 0f0)
     # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    fclass = wc_formcl(sp, ifor, d)
+    fclass = wc_formcl(sp, ifor, d; frmcls = frmcls)
     if ht2td !== nothing                               # cubic and board calls share MTOPP = TOPD (no ×BARK, FVS abe179c7) (BFTOPD = TOPD)
         ht2td[1] = r6vol_ht1prd(d, fclass, topd, h, d - d * (1f0 - bark)); ht2td[2] = ht2td[1]
     end
@@ -478,13 +479,13 @@ function compute_volumes_wc!(s::StandState)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                            board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN B00BEHW/B01BEHW202) → NVEL BLMVOL
-            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
+            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
                                            log_bf = lbf, log_ft3 = lft)
         elseif mdl == "CUR"                           # A16CURW351 (603 RA) → PROFILE + R10TAP red alder
             tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfstmp = bfstmp,
                                       bfmind = bfmind, ht2td = htb, log_bf = lbf, log_ft3 = lft)
         else                                          # 616BEHW
-            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, wc_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = HT1PRD (HT2PRD = 0 in R6)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD

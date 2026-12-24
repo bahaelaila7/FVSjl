@@ -24,8 +24,9 @@ const CA_FORMCL = let
     (rogr = rogr, sisk = sisk, blm710 = blm["BLM710"], blm711 = blm["BLM711"], blm712 = blm["BLM712"])
 end
 
-# ca/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d` (FRMCLS keyword override not modeled).
-function ca_formcl(sp::Integer, ifor::Int, d::Real)::Int
+# ca/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d`.
+function ca_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 50) && return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
     ifcdbh < 1 && (ifcdbh = 1); Float32(d) > 40.9f0 && (ifcdbh = 5)
@@ -69,12 +70,6 @@ function ca_voleq(ifor::Int, sp::Int)::String
     return CA_R5_VOL_EQ[sp]                           # R5 forests IFOR 1-5 and 11 (518 → R5_EQN)
 end
 
-# CA Behre per-tree volume — reuse the BM R6 machinery + CA form class (mirrors ec_behre_vol).
-function ca_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
-    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, ca_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
-    return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
-end
 
 # ca/sitset.f VOLEQDEF for the REGION-5 forests (IFOR 1-5: 505/506/508/511/514; 518 → 514): the R5_EQN FIA
 # table ⇒ Wensel-Krumland R5TAP profile "500WO2W" (conifers + redwood) or the R5HARV California-hardwood DVE
@@ -123,7 +118,7 @@ function compute_volumes_ca!(s::StandState)
         if se[1] == '5'                                 # Region 5 (ca/sitset.f VOLEQDEF IREGN=5; IFOR 1-5, 11)
             tcf, mcf, bf = nvel_r5_vol(eq, d, hv, bark, c, sp; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         elseif se[1] == 'B'                             # BLM 710/711/712 → NVEL BLMVOL, ca/formcl.f BLM form class
-            tcf, mcf, bf = _blm_natcrs(eq, ca_formcl(sp, ifor, d), d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
+            tcf, mcf, bf = _blm_natcrs(eq, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
                                        bfmind; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')   # F06 westside SHP (DF/WH)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2w_natcrs(eq, d, hv, bark, c, sp, htb; lbf = lbf, lft = lft)
@@ -131,7 +126,7 @@ function compute_volumes_ca!(s::StandState)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                            board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         else                                            # 616BEHW
-            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, ca_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         # fvsvol.f:337-339 / 484-487
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])

@@ -49,7 +49,7 @@ const OC_FORMCL_BLM712 = Float32[
 
 """oc/formcl.f FORMCL for the BLM forests (IFOR 8 = 710 Roseburg, 9 = 711 Medford, 10 = 712 Coos Bay), INT-truncated;
 any other forest index takes the Medford table (the BLM kernel is only reached for 7xx)."""
-@inline oc_formcl(sp::Int, ifor::Int = 9) =
+@inline oc_formcl(sp::Int, ifor::Int = 9; frmcls::Real = 0f0) = frmcls > 0 ? frmcls_ifix(frmcls) :   # ca/formcl.f FRMCLS > 0
     trunc(Int, (ifor == 8 ? OC_FORMCL_BLM710 : ifor == 10 ? OC_FORMCL_BLM712 : OC_FORMCL_BLM711)[sp])
 
 """VEQNNC of OC species `sp` on BLM forest index `ifor`: voleqdef.f R7_EQN — DF (FIA 202) is B02BEHW202 on Coos Bay (FORNUM
@@ -62,10 +62,10 @@ any other forest index takes the Medford table (the BLM kernel is only reached f
 blmvol.f BLMVOL total-cubic driver for OC. Small trees (total ht ≤ 17.8 or SMD_17 < MTOPP) use the
 closed form `0.00272708·DBHIB²·TTH`; larger trees use `BLMTCUB` (Behre-taper Smalian). TTH = HT+1.5.
 """
-function oc_tree_cuft(sp::Int, dbh::Float32, ht::Float32; ifor::Int = 9)
+function oc_tree_cuft(sp::Int, dbh::Float32, ht::Float32; ifor::Int = 9, frmcls::Real = 0f0)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
     # fvsvol MTOPP = TOPD(=4.5, sitset.f:244 IFOR 6-10) — no longer ×BARK (FVS abe179c7)
-    return blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor))[1]
+    return blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor; frmcls = frmcls))[1]
 end
 
 """
@@ -76,10 +76,10 @@ Shares one 16-ft bucking (BLMMLEN→NUMLOG→SEGMNT→BLMGDIB) between the two p
 and board-foot VOLINIT calls use the same MTOPP=4.5 (no ×BARK since FVS abe179c7), D17, STUMP=1 here. The fvsvol DBHMIN/BFMIND
 gates are applied by the caller. Small trees / merch length < 8 ft ⇒ (0,0).
 """
-function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing, ifor::Int = 9, log_bf = nothing, log_ft3 = nothing)
+function oc_tree_mvol(sp::Int, dbh::Float32, ht::Float32; ht_out = nothing, ifor::Int = 9, log_bf = nothing, log_ft3 = nothing, frmcls::Real = 0f0)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
-    _, v2, v4 = blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor); bfpflg = true,
+    _, v2, v4 = blm_vol(oc_blm_voleq(sp, ifor), 4.5f0, ht, dbh, oc_formcl(sp, ifor; frmcls = frmcls); bfpflg = true,
                         ht_out = ht_out, log_bf = log_bf, log_ft3 = log_ft3)   # HT1PRD (blmvol.f:427), the same for the cubic and board calls
     return (v4, v2)
 end
@@ -123,7 +123,7 @@ function compute_volumes_oc!(s::StandState)
             if eq === nothing
                 # BLM forests (710/711/712 …): the NVEL BLMVOL Behre-taper path (VEQNNC B0xBEHW…).
                 bifor = Int(s.plot.forest_idx)
-                tcf, v4, v2 = _blm_natcrs(oc_blm_voleq(sp, bifor), oc_formcl(sp, bifor), d, htap, bark,
+                tcf, v4, v2 = _blm_natcrs(oc_blm_voleq(sp, bifor), oc_formcl(sp, bifor; frmcls = c.sp_form_class[sp]), d, htap, bark,
                                           c.sp_top_diam[sp], c.sp_bf_topd[sp], c.sp_bf_dbhmin[sp];
                                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
             else
@@ -144,7 +144,7 @@ function compute_volumes_oc!(s::StandState)
                                                                   board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
                 else
                     ifor = Int(s.plot.forest_idx)
-                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, bark, ca_formcl(sp, ifor, d), c, sp;
+                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, bark, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp;
                                                                     lbf = lbf, lft = lft)
                 end
             end

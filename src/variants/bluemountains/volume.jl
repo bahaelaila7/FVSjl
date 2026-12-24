@@ -64,7 +64,7 @@ function compute_volumes_bm!(s::StandState)
             # break. Missing this left broken-top minor species un-trimmed (171243999020004 WJ 12.5"/59' broken at
             # 39': jl TCF 14.795 vs live 14.03).
             hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0 && h >= 4.5f0) ? Float32(t.norm_ht[i]) / 100f0 : h
-            fclass = bm_formcl(sp, iforst, d)                # form class keyed by BM species index (formcl.f)
+            fclass = bm_formcl(sp, iforst, d; frmcls = c.sp_form_class[sp])                # form class keyed by BM species index (formcl.f)
             lbf = ecl === nothing ? nothing : NTuple{2,Float32}[]
             lft = ecl === nothing ? nothing : NTuple{2,Float32}[]
             # CF call on MTOPP=TOPD; the BF call re-bucks on MTOPP=BFTOPD (fvsvol.f:372-373; R6VOL takes no stump).
@@ -133,7 +133,8 @@ const BM_FCL_WLWH = Int[78 78 78 76 75 60 85 84 78 78 80 80 56 56 77 76 60 77;
                         78 75 77 76 79 60 85 84 79 82 82 82 60 68 77 78 60 77;
                         78 75 77 76 78 60 85 84 79 83 82 82 60 68 76 78 60 76]
 
-function bm_formcl(sp::Integer, iforst::Int, d::Real)::Int
+function bm_formcl(sp::Integer, iforst::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 18) && return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
     ifcdbh < 1 && (ifcdbh = 1)
@@ -302,7 +303,7 @@ function bm_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
         return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0)
     end
     iforst = bm_kodfor_remap(Int(s.plot.user_forest_code)) % 100
-    fclass = bm_formcl(sp, iforst, d)
+    fclass = bm_formcl(sp, iforst, d; frmcls = c.sp_form_class[sp])
     dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
     h <= 17.3f0 && return (max(0.00272708f0 * (dbhib * dbhib) * h, 0f0), 0f0)
     tcf = bm_r6vol3(d, dbtbh, fclass, h, 1)

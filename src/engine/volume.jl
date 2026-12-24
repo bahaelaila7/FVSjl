@@ -706,6 +706,23 @@ end
 _sitset_redef(::Any) = (false, false, false, false, false, false)
 @inline _set_merch_redef!(c, a, isp, x::Float32, redef::Bool) = (redef && x <= 0f0) || _set_merch_sp!(c, a, isp, x)
 
+"""
+    frmcls_ifix(fc) -> Int
+
+The form class as the volume library receives it: fvsvol.f:82/435 `CALL FORMCL(ISPC,IFOR,D,FC); IFC=IFIX(FC)`. FC is a
+variant's formcl.f table value, or FRMCLS(ISPC) — the VOLUME/BFVOLUME field 6 (initre.f:1842/1874/1925/2012/2033/2065
+`IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)`) or the grinit default (`grinit_frmcls`). bm/ca/ec/nc/pn/so/wc/ie formcl.f use
+FRMCLS when it is > 0 (each variant's `*_formcl(...; frmcls)`); base/formcl.f (ak/ci/cr/em/kt/tt/ut/ws/…) is FC = FRMCLS.
+"""
+@inline frmcls_ifix(fc::Real) = unsafe_trunc(Int, Float32(fc))
+
+"""grinit.f `FRMCLS(I)` per variant: 32 (ak/grinit.f:96); 0 in the bm/bc/ca/ec/em/ie/nc/oc/op/pn/so/wc grinit (their
+formcl.f tables apply while FRMCLS ≤ 0); 80 in every other grinit (ci/cr/kt/tt/ut/ws/sn/cs/ls/ne/on)."""
+grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
+    (v isa BlueMountains || v isa BritishColumbia || v isa CentralCalifornia || v isa EastCascades || v isa EasternMontana ||
+     v isa InlandEmpire || v isa Klamath || v isa OregonCoast || v isa Olympic || v isa PacificNorthwest ||
+     v isa SouthCentralOregon || v isa WestCascades) ? 0f0 : 80f0
+
 function _apply_readtime_volume_events!(c, v, kodfor::Int = 0)
     rd = _sitset_redef(v)
     for ev in c.volume_events

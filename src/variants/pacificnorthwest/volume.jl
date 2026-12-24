@@ -20,7 +20,8 @@ const PN_FORMCL = let
     end
     A
 end
-function pn_formcl(sp::Integer, ifor::Int, d::Real)::Int
+function pn_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 39) && return 80
     (ifor < 1 || ifor > 10) && (ifor = 2)
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -49,9 +50,9 @@ _pn_voleq(kodfor::Int, sp::Int)::String =
 
 # PN Behre per-tree volume — reuse the BM R6 machinery + PN form class.
 function pn_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0,
-                      lbf = nothing, lft = nothing)
+                      lbf = nothing, lft = nothing, frmcls::Real = 0f0)
     # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, pn_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = topd)
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, pn_formcl(sp, ifor, d; frmcls = frmcls), 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
@@ -91,7 +92,7 @@ function compute_volumes_pn!(s::StandState)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                            board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN) → NVEL BLMVOL
-            tcf, mcf, bf = _blm_natcrs(eq, pn_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
+            tcf, mcf, bf = _blm_natcrs(eq, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
                                            log_bf = lbf, log_ft3 = lft)
         elseif startswith(se, "NVB")                  # RA on 612: NVBM240351 (NSVB) — the CR NVB kernel, region 6
             # fvsvol.f:85-88: a LIVE top-killed tree passes BRKHT=ITRNC/100; NSVB trims VOL(1) and HT1PRD itself
@@ -101,7 +102,7 @@ function compute_volumes_pn!(s::StandState)
                            ht2td = htb, log_bf = lbf, log_ft3 = lft)
             tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
         else                                          # 616BEHW
-            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, pn_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD

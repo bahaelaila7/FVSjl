@@ -29,9 +29,10 @@ const SO_FORMCL_WINE = permutedims(Float32[
     79 77 74 78 79 62 80 79 78 80 60 76 78 84 78 80 80 68 74 60 70 77 78 77 78 78 70 77 75 77 77 74 77
     78 77 73 76 78 62 80 78 78 80 60 76 74 84 76 80 80 68 74 60 70 76 78 77 78 78 70 77 75 77 77 73 77])
 
-# so/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d` (FRMCLS keyword override not modeled).
+# so/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d`.
 # Only IFOR≤3 or 10 use the tables; other forests default 80 (matches the .LE.3.OR.10 gate + ELSE FC=80).
-@inline function so_formcl(sp::Integer, ifor::Int, d::Real)::Int
+@inline function so_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 33) && return 80
     (ifor <= 3 || ifor == 10) || return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -63,12 +64,6 @@ const SO_VOLEQ_FR = String[
     "616BEHW768", "616BEHW815", "616BEHW920", "616BEHW431", "616BEHW475",
     "616BEHW478", "616BEHW299", "616BEHW998"]
 
-# SO Behre per-tree volume — reuse the BM R6 machinery + SO form class (mirrors ca_behre_vol / ec_behre_vol).
-function so_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
-    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, so_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
-    return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
-end
 
 # so/sitset.f VOLEQDEF for the REGION-5 forests (IFOR 4-9: 505/506/509/511/701/514→505): voleqdef.f R5_EQN
 # (species-only, VAR='SO'), read off the live FVSso_g16 equation table at STDINFO 505. jl used to run the R6
@@ -113,7 +108,7 @@ function compute_volumes_so!(s::StandState)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                            board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         else                                             # 616BEHW
-            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, so_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, so_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])
         d >= bfmind && (t.merch_top_bf[i] = htb[2])

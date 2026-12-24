@@ -17,7 +17,8 @@ const EC_FORMCL = let
     end
     A
 end
-function ec_formcl(sp::Integer, ifor::Int, d::Real)::Int
+function ec_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 32) && return 80
     (ifor < 1 || ifor > 10) && (ifor = 2)
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -31,12 +32,6 @@ end
 # LP/PP/WH on I11-I13 INGY (FVSec_g16 NVEL table), so its cycle-0 TCuFt was +2.4%.
 _ec_r6_eqn(fornum::Int, fia::Int)::String = _bm_r6_eqn(fornum, 0, fia)
 
-# EC Behre per-tree volume — reuse the BM R6 machinery + EC form class.
-function ec_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
-    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, ec_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
-    return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
-end
 
 function compute_volumes_ec!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
@@ -71,7 +66,7 @@ function compute_volumes_ec!(s::StandState)
             tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                            board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         else                                            # 616BEHW
-            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, ec_formcl(sp, ifor, d), c, sp; lbf = lbf, lft = lft)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, ec_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         # fvsvol.f:337-339 / 484-487
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])

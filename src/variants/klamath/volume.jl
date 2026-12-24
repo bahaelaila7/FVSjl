@@ -419,7 +419,8 @@ const NC_SISKFC = (
     (82f0, 82f0, 79f0, 78f0, 78f0),  # 12 RW
 )
 
-@inline function nc_siskfc(sp::Int, d::Float32)::Int
+@inline function nc_siskfc(sp::Int, d::Float32; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 12) && return 80
     ifc = Int(floor((d - 1f0) / 10f0 + 1f0))
     ifc < 1 && (ifc = 1)
@@ -435,9 +436,9 @@ end
 # routing it through the full R6VOL3 profile makes HTUP=TTH−17.3<0 and the taper loop runs away (verified: a
 # D=4.5/H=17 chinquapin gave 26.7 cuft vs the oracle's cylinder 0.76). WC/BM already guard at 17.3; this was an
 # NC-only mis-port to the profile2 cutoff. (fixed 2026-09-05: NC Siskiyou short-tree TCuFt over-prediction bug.)
-function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0, lbf = nothing, lft = nothing)
+function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0, lbf = nothing, lft = nothing, frmcls::Real = 0f0)
     # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, nc_siskfc(sp, d), 0f0, lbf, lft; mtopp = topd)
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, nc_siskfc(sp, d; frmcls = frmcls), 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
@@ -536,7 +537,8 @@ function compute_volumes_nc!(s::StandState)
             # Region-7 (Hoopa 705 / Coos Bay 712): NVEL BLMVOL (Behre-hyperbola BLM taper); nc/formcl.f FC 80 / BLM712.
             # 712 Coos Bay: VOLEQDEF gives DF B02BEHW202 (705 Hoopa: B01) ⇒ BLMTAPEQ PROFILE 2 / TAPEQU 2.
             eq7 = (ifor == 7 && sp == 3) ? "B02BEHW202" : NC_R7_VOL_EQ[sp]
-            fc7 = ifor == 7 ? trunc(Int, NC_BLM712_FC[sp]) : 80
+            fr7 = c.sp_form_class[sp]                    # nc/formcl.f:21-25: IFOR 7 ∧ FRMCLS ≤ 0 ⇒ BLM712, else FRMCLS (≤0 ⇒ 80)
+            fc7 = fr7 > 0f0 ? frmcls_ifix(fr7) : ifor == 7 ? trunc(Int, NC_BLM712_FC[sp]) : 80
             tcf, mcf, bf = _blm_natcrs(eq7, fc7, d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp], bfmind;
                                        ht2td = htb, log_bf = lbf, log_ft3 = lft)
         elseif isr6
@@ -548,7 +550,7 @@ function compute_volumes_nc!(s::StandState)
                 tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq6, d, hv, c, sp, htb; bark = bark, iregn = 6,
                                                                board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
             else                                            # 616BEHW Behre
-                tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, nc_siskfc(sp, d), c, sp; lbf = lbf, lft = lft)
+                tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, nc_siskfc(sp, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
             end
         else
             # Region 5 (Klamath/Six Rivers/Trinity): WO2W R5TAP conifers / R5HARV DVE hardwoods. Both are NVEL method 6
@@ -612,7 +614,8 @@ function nc_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
         bark = nc_bratio(s.coef.species[:bark1][sp], s.coef.species[:bark2][sp],
                          Int(s.coef.species[:bark_imap][sp]), d)
         return max(nc_blmvol_vol(sp, d, h, bark;
-                                 fclass = Int(s.plot.forest_idx) == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = Int(s.plot.forest_idx))[1], 0f0)
+                                 fclass = s.control.sp_form_class[sp] > 0f0 ? s.control.sp_form_class[sp] :
+                                          Int(s.plot.forest_idx) == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = Int(s.plot.forest_idx))[1], 0f0)
     end
     if Int(s.plot.forest_idx) == 4              # SISKIYOU (Region-6): same VEQNNC dispatch as compute_volumes_nc!
         eq6 = NC_R6_VOL_EQ[sp]; m6 = eq6[4:6]
@@ -623,7 +626,7 @@ function nc_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
         elseif m6 == "FW2"
             return max(cr_fw2_vol(eq6, d, h; bark = bark, topd = 6.0f0, bftopd = 6.0f0, stump = 1f0, iregn = 6, board_cor = 'N', merch_opt = 23)[1], 0f0)
         else
-            return max(nc_behre_vol(sp, d, h, bark)[1], 0f0)
+            return max(nc_behre_vol(sp, d, h, bark; frmcls = s.control.sp_form_class[sp])[1], 0f0)
         end
     end
     eq = NC_VOL_EQ[sp]

@@ -54,6 +54,13 @@ for v in ('ie', 'ca'):
 for v in ('bc', 'on'):
     CASES[f'{v}_vb'] = (v, MVB)
     CASES[f'{v}_b0'] = (v, B0)
+# VOLUME/BFVOLUME field 6 = FRMCLS (initre.f:1842/2012 …) ⇒ formcl.f FC (fvsvol.f:82 IFC=IFIX(FC)) for the Behre/BLM
+# equations: bm/ca/ec/pn/so/wc/oc/op formcl.f use it when > 0. Stands = the tiered stands where live FVS{v}_up moves.
+FC = kw('VOLUME', '', 'ALL', '', '', '', 60.0) + kw('BFVOLUME', '', 'ALL', '', '', '', 60.0)
+for v, st in (('bm', '41136808010497'), ('ca', '22960323010497'), ('ec', '1287295274290487'), ('oc', '24061836010900'),
+              ('op', '24164991010900'), ('pn', '645179405126144'), ('so', '374286168489998'), ('wc', '30192973010497')):
+    CASES[f'{v}_fc'] = (v, FC, st)
+CASES['ca_fcsp'] = ('ca', kw('VOLUME', '', 'DF', '', '', '', 72.7) + kw('BFVOLUME', '', 'PP', '', '', '', 66.2), '22960323010497')
 
 def key_text(st, cards):
     return (f'STDIDENT\n{st}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
@@ -79,8 +86,9 @@ def order(t):
 
 if __name__ == '__main__':
     lines = []
-    for case, (v, cards) in sorted(CASES.items()):
-        txt = key_text(ST[v], cards)
+    for case, spec in sorted(CASES.items()):
+        v, cards = spec[0], spec[1]
+        txt = key_text(spec[2] if len(spec) > 2 else ST[v], cards)
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))

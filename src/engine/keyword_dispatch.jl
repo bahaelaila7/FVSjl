@@ -2323,9 +2323,8 @@ end
 
 # VOLUME (volkey.f:9915) — override the CUBIC merch standards for a species (0=all, <0=group).
 # Keyword fields after the date: 2=species, 3=DBHMIN, 4=TOPD, 5=STMP, 6=FRMCLS, 7=METHC,
-# 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS/METHC are not used by the SN R8 Clark taper path
-# (it has no form-class or method selector), so we carry only the 7 standards the model reads:
-# species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
+# 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS (field 6) and METHC (field 7) are set at read time on Control; the event
+# carries the merch standards: species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
 # ⚠️ D35 (OPEN): field 7 = METHC (cubic volume METHOD) IS dropped here. `VOLUME …5` ⇒ METHC=5 ⇒ the CS
 # DVEE/Gevorkiantz model (jl only has Clark) ⇒ up to 40% Mcuft on cst01_method5's planted stand. Wiring the
 # fix needs: (a) a per-species `Control.sp_methc` (default 6); (b) pack v[7] here — the ScheduledActivity
@@ -2356,6 +2355,8 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     if length(rec.present) >= 7 && rec.present[7]
         _set_meth!(s.control.sp_methc, s.control, ispi, m7)
     end
+    # initre.f:1842/1874/1925 `IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)` — the form class the formcl.f routines read (frmcls_ifix)
+    (length(rec.present) >= 6 && rec.present[6]) && _set_merch_sp!(s.control, s.control.sp_form_class, ispi, Float32(v[6]))
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     fld = (3, 4, 5, 8, 9, 10)
@@ -2397,7 +2398,7 @@ end
 # BFVOLUME (volkey.f:9905) — override the BOARD-FOOT merch standards for a species.
 # Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB. METHB (initre.f:2013/2034/2066
 # `IF (LNOTBK(7)) METHB(IS)=INT(ARRAY(7))`) is set at keyword read, like VOLUME's METHC; it is read by the R9 driver
-# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS is unused by the NVEL paths.
+# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS (field 6) is the form class the formcl.f routines read.
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
     m7 = _vol_method(s, rec, 47)
@@ -2407,6 +2408,8 @@ function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     if length(rec.present) >= 7 && rec.present[7]
         _set_meth!(s.control.sp_methb, s.control, ispi, m7)
     end
+    # initre.f:2012/2033/2065 `IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)` (the same FRMCLS as VOLUME's field 6)
+    (length(rec.present) >= 6 && rec.present[6]) && _set_merch_sp!(s.control, s.control.sp_form_class, ispi, Float32(v[6]))
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     f = ntuple(k -> pres(k + 2) ? Float32(v[k + 2]) : NaN32, 3)

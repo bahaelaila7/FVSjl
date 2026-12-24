@@ -43,7 +43,7 @@ const OP_FORMCL_BLM712 = Int[
 
 """op/formcl.f FORMCL for the BLM forests (IFOR 4 = 708 Salem, 5 = 709 Eugene, 6 = 712 Coos Bay); any other index takes
 the Salem table (the BLM kernel is only reached for 7xx)."""
-@inline op_formcl(sp::Int, ifor::Int = 4) =
+@inline op_formcl(sp::Int, ifor::Int = 4; frmcls::Real = 0f0) = frmcls > 0 ? frmcls_ifix(frmcls) :   # pn/formcl.f FRMCLS > 0
     (ifor == 5 ? OP_FORMCL_BLM709 : ifor == 6 ? OP_FORMCL_BLM712 : OP_FORMCL_BLM708)[sp]
 
 "VEQNNC of OP species `sp` on BLM forest index `ifor` (voleqdef.f R7_EQN: DF B02BEHW202 on Coos Bay, FORNUM 12)."
@@ -51,7 +51,7 @@ the Salem table (the BLM kernel is only reached for 7xx)."""
 
 "blmvol.f BLMVOL total-cubic driver for OP (mirror of oc_tree_cuft, MTOPP=TOPD=5.0 — no ×BARK since FVS abe179c7)."
 function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
-                      ifor::Int = 4)
+                      ifor::Int = 4, frmcls::Real = 0f0)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
     # MTOPP = TOPD [×BARK until FVS abe179c7] with BARK = BRATIO at the START-of-cycle DBH (vols.f:150-151, `BARK=BRATIO(D)`
     # BEFORE `D=D+DG/BARK`). Pass the stashed `vol_bark` via `topbark`; fall back to the grown-DBH bark
@@ -60,16 +60,16 @@ function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0,
     # fvsvol.f (FVS abe179c7): MTOPP = TOPD itself — no longer ×BARK, so `topbark` (the start-of-cycle BRATIO the
     # old TOPD [×BARK until FVS abe179c7] top used) no longer enters the volume.
     mtopp = topd
-    return blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor))[1]
+    return blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor; frmcls = frmcls))[1]
 end
 
 "blmvol.f BLM merch-cubic VOL(4) + Scribner VOL(2) for OP (mirror of oc_tree_mvol, TOPD=5.0)."
 function op_tree_mvol(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
-                      ht_out = nothing, ifor::Int = 4, log_bf = nothing, log_ft3 = nothing)
+                      ht_out = nothing, ifor::Int = 4, log_bf = nothing, log_ft3 = nothing, frmcls::Real = 0f0)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
     mtopp = topd                                    # fvsvol.f MTOPP = TOPD (abe179c7; was TOPD·BRATIO(D_start))
-    _, v2, v4 = blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor); bfpflg = true, ht_out = ht_out,
+    _, v2, v4 = blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor; frmcls = frmcls); bfpflg = true, ht_out = ht_out,
                         log_bf = log_bf, log_ft3 = log_ft3)
     return (v4, v2)
 end
@@ -110,7 +110,7 @@ function compute_volumes_op!(s::StandState)
             if eq === nothing
                 # BLM forests (708/709/712): the NVEL BLMVOL Behre-taper path.
                 bifor = Int(s.plot.forest_idx)
-                tcf, v4, v2 = _blm_natcrs(op_blm_voleq(sp, bifor), op_formcl(sp, bifor), d, htap, topbark,
+                tcf, v4, v2 = _blm_natcrs(op_blm_voleq(sp, bifor), op_formcl(sp, bifor; frmcls = c.sp_form_class[sp]), d, htap, topbark,
                                           c.sp_top_diam[sp], c.sp_bf_topd[sp], c.sp_bf_dbhmin[sp];
                                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
             else
@@ -125,7 +125,7 @@ function compute_volumes_op!(s::StandState)
                     tcf, v4, v2, htb[1], htb[2] = west_fw2_natcrs(eq, d, htap, c, sp, htb; bark = topbark, iregn = 6,
                                                                   board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
                 else
-                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, topbark, pn_formcl(sp, ifor, d), c, sp;
+                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, topbark, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp;
                                                                     lbf = lbf, lft = lft)
                 end
             end

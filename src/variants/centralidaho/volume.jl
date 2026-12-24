@@ -50,7 +50,7 @@ CI NATCRS (vvolume/fvsvol.f) for one record WITHOUT the top-kill trim, on the sp
 changed them): VOLINIT cubic call (PROD='02', TOPDIAM=MTOPS=TOPD, STUMP=STMP, fvsvol.f:164-167) + board call (PROD='01',
 MTOPP=BFTOPD, STUMP=BFSTMP, fvsvol.f:372-374), MCF = TVOL(4)+TVOL(7) only at D ≥ DBHMIN (fvsvol.f:505), BBFV = TVOL(2)
 only at D ≥ BFMIND (fvsvol.f:510-516). Families (volinit.f dispatch): MAT → R4 Matney r4vol (MTOPP only); FW2 →
-Flewelling PROFILE (west_fw2_natcrs, IREGN from fvsvol.f); 616BEH → R6VOL Behre at FC = FRMCLS = 80 (base/formcl.f,
+Flewelling PROFILE (west_fw2_natcrs, IREGN from fvsvol.f); 616BEH → R6VOL Behre at FC = FRMCLS (default 80, ci/grinit.f; base/formcl.f,
 ci/grinit.f:92; MTOPP only); DVE → dvest.f: VOLEQ(1:1)='4' R4 woodland r4d2h, '1' R1KEMP/R1ALLEN, '2' R2OLDV (ie_dve_vol;
 `live` = LIVEDEAD 'L' picks the R1KEMP KLASS, ie/vols.f:142-146) — none reads a top or stump. `htb` (optional)
 receives HT1PRD (cubic, board) for HT2TD (fvsvol.f:337-339, 484-487), gated by DBHMIN / BFMIND.
@@ -74,9 +74,9 @@ function ci_natcrs(eq::AbstractString, sp::Int, d::Float32, h::Float32, bark::Fl
         end
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, d >= bfmind ? max(bf, 0f0) : 0f0)
     elseif mdl == "BEH"                                   # region-1 PY 616BEHW231 (voleqdef.f:196 EQNUM(22))
-        v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, 80, 0f0, lbf, lft; mtopp = topd)
+        v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, lbf, lft; mtopp = topd)
         htbf = ht1
-        bftopd == topd || ((_, vol2, _, htbf) = r6_behre_vol(d, h, bark, 80, 0f0, nothing, nothing; mtopp = bftopd))
+        bftopd == topd || ((_, vol2, _, htbf) = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = bftopd))
         if htb !== nothing
             htb[1] = d >= dbhmin ? ht1 : 0f0; htb[2] = d >= bfmind ? htbf : 0f0
         end

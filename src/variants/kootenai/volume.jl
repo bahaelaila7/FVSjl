@@ -52,11 +52,11 @@ function compute_volumes_kt!(s::StandState)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bf  = d >= bfmind ? max(bf, 0f0) : 0f0
         elseif startswith(veq[sp], "616BEHW")
-            # Colville OT (616BEHW999): NVEL R6VOL Behre with KT's FRMCLS=80 (kt/grinit.f:86 via base/formcl.f). The
+            # Colville OT (616BEHW999): NVEL R6VOL Behre with FC = KT's FRMCLS (default 80, kt/grinit.f:86; base/formcl.f FC=FRMCLS). The
             # BF call buckles on MTOPP=BFTOPD (fvsvol.f:372-373); R6VOL takes no stump. One call when the tops agree.
-            v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, 80, 0f0, lbf, lft; mtopp = topd)
+            v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, lbf, lft; mtopp = topd)
             htbf = ht1
-            bftopd == topd || ((_, vol2, _, htbf) = r6_behre_vol(d, h, bark, 80, 0f0, nothing, nothing; mtopp = bftopd))
+            bftopd == topd || ((_, vol2, _, htbf) = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = bftopd))
             d >= dbhmin && (t.merch_top_cf[i] = ht1)
             d >= bfmind && (t.merch_top_bf[i] = htbf)
             tcf = max(v1, 0f0)
