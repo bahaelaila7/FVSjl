@@ -2323,9 +2323,8 @@ end
 
 # VOLUME (volkey.f:9915) — override the CUBIC merch standards for a species (0=all, <0=group).
 # Keyword fields after the date: 2=species, 3=DBHMIN, 4=TOPD, 5=STMP, 6=FRMCLS, 7=METHC,
-# 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS/METHC are not used by the SN R8 Clark taper path
-# (it has no form-class or method selector), so we carry only the 7 standards the model reads:
-# species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
+# 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS (field 6) and METHC (field 7) are set at read time on Control; the event
+# carries the merch standards: species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
 # ⚠️ D35 (OPEN): field 7 = METHC (cubic volume METHOD) IS dropped here. `VOLUME …5` ⇒ METHC=5 ⇒ the CS
 # DVEE/Gevorkiantz model (jl only has Clark) ⇒ up to 40% Mcuft on cst01_method5's planted stand. Wiring the
 # fix needs: (a) a per-species `Control.sp_methc` (default 6); (b) pack v[7] here — the ScheduledActivity
@@ -2344,13 +2343,20 @@ _vol_date_given(rec::KeywordRecord) = length(rec.present) >= 1 && rec.present[1]
 
 function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
-    isp = Float32(nint(v[2]))
     # Field 7 = METHC (cubic volume METHOD), set at keyword read (initre.f `IF (LNOTBK(7)) METHC(IS)=INT(ARRAY(7))`).
     # 5 ⇒ R9 DVEE (CS/LS/NE); 4 ⇒ BC no cubic; default 6 = NVEL. A deprecated method is first remapped to 6 (FVS48).
     m7 = _vol_method(s, rec, 48)
+    # vbase/initre.f:1820-1822 (canada/bc/initre.f:4516-4518) SPDECD(2,IS,…): ALL/0 ⇒ every species, an alpha code ⇒ that
+    # species, a negative / SPGROUP name ⇒ the group; IS = −999 ⇒ the card is dropped. jl took NINT(ARRAY(2)) — 0 for any
+    # alpha code — so a `VOLUME … DF` card changed EVERY species (MEASURED FVSca_up DF/PP cards: InvReference sp 1 7/4.5/1).
+    ispi = _spdecd_field(s, rec, 2)
+    ispi === nothing && return
+    isp = Float32(ispi)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methc, s.control, nint(v[2]), m7)
+        _set_meth!(s.control.sp_methc, s.control, ispi, m7)
     end
+    # initre.f:1842/1874/1925 `IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)` — the form class the formcl.f routines read (frmcls_ifix)
+    (length(rec.present) >= 6 && rec.present[6]) && _set_merch_sp!(s.control, s.control.sp_form_class, ispi, Float32(v[6]))
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f VOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     fld = (3, 4, 5, 8, 9, 10)
@@ -2392,14 +2398,18 @@ end
 # BFVOLUME (volkey.f:9905) — override the BOARD-FOOT merch standards for a species.
 # Fields after the date: 2=species, 3=BFMIND, 4=BFTOPD, 5=BFSTMP, 6=FRMCLS, 7=METHB. METHB (initre.f:2013/2034/2066
 # `IF (LNOTBK(7)) METHB(IS)=INT(ARRAY(7))`) is set at keyword read, like VOLUME's METHC; it is read by the R9 driver
-# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS is unused by the NVEL paths.
+# (5 ⇒ DVEE board table, 9 ⇒ TVOL(10)). FRMCLS (field 6) is the form class the formcl.f routines read.
 function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     v = rec.values
-    isp = Float32(nint(v[2]))
     m7 = _vol_method(s, rec, 47)
+    ispi = _spdecd_field(s, rec, 2)               # SPDECD (as VOLUME); −999 ⇒ the card is dropped
+    ispi === nothing && return
+    isp = Float32(ispi)
     if length(rec.present) >= 7 && rec.present[7]
-        _set_meth!(s.control.sp_methb, s.control, nint(v[2]), m7)
+        _set_meth!(s.control.sp_methb, s.control, ispi, m7)
     end
+    # initre.f:2012/2033/2065 `IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)` (the same FRMCLS as VOLUME's field 6)
+    (length(rec.present) >= 6 && rec.present[6]) && _set_merch_sp!(s.control, s.control.sp_form_class, ispi, Float32(v[6]))
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     f = ntuple(k -> pres(k + 2) ? Float32(v[k + 2]) : NaN32, 3)
@@ -2458,7 +2468,11 @@ end
 # scheduled (OPNEW) to take effect at that cycle; an UNDATED card changes the terms now.
 # `_sched_defect!` shares that gate with BFDEFECT (IACTK 216).
 function _sched_defect!(s::StandState, rec::KeywordRecord, icflag::Int32, immediate_mat)
-    vals = _fill_defect_vals(rec); isp = nint(rec.values[2])   # blank fields ALGSLP-filled (sdefet.f), not 0
+    vals = _fill_defect_vals(rec)                       # blank fields ALGSLP-filled (sdefet.f), not 0
+    # sdefet.f:56 SPDECD(2,IS,…) — an alpha species code is that species (NINT(ARRAY(2)) made it 0 = ALL); −999 ⇒ dropped
+    ispd = _spdecd_field(s, rec, 2)
+    ispd === nothing && return
+    isp = ispd
     # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between a THEN and its ENDIF (OPMODE LOPEVN) the card is OPNEW-scheduled even
     # when undated — an activity of the event (field 1 = its delay), applied by VOLKEY in the cycle the event fires.
     if (rec.present[1] && rec.values[1] > 0f0) || s.control.lopevn   # dated → defer to the cycle (sdefet.f OPNEW)

@@ -344,7 +344,10 @@ BFTOPD (no ×BARK, FVS abe179c7) tops (fvsvol.f:337-512). VOL(7) topwood + the D
 are the remaining merch-driver pieces (measured, not yet ported) — see docs/NC_VARIANT_PORT_AUDIT.md.
 Needs CUTFLG/CUPFLG=1 (NC .sum ⇒ on). ERRFLAG paths: d<1 or h<5 ⇒ 0."
 function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float32 = 6.0f0,
-                     bftop::Float32 = mtopp, ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+                     bftop::Float32 = mtopp, stump::Float32 = 1.0f0, bfstmp::Float32 = stump,
+                     ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+    # `stump` / `bfstmp`: the CF-call STUMP = STMP and the BF-call STUMP = BFSTMP (fvsvol.f:164/371); mrules.f REGN 5
+    # keeps a passed stump > 0 (`IF(STUMP.LE.0.0) STUMP = 1.0`).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD cubic call, HT1PRD board call]: profile.f MERLEN non-Flewelling
     # branch, HT1PRD = LMERCH + STUMP with LMERCH = FIRST/10 − STUMP floored at 0 (profile.f:1011-1052, :342).
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
@@ -353,18 +356,19 @@ function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float
     sp = _nc_r5tap_sp(voleq[8:10])
     sp == 0 && return (0f0, 0f0, 0f0)
     dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(sp, d, h, Float32(ht)), d)   # TAPERMODEL→R5TAP + clamp (NVEL 3c9756a)
-    stump = 1.0f0; minl = 2.0f0; merl = 8.0f0                   # mrules.f REGN 5 defaults
+    stump <= 0f0 && (stump = 1.0f0); bfstmp <= 0f0 && (bfstmp = 1.0f0)
+    minl = 2.0f0; merl = 8.0f0                                  # mrules.f REGN 5 defaults
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1          # profile.f:293 VOL(1)=NINT(TCVOL*10.0)*1E-1 (×REAL 0.1, not /10)
     mcf = nc_wo2w_merch(dibat, h; mtopp = mtopp, stump = stump, minlen = minl, merchl = merl, logs = log_ft3)  # VOL(4) (SPFLG=0)
     # The board pass's merch height is profile.f MERLEN (tenth-inch-truncated 0.1-ft search, nc_merlen), exactly
     # as the cubic pass uses — NOT _fw2_hs's diameter-tolerance bisection, which lands a hair off (96.97 vs 97.0,
     # 33.08 vs 32.9 ft) and shifts a 16-ft log boundary ⇒ single-tree ±10-bf Scribner steps. Verified against the
     # standalone VOLINITNVB oracle driver on WS/NC trees (SP 450, DF 470, OS 40 — the old path gave 440/460/50).
-    bf  = _fw2_board(dibat, h, bftop, stump, minl, merl;
-                     hs_solver = top -> nc_merlen(dibat, top, h, stump) + stump, logs = log_bf)   # VOL(2) Scribner
+    bf  = _fw2_board(dibat, h, bftop, bfstmp, minl, merl;
+                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf)   # VOL(2) Scribner
     if ht2td !== nothing
         ht2td[1] = nc_merlen(dibat, mtopp, h, stump) + stump
-        ht2td[2] = bftop == mtopp ? ht2td[1] : nc_merlen(dibat, bftop, h, stump) + stump
+        ht2td[2] = (bftop == mtopp && bfstmp == stump) ? ht2td[1] : nc_merlen(dibat, bftop, h, bfstmp) + bfstmp
     end
     return (max(tcf, 0f0), max(mcf, 0f0), max(bf, 0f0))
 end
@@ -415,7 +419,8 @@ const NC_SISKFC = (
     (82f0, 82f0, 79f0, 78f0, 78f0),  # 12 RW
 )
 
-@inline function nc_siskfc(sp::Int, d::Float32)::Int
+@inline function nc_siskfc(sp::Int, d::Float32; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 12) && return 80
     ifc = Int(floor((d - 1f0) / 10f0 + 1f0))
     ifc < 1 && (ifc = 1)
@@ -431,9 +436,9 @@ end
 # routing it through the full R6VOL3 profile makes HTUP=TTH−17.3<0 and the taper loop runs away (verified: a
 # D=4.5/H=17 chinquapin gave 26.7 cuft vs the oracle's cylinder 0.76). WC/BM already guard at 17.3; this was an
 # NC-only mis-port to the profile2 cutoff. (fixed 2026-09-05: NC Siskiyou short-tree TCuFt over-prediction bug.)
-function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0, lbf = nothing, lft = nothing)
+function nc_behre_vol(sp::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 6.0f0, lbf = nothing, lft = nothing, frmcls::Real = 0f0)
     # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, nc_siskfc(sp, d), 0f0, lbf, lft; mtopp = topd)
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, nc_siskfc(sp, d; frmcls = frmcls), 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
@@ -498,14 +503,17 @@ end
 function compute_volumes_nc!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; sd = s.coef.species; c = s.control
-    ncmerch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-               scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
-    isr6 = Int(s.plot.forest_idx) == 4       # SISKIYOU (IFOR 4, forest 611) = Region-6 VOLEQDEF branch
-    isr7 = Int(s.plot.forest_idx) in (5, 7)  # Region 7 (705 Hoopa IFOR 5, 712 BLM Coos Bay IFOR 7) = BLMVOL branch (voleqdef R7 table)
-    # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD
-    # (BFMIND = DBHMIN = 9 for NC, nc/grinit.f).
+    ncmerch = west_merch(c)
+    ifor = Int(s.plot.forest_idx)
+    isr6 = ifor == 4             # SISKIYOU (IFOR 4, forest 611) = Region-6 VOLEQDEF branch
+    isr7 = ifor in (5, 7)        # Region 7 (705 Hoopa IFOR 5, 712 BLM Coos Bay IFOR 7) = BLMVOL branch (voleqdef R7 table)
+    # Every family reads the species' VOLUME/BFVOLUME-changed standards (nc/grinit.f DBHMIN/BFMIND 9, STMP/BFSTMP 1;
+    # nc/sitset.f TOPD/BFTOPD 4.5 Siskiyou / 5 BLM / 6 R5): fvsvol.f CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP,
+    # MCF gated D ≥ DBHMIN, BBFV D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same. (Was: gates
+    # hard-wired 9, BLM top 5, Behre one MTOPP, CFTOPK tops by forest constant.)
+    # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    htb = zeros(Float32, 2); ht7 = Ref(0f0)
+    htb = zeros(Float32, 2)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
@@ -514,85 +522,52 @@ function compute_volumes_nc!(s::StandState)
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
-        dbhmin0 = 9.0f0
-        hv0 = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
-        # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
-        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
-        bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
-        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
-        if isr7
-            # Region-7 (Hoopa 705): NVEL BLMVOL (Behre-hyperbola BLM taper), FC=80, TOPD=5.0.
-            tcf7, mcf7, bf7 = nc_blmvol_vol(sp, d, hv0, bark;
-                                            fclass = Int(s.plot.forest_idx) == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = Int(s.plot.forest_idx),
-                                            ht_out = ht7, log_bf = lbf, log_ft3 = lft)
-            d >= dbhmin0 && (t.merch_top_cf[i] = ht7[]; t.merch_top_bf[i] = ht7[])
-            tcf7, mcf7, bf7 = r4_topkill(t, i, sp, d, hv0, bark, tcf7, mcf7, bf7, ncmerch, _R4_TOPD5)
-            t.cuft_vol[i] = max(tcf7, 0f0)
-            t.merch_cuft_vol[i] = d >= dbhmin0 ? max(mcf7, 0f0) : 0f0
-            t.saw_cuft_vol[i] = 0f0
-            t.bdft_vol[i] = d >= dbhmin0 ? max(bf7, 0f0) : 0f0
-            econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
-            continue
-        end
-        if isr6
-            # Region-6 (Siskiyou): F06 westside Flewelling (DF) / I00 INGY (WF,PP) / 616 Behre (rest).
-            eq6 = NC_R6_VOL_EQ[sp]; m6 = eq6[4:6]
-            local tcf6::Float32, mcf6::Float32, bf6::Float32
-            if m6 == "FW2" && (eq6[1] == 'F' || eq6[1] == 'f')
-                tcf6, mcf6, bf6 = wc_fw2_westside_vol(eq6, d, hv0, bark; topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp],
-                                                      ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            elseif m6 == "FW2"                              # INGY (I00) — reuse cr_fw2_vol
-                v = cr_fw2_vol(eq6, d, hv0; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp], stump = 1f0, iregn = 6,
-                               board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-                tcf6 = max(v[1], 0f0); mcf6 = max(v[4] + v[7], 0f0); bf6 = max(v[2], 0f0)
-            else                                            # 616BEHW Behre
-                tcf6, mcf6, bf6 = nc_behre_vol(sp, d, hv0, bark; topd = c.sp_top_diam[sp], lbf = lbf, lft = lft)
-                htb[1] = r6vol_ht1prd(d, nc_siskfc(sp, d), c.sp_top_diam[sp], hv0, d - d * (1f0 - bark)); htb[2] = htb[1]
-            end
-            d >= dbhmin0 && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])
-            tcf6, mcf6, bf6 = r4_topkill(t, i, sp, d, hv0, bark, tcf6, mcf6, bf6, ncmerch, _BM_TOPD45)
-            t.cuft_vol[i] = max(tcf6, 0f0)
-            t.merch_cuft_vol[i] = d >= dbhmin0 ? max(mcf6, 0f0) : 0f0
-            t.saw_cuft_vol[i] = 0f0
-            t.bdft_vol[i] = d >= dbhmin0 ? max(bf6, 0f0) : 0f0
-            econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
-            continue
-        end
-        eq = NC_VOL_EQ[sp]; mdl = eq[4:6]
-        # nc/sitset.f:196-224 forest-default merch specs (IFOR 1 = Klamath 505 = DEFAULT case):
-        # DBHMIN=9.0, TOPD=BFTOPD=6.0. Merch/board are ZEROED for D < DBHMIN (fvsvol.f:337,512 gate).
-        dbhmin = 9.0f0
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
         # Top-killed: the full cubic uses the NORMAL height (norm_ht, cratet.f nc_htdbh_h SISKIY dub),
         # then CFTOPK/BFTOPK (vols.f:193) trims it back to the standing break (t.trunc/100) via the Behre
         # taper. WITHOUT the trim, a broken-top redwood's full-NORMHT cubic over-counts; WITHOUT the NORMHT
         # (using the recorded broken height) it under-counts 16-31%. Both together match the oracle.
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
-        # fvsvol.f (the oracle buildDir) passes western tops INSIDE bark: cubic TOPDIAM=TOPD [×BARK until FVS abe179c7], board
-        # MTOPP=BFTOPD [×BARK until FVS abe179c7]. With a fixed 6" IB top jl lost ~11% MCuFt / ~20% BdFt (measured per tree vs live
-        # FVSnc_g16 DEBUG FVSVOL: PP D11.5 TOPDIAM 5.148 = 6·0.858).
-        topib = c.sp_top_diam[sp]; bftib = c.sp_bf_topd[sp]
-        if mdl == "WO2"
-            tcf, mcf, bf = nc_wo2w_vol(eq, d, hv; mtopp = topib, bftop = bftib, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            d >= dbhmin && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])
-            # Broken/killed-top reduction (fvsvol.f CFTOPK/BFTOPK) — WO2W conifer/redwood path only; the DVE
-            # California-hardwood path skips CFTOPK (fvsvol.f). NC merch TOPD=6.0 (nc/sitset.f DEFAULT).
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch, _R4_TOPD6)
-            t.cuft_vol[i] = tcf
-            t.merch_cuft_vol[i] = d >= dbhmin ? mcf : 0f0
-            t.saw_cuft_vol[i] = 0f0
-            t.bdft_vol[i] = d >= dbhmin ? bf : 0f0
-        else                                       # DVE — California hardwood D²H (r5harv.f), MTOPP=6
-            # Full (unbroken-height NORMHT) cubic/merch/board, then CFTOPK/BFTOPK trim for broken tops:
-            # fvsvol.f METHC=6 → NATCRS sets VMAX=TCF & CTKFLG, then vols.f:193/391 CFTOPK/BFTOPK trim TCF/MCF
-            # & BDFT — the SAME top-kill path as the WO2W conifers (both are NVEL method 6). DVE is NOT skipped.
-            tcf, mcf, bf = nc_r5harv_vol(eq, d, hv, topib)                       # CF pass, TOPD (no ×BARK, FVS abe179c7)
-            bftib != topib && (bf = nc_r5harv_vol(eq, d, hv, bftib)[3])           # BF pass, BFTOPD (no ×BARK, FVS abe179c7)
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch, _R4_TOPD6)
-            t.cuft_vol[i] = tcf
-            t.merch_cuft_vol[i] = d >= dbhmin ? mcf : 0f0
-            t.saw_cuft_vol[i] = 0f0
-            t.bdft_vol[i] = d >= dbhmin ? bf : 0f0
+        # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
+        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records.
+        bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
+        local tcf::Float32, mcf::Float32, bf::Float32
+        if isr7
+            # Region-7 (Hoopa 705 / Coos Bay 712): NVEL BLMVOL (Behre-hyperbola BLM taper); nc/formcl.f FC 80 / BLM712.
+            # 712 Coos Bay: VOLEQDEF gives DF B02BEHW202 (705 Hoopa: B01) ⇒ BLMTAPEQ PROFILE 2 / TAPEQU 2.
+            eq7 = (ifor == 7 && sp == 3) ? "B02BEHW202" : NC_R7_VOL_EQ[sp]
+            fr7 = c.sp_form_class[sp]                    # nc/formcl.f:21-25: IFOR 7 ∧ FRMCLS ≤ 0 ⇒ BLM712, else FRMCLS (≤0 ⇒ 80)
+            fc7 = fr7 > 0f0 ? frmcls_ifix(fr7) : ifor == 7 ? trunc(Int, NC_BLM712_FC[sp]) : 80
+            tcf, mcf, bf = _blm_natcrs(eq7, fc7, d, hv, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp], bfmind;
+                                       ht2td = htb, log_bf = lbf, log_ft3 = lft)
+        elseif isr6
+            # Region-6 (Siskiyou): F06 westside Flewelling (DF) / I00 INGY (WF,PP) / 616 Behre (rest).
+            eq6 = NC_R6_VOL_EQ[sp]; m6 = eq6[4:6]
+            if m6 == "FW2" && (eq6[1] == 'F' || eq6[1] == 'f')
+                tcf, mcf, bf, htb[1], htb[2] = west_fw2w_natcrs(eq6, d, hv, bark, c, sp, htb; lbf = lbf, lft = lft)
+            elseif m6 == "FW2"                              # INGY (I00), MRULES REGN 6
+                tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq6, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                               board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
+            else                                            # 616BEHW Behre
+                tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, nc_siskfc(sp, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
+            end
+        else
+            # Region 5 (Klamath/Six Rivers/Trinity): WO2W R5TAP conifers / R5HARV DVE hardwoods. Both are NVEL method 6
+            # (NATCRS sets VMAX=TCF & CTKFLG ⇒ vols.f CFTOPK/BFTOPK trim DVE too).
+            tcf, mcf, bf = nvel_r5_vol(NC_VOL_EQ[sp], d, hv, bark, c, sp; ht2td = htb, log_bf = lbf, log_ft3 = lft)
         end
+        d >= dbhmin && (t.merch_top_cf[i] = htb[1])
+        d >= bfmind && (t.merch_top_bf[i] = htb[2])
+        tcf = max(tcf, 0f0)
+        mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch)
+        t.cuft_vol[i] = max(tcf, 0f0)
+        t.merch_cuft_vol[i] = max(mcf, 0f0)
+        t.saw_cuft_vol[i] = 0f0
+        t.bdft_vol[i] = max(bf, 0f0)
         econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
@@ -603,22 +578,26 @@ end
 # depends only on species + variant, not the forest). fvsvol.f passes the tops INSIDE bark (TOPD [×BARK until FVS abe179c7] /
 # BFTOPD [×BARK until FVS abe179c7], BARK = start-of-cycle BRATIO) and mrules.f REGN 5 (stump 1, MINLEN 2, MERCHL 8, COR 'Y',
 # OPT 22). Returns (tcuft VOL1, merch cuft VOL4 (SPFLG=0), scribner VOL2) before the CFTOPK/BFTOPK trim.
-function nvel_r5_vol(eq::AbstractString, d::Float32, hv::Float32, bark::Float32, topd::Float32, bftopd::Float32;
+function nvel_r5_vol(eq::AbstractString, d::Float32, hv::Float32, bark::Float32, c, sp::Integer;
                      ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+    # The species' VOLUME/BFVOLUME standards: CF call TOPD/STMP, BF call BFTOPD/BFSTMP (fvsvol.f:164-167/371-373).
+    topd = c.sp_top_diam[sp]; bftopd = c.sp_bf_topd[sp]; stump = c.sp_stump_ht[sp]; bfstmp = c.sp_bf_stump[sp]
     # `ht2td` ← [cubic, board] HT1PRD (WO2W MERLEN, INGY SF_HS); R5HARV (DVE) sets none ⇒ 0.
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     m = eq[4:6]
     if m == "WO2"
-        return nc_wo2w_vol(eq, d, hv; mtopp = topd, bftop = bftopd, ht2td = ht2td, log_bf = log_bf, log_ft3 = log_ft3)
+        return nc_wo2w_vol(eq, d, hv; mtopp = topd, bftop = bftopd, stump = stump, bfstmp = bfstmp, ht2td = ht2td,
+                           log_bf = log_bf, log_ft3 = log_ft3)
     elseif m == "DVE"
         tcf, mcf, bf = nc_r5harv_vol(eq, d, hv, topd)
         bftopd != topd && (bf = nc_r5harv_vol(eq, d, hv, bftopd)[3])
         return (tcf, mcf, bf)
     else                                            # INGY FW2 (e.g. GF I15FW2W017) — cr_fw2_vol applies ·bark itself
-        v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = bftopd, stump = 1f0,
-                       iregn = 5, board_cor = 'Y', merch_opt = 22, sf_hs = true, ht2td = ht2td,
-                       log_bf = log_bf, log_ft3 = log_ft3)
-        return (max(v[1], 0f0), max(v[4], 0f0), max(v[2], 0f0))
+        hb = ht2td === nothing ? zeros(Float32, 2) : ht2td
+        tcf, v4, bf, htcf, htbf = west_fw2_natcrs(eq, d, hv, c, sp, hb; bark = bark, iregn = 5, board_cor = 'Y',
+                                                  merch_opt = 22, lbf = log_bf, lft = log_ft3)   # cr_fw2_vol VOL(7) = 0
+        ht2td === nothing || (ht2td[1] = htcf; ht2td[2] = htbf)
+        return (max(tcf, 0f0), max(v4, 0f0), max(bf, 0f0))
     end
 end
 
@@ -635,7 +614,8 @@ function nc_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
         bark = nc_bratio(s.coef.species[:bark1][sp], s.coef.species[:bark2][sp],
                          Int(s.coef.species[:bark_imap][sp]), d)
         return max(nc_blmvol_vol(sp, d, h, bark;
-                                 fclass = Int(s.plot.forest_idx) == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = Int(s.plot.forest_idx))[1], 0f0)
+                                 fclass = s.control.sp_form_class[sp] > 0f0 ? s.control.sp_form_class[sp] :
+                                          Int(s.plot.forest_idx) == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = Int(s.plot.forest_idx))[1], 0f0)
     end
     if Int(s.plot.forest_idx) == 4              # SISKIYOU (Region-6): same VEQNNC dispatch as compute_volumes_nc!
         eq6 = NC_R6_VOL_EQ[sp]; m6 = eq6[4:6]
@@ -646,7 +626,7 @@ function nc_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
         elseif m6 == "FW2"
             return max(cr_fw2_vol(eq6, d, h; bark = bark, topd = 6.0f0, bftopd = 6.0f0, stump = 1f0, iregn = 6, board_cor = 'N', merch_opt = 23)[1], 0f0)
         else
-            return max(nc_behre_vol(sp, d, h, bark)[1], 0f0)
+            return max(nc_behre_vol(sp, d, h, bark; frmcls = s.control.sp_form_class[sp])[1], 0f0)
         end
     end
     eq = NC_VOL_EQ[sp]

@@ -9,8 +9,11 @@ function compute_volumes_bm!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq
     sd = s.coef.species; c = s.control
-    bmmerch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-               scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    bmmerch = west_merch(c)
+    # Merch standards = the per-species VOLUME/BFVOLUME-changed copies (bm/grinit.f TOPD/BFTOPD 4.5, STMP/BFSTMP 1,
+    # DBHMIN/BFMIND 7 — LP 6): fvsvol.f CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (IREGN 6 ⇒ BFPFLG 0), MCF gated
+    # D ≥ DBHMIN, BBFV D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same standards. (Was hard-wired
+    # 4.5/1/7: MEASURED FVSbm_up 22960873010497 VOLUME 10/7/1.5, BFVOLUME 12/8/1.5.)
     iforst = bm_kodfor_remap(Int(s.plot.user_forest_code)) % 100   # forkod-remapped R6 forest (619→616, 8117→614)
     ecl = econ_log_capture(s)                                       # ECVOL per-log arrays (ECON units 4/5), else nothing
     # HT2TD(:,1:2) = 0 for every record at VOLS entry (vols.f:86-90); NATCRS/FVSVOL then fills the merch-top
@@ -30,7 +33,8 @@ function compute_volumes_bm!(s::StandState)
         # projected cycle (+0.3% PP cuft on 171243999020004 at 2017; cycle 0 exact). `vol_bark` is the stashed
         # BRATIO(D_start) (simulate.jl growth apply); 0 at cycle 0 ⇒ current-DBH bark = FVS's LSTART bark.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bm_bratio(sd, sp, d)
-        dbhmin = sp == 7 ? 6.0f0 : 7.0f0
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
+        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if mdl == "FW2"
             # Top-killed trees: full cubic uses NORMAL height (norm_ht), then cftopk trims (see r4_topkill; BM
             # TOPD=4.5). Missing this made a broken-top DF/PP ~3-4% low (stand 645243390).
@@ -41,16 +45,16 @@ function compute_volumes_bm!(s::StandState)
             # sf_hs: MERLEN's merch-top height via the faithful SF_HS Newton (profile.f MERLEN → sf_hs.f).
             lbf = ecl === nothing ? nothing : NTuple{2,Float32}[]
             lft = ecl === nothing ? nothing : NTuple{2,Float32}[]
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true,
-                           log_bf = lbf, log_ft3 = lft, ht2td = htb)
+            tcf, mcf, bf, htcf, htbf = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                       board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
             # fvsvol.f:337-339 HT2TD(IT,2)=MAX(HT1PRD,HT2PRD) if D≥DBHMIN (HT2PRD=0: SPFLG=0 outside R8/R9/FIANVB);
             # fvsvol.f:362/484-487 BF call (BFPFLG=0 in R6) HT2TD(IT,1)=HT1PRD if D≥BFMIND, else 0.
-            d >= dbhmin && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])
-            tcf = max(v[1], 0f0)
-            mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
-            bf  = d >= dbhmin ? max(v[2], 0f0) : 0f0
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch, _BM_TOPD45)
+            d >= dbhmin && (t.merch_top_cf[i] = htcf)
+            d >= bfmind && (t.merch_top_bf[i] = htbf)
+            tcf = max(tcf, 0f0)
+            mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
+            bf  = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch)
             econ_log_store!(ecl, i, bf, mcf, lbf, lft)                # vols.f:341/426 ECVOL (BFV>0 / MCFV>0)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
@@ -60,15 +64,17 @@ function compute_volumes_bm!(s::StandState)
             # break. Missing this left broken-top minor species un-trimmed (171243999020004 WJ 12.5"/59' broken at
             # 39': jl TCF 14.795 vs live 14.03).
             hv = (t.trunc[i] > 0 && t.norm_ht[i] > 0 && h >= 4.5f0) ? Float32(t.norm_ht[i]) / 100f0 : h
-            fclass = bm_formcl(sp, iforst, d)                # form class keyed by BM species index (formcl.f)
+            fclass = bm_formcl(sp, iforst, d; frmcls = c.sp_form_class[sp])                # form class keyed by BM species index (formcl.f)
             lbf = ecl === nothing ? nothing : NTuple{2,Float32}[]
             lft = ecl === nothing ? nothing : NTuple{2,Float32}[]
-            v1, vol2, vol4, ht1 = r6_behre_vol(d, hv, bark, fclass, dbhmin, lbf, lft)
-            ht1 > 0f0 && (t.merch_top_cf[i] = ht1; t.merch_top_bf[i] = ht1)
+            # CF call on MTOPP=TOPD; the BF call re-bucks on MTOPP=BFTOPD (fvsvol.f:372-373; R6VOL takes no stump).
+            v1, vol4, vol2, ht1, htbf = west_behre_natcrs(d, hv, bark, fclass, c, sp; lbf = lbf, lft = lft)
+            d >= dbhmin && (t.merch_top_cf[i] = ht1)
+            d >= bfmind && (t.merch_top_bf[i] = htbf)
             tcf = max(v1, 0f0)
             mcf = d >= dbhmin ? max(vol4, 0f0) : 0f0         # MCF=VOL(4), D≥DBHMIN
-            bf  = d >= dbhmin ? max(vol2, 0f0) : 0f0         # BdFt=VOL(2) Scribner, D≥BFMIND
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch, _BM_TOPD45)
+            bf  = (d >= bfmind && bfok) ? max(vol2, 0f0) : 0f0   # BdFt=VOL(2) Scribner, D≥BFMIND
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0
             t.bdft_vol[i] = max(bf, 0f0)
@@ -76,6 +82,26 @@ function compute_volumes_bm!(s::StandState)
         end
     end
     return s
+end
+
+"""
+    west_behre_natcrs(d, h, bark, fclass, c, sp; lbf, lft) -> (tcf, mcf, bf, htcf, htbf)
+
+fvsvol.f NATCRS for a region-6 Behre equation (616BEHW, NVEL R6VOL — `r6_behre_vol`) on the species' VOLUME/BFVOLUME
+standards: the CF call bucks to MTOPP = TOPD (TVOL(1), TVOL(4), HT1PRD → `htcf`), the BF call to MTOPP = BFTOPD
+(fvsvol.f:372-373: TVOL(2), HT1PRD → `htbf`); R6VOL takes no stump. One call when the two tops agree. Raw values —
+the caller applies the DBHMIN/BFMIND gates and the vols.f board gate.
+"""
+function west_behre_natcrs(d::Float32, h::Float32, bark::Float32, fclass::Integer, c, sp::Integer;
+                           lbf = nothing, lft = nothing)
+    topd = c.sp_top_diam[sp]; bftopd = c.sp_bf_topd[sp]
+    if bftopd == topd
+        v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, fclass, 0f0, lbf, lft; mtopp = topd)
+        return v1, vol4, vol2, ht1, ht1
+    end
+    v1, _, vol4, ht1 = r6_behre_vol(d, h, bark, fclass, 0f0, nothing, lft; mtopp = topd)
+    _, vol2, _, htbf = r6_behre_vol(d, h, bark, fclass, 0f0, lbf, nothing; mtopp = bftopd)
+    return v1, vol4, vol2, ht1, htbf
 end
 
 # bm/NVEL formclas.f FORMCL_BM — R6 Blue Mountains form-class lookup. Binary search of the FIA
@@ -107,7 +133,8 @@ const BM_FCL_WLWH = Int[78 78 78 76 75 60 85 84 78 78 80 80 56 56 77 76 60 77;
                         78 75 77 76 79 60 85 84 79 82 82 82 60 68 77 78 60 77;
                         78 75 77 76 78 60 85 84 79 83 82 82 60 68 76 78 60 76]
 
-function bm_formcl(sp::Integer, iforst::Int, d::Real)::Int
+function bm_formcl(sp::Integer, iforst::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 18) && return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
     ifcdbh < 1 && (ifcdbh = 1)
@@ -267,19 +294,21 @@ mortality snags the cone floor (~40× under).
 function bm_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
     (d < 1f0 || h <= 0f0 || sp < 1) && return (0f0, 0f0)
     eq = s.species.vol_eq[sp]; se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
-    bark = bm_bratio(s.coef.species, sp, d); dbhmin = sp == 7 ? 6.0f0 : 7.0f0
+    # NATCRS's CF call on the species' (VOLUME-changed) TOPD/STMP, MCF gated on DBHMIN (was hard-wired 4.5/1/7|6)
+    c = s.control; c.merch_init || init_merch_standards!(s)
+    bark = bm_bratio(s.coef.species, sp, d); dbhmin = c.sp_dbh_min[sp]; tpd = c.sp_top_diam[sp]
     if mdl == "FW2"
-        v = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 6, board_cor = 'N',
-                       merch_opt = 23, sf_hs = true)
+        v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 6,
+                       board_cor = 'N', merch_opt = 23, sf_hs = true)
         return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0)
     end
     iforst = bm_kodfor_remap(Int(s.plot.user_forest_code)) % 100
-    fclass = bm_formcl(sp, iforst, d)
+    fclass = bm_formcl(sp, iforst, d; frmcls = c.sp_form_class[sp])
     dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
     h <= 17.3f0 && return (max(0.00272708f0 * (dbhib * dbhib) * h, 0f0), 0f0)
     tcf = bm_r6vol3(d, dbtbh, fclass, h, 1)
     vol4 = 0f0
-    mtopp = 4.5f0
+    mtopp = tpd
     if d >= dbhmin && dbhib >= mtopp
         xlogs, ld1, _ = bm_r6dibs(d, fclass, mtopp, h)
         _, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)

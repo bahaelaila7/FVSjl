@@ -171,13 +171,16 @@ end
 BC cubic volume for one tree (VOLS→CFVOL→MIN→LOG). `d` in, `h` ft, `itht` topkill (cm·100). Merch (VM)
 is the merch-log volume, gated by D≥DBHMIN and D≥TOPD (cfvol.f:55); else 0. Total (VN) always computed.
 """
-function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer)
+function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer;
+                     stmp_ft::Float32 = bc_vol_stmp(sp) * BC_CMtoFT, topd_in::Float32 = bc_vol_topd(sp) * BC_CMtoIN,
+                     dbhmin_in::Float32 = bc_vol_dbhmin(sp) * BC_CMtoIN)
     h < 4.5 && return (0f0, 0f0)
     is = BC_SPTR[Int(sp)]; is < 1 && return (0f0, 0f0)
     htrunc_ft = itht > 0 ? Float32(itht)/100f0 : Float32(h)   # cfvol.f HTRUNC=ITHT/100, 0 ⇒ H
-    # CFVOL passes the grinit.f imperial thresholds STMP = 30·CMtoFT (ft), TOPD = 10·CMtoIN (in), DBHMIN = 17.5|12.5·CMtoIN;
-    # MIN (min.f) converts them back with FTtoM / INtoCM — SH = 0.29999998 m, TD = 9.99998 cm, not 0.3 / 10.
-    stmp_ft = bc_vol_stmp(sp) * BC_CMtoFT; topd_in = bc_vol_topd(sp) * BC_CMtoIN
+    # CFVOL passes STMP(ISPC) (ft), TOPD(ISPC) (in) and gates on DBHMIN(ISPC) (in) — the grinit.f imperial conversions
+    # STMP = 30·CMtoFT, TOPD = 10·CMtoIN, DBHMIN = 17.5|12.5·CMtoIN unless a VOLUME card (metric fields ×CMtoIN/CMtoFT,
+    # bc/initre.f:4505-4507) changed them (the keyword args, from Control.sp_*). MIN (min.f) converts them back with
+    # FTtoM / INtoCM — SH = 0.29999998 m, TD = 9.99998 cm, not 0.3 / 10.
     dbh_cm = Float32(d) * BC_INtoCM                        # MIN metric conversion (min.f:114-118)
     ht_m   = Float32(h) * BC_FTtoM
     sh_m   = stmp_ft * BC_FTtoM
@@ -187,7 +190,7 @@ function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer)
     vn = gros * BC_M3toFT3
     # merch gate (cfvol.f:55): D ≥ DBHMIN(ISPC) .AND. D ≥ TOPD(ISPC), compared in INCHES (a 12.5-cm PL is D = 12.5·CMtoIN
     # = DBHMIN exactly, merchantable; the metric compare 4.92125·2.54 = 12.49997 < 12.5 dropped it).
-    vm = (Float32(d) >= bc_vol_dbhmin(sp) * BC_CMtoIN && Float32(d) >= topd_in) ? tvol * BC_M3toFT3 : 0f0
+    vm = (Float32(d) >= dbhmin_in && Float32(d) >= topd_in) ? tvol * BC_M3toFT3 : 0f0
     return (vn, vm)
 end
 
@@ -195,7 +198,8 @@ bc_tree_cuft(sp, d, h, itht) = bc_tree_vol(sp, d, h, itht)[1]   # total-only (va
 
 """Fill `t.cuft_vol` (total) + `t.merch_cuft_vol` (merch) for all trees; BC Kozak taper. Board deferred (0)."""
 function compute_volumes!(s::StandState, ::BritishColumbia)
-    t = s.trees
+    s.control.merch_init || init_merch_standards!(s)
+    t = s.trees; c = s.control
     # bc/vols.f IPASS=2 (ILOW=IREC2..MAXTRE) volumes the cycle-0 input dead records too (their FVS_TreeList TCuM/MCuM);
     # jl files them after the live records (MEASURED FVSbc_dbfix YSM029-250 2018 dead TCuM 0.0055 live / 0 jl).
     @inbounds for i in 1:(t.n + t.ndead)
@@ -213,7 +217,9 @@ function compute_volumes!(s::StandState, ::BritishColumbia)
             # bc/vols.f:137-138: a top-killed tree (H≥4.5, ITRUNC>0) is volumed at its NORMAL height NORMHT
             # (CRATET's dubbed full height), truncated at ITRUNC — not at the recorded HT.
             (h >= 4.5f0 && t.trunc[i] > 0) && (h = Float32(t.norm_ht[i]) / 100f0)
-            vn, vm = bc_tree_vol(Int(t.species[i]), d, h, Int(t.trunc[i]))
+            sp = Int(t.species[i])
+            vn, vm = bc_tree_vol(sp, d, h, Int(t.trunc[i]); stmp_ft = c.sp_stump_ht[sp], topd_in = c.sp_top_diam[sp],
+                                 dbhmin_in = c.sp_dbh_min[sp])
             t.cuft_vol[i] = vn; t.merch_cuft_vol[i] = vm
         end
     end

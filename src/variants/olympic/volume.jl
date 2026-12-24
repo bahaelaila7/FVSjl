@@ -43,7 +43,7 @@ const OP_FORMCL_BLM712 = Int[
 
 """op/formcl.f FORMCL for the BLM forests (IFOR 4 = 708 Salem, 5 = 709 Eugene, 6 = 712 Coos Bay); any other index takes
 the Salem table (the BLM kernel is only reached for 7xx)."""
-@inline op_formcl(sp::Int, ifor::Int = 4) =
+@inline op_formcl(sp::Int, ifor::Int = 4; frmcls::Real = 0f0) = frmcls > 0 ? frmcls_ifix(frmcls) :   # pn/formcl.f FRMCLS > 0
     (ifor == 5 ? OP_FORMCL_BLM709 : ifor == 6 ? OP_FORMCL_BLM712 : OP_FORMCL_BLM708)[sp]
 
 "VEQNNC of OP species `sp` on BLM forest index `ifor` (voleqdef.f R7_EQN: DF B02BEHW202 on Coos Bay, FORNUM 12)."
@@ -51,7 +51,7 @@ the Salem table (the BLM kernel is only reached for 7xx)."""
 
 "blmvol.f BLMVOL total-cubic driver for OP (mirror of oc_tree_cuft, MTOPP=TOPD=5.0 — no ×BARK since FVS abe179c7)."
 function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
-                      ifor::Int = 4)
+                      ifor::Int = 4, frmcls::Real = 0f0)
     dbh < 1f0 && return 0f0     # volinit.f:168 DBHOB<1 (.AND. DRCOB<1) ⇒ ERRFLAG 3, no volume
     # MTOPP = TOPD [×BARK until FVS abe179c7] with BARK = BRATIO at the START-of-cycle DBH (vols.f:150-151, `BARK=BRATIO(D)`
     # BEFORE `D=D+DG/BARK`). Pass the stashed `vol_bark` via `topbark`; fall back to the grown-DBH bark
@@ -60,16 +60,16 @@ function op_tree_cuft(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0,
     # fvsvol.f (FVS abe179c7): MTOPP = TOPD itself — no longer ×BARK, so `topbark` (the start-of-cycle BRATIO the
     # old TOPD [×BARK until FVS abe179c7] top used) no longer enters the volume.
     mtopp = topd
-    return blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor))[1]
+    return blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor; frmcls = frmcls))[1]
 end
 
 "blmvol.f BLM merch-cubic VOL(4) + Scribner VOL(2) for OP (mirror of oc_tree_mvol, TOPD=5.0)."
 function op_tree_mvol(sp::Int, dbh::Float32, ht::Float32; topd::Float32 = 5.0f0, topbark::Float32 = -1f0,
-                      ht_out = nothing, ifor::Int = 4, log_bf = nothing, log_ft3 = nothing)
+                      ht_out = nothing, ifor::Int = 4, log_bf = nothing, log_ft3 = nothing, frmcls::Real = 0f0)
     ht_out === nothing || (ht_out[] = 0f0)
     dbh < 1f0 && return (0f0, 0f0)   # volinit.f:168 DBHOB<1 ⇒ no volume
     mtopp = topd                                    # fvsvol.f MTOPP = TOPD (abe179c7; was TOPD·BRATIO(D_start))
-    _, v2, v4 = blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor); bfpflg = true, ht_out = ht_out,
+    _, v2, v4 = blm_vol(op_blm_voleq(sp, ifor), mtopp, ht, dbh, op_formcl(sp, ifor; frmcls = frmcls); bfpflg = true, ht_out = ht_out,
                         log_bf = log_bf, log_ft3 = log_ft3)
     return (v4, v2)
 end
@@ -85,12 +85,9 @@ function compute_volumes_op!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     c = s.control
     t = s.trees
-    topd = c.sp_top_diam[1] > 0f0 ? c.sp_top_diam[1] : 5.0f0
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-             scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    merch = west_merch(c)
     # vols.f zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores BLMVOL's HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    ht1 = Ref(0f0)
     ecl = econ_log_capture(s)                       # organon/vols.f:461/546 ECVOL per-log arrays (ECON units 4/5)
     @inbounds for i in 1:(t.n + t.ndead)
         sp = Int(t.species[i])
@@ -106,43 +103,43 @@ function compute_volumes_op!(s::StandState)
             # Merch-top bark = BRATIO(D_start) (vols.f:150) — the stashed `vol_bark` (0 at cyc0 ⇒ grown-DBH bark).
             topbark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : op_bratio(sp, d)
             eq = r6_voleq_oc_op(s, sp)
+            # Every family reads the species' VOLUME/BFVOLUME-changed standards: fvsvol.f CF call on TOPD/STMP, BF call
+            # on BFTOPD/BFSTMP, MCF gated D ≥ DBHMIN, BBFV D ≥ BFMIND, organon/vols.f:473-477 board gate, CFTOPK/BFTOPK
+            # on the same standards. (Was: BLM top = species-1 TOPD for every species and the board call; Behre one MTOPP.)
+            htb = zeros(Float32, 2)
             if eq === nothing
                 # BLM forests (708/709/712): the NVEL BLMVOL Behre-taper path.
                 bifor = Int(s.plot.forest_idx)
-                tcf = op_tree_cuft(sp, d, htap; topd = topd, topbark = topbark, ifor = bifor)
-                v4, v2 = op_tree_mvol(sp, d, htap; topd = topd, topbark = topbark, ht_out = ht1, ifor = bifor,
-                                      log_bf = lbf, log_ft3 = lft)
-                d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = ht1[])
-                d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = ht1[])
+                tcf, v4, v2 = _blm_natcrs(op_blm_voleq(sp, bifor), op_formcl(sp, bifor; frmcls = c.sp_form_class[sp]), d, htap, topbark,
+                                          c.sp_top_diam[sp], c.sp_bf_topd[sp], c.sp_bf_dbhmin[sp];
+                                          ht2td = htb, log_bf = lbf, log_ft3 = lft)
             else
                 # Region-6 national forests (609 Olympic, 612 Siuslaw, …): organon/vols.f → NATCRS on the R6_EQN VEQNNC
                 # (MEASURED live FVSop 609: F03FW2W202 DF, F00FW2W263 WH, F03FW2W263 SS, 616BEHW… — not BLMVOL) — the
                 # same NVEL kernels PN uses, with pn/formcl.f (which OP links, indexed by the OP species number).
                 ifor = Int(s.plot.forest_idx)
-                stp = c.sp_stump_ht[sp]; tpd = c.sp_top_diam[sp]; bftpd = c.sp_bf_topd[sp]
-                htb = zeros(Float32, 2)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
                 if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-                    tcf, v4, v2 = wc_fw2_westside_vol(eq, d, htap, topbark; topd = tpd, bftopd = bftpd, stump = stp, ht2td = htb, log_bf = lbf, log_ft3 = lft)
+                    tcf, v4, v2, htb[1], htb[2] = west_fw2w_natcrs(eq, d, htap, topbark, c, sp, htb; lbf = lbf, lft = lft)
                 elseif mdl == "FW2"
-                    v = cr_fw2_vol(eq, d, htap; bark = topbark, topd = tpd, bftopd = bftpd, stump = stp, iregn = 6,
-                                   board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-                    tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0); v2 = max(v[2], 0f0)
+                    tcf, v4, v2, htb[1], htb[2] = west_fw2_natcrs(eq, d, htap, c, sp, htb; bark = topbark, iregn = 6,
+                                                                  board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
                 else
-                    tcf, v4, v2 = pn_behre_vol(sp, ifor, d, htap, topbark; topd = tpd, lbf = lbf, lft = lft)
-                    htb[1] = r6vol_ht1prd(d, pn_formcl(sp, ifor, d), tpd, htap, d - d * (1f0 - topbark)); htb[2] = htb[1]
+                    tcf, v4, v2, htb[1], htb[2] = west_behre_natcrs(d, htap, topbark, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp;
+                                                                    lbf = lbf, lft = lft)
                 end
-                tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
-                d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
-                d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             end
+            tcf = max(tcf, 0f0); v4 = max(v4, 0f0); v2 = max(v2, 0f0)
+            d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
+            d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             mcf = d >= c.sp_dbh_min[sp]   ? v4 : 0f0
-            bf  = d >= c.sp_bf_dbhmin[sp] ? v2 : 0f0
+            bfok = west_bf_ok(c, sp, d)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
+            bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
                 bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : op_bratio(sp, d)
                 vmax = tcf
                 tcf, mcf, _ = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i]))
-                bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i]))
+                bfok && (bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i])))
             end
             t.cuft_vol[i] = tcf
             t.merch_cuft_vol[i] = mcf

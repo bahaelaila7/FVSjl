@@ -77,7 +77,11 @@ defaults then processes keywords until PROCESS/STOP/EOF (the returned reason).
 # Tuple order: (STMP, TOPD, DBHMIN, BFSTMP, BFTOPD, BFMIND, SCFSTMP, SCFTOPD, SCFMIND).
 const _MERCH_DEFAULTS = Dict{String,NTuple{9,Float32}}(
     "AK" => (1.0f0, 0.0f0, 0.0f0, 1.0f0, 0.0f0, 0.0f0, 1.0f0, 0.0f0, 0.0f0),
-    "BC" => (30.0f0, 10.0f0, 17.5f0, 30.0f0, 10.0f0, 17.5f0, 0.0f0, 0.0f0, 0.0f0),   # metric
+    # canada/bc/grinit.f:99-108 — the metric specs stored in INCHES / FEET (STMP = 30·CMtoFT, TOPD = 10·CMtoIN, DBHMIN =
+    # 17.5·CMtoIN; REAL*4 products of the METRIC.F77 constants), the units the VOLUME card's metric fields are converted
+    # to (canada/bc/initre.f:4505-4507) and FVS_InvReference prints.
+    "BC" => (30.0f0 * 0.0328084f0, 10.0f0 * 0.3937f0, 17.5f0 * 0.3937f0, 30.0f0 * 0.0328084f0, 10.0f0 * 0.3937f0,
+             17.5f0 * 0.3937f0, 0.0f0, 0.0f0, 0.0f0),
     "BM" => (1.0f0, 4.5f0, 7.0f0, 1.0f0, 4.5f0, 7.0f0, 1.0f0, 4.5f0, 7.0f0),
     "CA" => (1.0f0, 0.0f0, 7.0f0, 1.0f0, 0.0f0, 7.0f0, 1.0f0, 0.0f0, 7.0f0),
     "CI" => (1.0f0, 6.0f0, 8.0f0, 1.0f0, 6.0f0, 8.0f0, 1.0f0, 6.0f0, 8.0f0),
@@ -105,7 +109,7 @@ const _MERCH_DEFAULTS = Dict{String,NTuple{9,Float32}}(
 # Per-SPECIES exceptions that each grinit.f applies after the all-species loop (e.g. BM `DBHMIN(7)=6.0`,
 # `BFMIND(7)=6.0`, `SCFMIND(7)=6.0` — lodgepole). Entries: species index => (DBHMIN, BFMIND, SCFMIND).
 const _MERCH_SP_OVERRIDES = Dict{String,Dict{Int,NTuple{3,Float32}}}(
-    "BC" => Dict(7  => (12.5f0, 12.5f0, -1f0)),      # BC has no SCF arrays in grinit
+    "BC" => Dict(7  => (12.5f0 * 0.3937f0, 12.5f0 * 0.3937f0, -1f0)),   # bc/grinit.f:142-143 PL 12.5·CMtoIN; no SCF arrays
     "BM" => Dict(7  => (6.0f0, 6.0f0, 6.0f0)),
     "CA" => Dict(11 => (6.0f0, 6.0f0, 6.0f0)),
     "CI" => Dict(7  => (7.0f0, 7.0f0, 7.0f0)),

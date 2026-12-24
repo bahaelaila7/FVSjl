@@ -70,7 +70,7 @@ const IE_VOL_EQ_COLVILLE = String[
 # ie/formcl.f COLVFC — Colville NF (IFOR=5, forest 621, a Region-6 forest) Girard form-class table,
 # [IFCDBH 1..5, ISPC 1..23]. Column-major Fortran DATA transcribed to [ifcdbh, sp]. Region-1 IE forests
 # ignore form class (their FW2/DVE routines don't use it) and get FC=80; Colville feeds it to the R6 Behre
-# routine. FRMCLS keyword override (ie/formcl.f) not modeled — FIA stands carry none.
+# routine. A VOLUME/BFVOLUME field-6 FRMCLS > 0 replaces the table (ie/formcl.f:56-62).
 const IE_COLVFC = permutedims(Float32[
     78 78 78 76 76 64 80 77 78 78 75 81 75 78 56 56 56 77 76 70 70 70 75
     80 78 76 78 78 65 82 79 76 80 78 82 75 76 56 56 60 77 78 70 70 70 78
@@ -79,7 +79,8 @@ const IE_COLVFC = permutedims(Float32[
     80 80 74 76 82 66 80 81 74 80 78 80 74 74 56 56 60 77 78 70 70 70 78])
 
 # ie/formcl.f FORMCL: Region-6 Colville (IFOR=5) uses COLVFC; all other IE forests default FC=80.
-@inline function ie_formcl(sp::Integer, ifor::Int, d::Real)::Int
+@inline function ie_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (ifor == 5 && sp >= 1 && sp <= 23) || return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
     ifcdbh < 1 && (ifcdbh = 1); Float32(d) > 40.9f0 && (ifcdbh = 5)
@@ -89,10 +90,10 @@ end
 # IE sp17 (PY, VEQNNC 616BEHW231) region-6 Behre volume — reuses the validated BM/SO R6 machinery
 # (bm_r6vol3/bm_r6dibs/bm_r6vol1) with the IE form class. IE TOPD=BFTOPD=4.5 ⇒ MTOPP=4.5 [×BARK until FVS abe179c7] (fvsvol.f).
 function ie_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing,
-                      mtopp::Float32 = 4.5f0)
+                      mtopp::Float32 = 4.5f0, frmcls::Real = 0f0)
     # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture.
     # `mtopp`: the NATCRS call's MTOPP — TOPD(ISPC) for the cubic call, BFTOPD(ISPC) for the board one (fvsvol.f:372-373).
-    v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, ie_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = mtopp)
+    v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, ie_formcl(sp, ifor, d; frmcls = frmcls), 0f0, lbf, lft; mtopp = mtopp)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0), ht1)   # 4th = HT1PRD (fvsvol.f → HT2TD)
 end
 
@@ -115,7 +116,7 @@ function ie_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Floa
         return max(cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1)[1], 0f0)
     end
     bark = ie_bratio(sp, d)
-    occursin("BEH", eq) && return max(ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark)[1], 0f0)
+    occursin("BEH", eq) && return max(ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark; frmcls = s.control.sp_form_class[sp])[1], 0f0)
     v = startswith(eq, "I") ?
         cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1) :
         cr_dve_vol(eq, d, h)
@@ -299,11 +300,11 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # TOPD. One call when the two tops agree (identical result). MEASURED FVSie_up ie_bfvol2 (BFVOLUME 7/14,
             # VOLUME TOPD 5): yew 15.3" BdFt 114 / Ht2TDBF 17.3 (jl had the 4.5" top: 249 / 83.4).
             if bftopd == topd
-                tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, lft = lft, mtopp = topd)
+                tcf, mcf, bf, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, lft = lft, mtopp = topd, frmcls = s.control.sp_form_class[sp])
                 htbf = ht1
             else
-                tcf, mcf, _, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lft = lft, mtopp = topd)
-                _, _, bf, htbf = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, mtopp = bftopd)
+                tcf, mcf, _, ht1 = ie_behre_vol(sp, ifor, d, hbase, bark; lft = lft, mtopp = topd, frmcls = s.control.sp_form_class[sp])
+                _, _, bf, htbf = ie_behre_vol(sp, ifor, d, hbase, bark; lbf = lbf, mtopp = bftopd, frmcls = s.control.sp_form_class[sp])
             end
             d >= dbhmin && (t.merch_top_cf[i] = ht1)           # fvsvol.f:337-339 (CF call)
             d >= bfmind && (t.merch_top_bf[i] = htbf)          # fvsvol.f:484-487 (BF call)

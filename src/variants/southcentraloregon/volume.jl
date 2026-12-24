@@ -29,9 +29,10 @@ const SO_FORMCL_WINE = permutedims(Float32[
     79 77 74 78 79 62 80 79 78 80 60 76 78 84 78 80 80 68 74 60 70 77 78 77 78 78 70 77 75 77 77 74 77
     78 77 73 76 78 62 80 78 78 80 60 76 74 84 76 80 80 68 74 60 70 76 78 77 78 78 70 77 75 77 77 73 77])
 
-# so/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d` (FRMCLS keyword override not modeled).
+# so/formcl.f: form class FC for species `sp`, forest index `ifor`, DBH `d`.
 # Only IFOR≤3 or 10 use the tables; other forests default 80 (matches the .LE.3.OR.10 gate + ELSE FC=80).
-@inline function so_formcl(sp::Integer, ifor::Int, d::Real)::Int
+@inline function so_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 33) && return 80
     (ifor <= 3 || ifor == 10) || return 80
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -63,12 +64,6 @@ const SO_VOLEQ_FR = String[
     "616BEHW768", "616BEHW815", "616BEHW920", "616BEHW431", "616BEHW475",
     "616BEHW478", "616BEHW299", "616BEHW998"]
 
-# SO Behre per-tree volume — reuse the BM R6 machinery + SO form class (mirrors ca_behre_vol / ec_behre_vol).
-function so_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; lbf = nothing, lft = nothing)
-    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
-    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, so_formcl(sp, ifor, d), 0f0, lbf, lft; mtopp = 4.5f0)
-    return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
-end
 
 # so/sitset.f VOLEQDEF for the REGION-5 forests (IFOR 4-9: 505/506/509/511/701/514→505): voleqdef.f R5_EQN
 # (species-only, VAR='SO'), read off the live FVSso_g16 equation table at STDINFO 505. jl used to run the R6
@@ -84,10 +79,11 @@ function compute_volumes_so!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; sd = s.coef.species
     ifor = Int(s.plot.forest_idx)
-    topd = (ifor <= 3 || ifor == 10) ? 4.5f0 : 6.0f0     # so/sitset.f:167 TOPD/BFTOPD
     c = s.control
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-             scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    merch = west_merch(c)
+    # Every family reads the species' VOLUME/BFVOLUME-changed standards (so/grinit.f DBHMIN/BFMIND 9, STMP/BFSTMP 1;
+    # so/sitset.f:167 TOPD/BFTOPD 4.5 R6 / 6 R5): fvsvol.f CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP, MCF gated
+    # D ≥ DBHMIN, BBFV D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same. (Was hard-wired 4.5|6/1/9.)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
@@ -102,28 +98,31 @@ function compute_volumes_so!(s::StandState)
         eq = (ifor == 2 || ifor == 3) ? SO_VOLEQ_FR[sp] : SO_VOLEQ[sp]; se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
         # vols.f:150 BARK=BRATIO at the START-of-cycle DBH (stashed vol_bark; grown-DBH bark at cycle 0 / dead).
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : so_bratio(sd, sp, d)
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
         lbf, lft = econ_log_bufs(ecl)
         if !(ifor <= 3 || ifor == 10)                    # Region 5 (R5_EQN table)
-            tcf, mcf, bf = nvel_r5_vol(SO_R5_VOLEQ[sp], d, hv, bark, topd, topd; ht2td = htb, log_bf = lbf, log_ft3 = lft)
-        elseif mdl == "FW2"                              # all I-prefix INGY (cr_fw2_vol)
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = topd, stump = 1f0,
-                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true, ht2td = htb,
-                           log_bf = lbf, log_ft3 = lft)
-            tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
+            tcf, mcf, bf = nvel_r5_vol(SO_R5_VOLEQ[sp], d, hv, bark, c, sp; ht2td = htb, log_bf = lbf, log_ft3 = lft)
+        elseif mdl == "FW2"                              # all I-prefix INGY (cr_fw2_vol), MRULES REGN 6
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                           board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         else                                             # 616BEHW
-            tcf, mcf, bf = so_behre_vol(sp, ifor, d, hv, bark; lbf = lbf, lft = lft)
-            htb[1] = r6vol_ht1prd(d, so_formcl(sp, ifor, d), 4.5f0, hv, d - d * (1f0 - bark)); htb[2] = htb[1]
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, so_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
-        d >= 9f0 && (t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2])   # so/grinit.f DBHMIN = BFMIND = 9
+        d >= dbhmin && (t.merch_top_cf[i] = htb[1])
+        d >= bfmind && (t.merch_top_bf[i] = htb[2])
+        tcf = max(tcf, 0f0)
+        mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break (was missing ⇒
         # every top-killed SO tree kept its full-height volume; measured vs FVSso_g16 treelist, DF trc49 13.3→13.1).
-        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch, topd == 4.5f0 ? _BM_TOPD45 : _R4_TOPD6)
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch)
         t.cuft_vol[i] = max(tcf, 0f0)
-        t.merch_cuft_vol[i] = d >= 9f0 ? max(mcf, 0f0) : 0f0   # so/grinit.f DBHMIN=9
+        t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0
-        t.bdft_vol[i] = d >= 9f0 ? max(bf, 0f0) : 0f0
+        t.bdft_vol[i] = max(bf, 0f0)
         econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # vols.f:348/433 ECVOL (MCFV>0 / BFV>0)
     end
     return s

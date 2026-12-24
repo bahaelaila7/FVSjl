@@ -614,9 +614,9 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # OC vol_eq are BLM Behre 'B…' codes ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole was 0 ⇒ the fall fell back
         # to the full Jenkins ABOVEGROUND ⇒ ~2-3× too much large down-wood (over-heated the fuel model → cool fire).
         # oc/fmsvol.f LMERCH=.FALSE. ⇒ BLM TOTAL cubic, matching compute_volumes_oc!.
-        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))
+        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])
     elseif s.variant isa Olympic
-        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
+        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
     elseif s.variant isa BlueMountains
         # BM vol_eq are NVEL FW2/616BEHW ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole collapsed to the cone floor
         # (~40× under). fmsvol.f non-eastern: VOL2HT=MAX(X,TCF) on the BM total cubic.

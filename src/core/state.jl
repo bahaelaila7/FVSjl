@@ -1996,6 +1996,7 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl = Control()
     ctrl.faithful = faithful
     ctrl.variant_code = variant_code(variant)
+    fill!(ctrl.sp_form_class, grinit_frmcls(variant))   # grinit.f FRMCLS(I)
     StandState(
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),

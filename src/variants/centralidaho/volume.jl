@@ -43,52 +43,57 @@ const CI_VOL_EQ_R1 = String[
 @inline ci_iregn(forest_idx::Integer) = (1 <= forest_idx <= length(CI_JFOR) ? CI_JFOR[forest_idx] : 412) ÷ 100
 
 """
-    ci_natcrs(eq, sp, d, h, bark, iregn, live, htb) -> (tcf, mcf, bf)
+    ci_natcrs(eq, sp, d, h, bark, iregn, live, c, htb) -> (tcf, mcf, bf)
 
-CI NATCRS (vvolume/fvsvol.f) for one record WITHOUT the top-kill trim: VOLINIT cubic call (PROD='02', TOPDIAM=MTOPS=
-TOPD=6, fvsvol.f:164,192) + board call (PROD='01', MTOPP=BFTOPD=6, fvsvol.f:372-374), MCF = TVOL(4)+TVOL(7) only at
-D ≥ DBHMIN (fvsvol.f:505), BBFV = TVOL(2) only at D ≥ BFMIND (fvsvol.f:510-516); DBHMIN = BFMIND = 8 (LP 7,
-ci/grinit.f:91,97,135-136). Families (volinit.f dispatch): MAT → R4 Matney r4vol; FW2 → Flewelling PROFILE
-(cr_fw2_vol, IREGN from fvsvol.f); 616BEH → R6VOL Behre at FC = FRMCLS = 80 (base/formcl.f, ci/grinit.f:92); DVE →
-dvest.f: VOLEQ(1:1)='4' R4 woodland r4d2h, '1' R1KEMP/R1ALLEN, '2' R2OLDV (ie_dve_vol; `live` = LIVEDEAD 'L' picks the
-R1KEMP KLASS, ie/vols.f:142-146). `htb` (optional) receives HT1PRD (cubic, board) for HT2TD (fvsvol.f:337-339, 484-487).
+CI NATCRS (vvolume/fvsvol.f) for one record WITHOUT the top-kill trim, on the species' merch standards in `c`
+(`Control.sp_*`: ci/grinit.f:91-97,135-136 TOPD/BFTOPD 6, STMP/BFSTMP 1, DBHMIN/BFMIND 8 — LP 7 —, as VOLUME/BFVOLUME
+changed them): VOLINIT cubic call (PROD='02', TOPDIAM=MTOPS=TOPD, STUMP=STMP, fvsvol.f:164-167) + board call (PROD='01',
+MTOPP=BFTOPD, STUMP=BFSTMP, fvsvol.f:372-374), MCF = TVOL(4)+TVOL(7) only at D ≥ DBHMIN (fvsvol.f:505), BBFV = TVOL(2)
+only at D ≥ BFMIND (fvsvol.f:510-516). Families (volinit.f dispatch): MAT → R4 Matney r4vol (MTOPP only); FW2 →
+Flewelling PROFILE (west_fw2_natcrs, IREGN from fvsvol.f); 616BEH → R6VOL Behre at FC = FRMCLS (default 80, ci/grinit.f; base/formcl.f,
+ci/grinit.f:92; MTOPP only); DVE → dvest.f: VOLEQ(1:1)='4' R4 woodland r4d2h, '1' R1KEMP/R1ALLEN, '2' R2OLDV (ie_dve_vol;
+`live` = LIVEDEAD 'L' picks the R1KEMP KLASS, ie/vols.f:142-146) — none reads a top or stump. `htb` (optional)
+receives HT1PRD (cubic, board) for HT2TD (fvsvol.f:337-339, 484-487), gated by DBHMIN / BFMIND.
 """
-function ci_natcrs(eq::AbstractString, sp::Int, d::Float32, h::Float32, bark::Float32, iregn::Int, live::Bool,
+function ci_natcrs(eq::AbstractString, sp::Int, d::Float32, h::Float32, bark::Float32, iregn::Int, live::Bool, c,
                    htb::Union{Nothing,Vector{Float32}} = nothing; lbf = nothing, lft = nothing)
     htb === nothing || (htb[1] = 0f0; htb[2] = 0f0)
     se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
-    dbhmin = sp == 7 ? 7.0f0 : 8.0f0                      # ci/grinit.f:91,135 (BFMIND identical, :97,136)
+    dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
+    topd = c.sp_top_diam[sp]; bftopd = c.sp_bf_topd[sp]
     if mdl == "MAT"
-        mtopp = 6.0f0
-        tcf, mcf = r4vol_volumes(eq, d, h, mtopp, 0f0; logs = lft)
+        tcf, mcf = r4vol_volumes(eq, d, h, topd, 0f0; logs = lft)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-        bf = d >= dbhmin ? r4vol_board(eq, d, h, mtopp, 0f0; logs = lbf) : 0f0
+        bf = d >= bfmind ? r4vol_board(eq, d, h, bftopd, 0f0; logs = lbf) : 0f0
         return (max(tcf, 0f0), mcf, bf)
     elseif mdl == "FW2"
-        v = cr_fw2_vol(eq, d, h; bark = bark, topd = 6.0f0, bftopd = 6.0f0, stump = 1f0, iregn = iregn, sf_hs = true,
-                       ht2td = htb, log_bf = lbf, log_ft3 = lft)
-        (htb === nothing || d >= dbhmin) || (htb[1] = 0f0; htb[2] = 0f0)   # BFMIND = DBHMIN (ci/grinit.f)
-        return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0, d >= dbhmin ? max(v[2], 0f0) : 0f0)
-    elseif mdl == "BEH"                                   # region-1 PY 616BEHW231 (voleqdef.f:196 EQNUM(22))
-        v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, 80, dbhmin, lbf, lft; mtopp = 6.0f0)
-        if htb !== nothing && ht1 > 0f0 && d >= dbhmin
-            htb[1] = ht1; htb[2] = ht1
+        hb = htb === nothing ? zeros(Float32, 2) : htb
+        tcf, mcf, bf, htcf, htbf = west_fw2_natcrs(eq, d, h, c, sp, hb; bark = bark, iregn = iregn, lbf = lbf, lft = lft)
+        if htb !== nothing
+            htb[1] = d >= dbhmin ? htcf : 0f0; htb[2] = d >= bfmind ? htbf : 0f0
         end
-        return (max(v1, 0f0), d >= dbhmin ? max(vol4, 0f0) : 0f0, d >= dbhmin ? max(vol2, 0f0) : 0f0)
+        return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, d >= bfmind ? max(bf, 0f0) : 0f0)
+    elseif mdl == "BEH"                                   # region-1 PY 616BEHW231 (voleqdef.f:196 EQNUM(22))
+        v1, vol2, vol4, ht1 = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, lbf, lft; mtopp = topd)
+        htbf = ht1
+        bftopd == topd || ((_, vol2, _, htbf) = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = bftopd))
+        if htb !== nothing
+            htb[1] = d >= dbhmin ? ht1 : 0f0; htb[2] = d >= bfmind ? htbf : 0f0
+        end
+        return (max(v1, 0f0), d >= dbhmin ? max(vol4, 0f0) : 0f0, d >= bfmind ? max(vol2, 0f0) : 0f0)
     elseif se[1] == '4'                                   # dvest.f:86 R4 woodland (r4d2h)
         tcf = max(r4d2h_vol1(eq, d, h), 0f0)
         return (tcf, d >= dbhmin ? tcf : 0f0, 0f0)
     else                                                  # dvest.f:28-69 region-1 Kemp/Allen, region-2 R2OLDV
         v = ie_dve_vol(eq, d, h, live)
-        return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0, d >= dbhmin ? max(v[2], 0f0) : 0f0)
+        return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0, d >= bfmind ? max(v[2], 0f0) : 0f0)
     end
 end
 
 function compute_volumes_ci!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; sd = s.coef.species; c = s.control
-    cimerch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-               scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    cimerch = west_merch(c)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS refills it from the FW2 PROFILE/MERLEN HT1PRD (fvsvol.f:
     # 337-339 cubic, 484-487 board). R4VOL (MATW) and DVE leave HT1PRD at its input 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
@@ -109,13 +114,14 @@ function compute_volumes_ci!(s::StandState)
         # Top-killed trees: full cubic (VMAX) uses the NORMAL height (norm_ht), then r4_topkill trims (see TT).
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call
-        tcf, mcf, bf = ci_natcrs(eq, sp, d, hv, bark, iregn, i <= t.n, htb; lbf = lbf, lft = lft)
+        tcf, mcf, bf = ci_natcrs(eq, sp, d, hv, bark, iregn, i <= t.n, c, htb; lbf = lbf, lft = lft)
         t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2]
         # ci/vols.f (== ie/vols.f:187-200): NATCRS returns CTKFLG=BTKFLG=.TRUE. for every family (fvsvol.f:509-531),
         # so a top-killed record (volumed at NORMHT) takes the CFTOPK/BFTOPK trim — MAT, FW2, Behre and DVE alike.
-        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, cimerch)
+        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bfok ? bf : 0f0, cimerch)
         t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
-        t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
+        t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfok ? max(bf, 0f0) : 0f0
         econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s

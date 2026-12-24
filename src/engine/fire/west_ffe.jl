@@ -47,10 +47,19 @@ function bc_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Float32)
     ltkil = xht > -1f0
     ltkil || (xht = h)
     iht = unsafe_trunc(Int32, xht * 100f0)
-    vn, vm = bc_tree_vol(sp, d, h, Int(iht))
+    # CFVOL / CFTOPK read the species' STMP/TOPD/DBHMIN (the VOLUME-changed Control.sp_*, inches/feet); with no stand
+    # (`s === nothing`, the replayed-call unit test) the bc/grinit.f:99-108 defaults.
+    if s === nothing
+        stmp = bc_vol_stmp(sp) * BC_CMtoFT; topd = bc_vol_topd(sp) * BC_CMtoIN; dbhmin = bc_vol_dbhmin(sp) * BC_CMtoIN
+    else
+        s.control.merch_init || init_merch_standards!(s)
+        c = s.control
+        stmp = c.sp_stump_ht[sp]; topd = c.sp_top_diam[sp]; dbhmin = c.sp_dbh_min[sp]
+    end
+    vn, vm = bc_tree_vol(sp, d, h, Int(iht); stmp_ft = stmp, topd_in = topd, dbhmin_in = dbhmin)
     if ltkil
         bark = bc_bratio(sp)
-        vn, vm = cr_cftopk(vn, vm, d, h, vn, bark, Int(iht), 30f0 * BC_CMtoFT, 10f0 * BC_CMtoIN)
+        vn, vm = cr_cftopk(vn, vm, d, h, vn, bark, Int(iht), stmp, topd)
     end
     return (vn, vm)
 end
@@ -69,30 +78,25 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
     bark = op ? op_bratio(sp, d) : oc_bratio(sp, d)
     c.merch_init || init_merch_standards!(s)
     eq = r6_voleq_oc_op(s, sp)
+    # NATCRS's CF call on the species' (VOLUME-changed) TOPD/STMP, MCF gated on DBHMIN — as compute_volumes_{oc,op}!
+    # (was: OC tops/stump hard-wired 4.5/1, OP BLM top = species 1's TOPD).
+    ifor = Int(s.plot.forest_idx)
+    stp = c.sp_stump_ht[sp]; tpd = c.sp_top_diam[sp]
     if eq === nothing                                          # BLM forests: NVEL BLMVOL (Behre taper)
-        if op
-            topd = c.sp_top_diam[1] > 0f0 ? c.sp_top_diam[1] : 5.0f0
-            tcf = op_tree_cuft(sp, d, h; topd = topd, topbark = bark, ifor = Int(s.plot.forest_idx))
-            v4, _ = op_tree_mvol(sp, d, h; topd = topd, topbark = bark, ifor = Int(s.plot.forest_idx))
-        else
-            tcf = oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))
-            v4, _ = oc_tree_mvol(sp, d, h; ifor = Int(s.plot.forest_idx))
-        end
+        tcf, v4, _ = _blm_natcrs(op ? op_blm_voleq(sp, ifor) : oc_blm_voleq(sp, ifor),
+                                 op ? op_formcl(sp, ifor; frmcls = c.sp_form_class[sp]) : oc_formcl(sp, ifor; frmcls = c.sp_form_class[sp]), d, h, bark, tpd, tpd, 999f0)
     else                                                       # R6 national forests: NATCRS on the R6_EQN VEQNNC
-        ifor = Int(s.plot.forest_idx)
-        stp = op ? c.sp_stump_ht[sp] : 1f0
-        tpd = op ? c.sp_top_diam[sp] : 4.5f0
-        bftpd = op ? c.sp_bf_topd[sp] : 4.5f0
         se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, v4, _ = op ? wc_fw2_westside_vol(eq, d, h, bark; topd = tpd, bftopd = bftpd, stump = stp) :
-                              wc_fw2_westside_vol(eq, d, h, bark)
+            tcf, v4, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = tpd, bftopd = tpd, stump = stp)
         elseif mdl == "FW2"
-            v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = bftpd, stump = stp, iregn = 6,
+            v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = 6,
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0)
         else
-            tcf, v4, _ = op ? pn_behre_vol(sp, ifor, d, h, bark; topd = tpd) : ca_behre_vol(sp, ifor, d, h, bark)
+            v1, _, v4, _ = r6_behre_vol(d, h, bark, op ? pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing,
+                                        nothing; mtopp = tpd)                  # (VOL1, VOL2, VOL4, HT1PRD)
+            tcf = v1
         end
     end
     return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(v4, 0f0) : 0f0, bark)
@@ -108,6 +112,7 @@ BRATIO that FMSVOL hands CFTOPK and `trim` whether that family takes the CFTOPK 
 function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     v = s.variant
     _ffe_west_vol(v) || return nothing
+    s.control.merch_init || init_merch_standards!(s)     # NATCRS reads the species' merch standards
     # FIAVBC: METHC = 10 ⇒ NATCRS's NSVB volumes (fiavbc_fmsvol), BARK = BRATIO(JS,D,H), CTKFLG = LTKIL.
     if s.control.fia_nvb && !(v isa BritishColumbia)
         tcf, mcf, _ = fiavbc_fmsvol(s, sp, d, h)
@@ -154,20 +159,22 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     elseif v isa Kootenai                                      # kt: FW2 only (compute_volumes_kt!)
         bark = KT_BKRAT[sp]                                    # kt/bratio.f BRATIO = BKRAT(IS)
         startswith(eq, "I") || return (0f0, 0f0, bark, false)
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = 1, sf_hs = true)
-        return (max(w[1], 0f0), d >= (sp == 7 ? 6f0 : 7f0) ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
+        c = s.control; tpd = c.sp_top_diam[sp]                 # NATCRS CF call: the species' TOPD/STMP/DBHMIN
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 1, sf_hs = true)
+        return (max(w[1], 0f0), d >= c.sp_dbh_min[sp] ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     elseif v isa EastCascades                                  # ec: compute_volumes_ec! (FW2 westside / FW2 / 616BEHW)
         # ec/fmsvol.f = the shared western FMSVOL: NATCRS at (D,H), BRATIO(JS,D,H), no top-kill; CTKFLG=.TRUE. for
         # every family (fvsvol.f), so a height-lost snag always takes the CFTOPK trim.
-        bark = wc_bratio(s.coef.species, sp, d); dbhmin = sp == 7 ? 6f0 : 7f0
+        c = s.control; bark = wc_bratio(s.coef.species, sp, d); dbhmin = c.sp_dbh_min[sp]
+        tpd = c.sp_top_diam[sp]; stp = c.sp_stump_ht[sp]       # NATCRS CF call: the species' TOPD/STMP
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark)
+            tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = tpd, bftopd = tpd, stump = stp)
         elseif mdl == "FW2"
-            w = cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
+            w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp,
                            iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         else
-            tcf, mcf, _ = ec_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark)
+            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ec_formcl(sp, Int(s.plot.forest_idx), d; frmcls = s.control.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = tpd)
         end
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa WestCascades || v isa PacificNorthwest        # wc/pn: compute_volumes_{wc,pn}! kernels at (D,H)
@@ -181,7 +188,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         elseif se[1] == 'B' || se[1] == 'b'                    # BLM forests → NVEL BLMVOL
-            fc = v isa WestCascades ? wc_formcl(sp, ifor, d) : pn_formcl(sp, ifor, d)
+            fc = v isa WestCascades ? wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp])
             tcf, mcf, _ = _blm_natcrs(eq, fc, d, h, bark, topd, bftopd, bfmind)
         elseif v isa WestCascades && mdl == "CUR"              # 603 red alder PROFILE + R10TAP
             tcf, mcf, _ = wc_cur_vol(d, h, bark; topd = topd, bftopd = bftopd, stump = stmp, bfmind = bfmind)
@@ -189,8 +196,8 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
             w = cr_nvb_vol(eq, d, h; bark = bark, topd = topd, stump = stmp, bftopd = bftopd, iregn = 6, brkht = 0f0)
             tcf = w[1]; mcf = w[4]
         else                                                   # 616BEHW
-            tcf, mcf, _ = v isa WestCascades ? wc_behre_vol(sp, ifor, d, h, bark; topd = topd) :
-                                               pn_behre_vol(sp, ifor, d, h, bark; topd = topd)
+            tcf, mcf, _ = v isa WestCascades ? wc_behre_vol(sp, ifor, d, h, bark; topd = topd, frmcls = s.control.sp_form_class[sp]) :
+                                               pn_behre_vol(sp, ifor, d, h, bark; topd = topd, frmcls = s.control.sp_form_class[sp])
         end
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa SouthCentralOregon                            # so: compute_volumes_so! kernels at (D,H)
@@ -199,61 +206,53 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         # path took the eastern R8-Clark branch ⇒ 0 bole volume (MEASURED FVSso_g16 374286168489998 2015 inventory
         # Standing_Dead 2.91 live / 0.05 jl) and the live-carbon merch stem came from Jenkins (Aboveground_Merch_Live
         # 34.43 / 35.07).
-        ifor = Int(s.plot.forest_idx); bark = so_bratio(s.coef.species, sp, d)
-        topd = (ifor <= 3 || ifor == 10) ? 4.5f0 : 6.0f0                        # so/sitset.f:167
+        ifor = Int(s.plot.forest_idx); bark = so_bratio(s.coef.species, sp, d); c = s.control
+        topd = c.sp_top_diam[sp]; stp = c.sp_stump_ht[sp]       # NATCRS CF call: the species' TOPD/STMP (so/sitset.f:167)
         if !(ifor <= 3 || ifor == 10)                                          # Region 5 (R5_EQN)
-            tcf, mcf, _ = nvel_r5_vol(SO_R5_VOLEQ[sp], d, h, bark, topd, topd)
+            tcf, mcf, _ = nvel_r5_vol(SO_R5_VOLEQ[sp], d, h, bark, c, sp)
         else
             eqs = (ifor == 2 || ifor == 3) ? SO_VOLEQ_FR[sp] : SO_VOLEQ[sp]
             if eqs[4:6] == "FW2"
-                w = cr_fw2_vol(eqs, d, h; bark = bark, topd = topd, bftopd = topd, stump = 1f0,
+                w = cr_fw2_vol(eqs, d, h; bark = bark, topd = topd, bftopd = topd, stump = stp,
                                iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
                 tcf = w[1]; mcf = w[4] + w[7]
             else
-                tcf, mcf, _ = so_behre_vol(sp, ifor, d, h, bark)
+                tcf, _, mcf, _ = r6_behre_vol(d, h, bark, so_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = topd)
             end
         end
-        return (max(tcf, 0f0), d >= 9f0 ? max(mcf, 0f0) : 0f0, bark, true)            # so/grinit.f DBHMIN 9
+        return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)   # so/grinit.f DBHMIN 9
     elseif v isa Klamath                                       # nc: compute_volumes_nc! kernels at (D,H)
         # nc/fmsvol.f & co. = the shared western layer too; NC keeps its equations in NC_VOL_EQ / NC_R6_VOL_EQ /
         # NC_R7_VOL_EQ (R5 WO2W/DVE, R6 Siskiyou, R7 BLM), not in species.vol_eq.
         c = s.control; sd = s.coef.species; ifor = Int(s.plot.forest_idx)
         bark = nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
+        tpd = c.sp_top_diam[sp]; stp = c.sp_stump_ht[sp]       # NATCRS CF call: the species' TOPD/STMP
         if ifor == 5 || ifor == 7
-            tcf, mcf, _ = nc_blmvol_vol(sp, d, h, bark; fclass = ifor == 7 ? NC_BLM712_FC[sp] : 80f0, ifor = ifor)
+            eq7 = (ifor == 7 && sp == 3) ? "B02BEHW202" : NC_R7_VOL_EQ[sp]
+            tcf, mcf, _ = _blm_natcrs(eq7, ifor == 7 ? trunc(Int, NC_BLM712_FC[sp]) : 80, d, h, bark, tpd, tpd, 999f0)
         elseif ifor == 4
             eq6 = NC_R6_VOL_EQ[sp]; m6 = eq6[4:6]
             if m6 == "FW2" && (eq6[1] == 'F' || eq6[1] == 'f')
-                tcf, mcf, _ = wc_fw2_westside_vol(eq6, d, h, bark; topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp])
+                tcf, mcf, _ = wc_fw2_westside_vol(eq6, d, h, bark; topd = tpd, bftopd = tpd, stump = stp)
             elseif m6 == "FW2"
-                w = cr_fw2_vol(eq6, d, h; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_bf_topd[sp], stump = 1f0,
+                w = cr_fw2_vol(eq6, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp,
                                iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
                 tcf = w[1]; mcf = w[4] + w[7]
             else
-                tcf, mcf, _ = nc_behre_vol(sp, d, h, bark; topd = c.sp_top_diam[sp])
+                tcf, mcf, _ = nc_behre_vol(sp, d, h, bark; topd = tpd, frmcls = s.control.sp_form_class[sp])
             end
         else
-            eqn = NC_VOL_EQ[sp]; topib = c.sp_top_diam[sp]; bftib = c.sp_bf_topd[sp]
-            tcf, mcf, _ = eqn[4:6] == "WO2" ? nc_wo2w_vol(eqn, d, h; mtopp = topib, bftop = bftib) :
-                                               nc_r5harv_vol(eqn, d, h, topib)
+            tcf, mcf, _ = nvel_r5_vol(NC_VOL_EQ[sp], d, h, bark, c, sp)
         end
-        return (max(tcf, 0f0), d >= 9f0 ? max(mcf, 0f0) : 0f0, bark, true)            # nc/grinit.f DBHMIN 9
+        return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)   # nc/grinit.f DBHMIN 9
     elseif v isa WestSierra                                    # ws: compute_volumes_ws! kernels at (D,H)
         # ws/fmsvol.f (and fmsnag/fmcwd/fmcbio) are byte-identical to so's — the shared western layer — but WS keeps
         # its equations in WS_VOL_EQ (species.vol_eq blank), so jl's generic snag path took the eastern R8-Clark branch
         # ⇒ 0 bole (MEASURED FVSws_g16 7689156010901 2006 inventory Standing_Dead 10.61 live / 0.03 jl).
-        bark = ws_bratio(s.coef.species, sp, d); weq = WS_VOL_EQ[sp]
-        if weq[4:6] == "WO2"
-            s5 = _nc_r5tap_sp(weq[8:10])
-            (s5 == 0 || h < 5f0) && return (0f0, 0f0, bark, true)
-            dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(s5, d, h, Float32(ht)), d)   # TAPERMODEL clamp (NVEL 3c9756a)
-            tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
-            mcf = d >= WS_VOL_DBHMIN ? nc_wo2w_merch(dibat, h; mtopp = WS_VOL_TOPD, stump = 1f0, minlen = 2f0,
-                                                      merchl = 8f0) : 0f0
-        else                                                   # DVE California hardwood (r5harv.f)
-            tcf, mcf, _ = nc_r5harv_vol(weq, d, h, WS_VOL_TOPD)
-        end
-        return (max(tcf, 0f0), d >= WS_VOL_DBHMIN ? max(mcf, 0f0) : 0f0, bark, true)
+        bark = ws_bratio(s.coef.species, sp, d); c = s.control
+        # NATCRS (R5 WO2W / R5HARV DVE) on the species' TOPD/STMP, MCF gated on DBHMIN — as compute_volumes_ws!
+        tcf, mcf, _ = nvel_r5_vol(WS_VOL_EQ[sp], d, h, bark, c, sp)
+        return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)
     elseif v isa CentralCalifornia                             # ca: compute_volumes_ca! kernels at (D,H)
         # ca/fmsvol.f = the shared western FMSVOL; CA's equations come from ca_voleq (species.vol_eq blank) ⇒ the same
         # 0-bole gap as WS (MEASURED FVSca_g16 374401353489998 2015 Standing_Dead 0.77 live / 0 jl).
@@ -261,24 +260,27 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         bark = wc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
         ceq = ca_voleq(ifor, sp); cse = strip(ceq); cm = length(cse) >= 7 ? cse[4:6] : "   "
         if cse[1] == '5'
-            tcf, mcf, _ = nvel_r5_vol(ceq, d, h, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp])
+            tcf, mcf, _ = nvel_r5_vol(ceq, d, h, bark, c, sp)
         elseif cse[1] == 'B'
-            tcf, mcf, _ = _blm_natcrs(ceq, ca_formcl(sp, ifor, d), d, h, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
+            tcf, mcf, _ = _blm_natcrs(ceq, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, h, bark, c.sp_top_diam[sp], c.sp_bf_topd[sp],
                                       c.sp_bf_dbhmin[sp])
         elseif cm == "FW2" && (cse[1] == 'F' || cse[1] == 'f')
-            tcf, mcf, _ = wc_fw2_westside_vol(ceq, d, h, bark)
+            tcf, mcf, _ = wc_fw2_westside_vol(ceq, d, h, bark; topd = c.sp_top_diam[sp], bftopd = c.sp_top_diam[sp],
+                                              stump = c.sp_stump_ht[sp])
         elseif cm == "FW2"
-            w = cr_fw2_vol(ceq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0,
-                           iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
+            w = cr_fw2_vol(ceq, d, h; bark = bark, topd = c.sp_top_diam[sp], bftopd = c.sp_top_diam[sp],
+                           stump = c.sp_stump_ht[sp], iregn = 6, board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = w[1]; mcf = w[4] + w[7]
         else
-            tcf, mcf, _ = ca_behre_vol(sp, ifor, d, h, bark)
+            tcf, _, mcf, _ = r6_behre_vol(d, h, bark, ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = c.sp_top_diam[sp])
         end
-        return (max(tcf, 0f0), d >= (sp == 11 ? 6f0 : 7f0) ? max(mcf, 0f0) : 0f0, bark, true)   # ca/grinit.f DBHMIN
+        return (max(tcf, 0f0), d >= c.sp_dbh_min[sp] ? max(mcf, 0f0) : 0f0, bark, true)   # ca/grinit.f DBHMIN
     elseif v isa InlandEmpire                                  # ie: region-6 Behre / FW2 / region-1-2 DVE
-        bark = ie_bratio(sp, d); dbhmin = sp == 7 ? 6f0 : 7f0
+        c = s.control; c.merch_init || init_merch_standards!(s)
+        bark = ie_bratio(sp, d); dbhmin = c.sp_dbh_min[sp]
+        tpd = c.sp_top_diam[sp]; stp = c.sp_stump_ht[sp]       # NATCRS CF call: the species' TOPD/STMP
         if occursin("BEH", eq)
-            tcf, mcf, _, _ = ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark)
+            tcf, mcf, _, _ = ie_behre_vol(sp, Int(s.plot.forest_idx), d, h, bark; mtopp = tpd, frmcls = s.control.sp_form_class[sp])
             return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
         end
         # NATCRS gets the stand's NVEL region (fvsvol.f:90-96 IREGN=KODFOR/100) exactly as compute_volumes! — the Colville
@@ -287,7 +289,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         iregn = fvsvol_iregn(s)
         bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)
         w = startswith(eq, "I") ?
-            cr_fw2_vol(eq, d, h; bark = bark, topd = 4.5f0, bftopd = 4.5f0, stump = 1f0, iregn = iregn,
+            cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = iregn,
                        board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = zeros(Float32, 2)) :
             ie_dve_vol(eq, d, h, true)
         return (max(w[1], 0f0), d >= dbhmin ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
@@ -296,27 +298,28 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         # ci: the same NATCRS kernels as compute_volumes_ci! (ci_natcrs: MATW r4vol, FW2 at IREGN=KODFOR/100 — 1 on
         # Nez Perce 117 —, R6 Behre, DVE r4d2h / R1KEMP / R2OLDV). FMSVOL/FMSVL2 pass LVD=' ' ⇒ live KLASS (fmsvol.f).
         bark = ci_bratio(s.coef.species, sp, d)
-        tcf, mcf, _ = ci_natcrs(eq, sp, d, h, bark, ci_iregn(Int(s.plot.forest_idx)), true)
+        tcf, mcf, _ = ci_natcrs(eq, sp, d, h, bark, ci_iregn(Int(s.plot.forest_idx)), true, s.control)
         return (tcf, mcf, bark, true)
     end
     # TT / UT (compute_volumes_{tt,ut}!): MATW r4vol, FW2 (region 4), DVE woodland
-    dbhmin = sp == 7 ? 7f0 : 8f0
+    # NATCRS's CF call on the species' (VOLUME-changed) TOPD/STMP, MCF gated on DBHMIN (was hard-wired 6/1/7|8)
+    c = s.control; dbhmin = c.sp_dbh_min[sp]; tpd = c.sp_top_diam[sp]
     # FMSVOL BARK = BRATIO(JS,D,H) of the variant (ut/bratio.f caps the eqn-1 D at 19 in; the linear calib cache doesn't)
     bark = v isa Teton        ? tt_bratio(sp, d) :
            v isa Utah         ? ut_bratio(s.coef.species, sp, d) :
                                 bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
     if mdl == "MAT"
-        mtopp = 6f0                                           # fvsvol.f MTOPS=TOPD for every variant (FVS abe179c7)
+        mtopp = tpd                                           # fvsvol.f MTOPS=TOPD for every variant (FVS abe179c7)
         tcf, mcf = r4vol_volumes(eq, d, h, mtopp, 0f0)
         return (max(tcf, 0f0), d >= dbhmin ? max(mcf, 0f0) : 0f0, bark, true)
     elseif mdl == "FW2" && !(v isa Teton)
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = 6f0, bftopd = 6f0, stump = 1f0, iregn = 4, sf_hs = true)
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 4, sf_hs = true)
         return (max(w[1], 0f0), d >= dbhmin ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     end
     # DVE woodland: NATCRS ends CTKFLG = .TRUE. for every equation (fvsvol.f:509-531), so fmsvol.f:141-142's CFTOPK
     # trims a lost-height DVE snag as well (trim = true).
     vol1 = (v isa Utah && se[1] == '3') ? r3d2hv_vol1(eq, d, h) : r4d2h_vol1(eq, d, h)
-    return (max(vol1, 0f0), d >= (v isa Teton ? 8f0 : dbhmin) ? max(vol1, 0f0) : 0f0, bark, true)
+    return (max(vol1, 0f0), d >= dbhmin ? max(vol1, 0f0) : 0f0, bark, true)
 end
 
 "FMSVOL snag bole for an intact stem: MAX(0.005454154·H, TCF) (fmsvol.f:150). `nothing` off the western layer."

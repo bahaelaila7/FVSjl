@@ -303,27 +303,66 @@ function bftopk(merch, sp::Integer, d::Float32, h::Float32, bbfv::Float32,
     return bbfv
 end
 
+# ---------------------------------------------------------------------------------------------------------------------
+# The per-species merch standards the western VOLS / NATCRS drivers read (ie/vols.f — compiled by all 20 western
+# builds — organon/vols.f for OC/OP, vvolume/fvsvol.f NATCRS). VOLUME/BFVOLUME (initre.f) change them in the per-stand
+# `Control.sp_*` copies; the kernels must read those copies, never a grinit constant.
+#   fvsvol.f:164-167,265-282 CF call : STUMP=STMP, TOPDIAM=MTOPS=TOPD, PROD '02'
+#   fvsvol.f:337-339          HT2TD(IT,2)=MAX(HT1PRD,HT2PRD) of the CF call when D ≥ DBHMIN
+#   fvsvol.f:245-251,356-499 BF call (BFPFLG=0 outside R8/R9): VOLEQ=VEQNNB, STUMP=BFSTMP, MTOPP=BFTOPD (MTOPS stays
+#                             TOPD), PROD '01', HT1PRD reset; D ≥ BFMIND ⇒ HT2TD(IT,1)=HT1PRD, BFMAX = its TVOL(1)
+#   fvsvol.f:503-520          MCF = TVOL(4)+TVOL(7) only when D ≥ DBHMIN; BBFV = TVOL(2) only when D ≥ BFMIND
+#   ie/vols.f:116-119         BFMIND, BFTOPD raised to ≥ 2.0 (VOLS entry — applied in _apply_readtime_volume_events!)
+#   ie/vols.f:351-363         D < BFMIND .OR. D ≤ BFTOPD ⇒ BFV = 0 (GO TO 150: no BFTOPK, no board defect)
+#   ie/cftopk.f / base/bftopk.f  CFTOPK on STMP/TOPD, BFTOPK on BFSTMP/BFTOPD.
+@inline west_bf_ok(c, sp::Integer, d::Float32) = !(d < c.sp_bf_dbhmin[sp] || d <= c.sp_bf_topd[sp])
+
+"""
+    west_fw2_natcrs(eq, d, h, c, sp, htb; bark, iregn, board_cor, merch_opt, lbf, lft) -> (tcf, mcf, bf, htcf, htbf)
+
+fvsvol.f NATCRS for a Flewelling FW2 profile equation (cr_fw2_vol) on the species' VOLUME/BFVOLUME standards: the CF
+call (TOPD, STMP) gives TVOL(1) and TVOL(4)+TVOL(7) and HT1PRD → `htcf`; the BF call (BFTOPD, BFSTMP) gives TVOL(2) and
+its HT1PRD → `htbf`. cr_fw2_vol already bucks the board on its own `bftopd`, so one call serves both whenever the two
+stumps agree (identical numbers); a different BFSTMP needs the second call. Raw values — the caller applies the
+DBHMIN/BFMIND gates (fvsvol.f:503-520) and the vols.f board gate. `htb` = a 2-slot scratch buffer.
+"""
+function west_fw2_natcrs(eq::AbstractString, d::Float32, h::Float32, c, sp::Integer, htb::Vector{Float32};
+                         bark::Float32, iregn::Int, board_cor::Char = 'Y', merch_opt::Int = 22,
+                         lbf = nothing, lft = nothing)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
+    bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
+    if bfstmp == stump
+        v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
+                       board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb,
+                       log_bf = lbf, log_ft3 = lft)
+        return v[1], v[4] + v[7], v[2], htb[1], htb[2]
+    end
+    v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = topd, stump = stump, iregn = iregn,
+                   board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb, log_ft3 = lft)
+    htcf = htb[1]
+    vb = cr_fw2_vol(eq, d, h; bark = bark, topd = bftopd, bftopd = bftopd, stump = bfstmp, iregn = iregn,
+                    board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb, log_bf = lbf)
+    return v[1], v[4] + v[7], vb[2], htcf, htb[2]
+end
+
+# CFTOPK/BFTOPK read the per-species STMP/TOPD and BFSTMP/BFTOPD (ie/cftopk.f:72-73, base/bftopk.f:46-55), i.e. the
+# VOLUME/BFVOLUME-changed `Control.sp_*` copies (`west_merch(c)`) — the grinit constants these used to be hard-wired to
+# (6.0 R4 / 4.5 BM / 5.0 NC) are only the defaults.
+@inline west_merch(c) = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
+                         scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+
 """
     r4_topkill(t, i, sp, d, h, bark, tcf, mcf, bf, merch) -> (tcf, mcf, bf)
 
 Broken/killed-top volume reduction for the Region-4 western MAT/FW2 paths (fvsvol.f OCFVOL/OBFVOL entries
 → CFTOPK/BFTOPK). A top-killed tree (ITRUNC = `t.trunc[i]` > 0, H ≥ 4.5) has its FULL-height cubic + board
 volume trimmed to the standing break height `ITRUNC/100` ft via the Behre taper. `bark` = start-of-cycle
-BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed trees (the common path). The
-region-4 DVE woodland path does NOT call this (fvsvol.f skips CFTOPK for DVE).
+BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed trees (the common path).
+`merch` = `west_merch(control)`.
 """
-# Region-4 cftopk/bftopk use the RAW grinit merch top TOPD=6.0 (fvsvol.f CFTOPK: DMRCH=TOPD(ISPC)/D), NOT the
-# species-CSV `top_dib` (which is 4.0 for TT / 0.0 for CI — the secondary-product default, wrong for the broken-
-# top reduction). A 6.0-filled top vector keyed by species for the western MAT/FW2 broken-top path.
-const _R4_TOPD6 = fill(6.0f0, 64)
-const _R4_TOPD5 = fill(5.0f0, 64)                                       # NC IFOR 5,7 (Hoopa/BLM) TOPD=5.0
-const _BM_TOPD45 = fill(4.5f0, 64)                                       # BM grinit TOPD=4.5
-
 @inline function r4_topkill(t, i::Integer, sp::Integer, d::Float32, h::Float32, bark::Float32,
-                            tcf::Float32, mcf::Float32, bf::Float32, merch, topdv = _R4_TOPD6)
+                            tcf::Float32, mcf::Float32, bf::Float32, merch)
     (t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0) || return (tcf, mcf, bf)
-    merch = (stmp = merch.stmp, topd = topdv, scfstmp = merch.scfstmp,
-             scftop = topdv, bftopd = topdv, bfstmp = merch.bfstmp)  # grinit TOPD (6.0 R4 / 4.5 BM), not CSV top_dib
     bk = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark
     vmx = tcf
     tcf, mcf, _ = cftopk(merch, sp, d, h, tcf, mcf, 0f0, vmx, bk, Int(t.trunc[i]))
@@ -627,7 +666,7 @@ function init_merch_standards!(s::StandState)
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
     # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
-    _apply_readtime_volume_events!(s.control, s.variant)
+    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
     return s
 end
 
@@ -640,10 +679,51 @@ _sitset_redef(::Union{SoutheastAlaska,CentralRockies,CentralStates,LakeStates,Kl
                       Southern,WestCascades}) = _SITSET_REDEF_ALL
 _sitset_redef(::Union{CentralCalifornia,OregonCoast,SouthCentralOregon}) = (false, true, false, true, false, true)
 _sitset_redef(::Ontario) = (true, true, false, false, true, true)
+
+# canada/on/sitset.f:344-359 "MINIMUM DBH VALUES, BY FOREST": (DBHMIN, BFMIND) of species `j` on `kodfor`, else the
+# incoming values unchanged.
+function _on_kodfor_min(j::Int, kodfor::Int, dbhmin::Float32, bfmind::Float32)
+    if kodfor == 903
+        if j <= 14 || j >= 68
+            bfmind = 7.0f0; dbhmin = 4.0f0
+        else
+            dbhmin = 5.0f0; (j < 40 || j > 42) && (bfmind = 9.0f0)
+        end
+    elseif kodfor in (904, 910, 913, 915, 916)
+        (j > 14 || j >= 68) && (dbhmin = 5.0f0)
+    elseif kodfor == 907
+        j > 14 && (dbhmin = 5.0f0)
+        (40 <= j <= 42) && (bfmind = 9.0f0)
+    end
+    return dbhmin, bfmind
+end
+function _on_kodfor_mins!(c, kodfor::Int)
+    @inbounds for j in eachindex(c.sp_dbh_min)
+        c.sp_dbh_min[j], c.sp_bf_dbhmin[j] = _on_kodfor_min(j, kodfor, c.sp_dbh_min[j], c.sp_bf_dbhmin[j])
+    end
+    return c
+end
 _sitset_redef(::Any) = (false, false, false, false, false, false)
 @inline _set_merch_redef!(c, a, isp, x::Float32, redef::Bool) = (redef && x <= 0f0) || _set_merch_sp!(c, a, isp, x)
 
-function _apply_readtime_volume_events!(c, v)
+"""
+    frmcls_ifix(fc) -> Int
+
+The form class as the volume library receives it: fvsvol.f:82/435 `CALL FORMCL(ISPC,IFOR,D,FC); IFC=IFIX(FC)`. FC is a
+variant's formcl.f table value, or FRMCLS(ISPC) — the VOLUME/BFVOLUME field 6 (initre.f:1842/1874/1925/2012/2033/2065
+`IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)`) or the grinit default (`grinit_frmcls`). bm/ca/ec/nc/pn/so/wc/ie formcl.f use
+FRMCLS when it is > 0 (each variant's `*_formcl(...; frmcls)`); base/formcl.f (ak/ci/cr/em/kt/tt/ut/ws/…) is FC = FRMCLS.
+"""
+@inline frmcls_ifix(fc::Real) = unsafe_trunc(Int, Float32(fc))
+
+"""grinit.f `FRMCLS(I)` per variant: 32 (ak/grinit.f:96); 0 in the bm/bc/ca/ec/em/ie/nc/oc/op/pn/so/wc grinit (their
+formcl.f tables apply while FRMCLS ≤ 0); 80 in every other grinit (ci/cr/kt/tt/ut/ws/sn/cs/ls/ne/on)."""
+grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
+    (v isa BlueMountains || v isa BritishColumbia || v isa CentralCalifornia || v isa EastCascades || v isa EasternMontana ||
+     v isa InlandEmpire || v isa Klamath || v isa OregonCoast || v isa Olympic || v isa PacificNorthwest ||
+     v isa SouthCentralOregon || v isa WestCascades) ? 0f0 : 80f0
+
+function _apply_readtime_volume_events!(c, v, kodfor::Int = 0)
     rd = _sitset_redef(v)
     for ev in c.volume_events
         ev.year == Int32(0) || continue
@@ -653,17 +733,36 @@ function _apply_readtime_volume_events!(c, v)
             _set_merch_redef!(c, c.sp_dbh_min,    isp, ev.params[2], rd[1])
             _set_merch_redef!(c, c.sp_top_diam,   isp, ev.params[3], rd[2])
             _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
-            _set_merch_redef!(c, c.sp_scf_dbhmin, isp, ev.params[5], rd[3])
-            _set_merch_redef!(c, c.sp_scf_topd,   isp, ev.params[6], rd[4])
-            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+            # initre.f VOLUME fields 8-10 (SCFMIND/SCFTOPD/SCFSTMP) are read only `IF(VARACD.EQ.'CS' .OR. … 'LS' .OR.
+            # … 'NE' .OR. … 'SN')` (initre.f:1835-1840/1862-1866/1915-1919); every other variant ignores them.
+            if _vol_reads_scf(v)
+                _set_merch_redef!(c, c.sp_scf_dbhmin, isp, ev.params[5], rd[3])
+                _set_merch_redef!(c, c.sp_scf_topd,   isp, ev.params[6], rd[4])
+                _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+            end
         elseif ev.icflag == Int32(218)
             _set_merch_redef!(c, c.sp_bf_dbhmin,  isp, ev.params[2], rd[5])
             _set_merch_redef!(c, c.sp_bf_topd,    isp, ev.params[3], rd[6])
             _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
         end
     end
+    # ie/vols.f:116-119 (organon/vols.f:127-128, canada/bc/vols.f:107-108) at every VOLS entry, after VOLKEY:
+    # `IF(BFMIND(J).LT.2.0) BFMIND(J)=2.0; IF(BFTOPD(J).LT.2.0) BFTOPD(J)=2.0` — stored in the COMMON, so FVS_InvReference
+    # shows it too. canada/on/vols.f has no such clamp. The standards change only here (read-time cards, sitset
+    # defaults), so clamping after them is VOLS's clamp. MEASURED FVSak_up BFVOLUME 1.0/1.5: BFMinDBH/BFTopDia 2.0.
+    # canada/on/sitset.f:344-359 runs AFTER the keywords and sets DBHMIN/BFMIND by KODFOR unconditionally, so a VOLUME /
+    # BFVOLUME card's minimum DBH never survives on 903/904/907/910/913/915/916 (MEASURED FVSon_up 21047926010661 (903)
+    # VOLUME 25 cm: FVS_InvReference CFMinDBH 4.0, BFMinDBH 7.0).
+    v isa Ontario && _on_kodfor_mins!(c, kodfor)
+    if !(v isa Ontario)
+        @inbounds for j in eachindex(c.sp_bf_dbhmin)
+            c.sp_bf_dbhmin[j] < 2f0 && (c.sp_bf_dbhmin[j] = 2f0)
+            c.sp_bf_topd[j] < 2f0 && (c.sp_bf_topd[j] = 2f0)
+        end
+    end
     return c
 end
+@inline _vol_reads_scf(v) = v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Southern
 
 # The IFOR (and SN's KODIST) the SN/NE/CS/LS merch defaults are keyed on: the resolved forest subscript, or — for an FIA
 # stand that leaves it 0 — SN's IFOR decoded from KODFOR the FVS way (IFORST = KODFOR/100 − IREGN·100, KODIST = KODFOR
@@ -865,19 +964,7 @@ function _init_merch_defaults!(s::StandState)
         stmp = 30.0f0 * cmToFt
         ifor = Int(s.plot.forest_idx); kodfor = Int(s.plot.user_forest_code)
         @inbounds for j in 1:length(c.sp_dbh_min)
-            dbhmin = 0f0; bfmind = 0f0; bftopd = topd
-            if kodfor == 903
-                if j <= 14 || j >= 68
-                    bfmind = 7.0f0; dbhmin = 4.0f0
-                else
-                    dbhmin = 5.0f0; (j < 40 || j > 42) && (bfmind = 9.0f0)
-                end
-            elseif kodfor in (904, 910, 913, 915, 916)
-                (j > 14 || j >= 68) && (dbhmin = 5.0f0)
-            elseif kodfor == 907
-                j > 14 && (dbhmin = 5.0f0)
-                (40 <= j <= 42) && (bfmind = 9.0f0)
-            end
+            dbhmin, bfmind = _on_kodfor_min(j, kodfor, 0f0, 0f0); bftopd = topd
             sw = (j <= 14 || j > 68)
             hw4042 = (40 <= j <= 42)
             if dbhmin <= 0f0
@@ -891,6 +978,13 @@ function _init_merch_defaults!(s::StandState)
             c.sp_bf_dbhmin[j]  = bfmind; c.sp_bf_topd[j]  = bftopd; c.sp_bf_stump[j] = stmp
             c.sp_scf_dbhmin[j] = 0f0; c.sp_scf_topd[j] = 0f0; c.sp_scf_stump[j] = 0f0
         end
+        c.merch_init = true
+        return s
+    end
+    if s.variant isa BritishColumbia
+        # canada/bc: the merch standards are bc/grinit.f:99-108,142's only (_init_merch_specs!, before the keywords) —
+        # canada/bc/sitset.f re-defaults none, and the species table's generic `stump` 1.0 is not BC's 30 cm·CMtoFT
+        # (MEASURED FVSbc_up Fir.20 FVS_InvReference CFStump/BFStump 0.98425).
         c.merch_init = true
         return s
     end
@@ -952,7 +1046,7 @@ function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
     # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
     cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
     ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
-    _apply_readtime_volume_events!(c, s.variant)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
+    _apply_readtime_volume_events!(c, s.variant, Int(s.plot.user_forest_code))    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
     for ev in c.volume_events
         Int(ev.year) < ce || continue
         isp = round(Int, ev.params[1])

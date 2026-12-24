@@ -143,9 +143,11 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
     log_bf === nothing || _ak_bf_logs!(log_bf, rawdib, loglen, numseg, rg)
     return (vol4, vol2)
 end
-_ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing, rg = _AK_RG10, log_bf = nothing, log_ft3 = nothing) =
-    _ak_buck_lm(dibat, (hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)) - _AK_VOL_STUMP,
-                mtop, _AK_VOL_STUMP, rg; log_bf = log_bf, log_ft3 = log_ft3)
+# `stump` = the NATCRS call's STUMP (STMP cubic / BFSTMP board, fvsvol.f:164/371; mrules.f REGN 10 keeps a passed > 0).
+_ak_buck(dibat, h::Float32, mtop::Float32; hs_solver = nothing, rg = _AK_RG10, log_bf = nothing, log_ft3 = nothing,
+         stump::Float32 = _AK_VOL_STUMP) =
+    _ak_buck_lm(dibat, (hs_solver === nothing ? _fw2_hs(dibat, mtop, h) : hs_solver(mtop)) - stump,
+                mtop, stump, rg; log_bf = log_bf, log_ft3 = log_ft3)
 
 # ECVOL board logs of the F32 profile (profile.f:433-541, FVS passes HTLOG=0 ⇒ never the REGN-10 HTLOG=32 return):
 # LOGVOL(1,I) first holds the 16-ft Scribner on LOGDIA(I+1,1) (×10 if COR='Y', else ANINT); each 32-ft pair's
@@ -254,15 +256,18 @@ function _ak_f32_vol(sp::Int, jsp::Int, d::Float32, h::Float32, m = _AK_MERCH_CA
     hs_solver = top -> _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, top)
     # HT1PRD (fvsvol.f:338/485 → HT2TD): profile.f:335-342 MERLEN F-branch LMERCH = HS−STUMP (≥0, profile.f:1052),
     # HT1PRD = LMERCH+STUMP — of the cubic call (MTOPP=TOPD [×BARK until FVS abe179c7]) and of the board call (MTOPP=BFTOPD [×BARK until FVS abe179c7]).
+    # cubic call STUMP = STMP, board call STUMP = BFSTMP (fvsvol.f:164/371 — the VOLUME/BFVOLUME-changed standards)
+    stp = m.stump > 0f0 ? m.stump : 1f0; bstp = m.bfstump > 0f0 ? m.bfstump : 1f0   # mrules.f:406 STUMP≤0 ⇒ 1
     if ht2td !== nothing
-        _ht1prd(top) = (lm = hs_solver(top) - _AK_VOL_STUMP; lm < 0f0 && (lm = 0f0); lm + _AK_VOL_STUMP)
-        ht2td[1] = _ht1prd(m.topd); ht2td[2] = _ht1prd(m.bftopd)
+        _ht1prd(top, st) = (lm = hs_solver(top) - st; lm < 0f0 && (lm = 0f0); lm + st)
+        ht2td[1] = _ht1prd(m.topd, stp); ht2td[2] = _ht1prd(m.bftopd, bstp)
     end
-    if m.bftopd == m.topd
-        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_bf = log_bf, log_ft3 = log_ft3)
-    else                                              # cubic call (TOPD) and board call (BFTOPD) buck separately
-        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_ft3 = log_ft3)
-        bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver, rg = rg, log_bf = log_bf)[2]
+    if m.bftopd == m.topd && bstp == stp
+        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_bf = log_bf, log_ft3 = log_ft3,
+                           stump = stp)
+    else                                              # cubic call (TOPD/STMP) and board call (BFTOPD/BFSTMP) buck separately
+        mcf, bf = _ak_buck(dibat, h, m.topd; hs_solver = hs_solver, rg = rg, log_ft3 = log_ft3, stump = stp)
+        bf = _ak_buck(dibat, h, m.bftopd; hs_solver = hs_solver, rg = rg, log_bf = log_bf, stump = bstp)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
@@ -445,19 +450,21 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)
-    stump = d > 36f0 ? d / 36f0 : _AK_VOL_STUMP             # DEM/CUR stump fix (profile.f:1145)
+    # DEM/CUR stump fix (profile.f:1145) D>36 ⇒ D/36; else the call's STUMP (STMP cubic / BFSTMP board, fvsvol.f:164/371)
+    stump = d > 36f0 ? d / 36f0 : (m.stump > 0f0 ? m.stump : 1f0)
+    bstump = d > 36f0 ? d / 36f0 : (m.bfstump > 0f0 ? m.bfstump : 1f0)
     dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, ht), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10f0) * 1f-1                   # profile.f:293 NINT(TCVOL*10.0)*1E-1
     mtop = m.topd                                    # cubic call MTOPP = TOPD (no ×BARK, FVS abe179c7)
     if ht2td !== nothing                                    # HT1PRD of the cubic and the board call (fvsvol.f HT2TD)
-        ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, stump)
+        ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, bstump)
     end
-    same = m.bftopd == m.topd
+    same = m.bftopd == m.topd && bstump == stump
     mcf, bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, mtop, stump), mtop, stump, rg;
                            log_bf = same ? log_bf : nothing, log_ft3 = log_ft3)
     if !same                                                # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         btop = m.bftopd
-        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, stump), btop, stump, rg; log_bf = log_bf)[2]
+        bf = _ak_cur_buck(dibat, _ak_cur_lmerch(d, h, btop, bstump), btop, bstump, rg; log_bf = log_bf)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)
@@ -647,7 +654,8 @@ const _AK_MERCHCDS = Dict(713 => 1, 720 => 2, 7400 => 2, 7401 => 2, 7402 => 2, 7
     dbhmin = cat == 1 ? 6f0 : cat == 2 ? 5f0 : 9f0
     topd   = (cat == 1 || cat == 2) ? 4f0 : cat == 4 ? 6f0 : 7f0
     bftopd = cat == 3 ? 7f0 : 6f0
-    return (dbhmin = dbhmin, topd = topd, bfmind = 9f0, bftopd = bftopd, scfmind = 9f0, scftopd = bftopd, stump = 1f0)
+    return (dbhmin = dbhmin, topd = topd, bfmind = 9f0, bftopd = bftopd, scfmind = 9f0, scftopd = bftopd, stump = 1f0,
+            bfstump = 1f0)
 end
 const _AK_MERCH_CAT3 = _ak_merch_cat(3)
 ak_merch_cat(kodfor::Integer) = get(_AK_MERCHCDS, Int(kodfor), 3)
@@ -725,12 +733,14 @@ function compute_volumes_ak!(s::StandState)
             t.merch_top_cf[i] = d >= m.dbhmin ? htb[1] : 0f0
             t.merch_top_bf[i] = d >= m.bfmind ? htb[2] : 0f0
         end
+        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         if tkill && tcf > 0f0 && 1 <= sp <= 23
             bark = bk > 0f0 ? bk : ak_bratio(sp, d)          # vols.f:150 BARK=BRATIO(ISPC,D,H)
             vmax = tcf
             m = ak_merch(s, sp)                              # CFTOPK: STMP/TOPD; BFTOPK: BFSTMP/BFTOPD (per forest)
             tcf, mcf = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), m.stump, m.topd)
-            bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), m.bfstump, m.bftopd)
+            bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), m.bfstump, m.bftopd))
         end
         t.cuft_vol[i] = max(tcf, 0f0)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
