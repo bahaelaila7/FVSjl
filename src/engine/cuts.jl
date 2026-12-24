@@ -556,6 +556,14 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         s.svs === nothing || svs_svcuts!(s)         # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         _cuts_pctile_removals!(s)                   # ONTREM(7)/OCVREM(7)/… (cuts.f:1772-1786) for the event monitor
+        # …and for the .sum: disply.f:339-343 prints IOSUM(7..10,22) = INT(ONTREM/OCVREM/OMCREM/OBFREM/OSCREM(7)/GROSPC+.5),
+        # the PCTILE totals (IND walked backwards), not DO 1700's IND2-order sums. MEASURED FVSca_up 1500 TREESZCP +
+        # THINATA 2017 (sizecap ca_capthin): Σ BFV removed 41063 (PCTILE) where the DO-1700 order gave 41062.
+        sf = s.control.ev_sumf
+        if haskey(sf, :rem_tpa)
+            rem = (tpa = sf[:rem_tpa], cuft = sf[:rem_cuft], mcuft = sf[:rem_mcuft], scuft = sf[:rem_scuft],
+                   bdft = sf[:rem_bdft])
+        end
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n

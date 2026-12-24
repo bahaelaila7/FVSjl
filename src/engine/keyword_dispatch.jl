@@ -2130,22 +2130,6 @@ end
     return sp_field_matches(s.control, m.species, s.trees.species[i]) && (d1 <= s.trees.dbh[i] < d2)
 end
 
-"""
-    fixhtg_scale(s, i, g) -> Float32
-
-Apply every FIXHTG activity firing this cycle that matches parent record `i` to height growth `g`,
-sequentially in activity order (grincr.f `HTG(ITFN)=HTG(ITFN)*PRM(2)` per activity) — used for tripled
-copies whose HTG is (re)formed after the scaler pass (htgf.f TEMHTG + SIZCAP cap happens BEFORE FIXHTG).
-"""
-function fixhtg_scale(s::StandState, i::Int, g::Float32)
-    isempty(s.control.multipliers) && return g
-    any(m -> _fix_fires(s, m, :fixhtg), s.control.multipliers) || return g
-    @inbounds for m in _fix_order(s, :fixhtg)
-        _fix_matches(s, m, i) && (g *= _fix_prm(m)[1])
-    end
-    return g
-end
-
 # The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
 function _fix_order(s::StandState, kind::Symbol)
     ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
@@ -2232,23 +2216,26 @@ function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
     return due
 end
 
-# TREESZCP (base/keywds.f:51 / SIZCAP): a per-species maximum tree size. Field 1 =
-# species (0 = all), 2 = cap DBH (SIZCAP[1]), 3 = annual mortality rate applied to
-# trees that reach the cap (SIZCAP[2]), 4 = no-mortality flag IDMFLG (SIZCAP[3]),
-# 5 = height cap (SIZCAP[4]). Applied immediately to every matching species; the cap
-# then governs diameter growth (dgbnd), height growth (htgf) and a size-cap mortality
-# floor (morts). No date field — the cap holds for the whole projection.
+# TREESZCP (initre.f option 123, vbase/initre.f:12300-12320): a per-species maximum tree size. Field 1 = species by
+# SPDECD (0/blank/ALL = all, group code = SPGROUP members, undecodable ⇒ card dropped), 2 = cap DBH (SIZCAP[1], blank
+# 999), 3 = mortality proportion for trees at the cap (SIZCAP[2], blank 1), 4 = DBH use code IDMFLG (SIZCAP[3], blank 0),
+# 5 = height cap (SIZCAP[4], blank 999 — a 0 is a real cap). Proportion outside [0,1], negative DBH/height or a code
+# outside [0,2] ⇒ KEYDMP + ERRGRO(.TRUE.,4), card ignored. Metric BC/ON fields arrive converted (_on_cm/_on_m). The cap
+# then governs diameter growth (dgbnd), height growth (htgf: HT+HTG > SIZCAP(,4) ⇒ HTG = max(cap−HT, 0.1)) and a
+# size-cap mortality floor (morts). No date field — the cap holds for the whole projection.
 function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    isp   = nint(v[1])
+    isp = _spdecd_field(s, rec, 1)
+    isp === nothing && return                                   # :12295 ISPC=-999 ⇒ GOTO 10
     cap   = pr[2] ? Float32(v[2]) : 999f0
     mrate = pr[3] ? Float32(v[3]) : 1f0
     flag  = pr[4] ? Float32(v[4]) : 0f0
-    htcap = (pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) : 999f0
+    htcap = pr[5] ? Float32(v[5]) : 999f0
+    if mrate < 0f0 || mrate > 1f0 || cap < 0f0 || htcap < 0f0 || flag < 0f0 || flag > 2f0
+        errgro!(s, 4); return
+    end
     sc = s.control.sp_size_cap
-    # species selection: 0 = all, >0 = single, <0 = SPGROUP group −isp.
-    rng = isp < 0 ? (isp <= -1 && -isp <= length(s.control.sp_groups) ? s.control.sp_groups[-isp] : Int32[]) :
-          isp == 0 ? (1:size(sc, 1)) : (isp:isp)
+    rng = isp < 0 ? s.control.sp_groups[-isp] : isp == 0 ? (1:size(sc, 1)) : (isp:isp)
     @inbounds for sp in rng
         sc[sp, 1] = cap; sc[sp, 2] = mrate; sc[sp, 3] = flag; sc[sp, 4] = htcap
     end

@@ -193,22 +193,6 @@ function ie_regcons!(s::StandState)
     return rhcon
 end
 
-
-# HTGF per-tripled-copy large-tree height growth (ie/htgf.f:318-347). Each tripled copy's large-tree HTG
-# used in the REGENT XWT blend is recomputed from the COPY's OWN diameter growth DG(ITFN)/DG(ITFN+1) —
-# NOT the central record's — using the SAME CON (central DBH/HT). NIVAR (recompute) species only; the
-# Weibull species (13,17-22) keep the central value (htgf HTG(ITFN)=TEMHTG). `con`,`hdgcof` are the
-# central tree's htgf terms; `dg` the copy's large-tree DG; tail = *scale*xht then the HT-based SIZCAP.
-@inline function _ie_htgf_copy_large(con::Float32, hdgcof::Float32, dg::Float32,
-                                     scale::Float32, xht::Float32, hti::Float32, cap::Float32)
-    dg <= 0.0f0 && return 0.1f0 * scale * xht               # ln(DG) undefined ⇒ FVS's pre-tail 0.1 floor
-    v = fexp(con + hdgcof * flog(dg)) + IE_HTBIAS
-    v < 0.1f0 && (v = 0.1f0)
-    v = v * scale * xht
-    (hti + v > cap) && (v = max(cap - hti, 0.1f0))          # htgf.f:329-331 SIZCAP on HT(ITFN)=central HT
-    return v
-end
-
 """IE `small_tree_growth!` — ie/regent.f's growth section in the Fortran's own shape: one subcycle loop (DO 17 J / DO 16
 ISPC / IND1) with the NIVAR/TTVAR/CR/UT arms and the RDNEXT/BANEXT(J+1) density feedback, then one DO-30 assembly with
 the 918 tripling loop-back, the DUBSCR crown, and the variables the Fortran carries from tree to tree (BARK, DADJ, the
@@ -231,11 +215,6 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
     t.n == 0 && return s
     n = t.n
     rhcon = ie_regcons!(s)
-    # htgf.f HTCONS habitat terms — needed to recompute each tripled COPY's large-tree HTG (its own DG) for
-    # the NIVAR XWT blend (ie/htgf.f:318-347). Stand-level; resolved once.
-    itype_hg = Int(p.habitat_input); iht_hg = (1 <= itype_hg <= 30) ? IE_HTMAPHAB[itype_hg] : 1
-    hghch_hg = IE_HGHC[iht_hg]; h2cof_hg = IE_HGH2[iht_hg]; hdgcof_hg = IE_HGLDD[iht_hg]
-    htgf_scale = fint / 10.0f0                              # htgf SCALE=FINT/YR, YR=10 (matches height_growth!)
     # BA/RELDEN = the COMMON values of the last DENSE: the growth pass's; in ESTAB mode the gradd.f:192 DENSE
     # (post-growth, PRE-ESNUTR — the caller snapshots them before the new cohort exists: ba_now/relden_now).
     ba = (lestb && ba_now >= 0f0) ? ba_now : p.basal_area
@@ -530,17 +509,12 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
         dbh0 = t.dbh[i]                                                # DBH(K) of every slot before REGENT
         pccf = pccf_of(i)
         cap = s.control.sp_size_cap[sp, 4]
-        # the large-tree HTG(K) each record blends toward (XWT): central = its htgf value; NIVAR copies = htgf's
-        # per-copy value from the copy's own DG (ie/htgf.f:318-347); Weibull species keep the central (TEMHTG).
-        large0 = t.ht_growth[i]; largeU = large0; largeL = large0
-        if ltrip && niv
-            htcon_hg = hghch_hg + IE_HGSC[sp]
-            (s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0.0f0) && (htcon_hg += flog(s.control.htg_cor2[sp]))
-            con_hg = htcon_hg + h2cof_hg * h * h + IE_HGLD[sp] * flog(dbh0) + IE_HGLH * flog(h)
-            xht_hg = active_multiplier(s.control, :htg, sp, cur_year)
-            largeU = _ie_htgf_copy_large(con_hg, hdgcof_hg, stash.dgU[i], htgf_scale, xht_hg, h, cap)
-            largeL = _ie_htgf_copy_large(con_hg, hdgcof_hg, stash.dgL[i], htgf_scale, xht_hg, h, cap)
-        end
+        # the large-tree HTG(K) each record blends toward (regent.f:842 XWT·HTG(K)): central = its htgf value; a copy =
+        # HTGF's value for its slot (ie/htgf.f:317-347: the NI species' own-DG increment — ie_triple_htg! — or TEMHTG,
+        # each capped against the slot's stale HT; PI/JU the slot's stale HTG).
+        large0 = t.ht_growth[i]
+        largeU = (ltrip && stash.htg_copy[i]) ? stash.htgU[i] : large0
+        largeL = (ltrip && stash.htg_copy[i]) ? stash.htgL[i] : large0
         nrec = (ltrip && !ttv) ? 3 : 1
         for l in 0:(nrec - 1)
             htgr = htgr1

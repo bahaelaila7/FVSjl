@@ -104,8 +104,12 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 htgr_s = max(htg1 * con * scale * xrhgro, 0.1f0)
             end
             xwt = d <= REGENT_XMIN ? 0f0 : (d - REGENT_XMIN) / (REGENT_XMAX - REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # sn/regent.f XWT blend
                 ran = 0f0
                 if random_on
                     while true

@@ -121,7 +121,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         htg = htgr * (1f0 - xwt) + xwt * t.ht_growth[i]
         htg < 0.1f0 && (htg = 0.1f0)
         cap4 = sizcap[ispc, 4]
-        (cap4 > 0f0 && (h + htg) > cap4) && (htg = max(cap4 - h, 0.1f0))
+        htg = htgf_cap(htg, h, cap4)   # op/regent.f:311-314 SIZCAP (0 is a real cap)
         t.ht_growth[i] = htg
         # --- diameter (op/regent.f:325-454): only for D<DGMIN and NOT a valid-ORGANON tree ---
         (iorg || d >= OP_REG_DGMIN[ispc]) && continue

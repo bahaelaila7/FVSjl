@@ -250,6 +250,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
             htg = (yrscale * xht * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si;
                                                   ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark) * ehtcon) * mhg   # htgf.f:256 SCALE·XHT·HTG·EXP(HTCON)
         end
+        htg = htgf_cap(htg, h_old, sizcap[sp, 4])   # oc/htgf.f:267-274 TEMHTG, then SIZCAP(ISPC,4) on HTG(I) (OC never triples)
         # REGENT (oc/regent.f:157-370) for EVERY record with D < XMAX(sp), valid ORGANON trees included: the small-tree
         # height (SMHTGF·CON, blended by XWT; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4);
         # then, for D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg).
