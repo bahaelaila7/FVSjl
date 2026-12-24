@@ -392,7 +392,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         f = _pofl_fmfint(s, models, mois, fwind, dpmod)
         surf = f.flame; pflam = f.flame
         by = f.byram / 60f0
-        sch = (63f0 / (140f0 - potemp)) * (fpow(by, 7f0 / 6f0) / fpow(by + fpow(fwind, 3f0), 0.5f0))
+        sch = (63f0 / _sch_den(potemp)) * (fpow(by, 7f0 / 6f0) / fpow(by + fpow(fwind, 3f0), 0.5f0))
         cfir = east ? (; cftype = "SURFACE", crburn = 0f0, oinit = -1f0, oact = -1f0, rfinal = f.sfrate) :
                       _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod)
         (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)
@@ -402,7 +402,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             flb = 0.45f0 * fpow(finten, 0.46f0)
             flt = 0.2f0 * fpow(finten, 0.667f0)
             pflam = flb + cfir.crburn * (flt - flb)
-            sch = (63f0 / (140f0 - potemp)) * (fpow(finten, 7f0 / 6f0) / fpow(finten + fpow(fwind, 3f0), 0.5f0))
+            sch = (63f0 / _sch_den(potemp)) * (fpow(finten, 7f0 / 6f0) / fpow(finten + fpow(fwind, 3f0), 0.5f0))
         end
         sc[k] = (; surf, pflam, sch, crburn = cfir.crburn, burnseas, psburn, cftype = cfir.cftype, oinit = cfir.oinit,
                  oact = cfir.oact, tsbase = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon,

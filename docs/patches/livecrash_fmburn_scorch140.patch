@@ -1,0 +1,148 @@
+diff --git a/canada/fire/bc/fmburn.f b/canada/fire/bc/fmburn.f
+--- a/canada/fire/bc/fmburn.f
++++ b/canada/fire/bc/fmburn.f
+@@ -64,6 +64,7 @@ C     VARIABLE DECLARATIONS.
+ C----------
+       INTEGER  FMOIS, FMD, IFMD, I, J, INL, INDD, IRTNCD
+       REAL     FLMULT
++      REAL     SCHDEN
+       REAL     OLDFL
+       REAL     FPRMS(4),CPRMS(6),MPRMS(7),DPRMS(1),PRMS(13)
+       REAL     TMP2(3), TMP3(3)
+@@ -487,7 +488,11 @@ C  CALCULATE SCORCH HEIGHT (IN FEET)
+ C  BUT FIRST CONVERT BYRAM TO BTU/FT/SECOND (RATHER THAN MIN)
+ C----------
+       BYRAM = BYRAM / 60.0
+-      SCH = (63.0 / (140.0 - ATEMP)) * (BYRAM ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++      SCHDEN = 140.0 - ATEMP
++      IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++      SCH = (63.0 / SCHDEN) * (BYRAM ** (7.0 / 6.0)
+      &            / (BYRAM + FWIND ** 3.0) ** 0.5)
+ 
+       IF (FLAG(1) .EQ. 1) GOTO 500
+@@ -596,7 +601,11 @@ C
+   205     CONTINUE
+ C
+         ENDIF
+-        SCH = (63.0 / (140.0 - ATEMP)) * (FINTEN ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++        SCHDEN = 140.0 - ATEMP
++        IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++        SCH = (63.0 / SCHDEN) * (FINTEN ** (7.0 / 6.0)
+      &        / (FINTEN + FWIND ** 3.0) ** 0.5)
+       ENDIF
+   490 CONTINUE
+diff --git a/fire/vbase/fmburn.f b/fire/vbase/fmburn.f
+--- a/fire/vbase/fmburn.f
++++ b/fire/vbase/fmburn.f
+@@ -64,6 +64,7 @@ C     VARIABLE DECLARATIONS.
+ C----------
+       INTEGER  FMOIS, FMD, IFMD, I, J, INL, INDD, IRTNCD
+       REAL     FLMULT
++      REAL     SCHDEN
+       REAL     OLDFL
+       REAL     FPRMS(4),CPRMS(6),MPRMS(7),DPRMS(1),PRMS(13)
+       REAL     TMP2(3), TMP3(3)
+@@ -468,7 +469,11 @@ C  CALCULATE SCORCH HEIGHT (IN FEET)
+ C  BUT FIRST CONVERT BYRAM TO BTU/FT/SECOND (RATHER THAN MIN)
+ C----------
+       BYRAM = BYRAM / 60.0
+-      SCH = (63.0 / (140.0 - ATEMP)) * (BYRAM ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++      SCHDEN = 140.0 - ATEMP
++      IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++      SCH = (63.0 / SCHDEN) * (BYRAM ** (7.0 / 6.0)
+      &            / (BYRAM + FWIND ** 3.0) ** 0.5)
+ 
+       IF (FLAG(1) .EQ. 1) GOTO 500
+@@ -576,7 +581,11 @@ C
+   205     CONTINUE
+ C
+         ENDIF
+-        SCH = (63.0 / (140.0 - ATEMP)) * (FINTEN ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++        SCHDEN = 140.0 - ATEMP
++        IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++        SCH = (63.0 / SCHDEN) * (FINTEN ** (7.0 / 6.0)
+      &        / (FINTEN + FWIND ** 3.0) ** 0.5)
+       ENDIF
+   490 CONTINUE
+diff --git a/fire/vbase/fmpofl.f b/fire/vbase/fmpofl.f
+--- a/fire/vbase/fmpofl.f
++++ b/fire/vbase/fmpofl.f
+@@ -56,6 +56,7 @@ C  VARIABLE DECLARATIONS.
+       INTEGER SWIND(4), SW, J, IRTNCD
+       LOGICAL DEBUG,LNMOUT
+       REAL CRTCBH, CRRATE, POMORT, HPA
++      REAL     SCHDEN
+       REAL FLAME, POKILL(4), POVOLK(2), PSMOKE(2)
+       REAL OINIT1(3), OACT1(3), CRB(4), PTORCH(2)
+       CHARACTER*8 CFTYPE(3)
+@@ -159,7 +160,11 @@ C       CALCULATE SCORCH HEIGHT (IN FEET)
+ C       BUT FIRST CONVERT BYRAM TO BTU/FT/SECOND (RATHER THAN MIN)
+ 
+         BYRAM = BYRAM / 60.0
+-        SCH = (63.0 / (140.0 - POTEMP(IDPL))) * (BYRAM ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++        SCHDEN = 140.0 - POTEMP(IDPL)
++        IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++        SCH = (63.0 / SCHDEN) * (BYRAM ** (7.0 / 6.0)
+      &         / (BYRAM + FWIND ** 3.0) ** 0.5)
+ 
+ C       CALL ROUTINE FOR CALCULATING CROWN FIRE INFORMATION IN WESTERN VARIANTS
+@@ -187,7 +192,11 @@ C       CROWN FIRE BEHAVIOR.
+           FLB=0.45*FINTEN**.46
+           FLT=0.2*FINTEN**.667
+           PFLAM(FMOIS)=FLB+CRBURN*(FLT-FLB)
+-          SCH = (63.0 / (140.0 - POTEMP(IDPL)))
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++          SCHDEN = 140.0 - POTEMP(IDPL)
++          IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++          SCH = (63.0 / SCHDEN)
+      &          * (FINTEN ** (7.0 / 6.0)
+      &          / (FINTEN + FWIND ** 3.0) ** 0.5)
+         ENDIF
+diff --git a/metric/fire/vbase/fmpofl.f b/metric/fire/vbase/fmpofl.f
+--- a/metric/fire/vbase/fmpofl.f
++++ b/metric/fire/vbase/fmpofl.f
+@@ -58,6 +58,7 @@ C  VARIABLE DECLARATIONS.
+       INTEGER SWIND(4), SW, J, IRTNCD
+       LOGICAL DEBUG,LNMOUT
+       REAL CRTCBH, CRRATE, POMORT, HPA
++      REAL     SCHDEN
+       REAL FLAME, POKILL(4), POVOLK(2), PSMOKE(2)
+       REAL OINIT1(3), OACT1(3), CRB(4), PTORCH(2)
+       CHARACTER*8 CFTYPE(3)
+@@ -195,7 +196,11 @@ C       CALCULATE SCORCH HEIGHT (IN FEET)
+ C       BUT FIRST CONVERT BYRAM TO BTU/FT/SECOND (RATHER THAN MIN)
+ 
+         BYRAM = BYRAM / 60.0
+-        SCH = (63.0 / (140.0 - POTEMP(IDPL))) * (BYRAM ** (7.0 / 6.0)
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++        SCHDEN = 140.0 - POTEMP(IDPL)
++        IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++        SCH = (63.0 / SCHDEN) * (BYRAM ** (7.0 / 6.0)
+      &         / (BYRAM + FWIND ** 3.0) ** 0.5)
+ 
+ C       CALL ROUTINE FOR CALCULATING CROWN FIRE INFORMATION IN WESTERN VARIANTS
+@@ -230,7 +235,11 @@ C       CROWN FIRE BEHAVIOR.
+           FLB=0.45*FINTEN**.46
+           FLT=0.2*FINTEN**.667
+           PFLAM(FMOIS)=FLB+CRBURN*(FLT-FLB)
+-          SCH = (63.0 / (140.0 - POTEMP(IDPL)))
++C  GUARD: 140 F IS THE SINGULARITY OF THE SCORCH-HEIGHT EQUATION (63/(140-T)); A
++C  TEMPERATURE OF EXACTLY 140 F DIVIDED BY ZERO. USE THE ADJACENT 139 F VALUE.
++          SCHDEN = 140.0 - POTEMP(IDPL)
++          IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0
++          SCH = (63.0 / SCHDEN)
+      &          * (FINTEN ** (7.0 / 6.0)
+      &          / (FINTEN + FWIND ** 3.0) ** 0.5)
+         ENDIF

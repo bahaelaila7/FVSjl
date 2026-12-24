@@ -3827,7 +3827,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         r = read_keyword!(kr)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
-        s.variant isa Ontario && _on_metric_decode!(r)     # canada metric fmin.f: tonnes/ha, cm, m, km/h, degC fields -> imperial in place
+        # canada metric fmin.f (metric/fire/base/fmin.f — linked by BOTH ON and BC): tonnes/ha, cm, m, km/h, degC fields ->
+        # imperial in place. BC was missing: MEASURED FVSbc_up YSM029-265 POTFTEMP 59.9 (°C ⇒ 139.82 °F): FVS_PotFire_Cond_Metric
+        # and FVS_PotFire_Metric differ from jl's unconverted 59.9 °F.
+        _metric_variant(s.variant) && _on_metric_decode!(r)
         isempty(k) && continue
         if r.status == KW_PARMS && haskey(_FMIN_PARMS, k)  # fmin.f OPNEWC branches
             kw_parms!(s, r, kr, k)                         # (inside IF…THEN the enclosing FMIN capture takes it)
