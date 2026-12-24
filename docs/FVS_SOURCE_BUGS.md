@@ -1325,9 +1325,14 @@ test/unit/test_wwpb_ppe_drv.jl lock that.
    on SPLAAR(k) is the area of BMSTDS(k). STOCK and BMSTDS past BMSTND read .FALSE. / NUL bytes (never set). The
    index sets agree only when DISPERSE lists stands 1..N in order; with any other layout BMOUT dies first (next section).
    FVSjl reproduces all of it (wwpb_ppe_drv.jl `_bm_nstd`/`_stk`/`_wwpb_splaex!`, the SINDX maps in bmavg!/bmdrgt!/
-   bmatct_ppe!/bmout!; wwpb_landscape.jl `locok` for SPLADS's DIST = 0). MEASURED: case d_dsub (DISPERSE after STAND1:
-   BMSDIX = [2,3]) .bml/.bmc and per-stand .sum rows equal the patched oracle's (test_ppe_landscape_live.jl (D)); the
-   .bmc row of BM index 3 carries a 26-NUL stand label, area 0 → 1.0.
+   bmatct_ppe!/bmout!; wwpb_landscape.jl `locok` for SPLADS's DIST = 0). MEASURED: cases d_dsub (DISPERSE after STAND1:
+   BMSDIX = [2,3]) and d_dsub2 (the same layout with every d_year keyword family) .bml/.bmc and per-stand .sum rows equal
+   the patched oracle's (test_ppe_landscape_live.jl (D)); the .bmc row of BM index 3 carries a 26-NUL stand label, area
+   0 → 1.0. d_noloc (an AREALOCS record with a blank X) locks SPLADS's DIST = 0. FVSjl applies SPLADS's `I .LE. NLAS`
+   test to both stands (splads.f tests only I = the target); they differ only if the BM list holds more located entries
+   than there are AREALOCS records, i.e. a duplicated BMSTDS entry. BMDRGT's SINDX (vs ISTD) is not observable: both read
+   the stand arrays, SPLAAR and WTSC at the same index, and the slots only one of them visits carry no trees in a DO-40
+   routine.
 2. bmkill.f:178-186 `DMX` is used before it is set and never reset. It is static under -fno-automatic, so the down-wood
    increment carries over trees, stands and master cycles.
 3. bmmort.f:88-92/137 accumulate left to right: (FASTK+a)+b and (TPBK+PBKILL)+ALLKLL. Julia's `x += a + b` is not
@@ -1359,7 +1364,10 @@ test/unit/test_wwpb_ppe_drv.jl lock that.
     SVMORT(2, BTKL, MIY(ICYC)) argument (:309): non-host records can become WWPB (status 90) SVS snags. MEASURED: the
     instrumented oracle prints MAXTREE 0 and BTKL after every call (bmsdmp.f BMKBTK, 'X'/'x' records in
     <case>.BMKILL.dump); FVSjl's `WwpbPpeCtx.btkl` replays them bit-exact (test_wwpb_ppe_drv.jl BMKILL; zeroing BTKL per
-    call fails it), and d_svs's 2000 STAND2 picture has a grand-fir status-90 snag.
+    call fails it), and d_svs's 2000 STAND2 picture has a grand-fir status-90 snag. The BTKL = MBTL branch needs
+    BASMRT > WK2 after BMKILL's PROB − 1E-6 clamp (:205-206), i.e. Prognosis mortality within 1E-6 of PROB; BM MORTS
+    does not produce that (MEASURED max WK2/PROB 0.175, even with MORTMULT ×50 on small trees), so it is ported but
+    not reached by any case.
 15. OCVREM(7) (bmkill.f:318) gets CVOLREM(ISTD,1) + CVOLREM(ISTD,2) of the WWPB sanitation/salvage after CUTS has set it;
     LDSUM books IOSUM(8) = OCVREM(7)/GROSPC + .5 (ldsum.f:181) whether or not a tree was cut, so the .sum "removed total
     cuft" shows beetle-management volume with 0 removed trees (d_year 1990: 2514 / 2512). Not a bug, ported

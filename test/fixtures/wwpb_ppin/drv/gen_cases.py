@@ -173,8 +173,8 @@ assert C["d_svs"].count("\nSVS\n") == 2
 # runs: BMATCT's SPLADS returns DIST = 0 for every pair with STAND2 (then floored at CDIST+TDIST), SPLALO X=Y=0
 C["d_noloc"] = master(BASE, HIST).replace(
     "AREALOCS\nSTAND1                             0.0     100.0      40.0\nSTAND2                           100.0     100.0      40.0\n",
-    "AREALOCS\nSTAND1                           300.0     100.0      40.0\nSTAND2                                     100.0      40.0\n")
-assert "STAND1                           300.0" in C["d_noloc"]
+    "AREALOCS\nSTAND1                          1000.0     100.0      40.0\nSTAND2                                     100.0      40.0\n")
+assert "STAND1                          1000.0" in C["d_noloc"]   # 0.62 mi from (0,100): past the 0.25 mi CDIST+TDIST floor
 # DISPERSE listing only the stands added after it (STAND2, STAND3 = PPE stands 2, 3 at BM list positions 1, 2):
 # FVS indexes the BM arrays by list position (BMSDIT/BMKILL/STOCK/NONSTOCK), by SINDX = BMSDIX (the DO-40/45
 # routines, SPLAAR/SPLALO, BMOUT) and by the PPE stand number (BMHIST, stand-list keywords) at once. The live
