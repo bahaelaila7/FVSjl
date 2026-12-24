@@ -90,7 +90,7 @@ function compute_volumes_tt!(s::StandState)
             # Broken/killed-top reduction (r4_topkill → CFTOPK/BFTOPK): a top-killed tree over-volumes without
             # it — this WAS the TT forest-405 .sum residual (one AF idx-11 broke at 40ft: jl 53.2 vs live 44.0
             # ⇒ +55 TCuFt; TCuFt now bit-exact). Latent in CI/UT too (same MAT/FW2 path); no-op for un-killed.
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), max(tcf, 0f0), mcf, bf, merch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), max(tcf, 0f0), mcf, bf, merch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
@@ -107,7 +107,7 @@ function compute_volumes_tt!(s::StandState)
             vol1 = r4d2h_vol1(eq, d, hv)
             dbhmin = c.sp_dbh_min[sp]                        # tt/grinit.f DBHMIN(I)=8 (woodland: no override)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0
-            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), tcf, mcf, 0f0, merch)
+            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), tcf, mcf, 0f0, merch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0

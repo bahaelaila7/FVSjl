@@ -348,6 +348,12 @@ end
 # CFTOPK/BFTOPK read the per-species STMP/TOPD and BFSTMP/BFTOPD (ie/cftopk.f:72-73, base/bftopk.f:46-55), i.e. the
 # VOLUME/BFVOLUME-changed `Control.sp_*` copies (`west_merch(c)`) — the grinit constants these used to be hard-wired to
 # (6.0 R4 / 4.5 BM / 5.0 NC) are only the defaults.
+# legacy_vol.jl: record the VMAX/BARK/H a western kernel passed CFTOPK for top-killed record i (see Scratch.lv_vmax).
+@inline function lv_note!(sc, i::Integer, vmax::Float32, bark::Float32, h::Float32)
+    @inbounds (sc.lv_vmax[i] = vmax; sc.lv_bark[i] = bark; sc.lv_h[i] = h)
+    return nothing
+end
+
 @inline west_merch(c) = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
                          scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
 
@@ -361,10 +367,11 @@ BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed tree
 `merch` = `west_merch(control)`.
 """
 @inline function r4_topkill(t, i::Integer, sp::Integer, d::Float32, h::Float32, bark::Float32,
-                            tcf::Float32, mcf::Float32, bf::Float32, merch)
+                            tcf::Float32, mcf::Float32, bf::Float32, merch; sc = nothing)
     (t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0) || return (tcf, mcf, bf)
     bk = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark
     vmx = tcf
+    sc === nothing || lv_note!(sc, i, vmx, bk, h)
     tcf, mcf, _ = cftopk(merch, sp, d, h, tcf, mcf, 0f0, vmx, bk, Int(t.trunc[i]))
     bf = bftopk(merch, sp, d, h, bf, vmx, bk, Int(t.trunc[i]))
     return (max(tcf, 0f0), max(mcf, 0f0), max(bf, 0f0))
@@ -1188,7 +1195,17 @@ end
 
 function _compute_volumes_all!(s::StandState)
     s.control.fia_nvb && return fiavbc_volumes!(s)   # FIAVBC: NVBC cubic + biomass (fiavbc.jl)
+    # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl): the eastern kernels handle it inline; the western ones are
+    # followed by legacy_vols_west!, before the defect block as in ie/vols.f / organon/vols.f.
+    lv = lv_any(s)
+    east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates
+    lvw = lv && !east && !_lorgvols(s)
+    lvw && fill!(s.scratch.lv_vmax, 0f0)
     r = _compute_volumes_kernel!(s)
+    if lvw
+        legacy_vols_west!(s)
+        legacy_vols_econ!(s, econ_log_capture(s))
+    end
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
     # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).
@@ -1264,6 +1281,7 @@ function _compute_volumes_kernel!(s::StandState)
     _logbuf = Vector{Float32}(undef, 40)   # sawtimber log-length scratch (both calls run sequentially)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f) then stores the merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
+    lv = lv_any(s)                                         # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE): the cycle-0 input dead records are volumed too (IT=I ⇒ HT2TD); they sit
     # after the live records here and never feed the stand totals, only their FVS_TreeList rows.
     @inbounds for i in 1:(t.n + t.ndead)
@@ -1327,8 +1345,12 @@ function _compute_volumes_kernel!(s::StandState)
         # VOLEQNUM/BFVOLUME split the equations (BFPFLG=0), the board top-kill must use the BOARD call's own
         # total (vb[1]), else a broken-top tree's board is scaled by the wrong (cubic) equation's taper.
         bfmax = v[1]
-        if bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
-                       bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])
+        # legacy methods (legacy_vol.jl): a legacy cubic leaves VEQNNC blank (METHC ≠ 9), so the board-section NATCRS has
+        # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
+        lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
+        if !lvb && ((lvc && lv_veqnnc_blank(s, sp)) ||
+                    (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
+                                 bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
             if d >= bfmin[sp]
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl, spflg = false, buf = _vbbuf, logbuf = _logbuf)
@@ -1342,6 +1364,33 @@ function _compute_volumes_kernel!(s::StandState)
             else
                 bf = 0f0
             end
+        end
+        if lvc || lvb
+            gate = !(d < bfmin[sp] || d <= bftop[sp])     # ie/vols.f:361-365 (BBFV of a skipped NATCRS/BFVOL = 0)
+            if lvb
+                if !lvc && d >= bfmin[sp]
+                    # NATCRS's board call on the blank VEQNNB (fvsvol.f:356-500): HT1PRD 0 ⇒ HT2TD(IT,1) 0, TVOL(2) 0
+                    # and the Region-8 "< 10 ft of product" rule zeroes TVOL(4) — the sawtimber cubic and its share of MCF.
+                    t.merch_top_bf[i] = 0f0
+                    scf = 0f0; mcf = d >= dbhmin[sp] ? v[7] : 0f0
+                end
+                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                lvc && (t.merch_top_bf[i] = 0f0)
+                bfmax = lvc ? 0f0 : v[1]                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
+            elseif !gate
+                bf = 0f0; t.merch_top_bf[i] = 0f0
+            end
+        end
+        if lvc
+            # CFVOL's volumes never reach TCF/MCF/SCF (ie/vols.f:195-208) ⇒ 0; HT2TD(IT,2) only from the board-section
+            # NATCRS on a non-blank VEQNNC. BFTOPK (vols.f:397) with BFMAX from that NATCRS (its board call's TVOL(1), else
+            # the CF call's VMAX).
+            (!lvb && !(d < bfmin[sp] || d <= bftop[sp]) && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
+            if tkill && bf > 0f0 && bfmax > 0f0
+                bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
+                bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
+            end
+            tcf = 0f0; mcf = 0f0; scf = 0f0
         end
         if tkill && tcf > 0f0
             # FVS vols.f:150 computes BARK=BRATIO(D) from the START-of-cycle DBH (before the cycle's

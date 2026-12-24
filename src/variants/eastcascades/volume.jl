@@ -79,7 +79,7 @@ function compute_volumes_ec!(s::StandState)
         # above used the NORMAL height (norm_ht/hv, cratet.f), so trim it back to the standing break via the Behre
         # taper. ect01 (Okanogan): rec-6 WL / rec-22 DF broken tops, TCuFt 1617→1615.
         # Mt Hood (606) runs WL on Behre and DF on westside F05FW2W, which the INGY-only trim skipped.
-        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ecmerch)
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ecmerch; sc = s.scratch)
         t.cuft_vol[i] = max(tcf, 0f0)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0

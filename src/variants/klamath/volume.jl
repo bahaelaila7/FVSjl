@@ -562,7 +562,7 @@ function compute_volumes_nc!(s::StandState)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
         bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
-        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch)
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch; sc = s.scratch)
         t.cuft_vol[i] = max(tcf, 0f0)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0

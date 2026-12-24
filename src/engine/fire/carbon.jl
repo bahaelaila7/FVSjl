@@ -130,6 +130,7 @@ end
     # PULPV+SCFV = (MCF−SCF)+SCF (a Float32 round trip, ≠ MCF by an ULP) and truncates for broken tops (CFTOPK).
     _r9_east(s.variant) && return r9_natcrs_cuft(s, sp, d, h)[2]
     s.variant isa Southern || return s.trees.merch_cuft_vol[i]
+    lg = fmsvol_legacy(s, sp, d, h); lg === nothing || return lg[2]   # METHC off NVEL: CFVOL/OCFVOL ⇒ 0 (legacy_vol.jl)
     d < 1f0 && return 0f0                                 # volinit.f:168 DBH<1 ⇒ no volume
     c = s.control
     if d >= c.sp_scf_dbhmin[sp]

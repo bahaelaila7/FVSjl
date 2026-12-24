@@ -345,6 +345,7 @@ function compute_volumes_cr!(s::StandState)
         # NVB (vols.f:191): no CFTOPK; BFTOPK (vols.f:390) still runs with BFMAX = the NSVB-truncated TVOL(1).
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             bk = vbark; vmax = tcf
+            lv_note!(s.scratch, i, vmax, bk, h)
             nvb || ((tcf, mcf) = cr_cftopk(tcf, mcf, d, h, vmax, bk, Int(t.trunc[i]), stump, topd))
             bfok && (bf = cr_bftopk(bf, d, h, vmax, bk, Int(t.trunc[i]), bfstmp, bftopd))
         end
@@ -383,4 +384,8 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
 end
 
 "CR total cubic on (d, h) with no top-kill (the FMCFMD oak-brush live bole basis)."
-cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 = cr_nocut_cuft(s, sp, d, h)[1]
+function cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
+    lg = h > 0f0 ? fmsvol_legacy(s, sp, d, h) : nothing    # METHC off NVEL: FMSVOL's CFVOL (legacy_vol.jl)
+    lg === nothing || return lg[1]
+    return cr_nocut_cuft(s, sp, d, h)[1]
+end

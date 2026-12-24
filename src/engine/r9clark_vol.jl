@@ -770,6 +770,7 @@ function compute_volumes_ne!(s::StandState)
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     hts = zeros(Float32, 3)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
+    lv = lv_any(s)                                   # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE) also volumes the cycle-0 input dead records (FVS_TreeList rows only).
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
@@ -800,9 +801,13 @@ function compute_volumes_ne!(s::StandState)
         # Equations (cs/ls/ne sitset.f): VEQNNC = '900DVEE' for METHC 5 else '900CLKE'; VEQNNB = '90tDVEE' for METHB 5
         # (t = r9_dvee_bf_eqtab; NE forests without a DVEE board table fall back to '900CLKE') else '900CLKE'.
         methb = md.sp_methb[sp]
-        cf_dvee = md.sp_methc[sp] == 5
-        bf_tab = methb == 5 ? r9_dvee_bf_eqtab(s, sp) : 0
-        veq_eq = cf_dvee ? bf_tab == 900 : bf_tab == 0                 # VEQNNB .EQ. VEQNNC
+        # legacy methods (legacy_vol.jl): METHC/METHB off NVEL ⇒ CFVOL/BFVOL in VOLS and a blank VEQNNC/VEQNNB, so the
+        # NATCRS that does run has BFPFLG 0 (VEQNNB ≠ VEQNNC). SN on a region-9 forest is not in VOLS's CS/LS/NE test, so its
+        # METHC/METHB 5 is legacy there.
+        lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
+        cf_dvee = !lvc && md.sp_methc[sp] == 5
+        bf_tab = (methb == 5 && !lvb) ? r9_dvee_bf_eqtab(s, sp) : 0
+        veq_eq = !lvb && !(lvc && lv_veqnnc_blank(s, sp)) && (cf_dvee ? bf_tab == 900 : bf_tab == 0)   # VEQNNB .EQ. VEQNNC
         # fvsvol.f:245-251 BFPFLG=1 (R9, D≥BFMIND, VEQNNB=VEQNNC, board MIND/STMP/TOPD = the sawtimber ones): board feet
         # from the cubic call; otherwise the separate board call (fvsvol.f:356, D≥BFMIND). Under FIAVBC VEQNNC is the NVB
         # equation ≠ VEQNNB ⇒ BFPFLG=0 always (fiavbc_volumes! runs this kernel for the board call only).
@@ -878,6 +883,29 @@ function compute_volumes_ne!(s::StandState)
         scf = d >= scfmind ? v[4] : 0f0
         bf  = (d >= bfmind && d > bftopd) ? bf2 : 0f0                     # board feet: FVS vols.f:354 D≥BFMIND & D>BFTOPD
         end
+        if lvc || lvb
+            gate = d >= bfmind && d > bftopd                              # ie/vols.f:361-365
+            if lvb
+                # NATCRS's board call on the blank VEQNNB: HT2TD(IT,1) 0, BFMAX 0 ⇒ VMAX (fvsvol.f:474-504); then BFVOL.
+                t.merch_top_bf[i] = 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bfmax = 0f0
+            else
+                # cubic legacy, board NVEL: the board-section NATCRS (gate only) — its separate board call is the kernel's
+                # BFPFLG=0 board above; BFMAX = that call's TVOL(1) (the Clark total for a Clark board).
+                gate || (t.merch_top_bf[i] = 0f0)
+                bf_tab > 0 || (bfmax = vmax)
+            end
+            if lvc
+                (!lvb && gate && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
+                if tkill && bf > 0f0 && bfmax > 0f0
+                    bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
+                    mkb = (bftopd = (md.sp_bf_topd[sp],), bfstmp = (md.sp_bf_stump[sp],))
+                    bf = bftopk(mkb, 1, d, h, bf, bfmax, bark, Int(t.trunc[i]))
+                end
+                tcf = 0f0; mcf = 0f0; scf = 0f0; lft = nothing
+            end
+        end
         if tkill && tcf > 0f0
             # vols.f:157 BARK=BRATIO(ISPC,D,H) on the START-of-cycle DBH (before :158 D=D+DG/BARK) — the DG-time stash, as the
             # SN R8 path does. Inert for NE/CS/LS (constant BKRAT); SN on a region-9 forest (D-dependent BARKC) needs it
@@ -926,6 +954,8 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     md = s.control
     m = md.sp_methc[sp]
     (m == Int32(5) || m == Int32(8)) && return ocfvol_r9(s, sp, d, h)
+    lg = fmsvol_legacy(s, sp, d, h)                       # any other non-NVEL METHC: ls/cfvol.f ⇒ 0 (legacy_vol.jl)
+    lg === nothing || return lg[1], lg[2]
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     prod = d >= scfmind ? "01" : "02"

@@ -56,7 +56,7 @@ function compute_volumes_ut!(s::StandState)
             tcf, mcf = r4vol_volumes(eq, d, hv, c.sp_top_diam[sp], 0f0; logs = lft)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bf = (d >= bfmind && bfok) ? r4vol_board(eq, d, hv, c.sp_bf_topd[sp], 0f0; logs = lbf) : 0f0
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, max(tcf, 0f0), mcf, bf, utmerch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, max(tcf, 0f0), mcf, bf, utmerch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         elseif mdl == "FW2"
@@ -67,7 +67,7 @@ function compute_volumes_ut!(s::StandState)
             tcf = max(tcf, 0f0)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bf  = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, utmerch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, utmerch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
         else                                                 # DVE woodland — dvest.f geocode dispatch
@@ -78,7 +78,7 @@ function compute_volumes_ut!(s::StandState)
             # 1.781 live, jl 1.538 at HT untrimmed; UJ D8.6 HT 10 NORMHT 10.05 ITRUNC 9 1.2416 live, jl 1.2440).
             vol1 = se[1] == '3' ? r3d2hv_vol1(eq, d, hv) : r4d2h_vol1(eq, d, hv)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0
-            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, 0f0, utmerch)
+            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, 0f0, utmerch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0

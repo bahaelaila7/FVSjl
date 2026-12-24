@@ -310,6 +310,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             d >= bfmind && (t.merch_top_bf[i] = htbf)          # fvsvol.f:484-487 (BF call)
             if broken && tcf > 0f0 && hbase >= 4.5f0           # ie/cftopk.f:72-73 STMP/TOPD, bftopk.f:46-55 BFSTMP/BFTOPD
                 vmax = tcf
+                lv_note!(s.scratch, i, vmax, bark, hbase)
                 tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
                 bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
             end
@@ -352,6 +353,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             bf  = d >= bfmind ? bfv : 0f0
             if broken && tcf > 0f0 && hbase >= 4.5f0
                 vmax = tcf
+                lv_note!(s.scratch, i, vmax, bark, hbase)
                 tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
                 bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)   # bftopk.f BFSTMP/BFTOPD
             end
@@ -369,6 +371,7 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # reduced to the standing broken stem via the Behre taper (ie/cftopk.f STMP/TOPD, bftopk.f BFSTMP/BFTOPD).
             if broken && tcf > 0f0 && hbase >= 4.5f0
                 vmax = tcf
+                lv_note!(s.scratch, i, vmax, bark, hbase)
                 tcf, mcf = cr_cftopk(tcf, mcf, d, hbase, vmax, bark, Int(t.trunc[i]), stump, topd)
                 bf = cr_bftopk(bf, d, hbase, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
             end

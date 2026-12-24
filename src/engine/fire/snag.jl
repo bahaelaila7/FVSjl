@@ -401,7 +401,7 @@ end
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    (s.variant isa SoutheastAlaska && !s.control.fia_nvb) ? ak_tree_vol(s, sp, d, h)[1] :
+    (s.variant isa SoutheastAlaska && !s.control.fia_nvb && !_ak_fmsvol_legacy(s, sp, d, h)) ? ak_tree_vol(s, sp, d, h)[1] :
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
 # fmcwd.f ENTRY CWD3 (the downed yarding loss of a cut tree): HIHT(2)=HTH, LOHT(2)=.1, hard only. akffe 1993
@@ -1001,6 +1001,8 @@ function ffe_add_snaginit!(s::StandState)
         if s.control.fia_nvb && !_ffe_west_vol(s.variant)
             # FIAVBC (METHC 10): FMSVOL = NATCRS's NSVB volumes — bole = MCF (eastern VOL2HT basis), fall = TCF
             tcuft, mcuft, _ = fiavbc_fmsvol(s, sp, d, h)
+        elseif !_ffe_west_vol(s.variant) && h > 0f0 && (lgv = fmsvol_legacy(s, sp, d, h)) !== nothing
+            tcuft, mcuft, _ = lgv                                # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl)
         elseif s.variant isa Northeast || s.variant isa LakeStates
             # LS + NE use the R9 Clark merch (v4+v7) — the same basis as their live-tree merch_cuft_vol; LS
             # vol_eq is EMPTY (R9, not an R8 Clark string), so the R8 path below returns 0 ⇒ snag_bole_carbon

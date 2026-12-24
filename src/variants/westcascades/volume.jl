@@ -498,6 +498,7 @@ function compute_volumes_wc!(s::StandState)
         # CTKFLG=BTKFLG=.TRUE., VMAX=TCF, BFMAX=VMAX). jl volumed the full NORMHT stem and never truncated.
         if tkill && tcf > 0f0
             vmax = tcf
+            lv_note!(s.scratch, i, vmax, bark, hv)
             tcf, mcf = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), stmp, topd)
             bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd))
         end

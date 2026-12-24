@@ -54,7 +54,7 @@ function compute_volumes_bm!(s::StandState)
             tcf = max(tcf, 0f0)
             mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
             bf  = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch; sc = s.scratch)
             econ_log_store!(ecl, i, bf, mcf, lbf, lft)                # vols.f:341/426 ECVOL (BFV>0 / MCFV>0)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
@@ -74,7 +74,7 @@ function compute_volumes_bm!(s::StandState)
             tcf = max(v1, 0f0)
             mcf = d >= dbhmin ? max(vol4, 0f0) : 0f0         # MCF=VOL(4), D≥DBHMIN
             bf  = (d >= bfmind && bfok) ? max(vol2, 0f0) : 0f0   # BdFt=VOL(2) Scribner, D≥BFMIND
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, bmmerch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0
             t.bdft_vol[i] = max(bf, 0f0)

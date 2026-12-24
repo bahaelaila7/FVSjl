@@ -125,6 +125,11 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         tcf, mcf, _ = fiavbc_fmsvol(s, sp, d, h)
         return (tcf, mcf, variant_bratio(s, sp, d, h), true)
     end
+    # VOLUME field 7 off NVEL: FMSVOL's own CFVOL/OCFVOL (fmsvol.f:132-141, legacy_vol.jl), CTKFLG ⇒ the CFTOPK trim.
+    if h > 0f0
+        lg = fmsvol_legacy(s, sp, d, h)
+        lg === nothing || return (lg[1], lg[2], variant_bratio(s, sp, d, h), lg[3])
+    end
     # canada/fire/bc/fmsvol.f FMSVL2 → CFVOL has no D<1 gate (Kozak taper at any D>0). MEASURED FVSbc_instr Fir.20
     # simfire 2020 FMDOUT: a D=0.933in H=16.1ft PL VT 0.03817 live / 0 jl ⇒ Aboveground_Total_Live 17.2257 / 17.2252.
     if v isa BritishColumbia && d > 0f0 && h > 0f0 && 1 <= sp <= length(s.species.vol_eq)

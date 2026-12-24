@@ -1904,10 +1904,11 @@ function invref_rows(s::StandState)
             String(_fiajsp3(co.code_fia[sp])), sditype,
             trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, p.sp_site_index[sp] + 0.5f0),  # FVS NINT (round half up)
             c.cf_cruise_type == "I" ? "FIA" : "FVS",          # dbsreference.f:83-87 CFCTYPE 'I' ⇒ 'FIA'
-            c.fia_nvb ? c.fvb.nvbeq[sp] : invref_voleq(s, sp),
+            # sitset.f fills VEQNNC/VEQNNB only for the NVEL methods (legacy_vol.jl) — a legacy method prints blank.
+            c.fia_nvb ? c.fvb.nvbeq[sp] : _lv_applies(s) && lv_veqnnc_blank(s, sp) ? "" : invref_voleq(s, sp),
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]),
             Float64(c.sp_scf_dbhmin[sp]), Float64(c.sp_scf_topd[sp]), Float64(c.sp_scf_stump[sp]),
-            _invref_bf_voleq(s, sp),
+            _lv_applies(s) && lv_board_legacy(s, sp) ? "" : _invref_bf_voleq(s, sp),
             Float64(c.sp_bf_dbhmin[sp]), Float64(c.sp_bf_topd[sp]), Float64(c.sp_bf_stump[sp])))
     end
     return rows

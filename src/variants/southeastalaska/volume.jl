@@ -738,6 +738,7 @@ function compute_volumes_ak!(s::StandState)
         if tkill && tcf > 0f0 && 1 <= sp <= 23
             bark = bk > 0f0 ? bk : ak_bratio(sp, d)          # vols.f:150 BARK=BRATIO(ISPC,D,H)
             vmax = tcf
+            lv_note!(s.scratch, i, vmax, bark, hv)
             m = ak_merch(s, sp)                              # CFTOPK: STMP/TOPD; BFTOPK: BFSTMP/BFTOPD (per forest)
             tcf, mcf = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), m.stump, m.topd)
             bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), m.bfstump, m.bftopd))

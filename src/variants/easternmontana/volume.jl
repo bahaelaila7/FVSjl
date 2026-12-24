@@ -161,6 +161,7 @@ function compute_volumes_em!(s::StandState)
         bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             vmax = tcf
+            lv_note!(s.scratch, i, vmax, bark, h)
             tcf, mcf = cr_cftopk(tcf, mcf, d, h, vmax, bark, Int(t.trunc[i]), merch.stmp[sp], merch.topd[sp])
             bfok && (bf = cr_bftopk(bf, d, h, vmax, bark, Int(t.trunc[i]), merch.bfstmp[sp], merch.bftopd[sp]))
         end

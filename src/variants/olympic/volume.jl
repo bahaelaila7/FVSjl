@@ -138,6 +138,7 @@ function compute_volumes_op!(s::StandState)
             if tkill && tcf > 0f0
                 bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : op_bratio(sp, d)
                 vmax = tcf
+                lv_note!(s.scratch, i, vmax, bark, htap)
                 tcf, mcf, _ = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i]))
                 bfok && (bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i])))
             end

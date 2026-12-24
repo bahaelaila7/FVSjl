@@ -68,6 +68,7 @@ function compute_volumes_kt!(s::StandState)
         bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0     # broken-top reduction (Behre taper)
             vmax = tcf
+            lv_note!(s.scratch, i, vmax, bark, h)
             mcf0 = mcf
             # kt/cftopk.f:52-58 — KT's own merch ratio for a top-killed tree: KTFCTR(ISPC,TOPD(ISPC),D)'s RCF (LP/WL/DF/
             # GF/WH/… sp 1-4,7,10) replaces the Behre merch trim, MCF=RCF·TCF(trimmed). ktt01 WL/DF broken tops: MCF
