@@ -79,6 +79,12 @@ mutable struct WwpbPpeCtx
     # BMSETP: PPE stand ids (STDIDS, 26-char) and the AREALOCS ids (SPLAEX), BMSDIX
     stdids::Vector{String}; locids::Vector{String}; bmsdix::Vector{Int}
     se_prms::Vector{Float32}
+    # sanitation/salvage/slash (BMCOM MINSCS/MAXSCS/LOKS/LOKS1 + the routines' SAVEd PRMS)
+    minscs::Int; maxscs::Int; loks::Bool; loks1::Bool
+    sa_prms::Vector{Float32}; sa_minsc::Int; sa_maxsc::Int; sa_rvmax::Float32; sa_thrvol::Float32
+    sa_effc::Float32; sa_tarvr::Float32
+    sv_prms::Vector{Float32}; sv_minsc::Int; sv_maxsc::Int; sv_maxage::Int; sv_thrvol::Float32; sv_effc::Float32
+    sm_prms::Vector{Float32}; sm_pslrem::Vector{Float32}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -101,7 +107,11 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                wwpb_defaults!(nothing), nothing, zeros(Float32, WWPB_NSCL),
                0, 0, 0, zeros(Float32, 7), 0f0, 0f0, false, zeros(Float32, 3),
                Float32.(xloc), Float32.(yloc), nothing, zeros(Float32, 7),
-               [rpad(x, 26) for x in stdids], [rpad(x, 26) for x in locids], Int[], zeros(Float32, 7))
+               [rpad(x, 26) for x in stdids], [rpad(x, 26) for x in locids], Int[], zeros(Float32, 7),
+               0, 0, false, false,
+               zeros(Float32, 7), 0, 0, 0f0, 0f0, 0f0, 0f0,
+               zeros(Float32, 7), 0, 0, 0, 0f0, 0f0,
+               zeros(Float32, 7), zeros(Float32, 2))
 end
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
@@ -899,6 +909,365 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         c.se_prms[1] = Float32(p.ibmyr2 - miyc + 1)
         gp_add!(p.gp, miyc, 301, c.se_prms[1:1], Int32.(c.bmsdix[1:bmstd0]))
         p.ibmyr2 = Int32(miyc - 1)
+    end
+    return stands
+end
+
+"""
+    bmips!(c, st, istd, iyr)
+
+wwpb/bmips.f — Ips (pine engraver) attack (bmdrv.f:170, when PBSPEC=3 or IPSON): the Ips BKP first
+colonizes host slash (PSLASH, up to PFSLSH per pool), then is spread over host classes IPSMIN:MAXISZ in
+proportion to TREE/GRF (whole-tree kills ≤ IPSMAX into ALLKLL, top-kills above into TOPKLL), the
+remainder tree by tree by BMRANN draws on the cumulative PSCALE; ALLKLL ends as stems killed and their
+volume enters SDWP. Faithful quirks: DO 425 zeroes PSCALE(IPSMIN) itself (class IPSMIN is never drawn
+when IPSMIN > 1); DO 625 accumulates TOTSCL per class (TEMP = TEMP + TOTSCL).
+"""
+function bmips!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    msba = p.msba; ipsmin = Int(p.ipsmin); ipsmax = Int(p.ipsmax)
+    check = 0
+    full = zeros(Int, WWPB_NSCL); pscale = zeros(Float32, WWPB_NSCL)
+    for isiz in 1:WWPB_NSCL
+        st.topkll[isiz] = 0f0
+    end
+    bkpip = st.bkpips
+    if bkpip > 1f-6
+        @goto body
+    end
+    @goto done
+    @label body
+    carea = c.sarea[istd]
+    for idsiz in 1:WWPB_MXDWSZ                                          # DO 100
+        for idtyp in 1:2
+            bkpip > 1f-6 || @goto done
+            temp = bkpip - (st.dwphos[idtyp, idsiz] * p.wpba[idsiz] * p.pfslsh)
+            if temp > 0f0
+                st.pslash[idtyp, idsiz] = p.pfslsh
+                st.dwphos[idtyp, idsiz] == 0f0 && (st.pslash[idtyp, idsiz] = 0f0)
+                bkpip = temp
+            else
+                st.pslash[idtyp, idsiz] = bkpip / (st.dwphos[idtyp, idsiz] * p.wpba[idsiz])
+                bkpip = 0f0
+            end
+        end
+        bkpip <= 1f-6 && @goto done
+    end
+    totscl = 0f0; avklba = 0f0; maxisz = 0
+    for isiz in ipsmin:WWPB_NSCL                                         # DO 300
+        if st.tree[isiz, 1] == 0f0
+            check += 1; continue
+        end
+        isiz > maxisz && (maxisz = isiz)
+        pscale[isiz] = st.tree[isiz, 1] / st.grf[isiz]
+        totscl += pscale[isiz]
+        avklba += pscale[isiz] * msba[ipsmin]
+    end
+    totscl < 1f-4 && @goto done
+    avklba = avklba / totscl
+    totkl = bkpip * carea / avklba
+    numsiz = WWPB_NSCL - check - (ipsmin - 1)
+    while true                                                           # 330
+        for isiz in ipsmin:maxisz
+            if pscale[isiz] > 1f-4
+                host = st.tree[isiz, 1] * (1 - st.allkll[isiz] - st.topkll[isiz])
+                sckl = trunc(Int32, totkl * pscale[isiz] / totscl)
+                if Float32(sckl) >= host * carea
+                    attprp = host / st.tree[isiz, 1]
+                    bkpuse = host * msba[ipsmin]
+                else
+                    attprp = Float32(sckl) / (st.tree[isiz, 1] * carea)
+                    bkpuse = (Float32(sckl) / carea) * msba[ipsmin]
+                end
+                bkpip = bkpip - bkpuse
+                if isiz > ipsmax
+                    st.topkll[isiz] += attprp; st.topkll[isiz] > 1f0 && (st.topkll[isiz] = 1f0)
+                else
+                    st.allkll[isiz] += attprp; st.allkll[isiz] > 1f0 && (st.allkll[isiz] = 1f0)
+                end
+            end
+        end
+        for isiz in ipsmin:maxisz                                        # DO 500
+            if st.topkll[isiz] + st.allkll[isiz] >= 1f0
+                pscale[isiz] = 0f0; full[isiz] = 1
+            end
+        end
+        totscl = 0f0; avklba = 0f0
+        for isiz in ipsmin:maxisz
+            totscl += pscale[isiz]
+            avklba += pscale[isiz] * msba[ipsmin]
+        end
+        if totscl > 1f-4
+            avklba = avklba / totscl
+            totkl = bkpip * carea / avklba
+        else
+            bkpip = 0f0; totkl = 0f0
+        end
+        totkl >= Float32(2 * numsiz) || break
+    end
+    attp = 1f0 / carea                                                   # 555
+    _bmips_cum! = function ()
+        if ipsmin == 1
+            pscale[1] = pscale[1] / totscl; imin = 2
+        else
+            imin = ipsmin
+        end
+        for isz in imin:WWPB_NSCL
+            pscale[isz] = pscale[isz-1] + pscale[isz] / totscl
+        end
+    end
+    if ipsmin == 1
+        pscale[1] = pscale[1] / totscl; imin = 2
+    else
+        for isiz in 1:ipsmin
+            pscale[isiz] = 0f0
+        end
+        imin = ipsmin
+    end
+    for isiz in imin:WWPB_NSCL
+        pscale[isiz] = pscale[isiz-1] + pscale[isiz] / totscl
+    end
+    while bkpip > 1f-6                                                   # 400
+        x = _wwpb_ppe_rand!(p)
+        isiz = maxisz + 1
+        for k in ipsmin:maxisz
+            if x < pscale[k]
+                isiz = k; break
+            end
+        end
+        isiz > maxisz && (isiz = maxisz)
+        if st.tree[isiz, 1] > 0f0
+            attprp = attp / st.tree[isiz, 1]
+            add = msba[ipsmin] * attp
+            need = add * st.grf[isiz]
+            if bkpip >= need
+                bkpip = bkpip - add
+                if isiz > ipsmax
+                    st.topkll[isiz] += attprp; st.topkll[isiz] > 1f0 && (st.topkll[isiz] = 1f0)
+                else
+                    st.allkll[isiz] += attprp; st.allkll[isiz] > 1f0 && (st.allkll[isiz] = 1f0)
+                end
+            else
+                bkpip = 0f0
+            end
+            if st.topkll[isiz] + st.allkll[isiz] >= 1f0 && full[isiz] == 0
+                full[isiz] = 1; check += 1; pscale[isiz] = 0f0
+                temp = 0f0
+                for isz in ipsmin:WWPB_NSCL                              # DO 625 (TEMP += TOTSCL)
+                    pscale[isz] = pscale[isz] * totscl
+                    temp = temp + totscl
+                end
+                totscl = temp
+                _bmips_cum!()
+            end
+            check == (WWPB_NSCL - ipsmin + 1) && (bkpip = 0f0)
+        end
+    end
+    for isiz in 1:WWPB_NSCL                                              # DO 600
+        st.topkll[isiz] > 1f0 && (st.topkll[isiz] = 1f0)
+        st.allkll[isiz] > 1f0 && (st.allkll[isiz] = 1f0)
+        st.allkll[isiz] = st.allkll[isiz] * st.tree[isiz, 1]
+        j = Int(p.l2d[isiz]) + 1
+        k = Int(st.iqptyp[1])
+        st.sdwp[k, j, 1] = st.sdwp[k, j, 1] + st.allkll[isiz] * st.tvol[isiz, 1]
+    end
+    @label done
+    st.bkpips = 0f0
+    return st
+end
+
+const _WWPB_T2STEM = (12f0, 1.4f0, 0.33f0)                       # bmslsh.f DATA T2STEM
+const _WWPB_PSLSH = Float32[0.1 0.3 0.6 0.0; 0.7 0.2 0.2 0.0]     # DATA ((PSLSH(I,J),J=1,4),I=1,2)
+
+"""
+    bmslsh!(c, st, ispc, ttree, tvl; istd_given = true, lx_host = false)
+
+wwpb/bmslsh.f — slash from a removal: NEWSL = 0.005·TTREE·TVL tons; host slash (DWPHOS, stems per
+T2STEM) when the pool type is the stand's host type, downed DDWP and standing SDWP pools by PSLSH.
+`istd_given` = the WWPB management call (ISPC is the dead-wood pool type IPC); otherwise the FVS cuts.f
+entry (ISTD=0): ISPC is the FVS species, IPC = ISPFLL(ISPC), host-ness from HSPEC (`lx_host`).
+"""
+function bmslsh!(c::WwpbPpeCtx, st::WwpbStand, ispc::Integer, ttree::Float32, tvl::Float32;
+                 istd_given::Bool = true, lx_host::Bool = false)
+    p = c.p
+    pdown = 0.95f0
+    volcut = ttree * tvl
+    if istd_given
+        ipc = Int(ispc); lx = ipc == st.iqptyp[1]
+    else
+        ipc = Int(p.ispfll[ispc]); lx = lx_host
+    end
+    newsl = 0.005f0 * volcut
+    z = 1.0f0 - pdown
+    if lx
+        for i in 1:WWPB_MXDWHZ
+            j = i + 1
+            st.dwphos[2, i] = st.dwphos[2, i] + newsl * _WWPB_PSLSH[2, j] * pdown * _WWPB_T2STEM[i]
+            st.dwphos[1, i] = st.dwphos[1, i] + newsl * _WWPB_PSLSH[1, j] * z * _WWPB_T2STEM[i]
+        end
+    end
+    for i in 1:(WWPB_MXDWHZ + 1)
+        jsc = min(WWPB_MXDWSZ, i)
+        st.ddwp[jsc, 1] = st.ddwp[jsc, 1] + newsl * _WWPB_PSLSH[2, i] * pdown
+        st.sdwp[ipc, i, 1] = st.sdwp[ipc, i, 1] + newsl * _WWPB_PSLSH[1, i] * z / WWPB_V2T
+    end
+    return st
+end
+
+"""
+    bmsani!(c, stands, iyr)
+
+wwpb/bmsani.f — sanitation cut (SANITIZE, GP 308) of the listed stands whose salvageable volume reaches
+THRVOL: 90% of the beetle-attacked stems (PBKILL/ALLKLL) and EFFC of the low-RV (GRF ≤ RVMAX) host are
+removed in MINSC:MAXSC; the standing dead pools lose the attacked volume, the removal becomes slash
+(bmslsh!), GRFSTD is recomputed. The TARVR block (bmsani.f:180-244) is unreachable (GO TO 35) — not
+ported. LOKS/LOKS1/MYLSTS/MINSCS/MAXSCS are the bookkeeping BMKILL/BMOUT read.
+"""
+function bmsani!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for st in stands                                                 # DO 11 (all MXSTND)
+        st.volrem[1] = 0f0; fill!(st.aarems, 0f0)
+    end
+    r = gp_get2!(p.gp, 308, iyr)
+    lok = r !== nothing
+    c.loks = lok; lok && (c.loks1 = true); c.loks1 && (c.loks = true)
+    mylst = Int[]
+    if lok
+        n = min(length(r.prms), 7); c.sa_prms[1:n] .= r.prms[1:n]; mylst = Int.(r.stands)
+        c.sa_minsc = trunc(Int, c.sa_prms[1]); c.sa_maxsc = trunc(Int, c.sa_prms[2])
+        c.sa_rvmax = c.sa_prms[3]; c.sa_thrvol = c.sa_prms[4]; c.sa_effc = c.sa_prms[5]; c.sa_tarvr = c.sa_prms[6]
+        c.minscs = c.sa_minsc; c.maxscs = c.sa_maxsc
+        ij0 = 1                                                      # DO 19: fill the empty MYLSTS slots
+        for st in stands
+            st.mylsts != 0 && continue
+            st.mylsts = ij0 <= length(mylst) ? Int32(mylst[ij0]) : Int32(0)
+            ij0 += 1
+        end
+    else
+        c.sa_effc = 0f0
+    end
+    c.sa_effc <= 0f0 && return stands
+    minsc = c.sa_minsc; maxsc = c.sa_maxsc; rvmax = c.sa_rvmax; effc = c.sa_effc
+    for istd in mylst
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        st = stands[istd]
+        ipc = Int(st.iqptyp[1])
+        vremov = 0f0; sm = 0f0
+        for isiz in minsc:maxsc                                      # DO 20
+            sm = sm + (st.pbkill[isiz] + st.allkll[isiz]) * st.tvol[isiz, 1] * 0.90f0
+            st.grf[isiz] <= rvmax && (sm = sm + st.tree[isiz, 1] * st.tvol[isiz, 1] * effc)
+        end
+        sm < c.sa_thrvol && continue
+        for isiz in minsc:maxsc                                      # DO 40
+            rempb = st.pbkill[isiz] * 0.90f0
+            st.pbkill[isiz] = st.pbkill[isiz] - rempb
+            remips = st.allkll[isiz] * 0.90f0
+            st.allkll[isiz] = st.allkll[isiz] - remips
+            # bmsani.f:421 REMBKP(ISTD) += REMPB·MSBA: REMBKP is declared in BMPCOM.F77 but absent from its
+            # COMMON statement, so it is a routine-local array — the sum is never seen (bmout prints its own 0).
+            if st.grf[isiz] <= rvmax
+                remlrv = st.tree[isiz, 1] * effc
+                st.arems[isiz] = st.arems[isiz] + remlrv
+                st.aarems[isiz] = remlrv
+                st.bah[isiz] = st.bah[isiz] * (1 - effc)
+                st.tree[isiz, 1] = st.tree[isiz, 1] - remlrv
+            else
+                remlrv = 0f0
+            end
+            remove = remlrv + rempb + remips
+            vremov = vremov + remove * st.tvol[isiz, 1]
+            jsc = Int(p.l2d[isiz]) + 1
+            jj = min(jsc, WWPB_MXDWSZ)
+            st.sdwp[ipc, jsc, 2] = st.sdwp[ipc, jsc, 2] - (remove - remlrv) * st.tvol[isiz, 1] * p.sdecrt[jj]
+            st.sremov = st.sremov + remove
+        end
+        st.volrem[1] = st.volrem[1] + vremov                         # 50
+        st.cvolrem[1] = st.cvolrem[1] + vremov
+        bmslsh!(c, st, ipc, 1.0f0, vremov)
+        total = 0f0; st.grfstd = 0f0
+        for icls in 1:WWPB_NSCL
+            x = st.bah[icls]
+            total = total + x
+            st.grfstd = st.grfstd + st.grf[icls] * x
+        end
+        st.grfstd = total > 1.0f-9 ? st.grfstd / total : 1.0f0
+    end
+    return stands
+end
+
+"""
+    bmsalv!(c, stands, iyr)
+
+wwpb/bmsalv.f — salvage (SALVAGE, GP 318): EFFC of the standing dead pools of dead-wood size classes
+MINSC:MAXSC and ages 1:MAXAGE is removed (as slash) where the salvageable volume reaches THRVOL, and the
+beetle-killed stems of the matching live classes (L2D) are cut by EFFC.
+"""
+function bmsalv!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    maxliv = -1; minliv = -1
+    r = gp_get2!(p.gp, 318, iyr)
+    r === nothing && return stands
+    n = min(length(r.prms), 7); c.sv_prms[1:n] .= r.prms[1:n]
+    c.sv_minsc = trunc(Int, c.sv_prms[1]); c.sv_maxsc = trunc(Int, c.sv_prms[2])
+    c.sv_maxage = trunc(Int, c.sv_prms[3]); c.sv_thrvol = c.sv_prms[4]; c.sv_effc = c.sv_prms[5]
+    c.sv_effc > 1f0 && (c.sv_effc = 1f0); c.sv_effc < 0f0 && (c.sv_effc = 0f0)
+    c.sv_effc == 0f0 && return stands
+    effc = c.sv_effc
+    for isiz in 1:WWPB_NSCL                                          # DO 22
+        (p.l2d[isiz] == c.sv_minsc && minliv == -1) && (minliv = isiz)
+        (p.l2d[isiz] == c.sv_maxsc && maxliv == -1) && (maxliv = isiz)
+    end
+    for istd in Int.(r.stands)
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        st = stands[istd]
+        sm = 0f0
+        for ipc in 1:3, isc in c.sv_minsc:c.sv_maxsc, iag in 1:c.sv_maxage
+            sm = sm + st.sdwp[ipc, isc, iag]
+        end
+        sm = sm * effc
+        sm < c.sv_thrvol && continue
+        for ipc in 1:3                                               # DO 50
+            vremov = 0f0
+            for isc in c.sv_minsc:c.sv_maxsc, iag in 1:c.sv_maxage
+                remove = st.sdwp[ipc, isc, iag] * effc
+                vremov = vremov + remove
+                st.sdwp[ipc, isc, iag] = st.sdwp[ipc, isc, iag] - remove
+            end
+            bmslsh!(c, st, ipc, 1.0f0, vremov)
+            st.volrem[2] = st.volrem[2] + vremov
+        end
+        if minliv <= maxliv && minliv < 1
+            error("WWPB SALVAGE: no live size class maps to dead-wood class $(c.sv_minsc) — bmsalv.f:117 " *
+                  "would write PBKILL(ISTD,$minliv) out of bounds")
+        end
+        for isiz in minliv:maxliv                                    # DO 52
+            st.pbkill[isiz] = st.pbkill[isiz] * (1 - effc)
+            st.allkll[isiz] = st.allkll[isiz] * (1 - effc)
+        end
+    end
+    return stands
+end
+
+"""
+    bmsmgt!(c, stands, iyr)
+
+wwpb/bmsmgt.f — slash management (SLASHMGT, GP 315): the listed stands lose PSLREM(2) of their host
+downed slash (DWPHOS(2,·)) and PSLREM(size) of the fresh downed pools DDWP(·,1).
+"""
+function bmsmgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    r = gp_get2!(p.gp, 315, iyr)
+    r === nothing && return stands
+    n = min(length(r.prms), 7, 2); c.sm_prms[1:n] .= r.prms[1:n]
+    c.sm_pslrem[1] = c.sm_prms[1]; c.sm_pslrem[2] = c.sm_prms[2]
+    for istd in Int.(r.stands)
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        st = stands[istd]
+        for isc in 1:WWPB_MXDWHZ
+            jsc = min(isc, WWPB_MXDWSZ)
+            st.dwphos[2, isc] = st.dwphos[2, isc] * (1 - c.sm_pslrem[2])
+            isc <= WWPB_MXDWSZ && (st.ddwp[isc, 1] = st.ddwp[isc, 1] * (1 - c.sm_pslrem[jsc]))
+        end
     end
     return stands
 end

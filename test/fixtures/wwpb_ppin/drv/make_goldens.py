@@ -16,6 +16,9 @@ ROUTINES = {
     'd_land2':   (2001, ['BMDRGT']),
     'd_land3':   (1995, ['BMPHER']),
     'd_nstk':    (2010, ['BMSETP']),
+    'd_mgmt':    (1995, ['BMSANI', 'BMSALV', 'BMSMGT']),
+    'd_ips':     (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
+    'd_ips3':    (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_core':    (1994, ['BMSETP', 'BMMORTF', 'BMCGRF', 'BMCBKP', 'BMCNUM', 'BMATCT', 'BMISTD', 'BMOUT', 'BMMORTS']),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:

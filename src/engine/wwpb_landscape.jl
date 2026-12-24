@@ -125,6 +125,14 @@ mutable struct WwpbStand
     scdbh ::Vector{Float32}     # SCDBH(NSCL) — mean DBH per size class
     dnstd ::Vector{Float32}     # DNSTD(NSCL+1)
     ddwp  ::Matrix{Float32}     # DDWP(MXDWSZ=2, MXDWAG=5) — downed dead-wood pool
+    # --- management accounting (bmsani/bmsalv/bmdrv; read by bmout) ---
+    volrem ::Vector{Float32}    # VOLREM(2) — this year's volume removed (1 sanitation, 2 salvage)
+    cvolrem::Vector{Float32}    # CVOLREM(2) — master-cycle volume removed
+    rembkp ::Float32            # REMBKP — not in COMMON /BMPCOM/ (routine-local in FVS) ⇒ always 0 here
+    arems  ::Vector{Float32}    # AREMS(NSCL+1) — trees removed this master cycle
+    aarems ::Vector{Float32}    # AAREMS(NSCL) — trees removed this year
+    atreei ::Vector{Float32}    # ATREEI(NSCL+1) — host TPA at the start of the master cycle
+    mylsts ::Int32              # MYLSTS — sanitation stand list slot
 end
 
 function WwpbStand()
@@ -149,6 +157,8 @@ function WwpbStand()
         0.0f0, zeros(Float32, WWPB_NSCL), zeros(Float32, 2), zeros(Float32, 2),   # spray2, trurvd, attc, attbyk
         0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0,          # wet, high, bmsdi, avdbh, sddbh, sremov
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), zeros(Float32, 2, 5),  # scdbh, dnstd, ddwp
+        zeros(Float32, 2), zeros(Float32, 2), 0.0f0,      # volrem, cvolrem, rembkp
+        zeros(Float32, WWPB_NSCL + 1), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), Int32(0),
     )
 end
 

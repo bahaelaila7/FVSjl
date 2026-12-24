@@ -23,6 +23,8 @@ function _drv_records(path)
             push!(recs, cur)
         elseif t[1] == "L"
             cur["L"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", parse(Int, t[5]), _h32(t[6]), _h32(t[7]))
+        elseif t[1] == "Q"
+            cur["Q"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", t[5] == "T", parse(Int, t[6]))
         elseif t[1] == "B"
             cur["B"] = (parse(Int, t[2]), parse(Int, t[3]), parse(Int, t[4]), parse(Int, t[5]), t[6] == "T", parse(Int, t[7]))
         elseif t[1] == "G"
@@ -61,6 +63,12 @@ function _drv_load(r)
     a = r["ATT"]
     st.numer .= a[1:2]; st.tfood .= a[3:4]; st.attc .= a[5:6]; st.attbyk .= a[7:8]; st.atrphe = a[9]; st.repphe = a[10]
     st.iqptyp .= Int32.(r["IQPTYP"][1:2])
+    if haskey(r, "R")
+        v = r["R"]
+        st.volrem .= v[1:2]; st.cvolrem .= v[3:4]; st.rembkp = v[5]
+        st.arems .= v[6:16]; st.aarems .= v[17:26]; st.atreei .= v[27:37]
+    end
+    haskey(r, "Q") && (st.mylsts = Int32(r["Q"][5]))
     return st
 end
 
@@ -74,6 +82,11 @@ function _drv_diff(st, r)
     reinterpret(UInt32, Float32[getfield(st, s) for s in _DRV_MISC]) == reinterpret(UInt32, r["MISC"]) || push!(bad, "MISC")
     att = Float32[st.numer; st.tfood; st.attc; st.attbyk; st.atrphe; st.repphe]
     reinterpret(UInt32, att) == reinterpret(UInt32, r["ATT"]) || push!(bad, "ATT")
+    if haskey(r, "R")
+        rv = Float32[st.volrem; st.cvolrem; st.rembkp; st.arems; st.aarems; st.atreei]
+        reinterpret(UInt32, rv) == reinterpret(UInt32, r["R"]) || push!(bad, "R")
+    end
+    haskey(r, "Q") && (st.mylsts == r["Q"][5] || push!(bad, "MYLSTS"))
     return bad
 end
 
@@ -83,10 +96,11 @@ const _DRV_FN = Dict("BMCWIN" => FVSjl.bmcwin!, "BMLITE" => FVSjl.bmlite!, "BMOB
                      "BMDRGT" => FVSjl.bmdrgt!, "BMAGDW" => FVSjl.bmagdw!,
                      "BMMORTF" => FVSjl.bmmortf_ppe!, "BMMORTS" => FVSjl.bmmorts_ppe!, "BMCGRF" => FVSjl.bmcgrf_ppe!,
                      "BMCBKP" => FVSjl.bmcbkp_ppe!, "BMCNUM" => FVSjl.bmcnum_ppe!, "BMISTD" => FVSjl.bmistd_ppe!,
-                     "BMATCT" => FVSjl.bmatct_ppe!, "BMSETP" => FVSjl.bmsetp!)
-const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMATCT", "BMSETP")   # called once per year with all stands
+                     "BMATCT" => FVSjl.bmatct_ppe!, "BMSETP" => FVSjl.bmsetp!, "BMIPS" => FVSjl.bmips!,
+                     "BMSANI" => FVSjl.bmsani!, "BMSALV" => FVSjl.bmsalv!, "BMSMGT" => FVSjl.bmsmgt!)
+const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMATCT", "BMSETP", "BMSANI", "BMSALV", "BMSMGT")   # called once per year with all stands
 const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307,
-                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0, "BMSETP" => 301)
+                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0, "BMSETP" => 301, "BMSANI" => 308, "BMSALV" => 318, "BMSMGT" => 315)
 
 _g(c, p) = (c.dryon, p.wasdry, p.rvod, c.avhigh, c.sdhigh, c.avsdi, c.sdsdi, c.avwet, c.sdwet, c.sdd)
 function _g!(c, p, g)
@@ -133,6 +147,7 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
         p.rng_s0 = pre1["bms0"]                              # the BMRANN stream at entry (other routines draw too)
         p.dens = pre1["L"][5]                                # DENS (BMCOM; only BMLITE writes it)
         haskey(pre1, "G") && _g!(c, p, pre1["G"])
+        haskey(pre1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) = pre1["Q"][1:4])
         if haskey(pre1, "B") && routine != "BMSETP"            # BMSETP outputs; injected for the others
             p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt = pre1["B"]
         end
@@ -147,6 +162,7 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
         reinterpret(UInt32, p.dens) == reinterpret(UInt32, pst1["L"][5]) || push!(d, "DENS")
         p.rng_s0 == pst1["bms0"] || push!(d, "BMS0")
         haskey(pst1, "G") && (_gbits(_g(c, p)) == _gbits(pst1["G"]) || push!(d, "G"))
+        haskey(pst1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) == pst1["Q"][1:4] || push!(d, "Q"))
         haskey(pst1, "B") && ((p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt) == pst1["B"] || push!(d, "B"))
         for r in psts
             c.stock[r["istd"]] == r["L"][3] || push!(d, "STOCK")
@@ -160,16 +176,18 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
 end
 
 # replayed calls per dump: years in the dump window × (1 landscape call | 2 stand calls)
-_drv_years(case) = case == "d_land3" ? 6 : case == "d_core" ? 5 : 12
+_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt") ? 6 : case == "d_core" ? 5 : 12
 const _DRV_NCALL = Dict((c, l) => _drv_years(c) * (l ? 1 : 2) for c in ("d_stress", "d_stress2", "d_stress3",
-                        "d_land", "d_land2", "d_land3", "d_core") for l in (false, true))
+                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt") for l in (false, true))
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
                    [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMAGDW")] ∪ [("d_land2", "BMDRGT")] ∪
                    [("d_land3", "BMPHER")] ∪
                    [("d_core", r) for r in ("BMSETP", "BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS")] ∪
-                   [("d_nstk", "BMSETP")]
+                   [("d_nstk", "BMSETP")] ∪
+                   [(c, r) for c in ("d_ips", "d_ips3") for r in ("BMSETP", "BMCBKP", "BMIPS")] ∪
+                   [("d_mgmt", r) for r in ("BMSANI", "BMSALV", "BMSMGT")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
@@ -177,7 +195,7 @@ const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDF
         isempty(bad) || @info "$case $routine mismatches" bad[1:min(end, 5)]
         @test n == (routine == "BMSETP" ? (case == "d_nstk" ? 3 : 1) : _DRV_NCALL[(case, routine in _DRV_LANDSCAPE)])
         @test isempty(bad)
-        if routine in ("BMAGDW", "BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS")
+        if routine in ("BMAGDW", "BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS", "BMIPS")
             @test moved > 0                                   # runs every year, no keyword (no control)
         elseif case == "d_land3"
             # RPHERO screens (bmpher.f:94-96): STAND1 > 10% infested, STAND2 only 2 acres => REPPHE stays 1

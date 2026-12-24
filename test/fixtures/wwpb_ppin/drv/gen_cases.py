@@ -72,5 +72,19 @@ C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\
 C["d_core"] = master(BASE, HIST)
 # BMSETP (alstd1.f, each master cycle): NONSTOCK of a projected stand + a supplemental (location-only) stand
 C["d_nstk"] = master(BASE, HIST + f("NONSTOCK") + "STAND2\nSTAND9\n-999\n", extra_locs=(("STAND9", 25.0),))
+# Ips: as a driving variable of MPB (IPSDV => IPSON) and as the main beetle (BMPARM PBSPEC 3). BMHIST
+# species 3 records only reach ALLKLL through bmsetp.f's stale IP (the previous record's stand).
+HIST3 = f("BMHIST", None, "3.") + "%-26s    %10d%10.1f\n" % ("STAND2", 4, 30.0) + "%-26s    %10d%10.1f\n" % ("STAND1", 3, 50.0) + "-999\n"
+C["d_ips"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + BASE, HIST + HIST3)
+C["d_ips3"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HIST3 + HIST)
+# management: sanitation, salvage, slash management on a heavy outbreak
+HISTH2 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 6, 40.0) + "-999\n"
+C["d_mgmt"] = master(BASE, HISTH2
+    + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+    + f("SANITIZE", "1993.", None, "8.", "30.", "1.", "1.", "0.9") + "STAND2\n-999\n"
+    + f("SALVAGE", "1992.", None, "5.", "40.", "4.", "0.", "0.7") + "STAND1\nSTAND2\n-999\n"
+    + f("SALVAGE", "1994.", None, "2.", "12.", "2.", "0.", "1.5") + "STAND2\n-999\n"
+    + f("SLASHMGT", "1992.", None, "0.5", "0.9") + "STAND1\nSTAND2\n-999\n"
+    + f("SLASHMGT", "1993.", None, "0.2", "0.4") + "STAND1\n-999\n")
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
