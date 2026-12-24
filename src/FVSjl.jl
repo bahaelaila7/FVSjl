@@ -390,6 +390,7 @@ include("engine/ppe_sort.jl")             # PPE PPBASE C11SRT/C26SRT/CH8SRT char
 include("engine/ppe_search.jl")           # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search over the sort index (bit-exact) — additive/inert
 include("engine/wwpb_ppin.jl")            # WWPB multi-stand option processor (wwpb/bmppin.f) + PPE GP option lists (ppbase gp*.f); live oracle FVSppbmp (test/fixtures/wwpb_ppin)
 include("engine/ppe_master.jl")           # PPE master keyfile reader (ppbase/ppin.f subset: ADDSTAND/AREALOCS/BMPPIN/PROJECT)
+include("engine/wwpb_ppe_drv.jl")         # WWPB BMDRV routines consuming the BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt)
 include("engine/ppe_hxindx.jl")           # PPE PPBASE HXINDX hexagonal-grid neighbor indexing (inter-stand spread core; Float32-sqrt bit-exact) — additive/inert
 include("engine/ppe_add1.jl")             # PPE PPBASE ADD1 internal-stand-number digit increment (bit-exact) — additive/inert
 include("engine/climate.jl")

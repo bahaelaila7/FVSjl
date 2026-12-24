@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Generate the WWPB BMDRV-routine state-injection master keyfiles (d_*.key) — see make_goldens.py."""
+import os
+here = os.path.dirname(os.path.abspath(__file__))
+def f(name, *vals):
+    s = f"{name:<10s}"
+    for v in vals:
+        s += f"{'' if v is None else v:>10s}"
+    return s.rstrip() + "\n"
+def stand(sid, si="60.0"):
+    return f"""ADDSTAND
+
+STDIDENT
+{sid:<26s}WWPB PPIN TEST
+NOAUTOES
+DESIGN                                        11.0       1.0
+STDINFO        614.0       12.      {si}     315.0      30.0      45.0
+INVYEAR       1990.0
+NUMCYCLE         3.0
+TREEFMT
+(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,
+T60,7I1,T60,F3.0)
+OPEN            2.
+lpst.tre
+TREEDATA         2.
+CLOSE            2.
+PROCESS
+
+"""
+def master(pre, post, stands=("STAND1", "STAND2")):
+    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{40.0:10.1f}\n" for i, x in enumerate(stands)) + "-999\n"
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
+    s += "BMPPIN\n" + post + "END\n"
+    return s + "PROJECT\nSTOP\n"
+BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
+HIST = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 20.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 6, 10.0) + "-999\n"
+C = {}
+# the GP-scheduled DO-40 stressors, all windows 15 yr from cycle 1 (1990) => re-filed at MIY(2)=2000
+# The stressors go in the PRE-stand block BEFORE DISPERSE: each of them runs GPADSD(MXSTND) (append the MXSTND
+# sentinel to every OPEN list), so placed after DISPERSE (or post-stand) the sentinel lands in the still-open
+# DISPERSE list and bmsetp.f:328 cancels the dispersal run ("LACK OF REQUIRED SPATIAL DATA").
+C["d_stress"] = master(f("LIGHTN", "1.", "0.05") + f("QWINDTH", "1.", "15.", "8.", "1.", "0.6")
+                       + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.") + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.")
+                       + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5") + BASE, HIST)
+# QMORT on nonhost (type 2), a dense one-year LIGHTN then DENS 0, short OTHERBB/QDEFOL windows
+C["d_stress2"] = master(f("LIGHTN", "1.", "0.3") + f("LIGHTN", "1993.", "0.")
+                        + f("QMORT", "1.", "5.", "2.", None, None, "0.8") + f("OTHERBB", "1995.", "2.", None, "0.", "0.9", "1.")
+                        + f("QDEFOL", "1992.", "1.", "0.9") + BASE, HIST)
+for k, v in C.items():
+    open(os.path.join(here, f"{k}.key"), "w").write(v)

@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Regenerate the WWPB BMDRV-routine state-injection goldens from the live PPE+BM+WWPB oracle.
+    python3 make_goldens.py [/path/to/FVSppbmp_sdmp]
+FVSppbmp_sdmp = FVSppbmp (../build_fvsppbmp.sh, private patched oracle) with wwpb/bmdrv.f bracketed by
+per-call BMCOM state dumps (../instr_bmdrv.py + ../bmsdmp.f, ../build_sdmp.sh). For each <case>.key and each
+routine listed in ROUTINES[case], runs the oracle with WWPB_DMP=<routine> WWPB_DMPY=<last year> and writes
+<case>.<routine>.dump (PRE_/PST_ records around every call, REAL as Z8.8 hex, BMS0 as Z16.16)."""
+import os, shutil, subprocess, sys, tempfile
+ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ppbmp/dmp/FVSppbmp_sdmp'
+here = os.path.dirname(os.path.abspath(__file__))
+ROUTINES = {
+    'd_stress':  (2001, ['BMCWIN', 'BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
+    'd_stress2': (2001, ['BMLITE', 'BMOBB', 'BMDFOL', 'BMQMRT']),
+}
+with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
+    shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)
+    for case, (lasty, routines) in ROUTINES.items():
+        shutil.copy(os.path.join(here, f'{case}.key'), td)
+        rsp = '\n'.join([f'{case}.f95', f'{case}.f94', f'{case}.f14', f'{case}.key', 'lpst.tre',
+                         f'{case}.out', f'{case}.tls', f'{case}.sum', 'NULL']) + '\n'
+        for r in routines:
+            dump = os.path.join(td, 'bmstate.dump')
+            if os.path.exists(dump): os.remove(dump)
+            env = dict(os.environ, WWPB_DMP=r, WWPB_DMPY=str(lasty))
+            p = subprocess.run(f'ulimit -c 0; timeout 300 {ORACLE}', shell=True, cwd=td, input=rsp.encode(),
+                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            shutil.copy(dump, os.path.join(here, f'{case}.{r}.dump'))
+            print(case, r, 'exit', p.returncode)

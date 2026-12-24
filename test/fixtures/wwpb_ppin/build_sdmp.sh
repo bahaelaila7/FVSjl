@@ -1,0 +1,13 @@
+#!/bin/bash
+# FVSppbmp_sdmp: FVSppbmp (patched) + bmdrv.f bracketed by BMSDMP/BMSDML state dumps (instr_bmdrv.py, bmsdmp.f);
+# active per routine via env WWPB_DMP=<BMxxxx> and WWPB_DMPY=<last year>.
+set -eu
+H=/workspace/.fvsup/tmp/ppbmp; D=$H/dmp; B=$D/build_s
+rm -rf $B; mkdir -p $B; cp $H/build/*.o $B/; cp $H/build/*.F77 $B/
+python3 $D/instr_bmdrv.py $H/build/bmdrv.f $B/bmdrv.f
+cp $D/bmsdmp.f $B/
+cd $B
+for f in bmdrv bmsdmp; do gfortran-16 -c -std=legacy -w -fno-automatic -O0 $f.f -o $f.o; done
+gfortran-16 -o $D/FVSppbmp_sdmp *.o /workspace/.crwork/isoc23_shim.o -lpthread -ldl
+cd $D; rm -rf $B
+echo BUILT $D/FVSppbmp_sdmp
