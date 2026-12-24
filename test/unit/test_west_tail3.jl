@@ -145,7 +145,7 @@ const _W3_ALLVAR = merge(_W3_VAR, Dict("bc" => FVSjl.BritishColumbia(), "ak" => 
               for r in DBInterface.execute(d, "SELECT Year,TreeId,SpeciesFVS,DBH,PctCr FROM $tbl ORDER BY Year,TreeId,SpeciesFVS,DBH,PctCr")]
         SQLite.close(d)
         @test length(jl) == length(gold)
-        @test all(a[1:3] == b[1:3] && a[4] ≈ b[4] && a[5] == b[5] for (a, b) in zip(gold, jl))
+        @test all(a == b for (a, b) in zip(gold, jl))
     end
 end
 
