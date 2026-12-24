@@ -1110,7 +1110,7 @@ FIX (docs/patches/livecrash_rd_pkills0.patch):
   every draw. Measured with FVSjl's bit-exact port: every PROP from 1e-3 to 1e-7 gives 0.0069999998.
 
 Both branches fire only where the stock build traps. Zero regression: the patched FVS{ie,bm}_rdm0
-(/workspace/.fvsup/tmp/rdmort0) reproduce all 59 strict goldens of test/fixtures/rdin_kw (.sum rows, FVS_TreeList,
+(/workspace/.fvsup/tmp/rdmort0) reproduce all 63 strict goldens of test/fixtures/rdin_kw (.sum rows, FVS_TreeList,
 FVS_RD_Sum, FVS_RD_Beetle).
 
 FVSjl (src/engine/root_disease.jl):
