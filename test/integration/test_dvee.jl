@@ -40,7 +40,7 @@ const _DV_DB = Dict(String(a) => String(b) for (a, b) in (split(l) for l in each
 _dv_order(d, t) = t == "FVS_TreeList" ? "Year,TreeIndex" : t == "FVS_InvReference" ? "SpeciesNum" :
     join([String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($t)") if r.name != "CaseID"], ',')
 
-@test length(_DV_CASES) == 38
+@test length(_DV_CASES) == 39
 @testset "DVEE volumes vs live: $c" for c in _DV_CASES
     v = String(split(c, '_')[c[1:3] == "ff_" ? 2 : 1])
     d = mktempdir()

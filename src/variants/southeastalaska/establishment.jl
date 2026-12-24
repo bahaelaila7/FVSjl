@@ -495,26 +495,13 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
         @goto l44
     end
     est.ntally != 1 && @goto l276
-    # ESETPR (esetpr.f): the last MECHPREP/BURNPREP in [IDSDAT,KDT]; a percent-less one sets METH and stops.
-    let
-        st.meth = 0; st.zmech = 0f0; st.zburn = 0f0; st.pnone = 0f0; st.pmech = 0f0; st.pburn = 0f0; fill!(st.ialn, 0)
-        for (code, slot) in ((Int32(491), 3), (Int32(493), 2))
-            for a in ctl.schedule
-                a.icflag == code || continue
-                d = _ak_act_date(s, a)
-                (Int(est.idsdat) <= d <= kdt) || continue
-                if slot == 3; st.zburn = Float32(d); else; st.zmech = Float32(d); end
-                st.load = 0
-                pct = a.params[2]                        # jl 491/493 layout (year, %): PRMS(1)=% (ak/esetpr.f:85/125)
-                if pct <= 0f0
-                    st.meth = slot; break
-                end
-                if slot == 3; st.pburn = pct / 100f0; else; st.pmech = pct / 100f0; end
-                st.ialn[slot] = 1
-            end
-            slot == 3 && st.meth == 3 && break
-        end
-        esetpr_mark!(s, Int(est.idsdat), Int(kdt))
+    # ESETPR (esetpr.f, the shared esetpr_mark!): the last pending MECHPREP/BURNPREP in [IDSDAT,KDT] (IP=0 when one is
+    # found); METH stays 0 — ESPRIN always stores the %-of-plots parameter.
+    let r = esetpr_mark!(s, Int(est.idsdat), Int(kdt))
+        st.meth = 0; st.pnone = 0f0; fill!(st.ialn, 0)
+        st.zmech = r.zmech; st.zburn = r.zburn; st.pmech = r.pmech; st.pburn = r.pburn
+        st.ialn[2] = r.ialn2; st.ialn[3] = r.ialn3
+        (r.ialn2 == 1 || r.ialn3 == 1) && (st.load = 0)
     end
     st.zmech < zharv && (st.zmech = zharv)
     st.zburn < zharv && (st.zburn = zharv)

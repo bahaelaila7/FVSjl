@@ -578,17 +578,9 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     s.rng.es0 = Float64(esd)
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     if ntally == 1 && s.variant isa Teton
-        pmech_pct = nothing; pburn_pct = nothing
-        for a in s.control.schedule
-            (a.icflag == Int32(493) || a.icflag == Int32(491)) || continue
-            ay = Int(a.year)
-            idt = (0 < ay < 1000) ? Int(cycle_year_at(s.control, ay - 1)) : ay
-            (Int(yr) <= idt < Int(yr) + per) || continue
-            a.icflag == Int32(493) ? (pmech_pct = a.params[2]) : (pburn_pct = a.params[2])
-        end
-        sumup = if pmech_pct !== nothing || pburn_pct !== nothing
-            es = ie_esetpr(pmech_pct, pburn_pct)
-            ie_esetpr_normalize(0f0, es.pmech, es.pburn, es.ialn2, es.ialn3)
+        ep = esetpr_current(s)                     # strp/estab.f:157 ESETPR over [IDSDAT, KDT] (estab_prep_esnutr!)
+        sumup = if ep.ialn2 == 1 || ep.ialn3 == 1
+            ie_esetpr_normalize(0f0, ep.pmech, ep.pburn, ep.ialn2, ep.ialn3)
         else
             ie_esetpr_normalize(0.75f0, 0.20f0, 0.05f0, 0, 0)
         end
@@ -1795,13 +1787,16 @@ esnutr_tallies_next_cycle(s::StandState, icyc::Integer) =
 """
     esetpr_mark!(s, idsdat, kdt)
 
-ESETPR (esetpr.f) status effects: for BURNPREP then MECHPREP, walk the PENDING activities (OPGET2: IACT(,4)=0)
-dated in [IDSDAT, KDT] in date order (IOPSRT; ties = input order); the LAST one found is marked done in its own
-year (OPDON2(…,IDT,…,I)), every earlier one is deleted (OPDON2(…,−1,…)). The "no-parameter BURNPREP ⇒ METH=3,
-RETURN before MECHPREP" branch is inert: ESPRIN always stores the %-of-plots parameter.
+ESETPR (estb/esetpr.f = strp/esetpr.f, the ONE implementation for every ESTAB build): for BURNPREP then MECHPREP, walk
+the PENDING activities (OPGET2: IACT(,4)=0) dated in [IDSDAT, KDT] in date order (IOPSRT; ties = input order); the LAST
+one found is marked done in its own year (OPDON2(…,IDT,…,I)), every earlier one is deleted (OPDON2(…,−1,…)). Returns
+ESETPR's outputs: ZBURN|ZMECH = that last activity's date (0 if none), PBURN|PMECH = its PRMS(1)/100, IALN(3|2) = 1.
+The "no-parameter BURNPREP ⇒ METH=3, RETURN before MECHPREP" branch is inert: ESPRIN always stores the %-of-plots
+parameter (OPNEW(…,1,ARRAY(2)), esprin.f:40).
 """
 function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
     st = s.estab.prep_status
+    zm = 0f0; zb = 0f0; pm = 0f0; pb = 0f0; a2 = 0; a3 = 0
     for code in (Int32(491), Int32(493))
         pend = Tuple{Int,Int}[]
         for (i, a) in enumerate(s.control.schedule)
@@ -1815,9 +1810,15 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         for (k, (d, i)) in enumerate(pend)
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
         end
+        d, i = pend[end]; p = s.control.schedule[i].params[2] / 100f0     # PRMS(1)/100.
+        code == Int32(491) ? (zb = Float32(d); pb = p; a3 = 1) : (zm = Float32(d); pm = p; a2 = 1)
     end
-    return
+    return (zmech = zm, zburn = zb, pmech = pm, pburn = pb, ialn2 = a2, ialn3 = a3)
 end
+
+"ESETPR's outputs for this cycle's ESTAB call (ESETPR_NONE when no NTALLY=1 ESTAB ran ESETPR this cycle)."
+esetpr_current(s::StandState) =
+    s.estab.esetpr_year == Int32(current_cycle_year(s)) ? s.estab.esetpr : ESETPR_NONE
 
 """
     estab_prep_cancel_cycle!(s)
@@ -1850,7 +1851,7 @@ function estab_prep_tally!(s::StandState, ntally::Integer, idsdat::Integer, kdt:
     if ntally > 1
         estab_prep_cancel_cycle!(s)
     elseif ntally == 1
-        esetpr_mark!(s, idsdat, kdt)
+        s.estab.esetpr = esetpr_mark!(s, idsdat, kdt); s.estab.esetpr_year = yr
     end
     return
 end

@@ -1232,6 +1232,8 @@ struct EstabDenseSnap
     ptba::Vector{Float32}       # OP per-point BA PTBAA — empty for other variants
 end
 
+const ESETPR_NONE = (zmech = 0f0, zburn = 0f0, pmech = 0f0, pburn = 0f0, ialn2 = 0, ialn3 = 0)
+
 mutable struct Establishment
     active::Bool
     idsdat::Int32       # date of disturbance (ESTAB keyword); -9999 = unset (ESNUTR defaults it)
@@ -1407,6 +1409,10 @@ mutable struct Establishment
     # measures TIME=FLOKDT+1−ZMECH|ZBURN and IEVTYR=IFIX(ZMECH|ZBURN) from them (:512-519, :555-561, :631-637).
     zmech::Float32
     zburn::Float32
+    # ESETPR's outputs (esetpr.f: ZMECH/ZBURN = the date of the last pending MECHPREP/BURNPREP in [IDSDAT, KDT], 0 if none;
+    # PMECH/PBURN = its PRMS(1)/100; IALN(2|3) = 1 when one was found) for the ESTAB call of cycle year `esetpr_year`.
+    esetpr::typeof(ESETPR_NONE)
+    esetpr_year::Int32
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1417,7 +1423,8 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
-                                NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0)
+                                NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
+                                ESETPR_NONE, Int32(-1))
 
 mutable struct DbsState
     enabled::Bool

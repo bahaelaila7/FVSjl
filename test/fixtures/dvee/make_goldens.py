@@ -48,6 +48,7 @@ CASES = {
     'ne_19_b5':  ('ne', NE22, si(919) + V5 + B5),          # TABLE C
     'ne_14_b5':  ('ne', NE22, si(914) + V5 + B5),          # TABLE B
     'ne_21_b5':  ('ne', NE21, V5 + B5),                    # TABLES F (ISPC≤25 softwood) / E
+    'ne_8218_b5': ('ne', NE22, si(8218) + V5 + B5),       # STDINFO reservation code ⇒ forkod CASE IFOR 7 ⇒ 4 (920, TABLE D)
     # Deprecated methods (vbase/initre.f:1800-1809 FVS48 / :1970-1980 FVS47): 8 ⇒ 6, OCFVOL/OBFVOL never reached
     'cs_c8':     ('cs', CS2, M8),
     'ls_b8':     ('ls', '1536031362290487', B8),

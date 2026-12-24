@@ -689,17 +689,6 @@ end
 # prep-invariant when the prep date == the harvest date (TIME=FTEMP−ZMECH=FTEMP−ZHARV).
 # =============================================================================
 
-# esetpr.f — resolve the MECHPREP/BURNPREP keyword %-of-plots into (PMECH,PBURN) fractions + the IALN flags.
-# pmech_pct / pburn_pct are 0-100 (or `nothing` if that keyword absent). esprin.f always stores ≥1 param so the
-# "prep all plots" METH branch is inert (a bare `MECHPREP <date>` gives PMECH=0 — verified on FVSie_estabdump).
-function ie_esetpr(pmech_pct, pburn_pct)
-    pmech = 0f0; pburn = 0f0; ialn2 = 0; ialn3 = 0
-    if pburn_pct !== nothing; pburn = Float32(pburn_pct) / 100f0; ialn3 = 1; end
-    if pmech_pct !== nothing; pmech = Float32(pmech_pct) / 100f0; ialn2 = 1; end
-    return (pmech = pmech, pburn = pburn, ialn2 = ialn2, ialn3 = ialn3,
-            any_kw = (ialn2 == 1 || ialn3 == 1))
-end
-
 # estab.f:249-375 — normalize (PNONE,PMECH,PBURN) into cumulative-bucket weights SUMUP(1..3). Keyword path
 # (IALN set): mixture is (1−PMECH−PBURN, PMECH, PBURN), renormalized if PMECH+PBURN>1 (estab.f:353-363).
 function ie_esetpr_normalize(pnone::Real, pmech::Real, pburn::Real, ialn2::Integer, ialn3::Integer)
@@ -2216,18 +2205,10 @@ function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Boo
     # esetpr.f (below) on a MECHPREP/BURNPREP. Never set again ⇒ a later disturbance tally samples ESPREP.
     (kdt + 1 - inv_year > 20 || is_ingro) && (est.load = false)
     if _ntally == 1 && !is_ingro
-        pmech_pct = nothing; pburn_pct = nothing
-        for a in s.control.schedule
-            (a.icflag == Int32(493) || a.icflag == Int32(491)) || continue
-            ay = Int(a.year)
-            idt = (0 < ay < 1000) ? (ay == icyc ? year : -1) : ay
-            (year <= idt < next_year) || continue
-            a.icflag == Int32(493) ? (pmech_pct = a.params[2]) : (pburn_pct = a.params[2])
-        end
-        if pmech_pct !== nothing || pburn_pct !== nothing
+        ep = esetpr_current(s)                     # estab.f:264 ESETPR over [IDSDAT, KDT] (estab_prep_tally!)
+        if ep.ialn2 == 1 || ep.ialn3 == 1
             est.load = false                                                    # esetpr.f IP=0
-            es = ie_esetpr(pmech_pct, pburn_pct)
-            prep_sumup = ie_esetpr_normalize(0f0, es.pmech, es.pburn, es.ialn2, es.ialn3)
+            prep_sumup = ie_esetpr_normalize(0f0, ep.pmech, ep.pburn, ep.ialn2, ep.ialn3)
         elseif est.load
             # estab.f:338-348 LOAD=1: IPPREP from the plot data (no SITEPREP on the tree rows ⇒ 1 = NONE on every
             # plot); ESPREP is not called. The DO 183 WK6 draws are still consumed by the tally.
@@ -2262,17 +2243,6 @@ function _estab_esb(s::StandState)
     tpacre < 1f0 && (tpacre = 1f0)
     esa = clamp(1f0 / (1f0 + fexp(-(-5.17397f0 + 0.85131f0 * flog(tpacre)))), 0.10f0, 0.90f0)
     return -flog(1f0 / esa - 1f0), tpacre
-end
-
-# ESETPR's ZMECH (activity 493) / ZBURN (491) year: the last such activity dated in this cycle [year, next_year); −1 if none.
-function _es_prep_year(s::StandState, ic::Integer, icyc::Integer, year::Integer, next_year::Integer)::Int
-    z = -1
-    for a in s.control.schedule
-        a.icflag == Int32(ic) || continue
-        ay = Int(a.year); idt = (0 < ay < 1000) ? (ay == icyc ? Int(year) : -1) : ay
-        (year <= idt < next_year) && (z = idt)
-    end
-    return z
 end
 
 function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,NamedTuple} = nothing)::Bool
@@ -2541,8 +2511,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         est.zmech = _zh; est.zburn = _zh
     elseif _ntally == 1
         _zh = Float32(est.idsdat)
-        _zm = _es_prep_year(s, 493, icyc, year, next_year); _zb = _es_prep_year(s, 491, icyc, year, next_year)
-        est.zmech = max(_zm < 0 ? 0f0 : Float32(_zm), _zh); est.zburn = max(_zb < 0 ? 0f0 : Float32(_zb), _zh)
+        _ep = esetpr_current(s)
+        est.zmech = max(_ep.zmech, _zh); est.zburn = max(_ep.zburn, _zh)
     end
     if est.stoadj < 0.0001f0
         # The no-stocking branch still runs estab.f:333-399 before the plot loop — the DO 183 WK6 draws (the first
