@@ -1094,6 +1094,7 @@ per species with a tree record in the patch); `coef` supplies the FVS/PLANTS/FIA
 """
 function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector, coef)
+    all(isempty(rpt) for (_, rpt) in rows) && return nothing   # DBSRD2 is called per species row (rddout.f:351): none ⇒ no table
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_RD_DET_CREATE)

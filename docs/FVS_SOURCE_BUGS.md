@@ -681,13 +681,23 @@ whose JSP code is blank, like an out-of-range one), not in a value for the growt
 is ported from the reading (zero crown, test_core_resid.jl) — unreachable live for the same reason.
 
 
-## DBS user-SQL defects (dbsprssql.f, dbsin.f STANDIN) — no crash, reproduced faithfully (NOT patched)
+## DBS user-SQL defects (dbsprssql.f, dbsin.f STANDIN) — reproduced faithfully; item 1 can crash (RVAL patched 2026-12-24)
 
 1. **dbsprssql.f:56-73 inverted ALGKEY test.** For a `%NAME%` token in a scheduled SQLIN/SQLOUT, `CALL ALGKEY(CTOK,…,IRETVAL,IRC)`
    returns the variable code in IRETVAL (non-zero when found) and EVLDX never changes it, yet the substitution is taken under
    `IF(IRETVAL.EQ.0)`. A variable ALGKEY knows becomes ` NULL`; an unknown name substitutes RVAL — a local that the
    `-fno-automatic` build keeps from the last EVLDX call. MEASURED FVSsn_up (test/fixtures/dbssql sn_sql): `%BBA%` ⇒ NULL,
    `%ZZQQ%` ⇒ the BBA value. Intended: `IF(IRC.EQ.0)`.
+   **Crash (2026-12-24):** the strict/stock build is NOT `-fno-automatic`, so RVAL is an uninitialised stack local whenever
+   no EVLDX call in this invocation defined it; IFIX of the garbage traps (`-ffpe-trap=invalid`): SIGFPE at dbsprssql.f:103
+   (DBSEXECSQL ← DBSEVM ← EVTSTV ← FMMAIN fmmain.f:220). MEASURED FVSsn_up: a dated SQLOUT with `… WHERE name LIKE 'FVS%'`
+   (the text after the lone '%' becomes an unknown "token") on a two-stand FFE run, exit 136, no further output. Patch
+   docs/patches/livecrash_dbsprssql_rval_uninit.patch (`SAVE RVAL` + `DATA RVAL/0.0/` — keeps the inverted test, makes the
+   stale value defined: the last EVLDX value of the run, 0 before any). Private oracle
+   /workspace/.fvsup/tmp/dbst1224/sn/FVSsn_rvalfix (build.sh sn); byte-identical to FVSsn_up on test/fixtures/dbssql (all
+   tables.sha256). FVSjl (`_PRSSQL_RVAL`, io/dbs_sql.jl) follows the patch, reset per run_keyfile; case
+   test/fixtures/dbs_timing sn_pct (`%NoSuchVar%` first ⇒ 0; LIKE 'FVS%' fails to prepare, no crash; `%BBA%,%NoSuchVar%` ⇒
+   NULL, BBA). Upstream draft: /workspace/.postswap/resume/upstream_dbsprssql_rval_uninit.md.
 2. **dbsprssql.f FVSCASE leaves KODE = 0.** The FVSCASE branch never sets KODE = 1, so a statement whose last substitution is
    `%FVSCASE%` fails with "SQLOUT/SQLIN PARSING FAILED".
 3. **dbsin.f option 7 STANDIN can never succeed.** DBSIN_GETCMD always appends ';' to the column list, which DBSPRS keeps on

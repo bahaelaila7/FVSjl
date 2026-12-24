@@ -2123,7 +2123,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
             iage = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
             rd_pr!(s.root_disease, s, yr, iage)
-            s.control.dbs_rd_detail && push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
+            (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+                push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
     s.control.cycle += Int32(1)
@@ -2162,6 +2163,7 @@ function run_keyfile(keypath::AbstractString;
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
+    _PRSSQL_RVAL[] = 0f0                              # dbsprssql.f RVAL: one value per FVS process (SAVE, DATA 0 — patch)
     for s in each_stand(keypath; variant = variant, faithful = faithful)
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
             case += 1
