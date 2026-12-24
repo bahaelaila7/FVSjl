@@ -221,7 +221,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         strclass_collect::Union{Nothing,Vector} = nothing,
                         dm_collect::Union{Nothing,Vector} = nothing,
                         dm_top4::Vector{Int} = Int[],
-                        wwpb_barrier = nothing)
+                        wwpb_barrier = nothing, dbs_out = nothing)
     build_cycle_schedule!(s)                 # ensure the IY boundary-year array is current (idempotent)
     # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
     # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
@@ -446,6 +446,41 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
         # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
         # to the post-fire `carbon_hook`. (`fire_cycle` adds the carbon-report gate.)
+        # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
+        # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
+        # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
+        if strclass_collect !== nothing && _sstage_ntrees(s) > 0
+            compute_density!(s)
+            push!(strclass_collect, (Int(r.year), 0, structure_report(s)))
+        end
+        # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
+        # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
+        # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+        if dm_collect !== nothing && _dm_report_active(s)
+            compute_density!(s)
+            nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
+            # MISMRT projects the cycle's mortality; the final report row (per==0) reuses the
+            # previous cycle's length (matching FVS's non-zero final-row DM mortality).
+            perdm = last ? cycle_period_at(s.control, max(c - 1, 0)) : per
+            # The inventory MISPRT (fvs.f:338, before any GRINCR) scales MISMRT by the FINT then in COMMON: the GROWTH /
+            # DG_MEASURE measurement period (dbsstandin.f:701), else grinit's default (`inventory_fint`), as cover_fint above.
+            # MEASURED FVSbc_dbfix YSM029-250 (DG_Measure 6) mistletoe 2018 Mort_TPH 7 live / 12 jl with the 10-yr cycle.
+            # Applied to the variants re-measured with it (western tiered); SN/IE/EM/BM/TT and CS/LS/NE/ON/OC/OP still use the
+            # first cycle's length here — OPEN until their tiered goldens are re-measured with it.
+            (c == 0 && (s.variant isa WestSierra || s.variant isa CentralCalifornia || s.variant isa SoutheastAlaska ||
+                        s.variant isa CentralIdaho || s.variant isa CentralRockies || s.variant isa Kootenai ||
+                        s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestCascades ||
+                        s.variant isa EastCascades || s.variant isa Klamath || s.variant isa PacificNorthwest ||
+                        s.variant isa BritishColumbia || s.variant isa OregonCoast || s.variant isa Olympic)) &&
+                (perdm = inventory_fint(s))   # OC/OP: FIA DG_MEASURE=10 (dbsstandin.f:701); MEASURED FVSoc_tiered 645182389126144 MISMRT FINT 10.00 at ICYC 0
+            push!(dm_collect, (Int(r.year),
+                  mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)))
+        end
+        # Everything FVS has written since the previous cycle's FMMAIN EVTSTV(IYR) (fmmain.f:220) is in the database before
+        # this cycle's EVMON(1,1) runs its dated SQLOUT/SQLIN: MISPRT/RDPR/PRTRLS(1)+FIAVBC (fvs.f:337-339/410-423), the
+        # previous GRADD's CLAUESTB/ESNUTR/ECCALC (gradd.f:223-239), DISPLY's DBSCARBBIOSUMRY (disply.f:428) and the
+        # grincr.f:251 SSTAGE row above (io/dbs_output.jl `_DBS_PRE_EVMON1`).
+        dbs_write!(dbs_out, _DBS_PRE_EVMON1)
         # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
         # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
         # call it too; it runs once per cycle).
@@ -499,36 +534,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
         end
         last && _ffe_reports!()
-        # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
-        # 0) at the cycle-top stand. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
-        # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
-        if strclass_collect !== nothing && _sstage_ntrees(s) > 0
-            compute_density!(s)
-            push!(strclass_collect, (Int(r.year), 0, structure_report(s)))
-        end
-        # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT): the START-OF-CYCLE stand state; the DM
-        # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
-        # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
-        if dm_collect !== nothing && _dm_report_active(s)
-            compute_density!(s)
-            nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
-            # MISMRT projects the cycle's mortality; the final report row (per==0) reuses the
-            # previous cycle's length (matching FVS's non-zero final-row DM mortality).
-            perdm = last ? cycle_period_at(s.control, max(c - 1, 0)) : per
-            # The inventory MISPRT (fvs.f:338, before any GRINCR) scales MISMRT by the FINT then in COMMON: the GROWTH /
-            # DG_MEASURE measurement period (dbsstandin.f:701), else grinit's default (`inventory_fint`), as cover_fint above.
-            # MEASURED FVSbc_dbfix YSM029-250 (DG_Measure 6) mistletoe 2018 Mort_TPH 7 live / 12 jl with the 10-yr cycle.
-            # Applied to the variants re-measured with it (western tiered); SN/IE/EM/BM/TT and CS/LS/NE/ON/OC/OP still use the
-            # first cycle's length here — OPEN until their tiered goldens are re-measured with it.
-            (c == 0 && (s.variant isa WestSierra || s.variant isa CentralCalifornia || s.variant isa SoutheastAlaska ||
-                        s.variant isa CentralIdaho || s.variant isa CentralRockies || s.variant isa Kootenai ||
-                        s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestCascades ||
-                        s.variant isa EastCascades || s.variant isa Klamath || s.variant isa PacificNorthwest ||
-                        s.variant isa BritishColumbia || s.variant isa OregonCoast || s.variant isa Olympic)) &&
-                (perdm = inventory_fint(s))   # OC/OP: FIA DG_MEASURE=10 (dbsstandin.f:701); MEASURED FVSoc_tiered 645182389126144 MISMRT FINT 10.00 at ICYC 0
-            push!(dm_collect, (Int(r.year),
-                  mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)))
-        end
         if !last
             # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
             # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
@@ -596,6 +601,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 prev_increment = 0f0   # this growing cycle had no removal
                 cc_prev = false
             end
+            # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
+            # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
+            dbs_write!(dbs_out, _DBS_PRE_EVMON2)
             # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
             evmon2!(s, rem)
             s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
@@ -657,28 +665,45 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # load (live 196378260020004 2022 Shrub_Herb 0.263; a post-fire FMCBA gave 0.392).
             pf_fire = potfire_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
             cp_fire = canprof_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
-            chook = (fire_cycle || pf_fire || cp_fire) ? (st -> begin
+            ffe_act = s.fire !== nothing && s.fire.active
+            # FMMAIN's close (fmmain.f:206-220), once per FFE cycle: FMCHRVOUT's harvested-products row (after CUTS and FMSALV,
+            # which have both run by now — a salvage books its FATE inside grow_cycle! before the FMMAIN seam), then the year's
+            # FFE tables are in the database (`_DBS_FMMAIN`: FMBURN/FMSOUT/FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT,
+            # fmmain.f:170-210) before EVTSTV(IYR) (fmmain.f:220) runs the year's still-pending COMPUTE/SQLOUT/SQLIN — every
+            # FMMAIN, whether or not an FFE event-monitor function is used (a SQLOUT that failed to PREPARE in both EVMON
+            # phases is retried here: MEASURED FVSsn_up, a 1972 SELECT on FVS_Carbon sees the 1972 row).
+            fm_end = function (st, pfr)
+                hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active ||
+                    push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
+                dbs_write!(dbs_out, _DBS_FMMAIN)
+                (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
+                nothing
+            end
+            chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
                         st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
-                        compute_density!(st)
+                        (fire_cycle || pf_fire || cp_fire) && compute_density!(st)
                         fire_cycle && _carb_push(st)
                         cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
+                        pfr = nothing
                         if pf_fire                                   # FMPOFL after FMBURN (fmmain.f:177-194)
                             pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                             pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
-                            if ev_ffe && pfr !== nothing             # FMMAIN's EVTSTV(IYR) (fmmain.f:220)
-                                _ev_snap(st); ev_fmmain!(st, Int(r.year), pfr)
-                            end
+                            (ev_ffe && pfr !== nothing) && _ev_snap(st)
                         end
+                        fm_end(st, pfr)
                     end) : nothing
             # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
             # RNG state and TRIPLEd record list; the fire behaviour was sampled on the year-start fuels in _ffe_reports!.
-            # (The year's row is pushed by `ffe_pass` at the FMMAIN seam, before this sampler runs.)
-            mhook = (potfire_collect !== nothing && !pf_fire) ?
+            # (The year's row is pushed by `ffe_pass` at the FMMAIN seam, before this sampler runs.) Then FMMAIN's close.
+            mhook = (ffe_act && !fire_this_cycle) ?
                     ((st, stash) -> begin
-                        (isempty(potfire_collect) || potfire_collect[end][1] != r.year) && return
-                        y, row, c1 = potfire_collect[end]
-                        potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)
-                        ev_ffe && ev_fmmain!(st, Int(r.year), potfire_collect[end][2])   # FMMAIN's EVTSTV(IYR) (fmmain.f:220)
+                        pfr = nothing
+                        if potfire_collect !== nothing && !isempty(potfire_collect) && potfire_collect[end][1] == r.year
+                            y, row, c1 = potfire_collect[end]
+                            potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)
+                            pfr = potfire_collect[end][2]
+                        end
+                        fm_end(st, pfr)
                     end) : nothing
             # The non-fire FMMAIN pass at grow_cycle!'s FMMAIN seam (gradd.f:118, see above): on the TRIPLEd list when the
             # cycle triples (a scratch copy, as for FMPTRH), else on the stand's own records.
@@ -701,10 +726,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
                 break
             end
-            # FMCHRVOUT (fmmain.f:206, right after FMCRBOUT): the harvested-products report of THIS cycle's FMMAIN — after CUTS and FMSALV, which
-            # both run inside grow_cycle! (a salvage books its FATE there), so the row is taken once grow_cycle! has returned.
-            hrvcarbon_collect === nothing || s.fire === nothing || !s.fire.active ||
-                push!(hrvcarbon_collect, (r.year, harvested_carbon_report(s, r.year, _fm_ichabt(s))))
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
             # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —

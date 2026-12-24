@@ -2371,3 +2371,248 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     end
     return out
 end
+
+# =====================================================================================================
+# DBS per-table WRITE TIMING. FVS appends each DSNOUT row the moment its DBS routine is CALLed, on the one output
+# connection (IoutDBref) that a dated SQLOUT/SQLIN (dbsevm.f → DBSEXECSQL) also reads. So the rows a stand's SQL sees
+# are exactly those written before its EVTSTV pass. A stand's tables are therefore written incrementally, each at its
+# Fortran call point (`dbs_write!` with the call-point's table keys); `dbs_write!(o, …; final = true)` at the stand end
+# writes what remains (the end-only tables and anything not yet due). Per cycle (base/fvs.f, grincr.f, gradd.f):
+#   before the cycle loop  DBSCALIB (dgdriv/regent, CRATET) · DBSSTATS (stats.f:447, fvs.f:317) · DBSREFERENCE
+#                          (fvs.f:321: FVS_Cases + FVS_InvReference) · DBSERROR (errgro.f:666, as each message is raised)
+#   ... MISPRT (fvs.f:337/410) · RDPR (fvs.f:357/414) · PRTRLS(1) + DBS_FIAVBC_TRLS (fvs.f:338-339/422-423) of the previous
+#       cycle end, gradd.f:223-239 CLAUESTB/ESNUTR/ECCALC and DISPLY's DBSCARBBIOSUMRY (disply.f:428), then this cycle's
+#       grincr.f:251 SSTAGE (FVS_StrClass Removal_Code 0)                                     — `_DBS_PRE_EVMON1`
+#   grincr.f:270 EVMON(1,1)   → EVTSTV: dated SQLOUT/SQLIN (evtstv.f:641)
+#   grincr.f:302 CUTS → cuts.f:1738-1741 PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS; grincr.f:355 SSTAGE (Removal_Code 1)
+#                                                                                               — `_DBS_PRE_EVMON2`
+#   grincr.f:367 EVMON(2,1)   → EVTSTV (a statement that failed to PREPARE in phase 1 is retried: activity not OPDONE)
+#   gradd.f:118 FMMAIN: FMBURN/FMFOUT (BurnReport/Mortality/Consumption), FMSOUT, FMSSUM, FMPOCR, FMPOFL, FMDOUT,
+#                       FMCRBOUT, FMCHRVOUT (fmmain.f:170-210)                                  — `_DBS_FMMAIN`
+#                       → fmmain.f:220 EVTSTV(IYR): the year's still-pending SQLOUT/SQLIN/COMPUTE
+#   stand end: disply.f:410-412 SUMOUT (DBSSUMRY) + OPLIST (DBSCMPU), fvs.f:459 SSTAGE, and what is left.
+# =====================================================================================================
+mutable struct DbsStandOut
+    path::String
+    caseid::String
+    sid::String
+    mid::String
+    s::StandState
+    met::Bool
+    east::Bool
+    sum_on::Bool
+    tl_on::Bool
+    cp_on::Bool
+    cl_on::Bool
+    al_on::Bool
+    fuels_db::Bool
+    rows::Union{Nothing,Vector}          # FVS_Summary (also the CSV rows)
+    tl::Union{Nothing,Vector}            # FVS_TreeList cycles
+    cp::Union{Nothing,Vector}            # FVS_Compute
+    cl::Union{Nothing,Vector}            # FVS_CutList cycles
+    al::Union{Nothing,Vector}            # FVS_ATRTList cycles
+    carb::Union{Nothing,Vector}          # FMDOUT/FMCRBOUT/FMSSUM/FMSOUT rows
+    pf::Union{Nothing,Vector}            # FMPOFL rows
+    hc::Union{Nothing,Vector}            # FMCHRVOUT rows
+    clim::Union{Nothing,Vector}
+    cprof::Union{Nothing,Vector}
+    strcl::Union{Nothing,Vector}
+    dm::Union{Nothing,Vector}
+    stats::Any                           # inventory_stats result (or nothing)
+    invref::Any
+    done::Dict{Symbol,Int}               # rows of each table already written
+    called::Set{Symbol}                  # tables whose writer has run for this stand
+end
+
+DbsStandOut(path, caseid, sid, mid, s; met = false, east = false, sum_on = false, tl_on = false, cp_on = false,
+            cl_on = false, al_on = false, fuels_db = false, rows = nothing, tl = nothing, cp = nothing, cl = nothing,
+            al = nothing, carb = nothing, pf = nothing, hc = nothing, clim = nothing, cprof = nothing, strcl = nothing,
+            dm = nothing, stats = nothing, invref = nothing) =
+    DbsStandOut(String(path), String(caseid), String(sid), String(mid), s, met, east, sum_on, tl_on, cp_on, cl_on, al_on,
+                fuels_db, rows, tl, cp, cl, al, carb, pf, hc, clim, cprof, strcl, dm, stats, invref,
+                Dict{Symbol,Int}(), Set{Symbol}())
+
+# Call-point table sets (see the header above).
+const _DBS_INIT       = (:error, :calibstats, :stats)
+const _DBS_PRE_EVMON1 = (:error, :treelist, :fiavbc_trl, :fiavbc_sum, :dm, :rd_sum, :rd_beetle, :rd_det, :climate,
+                         :regen, :econ_sum, :econ_harv, :strclass)
+const _DBS_PRE_EVMON2 = (:error, :cutlist, :atrtlist, :fiavbc_cut, :fiavbc_atr, :strclass)
+const _DBS_FMMAIN     = (:error, :burn, :snagdet, :snagsum, :canprofile, :potfire, :fuels, :dwdvol, :dwdcov, :carbon,
+                         :hrvcarbon)
+# The stand-end order (the order the tables are first created when nothing was due earlier).
+const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary, :treelist, :cutlist, :atrtlist,
+                  :climate, :canprofile, :strclass, :dm, :bm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
+                  :fuels, :carbon, :snagsum, :snagdet, :dwdvol, :dwdcov, :burn, :potfire, :hrvcarbon, :compute,
+                  :econ_sum, :econ_harv)
+
+dbs_write!(::Nothing, keys; final::Bool = false) = nothing
+function dbs_write!(o::DbsStandOut, keys; final::Bool = false)
+    for k in keys
+        _dbs_write!(o, k, final)
+    end
+    return o
+end
+
+# The rows of `src` not yet written for table `k` (a copy); `_dbs_mark!` records them written.
+_dbs_pending(o::DbsStandOut, k::Symbol, src) = src === nothing ? Any[] : src[get(o.done, k, 0)+1:end]
+_dbs_mark!(o::DbsStandOut, k::Symbol, src) = (o.done[k] = length(src); push!(o.called, k); nothing)
+
+function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
+    s = o.s; c = s.control; p = o.path; id = o.caseid; sid = o.sid; met = o.met; east = o.east
+    fatal = c.fatal
+    once = final && !(k in o.called)          # the stand-end call that the writer always made (it may create an empty table)
+    if k === :error                                       # DBSERROR (errgro.f:666), each message as ERRGRO raises it
+        pend = _dbs_pending(o, k, c.error_msgs)
+        isempty(pend) || write_dbs_error!(p, id, sid, pend)
+        _dbs_mark!(o, k, c.error_msgs)
+    elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
+        (c.dbs_calibstats && !(k in o.called)) || return
+        write_dbs_calibstats!(p, id, sid, s.calib, s.coef; fnmin = c.cal_fnmin)
+        push!(o.called, k)
+    elseif k === :stats                                   # DBSSTATS (stats.f:447/456, fvs.f:317; ISTATS1/2)
+        (c.dbs_invstats && o.stats !== nothing && !(k in o.called)) || return
+        write_dbs_stats!(p, id, sid, o.stats, s.coef)
+        push!(o.called, k)
+    elseif k === :summary                                 # DBSSUMRY from SUMOUT at the final DISPLY (disply.f:410)
+        (final && o.sum_on && !fatal) || return
+        met ? write_dbs_summary_metric!(p, id, sid, o.rows; east = east) :
+              write_dbs_summary!(p, id, sid, o.rows; mgmt_id = o.mid, variant = variant_code(s.variant))
+    elseif k === :compute                                 # DBSCMPU from OPLIST at the final DISPLY (disply.f:412 → oplist.f:157)
+        (final && o.cp_on && !fatal) || return
+        write_dbs_compute!(p, id, sid, c.compute_names, o.cp)
+    elseif k === :treelist                                # DBSTRLS from PRTRLS(1) (prtrls.f:180; fvs.f:338/422)
+        o.tl_on || return
+        pend = _dbs_pending(o, k, o.tl)
+        if !isempty(pend)                                 # DBSTRLS creates its table only when called for a list request
+            met ? write_dbs_treelist_metric!(p, id, sid, pend; east = east) : write_dbs_treelist!(p, id, sid, pend)
+        end
+        _dbs_mark!(o, k, o.tl)
+    elseif k === :cutlist || k === :atrtlist              # DBSCUTS / DBSATRTLS from PRTRLS(2)/(3) (prtrls.f:187-194; cuts.f:1738-1740)
+        src = k === :cutlist ? o.cl : o.al
+        (k === :cutlist ? o.cl_on : o.al_on) || return
+        pend = _dbs_pending(o, k, src)
+        if any(cy -> !isempty(cy[3]), pend)
+            k === :cutlist ? write_dbs_cutlist!(p, id, sid, pend; metric = met, east = east) :
+                             write_dbs_atrtlist!(p, id, sid, pend; metric = met, east = east)
+        end
+        _dbs_mark!(o, k, src)
+    elseif k in (:fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr)
+        f = c.fvb
+        src, tbl = k === :fiavbc_trl ? (f.trlrows, "FVS_FIAVBC_TreeList") : k === :fiavbc_sum ? (f.sumrows, "FVS_FIAVBC_Summary") :
+                   k === :fiavbc_cut ? (f.cutrows, "FVS_FIAVBC_CutList") : (f.atrrows, "FVS_FIAVBC_ATRTList")
+        write_dbs_fiavbc!(p, id, sid, tbl, _dbs_pending(o, k, src))
+        _dbs_mark!(o, k, src)
+    elseif k === :climate                                 # DBSCLSUM (clauestb.f:204-214, gradd.f:223)
+        o.clim === nothing && return
+        pend = _dbs_pending(o, k, o.clim)
+        (isempty(pend) && !once) || write_dbs_climate!(p, id, sid, pend, s.coef; metric = met)
+        _dbs_mark!(o, k, o.clim)
+    elseif k === :canprofile                              # DBSFMCANPR (fmpocr.f:244, FMMAIN fmmain.f:188)
+        o.cprof === nothing && return
+        pend = _dbs_pending(o, k, o.cprof)
+        (isempty(pend) && !once) || write_dbs_canprofile!(p, id, sid, pend)
+        _dbs_mark!(o, k, o.cprof)
+    elseif k === :strclass                                # DBSSTRCLASS (sstage.f:699; grincr.f:251/355, fvs.f:459)
+        o.strcl === nothing && return
+        pend = _dbs_pending(o, k, o.strcl)                # DBSSTRCLASS creates the table on its first row
+        isempty(pend) || write_dbs_strclass!(p, id, sid, pend, s.coef; metric = met)
+        _dbs_mark!(o, k, o.strcl)
+    elseif k === :dm                                      # DBSMIS1/2/3 (misprt.f:648-662; MISPRT fvs.f:337/410)
+        o.dm === nothing && return
+        pend = _dbs_pending(o, k, o.dm)
+        if !isempty(pend)
+            # metric DBSMIS2 fails after its first row (IDM2=0, write_dbs_dm_stndsum!): only the stand's first call writes
+            (met && get(o.done, k, 0) > 0) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
+            write_dbs_dm_sppsum!(p, id, sid, pend, s.coef; metric = met)
+            c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
+        end
+        _dbs_mark!(o, k, o.dm)
+    elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end
+        final || return
+        if s.wwpb !== nothing && !isempty((s.wwpb::WwpbState).main_rows)
+            bm_rows = (s.wwpb::WwpbState).main_rows
+            c.dbs_bm_main && write_dbs_bm_main!(p, id, sid, bm_rows)
+            c.dbs_bm_tree && write_dbs_bm_tree!(p, id, sid, bm_rows)
+            c.dbs_bm_vol && write_dbs_bm_vol!(p, id, sid, bm_rows)
+            c.dbs_bm_bkp && write_dbs_bm_bkp!(p, id, sid, bm_rows)
+        end
+    elseif k in (:rd_sum, :rd_beetle, :rd_det)            # DBSRD1 (rdpr.f:255-269) / DBSRD3 (rdbout.f:298, RDTREG) / DBSRD2 (rddout.f:351)
+        rd = s.root_disease
+        rd === nothing && return
+        src = k === :rd_sum ? rd.sum_rows : k === :rd_beetle ? rd.bb_rows : rd.det_rows
+        on = k === :rd_sum ? c.dbs_rd_sum : k === :rd_beetle ? c.dbs_rd_bbmort : c.dbs_rd_detail
+        pend = _dbs_pending(o, k, src)
+        if on && !isempty(pend)
+            k === :rd_sum ? write_dbs_rd_sum!(p, id, sid, pend; metric = met) :
+            k === :rd_beetle ? write_dbs_rd_beetle!(p, id, sid, pend, s.coef) : write_dbs_rd_det!(p, id, sid, pend, s.coef)
+        end
+        _dbs_mark!(o, k, src)
+    elseif k === :regen                                   # DBSINGROW (estab.f:1628, ESNUTR gradd.f:229)
+        pend = _dbs_pending(o, k, c.regen_ingrow)
+        (c.dbs_regrepts && !isempty(pend)) && write_dbs_regen_ingrow!(p, id, sid, pend, s.coef)
+        _dbs_mark!(o, k, c.regen_ingrow)
+    elseif k in (:fuels, :carbon, :dwdvol, :dwdcov, :snagsum, :snagdet)   # FMDOUT / FMCRBOUT / FMSSUM / FMSOUT (FMMAIN)
+        o.carb === nothing && return
+        on = k === :fuels ? o.fuels_db : k === :carbon ? c.dbs_carbrept : k === :dwdvol ? c.dbs_dwdvol :
+             k === :dwdcov ? c.dbs_dwdcov : k === :snagsum ? (c.dbs_snagsum && c.ffe_snagsum) : (c.dbs_snagdet && c.ffe_snagout)
+        on || return
+        pend = _dbs_pending(o, k, o.carb)
+        if final && fatal
+            # A projection fatal in FMMAIN's year fy (fmmain.f:196-198 FMPOFL's FMGFMV ERRGRO) comes after that year's FMSOUT/
+            # FMSSUM but before FMDOUT/FMCRBOUT: its snag rows were written, its fuel/carbon rows never.
+            fy = Int(c.fatal_year); snag = k === :snagsum || k === :snagdet
+            filter!(r -> r[1] < fy || (snag && r[1] == fy && c.fatal_snags), pend)
+        end
+        if !isempty(pend) || (once && k !== :snagdet)
+            k === :fuels   ? write_dbs_fuels!(p, id, sid, pend; metric = met) :
+            k === :carbon  ? write_dbs_carbon!(p, id, sid, pend; metric = met) :
+            k === :dwdvol  ? write_dbs_dwd_vol!(p, id, sid, pend; metric = met) :
+            k === :dwdcov  ? write_dbs_dwd_cov!(p, id, sid, pend; metric = met) :
+            k === :snagsum ? write_dbs_snagsum!(p, id, sid, pend; metric = met) :
+                             write_dbs_snagdet!(p, id, sid, [(r[1], r[7]) for r in pend], s.coef; metric = met)
+        end
+        _dbs_mark!(o, k, o.carb)
+    elseif k === :burn                                    # DBSFMBURN / DBSFMMORT / DBSFMFUEL (fmfout.f:100/347/227, FMBURN)
+        (s.fire !== nothing && s.fire.active) || return
+        src = s.fire.burn_reports
+        pend = _dbs_pending(o, k, src)
+        if !isempty(pend)
+            c.dbs_burnrept && write_dbs_burnreport!(p, id, sid, pend; metric = met)
+            c.dbs_mortrept && write_dbs_mortality!(p, id, sid, pend; metric = met)
+            c.dbs_fuelcons && write_dbs_consumption!(p, id, sid, pend; metric = met)
+        end
+        _dbs_mark!(o, k, src)
+    elseif k === :potfire                                 # DBSFMPF / DBSFMPFC (fmpofl.f:292-299, every FMPOFL year; Cond at ICYC 1)
+        (o.pf !== nothing && c.dbs_potfire) || return
+        first_call = !(k in o.called)
+        pend = _dbs_pending(o, k, o.pf)
+        isempty(pend) && return
+        write_dbs_potfire!(p, id, sid, pend; east = _pofl_east(s.variant) || s.variant isa Ontario, metric = met)
+        (first_call && o.pf[1][3]) && write_dbs_potfire_cond!(p, id, sid, o.pf[1][2].cond; metric = met)
+        _dbs_mark!(o, k, o.pf)
+    elseif k === :hrvcarbon                               # DBSFMHRPT (fmchrvout.f:126, fmmain.f:210)
+        o.hc === nothing && return
+        pend = _dbs_pending(o, k, o.hc)
+        isempty(pend) || write_dbs_hrvcarbon!(p, id, sid, pend)
+        _dbs_mark!(o, k, o.hc)
+    elseif k === :econ_sum || k === :econ_harv            # DBSECSUM / DBSECHARV (eccalc.f:716 / :746-855, ECCALC gradd.f:239)
+        e = s.econ
+        (e !== nothing && e.calc !== nothing) || return
+        ec = e.calc
+        if k === :econ_sum
+            ec.dbs_econ > 0 || return
+            pend = _dbs_pending(o, k, ec.rows)
+            isempty(pend) || write_dbs_econsummary!(p, id, sid, pend)
+            _dbs_mark!(o, k, ec.rows)
+        else
+            ec.dbs_econ == 2 || return
+            pend = _dbs_pending(o, k, ec.hv_rows)
+            # DBSECHARV_open creates the table on a non-PCT harvest even when no HRVRVN-valued row follows
+            (!isempty(pend) || (ec.hv_open && !(k in o.called))) && write_dbs_econharvest_rows!(p, id, pend, s.coef)
+            (!isempty(pend) || ec.hv_open) && _dbs_mark!(o, k, ec.hv_rows)
+        end
+    else
+        error("dbs_write!: unknown table key $k")
+    end
+    return
+end

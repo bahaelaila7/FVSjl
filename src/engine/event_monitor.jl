@@ -1847,6 +1847,17 @@ function ev_fmmain!(s::StandState, year::Integer, row)
     ex.fm = ex.fm === nothing ? (; row, cwd = copy(s.fire.cwd), flive = s.fire.flive, carb = zeros(Float32, 17)) :
             merge(ex.fm, (; row))
     ex.ifmyr1 = Int32(year)
+    return ev_fmmain_pass!(s, year)
+end
+
+"""
+    ev_fmmain_pass!(s, year)
+
+The EVTSTV(IYR) of every FMMAIN (fmmain.f:220; IUSERV=IYR ⇒ phase 2, evtstv.f:575/595): the COMPUTE / SQLOUT / SQLIN
+activities dated exactly IYR that are still pending — undefined in both EVMON phases, or a statement that failed to
+PREPARE (dbsexecsql.f: IRC stays 1, no OPDONE) because the table it reads was not written yet.
+"""
+function ev_fmmain_pass!(s::StandState, year::Integer)
     fvscyc = Int(s.control.cycle) + 1
     ctx = EventCtx(fvscyc, Int(year), s)
     _ev_computes!(s, ctx, fvscyc, Int(year); only_year = Int(year))
