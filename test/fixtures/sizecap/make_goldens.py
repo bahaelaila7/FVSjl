@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Regenerate the TREESZCP height-cap goldens (initre.f option 123 -> SIZCAP(ISPC,4); every variant's large/small-tree
+htgf.f / regent.f: IF(HT+HTG > SIZCAP(ISPC,4)) HTG = max(SIZCAP-HT, 0.1), applied to each record and to its tripled
+copies) from the strict FVS<v>_up oracles. Run from anywhere:
+    python3 make_goldens.py [/path/to/oracles]
+Each case = one tiered FIA stand (test/fixtures/tiered/<v>/stands.db) projected 5 cycles with a TREESZCP card whose
+height cap sits below many of the stand's trees: <v>_cap (default tripling) and <v>_capnt (NOTRIPLE), plus the
+keyword-form cases below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256
+over FVS_TreeList rows, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim,
+NULL 'N'; '|'-joined, '\\n'-ended, ordered by Year,TreeIndex). test/integration/test_sizecap.jl hashes FVSjl alike."""
+import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+here = os.path.dirname(os.path.abspath(__file__))
+
+def kw(n, *f):
+    return n.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
+# (stand, height cap) per variant: the tiered stand with the most tree records; the cap ~0.8 x its mean height
+# (metres for the metric BC/ON variants)
+STANDS = {
+    'ak': ('10709344010497', 30.0), 'bc': ('Fir.20', 5.0), 'bm': ('22960873010497', 50.0), 'ca': ('22960323010497', 52.0),
+    'ci': ('3257268010690', 40.0), 'cr': ('46279527020004', 32.0), 'cs': ('1813567613290487', 44.0),
+    'ec': ('248652369489998', 50.0), 'em': ('196378260020004', 40.0), 'ie': ('3356357010690', 64.0),
+    'kt': ('196396140020004', 46.0), 'ls': ('68756497010661', 30.0), 'nc': ('7690091010901', 69.0),
+    'ne': ('66746760010538', 39.0), 'oc': ('645182389126144', 61.0), 'on': ('64767919010661', 13.0),
+    'op': ('374608587489998', 66.0), 'pn': ('720634155290487', 35.0), 'sn': ('200267456010854', 47.0),
+    'so': ('15364795010497', 46.0), 'tt': ('2750433010690', 42.0), 'ut': ('42642675010690', 31.0),
+    'wc': ('214084313020004', 60.0), 'ws': ('7689398010901', 48.0)}
+CASES = {}
+for v, (st, cap) in STANDS.items():
+    CASES[f'{v}_cap'] = (v, st, kw('TREESZCP', 0, '', '', '', cap))
+    CASES[f'{v}_capnt'] = (v, st, kw('TREESZCP', 0, '', '', '', cap) + 'NOTRIPLE\n')
+CASES.update({
+    # a 0 height cap is a real cap (only a negative value is an error): every tree grows 0.1 ft a cycle
+    'ie_cap0': ('ie', STANDS['ie'][0], kw('TREESZCP', 0, '', '', '', 0.0)),
+    # alpha species code (SPDECD) + a later all-species card; an invalid card (proportion > 1) = KEYDMP + FVS04, ignored
+    'ie_capsp': ('ie', STANDS['ie'][0], kw('TREESZCP', 'DF', '', '', '', 40.0) + kw('TREESZCP', 'LP', 30.0, 0.5, '', 50.0) +
+                 kw('TREESZCP', 0, '', 2.0, '', 10.0)),
+})
+
+def key_text(stand, cards):
+    return (f'STDIDENT\n{stand}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
+            "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
+            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\nNUMCYCLE         5.0\n" + cards +
+            'DATABASE\nSUMMARY\nTREELIDB\nEND\n' + kw('TREELIST', 0) + 'ECHOSUM\nPROCESS\nSTOP\n')
+
+def field(x):
+    if x is None: return 'N'
+    if isinstance(x, float): return struct.pack('>d', x).hex()
+    return str(x)
+
+def table_hash(c, table, order):
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    if not cols: return 'absent'
+    h = hashlib.sha256()
+    for row in c.execute(f"select {','.join(cols)} from {table} order by {order}"):
+        h.update(('|'.join(field(x) for x in row) + '\n').encode())
+    return h.hexdigest()
+
+if __name__ == '__main__':
+    only = os.environ.get('ONLY')
+    lines = []
+    for case, (v, st, cards) in sorted(CASES.items()):
+        if only and not case.startswith(only): continue
+        txt = key_text(st, cards)
+        open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
+            open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
+            subprocess.run(f'ulimit -c 0; timeout 600 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key', shell=True,
+                           cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
+            if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], case), dirs_exist_ok=True)
+            c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
+            lines.append(f'{case} FVS_TreeList {table_hash(c, "FVS_TreeList", "Year,TreeIndex")}')
+    if not only: open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
