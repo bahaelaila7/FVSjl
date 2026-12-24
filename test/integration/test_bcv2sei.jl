@@ -40,10 +40,20 @@
 #   sbsmmh10 / ichh10 / msdkh10  GROWTH FINTH 10 ⇒ NPER 2 in the small-tree height calibration (regent.f:1705-1734 DO 49
 #            BA/CCF projection from the measured DG + the per-subcycle EDH loop :1816-1863), in SBS / ICH / V2 MSdk;
 #            ichh10/msdkh10 on SBS15hd (SBS15h + measured DG).
+# Four more (2026-12-24 fu-1224), from the private oracle FVSbc_calib (stock FVSbc_up traps on all four, docs/FVS_SOURCE_BUGS.md):
+#   sbscal / sbscal10 / sbscal5  KAM-SBSmm/03 on SBS15hd (measured DG): the large-tree calibration aborts AT/AC (POOR SELECTION,
+#            WCI 0 ⇒ stock dbscalib.f:180 LOG(1)/0; their FVS_CalibStats rows), then EP/OH's runaway DG drives an OH height
+#            negative (stock htgf.f V3HTG HTM**x); default periods, GROWTH 0 10 0 10 10, and GROWTH 0 5 0 10 5 (FINT 5 +
+#            FINTH 10: IFINT 5 = the inventory TreeList PrdLen, canada/bc/initre.f:2300).
+#   sbsepoh  KAM-SBSmm/03 on BIGEPOH (EP/OH only, 20-100 cm): the dgf.f CASE (11,15) DDS is read before any record of the call
+#            set it (stock: an undefined stack value ⇒ dgf.f:1987 trap; private: DATA DDS/0.0/, kept across calls) and
+#            morts.f:660 (1−RIPP)**FINT underflows.
 # Multi-stand keyfiles (cross-stand COMMON nothing resets between stands): carry_ich_sbs = ichh then sbsmm on SBS15 (the
 # ICH /DGCOEFFS/ slopes reach SBS's DGCONS-skipped species, dgf.f:2191 GOTO 11; STG%SD regent.f:2093-2106; the ICH-slope
 # heights reach the htgf.f:1656 SIZCAP); carry_v2_sbs = bigmsdk then sbsmm on BIGDG (V2big + measured DG: the V2
 # ATTEN reaches SBS's DGDRIV XNOB; bigmsdk's COR hits the BC-only dgdriv.f:611 ln(4) cap).
+# carry_ich_epoh / carry_v2_epoh (private oracle): ichh on SBS15 / bigmsdk on V2big, then sbsmm on EPOH / BIGEPOH — the
+# EP/OH-only SBS stand's first DGF record reads the DDS the previous stand's last record left (V3 and V2 branches alike).
 # Goldens (make_goldens.py, FVSbc_up 2026-12-23; V3 stands + CalibStats 2026-12-24): each .sum, plus a SHA-256 per stand×year over every
 # FVS_TreeList_Metric column (CaseID excepted) at full Float64 bits, one over FVS_InvReference and one over FVS_CalibStats. So a 1-ULP difference in any tree record fails.
 # Both bit-level fixes the oracle measured are therefore locked:
@@ -57,10 +67,15 @@ const _V2S_STANDS = ["msxk01" => "V2blank", "kamdk03" => "V2blank", "nelwm01" =>
                      "neldef" => "V2blank", "kamdk01s" => "V2blank", "bigmsdk" => "V2big", "bigwm" => "V2big",
                      "pysi" => "V2py", "sbsmm" => "SBS15", "sbsdk" => "V2blank", "sbsmmh" => "SBS15h", "ichh" => "SBS15h",
                      "sbpsmk" => "SBS15", "sbsdw1" => "SBS15", "sbsmmh10" => "SBS15h", "ichh10" => "SBS15hd",
-                     "msdkh10" => "SBS15hd"]
-const _V2S_EXTRA = Dict(k => "GROWTH             0        10         0        10        10\n" for k in ("sbsmmh10", "ichh10", "msdkh10"))
+                     "msdkh10" => "SBS15hd", "sbscal" => "SBS15hd", "sbscal10" => "SBS15hd", "sbscal5" => "SBS15hd",
+                     "sbsepoh" => "BIGEPOH"]
+const _V2S_EXTRA = Dict(k => "GROWTH             0        10         0        10        10\n"
+                        for k in ("sbsmmh10", "ichh10", "msdkh10", "sbscal10"))
+_V2S_EXTRA["sbscal5"] = "GROWTH             0         5         0        10         5\n"
 const _V2S_MULTI = ["carry_ich_sbs" => ["ichh" => "SBS15", "sbsmm" => "SBS15"],
-                    "carry_v2_sbs" => ["bigmsdk" => "BIGDG", "sbsmm" => "BIGDG"]]
+                    "carry_v2_sbs" => ["bigmsdk" => "BIGDG", "sbsmm" => "BIGDG"],
+                    "carry_ich_epoh" => ["ichh" => "SBS15", "sbsmm" => "EPOH"],
+                    "carry_v2_epoh" => ["bigmsdk" => "V2big", "sbsmm" => "BIGEPOH"]]
 _v2s_key(tmpl, st, trees, db, out) = replace(tmpl, "@STAND@" => st, "@TREES@" => trees, "@DB@" => db, "@OUT@" => out,
                                              "@EXTRA@\n" => get(_V2S_EXTRA, st, ""))
 _v2s_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
@@ -126,7 +141,7 @@ const _V2S_SPP = ["PW", "LW", "FD", "BG", "HW", "CW", "PL", "SE", "BL", "PY", "E
     end
 end
 
-@testset "BC V2 SEI + V3 SBS vs strict oracle: .sum + every TreeList record + InvReference + CalibStats, 5 cycles × 18 stands" begin
+@testset "BC V2 SEI + V3 SBS vs strict oracle: .sum + every TreeList record + InvReference + CalibStats, 5 cycles × 22 stands" begin
     tmpl = read(joinpath(_V2S_DIR, "stand.key.in"), String)
     d = mktempdir()
     cp(joinpath(_V2S_DIR, "stands.db"), joinpath(d, "stands.db"))
@@ -144,12 +159,14 @@ end
             nyears += 1
         end
     end
-    @test nyears == 8 * 18
-    # non-vacuity: the eighteen stands really produce eighteen different projections; the measured-HTG stands write
-    # FVS_CalibStats 'SM' rows (the others an empty table) and FINTH 10 changes them (sbsmmh vs sbsmmh10)
-    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 18
-    @test length(unique(_V2S_GOLD[(st, "cal")] for (st, _) in _V2S_STANDS)) == 6
+    @test nyears == 8 * 22
+    # non-vacuity: the 22 stands really produce 22 different projections; the measured-HTG stands write
+    # FVS_CalibStats 'SM' rows (the others an empty table) and FINTH 10 changes them (sbsmmh vs sbsmmh10); the measured-DG
+    # SBS stands add the 'LG' rows incl. the POOR SELECTION AT/AC rows (sbscal*), and IFINT 5 moves the inventory PrdLen
+    @test length(unique(_V2S_GOLD[(st, "2070")] for (st, _) in _V2S_STANDS)) == 22
+    @test length(unique(_V2S_GOLD[(st, "cal")] for (st, _) in _V2S_STANDS)) == 9
     @test _V2S_GOLD[("sbsmmh", "cal")] != _V2S_GOLD[("sbsmmh10", "cal")]
+    @test _V2S_GOLD[("sbscal", "2020")] != _V2S_GOLD[("sbscal5", "2020")]
 end
 
 @testset "BC cross-stand COMMON carry: multi-stand keyfiles mixing BEC zones vs strict oracle" begin
@@ -171,4 +188,6 @@ end
     end
     # non-vacuity: the carried state changes the second stand (vs the same stand run alone)
     @test _V2S_GOLD[("carry_ich_sbs:sbsmm", "2070")] != _V2S_GOLD[("sbsmm", "2070")]
+    # the EP/OH-only SBS stand reads the DDS the previous stand's last DGF record left (V3 ICH / V2 MSdk), not its own 0
+    @test _V2S_GOLD[("carry_v2_epoh:sbsmm", "2070")] != _V2S_GOLD[("sbsepoh", "2070")]
 end

@@ -765,6 +765,15 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 c.cal_wci[sp] = wc
                 c.cal_cortem[sp] = fexp(corv)     # CORTEM = EXP(COR) at calibration time (before any CORMLT re-scale)
                 slop[sp] = slp; bnx[sp] = bnxv; bny[sp] = bnyv; calibrated[sp] = true
+            else
+                # POOR SELECTION (GO TO 190 → 193-194): WCI = WC = 0 (:487), CORTEM = EXP(COR) (COR untouched), STDRAT keeps
+                # the DO 150 default 1.0, NUMCAL = N ≥ FNMIN ⇒ DBSCALIB writes the row. Stock FVS then traps there (dbsqlite/
+                # dbscalib.f:180 RCORMULT = EXP(LOG(1)/0)); the private oracle reports RCORMULT = CORTEM (docs/FVS_SOURCE_BUGS.md).
+                # MEASURED FVSbc_calib KAM-SBSmm/03 + SBS15hd: AT/AC rows NumTrees 13/22, ScaleFactor 1, StdErrRatio 1, Weight 0.
+                c.cal_ntree[sp] = round(Int32, fn[sp])
+                c.cal_stdrat[sp] = 1f0
+                c.cal_wci[sp] = 0f0
+                c.cal_cortem[sp] = fexp(c.dg_cor[sp])
             end
         end
         # dgdriv.f:682 VTEMP=EXP(SIGMA**2): gfortran single-precision EXP (native Julia exp is 1 ULP off for some

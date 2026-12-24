@@ -219,6 +219,7 @@ function kw_growth!(s::StandState, rec::KeywordRecord)
     if s.variant isa BritishColumbia || s.variant isa Ontario
         ctl = s.control
         ctl.growth_fint = Float32(trunc(Int32, ctl.growth_fint))   # IFINT is IFIX(FINT) wherever else it is set (dbsstandin)
+        pr[2] && v[2] > 0f0 && (ctl.dbs_ifint = trunc(Int32, v[2]))  # IFINT itself ⇒ the inventory FVS_TreeList PrdLen
         pr[4] && v[4] > 0f0 && (ctl.growth_ifinth = trunc(Int32, v[4]))
         ctl.growth_finth = Float32(ctl.growth_ifinth)
     end

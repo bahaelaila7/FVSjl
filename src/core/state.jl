@@ -492,7 +492,8 @@ mutable struct Control
     ffe_mortrept::Bool
     dbs_fuelcons::Bool
     ffe_fuelrept::Bool
-    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column (-1 = never set).
+    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column, or as the BC/ON
+    # GROWTH keyword sets it (canada/bc/initre.f:2300, metric/vbase/initre.f:834: IFINT = IFIX(ARRAY(2))) (-1 = never set).
     # Before cycling only grinit (IFINT=10; 5 in SN/OC/OP) and this set it (grincr.f:65 sets it per cycle), so the
     # inventory FVS_TreeList's PrdLen is this value, else grinit's.
     dbs_ifint::Int32
