@@ -977,14 +977,15 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # rmsqd≤0 → omega=b4 branch, GM 0.745 for jack pine). Snapshot it BEFORE the seedlings are added;
     # `stand_qmd(s)` recomputed after would include the cohort (0.626) and flip ls_balmod to the else
     # branch (GM 1.0) ⇒ the cohort over-grows (the BARE-PLANT seedling over-sizing).
-    rmsqd_pre = _ds === nothing ? stand_qmd(s) : _ds.qmd
+    _ov = (esg !== nothing && hasproperty(esg, :ov)) ? esg.ov : nothing   # the pre-ESUCKR gradd.f:192 DENSE (simulate.jl)
+    rmsqd_pre = _ds !== nothing ? _ds.qmd : _ov !== nothing ? _ov.qmd : stand_qmd(s)
     # CS REGENT-LESTB BALMOD needs the POST-growth OVERSTORY BA/AVH (pre-seedling) — same snapshot pattern as
     # ebau_pre/rmsqd_pre above. plot.basal_area/avg_height are STALE here (set pre-growth at cycle start;
     # compute_density! refreshes them only AFTER establish!, simulate.jl:463), and stand_ba/stand_top_height
     # computed later in the phase-2 loop would over-count the new seedlings' own BA (breaks the BARE-GROUND case).
     # Recompute NOW over the overstory (1:nstart, no seedlings yet): cs_estab overstory 134.1/70.2; bare stand 0/0.
-    ov_ba_pre = _ds === nothing ? stand_ba(s) : _ds.ba
-    ov_avh_pre = _ds === nothing ? stand_top_height(s) : _ds.avh
+    ov_ba_pre = _ds !== nothing ? _ds.ba : _ov !== nothing ? _ov.ba : stand_ba(s)
+    ov_avh_pre = _ds !== nothing ? _ds.avh : _ov !== nothing ? _ov.avh : stand_top_height(s)
     # OP REGENT(LESTB) with FINT>5 runs SMHGDG, whose PTBAA(ITRE(IT)) is the per-point BA of GRADD's post-growth, PRE-regen DENSE (a fresh
     # tally over the overstory; density.point_ba is still the cycle-start one here). Computed into a local so density.* stays untouched.
     local ptba_op = Float32[]
@@ -2222,7 +2223,7 @@ new trees". MAXTRE*.7 is a REAL product (3000 ⇒ 2100.0, BC 4000 ⇒ 2800.0, ON
 promoted to REAL; NCLAS = INT(REAL(MAXTRE)*0.4) (the esnutr.f PARAMETER: 1200 / 1600 / 2400). Fires only for a
 user tally (NTODO > 0, esnutr_tally_ntodo). Returns whether it compressed.
 """
-function esnutr_escprs!(s::StandState)::Bool
+function esnutr_escprs!(s::StandState; ov = nothing)::Bool
     maxtre = variant_maxtre(s.variant)
     Float32(s.trees.n) > Float32(maxtre) * 0.7f0 || return false
     esnutr_tally_ntodo(s) > 0 || return false
@@ -2237,7 +2238,8 @@ function esnutr_escprs!(s::StandState)::Bool
     end
     _o = isempty(s.estab.dense_ind1) ? collect(_ind1_order(s)) : copy(s.estab.dense_ind1)   # the gradd.f:192 IND1
     s.estab.dense_snap = EstabDenseSnap(_o, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
-                                        stand_ba(s), stand_top_height(s), stand_qmd(s), ebau, ptba)
+                                        ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
+                                        ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
     escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0))
     return true
 end
