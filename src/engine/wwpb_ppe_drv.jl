@@ -85,6 +85,15 @@ mutable struct WwpbPpeCtx
     sa_effc::Float32; sa_tarvr::Float32
     sv_prms::Vector{Float32}; sv_minsc::Int; sv_maxsc::Int; sv_maxage::Int; sv_thrvol::Float32; sv_effc::Float32
     sm_prms::Vector{Float32}; sm_pslrem::Vector{Float32}
+    # QFIRE: bmfire.f SAVE (ICNT/IYR1/IYR2/FMOIS/FDONE/PRMS and the never-reset SMALL/LARGE sums),
+    # COMMON /BMFCOM/ (fuel model + moisture), bmfint.f/bmfmrt.f statics (-fno-automatic locals that are
+    # read before being set on some paths: PHIS, MDCSA, PMORT, CSLP, ILS, IHS)
+    fi_icnt::Int; fi_iyr1::Int; fi_iyr2::Int; fi_fmois::Int; fi_fdone::Bool; fi_prms::Vector{Float32}
+    fi_small::Float32; fi_large::Float32
+    fc_mois::Matrix{Float32}; fc_mps::Matrix{Int32}; fc_fwg::Matrix{Float32}; fc_mext::Vector{Float32}
+    fc_depth::Float32; fc_atemp::Int32; fc_fwind::Float32; fc_flag::Vector{Int32}; fc_nd::Int; fc_nl::Int
+    fn_phis::Float32; fn_mdcsa::Vector{Float32}
+    fm_pmort::Matrix{Float32}; fm_cslp::Float32; fm_ils::Int32; fm_ihs::Int32
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -111,7 +120,12 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                0, 0, false, false,
                zeros(Float32, 7), 0, 0, 0f0, 0f0, 0f0, 0f0,
                zeros(Float32, 7), 0, 0, 0, 0f0, 0f0,
-               zeros(Float32, 7), zeros(Float32, 2))
+               zeros(Float32, 7), zeros(Float32, 2),
+               0, 0, 0, 0, false, zeros(Float32, 7), 0f0, 0f0,
+               zeros(Float32, 2, 3), zeros(Int32, 2, 3), zeros(Float32, 2, 7), zeros(Float32, 3),
+               0f0, Int32(0), 0f0, zeros(Int32, 3), 0, 0,
+               0f0, zeros(Float32, 2),
+               zeros(Float32, WWPB_NSCL, 2), 0f0, Int32(0), Int32(0))
 end
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
@@ -1270,4 +1284,383 @@ function bmsmgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
         end
     end
     return stands
+end
+
+"""
+    bmfire!(c, st, istd, iyr)
+
+wwpb/bmfire.f — prescribed/wild fire (QFIRE, GP 313; bmdrv.f:98). On the year's first stocked stand the
+option is fetched (FMOIS = moisture class 1-4, PRMS(1) = years until the next fire). Per stand: SCORCH is
+zeroed; the fuel model (8/9 by HABTYP, 10/12/13 by the downed-wood loads SMALL/LARGE — SAVEd sums that
+bmfire never resets, so they accumulate over every stand and year: a faithful quirk) feeds the Rothermel
+intensity (bmfint!); a fire that carries (FLAG(1)=0) burns the dead-wood pools and kills trees
+(bmfmrt!). On the last stand the option is re-filed: the next fire PRMS(1) years on if any stand burned,
+otherwise next year.
+"""
+function bmfire!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    c.fi_icnt >= c.bmend && (c.fi_icnt = 0)                          # :96
+    c.fi_icnt += 1
+    if c.fi_icnt == 1
+        c.fi_iyr1 = iyr
+        c.fi_fmois = 0
+        c.fi_fdone = false
+        if _wwpb_gpget2!(c.fi_prms, p.gp, 313, c.fi_iyr1, 7)          # :107 (NPRMS=2)
+            c.fi_iyr2 = c.fi_iyr1 + trunc(Int, c.fi_prms[1])
+            c.fi_fmois = trunc(Int, c.fi_prms[2])
+        end
+    end
+    fill!(st.scorch, 0f0)                                            # DO 203
+    c.fi_fmois <= 0 && return st
+    c.fc_nd = 3; c.fc_nl = 0
+    mois = c.fc_mois
+    if c.fi_fmois == 1
+        mois[1, 1] = 0.04f0; mois[1, 2] = 0.05f0; mois[1, 3] = 0.05f0; mois[2, 1] = 0.7f0
+        c.fc_atemp = 90; c.fc_fwind = 20.0f0 * 0.3f0
+    elseif c.fi_fmois == 2
+        mois[1, 1] = 0.08f0; mois[1, 2] = 0.08f0; mois[1, 3] = 0.1f0; mois[2, 1] = 1.1f0
+        c.fc_atemp = 70; c.fc_fwind = 10.0f0 * 0.3f0
+    elseif c.fi_fmois == 3
+        mois[1, 1] = 0.12f0; mois[1, 2] = 0.12f0; mois[1, 3] = 0.14f0; mois[2, 1] = 1.5f0
+        c.fc_atemp = 70; c.fc_fwind = 4.0f0 * 0.3f0
+    elseif c.fi_fmois == 4
+        mois[1, 1] = 0.16f0; mois[1, 2] = 0.16f0; mois[1, 3] = 0.18f0; mois[2, 1] = 1.5f0
+        c.fc_atemp = 70; c.fc_fwind = 6.0f0 * 0.3f0
+    end
+    for iag in 1:5                                                   # DO 100 (SMALL/LARGE never reset)
+        c.fi_small = c.fi_small + st.ddwp[1, iag]
+        c.fi_large = c.fi_large + st.ddwp[2, iag]
+    end
+    small = c.fi_small; large = c.fi_large
+    fmd = st.habtyp <= 0 ? 8 : st.habtyp < 400 ? 9 : 8
+    (small <= 6 && large > 15) && (fmd = 10)
+    (small > 6 && small <= 15 && large <= 20) && (fmd = 10)
+    (small > 6 && small <= 15 && large > 20) && (fmd = 12)
+    (small > 15 && small <= 30 && large <= 25) && (fmd = 12)
+    (small > 15 && small <= 30 && large > 25) && (fmd = 13)
+    (small > 30 && large >= 30) && (fmd = 13)
+    mps = c.fc_mps; fwg = c.fc_fwg
+    if fmd == 8
+        mps[1, 1] = 2000; mps[1, 2] = 109; mps[1, 3] = 30
+        fwg[1, 1] = 0.069f0; fwg[1, 2] = 0.046f0; fwg[1, 3] = 0.115f0
+        c.fc_depth = 0.2f0; c.fc_mext[1] = 0.3f0
+    elseif fmd == 9
+        mps[1, 1] = 2500; mps[1, 2] = 109; mps[1, 3] = 30
+        fwg[1, 1] = 0.134f0; fwg[1, 2] = 0.019f0; fwg[1, 3] = 0.007f0
+        c.fc_depth = 0.2f0; c.fc_mext[1] = 0.25f0
+    elseif fmd == 10
+        mps[1, 1] = 2000; mps[1, 2] = 109; mps[1, 3] = 30; mps[2, 1] = 1500
+        fwg[1, 1] = 0.138f0; fwg[1, 2] = 0.092f0; fwg[1, 3] = 0.23f0
+        mps[2, 1] = 0                       # bmfire.f:290 `MPS(2,1) = .092` — INTEGER MPS ⇒ 0 (typo for FWG)
+        c.fc_depth = 1.0f0; c.fc_mext[1] = 0.25f0
+        c.fc_nl = 1
+    elseif fmd == 12
+        mps[1, 1] = 1500; mps[1, 2] = 109; mps[1, 3] = 30
+        fwg[1, 1] = 0.184f0; fwg[1, 2] = 0.644f0; fwg[1, 3] = 0.759f0
+        c.fc_depth = 2.3f0; c.fc_mext[1] = 0.2f0
+    elseif fmd == 13
+        mps[1, 1] = 1500; mps[1, 2] = 109; mps[1, 3] = 30
+        fwg[1, 1] = 0.322f0; fwg[1, 2] = 1.058f0; fwg[1, 3] = 1.288f0
+        c.fc_depth = 3f0; c.fc_mext[1] = 0.25f0
+    end
+    byram, _flame = bmfint!(c, st)
+    byram = byram / 60.0f0
+    sh = (63.0f0 / (140.0f0 - Float32(c.fc_atemp))) * (powf(byram, 7.0f0 / 6.0f0) /
+          powf(byram + powf(c.fc_fwind, 3.0f0), 0.5f0))
+    if c.fc_flag[1] == 0
+        c.fi_fdone = true
+        smburn = (fmd == 10 || fmd == 12 || fmd == 13) ? 0.2f0 : 0.35f0
+        lgburn = 0.5f0
+        for iage in 1:5                                              # DO 1000
+            st.ddwp[1, iage] = st.ddwp[1, iage] * smburn
+            for i in 2:WWPB_MXDWSZ
+                st.ddwp[i, iage] = st.ddwp[i, iage] * lgburn
+            end
+            for ipc in 1:3
+                st.sdwp[ipc, 1, iage] = st.sdwp[ipc, 1, iage] * smburn
+                for i in 2:(WWPB_MXDWHZ + 1)
+                    st.sdwp[ipc, i, iage] = st.sdwp[ipc, i, iage] * lgburn
+                end
+            end
+        end
+        for ipc in 1:2, i in 1:WWPB_MXDWHZ                           # DO 2000
+            st.dwphos[ipc, i] = st.dwphos[ipc, i] * lgburn
+        end
+        bmfmrt!(c, st, istd, iyr, sh, fmd)
+    end
+    if c.fi_icnt >= c.bmend && c.fi_fdone
+        gp_add!(p.gp, c.fi_iyr2, 313, c.fi_prms[1:2], Int32[0])
+    elseif c.fi_icnt >= c.bmend
+        gp_add!(p.gp, iyr + 1, 313, c.fi_prms[1:2], Int32[0])
+    end
+    return st
+end
+
+"""
+    bmfint!(c, st) -> (BYRAM, FLAME)
+
+wwpb/bmfint.f — Rothermel/Albini fire intensity from the BMFCOM fuel model (MPS/FWG/DEPTH/MEXT/MOIS,
+FWIND, slope SLP). Sets FLAG(1)=1 when the fine dead fuel is too wet to carry (MDCSA(1) ≤ 0), FLAG(2/3)
+wind diagnostics, MEXT(2) live-fuel moisture of extinction. All single precision with glibc libm.
+"""
+function bmfint!(c::WwpbPpeCtx, st::WwpbStand)
+    mps = c.fc_mps; fwg = c.fc_fwg; mois = c.fc_mois; mext = c.fc_mext
+    tthet = st.slp > 1.0f0 ? st.slp / 100.0f0 : st.slp
+    rhop = 32f0; lhv = 8000f0; stc = 0.0555f0; se = 0.01f0
+    large1 = c.fc_nd; large2 = c.fc_nl
+    ifines = (1, c.fc_nl > 0 ? 1 : 0)
+    noclas = Float32[c.fc_nd, c.fc_nl]
+    bulk = zeros(Float32, 2, 7); isize = zeros(Int, 2, 7)
+    g = zeros(Float32, 2, 7); a = zeros(Float32, 2, 7); f = zeros(Float32, 2, 7)
+    wo = zeros(Float32, 2, 7); qig = zeros(Float32, 2, 7); gs = zeros(Float32, 2, 7)
+    ai = zeros(Float32, 2); mcsa = zeros(Float32, 2); bse = zeros(Float32, 2); sigma1 = zeros(Float32, 2)
+    wo1 = zeros(Float32, 2); ir = zeros(Float32, 2); barns = zeros(Float32, 2); fx = zeros(Float32, 2)
+    mdcsa = c.fn_mdcsa
+    for i in 1:2, j in 1:7
+        bulk[i, j] = fwg[i, j] / c.fc_depth
+        isize[i, j] = j
+    end
+    byram = 0f0; sigma = 0f0; gamma = 0f0; lhv1 = 0f0
+    c.fc_flag[1] = 0; c.fc_flag[2] = 0; c.fc_flag[3] = 0
+    sum1 = 0f0; sum2 = 0f0; sum3 = 0f0; sum4 = 0f0
+    for i in 1:2                                                     # DO 200: sort by MPS, descending
+        jmax = trunc(Int, noclas[i])
+        if jmax > 1
+            for j in 1:(jmax - 1), k in 1:(jmax - j)
+                ida = isize[i, k]; idb = isize[i, k + 1]
+                if Float32(mps[i, ida]) < Float32(mps[i, idb])
+                    isize[i, k + 1] = ida; isize[i, k] = idb
+                end
+            end
+        end
+    end
+    for i in 1:2                                                     # DO 205: drop SAV < 16
+        kmax = trunc(Int, noclas[i])
+        kmax < 1 && continue
+        for k in 1:kmax
+            j = isize[i, k]
+            if !(mps[i, j] >= 16)
+                noclas[i] = Float32(k - 1); break
+            end
+        end
+    end
+    n1 = trunc(Int, noclas[1]); n2 = trunc(Int, noclas[2])
+    noclas[1] = Float32(min(large1, n1)); noclas[2] = Float32(min(large2, n2))
+    for i in 1:2                                                     # DO 300
+        kmin = ifines[i]; kmax = trunc(Int, noclas[i])
+        if kmax != 0 && kmin <= kmax
+            for k in kmin:kmax
+                j = isize[i, k]
+                gs[i, j] = Float32(mps[i, j]) / rhop
+                a[i, j] = fwg[i, j] * gs[i, j]
+                gs[i, j] = expf(-138.0f0 / (Float32(mps[i, j]) + 1f-9))
+                ai[i] = ai[i] + a[i, j]
+                wo[i, j] = fwg[i, j] * (1 - stc)
+            end
+            for k in kmin:kmax
+                j = isize[i, k]
+                ai[i] != 0 && (f[i, j] = a[i, j] / ai[i])
+            end
+        end
+    end
+    at = ai[1] + ai[2]
+    fx[1] = ai[1] / (at + 1f-9)
+    fx[2] = 1 - fx[1]
+    fined = 0f0; finel = 0f0; wdfmn = 0f0; findm = 0f0
+    for i in 1:2                                                     # DO 400
+        n = ifines[i]; jm = trunc(Int, noclas[i])
+        (jm > 0 && n <= jm) || continue
+        for j in n:jm
+            jj = isize[i, j]
+            sa = Float32(mps[i, jj])
+            if i == 1
+                ep = sa != 0 ? expf(-138.0f0 / sa) : 0f0
+                wtfac = fwg[i, jj] * ep
+                wmfac = wtfac * mois[i, jj]
+                fined = fined + wtfac
+                wdfmn = wdfmn + wmfac
+            else
+                ep = sa != 0 ? expf(-500.0f0 / sa) : 0f0
+                finel = finel + fwg[i, jj] * ep
+            end
+        end
+        (i == 1 && fined != 0) && (findm = wdfmn / fined)
+    end
+    if finel != 0.0f0
+        factor = fined / finel
+        xmoisl = 2.9f0 * factor * (1 - findm / (mext[1] + 1f-9)) - 0.226f0
+        xmoisl < mext[1] && (xmoisl = mext[1])
+    else
+        xmoisl = 100f0
+    end
+    mext[2] = xmoisl
+    for i in 1:2                                                     # DO 500
+        aa1 = 0f0; aa2 = 0f0; aa3 = 0f0; aa4 = 0f0; aa5 = 0f0
+        jm = trunc(Int, noclas[i]); n = ifines[i]
+        (jm != 0 && n <= jm) || continue
+        for k in n:jm
+            j = isize[i, k]
+            ax = f[i, j]; sigm = Float32(mps[i, j])
+            if sigm < 48.0f0
+                aa5 += a[i, j]
+            elseif sigm < 96.0f0
+                aa4 += a[i, j]
+            elseif sigm < 192.0f0
+                aa3 += a[i, j]
+            elseif sigm < 1200.0f0
+                aa2 += a[i, j]
+            else
+                aa1 += a[i, j]
+            end
+            qig[i, j] = 250.0f0 + 1116.0f0 * mois[i, j]
+            mcsa[i] = mcsa[i] + ax * mois[i, j]
+            bse[i] = bse[i] + ax * se
+            sigma1[i] = sigma1[i] + ax * Float32(mps[i, j])
+            lhv1 = lhv1 + ax * lhv
+            sum4 = sum4 + bulk[i, j] * fwg[i, j]
+            sum1 = sum1 + fwg[i, j]
+            sum2 = sum2 + fwg[i, j] / rhop
+            sum3 = sum3 + fx[i] * f[i, j] * qig[i, j] * gs[i, j]
+        end
+        for k in n:jm
+            j = isize[i, k]
+            sigm = Float32(mps[i, j])
+            ai[i] != 0.0f0 && (ai[i] = ai[i] + 1f-9)                 # :265 (re-added per class)
+            g[i, j] = (sigm < 48.0f0 ? aa5 : sigm < 96.0f0 ? aa4 : sigm < 192.0f0 ? aa3 :
+                       sigm < 1200.0f0 ? aa2 : aa1) / ai[i]
+            wo1[i] = wo1[i] + g[i, j] * wo[i, j]
+        end
+        beta = mcsa[i] / (mext[i] + 1f-9)
+        mdcsa[i] = 1 - beta * (2.59f0 - beta * (5.11f0 - beta * 3.52f0))
+        mext[i] < mcsa[i] && (mdcsa[i] = 0f0)
+        bse[i] != 0.0f0 && (barns[i] = 0.174f0 / powf(bse[i], 0.19f0))
+        barns[i] > 1.0f0 && (barns[i] = 1.0f0)
+        sigma = sigma + fx[i] * sigma1[i]
+        ir[i] = wo1[i] * lhv1 * mdcsa[i] * barns[i]
+    end
+    mdcsa[1] <= 0.0f0 && (c.fc_flag[1] = 1)
+    if mdcsa[1] > 0.0f0
+        rhop1 = sum4 / (sum1 + 1f-9)
+        beta1 = sum2 * rhop1 / (sum1 + 1f-9)
+        sigma == 0.0f0 && (sigma = 1f-9)
+        best = 3.348f0 / powf(sigma, 0.8189f0)
+        rat = beta1 / (best + 1f-9)
+        a1 = 133.0f0 / powf(sigma, 0.7913f0)
+        v = powf(sigma, 1.5f0)
+        gamma = (v * powf(rat, a1) * expf(a1 * (1 - rat))) / (495.0f0 + 0.0594f0 * v)
+        ir[1] = gamma * ir[1]; ir[2] = gamma * ir[2]
+        xir = ir[1] + ir[2]
+        rhobqig = rhop1 * sum3
+        b = (0.792f0 + 0.681f0 * sqrt(sigma)) * (0.1f0 + beta1)
+        xio = (xir * expf(b)) / (192.0f0 + 0.2595f0 * sigma)
+        beta1 != 0.0f0 && (c.fn_phis = 5.275f0 * tthet * tthet / powf(beta1, 0.3f0))
+        xm1 = 0.02526f0 * powf(sigma, 0.54f0)
+        xn1 = 0.715f0 * expf(-0.000359f0 * sigma)
+        c1 = 7.47f0 * expf(-0.133f0 * powf(sigma, 0.55f0))
+        rat != 0.0f0 && (c1 = c1 / powf(rat, xn1))
+        wmax = 0.9f0 * xir
+        w = c.fc_fwind * 88.0f0
+        phiw = c1 * powf(w, xm1)
+        r = xio * (1.0f0 + c.fn_phis + phiw) / (rhobqig + 1f-9)
+        byram = xir * r * 384.0f0 / sigma
+        (w != 0.0f0 && sigma < 175.0f0) && (c.fc_flag[3] = 1)
+        w > wmax && (c.fc_flag[2] = 1)
+    end
+    flame = 0.45f0 * powf(byram / 60.0f0, 0.46f0)
+    return byram, flame
+end
+
+"""
+    bmfmrt!(c, st, istd, iyr, sh, fmd)
+
+wwpb/bmfmrt.f — fire mortality from scorch height SH: crown-scorch % by class, PMORT by the Ryan-Reinhardt
+bark-thickness model (ISPH=10: the Peterson/Arbaugh ponderosa-pine logistic); OAKILL += PMORT, the beetle
+ledgers PBKILL/ALLKLL are cut by the survivors, killed trees enter DWPHOS/SDWP, SCORCH = 1−PMORT where the
+(last computed) CSLP > 25. Faithful quirks: the dummy FM is implicitly REAL while BMFIRE passes the INTEGER
+fuel model, so `FM .NE. 1/8/9` always holds (a denormal) ⇒ every tree ≤ 1" DBH dies; PMORT, CSLP, ILS, IHS
+are static locals (classes with no trees reuse the last stand's PMORT).
+"""
+function bmfmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer, sh::Float32, fmd::Integer)
+    p = c.p
+    upsiz = p.upsiz
+    fm = reinterpret(Float32, Int32(fmd))         # INTEGER actual read through a REAL dummy
+    pmort = c.fm_pmort
+    dbh = zeros(Float32, WWPB_NSCL)
+    dbh[1] = Float32(upsiz[1]) / 2.0f0
+    for isiz in 2:WWPB_NSCL
+        dbh[isiz] = Float32(upsiz[isiz-1]) + (Float32(upsiz[isiz]) - Float32(upsiz[isiz-1])) / 2.0f0
+    end
+    seas = -1f0
+    _bth(isp, d) = isp == 1 ? 0.054f0 + 0.025f0 * d : isp == 2 ? -0.045f0 + 0.0629f0 * d :
+                   isp == 3 ? 0.065f0 * d : isp == 4 ? 0.043f0 * d : isp == 5 ? 0.022f0 + 0.043f0 * d :
+                   isp == 6 ? -0.152f0 + 0.021f0 * d : isp == 7 ? 0.0271f0 + 0.0143f0 * d :
+                   isp == 8 ? 0.126f0 + 0.025f0 * d : isp == 9 ? 0.015f0 * d :
+                   isp == 10 ? -0.0376f0 + 0.0584f0 * d : 0.0271f0 + 0.022f0 * d
+    _bth1(isp) = isp == 1 ? 0.054f0 + 0.025f0 : isp == 2 ? -0.045f0 + 0.0629f0 : isp == 3 ? 0.065f0 :
+                 isp == 4 ? 0.043f0 : isp == 5 ? 0.022f0 + 0.043f0 : isp == 6 ? -0.152f0 + 0.021f0 :
+                 isp == 7 ? 0.0271f0 + 0.0143f0 : isp == 8 ? 0.126f0 + 0.025f0 : isp == 9 ? 0.015f0 :
+                 isp == 10 ? -0.0376f0 + 0.0584f0 : 0.0271f0 + 0.022f0
+    for ityp in 1:2, isiz in 1:WWPB_NSCL                             # DO 100 / 110
+        st.tree[isiz, ityp] > 0.0f0 || continue
+        isp = st.isph[ityp]
+        crl = st.hts[isiz, ityp] * (st.crs[isiz, ityp] / 100.0f0)
+        sl = sh - (st.hts[isiz, ityp] - crl)
+        sl < 0.0f0 && (sl = 0.0f0)
+        sl > crl && (sl = crl)
+        c.fm_cslp = 100.0f0 * (sl / crl)
+        cslp = c.fm_cslp
+        if dbh[isiz] > 1.0f0
+            if isp == 10
+                if cslp < 90.0f0
+                    c.fm_ils = 1; c.fm_ihs = 0
+                elseif cslp < 100.0f0
+                    c.fm_ils = 0; c.fm_ihs = 1
+                elseif cslp == 100.0f0
+                    c.fm_ils = -1; c.fm_ihs = -1
+                end
+                d = dbh[isiz] <= 4.5f0 ? 3f0 : dbh[isiz] <= 7.5f0 ? 6f0 : dbh[isiz] <= 10.5f0 ? 9f0 : 12f0
+                pmort[isiz, ityp] = 1.0f0 / (1 + expf(-1.16f0 + 1.04f0 * seas + 1.94f0 * Float32(c.fm_ils) -
+                                     0.12f0 * Float32(c.fm_ihs) + 0.14f0 * 2.54f0 * d))
+            else
+                c.fm_cslp = 100.0f0 * (sl * (2.0f0 * crl - sl) / (crl * crl))
+                cslp = c.fm_cslp
+                bth = _bth(isp, dbh[isiz])
+                x = expf(-1.941f0 + 6.316f0 * (1 - expf(-bth)) - 0.000535f0 * cslp * cslp)
+                pmort[isiz, ityp] = 1 / (1 + x)
+            end
+        else
+            if cslp > 50 || (fm != 1f0 && fm != 8f0 && fm != 9f0) || st.hts[isiz, ityp] < 3
+                pmort[isiz, ityp] = 1.0f0
+            else
+                if isp == 10
+                    p1 = 1.0f0 / (1.0f0 + expf(-1.16f0 + 1.04f0 * seas + 1.94f0 + 0.14f0 * 2.54f0 * 3.0f0))
+                else
+                    p1 = 1.0f0 / (1.0f0 + expf(-1.941f0 + 6.316f0 * (1.0f0 - expf(-_bth1(isp))) -
+                                               0.000535f0 * cslp * cslp))
+                end
+                h1 = 6.0f0
+                pmort[isiz, ityp] = p1 + (1.0f0 - p1) * (1.0f0 - (st.hts[isiz, ityp] - 3.0f0) / (h1 - 3.0f0))
+                pmort[isiz, ityp] < 0.0f0 && (pmort[isiz, ityp] = 0.0f0)
+            end
+        end
+    end
+    for ityp in 1:2, isiz in 1:WWPB_NSCL                             # DO 200 / 210
+        st.oakill[isiz, ityp] = st.oakill[isiz, ityp] + pmort[isiz, ityp]
+        if ityp == 1
+            st.pbkill[isiz] = st.pbkill[isiz] * (1 - pmort[isiz, 1])
+            st.allkll[isiz] = st.allkll[isiz] * (1 - pmort[isiz, 1])
+        end
+        j = Int(p.l2d[isiz])
+        (ityp == 1 && j > 0) && (st.dwphos[1, j] = st.dwphos[1, j] + pmort[isiz, ityp] * st.tree[isiz, ityp])
+        j = j + 1
+        jj = Int(st.iqptyp[ityp])
+        add = pmort[isiz, ityp] * st.tree[isiz, ityp] * st.tvol[isiz, ityp]
+        if jj >= 1
+            st.sdwp[jj, j, 1] = st.sdwp[jj, j, 1] + add
+        elseif add != 0f0
+            error("WWPB bmfmrt: IQPTYP($istd,$ityp)=0 with killed volume — bmfmrt.f:203 writes SDWP out of bounds")
+        end
+        (ityp == 1 && c.fm_cslp > 25.0f0) && (st.scorch[isiz] = 1.0f0 - pmort[isiz, ityp])
+    end
+    return st
 end

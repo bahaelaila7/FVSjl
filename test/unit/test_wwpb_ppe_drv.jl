@@ -23,6 +23,8 @@ function _drv_records(path)
             push!(recs, cur)
         elseif t[1] == "L"
             cur["L"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", parse(Int, t[5]), _h32(t[6]), _h32(t[7]))
+        elseif t[1] == "F"
+            cur["F"] = (parse(Int, t[2]), parse(Int, t[3]), parse(Int, t[4]), reinterpret(Float32, parse(UInt32, t[5]; base = 16)))
         elseif t[1] == "Q"
             cur["Q"] = (parse(Int, t[2]), parse(Int, t[3]), t[4] == "T", t[5] == "T", parse(Int, t[6]))
         elseif t[1] == "B"
@@ -69,6 +71,9 @@ function _drv_load(r)
         st.arems .= v[6:16]; st.aarems .= v[17:26]; st.atreei .= v[27:37]
     end
     haskey(r, "Q") && (st.mylsts = Int32(r["Q"][5]))
+    if haskey(r, "F")
+        st.habtyp = Int32(r["F"][1]); st.isph .= Int32[r["F"][2], r["F"][3]]; st.slp = r["F"][4]
+    end
     return st
 end
 
@@ -97,10 +102,11 @@ const _DRV_FN = Dict("BMCWIN" => FVSjl.bmcwin!, "BMLITE" => FVSjl.bmlite!, "BMOB
                      "BMMORTF" => FVSjl.bmmortf_ppe!, "BMMORTS" => FVSjl.bmmorts_ppe!, "BMCGRF" => FVSjl.bmcgrf_ppe!,
                      "BMCBKP" => FVSjl.bmcbkp_ppe!, "BMCNUM" => FVSjl.bmcnum_ppe!, "BMISTD" => FVSjl.bmistd_ppe!,
                      "BMATCT" => FVSjl.bmatct_ppe!, "BMSETP" => FVSjl.bmsetp!, "BMIPS" => FVSjl.bmips!,
-                     "BMSANI" => FVSjl.bmsani!, "BMSALV" => FVSjl.bmsalv!, "BMSMGT" => FVSjl.bmsmgt!)
+                     "BMSANI" => FVSjl.bmsani!, "BMSALV" => FVSjl.bmsalv!, "BMSMGT" => FVSjl.bmsmgt!,
+                     "BMFIRE" => FVSjl.bmfire!)
 const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMATCT", "BMSETP", "BMSANI", "BMSALV", "BMSMGT")   # called once per year with all stands
 const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307,
-                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0, "BMSETP" => 301, "BMSANI" => 308, "BMSALV" => 318, "BMSMGT" => 315)
+                       "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0, "BMSETP" => 301, "BMSANI" => 308, "BMSALV" => 318, "BMSMGT" => 315, "BMFIRE" => 313)
 
 _g(c, p) = (c.dryon, p.wasdry, p.rvod, c.avhigh, c.sdhigh, c.avsdi, c.sdsdi, c.avwet, c.sdwet, c.sdd)
 function _g!(c, p, g)
@@ -176,9 +182,10 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
 end
 
 # replayed calls per dump: years in the dump window × (1 landscape call | 2 stand calls)
-_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt") ? 6 : case == "d_core" ? 5 : 12
+_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt") ? 6 : case == "d_core" ? 5 :
+                    case == "d_fire" ? 13 : case == "d_fire2" ? 7 : 12
 const _DRV_NCALL = Dict((c, l) => _drv_years(c) * (l ? 1 : 2) for c in ("d_stress", "d_stress2", "d_stress3",
-                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt") for l in (false, true))
+                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt", "d_fire", "d_fire2") for l in (false, true))
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
@@ -187,7 +194,8 @@ const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDF
                    [("d_core", r) for r in ("BMSETP", "BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS")] ∪
                    [("d_nstk", "BMSETP")] ∪
                    [(c, r) for c in ("d_ips", "d_ips3") for r in ("BMSETP", "BMCBKP", "BMIPS")] ∪
-                   [("d_mgmt", r) for r in ("BMSANI", "BMSALV", "BMSMGT")]
+                   [("d_mgmt", r) for r in ("BMSANI", "BMSALV", "BMSMGT")] ∪
+                   [("d_fire", "BMFIRE"), ("d_fire2", "BMFIRE")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES

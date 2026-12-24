@@ -7,7 +7,7 @@ def f(name, *vals):
     for v in vals:
         s += f"{'' if v is None else v:>10s}"
     return s.rstrip() + "\n"
-def stand(sid, si="60.0"):
+def stand(sid, si="60.0", tre="lpst.tre"):
     return f"""ADDSTAND
 
 STDIDENT
@@ -21,16 +21,16 @@ TREEFMT
 (I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,
 T60,7I1,T60,F3.0)
 OPEN            2.
-lpst.tre
+{tre}
 TREEDATA         2.
 CLOSE            2.
 PROCESS
 
 """
-def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=()):
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0), extra_locs=(), tres={}):
     s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas)))
     s += "".join(f"{x:<26s}  {100.0*(i+len(stands)):10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(extra_locs)) + "-999\n"
-    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x, tre=tres.get(x, "lpst.tre")) for x in stands)
     s += "BMPPIN\n" + post + "END\n"
     return s + "PROJECT\nSTOP\n"
 BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
@@ -86,5 +86,14 @@ C["d_mgmt"] = master(BASE, HISTH2
     + f("SALVAGE", "1994.", None, "2.", "12.", "2.", "0.", "1.5") + "STAND2\n-999\n"
     + f("SLASHMGT", "1992.", None, "0.5", "0.9") + "STAND1\nSTAND2\n-999\n"
     + f("SLASHMGT", "1993.", None, "0.2", "0.4") + "STAND1\n-999\n")
+# QFIRE: dry fire every 2 years from 1991; wet (moisture 4) fire from 1992 that may not carry
+# QFIRE re-files (GPADD) do not enter the current cycle's option set, so in-cycle repeats need their own
+# records; the 1998 fire re-files for 2001 = cycle 2 (the GPADD path). STAND2 is ponderosa pine (ISPH=10:
+# the Peterson-Arbaugh mortality branch); SMALL/LARGE accumulate => fuel models 8 -> 10/12/13.
+C["d_fire"] = master(f("QFIRE", "1991.", "2.", "1.") + f("QFIRE", "1993.", "2.", "1.") + f("QFIRE", "1995.", "2.", "2.")
+                     + f("QFIRE", "1998.", "3.", "1.") + BASE, HISTH2, tres={"STAND2": "ppst.tre"})
+C["d_fire2"] = master(f("QFIRE", "1992.", "3.", "4.") + BASE, HIST)
+# the ponderosa-pine stand: lpst.tre with the species recoded LP -> PP
+open(os.path.join(here, "ppst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("LP ", "PP "))
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

@@ -8,6 +8,7 @@ C     and IYR <= env WWPB_DMPY. Appends to bmstate.dump. REAL as Z8.8.
       INCLUDE 'PPCNTL.F77'
       INCLUDE 'BMCOM.F77'
       INCLUDE 'BMPCOM.F77'
+      INCLUDE 'BMFCOM.F77'
       INCLUDE 'BMRCOM.F77'
       CHARACTER*(*) TAG
       CHARACTER*16 WANT, CY
@@ -88,6 +89,8 @@ C     and IYR <= env WWPB_DMPY. Appends to bmstate.dump. REAL as Z8.8.
      >   CVOLREM(ISTD,1),CVOLREM(ISTD,2),REMBKP(ISTD),
      >   (AREMS(ISTD,I),I=1,NSCL+1),(AAREMS(ISTD,I),I=1,NSCL),
      >   (ATREEI(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,3I8,1X,Z8.8)') 'F',HABTYP(ISTD),ISPH(ISTD,1),
+     >   ISPH(ISTD,2),SLP(ISTD)
       WRITE(96,'(A,2I6,2L2,I6)') 'Q',MINSCS,MAXSCS,LOKS,LOKS1,
      >   MYLSTS(ISTD)
       WRITE(96,'(A,3I6)') 'IQPTYP',IQPTYP(ISTD,1),IQPTYP(ISTD,2),
