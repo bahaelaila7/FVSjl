@@ -67,5 +67,7 @@ C["d_land2"] = master(f("VARYRAIN", "1.", "1.", "-0.3", "0.5") + f("VARYRAIN", "
 HISTH = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 300.0) + "-999\n"
 C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
                       + f("RPHERO", "1991.", None, "60.") + "STAND2\n-999\n", areas=(40.0, 2.0))
+# the core per-year kernels at FVS defaults (bmdrv.f:120-189)
+C["d_core"] = master(BASE, HIST)
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

@@ -440,17 +440,43 @@ end
 # -----------------------------------------------------------------------------
 function bmcbkp!(st::WwpbStand, w::WwpbState, coeffs;
                  nbgen::Int=1, nibgen::Int=2, ipson::Bool=false, ipsmin::Int=2,
-                 wpba::Vector{Float32}=zeros(Float32, 2), lfdbk::Bool=false, tfdbk::Float32=0.0f0)
+                 wpba::Vector{Float32}=zeros(Float32, 2), lfdbk::Bool=false, tfdbk::Float32=0.0f0,
+                 reprd_in::Union{Nothing,Float32}=nothing, reprdi_in::Union{Nothing,Float32}=nothing,
+                 lbad::Bool=false, ibadbb::Int=1, badrep::AbstractVector{Float32}=Float32[1, 1, 1])
     pbspec = Int(w.pbspec)
     msba = coeffs.msba; inc = coeffs.inc
     slinc = 5.0f0
-    reprd  = nbgen  == 1 ? 1.0f0 : nbgen  == 2 ? 1.5f0 : nbgen  == 3 ? 2.0f0 : 2.5f0
-    reprdi = nibgen == 1 ? 1.0f0 : nibgen == 2 ? 1.5f0 : nibgen == 3 ? 2.0f0 : 2.5f0
-    if pbspec == 3
-        reprd != 0.0f0 && (reprdi = reprd)
-        reprd = 0.0f0
+    if reprd_in === nothing
+        reprd  = nbgen  == 1 ? 1.0f0 : nbgen  == 2 ? 1.5f0 : nbgen  == 3 ? 2.0f0 : 2.5f0
+        reprdi = nibgen == 1 ? 1.0f0 : nibgen == 2 ? 1.5f0 : nibgen == 3 ? 2.0f0 : 2.5f0
+        if pbspec == 3
+            reprd != 0.0f0 && (reprdi = reprd)
+            reprd = 0.0f0
+        end
+    else            # the PPE driver resolves bmcbkp.f:72-92 with its SAVEd REPRD/REPRDI (wwpb_ppe_drv.jl)
+        reprd = reprd_in; reprdi = reprdi_in
+    end
+    # bad reproduction year (BKPKILL, bmcbkp.f:139-170): BADREP replaces INC, no STRIP term, no FINAL clamp
+    if lbad
+        @inbounds for isiz in 1:WWPB_NSCL
+            if ibadbb != 3 && pbspec != 3
+                if trunc(Int, st.final[2]) == isiz
+                    st.pbkill[isiz] -= st.final[3]
+                    st.bkp += st.final[1] * st.final[3] * badrep[pbspec]
+                    st.final[1] = 0.0f0; st.final[2] = 0.0f0; st.final[3] = 0.0f0
+                end
+                st.bkp += st.pbkill[isiz] * msba[isiz] * badrep[pbspec]
+                st.pbkill[isiz] = 0.0f0
+            end
+            if ibadbb >= 3
+                st.bkpips += badrep[3] * st.topkll[isiz] * msba[ipsmin] * st.tree[isiz, 1]
+                st.bkpips += badrep[3] * st.allkll[isiz] * msba[ipsmin]
+                st.allkll[isiz] = 0.0f0
+            end
+        end
     end
     @inbounds for isiz in 1:WWPB_NSCL
+        lbad && break
         if pbspec != 3
             if Int(st.final[2]) == isiz
                 st.pbkill[isiz] -= st.final[3]
@@ -474,7 +500,11 @@ function bmcbkp!(st::WwpbStand, w::WwpbState, coeffs;
     end
     reprdi *= slinc
     @inbounds for idtyp in 1:2, idsiz in 1:2
-        st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * reprdi
+        if lbad && ibadbb >= 3
+            st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * badrep[3]
+        else
+            st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * reprdi
+        end
         st.pslash[idtyp, idsiz] = 0.0f0
     end
     st.oldbkp = pbspec != 3 ? st.bkp : st.bkpips

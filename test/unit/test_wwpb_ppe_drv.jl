@@ -78,8 +78,11 @@ end
 const _DRV_FN = Dict("BMCWIN" => FVSjl.bmcwin!, "BMLITE" => FVSjl.bmlite!, "BMOBB" => FVSjl.bmobb!,
                      "BMDFOL" => FVSjl.bmdfol!, "BMQMRT" => FVSjl.bmqmrt!,
                      "BMPHER" => FVSjl.bmpher!, "BMAPH" => FVSjl.bmaph!, "BMPSTC" => FVSjl.bmpstc!,
-                     "BMDRGT" => FVSjl.bmdrgt!, "BMAGDW" => FVSjl.bmagdw!)
-const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT")   # called once per year with all stands
+                     "BMDRGT" => FVSjl.bmdrgt!, "BMAGDW" => FVSjl.bmagdw!,
+                     "BMMORTF" => FVSjl.bmmortf_ppe!, "BMMORTS" => FVSjl.bmmorts_ppe!, "BMCGRF" => FVSjl.bmcgrf_ppe!,
+                     "BMCBKP" => FVSjl.bmcbkp_ppe!, "BMCNUM" => FVSjl.bmcnum_ppe!, "BMISTD" => FVSjl.bmistd_ppe!,
+                     "BMATCT" => FVSjl.bmatct_ppe!)
+const _DRV_LANDSCAPE = ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMATCT")   # called once per year with all stands
 const _DRV_ACTK = Dict("BMCWIN" => 305, "BMLITE" => 306, "BMOBB" => 323, "BMDFOL" => 314, "BMQMRT" => 307,
                        "BMPHER" => 302, "BMAPH" => 303, "BMPSTC" => 304, "BMDRGT" => 309, "BMAGDW" => 0)
 
@@ -101,7 +104,10 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
     nstd = maximum(r["istd"] for r in recs)
     # SPLAAR: the AREALOCS area of each stand (stand order == AREALOCS order in these cases)
     area = Dict(strip(l.id) => l.area for l in m.locs)
-    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = Float32[area[strip(id)] for id in m.stand_ids[1:nstd]],
+    loc = Dict(strip(l.id) => l for l in m.locs)
+    ids = [strip(id) for id in m.stand_ids[1:nstd]]
+    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = Float32[area[id] for id in ids],
+                         xloc = Float32[loc[id].x for id in ids], yloc = Float32[loc[id].y for id in ids],
                          micyc = 2, bmend = recs[1]["L"][4])
     land = routine in _DRV_LANDSCAPE
     lastcyc = 0; ncall = 0; nmoved = 0; bad = String[]
@@ -143,19 +149,24 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
     return ncall, nmoved, bad
 end
 
+# replayed calls per dump: years in the dump window × (1 landscape call | 2 stand calls)
+_drv_years(case) = case == "d_land3" ? 6 : case == "d_core" ? 5 : 12
+const _DRV_NCALL = Dict((c, l) => _drv_years(c) * (l ? 1 : 2) for c in ("d_stress", "d_stress2", "d_stress3",
+                        "d_land", "d_land2", "d_land3", "d_core") for l in (false, true))
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
                    [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMAGDW")] ∪ [("d_land2", "BMDRGT")] ∪
-                   [("d_land3", "BMPHER")]
+                   [("d_land3", "BMPHER")] ∪
+                   [("d_core", r) for r in ("BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
         n, moved, bad = _drv_replay(case, routine)
         isempty(bad) || @info "$case $routine mismatches" bad[1:min(end, 5)]
-        @test n == (case == "d_land3" ? 6 : routine in _DRV_LANDSCAPE ? 12 : 24)
+        @test n == _DRV_NCALL[(case, routine in _DRV_LANDSCAPE)]
         @test isempty(bad)
-        if routine == "BMAGDW"
+        if routine in ("BMAGDW", "BMMORTF", "BMCGRF", "BMCBKP", "BMCNUM", "BMATCT", "BMISTD", "BMMORTS")
             @test moved > 0                                   # runs every year, no keyword (no control)
         elseif case == "d_land3"
             # RPHERO screens (bmpher.f:94-96): STAND1 > 10% infested, STAND2 only 2 acres => REPPHE stays 1

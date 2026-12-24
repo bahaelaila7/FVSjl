@@ -63,10 +63,25 @@ mutable struct WwpbPpeCtx
     ps_prms::Vector{Float32}; ps_pspray::Float32
     # BMPHER/BMAPH (locals; -fno-automatic keeps PRMS between calls)
     ph_prms::Vector{Float32}
+    # the existing per-stand kernels (bmcgrf!/bmcbkp!/bmcnum!/bmistd!/bmmort!) read a WwpbState + coeffs:
+    # `w` mirrors PBSPEC/UPSIZ/ISCMIN and carries BMS0 across the kernel call (see _wwpb_w!)
+    w::WwpbState
+    coeffs::Any
+    oldgrf::Vector{Float32}          # bmdrv.f local OLDGRF(NSCL)
+    # BMCBKP SAVE + the bad-year BMCOM members it sets (BKPKILL, GP 317)
+    bk_icnt::Int; bk_iyr1::Int; bk_iyr2::Int; bk_prms::Vector{Float32}
+    bk_reprd::Float32; bk_reprdi::Float32
+    lbad::Bool; badrep::Vector{Float32}
+    # BMATCT: the landscape spatial state (WwpbLandscape) + its OW GP fetch PRMS
+    xloc::Vector{Float32}; yloc::Vector{Float32}
+    ls::Any
+    at_prms::Vector{Float32}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
-                    micyc::Integer = 2, bmend::Integer = length(sarea))
+                    micyc::Integer = 2, bmend::Integer = length(sarea),
+                    xloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)),
+                    yloc::AbstractVector{<:Real} = zeros(Float32, length(sarea)))
     z = () -> zeros(Float32, 7)
     WwpbPpeCtx(p, Int(micyc), Int.(miy), Int(bmend), Float32.(sarea), zeros(Int32, WWPB_MXSTND),
                0, 0, 0, zeros(Float32, 4), 0f0, 0f0, 0f0, zeros(Float32, WWPB_NSCL, 2),
@@ -77,7 +92,128 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                fill(true, length(sarea)), false, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0,
                zeros(Float32, 7), 0, 0f0, 0f0, 0f0, 0f0,
                zeros(Float32, 1), 0f0,
-               zeros(Float32, 7))
+               zeros(Float32, 7),
+               wwpb_defaults!(nothing), nothing, zeros(Float32, WWPB_NSCL),
+               0, 0, 0, zeros(Float32, 7), 0f0, 0f0, false, zeros(Float32, 3),
+               Float32.(xloc), Float32.(yloc), nothing, zeros(Float32, 7))
+end
+
+# Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
+# returns the stream after a kernel call. coeffs = the BMINIT tables of `p`.
+function _wwpb_w!(c::WwpbPpeCtx)
+    p = c.p; w = c.w
+    w.pbspec = p.pbspec
+    w.upsiz = Float32.(p.upsiz); w.iscmin = copy(p.iscmin)
+    w.rng_s0 = p.rng_s0; w.rng_ss = p.rng_ss
+    c.coeffs = (msba = p.msba, upba = p.upba, inc = p.inc, wpba = p.wpba, l2d = Int.(p.l2d))
+    return w
+end
+_wwpb_w_back!(c::WwpbPpeCtx) = (c.p.rng_s0 = c.w.rng_s0; c)
+
+# bmdrv.f DO 40 / DO 45 kernels on the PPE state (the one implementation each, in wwpb_landscape.jl)
+bmmortf_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (bmmort!(st, false); st)
+bmmorts_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (bmmort!(st, true); st)
+function bmcgrf_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    w = _wwpb_w!(c); bmcgrf!(st, w, c.oldgrf; lcdens = c.p.lcdens); _wwpb_w_back!(c); st
+end
+"""
+    bmcbkp_ppe!(c, st, istd, iyr)
+
+wwpb/bmcbkp.f on the PPE state: the SAVEd generation multipliers (bmcbkp.f:72-92; REPRDI keeps the
+×SLINC of the previous call unless NIBGEN resets it), the BKPKILL bad-reproduction-year fetch (GP 317,
+:94-136: first stocked stand of the year; LBAD stays on through IYR2; IBADBB=4 sets the main beetle
+and Ips BADREP), then the brood kernel `bmcbkp!`.
+"""
+function bmcbkp_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p; w = _wwpb_w!(c)
+    pbspec = Int(p.pbspec)
+    nbgen = Int(p.nbgen); nibgen = Int(p.nibgen)
+    nbgen == 1 && (c.bk_reprd = 1.0f0); nbgen == 2 && (c.bk_reprd = 1.5f0)
+    nbgen == 3 && (c.bk_reprd = 2.0f0); nbgen > 3 && (c.bk_reprd = 2.5f0)
+    (pbspec != 3 && !p.ipson) && (c.bk_reprdi = 0f0)
+    nibgen == 1 && (c.bk_reprdi = 1.0f0); nibgen == 2 && (c.bk_reprdi = 1.5f0)
+    nibgen == 3 && (c.bk_reprdi = 2.0f0); nibgen > 3 && (c.bk_reprdi = 2.5f0)
+    if pbspec == 3
+        c.bk_reprd != 0f0 && (c.bk_reprdi = c.bk_reprd)
+        c.bk_reprd = 0f0
+    end
+    c.bk_icnt >= c.bmend && (c.bk_icnt = 0)
+    c.bk_icnt += 1
+    if c.bk_icnt == 1
+        c.bk_iyr1 = iyr
+        c.lbad = false
+        if _wwpb_gpget2!(c.bk_prms, p.gp, 317, c.bk_iyr1, 7)
+            c.lbad = true
+            c.bk_iyr2 = c.bk_iyr1 + trunc(Int, c.bk_prms[1]) - 1
+            p.ibadbb = Int32(trunc(Int, c.bk_prms[2]))
+            if p.ibadbb == 4
+                c.badrep[pbspec] = c.bk_prms[3]; c.badrep[3] = c.bk_prms[4]
+            else
+                c.badrep[p.ibadbb] = c.bk_prms[3]
+            end
+            c.bk_iyr2 = _wwpb_refile!(c, c.bk_prms, 4, c.bk_iyr2, 317)
+        else
+            iyr <= c.bk_iyr2 && (c.lbad = true)
+        end
+    end
+    bmcbkp!(st, w, c.coeffs; ipson = p.ipson, ipsmin = Int(p.ipsmin), wpba = p.wpba, lfdbk = p.lfdbk,
+            tfdbk = p.tfdbk, reprd_in = c.bk_reprd, reprdi_in = c.bk_reprdi,
+            lbad = c.lbad, ibadbb = Int(p.ibadbb), badrep = c.badrep)
+    c.bk_reprdi *= 5.0f0                                          # :288 REPRDI = REPRDI * SLINC (SAVEd)
+    _wwpb_w_back!(c); st
+end
+
+"""
+    bmatct_ppe!(c, stands, iyr)
+
+wwpb/bmatct.f on the PPE state: the Outside-World GP fetches (OWVALUES GP 310; OWIPSDV GP 311 when IPSON)
+skipped when OUTOFF (:181-200), then the landscape dispersal kernel `bmatct_multi!` with the BMPPIN
+ATTRACT/OW parameters, SDD/RVOD from the drought model and the bad-year LBAD/IBADBB/BADREP.
+"""
+function bmatct_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p; w = _wwpb_w!(c)
+    n = length(stands)
+    if c.ls === nothing
+        c.ls = WwpbLandscape(c.xloc[1:n], c.yloc[1:n], c.sarea[1:n], c.stock[1:n];
+                             cbkpo = p.cbkpo, cbaho = p.cbaho, cbaspo = p.cbaspo, cspo = p.cspo,
+                             cbao = p.cbao, crvond = p.crvond)
+        c.ls.acdone = p.acdone
+    end
+    ls = c.ls
+    ls.stock .= c.stock[1:n]
+    if !p.outoff
+        if _wwpb_gpget2!(c.at_prms, p.gp, 310, iyr, 7)
+            c.at_prms[1] >= 0f0 && (ls.cbkpo[1] = c.at_prms[1]); c.at_prms[2] >= 0f0 && (ls.cbaho[1] = c.at_prms[2])
+            c.at_prms[3] >= 0f0 && (ls.cbaspo[1] = c.at_prms[3]); c.at_prms[4] >= 0f0 && (ls.cspo[1] = c.at_prms[4])
+            c.at_prms[5] >= 0f0 && (ls.cbao = c.at_prms[5]); c.at_prms[6] >= 0f0 && (ls.crvond = c.at_prms[6])
+        end
+        if p.ipson && _wwpb_gpget2!(c.at_prms, p.gp, 311, iyr, 7)
+            c.at_prms[1] >= 0f0 && (ls.cbkpo[2] = c.at_prms[1]); c.at_prms[2] >= 0f0 && (ls.cbaho[2] = c.at_prms[2])
+            c.at_prms[3] >= 0f0 && (ls.cbaspo[2] = c.at_prms[3]); c.at_prms[4] >= 0f0 && (ls.cspo[2] = c.at_prms[4])
+        end
+    end
+    for i in 1:n                                                   # ATTC/ATTBYK are BMCOM per stand
+        ls.attc[:, i] .= stands[i].attc; ls.attbyk[:, i] .= stands[i].attbyk
+    end
+    t3(v) = (v[1], v[2], v[3])
+    bmatct_multi!(ls, stands, w; usera = t3(p.usera), selfa = t3(p.selfa), userc = t3(p.userc),
+                  urmax = t3(p.urmax), outoff = p.outoff, ufloat = p.ufloat, sdd = c.sdd, rvod = p.rvod,
+                  stocko = p.stocko, lbad = c.lbad, ibadbb = Int(p.ibadbb), badrep = t3(c.badrep),
+                  ipson = p.ipson, msba = p.msba)
+    for i in 1:n
+        stands[i].attc .= ls.attc[:, i]; stands[i].attbyk .= ls.attbyk[:, i]
+    end
+    p.acdone = ls.acdone
+    _wwpb_w_back!(c)
+    return stands
+end
+function bmcnum_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p; w = _wwpb_w!(c)
+    bmcnum!(st, w, c.coeffs; ipson = p.ipson, usera = (p.usera[1], p.usera[2], p.usera[3]))
+    _wwpb_w_back!(c); st
+end
+function bmistd_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    w = _wwpb_w!(c); bmistd!(st, w, c.coeffs; sarea = c.sarea[istd]); _wwpb_w_back!(c); st
 end
 
 # BMRANN on the PPE stream (COMMON /BMRNCM/ BMS0) — same generator as wwpb_rand!.
