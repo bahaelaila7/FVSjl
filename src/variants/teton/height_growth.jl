@@ -125,7 +125,8 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
                 mis = mis_hg_mult(s, i))
             continue
         elseif !_tt_default_ht(sp)
-            error("TT height_growth! sp $sp not yet ported — not in ttt01")
+            # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species
+            error("TT height_growth!: species index $sp outside 1:18")
         end
         d < 1.5f0 && continue                        # small tree → REGENT (chunk 6); HTG stays 0
         # SBB coefficient row

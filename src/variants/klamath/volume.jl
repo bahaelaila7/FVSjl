@@ -338,10 +338,9 @@ end
 ★ VOL(1) TOTAL CUBIC is BIT-EXACT vs live (validated per-tree vs a standalone R5TAP driver + the FVSnc
 treelist: SP D11.5 17.6==17.6, DF D12.7 20.9==20.9, big SP D34.6 277.4≈277.3). Total cubic integrates the
 raw DIB (TCUBIC stump-cyl + 4-ft Smalian + tip); the R5TAP DIBs match live to 4 decimals (9.9332/8.4859/…).
-MERCH (VOL4) here = primary product to MTOPP=6\" IB (MERLEN length == live). ⚠ The FVS .sum 'Merch CuFt'
-is MCF = VOL(4)+VOL(7) [primary-to-6\" + topwood 6\"→4\"], gated on D≥DBHMIN(ISPC), and board uses
-BFTOPD (no ×BARK, FVS abe179c7) tops (fvsvol.f:337-512). VOL(7) topwood + the DBHMIN gate + the bark-adjusted board recompute
-are the remaining merch-driver pieces (measured, not yet ported) — see docs/NC_VARIANT_PORT_AUDIT.md.
+MERCH (VOL4) here = primary product to MTOPP IB (MERLEN length == live); the FVS volume call runs with SPFLG=0, so
+VOL(7)=0 and MCF = VOL(4) (fvsvol.f:512; see nc_wo2w_merch). Board uses the BFTOPD/BFSTMP pass (no ×BARK, FVS
+abe179c7). The D≥DBHMIN / D≥BFMIND gates and CFTOPK/BFTOPK trims are applied by the caller (compute_volumes_nc!).
 Needs CUTFLG/CUPFLG=1 (NC .sum ⇒ on). ERRFLAG paths: d<1 or h<5 ⇒ 0."
 function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float32 = 6.0f0,
                      bftop::Float32 = mtopp, stump::Float32 = 1.0f0, bfstmp::Float32 = stump,

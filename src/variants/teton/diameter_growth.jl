@@ -239,7 +239,8 @@ function dgf!(s::StandState, ::Teton)
                 wk2[i] = dds
             end
         else
-            error("TT dgf! DDS form for sp $sp not yet ported — not in ttt01")
+            # unreachable: the branches above cover all 18 TT species
+            error("TT dgf!: species index $sp outside 1:18")
         end
     end
     return s

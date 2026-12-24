@@ -5,7 +5,8 @@
 # mirroring dgf!/IE height_growth!. V3 regime (LV2ATV=.FALSE., zones ICH/IDF/SBS/SBPS):
 #   HTG(i) = V3HTG(sp, HT, DBH, DG) · Y,  Y = SCALE · XHMULT(sp) · MISHGF   (htgf.f:1612-1635)
 # V3HTG (bc_v3_htg) already folds MtoFT·MLT (MLT=HCOR2). MISHGF (mistletoe) = 1 for BC.
-# HTG uses chunk-3 DG output (t.diam_growth). ⚠ V2 regime (other zones, htgf.f:1618-1622 exp-form) TODO.
+# HTG uses chunk-3 DG output (t.diam_growth). V2 regime (ESSF/MS/PP, htgf.f:1618-1622 exp-form) = bc_v2_height_growth!
+# below (strict-oracle test: test/integration/test_bcv2sei.jl).
 # =============================================================================
 
 """height_growth!(s, ::BritishColumbia; scale) — per-tree periodic height increment → trees.ht_growth (V3)."""

@@ -754,7 +754,7 @@ _r9_iforst(kodfor::Integer) = (k = Int(kodfor); k > 10000 ? (k ÷ 100) % 100 : k
 NE per-tree volume driver (the Region-9 analogue of the SN `compute_volumes!`
 body): NVEL R9 Clark cubic via `r9clark_cubic`, with the NE IFOR-dependent merch
 standards. Loads cuft/merch-cuft/saw-cuft/board-feet per tree (board feet = Scribner
-via R9LOGS bucking + r9bdft). Broken-top (CFTOPK) reuse is TODO.
+via R9LOGS bucking + r9bdft). Broken-top trees are trimmed with CFTOPK/BFTOPK (vols.f:193) below.
 """
 function compute_volumes_ne!(s::StandState)
     # LS `.sum` BdFt is Scribner (vol2) EXCEPT on the R9 forests that FVS maps to International

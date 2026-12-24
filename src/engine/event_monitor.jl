@@ -513,7 +513,9 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     # Extension-set TSTV4 variables (evtstv.f:649-660): defined only while the extension's EVSET4 holds (EVUST4 clears).
     (i4 = get(_EV_TSTV4, name, 0)) > 0 ? (ctx.state === nothing ? NaN32 : get(ctx.state.control.ev_x.tstv4, i4, NaN32)) :
     (ac = _ev_alpha_const(name, ctx.state)) !== nothing ? ac :
-    name in _EV_KNOWN_NAMES ? error("event-monitor variable not yet ported: $name") :
+    # Unreachable for a name EVMON loaded: every _EV_KNOWN_NAMES variable is set in the EVTSTV tables or handled
+    # above (checked by COMPUTE/IF-ing each one on an SN stand). A hit means a variable lost its loader.
+    name in _EV_KNOWN_NAMES ? error("event-monitor variable has no loader: $name") :
     NaN32                                      # a name FVS does not know is a never-computed user variable (EVUSRV)
 end
 
@@ -1009,7 +1011,8 @@ function _ev_evldx_imp(nm::Symbol, ctx::EventCtx, s::StandState, x::Vector{Float
     nm === :STRSTAT  && return _ev_strstat(s, x)
     nm in _EV_FFE_FUNS && return _ev_ffe(nm, s, x)
     nm === :CLSPVIAB && return _ev_clspviab(s, ctx, x)
-    error("event-monitor function not yet ported: $nm")
+    # Unreachable: _ev_call handles MOD…INDEX and every other _EV_CALL function has a branch above or in _EV_FFE_FUNS.
+    error("event-monitor function has no EVLDX branch: $nm")
 end
 
 # SUMSTAT(I, J) (evldx.f MYSTR 10400): IOSUM(J, I), the summary-table row I (I ≤ ICYC+1) column J (1-22).

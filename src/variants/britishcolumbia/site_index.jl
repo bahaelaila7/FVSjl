@@ -23,7 +23,7 @@ function bc_site_index_setup!(s::StandState)
     p.forest_idx <= 0 && (p.forest_idx = Int32(4))    # bc/grinit.f:201 IFOR=4; bc/forkod.f never changes it
     # SDImax (Stage): SDIDEF = BAMAX/(0.5454154·PMSDIU/100). BAMAX from user (control.ba_max) or the
     # BC site-series default (sitset.f SELECT CASE Zone/SubZone/Series, in m²/ha → convert to ft²/ac).
-    # ⚠ full sitset table is chunk-2 TODO; ICHmw2/01 (all_BC, the hardcoded zone) = 89 m²/ha (oracle .out
+    # The full sitset.f Zone→SubZone→Series BAMAX table is bc_sitset_bamax (becset.jl); ICHmw2/01 (all_BC) = 89 m²/ha (oracle .out
     # "MAXIMUM BASAL AREA FOR ICHmw2/01 IS SET BY DEFAULT TO 89.0 SQ M/HA"). 89/0.2295643 = 387.69 ft²/ac.
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 85.0f0
     z, sz, ser, _ = bc_becset(s)                              # BEC zone (default ICHmw2/01); sitset BAMAX table

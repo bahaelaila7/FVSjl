@@ -90,8 +90,8 @@ end
     mortality!(s, ::BritishColumbia; fint, book_snags)
 
 BC mortality (canada/bc/morts.f). V3 per-species RIP (tabular FMRT / LMRT logistic) → RIPP (BAMAX/RZ
-weighting) → WKI = P·(1−(1−RIPP)^FINT); climate-death when weighted SDImax < 5. V2 Hamilton path errors
-(not yet ported — needs a V2 fixture). Reuses the shared apply-tail.
+weighting) → WKI = P·(1−(1−RIPP)^FINT); climate-death when weighted SDImax < 5. The V2 zones (ESSF/MS/PP) run
+`bc_v2_mortality!` below (strict-oracle test: test/integration/test_bcv2sei.jl). Reuses the shared apply-tail.
 """
 function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees

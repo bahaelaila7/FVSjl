@@ -323,8 +323,8 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     # keeps that value for FVS_TreeList MortPA via s.scratch.mort_killed (a record with 5-yr MORTEXP·FINT/5 > PROB reports MortPA > TPA).
     wk2_raw = fill(-1f0, n)
     # oc/morts.f:493-504: ORGANON ran ⇒ WK2(I)=MORTEXP(I)·(FINT/5) for every record (the per-record ORGANON kill
-    # MORTEXP stashed by the DG driver, fscale already applied). [No-big-6 stands take the FVS-native SDI path, :506-546
-    # + VARMRT — not yet ported for OC.]
+    # MORTEXP stashed by the DG driver, fscale already applied). [No-big-6 stands (SMORMT=0) took the FVS-native SDI
+    # path, oc/morts.f:506-546 + VARMRT, through the shared driver above.]
     if smormt > 0f0
         @inbounds for i in 1:n
             p = t.tpa[i]; p <= 0f0 && continue

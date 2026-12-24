@@ -1342,8 +1342,9 @@ mortality (`max(BASE, PROB·(1−survival))`) — drawing the damage RNG via BWE
 in FVS ISCT/IND1 order (the damage seed DSEEDD=55329 lives in `w.rng_s0`, saved/restored
 across cycles by the persistent state, matching BWERPT/BWERGT). Every routine here is
 dump-replay bit-exact vs FVSem_wsbwe (host_defol.key). Early-returns leave the stand
-byte-identical: inactive state, the BUDLITE/GENDEFOL branch (`lbudl`, deferred), a
-non-EM variant (host block-data not yet ported), or a stand with no budworm host.
+byte-identical: inactive state, a variant with no budworm host block-data (FVS links
+wsbwe/bwebk{bc,bm,ci,ec,em,so,tt}.f only — all seven ported in wsbwe_ibwspm_for), or a stand
+with no budworm host. The BUDLITE/GENDEFOL weather branch (`lbudl`) runs below.
 """
 function wsbwe_apply!(s::StandState, old_tpa, fint)
     w = s.wsbwe

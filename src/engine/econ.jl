@@ -100,8 +100,9 @@ Cost or revenue from harvesting one tree record (species `sp`, DBH `dbh`, `tpa` 
 eccalc.f): each record whose species (0 = all) and DBH range `[lo, hi)` match the tree
 contributes `amount × volume`, where the volume is per-tree (TPA), per-MBF
 (BF_1000 = bdft·tpa/1000), or per-CCF (FT3_100 = cuft·tpa/100). The LOG-graded units 4/5
-(BF_1000_LOG / FT3_100_LOG) need the ecvol.f per-log bucking + echarv.f DIB-grade bucketing
-subsystem — UNPORTED, so they fall through to `vol=0` here (kw_econ! warns at parse time).
+(BF_1000_LOG / FT3_100_LOG) are priced per log by `econ_harv!` (econ_calc.jl, echarv.f) from the ECVOL
+per-log slots for FVS_EconHarvestValue; they contribute 0 to this whole-tree sum (live: they do not reach
+FVS_EconSummary Revenue/PNV; strict tests test/fixtures/econ_logs).
 Inert for sn.key: live FVS also yields 0 revenue there (the harvests don't qualify).
 """
 function harvest_value(records::AbstractVector{EconCostRev}, sp::Integer, dbh::Float32,

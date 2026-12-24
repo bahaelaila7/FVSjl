@@ -27,8 +27,8 @@ const EM_AUTOES_OCURNF = let m = zeros(Float32, 19, 20)
     m[10,:] = Float32[0,0,1,1,1,0,1,0,1,0,0,0,0,1,0,1,1,0,1,1]  # PP
     m
 end
-# AUTOES OCURNF dispatch: default 1.0 (IE keeps its validated occ=OCURHT behavior; its own OCURNF is a TODO);
-# EM uses its table. (esinit.f XESMLT=1.0 default ⇒ XESMLT factor inert; only OCURNF needed.)
+# AUTOES OCURNF dispatch: default 1.0; EM uses its table, IE/KT IE_AUTOES_OCURNF and CI CI_AUTOES_OCURNF (their own
+# establishment.jl files). (esinit.f XESMLT=1.0 default ⇒ XESMLT factor inert; only OCURNF needed.)
 @inline autoes_ocurnf(::AbstractVariant, ifo::Integer, sp::Integer)::Float32 = 1.0f0
 @inline autoes_ocurnf(::EasternMontana, ifo::Integer, sp::Integer)::Float32 =
     (1 <= sp <= 19 && 1 <= ifo <= 20) ? @inbounds(EM_AUTOES_OCURNF[sp, ifo]) : 1.0f0

@@ -7,7 +7,8 @@
 #
 # Coefficients: `dg... `no — `htg_lthg.csv` (57 LTHG blocks: SPP, PRETTYNAME[zones], SI/B3/C [old],
 # CN/CNSI/DG/DG2/DBH1/DBH2/HT2 [new]) + LTSP[15,3] = A1/B1/B2 per species (htgf.f:112-126, hardcoded
-# below). MLT = HCOR2 (height calib, engine state; default 1). ⚠ V2 regime (htgf.f:1620/1796) TODO.
+# below). MLT = HCOR2 (height calib, engine state; default 1). V2 regime (htgf.f:1620/1796): height_growth.jl
+# bc_v2_height_growth! (test/integration/test_bcv2sei.jl).
 # =============================================================================
 
 # LTSP[sp] = (A1, B1, B2) old-v3 per-species constants (htgf.f:112-126). New-model sp (7,8,11,12,13,15) = 0.

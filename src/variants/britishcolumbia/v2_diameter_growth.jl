@@ -20,7 +20,7 @@ const BC_V2_DGDBAL = Float32[-2.08272,-2.03256,-2.11590,-1.76812,-0.80918,-2.283
 BC V2 large-tree DDS (dgf.f:1940 + 1992-1995), IE-form: `DDS = CONSPP + DGLD·ln(D) + DGBAL·BAL +
 CR·(DGCR + CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1)`; then `max(-9.21, log(max(0.001, DDS)))`.
 `d_in` inches; `conspp` (DGCON+COR+CCF terms) + `dgdsq` (habitat-class) come from the CONSPP resolution
-(bc_v2_dgcons!, task #133 — not yet ported). VALIDATED bit-exact (99.1%, ≤1 ULP) on all_BC_essf.
+(bc_v2_dgcons! below). VALIDATED bit-exact (99.1%, ≤1 ULP) on all_BC_essf.
 """
 @inline function bc_v2_dds(sp::Integer, d_in::Real, bal::Real, cr::Real, conspp::Real, dgdsq::Real)
     d = Float32(d_in); ald = flog(d)
