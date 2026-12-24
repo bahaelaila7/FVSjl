@@ -60,6 +60,11 @@ FC = kw('VOLUME', '', 'ALL', '', '', '', 60.0) + kw('BFVOLUME', '', 'ALL', '', '
 for v, st in (('bm', '41136808010497'), ('ca', '22960323010497'), ('ec', '1287295274290487'), ('oc', '24061836010900'),
               ('op', '24164991010900'), ('pn', '645179405126144'), ('so', '374286168489998'), ('wc', '30192973010497')):
     CASES[f'{v}_fc'] = (v, FC, st)
+# BLM forests (STDINFO 710 Roseburg / 709 Eugene) route OC/OP through BLMVOL, whose FC is oc|op formcl's FRMCLS override;
+# VOLUME alone sets FRMCLS too, and 60.6 ⇒ IFIX 60 (MEASURED FVSca_up: 60.6 ≡ 60, 61 moves 257 TreeList rows).
+CASES['oc_fcblm'] = ('oc', kw('STDINFO', 710.0) + FC, '645182389126144')
+CASES['op_fcblm'] = ('op', kw('STDINFO', 709.0) + FC, '374608587489998')
+CASES['ca_fcv'] = ('ca', kw('VOLUME', '', 'ALL', '', '', '', 60.6), '22960323010497')
 CASES['ca_fcsp'] = ('ca', kw('VOLUME', '', 'DF', '', '', '', 72.7) + kw('BFVOLUME', '', 'PP', '', '', '', 66.2), '22960323010497')
 
 def key_text(st, cards):
