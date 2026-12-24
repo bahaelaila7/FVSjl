@@ -998,7 +998,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # species (plots 8→WL, 10→LP). SQREGT/SQBWAF: estime.f SQREGT=√TIME−SQBWAF, REGT=TIME−BWAF; with no
             # WSBW (BWAF=SQBWAF=0) √regt=√TIME=SQREGT — mirrors the ie_estock call. The ingrowth path (tm≤2 ⇒
             # ps=0) stays BYTE-IDENTICAL, so the validated AUTOES-ingrowth tally is unperturbed.
-            ps = (is_ie && round(Int, tm_sp + 0.5f0) > 2) ?
+            ps = (is_ie && unsafe_trunc(Int, tm_sp + 0.5f0) > 2) ?
                  collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
                                    Float32(elev), b609.sqregt, b609.sqbwaf, b609.bwb4,
                                    occ, over_p)) :

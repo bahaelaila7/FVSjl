@@ -352,7 +352,7 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
     if topkilled || tht > 0f0
         t.norm_ht[i] = Int32(-1)
         if tht > 0f0
-            t.trunc[i] = round(Int32, tht * 100f0 + 0.5f0)
+            t.trunc[i] = unsafe_trunc(Int32, tht * 100f0 + 0.5f0)   # intree.f:517 ITRUNC=INT(THT*100.0+0.5) (INT truncates)
             t.height[i] <= tht && (t.height[i] = 0f0)
         end
     end
