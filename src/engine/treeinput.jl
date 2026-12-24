@@ -8,8 +8,8 @@
 # fixups FVS does: crown-class code → percent, birth-age flag, and the subplot
 # index (IPVEC) used later for per-plot expansion.
 #
-# Scope note: site-tree detection, DBH/species screening and the DBS read path are
-# not yet ported (not exercised by the basic SN stands); they slot in here later.
+# Also ported here: site-tree detection / off-plot site-tree drop (intree.f:218-285), the DATASCRN/TREEDATA DBH-species
+# screen (LDELTR, intree.f:476-490). The DBS read path (dbstreesin.f) builds the same TreeRecords in io/fia_database.jl.
 # =============================================================================
 
 # FIA Arceuthobium (dwarf mistletoe) damage-agent codes (mistoe/misdam.f). Used to seed the
@@ -118,6 +118,31 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         end
         rec_first = first && !db; first = false
         prev_ith = rec.history
+        # intree.f:218-285: a SITE TREE (damage agent 28 in pair 1, 2 or 3) is stored in SITETR while NSITET ≤ MAXSTR (only the
+        # INITRE site-tree echo reads it). Its severity codes age/plot: 1,3 total age, 2,4 breast-height age; 1,2 ON the plot,
+        # 3,4 OFF — an off-plot site tree is then dropped (IAXE ⇒ GO TO 30) ahead of the plot count and every other screen.
+        # Past MAXSTR (intree.f:234 GO TO 34) it stays a tree whatever its severity.
+        ihit = rec.damage[1] == 28 ? 1 : rec.damage[3] == 28 ? 2 : rec.damage[5] == 28 ? 3 : 0
+        if ihit > 0
+            p.n_site_trees += Int32(1)
+            if p.n_site_trees <= MAXSTR
+                k = Int(p.n_site_trees)
+                sidx, sfmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)   # intree.f:235-260 (JSPIN/JSPINDEF)
+                p.sp_format[sidx] = sfmt
+                p.sp_format_default <= 0 && (p.sp_format_default = sfmt)
+                p.site_trees[k, 1] = Float32(sidx); p.site_trees[k, 2] = rec.dbh
+                p.site_trees[k, 3] = rec.height;    p.site_trees[k, 4] = rec.birth_age
+                sev = rec.damage[2 * ihit]
+                (sev == 1 || sev == 3) && (p.site_trees[k, 5] = 1f0)
+                (sev == 2 || sev == 4) && (p.site_trees[k, 5] = 2f0)
+                (sev == 1 || sev == 2) && (p.site_trees[k, 6] = 1f0)
+                if sev == 3 || sev == 4
+                    p.site_trees[k, 6] = 2f0
+                    tail = Int8(rec.birth_age > 0f0)          # LBIRTH(I) of the slot the next record overwrites
+                    continue
+                end
+            end
+        end
         # Subplot index (IPVEC/ITRE) is assigned to EVERY record before the dead /
         # non-stockable exclusions (intree.f: plot counting precedes those checks),
         # so the numbering matches FVS even when some records aren't kept.

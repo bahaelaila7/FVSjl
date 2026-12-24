@@ -496,19 +496,21 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     iflen <= 0 && return s
     feff = c.ifert_eff
     t = s.trees; ba = s.plot.basal_area
-    ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
+    yr = htg_period(s.variant)                       # /CONTRL/ YR (5 SN, 10 for the 10-yr-native variants)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
-        dib = d * bark_ratio(ba_a, ba_b, t.species[i], d)
+        # ffert.f:150 BARKS=BRATIO(ISPC,D,HT(I)) — the variant's own bark ratio. The linear bark_a/bark_b cache is only
+        # SN-family's BRATIO: it is 0 (⇒ 0.80 floor) for CR, a 0.9 stand-in for NC redwood, 1 ULP off KT's BKRAT, ….
+        dib = d * variant_bratio(s, Int(t.species[i]), d, t.height[i])
         bal = (1f0 - t.crown_ratio[i] / 100f0) * ba   # basal area in larger trees (PCT in crown_ratio)
         rdds = fexp(0.1108f0 * flog(d) + 0.003004f0 * bal / flog(d + 1f0))   # ffert.f EXP/ALOG = glibc expf/logf (fmath.jl)
         rdds > 2.6f0 && (rdds = 2.6f0)
         dg  = t.diam_growth[i]
         dds = 2f0 * dib * dg + dg * dg                # squared-diameter change this cycle
-        ddsit = (dds / 5f0) * (rdds * iflen * feff + ifint - iflen)
-        t.diam_growth[i] = sqrt(dib * dib + ddsit * 5f0 / fint) - dib
-        htgit = (t.ht_growth[i] / 5f0) * (1.1626f0 * iflen * feff + ifint - iflen)
-        t.ht_growth[i]   = htgit * 5f0 / fint
+        ddsit = (dds / yr) * (rdds * iflen * feff + ifint - iflen)          # ffert.f:162 DDSIT=(DDS/YR)*(…)
+        t.diam_growth[i] = sqrt(dib * dib + ddsit * yr / fint) - dib        # :163-164 DDSYR=DDSIT*YR/FINT
+        htgit = (t.ht_growth[i] / yr) * (1.1626f0 * iflen * feff + ifint - iflen)
+        t.ht_growth[i]   = htgit * yr / fint
     end
     return s
 end

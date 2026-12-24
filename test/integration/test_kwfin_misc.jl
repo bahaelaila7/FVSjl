@@ -16,8 +16,13 @@
 #   oc_inp      ORGANON INPFILE (orin.f:400 → org_intree.f): the stand's trees from a prepared .INP file (header SITEAR/SDIDEF/
 #   op_inp      INDS/IAGE/IPTINV, ACALIB records, ICR = NINT(CR·100) unconverted, a DBH-0 record screened), BAF −1 / BRK 0,
 #               LNOTRE (IPTKNT 0, no FVS09) and LORGPREP (CRATET skips PREPARE: the file's ACALIB stands)
-# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,op,ws,bc,kt}_up
-# 2026-12-23) — each .sum (when written) + SHA-256 of every output table.
+#   sn_sitetree site trees (intree.f:271-298): damage agent 28 with severity 1-4 ⇒ SITETR row (SITE INDEX/AGE flags);
+#               severity 3/4 = OFF the plot ⇒ the record is not a tree (IAXE GO TO 30): plot 110's four trees all leave
+#   sn_fminbad  FMIN with two names fmin.f's TABLE lacks (FUELBOGS, NOTAKEY): FNDKEY KODE=1 ⇒ FVS01 each, block goes on
+#   cr_fertiliz FERTILIZ (ffert.f:148-166) on a DSNin stand: BARKS = the variant's BRATIO(ISPC,D,HT) and the YR basis —
+#   ca_fertiliz CR's linear bark cache is 0 (⇒ the 0.80 floor), CA's bark is wc_bratio's power/linear per species
+# FVS_Error is compared in its INSERT order. Goldens: test/fixtures/kwfin_misc/make_goldens.py (FVS{sn,ca,nc,so,oc,op,ws,bc,kt,cr}_up
+# 2026-12-23; sn_sitetree/sn_fminbad/cr_fertiliz/ca_fertiliz 2026-12-24) — each .sum (when written) + SHA-256 of every output table.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -46,8 +51,8 @@ for l in eachline(joinpath(_KWM_DIR, "tables.sha256"))
     push!(get!(_KWM_GOLD, String(c), Pair{String,String}[]), String(t) => String(h))
 end
 
-@testset "keyword reader FVS01 + HABTYP FVS14/FVS03 vs FVS{v}_up" begin
-    @test length(_KWM_CASES) == 15
+@testset "keyword reader FVS01 + HABTYP FVS14/FVS03 + site trees + FERTILIZ vs FVS{v}_up" begin
+    @test length(_KWM_CASES) == 19
     d = mktempdir()
     for c in _KWM_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
