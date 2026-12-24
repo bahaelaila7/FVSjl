@@ -169,6 +169,10 @@ C["d_year"] = master(f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.",
 # of the SVS commons (PUTSTD/GETSTD save only the first NDEAD/NSVOBJ/NCWD slots: docs/FVS_SOURCE_BUGS.md)
 C["d_svs"] = C["d_year"].replace("CLOSE            2.\nPROCESS", "CLOSE            2.\nSVS\nPROCESS")
 assert C["d_svs"].count("\nSVS\n") == 2
+# + MORTMULT x50 on the small trees in cycle 1: Prognosis kills whole records (WK2 = PROB before BMKILL), BMKILL's
+# PROB - 1E-6 clamp (:205-206) puts WK2 below BASMRT, so BTKL takes the beetle share MBTL (:291-297)
+C["d_btkl"] = C["d_svs"].replace("CLOSE            2.\nSVS\n", "CLOSE            2.\nSVS\n" + f("MORTMULT", "1.", "0.", "50.", "0.", "6."))
+assert C["d_btkl"].count("MORTMULT") == 2
 # DISPERSE listing only the stands added after it (STAND2, STAND3 = PPE stands 2, 3 at BM list positions 1, 2):
 # FVS indexes the BM arrays by list position (BMSDIT/BMKILL/STOCK/NONSTOCK), by SINDX = BMSDIX (the DO-40/45
 # routines, SPLAAR/SPLALO, BMOUT) and by the PPE stand number (BMHIST, stand-list keywords) at once. The live
@@ -178,5 +182,23 @@ C["d_dsub"] = (locs(("STAND1", "STAND2", "STAND3"), (40.0, 25.0, 30.0)) + stand(
                + stand("STAND2") + stand("STAND3", tre="ppst.tre") + "BMPPIN\n" + _H23
                + f("SANITIZE", "1993.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND2\nSTAND3\n-999\n"
                + "END\nPROJECT\nSTOP\n")
+# d_dsub with every keyword family of d_year (drought + WETSCORE, pheromones, Ips, OW, fire, BKPKILL, sanitation /
+# salvage / slash): BMAVG/BMDRGT test STOCK at the list position and read the arrays, SPLAAR and WTSC at SINDX (WTSC
+# is filled by WETSCORE record order: SINDX 3 reads the never-set WTSC(3) = 0); STAND3 carries grand fir.
+_HY = (f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND2", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND3", 6, 40.0) + "-999\n"
+       + f("BMHIST", None, "3.") + "%-26s    %10d%10.1f\n" % ("STAND3", 4, 30.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 3, 50.0) + "-999\n")
+C["d_dsub2"] = (locs(("STAND1", "STAND2", "STAND3"), (40.0, 25.0, 30.0)) + stand("STAND1") + "BMPPIN\n"
+                + f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.")
+                + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5")
+                + f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + f("IPSDV", "3.", "12.", "2.", "0.5")
+                + f("BKPKILL", "1993.", "2.", "4.", "0.5", "2.") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                + f("QFIRE", "1995.", "2.", "1.") + f("ATTRACT", None, "3.", "1.2", "4.", "0.8", "12.")
+                + f("REPRODN", "1.", "5.", "3.", "20.") + f("BMFDBK", "40.") + f("RVDENSE") + f("RANNSEED", "12345.") + BASE
+                + "END\n" + stand("STAND2") + stand("STAND3", tre="gfst.tre") + "BMPPIN\n" + _HY
+                + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND2", 0.7) + "%-26s    %10.3f\n" % ("STAND3", 0.3) + "-999\n"
+                + f("RPHERO", "1991.", None, "60.") + "STAND2\nSTAND3\n-999\n"
+                + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND2\nSTAND3\n-999\n"
+                + f("SALVAGE", "1996.", None, "5.", "18.", "4.", "0.", "0.7") + "STAND3\n-999\n"
+                + f("SLASHMGT", "1997.", None, "0.5", "0.9") + "STAND2\n-999\n" + "END\nPROJECT\nSTOP\n")
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

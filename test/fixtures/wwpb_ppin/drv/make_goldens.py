@@ -9,7 +9,7 @@ routine listed in ROUTINES[case], runs the oracle with WWPB_DMP=<routine> WWPB_D
 Each case is also run once with COPYSUM + YIELDS ahead of its final STOP: PPE writes the per-stand summary
 tables only through those post-PROJECT output keywords (ppin.f options 21/26 -> yields.f SUMOUT), so <case>.ysum
 holds every stand's .sum rows (no headings) - the reference for the jl per-stand .sum (OCVREM(7) RTCUFT)."""
-import os, shutil, subprocess, sys, tempfile
+import os, re, shutil, subprocess, sys, tempfile
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ppbmp/dmp/FVSppbmp_sdmp'
 here = os.path.dirname(os.path.abspath(__file__))
 ROUTINES = {
@@ -37,6 +37,8 @@ ROUTINES = {
     'd_core':    (1994, ['BMSETP', 'BMMORTF', 'BMCGRF', 'BMCBKP', 'BMCNUM', 'BMATCT', 'BMISTD', 'BMOUT', 'BMMORTS']),
     'd_svs':     (2010, ['BMKILL']),
     'd_dsub':    (2010, ['BMKILL']),
+    'd_dsub2':   (2010, ['BMKILL']),
+    'd_btkl':    (2010, ['BMKILL']),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
     shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)
@@ -52,7 +54,9 @@ with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
         p = subprocess.run(f'ulimit -c 0; timeout 300 {ORACLE}', shell=True, cwd=td, input=rsp.encode(),
                            env={k: v for k, v in os.environ.items() if k not in ('WWPB_DMP', 'WWPB_DMPY')},
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.ysum'))
+        # the run date/time in the -999 heading records is the only non-reproducible field: fixed text
+        ysum = re.sub(r'\d\d-\d\d-\d{4} \d\d:\d\d:\d\d', 'MM-DD-YYYY HH:MM:SS', open(os.path.join(td, f'{case}.sum')).read())
+        open(os.path.join(here, f'{case}.ysum'), 'w').write(ysum)
         print(case, 'YIELDS exit', p.returncode)
         shutil.copy(os.path.join(here, f'{case}.key'), td)
         for r in routines:

@@ -181,6 +181,13 @@ _svs_cmp(t) = [occursin(r"^[A-Z][A-Z0-9] ", l) ? (f = split(l); f[[11, 13, 15, 1
         jy == oy || @info "PPE master runner per-stand .sum mismatch" case
         @test length(jy) == length(oy) >= 2 * 2
         @test jy == oy
+        gsv = sort([f for f in readdir(_PPE_DRV) if startswith(f, "$(case)_")])   # SVS cases (d_svs, d_btkl)
+        @test sort(collect(keys(res.files))) == gsv
+        for f in gsv
+            a = _svs_cmp(res.files[f]); b = _svs_cmp(read(joinpath(_PPE_DRV, f), String))
+            a == b || @info "PPE SVS picture mismatch" case f findfirst(i -> a[i] != b[i], 1:min(length(a), length(b)))
+            @test a == b
+        end
         if case in ("d_land", "d_out")                       # BM-version MORTS residual from the third cycle
             @test _ppe_upto(res.bml, 2:5, 2010) == _ppe_upto(gb, 2:5, 2010)
             @test _ppe_upto(res.bmc, 7:10, 2010) == _ppe_upto(gc, 7:10, 2010)
@@ -199,13 +206,7 @@ _svs_cmp(t) = [occursin(r"^[A-Z][A-Z0-9] ", l) ? (f = split(l); f[[11, 13, 15, 1
     # ones of 2000 and 2010, in PPE stand order) and the index; status 90 = BMKILL's SVMORT(2, BTKL) snags, and
     # STAND2's snag slots past STAND1's leftovers (tree# 486..970) = the PPE stand swap of the SVS commons
     sv = _ppe_master_run("d_svs")
-    gsv = sort([f for f in readdir(_PPE_DRV) if startswith(f, "d_svs_")])
-    @test sort(collect(keys(sv.files))) == gsv && length(gsv) == 8
-    for f in gsv
-        a = _svs_cmp(sv.files[f]); b = _svs_cmp(read(joinpath(_PPE_DRV, f), String))
-        a == b || @info "PPE SVS picture mismatch" f findfirst(i -> a[i] != b[i], 1:min(length(a), length(b)))
-        @test a == b
-    end
+    @test length(sv.files) == 8              # 6 pictures + index + ground file, compared in the case loop above
     s90 = [split(l)[1] for l in split(sv.files["d_svs_004.svs"], '\n') if occursin(r"^[A-Z][A-Z0-9] +\d+ 90 ", l)]
     @test length(s90) == 342
     @test count(==("GF"), s90) == 1         # a non-host WWPB snag: STAND1's stale BTKL at a STAND2 grand-fir record
