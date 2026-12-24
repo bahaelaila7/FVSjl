@@ -1206,3 +1206,81 @@ override, unrelated to the trap):
   mismatches.
 
 Upstream draft: /workspace/.postswap/resume/upstream_bc_sthgzone.md.
+
+## dbsqlite/dbscalib.f:180 + canada/bc/htgf.f:2103-2106 + canada/bc/dgf.f:1950-1988 + canada/bc/morts.f:660 — four BC traps behind a measured-DG SBS stand and EP/OH-only SBS stands (FIXED: private oracle, 2026-12-24)
+
+Found by fu-1224 while goldening an SBS stand with a measured DG (bcv2sei KAM-SBSmm/03 on SBS15hd = SBS15h + a DG on every
+record) and EP/OH-only SBS stands (KAM-SBSmm/03 on EPOH / BIGEPOH, the V2blank / V2big lists with every species EP or OH).
+Each trap only shows once the one before it is guarded; stock FVSbc_up dies at the first.
+
+**1. dbsqlite/dbscalib.f:180 `RCORMULT=EXP(LOG(DCORTEM)/DWCI)` with WCI = 0 (shared by every variant).** DGDRIV's large-tree
+calibration aborts a species whose corrected sum of squares is negative ("POOR SELECTION OF GROWTH SAMPLE TREES",
+canada/bc/dgdriv.f:510-516, GO TO 190; every variant's dgdriv.f has the block). That path leaves WC = 0 (:487), so
+WCI(IREFI) = 0 at :637, CORTEM = EXP(COR) = 1 and NUMCAL = N ≥ FNMIN (:194). DBSCALIB writes the row (CORTEM ≠ 1 .OR.
+NUMCAL ≥ FNMIN) and evaluates LOG(1)/0 = 0/0 ⇒ SIGFPE (invalid) whenever CALBSTDB is on. MEASURED (instrumented
+FVSbc_up, KAM-SBSmm/03 + SBS15hd, any GROWTH periods): K = 12 AT and 13 AC, DCORTEM 1.0, DWCI 0.0, NUMCAL 13 / 22, FN 13 / 22,
+SVAR not recomputed (the :180 block is skipped). The main output prints the POOR SELECTION line for AT and AC. Any variant
+with a POOR SELECTION species and CALBSTDB traps the same way (and, since the 2026-12-24 csnxx0 private guard, a zero
+CSNXX takes this path too).
+FIX: `IF (DWCI.GT.0.0D0) THEN RCORMULT=EXP(LOG(DCORTEM)/DWCI) ELSE RCORMULT=DCORTEM`. With no weight given to the input data
+there is no read correction to back out; the row reports the scale factor (1.0).
+
+**2. canada/bc/htgf.f:2103-2106 V3HTG `HTM ** (DBH1 + DBH2·D)` with HTM < 0.** Behind (1), the run traps in V3HTG
+(htgf.f:1635 ← grincr.f:447). MEASURED: ISPC 15 OH, HTM −8.015 m, D 36.42 cm, DGM 3.155 cm, exponent −0.2224 − 0.00098·D;
+a negative base to a non-integer power is invalid. The negative height comes from the V3 height model itself: its
+`DG·DGM + DG2·DGM²` factor goes negative for a large DGM, e.g. OH HTM 11.44 m, DGM 18.92 cm ⇒ V3HTG −63.8 ft. Those DGs
+come from the EP/OH stale DDS (bug 3) scaled ×4 by the ln(4)-capped calibration. A zero height with the new-model
+exponent < 0 traps too (0**x divides by zero).
+FIX: `IF (HTM .LE. 0.0) RETURN` (V3HTG = 0, zero growth) right after HTM/D/DGM are formed. Stock traps on every such call of the
+new model; the old model's exponent is positive for these species, where 0**x = 0 already gave 0. FVSjl's
+britishcolumbia/height_growth.jl already gated V3HTG on `hti > 0`.
+
+**3. canada/bc/dgf.f:1950-1988 — EP/OH (CASE (11,15)) outside IDF and ICH never assign DDS.** The IF/ELSEIF covers IDF and ICH
+only, so in every other V3 zone (SBS, SBPS, …) the record reads whatever DDS holds: the previous record's final
+`MAX(-9.21,LOG(MAX(0.001,DDS)))` inside one DGF call (deterministic — the existing sbsmm fixture runs it), but for the
+FIRST record of a call (a stand with no PW…PY trees ahead of EP in the species-major DO 20 / DO 10 order) an undefined
+stack value: DDS is a non-SAVEd local and the strict build has no -fno-automatic. MEASURED: an EP/OH-only SBS stand after
+another stand in the same keyfile, and EP/OH-only alone, trap at dgf.f:1987-1988 `DDS*DDS` (overflow/denormal of the
+garbage) — and NOT reproducibly: KAM-SBSmm/03 on EPOH alone completed in one working directory and trapped at :1988 in
+another (same binary, same keyfile), i.e. the result depends on the stack contents.
+FIX: `DATA DDS/0.0/` (DATA implies SAVE): the first record of a call reads the last value the previous call left (0 at
+program start). This is exactly the "SAVEd DDS" FVSjl already emulated (britishcolumbia/diameter_growth.jl
+c.bc_dgf_dds, carried across the stands of a run by run_keyfile); within a call nothing changes. The V2 (LV2ATV) branch
+runs in the same loop, so a V2 stand leaves its last record's DDS too (FVSjl's bc_v2_dgf! now records it).
+The underlying modelling gap — no EP/OH large-tree DG model outside IDF/ICH — is NOT patched (that would change every
+non-trapping SBS run with EP/OH, e.g. bcv2sei sbsmm).
+
+**4. canada/bc/morts.f:660 `WKI=P*(1.0-(1.0-RIPP)**FINT)*X` underflow.** MEASURED (EP-only BIGEPOH SBS stand on the
+private build with 1-3, cycle 2+): ISPC 11 EP, P 0.4047, RIPP 0.999894 (BA near BAMAX after the EP/OH runaway), FINT 10
+⇒ (1.06E-4)**10 ≈ 1E-40 < FLT_MIN ⇒ SIGFPE (underflow). Also 20-cycle runs of the SBS15hd stands reach it.
+FIX: `SURV1=1.0-RIPP; IF (SURV1.GT.0.0) THEN; IF (FINT*LOG(SURV1).LT.-87.33654) SURV1=0.0; ENDIF; WKI=P*(1.0-SURV1**FINT)*X`
+— the same powf on the same operand otherwise; the underflowed power's limit is 0 (WKI = P·X, which is what IEEE gives).
+
+Not reproduced: the previous report's "canada/bc/dgf.f:1972 (aspen D2** form) with FINT 5". On stock every measured-DG SBS
+probe (KAM-SBSmm/03 and KAM-SBSdk/01 × GROWTH FINT 5/10 × FINTH 5/6/10) traps at dbscalib.f:180 first; with (1) guarded,
+all 12 trap at htgf.f:2106 (bug 2); with (1)+(2) all 12 complete; the measured-HTG-only SBS15h variants (12 × 4 stands)
+complete on stock. The EP/OH garbage-DDS trap at dgf.f:1987-1988 (bug 3) is the nearest match.
+
+PATCH: docs/patches/livecrash_bc_calib.patch (on top of livecrash_bc_sthgzone.patch and the fm140 htgf.f guard).
+Private oracle: /workspace/.fvsup/tmp/bc_calib/FVSbc_calib, sha256
+8f849ae0c251d580b377146d7df31c67ca70a60568db326925c041f7c3b7291b. `build.sh` there relinks FVSbc_up's objects (the untouched
+relink is sha-identical to FVSbc_up) and recompiles, with the stock strict flags, the four bc_sthgzone units (fmburn, fmpofl,
+htgf, regent) plus dbscalib, dgf and morts from src/ (orig/ = stock). It supersedes FVSbc_sthgzone (its sbpsmk/sbsdw1
+goldens regenerate hash-identical from FVSbc_calib).
+
+ZERO REGRESSION vs stock FVSbc_up (the .sum minus the −999 line, every output DB table row by row minus
+CaseID/RunDateTime, .out and .trl minus date/time lines; the gaps-1224 regress.py method):
+- 90 tiered BC keyfiles + 13 bcv2sei stands + the 9 fm140 BC cases + bcv2sei sbsmmh10/ichh10/msdkh10/carry_ich_sbs/
+  carry_v2_sbs + the 36 probe runs that complete on stock (SBS15h × 4 stands × 6 periods, SBS15hd × ICH/MSdk) + 2 more
+  SBS15h GROWTH probes: **150/150 stock-completing runs
+  byte-identical** (719 tables, 609,917 rows).
+- The 19 + 5 runs that trap on stock (12 dbscalib.f:180, 2 htgf.f:2106 fm140 sprouts, 3 fmburn/fmpofl, 2 regent.f, and the
+  5 EP/OH carry probes at dgf.f:1988 / morts.f:660) all complete on FVSbc_calib.
+
+FVSjl (2026-12-24 fu-1224), all bit-exact vs FVSbc_calib in test/fixtures/bcv2sei (make_goldens.py PATCHED_STANDS /
+PATCHED_MULTI):
+- sbscal / sbscal10 / sbscal5 (SBS15hd; default periods, GROWTH 0 10 0 10 10, GROWTH 0 5 0 10 5): the POOR SELECTION rows
+  needed `calibrate_diameter_growth!` (southern/diameter_growth.jl, shared) to keep NUMCAL/CORTEM/STDRAT 1/WCI 0 for an
+  aborted species; FINT 5 needed BC/ON GROWTH to set IFINT (canada/bc/initre.f:2300 ⇒ the inventory TreeList PrdLen 5).
+- sbsepoh (BIGEPOH alone: the call-entry DDS 0) and carry_ich_epoh / carry_v2_epoh (ICH / V2 MSdk stand, then the EP/OH-only
+  SBS stand: the carried DDS is read).
