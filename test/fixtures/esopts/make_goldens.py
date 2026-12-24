@@ -134,6 +134,22 @@ CASES.update({
     'tt_ppmech': ('tt', TT_PP + kw('MECHPREP', 2, 40.0) + kw('BURNPREP', 2, 30.0), '', False, '2750433010690'),
 })
 
+# PLANT/NATURAL field 7 shade code (ISHADE=IFIX(PRMS(6)); strp/estab.f:293-310,441-462, estb/estab.f:426-443,992-1014,
+# ls/estab.f:300-313,446-467): 1 ⇒ PTREE·NPTIDS·FTEMP/SUM1 (more trees on the plots with more overstory BA), 2 ⇒
+# PTREE·NPTIDS·(SUM1/FTEMP)/SUM2 (more on the open plots); FTEMP = the plot's BAA = BAAA(IPTIDS(NN)) in [1,400], SUM1/SUM2
+# over the points with TBAAA = max(BAAA, 1). Multi-point stands so the plot BAAA differ (strp TT, estb IE, ls NE/CS/LS).
+def shade(sp, code, yr=2, tpa=300):
+    return kw('PLANT', yr, sp, tpa, '', '', '', float(code))
+CASES.update({
+    'tt_shade1': ('tt', shade('DF', 1), '', False, '2750433010690'),
+    'tt_shade2': ('tt', shade('DF', 2) + shade('PP', 2), '', False, '2750433010690'),
+    'ie_shade1': ('ie', shade('DF', 1), '', False),
+    'ie_shademix': ('ie', shade('DF', 1) + shade('LP', 2) + shade('WL', 0) + shade('DF', 2, 4), '', False),
+    'ne_shade2': ('ne', shade('RM', 2) + shade('WP', 1), '', False, '259381087489998'),
+    'cs_shade1': ('cs', shade('WO', 1) + shade('RM', 2, 3), '', False, '1229648290290487'),
+    'ls_shade2': ('ls', shade('JP', 2), '', False, '891345852290487'),
+})
+
 def key_text(v, cards, pre='', plant=True, stand=None):
     return (f'STDIDENT\n{stand or STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"

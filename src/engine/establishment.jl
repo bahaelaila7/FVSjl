@@ -841,9 +841,22 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     _gchain = Float32(gentim)
     _gch_e = Float32(max(per - 5, 0))  # IE/EM estab.f GENTIM chain (:448 FINT−5, reset after every PLANT :1053-1058)
     _tt_first2 = Dict{Int,Float32}()   # TT FIRST(2,sp) DILATE accumulator (estab.f:104 init 0.1, :467/:491 sqrt)
-    # TT PP ESSUBH BAA (strp/estab.f:349-352): the plot's BAAA(NNID), NNID=IPTIDS(NN), from the gradd.f:192 DENSE.
-    _tt_baaa = s.variant isa Teton ? estab_dense_baaa(s) : Float32[]
-    _tt_iptids = s.variant isa Teton ? estab_iptids(s) : Int[]
+    # The plot's BAA = BAAA(NNID) clamped [1,400], NNID=IPTIDS(NN) (strp/estab.f:349-352, estb/estab.f:482-484,
+    # ls/estab.f:355-357), BAAA from the gradd.f:192 DENSE: read by the TT PP ESSUBH and by the PLANT/NATURAL shade code.
+    _shade = any(a -> (i = unsafe_trunc(Int, a.params[6]); i == 1 || i == 2), due)
+    _pl_baaa = (s.variant isa Teton || _shade) ? estab_dense_baaa(s) : Float32[]
+    _pl_iptids = (s.variant isa Teton || _shade) ? estab_iptids(s) : Int[]
+    # Shade sums, once per ESTAB call (strp/estab.f:293-310, estb/estab.f:426-443, ls/estab.f:300-313):
+    # SUM1 = Σ TBAAA, SUM2 = Σ SUM1/TBAAA over the inventory points, TBAAA = max(BAAA(IPTIDS(NN)), 1) (no 400 cap).
+    _sh_sum1 = 0f0; _sh_sum2 = 0f0
+    if _shade
+        for nid in _pl_iptids
+            tb = nid <= length(_pl_baaa) ? _pl_baaa[nid] : 0f0; tb < 1f0 && (tb = 1f0); _sh_sum1 += tb
+        end
+        for nid in _pl_iptids
+            tb = nid <= length(_pl_baaa) ? _pl_baaa[nid] : 0f0; tb < 1f0 && (tb = 1f0); _sh_sum2 += _sh_sum1 / tb
+        end
+    end
     # MXRR (RDESCP, rd/rdescp.f): IRRTRE when root disease is active, else MAXTRE; ITRNIN = the first record still to be
     # grown by this call's closing ESGENT (estab.f:156). use_ps: the IE-family tally (ie_autoes_establish!) owns the
     # ESTAB call — its room check runs there, over its plot-major booking.
@@ -894,6 +907,15 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             sp = round(Int, a.params[1]); (1 <= sp <= MAXSP) || continue
             ptree = a.params[2] * (a.params[3] / 100f0) / dupnpt
             ptree <= 0f0 && continue
+            # PLANT/NATURAL field 7 shade code ISHADE=IFIX(PRMS(6)) (strp/estab.f:441-462, estb/estab.f:992-1014,
+            # ls/estab.f:446-467): FTEMP = the plot's BAA (already in [1,400]); 1 ⇒ PTREE·NPTIDS·FTEMP/SUM1 (more on the
+            # denser plots), 2 ⇒ PTREE·NPTIDS·(SUM1/FTEMP)/SUM2 (more on the open plots); the stand total is conserved.
+            ish = unsafe_trunc(Int, a.params[6])
+            if ish == 1 || ish == 2
+                _nidh = _pl_iptids[nn]
+                ftemp = clamp(_nidh <= length(_pl_baaa) ? _pl_baaa[_nidh] : 0f0, 1f0, 400f0)
+                ptree = ish == 1 ? ptree * nptids * ftemp / _sh_sum1 : ptree * nptids * (_sh_sum1 / ftemp) / _sh_sum2
+            end
             _kph += 1
             # a cycle-number date (<1000) resolves to the calendar year at that cycle (cycle_year_at) before the
             # DELAY offset — else `delay = 2 - 2016 = -2014` ⇒ age≈2019 ⇒ grossly over-sized "seedlings". A
@@ -969,8 +991,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     # (D≥REGNBK) basal area ×PI/GROSPC (dense.f:212-213) — not the stand BA, which is stale here (the
                     # cycle-start value) and counts the sub-REGNBK trees. MEASURED FVStt_up 2780339010690 PLANT 2 PP:
                     # BAA 155.805 (stand BA 133.654) ⇒ HHT 0.44445 vs jl 0.48585 for the first record.
-                    _nid = _tt_iptids[nn]
-                    _baa = clamp(_nid <= length(_tt_baaa) ? _tt_baaa[_nid] : 0f0, 1f0, 400f0)
+                    _nid = _pl_iptids[nn]
+                    _baa = clamp(_nid <= length(_pl_baaa) ? _pl_baaa[_nid] : 0f0, 1f0, 400f0)
                     _pnt = -1.99480f0 + 1.53946f0 * flog(_aget) - 0.00402f0 * _baa -
                            0.14710f0 + _upre - 0.01155f0 * s.plot.elevation
                     fexp(_pnt + _emsqr * _dil_tt * _IE_ES_BNORML[_iaget] * 0.49076f0)

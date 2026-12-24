@@ -28,29 +28,12 @@ function _findag_dub_each!(f, s::StandState)
     return s
 end
 
-# ci/findag.f: AS (13) Sheppard; MC (15) iterates the Alexander-form curve (AGMAX1=50, HTMAX1=20; INCRNG is set
-# once before label 75, not per pass); every other species SITAGE=0 (no dub).
+# ci/findag.f: AS (13) Sheppard; MC (15) = ut/findag.f CASE(20) (AGMAX1=50, HTMAX1=20, the same Alexander-form
+# iteration) — one implementation, `_ut_findag_so`; every other species SITAGE=0 (no dub).
 function _ci_findag(sp::Int, h::Float32, sindx::Float32)::Float32
     sp == 13 && return _sheppard_age(h)
     sp == 15 || return 0f0
-    agmax1 = 50f0; htmax1 = 20f0; toler = 2f0
-    h >= htmax1 && return agmax1 + (h - htmax1) / 0.10f0
-    ag = 2f0; incrng = 0; hguess = 0f0
-    while true
-        oldhg = hguess
-        a14 = fpow(ag, -1.4f0)
-        hguess = (sindx - 4.5f0) / (0.6192f0 - 5.3394f0 / (sindx - 4.5f0) + 240.29f0 * a14 +
-                                    (3368.9f0 / (sindx - 4.5f0)) * a14)
-        hguess = hguess + 4.5f0
-        if hguess >= 1f0
-            (abs(hguess - h) <= toler || h < hguess) && return ag
-            diff = hguess - oldhg
-            (oldhg != 0f0 && diff >= 0.05f0) && (incrng = 1)
-            (incrng == 1 && diff < 0.05f0) && return ag
-        end
-        ag += 2f0
-        ag > agmax1 && return agmax1
-    end
+    return _ut_findag_so(20, h, sindx)[1]
 end
 
 # sn/cratet.f:567-583 FINDAG (sn/findag.f): HTCALC mode 0 — the age on the species' Chapman-Richards curve at SITEAR
