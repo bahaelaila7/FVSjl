@@ -145,7 +145,7 @@ end
 
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
-                   [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT")] ∪
+                   [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
                    [("d_land", r) for r in ("BMPHER", "BMAPH", "BMPSTC", "BMDRGT", "BMAGDW")] ∪ [("d_land2", "BMDRGT")] ∪
                    [("d_land3", "BMPHER")]
 
