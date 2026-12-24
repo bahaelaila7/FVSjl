@@ -14,6 +14,7 @@
 # the identical main-stream draws as FVS up to fvs.f:333.
 
 using Test, FVSjl
+using Printf
 
 const _SVS_DIR = joinpath(@__DIR__, "..", "fixtures", "svs")
 
@@ -33,7 +34,7 @@ const _SVS_DIR = joinpath(@__DIR__, "..", "fixtures", "svs")
     # 2nd stream matches svrann.f exactly (Park–Miller 16807/2^31-1, divisor 2^31) from that seed.
     FVSjl.svs_seed!(s.rng)
     draw1 = FVSjl.svrann!(s.rng)
-    @test draw1 ≈ 0.924207f0 rtol=0 atol=1f-6      # first SVGTPT x-draw ⇒ xloc 192.89 on the 208.71 acre
+    @test @sprintf("%.6f", draw1) == "0.924207"   # first SVGTPT x-draw (dump 6 dp; jl 0.9242069) ⇒ xloc 192.89 on the 208.71 acre
 
     # Re-setup (the draw above advanced the SVS stream) and render the picture end-to-end.
     s = FVSjl.each_stand(key; variant = FVSjl.Kootenai())[1]

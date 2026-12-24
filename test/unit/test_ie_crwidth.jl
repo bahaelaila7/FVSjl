@@ -16,16 +16,16 @@ using FVSjl
 
     # BAREA-free log-forms (identical CW at any stand BA) — GF(4)/ES(8)/AF(9)/LP(7). (The full-precision
     # A/B in /tmp/ie_cw_ab.jl is the bit-exact proof, 4399/4399; these pin the kernel + BAREA-free property.)
-    @test isapprox(cw(4, 0.983, 7.71, 84, 30.72), 4.6833563f0; atol = 1f-5)  # GF 01703 (no BAREA term)
+    @test cw(4, 0.983, 7.71, 84, 30.72) == 4.6833563f0   # GF 01703 (no BAREA term)
     @test cw(4, 0.5, 5.0, 90, 10.0) == cw(4, 0.5, 5.0, 90, 999.0)            # GF truly BAREA-free
     @test cw(7, 0.5, 5.0, 90, 10.0) == cw(7, 0.5, 5.0, 90, 999.0)            # LP 10803 BAREA-free
     @test cw(9, 0.5, 5.0, 90, 10.0) == cw(9, 0.5, 5.0, 90, 999.0)            # AF 01903 BAREA-free
 
     # BAREA-dependent log-forms respond to stand BA (WP cba=-0.07182: larger BA ⇒ smaller CW):
     @test cw(1, 3.0, 20.0, 90, 10.0) > cw(1, 3.0, 20.0, 90, 200.0)          # WP 11903 uses BAREA
-    @test isapprox(cw(1, 0.656, 4.538854, 90, 2.6540914), 2.7072966f0; atol = 1f-5)  # WP 11903
-    @test isapprox(cw(2, 0.785, 6.12, 90, 30.72009),      2.3822467f0; atol = 1f-5)  # WL 07303
-    @test isapprox(cw(3, 1.391, 10.91, 84, 30.72009),     5.888335f0;  atol = 1f-5)  # DF 20203
+    @test cw(1, 0.656, 4.538854, 90, 2.6540914) == 2.7072966f0   # WP 11903
+    @test cw(2, 0.785, 6.12, 90, 30.72009) == 2.3822467f0   # WL 07303
+    @test cw(3, 1.391, 10.91, 84, 30.72009) == 5.888335f0   # DF 20203
 
     # the IEMAP index must disambiguate the two FIA-122 species: PP(idx10) log '12203' vs OS(idx23) R6M2 '12205'.
     @test FVSjl._IE_CWMAP[10] == "12203"

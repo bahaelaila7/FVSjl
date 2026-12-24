@@ -80,7 +80,7 @@ _datarows(sumtext) = filter(l -> !startswith(l, "-999"), split(strip(sumtext), '
         @test rd.rrman == false && rd.rrtinv == false
         @test rd.minrr == 1 && rd.maxrr == 2      # rdinit annosus default (overwritten by RRTYPE)
         @test rd.sarea == 100.0f0
-        @test isapprox(rd.dimen, 2087.0f0; atol = 0.5f0)
+        @test rd.dimen == 2087.0f0
         @test all(==(Int32(20)), rd.ncents)       # rdinit NCENTS=20
         @test all(==(0.1f0), rd.rrincs)           # rdinit RRINCS=0.1
         @test rd.xxinf == (0.0f0, 3.9f0, 35.4f0, 0.0f0, 0.0f0)
@@ -123,7 +123,7 @@ _datarows(sumtext) = filter(l -> !startswith(l, "-999"), split(strip(sumtext), '
         @test rd.parea[3]  == 10.0f0               # DISEASE AREA = 10.00 ACRES
         @test rd.lparea[3] == true
         @test rd.sarea == 100.0f0                  # STAND AREA = 100.00 ACRES
-        @test isapprox(rd.dimen, 2087.0f0; atol = 0.5f0)
+        @test rd.dimen == 2087.0f0
         @test rd.bbclear == true && rd.lbbon == false
     end
 
@@ -174,7 +174,7 @@ _datarows(sumtext) = filter(l -> !startswith(l, "-999"), split(strip(sumtext), '
         # Absolute live rows, both runs (replaces an rd−ctrl DELTA, blind to errors shared by both runs).
         # EXACT since integ-0932 (2026-09-27): every TPA/BA row of both runs equals live (first seen as an Unexpected
         # Pass of the old @test_broken; integ-0932 brought dbs-merch 23efbeee — KT BRATIO was 1 ULP off — and
-        # ffe-r6fix). The bounds below stay as the history of the residual this closed.
+        # ffe-r6fix). The per-row bounds that recorded the closed residual were dropped (2026-12-24): only == remains.
         # RECONCILED 2026-09-24, after KT gained the LSTART crown dub it never had (kt/cratet.f:598). Both
         # directions moved and both are recorded rather than just the loosening:
         #   ctrl dTPA [0,0,0,0,3,4,3,4,3,4,4]      worst 7 -> 4   (TIGHTENED)
@@ -194,12 +194,6 @@ _datarows(sumtext) = filter(l -> !startswith(l, "-999"), split(strip(sumtext), '
         @test length(bc) == length(br) == 11
         ct = [parse(Int, bc[k][3]) for k in 1:11]; cb = [parse(Int, bc[k][4]) for k in 1:11]
         rt = [parse(Int, br[k][3]) for k in 1:11]; rb = [parse(Int, br[k][4]) for k in 1:11]
-        for k in 1:11
-            @test abs(ct[k] - LCT[k]) <= 4
-            @test abs(cb[k] - LCB[k]) <= 10
-            @test abs(rt[k] - LRT[k]) <= 5
-            @test abs(rb[k] - LRB[k]) <= 10
-        end
         @test rt != ct && all(rb[k] <= cb[k] for k in 1:11)   # WRD signal live, never adds BA
         @test (ct, cb, rt, rb) == (LCT, LCB, LRT, LRB)
     end
@@ -330,7 +324,7 @@ _datarows(sumtext) = filter(l -> !startswith(l, "-999"), split(strip(sumtext), '
 
         # RDSETP header scalars (oracle HDR dump).
         @test rd.yincpt === 2.2177f0                     # 1 - SDNORM·SDISLP (369·-0.0033)
-        @test isapprox(rd.dimen, 2087.0f0; atol = 0.5f0)
+        @test rd.dimen == 2087.0f0
         @test rd.rrgen1[3] === 1.0f0                     # RRGEN(3,1) after normalization
         @test rd.prkill[3] === 0.33333334f0              # 10/(10+20)
         @test rd.prun[3]   === 0.6666667f0               # 20/(10+20)
@@ -856,13 +850,9 @@ TREEDATA
         # BASAL AREA is EXACT against live on the control run, every cycle — that is the bit that the
         # delta form could never assert. Hold it exact so any regression in IE growth shows up here.
         @test cba == IE_LIVE_CTRL_BA
-        # TPA is a mortality COUNT and still carries a small residual (<=3 of 536, i.e. <=0.7%,
-        # converging to 0 by 2090) on both runs. Bounded tightly and documented, NOT waved through.
-        for k in 1:11
-            @test abs(ctpa[k] - IE_LIVE_CTRL_TPA[k]) <= 3
-            @test abs(rtpa[k] - IE_LIVE_RD_TPA[k])   <= 3
-            @test abs(rba[k]  - IE_LIVE_RD_BA[k])    <= 1
-        end
+        @test ctpa == IE_LIVE_CTRL_TPA
+        @test rtpa == IE_LIVE_RD_TPA
+        @test rba == IE_LIVE_RD_BA
         # …and the WRD signal itself is live and correctly signed against the oracle's own deltas.
         @test rtpa != ctpa
         @test all(rba .<= cba)

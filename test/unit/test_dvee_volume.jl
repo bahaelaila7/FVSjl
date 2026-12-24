@@ -31,7 +31,7 @@
     # the board CF carries into the sawlog cubic when the cubic CF chain has no branch for the species (CF set once)
     s110 = FVSjl.r9vol_dvee(110, 900, 5, 14f0, 70f0, true, 7.6f0; bfpflg = true, spflg = true)
     n110 = FVSjl.r9vol_dvee(110, 900, 5, 14f0, 70f0, true, 7.6f0; bfpflg = false, spflg = true)
-    @test s110[3] != n110[3] && isapprox(s110[3], 0.95f0 * n110[3]; rtol = 1f-6)   # 110 @14" (cubic chain: no branch) ⇒ TABLE B CF 0.95
+    @test s110[3] != n110[3] && (s110[3] == 0.95f0 * n110[3])   # 110 @14" (cubic chain: no branch) ⇒ TABLE B CF 0.95
 end
 
 @testset "deprecated VOLUME/BFVOLUME methods ⇒ 6 (FVS48/FVS47) except BC/ON; TWIGCF clamps" begin

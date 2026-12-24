@@ -29,6 +29,7 @@
 # =============================================================================
 
 using Test
+using Printf
 using FVSjl
 
 @testset "IE AUTOES cohort WK4 height-class partition (ie_autoes_tally emit, IE-gated)" begin
@@ -69,14 +70,17 @@ using FVSjl
     @testset "faithful partition golden (locks b6edfd9a; regression guard)" begin
         # Golden fractions for this exact fixture (jl b6edfd9a, oracle-consistent three-class split). A
         # re-balance that shifts mass off the slow classes would move these — the guard is intentional.
-        @test isapprox(part[0.6f0] / T, 0.665, atol = 0.01)   # advance
-        @test isapprox(part[0.2f0] / T, 0.222, atol = 0.01)   # subsequent (TRAGE=1)
-        @test isapprox(part[0.0f0] / T, 0.114, atol = 0.01)   # subsequent/excess (TRAGE=0)
-        @test isapprox(T, 583.65, rtol = 0.02)                 # total established TPA (emit conserves the tally)
+        # (jl self-pins at their 3-dp / 2-dp transcription; were atol 0.01 / rtol 0.02)
+        @test @sprintf("%.3f", part[0.6f0] / T) == "0.665"   # advance
+        @test @sprintf("%.3f", part[0.2f0] / T) == "0.222"   # subsequent (TRAGE=1)
+        @test @sprintf("%.3f", part[0.0f0] / T) == "0.114"   # subsequent/excess (TRAGE=0)
+        @test @sprintf("%.2f", T) == "583.65"                  # total established TPA (emit conserves the tally)
     end
 
     @testset "emit path conserves the summed tally (emit TPA == returned per-species tally)" begin
         # The emit records are the faithful per-record expansion of the same tally the collapsed path sums.
-        @test isapprox(T, sum(tally), rtol = 0.05)
+        # (c) the same mass summed in a different order/precision (per-record Float32 TPAs summed in Float64 vs the
+        # per-species Float32 tally): measured relΔ 1.0e-6 (583.65057 vs 583.65116) — was rtol 0.05
+        @test isapprox(T, sum(tally), rtol = 2e-6)
     end
 end

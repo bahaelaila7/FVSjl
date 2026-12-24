@@ -50,7 +50,7 @@ end
     @test isnan(s.estab.inv_baaold)
     FVSjl.snapshot_esb_inputs!(s)
     expected = 30f0 * 0.005454154f0 * 100f0 + 20f0 * 0.005454154f0 * 144f0   # D≥2.999 point-1 BA only
-    @test isapprox(s.estab.inv_baaold, expected; rtol = 1f-5)
+    @test s.estab.inv_baaold == expected
     # Idempotent: a second call must not change the frozen value.
     prev = s.estab.inv_baaold
     t.dbh[2] = 20f0                                                # would change BA if recomputed

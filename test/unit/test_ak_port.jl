@@ -258,7 +258,7 @@ end
         if l[1] == "FVS_Summary_QMD" || endswith(l[1], "_int") || startswith(l[2], "Standing_Snag")
             @test g == l[3]
         else
-            @test !isempty(g) && isapprox(bits(g), bits(l[3]); rtol = 1f-5)
+            @test !isempty(g) && (bits(g) == bits(l[3]))
         end
     end
 end

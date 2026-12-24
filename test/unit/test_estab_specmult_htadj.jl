@@ -52,7 +52,7 @@ kwline(kw, fields...) = rpad(kw, 10) * join(rpad.(string.(fields), 10)) * "\n"
         p1 = ie_espadv(idx.ihab, idx.iprep, idx.ifo, idx.iphy, 1f0, 0f0, 0.3f0, 1f0, 5f0, 45f0, 1f0, 0f0, 0f0, occ1, over)
         p2 = ie_espadv(idx.ihab, idx.iprep, idx.ifo, idx.iphy, 1f0, 0f0, 0.3f0, 1f0, 5f0, 45f0, 1f0, 0f0, 0f0, occ2, over)
         @test p1[3] > 0f0
-        @test isapprox(p2[3] / p1[3], 2.0f0; atol = 1f-4)   # padv[DF] scales with XESMLT
+        @test p2[3] / p1[3] == 2.0f0   # padv[DF] scales with XESMLT
     end
 
     @testset "defaults inert (empty dicts)" begin

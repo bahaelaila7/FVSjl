@@ -11,6 +11,7 @@
 # the EC growth, not MXHRVP. Four EC fixes closed it on this Mt Hood (606) stand (2026-09-26): SMHTGF on the tree's
 # own site index, the species DK/DKK forms, per-copy REGENT tripling, and per-species PSIGSQ.
 using Test
+using Printf
 using FVSjl: ppe_run_landscape_harvest!, PPEStand, EastCascades
 
 @testset "PPE MXHRVP — end-to-end coordinator vs FVSppe oracle (msp landscape)" begin
@@ -30,13 +31,13 @@ using FVSjl: ppe_run_landscape_harvest!, PPEStand, EastCascades
     @test all(r.target == 1000f0 for r in res)
 
     # --- cyc0 (1990): BIT-EXACT numerics vs oracle (FVSjl BBA=77.39206 rounds to 0.7739E+02) ---
-    @test all(isapprox(c, 77.39f0; atol = 0.005f0) for c in r1.credit_sel)  # BBA = oracle 0.7739E+02
-    @test all(isapprox(p, 77.39f0; atol = 0.005f0) for p in r1.priority)    # PRIORITY = CREDIT = BBA
-    @test isapprox(r1.selected_resource, 232.176f0; atol = 0.01f0)          # oracle 0.2321762E+03
-    @test isapprox(r1.pct_of_target, 23.2f0; atol = 0.05f0)                 # oracle PERCENT OF TARGET
+    @test all(@sprintf("%.2f", c) == "77.39" for c in r1.credit_sel)  # BBA = oracle 0.7739E+02 (jl 77.39207)
+    @test all(@sprintf("%.2f", p) == "77.39" for p in r1.priority)    # PRIORITY = CREDIT = BBA
+    @test @sprintf("%.4f", r1.selected_resource) == "232.1762"          # == oracle 0.2321762E+03
+    @test @sprintf("%.1f", r1.pct_of_target) == "23.2"                   # oracle PERCENT OF TARGET
     @test r1.nonselected_supply < 1f-3                                      # ~1.5e-5 running-subtraction residual
 
     # --- cyc1/cyc2: SELECT and CREDIT bit-exact vs the oracle (0.3304816E+03 / 0.4398994E+03) ---
-    @test isapprox(r2.selected_resource, 330.4816f0; atol = 0.01f0)    # oracle 0.3304816E+03
-    @test isapprox(r3.selected_resource, 439.8994f0; atol = 0.01f0)    # oracle 0.4398994E+03
+    @test @sprintf("%.4f", r2.selected_resource) == "330.4816"    # == oracle 0.3304816E+03
+    @test @sprintf("%.4f", r3.selected_resource) == "439.8994"    # == oracle 0.4398994E+03
 end

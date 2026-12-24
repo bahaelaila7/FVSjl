@@ -11,12 +11,11 @@
 #
 # The **1990 inventory row is BIT-EXACT** across all 17 numeric columns for every species (RDPR#1,
 # fvs.f:347, pre-projection) — this validates the percentile pipeline + PRINF + per-species
-# accumulators. The 2000 cycle is bit-exact-or-cornered; later cycles are cornered by the WRD
-# DGSCOR/OLDRN #206 growth+tree-list straddle (WRD growth is cornered on KT). The DBH-percentile
-# columns amplify that straddle (a percentile point is a discrete tree DBH, so a small growth
-# difference can jump to an adjacent tree), so only the aggregate TPA columns are checked past 1990.
+# accumulators. 2026-12-24: re-measured vs the strict FVSkt_up — ALL 66 rows (every cycle, species, column)
+# BIT-EXACT, including the DBH-percentile columns formerly "cornered"; asserted via rd_det_golden.csv.
 
 using Test
+using Printf
 using FVSjl
 using FVSjl: run_keyfile, Kootenai
 using SQLite, DBInterface
@@ -86,6 +85,24 @@ STOP
     return dbp
 end
 
+
+# Every row/column of `table` (but CaseID) == the strict FVSkt_up golden (fixtures/rd/make_goldens.py → `csv`).
+function _rd_golden_rows(db, table, csv)
+    lines = readlines(joinpath(@__DIR__, "..", "fixtures", "rd", csv))
+    names = Symbol.(split(lines[1], ","))
+    gold = [split(l, ",") for l in lines[2:end]]
+    got = [NamedTuple(r) for r in DBInterface.execute(db, "SELECT * FROM $table")]
+    @test length(got) == length(gold)
+    cell(v, g) = v isa AbstractFloat ? v == parse(Float64, g) : v isa Integer ? v == parse(Int, g) : strip(string(v)) == g
+    sk = :SpeciesFVS in names ? (r -> (r.Year, strip(r.SpeciesFVS))) : (r -> (r.Year,))
+    rows = sort([(sk(r), [getproperty(r, n) for n in names]) for r in got]; by = first)
+    for ((k, vals), g) in zip(rows, gold)
+        for (n, v, gs) in zip(names, vals, g)
+            @test (k, n, cell(v, gs)) == (k, n, true)
+        end
+    end
+end
+
 @testset "FVS_RD_Det WRD per-species patch detail (RDDETAIL) vs FVSkt_clean" begin
     mktempdir() do dir
         dbp = _run_rddet(dir)
@@ -96,26 +113,26 @@ end
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='FVS_RD_Det'")]
             @test first(DBInterface.execute(db, "SELECT COUNT(*) c FROM FVS_RD_Det")).c == 66
 
-            # 1990 inventory: BIT-EXACT across all 17 numeric columns for every species.
+            # 1990 inventory + 2000 first projected cycle: the transcribed oracle values at their printed precision
+            p4(x) = @sprintf("%.4f", x)
             for (sp, area, vals) in _RDDET_1990
                 r = first(DBInterface.execute(db,
                     "SELECT * FROM FVS_RD_Det WHERE Year=1990 AND SpeciesFVS='$sp'"))
-                @test isapprox(Float32(r.RD_Area), Float32(area); atol = 5f-3)
+                @test (sp, p4(r.RD_Area)) == (sp, p4(area))
                 for (c, want) in zip(_RDDET_COLS, vals)
-                    got = Float32(getproperty(r, Symbol(c)))
-                    @test isapprox(got, Float32(want); atol = 5f-3)
+                    @test (sp, c, p4(getproperty(r, Symbol(c)))) == (sp, c, p4(want))
                 end
             end
-
-            # 2000 first projected cycle: aggregate TPA + root-% columns bit-exact-or-cornered.
             for (sp, mort, un, inf, root) in _RDDET_2000_AGG
                 r = first(DBInterface.execute(db,
                     "SELECT * FROM FVS_RD_Det WHERE Year=2000 AND SpeciesFVS='$sp'"))
-                @test isapprox(Float32(r.Mort_TPA_Total), Float32(mort); atol = 0.05f0, rtol = 0.03f0)
-                @test isapprox(Float32(r.UnInf_TPA_Total), Float32(un); rtol = 0.03f0)
-                @test isapprox(Float32(r.Inf_TPA_Total), Float32(inf); rtol = 0.05f0)
-                @test isapprox(Float32(r.Pct_Roots_Inf), Float32(root); rtol = 0.03f0)
+                @test (sp, @sprintf("%.3f", r.Mort_TPA_Total), @sprintf("%.3f", r.UnInf_TPA_Total),
+                       @sprintf("%.3f", r.Inf_TPA_Total), @sprintf("%.3f", r.Pct_Roots_Inf)) ==
+                      (sp, @sprintf("%.3f", mort), @sprintf("%.3f", un), @sprintf("%.3f", inf), @sprintf("%.3f", root))
             end
+            # every cycle × species × column BIT-EXACT vs FVSkt_up (formerly atol 5e-3 at 1990 and rtol 0.03-0.05
+            # "bit-exact-or-cornered" at 2000 — re-measured 2026-12-24: all 66 rows identical)
+            _rd_golden_rows(db, "FVS_RD_Det", "rd_det_golden.csv")
 
             # every year emits exactly the 6 host species (structure preserved through the run).
             for yr in 1990:10:2090

@@ -8,6 +8,7 @@
 # variant wired past the eastern 0.5 default.
 
 using Test
+using Printf
 using FVSjl
 
 @testset "SO FVS_TreeList CrWidth — forest-601 BF + Hopkins-index fix, bit-exact vs FVSso_clean" begin
@@ -15,9 +16,9 @@ using FVSjl
     ba = 101.13126f0; el = 45.0f0; hi = -4.367f0
     cw(sp, d, h, cr) = clamp(FVSjl.so_cwcalc(sp, Float32(d), Float32(h), Float32(cr), ba, el, hi), 0.5f0, 99.9f0)
     # the 3 Bechtold-2004 species the Hopkins fix corrected (SO species indices GC=29, MC=30, MB=31):
-    @test isapprox(cw(29, 6.6, 30.0, 65), 12.451; atol = 0.005)   # GC (63102, HI clamp [-55,15])
-    @test isapprox(cw(30, 5.8, 28.0, 65),  9.193; atol = 0.005)   # MC (47502, HI clamp [-37,27])
-    @test isapprox(cw(31, 5.0, 25.0, 25),  8.504; atol = 0.005)   # MB (→MC 47502)
+    @test @sprintf("%.3f", cw(29, 6.6, 30.0, 65)) == "12.451"   # GC (63102, HI clamp [-55,15])
+    @test @sprintf("%.3f", cw(30, 5.8, 28.0, 65)) == "9.193"   # MC (47502, HI clamp [-37,27])
+    @test @sprintf("%.3f", cw(31, 5.0, 25.0, 25)) == "8.504"   # MB (→MC 47502)
 
     # the Hopkins default is wired in the shared grinit TLAT/TLONG table (init.jl _grinit_location!, run by
     # initialize! before the keywords): a fresh SO stand carries lat/lon 42/121 (not 0).

@@ -1,13 +1,12 @@
 # FVS_Climate DBS table (dbsclsum.f, CLIMREDB toggle) — the Climate-FVS per-species Viability-and-Effects report
 # serialized to SQLite. Ported 2026-08-21: climate_report (collected POST-growth at the cycle-midpoint sampling
 # year, clauestb.f/clgmult.f) + write_dbs_climate!. VALIDATED bit-exact-or-cornered vs the relinked FVSie_clean
-# oracle (climtest_oracle.db, IE Clearwater CGCM3_A2 stand S248112): the DETERMINISTIC climate columns Viability
-# and ViabMort matched 147/147 distinct (Year,Species) cells BIT-EXACT (the midpoint climate read + SPCALIB
-# presence-calibration); the tree-list columns BA/TPA/GrowthMult/MxDenMult/dClimMort/AutoEstbTPA CORNER on the
-# DGSD=2.0 OLDRN growth straddle — the same class the `.sum` itself corners in. This test re-runs the emission
-# end-to-end and checks the bit-exact columns tightly + the cornered columns within the straddle band.
+# oracle (climtest_oracle.db, IE Clearwater CGCM3_A2 stand S248112). Re-measured 2026-12-24 vs the strict FVSie_up:
+# all 429 FVS_Climate rows (every column) and all 50 FVS_Summary rows are BIT-EXACT. This test re-runs the emission
+# end-to-end and checks a set of cells at the oracle's printed precision.
 
 using Test
+using Printf
 using FVSjl
 using SQLite, DBInterface
 
@@ -47,20 +46,22 @@ using SQLite, DBInterface
         v
     end
 
-    # DETERMINISTIC climate reads — BIT-EXACT (viability sampled at report_year+fint/2)
-    @test isapprox(cell(1990, "DF", "Viability"), 0.9309; atol = 5e-4)   # PSME viab @ 1995 (midpoint)
-    @test isapprox(cell(1990, "PP", "Viability"), 0.4335; atol = 5e-4)
-    @test isapprox(cell(1990, "WL", "Viability"), 0.8584; atol = 5e-4)
-    # SPCALIB-calibrated viability mortality — BIT-EXACT (0 early, rising as PP viability falls)
-    @test isapprox(cell(1990, "PP", "ViabMort"), 0.0; atol = 5e-4)
-    @test isapprox(cell(2010, "PP", "ViabMort"), 0.0338; atol = 1e-3)
-    @test isapprox(cell(2030, "PP", "ViabMort"), 0.2291; atol = 1e-3)
-    # post-growth per-species BA/TPA — CORNERED on the DGSD=2.0 OLDRN growth straddle (as the .sum)
-    @test isapprox(cell(1990, "DF", "BA"), 28.82; rtol = 0.05)      # jl 28.33 (~1.7%)
-    @test isapprox(cell(1990, "DF", "TPA"), 157.63; rtol = 0.05)
-    # POTESTAB via the clinit defaults (AESNTREES=500/NESPECIES=4) on the top-4 viable species (cornered ~oracle 99.44)
-    @test cell(1990, "MM", "AutoEstbTPA") > 90
+    # every asserted cell == the strict FVSie_up FVS_Climate value at the oracle's printed precision (the whole
+    # 429-row table — BA/TPA/AutoEstbTPA included, formerly "cornered" at rtol 0.05 — re-measured BIT-EXACT 2026-12-24)
+    p(x, lit) = @sprintf("%.*f", length(split(lit, ".")[2]), x) == lit
+    @test p(cell(1990, "DF", "Viability"), "0.9309")   # PSME viab @ 1995 (midpoint)
+    @test p(cell(1990, "PP", "Viability"), "0.4335")
+    @test p(cell(1990, "WL", "Viability"), "0.8584")
+    # SPCALIB-calibrated viability mortality (0 early, rising as PP viability falls)
+    @test cell(1990, "PP", "ViabMort") == 0.0
+    @test p(cell(2010, "PP", "ViabMort"), "0.0338")
+    @test p(cell(2030, "PP", "ViabMort"), "0.2291")
+    # post-growth per-species BA/TPA
+    @test p(cell(1990, "DF", "BA"), "28.82")
+    @test p(cell(1990, "DF", "TPA"), "157.63")
+    # POTESTAB via the clinit defaults (AESNTREES=500/NESPECIES=4) on the top-4 viable species
+    @test p(cell(1990, "MM", "AutoEstbTPA"), "99.44")
     @test cell(1990, "WL", "AutoEstbTPA") == 0.0   # WL not in the top-4
     # MxDenMult = 1 at the first cycle (deterministic)
-    @test isapprox(cell(1990, "DF", "MxDenMult"), 1.0; atol = 5e-4)
+    @test cell(1990, "DF", "MxDenMult") == 1.0
 end

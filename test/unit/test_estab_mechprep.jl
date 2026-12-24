@@ -40,7 +40,7 @@ using FVSjl: ie_esetpr_normalize, ie_esetpr_sample, ie_esrann!, IEEstabRNG
         @test ie_esetpr_normalize(0f0, 0.5f0, 0f0, 1, 0) == (0.5f0, 0.5f0, 0f0) # MECH50 → half none/half mech
         # PMECH+PBURN>1 renormalizes (estab.f:353-356)
         s1, s2, s3 = ie_esetpr_normalize(0f0, 0.8f0, 0.8f0, 1, 1)
-        @test isapprox(s2, 0.5f0) && isapprox(s3, 0.5f0) && isapprox(s1, 0f0; atol = 1f-6)
+        @test s2 == 0.5f0 && (s3 == 0.5f0) && (s1 == 0f0)
     end
 
     @testset "ie_esetpr_sample per-plot IPPREP (estab.f:382-399)" begin

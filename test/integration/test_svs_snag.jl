@@ -46,10 +46,10 @@ using Test, FVSjl
     snw = deepcopy(sn)
     (sndi, snht, sncrdi, sncrto) = FVSjl.svsnage!(snw, s, (snw,), 2010, 2000, 1.0f0)
     @test snw.falldir == -1f0
-    @test sndi   ≈ 10.0664234f0 atol=1f-4
-    @test snht   ≈ 84.6912613f0 atol=1f-3      # FMSNGHT: 86.4655·(1−0.0228·0.9)
-    @test sncrdi ≈ 11.7584448f0 atol=1f-3      # CRNDIA·0.90
-    @test sncrto ≈ 26.9999981f0 atol=1f-3      # (OLEN/SNGLEN)·(CRNRTO·.01−1)+1, ×100
+    @test sndi == 10.0664234f0
+    @test snht == 84.6912613f0   # FMSNGHT: 86.4655·(1−0.0228·0.9)
+    @test sncrdi == 11.7584448f0   # CRNDIA·0.90
+    @test sncrto == 26.9999981f0   # (OLEN/SNGLEN)·(CRNRTO·.01−1)+1, ×100
     @test snw.istatus == 2                     # ITIDIF=1 (<2) ⇒ stays red hard snag (class 98)
     @test FVSjl.svs_snag_class(snw.istatus) == 98
 

@@ -62,7 +62,8 @@ using FVSjl
         @test !isempty(emit)
         # (1) TPA conservation: the emit records repartition exactly the same total TPA as the tally.
         emit_tot = sum(r[5] for r in emit)
-        @test isapprox(emit_tot, sum(tally); rtol = 0.02)
+        # (c) same mass, different summation order/precision: measured relΔ 1.0e-6 — was rtol 0.02
+        @test isapprox(emit_tot, sum(tally); rtol = 2e-6)
         # (2) Heterogeneous WK4 — the whole point of the fix. Bucket the per-record WK4.
         wk4s = round.([r[4] for r in emit]; digits = 2)
         adv_tpa = sum(r[5] for r in emit if round(r[4]; digits = 2) >= 0.55)   # advance (WK4≈0.60)
