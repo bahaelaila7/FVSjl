@@ -1001,6 +1001,9 @@ mutable struct Calibration
                                      # DG driver; GRADD's MISTOE/MISMRT reads the pre-UPDATE DBH)
     oc_cr0_cycle::Int32              # OC: the cycle whose hook filled oc_cr0 (−1 = none). organon/vols.f's ORGVOLS branch reads
                                      # ICR at UPDATE — still the cycle-start crown (CROWN runs after), which the hook overwrote
+    oc_nh0::Vector{Int32}            # OC: the cycle-start NORMHT, the ORGANON CR2 crown ANINT(CR2·100) and whether REGENT wrote
+    oc_crnew::Vector{Float32}        #     DBH(K) itself — what `organon_ffert_update!` needs to redo the inline UPDATE/CROWN after
+    oc_direct::Vector{Bool}          #     FFERT changed DG/HTG (grincr.f:574 runs FFERT after MORTS, before GRADD's UPDATE)
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -1102,6 +1105,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
     Int32(-1),                                                       # oc_cr0_cycle
+    Int32[], Float32[], Bool[],                                      # oc_nh0, oc_crnew, oc_direct (FFERT redo)
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)

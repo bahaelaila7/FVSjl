@@ -497,11 +497,14 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     feff = c.ifert_eff
     t = s.trees; ba = s.plot.basal_area
     yr = htg_period(s.variant)                       # /CONTRL/ YR (5 SN, 10 for the 10-yr-native variants)
+    # OC grew DBH/HT inline in its DG driver (organon_apply_growth!): FFERT reads the pre-UPDATE DBH/HT (the stash), and the
+    # fertilized DG/HTG are then re-applied by organon_ffert_update! (UPDATE + CROWN follow FFERT in FVS, gradd.f:180,250).
+    oc = s.variant isa OregonCoast && length(s.calib.oc_dbh0) == t.n
     @inbounds for i in 1:t.n
-        d = t.dbh[i]; d <= 0f0 && continue
+        d = oc ? s.calib.oc_dbh0[i] : t.dbh[i]; d <= 0f0 && continue
         # ffert.f:150 BARKS=BRATIO(ISPC,D,HT(I)) — the variant's own bark ratio. The linear bark_a/bark_b cache is only
         # SN-family's BRATIO: it is 0 (⇒ 0.80 floor) for CR, a 0.9 stand-in for NC redwood, 1 ULP off KT's BKRAT, ….
-        dib = d * variant_bratio(s, Int(t.species[i]), d, t.height[i])
+        dib = d * variant_bratio(s, Int(t.species[i]), d, oc ? reinterpret(Float32, s.calib.oc_ht0[i]) : t.height[i])
         bal = (1f0 - t.crown_ratio[i] / 100f0) * ba   # basal area in larger trees (PCT in crown_ratio)
         rdds = fexp(0.1108f0 * flog(d) + 0.003004f0 * bal / flog(d + 1f0))   # ffert.f EXP/ALOG = glibc expf/logf (fmath.jl)
         rdds > 2.6f0 && (rdds = 2.6f0)
@@ -512,6 +515,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
         htgit = (t.ht_growth[i] / yr) * (1.1626f0 * iflen * feff + ifint - iflen)
         t.ht_growth[i]   = htgit * yr / fint
     end
+    oc && organon_ffert_update!(s, fint)
     return s
 end
 

@@ -76,6 +76,78 @@ end
     return site1 - 4.5f0, site2 - 4.5f0
 end
 
+# UPDATE (update.f:65-67,115) + the IORG=1 CROWN (oc/crown.f) of one record, applied inline by `organon_apply_growth!` and redone
+# by `organon_ffert_update!` when FFERT changed DG/HTG. `dg` is the YR-basis DG, `d0`/`h_old`/`nh0`/`icr_old` the pre-UPDATE
+# DBH/HT/NORMHT/ICR, `bark` = oc_bratio(D_start), `dbh_direct` REGENT's own DBH(K) (oc/regent.f:285-345) or nothing.
+@inline function _oc_update_record!(s::StandState, i::Int, sp::Int, d0::Float32, h_old::Float32, nh0::Int32, icr_old32::Int32,
+                                    bark::Float32, dg::Float32, htg::Float32, dbh_direct::Union{Nothing,Float32},
+                                    crnew_org::Float32, orgcrown::Bool, fint::Float32)
+    t = s.trees
+    yrscale = fint/5f0                               # SCALE=FINT/YR, YR=5 for the ORGANON variants
+    t.ht_growth[i] = htg
+    t.height[i] = h_old + htg
+    t.diam_growth[i] = dg            # YR-basis DG: MORTS reads it so (morts.f:210 G=(DG/BARK)*(FINT/5)); gradd_dg_scale! rescales it after MORTS
+    # gradd.f:67-90 (FINT≠YR): DG → FINT basis, BARK=BRATIO(D,HT) at the pre-UPDATE D — the value UPDATE then adds to DBH.
+    dg_upd = dg
+    if fint != 5f0
+        if dg > 0f0
+            ddsf = (dg * (2f0 * bark * d0 + dg)) * yrscale
+            dg_upd = sqrt((d0 * bark)^2 + ddsf) - bark * d0
+        else
+            dg_upd = 0f0
+        end
+    end
+    t.dbh[i] = dbh_direct === nothing ? d0 + dg_upd/bark : dbh_direct     # update.f:115 DBH=DBH+DG/BRATIO
+    if orgcrown
+        # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
+        # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
+        # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
+        # CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
+        # CRNMULT (oc/crown.f:353-363): in the DLOW/DHI band on the UPDATEd DBH, CRNEW = ICR + CHG·CRNMLT, and an ICR=0
+        # record's ICRI is then ×CRNMLT (9052). Computed here, after the DBH update above it in FVS order.
+        icr_old = Int(icr_old32)
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, current_cycle_year(s))
+        inband = cdlow <= t.dbh[i] <= cdhi
+        chg_o = crnew_org - Float32(icr_old)
+        icri = trunc(Int, (Float32(icr_old) + (inband ? chg_o * cmult : chg_o)) + 0.5f0)
+        (icr_old == 0 && inband) && (icri = trunc(Int, Float32(icri) * cmult))
+        if icr_old != 0
+            crln = t.height[i] * Float32(icr_old) / 100f0
+            crmax = (crln + htg) / (t.height[i] + htg) * 100f0
+            Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
+        end
+        icri > 95 && (icri = 95); icri < 1 && (icri = 1)
+        t.crown_pct[i] = Int32(icri)
+    end
+    # Broken/dead-top trees: grow the NORMAL (NORMHT) height by the same increment as the standing
+    # height (update.f:65-67 `NORMHT=INT(REAL(NORMHT)+(HTG*100.+.5))`; op order matched exactly).
+    t.norm_ht[i] = nh0 > 0 ? trunc(Int32, Float32(nh0) + (htg*100f0 + 0.5f0)) : nh0
+    return nothing
+end
+
+"""
+    organon_ffert_update!(s, fint)
+
+FFERT (base/ffert.f:148-166) runs in GRINCR after MORTS/TRIPLE (grincr.f:574) and changes DG/HTG on the pre-UPDATE records;
+GRADD's UPDATE (gradd.f:180) and CROWN (:250) then apply them. OC applied UPDATE and the IORG=1 crown inline in the DG
+driver (`organon_apply_growth!`), so after FFERT rewrote `diam_growth`/`ht_growth` each record is re-applied from the
+cycle-start stash (oc_dbh0/oc_ht0/oc_nh0/oc_cr0, REGENT's direct DBH kept) with the fertilized increments. OC never triples.
+"""
+function organon_ffert_update!(s::StandState, fint::Float32)
+    t = s.trees; c = s.calib
+    (length(c.oc_dbh0) == t.n && length(c.oc_direct) == t.n) || return s
+    orgran = c.op_org_ran
+    @inbounds for i in 1:t.n
+        d0 = c.oc_dbh0[i]; d0 <= 0f0 && continue                      # ffert.f:151 D ≤ 0 skipped (inline loop too)
+        sp = Int(t.species[i])
+        direct = c.oc_direct[i]
+        _oc_update_record!(s, i, sp, d0, reinterpret(Float32, c.oc_ht0[i]), c.oc_nh0[i], c.oc_cr0[i], oc_bratio(sp, d0),
+                           t.diam_growth[i], t.ht_growth[i], direct ? t.dbh[i] : nothing, c.oc_crnew[i],
+                           orgran && i <= length(c.op_iorg) && c.op_iorg[i] == 1, fint)
+    end
+    return s
+end
+
 """
     organon_apply_growth!(s; msdi=0f0, cyclg=0) -> OrganonGrowth
 
@@ -137,6 +209,8 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     @inbounds for i in 1:t.n; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
     s.calib.oc_cr0_cycle = s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
     @inbounds for i in 1:t.n; dbh0[i] = t.dbh[i]; end
+    nh0 = s.calib.oc_nh0; crn = s.calib.oc_crnew; dir = s.calib.oc_direct
+    resize!(nh0, t.n); resize!(crn, t.n); resize!(dir, t.n)
     @inbounds for i in 1:t.n
         d0 = t.dbh[i]; d0 <= 0f0 && continue
         sp = isp_fvs[i]
@@ -196,49 +270,13 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
                                               active_multiplier(s.control, :regd, sp, current_cycle_year(s)))   # regent.f:122,165 XRDGRO
             end
         end
-        t.ht_growth[i] = htg
-        t.height[i] = h_old + htg
-        t.diam_growth[i] = dg            # YR-basis DG: MORTS reads it so (morts.f:210 G=(DG/BARK)*(FINT/5)); gradd_dg_scale! rescales it after MORTS
-        # gradd.f:67-90 (FINT≠YR): DG → FINT basis, BARK=BRATIO(D,HT) at the pre-UPDATE D — the value UPDATE then adds to DBH.
-        dg_upd = dg
-        if fint != 5f0
-            if dg > 0f0
-                ddsf = (dg * (2f0 * bark * d0 + dg)) * yrscale
-                dg_upd = sqrt((d0 * bark)^2 + ddsf) - bark * d0
-            else
-                dg_upd = 0f0
-            end
-        end
-        t.dbh[i] = dbh_direct === nothing ? d0 + dg_upd/bark : dbh_direct     # update.f:115 DBH=DBH+DG/BRATIO
+        nh0[i] = t.norm_ht[i]; crn[i] = crnew_org; dir[i] = dbh_direct !== nothing
+        _oc_update_record!(s, i, sp, d0, h_old, nh0[i], cr0[i], bark, dg, htg, dbh_direct, crnew_org,
+                           iorg && g !== nothing, fint)
         # REGENT (oc/regent.f:285-345) writes DBH(K) itself for a tree with D < DGMIN BEFORE MORTS/FMMAIN run (the rest of the growth
         # is applied at UPDATE), so the pre-UPDATE DBH those passes read is that value, not the start-of-cycle one: MEASURED FVSoc_tiered
         # 15148784010497 plant_cyc cycle 3 MORTS ES014 D=0.10667 (REGENT) vs start 0.10261 ⇒ TOKILL 7.696978 vs 7.696754.
         dbh_direct === nothing || (dbh0[i] = dbh_direct)
-        if iorg && g !== nothing
-            # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
-            # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
-            # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
-            # CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
-            # CRNMULT (oc/crown.f:353-363): in the DLOW/DHI band on the UPDATEd DBH, CRNEW = ICR + CHG·CRNMLT, and an ICR=0
-            # record's ICRI is then ×CRNMLT (9052). Computed here, after the DBH update below it in FVS order.
-            icr_old = Int(t.crown_pct[i])
-            cmult, cdlow, cdhi = crn_mult_band(s.control, sp, current_cycle_year(s))
-            inband = cdlow <= t.dbh[i] <= cdhi
-            chg_o = crnew_org - Float32(icr_old)
-            icri = trunc(Int, (Float32(icr_old) + (inband ? chg_o * cmult : chg_o)) + 0.5f0)
-            (icr_old == 0 && inband) && (icri = trunc(Int, Float32(icri) * cmult))
-            if icr_old != 0
-                crln = t.height[i] * Float32(icr_old) / 100f0
-                crmax = (crln + htg) / (t.height[i] + htg) * 100f0
-                Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
-            end
-            icri > 95 && (icri = 95); icri < 1 && (icri = 1)
-            t.crown_pct[i] = Int32(icri)
-        end
-        # Broken/dead-top trees: grow the NORMAL (NORMHT) height by the same increment as the standing
-        # height (update.f:65-67 `NORMHT=INT(REAL(NORMHT)+(HTG*100.+.5))`; op order matched exactly).
-        t.norm_ht[i] > 0 &&
-            (t.norm_ht[i] = trunc(Int32, Float32(t.norm_ht[i]) + (t.ht_growth[i]*100f0 + 0.5f0)))
     end
     # MORTALITY: stash ORGANON's MORTEXP; oc/morts.f:498-504 WK2(I)=MORTEXP(I)*(FINT/5.) for EVERY record when ORGANON
     # ran (SMORMT>0). mortality!(::OregonCoast) applies it in the MORTS slot (PROB is untouched until UPDATE in FVS).
