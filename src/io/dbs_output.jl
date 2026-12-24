@@ -1034,6 +1034,44 @@ function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
     return dbpath
 end
 
+# FVS_RD_Beetle schema (dbsqlite/dbsrd.f DBSRD3 :472-508) — WRD bark-beetle kill per species and 5-inch DBH class.
+const _FVS_RD_BEETLE_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_RD_Beetle (CaseID text not null,StandID text not null,Year Int null,
+SpeciesFVS       text not null,SpeciesPLANTS    text not null,SpeciesFIA       text not null,
+In_Inf_0_5_DBH       real null,In_Inf_5_10_DBH      real null,In_Inf_10_15_DBH     real null,In_Inf_15_20_DBH     real null,
+In_Inf_20_25_DBH     real null,In_Inf_25_30_DBH     real null,In_Inf_30_DBH        real null,In_Inf_Mort          real null,
+In_Inf_Live_before   real null,
+In_UnInf_0_5_DBH     real null,In_UnInf_5_10_DBH    real null,In_UnInf_10_15_DBH   real null,In_UnInf_15_20_DBH   real null,
+In_UnInf_20_25_DBH   real null,In_UnInf_25_30_DBH   real null,In_UnInf_30_DBH      real null,In_UnInf_Mort        real null,
+In_UnInf_Live_Before real null,
+Outside_0_5_DBH      real null,Outside_5_10_DBH     real null,Outside_10_15_DBH    real null,Outside_15_20_DBH    real null,
+Outside_20_25_DBH    real null,Outside_25_30_DBH    real null,Outside_30_DBH       real null,Outside_Mort         real null,
+Outside_Live_Before  real null,Stand_Mort_Total     real null)"""
+
+"""
+    write_dbs_rd_beetle!(dbpath, caseid, standid, rows, coef) -> dbpath
+
+Write the WRD bark-beetle mortality rows (`rd_bout_rows!`, rd/rdbout.f) to `FVS_RD_Beetle` (dbsqlite/dbsrd.f DBSRD3,
+RDIN BBOUT + DATABASE RDBBMORT): the REAL*4 values bound as doubles, species codes from JSP/PLNJSP/FIAJSP.
+"""
+function write_dbs_rd_beetle!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
+                              rows::AbstractVector, coef)
+    db = _dbs_out_db(dbpath)
+    try
+        _ensure_table!(db, _FVS_RD_BEETLE_CREATE)
+        stmt = DBInterface.prepare(db, "INSERT INTO FVS_RD_Beetle VALUES (" * join(fill("?", 34), ",") * ")")
+        for (yr, sp, min_, iit, iil, mun, iut, iul, mout, ot, ol, tot) in rows
+            DBInterface.execute(stmt, (caseid, standid, Int(yr),
+                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
+                Float64.(min_)..., Float64(iit), Float64(iil), Float64.(mun)..., Float64(iut), Float64(iul),
+                Float64.(mout)..., Float64(ot), Float64(ol), Float64(tot)))
+        end
+    finally
+        SQLite.close(db)
+    end
+    return dbpath
+end
+
 # FVS_RD_Det schema (dbs/dbsrd.f DBSRD2) — WRD per-species detail inside root-disease patches:
 # DBH at 10/30/50/70/90/100 percentile points for killed + live(in-patch) trees, per-species TPA.
 const _FVS_RD_DET_CREATE = """

@@ -369,6 +369,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_tt_regent_rdnext_live.jl")      # TT REGENT subcycle RDNEXT(J+1) (tt/regent.f:581-586)
     include("unit/test_dunn_live.jl")       # DUNN Dunning site class (SITECODE / DB SITE_INDEX ≤ 7) in CA/NC/SO/WS/OC/ON vs FVS<v>_up: .sum, TreeList, InvReference SiteIndex
     include("unit/test_rd_keywords_live.jl") # WRD RRTYPE 1 2 two-type annosus + RDCNTL carryover (RDCENT), SPREAD/SPORE/BORATE vs FVStt_up: .sum, TreeList, RD_Sum
+    include("integration/test_rdin_keywords.jl") # WRD: the 28 rdin.f keywords jl dropped (TTDMULT..PLOTINF, RRTREIN) + DATABASE RDBBMORT FVS_RD_Beetle vs FVS{ie,bm}_up: .sum, TreeList, RD_Sum, RD_Beetle
     include("unit/test_rd_snag_live.jl")    # WRD RDEND kill booked into the FFE snag pools at FMKILL(2) (after RDTREG) vs FVStt_up: SnagSum/SnagDet/RD_Sum/TreeList
     include("unit/test_estab_clearcut_inadv_live.jl")  # cycle-1 clearcut + AUTOES: INADV is an inventory property (initre.f:280-289) vs FVSie_up
     include("unit/test_rd_spore_rdrate_live.jl")       # WRD SPORE/BORATE + rdrate.f 100-center boundary vs the patched FVS{tt,ie}_rdrate

@@ -3420,6 +3420,8 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_rd_sum = true    # dbsin.f opt 34: ⇒ FVS_RD_Sum WRD root-disease summary
         elseif k == "RDDETAIL"
             s.control.dbs_rd_detail = true # dbsin.f opt 35: ⇒ FVS_RD_Det WRD per-species patch detail
+        elseif k == "RDBBMORT"
+            s.control.dbs_rd_bbmort = true # dbsin.f opt 36 (:827-832) IRD3 = 1 ⇒ FVS_RD_Beetle (DBSRD3, rows from RDBOUT/BBOUT)
         elseif k == "ECONRPTS"
             # dbsin.f opt 30: IDBSECON=2 (summary + harvest tables); field 1 == 1 ⇒ IDBSECON=1 (summary only).
             s.econ === nothing && (s.econ = EconState())

@@ -530,6 +530,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                   mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)))
         end
         if !last
+            # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
+            # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
+            s.control.cycle == Int32(0) && rd_mn1_compress!(s)
             # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
             ffe_on && ffe_snapshot_hpct!(s)
             ffe_on && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS

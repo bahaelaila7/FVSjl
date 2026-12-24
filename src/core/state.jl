@@ -400,6 +400,7 @@ mutable struct Control
     dbs_bm_bkp::Bool                          # DATABASE PPBMBKP  ⇒ emit FVS_BM_BKP beetle-killing-potential detail (IBMBKP)
     dbs_rd_sum::Bool                          # DATABASE RDSUM    ⇒ emit FVS_RD_Sum WRD root-disease summary (dbsin.f opt 34)
     dbs_rd_detail::Bool                       # DATABASE RDDETAIL ⇒ emit FVS_RD_Det WRD per-species patch detail (dbsin.f opt 35)
+    dbs_rd_bbmort::Bool                       # DATABASE RDBBMORT ⇒ emit FVS_RD_Beetle WRD bark-beetle kill (dbsin.f opt 36, IRD3)
     cutlist_capture::Union{Nothing,Vector{Any}} # active per-cycle FVS_CutList row sink (filled by cuts! at DO 1700), else nothing
     dbs_cutlist_mode::Int32                   # ICUTLIST from DATABASE CUTLIDB (1 = table + text report, 2 = table only)
     strclass_on::Bool                         # STRCLASS keyword ⇒ compute the structural stage each cycle (LCALC)
@@ -727,7 +728,7 @@ function Control()
         2f0, 0.74f0, 0.42f0,                                    # dg_stddev_bound(DGSD=2), dg_bjphi(0.74), dg_bjthet(0.42)
         Int32(-1), Int32(0),                                    # age_reset_year(none), age_reset_age
         "", false, false, false,                                # dbs_out_file, dbs_summary, dbs_treelist, dbs_compute (DATABASE)
-        false, false, false, false, false, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, cutlist_capture, dbs_cutlist_mode
+        false, false, false, false, false, false, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, dbs_rd_bbmort, cutlist_capture, dbs_cutlist_mode
         false, SS_THRESH_DEFAULT,                               # strclass_on, strclass_thresh (SSTAGE)
         Int32(0), Int32(0), 5f0, 5f0, 5f0,                      # GROWTH: idg, ihtg, fint, finth, fintm (defaults)
         zeros(Int32, MAXCY1), Int32[], Int32(0),                 # cycle_lengths(TIMEINT), cycleat_years(CYCLEAT), ncycle_eff
