@@ -632,6 +632,15 @@ mutable struct Control
     # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
     # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
     regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
+    # The regeneration-summary DBS rows of each ESTAB call's report section (estab.f "PRINT REGENERATION SUMMARY", IPRINT≠0),
+    # in call order: (:siteprep, (YearNone, YearMech, YearBurn, PcntNone, PcntMech, PcntBurn)) — DBSSITEPREP (IREG2);
+    # (:habtype, (NumPlots, group M)) — DBSPLOTHAB (IREG3); (:tally, EsTallyRow) — DBSTALLY (IREG4). `regen_tally_off`
+    # = IREG4 reset to 0 by a failed INSERT prepare (dbstally.f: a ProbStock row into a table created without that column).
+    regen_rows::Vector{Any}
+    regen_tally_off::Bool
+    # DATABASE SUMMARY with field 1 = 2 (dbsin.f:204-205 ISUMARY=2): FVS_Summary2 (DBSSUMRY2, disply.f:427) in place of
+    # FVS_Summary (dbssumry.f:40 returns unless ISUMARY=1).
+    dbs_summary2::Bool
     # LBAMAX: a USER maximum basal area is in force — the BAMAX keyword (initre.f:2557-2558), SETSITE's BAMAX field
     # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
     # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
@@ -779,6 +788,7 @@ function Control()
         0f0,                                                     # cuts_tcut (TCUT)
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
+        Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f

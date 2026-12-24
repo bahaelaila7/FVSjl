@@ -3351,7 +3351,10 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "TREESQL"
             treesql = something(_read_dbs_sql!(kr), "")
         elseif k == "SUMMARY"
-            s.control.dbs_summary = true
+            # dbsin.f:204-205: ISUMARY=1, or 2 when field 1 is 2 ⇒ FVS_Summary2 instead of FVS_Summary (the last card wins)
+            s2 = r.present[1] && r.values[1] == 2
+            s.control.dbs_summary = !s2
+            s.control.dbs_summary2 = s2
         elseif k == "CUTLIDB"
             # dbsin.f option 17: ICUTLIST = 1 (or field 1 > 0 ⇒ that value; 2 = database only, no text report).
             # The table is only written at a cut in a cycle with a due CUTLIST activity (prtrls.f → dbscuts.f).

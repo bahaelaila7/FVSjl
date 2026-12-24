@@ -2276,6 +2276,7 @@ function run_keyfile(keypath::AbstractString;
         # otherwise; the FFE FMSSTAGE entry returns at sstage.f:603 before the DB write) ⇒ STRCLSDB alone writes nothing.
         strcl_rows = (s.control.dbs_strclass && s.control.strclass_on) ? Tuple[] : nothing
         dm_rows = (s.control.dbs_mistoe && _dm_report_variant(s.variant)) ? Tuple[] : nothing
+        sum2_rows = (s.control.dbs_summary2 && has_db) ? Tuple[] : nothing   # DBSSUMRY2 (ISUMARY = 2)
         dm_top4 = Int[]
         # PRTRLS(1) (fvs.f:328 pre-projection with the cycle-1 options, fvs.f:412 at each cycle end): one
         # FVS_TreeList block per TREELIST request accomplished this cycle (none without a TREELIST activity).
@@ -2300,7 +2301,7 @@ function run_keyfile(keypath::AbstractString;
                           sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
                           rows = rows, tl = tl_cycles, cp = cp_rows, cl = cl_cycles, al = al_cycles, carb = carb_rows,
                           pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
-                          stats = stats_res)
+                          sum2 = sum2_rows, stats = stats_res)
         kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
         write_dbs_cases!(s.control.dbs_out_file, caseid, String(sid);
                          mgmt_id = mid, variant = variant_code(s.variant),
@@ -2320,7 +2321,8 @@ function run_keyfile(keypath::AbstractString;
                        cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
                        hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
                        dm_collect = dm_rows, dm_top4 = dm_top4,
-                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, dbs_out = dbo)
+                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, summary2_collect = sum2_rows,
+                       dbs_out = dbo)
         # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
         # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
