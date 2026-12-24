@@ -4,6 +4,7 @@
 #   sn_c39a/b      FVS39 (algexp.f:310) — a COMPUTE name with a special character, in stand 1 (no .sum, no later stand)
 #                  and in stand 2 (stand 1's .sum + Summary only)
 #   sn_c39c        …then a DATABASE/DSNout to another file: never read (INITRE returns at the fatal), Cases + Error stay in out.db
+#   sn_c39e        …then a STDIDENT: never read, the case keeps the stand ID it had at the fatal
 #   sn_fvs38a/b    FVS38 (initre.f:330) — DESIGN IPTINV 2 but more plot ids in the tree data (sn_fvs38db: DSNin NUM_PLOTS 2,
 #   sn_fvs38db     3 PLOT_IDs, sn38_stands.db); the FVS09 that follows is
 #                  not in FVS_Error (DB closed)
@@ -52,7 +53,7 @@ for l in eachline(joinpath(_EGF_DIR, "tables.sha256"))
 end
 
 @testset "fatal ERRGRO stops the run vs FVS{v}_up" begin
-    @test length(_EGF_CASES) == 35
+    @test length(_EGF_CASES) == 36
     d = mktempdir()
     for c in _EGF_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
