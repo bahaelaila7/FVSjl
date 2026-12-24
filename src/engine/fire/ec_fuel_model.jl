@@ -273,5 +273,5 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
+    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS; st = s)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
 end

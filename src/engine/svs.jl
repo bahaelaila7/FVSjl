@@ -2042,12 +2042,17 @@ _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
+    pc = saved.shrub.prev_percov
     try
         fmcba!(s)
+        pc = s.fire.percov
         f()
     finally
         s.fire = saved
         s.control.schedule = sched
+        # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC
+        # shrub-delay model (ca/fmcba.f:435, :515-520).
+        s.fire.shrub.prev_percov = pc
     end
     return nothing
 end

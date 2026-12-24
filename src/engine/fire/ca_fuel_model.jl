@@ -104,7 +104,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     if 1 <= ift <= 11 && 1 <= jss <= 18
         eqwt[_nc_findmod(_CA_CWHRFMD[ift, jss])] = 1f0
     else
-        eqwt[8] = 1f0
+        rcdset!(s, 2)                                      # ca/fmcfmd.f:303-308: RCDSET only — EQWT(8) is NOT set
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
@@ -119,7 +119,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         end
         if imd[1] == 0 && imd[2] == 0
-            eqwt[8] = 1f0
+            eqwt[8] = 1f0; rcdset!(s, 2)                   # ca/fmcfmd.f:343-345
         elseif imd[1] != 0 && imd[2] != 0 && imd[1] != imd[2]
             eqwt[imd[1]] = cwhr_wt[1]; eqwt[imd[2]] = cwhr_wt[2]
         end
@@ -135,5 +135,5 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS; st = s)
 end

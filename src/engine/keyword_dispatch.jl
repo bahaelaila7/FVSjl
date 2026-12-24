@@ -3664,7 +3664,11 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
-    (ref != -1 && code != -1) && ffe_schedule!(s, 2548, 1, Float32[ref, code])  # fmin.f:2256
+    if ref != -1 && code != -1
+        ffe_schedule!(s, 2548, 1, Float32[ref, code])                          # fmin.f:2256
+    else
+        rcdset!(s, 2)                                                           # fmin.f:2257-2262 warning + RCDSET(2,.TRUE.)
+    end
     return
 end
 

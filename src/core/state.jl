@@ -1656,6 +1656,22 @@ FFEUser() = FFEUser(FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0),
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
                     zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256))
 
+# CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
+# advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,
+# ca/fmcba.f:435), `key`/`cache` make repeat jl selections for the same FVS call (year, phase) idempotent.
+mutable struct FMShrubState
+    ccchng::Float32
+    prev_percov::Float32
+    fm89yr::Int32
+    latshrb::Bool
+    lprv89::Bool
+    prv8::Float32
+    prv9::Float32
+    key::Tuple{Int32,Int8}
+    cache::Vector{Tuple{Int,Float32}}
+end
+FMShrubState() = FMShrubState(0f0, 0f0, Int32(-1), false, false, 0f0, 0f0, (Int32(-1), Int8(0)), Tuple{Int,Float32}[])
+
 mutable struct FireState
     active::Bool                       # FFE enabled (FMIN keyword)
     covtyp::Int32                      # cover type = species with the most basal area (COVTYP)
@@ -1762,6 +1778,7 @@ mutable struct FireState
     pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
     fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
     pburnyr::Int32                     # PBURNYR (FMCOM): the year of the last PILEBURN (fmtret.f:137), −1 before any (fminit.f:112)
+    shrub::FMShrubState                # FMSHRUB shrub-delay model (NC/WS/CA/OC; ws/fmshrub.f)
 end
 FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(Float32, 11, 2, 4), false,
                         Int32(0), 20f0, Int32(1), 70f0, Int32(1), 100f0, Int32(1), SnagList(), 0f0,
@@ -1773,7 +1790,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1))
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1), FMShrubState())
 
 
 # ---------------------------------------------------------------------------

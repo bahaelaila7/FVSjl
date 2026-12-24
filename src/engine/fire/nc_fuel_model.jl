@@ -179,7 +179,7 @@ function _ca_cwhr(s::StandState, cws::Vector{Float32}, _NC_DBHBP, _NC_CCBP, _NC_
     end
 
     # (6) density sub-model weights via FMDYN over CWXPTS (the S/P/M/D lines), point=(ccadj, ccnetavg)
-    dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR)
+    dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR, st = s)
     for (idx, (m, w)) in enumerate(dyn)
         idx > 4 && break
         cwhr_mod[idx] = m; cwhr_wt[idx] = w
@@ -265,6 +265,8 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # base model from (IFT, JSS)
     if 1 <= ift <= 9 && 1 <= jss <= 18
         eqwt[_nc_findmod(cwhrfmd[ift, jss])] = 1f0
+    else
+        rcdset!(s, 2)                                      # nc/fmcfmd.f:280-284 (no EQWT(8))
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
@@ -279,7 +281,7 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         end
         if imd[1] == 0 && imd[2] == 0
-            eqwt[8] = 1f0
+            eqwt[8] = 1f0; rcdset!(s, 2)                   # nc/fmcfmd.f:320-322
         elseif imd[1] != 0 && imd[2] != 0 && imd[1] != imd[2]
             eqwt[imd[1]] = cwhr_wt[1]; eqwt[imd[2]] = cwhr_wt[2]
         end
@@ -295,5 +297,5 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS; st = s)
 end

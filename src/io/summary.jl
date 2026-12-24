@@ -521,6 +521,12 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
             s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)
             pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
+        elseif s.fire !== nothing && s.fire.active && !last && !fire_this_cycle && fmshrub_variant(s.variant)
+            # No PotFire report: FVS still runs FMBURN → FMCFMD3 → FMCFMD → FMSHRUB every FMMAIN (fmburn.f:246), which advances
+            # the NC/WS/CA/OC shrub-delay state (LPRV89/PRV8/PRV9/FM89YR/LATSHRB). Make the same FMCBA + selection here.
+            seam || compute_density!(s)
+            fmcba!(s; vtrip = !seam && _fm_will_triple(s))
+            select_fuel_models(s, fuel_moisture(1, s.variant); year = Int(r.year), shrub_phase = 1)
         end
         # FVS_CanProfile (fmpocr.f mode 2, fmmain.f:188): the PRE-growth (cycle-start inventory) canopy crown-fuel
         # profile — reported alongside FMPOFL, BEFORE this cycle's growth (distinct from the post-growth carbon path).
@@ -690,6 +696,10 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                             pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                             pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
                             (ev_ffe && pfr !== nothing) && _ev_snap(st)
+                        elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                            # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
+                            select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
+                                               shrub_phase = 2)
                         end
                         fm_end(st, pfr)
                     end) : nothing

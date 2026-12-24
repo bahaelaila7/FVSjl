@@ -145,7 +145,7 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         _so_r5_eqwt!(eqwt, s, percov)
         afwt = _ffe_afwt!(s, eqwt; m14 = true)                 # so/fmcfmd.f:633-647 follows the California rules too
         eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
-        return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS)
+        return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS; st = s)
     end
     itype = Int(s.plot.habitat_input); itype <= 0 && (itype = 49)   # so/habtyp.f DEFAULT CPS111 = ITYPE 49
     ipag = (1 <= itype <= 92) ? Int(_SO_IPASO[itype]) : 1
@@ -217,5 +217,5 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0 - afwt
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS; st = s)
 end

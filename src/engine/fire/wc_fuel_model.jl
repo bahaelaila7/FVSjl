@@ -234,5 +234,5 @@ function wc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS; st = s)
 end

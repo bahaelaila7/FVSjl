@@ -387,7 +387,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         fs.swind = typeof(fs.swind)(swind)
         models = (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
-                 select_fuel_models(s, mois; fire_basis = fire_basis) : base_models
+                 select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
+                                    shrub_phase = fire_basis ? 2 : 1) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
         fs.swind = swind_save
         base_models === nothing && (base_models = models)
         f = _pofl_fmfint(s, models, mois, fwind, dpmod)

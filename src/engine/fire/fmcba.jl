@@ -266,6 +266,8 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # cover type (OLDCOVTYP). The default is a SPECIES index feeding DKRCLS/FULIVI; the hardcoded 75 was
     # SN-only and indexed a 0 decay-class on LS (dkr_cls[75]=0) ⇒ an @inbounds OOB write in the cwd fill.
     if covtyp == 0
+        # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
+        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && rcdset!(s, 2)
         covtyp = fs.covtyp != Int32(0) ? fs.covtyp :
                  # IE/KT: bare stand ⇒ COVINI(ITYPE) seral cover species (ie/fmcba.f:279), NOT a fixed species.
                  # BC: the same COVINI(ITYPE) table (canada/fire/bc/fmcba.f:179-181, :244).
@@ -469,6 +471,42 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         fmfmov_slchng!(s)   # first FMMAIN: FMFMOV runs right after FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded)
     end
     return s
+end
+
+_covini_ok(tab::AbstractVector, itype::Int) = (1 <= itype <= length(tab)) && tab[itype] != 0
+
+"""
+    _fmcba_bare_warns(s) -> Bool
+
+Whether the variant's fmcba.f bare-stand branch (COVTYP = 0 at IY(1)) writes "*** FFE MODEL WARNING: NO INITIAL BASAL
+AREA" + `CALL RCDSET (2,.TRUE.)`: unconditionally in AK/CS/LS/NE/SN (ak:236-241, cs:178-183, ls:231-236, ne:192-197,
+sn:238-243); only when the habitat lookup leaves COVTYP 0 in BM/CI/CR/EC/TT/UT/WS (COVINI(ITYPE), bm:296-305, ci:377-385,
+cr:417-431, ec:422-430, tt:327-335, ut:351-359, ws:500-508), PN/WC/OP (COVINI6, pn/wc/op:427-435|453-461), NC (COVINI5/6 by
+KODFOR, nc:337-353) and CA/OC (COVINI5/6 by IFOR, ca/oc:527-542); never in EM/IE/KT/SO/BC (no warning in their fmcba.f).
+"""
+function _fmcba_bare_warns(s::StandState)::Bool
+    v = s.variant; it = Int(s.plot.habitat_input)
+    (v isa SoutheastAlaska || v isa CentralStates || v isa Northeast || v isa Southern || _ls_ffe(v)) && return true
+    v isa BlueMountains && return !_covini_ok(_BM_COVINI, Int(s.plot.habitat_code))
+    v isa CentralIdaho && return !_covini_ok(CI_COVINI, it)
+    v isa Teton && return !_covini_ok(TT_COVINI, it)
+    v isa Utah && return !_covini_ok(UT_COVINI, it)
+    v isa EastCascades && return !_covini_ok(EC_COVINI, it)
+    v isa WestSierra && return !_covini_ok(WS_COVINI, it)
+    v isa WestCascades && return !_covini_ok(WC_COVINI6, it)
+    v isa PacificNorthwest && return !_covini_ok(PN_COVINI6, it)
+    v isa Olympic && return !_covini_ok(OP_COVINI6, it)
+    if v isa Klamath
+        kf = Int(s.plot.user_forest_code)
+        return !_covini_ok(((500 <= kf < 600) || kf >= 705) ? NC_COVINI5 : NC_COVINI6, it)
+    end
+    (v isa CentralCalifornia || v isa OregonCoast) &&
+        return !_covini_ok(Int(s.plot.forest_idx) >= 6 ? CA_COVINI6 : CA_COVINI5, it)
+    if v isa CentralRockies
+        r = Int(s.plot.user_forest_code) ÷ 100
+        return r == 2 ? !_covini_ok(CR_COVINI2, it) : r == 3 ? !_covini_ok(CR_COVINI3, it) : true
+    end
+    return false
 end
 
 # fmcba.f bare-stand seral cover: COVINI(ITYPE) when 1 ≤ ITYPE ≤ MXVCODE and nonzero, else the variant default.
