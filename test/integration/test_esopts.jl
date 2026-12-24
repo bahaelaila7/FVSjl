@@ -23,13 +23,16 @@
 # and fed that point plot 1's (IE 2016 TPA 2410 vs 2378). Fixed in finalize_design! (standstats.jl).
 # ie_ezcruise_d5: the same + EZCRUISE — INADV=1 but IPTKNT>0 (only an inventory with no projectable tree latches LSTKNT,
 # initre.f:280-292), so the padded point keeps the stand slope; the separate estab.inv_bare latch is what does that.
+# *_shade*: PLANT field 7 shade code 1/2 rescales each plot's planted TPA by its BAAA (strp/estab.f:441-462, estb/estab.f:992-1014,
+# ls/estab.f:446-467); FVSjl ignored the field in every variant but AK.
 # Fixtures + generator: test/fixtures/esopts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _EO_DIR = joinpath(@__DIR__, "..", "fixtures", "esopts")
 const _EO_VAR = Dict("ie" => FVSjl.InlandEmpire(), "ut" => FVSjl.Utah(), "ak" => FVSjl.SoutheastAlaska(),
                      "sn" => FVSjl.Southern(), "ls" => FVSjl.LakeStates(), "em" => FVSjl.EasternMontana(),
-                     "kt" => FVSjl.Kootenai(), "ci" => FVSjl.CentralIdaho(), "tt" => FVSjl.Teton())
+                     "kt" => FVSjl.Kootenai(), "ci" => FVSjl.CentralIdaho(), "tt" => FVSjl.Teton(),
+                     "ne" => FVSjl.Northeast(), "cs" => FVSjl.CentralStates())
 _eo_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _eo_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _eo_field(v::Integer) = string(v)
@@ -54,7 +57,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 43
+@test length(_EO_CASES) == 50
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
