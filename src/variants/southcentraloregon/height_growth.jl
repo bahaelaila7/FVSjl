@@ -147,10 +147,12 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
     fint = Float32(cycle_period_at(s.control, Int(s.control.cycle))); yr = htg_period(s.variant)
     dens = s.density
     cur_year = current_cycle_year(s)
+    sc = s.control.sp_size_cap
     @inbounds for i in 1:t.n
-        t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
+        if t.tpa[i] <= 0f0                                 # so/htgf.f:178 PROB≤0 ⇒ 161 with HTG=0
+            t.temhtg[i] = 0f0; t.ht_growth[i] = htgf_cap(0f0, h, sc[ispc, 4]); continue
+        end
         sindx = p.sp_site_index[ispc]
         icr = Int(t.crown_pct[i])
         htcon = c.htg_cor[ispc]
@@ -197,7 +199,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
             if h >= htmax
                 htg = 0.1f0
                 htg = scale * xht * htg * fexp(htcon)         # so/htgf.f:200-201
-                t.ht_growth[i] = htg * mis_hg_mult(s, i); done_161 = true   # so/htgf.f:557 ·MISHGF
+                done_161 = true                                # GO TO 161
             elseif ispc == 16 || ispc == 24               # Johnson-SBB (no 1320 modifier)
                 bark = so_bratio(sd, ispc, d)
                 htg = _so_sbb_htg(ispc, d, h, dg, bark, icr, elev, iage, icyc, pct, relden, fint, yr)
@@ -211,9 +213,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
                 to_1320 = true
             end
         end
-        done_161 && continue
-
-        if to_1320 && !skip_mod                            # Hoerl CR + Chapman-Richards RH modifiers
+        if to_1320 && !skip_mod && !done_161                            # Hoerl CR + Chapman-Richards RH modifiers
             relht = avh > 0f0 ? h / avh : 0f0
             relht > 1.5f0 && (relht = 1.5f0)
             crf = Float32(icr) / 100.0f0
@@ -233,11 +233,15 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
 
         # 999: cap at HTMAX, scale FINT/YR · XHT · exp(HTCON) (so/htgf.f:548; XHT = HTGMULT).
         # Applies to EVERY path reaching 999 (9/27, 11, 16/24, and the 1320 fall-through).
-        temph = h + htg
-        temph > htmax && (htg = htmax - h)
-        htg < 0.1f0 && (htg = 0.1f0)
-        htg = scale * xht * htg * fexp(htcon)
-        t.ht_growth[i] = htg * mis_hg_mult(s, i)            # so/htgf.f:557 HTG·MISHGF (then SIZCAP)
+        if !done_161
+            temph = h + htg
+            temph > htmax && (htg = htmax - h)
+            htg < 0.1f0 && (htg = 0.1f0)
+            htg = scale * xht * htg * fexp(htcon)
+        end
+        htg *= mis_hg_mult(s, i)                           # so/htgf.f:557 HTG·MISHGF
+        t.temhtg[i] = htg                                  # :558 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, h, sc[ispc, 4])     # :562-565 SIZCAP(ISPC,4)
     end
     return s
 end

@@ -4,7 +4,8 @@ htgf.f / regent.f: IF(HT+HTG > SIZCAP(ISPC,4)) HTG = max(SIZCAP-HT, 0.1), applie
 copies) from the strict FVS<v>_up oracles. Run from anywhere:
     python3 make_goldens.py [/path/to/oracles]
 Each case = one tiered FIA stand (test/fixtures/tiered/<v>/stands.db) projected 5 cycles with a TREESZCP card whose
-height cap sits below many of the stand's trees: <v>_cap (default tripling) and <v>_capnt (NOTRIPLE), plus the
+height cap sits below many of the stand's trees: <v>_cap (default tripling), <v>_capnt (NOTRIPLE) and <v>_capthin
+(a thin from above at the second tripling cycle, so the copies' future slots hold stale tall records), plus the
 keyword-form cases below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256
 over FVS_TreeList rows, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim,
 NULL 'N'; '|'-joined, '\\n'-ended, ordered by Year,TreeIndex). test/integration/test_sizecap.jl hashes FVSjl alike."""
@@ -29,6 +30,16 @@ CASES = {}
 for v, (st, cap) in STANDS.items():
     CASES[f'{v}_cap'] = (v, st, kw('TREESZCP', 0, '', '', '', cap))
     CASES[f'{v}_capnt'] = (v, st, kw('TREESZCP', 0, '', '', '', cap) + 'NOTRIPLE\n')
+def _cycle2(v):
+    # (start year of cycle 2, its TPA) from the <v>_cap golden's second .sum row
+    rows = [l.split() for l in open(os.path.join(here, f'{v}_cap.sum.save')) if l[:2] in ('19', '20') and l[4:5] == ' ']
+    return int(rows[1][0]), int(rows[1][2])
+for v, (st, cap) in STANDS.items():
+    # thin from above at the start of the second (still tripling, grincr.f:77 ICL4=2) cycle: TREDEL leaves the cut
+    # (tall) records in the slots the cycle's tripled copies are about to fill, so htgf.f's copy cap tests HT(ITFN)
+    # against a stale height instead of 0
+    yr, tpa = _cycle2(v)
+    CASES[f'{v}_capthin'] = (v, st, kw('TREESZCP', 0, '', '', '', cap) + kw('THINATA', yr, round(0.7 * tpa)))
 CASES.update({
     # a 0 height cap is a real cap (only a negative value is an error): every tree grows 0.1 ft a cycle
     'ie_cap0': ('ie', STANDS['ie'][0], kw('TREESZCP', 0, '', '', '', 0.0)),

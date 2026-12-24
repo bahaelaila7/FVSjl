@@ -170,64 +170,62 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
         # height: XWT blend with the large-tree HTG (already in t.ht_growth[i])
         xmn = NC_ST_XMIN[sp]; xmx = NC_ST_XMAX[sp]
         xwt = d <= xmn ? 0f0 : (d - xmn) / (xmx - xmn)
-        lthg = t.ht_growth[i]
-        htg = sp == 12 ? ((htgr + lthg) / 2f0) * (1f0 - xwt) + xwt * lthg :
-                         htgr * (1f0 - xwt) + xwt * lthg
+        # nc/regent.f:203-338: label 18 re-runs the blend, the cap and the D<DGMIN diameter step for each tripled copy
+        # (L=1,2; K=ITRN+2I-2+L) with the copy's own large-tree HTG(K)/DG(K) — HTGF's TEMHTG capped against the copy's
+        # future slot (htgf_triple_cap!) and its DGDRIV spread DG. All from the central's D/H/HTGR.
         cap = s.control.sp_size_cap[sp, 4]
-        (h + htg > cap) && (htg = max(cap - h, 0.1f0))
-        t.ht_growth[i] = htg
-        # small-tree DG (D < DGMIN): HT-DBH (SISKIY) DK/DKK (regent.f:243-320).
-        if d < NC_ST_DGMIN[sp]
-            cap1 = s.control.sp_size_cap[sp, 1]; cap3 = s.control.sp_size_cap[sp, 3]
-            hk = h + htg
-            if hk <= 4.5f0
-                # regent.f:245-247 — DBH(K)=D+HK·0.001, DG(K)=0 (tiny sub-breast-height nudge).
-                t.dbh[i] = d + hk * 0.001f0
-                t.diam_growth[i] = 0f0
-                if trip                                 # tripled records: same nudge ⇒ DG=0 (regent.f re-entry)
-                    stash.dgU[i] = 0f0; stash.dgL[i] = 0f0
-                end
-            else
-                dk = nc_htdbh_d(sp, hk)
-                dkk = h <= 4.5f0 ? d : nc_htdbh_d(sp, h)
-                bark = variant_bratio(s, sp, d)          # nc/bratio.f
-                dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:291,294
-                dgsm < 0f0 && (dgsm = 0f0)
-                # regent.f:305-318 — DDS-space transform (SCALE2=YR/FNT), then back to DBH increment.
-                # NON-redwood uses the pure small-tree DGSM (NO large-tree XWT blend, unlike height);
-                # ONLY redwood (sp12) blends small/large DG via XDWT=(D-XMN)/(DGMIN-XMN).
-                dds = dgsm * (2f0 * bark * d + dgsm) * scale2
-                if sp == 12
-                    # REDWOOD: DG = DGSM·(1−XDWT) + DGLT·XDWT where DGLT = the record's OWN large-tree DG
-                    # (regent.f:305-311). At D≤XMN=2 XDWT=0 ⇒ pure small-tree (all tripled records equal); at
-                    # 2<D<DGMIN=7 XDWT>0 ⇒ each tripled record blends with its own large-tree DG (upper/lower
-                    # DIFFER, verified vs FVSnc_g16). The DIAM floor + DGBND (regent.f:319-327) apply per record.
-                    dgsm2 = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
-                    xdwt = d <= xmn ? 0f0 : (d - xmn) / (NC_ST_DGMIN[sp] - xmn)
-                    dg = _nc_rw_blend(dgsm2, xdwt, t.diam_growth[i], d, sp, cap1, cap3)
-                    if trip
-                        stash.dgU[i] = _nc_rw_blend(dgsm2, xdwt, stash.dgU[i], d, sp, cap1, cap3)
-                        stash.dgL[i] = _nc_rw_blend(dgsm2, xdwt, stash.dgL[i], d, sp, cap1, cap3)
-                    end
-                    t.diam_growth[i] = dg
+        cap1 = s.control.sp_size_cap[sp, 1]; cap3 = s.control.sp_size_cap[sp, 3]
+        lthg0 = t.ht_growth[i]
+        lthgU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lthg0
+        lthgL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lthg0
+        dgl0 = t.diam_growth[i]; dglU = trip ? stash.dgU[i] : 0f0; dglL = trip ? stash.dgL[i] : 0f0
+        for l in 0:(trip ? 2 : 0)
+            lthg = l == 0 ? lthg0 : (l == 1 ? lthgU : lthgL)
+            htg = sp == 12 ? ((htgr + lthg) / 2f0) * (1f0 - xwt) + xwt * lthg :
+                             htgr * (1f0 - xwt) + xwt * lthg
+            (h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            dg = l == 0 ? dgl0 : (l == 1 ? dglU : dglL)   # DG(K) = the record's large-tree DG unless D < DGMIN
+            dbh_k = -1f0                                 # DBH(K) set directly (HK ≤ 4.5), else −1
+            # small-tree DG (D < DGMIN): HT-DBH (SISKIY) DK/DKK (regent.f:243-320).
+            if d < NC_ST_DGMIN[sp]
+                hk = h + htg
+                if hk <= 4.5f0
+                    # regent.f:245-247 — DBH(K)=D+HK·0.001, DG(K)=0 (tiny sub-breast-height nudge).
+                    dbh_k = d + hk * 0.001f0; dg = 0f0
                 else
-                    dg = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
-                    (d + dg) < NC_ST_DIAM[sp] && (dg = NC_ST_DIAM[sp] - d)   # regent.f:319 DIAM floor
-                    dg = nc_dgbnd(sp, d, dg, cap1, cap3)
-                    t.diam_growth[i] = dg
-                    if trip                             # non-RW small tree: DG is DETERMINISTIC ⇒ tripled = central
-                        stash.dgU[i] = dg; stash.dgL[i] = dg
+                    dk = nc_htdbh_d(sp, hk)
+                    dkk = h <= 4.5f0 ? d : nc_htdbh_d(sp, h)
+                    bark = variant_bratio(s, sp, d)          # nc/bratio.f
+                    dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:291,294
+                    dgsm < 0f0 && (dgsm = 0f0)
+                    # regent.f:305-318 — DDS-space transform (SCALE2=YR/FNT), then back to DBH increment.
+                    # NON-redwood uses the pure small-tree DGSM (NO large-tree XWT blend, unlike height);
+                    # ONLY redwood (sp12) blends small/large DG via XDWT=(D-XMN)/(DGMIN-XMN).
+                    dds = dgsm * (2f0 * bark * d + dgsm) * scale2
+                    if sp == 12
+                        # REDWOOD: DG = DGSM·(1−XDWT) + DGLT·XDWT where DGLT = the record's OWN large-tree DG
+                        # (regent.f:305-311). At D≤XMN=2 XDWT=0 ⇒ pure small-tree; at 2<D<DGMIN=7 XDWT>0 ⇒ each tripled
+                        # record blends with its own large-tree DG (upper/lower DIFFER, verified vs FVSnc_g16). The DIAM
+                        # floor + DGBND (regent.f:319-327) apply per record.
+                        dgsm2 = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
+                        xdwt = d <= xmn ? 0f0 : (d - xmn) / (NC_ST_DGMIN[sp] - xmn)
+                        dg = _nc_rw_blend(dgsm2, xdwt, dg, d, sp, cap1, cap3)
+                    else
+                        dg = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
+                        (d + dg) < NC_ST_DIAM[sp] && (dg = NC_ST_DIAM[sp] - d)   # regent.f:319 DIAM floor
+                        dg = nc_dgbnd(sp, d, dg, cap1, cap3)
                     end
                 end
             end
-            # REGENT tripling override (regent.f:339-342 GO TO 18 re-entry): for a small tree (D<DGMIN)
-            # the L=1,2 tripled records inherit the small-tree HTG (deterministic) and the DG set above
-            # (identical for non-RW / RW below XMN; the RW large-tree-blend spread above 2"). is_small=true
-            # routes htgU/htgL through triple_records!. Without this the tripled upper/lower records (0.40 of
-            # TPA) kept the LARGE-tree DDS DG stashed by diameter_growth! — far smaller than the small-tree DG
-            # for the CA hardwoods (BO/TO/RW, newly mapped by the 442-row crosswalk) ⇒ ~31% BA deficit.
-            if trip
-                stash.htgU[i] = htg; stash.htgL[i] = htg; stash.is_small[i] = true
+            if l == 0
+                t.ht_growth[i] = htg; t.diam_growth[i] = dg
+                dbh_k >= 0f0 && (t.dbh[i] = dbh_k)
+            elseif l == 1
+                stash.htgU[i] = htg; stash.dgU[i] = dg; stash.is_small[i] = true
+                dbh_k >= 0f0 && (stash.dbhU[i] = dbh_k)
+            else
+                stash.htgL[i] = htg; stash.dgL[i] = dg
+                dbh_k >= 0f0 && (stash.dbhL[i] = dbh_k)
             end
         end
     end

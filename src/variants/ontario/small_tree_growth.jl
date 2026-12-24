@@ -191,9 +191,13 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 htgr_s < 0.1f0 && (htgr_s = 0.1f0)
             end
             xwt = d <= ON_REG_XMIN ? 0f0 : (d - ON_REG_XMIN) / (ON_REG_XMAX - ON_REG_XMIN)
-            htgr = htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i]
-            htgr < 0.1f0 && (htgr = 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                htgr = htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL))   # canada/on/regent.f:258
+                htgr < 0.1f0 && (htgr = 0.1f0)
                 # regent.f:9983 DGGR = DGSM·(1−XWT) + XWT·DG(K): DG(K) is the LARGE-tree DG of the record being
                 # processed — for a tripled copy K=ITRN+2I−2+L its own dgdriv.f DG(ITRIPU)/DG(ITRIPL) (FRU/FRL
                 # spread), not the central's.

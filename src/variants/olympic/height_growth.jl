@@ -232,12 +232,8 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
         if org_ran && c.op_iorg[i] == 1
             htg = scale * xht * c.op_hgro[i] * fexp(c.htg_cor[ispc])
             htg *= mis_hg_mult(s, i)
-            cap = s.control.sp_size_cap[ispc, 4]
-            if cap > 0f0 && h + htg > cap
-                htg = cap - h
-                htg < 0.1f0 && (htg = 0.1f0)
-            end
-            t.ht_growth[i] = htg
+            t.temhtg[i] = htg                      # op/htgf.f:456 TEMHTG (copies: htgf_triple_cap!)
+            t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :460-463 SIZCAP (0 is a real cap)
             continue
         end
         sindx = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
@@ -272,12 +268,8 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
             end
         end
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
-        cap = s.control.sp_size_cap[ispc, 4]
-        if cap > 0f0 && h + htg > cap
-            htg = cap - h
-            htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        t.temhtg[i] = htg                          # op/htgf.f:456 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :460-463 SIZCAP (0 is a real cap)
     end
     return s
 end

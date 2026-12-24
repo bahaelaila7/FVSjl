@@ -2130,22 +2130,6 @@ end
     return sp_field_matches(s.control, m.species, s.trees.species[i]) && (d1 <= s.trees.dbh[i] < d2)
 end
 
-"""
-    fixhtg_scale(s, i, g) -> Float32
-
-Apply every FIXHTG activity firing this cycle that matches parent record `i` to height growth `g`,
-sequentially in activity order (grincr.f `HTG(ITFN)=HTG(ITFN)*PRM(2)` per activity) — used for tripled
-copies whose HTG is (re)formed after the scaler pass (htgf.f TEMHTG + SIZCAP cap happens BEFORE FIXHTG).
-"""
-function fixhtg_scale(s::StandState, i::Int, g::Float32)
-    isempty(s.control.multipliers) && return g
-    any(m -> _fix_fires(s, m, :fixhtg), s.control.multipliers) || return g
-    @inbounds for m in _fix_order(s, :fixhtg)
-        _fix_matches(s, m, i) && (g *= _fix_prm(m)[1])
-    end
-    return g
-end
-
 # The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
 function _fix_order(s::StandState, kind::Symbol)
     ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
