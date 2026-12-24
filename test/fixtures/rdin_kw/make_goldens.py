@@ -76,9 +76,27 @@ CASES = {
     'r_ctl': ('rtree', RTI, ''),                                                 # RRTREIN (vs k_ctl)
     'r_tdead': ('rtree', RTI + [kw('TIMEDEAD', 1, 1, 30, 30, 30)], ''),          # vs r_ctl (inventory stumps age)
 }
+# INFKILL 0 (PKILLS = 0) traps in the strict oracles (rdmort.f:147 CURAGE = PROPI*YTKILL/PKILLS 0/0; RRTREIN also
+# rdranp.f:86 NINT(5/PROPIN) from RDSETP's TPROP = PKILLS*0.65): goldens from the PRIVATE patched FVS<v>_rdm0
+# (/workspace/.fvsup/tmp/rdmort0, docs/patches/livecrash_rd_pkills0.patch; docs/FVS_SOURCE_BUGS.md)
+PATCHED = {'k_infk0', 'r_infk0'}
+PATCHED_ORA = os.environ.get('RDM0', '/workspace/.fvsup/tmp/rdmort0')
+CASES.update({
+    'k_infk0': ('big', ARM + [kw('INFKILL', 0, 'DF', 0.0)], ''),                 # vs k_ctl
+    'r_infk0': ('rtree', RTI + [kw('INFKILL', 0, 0), all23('0.0')], ''),         # vs r_ctl
+})
+# annosus RRTREIN (P / P+S): the non-host-of-the-active-type records keep FPROB = PROBIU = PROBIT = 0 (RDPRIN) and RDRDEL
+# (rdtreg.f:213) deletes them live — 54 records in cycle 2 (+3 in cycle 4 / +2 in cycle 5); r_ann12's 2062 RD_Sum Mort_TPA
+# counts the stale RDKILL RDTDEL leaves in the two vacated tail slots (rdmort.f zeroes RDKILL for 1..ITRN only)
+RTA = lambda t: [kw('RRTYPE', *t), 'RRTREIN', kw('SAREA', 100), kw('PLREAD', 3), '1', '2', '3', '-999']
+CASES.update({
+    'r_ann1': ('atree', RTA((1,)), ''),
+    'r_ann12': ('atree', RTA((1, 2)), ''),
+})
 VARIANTS = {'ie': ('118', '570', sorted(CASES)),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
-                               'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead'])}
+                               'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
+                               'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12'])}
 
 def key_text(v, case):
     loc, hab, _ = VARIANTS[v]
@@ -106,6 +124,9 @@ def write_trees():
     out += [d.rstrip() for d in dead]
     open(os.path.join(here, 'rtree.tre'), 'w').write('\n'.join(out) + '\n')
     shutil.copy(os.path.join(fix, 'rd_kw', 'tt_rd2t_cc.tre'), os.path.join(here, 'base.tre'))
+    # atree.tre = rtree.tre with the annosus damage code 64 (RDDAM IDAMC 64/64 for types 1/2) in place of 61
+    at = [l[:53] + '64' + l[55:] if len(l) > 55 and l[53:55] == '61' else l for l in out]
+    open(os.path.join(here, 'atree.tre'), 'w').write('\n'.join(at) + '\n')
 
 def field(x):
     if x is None: return 'N'
@@ -132,7 +153,8 @@ if __name__ == '__main__':
             with tempfile.TemporaryDirectory() as td:
                 open(os.path.join(td, f'{name}.key'), 'w').write(txt)
                 shutil.copy(os.path.join(here, CASES[case][0] + '.tre'), os.path.join(td, f'{name}.tre'))
-                subprocess.run(f'ulimit -c 0; timeout 300 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={name}.key',
+                exe = os.path.join(PATCHED_ORA, f'FVS{v}_rdm0') if case in PATCHED else os.path.join(ORA, f'FVS{v}_up')
+                subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={name}.key',
                                shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 shutil.copy(os.path.join(td, f'{name}.sum'), os.path.join(here, f'{name}.sum.save'))
                 if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], name), dirs_exist_ok=True)
@@ -141,4 +163,6 @@ if __name__ == '__main__':
                     lines.append(f'{name} {t} {table_hash(c, t)}')
                 c.close()
     open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+    open(os.path.join(here, 'trees.map'), 'w').write(''.join(f'{v}_{c} {CASES[c][0]}\n' for v, (_, _, cs) in
+                                                         sorted(VARIANTS.items()) for c in cs))
     print('\n'.join(lines))

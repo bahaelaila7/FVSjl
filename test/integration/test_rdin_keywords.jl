@@ -6,6 +6,9 @@
 # (TDISTN), RDJUMP, RDSETP NDPLTS/PLOTINF RDIPRP, RDCSD (DNSCALC/SDIRMULT), RDOAGM → RDOWI/RDOWIN/RDBB1-4/RDBBDO/RDBOUT
 # (WINDTHR/BBTYPEn/BBOUT/RDBBMORT), RDINF RDMREC(2), RDPUSH (PSTUMP), RDINOC LICALL (STREAD), RDDAM/RDPRIN/RDRDEL +
 # RDMN1(2) COMPRS (RRTREIN), INOCLIFE/INOCSPAN/RRMINK/INFCOLO/TIMEDEAD per-type tables.
+# r_ann1/r_ann12 (annosus RRTREIN): RDRDEL deletes records live; RDKILL of the vacated tail slots is not zeroed by RDMORT.
+# k_infk0/r_infk0: INFKILL 0 traps live FVS (rdmort.f:147 0/0, rdranp.f:86 5/0) — goldens from the private patched oracle
+# (docs/patches/livecrash_rd_pkills0.patch, docs/FVS_SOURCE_BUGS.md); FVSjl had NaN PROPI / an InexactError.
 # Fixtures + generator: test/fixtures/rdin_kw/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -35,10 +38,10 @@ for l in eachline(joinpath(_RK_DIR, "tables.sha256"))
     _RK_GOLD[(String(c), String(t))] = String(h)
 end
 const _RK_CASES = sort(unique(first.(collect(keys(_RK_GOLD)))))
-_rk_tre(c) = (k = read(joinpath(_RK_DIR, "$c.key"), String);
-              occursin("RRTREIN", k) ? "rtree" : occursin("THINBBA", k) ? "base" : "big")
+const _RK_TRE = Dict(String(a) => String(b) for (a, b) in (split(l) for l in eachline(joinpath(_RK_DIR, "trees.map")) if !isempty(strip(l))))
+_rk_tre(c) = _RK_TRE[c]
 
-@test length(_RK_CASES) == 59
+@test length(_RK_CASES) == 67
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem
@@ -66,6 +69,14 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
         @test !_rk_same("bm_$c", "bm_k_ctl")
     end
     @test !_rk_same("bm_k_rrhosts", "bm_k_actl") && !_rk_same("bm_r_tdead", "bm_r_ctl")
+    # annosus RRTREIN: live RDRDEL deletes the records left with no RD state (54 in cycle 2)
+    for v in ("ie", "bm")
+        @test !_rk_same("$(v)_r_ann1", "$(v)_r_ann12")
+    end
+    # INFKILL 0 (goldens from the private patched oracle: the strict build traps, rdmort.f:147 / rdranp.f:86)
+    for v in ("ie", "bm")
+        @test !_rk_same("$(v)_k_infk0", "$(v)_k_ctl") && !_rk_same("$(v)_r_infk0", "$(v)_r_ctl")
+    end
 end
 
 @testset "RDIN keywords are recognized" begin

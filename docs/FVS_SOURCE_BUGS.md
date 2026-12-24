@@ -1084,3 +1084,38 @@ WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT (update.f:72-93). jl summed record-order Σ(
 totals with `update_accmort_wk` + `pctile_total` over UPDATE's IND (`_ev_update_ind`), the arrays the DBHDIST event-monitor
 distributions already used (src/engine/event_monitor.jl). On a BAF-60 point (sn_t2999b60) the 1990 mortality is 53603 live and
 with the PCTILE total, 53604 with the record-order sum. Tests: test_errgro_fatal.jl sn_t2999b40, sn_t2999b60 (stock FVSsn_up).
+
+## rd/rdmort.f:147 + rd/rdranp.f:86 INFKILL 0 (PKILLS = 0): CURAGE = PROPI·YTKILL/PKILLS is 0/0, and RRTREIN's RDSETP calls RDRANP(0) ⇒ NINT(5/0) ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+The RDIN keyword INFKILL sets PKILLS, "the proportion of root infection at death" (rd/rdin.f option 13, :1403-1495): one
+species (field 3) or all species (supplemental record). rdin.f accepts any value, 0 included. PKILLS is then a divisor in
+two places:
+
+* rdmort.f:147 `CURAGE = PROPI(I,IT,IP) * YTKILL/PKILLS(IRTSPC(KSP),IDI)`. The infection age backs out of PROPI, which
+  grows at PKILLS/YTKILL per year. With PKILLS = 0, PROPI is 0 too, so this is 0/0 ⇒ invalid ⇒ SIGFPE in the strict
+  (-ffpe-trap) build. A non-trapping build gets CURAGE = NaN, then PROPI = NaN; `NaN .LT. 0` is false, so the tree is killed
+  and PROPI is left NaN.
+* With RRTREIN, RDSETP draws each damage-coded record's initial PROPI as RDRANP(PKILLS·0.1 / 0.65 / 0.75) (rdsetp.f:280/
+  :292/:304). RDRANP's first statement is `INTNUM = NINT(5 / PROPIN)` (rdranp.f:86): 5/0 ⇒ SIGFPE (zero divide).
+
+MEASURED: FVSie_up and FVSbm_up, test/fixtures/rdin_kw {ie,bm}_k_infk0 (RRINIT stand + `INFKILL 0 DF 0.0`) trap at
+rdmort.f:147 ← rdcntl.f:442 ← rdtreg.f:197 in cycle 1. {ie,bm}_r_infk0 (RRTREIN + `INFKILL 0 0` with 23 × 0.0) trap at
+rdranp.f:86 ← rdsetp.f:292 ← rdmn1.f:210 (fvs.f:169).
+
+FIX (docs/patches/livecrash_rd_pkills0.patch):
+* rdmort.f: `IF (PKILLS .LE. 0.0) GOTO 255`, with 255 the kill branch (RRKILL/RDKILL/RRGEN(3)/PROBI = 0). The lethal test is
+  PROPI ≥ PKILLS, so with PKILLS = 0 every infected tree is lethal. PROPI is left as it was, not NaN.
+* rdranp.f: for PROP ≤ 0, return the routine's PROP → 0+ limit, after the same RDRANN draw(s) (label 290 mirrors 300).
+  Below ~1e-7, INTNUM is capped at 100 and the CDF walk never leaves its start, so the result is 0.7/INTNUM = 0.007 for
+  every draw. Measured with FVSjl's bit-exact port: every PROP from 1e-3 to 1e-7 gives 0.0069999998.
+
+Both branches fire only where the stock build traps. Zero regression: the patched FVS{ie,bm}_rdm0
+(/workspace/.fvsup/tmp/rdmort0) reproduce all 59 strict goldens of test/fixtures/rdin_kw (.sum rows, FVS_TreeList,
+FVS_RD_Sum, FVS_RD_Beetle).
+
+FVSjl (src/engine/root_disease.jl):
+* `rd_mort_kernel!` computed `curage = propi·ytk/pk` in Float32, so the tree was killed with PROPI = NaN.
+* `rd_ranp!` → `_rd_ranp_setup!` hit `round(Int, 5/0)` ⇒ InexactError, and the run aborted.
+
+Both now follow the patched oracle. Tests: test/integration/test_rdin_keywords.jl {ie,bm}_{k,r}_infk0. Their goldens come
+from the patched oracle; make_goldens.py's PATCHED set.

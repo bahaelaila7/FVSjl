@@ -136,7 +136,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ormsqd::Float32           # RMSQD = SQRT(ΣD·(D·P)/TPROB), species-major IND1); RDROOT's SDI effect reads them. −1 = unset
 
     ircomp::Int32             # IRCOMP — RDMN1(2) compression target (rdinit.f:699 400; RRCOMP keyword, rdin.f option 19)
-    mn1_compressed::Bool      # rd_mn1_compress! ran (the cycle-1 OLDPCT is then seeded by grow_cycle!, after it)
+    mn1_compressed::Bool      # rd_mn1_compress! ran (it seeded cycle 1's OLDPCT on the inventory records before COMPRS)
     setp_deferred::Bool       # manual init with ITRN>IRRTRE: RDMN1(2) compresses, then RDSETP (fvs.f:346), at cycle start
     skip_dense::Bool          # RDMN1 compressed without a DENSE: cycle 1's GRINCR (no thin) keeps the inventory DENSE
     inflag::Int32             # INFLAG (rdinit.f:697 0): stand-entry carryover flag — RDSTR sets 1 (3 = nested cut at AGECUR)
@@ -672,6 +672,13 @@ CDF). `OLDPRP`/`CDF` memoization is carried in `rd`; the RESULT is a pure functi
 bit-exact against the live FVSkt oracle: 297 calls, 0 mismatches.
 """
 function rd_ranp!(rd::RootDiseaseState, prop::Real)
+    # PROP ≤ 0 (INFKILL 0 ⇒ RDSETP TPROP = 0): rdranp.f's NINT(5/PROPIN) divides by zero (SIGFPE, FVS bug — docs/
+    # FVS_SOURCE_BUGS.md). The patched oracle returns the PROP → 0+ limit, 0.7/INTNUM with INTNUM = 100, after the same
+    # RDRANN draw(s) (docs/patches/livecrash_rd_pkills0.patch).
+    if Float32(prop) <= 0.0f0
+        while rd_rann!(rd) == 0.0f0; end
+        return 0.7f0 * (1.0f0 / 100.0f0)
+    end
     intnum, lrev = _rd_ranp_setup!(rd, prop)             # adjusts PROPIN + builds CDF
     rannum = rd_rann!(rd)                                 # rdranp.f label 300: RANNUM>0
     while rannum == 0.0f0
@@ -2177,6 +2184,9 @@ function rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Flo
     h = _record_move_hook(s)
     mv = (iv, ir) -> (h === nothing || h(iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)
+    # the RD arrays are fixed-size COMMON: the driver now covers t.n records, the slots past it keep what RDTDEL left there
+    # (an ESTAB record booked into one this cycle gets RDESTB's resets on top — `_rd_resize_driver!`)
+    rd_truncate_driver!(s, t.n)
     @inbounds for k in (t.n + 1):(t.n + ivac); t.tpa[k] < 0f0 && (t.tpa[k] = 0f0); end
     s.density.ind_resorted = true
     return ivac
@@ -2301,7 +2311,9 @@ function rd_mort_kernel!(rd::RootDiseaseState,
     fintf = Float32(fint)
     nrec = length(dbh)
 
-    fill!(rdkill, 0.0f0)                          # rdmort.f DO 150 (RDKILL zeroed)
+    # rdmort.f DO 100/150: RDKILL zeroed for the ITRN records only — a slot past ITRN (vacated by RDRDEL's TREDEL, which
+    # RDTDEL does not clear) keeps its kill, and a record ESTAB books there reports it (rdpr.f:208 TDIE)
+    @inbounds for i in 1:min(nrec, length(rdkill)); rdkill[i] = 0.0f0; end
 
     tarea = 0.0f0                                 # rdmort.f DO 410
     @inbounds for idi in minrr:maxrr
@@ -2325,9 +2337,13 @@ function rd_mort_kernel!(rd::RootDiseaseState,
             if ytk > xmk
                 ytk = (ytk - xmk) * habsp * RD_RRPSWT[base] + xmk
             end
-            curage = propi[i, it, ip] * ytk / pk
-            propi[i, it, ip] = (curage + fintf) * pk / ytk
-            propi[i, it, ip] < pk && continue     # not yet lethal
+            # PKILLS = 0 (INFKILL 0): rdmort.f:147 CURAGE = PROPI·YTKILL/0 traps (FVS bug); the patched oracle kills at once
+            # (PROPI ≥ 0 = PKILLS), PROPI untouched (docs/patches/livecrash_rd_pkills0.patch)
+            if pk > 0.0f0
+                curage = propi[i, it, ip] * ytk / pk
+                propi[i, it, ip] = (curage + fintf) * pk / ytk
+                propi[i, it, ip] < pk && continue     # not yet lethal
+            end
             rrkill[i] += probi[i, it, ip]
             rdkill[i] += probi[i, it, ip]
             probi[i, it, ip] = 0.0f0
