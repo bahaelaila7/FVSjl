@@ -297,7 +297,6 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
             c.discount_pct = prm[1]
             c.sev_input = prm[2]
             c.do_sev = prm[3] > 0f0
-            ec.discount_rate = prm[1] / 100f0
         end
     end
     for e in _ec_opfind(s, c, ECON_PRETEND_ACT, icyc)
@@ -661,7 +660,7 @@ function econ_calc!(s::StandState, icyc::Int)
             L[] = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
         end
         _ec_init_saved!(c)
-        c.discount_pct = prm[1]; ec.discount_rate = prm[1] / 100f0
+        c.discount_pct = prm[1]
         ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:152 EVSET4(EV_DISCRATE)
         c.rate = c.discount_pct / 100f0
         c.sev_input = prm[2]

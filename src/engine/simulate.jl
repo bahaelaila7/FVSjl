@@ -1243,9 +1243,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # records the previous cycle's mortality left (cuts.f:255-275) and before COMCUP. Latched by the .sum driver ahead
     # of its own CUTS call (latch_itrn_grincr!), else here.
     itrn_grincr = Int(latch_itrn_grincr!(s))
-    # ECON: zero the cycle's harvest accumulators; cuts!/_log_cut! values each removed tree.
+    # ECON on (ECSTATUS after CUTS below)
     econ_on = s.econ !== nothing && s.econ.active
-    econ_on && (s.econ.cycle_cost = 0f0; s.econ.cycle_rev = 0f0)
     # Zero-PROB record deletion happens at the START of the next cycle in FVS, not at the end of the cycle that killed
     # them: cuts.f:255-275 ("THEY GET HERE WITH ZERO PROB FROM PREVIOUS CYCLE MORTALITY") TREDELs PROB≤1E-10 on CUTS
     # entry, and COMCUP (grincr.f:391, after CUTS, before growth) TREDELs PROB≤1E-5. A record killed outright this
@@ -1303,12 +1302,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # FMMAIN seam below, `fmmain_hook`.)
     end
     econ_on && econ_status!(s, Int(s.control.cycle) + 1, 1)   # ECSTATUS(…,1) after CUTS (grincr.f:370)
-    if econ_on
-        yr = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
-        s.econ.base_year < 0 && (s.econ.base_year = Int32(yr))
-        (s.econ.cycle_cost > 0f0 || s.econ.cycle_rev > 0f0) &&
-            push!(s.econ.harvests, (Float32(yr), s.econ.cycle_cost, s.econ.cycle_rev))
-    end
     # FFE: the standing-snag falldown (update_snags!) now runs in ffe_fuel_update!'s annual loop
     # INTERLEAVED with the FMCWD decay (FVS FMMAIN order FMSNAG→FMCWD→FMCADD), so the freshly-fallen
     # bole decays in the year it falls. ffe_fuel_update! is called every cycle before grow_cycle! with

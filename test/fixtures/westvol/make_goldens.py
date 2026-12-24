@@ -65,6 +65,9 @@ for v, st in (('bm', '41136808010497'), ('ca', '22960323010497'), ('ec', '128729
 CASES['oc_fcblm'] = ('oc', kw('STDINFO', 710.0) + FC, '645182389126144')
 CASES['op_fcblm'] = ('op', kw('STDINFO', 709.0) + FC, '374608587489998')
 CASES['ca_fcv'] = ('ca', kw('VOLUME', '', 'ALL', '', '', '', 60.6), '22960323010497')
+# OC on a Region-5 forest (STDINFO 505 Klamath): VOLEQDEF IREGN=5 → R5_EQN for the live .sum AND for FMSVOL's NATCRS (FFE
+# snag/carbon volumes) — fmsvol.f calls the same NATCRS on the stand's VEQNNC.
+CASES['oc_ffer5'] = ('oc', kw('STDINFO', 505.0) + VB + FFE, '645182389126144')
 CASES['ca_fcsp'] = ('ca', kw('VOLUME', '', 'DF', '', '', '', 72.7) + kw('BFVOLUME', '', 'PP', '', '', '', 66.2), '22960323010497')
 
 def key_text(st, cards):

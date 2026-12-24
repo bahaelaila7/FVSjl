@@ -96,14 +96,10 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
 @inline function _log_cut!(s::StandState, t, i::Integer, prem::Float32)
     prem > 0f0 || return
     sp = Int(t.species[i])
-    # ECON: value this removed tree (DBH-class cost/revenue) at the removal point, before
-    # the tree list is compacted (eccalc.f/echarv.f). Accumulated for the cycle's harvest.
     if s.econ !== nothing && s.econ.active
         # ECHARV input (cuts.f:1382-1386, 1659): accumulate this method's PREM and yarding-loss pools per
         # record; ECHARV itself is replayed once per record after all methods (econ_cuts_replay!).
         econ_cut_accum!(s, Int(i), prem)
-        s.econ.cycle_cost += harvest_value(s.econ.hrv_cost, sp, t.dbh[i], prem, t.cuft_vol[i], t.bdft_vol[i])
-        s.econ.cycle_rev  += harvest_value(s.econ.hrv_rev,  sp, t.dbh[i], prem, t.cuft_vol[i], t.bdft_vol[i])
     end
     # FFE harvested-wood-products: bucket this removed tree's merch biomass into the FATE accumulator
     # (FMSCUT) for the FVS_Hrv_Carbon report. Merch biomass = merch cuft × V2T × removed TPA (FFE method).

@@ -4177,8 +4177,7 @@ end
     kw_econ!(s, rec, kr)
 
 Parse the ECON economic-analysis keyword block (read to END). Every ecin.f keyword (_ECON_KEYWORDS) is stored
-by `econ_keyword!` (econ_calc.jl) for the ECCALC / FVS_EconSummary engine; ANNUCST/HRVVRCST/HRVRVN/STRTECON are
-also kept in `EconState` for the legacy whole-tree accumulator. A name outside the list is FVS01 (ecin.f CASE DEFAULT).
+by `econ_keyword!` (econ_calc.jl) for the ECCALC / FVS_EconSummary engine. A name outside the list is FVS01 (ecin.f CASE DEFAULT).
 """
 # the ECIN (ecin.f) SELECT CASE keywords
 const _ECON_KEYWORDS = Set(["ANNUCST", "ANNURVN", "BURNCST", "END", "HRVFXCST", "HRVVRCST", "HRVRVN", "LBSCFV", "MECHCST", "NOTABLE",
@@ -4199,36 +4198,10 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
             errgro!(s, 1; irecnt = kr.record_count)
             continue
         end
-        # Faithful ECIN storage (econ_calc.jl) for the per-cycle ECCALC / FVS_EconSummary engine. Runs first
-        # so a supplemental '&' rate/duration record is consumed here (ecin.f ratesAndDurations reads it).
-        k == "END" || econ_keyword!(s, k, r, kr)
-        if k == "END"
-            break
-        elseif k == "STRTECON"                             # ecin.f: field1=start year/delay, field2=DISCOUNT RATE (%),
-            # field3=known SEV, field4=compute-SEV flag. jl honors the DISCOUNT RATE (the audit GAP); the start-year
-            # delay and SEV are not modeled. Rate is a PERCENT (eccalc.f:91 rate=discountRate/100). Default 0 (ecinit.f:15).
-            r.present[2] && (ec.discount_rate = Float32(r.values[2]) / 100f0)
-        elseif k == "ANNUCST"                              # annual management cost ($/ac/yr)
-            r.present[1] && (ec.ann_cost += Float32(r.values[1]))
-        elseif k == "HRVVRCST"                             # variable harvest cost by DBH class
-            r.present[1] || continue
-            hi = (r.present[4] && r.values[4] > 0f0) ? Float32(r.values[4]) : 999f0
-            push!(ec.hrv_cost, EconCostRev(Float32(r.values[1]), Int32(nint(r.values[2])),
-                                           Float32(r.values[3]), hi, Int32(0)))
-        elseif k == "HRVRVN"                               # harvest revenue by species + DBH (field 4 = species)
-            r.present[1] || continue
-            # units (field 2): 1=TPA, 2=BF_1000(whole-tree bd ft), 3=FT3_100(whole-tree cu ft), 4=BF_1000_LOG,
-            # 5=FT3_100_LOG (ECNCOM.F77:19). The LOG units 4/5 are REPORT-ONLY (echarv.f populates the
-            # FVS_EconHarvestValue detail table; they do NOT flow to FVS_EconSummary.Revenue/PNV — confirmed 0
-            # live even with periods after the harvest). Units 4/5 are priced per log by ECHARV (econ_calc.jl econ_harv!)
-            # from the ECVOL per-record log slots (econ_log_store!, filled by every variant's volume kernels).
-            code = length(r.fields) >= 4 ? strip(uppercase(r.fields[4])) : "ALL"
-            sp = code == "ALL" || isempty(code) ? Int32(0) :
-                 Int32(first(resolve_species(code, s.variant, s.species, s.coef)))
-            sp < 0 && (sp = Int32(0))
-            push!(ec.hrv_rev, EconCostRev(Float32(r.values[1]), Int32(nint(r.values[2])),
-                                          Float32(r.values[3]), 999f0, sp))
-        end
+        # Faithful ECIN storage (econ_calc.jl) for the per-cycle ECCALC / FVS_EconSummary engine (a supplemental '&'
+        # rate/duration record is consumed there — ecin.f ratesAndDurations reads it).
+        k == "END" && break
+        econ_keyword!(s, k, r, kr)
     end
     return
 end
