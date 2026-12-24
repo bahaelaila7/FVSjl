@@ -577,8 +577,20 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     (esd % 2f0 == 0f0) && (esd += 1f0)                                   # ESRNSD odd-force (esrann.f:56)
     s.rng.es0 = Float64(esd)
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
+    # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
+    # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
+    s.variant isa Teton && Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
     if ntally == 1 && s.variant isa Teton
         ep = esetpr_current(s)                     # strp/estab.f:157 ESETPR over [IDSDAT, KDT] (estab_prep_esnutr!)
+        # ESETPR (strp/esetpr.f): a MECHPREP/BURNPREP in the window sets IP=LOAD=0 (:28/:58).
+        (ep.ialn2 == 1 || ep.ialn3 == 1) && (s.estab.load = false)
+        if s.estab.load
+            # strp/estab.f:207-226 LOAD=1: IPPREP replicated from the plot data — esplt1.f:73 IPVARS(5) (the tree records'
+            # SITEPREP), esplt2.f:229 anything outside 1..4 ⇒ 1 (NONE); FIA SITEPREP is NULL ⇒ every plot 1. No ESPREP
+            # sampling. MEASURED FVStt_up 2780339010690 PLANT PP: IPREP 1 on all 50 plots (jl sampled ESPREP 0.75/0.20/0.05 ⇒ 13 plots IPREP 2|3).
+            s.estab.es_ipprep = ones(Int32, nptids * idup)
+            return s
+        end
         sumup = if ep.ialn2 == 1 || ep.ialn3 == 1
             ie_esetpr_normalize(0f0, ep.pmech, ep.pburn, ep.ialn2, ep.ialn3)
         else
@@ -831,6 +843,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     _gchain = Float32(gentim)
     _gch_e = Float32(max(per - 5, 0))  # IE/EM estab.f GENTIM chain (:448 FINT−5, reset after every PLANT :1053-1058)
     _tt_first2 = Dict{Int,Float32}()   # TT FIRST(2,sp) DILATE accumulator (estab.f:104 init 0.1, :467/:491 sqrt)
+    # TT PP ESSUBH BAA (strp/estab.f:349-352): the plot's BAAA(NNID), NNID=IPTIDS(NN), from the gradd.f:192 DENSE.
+    _tt_baaa = s.variant isa Teton ? estab_dense_baaa(s) : Float32[]
+    _tt_iptids = s.variant isa Teton ? estab_iptids(s) : Int[]
     # MXRR (RDESCP, rd/rdescp.f): IRRTRE when root disease is active, else MAXTRE; ITRNIN = the first record still to be
     # grown by this call's closing ESGENT (estab.f:156). use_ps: the IE-family tally (ie_autoes_establish!) owns the
     # ESTAB call — its room check runs there, over its plot-major booking.
@@ -952,7 +967,13 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     _iaget = clamp(trunc(Int, _aget + 0.5f0), 1, length(_IE_ES_BNORML))
                     _ipr = isempty(_strp_ipprep) ? 1 : Int(_strp_ipprep[(nn - 1) * idup + rep])
                     _upre = _ipr == 2 ? 0.20729f0 : _ipr == 3 ? 0.18491f0 : _ipr == 4 ? 0.11864f0 : 0f0
-                    _pnt = -1.99480f0 + 1.53946f0 * flog(_aget) - 0.00402f0 * clamp(s.plot.basal_area, 1f0, 400f0) -
+                    # BAA = BAAA(NNID) clamped [1,400] (strp/estab.f:349-352): the plot's post-growth OVERSTORY
+                    # (D≥REGNBK) basal area ×PI/GROSPC (dense.f:212-213) — not the stand BA, which is stale here (the
+                    # cycle-start value) and counts the sub-REGNBK trees. MEASURED FVStt_up 2780339010690 PLANT 2 PP:
+                    # BAA 155.805 (stand BA 133.654) ⇒ HHT 0.44445 vs jl 0.48585 for the first record.
+                    _nid = _tt_iptids[nn]
+                    _baa = clamp(_nid <= length(_tt_baaa) ? _tt_baaa[_nid] : 0f0, 1f0, 400f0)
+                    _pnt = -1.99480f0 + 1.53946f0 * flog(_aget) - 0.00402f0 * _baa -
                            0.14710f0 + _upre - 0.01155f0 * s.plot.elevation
                     fexp(_pnt + _emsqr * _dil_tt * _IE_ES_BNORML[_iaget] * 0.49076f0)
                 else
@@ -1338,6 +1359,30 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     compressed && (s.estab.itrnin = Int32(itrnin))     # estab.f:1188 ITRNIN=ITRN+1 ⇒ the closing ESGENT's (simulate.jl) nstart
     push!(s.estab.years_done, yr)
     return created
+end
+
+"""
+    estab_dense_baaa(s) -> Vector{Float32}
+
+BAAA(IP) as ESTAB reads it (dense.f:139-141 zeroed, :212-213 accumulated): per internal inventory point IP (ITRE), the
+OVERSTORY (D ≥ REGNBK) basal area BAAA(IP) += BATREE·PI/GROSPC with BATREE = 0.005454154·WK5, WK5 = D·(D·P), walked in
+the IND1 order of the gradd.f:192 DENSE that precedes ESTAB (`estab_dense_view`). Unclamped; ESTAB indexes it by
+NNID = IPTIDS(NN) and clamps BAA to [1,400] (strp/estab.f:349-352, estb/estab.f:482-484). A point past the last record's
+ITRE reads 0.
+"""
+function estab_dense_baaa(s::StandState)::Vector{Float32}
+    p = s.plot
+    ord, dbh, tpa, pid, _ = estab_dense_view(s)
+    np = 0
+    @inbounds for i in ord; np = max(np, Int(pid[i])); end
+    baaa = zeros(Float32, np)
+    regnbk = _regnbk(s.variant)
+    @inbounds for i in ord
+        d = dbh[i]; d < regnbk && continue                                   # dense.f:212 IF(D.LT.REGNBK) GO TO 10
+        ip = Int(pid[i]); ip >= 1 || continue
+        baaa[ip] += 0.005454154f0 * (d * (d * tpa[i])) * p.pi / p.gross_space   # dense.f:184-190,213
+    end
+    return baaa
 end
 
 """

@@ -12,13 +12,17 @@
 # BBW1/BBW2/BBW branches), ie_budworm (AUTOES ingrowth), ie_bwcards (blank/0/inverted windows, the 21st window), ci_bwplant
 # (CI's STOCKADJ-0 branch: planted LP ESSUBH reads :642). ie_lateprep*: site preps dated after the disturbance — IPREP 2|3
 # plots run at TIME=FLOKDT+1−ZMECH|ZBURN (/ESHAP/, persisting into the TALLYTWO); FVSjl used ZHARV (2026 TPA 228 vs 208).
+# tt_pp*: TT planted ponderosa pine (tt/essubh.f CASE(10)) into occupied stands — its PN reads the plot's BAAA(NNID)
+# (strp/estab.f:349-352; FVSjl used the stale stand BA, record ES020424 start height 4.3706 vs live 4.3293) and UPRE(IPREP)
+# with IPPREP from the plot data under LOAD=1 (strp/estab.f:207-226; FVSjl always sampled ESPREP's 75/20/5): single-point,
+# 4-point, padded-point, >20-yr (LOAD cleared, :94-98) and MECHPREP/BURNPREP (ESETPR) stands.
 # Fixtures + generator: test/fixtures/esopts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _EO_DIR = joinpath(@__DIR__, "..", "fixtures", "esopts")
 const _EO_VAR = Dict("ie" => FVSjl.InlandEmpire(), "ut" => FVSjl.Utah(), "ak" => FVSjl.SoutheastAlaska(),
                      "sn" => FVSjl.Southern(), "ls" => FVSjl.LakeStates(), "em" => FVSjl.EasternMontana(),
-                     "kt" => FVSjl.Kootenai(), "ci" => FVSjl.CentralIdaho())
+                     "kt" => FVSjl.Kootenai(), "ci" => FVSjl.CentralIdaho(), "tt" => FVSjl.Teton())
 _eo_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _eo_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _eo_field(v::Integer) = string(v)
@@ -43,7 +47,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 31
+@test length(_EO_CASES) == 36
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

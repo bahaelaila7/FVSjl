@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
 """Write allsp.tre: a synthetic CI tree list (TREEFMT of allsp.key.in) with every CI species (19) at DBH 3-31 in,
 one top-killed (damage 96) and one broken-top (97) record each, and two standing-dead (history 8) records each.
-    python3 gen_trees.py allsp.tre"""
+    python3 gen_trees.py allsp.tre
+or woodbig.tre (TREEFMT of woodbig.key.in): a small conifer stand plus western juniper (WJ, 14) and curl-leaf mountain
+mahogany (MC, 15) at DBH 3-4 and 92-112 — ci/regent.f:177-182 XMIN/XMAX 90/99 hand them to ci/htgf.f CASE(14)/(15)
+(blended 90-99, alone from 99): MC heights 6-25 ft span FINDAG's search, the HTMAX=20 cap and the H >= 20 branch.
+    python3 gen_trees.py woodbig.tre woodbig"""
 import math, sys
+if len(sys.argv) > 2 and sys.argv[2] == "woodbig":
+    T = [(1, "DF", 8.0, 48, 6), (1, "DF", 14.0, 70, 5), (2, "DF", 20.0, 88, 5), (2, "PP", 16.0, 75, 4), (3, "LP", 9.0, 55, 4),
+         (3, "GF", 12.0, 60, 6), (1, "WJ", 3.0, 9, 5), (2, "WJ", 92.0, 30, 4), (3, "WJ", 96.5, 34, 7), (1, "WJ", 105.0, 38, 6),
+         (2, "MC", 4.0, 8, 6), (3, "MC", 93.0, 15, 6), (1, "MC", 101.0, 12, 3), (2, "MC", 108.0, 25, 5), (3, "MC", 99.5, 19, 8),
+         (1, "MC", 112.0, 6, 9)]   # (plot, species, DBH, HT, crown code)
+    open(sys.argv[1], "w").write("".join(f"{pl:4d}{k:4d}{5:6.0f}1{sp:<3s}{d:5.1f}   {h:4.0f}       {icr:1d}\n"
+                                         for k, (pl, sp, d, h, icr) in enumerate(T, 1)))
+    sys.exit(0)
 SP = "WP WL DF GF WH RC LP ES AF PP WB PY AS WJ MC LM CW OS OH".split()
 WOOD = {"WJ", "MC", "PY"}
 def rec(tid, plot, prob, ith, sp, dbh, dg, ht, icr, dmg, sev, htg, tht):

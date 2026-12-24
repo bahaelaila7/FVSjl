@@ -2,7 +2,8 @@
 """Regenerate the ESTAB SPECMULT / HTADJ goldens (estb/esin.f options 7/15 → activities 95/442, applied by ESNUTR when due:
 strp/esnutr.f:50-91, estb/esnutr.f:60-104, ak/esnutr.f:72-118) from the strict FVS<v>_up oracles. Run from anywhere:
     python3 make_goldens.py [/path/to/oracles]
-Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with an ESTAB block of PLANT cards plus the cards below.
+Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db; STANDS[v] unless the case names one) with an ESTAB
+block of PLANT cards plus the cards below.
 Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256 over FVS_TreeList rows, every
 column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended,
 ordered by Year,TreeIndex). test/integration/test_esopts.jl hashes FVSjl alike."""
@@ -94,8 +95,24 @@ CASES.update({
                    kw('BUDWORM', 2016, 2030), '', False),
 })
 
-def key_text(v, cards, pre='', plant=True):
-    return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
+# TT planted ponderosa pine (tt/essubh.f CASE(10)): HHT = EXP(PN + EMSQR·DILATE·BNORM·0.49076) with PN reading the plot's
+# BAA = BAAA(NNID) clamped [1,400] (strp/estab.f:349-352; dense.f:212-213 post-growth OVERSTORY BA ×PI/GROSPC) and
+# UPRE(IPREP); IPPREP from the plot data when LOAD=1 (strp/estab.f:207-226), else ESPREP/ESETPR sampling. Occupied stands:
+#   tt_pp      the single-point FIA stand of the original report (BAAA 155.8 vs the stale stand BA 133.7);
+#   tt_pp4     4 inventory points (a BAAA per point);  tt_ppgap  3 tree points + 1 padded point (BAAA 0 ⇒ BAA 1);
+#   tt_pplate  PLANT in cycle 3, > 20 yr past the inventory: strp/estab.f:94-98 clears LOAD ⇒ ESPREP 75/20/5 site preps;
+#   tt_ppmech  MECHPREP/BURNPREP in the planting cycle (ESETPR IP=0 ⇒ LOAD 0; UPRE 0.20729 / 0.18491).
+TT_PP = kw('PLANT', 2, 'PP', 300)
+CASES.update({
+    'tt_pp': ('tt', TT_PP, '', False, '2780339010690'),
+    'tt_pp4': ('tt', TT_PP, '', False, '2750433010690'),
+    'tt_ppgap': ('tt', TT_PP, '', False, '275429817489998'),
+    'tt_pplate': ('tt', kw('PLANT', 3, 'PP', 300) + kw('PLANT', 3, 'DF', 100), '', False, '335002534489998'),
+    'tt_ppmech': ('tt', TT_PP + kw('MECHPREP', 2, 40.0) + kw('BURNPREP', 2, 30.0), '', False, '2750433010690'),
+})
+
+def key_text(v, cards, pre='', plant=True, stand=None):
+    return (f'STDIDENT\n{stand or STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
             "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + pre + "NUMCYCLE         5.0\n"
             'ESTAB\n' + (plants(v) if plant else '') + cards + 'END\n' +

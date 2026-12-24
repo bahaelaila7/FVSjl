@@ -14,7 +14,10 @@
 #             Bechtold crown widths, whose Hopkins index comes from the ci/grinit.f:233-234 TLAT/TLONG 44/114 default
 #             (jl had 0/0 ⇒ HI clamped, CrWidth off up to 2.7 ft), and (b) the ci/dgf.f:422 BAL = ((1−PCT/100)·BA)/100
 #             evaluation order for WB/PY/LM (jl's (1−PCT/100)·(BA/100) left LM/WB DBH 1 ULP off ⇒ one LM TPA/MortPA).
-# Goldens: make_goldens.py (FVSci_up 2026-12-23), SHA-256 over the table rows, full Float64 bits.
+#   woodbig   WJ / MC at DBH 92-112 (gen_trees.py woodbig): ci/regent.f XMIN/XMAX 90/99 leave them to ci/htgf.f CASE(14)
+#             (HTG=0.1) and CASE(15) (MC: FINDAG + SO-variant POTHTG·HTGMOD, HGMDCR (ICR/100)**3.0 powf, H≥HTMAX=20 ⇒ 0.1).
+#             FVSjl ran both through the NI-conifer EXP(CON+HDGCOF·ALOG(DG))+BIAS form.
+# Goldens: make_goldens.py (FVSci_up 2026-12-23; woodbig 2026-12-24), SHA-256 over the table rows, full Float64 bits.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -26,6 +29,7 @@ const _CIR1_CASES = [
                 ("FVS_InvReference", nothing, "rowid"), ("FVS_Carbon", nothing, "Year"), ("FVS_SnagSum", nothing, "Year")],
 ]
 push!(_CIR1_CASES, "allsp412" => _CIR1_CASES[2][2])
+push!(_CIR1_CASES, "woodbig" => [("FVS_TreeList", nothing, "Year,TreeId,TreeIndex"), ("FVS_Summary", nothing, "Year")])
 const _CIR1_TRE = Dict("allsp412" => "allsp")   # case → tree-data stem (make_goldens.py TRE)
 _cir1_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _cir1_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
@@ -72,6 +76,11 @@ _cir1_q(d, sql) = [Tuple(r) for r in SQLite.DBInterface.execute(d, sql)]
         end
         # non-vacuity: the region-1 equations are the ones reported, and the families under test carry volume
         eqs = Dict(_cir1_q(db_out, "select SpeciesFVS, CFVolEq from FVS_InvReference"))
+        if c == "woodbig"    # ci/htgf.f CASE(14)/(15) executed: WJ HTG 0.1 and MC HTG > 0.1 (FINDAG growth) at D >= 99 (no REGENT blend)
+            @test only(only(_cir1_q(db_out, "select count(*) from FVS_TreeList where Year = 2000 and SpeciesFVS = 'WJ' and DBH >= 99 and HtG = 0.10000000149011612"))) >= 1
+            @test only(only(_cir1_q(db_out, "select count(*) from FVS_TreeList where Year = 2000 and SpeciesFVS = 'MC' and DBH >= 99 and HtG > 0.5"))) >= 2
+            SQLite.close(db_out); continue
+        end
         if c == "allsp412"   # region-4 table on 412; non-vacuity of the Hopkins-index crown widths (MC/CW/OH off cap)
             @test eqs["DF"] == "I15FW2W202" && eqs["MC"] == "400DVEW475" && eqs["OH"] == "400MATW108"
             @test only(only(_cir1_q(db_out, "select count(*) from FVS_TreeList where Year = 1990 and SpeciesFVS in ('MC','CW','OH') and CrWidth < 35 and CrWidth <> 29"))) >= 20

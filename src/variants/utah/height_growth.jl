@@ -222,47 +222,58 @@ function _ut_findag_so(sp::Int, h::Float32, sindx::Float32)
 end
 
 """
+    _mcbi_htg_core(sp, ssite, hnow, avh, icr) -> (HTG, at_htmax)
+
+The SO-variant mountain-mahogany / bigtooth-maple height increment shared by ut/htgf.f CASE(20,21) (:439-585) and
+ci/htgf.f CASE(15) (MC, :312-436, = the UT sp-20 coefficients: ci/findag.f CASE(15) AGMAX1=50, HTMAX1=20, and
+RHB −1.45, RHR 15, RHM 1.10, RHYXS 0.10), before each file's common tail. FINDAG(H)→SITAGE/SITHT/HTMAX/AGMAX,
+Chapman-Richards POTHTG, crown (Hoerl) + relative-height (Chapman-Richards) HTGMOD, HTMAX cap, floor 0.1.
+`at_htmax` = the H ≥ HTMAX branch (HTG=0.1, skipping the modifiers), which ut/htgf.f:463 scales once more before the
+tail and ci/htgf.f:324-326 does not. `icr` = raw ICR (crown %, 0-100). `sp` = 20 (MC) or 21 (BI).
+"""
+function _mcbi_htg_core(sp::Int, ssite::Float32, hnow::Float32, avh::Float32, icr::Float32)::Tuple{Float32,Bool}
+    sitage, sitht, htmax, agmax = _ut_findag_so(sp, hnow, ssite)
+    hnow >= htmax && return (0.1f0, true)
+    local pothtg::Float32
+    if sitage > agmax
+        pothtg = 0.10f0
+    else
+        agp10 = sitage + 10f0
+        s45 = ssite - 4.5f0
+        hguess = s45 / (0.6192f0 - 5.3394f0 / s45 + 240.29f0 * fpow(agp10, -1.4f0) +
+                        (3368.9f0 / s45) * fpow(agp10, -1.4f0)) + 4.5f0
+        pothtg = hguess - sitht
+    end
+    # modifiers (ut/htgf.f:489-545, ci/htgf.f:340-411): crown Hoerl (CRA=100,CRB=3,CRC=-5) + relative-height Chapman-Richards.
+    relht = avh > 0f0 ? hnow / avh : 0f0; relht > 1.5f0 && (relht = 1.5f0)
+    crf = icr / 100f0
+    hgmdcr = 100f0 * fpow(crf, 3f0) * fexp(-5f0 * crf);   # (CRA*(ICR/100.)**CRB) — CRB a REAL ⇒ powf (ci: **3.0)
+    hgmdcr > 1f0 && (hgmdcr = 1f0)
+    rhb, rhr, rhm, rhyxs = sp == 20 ? (-1.45f0, 15f0, 1.10f0, 0.10f0) : (-1.10f0, 20f0, 1.10f0, 0.20f0)
+    fctrkx = fpow(1f0 / rhyxs, rhm - 1f0) - 1f0               # RHK=1
+    fctrrb = -1f0 * (rhr / (1f0 - rhb))
+    fctrxb = fpow(relht, 1f0 - rhb) - fpow(0f0, 1f0 - rhb)          # RHXS=0
+    fctrm  = -1f0 / (rhm - 1f0)
+    hgmdrh = 1f0 * fpow(1f0 + fctrkx * fexp(fctrrb * fctrxb), fctrm)
+    htgmod = 0.25f0 * hgmdcr + 0.75f0 * hgmdrh
+    htgmod >= 2f0 && (htgmod = 2f0)
+    htgmod <= 0f0 && (htgmod = 0.1f0)
+    htg = pothtg * htgmod
+    (hnow + htg > htmax) && (htg = htmax - hnow)
+    htg < 0.1f0 && (htg = 0.1f0)
+    return (htg, false)
+end
+
+"""
     _ut_htg_mcbi(sp, ssite, d, hnow, avh, icr, htcon, scale, cap) -> HTG
 
-Per-tree ut/htgf.f CASE(20,21) MC/BI (SO-variant) height increment. FINDAG(H)→SITAGE/SITHT/HTMAX/AGMAX,
-Chapman-Richards POTHTG, crown + relative-height HTGMOD. `icr` = raw ICR (crown %, 0-100).
+Per-tree ut/htgf.f CASE(20,21) MC/BI (SO-variant) height increment: `_mcbi_htg_core` + the ut/htgf.f tail.
 """
 function _ut_htg_mcbi(sp::Int, ssite::Float32, d::Float32, hnow::Float32, avh::Float32, icr::Float32,
                       htcon::Float32, scale::Float32, cap::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0)::Float32
     ehc = fexp(htcon)
-    sitage, sitht, htmax, agmax = _ut_findag_so(sp, hnow, ssite)
-    local htg::Float32
-    if hnow >= htmax
-        htg = scale * 0.1f0 * xht * ehc                       # ut/htgf.f:463 SCALE*HTG*XHMULT*EXP(HTCON) — then 201 scales AGAIN
-    else
-        local pothtg::Float32
-        if sitage > agmax
-            pothtg = 0.10f0
-        else
-            agp10 = sitage + 10f0
-            s45 = ssite - 4.5f0
-            hguess = s45 / (0.6192f0 - 5.3394f0 / s45 + 240.29f0 * fpow(agp10, -1.4f0) +
-                            (3368.9f0 / s45) * fpow(agp10, -1.4f0)) + 4.5f0
-            pothtg = hguess - sitht
-        end
-        # modifiers (ut/htgf.f:489-545): crown Hoerl (CRA=100,CRB=3,CRC=-5) + relative-height Chapman-Richards.
-        relht = avh > 0f0 ? hnow / avh : 0f0; relht > 1.5f0 && (relht = 1.5f0)
-        crf = icr / 100f0
-        hgmdcr = 100f0 * fpow(crf, 3f0) * fexp(-5f0 * crf);   # (CRA*(ICR/100.)**CRB) — CRB a REAL ⇒ powf
-        hgmdcr > 1f0 && (hgmdcr = 1f0)
-        rhb, rhr, rhm, rhyxs = sp == 20 ? (-1.45f0, 15f0, 1.10f0, 0.10f0) : (-1.10f0, 20f0, 1.10f0, 0.20f0)
-        fctrkx = fpow(1f0 / rhyxs, rhm - 1f0) - 1f0               # RHK=1
-        fctrrb = -1f0 * (rhr / (1f0 - rhb))
-        fctrxb = fpow(relht, 1f0 - rhb) - fpow(0f0, 1f0 - rhb)          # RHXS=0
-        fctrm  = -1f0 / (rhm - 1f0)
-        hgmdrh = 1f0 * fpow(1f0 + fctrkx * fexp(fctrrb * fctrxb), fctrm)
-        htgmod = 0.25f0 * hgmdcr + 0.75f0 * hgmdrh
-        htgmod >= 2f0 && (htgmod = 2f0)
-        htgmod <= 0f0 && (htgmod = 0.1f0)
-        htg = pothtg * htgmod
-        (hnow + htg > htmax) && (htg = htmax - hnow)
-        htg < 0.1f0 && (htg = 0.1f0)
-    end
+    htg, atmax = _mcbi_htg_core(sp, ssite, hnow, avh, icr)
+    atmax && (htg = scale * htg * xht * ehc)                  # ut/htgf.f:463 SCALE*HTG*XHMULT*EXP(HTCON) — then 201 scales AGAIN
     # 201/730 finalize (applied to ALL cases — the H≥HTMAX branch is thus double-scaled, faithful to FVS).
     htg = htg * scale * xht * ehc                             # ut/htgf.f:730 HTG*SCALE*XHMULT*EXP(HTCON)
     htg *= mis                                                 # ut/htgf.f:735 HTG·MISHGF

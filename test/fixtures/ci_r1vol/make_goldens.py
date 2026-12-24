@@ -7,6 +7,8 @@ Cases (<case>.key.in with @OUT@ = output DB, tree data <case>.tre):
             with FFE CARBREPT + SNAGSUM (FVS_Carbon / FVS_SnagSum use the FMSVOL NATCRS volumes).
   allsp412  the allsp list and keywords on region-4 forest 412 (allsp.tre): the CI crown widths (Hopkins index from the
             ci/grinit.f TLAT/TLONG default) and growth are forest-independent, the volumes take the region-4 table.
+  woodbig   western juniper / curl-leaf mountain mahogany at DBH 92-112 on forest 412 (gen_trees.py woodbig): the
+            ci/htgf.f CASE(14)/(15) height growth, reached only above the ci/regent.f XMIN of 90.
 Writes <case>.sum.save and tables.sha256: one line per case x table with the SHA-256 over the table rows (every column but
 CaseID); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows
 '\\n'-terminated. test/integration/test_ci_r1vol.jl hashes FVSjl the same way."""
@@ -19,6 +21,9 @@ CASES = {
               ('FVS_InvReference', None, 'rowid'), ('FVS_Carbon', None, 'Year'), ('FVS_SnagSum', None, 'Year')],
 }
 CASES['allsp412'] = CASES['allsp']          # the same list on region-4 forest 412 (Boise): crown width / growth off R1
+# WJ/MC at DBH >= 90 on forest 412: ci/htgf.f CASE(14) HTG=0.1 and CASE(15) the FINDAG + SO-variant MC model (woodbig.tre
+# from gen_trees.py woodbig.tre woodbig), 4 cycles
+CASES['woodbig'] = [('FVS_TreeList', None, 'Year,TreeId,TreeIndex'), ('FVS_Summary', None, 'Year')]
 TRE = {'allsp412': 'allsp'}                  # case -> tree-data stem (default: the case name)
 
 def field(v):
