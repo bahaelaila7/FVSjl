@@ -667,7 +667,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # (The year's row is pushed by `ffe_pass` at the FMMAIN seam, before this sampler runs.)
             mhook = (potfire_collect !== nothing && !pf_fire) ?
                     ((st, stash) -> begin
-                        st.control.fatal && return
                         (isempty(potfire_collect) || potfire_collect[end][1] != r.year) && return
                         y, row, c1 = potfire_collect[end]
                         potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)

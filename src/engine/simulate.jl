@@ -2152,7 +2152,6 @@ function run_keyfile(keypath::AbstractString;
                              sampling_wt = s.plot.sample_weight, stand_cn = something(s.control.case_cn, s.control.stand_cn),
                              groups = "", run_datetime = strip(string(date, " ", time)))
             write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs)
-            s.control.fatal && break                  # a fatal ERRGRO while reading it: main.f90 EXITs the stand loop
             continue
         end
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
