@@ -982,7 +982,9 @@ ERRGRO(.TRUE.,6) (an FVS06 to the now-closed unit, i.e. fort.16) and GO TO the k
 MEASURED (all with `ulimit -c 0`, `timeout`): a 2-stand IE keyfile whose second stand ends with `RDIN` / `RRTREIN` (no `END`, no
 `STOP`) — FVSie_up never ends (killed at 20 s; .out ends with the FVS02 line). The same file hangs FVS{bm,bc,ci,cr,ec,em,kt,nc,pn,
 so,tt,ut,wc,ws}_up — every variant that links rd/rdin.f. OC stands ending with `ORGANON` / `ORGVOLS 1.0` hang FVSoc_up and FVSop_up.
-metric/estb/esin.f is not linked in any build (BC/ON link metric/strp/esin.f, which has the test), so it cannot be measured.
+metric/estb/esin.f is not linked in any build (BC/ON link metric/strp/esin.f, which has the test) and no longer compiles
+(stale 6-argument SPDECD calls at :309/:515/:659, stock and patched alike), so it cannot be measured; it is patched for
+completeness only.
 The same unguarded pattern is in the unlinked readers dftm/dftmin.f:108, lpmpb/mpbin.f:78, dfb/dfbin.f:129, metric/dfb/dfbin.f:126,
 wwpb/bmin.f:54, {,metric/}wwpb/bmppin.f:151-152, wpbr/brin.f:133, rd/rdinca.f:261 and metric/rd/rdin{,ca,cr,ie,so33,ut}.f.
 
@@ -1008,7 +1010,9 @@ records — the cancellation can come out exactly 0, and then `SLOP=CSNXY/CSNXX`
 MEASURED: FVSsn_up, a stand of 500 one-tree plots (test/fixtures/errgro_fatal/sn_p500: the sn_p501 30-record pattern ×16⅔, so 17
 identical SO records with DG): SIGFPE at sn/dgdriv.f:504 ← cratet.f:551. Instrumented operands for SO: FN 17, SNP 6.1095285,
 SNX 24.653875, SNXX 99.486168, BNX 4.0353155, CSNXX 0.0, CSNXY −3.81e-6. (500 plots also trip the sdical overrun below, but the
-trap comes first: an sdical-only private build still traps at :504.)
+trap comes first: an sdical-only private build still traps at :504.) Whether the cancellation lands exactly on 0 is luck: the
+first 480 records of the same file (16 identical SO) run on FVSsn_up, as does the 480-plot file on FVS{cs,ls,ne}_up. The other
+variants' copies are identical code; no trapping input was constructed for them.
 
 Every variant has the same code (ak bm ca ci cr cs ec em ie kt ls nc ne oc op sn tt ut wc ws, canada/bc, canada/on dgdriv.f).
 so/dgdriv.f has NO guard at all (:498-512): a negative CSNXX traps there too, in `SDPRED=SQRT(CSNXX/…)` (:512, invalid).
