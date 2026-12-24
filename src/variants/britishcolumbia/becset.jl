@@ -46,7 +46,7 @@ function bc_iseries(series::AbstractString)
 end
 
 """BC site-series maximum basal area (sitset.f:61-251), Zone→SubZone→Series → m²/ha → ft²/ac. Fallback 10 m²/ha."""
-function bc_sitset_bamax(zone::AbstractString, subzone::AbstractString, iser::Integer)
+function _bc_sitset_bamax_m2(zone::AbstractString, subzone::AbstractString, iser::Integer)
     m = 0f0
     if zone == "IDF"
         if     subzone == "dk1"; m = iser == 1 ? 60f0 : iser == 3 ? 55f0 : (iser in (2,4,5,6,7)) ? 58f0 : 0f0
@@ -84,7 +84,13 @@ function bc_sitset_bamax(zone::AbstractString, subzone::AbstractString, iser::In
     elseif zone == "SBPS"
         m = subzone == "mk" ? 55f0 : 50f0
     end
-    m <= 0f0 && (m = 10f0)                       # sitset.f:244 undefined fallback
+    return m                                     # 0 = undefined for this site series
+end
+
+# sitset.f:244-251: the site series' BAMAX in ft²/ac; one the table does not define is 10 m²/ha with a warning (RCDSET 2).
+function bc_sitset_bamax(s::StandState, zone::AbstractString, subzone::AbstractString, iser::Integer)
+    m = _bc_sitset_bamax_m2(zone, subzone, iser)
+    m <= 0f0 && (m = 10f0; rcdset!(s, 2))
     return m * BC_M2pHAtoFT2pACR                 # m²/ha → ft²/ac
 end
 

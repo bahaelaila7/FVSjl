@@ -853,8 +853,10 @@ end
 # SPLABEL (lbsplr.f): the stand policy label set replaces SLSET and turns label processing on (LBSETS).
 function kw_splabel!(s::StandState, kr::KeywordReader)
     set, kode = _lb_read_set!(kr)
+    kode > 1 && return
     s.control.stand_labels = set
     s.control.lbsets = true
+    kode == 1 && rcdset!(s, 1)
     return
 end
 
@@ -2905,16 +2907,22 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                         isempty(strip(ln)) && continue
                         push!(datalines, ln)
                     end
+                    isempty(datalines) && rcdset!(s, 2)                     # clin.f:296-330 FILE READ ERROR
+                else
+                    rcdset!(s, 2)                                           # clin.f:298-301 FILE OPEN ERROR
                 end
             end
             if !isempty(datalines)
-                # clin.f rejects a block that exceeds MXCLYEARS (resets NATTRS/NYEARS) and reads on to the
-                # next CLIMDATA — parse_climdata throws "TOO MANY YEARS", so treat that as a rejected block.
+                # clin.f rejects a block that exceeds MXCLYEARS (resets NATTRS/NYEARS, :162-177) or has no data for the
+                # stand (NYEARS*NATTRS = 0, :190-203) — RCDSET 2 — and reads on to the next CLIMDATA. parse_climdata throws
+                # "TOO MANY YEARS" / "no attribute labels" for the first two.
                 try
                     cd = parse_climdata(datalines, nplt, climname)
-                    isempty(cd.years) || (cdata = cd)                       # keep the last stand-matching good block
+                    isempty(cd.years) ? rcdset!(s, 2) : (cdata = cd)       # keep the last stand-matching good block
                 catch err
-                    err isa ErrorException && occursin("TOO MANY YEARS", err.msg) || rethrow()
+                    (err isa ErrorException && (occursin("TOO MANY YEARS", err.msg) ||
+                                                occursin("no attribute labels", err.msg))) || rethrow()
+                    rcdset!(s, 2)
                 end
             end
         elseif k == "GROWMULT" || k == "MORTMULT"
@@ -2972,6 +2980,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # field only draws the RCDSET 10 warning): IDSDAT=0, so END schedules the TALLY(427) one year after the event, its PRMS(1)
     # set to the event year when it fires (opadd.f OPSCHD ISPACT).
     idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? nint(rec.values[1]) : Int32(-1)
+    (s.control.lopevn && rec.present[1]) && rcdset!(s, 10)   # esin.f:67-72 "DATE OF DISTURBANCE IS IGNORED" (RCDSET 10)
     sched = s.control.schedule
     ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
@@ -2988,6 +2997,19 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         end
         if k == "END"
             break
+        elseif k == "ESTAB"
+            # esin.f opt 28 = label 1000 with NUMBER ≠ 1: close this packet exactly as END does (its TALLY at the date of
+            # disturbance unless a TALLY keyword was given), then :1080-1102 open the next one in the same block. LTALLY
+            # resets. Inside THEN…ENDIF the date is ignored (RCDSET 10, IDSDAT 0). Otherwise a given date replaces IDSDAT,
+            # and a blank one keeps the previous IDSDAT (even when that packet's tally was just scheduled).
+            _esin_tally!(sched, idsdat, ltally)
+            ltally = false
+            if s.control.lopevn
+                r.present[1] && rcdset!(s, 10)
+                idsdat = Int32(0)
+            elseif r.present[1]
+                idsdat = nint(r.values[1])
+            end
         elseif k == "PLANT" || k == "NATURAL"
             ic = k == "PLANT" ? Int32(430) : Int32(431)
             # esin.f:1300-1303 — NATURAL implies STOADJ=0.0, NOAUTALY (LAUTAL=.F.), NOINGROW (LINGRW=.F.); it then
@@ -3235,14 +3257,16 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     #     one cycle late (jl fired ic=2/4). Keeping -1 (verbatim esin.f) restores the bit-exact firing cadence.
     #   • a TALLY/TALLYONE/TALLYTWO in the packet (LTALLY, esin.f:142 GOTO 1080): NO 427 at the ESTAB date, and
     #     IDSDAT=-1 (esin.f:1080 → :202) — the user tallies carry their own dates of disturbance.
-    if idsdat != Int32(-1) && !ltally
-        push!(sched, ScheduledActivity(max(Int32(1), idsdat), Int32(427),
-                                       (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
-        s.estab.idsdat = Int32(-9999)
-    else
-        s.estab.idsdat = Int32(-1)
-    end
+    s.estab.idsdat = _esin_tally!(sched, idsdat, ltally) ? Int32(-9999) : Int32(-1)
     return
+end
+
+# esin.f:142-157: the ESTAB packet's TALLY(427) at the date of disturbance (none when the packet has its own TALLY or no
+# date). Returns whether one was scheduled.
+function _esin_tally!(sched, idsdat::Int32, ltally::Bool)
+    (idsdat == Int32(-1) || ltally) && return false
+    push!(sched, ScheduledActivity(max(Int32(1), idsdat), Int32(427), (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    return true
 end
 
 """
@@ -3258,19 +3282,26 @@ recognized and skipped — only the Summary table is emitted so far (see `write_
 # left-adjusted and appended after one blank (an empty record adds just the blank); at the end the command is cut at its
 # first ';' and one ';' appended. A command reaching MXLEN = 5000 (CHARACTER*5000 SQLSTR/STNDSQL) is "SQL COMMAND TOO LONG"
 # (RCDSET 2,.TRUE.: exit code only) ⇒ `nothing` (KODE 1).
-function _read_dbs_sql!(kr::KeywordReader)
+function _read_dbs_sql!(kr::KeywordReader, s::StandState)
     cmd = ""; i1 = 1
     while !eof(kr.io)
         line = first(read_raw_line!(kr), 140)
         occursin("ENDSQL", uppercase(line)) && break
         l = strip(line)
-        i1 + length(l) >= 5000 && return nothing          # KODE 1: the caller skips; the rest is read as keywords
+        i1 + length(l) >= 5000 && (rcdset!(s, 2); return nothing)   # KODE 1: the caller skips; the rest is read as keywords
         cmd = rpad(cmd, i1 - 1) * l
         i1 += length(l) + 1
     end
     k = findfirst(';', rstrip(cmd))
     return (k === nothing ? rstrip(cmd) : cmd[1:prevind(cmd, k)]) * ";"
 end
+
+# dbsqlite/dbsin.f:43-52 TABLEME (the metric build has all but the last four)
+const _DBSIN_VBC = ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB")
+const _DBSIN_TABLE = Set(["END", "DSNOUT", "SQLOUT", "SUMMARY", "COMPUTDB", "TREELIDB", "STANDIN", "CLIMREDB", "DRIVERS",
+    "DSNIN", "STANDSQL", "TREESQL", "POTFIRDB", "FUELSOUT", "DSNESTAB", "SQLIN", "CUTLIDB", "MISRPTS", "FUELREDB", "BURNREDB",
+    "MORTREDB", "SNAGSUDB", "SNAGOUDB", "STRCLSDB", "PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL", "CARBREDB", "ECONRPTS",
+    "ATRTLIDB", "DWDVLDB", "DWDCVDB", "RDSUM", "RDDETAIL", "RDBBMORT", "CALBSTDB", "INVSTATS", "REGREPTS", _DBSIN_VBC...])
 
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file; standsql = ""; treesql = ""   # DSNIN persists (DBSCOM); StandSQL/TreeSQL per block
@@ -3286,13 +3317,12 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
               "MORTREDB", "RDBBMORT") && (out_req = true)   # dbsin.f TABLEME output options
         (k in ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") && !(s.variant isa BritishColumbia || s.variant isa Ontario)) &&
             (out_req = true)
-        if k == "END"
-            break
-        elseif k in ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") &&
-               (s.variant isa BritishColumbia || s.variant isa Ontario)
-            # BC/ON build metric/dbsqlite/dbsin.f, whose keyword table has no VBC*DB options (dbsqlite/dbsin.f:51-52
-            # adds them as 40-43): DBSIN's FNDKEY miss ⇒ ERRGRO(.TRUE.,1) — MEASURED FVSbc_dbfix / FVSon_up.
+        if !(k in _DBSIN_TABLE) || (k in _DBSIN_VBC && (s.variant isa BritishColumbia || s.variant isa Ontario))
+            # dbsin.f:81-86 FNDKEY miss ⇒ ERRGRO(.TRUE.,1). BC/ON build metric/dbsqlite/dbsin.f, whose table has no VBC*DB
+            # options (dbsqlite/dbsin.f:51-52 adds them as 40-43) — MEASURED FVSbc_dbfix / FVSon_up.
             errgro!(s, 1; irecnt = kr.record_count)
+        elseif k == "END"
+            break
         elseif k == "DSNOUT"
             fname = strip(readline(kr.io))   # filename on the next line — dbsin.f:124 READs it WITHOUT IRECNT+1
             if s.control.dbs_caseid_set
@@ -3317,7 +3347,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # always appends ';' to the list, so the last column carries it and the prepared statement ends before FROM —
             # MEASURED FVSsn_up "SELECT ELEVFT,ASPECT; FROM …" ⇒ "no such column", SQL COMMAND FAILED, which returns
             # before DBSCASE (vdbsqlite/dbsstandin.f:199-216): no effect. A prepare that does succeed feeds DBSSTANDIN.
-            cols = _read_dbs_sql!(kr)
+            cols = _read_dbs_sql!(kr, s)
             if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
                 q = "SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
                     rstrip(s.plot.stand_id) * "' AND Inv_Year = " * string(Int(s.control.cycle_year[1]))
@@ -3326,12 +3356,12 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 catch
                     false
                 end
-                ok && (standsql = q)
+                ok ? (standsql = q) : rcdset!(s, 2)
             end
         elseif k == "SQLOUT" || k == "SQLIN"
             # dbsin.f options 3 / 16 (:178-201, :422-441): DBSIN_GETCMD reads the SQL to EndSQL; field 1 blank ⇒ DBSEXECSQL now
             # (LSCHED false) on the output / input database, else OPNEW(IDT, 102 / 101) + OPCACT — EVTSTV runs it (dbsevm.f).
-            sql = _read_dbs_sql!(kr)
+            sql = _read_dbs_sql!(kr, s)
             if sql !== nothing && sql != ";"                       # an empty command prepares no statement (nothing runs)
                 act = k == "SQLOUT" ? Int32(102) : Int32(101)
                 if r.present[1]
@@ -3342,14 +3372,14 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 end
             end
         elseif k == "STANDSQL"
-            standsql = something(_read_dbs_sql!(kr), "")
+            standsql = something(_read_dbs_sql!(kr, s), "")
             # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
             # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
             # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
             # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
             _metric_variant(s.variant) || dbs_force_case!(s)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
         elseif k == "TREESQL"
-            treesql = something(_read_dbs_sql!(kr), "")
+            treesql = something(_read_dbs_sql!(kr, s), "")
         elseif k == "SUMMARY"
             s.control.dbs_summary = true
         elseif k == "CUTLIDB"
@@ -4742,11 +4772,16 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         eof(kr.io) || (l = read_raw_line!(kr); s.control.stand_cn = String(strip(first(l, 40))))
     elseif kw == "SPLABEL"; kw_splabel!(s, kr)        # stand policy label set (initre.f option 31 → LBSPLR)
     elseif kw == "AGPLABEL"                           # option 32 → LBAGLR: outside IF/THEN (LOPEVN false) the set is read,
-        set, _ = _lb_read_set!(kr)                    # "NOT PART OF AN ACTIVITY GROUP AND WILL BE IGNORED" (lbaglr.f:74);
+        set, kode = _lb_read_set!(kr)                 # "NOT PART OF AN ACTIVITY GROUP AND WILL BE IGNORED" (lbaglr.f:74);
         ev = s.control.ev_open                        # inside, AGLSET(IEVA)/LENAGL(IEVA) = the current group's set, LBSETS on
-        if ev isa EvOpen                              # (lbaglr.f:69-72). Only the first group's label gates scheduling single-
-            ev.leg_labels[end] = set                  # stand (evmon.f:262-289); every group's set enters LBDSET's default.
-            s.control.lbsets = true
+        if kode <= 1                                  # (lbaglr.f:69-72). Only the first group's label gates scheduling single-
+            kode == 1 && rcdset!(s, 1)                # stand (evmon.f:262-289); every group's set enters LBDSET's default.
+            if ev isa EvOpen                          # Truncated ⇒ RCDSET 1 (:57-63), outside a group ⇒ RCDSET 1 (:74-81),
+                ev.leg_labels[end] = set              # end of data ⇒ nothing (:37-40).
+                s.control.lbsets = true
+            else
+                rcdset!(s, 1)
+            end
         end
     elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
     elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Exit-status (main.f90 STOP 10*ICCODE, RCDSET/ERRGRO) goldens from the strict FVS<v>_up, for warning paths that only raise
+the exit code or that sit next to one:
+  ie_fert_*     base/ffert.f:99-133 — ok (habitat 520, DF/GF stand, 10-yr effect), then each warning alone: habitat 510,
+                5-yr cycles (IFLEN 5), a stand without DF/GF
+  ie_estab_then ESTAB with a date inside THEN…ENDIF (esin.f:67-72, RCDSET 10)
+  ie_estab_nest ESTAB inside an ESTAB block (esin.f option 28 → :1000/:1080): dated, and blank (keeps IDSDAT)
+  *_plant100    100 PLANT requests in one cycle: >99 per plot are cancelled (strp/estab.f:427 BM; estb/estab.f:979 IE)
+  ie_sql*/ie_tree*/ie_stand*  DBS SQL failures (RCDSET 2); ie_*label*  label-set warnings (RCDSET 1); ie_photo_bad  an
+                unknown FIA PHOTO_CODE (RCDSET 2); ie_cover_badhab  COVER SHRUBS habitat 999 (RCDSET 10); ie_clim_*  CLIMDATA
+                with no rows for the stand / a missing file (RCDSET 2)
+Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir]
+Extracts the FIA stands READ-ONLY from /workspace/fia_restore/FIADB_FVS.db into stands.db, runs one stand per oracle run,
+and writes <case>.key.in, <case>.sum.save, tables.sha256 (test_fiavbc.jl row-hash scheme) and rc.txt (oracle exit status)."""
+import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
+ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+FIA = '/workspace/fia_restore/FIADB_FVS.db'
+here = os.path.dirname(os.path.abspath(__file__))
+
+def kw(name, *f):
+    return name.ljust(10) + ''.join(str(x).rjust(10) for x in f) + '\n'
+
+HEAD = """STDIDENT
+{sid}
+DATABASE
+DSNout
+@OUT@
+DSNin
+stands.db
+StandSQL
+SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'
+EndSQL
+TreeSQL
+SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'
+EndSQL
+END
+"""
+TAIL = """DATABASE
+SUMMARY
+TREELIDB
+END
+ECHOSUM
+PROCESS
+STOP
+"""
+DFGF, NODF, BM = '12278959010690', '11802509010690', '1127530848290487'   # IE 2007 (all DF/GF), IE 2006 (no DF/GF), BM 2021
+# a CLIMDATA header + one row for stand JUNK (test/fixtures/climate/clim_iet.key:40-41)
+_ck = open(os.path.join(here, '..', 'climate', 'clim_iet.key')).read().splitlines()
+CLIMHDR, CLIMROW = _ck[39], _ck[40]
+assert CLIMHDR.startswith('Stand_ID,') and CLIMROW.startswith('JUNK,')
+PHOTO = 'PHOTOBAD1'   # a copy of DFGF with PHOTO_REF 1, PHOTO_CODE 'ZZZZ' (written below)
+hab520 = kw('STDINFO', '', '520.0')
+plant100 = lambda y, sp: kw('ESTAB', y) + kw('MINPLOTS', '1.0') + kw('PLANT', y, sp, '10.0', '90.0') * 100 + 'END\n'
+CASES = {
+    'ie_fert_ok':    (DFGF, 2, hab520 + kw('FERTILIZ', '2007.0')),
+    'ie_fert_hab':   (DFGF, 2, kw('FERTILIZ', '2007.0')),
+    'ie_fert_len':   (DFGF, 3, hab520 + kw('TIMEINT', '0.0', '5.0') + kw('FERTILIZ', '2007.0')),
+    'ie_fert_sp':    (NODF, 2, hab520 + kw('FERTILIZ', '2006.0')),
+    'ie_estab_then': (DFGF, 3, 'IF\nCYCLE EQ 1\nTHEN\n' + kw('ESTAB', '2010.0') + kw('PLANT', '2010.0', 'DF', '300.0', '90.0')
+                      + 'END\nENDIF\n'),
+    'ie_estab_nest': (DFGF, 4, kw('ESTAB', '2007.0') + kw('PLANT', '2007.0', 'DF', '300.0', '90.0') + kw('ESTAB', '2017.0')
+                      + kw('PLANT', '2017.0', 'PP', '200.0', '90.0') + 'END\n'),
+    'ie_estab_nestb': (DFGF, 4, kw('ESTAB', '2007.0') + kw('PLANT', '2007.0', 'DF', '300.0', '90.0') + kw('ESTAB')
+                       + kw('PLANT', '2017.0', 'PP', '200.0', '90.0') + 'END\n'),
+    'ie_plant100':   (DFGF, 2, plant100('2007.0', 'DF')),
+    'bm_plant100':   (BM, 2, plant100('2021.0', 'PP')),
+    # DBS: SQLIN that fails to prepare / SQLOUT with an unknown %token% (dbsexecsql.f:96-111); TreeSQL / StandSQL the
+    # database rejects (dbsin.f:357-368, dbsstandin.f:199-206); STANDIN (its column list always ends in ';', so the prepare
+    # fails); a command reaching 5000 characters (dbsin.f:936-941: the rest of the block is read as keywords)
+    'ie_sqlin_bad':   (DFGF, 1, 'DATABASE\nSQLIN\nSELECT NoSuchCol FROM NoSuchTable\nEndSQL\nEND\n'),
+    'ie_sqlout_parse': (DFGF, 1, 'DATABASE\nSQLOUT\nSELECT %NOSUCHTOK% AS X\nEndSQL\nEND\n'),
+    'ie_treesql_bad': (DFGF, 1, 'DATABASE\nTreeSQL\nSELECT * FROM NoSuchTable WHERE STAND_CN = \'%StandID%\'\nEndSQL\nEND\n'),
+    'ie_standsql_bad': (DFGF, 1, 'DATABASE\nStandSQL\nSELECT * FROM NoSuchTable WHERE STAND_CN = \'%StandID%\'\nEndSQL\nEND\n'),
+    'ie_standin':     (DFGF, 1, 'DATABASE\nSTANDIN\nELEVFT ASPECT\nEndSQL\nEND\n'),
+    'ie_sqllong':     (DFGF, 1, 'DATABASE\nSQLOUT\n' + ('SELECT 1 AS ' + 'A' * 70 + '\n') * 59 + 'B' * 120 + '\nEndSQL\nEND\n'),
+    # label sets (lbsplr.f / lbaglr.f): a stand set over 250 characters is cut (RCDSET 1); AGPLABEL outside IF…ENDIF (RCDSET 1)
+    'ie_splabel_long': (DFGF, 1, 'SPLABEL\n' + ', &\n'.join(', '.join(f'LABEL{i:03d}XX' for i in range(j, j + 10))
+                                                           for j in (0, 10, 20)) + '\n'),
+    'ie_agplabel_out': (DFGF, 1, 'AGPLABEL\nMYGROUP\n'),
+    # FVS_StandInit PHOTO_REF 1 with a PHOTO_CODE reference 1 lacks: FMPHOTOCODE warning, RCDSET 2 (fmphotocode.f:647-651)
+    'ie_photo_bad':   (PHOTO, 1, 'FMIN\nEND\n'),
+    # Climate-FVS CLIMDATA (clin.f): rows only for another stand ⇒ "NO CLIMATE DATA FOR THIS STAND" (:190-203); a file that
+    # does not open (:298-301); both RCDSET 2, climate stays off
+    'ie_clim_nostand': (DFGF, 2, 'CLIMATE\nClimData\nCGCM3_A2\n*\n' + CLIMHDR + '\n' + CLIMROW + '\n-999\nEND\n'),
+    'ie_clim_nofile': (DFGF, 2, 'CLIMATE\nClimData\nCGCM3_A2\nno_such_climate_file.csv\nEND\n'),
+    # COVER SHRUBS on a habitat cvbrow.f's 34-code list lacks: shrubs off, RCDSET 10 (cvbrow.f:446-454)
+    'ie_cover_badhab': (DFGF, 2, 'COVER\nSHRUBS           0.0     999.0\nEND\n'),
+}
+
+def field(v):
+    if v is None: return 'N'
+    if isinstance(v, float): return struct.pack('>d', v).hex()
+    return str(v)
+
+def table_hash(c, table):
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    if not cols: return 'absent'
+    h = hashlib.sha256()
+    order = 'rowid' if table == 'FVS_Error' else ','.join(cols)
+    for row in c.execute(f"select {','.join(cols)} from {table} order by {order}"):
+        h.update(('|'.join(field(v) for v in row) + '\n').encode())
+    return h.hexdigest()
+
+dst = os.path.join(here, 'stands.db')
+os.path.exists(dst) and os.remove(dst)
+out = sqlite3.connect(dst)
+out.execute(f"ATTACH 'file:{FIA}?mode=ro' AS src")
+for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
+    ddl = out.execute("select sql from src.sqlite_master where type='table' and name=?", (t,)).fetchone()[0]
+    out.execute(ddl.replace(f'CREATE TABLE {t}', f'CREATE TABLE main.{t}', 1).replace(f'CREATE TABLE "{t}"', f'CREATE TABLE main."{t}"', 1))
+    for sid in sorted({c[0] for c in CASES.values()} - {PHOTO}):
+        out.execute(f'INSERT INTO main.{t} SELECT * FROM src.{t} WHERE STAND_CN = ?', (sid,))
+out.commit(); out.execute('DETACH src')
+for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
+    cols = [r[1] for r in out.execute(f'pragma table_info({t})')]
+    sel = ','.join('?' if c == 'STAND_CN' else c for c in cols)
+    out.execute(f'INSERT INTO {t} ({",".join(cols)}) SELECT {sel} FROM {t} WHERE STAND_CN = ?', (PHOTO, DFGF))
+out.execute("UPDATE FVS_STANDINIT_COND SET PHOTO_REF = 1, PHOTO_CODE = 'ZZZZ' WHERE STAND_CN = ?", (PHOTO,))
+out.commit(); out.close()
+
+lines, rcs = [], []
+with tempfile.TemporaryDirectory() as td:
+    shutil.copy(dst, td)
+    for case, (sid, ncyc, act) in sorted(CASES.items()):
+        v = case.split('_')[0]
+        key = HEAD.format(sid=sid) + kw('NUMCYCLE', f'{ncyc}.0') + act + TAIL
+        open(os.path.join(here, f'{case}.key.in'), 'w').write(key)
+        open(os.path.join(td, f'{case}.key'), 'w').write(key.replace('@OUT@', f'{case}.out.db'))
+        r = subprocess.run(f'ulimit -c 0; timeout 600 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
+        rcs.append(f'{case} {r.returncode}')
+        rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
+        new = open(os.path.join(td, f'{case}.sum')).read()
+        sv = os.path.join(here, f'{case}.sum.save')
+        if not (os.path.exists(sv) and rows(open(sv).read()) == rows(new)):
+            open(sv, 'w').write(new)
+        c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
+        tabs = {r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'}
+        for t in sorted(tabs | {'FVS_Error'}):
+            lines.append(f'{case} {t} {table_hash(c, t)}')
+        c.close()
+        shutil.copy(os.path.join(td, f'{case}.out'), os.path.join(os.environ.get('EXIT_OUTDIR', td), f'{case}.out'))
+        print(case, r.returncode)
+open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
+open(os.path.join(here, 'rc.txt'), 'w').write('\n'.join(rcs) + '\n')

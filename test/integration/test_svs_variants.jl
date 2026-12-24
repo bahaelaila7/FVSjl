@@ -30,8 +30,12 @@ function _svsv_golden()
     return g
 end
 
+# rc.txt: the oracle's exit status per case (main.f90 STOP 10*ICCODE; 20 for the OP stands past MXSVOB, svestb.f:361)
+const _SVSV_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in eachline(joinpath(_SVSV_ROOT, "rc.txt"))))
+
 @testset "SVS output == oracle, every variant" begin
     gold = _svsv_golden()
+    @test sort(collect(keys(_SVSV_RC))) == sort(collect(keys(gold)))
     pat = Regex(get(ENV, "SVSV_ONLY", "."))
     for stem in sort(collect(keys(gold)))
         occursin(pat, stem) || continue
@@ -40,9 +44,11 @@ end
             work = mktempdir()
             cp(joinpath(_SVSV_TIERED, v, "stands.db"), joinpath(work, "stands.db"))
             cp(joinpath(_SVSV_ROOT, "$stem.key"), joinpath(work, "case.key"))
+            st = Ref(-1)
             cd(work) do
-                FVSjl.run_keyfile("case.key"; variant = FVSjl.variant_from_code(uppercase(v)))
+                FVSjl.run_keyfile("case.key"; variant = FVSjl.variant_from_code(uppercase(v)), status = st)
             end
+            @test (stem, st[]) == (stem, _SVSV_RC[stem])
             got = sort(filter(f -> endswith(f, ".svs") || endswith(f, ".grd"), readdir(work)))
             want = gold[stem]
             @test got == [f for (f, _) in want]

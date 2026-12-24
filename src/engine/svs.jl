@@ -480,7 +480,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1) || return nothing           # svestb.f:356-362: RETURN (skips :468-716)
+                _svs_newobj!(sv, x, y, i, 1) || (rcdset!(s, 2); return nothing)   # svestb.f:356-362: RETURN (skips :468-716)
                 ntoadd[i] -= 1
             end
         end
@@ -534,7 +534,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
         ipt = Int(t.plot_id[r])
         for _ in 1:np
             (x, y) = _svgtpt(s, sv, ipt)
-            _svs_newobj!(sv, x, y, r, 0) || return nothing               # svestb.f:694-700: RETURN before SVSNAD
+            _svs_newobj!(sv, x, y, r, 0) || (rcdset!(s, 2); return nothing)   # svestb.f:694-700: RETURN before SVSNAD
             push!(isnadd, sv.nsvobj)
             ntoadd[k] -= 1
         end
@@ -1167,7 +1167,8 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1; overwrite = true)          # svrmov.f:472-482: no RETURN
+                sv.nsvobj + 1 > _SV_MXSVOB && rcdset!(s, 2)            # svrmov.f:472-482: no RETURN
+                _svs_newobj!(sv, x, y, i, 1; overwrite = true)
             end
         end
     end

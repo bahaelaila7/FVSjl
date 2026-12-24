@@ -494,6 +494,14 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     ifstrt > 10 && return s                          # > 10 yr since application ⇒ effect gone
     iflen  = min(ifstrt + ifint, 10) - ifstrt        # years of fertilizer effect within this cycle
     iflen <= 0 && return s
+    # ffert.f:99-133 — three warnings that only raise the exit code (RCDSET 1): a partial-cycle effect, a habitat (ICL5)
+    # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP from the current records, which are not
+    # updated yet, so it is DENSE's; a 0/0 is NaN and never warns).
+    iflen != 10 && rcdset!(s, 1)
+    _ev_cur_icl5(s) in (520, 530) || rcdset!(s, 1)
+    let rsp = _ev_reldsp(s)
+        (rsp[3] + rsp[4]) / s.plot.relative_density < 0.5f0 && rcdset!(s, 1)
+    end
     feff = c.ifert_eff
     t = s.trees; ba = s.plot.basal_area
     yr = htg_period(s.variant)                       # /CONTRL/ YR (5 SN, 10 for the 10-yr-native variants)

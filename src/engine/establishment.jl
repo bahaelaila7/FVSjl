@@ -902,8 +902,15 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         # this plot's ITPP at DO 322 (estab.f:679-682; 0 on the no-stocking branch :959 or without a stocked tally)
         _itpp_pl = (use_ps && length(s.estab.es_plot_itpp) == nptids * idup) ?
                    Int(s.estab.es_plot_itpp[(nn - 1) * idup + rep]) : 0
+        _ncan = 0
         for a in due
             _kdo += 1
+            # estab.f:979-984 (strp :427-432, ls :432): a plot holds at most 99 tally + PLANT/NATURAL records; a request past
+            # that is OPDEL1'd, so it is gone for every later plot too. The cancelled ones are always this list's tail.
+            if _itpp_pl + _kdo > 99
+                _kdo -= 1; _ncan += 1
+                continue
+            end
             sp = round(Int, a.params[1]); (1 <= sp <= MAXSP) || continue
             ptree = a.params[2] * (a.params[3] / 100f0) / dupnpt
             ptree <= 0f0 && continue
@@ -1270,7 +1277,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     # (:1414 ABIRTH=AGEPL(ITPP+JJ)) books TRAGE_m. MEASURED FVSci_up 402 PLANT WB/AS/CW, ITPP=2 plots:
                     # the first planted record (WB) enters ESGENT with ABIRTH 2 (=TRAGE of activity 3), AS/CW 12.
                     _mdo = _itpp_pl + _kdo
-                    if _itpp_pl >= 1 && _mdo <= length(due)
+                    if _itpp_pl >= 1 && _mdo <= min(length(due), 99 - _itpp_pl)
                         _tm = due[_mdo].params[4]; _tm < 0.5f0 && (_tm = 2f0); _tm > 10f0 && (_tm = 10f0)
                         t.birth_age[n] = _tm
                     end
@@ -1325,6 +1332,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 end
                 created = true
             end
+        end
+        if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
+            resize!(due, length(due) - _ncan); rcdset!(s, 1)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
         end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end

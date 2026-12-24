@@ -701,7 +701,7 @@ function _cover_shrub_cycle!(cv::CoverState, s::StandState, year::Int, year0::In
     if cv.shrub_const === nothing
         ihtype = cv.ihtype == 0 ? _cover_stand_habitat(s) : cv.ihtype
         iov, iun, itun, ok = _cvb_habitat(ihtype)
-        ok || (cv.lbrow = false; return cv)      # invalid habitat → shrubs off
+        ok || (cv.lbrow = false; rcdset!(s, 10); return cv)   # invalid habitat → shrubs off (cvbrow.f:446-454, RCDSET 10)
         cv.ihtype = ihtype
         inf = _cvb_inf(variant_code(s.variant), Int(s.plot.habitat_input) == 0 ? 1 : 1)
         cv.shrub_const = cvscon(s.plot.slope, s.plot.elevation, s.plot.aspect,

@@ -18,6 +18,18 @@ using DBInterface
 
 # Run `sql` (with %StandID% / %Stand_CN% substituted by `sid`) and return every row
 # as a Dict{String,Any} keyed by UPPERCASE column name; SQLite NULL stays `missing`.
+# A StandSQL / TreeSQL the database rejects: "SQL COMMAND FAILED" + RCDSET 2 and nothing is read (dbsstandin.f:199-206,
+# dbsin.f:357-368) ⇒ nothing.
+function _fia_rows_or_fail(s, db::SQLite.DB, sql::AbstractString, sid::AbstractString)
+    try
+        return _fia_rows(db, sql, sid)
+    catch e
+        e isa SQLite.SQLiteException || rethrow()
+        rcdset!(s, 2)
+        return nothing
+    end
+end
+
 function _fia_rows(db::SQLite.DB, sql::AbstractString, sid::AbstractString)
     q = sql
     for tok in ("%StandID%", "%Stand_ID%", "%StandCN%", "%Stand_CN%", "%STANDID%")
@@ -682,7 +694,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         code = lstrip(code, ' ')
         if lfoto && !isempty(rstrip(code, ' '))
             fkod = fmphotocode(ref, code)
-            fkod != -1 && (p.ffe_fuel_photo = Float32[ref, fkod])
+            fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end
     ffe_schedule_db_fuels!(s)
@@ -828,11 +840,16 @@ function load_fia_stand!(s::StandState, dbpath::AbstractString,
         # dbsin.f options 11 / 12 run StandSQL (DBSSTANDIN) and TreeSQL (INTREE via DBSTREESIN) each on its own: a TreeSQL
         # with no StandSQL reads the trees under the keyword/default stand attributes (MEASURED FVSsn_up).
         if !isempty(standsql)
-            srows = _fia_rows(db, standsql, sid)
-            isempty(srows) && error("FIA database: no FVS_STANDINIT row for stand '$sid'")
-            apply_fia_stand!(s, srows[1])
+            srows = _fia_rows_or_fail(s, db, standsql, sid)
+            if srows !== nothing
+                isempty(srows) && error("FIA database: no FVS_STANDINIT row for stand '$sid'")
+                apply_fia_stand!(s, srows[1])
+            end
         end
-        isempty(treesql) || apply_fia_trees!(s, _fia_rows(db, treesql, sid))
+        if !isempty(treesql)
+            trows = _fia_rows_or_fail(s, db, treesql, sid)
+            trows === nothing || apply_fia_trees!(s, trows)
+        end
     finally
         SQLite.close(db)
     end
