@@ -18,7 +18,7 @@
 #   sn_t3001d/p501
 #   sn_fm15a/b     FVS04 at projection time (fmgfmv.f:130, FUELMODL 15 = an undefined fuel model): no .sum / FVS_Summary
 #   sn_rtrich      for the stand, the per-cycle tables up to the fatal FMMAIN year (FMSSUM's year included when the fatal is
-#                  FMPOFL's), no later stand
+#                  FMPOFL's), no later stand; sn_fmfire: SIMFIRE in the fatal year ⇒ FMBURN's FMFINT raises it, before FMSSUM
 # Goldens: test/fixtures/errgro_fatal/make_goldens.py (FVS{sn,ie,bc}_up 2026-12-24) — each .sum, the table set, the FVS_Cases
 # StandIDs and the SHA-256 of every other table.
 
@@ -50,7 +50,7 @@ for l in eachline(joinpath(_EGF_DIR, "tables.sha256"))
 end
 
 @testset "fatal ERRGRO stops the run vs FVS{v}_up" begin
-    @test length(_EGF_CASES) == 32
+    @test length(_EGF_CASES) == 33
     d = mktempdir()
     for c in _EGF_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
