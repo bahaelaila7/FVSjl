@@ -3,7 +3,8 @@
 # NI conifers (DEFAULT: sp 1-10,18) — CON = HTCON(sp) + H2COF·HTI² + HGLD·ln(D) + HGLH·ln(HTI);
 #   HTG = exp(CON + HDGCOF·ln(DG)) + BIAS; max(0.1). HTCON(sp)=HGHC(ITYPE)+HGSC(sp).
 # Weibull-curve species (11,12,13,16,17,19): COFLM(11,12,16) / COFAS(13,17,19) by ICR crown class.
-# WJ(14),MC(15): same exp form but HTCON=0 (HGLD=0). ITYPE=NIHMAP[ICINDX]; HGHC/HGLDD/HGH2 are (30).
+# WJ(14): HTG=0.1; MC(15): FINDAG + SO-variant POTHTG·HTGMOD (= ut/htgf.f CASE(20)). Both are reached only for
+#   D ≥ XMIN=90 (ci/regent.f:177-182 XMIN/XMAX 90/99: smaller trees take REGENT's height). ITYPE=NIHMAP[ICINDX].
 # Tail: sp 11-17,19 also ×exp(HTCON) (HCOR2 small-tree calib); ×SCALE·XHT; SIZCAP height cap.
 # =============================================================================
 
@@ -40,7 +41,14 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         htcon = (_ci_is_weibull(sp) || sp == 14 || sp == 15) ? 0.0f0 : hghch + CI_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         htg = 0.0f0
-        if !_ci_is_weibull(sp)
+        if sp == 14
+            htg = 0.1f0                                    # ci/htgf.f:306-307 CASE(14) WJ: HTG=0.1 (then the :452 tail)
+        elseif sp == 15
+            # ci/htgf.f:312-436 CASE(15) MC: FINDAG (ci/findag.f CASE(15)) + SO-variant POTHTG·HTGMOD with
+            # HGMDCR=(100·(ICR/100)**3.0)·EXP(−5·ICR/100) (:370, powf), SINDX=SITEAR(15), RELHT=HT/AVH; H≥HTMAX=20 ⇒
+            # HTG=0.1 (:324-326, scaled only by the :452 tail). The same model as ut/htgf.f CASE(20).
+            htg, _ = _mcbi_htg_core(20, p.sp_site_index[15], hti, p.avg_height, Float32(t.crown_pct[i]))
+        elseif !_ci_is_weibull(sp)
             # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
             htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + CI_HTBIAS
