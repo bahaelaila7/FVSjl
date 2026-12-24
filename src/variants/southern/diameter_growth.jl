@@ -1202,6 +1202,47 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 cornew = sm_cal_trap!(s, sp, nh, cornew)
                 c.htg_cor_init[sp] = flog(cornew)          # bc/regent.f:1908 HCOR(ISPC)=ALOG(CORNEW) → glibc logf
             end
+        else
+            # V3 (ICH/IDF/SBS/SBPS) small-tree HEIGHT calibration (regent.f:1775-1925): the same sums with the V3 EDH —
+            # the log-linear ST_COEF model (:1836-1841) or, in an SBS zone, the logistic one over the SBSCC partition of the
+            # CURRENT records (:1748-1772, :1828-1834; no MAX(CCFL,36) floor here). A species without an ST_COEF fit leaves
+            # at :1779 (GO TO 90) before N is counted ⇒ no NUMCAL/CORTEM. HCOR is computed but only the V2 growth reads it
+            # (regent.f:1301), so for V3 it reaches only the FVS27 trap and the FVS_CalibStats 'SM' rows.
+            ba_c = _bc_bd_ba; relden_c = _bc_bd_relden; _bc_pct = _bc_bd_pct
+            scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
+            ipst, rhcon = bc_regcons!(s)
+            sbs = occursin("SBS", _bc_zone)
+            sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
+            asp = s.plot.aspect; slp = s.plot.slope
+            @inbounds for sp in 1:min(MAXSP, length(ipst))
+                i1 = isct[sp, 1]; i1 == 0 && continue
+                ipst[sp] < 1 && continue                          # :1779 .NOT. STG%FIT(ISPC) ⇒ GO TO 90
+                i2 = isct[sp, 2]
+                snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
+                for k in i1:i2
+                    i = ind1[k]
+                    t.dbh[i] >= 5f0 && continue
+                    h_bd = t.height[i] - t.ht_growth[i]
+                    h_bd < 1.37f0 * 3.28084f0 && continue
+                    t.ht_growth[i] < 0.001f0 && continue
+                    edh = if sbs                                  # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(1) = TEMCCF
+                        bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*relden_c)/sbsccf,
+                                       ((sbsccf - sbscc1[i])*relden_c)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false)
+                    else                                          # :1823 BAL=(1-PCT/100)·BAJ
+                        bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * ba_c, relden_c, rhcon[sp],
+                                   asp, slp; guard = false)
+                    end
+                    edh = (h_bd + edh) - h_bd                     # HK=HK+EDH (:1862); EDH=HK-H (:1865)
+                    snp += t.tpa[i]
+                    snx += edh * t.tpa[i]
+                    sny += t.ht_growth[i] * scale3 * t.tpa[i]
+                    nh += 1
+                end
+                sm_cal_skip!(s, sp, nh) && continue
+                cornew = (sny / snp) / (snx / snp)
+                cornew <= 0f0 && (cornew = 1f-4)
+                sm_cal_trap!(s, sp, nh, cornew)
+            end
         end
     end
     return s
@@ -1266,10 +1307,10 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                                              # ~0.91-0.96, understating d_ib ⇒ over-high DG. dgf! formed WK2 with
                                              # on_bratio, so this conversion MUST use on_bratio too (same family).
     _nc_rw_dg = s.variant isa Klamath          # NC redwood (sp12) bark = nc_bratio (POWER, floored 0.80). The
-                                               # linear bark_a/bark_b cache is a 0.9 PLACEHOLDER for RW (not
-                                               # linear-encodable) ⇒ d_ib overstated ⇒ the large-tree RW DG
-                                               # (which feeds htgf's DG10 → RW height) understated. BO/TO keep
-                                               # the linear cache (bit-exact). nc/dgdriv.f uses BRATIO(ISPC,…).
+                                               # linear bark_a/bark_b cache cannot encode RW's power form (it holds
+                                               # a 0.9 stand-in that no BRATIO consumer reads — UPDATE, MORTS and
+                                               # FFERT call variant_bratio), so this conversion uses nc_bratio.
+                                               # BO/TO keep the linear cache (bit-exact). nc/dgdriv.f uses BRATIO(ISPC,…).
     _so_dg = s.variant isa SouthCentralOregon # SO bark = so_bratio (so/bratio.f 3-path) — DDS→DG conversion
                                              # understated d_ib ⇒ same DDS gave a LARGER DG ⇒ cat01 ~+6% BA/cyc over-growth
                                              # ⇒ DDS→DG (sqrt(d_ib²+DDS)−d_ib) OVER-predicts ~2%/tree ⇒ the multi-cycle
