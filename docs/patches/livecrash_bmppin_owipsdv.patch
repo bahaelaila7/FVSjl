@@ -1,0 +1,11 @@
+--- a/wwpb/src/bmppin.f
++++ b/wwpb/src/bmppin.f
+@@ -1774,7 +1774,7 @@
+         GOTO 4250
+       ENDIF
+       
+-      IF(LKECHO)WRITE(JOPPRT,4210) KEYWRD, IDT, (PRMS(I), I=1,6) 
++      IF(LKECHO)WRITE(JOPPRT,4210) KEYWRD, IDT, (PRMS(I), I=1,4) 
+  4210 FORMAT(/1X,A8,'   Ips outside world parameters will change in ',
+      &   I5,' BKP outside= ',F6.2,' sqft/acre; BA host= ',F7.2,
+      &   ' sqft/acre;',/T13,'Special trees: BA= ',F7.2,

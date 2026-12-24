@@ -1,0 +1,679 @@
+# =============================================================================
+# wwpb_ppe_drv.jl — the WWPB per-year BMDRV routines that consume the BMPPIN (PPE master
+# keyfile) options: the GP-scheduled stressors of wwpb/bmdrv.f DO 40 (BMCWIN QWINDTH, BMLITE
+# LIGHTN, BMOBB OTHERBB, BMDFOL QDEFOL, BMQMRT QMORT).
+#
+# Each routine is a transcription of its wwpb/src/<name>.f (cited by line), validated by state
+# injection against the live FVSppbmp oracle: test/fixtures/wwpb_ppin/build_sdmp.sh brackets every
+# BMDRV call with a BMCOM dump (bmsdmp.f); test/unit/test_wwpb_ppe_drv.jl loads each PRE state, runs
+# the jl routine (carrying the routines' own SAVEd state, the GP lists and the BMRANN stream exactly as
+# the Fortran does) and requires the PST state bit-for-bit.
+#
+# Fortran SAVE semantics that matter (all routines are compiled -fno-automatic / SAVE):
+#   * ICNT counts calls; `IF (ICNT .GE. BMEND) ICNT = 0` with BMEND = the number of stocked stands, so
+#     the GP fetch (GPGET2 at IYR) happens on the first stocked stand of each year only, and the
+#     parameters then persist for every later stand and year until the window IYR2 passes.
+#   * a window that runs past the master cycle is re-filed by GPADD for MIY(MICYC) (the next master
+#     cycle's first year) with the remaining duration.
+#   * BMCWIN's WINDW(NSCL,2) is only (re)written for the classes that qualify this call, but read for
+#     every class with TREE>0 — a stale value from an earlier call is used (faithful).
+#   * BMQMRT resets TSURV=1 before every GPGET2, so the kill only happens in the year the list is
+#     fetched (NYR/NYEAR spread never progresses past year 1 of the window) — faithful.
+# =============================================================================
+
+const WWPB_V2T = 0.01f0     # BMPRM.F77 PARAMETER (V2T=0.01)
+
+"""
+    WwpbPpeCtx
+
+Run-time context of the WWPB landscape driver in a PPE run: the BMPPIN state `p`, the master-cycle
+calendar (MICYC, MIY), BMEND (stocked-stand count), per-stand areas (SPLAAR) and NYR, plus each
+routine's SAVEd locals.
+"""
+mutable struct WwpbPpeCtx
+    p::WwpbPpe
+    micyc::Int
+    miy::Vector{Int}                 # MIY(1:MNCYC+1) — MIY(MICYC) is the end (exclusive) of this master cycle
+    bmend::Int
+    sarea::Vector{Float32}           # SPLAAR(ISTD) — stand area (acres)
+    nyr::Vector{Int32}               # NYR(MXSTND) — BMQMRT years into the outbreak
+    # BMCWIN SAVE
+    cw_icnt::Int; cw_iyr1::Int; cw_iyr2::Int; cw_prms::Vector{Float32}
+    cw_mwinht::Float32; cw_thresh::Float32; cw_crash::Float32
+    cw_windw::Matrix{Float32}
+    # BMLITE SAVE
+    li_icnt::Int; li_iyr1::Int; li_iyr2::Int; li_prms::Vector{Float32}
+    # BMOBB SAVE
+    ob_icnt::Int; ob_iyr1::Int; ob_iyr2::Int; ob_prms::Vector{Float32}
+    ob_minsiz::Int; ob_thresh::Float32; ob_attkrt::Float32; ob_grfmax::Float32
+    # BMDFOL SAVE
+    df_icnt::Int; df_iyr1::Int; df_iyr2::Int; df_prms::Vector{Float32}
+    df_pattck::Float32; df_minsiz::Int; df_maxsiz::Int
+    # BMQMRT SAVE
+    qm_icnt::Int; qm_iyr1::Int; qm_iyr2::Int; qm_prms::Vector{Float32}
+    qm_ityp::Int; qm_minsiz::Int; qm_maxsiz::Int; qm_tsurv::Float32; qm_nyear::Int
+    # landscape level (bmdrv.f:70-85)
+    stock::Vector{Bool}              # STOCK(ISTD)
+    dryon::Bool; sdd::Float32        # DRYON, SDD (BMCOM; SDD also feeds BMATCT)
+    avhigh::Float32; sdhigh::Float32; avsdi::Float32; sdsdi::Float32; avwet::Float32; sdwet::Float32
+    # BMDRGT SAVE
+    dr_prms::Vector{Float32}; dr_preset::Int
+    dr_kdbh::Float32; dr_khigh::Float32; dr_ksdi::Float32; dr_kwet::Float32
+    # BMPSTC SAVE
+    ps_prms::Vector{Float32}; ps_pspray::Float32
+    # BMPHER/BMAPH (locals; -fno-automatic keeps PRMS between calls)
+    ph_prms::Vector{Float32}
+end
+
+function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
+                    micyc::Integer = 2, bmend::Integer = length(sarea))
+    z = () -> zeros(Float32, 7)
+    WwpbPpeCtx(p, Int(micyc), Int.(miy), Int(bmend), Float32.(sarea), zeros(Int32, WWPB_MXSTND),
+               0, 0, 0, zeros(Float32, 4), 0f0, 0f0, 0f0, zeros(Float32, WWPB_NSCL, 2),
+               0, 0, 0, z(),
+               0, 0, 0, z(), 0, 0f0, 0f0, 0f0,
+               0, 0, 0, zeros(Float32, 4), 0f0, 0, 0,
+               0, 0, 0, zeros(Float32, 6), 0, 0, 0, 0f0, 0,
+               fill(true, length(sarea)), false, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0,
+               zeros(Float32, 7), 0, 0f0, 0f0, 0f0, 0f0,
+               zeros(Float32, 1), 0f0,
+               zeros(Float32, 7))
+end
+
+# BMRANN on the PPE stream (COMMON /BMRNCM/ BMS0) — same generator as wwpb_rand!.
+@inline function _wwpb_ppe_rand!(p::WwpbPpe)::Float32
+    s1 = rem(16807.0 * p.rng_s0, 2147483647.0)
+    p.rng_s0 = s1
+    return Float32(s1 / 2147483648.0)
+end
+
+# `CALL GPGET2 (IACTK, IYR1, MAXPRM, NPRMS, PRMS, 1, I, DUM, LOK)` — fills the first min(NGPARM,MAXPRM)
+# entries of `prms` (the rest keep their SAVEd values) and returns LOK.
+function _wwpb_gpget2!(prms::Vector{Float32}, gp::WwpbGP, actk::Integer, iyr::Integer, maxprm::Integer)
+    r = gp_get2!(gp, actk, iyr)
+    r === nothing && return false
+    n = min(length(r.prms), maxprm, length(prms))
+    @inbounds for j in 1:n
+        prms[j] = r.prms[j]
+    end
+    return true
+end
+
+# The common re-file step: `IF (IYR2.GE.MIY(MICYC)) THEN PRMS(1)=IYR2-MIY(MICYC)+1; CALL GPADD(KODE,
+# MIY(MICYC),IACTK,NPRMS,PRMS,1,DUM); IYR2=MIY(MICYC)-1`. GPADD with one (dummy, DUM(1) unset = 0) stand.
+function _wwpb_refile!(c::WwpbPpeCtx, prms::Vector{Float32}, nprms::Int, iyr2::Int, actk::Integer)
+    miyc = c.miy[c.micyc]
+    if iyr2 >= miyc
+        prms[1] = Float32(iyr2 - miyc + 1)
+        gp_add!(c.p.gp, miyc, actk, prms[1:nprms], Int32[0])
+        iyr2 = miyc - 1
+    end
+    return iyr2
+end
+
+# PCTILE (base/pctile.f) on Float32 arrays indexed by `idx`.
+function _wwpb_pctile!(pct::Vector{Float32}, idx::Vector{Int}, ch::Vector{Float32}, n::Int)
+    if n == 0
+        pct[1] = 0f0; return 0f0
+    end
+    pct[1] = 100f0
+    tot = ch[1]
+    n <= 1 && return tot
+    indn = idx[n]; pct[indn] = ch[indn]
+    for i in 1:n-1
+        j = n - i
+        pct[idx[j]] = pct[idx[j+1]] + ch[idx[j]]
+    end
+    i1 = idx[1]; tot = pct[i1]; pct[i1] = tot / 100f0
+    tot <= 0f0 && return tot
+    p1 = pct[i1]
+    for i in 2:n
+        pct[idx[i]] = pct[idx[i]] / p1
+    end
+    pct[i1] = 100f0
+    return tot
+end
+
+"""
+    bmcwin!(c, st, istd, iyr)
+
+wwpb/bmcwin.f — "quick" windthrow (QWINDTH, GP 305): the dominant stems (height percentile ≥ WDOM,
+height ≥ MWINHT) blow down in proportion to WSUSC and crown, when CRASH × stems ≥ THRESH.
+"""
+function bmcwin!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    wsusc11 = 0.028f0; wsusc21 = 0.111f0                    # bmcwin.f:95-96
+    wdom = (80f0, 85f0)                                    # :97-98
+    c.cw_icnt >= c.bmend && (c.cw_icnt = 0)                # :103
+    c.cw_icnt += 1
+    if c.cw_icnt == 1
+        c.cw_iyr1 = iyr
+        if _wwpb_gpget2!(c.cw_prms, p.gp, 305, c.cw_iyr1, 7)   # :108 (NPRMS 4, MAXPRM 7 into PRMS(4))
+            c.cw_iyr2 = c.cw_iyr1 + trunc(Int, c.cw_prms[1]) - 1
+            c.cw_mwinht = c.cw_prms[2]; c.cw_thresh = c.cw_prms[3]; c.cw_crash = c.cw_prms[4]
+            c.cw_iyr2 = _wwpb_refile!(c, c.cw_prms, 4, c.cw_iyr2, 305)
+        end
+        iyr > c.cw_iyr2 && (c.cw_crash = 0f0)              # :129
+    end
+    (iyr > c.cw_iyr2 || c.cw_crash <= 0f0) && return st   # :132
+    s = wsusc11 + wsusc21                                  # :139
+    wsusc = (wsusc11 / s, wsusc21 / s)
+    temp = Vector{Float32}(undef, 2 * WWPB_NSCL); ipnt = collect(1:2 * WWPB_NSCL)
+    ij = 0
+    for ityp in 1:2, isiz in 1:WWPB_NSCL
+        ij += 1; temp[ij] = st.hts[isiz, ityp]
+    end
+    iend = 2 * WWPB_NSCL - 1                               # :157 bubble sort (descending, strict <)
+    for _ in 1:iend, i in 1:iend
+        if temp[ipnt[i]] < temp[ipnt[i+1]]
+            ipnt[i], ipnt[i+1] = ipnt[i+1], ipnt[i]
+        end
+    end
+    tpct = zeros(Float32, 2 * WWPB_NSCL)
+    _wwpb_pctile!(tpct, ipnt, temp, 2 * WWPB_NSCL)         # :170
+    windsp = zeros(Float32, 2); stems = zeros(Float32, 2); rocr = zeros(Float32, 2)
+    ij = 0
+    for ityp in 1:2, isiz in 1:WWPB_NSCL                   # :175-193
+        ij += 1
+        if tpct[ij] >= wdom[ityp] && st.hts[isiz, ityp] >= c.cw_mwinht
+            if st.tree[isiz, ityp] > 0f0
+                stems[ityp] += st.tree[isiz, ityp]
+                c.cw_windw[isiz, ityp] = (st.crs[isiz, ityp] / 100f0) * st.tree[isiz, ityp]
+                rocr[ityp] += c.cw_windw[isiz, ityp]
+            end
+        end
+    end
+    tstems = 0f0; tbprob = 0f0
+    for ityp in 1:2                                        # :199-203
+        tstems += stems[ityp]
+        windsp[ityp] = stems[ityp] * wsusc[ityp]
+        tbprob += windsp[ityp]
+    end
+    windn = tstems * c.cw_crash                            # :208
+    windn > tstems && (windn = tstems)
+    if windn >= c.cw_thresh                                # :215
+        for ityp in 1:2
+            windsp[ityp] = windn * (windsp[ityp] / tbprob)
+        end
+        for isiz in 1:WWPB_NSCL, ityp in 1:2               # :225-251
+            if st.tree[isiz, ityp] > 0f0 && rocr[ityp] > 0f0
+                tt = windsp[ityp] * c.cw_windw[isiz, ityp] / rocr[ityp]
+                tt > st.tree[isiz, ityp] * 0.95f0 && (tt = st.tree[isiz, ityp] * 0.95f0)
+                j = Int(p.l2d[isiz])
+                (ityp == 1 && j > 0) && (st.dwphos[2, j] += tt)
+                st.oakill[isiz, ityp] = st.oakill[isiz, ityp] + tt / st.tree[isiz, ityp]
+                tt = tt * st.tvol[isiz, ityp] * WWPB_V2T
+                if j >= 1
+                    st.ddwp[2, 1] += tt
+                else
+                    st.ddwp[1, 1] += tt
+                end
+            end
+        end
+    end
+    return st
+end
+
+"""
+    bmlite!(c, st, istd, iyr)
+
+wwpb/bmlite.f — lightning (LIGHTN, GP 306; default DENS=.002 strikes/acre/year from BMINIT): the
+stand gets INT(DENS·SAREA) strikes plus one with probability of the remainder, each striking a
+size class chosen in proportion to its host height (STRIKE += 1/SAREA/TREE).
+"""
+function bmlite!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    totht = 0f0
+    fill!(st.strike, 0f0)                                  # bmlite.f:61-63
+    c.li_icnt >= c.bmend && (c.li_icnt = 0)                # :67
+    c.li_icnt += 1
+    if c.li_icnt == 1
+        c.li_iyr1 = iyr
+        if _wwpb_gpget2!(c.li_prms, p.gp, 306, c.li_iyr1, 7)   # :72 (MAXPRM=7)
+            p.dens = c.li_prms[2]
+            c.li_iyr2 = c.li_iyr1 + trunc(Int, c.li_prms[1]) - 1
+            c.li_iyr2 = _wwpb_refile!(c, c.li_prms, 2, c.li_iyr2, 306)
+        end
+    end
+    p.dens <= 0f0 && return st                             # :97
+    x = _wwpb_ppe_rand!(p)                                 # :103
+    sarea = c.sarea[istd]
+    totstr = p.dens * sarea
+    numstr = trunc(Int, totstr)
+    remain = totstr - Float32(numstr)
+    x <= remain && (numstr += 1)
+    numstr == 0 && return st
+    for isiz in 1:WWPB_NSCL
+        totht += st.hts[isiz, 1]
+    end
+    totht <= 1f-3 && return st
+    for i in 1:numstr                                      # :127-145
+        x = _wwpb_ppe_rand!(p)
+        (i == numstr && remain > 0f0) && (x = x / remain)
+        pstrik = 0f0
+        for isiz in 1:WWPB_NSCL
+            pstrik += st.hts[isiz, 1] / totht
+            if x <= pstrik && st.tree[isiz, 1] > 1f-6
+                propn = (1f0 / sarea) / st.tree[isiz, 1]
+                propn > 1f0 && (propn = 1f0)
+                if st.strike[isiz] < 1f0
+                    st.strike[isiz] += propn
+                    break
+                end
+            end
+        end
+    end
+    return st
+end
+
+"""
+    bmobb!(c, st, istd, iyr)
+
+wwpb/bmobb.f — other bark beetles (OTHERBB, GP 323): when the host TPA of classes ≥ MINSIZ with
+GRF ≤ GRFMAX reaches THRESH, those classes get OTHATT += ATTKRT (capped at 1).
+"""
+function bmobb!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    clsumi = 0f0
+    fill!(st.othatt, 0f0)                                  # bmobb.f:58-60
+    c.ob_icnt >= c.bmend && (c.ob_icnt = 0)
+    c.ob_icnt += 1
+    if c.ob_icnt == 1
+        c.ob_iyr1 = iyr
+        if _wwpb_gpget2!(c.ob_prms, p.gp, 323, c.ob_iyr1, 7)   # :70
+            c.ob_iyr2 = c.ob_iyr1 + trunc(Int, c.ob_prms[1]) - 1
+            c.ob_minsiz = trunc(Int, c.ob_prms[2]); c.ob_thresh = c.ob_prms[3]
+            c.ob_attkrt = c.ob_prms[4]; c.ob_grfmax = c.ob_prms[5]
+            c.ob_iyr2 = _wwpb_refile!(c, c.ob_prms, 5, c.ob_iyr2, 323)
+        else
+            iyr > c.ob_iyr2 && (c.ob_attkrt = 0f0)          # :95
+        end
+    end
+    c.ob_attkrt <= 0f0 && return st                       # :99
+    st.bah[WWPB_NSCL+1] <= 0f0 && return st
+    for isiz in c.ob_minsiz:WWPB_NSCL
+        st.grf[isiz] > c.ob_grfmax && continue
+        clsumi += st.tree[isiz, 1]
+    end
+    clsumi < c.ob_thresh && return st
+    for isiz in c.ob_minsiz:WWPB_NSCL
+        st.grf[isiz] > c.ob_grfmax && continue
+        st.othatt[isiz] += c.ob_attkrt
+        st.othatt[isiz] = min(st.othatt[isiz], 1f0)
+    end
+    return st
+end
+
+"""
+    bmdfol!(c, st, istd, iyr)
+
+wwpb/bmdfol.f — defoliator rating (QDEFOL, GP 314): RVDFOL = 1 everywhere, 1−PATTCK in
+MINSIZ:MAXSIZ while the window is open.
+"""
+function bmdfol!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    c.df_icnt >= c.bmend && (c.df_icnt = 0)
+    c.df_icnt += 1
+    if c.df_icnt == 1
+        c.df_iyr1 = iyr
+        if _wwpb_gpget2!(c.df_prms, p.gp, 314, c.df_iyr1, 7)   # bmdfol.f:62
+            c.df_iyr2 = c.df_iyr1 + trunc(Int, c.df_prms[1]) - 1
+            c.df_pattck = c.df_prms[2]
+            c.df_minsiz = trunc(Int, c.df_prms[3]); c.df_maxsiz = trunc(Int, c.df_prms[4])
+            c.df_iyr2 = _wwpb_refile!(c, c.df_prms, 4, c.df_iyr2, 314)
+        else
+            iyr > c.df_iyr2 && (c.df_pattck = 0f0)
+        end
+    end
+    fill!(st.rvdfol, 1f0)                                  # :95-97
+    c.df_pattck <= 0f0 && return st
+    for isiz in c.df_minsiz:c.df_maxsiz
+        st.rvdfol[isiz] = 1f0 - c.df_pattck
+    end
+    return st
+end
+
+"""
+    bmqmrt!(c, st, istd, iyr)
+
+wwpb/bmqmrt.f — "quick" mortality (QMORT, GP 307): type-ITYP trees of MINSIZ:MAXSIZ die at
+YMORT = 1 − R^NYR, R = TSURV^(1/ΣNYEAR); the killed host volume goes to SDWP/DWPHOS.
+"""
+function bmqmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    c.qm_icnt >= c.bmend && (c.qm_icnt = 0)
+    c.qm_icnt += 1
+    if c.qm_icnt == 1
+        c.qm_iyr1 = iyr
+        c.qm_tsurv = 1f0                                   # bmqmrt.f:68
+        if _wwpb_gpget2!(c.qm_prms, p.gp, 307, c.qm_iyr1, 7)
+            c.qm_iyr2 = c.qm_iyr1 + trunc(Int, c.qm_prms[1]) - 1
+            c.qm_ityp = trunc(Int, c.qm_prms[2])
+            c.qm_minsiz = trunc(Int, c.qm_prms[3]); c.qm_maxsiz = trunc(Int, c.qm_prms[4])
+            c.qm_tsurv = 1 - c.qm_prms[5]
+            c.qm_nyear = trunc(Int, c.qm_prms[6])
+            c.qm_iyr2 = _wwpb_refile!(c, c.qm_prms, 6, c.qm_iyr2, 307)
+        else
+            iyr > c.qm_iyr2 && (c.qm_tsurv = 1f0)
+        end
+    end
+    c.qm_tsurv >= 1f0 && return st                        # :101
+    ityp = c.qm_ityp
+    any(isiz -> st.tree[isiz, ityp] > 0f0, c.qm_minsiz:c.qm_maxsiz) || return st
+    c.nyr[istd] += 1                                       # :111
+    s = 0f0
+    for i in 1:c.qm_nyear
+        s += Float32(i)
+    end
+    r = powf(c.qm_tsurv, 1f0 / s)                          # :118 REAL**REAL
+    ymort = 1f0 - fpowi(r, c.nyr[istd])                    # :119 REAL**INTEGER
+    ymort = min(ymort, 1f0); ymort = max(ymort, 0f0)
+    for isiz in c.qm_minsiz:c.qm_maxsiz
+        st.tree[isiz, ityp] <= 0f0 && continue
+        tkill = st.tree[isiz, ityp] * ymort
+        st.oakill[isiz, ityp] += ymort
+        j = Int(p.l2d[isiz])
+        (ityp == 1 && j > 0) && (st.dwphos[1, j] += tkill)
+        j += 1
+        k = Int(st.iqptyp[ityp])
+        st.sdwp[k, j, 1] = st.sdwp[k, j, 1] + tkill * st.tvol[isiz, 1]
+    end
+    c.nyr[istd] == c.qm_nyear && (c.nyr[istd] = 0)
+    return st
+end
+
+# =============================================================================
+# Landscape-level routines (bmdrv.f:70-85: called once per year with all stands). `stands[i]` is the
+# BMCOM slot of stand i (BMSDIX(ISTD) = ISTD in a PPE run whose stands are all in the dispersal list).
+# =============================================================================
+
+# GPGET2 with a stand list (MAXSTD = MXSTND): returns the list's stands or nothing.
+function _wwpb_gpget2_stands!(prms::Vector{Float32}, gp::WwpbGP, actk::Integer, iyr::Integer, maxprm::Integer)
+    r = gp_get2!(gp, actk, iyr)
+    r === nothing && return nothing
+    n = min(length(r.prms), maxprm, length(prms))
+    @inbounds for j in 1:n
+        prms[j] = r.prms[j]
+    end
+    return r.stands
+end
+
+"""
+    bmpher!(c, stands, iyr)
+
+wwpb/bmpher.f BMPHER — repelling pheromone (RPHERO, GP 302): REPPHE = 1 for every stocked stand, then
+1 − PRMS(1)/100 for the listed MPB stands larger than 2.5 acres with infestation ≤ 10%.
+"""
+function bmpher!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        c.stock[i] && (stands[i].repphe = 1f0)              # bmpher.f:66-68
+    end
+    lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 302, iyr, 7)   # :73
+    lst === nothing && return stands
+    propeff = c.ph_prms[1] / 100f0                          # :76
+    propeff <= 0f0 && return stands
+    for istd in lst
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue   # :82 (STOCK(ISTD) .OR. ISTD.LE.0)
+        st = stands[istd]
+        infest = 0f0; totree = 0f0
+        for isiz in 1:WWPB_NSCL
+            infest += st.pbkill[isiz]
+            totree += st.tree[isiz, 1]
+        end
+        if totree > 0f0
+            if p.pbspec == 1 && c.sarea[istd] > 2.5f0 && infest / (infest + totree) <= 0.1f0
+                st.repphe = 1f0 - propeff                    # :99
+            end
+        end
+    end
+    return stands
+end
+
+"""
+    bmaph!(c, stands, iyr)
+
+wwpb/bmpher.f ENTRY BMAPH — attracting pheromone (APHERO, GP 303): ATRPHE = 0 for every stocked stand,
+PRMS(1)·0.01 for the listed ones.
+"""
+function bmaph!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        c.stock[i] && (stands[i].atrphe = 0f0)              # bmpher.f:126-128
+    end
+    lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 303, iyr, 7)   # :133 (shares BMPHER's PRMS)
+    lst === nothing && return stands
+    x = c.ph_prms[1] * 0.01f0
+    for istd in lst
+        (istd > 0 && istd <= length(stands) && c.stock[istd]) && (stands[istd].atrphe = x)
+    end
+    return stands
+end
+
+"""
+    bmpstc!(c, stands, iyr)
+
+wwpb/bmpstc.f — pesticide (SPRAY, GP 304): SPRAY(·,1) ← SPRAY(·,2), SPRAY(·,2) ← 0 each year; listed
+stands with NO beetle-killed class get SPRAY = PRMS(1) for this and next year. (BMPPIN's SPRAY stand-list
+read tests a stale SUPLRECS — see kw_bmppin! — so in FVS the list is always empty and SPRAY is inert;
+the routine still runs the yearly shift.)
+"""
+function bmpstc!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    for i in eachindex(stands)
+        if c.stock[i]                                         # bmpstc.f:44-49
+            stands[i].spray = stands[i].spray2
+            stands[i].spray2 = 0f0
+        end
+    end
+    lst = _wwpb_gpget2_stands!(c.ps_prms, p.gp, 304, iyr, 7)
+    lst === nothing && return stands
+    c.ps_pspray = c.ps_prms[1]
+    for istd in lst
+        (istd <= 0 || istd > length(stands) || !c.stock[istd]) && continue
+        st = stands[istd]
+        any(>(0f0), st.pbkill) && continue                   # :76-82 INFEST
+        st.spray = c.ps_pspray; st.spray2 = c.ps_pspray
+    end
+    return stands
+end
+
+"""
+    bmavg!(c, stands, kdbh, khigh, ksdi, kwet)
+
+wwpb/bmavg.f — stand-area-weighted landscape means/SDs of HIGH, WTSC, BMSDI and the per-stand
+BA-weighted size-class DBH (SCDBH/AVDBH/SDDBH) for the drought model. HIGH is never set by any WWPB
+routine (stays 0); WTSC is indexed by WETSCORE record order, not stand (wtsc[sindx]) — both faithful.
+"""
+function bmavg!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, kdbh::Float32, khigh::Float32, ksdi::Float32, kwet::Float32)
+    p = c.p
+    tarea = 0f0; thigh = 0f0; tsdi = 0f0; twet = 0f0
+    tba = zeros(Float32, length(stands))
+    wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
+    for i in eachindex(stands)                                # bmavg.f DO 500
+        c.stock[i] || continue
+        st = stands[i]; sarea = c.sarea[i]
+        sarea == 0f0 && continue
+        tarea += sarea
+        tba[i] = 0f0
+        khigh != 0f0 && (thigh += sarea * st.high)
+        kwet != 0f0 && (twet += sarea * wtsc(i))
+        if kdbh != 0f0
+            st.avdbh = 0f0
+            for isiz in 1:WWPB_NSCL
+                ba = st.bah[isiz] + st.banh[isiz]
+                if ba <= 0f0
+                    st.scdbh[isiz] = 0f0; continue
+                end
+                xd = st.tree[isiz, 1] + st.tree[isiz, 2]
+                if xd <= 0f0
+                    st.scdbh[isiz] = 0f0; continue
+                end
+                tba[i] += ba
+                st.scdbh[isiz] = 12f0 * sqrt(1.273239545f0 * ba / xd)
+                st.avdbh = st.avdbh + ba * st.scdbh[isiz]
+            end
+            tba[i] > 0f0 && (st.avdbh = st.avdbh / tba[i])
+        end
+        if ksdi != 0f0
+            totden = 0f0; ba = 0f0
+            for isiz in 1:WWPB_NSCL
+                totden = totden + st.tree[isiz, 1] + st.tree[isiz, 2]
+                tba[i] == 0f0 && (ba = ba + st.bah[isiz] + st.banh[isiz])
+            end
+            tba[i] == 0f0 && (tba[i] = ba)
+            if tba[i] <= 0f0
+                st.bmsdi = 0f0
+            else
+                asd = 12f0 * sqrt(1.273239545f0 * tba[i] / totden)
+                slope = -1.605f0
+                st.bmsdi = powf(10f0, log10f(totden) - (slope * log10f(asd)) + slope)
+                tsdi += sarea * st.bmsdi
+            end
+        end
+    end
+    tarea == 0f0 && return stands
+    khigh != 0f0 && (c.avhigh = thigh / tarea)
+    kwet != 0f0 && (c.avwet = twet / tarea)
+    ksdi != 0f0 && (c.avsdi = tsdi / tarea)
+    thigh = 0f0; tsdi = 0f0; twet = 0f0
+    for i in eachindex(stands)                                # DO 900
+        c.stock[i] || continue
+        st = stands[i]; sarea = c.sarea[i]
+        sarea == 0f0 && continue
+        khigh != 0f0 && (d = c.avhigh - st.high; thigh += sarea * (d * d))
+        kwet != 0f0 && (d = c.avwet - wtsc(i); twet += sarea * (d * d))
+        ksdi != 0f0 && (d = c.avsdi - st.bmsdi; tsdi += sarea * (d * d))
+        if kdbh != 0f0
+            st.sddbh = 0f0
+            for isiz in 1:WWPB_NSCL
+                ba = st.bah[isiz] + st.banh[isiz]
+                d = st.avdbh - st.scdbh[isiz]
+                st.sddbh = st.sddbh + ba * (d * d)
+            end
+            tba[i] > 0f0 && (st.sddbh = sqrt(st.sddbh / tba[i]))
+        end
+    end
+    khigh != 0f0 && (c.sdhigh = sqrt(thigh / tarea))
+    kwet != 0f0 && (c.sdwet = sqrt(twet / tarea))
+    ksdi != 0f0 && (c.sdsdi = sqrt(tsdi / tarea))
+    return stands
+end
+
+"""
+    bmdrgt!(c, stands, iyr)
+
+wwpb/bmdrgt.f — drought rating values (VARYRAIN, GP 309; WETSCORE feeds KWET): a landscape drought
+deviate RVDL (Box-Muller from two BMRANN draws when PRESET = 0, else 1+SDD) adjusted per stand/class
+by the standardized HIGH/SDI/WET/DBH effects; RVDSC = smoothed TRURVD clamped to [0.01, 1]; RVOD = the
+area-weighted host-BA mean. VARYRAIN with PRESET −1 turns the model off (RVDSC = 1 everywhere).
+"""
+function bmdrgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    if _wwpb_gpget2!(c.dr_prms, p.gp, 309, iyr, 7)          # bmdrgt.f:73
+        c.dr_preset = trunc(Int, c.dr_prms[1])
+        if c.dr_prms[1] != -1f0
+            c.dryon = true
+            c.sdd = c.dr_prms[2]; c.dr_kdbh = c.dr_prms[3]; c.dr_khigh = c.dr_prms[4]
+            c.dr_ksdi = c.dr_prms[5]; c.dr_kwet = c.dr_prms[6]
+        else
+            c.dryon = false
+            c.sdd = 0f0; c.dr_kdbh = 0f0; c.dr_khigh = 0f0; c.dr_ksdi = 0f0; c.dr_kwet = 0f0
+        end
+    end
+    if !c.dryon                                               # :104-113 (all MXSTND slots)
+        p.wasdry = false
+        p.rvod = 1f0
+        for st in stands
+            fill!(st.rvdsc, 1f0)
+        end
+        return stands
+    end
+    bmavg!(c, stands, c.dr_kdbh, c.dr_khigh, c.dr_ksdi, c.dr_kwet)   # :117
+    p.rvod = 0f0
+    tarea = 0f0
+    if c.dr_preset == 0                                       # :126-133
+        rnd1 = _wwpb_ppe_rand!(p)
+        rnd2 = _wwpb_ppe_rand!(p)
+        rvdl = 1f0 + c.sdd * sqrt(-2f0 * logf(rnd1)) * fcos(2f0 * 3.141592654f0 * rnd2)
+    else
+        rvdl = 1f0 + c.sdd
+    end
+    wtsc(i) = i <= length(p.wtsc) ? p.wtsc[i] : 0f0
+    for i in eachindex(stands)                                # DO 900
+        c.stock[i] || continue
+        st = stands[i]
+        rvdst = 0f0; stdeff = 0f0
+        (c.dr_khigh != 0f0 && c.sdhigh != 0f0) && (stdeff = stdeff + c.dr_khigh * (st.high - c.avhigh) / c.sdhigh)
+        (c.dr_ksdi != 0f0 && c.sdsdi != 0f0) && (stdeff = stdeff + c.dr_ksdi * (st.bmsdi - c.avsdi) / c.sdsdi)
+        (c.dr_kwet != 0f0 && c.sdwet != 0f0) && (stdeff = stdeff + c.dr_kwet * (wtsc(i) - c.avwet) / c.sdwet)
+        for isiz in 1:WWPB_NSCL
+            if c.dr_kdbh != 0f0 && st.sddbh != 0f0
+                toteff = stdeff + c.dr_kdbh * (st.scdbh[isiz] - st.avdbh) / st.sddbh
+            else
+                toteff = stdeff
+            end
+            rvtemp = rvdl + abs(1f0 - rvdl) * toteff
+            if p.wasdry
+                st.trurvd[isiz] = (st.trurvd[isiz] + rvtemp) / 2f0
+            else
+                st.trurvd[isiz] = (1f0 + rvtemp) / 2f0
+            end
+            st.rvdsc[isiz] = st.trurvd[isiz]
+            st.rvdsc[isiz] < 0.01f0 && (st.rvdsc[isiz] = 0.01f0)
+            st.rvdsc[isiz] > (1f0 + abs(c.sdd)) && (st.rvdsc[isiz] = 1f0 + abs(c.sdd))
+            st.rvdsc[isiz] > 1f0 && (st.rvdsc[isiz] = 1f0)
+            rvdst = rvdst + st.rvdsc[isiz] * st.bah[isiz]
+        end
+        if st.bah[WWPB_NSCL+1] > 0f0
+            rvdst = rvdst / st.bah[WWPB_NSCL+1]
+            tarea += c.sarea[i]
+            p.rvod = p.rvod + rvdst * c.sarea[i]
+        end
+    end
+    p.rvod = tarea > 0f0 ? p.rvod / tarea : 1f0
+    p.wasdry = true
+    return stands
+end
+
+"""
+    bmagdw!(c, st, istd, iyr)
+
+wwpb/bmagdw.f — age the dead-wood pools once a year (bmdrv.f DO 45, last call per stand): standing pools
+decay (SDECRT) and fall (FALLRT, into the downed pool as V2T tons), downed pools decay (DDECRT), every
+pool moves PTRANS(K) of its content to the next age class (oldest first), and DWPHOS is cleared.
+"""
+function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p
+    ptrans = (1f0 / 1f0, 1f0 / 1f0, 1f0 / 3f0, 1f0 / 5f0)          # bmagdw.f:50-53
+    sdwp = st.sdwp; ddwp = st.ddwp
+    for j in 1:(WWPB_MXDWHZ + 1)                                   # DO 200
+        jj = min(j, WWPB_MXDWSZ)
+        for k in 1:5                                               # MXDWAG
+            fall = 0f0
+            for i in 1:3                                           # MXDWPC
+                sdwp[i, j, k] = sdwp[i, j, k] * p.sdecrt[jj]
+                fall = fall + sdwp[i, j, k] * p.fallrt[i]
+                sdwp[i, j, k] = sdwp[i, j, k] * (1f0 - p.fallrt[i])
+            end
+            j <= WWPB_MXDWSZ && (ddwp[j, k] = ddwp[j, k] * p.ddecrt[j])
+            ddwp[jj, k] = ddwp[jj, k] + fall * WWPB_V2T
+        end
+    end
+    for j in 1:(WWPB_MXDWHZ + 1)                                   # DO 300
+        for k in 4:-1:1
+            for i in 1:3
+                x = sdwp[i, j, k] * ptrans[k]
+                sdwp[i, j, k] = sdwp[i, j, k] - x
+                sdwp[i, j, k+1] = sdwp[i, j, k+1] + x
+            end
+            if j <= WWPB_MXDWSZ
+                x = ddwp[j, k] * ptrans[k]
+                ddwp[j, k] = ddwp[j, k] - x
+                ddwp[j, k+1] = ddwp[j, k+1] + x
+            end
+        end
+    end
+    fill!(st.dwphos, 0f0)                                          # DO 500
+    return st
+end

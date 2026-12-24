@@ -1284,3 +1284,27 @@ PATCHED_MULTI):
   aborted species; FINT 5 needed BC/ON GROWTH to set IFINT (canada/bc/initre.f:2300 ⇒ the inventory TreeList PrdLen 5).
 - sbsepoh (BIGEPOH alone: the call-entry DDS 0) and carry_ich_epoh / carry_v2_epoh (ICH / V2 MSdk stand, then the EP/OH-only
   SBS stand: the carried DDS is read).
+
+## wwpb/bmppin.f:1777 OWIPSDV echo + wwpb/bmppin.f:693 WETSCORE read — format reversion past the edit list aborts the PPE+WWPB run (FIXED: private oracle, 2026-12-24)
+
+Historical PPE tree (bc6e2377^; WWPB is linked only into the PPE programs, e.g. bin/oldmakefile:12431 FVSppbmp).
+Live oracle: /workspace/.fvsup/tmp/ppbmp/FVSppbmp, built by test/fixtures/wwpb_ppin/build_fvsppbmp.sh (PPE + Blue
+Mountains + WWPB + bmblkdbm, the oldmakefile FVSppbmp object list; + dbs/src/dbsbm*.f which that 2014 list omitted).
+
+1. OWIPSDV (option 32) sets NPARMS=4 but echoes `WRITE(JOPPRT,4210) KEYWRD, IDT, (PRMS(I), I=1,6)` through FORMAT 4210,
+   which has I5 + four F edits. PRMS(5) reverts the format onto the I5 descriptor ⇒ gfortran: "Expected INTEGER or UNSIGNED
+   for item 8 in formatted transfer, got REAL" — every run with an OWIPSDV keyword aborts (exit 2) while reading the
+   master keyfile. Correct limit: `I=1,4` (the four OWIPSDV parameters, as the FORMAT text describes).
+2. WETSCORE (option 15) reads each supplemental record with `READ (IUNIT,'(A26,T31,F10.3)',END=2530) SUPLRECS,ARRAY` —
+   ARRAY is the 7-element keyword-field array, so the one-F format reverts three times: each wetness entry consumes FOUR
+   records (A26 into REAL ARRAY(2/4/6), F10.3 from cols 31-40 of records 2-4), and any record whose cols 31-40 are not
+   numeric (e.g. the next keyword) aborts with "Bad value during floating point read". The pre-2000 code read
+   `KEYWRD,ARRAY` with '(A8,T11,7F10.0)'; the 26-char rewrite kept the 7-item list. Correct limit: `SUPLRECS,ARRAY(1)` (one
+   record per stand, as the -999 / '*' tests on SUPLRECS assume).
+
+PATCHES: docs/patches/livecrash_bmppin_owipsdv.patch, docs/patches/livecrash_bmppin_wetscore.patch (applied by
+build_fvsppbmp.sh; PATCHES=0 builds stock). ZERO REGRESSION vs stock FVSppbmp (.out minus date lines, .bmc, .bml): the 9
+stock-completing runs (test/fixtures/wwpb_ppin p03 p05-p10 + two 2-stand outbreak runs) are byte-identical; the 3 runs that
+abort on stock (p01/p02 OWIPSDV, p04 WETSCORE) complete. FVSjl ports the fixed form (src/engine/wwpb_ppin.jl kw_bmppin!);
+test/unit/test_wwpb_ppin.jl locks the BMPPIN state dump (bmpdmp.f) for all ten cases. Upstream draft:
+/workspace/.postswap/resume/upstream_bmppin_format_reversion.md.

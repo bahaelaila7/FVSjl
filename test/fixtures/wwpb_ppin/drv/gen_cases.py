@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Generate the WWPB BMDRV-routine state-injection master keyfiles (d_*.key) — see make_goldens.py."""
+import os
+here = os.path.dirname(os.path.abspath(__file__))
+def f(name, *vals):
+    s = f"{name:<10s}"
+    for v in vals:
+        s += f"{'' if v is None else v:>10s}"
+    return s.rstrip() + "\n"
+def stand(sid, si="60.0"):
+    return f"""ADDSTAND
+
+STDIDENT
+{sid:<26s}WWPB PPIN TEST
+NOAUTOES
+DESIGN                                        11.0       1.0
+STDINFO        614.0       12.      {si}     315.0      30.0      45.0
+INVYEAR       1990.0
+NUMCYCLE         3.0
+TREEFMT
+(I4,I4,F6.1,I1,A3,F5.1,F4.1,F3.0,T60,F3.0,T60,F3.1,T31,I1,T60,I2,T60,5I1,
+T60,7I1,T60,F3.0)
+OPEN            2.
+lpst.tre
+TREEDATA         2.
+CLOSE            2.
+PROCESS
+
+"""
+def master(pre, post, stands=("STAND1", "STAND2"), areas=(40.0, 40.0)):
+    s = "AREALOCS\n" + "".join(f"{x:<26s}  {100.0*i:10.1f}{100.0:10.1f}{a:10.1f}\n" for i, (x, a) in enumerate(zip(stands, areas))) + "-999\n"
+    s += "BMPPIN\n" + pre + "END\n" + "".join(stand(x) for x in stands)
+    s += "BMPPIN\n" + post + "END\n"
+    return s + "PROJECT\nSTOP\n"
+BASE = f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMOUT")
+HIST = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 20.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 6, 10.0) + "-999\n"
+C = {}
+# the GP-scheduled DO-40 stressors, all windows 15 yr from cycle 1 (1990) => re-filed at MIY(2)=2000
+# The stressors go in the PRE-stand block BEFORE DISPERSE: each of them runs GPADSD(MXSTND) (append the MXSTND
+# sentinel to every OPEN list), so placed after DISPERSE (or post-stand) the sentinel lands in the still-open
+# DISPERSE list and bmsetp.f:328 cancels the dispersal run ("LACK OF REQUIRED SPATIAL DATA").
+C["d_stress"] = master(f("LIGHTN", "1.", "0.05") + f("QWINDTH", "1.", "15.", "8.", "1.", "0.6")
+                       + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.") + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.")
+                       + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5") + BASE, HIST)
+# QMORT on nonhost (type 2), a dense one-year LIGHTN then DENS 0, short OTHERBB/QDEFOL windows
+C["d_stress2"] = master(f("LIGHTN", "1.", "0.3") + f("LIGHTN", "1993.", "0.")
+                        + f("QMORT", "1.", "5.", "2.", None, None, "0.8") + f("OTHERBB", "1995.", "2.", None, "0.", "0.9", "1.")
+                        + f("QDEFOL", "1992.", "1.", "0.9") + BASE, HIST)
+# fractional strike counts (DENS*SAREA = 0.548: the remainder draw), OTHATT past the 1.0 cap and a GRF screen,
+# and three QMORT windows so NYR reaches 3 (R**NYR as __powisf2)
+C["d_stress3"] = master(f("LIGHTN", "1.", "0.0137") + f("OTHERBB", "1.", "15.", "3.", "0.", "1.5", "0.97")
+                        + f("QMORT", "1.", "6.", "1.", "3.", "20.", "0.3") + f("QMORT", "1993.", "6.", "1.", "3.", "20.", "0.3")
+                        + f("QMORT", "1996.", "6.", "1.", "3.", "20.", "0.3") + BASE, HIST)
+# landscape-level routines (bmdrv.f:70-85): drought (VARYRAIN + WETSCORE), pheromones, spray.
+# Only STAND1 carries a BMHIST seed, so STAND2 is uninfested (SPRAY / RPHERO screens).
+HIST1 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 20.0) + "-999\n"
+C["d_land"] = master(f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + BASE,
+                     HIST1 + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND1", 0.9) + "%-26s    %10.3f\n" % ("STAND2", 0.1) + "-999\n"
+                     + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                     + f("RPHERO", "1993.", None, "30.") + "STAND2\n-999\n"
+                     + f("APHERO", "1991.", None, "80.") + "STAND2\n-999\n"
+                     + f("SPRAY", "1990.", None, "0.7") + "STAND2\n-999\n"
+                     + f("SPRAY", "1995.", None, "0.4") + "STAND1\nSTAND2\n-999\n")
+# fixed-preset drought (RVDL = 1 + SDD) switched off in 1995 (PRESET -1); KSDI default -1, no KWET
+C["d_land2"] = master(f("VARYRAIN", "1.", "1.", "-0.3", "0.5") + f("VARYRAIN", "1995.", "-1.") + BASE, HIST)
+# RPHERO screens: STAND1 heavily infested (> 10%), STAND2 only 2 acres (<= 2.5) -> neither repelled
+HISTH = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 300.0) + "-999\n"
+C["d_land3"] = master(BASE, HISTH + f("RPHERO", "1990.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                      + f("RPHERO", "1991.", None, "60.") + "STAND2\n-999\n", areas=(40.0, 2.0))
+for k, v in C.items():
+    open(os.path.join(here, f"{k}.key"), "w").write(v)

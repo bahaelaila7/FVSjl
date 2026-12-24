@@ -86,7 +86,7 @@ mutable struct WwpbStand
     srr  ::Vector{Float32}      # SRR(NSCL)    — root-disease proportion
     ssr  ::Vector{Float32}      # SSR(NSCL)    — stem-rust proportion
     othatt::Vector{Float32}     # OTHATT(NSCL) — other-beetle attack proportion
-    topkll::Vector{Float32}     # TOPKLL(NSCL) — Ips top-kill proportion
+    topkll::Vector{Float32}     # TOPKLL(NSCL+1) — Ips top-kill proportion
     strike::Vector{Float32}     # STRIKE(NSCL) — lightning-strike proportion
     rvdsc::Vector{Float32}      # RVDSC(NSCL)  — drought rating value
     rvdfol::Vector{Float32}     # RVDFOL(NSCL) — defoliator rating value
@@ -111,6 +111,20 @@ mutable struct WwpbStand
     spray::Float32              # SPRAY — proportion of beetles killed by spraying (default 0)
     slp  ::Float32              # SLP — stand slope
     habtyp::Int32               # HABTYP — habitat/ecoclass code (fire model)
+    # --- remaining per-stand BMCOM members (PPE landscape consumers; wwpbppe-1224) ---
+    spray2::Float32             # SPRAY(ISTD,2) — next year's spray proportion (bmpstc.f)
+    trurvd::Vector{Float32}     # TRURVD(NSCL) — true (pre-feedback) rating value
+    attc  ::Vector{Float32}     # ATTC(2) — attractiveness carried between years (bmatct.f)
+    attbyk::Vector{Float32}     # ATTBYK(2)
+    wet   ::Float32             # WET — site wetness index (WETSCORE; bmdrgt.f)
+    high  ::Float32             # HIGH — stand top height (bmavg/bmdrgt)
+    bmsdi ::Float32             # BMSDI — stand SDI (bmdrgt)
+    avdbh ::Float32             # AVDBH — average DBH
+    sddbh ::Float32             # SDDBH
+    sremov::Float32             # SREMOV — sanitation removals
+    scdbh ::Vector{Float32}     # SCDBH(NSCL) — mean DBH per size class
+    dnstd ::Vector{Float32}     # DNSTD(NSCL+1)
+    ddwp  ::Matrix{Float32}     # DDWP(MXDWSZ=2, MXDWAG=5) — downed dead-wood pool
 end
 
 function WwpbStand()
@@ -125,13 +139,16 @@ function WwpbStand()
         zeros(Float32, WWPB_NSCL, 2, 3), zeros(Float32, 3),  # tpbk, fastk
         zeros(Float32, WWPB_NSCL), 1.0f0, 1.0f0, 0.0f0, zeros(Float32, WWPB_NUMRV),  # grf, grfstd, rvdnst, bastd, dvrv
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # sdmr, srr, ssr
-        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # othatt, topkll, strike
+        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), zeros(Float32, WWPB_NSCL),  # othatt, topkll(NSCL+1), strike
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # rvdsc, rvdfol
         0.0f0, 0.0f0, 0.0f0, zeros(Float32, 3), zeros(Float32, WWPB_NSCL), zeros(Float32, 2, 2),  # bkp, bkpips, oldbkp, final, strip, pslash
         zeros(Float32, WWPB_NSCL, 2), zeros(Float32, WWPB_NSCL), 0.0f0,  # spclt, pitch, atrphe
         zeros(Float32, 2), zeros(Float32, 2), 0.0f0, 0.0f0, zeros(Float32, 2, 3),  # numer, tfood, repphe, ssbatk, dwphos
         zeros(Float32, 3, 4, 5), 0.0f0,                   # sdwp, spray
         0.0f0, Int32(0),                                  # slp, habtyp
+        0.0f0, zeros(Float32, WWPB_NSCL), zeros(Float32, 2), zeros(Float32, 2),   # spray2, trurvd, attc, attbyk
+        0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0,          # wet, high, bmsdi, avdbh, sddbh, sremov
+        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), zeros(Float32, 2, 5),  # scdbh, dnstd, ddwp
     )
 end
 
