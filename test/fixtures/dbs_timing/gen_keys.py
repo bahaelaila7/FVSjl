@@ -75,7 +75,7 @@ stand(L, '11855985010690', 'B', [2006, 2016, 2026, 2036, 2046], 2016, 2026, WEST
 L.append('STOP')
 open(os.path.join(here, 'ie_timing.key.in'), 'w').write('\n'.join(L) + '\n')
 
-# sn_pct (oracle: private FVSsn_rvalfix, docs/patches/livecrash_dbsprssql_rval_uninit.patch): a scheduled SQLOUT's unknown
+# sn_pct (oracle: private FVSsn_rvalfix; both stands, docs/patches/livecrash_dbsprssql_rval_uninit.patch): a scheduled SQLOUT's unknown
 # %token% takes DBSPRSSQL's RVAL — the last value EVLDX loaded, 0 before any (dbsprssql.f:100 tests IRETVAL, not IRC). In
 # the stock build RVAL is an uninitialised stack local and a LIKE 'FVS%' pattern (the rest of the statement becomes the
 # "token") crashed FVSsn_up with SIGFPE at IFIX (dbsprssql.f:103) from FMMAIN's EVTSTV(IYR).
@@ -86,5 +86,17 @@ L = ['STDIDENT', '157577477010854', 'DATABASE', 'DSNout', '@OUT@', 'DSNin', '@DB
      kw('SQLOUT', 1972), 'CREATE TABLE z_pct_1 AS SELECT %NoSuchVar% AS v', 'EndSQL',
      kw('SQLOUT', 1972), "CREATE TABLE z_pct_2 AS SELECT name FROM sqlite_master WHERE name LIKE 'FVS%'", 'EndSQL',
      kw('SQLOUT', 1977), 'CREATE TABLE z_pct_3 AS SELECT %BBA% AS a, %NoSuchVar% AS b', 'EndSQL',
-     'END', 'PROCESS', 'STOP']
+     'END', 'PROCESS']
+# a second stand WITHOUT FFE (FMMAIN returns at once, .NOT.LFMON — no EVTSTV(IYR) retry): a snapshot dated at the thin
+# year first sees FVS_CutList in EVMON phase 2 (grincr.f:367, after CUTS cuts.f:1738); the post-cut StrClass row
+# (grincr.f:355) is not in the phase-1 snapshot of a table that already exists.
+L += ['STDIDENT', '200267456010854', 'DATABASE', 'DSNout', '@OUT@', 'DSNin', '@DB@',
+      'StandSQL', "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", 'EndSQL',
+      'TreeSQL', "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'", 'EndSQL',
+      'SUMMARY', 'CUTLIDB', 'STRCLSDB', 'END',
+      kw('NUMCYCLE', '3.0'), kw('CUTLIST', 0), 'STRCLASS', kw('THINBBA', 2007, '60.0'), 'DATABASE']
+for y in (2002, 2007, 2012):
+    for t, g in (('CutList', 'StandID,Year'), ('StrClass', 'StandID,Year,Removal_Code')):
+        L += [kw('SQLOUT', y), f"CREATE TABLE z_nf_{y}_{t} AS SELECT {g},count(*) AS n FROM FVS_{t} GROUP BY {g}", 'EndSQL']
+L += ['END', 'PROCESS', 'STOP']
 open(os.path.join(here, 'sn_pct.key.in'), 'w').write('\n'.join(L) + '\n')

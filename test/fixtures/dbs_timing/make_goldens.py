@@ -19,6 +19,7 @@ exists, or is absent. Cases:
   sn_pct     private FVSsn_rvalfix (strict FVSsn objects + docs/patches/livecrash_dbsprssql_rval_uninit.patch; built by
              /workspace/.fvsup/tmp/dbst1224/build.sh sn): an unknown %token% in a scheduled SQLOUT takes the stale RVAL
              (0 before any EVLDX); the LIKE 'FVS%' statement that crashed FVSsn_up (SIGFPE, dbsprssql.f:103) fails cleanly.
+             Stand 2 has no FFE (no FMMAIN EVTSTV retry): a thin-year CutList snapshot is first seen in EVMON phase 2.
     python3 make_goldens.py [/path/to/oracles [/path/to/FVSsn_rvalfix]]
 Writes <case>.snap: one line per snapshot table, `<name>\\t<rows>` (each row's columns '|'-joined, NULL as 'NULL', rows
 sorted and ' ; '-joined). test/integration/test_dbs_timing.jl dumps FVSjl's output DB alike and compares."""
