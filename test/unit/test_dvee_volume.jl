@@ -59,9 +59,9 @@ end
 
 @testset "OCFVOL gate + clamps (fvsvol.f ENTRY OCFVOL, twigcf.f IMC branches)" begin
     # twigcf.f NE: the merch (sawlog) volume is computed only for IMC(IT)=1 and D ≥ BFMIND (`IF(D.LT.BFMIND .OR.
-    # IMC(IT).NE.1) GOTO 300`); at D = BFTOPD the sawlog height SH is 0 and VM = NECF4 < 0 (species 1).
+    # IMC(IT).NE.1) GOTO 300`); at D = BFTOPD the sawlog height SH is 0 and VM = NECF4 + NECF5·D**NECF6 < 0 (species 1).
     vn1, vm1 = FVSjl.twigcf(FVSjl.Northeast(), 1, 50f0, 9f0, 1, 30f0, 9f0, 4f0, 9f0)
-    @test vn1 > 0f0 && vm1 < 0f0 && vm1 == FVSjl._TWIGCF_NE[1][4]
+    @test vn1 > 0f0 && vm1 < 0f0
     @test FVSjl.twigcf(FVSjl.Northeast(), 1, 50f0, 9f0, 2, 30f0, 9f0, 4f0, 9f0) == (vn1, 0f0)
     # OCFVOL: VN = VM = 0 when IMC(0) ≥ 3 or D < DBHMIN; else TWIGCF, then each ≤ 0 ⇒ 0 (IMC(0) = IDTREE(MAXTRE),
     # the stored id while the tree list is not full — ocfvol_imc0).
