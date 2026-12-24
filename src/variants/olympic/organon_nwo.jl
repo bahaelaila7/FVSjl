@@ -794,7 +794,9 @@ function op_cr_nwo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float
     cr2 = zeros(Float32, n)
     @inbounds for i in 1:n
         g = Int(spgrp[i])
-        pht = buf.ht1or[i]; pdbh = buf.dbh1[i]
+        # crngrow.f:22-23 PHT=TDATAR(I,2)-GROWTH(I,1), PDBH=TDATAR(I,1)-GROWTH(I,2): the start size is re-derived
+        # from the already-grown TDATAR (grow.f:164/184), not the stored start value — (h+g)-g ≠ h by an ULP
+        pht = ght[i] - hgro[i]; pdbh = gdbh[i] - dgro[i]
         sccfl1 = oc_get_ccfl(pdbh, ccfll1, ccfl1)
         hcb1 = op_hcb_nwo(g, pht, pdbh, sccfl1, sba1, si_1, si_2, og1; ver = ver)
         pcr1 = (ver == 3 ? 1.0f0 : calib2[g])*(1.0f0 - hcb1/pht)   # NWO: CALIB(2) applied (crngrow.f:73); SMC: not (:77)

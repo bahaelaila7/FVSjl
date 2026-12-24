@@ -84,7 +84,7 @@ _pccf_base(path) = [split(l) for l in eachline(path)
         # ⇒ EXPOSED @test_broken vs the print-half-width (doctrine #9). 7/10 pts bit-exact.
         # RESOLVED (2026-09-28): not a Float32 floor — the regen crown reads the gradd.f:192 DENSE PCCF (post-UPDATE,
         # pre-ESNUTR), and jl passed the START-of-cycle point CCF. With the post-growth PCCF the center is live's 82.46.
-        @test isapprox(mean(cr), 82.46; atol = 0.05)                 # crown center — per-point PCCF (gradd.f:192 DENSE)
+        @test mean(cr) == 82.46                                        # crown center — per-point PCCF (gradd.f:192 DENSE)
         @test maximum(cr) <= 87                                       # capped near live's 86 (NOT the ~90 of PCCF=0)
     end
 end
