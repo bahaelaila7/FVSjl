@@ -7,9 +7,8 @@
 #                              /ORGANON/ input-buffer fill (SPECIES,DBH1,HT1OR,CR1,SCR1B,
 #                              EXPAN1,MGEXP,USER) that FVS hands to ORGANON's EXECUTE.
 #
-# SCOPE: C1 is the boundary MARSHALLING ONLY. It does NOT run ORGANON growth (that is the
-# unported organon/ engine — chunks C3-C6) and it does NOT do the ORGANON PREPARE setup
-# calibration / HT-CR dubbing (chunk C2). `build_organon_buffer!` produces the exact tree list
+# SCOPE: this file is the boundary MARSHALLING only. ORGANON growth (organon/ engine) and the PREPARE setup
+# calibration / HT-CR dubbing live in their own files (organon_*.jl, organon_hook.jl). `build_organon_buffer!` produces the exact tree list
 # that would be passed to ORGANON EXECUTE for the current cycle, given the CURRENT StandState.
 #
 # MEASURED against the live FVSoc_clean oracle (scoped `DEBUG / CRATET DGDRIV`, stand S248112 /

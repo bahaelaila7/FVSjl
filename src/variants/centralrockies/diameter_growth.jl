@@ -256,9 +256,68 @@ function _cr_dbhmax_eff(base::AbstractVector{Float32}, imodty::Int)::Vector{Floa
     d
 end
 
+"""
+    stag_dstag!(s) -> DSTAG
+
+cr/dgf.f:108-165 (= tt/dgf.f:447-505, ut/dgf.f:452-507), run at every DGF call whatever ISTAGF says, kept in COMMON for
+HTGF (`s.calib.dstag`): DSTAG = 1; QMD over the live records in IND1 order (DBH, not the DGF argument DIAM) plus — while
+calibrating (LSTART: `calib_dbh` non-empty) — the inventory dead records with IMC = 7 at PROB/(FINT/FINTM); with BA > 0
+(ICYC > 0 always holds in jl's DGF calls) STDSDI = ΣP·(QMD/10)**1.605, RELSDI = STDSDI/SDICAL(1) capped at 0.85, and
+RELSDI > 0.7 ⇒ DSTAG = 3.33333·(1 − RELSDI). SDICAL IWHO=1 (vbase/sdical.f:116-160) adds the same dead records at LSTART;
+the LBAMAX branch and CLMAXDEN as everywhere else.
+"""
+function stag_dstag!(s::StandState)::Float32
+    t, c, p = s.trees, s.calib, s.plot
+    lstart = !isempty(c.calib_dbh)
+    dbh = lstart ? c.calib_dbh : t.dbh
+    dstag = 1f0
+    sumd2 = 0f0; sumtre = 0f0; dgqmd = 0f0
+    nsp = length(p.sp_sdi_def)
+    baxsp = s.scratch.sdi_baxsp; fill!(baxsp, 0f0); totba = 0f0
+    if t.n > 0
+        @inbounds for i in _ind1_order(s)
+            d = dbh[i]; pr = t.tpa[i]
+            sumd2 += d * d * pr; sumtre += pr
+            tb = 0.0054542f0 * d * d * pr                      # sdical.f:120-124 (the same loop)
+            baxsp[t.species[i]] += tb; totba += tb
+        end
+        if lstart
+            fr = s.control.growth_fint / s.control.growth_fintm
+            @inbounds for i in (t.n + 1):(t.n + t.ndead)       # DO II = IREC2,MAXTRE
+                t.mort_code[i] == Int32(7) || continue
+                d = t.dbh[i]; dpr = t.tpa[i] / fr
+                sumd2 += d * d * dpr; sumtre += dpr
+                tb = 0.0054542f0 * d * d * dpr
+                baxsp[t.species[i]] += tb; totba += tb
+            end
+        end
+        dgqmd = sqrt(sumd2 / sumtre)
+    end
+    if p.basal_area > 0f0
+        stdsdi = dgqmd > 0f0 ? sumtre * fpow(dgqmd / 10f0, 1.605f0) : 0f0     # (DGQMD/10.0)**1.605 (powf)
+        xmax = 0f0
+        if s.control.lbamax                                    # sdical.f:203-209
+            pm = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
+            tem = pm > 1f0 ? pm / 100f0 : pm
+            xmax = s.control.ba_max / (0.5454154f0 * tem)
+        elseif totba <= 0f0
+            xmax = 1f0
+        else
+            @inbounds for sp in 1:nsp; xmax += p.sp_sdi_def[sp] * baxsp[sp]; end
+            xmax /= totba
+        end
+        xmax = clim_sdical_xmax(s, xmax, cycle_period_at(s.control, Int(s.control.cycle)))   # sdical.f:216 CLMAXDEN
+        relsdi = xmax > 0f0 ? stdsdi / xmax : 0f0
+        relsdi > 0.85f0 && (relsdi = 0.85f0)
+        relsdi > 0.7f0 && (dstag = 3.33333f0 * (1f0 - relsdi))
+    end
+    c.dstag = dstag
+    return dstag
+end
+
 # Density terms (PTBAA=point_ba, PCCF=point_ccf, PCT=crown_ratio, RELDEN=stand CCF,
-# SITEAR=sp_site_index) are populated by the driver's density pre-pass. DSTAG is
-# inert (ISTAGF≡0 in CR, grinit.f:340). ELEV is dead in gemdg (RDANUW=ELEV).
+# SITEAR=sp_site_index) are populated by the driver's density pre-pass. DSTAG = stag_dstag! (applied under
+# ISTAGF, SDIMAX field 7). ELEV is dead in gemdg (RDANUW=ELEV).
 # =============================================================================
 function dgf!(s::StandState, ::CentralRockies)
     p, t, c, sd = s.plot, s.trees, s.calib, s.coef.species
@@ -271,6 +330,7 @@ function dgf!(s::StandState, ::CentralRockies)
     relden = stand_ccf(s)                                # RELDEN = stand CCF
     dens   = s.density                                   # point_ba (PTBAA), point_ccf (PCCF)
     nsp    = nspecies(s.variant)
+    dstag  = stag_dstag!(s)                              # cr/dgf.f:108-165 (every call; HTGF reads it too)
 
     # --- BADIST (cr/badist.f): BA by dbh class -> BA-above-class (BAU), species BA (TBA) ---
     bau = zeros(Float32, 41)
@@ -324,7 +384,8 @@ function dgf!(s::StandState, ::CentralRockies)
         pccfi = dens.point_ccf[ipccf]
         ssite = p.sp_site_index[sp]
         dds = cr_gemdg(imodty, sp, bautba, spba, ssite, d, ba_v, bark, cr, slope, aspect,
-                       pbal, pccfi, relden, bal; dbhmax = dbhmax_v[sp], agerng = agerng)
+                       pbal, pccfi, relden, bal; dbhmax = dbhmax_v[sp], agerng = agerng,
+                       istagf = Int(c.istagf[sp]), dstag = dstag)    # cr/gemdg.f:364 DIAGR·DSTAG under ISTAGF
         wk2[i] = dds + c.dg_cor[sp] + c.dg_const[sp]
     end
     return s

@@ -247,8 +247,8 @@ function dgf!(s::StandState, ::WestSierra)
             (df - dpp) > 1f0 && (df = dpp + 1f0)
             df < dpp && (df = dpp)
             diagr = (df - dpp) * bark
-            # DSTAG (RELSDI stagnation, ws/dgf.f:543-559) needs SDICAL — an unported engine-gap (AK #209
-            # class). ISTAGF is off by default ⇒ DSTAG inert; GB(21) is absent from the ref stand. Follow-on.
+            # ws/dgf.f:543-559 DSTAG (RELSDI stagnation) is unreachable in WS: ISTAGF is zeroed in ws/grinit.f and only
+            # SDIMAX field 7 sets it, for VARACD CR/TT/UT only (vbase/initre.f:2970-2995) ⇒ the multiplier is 1 here.
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + cor + c.dg_const[isp]
             dds < -9.21f0 && (dds = -9.21f0)
         elseif isp == 4 || isp == 23                             # GS/RW (Castle 2019 DGLT-exp)
@@ -300,8 +300,6 @@ end
            0.26785f0 * fsin(asp) * slope - 0.00164f0 * elev + forcon
 end
 
-# PRD = ZRD(point)/XMAXPT(point) per-point Zeide relative density — SDICAL/SDICLS engine-gap (AK #209
-# class). Only CASE(4,23) GS/RW consume it. Stub 0 until SDICAL is ported (inert on GS/RW-free stands).
 """PRD(pt) = ZRD(pt)/XMAXPT(pt) — ws/dgf.f:506-525 (SDICAL IWHO=2 + SDICLS per point, all species and sizes) and
 ws/crown.f:321. One point_zeide! pass per call site; returns a closure over the point index (0 when XMAXPT≤0).
 The old ws_point_prd read a Density field that never existed and returned 0 for every point, so RW/GS DG

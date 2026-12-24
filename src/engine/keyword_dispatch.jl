@@ -1049,7 +1049,10 @@ mortality model uses (`pct_sdimax_mort_lo`/`_hi`, ÷100).
 """
 function kw_sdimax!(s::StandState, rec::KeywordRecord)
     p = s.plot; v = rec.values; pr = rec.present
-    if pr[2] && v[2] > 0f0                              # per-species max SDI (SDIDEF + MAXSDI)
+    # vbase/initre.f:2968-2995 (VARACD CR/TT/UT only): field 7 = the stagnation indicator ISTAGF = INT(ARRAY(7)) for the
+    # field-1 species (group / all / one, the same SPDECD decode as the max SDI below), whatever field 2 holds.
+    stag = (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && length(pr) >= 7 && pr[7]
+    if (pr[2] && v[2] > 0f0) || stag
         spfield = strip(rec.fields[1])
         # FVS SPDECD (spdecd.f:97): a NUMERIC species field is the species SEQUENCE INDEX (ISP=IFIX(ARRAY)),
         # NOT an FIA/alpha code. Parse as FLOAT (the field is written "19.0") then round — using tryparse(Int)
@@ -1070,7 +1073,8 @@ function kw_sdimax!(s::StandState, rec::KeywordRecord)
             idx > 0 && push!(targets, idx)
         end
         for sp in targets
-            (1 <= sp <= length(p.sp_sdi_def)) && (p.sp_sdi_def[sp] = Float32(v[2]))
+            (pr[2] && v[2] > 0f0 && 1 <= sp <= length(p.sp_sdi_def)) && (p.sp_sdi_def[sp] = Float32(v[2]))
+            (stag && 1 <= sp <= length(s.calib.istagf)) && (s.calib.istagf[sp] = trunc(Int32, v[7]))
         end
     end
     pr[5] && (p.pct_sdimax_mort_lo = max(Float32(v[5]), 10f0) / 100f0)   # PMSDIL (≥10) → fraction
@@ -3127,6 +3131,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.estab.lingrw = false                            # (FVS parses these INSIDE the ESTAB packet, not top-level)
         elseif k == "INGROW"                                  # esin.f opt 21: enable automatic ingrowth
             s.estab.lingrw = true
+        elseif k == "EZCRUISE"                                # esin.f opt 9 (:348-350): INADV=1 — the inventory's
+            s.estab.inadv = true                              # advance regen is invalid ⇒ no ESB stocking calibration
         elseif k == "NOAUTALY"                                # esin.f opt 23: disable automatic tallies
             s.estab.lautal = false
         elseif k == "AUTALLY"                                 # esin.f opt 24: enable automatic tallies
@@ -3202,12 +3208,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # ★MEASURED model-affecting on the live oracle FVSie (see es_pasmax_xcsmax + test_estab_passall.jl):
             # on a dated-ESTAB bare stand PASSALL 1 gives 477 TPA vs default's 555 (the cap fires at EXCESS>1).
             # BUT: the AUTOES ingrowth path (estab.f:249 NTALLY==99) HARDCODES PASMAX=15.0 — PASSALL affects only
-            # the dated/regular tally path (NTALLY 1,2,…). FVSjl parses+stores it here; the cap KERNEL is ported
-            # and oracle-bit-exact, but the live tally seam is NOT wired: FVSjl's IE establishment uses placeholder
-            # per-tree heights + a probabilistic (PXCS-weighted) excess model rather than the discrete estab.f
-            # NOTE/EXCESS split, so the cap's TPA effect is a CORNERED gap tied to that height/excess port, not a
-            # faithful inert. On the reachable under-stocked fixture (ingrowth ⇒ PASMAX=15, no plot overflow) the
-            # oracle .sum is byte-identical for PASSALL 1==100==default, and FVSjl is likewise inert.
+            # the dated/regular tally path (NTALLY 1,2,…). The estb tally applies it per plot × species through
+            # es_pasmax_xcsmax (inlandempire/establishment.jl NOTE/EXCESS split, IE/EM/KT/CI; AK reads est.pasmax).
             v = r.present[1] ? r.values[1] : 0f0
             s.estab.pasmax = v < 1f0 ? 1f0 : v
         elseif k == "PLOTINFO"

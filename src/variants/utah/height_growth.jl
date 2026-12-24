@@ -70,7 +70,8 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
             end
             t.ht_growth[i] = _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
                 t.birth_age[i], agerng, ba, Float32(t.crown_ratio[i]), c.htg_cor[sp], scale,
-                s.control.sp_size_cap[sp, 4], zzr, xht; mis = mis_hg_mult(s, i))
+                s.control.sp_size_cap[sp, 4], zzr, xht; mis = mis_hg_mult(s, i),
+                dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
             continue
         elseif sp == 20 || sp == 21
             # ut/htgf.f CASE(20,21) small gate = DEFAULT: DBH<1.0 → REGENT (HTG stays 0).
@@ -162,7 +163,8 @@ Per-tree ut/htgf.f CASE(17:19,22) CR-surrogate height increment (GB/NC/FC/BE). E
 """
 function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi::Float32, bark::Float32,
                         bautba::Float32, ap0::Float32, agerng::Float32, ba::Float32, pct::Float32,
-                        htcon::Float32, scale::Float32, cap::Float32, zzran::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0)::Float32
+                        htcon::Float32, scale::Float32, cap::Float32, zzran::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0,
+                        dstag::Union{Nothing,Float32} = nothing)::Float32
     # ADJUST (ut/htgf.f:309-315) uses SITEAR(ISPC) directly (unfloored).
     adjust = sp == 17 ? 1.0f0 :
              sp == 22 ? 1.3f0 - 0.02f0 * (ssite - 15f0) :
@@ -188,7 +190,8 @@ function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi:
             htg = xwt * hge + (1f0 - xwt) * hgu
         end
     end
-    htg += zzran * 0.1f0                                       # ut/htgf.f:423 (ISTAGF=0 ⇒ no DSTAG factor)
+    htg += zzran * 0.1f0                                       # ut/htgf.f:423
+    dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)   # ut/htgf.f:428 ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5
     htg < 0.1f0 && (htg = 0.1f0)
     # finalize (ut/htgf.f:730 + 740): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF, then SIZCAP(sp,4). MISHGF=1.
     htg = htg * scale * xht * fexp(htcon)

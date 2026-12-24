@@ -1094,6 +1094,10 @@ mutable struct Calibration
     # loaded at :2093-2106 only for a fit one). 0 = never loaded (the zero static init of a fresh process).
     bc_dg_ip::Vector{Int32}
     bc_stg_ip::Vector{Int32}
+    # CR/TT/UT stagnation (cr|tt|ut/dgf.f DSTAG): ISTAGF per species from SDIMAX field 7 (vbase/initre.f:2968-2995, 0 by
+    # grinit), and DSTAG, the COMMON multiplier every DGF call recomputes and HTGF reads (1 by grinit).
+    istagf::Vector{Int32}
+    dstag::Float32
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -1132,7 +1136,8 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
     Int32[],                                                          # cal_sp_order (IREF order)
     0f0,                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
-    zeros(Int32, MAXSP), zeros(Int32, MAXSP))                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
+    zeros(Int32, MAXSP), zeros(Int32, MAXSP),                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
+    zeros(Int32, MAXSP), 1f0)                                         # istagf, dstag (CR/TT/UT stagnation)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
@@ -1437,6 +1442,10 @@ mutable struct Establishment
     # PMECH/PBURN = its PRMS(1)/100; IALN(2|3) = 1 when one was found) for the ESTAB call of cycle year `esetpr_year`.
     esetpr::typeof(ESETPR_NONE)
     esetpr_year::Int32
+    # The INVENTORY bare latch: fewer than 1 projectable tree record READ (vbase/initre.f:280-292 IREC1<1 ⇒ ESEZCR
+    # INADV=1 AND LSTKNT=1 ⇒ IPTKNT=0). Separate from `inadv`, which the EZCRUISE keyword (esin.f:348-350) also sets
+    # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT nor the bare path.
+    inv_bare::Bool
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1448,7 +1457,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1))
+                                ESETPR_NONE, Int32(-1), false)
 
 mutable struct DbsState
     enabled::Bool

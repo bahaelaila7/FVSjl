@@ -619,6 +619,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     (s.variant isa SoutheastAlaska || s.variant isa PacificNorthwest || s.variant isa WestCascades ||
      s.variant isa CentralCalifornia || s.variant isa WestSierra || s.variant isa Klamath || s.variant isa Olympic) &&
         (c.calib_dbh = saved_dbh)   # PN/WC dgf.f:352-370, ca/dgf.f:290-306, ws/dgf.f:506-525: the same RW/GS PRD
+    # CR/TT/UT dgf.f DSTAG (stag_dstag!): the QMD / SDICAL sums read DBH(I) (current) and, while calibrating (LSTART), add
+    # the IMC-7 dead records — calib_dbh non-empty is that LSTART signal (also for the DO-220 second call below).
+    (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)
     # AVH (AVHT40 top height) is NOT backdated during calibration: FVS's DENSE backdating pass
     # updates BA/point_ba/PCT at the past dbh, but the calibration DGF's relative-height term
     # reads the CURRENT-stand AVH (like the current point_ba restored at line 347 and the NE
@@ -839,7 +842,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         s.calib.cur_rmsqd = _em_dub_rmsqd   # the :770 dub DGF sees the calibration's current RMSQD (aspen DGFASP reads it)
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
         s.plot.forest_type = 0; s.plot.avg_height = _cur_avh
+        (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)  # DSTAG LSTART
         dgf!(s, s.variant)
+        c.calib_dbh = Float32[]
         c.dub_wk2 = Float32[s.scratch.wk[2, i] for i in 1:t.n]
         c.dub_wk3 = Float32[t.dbh[i] for i in 1:t.n]
         s.plot.forest_type = _sft; s.plot.avg_height = _savh

@@ -5,11 +5,11 @@
 #       replaying the g16 per-tree dump reproduces DBHM_final, DIAGR AND DDS 8/8 bit-exact
 #       (Float32-hex) across 8 distinct equations incl. both AGS/UGS quality species
 #       (scratchpad/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
-#   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS.  Stand-context inputs
-#       (SIM/BAM/QMDM metric, from dgcons/sitset) are wired to StandState here; that outer
-#       wiring is PENDING full-engine integration on kt-variant-port (the core math above is
-#       what the go/no-go proves).  Penner shade-tolerant maple/beech HYBRID adjustment
-#       (dgf.f after the species loop) is NOT YET ported — scoped as a follow-on slice.
+#   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS from the stand context (SIM/BAM/QMDM metric,
+#       from dgcons/sitset); full-engine ON runs are in the tiered suite (bit-exact vs FVSon_up).
+#       The Penner shade-tolerant maple/beech HYBRID adjustment (canada/on/dgf.f:396-404 IF(LHYBRID)) is
+#       unreachable: stock dgf.f sets LHYBRID = .FALSE. unconditionally right after computing it ("Temporarily
+#       disable the hybrid model for BlueSource 09-Mar-2022"), so it is deliberately not ported.
 #
 # Transcendentals MUST be glibc single-precision logf/expf: the 10-iteration compounding makes
 # native Julia log/exp and the core/fmath shim drift ~1 ULP; measured glibc = 0-mismatch.

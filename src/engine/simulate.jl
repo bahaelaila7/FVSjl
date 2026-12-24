@@ -49,7 +49,7 @@ function setup_growth!(s::StandState)
     # calibration (estab.f:319,511). jl formerly latched INADV inside the cycle-1 tally on the POST-CUT count ⇒ an IE
     # cycle-1 THINDBH clearcut lost its ESB shift (−2.1972−ESB1 ≈ −1.59 logit) ⇒ PROB1 0.9066 vs live 0.6651 ⇒
     # 2012 TPA 1318 vs live 971 (FVSie_up). Read by the estb ESTAB ports (ie_autoes_establish!: IE/EM/KT/CI) and AK.
-    s.trees.n < 1 && (s.estab.inadv = true)
+    s.trees.n < 1 && (s.estab.inadv = true; s.estab.inv_bare = true)
     snapshot_esb_inputs!(s)              # ESFLTR (fvs.f:201): freeze the AUTOES ESB inventory-calibration inputs
     ak_esfltr!(s)                        # AK ESFLTR (fvs.f:201): inventory per-point overstory BAAINV/TPAAINV
     esfltr_best_trees!(s)                # ESFLTR best trees (esfltr.f:72-181): an inventory TALLYONE's IDSDAT + IESTAT flags
