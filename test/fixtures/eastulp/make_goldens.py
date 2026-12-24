@@ -3,7 +3,8 @@
 vstrp/essprt.f writes the CS ISSP 52 (:205) and NE ISSP 81 (:472) sprout survival as `PREM = PREM * 1. / (1. + EXP(...))`,
 which Fortran evaluates left to right — (PREM*1.)/(1.+EXP) — not PREM*(1./(1.+EXP)) (1 ULP apart); cases cut or burn those
 species so stump sprouts (esuckr.f:284 PROB=PREM*SMULT) carry the value. cs/regent.f:366 + ne/regent.f:365
-`SQRT((D*BARK)**2.0+DDS)`: a REAL exponent at -O0 is a powf call (regent.o), not D*D — *_regent_powf cases. Writes <case>.key.in (@DB@/@OUT@), <case>.sum.save
+`SQRT((D*BARK)**2.0+DDS)`: a REAL exponent at -O0 is a powf call (regent.o), not D*D — *_regent_powf cases (also
+tt/regent.f:1046, the TT UTVAR/CIVAR small-tree DG). Writes <case>.key.in (@DB@/@OUT@), <case>.sum.save
 and tables.sha256 (SHA-256 of every output table but FVS_Cases, all columns but CaseID, ordered by every column; REAL as
 big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended). dbsrc.txt: stand DBs."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
@@ -17,6 +18,9 @@ CASES = {   # name: (variant, stand, cards, stand DB relative to test/fixtures[,
     'cs_regent_powf': ('cs', '286469543489998', kw('THINDBH', 1, 0.0, 999.0, 1.0, 'BJ', 0.0, 0.0), 'east_sweep/cs_286469543489998.db'),
     'ne_regent_powf': ('ne', '194047629020004', '', 'eastulp/ne_rp.db', 10),   # FIA DB copy; RG 2054 was 1 ULP
     'ne_mg81_thin': ('ne', '9554201010661', kw('THINDBH', 1, 0.0, 999.0, 1.0, 'MG', 0.0, 0.0), 'eastulp/ne_mg.db'),  # FIA DB copy
+    # tt/regent.f:1046 UTVAR/CIVAR SQRT((D*BARK)**2.0+DDS) = powf (jl had (D*BARK)*(D*BARK)): planted PM/PP/BI/MM/NC/OH
+    'tt_regent_powf': ('tt', '2825368010690', 'ESTAB\n' + ''.join(kw('PLANT', 2.0, s, 900) for s in (13, 15, 18, 4, 10, 14))
+                       + 'End\n', 'tiered/tt/stands.db', 8),
 }
 def key_text(st, cards, ncyc=4):
     return (f'STDIDENT\n{st}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'

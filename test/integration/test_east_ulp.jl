@@ -4,11 +4,13 @@
 #    ne_mg81_thin (THINDBH magnolia; stand copied from the FIA DB).
 #  * cs/regent.f:366, ne/regent.f:365 `SQRT((D*BARK)**2.0+DDS)`: a REAL exponent at -O0 is a powf call, jl had (D*BARK)^2
 #    = D*D — the small-tree DGSM blend. cs_regent_powf, ne_regent_powf (FIA DB copy, 10 cycles).
+#  * tt/regent.f:1046 (UTVAR/CIVAR small-tree DG) the same powf — tt_regent_powf (planted PM/PP/BI/MM/NC/OH, 8 cycles;
+#    the (D*BARK)*(D*BARK) form was 5 TreeList cells off).
 # Fixtures + generator: test/fixtures/eastulp/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _EA_DIR = joinpath(@__DIR__, "..", "fixtures", "eastulp")
-const _EA_VAR = Dict("cs" => FVSjl.CentralStates(), "ne" => FVSjl.Northeast())
+const _EA_VAR = Dict("cs" => FVSjl.CentralStates(), "ne" => FVSjl.Northeast(), "tt" => FVSjl.Teton())
 _ea_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20|21)\d\d[ -]", l)]
 _ea_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _ea_field(v::Integer) = string(v)
@@ -26,7 +28,7 @@ end
 const _EA_GOLD = [Tuple(String.(split(l))) for l in eachline(joinpath(_EA_DIR, "tables.sha256")) if !isempty(strip(l))]
 const _EA_DB = Dict(String(a) => String(b) for (a, b) in (split(l) for l in eachline(joinpath(_EA_DIR, "dbsrc.txt")) if !isempty(strip(l))))
 
-@test length(_EA_DB) == 4
+@test length(_EA_DB) == 5
 @testset "eastern 1-ULP vs live: $c" for c in sort(collect(keys(_EA_DB)))
     v = String(split(c, '_')[1])
     d = mktempdir()
