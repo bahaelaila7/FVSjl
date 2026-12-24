@@ -1299,17 +1299,15 @@ function _ev_update_ind(s::StandState, nlive::Int, n::Int)::Vector{Int32}
 end
 
 """
-    ev_accmort_dists!(s, ind, dbh0, old_cfv, fint, wk5_zero)
+    update_accmort_wk(s, old_cfv, old_tpa, fint, wk5_zero) -> (wk5, wk6)
 
-OMORT and OACC (DBHDIST attributes 2 and 1), as UPDATE leaves them for the next cycle's EVMON: update.f:72-98
-WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT and vols.f:279-283 WK5(I) = (TCF−CFV(I))·P/FINT (0 when the volume shrank, or P ≤ 0),
-PCTILE+DIST over `ind` (UPDATE's IND) on the start-of-cycle DBH `dbh0` (UPDATE moves DBH only after VOLS, update.f:110).
+UPDATE's per-record annual volume mortality and VOLS' per-record annual accretion: update.f:72-75
+WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT and vols.f:279-283 WK5(I) = (TCF−CFV(I))·P/FINT (0 when the volume shrank, or P ≤ 0).
 `old_cfv` is the start-of-cycle CFV per record; WK2 = `trees.mort_pa`. ORGANON's ORGVOLS leaves WK5 = 0 (`wk5_zero`).
 """
-function ev_accmort_dists!(s::StandState, ind::Vector{Int32}, dbh0::Vector{Float32}, old_cfv::Vector{Float32},
-                           old_tpa::Vector{Float32}, fint::Float32, wk5_zero::Bool)
-    t = s.trees; n = t.n; ex = s.control.ev_x
-    length(ind) == n || return
+function update_accmort_wk(s::StandState, old_cfv::Vector{Float32}, old_tpa::Vector{Float32}, fint::Float32,
+                           wk5_zero::Bool)
+    t = s.trees; n = t.n
     on = s.variant isa Ontario
     wk6 = Vector{Float32}(undef, n); wk5 = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
@@ -1319,6 +1317,37 @@ function ev_accmort_dists!(s::StandState, ind::Vector{Int32}, dbh0::Vector{Float
         p = t.tpa[i]; tcf = t.cuft_vol[i]
         wk5[i] = (wk5_zero || p <= 0f0 || old_cfv[i] > tcf) ? 0f0 : (tcf - old_cfv[i]) * p / fint
     end
+    return wk5, wk6
+end
+
+"""
+    pctile_total(n, ind, ch) -> Float32
+
+PCTILE's TOT (pctile.f): CHAR(1) when N = 1, else the REAL*4 running sum from the last IND entry back to the first
+(PERCNT(IND(J)) = PERCNT(IND(J+1)) + CHAR(IND(J))). OACC(7)/OMORT(7) — the .sum accretion/mortality — are these totals,
+so their rounding follows the DBH order, not the record order.
+"""
+function pctile_total(n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVector{Float32})::Float32
+    n == 0 && return 0f0
+    n == 1 && return ch[1]
+    tot = ch[ind[n]]
+    @inbounds for j in n-1:-1:1
+        tot = tot + ch[ind[j]]
+    end
+    return tot
+end
+
+"""
+    ev_accmort_dists!(s, ind, dbh0, wk5, wk6)
+
+OMORT and OACC (DBHDIST attributes 2 and 1), as UPDATE leaves them for the next cycle's EVMON: PCTILE+DIST of
+`update_accmort_wk`'s WK6/WK5 over `ind` (UPDATE's IND) on the start-of-cycle DBH `dbh0` (UPDATE moves DBH only after
+VOLS, update.f:110).
+"""
+function ev_accmort_dists!(s::StandState, ind::Vector{Int32}, dbh0::Vector{Float32}, wk5::Vector{Float32},
+                           wk6::Vector{Float32})
+    n = s.trees.n; ex = s.control.ev_x
+    length(ind) == n || return
     _ev_setdist!(ex, 2, _ev_pctile_dist(n, ind, wk6, dbh0))
     _ev_setdist!(ex, 1, _ev_pctile_dist(n, ind, wk5, dbh0))
     return

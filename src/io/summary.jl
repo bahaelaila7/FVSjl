@@ -14,23 +14,27 @@
 # =============================================================================
 
 const _SUM_ROW_FMT = Printf.Format(
-    "%s%s%s%s%s%s%s%5.1f" *
+    "%s%s%s%s%s%s%s%s" *
     "%s%s%s%s%s%s%s%s%s" *
-    "%s%s%s%s%5.1f  %s%s%s  %6.1f %s %s%s\n")
+    "%s%s%s%s%s  %s%s%s  %s %s %s%s\n")
 
 # Fortran `Iw` integer edit: right-justified in width `w`, but ALL `w` chars become `*` when the
 # value (incl. any sign) doesn't fit — exactly what gfortran prints on integer overflow (e.g. a CCF
 # ≥10000 in the sumout.f I4 field ⇒ `****`). Byte-identical to `%wd` for values that fit, so the
 # integer columns pre-format through this before the `%s`-based row FORMAT below.
 @inline _fi(x::Integer, w::Int) = (s = string(x); length(s) <= w ? lpad(s, w) : "*"^w)
+# Fortran `Fw.1` (QMD/ATQMD F5.1, MAI F6.1): the same — `w` asterisks when the rounded value does not fit (a 7-character
+# MAI 54048.5 in F6.1 prints `******`; MEASURED FVSsn_up, 2999 trees on one BAF-40 point). For |x| < 1 the optional
+# leading zero always fits at w ≥ 5, so the text is otherwise exactly `%w.1f`.
+@inline _ff(x::Real, w::Int) = (s = @sprintf("%.1f", x); length(s) <= w ? lpad(s, w) : "*"^w)
 
 # METRIC variants (BC, Canada/ON) use metric/vbase/sumout.f, whose row FORMAT 20 writes 7I6 volume
 # integers (IOSUM 4-10 = total, merch, board, remTrees, remTotal, remMerch, remBoard) — it DROPS the
 # sawlog cubic (scuft) + removed-sawlog columns the imperial 9I6 carries. Same leading/trailing fields.
 const _SUM_ROW_FMT_METRIC = Printf.Format(
-    "%s%s%s%s%s%s%s%5.1f" *
+    "%s%s%s%s%s%s%s%s" *
     "%s%s%s%s%s%s%s" *
-    "%s%s%s%s%5.1f  %s%s%s  %6.1f %s %s%s\n")
+    "%s%s%s%s%s  %s%s%s  %s %s %s%s\n")
 
 """
     SummaryRow
@@ -55,19 +59,19 @@ function write_sum_row(io::IO, r::SummaryRow; metric::Bool = false)
         # metric/vbase/sumout.f FORMAT 20: 7I6 volume block (total, merch, board, remTrees, remTotal,
         # remMerch, remBoard) — DROP the imperial-only sawlog columns scuft + rem_scuft.
         Printf.format(io, _SUM_ROW_FMT_METRIC,
-            _fi(r.year,4), _fi(r.age,4), _fi(r.tpa,6), _fi(r.ba,4), _fi(r.sdi,5), _fi(r.ccf,4), _fi(r.topht,4), r.qmd,
+            _fi(r.year,4), _fi(r.age,4), _fi(r.tpa,6), _fi(r.ba,4), _fi(r.sdi,5), _fi(r.ccf,4), _fi(r.topht,4), _ff(r.qmd,5),
             _fi(r.cuft,6), _fi(r.mcuft,6), _fi(r.bdft,6),
             _fi(r.rem_tpa,6), _fi(r.rem_cuft,6), _fi(r.rem_mcuft,6), _fi(r.rem_bdft,6),
-            _fi(r.at_ba,4), _fi(r.at_sdi,5), _fi(r.at_ccf,4), _fi(r.at_topht,4), r.at_qmd,
-            _fi(r.period,6), _fi(r.accretion,5), _fi(r.mortality,6), r.mai,
+            _fi(r.at_ba,4), _fi(r.at_sdi,5), _fi(r.at_ccf,4), _fi(r.at_topht,4), _ff(r.at_qmd,5),
+            _fi(r.period,6), _fi(r.accretion,5), _fi(r.mortality,6), _ff(r.mai,6),
             _fi(r.fortype,3), _fi(r.sizecls,1), _fi(r.stockcls,1))
     else
         Printf.format(io, _SUM_ROW_FMT,
-            _fi(r.year,4), _fi(r.age,4), _fi(r.tpa,6), _fi(r.ba,4), _fi(r.sdi,5), _fi(r.ccf,4), _fi(r.topht,4), r.qmd,
+            _fi(r.year,4), _fi(r.age,4), _fi(r.tpa,6), _fi(r.ba,4), _fi(r.sdi,5), _fi(r.ccf,4), _fi(r.topht,4), _ff(r.qmd,5),
             _fi(r.cuft,6), _fi(r.mcuft,6), _fi(r.scuft,6), _fi(r.bdft,6),
             _fi(r.rem_tpa,6), _fi(r.rem_cuft,6), _fi(r.rem_mcuft,6), _fi(r.rem_scuft,6), _fi(r.rem_bdft,6),
-            _fi(r.at_ba,4), _fi(r.at_sdi,5), _fi(r.at_ccf,4), _fi(r.at_topht,4), r.at_qmd,
-            _fi(r.period,6), _fi(r.accretion,5), _fi(r.mortality,6), r.mai,
+            _fi(r.at_ba,4), _fi(r.at_sdi,5), _fi(r.at_ccf,4), _fi(r.at_topht,4), _ff(r.at_qmd,5),
+            _fi(r.period,6), _fi(r.accretion,5), _fi(r.mortality,6), _ff(r.mai,6),
             _fi(r.fortype,3), _fi(r.sizecls,1), _fi(r.stockcls,1))
     end
     return io
@@ -138,9 +142,10 @@ end
 function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,
                           mgmt_id::AbstractString, sample_wt::Real, variant::AbstractString,
                           date::AbstractString, time::AbstractString, nplots::Integer)
-    @printf(io, "-999%5d %-26s %-4s%s %-2s %-10s %-8s %-10s %-11s%3d\n",
-        nperiods, stand_id, mgmt_id, _fortran_e15_7(Float32(sample_wt)), variant, date, time,
-        "          ", "           ", nplots)
+    # sumout.f FORMAT 2 ('-999',I5,1X,A26,1X,A4,E15.7,5(1X,A),I3): the I5/I3 overflow to asterisks like the row fields
+    @printf(io, "-999%s %-26s %-4s%s %-2s %-10s %-8s %-10s %-11s%s\n",
+        _fi(nperiods, 5), stand_id, mgmt_id, _fortran_e15_7(Float32(sample_wt)), variant, date, time,
+        "          ", "           ", _fi(nplots, 3))
     return io
 end
 

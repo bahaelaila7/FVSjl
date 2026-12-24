@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Regenerate the errgro_fatal goldens (fatal ERRGRO(.FALSE.,n) stops the run) from the strict live oracles (FVS<v>_up).
+"""Regenerate the errgro_fatal goldens (fatal ERRGRO(.FALSE.,n) stops the run) from the strict live oracles (FVS<v>_up)
+— or, for the PRIVATE cases below, the patched private oracles.
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir]
 Each case <name>.key.in (variant = the name's prefix) runs with its <name>.tre when present and the directory's
 <v>_stands.db input databases (DSNin); @OUT@ is the output database. Writes, per case:
@@ -14,6 +15,14 @@ test/integration/test_errgro_fatal.jl hashes FVSjl the same way. Oracle exit cod
 Live core dumps are suppressed (ulimit -c 0)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+# Cases whose stock oracle hangs or crashes run on the PRIVATE patched oracle (docs/FVS_SOURCE_BUGS.md, 2026-12-24; built by
+# /workspace/.fvsup/tmp/fvsbug1224/build.sh <v> from docs/patches/livecrash_{rdin_orin_eof,dgdriv_csnxx0,sdical_maxplt}.patch):
+#   ie_eofrdin / oc_eoforg  EOF inside an RDIN / ORGANON block: stock loops forever (rd/rdin.f:267, vorganon/orin.f:78)
+#   sn_p500                 17 identical SO growth-sample trees ⇒ CSNXX = 0: stock SIGFPE at sn/dgdriv.f:504
+#   sn_ipt495 / sn_t2999i500  DESIGN IPTINV 495 / 500: stock overruns BAXPSP/XMAXPT (vbase/sdical.f:113/183) ⇒ SIGSEGV
+PDIR = os.environ.get('FVSBUG1224_DIR', '/workspace/.fvsup/tmp/fvsbug1224')
+PRIVATE = {'ie_eofrdin': 'FVSie_fb1224', 'oc_eoforg': 'FVSoc_fb1224', 'sn_p500': 'FVSsn_fb1224',
+           'sn_ipt495': 'FVSsn_fb1224', 'sn_t2999i500': 'FVSsn_fb1224'}
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
 
@@ -43,7 +52,8 @@ with tempfile.TemporaryDirectory() as td:
         os.path.exists(tre) and shutil.copy(tre, cd)
         for f in os.listdir(here):                   # DSNin input databases
             f.endswith('_stands.db') and shutil.copy(os.path.join(here, f), cd)
-        r = subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=cd,
+        exe = f'{PDIR}/{PRIVATE[case]}' if case in PRIVATE else f'{ODIR}/FVS{v}_up'
+        r = subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=cd,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
         assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
         sf, dst = os.path.join(cd, f'{case}.sum'), os.path.join(here, f'{case}.sum.save')

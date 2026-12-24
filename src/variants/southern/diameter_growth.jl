@@ -720,7 +720,11 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             bnxv = snx[sp] / snp[sp]; bnyv = sny[sp] / snp[sp]
             csnxy = snxy[sp] - bnxv * bnyv * snp[sp]
             csnxx = snxx[sp] - bnxv * bnxv * snp[sp]
-            if csnxx >= 0f0
+            # dgdriv.f:494 `IF(CSNXX .LT. 0.)` ⇒ "POOR SELECTION OF GROWTH SAMPLE TREES", no calibration (GO TO 190).
+            # CSNXX = 0 (a zero-variance growth sample, e.g. identical GST records) then divides by zero at :504
+            # SLOP=CSNXY/CSNXX — SIGFPE in live FVS; the private oracle guards it as `.LE. 0.` (docs/patches/
+            # livecrash_dgdriv_csnxx0.patch; so/dgdriv.f had no guard at all, so CSNXX < 0 trapped there in SQRT).
+            if csnxx > 0f0
                 slp = csnxy / csnxx
                 bpopx = spopx[sp] / spopn[sp]
                 sdpred = sqrt(csnxx / (snp[sp] * (1f0 - 1f0 / fn[sp])))
