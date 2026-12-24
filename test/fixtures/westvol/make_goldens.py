@@ -47,6 +47,10 @@ for v in ('ie', 'bm', 'em', 'kt', 'ca', 'ec', 'so', 'nc', 'ws', 'oc', 'op', 'cr'
 DEF = kw('MCDEFECT', '', 'DF', 0.1, 0.2, 0.3, 0.4, 0.5) + kw('BFDEFECT', '', 'PP', 0.15, 0.25, 0.35, 0.45, 0.55)
 for v in ('ie', 'ca', 'bm'):
     CASES[f'{v}_def'] = (v, DEF)                      # MCDEFECT/BFDEFECT species-coded cards (sdefet.f SPDECD)
+# VOLUME fields 8-10 (SCFMIND/SCFTOPD/SCFSTMP) are read by initre.f only for CS/LS/NE/SN: western InvReference keeps defaults
+V10 = kw('VOLUME', '', 'ALL', 10.0, 7.0, 1.5, '', '', 8.0, 6.0, 1.0)
+for v in ('ie', 'ca'):
+    CASES[f'{v}_v10'] = (v, V10)
 for v in ('bc', 'on'):
     CASES[f'{v}_vb'] = (v, MVB)
     CASES[f'{v}_b0'] = (v, B0)
