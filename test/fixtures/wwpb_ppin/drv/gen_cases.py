@@ -112,5 +112,10 @@ C["d_out"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "
                     areas=(40.0, 25.0))
 C["d_out2"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", "10.") + f("BMDETAIL") + f("NOTOTAL")
                      + f("BMOUT", "0.", "1."), HIST)
+# never-hit branches: half-acre stands under 200 strikes/acre/yr saturate a class (STRIKE >= 1: the
+# strike moves on to the next class, bmlite.f:139); OTHERBB with GRFMAX 0.005 between the GRF of 0 (first
+# year) and the 0.01 floor (later) exercises the GRF screen (bmobb.f:105/115) both ways.
+C["d_cov"] = master(f("LIGHTN", "1.", "200.") + f("OTHERBB", "1.", "15.", "3.", "0.", "0.6", "0.005") + BASE, HIST,
+                    areas=(0.5, 0.5))
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

@@ -187,10 +187,10 @@ function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false
 end
 
 # replayed calls per dump: years in the dump window × (1 landscape call | 2 stand calls)
-_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt") ? 6 : case == "d_core" ? 5 :
+_drv_years(case) = case in ("d_land3", "d_ips", "d_ips3", "d_mgmt", "d_cov") ? 6 : case == "d_core" ? 5 :
                     case == "d_fire" ? 13 : case == "d_fire2" ? 7 : 12
 const _DRV_NCALL = Dict((c, l) => _drv_years(c) * (l ? 1 : 2) for c in ("d_stress", "d_stress2", "d_stress3",
-                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt", "d_fire", "d_fire2") for l in (false, true))
+                        "d_land", "d_land2", "d_land3", "d_core", "d_ips", "d_ips3", "d_mgmt", "d_fire", "d_fire2", "d_cov") for l in (false, true))
 const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress2", r) for r in ("BMLITE", "BMOBB", "BMDFOL", "BMQMRT")] ∪
                    [("d_stress3", r) for r in ("BMLITE", "BMOBB", "BMQMRT", "BMAGDW")] ∪
@@ -200,7 +200,8 @@ const _DRV_CASES = [("d_stress", r) for r in ("BMCWIN", "BMLITE", "BMOBB", "BMDF
                    [("d_nstk", "BMSETP")] ∪
                    [(c, r) for c in ("d_ips", "d_ips3") for r in ("BMSETP", "BMCBKP", "BMIPS")] ∪
                    [("d_mgmt", r) for r in ("BMSANI", "BMSALV", "BMSMGT")] ∪
-                   [("d_fire", "BMFIRE"), ("d_fire2", "BMFIRE")]
+                   [("d_fire", "BMFIRE"), ("d_fire2", "BMFIRE")] ∪
+                   [("d_cov", "BMLITE"), ("d_cov", "BMOBB")]
 
 @testset "WWPB BMDRV stressors (PPE) state injection vs FVSppbmp" begin
     for (case, routine) in _DRV_CASES
