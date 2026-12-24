@@ -34,7 +34,7 @@ function _drv_records(path)
             cur["G"] = (t[2] == "T", t[3] == "T", _h32.(t[4:end])...)
         elseif t[1] == "IQPTYP"
             cur["IQPTYP"] = parse.(Int, t[2:end])
-        elseif t[1] in ("K", "H", "T")                 # BMSDIT tree inputs (see _sdit_blocks)
+        elseif t[1] in ("K", "H", "T", "W")            # BMSDIT / BMKILL tree inputs (see _sdit_blocks, _kill_replay)
             continue
         else
             cur[t[1]] = _h32.(t[2:end])
@@ -409,6 +409,7 @@ function _year_replay(case; drop = (), tweak = nothing)
             haskey(pre1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) = pre1["Q"][1:4])
             p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt = pre1["B"]
             c.stkacr = pre1["B2"][1]
+            c.bmsdix = collect(1:Int(p.bmstnd))                  # DISPERSE lists every stand, in order
             # bmdrv.f DO 10/20 reproduces the dumped ledgers from garbage
             for st in sts
                 st.cvolrem .= 7f0; st.sremov = 7f0; st.mylsts = 7; st.atreei .= 7f0; st.arems .= 7f0
@@ -448,4 +449,88 @@ end
     @test split(bml, '\n'; keepempty = false) == gbml
     @test split(bmc, '\n'; keepempty = false) == gbmc
     @test !isempty(gbml) && !isempty(gbmc)
+end
+
+# ---------------------------------------------------------------------------------------------------------
+# BMKILL (ppmain.f:314, phase 2): the WWPB kill handed back to the FVS WK2 per tree, the extra Prognosis
+# mortality routed to the dead-wood pools (SAVEd DMX), the sanitation (LOKS) removals. Each master cycle's
+# PRE states of every stand are injected (MYLSTS of the other stands matter), the stands are run in PPE
+# order with DMX carried from the first call; WK2, SDWP/DDWP and DMX must equal the oracle's bit-for-bit.
+function _kill_blocks(path)
+    blocks = Dict{Tuple{String,Int,Int},Any}(); cur = nothing
+    for l in eachline(path)
+        t = split(l)
+        if t[1] == "K"
+            cur = Dict{String,Any}("K" => (parse(Int, t[3]), parse(Int, t[4]), parse(Int, t[5]), parse(Int, t[6]),
+                                           parse(Int, t[7]), _h32(t[8])), "H" => [], "W" => [])
+            blocks[(String(t[2]), parse(Int, t[5]), parse(Int, t[4]))] = cur
+        elseif t[1] == "H" && cur !== nothing
+            push!(cur["H"], parse.(Int, t[2:6]))
+        elseif t[1] == "W" && cur !== nothing
+            push!(cur["W"], (parse(Int, t[2]), parse(Int, t[3]), _h32.(t[4:7])...))
+        end
+    end
+    return blocks
+end
+
+function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = false)
+    recs = _drv_records(joinpath(_DRV, "$case.BMKILL.dump"))
+    blk = _kill_blocks(joinpath(_DRV, "$case.BMKILL.dump"))
+    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    tweak === nothing || tweak(p)
+    nstd = maximum(r["istd"] for r in recs)
+    c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010, 2020], sarea = fill(40f0, nstd))
+    FVSjl._wwpb_w!(c)
+    pres = [r for r in recs if r["pre"]]; psts = [r for r in recs if !r["pre"]]
+    first = true; ncall = 0; bad = String[]; nmoved = 0
+    for y in sort(unique(r["iyr"] for r in pres))
+        py = [r for r in pres if r["iyr"] == y]; sy = [r for r in psts if r["iyr"] == y]
+        sts = [_drv_load(r) for r in sort(py, by = r -> r["istd"])]
+        r1 = py[1]
+        p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt = r1["B"]
+        c.bmsdix = collect(1:Int(p.bmstnd)); c.stock = [r["L"][3] for r in sort(py, by = r -> r["istd"])]
+        (c.minscs, c.maxscs, c.loks, c.loks1) = r1["Q"][1:4]
+        noloks && (c.loks = false)
+        for (r, ps) in zip(py, sy)                                  # PPE phase-2 order (dump order)
+            b = blk[("PRE", y, r["istd"])]; bp = blk[("PST", y, r["istd"])]
+            istnd, ibmstd, _, _, ibmmrt, dmx = b["K"]
+            c.ibmmrt = nodw ? 0 : ibmmrt
+            first && (c.kl_dmx = dmx; first = false)
+            W = b["W"]; n = maximum(w[1] for w in W)
+            dbh = zeros(Float32, n); tpa = zeros(Float32, n); cfv = zeros(Float32, n); wk2 = zeros(Float32, n)
+            for w in W; dbh[w[1]] = w[3]; tpa[w[1]] = w[4]; cfv[w[1]] = w[5]; wk2[w[1]] = w[6]; end
+            order = Tuple{Int,Vector{Int}}[]
+            for w in W
+                (isempty(order) || order[end][1] != w[2]) && push!(order, (w[2], Int[]))
+                push!(order[end][2], w[1])
+            end
+            hspec = zeros(Int, 3, 64); ispfll = copy(p.ispfll)
+            for h in b["H"]; hspec[:, h[1]] .= h[2:4]; @assert ispfll[h[1]] == h[5]; end
+            trees = (n = n, dbh = dbh, tpa = tpa, cuft_vol = cfv)
+            wk0 = copy(wk2)
+            ov = FVSjl.bmkill_ppe!(c, sts, istnd, trees, wk2; order = order, hspec = hspec)
+            ncall += 1
+            d = _drv_diff(sts[ibmstd], ps)
+            exp = Dict(w[1] => w[6] for w in bp["W"])
+            all(reinterpret(UInt32, wk2[i]) == reinterpret(UInt32, v) for (i, v) in exp) || push!(d, "WK2")
+            reinterpret(UInt32, c.kl_dmx) == reinterpret(UInt32, bp["K"][6]) || push!(d, "DMX")
+            c.loks1 == ps["Q"][4] || push!(d, "LOKS1")
+            ov == ps["R"][3] + ps["R"][4] || push!(d, "OCVREM7")
+            (any(wk0[i] != v for (i, v) in exp) || !isempty(_drv_diff(_drv_load(r), ps)) || b["K"][6] != bp["K"][6]) && (nmoved += 1)
+            isempty(d) || push!(bad, "$y/$(r["istd"]): " * join(d, ","))
+        end
+    end
+    return ncall, nmoved, bad
+end
+
+@testset "WWPB BMKILL (beetle kill -> FVS WK2, dead wood, sanitation) vs FVSppbmp" begin
+    for (case, n) in (("d_year", 6), ("d_mgmt", 2))
+        ncall, nmoved, bad = _kill_replay(case)
+        isempty(bad) || @info "BMKILL" case bad[1:min(end, 6)]
+        @test ncall == n && isempty(bad)
+        @test nmoved == n
+    end
+    # the sanitation removals (LOKS, MYLSTS) and the extra-Prognosis dead wood each move the result
+    @test !isempty(_kill_replay("d_mgmt"; noloks = true)[3])
+    @test !isempty(_kill_replay("d_year"; nodw = true)[3])
 end

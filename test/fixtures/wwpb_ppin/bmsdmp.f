@@ -159,3 +159,42 @@ C     Tree inputs of BMSDIT (gated like BMSDMP on WWPB_DMP=BMSDIT).
       CLOSE (96)
       RETURN
       END
+
+      SUBROUTINE BMKDMT(TAG, ISTD, IYR, DMX)
+C     Tree inputs/outputs of BMKILL (gated on WWPB_DMP=BMKILL): 'K' header (PPE stand, BM stand, year,
+C     MICYC, IBMMRT, SAVEd DMX), 'H' host flags per species, 'W' per tree in ISCT/IND1 order
+C     (I, ISPC, DBH, PROB, CFV, WK2).
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'ARRAYS.F77'
+      INCLUDE 'CONTRL.F77'
+      INCLUDE 'PLOT.F77'
+      INCLUDE 'BMCOM.F77'
+      CHARACTER*(*) TAG
+      INTEGER ISTD, IYR, ISPC, II, I, LY
+      REAL DMX
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMKILL') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,1X,A,5I8,1X,Z8.8)') 'K',TAG,ISTND,ISTD,IYR,MICYC,
+     >   IBMMRT,DMX
+      DO 20 ISPC = 1, MAXSP
+        IF (ISCT(ISPC,1) .EQ. 0) GOTO 20
+        WRITE (96,'(A,5I4)') 'H',ISPC,HSPEC(1,ISPC),HSPEC(2,ISPC),
+     >     HSPEC(3,ISPC),ISPFLL(ISPC)
+        DO 10 II = ISCT(ISPC,1), ISCT(ISPC,2)
+          I = IND1(II)
+          WRITE (96,'(A,2I6,4(1X,Z8.8))') 'W',I,ISPC,DBH(I),PROB(I),
+     >      CFV(I),WK2(I)
+   10   CONTINUE
+   20 CONTINUE
+      CLOSE (96)
+      RETURN
+      END

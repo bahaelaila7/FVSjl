@@ -99,6 +99,8 @@ mutable struct WwpbPpeCtx
     stkacr::Float32; tacres::Float32
     bo_jcnt::Int; bo_w::Vector{Float32}; bo_ls::Vector{Float32}; bo_cb::Matrix{Float32}
     lprhdbml::Bool; lprhdbmc::Bool; bml::IOBuffer; bmc::IOBuffer
+    # bmsetp.f IBMMRT (BMCOM: years of dispersal this master cycle) and bmkill.f's SAVEd DMX
+    ibmmrt::Int; kl_dmx::Float32
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -132,7 +134,8 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                0f0, zeros(Float32, 2),
                zeros(Float32, WWPB_NSCL, 2), 0f0, Int32(0), Int32(0),
                0f0, 0f0, 0, zeros(Float32, 20), zeros(Float32, 18), zeros(Float32, 16, WWPB_MXSTND),
-               false, false, IOBuffer(), IOBuffer())
+               false, false, IOBuffer(), IOBuffer(),
+               0, 0f0)
 end
 
 # Refresh the WwpbState mirror from the BMPPIN state and hand it the BMRANN stream; `_wwpb_w_back!`
@@ -932,11 +935,13 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         p.lbmsetp = true
     end
     p.ibmyr2 = Int32(p.ibmyr1 + trunc(Int, c.se_prms[1]) - 1)      # :296
+    c.ibmmrt = Int(p.ibmyr2 - p.ibmyr1 + 1)                         # :303
     miyc = c.miy[c.micyc]
     if p.ibmyr2 > miyc
         c.se_prms[1] = Float32(p.ibmyr2 - miyc + 1)
         gp_add!(p.gp, miyc, 301, c.se_prms[1:1], Int32.(c.bmsdix[1:bmstd0]))
         p.ibmyr2 = Int32(miyc - 1)
+        c.ibmmrt = Int(p.ibmyr2 - p.ibmyr1 + 1)                     # :316
     end
     return stands
 end
@@ -1838,23 +1843,26 @@ function bmdrv_ppe_year!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     bmsalv!(c, stands, iyr); bmsani!(c, stands, iyr); bmsmgt!(c, stands, iyr)
     bmdrgt!(c, stands, iyr)
     nstd = Int(p.bmstnd)
+    # the DO 40 / DO 45 routines get SINDX = BMSDIX(ISTD) (the PPE stand number) while STOCK is indexed by
+    # the DISPERSE-list position ISTD (bmdrv.f:90-92, 158-160); BMSDIT/BMKILL index BM arrays by that
+    # position (OPBISR). The two agree when DISPERSE lists every PPE stand (the normal layout).
     for i in 1:nstd                                                  # DO 40
         c.stock[i] || continue
-        st = stands[i]
-        bmcwin!(c, st, i, iyr); bmlite!(c, st, i, iyr); bmfire!(c, st, i, iyr)
-        bmobb!(c, st, i, iyr); bmdfol!(c, st, i, iyr); bmqmrt!(c, st, i, iyr)
-        bmmortf_ppe!(c, st, i, iyr)
-        bmcgrf_ppe!(c, st, i, iyr); bmcbkp_ppe!(c, st, i, iyr); bmcnum_ppe!(c, st, i, iyr)
+        k = Int(c.bmsdix[i]); st = stands[k]
+        bmcwin!(c, st, k, iyr); bmlite!(c, st, k, iyr); bmfire!(c, st, k, iyr)
+        bmobb!(c, st, k, iyr); bmdfol!(c, st, k, iyr); bmqmrt!(c, st, k, iyr)
+        bmmortf_ppe!(c, st, k, iyr)
+        bmcgrf_ppe!(c, st, k, iyr); bmcbkp_ppe!(c, st, k, iyr); bmcnum_ppe!(c, st, k, iyr)
     end
     bmatct_ppe!(c, stands, iyr)
     for i in 1:nstd                                                  # DO 45
         c.stock[i] || continue
-        st = stands[i]
-        (p.pbspec == 3 || p.ipson) && bmips!(c, st, i, iyr)
-        p.pbspec != 3 && bmistd_ppe!(c, st, i, iyr)
-        bmout!(c, st, i, iyr)
-        bmmorts_ppe!(c, st, i, iyr)
-        bmagdw!(c, st, i, iyr)
+        k = Int(c.bmsdix[i]); st = stands[k]
+        (p.pbspec == 3 || p.ipson) && bmips!(c, st, k, iyr)
+        p.pbspec != 3 && bmistd_ppe!(c, st, k, iyr)
+        bmout!(c, st, k, iyr)
+        bmmorts_ppe!(c, st, k, iyr)
+        bmagdw!(c, st, k, iyr)
     end
     return stands
 end
@@ -1886,4 +1894,85 @@ function bmdrv_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand})
         bmdrv_ppe_year!(c, stands, iyr)
     end
     return stands
+end
+
+"""
+    bmkill_ppe!(c, stands, istnd, trees, wk2; order, hspec, ispfll) -> ocvrem7
+
+wwpb/bmkill.f (ppmain.f:314, phase 2 before GRADD): hand the master cycle's WWPB kill back to FVS. The BM
+stand is IBMSTD = the position of PPE stand `istnd` in BMSDIX (OPBISR); nothing happens when dispersal
+is off (IBMYR1 = 0) or the stand is not stocked. Per tree, in FVS's species-major ISCT/IND1 `order`:
+fast/slow/beetle kill = min(TPBK·1/OTPA, 1)·PROB (host or nonhost row by HSPEC); when they exceed the
+Prognosis WK2 the slow part gives way, otherwise the extra Prognosis mortality goes to the standing and
+down dead-wood pools over IBMMRT years (SDECRT/DDECRT/FALLRT, the SAVEd DMX carries over trees and calls,
+never reset); WK2 ≤ PROB − 1e-6; and on a sanitation (LOKS) stand listed in MYLSTS the host classes
+MINSCS..MAXSCS add AREMS/ATREEI·PROB. Returns CVOLREM(·,1)+CVOLREM(·,2), the OCVREM(7) increment.
+BTKL→SVMORT (SVS snag display) is not ported (output only).
+"""
+function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, trees, wk2::AbstractVector{Float32};
+                     order, hspec::AbstractMatrix{<:Integer}, ispfll::AbstractVector{<:Integer} = c.p.ispfll)
+    p = c.p
+    p.ibmyr1 == 0 && return 0f0                                      # :66
+    nstd = Int(p.bmstnd)
+    ibmstd = 0
+    for j in 1:nstd                                                  # OPBISR (BMSDIX ascending)
+        c.bmsdix[j] == istnd && (ibmstd = j; break)
+    end
+    (ibmstd <= 0 || !c.stock[ibmstd]) && return 0f0                  # :83
+    st = stands[ibmstd]
+    pb = Int(p.pbspec)
+    upage = (0, 1, 5, 10, 300)
+    ups = Float32.(p.upsiz)
+    for (isp, idx) in order                                          # DO 20 / DO 10
+        h(j) = hspec[j, isp] == 1
+        lx = ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) ||
+             (pb == 2 && h(2)) || (pb == 3 && h(3))
+        for i in idx
+            k = wwpb_dbh_class(ups, trees.dbh[i])
+            ty = lx ? 1 : 2
+            x = st.otpa[k, ty] > 1.0f-9 ? 1.0f0 / st.otpa[k, ty] : 1.0f9
+            prob = trees.tpa[i]
+            mfast = min(st.tpbk[k, ty, 1] * x, 1.0f0) * prob
+            mslow = min(st.tpbk[k, ty, 2] * x, 1.0f0) * prob
+            mbtl  = min(st.tpbk[k, ty, 3] * x, 1.0f0) * prob
+            msum = mfast + mslow + mbtl
+            mprg = wk2[i]
+            if msum > mprg
+                if (mfast + mbtl) < mprg
+                    mslow = mslow - (msum - mprg)
+                else
+                    mprg = mfast + mbtl
+                end
+            else                                                     # :160-198 extra Prognosis kill -> dead wood
+                dif = c.ibmmrt
+                mex = (mprg - msum) * trees.cuft_vol[i]
+                smx = mex / Float32(dif)
+                iag = 1
+                isc = Int(p.l2d[k]) + 1
+                jsc = min(isc, 2)
+                ipc = Int(ispfll[isp])
+                for j in 1:dif
+                    j > upage[iag] && (iag += 1)
+                    smx = smx * p.sdecrt[jsc]
+                    c.kl_dmx < 1.0f-6 && (c.kl_dmx = 1.0f-6)
+                    c.kl_dmx = c.kl_dmx * p.ddecrt[jsc]
+                    c.kl_dmx = c.kl_dmx + smx * p.fallrt[ipc] * WWPB_V2T
+                    smx = smx * (1 - p.fallrt[ipc])
+                    st.sdwp[ipc, isc, iag] = st.sdwp[ipc, isc, iag] + smx
+                    st.ddwp[jsc, iag] = st.ddwp[jsc, iag] + c.kl_dmx
+                end
+            end
+            wk2[i] = mprg
+            (prob - wk2[i]) < 1.0f-6 && (wk2[i] = prob - 1.0f-6)
+            if c.loks                                                # :232-260 sanitation removals
+                c.loks1 = false
+                if lx && any(j -> stands[j].mylsts == ibmstd, 1:nstd) && c.minscs <= c.maxscs &&
+                   c.minscs <= k <= c.maxscs && st.atreei[k] > 1.0f-6
+                    wk2[i] = wk2[i] + st.arems[k] / st.atreei[k] * prob
+                    (prob - wk2[i]) <= 1.0f-5 && (wk2[i] = prob - 1.0f-6)
+                end
+            end
+        end
+    end
+    return st.cvolrem[1] + st.cvolrem[2]
 end
