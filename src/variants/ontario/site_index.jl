@@ -95,10 +95,16 @@ function _on_lont_sim(ksp::Int, htneg::Float32)::Float32
                 _on_powf(1.0f0-_on_expf(ON_SI_A3[ksp]*agedif),
                          ON_SI_A4[ksp]*_on_powf(htm*3.28f0, ON_SI_A5[ksp])))/3.28f0
     elseif ksp == 13                                         # white spruce (double precision KD)
-        a1 = Float64(ON_SI_A1[ksp]); a2 = Float64(ON_SI_A2[ksp])
-        a3 = Float64(ON_SI_A3[ksp]); a4 = Float64(ON_SI_A4[ksp]); hd = Float64(htm)
-        kd = 1.0 - (1.0/(a1*(hd-1.3)^(a2+1)))^(1.0/(a3*(hd-1.3)^a4))
-        return Float32(1.3 + (1.0/(a1*(hd-1.3)^a2*(1.0-kd^(Float64(agedif)/50.0))^(a3*(hd-1.3)^a4))))
+        # canada/on/sitset.f:437-441 — mixed precision exactly as gfortran types it: the KD right-hand side is
+        # all REAL (powf) and only then widened to DOUBLE KD; in SIM, A1*(HTM-1.3)**A2 and the exponent
+        # A3*(HTM-1.3)**A4 are REAL, KD**(AGEDIF/50.) and (1-…)**(…) are DOUBLE pow with REAL exponents promoted,
+        # and the REAL literal 1.3 enters the DOUBLE sum as Float64(1.3f0).
+        a1 = ON_SI_A1[ksp]; a2 = ON_SI_A2[ksp]; a3 = ON_SI_A3[ksp]; a4 = ON_SI_A4[ksp]
+        hd = htm - 1.3f0
+        kd = Float64(1f0 - _on_powf(1f0/(a1*_on_powf(hd, a2 + 1f0)), 1f0/(a3*_on_powf(hd, a4))))
+        e2 = a3*_on_powf(hd, a4)
+        inner = dpow(1.0 - dpow(kd, Float64(Float32(agedif)/50f0)), Float64(e2))
+        return Float32(Float64(1.3f0) + 1.0/(Float64(a1*_on_powf(hd, a2))*inner))
     elseif ksp < 14                                          # most other defined species
         return (4.5f0 + ON_SI_A1[ksp]*_on_powf(htm*3.28f0-4.5f0, ON_SI_A2[ksp]) *
                 _on_powf(1.0f0-_on_expf(ON_SI_A3[ksp]*agedif),

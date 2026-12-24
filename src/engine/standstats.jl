@@ -375,7 +375,7 @@ function point_density!(s::StandState)
         else
             cw  = crown_width(s.coef, s.species.code2[t.species[i]], t.dbh[i], t.height[i], 90, 1,
                               p.latitude, p.longitude, p.elevation)
-            ccft = t.dbh[i] > 0.1f0 ? 0.001803f0 * (cw * cw) * t.tpa[i] : 0.001f0 * t.tpa[i]   # ccfcal.f:59 0.001803*TEMCW**2.
+            ccft = t.dbh[i] > 0.1f0 ? 0.001803f0 * fpow(cw, 2f0) * t.tpa[i] : 0.001f0 * t.tpa[i]   # ls/ccfcal.f:59 0.001803*TEMCW**2. — TEMCW**2. = powf
         end
         # dense.f:210-211 accumulates each term as `CCFT*PI/GROSPC` — i.e. (ccft·pi)/gross evaluated
         # left-to-right, NOT ccft·(pi/gross) with a precomputed reciprocal-scale. The two differ by ~1
@@ -476,9 +476,10 @@ end
     v isa CentralRockies    && return cr_tree_ccf(sp, d, Int(p.model_type)) * tpa   # cr/ccfcal.f CCFT·P (not via CRWDTH)
     cw = crown_width(s.coef, s.species.code2[sp], d, t.height[i], 90, 1, p.latitude, p.longitude, p.elevation)
     # ccfcal.f:59-63 (SN/NE/CS/LS, byte-identical): CCFT = 0.001803 * TEMCW**2. ; CCFT = CCFT*P. The square is formed
-    # FIRST (TEMCW**2. = powf(cw,2) = the correctly-rounded cw*cw); `0.001803f0*cw*cw` (left-assoc) rounds
-    # 0.001803*cw first ⇒ 1-ULP per-tree CCFT ⇒ stand CCF 129.49998 vs live 129.5 (SN 158072208010854 1993: .sum CCF 129 vs 130).
-    return d > 0.1f0 ? 0.001803f0 * (cw * cw) * tpa : 0.001f0 * tpa
+    # FIRST; `0.001803f0*cw*cw` (left-assoc) rounds 0.001803*cw first ⇒ 1-ULP per-tree CCFT ⇒ stand CCF 129.49998 vs
+    # live 129.5 (SN 158072208010854 1993: .sum CCF 129 vs 130). ls/ccfcal.f:59 TEMCW**2. = powf (ccfcal.o calls powf),
+    # NOT cw*cw: glibc powf(x,2) is not correctly rounded and differs from x*x on ~0.07% of inputs.
+    return d > 0.1f0 ? 0.001803f0 * fpow(cw, 2f0) * tpa : 0.001f0 * tpa
 end
 
 """
@@ -699,4 +700,17 @@ function inventory_stats(s::StandState)
                       idist[5, k], idist[6, k], idist[7, k], idist[8, k]))
     end
     return (yr, species, stand)
+end
+
+"""
+    covolp(cccoef, crsum) -> Float32
+
+COVOLP (base/covolp.f) — canopy cover % from the REAL running sum `crsum` of per-tree crown areas (sq ft/ac,
+summed in the caller's tree order): PCCU = CCCOEF·(SUM/43560.), COVER = 100 when PCCU > 5 else (1−EXP(−PCCU))·100.
+All REAL; EXP = expf. The one implementation every COVOLP caller (SSTAGE, FMCFMD CVR10, the BM fuel model,
+the SO FMCBA cover, Event Monitor) uses.
+"""
+@inline function covolp(cccoef::Float32, crsum::Float32)::Float32
+    pccu = cccoef * (crsum / 43560f0)
+    return pccu > 5f0 ? 100f0 : (1f0 - fexp(-pccu)) * 100f0
 end

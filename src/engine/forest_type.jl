@@ -73,7 +73,7 @@ function _stkval_stocking(st::StandState)
         _, b0, b1 = _coeffs(ispc)
         for i3 in isct[ispc,1]:isct[ispc,2]
             d = dbh[Int(ind1[i3])]
-            (d > 0f0 && d >= 5f0) && (ttst51 += b0 * d^b1 * prob[Int(ind1[i3])])
+            (d > 0f0 && d >= 5f0) && (ttst51 += b0 * fpow(d, b1) * prob[Int(ind1[i3])])
         end
     end
     ttst52 = 0f0
@@ -82,7 +82,7 @@ function _stkval_stocking(st::StandState)
         _, b0, b1 = _coeffs(ispc)
         for i3 in isct[ispc,1]:isct[ispc,2]
             i = Int(ind1[i3]); d = dbh[i]; d <= 0f0 && continue
-            d >= 5f0 && (ttst52 += b0 * d^b1 * prob[i] * _forest_cf(d, ttst51, dmxss))
+            d >= 5f0 && (ttst52 += b0 * fpow(d, b1) * prob[i] * _forest_cf(d, ttst51, dmxss))
         end
     end
     s = st.scratch.stkval_s; fill!(s, 0f0)   # reused per-cycle buffer (was zeros(210))
@@ -95,7 +95,7 @@ function _stkval_stocking(st::StandState)
         for i3 in isct[ispc,1]:isct[ispc,2]
             i = Int(ind1[i3]); d = dbh[i]; d <= 0f0 && continue
             d_adj = (ttst52 < 20f0 && d < 5f0) ? 5f0 : d
-            stk = b0 * d_adj^b1 * prob[i] * _forest_cf(d, ttst51, dmxss)
+            stk = b0 * fpow(d_adj, b1) * prob[i] * _forest_cf(d, ttst51, dmxss)
             acc += stk
             totstk += stk
             # size-class bin by ORIGINAL dbh (stkval.f:466-477); softwood (FIA<300)

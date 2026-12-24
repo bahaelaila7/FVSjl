@@ -100,7 +100,7 @@ function dgcons!(s::StandState)
     slope_tan = sd[:dg_slope_tan]; slope_cos = sd[:dg_slope_cos_aspect]; slope_sin = sd[:dg_slope_sin_aspect]
     phys = _dgf_phys_group(s.plot.eco_unit)
     phys_coef = haskey(_DG_PHYS_COL, phys) ? sd[_DG_PHYS_COL[phys]] : nothing
-    cosa = cos(p.aspect); sina = sin(p.aspect)
+    cosa = fcos(p.aspect); sina = fsin(p.aspect)
     bark_a0 = sd[:bark_intercept]; bark_b0 = sd[:bark_slope]
     @inbounds for sp in 1:MAXSP
         c.atten[sp] = prior_obs_count[sp]
@@ -1129,9 +1129,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 hb < 0.01f0 && continue
                 local edh::Float32
                 if sp == 6                                    # aspen — Sheppard inverse from backdated H (regent.f:685-693)
-                    ag1 = (hb * 12f0 * 2.54f0 / 26.9825f0)^0.8509f0
+                    ag1 = fpow(hb * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)   # ut/regent.f:685 REAL**REAL = powf
                     ag2 = ag1 + 10f0
-                    h2 = (26.9825f0 * ag2^1.1752f0) / (2.54f0 * 12f0)
+                    h2 = (26.9825f0 * fpow(ag2, 1.1752f0)) / (2.54f0 * 12f0)
                     edh = (h2 - hb) * rsimod * 0.75f0; edh < 0f0 && (edh = 0f0)   # ·RHCON=1
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0

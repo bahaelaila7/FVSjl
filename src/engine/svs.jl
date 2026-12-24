@@ -132,7 +132,7 @@ function _svgtpt(s::StandState, ipgl::Integer, x1r1::Float32, x2r2::Float32, y1a
     a = svrann!(r); a = y1a1 + ((y2a2 - y1a1) * a)                       # svgtpt.f:44-55
     rr = svrann!(r); rr = sqrt(x1r1 * x1r1 + rr * (x2r2 * x2r2 - x1r1 * x1r1))
     c = imetric == 0 ? 117.7522f0 : 56.42f0
-    return (cos(a) * rr + c, sin(a) * rr + c)
+    return (fcos(a) * rr + c, fsin(a) * rr + c)
 end
 @inline _svgtpt(s::StandState, sv::SVSState, ipt::Integer) =
     _svgtpt(s, sv.iplgem, sv.x1r1s[ipt], sv.x2r2s[ipt], sv.y1a1s[ipt], sv.y2a2s[ipt], sv.imetric)
@@ -855,8 +855,8 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
         sv.olen[idead] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
         sv.snglen[idead] = sv.olen[idead]
         chpos = t.height[r] - sv.olen[idead]
-        sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[idead] * 0.0174532778f0)
-        sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[idead] * 0.0174532778f0)
+        sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[idead] * 0.0174532778f0)
+        sv.ysloc[k] = sv.ysloc[k] + chpos * fcos(sv.falldir[idead] * 0.0174532778f0)
         sv.odia[idead] = t.dbh[r] * sv.olen[idead] / t.height[r]
         sv.sngdia[idead] = sv.odia[idead]
         sv.crndia[idead] = _svs_crwdth(s, r)
@@ -948,8 +948,8 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
             sv.olen[j] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
             sv.snglen[j] = sv.olen[j]
             chpos = t.height[r] - sv.olen[j]
-            sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[j] * 0.0174532778f0)
-            sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[j] * 0.0174532778f0)
+            sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[j] * 0.0174532778f0)
+            sv.ysloc[k] = sv.ysloc[k] + chpos * fcos(sv.falldir[j] * 0.0174532778f0)
             sv.odia[j] = t.dbh[r] * sv.olen[j] / t.height[r]
             sv.sngdia[j] = sv.odia[j]
             sv.crndia[j] = _svs_crwdth(s, r)
@@ -1547,10 +1547,10 @@ function _svs_plot_outlines!(io::IO, sv::SVSState)
                 ix += 1
             end
             ix > 1 && line(x1, y1, x2, y2)
-            x1 = cos(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
-            y1 = sin(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
-            x2 = cos(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
-            y2 = sin(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+            x1 = fcos(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            y1 = fsin(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            x2 = fcos(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+            y2 = fsin(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
         end
         ix > 1 && line(x1, y1, x2, y2)
     end

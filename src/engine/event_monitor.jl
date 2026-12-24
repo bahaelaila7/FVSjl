@@ -1945,11 +1945,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         acc = sump > 0.0001f0 ? (L == 5 ? sqrt(acc / sump) : acc / sump) : 0f0
     elseif L == 7                                             # COVOLP (covolp.f): PCCU = CCCOEF·(ΣWORK1/43560)
         sm = 0f0; for w in work1; sm = sm + w; end
-        acc = 0f0
-        if !isempty(work1)
-            pccu = Float32(c.cc_coef) * (sm / 43560f0)
-            acc = pccu > 5f0 ? 100f0 : (1f0 - expf(-pccu)) * 100f0
-        end
+        acc = isempty(work1) ? 0f0 : covolp(Float32(c.cc_coef), sm)   # evldx.f:429 CALL COVOLP
     elseif (1 <= L <= 4) || L == 9
         acc = acc / g
     end
@@ -2043,12 +2039,13 @@ function _event_bsdi(s::StandState)::Float32
     t = s.trees
     sprob = 0f0; sdsq = 0f0
     @inbounds for i in 1:t.n
-        sprob += t.tpa[i]; sdsq += t.dbh[i]^2 * t.tpa[i]
+        sprob += t.tpa[i]; sdsq += fpow(t.dbh[i], 2f0) * t.tpa[i]   # sdical.f:275 (DBH(I)**2.0)*TPACRE = powf
     end
     sprob <= 0f0 && return 0f0
     mdsq = sdsq / sprob
-    a = 10f0^(-1.605f0) * (1f0 - 1.605f0 / 2f0) * mdsq^(1.605f0 / 2f0)
-    b = 10f0^(-1.605f0) * (1.605f0 / 2f0) * mdsq^(1.605f0 / 2f0 - 1f0)
+    # sdical.f:281-282: 10.0**(-1.605) is folded at compile time (correctly rounded); (SDSQ/SPROB)**(…) is a runtime powf.
+    a = 10f0^(-1.605f0) * (1f0 - 1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0)
+    b = 10f0^(-1.605f0) * (1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0 - 1f0)
     return sprob * a + b * sdsq
 end
 

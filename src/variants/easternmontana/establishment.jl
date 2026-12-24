@@ -106,23 +106,23 @@ end
 function em_essubh_hht(sp::Int, agel::Float32, baa::Float32, xc::Float32, xs::Float32,
                        slo::Float32, elev::Float32, ih::Int, iy::Int, ip::Int)::Float32
     if sp == 1                       # WB (NI WP)
-        return exp(-1.51302f0 + 1.24537f0*agel - 0.003052f0*baa + _em_uphy(1,iy))
+        return fexp(-1.51302f0 + 1.24537f0*agel - 0.003052f0*baa + _em_uphy(1,iy))
     elseif sp == 2                   # WL
-        return exp(-1.36257f0 + 1.21548f0*agel - 0.003797f0*baa + _em_uhab(2,ih) + _em_upre(2,ip))
+        return fexp(-1.36257f0 + 1.21548f0*agel - 0.003797f0*baa + _em_uhab(2,ih) + _em_upre(2,ip))
     elseif sp == 3                   # DF [validated]
-        return exp(-2.16416f0 + 1.28151f0*agel - 0.0031363f0*baa + _em_uhab(3,ih) + _em_upre(3,ip) +
+        return fexp(-2.16416f0 + 1.28151f0*agel - 0.0031363f0*baa + _em_uhab(3,ih) + _em_upre(3,ip) +
                    _em_uphy(3,iy) - 0.09626f0*xc - 0.23946f0*xs - 0.14589f0*slo)
     elseif sp == 5 || sp == 9        # LL / AF (NI AF)
-        return exp(-2.06377f0 + 1.18184f0*agel - 0.0044465f0*baa + 0.06615f0*xc + 0.03085f0*xs - 0.37402f0*slo)
+        return fexp(-2.06377f0 + 1.18184f0*agel - 0.0044465f0*baa + 0.06615f0*xc + 0.03085f0*xs - 0.37402f0*slo)
     elseif sp == 7                   # LP (BWAF/BWB4 habitat flags deferred = 0)
-        return exp(-0.27105f0 + 1.32027f0*agel - 0.008208f0*baa + _em_upre(7,ip) + _em_uphy(7,iy) + _em_uhab(7,ih) -
+        return fexp(-0.27105f0 + 1.32027f0*agel - 0.008208f0*baa + _em_upre(7,ip) + _em_uphy(7,iy) + _em_uhab(7,ih) -
                    0.15385f0*xc + 0.04156f0*xs - 0.49186f0*slo - 0.04744f0*elev + 0.0003511f0*elev*elev)
     elseif sp == 8                   # ES
-        return exp(-2.93213f0 + 1.43503f0*agel - 0.002504f0*baa + _em_upre(8,ip) + _em_uphy(8,iy) + _em_uhab(8,ih))
+        return fexp(-2.93213f0 + 1.43503f0*agel - 0.002504f0*baa + _em_upre(8,ip) + _em_uphy(8,iy) + _em_uhab(8,ih))
     elseif sp == 10                  # PP
-        return exp(-1.99480f0 + 1.53946f0*agel - 0.00402f0*baa + _em_uhab(10,ih) + _em_upre(10,ip) - 0.01155f0*elev)
+        return fexp(-1.99480f0 + 1.53946f0*agel - 0.00402f0*baa + _em_uhab(10,ih) + _em_upre(10,ip) - 0.01155f0*elev)
     elseif sp == 18                  # OS (NI OT)
-        return exp(-2.42379f0 + 1.52366f0*agel - 0.003256f0*baa)
+        return fexp(-2.42379f0 + 1.52366f0*agel - 0.003256f0*baa)
     elseif sp == 4 || sp == 6        # LM / RM — fixed
         return 0.5f0
     else                             # GA/AS/CW/BA/PW/NC/PB/OH (11-17,19) — fixed

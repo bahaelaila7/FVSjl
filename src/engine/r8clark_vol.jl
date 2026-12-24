@@ -748,7 +748,7 @@ function _r9dib_clark(R::Real, C::Real, E::Real, P::Real, B::Real, A::Real,
     Im = stemHt < (17.3f0 + A*(totHt - 17.3f0))
 
     StTot = stemHt/totHt
-    if log(max(1f0 - StTot, 1f-20)) < (-20f0/abs(R))
+    if flog(max(1f0 - StTot, 1f-20)) < (-20f0/abs(R))
         StTot = 1.0f0
     end
 

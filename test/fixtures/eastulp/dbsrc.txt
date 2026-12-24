@@ -1,0 +1,5 @@
+cs_bj52_fire tiered/cs/stands.db
+cs_regent_powf east_sweep/cs_286469543489998.db
+ne_mg81_thin eastulp/ne_mg.db
+ne_regent_powf eastulp/ne_rp.db
+tt_regent_powf tiered/tt/stands.db

@@ -76,7 +76,7 @@ per-stand AA fit never runs and the Wykoff defaults `HT1`/`HT2` (sitset.f, in
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :wykoff_ht1)[ispc]
     bx = coef_col(coef, :wykoff_ht2)[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -226,8 +226,8 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
         return prem * 0.50f0
     elseif issp == 79
         return prem * (dstmp < 8f0 ? 0.80f0 : 0.50f0)
-    elseif issp == 81
-        return prem * (1f0 / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp)))))
+    elseif issp == 81    # essprt.f:472 `PREM * 1. / (1. + EXP(…))` = (PREM*1.)/(1.+EXP) left to right — not PREM*(1/(…))
+        return prem / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp))))
     elseif issp == 99
         return prem * (dstmp < 15f0 ? 0.60f0 : 0.30f0)
     elseif issp == 104
@@ -340,8 +340,9 @@ kept in the exact FVS expression for bit-exactness.
         return prem * (d < 10f0 ? 0.80f0 : 0.50f0)
     elseif issp == 50
         return prem * logi(6.0065f0, -0.0777f0, (d / 0.7801f0) * 2.54f0)
-    elseif issp == 52
-        return prem * (1f0 / (1f0 + fexp(-(2.3656f0 - 0.2781f0 * (d / 0.7801f0)))))
+    elseif issp == 52    # essprt.f:205-206 `PREM * 1. / (1. + EXP(…))` = PREM/(1.+EXP) left to right (MEASURED FVScs_up
+        # 1229648290290487 SIMFIRE 2: ISSP 52 sprout PROB 0x3EC23CC8; PREM*(1/(…)) was 1 ULP off on 10 of 27 records)
+        return prem / (1f0 + fexp(-(2.3656f0 + (-0.2781f0 * (d / 0.7801f0)))))
     elseif issp == 54
         return 0.9f0 * (prem * logi(1.6134f0, -0.0184f0, ((d / 0.7788f0) - 0.4403f0) * 2.54f0))
     elseif issp == 56 || issp == 59
@@ -527,7 +528,7 @@ end
     ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? coef_col(coef, :ht1)[ispc] : s.calib.ht_dbh_aa[ispc]
     bx = coef_col(coef, :wykoff_ht2)[ispc]
     bx == 0f0 && return 0.1f0
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 # --- SO (SouthCentralOregon) sprout entries (so/essprt.f CASE('SO')). Sprouters ISPSPE
@@ -550,7 +551,7 @@ end
 @inline function so_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # SO esuckr.f:296-307
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :sprout_ht1)[ispc]; bx = coef_col(coef, :sprout_ht2)[ispc]   # blkdat HT1/HT2 (IABFLG=1)
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 @inline function sprtht_so(issp::Integer, si::Float32, iag::Integer)::Float32      # ENTRY SPRTHT CASE('SO') :1399
@@ -611,7 +612,7 @@ end
 @inline function nc_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # strp/esuckr.f:296-307
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :ht1)[ispc]; bx = coef_col(coef, :ht2)[ispc]   # BX=HT2(ISSP), AX=HT1(ISSP) (IABFLG=1)
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -702,7 +703,7 @@ end
     ht > 4.5f0 || return 0.1f0
     bx = ht2[ispc]
     ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? ht1[ispc] : s.calib.ht_dbh_aa[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -895,7 +896,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         @inbounds for rec in s.control.cut_log
             Int(rec.species) == asp_idx || continue
             astpar += rec.prem
-            asbar += 0.0054542f0 * rec.prem * rec.dstmp^2
+            asbar += 0.0054542f0 * rec.prem * fpow(rec.dstmp, 2f0)   # estump.f:111 DBH**2. = powf
         end
     end
     # UT sprouter species are already gated upstream (cuts.jl only pushes :is_sprouting==1 records to cut_log),
@@ -934,8 +935,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         # ESSPRT (esuckr.f:225-228). SPA = poly(ISHAG) clamped [2608,30125], scaled by cut-aspen BA/198.
         if (ne || cs || ls || cr || tt || ut || so || ie || ci || em || bm || west) && issp == asp_idx && astpar > 0f0
             rshag = Float32(ishag)
-            spa = 40100.45f0 - 3574.02f0 * rshag^2 + 554.02f0 * rshag^3 -
-                  3.5208f0 * rshag^5 + 0.011797f0 * rshag^7
+            spa = 40100.45f0 - 3574.02f0 * fpow(rshag, 2f0) + 554.02f0 * fpow(rshag, 3f0) -   # essprt.f:1278-1279 RSHAG**2.0 … = powf
+                  3.5208f0 * fpow(rshag, 5f0) + 0.011797f0 * fpow(rshag, 7f0)
             spa = clamp(spa, 2608f0, 30125f0) * asbar / 198f0
             prem = (prem / (astpar * 2f0)) * spa
         end

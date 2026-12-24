@@ -23,8 +23,9 @@ end
 
 @testset "SSTAGE — structural-stage class vs Fortran" begin
     # COVOLP cover helper: cap at 100, monotone in crown area.
-    @test FVSjl._ss_cover([1e9], 1:1, 1.0) == 100.0
-    @test 0.0 < FVSjl._ss_cover([5000.0, 5000.0], 1:2, 1.0) < 100.0
+    @test FVSjl._ss_cover(Float32[1f9], 1:1, 1f0) == 100.0
+    @test 0.0 < FVSjl._ss_cover(Float32[5000f0, 5000f0], 1:2, 1f0) < 100.0
+    @test FVSjl.covolp(1f0, 10000f0) == (1f0 - FVSjl.fexp(-(10000f0 / 43560f0))) * 100f0
 
     sc = joinpath(@__DIR__, "..", "harness", "scenarios", "fire_early.key")
     if !isfile(sc)

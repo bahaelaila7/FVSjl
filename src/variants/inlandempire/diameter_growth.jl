@@ -95,7 +95,7 @@ function ie_dgcons!(s::StandState)
         (sp == 13 || (15 <= sp <= 18) || sp == 20 || sp == 21) && (tmpasp -= 0.7854f0)
         dgcon = IE_DGHAB[isphab, sp] + IE_DGFOR[ispfor, sp] +
                 IE_DGEL[sp] * elev + IE_DGEL2[sp] * elev * elev +
-                (IE_DGSASP[sp] * sin(tmpasp) + IE_DGCASP[sp] * cos(tmpasp) + IE_DGSLOP[sp]) * slope +
+                (IE_DGSASP[sp] * fsin(tmpasp) + IE_DGCASP[sp] * fcos(tmpasp) + IE_DGSLOP[sp]) * slope +
                 IE_DGSLSQ[sp] * slope * slope
         if sp <= 12 || sp == 14 || sp == 23
             c.atten[sp] = Float32(IE_OBSERV[isphab, sp])

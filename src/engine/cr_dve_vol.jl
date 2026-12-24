@@ -253,9 +253,10 @@ function cr_bftopk(bbfv::Float32, d::Float32, h::Float32, vmax::Float32, bark::F
         htmrch = (bhat * bftopd / d) / (1f0 - ahat * bftopd / d)
         stump = 1f0 - bfstmp / h
         if lcone
-            s3 = stump * stump * stump
-            volm = s3 - htmrch * htmrch * htmrch
-            voltk = s3 - pht * pht * pht
+            # base/bftopk.f:61-62 VOLM = STUMP**3-HTMRCH**3. ; VOLTK = STUMP**3. - PHT**3. — the integer **3 is a
+            # multiply, every **3. is powf (not the cftopk.f integer-**3 cube)
+            volm = stump * stump * stump - fpow(htmrch, 3f0)
+            voltk = fpow(stump, 3f0) - fpow(pht, 3f0)
             bbfv = bbfv * voltk / volm
         else
             voltk = _behre(pht, stump, ahat, bhat)

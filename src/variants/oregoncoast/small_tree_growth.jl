@@ -59,7 +59,7 @@ regent.f passes it). One of 5 equations selected by MAPSP(sp): 1=pines 2=firs(in
         if htmax - h <= 1f0
             htgr = 0f0
         else
-            age1 = 1f0/(-0.010742f0)*flog(1f0 - (h/2.242202f0/si)^(1f0/0.919076f0))
+            age1 = 1f0/(-0.010742f0)*flog(1f0 - fpow(h/2.242202f0/si, 1f0/0.919076f0))
             age2 = age1 + 5f0
             h1 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age1), 0.919076f0)
             h2 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age2), 0.919076f0)
