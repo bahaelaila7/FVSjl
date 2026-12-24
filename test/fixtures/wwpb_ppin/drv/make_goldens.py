@@ -27,12 +27,15 @@ ROUTINES = {
     'd_out2':    (2009, ['BMOUT']),
     'd_ips':     (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
     'd_ips3':    (1995, ['BMSETP', 'BMCBKP', 'BMIPS']),
+    'd_ips4':    (1995, ['BMIPS']),
+    'd_ips5':    (1995, ['BMIPS']),
     'd_core':    (1994, ['BMSETP', 'BMMORTF', 'BMCGRF', 'BMCBKP', 'BMCNUM', 'BMATCT', 'BMISTD', 'BMOUT', 'BMMORTS']),
 }
 with tempfile.TemporaryDirectory(prefix='.mkgold_', dir=here) as td:
     shutil.copy(os.path.join(here, '..', 'lpst.tre'), td)
     shutil.copy(os.path.join(here, 'ppst.tre'), td)
     shutil.copy(os.path.join(here, 'dmst.tre'), td)
+    shutil.copy(os.path.join(here, 'gfst.tre'), td)
     for case, (lasty, routines) in ROUTINES.items():
         shutil.copy(os.path.join(here, f'{case}.key'), td)
         rsp = '\n'.join([f'{case}.f95', f'{case}.f94', f'{case}.f14', f'{case}.key', 'lpst.tre',

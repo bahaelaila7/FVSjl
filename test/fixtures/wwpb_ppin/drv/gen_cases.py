@@ -78,23 +78,37 @@ C["d_nstk"] = master(BASE, HIST + f("NONSTOCK") + "STAND2\nSTAND9\n-999\n", extr
 # species 3 records only reach ALLKLL through bmsetp.f's stale IP (the previous record's stand).
 HIST3 = f("BMHIST", None, "3.") + "%-26s    %10d%10.1f\n" % ("STAND2", 4, 30.0) + "%-26s    %10d%10.1f\n" % ("STAND1", 3, 50.0) + "-999\n"
 C["d_ips"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + BASE, HIST + HIST3)
-C["d_ips3"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HIST3 + HIST)
+# d_ips3 also gets defoliation (class-varying GRF), a 3-year Ips bad-year multiplier (BKPKILL type 3 x5) and
+# sanitation slash (host DWPHOS => the PSLASH colonization branch of bmips.f)
+C["d_ips3"] = master(f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("BKPKILL", "1991.", "3.", "3.", "5.")
+                     + f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HIST3 + HIST
+                     + f("SANITIZE", "1990.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1992.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n")
 # management: sanitation, salvage, slash management on a heavy outbreak
 HISTH2 = f("BMHIST") + "%-26s    %10d%10.1f\n" % ("STAND1", 5, 60.0) + "%-26s    %10d%10.1f\n" % ("STAND2", 6, 40.0) + "-999\n"
-C["d_mgmt"] = master(BASE, HISTH2
+# + a dry fire in 1991 (nonhost dead wood in its own pool => SALVAGE's non-host slash path), a 1990 salvage
+# (BMHIST-seeded PBKILL cut by EFFC) and a 1994 sanitation whose THRVOL is never reached
+C["d_mgmt"] = master(f("QFIRE", "1991.", "2.", "1.") + BASE, HISTH2
+    + f("SALVAGE", "1990.", None, "5.", "18.", "4.", "0.", "0.6") + "STAND1\n-999\n"
+    + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1000000.", "0.5") + "STAND1\n-999\n"
     + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
     + f("SANITIZE", "1993.", None, "8.", "30.", "1.", "1.", "0.9") + "STAND2\n-999\n"
     + f("SALVAGE", "1992.", None, "5.", "40.", "4.", "0.", "0.7") + "STAND1\nSTAND2\n-999\n"
     + f("SALVAGE", "1994.", None, "2.", "12.", "2.", "0.", "1.5") + "STAND2\n-999\n"
     + f("SLASHMGT", "1992.", None, "0.5", "0.9") + "STAND1\nSTAND2\n-999\n"
-    + f("SLASHMGT", "1993.", None, "0.2", "0.4") + "STAND1\n-999\n")
+    + f("SLASHMGT", "1993.", None, "0.2", "0.4") + "STAND1\n-999\n", tres={"STAND2": "gfst.tre"})
 # QFIRE: dry fire every 2 years from 1991; wet (moisture 4) fire from 1992 that may not carry
 # QFIRE re-files (GPADD) do not enter the current cycle's option set, so in-cycle repeats need their own
 # records; the 1998 fire re-files for 2001 = cycle 2 (the GPADD path). STAND2 is ponderosa pine (ISPH=10:
 # the Peterson-Arbaugh mortality branch); SMALL/LARGE accumulate => fuel models 8 -> 10/12/13.
 C["d_fire"] = master(f("QFIRE", "1991.", "2.", "1.") + f("QFIRE", "1993.", "2.", "1.") + f("QFIRE", "1995.", "2.", "2.")
-                     + f("QFIRE", "1998.", "3.", "1.") + BASE, HISTH2, tres={"STAND2": "ppst.tre"})
+                     + f("QFIRE", "1998.", "3.", "1.") + BASE, HISTH2
+                     + f("SANITIZE", "1992.", None, "1.", "24.", "1.", "1.", "0.9") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1994.", None, "1.", "24.", "1.", "1.", "0.9") + "STAND1\nSTAND2\n-999\n",
+                     tres={"STAND2": "ppst.tre"})
 C["d_fire2"] = master(f("QFIRE", "1992.", "3.", "4.") + BASE, HIST)
+# grand fir instead of Douglas-fir as the nonhost (ISPFLL 1, not the host's dead-wood pool 2)
+open(os.path.join(here, "gfst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("DF ", "GF "))
 # the ponderosa-pine stand: lpst.tre with the species recoded LP -> PP
 open(os.path.join(here, "ppst.tre"), "w").write(open(os.path.join(here, "..", "lpst.tre")).read().replace("LP ", "PP "))
 # BMDAMAGE: damaged lodgepole on STAND1 (dmst.tre: damage pairs in cols 40-51 - matching (2,0)/(1,3)/(6,0)
@@ -118,10 +132,20 @@ C["d_out2"] = master(f("DISPERSE", None, "40.") + f("BMPARM", "1.", None, "7.", 
 C["d_cov"] = master(f("LIGHTN", "1.", "200.") + f("OTHERBB", "1.", "15.", "3.", "0.", "0.6", "0.005") + BASE, HIST,
                     areas=(0.5, 0.5))
 # BKPKILL bad years (bmcbkp.f:119-170): main beetle 1991-92, then Ips (type 3, with IPSDV) 1994-95
-C["d_bkpk"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("BKPKILL", "1991.", "2.", "1.", "0.5", "0.05")
-                     + f("BKPKILL", "1994.", "2.", "3.", "0.8", "0.2") + BASE, HIST + HIST3)
+C["d_bkpk"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("BKPKILL", "1990.", "2.", "1.", "0.5", "0.05")
+                     + f("BKPKILL", "1992.", "2.", "4.", "0.4", "2.") + f("BKPKILL", "1994.", "2.", "3.", "0.8", "0.2")
+                     + BASE, HIST + HIST3)
 # Outside World (bmatct.f:190-225): OWVALUES from 1992, OWIPSDV (Ips, with IPSDV) from 1993, OWTYPE float 1
 C["d_ow"] = master(f("IPSDV", "3.", "12.", "2.", "0.5") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
                    + f("OWIPSDV", "1993.", "1.5", "25.", "8.", "4.") + f("OWTYPE", "1.", "1.", "40.") + BASE, HIST + HIST3)
+# Ips outbreaks (Ips main beetle, BMHIST seeds, class-varying GRF from QDEFOL, sanitation slash): d_ips4 heavy
+# (x20 bad-year multiplier: bmips.f's iterative allocation repeats, TOTKL >= 2*NUMSIZ, and the slash pools
+# are colonized up to PFSLSH), d_ips5 moderate (x2: not every class fills, so the PSCALE=TREE/GRF weights matter)
+for case, seeds, mult in (("d_ips4", (150.0, 120.0, 80.0), "20."), ("d_ips5", (40.0, 30.0, 20.0), "2.")):
+    HISTI = f("BMHIST") + "".join("%-26s    %10d%10.1f\n" % (sd, c, t) for sd in ("STAND1", "STAND2")
+                                  for c, t in zip((3, 4, 5), seeds)) + "-999\n"
+    C[case] = master(f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("BKPKILL", "1990.", "4.", "3.", mult)
+                     + f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HISTI
+                     + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n")
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)
