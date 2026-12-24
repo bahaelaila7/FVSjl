@@ -1821,3 +1821,69 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     return st
 end
+
+# ---------------------------------------------------------------------------------------------------------
+"""
+    bmdrv_ppe_year!(c, stands, iyr)
+
+One year of wwpb/bmdrv.f (DO 30 body) on the PPE landscape state: the landscape routines (BMPHER, BMAPH,
+BMPSTC, BMSALV, BMSANI, BMSMGT, BMDRGT), the DO-40 pass over the stocked stands (BMCWIN, BMLITE, BMFIRE,
+BMOBB, BMDFOL, BMQMRT, fast BMMORT, BMCGRF, BMCBKP, BMCNUM), the dispersal BMATCT, and the DO-45 pass (BMIPS
+when PBSPEC=3 or IPSON, BMISTD unless PBSPEC=3, BMOUT, slow BMMORT, BMAGDW). `stands[i]` is the BM stand
+of BMSDIX index i; stand i is skipped when `c.stock[i]` is false.
+"""
+function bmdrv_ppe_year!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
+    p = c.p
+    bmpher!(c, stands, iyr); bmaph!(c, stands, iyr); bmpstc!(c, stands, iyr)
+    bmsalv!(c, stands, iyr); bmsani!(c, stands, iyr); bmsmgt!(c, stands, iyr)
+    bmdrgt!(c, stands, iyr)
+    nstd = Int(p.bmstnd)
+    for i in 1:nstd                                                  # DO 40
+        c.stock[i] || continue
+        st = stands[i]
+        bmcwin!(c, st, i, iyr); bmlite!(c, st, i, iyr); bmfire!(c, st, i, iyr)
+        bmobb!(c, st, i, iyr); bmdfol!(c, st, i, iyr); bmqmrt!(c, st, i, iyr)
+        bmmortf_ppe!(c, st, i, iyr)
+        bmcgrf_ppe!(c, st, i, iyr); bmcbkp_ppe!(c, st, i, iyr); bmcnum_ppe!(c, st, i, iyr)
+    end
+    bmatct_ppe!(c, stands, iyr)
+    for i in 1:nstd                                                  # DO 45
+        c.stock[i] || continue
+        st = stands[i]
+        (p.pbspec == 3 || p.ipson) && bmips!(c, st, i, iyr)
+        p.pbspec != 3 && bmistd_ppe!(c, st, i, iyr)
+        bmout!(c, st, i, iyr)
+        bmmorts_ppe!(c, st, i, iyr)
+        bmagdw!(c, st, i, iyr)
+    end
+    return stands
+end
+
+# bmdrv.f DO 10 / DO 20: the master cycle's sanitation/salvage ledgers and the cycle-start host TPA
+function bmdrv_ppe_reset!(c::WwpbPpeCtx, stands::Vector{WwpbStand})
+    for i in 1:Int(c.p.bmstnd)
+        st = stands[i]
+        st.cvolrem[1] = 0f0; st.cvolrem[2] = 0f0; st.sremov = 0f0; st.mylsts = 0
+        for k in 1:(WWPB_NSCL + 1)
+            st.atreei[k] = st.tree[k, 1]; st.arems[k] = 0f0
+        end
+    end
+    return stands
+end
+
+"""
+    bmdrv_ppe!(c, stands)
+
+wwpb/bmdrv.f for one master cycle: when dispersal is on (LBMSPR, IBMYR1 > 0 — set by bmsetp!), reset the
+cycle's sanitation/salvage ledgers (CVOLREM, SREMOV, MYLSTS; AREMS, ATREEI = host TREE) of every BM stand,
+then run bmdrv_ppe_year! for IBMYR1:IBMYR2.
+"""
+function bmdrv_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand})
+    p = c.p
+    (p.lbmspr && p.ibmyr1 > 0) || return stands
+    bmdrv_ppe_reset!(c, stands)
+    for iyr in Int(p.ibmyr1):Int(p.ibmyr2)
+        bmdrv_ppe_year!(c, stands, iyr)
+    end
+    return stands
+end

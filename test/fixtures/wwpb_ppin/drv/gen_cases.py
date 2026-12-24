@@ -147,5 +147,20 @@ for case, seeds, mult in (("d_ips4", (150.0, 120.0, 80.0), "20."), ("d_ips5", (4
     C[case] = master(f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("BKPKILL", "1990.", "4.", "3.", mult)
                      + f("DISPERSE", None, "40.") + f("BMPARM", "3.", None, "7.", "10.") + f("BMOUT"), HISTI
                      + f("SANITIZE", "1991.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n")
+# whole-year replay of bmdrv.f: every keyword family at once (stressors, drought, pheromones, BKPKILL, Ips as
+# a driving variable, Outside World, fire, sanitation/salvage/slash, BMOUT) over two master cycles; dumped
+# before BMPHER of each year (all stands)
+C["d_year"] = master(f("LIGHTN", "1.", "0.05") + f("OTHERBB", "1.", "15.", "5.", "1.", "0.5", "1.")
+                     + f("QDEFOL", "1.", "15.", "0.4", "5.", "20.") + f("QMORT", "1.", "15.", "1.", "3.", "20.", "0.5")
+                     + f("VARYRAIN", "1.", "0.", "0.5", "1.", "1.", "1.", "1.") + f("IPSDV", "3.", "12.", "2.", "0.5")
+                     + f("BKPKILL", "1993.", "2.", "4.", "0.5", "2.") + f("OWVALUES", "1992.", "2.", "30.", "10.", "5.", "120.", "0.6")
+                     + f("QFIRE", "1995.", "2.", "1.") + f("ATTRACT", None, "3.", "1.2", "4.", "0.8", "12.")
+                     + f("REPRODN", "1.", "5.", "3.", "20.") + f("BMFDBK", "40.") + f("RVDENSE") + f("RANNSEED", "12345.") + BASE, HISTH2 + HIST3
+                     + f("WETSCORE") + "%-26s    %10.3f\n" % ("STAND1", 0.7) + "%-26s    %10.3f\n" % ("STAND2", 0.3) + "-999\n"
+                     + f("RPHERO", "1991.", None, "60.") + "STAND1\nSTAND2\n-999\n"
+                     + f("SANITIZE", "1994.", None, "5.", "24.", "0.9", "1.", "0.5") + "STAND1\nSTAND2\n-999\n"
+                     + f("SALVAGE", "1996.", None, "5.", "18.", "4.", "0.", "0.7") + "STAND2\n-999\n"
+                     + f("SLASHMGT", "1997.", None, "0.5", "0.9") + "STAND1\n-999\n", areas=(40.0, 25.0),
+                     tres={"STAND2": "gfst.tre"})
 for k, v in C.items():
     open(os.path.join(here, f"{k}.key"), "w").write(v)

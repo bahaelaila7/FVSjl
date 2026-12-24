@@ -373,3 +373,79 @@ _bmout_lines(path, lasty, col) = isfile(path) ?
     @test FVSjl._fortran_f(0.25f0, 3, 2) == ".25"
     @test FVSjl._fortran_f(-0.001f0, 6, 2) == " -0.00" && FVSjl._fortran_f(12345.6f0, 5, 1) == "*****"
 end
+
+# ---------------------------------------------------------------------------------------------------------
+# Whole-year replay of bmdrv.f (bmdrv_ppe_year!: every landscape + DO 40 + BMATCT + DO 45 routine in FVS
+# order). The state is injected only at the first BM year of each master cycle (the PRE-BMPHER dump, i.e.
+# after BMSETP/BMSDIT and bmdrv.f's DO 10/20 resets); every later year of the cycle starts from the jl state
+# the previous year left and is compared bit-for-bit with the oracle's PRE-BMPHER dump of that year. The
+# .bml/.bmc output files written over the whole run must equal the oracle's byte for byte.
+function _year_replay(case; drop = (), tweak = nothing)
+    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    filter!(l -> !(l.actk in drop), p.gp.lists)
+    tweak === nothing || tweak(p)
+    recs = _drv_records(joinpath(_DRV, "$case.BMPHER.dump"))
+    miy = [1990, 2000, 2010, 2020]
+    FVSjl.gp_cset!(p.gp, miy, 3)
+    nstd = maximum(r["istd"] for r in recs)
+    area = Dict(strip(l.id) => l.area for l in m.locs); loc = Dict(strip(l.id) => l for l in m.locs)
+    ids = [strip(id) for id in m.stand_ids[1:nstd]]
+    c = FVSjl.WwpbPpeCtx(p; miy = miy, sarea = Float32[area[id] for id in ids],
+                         xloc = Float32[loc[id].x for id in ids], yloc = Float32[loc[id].y for id in ids],
+                         micyc = 2, bmend = recs[1]["L"][4],
+                         stdids = [strip(x) for x in m.stand_ids], locids = [strip(l.id) for l in m.locs])
+    for (i, x) in enumerate(m.stand_ids); p.bmstds[i] = rpad(x, 26); end
+    lastcyc = 0; nyear = 0; nchained = 0; bad = String[]; sts = FVSjl.WwpbStand[]
+    for i in 1:2nstd:length(recs)
+        pres = recs[i:i+nstd-1]; pre1 = pres[1]; iyr = pre1["iyr"]; micyc = pre1["L"][1]
+        if micyc != lastcyc                                  # cycle start: inject the post-BMSETP state
+            c.micyc = micyc; FVSjl.gp_cycl!(p.gp, miy[micyc-1], miy[micyc]); lastcyc = micyc
+            sts = [_drv_load(r) for r in pres]
+            for r in pres
+                c.nyr[r["istd"]] = Int32(r["IQPTYP"][3]); c.stock[r["istd"]] = r["L"][3]
+            end
+            p.rng_s0 = pre1["bms0"]; p.dens = pre1["L"][5]
+            haskey(pre1, "G") && _g!(c, p, pre1["G"])
+            haskey(pre1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) = pre1["Q"][1:4])
+            p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt = pre1["B"]
+            c.stkacr = pre1["B2"][1]
+            # bmdrv.f DO 10/20 reproduces the dumped ledgers from garbage
+            for st in sts
+                st.cvolrem .= 7f0; st.sremov = 7f0; st.mylsts = 7; st.atreei .= 7f0; st.arems .= 7f0
+            end
+            FVSjl.bmdrv_ppe_reset!(c, sts)
+            for (st, r) in zip(sts, pres)
+                d = _drv_diff(st, r); isempty(d) || push!(bad, "$iyr/$(r["istd"]) reset: " * join(d, ","))
+            end
+        else                                                 # chained year: compare the jl state
+            nchained += 1
+            d = String[]
+            for (st, r) in zip(sts, pres)
+                append!(d, _drv_diff(st, r))
+                c.nyr[r["istd"]] == r["IQPTYP"][3] || push!(d, "NYR")
+                c.stock[r["istd"]] == r["L"][3] || push!(d, "STOCK")
+            end
+            reinterpret(UInt32, p.dens) == reinterpret(UInt32, pre1["L"][5]) || push!(d, "DENS")
+            p.rng_s0 == pre1["bms0"] || push!(d, "BMS0")
+            haskey(pre1, "G") && (_gbits(_g(c, p)) == _gbits(pre1["G"]) || push!(d, "G"))
+            haskey(pre1, "Q") && ((c.minscs, c.maxscs, c.loks, c.loks1) == pre1["Q"][1:4] || push!(d, "Q"))
+            (p.ibmyr1, p.ibmyr2, p.bmstnd, c.bmend, p.lbmspr, p.bmcnt) == pre1["B"] || push!(d, "B")
+            isempty(d) || push!(bad, "$iyr: " * join(unique(d), ","))
+        end
+        FVSjl.bmdrv_ppe_year!(c, sts, iyr)
+        nyear += 1
+    end
+    return nyear, nchained, bad, String(take!(c.bml)), String(take!(c.bmc)), maximum(r["iyr"] for r in recs)
+end
+
+@testset "WWPB bmdrv.f whole-year replay (every keyword family) vs FVSppbmp" begin
+    nyear, nchained, bad, bml, bmc, lasty = _year_replay("d_year")
+    isempty(bad) || @info "whole-year replay" bad[1:min(end, 8)]
+    @test nyear == 21 && nchained == 18
+    @test isempty(bad)
+    gbml = _bmout_lines(joinpath(_DRV, "d_year.bml"), lasty, 2:5)
+    gbmc = _bmout_lines(joinpath(_DRV, "d_year.bmc"), lasty, 7:10)
+    @test split(bml, '\n'; keepempty = false) == gbml
+    @test split(bmc, '\n'; keepempty = false) == gbmc
+    @test !isempty(gbml) && !isempty(gbmc)
+end

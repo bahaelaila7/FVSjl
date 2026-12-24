@@ -21,6 +21,7 @@ ROUTINES = {
     'd_fire2':   (1996, ['BMFIRE']),
     'd_dam':     (2010, ['BMSDIT']),
     'd_out':     (2009, ['BMOUT']),
+    'd_year':    (2010, ['BMPHER', 'BMOUT']),
     'd_cov':     (1995, ['BMLITE', 'BMOBB']),
     'd_bkpk':    (1996, ['BMCBKP']),
     'd_ow':      (1995, ['BMATCT']),

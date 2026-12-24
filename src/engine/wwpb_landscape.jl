@@ -314,8 +314,8 @@ function bmmort!(st::WwpbStand, slow::Bool)
             st.bah[k]     *= (1.0f0 - prdead)
             st.tree[k, 1] *= (1.0f0 - prdead)
         else
-            st.fastk[1] += st.oakill[k, 1] + st.oakill[k, 2]
-            st.fastk[2] += st.oakill[k, 1] * st.tvol[k, 1] + st.oakill[k, 2] * st.tvol[k, 2]
+            st.fastk[1] = st.fastk[1] + st.oakill[k, 1] + st.oakill[k, 2]       # bmmort.f:88-92 left-to-right
+            st.fastk[2] = st.fastk[2] + st.oakill[k, 1] * st.tvol[k, 1] + st.oakill[k, 2] * st.tvol[k, 2]
             prdead = st.tree[k, 1] > 0.0f0 ? st.oakill[k, 1] / st.tree[k, 1] : 0.0f0
             st.fastk[2] += st.bah[k] * prdead
             st.bah[k]     *= (1.0f0 - prdead)
@@ -333,7 +333,7 @@ function bmmort!(st::WwpbStand, slow::Bool)
         st.bah[WWPB_NSCL+1]  += st.bah[k];  st.banh[WWPB_NSCL+1] += st.banh[k]
         st.tree[WWPB_NSCL+1, 1] += st.tree[k, 1]; st.tree[WWPB_NSCL+1, 2] += st.tree[k, 2]
         if slow
-            st.tpbk[k, 1, 3] += st.pbkill[k] + st.allkll[k]
+            st.tpbk[k, 1, 3] = st.tpbk[k, 1, 3] + st.pbkill[k] + st.allkll[k]   # bmmort.f:137 left-to-right
             st.tpbk[k, 1, 2] += st.oakill[k, 1]
             st.tpbk[k, 2, 2] += st.oakill[k, 2]
         else
