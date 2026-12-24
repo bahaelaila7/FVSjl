@@ -39,7 +39,7 @@ for l in eachline(joinpath(_WV_DIR, "tables.sha256"))
 end
 const _WV_CASES = sort(unique(first.(collect(keys(_WV_GOLD)))))
 
-@test length(_WV_CASES) == 81
+@test length(_WV_CASES) == 82
 @testset "western merch standards vs live: $c" for c in _WV_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

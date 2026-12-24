@@ -78,6 +78,9 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
     bark = op ? op_bratio(sp, d) : oc_bratio(sp, d)
     c.merch_init || init_merch_standards!(s)
     eq = r6_voleq_oc_op(s, sp)
+    kodfor = Int(s.plot.user_forest_code)
+    r5 = !op && 500 <= kodfor < 600                           # OC Region-5 forest: VOLEQDEF IREGN=5 → R5_EQN (as compute_volumes_oc!)
+    r5 && (eq = OC_R5_VOL_EQ[sp])
     # NATCRS's CF call on the species' (VOLUME-changed) TOPD/STMP, MCF gated on DBHMIN — as compute_volumes_{oc,op}!
     # (was: OC tops/stump hard-wired 4.5/1, OP BLM top = species 1's TOPD).
     ifor = Int(s.plot.forest_idx)
@@ -87,7 +90,11 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
                                  op ? op_formcl(sp, ifor; frmcls = c.sp_form_class[sp]) : oc_formcl(sp, ifor; frmcls = c.sp_form_class[sp]), d, h, bark, tpd, tpd, 999f0)
     else                                                       # R6 national forests: NATCRS on the R6_EQN VEQNNC
         se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
-        if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
+        if se[1] == '5'                                        # R5_EQN WO2W/DVE (fmsvol.f NATCRS on the stand's VEQNNC)
+            tcf, v4, _ = nvel_r5_vol(eq, d, h, bark, c, sp)
+        elseif mdl == "FW2" && r5                              # R5 GF I15FW2W017: mrules.f REGN 5 — COR='Y', OPT=22
+            tcf, v4, _ = west_fw2_natcrs(eq, d, h, c, sp, zeros(Float32, 2); bark = bark, iregn = 5, board_cor = 'Y', merch_opt = 22)
+        elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
             tcf, v4, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = tpd, bftopd = tpd, stump = stp)
         elseif mdl == "FW2"
             v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = 6,
