@@ -2151,7 +2151,8 @@ and return the concatenated `.sum` text — one `-999` header + per-cycle rows p
 stand, nothing else (FVS's .sum). `output = :out` instead returns the report text FVS writes to the `.out`
 (JOSTND) that jl renders — the FFE Stand Carbon Report (fmcrbout.f, CARBREPT) and the COVER canopy statistics
 (cvout.f), the WRD BBOUT bark-beetle table (rdbout.f) — from the same single simulation; `output = :csv` the named-column summary; `report = io` also writes that
-report text to `io` whatever `output` returns. Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
+report text to `io` whatever `output` returns. `status = Ref(0)` receives FVS's process exit status (main.f90:39-53:
+0, or 10·ICCODE — the highest ERRGRO severity / RCDSET code the run raised, see `rcdset!`). Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
 by `write_sum_file`, which runs the per-cycle loop including scheduled management
 (CUTS/ESTAB/fire). Stands are independent (`each_stand` gives each a fresh state with
 the tree format carried across), so this is also the unit of thread-parallelism.
@@ -2161,7 +2162,8 @@ function run_keyfile(keypath::AbstractString;
                      output::Union{Symbol,AbstractString,Nothing} = nothing,
                      faithful::Bool = true, period::Integer = 5,
                      date::AbstractString = "", time::AbstractString = "",
-                     report::Union{IO,Nothing} = nothing)
+                     report::Union{IO,Nothing} = nothing,
+                     status::Union{Base.RefValue{Int},Nothing} = nothing)
     # Output format: :sum (legacy fixed-column, the default) or :csv (named columns). Resolution
     # mirrors `variant` — an explicit `output=` wins; else the YAML's `output_format:`; else :sum.
     outfmt = _resolve_output(keypath, output)
@@ -2179,7 +2181,11 @@ function run_keyfile(keypath::AbstractString;
     rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     _PRSSQL_RVAL[] = 0f0                              # dbsprssql.f RVAL: one value per FVS process (SAVE, DATA 0 — patch)
+    # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
+    icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
     for s in each_stand(keypath; variant = variant, faithful = faithful)
+        last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
+        last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
             case += 1
             usid = String(strip(s.plot.stand_id)); ucid = string(usid, "-", case)
@@ -2356,6 +2362,8 @@ function run_keyfile(keypath::AbstractString;
         dbs_write!(dbo, _DBS_ALL; final = true)
         fatal && break                            # main.f90: `IF (rtnCode .NE. 0) EXIT` — no later stand
     end
+    last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
+    status === nothing || (status[] = fvs_exit_status(icc[]))   # main.f90:39-53 STOP 10·ICCODE
     if outfmt === :csv
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
     end

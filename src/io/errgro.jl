@@ -111,7 +111,31 @@ ERRGRO(.TRUE.,IERRN): record the CMSG text (errgro.f FORMAT 1111/1811/2111/…) 
 FVS01 carries the keyword record count IRECNT (I4); FVS08 the projectable/total tree-record counts (I2/I4) and the
 stand id (A26); FVS09 the counted plots IPTKNT and nonstockable plots NSTKNT (both I4, passed as irec1/irecrd).
 """
+# errgro.f: each error number's `IF (ICCODE .LT. k) ICCODE=k` (labels 1100-6500, FVS01..FVS55) — the severity the run's
+# return code (main.f90:39-53 STOP 10·ICCODE) takes from it.
+const ERRGRO_SEVERITY = Int32[2, 2, 1, 2, 2, 2, 1, 1, 1, 2, 3, 2, 2, 1, 2, 2, 2, 3, 4, 1,
+                              2, 2, 1, 1, 2, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 3, 3, 1,
+                              1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+
+"""
+    rcdset!(s, ic)
+
+base/rcdset.f `CALL RCDSET(IC,.TRUE.)`: `IF (IC.GT.ICCODE) ICCODE=IC` — raises the run's return code and nothing else
+(the warning text is the caller's). ICCODE is never reset (blkdat DATA 0), so it carries across stands (run_keyfile).
+"""
+@inline rcdset!(s::StandState, ic::Integer) = (ic > s.control.error_code && (s.control.error_code = Int32(ic)); s)
+
+"""
+    fvs_exit_status(iccode) -> Int
+
+main.f90:39-53: `CALL fvsGetICCode(I)`; I = 0 ⇒ STOP (status 0); `GO TO (11,12,13,14,15), I` ⇒ STOP 10/20/30/40/50; an
+I outside 1..5 (RCDSET 10) falls through the computed GO TO to label 11 ⇒ STOP 10.
+"""
+fvs_exit_status(iccode::Integer) = iccode == 0 ? 0 : (1 <= iccode <= 5 ? 10 * Int(iccode) : 10)
+
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
+    # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
     s.control.fatal && return s
