@@ -328,6 +328,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_em_functions.jl") # event-monitor functions (ALGEVL register machine, EVLDX SUMSTAT/DBHDIST/STRSTAT/CCFSP/…, FMEVMON FFE functions, CLSPVIAB) + SPMCDBH/TREEBIO/ECON/PARMS/ORGANON vars vs FVS{v}_up: 27 cases (oc_org40/op_org40: dense big-6 stands past the HTFORTY 40-TPA cut; oc_h40w/op_h40w: a class ending at 40.5 TPA), .sum + SHA-256 of FVS_Compute/Summary/Error
     include("integration/test_kwfin_parms.jl")  # OPNEWC activity keywords plain + PARMS (FIXDG/FIXHTG/HTGSTOP/TOPKILL/FIXMORT/CRNMULT/RESETAGE/YARDLOSS/PRUNE/FIXCW/SETSITE/CCADJ/THINQFA/PRMFROST) vs FVS{sn,ak}_up + PARMS in FMIN/ESTAB: 46 cases, .sum + SHA-256 of every output table
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
+    include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
     include("integration/test_fiavbc.jl")       # FIAVBC NSVB volume/biomass/carbon (east/west/woodland/FFE/ECON/MRCHLMTS 1/OC/OP/BC/ON: .sum + every table) vs FVS{v}_up + NVBC driver
     include("integration/test_ev_habtype.jl")   # Event Monitor HABTYPE = ICL5 (evtstv.f:310) vs FVS{v}_up: every variant, STDINFO/SETSITE/PROCESS/DB paths
     include("integration/test_keyword_coverage.jl")# C8: SN keyword-coverage drop-in (37 scenarios) vs live FVSsn + yaml==key

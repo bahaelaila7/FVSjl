@@ -256,6 +256,8 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     reason === :process || return reason
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
+    # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
+    s.control.fatal && return :fatal
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
@@ -321,6 +323,13 @@ function each_stand(keypath::AbstractString;
         dsnout = s.control.dbs_out_file
         if reason === :process
             push!(stands, s)
+        elseif reason === :fatal
+            # ERRGRO(.FALSE.,n) while reading this stand (errgro_fatal!): INITRE returns, fvs.f:100-101 RETURNs and main.f90
+            # EXITs the stand loop — the stand is never projected and no later stand is read. Its FVS_Cases + FVS_Error rows
+            # were written by DBSERROR before FILClose (MEASURED FVSsn_up FVS39/FVS38/FVS10/FVS02-in-block, 2-stand keyfiles).
+            s.control.unprocessed = true
+            push!(stands, s)
+            break
         else
             # FVS simulates a stand only at PROCESS: STOP (keyrdr KODE=3) makes INITRE return with rtncode 2, and EOF with
             # no STOP raises ERRGRO(.FALSE.,2) (initre.f:146-151, FVS02, STOP 20) — either way fvs.f never reaches the

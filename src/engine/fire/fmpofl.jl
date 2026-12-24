@@ -28,6 +28,7 @@ function _pofl_fmfint(s::StandState, models, mois::AbstractMatrix{Float32}, fwin
     for (fm, w) in models
         (fm == 0 || w <= 0f0) && continue                              # fmfint.f:89
         load, sav, depth, mext = fmgfmv(s, fm, mois)
+        s.control.fatal && break                                       # fmgfmv.f:130-132 ⇒ RETURN (fmfint.f IRTNCD test)
         depth *= dpmod; dlast = depth
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
         byram += r.byram * w; ssig += r.sigma * w; srho += r.rhobqig * w; sxir += r.xir * w
@@ -390,6 +391,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         fs.swind = swind_save
         base_models === nothing && (base_models = models)
         f = _pofl_fmfint(s, models, mois, fwind, dpmod)
+        s.control.fatal && return nothing         # fmpofl.f:148-150 FMFINT's FMGFMV ERRGRO(.FALSE.,4) ⇒ RETURN, no DBSFMPF row
         surf = f.flame; pflam = f.flame
         by = f.byram / 60f0
         sch = (63f0 / (140f0 - potemp)) * (fpow(by, 7f0 / 6f0) / fpow(by + fpow(fwind, 3f0), 0.5f0))

@@ -194,6 +194,7 @@ Base.@kwdef mutable struct EvExtra
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
+    ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
 
 mutable struct Control
@@ -649,6 +650,14 @@ mutable struct Control
     ak_forfound::Bool
     # the stand's keywords ended at STOP/EOF, not PROCESS: FVS never projects it; only its DBSERROR case/rows are written
     unprocessed::Bool
+    # fvsRtnCode ≠ 0: an ERRGRO(.FALSE.,n) ran (errgro.f:9000 → cmdline.f:369 fvsSetRtnCode → FILClose closes the output
+    # database and files). The stand unwinds where FVS's callers test fvsGetRtnCode, and no later stand runs (main.f90).
+    fatal::Bool
+    # a fatal raised inside FMMAIN during the projection (fmgfmv.f:130): its year IYR (0 = none / at read time) and whether
+    # FMSOUT/FMSSUM had already written that year's FVS_SnagDet/FVS_SnagSum rows (a fatal in FMPOFL, fmmain.f:177-196) —
+    # FMDOUT/FMCRBOUT/FMCHRVOUT/DBSFMPF for the year come after the fatal and are never written.
+    fatal_year::Int32
+    fatal_snags::Bool
     # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
     # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
     # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
@@ -771,7 +780,7 @@ function Control()
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
-        false, false, false,                                     # forkod_ran, ak_forfound, unprocessed
+        false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts

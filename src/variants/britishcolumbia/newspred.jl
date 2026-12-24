@@ -1439,7 +1439,7 @@ function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
         while r.status != KW_EOF && isempty(r.raw)
             r = read_keyword!(kr)
         end
-        r.status == KW_EOF && (errgro!(s, 2; irecnt = kr.record_count); return)
+        r.status == KW_EOF && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # metric/newmist/misin.f:943 (fatal)
         occursin("-999", r.name) && break
         p(k) = k <= length(r.present) && r.present[k]
         v(k) = Float32(r.values[k])
