@@ -644,8 +644,9 @@ FVS `BRGI`: McDonald growth index `GI` (m, clamped 15.24–38.10) for a tree of 
 function wpbr_brgi(iiag::Integer, hht_m::Real)
     hht = _wf(hht_m)
     giage = iiag <= 2 ? 2 : Int(iiag)
-    gibr = _wf(0.466f0 * _wf(_wf(hht - 0.05f0) *
-           fpow(_wf(1f0 - _wf(1.024494f0 * fexp(_wf(-0.024202f0 * _wf(giage))))), -2.071822f0)))   # brgi.f:76 powf
+    # brgi.f:29-30 GIBR=0.466*(HHT-0.05)*(…)**(-2.071822): Fortran multiplies left to right, (0.466·(HHT−0.05))·powf
+    gibr = _wf(_wf(0.466f0 * _wf(hht - 0.05f0)) *
+           fpow(_wf(1f0 - _wf(1.024494f0 * fexp(_wf(-0.024202f0 * _wf(giage))))), -2.071822f0))
     gibr < 15.24f0 && (gibr = 15.24f0)
     gibr > 38.10f0 && (gibr = 38.10f0)
     tb = 0.0f0
