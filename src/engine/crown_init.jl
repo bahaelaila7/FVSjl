@@ -8,6 +8,15 @@
 # WRD fixtures). `dub_dead_crowns!` is that block; the variant supplies DUBSCR as `dub(i) -> CR fraction`.
 # =============================================================================
 
+# The k-th dead record read sits at slot MAXTRE+1−k (intree.f:544): its PCT in the per-slot shadow, which the next stand of
+# the run inherits (carry_tree_slots!).
+_dead_slot_pct(t::TreeList, k::Int) = t.stale_pct[length(t.stale_pct) + 1 - k]
+function _keep_dead_slot_pct!(t::TreeList, pct::AbstractVector{Float32})
+    nx = length(t.stale_pct)
+    @inbounds for k in eachindex(pct); t.stale_pct[nx + 1 - k] = pct[k]; end
+    return t
+end
+
 """
     dub_dead_crowns!(dub, s)
 
@@ -169,13 +178,16 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
         c.cratet_ptbaa = xb
         c.cratet_live_ptbal = ptb[1:min(nlive, ntot)]
         if t.ndead > 0 && nlive == 0
-            c.cratet_dead_pct = zeros(Float32, Int(t.ndead)); c.cratet_dead_ptbal = zeros(Float32, Int(t.ndead))
+            # DENSE computes nothing at ITRN=0: the dead records' slots (MAXTRE downward) keep the PCT the run left there —
+            # 0, or an earlier stand's (MEASURED FVSci_up 3261005010690 after another stand: 44.607 vs 0 alone).
+            c.cratet_dead_pct = Float32[_dead_slot_pct(t, k) for k in 1:Int(t.ndead)]; c.cratet_dead_ptbal = zeros(Float32, Int(t.ndead))
         elseif t.ndead > 0
             nd = Int(t.ndead)
             c.cratet_dead_pct = t.crown_ratio[(nlive + 1):(nlive + nd)]
             # pctile.f with N=1 sets PERCNT(1) — array ELEMENT 1, an unused slot when the lone record is a dead one filed
             # at MAXTRE — and returns, so that dead record's PCT stays 0 (jl files it at index 1 and _pctile! gave it 100).
             (nlive == 0 && nd == 1) && (c.cratet_dead_pct[1] = 0f0)
+            _keep_dead_slot_pct!(t, c.cratet_dead_pct)
             c.cratet_dead_ptbal = ptb[(nlive + 1):(nlive + nd)]
         else
             c.cratet_dead_pct = Float32[]; c.cratet_dead_ptbal = Float32[]

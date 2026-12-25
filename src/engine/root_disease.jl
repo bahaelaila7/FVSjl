@@ -598,7 +598,9 @@ function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage:
         # commented out; BC's canada/bc/vols.f:167/221 still loads WK1 with the defect-corrected merch cubic, and VOLS runs
         # after DGDRIV (fvs.f:211 at inventory, GRADD each cycle) ⇒ BC's RDPR sums the merch volume (MEASURED FVSbc_dbfix
         # YSM029-250 rootdis 2018 Live_Merch_CuM 10.595 live, 0 with the DG snapshot).
-        wk1 = s.variant isa BritishColumbia ? t.merch_cuft_vol[i] : (i <= length(rd.wk1) ? rd.wk1[i] : 0.0f0)
+        wk1 = s.variant isa BritishColumbia ? t.merch_cuft_vol[i] : 
+              isempty(rd.wk1) ? t.stale_wk1[i] :        # the inventory RDPR (fvs.f:357): the previous stand's WK1
+              (i <= length(rd.wk1) ? rd.wk1[i] : 0.0f0)
         cfvpa += tclas * wk1 / pden
     end
     rrrate = idi <= length(d.rrrate) ? d.rrrate[idi] : 0.0f0

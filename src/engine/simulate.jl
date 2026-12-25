@@ -492,10 +492,13 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     # activates THIS cycle, and FVS sets IFFDAT=IY(ICYC) — the cycle-START year, NOT the keyword date (ffert.f:75)
     # — so `ifert_date = yr` here is correct (full-cycle effect from the cycle start). Boundary dates unchanged.
     ce = cycle_year_at(c, Int(c.cycle) + 1); ce <= yr && (ce = yr + 1)
+    last = typemin(Int)
     @inbounds for ev in c.fertilize_events           # a fert scheduled this cycle becomes active (OPDONE)
         # an OPFIND date < 1000 is a CYCLE NUMBER (FERTILIZ with a blank date is IDT=1, ffin.f:9-10): it fires in the cycle whose 1-based index it is
-        (opexpn_due(c, Int(ev.year), yr, ce, Int(c.cycle) + 1)) &&
-            (c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1])
+        opexpn_due(c, Int(ev.year), yr, ce, Int(c.cycle) + 1) || continue
+        dt = Int(ev.year) < 1000 ? yr : Int(ev.year)
+        dt < last && continue                        # OPSORT: date, then input order — the last one done stands
+        last = dt; c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1]
     end
     c.ifert_date < 0 && return s
     ifint  = round(Int, fint)
@@ -992,6 +995,17 @@ function _seed_cycle1_wk1!(s::StandState)::Bool
 end
 
 # DG(I) on record i as cycle 1 starts — CRATET's LSTART DO 220 result from the calibration stash (`nothing` ⇒ this
+# dgdriv.f DO 5 (every variant): WK1(I)=DG(I) for 1:ITRN at the top of DGDRIV — cycle 1's is the DO-220 calibration DG.
+# Kept with its record (TRIPLE, TREMOV) and in its slot (stale_wk1); records booked later carry 0 (estab.f:1255, esuckr.f:326).
+function load_wk1!(s::StandState)
+    t = s.trees; first = Int(s.control.cycle) == 0
+    @inbounds for i in 1:t.n
+        x = first ? _cycle1_do220_dg(s, i) : nothing
+        t.wk1[i] = x === nothing ? t.diam_growth[i] : x
+    end
+    return s
+end
+
 # variant's cycle-1 WK1 is not taken from it: dg_prev stays, IE falls back to the measured DG in grow_cycle!).
 function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     t = s.trees; v = s.variant; c = s.calib
@@ -1394,6 +1408,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # outbreak this cycle, gate on host presence and compute the IBMTYP=2 foliage biomass/percent-new
     # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
     # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
+    load_wk1!(s)
     dftm_predict!(s)
     # MPSVDG (mpgr.f): save the pre-growth DG for the LPOPDY MPGR resistance, BEFORE diameter_growth!
     # overwrites diam_growth. Inert unless an LPOPDY MPB block is active.
@@ -2254,6 +2269,7 @@ function run_keyfile(keypath::AbstractString;
             # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
             append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
             pak = prev_stand[].estab.ak_state
+            carry_tree_slots!(s.trees, prev_stand[].trees; cleared = s.control.intree_tail >= 0)
             pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
             if s.variant isa BritishColumbia
                 # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'

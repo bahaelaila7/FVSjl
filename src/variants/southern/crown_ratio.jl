@@ -40,7 +40,8 @@ function eastern_cratet_dead_pct!(s::StandState)
         t.n = ntot
         _pctile!(pct, t, ind, ntot)
         s.calib.cratet_dead_pct = pct[(nlive + 1):ntot]
-        (nlive == 0 && nd == 1) && (s.calib.cratet_dead_pct[1] = 0f0)   # pctile.f N=1 leaves the MAXTRE record at 0
+        (nlive == 0 && nd == 1) && (s.calib.cratet_dead_pct[1] = _dead_slot_pct(t, 1))   # pctile.f N=1 leaves slot MAXTRE as it was
+        _keep_dead_slot_pct!(t, s.calib.cratet_dead_pct)
     finally
         t.n = nlive
         @inbounds for j in 1:ntot; t.dbh[j] = saved_dbh[j]; t.tpa[j] = saved_tpa[j]; end

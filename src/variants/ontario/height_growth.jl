@@ -215,13 +215,14 @@ function on_cratet_dead_snapshot!(s::StandState)
     end
     pct = zeros(Float32, nt)
     nt > 0 && _pctile!(pct, t, ord, nt)
-    (n == 0 && nd == 1) && (pct[1] = 0f0)            # pctile.f N=1 sets element 1 — a live slot, not the MAXTRE dead one
+    (n == 0 && nd == 1) && (pct[1] = _dead_slot_pct(t, 1))   # pctile.f N=1 sets element 1 — a live slot, not the MAXTRE dead one
     @inbounds for j in (n + 1):nt; t.tpa[j] = tpa_dead[j - n]; t.dbh[j] = dbh_real[j]; end
     # Live records: with inventory dead present the inventory list's live PCT is the later identity-seeded
     # RDPSRT(.TRUE.) one (cratet.f:235 after the dead are dropped — bm_cratet_ind!'s rule; LD3001 live PCT matches it),
     # so only a dead-free stand keeps this IND1-seeded live PCT.
     c.cratet_pct = nd == 0 ? pct[1:n] : Float32[]
     c.cratet_dead_pct = pct[(n + 1):nt]
+    _keep_dead_slot_pct!(t, c.cratet_dead_pct)
     c.cratet_dead_ptbal = zeros(Float32, nd)         # ptbal.f CASE('CS','LS','NE','ON'): PTBALT = 0
     return s
 end

@@ -1033,7 +1033,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0
             # esuckr.f:321-328 WK1=WK2=WK4=0 + MISPUTZ(ITRN,0): a reused slot must not carry the deleted record's
             # prior-DG / MortPA (FVS_TreeList MortPA of the birth year is 0) / HTIMLT / mistletoe rating.
-            t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.htimlt[n] = 0f0; t.dmr[n] = Int32(0)
+            t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.htimlt[n] = 0f0; t.dmr[n] = Int32(0)
             if _srpt !== nothing                       # esuckr.f:349-352
                 _srpt[1][issp] += 1f0; _srpt[2][issp] += prob; _srpt[4][] += prob; _srpt[3][issp] += ht
             end
