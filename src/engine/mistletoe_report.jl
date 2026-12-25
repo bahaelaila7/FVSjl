@@ -12,9 +12,6 @@
 # INF 1110/MORT 56/%INF 75/%MORT 4/COMP 85; stand T1729/BA660/VOL14666/INF 1110·353·7854/MORT 56·17·382/
 # %64·54·3·3/DMR 2.0/DMI 3.1 — every column matches).
 
-"minimum tree DBH for DMR/DMI statistics (misin0.f:79 DMRMIN default; MISTMIN keyword not yet wired)"
-const _DM_DMRMIN = 1.0f0
-
 # Variants that run the base mistoe.f DM model + its MISPRT report: the N-Rockies cluster
 # (_ie_mis_variant), CentralRockies (its own cr_mistoe!/cr_dm_mortality — always-on, per-tree DMR),
 # and BritishColumbia (NEWSPRED, keyword-activated). Distinct from `_dm_effects_variant` (the
@@ -80,10 +77,10 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     STVOL = 0f0; STVOLI = 0f0; STVOLM = 0f0; STTPAM = 0f0
     DCTPA = zeros(Float32, 20); DCTPAX = zeros(Float32, 20); DCINF = zeros(Float32, 20)
     DCMRT = zeros(Float32, 20); DCSUM = zeros(Float32, 20)
-    # DMRMIN (MISCOM): base mistoe/misin0.f:79 sets 1.0; canada/newmist/misin0.f (BC) never initialises it, so the BC
+    # DMRMIN (MISCOM), the least DBH of the DMR/DMI statistics: MISTPRT field 1, else base mistoe/misin0.f:79 1.0; canada/newmist/misin0.f (BC) never initialises it, so the BC
     # statistics count every tree unless MISTPRT field 1 sets it. MEASURED FVSbc_dbfix SkyRanch-0.3m mistletoe 2019
     # Mean_DMR 0.0728 live / 2.0 jl (jl counted only DBH ≥ 1in).
-    dmrmin = s.variant isa BritishColumbia ? (s.mistletoe isa MistletoeState ? s.mistletoe.dmrmin : 0f0) : _DM_DMRMIN
+    dmrmin = s.variant isa BritishColumbia ? (s.mistletoe isa MistletoeState ? s.mistletoe.dmrmin : 0f0) : s.control.dmrmin
     ind1 = _ind1_order(s)
     # DMMTPA(I) (MISMRT(.FALSE.), mismrt.f:141-195): WKI=PTPA·DMMORT, 0 when PROB≤0 or IDMR=0
     dmm = zeros(Float32, t.n)

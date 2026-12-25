@@ -1509,10 +1509,12 @@ end
 
 function kw_mistprt!(s::StandState, rec)
     s.control.mistprt_on = true                             # misin.f opt 6: PRTMIS ⇒ by-DBH-class DM report (FVS_DM_Sz_Sum)
+    given = rec.present[1] && rec.values[1] >= 0f0          # misin.f:383, metric/newmist/misin.f:416 (·CMtoIN)
     if s.variant isa BritishColumbia
         ms = _dm_state!(s); ms.prtmis = true
-        # metric/newmist/misin.f:416 IF(LNOTBK(1).AND.ARRAY(1).GE.0.0) DMRMIN=ARRAY(1)*CMtoIN
-        (length(rec.present) >= 1 && rec.present[1] && rec.values[1] >= 0f0) && (ms.dmrmin = Float32(rec.values[1]) * BC_CMtoIN)
+        given && (ms.dmrmin = Float32(rec.values[1]) * BC_CMtoIN)
+    elseif given
+        s.control.dmrmin = Float32(rec.values[1])
     end
     return
 end
