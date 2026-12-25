@@ -1893,3 +1893,11 @@ Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80
 `/workspace/.fvsup/tmp/estab_exp1225/bin/FVSak_exp`; the shared oracle is unchanged. Upstream draft fvs-32 (not posted).
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.
+
+## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, not patched)
+
+`CALL OPGET (I,0,KDT,IACT,NP,A)` asks for no parameters, so `A(1)` is never set, and `SAGE = A(1)` takes whatever is in that memory.
+`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The fix would be
+`OPGET (I,1,…)`.
+
+**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.
