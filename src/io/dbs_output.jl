@@ -2674,6 +2674,10 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         _dbs_mark!(o, k, c.error_msgs)
     elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
         (c.dbs_calibstats && !(k in o.called)) || return
+        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees DGDRIV returns first everywhere and
+        # REGENT too in these builds (`IF (ITRN.LE.0) RETURN`; the others GO TO 91, whose DBSCALIB(2) makes an empty table).
+        (s.variant isa Ontario || (s.trees.n == 0 && s.variant isa Union{InlandEmpire,Kootenai,Klamath,CentralIdaho,
+            BritishColumbia,Teton,EasternMontana})) && return (push!(o.called, k); nothing)
         write_dbs_calibstats!(p, id, sid, s.calib, s.coef; fnmin = c.cal_fnmin)
         push!(o.called, k)
     elseif k === :stats                                   # DBSSTATS (stats.f:447/456, fvs.f:317; ISTATS1/2)
