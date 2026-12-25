@@ -153,8 +153,22 @@ CASES.update({
     'o_echo': ('big', CASES['k_actl'][1] + ['RRDOUT'] + ECHO, ''),
     'o_echou': ('big', ARM + [kw('OPEN', 33), 'rdecho_test.txt', kw('RRECHO', 33), kw('SMCOUT', 34)], ''),
 })
+# o_vanish: one small center per annosus type and a clearcut in 2003 — the P-type centers shrink away (rdzero.f), so 2052
+# prints the "area just vanished" row (rdpr.f FORMAT 2199) and RRECHO's 4099 record gets RRRATE = 0 after it.
+# o_tiny: RRINIT 0.05 ac on SAREA 100 — the circles around one center cover more than twice that on the 75×75 grid, so
+# rdarea.f's radius search makes ARTAR < 0 and SQRT traps in the strict build: golden from the PRIVATE FVS<v>_ra
+# (/workspace/.fvsup/tmp/rdarea1225 = the strict build + docs/patches/livecrash_rdarea_sqrt.patch; every tiered case
+# byte-identical to the strict build).
+def _ann(area):
+    return [kw('RRTYPE', 1, 2), kw('RRINIT', 0, 1, 10, 20, 0.1, area, 1), kw('RRINIT', 0, 1, 10, 20, 0.1, area, 2), kw('SAREA', 100)]
+CASES.update({
+    'o_vanish': ('big', _ann(0.2) + ['RRDOUT'] + ECHO, kw('THINBTA', 2003, 0.0) + '\n'),
+    'o_tiny': ('big', _ann(0.05) + ECHO, ''),
+})
+RDAREA = {'o_tiny'}
+RDAREA_ORA = os.environ.get('RDA', '/workspace/.fvsup/tmp/rdarea1225/bin')
 UNITS = {'o_echo': ['fort.24', 'fort.26'], 'o_echou': ['rdecho_test.txt', 'fort.34'], 'o_echom': ['fort.24', 'fort.26'],
-         'm_ms': ['fort.24', 'fort.26']}
+         'm_ms': ['fort.24', 'fort.26'], 'o_vanish': ['fort.24', 'fort.26'], 'o_tiny': ['fort.24', 'fort.26']}
 VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
                                'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
@@ -279,7 +293,8 @@ if __name__ == '__main__':
             with tempfile.TemporaryDirectory() as td:
                 open(os.path.join(td, f'{name}.key'), 'w').write(txt)
                 shutil.copy(os.path.join(here, _tre(v, case) + '.tre'), os.path.join(td, f'{name}.tre'))
-                exe = os.path.join(PATCHED_ORA, f'FVS{v}_rdp') if case in PATCHED else os.path.join(ORA, f'FVS{v}_up')
+                exe = (os.path.join(PATCHED_ORA, f'FVS{v}_rdp') if case in PATCHED else
+                       os.path.join(RDAREA_ORA, f'FVS{v}_ra') if case in RDAREA else os.path.join(ORA, f'FVS{v}_up'))
                 for _try in range(3):   # deterministic output; a run killed from outside (no .sum) is retried
                     r = subprocess.run(f'ulimit -c 0; timeout 300 {exe} --keywordfile={name}.key',
                                        shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

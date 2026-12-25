@@ -78,6 +78,8 @@ ie_k_wind big -
 ie_k_windn big -
 ie_o_echo big -
 ie_o_echou big -
+ie_o_tiny big -
+ie_o_vanish big -
 ie_p_plotinf big -
 ie_r_ann1 atree -
 ie_r_ann12 atree -

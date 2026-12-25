@@ -1111,6 +1111,10 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
         artar = artem + artem * perdif                # ARINC=ARTEM·PERDIF; ARTAR=ARTEM+ARINC
         artem = artar
         artar = artar * 43560.0f0 / Float32(nc)
+        # Circles covering more than twice the target (one too small for the 75×75 grid) make ARTAR negative and upstream
+        # SQRT traps (FVSie_up SIGFPE, RRINIT 1 center of 0.05 ac on SAREA 100): keep the area reached, as after 25 tries
+        # (docs/patches/livecrash_rdarea_sqrt.patch).
+        artar < 0f0 && break
         rnurad = sqrt(artar / 3.14159f0)
         @inbounds for k in 1:nc
             P[irrsp,k,3] = rnurad
@@ -2748,6 +2752,10 @@ function rd_mn2_advance!(rd::RootDiseaseState, rrkill::Vector{Float32},
                          probit::Vector{Float32}, probi::Array{Float32,3}, fint::Real)
     rd.iroot == 0 && return rd
     rd.istep += Int32(1)
+    # rdmn2.f:61-66: no disease area left (TPAREA = 0) ⇒ return after ISTEP/IYEAR — RRKILL kept, no RDSUM/RDSHST
+    tparea = 0f0
+    @inbounds for idi in Int(rd.minrr):Int(rd.maxrr); tparea += rd.parea[idi]; end
+    tparea == 0f0 && return rd
     fill!(rrkill, 0.0f0)
     rd_sum!(probit, probi, Int(rd.istep))
     return rd
@@ -4696,7 +4704,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     sarea = rd.sarea; fintf = Float32(fint); pint = 10.0f0
 
     # TPAREA gate (rdtreg.f:38-42): no patch area AND no pending spore cohort ⇒ RDTREG returns. ITRN = 0 (a clearcut) does
-    # NOT return: rdtreg.f:79 GOTO 9999 skips only the per-record FPROB/ROOTL/RDOAGM/RDTIM setup (empty loops here) and still
+    # NOT return: rdtreg.f:136 GOTO 9999 skips FPROB/ROOTL (empty loops here) and RDOAGM/RDTIM (skipped below) and still
     # runs RDPUSH + RDCNTL (spore release, shrinking centers, RDZERO/RDAREA) on the empty tree list.
     tparea = 0.0f0
     @inbounds for id in minrr:maxrr; tparea += rd.parea[id]; end
@@ -4784,29 +4792,34 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                              rd.sdislp, yincpt, oldtpa, grospc, ormsqd, ba)
     end
 
-    # --- RDOAGM: FFPROB min-carry (cyc1 = FPROB; else min(FFPROB2,FPROB)); OAKL≡0 ---
-    icyc = Int(rd.icyc)
-    @inbounds for i in 1:n
-        dff = d.fprob[i] - d.ffprob[i, 2]
-        d.ffprob[i, 1] = (dff <= 1.0f-4 || icyc == 1) ? d.fprob[i] : d.ffprob[i, 2]
-        d.ffprob[i, 2] = d.fprob[i]
+    # rdtreg.f:136 `IF (ITRN .LE. 0) GOTO 9999`: no records (a clearcut) ⇒ RDOAGM (FFPROB, RDOWI in cycle 1, the OAKL/BBKILL
+    # reset, windthrow, beetles, RDBOUT) and RDTIM do not run — MEASURED FVSie_up rdin_kw ie_o_vanish (THINBTA 0 in cycle 1):
+    # no beetle table in the live .out (RDBOUT never sees ISTEP = 2) and ROWIBP(·,2) never set.
+    if n > 0
+        # --- RDOAGM: FFPROB min-carry (cyc1 = FPROB; else min(FFPROB2,FPROB)); OAKL≡0 ---
+        icyc = Int(rd.icyc)
+        @inbounds for i in 1:n
+            dff = d.fprob[i] - d.ffprob[i, 2]
+            d.ffprob[i, 1] = (dff <= 1.0f-4 || icyc == 1) ? d.fprob[i] : d.ffprob[i, 2]
+            d.ffprob[i, 2] = d.fprob[i]
+        end
+        # rdoagm.f: IF (ICYC .EQ. 1) CALL RDOWI — the windthrow species weights ROWIBP(·,2) = 1 / Σ_{ISPI=1..MAXSP} 1
+        if icyc == 1
+            sumx = 0.0f0
+            for _ in 1:nspecies(s.variant); sumx += 1.0f0; end
+            rd.rowibp2 = 1.0f0 / sumx
+        end
+        # RDOAGM DO 200: snapshot the PREVIOUS-cycle beetle/RD kills (PROAKL/PRANKL) BEFORE
+        # zeroing OAKL — they feed RDBB4's "stems that died in the last two years" density.
+        proakl = d.oakl[:, 1:n]
+        prankl = Float32[d.rdkill[i] for i in 1:n]
+        fill!(d.oakl, 0.0f0); fill!(d.bbkill, 0.0f0)
+        rrobnk = zeros(Float32, nspecies(s.variant))       # rdoagm.f DO 233 RROBNK = 0
+        rd_bark_beetles!(rd, s, fintf, proakl, prankl, rrobnk)  # RDOAGM → RDBB1/3/4 → RDBBDO
+        # rdoagm.f: IF (IBBOUT > 0) CALL RDBOUT — the .out beetle table + the FVS_RD_Beetle rows (DBSRD3; none metric)
+        rd.ibbout && rd_bout!(rd, s, rrobnk)
+        rd_sum!(d.probit, d.probi, istep)
     end
-    # rdoagm.f: IF (ICYC .EQ. 1) CALL RDOWI — the windthrow species weights ROWIBP(·,2) = 1 / Σ_{ISPI=1..MAXSP} 1
-    if icyc == 1
-        sumx = 0.0f0
-        for _ in 1:nspecies(s.variant); sumx += 1.0f0; end
-        rd.rowibp2 = 1.0f0 / sumx
-    end
-    # RDOAGM DO 200: snapshot the PREVIOUS-cycle beetle/RD kills (PROAKL/PRANKL) BEFORE
-    # zeroing OAKL — they feed RDBB4's "stems that died in the last two years" density.
-    proakl = d.oakl[:, 1:n]
-    prankl = Float32[d.rdkill[i] for i in 1:n]
-    fill!(d.oakl, 0.0f0); fill!(d.bbkill, 0.0f0)
-    rrobnk = zeros(Float32, nspecies(s.variant))       # rdoagm.f DO 233 RROBNK = 0
-    rd_bark_beetles!(rd, s, fintf, proakl, prankl, rrobnk)  # RDOAGM → RDBB1/3/4 → RDBBDO
-    # rdoagm.f: IF (IBBOUT > 0) CALL RDBOUT — the .out beetle table + the FVS_RD_Beetle rows (DBSRD3; none metric)
-    rd.ibbout && rd_bout!(rd, s, rrobnk)
-    rd_sum!(d.probit, d.probi, istep)
 
     rd_push!(rd, s, d)                                 # rdtreg.f:196 RDPUSH (PSTUMP) — runs also when ITRN = 0
     # rdcntl.f:100-111: SPORE (2431) activities due this cycle set SPINF/SPDBH/SPYTK/SPTRAN of disease PRMS(5)

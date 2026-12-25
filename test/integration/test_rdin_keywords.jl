@@ -58,7 +58,7 @@ for l in eachline(joinpath(_RK_DIR, "units.map"))
     push!(get!(_RK_UNITS, String(c), String[]), String(f))
 end            # the INFSIMS (ISDOUT) file the case writes, "-" when none
 
-@test length(_RK_CASES) == 90
+@test length(_RK_CASES) == 92
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem
@@ -94,16 +94,19 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
         @test _rk_isd(c) != "-" && filesize(joinpath(_RK_DIR, "$c.isd.save")) > 0
     end
     # every case's live .out has a BBOUT table (m_ms: stands B and D inherit stand A's BBOUT) — except k_plread0, whose
-    # RRINIT books no disease (no FVS_RD_Sum either): RDBOUT never runs
+    # RRINIT books no disease (no FVS_RD_Sum either): RDBOUT never runs; and o_vanish, whose 2003 clearcut leaves no
+    # BBOUT table in the live .out
     for c in _RK_CASES
         t = read(joinpath(_RK_DIR, "$c.rdout.save"), String)
-        @test occursin("KILLED BY BARK BEETLES", t) == (c != "ie_k_plread0")
+        @test occursin("KILLED BY BARK BEETLES", t) == !(c in ("ie_k_plread0", "ie_o_vanish"))
         @test occursin("SUMMARY STATISTICS FOR ROOT DISEASE AREAS", t)
-        @test occursin("DETAILED OUTPUT OF STAND ATTRIBUTES", t) == occursin(r"_(d_|o_echo$|o_echom$)", c)
+        @test occursin("DETAILED OUTPUT OF STAND ATTRIBUTES", t) == occursin(r"_(d_|o_echo$|o_echom$|o_vanish$)", c)
     end
+    # o_vanish: the P-type area vanishes in 2052 — rdpr.f FORMAT 2199 (area 0, the last spread rate), then RRRATE = 0
+    @test occursin(r"\n2052   110    P   0    0\.00    0\.19\n", read(joinpath(_RK_DIR, "ie_o_vanish.rdout.save"), String))
     # RRECHO/SMCOUT: the files exist and differ by unit; m_ms's SMCOUT table holds stands A, B and D (IMCOUT persists),
     # its RRECHO file only stand A's records (IRGEN(7) reset per stand)
-    @test sort(collect(keys(_RK_UNITS))) == ["bc_o_echom", "ie_m_ms", "ie_o_echo", "ie_o_echou"]
+    @test sort(collect(keys(_RK_UNITS))) == ["bc_o_echom", "ie_m_ms", "ie_o_echo", "ie_o_echou", "ie_o_tiny", "ie_o_vanish"]
     for (c, fs) in _RK_UNITS, f in fs
         @test filesize(joinpath(_RK_DIR, "$c.u_$f.save")) > 0
     end
