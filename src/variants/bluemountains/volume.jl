@@ -278,6 +278,82 @@ function bm_r6vol1(dbhob::Float32, fclass::Int, xlogs::Float32, ld1::Vector{Int}
     return lv1, lv4
 end
 
+# r6dibs.f ZONE 2 (IAPZ=2, VOLEQ 632BEHW), total height with DBHOB sighting (labels 500-570; the BTR branch at 600 is behind a
+# GO TO no path reaches): 16.3-ft half logs, LOGDIA(2,2) = DBHOB·FC32 at 32.6 ft and the taper above it. Same returns.
+function r6dibs_zone2(dbhob::Float32, fclass::Int, mtopp::Float32, th::Float32)
+    a = 0.62f0; b = 1.0f0 - a
+    ld2 = zeros(Float32, 21); xl = zeros(Float32, 20)
+    xl[1] = 16.3f0; xl[2] = 16.3f0
+    xlogs = 0f0
+    ld2[2] = dbhob * (Float32(fclass) / 100.0f0)
+    h1 = th - 16.3f0; hr = (h1 - 16.3f0) / h1
+    if !(ld2[2] > mtopp)                                       # height conflicts with LOGDIA(2,2)
+        xlogs = 2f0; ld2[2] = mtopp; ld2[1] = mtopp + 1.0f0
+        if !(th >= 40.0f0)
+            ld2[2] = 0f0; xl[2] = 0f0; xlogs = 1f0; ld2[1] = mtopp
+        end
+    elseif !(hr > 0f0)
+        # label 510: LOGDIA(2,1) = 0 only; LOGDIA(2,2) keeps its value and the rounding loop at 560 restores (2,1)
+        xl[2] = 0f0; xlogs = 1f0; ld2[1] = mtopp
+    else
+        ld2[1] = Float32(trunc(Int, ld2[2] / (hr / (a * hr + b)) + 0.5f0))
+        h1 = th - 32.6f0
+        i = 3; topped = false
+        while i <= 19
+            hr = (h1 - Float32(i - 2) * 16.3f0) / h1
+            if !(hr > 0f0); xlogs = Float32(i - 1); break; end
+            ld2[i] = (hr / (a * hr + b)) * ld2[2]
+            xl[i] = 16.3f0
+            if ld2[i] <= mtopp; topped = true; break; end
+            i += 1
+        end
+        if topped || i == 20                                   # label 550: the short piece at the top
+            xlogs = Float32(i); ld2[i] = mtopp
+            dr = mtopp / ld2[2]
+            st = h1 - (dr * b * h1) / (1.0f0 - (a * dr)) - Float32(i - 3) * 16.3f0
+            xl[i] = st
+            if !(st >= 8.0f0); xlogs = Float32(i - 1); ld2[i] = 0f0; end
+        end
+    end
+    ld1 = zeros(Int, 21)
+    for i in 1:20; ld1[i] = trunc(Int, ld2[i] + 0.5f0); end
+    if ld1[1] > dbhob                                          # r6vol.f:128-139 small-tree correction (ZONE 2 only)
+        ld2[1] = ld2[2] + 1.0f0; ld1[1] = trunc(Int, ld2[1] + 0.5f0)
+        if th < 40.0f0
+            ld2[2] = 0f0; ld1[2] = 0; xlogs = 1f0
+            ld2[1] = mtopp; ld1[1] = trunc(Int, ld2[1] + 0.5f0)
+        end
+    end
+    return xlogs, ld1, xl
+end
+
+# r6vol1.f ZONE 2: 32-ft Scribner per pair of 16-ft logs, prorated onto the halves (integer truncation as written), a single top
+# or butt log at its 16-ft scale; International 1/4" once per pair (32 ft) or single log (16 ft). `intl` ⇒ VOL(10).
+function r6vol1_zone2(dbhob::Float32, xlogs::Float32, ld1::Vector{Int}, intl)
+    logs = trunc(Int, xlogs); lv1 = zeros(Float32, 20); lv4 = zeros(Float32, 20)
+    iftr(k) = 1 <= k <= 132 ? BM_IFTR[k] : 0
+    for i in 1:2:logs
+        bot = (iftr(ld1[i] <= 11 ? ld1[i] : ld1[i] + 6) * 16 + 500) ÷ 1000
+        kd = ld1[i + 1]
+        if kd == 0
+            lv1[i] = Float32(bot); intl_add!(intl, Float32(ld1[i]), 16f0)
+            break
+        end
+        top = (iftr(kd <= 11 ? kd : kd + 6) * 16 + 500) ÷ 1000
+        r = Float32(top) / (Float32(top) + Float32(bot))
+        v32 = (iftr(kd >= 6 ? kd + 6 : kd) * 32 + 500) ÷ 1000
+        intl_add!(intl, Float32(kd), 32f0)
+        t = trunc(Int, Float32(v32) * r + 0.5f0)
+        lv1[i + 1] = Float32(t); lv1[i] = Float32(v32 - t)
+    end
+    f = 0.005454154f0
+    lv4[1] = 0.005454f0 * 16.0f0 * (0.294f0 * (dbhob * dbhob) + 0.715f0 * (Float32(ld1[1]) * Float32(ld1[1])))
+    for i in 2:logs
+        lv4[i] = (Float32(ld1[i])^2 * f + Float32(ld1[i-1])^2 * f) / 2f0 * 16f0
+    end
+    return lv1, lv4
+end
+
 """
     bm_snag_bole_cuft(s, sp, d, h) -> Float32
 
@@ -335,31 +411,35 @@ TOPDIAM `mtopp` (= the variant's grinit TOPD: 4.5 BM/KT, 6.0 CI), and HT1PRD = 1
 to R6VOL (no MRULES region dependence on this path).
 """
 function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, dbhmin::Float32, lbf, lft;
-                      mtopp::Float32 = 4.5f0, intl = nothing)
+                      mtopp::Float32 = 4.5f0, intl = nothing, zone::Int = 1, pnwfix::Bool = false)
     ht1 = 0f0
     dbtbh = d * (1f0 - bark)                          # double bark thickness (fvsvol.f:153)
     dbhib = d - dbtbh
     vol2 = 0f0; vol4 = 0f0
-    v1 = if hv <= 17.3f0                              # R6VOL short-tree guard (TTH≤FC_HT):
+    v1 = if hv <= (zone == 1 ? 17.3f0 : 33.6f0)       # R6VOL short-tree guard (TTH≤FC_HT):
         0.00272708f0 * (dbhib * dbhib) * hv          # r6vol.f:104 VOL(1)=0.00272708*(DBHIB*DBHIB)*TTH (NOT (K·d)·d)
     elseif dbhib < mtopp                              # r6vol.f:107-110: only the total cubic (R6VOL3) — no R6DIBS, so no
-        bm_r6vol3(d, dbtbh, fclass, hv, 1)           # logs, VOL(2) = VOL(4) = 0, HT1PRD = 0 (R6DIBS would cut one log to
+        bm_r6vol3(d, dbtbh, fclass, hv, zone)        # logs, VOL(2) = VOL(4) = 0, HT1PRD = 0 (R6DIBS would cut one log to
     else                                              # the top: FVSie_up ie_bft2 BFTOPD 14, yew 10.96": BdFt 0, jl had 114)
-        v = bm_r6vol3(d, dbtbh, fclass, hv, 1)       # ZONE 1 total cubic → VOL(1)
+        v = bm_r6vol3(d, dbtbh, fclass, hv, zone)    # total cubic → VOL(1)
         # TOPDIAM = TOPD (no ×BARK, FVS abe179c7) (fvsvol.f) — the `mtopp` keyword
-        xlogs, ld1, xl = bm_r6dibs(d, fclass, mtopp, hv) # log bucking → small-end diams
+        xlogs, ld1, xl = zone == 1 ? bm_r6dibs(d, fclass, mtopp, hv) : r6dibs_zone2(d, fclass, mtopp, hv)   # log bucking → small-end diams
         # r6vol.f:121-125: HT1PRD = 1.0 + Σ XLEN(1:20) (TTH>0), identical for the CF and BF NATCRS calls
         # (same MTOPP=TOPD [×BARK until FVS abe179c7]); the TTH≤FC_HT cylinder branch above never reaches here (HT1PRD=0).
         if d >= dbhmin                                   # (DBHIB < MTOPP returned above, r6vol.f:107-110)
             ht1 = 1.0f0
             for k in 1:20; ht1 += xl[k]; end
         end
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)  # per-log Scribner (VOL2) + merch cubic (VOL4)
+        lv1, lv4 = zone == 1 ? bm_r6vol1(d, fclass, xlogs, ld1) : r6vol1_zone2(d, xlogs, ld1, intl)   # per-log Scribner (VOL2) + merch cubic (VOL4)
+        if pnwfix                                    # r6fix.f (628BEHW, R6VOL's PNW appraisal fix), total height given
+            bf3216 = 0.1909f0 + (0.0006f0 * d) + (0.1349f0 * flog(hv)) - (0.0002f0 * Float32(fclass))
+            for k in 1:20; lv1[k] = bm_anint(lv1[k] * bf3216); end
+        end
         nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
         for k in 1:nacc
             vol2 += bm_anint(lv1[k])                  # r6vol.f:176 VOL(2)=Σ ANINT(LOGVOL(1))
             # r6vol1.f (ZONE 1) INTBF: INTL14(LOGDIA(I,1), 16.0), the fractional top log at 8.0 ft → VOL(10) (r6vol.f:178)
-            intl_add!(intl, Float32(ld1[k]), k <= nlog ? 16f0 : 8f0)
+            zone == 1 && intl_add!(intl, Float32(ld1[k]), k <= nlog ? 16f0 : 8f0)
             vol4 += bm_anint(lv4[k] * 10f0) / 10f0    # r6vol.f:174 VOL(4)=Σ round(LOGVOL(4)·10)/10
             # ECVOL (ecvol.f): per log k, r6vol.f:169-189 leaves LOGVOL(1,k)=ANINT, LOGVOL(4,k)=ANINT(·10)/10
             # and LOGDIA(k+1,1) = R6DIBS LOGDIA(k,1) (the 600-loop shift) = ld1[k].

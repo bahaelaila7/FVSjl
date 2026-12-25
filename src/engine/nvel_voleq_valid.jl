@@ -182,10 +182,7 @@ end
 # A number NVEL knows but FVSjl has no kernel for must not fall back to another equation's volume.
 function _voleq_require_ported(v::AbstractVariant, eq::AbstractString)
     mdl = SubString(eq, 4, 6)
-    bad = mdl in ("JB2", "CZ2", "CZ3", "TRF", "SN2") || startswith(eq, "628BEH") || startswith(eq, "632BEH") ||
-          startswith(eq, "532WO2") || (mdl == "CLK" && eq[1] == '8' && eq[3] != '1') ||
-          (eq[1] == 'A' && (mdl == "FW2" || (mdl == "F32" && startswith(eq, "A02")) || eq in ("A16CURW260", "A32CURW000") ||
-                            (mdl == "DEM" && !startswith(eq, "A01") && !startswith(eq, "A02")))) ||
+    bad = mdl == "JB2" || (mdl == "CLK" && eq[1] == '8' && eq[3] != '1') ||
           (SubString(eq, 4, 7) == "DVEE" && !(SubString(eq, 1, 3) in ("900", "901", "902", "903", "904", "905", "906")))
     bad && error("VOLEQNUM: NVEL volume equation $eq is not ported to FVSjl")
     return

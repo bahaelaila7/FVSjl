@@ -159,6 +159,7 @@ VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97)
 VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
+VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'            # the same guards + livecrash_nvel_r10hts_cedar_search.patch
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -169,6 +170,44 @@ VQ_CFG = [('ie', 113, 1, True), ('em', 108, 1, False), ('kt', 113, 1, False), ('
           ('op', 609, 6, False), ('oc', 712, 7, True), ('op', 708, 7, False), ('sn', 80804, 8, True), ('sn', 80104, 8, False),
           ('cs', 905, 9, True), ('ls', 902, 9, False), ('ls', 924, 9, False), ('ne', 919, 9, True), ('ak', 1005, 10, True),
           ('ak', 1004, 10, False), ('ak', 703, 10, False)]
+
+# Equation families ported after the chunk cases above were laid out: their own cases <v>_<loc>_f<family><k><m> (vq_ported keeps
+# them out of the chunks, so those stay as they are), {region: equations}. m: x = cubic and another board equation, y = the same
+# equations the other way round with 9"/8" (cubic) and 9"/8" (board) minima and tops, e = FFE.
+FC1 = 'VOLUME||ALL||||1.0'
+TRF6 = '202 122 263 242 019 011 094 098 108 264 073 211 351 746 747 998 015 081'.split()
+VQ_FAM = {
+    'beh': {1: ['632BEHW202', '632BEHW122', '632BEHW073', '632BEHW017'],
+            6: ['632BEHW202', '628BEHW202', '632BEHW122', '628BEHW122', '632BEHW263', '628BEHW263', '632BEHW098', '628BEHW108'],
+            7: ['632BEHW202', '632BEHW122', '632BEHW263', '632BEHW081']},
+    'trf': {5: [f'5{l}TRFW{x}' for x in '202 122 117 015 021 081 108 060'.split() for l in (16, 32)] + ['616TRFW211'],
+            6: [f'6{l}TRFW{x}' for x in TRF6 for l in (32, 16)]},
+    'wo2': {5: [f'532WO2W{x}' for x in '202 122 117 015 020 081 116 108 211'.split()]},
+    'sn2': {5: ['H00SN2W301', 'H00SN2W510', 'H00SN2W671', 'H01SN2W510']},
+    'cz': {2: ['200CZ2W202', '200CZ2W122', '200CZ2W093', '200CZ2W108', '203CZ2W122', '200CZ2W746', '200CZ2W019', '200CZ2W015',
+               '200CZ3W202', '203CZ3W122']},
+    'ak': {10: ['A00FW2W042', 'A00FW2W098', 'A00FW2W242', 'A00FW2W260', 'A02F32W042', 'A02F32W098', 'A02F32W242', 'A02F32W260',
+                'A02F32W263', 'A02FW2W098', 'A02FW2W260', 'A16CURW260', 'A16DEMW042', 'A16DEMW098', 'A16DEMW242', 'A32CURW000',
+                'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']}}
+VQ_FAM_FFE = {('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
+
+def fam_cases(spec):
+    out = []
+    for v, loc, reg, _ in VQ_CFG:
+        for fam, regs in VQ_FAM.items():
+            regs_ = [reg] + ([6, 5] if (v, reg) == ('oc', 7) else [])      # OC/BLM accepts the numbers of regions 6 and 5 too
+            e = [x for r in regs_ for x in regs.get(r, ())]
+            if not e: continue
+            sp = spec(v, loc); n = len(e); m = min(len(sp), 24)
+            for k in range((n + m - 1) // m):
+                ch = [e[(k * m + i) % n] for i in range(m)]
+                q = [e[(k * m + i + n // 2 + 1) % n] for i in range(m)]
+                eq = lambda a, b: [VE(sp[i], a[i], b[i]) for i in range(m)]
+                add = lambda t, cs, ffe=0: out.append((f'{v}_{loc}_f{fam}{k}{t}', v, loc, 3 if ffe else 1, ' '.join(sp[:m]), '', ';'.join(cs), VQ_FFE if ffe else '', ''))
+                add('x', eq(ch, q))
+                if k == 0: add('y', ['VOLUME||ALL|9.0|8.0', 'BFVOLUME||ALL|9.0|8.0'] + ([FC1] if fam == 'sn2' else []) + eq(q, ch))
+                if k == 0 and (v, fam) in VQ_FAM_FFE: add('e', eq(ch, q), 1)
+    return out
 
 def vq_ported(e):
     m = e[3:6]
@@ -193,7 +232,6 @@ VM = lambda m: f'VOLUME||ALL|||||{m}'
 VB = lambda m: f'BFVOLUME||ALL|||||{m}'
 VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 # keyword semantics: (variant, LOCATION, cards before DATABASE [KODFOR unknown], cards, FFE?)
-FC1 = 'VOLUME||ALL||||1.0'
 VQ_Y = {
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
@@ -457,7 +495,7 @@ def vq_cases():
         out.append((f'sn_80804_mp{e}', 'sn', 80804, 1, 'LP SA LL SP', '', VM('10.0'), '', st(e, 1, 1)))
     for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN's SS and SP: NOCARD pn_609_n*
         out.append((case, v, loc, 3 if ffe else 1, ' '.join(x for x in spec(v, loc)[:24] if (v, x) not in (('pn', 'SS'), ('pn', 'SP'))), '', ';'.join(cards), VQ_FFE if ffe else '', f"ECOREGION='{E10[v]}'"))
-    return sorted(out + nocard_cases(spec) + on_cases())
+    return sorted(out + nocard_cases(spec) + fam_cases(spec) + on_cases())
 
 def vq_main(only):
     """voleqnum_cases.txt (the full case list) and voleqnum.sha256: per case the oracle's exit status, the SHA-256 of the .sum

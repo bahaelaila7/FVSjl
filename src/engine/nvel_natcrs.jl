@@ -128,7 +128,7 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
         v1, v4, v2 = wc_fw2_westside_vol(eq, d, h, bark; topd = top, bftopd = top, stump = stp, ht2td = htb, opt = opt,
                                          cor = cor, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
-    elseif mdl == "FW2"
+    elseif mdl == "FW2" && c1 != 'A'
         reg = _natcrs_iregn(s); cor, opt = _west_logrule(reg)
         v = cr_fw2_vol(eq, d, h; bark = bark, topd = top, bftopd = top, stump = stp, iregn = reg, board_cor = cor,
                        merch_opt = opt, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
@@ -140,21 +140,33 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     elseif mdl == "WO2"
         cor, opt = _west_logrule(_natcrs_iregn(s))
         v1, v4, v2 = nc_wo2w_vol(eq, d, h; mtopp = top, bftop = top, stump = stp, bfstmp = stp, ht2td = htb, opt = opt, cor = cor,
-                                 log_bf = lbf, log_ft3 = lft, intl = intl)
+                                 r7 = _natcrs_iregn(s) == 7, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
+    elseif mdl == "CZ2"                                              # Czaplewski two-point (r2tap.f) through PROFILE
+        cor, opt = _west_logrule(_natcrs_iregn(s))
+        v1, v4, v2 = nvel_cz2_vol(eq, d, h; mtopp = top, stump = stp, ht2td = htb, opt = opt, cor = cor, r7 = _natcrs_iregn(s) == 7,
+                                  log_bf = lbf, log_ft3 = lft, intl = intl)
+        return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
+    elseif mdl == "CZ3"                                              # three-point: FVS passes UPSHT1 = 0 ⇒ ERRFLAG 9 (profile.f:239-242)
+        return _NVEL_ZERO
+    elseif mdl == "SN2"                                              # R12VOL (r12vol.f:38): FVS passes HT1PRD = 0 ⇒ ERRFLAG 4, no volume
+        return _NVEL_ZERO
+    elseif mdl == "TRF"                                              # PNWTARIF fills no log array and no HT1PRD
+        return nvel_tarif(eq, d, h, top)
     elseif mdl == "BEH" && (c1 == 'B' || c1 == 'b')
         ht = Ref(0f0)
         v1, v2, v4 = blm_vol(eq, top, h, d, nvel_formclass(s, sp, d); bfpflg = b, cupflg = true, ht_out = ht,
                              log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], ht[])
     elseif mdl == "BEH"
-        v1, v2, v4, ht1 = r6_behre_vol(d, h, bark, nvel_behre_fc(s, sp, eq, d), 0f0, lbf, lft; mtopp = top, intl = intl)
+        v1, v2, v4, ht1 = r6_behre_vol(d, h, bark, nvel_behre_fc(s, sp, eq, d), 0f0, lbf, lft; mtopp = top, intl = intl,
+                                       zone = startswith(eq, "632") ? 2 : 1, pnwfix = startswith(eq, "628"))   # r6vol.f:74-81, :141-144
         return NvelVol(v1, v2, v4, 0f0, intl[], ht1)
-    elseif mdl == "CUR" && startswith(eq, "A16")
+    elseif eq == "A16CURW351"
         v1, v4, v2 = wc_cur_vol(d, h, bark; topd = top, bftopd = top, stump = stp, bfmind = 0f0, ht2td = htb,
                                 log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
-    elseif s.variant isa SoutheastAlaska && (mdl == "F32" || mdl == "CUR" || mdl == "DEM")
+    elseif c1 == 'A' && (mdl == "FW2" || mdl == "F32" || mdl == "CUR" || mdl == "DEM")
         # bfmind Inf: the cubic call has BFPFLG 0 (R10VOLO's TAB16 has no entry below a 5" top, e.g. the cubic TOPD 4)
         m = (dbhmin = 0f0, topd = top, bfmind = b ? 0f0 : Inf32, bftopd = top, stump = stp, bfstump = stp)
         v1, v4, v2 = ak_eq_vol(s, sp, eq, d, h, m, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
