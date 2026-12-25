@@ -405,6 +405,9 @@ ON_Y = {'q5r': [VM('5.0'), VB('6.0')] + ON_V8, 'q6r': [VM('6.0'), VB('6.0')] + O
 # OC OH/RW mortality (oc/morts.f:512), CR Gambel oak crown biomass (fmcroww.f:1002, 1014), AK species without an FIA code in FORTYP
 # (stkval.f:628) and D > 36 in PROFILE (profile.f:225), and ties of the FFE cover type (PN/WC fmcba.f RDPSRT).
 NOCARD = {
+    # FFE forest types that test ATAVH and the stocking class (fmsnft.f:75-85, fmcsft.f:70-80): shortleaf pine, post oak and blackjack oak
+    **{f'{v}_{l}_nf{k}': (v, l, 3, 1, x) for v, l, k, x in (('sn', 80804, 0, 'SP SP SP SP'), ('sn', 80804, 1, 'PO BJ PO BJ'), ('cs', 905, 0, 'SP SP SP SP'),
+                                                            ('cs', 905, 1, 'PO BJ PO BJ'))},
     'pn_609_nall': ('pn', 609, 3, 1, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
     'pn_609_nsap': ('pn', 609, 2, 0, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
     'pn_609_nss': ('pn', 609, 3, 0, 'SS'), 'pn_609_nsp': ('pn', 609, 3, 0, 'SP'),
@@ -557,6 +560,7 @@ def kern_groups():
     g = []
     for f in ('05', '24', '19'):
         g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))]) for p in KDVE if f == '05' or p[0] == '8']
+    g += [(f'dfc{fc}', 9, '05', 'I00DVEE', ['129']) for fc in (9, 10)]          # the Johnson equation with a form class below / at 10
     for f in ('04', '08'):
         g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
     for fam, reg, f in (('beh', 6, '03'), ('trf', 6, '03'), ('trf', 5, '05'), ('wo2', 5, '05'), ('cz', 2, '06'), ('ak', 10, '04'), ('ak', 10, '05')):
@@ -565,12 +569,13 @@ def kern_groups():
         g += [(fam, reg, f, p, sorted(x)) for p, x in sorted(pre.items()) if 'CZ3' not in p]
     return g
 
+big = lambda fam: fam in ('dve', 'clk') or fam[:3] == 'dfc'
 def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
-    for d in KD10[i % 4::4] if fam in ('dve', 'clk') else KD10:
+    for d in KD10[i % 4::4] if big(fam) else KD10:
         for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)]:
-            if fam in ('dve', 'clk'):
+            if big(fam):
                 s = 0.5 if fam == 'clk' else 1.0
-                for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0)):
+                for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0), ('01', 0.0, 1, 1, 1.0)):   # top 0: the equation's own default
                     yield d, h, top, st, prod, bf, sp
             else:
                 yield d, h, 4.5, 1.0, '02', 0, 0
@@ -580,8 +585,8 @@ def kern_main():
     out = []
     for fam, reg, f, p, xs in kern_groups():
         rows = [(x, *q) for i, x in enumerate(xs) for q in kern_rows(fam, i)]
-        fc = 80 if fam == 'beh' else 78
-        inp = ''.join(f"{reg} '{f}' '{p + x} ' {top} {top if fam not in ('dve', 'clk') else 4.0} {st} {d / 10} {h}. {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {x} 0\n"
+        fc = 80 if fam == 'beh' else int(fam[3:]) if fam[:3] == 'dfc' else 78
+        inp = ''.join(f"{reg} '{f}' '{p + x} ' {top} {top if not big(fam) or top == 0 else 4.0} {st} {d / 10} {h}. {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {x} 0\n"
                       for x, d, h, top, st, prod, bf, sp in rows)
         r = subprocess.run(['timeout', '300', KDRV], input=inp, capture_output=True, text=True)
         o = [l.split() for l in r.stdout.splitlines()]

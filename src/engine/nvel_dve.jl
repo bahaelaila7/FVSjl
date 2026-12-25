@@ -202,7 +202,11 @@ function nvel_r1allen(eq::AbstractString, d::Float32, h::Float32, bark::Float32,
         v = 0.00142526f0 * fpow(d2h, 1.0636f0)
         return NvelVol(v, 0f0, v, 0f0, 0f0, 0f0)
     end
-    bf = board && d >= (i == 7 ? 6f0 : 7f0) ? _r1allen_board(i, d, h, d2h, mtopp) : 0f0
+    bf = 0f0
+    if board && d >= (i == 7 ? 6f0 : 7f0)
+        bf = _r1allen_board(i, d, h, d2h, mtopp)
+        mtopp < 1f0 && (mtopp = 6f0)                                           # R1ALLENB's default goes back to DVEST, for R1ALLENC
+    end
     vmax = _r1allen_totvol(i, d, h, d2h)
     vmax < 0f0 && return NvelVol(0f0, _dvest_anint(bf), 0f0, 0f0, 0f0, 0f0)
     btr = bark * 100f0

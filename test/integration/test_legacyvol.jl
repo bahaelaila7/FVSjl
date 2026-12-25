@@ -133,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 582
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 586
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -163,8 +163,9 @@ const _KD10 = (10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 9
                236, 265, 297, 330, 360, 361, 409, 410, 452)
 function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
     F = FVSjl
-    if fam == "dve"
-        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, 4f0; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0, fclass = 78)
+    if fam == "dve" || startswith(fam, "dfc")
+        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, top == 0f0 ? 0f0 : 4f0; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0,
+                              fclass = fam == "dve" ? 78 : parse(Int, SubString(fam, 4)))
     elseif fam == "clk"
         scr, v4, v7, itl, h1, h2 = F.r8clark_old(e, d, h, top, stump, prod01; bfpflg = bf, spflg = sp)
         return (0f0, forest == 8 ? itl : scr, v4, v7, itl, h1, h2)
@@ -196,12 +197,12 @@ function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
 end
 function _kern_check(l)
     fam, reg, forest, pre, xs, n, gold = split(l); io = IOBuffer(); rows = 0; f = parse(Int, forest); r = parse(Int, reg)
-    big = fam == "dve" || fam == "clk"; s2 = fam == "clk" ? 0.5f0 : 1f0
+    big = fam == "dve" || fam == "clk" || startswith(fam, "dfc"); s2 = fam == "clk" ? 0.5f0 : 1f0
     for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 37) : (1:37))
         d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
         for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100)[(d10 <= 70 ? 1 : 2):4]
             for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
-                                                     (true, 6f0, false, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
+                                                     (true, 6f0, false, true, 1f0), (true, 0f0, true, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
                 v = _kern_row(fam, r, f, e, d, Float32(h), top, st, prod01, bf, sp); rows += 1
                 for q in 1:7
                     w = !bf && (q == 2 || q == 5) ? 0x00000000 : reinterpret(UInt32, v[q] + 0f0)

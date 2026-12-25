@@ -1803,7 +1803,7 @@ oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them ch
 | profile.f:2050 R10HTS | A16/A32CUR except 351: the search step underflows for a stem thinner than the top (AK 703 `A16CURW260`); DS(0); ISP unset | r10hts_cedar_search | nvel-08 |
 | profile.f:1403 TAPERMODEL | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT) | jb2_dib_unset (not in a private oracle) | nvel-09 |
 | r9vol.f:651 HAHN_NC250 | 925DVEE: 1.00001 - TOP/D < 0 to a real power | hahn_top | nvel-10 |
-| r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup | r8clark_old | nvel-11 |
+| r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup, V1*V2 read unset (:1382, 8x8CLKE) | r8clark_old | nvel-11 |
 | r8vol1.f:74-75, voleqdef.f R8_CEQN | 8xxDVEE: area code > 32 or a species above the last row leaves the table; GEOAREA unset on a Region 9 forest | r8vol1_table | nvel-12 |
 | r2oldv.f:111 | 201DVEE746: LOG10(DIB-4) for DIB < 4 | r2oldv_aspen_top | nvel-13 |
 | honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | none | nvel-14 |

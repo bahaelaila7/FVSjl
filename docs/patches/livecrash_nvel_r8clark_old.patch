@@ -10,7 +10,27 @@
   
        RETURN
        END
-@@ -1568,6 +1571,8 @@
+@@ -798,6 +801,9 @@
+       IB = 0
+       IT = 0
+       IM = 0
++C      V1*V2 is evaluated below even when IT is 0
++       V1 = 0.0
++       V2 = 0.0
+ 
+       IF (UPPERD2.GE.DBH2) IS = 1
+       IF (DBH2.GT.UPPERD2.AND.UPPERD2.GE.FCDOB2)  IB = 1
+@@ -1350,6 +1356,9 @@
+        IB = 0
+        IT = 0
+        IM = 0
++C      V1*V2 is evaluated below even when IT is 0
++       V1 = 0.0
++       V2 = 0.0
+ 
+        IF (D42.GE.DBH2) IS = 1
+        IF (DBH2.GT.D42.AND.D42.GE.FCDOB2)  IB = 1
+@@ -1568,6 +1577,8 @@
        real      r,c,e,p,b,a,q
  
        dib=0.0
@@ -19,7 +39,7 @@
  
  C--   Set height indicator variables
        if(highht.lt.4.5) then
-@@ -1598,7 +1603,8 @@
+@@ -1598,7 +1609,8 @@
       &     +ib*(dbhib**2-(dbhib**2-dib17**2)*((1-4.5/topht)**p
       &       -(1-highht/topht)**p)/((1-4.5/topht)**p-(1-17.3/topht)**p))
       &     +it*(dib17**2*(b*(((highht-17.3)/(topht-17.3))-1)**2
@@ -29,7 +49,7 @@
        return
        end
  C ----------------------------------------------------------------------
-@@ -1734,7 +1740,7 @@
+@@ -1734,7 +1746,7 @@
  C        Then do the topwood/pulp
           IF(SPFLG.GT.0)THEN
             CFVOL = CFVOL + VOL(7)
@@ -38,7 +58,7 @@
                CALL R8PREPCOEF(VOLEQ, COEFFS, ERRFLG)
                DBHIB = COEFFS%A4+COEFFS%B4*DBHOB
                DIB17=DBHOB*(COEFFS%A17+COEFFS%B17*(17.3/UPSHT1)**2)
-@@ -1799,7 +1805,7 @@
+@@ -1799,7 +1811,7 @@
           CALL R9LGCFT(TLOGS, LOGLEN, LOGDIA, LOGVOL,TLOGVOL,CFVOL)  
         ELSE  ! For non-sawtimber log volume calc (03/28/2017)
  C If pult height is not provided, calculate it       
