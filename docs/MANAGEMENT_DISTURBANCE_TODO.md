@@ -446,7 +446,7 @@ species groups. The DGSCOR cubic-volume drift is resolved as irreducible Float32
   AND the bare-PLANT scenarios were silently passing for the wrong reason (FVSjl wrongly tripled
   them and the 3× averaging masked the regen DGSCOR tail at ±1). The fix exposed the true ±2 no-trip
   tail; the base+NOTRIPLE stand is bit-exact (test_tripling.jl).
-- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); FVS04 on a blank unit; the redirect needs OPEN (unported).
+- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); FVS04 on a blank unit; the redirect works with OPEN (keyopn.f), ported since.
 - ~~**COMPUTE**~~ ✅ DONE — kw_compute! stores NAME=expression defs (parsed with the event-monitor
   expression parser); cuts! evaluates them each cycle before the IF conditions, and _event_var resolves
   them; bit-exact (COMPUTE MYCYC=CYCLE ≡ direct CYCLE; firing thins match Fortran), test_compute.jl.

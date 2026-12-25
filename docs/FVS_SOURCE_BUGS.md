@@ -1736,14 +1736,14 @@ MEASURED with FVSws_up, FIA WS stand 24221943010900 (29 MC records), cycle 1 (20
 | after stand 23790553010900 | 33 | 4861 |
 | 12th stand of a 30-stand keyfile | 37 | 5252 |
 
-FVSjl gives 33 / 4802, the single-stand result. A full DEBUG trace of the alone and chained runs is identical up to the
+FVSjl reproduces all three: `carry_tree_slots!` hands a stand the slots the stand before it left (2026-12-25). A full DEBUG trace of the alone and chained runs is identical up to the
 cycle-end VOLS, where copy 51 (MC, original height 17.0) has HT 17.0 alone and 30.81 chained.
 
 The same chained trace also shows WK4(I) printed by SDICLS (vbase/sdical.f:264) and the I1 argument printed by the
 VOLINIT debug line differing between runs. Those values are not used (SDICLS reads WK4 only with IWHO = 2), so they do not
 change results.
 
-Consequence for validation: compare FVSjl with FVS one stand per FVS run. The FIA sweep harness already does.
+Consequence for validation: compare the same stand order. The FIA sweep harness runs one stand per FVS run.
 
 Upstream draft: /workspace/.postswap/resume/upstream_ws_htgf_mc_ltrip.md.
 

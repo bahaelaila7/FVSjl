@@ -69,7 +69,7 @@ files were then diffed.
 | `vvolume/fvsvol.f` declarations + FVSVOLCOM order | 58f1b2a4 | a | — | COMMON reorder only |
 | `.gitignore`, build files | 58f1b2a4, 55031462, ba71d30e | a | — | — |
 | `*/grohed.f`, `vbase/revise.f`, `canada/*/revise.f`, `common/INCLUDESVN.F77` | 7048505d | b | — | version and revision strings |
-| `vbase/cuts.f` `DIST(ITRN,OMERCARBREM,PCT)` (was OMERBIOREM) | 7048505d | d | — | FIAVBC removal distribution is not modeled |
+| `vbase/cuts.f` `DIST(ITRN,OMERCARBREM,PCT)` (was OMERBIOREM) | 7048505d | d | — | FIAVBC was not modeled then; ported since |
 | `dbs/dbscase.f`, `dbsqlite/dbscase.f` SVN length | 7048505d | b | — | — |
 | `base/main.f` | 7048505d, b76704fb | b | — | — |
 | `base/grincr.f`, `canada/bc/grincr.f`, `base/fvs.f` TSTV1(1/2/13) refresh before stop points 1 and 7 | 1866f7ba | b | — | only the API stop/restart reads them between the refresh and the normal EVTSTV |
@@ -105,7 +105,7 @@ files were then diffed.
 | `ci,estb,strp/esinit.f`, `esout.f` file-open retry loops | abe179c7 | b | — | — |
 | `base/errgro.f` FORMAT whitespace | abe179c7 | a | — | only the texts already ported changed |
 | `vbase/revise.f`, INCLUDESVN | abe179c7, 79e1b257 | b | — | — |
-| `vbase/initre.f` FIAVBC field-2 (cruise type) removal | abe179c7, 79e1b257 | d | — | FIAVBC is not modeled |
+| `vbase/initre.f` FIAVBC field-2 (cruise type) removal | abe179c7, 79e1b257 | d | — | FIAVBC was not modeled then; ported since |
 | `vbase/setcubicdflts.f` FIAVBC NFS merch limits (LS, NE, PN) | abe179c7, 79e1b257 | d | — | only under FIAVBC MRCHLMTS=1 |
 | `vdbsqlite/dbsstandin.f` NVB_REGION_CHECK call removed (no FVS43 on DB read) | 79e1b257 | c | `io/fia_database.jl`, `io/errgro.jl` | ported (97c4e551); CR FVS_Error ROWCOUNT exact |
 | `vdbsqlite/dbsreference.f` LocationCode column | 60c3adeb | c | `io/dbs_output.jl` | ported (23d49a4c); all variants except BC |
@@ -372,7 +372,7 @@ oracle's. No Unexpected Pass error was raised.
 
 ## Open items
 
-- **`s25_thinrden` THINRDEN per-tree TPA ulp drift** (SN `keyword_coverage` scenario). This is a real jl drift to fix later. It is
+- **`s25_thinrden` THINRDEN per-tree TPA ulp drift** (SN `keyword_coverage` scenario). (Closed later, see below.) This was a real jl drift. It is
   not an allowlist entry. The proportional THINRDEN cut leaves per-tree TPA a few ulp off FVS, in both the old and the new
   oracle. Against the new baseline, 2015 SCuFt/BdFt is 2471/12168 (jl) vs 2472/12169 (FVSsn_up). The test was **not**
   marked `@test_broken`: `test_keyword_coverage` compares `.sum` cells within ±1 rendered unit (`_kc_sumdiff`, fail only
