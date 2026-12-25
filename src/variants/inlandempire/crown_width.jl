@@ -3,8 +3,9 @@
 #
 # cwcalc.f is the shared NATIONAL crown-width routine: one flat SELECT CASE(CWEQN)
 # keyed by a 5-char code (3-char FIA sp + 2-char model), and each variant supplies a
-# per-species map (IEMAP for IE) that picks the code.  IE is Region 1/4 so KODFOR<601
-# ⇒ the forest bias-factor section is skipped and BF=1.0 (vie/cwcalc.f:477 GO TO 10).
+# per-species map (IEMAP for IE) that picks the code.  On region-1/4 forests KODFOR<601
+# skips the forest bias-factor section (BF=1.0, vie/cwcalc.f:477 GO TO 10); Colville (KODFOR 621,
+# IFOR 5) has the :827-847 BF table, of which IEMAP's one BF form in the list is OS '12205' (BF=1.035).
 #
 # ie_cwcalc = _cwcalc_national(IEMAP[sp], …); the code→equation SELECT CASE lives in the
 # shared national_crown_width.jl (reuses the EM-353/353-validated national form helpers).
@@ -27,7 +28,7 @@ const _IE_CWMAP = ("11903","07303","20203","01703","26303","24203","10803","0930
                    "23104","74605","74902","32102","37506","74902","12205")
 
 @inline function ie_cwcalc(sp::Int, d::Float32, h::Float32, cr::Float32, barea::Float32,
-                           el::Float32, hi::Float32)::Float32
+                           el::Float32, hi::Float32; colville::Bool = false)::Float32
     (1 <= sp <= 23) || return 0.5f0
-    _cwcalc_national(_IE_CWMAP[sp], d, h, cr, barea, el, hi)
+    _cwcalc_national(_IE_CWMAP[sp], d, h, cr, barea, el, hi; bf = colville && sp == 23 ? 1.035f0 : 1f0)
 end

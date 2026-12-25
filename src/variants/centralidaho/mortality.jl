@@ -24,14 +24,13 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     ba = p.basal_area
-    icindx = Int(p.habitat_input)
-    itype = (1 <= icindx <= 130) ? Int(CI_NIHMAP[icindx]) : 1
+    itype = ci_itype(p, p.rcon_itype3)
     (itype < 1 || itype > 30) && (itype = 1)
     sdimax0 = stand_sdimax(s)                             # SDICAL XMAX before CLMAXDEN (BAMAX is set from this)
     sdimax = clim_sdical_xmax(s, sdimax0, fint)   # SDICAL (+ sdical.f:216 CLMAXDEN under CLIMATE)
     # CI (Zeide) BAMAX = SDIMAX·0.5454154·PMSDIU (ci/morts.f — verified live 265.15 = 571.92·0.5454154·0.85),
     # NOT the site BAMAXA. PMSDIU default 0.85 (fraction).
-    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi / 100f0 : 0.85f0
+    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     bamax = s.control.ba_max > 0f0 ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     bamax <= 0f0 && (bamax = 1f0)
     # ci/morts.f:244 CALL SDICAL leaves the common BAMAX = XMAX·0.5454154·PMSDIU (sdical.f:204, XMAX before the
@@ -97,11 +96,7 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
         # ci/morts.f:357-369: X=1; IF(D.GE.D1 .AND. D.LT.D2) X=XMORT (MORTMULT, clamped D); establishment "best" trees
         # (IESTAT>0) X=X·(1−XCHECK), XCHECK=clamp((IESTAT−IY(ICYC))/FINT,0,1); then WKI=P·(1−(1−RIPP)**FINT)·X[·0.6|·0.2].
         x = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
-        if t.iestat[i] > 0
-            iyc = Int32(current_cycle_year(s))
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-        end
+        x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x * smult
         gsc = (dgi / bark) * (fint / 10f0)
         if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1

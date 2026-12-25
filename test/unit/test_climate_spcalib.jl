@@ -8,6 +8,7 @@
 # ViabMort column dumped 2026-08-21.
 
 using Test
+using Printf
 using FVSjl
 const _F = FVSjl
 
@@ -38,7 +39,7 @@ const _F = FVSjl
     oracle = [0.0, 0.0, 0.0338, 0.1214, 0.2291, 0.357, 0.4849, 0.5753, 0.6281, 0.681, 0.7074]
     @test length(got) == length(oracle)
     for (g, o) in zip(got, oracle)
-        @test isapprox(g, o; atol = 5e-4)     # bit-exact to the oracle's 4-dp report precision
+        @test @sprintf("%.4f", g) == @sprintf("%.4f", o)   # == the oracle's 4-dp report (was atol 5e-4)
     end
     # the calibration must keep a resident low-viability species alive while viab ≥ its calibrated floor
     @test got[1] == 0.0 && got[2] == 0.0      # 1990, 2000: no climate mortality (was 0.2217 pre-SPCALIB)

@@ -20,6 +20,7 @@
 # =============================================================================
 
 using Test
+using Printf
 using FVSjl
 
 @testset "LS FFE fire behavior + mortality (vs live FVSls)" begin
@@ -93,7 +94,7 @@ using FVSjl
         # PERCOV → wind → byram → flame) bit-identical to live. flame 3.4543 → 3.400805, matching the live FMBURN
         # value 3.4008 to its full F7.4 stamp precision → bound = the 0.00005 print half-width of that 4-decimal
         # stamp (was atol 0.0536, a ~1000× loosening hiding a real openlibm/libm exp confound — NOT irreducible).
-        @test isapprox(br.flame, 3.4008f0; atol = 0.00005f0)   # print half-width of the live F7.4 FMBURN stamp 3.4008
+        @test @sprintf("%.4f", br.flame) == "3.4008"   # == the live F7.4 FMBURN stamp (jl 3.400805)
         @test round(br.scorch; digits = 1) == 13.0f0           # scorch renders to the live BurnRept 13.0 (jl 13.0149)
 
         # --- fire mortality: full .sum trajectory vs live (fire lands 2003→2013) ---

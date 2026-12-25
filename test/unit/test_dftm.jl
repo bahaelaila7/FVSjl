@@ -21,9 +21,8 @@
 # (scratchpad/dftm/driver_tmrann.f, driver_tmotpr.f):
 #   * TMRANN  — the full pristine tmrann.f, seed 55329 → 6-draw stream (bit-exact).
 #   * TMOTPR  — the three IPRBMT logistic formulas verbatim, fixed scalar inputs.
-#     These carry transcendentals (exp/cos/sin/sqrt/log); Julia's Float32 libm and
-#     gfortran's may differ by ≤1 ULP, so TMOTPR is asserted to ≈ (a few ULP), the
-#     documented straddle class — the ALGEBRA is a faithful transcription.  Full
+#     These carry transcendentals (exp/cos/sin/sqrt/log); with the libfvsmath gfortran ops
+#     TMOTPR matches the golden at 0 ULP (was asserted to ≤4 ULP).  Full
 #     routine-level dump-replay (RELDEN/RELDSP/TPROB plumbing) is a handoff item.
 # The keyword reader is validated by parse-correctness + the INERT-seam A/B
 # (a DFTM-present stand projects byte-identically to one without — no engine seam).
@@ -124,21 +123,21 @@ END
 
     # -------------------------------------------------------------------------
     # TMOTPR (tmotpr.f) — deterministic stand-outbreak probability, 3 methods.
-    # Transcendental straddle: assert ≈ within a few ULP of the gfortran golden.
+    # 0 ULP vs the gfortran golden (libfvsmath exp/log).
     # -------------------------------------------------------------------------
-    @testset "TMOTPR outbreak probability (≈ gfortran formula golden, all 3 methods)" begin
+    @testset "TMOTPR outbreak probability (== gfortran formula golden, all 3 methods)" begin
         # method 1 (Heller): elev 35 (hundred-ft), slope 0.30, aspect 1.2 rad, topo 2,
         # relden 120, reldsp3 40, reldsp4 25, tprob 200.
         p1 = _F.dftm_otpr(1, 2.0f0, 15.93f0; elev = 35.0f0, slope = 0.30f0, aspect = 1.2f0,
                           relden = 120.0f0, reldsp3 = 40.0f0, reldsp4 = 25.0f0, tprob = 200.0f0,
                           has_df = true)
-        @test _ulps(p1, _fromhex(_G_OTPR_M1)) <= 4
+        @test _ulps(p1, _fromhex(_G_OTPR_M1)) == 0
         # method 2 (Mika-Moore + ash): topo 3, ash 15.93, pgfba 0.4, ba 180.
         p2 = _F.dftm_otpr(2, 3.0f0, 15.93f0; pgfba = 0.4f0, ba = 180.0f0)
-        @test _ulps(p2, _fromhex(_G_OTPR_M2)) <= 4
+        @test _ulps(p2, _fromhex(_G_OTPR_M2)) == 0
         # method 3 (Mika-Moore no ash): topo 3, pgfba 0.4, ba 180.
         p3 = _F.dftm_otpr(3, 3.0f0, 15.93f0; pgfba = 0.4f0, ba = 180.0f0)
-        @test _ulps(p3, _fromhex(_G_OTPR_M3)) <= 4
+        @test _ulps(p3, _fromhex(_G_OTPR_M3)) == 0
         # no-DF guard (method 1 returns 0)
         @test _F.dftm_otpr(1, 2.0f0, 15.93f0; has_df = false) == 0.0f0
     end
@@ -223,8 +222,8 @@ END
                 _F.dftm_bmas2_gf(slope, aspect, ba, tprob, relden, dbh, ht, dgi, cr, pct)
             maxfb = max(maxfb, _ulps(fb, gfb)); maxpn = max(maxpn, _ulps(pn, gpn))
         end
-        # DF FBIOMS + all PCNEWF bit-exact; GF FBIOMS `exp` carries ≤1-ULP straddle.
-        @test maxfb <= 1
+        # DF + GF FBIOMS and all PCNEWF bit-exact (GF was asserted ≤1 ULP).
+        @test maxfb == 0
         @test maxpn == 0
     end
 

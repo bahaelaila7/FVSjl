@@ -61,10 +61,10 @@ using FVSjl, Test, SQLite, DBInterface
                 js = get(got, k, NTuple{4,Float64}[])
                 @test length(js) == length(gs)
                 for (a, b) in zip(sort(gs), sort(js))
-                    @test b[1] ≈ a[1] rtol = 1e-5 atol = 1e-4
-                    @test b[2] ≈ a[2] rtol = 1e-5 atol = 1e-4
-                    @test b[3] ≈ a[3] rtol = 1e-5 atol = 1e-3
-                    @test b[4] ≈ a[4] rtol = 1e-5
+                    @test b[1] == a[1]
+                    @test b[2] == a[2]
+                    @test b[3] == a[3]
+                    @test b[4] == a[4]
                 end
             end
         end

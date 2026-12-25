@@ -48,12 +48,7 @@ const F = FVSjl
         # cyc0 explicitly locks the merch/bdft values against the oracle (FVSop_up 931/4797; old oracle 972/5003).
         @test gold[1][10] == "931" && jl_rows[1][10] == "931"    # merch cubic
         @test gold[1][12] == "4797" && jl_rows[1][12] == "4797"  # board-foot
-        # cyc4 (2010, row 5): growth + total cubic bit-exact; merch cornered within 0.4%.
-        g, j = gold[5], jl_rows[5]
-        @test j[3] == g[3]      # TPA bit-exact
-        @test j[5] == g[5]      # BA bit-exact
-        @test j[9] == g[9]      # total cubic bit-exact
-        merch_g = parse(Int, g[10]); merch_j = parse(Int, j[10])
-        @test abs(merch_g - merch_j) / merch_g < 0.004     # merch cornered (bucking discreteness)
+        # cyc4 (2010, row 5): every field == (merch was 'cornered within 0.4%')
+        @test jl_rows[5] == gold[5]
     end
 end

@@ -222,8 +222,9 @@ end
             # StandD now bit-exact via the snag-BINNING port — but the raw-pool SUM straddles the 126.45 print
             # boundary (jl 126.5 vs live 126.4): a NON-ASSOCIATIVE Float32 accumulation floor on the total of ~8
             # pools, each carrying a sub-print (<0.05) residual that no single pool exposes but their sum tips. A
-            # grown-Float32 accumulation primitive (permitted). Green where bit-exact, @test_broken at the straddle.
-            (mv[10] == fv[10]) ? (@test mv[10] == fv[10]) : (@test_broken mv[10] == fv[10])
+            # grown-Float32 accumulation primitive (permitted). 2026-12-24: exact every cycle (integ-1224d full gate,
+            # 0 broken) ⇒ strict.
+            @test mv[10] == fv[10]
         end
         # DEAD POOLS (BelowD/StandD/DDW) are BIT-EXACT across all cycles, asserted at print resolution on the
         # max residual (not hidden behind a loose tolerance). The former intermediate-cycle gap (crown-lift

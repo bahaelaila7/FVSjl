@@ -9,6 +9,7 @@
 #      A regression that re-introduced the DG blend, or moved XMAX off BKPT, over-grew the 1.5–3" woodland
 #      trees (measured 40-stand M331D total-rel: density-fix-only 9.84 → XMIN-alone 17.44 → combined 5.79).
 using Test
+using Printf
 using FVSjl
 
 @testset "TT regent XMIN/XMAX DATA + DG-not-blended coupling" begin
@@ -88,10 +89,12 @@ using FVSjl
             snx += edh; sny += HTG[k] * scale3
         end
         # per-subcycle EDH for the first tree (HTGR·0.75·RSIMOD), the load-bearing SMHTGF kernel.
-        @test FVSjl._tt_smhtgf(6, 13.0f0, 25f0, 100f0, 0f0, si6) ≈ 3.1993902f0 rtol=1f-5
+        @test FVSjl._tt_smhtgf(6, 13.0f0, 25f0, 100f0, 0f0, si6) == 3.1993902f0
         cornew = sny / snx
         hcor_init = log(cornew)
-        @test cornew ≈ 0.3398311f0 rtol = 1f-5           # jl CORNEW (regression pin)
+        @test cornew == 0.3398311f0   # jl CORNEW (regression pin)
+        # (b) this hand recompute takes ZRAND=0 (the engine draws the persistent per-tree ZRAND, regent.jl:339-355), so it
+        # can only land near the oracle's CORNEW; the bounds document that, they are not a value pin
         @test abs(cornew - 0.337531f0) < 0.004f0          # within ~0.7% of the FVStt_g16 oracle CORNEW
         # dgdriv WCI attenuation → the applied growth-cycle CON (dgdriv.f:213). With the oracle WCI the cyc1
         # CON lands at the oracle 0.4476 to within the ZRAND=0 residual.
@@ -118,7 +121,7 @@ using FVSjl
         # con=1, SI=30 ⇒ RSIMOD=0.5·(1+(30−5)/25)=1.0, h=10 ⇒ HTGRL=(H(sitage+10)−H(sitage))/(30.48)·0.75.
         # Regression pin: 12.1616 ft — NOT the subcycled default+aspen value the pre-fix produced (~1.5× larger).
         htgrl = FVSjl._tt_utvar_htgrl(14, 10.0f0, 25.0f0, 30.0f0, 1.0f0, 1.0f0, 1.0f0)
-        @test htgrl ≈ 12.161556f0 rtol = 1f-5
+        @test htgrl == 12.161556f0
         # (3) Wykoff DBH increment (regent.f:903-913, IABFLG=1 ⇒ AX=HT1(14)) at d=1, HK=H+HTGRL — non-zero (guards
         # the HTDBH branch vs a DG=0 seedling stub). Args: (sp, civar, d, h, hk, htg, bark, xrdgro, dgmx, scale2,
         # sj, lhtdrg, iabflg, aa); returns (DG, BARK after the record).
@@ -126,7 +129,7 @@ using FVSjl
         @test bark == 0.95f0
         dg, bark_out = FVSjl._tt_rg_cu_dg(14, false, 1.0f0, 10.0f0, 10.0f0 + htgrl, htgrl, bark, 1.0f0, 2.5f0,
                                           1.0f0, 30.0f0, true, 1, 0.0f0)
-        @test dg ≈ 1.6859541f0 rtol = 1f-5
+        @test dg == 1.6859541f0
         @test bark_out == bark
         # (4) MM's DG reads REGENT's CARRIED BARK (regent.f:1024 DG=(DK−DKK)·BARK uses the previous assignment;
         # only CIVAR and BI/MC recompute it first), so a different incoming BARK changes the increment.
@@ -138,6 +141,6 @@ using FVSjl
         dgp, bp = FVSjl._tt_rg_cu_dg(10, true, 0.1f0, 3.0f0, 9.45070076f0, 6.45070124f0, 0.5f0, 1.0f0, 99f0,
                                      1.0f0, 50.0f0, true, 1, 0.0f0)
         @test bp == FVSjl.tt_bratio(10, 0.1f0)
-        @test dgp ≈ 1.5830f0 atol = 5f-5
+        @test @sprintf("%.4f", dgp) == "1.5830"    # == the live 10-yr increment as printed (jl 1.5829638)
     end
 end

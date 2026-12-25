@@ -28,29 +28,12 @@ function _findag_dub_each!(f, s::StandState)
     return s
 end
 
-# ci/findag.f: AS (13) Sheppard; MC (15) iterates the Alexander-form curve (AGMAX1=50, HTMAX1=20; INCRNG is set
-# once before label 75, not per pass); every other species SITAGE=0 (no dub).
+# ci/findag.f: AS (13) Sheppard; MC (15) = ut/findag.f CASE(20) (AGMAX1=50, HTMAX1=20, the same Alexander-form
+# iteration) — one implementation, `_ut_findag_so`; every other species SITAGE=0 (no dub).
 function _ci_findag(sp::Int, h::Float32, sindx::Float32)::Float32
     sp == 13 && return _sheppard_age(h)
     sp == 15 || return 0f0
-    agmax1 = 50f0; htmax1 = 20f0; toler = 2f0
-    h >= htmax1 && return agmax1 + (h - htmax1) / 0.10f0
-    ag = 2f0; incrng = 0; hguess = 0f0
-    while true
-        oldhg = hguess
-        a14 = fpow(ag, -1.4f0)
-        hguess = (sindx - 4.5f0) / (0.6192f0 - 5.3394f0 / (sindx - 4.5f0) + 240.29f0 * a14 +
-                                    (3368.9f0 / (sindx - 4.5f0)) * a14)
-        hguess = hguess + 4.5f0
-        if hguess >= 1f0
-            (abs(hguess - h) <= toler || h < hguess) && return ag
-            diff = hguess - oldhg
-            (oldhg != 0f0 && diff >= 0.05f0) && (incrng = 1)
-            (incrng == 1 && diff < 0.05f0) && return ag
-        end
-        ag += 2f0
-        ag > agmax1 && return agmax1
-    end
+    return _ut_findag_so(20, h, sindx)[1]
 end
 
 # sn/cratet.f:567-583 FINDAG (sn/findag.f): HTCALC mode 0 — the age on the species' Chapman-Richards curve at SITEAR
@@ -108,9 +91,17 @@ cratet_findag_dub!(s::StandState, ::BritishColumbia) =
 # ie/findag.f (Sheppard for every species; their cratet gates it to 18,20,21 / 11,12,13,15), so here they dub every
 # species — e.g. an ESTAB record still at ABIRTH=0 when an in-ESTAB ESCPRS runs, before estab.f:1504 adds GENTIM.
 # MEASURED FVSie_up ie5d (CLIMATE, PLANT PP, AUTOES AF): AF records ABIRTH 11.88/12.44/12.13/11.72 at the 2022 CLGMULT,
-# jl 10.0 ⇒ FVS_Climate 2022 AF GrowthMult 1.01629 live vs 1.01495. The UT/TT/BM/EM/CR FINDAGs are not ported for
-# this path (open); KT's and AK's FINDAG leave SITAGE=0, so they never dub.
+# jl 10.0 ⇒ FVS_Climate 2022 AF GrowthMult 1.01629 live vs 1.01495. UT/TT/CR/BM/EM run their own FINDAG (below); KT's and
+# AK's FINDAG leave SITAGE=0, so they never dub.
 findag_dub_missing!(s::StandState) = findag_dub_missing!(s, s.variant)
 findag_dub_missing!(s::StandState, v::AbstractVariant) = cratet_findag_dub!(s, v)
 findag_dub_missing!(s::StandState, ::Union{InlandEmpire,BritishColumbia}) =
     _findag_dub_each!((sp, d, h, si) -> _sheppard_age(h), s)
+# EM: em/findag.f calls POTHTG, which itself sets ABIRTH=EFAGE when ≤0 (em/pothtg.f:73-161) — SITAGE stays 0.
+findag_dub_missing!(s::StandState, ::EasternMontana) = em_findag_abirth!(s; mark_known = false)
+# BM: bm/findag.f — the CRATET dub already has the ABIRTH≤0 condition. Reachable for WJ/WB/LM (6/11/12): SITAGE=0 until the
+# tree reaches HTMAX (80/85 ft), then AGMAX+(H−HTMAX)/0.1 (bm/findag.f:95-99).
+findag_dub_missing!(s::StandState, ::BlueMountains) = _bm_dub_ages!(s)
+findag_dub_missing!(s::StandState, ::Utah) = _ut_dub_ages!(s; compress = true)
+findag_dub_missing!(s::StandState, ::Teton) = _tt_dub_ages!(s; compress = true)
+findag_dub_missing!(s::StandState, ::CentralRockies) = _cr_dub_ages!(s; compress = true)

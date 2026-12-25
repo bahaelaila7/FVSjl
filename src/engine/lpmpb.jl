@@ -214,7 +214,8 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                     zinmor::Vector{Float32}=MPB_ZINMOR0, prnoin::Vector{Float32}=MPB_PRNOIN0,
                     icyc::Int=0, lcurmr::Bool=false, linvmr::Bool=false,
                     currmr::Vector{Float32}=zeros(Float32,10),
-                    greinf::Vector{Float32}=zeros(Float32,10))
+                    greinf::Vector{Float32}=zeros(Float32,10),
+                    tdead_out::Union{Nothing,Vector{Float32}}=nothing)
     numyrs < 1 && (numyrs = 1)
     DEAD  = zeros(Float32, numyrs, 10)
     GREEN = zeros(Float32, numyrs, 10)
@@ -245,17 +246,21 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                 if GREEN[1,j] < 0.03f0
                     pnew = 0.0f0
                 else
-                    pnew = prnoin[j] ^ (MPB_WAYNE[j] / GREEN[1,j])
+                    pnew = fpow(prnoin[j], MPB_WAYNE[j] / GREEN[1,j])     # colmod.f:148 REAL**REAL = powf
                 end
                 pnew < MPB_PMIN[j] && (pnew = MPB_PMIN[j])
                 pnew > MPB_PMAX[j] && (pnew = MPB_PMAX[j])
             end
-            DEAD[k,j]  = GREEN[k-1,j] * (1.0f0 - (pnew ^ DEAD[k-1,j]))
+            DEAD[k,j]  = GREEN[k-1,j] * (1.0f0 - fpow(pnew, DEAD[k-1,j]))   # colmod.f:160
             TDEAD[k]  += DEAD[k,j]
             GREEN[k,j] = GREEN[k-1,j] - DEAD[k,j]
             TGREEN[k] += GREEN[k,j]
         end
         TDEAD[k] += TDEAD[k-1]
+    end
+    # COLCOM TDEAD(1:10), zeroed by COLDBH (coldbh.f:44): the years past NUMYRS or past an early stop stay 0
+    if tdead_out !== nothing
+        fill!(tdead_out, 0f0); for k in 1:min(numyrs, length(tdead_out)); tdead_out[k] = TDEAD[k]; end
     end
     return GREEN
 end
@@ -490,6 +495,7 @@ CURRMORT keyword.
 function mpb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
     m = s.mpb
     (m === nothing || !m.active) && return nothing
+    ev_unset4!(s, 4)                                       # mpbgo.f:65 EVUST4(4): MPBTPAK undefined until a kill
     idxlp = mpb_idxlp(s.variant)
     idxlp == 0 && return nothing
     t = s.trees; n = t.n
@@ -518,7 +524,8 @@ function mpb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
             pgr  = mpb_mpgr(fdg, odg, prob, pct, bark, dbh; scale = 1.0f0)
             mpb_lpopdy_ta(pgr)
         end
-        mpb_lpopdy!(t, old_tpa, lpidx, ta, s.plot.elevation, m.forlat)
+        tmmpb = mpb_lpopdy!(t, old_tpa, lpidx, ta, s.plot.elevation, m.forlat)
+        tmmpb === nothing || ev_set4!(s, 4, tmmpb)        # mpbmod.f:688-698 EVSET4(4,TMMPB) — MPBTPAK
         return nothing
     end
     lpidx = Int[i for i in 1:n if Int(t.species[i]) == idxlp]
@@ -533,6 +540,11 @@ function mpb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
     # MPBGO: MPBER minimum conditions (L=NOERR). If not met, no outbreak AND no draw.
     r = mpb_er(lp_dbh, lp_tpa, ba)
     r.noer || return nothing
+    # mpbgo.f:100-114: PRBMPB(ICYC) = EPIPRB (LEPI) or MPOTPR·PRBSCL, stored in the event monitor as MPBPROB (EVSET4(6))
+    protbk = m.lepi ? m.epiprb :
+             mpb_mpotpr(r.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), r.a45dbh, r.cntlp,
+                        Int(m.istdt), Int(s.control.cycle) + 1, Int(cycle_year_at(s.control, Int(s.control.cycle)))) * m.prbscl
+    ev_set4!(s, 6, protbk)
     # MPBGO label-100 decision. MPBYR==0 in the COL path, so the choice is: a user-scheduled
     # outbreak this cycle (OPFIND 555, MANSTART/MPBSTART/CURRMORT) fires deterministically;
     # otherwise the RANSTART branch draws MPRANN once and fires when X < PROTBK*PRBSCL.
@@ -540,13 +552,6 @@ function mpb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
     if mpb_outbreak_due(m, s)                              # OPFIND(555): NTODO>0
         fire = true
     elseif m.lranst
-        icyc = Int(s.control.cycle) + 1
-        iy   = Int(cycle_year_at(s.control, Int(s.control.cycle)))
-        relden    = s.plot.relative_density               # RELDEN (stand CCF)
-        reldsp_lp = mpb_lp_ccf(s, idxlp)                   # RELDSP(IDXLP)
-        protbk = m.lepi ? m.epiprb :
-                 mpb_mpotpr(r.pbalpp, relden, reldsp_lp, r.a45dbh, r.cntlp,
-                            Int(m.istdt), icyc, iy) * m.prbscl
         x = mpb_rand!(m)                                   # MPRANN draw — advance RNG each eligible cycle
         fire = x < protbk
     end
@@ -571,7 +576,9 @@ function mpb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
         end
     end
     green = mpb_colmod(start, numyrs; ibouse=Int(m.ibouse), zinmor=m.zinmor, prnoin=m.prnoin,
-                       icyc=icyc, lcurmr=m.lcurmr, linvmr=m.linvmr, currmr=m.currmr, greinf=greinf)  # COLMOD
+                       icyc=icyc, lcurmr=m.lcurmr, linvmr=m.linvmr, currmr=m.currmr, greinf=greinf,
+                       tdead_out=(tdead = zeros(Float32, 10)))   # COLMOD
+    ev_set4!(s, 4, tdead[10])                              # colmod.f:176 EVSET4(4,TDEAD(10)) — MPBTPAK
     prkill = mpb_prkill(start, @view green[numyrs, :])     # COLMRT PRKILL
     mpb_colmrt!(t, old_tpa, lpidx, lp_dbh, lp_tpa, prkill) # COLMRT apply
     return nothing

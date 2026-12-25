@@ -30,10 +30,8 @@ using FVSjl, Test, SQLite, DBInterface
               (parse(Float64, f[6]), parse(Float64, f[7]), parse(Float64, f[8]), parse(Float64, f[9])))
     end
     ctor = Dict("WC" => FVSjl.WestCascades(), "PN" => FVSjl.PacificNorthwest(), "CR" => FVSjl.CentralRockies())
-    # Measured corner: a dead SS (HISTORY=8) broken 10 ft up a 130-ft NORMHT. CFTOPK's merch ratio is
-    # BEHRE(PHT,STUMP) = 4.8e-4 left after cancelling O(1) terms (behre.f), so a 1-3 ULP change in VMAX/BARK swings
-    # MCF by ±0.006 (jl 49.6967, live 49.7029, Float64 49.6948). TCF/BF/CrWidth are exact.
-    mcf_atol = Dict(("PN", "22961767010497", "324") => 0.01)
+    # every column exact vs live (the PN 22961767010497 tree-324 broken-top MCF corner — CFTOPK's BEHRE ratio
+    # amplifying VMAX/BARK ULPs — that once needed atol 0.01 is closed)
     for (v, cn) in unique([(k[1], k[2]) for k in keys(gold)])
         dir = mktempdir()
         key = join(["STDIDENT", cn, "DATABASE", "DSNin", db,
@@ -58,10 +56,10 @@ using FVSjl, Test, SQLite, DBInterface
                 js = get(got, id, NTuple{4,Float64}[])
                 @test length(js) == length(gs)
                 for (g, j) in zip(sort(gs), sort(js))
-                    @test j[1] ≈ g[1] rtol = 1e-5 atol = 1e-3
-                    @test j[2] ≈ g[2] rtol = 1e-5 atol = get(mcf_atol, (vv, c, id), 1e-3)
-                    @test j[3] ≈ g[3] rtol = 1e-5 atol = 0.51
-                    @test j[4] ≈ g[4] rtol = 1e-5
+                    @test j[1] == g[1]
+                    @test j[2] == g[2]
+                    @test j[3] == g[3]
+                    @test j[4] == g[4]
                 end
             end
         end

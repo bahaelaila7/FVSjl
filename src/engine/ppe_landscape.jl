@@ -382,6 +382,7 @@ PPELiveMember(keyfile::AbstractString; area::Real=1.0, xloc::Real=0.0, yloc::Rea
 function _ppe_member_state(keyfile::AbstractString; variant, faithful::Bool=true)
     local st = nothing
     for s in each_stand(keyfile; variant = variant, faithful = faithful)
+        s.control.unprocessed && continue          # never reached PROCESS (each_stand)
         st = s; break                          # one stand per member keyfile
     end
     st === nothing && error("PPE live: keyfile $keyfile produced no stand")
@@ -449,9 +450,10 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
                                  selfa::NTuple{3,Float32}=(1.0f0,1.0f0,1.0f0),
                                  userc::NTuple{3,Float32}=(100.0f0,100.0f0,100.0f0),
                                  urmax::NTuple{3,Float32}=(15.0f0,15.0f0,15.0f0),
-                                 outoff::Bool=true)
+                                 outoff::Bool=true, master = nothing, svs_stem = nothing)
     n = length(members)
     n == 0 && error("PPE live: empty landscape")
+    mm = master !== nothing && master.wwpb !== nothing   # BMPPIN master path (FVS semantics, below)
 
     # shared landscape dispersal state (one BMRANN stream, matching bmdrv_multi!/PPMAIN).
     w = wwpb_defaults!(variant)
@@ -463,8 +465,20 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     states  = Vector{Any}(undef, n); stand_ids = Vector{String}(undef, n)
     mgmt_ids = Vector{String}(undef, n); spαs = Vector{Any}(undef, n)
     xloc = Float32[]; yloc = Float32[]; area = Float32[]; stock = Bool[]; seed = Vector{Float32}[]
+    # SVS (PPE): one NIMAGE and one _index.svs for the whole run (svout.f:172, never reset), the pictures written in
+    # PPE processing order — every stand's "Inventory conditions" (GRSTND, initial processing), then per master
+    # cycle each stand's GRINCR pictures. A stand task hands the counter on at its seam (`svs_n`).
+    # The SVS arrays are one common swapped by PUTSTD/GETSTD (svs.jl svs_ppe_*): `svs_saved[i]` is stand i's PUTSTD image.
+    svs_n = Ref(0); svs_idx = Ref(false); svs_com = Ref{Any}(nothing); svs_saved = Vector{Any}(nothing, n)
     for (i, m) in enumerate(members)
         st, sid, mid = _ppe_member_state(m.keyfile; variant = variant, faithful = faithful)
+        if st.control.svs_on && svs_stem !== nothing          # SVSTART (fvs.f:343 ≡ PPE GRSTND)
+            svs_start!(st, isempty(st.control.svs_keystem) ? svs_stem : st.control.svs_keystem;
+                       nimage0 = svs_n[], new_index = !svs_idx[], common = svs_com[])
+            svs_idx[] = true; svs_n[] = st.svs.nimage
+            svs_com[] === nothing && (svs_com[] = st.svs)
+            svs_saved[i] = svs_ppe_putstd(st.svs)             # the initial PUTSTD
+        end
         states[i] = st; stand_ids[i] = sid; mgmt_ids[i] = mid; spαs[i] = _ppe_spalpha(st)
         # sarea == the single-stand harness's sarea (gross_space, else 1) so MXSTND=1 collapses.
         sar = st.plot.gross_space > 0.0f0 ? st.plot.gross_space : 1.0f0
@@ -472,6 +486,30 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
         push!(seed, _ppe_seedvec(m.seed_class, m.seed_tpa))
     end
     ncyc = Int(states[1].control.ncycle_eff); ncyc < 1 && (ncyc = Int(states[1].control.ncycle))
+
+    # BMPPIN master path: the PPE's own WWPB state (bmppin.f options with FVS defaults — OUTOFF=F,
+    # UFLOAT=1, DENS=.002 lightning, ...) drives ALSTD1 (GPLOAD + BMSETP), BMSDIT, BMDRV and BMKILL
+    # exactly as ppmain.f sequences them; the BM stand arrays persist across master cycles.
+    if mm
+        pw = master.wwpb
+        miy = Int[Int(states[1].control.cycle_year[k]) for k in 1:ncyc+1]
+        sids = [strip(x) for x in master.stand_ids]
+        # the spatial tables come from BMSETP's SPLAEX (bmsetp.f:248) by BM-list position (ctx `locs`)
+        ctx = WwpbPpeCtx(pw; miy = miy, micyc = 2, bmend = 0, sarea = zeros(Float32, n),
+                         stdids = sids, locids = [strip(l.id) for l in master.locs], locs = master.locs)
+        _wwpb_w!(ctx)
+        gp_cset!(pw.gp, miy, ncyc)
+        bm = [WwpbStand() for _ in 1:max(n, WWPB_MXSTND)]
+        for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end   # BMCOM starts zeroed (WwpbStand() presets these to 1)
+        trees_at = Vector{Any}(undef, n); fmort_at = Vector{Vector{Float32}}(undef, n)
+        kill_out = Vector{Vector{Float32}}(undef, n)
+        cvrem = [Any[] for _ in 1:n]          # per cycle: BMKILL's (CVOLREM(·,1), CVOLREM(·,2)), or nothing (early exit)
+        btkl_at = Vector{Any}(nothing, n)     # this cycle's BTKL for bmkill.f:309 SVMORT(2), nothing = early exit
+        hostf = sp -> begin                                  # HSPEC host test of bmsdit.f / bmkill.f
+            pb = Int(pw.pbspec); h(j) = pw.hspec[j, sp] == 1
+            ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) || (pb == 3 && h(3))
+        end
+    end
 
     # per-cycle records + rendezvous channels.
     kills   = [Vector{Vector{Float32}}() for _ in 1:n]
@@ -482,7 +520,42 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     arrivals = Channel{Int}(n)
     releases = [Channel{Nothing}(1) for _ in 1:n]
 
-    make_barrier(i) = (s, old_tpa, fint) -> begin
+    # BMPPIN path: GRINCR's records at full PROB + its WK2 at the seam (post-TRIPLE on a tripling cycle)
+    svs_any = any(st -> st.svs isa SVSState, states)
+    p1arr = Channel{Int}(n); p1rel = [Channel{Nothing}(1) for _ in 1:n]
+    master_seam(i, s, wk2, prob) = begin
+        push!(snaps[i], _ppe_tree_snapshot(s.trees)); push!(fvsmort[i], copy(wk2))
+        trees_at[i] = s; fmort_at[i] = wk2
+        sv = s.svs
+        sv isa SVSState && (svs_n[] = sv.nimage; svs_saved[i] = svs_ppe_putstd(sv))   # phase 1 PUTSTD
+        put!(arrivals, i); take!(releases[i])                 # coordinator: BMSETP, BMSDIT, BMDRV, BMKILL
+        if sv isa SVSState                                    # phase 2: GETSTD, then BMKILL's SVMORT(2, BTKL, MIY(ICYC))
+            sv.nimage = svs_n[]; svs_ppe_getstd!(sv, svs_saved[i])
+            bt = btkl_at[i]
+            bt === nothing || svs_svmort!(s, 2, bt[1], bt[2]; prob = prob)
+        end
+        copyto!(wk2, kill_out[i]); push!(kills[i], copy(wk2))
+    end
+    # ppmain.f phase 1 starts only after every stand has finished phase 2 (GRADD … PUTSTD): with SVS on, the stands
+    # rendezvous here so the shared SVS common sees PUTSTD/GETSTD in PPE order (P2(1) P2(2) … P1(1) P1(2) …)
+    phase1_of(i) = s -> begin
+        (svs_any && Int(s.control.cycle) >= 1) || return nothing
+        sv = s.svs
+        sv isa SVSState && (svs_saved[i] = svs_ppe_putstd(sv); svs_n[] = sv.nimage)   # phase 2 PUTSTD
+        put!(p1arr, i); take!(p1rel[i])
+        sv isa SVSState && (svs_ppe_getstd!(sv, svs_saved[i]); sv.nimage = svs_n[])   # phase 1 GETSTD
+        return nothing
+    end
+    # OCVREM(7) (bmkill.f:318): this cycle's BMKILL addends for write_sum_file's IOSUM(8) (ldsum.f:181)
+    cv_rd = zeros(Int, n)                     # write_sum_file asks once per grown cycle, after grow_cycle!
+    cv_of(i) = () -> (cv_rd[i] += 1; cv_rd[i] <= length(cvrem[i]) ? cvrem[i][cv_rd[i]] : nothing)
+    make_barrier(i) = mm ? PPEWwpbSeam((s, old_tpa, fint) -> begin
+        t = s.trees; nn = t.n
+        wk2 = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]   # the Prognosis WK2 of GRINCR
+        @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # PROB is still the cycle-start PROB
+        master_seam(i, s, wk2, old_tpa[1:nn])
+        @inbounds for k in 1:nn; t.tpa[k] = max(old_tpa[k] - wk2[k], 0.0f0); end
+    end, (s, full, wk2) -> master_seam(i, s, wk2, full), cv_of(i), phase1_of(i)) : (s, old_tpa, fint) -> begin
         t = s.trees; nn = t.n
         fmort = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]
         @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # beetle works on cycle-start stand
@@ -505,15 +578,44 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     for i in 1:n
         tasks[i] = @async begin
             io = IOBuffer()
+            sv = states[i].svs
+            sv isa SVSState && (sv.nimage = svs_n[]; svs_ppe_getstd!(sv, svs_saved[i]))   # cycle 1 phase-1 GETSTD
             write_sum_file(io, states[i]; period = Int(period), stand_id = stand_ids[i],
                            mgmt_id = mgmt_ids[i], variant = variant_code(states[i].variant),
                            date = date, time = time, wwpb_barrier = make_barrier(i))
+            # PPE GROEND writes no "End of projection" picture (the SVOUT is MAIN's, fvs.f:463)
+            sv isa SVSState && (svs_n[] = sv.nimage)
             String(take!(io))
         end
+        bind(arrivals, tasks[i])                             # a failing stand closes the rendezvous (no hang)
+        bind(p1arr, tasks[i])
     end
 
     for _cyc in 1:ncyc                                        # coordinator (lockstep master cycles)
-        for _ in 1:n; take!(arrivals); end                   # wait for every stand at the seam
+        for _ in 1:n                                         # wait for every stand at the seam
+            try
+                take!(arrivals)
+            catch
+                for tk in tasks; istaskfailed(tk) && fetch(tk); end   # rethrow the stand's own error
+                rethrow()
+            end
+        end
+        if mm
+            _ppe_master_cycle!(ctx, bm, _cyc, miy, trees_at, fmort_at, kill_out, cvrem, hostf, btkl_at, svs_any)
+            for i in 1:n; put!(releases[i], nothing); end
+            if svs_any && _cyc < ncyc                             # every stand through phase 2 → phase 1 in order
+                for _ in 1:n
+                    try
+                        take!(p1arr)
+                    catch
+                        for tk in tasks; istaskfailed(tk) && fetch(tk); end
+                        rethrow()
+                    end
+                end
+                for i in 1:n; put!(p1rel[i], nothing); end
+            end
+            continue
+        end
         ls = WwpbLandscape(xloc, yloc, area, stock)
         bmdrv_multi!(ls, dep, w, coeffs; area = area, iyr1 = Int(iyr1), iyr2 = Int(iyr2),
                      usera = usera, selfa = selfa, userc = userc, urmax = urmax, outoff = outoff)
@@ -522,11 +624,94 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     end
 
     sums = String[fetch(tasks[i]) for i in 1:n]
+    mm && return (sums = sums, kills = kills, snaps = snaps, fvsmort = fvsmort, stand_ids = stand_ids, ncyc = ncyc,
+                  ctx = ctx, bm = bm, cvrem = cvrem,
+                  bml = String(take!(ctx.bml)), bmc = String(take!(ctx.bmc)))
     return (sums = sums, kills = kills, snaps = snaps, fvsmort = fvsmort,
             landscapes = landscapes, stand_ids = stand_ids, ncyc = ncyc,
             seed = seed, area = area, xloc = xloc, yloc = yloc, stock = stock,
             spαs = spαs, w0_seed = w0_seed, iyr1 = Int(iyr1), iyr2 = Int(iyr2),
             usera = usera, selfa = selfa, userc = userc, urmax = urmax, outoff = outoff)
+end
+
+# One master cycle of the BMPPIN path, run by the coordinator once every stand waits at its seam (ppmain.f):
+# ALSTD1 = GPLOAD (gp_cycl!) + BMSETP (reads no tree state, so running it at the seam is the same as before
+# phase 1); phase 1's BMSDIT per stand (IBMSTD = the stand's position in BMSDIX, stocked only; trees in the
+# species-major ISCT/IND1 order, HSPEC hosts, BMDAMAGE LBMDAM from the inventory damage codes); ALSTD2 =
+# BMDRV; phase 2's BMKILL per stand in processing order (bmkill.f SAVEs DMX across stands, so it is not run
+# inside the stand tasks).
+function _ppe_master_cycle!(c, bm, cyc, miy, trees_at, fmort_at, kill_out, cvrem, hostf, btkl_at, svs_any)
+    p = c.p; n = length(trees_at)
+    c.micyc = cyc + 1
+    gp_cycl!(p.gp, miy[cyc], miy[cyc+1])
+    bmsetp!(c, bm)
+    _wwpb_w!(c)
+    nstd = Int(p.bmstnd)
+    # The BM arrays are indexed three ways, exactly as FVS does (docs/FVS_SOURCE_BUGS.md, WWPB under PPE item 1):
+    # BMSDIT/BMKILL at the stand's DISPERSE-list position (OPBISR), the DO-40/45 routines at SINDX = BMSDIX(ISTD)
+    # (a PPE stand number), BMHIST/stand-list keywords at the PPE stand number. They agree only when DISPERSE
+    # lists the stands 1..N in order (a later layout needs the bmout.f ISTP=0 crash fix, livecrash_bmout_istp0).
+    orders = Vector{Any}(undef, n)
+    for i in 1:n
+        s = trees_at[i]; t = s.trees
+        ind1 = _ind1_order(s)
+        ord = Tuple{Int,Vector{Int}}[]
+        for r in ind1
+            sp = Int(t.species[r])
+            (isempty(ord) || ord[end][1] != sp) && push!(ord, (sp, Int[]))
+            push!(ord[end][2], r)
+        end
+        orders[i] = ord
+        nstd > 0 || continue                                          # bmsdit.f: BMSTND <= 0 => return
+        ib = something(findfirst(==(i), view(c.bmsdix, 1:nstd)), 0)   # OPBISR
+        (ib > 0 && c.stock[ib]) || continue
+        lbm = c.micyc == 2 ? Bool[bmdam(view(t.damage, :, r), Int(t.mort_code[r]); linvon = p.linvon,
+                                         dedyrs = Int(p.dedyrs), miy1 = miy[1],
+                                         iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
+        bmsdit!(bm[ib], t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
+                slope = s.plot.slope, order = collect(ind1), is_host = hostf, lbmdam = lbm, micyc = c.micyc)
+    end
+    bmdrv_ppe!(c, bm)
+    for i in 1:n                                                      # phase 2 (ISNSRT order)
+        s = trees_at[i]; t = s.trees
+        wk2 = copy(fmort_at[i])
+        r = bmkill_ppe!(c, bm, i, t, wk2; order = orders[i], hspec = p.hspec)
+        # bmkill.f:309 SVMORT(2, BTKL, MIY(ICYC)): the WWPB share of the kill becomes SVS snags (SVRMOV switch 3,
+        # ISTATUS 90) before GRADD's SVMORT(0) books the rest — run by the stand after its phase-2 GETSTD (master_seam)
+        svs_any && (btkl_at[i] = (r !== nothing && s.svs isa SVSState) ? (c.btkl[1:t.n], Int(miy[cyc])) : nothing)
+        push!(cvrem[i], r)
+        kill_out[i] = wk2
+    end
+    return bm
+end
+
+"""
+    ppe_run_keyfile(path; variant, period=5, ...) -> NamedTuple
+
+Run a PPE master keyfile (ADDSTAND stands + AREALOCS + BMPPIN; ppe_read_master) through the live lockstep
+landscape with the BMPPIN WWPB path (ppe_run_landscape_live!'s `master`). The stands' OPEN'd tree files
+resolve against the master keyfile's directory, as FVS run from there would.
+"""
+function ppe_run_keyfile(path::AbstractString; variant, period::Integer = 5, faithful::Bool = true,
+                         date::AbstractString = "01-01-2026", time::AbstractString = "00:00:00")
+    m = ppe_read_master(path)
+    dir = dirname(abspath(path))
+    tmp = mktempdir()
+    try
+        members = PPELiveMember[]
+        for (k, txt) in enumerate(m.stand_texts)
+            kf = joinpath(tmp, "ppe_stand$(k).key")
+            write(kf, txt * "STOP\n")
+            push!(members, PPELiveMember(kf))
+        end
+        return cd(dir) do
+            ppe_run_landscape_live!(members; variant = variant, iyr1 = 0, iyr2 = 0, period = period,
+                                    faithful = faithful, date = date, time = time, master = m,
+                                    svs_stem = joinpath(dir, first(splitext(basename(path)))))   # KWDFIL (filopn.f)
+        end
+    finally
+        rm(tmp; recursive = true, force = true)
+    end
 end
 
 """

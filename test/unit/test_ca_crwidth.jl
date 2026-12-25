@@ -9,6 +9,7 @@
 # threshold), so it does NOT regress the validated CA FFE. CA is the 9th variant wired past the eastern 0.5 default.
 
 using Test
+using Printf
 using FVSjl
 
 @testset "CA FVS_TreeList CrWidth = ca_cwcalc + forest-610 BF, bit-exact vs FVSca_clean" begin
@@ -18,8 +19,8 @@ using FVSjl
     cw(sp, d, h, cr) = clamp(FVSjl.ca_cwcalc(sp, Float32(d), Float32(h), Float32(cr), ba, el, hi; forest_bf = true), 0.5f0, 99.9f0)
     # CA species indices: DF=7, WF=4, SP=16, LP=12, PP=18 (code_alpha order).
     # Oracle FVS_TreeList CrWidth (FVSca_clean cat01, inventory 1990) — these carry the folded 610 BF:
-    @test isapprox(cw(18, 6.5, 30.0,  75), 9.984; atol = 0.005)   # PP 6.5"/30'/cr75 (BF 0.918)
-    @test isapprox(cw(12, 7.2, 45.5,  16), 7.036; atol = 0.005)   # LP 7.2"/45.5'/cr16 (BF 0.944)
-    @test isapprox(cw(16, 7.9, 75.0,  25), 9.371; atol = 0.005)   # SP 7.9"/75'/cr25 (BF 1.048)
+    @test @sprintf("%.3f", cw(18, 6.5, 30.0,  75)) == "9.984"   # PP 6.5"/30'/cr75 (BF 0.918)
+    @test @sprintf("%.3f", cw(12, 7.2, 45.5,  16)) == "7.036"   # LP 7.2"/45.5'/cr16 (BF 0.944)
+    @test @sprintf("%.3f", cw(16, 7.9, 75.0,  25)) == "9.371"   # SP 7.9"/75'/cr25 (BF 1.048)
     @test 0.5f0 <= cw(18, 0.05, 0.5, 40) <= 99.9f0                # clamp holds for a tiny tree
 end

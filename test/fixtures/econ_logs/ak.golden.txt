@@ -1,0 +1,18 @@
+S|1990|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|0|289|0.0|missing
+S|2000|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2010|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|0|20|0.0|missing
+S|2030|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |180.0|0.0|180.0|0.0|-180.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |210.0|0.0|210.0|0.0|-210.0|missing|0.0|missing|missing|missing|missing|0|4212|0.0|missing
+S|2060|80|NO |240.0|0.0|240.0|0.0|-240.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |270.0|0.0|270.0|0.0|-270.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |300.0|0.0|300.0|0.0|-300.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+H|1990|WH|TSHE|263|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|289|6|6
+H|2020|SS|PISI|098|6.0|999.9000244140625|missing|missing|missing|missing|missing|missing|missing|20|1|1
+H|2050|SS|PISI|098|6.0|999.9000244140625|missing|missing|missing|missing|missing|missing|missing|917|46|46
+H|2050|WH|TSHE|263|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|913|18|18
+H|2050|WH|TSHE|263|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|1643|82|82
+H|2050|WH|TSHE|263|14.0|20.0|missing|missing|missing|missing|missing|missing|missing|154|46|46
+H|2050|MH|TSME|264|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|297|6|6
+H|2050|MH|TSME|264|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|288|14|14

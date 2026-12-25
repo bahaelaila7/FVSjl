@@ -185,28 +185,35 @@ end
     # akcur.key: a synthetic AD/RA stand (108 trees, D 3-29", three heights each) — the CUR PROFILE family. profile.f:225-228
     # R10HTS returns LMERCH but leaves HT1PRD unset, so fvsvol.f HT2TD is 0 unless LMERCH <= 0 sends PROFILE to MERLEN
     # (live: Ht2TDCF/BF 0 on every record with MCuFt > 0). akcur.live.csv = live 1990 FVS_TreeList, Float32 bit patterns.
+    # akcur_2000.live.csv = the 2000 FVS_TreeList of the PRIVATE patched oracle /workspace/.fvsup/tmp/akdgf/FVSak_dgffix:
+    # stock FVSak SIGFPEs in the cycle-0 DGF calibration (ak/dgf.f:549 LOG(0) — AD D=3.0" predicted growth 2.3E-11 is
+    # below the Float32 ULP of D; docs/patches/livecrash_ak_dgf_log0.patch takes the code's own -9.21 floor, which jl's
+    # log(0) = -Inf already reaches).
     fx = joinpath(@__DIR__, "..", "fixtures", "southeastalaska")
-    lines = readlines(joinpath(fx, "akcur.live.csv"))
-    hdr = split(lines[1], ',')
-    live = Dict{Int,Vector{String}}(parse(Int, split(l, ',')[1]) => String.(split(l, ',')[2:end]) for l in lines[2:end])
+    rd(f) = (ls = readlines(joinpath(fx, f)); (split(ls[1], ','),
+             Dict{Int,Vector{String}}(parse(Int, split(l, ',')[1]) => String.(split(l, ',')[2:end]) for l in ls[2:end])))
+    hdr, live = rd("akcur.live.csv"); hdr2, live2 = rd("akcur_2000.live.csv")
+    @test hdr == hdr2
     dir = mktempdir()
     for f in ("akcur.key", "akcur.tre"); cp(joinpath(fx, f), joinpath(dir, f)); end
     rows = cd(dir) do
         FVSjl.run_keyfile("akcur.key"; variant = FVSjl.SoutheastAlaska(), output = :sum)
         db = FVSjl.SQLite.DB(joinpath(dir, "OUT.db"))
-        out = Dict{Int,Vector{String}}()
-        q = "SELECT TreeIndex,SpeciesFVS," * join(hdr[3:end], ",") * " FROM FVS_TreeList WHERE Year = 1990"
+        out = Dict{Int,Dict{Int,Vector{String}}}(1990 => Dict(), 2000 => Dict())
+        q = "SELECT Year,TreeIndex,SpeciesFVS," * join(hdr[3:end], ",") * " FROM FVS_TreeList WHERE Year IN (1990, 2000)"
         for r in FVSjl.DBInterface.execute(db, q)
             v = collect(r)
-            out[Int(v[1])] = vcat(String(v[2]), [string(reinterpret(UInt32, Float32(x)), base = 16, pad = 8) for x in v[3:end]])
+            out[Int(v[1])][Int(v[2])] = vcat(String(v[3]), [string(reinterpret(UInt32, Float32(x)), base = 16, pad = 8) for x in v[4:end]])
         end
         FVSjl.SQLite.close(db)
         out
     end
-    @test length(live) == 108
-    @test length(rows) == length(live)
-    bad = [k for k in keys(live) if get(rows, k, String[]) != live[k]]
-    @test isempty(bad)
+    @test length(live) == 108 && length(live2) == 108
+    for (yr, lv) in ((1990, live), (2000, live2))
+        @test length(rows[yr]) == length(lv)
+        bad = [k for k in keys(lv) if get(rows[yr], k, String[]) != lv[k]]
+        @test isempty(bad)
+    end
 end
 
 @testset "AK FFE stand FVS_Fuels/FVS_Consumption (1993 cut, 2003 fire+salvage, to 2033) + QMD vs live FVSak" begin
@@ -251,7 +258,7 @@ end
         if l[1] == "FVS_Summary_QMD" || endswith(l[1], "_int") || startswith(l[2], "Standing_Snag")
             @test g == l[3]
         else
-            @test !isempty(g) && isapprox(bits(g), bits(l[3]); rtol = 1f-5)
+            @test !isempty(g) && (bits(g) == bits(l[3]))
         end
     end
 end

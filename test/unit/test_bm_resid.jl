@@ -58,7 +58,7 @@ end
         gv = [Float32(parse(Float64, g[c])) for c in num]
         for (k, c) in enumerate(num)
             if y == 2028 && c == "Standing_Dead"
-                @test isapprox(jl[y][k], gv[k]; rtol = 1f-6)   # 1 ULP (1.9869455 live, the fmdout.f sum order) — open
+                @test jl[y][k] == gv[k]   # exact (the former 1-ULP fmdout.f sum-order residual is closed)
             else
                 @test jl[y][k] == gv[k]
             end
@@ -127,11 +127,11 @@ end
         c in ("StandID", "CaseID") && continue
         @test jl[y][c] == v
     end
-    @test isapprox(jl[2032]["Ave_Pct_Root_Inf"], gold[2032]["Ave_Pct_Root_Inf"]; rtol = 1f-5)
+    @test jl[2032]["Ave_Pct_Root_Inf"] == gold[2032]["Ave_Pct_Root_Inf"]
     g2, j2 = _bm_case_table("22960873010497", "rootdis", "FVS_RD_Sum")
     # grincr.f:281-285 OLDTPA/ORMSQD at the cycle start feed RDROOT (was 0.487087 / 10.0826 vs 0.484182 / 10.154723)
     for y in (2017, 2027)
-        @test isapprox(j2[y]["Ave_Pct_Root_Inf"], g2[y]["Ave_Pct_Root_Inf"]; rtol = 1f-5)
+        @test j2[y]["Ave_Pct_Root_Inf"] == g2[y]["Ave_Pct_Root_Inf"]
     end
     # rdpr.f:78 ITRN=0 ⇒ no report: a bare stand has no FVS_RD_Sum table in live
     _, j3 = _bm_case_table("722766017290487", "rootdis", "FVS_RD_Sum")
@@ -143,8 +143,8 @@ end
     # Before: Standing_Dead 2048 0.2500 vs live 0.4512.
     gold, jl = _bm_case_table("645155287126144", "salvage", "FVS_Carbon")
     for y in sort(collect(keys(gold)))
-        @test isapprox(jl[y]["Standing_Dead"], gold[y]["Standing_Dead"]; rtol = 1f-6)
-        @test isapprox(jl[y]["Forest_Down_Dead_Wood"], gold[y]["Forest_Down_Dead_Wood"]; rtol = 1f-6)
+        @test jl[y]["Standing_Dead"] == gold[y]["Standing_Dead"]
+        @test jl[y]["Forest_Down_Dead_Wood"] == gold[y]["Forest_Down_Dead_Wood"]
     end
 end
 
@@ -160,16 +160,16 @@ end
     end
     gc, jc = _bm_case_table("12827438010497", "simfire", "FVS_Carbon")
     @test jc[2025]["Aboveground_Total_Live"] == gc[2025]["Aboveground_Total_Live"]
-    @test isapprox(jc[2035]["Forest_Down_Dead_Wood"], gc[2035]["Forest_Down_Dead_Wood"]; rtol = 1f-6)
+    @test jc[2035]["Forest_Down_Dead_Wood"] == gc[2035]["Forest_Down_Dead_Wood"]
     # fmkill.f:129 + fmsadd.f:292-296: fire-cycle mortality crowns on UNFIRE = SNGNEW-FIRKIL (was 5.60227 vs 5.53913)
     g4, j4 = _bm_case_table("41136808010497", "simfire", "FVS_Carbon")
-    @test isapprox(j4[2025]["Standing_Dead"], g4[2025]["Standing_Dead"]; rtol = 1f-6)
+    @test j4[2025]["Standing_Dead"] == g4[2025]["Standing_Dead"]
     # FMCBA's CRWDTH = the last CWIDTH's (gradd.f:254), not REGENT-grown seedlings: PERCOV ⇒ midflame wind exact (was
     # 2.1490381 vs 2.1491208). Flame/scorch carry the year-1 fuel split's ULPs (FMTBA still sums the seedlings' pre-REGENT
     # DBH, fmcba.f:246-270 at FMMAIN reads the grown ones) — open, so compared at 1E-5.
     g5, j5 = _bm_case_table("22960873010497", "simfire", "FVS_BurnReport")
     @test j5[2017]["Midflame_Wind"] == g5[2017]["Midflame_Wind"]
     for c in ("Flame_length", "Scorch_height")
-        @test isapprox(j5[2017][c], g5[2017][c]; rtol = 1f-5)
+        @test j5[2017][c] == g5[2017][c]
     end
 end

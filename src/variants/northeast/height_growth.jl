@@ -21,8 +21,8 @@
 #   HTG    = SCALE·XHT·HTG·exp(HTCON)             (SCALE=FINT/YR, YR=10; XHT=HTGMULT)
 #   size-cap to SIZCAP[sp,4]
 #
-# HTCON (= ln(HCOR2) when the small-tree height calibration LHCOR2 is on; else 0)
-# rides in via calib.htg_cor — currently 0 for NE (HCOR2 calibration not yet ported).
+# HTCON = calib.htg_cor + ln(HCOR2) when READCORH/REUSCORH set LHCOR2 (htgf.f:172-174 HTCONS entry; see the loop below;
+# strict test test/fixtures/kwcov/ne_readcorh).
 # =============================================================================
 
 include("_htcalc_tables.jl")   # const MAPNE (108), LTBHEC (127×(B1..B5,BH))
@@ -30,7 +30,7 @@ include("_htcalc_tables.jl")   # const MAPNE (108), LTBHEC (127×(B1..B5,BH))
 "HTCALC curve coefficients (B1,B2,B3,B4,B5,BH) for NE species `sp` via MAPNE."
 @inline _ne_htcoef(sp::Integer) = @inbounds LTBHEC[MAPNE[sp]]
 
-ne_htcalc_htmax(sp::Integer, si::Real) = (b = _ne_htcoef(sp); b[1] * Float32(si)^b[2])
+ne_htcalc_htmax(sp::Integer, si::Real) = (b = _ne_htcoef(sp); b[1] * fpow(Float32(si), b[2]))   # ls/htcalc.f:386 SI**B2 = powf
 
 "Tree age from current height (HTCALC mode 0). Returns 0 if at/above HTMAX."
 function ne_htcalc_age(sp::Integer, si::Real, h::Real)
@@ -99,6 +99,7 @@ function height_growth!(s::StandState, ::Northeast; scale::Float32 = 1f0)
         htg = htg1 * (1f0 + oldrn[i]) * gmod
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale * xht * htg * fexp(htcon)          # EXP(HTCON) htcalc.f → FFI companion (gfortran)
+        t.temhtg[i] = htg                              # ne/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         # size cap (SIZCAP[sp,4], default 999 for NE — TREESZCP keyword only)
         sc4 = s.control.sp_size_cap[sp, 4]
         (hti + htg) > sc4 && (htg = max(sc4 - hti, 0.1f0))

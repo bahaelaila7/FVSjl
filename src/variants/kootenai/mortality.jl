@@ -77,7 +77,7 @@ function mortality!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, book_snag
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     ba = p.basal_area
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # MORCON (kt/morts.f:646-650), RCON-time
     # kt/sitset.f:39-42 seeds BAMAX=BAMAXA(ITYPE) without LBAMAX, so kt/morts.f:188 CALL SDICAL(0,SDIMAX) re-derives
     # BAMAX=XMAX·0.5454154·PMSDIU (kt/sdical.f:203-204) — not the identity in REAL*4 (habitat 310 ⇒ 309.99994), and BAMAX
     # divides RIPP (morts.f:286): 3021216010690 cycle 2 record 11 RIPP 3.943175E-3 live / 3.9431746E-3 jl.
@@ -148,12 +148,7 @@ function mortality!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, book_snag
         # the ESTAB "best" trees are immune for 20 yr after the disturbance date: IESTAT cleared once IY(ICYC)
         # reaches it, else X·(1−XCHECK), XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1). jl ran X=1 for every record.
         x = active_mort_mult(s.control, sp, cur_year, dd)
-        if t.iestat[i] > 0
-            iyc = Int32(cur_year)
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            xchk = clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0)
-            x = x * (1f0 - xchk)
-        end
+        x = besttree_mort_x!(t, i, x, cur_year, fint)
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x
         # kt/morts.f:309-312 BARK=BRATIO(ISPC,D,HT) and D+G on the clamped D
         gsc = (dgi / KT_BKRAT[sp]) * (fint / 10f0)

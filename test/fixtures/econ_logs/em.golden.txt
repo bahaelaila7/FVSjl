@@ -1,0 +1,19 @@
+S|1990|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|0|1190|0.0|missing
+S|2000|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2010|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2020|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|0|3620|0.0|missing
+S|2030|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2040|60|NO |180.0|0.0|180.0|0.0|-180.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2050|70|NO |210.0|0.0|210.0|0.0|-210.0|missing|0.0|missing|missing|missing|missing|0|6561|0.0|missing
+S|2060|80|NO |240.0|0.0|240.0|0.0|-240.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2070|90|NO |270.0|0.0|270.0|0.0|-270.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2080|100|NO |300.0|0.0|300.0|0.0|-300.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+H|1990|WL|LAOC|073|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|520|10|10
+H|1990|DF|PSME|202|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|308|25|25
+H|1990|LP|PICO|108|6.0|10.0|missing|missing|missing|missing|missing|missing|missing|361|18|18
+H|2020|WL|LAOC|073|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|1515|30|30
+H|2020|LP|PICO|108|6.0|10.0|missing|missing|missing|missing|missing|missing|missing|1301|65|65
+H|2020|LP|PICO|108|10.0|20.0|missing|missing|missing|missing|missing|missing|missing|804|80|80
+H|2050|ES|PIEN|093|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|1003|20|20
+H|2050|PP|PIPO|122|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|3821|76|76
+H|2050|PP|PIPO|122|10.0|14.0|missing|missing|missing|missing|missing|missing|missing|1737|87|87

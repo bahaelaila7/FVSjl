@@ -1,0 +1,52 @@
+diff --git a/base/update.f b/base/update.f
+--- a/base/update.f
++++ b/base/update.f
+@@ -30,6 +30,9 @@
+       INCLUDE 'PLOT.F77'
+ C
+ C
++      INCLUDE 'CWDCOM.F77'
++C
++C
+ COMMONS
+ C
+       LOGICAL DEBUG
+@@ -60,6 +63,18 @@
+       DO 90 J=I1,I2
+       I=IND1(J)
+ C----------
++C  TT PONDEROSA PINE (TT/REGENT.F) HAS A NEGATIVE SMALL-TREE HEIGHT
++C  INCREMENT ABOVE ABOUT 290 SQ FT OF BASAL AREA. A HEIGHT THAT WOULD
++C  REACH ZERO STOPS CWCALC AT ALOG(H): USE THE 0.1 FOOT MINIMUM OF
++C  CI/REGENT.F (AND THE DBH REGENT SETS FROM THE HEIGHT). A SPECIES
++C  WITH A CWEQN DOES NOT CALL CWCALC AND IS LEFT AS IT IS.
++C----------
++      IF (VARACD.EQ.'TT' .AND. IS.EQ.10 .AND. .NOT.LSPCWE(IS) .AND.
++     &    HT(I)+HTG(I).LE.0.0) THEN
++        IF (DBH(I).LT.3.0) DBH(I)=DBH(I)+0.001*(0.1-HTG(I))
++        HTG(I)=0.1
++      ENDIF
++C----------
+ C  ADD THE HEIGHT INCREMENT TO THE HEIGHTS
+ C----------
+       HT(I) = HT(I)+HTG(I)
+diff --git a/strp/esgent.f b/strp/esgent.f
+--- a/strp/esgent.f
++++ b/strp/esgent.f
+@@ -48,6 +48,16 @@
+       CALL REGENT (.TRUE.,ITRNIN)
+       DO 100 I=ITRNIN,ITRN
+       N=ISP(I)
++C
++C     TT PONDEROSA PINE: NO HEIGHT OF ZERO OR LESS, WHICH STOPS CWCALC
++C     AT ALOG(H) (SEE BASE/UPDATE.F). ESTAB CALLS CWCALC FOR EVERY NEW
++C     RECORD, WITH A CWEQN TOO.
++C
++      IF(VARACD.EQ.'TT' .AND. N.EQ.10 .AND.
++     &   HT(I)+HTG(I)*WK4(I).LE.0.0) THEN
++        IF(DBH(I).LT.3.0) DBH(I)=DBH(I)+0.001*(0.1-HTG(I))
++        HTG(I)=0.1
++      ENDIF
+       HTEMP=HT(I) +HTG(I)
+       HTG(I)=HTG(I)*WK4(I)
+       HT(I)=HT(I) +HTG(I)

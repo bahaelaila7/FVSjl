@@ -309,7 +309,6 @@ function ak_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     s.control.growth_ifinth == 0 && return s                       # IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 10f0
     scale3 = AK_RG_REGYR / finth
-    ncalht = 5                                                      # NCALHT (grinit.f; CALBSTAT keyword unported)
     @inbounds for sp in 1:23
         i1 = isct[sp, 1]; i1 == 0 && continue            # LHTCAL all .TRUE. (grinit.f:110)
         i2 = isct[sp, 2]
@@ -326,11 +325,11 @@ function ak_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             term = t.ht_growth[i] * scale3
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
-        n < ncalht && continue
+        sm_cal_skip!(s, sp, n) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
+        cornew = sm_cal_trap!(s, sp, n, cornew)
         c.htg_cor_init[sp] = flog(cornew)
     end
     return s

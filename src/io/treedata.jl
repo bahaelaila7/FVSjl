@@ -152,9 +152,18 @@ struct TreeRecord
     damage::NTuple{6,Int32}  # 3 damage-agent/severity pairs  (IDAMCD)
     mort_code::Int32         # mortality code                 (IMC1)
     cut_code::Int32          # cut/removal code               (KUTKOD)
-    pest_vars::NTuple{5,Int32} # pest extension variables     (IPVARS)
+    plot_vars::NTuple{5,Int32} # plot site data: slope, aspect, habitat, topographic position, site prep (IPVARS; intree.f:113)
     birth_age::Float32       # age at birth, if supplied      (ABIRTH)
+    cull::Float32            # percent cull (DB CULL column)  (CULL)
+    decay::Int32             # decay class (DB DECAYCD)       (DECAYCD)
+    wdld_stems::Int32        # woodland stems (DB WDLND_STEMS) (WDLDSTEM)
 end
+# The tree-file / CSV / ORGANON readers carry no CULL/DECAYCD/WDLND_STEMS: dbstreesin.f zeroes them (RCULL=0, …) and only
+# a DATABASE tree table fills them.
+TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
+           mort_code, cut_code, plot_vars, birth_age) =
+    TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
+               mort_code, cut_code, plot_vars, birth_age, 0f0, Int32(0), Int32(0))
 
 """
     parse_tree_record(fields, line) -> TreeRecord | nothing
@@ -195,7 +204,7 @@ end
 _tree_field_values(r::TreeRecord) = (
     r.plot, r.id, r.tpa, r.history, r.species_code, r.dbh, r.diam_growth, r.height,
     r.top_height, r.ht_growth, r.crown_pct, r.damage..., r.mort_code, r.cut_code,
-    r.pest_vars..., r.birth_age,
+    r.plot_vars..., r.birth_age,
 )
 
 # Render one field value to text. Floats use Fortran implied decimals (no point,

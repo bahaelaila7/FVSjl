@@ -39,6 +39,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
     scale2 = NE_REGENT_YR / fint       # YR/FNT — convert the FNT-yr small-tree DG to the 10-yr basis
     random_on = s.control.dg_stddev_bound >= 1f0   # DGSD (default 2) ⇒ ±10% random
     cur_year = current_cycle_year(s)
+    wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:nspecies(s.variant)
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
@@ -69,7 +70,10 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
             htgr_s = max(htgr_s * gmod, 0.1f0)
             xwt = d <= NE_REGENT_XMIN ? 0f0 : (d - NE_REGENT_XMIN) / (NE_REGENT_XMAX - NE_REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             dgk = t.diam_growth[i]   # large-tree DG (inside-bark) to blend toward
             # regent.f:373 blends the small-tree DG with the PER-TRIPLE large-tree DG: central uses DG(I),
             # upper uses DG(ITRIPU)=stash.dgU, lower uses DG(ITRIPL)=stash.dgL (the FRU/FRL serial-corr
@@ -89,6 +93,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                 dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
             end
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ne/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
                 if random_on
@@ -108,8 +113,9 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                     dg = 0f0; direct = d + 0.001f0 * hk
                 else
                     bark = bark_ratio(c.bark_a, c.bark_b, sp, d)
-                    dkk = _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true, isne = true)
-                    dk  = h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true, isne = true)
+                    w = regent_wykoff_dk(wyk, sp, d, h, hk)   # NOHTDREG-calibrated: Wykoff (ne/regent.f Wykoff block + LHTDRG/IABFLG gate)
+                    dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true, isne = true) : w[2]
+                    dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true, isne = true)) : w[1]
                     if dk < 0f0 || dkk < 0f0
                         dg = htg * 0.2f0 * bark * xrdgro      # regent.f:359 degenerate fallback
                         dgsm = dg
@@ -117,7 +123,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                         dgsm = (dkk - dk) * bark * xrdgro
                         dgsm < 0f0 && (dgsm = 0f0)
                         dds = dgsm * (2f0 * bark * d + dgsm) * scale2
-                        dgsm = sqrt((d * bark)^2 + dds) - bark * d
+                        dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # ne/regent.f:365 (D*BARK)**2.0 — powf in the NE build (regent.o calls powf), not x*x
                         dgsm < 0f0 && (dgsm = 0f0)
                     end
                     dggr = dgsm * (1f0 - xwt) + xwt * dgk_l   # blend with PER-TRIPLE large-tree DG (regent.f:373)

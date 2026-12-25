@@ -25,8 +25,8 @@ using FVSjl, Test, SQLite, DBInterface
     @test length(rows) == 5
     for (id, tcf, mcf, trh) in rows
         id = strip(id)
-        @test tcf ≈ live_tcum[id] rtol = 5e-5
-        @test mcf ≈ get(live_mcum, id, 0.0) atol = 1e-4
+        @test (id, tcf) == (id, live_tcum[id])            # exact (was rtol 5e-5: ITRUNC=INT(THT·100+.5) fix, intree.f:517)
+        @test (id, mcf) == (id, get(live_mcum, id, 0.0))
         @test trh == live_trunc_m[id]                      # metric TruncHt (m) — only the THT trees are top-killed
     end
 end

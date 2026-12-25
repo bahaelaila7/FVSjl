@@ -245,17 +245,13 @@ end
 # canada/bc regent.f:1593-1595: a small tree whose new height HK stays below 4.5 ft gets DBH(K)=0.1+DIAM(ISPC)*.01+HK*0.001
 # with DG(K)=0, set directly (and the :1627 min-diameter floor lives in the ELSE branch). jl took DG=0 then floored DBH to
 # DIAM: SkyRanch-0.3m 2029 seedlings DBH 1.0453 cm jl vs 0.2731 live. The values now follow live's formula; the remaining
-# per-record differences there are a ZZRAN draw-to-record offset (open).
+# per-record ZZRAN draw-to-record offset once seen there is closed (2026-12-24).
 @testset "BC REGENT sub-4.5 ft DBH(K)=0.1+DIAM*.01+HK*.001 (canada/bc regent.f:1593-1595)" begin
     c = _case("BC", "SkyRanch-0.3m", "none")
     @test !c.crashed
-    # the mismatching 2029 DBH cells are a permutation of live's values (the open draw-to-record offset), not jl's old
-    # DIAM-floored 1.0453 cm everywhere: their gold and jl sums agree within 5% (before: jl ≈ 3.9× live)
-    dm = [m for m in c.ms if m.file == "FVS_TreeList_Metric" && m.col == "DBH" && m.year == "2029"]
-    sg = sum(m -> something(tryparse(Float64, m.gold), 0.0), dm; init = 0.0)
-    sj = sum(m -> something(tryparse(Float64, m.got), 0.0), dm; init = 0.0)
-    @test abs(sg - sj) <= 0.05 * max(sg, 1.0)            # measured 294.3 live / 288.3 jl (was 287.0 / 1110.6)
-    @test count(m -> m.file == "FVS_TreeList_Metric" && m.col == "DG" && m.year == "2029", c.ms) <= 2
+    # every 2029 TreeList_Metric cell now matches live (the former ZZRAN draw-to-record offset, asserted as a ≤5% DBH-sum
+    # band + ≤2 DG cells, is closed — re-measured 2026-12-24: 0 mismatching cells)
+    @test count(m -> m.file == "FVS_TreeList_Metric" && m.year == "2029", c.ms) == 0
 end
 
 # BC under TIMEINT 5 (tiered BC stands, live FVSbc DB relink): canada/bc's DGDRIV/HTGF/REGENT/MORTS read DG on the YR=10

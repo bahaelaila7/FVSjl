@@ -14,6 +14,7 @@
 # formula is a deterministic bit-exact target (matched to the oracle's own print precision).
 # =============================================================================
 using Test
+using Printf
 using FVSjl
 const F = FVSjl
 
@@ -55,14 +56,14 @@ const F = FVSjl
         # records that DGDRIV back-dates to an internally-computed diameter the DGF DEBUG dump prints
         # only to F11.4 (=0.0828); for a sub-0.1" tree ln(D) is hyper-sensitive to that 5th digit, so
         # they are INPUT-print-limited (the ORGANON decimal-vs-hex lesson), not a formula error.
-        atol = d < 0.1f0 ? 2e-3 : 6e-5
-        @test round(lndds, digits=4) ≈ orc atol=atol
+        # (b) the two sub-0.1" trees keep a band (their D input is print-limited); every other tree == the F7.4 print
+        d < 0.1f0 ? (@test round(lndds, digits=4) ≈ orc atol=2e-3) : (@test @sprintf("%.4f", lndds) == @sprintf("%.4f", orc))
     end
 
     # --- DGCONS: DGCON(ISPC) reproduced to the op/dgf.f format-9030 print (F9.5) ---
     dgcon_cases = [(2, 0.79385f0), (10, -0.18469f0), (11, 0.89793f0), (13, 0.92083f0), (15, 2.04686f0)]
     @testset "DGCONS DGCON ISPC $(ispc)" for (ispc, orc) in dgcon_cases
-        @test round(F.op_dgcon(ispc, ifor, elev, slope, asp, SITEAR[ispc]), digits=5) ≈ orc atol=2e-5
+        @test @sprintf("%.5f", F.op_dgcon(ispc, ifor, elev, slope, asp, SITEAR[ispc])) == @sprintf("%.5f", orc)   # == F9.5 print
     end
 
     # --- HTGF: (ISPC, D, DG, HT, ICR) → oracle HTG(I) (op/htgf.f format 901, pre-scale) ---
@@ -97,7 +98,7 @@ const F = FVSjl
             F.op_htg_default(ispc, sindx, d, ht, Float32(icr), avh, ba_htg, dg, d2,
                              sitage, sitht, agmax, htmax2)
         end
-        @test round(htg, digits=2) ≈ orc atol=6e-3            # oracle print is F9.2
+        @test @sprintf("%.2f", htg) == @sprintf("%.2f", orc)   # == the oracle's F9.2 print
     end
 
     # coefficients(::Olympic) now returns a valid struct (was: errored) so the growth path dispatches.

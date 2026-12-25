@@ -13,6 +13,7 @@
 # Pillar 4 (type-stable hot path): `@inferred` on the per-cycle ENTRY points — concrete inferred return,
 # no `Any`/`Union` leaking out. Robust stdlib assertion (no JET/version flakiness, no new dependency).
 
+using Test, FVSjl
 const _HOTPATH_CASES = [
     ("snt01", FVSjl.Southern()),
     ("net01", FVSjl.Northeast()),

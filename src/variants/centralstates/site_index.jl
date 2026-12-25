@@ -62,6 +62,9 @@ end
 
 # CS forest codes (cs/forkod.f JFOR) → IFOR index, and per-IFOR default lat/long/elev.
 const _CS_JFOR = Int32[905, 908, 912, 911]              # Mark Twain, Shawnee, Hoosier, Wayne-Hoosier
+# cs/forkod.f SELECT CASE (KODFOR): tribal / OTSA pseudo-codes → IFOR (7509 → Shawnee, the rest → Mark Twain).
+const _CS_FORKOD_RES = Dict{Int,Int}(7110=>1, 7111=>1, 7112=>1, 7202=>1, 7203=>1, 7204=>1, 7205=>1, 7210=>1,
+    7509=>2, 7602=>1, 7606=>1, 7608=>1, 7609=>1, 7611=>1)
 const _CS_FOR_DEFAULTS = Dict(                           # forkod.f:173-186 (IFOR 4 shares IFOR 3)
     1 => (37.95f0, 91.77f0, 10f0),
     2 => (37.74f0, 88.54f0,  4f0),
@@ -74,16 +77,18 @@ const _CS_FOR_DEFAULTS = Dict(                           # forkod.f:173-186 (IFO
 FORKOD (cs/forkod.f): map the user forest code to a CS forest index (`IFOR`) via `JFOR`,
 remap Wayne-Hoosier (IFOR 4 → Hoosier 3), then set the default TLAT/TLONG/ELEV for that
 forest when the stand has none (needed by the crown-width CCF Hopkins index). An
-unrecognized/absent code keeps the grinit default `IFOR=1` (Mark Twain — 37.95/91.77/10).
-Tribal pseudo-codes also map to IFOR=1, identical to the default fallthrough.
+unrecognized/absent code keeps the grinit default `IFOR=1` (Mark Twain — 37.95/91.77/10). The tribal pseudo-codes
+map by the forkod.f CASE table (`_CS_FORKOD_RES`; 7509 → IFOR 2 Shawnee — MEASURED FVScs_up cs_allsp STDINFO 7509: jl
+ran it as the default Mark Twain, every .sum row off). Finally KODFOR = JFOR(IFOR) (forkod.f end).
 """
 function cs_forkod_defaults!(s::StandState)
     p = s.plot
     code = Int32(p.user_forest_code)
     ifor = 1                                              # cs/grinit.f:186 default
     idx = findfirst(==(code), _CS_JFOR)
-    idx !== nothing && (ifor = idx)
+    haskey(_CS_FORKOD_RES, Int(code)) ? (ifor = _CS_FORKOD_RES[Int(code)]) : idx !== nothing && (ifor = idx)
     ifor == 4 && (ifor = 3)                               # Wayne-Hoosier (911) → Hoosier (912)
+    p.user_forest_code = _CS_JFOR[ifor]                   # forkod.f: KODFOR = JFOR(IFOR)
     lat0, long0, elev0 = _CS_FOR_DEFAULTS[ifor]
     p.latitude  == 0f0 && (p.latitude  = lat0)
     p.longitude == 0f0 && (p.longitude = long0)

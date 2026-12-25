@@ -84,11 +84,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # FMCBA's FMTBA(KSP) += FMPROB·DBH·DBH·0.0054542 per record (left to right), then FMCFMD's STNDBA = Σ FMTBA over
     # SPECIES 1..MAXSP and BAPCT(I) = 100·(FMTBA(I)/STNDBA) (ca/fmcba.f:459-460, ca/fmcfmd.f:214-222 (oc byte-identical)) — the per-species association
     # of the CI/BM/NC fix (was a per-record Σ of PROB·D² and a per-record BAPCT accumulation).
-    bapct = zeros(Float32, 50); stndba = 0f0; fmtba = zeros(Float32, 50)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    bapct = zeros(Float32, 50); stndba = 0f0; fmtba = fmcfmd_fmtba(s, 50)
     @inbounds for sp in 1:50; stndba += fmtba[sp]; end
     if stndba > 0.001f0
         @inbounds for sp in 1:50; bapct[sp] = 100f0 * (fmtba[sp] / stndba); end
@@ -104,7 +100,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     if 1 <= ift <= 11 && 1 <= jss <= 18
         eqwt[_nc_findmod(_CA_CWHRFMD[ift, jss])] = 1f0
     else
-        eqwt[8] = 1f0
+        rcdset!(s, 2)                                      # ca/fmcfmd.f:303-308: RCDSET only — EQWT(8) is NOT set
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
@@ -119,7 +115,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         end
         if imd[1] == 0 && imd[2] == 0
-            eqwt[8] = 1f0
+            eqwt[8] = 1f0; rcdset!(s, 2)                   # ca/fmcfmd.f:343-345
         elseif imd[1] != 0 && imd[2] != 0 && imd[1] != imd[2]
             eqwt[imd[1]] = cwhr_wt[1]; eqwt[imd[2]] = cwhr_wt[2]
         end
@@ -135,5 +131,5 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS; st = s)
 end

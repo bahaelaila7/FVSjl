@@ -2,8 +2,8 @@
 #
 # RESETAGE makes the stand age equal field 2 at the activity's date (IAGE = age−IDT+IY(1)).
 # RESAGE runs after DISPLY, so the reset year's own .sum row keeps the old age and the rebase
-# shows the FOLLOWING row. It affects only the AGE + MAI columns. No scheduler is needed — it
-# is a pure function of the row year, applied in summary_row. Checks: SETS the fields; the AGE
+# shows the FOLLOWING row. It affects only the AGE + MAI columns. The keyword schedules act 443;
+# RESAGE (`resage!`) enacts the last one due in its cycle. Checks: SETS the fields; the AGE
 # column rebases (≠ no-RESETAGE); FORTRAN bit-exact (AGE/MAI match).
 
 using Test, FVSjl
@@ -23,7 +23,10 @@ _ra_base(path) = [split(l) for l in eachline(path)
     s.control.cycle_year[1] = Int32(1990); s.control.year = 5f0
     FVSjl.kw_resetage!(s, FVSjl.KeywordRecord("RESETAGE", "", ["2000", "30", fill("", 10)...],
                        Float32[2000, 30, zeros(Float32, 10)...], [true, true, falses(10)...], 12, FVSjl.KW_OK, 0))
-    @test s.control.age_reset_year == Int32(2000) && s.control.age_reset_age == Int32(30)
+    # initre.f opt 92 → OPNEW(IDT, 443, (age)): an activity, enacted by RESAGE (resage.f) after DISPLY in its cycle
+    a = only(s.control.acts.resage)
+    @test a.year == Int32(2000) && a.icflag == Int32(443) && a.params[1] == 30f0
+    @test s.control.age_reset_year == Int32(-1)
 
     key = joinpath(_RA_DIR, "resetage.key"); sav = joinpath(_RA_DIR, "resetage.sum.save")
     if !isfile(key) || !isfile(sav)

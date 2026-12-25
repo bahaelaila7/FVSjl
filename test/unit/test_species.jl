@@ -4,7 +4,7 @@
 
 using Test
 using FVSjl
-using FVSjl: SN_NSPECIES, init_blockdata!, DEFAULT_TREE_FORMAT, coefficients
+using FVSjl: SN_NSPECIES, init_blockdata!, DEFAULT_TREE_FORMAT, coefficients, MAXSP
 
 @testset "species table shapes & anchors (loaded from CSV)" begin
     c = coefficients(Southern())

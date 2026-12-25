@@ -37,7 +37,8 @@ struct EasternMontana <: AbstractVariant end
 variant_code(::EasternMontana) = "EM"
 nspecies(::EasternMontana) = 19
 htg_period(::EasternMontana) = 10f0     # /CONTRL/ YR = 10 (em IFINT=10), like CR/KT/NE/CS/LS
-# mort_ri_scale / mort_dbh_threshold: TODO — reconcile vs em/morts.f in the mortality chunk.
+# Mortality: EM has its own mortality! (mortality.jl, em/morts.f — RI halving :622, LZEIDE?DBHZEIDE:DBHSTAGE gate :316-317), so
+# the shared driver's mort_ri_scale / mort_dbh_threshold hooks are not consulted.
 
 const EM_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "easternmontana"))
 

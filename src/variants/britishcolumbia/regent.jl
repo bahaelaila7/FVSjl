@@ -7,8 +7,16 @@
 #   • ZZRAN (V3): HTGR = max(0, HTGR1 + ZZRAN·ST_COEF%SD)  [cornered class, seed 55329];
 #   • DBH-from-height = bc_st_dbh (POWER form HHT1·(H-4.5)^HHT2 + DADJ);
 #   • per-subcycle density via bc_tree_ccf (chunk-5 CCF spine).
-# ⚠ V2 regime + SBS logistic branch TODO. Bounds XMINV3/XMAXV3: sp14=2/4 confirmed, others fill(2/4) TODO.
+# V2 (LV2ATV) zones take the exp-form RHCON model; SBS zones the logistic bc_v3_sthg_sbs (regent.f:1386-1393) over the
+# bc_sbs_ccf partition. Bounds XMINV3/XMAXV3 = 2/4 for every species (regent.f:211-212).
 # =============================================================================
+
+# The zones whose small-tree HTG is the Zumrawi logistic model over the SBSCC CCF partition. Stock regent.f tests only
+# INDEX(BEC%Zone,'SBS') (:1252, :1343, :1386, :1755, :1831), so an SBPS stand — whose ST_COEF sets 21-27 are logistic sets
+# naming SBPSmc/mk/dc/xc — fed logistic constants to the log-linear EXP(CON+…) and trapped (:1401 overflow). FVSjl follows
+# the private patched oracle FVSbc_sthgzone (docs/patches/livecrash_bc_sthgzone.patch: SBS .OR. SBPS, as becset.f:856-859
+# and morts already test), byte-identical to stock wherever stock completes.
+bc_sthg_logistic(zone::AbstractString) = occursin("SBS", zone) || occursin("SBPS", zone)
 
 """Small-tree site setup (regent MORCON-analog): resolve ST_COEF ip + RHCON per species (V3)."""
 function bc_regcons!(s::StandState)
@@ -16,12 +24,59 @@ function bc_regcons!(s::StandState)
     zone, series = bc_stand_zone(s)
     nsp = nspecies(BritishColumbia())
     ip = zeros(Int, nsp); rhcon = zeros(Float32, nsp)
+    v3 = !bc_lv2atv(zone)
     @inbounds for sp in 1:nsp
         ip[sp] = bc_resolve_stcoef(sp, series, zone)
+        (v3 && ip[sp] > 0) && (s.calib.bc_stg_ip[sp] = Int32(ip[sp]))   # regent.f:2093-2106 STG%… loaded for a fit species
         # V3 RHCON (regent.f:2112): 0 base, ln(RCOR2) when small-tree HT calibrated (default RCOR2=1 ⇒ 0)
         rhcon[sp] = (ctl.regh_cor2_on && ctl.regh_cor2[sp] > 0f0) ? flog(ctl.regh_cor2[sp]) : 0f0
     end
     return ip, rhcon
+end
+
+# STG%SD(ISPC) as REGENT reads it (regent.f:1547): the species' own ST_COEF row when fit, else the row an earlier stand
+# of the run loaded (COMMON /BCPLT2/ STG, never reset), else the zero static init.
+@inline function _bc_stg_sd(s::StandState, ip::AbstractVector{Int}, sp::Int)
+    k = ip[sp] > 0 ? ip[sp] : Int(s.calib.bc_stg_ip[sp])
+    return k > 0 ? BC_STCOEF[k].SD : 0f0
+end
+
+"""
+    bc_regcal_density(s, temba, temccf) -> (banext, rdnext)
+
+canada/bc/regent.f LSTART small-tree height calibration stand density per subcycle: NTYR = IFINTH (:1106), NPER =
+⌈NTYR/REGYR⌉ with the KPER split (:1110-1121); BANEXT/RDNEXT(J) = TEMBA/TEMCCF (:1714-1717) and, when NPER > 1, the DO 49
+projection (:1726-1749) over every record I=1,ITRN: D1 = WK3 (the backdated DBH, dub_wk3), D2 = D1 + DG/BRATIO with DG the
+DO-220 calibration DG, BI/CI = 10-year BA/CCF change (CCFCAL MODE 1 at D1 and D2 with PROB), PN = P·0.985**K (__powisf2),
+RDNEXT(J) += K·CI/P·PN and BANEXT(J) += K·BI·PN. The same projection as the growth-mode subcycles, from calibration data.
+"""
+function bc_regcal_density(s::StandState, temba::Float32, temccf::Float32)
+    t = s.trees; c = s.calib
+    ntyr = Int(s.control.growth_ifinth); iyr = 5                     # REGYR = 5
+    nper = ntyr ÷ iyr; (ntyr % iyr != 0) && (nper += 1); nper < 1 && (nper = 1)
+    kper = zeros(Int, nper); itot = ntyr; nn = nper
+    @inbounds for k in 1:nper
+        if nn == 1; kper[k] = itot; break; end
+        kper[k] = itot ÷ nn; itot -= kper[k]; nn -= 1
+    end
+    banext = fill(temba, nper); rdnext = fill(temccf, nper)
+    if nper > 1
+        @inbounds for i in 1:t.n
+            sp = Int(t.species[i]); pr = t.tpa[i]; bark = bc_bratio(sp)
+            d1 = length(c.dub_wk3) >= i ? c.dub_wk3[i] : t.dbh[i]
+            d2 = d1 + do220_dg(s, i, t.dbh[i], bark) / bark
+            b1 = 0.005454154f0 * d1 * d1; b2 = 0.005454154f0 * d2 * d2
+            c1 = bc_tree_ccf(sp, d1, pr); c2 = bc_tree_ccf(sp, d2, pr)
+            bi = (b2 - b1) / 10f0; ci = (c2 - c1) / 10f0
+            k = 0
+            for j in 2:nper
+                k += kper[j-1]; pn = pr * fpowi(0.985f0, k)       # 0.985**K = __powisf2
+                rdnext[j] += Float32(k) * ci / pr * pn
+                banext[j] += Float32(k) * bi * pn
+            end
+        end
+    end
+    return banext, rdnext
 end
 
 """BC `small_tree_growth!` — V3 small-tree height + DBH increment (regent.f main body)."""
@@ -42,7 +97,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     if v2
         regch_v2 = bc_v2_regch(aspect, slope)
         @inbounds for sp in 1:nsp
-            con_v2[sp] = bc_v2_rhcon(sp, regch_v2) + s.calib.htg_cor_small[sp]
+            con_v2[sp] = bc_v2_rhcon_sei(s, sp, regch_v2) + s.calib.htg_cor_small[sp]
         end
     end
     # subcycle count + lengths (regent.f:186-203, mirror KT)
@@ -76,6 +131,9 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
         end
     end
     delmax = (avh/36f0)*(0.01232f0*relden - 1.75f0); delmax > 0f0 && (delmax = 0f0)
+    # regent.f:1252-1268: an SBS zone (V3) partitions the records' CCF once, before the subcycles.
+    sbs = !v2 && bc_sthg_logistic(zone)
+    sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, n) : (Float32[], Float32[], 0f0)
     wk3 = Float32[t.height[i] for i in 1:n]
     # subcycle height accumulation (regent.f:1273-1458). Each subcycle ALSO adds the SMALL trees' own CCF/BA
     # contribution to the NEXT subcycle's density (regent.f:1450-1458) — omitting it collapsed RDNEXT (e.g.
@@ -97,6 +155,8 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             bal = (1f0 - pct/100f0) * baj
             incr = v2 ? fexp(max(-40f0, con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) +
                                 BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal)) :
+                   sbs ? bc_v3_sthg_sbs(ip[sp], h1, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf,   # regent.f:1344-1345
+                                        rhcon[sp], aspect, slope) :
                         bc_v3_sthg(sp, ip[sp], h1, bal, rdj, rhcon[sp], aspect, slope)
             xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
             h2 = h1 + incr * (kpj/regyr) * xrhgro
@@ -129,7 +189,11 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     @inbounds for i in order
         sp = Int(t.species[i]); d = t.dbh[i]
         xmn = v2 ? BC_RG_V2_XMIN[sp] : BC_RG_XMIN[sp]; xmx = v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp]
-        (d >= xmx || t.tpa[i] <= 0f0 || (!v2 && ip[sp] < 1)) && continue
+        # DO 30 has no STG%FIT test (regent.f:1493-1512): a species without a small-tree fit (most of SBS/SBPS: PW, LW,
+        # BG, HW, CW, PY, EP) still draws its ZZRAN, blends XWT·HTG and gets the DBH dub — with HTGR1 = 0 (the subcycles
+        # skipped it at :1292) and STG%SD = what the last stand of the run that fit it loaded (:2095-2106, never reset;
+        # c.bc_stg_ip carried by run_keyfile), 0 in a fresh process — so HTGR = MAX(0, ZZRAN·SD).
+        (d >= xmx || t.tpa[i] <= 0f0) && continue
         h = t.height[i]
         htgr1 = wk3[i] - h; htgr1 < 0f0 && (htgr1 = 0f0)
         htg_large = t.ht_growth[i]      # large-tree HTG (height_growth!) for the XWT blend — read before l=0 overwrites
@@ -152,7 +216,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             end
             # V2: MULTIPLICATIVE error HTGR=HTGR1·exp(ZZRAN·HSIGMA) (regent.f:1544); V3: additive + ST_COEF.SD
             htgr = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) :
-                        max(0f0, htgr1 + zzran * BC_STCOEF[ip[sp]].SD)
+                        max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
             htg = htgr*(1f0 - xwt) + xwt*htg_large
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
             dg = 0f0; dbhk = -1f0
@@ -208,7 +272,22 @@ const BC_RG_V2_RHLH  = Float32[0.4214,0.2716,0.3907,0.3487,0.3417,0.2354,0.5843,
 const BC_RG_V2_RHCCF = Float32[-0.00591,-0.00654,-0.00591,-0.00391,-0.00391,-0.00391,-0.00654,-0.00391,-0.00391,-0.00654,-0.00391,-0.00391,-0.00391,-0.00591,-0.00391]
 const BC_RG_V2_RHBAL = Float32[-0.37199,-0.41532,-0.40043,-0.25355,-0.34693,-0.12013,-0.24172,-0.253,-0.22957,-0.47299,-0.25349,-0.25349,-0.25349,-0.40043,-0.25349]
 const BC_RG_V2_RHSC  = Float32[1.47,1.6204,1.4932,0.9981,1.0202,0.8953,1.2336,1.0964,1.0667,1.7311,0.8953,0.8953,0.8953,1.4932,0.8953]
-const BC_RG_V2_IRHHAB = Int[3,3,4,3,1,1,5,1,4,3,3,3,3,4,3]     # regent MAPHAB(ITYPE=4, sp)
+const BC_REGENT_MAPHAB = (
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,1,1,1,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[4,4,4,4,4,4,4,1,4,4,4,1,1,2,5,5,5,5,1,4,3,4,4,4,4,4,4,3,4,4],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,1,1,3,3,3,3,3,3,3],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,3,3,3,3,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,3,3,3,3,1,1,1,1,1,1,1,1,1,1,1,1],
+    Int[5,5,5,5,1,1,1,5,5,5,5,4,4,2,6,6,6,6,6,4,4,3,4,5,5,5,4,4,5,5],
+    Int[1,1,1,1,1,1,1,1,1,1,1,1,1,2,4,4,4,4,1,1,1,1,1,1,1,1,1,3,1,1],
+    Int[4,4,4,4,4,4,4,4,4,4,4,4,3,2,5,5,5,5,1,4,4,4,4,4,4,4,1,3,3,4],
+    Int[1,1,1,3,3,1,1,3,3,3,3,1,1,2,4,4,4,4,1,3,3,3,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3],
+    Int[4,4,4,4,4,4,4,1,4,4,4,1,1,2,5,5,5,5,1,4,3,4,4,4,4,4,4,3,4,4],
+    Int[3,3,3,3,3,3,3,3,3,3,3,3,1,2,4,4,4,4,1,3,3,2,3,3,3,3,3,3,3,3])   # [sp][ITYPE] ({path} DATA MAPHAB(30,MAXSP))
 const BC_RG_V2_RHHAB = ([  # [sp][1..6]
     Float32[-0.2146,-0.0941,-0.3141,0,0,0], Float32[-0.2146,-0.0941,-0.3296,0,0,0],
     Float32[-0.2146,-0.0941,-0.5401,-0.3948,0,0], Float32[-0.2146,-0.0941,-0.2776,0,0,0],
@@ -229,9 +308,21 @@ const BC_RG_V2_HSIGMA = 0.59f0
 bc_v2_regch(aspect::Real, slope::Real) = BC_RG_V2_RHGL[2] +
     (BC_RG_V2_RSAB[1] + BC_RG_V2_RSAB[2]*fcos(Float32(aspect)) + BC_RG_V2_RSAB[3]*fsin(Float32(aspect))) * Float32(slope)
 
-"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(IRHHAB,sp) (regent.f:2024, NI case, no RCOR2)."""
-bc_v2_rhcon(sp::Integer, regch::Real) =
-    Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_RG_V2_IRHHAB[sp]]
+"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024, no RCOR2)."""
+bc_v2_rhcon(sp::Integer, regch::Real, itype::Integer = 4) =
+    Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_REGENT_MAPHAB[sp][itype]]
+
+"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE plus, for an SEI species, regent.f:2032-2035
+`V2SEICOR = MAX(1E-6, V2SEICOR); RHCON += SEISHT·LOG(V2SEICOR)` (SEISHT = 1.0, htgf.f:1714)."""
+function bc_v2_rhcon_sei(s::StandState, sp::Integer, regch::Real)
+    cb = bc_v2_bec!(s)
+    rh = bc_v2_rhcon(sp, regch, cb.bc_itype)
+    if cb.bc_lltdgok[sp]
+        cb.bc_v2seicor[sp] = max(1.0f-6, cb.bc_v2seicor[sp])
+        rh += 1f0 * flog(cb.bc_v2seicor[sp])
+    end
+    return rh
+end
 
 """
     bc_esgent!(s, nstart; fint, atba, atccf, atavh, ba_pre, relden_pre, pccf_pre)
@@ -256,7 +347,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     con_v2 = zeros(Float32, nsp)
     if v2
         regch_v2 = bc_v2_regch(s.plot.aspect, s.plot.slope)
-        @inbounds for sp in 1:nsp; con_v2[sp] = bc_v2_rhcon(sp, regch_v2) + s.calib.htg_cor_small[sp]; end
+        @inbounds for sp in 1:nsp; con_v2[sp] = bc_v2_rhcon_sei(s, sp, regch_v2) + s.calib.htg_cor_small[sp]; end
     end
     regyr = 5.0f0; dgsd = s.control.dg_sd; yr_now = current_cycle_year(s)
     # regent.f:1106-1121 subcycles (NTYR = INT(FINT) − 5 under LESTB); ITOT ends as the last KPER.
@@ -299,6 +390,8 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     end
     wk3 = Float32[t.height[i] for i in 1:t.n]
     delmax = (temaht / 36f0) * (0.01232f0 * temccf - 1.75f0); delmax > 0f0 && (delmax = 0f0)
+    sbs = !v2 && bc_sthg_logistic(zone)                                  # regent.f:1252-1268 over all ITRN records
+    sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
     order = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f SPESRT → IND1 (new records)
     ky = 0
     @inbounds for j in 1:nper
@@ -316,6 +409,8 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             bal = baj
             incr = v2 ? fexp(max(-40f0, con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) +
                                 BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal)) :
+                   sbs ? bc_v3_sthg_sbs(ip[sp], h1, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf,
+                                        rhcon[sp], s.plot.aspect, s.plot.slope) :
                         bc_v3_sthg(sp, ip[sp], h1, bal, rdj, rhcon[sp], s.plot.aspect, s.plot.slope)
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             h2 = h1 + incr * (kpj / regyr) * xrhgro
@@ -337,7 +432,6 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     # DO 30: HTGR1 + ZZRAN, XWT=0, size cap, DBH/DG (LESTB: DBH=DG=DK), DGBND.
     @inbounds for i in order
         sp = Int(t.species[i]); d = t.dbh[i]
-        (!v2 && ip[sp] < 1) && continue
         xmx = v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp]
         d >= xmx && continue
         h = t.height[i]
@@ -350,7 +444,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             if dgsd >= 1f0
                 while true; zzran = bachlo(s.rng, 0f0, 1f0); (zzran <= 1f0 && zzran >= -1.5f0) && break; end
             end
-            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * BC_STCOEF[ip[sp]].SD)
+            htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         end

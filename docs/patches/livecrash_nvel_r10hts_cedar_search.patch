@@ -1,0 +1,36 @@
+--- a/volume/NVEL/profile.f
++++ b/volume/NVEL/profile.f
+@@ -1743,6 +1743,8 @@
+          HTD = LMERCH + STUMP
+       ENDIF
+ 
++C     ISP IS SET ONLY FOR THE FOUR SPECIES BELOW (SAME AS R10TAP)
++      ISP='  '
+       IF(EQNUM(8:10).EQ.'042') ISP='AC'
+       IF(EQNUM(8:10).EQ.'242') ISP='RC'
+       IF(EQNUM(8:10).EQ.'098') ISP='SS'
+@@ -2006,7 +2008,10 @@
+                IF(DS(KNOL).GE.LIMD)  GO TO 4541
+             ENDIF
+             
+-            IF(DS(KNOL).LT.LIMD)  KNOL = KNOL - 1
++C           NO LOG FITS (H < STUMP + 16.3): THERE IS NO DS(0)
++            IF(KNOL.GT.0) THEN
++               IF(DS(KNOL).LT.LIMD)  KNOL = KNOL - 1
++            ENDIF
+             HITOP = HITOP - 16.3
+ C            HX(KNOL+2) = H
+             DS(KNOL+2) = 0.0
+@@ -2048,6 +2053,12 @@
+ 
+             HITOP = HITOP - C
+             C = C * 0.1
++C----------
++C      A STEM ALREADY THINNER THAN TOP AT THE START OF THE SEARCH NEVER
++C      COMES WITHIN 0.001 INCH OF IT: THE STEP SHRANK UNTIL IT UNDERFLOWED
++C      (SIGFPE; AN ENDLESS LOOP WITHOUT TRAPS). THE HEIGHT REACHED STANDS.
++C----------
++            IF(C.LT.1.0E-7) GO TO 5543
+ 
+             GO TO 5566
+  

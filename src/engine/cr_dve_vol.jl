@@ -22,50 +22,33 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
     (d < 1.0f0 && drc < 1.0f0) && return vol
     reg = voleq[1:3]; spc = voleq[8:10]
     d2h = d * d * h
-    # Region-2 DVE (VOLEQ 1:1=='2') → R2OLDV (volume/NVEL/r2oldv.f). CR's region-2 DVE set is all WOODLAND/
-    # hardwood (065/066/069/106/814/823/998 + 475): Chojnacky INT-339 cubes TCUFT=(a+b·(D²H)^⅓+c·MSTEM)³, D²H
-    # on DRC if present, MSTEM=1 single-stem (FCLASS==1) else 0. GCUFT=TCUFT (VOL1=VOL4=TCUFT, no board). The
-    # `**3.` is gfortran-folded to X·X·X (integer cube — negatives cube to <0 → floored to 0, not NaN).
-    if reg[1] == '2'
-        h <= 0.0f0 && return vol
-        dd2h = drc > 0.0f0 ? drc * drc * h : d2h
-        cr3 = fpow(dd2h, 1.0f0 / 3.0f0)
-        ms = fclass == 1 ? 1.0f0 : 0.0f0
-        b = if spc == "065";      -0.08728f0 + 0.135420f0*cr3 - 0.019587f0*ms   # Utah juniper
-            elseif spc == "066";   0.02434f0 + 0.119106f0*cr3                    # Rocky Mtn juniper
-            elseif spc == "069";  -0.19321f0 + 0.136101f0*cr3 + 0.038187f0*ms   # oneseed juniper
-            elseif spc == "106";  -0.20296f0 + 0.150283f0*cr3 + 0.054178f0*ms   # pinyon pine (R2)
-            elseif spc == "475";  -0.13363f0 + 0.128222f0*cr3 + 0.080208f0*ms   # mountain mahogany
-            elseif spc == "814";  -0.13600f0 + 0.145743f0*cr3                    # Gambel oak
-            elseif spc == "823";   0.12853f0 + 0.105885f0*cr3                    # bur oak
-            elseif spc == "998";  -0.13822f0 + 0.121850f0*cr3                    # other hardwoods
-            else; return vol                                                     # region-2 conifer — not in CR forest table
-            end
-        tcuft = b * b * b
-        spc == "475" && drc < 3.0f0 && d < 3.0f0 && (tcuft = 0.1f0)              # FIA <3" floor (r2oldv.f:447)
-        tcuft < 0.0f0 && (tcuft = 0.0f0)
-        vol[1] = tcuft; vol[4] = tcuft                                           # VOL1 total, VOL4 gross-merch
+    if reg[1] == '2'                                           # R2OLDV (nvel_dve.jl); a '01' call's VOL(4)/(7) split is not kept
+        v = nvel_r2oldv(voleq, d, h, 0f0; fclass = fclass, drc = drc)
+        vol[1] = v.v1; vol[2] = v.v2; vol[4] = v.v4; vol[10] = v.v10
         return vol
     end
     entire = 0.0f0; gcuft6 = 0.0f0; gcuft4 = 0.0f0; twvol = 0.0f0
     intbdft = 0.0f0; scbdft = 0.0f0; um4 = 0.0f0; um6 = 0.0f0
-    d1 = 1.0f0 / d; d15 = fpow(d, 1.5f0)                       # DBHOB^-1, DBHOB^1.5
+    # gfortran integer powers: DBHOB**2 = D*D (so C*DBHOB**2 = C·(D·D), not (C·D)·D), DBHOB**(-1) = 1/D,
+    # DBHOB**(-2) = 1/(D·D), DBHOB**(-3) = 1/(D·(D·D)) — not products of 1/D. MEASURED FVScr_up r3d2hv.f 301DVEW202
+    # GCUFT4 (grinit CR stand 2000: LP D 8.160954/24.000002 MCuFt 1 ULP).
+    d1 = 1.0f0 / d; d2inv = 1.0f0 / (d * d); d3inv = 1.0f0 / (d * (d * d)); d15 = fpow(d, 1.5f0)
 
     if spc == "093"                                            # Engelmann spruce, etc.
         entire = 0.225466f0 + 0.002170f0 * d2h
-        um6 = -0.2664752f0 + 0.006129f0 * ((6f0^3 * h) / d15) + 0.007431f0 * d * d
+        um6 = -0.2664752f0 + 0.006129f0 * ((6f0^3 * h) / d15) + 0.007431f0 * (d * d)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (5.987363f0 - 9.847918f0 * d1 - (-300.812808f0) * d1 * d1 - 2855.342454f0 * d1 * d1 * d1)
-        scbdft = intbdft * (0.878454f0 - 15.998458f0 * d1 * d1)
-        um4 = -0.2664752f0 + 0.006129f0 * ((4f0^3 * h) / d15) + 0.007431f0 * d * d
+        intbdft = gcuft6 * (5.987363f0 - 9.847918f0 * d1 - (-300.812808f0) * d2inv - 2855.342454f0 * d3inv)
+        scbdft = intbdft * (0.878454f0 - 15.998458f0 * d2inv)
+        um4 = -0.2664752f0 + 0.006129f0 * ((4f0^3 * h) / d15) + 0.007431f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "113"                                        # SW white/bristlecone/limber/foxtail pine
         entire = 0.160889f0 + 0.002032f0 * d2h
-        um6 = -0.213005f0 + 0.004912f0 * ((6f0^3 * h) / d15) + 0.006061f0 * d * d
+        um6 = -0.213005f0 + 0.004912f0 * ((6f0^3 * h) / d15) + 0.006061f0 * (d * d)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.691967f0 - 7.520114f0 * d1 - 216.348366f0 * d1 * d1)
+        intbdft = gcuft6 * (6.691967f0 - 7.520114f0 * d1 - 216.348366f0 * d2inv)
         scbdft = intbdft * (1.006086f0 - 2.384660f0 * d1)
-        um4 = -0.213005f0 + 0.004912f0 * ((4f0^3 * h) / d15) + 0.006061f0 * d * d
+        um4 = -0.213005f0 + 0.004912f0 * ((4f0^3 * h) / d15) + 0.006061f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "122" && reg == "300"                        # ponderosa pine (R3 self-contained)
         if d2h <= 31629.91964f0
@@ -77,35 +60,107 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
         scbdft *= 10.0f0
         gcuft6 = d2h <= 33590.92207f0 ? (-1.7751f0 + 0.0018897f0 * d2h) : (-13.542f0 + 0.00224f0 * d2h)
         entire = 0.081072f0 + 0.001984f0 * d2h
-        um4 = -0.125349f0 + 0.003604f0 * ((4f0^3 * h) / d15) + 0.005406f0 * d * d
+        um4 = -0.125349f0 + 0.003604f0 * ((4f0^3 * h) / d15) + 0.005406f0 * (d * d)
         gcuft4 = entire - um4
-        um6 = -0.125349f0 + 0.003604f0 * ((6f0^3 * h) / d15) + 0.005406f0 * d * d
+        um6 = -0.125349f0 + 0.003604f0 * ((6f0^3 * h) / d15) + 0.005406f0 * (d * d)
         twvol = um6 - um4
         # NOTE: 122+300 leaves INTBDFT=0 (r3d2hv fills VOL(10)=INTBDFT=0; board = SCBDFT only)
     elseif spc == "015" && reg == "301"                        # white fir (R3-01)
         entire = 0.210904f0 + 0.001840f0 * d2h
-        um6 = -0.182700f0 + 0.001248f0 * ((6f0^3 * h) / d) + 0.006245f0 * d * d       # NOTE: /D (^1.0), not /D^1.5
+        um6 = -0.182700f0 + 0.001248f0 * ((6f0^3 * h) / d) + 0.006245f0 * (d * d)       # NOTE: /D (^1.0), not /D^1.5
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.246875f0 - 7.019940f0 * d1 - 201.958728f0 * d1 * d1)
-        scbdft = intbdft * (1.0f0 - 1.888144f0 * d1 - 8.851449f0 * d1 * d1)
-        um4 = -0.182700f0 + 0.001248f0 * ((4f0^3 * h) / d) + 0.006245f0 * d * d
+        intbdft = gcuft6 * (6.246875f0 - 7.019940f0 * d1 - 201.958728f0 * d2inv)
+        scbdft = intbdft * (1.0f0 - 1.888144f0 * d1 - 8.851449f0 * d2inv)
+        um4 = -0.182700f0 + 0.001248f0 * ((4f0^3 * h) / d) + 0.006245f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
     elseif spc == "202" && reg == "301"                        # Douglas-fir (R3-01)
         entire = 0.438374f0 + 0.001756f0 * d2h
-        um6 = -0.083149f0 + 0.001219f0 * ((6f0^3 * h) / d) + 0.005417f0 * d * d       # /D (^1.0)
+        um6 = -0.083149f0 + 0.001219f0 * ((6f0^3 * h) / d) + 0.005417f0 * (d * d)       # /D (^1.0)
         gcuft6 = max(entire - um6, 0f0)
-        intbdft = gcuft6 * (6.587353f0 - 0.892716f0 * d1 - 243.514909f0 * d1 * d1)
+        intbdft = gcuft6 * (6.587353f0 - 0.892716f0 * d1 - 243.514909f0 * d2inv)
         scbdft = intbdft * (1.000897f0 - 4.100072f0 * fpow(d, -1.177748f0))
-        um4 = -0.083149f0 + 0.001219f0 * ((4f0^3 * h) / d) + 0.005417f0 * d * d
+        um4 = -0.083149f0 + 0.001219f0 * ((4f0^3 * h) / d) + 0.005417f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
         scbdft *= 0.932f0
+    elseif spc == "202" && reg == "302"                        # Douglas-fir (R3-02)
+        entire = 0.341133f0 + 0.001918f0 * d2h
+        um6 = -0.187631f0 + 0.006719f0 * ((6f0^3 * h) / d15) + 0.005364f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (6.597174f0 - 0.894047f0 * d1 - 243.877967f0 * d2inv)
+        scbdft = intbdft * (0.870260f0 - 19.495942f0 * d2inv)
+        um4 = -0.187631f0 + 0.006719f0 * ((4f0^3 * h) / d15) + 0.005364f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "015" && reg == "302"                        # white fir (R3-02)
+        entire = 0.157777f0 + 0.002009f0 * d2h
+        um6 = -0.187563f0 + 0.006326f0 * ((6f0^3 * h) / d15) + 0.006041f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (5.736445f0 - 1.720934f0 * d1 - 74.573790f0 * d2inv)
+        scbdft = intbdft * (1.017248f0 - 1.870568f0 * d1 - 8.514451f0 * d2inv)
+        um4 = -0.187563f0 + 0.006326f0 * ((4f0^3 * h) / d15) + 0.006041f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "746"                                        # aspen
+        entire = 0.0327f0 + 0.002311f0 * d2h
+        um6 = -0.236432f0 + 0.005802f0 * ((6f0^3 * h) / d15) + 0.006080f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (6.688085f0 - (-1.276851f0 * d1) - (-4.504804f0 * d2inv) - 1423.985244f0 * d3inv)
+        scbdft = intbdft * (0.887891f0 - 17.19374f0 * d2inv)
+        um4 = -0.236432f0 + 0.005802f0 * ((4f0^3 * h) / d15) + 0.006080f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "122" && (reg == "301" || reg == "302")      # HANN_PP, TOPD 4.0 (r3d2hv.f:575-710)
+        h < 4.5f0 && return vol                                # ERRFLAG 4
+        if d < 21f0 && reg == "301"                            # blackjack, 301HAB0122
+            entire = 0.0810724804f0 + 0.00198351037f0 * d2h
+            um6 = -0.125349396f0 + 0.00360421889f0 * ((6f0^3 * h) / d15) + 0.00540634204f0 * (d * d)
+            um4 = -0.125349396f0 + 0.00360421889f0 * ((fpowi(4f0, 3) * h) / d15) + 0.00540634204f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (6.84751736f0 - 7.69491322f0 * d1 - 221.377226f0 * d2inv)
+            scbdft = intbdft * (0.96579222f0 - 0.40579028f0 * d1 - 16.93678414f0 * d2inv)
+        elseif d < 21f0                                        # 302HAB0122
+            entire = 0.0483082948f0 + 0.00204968419f0 * d2h
+            um6 = -0.133967845f0 + 0.00650174839f0 * ((6f0^3 * h) / d15) + 0.00490223789f0 * (d * d)
+            um4 = -0.133967845f0 + 0.00650174839f0 * ((4f0^3 * h) / d15) + 0.00490223789f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (7.58122078f0 - 8.51941410f0 * d1 - 245.097535f0 * d2inv)
+            scbdft = intbdft * (0.993986685f0 - 1.463486622f0 * d1 - 12.40584877f0 * d2inv)
+        else                                                   # old growth, 300HAB1122
+            entire = 0.237204154f0 + 0.00221122919f0 * d2h
+            um6 = 0.0185465259f0 + 0.000788175798f0 * ((6f0^3 * h) / d) + 0.00505513624f0 * (d * d)
+            um4 = 0.0185465259f0 + 0.000788175798f0 * ((4f0^3 * h) / d) + 0.00505513624f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (7.10051404f0 - 7.97921881f0 * d1 - 229.556497f0 * d2inv)
+            scbdft = intbdft * (0.982101210f0 - 0.926027395f0 * d1 - 14.49443523f0 * d2inv)
+        end
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "310" || spc == "314"                        # maple: (a + b·D2H**0.3333 + c·single-stem)**3
+        if d > 3f0 || drc > 3f0
+            drc > 0f0 && (d2h = drc * drc * h)
+            b = -0.29013f0 + 0.126114f0 * fpow(d2h, 0.3333f0) + 0.14489f0 * (fclass != 1 ? 0f0 : 1f0)
+            gcuft4 = b * b * b
+        end
+        entire = gcuft4
+        unt == 1 && (gcuft6 = gcuft4)
     elseif spc == "060" || spc == "106" || spc == "800" || spc == "999"   # WOODLAND (VOLEQU(2:3)="00" ⇒ INT-391)
         # r3d2hv.f:320-328/365/428-435/455-461 write the square term as (C*D2HA*D2HA) = (C·D2HA)·D2HA — not C·D2HA²
         # (MEASURED FVScr_clean 742164474290487 300DVEW060 OJ TCuFt 1-ULP, mixed sign, 40 cells).
         if d > 3.0f0 || drc > 3.0f0
             drc > 0f0 && (d2h = drc * drc * h)
             d2ha = d2h / 1000.0f0
-            if spc == "060"
+            y(a, b, c) = a + b * d2ha + (c * d2ha) * d2ha
+            z(a, b, c) = a + b * d2ha + c / d2ha
+            g2 = SubString(reg, 2, 3); lo = d2ha <= 5f0
+            if spc == "060" && g2 == "01"
+                gcuft4 = lo ? y(-0.05f0, 2.48f0, 0.057f0) : z(4.24f0, 2.48f0, -14.29f0)
+            elseif spc == "060" && g2 == "02"
+                gcuft4 = fclass != 1 ? (lo ? y(-0.169f0, 1.9246f0, 0.053f0) : z(3.805f0, 1.9246f0, -13.249f0)) :
+                                       (lo ? y(-0.002f0, 1.7385f0, 0.181f0) : z(13.572f0, 1.7385f0, -45.246f0))
+            elseif spc == "106" && g2 == "01"
+                gcuft4 = lo ? y(-0.07f0, 2.51f0, 0.098f0) : z(7.29f0, 2.51f0, -24.53f0)
+            elseif spc == "106" && g2 == "02"
+                gcuft4 = lo ? y(-0.073f0, 2.1608f0, 0.0804f0) : z(5.961f0, 2.1608f0, -20.112f0)
+            elseif spc == "800" && g2 == "01"
+                gcuft4 = fclass != 1 ? (lo ? y(-0.181f0, 2.1917f0, 0.0208f0) : z(-1.742f0, 2.1917f0, 5.205f0)) :
+                                       (lo ? y(-0.02f0, 2.1896f0, 0.127f0) : z(9.502f0, 2.1896f0, -31.74f0))
+            elseif spc == "060"
                 bp = 6.0f0
                 gcuft4 = fclass != 1 ?
                     (d2ha <= bp ? -0.129f0 + 2.0255f0 * d2ha + (0.1011f0 * d2ha) * d2ha : 10.786f0 + 2.0255f0 * d2ha - 43.663f0 / d2ha) :
@@ -249,9 +304,10 @@ function cr_bftopk(bbfv::Float32, d::Float32, h::Float32, vmax::Float32, bark::F
         htmrch = (bhat * bftopd / d) / (1f0 - ahat * bftopd / d)
         stump = 1f0 - bfstmp / h
         if lcone
-            s3 = stump * stump * stump
-            volm = s3 - htmrch * htmrch * htmrch
-            voltk = s3 - pht * pht * pht
+            # base/bftopk.f:61-62 VOLM = STUMP**3-HTMRCH**3. ; VOLTK = STUMP**3. - PHT**3. — the integer **3 is a
+            # multiply, every **3. is powf (not the cftopk.f integer-**3 cube)
+            volm = stump * stump * stump - fpow(htmrch, 3f0)
+            voltk = fpow(stump, 3f0) - fpow(pht, 3f0)
             bbfv = bbfv * voltk / volm
         else
             voltk = _behre(pht, stump, ahat, bhat)
@@ -265,19 +321,16 @@ function compute_volumes_cr!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; c = s.control; sd = s.coef.species
     imodty = Int(s.plot.model_type)
-    # CR volume merch standards (cr/sitset.f): IMODTY 3 (Black-Hills PP) vs the rest.
-    is3 = imodty == 3
-    dbhmin = is3 ? 9f0 : 5f0
-    topd   = is3 ? 6f0 : 4f0
-    stump  = 1f0
-    # Board-foot min DBH (cr/sitset.f): IMODTY 3 → 9; else 7 (IFOR<IGFOR=13) / 9. Board top DOB = 6.
-    ifor   = Int(s.plot.forest_idx)
-    bfmind = is3 ? 9f0 : ((ifor > 0 && ifor < 13) ? 7f0 : 9f0)
+    # CR volume merch standards = the species' VOLUME/BFVOLUME-changed Control.sp_* (defaults cr/sitset.f:
+    # IMODTY 3 DBHMIN 9 / TOPD 6, else 5 / 4; BFMIND 9 (IMODTY 3) / 7 (IFOR<IGFOR) / 9; BFTOPD 6; STMP/BFSTMP 1).
+    # fvsvol.f CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (fvsvol.f:164-167/371-373), MCF gated D ≥ DBHMIN, BBFV
+    # D ≥ BFMIND, ie/vols.f:351-363 board gate, CFTOPK/BFTOPK on the same. (Was hard-wired by IMODTY/IFOR.)
     iregn  = Int(s.plot.user_forest_code) ÷ 100    # stand region (MRULES keys merch bucking on REGN)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) refills it from the NVEL
     # HT1PRD of the cubic (TOPD·BARK) and board (BFTOPD·BARK) calls. DVE (dvest.f) returns no HT1PRD ⇒ 0.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     # Include the DEAD partition (t.n+1 : t.n+ndead) so the cycle-0 FVS_TreeList dead records carry volume
     # (dbstrls.f emits input dead trees with volume). Dead slots never feed stand totals (summary iterates
     # 1:t.n), so this is side-effect-free for the .sum; it only fills the otherwise-unused dead vol slots.
@@ -293,23 +346,36 @@ function compute_volumes_cr!(s::StandState)
         eq = veq[sp]
         mdl = length(eq) >= 6 ? eq[4:6] : "   "
         nvb = startswith(eq, "NVB")
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         vbark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : cr_bratio(sd, sp, d, imodty)
+        dbhmin = c.sp_dbh_min[sp]; topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
+        bfmind = c.sp_bf_dbhmin[sp]; bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
         v = if mdl == "DVE"
             # fvsvol.f:164,194-199: the CF call runs PROD='02' (UNT 3 ⇒ VOL(4)=GCUFT4) — PROD='01' only for region
             # 8/9 or LFIANVB at D≥SCFMIND; the BF call (PROD='01', UNT 1) supplies only VOL(2), fvsvol.f:497-499
             # restores TVOL(4)/TVOL(7) from the CF call.
-            cr_dve_vol(eq, d, h; unt = 3)
+            cr_dve_vol(eq, d, h; unt = 3, fclass = nvel_formclass(s, sp, d))
         elseif nvb
             # fvsvol.f:87-90: a LIVE (vols.f:135 IMC<6) top-killed tree passes BRKHT=ITRNC/100 ⇒ NSVB trims VOL(1)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
             brk = (i <= t.n && t.trunc[i] > 0 && h >= 4.5f0) ? Float32(t.trunc[i]) / 100f0 : 0f0
-            cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, brkht = brk,
-                       ht2td = htb)   # TCF+MCF+board
-        elseif mdl == "FW2"
-            cr_fw2_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, iregn = iregn, sf_hs = true,
-                       ht2td = htb)   # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
+            if bfstmp == stump
+                cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                           brkht = brk, ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
+            else                                       # the BF call's STUMP = BFSTMP (fvsvol.f:371)
+                vc = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                                brkht = brk, ht2td = htb, log_ft3 = lft)
+                hcf = htb[1]
+                vb = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = bfstmp, bftopd = bftopd, iregn = iregn,
+                                brkht = brk, ht2td = htb, log_bf = lbf)
+                htb[1] = hcf; vc[2] = vb[2]; vc
+            end
+        elseif mdl == "FW2"                            # TCF+MCF+board; MERLEN via SF_HS (profile.f:203)
+            tf, mf, bff, htb[1], htb[2] = west_fw2_natcrs(eq, d, h, c, sp, htb; bark = vbark, iregn = iregn,
+                                                          board_cor = 'Y', merch_opt = _NVB_R3_OPT, lbf = lbf, lft = lft)
+            vv = zeros(Float32, 15); vv[1] = tf; vv[4] = mf; vv[2] = bff; vv
         else
             zeros(Float32, 15)
         end
@@ -321,18 +387,22 @@ function compute_volumes_cr!(s::StandState)
         mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
-        bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1)[2] : v[2]) : 0f0
+        bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1, fclass = nvel_formclass(s, sp, d))[2] : v[2]) : 0f0
+        bfok = west_bf_ok(c, sp, d)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
         # FULL-height cubic + board volumes reduced to the standing broken stem via the Behre taper. VMAX=full
         # cubic (v[1]); H=t.height=NORMHT; board specs BFSTMP=1/BFTOPD=6 (grinit.f:91, sitset.f:527).
         # NVB (vols.f:191): no CFTOPK; BFTOPK (vols.f:390) still runs with BFMAX = the NSVB-truncated TVOL(1).
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             bk = vbark; vmax = tcf
+            lv_note!(s.scratch, i, vmax, bk, h)
             nvb || ((tcf, mcf) = cr_cftopk(tcf, mcf, d, h, vmax, bk, Int(t.trunc[i]), stump, topd))
-            bf = cr_bftopk(bf, d, h, vmax, bk, Int(t.trunc[i]), 1f0, 6f0)
+            bfok && (bf = cr_bftopk(bf, d, h, vmax, bk, Int(t.trunc[i]), bfstmp, bftopd))
         end
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = scf; t.bdft_vol[i] = bf
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end
@@ -344,24 +414,29 @@ end
 # (fmcrbout.f:127). Verified vs live crt01.sng CURR VOLUME: TCF matches, MCF ran ~15-18% low.
 function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2,Float32}
     (d < 1f0 || h <= 0f0) && return (0f0, 0f0)
-    c = s.control; sd = s.coef.species
-    imodty = Int(s.plot.model_type); is3 = imodty == 3
-    topd = is3 ? 6f0 : 4f0; stump = 1f0
+    c = s.control; sd = s.coef.species; c.merch_init || init_merch_standards!(s)
+    imodty = Int(s.plot.model_type)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]      # NATCRS CF call: the species' (VOLUME-changed) TOPD/STMP
     iregn = Int(s.plot.user_forest_code) ÷ 100
     eq = s.species.vol_eq[sp]
     mdl = length(eq) >= 6 ? eq[4:6] : "   "
     v = if mdl == "DVE"
-            cr_dve_vol(eq, d, h; unt = 3)                     # the CF call's PROD='02' (fvsvol.f:164)
+            cr_dve_vol(eq, d, h; unt = 3, fclass = nvel_formclass(s, sp, d))                     # the CF call's PROD='02' (fvsvol.f:164)
         elseif startswith(eq, "NVB")
-            cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn)
+            cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, bftopd = c.sp_bf_topd[sp],
+                       iregn = iregn)
         elseif mdl == "FW2"
             cr_fw2_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, iregn = iregn,
-                       sf_hs = true)   # the same NATCRS→SF_HS merch top as compute_volumes_cr! (fmsvol.f FMSVL2)
+                       bftopd = c.sp_bf_topd[sp], merch_opt = _NVB_R3_OPT, sf_hs = true)   # as compute_volumes_cr! (FMSVL2)
         else
             return (0f0, 0f0)
         end
-    return (max(v[1], 0f0), d >= (is3 ? 9f0 : 5f0) ? max(v[4] + v[7], 0f0) : 0f0)
+    return (max(v[1], 0f0), d >= c.sp_dbh_min[sp] ? max(v[4] + v[7], 0f0) : 0f0)
 end
 
 "CR total cubic on (d, h) with no top-kill (the FMCFMD oak-brush live bole basis)."
-cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 = cr_nocut_cuft(s, sp, d, h)[1]
+function cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
+    lg = h > 0f0 ? fmsvol_legacy(s, sp, d, h) : nothing    # METHC off NVEL: FMSVOL's CFVOL (legacy_vol.jl)
+    lg === nothing || return lg[1]
+    return cr_nocut_cuft(s, sp, d, h)[1]
+end

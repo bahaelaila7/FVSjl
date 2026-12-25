@@ -255,8 +255,8 @@ function kt_regcons!(s::StandState)
     kotfor = Int(p.forest_idx); kktype = Int(p.habitat_code)
     slope = p.slope; elev = p.elevation; asp = p.aspect
     ca = fcos(asp); sa = fsin(asp)
-    igl = Int(p.geo_location)                       # IGL = KFOR(IFOR) from forkod (sp11 only); 0 → default 3
-    (igl < 1 || igl > 3) && (igl = 3)
+    igl = Int(p.geo_location)                       # IGL = KFOR(IFOR) from forkod (sp11 only); unset → grinit.f:193 IGL=2
+    (igl < 1 || igl > 3) && (igl = 2)
     rhcon = zeros(Float32, 11)
     @inbounds for sp in 1:11
         irhfor = (1 <= kotfor <= 10) ? Int(KT_RG_MAPLOC[kotfor, sp]) : 1
@@ -713,11 +713,11 @@ function kt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue                                         # NCALHT
+        sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)
+        c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nh, cornew))
     end
     return s
 end

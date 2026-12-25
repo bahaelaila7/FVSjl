@@ -20,6 +20,7 @@
 # (MCF 310.3→310.0, BF 2184→2188) move with the merch top.
 
 using Test
+using Printf
 using FVSjl
 const _M = FVSjl
 
@@ -39,9 +40,9 @@ const _M = FVSjl
     @test tp(1)  == (56, 10)  # OS → all-other/misc
 
     # --- DOUBLE_BARK (blmvol.f:838-934) ---
-    @test isapprox(_M._blm_double_bark(1, 12.7f0), 0.903563f0 * 12.7f0^0.989388f0; atol = 1f-4)  # DF
-    @test isapprox(_M._blm_double_bark(13, 20.0f0), 0.859045f0 * 20.0f0; atol = 1f-4)             # sugar pine
-    @test isapprox(_M._blm_double_bark(56, 25.0f0), 25.0f0 / 1.071f0; atol = 1f-4)                # misc
+    @test _M._blm_double_bark(1, 12.7f0) == 0.903563f0 * _M.fpow(12.7f0, 0.989388f0)  # DF (blmvol.f REAL*4 `**` = powf)
+    @test _M._blm_double_bark(13, 20.0f0) == 0.859045f0 * 20.0f0             # sugar pine
+    @test _M._blm_double_bark(56, 25.0f0) == 25.0f0 / 1.071f0                # misc
 
     # --- BLMTAP taper (blmtap.f TLH=0): DIB decreases with height; ~D17 near the base ---
     d17 = floor(20.0f0 * 80f0 / 100f0 + 0.5f0)   # ANINT(0.8*20)=16
@@ -60,8 +61,8 @@ const _M = FVSjl
     ]
     for (sp, d, h, bark, otcf, omcf, obf) in cases
         tcf, mcf, bf = _M.nc_blmvol_vol(sp, d, h, bark)
-        @test isapprox(tcf, otcf; atol = 0.01f0)   # ≤ 1-ULP Float32
-        @test isapprox(mcf, omcf; atol = 0.01f0)
+        @test @sprintf("%.4f", tcf) == @sprintf("%.4f", otcf)   # == the oracle's 4-dp print (was atol 0.01)
+        @test @sprintf("%.1f", mcf) == @sprintf("%.1f", omcf)   # == the oracle's 1-dp print
         @test bf == obf
     end
 

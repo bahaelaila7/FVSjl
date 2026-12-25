@@ -33,19 +33,19 @@ using FVSjl
         efftr = zeros(Float32, 3)
         pass1 = FVSjl._varmrt_efftr!(efftr, nothing, FVSjl.Klamath(), t, 3)
         # exact NWCMRT efficiency for DF (VARADJ 0.65)
-        @test efftr[1] ≈ peff(10f0)  * 0.65f0 * 0.1f0
-        @test efftr[2] ≈ peff(50f0)  * 0.65f0 * 0.1f0
-        @test efftr[3] ≈ peff(100f0) * 0.65f0 * 0.1f0
+        @test efftr[1] == peff(10f0)  * 0.65f0 * 0.1f0
+        @test efftr[2] == peff(50f0)  * 0.65f0 * 0.1f0
+        @test efftr[3] == peff(100f0) * 0.65f0 * 0.1f0
         # concentrated on the suppressed (small) tree; dominant hits the 0.01 PEFF floor
         @test efftr[1] > efftr[2] > efftr[3]
-        @test efftr[3] ≈ 0.01f0 * 0.65f0 * 0.1f0        # PEFF floored at PCT=100
-        @test pass1 ≈ sum(t.tpa[i] * efftr[i] for i in 1:3)
+        @test efftr[3] == 0.01f0 * 0.65f0 * 0.1f0   # PEFF floored at PCT=100
+        @test pass1 == sum(t.tpa[i] * efftr[i] for i in 1:3)
         # species tolerance scales it: an intolerant BO (VARADJ 1.0) is killed harder than a tolerant RF (0.50)
         t.species[1] = Int32(7); efb = zeros(Float32, 3); FVSjl._varmrt_efftr!(efb, nothing, FVSjl.Klamath(), t, 3)
         t.species[1] = Int32(9); efr = zeros(Float32, 3); FVSjl._varmrt_efftr!(efr, nothing, FVSjl.Klamath(), t, 3)
         @test efb[1] > efr[1]
-        @test efb[1] ≈ peff(10f0) * 1.00f0 * 0.1f0
-        @test efr[1] ≈ peff(10f0) * 0.50f0 * 0.1f0
+        @test efb[1] == peff(10f0) * 1.00f0 * 0.1f0
+        @test efr[1] == peff(10f0) * 0.50f0 * 0.1f0
     end
 
     @testset "_varmrt! distributes TOKILL concentrated on small trees, total preserved" begin
@@ -58,8 +58,8 @@ using FVSjl
         killed = zeros(Float32, 4); efftr = zeros(Float32, 4); temwk2 = zeros(Float32, 4)
         tokill = 120f0
         sumkil = FVSjl._varmrt!(killed, efftr, temwk2, nothing, FVSjl.Klamath(), t, 4, tokill)
-        @test sumkil ≈ tokill rtol = 1e-3               # NWCMRT iterates to the requested total
-        @test sum(killed) ≈ tokill rtol = 1e-3
+        @test sumkil == tokill   # NWCMRT iterates to the requested total
+        @test sum(killed) == tokill
         @test all(killed[i] <= t.tpa[i] + 1f-4 for i in 1:4)   # never kill more than a record holds
         # STRICTLY monotone-decreasing kill down the size gradient — the whole point of the fix
         # (a uniform rate would give killed[1]==killed[4]).

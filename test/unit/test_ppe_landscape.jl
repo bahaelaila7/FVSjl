@@ -93,7 +93,7 @@ STOP
     for g in land1
         @test g.nstands == 2
         @test g.totalwt == 4.0
-        @test isapprox(g.avbtpa, a[g.year]; atol = 1e-6)
+        @test g.avbtpa == a[g.year]
     end
 
     # TEST 2 — different stands A(area 3) + B(area 1): area-weighted mean, and the
@@ -105,7 +105,7 @@ STOP
     @test [g.avbtpa for g in land2] == [g.avbtpa for g in land2r]    # order-invariant
     yrs = sort(collect(keys(a)))
     for (i, g) in enumerate(land2)
-        @test isapprox(g.avbtpa, (3 * a[g.year] + 1 * b[g.year]) / 4; atol = 1e-6)
+        @test g.avbtpa == (3 * a[g.year] + 1 * b[g.year]) / 4
         @test g.totalwt == 4.0
         # PTSTV1(7) MSPERIOD == gap to next report row (0 on the last)
         exp_ms = i < length(land2) ? (land2[i+1].year - g.year) : 0

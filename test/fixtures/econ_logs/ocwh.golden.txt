@@ -1,0 +1,16 @@
+S|1990|5|NO |15.0|0.0|15.0|0.0|-15.0|missing|0.0|missing|missing|missing|missing|0|1476|0.0|missing
+S|1995|10|NO |30.0|0.0|30.0|0.0|-30.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2000|15|NO |45.0|0.0|45.0|0.0|-45.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2005|20|NO |60.0|0.0|60.0|0.0|-60.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2010|25|NO |75.0|0.0|75.0|0.0|-75.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2015|30|NO |90.0|0.0|90.0|0.0|-90.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2020|35|NO |105.0|0.0|105.0|0.0|-105.0|missing|0.0|missing|missing|missing|missing|0|5456|0.0|missing
+S|2025|40|NO |120.0|0.0|120.0|0.0|-120.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2030|45|NO |135.0|0.0|135.0|0.0|-135.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+S|2035|50|NO |150.0|0.0|150.0|0.0|-150.0|missing|0.0|missing|missing|missing|missing|0|0|0.0|missing
+H|1990|DF|PSME|202|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|492|39|39
+H|1990|LP|PICO|108|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|412|8|8
+H|1990|SP|PILA|117|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|572|11|11
+H|2020|DF|PSME|202|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|952|76|76
+H|2020|DF|PSME|202|10.0|16.0|missing|missing|missing|missing|missing|missing|missing|4420|398|398
+H|2020|BR|PIBR|092|4.0|10.0|missing|missing|missing|missing|missing|missing|missing|84|2|2

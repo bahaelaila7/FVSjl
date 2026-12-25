@@ -160,6 +160,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
         ax = iabflg[sp] == 0 ? aa[sp] : ht1v[sp]
         bark = cr_bratio(sd, sp, d, imodty)
         htg_large = t.ht_growth[i]     # large-tree HTG (height_growth!) for the XWT blend — read before l=0 overwrites
+        htg_lgU = nrec == 3 ? stash.htgU[i] : 0f0; htg_lgL = nrec == 3 ? stash.htgL[i] : 0f0   # … and the copies' (l=1 overwrites htgU)
         small_d = d < brkv[sp]
         for l in 0:(nrec - 1)
             # ZZRAN: BACHLO(0,1) if DGSD≥1, reject if >0.5 or <-2.0 (regent.f:308-310) — per tripled record
@@ -173,7 +174,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
             # cr/regent.f:151-152 MULTS(3)/MULTS(6) ⇒ :202-203 XRHGRO/XRDGRO (REGHMULT/REGDMULT)
             htg, dg = _cr_regent_tree(sp, d, h, Int(t.crown_pct[i]), t.birth_age[i], rsimod, pothtg,
                 pctred, con, active_multiplier(s.control, :regh, sp, current_cycle_year(s)),
-                active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, scale2, (cw === nothing ? 1f0 : cw[i]), htg_large, s.control.sp_size_cap[sp, 4],
+                active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, scale2, (cw === nothing ? 1f0 : cw[i]),
+                # HTG(K) (cr/regent.f:326): a copy's is HTGF's TEMHTG capped against its future slot (htgf_triple_cap!)
+                l == 0 ? htg_large : (stash.htg_copy[i] ? (l == 1 ? htg_lgU : htg_lgL) : htg_large), s.control.sp_size_cap[sp, 4],
                 p.sp_site_index[sp], bark, ivf, false, zzran, dgmax[sp], brkv[sp], xminv[sp], xmaxv[sp],
                 diamv[sp], ax, ht2v[sp])
             # regent.f:343-346: HK=H+HTG(K)≤4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set IMMEDIATELY — MORTS (SDQ0/

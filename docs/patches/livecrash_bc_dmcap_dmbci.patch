@@ -1,0 +1,65 @@
+diff --git a/metric/newmist/misin.f b/metric/newmist/misin.f
+--- a/metric/newmist/misin.f
++++ b/metric/newmist/misin.f
+@@ -1358,7 +1358,7 @@
+ 
+        IF (LOK) THEN
+         BC(I)%Spp = ISPL
+-        WRITE(JOSTND,2902) KEYWRD,I,KARD(2)(1:3),
++        WRITE(JOSTND,2902) KEYWRD,I,KARD(2)(1:3),ISPL,
+      >  (BC(I)%Mort(K),  K=1,ACTIVE),
+      >  (BC(I)%Suprs(K), K=1,ACTIVE),
+      >  (BC(I)%Yr(K),    K=1,ACTIVE)
+diff --git a/canada/newmist/dmcycl.f b/canada/newmist/dmcycl.f
+--- a/canada/newmist/dmcycl.f
++++ b/canada/newmist/dmcycl.f
+@@ -143,7 +143,8 @@
+       INTEGER IYR,JYR,NTODO,IACTK,NPAR,MYACTS(1)
+ 
+       REAL    SpSurv
+-      REAL    New, FProp2, HtWt, xNow, xPrv
++      REAL    New, FProp2, HtWt, xNow, xPrv, DMDIF, DMARG,
++     >        DMEXP, DMCPX
+       REAL    ImmLat, LatAct, ActSpr,SprAct
+       REAL    xImm, xLat, xSpr, xAct, xDedBC
+       REAL    xImmBC(MAXBC), xLatBC(MAXBC)
+@@ -506,8 +507,37 @@
+      >                        DMINF_BC(i,j,ACTIVE,L)
+               ENDDO
+ 
+-              New = xPrv + (DMCAP(ISPC) - xPrv) *
+-     >          (1.0 - EXP((-1.0/DMCAP(ISPC)) * (xNow-xPrv)))
++C             GUARD: EXP OVERFLOWS (ARGUMENT > 88.72283) WHEN THE POOLS
++C             SHRINK BY MORE THAN 88.7*DMCAP, AND -1/DMCAP DIVIDES BY ZERO
++C             FOR DMCAP=0 (A BLANK DMCAP FIELD). NO CHANGE (DMDIF=0)
++C             KEEPS xPrv (EXP(0)=1); THE OVERFLOW REGIME LEAVES THE POOLS
++C             UNSCALED (x=1); EXP BELOW 1.7E-38 MAKES 1.0-EXP EXACTLY 1.0.
++              DMDIF = xNow - xPrv
++              IF (DMDIF .EQ. 0.0) THEN
++                New = xPrv
++              ELSEIF (DMCAP(ISPC) .LE. 0.0) THEN
++                IF (DMDIF .GT. 0.0) THEN
++                  New = xPrv + (DMCAP(ISPC) - xPrv)
++                ELSE
++                  New = xNow
++                ENDIF
++              ELSE
++                DMARG = (-1.0/DMCAP(ISPC)) * DMDIF
++                IF (DMARG .GT. 88.72283) THEN
++                  New = xNow
++                ELSEIF (DMARG .LT. -87.0) THEN
++                  New = xPrv + (DMCAP(ISPC) - xPrv)
++                ELSE
++                  DMEXP = 1.0 - EXP(DMARG)
++                  DMCPX = DMCAP(ISPC) - xPrv
++                  New = xNow
++                  IF (ABS(DMEXP) .LE. 1.0) THEN
++                    New = xPrv + DMCPX * DMEXP
++                  ELSEIF (ABS(DMCPX) .LE. HUGE(DMCPX)/ABS(DMEXP)) THEN
++                    New = xPrv + DMCPX * DMEXP
++                  ENDIF
++                ENDIF
++              ENDIF
+ 
+               IF(DEBUG) WRITE(JOSTND,5) New, xNow
+     5         FORMAT('DMCYCL-5; New= ', F10.6, ', xNow= ', F10.6)

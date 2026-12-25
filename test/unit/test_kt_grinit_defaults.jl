@@ -10,8 +10,8 @@ const _KG = FVSjl
     db = joinpath(@__DIR__, "..", "fixtures", "tiered", "kt", "stands.db")
     for (v, cn, slope, asp) in ((_KG.Kootenai(), "22404917010497", 0.30f0, 45),
                                 (_KG.InlandEmpire(), "22404917010497", 0.05f0, 0))
-        s = _KG.StandState(v); s.plot.stand_id = cn
-        _KG.load_fia_stand!(s, db, "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'", "")
+        s = _KG.StandState(v); s.plot.stand_id = cn; _KG._grinit_location!(s)
+        @test _KG.fia_standsql!(s, db, "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '$cn'")
         @test (typeof(v), s.plot.slope, s.plot.slope_raw, s.plot.aspect_deg) == (typeof(v), slope, Int32(round(slope * 100)), Int32(asp))
         @test s.plot.aspect == Float32(asp) * 0.0174533f0
     end

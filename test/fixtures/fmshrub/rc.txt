@@ -1,0 +1,4 @@
+ws_fmtba_fire 10
+ws_shrub_thin 10
+ws_shrub_thinlo 10
+ws_shrub_tick 10

@@ -140,6 +140,7 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         xht  = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (HTGMULT keyword; 1 default)
         xht2 = ctl.htg_cor2[sp]                               # HCOR2 (READCORH; 1 default)
         htg = scale * xht * htg * xht2
+        t.temhtg[i] = htg                                     # canada/on/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         cap = ctl.sp_size_cap[sp, 4]                          # SIZCAP(sp,4) height cap (999 default)
         if t.height[i] + htg > cap
             htg = cap - t.height[i]

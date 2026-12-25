@@ -1,0 +1,65 @@
+diff --git a/metric/estb/esin.f b/metric/estb/esin.f
+index 541a7ac..d41fd2b 100644
+--- a/metric/estb/esin.f
++++ b/metric/estb/esin.f
+@@ -41,6 +41,7 @@ C
+ C     INTERNAL STORAGE
+ C
+       INTEGER IKYSIZ,KODE,IPRMPT,NUMBER,NP,IACTK,IDT,IS,ILEN,I,JRGRDR
++      INTEGER IRTNCD
+       INTEGER N,IPR,ITO,IHB,IAS,ISL,ID,IYR1,IMET,KEY
+       INTEGER IULIM,IG,IGSP,IGRP,NSPCNT
+       REAL TH1,TH2,ARRAY(7)
+@@ -105,6 +106,8 @@ C
+ C
+       IF (KODE.LE.0) GO TO 30
+       IF (KODE.EQ.2) CALL ERRGRO (.FALSE.,2)
++      CALL fvsGetRtnCode(IRTNCD)
++      IF (IRTNCD.NE.0) RETURN
+       CALL ERRGRO (.TRUE.,6)
+       GOTO 10
+    30 CONTINUE
+diff --git a/rd/rdin.f b/rd/rdin.f
+index 0205fea..8e440c8 100644
+--- a/rd/rdin.f
++++ b/rd/rdin.f
+@@ -147,7 +147,7 @@ C.... Local variable declarations.
+ 
+       INTEGER  I, IC, IDI, IDSPLT, IDT, IHB, IHST(MAXSP), IPOINT, IRG,
+      &         IRMAX, IRMIN, IRRPSH, ISIZE, ISL, ISPC, J, JAGE, KEY,
+-     &         K, KODE, KSP, M, MYACT(9), NEXT, NUMBER
++     &         K, KODE, KSP, M, MYACT(9), NEXT, NUMBER, IRTNCD
+ 
+       REAL     ANS, ARRAY(12), DEN, DIAM, PRMS(10), RDPRP, RTD, TT 
+ 
+@@ -265,6 +265,8 @@ C ... RETURN CODES 0=NO ERROR 1=COLUMN 1 BLANK 2=EOF
+ 
+       IF (KODE .EQ. 0) GOTO 80
+       IF (KODE .EQ. 2) CALL ERRGRO (.FALSE.,2)
++      CALL fvsGetRtnCode(IRTNCD)
++      IF (IRTNCD.NE.0) RETURN
+       CALL ERRGRO (.TRUE.,6)
+       GOTO 90
+ 
+diff --git a/vorganon/orin.f b/vorganon/orin.f
+index d16c80f..a4f8597 100644
+--- a/vorganon/orin.f
++++ b/vorganon/orin.f
+@@ -37,7 +37,7 @@ C
+       CHARACTER*8  KEYWRD
+       CHARACTER*10 KARD(12)
+       CHARACTER    FNAME*80
+-      INTEGER      KODE,IPRMPT,NUMBER
++      INTEGER      KODE,IPRMPT,NUMBER,IRTNCD
+       INTEGER      ORGINP
+ C
+       REAL         ARRAY(12)
+@@ -76,6 +76,8 @@ C----------
+       ENDIF
+       IF (KODE .LE. 0) GO TO 30
+       IF (KODE .EQ. 2) CALL ERRGRO(.FALSE.,2)
++      CALL fvsGetRtnCode(IRTNCD)
++      IF (IRTNCD.NE.0) RETURN
+       CALL ERRGRO (.TRUE.,6)
+       GOTO 10
+ C----------

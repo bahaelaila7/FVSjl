@@ -91,29 +91,22 @@ end
 end
 
 # ESGENT → REGENT(LESTB): the birth-cycle growth (crown dub from the post-growth PCCF, height/DBH over FINT−5 years,
-# the WK4 step). At the end of the planting cycle every planted record equals live exactly. In the later cycles the
-# cohort grows with each variant's ordinary growth and mortality, whose Float32 residuals in these stands' `none`
-# regime (a few ULP in DBH/HT/TPA; TPA through the stand density) reach the cohort too: bounded at 1e-6 relative,
-# crowns exact.
+# the WK4 step). Every planted record equals live exactly, in the planting cycle and every later cycle (the later
+# cycles were once bounded at 1e-6 relative for a few-ULP growth/mortality residual, closed since).
 const _WE_FULL = ["so_645126898126144_plant_cyc", "ws_15353585010497_plant_cyc", "ca_15320267010497_plant_cyc",
                   "nc_15303130010497_plant_cyc"]
-_we_close(a, b) = a[1] == b[1] && a[5] == b[5] && all(i -> abs(a[i] - b[i]) <= 1e-6 * abs(b[i]), 2:4)
 
 @testset "western PLANT establishment vs live: the planted cohort (ESGENT)" begin
     for case in _WE_FULL
         err, db = get(() -> _we_run(case), _WE_RUNS, case)
         isempty(err) || continue
         lv = _we_live(case)
-        lo = minimum(k[2] for k in keys(lv)); yr1 = minimum(k[1] for k in keys(lv))
+        lo = minimum(k[2] for k in keys(lv))
         jl = _we_jl(db, lo)
         @test (case, sort(collect(keys(jl)))) == (case, sort(collect(keys(lv))))
         for k in sort(collect(keys(lv)))
             haskey(jl, k) || continue
-            if k[1] == yr1
-                @test (case, k, jl[k]) == (case, k, lv[k])
-            else
-                @test (case, k, _we_close(jl[k], lv[k])) == (case, k, true)
-            end
+            @test (case, k, jl[k]) == (case, k, lv[k])
         end
     end
 end
@@ -135,16 +128,10 @@ const _WE_KT = ["kt_22404917010497_none", "kt_22404917010497_plant_cyc"]
             @test (case, split(a)) == (case, split(b))
         end
         lv = _we_live(case); jl = _we_jl(db, 1)
-        yr1 = 2013
         for k in sort(collect(keys(lv)))
             @test (case, k, haskey(jl, k)) == (case, k, true)
             haskey(jl, k) || continue
-            if k[1] <= yr1
-                @test (case, k, jl[k]) == (case, k, lv[k])      # the first natural cohort: every record exact
-            else
-                @test (case, k, jl[k][1] == lv[k][1] && jl[k][5] == lv[k][5] &&
-                       all(i -> abs(jl[k][i] - lv[k][i]) <= 2e-6 * abs(lv[k][i]), 2:4)) == (case, k, true)
-            end
+            @test (case, k, jl[k]) == (case, k, lv[k])
         end
     end
 end

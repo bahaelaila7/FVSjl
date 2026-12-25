@@ -36,7 +36,7 @@ const IE_COFAS = reshape(Float32[
 """height_growth!(s, ::InlandEmpire; scale) — per-tree periodic height increment into trees.ht_growth."""
 function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
     p, t, ctl = s.plot, s.trees, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (ie/htgf.f:388), RCON-time
     iht = (1 <= itype <= 30) ? IE_HTMAPHAB[itype] : 1
     hghch  = IE_HGHC[iht]
     h2cof  = IE_HGH2[iht]
@@ -60,12 +60,12 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         con = 0.0f0
         htg = 0.0f0
         if sp <= 12 || sp == 14 || sp == 23
-            dg <= 0.0f0 && continue                        # ln(DG) undefined
+            # DG ≤ 0 (e.g. MISTGMOD 0): EXP(CON+HDGCOF·ALOG(0)) = 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + IE_HGLD[sp] * flog(d) + IE_HGLH * flog(hti)
-            htg = fexp(con + hdgcof * flog(dg)) + IE_HTBIAS
+            htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + IE_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         elseif sp == 15 || sp == 16
-            continue                                       # PI/JU: HTG stays 0
+            continue                                       # PI/JU: ie/htgf.f:155-157 GO TO 30 — HTG 0, no TEMHTG
         else
             # LM/PY (13/17) + aspen (18-22) Weibull curve
             iicr = trunc(Int, Float32(t.crown_pct[i]) / 10.0f0 + 0.5f0)
@@ -118,11 +118,9 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         else
             htg = htg * scale * xht
         end
-        cap = ctl.sp_size_cap[sp, 4]
-        if hti + htg > cap
-            htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        t.temhtg[i] = htg                          # ie/htgf.f:299 TEMHTG (copies: htgf_triple_cap! / ie_triple_htg!)
+        t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # :311-314 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -139,14 +137,14 @@ CENTRAL record's HTG; the upper/lower copies inherited that flat value via `copy
 spreads them with the diameter spread, so the dominant height (and everything it feeds — crown, mortality,
 establishment) diverges. This restores the per-copy spread using the copy DGs already in `stash`
 (deterministic — no RNG draw, so the stream is untouched). Small trees are handled by REGENT
-(`small_tree_growth!`, which overwrites htgU/htgL and sets is_small); species 13/17-22 keep the central
-HTG (htgf.f TEMHTG branch) and 15/16 stay 0 — all correctly left to the existing `copy_tree!` path.
+(`small_tree_growth!`, which overwrites htgU/htgL and sets is_small); species 13/17-22 take TEMHTG
+(htgf_triple_cap!) and 15/16 the slots' stale HTG.
 Call right after `height_growth!` and before `small_tree_growth!` (the FVS HTGF→REGENT order).
 """
 function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     t, ctl, p = s.trees, s.control, s.plot
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (ie/htgf.f:388), RCON-time
     iht = (1 <= itype <= 30) ? IE_HTMAPHAB[itype] : 1
     hghch  = IE_HGHC[iht]
     h2cof  = IE_HGH2[iht]
@@ -158,7 +156,14 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     @inbounds for i in 1:nlive
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
-        # NI-section only (htgf.f: sp13/17-22 → TEMHTG, sp15/16 → skip; those keep copy_tree!'s flat HTG).
+        u = nlive + 2i - 1
+        if sp == 15 || sp == 16
+            # PI/JU (ie/htgf.f:155-157 GO TO 30): HTG(ITFN)/HTG(ITFN+1) are never written, so REGENT's blend and TRIPLE
+            # read what the slots held — TREDEL's leftover HTG, 0 for a slot never used.
+            htgU[i] = t.stale_htg[u]; htgL[i] = t.stale_htg[u + 1]; htg_copy[i] = true
+            continue
+        end
+        # NI-section only (htgf.f: sp13/17-22 → TEMHTG copies, htgf_triple_cap!).
         (sp <= 12 || sp == 14 || sp == 23) || continue
         d = t.dbh[i]; hti = t.height[i]
         (d <= 0.0f0 || hti <= 0.0f0) && continue
@@ -168,19 +173,11 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         con = htcon + h2cof * hti * hti + IE_HGLD[sp] * flog(d) + IE_HGLH * flog(hti)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
-        function copy_htg(dgc::Float32)::Float32
-            dgc <= 0.0f0 && return -1.0f0                 # ln(DG) undefined ⇒ leave copy flat (parent HTG)
-            h = fexp(con + hdgcof * flog(dgc)) + IE_HTBIAS
-            h < 0.1f0 && (h = 0.1f0)
-            h = h * scale * xht
-            if hti + h > cap
-                h = cap - hti; h < 0.1f0 && (h = 0.1f0)
-            end
-            return h
-        end
-        hu = copy_htg(dgU[i]); hl = copy_htg(dgL[i])
-        (hu < 0.0f0 || hl < 0.0f0) && continue            # either copy DG ≤ 0 ⇒ keep both flat (rare)
-        htgU[i] = hu; htgL[i] = hl; htg_copy[i] = true
+        # :321-324 / :337-339 (the lower copy scales before its floor), each capped (:328-331 / :343-346) against
+        # HT(ITFN) — the copy's future slot, stale until TRIPLE writes it
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, IE_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, IE_HTBIAS, scale, xht, false), t.stale_ht[u + 1], cap)
+        htg_copy[i] = true
     end
     return s
 end

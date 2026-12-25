@@ -1,0 +1,11 @@
+--- a/wwpb/src/bmppin.f
++++ b/wwpb/src/bmppin.f
+@@ -690,7 +690,7 @@
+ C...SO, I'll put variable ARRAY in columns 31-40
+ 
+ c      READ (IUNIT,*,END=2530) SUPLRECS,ARRAY
+-      READ (IUNIT,'(A26,T31,F10.3)',END=2530) SUPLRECS,ARRAY
++      READ (IUNIT,'(A26,T31,F10.3)',END=2530) SUPLRECS,ARRAY(1)
+       IF (SUPLRECS(1:1) .EQ. '*') GOTO 2520
+       IF (INDEX(SUPLRECS,'-999').GT.0) GOTO 2530
+       WTCNT=WTCNT+1

@@ -1,0 +1,24 @@
+diff --git a/vbase/sdical.f b/vbase/sdical.f
+index 26d1efb..d2da253 100644
+--- a/vbase/sdical.f
++++ b/vbase/sdical.f
+@@ -110,7 +110,8 @@ C     TO STORE BA BY SPECIES AND POINT
+ 
+       NPNT = INT(PI)
+       DO I=1,MAXSP
+-        DO II=1,(NPNT+10)   ! initialize for up to 10 unregistered plots
++C  GUARD: BAXPSP/XMAXPT HOLD MAXPLT POINTS; IPTINV (PI) > MAXPLT-10 OVERRAN THEM.
++        DO II=1,MIN(NPNT+10,MAXPLT)   ! initialize for up to 10 unregistered plots
+           BAXPSP(I,II) = 0.0
+         END DO
+       END DO
+@@ -180,7 +181,8 @@ C     COMPUTE THESE FOR UP TO 10 ADDITIONAL UNREGISTERED PLOTS, THAT IS
+ C     WHERE NUMBER OF PLOTS SPECIFIED ON THE SAMPLE DESIGN IS LESS THAN
+ C     THE NUMBER OF PLOT ID'S FOUND IN THE TREE RECORDS.
+ C
+-      DO 65 II=1,(NPNT+10)
++C  GUARD: BAXPSP/XMAXPT HOLD MAXPLT POINTS; IPTINV (PI) > MAXPLT-10 OVERRAN THEM.
++      DO 65 II=1,MIN(NPNT+10,MAXPLT)
+ C      DO 65 II=1,NPNT
+         XMAXPT(II) = 0.0
+         PNTBA     = 0.0

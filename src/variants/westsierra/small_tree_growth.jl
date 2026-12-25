@@ -234,7 +234,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
                 htg = htgr*(1f0 - xwt) + xwt*lthg
             end
             htg < 0.1f0 && (htg = 0.1f0)
-            (cap > 0f0 && h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            htg = htgf_cap(htg, h, cap)   # ws/regent.f:394-397 SIZCAP (0 is a real cap)
             dbhk, dg = _ws_regent_dg(s, ifor, sp, msp, d, h, htg, si, bkpt, scale, scale2, dglt, xrdgro)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
@@ -299,11 +299,11 @@ function ws_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue
+        sm_cal_skip!(s, sp, nh) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
+        cornew = sm_cal_trap!(s, sp, nh, cornew)
         c.htg_cor_init[sp] = flog(cornew)
     end
     return s
@@ -392,7 +392,7 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             htgr = sp == 21 ? (htgr + zzran*0.2f0) * xrhgro * scale * t.htimlt[i] : (htgr + zzran*0.1f0) * xrhgro * scale
             htg = htgr; htg < 0.1f0 && (htg = 0.1f0)
             cap = s.control.sp_size_cap[sp, 4]
-            (cap > 0f0 && h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            htg = htgf_cap(htg, h, cap)   # ws/regent.f:394-397 SIZCAP (0 is a real cap)
         end
         bkpt = sp == 21 ? 99f0 : (sp == 4 || sp == 23) ? 7f0 : 3f0
         if d < bkpt

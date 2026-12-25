@@ -8,9 +8,9 @@
 # SI-ratio form; RF(9) the CA Ritchie&Hann DOMHTGR·SMHMOD; WO(27) the CA blackoak BAL form. MODE 0=from
 # ESSUBH (estab), 1=from REGENT (invert age from H for the nonlinear species). MEASURED vs FVSso_g16 smhtgf.
 #
-# STEP 2 (TODO — the regent DBH driver): small_tree_growth!(::SouthCentralOregon) mirroring the CA driver,
+# STEP 2 (below): small_tree_growth!(::SouthCentralOregon), the so/regent.f DBH driver mirroring the CA driver,
 # using so/regent.f's OWN height-DBH regression (HTT1/HTT2 per-crown-group, HT1/HT2, AA, IABFLG from
-# so/blkdat.f — NOT the chunk-4a Curtis so_htdbh) + XMAX/XMIN/DIAM/REGYR. Needed to unblock grow_cycle!.
+# so/blkdat.f — NOT the chunk-4a Curtis so_htdbh) + XMAX/XMIN/DIAM/REGYR.
 # =============================================================================
 
 # so/smhtgf.f species case sets.
@@ -322,11 +322,11 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue
+        sm_cal_skip!(s, sp, nh) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (cornew = 1f0)
+        cornew = sm_cal_trap!(s, sp, nh, cornew)
         c.htg_cor_init[sp] = flog(cornew)
     end
     return s

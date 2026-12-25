@@ -86,7 +86,7 @@ mutable struct WwpbStand
     srr  ::Vector{Float32}      # SRR(NSCL)    — root-disease proportion
     ssr  ::Vector{Float32}      # SSR(NSCL)    — stem-rust proportion
     othatt::Vector{Float32}     # OTHATT(NSCL) — other-beetle attack proportion
-    topkll::Vector{Float32}     # TOPKLL(NSCL) — Ips top-kill proportion
+    topkll::Vector{Float32}     # TOPKLL(NSCL+1) — Ips top-kill proportion
     strike::Vector{Float32}     # STRIKE(NSCL) — lightning-strike proportion
     rvdsc::Vector{Float32}      # RVDSC(NSCL)  — drought rating value
     rvdfol::Vector{Float32}     # RVDFOL(NSCL) — defoliator rating value
@@ -111,6 +111,28 @@ mutable struct WwpbStand
     spray::Float32              # SPRAY — proportion of beetles killed by spraying (default 0)
     slp  ::Float32              # SLP — stand slope
     habtyp::Int32               # HABTYP — habitat/ecoclass code (fire model)
+    # --- remaining per-stand BMCOM members (PPE landscape consumers; wwpbppe-1224) ---
+    spray2::Float32             # SPRAY(ISTD,2) — next year's spray proportion (bmpstc.f)
+    trurvd::Vector{Float32}     # TRURVD(NSCL) — true (pre-feedback) rating value
+    attc  ::Vector{Float32}     # ATTC(2) — attractiveness carried between years (bmatct.f)
+    attbyk::Vector{Float32}     # ATTBYK(2)
+    wet   ::Float32             # WET — site wetness index (WETSCORE; bmdrgt.f)
+    high  ::Float32             # HIGH — stand top height (bmavg/bmdrgt)
+    bmsdi ::Float32             # BMSDI — stand SDI (bmdrgt)
+    avdbh ::Float32             # AVDBH — average DBH
+    sddbh ::Float32             # SDDBH
+    sremov::Float32             # SREMOV — sanitation removals
+    scdbh ::Vector{Float32}     # SCDBH(NSCL) — mean DBH per size class
+    dnstd ::Vector{Float32}     # DNSTD(NSCL+1)
+    ddwp  ::Matrix{Float32}     # DDWP(MXDWSZ=2, MXDWAG=5) — downed dead-wood pool
+    # --- management accounting (bmsani/bmsalv/bmdrv; read by bmout) ---
+    volrem ::Vector{Float32}    # VOLREM(2) — this year's volume removed (1 sanitation, 2 salvage)
+    cvolrem::Vector{Float32}    # CVOLREM(2) — master-cycle volume removed
+    rembkp ::Float32            # REMBKP — not in COMMON /BMPCOM/ (routine-local in FVS) ⇒ always 0 here
+    arems  ::Vector{Float32}    # AREMS(NSCL+1) — trees removed this master cycle
+    aarems ::Vector{Float32}    # AAREMS(NSCL) — trees removed this year
+    atreei ::Vector{Float32}    # ATREEI(NSCL+1) — host TPA at the start of the master cycle
+    mylsts ::Int32              # MYLSTS — sanitation stand list slot
 end
 
 function WwpbStand()
@@ -125,13 +147,18 @@ function WwpbStand()
         zeros(Float32, WWPB_NSCL, 2, 3), zeros(Float32, 3),  # tpbk, fastk
         zeros(Float32, WWPB_NSCL), 1.0f0, 1.0f0, 0.0f0, zeros(Float32, WWPB_NUMRV),  # grf, grfstd, rvdnst, bastd, dvrv
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # sdmr, srr, ssr
-        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # othatt, topkll, strike
+        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), zeros(Float32, WWPB_NSCL),  # othatt, topkll(NSCL+1), strike
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL),  # rvdsc, rvdfol
         0.0f0, 0.0f0, 0.0f0, zeros(Float32, 3), zeros(Float32, WWPB_NSCL), zeros(Float32, 2, 2),  # bkp, bkpips, oldbkp, final, strip, pslash
         zeros(Float32, WWPB_NSCL, 2), zeros(Float32, WWPB_NSCL), 0.0f0,  # spclt, pitch, atrphe
         zeros(Float32, 2), zeros(Float32, 2), 0.0f0, 0.0f0, zeros(Float32, 2, 3),  # numer, tfood, repphe, ssbatk, dwphos
         zeros(Float32, 3, 4, 5), 0.0f0,                   # sdwp, spray
         0.0f0, Int32(0),                                  # slp, habtyp
+        0.0f0, zeros(Float32, WWPB_NSCL), zeros(Float32, 2), zeros(Float32, 2),   # spray2, trurvd, attc, attbyk
+        0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0,          # wet, high, bmsdi, avdbh, sddbh, sremov
+        zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), zeros(Float32, 2, 5),  # scdbh, dnstd, ddwp
+        zeros(Float32, 2), zeros(Float32, 2), 0.0f0,      # volrem, cvolrem, rembkp
+        zeros(Float32, WWPB_NSCL + 1), zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL + 1), Int32(0),
     )
 end
 
@@ -157,27 +184,34 @@ end
 # is the falldown-rate map (defaults WWPB_ISPFLL_NI). Faithful to bmsdit.f DO-20.
 # -----------------------------------------------------------------------------
 function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
-                 ispfll::Vector{Int32}=WWPB_ISPFLL_NI, habtyp::Integer=0, slope::Real=0.0)
+                 ispfll::Vector{Int32}=WWPB_ISPFLL_NI, habtyp::Integer=0, slope::Real=0.0,
+                 order=nothing, is_host=nothing, lbmdam=nothing, micyc::Integer=0)
     pbspec = Int(w.pbspec)
     upsiz  = w.upsiz
     st.habtyp = Int32(habtyp)
     st.slp    = Float32(slope)
 
-    # zero the accumulators (bmsdit.f DO-100)
+    # zero the accumulators (bmsdit.f DO-100). HGS(·,·,2) is NOT zeroed there (`HGS(IBMSTD,ISIZ,1)= 0.0`
+    # twice) so the nonhost height-growth sum carries over master cycles — no consumer reads HGS.
     fill!(st.tree, 0.0f0); fill!(st.bah, 0.0f0); fill!(st.banh, 0.0f0)
-    fill!(st.hts, 0.0f0); fill!(st.crs, 0.0f0); fill!(st.hgs, 0.0f0); fill!(st.tvol, 0.0f0)
+    fill!(st.hts, 0.0f0); fill!(st.crs, 0.0f0); fill!(view(st.hgs, :, 1), 0.0f0); fill!(st.tvol, 0.0f0)
+    fill!(view(st.dnstd, 1:WWPB_NSCL), 0.0f0); fill!(st.tpbk, 0.0f0)
+    fill!(st.sdmr, 0.0f0); fill!(st.srr, 0.0f0); fill!(st.ssr, 0.0f0)
 
-    # per-species host BA accumulator for ISPH (max-BA dominant)
+    # per-species host/nonhost BA (TOTBAS) for ISPH
     totbas = Dict{Int,NTuple{2,Float32}}()   # sp → (host_BA, nonhost_BA)
-
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0.0f0 || continue
+    K = 0                                    # bmsdit.f K: last BMDBHC class (read stale by the damage seed)
+    # Tree order: `order` = FVS's species-major ISCT/IND1 sequence (every record, PROB 0 included);
+    # default = treelist order, live records only.
+    idx = order === nothing ? (i for i in 1:t.n if t.tpa[i] > 0.0f0) : order
+    hostf = is_host === nothing ? (sp -> wwpb_is_host(pbspec, sp_alpha(sp))) : is_host
+    @inbounds for i in idx
         sp = Int(t.species[i])
         d  = t.dbh[i]
         K  = wwpb_dbh_class(upsiz, d)
         batemp = d * d * WWPB_PI24
         x = batemp * t.tpa[i]
-        lx = wwpb_is_host(pbspec, sp_alpha(sp))
+        lx = hostf(sp)
         ty = lx ? 1 : 2
         # BA (host/nonhost) + summary slot
         if lx
@@ -195,9 +229,11 @@ function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
         totbas[sp] = lx ? (cur[1] + x, cur[2]) : (cur[1], cur[2] + x)
     end
 
-    # ISPH = species with max host/nonhost BA (bmsdit.f DO-25)
-    maxh = 0.0f0; maxn = 0.0f0; st.isph[1] = 0; st.isph[2] = 0
-    for (sp, (bh, bn)) in totbas
+    # ISPH = species of max host/nonhost BA (bmsdit.f DO-25: ascending species, strict >, so ties go to
+    # the lower index; ISPH is not reset — a stand with no nonhost keeps its previous ISPH(·,2))
+    maxh = 0.0f0; maxn = 0.0f0
+    for sp in sort!(collect(keys(totbas)))
+        bh, bn = totbas[sp]
         bn > maxn && (maxn = bn; st.isph[2] = Int32(sp))
         bh > maxh && (maxh = bh; st.isph[1] = Int32(sp))
     end
@@ -221,7 +257,40 @@ function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
             end
         end
     end
+
+    # BMDAMAGE seed (bmsdit.f:262-290, first master cycle only): every inventory tree flagged LBMDAM
+    # (bmdam.f) on a host species adds its PROB to PBKILL (ALLKLL for Ips) of size class K — the STALE K
+    # of the last tree binned above, not the tree's own class (faithful).
+    if micyc == 2 && lbmdam !== nothing && order !== nothing
+        @inbounds for i in order
+            hostf(Int(t.species[i])) || continue
+            lbmdam[i] || continue
+            pbspec < 3 && (st.pbkill[K] += t.tpa[i])
+            pbspec == 3 && (st.allkll[K] += t.tpa[i])
+        end
+    end
     return st
+end
+
+"""
+    bmdam(icodes, imc; linvon, dedyrs, miy1, iy1) -> Bool
+
+wwpb/bmdam.f (called per input tree from base dampro.f): LBMDAM — the tree was recorded as beetle-damaged
+(damage code 1/2/5/6 with severity 0 or 3 in any of the three code pairs), only when BMDAMAGE is on
+(LINVON), the inventory is at most DEDYRS years older than the master start (MIY(1)−IY(1)), and the tree
+is not a dead record (IMC 7-9).
+"""
+function bmdam(icodes::AbstractVector{<:Integer}, imc::Integer; linvon::Bool, dedyrs::Integer,
+               miy1::Integer, iy1::Integer)
+    linvon || return false
+    (miy1 - iy1) > dedyrs && return false
+    (imc < 7 || imc > 9) || return false
+    lb = false
+    for j in 1:2:5
+        k1 = icodes[j]; k2 = icodes[j+1]
+        ((k1 == 1 || k1 == 2 || k1 == 5 || k1 == 6) && (k2 == 0 || k2 == 3)) && (lb = true)
+    end
+    return lb
 end
 
 # -----------------------------------------------------------------------------
@@ -245,8 +314,8 @@ function bmmort!(st::WwpbStand, slow::Bool)
             st.bah[k]     *= (1.0f0 - prdead)
             st.tree[k, 1] *= (1.0f0 - prdead)
         else
-            st.fastk[1] += st.oakill[k, 1] + st.oakill[k, 2]
-            st.fastk[2] += st.oakill[k, 1] * st.tvol[k, 1] + st.oakill[k, 2] * st.tvol[k, 2]
+            st.fastk[1] = st.fastk[1] + st.oakill[k, 1] + st.oakill[k, 2]       # bmmort.f:88-92 left-to-right
+            st.fastk[2] = st.fastk[2] + st.oakill[k, 1] * st.tvol[k, 1] + st.oakill[k, 2] * st.tvol[k, 2]
             prdead = st.tree[k, 1] > 0.0f0 ? st.oakill[k, 1] / st.tree[k, 1] : 0.0f0
             st.fastk[2] += st.bah[k] * prdead
             st.bah[k]     *= (1.0f0 - prdead)
@@ -264,7 +333,7 @@ function bmmort!(st::WwpbStand, slow::Bool)
         st.bah[WWPB_NSCL+1]  += st.bah[k];  st.banh[WWPB_NSCL+1] += st.banh[k]
         st.tree[WWPB_NSCL+1, 1] += st.tree[k, 1]; st.tree[WWPB_NSCL+1, 2] += st.tree[k, 2]
         if slow
-            st.tpbk[k, 1, 3] += st.pbkill[k] + st.allkll[k]
+            st.tpbk[k, 1, 3] = st.tpbk[k, 1, 3] + st.pbkill[k] + st.allkll[k]   # bmmort.f:137 left-to-right
             st.tpbk[k, 1, 2] += st.oakill[k, 1]
             st.tpbk[k, 2, 2] += st.oakill[k, 2]
         else
@@ -423,17 +492,43 @@ end
 # -----------------------------------------------------------------------------
 function bmcbkp!(st::WwpbStand, w::WwpbState, coeffs;
                  nbgen::Int=1, nibgen::Int=2, ipson::Bool=false, ipsmin::Int=2,
-                 wpba::Vector{Float32}=zeros(Float32, 2), lfdbk::Bool=false, tfdbk::Float32=0.0f0)
+                 wpba::Vector{Float32}=zeros(Float32, 2), lfdbk::Bool=false, tfdbk::Float32=0.0f0,
+                 reprd_in::Union{Nothing,Float32}=nothing, reprdi_in::Union{Nothing,Float32}=nothing,
+                 lbad::Bool=false, ibadbb::Int=1, badrep::AbstractVector{Float32}=Float32[1, 1, 1])
     pbspec = Int(w.pbspec)
     msba = coeffs.msba; inc = coeffs.inc
     slinc = 5.0f0
-    reprd  = nbgen  == 1 ? 1.0f0 : nbgen  == 2 ? 1.5f0 : nbgen  == 3 ? 2.0f0 : 2.5f0
-    reprdi = nibgen == 1 ? 1.0f0 : nibgen == 2 ? 1.5f0 : nibgen == 3 ? 2.0f0 : 2.5f0
-    if pbspec == 3
-        reprd != 0.0f0 && (reprdi = reprd)
-        reprd = 0.0f0
+    if reprd_in === nothing
+        reprd  = nbgen  == 1 ? 1.0f0 : nbgen  == 2 ? 1.5f0 : nbgen  == 3 ? 2.0f0 : 2.5f0
+        reprdi = nibgen == 1 ? 1.0f0 : nibgen == 2 ? 1.5f0 : nibgen == 3 ? 2.0f0 : 2.5f0
+        if pbspec == 3
+            reprd != 0.0f0 && (reprdi = reprd)
+            reprd = 0.0f0
+        end
+    else            # the PPE driver resolves bmcbkp.f:72-92 with its SAVEd REPRD/REPRDI (wwpb_ppe_drv.jl)
+        reprd = reprd_in; reprdi = reprdi_in
+    end
+    # bad reproduction year (BKPKILL, bmcbkp.f:139-170): BADREP replaces INC, no STRIP term, no FINAL clamp
+    if lbad
+        @inbounds for isiz in 1:WWPB_NSCL
+            if ibadbb != 3 && pbspec != 3
+                if trunc(Int, st.final[2]) == isiz
+                    st.pbkill[isiz] -= st.final[3]
+                    st.bkp += st.final[1] * st.final[3] * badrep[pbspec]
+                    st.final[1] = 0.0f0; st.final[2] = 0.0f0; st.final[3] = 0.0f0
+                end
+                st.bkp += st.pbkill[isiz] * msba[isiz] * badrep[pbspec]
+                st.pbkill[isiz] = 0.0f0
+            end
+            if ibadbb >= 3
+                st.bkpips += badrep[3] * st.topkll[isiz] * msba[ipsmin] * st.tree[isiz, 1]
+                st.bkpips += badrep[3] * st.allkll[isiz] * msba[ipsmin]
+                st.allkll[isiz] = 0.0f0
+            end
+        end
     end
     @inbounds for isiz in 1:WWPB_NSCL
+        lbad && break
         if pbspec != 3
             if Int(st.final[2]) == isiz
                 st.pbkill[isiz] -= st.final[3]
@@ -457,7 +552,11 @@ function bmcbkp!(st::WwpbStand, w::WwpbState, coeffs;
     end
     reprdi *= slinc
     @inbounds for idtyp in 1:2, idsiz in 1:2
-        st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * reprdi
+        if lbad && ibadbb >= 3
+            st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * badrep[3]
+        else
+            st.bkpips += st.pslash[idtyp, idsiz] * wpba[idsiz] * reprdi
+        end
         st.pslash[idtyp, idsiz] = 0.0f0
     end
     st.oldbkp = pbspec != 3 ? st.bkp : st.bkpips
@@ -653,6 +752,8 @@ mutable struct WwpbLandscape
     bkpin  ::Matrix{Float32}  # BKPIN(2,n)
     selfbkp::Matrix{Float32}  # SELFBKP(2,n)
     bkps   ::Vector{Float32}  # BKPS(n)
+    bkpa   ::Vector{Float32}  # BKPA(n) — post-dispersal BKP of the main beetle (bmatct.f:725/743; bmout)
+    locok  ::Vector{Bool}     # SPLADS IRC = 0 for the stand (a location record); else splads.f returns DIST = 0
 end
 
 function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
@@ -667,7 +768,7 @@ function WwpbLandscape(xloc::Vector{Float32}, yloc::Vector{Float32},
                   0.0f0, 0.0f0,
                   Float32.(cbkpo), Float32.(cbaho), Float32.(cbaspo), Float32.(cspo),
                   Float32(cbao), Float32(crvond),
-                  z2(), z2(), z2(), zeros(Float32, n))
+                  z2(), z2(), z2(), zeros(Float32, n), zeros(Float32, n), fill(true, n))
 end
 
 # -----------------------------------------------------------------------------
@@ -827,7 +928,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
                     else
                         dx0 = ls.xloc[targ] - ls.xloc[curr]
                         dy0 = ls.yloc[targ] - ls.yloc[curr]
-                        dist = _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI
+                        dist = (ls.locok[targ] && ls.locok[curr]) ? _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI : 0f0   # SPLADS
                         tarea = ls.area[targ] * AC2SQM
                         tdist = 0.5f0 * _wwpb_sqrtf(tarea)
                         dist < (cdist + tdist) && (dist = cdist + tdist)
@@ -951,7 +1052,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 dx0 = ls.xloc[targ] - ls.xloc[curr]
                 dy0 = ls.yloc[targ] - ls.yloc[curr]
-                dist = _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI
+                dist = (ls.locok[targ] && ls.locok[curr]) ? _wwpb_sqrtf(dx0*dx0 + dy0*dy0) * M2MI : 0f0   # SPLADS
                 tarea = ls.area[targ] * AC2SQM
                 tdist = 0.5f0 * _wwpb_sqrtf(tarea)
                 dist < (cdist + tdist) && (dist = cdist + tdist)
@@ -1014,6 +1115,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 s.bkp = 0.0f0; ls.bkps[curr] = 1.0f0
             end
+            ls.bkpa[curr] = s.bkp
             if newbkp[2, curr] > 0.0f0
                 s.bkpips = s.tfood[2] * (1.0f0 - _wwpb_expf(-(alpha * newbkp[2, curr] / (s.tfood[2] + 1.0f-6))))
             else
@@ -1026,6 +1128,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
             else
                 s.bkpips = 0.0f0; ls.bkps[curr] = 1.0f0
             end
+            ls.bkpa[curr] = s.bkpips
         end
     end
     return ls
@@ -1479,8 +1582,9 @@ end
 # FVS_BM_Main column names. Deterministic given the stand state; the arithmetic
 # is BIT-EXACT vs gfortran-16 bmout.f (scratchpad/wwpb/bmdbs/golden_bmmain.f) on
 # a controlled state. Sanitation columns (BA_San_Remv … VolRemSalv) are 0 unless
-# a WWPB sanitation-harvest keyword ran (MXHRVP path, not yet ported) — matching
-# the oracle, which also emits 0 there absent a sanitation cut. The outbreak
+# a WWPB SANITIZE/SALVAGE keyword ran — those are BMPPIN (PPE-only) keywords, unreachable in the current FVS
+# builds (no PPE driver; single-stand links base/exbm.f) and not ported — matching the oracle, which also emits 0
+# there absent a sanitation cut. The outbreak
 # STATE feeding this is jl's reconstructed single-stand harness (cornered, like
 # every wwpb_apply! kill), so run_keyfile FVS_BM_Main rows are cornered; the
 # aggregation + serialization themselves are transcription-golden.

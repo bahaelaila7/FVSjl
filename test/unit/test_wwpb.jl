@@ -214,19 +214,19 @@ const _WWPB_MIN = "BMIN\nEND\n"
         st = FVSjl.WwpbStand()
         FVSjl.bmsdit!(st, t, w, alpha)
         # host TPA lands in class 3 (=30), nonhost in class 5 (=15)
-        @test st.tree[3, 1] ≈ 30.0f0
-        @test st.tree[5, 2] ≈ 15.0f0
-        @test st.tree[FVSjl.WWPB_NSCL+1, 1] ≈ 30.0f0   # host summary slot
-        @test st.tree[FVSjl.WWPB_NSCL+1, 2] ≈ 15.0f0   # nonhost summary slot
+        @test st.tree[3, 1] == 30.0f0
+        @test st.tree[5, 2] == 15.0f0
+        @test st.tree[FVSjl.WWPB_NSCL+1, 1] == 30.0f0   # host summary slot
+        @test st.tree[FVSjl.WWPB_NSCL+1, 2] == 15.0f0   # nonhost summary slot
         # TPA-weighted mean height in class 3 = (40·20+44·10)/30
-        @test st.hts[3, 1] ≈ Float32((40.0f0*20 + 44.0f0*10) / 30)
+        @test st.hts[3, 1] == Float32((40.0f0*20 + 44.0f0*10) / 30)
         # dominant host species = LP(7), nonhost = DF(3)
         @test st.isph[1] == 7
         @test st.isph[2] == 3
-        # BA host summary = Σ d²·(π/576)·tpa for the two LP
-        baexp = (7.0f0^2*20 + 8.0f0^2*10) * FVSjl.WWPB_PI24
-        @test st.bah[FVSjl.WWPB_NSCL+1] ≈ baexp
-        @test st.otpa[3, 1] ≈ 30.0f0                   # initial snapshot
+        # BA host summary = Σ d²·(π/576)·tpa for the two LP, in bmsdit.f's REAL*4 order (BATEMP=D·D·PI24; BA+=BATEMP·TPA)
+        baexp = 0f0 + (7.0f0*7.0f0*FVSjl.WWPB_PI24)*20f0 + (8.0f0*8.0f0*FVSjl.WWPB_PI24)*10f0
+        @test st.bah[FVSjl.WWPB_NSCL+1] == baexp
+        @test st.otpa[3, 1] == 30.0f0                   # initial snapshot
     end
 
     @testset "BMMORT — fast/slow tree decrement + ledgers (bmmort.f)" begin
@@ -236,14 +236,14 @@ const _WWPB_MIN = "BMIN\nEND\n"
         st.oakill[3, 1] = 0.10f0                        # 10% fast (windthrow/fire) kill, as proportion
         st.pbkill[3]  = 5.0f0                           # 5 TPA beetle kill (already TPA in BMISTD)
         FVSjl.bmmort!(st, false)                        # FAST pass: remove OAKILL
-        @test st.tree[3, 1] ≈ 90.0f0                    # 100 − 0.10·100
-        @test st.tpbk[3, 1, 1] ≈ 10.0f0                 # fast ledger
-        @test st.fastk[1] ≈ 10.0f0
-        @test st.oakill[3, 1] ≈ 0.0f0                   # zeroed after use
+        @test st.tree[3, 1] == 90.0f0                    # 100 − 0.10·100
+        @test st.tpbk[3, 1, 1] == 10.0f0                 # fast ledger
+        @test st.fastk[1] == 10.0f0
+        @test st.oakill[3, 1] == 0.0f0                   # zeroed after use
         FVSjl.bmmort!(st, true)                         # SLOW pass: remove PBKILL (host only)
-        @test st.tree[3, 1] ≈ 85.0f0                    # 90·(1 − 5/90) = 85
-        @test st.tpbk[3, 1, 3] ≈ 5.0f0                  # beetle ledger
-        @test st.tree[FVSjl.WWPB_NSCL+1, 1] ≈ 85.0f0    # summary recomputed
+        @test st.tree[3, 1] == 85.0f0                    # 90·(1 − 5/90) = 85
+        @test st.tpbk[3, 1, 3] == 5.0f0                  # beetle ledger
+        @test st.tree[FVSjl.WWPB_NSCL+1, 1] == 85.0f0    # summary recomputed
     end
 
     @testset "BMCGRF — GRF/GRFSTD/RVDNST BIT-EXACT vs gfortran-16 driver (bmcgrf.f)" begin
@@ -367,7 +367,8 @@ const _WWPB_MIN = "BMIN\nEND\n"
         g2 = UInt32[0x3C903FF1,0x3D93F002,0x3E05F726,0x3E3553F9,0x3E4D65DE,
                     0x3E45E894,0x3E17F108,0x3D75D110,0x3727C5AC,0x3727C5AC]
         @test all(hx(b2[i]) == g2[i] for i in 1:10)
-        # AS245 ALNGAM sanity: log Γ(5) = log 24 (exercises the 4≤x<12 branch)
+        # AS245 ALNGAM sanity: log Γ(5) = log 24 (exercises the 4≤x<12 branch); (b) the AS245 series is an
+        # approximation of the analytic value, so a band — the kernel itself is pinned bit-exact by the BMCBET hex goldens
         @test isapprox(FVSjl._wwpb_alngam(5.0f0), log(24.0f0); atol = 1.0f-4)
     end
 

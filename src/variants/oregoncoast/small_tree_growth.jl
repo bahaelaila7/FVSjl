@@ -59,7 +59,7 @@ regent.f passes it). One of 5 equations selected by MAPSP(sp): 1=pines 2=firs(in
         if htmax - h <= 1f0
             htgr = 0f0
         else
-            age1 = 1f0/(-0.010742f0)*flog(1f0 - (h/2.242202f0/si)^(1f0/0.919076f0))
+            age1 = 1f0/(-0.010742f0)*flog(1f0 - fpow(h/2.242202f0/si, 1f0/0.919076f0))
             age2 = age1 + 5f0
             h1 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age1), 0.919076f0)
             h2 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age2), 0.919076f0)
@@ -164,7 +164,7 @@ estimate, blended in for 2 < D < XMAX via XWT. Returns the final HTG.
                                ba::Float32, avh::Float32, si::Float32, hcor::Float32,
                                htg_large::Float32, scale::Float32 = 1f0, xrhgro::Float32 = 1f0)::Float32
     cr_regent = Float32(crown_pct)/10f0                 # regent CR = ICR/10
-    bal = (1f0 - pct/100f0)*ba                          # stand BAL (jl pct = t.crown_ratio)
+    bal = ((100f0 - pct)/100f0)*ba                      # oc/regent.f BAL=((100.0-PCT(I))/100.0)*BA (jl pct = t.crown_ratio)
     relht = avh > 0f0 ? h/avh : 1f0
     relht > 1.05f0 && (relht = 1.05f0)
     htgrr = oc_smhtgf(sp, d, h, cr_regent, ba, bal, si, relht)
@@ -222,12 +222,11 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             term = t.ht_growth[i] * scale3
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
-        n < 5 && continue                                        # NCALHT
+        sm_cal_skip!(s, sp, n) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        hcor = flog(cornew)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && (hcor = 0f0)
+        hcor = flog(sm_cal_trap!(s, sp, n, cornew))
         c.htg_cor_init[sp] = hcor
     end
     return s

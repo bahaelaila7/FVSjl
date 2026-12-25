@@ -7,3 +7,8 @@ date = "2026-12-22"
 oracle = "/workspace/.fvsup/oracles/FVSkt_up"
 sha256 = "6aafaf699f9d721cd8c90a74cf7e55e77c8191f13500c42743a8f007214d8d81"
 date = "2026-12-22"
+
+[so]
+oracle = "/workspace/.fvsup/oracles/FVSso_up"
+sha256 = "4724f5f6f1eccf94adf7a73779311ff605eaa96326a52f343e8cb03f8af589ba"
+date = "2026-12-23"

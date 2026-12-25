@@ -47,7 +47,7 @@ function _lpo_mpbgam(xx::Float64)::Float64
     zz = xx
     local dlgam::Float64
     if xx > 1.0e10
-        dlgam = xx < 1.0e70 ? zz*(log(zz)-1.0) : 1.0e75
+        dlgam = xx < 1.0e70 ? zz*(dlog(zz)-1.0) : 1.0e75
     elseif xx <= 1.0e-9
         dlgam = -1.0e75
     else
@@ -56,15 +56,15 @@ function _lpo_mpbgam(xx::Float64)::Float64
             term *= zz; zz += 1.0
         end
         rz2 = 1.0/zz^2
-        dlgam = (zz-0.5)*log(zz) - zz + Float64(0.9189385332046727f0) - log(term) +
+        dlgam = (zz-0.5)*dlog(zz) - zz + Float64(0.9189385332046727f0) - dlog(term) +
             (1.0/zz)*(0.8333333333333333e-1 - (rz2*(0.2777777777777777e-2 +
             (rz2*(0.7936507936507936e-3 - (rz2*(0.5952380952380952e-3)))))))
     end
-    return exp(dlgam)
+    return dexp(dlgam)
 end
 
 function _lpo_pqsml(x::Float64, p::Float64, q::Float64)::Float64
-    u = x^p; s = u/p; xk = 0.0
+    u = dpow(x, p); s = u/p; xk = 0.0
     while true
         xk += 1.0
         u = (xk-q)*x*u/xk
@@ -236,7 +236,8 @@ end
 # Returns the per-class survivors TREES(I) (=CLASS(I,IMPROB) after the epidemic).
 # -----------------------------------------------------------------------------
 function mpb_mpbmod(trees0::Vector{Float32}, surf::Vector{Float32}, diam::Vector{Float32},
-                    phloem::Vector{Float32}, ta::Float32, efelev::Float32, eflat::Float32)
+                    phloem::Vector{Float32}, ta::Float32, efelev::Float32, eflat::Float32;
+                    tm::Union{Nothing,Vector{Float32}} = nothing)
     naclas = length(trees0)
     tprob = sum(trees0)
     sexdbh = Float32[0.918f0 - 0.0168f0*diam[i] for i in 1:naclas]
@@ -318,6 +319,7 @@ function mpb_mpbmod(trees0::Vector{Float32}, surf::Vector{Float32}, diam::Vector
                 young = eggs*psurv*efelev*eflat*efphlm[I]
                 if ad[INC] >= LPO_CRITAD
                     trkill = agg[I,INC]; skill = surf[I]*trkill
+                    tm === nothing || (tm[I] = tm[I] + trkill)       # mpbmod.f:561 TM(I) = TM(I) + TRKILL
                     by += young*skill*LPO_HS*sexdbh[I]; byt += young*skill*LPO_HS
                 else
                     trees[I] += agg[I,INC]; agg[I,INC] = 0.0f0
@@ -372,7 +374,8 @@ function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
     mp1, mp2, ipt, clsprob, avgdbh, avgxpt = mpb_garbel(dbh, xpt, prob, 10)
     surf = Float32[mpb_surflp(avgdbh[c]) for c in 1:length(mp1)]
     efelev = mpb_efelev(elev); eflat = mpb_eflat(forlat)
-    surv = mpb_mpbmod(copy(clsprob), surf, avgdbh, avgxpt, ta, efelev, eflat)
+    tm = zeros(Float32, length(mp1))                       # mpbmod.f:182 TM(I) = 0
+    surv = mpb_mpbmod(copy(clsprob), surf, avgdbh, avgxpt, ta, efelev, eflat; tm = tm)
     # per-class SURVIV = survivors/pre; per tree WK2 = max(current, PROB·(1-SURVIV)); cap PROB-1e-6.
     for c in 1:length(mp1)
         surviv = clsprob[c] > 0.0f0 ? surv[c]/clsprob[c] : 0.0f0
@@ -387,7 +390,9 @@ function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
             t.tpa[j] = prob_j - wk2
         end
     end
-    return nothing
+    tmmpb = 0f0                                            # mpbmod.f:688-692 TMMPB = Σ TM(I), I = 1..NACLAS
+    for c in 1:length(tm); tmmpb = tmmpb + tm[c]; end
+    return tmmpb
 end
 
 # -----------------------------------------------------------------------------

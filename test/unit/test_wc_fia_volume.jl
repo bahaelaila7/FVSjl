@@ -9,7 +9,7 @@
 #    (jl had 7 forest-618 species and errored "02206 not yet ported" on the rest, e.g. noble fir).
 # Fixture: a self-contained FIA sub-DB of stands 22404962010497 (LOC 613→605, two broken tops),
 # 22405142010497 (603), 45080008020004 (615) and 45064714020004 (618); goldens = live FVS_TreeList cycle 0.
-# Known 1-tree residual: 45080008020004 RC tree 103 (I00FW2W242 INGY) MCuFt 34.4 vs 34.0, BdFt 170 vs 169.
+# Every tree exact (the former RC tree 103 MCuFt/BdFt residual in 45080008020004 is closed — re-measured 2026-12-24).
 using FVSjl, Test, SQLite, DBInterface
 
 @testset "WC FIA volume + crown width vs FVSwc_g16 (cycle-0 treelist)" begin
@@ -45,12 +45,8 @@ using FVSjl, Test, SQLite, DBInterface
             c == cn || continue
             js = get(got, id, NTuple{4,Float64}[])
             @test length(js) == length(gs)
-            known = cn == "45080008020004" && id == "103"
             for (g, j) in zip(sort(gs), sort(js))
-                @test j[1] ≈ g[1] rtol = 1e-5 atol = 1e-3
-                known || (@test j[2] ≈ g[2] rtol = 1e-5 atol = 1e-3)
-                known || (@test j[3] ≈ g[3] rtol = 1e-5 atol = 0.51)
-                @test j[4] ≈ g[4] rtol = 1e-5
+                @test (c, id, j) == (c, id, g)          # TCuFt, MCuFt, BdFt, CrWidth — exact vs live
             end
         end
     end

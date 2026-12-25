@@ -3,9 +3,7 @@
 # and used to zero diam_growth/ht_growth), OP uses the COOPERATING driver: diameter_growth!(::Olympic) FILLS
 # t.diam_growth and height_growth!(::Olympic) FILLS t.ht_growth, and the SHARED grow_cycle! apply-loop grows the
 # stand — so the applied increment SURVIVES into the report. This test confirms OP does NOT have the OC clobber:
-# the projected-cycle FVS_TreeList DG/HtG are populated AND bit-exact vs FVSop_clean (oracle sums captured below).
-# (The oracle emits 2 extra rows at the INVENTORY year = the cycle-0 input-dead records, which jl emits only for
-# CentralRockies — a known cross-variant latent gap, unrelated to DG/HtG; the live-tree DG/HtG sums are what match.)
+# the projected-cycle FVS_TreeList DG/HtG are populated AND every TreeList row is bit-exact vs FVSop_up.
 
 using Test
 using FVSjl
@@ -27,19 +25,24 @@ using SQLite, DBInterface
     db = SQLite.DB(outdb)
     @test "FVS_TreeList" in [t.name for t in SQLite.tables(db)]
 
-    # ΣDG, ΣHtG over the live tree list at a given year (dead records carry DG=HtG=0, so they don't perturb it)
-    sums(yr) = begin
-        q = DBInterface.execute(db, "SELECT DG, HtG FROM FVS_TreeList WHERE Year=$yr")
-        rows = [(Float64(r[1]), Float64(r[2])) for r in q]
-        (sum(abs(r[1]) for r in rows), sum(abs(r[2]) for r in rows))
+    # every FVS_TreeList row (all years, every tree) == the strict FVSop_up run of the same key
+    # (fixtures/optreelist/make_goldens.py → optreelist_treelist.csv); was ΣDG/ΣHtG per year within ±0.05
+    gold = Dict{Tuple{Int,String},NTuple{7,Float64}}()
+    for l in Iterators.drop(eachline(joinpath(fix, "optreelist_treelist.csv")), 1)
+        f = split(l, ","); v = parse.(Float64, f[3:9])
+        gold[(parse(Int, f[1]), String(f[2]))] = Tuple(v)
     end
-
-    # Oracle sums from FVSop_clean (optl_oracle.db): the projected cycles must be POPULATED and match bit-exact.
-    for (yr, dg, htg) in ((1995, 19.05, 148.74), (2000, 18.46, 163.69))
-        sdg, shtg = sums(yr)
-        @test sdg > 1.0 && shtg > 1.0            # populated (the OC bug was exactly 0 here)
-        @test isapprox(sdg, dg; atol = 0.05)     # bit-exact vs oracle (0.05 = print-rounding slack)
-        @test isapprox(shtg, htg; atol = 0.05)
+    got = Dict{Tuple{Int,String},NTuple{7,Float64}}()
+    for r in DBInterface.execute(db, "SELECT Year, TreeId, DBH, DG, Ht, HtG, PctCr, CrWidth, TPA FROM FVS_TreeList")
+        got[(Int(r.Year), String(strip(r.TreeId)))] = (r.DBH, r.DG, r.Ht, r.HtG, Float64(r.PctCr), r.CrWidth, r.TPA)
+    end
+    @test sort(collect(keys(got))) == sort(collect(keys(gold)))
+    for k in sort(collect(keys(gold)))
+        @test (k, get(got, k, nothing)) == (k, gold[k])
+    end
+    for yr in (1995, 2000)                       # the projected cycles are POPULATED (the OC bug was exactly 0 here)
+        @test sum(abs(v[2]) for (k, v) in got if k[1] == yr) > 1.0
+        @test sum(abs(v[4]) for (k, v) in got if k[1] == yr) > 1.0
     end
 
     # CrWidth: OP (ORGANON, westside R6) uses op_cwcalc — real forest-grown crown widths, not the eastern 0.5

@@ -7,7 +7,7 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
     p, t = s.plot, s.trees
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)
     ba = p.basal_area
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # MORCON (ie/morts.f:661-665), RCON-time
     # BAMAX: a user BAMAX (keyword/DB ⇒ LBAMAX) is used as given. Otherwise ie/sitset.f:82-84 seeds BAMAXA(ITYPE)
     # WITHOUT setting LBAMAX, so MORTS's CALL SDICAL(0,SDIMAX) (morts.f:193) re-derives BAMAX=XMAX·0.5454154·PMSDIU
     # from the BA-weighted SDIDEF (sdical.f:203-205). The 380→SDIDEF→BAMAX round trip is NOT the identity in single
@@ -77,13 +77,7 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
         # once IY(ICYC) reaches it, else X·(1−XCHECK) with XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1).
         # morts.f:298-299 X=1; IF(D.GE.D1 .AND. D.LT.D2) X=XMORT (MORTMULT, on the D≤0.5→0.5 clamped D)
         xest = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
-        if t.iestat[i] > 0
-            iyc = Int32(current_cycle_year(s))
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            xchk = Float32(t.iestat[i] - iyc) / fint
-            xchk = clamp(xchk, 0f0, 1f0)
-            xest = xest * (1f0 - xchk)                     # morts.f:309 X=X*(1.0-XCHECK)
-        end
+        xest = besttree_mort_x!(t, i, xest, current_cycle_year(s), fint)   # morts.f:301-311
         # morts.f:315-322: WKI=P·(1−(1−RIPP)**FINT)·X [·0.2 | ·0.6] — X before the species factor; **FINT = powf
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * xest * smult
         gsc = (dgi / bark) * (fint / 10f0)

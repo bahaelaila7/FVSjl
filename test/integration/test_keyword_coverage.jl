@@ -91,7 +91,9 @@ const _KC_FT_BROKEN = Dict(
     # traced, uncommon-path (SDIMAX on a PRESENT species with BAMAX active); the resolution is FAITHFUL.
     # Task #79 (crown-growth coupling under a SDIDEF override). Keeping the source-correct fix; ne_sdimax
     # is now bit-exact (moved out of test_kwcov_variants _KCV_BROKEN).
-    "s3_density" => "SDIMAX resolution FIX exposes a narrow crown-ACR→growth propagation knife-edge (RELSDI bit-exact cyc1-3; SDIDEF=500 inert in live but ~2 TPA drift in jl by cyc4). Faithful resolution; crown-coupling residual. Task #79.",
+    # s3_density FIXED (2026-12-23) — was a REAL bug, not a crown knife-edge: with a user BAMAX (LBAMAX) SDICAL returns
+    # XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209), so the HI SDIMAX 500 never reached MORTS in live; jl's
+    # stand_sdimax kept the species-weighted average ⇒ 2005 TPA 484 vs 486. Now bit-exact vs FVSsn_up.
 )
 # yaml→engine result != key→engine result. Only the 2-record SPGROUP keyword remains
 # (group name + a following species-list record): the flat writer emits the two records
@@ -137,7 +139,8 @@ function _kc_sumdiff(a, b)
         length(ra) != length(rb) && return "row$r width $(length(ra))/$(length(rb))"
         for (c, (x, y)) in enumerate(zip(ra, rb))
             d = abs(x - y)
-            if d > 1.0 && d > worst          # rendered-integer ±1 print knife-edge (measured worst = exactly 1.0)
+            if d > 0.0 && d > worst          # EXACT: all 37 scenarios equal the strict FVSsn_up .sum (2026-12-23; the
+                                             # former ±1 "print knife-edge" allowance is no longer needed)
                 worst = d; loc = "r$r c$c $x vs $y"
             end
         end

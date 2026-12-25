@@ -35,7 +35,8 @@ struct Kootenai <: AbstractVariant end
 variant_code(::Kootenai) = "KT"
 nspecies(::Kootenai) = 11
 htg_period(::Kootenai) = 10f0          # /CONTRL/ YR = 10 (kt IFINT=10), like CR/NE/CS/LS
-# mort_ri_scale / mort_dbh_threshold: TODO — reconcile vs kt/morts.f in the mortality chunk.
+# Mortality: KT has its own mortality! (mortality.jl, kt/morts.f), so the shared driver's mort_ri_scale /
+# mort_dbh_threshold hooks are not consulted.
 
 const KT_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "kootenai"))
 

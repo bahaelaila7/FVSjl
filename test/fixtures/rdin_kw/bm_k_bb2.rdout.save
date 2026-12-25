@@ -1,0 +1,53 @@
+
+
+
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                                  WESTERN ROOT DISEASE MODEL
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                 STAND ID= bm_k_bb2                       MANAGEMENT ID= NONE
+                         SUMMARY STATISTICS FOR ROOT DISEASE AREAS (PER ACRE BASED ON DISEASED AREA ONLY)
+----------------------------------------------------------------------------------------------------------------------------------
+                DISEASE STATISTICS         DEAD TREE CHARACTERISTICS        LIVE TREE CHARACTERISTICS
+                                          STUMPS      LOSSES FROM DISEASE
+           --------------------------   ------------  ------------------- -----------------------------------
+                                                                          UNINF    INFECTED         OVERALL
+                                                       NO OF   VOLUME
+                 NO   DISEASE  SPREAD          BA/    TREES   LOSSES     NO OF   NO OF    AVE   MERCH    BA/   NEWLY INFECTED
+                 OF    AREA     RATE   TOTAL   ACRE    KILLED  CU FT      TREES   TREES  %ROOTS  CU FT  ACRE     PROPORTION
+YEAR   AGE TYPE CENTS  ACRES   FT/YR   /ACRE  SQFT    /ACRE   /ACRE      /ACRE   /ACRE INFECTED /ACRE   SQFT INSIDE  EXPAND  TOTAL
+----------------------------------------------------------------------------------------------------------------------------------
+2002    60    A  10   29.97    0.00     0.0     0.0     0.0     0.0       15.1     7.5     9.9      0.    15. 0.000   0.000   0.000
+2012    70    A  10   30.97    0.49     0.1     0.1     4.4    20.9       15.0     3.0    37.7     23.    18. 0.001   0.267   0.014
+2022    80    A  10   31.50    0.24     1.9     2.5     1.8    82.6       14.7     1.2    42.3     24.    17. 0.003   0.267   0.009
+2032    90    A  10   32.75    0.56     2.1     3.9     0.9    68.9       14.6     0.5    40.3     21.    18. 0.001   0.266   0.016
+2042   100    A  10   34.06    0.57     1.1     2.5     0.3    29.8       14.5     0.4    34.4     21.    21. 0.003   0.266   0.018
+2052   110    A  10   35.15    0.44     0.6     1.5     0.2    12.3       14.3     0.4    29.0     20.    25. 0.003   0.267   0.015
+2062   120    A  10   36.76    0.61     0.4     0.9     0.2    11.0       14.2     0.5    28.3     19.    29. 0.002   0.268   0.019
+
+
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                                  WESTERN ROOT DISEASE MODEL
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                 STAND ID= bm_k_bb2                       MANAGEMENT ID= NONE
+                                   TREES PER ACRE KILLED BY BARK BEETLES IN EACH TIME PERIOD
+
+------------------------------------------------------------------------------------------------------------------------------
+Period   Tree    General                        DBH Class (in inches)                                Row     Species   Total
+Start   Species  Status   ---------------------------------------------------------------------     Total     Total    Before
+(year)                         0-<5     5-<10    10-<15    15-<20    20-<25    25-<30       30+                        Attack
+------------------------------------------------------------------------------------------------------------------------------
+ 2012                     no beetle kill
+
+ 2022     DF     in-inf        0.00      0.00      0.00      0.00      0.00      0.00      0.00       0.01                0.69
+                 in-uninf      0.01      0.01      0.00      0.00      0.00      0.00      0.00       0.02                1.58
+                 outside       0.02      0.01      0.01      0.00      0.01      0.00      0.00       0.06      0.05      3.61
+
+
+ 2032                     no beetle kill
+
+ 2042                     no beetle kill
+
+ 2052                     no beetle kill
+
+ 2062                     no beetle kill
+

@@ -41,6 +41,9 @@ the dead moisture of extinction.
     # (fminit.f "ADD IN THE 40 NEW FUEL MODELS" runs for every variant): MEASURED FVSls_tiered DEBUG FMCFMD2 DINDEX FM=181..189
     ffm = s.coef.ffe_fuel_models
     haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
+    # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
+    # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
+    Int(model) > size(ffm, 1) && return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 
@@ -65,7 +68,19 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32})
         load[1, 4] = (1f0 - wt) * herb
         load[2, 2] = wt * herb
     end
+    # fmgfmv.f:96-133: no dead (ND) and no live (NL) class carrying a load (after the curing above), ΣSAV ≤ 0, or DEPTH ≤ 0 —
+    # a model FUELMODL selected that no table or DEFULMOD defines — ⇒ ERRGRO(.FALSE.,4), "FFE: FATAL PROBLEM": the run stops
+    # (MEASURED FVSsn_up FUELMODL 15: FVS04 in FVS_Error, no .sum/FVS_Summary for the stand, the FFE tables up to that
+    # FMMAIN year, no later stand).
+    nd = count(>(0f0), @view load[1, :]); nl = count(>(0f0), @view load[2, :])
+    ((nd <= 0 && nl <= 0) || sum(sav) <= 0f0 || depth <= 0f0) && errgro_fatal!(s, 4)
     return (load, sav, depth, mext)
+end
+
+function _undefined_fuel_model()
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
+    sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
+    return (load, sav, 0f0, 0f0)
 end
 
 function standard_fuel_model(coef::SpeciesCoefficients, model::Integer)
@@ -275,7 +290,8 @@ moisture `mois[1,4]`, then weighted by the (SMALL, LARGE) down-wood point's inve
 distance to each model's iso-line. Returns up to `MXFMOD` (model, weight) pairs whose
 weights sum to 1. This is the input FMFINT integrates over for the surface fire.
 """
-function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false)
+function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false,
+                            year::Integer = 0, shrub_phase::Integer = 0)
     fs = s.fire; u = fs === nothing ? nothing : fs.user
     # FUELMODL (fmusrfm.f → fmcfmd.f:107-113 IF(LUSRFM)RETURN): once a forced fuel-model list is in force (from the cycle of its
     # FUELMODL activity on, until another one with model 0 / no valid pair) the FMCFMD auto-selection is skipped entirely. The
@@ -287,7 +303,7 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
         mods = [(Int(u.fmdusr[indx[i]]), fw[i]) for i in 1:4]
         out = Tuple{Int,Float32}[]
         if !(mods[1][2] > 1f-6)
-            push!(out, (8, 1f0))                                  # FMD < 0 ⇒ model 8 (RCDSET(2) warning)
+            push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)
         else
             for (m, w) in mods
                 w <= 1f-6 && break
@@ -300,17 +316,41 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     (u !== nothing && u.iflogic != 0) && return select_iflogic_models(s)           # FIRECALC 1 (FMCFMD2) / 2 (FM 89 from the modelled loads)
     models = _select_fuel_models_core(s, mois; fire_basis = fire_basis)
     (u !== nothing && !u.ldynfm && !isempty(models)) && (models = [(models[1][1], 1f0)])
+    # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN) — not on the FVS_StandInit FUEL_MODEL (LUSRFM) path, which returns first.
+    if shrub_phase > 0 && fmshrub_variant(s.variant) && !_fm_input_override(s)
+        models = fmshrub!(s, year, shrub_phase, models; ldynfm = u === nothing || u.ldynfm)
+    end
     return models
 end
+
+"""
+    fmcfmd_fmtba(s, nsp) -> Vector{Float32}
+
+FMTBA(1:nsp) as FMCFMD reads it from FMCOM (bm/ca/ci/ec/nc/ws/vop/vpn/vut fmcfmd.f): the per-species
+`FMPROB·DBH·DBH·0.0054542` the last FMCBA accumulated. Only SN re-runs FMCBA after a burn (fmburn.f:586-589), so the
+post-burn FMCFMD3 (fmmain.f:189-190) still sees the PRE-fire stand (MEASURED FVSws_up 22959277010497 SIMFIRE 2017:
+post-fire Fuel_Mod2 8 live vs 9 from the survivors' BA). Before any FMCBA, the live list.
+"""
+function fmcfmd_fmtba(s::StandState, nsp::Integer)::Vector{Float32}
+    fb = s.fire.fmtba
+    length(fb) >= nsp && return fb[1:nsp]
+    t = s.trees; out = zeros(Float32, nsp)
+    @inbounds for i in 1:t.n
+        t.tpa[i] > 0f0 || continue
+        sp = Int(t.species[i]); (1 <= sp <= nsp) || continue
+        out[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
+    end
+    return out
+end
+
+@inline _fm_input_override(s::StandState) =
+    s.plot.fuel_model_input > 0 && (s.plot.fuel_model_input <= 14 || haskey(_SB_FUEL_MODELS, Int(s.plot.fuel_model_input)))
 
 function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false)
     # FVS_StandInit FUEL_MODEL override (dbsstandin.f:1081 → FUELMODL activity 2538 → fmusrfm.f LUSRFM):
     # a fixed input fuel model burns on that model at weight 1.0 for the whole run, bypassing FMCFMD/FMCFMD2
     # auto-selection (fmcfmd.f:107 IF(LUSRFM)RETURN). Honors the Anderson 13 and the Scott-Burgan 101-204.
-    if s.plot.fuel_model_input > 0
-        fm = Int(s.plot.fuel_model_input)
-        (fm <= 14 || haskey(_SB_FUEL_MODELS, fm)) && return [(fm, 1f0)]
-    end
+    _fm_input_override(s) && return [(Int(s.plot.fuel_model_input), 1f0)]
     eqwt = zeros(Float32, _FMD_ICLSS)
     iffeft = ffe_forest_type(s)
     # An actual SIMFIRE burns on the start-of-cycle + 1-annual-step down wood (FVS interleaves the annual
@@ -326,7 +366,7 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
         eqwt[9] = 1f0
         afwt = _ffe_afwt!(s, eqwt)
         eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0; eqwt[13] = 1f0
-        return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+        return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
     end
 
     # LS uses a full cover-type × PERCOV × season selection (ls/fmcfmd.f), NOT the SN forest-type path.
@@ -397,7 +437,7 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
         eqwt[8] = 1f0
         afwt = _ffe_afwt!(s, eqwt)                                 # ak/fmcfmd.f:136-142
         eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0; eqwt[13] = 1f0
-        return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+        return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
     end
 
     # EC (ec/fmcfmd.f) — the "detailed low fuel model selection": 15 cover-type metagroups, dominant ICT,
@@ -471,7 +511,7 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
     # models 10 & 12 are always candidates for natural fuels (fmcfmd.f:202)
     eqwt[10] = 1f0; eqwt[12] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 # FINDMOD (fmcfmd.f:641): the class index whose IPTR entry is model `jmod`; 8 if not found.
@@ -604,7 +644,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif sp == 28; sba += x
             end
         end
-        hemcov = (1f0 - exp(-hemcra/43560f0)) * 100f0
+        hemcov = (1f0 - fexp(-hemcra/43560f0)) * 100f0
         if hemcov >= 30f0 || asbiba > 0f0
             eqwt[8] = 1f0
         elseif sba > 0f0
@@ -628,7 +668,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif 15 <= sp <= 68; hardba += x          # CASE (15:68) — the ON plantation 69-72 are not hardwoods
             end
         end
-        pinecov = (1f0 - exp(-pinecra/43560f0)) * 100f0
+        pinecov = (1f0 - fexp(-pinecra/43560f0)) * 100f0
         if lt3 >= 5f0
             eqwt[10] = 1f0
         elseif percov <= 0f0
@@ -657,8 +697,8 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             elseif sp in (40,41); sba += x
             end
         end
-        overcov = (1f0 - exp(-overcra/43560f0)) * 100f0
-        concov  = (1f0 - exp(-concra/43560f0)) * 100f0
+        overcov = (1f0 - fexp(-overcra/43560f0)) * 100f0
+        concov  = (1f0 - fexp(-concra/43560f0)) * 100f0
         if sba <= 0f0
             eqwt[8] = 1f0
         elseif birba/sba >= 0.5f0
@@ -677,7 +717,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             (d >= 5f0) && (overcra += carea(i))
             (sp == 30 || sp == 35) && (oakba += x)
         end
-        overcov = (1f0 - exp(-overcra/43560f0)) * 100f0
+        overcov = (1f0 - fexp(-overcra/43560f0)) * 100f0
         if overcov >= 45f0
             if burnseas == 1
                 mois[1,1] < 0.08f0 ? (eqwt[_ls_findmod(186)] = 1f0) : (eqwt[8] = 1f0)
@@ -748,7 +788,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         eqwt[10] = 1f0; eqwt[11] = 0f0; eqwt[12] = 0f0; eqwt[13] = 0f0
     end
 
-    return _fmdyn(sm, lg, eqwt, _FMD_XPTS_LS; iptr = _FMD_IPTR_LS)
+    return _fmdyn(sm, lg, eqwt, _FMD_XPTS_LS; iptr = _FMD_IPTR_LS, st = s)
 end
 
 # CR species → fuel-model cover-type metagroup (cr/fmcfmd.f:281-315). 1=OBCT oak-brush,
@@ -1040,20 +1080,19 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         elseif lcundr                              # conifer understory present ⇒ COVOLP crown cover CVR10
             # Sum crown area (sq ft/ac) of trees HT>10 EXCLUDING sp {12,16,20:35,38} (fmcfmd.f:988-1000),
             # then COVOLP (canopy cover %). CVR10>40 ⇒ model 8, else model 2.
-            cccoef = Float64(s.control.cc_coef)
+            cccoef = Float32(s.control.cc_coef)
             _cr_ba = s.plot.basal_area; _cr_el = s.plot.elevation
             _cr_hi = _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation)
-            area = 0.0
+            area = 0f0
             @inbounds for i in 1:t.n
                 (t.tpa[i] > 0f0 && t.height[i] > 10f0) || continue
                 spi = Int(t.species[i])
                 _fm_asct_excl(s.variant, spi) && continue    # per-variant CVR10 exclusion set
                 cw = tree_crwdth(s, spi, t.dbh[i], t.height[i], t.crown_pct[i])   # XW=CRWDTH(I) (clamped [0.5,99.9])
-                area += Float64(cw)^2 * Float64(t.tpa[i]) * 0.785398
+                area += ((cw * cw) * t.tpa[i]) * 0.785398f0     # XWID(J) = XW*XW*FMPROB(I)*0.785398 (REAL)
             end
-            pccu = cccoef * (area / 43560.0)
-            cvr10 = pccu > 5.0 ? 100.0 : (1.0 - exp(-pccu)) * 100.0
-            eqwt[cvr10 > 40.0 ? 8 : 2] = 1f0
+            cvr10 = covolp(cccoef, area)                    # fmcfmd.f:1002 CALL COVOLP
+            eqwt[cvr10 > 40f0 ? 8 : 2] = 1f0
         elseif (ctba[3] + ctba[4] + ctba[5] + ctba[6] + ctba[7]) > 1f0   # PPCT+WSCT+SFCT+LPCT+MCCT
             redo_ict = 7                           # ⇒ reprocess as MCCT (GOTO 111)
         elseif ctba[1] > 1f0
@@ -1119,7 +1158,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     afwt = _ffe_afwt!(s, eqwt)
     eqwt[10] = 1f0 - afwt
     eqwt[12] = 1f0
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 # MAPDRY (ie/fmcba.f:82) habitat KODTYP → IDRY class (1=dry grassy, 2=dry shrubby); absent ⇒ 0 (other).
@@ -1156,7 +1195,7 @@ function ie_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # Post-activity window (ie/fmcfmd.f:170-177, EQWT(11)/(14)) and the natural-fuel candidates 10/12 = 1−AFWT, 13.
     afwt = _ffe_afwt!(s, eqwt; m14 = true)
     eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 """EM FMCFMD candidate selection (em/fmcfmd.f): the two candidate models come from the habitat table
@@ -1176,7 +1215,7 @@ function em_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[m2] += wt2                                              # WT1(2) → M2 (high cover)
     afwt = _ffe_afwt!(s, eqwt; m14 = true)                       # em/fmcfmd.f post-activity window (EQWT(11)/(14))
     eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0  # natural fuels ASSIGNED (overwrite M1/M2 if 10/12/13)
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 """CI FMCFMD candidate selection (ci/fmcfmd.f) — cover-type-group (ICT=MAPPVG[ICINDX], 1..11) based, with a
@@ -1189,12 +1228,7 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # PRLONG: BA-fraction in sp {1,10} (long-needle pines). FMTBA = per-species BA (ci/fmcba.f uses 0.0054542·D²·TPA).
     # ci/fmcba.f:332 FMTBA(KSP) += FMPROB·DBH·DBH·0.0054542 per record, then ci/fmcfmd.f:124-132 STNDBA/PRLONG sum
     # FMTBA over SPECIES 1..MAXSP (not per record) — the Float32 association of the BM fix (bm/fmcfmd.f:130).
-    fmtba = zeros(Float32, nspecies(s.variant))
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); (1 <= sp <= length(fmtba)) || continue
-        fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, nspecies(s.variant))
     prlong = 0f0; stndba = 0f0
     @inbounds for sp in 1:length(fmtba)
         stndba += fmtba[sp]
@@ -1220,7 +1254,7 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
         crgf = fmtpa > 0f0 ? crgf / fmtpa : 0f0
         lcrgf = crgf >= 75f0
-        ccgf = 100f0 * (1f0 - exp(-totcra / 43560f0))
+        ccgf = 100f0 * (1f0 - fexp(-totcra / 43560f0))
         if lcrgf
             w2 = alg(ccgf, 50, 70); w1 = 1f0 - w2       # WT1 on CCGF
             if w1 > 0f0
@@ -1247,7 +1281,7 @@ function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end
     afwt = _ffe_afwt!(s, eqwt; m14 = true)                 # ci/fmcfmd.f:334-341 post-activity window (EQWT(11)/(14))
     eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 # COVOLP (covolp.f): canopy cover % from a set of per-tree crown areas CRAREA over idx[lo:hi].
@@ -1255,8 +1289,7 @@ end
     hi < lo && return 0f0
     ssum = 0f0
     @inbounds for ii in lo:hi; ssum += wk6[idx[ii]]; end
-    pccu = cccoef * (ssum / 43560f0)
-    return pccu > 5f0 ? 100f0 : (1f0 - exp(-pccu)) * 100f0
+    return covolp(cccoef, ssum)
 end
 
 """
@@ -1478,7 +1511,7 @@ function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # Post-activity window (EQWT(11)/(14)) and the natural-fuel candidates (bm/fmcfmd.f:318-320): 10/12 = 1−AFWT, 13 = 1.
     afwt = _ffe_afwt!(s, eqwt; m14 = true)
     eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
-    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant))
+    return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
 """
@@ -1491,10 +1524,13 @@ Collinear candidates (identical XPTS — e.g. the litter models 1–9) share the
 weight in proportion to `eqwt`. Returns up to `MXFMOD` (model, weight) pairs summing to 1.
 """
 function _fmdyn(sm::Float32, lg::Float32, eqwt::Vector{Float32}, xpts::AbstractMatrix{Float32} = _FMD_XPTS;
-               iptr::Union{Nothing,Vector{Int}} = nothing)
+               iptr::Union{Nothing,Vector{Int}} = nothing, st::Union{Nothing,StandState} = nothing)
     ic = length(eqwt); mx = _FMD_MXFMOD
     out = Tuple{Int,Float32}[]
-    (sm < 0f0 || lg < 0f0) && return push!(out, (8, 1f0))   # GOTO 999 ⇒ nothing weighted ⇒ FMD=-1 ⇒ model 8
+    if sm < 0f0 || lg < 0f0                                  # GOTO 999 ⇒ nothing weighted ⇒ FMD=-1 ⇒ model 8 + RCDSET(2)
+        st === nothing || rcdset!(st, 2)                      # (fmdyn.f:104 → :336 → :399-408)
+        return push!(out, (8, 1f0))
+    end
 
     lok = falses(ic)
     for i in 1:ic
@@ -1621,14 +1657,14 @@ function _fmdyn(sm::Float32, lg::Float32, eqwt::Vector{Float32}, xpts::AbstractM
         k <= mx && fmod[k] == 0 && (fmod[k] = fmod2[i])
         k <= mx && (fwt[k] += fwt2[i])
     end
-    return _fmdyn_tail!(out, fmod, fwt, iptr)
+    return _fmdyn_tail!(out, fmod, fwt, iptr; st = st)
 end
 
 # FMDYN tail (fmdyn.f label 75 onward): map through IPTR, sort by weight DESCENDING with RDPSRT (so the
 # reported FMOD order — FVS_BurnReport FuelModl1..4 — is heaviest first), keep and renormalize the top 4
 # (XWT over FWT(1:4), rest zeroed), fall back to model 8 at weight 1 when nothing is weighted (FMD=-1, also
 # the SMALL/LARGE<0 GOTO 999 path), and report NFMODS = the leading entries with FWT > 1E-6, at most 4.
-function _fmdyn_tail!(out, fmod::Vector{Int}, fwt::Vector{Float32}, iptr)
+function _fmdyn_tail!(out, fmod::Vector{Int}, fwt::Vector{Float32}, iptr; st::Union{Nothing,StandState} = nothing)
     mx = length(fmod)
     for i in 1:mx
         fmod[i] != 0 && iptr !== nothing && (fmod[i] = iptr[fmod[i]])
@@ -1645,6 +1681,7 @@ function _fmdyn_tail!(out, fmod::Vector{Int}, fwt::Vector{Float32}, iptr)
     empty!(out)
     if !(w2[1] > 1f-6)
         push!(out, (8, 1f0))
+        st === nothing || rcdset!(st, 2)                      # fmdyn.f:399-408 FMD<0 failsafe: CALL RCDSET(2,.TRUE.)
         return out
     end
     nf = mx

@@ -249,13 +249,15 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
     # BADIST BAU (BA-above-class) — same pre-pass as dgf! (cr/htgf.f reads BAU from DGF's BADIST).
     bau = _cr_badist_bau(t)
 
-    @inbounds for i in 1:t.n; t.ht_growth[i] = 0.0f0; end
     # cr/htgf.f DO 400 ISPC / DO 300 I3 / I=IND1(I3): the ZZRAN draws below follow IND1 (species-major, lineage order).
+    # PROB≤0 and small (→ REGENT) records reach label 161 with HTG=0 (cr/htgf.f:145-154), so TEMHTG and the size cap
+    # (:327-357) apply to every record (one above the cap leaves HTGF with HTG=0.1).
     @inbounds for i in species_major_order(s)
-        t.tpa[i] <= 0.0f0 && continue
-        d = t.dbh[i]; hnow = t.height[i]
-        (d < 0.5f0 || hnow <= 4.5f0) && continue          # small trees → regent
-        sp = Int(t.species[i])
+        d = t.dbh[i]; hnow = t.height[i]; sp = Int(t.species[i])
+        if t.tpa[i] <= 0.0f0 || d < 0.5f0 || hnow <= 4.5f0
+            t.temhtg[i] = 0f0; t.ht_growth[i] = htgf_cap(0f0, hnow, s.control.sp_size_cap[sp, 4])
+            continue
+        end
         ssite = p.sp_site_index[sp]
         icls = trunc(Int, d + 1.0f0); icls > 41 && (icls = 41)
         bark = cr_bratio(sd, sp, d, imodty)
@@ -268,9 +270,12 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
                 (zzran <= dgsd && zzran >= -dgsd) && break
             end
         end
-        t.ht_growth[i] = _cr_htg_tree(imodty, sp, ssite, _CR_HTOSI[imodty, sp], d, hnow, bark,
+        htg = _cr_htg_tree(imodty, sp, ssite, _CR_HTOSI[imodty, sp], d, hnow, bark,
             bau[icls] / ba, dens.point_ccf[Int(t.plot_id[i])], t.diam_growth[i], t.birth_age[i],
-            agerng, ba, t.crown_ratio[i], c.htg_cor[sp], scale, xhmult, s.control.sp_size_cap[sp, 4], zzran)
+            agerng, ba, t.crown_ratio[i], c.htg_cor[sp], scale, xhmult, zzran;
+            mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
+        t.temhtg[i] = htg                                 # cr/htgf.f:327 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, hnow, s.control.sp_size_cap[sp, 4])   # :331-334 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -285,7 +290,8 @@ Deterministic: the ZZRAN stochastic term (DGSD>0) is omitted — the caller adds
 function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::Float32, hnow::Float32,
                       bark::Float32, bautba::Float32, pccfi::Float32, dgi::Float32, birth_age::Float32,
                       agerng::Float32, ba::Float32, pct::Float32, htcon::Float32, scale::Float32,
-                      xhmult::Float32, cap::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false)::Float32
+                      xhmult::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false, mis::Float32 = 1f0,
+                      dstag::Union{Nothing,Float32} = nothing)::Float32
     ap = _cr_bhage_adjust(birth_age, imodty, sp, ssite)
     hhe1, hhu1, ihtg, htgi = cr_gemht(imodty, ssite, d, hnow, sp, ba, ap, bautba, pccfi, dgi, bark)
     # TT NC/OH (tt/htgf.f:332-399) inlines GEMHT: the even-aged HHE is the IMODTY=4 curve (as above), but the uneven-aged
@@ -335,11 +341,11 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
         end
     end
     htg = htg + zzran * 0.1f0                          # ZZRAN stochastic increment (htgf.f:295)
+    # htgf.f:300 (tt/htgf.f:434): ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5 — `dstag` passed only for a flagged species
+    dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)
     htg < 0.1f0 && (htg = 0.1f0)                        # floor AFTER the random add (htgf.f:301)
-    htg = htg * fexp(htcon) * scale * xhmult            # HTCON calib × SCALE × XHMULT; MISHGF=1
-    if hnow + htg > cap
-        htg = cap - hnow; htg < 0.1f0 && (htg = 0.1f0)
-    end
+    htg = htg * fexp(htcon) * scale * xhmult            # HTCON calib × SCALE × XHMULT
+    htg *= mis                                          # cr/htgf.f:326 HTG·MISHGF (MISTHMOD; 1 by default) = TEMHTG
     return htg
 end
 
@@ -443,10 +449,10 @@ function cr_any_missing_crown(s::StandState)
     return false
 end
 
-function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
+function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing, compress::Bool = false)
     p, t = s.plot, s.trees
     imodty = Int(p.model_type)
-    misscr === nothing && (misscr = cr_any_missing_crown(s))
+    misscr === nothing && !compress && (misscr = cr_any_missing_crown(s))
     # cratet.f:501-522: BADIST (which populates BAU, read as BAUTBA by FINDAG) runs BEFORE the age dub ONLY when
     # MISSCR — any LIVE (1:n) or cycle-0 DEAD (recent-mortality, n+1:n+ndead) tree with a missing crown ratio
     # (ICR≤0) — triggers `CALL CROWN`. Else BAU is still 0 at the dub ⇒ BAUTBA=RELDEN=0. Reproducing this gate is
@@ -465,7 +471,11 @@ function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
     c = s.calib
     bau = nothing
     ba = c.cratet_ba; relden = c.cratet_relden
-    if misscr
+    if compress
+        # ESCPRS/COMCUP (findag_dub_missing!): COMMON BA/RELDEN/BAU of the moment — a fresh BADIST of the current list;
+        # unreachable in practice (cr/findag.f floors SITAGE at 1, so CRATET aged every record; regen TRAGE≥2, sprouts IFINT).
+        bau = _cr_badist_bau(t); ba = p.basal_area; relden = p.relative_density
+    elseif misscr
         saved_dbh = Float32[t.dbh[i] for i in 1:t.n]
         _backdate_dbh!(s)                              # DENSE: t.dbh := WK3 (backdated, calibration-period dbh)
         bau = _cr_badist_bau(t)                        # CROWN's BADIST (LSTART ⇒ TDBH=WK3) over the live records
@@ -473,7 +483,7 @@ function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing)
     end
     @inbounds for i in 1:t.n
         ab = t.birth_age[i]
-        (ab > 0.0f0 && ab <= 999.0f0) && continue              # already aged (cratet.f:541)
+        (ab > 0.0f0 && (compress || ab <= 999.0f0)) && continue   # already aged (cratet.f:541; escprs.f:75 ≤0 only)
         sp = Int(t.species[i]); h = t.height[i]
         h <= 0.0f0 && continue
         bautba = 0.0f0

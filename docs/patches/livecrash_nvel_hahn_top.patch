@@ -1,0 +1,17 @@
+--- a/volume/NVEL/r9vol.f
++++ b/volume/NVEL/r9vol.f
+@@ -641,12 +641,12 @@
+ !     Compute total cubic volume from stump to tip      
+       H = HTTOT
+       VOL(1) = V(C0,C1,D,H)
+-      IF(HT2PRD.LT.0.1.AND.D.GE.5.0)THEN
++      IF(HT2PRD.LT.0.1.AND.D.GE.5.0.AND.1.00001-MTOPS/D.GE.0.0)THEN
+         TOP = MTOPS
+         HT2EST = HT(B1,B2,B3,B4,B5,B6,D,S,TOP,B)
+         HT2PRD = HT2EST*RATIO
+       ENDIF
+-      IF(HT1PRD.LT.0.1)THEN
++      IF(HT1PRD.LT.0.1.AND.1.00001-MTOPP/D.GE.0.0)THEN
+         TOP = MTOPP
+         HT1EST = HT(B1,B2,B3,B4,B5,B6,D,S,TOP,B)
+         HT1PRD = HT1EST*RATIO

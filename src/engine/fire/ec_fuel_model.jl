@@ -36,16 +36,11 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     t = s.trees
     eqwt = zeros(Float32, 13)                                  # EC ICLSS = 13
     percov = s.fire.percov
-    itype = Int(s.plot.habitat_input)
+    itype = cur_itype(s.plot)
 
     # per-species FFE basal area (FMTBA, ec/fmcfmd.f:206-208 / fmcba.f:375).
     nsp = length(coef_col(s.coef, :dbh_min))
-    fmtba = zeros(Float32, nsp)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i])
-        fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, nsp)
     stndba = 0f0
     @inbounds for sp in 1:nsp; stndba += fmtba[sp]; end
 
@@ -273,5 +268,5 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
+    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS; st = s)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
 end

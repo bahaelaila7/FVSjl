@@ -49,9 +49,11 @@ function _twigs_crown_update!(s::StandState; fint::Float32 = 10f0,
         d = t.dbh[i]
         den = 1f0 + bcr2[sp] * ba
         crnew = 10f0 * (bcr1[sp] / den + bcr3[sp] * (1f0 - fexp(bcr4[sp] * d)))  # gfortran-identical exp (doctrine #8)
-        # CRNMLT (crown.f:193-201): the per-species crown-change multiplier, applied only inside its
-        # DBH window. active_crn_mult returns 1.0 outside the window / when no CRNMLT keyword (net01).
-        cm = active_crn_mult(s.control, sp, cur_year, d)
+        # CRNMLT (crown.f:193-201): the per-species crown-change multiplier, applied only inside its DBH window
+        # [DLOW, DHI]; the two ICRI<10 bumps are gated on the RAW CRNMLT(ISPC)==1 (whatever this tree's DBH), and a
+        # DUB-FLAG entry scales the LSTART dub only (crown.f stmt 60 one-shot) — crn_mult_band handles both.
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        cm = (cdlow <= d <= cdhi) ? cmult : 1f0
         change_branch = !(lstart || icr_old == 0)
         if change_branch
             chg = crnew - Float32(icr_old)
@@ -69,7 +71,7 @@ function _twigs_crown_update!(s::StandState; fint::Float32 = 10f0,
             crln = t.height[i] * Float32(icr_old) / 100f0
             crmax = (crln + t.ht_growth[i]) / (t.height[i] + t.ht_growth[i]) * 100f0
             Float32(icri) > crmax && (icri = trunc(Int32, crmax + 0.5f0))
-            (icri < 10 && cm == 1f0) && (icri = trunc(Int32, crmax + 0.5f0))
+            (icri < 10 && cmult == 1f0) && (icri = trunc(Int32, crmax + 0.5f0))
         end
         # Top-kill reduction at init (crown.f:224-228).
         if lstart && t.trunc[i] != 0
@@ -81,7 +83,7 @@ function _twigs_crown_update!(s::StandState; fint::Float32 = 10f0,
             end
         end
         icri > 95 && (icri = Int32(95))
-        (icri < 10 && cm == 1f0) && (icri = Int32(10))
+        (icri < 10 && cmult == 1f0) && (icri = Int32(10))
         icri < 1 && (icri = Int32(1))
         t.crown_pct[i] = icri
     end

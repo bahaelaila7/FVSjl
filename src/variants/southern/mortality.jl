@@ -188,6 +188,24 @@ quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISI
     return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
 end
 
+# The 2026-12-25 VARMRT search guards (docs/patches/livecrash_varmrt_search.patch, all 16 copies: {sn,ne,cs,ls,cr,ca,ec,ws,
+# acd}/varmrt.f, canada/on/varmrt.f, ak/seamrt.f, bm/bmtmrt.f, nc/nwcmrt.f, so/scomrt.f, tt/ttmrt.f, ut/utmrt.f). TPAREM is
+# the TPA the passes can ever reach: Σ TPALFT over records with TPALFT > 0 and (1-EFFTR) < 1, the exact float limit of
+# TEMSUM as NPASS grows (EFFTR ∈ [0,1] in every copy). Guard A: TEMSUM = 0 with TPAREM > 0 (NPASS = 0 after a SHORT pass
+# with PASS1 < 0) ⇒ NPASS += MINSTP, ISWTCH = 2, search again (the stock "too big" step for ADJUST = +Inf); TPAREM = 0 ⇒
+# no more mortality. Guard B: in the "too big" branch, TEMKIL/TPAREM > 1.2 can never reach ADJUST ≤ 1.2 (the stock search
+# never ends) ⇒ TEMWK2 = TPALFT for every killable record, ADJUST = 1, apply and stop. Reported by Dr. Aaron Weiskittel
+# (University of Maine).
+@inline _varmrt_killable(efftr::Float32) = (1f0 - efftr) < 1f0
+function _varmrt_killall!(temwk2, efftr, tpa, killed, n::Int, temkil::Float32, tparem::Float32)::Bool
+    temkil / tparem > 1.2f0 || return false
+    @inbounds for i in 1:n
+        tpalft = tpa[i] - killed[i]
+        (tpalft > 0f0 && _varmrt_killable(efftr[i])) && (temwk2[i] = tpalft)
+    end
+    return true
+end
+
 """
     _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill) -> sumkil
 
@@ -219,31 +237,38 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
     while true
         jpass += 1; jpass > 1 && (temkil = short_v)
-        iswtch = 0; temsum = 0f0
+        iswtch = 0; temsum = 0f0; kilal = false
         while true                                   # adjust npass into [0.8,1.2]
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0)   # varmrt.f:156 REAL**INTEGER = libgcc __powisf2
                     temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+            if temsum == 0f0                         # _varmrt_temsum0 (docs/patches/livecrash_varmrt_search.patch, guard A)
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                break
+            end
+            adjust = temkil / temsum
             if adjust < 0.8f0 && iswtch != 2
                 st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)
                 st == 0 && break                             # ⇒ GO TO 110 (patched varmrt.f:175)
                 npass -= st; iswtch = 1
                 npass > 0 && continue
             elseif adjust > 1.2f0 && iswtch != 1
+                kilal = _varmrt_killall!(temwk2, efftr, tpa, killed, n, temkil, tparem)   # guard B
+                kilal && break
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
                 continue
             end
             break
         end
         short_v = 0f0
-        adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+        adjust = (temsum == 0f0 || kilal) ? 1f0 : temkil / temsum
         @inbounds for i in 1:n
             tpalft = tpa[i] - killed[i]
             tpalft < 0.00001f0 && continue
@@ -256,7 +281,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                 killed[i] += xkill; sumkil += xkill
             end
         end
-        short_v <= 0f0 && break
+        (short_v <= 0f0 || kilal) && break           # a kill-all round ends the search (guard B)
         pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
         npass = trunc(Int, short_v / pass1) + 1
     end
@@ -522,7 +547,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # stand maximum BAMAX = SDImax·0.5454154·PMSDIU, scale up every record's kill by
     # adjfac=(BA−BAMAX)/BAdead and re-test, iterating until BA ≤ BAMAX (max 100). This
     # caps the stand at its self-thinning BA — without it dense stands grow unbounded.
-    bamax = sdimax0 * 0.5454154f0 * pmsdiu   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
+    bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu   # LBAMAX keeps the user BAMAX (sdical.f:203); else sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     if bamax > 0f0
         @inbounds for _ in 1:100
             banew = 0f0; badead = 0f0
@@ -600,8 +625,15 @@ fire=FIRKIL + regular=WK2−FIRKIL).
 # ffe_seed_input_snags! (snag.jl:476-492), because book_mortality_snags! is shared across variants (simulate.jl:331).
 @inline function _snag_merch_cuft_on(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
     c = s.control; coef = s.coef
+    if c.fia_nvb                  # FIAVBC: NSVB NATCRS — the eastern MCF, the western MAX(X,TCF) (fmsvol.f:146-153)
+        _ffe_west_vol(s.variant) && return ffe_west_snag_bole(s, sp, d, h)
+        return fiavbc_fmsvol(s, sp, d, h)[2]
+    end
     if _r9_east(s.variant)        # CS/LS/NE: NATCRS = R9 Clark merch cubic (CS was on SN's R8 path below ⇒ 0)
         return r9_natcrs_cuft(s, sp, d, h)[2]
+    elseif h > 0f0 && (lg = fmsvol_legacy(s, sp, d, h)) !== nothing
+        # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl) — the western VOL2HT basis TCF, SN's MCF
+        return s.variant isa Southern ? lg[2] : lg[1]
     elseif s.variant isa Klamath
         # NC vol_eq are EMPTY (NVEL WO2W/DVE) ⇒ _R8CLARK_VOL returns 0 ⇒ snag bole collapses to the cone
         # floor ⇒ the >3" down-wood pool shrinks. Use NC's total cubic (FMSVOL TCF), matching compute_volumes_nc!.
@@ -610,9 +642,9 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # OC vol_eq are BLM Behre 'B…' codes ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole was 0 ⇒ the fall fell back
         # to the full Jenkins ABOVEGROUND ⇒ ~2-3× too much large down-wood (over-heated the fuel model → cool fire).
         # oc/fmsvol.f LMERCH=.FALSE. ⇒ BLM TOTAL cubic, matching compute_volumes_oc!.
-        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))
+        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])
     elseif s.variant isa Olympic
-        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
+        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
     elseif s.variant isa BlueMountains
         # BM vol_eq are NVEL FW2/616BEHW ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole collapsed to the cone floor
         # (~40× under). fmsvol.f non-eastern: VOL2HT=MAX(X,TCF) on the BM total cubic.
@@ -623,12 +655,7 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # the mortality snag bole collapsed to the cone floor (IE no-fire Standing_Dead flat ~1.6 vs live 12.8).
         return ffe_west_snag_bole(s, sp, d, h)
     else
-        prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-            ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-        vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-        mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-        (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-        return mcuft
+        return r8_natcrs_cuft(s, sp, d, h)[2]
     end
 end
 

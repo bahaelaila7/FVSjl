@@ -15,6 +15,7 @@
 #     dubbed heights (66.31 DF, 62.39 LP) come from the CRATET/ORGANON height-dub (chunk 3).
 # =============================================================================
 using Test
+using Printf
 using FVSjl
 const F = FVSjl
 
@@ -32,13 +33,13 @@ const F = FVSjl
     @test Int(p.site_species) == 16       # ecocls CHS133 site species = DF
 
     # SITEAR fan bit-exact vs the oracle SITECODE dump (to the King/Cochran curve full precision).
-    @test si[2]  ≈ 97.98189f0  atol=1f-3   # WF
-    @test si[10] ≈ 139.15092f0 atol=1f-3   # ES
-    @test si[11] ≈ 98.22826f0  atol=1f-3   # LP
-    @test si[13] ≈ 139.15092f0 atol=1f-3   # SP
-    @test si[15] ≈ 139.15092f0 atol=1f-3   # PP
-    @test si[16] ≈ 98.0f0      atol=1f-3   # DF (site species)
-    @test si[19] ≈ 87.67f0     atol=1f-2   # WH (DF→WH Nigh conversion)
+    @test si[2]  == 97.98189f0             # WF
+    @test si[10] == 139.15092f0            # ES
+    @test @sprintf("%.5f", si[11]) == "98.22826"   # LP (dump 5 dp; jl 98.228264)
+    @test si[13] == 139.15092f0            # SP
+    @test si[15] == 139.15092f0            # PP
+    @test si[16] == 98.0f0                 # DF (site species)
+    @test @sprintf("%.2f", si[19]) == "87.67"      # WH (DF→WH Nigh conversion; dump 2 dp)
     # whole 18-species rounded fan matches the dump (SF..RC)
     @test [round(Int, si[i]) for i in 1:18] ==
           [139,98,98,139,98,98,139,139,139,139,98,139,139,139,139,98,139,98]
@@ -72,8 +73,16 @@ end
         v4, v2 = F.op_tree_mvol(sp, d, h)
         mcf = d >= 7f0 ? v4 : 0f0
         bf  = d >= 7f0 ? v2 : 0f0
-        @test tcf ≈ otcf atol=0.05     # F10.3 total cubic print
-        @test mcf ≈ omcf atol=0.05     # merch cubic (D≥DBHMIN 7)
-        @test bf  ≈ obf  atol=0.5      # Scribner board (D≥BFMIND 7)
+        @test @sprintf("%.3f", tcf) == @sprintf("%.3f", otcf)   # == the F10.3 total cubic print (was atol 0.05)
+        @test @sprintf("%.3f", mcf) == @sprintf("%.3f", omcf)   # merch cubic (D≥DBHMIN 7), transcribed at 3 dp
+        @test bf == obf                                          # Scribner board (D≥BFMIND 7) exact (was atol 0.5)
     end
+end
+
+# op/cratet.f DO 145 dead-record missing-height dub → HTDBH (pn/htdbh.f, LHTDRG=.FALSE.): EXP and D**P4 are gfortran's
+# REAL*4 expf/powf. MEASURED FVSop_up (instrumented op/cratet.f:794) oct01 S248112 at location 609 (IFOR 1): dead LP
+# (ISPC 11) D 7.2 → H 37.8332596; the former native exp/^ copy gave 37.833263 (one ULP up).
+@testset "OP HTDBH dead-record dub == FVSop_up (pn/htdbh.f, gfortran libm)" begin
+    @test FVSjl.op_htdbh_height(1, 11, 7.2f0) === 37.8332596f0
+    @test FVSjl.op_htdbh_height(7, 11, 7.2f0) === FVSjl.op_htdbh_height(1, 11, 7.2f0)   # IFOR outside 1..6 → 1
 end

@@ -107,11 +107,7 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         # wc,pn/morts.f:409-419: X=XMORT inside [D1,D2) on the floored D (MORTMULT); establishment "best" trees
         # X=X·(1−XCHECK), XCHECK=clamp((IESTAT−IY(ICYC))/FINT,0,1); :428 WKI=P·(1−(1−RIP)**FINT)·X.
         x = active_mort_mult(s.control, sp, current_cycle_year(s), d)
-        if t.iestat[i] > 0
-            iyc = Int32(current_cycle_year(s))
-            iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-            x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-        end
+        x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
         wki = pr * (1.0f0 - fpow((1.0f0 - rip), fint)) * x
         # morts.f:428-436 SIZE CAP: a tree growing past SIZCAP(1) dies at least at SIZCAP(2)·FINT/10 per cycle
         # (unless SIZCAP(3)=1). G = DG/BARK·FINT/10 on the floored D.

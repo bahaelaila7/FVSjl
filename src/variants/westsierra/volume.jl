@@ -36,58 +36,43 @@ const WS_VOL_BFMIND = 10.0f0   # grinit.f:167 BFMIND (board gate)
 function compute_volumes_ws!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; sd = s.coef.species; c = s.control
-    # vols.f CFTOPK/BFTOPK use the per-species cubic TOPD (4.5) and board BFTOPD (6.0) separately — r4_topkill
-    # forces one top for both, so WS calls the kernels directly with the grinit arrays.
-    merch = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
-             scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+    # The species' VOLUME/BFVOLUME-changed standards (ws/grinit.f:159-170 defaults TOPD 4.5 / BFTOPD 6, STMP/BFSTMP 1,
+    # DBHMIN 7 / BFMIND 10) drive the R5 NATCRS calls (nvel_r5_vol: CF call TOPD/STMP, BF call BFTOPD/BFSTMP), the
+    # DBHMIN/BFMIND gates (fvsvol.f:503-520), the ie/vols.f:351-363 board gate and CFTOPK/BFTOPK. (Was the grinit
+    # constants WS_VOL_*.)
+    merch = west_merch(c)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS stores the WO2W MERLEN HT1PRD (profile.f:342): the cubic
-    # call's (TOPD [×BARK until FVS abe179c7]) if D ≥ DBHMIN, the board call's (BFTOPD [×BARK until FVS abe179c7]) if D ≥ BFMIND. R5HARV (DVE) sets none.
+    # call's if D ≥ DBHMIN, the board call's if D ≥ BFMIND. R5HARV (DVE) sets none.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
+    htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0 || sp < 1 || sp > 43
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
         end
-        eq = WS_VOL_EQ[sp]; mdl = eq[4:6]
+        eq = WS_VOL_EQ[sp]
+        lbf, lft = econ_log_bufs(ecl)                # fvsvol.f:224-230 zeroes LOGDIA/LOGVOL each call (DVE ⇒ no logs)
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         # vols.f:150 BARK=BRATIO(ISPC,D,H) is taken at the START-of-cycle DBH (before D=D+DG/BARK) — the stashed
-        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records. It sets the merch/board tops (TOPD [×BARK until FVS abe179c7]).
+        # vol_bark; the grown-DBH bark only at cycle 0 / for dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ws_bratio(sd, sp, d)                       # DIB/DOB (fvsvol BARK=BRATIO)
-        if mdl == "WO2"
-            s5 = _nc_r5tap_sp(eq[8:10])
-            if s5 == 0 || hv < 5f0
-                t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
-                t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0; continue
-            end
-            dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(s5, d, hv, Float32(ht)), d)   # TAPERMODEL clamp (NVEL 3c9756a)
-            tcf = _nint(_fw2_tcubic(dibat, hv) * 10.0f0) * 1f-1                      # VOL(1), profile.f:293 NINT(TCVOL*10.0)*1E-1
-            mcf = d >= WS_VOL_DBHMIN ?
-                nc_wo2w_merch(dibat, hv; mtopp = WS_VOL_TOPD,
-                              stump = 1f0, minlen = 2f0, merchl = 8f0) : 0f0          # VOL(4), top=TOPD·bark
-            bf = d >= WS_VOL_BFMIND ?
-                _fw2_board(dibat, hv, WS_VOL_BFTOPD, 1f0, 2f0, 8f0;
-                           hs_solver = top -> nc_merlen(dibat, top, hv, 1f0) + 1f0) : 0f0   # VOL(2), BFTOPD·bark
-            d >= WS_VOL_DBHMIN && (t.merch_top_cf[i] = nc_merlen(dibat, WS_VOL_TOPD, hv, 1f0) + 1f0)
-            d >= WS_VOL_BFMIND && (t.merch_top_bf[i] = nc_merlen(dibat, WS_VOL_BFTOPD, hv, 1f0) + 1f0)
-        else                                              # DVE — California hardwood D²H (r5harv.f)
-            tcf, mcf, _ = nc_r5harv_vol(eq, d, hv, WS_VOL_TOPD)
-            bf = nc_r5harv_vol(eq, d, hv, WS_VOL_BFTOPD)[3]              # BF pass: MTOPP=BFTOPD (no ×BARK, FVS abe179c7)
-            d >= WS_VOL_DBHMIN || (mcf = 0f0)
-            d >= WS_VOL_BFMIND || (bf = 0f0)                   # r5harv Scribner (fvsvol METHB=6 ⇒ TVOL(2))
-        end
+        dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
+        tcf, mcf, bf = nvel_r5_vol(eq, d, hv, bark, c, sp; ht2td = htb, log_bf = lbf, log_ft3 = lft)
+        d >= dbhmin && (t.merch_top_cf[i] = htb[1])
+        d >= bfmind && (t.merch_top_bf[i] = htb[2])
+        d >= dbhmin || (mcf = 0f0)
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        (d >= bfmind && bfok) || (bf = 0f0)
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break. It was missing
         # (measured vs FVSws_g16 treelist: DF trc49 D16.7 jl 53.8 vs live 42.5 cuft; SP trc56 50.0 vs 43.1).
-        if t.trunc[i] > 0 && tcf > 0f0 && hv >= 4.5f0
-            bk = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bark
-            vmx = tcf
-            tcf, mcf, _ = cftopk(merch, sp, d, hv, tcf, mcf, 0f0, vmx, bk, Int(t.trunc[i]))
-            bf = bftopk(merch, sp, d, hv, bf, vmx, bk, Int(t.trunc[i]))
-        end
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch; sc = s.scratch)
         t.cuft_vol[i] = max(tcf, 0f0)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = max(bf, 0f0)
+        econ_log_store!(ecl, i, t.bdft_vol[i], t.merch_cuft_vol[i], lbf, lft)   # ie/vols.f:348/433 ECVOL
     end
     return s
 end

@@ -5,7 +5,8 @@
 # taper dib(h)=FF·X^EXPO in METRIC (m³); MIN wraps it (imperial↔metric); CFVOL gates merch. all_BC
 # exercises TOTAL cubic only (merch=0). Coefficients: data/britishcolumbia/vol_taper_iz2.csv (the IZ=2
 # / FIZ=2 column, the only one BC uses) + vol_sptr.csv (BC species → Kozak species). Thresholds from
-# grinit.f: STMP=30cm, TOPD=10cm, DBHMIN=17.5cm (12.5 for PL sp7). ⚠ merch/board (BFVOL) TODO.
+# grinit.f: STMP=30cm, TOPD=10cm, DBHMIN=17.5cm (12.5 for PL sp7). Merch cubic = TVOL below; board feet are
+# always 0 in BC (canada/bc/vols.f:238 BFV(I)=0.0, "Board feet not computed in this variant").
 # =============================================================================
 
 const BC_M3toFT3 = 35.314455f0
@@ -76,6 +77,33 @@ function bc_vol_vlm(hl, hu, d1, d2, ff, per, dh, B, htm)
 end
 
 """
+    _bc_log_loop_overrun(k1, nl, x1, hm, shm, td, dbt, di3, tvol, tdl1, ff, per, dh, B, htm) -> (TVOL, DBT)
+
+canada/bc/log.f:283-299 (+ label 15 `TDL(NL)=TD`) for NL > 50, i.e. a merch height over ~150 m (only FMKILL PBURNYR=-1
+sprouts get there). VLOG(50)/TDL(50) are dummies on min.f's `COMMON /VOLMET/ GROS,VLOG(50),TDL(50),HLL,DBT,TVOL,BAR,HMERC`
+and the strict build is -O0 (every access a store/load), so stock writes past them deterministically: TDL(51..55) =
+HLL,DBT,TVOL,BAR,HMERC — TDL(53) replaces the running TVOL and is read back as the next log's D1. Modelled as one Float32
+block m: GROS=m[1], VLOG(i)=m[1+i], TDL(i)=m[51+i], DBT=m[103], TVOL=m[104]. Writes past the block (link padding, then
+/PRPDATD/ CDF — root disease's saved scratch) stay call-local: NOT emulated across calls. MEASURED bit-exact vs FVSbc_fm140
+(test_fm140 bc_pbs TreeList, NL 81-89). docs/FVS_SOURCE_BUGS.md "canada/bc/log.f … NL > 50".
+"""
+function _bc_log_loop_overrun(k1, nl, x1, hm, shm, td, dbt, di3, tvol, tdl1, ff, per, dh, B, htm)
+    m = zeros(Float32, 106 + nl)
+    m[103] = dbt; m[104] = tvol
+    k1 == 2 && (m[52] = tdl1; m[2] = tvol)              # TDL(1), VLOG(1) of the sub-0.3 m first log (TVOL was 0)
+    for i in k1:nl
+        x1 += BC_VOL_GOL; x2 = x1 - BC_VOL_GOL; x1 > hm && (x1 = hm)
+        m[51+i] = _bc_dib(x1/htm, ff, per, dh, B)       # TDL(I)=FF*X**EXPO
+        d2 = m[51+i]
+        d1 = i < 2 ? (shm >= 0.3f0 ? m[103] : di3) : m[51+i-1]
+        m[1+i] = bc_vol_vlm(x2, x1, d1, d2, ff, per, dh, B, htm)   # VLOG(I)=VLM(X2,X1,D1,D2)
+        m[104] = m[104] + m[1+i]                        # TVOL=TVOL+VLOG(I)
+    end
+    m[51+nl] = td                                       # 15 TDL(NL)=TD
+    return m[104], m[103]
+end
+
+"""
     bc_vol_log(is, dbh_cm, htm, shm, td_cm, htrunc_m) -> (GROS, TVOL) (m³)
 
 Port of canada/bc/log.f SUBROUTINE LOG (Kozak taper integration). `is` = Kozak species; all lengths metric.
@@ -114,7 +142,9 @@ function bc_vol_log(is::Int, dbh::Float32, htm::Float32, shm::Float32, td::Float
             tdlprev = tdl1
             nl < 2 && (skip_main = true)                     # IF (NL.LT.2) GO TO 15
         end
-        if !skip_main
+        if !skip_main && nl > 50                             # log.f writes VLOG/TDL(50) out of bounds
+            tvol, dbt = _bc_log_loop_overrun(k1, nl, x1, hm, shm, td, dbt, di3, tvol, tdlprev, ff, per, dh, B, htm)
+        elseif !skip_main
             for i in k1:nl
                 x1 += BC_VOL_GOL; x2 = x1 - BC_VOL_GOL; x1 > hm && (x1 = hm)
                 tdli = _bc_dib(x1/htm, ff, per, dh, B)
@@ -142,13 +172,16 @@ end
 BC cubic volume for one tree (VOLS→CFVOL→MIN→LOG). `d` in, `h` ft, `itht` topkill (cm·100). Merch (VM)
 is the merch-log volume, gated by D≥DBHMIN and D≥TOPD (cfvol.f:55); else 0. Total (VN) always computed.
 """
-function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer)
+function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer;
+                     stmp_ft::Float32 = bc_vol_stmp(sp) * BC_CMtoFT, topd_in::Float32 = bc_vol_topd(sp) * BC_CMtoIN,
+                     dbhmin_in::Float32 = bc_vol_dbhmin(sp) * BC_CMtoIN)
     h < 4.5 && return (0f0, 0f0)
     is = BC_SPTR[Int(sp)]; is < 1 && return (0f0, 0f0)
     htrunc_ft = itht > 0 ? Float32(itht)/100f0 : Float32(h)   # cfvol.f HTRUNC=ITHT/100, 0 ⇒ H
-    # CFVOL passes the grinit.f imperial thresholds STMP = 30·CMtoFT (ft), TOPD = 10·CMtoIN (in), DBHMIN = 17.5|12.5·CMtoIN;
-    # MIN (min.f) converts them back with FTtoM / INtoCM — SH = 0.29999998 m, TD = 9.99998 cm, not 0.3 / 10.
-    stmp_ft = bc_vol_stmp(sp) * BC_CMtoFT; topd_in = bc_vol_topd(sp) * BC_CMtoIN
+    # CFVOL passes STMP(ISPC) (ft), TOPD(ISPC) (in) and gates on DBHMIN(ISPC) (in) — the grinit.f imperial conversions
+    # STMP = 30·CMtoFT, TOPD = 10·CMtoIN, DBHMIN = 17.5|12.5·CMtoIN unless a VOLUME card (metric fields ×CMtoIN/CMtoFT,
+    # bc/initre.f:4505-4507) changed them (the keyword args, from Control.sp_*). MIN (min.f) converts them back with
+    # FTtoM / INtoCM — SH = 0.29999998 m, TD = 9.99998 cm, not 0.3 / 10.
     dbh_cm = Float32(d) * BC_INtoCM                        # MIN metric conversion (min.f:114-118)
     ht_m   = Float32(h) * BC_FTtoM
     sh_m   = stmp_ft * BC_FTtoM
@@ -158,7 +191,7 @@ function bc_tree_vol(sp::Integer, d::Real, h::Real, itht::Integer)
     vn = gros * BC_M3toFT3
     # merch gate (cfvol.f:55): D ≥ DBHMIN(ISPC) .AND. D ≥ TOPD(ISPC), compared in INCHES (a 12.5-cm PL is D = 12.5·CMtoIN
     # = DBHMIN exactly, merchantable; the metric compare 4.92125·2.54 = 12.49997 < 12.5 dropped it).
-    vm = (Float32(d) >= bc_vol_dbhmin(sp) * BC_CMtoIN && Float32(d) >= topd_in) ? tvol * BC_M3toFT3 : 0f0
+    vm = (Float32(d) >= dbhmin_in && Float32(d) >= topd_in) ? tvol * BC_M3toFT3 : 0f0
     return (vn, vm)
 end
 
@@ -166,10 +199,18 @@ bc_tree_cuft(sp, d, h, itht) = bc_tree_vol(sp, d, h, itht)[1]   # total-only (va
 
 """Fill `t.cuft_vol` (total) + `t.merch_cuft_vol` (merch) for all trees; BC Kozak taper. Board deferred (0)."""
 function compute_volumes!(s::StandState, ::BritishColumbia)
-    t = s.trees
+    s.control.merch_init || init_merch_standards!(s)
+    t = s.trees; c = s.control
     # bc/vols.f IPASS=2 (ILOW=IREC2..MAXTRE) volumes the cycle-0 input dead records too (their FVS_TreeList TCuM/MCuM);
     # jl files them after the live records (MEASURED FVSbc_dbfix YSM029-250 2018 dead TCuM 0.0055 live / 0 jl).
     @inbounds for i in 1:(t.n + t.ndead)
+        # bc/vols.f:49 `IF(P.LE.0.0) GO TO 200`: a record emptied this cycle is not re-volumed, so WK1 — FVS_TreeList_Metric
+        # MCuM = WK1·FT3toM3 (metric/dbsqlite/dbstrls.f) — keeps the DG that dgdriv.f DO 5 loaded at the top of the
+        # cycle (TRIPLE copies it to the copies); CFV goes to 0 through the PROB round trip. vol_bark > 0 ⇔ not LSTART.
+        if i <= t.n && t.tpa[i] <= 0f0 && t.vol_bark[i] > 0f0
+            t.merch_cuft_vol[i] = t.dg_prev[i]
+            continue
+        end
         d = t.dbh[i]; h = t.height[i]
         if d <= 0f0 || h <= 0f0
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
@@ -177,7 +218,9 @@ function compute_volumes!(s::StandState, ::BritishColumbia)
             # bc/vols.f:137-138: a top-killed tree (H≥4.5, ITRUNC>0) is volumed at its NORMAL height NORMHT
             # (CRATET's dubbed full height), truncated at ITRUNC — not at the recorded HT.
             (h >= 4.5f0 && t.trunc[i] > 0) && (h = Float32(t.norm_ht[i]) / 100f0)
-            vn, vm = bc_tree_vol(Int(t.species[i]), d, h, Int(t.trunc[i]))
+            sp = Int(t.species[i])
+            vn, vm = bc_tree_vol(sp, d, h, Int(t.trunc[i]); stmp_ft = c.sp_stump_ht[sp], topd_in = c.sp_top_diam[sp],
+                                 dbhmin_in = c.sp_dbh_min[sp])
             t.cuft_vol[i] = vn; t.merch_cuft_vol[i] = vm
         end
     end

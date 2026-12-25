@@ -7,6 +7,7 @@
 # profile is tree-list-derived, the same class the .sum corners in). Oracle values dumped 2026-08-21.
 
 using Test
+using Printf
 using FVSjl
 using SQLite, DBInterface
 
@@ -36,15 +37,16 @@ using SQLite, DBInterface
         v
     end
 
-    # cyc-0 (1993) canopy fuel profile — BIT-EXACT vs the oracle (deterministic on the bit-exact inventory tree list)
-    @test isapprox(cell(1993, 8),  6.522;   atol = 5e-3)
-    @test isapprox(cell(1993, 10), 98.617;  atol = 1e-2)
-    @test isapprox(cell(1993, 12), 229.177; atol = 1e-2)   # the plateau (only right at the PRE-growth timing)
-    @test isapprox(cell(1993, 20), 304.827; atol = 1e-2)
+    # cyc-0 (1993) canopy fuel profile == the oracle's 3-dp print (was atol 5e-3/1e-2) (deterministic on the bit-exact inventory tree list)
+    @test @sprintf("%.3f", cell(1993, 8))  == "6.522"
+    @test @sprintf("%.3f", cell(1993, 10)) == "98.617"
+    @test @sprintf("%.3f", cell(1993, 12)) == "229.177"   # the plateau (only right at the PRE-growth timing)
+    @test @sprintf("%.3f", cell(1993, 20)) == "304.827"
     # the kg/m³ conversion column tracks the lbs/ac-ft (·0.45359237/(4046.856422·0.3048))
     kg = nothing
     for r in DBInterface.execute(db, "SELECT Canopy_Fuel_kg_m3 AS k FROM FVS_CanProfile WHERE Year=1993 AND Height_ft=12.0 LIMIT 1")
         kg = r[:k]
     end
-    @test isapprox(kg, 229.177 * 0.45359237 / (4046.856422 * 0.3048); rtol = 1e-4)
+    # dbsfmcanpr.f:127-131 REAL*4: CRFILL*0.45359237/(4046.856422*0.3048), recomputed from the row's own lbs value
+    @test kg == Float64(Float32(cell(1993, 12)) * 0.45359237f0 / (4046.856422f0 * 0.3048f0))
 end

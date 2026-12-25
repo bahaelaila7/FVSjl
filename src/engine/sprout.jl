@@ -76,7 +76,7 @@ per-stand AA fit never runs and the Wykoff defaults `HT1`/`HT2` (sitset.f, in
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :wykoff_ht1)[ispc]
     bx = coef_col(coef, :wykoff_ht2)[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -107,20 +107,18 @@ LS sprout height (essprt.f ENTRY SPRTHT `CASE('LS','ON')`): sprouting hardwoods 
 end
 
 """
-    ne_sprout_dbh(coef, ispc, ht) -> Float32
+    eastern_sprout_dbh(s, ispc, ht) -> Float32
 
-NE sprout DBH (esuckr.f:294-301) — the same Wykoff-form inverse as `sprout_dbh` but reading
-NE's `:htdbh_ht1`/`:htdbh_ht2` columns: `DBH = HT2/(ln(HT−4.5) − HT1) − 1`, floored 0.1, with
-HT≤4.5 ⇒ 0.1. This is the IABFLG=1 path (the default; the IABFLG=0/AA branch needs the LHTDRG
-per-stand HT-DBH re-fit, which a no-measured-height SPROUT stand never triggers — cratet.f:311).
+SN/CS/LS/NE sprout DBH (strp/esuckr.f:296-307, the source all four link): HT>4.5 ⇒ BX=HT2(ISSP), AX=HT1(ISSP) when
+IABFLG=1 (the default) else the cratet NOHTDREG fit AA(ISSP); DBH = BX/(ALOG(HT−4.5)−AX) − 1 floored 0.1; HT≤4.5 ⇒ 0.1.
+HT1/HT2 as SITSET/BLOCKDATA leave them (`eastern_wykoff_sp`: SN Fort Bragg and NE Allegheny overrides). ALOG = logf.
+MEASURED live FVSne 68474457010538 simfire post-fire sprouts (Allegheny): RM DBH 1.0904, RO 2.0393 (base HT1/HT2 gave
+0.8845 / 1.4325).
 """
-@inline function ne_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32; ifor::Integer = 0,
-                               isne::Bool = false)::Float32
+@inline function eastern_sprout_dbh(s::StandState, ispc::Integer, ht::Float32)::Float32
     ht > 4.5f0 || return 0.1f0
-    # AX/BX = the /COEFFS/ HT1/HT2 — for NE on IFOR 3 (Allegheny) ne/sitset.f:428-489 overwrites 20 species' values
-    # (the same table _htdbh_wykoff applies); ALOG = logf. MEASURED live FVSne 68474457010538 simfire post-fire
-    # sprouts: RM DBH 1.0904 live vs 0.8845 jl (the base HT1/HT2), RO 2.0393 vs 1.4325.
-    ax, bx = _htdbh_wykoff(coef.species, ispc, ifor, isne)
+    ht1, bx = eastern_wykoff_sp(s, ispc)
+    ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? ht1 : s.calib.ht_dbh_aa[ispc]
     d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
@@ -187,7 +185,7 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
 (`exp(z)/(1+exp(z))` or `1/(1+exp(−w))`) for bit-exactness.
 """
 @inline function essprt_ne(issp::Integer, prem::Float32, dstmp::Float32)::Float32
-    logi(a, b, x) = (e = exp(a + b * x); e / (1f0 + e))
+    logi(a, b, x) = (e = fexp(a + b * x); e / (1f0 + e))   # gfortran EXP ⇒ glibc expf (Julia `exp` differs by 1 ULP at some arguments)
     if issp in (26, 29, 41, 42, 43, 44, 45, 46, 54)
         return prem * (dstmp < 12f0 ? 0.80f0 : 0.50f0)
     elseif issp == 27 || issp == 28
@@ -213,7 +211,7 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
     elseif issp == 55
         return prem * logi(1.6134f0, -0.0184f0, ((dstmp / 0.7788f0) - 0.4403f0) * 2.54f0)
     elseif issp == 58
-        return prem * (1f0 / (1f0 + exp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((dstmp / 0.7788f0) - 0.4403f0))))))
+        return prem * (1f0 / (1f0 + fexp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((dstmp / 0.7788f0) - 0.4403f0))))))
     elseif issp in (59, 60, 61, 67, 70)
         return prem * ((57.3f0 - 0.0032f0 * dstmp^3) / 100f0)
     elseif issp == 64 || issp == 66
@@ -228,8 +226,8 @@ removed TPA (PREM), by species and stump DBH. Logistic forms kept in the exact F
         return prem * 0.50f0
     elseif issp == 79
         return prem * (dstmp < 8f0 ? 0.80f0 : 0.50f0)
-    elseif issp == 81
-        return prem * (1f0 / (1f0 + exp(-(2.7386f0 + (-0.1076f0 * dstmp)))))
+    elseif issp == 81    # essprt.f:472 `PREM * 1. / (1. + EXP(…))` = (PREM*1.)/(1.+EXP) left to right — not PREM*(1/(…))
+        return prem / (1f0 + fexp(-(2.7386f0 + (-0.1076f0 * dstmp))))
     elseif issp == 99
         return prem * (dstmp < 15f0 ? 0.60f0 : 0.30f0)
     elseif issp == 104
@@ -300,7 +298,7 @@ essprt.f:120-237, `CASE('CS')`), by species and stump DBH. Logistic/polynomial f
 kept in the exact FVS expression for bit-exactness.
 """
 @inline function essprt_cs(issp::Integer, prem::Float32, dstmp::Float32)::Float32
-    logi(a, b, x) = (e = exp(a + b * x); e / (1f0 + e))
+    logi(a, b, x) = (e = fexp(a + b * x); e / (1f0 + e))   # gfortran EXP ⇒ glibc expf (Julia `exp` differs by 1 ULP at some arguments)
     d = dstmp
     if issp == 3
         return prem * 0.42f0
@@ -342,14 +340,15 @@ kept in the exact FVS expression for bit-exactness.
         return prem * (d < 10f0 ? 0.80f0 : 0.50f0)
     elseif issp == 50
         return prem * logi(6.0065f0, -0.0777f0, (d / 0.7801f0) * 2.54f0)
-    elseif issp == 52
-        return prem * (1f0 / (1f0 + exp(-(2.3656f0 - 0.2781f0 * (d / 0.7801f0)))))
+    elseif issp == 52    # essprt.f:205-206 `PREM * 1. / (1. + EXP(…))` = PREM/(1.+EXP) left to right (MEASURED FVScs_up
+        # 1229648290290487 SIMFIRE 2: ISSP 52 sprout PROB 0x3EC23CC8; PREM*(1/(…)) was 1 ULP off on 10 of 27 records)
+        return prem / (1f0 + fexp(-(2.3656f0 + (-0.2781f0 * (d / 0.7801f0)))))
     elseif issp == 54
         return 0.9f0 * (prem * logi(1.6134f0, -0.0184f0, ((d / 0.7788f0) - 0.4403f0) * 2.54f0))
     elseif issp == 56 || issp == 59
         return prem * logi(6.4205f0, -0.1097f0, ((d / 0.8188f0) - 0.23065f0) * 2.54f0)
     elseif issp == 57 || issp == 58
-        return prem * (1f0 / (1f0 + exp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((d / 0.7788f0) - 0.4403f0))))))
+        return prem * (1f0 / (1f0 + fexp(-(-2.8058f0 + 22.6839f0 * (1f0 / ((d / 0.7788f0) - 0.4403f0))))))
     elseif issp == 63 || issp == 70
         return prem * 0.40f0
     elseif issp == 67
@@ -422,21 +421,6 @@ end
 @inline function sprtht_cs(issp::Integer, si::Float32, iag::Real)::Float32
     a = Float32(iag)
     return _sprtht_cs_curve(issp) ? (0.1f0 + si / 50f0) * a : 0.5f0 + 0.5f0 * a
-end
-
-"""
-    cs_sprout_dbh(coef, ispc, ht) -> Float32
-
-CS sprout DBH (in) from height `ht` via the ESUCKR Wykoff inverse `HT2/(ln(HT−4.5)−HT1)−1`
-(cs/esuckr.f:297-307; AX=HT1 by default — IABFLG defaults 1, AA only with explicit HT-DBH
-calibration). Uses the CS htdbh Wykoff coefficients. Heights ≤ 4.5 ft get the 0.1-in floor.
-"""
-@inline function cs_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32
-    ht > 4.5f0 || return 0.1f0
-    ax = coef_col(coef, :htdbh_ht1)[ispc]
-    bx = coef_col(coef, :htdbh_ht2)[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
-    return d < 0.1f0 ? 0.1f0 : d
 end
 
 "Special-establishment forests (R8/R9 NFs) that trigger the ESSPRT overrides."
@@ -544,7 +528,7 @@ end
     ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? coef_col(coef, :ht1)[ispc] : s.calib.ht_dbh_aa[ispc]
     bx = coef_col(coef, :wykoff_ht2)[ispc]
     bx == 0f0 && return 0.1f0
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 # --- SO (SouthCentralOregon) sprout entries (so/essprt.f CASE('SO')). Sprouters ISPSPE
@@ -567,7 +551,7 @@ end
 @inline function so_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # SO esuckr.f:296-307
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :sprout_ht1)[ispc]; bx = coef_col(coef, :sprout_ht2)[ispc]   # blkdat HT1/HT2 (IABFLG=1)
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 @inline function sprtht_so(issp::Integer, si::Float32, iag::Integer)::Float32      # ENTRY SPRTHT CASE('SO') :1399
@@ -628,7 +612,7 @@ end
 @inline function nc_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # strp/esuckr.f:296-307
     ht > 4.5f0 || return 0.1f0
     ax = coef_col(coef, :ht1)[ispc]; bx = coef_col(coef, :ht2)[ispc]   # BX=HT2(ISSP), AX=HT1(ISSP) (IABFLG=1)
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -719,7 +703,7 @@ end
     ht > 4.5f0 || return 0.1f0
     bx = ht2[ispc]
     ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? ht1[ispc] : s.calib.ht_dbh_aa[ispc]
-    d = bx / (log(ht - 4.5f0) - ax) - 1f0
+    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -882,6 +866,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # keys on, NOT the 5-digit KODFOR. (forkod's SELECT CASE remaps a few non-canonical aliases, e.g. 7207→809;
     # those rare cases would need the full forkod port — see INDEX.) snt01=80106 ⇒ IFORDI=801 (not special).
     isefor = Int(s.plot.user_forest_code) ÷ 100
+    # sn/forkod.f CASE (905,908) sets ISEFOR=0 (every 905xx/908xx collapses into it), so essprt.f's 905/908 test never fires
+    (s.variant isa Southern && isefor in (905, 908)) && (isefor = 0)
     icyc = Int(s.control.cycle) + 1   # FVS ICYC (1-based) of this cycle — ESNUTR runs inside GRADD of cycle ICYC
     ne = s.variant isa Northeast     # NE ESUCKR (NSPREC/ESSPRT NE tables + SPRTHT/Wykoff DBH) vs SN model
     cs = s.variant isa CentralStates # CS ESUCKR (cs/essprt.f CASE('CS') tables; structure == NE, aspen=sp76)
@@ -910,7 +896,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         @inbounds for rec in s.control.cut_log
             Int(rec.species) == asp_idx || continue
             astpar += rec.prem
-            asbar += 0.0054542f0 * rec.prem * rec.dstmp^2
+            asbar += 0.0054542f0 * rec.prem * fpow(rec.dstmp, 2f0)   # estump.f:111 DBH**2. = powf
         end
     end
     # UT sprouter species are already gated upstream (cuts.jl only pushes :is_sprouting==1 records to cut_log),
@@ -920,8 +906,14 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # INT(MAXTRE·0.4) (esnutr.f:35).
     itrnrm = length(s.control.cut_log); maxtre = length(t.dbh)
     rd_estb_sync!(s)                                   # records an earlier ESTAB booked keep their RDESTB entry
+    # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
+    # across the room ESCPRS (the records it merges no longer index that DENSE).
+    _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
+    # esuckr.f:84-90 COUNTR/TPASUM/HTAVE (per sprouting-species position ISPSTO — ESTUMP's first ISPSPE match, ISPSPE ascending
+    # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT). Only when DATABASE REGREPTS is on.
+    _srpt = s.control.dbs_regrepts ? (zeros(Float32, MAXSP), zeros(Float32, MAXSP), zeros(Float32, MAXSP), Ref(0f0)) : nothing
     @inbounds for (irm, rec) in enumerate(s.control.cut_log)
         prem = rec.prem
         prem < 0.001f0 && continue                     # esuckr.f:170
@@ -939,15 +931,14 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
         smult <= 0f0 && continue                       # esuckr.f:211 — SMULT≤0 ⇒ no sprouts for this stump
         # NE and SN share the ESUCKR structure: NUMSPR=NSPREC records, each PREM reduced by ESSPRT survival
         # (both VARACD-branched in essprt.f). NE uses its own CASE('NE') tables (nsprec_ne / essprt_ne); SN
-        # uses nsprec_sn / essprt_sn. ⚠ NE aspen suckering (ESASID(NE)=49 → ASSPTN) is still TODO — for a cut
-        # sp49 record NE would call ASSPTN to reset PREM before ESSPRT; absent it, sp49 uses the plain PREM.
+        # uses nsprec_sn / essprt_sn. Aspen (NE ESASID=49 and the other variants' asp_idx) goes through ASSPTN below.
         numspr = on ? 2 : ne ? nsprec_ne(issp, dstmp) : cs ? nsprec_cs(issp, dstmp) : ls ? nsprec_ls(issp, dstmp) : cr ? nsprec_cr(issp, dstmp) : tt ? nsprec_tt(issp, dstmp) : ut ? nsprec_ut(issp, dstmp) : so ? nsprec_so(issp, dstmp) : nc ? nsprec_nc(issp, dstmp) : ie ? nsprec_ie(issp, dstmp) : ci ? nsprec_ci(issp, dstmp) : em ? nsprec_em(issp, dstmp) : bm ? nsprec_bm(issp, dstmp) : west ? nsprec_west(wv, issp, dstmp) : nsprec_sn(issp, dstmp)
         # NE/CS aspen: ASSPTN replaces PREM with the Crouch-polynomial sucker TPA (per cut aspen) BEFORE
         # ESSPRT (esuckr.f:225-228). SPA = poly(ISHAG) clamped [2608,30125], scaled by cut-aspen BA/198.
         if (ne || cs || ls || cr || tt || ut || so || ie || ci || em || bm || west) && issp == asp_idx && astpar > 0f0
             rshag = Float32(ishag)
-            spa = 40100.45f0 - 3574.02f0 * rshag^2 + 554.02f0 * rshag^3 -
-                  3.5208f0 * rshag^5 + 0.011797f0 * rshag^7
+            spa = 40100.45f0 - 3574.02f0 * fpow(rshag, 2f0) + 554.02f0 * fpow(rshag, 3f0) -   # essprt.f:1278-1279 RSHAG**2.0 … = powf
+                  3.5208f0 * fpow(rshag, 5f0) + 0.011797f0 * fpow(rshag, 7f0)
             spa = clamp(spa, 2608f0, 30125f0) * asbar / 198f0
             prem = (prem / (astpar * 2f0)) * spa
         end
@@ -997,9 +988,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             end
             ht += randev * ht / 5.5f0
             dbh = on ? on_sprout_dbh(issp, ht) :
-                  ne ? ne_sprout_dbh(coef, issp, ht; ifor = Int(s.plot.forest_idx), isne = true) :
-                  cs ? cs_sprout_dbh(coef, issp, ht) :
-                  ls ? ne_sprout_dbh(coef, issp, ht) :
+                  (ne || cs || ls || s.variant isa Southern) ? eastern_sprout_dbh(s, issp, ht) :   # strp/esuckr.f:296-307
                   cr ? ie_em_sprout_dbh(s, issp, ht) :   # cr/esuckr.f:296-307 AX=HT1 (IABFLG=1) else the cratet AA fit
                   tt ? tt_sprout_dbh(s, coef, issp, ht) :
                   ut ? tt_sprout_dbh(s, coef, issp, ht) :
@@ -1040,13 +1029,18 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+            zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0
             # esuckr.f:321-328 WK1=WK2=WK4=0 + MISPUTZ(ITRN,0): a reused slot must not carry the deleted record's
             # prior-DG / MortPA (FVS_TreeList MortPA of the birth year is 0) / HTIMLT / mistletoe rating.
             t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.htimlt[n] = 0f0; t.dmr[n] = Int32(0)
+            if _srpt !== nothing                       # esuckr.f:349-352
+                _srpt[1][issp] += 1f0; _srpt[2][issp] += prob; _srpt[4][] += prob; _srpt[3][issp] += ht
+            end
             created = true
         end
     end
+    _srpt === nothing || esuckr_report!(s, _srpt...)
     # ESUCKR consumes the whole removed-tree pool this cycle and resets ITRNRM=0 (esuckr.f:380), so the
     # sprout records are one-shot. cuts! clears the log at cycle start, but only when a thin actually runs
     # (it returns early with no scheduled cuts). A FIRE appends fire-kill records (fmburn.jl) even in a
@@ -1059,7 +1053,38 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # discarding the post-TRIPLE REASS lineage interleave. The next cycle's DGDRIV/DGSCOR (and DENSE) walk that
     # IND1, so the stale lineage key hands each tree another tree's BACHLO draw (SN 238813815010854 thinbba cyc-3
     # WN records drew in order 3,1,4,5,2,6 vs live 1..6; ON ont_sm THINBTA 2014 cycle-3 DGSCOR visits PJ 2,3,4,8,…).
+    # MEASURED FVSci_up forest 117 SIMFIRE 2000 + AUTALLY (aspen sprouts ⇒ this SPESRT): the 2009 tally's point-8 BAAA
+    # sums species 13 in the lineage order 724,220,725,410,63,… = 200.683624; the post-SPESRT ascending walk gives
+    # 200.683594 ⇒ ESTOCK PN/PROB1 1 ULP ⇒ the point's regen TPA 1 ULP.
+    isempty(_dense_ind1) || (s.estab.dense_ind1 = _dense_ind1)
     spesrt_reorder!(t)
     created && compute_density!(s)
     return created
+end
+
+"""
+    esuckr_report!(s, countr, tpasum, htave, tpatot)
+
+The sprout report of ESUCKR (strp|estb/esuckr.f:355-379, metric/strp/esuckr.f the per-hectare form), IPRINT ≠ 0: per
+sprouting species with TPASUM > 0 (species order) HTAVE = HTAVE/(COUNTR+1e-5), WTAVEHT += HTAVE·TPASUM and a DBSSPRT
+row (NINT(TPASUM), HTAVE); then the "ALL" row (NINT(TPATOT), WTAVEHT/TPATOT). Year = IY(ICYC+1).
+"""
+function esuckr_report!(s::StandState, countr, tpasum, htave, tpatot::Base.RefValue{Float32})
+    c = s.control
+    (c.dbs_regrepts && c.es_iprint != 0) || return
+    met = s.variant isa BritishColumbia || s.variant isa Ontario
+    acr = 0.4046945f0; ftm = 0.3048f0                  # METRIC.F77 ACRtoHA, FTtoM
+    iyear = Int(cycle_year_at(c, Int(c.cycle) + 1)) - 1
+    wt = 0f0; tt = tpatot[]
+    for i in eachindex(tpasum)
+        h = htave[i] / (countr[i] + 0.00001f0)
+        tpasum[i] > 0f0 || continue
+        wt = h * tpasum[i] + wt
+        tp, hh = met ? (tpasum[i] / acr, h * ftm) : (tpasum[i], h)
+        push!(c.regen_rows, (:sprout, (sp = i, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
+    end
+    wt = wt / tt
+    tp, hh = met ? (tt / acr, wt * ftm) : (tt, wt)
+    push!(c.regen_rows, (:sprout, (sp = 0, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
+    return
 end

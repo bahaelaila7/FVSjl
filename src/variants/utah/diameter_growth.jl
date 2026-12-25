@@ -18,7 +18,7 @@
 #     cap DF−DPP≤1), DIAGR=(DF−DPP)·BARK, DDS=ln(DIAGR·(2·DPP·BARK+DIAGR))+CONSPP.
 #   CASE(20:21) MC/BI — CONSPP + DGLD·lnD + DGBAL·BAL + CR·(DGCR+CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1)
 #     + DGPCCF·PCCF + DGBA·BA; BAL=(1−PCT/100)·BA (NOT BA100).
-#   CASE(17:19,22) GB/NC/FC/BE (CR-surrogate) — BAU-based DF-proj (+ DSTAG under the unported ISTAGF flag).
+#   CASE(17:19,22) GB/NC/FC/BE (CR-surrogate) — BAU-based DF-proj (·DSTAG under ISTAGF, stag_dstag!).
 # =============================================================================
 
 # ut/dgf.f ENTRY DGCONS — per-species per-stand DG constants. Needs ISISP (site_species), IFOR (forest_idx),
@@ -130,6 +130,7 @@ function dgf!(s::StandState, ::Utah)
     isi_c = round(Int, p.sp_site_index[isisp]); isi_c = clamp(isi_c, 20, 60)
     isc = trunc(Int, isi_c / 10f0) - 1
     bau = nothing                                    # BADIST BAU, built on first CR-surrogate NC/FC/BE record
+    dstag = stag_dstag!(s)                           # ut/dgf.f:452-507 (every call; HTGF reads it too)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -187,7 +188,7 @@ function dgf!(s::StandState, ::Utah)
         else
             # CR-surrogate GB/NC/FC/BE (ut/dgf.f:605-632): GB the case-3 DF form; NC/FC/BE the BAU form with
             # BAUTBA = BAU(ICLS)/BA, BAU = BADIST's BA in larger classes (ut/badist.f; dgf.f:437 CALL BADIST).
-            # DIAGR·DSTAG only under ISTAGF (0 by default, grinit.f:339; the keyword flag is not ported).
+            # DIAGR·DSTAG under ISTAGF (ut/dgf.f:625; SDIMAX field 7, 0 by default grinit.f:339).
             dpp = d < 1f0 ? 1f0 : d
             batem = ba < 5f0 ? 5f0 : ba
             si = p.sp_site_index[sp]
@@ -203,6 +204,7 @@ function dgf!(s::StandState, ::Utah)
             sp == 17 && (df - dpp) > 1f0 && (df = dpp + 1f0)
             df < dpp && (df = dpp)
             diagr = (df - dpp) * bark
+            c.istagf[sp] != 0 && (diagr *= dstag)
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + c.dg_cor[sp] + c.dg_const[sp]
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds

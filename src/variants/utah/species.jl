@@ -51,9 +51,9 @@ load_species_coefficients!(s::StandState, v::Utah) = init_blockdata!(s, v)
 
 # Species crosswalk (SPCTRN, ut/spctrn.f: shared western ASPT(442,21), UT target = column 4).
 # In the 7-col CSV layout (code_alpha,code_fia,code_plants,target×4) the UT target lands in col 4.
-# NOTE (chunk 0): data/utah/species_translation.csv currently carries EM's target values as a
-# PLACEHOLDER — native UT stands resolve by direct alpha match (resolve_species), so this only
-# affects non-native input codes; real UT ASPT col-4 extraction is a species-chunk TODO.
+# data/utah/species_translation.csv is the full 442-row ASPT column for UT (vie/spctrn.f SELECT CASE(VARACD)), regenerated from the oracle
+# source and audited in dbfe6bb1 — regression asserts in test/unit/test_species.jl.
+# (It had been derived from EM's column; fixed there.)
 spctrn_column(::Utah) = 4
 
 # Catch-all for a code absent from the crosswalk: UT SPCTRN default ISPC1=MAXSP=24 (OH).

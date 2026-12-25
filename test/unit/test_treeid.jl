@@ -22,8 +22,10 @@ using SQLite, DBInterface
     dir = mktempdir()
     cp(joinpath(fix, "em_ctl.tre"), joinpath(dir, "em_ctl.tre"))
     key = joinpath(dir, "em_ctl.key")
-    txt = replace(read(joinpath(fix, "em_ctl.key"), String),
-                  "ECHOSUM" => "TREELIST         0.0\nDATABASE\nDSNOut\n$(joinpath(dir, "out.db"))\nTREELIDB         2.0\nEND\nECHOSUM")
+    # DSNOUT must precede STDINFO: forest 303 raises FVS03 in EM, and ERRGRO → DBSERROR → DBSCASE(1) opens the case, after
+    # which DSNOUT is refused (FVS16) — MEASURED FVSem_up writes FVSOut.db for the DSNOUT-after-STDINFO form of this key.
+    txt = "DATABASE\nDSNOut\n$(joinpath(dir, "out.db"))\nTREELIDB         2.0\nEND\n" *
+          replace(read(joinpath(fix, "em_ctl.key"), String), "ECHOSUM" => "TREELIST         0.0\nECHOSUM")
     write(key, txt)
     cd(() -> FVSjl.run_keyfile(key; variant = FVSjl.EasternMontana()), dir)
     db = SQLite.DB(joinpath(dir, "out.db"))

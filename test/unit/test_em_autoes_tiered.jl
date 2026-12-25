@@ -247,7 +247,7 @@ end
     hdr, rows = db_table_rows(db, "FVS_RD_Sum")
     iy = findfirst(==("Year"), hdr); iu = findfirst(==("UnInf_TPA"), hdr)
     r32 = rows[findfirst(r -> r[iy] == "2032", rows)]
-    @test isapprox(parse(Float64, r32[iu]), 341.2525329589844; rtol = 1e-5)
+    @test parse(Float64, r32[iu]) == 341.2525329589844
 end
 
 # rdpr.f DO 800/750 sums the RD report species-major over IND1 (ISCT), dividing each term by PAREA+1E-9; jl summed in
@@ -325,7 +325,7 @@ end
     @test !crashed
     hdr, rows = db_table_rows(db, "FVS_RD_Sum")
     iy = findfirst(==("Year"), hdr); ic = findfirst(==("Live_Merch_CuFt"), hdr)
-    @test isapprox(parse(Float64, rows[findfirst(r -> r[iy] == "1998", rows)][ic]), 472.7095642089844; rtol = 1e-5)
+    @test parse(Float64, rows[findfirst(r -> r[iy] == "1998", rows)][ic]) == 472.7095642089844
 end
 
 # esuckr.f:332 IDTREE=10000000+ICYC*10000+ITRN — ICYC is FVS's 1-based cycle of the ESNUTR call; jl used its 0-based

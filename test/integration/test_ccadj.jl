@@ -1,13 +1,11 @@
-# test_ccadj.jl — CCADJ keyword (opt 444, crown-competition-factor adjustment).
+# test_ccadj.jl — CCADJ keyword (act 444, canopy-cover overlap coefficient CCCOEF).
 #
-# CCADJ sets CCCOEF (sstage.f:923 UPDATECCCOEF). CCCOEF is read ONLY by covolp.f (the
-# COVER canopy-cover report), sstage.f (the SSTAGE structure-stage code), and evldx.f:430
-# (the cover event-monitor variable) — never by the core growth / mortality / density. So
-# CCADJ is `.sum`-inert in SN (verified byte-identical vs live Fortran, only the run
-# timestamp differs) and is a recognized no-op until COVER/SSTAGE output is ported (C6).
-# Checks:
-#   1. RECOGNIZED — CCADJ dispatches as a no-op (no "unknown keyword" error / no crash);
-#   2. INERT — injecting `CCADJ` leaves every projected `.sum` row unchanged.
+# CCADJ is an activity (initre.f opt 140 → OPNEW 444) that UPDATECCCOEF (sstage.f:904-939) applies at every SSTAGE call:
+# CCCOEF feeds THINCC (cuts.f:846-884), COVOLP/SSTAGE cover and the event-monitor cover variable — never the core growth,
+# mortality or density. Its effect on THINCC (plain and PARMS) is pinned against FVSsn_up in test_kwfin_parms.jl
+# (sn_ccadj / sn_ccadjp / sn_ccadjq). Checks here:
+#   1. RECOGNIZED — CCADJ is dispatched as an activity (not a no-op);
+#   2. INERT without a cover consumer — injecting `CCADJ` leaves every projected `.sum` row unchanged.
 
 using Test, FVSjl
 
@@ -16,11 +14,11 @@ _cc_rows(txt) = [split(l) for l in split(txt, "\n")
                  if length(split(l)) >= 12 && (y = tryparse(Int, first(split(l)));
                                                y !== nothing && 1900 < y < 2100)]
 
-@testset "CCADJ → recognized .sum-inert no-op (SN)" begin
-    # 1. RECOGNIZED — CCADJ is in the no-op set for SN (universal ∪ variant).
+@testset "CCADJ → activity 444, .sum-inert without a cover consumer (SN)" begin
+    # 1. RECOGNIZED — CCADJ is a dispatched activity, not a no-op.
     s = FVSjl.StandState(FVSjl.Southern())
-    @test ("CCADJ" in FVSjl.KNOWN_NOOP) ||
-          ("CCADJ" in FVSjl.variant_noop_keywords(s.variant))
+    @test !("CCADJ" in FVSjl.KNOWN_NOOP)
+    @test !("CCADJ" in FVSjl.variant_noop_keywords(s.variant))
 
     key = joinpath(_CC_DIR, "fire_early.key")
     if !isfile(key)

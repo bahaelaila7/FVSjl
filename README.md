@@ -13,10 +13,19 @@ means a divergence that was *measured* and reduced to a named floating-point pri
 a DGSCOR/volume ULP) — not an unexplained difference. The full method is
 **[docs/DOCTRINE.md](docs/DOCTRINE.md)**.
 
+FVSjl is a translation of two USDA Forest Service works: the **Forest Vegetation Simulator** and the
+**National Volume Estimator Library (NVEL)**. Its models, equations, coefficients and behaviour all come from them.
+See [Attribution](#attribution) for details.
+
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
-counterparts by the tiered suite. Certification (zero unexplained cells) is in progress — all 24 variants are at zero tiered cells with an empty allowlist, against Fortran oracles built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed — live crashes, unset-variable reads, BC/ON build fixes — each one reported upstream (master, 2026-12-22); the remaining certification work is the eastern and western FIA full-population re-sweeps (running; every divergence dug so far was a real FVSjl bug and is fixed), a few keyword paths still being ported (event-monitor carbon/insect variables, ORGOFF and OP SMC), the root-disease stand-entry path and SVS multi-stand details, and the final full-suite gate. Latest integration: integ-1223b (2026-12-23), full suite 161,567 pass / 0 fail / 7 broken, tiered ALL 0. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+counterparts by the tiered suite. All 24 are at zero differing cells with an empty allowlist, against Fortran oracles
+built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
+unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
+[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the last code items are being finished,
+followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: integ-1223c (2026-12-23), full
+suite 162,896 pass / 0 fail. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |
@@ -196,3 +205,35 @@ broken, byte-identical** to the Fortran oracle (the 11 broken are the documented
 set: ULP-class / FVS-UB / eigensolver-tie / accepted named primitives). Every variant is
 validated against its freshly-relinked live Fortran build; the per-variant and per-subsystem
 detail is in [docs/PORT_STATUS.md](docs/PORT_STATUS.md).
+
+## Attribution
+
+FVSjl is an independent Julia port. All of its science comes from the original Fortran programs below and the
+research behind them. Code comments cite the Fortran file and line that each routine reproduces. The coefficient tables under
+`data/` were taken from the same sources.
+
+- **Forest Vegetation Simulator (FVS)**: USDA Forest Service, Forest Management Service Center (FMSC), Fort
+  Collins, Colorado.
+  <https://github.com/USDAForestService/ForestVegetationSimulator> · <https://www.fs.usda.gov/fvs/>.
+  FVS has been developed since the first northern Idaho model of 1973 by many Forest Service staff, researchers and
+  cooperators. FVSjl ports its base model, all 24 geographic variants and its extensions. The extensions include
+  Fire and Fuels, Economics, Dwarf Mistletoe, Western Root Disease, the insect models, Climate-FVS, COVER,
+  Regeneration/Establishment, the Database extension, the Event Monitor and the Parallel Processing Extension. The
+  BC and ON variants were developed for the Canadian forests. The OC and OP variants embed **ORGANON** (Oregon
+  State University; D. W. Hann and co-authors), whose growth equations are credited in the cited source.
+- **National Volume Estimator Library (NVEL)**: USDA Forest Service, Forest Management Service Center,
+  Measurements group.
+  <https://github.com/FMSC-Measurements/VolumeLibrary>.
+  FVS includes it as the `volume/NVEL` submodule. FVSjl ports the volume, taper and biomass equations FVS calls
+  from NVEL.
+
+Both programs are works of the United States Government. They are in the public domain within the United States,
+and their authors have waived copyright worldwide through the
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) dedication. See the `license.txt` file in the
+FVS repository and `LICENSE.md` in the NVEL repository. FVSjl is validated against binaries built from those
+upstream sources. The few patches it needed are kept in [docs/patches/](docs/patches/) and listed in
+[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+
+FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please report problems with FVSjl here, not
+to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
+reported) as the underlying models.

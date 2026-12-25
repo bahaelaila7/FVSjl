@@ -151,9 +151,11 @@ function ws_sitset!(s::StandState)
     @inbounds for ispc in 1:maxsp
         si[ispc] = ws_htcalc(ifor, sindx, isisp, siage[ispc])
     end
-    # Fan SITEAR (ws/sitset.f DO30). Authoritative override of every non-site species (like so_sitset!).
+    # Fan SITEAR (ws/sitset.f DO30): only the species whose SITEAR is still 0 (`IF(SITEAR(I) .EQ. 0.0)`) — a SITECODE
+    # Dunning class (ws/dunn.f) or an all-species site index has already set the others (MEASURED FVSws_up
+    # `SITECODE PP 1`: SP 81 = DUNN50(2)·0.90 kept, jl re-fanned it to 90 from the PP curve).
     @inbounds for i in 1:maxsp
-        i == isisp && continue
+        (i == isisp || p.sp_site_index[i] != 0f0) && continue
         v = if i == 21                                          # GB: SI(7)-based interp → [20,60]
             t = si[7]; t < 10f0 && (t = 10f0); t > 134f0 && (t = 134f0)
             20f0 + (t - 10f0) / (134f0 - 10f0) * (60f0 - 20f0)

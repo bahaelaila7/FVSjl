@@ -1,0 +1,304 @@
+diff --git a/ak/dgdriv.f b/ak/dgdriv.f
+index 5536f83..4034cee 100644
+--- a/ak/dgdriv.f
++++ b/ak/dgdriv.f
+@@ -520,7 +520,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/bm/dgdriv.f b/bm/dgdriv.f
+index 09b4277..a26cc16 100644
+--- a/bm/dgdriv.f
++++ b/bm/dgdriv.f
+@@ -517,7 +517,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ca/dgdriv.f b/ca/dgdriv.f
+index 2ef6251..93b074a 100644
+--- a/ca/dgdriv.f
++++ b/ca/dgdriv.f
+@@ -485,7 +485,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/canada/bc/dgdriv.f b/canada/bc/dgdriv.f
+index ad97aa4..dbc97b7 100644
+--- a/canada/bc/dgdriv.f
++++ b/canada/bc/dgdriv.f
+@@ -508,7 +508,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//' POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/canada/on/dgdriv.f b/canada/on/dgdriv.f
+index 980f3dd..3607962 100644
+--- a/canada/on/dgdriv.f
++++ b/canada/on/dgdriv.f
+@@ -478,7 +478,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(1H0,' POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ci/dgdriv.f b/ci/dgdriv.f
+index 19b08db..cd13e45 100644
+--- a/ci/dgdriv.f
++++ b/ci/dgdriv.f
+@@ -577,7 +577,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/cr/dgdriv.f b/cr/dgdriv.f
+index b1de9f2..ffb7c81 100644
+--- a/cr/dgdriv.f
++++ b/cr/dgdriv.f
+@@ -513,7 +513,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/cs/dgdriv.f b/cs/dgdriv.f
+index 9af3508..7e718a4 100644
+--- a/cs/dgdriv.f
++++ b/cs/dgdriv.f
+@@ -480,7 +480,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ec/dgdriv.f b/ec/dgdriv.f
+index 62352ca..8e7a5f9 100644
+--- a/ec/dgdriv.f
++++ b/ec/dgdriv.f
+@@ -556,7 +556,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/em/dgdriv.f b/em/dgdriv.f
+index 7254433..213f4b0 100644
+--- a/em/dgdriv.f
++++ b/em/dgdriv.f
+@@ -552,7 +552,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ie/dgdriv.f b/ie/dgdriv.f
+index 918965f..23222b2 100644
+--- a/ie/dgdriv.f
++++ b/ie/dgdriv.f
+@@ -541,7 +541,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/kt/dgdriv.f b/kt/dgdriv.f
+index 5a3217a..7fcaa78 100644
+--- a/kt/dgdriv.f
++++ b/kt/dgdriv.f
+@@ -487,7 +487,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ls/dgdriv.f b/ls/dgdriv.f
+index e90406b..628a9d2 100644
+--- a/ls/dgdriv.f
++++ b/ls/dgdriv.f
+@@ -496,7 +496,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/nc/dgdriv.f b/nc/dgdriv.f
+index e276fcb..dfce187 100644
+--- a/nc/dgdriv.f
++++ b/nc/dgdriv.f
+@@ -487,7 +487,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ne/dgdriv.f b/ne/dgdriv.f
+index f56af53..0e20cd5 100644
+--- a/ne/dgdriv.f
++++ b/ne/dgdriv.f
+@@ -480,7 +480,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/oc/dgdriv.f b/oc/dgdriv.f
+index 2799a22..a606f29 100644
+--- a/oc/dgdriv.f
++++ b/oc/dgdriv.f
+@@ -826,7 +826,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/op/dgdriv.f b/op/dgdriv.f
+index a1fa26f..01d3626 100644
+--- a/op/dgdriv.f
++++ b/op/dgdriv.f
+@@ -814,7 +814,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/sn/dgdriv.f b/sn/dgdriv.f
+index 2c7da2a..472c7dc 100644
+--- a/sn/dgdriv.f
++++ b/sn/dgdriv.f
+@@ -491,7 +491,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/so/dgdriv.f b/so/dgdriv.f
+index 756612a..f200c70 100644
+--- a/so/dgdriv.f
++++ b/so/dgdriv.f
+@@ -498,6 +498,13 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
++      IF(CSNXX .LE. 0.)THEN
++        WRITE(JOSTND,161)JSP(ISPC)
++  161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
++     &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
++     &  'THIS SPECIES.')
++        GO TO 190
++      ENDIF
+ C----------
+ C  CALCULATE RATIO AND REGRESSION ESTIMATORS.
+ C----------
+diff --git a/tt/dgdriv.f b/tt/dgdriv.f
+index 94c4564..442841e 100644
+--- a/tt/dgdriv.f
++++ b/tt/dgdriv.f
+@@ -506,7 +506,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ut/dgdriv.f b/ut/dgdriv.f
+index c7e201f..3d7f6e9 100644
+--- a/ut/dgdriv.f
++++ b/ut/dgdriv.f
+@@ -549,7 +549,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/wc/dgdriv.f b/wc/dgdriv.f
+index 57a9fc0..9e164e1 100644
+--- a/wc/dgdriv.f
++++ b/wc/dgdriv.f
+@@ -482,7 +482,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',
+diff --git a/ws/dgdriv.f b/ws/dgdriv.f
+index f2f6e1a..cb825af 100644
+--- a/ws/dgdriv.f
++++ b/ws/dgdriv.f
+@@ -569,7 +569,7 @@ C  CALCULATE CORRECTED SUMS OF SQUARES FOR RESIDUAL REGRESSION.
+ C----------
+       CSNXY=SNXY-BNX*BNY*SNP
+       CSNXX=SNXX-BNX*BNX*SNP
+-      IF(CSNXX .LT. 0.)THEN
++      IF(CSNXX .LE. 0.)THEN
+         WRITE(JOSTND,161)JSP(ISPC)
+   161   FORMAT(//'POOR SELECTION OF GROWTH SAMPLE TREES DETECTED ',
+      &  'FOR SPECIES ',A3,'. LARGE TREE DG CALIBRATION ABORTED FOR ',

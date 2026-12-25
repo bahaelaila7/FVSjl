@@ -151,6 +151,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
                     htg = 0.5f0*dg; htg < 0.1f0 && (htg = 0.1f0)
                     htg = scale*xht*htg*fexp(htcon)          # ec/htgf.f:250
                 end
+                htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
                 cap = s.control.sp_size_cap[ispc, 4]
                 (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
                 t.ht_growth[i] = htg; continue
@@ -158,6 +159,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         else
             if h >= htmax
                 htg = scale*xht*0.1f0*fexp(htcon)            # ec/htgf.f:259-260 HTG=0.1; SCALE*XHT*HTG*EXP(HTCON)
+                htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
                 cap = s.control.sp_size_cap[ispc, 4]
                 (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
                 t.ht_growth[i] = htg; continue
@@ -202,6 +204,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         end
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale*xht*htg*fexp(htcon)                  # ec/htgf.f:409 SCALE*XHT*HTG*EXP(HTCON)
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = s.control.sp_size_cap[ispc, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
         t.ht_growth[i] = htg

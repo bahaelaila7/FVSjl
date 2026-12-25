@@ -1,0 +1,225 @@
+      SUBROUTINE BMSDMP (TAG, ISTD, IYR)
+C     Instrumentation (FVSjl wwpbppe-1224): per-stand WWPB state dump around a BMDRV call.
+C     Active only when env WWPB_DMP names the routine (TAG(5:) = routine name, TAG(1:4) PRE_/PST_)
+C     and IYR <= env WWPB_DMPY. Appends to bmstate.dump. REAL as Z8.8.
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'BMCOM.F77'
+      INCLUDE 'BMPCOM.F77'
+      INCLUDE 'BMFCOM.F77'
+      INCLUDE 'BMRCOM.F77'
+      CHARACTER*(*) TAG
+      CHARACTER*16 WANT, CY
+      INTEGER ISTD, IYR, LYR, I, J, K, L
+      LOGICAL INIT
+      DATA INIT/.FALSE./
+      SAVE INIT, WANT, LYR
+      IF (.NOT. INIT) THEN
+        INIT = .TRUE.
+        CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', WANT)
+        CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', CY)
+        LYR = 0
+        IF (CY .NE. ' ') READ(CY,*) LYR
+      ENDIF
+      IF (WANT .EQ. ' ' .OR. TAG(5:) .NE. WANT) RETURN
+      IF (IYR .GT. LYR) RETURN
+      OPEN(96,FILE='bmstate.dump',POSITION='APPEND')
+      WRITE(96,'(A,1X,A,2I6,1X,Z16.16)') 'S',TAG(1:3),IYR,ISTD,BMS0
+      WRITE(96,'(A,2I6,L2,I6,2(1X,Z8.8))') 'L',MICYC,MIY(MICYC),
+     >   STOCK(ISTD),BMEND,DENS,SDD
+      WRITE(96,'(A,4I6,L2,I6,2(1X,Z8.8))') 'B',IBMYR1,IBMYR2,BMSTND,
+     >   BMEND,LBMSPR,BMCNT,STKACR,BKPA(ISTD)
+      WRITE(96,'(A,2L2,8(1X,Z8.8))') 'G',DRYON,WASDRY,RVOD,AVHIGH,
+     >   SDHIGH,AVSDI,SDSDI,AVWET,SDWET,SDD
+      WRITE(96,'(A,22(1X,Z8.8))') 'TREE',((TREE(ISTD,I,J),I=1,NSCL+1),
+     >   J=1,2)
+      WRITE(96,'(A,11(1X,Z8.8))') 'BAH',(BAH(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,11(1X,Z8.8))') 'BANH',(BANH(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,20(1X,Z8.8))') 'HTS',((HTS(ISTD,I,J),I=1,NSCL),J=1,2)
+      WRITE(96,'(A,20(1X,Z8.8))') 'CRS',((CRS(ISTD,I,J),I=1,NSCL),J=1,2)
+      WRITE(96,'(A,20(1X,Z8.8))') 'HGS',((HGS(ISTD,I,J),I=1,NSCL),J=1,2)
+      WRITE(96,'(A,20(1X,Z8.8))') 'TVOL',((TVOL(ISTD,I,J),I=1,NSCL),
+     >   J=1,2)
+      WRITE(96,'(A,20(1X,Z8.8))') 'OTPA',((OTPA(ISTD,I,J),I=1,NSCL),
+     >   J=1,2)
+      WRITE(96,'(A,20(1X,Z8.8))') 'OAKILL',((OAKILL(ISTD,I,J),I=1,NSCL),
+     >   J=1,2)
+      WRITE(96,'(A,10(1X,Z8.8))') 'PBKILL',(PBKILL(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,11(1X,Z8.8))') 'ALLKLL',(ALLKLL(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,10(1X,Z8.8))') 'SCORCH',(SCORCH(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,60(1X,Z8.8))') 'TPBK',(((TPBK(ISTD,I,J,K),I=1,NSCL),
+     >   J=1,2),K=1,3)
+      WRITE(96,'(A,10(1X,Z8.8))') 'GRF',(GRF(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,5(1X,Z8.8))') 'SCAL',GRFSTD(ISTD),RVDNST(ISTD),
+     >   BASTD(ISTD),BKP(ISTD),BKPIPS(ISTD)
+      WRITE(96,'(A,10(1X,Z8.8))') 'SDMR',(SDMR(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'SRR',(SRR(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'SSR',(SSR(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'OTHATT',(OTHATT(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,11(1X,Z8.8))') 'TOPKLL',(TOPKLL(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,10(1X,Z8.8))') 'STRIKE',(STRIKE(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'RVDSC',(RVDSC(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'RVDFOL',(RVDFOL(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'TRURVD',(TRURVD(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'STRIP',(STRIP(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,10(1X,Z8.8))') 'PITCH',(PITCH(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,20(1X,Z8.8))') 'SPCLT',((SPCLT(ISTD,I,J),I=1,NSCL),
+     >   J=1,2)
+      WRITE(96,'(A,3(1X,Z8.8))') 'FINAL',(FINAL(ISTD,I),I=1,3)
+      WRITE(96,'(A,4(1X,Z8.8))') 'PSLASH',((PSLASH(ISTD,I,J),I=1,2),
+     >   J=1,2)
+      WRITE(96,'(A,6(1X,Z8.8))') 'DWPHOS',((DWPHOS(ISTD,I,J),I=1,2),
+     >   J=1,3)
+      WRITE(96,'(A,10(1X,Z8.8))') 'DDWP',((DDWP(ISTD,I,J),I=1,2),J=1,5)
+      WRITE(96,'(A,60(1X,Z8.8))') 'SDWP',(((SDWP(ISTD,I,J,K),I=1,3),
+     >   J=1,4),K=1,5)
+      WRITE(96,'(A,10(1X,Z8.8))') 'ATT',NUMER(1,ISTD),NUMER(2,ISTD),
+     >   TFOOD(ISTD,1),TFOOD(ISTD,2),ATTC(1,ISTD),ATTC(2,ISTD),
+     >   ATTBYK(1,ISTD),ATTBYK(2,ISTD),ATRPHE(ISTD),REPPHE(ISTD)
+      WRITE(96,'(A,10(1X,Z8.8))') 'MISC',SPRAY(ISTD,1),SPRAY(ISTD,2),
+     >   SSBATK(ISTD),OLDBKP(ISTD),WET(ISTD),HIGH(ISTD),BMSDI(ISTD),
+     >   AVDBH(ISTD),SDDBH(ISTD),SREMOV(ISTD)
+      WRITE(96,'(A,10(1X,Z8.8))') 'SCDBH',(SCDBH(ISTD,I),I=1,NSCL)
+      WRITE(96,'(A,11(1X,Z8.8))') 'DNSTD',(DNSTD(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,9(1X,Z8.8))') 'DVRV',(DVRV(ISTD,I),I=1,NUMRV)
+      WRITE(96,'(A,3(1X,Z8.8))') 'FASTK',(FASTK(ISTD,I),I=1,3)
+      WRITE(96,'(A,37(1X,Z8.8))') 'R',VOLREM(ISTD,1),VOLREM(ISTD,2),
+     >   CVOLREM(ISTD,1),CVOLREM(ISTD,2),REMBKP(ISTD),
+     >   (AREMS(ISTD,I),I=1,NSCL+1),(AAREMS(ISTD,I),I=1,NSCL),
+     >   (ATREEI(ISTD,I),I=1,NSCL+1)
+      WRITE(96,'(A,3I8,1X,Z8.8)') 'F',HABTYP(ISTD),ISPH(ISTD,1),
+     >   ISPH(ISTD,2),SLP(ISTD)
+      WRITE(96,'(A,2I6,2L2,I6)') 'Q',MINSCS,MAXSCS,LOKS,LOKS1,
+     >   MYLSTS(ISTD)
+      WRITE(96,'(A,3I6)') 'IQPTYP',IQPTYP(ISTD,1),IQPTYP(ISTD,2),
+     >   NYR(ISTD)
+      CLOSE(96)
+      RETURN
+      END
+      SUBROUTINE BMSDML (TAG, IYR)
+C     all-stand variant of BMSDMP for the landscape-level BMDRV calls
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'BMCOM.F77'
+      CHARACTER*(*) TAG
+      INTEGER IYR, ISTD
+      DO 10 ISTD = 1, BMSTND
+        CALL BMSDMP(TAG, BMSDIX(ISTD), IYR)
+   10 CONTINUE
+      RETURN
+      END
+      SUBROUTINE BMSDMN (TAG)
+C     all PPE stands (1..NOSTND) for the master-cycle BMSETP call (alstd1.f); IYR = MIY(MICYC-1)
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      CHARACTER*(*) TAG
+      INTEGER ISTD
+      DO 10 ISTD = 1, NOSTND
+        CALL BMSDMP(TAG, ISTD, MIY(MICYC-1))
+   10 CONTINUE
+      RETURN
+      END
+
+      SUBROUTINE BMSDMT(ISTD, IYR)
+C     Tree inputs of BMSDIT (gated like BMSDMP on WWPB_DMP=BMSDIT).
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'ARRAYS.F77'
+      INCLUDE 'CONTRL.F77'
+      INCLUDE 'PLOT.F77'
+      INCLUDE 'BMCOM.F77'
+      INTEGER ISTD, IYR, ISPC, II, I, LY, K
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMSDIT') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,3I8,1X,Z8.8,2I8)') 'K',ISTD,IYR,MICYC,SLOPE,
+     >   KODTYP, ITRN
+      DO 20 ISPC = 1, MAXSP
+        IF (ISCT(ISPC,1) .EQ. 0) GOTO 20
+        WRITE (96,'(A,4I4)') 'H',ISPC,HSPEC(1,ISPC),HSPEC(2,ISPC),
+     >     HSPEC(3,ISPC)
+        DO 10 II = ISCT(ISPC,1), ISCT(ISPC,2)
+          I = IND1(II)
+          WRITE (96,'(A,3I6,5(1X,Z8.8),L2,I4,6I4)') 'T',I,ISPC,ICR(I),
+     >      DBH(I),PROB(I),HT(I),HTG(I),CFV(I),LBMDAM(I),IMC(I),
+     >      (DAMSEV(K,I),K=1,6)
+   10   CONTINUE
+   20 CONTINUE
+      CLOSE (96)
+      RETURN
+      END
+
+      SUBROUTINE BMKDMT(TAG, ISTD, IYR, DMX)
+C     Tree inputs/outputs of BMKILL (gated on WWPB_DMP=BMKILL): 'K' header (PPE stand, BM stand, year,
+C     MICYC, IBMMRT, SAVEd DMX), 'H' host flags per species, 'W' per tree in ISCT/IND1 order
+C     (I, ISPC, DBH, PROB, CFV, WK2).
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'BMPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'ARRAYS.F77'
+      INCLUDE 'CONTRL.F77'
+      INCLUDE 'PLOT.F77'
+      INCLUDE 'BMCOM.F77'
+      CHARACTER*(*) TAG
+      INTEGER ISTD, IYR, ISPC, II, I, LY
+      REAL DMX
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMKILL') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,1X,A,5I8,1X,Z8.8)') 'K',TAG,ISTND,ISTD,IYR,MICYC,
+     >   IBMMRT,DMX
+      DO 20 ISPC = 1, MAXSP
+        IF (ISCT(ISPC,1) .EQ. 0) GOTO 20
+        WRITE (96,'(A,5I4)') 'H',ISPC,HSPEC(1,ISPC),HSPEC(2,ISPC),
+     >     HSPEC(3,ISPC),ISPFLL(ISPC)
+        DO 10 II = ISCT(ISPC,1), ISCT(ISPC,2)
+          I = IND1(II)
+          WRITE (96,'(A,2I6,4(1X,Z8.8))') 'W',I,ISPC,DBH(I),PROB(I),
+     >      CFV(I),WK2(I)
+   10   CONTINUE
+   20 CONTINUE
+      CLOSE (96)
+      RETURN
+      END
+      SUBROUTINE BMKBTK(ISTD, IYR, BTKL, MAXTRX)
+C     BMKILL's SVMORT(2,...) argument (gated on WWPB_DMP=BMKILL): 'X' header (PPE stand, BM stand, year,
+C     ITRN, bmkill.f's implicit-INTEGER MAXTREE = the bound of its BTKL zeroing loop), then 'x' I BTKL(I)
+C     for every record 1..ITRN.
+      INCLUDE 'PRGPRM.F77'
+      INCLUDE 'PPEPRM.F77'
+      INCLUDE 'PPCNTL.F77'
+      INCLUDE 'CONTRL.F77'
+      INTEGER ISTD, IYR, MAXTRX, I, LY
+      REAL BTKL(*)
+      CHARACTER*32 EV
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMP', EV)
+      IF (EV .NE. 'BMKILL') RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('WWPB_DMPY', EV)
+      LY = 0
+      IF (EV .NE. ' ') READ (EV,*) LY
+      IF (IYR .GT. LY) RETURN
+      OPEN (96, FILE='bmstate.dump', POSITION='APPEND')
+      WRITE (96,'(A,6I8)') 'X',ISTND,ISTD,IYR,ITRN,MAXTRX
+      DO 10 I = 1, ITRN
+        WRITE (96,'(A,I6,1X,Z8.8)') 'x',I,BTKL(I)
+   10 CONTINUE
+      CLOSE (96)
+      RETURN
+      END

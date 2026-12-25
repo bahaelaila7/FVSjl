@@ -273,6 +273,7 @@ end
 function cr_cwcalc(sp::Int, d::Float32, h::Float32, cr::Float32, barea::Float32,
                    el::Float32, hi::Float32; bf::Float32 = 1f0)::Float32
     (1 <= sp <= 38) || return 0f0
+    barea <= 1f0 && (barea = 1f0)          # vie/cwcalc.f:858-859 BAREA=BA; IF(BAREA.LE.1.) BAREA=1. (all equations)
     eqn = _CR_CWMAP[sp]
     cl  = cr * h * 0.01f0
     ba1 = barea + 1f0

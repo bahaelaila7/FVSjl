@@ -6,7 +6,8 @@
 # oracle (test/harness/britishcolumbia/regent_htg_validate.jl). ⚠ CON is SITE-ADJUSTED (like DGCON).
 #
 # Data: data/britishcolumbia/regent_stcoef.csv (27 ST_COEF: SPP, ZONE, CON/CASP/SASP/SLP/HT/LNHT/
-# CCF/BAL/EXPMLT/HCCFL/CCFSL/SD). ⚠ V2 regime + SBS logistic branch + DBH-from-ht/blend/SIZCAP TODO.
+# CCF/BAL/EXPMLT/HCCFL/CCFSL/SD). The V2 regime, DBH-from-height, XWT blend and SIZCAP live in regent.jl; the SBS-zone
+# logistic increment is bc_v3_sthg_sbs below.
 # =============================================================================
 
 struct BCStCoef
@@ -38,9 +39,55 @@ const BC_RG_HHT2 = Float32[1.1645,1.1176,1.1713,1.0688,1.1988,1.2343,1.0807,1.38
                            1.1988,1.1988,1.1988,1.1713,1.1988]
 const BC_RG_DIAM = Float32[0.4,0.3,0.3,0.3,0.2,0.2,0.4,0.3,0.3,0.5,0.2,0.2,0.2,0.3,0.2]
 const BC_RG_HSIGMA = 0.59f0                            # V2 ZZRAN mult (V3 uses ST_COEF%SD)
-# small/large blend bounds XMINV3/XMAXV3 (per sp; sp14 measured=2/4; ⚠ others TODO via one instrument run)
-const BC_RG_XMIN = fill(2.0f0, 15)                     # TODO: instrument all sp (sp14=2.0 confirmed)
-const BC_RG_XMAX = fill(4.0f0, 15)                     # TODO: instrument all sp (sp14=4.0 confirmed)
+# small/large blend bounds XMINV3/XMAXV3: regent.f:211-212 DATA XMAXv3/MAXSP*4.0/, XMINv3/MAXSP*2.0/ (every species)
+const BC_RG_XMIN = fill(2.0f0, 15)
+const BC_RG_XMAX = fill(4.0f0, 15)
+
+"""
+    bc_v3_sthg_sbs(ip, h1_ft, ccfs, ccfl, rhcon, aspect, slope) -> small-tree HTG (ft)
+
+The V3 SBS-zone small-tree height increment (Zumrawi's logistic model, canada/bc/regent.f:1386-1393):
+`HTGRL = (STG%CON + STG%HT·H1m) / (1 + STG%EXPMLT·EXP(STG%HCCFL·H1·FTtoM/MAX(CCFL,36) + STG%CCFSL·CCFS/MAX(CCFL,36)))`,
+then `HTGRL·CMtoFT·EXP(RHCON)` — an increment in cm converted to ft, NOT exponentiated. `ccfs`/`ccfl` are the record's
+CCF in smaller trees / in the other trees scaled to the subcycle CCF (bc_sbs_ccf). Statement order kept for Float32:
+`STG%HCCFL*H1*FTtoM/X` is ((HCCFL·H1)·FTtoM)/X.
+"""
+function bc_v3_sthg_sbs(ip::Integer, h1_ft::Real, ccfs::Real, ccfl::Real, rhcon::Real, aspect::Real, slope::Real;
+                        ccfl_floor::Bool = true)
+    ip < 1 && return 0f0                                    # STG%FIT false
+    b = BC_STCOEF[ip]
+    # the calibration's copy (regent.f:1828-1834) divides by CCFL itself: ccfl_floor=false
+    h1 = Float32(h1_ft); x = ccfl_floor ? max(Float32(ccfl), 36f0) : Float32(ccfl)
+    con = bc_stcon(ip, aspect, slope)
+    htgrl = (con + b.HT * (h1 * BC_FTtoM)) /
+            (1f0 + b.EXPMLT * fexp((b.HCCFL * h1 * BC_FTtoM) / x + (b.CCFSL * Float32(ccfs)) / x))
+    return (htgrl * BC_CMtoFT) * fexp(Float32(rhcon))
+end
+
+"""
+    bc_sbs_ccf(s, n) -> (sbscc1, sbscc2, sbsccf)
+
+SBS-zone record CCF partition (canada/bc/regent.f:1249-1268): SBSCC1(I) = CCFCAL mode-1 CCF of record I (with its
+PROB), SBSCCF their REAL*4 sum in record order, and SBSCC2(I) the CCF of the records ranked BELOW I by RDPSRT's
+descending-DBH order (the cumulative sum from the smallest record, shifted one place; the smallest gets 0).
+"""
+function bc_sbs_ccf(s::StandState, n::Int)
+    t = s.trees
+    c1 = zeros(Float32, n); c2 = zeros(Float32, n); tot = 0f0
+    @inbounds for i in 1:n
+        c1[i] = bc_tree_ccf(Int(t.species[i]), t.dbh[i], t.tpa[i]); tot += c1[i]
+    end
+    n == 0 && return c1, c2, tot
+    indx = zeros(Int, n)
+    rdpsrt!(n, t.dbh, indx, true)
+    @inbounds begin
+        c2[indx[n]] = c1[indx[n]]
+        for i in n-1:-1:1; c2[indx[i]] = c1[indx[i]] + c2[indx[i+1]]; end
+        for i in 1:n-1;    c2[indx[i]] = c2[indx[i+1]]; end
+        c2[indx[n]] = 0f0
+    end
+    return c1, c2, tot
+end
 
 """small-tree DBH from height (regent.f:1361-1363): power form + DELMAX/DADJ density adj."""
 @inline function bc_st_dbh(sp::Integer, h::Real, dadj::Real)
@@ -69,15 +116,17 @@ function bc_stcon(ip::Integer, aspect::Real, slope::Real)
     return b.CON + (b.SLP + b.CASP*fcos(asp) + b.SASP*fsin(asp))*slp
 end
 
+const _BC_STHG_OVF = log(Float64(floatmax(Float32)) / Float64(3.28084f0))   # LOG(DBLE(HUGE(1.0))/DBLE(MtoFT))
+
 """
     bc_v3_sthg(sp, ip, h1_ft, bal, rdj, rhcon, aspect, slope) -> small-tree HTG (ft)
 
 Port of the V3 non-SBS small-tree height regression (canada/bc/regent.f:1396-1402). VALIDATED
 91.7% bit-exact. `h1_ft`=working height, `bal`=tree BAL (ft²/ac), `rdj`=RDNEXT (CCF term),
-`rhcon`=RHCON small-tree calib. ⚠ SBS-zone logistic branch NOT ported (all_BC is ICH).
+`rhcon`=RHCON small-tree calib. An SBS-zone stand takes `bc_v3_sthg_sbs` instead.
 """
 function bc_v3_sthg(sp::Integer, ip::Integer, h1_ft::Real, bal::Real, rdj::Real, rhcon::Real,
-                    aspect::Real, slope::Real)
+                    aspect::Real, slope::Real; guard::Bool = true)
     ip < 1 && return 0f0                                    # STG%FIT false
     b = BC_STCOEF[ip]
     htm = max(2f0, Float32(h1_ft) * BC_FTtoM)
@@ -85,5 +134,9 @@ function bc_v3_sthg(sp::Integer, ip::Integer, h1_ft::Real, bal::Real, rdj::Real,
     # regent.f:1396-1401: ALOG/EXP = logf/expf; STG%BAL(ISPC)*BAL*FT2pACRtoM2pHA*0.01 left to right
     pre = con + Float32(rhcon) + b.LNHT*flog(htm) + b.HT*htm +
           ((b.BAL*Float32(bal)) * BC_FT2pACRtoM2pHA) * 0.01f0 + b.CCF*Float32(rdj)
+    # Live-crash guard (livecrash_bc_htgf_sproutage.patch: regent.f:1401 IF (DBLE(HTGRL) .GT. LOG(DBLE(HUGE(1.0))/
+    # DBLE(MtoFT))) HTGRL = 0.0): where EXP(HTGRL)·MtoFT overflows (FMKILL-fallback sprouts, RDJ ≈ -8e4) the growth is 0.
+    # The calibration's copy (regent.f:1836-1841) has no guard: guard=false.
+    guard && Float64(pre) > _BC_STHG_OVF && return 0f0
     return fexp(max(-88f0, pre)) * 3.28084f0                # MtoFT
 end

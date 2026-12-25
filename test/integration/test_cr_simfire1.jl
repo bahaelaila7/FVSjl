@@ -3,7 +3,8 @@
 # Fixtures test/fixtures/cr_simfire1/<case>.key + .live.sum + .live.fire.tsv (test/harness/fire/make_cr_simfire1.jl,
 # FVScr_up). bh_*: Black Hills ponderosa crown group 25 (cr/fmcrow.f:106; fire/base/fmcroww.f:1105-1109, 1194-1201);
 # bh_snagbd: the TT/UT/CR fuel-model snag BD on each pool's current height (vut/fmcfmd.f:588-600); latch/nonbh: the
-# static ISPMAP(13)=25 outlives its stand (a later non-Black-Hills stand keeps group 25).
+# static ISPMAP(13)=25 outlives its stand (a later non-Black-Hills stand keeps group 25; latch_empty: even an empty one);
+# bd_magnitude: BD on the top-killed FMSVOL (not the whole bole) decides the PPCT Y≤50 model 5-vs-6 test.
 using Test
 using FVSjl
 include(joinpath(@__DIR__, "..", "harness", "fire", "cr_fire_dump.jl"))

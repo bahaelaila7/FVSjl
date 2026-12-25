@@ -168,6 +168,8 @@ end
 # index they take (WC maps JFOR→6 tables; PN's htdbh.f takes IFOR directly). These three hooks carry them; the
 # PN methods live in pacificnorthwest/regent.jl (PacificNorthwest is defined after this file).
 @inline _rg_smhgdg(::WestCascades, sp, h, d, cr, ptbal, ptba, si, avht) = wc_smhgdg(sp, h, d, cr, ptbal, ptba, si, avht)
+# REGYR (regent.f DATA): 10 in WC/PN, 5 in OP (op/regent.f).
+@inline _rg_regyr(::AbstractVariant) = _WC_RG_REGYR
 @inline _rg_ifor(::WestCascades, fidx::Int) = _wc_htdbh_ifor(fidx)
 @inline _rg_htdbh_dbh(::WestCascades, ifor::Int, sp::Int, h::Float32) = wc_htdbh_dbh(ifor, sp, h)
 # BRATIO(ISPC,D,H) inside REGENT: WC and PN key wc_bratio on their own species table; OP (op/regent.f, the same
@@ -281,9 +283,9 @@ function _wcpn_small_tree_growth!(s::StandState, stash, v; fint::Float32 = 10.0f
     ifor = _rg_ifor(v, Int(p.forest_idx))
     scale = fint / _WC_RG_REGYR                             # SCALE = FINT/REGYR
     scale2 = _WC_RG_REGYR / fint                            # SCALE2 = YR/FNT  (YR=10)
-    # ATAVH = AVH during the cycling growth call (grincr.f:318 sets ATAVH=AVH before TREGRO/REGENT at :449) ⇒
-    # SMHGDG's MODE-1 AVHT = (5/FINT)·AVH+((FINT−5)/FINT)·ATAVH = AVH.
-    avht = avh
+    # vwc/smhgdg.f:250 MODE 1: ATAVH is grincr.f:328's, saved before COMCUP (:391) whose deletions / COMPRESS re-run DENSE
+    # (AVH); equal only when COMCUP changes nothing.
+    avht = (5.0f0 / fint) * avh + ((fint - 5.0f0) / fint) * p.at_avg_ht
     # Tripled copies (regent.f:463-466): with LTRIP each record I is followed by its two copies K=ITRN+2I−2+L (L=1,2),
     # each running labels 2-23 again — a FRESH ZZRAN draw, its own HTG blend against the copy's large-tree HTG and,
     # for D<DGMIN, its own diameter. H and D stay record I's. The copies live in the tripling stash here.
@@ -460,8 +462,9 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                  # regent.f:484 IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
-    scale3 = _WC_RG_REGYR / finth                             # regent.f:485 SCALE3 = REGYR/FINTH
-    fint = s.control.growth_fint > 0f0 ? s.control.growth_fint : 10f0
+    regyr = _rg_regyr(v)
+    scale3 = regyr / finth                                    # regent.f:485 SCALE3 = REGYR/FINTH
+    fint = s.control.growth_fint > 0f0 ? s.control.growth_fint : regyr
     avht = (5f0 / fint) * avh + ((fint - 5f0) / fint) * 0f0   # smhgdg.f:250 MODE 1, ATAVH = 0 at LSTART
     ptbaa = c.cratet_ptbaa; ptbal = c.cratet_live_ptbal
     dens = s.density
@@ -488,11 +491,11 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue                                    # NCALHT
+        sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        (cornew < 0.0821f0 || cornew > 12.1825f0) && continue  # CORNEW=1 ⇒ HCOR=0
+        cornew = sm_cal_trap!(s, sp, nh, cornew)   # FVS27 ⇒ CORNEW=1 ⇒ HCOR=0
         c.htg_cor_init[sp] = flog(cornew)
     end
     return s

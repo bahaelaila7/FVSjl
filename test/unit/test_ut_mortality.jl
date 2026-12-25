@@ -31,19 +31,19 @@ using FVSjl
         efftr = zeros(Float32, 3)
         pass1 = FVSjl._varmrt_efftr!(efftr, nothing, FVSjl.Utah(), t, 3)
         # exact UTMRT efficiency for DF (VARADJ 0.55, ·0.01 — NOT the NC ·0.1)
-        @test efftr[1] ≈ peff(10f0)  * 0.55f0 * 0.01f0
-        @test efftr[2] ≈ peff(50f0)  * 0.55f0 * 0.01f0
-        @test efftr[3] ≈ peff(100f0) * 0.55f0 * 0.01f0
+        @test efftr[1] == peff(10f0)  * 0.55f0 * 0.01f0
+        @test efftr[2] == peff(50f0)  * 0.55f0 * 0.01f0
+        @test efftr[3] == peff(100f0) * 0.55f0 * 0.01f0
         # concentrated on the suppressed (small) tree; dominant hits the 0.01 PEFF floor
         @test efftr[1] > efftr[2] > efftr[3]
-        @test efftr[3] ≈ 0.01f0 * 0.55f0 * 0.01f0        # PEFF floored at PCT=100
-        @test pass1 ≈ sum(t.tpa[i] * efftr[i] for i in 1:3)
+        @test efftr[3] == 0.01f0 * 0.55f0 * 0.01f0   # PEFF floored at PCT=100
+        @test pass1 == sum(t.tpa[i] * efftr[i] for i in 1:3)
         # species tolerance scales it: an intolerant AS (VARADJ 1.0) is killed harder than a tolerant ES (0.50)
         t.species[1] = Int32(6);  efa = zeros(Float32, 3); FVSjl._varmrt_efftr!(efa, nothing, FVSjl.Utah(), t, 3)
         t.species[1] = Int32(8);  efe = zeros(Float32, 3); FVSjl._varmrt_efftr!(efe, nothing, FVSjl.Utah(), t, 3)
         @test efa[1] > efe[1]
-        @test efa[1] ≈ peff(10f0) * 1.00f0 * 0.01f0
-        @test efe[1] ≈ peff(10f0) * 0.50f0 * 0.01f0
+        @test efa[1] == peff(10f0) * 1.00f0 * 0.01f0
+        @test efe[1] == peff(10f0) * 0.50f0 * 0.01f0
     end
 
     @testset "species 17-19,22 use the CR crown-ratio form PEFF·((100−CRI)/100)·VARADJ·0.01" begin
@@ -52,8 +52,8 @@ using FVSjl
         t.species[1] = Int32(18); t.species[2] = Int32(3)   # sp18 NC (crown form) vs sp3 DF (plain)
         t.n = 2
         efftr = zeros(Float32, 2); FVSjl._varmrt_efftr!(efftr, nothing, FVSjl.Utah(), t, 2)
-        @test efftr[1] ≈ peff(30f0) * ((100f0 - 40f0)/100f0) * 0.90f0 * 0.01f0   # sp18 VARADJ=0.90, ×0.6 crown
-        @test efftr[2] ≈ peff(30f0) * 0.55f0 * 0.01f0                            # sp3 plain
+        @test efftr[1] == peff(30f0) * ((100f0 - 40f0)/100f0) * 0.90f0 * 0.01f0   # sp18 VARADJ=0.90, ×0.6 crown
+        @test efftr[2] == peff(30f0) * 0.55f0 * 0.01f0   # sp3 plain
     end
 
     @testset "_varmrt! distributes TOKILL concentrated on small trees, total preserved" begin
@@ -66,8 +66,10 @@ using FVSjl
         killed = zeros(Float32, 4); efftr = zeros(Float32, 4); temwk2 = zeros(Float32, 4)
         tokill = 120f0
         sumkil = FVSjl._varmrt!(killed, efftr, temwk2, nothing, FVSjl.Utah(), t, 4, tokill)
-        @test sumkil ≈ tokill rtol = 1e-3
-        @test sum(killed) ≈ tokill rtol = 1e-3
+        # (c) utmrt.f:207-234 rescales each kill by ADJUST=TEMKIL/TEMSUM and re-sums in REAL*4, so the total meets
+        # TOKILL only to rounding (measured 120.000015 = +2 ULP) — was rtol 1e-3
+        @test sumkil ≈ tokill rtol = 1e-6
+        @test sum(killed) ≈ tokill rtol = 1e-6
         @test all(killed[i] <= t.tpa[i] + 1f-4 for i in 1:4)
         # strictly monotone-decreasing kill down the size gradient — the whole point of the fix
         @test killed[1] > killed[2] > killed[3] > killed[4]

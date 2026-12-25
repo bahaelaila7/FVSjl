@@ -1,0 +1,42 @@
+--- a/rd/rdmort.f
++++ b/rd/rdmort.f
+@@ -144,6 +144,9 @@
+      &            'IN RDMORT: IDI, YTKILL, PROPI, PKILLS: ',
+      &            IDI, YTKILL,PROPI(I,IT,IP),PKILLS(IRTSPC(KSP),IDI)
+ 
++C              INFKILL 0 (PKILLS = 0): every infected tree is at its lethal
++C              proportion (PROPI .GE. 0 = PKILLS) -- kill without the 0/0 age.
++               IF (PKILLS(IRTSPC(KSP),IDI) .LE. 0.0) GOTO 255
+                CURAGE = PROPI(I,IT,IP) * YTKILL/PKILLS(IRTSPC(KSP),IDI)
+ 
+                IF (DEBUG) WRITE (JOSTND,*)
+@@ -155,6 +158,7 @@
+      &            'IN RDMORT: I, DBH, CURAGE, PROPI: ',
+      &            I, DBH(I), CURAGE, PROPI(I,IT,IP)
+                IF (PROPI(I,IT,IP) .LT. PKILLS(IRTSPC(KSP),IDI)) GOTO 300
++  255          CONTINUE
+ 
+                RRKILL(I) = RRKILL(I) + PROBI(I,IT,IP)
+                RDKILL(I) = RDKILL(I) + PROBI(I,IT,IP)
+--- a/rd/rdranp.f
++++ b/rd/rdranp.f
+@@ -81,6 +81,19 @@
+       PROPIN = PROP
+ 
+ C
++C     PROP .LE. 0 (e.g. INFKILL 0 ==> PKILLS 0, RDSETP TPROP = 0): 5/PROPIN
++C     below divides by zero. Return the PROP -> 0+ limit of this routine:
++C     INTNUM = 100 and the CDF walk stops at its start, 0.7/INTNUM, after
++C     the same RDRANN draw(s).
++C
++      IF (PROPIN .LE. 0.0) THEN
++  290    RANNUM = RDRANN(0)
++         IF (RANNUM .EQ. 0.0) GOTO 290
++         RDRANP = 0.7 * (1.0 / REAL(100))
++         RETURN
++      ENDIF
++
++C
+ C     INTNUM (N) IS  EQUAL TO 5 / PROPIN.
+ C
+       INTNUM = NINT(5 / PROPIN)

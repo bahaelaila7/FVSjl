@@ -3,8 +3,8 @@
 # These builds had no jl ESSPRT/NSPREC/SPRTHT tables, so a thinning/fire/ECON cut of a sprouting species fell into the
 # SN form and crashed (KeyError :essprt_fsp — 40 tiered-west thinbba/simfire/econ cases). Keys: the tiered-west
 # fixture keys with TREELIST/TREELIDB added; goldens: the live FVS<v>_g16 FVS_TreeList rows of every sprout record
-# (TreeId ES…). The sprouts' first listing is compared exactly; later years to 1e-6 relative (the stands' ordinary
-# growth ULPs), crowns exact.
+# (TreeId ES…). Every listing year is compared exactly (later years were once bounded at 1e-6 relative for the
+# stands' ordinary growth ULPs, closed since).
 
 using Test, FVSjl, SQLite, DBInterface
 const _SP = FVSjl
@@ -46,16 +46,10 @@ end
             jl[(Int(r.Year), String(r.TreeId))] = Any[string(r.SpeciesFVS), Float64(r.TPA), Float64(r.DBH), Float64(r.Ht), Int(r.PctCr)]
         end
         @test (case, sort(collect(keys(jl)))) == (case, sort(collect(keys(lv))))
-        yr1 = minimum(k[1] for k in keys(lv))
         for k in sort(collect(keys(lv)))
             haskey(jl, k) || continue
             a = jl[k]; b = lv[k]
-            if k[1] == yr1
-                @test (case, k, a) == (case, k, b)
-            else
-                @test (case, k, a[1] == b[1] && a[5] == b[5] && all(i -> abs(a[i] - b[i]) <= 1e-6 * abs(b[i]), 2:4)) ==
-                      (case, k, true)
-            end
+            @test (case, k, a) == (case, k, b)
         end
     end
 end

@@ -1,0 +1,10 @@
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -849,6 +849,7 @@
+         CCC=1
+         IF(CCCOEF.NE.1)CCC=CCCOEF
+         IF(CCCOEF2.NE.1)CCC=CCCOEF2
++        IF(CCC.EQ.0.)CCC=1.
+ C Uncorrected PCC for the given target PCC
+         CCCLC1 = 100.0*CSDI*0.785398/43560.
+ C Corrected PCC adjusted using target PCC and CCC

@@ -1,0 +1,147 @@
+--- a/ak/htgf.f
++++ b/ak/htgf.f
+@@ -252,6 +252,12 @@
+ C CONSTRAIN DIAMETER GROWTH TO SMALL VALUE WHEN H OF INCOMING RECORD IS
+ C LESS THAN 4.5 FT.
+       IF(H .LT. 4.5) DG10=0.1
++C     FVSjl patch: DG10 <= 0 (DG(I) <= 0 on entry) makes LOG(DG10) trap below; the non-trapping
++C     path ends at HTG=0.1 (the DG(I).LE.0.04 floor before label 161), so take it directly.
++      IF(DG10 .LE. 0.0) THEN
++        HTG(I)=0.1
++        GO TO 161
++      ENDIF
+ 
+       IF(DEBUG)WRITE(JOSTND,*)' I=',I,' ISPC=',ISPC,' D=',D,' BRAT=',
+      & BRAT,' DGLT=',DGLT,' DG10=',DG10
+--- a/ci/htgf.f
++++ b/ci/htgf.f
+@@ -437,7 +437,12 @@
+       CASE DEFAULT
+         CON=HTCON(ISPC)+H2COF*HTI*HTI+HGLD(ISPC)*ALOG(D)+
+      &      HGLH*ALOG(HTI)
+-        HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++        IF(DG(I).GT.0.0) THEN
++          HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(I)=BIAS
++        ENDIF
+         IF(HTG(I).LT.0.1)HTG(I)=0.1
+ C
+       END SELECT
+@@ -485,7 +490,12 @@
+       CASE(11:17,19)
+         HTG(ITFN)=TEMHTG
+       CASE DEFAULT
+-        HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++        IF(DG(ITFN).GT.0.0) THEN
++          HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(ITFN)=BIAS
++        ENDIF
+         IF(HTG(ITFN).LT.0.1)HTG(ITFN)=0.1
+         HTG(ITFN)=HTG(ITFN)*SCALE*XHT
+       END SELECT
+@@ -501,7 +511,12 @@
+       CASE(11:17,19)
+         HTG(ITFN+1)=TEMHTG
+       CASE DEFAULT
+-        HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++        IF(DG(ITFN+1).GT.0.0) THEN
++          HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(ITFN+1)=BIAS
++        ENDIF
+         IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+         HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+       END SELECT
+--- a/ie/htgf.f
++++ b/ie/htgf.f
+@@ -148,7 +148,12 @@
+       IF(ISPC.LE.12 .OR. ISPC.EQ.14 .OR. ISPC.EQ.23)THEN
+         CON=HTCON(ISPC)+H2COF*HTI*HTI+HGLD(ISPC)*ALOG(D)+
+      &      HGLH*ALOG(HTI)
+-        HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++        IF(DG(I).GT.0.0) THEN
++          HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(I)=BIAS
++        ENDIF
+         IF(HTG(I).LT.0.1)HTG(I)=0.1
+ C----------
+ C  SKIP THIS SECTION FOR PI AND JU
+@@ -319,7 +324,12 @@
+       IF(ISPC.EQ.13 .OR. (ISPC.GE.17 .AND. ISPC.LE.22))THEN
+         HTG(ITFN)=TEMHTG
+       ELSE
+-        HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++        IF(DG(ITFN).GT.0.0) THEN
++          HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(ITFN)=BIAS
++        ENDIF
+         IF(HTG(ITFN).LT.0.1)HTG(ITFN)=0.1
+         HTG(ITFN)=HTG(ITFN)*SCALE*XHT
+       ENDIF
+@@ -334,7 +344,12 @@
+       IF(ISPC.EQ.13 .OR. (ISPC.GE.17 .AND. ISPC.LE.22))THEN
+         HTG(ITFN+1)=TEMHTG
+       ELSE
+-        HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++        IF(DG(ITFN+1).GT.0.0) THEN
++          HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++        ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++          HTG(ITFN+1)=BIAS
++        ENDIF
+         HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+         IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+       ENDIF
+--- a/kt/htgf.f
++++ b/kt/htgf.f
+@@ -111,7 +111,12 @@
+ C    MULTIPLIED BY SCALE TO CHANGE FROM A YR. PERIOD TO FINT AND
+ C    MULTIPLIED BY XHT TO APPLY USER SUPPLIED GROWTH MULTIPLIERS.
+ C----------
+-      HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++      IF(DG(I).GT.0.0) THEN
++        HTG(I)=EXP(CON+HDGCOF*ALOG(DG(I)))+BIAS
++      ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++        HTG(I)=BIAS
++      ENDIF
+       IF(HTG(I).LT.0.1)HTG(I)=0.1
+       HTG(I)=HTG(I)*SCALE*XHT
+ C----------
+@@ -138,7 +143,12 @@
+ C
+       IF(.NOT.LTRIP) GO TO 30
+       ITFN=ITRN+2*I-1
+-      HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++      IF(DG(ITFN).GT.0.0) THEN
++        HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS
++      ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++        HTG(ITFN)=BIAS
++      ENDIF
+       IF(HTG(ITFN).LT.0.1)HTG(ITFN)=0.1
+       HTG(ITFN)=HTG(ITFN)*SCALE*XHT
+ C----------
+@@ -149,7 +159,12 @@
+         IF(HTG(ITFN) .LT. 0.1) HTG(ITFN)=0.1
+       ENDIF
+ C
+-      HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++      IF(DG(ITFN+1).GT.0.0) THEN
++        HTG(ITFN+1)=EXP(CON+HDGCOF*ALOG(DG(ITFN+1)))+BIAS
++      ELSE
++C       FVSjl patch: ALOG(0) traps; EXP(-Inf)=0 is the non-trapping value
++        HTG(ITFN+1)=BIAS
++      ENDIF
+       HTG(ITFN+1)=HTG(ITFN+1)*SCALE*XHT
+       IF(HTG(ITFN+1).LT.0.1)HTG(ITFN+1)=0.1
+ C----------

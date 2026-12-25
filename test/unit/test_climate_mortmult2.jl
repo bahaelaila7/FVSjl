@@ -11,6 +11,7 @@
 # (inert). Oracle values dumped from a fresh FVSie_clean run 2026-09-02.
 
 using Test
+using Printf
 using FVSjl
 using SQLite, DBInterface
 
@@ -59,21 +60,21 @@ end
     end
     base = _dclim(SQLite.DB(bdb)); mm2 = _dclim(SQLite.DB(mdb)); mm1 = _dclim(SQLite.DB(idb))
 
-    # (1) BASE dClimMort — BIT-EXACT vs the live oracle for the deterministic dominant species.
+    # (1) BASE dClimMort == the live oracle at its printed precision (the dump's 5 dp; was atol 5e-4)
     # (oracle FVSie_clean, dumped 2026-09-02)
     for sp in ("DF", "LP", "PP", "WL", "GF", "ES")
-        @test isapprox(base[(2030, sp)], 0.01336; atol = 5e-4)
-        @test isapprox(base[(2040, sp)], 0.20628; atol = 5e-4)
-        @test isapprox(base[(2050, sp)], 0.54751; atol = 5e-4)
+        @test @sprintf("%.5f", base[(2030, sp)]) == "0.01336"
+        @test @sprintf("%.5f", base[(2040, sp)]) == "0.20628"
+        @test @sprintf("%.5f", base[(2050, sp)]) == "0.54751"
     end
 
     # (2) CLMRTMLT2 = 2.0 DOUBLES the transfer-distance mortality — BIT-EXACT vs oracle, and exactly 2× base.
     for sp in ("DF", "LP", "WL", "GF")
-        @test isapprox(mm2[(2030, sp)], 0.02673; atol = 5e-4)   # 2 × 0.01336
-        @test isapprox(mm2[(2040, sp)], 0.41256; atol = 5e-4)   # 2 × 0.20628
-        @test isapprox(mm2[(2050, sp)], 1.09501; atol = 5e-3)   # 2 × 0.54751
+        @test @sprintf("%.5f", mm2[(2030, sp)]) == "0.02673"   # 2 × 0.01336
+        @test @sprintf("%.5f", mm2[(2040, sp)]) == "0.41256"   # 2 × 0.20628
+        @test @sprintf("%.5f", mm2[(2050, sp)]) == "1.09501"   # 2 × 0.54751
         # the doubling relationship itself (field-4 effect), while the tree list is still shared (early cycles)
-        @test isapprox(mm2[(2040, sp)], 2f0 * base[(2040, sp)]; rtol = 1e-4)
+        @test Float32(mm2[(2040, sp)]) == 2f0 * Float32(base[(2040, sp)])   # REAL*4 DMORT·CLMRTMLT2, exact
     end
 
     # (3) INERT: field 4 = 1.0 is byte-identical to NO MortMult card (default CLMRTMLT2 = 1).

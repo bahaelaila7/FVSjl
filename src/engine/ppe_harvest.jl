@@ -411,6 +411,7 @@ function ppe_run_landscape_harvest!(stands::AbstractVector{PPEStand}; variant,
     for (i, ps) in enumerate(stands)
         got = false
         for s in each_stand(ps.keyfile; variant = variant, faithful = faithful)
+            s.control.unprocessed && continue          # never reached PROCESS (each_stand)
             notre!(s); setup_growth!(s); compute_volumes!(s)
             ids[i] = String(strip(s.plot.stand_id)); got = true
             # HVTHN1/HVHRV1: the stand's own scheduled cuts run under SELECTED=0 / SELECTED=1,

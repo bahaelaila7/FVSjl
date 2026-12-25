@@ -30,6 +30,7 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
     scale2 = LS_REGENT_YR / fint                    # YR/FNT
     random_on = s.control.dg_stddev_bound >= 1f0
     cur_year = current_cycle_year(s)
+    wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:nspecies(s.variant)
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
@@ -60,7 +61,10 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
             htgr_s = max(htgr_s * gmod, 0.1f0)
             xwt = d <= LS_REGENT_XMIN ? 0f0 : (d - LS_REGENT_XMIN) / (LS_REGENT_XMAX - LS_REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             dgk = t.diam_growth[i]
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
@@ -70,6 +74,7 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                 dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
             end
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ls/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
                 if random_on
@@ -88,8 +93,9 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                     dg = 0f0; direct = d + 0.001f0 * hk
                 else
                     bark = bark_ratio(c.bark_a, c.bark_b, sp, d)
-                    dkk = _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true)
-                    dk  = h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true)
+                    w = regent_wykoff_dk(wyk, sp, d, h, hk)   # NOHTDREG-calibrated: Wykoff (la/regent.f Wykoff block + LHTDRG/IABFLG gate)
+                    dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true) : w[2]
+                    dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true)) : w[1]
                     if dk < 0f0 || dkk < 0f0
                         dg = htg * 0.2f0 * bark * xrdgro
                     else

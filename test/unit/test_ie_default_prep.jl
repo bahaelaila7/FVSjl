@@ -16,6 +16,7 @@
 # =============================================================================
 
 using Test
+using Printf
 using FVSjl
 
 @testset "IE default site-prep + per-plot PROB1 (bare dated-ESTAB baseline)" begin
@@ -26,8 +27,10 @@ using FVSjl
         # PROB1 varies by IPREP through SPRE[iprep,2] = 0 / -0.16145 / -0.18933 (estock.f:214).
         f(ip) = FVSjl.ie_estock(7, ip, slo, cos(asp) * slo, sin(asp) * slo, elev, 1.0f0, 0.0f0,
                                 10.0f0, sqrt(10.0f0), 0.0f0, 0.0f0, 4)
-        @test isapprox(f(2) - f(1), -0.16145f0; atol = 1f-3)
-        @test isapprox(f(3) - f(1), -0.18933f0; atol = 1f-3)
+        # (b) the logit difference recovers the DATA coefficient only up to Float32 rounding of the two sums: compare
+        # at the DATA's 5-dp precision (jl -0.16144991 / -0.1893251)
+        @test @sprintf("%.5f", f(2) - f(1)) == "-0.16145"
+        @test @sprintf("%.5f", f(3) - f(1)) == "-0.18933"
     end
 
     @testset "ie_esprep default proportions (series 4, NONE-dominant)" begin

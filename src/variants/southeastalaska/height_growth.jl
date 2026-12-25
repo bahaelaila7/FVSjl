@@ -103,6 +103,8 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         # ak/htgf.f:404 HTG=SCALE*XHT*HTG*EXP(HTCON), XHT=XHMULT(ISPC) (:235, HTGMULT); MISHGF=1
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         htg = scale * xht * htg * fexp(c.htg_cor[sp])
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        t.temhtg[i] = htg                          # ak/htgf.f:410 TEMHTG (copies: htgf_triple_cap!)
         cap = s.control.sp_size_cap[sp, 4]
         (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         t.ht_growth[i] = htg

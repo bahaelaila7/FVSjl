@@ -41,6 +41,8 @@ const _RC_IE = Dict(1 => (668.18, 666.0), 3 => (688.55, 1083.0), 4 => nothing, 5
             if g === nothing
                 @test h[sp] == 0f0
             else
+                # (b) g = the live DEBUG print of SNX (2 dp) and SNY, so CORNEW=SNY/SNX is only recoverable to the
+                # print's precision; HCOR itself is checked end-to-end by the bit-exact .sum rows below
                 @test isapprox(exp(h[sp]), g[2] / g[1]; rtol = 1e-4)
             end
         end

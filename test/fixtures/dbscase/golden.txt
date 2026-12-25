@@ -1,0 +1,39 @@
+bc_early|rc|20
+bc_early|tables|FVS_Cases,FVS_Error,FVS_InvReference
+bc_early|FVS_Cases|||NONE||bc_early|c5208b2a1ff19f3a|BC|
+bc_early|FVS_Error||FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   2                                                                                                                                                                                                 
+bc_early|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
+bc_early_plots|rc|20
+bc_early_plots|tables|FVS_Cases,FVS_Error,FVS_InvReference
+bc_early_plots|FVS_Cases|||NONE||bc_early_plots|c5208b2a1ff19f3a|BC|
+bc_early_plots|FVS_Error||FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   2                                                                                                                                                                                                 
+bc_early_plots|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
+bc_first|rc|20
+bc_first|tables|FVS_Cases,FVS_Error,FVS_InvReference
+bc_first|FVS_Cases||PROBE1|ABCD|a probe title|bc_first|c5208b2a1ff19f3a|BC|grpA, grpB
+bc_first|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
+bc_late|rc|10
+bc_late|tables|FVS_Cases,FVS_Error,FVS_InvReference
+bc_late|FVS_Cases||PROBE1|ABCD|a probe title|bc_late|c5208b2a1ff19f3a|BC|grpA, grpB
+bc_late|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  11; NONSTOCKABLE COUNT=   1                                                                                                                            
+ie_early|rc|10
+ie_early|tables|FVS_Cases,FVS_Error,FVS_InvReference
+ie_early|FVS_Cases||PROBE1|NONE||ie_early|4030000000000000|IE|grpA, grpB
+ie_early|FVS_Error||FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.                                                                                                                                         
+ie_early|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  16; NONSTOCKABLE COUNT=   0                                                                                                                            
+ie_early|FVS_Error|PROBE1|FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.                                                                                                                                                                          
+ie_early_plots|rc|30
+ie_early_plots|tables|FVS_Cases,FVS_Error
+ie_early_plots|FVS_Cases|||NONE||ie_early_plots|c5208b2a1ff19f3a|IE|
+ie_early_plots|FVS_Error||FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.                                                                                                                                         
+ie_early_plots|FVS_Error|PROBE1|FVS38 ERROR:  MORE PLOTS FOUND IN TREE DATA THAN SPECIFIED IN STAND DATA; PROJECTION TERMINATED.                                                                                                                                                                
+ie_first|rc|20
+ie_first|tables|FVS_Cases,FVS_Error,FVS_InvReference
+ie_first|FVS_Cases||PROBE1|ABCD|a probe title|ie_first|4030000000000000|IE|grpA, grpB
+ie_first|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  16; NONSTOCKABLE COUNT=   0                                                                                                                            
+ie_first|FVS_Error|PROBE1|FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.                                                                                                                                                                          
+ie_late|rc|10
+ie_late|tables|FVS_Cases,FVS_Error,FVS_InvReference
+ie_late|FVS_Cases||PROBE1|ABCD|a probe title|ie_late|4030000000000000|IE|grpA, grpB
+ie_late|FVS_Error|PROBE1|FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.PLOT COUNT=  16; NONSTOCKABLE COUNT=   0                                                                                                                            
+ie_late|FVS_Error|PROBE1|FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.                                                                                                                                                                          

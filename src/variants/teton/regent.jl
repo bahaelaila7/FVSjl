@@ -156,7 +156,7 @@ function _tt_rg_cu_dg(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32,
         dg > dgmx && (dg = dgmx)                    # regent.f:1039 DGMX=DGMAX(ISPC) (not FINT-scaled for UTVAR)
     end
     dds = (dg * (2f0 * bark * d + dg)) * scale2     # regent.f:1041-1046 DDS period/bark conversion
-    arg = (d * bark) * (d * bark) + dds
+    arg = fpow(d * bark, 2f0) + dds                 # tt/regent.f:1046 (D*BARK)**2.0 = powf
     dg = sqrt(max(arg, 0f0)) - bark * d
     return (dg, bark)
 end
@@ -376,11 +376,11 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
-        nh < 5 && continue                                         # NCALHT
+        sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
         cornew <= 0f0 && (cornew = 1f-4)
-        c.htg_cor_init[sp] = (cornew < 0.0821f0 || cornew > 12.1825f0) ? 0f0 : flog(cornew)
+        c.htg_cor_init[sp] = flog(sm_cal_trap!(s, sp, nh, cornew))
     end
     return s
 end
@@ -564,8 +564,10 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 # DOMINATES the density rise (stand 335: large-tree DO6 gives Δ1.24, the small-tree feedback adds ~2.7
                 # more → RDNEXT(2) 28.7→32.7, PPCCF 1.137). `pr` supplies the ·P that CCFCAL folds in.
                 if j < nper && d < 3.0f0 && h2 > 4.5f0
-                    cc1f = tt_tree_ccf(sp, d1s); cc2f = tt_tree_ccf(sp, d2)
-                    rdnext[j+1] += ky * (cc2f - cc1f) / 10f0 * pr * kymort
+                    # CCFCAL returns CCFT·P (tt/ccfcal.f:166), so P is applied to C1/C2 BEFORE the difference (regent.f:582-584);
+                    # `·(c2−c1)/10·P` rounded differently ⇒ RDNEXT(2) 1 ULP ⇒ PPCCF/TPCCF 1-2 ULP (instrumented TT ttrb cycle 2).
+                    cc1f = tt_tree_ccf(sp, d1s) * pr; cc2f = tt_tree_ccf(sp, d2) * pr
+                    rdnext[j+1] += Float32(ky) * (cc2f - cc1f) / 10f0 * kymort
                     banext[j+1] += _TT_BACON * (d2 * d2 - d1s * d1s) * pr * kymort
                 end
             end
@@ -693,6 +695,23 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
         end
     end
     return s
+end
+
+"""
+    tt_pp_height_floor!(s, i, htg, f, birth) -> htg
+
+tt/regent.f:753 uses the unclamped HTGR for ponderosa pine (10) and :780 leaves it out of the 0.1-ft floor, so above about
+290 ft2/ac of basal area its small trees lose height (reproduced). A record whose height would reach zero (H + HTG·f ≤ 0) stops
+stock FVS with SIGFPE at cwcalc.f:1767 (ALOG(H)); FVSjl grows it by ci/regent.f's 0.1-ft minimum and sets DBH = D + 0.001·HK to match, as
+docs/patches/livecrash_tt_pp_negative_height.patch does in update.f and esgent.f. With a CWEQN for the species CWIDTH does not call
+CWCALC and stock carries the negative height, and so does FVSjl; at birth estab.f:704 calls CWCALC with a CWEQN too, so ESGENT
+(`birth`, `f` = WK4) has no exception. UPDATE has `f` = 1.
+"""
+@inline function tt_pp_height_floor!(s::StandState, i::Int, htg::Float32, f::Float32, birth::Bool)
+    t = s.trees
+    (t.species[i] == 10 && t.height[i] + htg * f <= 0f0 && (birth || !s.control.cweqn_on[10])) || return htg
+    t.dbh[i] < 3f0 && (t.dbh[i] += 0.001f0 * (0.1f0 - htg))
+    return 0.1f0
 end
 
 # tt_esgent! — tt/esgent.f: SPESRT, REGENT(.TRUE.,ITRNIN) over the records this cycle's ESTAB appended (ITRNIN =
@@ -986,6 +1005,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     # esgent.f:51-65
     @inbounds for i in (nstart + 1):n
         sp = Int(t.species[i])
+        t.ht_growth[i] = tt_pp_height_floor!(s, i, t.ht_growth[i], t.htimlt[i], true)
         htemp = t.height[i] + t.ht_growth[i]
         t.ht_growth[i] = t.ht_growth[i] * t.htimlt[i]
         t.height[i] = t.height[i] + t.ht_growth[i]

@@ -324,5 +324,5 @@ end
     df = Float32(d)
     df <= 0.1f0 && return 0.001f0
     cw = on_open_crown_width(ispc, df, lat, long, elev)
-    return 0.001803f0 * (cw * cw)   # canada/on/ccfcal.f:59 0.001803*TEMCW**2. — square first (see standstats.jl _tree_ccfp)
+    return 0.001803f0 * fpow(cw, 2f0)   # ls/ccfcal.f:59 (linked into FVSon) 0.001803*TEMCW**2. — square first, TEMCW**2. = powf
 end

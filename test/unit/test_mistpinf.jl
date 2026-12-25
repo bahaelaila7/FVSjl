@@ -29,6 +29,8 @@ using SQLite, DBInterface
 
 const _DM_FIX = joinpath(@__DIR__, "..", "fixtures", "dm", "dm6.tre")
 
+# DATABASE/DSNOUT comes FIRST: a rejected MISTPINF card raises FVS04, which opens the DBS case (errgro.f → DBSERROR →
+# DBSCASE(1)); a DSNOUT after it is refused (FVS16) in live FVS and jl alike.
 function _run_mistpinf(dir; card::String = "")
     cp(_DM_FIX, joinpath(dir, "dm6.tre"))
     db = joinpath(dir, "dm6.db"); key = joinpath(dir, "dm6.key")
@@ -36,24 +38,25 @@ function _run_mistpinf(dir; card::String = "")
         print(io, """
 STDIDENT
 DM6 CR MISTPINF
-DESIGN                                        11.0       1.0
-STDINFO          303    001010      60.0     315.0      30.0      88.0
-INVYEAR         1990
-NUMCYCLE           4
-TREEFMT
-(I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
-OPEN            55
-$(joinpath(dir, "dm6.tre"))
-TREEDATA          55
-MISTOE
-MISTPRT
-$(card)END
 DATABASE
 DSNOUT
 $db
 SUMMARY
 MISRPTS
 END
+DESIGN                                        11.0       1.0
+STDINFO          303    001010      60.0     315.0      30.0      88.0
+INVYEAR         1990
+NUMCYCLE           4
+TREEFMT
+(I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+OPEN            55
+$(joinpath(dir, "dm6.tre"))
+TREEDATA          55
+MISTOE
+MISTPRT
+$(card)END
 PROCESS
 STOP
 """)

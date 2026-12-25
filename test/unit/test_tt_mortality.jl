@@ -35,7 +35,7 @@ using Test, FVSjl
 
     s = build(); t = s.trees
     tpa0 = sum(t.tpa[i] for i in 1:t.n)
-    @test tpa0 ≈ 7500f0
+    @test tpa0 == 7500f0
     FVSjl.mortality!(s, FVSjl.Teton(); book_snags = false)
     residual = sum(t.tpa[i] for i in 1:t.n)
 
@@ -46,5 +46,5 @@ using Test, FVSjl
     # Measured: with the loop residual ≈ 528.8 tpa; a single pass (loop removed) leaves 635.8 tpa. The loop's
     # extra ~107 tpa of kill is the whole point of the fix, so residual must sit well under the single-pass value.
     @test residual < 600f0                       # single-pass would leave 635.8 — this FAILS without the loop
-    @test isapprox(residual, 528.8f0; atol = 3f0)   # pinned multi-pass residual (regression guard)
+    @test residual == 528.76447f0                    # pinned multi-pass residual — jl regression pin, exact (was ±3)
 end

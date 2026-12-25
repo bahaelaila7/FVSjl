@@ -7,15 +7,16 @@
 # bm_sample120 FIA TreeList CrWidth 1261/1261 cycle-0 rows; bmt01 (FVSbm_clean, forest 614) TreeList rows.
 
 using Test
+using Printf
 using FVSjl
 
 @testset "BM CRWDTH = bm_cwcalc (BMMAP × R6 forest BF + clamp), bit-exact vs FVSbm" begin
     # --- bmt01 inventory anchors (FVSbm_clean FVS_TreeList, forest 614, BA 85.13126, EL 45, Hopkins -323.6175)
     ba = 85.13126f0; el = 45.0f0; hi = -323.6175f0
     cw(sp, d, h, cr; kf = 614) = FVSjl.bm_cwcalc(sp, Float32(d), Float32(h), Float32(cr), ba, el, hi; kodfor = kf)
-    @test isapprox(cw(3, 1.2, 11.0, 55), 5.058; atol = 0.005)   # DF 1.2"/11'/cr55 (614 BF 1.055)
-    @test isapprox(cw(3, 4.0, 20.0, 25), 8.273; atol = 0.005)   # DF 4.0"/20'/cr25
-    @test isapprox(cw(8, 3.2, 17.0, 45), 9.125; atol = 0.005)   # ES 3.2"/17'/cr45 (614 BF 1.137)
+    @test @sprintf("%.3f", cw(3, 1.2, 11.0, 55)) == "5.058"   # DF 1.2"/11'/cr55 (614 BF 1.055)
+    @test @sprintf("%.3f", cw(3, 4.0, 20.0, 25)) == "8.273"   # DF 4.0"/20'/cr25
+    @test @sprintf("%.3f", cw(8, 3.2, 17.0, 45)) == "9.125"   # ES 3.2"/17'/cr45 (614 BF 1.137)
 
     # --- live FIA TreeList anchors whose equations have no stand-BA / elevation term (exact without stand context)
     cwx(sp, d, h, cr) = FVSjl.bm_cwcalc(sp, Float32(d), Float32(h), Float32(cr), 50f0, 45f0, 0f0; kodfor = 614)
@@ -44,6 +45,8 @@ using FVSjl
     @test FVSjl.bm_cw_bf(3, 500) == 1f0          # KODFOR < 601 skips it too
 
     # the BF scales the whole width of a large tree: Malheur/Umatilla DF ratio == 1.058/1.055
+    # (b) BF scales the leading coefficient inside the R6 power form (national_crown_width.jl:70), so the width ratio
+    # equals 1.058/1.055 only up to Float32 rounding of the two evaluations — a semantic check, not a value pin
     @test isapprox(cw(3, 4.0, 20.0, 25; kf = 604) / cw(3, 4.0, 20.0, 25), 1.058f0 / 1.055f0; rtol = 1f-5)
     @test cw(4, 12.0, 60.0, 40; kf = 614) == cw(4, 12.0, 60.0, 40; kf = 616)          # GF: BF-free everywhere
 

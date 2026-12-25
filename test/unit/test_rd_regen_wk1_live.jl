@@ -8,9 +8,7 @@
 #
 #   ttrb  synthetic TT stand (300 records), ESTAB/PLANT 2005 LP 300 TPA, RDIN RRTYPE 3 (Armillaria). Expectations: the
 #         FVStt_up .sum data rows and FVS_RD_Sum (all 18 data columns, Float32 values as the oracle DB stores them).
-#         Spread_Ft_per_Year is held to ≤ 2 ULP: the 2012/2032 RRRATE is 1-2 ULP high in jl (TRR 1-2 ULP) (open — the RDSPRD inputs are
-#         bit-identical but for one LP record's DBH, 2 ULP off after RD-reduced growth; the same stand without RDIN is
-#         bit-exact), see /workspace/.postswap/resume/port-escprs-followups.md.
+#         Spread_Ft_per_Year (RRRATE) is exact since RDSPRD's NEWDEN is summed in record order (rdsprd.f DO 30).
 
 using Test, FVSjl, SQLite, DBInterface
 const _RW_FX = joinpath(@__DIR__, "..", "fixtures", "rd_regen_wk1")
@@ -36,9 +34,6 @@ const _RW_FX = joinpath(@__DIR__, "..", "fixtures", "rd_regen_wk1")
                     @test g == strip(v, '\'')
                 elseif c in ("Year", "Age", "Num_Centers")
                     @test g == parse(Int, v)
-                elseif c == "Spread_Ft_per_Year"
-                    e = Float32(parse(Float64, v))
-                    @test abs(Float32(g) - e) <= 2eps(e)           # open 1-2 ULP RRRATE residue (header note)
                 else
                     @test Float32(g) === Float32(parse(Float64, v))
                 end

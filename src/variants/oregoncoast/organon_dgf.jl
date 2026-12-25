@@ -95,7 +95,7 @@ function oc_dgcons!(s::StandState)
     p = s.plot; c = s.calib
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 10) && (ifor = 9)
     elev = p.elevation; slope = p.slope; aspect = p.aspect
-    sasp_sin = sin(aspect); sasp_cos = cos(aspect)
+    sasp_sin = fsin(aspect); sasp_cos = fcos(aspect)
     @inbounds for sp in 1:50
         jspc = OC_DGF_MAPSPC[sp]
         if sp == 23 || sp == 50   # GS/RW — alt form (deferred; ocmin has none)

@@ -32,7 +32,7 @@ records; REGENT (chunk 6) later overrides the small trees. Deterministic (no ZZR
 """
 function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
     p, t, c, ctl = s.plot, s.trees, s.calib, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (kt/htgf.f:202), RCON-time
     iht = (1 <= itype <= 30) ? KT_HTMAPHAB[itype] : 1
     hghch  = KT_HGHC[iht]
     h2cof  = KT_HGH2[iht]
@@ -45,20 +45,17 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
         d = t.dbh[i]; hti = t.height[i]
         (d <= 0.0f0 || hti <= 0.0f0) && continue
         dg = t.diam_growth[i]
-        dg <= 0.0f0 && continue                              # ln(DG) undefined; DGBND keeps DG>0 for grown trees
         # HTCON(sp) = HGHCH + HGSC(sp) (+ ln(HCOR2) when READCORH active) (htgf.f:196-197)
         htcon = hghch + KT_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + KT_HGLD[sp] * flog(d) + KT_HGLH * flog(hti)
-        htg = fexp(con + hdgcof * flog(dg)) + KT_HTBIAS
+        # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md)
+        htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + KT_HTBIAS
         htg < 0.1f0 && (htg = 0.1f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (MULTS kind 2); MISHGF=1
         htg = htg * scale * xht
-        cap = ctl.sp_size_cap[sp, 4]                         # SIZCAP(sp,4)
-        if hti + htg > cap
-            htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before SIZCAP
+        t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # kt/htgf.f:134-137 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -76,7 +73,7 @@ Deterministic (no draw). Small trees are overwritten afterwards by REGENT (is_sm
 function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     p, t, ctl = s.plot, s.trees, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (kt/htgf.f:202), RCON-time
     iht = (1 <= itype <= 30) ? KT_HTMAPHAB[itype] : 1
     hghch = KT_HGHC[iht]; h2cof = KT_HGH2[iht]; hdgcof = KT_HGLDD[iht]
     cur_year = current_cycle_year(s)
@@ -85,18 +82,18 @@ function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0 || t.diam_growth[i] <= 0.0f0) && continue   # central skipped ⇒ copies flat
+        (d <= 0.0f0 || hti <= 0.0f0) && continue                                # central skipped ⇒ copies flat
         htcon = hghch + KT_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + KT_HGLD[sp] * flog(d) + KT_HGLH * flog(hti)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
-        e(dgc) = dgc > 0.0f0 ? fexp(con + hdgcof * flog(dgc)) : 0.0f0     # ALOG(0)=-Inf ⇒ EXP term 0
-        hu = e(dgU[i]) + KT_HTBIAS; hu < 0.1f0 && (hu = 0.1f0); hu = hu * scale * xht      # htgf.f:141-143
-        (hti + hu > cap) && (hu = max(cap - hti, 0.1f0))
-        hl = (e(dgL[i]) + KT_HTBIAS) * scale * xht; hl < 0.1f0 && (hl = 0.1f0)            # htgf.f:152-154
-        (hti + hl > cap) && (hl = max(cap - hti, 0.1f0))
-        htgU[i] = hu; htgL[i] = hl; htg_copy[i] = true
+        u = stash.nlive + 2i - 1
+        # htgf.f:141-143 / :152-154, each capped (:147-150 / :158-161) against HT(ITFN) — the copy's future slot, stale
+        # until TRIPLE writes it
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, KT_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, KT_HTBIAS, scale, xht, false), t.stale_ht[u + 1], cap)
+        htg_copy[i] = true
     end
     return s
 end

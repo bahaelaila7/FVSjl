@@ -125,16 +125,16 @@ function nc_dgcons!(s::StandState)
         (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0 && sp != 12) && (dgcon += flog(ctl.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
         # Encode NC's real bark (nc/bratio.f) into the shared linear cache (bark_a+bark_b·D)/D, which the
-        # shared DDS→increment realization (dbh += dg/bark) AND the calibration term (2·bark·wk3) use. Was a
-        # 0/0.9 PLACEHOLDER (constant 0.9) ⇒ wrong applied increment + wrong calibration residual for every NC
-        # species. eqtype 1 (DBT=a+b·D): bratio=(D−DBT)/D ⇒ bark_a=−a, bark_b=1−b. eqtype 2 (DIB=a+b·D):
-        # bratio=(a+b·D)/D ⇒ bark_a=a, bark_b=b. eqtype 3 (sp12 RW POWER): not linear-encodable (RW-only, no nct01).
+        # shared DDS→increment realization (dbh += dg/bark) AND the calibration term (2·bark·wk3) use.
+        # eqtype 1 (DBT=a+b·D): bratio=(D−DBT)/D ⇒ bark_a=−a, bark_b=1−b. eqtype 2 (DIB=a+b·D):
+        # bratio=(a+b·D)/D ⇒ bark_a=a, bark_b=b. eqtype 3 (sp12 RW POWER) is not linear-encodable: the DDS→DG
+        # conversion (diameter_growth.jl _nc_rw_dg), UPDATE, MORTS and FFERT call nc_bratio via variant_bratio.
         et = Int(sd[:bark_imap][sp]); ba1 = sd[:bark1][sp]; bb1 = sd[:bark2][sp]
         if et == 1
             c.bark_a[sp] = -ba1; c.bark_b[sp] = 1f0 - bb1
         elseif et == 2
             c.bark_a[sp] = ba1;  c.bark_b[sp] = bb1
-        else                                            # POWER (sp12 RW) — no linear encoding; 0.9 fallback
+        else                                            # POWER (sp12 RW) — no linear encoding; 0.9 stand-in, unread (see above)
             c.bark_a[sp] = 0f0;  c.bark_b[sp] = 0.9f0
         end
     end

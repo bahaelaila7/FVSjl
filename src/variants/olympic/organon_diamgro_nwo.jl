@@ -36,11 +36,24 @@ const OP_DG_NWO_K2 = Float32[2.0,2.0,2.0,1.0,4.0,2.0,1.0,1.0,1.0,4.0,4.0]
 const OP_DG_NWO_K3 = Float32[2.0,2.0,2.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
 const OP_DG_NWO_K4 = Float32[5.0,5.0,5.0,2.7,2.7,2.7,2.7,2.7,2.7,2.7,2.7]
 
-"organon/diagro.f DG_NWO_RUN ADJ — species-group full adjustment multiplier (VERSION=2)."
-@inline function op_dg_nwo_adj(g::Int)
-    g == 1 && return 0.7011014f0
+# organon/diagro.f DG_SMC DGPAR(11,11) (VERSION 3).
+const OP_DG_SMC_B0 = Float32[-5.34253119,-2.34619,-4.87447412,-11.45456097,-9.15835863,-8.84531757,-3.41449922,-7.81267986,-4.39082007,-8.08352683,-8.08352683]
+const OP_DG_SMC_B1 = Float32[1.098406840,0.594640,0.4150723209,0.784133664,1.0,1.5,1.0,1.405616529,1.0,1.0,1.0]
+const OP_DG_SMC_B2 = Float32[-0.05218621,-0.000976092,-0.023744997,-0.0261377888,-0.00000035,-0.0006,-0.05,-0.0603105850,-0.0945057147,-0.00000035,-0.00000035]
+const OP_DG_SMC_B3 = Float32[1.01380810,1.12712,0.907837299,0.70174783,1.16688474,0.51225596,0.0,0.64286007,1.06867026,0.31176647,0.31176647]
+const OP_DG_SMC_B4 = Float32[0.91202025,0.555333,1.1346766989,2.057236260,0.0,0.418129153,0.324349277,1.037687142,0.685908029,0.0,0.0]
+const OP_DG_SMC_B5 = Float32[-0.01756220,-0.0000290672,-0.015333503,-0.00415440257,0.0,-0.00355254593,0.0,0.0,-0.00586331028,0.0,0.0]
+const OP_DG_SMC_B6 = Float32[-0.05168923,-0.0470848,-0.03309787,0.0,-0.02,-0.0321315389,-0.0989519477,-0.0787012218,0.0,-0.0730788052,-0.0730788052]
+const OP_DG_SMC_K1 = Float32[6.0,1.0,5.0,5.0,4000.0,110.0,10.0,5.0,5.0,4000.0,4000.0]
+const OP_DG_SMC_K2 = Float32[1.0,2.0,1.0,1.0,4.0,2.0,1.0,1.0,1.0,4.0,4.0]
+const OP_DG_SMC_K3 = Float32[1.0,2.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
+const OP_DG_SMC_K4 = Float32[2.7,5.0,2.7,2.7,2.7,2.7,2.7,2.7,2.7,2.7,2.7]
+
+"organon/diagro.f DG_NWO_RUN / DG_SMC ADJ — species-group full adjustment multiplier (DG_SMC: groups 1 and 3 = 1.0)."
+@inline function op_dg_nwo_adj(g::Int; ver::Int = 2)
+    g == 1 && return ver == 3 ? 1.0f0 : 0.7011014f0
     g == 2 && return 0.8722f0
-    g == 3 && return 0.7163f0
+    g == 3 && return ver == 3 ? 1.0f0 : 0.7163f0
     g == 6 && return 0.7928f0
     g == 8 && return 1.0f0
     return 0.8f0
@@ -53,10 +66,10 @@ organon/diagro.f DG_NWO_RUN — 5-yr ORGANON diameter growth for NWO species gro
 `site` = ORGANON SI (SITE_1−4.5, or SITE_2−4.5 for WH group 3). REAL*4 throughout (fexp/flog/fpow).
 """
 @inline function op_dg_nwo(g::Int, dbh::Float32, cr::Float32, site::Float32,
-                           sbal1::Float32, sba1::Float32)
-    b0 = OP_DG_NWO_B0[g]; b1 = OP_DG_NWO_B1[g]; b2 = OP_DG_NWO_B2[g]; b3 = OP_DG_NWO_B3[g]
-    b4 = OP_DG_NWO_B4[g]; b5 = OP_DG_NWO_B5[g]; b6 = OP_DG_NWO_B6[g]
-    k1 = OP_DG_NWO_K1[g]; k2 = OP_DG_NWO_K2[g]; k3 = OP_DG_NWO_K3[g]; k4 = OP_DG_NWO_K4[g]
+                           sbal1::Float32, sba1::Float32; ver::Int = 2)
+    b0 = _opv(ver, OP_DG_NWO_B0, OP_DG_SMC_B0)[g]; b1 = _opv(ver, OP_DG_NWO_B1, OP_DG_SMC_B1)[g]; b2 = _opv(ver, OP_DG_NWO_B2, OP_DG_SMC_B2)[g]; b3 = _opv(ver, OP_DG_NWO_B3, OP_DG_SMC_B3)[g]
+    b4 = _opv(ver, OP_DG_NWO_B4, OP_DG_SMC_B4)[g]; b5 = _opv(ver, OP_DG_NWO_B5, OP_DG_SMC_B5)[g]; b6 = _opv(ver, OP_DG_NWO_B6, OP_DG_SMC_B6)[g]
+    k1 = _opv(ver, OP_DG_NWO_K1, OP_DG_SMC_K1)[g]; k2 = _opv(ver, OP_DG_NWO_K2, OP_DG_SMC_K2)[g]; k3 = _opv(ver, OP_DG_NWO_K3, OP_DG_SMC_K3)[g]; k4 = _opv(ver, OP_DG_NWO_K4, OP_DG_SMC_K4)[g]
     lndg = b0 +
            b1*flog(dbh + k1) +
            b2*fpow(dbh, k2) +
@@ -68,7 +81,7 @@ organon/diagro.f DG_NWO_RUN — 5-yr ORGANON diameter growth for NWO species gro
     if cr <= 0.17f0
         cradj = 1.0f0 - fexp(-fpow(25.0f0*cr, 2.0f0))
     end
-    return fexp(lndg)*cradj*op_dg_nwo_adj(g)
+    return fexp(lndg)*cradj*op_dg_nwo_adj(g; ver = ver)
 end
 
 """

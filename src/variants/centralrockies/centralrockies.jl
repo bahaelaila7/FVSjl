@@ -31,7 +31,8 @@ struct CentralRockies <: AbstractVariant end
 variant_code(::CentralRockies) = "CR"
 nspecies(::CentralRockies) = 38
 htg_period(::CentralRockies) = 10f0          # /CONTRL/ YR = 10 (cr/blkdat.f:126), like NE/CS/LS
-# mort_ri_scale / mort_dbh_threshold: TODO — reconcile vs cr/morts.f in the mortality chunk.
+# Mortality = the shared morts.f driver: mort_ri_scale(::CentralRockies)=0.5 (species.jl; cr/morts.f:490 RI=0.5*RI) and the
+# default mort_dbh_threshold (LZEIDE ? DBHZEIDE : DBHSTAGE, cr/morts.f:204-205).
 
 const CR_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "centralrockies"))
 

@@ -1,0 +1,6 @@
+# FVS_STANDINIT MAX_BA / MAX_SDI (dbsstandin.f:790-799) fixtures, 2026-12-23.
+# cr2.db = 2 CR FIA stands (77916881020004, 86134784010661; + 2 unused) from the FIADB_FVS restore (read-only extract).
+# The test writes MAX_BA/MAX_SDI into a temp copy: ba = (60, NULL), sdi = (NULL, 150), both = (70, 160).
+# Goldens <tag>_<cn>.sum.save = the strict oracle's .sum for NUMCYCLE 5 (no regime).
+oracle = "/workspace/.fvsup/oracles/FVScr_up"
+oracle_sha256 = "67a23658a68b7e80d21b2eba95b548d6eb7fe48d7e6deb35e449e8064b1ce0cb"

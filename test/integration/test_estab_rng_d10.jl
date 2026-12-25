@@ -17,7 +17,7 @@
 # Float32 accumulation. Goldens = live FVSsn (relinked oracle), bare_natural.
 # =============================================================================
 
-using Test, FVSjl
+using Test, FVSjl, Printf
 const F = FVSjl
 
 # Collect a per-cycle tree snapshot (species, sorted DBH, sorted heights) via the write-loop hook.
@@ -76,6 +76,6 @@ end
         # mis-assigns the VARMRT/DGF competition percentile, perturbing which trees die/grow; fixing it to _rdpsrt!
         # collapses Δ0.0058 → <5e-5 (a ~100× reduction, robustly within the 4-dec half-width). Now bit-tracking live.
         lp42 = snap[2042].lp
-        @test isapprox(sum(lp42) / length(lp42), 9.8062f0; atol = 5f-5)
+        @test @sprintf("%.4f", sum(lp42) / length(lp42)) == "9.8062"   # live mean as printed (4 dp); jl 9.80617
     end
 end

@@ -7,9 +7,8 @@
 #                              /ORGANON/ input-buffer fill (SPECIES,DBH1,HT1OR,CR1,SCR1B,
 #                              EXPAN1,MGEXP,USER) that FVS hands to ORGANON's EXECUTE.
 #
-# SCOPE: C1 is the boundary MARSHALLING ONLY. It does NOT run ORGANON growth (that is the
-# unported organon/ engine — chunks C3-C6) and it does NOT do the ORGANON PREPARE setup
-# calibration / HT-CR dubbing (chunk C2). `build_organon_buffer!` produces the exact tree list
+# SCOPE: this file is the boundary MARSHALLING only. ORGANON growth (organon/ engine) and the PREPARE setup
+# calibration / HT-CR dubbing live in their own files (organon_*.jl, organon_hook.jl). `build_organon_buffer!` produces the exact tree list
 # that would be passed to ORGANON EXECUTE for the current cycle, given the CURRENT StandState.
 #
 # MEASURED against the live FVSoc_clean oracle (scoped `DEBUG / CRATET DGDRIV`, stand S248112 /
@@ -130,8 +129,9 @@ function build_organon_buffer!(s::StandState)
         buf.species[i] = orgspc(sp)                     # ORGSPC: actual for valid, surrogate otherwise
     end
     buf.nbig6 = nbig6
-    # --- big-6 stand gate (dgdriv.f:254-260) ---
-    if nbig6 == 0
+    # --- big-6 stand gate (dgdriv.f:254-260); ORGOFF (LORGANON=.FALSE.) skips the whole ORGANON sequence
+    #     (oc/dgdriv.f:172 GO TO 262) ⇒ IORG never set (0) and no EXECUTE — the same exit ---
+    if nbig6 == 0 || !s.control.lorganon
         @inbounds for i in 1:n
             buf.iorg[i]    = Int32(0)
             buf.mortexp[i] = 0f0

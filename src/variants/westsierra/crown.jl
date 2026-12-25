@@ -8,8 +8,8 @@
 #   CASE(41) SCALE = 1 − 0.00167·(RELDEN−100)
 # (NOT SO's single 1−0.00167·(RELDEN−100).) B floor 3, C floor 2; rank X=ISORT/ITRN·SCALE clamp[.05,.95];
 # CRNEW=(A+B·(−ln(1−X))^(1/C))·10; ±1%/yr change limit; CRMAX cap; NORMHT topkill. GB(21) = CL=−0.59373+
-# 0.67703·HF form; GS/RW(4,23) = logistic on ln(HDR)/PRD/(D/QMDPLT). DBH<1"@LSTART → ws/dubscr.f (STUB, chunk
-# 5b — bypassed on wst01 whose crowns are all present). RELDEN = stand CCF via ws_tree_ccf (ws/ccfcal.f).
+# 0.67703·HF form; GS/RW(4,23) = logistic on ln(HDR)/PRD/(D/QMDPLT). DBH<1"@LSTART → ws/dubscr.f (ws_dubscr,
+# below). RELDEN = stand CCF via ws_tree_ccf (ws/ccfcal.f).
 # MEASURED vs FVSws_g16 crown per-tree ICR.
 # =============================================================================
 
@@ -71,7 +71,7 @@ const WS_CCF_RDB = Float32[
   0,1.5571,1.7250,1.8182,0, 0,0,1.7600,1.7600,1.7600, 1.7600,1.7600,1.7600,1.7250,1.7250,
   1.7250,1.7250,1.7250,1.7250,1.7600, 0,1.6667,1.7600]
 
-# CA-variant surrogate species (need R5CRWD crown width for CCF/crown SCALE — chunk 5b stub).
+# CA-variant surrogate species: R5CRWD crown width (ws_r5crwd) for their CCF / crown SCALE.
 const WS_CROWN_CA_SURR = Set{Int}([9,10,12,14,15,16,17,19,20,25,26,27])
 
 # ws/ccfcal.f MODE=1 CCFT (per tree, before ×P). WS-native species use crown-width²; GB(21)/MC(41) specials.
@@ -191,7 +191,7 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
         B = WS_CROWN_WEIBB0[sp] + WS_CROWN_WEIBB1[sp] * acrnew; B < 3f0 && (B = 3f0)
         C = WS_CROWN_WEIBC0[sp] + WS_CROWN_WEIBC1[sp] * acrnew; C < 2f0 && (C = 2f0)
 
-        if d < 1f0 && lstart                               # ws/crown.f:327 → DUBSCR (chunk 5b stub) / GB CL
+        if d < 1f0 && lstart                               # ws/crown.f:327 → DUBSCR (ws_dubscr) / GB CL
             icr != 0 && continue
             if sp == 21
                 hf = h + t.ht_growth[i]

@@ -152,19 +152,24 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
     while true
         jpass += 1
         jpass > 1 && (temkil = short_v)
-        iswtch = 0
+        iswtch = 0; kilal = false
         temsum = 0f0
         while true                                   # adjust NPASS into [0.8,1.2] (varmrt.f 105)
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = t.tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0)   # NPASS is INTEGER ⇒ libgcc __powisf2
                     temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+            if temsum == 0f0                         # guard A (see _varmrt_killall!)
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                break
+            end
+            adjust = temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
                 st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)   # varmrt.f:222, patched (0 ⇒ GO TO 110)
@@ -174,13 +179,15 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
                 continue
             elseif adjust > 1.2f0
                 iswtch == 1 && break
+                kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
+                kilal && break
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
                 continue
             end
             break
         end
         short_v = 0f0
-        adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+        adjust = (temsum == 0f0 || kilal) ? 1f0 : temkil / temsum
         @inbounds for i in 1:n
             tpalft = t.tpa[i] - killed[i]
             tpalft < 0.00001f0 && continue
@@ -197,7 +204,7 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
                 killed[i] += xkill; sumkil += xkill
             end
         end
-        short_v <= 0f0 && break
+        (short_v <= 0f0 || kilal) && break
         npass = trunc(Int, short_v / pass1) + 1
     end
     return sumkil
@@ -249,7 +256,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             ciobds = 2f0 * d * g + g * g
             tem = pr * (d * d + ciobds)
             sd2sq += tem
-            sdq0  += pr * d * d
+            sdq0  += pr * fpow(d, 2f0)                          # on/morts.f:261 P*(D)**2. = powf
             if zeide
                 sumdr10 += pr * on_powf(d + g, 1.605f0)
                 sumdr0  += pr * on_powf(d, 1.605f0)
@@ -289,14 +296,10 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     dia0 = zeide ? dr0 : dq0
     d10 = zeide ? dr10 : dq10
 
-    sdimax = stand_sdimax(s)                          # SDICAL(0,SDIMAX) — Reineke, climate check
-    bamax = sdimax * 0.5454154f0 * pmsdiu             # BAMAX (DENSE), morts.f BA-check target
-    if ctl.ba_max > 0f0
-        # sdical.f:203-209: with a user BAMAX (LBAMAX) BAMAX stays the keyword value and XMAX (the SDIMAX MORTS reads) is re-derived as
-        # BAMAX/(0.5454154·TEM), TEM = PMSDIU (/100 when > 1). MEASURED FVSon_tiered kwcov_on bamax: BA 25 (live) vs 36 (jl, never capped).
-        bamax = ctl.ba_max
-        sdimax = bamax / (0.5454154f0 * pmsdiu)
-    end
+    sdimax = stand_sdimax(s)                          # SDICAL(0,SDIMAX) — Reineke; under LBAMAX = BAMAX/(0.5454154·TEM) (sdical.f:203-209)
+    # BAMAX (DENSE), the morts.f BA-check target: the user BAMAX under LBAMAX, else XMAX·0.5454154·PMSDIU. MEASURED FVSon_tiered
+    # kwcov_on bamax: BA 25 (live) vs 36 (jl, never capped) before LBAMAX was honoured.
+    bamax = ctl.lbamax ? ctl.ba_max : sdimax * 0.5454154f0 * pmsdiu
 
     # --- MORTS QMD-convergence loop, morts.f label 10 .. `IF(DIFF.GT.0.2) ... GO TO 10`, faithfully: every pass
     # runs DO 50 + VARMRT + the DO 30 survivor sums (TN/D10N) in BOTH regimes (the background test T<=TEM reads
@@ -458,7 +461,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 d = t.dbh[i]
                 bark = on_bratio(Int(t.species[i]), d, t.height[i])
                 g = (t.diam_growth[i] / bark) * (fint / 10f0)
-                de2 = 0.0054542f0 * (d + g)^2
+                de2 = 0.0054542f0 * fpow(d + g, 2f0)                   # on/morts.f:820-821 (D+G)**2. = powf
                 banew  += de2 * (t.tpa[i] - killed[i])
                 badead += de2 * killed[i]
             end

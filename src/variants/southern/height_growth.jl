@@ -75,7 +75,7 @@ function height_growth!(s::StandState, ::Southern; scale::Float32 = 1f0)
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
     @inbounds for i in 1:t.n
         sp = t.species[i]; hti = t.height[i]
-        t.ht_growth[i] = 0f0; t.temhtg[i] = -1f0
+        t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         si = p.sp_site_index[sp]

@@ -42,10 +42,9 @@ end
 
 load_species_coefficients!(s::StandState, v::Teton) = init_blockdata!(s, v)
 
-# Species crosswalk (SPCTRN, tt spctrn.f: shared western ASPT crosswalk). Only used for FOREIGN
-# input codes; ttt01 uses native alpha codes (direct class_codes match). The translation table +
-# exact ASPT target column land with the crosswalk sub-chunk (data/teton/species_translation.csv).
-# TODO(chunk 1b): verify the TT ASPT column vs live before committing a crosswalk. Provisional.
+# Species crosswalk (SPCTRN, tt spctrn.f: shared western ASPT crosswalk). Only used for FOREIGN input codes;
+# data/teton/species_translation.csv = the full 442-row TT ASPT column (audited vs tt/spctrn.f, dbfe6bb1;
+# regression asserts in test/unit/test_species.jl).
 spctrn_column(::Teton) = 4
 
 # Catch-all for a code absent from the crosswalk: TT SPTRN default ISPC1=MAXSP=18 (OH).

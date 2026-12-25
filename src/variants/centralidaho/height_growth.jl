@@ -3,7 +3,8 @@
 # NI conifers (DEFAULT: sp 1-10,18) — CON = HTCON(sp) + H2COF·HTI² + HGLD·ln(D) + HGLH·ln(HTI);
 #   HTG = exp(CON + HDGCOF·ln(DG)) + BIAS; max(0.1). HTCON(sp)=HGHC(ITYPE)+HGSC(sp).
 # Weibull-curve species (11,12,13,16,17,19): COFLM(11,12,16) / COFAS(13,17,19) by ICR crown class.
-# WJ(14),MC(15): same exp form but HTCON=0 (HGLD=0). ITYPE=NIHMAP[ICINDX]; HGHC/HGLDD/HGH2 are (30).
+# WJ(14): HTG=0.1; MC(15): FINDAG + SO-variant POTHTG·HTGMOD (= ut/htgf.f CASE(20)). Both are reached only for
+#   D ≥ XMIN=90 (ci/regent.f:177-182 XMIN/XMAX 90/99: smaller trees take REGENT's height). ITYPE=NIHMAP[ICINDX].
 # Tail: sp 11-17,19 also ×exp(HTCON) (HCOR2 small-tree calib); ×SCALE·XHT; SIZCAP height cap.
 # =============================================================================
 
@@ -22,8 +23,7 @@ const CI_COFAS = reshape(Float32[30.0,85.0,2.00995,0.03288,1.81059,1.28612,0.720
 function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
     p, t, ctl = s.plot, s.trees, s.control
     sd = s.coef.species
-    icindx = Int(p.habitat_input)
-    itype = (1 <= icindx <= 130) ? Int(CI_NIHMAP[icindx]) : 1
+    itype = ci_itype(p, p.rcon_itype3)
     (itype < 1 || itype > 30) && (itype = 1)
     hghch = CI_HGHC[itype]; h2cof = CI_HGH2[itype]; hdgcof = CI_HGLDD[itype]
     relden = p.relative_density
@@ -40,10 +40,17 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         htcon = (_ci_is_weibull(sp) || sp == 14 || sp == 15) ? 0.0f0 : hghch + CI_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         htg = 0.0f0
-        if !_ci_is_weibull(sp)
-            dg <= 0.0f0 && continue                            # ln(DG) undefined
+        if sp == 14
+            htg = 0.1f0                                    # ci/htgf.f:306-307 CASE(14) WJ: HTG=0.1 (then the :452 tail)
+        elseif sp == 15
+            # ci/htgf.f:312-436 CASE(15) MC: FINDAG (ci/findag.f CASE(15)) + SO-variant POTHTG·HTGMOD with
+            # HGMDCR=(100·(ICR/100)**3.0)·EXP(−5·ICR/100) (:370, powf), SINDX=SITEAR(15), RELHT=HT/AVH; H≥HTMAX=20 ⇒
+            # HTG=0.1 (:324-326, scaled only by the :452 tail). The same model as ut/htgf.f CASE(20).
+            htg, _ = _mcbi_htg_core(20, p.sp_site_index[15], hti, p.avg_height, Float32(t.crown_pct[i]))
+        elseif !_ci_is_weibull(sp)
+            # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
-            htg = fexp(con + hdgcof * flog(dg)) + CI_HTBIAS
+            htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + CI_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         else
             iicr = trunc(Int, Float32(t.crown_pct[i]) / 10.0f0 + 0.5f0)
@@ -91,11 +98,9 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         else
             htg = htg * scale * xht
         end
-        cap = ctl.sp_size_cap[sp, 4]
-        if hti + htg > cap
-            htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        t.temhtg[i] = htg                          # ci/htgf.f:464 TEMHTG (copies: htgf_triple_cap! / ci_triple_htg!)
+        t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # :478-481 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -105,7 +110,7 @@ end
 
 ci/htgf.f:481-512 (LTRIP): the NI-section species (CASE DEFAULT: 1-10, 18) give each tripled copy its own HTG
 from the COPY's spread DG — `EXP(CON+HDGCOF·ALOG(DG(ITFN)))+BIAS`, floored at 0.1, ×SCALE·XHT, with the central
-record's CON; species 11-17/19 copy TEMHTG (the central value), which copy_tree! already gives them. height_growth!
+record's CON; species 11-17/19 copy TEMHTG (htgf_triple_cap!). height_growth!
 only computed the central HTG, so every NI copy inherited it (CI FIA 753185544290487 cycle 1: DF copies HTG 4.336
 /4.336 vs live 4.899/3.846). No MISHGF on copies. Deterministic (no draw); small trees are overwritten afterwards
 by REGENT, as in FVS (REGENT runs after HTGF and blends HTG(K) of each copy's own slot).
@@ -113,8 +118,7 @@ by REGENT, as in FVS (REGENT runs after HTGF and blends HTG(K) of each copy's ow
 function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     p, t, ctl = s.plot, s.trees, s.control
-    icindx = Int(p.habitat_input)
-    itype = (1 <= icindx <= 130) ? Int(CI_NIHMAP[icindx]) : 1
+    itype = ci_itype(p, p.rcon_itype3)
     (itype < 1 || itype > 30) && (itype = 1)
     hghch = CI_HGHC[itype]; h2cof = CI_HGH2[itype]; hdgcof = CI_HGLDD[itype]
     cur_year = current_cycle_year(s)
@@ -124,20 +128,18 @@ function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         sp = Int(t.species[i])
         (_ci_is_weibull(sp) || sp == 14 || sp == 15) && continue          # CASE(11:17,19): TEMHTG
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0 || t.diam_growth[i] <= 0.0f0) && continue   # central skipped ⇒ copies flat
+        (d <= 0.0f0 || hti <= 0.0f0) && continue                                # central skipped ⇒ copies flat
         htcon = hghch + CI_HGSC[sp]
         (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0.0f0) && (htcon += flog(ctl.htg_cor2[sp]))
         con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
-        function copy_htg(dgc::Float32)::Float32
-            e = dgc > 0.0f0 ? fexp(con + hdgcof * flog(dgc)) : 0.0f0     # ALOG(0)=-Inf ⇒ EXP term 0
-            h = e + CI_HTBIAS; h < 0.1f0 && (h = 0.1f0)
-            h = h * scale * xht
-            (hti + h > cap) && (h = max(cap - hti, 0.1f0))
-            return h
-        end
-        htgU[i] = copy_htg(dgU[i]); htgL[i] = copy_htg(dgL[i]); htg_copy[i] = true
+        u = stash.nlive + 2i - 1
+        # :488-490 / :504-506 (both copies floor first), capped (:495-498 / :511-514) against HT(ITFN) — the copy's future
+        # slot, stale until TRIPLE writes it
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.stale_ht[u + 1], cap)
+        htg_copy[i] = true
     end
     return s
 end

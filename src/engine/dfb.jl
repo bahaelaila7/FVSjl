@@ -303,10 +303,10 @@ function dfb_bachlo(xbar::Float32, stdev::Float32, d::DfbState)::Float32
         else
             zz = 3.0f0 * u - 2.0f0
             zz < 0.001f0 && continue                # GOTO 10: redraw all three
-            x = 1.0f0 - 0.5f0 * log(zz)             # ALOG
+            x = 1.0f0 - 0.5f0 * flog(zz)             # ALOG
             z = 0.5f0 * (x - 2.0f0)^2
         end
-        y = -log(r1)                                # −ALOG(R1)
+        y = -flog(r1)                                # −ALOG(R1)
         y <= z && continue                          # reject → GOTO 10
         r2 >= 0.5f0 && (x = -x)
         return x * stdev + xbar

@@ -123,7 +123,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     @inbounds for i in 1:n; wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]; end
     aved = dsum / wprob
     # MORCON (added-species Hamilton): GMULT/REIN from POT(IPDG/IPDG2(ITYPE,IFOR)).
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # MORCON (em/morts.f:1254-1258), RCON-time
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)
     ipdg  = ifor <= 4 ? EM_IPDG_BITT  : EM_IPDG_LOLO
     ipdg2 = ifor <= 4 ? EM_IPDG2_BITT : EM_IPDG2_LOLO
@@ -212,11 +212,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
                     x = active_mort_mult(ctl, sp, cur_year, dd)
                     # em/morts.f:705-711 establishment "best"-tree immunity: IY(ICYC)≥IESTAT clears it, else
                     # X·(1−clamp((IESTAT−IY)/FINT,0,1)).
-                    if t.iestat[i] > 0
-                        iyc = Int32(cur_year)
-                        iyc >= t.iestat[i] && (t.iestat[i] = Int32(0))
-                        x = x * (1f0 - clamp(Float32(t.iestat[i] - iyc) / fint, 0f0, 1f0))
-                    end
+                    x = besttree_mort_x!(t, i, x, cur_year, fint)
                     # species-group share of the NI rate: LL full, RM 20%, the rest 60% (em/morts.f:717-723)
                     wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x
                     sp == 6 ? (wki = wki * 0.2f0) : (sp != 5 && (wki = wki * 0.6f0))

@@ -25,8 +25,9 @@
 # (fvsvol.f:530 via natcrs_ ← vols.f:319) — a VOLUME-stage crash that does NOT block growth
 # validation (documented in docs/OC_VARIANT_PORT_AUDIT.md).
 #
-# PORT STATUS: chunk 0 FOUNDATION only. The ORGANON growth subsystem is UNPORTED and is the
-# real cost driver — see docs/OC_ORGANON_PORT_PLAN.md. Un-ported hooks error loudly (doctrine #5).
+# PORT STATUS: complete — the ORGANON SWO growth subsystem (organon_*.jl: setup, DG, HTG, crown, mortality,
+# ORGVOLS) and the FVS-native hooks (crown.jl, volume, FFE) are ported; strict-oracle tests include
+# test/integration/test_oc_firemort.jl and test/unit/test_ocopon_tiered.jl.
 # =============================================================================
 
 """
@@ -34,7 +35,7 @@
 
 The FVS Oregon Coast variant (VARACD "OC", MAXSP = 50) — an ORGANON-coupled variant (edition SWO)
 whose entire growth engine is the ORGANON subsystem rather than the western Wykoff DDS. Pass
-`OregonCoast()` as the `variant`. PORT IN PROGRESS (chunk 0 foundation; ORGANON unported).
+`OregonCoast()` as the `variant`.
 """
 struct OregonCoast <: AbstractVariant end
 

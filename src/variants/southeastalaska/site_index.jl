@@ -36,7 +36,7 @@ function ak_forkod!(p)
     # ak/forkod.f:121-193 SET DEFAULT TLAT, TLONG, AND ELEV BY FOREST — each only when still 0 (ak/grinit.f:178,231-232
     # start all three at 0). FVS runs FORKOD at STDINFO (vbase/initre.f:889, then STDINFO field 6 ELEV>0 overrides) /
     # dbsstandin.f:543-556 (then DB LATITUDE/LONGITUDE/ELEV>0 override) / PROCESS (initre.f:383, KODFOR=0); jl applies
-    # it once here, after the keyword/DB values are in, which yields the same TLAT/TLONG/ELEV. TLAT feeds the ESTAB
+    # it at the DB FORKOD (io/fia_database.jl) and here (setup); each fill touches only zero fields. TLAT feeds the ESTAB
     # occurrence models (ak/espadv.f:66 B6·TLAT): with TLAT=0 a 1005 stand's PADV saturated at 1.0 for YC/LP/RC/WH/RA
     # (MEASURED FVSak_up ESTAB DEBUG, synthetic 1005 tally: PADV(3)=0.243, PADV(11)=0.890 vs jl 1.0/1.0).
     d = AK_FORKOD_LOC[ifor]

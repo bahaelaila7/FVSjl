@@ -396,14 +396,25 @@ so it is normally inert — but faithful for a stand that does calibrate a minor
 function organon_hg_swo(buf::OrganonBuffer, dgro::Vector{Float32}, spgrp::Vector{Int32};
         si_1::Float32, si_2::Float32, cyclg::Int=0,
         calib1::Union{Nothing,Vector{Float32}}=nothing,
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
+        minor_expan::Union{Nothing,Vector{Float32}}=nothing, hgro::Vector{Float32}=zeros(Float32, buf.ntrees),
+        big6::Bool=true)
     n = buf.ntrees
     cch = oc_crnclo(spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, n)
     rasi = oc_ra_site(buf, si_1)
-    hgro = zeros(Float32, n)
     @inbounds for i in 1:n
-        buf.expan1[i] <= 0.0f0 && continue
         g = Int(spgrp[i])
+        # grow.f:132-150 HTGRO1 (big-6) skips TDATAR(I,4) ≤ 0 at start of growth; grow.f:170-180 HTGRO2 (minor species) runs
+        # AFTER MORTAL_RUN, on the survivor expansion that mortality.f:317-319 zeroes below 1E-5 (`minor_expan`).
+        if g <= 5
+            big6 || continue
+            buf.expan1[i] <= 0.0f0 && continue
+        else
+            minor_expan === nothing && continue
+            if minor_expan[i] <= 0.0f0
+                hgro[i] = 0f0; continue
+            end
+        end
         if g <= 5                                  # big-6 → HTGRO1 (HS_HG potential + HG_SWO)
             hgro[i] = oc_htgro1(buf.species[i], g, buf.dbh1[i], buf.ht1or[i], buf.cr1[i], dgro[i],
                                 cch, si_1, si_2; cyclg=cyclg, babt=babt, bart=bart, yt=yt)

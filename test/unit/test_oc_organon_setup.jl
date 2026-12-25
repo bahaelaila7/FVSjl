@@ -7,6 +7,7 @@
 # NOT a straddle. See docs/OC_VARIANT_PORT_AUDIT.md (C2 verdict).
 
 using Test
+using Printf
 using FVSjl
 using FVSjl: OregonCoast, StandState, init_blockdata!, organon_prepare_swo, site_setup!,
              resolve_species, orgspc
@@ -28,10 +29,10 @@ const _OC_EXPAN1 = Float32[60.9999733,990.000061,190.940720,129.262070,126.05072
             copy(_OC_EXPAN1), radgro, 27, 11, 60, 54, 92.0f0, 86.5528641f0, 815.0f0, 815.0f0,
             815.0f0, 0.0f0, 1)
     @test res.ierror == 0
-    # oracle TMPCAL (CRATET dump), F9.6 print precision ⇒ tol 1e-5
-    @test isapprox(res.tmpcal[1,1], 0.789290f0; atol=1f-5)   # DF height
-    @test isapprox(res.tmpcal[2,1], 0.624002f0; atol=1f-5)   # DF crown
-    @test isapprox(res.tmpcal[1,2], 0.731081f0; atol=1f-5)   # GF height
+    # oracle TMPCAL (CRATET dump), compared at its F9.6 print precision (was atol 1e-5)
+    @test @sprintf("%.6f", res.tmpcal[1,1]) == "0.789290"   # DF height
+    @test @sprintf("%.6f", res.tmpcal[2,1]) == "0.624002"   # DF crown
+    @test @sprintf("%.6f", res.tmpcal[1,2]) == "0.731081"   # GF height
     @test res.tmpcal[2,4] == 0.5f0                            # SP crown (clamped, exact)
     # every other of the 54 TMPCAL entries is exactly 1.0
     nontrivial = Set([(1,1),(2,1),(1,2),(2,4)])
@@ -42,8 +43,8 @@ const _OC_EXPAN1 = Float32[60.9999733,990.000061,190.940720,129.262070,126.05072
     # RAD=.FALSE. ⇒ DG calibration row all 1.0
     @test all(==(1.0f0), res.tmpcal[3,:])
     # ACALIB after the cratet TMPCAL→ACALIB load
-    @test isapprox(res.acalib[1,1], 0.789290f0; atol=1f-5)
-    @test isapprox(res.acalib[2,1], 0.624002f0; atol=1f-5)
+    @test res.acalib[1,1] == res.tmpcal[1,1]
+    @test res.acalib[2,1] == res.tmpcal[2,1]
     @test res.acalib[2,4] == 0.5f0
 end
 
@@ -53,7 +54,7 @@ end
     s.plot.sp_site_index[18] = 0.0f0    # PP unset
     site_setup!(s, s.variant)
     @test s.plot.sp_site_index[7]  == 92.0f0
-    @test isapprox(s.plot.sp_site_index[18], 86.5528641f0; atol=1f-4)  # 0.940792·92
+    @test s.plot.sp_site_index[18] == 86.5528641f0   # 0.940792·92
 end
 
 @testset "OC C2 — WF/ES species crosswalk (vie/spctrn.f ASPT col 20)" begin
@@ -73,19 +74,18 @@ end
 @testset "OC C4b — ORGANON HTGRO2 minor-species height growth (bit-exact vs live oracle)" begin
     # HD_SWO predicted height from DBH (organon/htgrowth.f HDPAR): note the oracle's ORGANON
     # missing-height dub of the BO record (group 15, DBH 8.5) was 46.4124 — HD_SWO(15, 8.5).
-    @test isapprox(FVSjl.oc_hd_swo(6,  6.5f0), 44.80421f0;  atol=1f-3)   # WH
-    @test isapprox(FVSjl.oc_hd_swo(15, 8.5f0), 46.411728f0; atol=1f-3)   # BO
+    @test FVSjl.oc_hd_swo(6,  6.5f0) == 44.80421f0    # WH
+    @test FVSjl.oc_hd_swo(15, 8.5f0) == 46.411728f0   # BO
     # WH (FIA 263, group 6), DBH 6.5, DGRO 0.6273517, HT 30, CALIB(1,6)=1 → HGRO (oracle 2.35722)
-    @test isapprox(FVSjl.oc_htgro2(Int32(263), 6, 6.5f0, 0.6273517f0, 30.0f0, 1.0f0, 0.0f0),
-                   2.35722f0; atol=1f-4)
+    @test @sprintf("%.5f", FVSjl.oc_htgro2(Int32(263), 6, 6.5f0, 0.6273517f0, 30.0f0, 1.0f0, 0.0f0)) == "2.35722"  # dump 6 sig (jl 2.357216)
     # Red-alder site index (organon/statsorg.f CON_RASI) from the DF SITE_1=92
-    @test isapprox(FVSjl.oc_con_rasi(92.0f0), 71.987946f0; atol=1f-4)
+    @test FVSjl.oc_con_rasi(92.0f0) == 71.987946f0
     # Red alder (FIA 351), HT 17, RASI 71.988 → Worthington H40 5-yr increment (oracle 11.9128)
-    @test isapprox(FVSjl.oc_htgro2(Int32(351), 16, 3.2f0, 0.510054f0, 17.0f0, 1.0f0, 71.988f0),
-                   11.9128f0; atol=1f-3)
+    @test @sprintf("%.4f", FVSjl.oc_htgro2(Int32(351), 16, 3.2f0, 0.510054f0, 17.0f0, 1.0f0, 71.988f0)) == "11.9128"  # dump 6 sig (jl 11.912781)
     # RAGEA/RAH40 round-trip (organon/htgrowth.f): H40 at the growth-effective age recovers HT
     ge = FVSjl.oc_ragea(17.0f0, 71.988f0)
-    @test isapprox(FVSjl.oc_rah40(ge, 71.988f0), 17.0f0; atol=1f-3)
+    # (c) inverse round trip in REAL*4 (POW/LOG both ways): measured 16.999998 (1 ULP) — was atol 1e-3
+    @test isapprox(FVSjl.oc_rah40(ge, 71.988f0), 17.0f0; atol=4f-6)
 end
 
 # --- C8b: ORGANON PREPARE missing-HT/CR dubbing + ACALIB wired into the growth path -----------
@@ -109,10 +109,10 @@ end
     res = organon_prepare_swo(species, dbh, ht, cr1, ex4, zeros(Float32,27), 27, 11, 60, 54,
             92.0f0, 86.5528641f0, 815.0f0, 815.0f0, 815.0f0, 0.0f0, 1)
     # PRDHT dub of the blank BO height via A_HD_SWO (oracle 44.7403793)
-    @test isapprox(res.ht[4], 44.7403793f0; atol=1f-4)
+    @test res.ht[4] == 44.7403793f0
     # DF still calibrates HT (ACALIB(1,1)=0.789; consumed only by HTGRO2, HTGRO1 ignores it); BO
     # (single tree ⇒ entht<2) stays 1.0
-    @test isapprox(res.acalib[1,1], 0.789290f0; atol=1f-5)
+    @test @sprintf("%.6f", res.acalib[1,1]) == "0.789290"
     @test res.acalib[1,15] == 1.0f0
     # The non-ORGANON HTDBH curve (the OLD wrong path) dubs BO ~6.4% low — the residual this fixes
     @test !isapprox(FVSjl.oc_htdbh_height(31, 7.9f0), res.ht[4]; atol=1f0)
