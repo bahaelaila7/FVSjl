@@ -25,6 +25,7 @@ rd_pn_ff pn big
 rd_pn_ffh pn big
 rd_tt_n tt big
 rd_tt_ff tt big
+ss_cr_hh cr -
 ss_sn_h sn -
 ss_sn_ba sn -
 ss_ak_ba ak -
@@ -45,7 +46,6 @@ ss_nc_si nc -
 ss_ca_si ca -
 ss_so_si so -
 ss_ws_si ws -
-ss_ws_hh ws -
 ss_oc_si oc -
 ss_op_si op -
 ss_op_ba op -
