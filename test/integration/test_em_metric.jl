@@ -23,11 +23,13 @@ _emm_field(v) = (v === missing || v === nothing) ? "N" : bytes2hex(reinterpret(U
         isempty(strip(l)) && continue
         push!(get!(gold, split(l)[1], String[]), l)
     end
-    for case in ("on_vars", "bc_vars", "on_fn", "bc_fn", "on_ffe", "bc_ffe", "ls_ffe")
+    for case in ("on_vars", "bc_vars", "on_fn", "bc_fn", "on_ffe", "bc_ffe", "ls_ffe", "bc_v2hit", "bc_v2def")
         v = split(case, "_")[1]
         mktempdir() do dir
-            cp(joinpath(_EMM_TIERED, v, "stands.db"), joinpath(dir, "stands.db"))
-            write(joinpath(dir, "k.key"), replace(read(joinpath(_EMM_FIX, case * ".key.in"), String), "@OUT@" => "o.db"))
+            v2 = get(Dict("bc_v2hit" => "kamdk03", "bc_v2def" => "neldef"), case, "")      # V2 stands: ../bcv2sei, the bc_ffe probe
+            cp(isempty(v2) ? joinpath(_EMM_TIERED, v, "stands.db") : joinpath(_EMM_FIX, "..", "bcv2sei", "stands.db"), joinpath(dir, "stands.db"))
+            write(joinpath(dir, "k.key"), replace(read(joinpath(_EMM_FIX, (isempty(v2) ? case : "bc_ffe") * ".key.in"), String), "@OUT@" => "o.db",
+                                                  "Fir.20" => isempty(v2) ? "Fir.20" : v2))
             cd(() -> run_keyfile("k.key"; variant = _EMM_VARIANT[v]), dir)
             d = SQLite.DB(joinpath(dir, "o.db"))
             cols = [String(r.name) for r in DBInterface.execute(d, "pragma table_info(FVS_Compute)")

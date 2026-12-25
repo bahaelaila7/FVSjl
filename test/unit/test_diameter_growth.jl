@@ -4,7 +4,7 @@
 
 using Test
 using FVSjl
-using FVSjl: _dgf_phys_group, _dgf_forest_group, dgcons!, dgf!, coefficients, Southern
+using FVSjl: _dgf_phys_group, _dgf_forest_group, dgcons!, dgf!, coefficients, Southern, MAXSP
 
 @testset "DGF coefficient tables (loaded from CSV)" begin
     sd = coefficients(Southern()).species

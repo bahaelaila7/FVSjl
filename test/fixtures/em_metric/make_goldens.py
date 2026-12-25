@@ -5,20 +5,24 @@ golden.txt lines: `<case> <Year> <column> <value>` — value = the stored REAL a
   on_vars / bc_vars  every TSTV1-4 stand variable + functions with literal arguments (all undefined in the metric builds)
   on_fn / bc_fn      literal-free function calls (C1=YES, C2=C1+C1, ...) + IF conditions with/without a literal
   on_ffe / bc_ffe    the FFE functions/variables around a cycle-2 SIMFIRE
-  ls_ffe             the same FFE probe in an imperial build (FIRE/FIREYEAR/MINSOIL after the burn)"""
+  ls_ffe             the same FFE probe in an imperial build (FIRE/FIREYEAR/MINSOIL after the burn)
+  bc_v2hit/bc_v2def  the bc_ffe probe on V2 stands of ../bcv2sei (kamdk03: a mapped site series, neldef: an unlisted one), whose
+                     bare-stand cover after the burn is COVINI(ITYPE) by BECSET's ITYPE (fmcba.f:261)"""
 import os, sqlite3, struct, subprocess, sys, tempfile, shutil
 here = os.path.dirname(os.path.abspath(__file__))
 tiered = os.path.join(here, '..', 'tiered')
 ORA = '/workspace/.fvsup/oracles/FVS{}_up'
-CASES = ['on_vars', 'bc_vars', 'on_fn', 'bc_fn', 'on_ffe', 'bc_ffe', 'ls_ffe']
+CASES = ['on_vars', 'bc_vars', 'on_fn', 'bc_fn', 'on_ffe', 'bc_ffe', 'ls_ffe', 'bc_v2hit', 'bc_v2def']
+V2 = {'bc_v2hit': ('kamdk03', os.path.join(here, '..', 'bcv2sei')), 'bc_v2def': ('neldef', os.path.join(here, '..', 'bcv2sei'))}
 def field(v):
     return 'N' if v is None else struct.pack('>d', float(v)).hex()
 out = []
 for case in CASES:
-    v = case.split('_')[0]
+    v = case.split('_')[0]; stand, db = V2.get(case, (None, os.path.join(tiered, v)))
     with tempfile.TemporaryDirectory() as td:
-        shutil.copy(os.path.join(tiered, v, 'stands.db'), os.path.join(td, 'stands.db'))
-        open(os.path.join(td, 'k.key'), 'w').write(open(os.path.join(here, case + '.key.in')).read().replace('@OUT@', 'o.db'))
+        shutil.copy(os.path.join(db, 'stands.db'), os.path.join(td, 'stands.db'))
+        txt = open(os.path.join(here, ('bc_ffe' if stand else case) + '.key.in')).read().replace('@OUT@', 'o.db')
+        open(os.path.join(td, 'k.key'), 'w').write(txt.replace('Fir.20', stand) if stand else txt)
         subprocess.run(f'ulimit -c 0; {ORA.format(v)} --keywordfile=k.key', shell=True, cwd=td,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         c = sqlite3.connect(os.path.join(td, 'o.db'))

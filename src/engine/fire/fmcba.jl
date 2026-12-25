@@ -275,9 +275,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         covtyp = (fs.covtyp != Int32(0) &&
                   !(s.variant isa Union{InlandEmpire,Kootenai,EasternMontana,BritishColumbia})) ? fs.covtyp :
                  # IE/KT: bare stand ⇒ COVINI(ITYPE) seral cover species (ie/fmcba.f:279), NOT a fixed species.
-                 # BC: the same COVINI(ITYPE) table (canada/fire/bc/fmcba.f:179-181, :244).
-                 (s.variant isa InlandEmpire || s.variant isa Kootenai || s.variant isa BritishColumbia) ?
-                     Int32(ie_covini_default(cur_itype(s.plot))) :
+                 (s.variant isa InlandEmpire || s.variant isa Kootenai) ? Int32(ie_covini_default(cur_itype(s.plot))) :
+                 # BC: the same table (canada/fire/bc/fmcba.f:179-181, :261) by BECSET's ITYPE: GRINIT's 4 (bc/grinit.f:207), or
+                 # the mapping of a V2 stand whose site series matches (becset.f:1116-1141).
+                 s.variant isa BritishColumbia ?
+                     Int32(ie_covini_default(s.plot.rd_itype3 ? 3 : bc_v2_bec!(s).bc_itype)) :
                  s.variant isa EasternMontana ?               # em/fmcba.f:289-303 by FMKOD = KODTYP (fmsdit.f:70): PP DF ES AF LP
                      (let k = Int(s.control.ev_x.hab_kodtyp)
                           Int32(k < 200 ? 10 : k < 400 ? 3 : k < 500 ? 8 : k < 900 ? 9 : 7)
