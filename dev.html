@@ -1,4 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Forest Explorer · staging</title>
-<script>location.replace('dev/' + location.search + location.hash);</script>
-<noscript><meta http-equiv="refresh" content="0; url=dev/"></noscript></head>
-<body><p>The staging page of the Forest Explorer is at <a href="dev/">dev/</a>.</p></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Forest Explorer has moved</title>
+<link rel="canonical" href="https://bahaelaila7.github.io/forest-explorer/dev/">
+<script>
+/* Forest Explorer moved from /FVSjl/ to /forest-explorer/ (same origin). The settings kept under the old folder's name are copied, the old
+   service worker is removed, and the browser goes on with the address's ?... and #... kept. */
+(async () => {
+  const from = '/FVSjl/dev/', to = '/forest-explorer/dev/';
+  try { const s = localStorage; for (const k of Object.keys(s)) if (k.endsWith(' ' + from)) {
+    const n = k.slice(0, -from.length) + to; if (s.getItem(n) === null) s.setItem(n, s.getItem(k)); } } catch (e) {}
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) if (new URL(r.scope).pathname.startsWith('/FVSjl/')) await r.unregister(); } catch (e) {}
+  location.replace(to + location.search + location.hash);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=/forest-explorer/dev/"></noscript></head>
+<body><p>Forest Explorer has moved to <a href="/forest-explorer/dev/">bahaelaila7.github.io/forest-explorer/dev/</a>.</p></body></html>
