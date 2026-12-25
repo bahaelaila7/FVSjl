@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Regenerate the kwfields goldens (keyword / database fields) from the strict live oracles (FVS<v>_up).
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir]
-Each case <v>_<name>.key.in runs with <case>.tre or else the shared <v>.tre, <case>.inp (ORGANON INPFILE) and <v>_stands.db
-(copied as stands.db, read by DSNin); @OUT@ is the output database. Writes <case>.sum.save and tables.sha256: one line per case x output
+Each case <v>_<name>.key.in runs with <case>.tre or else the shared <v>.tre, <case>.inp (ORGANON INPFILE) and <case>.db or else
+<v>_stands.db (copied as stands.db, read by DSNin); @OUT@ is the output database. Writes <case>.sum.save and tables.sha256: one line per case x output
 table (every table the oracle writes but FVS_Cases, and FVS_Error) with the SHA-256 over the table's rows ordered by every
 column (CaseID excluded) - FVS_Error in its INSERT (rowid) order; REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT
 verbatim, NULL 'N'; fields '|'-joined, rows newline-terminated; 'absent' when the case writes no such table.
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as td:
         key = open(os.path.join(here, f'{case}.key.in')).read().replace('@OUT@', f'{case}.out.db')
         open(os.path.join(td, f'{case}.key'), 'w').write(key)
         for src, dst in ((f'{v}.tre', f'{case}.tre'), (f'{case}.tre', f'{case}.tre'), (f'{case}.inp', f'{case}.inp'),
-                         (f'{v}_stands.db', 'stands.db')):
+                         (f'{v}_stands.db', 'stands.db'), (f'{case}.db', 'stands.db')):
             os.path.exists(os.path.join(here, src)) and shutil.copy(os.path.join(here, src), os.path.join(td, dst))
         r = subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

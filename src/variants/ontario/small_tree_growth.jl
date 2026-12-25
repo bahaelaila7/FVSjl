@@ -217,8 +217,8 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 if hk <= 4.5f0
                     dg = 0f0; direct = d + 0.001f0 * hk  # regent.f: DG(K)=0.0; DBH(K)=D+0.001*HK (DGBND(0)=0)
                 else
-                    dkk = _on_htdbh_dbh(sp, hk)
-                    dk  = h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h)
+                    dkk, dk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # on/regent.f:303-337
+                              (_on_htdbh_dbh(sp, hk), h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h))
                     bark = on_bratio(sp, d, h)
                     if dk < 0f0 || dkk < 0f0
                         dg = htg * 0.2f0 * bark          # regent.f:362 (·XRDGRO=1)
@@ -325,7 +325,7 @@ function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::
         if hk <= 4.5f0
             dg = 0f0; dbh = d + 0.001f0 * hk
         else
-            dbh = _on_htdbh_dbh(sp, hk)
+            dbh = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] : _on_htdbh_dbh(sp, hk)
             (dbh < ON_REG_SNDBAL[sp] || hk < 4.5f0) && (dbh = ON_REG_SNDBAL[sp])   # regent.f:342 (regent.f's own DIAM DATA)
             dbh = dbh + 0.001f0 * hk
             dg = dbh

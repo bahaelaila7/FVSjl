@@ -1183,6 +1183,7 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
     s.variant isa InlandEmpire && ie_esgent!(s, nstart; fint = fint,
         atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
         relden_pre = c.ie_relden, ba_pre = c.ie_ba, pccf_pre = c.pccf)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
+    _strp_abirth(s.variant) && esgent_add_gentim!(s, nstart, fint)   # strp/estab.f:707 (after ESGENT) ABIRTH += GENTIM
     return nothing
 end
 
@@ -2043,6 +2044,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 s.variant isa BritishColumbia                        # BC: bc_esgent! (strp/esgent.f → canada/bc/regent.f)
     es_st_relden_pre, es_st_ba_pre, es_st_avh_pre = _strp_esg ? (stand_ccf(s), stand_ba(s), stand_top_height(s)) :
                                                     (0f0, 0f0, 0f0)
+    # so/smhtgf.f:234 (WO) reads PCT(27) — tree slot 27 — of that same DENSE, carried through any ESCPRS (comprs.f:899 merges
+    # PCT); new records hold 0. establish! latches it (estab.pct27) before it recomputes PCT with the new regen.
+    if s.variant isa SouthCentralOregon
+        stand_pct!(s); s.estab.pct27 = NaN32
+    end
     # AK ESTAB reads BAAA/PTPAA/PRDA of the gradd.f:192 DENSE — they do not hold ESUCKR's sprouts (FVSak_g16 10709344010497
     # simfire: DENSE ITRN 396 / PTPAA 200.54 vs 432 / 210.06 at ESTAB entry; ESTOCK XTPA 200.54).
     if s.variant isa SoutheastAlaska

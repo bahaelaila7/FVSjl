@@ -412,6 +412,7 @@ include("engine/r4vol.jl")              # TT: NVEL Region-4 Matney (MATW) cubic 
 include("engine/r9vol_gevorkiantz.jl")  # CS/LS/NE: NVEL Region-9 Gevorkiantz DVEE (VOLUME/BFVOLUME method 5)
 include("engine/twigcf.jl")             # CS/LS/NE: TWIGCF behind FFE's OCFVOL (FMSVOL under METHC 5)
 include("engine/volume_equations.jl")
+include("engine/htdbh_calibration.jl")
 include("engine/volume.jl")
 include("engine/legacy_vol.jl")       # VOLUME/BFVOLUME field 7 off NVEL: CFVOL (zero cubic) + BFVOL/LOGS board
 include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on a Behre equation

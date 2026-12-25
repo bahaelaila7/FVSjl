@@ -667,6 +667,10 @@ const _R10_TAB16 = Float32[2, 2, 3, 3, 4, 6, 7, 8, 10, 11, 14, 16, 18, 21, 24, 2
     61, 66, 71, 74, 78, 80, 88, 92, 103, 107, 112, 120, 127, 134, 140, 148, 152, 159, 166, 173, 180, 187, 195, 202,
     210, 218, 227, 235, 244, 252, 261, 270, 280, 289, 299, 309, 319, 329, 339, 350, 361, 372]
 
+# TAB16/TAB32(DI1-4) has no bounds check: a small end below 5" (a 4" board top) or of 70" and more reads the word beside
+# the table, which is 0 in the built FVSak (5 words before and 6 after each table; the top log's look-up is overwritten).
+_r10_tab(tab::Vector{Float32}, i::Int)::Float32 = checkbounds(Bool, tab, i) ? tab[i] : 0f0
+
 # R10VOLO board, EQNUM 'A01' ⇒ VOL(2)=BFCHUG: per 16.3-ft log, 16-ft Scribner interpolated on the small-end
 # diameter, the top log replaced by 20·CL/16.3, each rounded to whole board feet.
 function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32; logs = nothing)::Float32
@@ -674,9 +678,8 @@ function _r10_bfchug(nlog::Int, logdia::Vector{Float32}, cl::Float32; logs = not
     for i in 1:nlog
         di = logdia[i + 1]
         di1 = trunc(Int, di)
-        (5 <= di1 <= 69) || error("R10VOLO TAB16 index out of range (DI=$di)")
         w2 = 10f0 * (di - Float32(di1)); w1 = 10f0 - w2
-        bf1 = w1 * _R10_TAB16[di1 - 4] + w2 * _R10_TAB16[di1 - 3]
+        bf1 = w1 * _r10_tab(_R10_TAB16, di1 - 4) + w2 * _r10_tab(_R10_TAB16, di1 - 3)
         i == nlog && (bf1 = (20f0 * cl) / 16.3f0)
         bf1 = Float32(trunc(Int, bf1 + 0.5f0))               # JBF = BF1+0.5; later ITEMP=BF1+0.5 (already whole)
         lv1 = round(bf1 * 10f0, RoundNearestTiesAway) / 10f0
@@ -696,9 +699,8 @@ const _R10_TAB32 = Float32[3, 5, 6, 7, 9, 12, 14, 16, 19, 23, 28, 32, 37, 43, 48
 function _r10_bftong(nlog::Int, logdia::Vector{Float32}, cl::Float32; logs = nothing)::Float32
     bf(tab, i) = begin
         di = logdia[i + 1]; di1 = trunc(Int, di)
-        (5 <= di1 <= 69) || error("R10VOLO table index out of range (DI=$di)")
         w2 = 10f0 * (di - Float32(di1))
-        (10f0 - w2) * tab[di1 - 4] + w2 * tab[di1 - 3]
+        (10f0 - w2) * _r10_tab(tab, di1 - 4) + w2 * _r10_tab(tab, di1 - 3)
     end
     whole(x) = Float32(trunc(Int, x + 0.5f0))
     bftong = 0f0; bf1p = 0f0

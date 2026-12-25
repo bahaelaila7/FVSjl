@@ -274,7 +274,9 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
             end
             if d0 < OC_REG_DGMIN[sp]
                 dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, iorg && g !== nothing, sizcap,
-                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)))   # regent.f:122,165 XRDGRO
+                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)),
+                                              (ht_calibrated(s, sp) && h_old + htg > 4.5f0) ?
+                                                  calibrated_dk_dkk(s, sp, d0, h_old, h_old + htg) : nothing)   # regent.f:122,165 XRDGRO
             end
         end
         nh0[i] = t.norm_ht[i]; crn[i] = crnew_org; dir[i] = dbh_direct !== nothing

@@ -119,18 +119,17 @@ end
 
 oc/regent.f:276-370 — the small-tree DIAMETER step for a record with DBH < DGMIN(sp) (after its REGENT height HTG):
 HK=H+HTG. HK≤4.5 ⇒ DG=0 and DBH(K)=D+0.001·HK set directly (`dbh_direct`). Else DK=HTDBH(HK), DKK=HTDBH(H) (=D when
-H≤4.5) — LHTDRG is .FALSE. for every OC species (oc/grinit.f), so regent.f:306-310 always takes the HTDBH MODE=1
-inventory curve — DGSM=(DK−DKK)·BARK·XRDGRO (≥0), DDS=DGSM·(2·BARK·D+DGSM)·SCALE2, DGSM=√((D·BARK)²+DDS)−BARK·D, and
+H≤4.5); a NOHTDREG-calibrated species takes the Wykoff (DK, DKK) passed in `wyk` (regent.f:285-297) — DGSM=(DK−DKK)·BARK·XRDGRO (≥0), DDS=DGSM·(2·BARK·D+DGSM)·SCALE2, DGSM=√((D·BARK)²+DDS)−BARK·D, and
 the INSIDE-bark DG = DGSM·(1−XDWT) + DG·XDWT where `dg_in` is the DGDRIV DG (XDWT = (D−1.5)/1.5 clamped, GS/RW on
 XMN..DGMIN, 1 for a valid ORGANON record). Floor DBH+DG ≥ DIAM(sp) (regent.f:358, DBH vs the inside DG as in the
 Fortran), then DGBND (SIZCAP). UPDATE then grows DBH by DG/BRATIO (update.f:115). DGSD=0 ⇒ no RNG.
 """
 @inline function oc_regent_dg(sp::Int, d::Float32, h::Float32, htg::Float32, bark::Float32, dg_in::Float32,
-                              scale2::Float32, iorg::Bool, sizcap::AbstractMatrix, xrdgro::Float32 = 1f0)
+                              scale2::Float32, iorg::Bool, sizcap::AbstractMatrix, xrdgro::Float32 = 1f0,
+                              wyk::Union{Nothing,NTuple{2,Float32}} = nothing)
     hk = h + htg
     hk <= 4.5f0 && return (0f0, d + 0.001f0*hk)
-    dk  = oc_hd_diam(sp, hk)
-    dkk = h <= 4.5f0 ? d : oc_hd_diam(sp, h)
+    dk, dkk = wyk !== nothing ? wyk : (oc_hd_diam(sp, hk), h <= 4.5f0 ? d : oc_hd_diam(sp, h))
     xmn = OC_REG_XMIN[sp]
     xdwt = if sp == 23 || sp == 50
         d <= xmn ? 0f0 : (d - xmn)/(OC_REG_DGMIN[sp] - xmn)

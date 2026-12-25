@@ -291,7 +291,7 @@ distance to each model's iso-line. Returns up to `MXFMOD` (model, weight) pairs 
 weights sum to 1. This is the input FMFINT integrates over for the surface fire.
 """
 function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false,
-                            year::Integer = 0, shrub_phase::Integer = 0)
+                            year::Integer = 0, shrub_phase::Integer = 0, actcbh::Union{Nothing,Integer} = nothing)
     fs = s.fire; u = fs === nothing ? nothing : fs.user
     # FUELMODL (fmusrfm.f → fmcfmd.f:107-113 IF(LUSRFM)RETURN): once a forced fuel-model list is in force (from the cycle of its
     # FUELMODL activity on, until another one with model 0 / no valid pair) the FMCFMD auto-selection is skipped entirely. The
@@ -314,7 +314,7 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
         return out
     end
     (u !== nothing && u.iflogic != 0) && return select_iflogic_models(s)           # FIRECALC 1 (FMCFMD2) / 2 (FM 89 from the modelled loads)
-    models = _select_fuel_models_core(s, mois; fire_basis = fire_basis)
+    models = _select_fuel_models_core(s, mois; fire_basis = fire_basis, actcbh = actcbh)
     (u !== nothing && !u.ldynfm && !isempty(models)) && (models = [(models[1][1], 1f0)])
     # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN) — not on the FVS_StandInit FUEL_MODEL (LUSRFM) path, which returns first.
     if shrub_phase > 0 && fmshrub_variant(s.variant) && !_fm_input_override(s)
@@ -346,7 +346,8 @@ end
 @inline _fm_input_override(s::StandState) =
     s.plot.fuel_model_input > 0 && (s.plot.fuel_model_input <= 14 || haskey(_SB_FUEL_MODELS, Int(s.plot.fuel_model_input)))
 
-function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false)
+function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false,
+                                  actcbh::Union{Nothing,Integer} = nothing)
     # FVS_StandInit FUEL_MODEL override (dbsstandin.f:1081 → FUELMODL activity 2538 → fmusrfm.f LUSRFM):
     # a fixed input fuel model burns on that model at weight 1.0 for the whole run, bypassing FMCFMD/FMCFMD2
     # auto-selection (fmcfmd.f:107 IF(LUSRFM)RETURN). Honors the Anderson 13 and the Scott-Burgan 101-204.
@@ -446,10 +447,10 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
         return ec_select_fuel_models(s, mois, sm, lg)
     end
 
-    # SO (so/fmcfmd.f Oregon branch) — 8 SORNEC plant super-groups (IPAG=IPASO(ITYPE)) → EQWT by PERCOV /
-    # ACTCBH / FMSSTAGE + natural fuels {10,12,13}. (The R5-California SOSPDM branch is deferred.)
+    # SO (so/fmcfmd.f): the Oregon branch — 8 SORNEC plant super-groups (IPAG=IPASO(ITYPE)) → EQWT by PERCOV / ACTCBH /
+    # FMSSTAGE + natural fuels {10,12,13} — and the R5-California SOSPDM branch.
     if s.variant isa SouthCentralOregon
-        return so_select_fuel_models(s, mois, sm, lg)
+        return so_select_fuel_models(s, mois, sm, lg; actcbh = actcbh)
     end
 
     # --- SN candidate-model selection (fmcfmd.f:131) ---

@@ -890,17 +890,15 @@ TREESZCP        11.0      30.0      0.05       0.0     120.0
 *Caps species 11 at 30" DBH and 120 ft tall, applying a 5 % annual mortality to trees that reach the cap.*
 
 #### NOHTDREG
-**What it does:** Controls the per-species **height–diameter (HT-DBH) regression
-calibration** (`LHTDRG`) — despite the "NO" in the name, it is a toggle, not just a
-suppressor. Field 2 > 0 **invokes** the calibration (fit each species' HT-DBH relationship
-to your inventory and use it for the small-tree DBH-from-height inversion); blank/zero
-**suppresses** it, which is the SN default. FVSjl faithfully models the default/suppress
-path (regent.f's inventory-inverse small-tree DBH branch); the invoke form — which would
-switch non-Wykoff species to the Wykoff HT-DBH branch and run the ≥3-observation regression
-fit — is unported and flagged rather than silently mis-run.
+**What it does:** Switches the per-species **height–diameter (HT-DBH) calibration** (`LHTDRG`). Despite the "NO" in its
+name it works both ways: field 2 > 0 turns the calibration on, blank or zero turns it off. With it on, a species with at
+least three measured heights gets its own Wykoff intercept, and that curve then fills in missing heights, gives small and
+newly established trees their diameter, and sets sprout diameters. All 24 variants support both settings.
 **Parameters:**
 - `species`(1) — target species: `0`/blank = all, `−N` = SPGROUP *N*, else a code. Default all.
-- `invoke`(2) — `> 0` invoke the HT-DBH calibration (`LHTDRG = TRUE`); blank/`0` suppress (the default). Default suppress.
+- `invoke`(2) — `> 0` calibration on; blank/`0` off. Without the keyword the calibration is on in BC, CI, CR, EM, IE, KT,
+  TT and UT (except bigtooth maple and curlleaf mountain-mahogany in TT and UT, and mountain-mahogany in CI) and for the
+  native conifers of WS; it is off elsewhere.
 **Example:**
 ```text
 NOHTDREG         0.0       0.0
@@ -908,7 +906,7 @@ NOHTDREG         0.0       0.0
 ```yaml
 - NOHTDREG: { species: 0, invoke: 0 }
 ```
-*Suppresses the HT-DBH regression calibration for all species (the SN default; the modeled path).*
+*Turns the HT-DBH calibration off for all species (already the default in SN).*
 
 #### HTGSTOP
 **What it does:** A scheduled **top-damage event** that *scales height growth* (htgstp.f,
@@ -3083,12 +3081,14 @@ END
 *Opens an economic analysis discounting at 4%, with a $2.50/ac/yr fixed cost, per-tree cutting costs, and log-graded board-foot revenue in three DIB classes.*
 
 #### STRTECON
-**What it does:** Sets the analysis start and the discount rate for the ECON block. FVSjl honors the **discount rate** (field 2, entered as a **percent** — e.g. `4.0` = 4%/yr, stored internally as `0.04`); this is the rate applied to every cost and revenue in `econ_stand_pnv`/`econ_present_value`. The start-year/delay (field 1) and the two SEV fields (a known end-of-horizon soil expectation value, and a flag to have FVS compute SEV) are recognized but not modeled by the discounting core in FVSjl (the SEV/forest-value kernels exist — `econ_sev`, `econ_forest_value` — but are not wired to these fields). The default discount rate is 0 (undiscounted).
+**What it does:** Sets the start of the economic analysis, the discount rate, and how the soil expectation value (SEV) is
+handled. The rate is entered as a **percent** (`4.0` = 4%/yr) and applies to every cost and revenue. Without this keyword
+the analysis starts at the inventory year, undiscounted.
 **Parameters:**
-- `start`(1) — analysis start year or delay (years). Recognized, not modeled. Default: block start.
-- `discount_rate`(2) — annual discount/interest rate, in **percent** (divided by 100 internally). Units: %/yr. Default: 0.
-- `known_sev`(3) — a known end-of-horizon soil expectation value ($/ac). Recognized, not modeled.
-- `compute_sev`(4) — flag requesting FVS compute SEV. Recognized, not modeled.
+- `start`(1) — analysis start year, or a delay in years when scheduled by the Event Monitor. Default: inventory year.
+- `discount_rate`(2) — annual discount rate, in **percent**. Default: 0.
+- `known_sev`(3) — a known end-of-horizon soil expectation value ($/ac). Default: 0.
+- `compute_sev`(4) — `> 0` has the program compute the SEV. Default: not computed.
 **Example:**
 ```text
 STRTECON       2000       4.0

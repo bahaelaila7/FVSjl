@@ -189,7 +189,9 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
                 pdifpy > 0.01f0  && (chg = Float32(icr) * 0.01f0 * fint / 100f0)
                 pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint / 100f0)
             end
-            icri = trunc(Int, Float32(icr) + (inband ? cmult * chg : chg)*100f0 + 0.50005f0)   # ie/crown.f:511-515
+            xi = Float32(icr) + (inband ? cmult * chg : chg)*100f0 + 0.50005f0                  # ie/crown.f:511-515
+            # an EXP(PCR) past INTEGER*4 converts to -2147483648 (CVTTSS2SI) ⇒ the 5 floor, not the 95 cap
+            icri = abs(xi) < 2147483648f0 ? trunc(Int, xi) : Int(typemin(Int32))
             (lstart && dgsd >= 1f0) && (icri = trunc(Int, bachlo(s.rng, Float32(icri), IE_CRSD)))
             # NIVAR ends with `GO TO 55` (crown.f "END OF NI BLOCK") — it SKIPS the CRMAX cap (which lives on the
             # label-53 CRVAR/LPIJU path, now in _ie_crown_label53). jl formerly applied CRMAX here (NIVAR) and

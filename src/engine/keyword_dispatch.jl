@@ -1214,12 +1214,7 @@ function r56_stdinfo_itype!(s::StandState, field::AbstractString, array2::Real):
         ir6 = kodfor == 611 || kodfor == 712; pcoml = NC_PCOML
     end
     ir6 || return Int32(0)
-    it = hbdecd(field, array2, pcoml)
-    it > 0 && return Int32(it)
-    nr5 = 406
-    ihb = trunc(Int, Float32(array2))
-    (nr5 < ihb <= nr5 + length(pcoml)) && return Int32(ihb - nr5)
-    return Int32(0)
+    return Int32(r6_pcoml_index(field, array2, pcoml))
 end
 
 """

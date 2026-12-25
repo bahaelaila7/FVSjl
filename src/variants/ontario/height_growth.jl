@@ -155,7 +155,7 @@ end
     on_cratet_dead_density(s) -> (rmsqd, ba, sim)
 
 The stand RMSQD and BA canada/on/cratet.f's dead-record height dub (DO 145) reads: what the LSTART backdating
-DENSE (cratet.f:157-161, LBKDEN) leaves. Pass 1 sums BAT over WK3 (live: DBH — no measured-DG backdating here; dead:
+DENSE (cratet.f:157-161, LBKDEN) leaves. Pass 1 sums BAT over WK3 (live: the backdated DBH; dead:
 DBH, but 0 for the older dead IMC=9), and `BA=OLDBA` keeps it; pass 2 sums TSUMD2/TPROB over the real DBH of every
 record, live and inventory-dead (dense.f:176-185), so RMSQD=SQRT(TSUMD2/TPROB) includes the dead at their notre.f
 PROB, which is inflated by FINT/FINTM (notre.f:122-124). Both walk IND1 — species-major, each species in read
@@ -172,12 +172,19 @@ function on_cratet_dead_density(s::StandState)
         length(iseq) == nt && sort!(mem; by = j -> iseq[j])
         append!(ord, mem)
     end
+    # WK3 of the live records: the diameter backdated by the measured growth when LBKDEN (IDG<2), else DBH (dense.f:70-128)
+    wk3 = t.dbh[1:n]
+    if n > 0 && s.control.growth_idg < 2
+        dg_in = t.diam_growth[1:n]                 # the dub runs ahead of apply_growth_input_types!; cratet.f converts DG first
+        _convert_dg_input!(s); _backdate_dbh!(s)
+        wk3, t.dbh[1:n] = t.dbh[1:n], wk3; t.diam_growth[1:n] = dg_in
+    end
     tsumd2 = 0f0; tprob = 0f0; bat = 0f0
     @inbounds for j in ord
         p = j > n ? dead_prob(s, j, n) : t.tpa[j]
         d = t.dbh[j]
         tprob += p; tsumd2 += d * (d * p)
-        d1 = (j > n && t.mort_code[j] == 9) ? 0f0 : d
+        d1 = j <= n ? wk3[j] : t.mort_code[j] == 9 ? 0f0 : d
         bat += 0.005454154f0 * (d1 * (d1 * p))
     end
     isisp = Int(s.plot.site_species)

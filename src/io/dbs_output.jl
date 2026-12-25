@@ -258,7 +258,7 @@ function write_dbs_econharvest_rows!(dbpath::AbstractString, caseid::AbstractStr
                     g0i(r.bf_vol), g0i(r.bf_value), g0i(r.total))
             for k in 1:12; vals[k] === missing || (sticky[k] = vals[k]); end
             sp = r.sp
-            DBInterface.execute(stmt, (caseid, r.year, String(strip(coef.code_alpha[sp])),
+            DBInterface.execute(stmt, (caseid, r.year, _jsp(coef, sp),
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), sticky...))
         end
     finally
@@ -428,7 +428,7 @@ cohort). `coef` supplies the FVS/PLANTS/FIA species-code triplet (as `write_dbs_
 function write_dbs_snagdet!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
     isempty(rows) && return dbpath
-    fvs(i)    = String(strip(coef.code_alpha[i]))
+    fvs(i)    = _jsp(coef, i)
     plants(i) = String(strip(coef.code_plants[i]))
     fia(i)    = String(_fiajsp3(coef.code_fia[i]))
     db = _dbs_out_db(dbpath)
@@ -487,9 +487,11 @@ Absent species/strata are stored as "--" / 0 (matching the Fortran emitter).
 """
 function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    fvs(i)    = i > 0 ? String(strip(coef.code_alpha[i]))  : "--"
-    plants(i) = i > 0 ? String(strip(coef.code_plants[i])) : "--"
-    fia(i)    = i > 0 ? String(_fiajsp3(coef.code_fia[i]))     : "--"
+    fvs(i)    = i > 0 ? _jsp(coef, i)  : "--"
+    # dbsstrclass.f:204-240 looks the 2-letter code up in JSP without leaving the loop: the LAST species with it (ON WI: 66)
+    lastsp(i) = something(findlast(==(coef.code_alpha[i]), coef.code_alpha), i)
+    plants(i) = i > 0 ? String(strip(coef.code_plants[lastsp(i)])) : "--"
+    fia(i)    = i > 0 ? String(_fiajsp3(coef.code_fia[lastsp(i)]))     : "--"
     db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsstrclass.f (BC/ON): FVS_StrClass_Metric; metric/base/sstage.f:700-720 passes DBHS·INtoCM
@@ -567,7 +569,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
             # RCORMULT = EXP(LOG(DCORTEM)/DWCI) in REAL*8 (dbscalib.f:163, glibc exp/log) — not Float32 then widened
             readcor = wc > 0f0 ? dexp(dlog(Float64(scale)) / Float64(wc)) : Float64(scale)
             DBInterface.execute(stmt, (caseid, standid, "LG", Int(sp),
-                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
+                _jsp(coef, sp), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                 Int(n), Float64(scale), Float64(calib.cal_stdrat[sp]), Float64(wc), readcor))
         end
         # regent.f → DBSCALIB(2) (dbsqlite/dbscalib.f:118-171): the small-tree HTG calibration 'SM' rows, one per species
@@ -576,7 +578,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
             n = calib.cal_sm_n[sp]; cort = calib.cal_sm_cortem[sp]
             (cort != 1f0 || Float32(n) >= fnmin) || continue
             DBInterface.execute(stmt, (caseid, standid, "SM", Int(sp),
-                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
+                _jsp(coef, sp), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                 Int(n), Float64(cort), missing, missing, Float64(cort)))
         end
     finally
@@ -630,7 +632,7 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             _ensure_table!(db, _FVS_STATS_SPECIES_METRIC_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species_Metric VALUES (" * join(fill("?", 10), ",") * ")")
             for (sp, tph, ba, cm, bm, _, _) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, String(strip(coef.code_alpha[sp])),
+                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
                     String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(bm), Float64(cm),
                     Float64(tph), Float64(ba)))
             end
@@ -638,7 +640,7 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             _ensure_table!(db, _FVS_STATS_SPECIES_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
             for (sp, tpa, ba, cf, bf, bio, carb) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, String(strip(coef.code_alpha[sp])),
+                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
                     String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
                     Float64(cf), Float64(bf), Float64(bio), Float64(carb)))
             end
@@ -668,7 +670,7 @@ function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString,
         _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Regen_Ingrow VALUES (" * join(fill("?", 8), ",") * ")")
         for (kdt, ttot, sps) in rows, (sp, tpa) in sps
-            DBInterface.execute(stmt, (caseid, standid, Int(kdt), Float64(ttot), String(strip(coef.code_alpha[sp])),
+            DBInterface.execute(stmt, (caseid, standid, Int(kdt), Float64(ttot), _jsp(coef, sp),
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa)))
         end
     finally
@@ -810,7 +812,7 @@ function _regen_sp_codes(coef, sp::Int)
     sp == 0 && return ("ALL", "ALL", "ALL")
     key = rstrip(first(String(coef.code_alpha[sp]), 2))
     j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
-    return (String(strip(coef.code_alpha[j])), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
+    return (_jsp(coef, j), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end
 
 # estb/estab.f:114-138 (ak/estab.f the same DATA): the 16 habitat-type groups of the regeneration summary.
@@ -858,7 +860,7 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             for r in rep
                 sp = r.sp
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                    strip(coef.code_alpha[sp]), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp]),
+                    _jsp(coef, sp), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp]),
                     # dbsclsum.f:66-76 builds the INSERT with a list-directed WRITE(SQLStmtStr,*): each REAL*4 reaches
                     # SQLite as 9-significant-digit text (e.g. 0.775909066), not a bound double (jl stored the exact
                     # Float32, 0.7759090662002563 — every FVS_Climate real cell off). _r9 = that text through the
@@ -965,7 +967,7 @@ function write_dbs_dm_sppsum!(dbpath::AbstractString, caseid::AbstractString,
             for sp in rep.species
                 # dbsmis.f DBSMIS1: SpeciesFVS/SpeciesPLANTS/SpeciesFIA = JSP/PLNJSP/FIAJSP of the top-4 species
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                    String(strip(coef.code_alpha[sp.sp])), String(strip(coef.code_plants[sp.sp])),
+                    _jsp(coef, sp.sp), String(strip(coef.code_plants[sp.sp])),
                     String(_fiajsp3(coef.code_fia[sp.sp])),
                     Float64(sp.mean_dmr), Float64(sp.mean_dmi),
                     ni(t(sp.inf_tpa)), ni(t(sp.mort_tpa)),
@@ -1247,7 +1249,7 @@ function write_dbs_rd_beetle!(dbpath::AbstractString, caseid::AbstractString, st
         stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", 34), ",") * ")")
         for (yr, sp, min_, iit, iil, mun, iut, iul, mout, ot, ol, tot) in rows
             DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
+                _jsp(coef, sp), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                 Float64.(min_)..., Float64(iit), Float64(iil), Float64.(mun)..., Float64(iut), Float64(iul),
                 Float64.(mout)..., Float64(ot), Float64(ol), Float64(tot)))
         end
@@ -1293,7 +1295,7 @@ function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
             for r in rpt
                 sp = r.species
                 DBInterface.execute(stmt, (caseid, standid, Int(yr), r.RD_Type, Float64(r.RD_Area),
-                    String(strip(coef.code_alpha[sp])), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
+                    _jsp(coef, sp), String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])),
                     Float64(r.Mort_pct[1]), Float64(r.Mort_pct[2]), Float64(r.Mort_pct[3]),
                     Float64(r.Mort_pct[4]), Float64(r.Mort_pct[5]), Float64(r.Mort_pct[6]),
                     Float64(r.Mort_TPA),
@@ -1783,7 +1785,8 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
                        cuts1::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     sp = Int(t.species[i])
-    cw = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
+    cw = (_blank_slot(s, sp) && !_has_forest_crwdth(s.variant)) ? t.crown_width[i] :
+         tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
     cw = fixcw_crwdth(s, sp, t.dbh[i], cw)                            # … as the last CWIDTH call's FIXCW left it
     # cwidth.f IWHO=0 for EVERY variant (live FVSsn CutList/TreeList CrWidth == forest-grown; the open-grown value was wrong)
     # FVS_TreeList metadata columns (dbstrls.f binds): TreeVal=IMC (mort_code), SSCD=ISPECL (special),
@@ -1795,7 +1798,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
     # EstHt = (REAL(NORMHT)+5)/100 in REAL (Float32) arithmetic, else HT (dbstrls.f:199-203 / dbscuts.f)
     estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
     actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
-    return Any[_fvs_tree_id(t.tree_id[i]), Int(i), strip(c.code_alpha[sp]),
+    return Any[_fvs_tree_id(t.tree_id[i]), Int(i), _jsp(c, sp),
         strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
         Int(t.mort_code[i]), Int(t.special[i]), pid,           # TreeVal, SSCD, PtIndex
         tpa, mortpa,                                          # TPA, MortPA
@@ -1849,11 +1852,13 @@ function tree_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float
     u = cweqn_crwdth(s, sp, d); isnan(u) || return u          # CWEQN user equation (cwidth.f:67-74) for LSPCWE species
     return cwcalc_crwdth(s, sp, d, h, crp)
 end
+"JSP(sp) as the DBS writers bind it: FVSjl marks an empty JSP slot (WC/PN/OP 6, 38) with \"__\", live has blanks."
+_jsp(c, sp)::String = (a = strip(c.code_alpha[sp]); a == "__" ? "" : String(a))
 "CWCALC(IWHO=0) alone — the value of a direct CWCALC call (no CWEQN override), e.g. ESUCKR's new sprouts (esuckr.f:314)."
 function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float32
     _has_forest_crwdth(s.variant) && return _forest_crwdth(s, sp, d, h, crp)
     p = s.plot
-    return crown_width(s.coef, s.species.code2[sp], d, h, Float32(crp), 0, p.latitude, p.longitude, p.elevation)
+    return crown_width(s.coef, s.species.code2[_cwcalc_species(s, sp)], d, h, Float32(crp), 0, p.latitude, p.longitude, p.elevation)
 end
 
 function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle::Int = -1)
@@ -1924,7 +1929,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
             estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
             actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
             # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
-            rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), strip(c.code_alpha[sp]),
+            rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
                 strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
                 Int(t.mort_code[i]), Int(t.special[i]), pid,
                 0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
@@ -2103,7 +2108,7 @@ function invref_rows(s::StandState)
             push!(rows, _bc_invref_row(s, sp, sditype)); continue
         end
         push!(rows, (sp,
-            String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])),
+            _jsp(co, sp), String(strip(co.code_plants[sp])),
             String(_fiajsp3(co.code_fia[sp])), sditype,
             round(Int, p.sp_sdi_def[sp], RoundNearestTiesAway), round(Int, p.sp_site_index[sp], RoundNearestTiesAway),  # NINT (SITEAR(13) can be < 0, ie/cratet.f:80-118)
             c.cf_cruise_type == "I" ? "FIA" : "FVS",          # dbsreference.f:83-87 CFCTYPE 'I' ⇒ 'FIA'
@@ -2126,7 +2131,7 @@ function _bc_invref_row(s::StandState, sp::Int, sditype::AbstractString)
     # (the VOLUME / BFVOLUME-changed Control.sp_* — imperial, as stored by bc/grinit.f / bc/initre.f)
     s.control.merch_init || init_merch_standards!(s)
     c = s.control
-    return (sp, String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])), String(_fiajsp3(co.code_fia[sp])),
+    return (sp, _jsp(co, sp), String(strip(co.code_plants[sp])), String(_fiajsp3(co.code_fia[sp])),
             sditype, trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, si + 0.5f0), "FVS", "---",
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]), 0.0, 0.0, 0.0, "---",
             Float64(c.sp_bf_dbhmin[sp]), Float64(c.sp_bf_topd[sp]), Float64(c.sp_bf_stump[sp]))

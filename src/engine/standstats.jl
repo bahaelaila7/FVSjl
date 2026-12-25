@@ -410,7 +410,7 @@ function point_density!(s::StandState)
             # (MEASURED FVSbc_instr YSM029-250 plant_cyc REGENT(LESTB) PCCF 45.56 live / 0.12 jl).
             ccft = bc_tree_ccf(Int(t.species[i]), t.dbh[i], t.tpa[i])
         else
-            cw  = crown_width(s.coef, s.species.code2[t.species[i]], t.dbh[i], t.height[i], 90, 1,
+            cw  = crown_width(s.coef, s.species.code2[_cwcalc_species(s, t.species[i])], t.dbh[i], t.height[i], 90, 1,
                               p.latitude, p.longitude, p.elevation)
             ccft = t.dbh[i] > 0.1f0 ? 0.001803f0 * fpow(cw, 2f0) * t.tpa[i] : 0.001f0 * t.tpa[i]   # ls/ccfcal.f:59 0.001803*TEMCW**2. — TEMCW**2. = powf
         end
@@ -511,7 +511,7 @@ end
     v isa SouthCentralOregon && return so_tree_ccf(sp, d, t.height[i]; ifor = Int(p.forest_idx)) * tpa
     v isa WestSierra        && return ws_ccft(sp, d, t.height[i], tpa)
     v isa CentralRockies    && return cr_tree_ccf(sp, d, Int(p.model_type)) * tpa   # cr/ccfcal.f CCFT·P (not via CRWDTH)
-    cw = crown_width(s.coef, s.species.code2[sp], d, t.height[i], 90, 1, p.latitude, p.longitude, p.elevation)
+    cw = crown_width(s.coef, s.species.code2[_cwcalc_species(s, sp)], d, t.height[i], 90, 1, p.latitude, p.longitude, p.elevation)
     # ccfcal.f:59-63 (SN/NE/CS/LS, byte-identical): CCFT = 0.001803 * TEMCW**2. ; CCFT = CCFT*P. The square is formed
     # FIRST; `0.001803f0*cw*cw` (left-assoc) rounds 0.001803*cw first ⇒ 1-ULP per-tree CCFT ⇒ stand CCF 129.49998 vs
     # live 129.5 (SN 158072208010854 1993: .sum CCF 129 vs 130). ls/ccfcal.f:59 TEMCW**2. = powf (ccfcal.o calls powf),

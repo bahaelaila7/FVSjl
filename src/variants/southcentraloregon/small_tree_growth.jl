@@ -112,12 +112,30 @@ const SO_RG_HT2_24 = -6.5405f0    # blkdat.f HT2(24)=AS  (BX for the ln-form)
 # so/regent.f:520 CASE(15,19:23,25,26,28:31,33) — WC-variant hardwoods (double-DDS quirk, DGBND applied).
 const SO_RG_HARDWOOD = Set([15, 19, 20, 21, 22, 23, 25, 26, 28, 29, 30, 31, 33])
 
+# so/regent.f:520-545 — the WC hardwoods' DBH at height `h`: RDCON + RDLHT·ALOG(H) + RDHT·H (RDCR and RDDUM are 0).
+@inline _so_wc_dia(sp::Int, h::Float32)::Float32 =
+    (sp == 15 || sp == 20) ? -2.0890f0 + 1.9800f0*flog(h) : sp == 19 ? -0.6740f0 + 1.5220f0*flog(h) : 3.1020f0 + 0.0210f0*h
+
+# so/regent.f:424-545 with a calibrated intercept (LHTDRG, IABFLG=0), so HTDBH does not replace it. WJ/WB never reach here.
+function _so_calibrated_dk_dkk(s::StandState, sp::Int, d::Float32, h::Float32, hk::Float32, icr::Float32)
+    if sp == 10
+        return ((hk - 8.31485f0 + 0.59200f0*7f0)/3.03659f0, (h - 8.31485f0 + 0.59200f0*7f0)/3.03659f0)
+    elseif sp in SO_RG_HARDWOOD
+        dkk = _so_wc_dia(sp, h); dkk < 0f0 && (dkk = d)
+        dk = _so_wc_dia(sp, hk); dk < dkk && (dk = dkk + 0.01f0)
+        return (dk, dkk)
+    elseif haskey(_SO_HTT2_SP, sp)                     # SORNEC-11 species: BX = HTT2(ISPC,JCR), JCR = INT(ICR/10) in 1..7
+        return calibrated_dk_dkk(s, sp, d, h, hk, so_htt2(sp, clamp(trunc(Int, icr/10f0), 1, 7)))
+    end
+    return calibrated_dk_dkk(s, sp, d, h, hk)
+end
+
 # so/regent.f label 5 → 23 for one slot K: returns (DBH(K) set directly (<0 ⇒ none), DG(K)). D≥BKPT ⇒ GO TO 23
 # (DG(K) = the slot's DGDRIV DG `dglt`, untouched); HK≤4.5 ⇒ DG=0, DBH(K)=D+0.001·HK (then DGBND); SH/WO (9,27)
 # jump to 23 after their XDWT blend (no DGBND). DBH(K)=D for every slot (dgdriv.f tripling copies DBH(I)).
 function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32, htg::Float32, icr::Float32,
                        si_raw::Float32, bkpt::Float32, scale::Float32, scale2::Float32, dgmx::Float32,
-                       dglt::Float32, xrdgro::Float32, i::Int)
+                       dglt::Float32, xrdgro::Float32, i::Int, icr_i::Float32)
     t = s.trees; sd = s.coef.species
     d >= bkpt && return (-1f0, dglt)
     hk = h + htg
@@ -139,6 +157,8 @@ function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32
         dkk = 0.000231f0*hl*icr - 0.00005f0*hl*tpccf + 0.001711f0*icr + 0.17023f0*hl + 0.3f0
         hlk = hk - 4.5f0
         dk = 0.000231f0*hlk*icr - 0.00005f0*hlk*tpccf + 0.001711f0*icr + 0.17023f0*hlk + 0.3f0
+    elseif ht_calibrated(s, sp)                        # NOHTDREG with a fitted AA (IABFLG=0)
+        dk, dkk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr_i)   # JCR comes from ICR(I) for every slot (regent.f:296)
     elseif sp == 24                                    # AS — HT1(24)/HT2(24) ln-form (GOTO 300, no override)
         dk = (SO_RG_HT2_24/(flog(hk - 4.5f0) - SO_RG_HT1_24)) - 1f0
         dkk = h <= 4.5f0 ? d : (SO_RG_HT2_24/(flog(h - 4.5f0) - SO_RG_HT1_24)) - 1f0
@@ -151,6 +171,7 @@ function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32
     local dg::Float32
     if sp in SO_RG_HARDWOOD                            # WC hardwoods — double-DDS quirk, then DGBND
         dg = (dk < 0f0 || dkk < 0f0) ? htg*0.2f0*bark*xrdgro : (dk - dkk)*bark*xrdgro
+        ht_calibrated(s, sp) && (dg = 0.1f0*htg*xrdgro)   # regent.f IF(LHTDRG.AND.IABFLG.EQ.0) DG(K)=0.1*HTG(K)*XRDGRO
         dg < 0f0 && (dg = 0.1f0); dg > dgmx && (dg = dgmx)
         dds = dg*(2f0*bark*d + dg)*scale2
         dg = sqrt(fpow(d*bark, 2f0) + dds) - bark*d
@@ -254,7 +275,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             # TRIPLE fills only later ⇒ FVS reads that slot's current contents: 0 if never used, else what TREDEL left
             # (t.stale_icr) — the same quirk as bm/regent.f (MEASURED FVSso_g16 15184869010497 2020 WB K=416: ICR 0).
             icrk = l == 0 ? icr : Float32(t.stale_icr[n + 2i - 2 + l])
-            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icrk, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i)
+            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icrk, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i, icr)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
                 dbhk >= 0f0 && (t.dbh[i] = dbhk)
@@ -353,6 +374,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     pccf_pre::Vector{Float32} = Float32[])
     p, t, c = s.plot, s.trees, s.calib
     nstart >= t.n && return s
+    pct27 = isnan(s.estab.pct27) ? so_pct_slot27(t, t.n, t.crown_ratio) : s.estab.pct27
     sd = s.coef.species
     lskiph = fint <= 5f0
     fnt = lskiph ? fint : fint - 5f0
@@ -381,7 +403,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         cr0 = cr0 + 0.07985f0 * ran
         cr0 > 0.90f0 && (cr0 = 0.90f0); cr0 < 0.20f0 && (cr0 = 0.20f0)
         icr0 = unsafe_trunc(Int32, cr0 * 100f0 + 0.5f0)
-        t.crown_pct[i] = icr0; t.crown_ratio[i] = Float32(icr0)
+        t.crown_pct[i] = icr0; t.crown_ratio[i] = 0f0       # crown_ratio is PCT: 0 for a new record (estab.f:647)
         icr = Float32(icr0)
         h = t.height[i]
         slo = SO_SITELO[sp]; shi = SO_SITEHI[sp]
@@ -410,7 +432,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             else
                 # ESTAB's new records carry PCT=0 (estab.f:647, esuckr.f:320) until the next DENSE.
                 pothtg = so_smhtgf(sp, d, h, icr, 10f0, 1; si = si_raw, ba = ba_pre,
-                                   pct = 27 <= t.n && 27 > nstart ? 0f0 : so_pct_slot27(t, nstart, t.crown_ratio),
+                                   pct = pct27,
                                    avh = avh_pre)
                 htgr = (sp == 9 || sp == 27) ? pothtg*con : pothtg*pctred*vigor*con
             end
@@ -441,6 +463,12 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     tpccf = pccf; tpccf > 300f0 && (tpccf = 300f0); tpccf < 25f0 && (tpccf = 25f0)
                     hlk = hk - 4.5f0
                     dk = 0.000231f0*hlk*icr - 0.00005f0*hlk*tpccf + 0.001711f0*icr + 0.17023f0*hlk + 0.3f0
+                elseif ht_calibrated(s, sp)
+                    dk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr)[1]
+                    if sp in SO_RG_HARDWOOD               # regent.f:582-590 DBH(K)=DK-DAT45+DIAM(ISPC)
+                        dat45 = _so_wc_dia(sp, 4.5f0)
+                        dat45 > 0f0 && (dk = dk - dat45 + SO_RG_DIAM[sp])
+                    end
                 elseif sp == 24
                     dk = (SO_RG_HT2_24/(flog(hk - 4.5f0) - SO_RG_HT1_24)) - 1f0
                 else

@@ -256,16 +256,19 @@ species-sorted order. `scale = YR/FINT` (1 for snt01). Run before `diameter_grow
 # increment here is OUTSIDE-bark (matching cratet feeding DENSE); the outside→inside BRATIO bark
 # correction is applied later, in `calibrate_diameter_growth!` (dgdriv.f:330-333). Height has no
 # bark, so the HTG increment is final. Gated: a no-op for the default IDG/IHTG=0.
+function _convert_dg_input!(s::StandState)     # cratet.f DO 230: IDG 1/3, past / future DBH ⇒ increment, missing ⇒ −1
+    t = s.trees; idg = s.control.growth_idg
+    (idg == 1 || idg == 3) || return s
+    q = idg == 1 ? 1f0 : -1f0
+    @inbounds for i in 1:t.n
+        f = t.diam_growth[i]
+        t.diam_growth[i] = f <= 0f0 ? -1f0 : q * (t.dbh[i] - f)
+    end
+    return s
+end
 function apply_growth_input_types!(s::StandState)
     t = s.trees
-    idg = s.control.growth_idg
-    if idg == 1 || idg == 3
-        q = idg == 1 ? 1f0 : -1f0
-        @inbounds for i in 1:t.n
-            f = t.diam_growth[i]
-            t.diam_growth[i] = f <= 0f0 ? -1f0 : q * (t.dbh[i] - f)
-        end
-    end
+    _convert_dg_input!(s)
     ihtg = s.control.growth_ihtg
     if ihtg == 1 || ihtg == 3
         q = ihtg == 1 ? 1f0 : -1f0

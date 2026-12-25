@@ -405,10 +405,12 @@ function dub_missing_heights!(s::StandState)
     # BC: canada/bc cratet.f BX=HT2(ISPC) — the blkdat HT2 or its becset.f BEC reparameterization (bc_ht_coefs), with
     # the metric fit form for LMHTDUB species (cratet.f:319-340).
     bc_ht = s.variant isa BritishColumbia ? bc_ht_coefs(s) : nothing
+    inv_ht = any(lhtdrg) ? inventory_wykoff_ht12(s) : nothing
     ht2 = !any(lhtdrg) ? nothing : bc_ht !== nothing ? bc_ht[2] : s.variant isa BlueMountains ? BM_BLK_HT2 :
           s.variant isa EasternMontana ? EM_BLK_HT2 : s.variant isa CentralIdaho ? CI_BLK_HT2 :
           (s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates ||
            s.variant isa Northeast) ? eastern_wykoff_ht12(s)[2] :     # sn/cs/ls/ne cratet.f BX=HT2(ISPC) as SITSET left it
+          inv_ht !== nothing ? inv_ht[2] :                          # AK CA EC NC OC ON OP PN SO WC blkdat HT2
           coef_col(s.coef, (s.variant isa InlandEmpire || s.variant isa Utah) ? :ht2 : :wykoff_ht2)
     # TT height-dubbing (tt/cratet.f CASE DEFAULT) uses its OWN Wykoff HT-DBH: H=exp(AX+HT2/(D+1))+4.5,
     # AX=AA(calibrated,IABFLG==0) else HT1(default); PP(sp10,D≤3) linear special. NOT the shared Curtis-Arney
@@ -435,14 +437,15 @@ function dub_missing_heights!(s::StandState)
         @inbounds for i in 1:t.n
             sp = Int(t.species[i]); (1 <= sp <= nmax && lhtdrg[sp]) || continue
             h = t.height[i]; d = t.dbh[i]
-            (h > 4.5f0 && t.norm_ht[i] >= 0 && d >= 3f0) || continue       # measured, sound, ≥3" (cratet.f:301)
+            (h > 4.5f0 && t.norm_ht[i] >= 0 && d >= ht_fit_min_dbh(s.variant, sp)) || continue   # measured, sound, ≥3" (cratet.f:301) or 5"
             if bc_ht !== nothing                                            # BC cratet.f:319-340: SUMX=SUMX+YY-XX, left-assoc
                 yy = bc_ht[3][sp] ? logf(h * 0.3048f0 - 1.3f0) : logf(h - 4.5f0)   # LMHTDUB: YY=ALOG(HM−1.3), XX=BX/(DM+1)
                 xx = bc_ht[3][sp] ? ht2[sp] / (d * 2.54f0 + 1f0) : ht2[sp] / (d + 1f0)
                 sumx[sp] = (sumx[sp] + yy) - xx
             else
                 # cratet.f: XX = BX/(D+1.); YY = ALOG(H-4.5); SUMX = SUMX+YY-XX — (SUMX+YY)−XX with logf, REAL (Float32)
-                sumx[sp] = (sumx[sp] + flog(h - 4.5f0)) - ht2[sp] / (d + 1f0)
+                bx = s.variant isa SouthCentralOregon ? so_htt2(sp, so_cratet_jcr(t.crown_pct[i])) : ht2[sp]   # so/cratet.f:289
+                sumx[sp] = (sumx[sp] + flog(h - 4.5f0)) - bx / (d + 1f0)
             end
             k1[sp]   += 1
         end
@@ -469,7 +472,7 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    on_dead = (s.variant isa Ontario && t.ndead > 0) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
+    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg))) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
         tkill = t.norm_ht[i] < 0
@@ -536,6 +539,8 @@ function dub_missing_heights!(s::StandState)
             # CA-surrogates and MC, the R5 large-tree dub when uncalibrated with a site (ws_cratet_dub).
             ws_cratet_dub(Int(s.plot.forest_idx), Int(sp), d, iabflg[sp] == 0 ? aa[sp] : WS_BLK_HT1[sp],
                           iabflg[sp] != 0, lhtdrg[sp], Float32(s.plot.sp_site_index[sp]), i > t.n)
+        elseif inv_ht !== nothing && ht_calibrated(s, sp)
+            calibrated_height_dub(s, Int(sp), d, t.crown_pct[i], i > t.n, on_dead)
         elseif lhtdrg[sp] && iabflg[sp] == 0 && !(s.variant isa Teton)   # TT: its CASE dub below runs calibrated too
             fexp(aa[sp] + ht2[sp] / (d + 1f0)) + 4.5f0            # cratet.f H=EXP(AX+BX/(D+1.0))+4.5 (expf)
         elseif iscr_dub && Int(s.plot.model_type) == 3 && lhtdrg[sp] && iabflg[sp] == 1

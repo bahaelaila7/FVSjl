@@ -1386,8 +1386,9 @@ function _ev_ostrst!(s::StandState, col::Int)
     o = s.control.ev_x.ostrst
     col == 1 && fill!(o, 0f0)
     for l in 1:33; o[l, col] = 0f0; end
-    r = structure_report(s)
-    st = _ss_strata(s)
+    after_cuts = col == 2
+    r = structure_report(s; after_cuts)
+    st = _ss_strata(s; after_cuts)
     for (k, z) in enumerate(r.strata)
         k > 3 && break
         b = 10 * (k - 1)
@@ -1409,7 +1410,8 @@ const _EV_SST_NAMES = ("BSCLASS", "ASCLASS", "BSTRDBH", "ASTRDBH", "BCANCOV", "A
                        "BMINHS", "AMINHS", "BNUMSS", "ANUMSS")
 function _ev_sstv!(s::StandState, col::Int)
     v = s.control.ev_x.sstv
-    sc = structure_class(s); r = structure_report(s)
+    after_cuts = col == 2
+    sc = structure_class(s; after_cuts); r = structure_report(s; after_cuts)
     dom = findfirst(z -> z.status == 2, r.strata)
     v[1, col] = Float32(sc.class); v[2, col] = Float32(sc.strdbh); v[3, col] = Float32(_ev_nint(Float32(sc.cover)))
     v[4, col] = dom === nothing ? 0f0 : Float32(r.strata[dom].lght)
