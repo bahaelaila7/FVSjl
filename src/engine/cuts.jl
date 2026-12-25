@@ -469,8 +469,12 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     applied = false
     last_ic = Int32(0)                                      # ICFLAG of the last cut method processed (cuts.f:535)
     s.control.cuts_tcut = 0f0                               # cuts.f:457 TCUT=0.0
-    trees0 = 0f0                                            # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning
-    @inbounds for i in 1:s.trees.n; trees0 += s.trees.tpa[i]; end
+    # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning, as PCTILE summed it (smallest DBH first) — not the record-
+    # order sum (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: TREES 41B4FC79, record order 41B4FC75 = TCUT ⇒ REMTPA 0
+    # and the label-1400 rule never fired in jl).
+    trees0 = _ontcur_tpa(s)
+    s.control.cuts_trees0 = trees0
+    last_ai = something(findlast(a -> a.icflag in _CUT_METHOD_FLAGS, acts), 0)
     econ_cuts_begin!(s)                                     # ECON: DO-1700 replay state (PROB snapshot, IND2)
     @inbounds for (ai, act) in enumerate(acts)
         ic = act.icflag
@@ -485,6 +489,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
+        s.control.cuts_last_method = ai == last_ai          # its DO 1700 applies the label-1400 test first (_cuts_do1700!)
         econ_cut_method!(s)                                 # IND2 = identity unless this method sorts (LSPECL)
         r = (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
             ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
@@ -498,6 +503,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             _NO_REMOVAL
+        s.control.cuts_last_method = false
         # YARDLOSS (cuts.f:1395-1397, per method in DO 1100): the PRLOST share of this method's harvest is left on site, so
         # its merch/saw/board removal counts PREM·(1−PRLOST); total cubic (CFCUT) and TPA are the full physical removal.
         yf = 1f0 - s.control.yardloss_prlost
@@ -924,6 +930,20 @@ end
 
 function _cuts_do1700!(s::StandState, t, order::AbstractVector{<:Integer}, wk4::AbstractVector{Float32})
     rtpa = 0f0; rcuft = 0f0; rmcuft = 0f0; rscuft = 0f0; rbdft = 0f0
+    # cuts.f:1532-1553 (label 1400) runs after the last method's DO 1100 and BEFORE DO 1700: 0 < TREES−TCUT < 0.01 zeroes every
+    # WK4 > 0, so DO 1700 cuts those records whole with P = PROB−PREM = 0 — RDSTR(IT,PREM,P+PREM) gets TP = 0 (rdstr.f:84).
+    # Left to the post-DO-1700 pass, a partially-trialled record (WK4 = 7.6E-6) went through the ≤.0005 rule with P = 7.6E-6
+    # (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: the last record's RDSTR PREPRB = PREM live, PREM+7.6E-6 jl ⇒ TP
+    # 1.85E-4 ⇒ RDSADD's stump density 3a825931 vs 3a825304 ⇒ FVS_RD_Sum Stumps_per_Acre/Spread from 2012 on).
+    c = s.control
+    if c.cuts_last_method
+        tc = c.cuts_tcut
+        @inbounds for it in order; tc += t.tpa[it] - wk4[it]; end      # TCUT after this method (the accumulation below)
+        remtpa = c.cuts_trees0 - tc
+        if tc > 0f0 && remtpa > 0f0 && remtpa < 0.01f0               # cuts.f:1531 TCUT > 0, :1541-1542
+            @inbounds for i in 1:min(t.n, length(wk4)); wk4[i] > 0f0 && (wk4[i] = 0f0); end   # DO 1405
+        end
+    end
     wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for it in order
         prob = t.tpa[it]

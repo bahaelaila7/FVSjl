@@ -629,6 +629,10 @@ mutable struct Control
     # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
     # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
     cuts_tcut::Float32
+    # TREES (cuts.f:460, ONTCUR(7): the stand TPA before any thinning) for the label-1400 trivial-remainder test, and whether
+    # the cut method now running is this CUTS call's last one (the test then runs inside its DO 1700, see _cuts_do1700!).
+    cuts_trees0::Float32
+    cuts_last_method::Bool
     # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
     # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
     # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
@@ -788,6 +792,7 @@ function Control()
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
         0f0,                                                     # cuts_tcut (TCUT)
+        0f0, false,                                              # cuts_trees0 (TREES), cuts_last_method
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
         false,                                                   # lbamax (LBAMAX)
