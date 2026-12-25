@@ -366,6 +366,9 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
     @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
         t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
     end
+    # WK1 belongs to the record in that slot until DGDRIV loads it: COMPRS merges it and TREMOV moves it before the
+    # inventory RDPR reads it (rd/rdmn1.f:155 squeezes the stand to IRCOMP records at RD initialization).
+    copyto!(t.wk1, 1, t.stale_wk1, 1, min(t.n, length(t.stale_wk1)))
     lo = t.n + 1
     if cleared && lo <= length(t.stale_ht)
         t.stale_ht[lo] = 0f0; t.stale_htg[lo] = 0f0; t.stale_dbh[lo] = 0f0; t.stale_icr[lo] = Int32(0)
