@@ -98,6 +98,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     if isempty(strip(c.stand_cn)) && _fia_present(d, "STAND_CN")
         c.stand_cn = String(first(strip(string(d["STAND_CN"])), 40))
     end
+    # STAND_ID (dbsstandin.f:235-239, 496-502): the stand identification unless a STDIDENT card came first
+    if isempty(strip(p.stand_id))
+        p.stand_id = rpad(first(lstrip(_fia_coltext(d, "STAND_ID", 27)), 26), 26)
+    end
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
