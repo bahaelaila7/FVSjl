@@ -157,6 +157,69 @@ isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) 
 end
 end
 
+# ---- NVEL kernels vs VOLINITNVB alone (make_goldens.py SET=kernel, nvel_driver.f) -------------------------------------
+# nvel_kernel.sha256: family region forest prefix species rows hash; the grid is make_goldens.py's kern_rows.
+const _KD10 = (10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211,
+               236, 265, 297, 330, 360, 361, 409, 410, 452)
+function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
+    F = FVSjl
+    if fam == "dve"
+        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, 4f0; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0, fclass = 78)
+    elseif fam == "clk"
+        scr, v4, v7, itl, h1, h2 = F.r8clark_old(e, d, h, top, stump, prod01; bfpflg = bf, spflg = sp)
+        return (0f0, forest == 8 ? itl : scr, v4, v7, itl, h1, h2)
+    elseif fam == "trf"
+        v = F.nvel_tarif(e, d, h, top); return (v.v1, v.v2, v.v4, v.v7, v.v10, v.ht1, 0f0)
+    end
+    it = Ref(0f0); ht = zeros(Float32, 2)
+    if fam == "beh"
+        v1, v2, v4, ht[1] = F.r6_behre_vol(d, h, 0.9f0, 80, 0f0, nothing, nothing; mtopp = top, intl = it,
+                                           zone = startswith(e, "632") ? 2 : 1, pnwfix = startswith(e, "628"))
+    elseif fam == "ak"
+        s = SubString(e, 8, 10); g = SubString(e, 1, 3); l32 = SubString(e, 2, 3) in ("61", "62", "32"); a02 = g == "A02"
+        m = (dbhmin = 0f0, topd = top, bfmind = bf ? 0f0 : Inf32, bftopd = top, stump = 1f0, bfstump = 1f0)
+        rg = F._ak_vol_region(1000 + forest)
+        if SubString(e, 4, 6) == "DEM" && g in ("A01", "A02")
+            v1, v4, v2 = F._ak_dem_vol(1, d, h, m, 0.9f0; a02 = a02, intl = it)
+        elseif SubString(e, 4, 6) in ("CUR", "DEM")
+            v1, v4, v2 = F._ak_cur_vol(1, d, h, m, 0.9f0; ht2td = ht, rg = rg, intl = it, k = F._r10_kind(s), l32 = l32)
+        else
+            jsp = s == "042" ? 31 : s == "242" ? 32 : s == "098" ? (a02 ? 35 : 33) : (a02 ? 36 : 34)
+            v1, v4, v2 = F._ak_f32_vol(1, jsp, d, h, m, 0.9f0; ht2td = ht, rg = rg, intl = it, l32 = SubString(e, 4, 5) == "F3" || l32)
+        end
+    else
+        cor, opt = F._west_logrule(reg)
+        v1, v4, v2 = fam == "cz" ? F.nvel_cz2_vol(e, d, h; mtopp = top, stump = 1f0, ht2td = ht, opt = opt, cor = cor, intl = it) :
+            F.nc_wo2w_vol(e, d, h; mtopp = top, bftop = top, stump = 1f0, bfstmp = 1f0, ht2td = ht, opt = opt, cor = cor, intl = it)
+    end
+    return (v1, v2, v4, 0f0, it[], ht[1], 0f0)
+end
+function _kern_check(l)
+    fam, reg, forest, pre, xs, n, gold = split(l); io = IOBuffer(); rows = 0; f = parse(Int, forest); r = parse(Int, reg)
+    big = fam == "dve" || fam == "clk"; s2 = fam == "clk" ? 0.5f0 : 1f0
+    for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 37) : (1:37))
+        d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
+        for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100)[(d10 <= 70 ? 1 : 2):4]
+            for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
+                                                     (true, 6f0, false, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
+                v = _kern_row(fam, r, f, e, d, Float32(h), top, st, prod01, bf, sp); rows += 1
+                for q in 1:7
+                    w = !bf && (q == 2 || q == 5) ? 0x00000000 : reinterpret(UInt32, v[q] + 0f0)
+                    q > 1 && write(io, ' '); write(io, uppercase(string(w; base = 16, pad = 8)))
+                end
+                write(io, '\n')
+            end
+        end
+    end
+    haskey(ENV, "LV_KEEP") && write(joinpath(ENV["LV_KEEP"], "$(fam)_$(reg)_$(forest)_$pre.jl"), copy(io.data)[1:io.size])
+    return rows == parse(Int, n) && bytes2hex(SHA.sha256(take!(io))) == gold
+end
+@testset "NVEL kernels vs the driver" begin
+    @testset "$(join(split(l)[1:4], ' '))" for l in eachline(joinpath(_LV_DIR, "nvel_kernel.sha256"))
+        @test _kern_check(l)
+    end
+end
+
 # INTL14 (volume/NVEL/scrib.f:196-263): values printed by the Fortran routine compiled alone, at the JJJ = 24/25 and 74/75
 # rounding boundaries (…10+2.4x → …10, +2.5 → …5, +7.4x → …5, +7.5 → next 10), the 4" floor and the 7.5 bf floor.
 @testset "GETFCLASS above 40.9 in (formclas.f:101; Malheur WL)" begin

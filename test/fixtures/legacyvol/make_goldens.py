@@ -543,7 +543,59 @@ def vq_main(only):
     open(hf, 'w').write(''.join((res.get(k) or old[k]) + '\n' for k in sorted(keep) if k in res or k in old))
     print(len(res), 'VOLEQNUM cases')
 
+# SET=kernel: nvel_driver.f (VOLINITNVB alone) over a DBH x height grid that includes the equations' own class limits and top
+# diameters; one hash per equation prefix and forest. nvel_kernel.sha256: family region forest prefix last-3-digits rows hash.
+# Columns VOL(1), (2), (4), (7), (10), HT1PRD, HT2PRD as hex words (the board feet only where BFPFLG = 1).
+KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/volrest1225/nv/kdrv')      # built from nvel_driver.f and the guarded NVEL
+KD10 = [10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
+        265, 297, 330, 360, 361, 409, 410, 452]
+KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
+        '801 835 822 827').split()
+def kern_groups():
+    src = open(os.path.join(here, '..', '..', '..', 'src', 'engine', 'nvel_voleq_valid.jl')).read()
+    sps = lambda n: sorted(re.findall(r'"([^"]+)"', re.search(n + r' = Set\{String\}\(\((.*?)\)\)', src, re.S).group(1)))
+    g = []
+    for f in ('05', '24', '19'):
+        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))]) for p in KDVE if f == '05' or p[0] == '8']
+    for f in ('04', '08'):
+        g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
+    for fam, reg, f in (('beh', 6, '03'), ('trf', 6, '03'), ('trf', 5, '05'), ('wo2', 5, '05'), ('cz', 2, '06'), ('ak', 10, '04'), ('ak', 10, '05')):
+        pre = {}
+        for e in VQ_FAM[fam].get(reg, []): pre.setdefault(e[:7], set()).add(e[7:])
+        g += [(fam, reg, f, p, sorted(x)) for p, x in sorted(pre.items()) if 'CZ3' not in p]
+    return g
+
+def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
+    for d in KD10[i % 4::4] if fam in ('dve', 'clk') else KD10:
+        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)]:
+            if fam in ('dve', 'clk'):
+                s = 0.5 if fam == 'clk' else 1.0
+                for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0)):
+                    yield d, h, top, st, prod, bf, sp
+            else:
+                yield d, h, 4.5, 1.0, '02', 0, 0
+                yield d, h, 6.0, 1.0, '01', 1, 0
+
+def kern_main():
+    out = []
+    for fam, reg, f, p, xs in kern_groups():
+        rows = [(x, *q) for i, x in enumerate(xs) for q in kern_rows(fam, i)]
+        fc = 80 if fam == 'beh' else 78
+        inp = ''.join(f"{reg} '{f}' '{p + x} ' {top} {top if fam not in ('dve', 'clk') else 4.0} {st} {d / 10} {h}. {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {x} 0\n"
+                      for x, d, h, top, st, prod, bf, sp in rows)
+        r = subprocess.run(['timeout', '300', KDRV], input=inp, capture_output=True, text=True)
+        o = [l.split() for l in r.stdout.splitlines()]
+        assert len(o) == len(rows), (p, len(o), len(rows), r.stderr[:300])
+        z = hashlib.sha256()
+        for q, v in zip(rows, o):
+            if not q[6]: v[1] = v[4] = '00000000'
+            z.update((' '.join('00000000' if w == '80000000' else w for w in v) + '\n').encode())
+        if os.environ.get('KEEP'): open(os.path.join(os.environ['KEEP'], f'{fam}_{reg}_{f}_{p}.txt'), 'w').write(''.join(f"{' '.join(map(str, q))} {' '.join(v)}\n" for q, v in zip(rows, o)))
+        out.append(f"{fam} {reg} {f} {p} {','.join(xs)} {len(rows)} {z.hexdigest()}\n")
+    open(os.path.join(here, 'nvel_kernel.sha256'), 'w').write(''.join(out)); print(len(out), 'kernel groups', sum(int(l.split()[5]) for l in out), 'rows')
+
 if __name__ == '__main__':
+    if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
     if os.environ.get('SET', 'voleqnum') == 'voleqnum': vq_main(only)       # SET=voleqnum / SET=methods: one of the two sets
     if os.environ.get('SET') == 'voleqnum': sys.exit()
