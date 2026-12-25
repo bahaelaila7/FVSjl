@@ -2,7 +2,7 @@
 # three routes that fill /ESHAP/ (src/engine/plotdata.jl): db_* the tree rows of a database (dbstreesin.f:189-207), td_* tree records
 # with TREEDATA field 2 (vbase/initre.f:614, intree.f:113/:199), pi_* PLOTINFO cards (esin.f option 10); decoded by ESPLT2
 # (esplt2.f), read by ESTAB (estb IE/EM/KT/CI, ak, strp, ls, metric BC/ON) and written to FVS_Regen_HabType / FVS_Regen_SitePrep. ss_*:
-# SETSITE's IPHAB(I)=ITYPE (grincr.f:105-107) incl. the out-of-bounds row 17 (habitat 570). Every FVS_* table but FVS_Cases, cell
+# SETSITE's IPHAB(I)=ITYPE (grincr.f:105-107) incl. the out-of-bounds row 17 (habitat 570, CI 580). Every FVS_* table but FVS_Cases, cell
 # for cell, and the exit status. Cases and generator: test/fixtures/plotdata/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -32,7 +32,7 @@ for l in eachline(joinpath(_PD_DIR, "tables.sha256"))
 end
 
 @testset "per-plot site data vs FVS<v>_up" begin
-    @test length(_PD_GOLD) == length(_PD_RC) == 101
+    @test length(_PD_GOLD) == length(_PD_RC) == 108
     for c in sort(collect(keys(_PD_GOLD)))
         occursin(_PD_ONLY, c) || continue
         v = String(split(c, '_')[2])

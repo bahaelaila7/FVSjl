@@ -101,6 +101,7 @@ def cases():
         for f in fs.split(): yield f'ss_{v}_{f}', v, '-', ss_key(v, st, f)
     for f in ('cut', 'bare'): yield f'crn_ci_{f}', 'ci', 'big', crn_key(f'ci_{f}', f)
     for v, st in SDI.items(): yield f'sdi_{v}_ba', v, '-', sdi_key(v, st)
+    yield 'sdi_ci_pct', 'ci', '-', sdi_key('ci', SDI['ci'], False)     # ci/morts.f, crown.f: the default BAMAX
     for v, fs in CUT.items():
         v = v.lower()
         fs = fs.split(); st = fs.pop(0) if fs[0].isdigit() else None
@@ -112,8 +113,8 @@ def crn_key(name, form):
     return '\n'.join(head('ci', name, 5) + pre + wl + ['DATABASE', 'SUMMARY', 'TREELIDB       2', 'END', 'TREELIST       0', 'ECHOSUM'] +
                      (['TREEDATA'] if form != 'bare' else []) + ['PROCESS', 'STOP']) + '\n'
 SDI = {'ci': '12276084010690', 'ls': '103337570010661', 'on': '1803293564290487', 'tt': '275429817489998', 'bc': 'Fir.20'}
-def sdi_key(v, stand):
-    return open(f'{fix}/tiered/{v}/{stand}_none.key').read().replace('NUMCYCLE', '\n'.join([kw('SDIMAX', '', '', '', '', '', 60), kw('BAMAX', 30 if v in ('on', 'bc') else 150), 'NUMCYCLE']), 1)
+def sdi_key(v, stand, ba=True):
+    return open(f'{fix}/tiered/{v}/{stand}_none.key').read().replace('NUMCYCLE', '\n'.join([kw('SDIMAX', '', '', '', '', '', 60), *([kw('BAMAX', 30 if v in ('on', 'bc') else 150)] if ba else []), 'NUMCYCLE']), 1)
 
 def field(x):
     if x is None: return 'N'

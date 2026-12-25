@@ -56,6 +56,7 @@ sdi_ls_ba ls -
 sdi_on_ba on -
 sdi_tt_ba tt -
 sdi_bc_ba bc -
+sdi_ci_pct ci -
 cut_sn_mid sn -
 cut_sn_dup sn -
 cut_ie_eff_rd ie big

@@ -302,7 +302,7 @@ function setsite_habitat!(s::StandState, prm1::Float32)
     s.plot.rd_itype3 = false                               # HABTYP rewrites an ITYPE the WRD carryover had overwritten
     _setsite_habitat!(s, s.variant, _ev_ifix(prm1))
     # grincr.f:105-107 sets every IPHAB(I) = ITYPE — the plots with their own habitat too. ITYPE is the 1-30 growth habitat index
-    # where ESPLT2 had put the 1-16 habitat group that estab.f:491 indexes the 16-row estb tables with. ITYPE 17 (habitat 570)
+    # where ESPLT2 had put the 1-16 habitat group that estab.f:491 indexes the 16-row estb tables with. ITYPE 17
     # reads row 17 (`_ihtser_coef`, inlandempire/establishment.jl); ITYPE 18-30 crash FVS (docs/FVS_SOURCE_BUGS.md) and take the
     # group of the new habitat code here.
     itype = s.variant isa CentralIdaho ? ci_itype(s.plot, false) : Int(s.plot.habitat_input)

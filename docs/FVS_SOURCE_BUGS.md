@@ -1651,12 +1651,12 @@ OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
 
 * ITYPE <= 16: the wrong group. IE habitat 260 is group 3 at inventory and group 4 after `SETSITE 260`; the AUTOES ingress of a
   cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`estab.eshap.iphab`).
-* ITYPE 17 (habitat 570): FVS reads row 17 of the 16-row tables and runs on. FVSjl ports the values it reads (`_ihtser_coef` and the
+* ITYPE 17 (habitat 570 in IE and KT, 580-593 in CI; no EM habitat maps to it): FVS reads row 17 of the 16-row tables and runs on. FVSjl ports the values it reads (`_ihtser_coef` and the
   `_IE_*17` constants, src/variants/inlandempire/establishment.jl): the COMMON arrays give row 1 of the next column (the last
   column runs into the next array: CPRE, DPRE, FPRE, OCURNF), the DATA locals MYHABG 1, MYHTS 9, MAXTPP 4, MAXING 4, MAXSPP 10000000,
-  SHAB 0 (the same bytes in FVS{ie,em,kt,ci}_up), and MYHTS = 9 then indexes the 5-row THAB/UHAB, T(9,s) = T(4,s+1). IHABT(17) is the
+  SHAB 0 (the same bytes in FVS{ie,kt,ci}_up), and MYHTS = 9 then indexes the 5-row THAB/UHAB, T(9,s) = T(4,s+1). IHABT(17) is the
   scalar IHTYPE (ESHAP.F77), which only ESPLT2 reads, after setting it: those plots are missing from FVS_Regen_HabType.
-  MEASURED against live in IE, KT, EM and CI (test/fixtures/plotdata, ss_*_570*).
+  MEASURED against live in IE, KT and CI (test/fixtures/plotdata, ss_{ie,kt}_570*, ss_ci_580*).
 * ITYPE 18-30 (habitats 610 to 999): FVS stops with SIGFPE or SIGSEGV (IE, all of them measured).
 
 Divergence from stock FVS: for ITYPE 18-30 FVSjl runs, with the group of the new habitat code.

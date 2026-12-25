@@ -42,8 +42,7 @@ const _EM_UPHY = Dict(1=>(-0.18731f0,-0.48682f0,-0.32160f0,-0.16113f0,0.0f0),
                       3=>(-0.27801f0,-0.20433f0,-0.12317f0,-0.26736f0,0.0f0),
                       7=>(0.32401f0,0.14743f0,0.22165f0,0.24559f0,0.0f0),
                       8=>(0.41120f0,0.01164f0,0.22217f0,0.15834f0,0.0f0))
-@inline _em_uhab(sp,ih) = ih > 5 ? _em_uhab(sp + 1, ih - 5) :       # IHTSER 9: see _ihtser_coef
-                          haskey(_EM_UHAB,sp) ? _EM_UHAB[sp][ih] : 0.0f0
+@inline _em_uhab(sp,ih) = haskey(_EM_UHAB,sp) ? _EM_UHAB[sp][ih] : 0.0f0
 @inline _em_upre(sp,ip) = haskey(_EM_UPRE,sp) ? _EM_UPRE[sp][ip] : 0.0f0
 @inline _em_uphy(sp,iy) = haskey(_EM_UPHY,sp) ? _EM_UPHY[sp][iy] : 0.0f0
 
@@ -55,7 +54,7 @@ function em_essubh(sp::Int, age::Real, baa::Real, ihtser::Int, iprep::Int, iphy:
     a = Float32(age); a < 1f0 && (a = 1f0)
     agel = flog(a); baa = Float32(baa); xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo)
     el = Float32(elev); d = Float32(disp)
-    ih = ihtser; ip = clamp(iprep, 1, 4); iy = clamp(iphy, 1, 5)
+    ih = clamp(ihtser, 1, 5); ip = clamp(iprep, 1, 4); iy = clamp(iphy, 1, 5)
     pn = 0f0; sig = 0f0
     if sp == 1
         pn = -1.51302f0 + 1.24537f0*agel - 0.003052f0*baa + _em_uphy(1,iy); sig = 0.46010f0

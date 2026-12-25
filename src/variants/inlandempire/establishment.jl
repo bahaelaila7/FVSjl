@@ -22,14 +22,14 @@ const _IE_ES_BNORML = Float32[1.0, 1.0, 1.0, 1.046, 1.093, 1.139, 1.186, 1.232, 
 
 # ie/essubh.f UHAB(5,MAXSP): subsequent-height coef by H.T. group
 #   [WET-DF, DRY-DF, GRAND-F, WRC/WH, SAF] × species. Nonzero only sp2,3,7,8,10,12.
-# ---- ITYPE 17 (habitat 570) after a SETSITE: an out-of-bounds read reproduced on purpose ---------------------------------------
+# ---- ITYPE 17 after a SETSITE (habitat 570 in IE and KT, 580-593 in CI, none in EM): an out-of-bounds read reproduced on purpose --
 # grincr.f:105-107 stores the growth habitat index ITYPE (1-30) in every IPHAB(I); estab.f:491 indexes 16-row tables with it. Row 17
 # exists nowhere: FVS runs on with what follows each column in memory (ITYPE 18-30 stop with SIGFPE/SIGSEGV; see
 # setsite_habitat!). These are those values (docs/FVS_SOURCE_BUGS.md):
 #   COMMON arrays, column-major: T(17,j) = T(1,j+1); past the last column the next array of the COMMON (common/ESCOM2.F77,
 #   ESCOMN.F77) — `_IE_CHAB17`, `_IE_DHAB17`, `_IE_FHAB17`, `_IE_OCURHT17`, next to their tables;
-#   DATA locals of ESTAB and ESTOCK: whatever the compiler put behind them, read from .data of FVS{ie,em,kt,ci}_up (the same in all
-#   four) — the 17th entry of `_IE_MAXTPP`, `_IE_MAXSPP`, `_IE_MAXING`, `_IE_MYHTS`, `_IE_ESTAB_MYHABG`, `_IE_ESTOCK_SHAB`.
+#   DATA locals of ESTAB and ESTOCK: whatever the compiler put behind them, read from .data of FVS{ie,kt,ci}_up (the same in all
+#   three) — the 17th entry of `_IE_MAXTPP`, `_IE_MAXSPP`, `_IE_MAXING`, `_IE_MYHTS`, `_IE_ESTAB_MYHABG`, `_IE_ESTOCK_SHAB`.
 # MYHTS(17) = 9 makes IHTSER index the 5-row THAB/UHAB past their column in turn: T(9,s) = T(4,s+1).
 @inline _ihtser_coef(T, ih, s) = @inbounds ih <= 5 ? T[ih, s] : T[ih - 5, s + 1]
 
@@ -920,7 +920,6 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          # OCURNF column (empty ⇒ the scalar ihab/iphy/occ on every plot)
                          point_ihab::AbstractVector = Int32[], point_iphy::AbstractVector = Int32[],
                          occ_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
-                         thab::Matrix{Float32} = _IE_ADVH_THAB,                        # ESADVH's habitat-series table
                          rpt = nothing)   # RegenRpt of this ESTAB call (DBS REGREPTS): per-plot SUMPRB/SUMPRE/IHABT + book events
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     # /ESWSBW/ at an estab.f ESTIME site (es_estime). No windows ⇒ the scalar inputs, REGT = `rg`.
@@ -1294,7 +1293,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                     dil = first1[sp2]; first1[sp2] = sqrt(dil)
                     hh = ie_esadvh(sp2, emsqr, dil, flog(agev), bnrm; baa = baa_h, elev = elev, xcos = _xcn,
                                    xsin = _xsn, slo = _sln, ihtser = ihts, iphy = iphy_i, iprep = ip_plot,
-                                   bwaf = b795.bwaf, bwb4 = b795.bwb4, thab = thab)
+                                   bwaf = b795.bwaf, bwb4 = b795.bwb4)
                     iasep_e[sp2] = 1
                 else
                     ndraw += 1                                                # estab.f:823 (subsequent consumes a 2nd slot)
@@ -1534,8 +1533,6 @@ const _IE_ADVH_THAB = let m = zeros(Float32, 5, 11)   # THAB[ihtser, sp]; only D
     m[:, 4] = Float32[0.0, 0.0, 0.20183, 0.31082, 0.0]
     m
 end
-# em/esadvh.f:49-52 zeroes the GF row, which only an ITYPE-17 DF reads (THAB(9,3) = THAB(4,4)); GF does not establish in EM.
-const _EM_ADVH_THAB = let m = copy(_IE_ADVH_THAB); m[:, 4] .= 0f0; m end
 const _IE_ADVH_TPRE = let m = zeros(Float32, 4, 11)   # TPRE[iprep, sp]; WH(5)/AF(9)/MH(11)
     m[:, 5]  = Float32[0.0, -0.10356, -1.23036, -0.40522]
     m[:, 9]  = Float32[0.0, -0.20770, -0.12903,  0.18322]
@@ -1558,10 +1555,10 @@ IE advance-regen tallest-tree height (estb/esadvh.f). `agel`=ln(AGE); `dilate`=F
 """
 function ie_esadvh(sp::Integer, emsqr::Real, dilate::Real, agel::Real, bnorm::Real; baa::Real, elev::Real,
                    xcos::Real, xsin::Real, slo::Real, ihtser::Integer, iphy::Integer, iprep::Integer,
-                   bwaf::Real = 0.0, bwb4::Real = 0.0, thab = _IE_ADVH_THAB)::Float32
+                   bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     al = Float32(agel); ba = Float32(baa); el = Float32(elev); xc = Float32(xcos); xs = Float32(xsin)
     sl = Float32(slo); bw4 = Float32(bwb4); bwf = Float32(bwaf); disp = Float32(emsqr)*Float32(dilate)*Float32(bnorm)
-    th(s) = _ihtser_coef(thab, Int(ihtser), s)
+    th(s) = _ihtser_coef(_IE_ADVH_THAB, Int(ihtser), s)
     tp(s) = (1 <= iprep <= 4) ? _IE_ADVH_TPRE[iprep, s] : 0f0
     ty(s) = (1 <= iphy <= 5) ? _IE_ADVH_TPHY[iphy, s] : 0f0
     pn = 0f0; sig = 0f0
@@ -2210,7 +2207,6 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                             prob1_prep = prob1_prep, is_ie = _estb, pasmax = pasmax, prob1_pt = prob1_pt,
                             emit = emit_recs, tottpa_out = tottpa_out, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height,
                             point_ihab = point_ihab, point_iphy = point_iphy, occ_pt = occ_pt,
-                            thab = variant isa EasternMontana ? _EM_ADVH_THAB : _IE_ADVH_THAB,
                             ihtser = ihtser, gentim = Float32(gentim), call_espadv = call_espadv, gentim_plot = gentim_plot,
                             htadj = isempty(ht_adj) ? Float32[] : Float32[get(ht_adj, Int32(sp), 0f0) for sp in 1:nsp],
                             # Per-point species tables (ESPADV/ESPSUB/ESPXCS run per inventory point with THAT point's

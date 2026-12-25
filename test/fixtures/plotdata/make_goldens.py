@@ -139,6 +139,13 @@ add('td_ie_allkeep', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), nonstk=8), t
 add('td_ie_nonkeep', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), nonstk=2), tre=tre(SP['ie'], nonstk=(3, 6), keep=True))
 add('td_ie_minp5', td_stand('ie', CLR, estab=kw('MINPLOTS', 500) + TALLY + PLANT('DF')), tre=tre(SP['ie']))   # one replicate more would pass MAXPLT
 add('td_ie_minp', td_stand('ie', CLR, estab=kw('MINPLOTS', 480) + TALLY + PLANT('DF')), tre=tre(SP['ie']))
+# past 20 years from the inventory (INADV=1) the aspect no longer cancels out of ESTOCK's PN
+add('td_ak_late', td_stand('ak', kw('THINBTA', 2030, 60), estab=kw('NOINGROW') + kw('TALLYONE', 2030, 2030) + kw('PLANT', 2030, 'SS', 300)), tre=tre(SP['ak']))
+add('td_ie_many', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), npt=501), tre=tre(SP['ie'], plots=range(1, 502), per=0))   # intree.f:344 FVS13
+# the tally that is not run leaves its MECHPREP undone: no ECON cost
+add('td_sn_allecon', td_stand('sn', CLR + 'ECON\n' + kw('STRTECON', 2000, 4.0) + kw('MECHCST', 100.0) + kw('ANNUCST', 3.0) + 'END\n',
+                              estab=kw('MECHPREP', 2010, 50) + PLANT('LP'), nonstk=8, tail='DATABASE\nECONRPTS           2\nEND\n' + TAIL),
+    tre=tre(SP['sn'], nonstk=range(1, 10), keep=True))
 add('td_ak_allkeep', td_stand('ak', CLR, estab=TALLY + PLANT('SS'), nonstk=8), tre=tre(SP['ak'], nonstk=range(1, 10), keep=True))
 for v, sp in (('sn', 'LP'), ('ls', 'JP')):
     add(f'td_{v}_allkeep', td_stand(v, CLR, estab=PLANT(sp), nonstk=8), tre=tre(SP[v], nonstk=range(1, 10), keep=True))
@@ -150,8 +157,8 @@ for v, sp in (('bc', 'FD'), ('on', 'SW')):
     add(f'td_{v}_non', td_stand(v, CLR, estab=PLANT(sp), nonstk=2), tre=tre(SP[v], nonstk=(3, 6), scale=2.54))
     add(f'td_{v}_one', td_stand(v, CLR, estab=PLANT(sp), npt=1), tre=tre(SP[v], scale=2.54))
 
-# canada/bc/spctrn.f: ministry codes that are not the variant's own (S SW F H L DR QG ZZ; SX above)
-add('td_bc_codes', td_stand('bc', CLR, estab=PLANT('FD')), tre=tre(('S', 'SW', 'F', 'H', 'L', 'DR', 'QG', 'ZZ'), scale=2.54))
+# canada/bc/spctrn.f: ministry codes that are not the variant's own (S SW F H L DR QG ZZ, SXW by two characters; SX above)
+add('td_bc_codes', td_stand('bc', CLR, estab=PLANT('FD')), tre=tre(('S', 'SW', 'F', 'H', 'L', 'DR', 'QG', 'ZZ', 'SXW'), scale=2.54))
 
 # --- PLOTINFO. TREEDATA before / after, ids matched in part, nonstockable plots, other units
 def pi(v, sp, c, before=True, unit='', **k):
@@ -177,6 +184,10 @@ addpi('pi_ie_empty', 'DF', '        -1\n')
 addpi('pi_ie_allnon', 'DF', cards(SAME), non=range(1, 10), nonstk=9)
 addpi('pi_ie_allkeep', 'DF', cards(SAME), non=range(1, 10), nonstk=8, keep=True)  # IPINFO 4: no tally, PLANT included
 addpi('pi_ie_permnon', 'DF', cards(SAME[::-1]), non=(2, 3), nonstk=2, keep=True)  # esplt2.f:129 tests card J, not the matched card I
+for v, sp, pl in (('ie', 'DF', (5, 7, 9)), ('ie', 'DF', (5,)), ('bc', 'FD', (5,))):   # DESIGN 1 plot folds plots 5, 7, 9: base intree.f:328-338 keeps 5 for ESPLT1 and has 1 in IPVEC,
+    CASES[f'pi_{v}_one{len(pl)}'] = (v, td_stand(v, CLR, td=kw('TREEDATA'), npt=1, estab=None,          # metric intree.f:325 reads every id as 1
+        extra='ESTAB\n' + kw('PLOTINFO') + cards([(5, 3), (1, 5)]) + TALLY + PLANT(sp) + 'END\n'),
+        {'tre': tre(SP[v], plots=pl, site=None, scale=2.54 if v == 'bc' else 1.0)})
 addpi('pi_ie_blank', 'DF', ''.join(card(p, *(SITE[p] if p % 2 else ('', '', '', '', ''))) for p in range(1, 10)) + '        -1\n')
 # every bound of esplt2.f's IEND table and the code after it (:230-238); the habitat report shows the groups
 IEND = (269, 299, 319, 335, 385, 394, 399, 499, 509, 515, 519, 522, 523, 524, 529, 564, 579, 584, 589, 599, 634, 637, 644, 649, 659, 669, 689,
@@ -201,11 +212,12 @@ CASES['td_ie_two'] = ('ie', two(td_stand('ie', CLR, estab=TALLY + PLANT('DF')),
                                 td_stand('ie', kw('REWIND', 2) + CLR, td=kw('TREEDATA'), estab=TALLY + PLANT('LP'), sid='SECOND')), {'tre': tre(SP['ie'])})
 # --- SETSITE: IPHAB(I)=ITYPE on every plot
 for v, l in (('ie', 118), ('em', 110), ('kt', 114), ('ci', 412)):
-    for h in (570, 520):
+    h17 = 580 if v == 'ci' else 570                 # ci/habtyp.f NIHMAP: ITYPE 17 = habitats 580-593 (570 is 13); em/habtyp.f has none
+    for h in (570, 520, 580) if v == 'ci' else (570, 520):
         add(f'ss_{v}_{h}', td_stand(v, CLR + kw('SETSITE', 2010, h), loc=(l, 260), ncyc=6, estab=TALLY + PLANT('DF') + kw('TALLYTWO', 2020, 2010)), tre=tre(SP[v]))
-    if v == 'ci': add('ss_ci_570s', td_stand(v, CLR + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=6, estab=TALLY + ADJ(v) + PLANT('DF') + kw('TALLYTWO', 2020, 2010)), tre=tre(SP[v]))
-    add(f'ss_{v}_570p', td_stand(v, CLR + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=4, estab=TALLY + ''.join(PLANT(x, 80) for x in SP[v])), tre=tre(SP[v]))   # ESSUBH's row 9, every species
-    add(f'ss_{v}_570a', td_stand(v, kw('THINBTA', 2010, 0) + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=6, estab=''), tre=tre(SP[v]))   # AUTOES + ingrowth
+    if v == 'ci': add('ss_ci_580s', td_stand(v, CLR + kw('SETSITE', 2010, 580), loc=(l, 260), ncyc=6, estab=TALLY + ADJ(v) + PLANT('DF') + kw('TALLYTWO', 2020, 2010)), tre=tre(SP[v]))
+    add(f'ss_{v}_{h17}p', td_stand(v, CLR + kw('SETSITE', 2010, h17), loc=(l, 260), ncyc=4, estab=TALLY + ''.join(PLANT(x, 80) for x in SP[v])), tre=tre(SP[v]))   # ESSUBH's row 9, every species
+    add(f'ss_{v}_{h17}a', td_stand(v, kw('THINBTA', 2010, 0) + kw('SETSITE', 2010, h17), loc=(l, 260), ncyc=6, estab=ADJ(v)), tre=tre(SP[v]))   # AUTOES + ingrowth
 
 def field(x):
     if x is None: return 'N'
