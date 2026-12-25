@@ -412,7 +412,7 @@ NOCARD = {
     'pn_609_nsap': ('pn', 609, 2, 0, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
     'pn_609_nss': ('pn', 609, 3, 0, 'SS'), 'pn_609_nsp': ('pn', 609, 3, 0, 'SP'),
     'oc_712_nor': ('oc', 712, 3, 0, 'OH RW'), 'oc_712_nro': ('oc', 712, 1, 0, 'RW OH'),
-    'cr_206_nwd': ('cr', 206, 3, 1, 'PI UJ GO EM BK SO AJ RM OJ ER PM PD DF'), 'cr_206_ngo': ('cr', 206, 3, 1, 'PI GO EM BK SO'),
+    'cr_206_nwd': ('cr', 206, 3, 1, 'PI UJ GO EM BK SO AJ RM OJ ER PM PD DF'), 'cr_206_ngo': ('cr', 206, 3, 1, 'PI GO EM BK SO'), 'cr_206_ngw': ('cr', 206, 3, 1, ' '.join(['GO'] * 11)),
     **{f'{v}_{l}_nt{k}': (v, l, 2, 1, ' '.join((x.split() * 14)[:14])) for v, l, k, x in (
         ('ak', 1005, 0, 'LS LP MH RA BA WI SF TA BE RC OS PB AS SU'), ('pn', 609, 0, 'SS IC JP PP RC BM PB CW LL PY CH SF AF NF'),
         ('wc', 603, 0, 'SF AF YC LP WP RW MH WA AS WJ KP HT OT GF'), ('oc', 712, 0, 'PC GF DF WB CP SP MP BR OS BL BO BM MA FL'),
@@ -550,7 +550,7 @@ def vq_main(only):
 # diameters; one hash per equation prefix and forest. nvel_kernel.sha256: family region forest prefix last-3-digits rows hash.
 # Columns VOL(1), (2), (4), (7), (10), HT1PRD, HT2PRD as hex words (the board feet only where BFPFLG = 1).
 KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/volrest1225/nv/kdrv')      # built from nvel_driver.f and the guarded NVEL
-KD10 = [10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
+KD10 = [9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
         265, 297, 330, 360, 361, 409, 410, 452]
 KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
         '801 835 822 827').split()
@@ -599,7 +599,37 @@ def kern_main():
         out.append(f"{fam} {reg} {f} {p} {','.join(xs)} {len(rows)} {z.hexdigest()}\n")
     open(os.path.join(here, 'nvel_kernel.sha256'), 'w').write(''.join(out)); print(len(out), 'kernel groups', sum(int(l.split()[5]) for l in out), 'rows')
 
+# SET=fortyp: fortyp_driver.f (vbase/fortyp.f alone) on generated stocking arrays, one hash of the forest types per block of stands
+FT_SRC = os.environ.get('FT_SRC', '/workspace/.fvsup/tmp/strict/fvs')
+FT_VAL = (0.4, 1.0, 2.5, 3.0, 5.0, 7.3, 10.0, 10.1, 12.3, 20.0, 25.0, 33.3, 50.0, 61.7)
+
+def ft_stands(block, n=5000):
+    x = 7919 * (block + 1)
+    def r(m):
+        nonlocal x
+        x = (x * 1103515245 + 12345) % 2**31
+        return (x >> 12) % m
+    for _ in range(n):
+        g = r(210); k = 1 + r(8); near = r(3)               # near: 0 = groups anywhere, else within 8 of the first one
+        S = [((g if i == 0 else r(210) if near == 0 else (g + r(17) - 8) % 210) + 1, FT_VAL[r(14)]) for i in range(k)]
+        yield (0, 118, 505, 60505, 5050101, 80104)[r(6)], (1, 6, 53)[r(3)], (0, 15, 7)[r(3)], (0.0, 40.0, 35.0, 43.0)[r(4)], (0.0, 124.0, 120.0, 126.0)[r(4)], S
+
+def ft_main():
+    out = []
+    with tempfile.TemporaryDirectory() as td:
+        for v, var in (('sn', 'SN'), ('ie', 'IE')):         # the two sides of fortyp.f:149 and :841
+            subprocess.run(['gfortran-16', '-std=legacy', '-w', f'-I{FT_SRC}/{v}/common', f'-I{FT_SRC}/common', '-o', os.path.join(td, v),
+                            os.path.join(here, 'fortyp_driver.f'), f'{FT_SRC}/vbase/fortyp.f'], cwd=td, check=True)
+            for b in range(20):
+                inp = ''.join(' '.join(map(str, (*q[:5], len(q[5]), *(z for t in q[5] for z in t)))) + '\n' for q in ft_stands(b))
+                r = subprocess.run(['timeout', '60', os.path.join(td, v), var], input=inp, capture_output=True, text=True, check=True)
+                o = r.stdout.split(); assert len(o) == 5000
+                if os.environ.get('KEEP'): open(os.path.join(os.environ['KEEP'], f'{var}_{b}.txt'), 'w').write(r.stdout)
+                out.append(f"{var} {b} {len(set(o))} {hashlib.sha256((' '.join(o)).encode()).hexdigest()}\n")
+    open(os.path.join(here, 'fortyp.sha256'), 'w').write(''.join(out)); print(len(out), 'forest type blocks')
+
 if __name__ == '__main__':
+    if os.environ.get('SET') == 'fortyp': ft_main(); sys.exit()
     if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
     if os.environ.get('SET', 'voleqnum') == 'voleqnum': vq_main(only)       # SET=voleqnum / SET=methods: one of the two sets

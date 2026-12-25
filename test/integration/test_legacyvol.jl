@@ -133,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 586
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 587
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -159,7 +159,7 @@ end
 
 # ---- NVEL kernels vs VOLINITNVB alone (make_goldens.py SET=kernel, nvel_driver.f) -------------------------------------
 # nvel_kernel.sha256: family region forest prefix species rows hash; the grid is make_goldens.py's kern_rows.
-const _KD10 = (10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211,
+const _KD10 = (9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211,
                236, 265, 297, 330, 360, 361, 409, 410, 452)
 function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
     F = FVSjl
@@ -198,7 +198,7 @@ end
 function _kern_check(l)
     fam, reg, forest, pre, xs, n, gold = split(l); io = IOBuffer(); rows = 0; f = parse(Int, forest); r = parse(Int, reg)
     big = fam == "dve" || fam == "clk" || startswith(fam, "dfc"); s2 = fam == "clk" ? 0.5f0 : 1f0
-    for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 37) : (1:37))
+    for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 38) : (1:38))
         d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
         for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100)[(d10 <= 70 ? 1 : 2):4]
             for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
@@ -219,6 +219,51 @@ end
     @testset "$(join(split(l)[1:4], ' '))" for l in eachline(joinpath(_LV_DIR, "nvel_kernel.sha256"))
         @test _kern_check(l)
     end
+end
+
+@testset "Numbers without a volume to match" begin
+    @test_throws ErrorException FVSjl.r9_dvee_call(FVSjl._r9_veq("C00DVEE315"), "C00DVEE315", 5, 14f0, 70f0, true, 9f0, 4f0; bfpflg = true, spflg = true,
+                                                   live = true, bark = 0.9f0, fclass = 78)                 # honer.f:270
+    @test_throws ErrorException FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "100JB2W202")            # profile.f:1403
+    @test FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "632BEHW202") === nothing
+end
+
+# ---- FORTYP's decision tree vs vbase/fortyp.f alone (make_goldens.py SET=fortyp, fortyp_driver.f; stands as in its ft_stands) ----
+const _FT_VAL = (0.4f0, 1f0, 2.5f0, 3f0, 5f0, 7.3f0, 10f0, 10.1f0, 12.3f0, 20f0, 25f0, 33.3f0, 50f0, 61.7f0)
+function _ft_block(var::String, block::Int)
+    x = 7919 * (block + 1)
+    r(m) = (x = (x * 1103515245 + 12345) % 2^31; (x >> 12) % m)
+    s = zeros(Float32, 210); out = Int[]
+    for _ in 1:5000
+        fill!(s, 0f0)
+        g = r(210); k = 1 + r(8); near = r(3)
+        for i in 1:k
+            j = i == 1 ? g : near == 0 ? r(210) : mod(g + r(17) - 8, 210)
+            s[j + 1] = _FT_VAL[r(14) + 1]
+        end
+        kod = (0, 118, 505, 60505, 5050101, 80104)[r(6) + 1]; st = (1, 6, 53)[r(3) + 1]; cty = (0, 15, 7)[r(3) + 1]
+        lat = (0f0, 40f0, 35f0, 43f0)[r(4) + 1]; lon = (0f0, 124f0, 120f0, 126f0)[r(4) + 1]
+        push!(out, FVSjl._fortyp(s, var, kod, st, cty, lat, lon))
+    end
+    haskey(ENV, "LV_KEEP") && write(joinpath(ENV["LV_KEEP"], "$(var)_$block.jl"), join(out, '\n') * '\n')
+    return bytes2hex(SHA.sha256(join(out, ' ')))
+end
+@testset "FORTYP vs the driver: $var" for var in ("SN", "IE")
+    for l in eachline(joinpath(_LV_DIR, "fortyp.sha256"))
+        v, b, _, gold = split(l)
+        v == var && @test _ft_block(var, parse(Int, b)) == gold
+    end
+end
+
+# fmsnft.f:75-88 / fmcsft.f:70-83: ATAVH (not AVH) above 50 / 30 ft with stocking class 3 or more; stkval.f ISTCL limits
+@testset "FFE forest type and stocking class limits" begin
+    for v in (FVSjl.Southern(), FVSjl.CentralStates())
+        s = FVSjl.StandState(v); s.plot.avg_height = 99f0
+        ft(t, c, h) = (s.plot.forest_type = t; s.plot.stocking_class = c; s.plot.at_avg_ht = h; FVSjl.ffe_forest_type(s))
+        @test (ft(162, 3, 50f0), ft(162, 3, 50.01f0), ft(162, 2, 51f0), ft(161, 3, 51f0)) == (0, 5, 0, 0)
+        @test (ft(501, 3, 30f0), ft(501, 3, 30.01f0), ft(503, 2, 31f0), ft(503, 3, 31f0)) == (1, 6, 1, 6)
+    end
+    @test FVSjl._stocking_class.((100.01f0, 100f0, 99.99f0, 60f0, 59.9f0, 35f0, 34.9f0, 10f0, 9.9f0)) == (1, 0, 2, 2, 3, 3, 4, 4, 5)
 end
 
 # INTL14 (volume/NVEL/scrib.f:196-263): values printed by the Fortran routine compiled alone, at the JJJ = 24/25 and 74/75

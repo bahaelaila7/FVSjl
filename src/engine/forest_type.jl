@@ -38,6 +38,9 @@ end
 @inline _forest_cf(d::Float32, ttst51::Float32, dmxss::Float32) =
     d >= 5f0 ? 1f0 : (dmax = ttst51 >= 10f0 ? 5f0 : dmxss; dmax > 0f0 ? d / dmax : 0f0)
 
+# stkval.f ISTCL: strict limits on both sides of 100, so a TOTSTK of exactly 100 keeps the initial 0
+@inline _stocking_class(t::Float32) = t > 100f0 ? 1 : t == 100f0 ? 0 : t >= 60f0 ? 2 : t >= 35f0 ? 3 : t >= 10f0 ? 4 : 5
+
 function _stkval_stocking(st::StandState)
     coef = st.coef
     isct = st.control.sp_count_tab; ind1 = st.scratch.idx1
@@ -110,7 +113,7 @@ function _stkval_stocking(st::StandState)
         (1 <= grp <= 210) && !isempty(strip(fiajsp[ispc])) && (s[grp] += acc)
     end
     # stocking class (stkval.f:498) and size class (stkval.f:487-496)
-    istcl = totstk > 100f0 ? 1 : totstk == 100f0 ? 0 : totstk >= 60f0 ? 2 : totstk >= 35f0 ? 3 : totstk >= 10f0 ? 4 : 5
+    istcl = _stocking_class(totstk)
     iszcl = totstk < 10f0 ? 5 : szcl1 > totstk * 0.5f0 ? 3 : szcl2 > szcl3 ? 2 : 1
     return s, Int32(iszcl), Int32(istcl)
 end
@@ -138,6 +141,12 @@ function compute_forest_type!(st::StandState)
     species_sort!(st)
     s, iszcl, istcl = _stkval_stocking(st)
     st.plot.size_class = iszcl; st.plot.stocking_class = istcl
+    st.plot.forest_type = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    return st.plot.forest_type
+end
+
+# FORTYP's decision tree on the stocking array S.
+function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate::Int, icnty::Int, tlat::Float32, tlong::Float32)::Int32
     sftwds = _stk_acc(_stk_acc(0f0, s, 1:58) + s[60], s, 62:79) + s[161] + s[162] + s[170]
     trfirspr = _stk_acc(0f0, s, 1:5) + s[7] + s[9] + s[14] + s[15] + s[28] + s[34] + s[35]
     spsafir  = s[4] + s[14] + s[15]
@@ -295,8 +304,7 @@ function compute_forest_type!(st::StandState)
     ift = Int32(0)
 
     if totstk / pcond < Float32(10)
-        st.plot.forest_type = Int32(999)   # NONSTOCKED — skip the decision tree
-        return Int32(999)
+        return Int32(999)   # NONSTOCKED — skip the decision tree
     end
 
 
@@ -858,8 +866,6 @@ function compute_forest_type!(st::StandState)
     # — county 0/coastal with a POSITIVE lat/long — outside 37-42N × 123-125W), sugar pine/incense cedar, PP/Jeffrey
     # with PP stocking < 80%, and white/red fir with true-fir stocking < 80% all become 371 CALIFORNIA MIXED CONIFER.
     # jl left this block empty ⇒ ForTyp 221/261/201/222 where FVS reports 371 (NC/SO/CA/WS).
-    istate = Int(st.plot.state); icnty = Int(st.plot.county)
-    tlat = st.plot.latitude; tlong = st.plot.longitude
     if istate == 6 || irgn == 5
         if !(icnty in (0, 15, 23, 41, 45, 55, 81, 85, 87, 97))                  # N. CA counties
             ift == 201 && (ift = Int32(371))                                    # DOUGLAS-FIR NOT ALONG N. CA COAST
@@ -873,6 +879,5 @@ function compute_forest_type!(st::StandState)
         (ift == 261 || ift == 262) && trufir < eighty && (ift = Int32(371))     # WHITE FIR / RED FIR
     end
     ift == 0 && (ift = Int32(998))                                              # fortyp.f:1145 OTHER OR UNKNOWN
-    st.plot.forest_type = Int32(ift)
     return Int32(ift)
 end

@@ -412,6 +412,7 @@ to R6VOL (no MRULES region dependence on this path).
 """
 function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, dbhmin::Float32, lbf, lft;
                       mtopp::Float32 = 4.5f0, intl = nothing, zone::Int = 1, pnwfix::Bool = false)
+    d < 1f0 && return 0f0, 0f0, 0f0, 0f0              # r6vol.f:48 ERRFLAG 3
     ht1 = 0f0
     dbtbh = d * (1f0 - bark)                          # double bark thickness (fvsvol.f:153)
     dbhib = d - dbtbh
