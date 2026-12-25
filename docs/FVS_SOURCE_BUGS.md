@@ -498,19 +498,26 @@ would wipe out are capped, and the excess (SHORT) is searched again with `NPASS=
 - **C. Underflow (stock, trapping build).** `(1-EFFTR)**NPASS` underflows once the search has raised NPASS far enough; the
   upstream makefile traps underflow, so this crashes before B can loop.
 - **D. AK/BM/ACD** lacked the step-down `IFIX` overflow guard the other copies got on 2026-12-21 (section above).
+- **E. ON's mortality rate underflows (stock, trapping build).** `canada/on/varmrt.f` clamps the Penner logit to ±88,
+  but `EXP(-88.)` and `1/(1+EXP(88.))` are both below the smallest normal REAL, so a tree whose X passes ±88 traps:
+  a large tree in a stand of small ones (DM/DQM large, negative MB4) or a large tree in a group with a big DM² term.
 
 **Fix** (fires only where upstream crashes, never ends or stops short; identical everywhere else):
 A: `TEMSUM.EQ.0` with `TPAREM.GT.0` ⇒ `NPASS=NPASS+MINSTP`, `ISWTCH=2`, search again (the stock +Inf step); with
 `TPAREM=0` nothing more can be killed. B: in the "too big" branch, `TEMKIL/TPAREM.GT.1.2` ⇒ kill every killable record
 (TEMWK2 = TPA left, ADJUST = 1) and end the search (LKILAL). C: when `NPASS·ln(1-EFFTR) < −23` the power is below 1e-10
 and `-TPALFT*(power-1.0)` is exactly TPALFT in REAL*4, so assign TPALFT and skip the power. D: the step-down guard.
+E: clamp at ±80 instead (PEFF is 1.0 for X < −17 and 1−PEFF is 1.0 for X > 17.3 in REAL*4, so nothing else changes;
+1,500 random ON cases bit-identical without traps). `canada/bc/regent.f:1401,1859` use the same `EXP(MAX(-88.0,…))`
+on a height increment that is used further, so that change is not bit-identical there; not changed (no case reaches it).
 FVSjl: `_varmrt_killall!` / `_varmrt_killable` (src/variants/southern/mortality.jl), used by `_varmrt!`, `_tt_ttmrt!`
-and `on_varmrt!`; C needs no FVSjl change (Julia does not trap, and the result is bit-identical).
+and `on_varmrt!`; C and E need no FVSjl change (Julia does not trap, and the results are bit-identical).
 
 **Measured** — direct calls of the routine on random tree lists built to stress the search (test/fixtures/varmrt_search,
 1,500 cases per routine, targets up to 3 × the trees left), unfixed routine without FP traps:
-the search never converges in 551 CS, 653 TT and 687 UT cases (still searching after 3 s, or NPASS wrapped and the
-kills came back NaN), and 11 CS cases stop short (worst 7.4 % of the target). With the upstream trapping flags the unfixed CS routine crashes on 990 of 2,000 such cases.
+the search never converges in 551 CS, 653 TT, 687 UT and 678 ON cases (still searching after 3 s, or NPASS wrapped
+and the kills came back NaN), and 11 CS cases stop short (worst 7.4 % of the target). With the upstream trapping flags
+the unfixed CS routine crashes on 990 of 2,000 such cases.
 Fixed routine: every case finishes, none short, results bit-identical with and without FP traps, and FVSjl matches it
 bit for bit (test/unit/test_varmrt_search.jl). Real stands: all 1,594 tiered cases of the 16 variants give
 byte-identical output with the fixed oracles (the guards never fire on them). Shared oracles rebuilt 2026-12-25

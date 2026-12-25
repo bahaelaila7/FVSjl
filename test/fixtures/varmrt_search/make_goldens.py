@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Regenerate the direct-VARMRT goldens (test/unit/test_varmrt_search.jl).
 
-The mortality-rate search (cs/varmrt.f, tt/ttmrt.f, ut/utmrt.f) is called directly by a small Fortran driver
-(vmdrv.f below) on random tree lists. <v>.in is the driver input: exact REAL*4 bits of AVH, TOKILL and each record's
-ISP, ICR, HT, PCT, PROB. <v>.out is what the FIXED routine returns (SUMKIL and every WK2, as hex). <v>.tags records
+The mortality-rate search (cs/varmrt.f, tt/ttmrt.f, ut/utmrt.f, canada/on/varmrt.f) is called directly by a small
+Fortran driver (vmdrv.f below) on random tree lists. <v>.in is the driver input: exact REAL*4 bits of AVH, TOKILL and
+each record's ISP, ICR, HT, PCT, PROB; ON (whose EFFTR is the Penner equation) also BA, DQ10, SITEAR(1..MAXSP) and DBH. <v>.out is what the FIXED routine returns (SUMKIL and every WK2, as hex). <v>.tags records
 what the routine WITHOUT the 2026-12-25 guards does with the case, built without FP traps: 'same', 'diff' (a
 different kill) or 'hang' (the search never ends: no result in 3 s). A search that never ends eventually wraps NPASS and
 returns NaN kills ('diff'), so the hang/diff split depends on machine speed; <v>.in/<v>.out do not.
 
-    python3 make_goldens.py <fixed_fvs_src> <unfixed_fvs_src>
+    python3 make_goldens.py <fixed_fvs_src> <unfixed_fvs_src> [variant ...]
 
 <fixed_fvs_src> = the oracle source with docs/patches/livecrash_varmrt_search.patch applied (/workspace/.fvsup/tmp/strict/fvs
 after 2026-12-25); <unfixed_fvs_src> = the same without it (/workspace/.fvsup/tmp/varmrt1225/orig holds the 16 files;
@@ -18,9 +18,11 @@ Kept from a 1500-case pool (seed 11): every 'diff' case, the first 80 'hang' and
 """
 import os, random, shutil, struct, subprocess, sys, tempfile
 
-FIXED, UNFIXED = sys.argv[1], sys.argv[2]
+FIXED, UNFIXED, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
 here = os.path.dirname(os.path.abspath(__file__))
-ROUTINES = {'cs': ('varmrt.f', 'VARMRT', 96), 'tt': ('ttmrt.f', 'TTMRT', 18), 'ut': ('utmrt.f', 'UTMRT', 24)}
+ROUTINES = {'cs': ('cs/varmrt.f', 'VARMRT', 96), 'tt': ('tt/ttmrt.f', 'TTMRT', 18), 'ut': ('ut/utmrt.f', 'UTMRT', 24),
+            'on': ('canada/on/varmrt.f', 'VARMRT', 72)}
+INCS = {'on': ['canada/on', 'common']}
 NPOOL, SEED, NSAME, NHANG = 1500, 11, 150, 80
 STOCK = '-fPIC -g -cpp -DCMPgcc -Wall -Wno-integer-division -ffpe-trap=invalid,zero,underflow,overflow,denormal -fbacktrace -w'
 NOTRAP = '-fPIC -g -cpp -DCMPgcc -w'
@@ -61,14 +63,24 @@ DRIVER = """      PROGRAM VMDRV
 f2i = lambda x: struct.unpack('<i', struct.pack('<f', x))[0]
 i2f = lambda h: struct.unpack('>f', bytes.fromhex(h))[0]
 r32 = lambda x: struct.unpack('<f', struct.pack('<f', x))[0]
+# ON: header adds BA and DQ10 (the routine's 4th argument), then a line of SITEAR, and each record adds DBH
+DRIVER_ON = (DRIVER.replace("      REAL TOKILL,SUMKIL", "      REAL TOKILL,SUMKIL,DQ10")
+             .replace("      INTEGER I,K,NC,IB,IB2,IB3", "      INTEGER I,K,NC,IB,IB2,IB3,IB4,IB5,IS(MAXSP)")
+             .replace("        READ(5,*) ITRN,IB,IB2\n", "        READ(5,*) ITRN,IB,IB2,IB4,IB5\n        BA=TRANSFER(IB4,1.0)\n"
+                      "        DQ10=TRANSFER(IB5,1.0)\n        READ(5,*) (IS(I),I=1,MAXSP)\n"
+                      "        DO I=1,MAXSP\n          SITEAR(I)=TRANSFER(IS(I),1.0)\n        ENDDO\n")
+             .replace("          READ(5,*) ISP(I),ICR(I),IB,IB2,IB3\n", "          READ(5,*) ISP(I),ICR(I),IB,IB2,IB3,IB4\n"
+                      "          DBH(I)=TRANSFER(IB4,1.0)\n")
+             .replace("CALL SUBNAM(TOKILL,.FALSE.,SUMKIL)", "CALL SUBNAM(TOKILL,.FALSE.,SUMKIL,DQ10)"))
 
 def build(src, v, flags, wd):
     f, sub, _ = ROUTINES[v]
     os.makedirs(wd, exist_ok=True)
-    open(os.path.join(wd, 'vmdrv.f'), 'w').write(DRIVER.replace('SUBNAM', sub))
-    shutil.copy(os.path.join(src, v, f), wd)
-    inc = f'-I {FIXED}/{v}/common -I {FIXED}/common'   # include files are the same in both trees
-    subprocess.run(f'gfortran-16 -c {flags} {inc} vmdrv.f -o vmdrv.o && gfortran-16 -c {flags} {inc} {f} -o rt.o && '
+    drv = DRIVER_ON if v == 'on' else DRIVER
+    open(os.path.join(wd, 'vmdrv.f'), 'w').write(drv.replace('SUBNAM', sub))
+    shutil.copy(os.path.join(src, f), os.path.join(wd, 'rt.f'))
+    inc = ' '.join(f'-I {FIXED}/{d}' for d in INCS.get(v, [f'{v}/common', 'common']))   # include files: same in both trees
+    subprocess.run(f'gfortran-16 -c {flags} {inc} vmdrv.f -o vmdrv.o && gfortran-16 -c {flags} {inc} rt.f -o rt.o && '
                    f'gfortran-16 vmdrv.o rt.o -o vmdrv', shell=True, cwd=wd, check=True)
     return os.path.join(wd, 'vmdrv')
 
@@ -81,14 +93,23 @@ def cases(v):
                   r32(rng.uniform(0.005, 1.5) if small else rng.uniform(0.5, 60.0))) for _ in range(n)]
         avh = r32(rng.uniform(5.0, 100.0)); tot = sum(t[4] for t in trees)
         tk = r32(tot * rng.choice([rng.uniform(0.01, 0.5), rng.uniform(0.5, 1.0), rng.uniform(0.95, 1.3), rng.uniform(1.0, 3.0)]))
-        out.append((avh, tk, trees))
+        if v == 'on':      # extra draws after the shared ones, so the CS/TT/UT pools are unchanged
+            trees = [t + (r32(rng.uniform(0.1, 40.0)),) for t in trees]
+            extra = (r32(rng.uniform(1.0, 300.0)), r32(rng.uniform(0.5, 30.0)), [r32(rng.uniform(20.0, 120.0)) for _ in range(maxsp)])
+        else:
+            extra = None
+        out.append((avh, tk, trees, extra))
     return out
 
 def feed(cs):
     L = [str(len(cs))]
-    for avh, tk, tr in cs:
-        L.append(f'{len(tr)} {f2i(avh)} {f2i(tk)}')
-        L += [f'{a} {b} {f2i(c)} {f2i(d)} {f2i(e)}' for a, b, c, d, e in tr]
+    for avh, tk, tr, ex in cs:
+        if ex is None:
+            L.append(f'{len(tr)} {f2i(avh)} {f2i(tk)}')
+        else:
+            L.append(f'{len(tr)} {f2i(avh)} {f2i(tk)} {f2i(ex[0])} {f2i(ex[1])}')
+            L.append(' '.join(str(f2i(x)) for x in ex[2]))
+        L += [f'{t[0]} {t[1]} ' + ' '.join(str(f2i(x)) for x in t[2:]) for t in tr]
     return '\n'.join(L) + '\n'
 
 def run(exe, cs):
@@ -107,7 +128,7 @@ def run(exe, cs):
         return list(ex.map(one, cs))
 
 with tempfile.TemporaryDirectory() as td:
-    for v in ROUTINES:
+    for v in (ONLY or ROUTINES):
         cs = cases(v)
         new = run(build(FIXED, v, STOCK, f'{td}/{v}.new'), cs)
         old = run(build(UNFIXED, v, NOTRAP, f'{td}/{v}.old'), cs)
@@ -134,7 +155,7 @@ with tempfile.TemporaryDirectory() as td:
         from collections import Counter
         def short(res):                       # cases more than 0.01% short of min(TOKILL, TPA left); worst fraction
             n = 0; w = 0.0
-            for (avh, tk, tr), r in zip(cs, res):
+            for (avh, tk, tr, _), r in zip(cs, res):
                 if r[0] != 'ok': continue
                 want = min(tk, sum(t[4] for t in tr)); got = i2f(r[1][0].split()[2])
                 f = (want - got) / want if want > 0 else 0.0
