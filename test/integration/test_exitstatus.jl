@@ -17,7 +17,9 @@
 using Test, FVSjl, SQLite, SHA
 
 const _XS_DIR = joinpath(@__DIR__, "..", "fixtures", "exitstatus")
-const _XS_CASES = sort([f[1:end-7] for f in readdir(_XS_DIR) if endswith(f, ".key.in")])
+const _XS_ONLY = split(get(ENV, "XS_ONLY", ""), ','; keepempty = false)   # optional case-name prefixes (mutation runs)
+const _XS_CASES = sort([f[1:end-7] for f in readdir(_XS_DIR) if endswith(f, ".key.in") &&
+                        (isempty(_XS_ONLY) || any(p -> startswith(f, p), _XS_ONLY))])
 _xs_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _xs_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _xs_field(v::Integer) = string(v)
@@ -46,7 +48,7 @@ end
 const _XS_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in eachline(joinpath(_XS_DIR, "rc.txt"))))
 
 @testset "exit status + FFERT/ESTAB warning paths vs FVS{v}_up" begin
-    @test length(_XS_CASES) == length(_XS_GOLD) == length(_XS_RC) == 37
+    @test length(_XS_GOLD) == length(_XS_RC) == 37 && (length(_XS_CASES) == 37 || !isempty(_XS_ONLY))
     d = mktempdir()
     cp(joinpath(_XS_DIR, "stands.db"), joinpath(d, "stands.db"); force = true)
     for c in _XS_CASES
