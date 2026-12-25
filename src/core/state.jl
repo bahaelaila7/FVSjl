@@ -558,6 +558,7 @@ mutable struct Control
     # first stand; true elsewhere.
     dbs_inited::Bool
     ext_stub_strict::Bool
+    insects_all::Bool            # with_disabled_insects: run the insect models FVSjl rejects by default (errgro.jl)
     dm_block_open::Bool
     habtyp_done::Bool          # HABTYP ran for this stand (DB PV_CODE / STDINFO) ⇒ initre.f:384 skips its default call
     evmon_err_cycle::Int32     # ON: the last cycle whose IF-condition ALGEVL errors (FVS21) were recorded (one pair per IF block per cycle)
@@ -805,7 +806,7 @@ function Control()
         false, false, false, false, false, false,                # CARBREDB, POTFIRDB, SNAGSUDB, SNAGOUDB, DWDVLDB, DWDCVDB
         false, false, false, false,                              # FMIN SNAGSUM, SNAGOUT, DWDVLOUT, DWDCVOUT
         String[], String[], nothing, true,                       # error_msgs, error_sids, case_snap, dbs_inited
-        false, false, false, Int32(-1),                          # ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
+        false, false, false, false, Int32(-1),                   # ext_stub_strict, insects_all, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded

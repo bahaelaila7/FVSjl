@@ -5183,6 +5183,7 @@ const _MISIN_KEYWORDS = Set(["MISTMULT", "MISTHMOD", "END", "MISTPREF", "MISTMOR
 
 function process_keywords!(s::StandState, kr::KeywordReader, base_path::AbstractString)
     fl           = _KwFlags(false, false)
+    s.control.insects_all = get(task_local_storage(), :fvsjl_disabled_insects, false)
     nkw          = 0       # real keywords seen (0 ⇒ bare STOP/EOF, not a stand)
     # INITRE end (initre.f:334-336): if no TREEDATA keyword ran, read the tree file once
     # anyway — so a stand without TREEDATA (e.g. snt01's FFE stand, which only REWINDs the
@@ -5212,7 +5213,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # ex*.f stub IN entry (exrd.f RDIN, excov.f CVIN, exmist.f MISIN, exclim.f CLIN): ERRGRO(.TRUE.,11) and return
         # without reading the block, so every following record goes through the base reader (initre.f FNDKEY): a name
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.
-        if kw in ext_stub_keywords(s.variant)
+        if kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
             errgro!(s, 11); s.control.ext_stub_strict = true; continue
         elseif kw in ext_silent_stub_keywords(s.variant)
             s.control.ext_stub_strict = true; continue

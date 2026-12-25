@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as td:
             f.endswith('.db') and shutil.copy(os.path.join(here, f), td)
         r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 300 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        assert r.returncode in (0, 10, 20), f'{case}: oracle rc {r.returncode}'
+        assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         sf, dst = os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save')
         if os.path.exists(sf):                       # NOTREES probes without ECHOSUM write no .sum

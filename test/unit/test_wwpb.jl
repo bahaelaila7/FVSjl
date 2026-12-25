@@ -77,6 +77,7 @@ const _WWPB_BLOCK = "BMIN\n" *
 # A BMIN block that only names the extension (all defaults) — for the inert A/B.
 const _WWPB_MIN = "BMIN\nEND\n"
 
+FVSjl.with_disabled_insects() do
 @testset "Westwide Pine Beetle (WWPB) — BMIN block + BMRANN RNG (inert seam)" begin
 
     @testset "BMRANN Lehmer stream (bit-exact vs pristine bmrann.f, seed 55329)" begin
@@ -449,3 +450,4 @@ const _WWPB_MIN = "BMIN\nEND\n"
         @test m20 < 125.0f0          # bounded by the stand (never over-kills)
     end
 end
+end   # with_disabled_insects

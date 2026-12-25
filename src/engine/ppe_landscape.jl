@@ -380,10 +380,11 @@ PPELiveMember(keyfile::AbstractString; area::Real=1.0, xloc::Real=0.0, yloc::Rea
 # Build one member's projectable StandState (the run_keyfile prelude: first stand of the
 # keyfile, notre! + setup_growth! + compute_volumes!). Returns (state, stand_id, mgmt_id).
 function _ppe_member_state(keyfile::AbstractString; variant, faithful::Bool=true)
-    local st = nothing
-    for s in each_stand(keyfile; variant = variant, faithful = faithful)
-        s.control.unprocessed && continue          # never reached PROCESS (each_stand)
-        st = s; break                          # one stand per member keyfile
+    st = with_disabled_insects() do            # the landscape driver IS the WWPB build: its members' BMIN blocks are read
+        for s in each_stand(keyfile; variant = variant, faithful = faithful)
+            s.control.unprocessed || return s  # skips a stand that never reached PROCESS; one stand per member keyfile
+        end
+        nothing
     end
     st === nothing && error("PPE live: keyfile $keyfile produced no stand")
     notre!(st); setup_growth!(st); compute_volumes!(st)

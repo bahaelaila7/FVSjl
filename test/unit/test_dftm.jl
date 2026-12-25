@@ -96,6 +96,7 @@ DFTM
 END
 """
 
+FVSjl.with_disabled_insects() do
 @testset "Douglas-fir Tussock Moth (DFTM) — integrator + coupling" begin
 
     # -------------------------------------------------------------------------
@@ -835,3 +836,4 @@ END
         @test rows(dftm_key) == base       # full DFTM block ⇒ still byte-identical (inert seam)
     end
 end
+end   # with_disabled_insects

@@ -102,7 +102,7 @@ STOP
 
     # ---- (B) COLLAPSE — MXSTND=1 live == single-stand run_keyfile DISPERSE (byte-id) ----
     D = "01-01-2026"; Tm = "12:00:00"
-    ref1 = F.run_keyfile(kA; variant = V, date = D, time = Tm)
+    ref1 = F.with_disabled_insects(() -> F.run_keyfile(kA; variant = V, date = D, time = Tm))
     res1 = F.ppe_run_landscape_live!([mk(kA, 0.0, 40.0)]; variant = V, iyr1 = 1, iyr2 = 3,
                                      date = D, time = Tm)
     @test res1.sums[1] == ref1

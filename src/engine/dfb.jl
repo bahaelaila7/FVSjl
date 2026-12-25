@@ -428,16 +428,28 @@ const DFB_WINSUC = Float32[
 const _DFB_IFVSSP_IE = Int[1,2,3,4,5,6,7,8,9,10,11,22,23,36,33,26,38,19,24,30,30,18,17]
 const _DFB_IFVSSP_PN = Int[16,13,4,9,15,8,39,34,14,8,7,31,12,1,10,3,35,6,5,11,18,18,
                            18,18,32,19,24,29,26,36,22,37,38,18,30,18,30,30,30]
+const _DFB_IFVSSP_BC = Int[1,2,3,4,5,6,7,8,9,10,19,19,24,3,19]
+const _DFB_IFVSSP_BM = Int[1,2,3,4,11,26,7,8,9,10,22,23,38,34,19,24,17,18]
+const _DFB_IFVSSP_CI = Int[1,2,3,4,5,6,7,8,9,10,22,38,19,26,30,23,24,17,18]
+const _DFB_IFVSSP_EC = Int[1,2,3,16,6,4,7,8,9,10,5,11,38,22,39,13,36,34,26,18,18,18,
+                           18,32,18,19,24,29,18,30,17,18]
+const _DFB_IFVSSP_TT = Int[22,23,3,33,20,19,7,8,9,10,26,26,18,18,24,30,17,18]
+const _DFB_IFVSSP_UT = Int[22,23,3,13,20,19,7,8,9,10,33,26,18,33,26,26,33,24,24,30,18,30,17,18]
 """
     dfb_ifvssp(variant) -> Vector{Int} | nothing
 
 The FVS-species → DFB-species (WINSUC) crosswalk for a DFB-linked variant (dfblkd<v>.f `IFVSSP`).
-Only IE and PN are tabled here (the two windthrow-validated variants); returns `nothing` elsewhere,
-which keeps DFBWIN inert for a variant whose table has not been ported.
+`nothing` where the block data has none: CR's dfblkdcr.f does not set IFVSSP (WINSUC(0) in FVS) and no other variant links DFB.
 """
 function dfb_ifvssp(variant)
     variant isa InlandEmpire     && return _DFB_IFVSSP_IE
     variant isa PacificNorthwest && return _DFB_IFVSSP_PN
+    variant isa BritishColumbia  && return _DFB_IFVSSP_BC
+    variant isa BlueMountains    && return _DFB_IFVSSP_BM
+    variant isa CentralIdaho     && return _DFB_IFVSSP_CI
+    variant isa EastCascades     && return _DFB_IFVSSP_EC
+    variant isa Teton            && return _DFB_IFVSSP_TT
+    variant isa Utah             && return _DFB_IFVSSP_UT
     return nothing
 end
 

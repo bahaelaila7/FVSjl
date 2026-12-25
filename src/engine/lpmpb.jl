@@ -639,7 +639,7 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "MAXYEARS"           # opt 21
             (r.present[1] && 1.0f0 <= r.values[1] <= 30.0f0) && (m.mpmxyr = Int32(trunc(Int, r.values[1])))
         elseif k == "POPDYN"             # opt 26
-            m.lpopdy = true
+            s.control.insects_all ? (m.lpopdy = true) : errgro!(s, 11)   # rejected: disabled_insect_keywords
         elseif k == "NOPOPDYN"           # opt 27
             m.lpopdy = false
             r.present[1] && (m.ibouse = r.values[1] >= 1.0f0 ? Int32(1) : Int32(0))

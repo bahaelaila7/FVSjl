@@ -405,6 +405,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
         elseif k == "NOPERDAM"               # opt 13
             w.lbwpdm = false
         elseif k == "GENDEFOL"               # opt 14 — BUDLITE outbreak (stochastic, needs weather)
+            s.control.insects_all || (errgro!(s, 11); continue)   # rejected: disabled_insect_keywords
             w.lbudl = true
             # bwein.f:631-647 opt 15: IOBACT=field1 (1=current outbreak active), IYROBL=field2
             # (year last outbreak started, default ILOBYR). IBWCHK=1 ⇒ read the weather file at END.

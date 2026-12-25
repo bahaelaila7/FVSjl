@@ -29,7 +29,7 @@ const FVS_BASE_KEYWORDS = Set([
 # Extension IN keywords whose variant build links the ex*.f stub that raises ERRGRO(.TRUE.,11) (exclim.f CLIN,
 # excov.f CVIN, exmist.f MISIN, exrd.f RDIN — per bin/FVS<v>_buildDir). The stub reads nothing, so the block's
 # sub-keywords and its END reach the base reader (FVS01 each). (exbm/exbrus/exdfb/exdftm/exmpb are stubs in these
-# builds too, but jl runs those extensions — not switched here.)
+# builds too; see `disabled_insect_keywords`.)
 ext_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast}) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DFTM", "BRUST", "DFB")
 # ON additionally links the exfert.f / execon.f stubs (FFIN, ECIN; bin/FVSon_buildDir): FERTILIZ and ECON raise the same FVS11. (BGCIN, exbgc.f, is not
 # in the keyword table here — FVS01 at the opener, like every build.) MEASURED FVSon_tiered kwcov_ext on_{fertiliz,econ_*,mpb_*,dftm_*,brust_*,dfb_*}.
@@ -44,6 +44,21 @@ ext_stub_keywords(::SoutheastAlaska) = ("CLIMATE", "RDIN")
 ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
+
+# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the ones whose FVS code was found correct
+# (DFB, BRUST, MPB rate-of-loss, WSBW DEFOL) in the western variants and follows live's rejection (FVS11, block unread) for
+# those that are defective or untested in FVS: DFTM (Douglas-fir tussock moth), BMIN (Westwide Pine Beetle; exbm.f BMIN itself
+# stops live, it writes to an unopened unit), and the options POPDYN (MPB) and GENDEFOL (WSBW).
+# docs/FVS_SOURCE_BUGS.md "Insect models". The ported code stays reachable through `with_disabled_insects`.
+disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
+
+"""
+    with_disabled_insects(f)
+
+Run `f()` with the insect models that FVSjl rejects by default (DFTM, BMIN, MPB POPDYN, WSBW GENDEFOL) switched on, for tests of the
+ported code. Applies to every stand the current task reads inside `f`.
+"""
+with_disabled_insects(f) = task_local_storage(f, :fvsjl_disabled_insects, true)
 
 # Fortran Iw edit descriptor (right-justified; w asterisks on overflow).
 _fI(n::Integer, w::Int) = (t = string(n); length(t) > w ? "*"^w : lpad(t, w))
