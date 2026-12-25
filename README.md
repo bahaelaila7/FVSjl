@@ -224,6 +224,22 @@ FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please 
 to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
 reported) as the underlying models.
 
+## How to cite
+
+GitHub's "Cite this repository" button gives a ready citation, taken from [CITATION.cff](CITATION.cff). In BibTeX:
+
+```bibtex
+@software{alaila_fvsjl,
+  author  = {AlAila, BahaaEddin},
+  title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
+  year    = {2026},
+  version = {0.1.0},
+  url     = {https://github.com/bahaelaila7/FVSjl}
+}
+```
+
+Name the version you used, and cite FVS (and NVEL where volumes are reported) as the underlying models.
+
 ## License
 
 FVSjl is released under the [MIT License](LICENSE). The original FVS and NVEL works keep their own terms, described
