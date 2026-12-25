@@ -67,6 +67,9 @@ ECON_DIR = os.path.join(here, '..', 'econ_logs')
 # FMIN SNAGSUM/CARBREPT; FVS_Carbon/FVS_SnagSum/FVS_Hrv_Carbon hashed by rowid.
 FFE = {f'{v}_f0': (v, st, VOL('0.0')) for v, st in STANDS.items()}
 FFE.update({f'{v}_f5': (v, STANDS[v], VOL('5.0')) for v in ('cr', 'nc', 'ie')})
+# CR Hann-Bare by forest (fvshannbare.f IEQMAP(IFOR-12,ISPC) for IFOR >= IGFOR 13): Lincoln 308 (IFOR 20) and
+# Sitgreaves 311 (IFOR 28 — row 16 of the 11-row IEQMAP, i.e. the flat element IEQMAP(5,ISPC+1))
+FFE.update({'cr_f5sw': ('cr', '471654338489998', VOL('5.0')), 'cr_f5fa': ('cr', '742164474290487', VOL('5.0'))})
 FFE_TABLES = ('FVS_Carbon', 'FVS_SnagSum', 'FVS_Hrv_Carbon')
 
 def ffe_key_text(stand, cards):
