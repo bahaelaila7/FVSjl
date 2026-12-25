@@ -14,7 +14,7 @@ as_tuple(r::TreeRecord) = (
     r.height, r.top_height, r.ht_growth, r.crown_pct,
     r.damage[1], r.damage[2], r.damage[3], r.damage[4], r.damage[5], r.damage[6],
     r.mort_code, r.cut_code,
-    r.pest_vars[1], r.pest_vars[2], r.pest_vars[3], r.pest_vars[4], r.pest_vars[5],
+    r.plot_vars[1], r.plot_vars[2], r.plot_vars[3], r.plot_vars[4], r.plot_vars[5],
     r.birth_age,
 )
 

@@ -3252,13 +3252,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             v = r.present[1] ? r.values[1] : 0f0
             s.estab.pasmax = v < 1f0 ? 1f0 : v
         elseif k == "PLOTINFO"
-            # esin.f opt 10 → IPINFO=1 + reads per-plot site CARDS (ID,slope,aspect,habitat,physio,prep) from the
-            # keyfile via esplt1/esplt2 (the LEGACY TREEDATA plot-card input format). STRUCTURALLY INAPPLICABLE to
-            # jl's DATABASE/FIA input pipeline: jl takes per-plot SLOPE/ASPECT from the DB reader (point_slope/
-            # point_aspect), IPINFO stays 0, and a real jl keyfile never carries PLOTINFO plot cards. Validating it
-            # bit-exact would require porting the entire legacy plot-card reader (esplt1.f/esplt2.f) and a non-DB
-            # input keyfile — outside the reachable DB regime. Consumed-inert (the plot-card lines it would introduce
-            # are a legacy-only construct jl's DB path does not emit).
+            kw_plotinfo!(s, r, kr)                            # esin.f option 10 (plotdata.jl)
+            s.control.fatal && return
         end
     end
     # END processing (esin.f:148-203). Two distinct IDSDAT outcomes:
@@ -4423,7 +4418,7 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     elseif !ispath(name)
         touch(name)
     end
-    kr.units[Int(trunc(a1))] = name
+    kr.units[Int(trunc(a1))] = name; delete!(kr.unit_pos, Int(trunc(a1)))
     return
 end
 
@@ -4842,11 +4837,14 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
         _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
         rec.present[1] && (kr.istdat = Int(trunc(rec.values[1])))   # initre.f:628 ISTDAT=IFIX(ARRAY(1))
-        load_trees!(s, _istdat_path(kr, base_path); kr = kr); fl.trees_loaded = true
+        # initre.f:613-614: a non-blank field 2 (any value) ⇒ IRDPLV=1, the records' plot site fields are read
+        load_trees!(s, _istdat_path(kr, base_path); kr = kr, irdplv = rec.present[2] ? 1 : 0); fl.trees_loaded = true
+    elseif kw == "REWIND"                           # initre.f option 18: unit in field 1, default ISTDAT
+        delete!(kr.unit_pos, rec.values[1] >= 1f0 ? unsafe_trunc(Int, rec.values[1]) : kr.istdat)
     elseif kw == "OPEN";   kw_open!(s, rec, kr)       # initre.f opt 84 → keyopn.f
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
-            delete!(kr.units, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
+            delete!(kr.units, Int(trunc(rec.values[1]))); delete!(kr.unit_pos, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
         else
             errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
         end
@@ -5013,7 +5011,10 @@ TREEDATA). Returns the terminating reason (:process, :stop, :eof).
 function _process_errgro!(s::StandState, notrees::Bool)
     # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
     # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
-    (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
+    if s.trees.n < 1 && !notrees
+        errgro!(s, 8; irec1 = s.trees.n, irecrd = s.control.irecrd)
+        s.control.lstknt = Int32(0); s.control.nstknt = Int32(0)     # :291-292 LSTKNT=1 (IPTKNT 0), NSTKNT=0
+    end
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
     if !s.control.habtyp_done
         habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
@@ -5052,7 +5053,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
     finish(reason) = (_ev_close!(s);
                       nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
-                      load_trees!(s, base_path * ".tre");
+                      load_trees!(s, _istdat_path(kr, base_path); kr = kr, inline = false);
                       s.control.fatal && return :fatal;      # INTREE's FVS13 (initre.f:2108 IRTNCD test ⇒ RETURN)
                       # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
                       # (initre.f:263-267 LSTKNT=1, NSTKNT=0 ⇒ IPTKNT 0 ⇒ IPTINV 1 unless the file's NPTS / DESIGN gave it)

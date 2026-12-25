@@ -67,11 +67,11 @@ function ls_site_index_setup!(s::StandState)
 
     # SDIDEF (:242-245). LS uses PMSDIU as a PERCENT (÷100); default SDICON when no BAMAX.
     bamax = s.control.ba_max
-    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 85f0
+    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     sdicon = s.coef.species[:sdi_max_default]
     @inbounds for i in 1:nspecies(v)
         if p.sp_sdi_def[i] <= 0f0
-            p.sp_sdi_def[i] = bamax > 0f0 ? bamax / (0.5454154f0 * (pmsdiu / 100f0)) : sdicon[i]
+            p.sp_sdi_def[i] = bamax > 0f0 ? bamax / (0.5454154f0 * pmsdiu) : sdicon[i]
         end
     end
     return s

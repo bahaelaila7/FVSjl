@@ -8,6 +8,9 @@ Three case families (key files are written here first):
     ss_*   SETSITE on an FIA stand of ../tiered/<v>/stands.db, no root disease
     cut_*  several cut methods due in one year (vbase/cuts.f DO 1100 per method, label 1400, one DO 1700), with WRD (`_rd`),
            ECON (`E`) or FFE (`F`) active, or none
+    crn_*  CI stands without a record at the cycle-1 SDICAL (grincr.f:332): planted after a clearcut, or on bare ground. SDICAL's XMAX = 1
+           leaves the common BAMAX 0.4636 (or 46.36, PMSDIU still a percent), the RELSDI = BA/BAMAX of ci/crown.f:219
+    sdi_*  SDIMAX field 6 (PMSDIU, a percent) with a user BAMAX, whose SDIDEF = BAMAX/(0.5454154*PMSDIU/100) ({v}/sitset.f)
 Writes <case>.key, <case>.sum.save, tables.sha256 (`case table hash`: SHA-256 over every column but CaseID/StandID in rowid order,
 encoded as in ../rdin_kw/make_goldens.py; every table the oracle wrote but FVS_Cases) and cases.map (`case variant tree-file`)."""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
@@ -96,10 +99,21 @@ def cases():
     for v, (st, fs) in SS.items():
         v = v.lower()
         for f in fs.split(): yield f'ss_{v}_{f}', v, '-', ss_key(v, st, f)
+    for f in ('cut', 'bare'): yield f'crn_ci_{f}', 'ci', 'big', crn_key(f'ci_{f}', f)
+    for v, st in SDI.items(): yield f'sdi_{v}_ba', v, '-', sdi_key(v, st)
     for v, fs in CUT.items():
         v = v.lower()
         fs = fs.split(); st = fs.pop(0) if fs[0].isdigit() else None
         for f in fs: yield f'cut_{v}_{f}', v, '-' if st else 'big', cut_key(v, f'{v}_{f}', f, st)
+
+def crn_key(name, form):
+    wl = [kw('PLANT', 2005, 'DF', 200, 90, 2, 0.5), kw('PLANT', 2005, 'WL', 100, 90, 2, 0.8), 'END']
+    pre = ['NOTREES', 'ESTAB       2002'] if form == 'bare' else [kw('THINBTA', 2003, 0.0), 'ESTAB       2003']
+    return '\n'.join(head('ci', name, 5) + pre + wl + ['DATABASE', 'SUMMARY', 'TREELIDB       2', 'END', 'TREELIST       0', 'ECHOSUM'] +
+                     (['TREEDATA'] if form != 'bare' else []) + ['PROCESS', 'STOP']) + '\n'
+SDI = {'ci': '12276084010690', 'ls': '103337570010661', 'on': '1803293564290487', 'tt': '275429817489998', 'bc': 'Fir.20'}
+def sdi_key(v, stand):
+    return open(f'{fix}/tiered/{v}/{stand}_none.key').read().replace('NUMCYCLE', '\n'.join([kw('SDIMAX', '', '', '', '', '', 60), kw('BAMAX', 30 if v in ('on', 'bc') else 150), 'NUMCYCLE']), 1)
 
 def field(x):
     if x is None: return 'N'

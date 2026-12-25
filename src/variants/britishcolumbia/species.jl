@@ -44,3 +44,27 @@ load_species_coefficients!(s::StandState, v::BritishColumbia) = init_blockdata!(
 spctrn_column(::BritishColumbia) = 4        # BC translation CSV mirrors 7-col layout ⇒ col 4
 other_species(::BritishColumbia) = Int32(14)   # FVS maps unrecognized codes → OC (sp14): oracle .out
                                                 # "INPUT SPECIES CODE (BC) WAS SET TO (OC)". NOT OH(15).
+
+# canada/bc/spctrn.f: BC does not use the shared ASPT crosswalk either — a code matching none of the variant's own goes to
+# `SELECT CASE (SPCIN(:2))` over the ministry's codes: S, SX, SW, SB, SS are spruce (SE), F Douglas-fir, H hemlock, the hardwoods OH;
+# the OC cases and CASE DEFAULT are 14. MEASURED FVSbc_up: SX records are SE (jl had OC).
+const _BC_SPCTRN = Dict{String,Int32}(String(c) => Int32(n) for (n, cs) in (
+    (1, "PW"),
+    (2, "LW L"),
+    (3, "FD F"),
+    (4, "BG"),
+    (5, "HW H HM"),
+    (6, "CW C"),
+    (7, "PL"),
+    (8, "SE SX S SW SB SS"),
+    (9, "BL B"),
+    (10, "PY"),
+    (11, "EP E"),
+    (12, "AT"),
+    (13, "AC"),
+    (15, "OH D DR U UP A AX R RA EA EX EW K KC V VB VV VP G GP M MB MV Q QG W WB WP WA WD WS WT XH ZH UA AD EE ES VS ME MN MS OD OE OF OG QE")) for c in split(cs))
+function translate_species(code::AbstractString, ::BritishColumbia, sp::SpeciesData, coef::SpeciesCoefficients)
+    c = rstrip(code)
+    fmt = (!isempty(c) && all(isdigit, c)) ? Int32(2) : Int32(1)
+    return (get(_BC_SPCTRN, rstrip(first(c, 2)), Int32(14)), fmt)
+end

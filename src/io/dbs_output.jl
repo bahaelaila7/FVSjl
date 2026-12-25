@@ -2066,7 +2066,7 @@ function invref_rows(s::StandState)
         push!(rows, (sp,
             String(strip(co.code_alpha[sp])), String(strip(co.code_plants[sp])),
             String(_fiajsp3(co.code_fia[sp])), sditype,
-            trunc(Int, p.sp_sdi_def[sp] + 0.5f0), trunc(Int, p.sp_site_index[sp] + 0.5f0),  # FVS NINT (round half up)
+            round(Int, p.sp_sdi_def[sp], RoundNearestTiesAway), round(Int, p.sp_site_index[sp], RoundNearestTiesAway),  # NINT (SITEAR(13) can be < 0, ie/cratet.f:80-118)
             c.cf_cruise_type == "I" ? "FIA" : "FVS",          # dbsreference.f:83-87 CFCTYPE 'I' ⇒ 'FIA'
             c.fia_nvb ? c.fvb.nvbeq[sp] : invref_voleq(s, sp),
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]),

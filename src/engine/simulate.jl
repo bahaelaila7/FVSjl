@@ -17,6 +17,7 @@ site-dependent diameter-growth constants (DGCONS) and run the diameter-growth
 calibration against the input measured growth (COR). Needs density set first.
 """
 function setup_growth!(s::StandState)
+    esplt2!(s)                           # INITRE's last step (initre.f:553): the establishment points and their site data
     build_cycle_schedule!(s)             # CYCLEAT/TIMEINT → cycle-boundary year array (IY)
     # MISTOFF (misin.f:446 MISFLG=.FALSE.) ⇒ MISDAM loads no rating from the damage codes (misdam.f:64; FVS reads the
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
@@ -1371,9 +1372,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (cratet.f:731 ITRN≤0 ⇒ GO TO 500), so PMSDIU is still the grinit PERCENT (85) until cycle-1 MORTS divides it
     # (morts.f:194-195): XMAX=1 (no BA) ⇒ BAMAX=46.36. MEASURED FVStt_g16 bare PLANT cycle 1: CROWN sp10 RELSDI 0.2016 =
     # BA 9.3441/46.36; jl left BAMAX 0 ⇒ the SDI form ⇒ RELSDI 0 ⇒ top-rank PP crowns 90 vs live 84.
-    if s.variant isa Teton && s.control.ba_max <= 0f0
+    # CI the same, for every species but CASE(11:16) (ci/crown.f:211-219): a stand cut to nothing in cycle 1 and planted has BAMAX =
+    # 1·0.5454154·0.85 = 0.4636 (it had records at CRATET ⇒ SDICHK has made PMSDIU a fraction). MEASURED FVSci_up, 200 DF + 100 WL
+    # planted 2005: WL RELSDI 1.08 ⇒ ACRNEW 3.53 ⇒ the two top-ranked larch have crowns 77/81; with the sitset BAMAX 85/88.
+    if s.variant isa Union{Teton,CentralIdaho} && s.control.ba_max <= 0f0
         pm = s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0
-        (Int(s.control.cycle) == 0 && s.trees.n == 0) && (pm = pm * 100f0)
+        (Int(s.control.cycle) == 0 && itrn_grincr == 0) && (pm = pm * 100f0)
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
     # BC/EM V2 mortality WK1 (morts.f) = DG(I) at the START of dgdriv (dgdriv.f:141/144 WK1=DG), i.e. the PRE-prediction
@@ -2047,8 +2051,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # climate 2017: live BAMAX 273.4998 vs jl 274.3418 ⇒ AF CRNEW 55.498 vs 55.521 ⇒ ICR 55 vs 56.
     if s.climate !== nothing && s.climate.active && s.control.ba_max <= 0f0 &&
        (s.variant isa CentralIdaho || s.variant isa Teton)
-        pmh = s.plot.pct_sdimax_mort_hi
-        pm = s.variant isa CentralIdaho ? (pmh > 0f0 ? pmh / 100f0 : 0.85f0) : (pmh > 0f0 ? pmh : 0.85f0)  # as each MORTS
+        pm = s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
     (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)

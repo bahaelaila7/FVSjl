@@ -49,6 +49,13 @@ ss_ws_si ws -
 ss_oc_si oc -
 ss_op_si op -
 ss_op_ba op -
+crn_ci_cut ci big
+crn_ci_bare ci big
+sdi_ci_ba ci -
+sdi_ls_ba ls -
+sdi_on_ba on -
+sdi_tt_ba tt -
+sdi_bc_ba bc -
 cut_sn_mid sn -
 cut_sn_dup sn -
 cut_ie_eff_rd ie big
