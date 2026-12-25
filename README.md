@@ -223,3 +223,8 @@ upstream sources. The few patches it needed are kept in [docs/patches/](docs/pat
 FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please report problems with FVSjl here, not
 to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
 reported) as the underlying models.
+
+## License
+
+FVSjl is released under the [MIT License](LICENSE). The original FVS and NVEL works keep their own terms, described
+under [Attribution](#attribution).
