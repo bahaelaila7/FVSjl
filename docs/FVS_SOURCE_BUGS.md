@@ -523,7 +523,7 @@ bit for bit (test/unit/test_varmrt_search.jl). Real stands: all 1,594 tiered cas
 byte-identical output with the fixed oracles (the guards never fire on them). Shared oracles rebuilt 2026-12-25
 (`FVS<v>_up.pre_varmrt` = previous).
 
-## rd/rdarea.f: SQRT of a negative target radius for a small RRINIT area (FIXED in FVSjl 2026-12-25; oracle swap pending)
+## rd/rdarea.f: SQRT of a negative target radius for a small RRINIT area (FIXED in FVSjl 2026-12-25; private oracle only)
 Patch: `docs/patches/livecrash_rdarea_sqrt.patch` (applies to `5fa2d247` and to the oracle source). All 15 WRD builds
 (BC BM CI CR EC EM IE KT NC PN SO TT UT WC WS). At initialization RDAREA fits the center radii to the RRINIT area on a
 75×75 grid: `PERDIF = (AREAI−ARCAL)/AREAI`, `ARTAR = ARTEM·(1+PERDIF)`, `RNURAD = SQRT(ARTAR/3.14159)`. When the
@@ -532,8 +532,9 @@ on SAREA 100, ~0.018 ac per cell), `ARTAR < 0` and SQRT traps (FVSie_up SIGFPE a
 DomainError). Fix: `IF (ARTAR .LT. 0.0) GOTO 220` — keep the area reached, exactly as the routine's own exit after 25
 tries ("the geometry does not allow us to reach it"). Fires only where upstream crashes: all 1,696 tiered cases of the 15
 variants byte-identical with the guarded builds. FVSjl `rd_area!` (root_disease.jl) has the same guard. Test:
-test/fixtures/rdin_kw `ie_o_tiny` (golden from the private guarded build /workspace/.fvsup/tmp/rdarea1225 until the
-shared oracles are rebuilt with the patch — that needs the user's OK).
+test/fixtures/rdin_kw `ie_o_tiny` (golden from the private guarded build /workspace/.fvsup/tmp/rdarea1225). The shared
+oracles stay unpatched (USER 2026-12-25: rebuild only if warranted): the trigger needs an RRINIT area below about half a
+grid cell's coverage, which the default 0.25·SAREA of the sweeps' root-disease regime never reaches.
 `canada/bc/regent.f:1401,1859` (`EXP(MAX(-88.0,…))`) is the other underflow-prone clamp noted on 2026-12-25; not changed.
 
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
