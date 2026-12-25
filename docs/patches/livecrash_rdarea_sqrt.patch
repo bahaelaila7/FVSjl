@@ -1,0 +1,14 @@
+diff --git a/rd/rdarea.f b/rd/rdarea.f
+--- a/rd/rdarea.f
++++ b/rd/rdarea.f
+@@ -250,6 +250,10 @@
+       IF (DEBUG) WRITE(JOSTND,222) ARCAL,ARINC,ARTAR,ARTEM
+   222 FORMAT(' ARCAL ARINC ARTAR ARTEM=',2(2X,F9.2),2(2X,F12.2))
+ 
++C.... Circles covering more than twice the target (one too small for
++C.... the grid) make ARTAR negative and SQRT traps: the geometry cannot
++C.... reach it, so take what you have, as after 25 tries.
++      IF (ARTAR .LT. 0.0) GOTO 220
+       RNURAD = SQRT(ARTAR / 3.14159)
+ 
+ C.... Load PCENTS with the new radius of the circle.
