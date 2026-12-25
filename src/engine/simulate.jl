@@ -1108,6 +1108,15 @@ function latch_itrn_grincr!(s::StandState)
 end
 
 """
+    purge_inventory_dead!(s)
+
+base/fvs.f:349-352 "DONE WITH DEAD TREES THAT WERE PRESENT IN THE INVENTORY. PURGE THEM FROM THE LIST": IREC2=MAXTP1 after the
+inventory reports (PRTRLS(1), SVSTART, FVSSTD), ahead of RDMN1(2) and the first cycle. From here on the whole MAXTRE list
+belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead records triple in cycle 2 (981 ≤ 1000).
+"""
+purge_inventory_dead!(s::StandState) = (s.trees.ndead = 0; s)
+
+"""
     grow_cycle!(state; fint=5f0) -> (; accretion, mortality)
 
 Advance the stand by one growth cycle: recompute density, grow diameters/heights
@@ -1212,7 +1221,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      fuel_period::Union{Nothing,Real} = nothing,
                      wwpb_barrier::Union{Nothing,Function,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
-    s.control.cycle == Int32(0) && rd_mn1_compress!(s)   # rd/rdmn1.f RDMN1(2) (fvs.f:346): RD's >IRRTRE compression + RDSETP
+    s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
@@ -1369,10 +1378,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # grincr.f:31 LTRIP = (ICYC.LE.ICL4 .AND. ITRN.LE.(MAXTRE/3) .AND. .NOT.NOTRIP): the ITRN≤MAXTRE/3 guard is
     # LOAD-BEARING — without it a stand whose (tripled) record count would exceed MAXTRE overflows the MAXTRE-sized
     # tree arrays (intermittent SIGSEGV in the volume loop `1:(t.n+t.ndead)`, e.g. dense ttt01 realizations at ~1000+
-    # live records × 3). jl stores the dead block UPWARD (t.n+1 … t.n+ndead), unlike FVS's downward IREC2…MAXTRE, so
-    # the tripled live block (3·nlive) plus the dead block must fit MAXTRE: nlive ≤ (MAXTRE−ndead)/3. Reduces to
-    # FVS's MAXTRE/3 when ndead=0 (the common case); tighter only when inventory dead records are present.
-    trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= (variant_maxtre(s.variant) - Int(t.ndead)) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
+    # live records × 3). The inventory dead records are gone by now (purge_inventory_dead!), as in FVS.
+    trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= variant_maxtre(s.variant) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
     # rd/rdtrp.f (grincr.f:220 CALL RDTRP(LTRIP)): with root disease active (RDATV LGO) LTRIP is REPLACED by
     # ICYC.LE.ICL4 .AND. ITRN.LE.IRRTRE/3 .AND. .NOT.NOTRIP — RD's PROBI/PROPI arrays hold IRRTRE=1500 records, so a
     # stand of >500 records is not tripled. ITRN there is the PRE-CUTS count: RDTRP is grincr.f:226, CUTS is :302 (so the

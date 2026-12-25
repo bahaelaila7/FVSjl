@@ -1932,6 +1932,16 @@ cases `ie_mortgrp`, `kt_mortgrp`, `sn_mortgrp`. Upstream draft fvs-37 (not poste
 
 **Divergence from stock FVS:** none for groups 1 to 2*MAXSP-1. A higher group number (KT: 22 to 30, BC: 30) would write before the common block, which FVSjl ignores.
 
+## ie/crown.f:512 — the crown-ratio exponential overflows INTEGER on an extremely dense stand (2026-12-25, not patched)
+
+The species-expansion crown model is `PCR = XCRCON + ...`, `EXPPCR = EXP(PCR)` (:463-465), and XCRCON has a RELDEN**2 term (:311-313).
+On the synthetic all-species stand of test/fixtures/growth_periods/ie_dead.db (current CCF in the thousands) species 11 gets
+XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*100. + 0.50005)` (:509-512) converts a value beyond
+2**31: an invalid-operation stop in the trapping build, INTEGER -2147483648 with traps off (then bounded to the minimum crown).
+
+Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
+Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

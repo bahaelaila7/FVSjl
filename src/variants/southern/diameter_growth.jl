@@ -289,6 +289,14 @@ function apply_growth_input_types!(s::StandState)
     return
 end
 
+# LBKDEN (cratet.f, every variant): `LBKDEN = IDG.LT.2`. With IDG 2 or 3 the calibration density stays on the current DBH,
+# and the long-dead (IMC 9) keep theirs (dense.f:76-87 is skipped).
+_lbkden(s::StandState) = s.control.growth_idg < 2
+
+# Variants whose dgf.f runs SDICAL + per-point SDICLS on DBH(I) for a point-density PRD (AK, and the RW/GS equation).
+_dgf_point_prd(v) = v isa SoutheastAlaska || v isa PacificNorthwest || v isa WestCascades || v isa CentralCalifornia ||
+                    v isa WestSierra || v isa Klamath || v isa Olympic || v isa OregonCoast
+
 # Backdate live diameters to the start of the measured-growth period, IN PLACE
 # (DENSE/LBKDEN, dense.f:70-128). WK3 = sqrt(d²·r): for a measured-DG tree,
 # r = 1−(2·d·gadj − gadj²)/d² (the past inside-bark dbh); unmeasured trees fall back to
@@ -298,6 +306,7 @@ end
 # (dense.f:101,122). Shared by calibrate_diameter_growth! and init_crown_ratios! so the
 # crown's backdated CCF and the DG calibration read ONE backdating — as FVS runs one DENSE.
 function _backdate_dbh!(s::StandState)
+    _lbkden(s) || return s
     t = s.trees; n = t.n
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     idg = s.control.growth_idg
@@ -318,12 +327,15 @@ function _backdate_dbh!(s::StandState)
     _op_bd = s.variant isa Olympic            # OP bark = op_bratio (op/bratio.f 3-path) — same watchpoint class as WC (WF COR)
     _bk(sp, d, h) = variant_bratio(s, sp, Float32(d), Float32(h))   # dense.f:102/122 BRATIO(IS,D,HT(I)) — the variant BRATIO
                                              # (shared dispatch; HT only read by ON's metric H/D bark, inert elsewhere)
+    # HT(I) as DENSE sees it: this DENSE runs ahead of the missing-height dub (canada/on/cratet.f:160 vs :338), so a missing
+    # height is 0 in ON's H/D bark (MEASURED FVSon_up: MV with a missing height, backdated BA ⇒ ICR 22, dubbed height gave 23).
+    ht = s.variant isa Ontario && length(s.calib.cratet_ht_in) >= n ? s.calib.cratet_ht_in : t.height
     ismiss = (idg == 1 || idg == 3) ? (g -> g < 0f0) : (g -> g <= 0f0)
     bagr = 0f0; nb = 0f0
     @inbounds for i in 1:n
         g = t.diam_growth[i]; ismiss(g) && continue
         d = t.dbh[i]
-        gadj = idg == 1 ? g : g / _bk(t.species[i], d, t.height[i])
+        gadj = idg == 1 ? g : g / _bk(t.species[i], d, ht[i])
         gadj > d && continue
         bagr += 1f0 - (2f0 * d * gadj - gadj * gadj) / (d * d); nb += 1f0
     end
@@ -331,7 +343,7 @@ function _backdate_dbh!(s::StandState)
     @inbounds for i in 1:n
         d = t.dbh[i]; g = t.diam_growth[i]; r = bagr
         if !ismiss(g)
-            gadj = idg == 1 ? g : min(g / _bk(t.species[i], d, t.height[i]), d)
+            gadj = idg == 1 ? g : min(g / _bk(t.species[i], d, ht[i]), d)
             rr = 1f0 - (2f0 * d * gadj - gadj * gadj) / (d * d)
             rr > 0f0 && (r = rr)
         end
@@ -487,7 +499,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     nlive = t.n
     saved_dead = Float32[t.dbh[j] for j in (nlive + 1):(nlive + t.ndead)]
     @inbounds for j in (nlive + 1):(nlive + t.ndead)
-        (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)   # dense.f:86 IMC(I)=9 (HISTORY 8 OR 9, dbstreesin.f:246-247) ⇒ WK3=0
+        _lbkden(s) && (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)   # dense.f:86 IMC(I)=9 (HISTORY 8 OR 9, dbstreesin.f:246-247) ⇒ WK3=0
     end
     t.n = nlive + t.ndead
     # dense.f sums BA/PCCF over IND1 = SETUP's species-major list in READ order with the dead interleaved (they are
@@ -520,7 +532,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         rankd = Float32[i <= nlive2 ? saved_dbh[i] : t.dbh[i] for i in 1:ntot]   # current dbh
         # dense.f:184-186 WK5 = D·(D·P) (D = WK3: backdated live, current dead, 0 for the older dead)
         wk5   = Float32[i <= nlive2 ? t.dbh[i] * (t.dbh[i] * t.tpa[i]) :          # live: backdated
-                        ((t.history[i] == 8 || t.history[i] == 9) ? 0f0 : t.dbh[i] * (t.dbh[i] * t.tpa[i])) for i in 1:ntot]  # dead: current/0
+                        ((_lbkden(s) && (t.history[i] == 8 || t.history[i] == 9)) ? 0f0 : t.dbh[i] * (t.dbh[i] * t.tpa[i])) for i in 1:ntot]  # dead: current/0
         # Rank order: FVS's IND from `RDPSRT(ITRN,DBH,IND,.TRUE.)` (gradd.f:186 / dense.f PCTILE) is
         # Scowen's UNSTABLE quicksort — on a current-dbh TIE between a live tree and a same-dbh recently-
         # dead tree, it can order the dead one first, dropping the live tree below 100th percentile. KT
@@ -617,8 +629,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # the backdated stand: WS D11.5 gave PRD 0.2257 vs live 0.2645). Cleared right after with calib_dbh.
     # NC/OP: nc/dgf.f:274-294 and op/dgf.f carry the same SDICAL + per-point SDICLS ZRD for the RW PRD (NC FIA
     # 301987782489998: calibration PRD 0.21113 on the backdated stand vs live 0.28964 ⇒ RW scale factor 1.418 vs 1.474).
-    (s.variant isa SoutheastAlaska || s.variant isa PacificNorthwest || s.variant isa WestCascades ||
-     s.variant isa CentralCalifornia || s.variant isa WestSierra || s.variant isa Klamath || s.variant isa Olympic) &&
+    _dgf_point_prd(s.variant) &&
         (c.calib_dbh = saved_dbh)   # PN/WC dgf.f:352-370, ca/dgf.f:290-306, ws/dgf.f:506-525: the same RW/GS PRD
     # CR/TT/UT dgf.f DSTAG (stag_dstag!): the QMD / SDICAL sums read DBH(I) (current) and, while calibrating (LSTART), add
     # the IMC-7 dead records — calib_dbh non-empty is that LSTART signal (also for the DO-220 second call below).
@@ -858,7 +869,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         s.calib.cur_rmsqd = _em_dub_rmsqd   # the :770 dub DGF sees the calibration's current RMSQD (aspen DGFASP reads it)
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
         s.plot.forest_type = s.plot.user_forest_type; s.plot.avg_height = _cur_avh
-        (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)  # DSTAG LSTART
+        # DSTAG LSTART; the RW/GS PRD reads DBH(I) on this call too
+        (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah || _dgf_point_prd(s.variant)) && (c.calib_dbh = saved_dbh)
         dgf!(s, s.variant)
         c.calib_dbh = Float32[]
         c.dub_wk2 = Float32[s.scratch.wk[2, i] for i in 1:t.n]

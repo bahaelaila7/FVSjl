@@ -119,7 +119,9 @@ function dgf!(s::StandState, ::Ontario)
     isct = ctl.sp_count_tab
     ind1 = s.scratch.idx1
     bam  = p.basal_area * ON_FT2pACRtoM2pHA   # BA (ft²/ac) -> m²/ha
-    qmdm = p.qmd * ON_INtoCM                  # RMSQD (in) -> cm
+    # RMSQD (in) -> cm. While calibrating it is the current-DBH, dead-inclusive one CRATET's DENSE leaves (dense.f:249-252, the
+    # second pass), not the backdated stand's: MEASURED FVSon_up, IDG 0: RN/PW/HE/BY/WP (BDBHQ ≠ 0) DG 2-5% low without it.
+    qmdm = (c.cur_rmsqd >= 0f0 ? c.cur_rmsqd : p.qmd) * ON_INtoCM
 
     # TEMD holds DIAGR per tree (dgf.f DO 4 seeds it with DIAM; overwritten for every grown tree).
     temd = Vector{Float32}(undef, t.n)

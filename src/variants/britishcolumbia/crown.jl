@@ -155,9 +155,8 @@ end
 function bc_dead_crown_dub!(s::StandState, crcon, crhtdbh, crht, crdbh2, crbal, crlnccf)
     t = s.trees; c = s.calib
     t.ndead > 0 || return s
-    lbk = c.cratet_oldba > 0f0
-    oldba = lbk ? c.cratet_oldba : s.plot.old_ba
-    reldm1 = lbk ? c.cratet_reldm1 : s.plot.relative_density_prev
+    # Without LBKDEN (IDG 2/3) DENSE leaves OLDBA at grinit.f:243's 0 and sets RELDM1 = RELDEN (dense.f: IF(LSTART) RELDM1=RELDEN).
+    oldba = c.cratet_oldba; reldm1 = c.cratet_reldm1
     lnr = flog(max(0.01f0, reldm1))
     lmd = nothing
     dub_dead_crowns!(s) do i
