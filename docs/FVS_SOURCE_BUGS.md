@@ -1644,7 +1644,8 @@ OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
 
 * ITYPE <= 16: the wrong group. IE habitat 260 is group 3 at inventory and group 4 after `SETSITE 260`; the AUTOES ingress of a
   cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`PlotData.iphab`).
-* ITYPE > 16: FVS reads past the 16-row tables, so the result depends on what the linker placed after them. FVSjl uses the group
+* ITYPE > 16: FVS reads past the 16-row tables. MEASURED FVSie_up: SETSITE 2032 with habitat 640, 710 or 830 stops with a floating-point
+  exception called from estab (esnutr.f:401); 520 and 260 run. FVSjl uses the group
   of the new habitat code there. This is a deliberate divergence.
 
 Suggested upstream fix: map the new ICL5 through ESPLT2's IEND/MYGRUP bracket instead of storing ITYPE.
@@ -1658,3 +1659,13 @@ RHCON (kt/regent.f:1021), CI BAMAX (ci/sitset.f:160) and DGCON (ci/dgf.f:546). M
 cleared stand are 2.4941 with a 2052 SETSITE card and 2.6985 without it. FVSjl ports it (`_setsite_card_index!`).
 
 Suggested upstream fix: save and restore the three variables with the others.
+
+## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — an ON THINSDI crashes at vbase/cuts.f:860 (2026-12-25, not patched)
+
+Every other variant's GRINIT sets the CCADJ canopy-cover coefficients `CCCOEF=1.0`, `CCCOEF2=1.0` (e.g. ie/grinit.f:271-272);
+canada/on/grinit.f and acd/grinit.f do not, so they stay 0. CUTS takes `CCC=CCCOEF2` = 0 and evaluates
+`CCCSDI = ((ALOG(1+(-CCT/100)))/(CCC/100)*(-1))`, a division by zero. MEASURED: `THINSDI 2.0 100 1.0 0 0 999 0` on FIA ON stands
+1803293564290487 and 21047926010661 stops FVSon_up with SIGFPE at cuts.f:860 (from grincr.f:302). FVSjl runs the thinning; its result
+has no live reference.
+
+Suggested upstream fix: add the two assignments to both GRINITs.

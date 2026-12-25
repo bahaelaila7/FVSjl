@@ -378,22 +378,28 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     s.control.lsprut && empty!(s.control.cut_log)
     # Effective activities this cycle: the dated ones (an IF/THEN event that fired put its activities on the
     # schedule dated IY(ICYC)+delay — evmon!).
-    # THINAUTO (icflag 1) is a RECURRING auto-thin: once scheduled it re-evaluates the
-    # AUTMAX stocking gate every cycle from its start year (cuts.f auto path), not once.
+    # THINAUTO (icflag 1) is a RECURRING auto-thin: from the cycle its date falls in (LAUTON, cuts.f:549-556) it re-evaluates the
+    # AUTMAX stocking gate every cycle (:1850), with the parameters of the last THINAUTO card reached (AUTMIN/AUTMAX/AUTEFF).
     # A date < 1000 is a cycle number (FVS 1-based), not a calendar year: it fires in the
     # cycle whose 1-based index equals the date (OPNEW/OPFIND date convention).
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
-                             if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && yr >= a.year) ||
+                             if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && (a.year < 1000 ? fvscyc >= a.year : a.year < ce)) ||
                                 (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
     # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
     # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
     for a in sched
-        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring `yr >= a.year` clause already has it)
+        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring clause already has it)
             push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
     end
     # cuts.f:392-398 + :1850: any other cut method due this cycle (activities 223-237) sets LNOAUT, which suppresses THINAUTO.
     any(a -> a.icflag != Int32(1) && a.icflag in _CUT_METHOD_FLAGS, acts) && filter!(a -> a.icflag != Int32(1), acts)
+    autos = filter(a -> a.icflag == Int32(1), acts)
+    if length(autos) > 1
+        last_auto = autos[end]
+        for a in autos; a.year >= last_auto.year && (last_auto = a); end
+        filter!(a -> a.icflag != Int32(1) || a === last_auto, acts)
+    end
     isempty(acts) && return _NO_REMOVAL
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
     # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-

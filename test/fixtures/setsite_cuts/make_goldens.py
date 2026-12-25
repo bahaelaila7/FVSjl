@@ -67,8 +67,10 @@ def cuts(form, y):
             'sdi': [kw('THINSDI', y, 100, 1.0, 0, 0, 999, 0), kw('THINBBA', y, 10.0)],
             'minh': [kw('MINHARV', y, 1000, 0, 0, 0), kw('THINBTA', y, 100.0), kw('THINATA', y, 50.0)],
             'yard': [kw('YARDLOSS', y, 0.3, 0.4, 0.6), kw('THINBBA', y, 60.0), kw('YARDLOSS', y, 0.1, 0.5, 0.8), kw('THINATA', y, 0.005)],
-            'auto': [kw('THINAUTO', y, 30, 50, 1.0), kw('THINBBA', y, 60.0)]}[form]
-CUT = {'ie': 'eff_rd eff3_rd half_rd small_rd effE_rd effF_rd eff3_no half_no auto_no', 'bm': 'eff3_rd half_rd half_no',
+            'auto': [kw('THINAUTO', y, 30, 50, 1.0), kw('THINBBA', y, 60.0)],  # LNOAUT in that cycle, THINAUTO in the later ones
+            'mid': [kw('THINAUTO', 1979, 30, 50, 1.0)],                       # a date inside the 1977-1982 cycle
+            'dup': [kw('THINAUTO', 1977, 30, 50, 1.0), kw('THINAUTO', 1982, 10, 15, 1.0)]}[form]  # the later card's parameters
+CUT = {'SN': '157577477010854 mid dup', 'ie': 'eff_rd eff3_rd half_rd small_rd effE_rd effF_rd eff3_no half_no auto_no', 'bm': 'eff3_rd half_rd half_no',
        'sn': '156207237010854 half small sdi auto', 'cs': '1813567613290487 eff3 minh auto', 'ne': '17955726010661 two yard',
        'ak': '10706662010497 small auto', 'on': '1803293564290487 eff eff3 half two'}
 def cut_key(v, name, form, stand=None):
@@ -93,6 +95,7 @@ def cases():
     for v, (st, fs) in SS.items():
         for f in fs.split(): yield f'ss_{v}_{f}', v, '-', ss_key(v, st, f)
     for v, fs in CUT.items():
+        v = v.lower()
         fs = fs.split(); st = fs.pop(0) if fs[0].isdigit() else None
         for f in fs: yield f'cut_{v}_{f}', v, '-' if st else 'big', cut_key(v, f'{v}_{f}', f, st)
 

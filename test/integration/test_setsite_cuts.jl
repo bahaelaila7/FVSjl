@@ -32,7 +32,7 @@ const _SC_CASES = [String.(split(l)) for l in eachline(joinpath(_SC_DIR, "cases.
 const _SC_ONLY = Regex(get(ENV, "SETSITE_CUTS_ONLY", "."))
 
 @testset "SETSITE RCON, WRD carryover ITYPE, multi-method CUTS vs FVS<v>_up" begin
-    @test length(_SC_CASES) == length(_SC_GOLD) == 77
+    @test length(_SC_CASES) == length(_SC_GOLD) == 79
     for (c, v, tre) in _SC_CASES
         occursin(_SC_ONLY, c) || continue
         @testset "$c" begin
