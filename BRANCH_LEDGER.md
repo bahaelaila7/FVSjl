@@ -366,7 +366,8 @@ Done on master `b9365a10`:
 | `legacyvol-1224`, `volbf-1225` | 658b9f8b, d52044be | legacy and board volume methods, VOLEQNUM, ON methods | merged into `errgro2-1224` — delete after master |
 | `integ-1224a`, `integ-1224d` | 188c9964, 46b5db86 | the 2026-12-23/24 integrations (p4-code*, fiavbc, wwpbppe, rdkw, mistmod, sizecap, …) | merged into `errgro2-1224` — delete after master |
 | `errgro2-1224` | (current) | integration branch of 2026-12-25: ERRGRO/exit status, date-0 activities, VARMRT, all of the above | **KEEP** — becomes the next master merge |
-| `plotdata-1225` | (active) | per-plot site data, SETSITE 570, CI larch crown | **KEEP** — agent working in `.wt-plotdata` |
+| `plotdata-1225` | 1d61d845 | per-plot site data, SETSITE 570, CI larch crown, StandSQL/TreeSQL, GRINIT slope/aspect | merged into `ttneg-1225` — delete after master |
+| `ttneg-1225` | (this branch) | TT ponderosa pine height loss, crash guard | merges into `errgro2-1224` — delete after master |
 | `volrest-1225` | (active) | PN/OC/CR last-digit differences, remaining VOLEQNUM families | **KEEP** — agent working in `.wt-volrest` |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |

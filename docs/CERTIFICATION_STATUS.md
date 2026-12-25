@@ -72,25 +72,22 @@ All code items are finished before the one certification sweep. This branch hold
 | Database tables | FVS_Summary2, FVS_Regen_* tables, table write timing, DBSPRSSQL |
 | Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3, FIAVBC, the Ontario methods |
 | Tree size cap | TREESZCP height cap in all 24 variants |
+| Per-plot site data | slope, aspect, habitat, topographic position and site preparation by plot, from the database, TREEDATA or PLOTINFO; SETSITE to habitats past the regeneration tables' rows (IE/KT 570, CI 580-593) |
+| Database input | StandSQL and TreeSQL run as their card is read; %name% substitution and its 1000-character limit; `%Stand_CN%` from the stand row |
+| Stand defaults | a stand without slope and aspect data runs on GRINIT's 5% and 0 (KT 30% and 45) on every input path |
+| TT ponderosa pine | height loss of small trees under a dense overstory, as in live; a run that live cannot finish gets CI's 0.1-ft minimum |
 | Landscape (PPE/WWPB) | PPE master runner, WWPB routines and stand lists |
 
-Still being ported: per-plot site data (database, TREEDATA, PLOTINFO), SETSITE to habitat 570 in IE and KT, the crown ratio of
-planted larch in CI, three last-digit differences (PN, OC, CR) and the remaining VOLEQNUM equation families.
+Still being ported: three last-digit differences (PN, OC, CR) and the remaining VOLEQNUM equation families.
 
 Where FVSjl completes a run that stock FVS cannot (crashes and endless loops), the difference is listed in
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) under "Divergence from stock FVS".
 
-## Pending integration
+## Integration history
 
-FIA sweep: eastern lanes A-D and western W1/W2 running on the strict oracles (mixed regimes incl. `simfire1` = SIMFIRE in
-cycle 1), plus a targeted backfill (BE/BW: 5% stride of ranges swept before `simfire1`, 10% of NC/TT/BM/UT under the
-extension regimes). Open (resume notes /workspace/.postswap/resume/): WRD stand entry (RDSTR/RDSADD/RDSPUP/RDSPOR/RDTIM/
-RDJUMP); RRRATE 1-2 ULP (TT ttrb); IESTAT mortality immunity BC/OP; ESCPRS/COMCUP FINDAG dub UT/TT/BM/EM/CR; IE inventory-
-year COMPRESS cycle 1; one cycle-1 DO-220 WK1 mechanism (record-following stash; drop the pre-CUTS pre-seed); CR snag-BD
-magnitude fixture, CR empty-stand crown-group latch, CR Black Hills 1-ULP Ht2TD; YARDLOSS event-monitor percentiles +
-THINAUTO ordering; SVS multi-stand shadows, JSVOUT=-1, KWDFIL, PHOTO_REF/CODE, piled CWD.
+The FIA sweeps were stopped on 2026-12-23; one certification sweep follows the final merge.
 
-Last integration: `integ-1223b` (2026-12-23) = `svs-engine` @aa05cd38 + `estab-followups` @68496730:
+`integ-1223b` (2026-12-23) = `svs-engine` @aa05cd38 + `estab-followups` @68496730:
 - SVS driven by the main engine incl. the fire path (SVCWD, FMSVTOBJ/SVMORT(1)/FMSVOUT, FMSVFL/FMSVTREE, SVIMAGES); FUELFOTO/
   FUELINIT/FUELSOFT as activities.
 - Cycle-1 thin: OLDBA/RELDM1, OLDPCT and the DO-220 WK1 are taken before CUTS (grincr.f:291-294); YARDLOSS is the dated

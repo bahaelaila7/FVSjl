@@ -22,9 +22,8 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 
 ## Phase 4 — remaining work, in order
 
-1. **Code items still open** (2026-12-25): per-plot site data (database, TREEDATA, PLOTINFO); SETSITE to habitat 570 in IE and KT;
-   crown ratio of planted larch in CI; three last-digit differences (PN SS/SP saplings, OC stands of only OH and RW, CR woodland
-   fuels); the remaining VOLEQNUM equation families. Finished items: [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
+1. **Code items still open** (2026-12-25): three last-digit differences (PN SS/SP saplings, OC stands of only OH and RW, CR woodland
+   fuels) and the remaining VOLEQNUM equation families. Finished items: [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
 3. **One certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
@@ -47,9 +46,8 @@ Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, 
 Found outside the tiered fixtures during west-tail-4 (fixed with live-golden tests in test/unit/test_west_tail4.jl): FFE
 harvested-wood-products carbon after a live cut (per-variant FAPROP, FMSVL2 FATE volume, fmcba ICHABT) — the tiered
 regimes never cut live trees with CARBREDB on; OP redwood (FVS-native DGF/REGENT/crown, no RW in the OP fixtures); BC V2
-LSTART crown dub (BC fixtures are V3). Still open: BC V2 stands diverge from cycle 1 in DG/mortality for every record
-even with all crowns supplied (not the crown dub; not in the tiered fixtures); OP RW ESTAB records growing past 4.5 ft in
-their birth cycle and the RW small-tree HCOR calibration are ported through the shared WC path but not live-exercised.
+LSTART crown dub (BC fixtures are V3). Both
+items left open there are closed: BC V2 stands (test_bcv2sei) and OP RW regeneration and small-tree calibration (op_rwcal).
 
 Shared items found during phase 3, owned by the western-tail round: FVS_Carbon `Total_Removed_Carbon` never written
 (BIOREM(2) harvest terms); FLAMEADJ with FLMULT≠1 skipped the crown-fire path; SO activity-fuel consumption; EC/NC/WC
