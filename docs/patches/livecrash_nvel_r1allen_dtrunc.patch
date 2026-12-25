@@ -1,0 +1,12 @@
+--- a/volume/NVEL/r1allen.f
++++ b/volume/NVEL/r1allen.f
+@@ -26,6 +26,9 @@
+ C
+       TKILL = .FALSE.
+       ITHT = 0
++C     GUARD: DTRUNC IS ONLY SET FOR A TOP-KILLED TREE, BUT COMPARED IN
++C     IF(TKILL.AND.DTRUNC.GT.DMRCH) FOR EVERY TREE
++      DTRUNC = 0.0
+       ERRFLAG = 0
+ 
+       IF(VOLEQ(8:10).EQ.'119')THEN

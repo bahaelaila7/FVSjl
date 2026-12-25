@@ -362,11 +362,11 @@ mutable struct Control
                                              # icflag = activity (217 VOLUME cubic / 218 BFVOLUME bd-ft),
                                              # params = species, then the merch standards for that path
     merch_init::Bool                         # whether the per-stand sp_* merch arrays are populated yet
-    voleqnum_overrides::Vector{Tuple{Int32,String}} # VOLEQNUM (initre.f:5061): (species idx, NVEL
-                                             # cubic equation id) — overrides species.vol_eq after VOLEQDEF
-    sp_bf_vol_eq::Vector{String}             # board-foot NVEL equation per species (VEQNNB) — snapshot
-                                             # of vol_eq taken BEFORE VOLEQNUM, so board feet keeps the
-                                             # default equation when only the cubic eq is overridden
+    voleqnum_cards::Vector{Tuple{Vector{Int32},String,String,Bool}} # VOLEQNUM cards in read order: (species, field 2,
+                                             # field 3, KODFOR known when the card was read); "" = blank field
+    voleq_cf::Vector{String}                 # VEQNNC / VEQNNB as VOLEQNUM left them ("" = the sitset.f default stands);
+    voleq_bf::Vector{String}                 # empty vectors without a card (apply_voleqnum_overrides!)
+    sp_bf_vol_eq::Vector{String}             # SN: board-foot NVEL equation per species (VEQNNB)
     fertilize_events::Vector{ScheduledActivity} # FERTILIZE (ffin.f): icflag 260, params[1]=efficacy
     ifert_date::Int32                        # year of the last fertilizer application (FFCOM IFFDAT; −1=none)
     ifert_eff::Float32                       # efficacy of that application (FFCOM FFPRMS(4))
@@ -721,7 +721,7 @@ function Control()
         Vector{Int32}[], String[],                              # sp_groups, sp_group_names (SPGROUP)
         Tuple{Int32,String,EvNode}[], Dict{String,Float32}(),   # compute_defs, compute_vars (COMPUTE)
         ScheduledActivity[], false,                             # volume_events (VOLUME/BFVOLUME), merch_init
-        Tuple{Int32,String}[],                                  # voleqnum_overrides (VOLEQNUM)
+        Tuple{Vector{Int32},String,String,Bool}[], String[], String[],   # voleqnum_cards, voleq_cf, voleq_bf
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
         ScheduledActivity[], Int32(-1), 0f0,                    # fertilize_events, ifert_date, ifert_eff
         true, 1f0, 1f0, NTuple{5,Float32}[], CutRecord[],       # lsprut (FVS esinit.f:50 default ON; NOAUTOES/NOSPROUT turn it off), sprout_smult, sprout_hmult, sprout_overrides, cut_log

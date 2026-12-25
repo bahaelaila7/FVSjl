@@ -2540,31 +2540,58 @@ kw_mcfdln!(s::StandState, rec::KeywordRecord) =
 kw_bffdln!(s::StandState, rec::KeywordRecord) =
     _set_form!(s, s.control.sp_bf_form0, s.control.sp_bf_form1, rec)
 
-# VOLEQNUM (initre.f:5061) — override the cubic NVEL volume-equation id (VEQNNC) for a species.
-# Field 1 = species (alpha code / FIA number / −N SPGROUP), field 2 = the 10-char equation id (e.g.
-# "841CLKE318"). Stored and applied AFTER VOLEQDEF assigns the defaults (apply_voleqnum_overrides!).
+# VOLEQNUM (vbase/initre.f:4890-5413, option 130): field 1 = species (code, group, blank / 0 / ALL = every species), field 2 =
+# the cubic NVEL equation number (VEQNNC), field 3 = the board one (VEQNNB); a blank field leaves its equation alone. The
+# equations are checked against VOLEQDEF's list of ONE region, which depends on whether KODFOR is set yet when the card is
+# read (grinit.f KODFOR=0; STDINFO or the database sets it), so the card is recorded here and resolved once the default
+# equations exist (apply_voleqnum_overrides!).
 function kw_voleqnum!(s::StandState, rec::KeywordRecord)
-    spfield = strip(rec.fields[1]); eq = strip(rec.fields[2])
-    isempty(eq) && return
-    eqs = String(eq)
-    num = tryparse(Int, spfield)
-    if num !== nothing && num < 0                       # species group −N
-        g = -num
-        (1 <= g <= length(s.control.sp_groups)) || return
-        for sp in s.control.sp_groups[g]
-            push!(s.control.voleqnum_overrides, (Int32(sp), eqs))
-        end
-    else                                                # alpha / FIA code
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && push!(s.control.voleqnum_overrides, (Int32(idx), eqs))
+    is = _spdecd_field(s, rec, 1)
+    is === nothing && return                                    # initre.f:5010 IS = -999
+    fld(k) = length(rec.fields) >= k ? String(rstrip(rec.fields[k])) : ""
+    cf = fld(2); bf = fld(3)
+    isempty(cf) && isempty(bf) && return
+    sps = if is < 0
+        -is <= length(s.control.sp_groups) || return
+        Int32[sp for sp in s.control.sp_groups[-is]]
+    elseif is == 0
+        collect(Int32(1):Int32(nspecies(s.variant)))
+    else
+        Int32[is]
     end
+    push!(s.control.voleqnum_cards, (sps, cf, bf, s.plot.user_forest_code > 0))
     return
 end
 
-"Apply VOLEQNUM overrides to `species.vol_eq` (after VOLEQDEF has set the defaults)."
+"""
+    apply_voleqnum_overrides!(s)
+
+Resolve the VOLEQNUM cards in read order into `voleq_cf` / `voleq_bf` (after VOLEQDEF has set the defaults). A number VOLEQDEF
+does not list for the region blanks the equation (initre.f:5060-5067), so sitset.f's default comes back even if an earlier card
+had set it. SN's kernels read the equations from `species.vol_eq` / `sp_bf_vol_eq`; every other variant keeps its defaults there
+and takes a species with an override off its default path (nvel_natcrs.jl, r9clark_vol.jl).
+"""
 function apply_voleqnum_overrides!(s::StandState)
-    for (sp, eq) in s.control.voleqnum_overrides
-        1 <= sp <= length(s.species.vol_eq) && (s.species.vol_eq[sp] = eq)
+    c = s.control
+    (isempty(c.voleqnum_cards) || s.variant isa BritishColumbia || s.variant isa Ontario) && return s
+    n = nspecies(s.variant)
+    c.voleq_cf = fill("", n); c.voleq_bf = fill("", n)
+    for (sps, cf, bf, known) in c.voleqnum_cards
+        ir = known ? voleqnum_region(s) : _voleqnum_default_region(s.variant)
+        for (eq, dest) in ((cf, c.voleq_cf), (bf, c.voleq_bf))
+            isempty(eq) && continue
+            ok, ir = voleqnum_check(s.variant, ir, eq, known)
+            ok && _voleq_require_ported(s.variant, eq)
+            for sp in sps
+                1 <= sp <= n && (dest[sp] = ok ? eq : "")
+            end
+        end
+    end
+    if s.variant isa Southern
+        for sp in 1:n
+            isempty(c.voleq_cf[sp]) || (s.species.vol_eq[sp] = c.voleq_cf[sp])
+            isempty(c.voleq_bf[sp]) || (c.sp_bf_vol_eq[sp] = c.voleq_bf[sp])
+        end
     end
     return s
 end
@@ -4780,7 +4807,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
     elseif kw == "BFDEFECT"; kw_bfdefect!(s, rec)      # board-foot defect curve (sdefet.f/vols.f)
     elseif kw == "VOLEQNUM" && s.control.fia_nvb      # initre.f:4893-4898: deactivated by FIAVBC, silently
-    elseif kw == "VOLEQNUM"                           # cubic volume-equation override (initre.f:5061); between THEN and
+    elseif kw == "VOLEQNUM"                           # NVEL equation numbers (initre.f:4890); between THEN and
         s.control.lopevn && errgro!(s, 55)            # ENDIF: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
         kw_voleqnum!(s, rec)
     elseif kw == "FERTILIZ"; kw_fertiliz!(s, rec)      # fertilizer growth response (ffin.f/ffert.f)

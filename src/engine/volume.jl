@@ -367,13 +367,13 @@ BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed tree
 `merch` = `west_merch(control)`.
 """
 @inline function r4_topkill(t, i::Integer, sp::Integer, d::Float32, h::Float32, bark::Float32,
-                            tcf::Float32, mcf::Float32, bf::Float32, merch; sc = nothing)
+                            tcf::Float32, mcf::Float32, bf::Float32, merch; sc = nothing, bfmax::Float32 = 0f0)
     (t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0) || return (tcf, mcf, bf)
     bk = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark
     vmx = tcf
     sc === nothing || lv_note!(sc, i, vmx, bk, h)
     tcf, mcf, _ = cftopk(merch, sp, d, h, tcf, mcf, 0f0, vmx, bk, Int(t.trunc[i]))
-    bf = bftopk(merch, sp, d, h, bf, vmx, bk, Int(t.trunc[i]))
+    bf = bftopk(merch, sp, d, h, bf, bfmax == 0f0 ? vmx : bfmax, bk, Int(t.trunc[i]))   # fvsvol.f:484,504 BFMAX
     return (max(tcf, 0f0), max(mcf, 0f0), max(bf, 0f0))
 end
 
@@ -1351,7 +1351,8 @@ function _compute_volumes_kernel!(s::StandState)
         # legacy methods (legacy_vol.jl): a legacy cubic leaves VEQNNC blank (METHC ≠ 9), so the board-section NATCRS has
         # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
         lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
-        if !lvb && ((lvc && lv_veqnnc_blank(s, sp)) ||
+        lvbb = lvb && (lvc || lv_veqnnb_blank(s, sp))      # no board call on a non-blank VEQNNB
+        if !lvbb && ((lvc && lv_veqnnc_blank(s, sp)) ||
                     (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
                                  bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
             if d >= bfmin[sp]
@@ -1371,7 +1372,7 @@ function _compute_volumes_kernel!(s::StandState)
         if lvc || lvb
             gate = !(d < bfmin[sp] || d <= bftop[sp])     # ie/vols.f:361-365 (BBFV of a skipped NATCRS/BFVOL = 0)
             if lvb
-                if !lvc && d >= bfmin[sp]
+                if !lvc && lvbb && d >= bfmin[sp]
                     # NATCRS's board call on the blank VEQNNB (fvsvol.f:356-500): HT1PRD 0 ⇒ HT2TD(IT,1) 0, TVOL(2) 0
                     # and the Region-8 "< 10 ft of product" rule zeroes TVOL(4) — the sawtimber cubic and its share of MCF.
                     t.merch_top_bf[i] = 0f0
@@ -1379,7 +1380,7 @@ function _compute_volumes_kernel!(s::StandState)
                 end
                 bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
                 lvc && (t.merch_top_bf[i] = 0f0)
-                bfmax = lvc ? 0f0 : v[1]                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
+                lvbb && (bfmax = lvc ? 0f0 : v[1])                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
             elseif !gate
                 bf = 0f0; t.merch_top_bf[i] = 0f0
             end

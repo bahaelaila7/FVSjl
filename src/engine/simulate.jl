@@ -37,7 +37,7 @@ function setup_growth!(s::StandState)
     apply_growth_input_types!(s)         # GROWTH IDG/IHTG=1/3 — past DBH/HT field ⇒ increment
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
-    apply_voleqnum_overrides!(s)         # VOLEQNUM — user overrides of those equation ids (cubic only)
+    apply_voleqnum_overrides!(s)         # VOLEQNUM — user cubic / board equation numbers
     fiavbc_sitset!(s)                    # FIAVBC: NVB_REGION_CHECK + NVBEQDEF (sitset.f, METHC 10) — no-op otherwise
     compute_forest_type!(s)              # FORTYP — needed by dgf!'s forest-type term
     s.plot.inv_forest_type = s.plot.forest_type   # fortyp.f:1166 IF(ICYC.EQ.0) IIFORTP=IFORTP — the inventory forest type

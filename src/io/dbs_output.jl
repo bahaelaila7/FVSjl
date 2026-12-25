@@ -1557,7 +1557,7 @@ function _forest_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp; bar
           s.variant isa OregonCoast       ? ((a...) -> oc_cwcalc(a...; kodfor = Int(p.user_forest_code))) :
           s.variant isa Olympic           ? ((a...) -> op_cwcalc(a...; kodfor = Int(p.user_forest_code))) :
           s.variant isa EasternMontana    ? em_cwcalc :
-          s.variant isa InlandEmpire      ? ie_cwcalc :
+          s.variant isa InlandEmpire      ? ((a...) -> ie_cwcalc(a...; colville = Int(p.forest_idx) == 5)) :
           s.variant isa Kootenai          ? kt_cwcalc :
           s.variant isa CentralIdaho      ? ci_cwcalc :
           s.variant isa Teton             ? tt_cwcalc :
@@ -1823,6 +1823,11 @@ diameter / stump for total, sawtimber, and board). All data the engine already h
 # NVEL variants whose jl volume driver picks its equation table per forest inside the driver (NC/SO/CA/WS/AK)
 # leave `species.vol_eq` blank, so the report reads the SAME table their driver dispatches on (VEQNNB = VEQNNC).
 function invref_voleq(s::StandState, sp::Int)::String
+    ov = _voleqnum_ov(s.control.voleq_cf, sp)
+    isempty(ov) || return ov
+    return _voleq_default(s, sp)
+end
+function _voleq_default(s::StandState, sp::Int)::String
     v = s.variant; ifor = Int(s.plot.forest_idx)
     if v isa Klamath                                   # compute_volumes_nc!: R7 BLM (IFOR 5,7) / R6 Siskiyou (4) / R5
         ifor in (5, 7) && return (ifor == 7 && sp == 3) ? "B02BEHW202" : NC_R7_VOL_EQ[sp]
@@ -1866,6 +1871,8 @@ _r9_clke(s::StandState, sp::Int) =
 # VEQNNB: the same sitset.f loop with METHB — 5 ⇒ the variant/forest DVEE board table (r9_dvee_bf_eqtab; an NE forest
 # without one keeps a blank VOLEQ ⇒ R9_EQN's '900CLKE'), 6/9 ⇒ '900CLKE'.
 function _invref_bf_voleq(s::StandState, sp::Int)
+    ov = _voleqnum_ov(s.control.voleq_bf, sp)
+    isempty(ov) || return ov
     bf = String(strip(s.control.sp_bf_vol_eq[sp]))
     isempty(bf) || return bf
     if _r9_variant(s.variant) && s.control.sp_methb[sp] == Int32(5)
@@ -1873,8 +1880,10 @@ function _invref_bf_voleq(s::StandState, sp::Int)
         return tab > 0 ? _r9_dvee_eq(s, sp, tab) : _r9_clke(s, sp)
     end
     _r9_variant(s.variant) && isempty(strip(s.species.vol_eq[sp])) && return _r9_clke(s, sp)
-    return invref_voleq(s, sp)
+    return _voleq_default(s, sp)
 end
+# VOLEQNUM's equation for the species, "" when none stands.
+@inline _voleqnum_ov(v::Vector{String}, sp::Integer) = isempty(v) ? "" : @inbounds v[sp]
 
 """
     invref_rows(s) -> Vector{Tuple}
@@ -1908,7 +1917,7 @@ function invref_rows(s::StandState)
             c.fia_nvb ? c.fvb.nvbeq[sp] : _lv_applies(s) && lv_veqnnc_blank(s, sp) ? "" : invref_voleq(s, sp),
             Float64(c.sp_dbh_min[sp]), Float64(c.sp_top_diam[sp]), Float64(c.sp_stump_ht[sp]),
             Float64(c.sp_scf_dbhmin[sp]), Float64(c.sp_scf_topd[sp]), Float64(c.sp_scf_stump[sp]),
-            _lv_applies(s) && lv_board_legacy(s, sp) ? "" : _invref_bf_voleq(s, sp),
+            _lv_applies(s) && lv_veqnnb_blank(s, sp) ? "" : _invref_bf_voleq(s, sp),
             Float64(c.sp_bf_dbhmin[sp]), Float64(c.sp_bf_topd[sp]), Float64(c.sp_bf_stump[sp])))
     end
     return rows

@@ -394,14 +394,13 @@ function _fm_cwd_split!(s::StandState, sp::Int, dbh::Float32, htd::Float32, dis:
 end
 
 # FMSVL2(SP,D,H,-1,VOL,0,'D',.FALSE.) — the fallen/cut stem's volume with no top-kill: the variant's NATCRS TCF on the
-# western layer (AK its NVEL F32/DVE/CUR/DEM, `ak_tree_vol`), else the snag-bole cubic of `_snag_merch_cuft_on`.
+# western layer, else the snag-bole cubic of `_snag_merch_cuft_on`.
 # FMSVL2's tail `VOL2HT = MAX(X, TCF)`, X = 0.005454154·H (fmsvol.f cone floor): the TVOLI of every CWD1/CWD2 split. canada/fire/bc/fmsvol.f
 # has no such floor — FMSVL2('D') of a 0.23" D / 2.07 ft BC snag is 0 live (private FVSbc_dbfix fmcwd.f trace, SkyRanch-2.0m simfire
 # 2029: TVOLI 0, 0, 8.4E-4, 0.1806 for the first four snags; the floor gave 0.0113, 0.0178, 0.0252 cuft/tree of extra down wood).
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    (s.variant isa SoutheastAlaska && !s.control.fia_nvb && !_ak_fmsvol_legacy(s, sp, d, h)) ? ak_tree_vol(s, sp, d, h)[1] :
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
 # fmcwd.f ENTRY CWD3 (the downed yarding loss of a cut tree): HIHT(2)=HTH, LOHT(2)=.1, hard only. akffe 1993

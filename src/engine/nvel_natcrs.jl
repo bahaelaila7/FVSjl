@@ -4,7 +4,8 @@
 #
 # The variant kernels (compute_volumes_<v>!) run NATCRS on VEQNNC = VEQNNB = the variant's VOLEQDEF equation with
 # METHB = 6 (BBFV = TVOL(2), Scribner). `natcrs_west!` runs AFTER them and re-volumes only the species that are flagged:
-#   METHB = 9        BBFV = TVOL(10), International 1/4" (fvsvol.f:514-518).
+#   METHB = 9        BBFV = TVOL(10), International 1/4" (fvsvol.f:514-518);
+#   VOLEQNUM         VEQNNC and/or VEQNNB = the user's equation numbers (initre.f:4890-5413).
 # Every NVEL routine that buckets logs adds INTL14(LOGDIA(I+1,1), LOGLEN(I)) to VOL(10) next to VOL(2); the ported board
 # kernels do the same through the optional `intl` accumulator. What leaves VOL(10) = 0 (so a METHB-9 tree has no board
 # feet at all): R1KEMP, R1ALLENB/C, R4D2H, R2OLDV's woodlands, R3D2HV 300DVEW122 and its woodlands, R5HARV below 11" and
@@ -52,19 +53,20 @@ function nvel_formclass(s::StandState, sp::Int, d::Float32)::Int
         ifor == 4 && return nc_siskfc(sp, d; frmcls = f)
         ifor == 7 && return trunc(Int, NC_BLM712_FC[sp])
     end
-    return f > 0f0 ? frmcls_ifix(f) : 80
+    f > 0f0 && return frmcls_ifix(f)
+    v isa EasternMontana && return 0                           # em/grinit.f:103; NVEL then picks its own (nvel_behre_fc)
+    return v isa SoutheastAlaska ? 32 : 80                     # ak/grinit.f:96
+end
+# R6VOL's form class (r6vol.f:61-69): GETFCLASS on FORST (fvsvol.f:89-95's INTFOR) when FORMCL gave none.
+function nvel_behre_fc(s::StandState, sp::Int, eq::AbstractString, d::Float32)::Int
+    fc = nvel_formclass(s, sp, d)
+    fc > 0 && return fc
+    k = stand_kodfor(s)
+    return nvel_getfclass(eq, k > 10000 ? k ÷ 100 - (k ÷ 10000) * 100 : k % 100, d)
 end
 
-"One VOLINIT call: TVOL(1), (2), (4), (7), (10) and HT1PRD."
-struct NvelVol
-    v1::Float32
-    v2::Float32
-    v4::Float32
-    v7::Float32
-    v10::Float32
-    ht1::Float32
-end
-const _NVEL_ZERO = NvelVol(0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
+# mrules.f COR / OPT of the profile models: REGN 6/7 against REGN 1-5 (their MINLEN / MERCHL differ in region 3 only).
+@inline _west_logrule(reg::Int) = reg == 6 || reg == 7 ? ('N', 23) : ('Y', 22)
 
 # The merch call standards of one NATCRS VOLINIT call (fvsvol.f:164-167 cubic, :371-373 board).
 struct NvelCall
@@ -96,12 +98,12 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
                        iregn = _natcrs_iregn(s), brkht = call.brkht, ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v[1], v[2], v[4], v[7], intl[], htb[k])
     elseif mdl == "FW2" && (c1 == 'F' || c1 == 'f')
-        v1, v4, v2 = wc_fw2_westside_vol(eq, d, h, bark; topd = top, bftopd = top, stump = stp, ht2td = htb,
-                                         log_bf = lbf, log_ft3 = lft, intl = intl)
+        cor, opt = _west_logrule(_natcrs_iregn(s))
+        v1, v4, v2 = wc_fw2_westside_vol(eq, d, h, bark; topd = top, bftopd = top, stump = stp, ht2td = htb, opt = opt,
+                                         cor = cor, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
     elseif mdl == "FW2"
-        reg = _natcrs_iregn(s)
-        cor, opt = reg == 6 || reg == 7 ? ('N', 23) : ('Y', 22)      # mrules.f REGN 6/7 vs the default rules
+        reg = _natcrs_iregn(s); cor, opt = _west_logrule(reg)
         v = cr_fw2_vol(eq, d, h; bark = bark, topd = top, bftopd = top, stump = stp, iregn = reg, board_cor = cor,
                        merch_opt = opt, sf_hs = true, ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v[1], v[2], v[4], v[7], intl[], htb[k])
@@ -110,7 +112,8 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
         v2 = b ? r4vol_board(eq, d, h, top, 0f0; logs = lbf, intl = intl) : 0f0
         return NvelVol(v1, v2, v4, 0f0, intl[], 0f0)
     elseif mdl == "WO2"
-        v1, v4, v2 = nc_wo2w_vol(eq, d, h; mtopp = top, bftop = top, stump = stp, bfstmp = stp, ht2td = htb,
+        cor, opt = _west_logrule(_natcrs_iregn(s))
+        v1, v4, v2 = nc_wo2w_vol(eq, d, h; mtopp = top, bftop = top, stump = stp, bfstmp = stp, ht2td = htb, opt = opt, cor = cor,
                                  log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
     elseif mdl == "BEH" && (c1 == 'B' || c1 == 'b')
@@ -119,7 +122,7 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
                              log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], ht[])
     elseif mdl == "BEH"
-        v1, v2, v4, ht1 = r6_behre_vol(d, h, bark, nvel_formclass(s, sp, d), 0f0, lbf, lft; mtopp = top, intl = intl)
+        v1, v2, v4, ht1 = r6_behre_vol(d, h, bark, nvel_behre_fc(s, sp, eq, d), 0f0, lbf, lft; mtopp = top, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], ht1)
     elseif mdl == "CUR" && startswith(eq, "A16")
         v1, v4, v2 = wc_cur_vol(d, h, bark; topd = top, bftopd = top, stump = stp, bfmind = 0f0, ht2td = htb,
@@ -128,33 +131,12 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     elseif s.variant isa SoutheastAlaska && (mdl == "F32" || mdl == "CUR" || mdl == "DEM")
         # bfmind Inf: the cubic call has BFPFLG 0 (R10VOLO's TAB16 has no entry below a 5" top, e.g. the cubic TOPD 4)
         m = (dbhmin = 0f0, topd = top, bfmind = b ? 0f0 : Inf32, bftopd = top, stump = stp, bfstump = stp)
-        v1, v4, v2 = ak_eq_vol(s, sp, mdl, d, h, m, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
+        v1, v4, v2 = ak_eq_vol(s, sp, eq, d, h, m, bark; ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
     elseif mdl == "DVE"
-        return nvel_dvest(eq, d, h, call)
+        return nvel_dve(eq, d, h; board = b, live = call.live, mtopp = top, bark = bark, fclass = nvel_formclass(s, sp, d))
     end
     error("NVEL volume equation $eq (species $sp) is not ported")
-end
-
-# DVEST (volume/NVEL/dvest.f) for the western direct volume estimators; none returns HT1PRD or logs.
-function nvel_dvest(eq::AbstractString, d::Float32, h::Float32, call::NvelCall)::NvelVol
-    c1 = eq[1]; intl = Ref(0f0)
-    if c1 == '5'                                                     # R5HARV
-        v1, v4, v2 = nc_r5harv_vol(eq, d, h, call.top; intl = intl)
-        return NvelVol(v1, v2, v4, 0f0, intl[], 0f0)
-    elseif c1 == 'A'                                                 # R10D2H
-        m = (dbhmin = 0f0, bfmind = 0f0)
-        v1, v4, v2 = _ak_dve_vol(parse(Int, eq[8:10]), d, h, m; intl = intl)
-        return NvelVol(v1, v2, v4, 0f0, intl[], 0f0)
-    elseif c1 == '4'                                                 # R4D2H (cubic only)
-        v1 = r4d2h_vol1(eq, d, h)
-        return NvelVol(v1, 0f0, v1, 0f0, 0f0, 0f0)
-    elseif c1 == '1' || eq[1:3] == "200" && eq[8:10] == "746"        # R1KEMP / R1ALLEN / R2OLDV aspen
-        v = ie_dve_vol(eq, d, h, call.live)
-    else                                                             # R3D2HV and R2OLDV's woodlands
-        v = cr_dve_vol(eq, d, h; unt = call.board ? 1 : 3)
-    end
-    return NvelVol(v[1], v[2], v[4], v[7], v[10], 0f0)
 end
 
 "NATCRS's return values for one tree (fvsvol.f:326-531), before VOLS's top-kill trims."
@@ -170,6 +152,7 @@ end
 function natcrs_west(s::StandState, sp::Int, eqc::AbstractString, eqb::AbstractString, d::Float32, h::Float32,
                      bark::Float32, live::Bool, brkht::Float32, htb::Vector{Float32}; lbf = nothing, lft = nothing)::NatcrsVol
     c = s.control; topd = c.sp_top_diam[sp]
+    startswith(eqc, "NVB") || (brkht = 0f0)                       # fvsvol.f:80-87 tests VOLEQ = VEQNNC, for both calls
     vc = nvel_volinit(s, sp, eqc, d, h, bark, NvelCall(false, topd, topd, c.sp_stump_ht[sp], live, brkht), htb; logs = lft)
     tcf = max(vc.v1, 0f0)
     merch = d >= c.sp_dbh_min[sp]
@@ -183,7 +166,8 @@ function natcrs_west(s::StandState, sp::Int, eqc::AbstractString, eqb::AbstractS
 end
 
 # Is species `sp` off the variant kernel's default NATCRS path?
-@inline natcrs_flagged(s::StandState, sp::Integer) = s.control.sp_methb[sp] == 9
+@inline natcrs_flagged(s::StandState, sp::Integer) = s.control.sp_methb[sp] == 9 ||
+    !isempty(_voleqnum_ov(s.control.voleq_cf, sp)) || !isempty(_voleqnum_ov(s.control.voleq_bf, sp))
 
 function natcrs_any(s::StandState)
     _lv_applies(s) || return false
@@ -214,14 +198,15 @@ function natcrs_west!(s::StandState, ecl)
         itrunc = Int(t.trunc[i])
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)
         bark = live && t.vol_bark[i] > 0f0 ? t.vol_bark[i] : variant_bratio(s, sp, d, h)
-        eqc = invref_voleq(s, sp); eqb = _invref_bf_voleq(s, sp)
+        eqc = lv_veqnnc_blank(s, sp) ? "" : invref_voleq(s, sp)      # a legacy method leaves its equation blank
+        eqb = lv_veqnnb_blank(s, sp) ? "" : _invref_bf_voleq(s, sp)
         nvb = startswith(eqc, "NVB")
         lbf, lft = econ_log_bufs(ecl)
         r = natcrs_west(s, sp, eqc, eqb, d, h, bark, live, tkill && live ? Float32(itrunc) / 100f0 : 0f0, htb;
                         lbf = lbf, lft = lft)
         tcf = r.tcf; mcf = r.mcf; vmax = r.tcf
         if tkill && vmax > 0f0
-            lv_note!(s.scratch, i, vmax, bark, h)
+            lv_note!(s.scratch, i, r.bfmax, bark, h)                 # BFVOL's BFTOPK takes NATCRS's BFMAX
             nvb || ((tcf, mcf) = _west_cftopk(s, sp, merch, tcf, mcf, d, h, vmax, bark, itrunc))
         end
         bf = west_bf_ok(c, sp, d) ? r.bbfv : 0f0

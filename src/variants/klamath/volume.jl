@@ -307,15 +307,16 @@ topwood butt = last primary log's small end, its logs restarting above LENMS. Me
 MCuFt matches VOL(4)-only (427 vs oracle 449, the residual = the TPA/expansion normalization also seen in
 TCuFt −3.6%); VOL(4)+VOL(7) overshoots to 524 ⇒ the .sum is SPFLG=0."
 function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 = 4f0, stump::Float32 = 1f0,
-                       minlen::Float32 = 2f0, merchl::Float32 = 8f0, topwood::Bool = false, logs = nothing)::Float32
+                       minlen::Float32 = 2f0, merchl::Float32 = 8f0, topwood::Bool = false, logs = nothing,
+                       opt::Int = 22)::Float32
     # `logs` ← ECVOL cubic pairs (LOGDIA(I+1,1), LOGVOL(4,I)) of the primary product (SPFLG=0 ⇒ no topwood logs)
     # --- primary product, stump → MTOPP (6") ---
     lmp = nc_merlen(dibat, mtopp, h, stump)
     lmp < merchl && return 0f0
     _nvel_over20logs(lmp, 16f0, 0.5f0) && return 0f0                  # profile.f:378-382 ERRFLAG 12
-    nsp = _nvb_numlog(22, 2, lmp, 16f0, minlen, 0.5f0)
+    nsp = _nvb_numlog(opt, 2, lmp, 16f0, minlen, 0.5f0)
     nsp == 0 && return 0f0
-    loglen_p, nsp = _nvb_segmnt(22, 2, lmp, 16f0, minlen, 0.5f0, nsp)
+    loglen_p, nsp = _nvb_segmnt(opt, 2, lmp, 16f0, minlen, 0.5f0, nsp)
     dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0; lenms = 0f0
     @inbounds for i in 1:nsp
         ht2 += 0.5f0 + loglen_p[i]; lenms += 0.5f0 + loglen_p[i]
@@ -332,9 +333,9 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
     vol7 = 0f0
     _nvel_over20logs(tw, 16f0, 0.5f0) && return vol4                  # profile.f:755-759 ERRFLAG 12 (topwood)
     if tw >= minlen
-        nst = _nvb_numlog(22, 2, tw, 16f0, minlen, 0.5f0)
+        nst = _nvb_numlog(opt, 2, tw, 16f0, minlen, 0.5f0)
         if nst > 0
-            loglen_t, nst = _nvb_segmnt(22, 2, tw, 16f0, minlen, 0.5f0, nst)
+            loglen_t, nst = _nvb_segmnt(opt, 2, tw, 16f0, minlen, 0.5f0, nst)
             dblt = dibl; ht2 = stump + lenms                 # butt = last primary small end
             @inbounds for i in 1:nst
                 ht2 += 0.5f0 + loglen_t[i]
@@ -358,7 +359,9 @@ abe179c7). The D≥DBHMIN / D≥BFMIND gates and CFTOPK/BFTOPK trims are applied
 Needs CUTFLG/CUPFLG=1 (NC .sum ⇒ on). ERRFLAG paths: d<1 or h<5 ⇒ 0."
 function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float32 = 6.0f0,
                      bftop::Float32 = mtopp, stump::Float32 = 1.0f0, bfstmp::Float32 = stump,
-                     ht2td = nothing, log_bf = nothing, log_ft3 = nothing, intl = nothing)
+                     ht2td = nothing, log_bf = nothing, log_ft3 = nothing, intl = nothing,
+                     opt::Int = 22, cor::Char = 'Y')
+    # `opt` / `cor`: mrules.f by the STAND's region (REGN 5 here; VOLEQNUM can put this equation in region 6/7).
     # `stump` / `bfstmp`: the CF-call STUMP = STMP and the BF-call STUMP = BFSTMP (fvsvol.f:164/371); mrules.f REGN 5
     # keeps a passed stump > 0 (`IF(STUMP.LE.0.0) STUMP = 1.0`).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD cubic call, HT1PRD board call]: profile.f MERLEN non-Flewelling
@@ -372,13 +375,13 @@ function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float
     stump <= 0f0 && (stump = 1.0f0); bfstmp <= 0f0 && (bfstmp = 1.0f0)
     minl = 2.0f0; merl = 8.0f0                                  # mrules.f REGN 5 defaults
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1          # profile.f:293 VOL(1)=NINT(TCVOL*10.0)*1E-1 (×REAL 0.1, not /10)
-    mcf = nc_wo2w_merch(dibat, h; mtopp = mtopp, stump = stump, minlen = minl, merchl = merl, logs = log_ft3)  # VOL(4) (SPFLG=0)
+    mcf = nc_wo2w_merch(dibat, h; mtopp = mtopp, stump = stump, minlen = minl, merchl = merl, logs = log_ft3, opt = opt)  # VOL(4) (SPFLG=0)
     # The board pass's merch height is profile.f MERLEN (tenth-inch-truncated 0.1-ft search, nc_merlen), exactly
     # as the cubic pass uses — NOT _fw2_hs's diameter-tolerance bisection, which lands a hair off (96.97 vs 97.0,
     # 33.08 vs 32.9 ft) and shifts a 16-ft log boundary ⇒ single-tree ±10-bf Scribner steps. Verified against the
     # standalone VOLINITNVB oracle driver on WS/NC trees (SP 450, DF 470, OS 40 — the old path gave 440/460/50).
     bf  = _fw2_board(dibat, h, bftop, bfstmp, minl, merl;
-                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf, intl = intl)   # VOL(2) Scribner
+                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf, intl = intl, opt = opt, cor = cor)   # VOL(2) Scribner
     if ht2td !== nothing
         ht2td[1] = nc_merlen(dibat, mtopp, h, stump) + stump
         ht2td[2] = (bftop == mtopp && bfstmp == stump) ? ht2td[1] : nc_merlen(dibat, bftop, h, bfstmp) + bfstmp

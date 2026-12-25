@@ -96,8 +96,11 @@ end
 @inline function lv_veqnnc_blank(s::StandState, sp::Integer)
     m = s.control.sp_methc[sp]
     (m == 6 || m == 9 || m == 10 || (m == 5 && _lv_r9(s.variant))) && return false
-    return !any(o -> o[1] == sp, s.control.voleqnum_overrides)
+    return isempty(_voleqnum_ov(s.control.voleq_cf, sp))
 end
+# The same for VEQNNB and METHB 6/9 (10 does not exist; CS/LS/NE also 5).
+@inline lv_veqnnb_blank(s::StandState, sp::Integer) =
+    lv_board_legacy(s, sp) && isempty(_voleqnum_ov(s.control.voleq_bf, sp))
 "Any species in this stand on a legacy cubic or board method (the fast exit for the common all-NVEL stand)."
 function lv_any(s::StandState)
     _lv_applies(s) || return false
@@ -305,7 +308,7 @@ function legacy_vols_west!(s::StandState)
             (!lvb && gate && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
         end
         if lvb
-            t.merch_top_bf[i] = 0f0
+            (lvc || lv_veqnnb_blank(s, sp)) && (t.merch_top_bf[i] = 0f0)   # the cubic NATCRS makes the board call too
             bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
             if !lvc && tkill && bf > 0f0 && sc.lv_vmax[i] > 0f0
                 bf = bftopk(merch, sp, d, sc.lv_h[i], bf, sc.lv_vmax[i], sc.lv_bark[i], Int(t.trunc[i]))
@@ -468,7 +471,3 @@ function ocfvol_hannbare(s::StandState, sp::Integer, d::Float32, h::Float32)
     vn <= 0f0 && return (0f0, max(vm, 0f0), false)
     return (vn, max(vm, 0f0), true)
 end
-
-# AK's FFE paths that call its NVEL kernel directly (snag.jl `_fm_tvoli`, crown_biomass.jl FMCROWE bole) instead of
-# `ffe_west_nocut`: true when FMSVOL would run CFVOL/OCFVOL instead (they then take `ffe_west_nocut`'s legacy branch).
-_ak_fmsvol_legacy(s::StandState, sp::Integer, d::Float32, h::Float32) = h > 0f0 && fmsvol_legacy(s, sp, d, h) !== nothing

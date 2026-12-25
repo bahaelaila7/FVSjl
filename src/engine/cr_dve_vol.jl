@@ -22,30 +22,9 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
     (d < 1.0f0 && drc < 1.0f0) && return vol
     reg = voleq[1:3]; spc = voleq[8:10]
     d2h = d * d * h
-    # Region-2 DVE (VOLEQ 1:1=='2') → R2OLDV (volume/NVEL/r2oldv.f). CR's region-2 DVE set is all WOODLAND/
-    # hardwood (065/066/069/106/814/823/998 + 475): Chojnacky INT-339 cubes TCUFT=(a+b·(D²H)^⅓+c·MSTEM)³, D²H
-    # on DRC if present, MSTEM=1 single-stem (FCLASS==1) else 0. GCUFT=TCUFT (VOL1=VOL4=TCUFT, no board). The
-    # `**3.` is a REAL exponent ⇒ powf(X, 3.0), not X·X·X (MEASURED FVScr_up forest 207 PI D 7.0 H 14: TCuFt 1.4141792
-    # = powf, X·X·X gives 1.4141793); powf of a negative base with an integral exponent stays negative ⇒ floored to 0.
-    if reg[1] == '2'
-        h <= 0.0f0 && return vol
-        dd2h = drc > 0.0f0 ? drc * drc * h : d2h
-        cr3 = fpow(dd2h, 1.0f0 / 3.0f0)
-        ms = fclass == 1 ? 1.0f0 : 0.0f0
-        b = if spc == "065";      -0.08728f0 + 0.135420f0*cr3 - 0.019587f0*ms   # Utah juniper
-            elseif spc == "066";   0.02434f0 + 0.119106f0*cr3                    # Rocky Mtn juniper
-            elseif spc == "069";  -0.19321f0 + 0.136101f0*cr3 + 0.038187f0*ms   # oneseed juniper
-            elseif spc == "106";  -0.20296f0 + 0.150283f0*cr3 + 0.054178f0*ms   # pinyon pine (R2)
-            elseif spc == "475";  -0.13363f0 + 0.128222f0*cr3 + 0.080208f0*ms   # mountain mahogany
-            elseif spc == "814";  -0.13600f0 + 0.145743f0*cr3                    # Gambel oak
-            elseif spc == "823";   0.12853f0 + 0.105885f0*cr3                    # bur oak
-            elseif spc == "998";  -0.13822f0 + 0.121850f0*cr3                    # other hardwoods
-            else; return vol                                                     # region-2 conifer — not in CR forest table
-            end
-        tcuft = fpow(b, 3.0f0)
-        spc == "475" && drc < 3.0f0 && d < 3.0f0 && (tcuft = 0.1f0)              # FIA <3" floor (r2oldv.f:447)
-        tcuft < 0.0f0 && (tcuft = 0.0f0)
-        vol[1] = tcuft; vol[4] = tcuft                                           # VOL1 total, VOL4 gross-merch
+    if reg[1] == '2'                                           # R2OLDV (nvel_dve.jl); a '01' call's VOL(4)/(7) split is not kept
+        v = nvel_r2oldv(voleq, d, h, 0f0; fclass = fclass, drc = drc)
+        vol[1] = v.v1; vol[2] = v.v2; vol[4] = v.v4; vol[10] = v.v10
         return vol
     end
     entire = 0.0f0; gcuft6 = 0.0f0; gcuft4 = 0.0f0; twvol = 0.0f0
@@ -103,13 +82,85 @@ function cr_dve_vol(voleq::AbstractString, d::Float32, h::Float32; unt::Int = 1,
         um4 = -0.083149f0 + 0.001219f0 * ((4f0^3 * h) / d) + 0.005417f0 * (d * d)
         gcuft4 = entire - um4; twvol = um6 - um4
         scbdft *= 0.932f0
+    elseif spc == "202" && reg == "302"                        # Douglas-fir (R3-02)
+        entire = 0.341133f0 + 0.001918f0 * d2h
+        um6 = -0.187631f0 + 0.006719f0 * ((6f0^3 * h) / d15) + 0.005364f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (6.597174f0 - 0.894047f0 * d1 - 243.877967f0 * d2inv)
+        scbdft = intbdft * (0.870260f0 - 19.495942f0 * d2inv)
+        um4 = -0.187631f0 + 0.006719f0 * ((4f0^3 * h) / d15) + 0.005364f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "015" && reg == "302"                        # white fir (R3-02)
+        entire = 0.157777f0 + 0.002009f0 * d2h
+        um6 = -0.187563f0 + 0.006326f0 * ((6f0^3 * h) / d15) + 0.006041f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (5.736445f0 - 1.720934f0 * d1 - 74.573790f0 * d2inv)
+        scbdft = intbdft * (1.017248f0 - 1.870568f0 * d1 - 8.514451f0 * d2inv)
+        um4 = -0.187563f0 + 0.006326f0 * ((4f0^3 * h) / d15) + 0.006041f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "746"                                        # aspen
+        entire = 0.0327f0 + 0.002311f0 * d2h
+        um6 = -0.236432f0 + 0.005802f0 * ((6f0^3 * h) / d15) + 0.006080f0 * (d * d)
+        gcuft6 = max(entire - um6, 0f0)
+        intbdft = gcuft6 * (6.688085f0 - (-1.276851f0 * d1) - (-4.504804f0 * d2inv) - 1423.985244f0 * d3inv)
+        scbdft = intbdft * (0.887891f0 - 17.19374f0 * d2inv)
+        um4 = -0.236432f0 + 0.005802f0 * ((4f0^3 * h) / d15) + 0.006080f0 * (d * d)
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "122" && (reg == "301" || reg == "302")      # HANN_PP, TOPD 4.0 (r3d2hv.f:575-710)
+        h < 4.5f0 && return vol                                # ERRFLAG 4
+        if d < 21f0 && reg == "301"                            # blackjack, 301HAB0122
+            entire = 0.0810724804f0 + 0.00198351037f0 * d2h
+            um6 = -0.125349396f0 + 0.00360421889f0 * ((6f0^3 * h) / d15) + 0.00540634204f0 * (d * d)
+            um4 = -0.125349396f0 + 0.00360421889f0 * ((fpowi(4f0, 3) * h) / d15) + 0.00540634204f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (6.84751736f0 - 7.69491322f0 * d1 - 221.377226f0 * d2inv)
+            scbdft = intbdft * (0.96579222f0 - 0.40579028f0 * d1 - 16.93678414f0 * d2inv)
+        elseif d < 21f0                                        # 302HAB0122
+            entire = 0.0483082948f0 + 0.00204968419f0 * d2h
+            um6 = -0.133967845f0 + 0.00650174839f0 * ((6f0^3 * h) / d15) + 0.00490223789f0 * (d * d)
+            um4 = -0.133967845f0 + 0.00650174839f0 * ((4f0^3 * h) / d15) + 0.00490223789f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (7.58122078f0 - 8.51941410f0 * d1 - 245.097535f0 * d2inv)
+            scbdft = intbdft * (0.993986685f0 - 1.463486622f0 * d1 - 12.40584877f0 * d2inv)
+        else                                                   # old growth, 300HAB1122
+            entire = 0.237204154f0 + 0.00221122919f0 * d2h
+            um6 = 0.0185465259f0 + 0.000788175798f0 * ((6f0^3 * h) / d) + 0.00505513624f0 * (d * d)
+            um4 = 0.0185465259f0 + 0.000788175798f0 * ((4f0^3 * h) / d) + 0.00505513624f0 * (d * d)
+            gcuft6 = max(entire - um6, 0f0)
+            intbdft = gcuft6 * (7.10051404f0 - 7.97921881f0 * d1 - 229.556497f0 * d2inv)
+            scbdft = intbdft * (0.982101210f0 - 0.926027395f0 * d1 - 14.49443523f0 * d2inv)
+        end
+        gcuft4 = entire - um4; twvol = um6 - um4
+    elseif spc == "310" || spc == "314"                        # maple: (a + b·D2H**0.3333 + c·single-stem)**3
+        if d > 3f0 || drc > 3f0
+            drc > 0f0 && (d2h = drc * drc * h)
+            b = -0.29013f0 + 0.126114f0 * fpow(d2h, 0.3333f0) + 0.14489f0 * (fclass != 1 ? 0f0 : 1f0)
+            gcuft4 = b * b * b
+        end
+        entire = gcuft4
+        unt == 1 && (gcuft6 = gcuft4)
     elseif spc == "060" || spc == "106" || spc == "800" || spc == "999"   # WOODLAND (VOLEQU(2:3)="00" ⇒ INT-391)
         # r3d2hv.f:320-328/365/428-435/455-461 write the square term as (C*D2HA*D2HA) = (C·D2HA)·D2HA — not C·D2HA²
         # (MEASURED FVScr_clean 742164474290487 300DVEW060 OJ TCuFt 1-ULP, mixed sign, 40 cells).
         if d > 3.0f0 || drc > 3.0f0
             drc > 0f0 && (d2h = drc * drc * h)
             d2ha = d2h / 1000.0f0
-            if spc == "060"
+            y(a, b, c) = a + b * d2ha + (c * d2ha) * d2ha
+            z(a, b, c) = a + b * d2ha + c / d2ha
+            g2 = SubString(reg, 2, 3); lo = d2ha <= 5f0
+            if spc == "060" && g2 == "01"
+                gcuft4 = lo ? y(-0.05f0, 2.48f0, 0.057f0) : z(4.24f0, 2.48f0, -14.29f0)
+            elseif spc == "060" && g2 == "02"
+                gcuft4 = fclass != 1 ? (lo ? y(-0.169f0, 1.9246f0, 0.053f0) : z(3.805f0, 1.9246f0, -13.249f0)) :
+                                       (lo ? y(-0.002f0, 1.7385f0, 0.181f0) : z(13.572f0, 1.7385f0, -45.246f0))
+            elseif spc == "106" && g2 == "01"
+                gcuft4 = lo ? y(-0.07f0, 2.51f0, 0.098f0) : z(7.29f0, 2.51f0, -24.53f0)
+            elseif spc == "106" && g2 == "02"
+                gcuft4 = lo ? y(-0.073f0, 2.1608f0, 0.0804f0) : z(5.961f0, 2.1608f0, -20.112f0)
+            elseif spc == "800" && g2 == "01"
+                gcuft4 = fclass != 1 ? (lo ? y(-0.181f0, 2.1917f0, 0.0208f0) : z(-1.742f0, 2.1917f0, 5.205f0)) :
+                                       (lo ? y(-0.02f0, 2.1896f0, 0.127f0) : z(9.502f0, 2.1896f0, -31.74f0))
+            elseif spc == "060"
                 bp = 6.0f0
                 gcuft4 = fclass != 1 ?
                     (d2ha <= bp ? -0.129f0 + 2.0255f0 * d2ha + (0.1011f0 * d2ha) * d2ha : 10.786f0 + 2.0255f0 * d2ha - 43.663f0 / d2ha) :

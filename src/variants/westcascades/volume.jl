@@ -243,12 +243,13 @@ const _WC_R6_OPT = 23; const _WC_R6_EVOD = 2
 const _WC_R6_MAXLEN = 16.0f0; const _WC_R6_MINLEN = 2.0f0; const _WC_R6_TRIM = 0.5f0; const _WC_R6_MERCHL = 8.0f0
 
 "R6 westside merch cubic VOL(4): buck stump→mtop (IB) with the R6 (OPT=23) SEGMNT, per-log 0.1-rounded Smalian."
-function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing, logs = nothing)::Float32
+function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing, logs = nothing,
+                             opt::Int = _WC_R6_OPT)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, mtop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
-    ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
-    loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
+    ns = _nvb_numlog(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
+    loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
@@ -264,17 +265,18 @@ end
 
 "R6 westside Scribner board VOL(2): R6 (OPT=23) SEGMNT + SCRIB COR='N' (full board feet per log)."
 function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing, logs = nothing,
-                       intl = nothing)::Float32
+                       intl = nothing, opt::Int = _WC_R6_OPT, cor::Char = 'N')::Float32
     hs === nothing && (hs = _fw2_hs(dibat, bftop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
-    ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
-    loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
+    ns = _nvb_numlog(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
+    loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < bftop) && (dib = bftop)
-        dibs = _fw2_dclass(dib); lv1 = _scrib(dibs, loglen[i], 'N')   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        dibs = _fw2_dclass(dib); lv1 = _scrib(dibs, loglen[i], cor)   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        cor == 'Y' && (lv1 *= 10f0)
         vol2 += lv1
         intl_add!(intl, dibs, loglen[i])                  # profile.f:447-449 VOL(10)
         logs === nothing || push!(logs, (dibs, lv1))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(1,I))
@@ -288,7 +290,8 @@ end
 # Merch/board buck with the R6 rules (mrules.f REGN 6: OPT=23 SEGMNT + board COR='N'); tops = TOPD [×BARK until FVS abe179c7] (IB).
 function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark::Float32;
                             topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing,
-                            log_bf = nothing, log_ft3 = nothing, intl = nothing)
+                            log_bf = nothing, log_ft3 = nothing, intl = nothing, opt::Int = _WC_R6_OPT, cor::Char = 'N')
+    # `opt` / `cor`: mrules.f by the STAND's region (REGN 6/7 here; VOLEQNUM can put this equation in another region).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call]
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)              # profile.f:117 HTTOT.LT.5 (strict: H = 5.0 IS computed)
@@ -315,8 +318,8 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
     # LMERCH = MAX(HS − STUMP, 0) (profile.f:342, 1052) → fvsvol.f HT2TD.
     hsc = _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, topd)
     hsb = bftopd == topd ? hsc : _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, bftopd)
-    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc, logs = log_ft3)
-    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb, logs = log_bf, intl = intl)
+    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc, logs = log_ft3, opt = opt)
+    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb, logs = log_bf, intl = intl, opt = opt, cor = cor)
     if ht2td !== nothing
         lc = hsc - stump; lc < 0f0 && (lc = 0f0); ht2td[1] = lc + stump
         lb = hsb - stump; lb < 0f0 && (lb = 0f0); ht2td[2] = lb + stump
@@ -390,8 +393,7 @@ end
 function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::Float32, board::Bool;
                            logs = nothing, intl = nothing)::Float32
     # `logs` ← ECVOL (LOGDIA(I+1,1), LOGVOL(1|4,I)) of this call (profile.f:433-446 board, cubic Smalian loop)
-    lmerch = _ak_cur_lmerch(d, h, mtop, stump)
-    lmerch <= 0f0 && (lmerch = _cur_merlen(dibat, h, mtop, stump))
+    lmerch = _cur_lmerch(d, h, mtop, stump)
     lmerch < 8f0 && return 0f0                                        # MERCHL
     _nvel_over20logs(lmerch, 16f0, 0.5f0) && return 0f0              # profile.f:378-382 ERRFLAG 12
     numseg = _nvb_numlog(23, 2, lmerch, 16f0, 2f0, 0.5f0)

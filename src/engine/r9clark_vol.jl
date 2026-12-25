@@ -735,6 +735,12 @@ end
 const _R9_INTL_BDFT_FORESTS = (4, 5, 8, 11, 12, 14, 19, 20, 21, 22, 24, 30)
 _r9_iforst(kodfor::Integer) = (k = Int(kodfor); k > 10000 ? (k ÷ 100) % 100 : k % 100)
 
+# A region-9 equation number → (DVEE table or 0 for the Clark '900CLKE', species code).
+function _r9_veq(eq::String)
+    num(r) = something(tryparse(Int, SubString(eq, r)), 0)
+    return SubString(eq, 4, 7) == "DVEE" ? (num(1:3), num(8:10)) : (0, num(8:10))
+end
+
 """
     compute_volumes_ne!(s)
 
@@ -806,10 +812,16 @@ function compute_volumes_ne!(s::StandState)
         # legacy methods (legacy_vol.jl): METHC/METHB off NVEL ⇒ CFVOL/BFVOL in VOLS and a blank VEQNNC/VEQNNB, so the
         # NATCRS that does run has BFPFLG 0 (VEQNNB ≠ VEQNNC). SN on a region-9 forest is not in VOLS's CS/LS/NE test, so its
         # METHC/METHB 5 is legacy there.
+        # VOLEQNUM puts its own equation there under any method.
         lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
-        cf_dvee = !lvc && md.sp_methc[sp] == 5
-        bf_tab = (methb == 5 && !lvb) ? r9_dvee_bf_eqtab(s, sp) : 0
-        veq_eq = !lvb && !(lvc && lv_veqnnc_blank(s, sp)) && (cf_dvee ? bf_tab == 900 : bf_tab == 0)   # VEQNNB .EQ. VEQNNC
+        ovc = _voleqnum_ov(md.voleq_cf, sp); ovb = _voleqnum_ov(md.voleq_bf, sp)
+        veqc = isempty(ovc) ? (!lvc && md.sp_methc[sp] == 5 ? (900, r9_dvee_volspp(_r9_var(s.variant), fia)) : (0, fia)) : _r9_veq(ovc)
+        bf_tab = isempty(ovb) && methb == 5 && !lvb ? r9_dvee_bf_eqtab(s, sp) : 0
+        veqb = isempty(ovb) ? (bf_tab > 0 ? (bf_tab, r9_dvee_volspp(_r9_var(s.variant), fia)) : (0, fia)) : _r9_veq(ovb)
+        cf_dvee = veqc[1] > 0
+        bf_tab = veqb[1]
+        nob = lvb && (lvc || isempty(ovb))                                # no board call on a non-blank VEQNNB
+        veq_eq = !(lvb && isempty(ovb)) && !(lvc && lv_veqnnc_blank(s, sp)) && veqc == veqb   # VEQNNB .EQ. VEQNNC
         # fvsvol.f:245-251 BFPFLG=1 (R9, D≥BFMIND, VEQNNB=VEQNNC, board MIND/STMP/TOPD = the sawtimber ones): board feet
         # from the cubic call; otherwise the separate board call (fvsvol.f:356, D≥BFMIND). Under FIAVBC VEQNNC is the NVB
         # equation ≠ VEQNNB ⇒ BFPFLG=0 always (fiavbc_volumes! runs this kernel for the board call only).
@@ -817,9 +829,9 @@ function compute_volumes_ne!(s::StandState)
         bscrib = methb == 9 ? false : board_scribner                    # fvsvol.f:515 METHB 9 ⇒ BBFV=TVOL(10) (Int'l ¼")
         if cf_dvee
             # METHC 5: the cubic NVEL call is R9VOL (VOLINIT→DVEST), PROD '01' & top SCFTOPD at D≥SCFMIND (fvsvol.f:192-197).
-            vs = r9_dvee_volspp(_r9_var(s.variant), fia)
+            vs = veqc[2]
             prod01 = d >= scfmind
-            v1, tv2, v4, v7, tv10, h1, h2 = r9vol_dvee(vs, 900, iforst, d, h, prod01, prod01 ? scftopd : topd;
+            v1, tv2, v4, v7, tv10, h1, h2 = r9vol_dvee(vs, veqc[1], iforst, d, h, prod01, prod01 ? scftopd : topd;
                                                        bfpflg = bfpflg, spflg = prod01)
             if d >= dbhmin                                                # fvsvol.f:331-333 (HT2TD = R9_MHTS LOG counts)
                 t.merch_top_cf[i] = max(h1, h2)
@@ -828,11 +840,11 @@ function compute_volumes_ne!(s::StandState)
             bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
                 if bf_tab > 0
-                    bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(vs, bf_tab, iforst, d, h, true, bftopd;
+                    bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(veqb[2], bf_tab, iforst, d, h, true, bftopd;
                                                                 bfpflg = true, spflg = false)
                     t.merch_top_bf[i] = bh1
                 else                                                      # VEQNNB '900CLKE': the Clark board
-                    _vc = r9clark_cubic(fia, d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
+                    _vc = r9clark_cubic(veqb[2], d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
                                         vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf,
                                         bftot = true)
@@ -853,12 +865,20 @@ function compute_volumes_ne!(s::StandState)
         # 0 ⇒ r9 MRULES's 1.0/0.5 default, which equals the GRINIT SCFSTMP/STMP, so this only matters once a VOLUME card
         # changes a stump; since FVS 5d725206 such a card applies from the inventory on, exposing STMP on the '02' trees.)
         stump = d >= scfmind ? scfstmp : stmp
+        # A board equation of another Clark species (VOLEQNUM) needs its own R9CLARK call; run first, the buffers are shared.
+        own_bf = bf_tab == 0 && veqb[2] != veqc[2] && d >= bfmind
+        own_v2 = 0f0; own_max = 0f0; own_ht = 0f0
+        if own_bf
+            v = r9clark_cubic(veqb[2], d, h, prod, mtopp, topd, stump, bftopd, bfstmp; board_scribner = bscrib,
+                              vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf, bftot = true)
+            own_v2 = v[2]; own_max = v[14]; own_ht = hts[3]
+        end
         # BFPFLG=1 (above): board feet from the first NVEL call, whose R9LOGS also buckles the topwood (PLPHT) into the
         # 20-log limit.
-        v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, bftopd, bfstmp;
+        v = r9clark_cubic(veqc[2], d, h, prod, mtopp, topd, stump, bftopd, bfstmp;
                           board_scribner = bscrib,
                           vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg,
-                          log_bf = lbf, log_ft3 = lft, bftot = tkill && !bfpflg && d >= bfmind)
+                          log_bf = own_bf ? nothing : lbf, log_ft3 = lft, bftot = tkill && !bfpflg && d >= bfmind)
         # fvsvol.f:331-333 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 ⇒ HT2TD(IT,1)=HT1PRD of this call;
         # otherwise the separate board call's HT1PRD (fvsvol.f:485, D≥BFMIND) — the Clark saw height to BFTOPD/BFSTMP
         # (`hts[3]`), or R9_MHTS's sawlog count for a METHB-5 DVEE board equation.
@@ -871,11 +891,14 @@ function compute_volumes_ne!(s::StandState)
             if bfpflg
                 d >= dbhmin && (t.merch_top_bf[i] = hts[1])
             elseif bf_tab > 0
-                bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(r9_dvee_volspp(_r9_var(s.variant), fia), bf_tab, iforst, d, h,
+                bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(veqb[2], bf_tab, iforst, d, h,
                                                             true, bftopd; bfpflg = true, spflg = false)
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
                 lbf === nothing || (lbf = NTuple{2,Float32}[])            # R9VOL board call carries no logs
+            elseif own_bf
+                t.merch_top_bf[i] = own_ht
+                bf2 = own_v2; bfmax = own_max
             else
                 t.merch_top_bf[i] = hts[3]
                 bfmax = v[14]                             # the board call's total (0 unless `tkill`: only BFTOPK reads it)
@@ -891,9 +914,8 @@ function compute_volumes_ne!(s::StandState)
             gate = d >= bfmind && d > bftopd                              # ie/vols.f:361-365
             if lvb
                 # NATCRS's board call on the blank VEQNNB: HT2TD(IT,1) 0, BFMAX 0 ⇒ VMAX (fvsvol.f:474-504); then BFVOL.
-                t.merch_top_bf[i] = 0f0
+                nob && (t.merch_top_bf[i] = 0f0; bfmax = 0f0)
                 bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
-                bfmax = 0f0
             else
                 # cubic legacy, board NVEL: the board-section NATCRS (gate only) — its separate board call is the kernel's
                 # BFPFLG=0 board above; BFMAX = that call's TVOL(1).
@@ -962,9 +984,18 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     lg === nothing || return lg[1], lg[2]
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
+    ovc = _voleqnum_ov(md.voleq_cf, sp)                   # VOLEQNUM's cubic equation
+    if !isempty(ovc)
+        tab, fia = _r9_veq(ovc)
+        if tab > 0
+            v1, _, v4, v7, _, _, _ = r9vol_dvee(fia, tab, _r9_iforst(s.plot.user_forest_code), d, h, d >= scfmind,
+                                                d >= scfmind ? md.sp_scf_topd[sp] : topd; bfpflg = false, spflg = d >= scfmind)
+            return v1, (d >= md.sp_dbh_min[sp] ? v4 + v7 : 0f0)
+        end
+    end
     prod = d >= scfmind ? "01" : "02"
     mtopp = d >= scfmind ? md.sp_scf_topd[sp] : topd
-    v = r9clark_cubic(fia, d, h, prod, mtopp, topd, 0f0)
+    v = r9clark_cubic(fia, d, h, prod, mtopp, topd, d >= scfmind ? md.sp_scf_stump[sp] : md.sp_stump_ht[sp])
     return v[1], (d >= md.sp_dbh_min[sp] ? v[4] + v[7] : 0f0)
 end
 _r9_east(v) = v isa CentralStates || v isa LakeStates || v isa Northeast
