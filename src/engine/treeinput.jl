@@ -111,6 +111,17 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
     tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
 
+    # (ICR, HT, HTG, DBH) left in that slot: a rejected record's own values, 0 after a dead one (intree.f:591-610)
+    slot = nothing
+    function reject!(rec; site = false)
+        icr = rec.crown_pct
+        (site || icr <= 0) || (icr = icr < 10 ? icr * Int32(10) - Int32(5) : min(icr, Int32(99)))   # label 34
+        d, h, hg = rec.dbh, rec.height, rec.ht_growth
+        (metric && !site) && (d *= 0.3937f0; h *= 3.28084f0; hg *= 3.28084f0)
+        (!site && rec.mort_code != 8 && h > 0f0 && h < 4.5f0 && d == 0f0) && (d = 0.1f0)
+        return (Int32(icr), h, hg, d)
+    end
+
     # intree.f:149-161: the DECAYCD correction follows DBSTREESIN, which for a tree FILE returns at once (dbstreesin.f:38-41)
     # leaving ITH = the PREVIOUS record's history (a SAVEd local, 0 before the first read of the run) and DECAYCD(I) = the
     # fresh slot's 0; the file READ that follows does not read DECAYCD (intree.f:189 commented out). So a file record's
@@ -160,6 +171,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
                 if sev == 3 || sev == 4
                     p.site_trees[k, 6] = 2f0
                     tail = Int8(rec.birth_age > 0f0)          # LBIRTH(I) of the slot the next record overwrites
+                    slot = reject!(rec; site = true)
                     continue
                 end
             end
@@ -182,7 +194,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         pj += npt0
 
         # IMC1 == 8 marks a non-stockable plot record — not a tree (intree.f:358-362 NSTKNT=NSTKNT+1)
-        rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.birth_age > 0f0); continue)
+        rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
 
         idx, fmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)
         p.sp_format[idx] = fmt
@@ -197,7 +209,8 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         dub01 && (dq = 0.1f0)
         c = s.control
         lincl = sp_field_matches(c, c.scrn_sp, idx)
-        (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) && (tail = Int8(rec.birth_age > 0f0); continue)
+        (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) &&
+            (tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
 
         # Dead trees (history/ITH 6-9) are partitioned out of the live stand (intree.f:516):
         # collected here, stored after the live records so live stats use 1:n but the dead
@@ -206,6 +219,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
+            slot = (Int32(0), 0f0, 0f0, 0f0)
             room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)
             continue
         end
@@ -225,6 +239,10 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
+    if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
+        k = t.n + 1
+        t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k] = slot
+    end
     # append the dead records after the live ones (indices n+1 : n+ndead)
     t.ndead = 0
     dead_seq = Int32[]

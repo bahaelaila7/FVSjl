@@ -342,17 +342,19 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
 end
 
 """
-    carry_tree_slots!(t, prev; cleared = false)
+    carry_tree_slots!(t, prev; own_tail = false)
 
 /ARRAYS/ between the stands of one run: nothing zeroes HT, HTG, ICR, PCT, WK1, DBH, HT2TD or the FIAVBC arrays when a new
 stand starts (initre.f:479 clears DEFECT only), so every slot this stand has not written yet still holds what the previous
 stand left there: its record's value for a slot ≤ its final ITRN, else its own leftover. The per-slot shadows (`stale_*`)
-start with that. `cleared`: INTREE used slot ITRN+1 for a dead (or rejected) last record and zeroed it (intree.f:591-610).
+start with that. `own_tail`: INTREE used slot ITRN+1 for a last record that did not stay live, and left there (`ingest_tree_records!`)
+0 for a dead one (intree.f:591-610), a rejected one's own HT, HTG, ICR and DBH (GO TO 30).
 Readers: ws/htgf.f CASE(41) (HTG), rd/rdpr.f:215 (WK1), dbstrls.f's dead rows (PCT), {bm,so}/regent.f (ICR), htgf.f's SIZCAP
 test (HT), so/smhtgf.f:234 (PCT), fmcba's DBH(14).
 """
-function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
-    n = prev.n
+function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
+    n = prev.n; lo = t.n + 1
+    keep = own_tail && lo <= length(t.stale_ht) ? (t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo]) : nothing
     for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht), (t.stale_htg, prev.ht_growth, prev.stale_htg),
                            (t.stale_pct, prev.crown_ratio, prev.stale_pct), (t.stale_wk1, prev.wk1, prev.stale_wk1),
                            (t.stale_dbh, prev.dbh, prev.stale_dbh), (t.stale_ht2bf, prev.merch_top_bf, prev.stale_ht2bf),
@@ -366,10 +368,7 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
     @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
         t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
     end
-    lo = t.n + 1
-    if cleared && lo <= length(t.stale_ht)
-        t.stale_ht[lo] = 0f0; t.stale_htg[lo] = 0f0; t.stale_dbh[lo] = 0f0; t.stale_icr[lo] = Int32(0)
-    end
+    keep === nothing || ((t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo]) = keep)
     return t
 end
 
