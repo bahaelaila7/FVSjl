@@ -646,6 +646,15 @@ mutable struct Control
     # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
     # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
     regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
+    # The regeneration-summary DBS rows of each ESTAB call's report section (estab.f "PRINT REGENERATION SUMMARY", IPRINT≠0),
+    # in call order: (:siteprep, (YearNone, YearMech, YearBurn, PcntNone, PcntMech, PcntBurn)) — DBSSITEPREP (IREG2);
+    # (:habtype, (NumPlots, group M)) — DBSPLOTHAB (IREG3); (:tally, EsTallyRow) — DBSTALLY (IREG4). `regen_tally_off`
+    # = IREG4 reset to 0 by a failed INSERT prepare (dbstally.f: a ProbStock row into a table created without that column).
+    regen_rows::Vector{Any}
+    regen_tally_off::Bool
+    # DATABASE SUMMARY with field 1 = 2 (dbsin.f:204-205 ISUMARY=2): FVS_Summary2 (DBSSUMRY2, disply.f:427) in place of
+    # FVS_Summary (dbssumry.f:40 returns unless ISUMARY=1).
+    dbs_summary2::Bool
     # LBAMAX: a USER maximum basal area is in force — the BAMAX keyword (initre.f:2557-2558), SETSITE's BAMAX field
     # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
     # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
@@ -795,6 +804,7 @@ function Control()
         0f0, false,                                              # cuts_trees0 (TREES), cuts_last_method
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
+        Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
@@ -1279,6 +1289,45 @@ mutable struct AddTreesActivity
     fired::Bool      # OPDONE — already executed (idempotent per cycle)
 end
 
+"""
+    RegenRpt
+
+One ESTAB call's regeneration-summary accumulators (estb/estab.f, strp/estab.f, ls/estab.f, metric/strp/estab.f,
+ak/estab.f — all zeroed at ESTAB entry): TOTTPA/BESTPA/PASTPA (all/best/small trees per species), SUMPX/SUMPI
+(ESGENT's PROB·HT and PROB over the IMC=1 new records), TTOTTP/TCROP1/TCROP2, SUMPRB (Σ PROB1 per plot, estb/AK),
+SUMPRE(1:5) (plots per site prep + total) and IHABT(1:16) (plots per habitat group), and what the report section
+needs to emit its DBSSITEPREP/DBSPLOTHAB/DBSTALLY rows (`family` = :estb, :ak, :strp, :metric).
+"""
+mutable struct RegenRpt
+    family::Symbol
+    kdt::Int
+    ntally::Int
+    idup::Int
+    dupnpt::Float32
+    tottpa::Vector{Float32}
+    bestpa::Vector{Float32}
+    pastpa::Vector{Float32}
+    sumpx::Vector{Float32}
+    sumpi::Vector{Float32}
+    ttottp::Float32
+    tcrop1::Float32
+    tcrop2::Float32
+    sumprb::Float32
+    sumpre::Vector{Float32}
+    ihabt::Vector{Int}
+    zharv::Float32
+    zmech::Float32
+    zburn::Float32
+    # estb/AK: the per-plot bookings (plot NCOUNT, phase, species, TPA, best) replayed in estab.f's plot order — per plot
+    # the excess trees (phase 1, DO 228 :1356), the PLANT/NATURAL trees (2, DO 35 :1376) and the naturals (3, DO 215
+    # :1456; `best` = NOTE=1) — because jl books the tally's plots before establish! books the keyword trees.
+    ev::Vector{Tuple{Int,Int,Int,Float32,Bool}}
+end
+RegenRpt(family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real, nsp::Integer) =
+    RegenRpt(family, Int(kdt), Int(ntally), Int(idup), Float32(dupnpt), zeros(Float32, nsp), zeros(Float32, nsp), zeros(Float32, nsp),
+             zeros(Float32, nsp), zeros(Float32, nsp), 0f0, 0f0, 0f0, 0f0, zeros(Float32, 5), zeros(Int, 16),
+             0f0, 0f0, 0f0, Tuple{Int,Int,Int,Float32,Bool}[])
+
 "Pre-ESCPRS copy of the tree fields DENSE reads (record-indexed) plus its IND1 order — see Establishment.dense_snap."
 struct EstabDenseSnap
     order::Vector{Int32}
@@ -1406,7 +1455,7 @@ mutable struct Establishment
                                     # cross-index of the DO 322 PLANT ABIRTH (estab.f:990/1064/1414); empty ⇒ ITPP=0
     es_xstore::Vector{Float32}      # XSTORE(NCOUNT) (ESHAP2): the ESTPP draw stored on a fresh stocked tally (estab.f:676)
                                     # and re-read by every later call (:677); empty ⇒ the zero-initialised COMMON
-    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×3). estab.f:510-545
+    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×4: IPREP 4 = ROAD). estab.f:510-545
                                 # computes ESB1(NCOUNT) inside the per-plot loop with THAT plot's IPREP (and prep-specific
                                 # TIME), so the SPRE(IPREP) stocking term cancels in PN(IPREP)+ESB−ESB1(IPREP) on the
                                 # fresh AND continuation tallies. Empty ⇒ callers fall back to esb_shift_pt / scalar.
@@ -1485,6 +1534,14 @@ mutable struct Establishment
     # rd_rdel! re-forms last_xtes from these (MEASURED FVSie_up THINDBH 0.25 + RRTREIN: XTPA 0.3495, not 0.25).
     last_ontrem::Float32
     last_xcuf::Float32
+    # The ESTAB call's regeneration-summary accumulators (RegenRpt) between its booking and its report section
+    # (estab.f:1509-1600 estb, strp :712-790, ls, metric/strp, ak :2373-2428), which follows the closing ESGENT that
+    # accumulates SUMPX/SUMPI. Set only when the DBS REGREPTS tables are requested; nothing otherwise.
+    rpt::Any
+    # Each inventory point's site-prep code from the tree data (esplt1.f:73 IPPREP(NPTIDS)=IPVARS(5), the first record of the
+    # point — DB column SITEPREP; esplt2.f:229 anything outside 1..4 ⇒ 1), by internal point id. ESTAB's LOAD=1 tally
+    # replicates it (estab.f:338-352, strp :207-221, ak). Empty ⇒ every point 1 (NULL SITEPREP, TREEDATA input).
+    point_prep::Vector{Int32}
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1496,7 +1553,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
                                 NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0)
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, Int32[])
 
 mutable struct DbsState
     enabled::Bool

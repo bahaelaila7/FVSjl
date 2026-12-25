@@ -662,6 +662,152 @@ function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString,
     return dbpath
 end
 
+# FVS_Summary2 (vdbsqlite/dbssumry.f:330-372) / FVS_Summary2_Metric, FVS_Summary2_East_Metric (metric dbssumry.f:395-466;
+# East = VARACD CS/LS/NE/SN/ON). The East INSERT names exactly the CREATEd columns (unlike DBSSUMRY's East table).
+const _FVS_SUMMARY2_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Summary2 (CaseID text not null,StandID text not null,Year int,RmvCode int,Age int,
+  Tpa real,TPrdTpa real,BA real,SDI int,ZeideSDI int,ReinekeSDI int,SDIMax int,RDSDI real,CCF int,TopHt int,QMD real,
+  GMD real,TCuFt real,TPrdTCuFt real,MCuFt real,TPrdMCuFt real,SCuFt real,TPrdSCuFt real,BdFt real,TPrdBdFt real,
+  RTpa real,RTCuFt real,RMCuFt real,RSCuFt real,RBdFt real,PrdLen int,Acc real,Mort real,MAI real,ForTyp int,
+  SizeCls int,StkCls int)"""
+const _FVS_SUMMARY2_METRIC_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Summary2_Metric (CaseID text not null,StandID text not null,Year int,RmvCode int,
+  Age int,Tph real,TPrdTph real,BA real,SDI int,CCF int,TopHt int,QMD real,TCuM real,TPrdTCuM real,MCuM real,
+  TPrdMCuM real,NABdM real,TPrdNABdM real,RTph real,RTCuM real,RMCuM real,RNABdM real,PrdLen int,Acc real,Mort real,
+  MAI real,ForTyp int,SizeCls int,StkCls int)"""
+const _FVS_SUMMARY2_EAST_METRIC_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Summary2_East_Metric (CaseID text not null,StandID text not null,Year int,RmvCode int,
+  Age int,Tph real,TPrdTph real,BA real,SDI int,CCF int,TopHt int,QMD real,MCuM real,TPrdMCuM real,SCuM real,
+  TPrdSCuM real,NCuM real,TPrdNCuM real,RTph real,RMCuM real,RSCuM real,RNCuM real,PrdLen int,Acc real,Mort real,
+  MAI real,ForTyp int,SizeCls int,StkCls int)"""
+
+"""
+    write_dbs_summary2!(dbpath, caseid, standid, rows; metric=false, east=false) -> dbpath
+
+DBSSUMRY2: `rows` are `summary2_rows` column tuples (io/summary.jl), one INSERT each.
+"""
+function write_dbs_summary2!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows;
+                             metric::Bool = false, east::Bool = false)
+    create, tbl = !metric ? (_FVS_SUMMARY2_CREATE, "FVS_Summary2") :
+                  east ? (_FVS_SUMMARY2_EAST_METRIC_CREATE, "FVS_Summary2_East_Metric") :
+                         (_FVS_SUMMARY2_METRIC_CREATE, "FVS_Summary2_Metric")
+    db = _dbs_out_db(dbpath)
+    try
+        _ensure_table!(db, create)
+        n = metric ? 29 : 37
+        stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", n), ",") * ")")
+        for r in rows
+            DBInterface.execute(stmt, (caseid, standid, r...))
+        end
+    finally
+        SQLite.close(db)
+    end
+    return dbpath
+end
+
+# FVS_Regen_SitePrep (dbssiteprep.f:85-93, IREG2) / FVS_Regen_HabType (dbsplothab.f:85-91, IREG3) / FVS_Regen_Tally
+# (dbstally.f, IREG4; the metric build's metric/dbsqlite/dbstally.f writes FVS_Regen_Tally_Metric). DBSTALLY CREATEs the table
+# with ProbStock when its first call has PRBSTK ≤ 1 (the estb/AK probability of stocking), without it when PRBSTK > 1 (the
+# strp/ls/metric 1.1 flag, dbstally.f:42 GOTO 100); a later ProbStock INSERT into a table created without that column fails
+# to prepare ⇒ IREG4 = 0 for the rest of the run.
+const _FVS_REGEN_SITEPREP_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Regen_SitePrep(CaseID text not null,StandID text not null,YearNone int null,
+  YearMech int null,YearBurn int null,PcntNone int null,PcntMech int null,PcntBurn int null)"""
+const _FVS_REGEN_HABTYPE_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Regen_HabType(CaseID text not null,StandID text not null,Series text null,
+  GroupNum int null,HabitatType text null,NumPlots int null)"""
+_regen_tally_create(tbl::AbstractString, prob::Bool, met::Bool) =
+    "CREATE TABLE IF NOT EXISTS $tbl(CaseID text not null,StandID text not null,Year int null," *
+    (prob ? "ProbStock real null," : "") * "TallyNumber int null,SpeciesFVS text null,SpeciesPLANTS text null," *
+    "SpeciesFIA text null," * (met ? "TphAll int null,PctOfTotalAll int null,TphBest int null,PctOfTotalBest int null," *
+                                     "AverageHt real null,TphLt76cm int null,PctOfTotalLt76cm int null)" :
+                                     "TpaAll int null,PctOfTotalAll int null,TpaBest int null,PctOfTotalBest int null," *
+                                     "AverageHt real null,TpaSmall int null,PctOfTotalSmall int null)")
+
+"""
+    write_dbs_regen_rows!(dbpath, caseid, standid, rows, s; metric=false) -> dbpath
+
+The establishment report section's DBS calls (estb/estab.f:1545-1600, ak/estab.f:2373-2428, strp/estab.f:781-788,
+ls/estab.f:784-789, metric/strp/estab.f:739-810) in call order: `(:siteprep, (J,K,L,N,NN,ITEMP))` → DBSSITEPREP,
+`(:habtype, (IHABT(M), M))` → DBSPLOTHAB (HABTYP(M)/SERIES(M) from estb/estab.f:114-138), `(:tally, row)` → DBSTALLY.
+"""
+function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows,
+                               s::StandState; metric::Bool = false)
+    c = s.control; coef = s.coef
+    db = _dbs_out_db(dbpath)
+    try
+        for (kind, v) in rows
+            if kind === :siteprep
+                _ensure_table!(db, _FVS_REGEN_SITEPREP_CREATE)
+                DBInterface.execute(db, "INSERT INTO FVS_Regen_SitePrep VALUES (?,?,?,?,?,?,?,?)",
+                                    (caseid, standid, v...))
+            elseif kind === :habtype
+                _ensure_table!(db, _FVS_REGEN_HABTYPE_CREATE)
+                n, m = v
+                DBInterface.execute(db, "INSERT INTO FVS_Regen_HabType VALUES (?,?,?,?,?,?)",
+                                    (caseid, standid, ES_HAB_SERIES[m], m, ES_HABTYP[m], n))
+            elseif kind === :sprout
+                # dbssprt.f (metric/dbsqlite/dbssprt.f: FVS_Regen_Sprouts_Metric, SprtTph)
+                tbl = metric ? "FVS_Regen_Sprouts_Metric" : "FVS_Regen_Sprouts"
+                _ensure_table!(db, "CREATE TABLE IF NOT EXISTS $tbl(CaseID text not null,StandID text not null," *
+                    "Year int null,SpeciesFVS text null,SpeciesPLANTS text null,SpeciesFIA text null," *
+                    (metric ? "SprtTph int" : "SprtTpa int") * ",SprtAveHt real)")
+                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                h = Float64(v.ht)
+                DBInterface.execute(db, "INSERT INTO $tbl VALUES (?,?,?,?,?,?,?,?)",
+                                    (caseid, standid, v.iyear + 1, s1, s2, s3, v.tpa, isnan(h) ? missing : h))
+            elseif kind === :tally
+                c.regen_tally_off && continue
+                tbl = metric ? "FVS_Regen_Tally_Metric" : "FVS_Regen_Tally"
+                prob = v.prbstk <= 1f0
+                cols = String[r[2] for r in DBInterface.execute(db, "PRAGMA table_info($tbl)")]
+                if isempty(cols)
+                    DBInterface.execute(db, _regen_tally_create(tbl, prob, metric))
+                elseif prob && !("ProbStock" in cols)
+                    c.regen_tally_off = true             # dbstally.f: fsql3_prepare fails ⇒ IREG4 = 0
+                    continue
+                end
+                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                vals = (v.iyear, v.ntally, s1, s2, s3, v.sumtpa, v.sumpct, v.besttpa, v.bestpct, Float64(v.aveht),
+                        v.pastpa, v.paspct)
+                names = metric ? "TphAll,PctOfTotalAll,TphBest,PctOfTotalBest,AverageHt,TphLt76cm,PctOfTotalLt76cm" :
+                                 "TpaAll,PctOfTotalAll,TpaBest,PctOfTotalBest,AverageHt,TpaSmall,PctOfTotalSmall"
+                if prob
+                    DBInterface.execute(db, "INSERT INTO $tbl (CaseID,StandID,Year,ProbStock,TallyNumber,SpeciesFVS," *
+                        "SpeciesPLANTS,SpeciesFIA,$names) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (caseid, standid, vals[1], Float64(v.prbstk), vals[2:end]...))
+                else
+                    DBInterface.execute(db, "INSERT INTO $tbl (CaseID,StandID,Year,TallyNumber,SpeciesFVS," *
+                        "SpeciesPLANTS,SpeciesFIA,$names) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (caseid, standid, vals...))
+                end
+            end
+        end
+    finally
+        SQLite.close(db)
+    end
+    return dbpath
+end
+
+# dbstally.f / dbssprt.f species columns: CSP = NSP(I,1) ("ALL" for the total row); the LAST species I with JSP(I) = CSP(1:2)
+# supplies JSP/PLNJSP/FIAJSP.
+function _regen_sp_codes(coef, sp::Int)
+    sp == 0 && return ("ALL", "ALL", "ALL")
+    key = rstrip(first(String(coef.code_alpha[sp]), 2))
+    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
+    return (String(strip(coef.code_alpha[j])), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
+end
+
+# estb/estab.f:114-138 (ak/estab.f the same DATA): the 16 habitat-type groups of the regeneration summary.
+const ES_HABTYP = (
+    "PSME/ VAGL, LIBO, VACA", "PSME/ CARU, CAGE, GRASS", "PSME/ PHMA, ACGL", "PSME/ SYAL, SPBE, SYOR, ARUV, ARCO",
+    "ABGR/ LIBO, CLUN-XETE", "ABGR/ XETE, VAGL, COOC, VACA", "ABGR/ CLUN (EXCEPT CLUN-XETE)",
+    "ABGR/ SPBE, ACGL, PHMA, ASCA, SETR", "THPL/ ALL", "TSHE/ ALL", "ABLA/ VAGL, VASC, VACA", "ABLA/ XETE, LIBO",
+    "ABLA/ CLUN, GATR", "ABLA/ CAGE, CARU, ACGL, SPBE", "ABLA/ MEFE, ALSI, TSME/ CLUN, XETE, MEFE, STAM",
+    "ABLA/ CACA, STAM, LUHI")
+const ES_HAB_SERIES = ("DF", "DF", "DF", "DF", "GF", "GF", "GF", "GF", "C", "WH", "AF & MH", "AF & MH", "AF & MH",
+                       "AF & MH", "AF & MH", "AF & MH")
+
 # FVS_Climate schema (dbsclsum.f:33-48) — Climate-FVS per-species Viability-and-Effects report.
 const _FVS_CLIMATE_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_Climate(
@@ -2437,6 +2583,7 @@ mutable struct DbsStandOut
     cprof::Union{Nothing,Vector}
     strcl::Union{Nothing,Vector}
     dm::Union{Nothing,Vector}
+    sum2::Union{Nothing,Vector}          # DBSSUMRY2 rows (disply.f:427), one or two per DISPLY
     stats::Any                           # inventory_stats result (or nothing)
     invref::Any
     done::Dict{Symbol,Int}               # rows of each table already written
@@ -2446,20 +2593,21 @@ end
 DbsStandOut(path, caseid, sid, mid, s; met = false, east = false, sum_on = false, tl_on = false, cp_on = false,
             cl_on = false, al_on = false, fuels_db = false, rows = nothing, tl = nothing, cp = nothing, cl = nothing,
             al = nothing, carb = nothing, pf = nothing, hc = nothing, clim = nothing, cprof = nothing, strcl = nothing,
-            dm = nothing, stats = nothing, invref = nothing) =
+            dm = nothing, sum2 = nothing, stats = nothing, invref = nothing) =
     DbsStandOut(String(path), String(caseid), String(sid), String(mid), s, met, east, sum_on, tl_on, cp_on, cl_on, al_on,
-                fuels_db, rows, tl, cp, cl, al, carb, pf, hc, clim, cprof, strcl, dm, stats, invref,
+                fuels_db, rows, tl, cp, cl, al, carb, pf, hc, clim, cprof, strcl, dm, sum2, stats, invref,
                 Dict{Symbol,Int}(), Set{Symbol}())
 
 # Call-point table sets (see the header above).
 const _DBS_INIT       = (:error, :calibstats, :stats)
-const _DBS_PRE_EVMON1 = (:error, :treelist, :fiavbc_trl, :fiavbc_sum, :dm, :rd_sum, :rd_beetle, :rd_det, :climate,
-                         :regen, :econ_sum, :econ_harv, :strclass)
+const _DBS_PRE_EVMON1 = (:error, :summary2, :treelist, :fiavbc_trl, :fiavbc_sum, :dm, :rd_sum, :rd_beetle, :rd_det,
+                         :climate, :regen, :econ_sum, :econ_harv, :strclass)
 const _DBS_PRE_EVMON2 = (:error, :cutlist, :atrtlist, :fiavbc_cut, :fiavbc_atr, :strclass)
 const _DBS_FMMAIN     = (:error, :burn, :snagdet, :snagsum, :canprofile, :potfire, :fuels, :dwdvol, :dwdcov, :carbon,
                          :hrvcarbon)
 # The stand-end order (the order the tables are first created when nothing was due earlier).
-const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary, :treelist, :cutlist, :atrtlist,
+const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary2, :summary, :treelist, :cutlist,
+                  :atrtlist,
                   :climate, :canprofile, :strclass, :dm, :bm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
                   :fuels, :carbon, :snagsum, :snagdet, :dwdvol, :dwdcov, :burn, :potfire, :hrvcarbon, :compute,
                   :econ_sum, :econ_harv)
@@ -2496,6 +2644,11 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         (final && o.sum_on && !fatal) || return
         met ? write_dbs_summary_metric!(p, id, sid, o.rows; east = east) :
               write_dbs_summary!(p, id, sid, o.rows; mgmt_id = o.mid, variant = variant_code(s.variant))
+    elseif k === :summary2                                # DBSSUMRY2 at every DISPLY after the inventory's (disply.f:427)
+        o.sum2 === nothing && return
+        pend = _dbs_pending(o, k, o.sum2)
+        isempty(pend) || write_dbs_summary2!(p, id, sid, pend; metric = met, east = east)
+        _dbs_mark!(o, k, o.sum2)
     elseif k === :compute                                 # DBSCMPU from OPLIST at the final DISPLY (disply.f:412 → oplist.f:157)
         (final && o.cp_on && !fatal) || return
         write_dbs_compute!(p, id, sid, c.compute_names, o.cp)
@@ -2567,10 +2720,14 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
                                 write_dbs_rd_det!(p, id, sid, pend, s.coef; metric = met)
         end
         _dbs_mark!(o, k, src)
-    elseif k === :regen                                   # DBSINGROW (estab.f:1628, ESNUTR gradd.f:229)
+    elseif k === :regen                                   # ESTAB's report (ESNUTR gradd.f:229): DBSINGROW (estab.f:1628)
         pend = _dbs_pending(o, k, c.regen_ingrow)
         (c.dbs_regrepts && !isempty(pend)) && write_dbs_regen_ingrow!(p, id, sid, pend, s.coef)
         _dbs_mark!(o, k, c.regen_ingrow)
+        # DBSSITEPREP / DBSPLOTHAB / DBSTALLY (estab.f:1545-1600 and the strp/ls/ak/metric twins)
+        pend = _dbs_pending(o, :regen_rpt, c.regen_rows)
+        (c.dbs_regrepts && !isempty(pend)) && write_dbs_regen_rows!(p, id, sid, pend, s; metric = met)
+        _dbs_mark!(o, :regen_rpt, c.regen_rows)
     elseif k in (:fuels, :carbon, :dwdvol, :dwdcov, :snagsum, :snagdet)   # FMDOUT / FMCRBOUT / FMSSUM / FMSOUT (FMMAIN)
         o.carb === nothing && return
         on = k === :fuels ? o.fuels_db : k === :carbon ? c.dbs_carbrept : k === :dwdvol ? c.dbs_dwdvol :

@@ -1284,14 +1284,19 @@ end
 # record set re-sorts it (gradd.f:186 after UPDATE, esnutr.f:405, cuts.f:302/1840, comcup.f:165) and the DBHs do not
 # change in between — over the `nlive` pre-TRIPLE records; a TRIPLE this cycle expands each entry I by REASS
 # (reass.f:59-66) into (ITFN, I, ITFN+1), ITFN = IREC1+2I−1.
-function _ev_update_ind(s::StandState, nlive::Int, n::Int)::Vector{Int32}
+function _ev_update_ind(s::StandState, nlive::Int, n::Int; ind0::Union{Nothing,Vector{Int32}} = nothing,
+                        key::Union{Nothing,Vector{Float32}} = nothing)::Vector{Int32}
     t = s.trees
     if !(n == nlive || n == 3 * nlive)
         ind = Vector{Int32}(undef, n); n > 0 && rdpsrt!(n, t.dbh, ind, true)
         return ind
     end
-    ind0 = Vector{Int32}(undef, nlive)
-    nlive > 0 && rdpsrt!(nlive, t.dbh, ind0, true)
+    # `ind0`: the first cycle's CRATET IND (bm_cratet_ind!, taken by grow_cycle! when no CUTS re-sort intervened);
+    # `key`: the pre-REGENT DBH that FVS's last IND sort saw (grow_cycle!).
+    if ind0 === nothing || length(ind0) != nlive
+        ind0 = Vector{Int32}(undef, nlive)
+        nlive > 0 && rdpsrt!(nlive, (key !== nothing && length(key) == nlive) ? key : t.dbh, ind0, true)
+    end
     n == nlive && return ind0
     ind = Vector{Int32}(undef, n)
     @inbounds for k in 1:nlive

@@ -221,6 +221,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         strclass_collect::Union{Nothing,Vector} = nothing,
                         dm_collect::Union{Nothing,Vector} = nothing,
                         dm_top4::Vector{Int} = Int[],
+                        summary2_collect::Union{Nothing,Vector} = nothing,
                         wwpb_barrier = nothing, dbs_out = nothing)
     build_cycle_schedule!(s)                 # ensure the IY boundary-year array is current (idempotent)
     # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
@@ -317,6 +318,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     cover_year0 = 0        # COVER: inventory year (IY(1)) for ICVAGE offset
     di(x) = trunc(Int, x + 0.5)
     prev_rem_scuft = 0                          # last growing cycle's sawlog-cubic removal (IOSUM(22) carry)
+    # DBSSUMRY2 (disply.f:427 / metric disply.f:574): the before-thin (grincr.f:243-296) and after-thin (grincr.f:318-333)
+    # densities of each cycle, the cycle's OACC/OMORT, and the running removal sums TRTPA… (disply.f:346-352).
+    s2_on = summary2_collect !== nothing
+    s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
+    s2tr = zeros(Float32, 5)
     for c in 0:ncyc
         # The inventory row / cycle-0 TreeList read the density CRATET's final DENSE left (cratet.f:578, over CRATET's
         # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
@@ -353,6 +359,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         final_row = last, mai_zero = mai_zero)
         s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
         s.control.ev_row = r
+        # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
+        # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
+        if s2_on && s2pend !== nothing
+            append!(summary2_collect, summary2_rows(s2pend..., r.sizecls, r.stockcls, r.fortype; met = met,
+                                                    east = s.variant isa Ontario, g = g))
+            s2pend = nothing
+        end
         if c > 0 && !last                                           # evtstv.f:426-434
             cc_prev && (newstd = true; totrem = 0f0)
             zero_c == 0 && stand_tpa(s) == 0f0 && (newstd = true)
@@ -562,6 +575,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
             oldtpa = 0f0
             @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+            s2_on && (s2b = summary2_before(s, oldtpa))
             # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
             # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
             root_disease_mn2!(s, Float32(per))
@@ -608,6 +622,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 prev_increment = 0f0   # this growing cycle had no removal
                 cc_prev = false
             end
+            s2_on && (s2a = summary2_after(s, rem, s2b))
             # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
             # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
             dbs_write!(dbs_out, _DBS_PRE_EVMON2)
@@ -739,6 +754,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
+            if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)
+                s2tr .+= s2a.rem
+                s2acc = (Float32(gr.accretion), Float32(gr.mortality))
+                s2pend = (r, s2b, s2a, s2acc[1], s2acc[2], copy(s2tr), false)
+            end
             # PPE BMPPIN: BMKILL (phase 2, before GRADD) adds the cycle's WWPB sanitation/salvage volume to OCVREM(7)
             # left to right (bmkill.f:318, after CUTS' own total), and LDSUM(2) books IOSUM(8,ICYC) =
             # OCVREM(7)/GROSPC+.5 (ldsum.f:181) whether or not trees were cut (ONTREM(7) stays 0, so no other column moves)
@@ -774,6 +794,14 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
         rout = met ? metric_sumout(r) : r
         write_sum_row(io, rout; metric = met)
+        # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
+        # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
+        if s2_on && last && !s.control.fatal
+            fb = summary2_final(s, s2b)
+            append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true,
+                                                    r.sizecls, r.stockcls, r.fortype; met = met,
+                                                    east = s.variant isa Ontario, g = g))
+        end
         collect_rows === nothing || push!(collect_rows, rout)
     end
     return io
@@ -781,6 +809,105 @@ end
 
 # The two metric variants (canada BC / ON): FVS compiles metric/vbase/{disply,sumout}.f and the metric dbsqlite writers.
 _metric_variant(v) = v isa BritishColumbia || v isa Ontario
+
+# ── FVS_Summary2 (DBSSUMRY2: vdbsqlite/dbssumry.f:227-540; metric/vdbsqlite/dbssumry.f:297-670) ─────────────────────────
+# grincr.f:243-296, before CUTS: BTSDIX (SDICAL), SDIBC/SDIBC2 (SDICLS), OLDTPA=TPROB, OLDBA=BA, ORMSQD=RMSQD, ODR016=DR016;
+# EVTSTV's TSTV1(4/5/20/6) = OCVCUR/OMCCUR/OSCCUR/OBFCUR(7)/GROSPC of this row (the metric vols.f never load MCFV/SCFV).
+function summary2_before(s::StandState, oldtpa::Float32)
+    g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
+    v(k) = haskey(sf, k) ? sf[k] / g : 0f0
+    (tpa = oldtpa, ba = stand_ba(s), rmsqd = stand_qmd(s), dr016 = _ev_dr016(s, oldtpa),
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = s.trees.n > 0 ? stand_sdimax(s) : 0f0,
+     tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
+     bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
+end
+
+# grincr.f:318-333, after CUTS: DENSE again only when ONTREM(7) > 0 (else ATTPA… are the before-thin DENSE's), SDICAL/SDICLS
+# always; the CUTS PCTILE removals ONTREM/OCVREM/OMCREM/OSCREM/OBFREM(7) (raw, `rem`) and over GROSPC (`r…`).
+function summary2_after(s::StandState, rem, b)
+    g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
+    cut = rem.tpa > 0f0
+    if cut
+        dn = _ev_dense(s)
+        tpa = dn.tprob; ba = dn.ba; ccf = dn.relden; avh = dn.avh; rmsqd = dn.rmsqd; dr016 = _ev_dr016(s, dn.tprob)
+    else
+        tpa = b.tpa; ba = b.ba; ccf = stand_ccf(s); avh = stand_top_height(s); rmsqd = b.rmsqd; dr016 = b.dr016
+    end
+    rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
+                       met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
+    (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = s.trees.n > 0 ? stand_sdimax(s) : 0f0,
+     rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
+end
+
+# fvs.f:439-452 before the final DISPLY: OLDTPA=TPROB, OLDBA=BA, ORMSQD=RMSQD, ODR016=DR016, SDICLS ⇒ SDIBC/SDIBC2; BTSDIX is
+# not recomputed (the last GRINCR's); the volumes are the final row's OCVCUR(7)… (ICYC > NCYC).
+function summary2_final(s::StandState, blast)
+    dn = _ev_dense(s)
+    fb = summary2_before(s, dn.tprob)
+    merge(fb, (sdimax = blast === nothing ? fb.sdimax : blast.sdimax,))
+end
+
+_s2nint(x::Float32) = Int(round(x, RoundNearestTiesAway))
+
+# The DBSSUMRY2 row(s) of summary row `r` (one; two — RmvCode 1 then 2 — when the cycle removed trees): `b`/`a` the before/
+# after-thin densities, `acc`/`mort` OACC(7)/OMORT(7)/GROSPC, `tr` the TRTPA… sums, `final` ICYC > NCYC; `szcl`/`stcl`
+# ISZCL/ISTCL and `ifortp` IFORTP at DISPLY (the metric build binds IFORTP, the imperial IOSUM(18,ICYC)). Each row is the
+# column tuple after CaseID, StandID.
+function summary2_rows(r::SummaryRow, b, a, acc::Float32, mort::Float32, tr::Vector{Float32}, final::Bool,
+                       szcl::Integer, stcl::Integer, ifortp::Integer; met::Bool, east::Bool, g::Float32)
+    D = Float64
+    iccf = r.ccf; itopht = r.topht; iosdi = r.sdi
+    izsdi = _s2nint(b.sdi2); irsdi = _s2nint(b.sdi)
+    dptpa = D(b.tpa / g); dpba = D(b.ba / g); dpqmd = D(b.rmsqd); dpdr = D(b.dr016)
+    dptcuft = D(b.tcuft); dpmcuft = D(b.mcuft); dpscuft = D(b.scuft); dpbdft = D(b.bdft)
+    dptptpa = dptpa + D(tr[1] / g); dptptcuft = dptcuft + D(tr[2] / g); dptpmcuft = dpmcuft + D(tr[3] / g)
+    dptpscuft = dpscuft + D(tr[4] / g); dptpbdft = dpbdft + D(tr[5] / g)
+    dprtpa = 0.0; dprtcuft = 0.0; dprmcuft = 0.0; dprscuft = 0.0; dprbdft = 0.0
+    iprdlen = r.period
+    sdix = _s2nint(b.sdimax); btsdix = b.sdimax
+    dprelden = D(Float32(iosdi) / btsdix)
+    # imperial: no accretion/mortality on the final row; metric: OACC(7)/OMORT(7) as left by the last cycle
+    dpacc = (final && !met) ? 0.0 : D(acc); dpmort = (final && !met) ? 0.0 : D(mort)
+    dpmai = D(Float32(r.mai))
+    ihrvc = 0
+    if !final
+        dprtpa = D(a.rtpa); dprtcuft = D(a.rtcuft); dprmcuft = D(a.rmcuft); dprscuft = D(a.rscuft); dprbdft = D(a.rbdft)
+        dprtpa > 0.0 && (ihrvc = 1)
+    end
+    ifrtp = met ? Int(ifortp) : r.fortype
+    rows = Tuple[]
+    for _ in 1:2
+        if ihrvc == 1
+            dptptpa -= dprtpa; dptptcuft -= dprtcuft; dptpmcuft -= dprmcuft; dptpscuft -= dprscuft; dptpbdft -= dprbdft
+        end
+        if met
+            A = D(ACRE_TO_HA); F3 = D(FT3PACRE_TO_M3PHA)
+            row = (r.year, ihrvc, r.age, dptpa / A, dptptpa / A, dpba * D(FT2PACRE_TO_M2PHA),
+                   _s2nint(Float32(iosdi) / ACRE_TO_HA), iccf, _s2nint(Float32(itopht) * FT_TO_M), dpqmd * D(IN_TO_CM),
+                   dptcuft * F3, dptptcuft * F3, dpmcuft * F3, dptpmcuft * F3, dpbdft * 0.0, dptpbdft * 0.0,
+                   dprtpa / A, dprtcuft * F3, dprmcuft * F3, dprbdft * 0.0,
+                   iprdlen, dpacc * F3, dpmort * F3, dpmai * F3, ifrtp, Int(szcl), Int(stcl))
+        else
+            row = (r.year, ihrvc, r.age, dptpa, dptptpa, dpba, iosdi, izsdi, irsdi, sdix, dprelden, iccf, itopht,
+                   dpqmd, dpdr, dptcuft, dptptcuft, dpmcuft, dptpmcuft, dpscuft, dptpscuft, dpbdft, dptpbdft,
+                   dprtpa, dprtcuft, dprmcuft, dprscuft, dprbdft, iprdlen, dpacc, dpmort, dpmai, ifrtp, Int(szcl), Int(stcl))
+        end
+        push!(rows, row)
+        ihrvc == 0 && break
+        ihrvc = 2
+        iosdi = r.at_sdi
+        izsdi = _s2nint(a.sdi2); irsdi = _s2nint(a.sdi)
+        iccf = _s2nint(a.ccf / g); itopht = _s2nint(a.avh)
+        dpqmd = D(a.rmsqd); dpdr = D(a.dr016); dpba = D(a.ba / g); dptpa = D(a.tpa / g)
+        dptcuft = max(0.0, dptcuft - dprtcuft); dpmcuft = max(0.0, dpmcuft - dprmcuft)
+        dpscuft = max(0.0, dpscuft - dprscuft); dpbdft = max(0.0, dpbdft - dprbdft)
+        dprtpa = 0.0; dprtcuft = 0.0; dprmcuft = 0.0; dprscuft = 0.0; dprbdft = 0.0
+        sdix = _s2nint(a.sdimax)
+        dprelden = D(Float32(iosdi) / btsdix)
+    end
+    return rows
+end
 
 """
     metric_sumout(r) -> SummaryRow

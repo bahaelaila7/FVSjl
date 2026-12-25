@@ -753,10 +753,11 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
     # (first-appearance order) and records the raw→internal map in p.point_ids. So collect raw per-plot topo now,
     # then reindex to the internal point order AFTER ingest. A missing/NULL SLOPE ⇒ 0 (matches live's PSLO default)
     # — the #143 slope-dependent under-establishment root (jl formerly used the uniform stand slope for all points).
-    raw_slo = Dict{Int,Float32}(); raw_asp = Dict{Int,Float32}()
+    raw_slo = Dict{Int,Float32}(); raw_asp = Dict{Int,Float32}(); raw_prep = Dict{Int,Int32}()
     for d in rows
         pid = _plot(d)
         haskey(raw_slo, pid) && continue
+        raw_prep[pid] = _fia_present(d, "SITEPREP") ? Int32(_fia_colint(d, "SITEPREP", 0)) : Int32(0)   # IPVARS(5)
         raw_slo[pid] = _fia_present(d, "SLOPE")  ? Float32(_fia_colint(d, "SLOPE", 0)) * 0.01f0      : 0f0
         raw_asp[pid] = _fia_present(d, "ASPECT") ? Float32(_fia_colint(d, "ASPECT", 0)) * 0.0174533f0 : 0f0
     end
@@ -819,6 +820,13 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
             ps[k] = get(raw_slo, rawp, 0f0); pa[k] = get(raw_asp, rawp, 0f0)
         end
         p.point_slope = ps; p.point_aspect = pa
+        # esplt1.f:73 / esplt2.f:229: the point's SITEPREP (first record), outside 1..4 (NULL ⇒ 0, padded points) ⇒ 1
+        pp = ones(Int32, npt)
+        @inbounds for k in 1:npt
+            rawp = k <= length(p.point_ids) ? Int(p.point_ids[k]) : k
+            v = get(raw_prep, rawp, Int32(0)); pp[k] = (1 <= v <= 4) ? v : Int32(1)
+        end
+        s.estab.point_prep = pp
     end
     return res
 end

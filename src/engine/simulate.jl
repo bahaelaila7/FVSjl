@@ -1202,9 +1202,13 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
+    _cratet_ind = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !s.density.ind_resorted
     _rd_nodense ? (s.root_disease.skip_dense = false) :
-    compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
-                                      !s.density.ind_resorted))   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    compute_density!(s; cratet_ind = _cratet_ind)   # CI: ci/cratet.f:230-233/:337 → :732 DENSE, same as BM
+    # ... and the first cycle's UPDATE (update.f:93) / VOLS PCTILE sums OMORT(7)/OACC(7) over that same CRATET IND: no
+    # RDPSRT(DBH,IND) runs between CRATET and the first GRADD unless CUTS deleted records (ind_resorted). An unstable
+    # IND1-seeded sort orders equal-DBH records differently from a fresh one (SN 238813815010854: Mort 1 ULP).
+    _cratet_ind0 = _cratet_ind ? bm_cratet_ind!(s, Vector{Int32}(undef, s.trees.n)) : nothing
     s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
@@ -1338,6 +1342,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     apply_volume_overrides!(s; fint = fint)  # VOLUME/BFVOLUME merch-standard overrides (volkey.f)
     t = s.trees
     nlive = t.n                              # ORIGINAL live records (pre-tripling)
+    # The DBH key of FVS's last RDPSRT(ITRN,DBH,IND,.TRUE.) (gradd.f:186 / esnutr.f:325 of the previous cycle, or this
+    # cycle's CUTS / COMCUP re-sort): REGENT (below) moves sub-4.5 ft seedling DBHs (ut/regent.f:383-385 DBH=D+0.001·HK)
+    # before UPDATE, which sums OMORT(7)/OACC(7) in that IND — so UPDATE's IND is the sort of THIS key, not of the nudged
+    # DBH. MEASURED FVSut_up 2390216010690 (ut_tally) ICYC 5: Mort 0.40635580 live vs 0.40635577 on the nudged order.
+    ind_key = Float32[t.dbh[i] for i in 1:nlive]
     # Cycle-start TPA of the originals, for the period accounting.
     old_tpa = Float32[t.tpa[i]      for i in 1:nlive]
     # Tripling is active only for the first ICL4 cycles (s.control.icl4; default 2, set to 0
@@ -1872,7 +1881,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # UPDATE's IND: OACC(7)/OMORT(7) (the .sum accretion/mortality) are PCTILE totals summed in this DBH order
     # (update.f:93, vols.f PCTILE). DBHDIST 1-2 also need the start-of-cycle DBH, only when an expression reads DBHDIST.
     ev_dd = :DBHDIST in s.control.ev_x.uses
-    upd_ind = _ev_update_ind(s, nlive, n)
+    upd_ind = _ev_update_ind(s, nlive, n; ind0 = _cratet_ind0, key = ind_key)
     ev_dbh0 = ev_dd ? Float32[t.dbh[i] for i in 1:n] : Float32[]
     sd = s.coef.species
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
@@ -2016,6 +2025,13 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         ak_st = _ak_es_state(s); ak_st.dense_n = s.trees.n
         ak_st.dense_ind1 = Int32.(_ind1_order(s))
     end
+    # NE/CS/LS/OC/OP REGENT(LESTB) (establish! phase 2) reads BA/AVH/RMSQD of that gradd.f:192 DENSE too — taken before
+    # ESUCKR's sprouts join the list (no DENSE between ESUCKR and ESTAB). MEASURED FVSne_up 259381087489998 THINBTA 30 +
+    # PLANT RM in cycle 2: the post-thin overstory is < 40 TPA, so counting the sprouts lowered AVHT40 ⇒ RELHT up ⇒
+    # planted RM 2033 AverageHt 19.13 vs live 18.94.
+    es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
+             s.variant isa OregonCoast || s.variant isa Olympic) ?
+            (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
     esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
     es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
                                              # CIVAR esgent RELHT; establish! recomputes avg_height WITH the new regen.
@@ -2051,11 +2067,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
               em_relden = es_em_relden_pre, em_ba = es_em_ba_pre, em_pccf = es_em_pccf_pre, pccf = es_pccf_pre,
               st_relden = es_st_relden_pre, st_ba = es_st_ba_pre, st_avh = es_st_avh_pre,
               bm_relden = es_bm_relden_pre, bm_avh = es_bm_avh_pre, ie_relden = es_ie_relden_pre, ie_ba = es_ie_ba_pre,
-              gradd_ba = es_gradd_ba)
+              gradd_ba = es_gradd_ba, ov = es_ov)
     # esnutr.f:391 (strp :311): a user tally due this cycle (NTODO>0) with ITRN > MAXTRE*.7 compresses the list to NCLAS
     # before CALL ESTAB. AK runs its own ESNUTR (ak_esnutr!, ak/esnutr.f:402) after establish!.
     esnutr_opts!(s)                         # SPECMULT/HTADJ due this cycle (esnutr.f:60-104, before the tallies)
-    s.variant isa SoutheastAlaska || esnutr_escprs!(s)
+    s.variant isa SoutheastAlaska || esnutr_escprs!(s; ov = es_ov)
     s.estab.itrnin = Int32(s.trees.n + 1)   # ITRNIN=ITRN+1 at ESTAB entry (estab.f:156); establish!/ie_autoes/ak advance it
     # AUTOES (IE/EM): the AUTOMATIC natural tally (esnutr.f scheduler → estab.f DO-99, indices 1..ITPP) must run
     # BEFORE establish! appends any scheduled PLANT/NATURAL trees (estab.f appends those at ITPP+1..ITPP+ITODO, AFTER
@@ -2082,6 +2098,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # WPBR BRESTB (estab.f, IE/EM): seed this cycle's new host records at their birth state before ESGENT grows them.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana) && s.wpbr !== nothing && wpbr_brestb_new!(s, es_nstart)
     estab_esgent_chain!(s, es_nstart, es_ctx; fint = fint)   # ESGENT (estab.f:1493 IF(ITRN.GE.ITRNIN) CALL ESGENT(ITRNIN))
+    regen_rpt_esgent!(s, es_nstart + 1, s.trees.n)          # esgent.f SUMPX/SUMPI (the closing ESGENT's records)
+    regen_rpt_emit!(s)                                      # the ESTAB report section (DBS REGREPTS rows)
     # dgdriv.f:142 WK1(I)=DG(I) runs at the START of the next cycle's DGDRIV over ALL records, so a tree born this
     # cycle enters next cycle's MORTS with WK1 = its birth-cycle DG (regent.f:941 LESTB NIVAR: DG(K)=DK). jl copies
     # dg_prev in the growth-apply loop above, which runs BEFORE establishment — so the new records kept WK1=0 and
@@ -2302,6 +2320,7 @@ function run_keyfile(keypath::AbstractString;
         # otherwise; the FFE FMSSTAGE entry returns at sstage.f:603 before the DB write) ⇒ STRCLSDB alone writes nothing.
         strcl_rows = (s.control.dbs_strclass && s.control.strclass_on) ? Tuple[] : nothing
         dm_rows = (s.control.dbs_mistoe && _dm_report_variant(s.variant)) ? Tuple[] : nothing
+        sum2_rows = (s.control.dbs_summary2 && has_db) ? Tuple[] : nothing   # DBSSUMRY2 (ISUMARY = 2)
         dm_top4 = Int[]
         # PRTRLS(1) (fvs.f:328 pre-projection with the cycle-1 options, fvs.f:412 at each cycle end): one
         # FVS_TreeList block per TREELIST request accomplished this cycle (none without a TREELIST activity).
@@ -2326,7 +2345,7 @@ function run_keyfile(keypath::AbstractString;
                           sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
                           rows = rows, tl = tl_cycles, cp = cp_rows, cl = cl_cycles, al = al_cycles, carb = carb_rows,
                           pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
-                          stats = stats_res)
+                          sum2 = sum2_rows, stats = stats_res)
         kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
         csid, cmid, ctitle, cwt, cgrp = case_fields(s)   # the row's values: INSERT time, then the US DBSCASE(2) update
         write_dbs_cases!(s.control.dbs_out_file, caseid, csid;
@@ -2347,7 +2366,8 @@ function run_keyfile(keypath::AbstractString;
                        cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
                        hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
                        dm_collect = dm_rows, dm_top4 = dm_top4,
-                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, dbs_out = dbo)
+                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, summary2_collect = sum2_rows,
+                       dbs_out = dbo)
         # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
         # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
