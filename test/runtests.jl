@@ -319,6 +319,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up
     include("integration/test_dbs_timing.jl")  # DBS per-table write timing: dated SQLOUT snapshots of every table (phase 1/2, FMMAIN EVTSTV(IYR), stand 2) vs FVSsn_up/FVSie_up
     include("integration/test_plotdata.jl")   # per-plot slope/aspect/habitat/topography/site prep: DB tree rows, TREEDATA field 2, PLOTINFO cards → ESPLT2 → ESTAB + FVS_Regen_HabType/SitePrep; SETSITE habitats (ITYPE 17) vs FVS<v>_up
+    include("integration/test_tt_pp_height.jl")   # TT ponderosa pine height loss under dense stands (tt/regent.f:753): stock, and the guarded build where stock stops (HT <= 0 at cwcalc.f:1767)
     include("integration/test_regdb.jl")   # DBS FVS_Regen_SitePrep/HabType/Tally[_Metric]/Sprouts[_Metric] (ESTAB/ESUCKR reports) + FVS_Summary2[_Metric|_East_Metric] vs FVS{ie,em,kt,ci,ak,tt,ut,sn,ls,ne,cs,bc,on}_up
     include("unit/test_estab_minplots.jl")        # ESTAB-packet MINPLOTS (esin.f MINREP → DUPNPT plot replication) — parse+clamp + bit-exact DUPNPT-scaled ESAVE draw chain vs live FVSie
     include("unit/test_estab_stockadj.jl")   # STOCKADJ field-position fix (esin.f opt 13: field1=date/field2=mult, scheduled at activity 440) vs live FVSie echo

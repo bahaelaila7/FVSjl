@@ -1716,3 +1716,28 @@ and the stand is projected bare (FVS08).
 Divergence from stock FVS: FVSjl substitutes the name wherever it is.
 
 Suggested upstream fix: give SAVESTR the length of SOURCE. Draft: fvs-30.
+
+## tt/regent.f:753 — TT ponderosa pine loses height above about 290 ft²/ac of basal area, and a height ≤ 0 stops at vie/cwcalc.f:1767 (FIXED: private oracle, 2026-12-25)
+
+TT ponderosa pine (species 10) under 5 in takes CI's small-tree increment `HTGRL = 2.764559 − 0.009643·BA + 0.025303·RCR²` (:512), times
+NTYR/5. It is negative above BA 289 (crown class 1) to 499 (class 9). ci/regent.f:907-908, :925 and :960 clamp it at 0 and then at 0.1 ft. TT computes
+the clamped HTGR1 (:735) but uses the unclamped HTGR (:753), and its 0.1-ft check (:780) sits in the UT-species branch. No other variant has
+the equation. When `HT + HTG ≤ 0`, CWCALC's `ALOG(H)` raises SIGFPE: from CWIDTH (cwidth.f:77 ← gradd.f:254) or, for a new record,
+from ESTAB (estab.f:704). With a CWEQN for the species CWIDTH does not call CWCALC, and stock runs on with negative heights.
+
+MEASURED FVStt_up (test/fixtures/tt_pp_height): a 2.0-ft seedling at BA 1260 (DESIGN with 8 of 9 plots nonstockable) has HTGRL −9.36,
+HTG −18.8 and HT −16.8 at the end of cycle 1, and the run stops; FVSjl had the same heights and ran on. Ordinary stands get there too: natural
+PP seedlings of 1-2 ft under 360 ft²/ac of 15-in spruce and fir stop in cycle 1 (330 ft²/ac: 0.4 ft tall, no stop), PP planted under
+500-600 stops in a later cycle, and with 20-year cycles 340 is enough. Of the 3,578 TT stands with trees in the FIA database 9 have BA above
+290, and none has a PP under 5 in, so the FIA sweeps do not meet it.
+
+Private guard: base/update.f and strp/esgent.f, TT species 10 only: where `HT + HTG ≤ 0` (`HT + HTG·WK4` in ESGENT) and the crown width will
+come from CWCALC, HTG = 0.1 ft, CI's minimum, and the DBH that REGENT set from the height (D + 0.001·HK, below 3 in) follows. It sits after
+FIXHTG and WK4 because either can keep the height above zero. It acts only where stock stops: the generator asserts that both
+builds agree on every case stock finishes. Patch: `docs/patches/livecrash_tt_pp_negative_height.patch` (applies to `5fa2d247` and to the oracle
+source). The shared oracle is unchanged.
+
+Divergence from stock FVS: where stock stops, FVSjl gives the guarded build's results (`tt_pp_height_floor!`, src/variants/teton/regent.jl).
+Everywhere else it equals stock, including the height loss that stays above zero and the negative heights of CWEQN runs.
+
+Suggested upstream fix: apply the 0.1-ft minimum to PP in tt/regent.f, as CI does. This also changes runs that finish today. Draft: fvs-31.
