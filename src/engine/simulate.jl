@@ -2287,7 +2287,7 @@ function run_keyfile(keypath::AbstractString;
         rd_refresh_inventory_report!(s)   # BC RDPR (fvs.f:347) reads the inventory VOLS merch WK1 (fvs.f:211)
         # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. The metric BC/ON stats.f (4
         # characteristics, metric units, no biomass) is a different routine — not ported.
-        stats_res = _metric_variant(s.variant) ? nothing : inventory_stats(s)
+        stats_res = inventory_stats(s)
         # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
         # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
         # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.

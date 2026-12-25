@@ -640,6 +640,11 @@ end
 const STATS_LABELS = ("TREES/ACRE", "BASAL AREA/ACRE", "CUBIC FEET/ACRE", "BOARD FEET/ACRE",
                       "ABVGRD BIOMASS/ACRE", "ABVGRD CARB/ACRE")   # stats.f DATA LABELS (CHARACTER*19, LEN_TRIM'd)
 
+const STATS_LABELS_METRIC = ("TREES/HA", "CUBIC METERS/HA", "BOARD FEET/HA", "BASAL AREA/HA")   # metric/base/stats.f, DBSSTATS order
+
+# metric/base/stats.f scales an IDIST column: x/ACRtoHA (TPA), ·FT3pACRtoM3pHA (CF), ·0. (BF), ·FT2pACRtoM2pHA (BA)
+_stats_metric(k::Int, x::Float32) = k == 1 ? x / ACRE_TO_HA : k == 2 ? x * FT3PACRE_TO_M3PHA : k == 3 ? x * 0f0 : x * FT2PACRE_TO_M2PHA
+
 """
     inventory_stats(s) -> nothing | (year, species, stand)
 
@@ -648,9 +653,13 @@ base/stats.f at the inventory (fvs.f:317). `species` = one `(sp, tpa, ba, cf, bf
 distribution rows (stats.f:150-157 TBL 2) — empty when IPTINV ≤ 1 (stats.f:136 GO TO 150/160). `nothing` when
 stats.f writes nothing: LSTATS off or ITRN = 0 (stats.f:57), or IPTINV > 1 with a zero point-BA total (stats.f:243
 RETURN precedes every DBSSTATS call).
+
+BC/ON (metric/base/stats.f): species values per hectare (board feet ·0.), no biomass/carbon, and four distribution rows
+TREES / CUBIC METERS / BOARD FEET / BASAL AREA whose mean, deviation, limits AND percent error are scaled while CV and the
+error in units are not (:192-199, :240-247, :336-343), as live writes them.
 """
 function inventory_stats(s::StandState)
-    c = s.control; p = s.plot; t = s.trees
+    c = s.control; p = s.plot; t = s.trees; met = _metric_variant(s.variant)
     (c.lstats && t.n > 0) || return nothing
     nsp = length(s.coef.code_alpha)
     iptinv = Int(p.points_inv)
@@ -681,6 +690,8 @@ function inventory_stats(s::StandState)
         push!(species, (sp, tottr[sp] / grospc, totba[sp] / grospc, totcf[sp] / grospc, totbf[sp] / grospc,
                         totbio[sp] / grospc, totcarb[sp] / grospc))
     end
+    met && (species = [(r[1], _stats_metric(1, r[2]), _stats_metric(4, r[3]), _stats_metric(2, r[4]), _stats_metric(3, r[5]),
+                        0f0, 0f0) for r in species])
     yr = Int(s.control.cycle_year[1])                            # IYEAR = IY(1)
     stand = Tuple{String,Float32,Float32,Float32,Int,Float32,Float32,Float32,Float32,Float32}[]
     iptinv <= 1 && return (yr, species, stand)                   # stats.f:136 → 150 → 160 (species rows only)
@@ -689,14 +700,14 @@ function inventory_stats(s::StandState)
     siglevel = 0f0
     # stats.f characteristic order: TPA (60-70), BA (120-137), [SIGLEVEL], CF (80-90), BF (100-110), BIO (170-175),
     # CARB (140-145) — each column k of IDIST only filled when its point sum is > 0.
-    for (k, col) in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6))
+    for (k, col) in (met ? ((1, 1), (2, 3), (3, 4), (4, 2)) : ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)))
         sm = 0f0; smsq = 0f0
         @inbounds for i in 1:iptinv
             st = sums[col][i] / grospc
             sm += st; smsq += st * st
         end
         if !(sm > 0f0)
-            k == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
+            col == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
         else
             xbar = sm / pif
             sd = 0f0
@@ -708,13 +719,17 @@ function inventory_stats(s::StandState)
             cv = sd / xbar
             seu = tv * se
             sep = seu * 100f0 / xbar
+            if met
+                xbar, sd, ul, uu, sep = _stats_metric.(k, (xbar, sd, ul, uu, sep))
+                k == 3 && (cv *= 0f0; seu *= 0f0)
+            end
             idist[1, k] = xbar; idist[2, k] = sd; idist[3, k] = cv; idist[4, k] = fipt
             idist[5, k] = ul; idist[6, k] = uu; idist[7, k] = sep; idist[8, k] = seu
         end
-        k == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
+        col == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
     end
-    for k in 1:6                                                 # stats.f:150-157 DO I=1,6 DBSSTATS(...,2,IYEAR)
-        push!(stand, (STATS_LABELS[k], idist[1, k], idist[2, k], idist[3, k], round(Int, idist[4, k]), siglevel,
+    for k in 1:(met ? 4 : 6)                                     # stats.f:150-157 DO I=1,6 DBSSTATS(...,2,IYEAR)
+        push!(stand, ((met ? STATS_LABELS_METRIC : STATS_LABELS)[k], idist[1, k], idist[2, k], idist[3, k], round(Int, idist[4, k]), siglevel,
                       idist[5, k], idist[6, k], idist[7, k], idist[8, k]))
     end
     return (yr, species, stand)
