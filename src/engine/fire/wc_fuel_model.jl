@@ -90,7 +90,7 @@ function wc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     t = s.trees
     eqwt = zeros(Float32, 13)                                  # WC ICLSS = 13
     percov = s.fire.percov
-    itype = Int(s.plot.habitat_input)
+    itype = cur_itype(s.plot)
 
     # PNFGS / PNWET (wc/fmcba.f entry points): habitat forb/grass/shrub + moist flags. PN carries its own
     # 75-code habitat arrays (pn/fmcba.f); WC uses the 139-code arrays. fmcfmd.f logic is shared (identical).

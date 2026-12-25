@@ -2356,11 +2356,7 @@ function evmon!(s::StandState)
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
-    # grincr.f:92-105: this cycle's SETSITE habitat reaches ICL5 at the top of GRINCR, before EVMON (grincr.f:270).
-    if !isempty(s.control.schedule)
-        w = setsite_window(s)
-        for a in s.control.schedule; setsite_due(a, w) && ev_hab_setsite!(s, a.aux); end
-    end
+    apply_setsite!(s)                                   # top of GRINCR (grincr.f:92-200), before EVMON (grincr.f:270)
     s.control.ev_phase = Int32(1)
     _ev_load_g1!(s, fvscyc, yr)                         # EVTSTV(0) phase 1: TSTV1 + TSTV3
     if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1, not in phase 2)

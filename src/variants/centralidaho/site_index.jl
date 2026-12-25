@@ -35,6 +35,19 @@ const CI_R4SDI = Float32[529,423,570,562,682,762,679,620,602,446,621,576,562,272
 const CI_JFOR = Int[117,402,406,412,413,414]
 const CI_KFOR = Int[1,2,2,3,2,2]
 
+"""
+    ci_itype(p, itype3) -> Int
+
+CI's /PLOT/ ITYPE = NIHMAP(ICINDX) (ci/habtyp.f:83-88; `habitat_input` holds ICINDX), or the 3 of the WRD carryover when `itype3`:
+`p.rd_itype3` for the per-cycle readers, `p.rcon_itype3` for what HTCONS (ci/htgf.f:556-558) and MORCON (ci/morts.f:722-726) read.
+"""
+function ci_itype(p::PlotData, itype3::Bool)::Int
+    itype3 && return 3
+    p.ci_itype > 0 && return Int(p.ci_itype)
+    ic = Int(p.habitat_input)
+    return (1 <= ic <= 130) ? Int(CI_NIHMAP[ic]) : 1
+end
+
 "ci/habtyp.f numeric path: habitat code KODTYP → (ICINDX 1..130, ITYPE 1..30). Bracket search ICITYP."
 function ci_habtyp(kodtyp::Integer)
     (kodtyp < 10 || kodtyp > 999) && return (21, 4)     # ERRGRO(14): ICINDX/ITYPE keep the grinit.f:202-203 defaults
@@ -137,6 +150,9 @@ function ci_site_index_setup!(s::StandState)
     # no / unresolved habitat ⇒ ci/grinit.f:202-203 ICINDX=21, ITYPE=4 (habitat 260 — "HABITAT TYPE MAPPED TO 260").
     icindx, itype = ci_habtyp(kodtyp)
     (icindx < 1 || icindx > 130) && (icindx = 21)
+    if s.control.ev_x.setsite_hab > 0                     # `_setsite_card_index!`: ICINDX is the card's, ITYPE stays the stand's
+        p.ci_itype = Int32(itype); icindx = Int(s.control.ev_x.setsite_hab)
+    end
     p.habitat_input = Int32(icindx)                       # DG reads ICHBCL(ICINDX) ← stash ICINDX here
     ci_sitset!(s, icindx, ifor)
     # The CRATET 50-yr-base site adjust (ci_cratet_site_adjust!) runs from setup_growth! (CRATET time, NOTRE-expanded PROB).

@@ -115,8 +115,8 @@ end
 "FMR6SDCY/FMR6FALL habitat index ITYPE: BM decodes its own (bm_itype); SO defaults to CPS111 = 49 (so/habtyp.f); EC/WC/PN/OP carry it in habitat_input."
 function _r6_itype(s::StandState)::Int
     v = s.variant
-    v isa BlueMountains && return bm_itype(Int(s.plot.habitat_code))
-    hi = Int(s.plot.habitat_input)
+    v isa BlueMountains && return bm_cur_itype(s.plot)
+    hi = cur_itype(s.plot)
     v isa SouthCentralOregon && hi <= 0 && return 49
     return hi
 end

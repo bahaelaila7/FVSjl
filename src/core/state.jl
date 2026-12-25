@@ -192,10 +192,24 @@ Base.@kwdef mutable struct EvExtra
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
+    setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none
+    habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
+
+"""
+The trial-cut state of the running CUTS call (vbase/cuts.f): the sums CFCUT/CMCUT/SCCUT/BFCUT/BACUT/TCUT over every
+method's DO 1100 (:1393-1399, read by the label-1400 and MINHARV tests), PROB at CUTS entry (`trees.tpa` carries WK4 while
+the methods run) and IND2 (:1135/:1162) — the record order of the one DO 1700.
+"""
+mutable struct CutsTrial
+    tcut::Float32; cfcut::Float32; cmcut::Float32; sccut::Float32; bfcut::Float32; bacut::Float32
+    prob0::Vector{Float32}
+    ind2::Vector{Int32}
+end
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[])
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
@@ -594,6 +608,7 @@ mutable struct Control
     lopevn::Bool
     ev_open::Any
     evmon_cycle::Int32
+    setsite_cycle::Int32            # the cycle whose SETSITE activities were last applied (apply_setsite!)
     compute_names::Vector{String}   # COMPUTE variable names in registration order (CTSTV5/ITST5) — IF blocks' included
     # EVTSTV test-variable tables (evtstv.f): the cycle's phase-1 snapshot (groups 1 and 3, TSTV1/TSTV3) and, after
     # CUTS, group 2 (TSTV2) — name ⇒ value; ev_tstv_cycle = the FVS cycle the table belongs to (−1 ⇒ none).
@@ -626,13 +641,7 @@ mutable struct Control
     org_logsh::Float32
     org_logll::Float32
     org_logml::Float32
-    # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
-    # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
-    cuts_tcut::Float32
-    # TREES (cuts.f:460, ONTCUR(7): the stand TPA before any thinning) for the label-1400 trivial-remainder test, and whether
-    # the cut method now running is this CUTS call's last one (the test then runs inside its DO 1700, see _cuts_do1700!).
-    cuts_trees0::Float32
-    cuts_last_method::Bool
+    cuts::CutsTrial                      # the running CUTS call's trial-cut state (cuts.jl)
     # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
     # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
     # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
@@ -795,13 +804,12 @@ function Control()
         false,                                                   # defect_ignore_input (IGNDEF)
         0f0, 999f0, 0,                                           # scrn_lo/scrn_hi/scrn_sp (SDLO/SDHI/ISDSP)
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
-        false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
+        false, nothing, Int32(-1), Int32(-1), String[],          # lopevn, ev_open, evmon_cycle, setsite_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
         Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
-        0f0,                                                     # cuts_tcut (TCUT)
-        0f0, false,                                              # cuts_trees0 (TREES), cuts_last_method
+        CutsTrial(),                                             # cuts
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
         Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
@@ -933,11 +941,12 @@ mutable struct PlotData
     # esplt1.f:59-62 (called once per NEW inventory point by intree.f:356): IPPREP(point)=−1 ⇔ the point's FIRST tree record
     # carries IMC1=8 (a nonstockable point). esplt2.f:168-178 drops those points from the establishment point list IPTIDS.
     point_nonstk::Vector{Bool}      # per internal point index: nonstockable (IPPREP=−1)
-    # ITYPE as the one-time constant entries last read it (RCON: cratet.f at setup, grincr.f:197 after a SETSITE →
-    # DGCONS/HTCONS/REGCON/MORCON/CRCONS). −1 = ITYPE has not moved since, so they agree with habitat_input. ITYPE itself
-    # can move without an RCON: the WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), which the
-    # per-cycle ITYPE readers (estab.f:369, fmr6sdcy.f) see but the RCON-time constants do not. See `con_itype`.
-    itype_con::Int32
+    # The WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), over what HABTYP put there. `habitat_input` (and the
+    # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
+    rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
+    rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
+    iphab::Int32                    # IPHAB of every plot after a SETSITE habitat = ITYPE (grincr.f:105-107); 0 = ESPLT2's
+    ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
 end
 
 function PlotData()
@@ -957,17 +966,24 @@ function PlotData()
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
         Bool[],                         # point_nonstk (treeinput.jl ingest)
-        Int32(-1),                      # itype_con (−1: the RCON-time ITYPE is habitat_input)
+        false, false, Int32(0), Int32(0), # rd_itype3, rcon_itype3, iphab, ci_itype
     )
 end
 
 """
+    cur_itype(p::PlotData) -> Int
+
+/PLOT/ ITYPE as it is now, for the readers FVS runs every cycle (fire model, establishment). CI's ITYPE: `ci_itype`.
+"""
+cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : Int(p.habitat_input)
+
+"""
     con_itype(p::PlotData) -> Int
 
-ITYPE as the RCON-time constant entries saw it (ie/kt/em DGCONS, HTCONS, REGCON, MORCON, CRCONS): what jl's per-cycle
-growth/mortality code must index MAPHAB/MAPCCF/IPDG with, since FVS resolves those once per RCON, not per cycle.
+ITYPE as the last RCON saw it (DGCONS, HTCONS, REGCON, MORCON, CRCONS): what jl's per-cycle growth/mortality code must index
+MAPHAB/MAPCCF/IPDG with, since FVS resolves those once per RCON (cratet.f at setup, grincr.f:197 after a SETSITE), not per cycle.
 """
-con_itype(p::PlotData)::Int = p.itype_con >= 0 ? Int(p.itype_con) : Int(p.habitat_input)
+con_itype(p::PlotData)::Int = p.rcon_itype3 ? 3 : Int(p.habitat_input)
 
 # ---------------------------------------------------------------------------
 # SpeciesData — variant-loaded species identity (from /PLTCHR/) + per-stand
@@ -1035,7 +1051,7 @@ mutable struct Calibration
                                      # NO, RD0, A1, A2, A1MAX, PA1MAX — zeroed at {oc,op}/grinit.f:422-427
     organon_thin::Vector{Float32}    # ORGANON thinning state carried across cycles (/ORGANON/ YST(1:5)=[1:5], BART(1:5)=[6:10], BABT=[11],
                                      # grincr.f:283 OLDBA (pre-CUTS stand BA)=[12], last cycle managed by dgdriv.f:304-327=[13], cycle OLDBA latched=[14])
-    organon_msdi::Vector{Float32}    # RVARS(3:5) = the ORGANON max-SDI inputs MSDI_1/2/3, loaded ONCE by {oc,op}/sitset.f
+    organon_rvars::Vector{Float32}   # RVARS(1:5) = the ORGANON SITE_1/SITE_2 and MSDI_1/2/3, loaded ONCE by {oc,op}/sitset.f
                                      # (`IF(RVARS(k).EQ.0.)`) from SDIDEF BEFORE cratet's SDICHK can raise SDIDEF; empty ⇒ unset
     oc_ht0::Vector{Int32}            # OC: each record's START-of-cycle HT bits / ICR for the FFE pass (FMMAIN reads PRE-growth dims):
     oc_cr0::Vector{Int32}            #     [ht0 as Float32 bits via reinterpret, crown_pct at cycle start]
@@ -1153,7 +1169,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     [Float32[], Float32[], Float32[], Float32[]],                    # organon_com (/ORGANON/ DGRO/HGRO/CR2/MORTEXP)
     zeros(Float32, 6),                                               # organon_stor (ORGANON STOR)
     zeros(Float32, 14),                                              # organon_thin (YST/BART/BABT/OLDBA/last cycle)
-    Float32[],                                                       # organon_msdi (RVARS 3-5)
+    Float32[],                                                       # organon_rvars (RVARS 1-5)
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
     Int32(-1),                                                       # oc_cr0_cycle
@@ -1596,9 +1612,11 @@ mutable struct SnagList
                                   # FMSALV use each pool's own height; they differ only where PSOFT>0 (SNAGPSFT) makes a soft pool.
     pbfris::Vector{Float32}       # PBFRIS/PBFRIH — the post-burn soft/hard fall rates FMSNAG stores per record in the
     pbfrih::Vector{Float32}       # burn year and the year after (fmsnag.f:182-190) and reuses through PBTIME
+    softened::Vector{Bool}        # HARD(I) already .FALSE. when ITYPE last changed (`snag_latch_hard!`)
+    latch_year::Int32             # the first year FMSNAG ran with the current ITYPE (0 = ITYPE never changed)
 end
 SnagList() = SnagList(Int32[], Float32[], Float32[], Float32[], Float32[], Int32[], Int32[], Float32[], Float32[], Float32[], Float32[],
-                      Float32[], Float32[], Float32[])
+                      Float32[], Float32[], Float32[], Bool[], Int32(0))
 
 """
 Preallocated, reused work buffers for `book_mortality_snags!`'s FMSADD snag-record binning (fire path only).
@@ -1975,12 +1993,6 @@ mutable struct EconCalc
     pct_bf::Vector{Float32}; pct_ft3::Vector{Float32}; pct_tpa::Vector{Float32}
     rev_volume::Array{Float32,3}         # revVolume(MAXSP, MAX_REV_UNITS, MAX_KEYWORDS)
     rows::Vector{Any}                    # FVS_EconSummary rows (DBSECSUM), one per ECCALC summary write
-    # --- CUTS DO-1700 replay (cuts.f:1600-1727): ECHARV runs ONCE per record, in the LAST method's IND2
-    #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
-    cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
-    cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
-    cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
     tree_logs_ft3::Dict{Int,Vector{NTuple{2,Float32}}}   # logDibFt3/logFt3Vol (LOGVOL(4,·) gross cubic)
@@ -2010,7 +2022,6 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[],
              Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), 0, Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end

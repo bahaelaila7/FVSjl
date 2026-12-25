@@ -26,6 +26,10 @@ function setup_growth!(s::StandState)
     # (PRDHT/PRDCR) and computes ACALIB. A blank-height ORGANON tree gets its ORGANON dub here;
     # dub_missing_heights! then only dubs the NON-ORGANON records (their HT is still 0). No-op
     # for other variants and for OC stands without a big-6 tree.
+    # {oc,op}/sitset.f:322-329 load the ORGANON RVARS(1:5) once: neither a SETSITE (grincr.f:117-196 changes SITEAR/SDIDEF) nor
+    # cratet's SDICHK (raises SDIDEF on an over-dense inventory) reaches EXECUTE's SITE_1/2 and MSDI_1/2/3. MEASURED FVSoc
+    # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
+    (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
@@ -78,12 +82,12 @@ function setup_growth!(s::StandState)
     yr = htg_period(s.variant)
     dgscale = (s.control.growth_dg_set && dfint > 0f0) ? yr / dfint : 1f0
     if s.variant isa Southern
-        dgcons!(s)                        # sets bark_a/bark_b + the SN DGCON
+        rcon_dgcons!(s, s.variant)                        # sets bark_a/bark_b + the SN DGCON
         init_crown_ratios!(s)             # CRATET — dub inventory crown (DENSE backdated-dbh CCF) before calibrate
         eastern_cratet_dead_pct!(s)       # the cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (TreeList)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa Northeast
-        ne_dgcons!(s)                     # bark copy (BKRAT); DGCON/ATTEN = 0
+        rcon_dgcons!(s, s.variant)                     # bark copy (BKRAT); DGCON/ATTEN = 0
         # D39: NE DG uses BAL not crown, so the inventory crown was never dubbed ⇒ the cycle-0 FVS_TreeList
         # reported PctCr=0 (live's NE CRATET dubs it). CRATET (crown dub + its backdated dead-inclusive DENSE) runs
         # BEFORE the DGDRIV calibration, which rewrites the measured DG the backdating reads — so dub first, as CS/LS do
@@ -92,17 +96,17 @@ function setup_growth!(s::StandState)
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (ne/cratet.f, as SN)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralStates
-        cs_dgcons!(s)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT)
+        rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT)
         _cs_init_crowns!(s)               # CRATET: dub missing crowns (backdated-dbh BA) before calibrate — cs/dgf.f reads CR
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (cs/cratet.f, as SN)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa LakeStates
-        ls_dgcons!(s)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT) — same as CS
+        rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT) — same as CS
         _ls_init_crowns!(s)               # CRATET: dub missing crowns (ls/dgf.f reads CR); no-op when inventory crowns present
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (ls/cratet.f, as SN)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralRockies
-        cr_dgcons!(s)                     # DGCON=0, ATTEN, bark inert; enables c.sigma=SIGMAR for DG serial-corr
+        rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN, bark inert; enables c.sigma=SIGMAR for DG serial-corr
         compute_density!(s)               # current-stand density before the CRATET DENSE/crown dub
         cr_misscr = cr_any_missing_crown(s)   # cratet.f:503-522 MISSCR, before the dub fills the crowns
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (cr/crown.f);
@@ -115,7 +119,7 @@ function setup_growth!(s::StandState)
                                           # htgf's AP floors to 1 ⇒ tall trees over-grow height 2-3× (the TopHt drift).
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa Kootenai
-        kt_dgcons!(s)                     # KT DGCON (DGHAB+DGFOR+elev/slope-aspect), ATTEN=OBSERV, bark=BKRAT
+        rcon_dgcons!(s, s.variant)                     # KT DGCON (DGHAB+DGFOR+elev/slope-aspect), ATTEN=OBSERV, bark=BKRAT
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN before the dub
         crown_init_lstart_dead_inclusive!(s)  # kt/cratet.f:598 `IF(MISSCR)CALL CROWN` — KT scans the live AND the
                                           # cycle-0 dead records for a missing crown and dubs them, against the
@@ -129,7 +133,7 @@ function setup_growth!(s::StandState)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa InlandEmpire
         ie_cratet_site_adjust!(s)         # ie/cratet.f:80-118 LM/PY 50-yr-base SITEAR (TEMCCF from the tree list), once
-        ie_dgcons!(s)                     # IE DGCON (DGHAB+DGFOR+MAPDSQ/MAPCCF+elev/slope-aspect+site adj), ATTEN=OBSERV
+        rcon_dgcons!(s, s.variant)                     # IE DGCON (DGHAB+DGFOR+MAPDSQ/MAPCCF+elev/slope-aspect+site adj), ATTEN=OBSERV
         compute_density!(s)               # current-stand density for the crown dub
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (ie/crown.f).
                                           # Was MISSING (like EM; #137 sibling) ⇒ missing-CR seedlings kept crown_pct=0
@@ -137,7 +141,7 @@ function setup_growth!(s::StandState)
                                           # ⇒ DBH skipped ⇒ QMD frozen. IE's crown model already dubs d<3 at lstart.
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa EasternMontana
-        em_dgcons!(s)                     # EM DGCON/DGDSQ/DGCCF (DGHAB+DGFOR+MAPDSQ+elev/slope-aspect+site adj), ATTEN=OBSERV
+        rcon_dgcons!(s, s.variant)                     # EM DGCON/DGDSQ/DGCCF (DGHAB+DGFOR+MAPDSQ+elev/slope-aspect+site adj), ATTEN=OBSERV
         crown_init_lstart_dead_inclusive!(s)  # em/cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN:
                                           # dub of MISSING (ICR=0) inventory crowns + the cycle-0 DEAD records
                                           # (em/crown.f DO 79). The shared helper also supplies the fvs.f:196
@@ -155,7 +159,7 @@ function setup_growth!(s::StandState)
                                           # 373796912489998: oracle 68 → jl 123). Runs after calibrate (dbh restored,
                                           # ht_growth = measured increment). The shared per-cycle attenuation decays CON.
     elseif s.variant isa Teton
-        tt_dgcons!(s)                     # TT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
+        rcon_dgcons!(s, s.variant)                     # TT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
         _tt_dub_ages!(s)                  # NC/OH (sp15,18) GENGYM height needs ABIRTH dubbed from height (cratet FINDAG,
                                           # IMODTY=4); no-op unless the stand has NC/OH. Other TT species use SBB (no age).
         compute_density!(s)               # density for the crown dub (fresh scalars for the ndead=0 path + dub_ages)
@@ -171,7 +175,7 @@ function setup_growth!(s::StandState)
         # site index for the RM-29/RM-32/Meyer site species (1,2,4,5,7,8,9,10,23) — e.g. LP-site FIA stand
         # 3626079010690: raw 46 → 30 (correct=live) → 20.8 (wrong), dropping DGCON ~0.178 ⇒ conifer DG/BA
         # under-grew ~8%. utt01 masked it (DF site species, not in the conversion groups). Removed the dup call.
-        ut_dgcons!(s)                     # UT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
+        rcon_dgcons!(s, s.variant)                     # UT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
         compute_density!(s)               # density for the crown dub
         ut_misscr = ut_any_missing_crown(s)   # ut/cratet.f:622-644 MISSCR, before the dub fills the crowns
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING crowns (ut/crown.f) — was MISSING
@@ -181,7 +185,7 @@ function setup_growth!(s::StandState)
                                           # (CR-surrogate 17:19,22 htgf + aspen/oak/MC ABIRTH); no-op without aged species.
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa BlueMountains
-        bm_dgcons!(s)                     # BM DGCON + SMCON (habitat-group SMHAB) + DGDSQ/DGCCF/ATTEN, POWER bark
+        rcon_dgcons!(s, s.variant)                     # BM DGCON + SMCON (habitat-group SMHAB) + DGDSQ/DGCCF/ATTEN, POWER bark
         crown_init_lstart_dead_inclusive!(s)          # CRATET (before DGDRIV): dead-inclusive DENSE → DUBSCR dub of missing-CR
                                           # inventory crowns. Without it dense read 0.1" seedlings keep crown_pct=0 ⇒
                                           # VIGOR floors at 0.30 ⇒ HTGR under-predicts ⇒ never cross 4.5' ⇒ DBH growth
@@ -192,7 +196,7 @@ function setup_growth!(s::StandState)
                                           # inert for non-climate runs. Aged per-cycle at line ~861 (gradd.f:205).
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralIdaho
-        ci_dgcons!(s)                     # CI DGCON (DGHAB via ICHBCL + DGFOR + elev/slope-aspect + site adj), ATTEN
+        rcon_dgcons!(s, s.variant)                     # CI DGCON (DGHAB via ICHBCL + DGFOR + elev/slope-aspect + site adj), ATTEN
         compute_density!(s)               # current-stand density for the crown dub
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (ci/crown.f).
                                           # Without it, 0.1" seedlings keep crown_pct=0 ⇒ rcr=1 starves the REGENT
@@ -202,7 +206,7 @@ function setup_growth!(s::StandState)
                                           # decreasing in g) ⇒ multi-cycle small-tree OVER-KILL. Mirrors the CR branch.
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa BritishColumbia
-        bc_dgcons!(s)                     # BC V3 DGCON (ZNKONST/SSKONST via BEC PrettyName match) — chunk 3, V3 zones only
+        rcon_dgcons!(s, s.variant)                     # BC V3 DGCON (ZNKONST/SSKONST via BEC PrettyName match) — chunk 3, V3 zones only
         compute_density!(s)               # current-stand density before the dub
         crown_init_lstart_dead_inclusive!(s)  # canada/bc/cratet.f:529+ `IF(MISSCR)CALL CROWN` over the live AND the
                                           # cycle-0 dead records, against the same backdated dead-inclusive DENSE
@@ -213,7 +217,7 @@ function setup_growth!(s::StandState)
         calibrate_diameter_growth!(s; scale = dgscale)
         dm_init!(s)                       # #196 C1: seed NEWSPRED per-tree initial DMR from damage codes (inert until C6)
     elseif s.variant isa Klamath
-        nc_dgcons!(s)                     # NC DGCON (DGFOR/MAPLOC default + DGLAT2 site sp2/6/9 + redwood ln SITEAR) — chunk 3
+        rcon_dgcons!(s, s.variant)                     # NC DGCON (DGFOR/MAPLOC default + DGLAT2 site sp2/6/9 + redwood ln SITEAR) — chunk 3
         # NC calibration SCALE = YR/FINT_meas: NC's DG MODEL basis is 5-yr (blkdat YR=5.0) but the measured past-DG
         # period defaults to IFINT=10 (nct01 "TALLY 2 AT 10 YEARS") ⇒ SCALE=5/10=0.5 (dgdriv.f:419,328 TERM·SCALE).
         # When a GROWTH keyword sets the remeasurement FINT, dgscale=yr/dfint IS that YR/FINT_meas already (so use
@@ -227,13 +231,13 @@ function setup_growth!(s::StandState)
                                           # seedling height ⇒ crown ~4pts high ⇒ htgr5 over-growth ⇒ over-mort).
         calibrate_diameter_growth!(s; scale = s.control.growth_dg_set ? dgscale : 0.5f0)
     elseif s.variant isa SoutheastAlaska
-        ak_dgcons!(s)                     # AK DGCON (0 + ln COR2 if READCORD), ATTEN=OBSERV; AK bark via ak_bratio in the driver
+        rcon_dgcons!(s, s.variant)                     # AK DGCON (0 + ln COR2 if READCORD), ATTEN=OBSERV; AK bark via ak_bratio in the driver
         compute_density!(s)               # current-stand density for the crown dub (point BA/BAL/TPA + point-Zeide inputs)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ak/crown.f);
                                           # D<1 seedlings draw a bounded-normal crown (ak/dubscr.f, RNG-aligned via bachlo).
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa WestCascades
-        wc_dgcons!(s)                     # WC DGCON (DGFOR/MAPLOC + elev/aspect + King's-SI WO transform) — chunk 3
+        rcon_dgcons!(s, s.variant)                     # WC DGCON (DGFOR/MAPLOC + elev/aspect + King's-SI WO transform) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns
                                           # (wc/crown.f). Missing-CR seedlings would keep crown_pct=0 ⇒ the regent/
@@ -243,7 +247,7 @@ function setup_growth!(s::StandState)
                                           # gates real-FIA seedling stands. d<1" missing crowns → wc/dubscr.f (bachlo).
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa PacificNorthwest
-        pn_dgcons!(s)                     # PN DGCON (20-group; SS g18, WO King's-SI g19, no JFOR remap) — chunk 3
+        rcon_dgcons!(s, s.variant)                     # PN DGCON (20-group; SS g18, WO King's-SI g19, no JFOR remap) — chunk 3
         crown_init_lstart_dead_inclusive!(s)  # pn/cratet.f:162-164 DENSE over live+dead (LBKDEN) → CROWN: Weibull
                                           # dub of missing live crowns + DUBSCR of D<1 AND of the cycle-0 DEAD records
                                           # (pn/crown.f DO 79). Was live-only density + no dead dub ⇒ the dead-record
@@ -251,29 +255,29 @@ function setup_growth!(s::StandState)
                                           # behind live FVS (WRD fixture S248112: ctrl BA +62 by 2090).
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa EastCascades
-        ec_dgcons!(s)                     # EC DGCON (32-species uncompressed; WO King's-SI sp28, MH/OS ×3.281) — chunk 3
+        rcon_dgcons!(s, s.variant)                     # EC DGCON (32-species uncompressed; WO King's-SI sp28, MH/OS ×3.281) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ec/crown.f)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralCalifornia
-        ca_dgcons!(s)                     # CA DGCON (50-species / 13-group-compressed; ln(SITEAR) form for GS/RW) — chunk 3
+        rcon_dgcons!(s, s.variant)                     # CA DGCON (50-species / 13-group-compressed; ln(SITEAR) form for GS/RW) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ca/crown.f)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa SouthCentralOregon
-        so_dgcons!(s)                     # SO DGCON (33-species uncompressed; RMAI/maical + DGSIC/DGMAI Prognosis terms) — chunk 3
+        s.plot.mai_adj = _so_rmai(s)                   # so/cratet.f:86/129 MAICAL — CRATET only (RCON does not rerun it)
+        rcon_dgcons!(s, s.variant)                     # SO DGCON (33-species uncompressed; RMAI/maical + DGSIC/DGMAI Prognosis terms) — chunk 3
         crown_init_lstart_dead_inclusive!(s)  # so/cratet.f:164-172 (identical to bm) backdated dead-inclusive DENSE →
                                           # CROWN: DUBSCR d<1 seedlings + the cycle-0 DEAD records (so/crown.f DO 79)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa WestSierra
-        ws_dgcons!(s)                     # WS DGCON (43-species uncompressed; ws/dgf.f ENTRY DGCONS) — chunk 3
-        ws_htcons!(s)                     # WS HTCON site intercept (ws/htgf.f ENTRY HTCONS) — chunk 4a
+        rcon_dgcons!(s, s.variant)                     # WS DGCON (43-species uncompressed; ws/dgf.f ENTRY DGCONS) — chunk 3
         crown_init_lstart_dead_inclusive!(s)  # ws/cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN: Weibull
                                           # dub of missing crowns, ws/dubscr.f for d<1 seedlings AND the cycle-0 DEAD
                                           # records (DO 79). RELDEN is set by compute_density! for every variant now.
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa OregonCoast
-        oc_dgcons!(s)                     # oc/cratet.f:461 RCON → oc/dgf.f ENTRY DGCONS (DGCON/DGDSQ, ATTEN=OBSERV)
+        rcon_dgcons!(s, s.variant)                     # oc/cratet.f:461 RCON → oc/dgf.f ENTRY DGCONS (DGCON/DGDSQ, ATTEN=OBSERV)
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN before the dub
         crown_init_lstart_dead_inclusive!(s)  # oc/cratet.f:463-499 (== bm core) backdated dead-inclusive DENSE →
                                           # :856 `IF(MISSCR) CALL CROWN`. oc/crown.f LSTART dubs the records whose
@@ -288,7 +292,7 @@ function setup_growth!(s::StandState)
                                           # SIGMA/VARDG. Was entirely MISSING ⇒ COR=0 for the FVS-native (IORG=0) trees
                                           # and the measured outside-bark DG kept in the cycle-0 tree list.
     elseif s.variant isa Olympic
-        op_dgcons!(s)                     # op/dgf.f ENTRY DGCONS — per-species site DGCON (FVS-native IORG=0 trees)
+        rcon_dgcons!(s, s.variant)                     # op/dgf.f ENTRY DGCONS — per-species site DGCON (FVS-native IORG=0 trees)
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN (op/ccfcal.f CCF)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. op/crown.f LSTART dub of MISSING inventory crowns
                                           # (Weibull rank d≥1; op/dubscr.f d<1); ORGANON-dubbed HT/CR already set by op_organon_prepare!.
@@ -296,7 +300,7 @@ function setup_growth!(s::StandState)
                                           # PSIGSQ=0.0898, op_bratio in BOTH the backdating AND the TERM bark).
                                           # WF COR = +0.03379 bit-exact vs live FVSop_clean (op2c_dbg.out:344).
     elseif s.variant isa Ontario
-        on_dgcons!(s)                     # canada/on/dgf.f ENTRY DGCONS: DGCON=0, SMCON=0, ATTEN=OBSERV; Penner
+        rcon_dgcons!(s, s.variant)                     # canada/on/dgf.f ENTRY DGCONS: DGCON=0, SMCON=0, ATTEN=OBSERV; Penner
                                           # large-tree DG reads its coeffs directly, bark via on_bratio in the driver.
         compute_density!(s)               # current-stand density before the CRATET DENSE
         crown_init_lstart_dead_inclusive!(s)  # canada/on/cratet.f:159-161 `LBKDEN = IDG.LT.2; CALL DENSE` over the live
@@ -328,13 +332,6 @@ function setup_growth!(s::StandState)
     # SDICHK — reset the species SDImax when the inventory is over-dense. Every variant's cratet.f calls it LAST
     # (after the CROWN dub, the DGDRIV/REGENT calibration and the final DENSE), so the dub and the calibration read the
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
-    # {oc,op}/sitset.f:327-329 load the ORGANON RVARS(3:5) = SDIDEF(DF/GF/PP|WH) once, before this SDICHK may raise
-    # SDIDEF on an over-dense inventory — EXECUTE's SUBMAX keeps reading those first values (MEASURED FVSoc 645182389126144:
-    # A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF).
-    if s.variant isa OregonCoast || s.variant isa Olympic
-        sd = s.plot.sp_sdi_def
-        s.calib.organon_msdi = s.variant isa OregonCoast ? Float32[sd[7], sd[4], sd[18]] : Float32[sd[16], sd[3], sd[19]]
-    end
     sdi_max_check!(s)
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
     return s
@@ -1031,12 +1028,12 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
     (v isa OregonCoast || v isa Olympic) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
-    # CR/UT/SO/WS/EC/NC/WC/PN: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
+    # BM/CR/UT/SO/WS/EC/NC/WC/PN: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
     # read it, cycle0_do220_dg / rd_cycle_start!) — cycle 1's DG(I) as the CUTS lists bind it (dbscuts.f:207,
     # dbsatrtls.f:209 DGI=DG(I)). MEASURED FVSpn_up 22404062010497 THINBTA 2012 and FVSut_up 2402179010690 THINBTA 2008:
     # FVS_CutList / FVS_ATRTList DG 0.2166, 0.4409, … where jl reported the input increment (0).
     (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
-     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
+     v isa Klamath || v isa WestCascades || v isa PacificNorthwest || v isa BlueMountains) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
     # SN/CS/LS/NE: dgdriv.f DO 220 (eastern_do220_dg) — cycle 1's DG(I) for the event monitor and the CutList DG.
     (v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast) &&
@@ -1967,6 +1964,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # scheduled regen AFTER growth+mortality (fresh, full TPA this period) but BEFORE
     # CROWN, so the new trees' crown ratio (ICR) is computed this cycle (not carried
     # bogus into next cycle's DGF/mortality).
+    rd_commit_itype!(s)                                    # the WRD carryover's ITYPE = 3 (rd/rdcntl.f:404)
     # esnutr.f:59 CALL ESADDT(1) is the FIRST thing ESNUTR does — before the sprout logic (:121) and before every
     # OPFIND 430/431 (:63/:163/:218/:320/:348 NPNATS) and the ESTAB tally (:401). The ADDTREES bridge must therefore
     # schedule its .es2 PLANT/NATURAL here, so the AUTOES tally (ie_autoes_establish!, NPNATS rule 6 + the NBEST

@@ -76,7 +76,7 @@ function tt_dgcons!(s::StandState)
     c = s.calib; p = s.plot; ctl = s.control; sd = s.coef.species
     isisp = Int(p.site_species); (isisp < 1 || isisp > 18) && (isisp = 3)
     ifor  = Int(p.forest_idx);   (ifor < 1 || ifor > 4) && (ifor = 1)
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)
     elev = p.elevation; aspect = p.aspect; slope = p.slope
     xss = p.sp_site_index[isisp]                       # SITEAR(ISISP)
     lsi = floor(Int, xss / 10f0)

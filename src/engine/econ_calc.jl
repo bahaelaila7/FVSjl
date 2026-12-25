@@ -390,58 +390,20 @@ end
 
 _ec_cut_on(s) = s.econ !== nothing && s.econ.active && s.econ.calc !== nothing
 
-"CUTS entry: snapshot PROB, zero the per-record PREM/yard pools, IND2 = identity (cuts.f:1600 DO 1700 prep)."
-function econ_cuts_begin!(s::StandState)
-    _ec_cut_on(s) || return
-    c = s.econ.calc; n = s.trees.n
-    c.cut_prob0 = Float32[s.trees.tpa[i] for i in 1:n]
-    c.cut_prem = zeros(Float32, n)
-    c.cut_ind2 = Int32.(1:n)
-    return
-end
-
-"Each cut METHOD starts with IND2 = identity (LSPECL methods keep it; sorted methods overwrite via econ_cut_order!)."
-econ_cut_method!(s::StandState) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int32.(1:s.trees.n)); nothing)
-
-"A sorted cut method's full-list RDPSRT priority order = FVS IND2 (cuts.f:1135)."
-econ_cut_order!(s::StandState, order::AbstractVector) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int32.(order)); nothing)
-
-"Accumulate one method's PREM for record `i` (the YARDLOSS DSNG/SSNG pools are `_cut_yard_loss!`'s, cuts.f:1382-1385)."
-function econ_cut_accum!(s::StandState, i::Int, prem::Float32)
-    _ec_cut_on(s) || return
-    c = s.econ.calc
-    i <= length(c.cut_prem) || return
-    c.cut_prem[i] += prem
-    return
-end
-
 """
-    econ_cuts_replay!(s)
+    econ_cut_harv!(s, i, it, prem)
 
-The CUTS DO-1700 loop's ECHARV calls (cuts.f:1600-1673): for I = 1..ITRN, IT = IND2(I); PREM = PROB−WK4
-(skip < 0.00001); PREM2 = max(0, PREM−DSNG−SSNG); if PREM2 > 0.00001 call ECHARV(BFV(IT), DBH(IT),
-CFVOLI, …) where CFVOLI = SCFV(I) (CS/LS/NE/SN) or MCFV(I) — the record at LOOP POSITION I, as FVS indexes it.
-Run after the MINHARV gate (a canceled thin never reaches DO 1700) and before TREDEL compaction.
+The DO-1700 ECHARV call (cuts.f:1651-1672) of record IT = IND2(I): PREM2 = max(0, PREM−DSNG−SSNG); if PREM2 > 0.00001 call
+ECHARV(BFV(IT), DBH(IT), CFVOLI, …) where CFVOLI = SCFV(I) (CS/LS/NE/SN) or MCFV(I) — the record at LOOP POSITION I, as FVS
+indexes it.
 """
-function econ_cuts_replay!(s::StandState)
-    _ec_cut_on(s) || return
-    c = s.econ.calc; t = s.trees
-    n = length(c.cut_prem)
-    n == 0 && return
-    east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates ||
-           s.variant isa LakeStates
+function econ_cut_harv!(s::StandState, i::Int, it::Int, prem::Float32)
+    prem2 = _cut_prem2(s, it, prem)
+    prem2 > 0.00001f0 || return
+    t = s.trees; v = s.variant
     g = s.plot.gross_space; g <= 0f0 && (g = 1f0)
-    for I in 1:n
-        it = Int(c.cut_ind2[I])
-        c.cut_prem[it] > 0f0 || continue
-        prem = c.cut_prob0[it] - t.tpa[it]                  # PREM = PROB − WK4
-        prem < 0.00001f0 && continue
-        prem2 = _cut_prem2(s, it, prem)                     # cuts.f:1651 PREM2 = AMAX1(0, PREM−DSNG−SSNG)
-        prem2 > 0.00001f0 || continue
-        cf = east ? t.saw_cuft_vol[I] : t.merch_cuft_vol[I]  # MCFV(I)/SCFV(I) — loop position I
-        econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)
-    end
-    empty!(c.cut_prem)
+    cf = v isa Union{Southern,Northeast,CentralStates,LakeStates} ? t.saw_cuft_vol[i] : t.merch_cuft_vol[i]
+    econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)
     return
 end
 

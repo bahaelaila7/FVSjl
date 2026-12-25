@@ -232,6 +232,7 @@ function ev_hab_input!(s::StandState, kard2::AbstractString, array2::Real, cpvre
     icl5, kod = _ev_habtyp(s.variant, s, String(kard2), String(strip(cpvref)), Float32(array2), kod, kod)
     icl5 <= 0 && (icl5 = kod)
     _ev_hab_store!(s, icl5, kod)
+    s.control.ev_x.setsite_hab = Int32(0)                                        # this HABTYP rewrites IEMTYP / KKTYPE / ICINDX
     return nothing
 end
 
@@ -250,6 +251,7 @@ function ev_hab_process!(s::StandState)
     if x.hab_kodtyp == 0 && !(s.variant isa BritishColumbia)
         icl5, kod = _ev_habtyp(s.variant, s, "", "", 0f0, _ev_cur_icl5(s), 0)
         _ev_hab_store!(s, icl5, kod)
+        s.variant isa CentralIdaho || (x.setsite_hab = Int32(0))                 # em:122 / kt:113 set the index; ci:80 leaves ICINDX
     end
     if (s.variant isa CentralCalifornia || s.variant isa OregonCoast) && _ev_cur_icl5(s) == 0
         q = deepcopy(s.plot); ca_forkod!(q)
@@ -284,3 +286,98 @@ function ev_hab_setsite!(s::StandState, prm1::Float32)
     _ev_hab_store!(s, icl5, kod)
     return nothing
 end
+
+"""
+    setsite_habitat!(s, prm1)
+
+grincr.f:98-107 for the growth model: PRM(1) > 0 ⇒ HABTYP(blank, PRM(1)) resolves ITYPE / PCOM / ICL5 for the new habitat code
+(PRM(1) is already the KODTYP that HABTYP left at keyword time, initre.f:5714-5716). Written where each variant's site setup keeps
+them; the site index, SDIDEF and BAMAX defaults SITSET derived from the old habitat stay (SITSET is not called again). NE, CS, AK, ON
+(ak/habtyp.f) and BC (a blank BEC string) resolve nothing.
+"""
+function setsite_habitat!(s::StandState, prm1::Float32)
+    prm1 > 0f0 || return nothing
+    ev_hab_setsite!(s, prm1)                               # the Event Monitor's HABTYPE and the common KODTYP
+    snag_latch_hard!(s, Int(current_cycle_year(s)))
+    s.plot.rd_itype3 = false                               # HABTYP rewrites an ITYPE the WRD carryover had overwritten
+    _setsite_habitat!(s, s.variant, _ev_ifix(prm1))
+    s.plot.iphab = s.variant isa CentralIdaho ? Int32(ci_itype(s.plot, false)) : s.plot.habitat_input
+    return nothing
+end
+_setsite_habitat!(s::StandState, ::AbstractVariant, k::Int) = nothing
+function _setsite_habitat!(s::StandState, ::Southern, k::Int)                    # PCOM = SNECU(KODTYP) (sn/habtyp.f)
+    1 <= k <= length(SNECU) && (s.plot.eco_unit = rpad(SNECU[k], 10))
+    return nothing
+end
+function _setsite_habitat!(s::StandState, ::InlandEmpire, k::Int)
+    it = ie_habtyp(k); 1 <= it <= 30 || return nothing
+    s.plot.habitat_input = Int32(it); s.plot.habitat_code = Int32(IE_MTYPE[it])   # ITYPE; ICL5 = KODTYP = MTYPE(ITYPE)
+    return nothing
+end
+function _setsite_habitat!(s::StandState, ::Kootenai, k::Int)
+    kk, it = kt_habtyp(k)
+    s.plot.habitat_code = Int32(kk); s.plot.habitat_input = Int32(it); s.control.icl5 = Int32(KT_MTYPE[it])
+    return nothing
+end
+function _setsite_habitat!(s::StandState, ::EasternMontana, k::Int)
+    iem, it = em_habtyp(k)
+    s.plot.habitat_code = Int32(iem); s.plot.habitat_input = Int32(it); s.control.icl5 = Int32(EM_JTYPE[iem])
+    return nothing
+end
+function _setsite_habitat!(s::StandState, ::CentralIdaho, k::Int)                # ICINDX; ICL5 = KODTYP = ICITYP(ICINDX)
+    ic = first(ci_habtyp(k)); 1 <= ic <= 130 || return nothing
+    s.plot.habitat_input = Int32(ic); s.plot.habitat_code = Int32(CI_ICITYP[ic]); s.plot.ci_itype = Int32(0)
+    return nothing
+end
+_setsite_habitat!(s::StandState, ::BlueMountains, k::Int) = (s.plot.habitat_code = Int32(bm_itype(k)); nothing)
+function _setsite_habitat!(s::StandState, v::Union{EastCascades,WestCascades,PacificNorthwest,Olympic}, k::Int)
+    pcoml, dflt = _ev_r6_table(v); it = 1 <= k <= length(pcoml) ? k : dflt
+    s.plot.habitat_code = Int32(it); s.plot.habitat_input = Int32(it)
+    return nothing
+end
+_setsite_habitat!(s::StandState, ::LakeStates, k::Int) = _ls_set_itype!(s, 1 <= k <= length(LS_LSNPC) ? k : 1)
+function _setsite_habitat!(s::StandState, ::Union{Teton,Utah}, k::Int)
+    it = 1 <= k <= length(TT_R4HABT_CODE) ? k : 0
+    s.plot.habitat_input = Int32(it); s.plot.habitat_code = it > 0 ? Int32(TT_R4HABT_CODE[it]) : Int32(0)
+    return nothing
+end
+_setsite_habitat!(s::StandState, ::CentralRockies, k::Int) =
+    (h = cr_habtyp("", "", k, _ev_kodfor(s, _cr_forkod!));
+     s.plot.habitat_code = Int32(h[1]); s.plot.habitat_input = Int32(h[2]); s.control.icl5 = Int32(h[1]); nothing)
+_setsite_habitat!(s::StandState, ::WestSierra, k::Int) =
+    (s.plot.habitat_input = Int32(_ws_habtyp_errs("", "", k)[2]); nothing)
+# CA/OC/NC/SO: ITYPE is the R5HABT or PCOML index; `habitat_code` carries it on the Region-6 forests only (as at site setup)
+_setsite_habitat!(s::StandState, ::Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}, k::Int) =
+    _r56_habtyp_pass2!(s, k)
+
+# initre.f:5707-5721 at keyword time: HABTYP (with its ERRGRO branches) on the SETSITE habitat field; ICL5, ITYPE, KODTYP, CPVREF
+# and PCOM are put back afterwards.
+function _setsite_habtyp_errors!(s::StandState, field::AbstractString, array2::Real)
+    if s.variant isa Union{CentralRockies,Teton,Utah,WestSierra,CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+        # An earlier HABTYP that left KODTYP 0 set PCOMX='2NDPASS ' (cr/habtyp.f:384, ut:234, ws:241, ca:327): no second FVS14.
+        x = s.control.ev_x
+        (x.habtyp_2ndpass || (s.control.habtyp_done && x.hab_kodtyp == 0)) && return nothing
+        x.habtyp_2ndpass = ev_setsite_prm1(s, field, array2) == 0f0
+    end
+    p = s.plot; keep = (p.habitat_code, p.habitat_input, p.eco_unit, s.control.icl5)
+    r56 = s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+    habtyp_errors!(s, r56 ? field : strip(field), "", _ev_ifix(array2))
+    p.habitat_code, p.habitat_input, p.eco_unit, s.control.icl5 = keep
+    return nothing
+end
+
+# INITRE puts ICL5, ITYPE, KODTYP, CPVREF and PCOM back after that HABTYP (initre.f:5708-5721), but not the variant commons it also
+# wrote: IEMTYP (EMCOM), KKTYPE (KOTCOM), ICINDX (CICOM). So a SETSITE card with a habitat replaces them for the whole projection,
+# whatever its date: EM's SDIDEF, DGCON and fuel models, KT's DGCON and RHCON, CI's BAMAX, SDIDEF, DGCON and fuels
+# (docs/FVS_SOURCE_BUGS.md). `site_setup!` takes the index kept here over the one it maps from the stand's own habitat code.
+_setsite_card_index!(s::StandState, ::AbstractVariant, k::Int) = nothing
+function _setsite_card_index!(s::StandState, ::EasternMontana, k::Int)
+    # em/habtyp.f:122 IEMTYP=ITYPE for a code the table does not know (ITYPE = the stand's, em/grinit.f 29 by default)
+    known = k >= EM_JTYPE[1] && k < EM_JTYPE[118]
+    hc = Int(s.plot.habitat_code)
+    s.control.ev_x.setsite_hab = Int32(known ? em_habtyp(k)[1] : hc > 0 ? em_habtyp(hc)[2] : 29)
+    return nothing
+end
+_setsite_card_index!(s::StandState, ::Kootenai, k::Int) = (s.control.ev_x.setsite_hab = Int32(kt_habtyp(k)[1]); nothing)
+_setsite_card_index!(s::StandState, ::CentralIdaho, k::Int) =
+    (10 <= k <= 999 && (s.control.ev_x.setsite_hab = Int32(clamp(ci_habtyp(k)[1], 1, 130))); nothing)   # ci/habtyp.f:80

@@ -80,7 +80,7 @@ end
 """IE per-stand DG setup (ie/dgf.f ENTRY DGCONS): fill calib.dg_const (DGCON) + calib.atten (ATTEN)."""
 function ie_dgcons!(s::StandState)
     c = s.calib; ctl = s.control; p = s.plot
-    itype = Int(p.habitat_input); ifor = Int(p.forest_idx)
+    itype = con_itype(p); ifor = Int(p.forest_idx)
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
     elev = p.elevation; slope = p.slope; asp = p.aspect

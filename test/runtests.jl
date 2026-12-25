@@ -376,6 +376,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_dunn_live.jl")       # DUNN Dunning site class (SITECODE / DB SITE_INDEX ≤ 7) in CA/NC/SO/WS/OC/ON vs FVS<v>_up: .sum, TreeList, InvReference SiteIndex
     include("unit/test_rd_keywords_live.jl") # WRD RRTYPE 1 2 two-type annosus + RDCNTL carryover (RDCENT), SPREAD/SPORE/BORATE vs FVStt_up: .sum, TreeList, RD_Sum
     include("integration/test_rdin_keywords.jl") # WRD: the 28 rdin.f keywords jl dropped (TTDMULT..PLOTINF, RRTREIN) + DATABASE RDBBMORT FVS_RD_Beetle vs FVS{ie,bm,bc}_up: .sum, TreeList, RD_Sum, RD_Beetle + byte-exact BBOUT .out table / INFSIMS file, multi-stand carry, non-host PAREA(0) (patched oracle)
+    include("integration/test_setsite_cuts.jl") # SETSITE → HABTYP + RCON (18 variants, with and without the WRD carryover ITYPE=3), fire vs carryover order, several cut methods in one year vs FVS<v>_up: .sum + every DBS table
     include("unit/test_rd_snag_live.jl")    # WRD RDEND kill booked into the FFE snag pools at FMKILL(2) (after RDTREG) vs FVStt_up: SnagSum/SnagDet/RD_Sum/TreeList
     include("unit/test_estab_clearcut_inadv_live.jl")  # cycle-1 clearcut + AUTOES: INADV is an inventory property (initre.f:280-289) vs FVSie_up
     include("unit/test_rd_spore_rdrate_live.jl")       # WRD SPORE/BORATE + rdrate.f 100-center boundary vs the patched FVS{tt,ie}_rdrate

@@ -4,14 +4,8 @@
 # vs FVSem instrument-replay on em_plant.key (DF: PN=0.156307, HHT=1.18492). See docs/ESTB_SUBSYSTEM_CHUNK_PLAN.md.
 #
 # Inputs (em/estab.f:470-493): L=ALOG(AGE); B=BAA competition-BA clamp[1,400]; XC=SLO·cos(asp)/XS=SLO·sin(asp);
-# E=ELEV(100s ft); IHTSER=height series via the habitat-code bracket search (below); IPHY=physiographic pos
+# E=ELEV(100s ft); IHTSER=height series (`estb_ihtser`); IPHY=physiographic pos
 # (default 3, esplt2.f:192/223); IPREP=site-prep (default 1=NONE; per-record variation deferred).
-
-# IHTSER from the habitat code (esplt2.f:231-238 bracket search → MYGRUP → em/estab.f:493 MYHTS).
-const _EM_ES_IEND = Int32[269,299,319,335,385,394,399,499,509,515,519,522,523,524,529,564,579,584,589,599,
-                          634,637,644,649,659,669,689,699,709,719,739,744,799]
-const _EM_ES_MYGRUP = Int32[3,1,4,2,4,3,4,3,8,6,8,7,5,7,8,9,10,6,8,5,13,16,11,14,16,12,15,12,14,15,11,15,14]
-const _EM_ES_MYHTS = Int32[1,2,2,2,3,3,3,3,4,4,5,5,5,5,5,5]   # em/estab.f:111 MYHTS/1,3*2,4*3,2*4,6*5/
 
 # EM AUTOES per-National-Forest occupancy OCURNF(IFO,sp) (em/blkdat.f) — the espadv/espxcs occupancy gate
 # occ=OCURHT·XESMLT·OCURNF that zeroes species that cannot regen on a given NF. [sp,ifo], sp 1-19 × ifo 1-20.
@@ -32,15 +26,6 @@ end
 @inline autoes_ocurnf(::AbstractVariant, ifo::Integer, sp::Integer)::Float32 = 1.0f0
 @inline autoes_ocurnf(::EasternMontana, ifo::Integer, sp::Integer)::Float32 =
     (1 <= sp <= 19 && 1 <= ifo <= 20) ? @inbounds(EM_AUTOES_OCURNF[sp, ifo]) : 1.0f0
-
-@inline function em_ihtser(kodtyp::Integer)::Int
-    ihab = 16
-    @inbounds for j in 1:length(_EM_ES_IEND)
-        if kodtyp <= _EM_ES_IEND[j]; ihab = Int(_EM_ES_MYGRUP[j]); break; end
-    end
-    (ihab < 1 || ihab > 16) && (ihab = 16)
-    Int(_EM_ES_MYHTS[ihab])
-end
 
 # UHAB(5 series,·)/UPRE(4 prep,·)/UPHY(5 phys,·) — only the species with nonzero rows (em/essubh.f DATA); others 0.
 const _EM_UHAB = Dict(2=>(-0.01541f0,-0.03814f0,0.11409f0,0.35334f0,0.0f0),

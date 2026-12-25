@@ -103,6 +103,8 @@ end
 # unmatched numeric code) takes the default ITYPE = 79 (PCOML(79) = CWG113). The FFE R6 decay/fall tables
 # (FMR6SDCY/FMR6FALL, fmcba.f DKRADJ) are indexed by this ITYPE, not by the raw input code.
 bm_itype(kodtyp::Integer)::Int = (1 <= kodtyp <= length(BM_PCOML)) ? Int(kodtyp) : 79
+# /PLOT/ ITYPE now (3 after the WRD carryover, rd/rdcntl.f:404)
+bm_cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : bm_itype(Int(p.habitat_code))
 function bm_habtyp(kodtyp::Integer)::String
     (kodtyp <= 0 || kodtyp > length(BM_PCOML)) && return ""
     return BM_PCOML[kodtyp]

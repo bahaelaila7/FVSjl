@@ -157,6 +157,7 @@ function kt_site_index_setup!(s::StandState)
         # KKTYPE=97 (Kootenai 571 → IE 570). jl skipped it at 0, leaving KKTYPE 0 ⇒ every MAPHAB(KKTYPE,·) lookup
         # (REGENT RHCON, DG) fell to row 1 and ITYPE stayed 0 (REGCAL fixture: sp1 RHCON 1.2117 vs live 1.4341).
         kktype, itype = kt_habtyp(kodtyp_in)
+        s.control.ev_x.setsite_hab > 0 && (kktype = Int(s.control.ev_x.setsite_hab))    # `_setsite_card_index!`
         p.habitat_code  = Int32(kktype)   # KKTYPE for chunk-3 DG (MAPHAB)
         p.habitat_input = Int32(itype)    # ITYPE for sitset BAMAX/SDIDEF
         # ICL5 = "the actual input habitat code" (grinit.f:182-185, default 571), the ESTAB habitat bracket input

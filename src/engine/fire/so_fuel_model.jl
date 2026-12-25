@@ -147,7 +147,7 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
         return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS; st = s)
     end
-    itype = Int(s.plot.habitat_input); itype <= 0 && (itype = 49)   # so/habtyp.f DEFAULT CPS111 = ITYPE 49
+    itype = cur_itype(s.plot); itype <= 0 && (itype = 49)   # so/habtyp.f DEFAULT CPS111 = ITYPE 49
     ipag = (1 <= itype <= 92) ? Int(_SO_IPASO[itype]) : 1
     alg(x, x1, x2) = _cr_algslp2(x, Float32(x1), Float32(x2), 0f0, 1f0)   # ALGSLP(x,[x1,x2],[0,1],2)
 

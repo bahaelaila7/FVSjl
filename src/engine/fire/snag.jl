@@ -127,7 +127,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
         sn.bolevol[slot] = bolevol; sn.fallvol[slot] = fallvol >= 0f0 ? fallvol : bolevol
         sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? htcur : height
         sn.htcur_soft[slot] = sn.htcur[slot]            # HTIS = HTIH at creation (fmsadd.f:414-417, :433-436)
-        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0
+        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0; sn.softened[slot] = false
         return
     end
     # SNAGPSFT: a PSOFT fraction of the new snags is soft at creation (default 0 ⇒ all hard).
@@ -144,7 +144,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
     push!(sn.den_hard, hard);  push!(sn.den_soft, soft)
     push!(sn.origden, density);  push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, bolevol);  push!(sn.fallvol, fv);  push!(sn.height, height); push!(sn.htcur, hc); push!(sn.htcur_soft, hc)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
     return
 end
 
@@ -154,7 +154,7 @@ function add_empty_snag!(fs::FireState, sp::Integer, year::Integer; yrdead::Inte
     push!(sn.sp, Int32(sp)); push!(sn.dbh, 0f0); push!(sn.den_hard, 0f0); push!(sn.den_soft, 0f0)
     push!(sn.origden, 0f0); push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, 0f0); push!(sn.fallvol, 0f0); push!(sn.height, 0f0); push!(sn.htcur, 0f0); push!(sn.htcur_soft, 0f0)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
     return
 end
 
@@ -582,10 +582,28 @@ end
 # and the first FMSNAG year still see every input snag HARD).
 function _snag_hard_flag(s::StandState, i::Int, iyr::Integer)::Bool
     sn = s.fire.snags
-    (iyr - 1) >= Int(s.control.cycle_year[1]) || return true
+    sn.softened[i] && return false
+    (iyr - 1) >= max(Int(s.control.cycle_year[1]), Int(sn.latch_year)) || return true
     sp = Int(sn.sp[i])
     dcx = get(s.fire.params.snag_decayx_ovr, Int32(sp), coef_col(s.coef, :snag_decayx)[sp])
     return Float32(iyr - 1 - Int(sn.yrdead[i])) < _snag_dktime(s, sp, sn.dbh[i], dcx)
+end
+
+"""
+    snag_latch_hard!(s, year)
+
+HARD(I) never comes back (fmsnag.f:282-285), and the Region-6 DKTIME (FMR6SDCY) reads ITYPE. When ITYPE changes with `year` the
+first FMSNAG year on the new value (the WRD carryover's 3, a SETSITE habitat), keep which records the old one had already turned soft.
+Call it before the change. MEASURED FVSpn_up: a 2021 DF snag soft in 2052 under ITYPE 3 stays soft after a 2052 SETSITE habitat.
+"""
+function snag_latch_hard!(s::StandState, year::Integer)
+    (s.fire === nothing || r6_ffe_code(s.variant) === :none) && return nothing
+    sn = s.fire.snags
+    @inbounds for i in eachindex(sn.sp)
+        sn.softened[i] = !_snag_hard_flag(s, i, year)
+    end
+    sn.latch_year = Int32(year)
+    return nothing
 end
 
 # The per-stem fall bole (tons) CWD1/CWD2 book: the TOTAL-volume `fallvol`, else `bolevol`, else Jenkins.
@@ -769,8 +787,7 @@ function snag_summary(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return (hard = ntuple(_ -> 0f0, 7), soft = ntuple(_ -> 0f0, 7))
     sn = fs.snags; thd = zeros(Float32, 7); tsf = zeros(Float32, 7)
-    decayx = coef_col(s.coef, :snag_decayx); iyr = Int(current_cycle_year(s))
-    dcovr = fs.params.snag_decayx_ovr                       # SNAGDCAY per-species override (empty ⇒ defaults)
+    iyr = Int(current_cycle_year(s))
     @inbounds for i in eachindex(sn.sp)
         dh = sn.den_hard[i]; ds = sn.den_soft[i]; d = sn.dbh[i]
         # HARD→SOFT decay transition (fmsnag.f:282-284): once a snag has been dead ≥ DKTIME its HARD flag flips,
@@ -799,10 +816,8 @@ function snag_summary(s::StandState)
         # `(1.24·DECAYX·D) + (13.82·DECAYX)`, DECAYX distributed into BOTH terms and multiplied separately —
         # NOT the factored `DECAYX·(1.24·D+13.82)`. At the age≈DKTIME near-tie boundary this sub-ULP order
         # difference flips boundary cohorts' hard/soft classification. (XMOD=1 for SN.)
-        dcx = get(dcovr, Int32(sn.sp[i]), decayx[sn.sp[i]])
-        dktime = _snag_dktime(s, Int(sn.sp[i]), d, dcx)
         # …and FMSNAG never ran before the inventory year, so the inventory report still sees every snag HARD.
-        if (iyr - 1) >= Int(s.control.cycle_year[1]) && Float32(iyr - 1 - Int(sn.yrdead[i])) >= dktime   # TRUE YRDEAD + report 1yr behind
+        if !_snag_hard_flag(s, i, iyr)
             ds += dh; dh = 0f0                              # initially-hard snag now reported SOFT (HARD flag false)
         end
         thd[7] += dh; tsf[7] += ds                          # slot 7 = total (all snags)

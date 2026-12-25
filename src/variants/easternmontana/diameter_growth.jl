@@ -42,7 +42,7 @@ function em_dgcons!(s::StandState)
         k = findfirst(==(Int(ctl.icl5)), EM_IHCODE)
         jdtype = k === nothing ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625)
     end
-    itype  = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype  = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)
     ifor   = Int(p.forest_idx);    (ifor < 1 || ifor > 7) && (ifor = 1)
     elev = p.elevation; aspect = p.aspect; slope = p.slope
     ispccf = Int(EM_MAPCCF[itype])
