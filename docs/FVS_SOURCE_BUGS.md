@@ -522,8 +522,11 @@ Fixed routine: every case finishes, none short, results bit-identical with and w
 bit for bit (test/unit/test_varmrt_search.jl). Real stands: all 1,594 tiered cases of the 16 variants give
 byte-identical output with the fixed oracles (the guards never fire on them). Shared oracles rebuilt 2026-12-25
 (`FVS<v>_up.pre_varmrt` = previous).
+**Divergence from stock FVS:** where stock `5fa2d247` finishes the search normally the results are identical; where it
+never ends (D), traps (C, E) or divides by zero (A), FVSjl and our oracles instead finish with every killable record
+killed (B) or the extra rounds; our earlier July guard's short kills (A) are gone.
 
-## rd/rdarea.f: SQRT of a negative target radius for a small RRINIT area (FIXED in FVSjl 2026-12-25; private oracle only)
+## rd/rdarea.f: SQRT of a negative target radius for a small RRINIT area (FIXED 2026-12-25; oracles rebuilt)
 Patch: `docs/patches/livecrash_rdarea_sqrt.patch` (applies to `5fa2d247` and to the oracle source). All 15 WRD builds
 (BC BM CI CR EC EM IE KT NC PN SO TT UT WC WS). At initialization RDAREA fits the center radii to the RRINIT area on a
 75×75 grid: `PERDIF = (AREAI−ARCAL)/AREAI`, `ARTAR = ARTEM·(1+PERDIF)`, `RNURAD = SQRT(ARTAR/3.14159)`. When the
@@ -532,9 +535,12 @@ on SAREA 100, ~0.018 ac per cell), `ARTAR < 0` and SQRT traps (FVSie_up SIGFPE a
 DomainError). Fix: `IF (ARTAR .LT. 0.0) GOTO 220` — keep the area reached, exactly as the routine's own exit after 25
 tries ("the geometry does not allow us to reach it"). Fires only where upstream crashes: all 1,696 tiered cases of the 15
 variants byte-identical with the guarded builds. FVSjl `rd_area!` (root_disease.jl) has the same guard. Test:
-test/fixtures/rdin_kw `ie_o_tiny` (golden from the private guarded build /workspace/.fvsup/tmp/rdarea1225). The shared
-oracles stay unpatched (USER 2026-12-25: rebuild only if warranted): the trigger needs an RRINIT area below about half a
-grid cell's coverage, which the default 0.25·SAREA of the sweeps' root-disease regime never reaches.
+test/fixtures/rdin_kw `ie_o_tiny`. The 15 shared oracles were rebuilt with the patch (USER-approved 2026-12-25; previous
+= `FVS<v>_up.pre_rdarea`). Upstream draft: /workspace/upstream_reports/fvs-21 (not posted).
+**Divergence from stock FVS:** stock `5fa2d247` built with its makefile flags aborts (SIGFPE, rc 136) on such a stand;
+FVSjl and our oracles keep the area the grid reached (the rest of the run then follows that area) — FVSjl output for
+these stands cannot be compared with a stock binary. The sweeps' root-disease regime (default RRINIT area 0.25·SAREA)
+never reaches it.
 `canada/bc/regent.f:1401,1859` (`EXP(MAX(-88.0,…))`) is the other underflow-prone clamp noted on 2026-12-25; not changed.
 
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
