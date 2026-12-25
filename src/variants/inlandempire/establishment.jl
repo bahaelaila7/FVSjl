@@ -2260,14 +2260,19 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # carries into every later cycle until another STOCKADJ fires. (Formerly reset to 1.0 each cycle ⇒ a STOCKADJ
     # held for one cycle only and NATURAL/NOAUTOES never suppressed natural regen: live 364 vs jl 911 TPA.)
     let per0 = round(Int, fint), yr0 = Int(current_cycle_year(s)), icyc0 = Int(s.control.cycle) + 1
-        for a in s.control.schedule
+        # ESNUTR's OPFIND/OPGET order (OPSORT: date, then input order — opexpn_estab!'s every-cycle copies come last);
+        # the last one sets STOADJ.
+        best = (typemin(Int), 0); val = est.stoadj
+        for (k, a) in enumerate(s.control.schedule)
             a.icflag == Int32(440) || continue
             ay = Int(a.year)
             # cycle number → this cycle's year; ≤ 0 = every cycle (opexpn.f:50-100) → this cycle's year; else calendar
             aidt = ay <= 0 ? yr0 : (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay
             (yr0 <= aidt < yr0 + per0) || continue
-            est.stoadj = a.params[1]
+            key = (aidt, k)
+            key > best && (best = key; val = a.params[1])
         end
+        est.stoadj = val
     end
     # estab.f:212-218: a KODFOR (post-FORKOD, `KODFOR=JFOR(IFOR)`) that is not in IFORCD takes IFO=4 AND sets the
     # persistent STOADJ=0.0 — every ESTAB call, so a STOCKADJ fired by ESNUTR just before (esnutr.f:88) never reaches

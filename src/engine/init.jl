@@ -261,6 +261,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
+    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)

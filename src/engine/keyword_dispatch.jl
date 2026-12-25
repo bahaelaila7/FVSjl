@@ -3115,7 +3115,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # a real field-position bug the prior fixture masked by putting the value in field 1.)
             idt  = r.present[1] ? Int32(trunc(r.values[1])) : Int32(1)      # IDT = IFIX(field 1); default 1
             mult = r.present[2] ? Float32(r.values[2]) : 0f0                # blank field 2 ⇒ 0.0 (oracle echo)
-            push!(sched, ScheduledActivity(max(Int32(1), idt), Int32(440), (mult, 0f0, 0f0, 0f0, 0f0, 0f0)))
+            # a date ≤ 0 stays ≤ 0: opexpn_estab! copies it into every cycle (opexpn.f)
+            push!(sched, ScheduledActivity(idt, Int32(440), (mult, 0f0, 0f0, 0f0, 0f0, 0f0)))
         elseif k == "ADDTREES"                                # esin.f opt 28 → activity 432 (esaddt.f)
             # ADDTREES: the external-regeneration-model bridge. Fields: 1=date/cycle (IDT, default 1),
             # 2=IYR1 planting-year offset (default 0), 3=IMET method (default 0). Only IMET==1 ("run
@@ -3155,7 +3156,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 p2 = r.present[2] ? Float32(r.values[2]) : Float32(idsdat)
                 p2 < 0f0 && continue
             end
-            push!(sched, ScheduledActivity(max(Int32(1), idt), ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))
+            push!(sched, ScheduledActivity(idt, ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))   # ≤ 0 ⇒ every cycle (opexpn_estab!)
             ltally = true
         elseif k == "MECHPREP" || k == "BURNPREP"             # esin.f opt 5/4 → esprin.f 493/491: site preparation
             # Schedule mechanical (MECHPREP) / broadcast-burn (BURNPREP) site prep. Field 1 = date/cycle
@@ -3831,6 +3832,26 @@ function opexpn_fire!(s::StandState)
         push!(fs.fire_schedule, (Float32(cycle_year_at(s.control, ic)), e[2], e[3], e[4], e[5], e[6], e[7]))
     end
     _fire_sync!(fs)
+    return
+end
+
+# OPEXPN (base/opexpn.f, fvs.f:155) for the establishment activities whose ESNUTR consumers walk the schedule by date and
+# keep a per-activity done/deleted status: TALLY/TALLYONE/TALLYTWO (427-429), STOCKADJ (440), SPECMULT (95), HTADJ (442).
+# An activity dated ≤ 0 is removed and copied once per cycle, dated IY(ICYC), appended after every keyword-time activity
+# (STEP04-05: the copies take ISEQ beyond the originals, so OPSORT puts them after a same-year dated card), cycle by
+# cycle in the originals' (date, input) order. MEASURED FVSie_up: STOCKADJ 0 0.3 + STOCKADJ 2017 0.9 ⇒ 0.3 every cycle;
+# TALLY 0 2000 ⇒ "DONE IN 2016", the 2017 copy "DELETED OR CANCELED", tallies at 2026 and 2036.
+const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442))
+function opexpn_estab!(s::StandState)
+    sched = s.control.schedule
+    every = [(Int(a.year), i) for (i, a) in enumerate(sched) if a.icflag in _OPEXPN_ESTAB && a.year <= 0]
+    isempty(every) && return
+    sort!(every)
+    orig = [sched[i] for (_, i) in every]
+    deleteat!(sched, sort!([i for (_, i) in every]))
+    for ic in 0:(Int(s.control.ncycle) - 1), a in orig
+        push!(sched, ScheduledActivity(Int32(cycle_year_at(s.control, ic)), a.icflag, a.params, a.aux))
+    end
     return
 end
 

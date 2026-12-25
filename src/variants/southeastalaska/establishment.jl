@@ -336,8 +336,13 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     inv_year = Int(ctl.cycle_year[1])
     incyc(a) = _ak_in_cycle(_ak_act_date(s, a), icyc, year, next_year)
     # STOCKADJ (440) due this cycle (esnutr.f:63-110; SPECMULT/HTADJ: esnutr_opts!, called before this).
-    for a in ctl.schedule
-        (a.icflag == Int32(440) && incyc(a)) && (est.stoadj = a.params[1])
+    # OPSORT order (date, then input order — opexpn_estab!'s every-cycle copies come last); the last one wins.
+    let best = (typemin(Int), 0)
+        for (k, a) in enumerate(ctl.schedule)
+            (a.icflag == Int32(440) && incyc(a)) || continue
+            key = (_ak_act_date(s, a), k)
+            key > best && (best = key; est.stoadj = a.params[1])
+        end
     end
     est.idsdat == Int32(-9999) && (est.idsdat = Int32(inv_year - 20))
     kdt = next_year - 1
