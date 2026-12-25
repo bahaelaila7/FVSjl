@@ -18,7 +18,7 @@ def field(v):
     return str(v)
 
 def table_hash(c, table):
-    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+    cols = ['"%s"' % r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
     if not cols: return 'absent'
     h = hashlib.sha256()
     order = 'rowid' if table == 'FVS_Error' else ','.join(cols)

@@ -28,9 +28,10 @@ _kwf_field(::Missing) = "N"
 function _kwf_table_hash(d, table)
     cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
     isempty(cols) && return "absent"
-    order = table == "FVS_Error" ? "rowid" : join(cols, ',')
+    sel = join(("\"$c\"" for c in cols), ',')
+    order = table == "FVS_Error" ? "rowid" : sel
     ctx = SHA.SHA256_CTX()
-    for r in SQLite.DBInterface.execute(d, "select $(join(cols, ',')) from $table order by $order")
+    for r in SQLite.DBInterface.execute(d, "select $sel from $table order by $order")
         SHA.update!(ctx, Vector{UInt8}(join((_kwf_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
     end
     return bytes2hex(SHA.digest!(ctx))
