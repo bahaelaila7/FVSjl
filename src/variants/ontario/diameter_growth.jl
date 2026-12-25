@@ -224,7 +224,7 @@ function on_do220_dg(s::StandState, i::Int)::Float32
     elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i
         return 0f0
     end
-    sc = s.control.growth_fint / htg_period(s.variant)
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))       # canada/on/dgdriv.f:319, :697
     d = c.dub_wk3[i] * bark
     dg = sqrt(d * d + on_expf(c.dub_wk2[i] + t.old_random[i]) * sc) - d
     dg > d && (dg = d)

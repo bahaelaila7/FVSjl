@@ -394,7 +394,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # GRINCR) FINT is still the GROWTH/DG_MEASURE measurement period (initre.f:831, dbsstandin.f:701;
             # default grinit.f) — not the first cycle length. Later rows: the grown cycle's IY(ICYC+1)-IY(ICYC)
             # (grincr.f:65-66).
-            cover_fint = c == 0 ? report_inventory_fint(s) : cycle_period_at(s.control, c - 1)
+            cover_fint = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
             # Inventory row: CVCBMS reads FVS's post-calibration DG array (dgdriv.f DO 220 dubs every record
             # without a measured increment), not the raw input increments jl keeps in diam_growth.
             if c == 0 && s.variant isa BlueMountains
@@ -478,20 +478,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         if dm_collect !== nothing && _dm_report_active(s)
             compute_density!(s)
             nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
-            # MISMRT projects the cycle's mortality; the final report row (per==0) reuses the
-            # previous cycle's length (matching FVS's non-zero final-row DM mortality).
-            perdm = last ? cycle_period_at(s.control, max(c - 1, 0)) : per
-            # The inventory MISPRT (fvs.f:338, before any GRINCR) scales MISMRT by the FINT then in COMMON: the GROWTH /
-            # DG_MEASURE measurement period (dbsstandin.f:701), else grinit's default (`inventory_fint`), as cover_fint above.
-            # MEASURED FVSbc_dbfix YSM029-250 (DG_Measure 6) mistletoe 2018 Mort_TPH 7 live / 12 jl with the 10-yr cycle.
-            # Applied to the variants re-measured with it (western tiered); SN/IE/EM/BM/TT and CS/LS/NE/ON/OC/OP still use the
-            # first cycle's length here — OPEN until their tiered goldens are re-measured with it.
-            (c == 0 && (s.variant isa WestSierra || s.variant isa CentralCalifornia || s.variant isa SoutheastAlaska ||
-                        s.variant isa CentralIdaho || s.variant isa CentralRockies || s.variant isa Kootenai ||
-                        s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestCascades ||
-                        s.variant isa EastCascades || s.variant isa Klamath || s.variant isa PacificNorthwest ||
-                        s.variant isa BritishColumbia || s.variant isa OregonCoast || s.variant isa Olympic)) &&
-                (perdm = inventory_fint(s))   # OC/OP: FIA DG_MEASURE=10 (dbsstandin.f:701); MEASURED FVSoc_tiered 645182389126144 MISMRT FINT 10.00 at ICYC 0
+            # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
+            # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
+            perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
             push!(dm_collect, (Int(r.year),
                   mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)))
         end

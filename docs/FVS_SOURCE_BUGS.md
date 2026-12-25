@@ -1882,3 +1882,14 @@ The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underf
 stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl. For JB2 FVSjl stops at the VOLEQNUM card
 with an error that names the fault, where stock stops at the first tree. For Honer maples FVSjl stops at the first tree with an error;
 stock stops too, or returns a volume read from outside the tables.
+
+## ak/estab.f:979 — EXP overflow in the final stocking probability stops AK runs (FIXED: private oracle, 2026-12-25)
+
+`FTEMP= 1.0/(1.0+EXP(-(PN+ESB-ESB1(NCOUNT) )))` overflows when the sum is below about -88 (SIGFPE under `-ffpe-trap=overflow`). estb/estab.f:579
+has the same line; no crash has been seen there. 67 of the 17,516 AK stands in the FIA database stop here. The next lines raise the result to
+0.0001 in any case.
+
+Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80). Private oracle:
+`/workspace/.fvsup/tmp/estab_exp1225/bin/FVSak_exp`; the shared oracle is unchanged. Upstream draft fvs-32 (not posted).
+
+**Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.

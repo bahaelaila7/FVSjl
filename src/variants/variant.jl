@@ -91,10 +91,6 @@ morts_oldfnt(s) = Int(s.control.cycle) == 0 ? inventory_fint(s) :
 # else grinit.f's FINT (dg_measure_period). jl's growth_fint struct default (5) is not grinit's, so read it only when set.
 inventory_fint(s) = (s.control.growth_dg_set && s.control.growth_fint > 0f0) ? s.control.growth_fint :
                     Float32(dg_measure_period(s.variant))
-# The inventory DM/COVER report FINT: `inventory_fint`, except CS/LS/NE keep the growth_fint struct default (5, grinit 10)
-# until their owners re-measure the change (east tiered not run with it) — OPEN.
-report_inventory_fint(s) = (s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast) ?
-                           s.control.growth_fint : inventory_fint(s)
 function height_from_dbh end              # htcalc.f / htdbh.f
 function crown_ratio! end                 # crown.f
 function mortality! end                   # morts.f

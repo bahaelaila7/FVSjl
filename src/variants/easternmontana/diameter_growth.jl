@@ -155,12 +155,7 @@ end
     elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i   # no calibration dub stash (e.g. no DG-measured trees)
         return 0f0
     end
-    # SCALE = YR/FINT, then SCALE = 1./SCALE (dgdriv.f:385/775). The EM/IE/KT/TT/CI/BC callers keep FINT/10 (the same value
-    # at FINT 5/10; their tiered FINT 6/7/11/12/13 stands are not yet re-measured with the 1/(YR/FINT) form) — OPEN.
-    sc = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestSierra ||
-          s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest ||
-          s.variant isa OregonCoast || s.variant isa Olympic) ?
-         1f0 / (htg_period(s.variant) / inventory_fint(s)) : s.control.growth_fint / 10f0
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))   # SCALE = YR/FINT, then SCALE = 1./SCALE (dgdriv.f:385/775)
     dd = c.dub_wk3[i] * bark
     ex = fexp(c.dub_wk2[i] + t.old_random[i])
     (s.variant isa WestCascades || s.variant isa PacificNorthwest) && return sqrt(dd * dd + ex * sc) - dd
