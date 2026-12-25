@@ -2693,10 +2693,15 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             baaold_raw = isnan(est.inv_baaold) ? baaa : est.inv_baaold
             baaold = clamp(baaold_raw, 1f0, 400f0)          # BAAINV clamp [1,400] (shared estb/estab.f: IE AND EM)
             asp0 = es_aspect; sl0 = es_slope                 # per-plot PSLO/PASP (from tree records), not stand
-            # estab.f:521-532 ESTIME(IEVTYR=IDSDAT, KDT) at TIME=MAX(IY(1),ZHARV)−ZHARV=0: SQREGT=−SQBWAF under BUDWORM
-            b532 = es_estime(est.bw_hist, Int(est.idsdat), next_year - 1, 0f0)
+            # estab.f:512-521 TIME = MAX(IY(1),ZHARV) − ZHARV for an IPREP-1 plot. ZHARV = IDSDAT on a disturbance tally
+            # (estab.f:158) ⇒ TIME = IY(1) − IDSDAT when the disturbance predates the inventory, else 0; an ingrowth tally
+            # (NTALLY 99 → 1, estab.f:248-256) has ZHARV = KDT+1−SHORTY ≥ IY(1) ⇒ 0. MEASURED FVSie_up DEBUG ESTAB,
+            # TALLY 2007 with disturbance 2000: "TIME= 7.0; IEVTYR= 2000", PN FOR STOCKING 0.1741 (jl at TIME 0: −0.910).
+            t_inv = _ntally == 99 ? 0f0 : max(0f0, Float32(inv_year - Int(est.idsdat)))
+            # estab.f:521-532 ESTIME(IEVTYR=IDSDAT, KDT) at that TIME: SQREGT=−SQBWAF under BUDWORM
+            b532 = es_estime(est.bw_hist, Int(est.idsdat), next_year - 1, t_inv)
             esb1 = ie_estock(idx0.ihab, idx0.iprep, sl0, fcos(Float32(asp0)), fsin(Float32(asp0)), Float32(p.elevation),
-                             baaold, flog(baaold), 0f0, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAOLD, TIME=0)
+                             baaold, flog(baaold), t_inv, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAOLD, TIME)
             est.esb_shift = esb - esb1
             est.esb_value = esb; est.esb1_scalar = esb1        # kept apart for estab.f:579's (PN+ESB)−ESB1 order
             # ★ PER-INVENTORY-POINT stocking shift ESB−ESB1(NNID) (estab.f:507-557 — ESB1 is computed inside the
@@ -2719,7 +2724,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                     slp = nn <= length(pslo_es) ? Float32(pslo_es[nn]) : sl0
                     asp = nn <= length(pasp_es) ? Float32(pasp_es[nn]) : asp0
                     e1p = ie_estock(idx0.ihab, idx0.iprep, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
-                                    bo, flog(bo), 0f0, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAINV(NNID), TIME=0)
+                                    bo, flog(bo), t_inv, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAINV(NNID), TIME)
                     shpt[nn] = esb - e1p; e1pt[nn] = e1p
                 end
                 est.esb_shift_pt = shpt; est.esb1_pt = e1pt
@@ -2742,7 +2747,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                     slp = nn <= length(pslo_es) ? Float32(pslo_es[nn]) : sl0
                     asp = nn <= length(pasp_es) ? Float32(pasp_es[nn]) : asp0
                     for ip in 1:3
-                        tip = ip == 1 ? 0f0 : max(0f0, Float32(ftemp_yr) - zp[ip])           # TIME=FTEMP−ZMECH|ZBURN, ≥0
+                        tip = ip == 1 ? t_inv : max(0f0, Float32(ftemp_yr) - zp[ip])         # TIME=FTEMP−ZHARV|ZMECH|ZBURN, ≥0
                         # estab.f:512-532 IEVTYR = IFIX(ZMECH|ZBURN) for a prepped plot, else IDSDAT
                         bip = es_estime(est.bw_hist, ip == 1 ? Int(est.idsdat) : unsafe_trunc(Int, zp[ip]), next_year - 1, tip)
                         e1 = ie_estock(idx0.ihab, ip, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),

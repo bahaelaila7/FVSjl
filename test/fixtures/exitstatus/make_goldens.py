@@ -129,6 +129,10 @@ CASES = {
     # STOCKADJ dated 0 is copied into every cycle and sorted after that cycle's dated STOCKADJ, so 0.3 still wins in
     # 2017 and STOADJ (persistent) stays 0.3 (live 2037 TPA 295; jl kept the dated 0.9 ⇒ 328 before the fix)
     'ie_date0_stockadj': (DFGF, 3, 'ESTAB\n' + kw('STOCKADJ', '0.0', '0.3') + kw('STOCKADJ', '2017.0', '0.9') + 'END\n'),
+    # TALLY with a disturbance (2000) before the inventory (2007): ESB1 = ESTOCK at TIME = IY(1)-IDSDAT = 7 (estab.f:512-521);
+    # dated 2007, and dated 0 (a copy per cycle: 2007 done, 2017/2027 stale (> 20 yr) and deleted)
+    'ie_tally_predist': (DFGF, 3, 'ESTAB\n' + kw('TALLY', '2007.0', '2000.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_tally':   (DFGF, 3, 'ESTAB\n' + kw('TALLY', '0.0', '2000.0') + 'END\n' + kw('TREELIST', '0.0')),
     # THEN's PARMS continuation reaching the end of the keyword file (evtact.f:160-205 read → FVS02, fatal); @EOF@ cuts the file
     'ie_then_eof':   (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/ &\n@EOF@'),
 }
