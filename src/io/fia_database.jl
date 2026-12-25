@@ -657,6 +657,14 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         (s.variant isa Ontario || s.variant isa BritishColumbia) && (sdi /= HA_TO_ACRE)
         fill!(p.sp_sdi_def, sdi)
     end
+    # MODEL_TYPE ⇒ IMODTY, after FORKOD ran on LOCATION (dbsstandin.f:548-556, 801-804); FOREST_TYPE ⇒ IFORTP (:811-832)
+    if s.variant isa CentralRockies
+        p.forkod_model_type = p.model_type
+        imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))
+        imodty == typemin(Int32) || (p.model_type = Int32(imodty))
+    end
+    ifortp = _fia_colint(d, "FOREST_TYPE", typemin(Int32))
+    ifortp == typemin(Int32) || set_user_forest_type!(s, Int32(ifortp))
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
     # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a
     # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))

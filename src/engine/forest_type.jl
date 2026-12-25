@@ -141,7 +141,11 @@ function compute_forest_type!(st::StandState)
     species_sort!(st)
     s, iszcl, istcl = _stkval_stocking(st)
     st.plot.size_class = iszcl; st.plot.stocking_class = istcl
-    st.plot.forest_type = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    ift = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    # fortyp.f:1146-1154 (and :190): the user's forest type stands at the inventory (LSTART), and in every cycle with LFLAGV
+    uft = st.plot.user_forest_type
+    (st.plot.forest_type_const || (st.control.cycle == 0 && uft > 0)) && (ift = uft)
+    st.plot.forest_type = ift
     return st.plot.forest_type
 end
 

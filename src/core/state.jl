@@ -940,6 +940,10 @@ mutable struct PlotData
     rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
     rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
     ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
+    # The user's forest type (MODTYPE field 3, StandInit FOREST_TYPE): IFORTP as INITRE leaves it, 0 = none. `forest_type` is IFORTP now.
+    user_forest_type::Int32
+    forest_type_const::Bool         # the input was > 999: that type in every cycle (LFLAGV)
+    forkod_model_type::Int32        # CR: IMODTY when FORKOD ran on the input forest; -1 = FORKOD runs last (initre.f:383)
 end
 
 function PlotData()
@@ -958,6 +962,7 @@ function PlotData()
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         false, false, Int32(0),         # rd_itype3, rcon_itype3, ci_itype
+        Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
 end
 

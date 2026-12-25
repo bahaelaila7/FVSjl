@@ -88,12 +88,28 @@ function kw_numcycle!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# MODTYPE (cr/sitset.f): set the GENGYM model type IMODTY (1-5). CR only; ignored by other
-# variants (model_type unused there). An out-of-range value leaves the DEFMT[forest] default.
+# OPTION 106 — MODTYPE (vbase/initre.f:3541-3586; the canada/bc and metric copies are the same). Field 1 = the GENGYM model type
+# IMODTY, read by CR only (cr/sitset.f:90 replaces a value outside 1-5 by DEFMT); field 3 = the forest type, every variant.
 function kw_modtype!(s::StandState, rec::KeywordRecord)
-    isempty(rec.values) && return
-    m = nint(rec.values[1])
-    (m >= 1 && m <= 5) && (s.plot.model_type = Int32(m))
+    s.variant isa CentralRockies && rec.present[1] && (s.plot.model_type = unsafe_trunc(Int32, rec.values[1]))
+    set_user_forest_type!(s, rec.present[3] ? unsafe_trunc(Int32, rec.values[3]) : s.plot.user_forest_type)
+    return
+end
+
+# The user's forest type IFORTP (initre.f:3563-3583, dbsstandin.f:811-832): a value over 999 is decoded (last three digits) and
+# holds for every cycle (LFLAGV, which only an invalid type resets); FORTYP(IXF=1) then drops a type that is not in its list
+# (fortyp.f:158-173; a type <= 0 returns before that check).
+function set_user_forest_type!(s::StandState, ifortp::Int32)
+    p = s.plot
+    if ifortp > 999
+        x = Float32(ifortp) / 1000f0 + 0.00001f0
+        ifortp = unsafe_trunc(Int32, (x - Float32(unsafe_trunc(Int32, x))) * 1000f0)
+        p.forest_type_const = true
+    end
+    if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
+        ifortp = Int32(0); p.forest_type_const = false
+    end
+    p.user_forest_type = ifortp
     return
 end
 
@@ -1260,6 +1276,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # That FORKOD raises FVS03 for a code the variant's forkod.f does not recognize — BEFORE HABTYP's own errors (live
     # FVSoc_up STDINFO 515: FVS_Error = [FVS03]); every variant, see io/forkod_errgro.jl.
     rec.present[1] && forkod_errgro!(s, p.user_forest_code)
+    rec.present[1] && (p.forkod_model_type = p.model_type)
     rec.present[1] && (s.control.ev_x.hab_forkod = true)
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.

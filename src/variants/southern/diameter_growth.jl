@@ -595,9 +595,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # FORTYP is computed in the GROW path (per cycle), AFTER the LSTART calibration,
     # so the calibration prediction must NOT include the forest-type term (kuphd etc.
     # are all 0 at LSTART). Zero it for this dgf!, restore after. (dgf.f:453 reads
-    # IFORTP, which is 0 until the first STKVAL/FORTYP call in the cycle loop.)
+    # IFORTP, which is 0 until the first STKVAL/FORTYP call in the cycle loop — or the user's type, set by INITRE.)
     saved_fortype = s.plot.forest_type
-    s.plot.forest_type = 0
+    s.plot.forest_type = s.plot.user_forest_type
     # NE: the BAL competition (ne_badist!) uses the CURRENT stand even though the per-tree prediction is at the
     # backdated dbh — FVS NE calib computes BADIST on the current stand (verified EBAU=52). Stash the current dbh
     # for ne_badist! to read; SN ignores it (point_bal-based, never calls ne_badist!). Cleared right after.
@@ -848,7 +848,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         _wk2_keep = s.scratch.wk[2, 1:t.n]
         s.calib.cur_rmsqd = _em_dub_rmsqd   # the :770 dub DGF sees the calibration's current RMSQD (aspen DGFASP reads it)
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
-        s.plot.forest_type = 0; s.plot.avg_height = _cur_avh
+        s.plot.forest_type = s.plot.user_forest_type; s.plot.avg_height = _cur_avh
         (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)  # DSTAG LSTART
         dgf!(s, s.variant)
         c.calib_dbh = Float32[]
@@ -866,7 +866,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     if s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
         _wk2_keep = s.scratch.wk[2, 1:t.n]
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
-        s.plot.forest_type = 0; s.plot.avg_height = _cur_avh
+        s.plot.forest_type = s.plot.user_forest_type; s.plot.avg_height = _cur_avh
         s.variant isa Southern || (c.calib_dbh = saved_dbh)
         dgf!(s, s.variant)
         c.calib_dbh = Float32[]
