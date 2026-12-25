@@ -29,6 +29,7 @@ Baseline: suite **5014 pass / 1 broken** (the 1 = item #6 COMPRESS #29).
    - **2a. multi-point regen pccf — DONE.** regent.f:178 `CR=0.89722−0.0000461·PCCF(IPCCF)`, IPCCF=ITRE(I).
      establishment.jl now indexes `density.point_ccf[plot_id]` per regen record (was whole-stand `stand_ccf`).
      Faithful transliteration; coeff 4.6e-5 ⇒ bare/sparse stands unchanged to print resolution; suite green.
+   - **CORRECTED 2026-12-25: the weights are live and are ported.** The earlier probe filed the TCONDMLT card after the thin of the same year; CUTS reads activities in date, then input order, so that thin never saw it. Fixtures: test/fixtures/kwmethods `*_tcond*`.
    - **2b. TCONDMLT point weights — INERT in live FVS; NOT applied (matching live).** Built the term, then a
      multi-point THINBBA differential showed live FVSsn is byte-identical with PTPAWT/PBAWT = 0 vs **9999** — the
      cuts.f PTPA(IP)/PTBAA(IP) is uniform/zero at thin time (a point-thinning-only path plain TCONDMLT doesn't

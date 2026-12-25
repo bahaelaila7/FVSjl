@@ -42,16 +42,11 @@ CS-specific growth/mortality RESPONSE residual to the site change (cornered, nam
 / CS mortality; task #84). This was a genuine correctness bug affecting every mid-cycle-dated SETSITE on all three
 10-yr-cycle variants — not just a test add.
 
-A **re-trace audit** (doctrine #9) for the same `date == cycle_start` pattern found one more instance:
-`apply_compress!` (compress.jl) had the identical `== yr` gate. The OPCYCL gate was applied there too AND
-**live-validated with a purpose-built `compressmid` fixture (calendar date 2005)** — which REVEALED it is NOT
-bit-exact: the mid-cycle compress then fires density-exact (TPA/BA/SDI bit-exact vs live) but volume-DIVERGENT
-(~2-5% by 2040, compounding from the merge) — the same COMPRESS eigensolver near-tie record-distribution
-sensitivity that corners s22. So the compress OPCYCL change was **REVERTED** (measure-don't-guess: don't ship a
-speculative change whose behavior can't be confirmed vs live). The common COMPRESS usage is a CYCLE-NUMBER date
-(fvscyc path, tested bit-exact), so the exact `== yr` gate is correct for every exercised case; the mid-cycle-calendar
-COMPRESS is a deferred open question (task #84 — needs a live compress-timing + eigensolver trace). Thinning
-(cuts.jl:208) was already correctly OPCYCL-gated. **Only the SETSITE OPCYCL fix landed** (validated bit-exact).
+**COMPRESS dated inside a cycle (corrected 2026-12-25).** It fires in the cycle that holds the date (`act_due`), as in
+live. The volume drift that once led to a revert was not the eigensolver: at the first cycle COMPRS classifies on the
+DG that dgdriv.f DO 220 left on every record, and SN, NE, CS, LS, CA, OC and OP had read 0 there. COMPRESS in cycles 1
+and 2, with TreeList, equals the strict oracles in the 12 variants measured (AK, EM, KT and others use the same code);
+test_kwmethods, cases `*_cm2`. Thinning (cuts.jl) and SETSITE were already gated on the cycle.
 
 **2026-07-07 (batch 4) — added `treeszcp` (TREESZCP 18" DBH cap) → NE/CS/LS 32 each.** NE + LS BIT-EXACT;
 cs_treeszcp cornered (tiny cap-boundary knife-edge: 2030 Mort off-by-1 at a tree on the 18" threshold, <0.4%
@@ -67,7 +62,7 @@ LS 26→34 (+8 CS/LS, a ~31% breadth increase on the two narrowest variants), al
 
 **2026-07-07 (batch 6) — added `bamax` + `managed` + `tcondmlt` BIT-EXACT for all 3 variants → NE/CS/LS 37 each
 ⇒ FULL PARITY WITH SN (37/37/37/37).** `bamax` = BAMAX 150 max-BA cap (SDI-mortality interaction); `managed` =
-MANAGED stand flag; `tcondmlt` = TCONDMLT tree-condition density multiplier (single-point, faithful per the audit).
+MANAGED stand flag; `tcondmlt` = TCONDMLT (its point weights: test_kwmethods, cases `*_tcond*`).
 All 9 full-row bit-exact vs the freshly-relinked live binary. **★ MILESTONE: the "keyword-isolation breadth" row is
 now equal across all four variants — the Pillar-1 coverage-gap done-state is MET.** Session total: NE 29→37 (+8),
 CS 26→37 (+11), LS 26→37 (+11); +30 bit-exact scenarios, 5 cornered (each a named primitive), 1 real OPCYCL bug

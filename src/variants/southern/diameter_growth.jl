@@ -851,8 +851,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
        # cr/ut/so/ws/ec/nc/wc/pn dgdriv.f `215 CALL DGF(WK3)` → DO 220: cycle-1 WK1 as the WRD RDPR reads it (rd_cycle_start!)
        s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestSierra ||
        s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest ||
-       # oc/op dgdriv.f `215 CALL DGF(WK3)` → DO 220: the DG(I) CRATET leaves is cycle 1's CUTS CutList DG (dbscuts.f:207)
-       s.variant isa OregonCoast || s.variant isa Olympic
+       # oc/op/ca dgdriv.f `215 CALL DGF(WK3)` → DO 220: the DG(I) CRATET leaves is what cycle 1's COMPRS classifies on and
+       # its CUTS CutList DG (dbscuts.f:207)
+       s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa CentralCalifornia
         _wk2_keep = s.scratch.wk[2, 1:t.n]
         s.calib.cur_rmsqd = _em_dub_rmsqd   # the :770 dub DGF sees the calibration's current RMSQD (aspen DGFASP reads it)
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
@@ -966,24 +967,16 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Olympic) &&
         wcpn_regent_hcor_init!(s, isct, ind1, saved_dbh, _cur_avh)   # wc|pn/cratet.f:616, op/cratet.f:946
 
-    # The CS/NE regent HCOR calibration's BALMOD reads the BACKDATED-dbh stand BA (live regent.f BA=177.5,
-    # the backdated value, NOT the restored current 242). FVS DENSE (dense.f:79-86) sums the backdated BA over
-    # LIVE + the RECENTLY-DEAD records (trees that died within the measurement period, added back at their dbh);
-    # `s.plot.basal_area` is live-only (169.5), so sum live+dead here to match CRATET's 177.515 exactly.
-    bd_ba_hcor = 0f0; bd_sd2_hcor = 0f0; bd_tpa_hcor = 0f0
-    @inbounds for i in 1:(t.n + t.ndead)
-        dd = t.dbh[i]; bd_ba_hcor += dd * dd * t.tpa[i] * 0.005454154f0
-        bd_sd2_hcor += dd * dd * t.tpa[i]; bd_tpa_hcor += t.tpa[i]
-    end
     # RMSQD for LS balmod (ls/regent.f REGCAL reads COMMON RMSQD): dense.f:216-221 computes it from TSUMD2 of the SECOND
     # (current-DBH) pass over IND1 incl. the cycle-0 dead records (only BA/RELDEN are swapped back to the backdated pass,
     # dense.f:222-232) — so it is the CURRENT-diameter live+dead QMD, NOT the backdated one. MEASURED live FVSls_new FIA
     # 1686722694290487 LSTART DENSE: TSUMD2 33195.79 / TPROB 2708.43 ⇒ RMSQD 3.5009 (jl backdated 2.9848 ⇒ GMOD 0.836 vs
     # 0.611 ⇒ HCOR 0.18 vs 0.10 ⇒ small WC heights 2-3% high from cycle 1).
     rmsqd_bd_hcor = let sd2c = 0f0, tpc = 0f0
-        @inbounds for i in 1:(t.n + t.ndead)
+        # dense.f DO 50 ISPC / DO 10 I3 over IND1, WK5 = D·(D·P)
+        @inbounds for i in _cratet_ind1(s)
             dd = i <= t.n ? saved_dbh[i] : t.dbh[i]; pp = i <= t.n ? t.tpa[i] : dead_prob(s, i, t.n)
-            sd2c += dd * dd * pp; tpc += pp
+            sd2c += dd * (dd * pp); tpc += pp
         end
         tpc > 0f0 ? sqrt(sd2c / tpc) : 0f0
     end
@@ -992,7 +985,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # CS/LS REGCAL BALMOD BA = the CRATET DENSE's backdated BA over IND1 incl. the cycle-0 dead, IMC=9 (HISTORY 8-9) at D=0
     # (dense.f:11-12 WK3=0), dead P x FINT/FINTM — eastern_cratet_ba (the init-crown COMMON BA). MEASURED live FVSls_new
     # FIA 1831986061290487: BA 54.5269 vs the history-8/9-inclusive sum 57.27 ⇒ EDH 3481 vs 3445 ⇒ HCOR -0.05 vs -0.04.
-    (s.variant isa CentralStates || s.variant isa LakeStates) && (bd_ba_hcor = bd_ba_cratet)
+    bd_ba_hcor = bd_ba_cratet
     compute_density!(s; cratet_ind = s.variant isa BlueMountains)   # BM: CRATET IND ⇒ cycle-0 PCT/AVH (cratet.f:692)
     # BM REGENT(.FALSE.,1) small-tree HEIGHT calibration (bm/regent.f:657-829; cratet.f:667) — current dbh,
     # AVHT40 AVH (cycle-0 CRATET IND), RELDEN from the cratet.f:195 DENSE (stashed by crown_init_lstart_dead_inclusive!).

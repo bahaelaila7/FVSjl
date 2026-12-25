@@ -11,6 +11,16 @@
 #   ie_covthin   COVER: POST-THIN rows, CANOPY 1 (the tree-age equations), SHOWSHRB, CVNOHEAD, IFOR ⇒ INF
 #   ie_covlate   COVER from 2020 on, a thin and RESETAGE (SAGE)   ie_covshrub  SHRUBS alone, SHRBLAYR calibration, a thin
 #   ie_covcanopy CANOPY alone with a thin and a SIMFIRE; unknown word and shrub names ⇒ FVS01
+#   *_tcond*     TCONDMLT's point weights PBAWT / PCCFWT / PTPAWT in every thin that ranks records (cuts.f:1074), before and after the thin
+#   *_cm2        COMPRESS inside the first cycle: COMPRS classifies on the DG that dgdriv.f DO 220 left (SN NE CS LS CA OC OP)
+#   sn_salvhard  SALVAGE's OKSOFT = 1 default leaves snags whose HARD flag has turned soft (fmsalv.f:225); shortleaf bark in FMBRKT
+#   ls_deadread  CRATET's backdated BA with the dead at their read positions (dense.f, intree.f LNKCHN) ⇒ HCOR
+#   ie_cvn*      a COVER date that never comes prints the CVSUM arrays as they stand: the stand before's   ie_showblank  a blank SHOWSHRB field
+#   ie_evx*      an event-monitor function given an undefined argument reads the register the stand before left
+#   ie_cas*      FVS_Cases as an immediate SQLOUT finds it while the keywords are read; ie_cas4: the stand before has run by then
+#   ut_carB      a sampling weight on an exact tie in the .sum header (E15.7)
+#   ie_cutht2    a height-ranked thin resets the priorities for the next ones
+#   ie_cutorder  thins and SPECPREF / SPLEAVE out of date order   ie_cutht  a height range narrower than the DBH range ranks by HT (LPDBH)
 # Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25.
 
 using Test, FVSjl, SQLite, SHA
@@ -41,17 +51,18 @@ for l in eachline(joinpath(_KWT_DIR, "tables.sha256"))
     push!(get!(_KWT_GOLD, String(c), Pair{String,String}[]), String(t) => String(h))
 end
 
-# The COVER report as make_goldens.py keeps it.
+# The COVER tables as make_goldens.py keeps them.
 function _kwt_cover(txt)
-    L = [String(rstrip(l)) for l in split(txt, '\n')]
-    b = findfirst(l -> occursin(r"^-{40,}  (CANOPY COVER STAT|SHRUB MODEL CALIB|SHRUB STATISTICS|CANOPY AND SHRUBS)", l), L)
-    b === nothing && return String[]
-    e = findlast(==("-"^126), L)
-    return [l for l in L[b:e] if !isempty(l) && !startswith(l, "STAND ID:")]
+    out = String[]; on = false
+    for l in rstrip.(split(txt, '\n'))
+        occursin(r"^-{40,}  (CANOPY COVER STAT|SHRUB MODEL CALIB|SHRUB STATISTICS|CANOPY AND SHRUBS|SHRUB-SMALL CON)", l) && (on = true)
+        on && !isempty(l) && !startswith(l, "STAND ID:") && push!(out, String(l))
+    end
+    return out
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 25
+    @test length(_KWT_CASES) == 56
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

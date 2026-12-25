@@ -717,24 +717,12 @@ end
 """
     cycle0_do220_dg(s) -> Union{Nothing,Vector{Float32}}
 
-DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record (what COMPRS reads at the first cycle and
-what cycle 1's WK1 copies), for the builds whose DO 220 jl ports: EM/IE/KT/TT/CI/BC/CR/UT/SO/WS/EC/NC/WC/PN through
-`do220_dg` with the variant bark ratio, ON (`on_do220_dg`), BM (`bm_cycle0_dg`). `nothing` when the calibration stash
-does not cover the record set (or for a build without a ported DO 220).
+DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record: what COMPRS reads at the first cycle and what cycle 1's
+WK1 copies (`_cycle1_do220_dg`, every variant; BM `bm_cycle0_dg`). `nothing` when the calibration stash does not cover the record set.
 """
 function cycle0_do220_dg(s::StandState)
-    t = s.trees; n = t.n; v = s.variant
-    v isa BlueMountains && return bm_cycle0_dg(s)
+    t = s.trees; n = t.n
+    s.variant isa BlueMountains && return bm_cycle0_dg(s)
     (length(s.calib.dub_wk2) == n && length(s.calib.dub_wk3) == n) || return nothing
-    v isa Ontario && return Float32[on_do220_dg(s, i) for i in 1:n]
-    v isa BritishColumbia && return Float32[do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))) for i in 1:n]
-    v isa InlandEmpire && return Float32[ie_do220_dg(s, i) for i in 1:n]
-    v isa EasternMontana && return Float32[em_do220_dg(s, i) for i in 1:n]
-    v isa Kootenai && return Float32[kt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    v isa Teton && return Float32[tt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    v isa CentralIdaho && return Float32[ci_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
-     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
-        return Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n]
-    return nothing
+    return Float32[something(_cycle1_do220_dg(s, i), t.diam_growth[i]) for i in 1:n]
 end

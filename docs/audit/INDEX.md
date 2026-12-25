@@ -513,6 +513,7 @@ carbon MODEL itself is already validated vs hand-extracted live-FVS StandDead nu
   dependent via the truncation — a residual only when merging mixed decay/woodland inventory data. Suite 5010/1.
   Variant-general (base comprs). ✓
 - **GAP compress-cuts #2 (TCONDMLT point weights unported) — FAITHFUL for single-point; multi-point deferred.**
+  **CORRECTED 2026-12-25: the weights are live and are ported.** The earlier probe filed the TCONDMLT card after the thin of the same year; CUTS reads activities in date, then input order, so that thin never saw it. Fixtures: test/fixtures/kwmethods `*_tcond*`.
   cuts.f:1074-1075 ranks cut trees by `WK2 = XSZ + IORDER + TCWT·IMC + SPCLWT·ISPECL + PBAWT·PTBAA(IP) +
   PCCFWT·PCCF(IP) + PTPAWT·PTPA(IP)`; jl's `_cut_pref_wt` has the first four terms but not the three POINT terms
   (point BA / CCF / TPA, set from TCONDMLT params 3-5). KEY INSIGHT: PTBAA/PCCF/PTPA are PER-POINT, so on a

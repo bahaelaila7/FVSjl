@@ -90,7 +90,7 @@ that is the last value that sat at the bottom of the register stack).
 XREG is COMMON (OPCOM.F77): its values persist from one evaluation to the next, and an undefined operand leaves its
 register's old value in place (EVLDX GOTO 1001 does not store). That stale value is what an EVLDX function receives for
 an undefined LAST argument — algevl.f:223 checks the definedness of arguments 1..J−1 only (FVS bug, kept). The stand's
-register file is `ev_x.xreg` (FVS shares one across the stands of a run: a cross-stand stale value is not modelled).
+register file is `ev_x.xreg`, which run_keyfile copies on to the next stand.
 """
 function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false)::Tuple{Float32,Int}
     m = _EvMach(ctx.state === nothing ? Float32[] : ctx.state.control.ev_x.xreg)

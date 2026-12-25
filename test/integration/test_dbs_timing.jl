@@ -34,7 +34,6 @@ end
         cp(joinpath(_DT_DIR, "..", "tiered", v, "stands.db"), joinpath(d, "stands.db"))
         key = joinpath(d, "$case.key")
         write(key, replace(read(joinpath(_DT_DIR, "$case.key.in"), String), "@DB@" => "stands.db", "@OUT@" => "out.db"))
-        FVSjl._PRSSQL_RVAL[] = 12345f0      # a previous run's stale RVAL: run_keyfile starts a fresh FVS process (RVAL 0)
         cd(() -> FVSjl.run_keyfile(key; variant = variant), d)
         got = _dt_dump(joinpath(d, "out.db"))
         @test length(got) == length(gold)

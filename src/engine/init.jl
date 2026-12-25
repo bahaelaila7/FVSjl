@@ -352,63 +352,76 @@ function initialize(keypath::AbstractString; variant::AbstractVariant = Southern
 end
 
 """
-    each_stand(keypath; variant=Southern(), faithful=true) -> Vector{StandState}
+    StandReader(keypath; variant=Southern(), faithful=true)
 
-Initialize EVERY stand in a multi-stand keyword file (stands are separated by
-`PROCESS` and the run ends at `STOP`/EOF). FVS re-runs INITRE per stand — each stand
-gets a fresh `StandState` (so `ITRN` resets) — but the tree-record format (`TREFMT`)
-persists in COMMON across stands, so it is carried forward here; a `TREEFMT` keyword
-inside a later stand still overrides it. Returns the per-stand initialized states
-(cyc0-ready; run `notre!`/`setup_growth!`/`compute_volumes!` to project each).
+Iterates over the stands of a keyword file, reading each stand's keywords only when it is asked for: fvs.f reads a stand
+(INITRE), projects it, and only then reads the next, so an immediate SQLOUT in a later stand sees the tables of the stands
+before it. FVS re-runs INITRE per stand — each stand gets a fresh `StandState` (so `ITRN` resets) — but the tree-record
+format (`TREFMT`) persists in COMMON across stands, so it is carried forward here; a `TREEFMT` keyword inside a later stand
+still overrides it. Each state is cyc0-ready; run `notre!`/`setup_growth!`/`compute_volumes!` to project it.
 """
-function each_stand(keypath::AbstractString;
-                    variant::Union{AbstractVariant,Nothing} = nothing,
-                    faithful::Bool = true)
+mutable struct StandReader
+    kr::KeywordReader
+    base::Any
+    variant::AbstractVariant
+    faithful::Bool
+    last::Union{Nothing,StandState}                # the stand returned before (its TREFMT, DSNOUT, … carry over)
+    dbsinit::Bool                                  # DBSINIT has run in this process (state.jl dbs_inited)
+    ncase::Int                                     # stands returned so far
+    done::Bool
+end
+function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
-    stands = StandState[]
-    fmt = ""                                       # TREFMT carried across stands
-    akff = false                                   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
-    dsnout = ""                                    # DSNOUT stays open across stands (DBSINIT does not reset it)
-    dbsinit = false                                # DBSINIT not yet run in this process (state.jl dbs_inited)
-    while true
-        s = StandState(variant; faithful = faithful)
-        s.control.ak_forfound = akff
-        s.control.dbs_out_file = dsnout
-        s.control.dbs_inited = dbsinit
-        rc0 = kr.record_count
-        reason = initialize!(s, kr, base; inherited_format = fmt)
-        fmt = s.control.tree_format                # may have been set by a TREEFMT keyword
-        akff = s.control.ak_forfound
-        dsnout = s.control.dbs_out_file
-        dbsinit = s.control.dbs_inited
-        if reason === :process
-            push!(stands, s)
-        elseif reason === :fatal
-            # ERRGRO(.FALSE.,n) while reading this stand (errgro_fatal!): INITRE returns, fvs.f:100-101 RETURNs and main.f90
-            # EXITs the stand loop — the stand is never projected and no later stand is read. Its FVS_Cases + FVS_Error rows
-            # were written by DBSERROR before FILClose (MEASURED FVSsn_up FVS39/FVS38/FVS10/FVS02-in-block, 2-stand keyfiles).
-            s.control.unprocessed = true
-            push!(stands, s)
-            break
-        else
-            # FVS simulates a stand only at PROCESS: STOP (keyrdr KODE=3) makes INITRE return with rtncode 2, and EOF with
-            # no STOP raises ERRGRO(.FALSE.,2) (initre.f:146-151, FVS02, STOP 20) — either way fvs.f never reaches the
-            # projection, so a stand cut off there (e.g. a trailing `REWIND`/`STOP`) is not run. Its ERRGRO rows were
-            # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
-            # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
-            reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
-            if !isempty(s.control.error_msgs)
-                # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
-                if kr.record_count == rc0 && !isempty(stands)
-                    s.plot.stand_id = stands[end].plot.stand_id
-                    fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
-                end
-                s.control.unprocessed = true
-                push!(stands, s)
-            end
-        end
-        reason in (:stop, :eof) && break
-    end
-    return stands
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false)
 end
+Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
+Base.eltype(::Type{StandReader}) = StandState
+Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
+
+"The next stand of the keyword file, or `nothing` after the last one."
+function next_stand!(r::StandReader)::Union{Nothing,StandState}
+    r.done && return nothing
+    kr = r.kr; prev = r.last
+    s = StandState(r.variant; faithful = r.faithful)
+    if prev !== nothing
+        s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
+        s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
+    end
+    s.control.dbs_inited = r.dbsinit
+    s.control.dbs_case_no = r.ncase + 1
+    rc0 = kr.record_count
+    reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
+    r.dbsinit = s.control.dbs_inited
+    r.done = reason !== :process
+    if reason === :fatal
+        # ERRGRO(.FALSE.,n) while reading this stand (errgro_fatal!): INITRE returns, fvs.f:100-101 RETURNs and main.f90
+        # EXITs the stand loop — the stand is never projected and no later stand is read. Its FVS_Cases + FVS_Error rows
+        # were written by DBSERROR before FILClose (MEASURED FVSsn_up FVS39/FVS38/FVS10/FVS02-in-block, 2-stand keyfiles).
+        s.control.unprocessed = true
+    elseif reason !== :process
+        # FVS simulates a stand only at PROCESS: STOP (keyrdr KODE=3) makes INITRE return with rtncode 2, and EOF with
+        # no STOP raises ERRGRO(.FALSE.,2) (initre.f:146-151, FVS02, STOP 20) — either way fvs.f never reaches the
+        # projection, so a stand cut off there (e.g. a trailing `REWIND`/`STOP`) is not run. Its ERRGRO rows were
+        # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
+        # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
+        reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
+        isempty(s.control.error_msgs) && return nothing
+        # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
+        if kr.record_count == rc0 && prev !== nothing
+            s.plot.stand_id = prev.plot.stand_id
+            fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
+        end
+        s.control.unprocessed = true
+    end
+    r.ncase += 1; r.last = s
+    return s
+end
+
+"""
+    each_stand(keypath; variant=Southern(), faithful=true) -> Vector{StandState}
+
+Every stand of the keyword file, read at once and not projected (`run_keyfile` takes them one by one from a `StandReader`).
+"""
+each_stand(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true) =
+    collect(StandReader(keypath; variant = variant, faithful = faithful))

@@ -1039,10 +1039,10 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     v isa Kootenai && return full ? kt_do220_dg(s, Int(i), t.dbh[i]) : nothing
     # TT: the same tt/dgdriv.f WK1(I)=DG(I) — tt/morts.f:543-552 (PP, CASE 10) reads it as G=WK1/(BARK·OLDFNT).
     v isa Teton && return full ? tt_do220_dg(s, Int(i), t.dbh[i]) : nothing
-    # OC/OP: oc/op dgdriv.f DO 220 (the shared form: cap at D, DGBND = ie/wc dgbnd.f SIZCAP only; SCALE = 1/(YR/FINT),
-    # YR = 5), BARK = ca/pn bratio.f. Read by cycle 1's CUTS (FVS_CutList DG, dbscuts.f:207 DGI=DG(I)). MEASURED FVSoc_up
+    # OC/OP/CA: {v}/dgdriv.f DO 220 (the shared form: cap at D, DGBND = ie/wc dgbnd.f SIZCAP only; SCALE = 1/(YR/FINT),
+    # YR = 5), BARK = ca/pn bratio.f. Read by cycle 1's COMPRS and CUTS (FVS_CutList DG, dbscuts.f:207 DGI=DG(I)). MEASURED FVSoc_up
     # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
-    (v isa OregonCoast || v isa Olympic) &&
+    (v isa OregonCoast || v isa Olympic || v isa CentralCalifornia) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
     # BM/CR/UT/SO/WS/EC/NC/WC/PN: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
     # read it, cycle0_do220_dg / rd_cycle_start!) — cycle 1's DG(I) as the CUTS lists bind it (dbscuts.f:207,
@@ -2249,16 +2249,16 @@ function run_keyfile(keypath::AbstractString;
     # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
     write_unit(path, txt) = (open(io -> print(io, txt), path, path in rd_units_written ? "a" : "w"); push!(rd_units_written, path); nothing)
     rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
+    cover_mem = Dict{Int,CoverRow}()                  # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
-    _PRSSQL_RVAL[] = 0f0                              # dbsprssql.f RVAL: one value per FVS process (SAVE, DATA 0 — patch)
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
-    for s in each_stand(keypath; variant = variant, faithful = faithful)
+    for s in StandReader(keypath; variant = variant, faithful = faithful)   # each stand is read after the one before it has run
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
             case += 1
-            usid = String(strip(s.plot.stand_id)); ucid = string(usid, "-", case)
+            usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", case) : s.control.dbs_caseid
             isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
             csid, cmid, ctitle, cwt, _ = case_fields(s)
             write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
@@ -2266,12 +2266,14 @@ function run_keyfile(keypath::AbstractString;
                              keyword_file = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                              sampling_wt = cwt, stand_cn = something(s.control.case_cn, s.control.stand_cn),
                              groups = "", run_datetime = strip(string(date, " ", time)))
-            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs; sids = s.control.error_sids)
+            k = s.control.dbs_err_done + 1                # those before it went out with an immediate SQLOUT
+            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs[k:end]; sids = s.control.error_sids[k:end])
             continue
         end
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
         if prev_stand[] !== nothing                       # COMMON carried from the previous stand of the run
             pc = prev_stand[].control
+            s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
             carry_tree_slots!(s.trees, prev_stand[].trees; cleared = s.control.intree_tail >= 0)
@@ -2373,7 +2375,7 @@ function run_keyfile(keypath::AbstractString;
         # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
         # FVS_InvReference), ahead of any SQLOUT the projection runs.
         case += 1
-        caseid = string(sid, "-", case)
+        caseid = isempty(s.control.dbs_caseid) ? string(sid, "-", case) : s.control.dbs_caseid
         met = _metric_variant(s.variant)
         dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
                           sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
@@ -2392,6 +2394,7 @@ function run_keyfile(keypath::AbstractString;
         # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
         # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
         write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
+        dbo.done[:error] = s.control.dbs_err_done
         dbs_write!(dbo, _DBS_INIT)
         sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
         write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
@@ -2419,6 +2422,7 @@ function run_keyfile(keypath::AbstractString;
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
         if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
             cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
+            cover_run_rows!(cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
             cover_report(cv, cio, String(sid), mid, strip(s.control.title))
             nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
             for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === rep ? "" : String(take!(cio))))

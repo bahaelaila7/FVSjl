@@ -873,7 +873,7 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
    docs/patches/livecrash_dbsprssql_rval_uninit.patch (`SAVE RVAL` + `DATA RVAL/0.0/` — keeps the inverted test, makes the
    stale value defined: the last EVLDX value of the run, 0 before any). Private oracle
    /workspace/.fvsup/tmp/dbst1224/sn/FVSsn_rvalfix (build.sh sn); byte-identical to FVSsn_up on test/fixtures/dbssql (all
-   tables.sha256). FVSjl (`_PRSSQL_RVAL`, io/dbs_sql.jl) follows the patch, reset per run_keyfile; case
+   tables.sha256). FVSjl (`ev_x.sql_rval`, io/dbs_sql.jl) follows the patch, 0 at the start of a run and carried from stand to stand; case
    test/fixtures/dbs_timing sn_pct (`%NoSuchVar%` first ⇒ 0; LIKE 'FVS%' fails to prepare, no crash; `%BBA%,%NoSuchVar%` ⇒
    NULL, BBA). Upstream draft: /workspace/.postswap/resume/upstream_dbsprssql_rval_uninit.md.
 2. **dbsprssql.f FVSCASE leaves KODE = 0.** The FVSCASE branch never sets KODE = 1, so a statement whose last substitution is
@@ -1918,6 +1918,17 @@ are unchanged. Upstream drafts fvs-33 to fvs-36 (not posted). Tests: test/fixtur
 | fire/sn/fmcfmd.f:181 | redcedar forest type without live redcedar: `RCHT/RCTPA` is 0/0 | 7 SN | `IF (RCTPA .GT. 0)`, as fire/cs/fmcfmd.f has it |
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes with its makefile's traps changes.
+
+## morts.f (every variant): a MORTMULT card for a species group writes outside its arrays (2026-12-25, not patched)
+
+`ISPCC=IFIX(PRM(1))` is `-g` for group g, and morts.f stores `XMMULT/XMDIA1/XMDIA2(ISPCC)` without a test for it. In /MULTCM/ these are
+`XMDIA2`, `XHMULT` and `XMDIA1` of species MAXSP-g. The species of the group keep their normal mortality; species MAXSP-g loses its height
+growth from the next cycle on when the lower DBH limit is 0. Every other multiplier goes through base/mults.f, which handles groups.
+
+The layout of the common block fixes the effect, so FVSjl reproduces it (`_multcm_mort`, keyword_dispatch.jl). Tests: test/fixtures/kwfields,
+cases `ie_mortgrp`, `kt_mortgrp`, `sn_mortgrp`. Upstream draft fvs-37 (not posted).
+
+**Divergence from stock FVS:** none for groups 1 to 2*MAXSP-1. A higher group number (KT: 22 to 30, BC: 30) would write before the common block, which FVSjl ignores.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

@@ -1,0 +1,254 @@
+---------------------------------------------------  CANOPY COVER STATISTICS  ----------------------------------------------------
+                                                    (BASED ON STOCKABLE AREA)
+                                                -------------------------------
+                                                 ATTRIBUTE BY 10' HEIGHT CLASS
+                                                -------------------------------
+                           TREES -- TREES PER ACRE
+                           COVER -- PERCENTAGE OF CANOPY COVER CONTRIBUTED BY TREES IN HEIGHT CLASS
+                            AREA -- CROWN PROFILE AREA (SQ.FT. PER ACRE)
+                          VOLUME -- CROWN VOLUME (CU.FT. PER ACRE X 100)
+                         BIOMASS -- FOLIAGE BIOMASS (LBS. PER ACRE)
+----------------------------------------------------------------------------------------------------------------------------------
+                                                     STAND HEIGHT CLASS
+            0.0-  10.1-  20.1-  30.1-  40.1-  50.1-  60.1-  70.1-  80.1-  90.1- 100.1- 110.1- 120.1- 130.1- 140.1- 150.1+
+YEAR       10.0'  20.0'  30.0'  40.0'  50.0'  60.0'  70.0'  80.0'  90.0' 100.0' 110.0' 120.0' 130.0' 140.0' 150.0'          TOTAL
+----------------------------------------------------------------------------------------------------------------------------------
+2006
+    TREES   3825    150      0     81      6      6     12     12     42     12     30      0      0      0      0      0    4176
+    COVER      8      6      0      8      1      1      2      3     12      6     14      0      0      0      0      0      47
+     AREA   6135   4851   6698   5453   7718   9513  10577  10658   7510   3803   1303      0      0      0      0      0   74219
+   VOLUME    168    222    377    450    809   1115   1238   1178    760    371     85      0      0      0      0      0    6774
+  BIOMASS    626    548    890   1035   1820   2422   2583   2326   1463    715    160      0      0      0      0      0   14587
+2016
+    TREES   2333    203      0     72      6     12      4      8     28     36     17     12      0      0      0      0    2733
+    COVER      5     11      0      9      1      2      1      2      8     13      7      8      0      0      0      0      50
+     AREA   6541   6294   6972   8085   7139   9189  10640  11227   9276   4930   2463    144      0      0      0      0   82900
+   VOLUME    169    249    446    536    729   1073   1281   1313   1001    510    199      7      0      0      0      0    7515
+  BIOMASS    836    707    927   1161   1640   2355   2761   2707   2020   1048    411     16      0      0      0      0   16590
+2026
+    TREES   1534    166     17      0     72      8      6     11     15     43      7     27      0      0      0      0    1907
+    COVER      6     11      2      0     10      1      1      2      4     14      4     14      0      0      0      0      53
+     AREA   6026   8795   6195   8781   7731   8712  10314  11385  10675   6475   3396    670      0      0      0      0   89155
+   VOLUME    136    396    389    612    684   1007   1278   1391   1219    688    326     42      0      0      0      0    8166
+  BIOMASS    851   1260    766   1238   1485   2159   2713   2847   2417   1394    661     92      0      0      0      0   17883
+2036
+    TREES    925     23    139      0     51     23      8      9     10     36     17     23      5      0      0      0    1268
+    COVER      7      2     13      0      8      4      1      2      3     12      8     12      4      0      0      0      54
+     AREA   5349   9082   6429   4941   6223   8082   9889  11240  11483   8052   4160   1534     32      0      0      0   86497
+   VOLUME    110    461    376    257    519    923   1238   1423   1376    891    443    115      1      0      0      0    8135
+  BIOMASS    878   1577   1381    761   1130   1923   2563   2869   2671   1755    878    239      4      0      0      0   18629
+2046
+    TREES    691     48    139      0      0     62     11      6     10     22     32     15     12      0      0      0    1049
+    COVER      7      1     14      0      0     11      2      1      2      6     15      7      9      0      0      0      55
+     AREA   4752   8382   7208   5033   6092   7555   9385  10984  11637   9361   5182   2381    225      0      0      0   88177
+   VOLUME     94    457    434    284    433    832   1183   1431   1468   1097    574    212     12      0      0      0    8512
+  BIOMASS    722   1519   1519    967   1046   1802   2506   2942   2895   2161   1138    432     27      0      0      0   19677
+------------------------------------------------------  SHRUB STATISTICS  -------------------------------------------------------
+                                                    (BASED ON STOCKABLE AREA)
+                   LOW SPECIES (0-1.7 FT)        MEDIUM SPECIES (1.7-7 FT)         TALL SPECIES (7+ FT)
+                -----------------------------   ---------------------------     --------------------------
+                ARUV:ARCTOSTAPHYLOS UVA-URSI    LONI:LONICERA SPP.              ACGL:ACER GLABRUM
+                BERB:BERBERIS SPP.              MEFE:MENZIESIA FERRUGINEA       ALSI:ALNUS SINUATA
+                LIBO:LINNAEA BOREALIS           PHMA:PHYSOCARPUS MALVACEUS      AMAL:AMELANCHIER ALNIFOLIA
+                PAMY:PACHISTIMA MYRSINITES      RIBE:RIBES SPP.                 CESA:CEANOTHUS SANGUINEUS
+                SPBE:SPIRAEA BETULIFOLIA        ROSA:ROSA SPP.                  CEVE:CEANOTHUS VELUTINUS
+                VASC:VACCINIUM SCOPARIUM        RUPA:RUBUS PARVIFLORUS          COST:CORNUS STOLONIFERA
+                CARX:CAREX SPP.                 SHCA:SHEPHERDIA CANADENSIS      HODI:HOLODISCUS DISCOLOR
+                                                SYMP:SYMPHORICARPOS SPP.        PREM:PRUNUS EMARGINATA
+                                                VAME:VACCINIUM MEMBRANACEUM     PRVI:PRUNUS VIRGINIANA
+                                                XETE:XEROPHYLLUM TENAX          SALX:SALIX SPP.
+                                                FERN:FERNS                      SAMB:SAMBUCUS SPP.
+                                                COMB:OTHER SHRUBS COMBINED      SORB:SORBUS SPP.
+                        --------------------------------------------------------------------------------
+                         ATTRIBUTES OF THE FIRST THREE SPECIES WITH GREATEST COVER IN EACH HEIGHT GROUP
+                                    (ALL OTHERS WITHIN GROUP COMBINED INTO CATEGORY "OTHR")
+                        --------------------------------------------------------------------------------
+                                 COVER -- SPECIES COVER
+                                HEIGHT -- AVERAGE SPECIES HEIGHT (FEET)
+                                  PROB -- SPECIES PROBABILITY OF OCCURRENCE
+YEAR                     LOW SPECIES             MEDIUM SPECIES             TALL SPECIES           USER-SELECTED INDICATOR SPECIES
+----               ----------------------    ----------------------    ----------------------    ----------------------------------
+2006
+SPECIES            SPBE  LIBO  PAMY  OTHR    VAME  XETE  RUPA  OTHR    ACGL  AMAL  SORB  OTHR
+  COVER             3.2   2.0   1.8   1.1    15.0   2.5   2.3   5.9     5.0   0.5   0.4   0.8
+ HEIGHT             1.7   0.5   2.3   0.6     2.4   1.0   2.1   2.8     5.2   5.3   5.2   5.0
+   PROB            11.5   7.3   7.4   7.4    66.5  15.7  17.6  43.6    31.6   4.4   2.4   9.2
+2016
+SPECIES            PAMY  CARX  SPBE  OTHR    VAME  RUPA  ROSA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.2   4.0   3.0   3.9     8.5   1.4   1.0   2.7     1.8   0.6   0.5   0.7
+ HEIGHT             2.3   0.5   1.6   0.7     2.3   2.0   2.7   2.8     4.8   8.0   5.4   4.8
+   PROB            31.9  26.8  10.8  15.3    50.6  12.2   7.9  20.0    13.8   3.7   3.8   7.7
+2026
+SPECIES            PAMY  CARX  VASC  OTHR    VAME  RUPA  ROSA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.9   5.7   3.6   4.6     5.8   0.9   0.9   1.8     1.0   0.6   0.4   0.4
+ HEIGHT             2.1   0.5   0.9   1.1     2.2   1.9   2.7   2.8     4.2   7.1   4.7   4.9
+   PROB            35.4  37.2  14.3  16.4    44.2   8.9   7.4  14.5     9.5   4.7   3.2   5.5
+2036
+SPECIES            PAMY  CARX  VASC  OTHR    VAME  ROSA  RUPA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.6   6.8   5.3   4.3     4.3   0.8   0.6   1.2     0.6   0.5   0.3   0.3
+ HEIGHT             1.9   0.5   0.9   1.0     2.1   2.6   1.8   2.8     3.8   6.2   4.0   4.9
+   PROB            34.8  43.9  20.2  15.2    39.9   7.1   6.7  11.5     7.2   5.0   2.7   4.2
+2046           : TIME SINCE DISTURBANCE=  45. EXCEEDS 40 YEARS.  SHRUB STATISTICS NOT COMPUTED.
+------------------------------------------------  CANOPY AND SHRUBS SUMMARY  -------------------------------------------------
+                                                  (BASED ON STOCKABLE AREA)
+                         -------- DEFINITIONS OF SUCCESSIONAL STAGE CODES USED IN OUTPUT --------
+                         1: RECENT DISTURBANCE                 6: TALL SHRUB WITH MOSTLY CONIFERS
+                         2: LOW SHRUB                          7: SAPLING TIMBER
+                         3: MEDIUM SHRUB                       8: POLE TIMBER
+                         4: TALL SHRUB WITH NO CONIFERS        9: MATURE TIMBER
+                         5: TALL SHRUB WITH FEW CONIFERS      10: OLD-GROWTH TIMBER
+         ------------------- UNDERSTORY ATTRIBUTES -------------------         ------------ OVERSTORY ATTRIBUTES -------------
+         TIME     PROB.   -----SHRUB COVER----  AVG.    DORMANT                                                 SUM OF
+         SINCE    (SHRUB                        SHRUB   SHRUB    TWIGS  SUCC.  STAND  TOP     CANOPY   FOLIAGE  STEM    NUMBER
+         DISTURB. COV>0)  LOW  MED TALL TOTAL   HEIGHT  BIOMASS  (NO./  STAGE  AGE    HEIGHT   COVER   BIOMASS  DIAMS.   OF
+DATE     (YEARS)   (%)    (%)  (%)  (%)  (%)    (FEET)  (LB/AC)  SQFT)  CODE   (YRS)  (FEET)    (%)    (LB/AC)  (FEET)  STEMS
+------------------------------------------------------------------------------------------------------------------------------
+2006          5     72      8   26    7   41      2.6      344     0.0     8    181    100      47      14587     220    4176
+2016         15     65     19   14    4   36      2.2      433     0.0     9    191    103      50      16590     232    2733
+2026         25     56     23    9    2   35      1.8      256     0.0     8    201    107      53      17883     255    1907
+2036         35     44     25    7    2   34      1.6      124     0.0     8    211    110      54      18629     270    1268
+2046         45                                                                 221    114      55      19677     275    1049
+------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------  SHRUB-SMALL CONIFER COMPETITION  ----------------------------------------------
+                              SHRUB COVER -- TOTAL COVER OF SHRUBS GREATER THAN HEIGHT
+                              TREES/ACRE  -- TOTAL NUMBER OF TREES PER ACRE GREATER THAN HEIGHT
+------------------------------------------------------------------------------------------------------------------------------
+                                                          HEIGHT (FEET)
+YEAR                        0.0    0.5    1.0    2.0    3.0    4.0    5.0    7.5   10.0   15.0   20.0
+------------------------------------------------------------------------------------------------------------------------------
+2006        SHRUB COVER      41     38     37     32      7      6      6      0      0      0      0
+            TREES/ACRE     4176   4176   4176    426    426    426    426    426    351    201    201
+2016        SHRUB COVER      36     30     28     25      4      4      1      1      0      0      0
+            TREES/ACRE     2733   2733   2733   2692   1272    400    400    400    400    276    196
+2026        SHRUB COVER      35     27     23     20      3      2      1      0      0      0      0
+            TREES/ACRE     1907   1907   1804   1794   1785   1577    754    373    373    373    207
+2036        SHRUB COVER      34     25     19      8      2      1      1      0      0      0      0
+            TREES/ACRE     1268   1268   1268   1227   1203   1201   1131    568    343    343    320
+------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------  CANOPY COVER STATISTICS  ----------------------------------------------------
+                                                    (BASED ON STOCKABLE AREA)
+                                                -------------------------------
+                                                 ATTRIBUTE BY 10' HEIGHT CLASS
+                                                -------------------------------
+                           TREES -- TREES PER ACRE
+                           COVER -- PERCENTAGE OF CANOPY COVER CONTRIBUTED BY TREES IN HEIGHT CLASS
+                            AREA -- CROWN PROFILE AREA (SQ.FT. PER ACRE)
+                          VOLUME -- CROWN VOLUME (CU.FT. PER ACRE X 100)
+                         BIOMASS -- FOLIAGE BIOMASS (LBS. PER ACRE)
+----------------------------------------------------------------------------------------------------------------------------------
+                                                     STAND HEIGHT CLASS
+            0.0-  10.1-  20.1-  30.1-  40.1-  50.1-  60.1-  70.1-  80.1-  90.1- 100.1- 110.1- 120.1- 130.1- 140.1- 150.1+
+YEAR       10.0'  20.0'  30.0'  40.0'  50.0'  60.0'  70.0'  80.0'  90.0' 100.0' 110.0' 120.0' 130.0' 140.0' 150.0'          TOTAL
+----------------------------------------------------------------------------------------------------------------------------------
+2002
+    TREES   3825    150      0     81      6      6     12     12     42     12     30      0      0      0      0      0    4176
+    COVER      8      6      0      8      1      1      2      3     12      6     14      0      0      0      0      0      47
+     AREA   6135   4851   6698   5453   7718   9513  10577  10658   7510   3803   1303      0      0      0      0      0   74219
+   VOLUME    168    222    377    450    809   1115   1238   1178    760    371     85      0      0      0      0      0    6774
+  BIOMASS    626    548    890   1035   1820   2422   2583   2326   1463    715    160      0      0      0      0      0   14587
+2012
+    TREES   2333    203      0     72      6     12      4      8     28     36     17     12      0      0      0      0    2733
+    COVER      5     11      0      9      1      2      1      2      8     13      7      8      0      0      0      0      50
+     AREA   6541   6294   6972   8085   7139   9189  10640  11227   9276   4930   2463    144      0      0      0      0   82900
+   VOLUME    169    249    446    536    729   1073   1281   1313   1001    510    199      7      0      0      0      0    7515
+  BIOMASS    836    707    927   1161   1640   2355   2761   2707   2020   1048    411     16      0      0      0      0   16590
+2022
+    TREES   1534    166     17      0     72      8      6     11     15     43      7     27      0      0      0      0    1907
+    COVER      6     11      2      0     10      1      1      2      4     14      4     14      0      0      0      0      53
+     AREA   6026   8795   6195   8781   7731   8712  10314  11385  10675   6475   3396    670      0      0      0      0   89155
+   VOLUME    136    396    389    612    684   1007   1278   1391   1219    688    326     42      0      0      0      0    8166
+  BIOMASS    851   1260    766   1238   1485   2159   2713   2847   2417   1394    661     92      0      0      0      0   17883
+2032
+    TREES    925     23    139      0     51     23      8      9     10     36     17     23      5      0      0      0    1268
+    COVER      7      2     13      0      8      4      1      2      3     12      8     12      4      0      0      0      54
+     AREA   5349   9082   6429   4941   6223   8082   9889  11240  11483   8052   4160   1534     32      0      0      0   86497
+   VOLUME    110    461    376    257    519    923   1238   1423   1376    891    443    115      1      0      0      0    8135
+  BIOMASS    878   1577   1381    761   1130   1923   2563   2869   2671   1755    878    239      4      0      0      0   18629
+2042
+    TREES    691     48    139      0      0     62     11      6     10     22     32     15     12      0      0      0    1049
+    COVER      7      1     14      0      0     11      2      1      2      6     15      7      9      0      0      0      55
+     AREA   4752   8382   7208   5033   6092   7555   9385  10984  11637   9361   5182   2381    225      0      0      0   88177
+   VOLUME     94    457    434    284    433    832   1183   1431   1468   1097    574    212     12      0      0      0    8512
+  BIOMASS    722   1519   1519    967   1046   1802   2506   2942   2895   2161   1138    432     27      0      0      0   19677
+------------------------------------------------------  SHRUB STATISTICS  -------------------------------------------------------
+                                                    (BASED ON STOCKABLE AREA)
+                   LOW SPECIES (0-1.7 FT)        MEDIUM SPECIES (1.7-7 FT)         TALL SPECIES (7+ FT)
+                -----------------------------   ---------------------------     --------------------------
+                ARUV:ARCTOSTAPHYLOS UVA-URSI    LONI:LONICERA SPP.              ACGL:ACER GLABRUM
+                BERB:BERBERIS SPP.              MEFE:MENZIESIA FERRUGINEA       ALSI:ALNUS SINUATA
+                LIBO:LINNAEA BOREALIS           PHMA:PHYSOCARPUS MALVACEUS      AMAL:AMELANCHIER ALNIFOLIA
+                PAMY:PACHISTIMA MYRSINITES      RIBE:RIBES SPP.                 CESA:CEANOTHUS SANGUINEUS
+                SPBE:SPIRAEA BETULIFOLIA        ROSA:ROSA SPP.                  CEVE:CEANOTHUS VELUTINUS
+                VASC:VACCINIUM SCOPARIUM        RUPA:RUBUS PARVIFLORUS          COST:CORNUS STOLONIFERA
+                CARX:CAREX SPP.                 SHCA:SHEPHERDIA CANADENSIS      HODI:HOLODISCUS DISCOLOR
+                                                SYMP:SYMPHORICARPOS SPP.        PREM:PRUNUS EMARGINATA
+                                                VAME:VACCINIUM MEMBRANACEUM     PRVI:PRUNUS VIRGINIANA
+                                                XETE:XEROPHYLLUM TENAX          SALX:SALIX SPP.
+                                                FERN:FERNS                      SAMB:SAMBUCUS SPP.
+                                                COMB:OTHER SHRUBS COMBINED      SORB:SORBUS SPP.
+                        --------------------------------------------------------------------------------
+                         ATTRIBUTES OF THE FIRST THREE SPECIES WITH GREATEST COVER IN EACH HEIGHT GROUP
+                                    (ALL OTHERS WITHIN GROUP COMBINED INTO CATEGORY "OTHR")
+                        --------------------------------------------------------------------------------
+                                 COVER -- SPECIES COVER
+                                HEIGHT -- AVERAGE SPECIES HEIGHT (FEET)
+                                  PROB -- SPECIES PROBABILITY OF OCCURRENCE
+YEAR                     LOW SPECIES             MEDIUM SPECIES             TALL SPECIES           USER-SELECTED INDICATOR SPECIES
+----               ----------------------    ----------------------    ----------------------    ----------------------------------
+2002
+SPECIES            SPBE  LIBO  PAMY  OTHR    VAME  XETE  RUPA  OTHR    ACGL  AMAL  SORB  OTHR
+  COVER             3.2   2.0   1.8   1.1    15.0   2.5   2.3   5.9     5.0   0.5   0.4   0.8
+ HEIGHT             1.7   0.5   2.3   0.6     2.4   1.0   2.1   2.8     5.2   5.3   5.2   5.0
+   PROB            11.5   7.3   7.4   7.4    66.5  15.7  17.6  43.6    31.6   4.4   2.4   9.2
+2012
+SPECIES            PAMY  CARX  SPBE  OTHR    VAME  RUPA  ROSA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.2   4.0   3.0   3.9     8.5   1.4   1.0   2.7     1.8   0.6   0.5   0.7
+ HEIGHT             2.3   0.5   1.6   0.7     2.3   2.0   2.7   2.8     4.8   8.0   5.4   4.8
+   PROB            31.9  26.8  10.8  15.3    50.6  12.2   7.9  20.0    13.8   3.7   3.8   7.7
+2022
+SPECIES            PAMY  CARX  VASC  OTHR    VAME  RUPA  ROSA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.9   5.7   3.6   4.6     5.8   0.9   0.9   1.8     1.0   0.6   0.4   0.4
+ HEIGHT             2.1   0.5   0.9   1.1     2.2   1.9   2.7   2.8     4.2   7.1   4.7   4.9
+   PROB            35.4  37.2  14.3  16.4    44.2   8.9   7.4  14.5     9.5   4.7   3.2   5.5
+2032
+SPECIES            PAMY  CARX  VASC  OTHR    VAME  ROSA  RUPA  OTHR    ACGL  SALX  AMAL  OTHR
+  COVER             8.6   6.8   5.3   4.3     4.3   0.8   0.6   1.2     0.6   0.5   0.3   0.3
+ HEIGHT             1.9   0.5   0.9   1.0     2.1   2.6   1.8   2.8     3.8   6.2   4.0   4.9
+   PROB            34.8  43.9  20.2  15.2    39.9   7.1   6.7  11.5     7.2   5.0   2.7   4.2
+2042           : TIME SINCE DISTURBANCE=  45. EXCEEDS 40 YEARS.  SHRUB STATISTICS NOT COMPUTED.
+------------------------------------------------  CANOPY AND SHRUBS SUMMARY  -------------------------------------------------
+                                                  (BASED ON STOCKABLE AREA)
+                         -------- DEFINITIONS OF SUCCESSIONAL STAGE CODES USED IN OUTPUT --------
+                         1: RECENT DISTURBANCE                 6: TALL SHRUB WITH MOSTLY CONIFERS
+                         2: LOW SHRUB                          7: SAPLING TIMBER
+                         3: MEDIUM SHRUB                       8: POLE TIMBER
+                         4: TALL SHRUB WITH NO CONIFERS        9: MATURE TIMBER
+                         5: TALL SHRUB WITH FEW CONIFERS      10: OLD-GROWTH TIMBER
+         ------------------- UNDERSTORY ATTRIBUTES -------------------         ------------ OVERSTORY ATTRIBUTES -------------
+         TIME     PROB.   -----SHRUB COVER----  AVG.    DORMANT                                                 SUM OF
+         SINCE    (SHRUB                        SHRUB   SHRUB    TWIGS  SUCC.  STAND  TOP     CANOPY   FOLIAGE  STEM    NUMBER
+         DISTURB. COV>0)  LOW  MED TALL TOTAL   HEIGHT  BIOMASS  (NO./  STAGE  AGE    HEIGHT   COVER   BIOMASS  DIAMS.   OF
+DATE     (YEARS)   (%)    (%)  (%)  (%)  (%)    (FEET)  (LB/AC)  SQFT)  CODE   (YRS)  (FEET)    (%)    (LB/AC)  (FEET)  STEMS
+------------------------------------------------------------------------------------------------------------------------------
+2002          5     72      8   26    7   41      2.6      344     0.0     8    181    100      47      14587     220    4176
+2012         15     65     19   14    4   36      2.2      433     0.0     9    191    103      50      16590     232    2733
+2022         25     56     23    9    2   35      1.8      256     0.0     8    201    107      53      17883     255    1907
+2032         35     44     25    7    2   34      1.6      124     0.0     8    211    110      54      18629     270    1268
+2042         45                                                                 221    114      55      19677     275    1049
+------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------  SHRUB-SMALL CONIFER COMPETITION  ----------------------------------------------
+                              SHRUB COVER -- TOTAL COVER OF SHRUBS GREATER THAN HEIGHT
+                              TREES/ACRE  -- TOTAL NUMBER OF TREES PER ACRE GREATER THAN HEIGHT
+------------------------------------------------------------------------------------------------------------------------------
+                                                          HEIGHT (FEET)
+YEAR                        0.0    0.5    1.0    2.0    3.0    4.0    5.0    7.5   10.0   15.0   20.0
+------------------------------------------------------------------------------------------------------------------------------
+2002        SHRUB COVER      41     38     37     32      7      6      6      0      0      0      0
+            TREES/ACRE     4176   4176   4176    426    426    426    426    426    351    201    201
+2012        SHRUB COVER      36     30     28     25      4      4      1      1      0      0      0
+            TREES/ACRE     2733   2733   2733   2692   1272    400    400    400    400    276    196
+2022        SHRUB COVER      35     27     23     20      3      2      1      0      0      0      0
+            TREES/ACRE     1907   1907   1804   1794   1785   1577    754    373    373    373    207
+2032        SHRUB COVER      34     25     19      8      2      1      1      0      0      0      0
+            TREES/ACRE     1268   1268   1268   1227   1203   1201   1131    568    343    343    320
+------------------------------------------------------------------------------------------------------------------------------
