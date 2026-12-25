@@ -997,7 +997,7 @@ end
 
 RANNSEED (initre.f:6300, option 61): reseed the main random-number stream (RANSED). A
 present non-zero field 1 installs that seed (forced odd); a present field-1 of 0 means
-GETSED — a clock-based seed, intentionally NOT reproduced (non-deterministic); a blank
+GETSED — a clock-based seed (`getsed`, so two runs differ, as in FVS); a blank
 field restarts the stream from its saved seed `ss`. Set at keyword time, before any draw.
 """
 # base/getsed.f: a clock seed from the local time's minutes I1, seconds I2 and their last digit I3, with the SAVEd I4
@@ -1997,10 +1997,11 @@ function kw_mistpinf!(s::StandState, rec::KeywordRecord)
     meth  = pr[5] ? Float32(v[5]) : 0f0                              # blank ⇒ 0 (misin.f:470)
     maxsp = Int32(nspecies(s.variant))
     # misin.f validation gate (opt 10): an invalid card is rejected (ERRGRO) and NOT scheduled.
-    (sp < 0 || sp > maxsp) && return                                # invalid species code (misin.f:485)
-    (prop < 0f0 || prop > 1f0) && return                            # invalid proportion (misin.f:492)
-    (level < 1f0 || level > 6f0) && return                          # invalid DMR level (misin.f:499)
-    (meth < 0f0 || meth > 2f0) && return                            # invalid method (misin.f:506)
+    bad = sp < 0 || sp > maxsp ||                                    # invalid species code (misin.f:485)
+          prop < 0f0 || prop > 1f0 ||                                # invalid proportion (misin.f:492)
+          level < 1f0 || level > 6f0 ||                              # invalid DMR level (misin.f:499)
+          meth < 0f0 || meth > 2f0                                   # invalid method (misin.f:506)
+    bad && (errgro!(s, 4); return)
     push!(s.control.mistpinf,
           ScheduledActivity(yr, Int32(2006), (Float32(sp), prop, level, meth, 0f0, 0f0)))
     return
@@ -3108,7 +3109,9 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # (ALL species), so a bare `SPROUT <date>` ENABLES all-species sprouting — it does NOT disable.
             # Only the −999 "no species" sentinel (an unrecognized alpha code) flips LSPRUT off (esin.f:625);
             # NOSPROUT is the explicit disable. (Live FVScs: blank `SPROUT 2000.` == `SPROUT 2000. 0.0`.)
-            isp = r.present[2] ? Float32(r.values[2]) : 0f0   # SPDECD selector (0/all, <0/group, >0/single)
+            s.control.lsprut = true
+            r.present[7] && (errgro!(s, 4); continue)         # esin.f:662-666 a seventh field is an error
+            isp = Float32(something(_spdecd_field(s, r, 2), -999))   # SPDECD selector (0/all, <0/group, >0/single)
             # esin.f:630-655 VALIDATES the species is a valid SPROUTER (in ISPSPE / the variant's is_sprouting
             # set). A single species that can't sprout — or a group where NOT ALL members sprout, or the −999
             # no-species sentinel — signals an error and sets LSPRUT=.FALSE. (disables sprouting). isp=0 (all
@@ -3128,6 +3131,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 _sprouter(ispi)
             end
             if !valid_sprout
+                ispi == -999 || errgro!(s, 4)                 # esin.f:703-705 (−999: SPDECD has raised it already)
                 s.control.lsprut = false
             else
                 s.control.lsprut = true
@@ -3173,7 +3177,9 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # the verbatim line, which OPCACT/OPGETC store/return as CMDLN.
                 cr = read_keyword!(kr)
                 cmdln = (cr.status == KW_EOF || cr.status == KW_STOP) ? "" : String(rstrip(cr.raw))
-                if !isempty(strip(cmdln))
+                if isempty(strip(cmdln))
+                    errgro!(s, 4)                             # esin.f:754-757
+                else
                     push!(s.estab.addtrees, AddTreesActivity(idt, iyr1, cmdln, false))
                 end
             end
@@ -3184,14 +3190,14 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # :232) — blank ⇒ this packet's ESTAB date (IDSDAT; -1 when the ESTAB card had none), and a negative value
             # is FVS04 (keyword ignored). Inside an IF-THEN block (LMODE) NP=0: OPSCHD fills PRMS(1) with the event year
             # when the block fires (opadd.f ISPACT; event_monitor.jl). LTALLY=.TRUE. only once the activity is scheduled.
-            r.present[1] || continue
+            r.present[1] || (errgro!(s, 4); continue)
             ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
             idt = nint(r.values[1])
             if s.control.lopevn
                 p2 = 0f0
             else
                 p2 = r.present[2] ? Float32(r.values[2]) : Float32(idsdat)
-                p2 < 0f0 && continue
+                p2 < 0f0 && (errgro!(s, 4); continue)
             end
             push!(sched, ScheduledActivity(idt, ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))   # ≤ 0 ⇒ every cycle (opexpn_estab!)
             ltally = true
@@ -3207,13 +3213,13 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             ic  = k == "MECHPREP" ? Int32(493) : Int32(491)
             if r.present[1]
                 yr = nint(r.values[1])
-                (idsdat > 0 && yr > idsdat + 19) && continue
+                (idsdat > 0 && yr > idsdat + 19) && (errgro!(s, 4); continue)
             else
-                idsdat < 0 && continue
+                idsdat < 0 && (errgro!(s, 4); continue)
                 yr = Int32(idsdat)
             end
             pct = r.present[2] ? Float32(r.values[2]) : 0f0
-            (0f0 <= pct <= 100f0) || continue
+            (0f0 <= pct <= 100f0) || (errgro!(s, 4); continue)
             push!(sched, ScheduledActivity(max(Int32(1), yr), ic, (Float32(yr), pct, 0f0, 0f0, 0f0, 0f0)))
         elseif k == "NOINGROW"                                # esin.f opt 22: disable automatic ingrowth
             s.estab.lingrw = false                            # (FVS parses these INSIDE the ESTAB packet, not top-level)
@@ -3265,7 +3271,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # esin.f option 8 (:324-343): ≥ 20 windows ⇒ "EXCEEDED MAX" + FVS01; a blank/0 field 2 = field 1; field 1 of 0 or
             # past field 2 ⇒ FVS04; else window [IFIX(ARRAY(1)), IFIX(ARRAY(2))].
             if length(s.estab.bw_hist) >= 20
-                errgro!(s, 1)
+                errgro!(s, 1; irecnt = kr.record_count)
             else
                 a1 = r.present[1] ? Float32(r.values[1]) : 0f0
                 a2 = r.present[2] ? Float32(r.values[2]) : 0f0
@@ -3303,6 +3309,10 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "PLOTINFO"
             kw_plotinfo!(s, r, kr)                            # esin.f option 10 (plotdata.jl)
             s.control.fatal && return
+        elseif k == "RESETAGE"                                # esin.f option 19 (:566-579): as the base keyword (activity 443)
+            kw_resetage!(s, r)
+        else                                                  # esin.f:111-119 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)
+            errgro!(s, 1; irecnt = kr.record_count)
         end
     end
     # END processing (esin.f:148-203). Two distinct IDSDAT outcomes:
