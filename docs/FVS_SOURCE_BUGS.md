@@ -507,6 +507,8 @@ A: `TEMSUM.EQ.0` with `TPAREM.GT.0` ⇒ `NPASS=NPASS+MINSTP`, `ISWTCH=2`, search
 `TPAREM=0` nothing more can be killed. B: in the "too big" branch, `TEMKIL/TPAREM.GT.1.2` ⇒ kill every killable record
 (TEMWK2 = TPA left, ADJUST = 1) and end the search (LKILAL). C: when `NPASS·ln(1-EFFTR) < −23` the power is below 1e-10
 and `-TPALFT*(power-1.0)` is exactly TPALFT in REAL*4, so assign TPALFT and skip the power. D: the step-down guard.
+(The shared CS, LS, NE, SN, CA, AK and OC binaries were built minutes before guard C went into the source, so they do not carry it: `objdump`
+shows no `logf` call in their VARMRT. Three LS and two NE stands still stop there; the traps-off rerun, last section, covers them.)
 E: clamp at ±80 instead (PEFF is 1.0 for X < −17 and 1−PEFF is 1.0 for X > 17.3 in REAL*4, so nothing else changes;
 1,500 random ON cases bit-identical without traps). `canada/bc/regent.f:1401,1859` use the same `EXP(MAX(-88.0,…))`
 on a height increment that is used further, so that change is not bit-identical there; not changed (no case reaches it).
@@ -1901,3 +1903,30 @@ Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80
 `OPGET (I,1,…)`.
 
 **Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.
+
+## Four stops found by the sweeps: balmod.f, nc/morts.f, vwc|ak|op/morts.f, sn/fmcfmd.f (FIXED: private oracles, 2026-12-25)
+
+Patch for all four: `docs/patches/livecrash_comb1225.patch`. Private oracles `/workspace/.fvsup/tmp/comb1225/{ls,nc,pn,sn}/FVS<v>_g`; the shared oracles
+are unchanged. Upstream drafts fvs-33 to fvs-36 (not posted). Tests: test/fixtures/resweep, cases `ls_balmod_exp`, `nc_morts_exp`, `pn_morts_ta0`,
+`pn_morts_ta0b`, `sn_no_redcedar`.
+
+| Site | What happens | Stands seen | Guard |
+|---|---|---|---|
+| ls/balmod.f:117 | `EXP(-OMEGA*BETA*SQRT(ARG))` underflows (GM is 1.0 there) | 5 LS | argument at most 80 |
+| nc/morts.f:477 | `EXP(B0+B1*D)` overflows for a large tree (RI is 0 there) | 2 NC | argument at most 80 |
+| vwc/morts.f:463, ak/morts.f:376, op/morts.f:513 | the fire killed every tree above the minimum DBH: `SD2SQA/TA` is 0/0 | 20 PN | leave the loop when TA = 0 |
+| fire/sn/fmcfmd.f:181 | redcedar forest type without live redcedar: `RCHT/RCTPA` is 0/0 | 7 SN | `IF (RCTPA .GT. 0)`, as fire/cs/fmcfmd.f has it |
+
+**Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes with its makefile's traps changes.
+
+## Comparing the stands on which live stops: the traps-off rerun
+
+When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
+makes `_gfortran_set_fpe` do nothing (source: test/fixtures/resweep/notrap.c; one wrapper per variant in /workspace/.fvsup/tmp/guarded). An
+underflow then gives 0 and an overflow Inf, which is what the guards above and in the estab.f section amount to. Such a row carries `oracle=orc` in the ledger.
+All 106 stands known to stop (67 AK, 8 LS, 2 NC, 2 NE, 20 PN, 7 SN) match FVSjl there.
+
+0/0 is different, because the NaN goes on:
+- SN: the NaN becomes a fuel model weight and FVS_PotFire is wrong for that year, so the SN wrapper runs the patched build instead.
+- PN: the loop runs on to its limit of 100 passes, and could kill trees below the minimum DBH on the way. The 20 stands give the same tables as the
+  patched build. FVSjl leaves the loop (westcascades/mortality.jl), like the patch.
