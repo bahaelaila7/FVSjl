@@ -197,6 +197,18 @@ Base.@kwdef mutable struct EvExtra
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
 
+"""
+The trial-cut state of the running CUTS call (vbase/cuts.f): the sums CFCUT/CMCUT/SCCUT/BFCUT/BACUT/TCUT over every
+method's DO 1100 (:1393-1399, read by the label-1400 and MINHARV tests), PROB at CUTS entry (`trees.tpa` carries WK4 while
+the methods run) and IND2 (:1135/:1162) — the record order of the one DO 1700.
+"""
+mutable struct CutsTrial
+    tcut::Float32; cfcut::Float32; cmcut::Float32; sccut::Float32; bfcut::Float32; bacut::Float32
+    prob0::Vector{Float32}
+    ind2::Vector{Int32}
+end
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[])
+
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
 
@@ -626,13 +638,7 @@ mutable struct Control
     org_logsh::Float32
     org_logll::Float32
     org_logml::Float32
-    # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
-    # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
-    cuts_tcut::Float32
-    # TREES (cuts.f:460, ONTCUR(7): the stand TPA before any thinning) for the label-1400 trivial-remainder test, and whether
-    # the cut method now running is this CUTS call's last one (the test then runs inside its DO 1700, see _cuts_do1700!).
-    cuts_trees0::Float32
-    cuts_last_method::Bool
+    cuts::CutsTrial                      # the running CUTS call's trial-cut state (cuts.jl)
     # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
     # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
     # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
@@ -791,8 +797,7 @@ function Control()
         Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
-        0f0,                                                     # cuts_tcut (TCUT)
-        0f0, false,                                              # cuts_trees0 (TREES), cuts_last_method
+        CutsTrial(),                                             # cuts
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
         false,                                                   # lbamax (LBAMAX)
@@ -1918,12 +1923,6 @@ mutable struct EconCalc
     pct_bf::Vector{Float32}; pct_ft3::Vector{Float32}; pct_tpa::Vector{Float32}
     rev_volume::Array{Float32,3}         # revVolume(MAXSP, MAX_REV_UNITS, MAX_KEYWORDS)
     rows::Vector{Any}                    # FVS_EconSummary rows (DBSECSUM), one per ECCALC summary write
-    # --- CUTS DO-1700 replay (cuts.f:1600-1727): ECHARV runs ONCE per record, in the LAST method's IND2
-    #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
-    cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
-    cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
-    cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
     tree_logs_ft3::Dict{Int,Vector{NTuple{2,Float32}}}   # logDibFt3/logFt3Vol (LOGVOL(4,·) gross cubic)
@@ -1953,7 +1952,6 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[],
              Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), 0, Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end
