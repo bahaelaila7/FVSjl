@@ -121,7 +121,6 @@ mutable struct TreeList
 
     # --- multi-valued attributes (k, MAXTRE) ---
     damage::Matrix{Int32}        # 6 damage-agent/severity pairs           (DAMSEV)
-    pest_vars::Matrix{Int32}     # 5 pest extension variables              (IPVARS)
     # FFE per-year crown-lift OLDCRW(size 1-5) carried from the cycle it was computed (compute_crown_lift!)
     # so a tree DYING next cycle can add its YRSCYC·OLDCRW to the snag crown (FMSCRO, fmscro.f:147). idx 1=
     # size-1 … 5=size-5 (foliage excluded). 0 ⇒ no lift. Carried through tripling/compaction by copy_tree!.
@@ -200,7 +199,7 @@ function TreeList(maxtre::Int = MAXTRE)
         ones(Float32, maxtre),                 # htimlt (WK4, default 1.0 = full birth-cycle growth)
         iz(),                                  # iestat
         fill(-999f0, maxtre),                  # zrand (−999 = draw on next use)
-        zeros(Int32, 6, maxtre), zeros(Int32, 5, maxtre),
+        zeros(Int32, 6, maxtre),
         zeros(Float32, 5, maxtre),              # ffe_oldcrw
         zeros(Int32, maxtre),                   # stale_icr
         zeros(Float32, maxtre),                 # stale_ht
@@ -254,13 +253,12 @@ end
     copy_tree!(t, dst, src)
 
 Copy every per-tree attribute from record `src` to record `dst` (all vector
-fields plus the `damage`/`pest_vars` matrix columns). Used by record tripling.
+fields plus the `damage` matrix columns). Used by record tripling.
 """
 @inline function copy_tree!(t::TreeList, dst::Int, src::Int)
     _copy_tree_vecs!(t, dst, src)
     @inbounds begin
         for k in 1:6; t.damage[k, dst]    = t.damage[k, src];    end
-        for k in 1:5; t.pest_vars[k, dst] = t.pest_vars[k, src]; end
         for k in 1:5; t.ffe_oldcrw[k, dst] = t.ffe_oldcrw[k, src]; end
         for k in 1:6; t.ffe_crownw[k, dst] = t.ffe_crownw[k, src]; end
         t.fm_oldht[dst] = t.fm_oldht[src]; t.fm_oldcrl[dst] = t.fm_oldcrl[src]
@@ -405,7 +403,7 @@ comcup!(t::TreeList; onmove = nothing) = tredel_compact!(t; thresh = 1f-5, onmov
     permute_records!(t, lo, perm)
 
 Reorder the contiguous record block `lo:lo+length(perm)-1` so that position `lo+k-1` receives the record that
-was at `perm[k]` (every per-tree vector field plus the damage/pest_vars/ffe_oldcrw columns). `perm` must be a
+was at `perm[k]` (every per-tree vector field plus the damage/ffe_oldcrw columns). `perm` must be a
 permutation of that block. Used to lay newly established records out in FVS's per-plot booking order.
 """
 function permute_records!(t::TreeList, lo::Int, perm::Vector{Int})
@@ -416,7 +414,6 @@ function permute_records!(t::TreeList, lo::Int, perm::Vector{Int})
         @inbounds for k in eachindex(perm); v[lo + k - 1] = tmp[k]; end
     end
     t.damage[:, lo:hi]     = t.damage[:, perm]
-    t.pest_vars[:, lo:hi]  = t.pest_vars[:, perm]
     t.ffe_oldcrw[:, lo:hi] = t.ffe_oldcrw[:, perm]
     t.ffe_crownw[:, lo:hi] = t.ffe_crownw[:, perm]
     return t

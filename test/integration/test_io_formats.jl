@@ -15,7 +15,7 @@ const TRE = joinpath(Oracle.FVSSN_TESTS, "snt01.tre")
 strip_sp(r::TreeRecord) = TreeRecord(
     r.plot, r.id, r.tpa, r.history, rpad(strip(r.species_code), 8), r.dbh, r.diam_growth,
     r.height, r.top_height, r.ht_growth, r.crown_pct, r.damage, r.mort_code, r.cut_code,
-    r.pest_vars, r.birth_age)
+    r.plot_vars, r.birth_age)
 
 @testset "CSV trees: lossless round-trip" begin
     recs = read_tree_file(TRE)

@@ -265,7 +265,7 @@ mutable struct Control
     first_live_rec::Int32        # first active tree record              (IREC1)
     dead_rec_cutoff::Int32       #                                       (IREC2)
     irecnt::Int32                #                                       (IRECNT)
-    irecrd::Int32                #                                       (IRECRD)
+    irecrd::Int32                #                                       (IRECRD: records read, intree.f:87/:204)
     start_year::Int32            # start date (year)                     (ISTDAT)
     ithnpa::Int32; ithnpi::Int32; ithnpn::Int32   # thinning point counters
     ntrees_active::Int32         # active tree records (mirror TreeList.n)(ITRN)
@@ -870,7 +870,6 @@ mutable struct PlotData
     n_site_trees::Int32         #                                       (NSITET)
     stand_origin::Int32         # 0=natural 1=plantation              (ISTDORG)
 
-    point_ids::Vector{Int32}    # subplot id vector (MAXPLT)           (IPVEC)
     sp_format::Vector{Int32}    # per-species code format              (JSPIN)
     valid_habitat::Vector{Int32}# valid habitat codes (122)           (JTYPE)
 
@@ -936,20 +935,10 @@ mutable struct PlotData
     # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
     # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
     fuel_model_input::Int32
-    # Per-inventory-point topography (PSLO/PASP, esplt2.f), indexed by point id (1..MAXPLT). Loaded once from the
-    # FVS_TREEINIT per-tree SLOPE/ASPECT columns (each tree carries its plot's topo). Used by AUTOES establishment
-    # (ESTPP/species-probs read per-point SLO/XCOS/XSIN, estab.f:476); 0 when the DB slope is missing (#143). Empty
-    # ⇒ fall back to the stand slope/aspect (TREEDATA / no per-plot topo).
-    point_slope::Vector{Float32}    # per-point slope fraction 0..1        (PSLO)
-    point_aspect::Vector{Float32}   # per-point aspect radians             (PASP)
-    # esplt1.f:59-62 (called once per NEW inventory point by intree.f:356): IPPREP(point)=−1 ⇔ the point's FIRST tree record
-    # carries IMC1=8 (a nonstockable point). esplt2.f:168-178 drops those points from the establishment point list IPTIDS.
-    point_nonstk::Vector{Bool}      # per internal point index: nonstockable (IPPREP=−1)
     # The WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), over what HABTYP put there. `habitat_input` (and the
     # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
     rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
     rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
-    iphab::Int32                    # IPHAB of every plot after a SETSITE habitat = ITYPE (grincr.f:105-107); 0 = ESPLT2's
     ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
 end
 
@@ -959,7 +948,7 @@ function PlotData()
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
-        zeros(Int32,MAXPLT), zeros(Int32,MAXSP), zeros(Int32,122),
+        zeros(Int32,MAXSP), zeros(Int32,122),
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,40.0f0,5.0f0,0.0f0,
         0.0f0,0.0f0,0.0f0,0.0f0,300.0f0,1.0f0,0.0f0,0.0f0,0.0f0,0.0f0,3.14159265f0,
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,
@@ -968,9 +957,7 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
-        Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
-        Bool[],                         # point_nonstk (treeinput.jl ingest)
-        false, false, Int32(0), Int32(0), # rd_itype3, rcon_itype3, iphab, ci_itype
+        false, false, Int32(0),         # rd_itype3, rcon_itype3, ci_itype
     )
 end
 
@@ -1372,6 +1359,33 @@ end
 
 const ESETPR_NONE = (zmech = 0f0, zburn = 0f0, pmech = 0f0, pburn = 0f0, ialn2 = 0, ialn3 = 0)
 
+"""
+The plot site data of the establishment COMMON (/ESHAP/ PSLO, PASP, IPHAB, IPHYS, IPPREP, IPTIDS, NPTIDS, IPINFO and the
+/ESHAP2/ NSID list ESPLT1 hands to ESPLT2). Before `esplt2!` the arrays hold what ESPLT1 / the PLOTINFO keyword stored, by input
+plot; after it the decoded values by inventory point, read through NNID = IPTIDS(NN). `esinit.f` resets only NPTIDS, IPINFO, LOAD
+and NSTK, so a slot this stand did not write keeps the previous stand's value: it is `ESHAP_UNSET*` until `esplt2!`, which takes it
+from `carry_eshap!`'s copy (0 for the first stand). Code: src/engine/plotdata.jl.
+"""
+mutable struct EshapPlots
+    ipinfo::Int32               # 0 no plot data, 1 PLOTINFO, 2 tree records, 3 some plots without PLOTINFO, 4 all nonstockable
+    nptids::Int32
+    iptids::Vector{Int32}
+    pslo::Vector{Float32}
+    pasp::Vector{Float32}
+    iphab::Vector{Int32}
+    iphys::Vector{Int32}
+    ipprep::Vector{Int32}       # also ESTAB's per-plot site preps (LOAD compression, ESPREP sampling), as in FVS
+    nsid::Vector{Int32}         # NSID(1:NSTK): nonstockable plot ids PLOTINFO has no card for (esplt1.f:89-90)
+    decoded::Bool               # ESPLT2 has run
+end
+const ESHAP_UNSETF = NaN32
+const ESHAP_UNSET = typemin(Int32)
+EshapPlots() = EshapPlots(Int32(0), Int32(0), zeros(Int32, MAXPLT), fill(ESHAP_UNSETF, MAXPLT), fill(ESHAP_UNSETF, MAXPLT),
+                          fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), Int32[], false)
+
+"One plot group's ESSUBH inputs (estab.f:475-493): BAA=BAAA(NNID) in [1,400], XCOS, XSIN, SLO, IHTSER=MYHTS(IHAB), IPHY."
+const EsPointInputs = @NamedTuple{baa::Float32, xcos::Float32, xsin::Float32, slo::Float32, ihtser::Int, iphy::Int}
+
 mutable struct Establishment
     active::Bool
     idsdat::Int32       # date of disturbance (ESTAB keyword); -9999 = unset (ESNUTR defaults it)
@@ -1512,13 +1526,10 @@ mutable struct Establishment
     # records (IPINFO 1-4: every FIA-DB stand with ≥1 tree row); estab.f:167-170 (>20 yr past inventory), :246 (an
     # ingrowth call) and esetpr.f (a MECHPREP/BURNPREP) clear it — permanently (it is never set again).
     load::Bool
-    # The ESSUBH inputs of each inventory point for this cycle's DO 322 PLANT/NATURAL heights (estab.f:473-493, set
-    # once per point in the plot loop): (BAA=BAAA(NNID) clamped [1,400], XCOS=COS(PASP)·SLO, XSIN=SIN(PASP)·SLO,
-    # SLO=PSLO(NNID)); IHTSER=MYHTS(IHAB), IPHY. Filled by ie_autoes_establish! (IE/EM) before the tally; empty ⇒
+    # The ESSUBH inputs of each plot group NN for this cycle's DO 322 PLANT/NATURAL heights (estab.f:473-493, set once per
+    # point in the plot loop, NNID=IPTIDS(NN)). Filled by ie_autoes_establish! before the tally; empty ⇒
     # estb_planted_height falls back to the stand values.
-    es_pt_hin::Vector{NTuple{4,Float32}}
-    es_hin_ihtser::Int32
-    es_hin_iphy::Int32
+    es_pt_hin::Vector{EsPointInputs}
     # ITRNIN (estab.f:156 ITRNIN=ITRN+1): the first record of this cycle's ESTAB call still to be grown by its closing
     # ESGENT (estab.f:1493). A mid-ESTAB ESCPRS (estab.f:1183-1189, strp :562-568, ak :1968-1974) resets it to ITRN+1.
     itrnin::Int32
@@ -1566,10 +1577,7 @@ mutable struct Establishment
     # (estab.f:1509-1600 estb, strp :712-790, ls, metric/strp, ak :2373-2428), which follows the closing ESGENT that
     # accumulates SUMPX/SUMPI. Set only when the DBS REGREPTS tables are requested; nothing otherwise.
     rpt::Any
-    # Each inventory point's site-prep code from the tree data (esplt1.f:73 IPPREP(NPTIDS)=IPVARS(5), the first record of the
-    # point — DB column SITEPREP; esplt2.f:229 anything outside 1..4 ⇒ 1), by internal point id. ESTAB's LOAD=1 tally
-    # replicates it (estab.f:338-352, strp :207-221, ak). Empty ⇒ every point 1 (NULL SITEPREP, TREEDATA input).
-    point_prep::Vector{Int32}
+    eshap::EshapPlots             # the plot site data (ESPLT1 / PLOTINFO / ESPLT2), src/engine/plotdata.jl
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
@@ -1579,9 +1587,9 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, Int32[], nothing,
+                                EsPointInputs[], Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
-                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, Int32[])
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, EshapPlots())
 
 mutable struct DbsState
     enabled::Bool

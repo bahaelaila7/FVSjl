@@ -823,7 +823,7 @@ function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
     (tpa = oldtpa, ba = stand_ba(s), rmsqd = stand_qmd(s), dr016 = _ev_dr016(s, oldtpa),
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = s.trees.n > 0 ? stand_sdimax(s) : 0f0,
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
      tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
      bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
 end
@@ -842,7 +842,7 @@ function summary2_after(s::StandState, rem, b)
     rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
                        met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
     (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = s.trees.n > 0 ? stand_sdimax(s) : 0f0,
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 

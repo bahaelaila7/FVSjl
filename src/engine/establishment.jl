@@ -296,35 +296,6 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
 end
 
 """
-    estab_iptids(state) -> Vector{Int}
-
-The establishment point list IPTIDS(1:NPTIDS) (esplt2.f:166-202, the no-PLOTINFO path): NN → the internal inventory
-point index NNID whose BAAA/OVER/PSLO/PASP/BAAINV the plot group NN reads (estab.f:429/473) and on which its new trees
-are booked (ITRE=NNID, estab.f:1208/1296/1409). The tree-data points whose esplt1.f site-prep code IPPREP is ≥0, in
-point order — a point whose FIRST record carries IMC1=8 is nonstockable (esplt1.f:59-62, IPPREP=−1) and is dropped —
-then IPTINV−NONSTK−N padded points (N = tree-data points) with IPTIDS(NPTIDS)=NPTIDS (:184-193); none left ⇒ one point
-(IPINFO=4, :198-202/:254-257). So NPTIDS = IPTINV−NONSTK only when the tree data has no more stockable points than that:
-a stand whose DESIGN counts a nonstockable point that no record marks (IMC1 8) keeps all N tree-data points.
-"""
-estab_iptids(s::StandState)::Vector{Int} = _estab_esplt2(s)[1]
-
-"IPINFO = 4 (esplt2.f:198-202): no stockable tree-data point and no padded one — ESNUTR skips the tally (GOTO 300)."
-estab_ipinfo4(s::StandState)::Bool = _estab_esplt2(s)[2]
-
-function _estab_esplt2(s::StandState)
-    p = s.plot
-    ns = p.point_nonstk
-    n = length(ns)
-    ids = Int[k for k in 1:n if !ns[k]]
-    for _ in 1:(Int(p.points_inv) - Int(p.nonstockable) - n)
-        push!(ids, length(ids) + 1)
-    end
-    none = isempty(ids)
-    none && push!(ids, 1)
-    return ids, none
-end
-
-"""
     snapshot_esb_inputs!(state)
 
 Freeze the AUTOES ESB1 BAAOLD at stand SETUP, mirroring FVS `base/fvs.f:201 CALL ESFLTR`
@@ -496,7 +467,7 @@ tree was created. No-op unless an ESTAB packet is active.
 # s.rng.es0 — the caller positions it at the plot's post-ESAVE state), +HTADJ, floor 0.05 (else +HTADJ, floor XMIN),
 # cap HHTMAX. Shared by the AUTOES tally (NBEST ranks the planted trees at these heights, :1090-1144) and by
 # establish! (which books them), so both see identical values.
-# `pt` = the plot's inventory point (its BAAA/PSLO/PASP, estab.f:473-482, from s.estab.es_pt_hin; 0 ⇒ stand values),
+# `pt` = the plot group NN (its point's BAAA/PSLO/PASP/IPHAB/IPHYS, estab.f:473-493, from s.estab.es_pt_hin; 0 ⇒ stand values),
 # `iprep` = the plot's site prep (IPREP=ITYPEP), `gentim` = estab.f's running GENTIM at this call (NaN ⇒ :448 FINT−5).
 function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32, dil::Float32;
                              pt::Int = 0, iprep::Int = 1, gentim::Float32 = NaN32)::Float32
@@ -513,13 +484,9 @@ function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32
     iage = trunc(Int, age0 + 0.5f0); iage < 1 && (iage = 1); iage > 20 && (iage = 20)
     age = age0 + trage; age < 1f0 && (age = 1f0)
     hin = s.estab.es_pt_hin
-    baa, xc, xs, slo = (1 <= pt <= length(hin)) ? hin[pt] :
+    baa, xc, xs, slo, ihts, iphy = (1 <= pt <= length(hin)) ? hin[pt] :
         (clamp(s.plot.basal_area, 1f0, 400f0), s.plot.slope*fcos(s.plot.aspect), s.plot.slope*fsin(s.plot.aspect),
-         s.plot.slope)
-    # KT: the estb habitat bracket input is ICL5 (kt_site_index_setup!; grinit default 571) — p.habitat_code is KKTYPE
-    ihts = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_ihtser) :
-           estb_ihtser(s)
-    iphy = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_iphy) : 3
+         s.plot.slope, estb_ihtser(s), 3)
     ipr = clamp(iprep, 1, 4)
     disp = emsqr * dil * _IE_ES_BNORML[iage]
     bwp = s.estab.bw_plant[iprep == 2 ? 2 : iprep == 3 ? 3 : 1]     # /ESWSBW/ (BWB4, BWAF) at :1023 (estab.f:631-637)
@@ -569,24 +536,6 @@ end
 # or, with neither keyword, strp/esprep.f's flat 0.75/0.20/0.05 — and later tallies reuse it. Each point's replicates
 # are processed grouped by prep type (DO 202 ITYPEP), so replicate slot k of a point takes the k-th smallest prep of its
 # block (ie_esetpr_sample). Only TT's PP essubh reads it (UPRE(IPREP), tt/essubh.f:57,123).
-"""
-    es_load_ipprep(s, iptids, idup) -> Vector{Int32}
-
-ESTAB's LOAD=1 site preps (estb/estab.f:338-352, strp/estab.f:207-221): IPPREP(NN)=IPPREP(IPTIDS(NN)) — the plot data's
-code of each stockable point (`estab.point_prep`) — then IPPREP(I·NPTIDS+N)=IPPREP(N) for I=1..IDUP, so flat slot j holds
-point mod1(j,NPTIDS)'s code. The tally reads point NN's IDUP plots as the contiguous block (NN−1)·IDUP+1..NN·IDUP (DO 39) and
-processes them by ascending prep (DO 202), so each block is returned sorted, as `ie_esetpr_sample` does.
-"""
-function es_load_ipprep(s::StandState, iptids::AbstractVector{<:Integer}, idup::Integer)::Vector{Int32}
-    pp = s.estab.point_prep; np = length(iptids); di = Int(idup)
-    base = Int32[(k = Int(iptids[nn]); 1 <= k <= length(pp) ? pp[k] : Int32(1)) for nn in 1:np]
-    f = Int32[base[mod1(j, np)] for j in 1:(np * di)]
-    if di > 1
-        for b in 0:(np - 1); sort!(view(f, b * di + 1:(b + 1) * di)); end
-    end
-    return f
-end
-
 function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer, yr::Integer, per::Integer)
     ntally == 1 && (s.estab.es_seed = floor(esrann!(s.rng) * 100000f0 + 0.5f0))
     esd = s.estab.es_seed
@@ -606,8 +555,7 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
             # strp/estab.f:207-226 LOAD=1: IPPREP replicated from the plot data — esplt1.f:73 IPVARS(5) (the tree records'
             # SITEPREP), esplt2.f:229 anything outside 1..4 ⇒ 1 (NONE); FIA SITEPREP is NULL ⇒ every plot 1. No ESPREP
             # sampling. MEASURED FVStt_up 2780339010690 PLANT PP: IPREP 1 on all 50 plots (jl sampled ESPREP 0.75/0.20/0.05 ⇒ 13 plots IPREP 2|3).
-            _ipt = estab_iptids(s)
-            s.estab.es_ipprep = es_load_ipprep(s, length(_ipt) == nptids ? _ipt : collect(1:nptids), idup)
+            s.estab.es_ipprep = es_load_ipprep!(s, idup)
             return s
         end
         sumup = if ep.ialn2 == 1 || ep.ialn3 == 1
@@ -615,7 +563,7 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
         else
             ie_esetpr_normalize(0.75f0, 0.20f0, 0.05f0, 0, 0)
         end
-        s.estab.es_ipprep = Int32.(ie_esetpr_sample(sumup, wk6, nptids, idup))
+        s.estab.es_ipprep = es_sample_ipprep!(s, sumup, wk6, idup)
     end
     return s
 end
@@ -878,6 +826,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # guard so a 432 fires exactly once per cycle it is due, independent of the regen idempotency.
     isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per)
     yr in s.estab.years_done && return false
+    estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
     # PLANT/NATURAL dates < 1000 are CYCLE NUMBERS (FVS 1-based), not calendar years — the same OPNEW/OPFIND
     # convention cuts! applies (cuts.jl:203-208). Without the cycle-number clause a `PLANT 2 ...` (cycle 2) never
     # matched `yr <= a.year` (2016 <= 2 is false) ⇒ planting silently never fired (bit vs live only on real FIA
@@ -889,10 +838,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
     # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
-    nptids = length(estab_iptids(s))
-    # estab.f:199-207: IDUP = smallest I with NPTIDS·I ≥ MINREP = CEIL(MINREP/NPTIDS) (not floor); the
-    # MAXPLT cap doesn't bind for the divergent 1<NPTIDS<MINREP cases. NPTIDS=1 ⇒ ceil=floor=50 (BARE stand).
-    idup   = max(1, cld(Int(s.estab.minrep), nptids))   # MINPLOTS keyword (esin.f MINREP; default 50)
+    nptids = Int(esplt2!(s).estab.eshap.nptids)
+    idup   = estab_idup(nptids, s.estab.minrep)         # MINPLOTS keyword (esin.f MINREP; default 50)
     dupnpt = Float32(nptids * idup)
     # strp ESNUTR/ESTAB (TT/UT): ESTAB runs whenever esnutr.f schedules a tally (estab_prep_esnutr! →
     # est.cyc_ntally), not only when a PLANT/NATURAL is due. A new ESTAB date restarts NTALLY=1 (fresh ESDRAW off the
@@ -972,16 +919,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # coefficient is tiny (4.6e-5), so a bare/sparse stand (CCF≈0) is unchanged to print resolution.
     created = false
     nstart = t.n        # tree count before establishment (phase-2 crown pass starts here)
-    # IPTIDS (esplt2.f:77-131): the STOCKABLE inventory point indices, indexed by the estab outer loop
-    # (estab.f:313 `ITRE=IPTIDS[nn]`) — NOT the raw loop counter nn. A nonstockable plot (its `mort_code==8`
-    # ".tre" record is skipped in treeinput.jl:91) has NO stored tree, so it is absent from the overstory
-    # plot_ids; the stockable points are exactly the distinct plot_ids that DO carry a record. Using nn
-    # directly put regen on the nonstockable point and skipped a stockable one, reading the wrong
-    # `density.point_ccf[plot_id]` ⇒ the estab_pccf 7-tree crown residual (plant_stocked point 7 nonstockable).
-    # FALLBACK to nn when the count doesn't match NPTIDS (bare stands: no overstory ⇒ empty ⇒ identity nn),
-    # so every no-nonstockable-point scenario stays bit-exact.
-    iptids = sort(unique(Int(t.plot_id[i]) for i in 1:nstart))
-    use_iptids = length(iptids) == nptids
+    # Plot group NN books its trees on inventory point NNID=IPTIDS(NN) (estab.f:313 / strp, ls alike): nonstockable points are
+    # not in the list, so NN itself put regen on one and read the wrong `density.point_ccf`.
+    iptids = estab_iptids(s)
     # REGENT-LESTB's BALMOD competition uses the PRE-establishment density — the new seedlings do NOT compete
     # in their own creation cycle (live FVSne debug: GMOD=1.0 / AVH=0 for a BARE stand; the DENSE/BAL the cycle
     # uses predates the regen). Snapshot the BAL over the existing overstory (1:nstart) NOW, before any seedling
@@ -1069,15 +1009,14 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # ls/estab.f:355-357), BAAA from the gradd.f:192 DENSE: read by the TT PP ESSUBH and by the PLANT/NATURAL shade code.
     _shade = any(a -> (i = unsafe_trunc(Int, a.params[6]); i == 1 || i == 2), due)
     _pl_baaa = (s.variant isa Teton || _shade) ? estab_dense_baaa(s) : Float32[]
-    _pl_iptids = (s.variant isa Teton || _shade) ? estab_iptids(s) : Int[]
     # Shade sums, once per ESTAB call (strp/estab.f:293-310, estb/estab.f:426-443, ls/estab.f:300-313):
     # SUM1 = Σ TBAAA, SUM2 = Σ SUM1/TBAAA over the inventory points, TBAAA = max(BAAA(IPTIDS(NN)), 1) (no 400 cap).
     _sh_sum1 = 0f0; _sh_sum2 = 0f0
     if _shade
-        for nid in _pl_iptids
+        for nid in iptids
             tb = nid <= length(_pl_baaa) ? _pl_baaa[nid] : 0f0; tb < 1f0 && (tb = 1f0); _sh_sum1 += tb
         end
-        for nid in _pl_iptids
+        for nid in iptids
             tb = nid <= length(_pl_baaa) ? _pl_baaa[nid] : 0f0; tb < 1f0 && (tb = 1f0); _sh_sum2 += _sh_sum1 / tb
         end
     end
@@ -1143,7 +1082,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # denser plots), 2 ⇒ PTREE·NPTIDS·(SUM1/FTEMP)/SUM2 (more on the open plots); the stand total is conserved.
             ish = unsafe_trunc(Int, a.params[6])
             if ish == 1 || ish == 2
-                _nidh = _pl_iptids[nn]
+                _nidh = iptids[nn]
                 ftemp = clamp(_nidh <= length(_pl_baaa) ? _pl_baaa[_nidh] : 0f0, 1f0, 400f0)
                 ptree = ish == 1 ? ptree * nptids * ftemp / _sh_sum1 : ptree * nptids * (_sh_sum1 / ftemp) / _sh_sum2
             end
@@ -1222,7 +1161,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     # (D≥REGNBK) basal area ×PI/GROSPC (dense.f:212-213) — not the stand BA, which is stale here (the
                     # cycle-start value) and counts the sub-REGNBK trees. MEASURED FVStt_up 2780339010690 PLANT 2 PP:
                     # BAA 155.805 (stand BA 133.654) ⇒ HHT 0.44445 vs jl 0.48585 for the first record.
-                    _nid = _pl_iptids[nn]
+                    _nid = iptids[nn]
                     _baa = clamp(_nid <= length(_pl_baaa) ? _pl_baaa[_nid] : 0f0, 1f0, 400f0)
                     _pnt = -1.99480f0 + 1.53946f0 * flog(_aget) - 0.00402f0 * _baa -
                            0.14710f0 + _upre - 0.01155f0 * s.plot.elevation
@@ -1531,7 +1470,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # the planted TPA spread evenly over NPTIDS points each point_ba comes back
                 # to the full stand BA — matching the oracle's pba=ba_v fallback (PTBAA≤0)
                 # for fresh establishment, for any NPTIDS (NPTIDS=1 ⇒ this is point 1).
-                t.plot_id[n]     = use_iptids ? Int32(iptids[nn]) : Int32(nn)   # IPTIDS[nn] = nn-th STOCKABLE point
+                t.plot_id[n]     = Int32(iptids[nn])
                 t.crown_pct[n]   = Int32(0)            # crown set in phase 2 (REGENT lestb)
                 t.crown_ratio[n] = 0f0
                 t.norm_ht[n]     = Int32(0)
@@ -2207,6 +2146,7 @@ function estab_prep_esnutr!(s::StandState)
             end
         end
     end
+    estab_ipinfo4(s) && (ntally = chosen = 0)           # strp/esnutr.f:296 GOTO 300: no ESTAB, the tally deleted, not done
     est.cyc_ntally = Int32(ntally); est.cyc_ntally_year = yr
     if ntally > 0
         est.prep_ntally = Int32(ntally)

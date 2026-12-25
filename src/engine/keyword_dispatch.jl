@@ -1324,7 +1324,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     end
     rec.present[3] && (p.stand_age = nint(v[3]))
     rec.present[4] && (p.aspect = v[4] * 0.0174533f0)   # degrees → radians (utils.f)
-    rec.present[5] && (p.slope  = v[5] / 100f0)         # percent → fraction (utils.f)
+    rec.present[5] && (p.slope  = max(v[5] / 100f0, 0f0))   # percent → fraction, negative ⇒ 0 (trnslo.f:21-22)
     # IASPEC=IFIX(ASPECT), ISLOP=IFIX(SLOPE) (initre.f:436-437): the raw integer degrees/percent the establishment
     # model decodes as IASPEC*0.0174533 / ISLOP*0.01 (esplt2.f:54-55) — NOT the growth-model SLOPE/100 (1 ULP apart).
     rec.present[4] && (p.aspect_deg = trunc(Int32, v[4]))
@@ -3301,13 +3301,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             v = r.present[1] ? r.values[1] : 0f0
             s.estab.pasmax = v < 1f0 ? 1f0 : v
         elseif k == "PLOTINFO"
-            # esin.f opt 10 → IPINFO=1 + reads per-plot site CARDS (ID,slope,aspect,habitat,physio,prep) from the
-            # keyfile via esplt1/esplt2 (the LEGACY TREEDATA plot-card input format). STRUCTURALLY INAPPLICABLE to
-            # jl's DATABASE/FIA input pipeline: jl takes per-plot SLOPE/ASPECT from the DB reader (point_slope/
-            # point_aspect), IPINFO stays 0, and a real jl keyfile never carries PLOTINFO plot cards. Validating it
-            # bit-exact would require porting the entire legacy plot-card reader (esplt1.f/esplt2.f) and a non-DB
-            # input keyfile — outside the reachable DB regime. Consumed-inert (the plot-card lines it would introduce
-            # are a legacy-only construct jl's DB path does not emit).
+            kw_plotinfo!(s, r, kr)                            # esin.f option 10 (plotdata.jl)
+            s.control.fatal && return
         end
     end
     # END processing (esin.f:148-203). Two distinct IDSDAT outcomes:
@@ -3369,7 +3364,8 @@ const _DBSIN_TABLE = Set(["END", "DSNOUT", "SQLOUT", "SUMMARY", "COMPUTDB", "TRE
     "ATRTLIDB", "DWDVLDB", "DWDCVDB", "RDSUM", "RDDETAIL", "RDBBMORT", "CALBSTDB", "INVSTATS", "REGREPTS", _DBSIN_VBC...])
 
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
-    dbs_in = s.control.dbs_in_file; standsql = ""; treesql = ""   # DSNIN persists (DBSCOM); StandSQL/TreeSQL per block
+    dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
+    mordat = false                                     # MORDAT: a TreeSQL was executed in this block
     out_req = false                                    # an output table was requested in this block
     while true
         r = read_keyword!(kr)
@@ -3416,12 +3412,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
                 q = "SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
                     rstrip(s.plot.stand_id) * "' AND Inv_Year = " * string(Int(s.control.cycle_year[1]))
-                ok = try
-                    db = SQLite.DB(dbs_in); try SQLite.Stmt(db, q); true finally close(db) end
-                catch
-                    false
-                end
-                ok ? (standsql = q) : rcdset!(s, 2)
+                fia_standsql!(s, dbs_in, q)
             end
         elseif k == "SQLOUT" || k == "SQLIN"
             # dbsin.f options 3 / 16 (:178-201, :422-441): DBSIN_GETCMD reads the SQL to EndSQL; field 1 blank ⇒ DBSEXECSQL now
@@ -3437,14 +3428,27 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 end
             end
         elseif k == "STANDSQL"
-            standsql = something(_read_dbs_sql!(kr, s), "")
-            # dbsstandin.f:216 CALL DBSCASE(1) as the stand is read: IFORSURE=1 forces the case, opening DSNOUT (the DBSINIT
-            # default 'FVSOut.db' when none was given) and assigning CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is
-            # rejected; tables requested afterwards go to the already-open DSNOUT (measured live: FVSOut.db).
-            # (BC/ON link metric/vdbsqlite/dbsstandin.f, which has NO DBSCASE call — the case stays unassigned.)
-            _metric_variant(s.variant) || dbs_force_case!(s)   # before the DB STAND_CN (dbsstandin.f:216 vs :487)
+            # dbsin.f option 11 (:311-333): the command runs as its card is read. DBSSTANDIN's DBSCASE(1) (dbsstandin.f:216,
+            # IFORSURE=1) forces the case, opening DSNOUT (the DBSINIT default 'FVSOut.db' when none was given) and assigning
+            # CASEID (dbscase.f:171-235) ⇒ any later DSNOUT is rejected; tables requested afterwards go to the already-open
+            # DSNOUT (measured live: FVSOut.db).
+            sql = _read_dbs_sql!(kr, s)
+            if sql !== nothing
+                sql, kode = dbsprssql(s, sql, false)
+                # :322-329 a %token% FVS does not know (KODE 0): RCDSET 2 and RETURN — DBSIN is left, INITRE reads the rest
+                # of the block as main keywords
+                kode == 0 && (rcdset!(s, 2); break)
+                isempty(dbs_in) || fia_standsql!(s, dbs_in, sql)
+            end
         elseif k == "TREESQL"
-            treesql = something(_read_dbs_sql!(kr, s), "")
+            # dbsin.f option 12 (:335-375): DBSPRSSQL after the StandSQL's STAND_CN is in place; same KODE 0 RETURN (:351-356).
+            # MORDAT only when the command prepared (:359-362)
+            sql = _read_dbs_sql!(kr, s)
+            if sql !== nothing
+                sql, kode = dbsprssql(s, sql, false)
+                kode == 0 && (rcdset!(s, 2); break)
+                isempty(dbs_in) || (mordat |= fia_treesql!(s, dbs_in, sql))
+            end
         elseif k == "SUMMARY"
             # dbsin.f:204-205: ISUMARY=1, or 2 when field 1 is 2 ⇒ FVS_Summary2 instead of FVS_Summary (the last card wins)
             s2 = r.present[1] && r.values[1] == 2
@@ -3529,12 +3533,9 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     end
     # DBSINIT defaults DSNOUT='FVSOut.db' (live FVS writes the requested tables there when no DSNOUT is given).
     (out_req && isempty(s.control.dbs_out_file)) && (s.control.dbs_out_file = "FVSOut.db")
-    # DATABASE INPUT: pull the stand + tree list from the FIA "FVS-ready" SQLite DB, the
-    # STDINFO/SITECODE/DESIGN/TREEDATA-card equivalent (dbsstandin.f/dbstreesin.f).
-    (!isempty(dbs_in) && (!isempty(standsql) || !isempty(treesql))) && load_fia_stand!(s, dbs_in, standsql, treesql)
     # dbsin.f:356-362: an executed TreeSQL sets MORDAT=.TRUE., so INITRE's "ensure INTREE was called" fallback
     # (initre.f:271) never reads the <stem>.tre file on top of the database trees. Tell the caller.
-    return !isempty(dbs_in) && !isempty(treesql)
+    return mordat
 end
 
 """
@@ -4472,7 +4473,7 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     elseif !ispath(name)
         touch(name)
     end
-    kr.units[Int(trunc(a1))] = name
+    kr.units[Int(trunc(a1))] = name; delete!(kr.unit_pos, Int(trunc(a1)))
     return
 end
 
@@ -4891,11 +4892,14 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "TREEDATA"                         # initre.f option 4: fields 3/4 = SDLO/SDHI, 5 = screened species
         _kw_screen!(s, rec, 3, 4, 5; species_only_if_set = true)
         rec.present[1] && (kr.istdat = Int(trunc(rec.values[1])))   # initre.f:628 ISTDAT=IFIX(ARRAY(1))
-        load_trees!(s, _istdat_path(kr, base_path); kr = kr); fl.trees_loaded = true
+        # initre.f:613-614: a non-blank field 2 (any value) ⇒ IRDPLV=1, the records' plot site fields are read
+        load_trees!(s, _istdat_path(kr, base_path); kr = kr, irdplv = rec.present[2] ? 1 : 0); fl.trees_loaded = true
+    elseif kw == "REWIND"                           # initre.f option 18: unit in field 1, default ISTDAT
+        delete!(kr.unit_pos, rec.values[1] >= 1f0 ? unsafe_trunc(Int, rec.values[1]) : kr.istdat)
     elseif kw == "OPEN";   kw_open!(s, rec, kr)       # initre.f opt 84 → keyopn.f
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
-            delete!(kr.units, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
+            delete!(kr.units, Int(trunc(rec.values[1]))); delete!(kr.unit_pos, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
         else
             errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
         end
@@ -5063,10 +5067,17 @@ TREEDATA). Returns the terminating reason (:process, :stop, :eof).
 function _process_errgro!(s::StandState, notrees::Bool)
     # FVS08 (initre.f:280-285) is written before the default HABTYP's FVS14 (:384-387; canada/bc/initre.f:291 / :393):
     # MEASURED FVSkt_up bare FIA stands 22404917010497 / 31445998010690 / 720724089290487 — FVS_Error FVS08 then FVS14.
-    (s.trees.n < 1 && !notrees) && errgro!(s, 8; irec1 = s.trees.n, irecrd = s.trees.n + s.trees.ndead)
+    if s.trees.n < 1 && !notrees
+        errgro!(s, 8; irec1 = s.trees.n, irecrd = s.control.irecrd)
+        s.control.lstknt = Int32(0); s.control.nstknt = Int32(0)     # :291-292 LSTKNT=1 (IPTKNT 0), NSTKNT=0
+    end
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
+    s.plot.user_forest_code == 0 && _stdinfo_forkod!(s)    # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD, after FVS08/09, before HABTYP
+    s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03
     if !s.control.habtyp_done
         habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+        # sn/habtyp.f:135-144: that call also leaves PCOM = SNECU(122), 231DD (its DG, site and fuel terms)
+        s.variant isa Southern && (s.plot.eco_unit = rpad(resolve_eco_unit("", 0), 10))
     elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} && s.plot.habitat_input == 0
         _r56_habtyp_pass2!(s)
     end
@@ -5102,13 +5113,11 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
     finish(reason) = (_ev_close!(s);
                       nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
-                      load_trees!(s, base_path * ".tre");
+                      load_trees!(s, _istdat_path(kr, base_path); kr = kr, inline = false);
                       s.control.fatal && return :fatal;      # INTREE's FVS13 (initre.f:2108 IRTNCD test ⇒ RETURN)
                       # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
                       # (initre.f:263-267 LSTKNT=1, NSTKNT=0 ⇒ IPTKNT 0 ⇒ IPTINV 1 unless the file's NPTS / DESIGN gave it)
                       (s.control.lorgprep && !fl.trees_loaded) && (s.control.lstknt = Int32(0); s.control.nstknt = Int32(0));
-                      reason === :process && s.plot.user_forest_code == 0 && _stdinfo_forkod!(s);   # initre.f:383
-                      reason === :process && !s.control.forkod_ran && forkod_errgro!(s, 0);   # its FVS03 (KODFOR=0), before HABTYP's
                       reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
         rec = read_keyword!(kr)

@@ -753,7 +753,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["YES"] = 1f0; d["NO"] = 0f0; d["ALL"] = 0f0
     d["CYCLE"] = Float32(fvscyc)
     d["NUMTREES"] = Float32(s.trees.n)
-    d["BSDIMAX"] = s.trees.n > 0 ? stand_sdimax(s) : 0f0                       # BTSDIX = SDICAL (grincr.f:243)
+    d["BSDIMAX"] = stand_sdimax(s)                                            # BTSDIX = SDICAL (grincr.f:243)
     d["BSDI"] = stand_sdi_reineke(s)                                           # SDIBC
     d["BRDEN"] = _ev_rden(d["BBA"], dn.rmsqd)
     d["BRDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
@@ -855,7 +855,7 @@ function _ev_load_g2!(s::StandState, rem)
     met && (rm = 0f0; rs = 0f0)                                                # CMCUT = Σ PREM·MCFV with MCFV ≡ 0 (metric vols.f)
     d["RTPA"] = rt / g; d["RTCUFT"] = rc / g; d["RMCUFT"] = rm / g
     d["RBDFT"] = rb / g; d["RSCUFT"] = rs / g
-    d["ASDIMAX"] = s.trees.n > 0 ? stand_sdimax(s) : 0f0                       # ATSDIX (grincr.f:332)
+    d["ASDIMAX"] = stand_sdimax(s)                                            # ATSDIX (grincr.f:332)
     d["ASDI"] = stand_sdi_reineke(s)                                           # SDIAC
     d["ASDI2"] = _ev_sdi_zeide(s)                                              # SDIAC2
     d["ARDEN"] = _ev_rden(d["ABA"], dn.rmsqd)

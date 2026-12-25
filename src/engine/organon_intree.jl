@@ -83,7 +83,7 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
     t = s.trees; n0 = t.n
     lo, hi, sp = c.scrn_lo, c.scrn_hi, c.scrn_sp
     c.scrn_lo = 0f0; c.scrn_hi = 999f0; c.scrn_sp = 0                    # ORG_INTREE's own screen (SDLO/SDHI/ISDSP locals)
-    ingest_tree_records!(s, recs)
+    ingest_tree_records!(s, recs; org = true)
     c.scrn_lo, c.scrn_hi, c.scrn_sp = lo, hi, sp
     @inbounds for j in 1:(t.n - n0)
         i = n0 + j

@@ -173,6 +173,11 @@ const _GRINIT_LOCATION = Dict{String,NTuple{3,Float32}}(
 function _grinit_location!(s::StandState)
     loc = get(_GRINIT_LOCATION, String(variant_code(s.variant)), nothing)
     loc === nothing || ((s.plot.latitude, s.plot.longitude, s.plot.elevation) = loc)
+    # ASPECT = 0., SLOPE = 5.0 in every <variant>/grinit.f but KT's (kt/grinit.f:161,223: 45., 30.0). STDINFO and the database
+    # stand row override them; a stand with neither runs on them (MEASURED FVSie_up).
+    asp, slo = s.variant isa Kootenai ? (45f0, 30f0) : (0f0, 5f0)
+    s.plot.aspect = asp * 0.0174533f0; s.plot.aspect_deg = trunc(Int32, asp)
+    s.plot.slope = slo / 100f0;        s.plot.slope_raw = trunc(Int32, slo)
     return s
 end
 
@@ -180,7 +185,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
                      inherited_format::AbstractString = "")
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
-    _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV defaults (before LOCATE/STDINFO/DB)
+    _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV/ASPECT/SLOPE defaults (before LOCATE/STDINFO/DB)
     # TREFMT persists across stands in FVS (it lives in COMMON; INITRE never resets it —
     # only the TREEFMT keyword changes it). A 2nd+ stand with no TREEFMT keyword inherits
     # the previous stand's format, so re-applying the BLOCK DATA default here would break

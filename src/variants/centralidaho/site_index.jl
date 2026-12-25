@@ -100,20 +100,20 @@ function ci_sitset!(s::StandState, icindx::Int, ifor::Int)
             p.sp_site_index[i] = slo + (tem - slossp) / (shissp - slossp) * (shi - slo)
         end
     end
-    # SDImax (SDIDEF). PMSDIU is a PERCENT here (CI uses PMSDIU/100).
-    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 85.0f0
+    # SDImax (SDIDEF). kw_sdimax! stores PMSDIU/100.
+    pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     bamax = s.control.ba_max
     if bamax > 0f0
         s.control.sdical_bamax = bamax              # user BAMAX (LBAMAX): SDICAL never overwrites it
         @inbounds for i in 1:19
-            p.sp_sdi_def[i] <= 0f0 && (p.sp_sdi_def[i] = bamax / (0.5454154f0 * (pmsdiu / 100f0)))
+            p.sp_sdi_def[i] <= 0f0 && (p.sp_sdi_def[i] = bamax / (0.5454154f0 * pmsdiu))
         end
     else
         bamax = CI_BAMAXA[icindx]
         s.control.sdical_bamax = bamax              # ci/sitset.f:160 BAMAX=BAMAXA(ICINDX) (the common CROWN reads)
         @inbounds for i in 1:19
             if ifor < 2
-                p.sp_sdi_def[i] <= 0f0 && (p.sp_sdi_def[i] = bamax / (0.5454154f0 * (pmsdiu / 100f0)))
+                p.sp_sdi_def[i] <= 0f0 && (p.sp_sdi_def[i] = bamax / (0.5454154f0 * pmsdiu))
             else
                 p.sp_sdi_def[i] <= 0f0 && (p.sp_sdi_def[i] = CI_R4SDI[i])   # ZEIDE
             end

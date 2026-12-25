@@ -301,7 +301,12 @@ function setsite_habitat!(s::StandState, prm1::Float32)
     snag_latch_hard!(s, Int(current_cycle_year(s)))
     s.plot.rd_itype3 = false                               # HABTYP rewrites an ITYPE the WRD carryover had overwritten
     _setsite_habitat!(s, s.variant, _ev_ifix(prm1))
-    s.plot.iphab = s.variant isa CentralIdaho ? Int32(ci_itype(s.plot, false)) : s.plot.habitat_input
+    # grincr.f:105-107 sets every IPHAB(I) = ITYPE — the plots with their own habitat too. ITYPE is the 1-30 growth habitat index
+    # where ESPLT2 had put the 1-16 habitat group that estab.f:491 indexes the 16-row estb tables with. ITYPE 17
+    # reads row 17 (`_ihtser_coef`, inlandempire/establishment.jl); ITYPE 18-30 crash FVS (docs/FVS_SOURCE_BUGS.md) and take the
+    # group of the new habitat code here.
+    itype = s.variant isa CentralIdaho ? ci_itype(s.plot, false) : Int(s.plot.habitat_input)
+    fill!(esplt2!(s).estab.eshap.iphab, 1 <= itype <= 17 ? Int32(itype) : estab_habitat_group(esplt2_icl5(s)))
     return nothing
 end
 _setsite_habitat!(s::StandState, ::AbstractVariant, k::Int) = nothing

@@ -2,6 +2,8 @@
 #   rd_*   the WRD RDCNTL carryover's ITYPE = 3 (rd/rdcntl.f DO 462) seen by the next RCON (SETSITE, grincr.f:197), by the fire of
 #          the same cycle (FMMAIN gradd.f:118 precedes RDTREG :131) and by the later fires, snags and regeneration
 #   ss_*   SETSITE without root disease: site index, BAMAX, SDImax, habitat → HABTYP + RCON (DGCONS HTCONS REGCON MORCON CRCONS)
+#   crn_*  CI stands planted after a cycle-1 clearcut or on bare ground: the BAMAX SDICAL leaves without a record (ci/crown.f:219)
+#   sdi_*  SDIMAX field 6 with BAMAX (sitset.f SDIDEF), CI LS ON TT BC
 #   cut_*  several cut methods in one year: each DO 1100 on the shared WK4, label 1400's remainder, one DO 1700 (vbase/cuts.f)
 # cut_on_sdi*: FVSon_up crashes on every THINSDI; the reference is a crash-only private build (make_goldens.py PRIVATE).
 # ON links vbase/cuts.f (bin/FVSon_sourceList.txt), not canada/on/cuts.f. Fixtures + generator: test/fixtures/setsite_cuts/make_goldens.py.
@@ -12,7 +14,8 @@ const _SC_VAR = Dict("sn" => FVSjl.Southern(), "ak" => FVSjl.SoutheastAlaska(), 
     "em" => FVSjl.EasternMontana(), "kt" => FVSjl.Kootenai(), "ci" => FVSjl.CentralIdaho(), "bm" => FVSjl.BlueMountains(), "tt" => FVSjl.Teton(),
     "ec" => FVSjl.EastCascades(), "wc" => FVSjl.WestCascades(), "pn" => FVSjl.PacificNorthwest(), "nc" => FVSjl.Klamath(),
     "ca" => FVSjl.CentralCalifornia(), "so" => FVSjl.SouthCentralOregon(), "ws" => FVSjl.WestSierra(), "oc" => FVSjl.OregonCoast(),
-    "op" => FVSjl.Olympic(), "cs" => FVSjl.CentralStates(), "ne" => FVSjl.Northeast(), "on" => FVSjl.Ontario())
+    "op" => FVSjl.Olympic(), "cs" => FVSjl.CentralStates(), "ne" => FVSjl.Northeast(), "on" => FVSjl.Ontario(),
+    "ls" => FVSjl.LakeStates(), "bc" => FVSjl.BritishColumbia())
 _sc_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _sc_field(v) = v === missing ? "N" : string(v)
 function _sc_hash(d, table)
@@ -33,7 +36,7 @@ const _SC_CASES = [String.(split(l)) for l in eachline(joinpath(_SC_DIR, "cases.
 const _SC_ONLY = Regex(get(ENV, "SETSITE_CUTS_ONLY", "."))
 
 @testset "SETSITE RCON, WRD carryover ITYPE, multi-method CUTS vs FVS<v>_up" begin
-    @test length(_SC_CASES) == length(_SC_GOLD) == 84
+    @test length(_SC_CASES) == length(_SC_GOLD) == 92
     for (c, v, tre) in _SC_CASES
         occursin(_SC_ONLY, c) || continue
         @testset "$c" begin

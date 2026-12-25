@@ -372,6 +372,7 @@ include("io/input.jl")
 
 # --- engine -----------------------------------------------------------------
 include("engine/species_translation.jl")
+include("engine/plotdata.jl")            # plot site data (ESPLT1/ESPLT2, PLOTINFO)
 include("engine/treeinput.jl")
 include("engine/organon_intree.jl")
 include("engine/keyword_dispatch.jl")

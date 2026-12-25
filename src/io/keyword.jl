@@ -67,6 +67,7 @@ mutable struct KeywordReader
     # default 2 = the keyfile-base .tre that filopn.f:176 opens).
     units::Dict{Int,String}
     istdat::Int
+    unit_pos::Dict{Int,Int}  # lines already read from each unit (REWIND ⇒ 0): PLOTINFO's cards and TREEDATA's records
     # Root-disease COMMON members that rd/rdinit.f (run per stand, initre.f:188) does NOT reset, so a later stand inherits
     # them (MEASURED FVSie_up 4-stand keyfile: stands without BBOUT/INFSIMS still write the beetle table/rows and the
     # inside-center infection file): IBBOUT (rdin.f:2611 BBOUT ⇒ 999; rdbout.f:109 GETLUN keeps it > 0) and ISDOUT
@@ -76,13 +77,31 @@ mutable struct KeywordReader
     rd_imcout::Int32          # IMCOUT (rdin.f:2576 SMCOUT; never reset): RDSOUT's Monte-Carlo spread table unit
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
-    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, false, Int32(0), Int32(0))
+    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0))
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
     # this a CR-only keyfile reads as one giant line and the whole parse desyncs.
     content = replace(read(io, String), "\r\n" => "\n", "\r" => "\n")
     KeywordReader(IOBuffer(content), 0, false)
+end
+
+const IREAD = 15             # the keyword file's unit (blkdat.f)
+
+"""
+    unit_reader(kr, unit) -> next!
+
+Sequential formatted READs of `unit` from where the previous reads left it: `next!()` returns the next line, `nothing` at the end
+of the file. `path` = the file bound to the unit; an unconnected unit is gfortran's `fort.<unit>`.
+"""
+function unit_reader(kr::KeywordReader, unit::Int, path::AbstractString = get(kr.units, unit, "fort.$unit"))
+    lines = isfile(path) ? readlines(path) : String[]
+    return function ()
+        pos = get(kr.unit_pos, unit, 0) + 1
+        pos > length(lines) && return nothing
+        kr.unit_pos[unit] = pos
+        return lines[pos]
+    end
 end
 
 @inline _looks_numeric(field::AbstractString) =

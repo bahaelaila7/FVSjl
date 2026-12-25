@@ -1756,10 +1756,16 @@ numbering. ESTAB (IE, EM, KT, CI) uses it as the group: `IHAB=IPHAB(NNID)`, `ISE
 OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
 
 * ITYPE <= 16: the wrong group. IE habitat 260 is group 3 at inventory and group 4 after `SETSITE 260`; the AUTOES ingress of a
-  cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`PlotData.iphab`).
-* ITYPE > 16: FVS reads past the 16-row tables. MEASURED FVSie_up: SETSITE 2032 with habitat 640, 710 or 830 stops with a floating-point
-  exception called from estab (esnutr.f:401); 520 and 260 run. FVSjl uses the group
-  of the new habitat code there. This is a deliberate divergence.
+  cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`estab.eshap.iphab`).
+* ITYPE 17 (habitat 570 in IE and KT, 580-593 in CI; no EM habitat maps to it): FVS reads row 17 of the 16-row tables and runs on. FVSjl ports the values it reads (`_ihtser_coef` and the
+  `_IE_*17` constants, src/variants/inlandempire/establishment.jl): the COMMON arrays give row 1 of the next column (the last
+  column runs into the next array: CPRE, DPRE, FPRE, OCURNF), the DATA locals MYHABG 1, MYHTS 9, MAXTPP 4, MAXING 4, MAXSPP 10000000,
+  SHAB 0 (the same bytes in FVS{ie,kt,ci}_up), and MYHTS = 9 then indexes the 5-row THAB/UHAB, T(9,s) = T(4,s+1). IHABT(17) is the
+  scalar IHTYPE (ESHAP.F77), which only ESPLT2 reads, after setting it: those plots are missing from FVS_Regen_HabType.
+  MEASURED against live in IE, KT and CI (test/fixtures/plotdata, ss_{ie,kt}_570*, ss_ci_580*).
+* ITYPE 18-30 (habitats 610 to 999): FVS stops with SIGFPE or SIGSEGV (IE, all of them measured).
+
+Divergence from stock FVS: for ITYPE 18-30 FVSjl runs, with the group of the new habitat code.
 
 Suggested upstream fix: map the new ICL5 through ESPLT2's IEND/MYGRUP bracket instead of storing ITYPE.
 
@@ -1791,3 +1797,65 @@ cover, so its FVS_StrClass_Metric equals stock's.
 
 Suggested upstream fix: set both coefficients in the two GRINITs. That also corrects the structure cover (it changes FVS_StrClass_Metric in
 14 of the 60 tiered ON keys). Upstream draft fvs-25.
+
+## {estb,strp}/esplt2.f:97-134 — PLOTINFO site data follow the card order, not the plot id (2026-12-25, not patched, ported)
+
+ESIN keeps card I's data at index I. ESPLT2 looks up the card of each tree plot J, keeps only J, and then decodes and uses index J: plot J
+gets the J-th card's data whatever its id, and :129 tests card J's site prep for the nonstockable mark. MEASURED FVSie_up: nine
+cards in plot order and the same nine reversed give 486.77 and 512.68 TPA in 2020 (test/fixtures/plotdata pi_ie_all, pi_ie_perm).
+
+The plots added when DESIGN counts more than the tree data have (:184-193) take the index NPTIDS. After a nonstockable plot was dropped that
+index is a real plot, which then has the stand's site values and is listed twice (td_ie_padnon).
+
+Divergence from stock FVS: none, FVSjl ports both (`esplt2!`, src/engine/plotdata.jl).
+
+Suggested upstream fix: move card I's data to index J at the match; number the added plots from N+1. Draft: fvs-28.
+
+## estb/estab.f:1452 — PROB1 of the replicate plots is unset when STOADJ is 0 (2026-12-25, not patched)
+
+With STOADJ < 0.0001 (the CI default, ci/esinit.f:73) :504 skips the stocking model with its DO 30, so only the first plot of each
+site-prep group has a PROB1 (:474). `SUMPRB=SUMPRB+PROB1(NCOUNT)` adds the others' leftovers. ESPLT2 has stored integers there with PLOTINFO
+(EQUIVALENCE (NEW,PROB1)), which are denormals as REAL. MEASURED FVSci_up: any PLOTINFO run of the 9-plot stand stops with SIGFPE at
+:1452 unless STOCKADJ is above 0.
+
+Divergence from stock FVS: FVSjl runs. The sum is not reported when STOADJ is 0.
+
+Suggested upstream fix: set PROB1 for all NTIMES replicates in the skipped branch. Draft: fvs-29.
+
+## dbsqlite/dbsprs.f:18 — a %name% past character 1000 of an SQL command is not substituted (2026-12-25, not patched)
+
+DBSPRS copies the up to 5000-character command into CHARACTER*1000 SAVESTR to look for `%`. A `%StandID%` after character 1000 is not
+found and the command runs as written. MEASURED FVSie_up: a 1096-character TREESQL ending in `WHERE STAND_CN = '%StandID%'` reads 0 rows
+and the stand is projected bare (FVS08).
+
+A command that does hold a name before character 1000 is cut at character 1000.
+
+Divergence from stock FVS: none, FVSjl reproduces both (`dbsprssql`, src/io/dbs_sql.jl; test/integration/test_dbsql.jl q_ie_treelate,
+q_ie_standlate, q_ie_treecut, q_ie_standcut).
+
+Suggested upstream fix: give SAVESTR the length of SOURCE. Draft: fvs-30.
+
+## tt/regent.f:753 — TT ponderosa pine loses height above about 290 ft²/ac of basal area, and a height ≤ 0 stops at vie/cwcalc.f:1767 (FIXED: private oracle, 2026-12-25)
+
+TT ponderosa pine (species 10) under 5 in takes CI's small-tree increment `HTGRL = 2.764559 − 0.009643·BA + 0.025303·RCR²` (:512), times
+NTYR/5. It is negative above BA 289 (crown class 1) to 499 (class 9). ci/regent.f:907-908, :925 and :960 clamp it at 0 and then at 0.1 ft. TT computes
+the clamped HTGR1 (:735) but uses the unclamped HTGR (:753), and its 0.1-ft check (:780) sits in the UT-species branch. No other variant has
+the equation. When `HT + HTG ≤ 0`, CWCALC's `ALOG(H)` raises SIGFPE: from CWIDTH (cwidth.f:77 ← gradd.f:254) or, for a new record,
+from ESTAB (estab.f:704). With a CWEQN for the species CWIDTH does not call CWCALC, and stock runs on with negative heights.
+
+MEASURED FVStt_up (test/fixtures/tt_pp_height): a 2.0-ft seedling at BA 1260 (DESIGN with 8 of 9 plots nonstockable) has HTGRL −9.36,
+HTG −18.8 and HT −16.8 at the end of cycle 1, and the run stops; FVSjl had the same heights and ran on. Ordinary stands get there too: natural
+PP seedlings of 1-2 ft under 360 ft²/ac of 15-in spruce and fir stop in cycle 1 (330 ft²/ac: 0.4 ft tall, no stop), PP planted under
+500-600 stops in a later cycle, and with 20-year cycles 340 is enough. Of the 3,578 TT stands with trees in the FIA database 9 have BA above
+290, and none has a PP under 5 in, so the FIA sweeps do not meet it.
+
+Private guard: base/update.f and strp/esgent.f, TT species 10 only: where `HT + HTG ≤ 0` (`HT + HTG·WK4` in ESGENT) and the crown width will
+come from CWCALC, HTG = 0.1 ft, CI's minimum, and the DBH that REGENT set from the height (D + 0.001·HK, below 3 in) follows. It sits after
+FIXHTG and WK4 because either can keep the height above zero. It acts only where stock stops: the generator asserts that both
+builds agree on every case stock finishes. Patch: `docs/patches/livecrash_tt_pp_negative_height.patch` (applies to `5fa2d247` and to the oracle
+source). The shared oracle is unchanged.
+
+Divergence from stock FVS: where stock stops, FVSjl gives the guarded build's results (`tt_pp_height_floor!`, src/variants/teton/regent.jl).
+Everywhere else it equals stock, including the height loss that stays above zero and the negative heights of CWEQN runs.
+
+Suggested upstream fix: apply the 0.1-ft minimum to PP in tt/regent.f, as CI does. This also changes runs that finish today. Draft: fvs-31.

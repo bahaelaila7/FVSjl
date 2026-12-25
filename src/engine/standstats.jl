@@ -20,8 +20,7 @@ initre.f:323-334: the final IPTINV / NONSTK and their FVS38 / FVS09. PROCESS run
 function finalize_plot_counts!(s::StandState)
     p = s.plot; c = s.control
     # initre.f:329-333: IPTINV/NONSTK not given (grinit −9999) ⇒ the counted plots IPTKNT / non-stockable NSTKNT.
-    # IPTKNT: intree.f:333-340 folds every plot id onto plot 1 when a single plot (IPTINV=1) was specified.
-    iptknt = (c.iptinv_set && p.points_inv == 1) ? min(c.lstknt, Int32(1)) : c.lstknt
+    iptknt = c.lstknt
     c.iptinv_set || (p.points_inv = iptknt)
     c.nonstk_set || (p.nonstockable = c.nstknt)
     p.points_inv <= 0 && (p.points_inv = Int32(1))
@@ -50,18 +49,6 @@ GROSPC into the reciprocal multiplier NOTRE applies.
 function finalize_design!(s::StandState)
     p = s.plot; c = s.control
     finalize_plot_counts!(s)
-    # esplt2.f:184-193 (called from INITRE after the whole keyword deck, i.e. with the FINAL IPTINV/NONSTK): when the tree
-    # data has fewer points than IPTINV−NONSTK, the establishment point list is padded with record-less points (PSLO/PASP
-    # −1 ⇒ XXSLP/XXASP, resolved per variant). The DB reader sized p.point_slope/point_aspect to IPTINV−NONSTK as known at
-    # TreeSQL time; a DESIGN card AFTER the DATABASE block that raises the point count must extend them here too, else
-    # the extra point fell back to point 1's slope/aspect (MEASURED FVSie_up FIA 11855985010690 + DESIGN 5 points:
-    # live plot 5 SLO 0.40 = the stand slope, jl 0.10 = plot 1 ⇒ PROB1 0.8116 vs 0.7949, 2016 TPA 2410 vs 2378).
-    # Empty ⇒ no DB tree records (TREEDATA / bare stand: every point reads the stand values).
-    npt_inv = max(1, Int(p.points_inv) - Int(p.nonstockable))
-    if !isempty(p.point_slope) && length(p.point_slope) < npt_inv
-        append!(p.point_slope, zeros(Float32, npt_inv - length(p.point_slope)))
-        append!(p.point_aspect, zeros(Float32, npt_inv - length(p.point_aspect)))
-    end
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
     # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
@@ -70,7 +57,7 @@ function finalize_design!(s::StandState)
     if p.gross_space < 0f0                             # default (set to -1 at stand start)
         g = (p.pi - Float32(p.nonstockable)) / p.pi
         g > 1f0 && (g = 1f0)
-        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0)
+        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # initre.f:353-356 (canada/bc :351-354)
         p.gross_space = g
     end
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
