@@ -153,13 +153,14 @@ def table_hash(c, table, order):
 #   <v>_<loc>_n*    no volume card (NOCARD, nocard_cases)
 #   <v>_<loc>_m*    VOLUME METHC 10 (VEQNNC = NVBEQDEF, sitset.f): every species of the variant over M10's ecoregions and states
 # Oracles: VQ_ORA[v] is a private strict build whose guards act only where the stock program traps
-# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch and
-# livecrash_nvbeqdef_raw_ecoreg.patch).
+# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc,r10hts_cedar_search,hahn_top,r8clark_old,
+# r8vol1_table,r2oldv_aspen_top}.patch and livecrash_nvbeqdef_raw_ecoreg.patch). SN's main program traps no underflow (the 8g8CLKE taper powers
+# underflow near the tip).
 VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70)]
 VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
-VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'            # the same guards + livecrash_nvel_r10hts_cedar_search.patch
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/volrest1225/FVS{v}_vol' for v in ('ak', 'cs', 'ls', 'ne', 'sn')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -176,6 +177,14 @@ VQ_CFG = [('ie', 113, 1, True), ('em', 108, 1, False), ('kt', 113, 1, False), ('
 # equations the other way round with 9"/8" (cubic) and 9"/8" (board) minima and tops, e = FFE.
 FC1 = 'VOLUME||ALL||||1.0'
 TRF6 = '202 122 263 242 019 011 094 098 108 264 073 211 351 746 747 998 015 081'.split()
+DVE9 = ('925:012,095,129,105,261,318,375,531,541,802,833,746 907:316 908:833 911:746,129 912:129 921:541 101:375,999,129 102:746 '
+        '105:129,541 106:746,129 200:746,823 201:746 202:823 210:746,823 300:746,314 301:800,999 A00:095,746 A01:094,920 A02:375 '
+        'B00:129 B01:541 B02:131 C00:012,095,105,129,241,261,316,371,375,531,541,746,762,802,999 C01:316 I00:129,541 000:129 XYZ:541 '
+        '500:541 CU0:129 801:131,802 805:129 812:541 817:837 822:621 827:110 832:318,970 833:541 880:541 800:129 806:972 809:261 '
+        '813:095 830:830 819:999 825:833')
+CLK8 = ('131:4 131:7 131:8 802:4 802:9 802:8 110:7 621:9 221:4 541:9 121:7 318:4 128:8 837:9 107:7 611:8 111:4 531:9 115:7 833:4 '
+        '126:8 806:9 132:7 970:4 129:7 652:9 222:8 822:4 261:7 813:9 123:4 316:8 100:7 330:9 802:7 131:9 828:4 400:9 261:9 460:8 '
+        '544:4 694:9 197:4 827:8 901:9 950:4 731:9 835:8')
 VQ_FAM = {
     'beh': {1: ['632BEHW202', '632BEHW122', '632BEHW073', '632BEHW017'],
             6: ['632BEHW202', '628BEHW202', '632BEHW122', '628BEHW122', '632BEHW263', '628BEHW263', '632BEHW098', '628BEHW108'],
@@ -188,8 +197,10 @@ VQ_FAM = {
                '200CZ3W202', '203CZ3W122']},
     'ak': {10: ['A00FW2W042', 'A00FW2W098', 'A00FW2W242', 'A00FW2W260', 'A02F32W042', 'A02F32W098', 'A02F32W242', 'A02F32W260',
                 'A02F32W263', 'A02FW2W098', 'A02FW2W260', 'A16CURW260', 'A16DEMW042', 'A16DEMW098', 'A16DEMW242', 'A32CURW000',
-                'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']}}
-VQ_FAM_FFE = {('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
+                'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']},
+    'dve': {9: [f'{a}DVEE{x}' for a, y in (l.split(':') for l in DVE9.split()) for x in y.split(',')]},
+    'clk': {8: [f'8{i % 7 + 1}{q}CLKE{x}' for i, (x, q) in enumerate(l.split(':') for l in CLK8.split())]}}
+VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
 
 def fam_cases(spec):
     out = []
@@ -232,6 +243,8 @@ VM = lambda m: f'VOLUME||ALL|||||{m}'
 VB = lambda m: f'BFVOLUME||ALL|||||{m}'
 VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 # keyword semantics: (variant, LOCATION, cards before DATABASE [KODFOR unknown], cards, FFE?)
+CLKM = [VE('LP', '814CLKE131', '811CLKE131'), VE('WO', '811CLKE802', '819CLKE802'), VE('RM', '814CLKE316', '811CLKE316'),
+        VE('SP', '', '818CLKE110'), VE('SM', '818CLKE318'), VE('YP', '819CLKE621', '814CLKE621')]
 VQ_Y = {
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
@@ -272,6 +285,10 @@ VQ_Y = {
     'sn_80804_y_pre': ('sn', 80804, [VE('LP', '811CLKE131', '831CLKE110'), VE('WO', '831CLKE802')], [], 0),
     'sn_80804_y_ffe': ('sn', 80804, [], [VE('LP', '811CLKE110', '831CLKE110'), VE('WO', '831CLKE300')], 1),
     'sn_80804_y_leg': ('sn', 80804, [], [VM('0.0'), VE('LP', '811CLKE110', '831CLKE110'), VE('WO', '831CLKE300')], 0),
+    # the old Region-8 Clark top codes next to the default one, in one field or the other
+    **{f'sn_{l}_y_clk{t}': ('sn', l, [], c + CLKM, e) for l, t, c, e in ((80804, 'm', [], 0), (80104, 'm', [], 0), (80104, 'b', [VB('9.0')], 0), (80804, 'e', [], 1))},
+    'sn_905_y_dve': ('sn', 905, [], [VE('LP', '803DVEE131', '808DVEE131'), VE('SP', '900CLKE129', '814DVEE110'), VE('RM', '925DVEE316', '911DVEE316'),
+                                     VE('WO', 'C00DVEE802', '912DVEE802'), VE('SM', 'I00DVEE318', '900CLKE318'), VE('YP', '801DVEE621', '801DVEE621')], 1),
     'ne_919_y_all': ('ne', 919, [], [VE('', '900CLKE129')], 0),
     'ne_919_y_allb': ('ne', 919, [], [VE('', '', '900CLKE833')], 0),
     'ne_919_y_dve': ('ne', 919, [], [VE('', '900DVEE129', '900CLKE129')], 0),
@@ -363,7 +380,9 @@ ONT = ['VOLUME||ALL|8.0|20.0', 'BFVOLUME||ALL|14.0|9.0']
 ONB = ['VOLUME||ALL|25.0|10.0', 'BFVOLUME||ALL|14.0|12.0']           # sawtimber minimum below the pulpwood one
 ON_VE = [VE('PJ', '900CLKE105', '900CLKE802'), VE('MH', '900DVEE318', '900CLKE318'), VE('BF', '', '901DVEE012'), VE('OW', '900CLKE802'),
          VE('SW', 'XXX', '900CLKE094'), VE('PW', '901DVEE129', '901DVEE129')]
-ON_Y = {'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
+ON_VD = [VE('PJ', '101DVEE105', '925DVEE802'), VE('MH', '911DVEE318', '911DVEE318'), VE('BF', '925DVEE012', '906DVEE012'),
+         VE('SW', '912DVEE094', '921DVEE094'), VE('PW', '801DVEE129', 'C00DVEE129'), VE('OW', 'A00DVEE802', '912DVEE802')]
+ON_Y = {'q5d': [VM('5.0'), VB('6.0')] + ON_VD, 'q6d': [VM('6.0'), VB('6.0')] + ON_VD, 'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
         'b5': [VB('5.0')], 'b10': [VB('10.0')], 'c1': [VM('1.0'), ON_CF.format('ALL')], 'b1': [VB('1.0'), ON_BF.format('ALL')],
         'c6b6': [VM('6.0'), VB('6.0')], 'c5b6': [VM('5.0'), VB('6.0')], 'c5b5': [VM('5.0'), VB('5.0')],
         'c6b1': [VM('6.0'), VB('1.0'), ON_BF.format('ALL')], 'c1b9': [VM('1.0'), ON_CF.format('ALL'), VB('9.0')],
@@ -412,7 +431,7 @@ def on_cases():
             for k in range(2):
                 if loc == 903 and (k or m not in ('c5', 'c6b6', 'c1b1', 'c5b6')): continue
                 for t, pre in (('', []), ('s', ONS), ('b', ONB)):
-                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp') or k != (t == 'b')): continue
+                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp', 'q5d', 'q6d') or k != (t == 'b')): continue
                     out.append((f'on_{loc}_{m}{t}_{k}', 'on', loc, 2, ' '.join(ON_SP[k]), '', ';'.join(pre + cs), '', ''))
     for m in ('c5', 'c6', 'c1', 'q6', 'c0'):
         out.append((f'on_909_{m}_ffe', 'on', 909, 3, ' '.join(ON_SP[0][:24]), '', ';'.join(ON_Y[m]), VQ_FFE, ''))

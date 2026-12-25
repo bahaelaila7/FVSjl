@@ -346,6 +346,12 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     # Returns (vol, sawHt, plpHt): the merch heights to the sawtimber and pulpwood
     # top diameters (= HT1PRD/HT2PRD in fvsvol.f), used to set HT2TD (merch top ht).
     dbhOb < 1.0f0 && return vol, 0.0f0, 0.0f0   # volinit.f 168: DBH<1 → no volume
+    if _r8_oldclark(voleq)                      # VOLEQNUM's 8g4 / 8g7 / 8g8 / 8g9 CLKE numbers (r8vol.jl)
+        scr, vol[4], vol[7], itl, ht1, ht2 = r8clark_old(voleq, dbhOb, htTot, mTopp, stump, prod == "01"; spflg = spflg,
+                                                         log_dib = log_dib, log_cuft = log_cuft)
+        vol[10] = intl_bf ? itl : scr
+        return vol, ht1, ht2
+    end
 
     # Short-tree handling (r8prep.f 328-340 / r9totHt): for htTot < 17.4 the
     # taper model uses topHt=17.4 and cubic volumes are scaled by shrtHt/17.3.

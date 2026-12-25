@@ -1,0 +1,135 @@
+--- a/volume/NVEL/r8vol2.f
++++ b/volume/NVEL/r8vol2.f
+@@ -694,6 +694,9 @@
+       ENDIF
+       
+  999  CONTINUE
++C     No coefficients were loaded for this equation: do not let the next
++C     tree of the same equation take the short cut above.
++      IF (ERRFLAG.EQ.6) SPECPR = 0
+  
+       RETURN
+       END
+@@ -1568,6 +1571,8 @@
+       real      r,c,e,p,b,a,q
+ 
+       dib=0.0
++C     The search in PROD8 starts up to half a foot above the tip
++      if(highht.ge.topht) return
+ 
+ C--   Set height indicator variables
+       if(highht.lt.4.5) then
+@@ -1598,7 +1603,8 @@
+      &     +ib*(dbhib**2-(dbhib**2-dib17**2)*((1-4.5/topht)**p
+      &       -(1-highht/topht)**p)/((1-4.5/topht)**p-(1-17.3/topht)**p))
+      &     +it*(dib17**2*(b*(((highht-17.3)/(topht-17.3))-1)**2
+-     &     +im*((1-b)/a**2)*(a-(highht-17.3)/(topht-17.3))**2)))**0.5
++     &     +im*((1-b)/a**2)*(a-(highht-17.3)/(topht-17.3))**2)))
++        dib=(max(0.0,dib))**0.5
+       return
+       end
+ C ----------------------------------------------------------------------
+@@ -1734,7 +1740,7 @@
+ C        Then do the topwood/pulp
+          IF(SPFLG.GT.0)THEN
+            CFVOL = CFVOL + VOL(7)
+-           IF(HT2PRD.LE.0.0)THEN
++           IF(HT2PRD.LE.0.0.AND.(UPSHT1.GT.0.0.OR.HT1PRD.GT.0.0))THEN
+               CALL R8PREPCOEF(VOLEQ, COEFFS, ERRFLG)
+               DBHIB = COEFFS%A4+COEFFS%B4*DBHOB
+               DIB17=DBHOB*(COEFFS%A17+COEFFS%B17*(17.3/UPSHT1)**2)
+@@ -1799,7 +1805,7 @@
+          CALL R9LGCFT(TLOGS, LOGLEN, LOGDIA, LOGVOL,TLOGVOL,CFVOL)  
+        ELSE  ! For non-sawtimber log volume calc (03/28/2017)
+ C If pult height is not provided, calculate it       
+-           IF(HT2PRD.LE.0.0)THEN
++           IF(HT2PRD.LE.0.0.AND.(UPSHT1.GT.0.0.OR.HT1PRD.GT.0.0))THEN
+               CALL R8PREPCOEF(VOLEQ, COEFFS, ERRFLG)
+               DBHIB = COEFFS%A4+COEFFS%B4*DBHOB
+               IF(UPSHT1.LE.0.0.AND.HT1PRD.GT.0.0) UPSHT1=HT1PRD
+--- a/volume/NVEL/r8clkdib.f
++++ b/volume/NVEL/r8clkdib.f
+@@ -14,7 +14,11 @@
+       INCLUDE 'r8clkcoef.inc'      !'R8CLKCOEF.INC'
+       INCLUDE 'r8dib.inc'          !'R8DIB.INC'
+ 
+-
++C     These locals are not saved and COEFFS belongs to the caller: always
++C     look the coefficients up.
++      SPECPR = 0
++      EQNPR = 0
++      GEOAPR = 0
+ 
+       READ(VOLEQ(8:10),'(I3)')SPEC
+       READ(VOLEQ(2:2),'(I1)')GEOA
+@@ -321,6 +325,12 @@
+       COEFFS%FIXDI = 0.0
+ 
+       READ(VOLEQ(3:3),'(I1)')EQN
++C     No diameter at or above the tip, or for a tree under 17.3 feet
++      IF((EQN.EQ.0.OR.EQN.EQ.8).AND.
++     &   (HTUP.GE.HTTOT.OR.HTTOT.LE.17.3))THEN
++        DIB = 0.0
++        RETURN
++      ENDIF
+ C GET COEF FOR THE EQUATION
+       CALL R8PREPCOEF(VOLEQ, COEFFS, ERRFLAG)
+ 
+@@ -363,7 +373,8 @@
+      &     +ib*(dbhib**2-(dbhib**2-dib17**2)*((1-4.5/topht)**p
+      &       -(1-highht/topht)**p)/((1-4.5/topht)**p-(1-17.3/topht)**p))
+      &     +it*(dib17**2*(b*(((highht-17.3)/(topht-17.3))-1)**2
+-     &     +im*((1-b)/a**2)*(a-(highht-17.3)/(topht-17.3))**2)))**0.5
++     &     +im*((1-b)/a**2)*(a-(highht-17.3)/(topht-17.3))**2)))
++        dib=(max(0.0,dib))**0.5
+ 
+        ELSE
+ C--    HEIGHT TO 4, 7 OR 9 TOP DOB
+@@ -379,6 +390,11 @@
+      >                  ERRFLAG)
+            UPSHT1 = HTTWO
+          ENDIF
++C        The stem never reaches the class top diameter: no log tops
++         IF(UPSHT1.LE.0.0)THEN
++           DIB = 0.0
++           RETURN
++         ENDIF
+          
+          TOPHT = UPSHT1
+          DIB17=DBHOB*(A17+B17*(17.3/TOPHT)**2)
+@@ -392,18 +408,21 @@
+ C when TOPHT < 17.3 (YW 2016/03/08)
+          IF(IS.GT.0)THEN
+            dib=(is*(dbhib**2*(1+(c+e/dbhib**3)*((1-highht/topht)**r
+-     &       -(1-4.5/topht)**r)/(1-(1-4.5/topht)**r))))**0.5
++     &       -(1-4.5/topht)**r)/(1-(1-4.5/topht)**r))))
++           dib=(max(0.0,dib))**0.5
+          ELSEIF(IB.GT.0)THEN
+            IF(TOPHT.GT.17.3)THEN
+-           dib = (ib*(dbhib**2-(dbhib**2-dib17**2)*((1-4.5/topht)**p
++           dib = (max(0.0,
++     &           ib*(dbhib**2-(dbhib**2-dib17**2)*((1-4.5/topht)**p
+      &           -(1-highht/topht)**p)/((1-4.5/topht)**p
+-     &           -(1-17.3/topht)**p)))**0.5
++     &           -(1-17.3/topht)**p))))**0.5
+            ELSE
+              IF(highht.le.topht)THEN
+                dib = (dbhib**2-(highht-4.5)/(topht-4.5)
+      &               *(dbhib**2-DX**2))**0.5
+              ELSEIF(HTTOT.GT.0)THEN
+-               dib = (DX**2-(highht-topht)/(httot-topht)*DX**2)**0.5
++               dib = (max(0.0,
++     &               DX**2-(highht-topht)/(httot-topht)*DX**2))**0.5
+              ENDIF
+            ENDIF
+          ELSEIF(IT.GT.0)THEN
+@@ -439,7 +458,8 @@
+                dib = dib*FAC
+              ENDIF  
+            ELSE
+-           dib = (DX**2-(highht-topht)/(httot-topht)*DX**2)**0.5
++           dib = (max(0.0,
++     &           DX**2-(highht-topht)/(httot-topht)*DX**2))**0.5
+            ENDIF
+          ENDIF
+        ENDIF

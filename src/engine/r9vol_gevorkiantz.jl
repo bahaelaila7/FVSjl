@@ -314,7 +314,7 @@ function r9vol_dvee(volspp::Int, eqtab::Int, iforst::Int, dbh::Float32, httot::F
         end
     end
     v4 = 0f0
-    if !prod01 && h2 > 0f0
+    if (!prod01 || eqtab == 911) && h2 > 0f0                         # r9vol.f:311
         v4 = _dvee_gcb(dbh, h2)
     elseif prod01 && h1 > 0f0
         cf = _dvee_saw_cf(volspp, dbh, cf)
