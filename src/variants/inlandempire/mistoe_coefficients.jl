@@ -613,7 +613,7 @@ end
 # DATA (AFIT/ADGP/APMC) is PER-VARIANT — each variant's species ORDER differs. IE's table is correct for a
 # variant only where its species index matches IE's (DF=3/LP=7/PP=10 align across the Wykoff cluster). UT's
 # pinyon/woodland hosts (PI/PM/GB) sit at UT-specific indices ⇒ UT needs its own table (ported above);
-# EM/KT/BM/TT/CI keep IE's for now (correct for their DF/LP/PP; variant woodland hosts = documented follow-up).
+# every variant has its own (`_mis_tables`).
 # CR has its own 38-sp cr_mistoe!. Gated per-tree DMR ⇒ INERT on stands without dwarf-mistletoe ratings.
 # WC runs the same base mistoe model (wc links mistoe/mis*.f; misintwc.f DATA): DG loss dgdriv.f:232/245/250
 # (×MISDGF on the record and both tripled copies), MISMRT mortality via mistoe.f:522.

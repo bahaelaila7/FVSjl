@@ -10,7 +10,7 @@
 #     CR·(DGCR+CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1) + DGPCCF·RELDEN² + DGLCCF·ln(RELDEN) +
 #     (managed?DGPCC1:DGPCC2)·PCCF.  CONSPP = DGCON+COR+0.01·DGCCF·RELDEN. BAL=(1−PCT/100)·BA.
 #   NI (sp4 LM, sp5 LL): same minus the PCCF/RELDEN² terms; BAL uses BA100.
-#   RM(6)/CO(11,13-16,19): CR-GENGYM DIAGR path.  ASPEN(12,17): DGFASP (Utah).  [deferred — not in emt01]
+#   RM(6)/CO(11,13-16,19): CR-GENGYM DIAGR path.  ASPEN(12,17): DGFASP (Utah).
 # DGCON (DGCONS) = DGHAB[ISPHAB]+DGFOR[ISPFOR]+DGEL·ELEV+DGEL2·ELEV²+(DGSASP·sinθ+DGCASP·cosθ+DGSLOP)·XSLOPE
 #   +DGSLSQ·XSLOPE²; ISPHAB=MAPHAB[JDTYPE(Wykoff)|ITYPE, sp]; ISPFOR=MAPLOC[IFOR]; DGDSQ=DGDS[MAPDSQ[IFOR]].
 # =============================================================================

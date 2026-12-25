@@ -8,7 +8,7 @@
 # COMPACT 5-group SELECT CASE (all 43 species covered, no no-curve species): Dunning-Levitan (most conifers),
 # Powers-oak ×0.80 (the oak/hardwood group), Dolph red-fir (RF sp7), Curtis (MC sp41), Alexander (GB sp21).
 # WS is Zeide SDI throughout (ws/grinit.f LZEIDE=.TRUE., NO sitset reset). sp21(GB)/sp41(MC) get a special
-# SI(7)-based interpolation instead of their own curve (ws/sitset.f DO30). SDImax (SDICON) fan = follow-on.
+# SI(7)-based interpolation instead of their own curve (ws/sitset.f DO30).
 # =============================================================================
 
 # ws/forkod.f — location code → IFOR. 5-digit KODFOR (≥40000): KFOR1=KODFOR÷100, MINLOC nearest JFOR.

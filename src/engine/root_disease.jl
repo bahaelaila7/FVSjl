@@ -336,8 +336,7 @@ end
 # post-`rd_end_apply!` — additive, does not touch the WRD kernels. Values are the
 # METRIC form DBSRD1 emits (PAREA·ACRtoHA, RRRATE·FTtoM, /ACRtoHA, ·FT2/FT3pACR…).
 # The 4 new-infection columns (New_Inf_Prp_Ins/Exp/Tot) + Ave_Pct_Root_Inf need
-# the CORINF/EXPINF/PRINF accumulators not yet tracked in jl ⇒ 0 (documented
-# follow-on). Validated bit-exact-or-cornered vs FVSkt_clean (11-row rdsum_oracle).
+# the CORINF/EXPINF/PRINF accumulators. Validated bit-exact-or-cornered vs FVSkt_clean (11-row rdsum_oracle).
 # -----------------------------------------------------------------------------
 const _RD_ACRtoHA        = 0.4046945f0    # base/PRGPRM.F77 PARAMETERs
 const _RD_HAtoACR        = 2.471f0        # METRIC.F77 HAtoACR (rdin.f LMTRIC keyword-field conversions)
@@ -1870,7 +1869,7 @@ function rd_in_sarea!(rd::RootDiseaseState, r; lmtric::Bool = false)
 end
 
 # rd/rdin.f option 9 — END: defaults not-set patch areas and finalizes LONECT.
-# (The default-bark-beetle auto-enable is deferred to Chunk 7; noted via lbbon.)
+# (The default bark beetles are enabled via lbbon.)
 function rd_in_end!(rd::RootDiseaseState)
     (rd.rrtinv || rd.rrman) || return nothing           # rdin.f:1133-1141 neither init method ⇒ GOTO 9000 (RD not activated)
     # rdin.f:1157-1247: no bark beetle scheduled (IDOBB ≤ 0) and no BBCLEAR ⇒ OPNEW types 1, 3 and 4 in cycle 1 with the

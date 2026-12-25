@@ -3003,7 +3003,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       stoadj = est.stoadj,      # STOCKADJ keyword multiplier (default 1.0 ⇒ inert)
                       spec_mult = est.spec_mult,  # SPECMULT per-species XESMLT (empty ⇒ inert)
                       ht_adj = est.ht_adj,        # HTADJ per-species height adjustment (empty ⇒ 0)
-                      # PASSALL/PASMAX excess cap (estab.f:1288). Gated to IE ONLY (EM's cap deferred — task scope);
+                      # PASSALL/PASMAX excess cap (estab.f:1288), every estb/estab.f variant;
                       # the AUTOES ingrowth path (NTALLY==99) hardcodes PASMAX=15 (estab.f:249), else the CONFID/
                       # PASSALL value (default 5). Every non-IE caller stays Inf ⇒ dead code ⇒ byte-identical.
                       pasmax = is_ingro ? 15f0 : Float32(est.pasmax),     # estab.f:249/1288 (shared IE AND EM)

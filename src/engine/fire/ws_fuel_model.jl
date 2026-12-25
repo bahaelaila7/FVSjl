@@ -11,7 +11,7 @@
 # Root cause of the wst01+SIMFIRE over-kill (#220/#221): WS previously fell through to the SN default selection
 # → high-intensity models 6+10 (flame 4.20/scorch 17.59) vs the oracle's 8+11 (flame 1.65/scorch 4.21).
 # Reuses `_ca_cwhr` (shared CWHR core), `_fmdyn`, `_nc_findjss` (WS FINDJSS == NC's, verified). Values verbatim
-# from ws/fmcfmd.f. The California FMSHRUB shrub-delay (fmcfmd.f:413) is not modelled here (as in NC).
+# from ws/fmcfmd.f. The California FMSHRUB shrub-delay (fmcfmd.f:413) is applied by select_fuel_models.
 # =============================================================================
 
 # ws/fmcfmd.f DATA XPTS — SMALL/LARGE fuel intercepts per POSITION (1..15). Positions 14/15 = models 25/26.
