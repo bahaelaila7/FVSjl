@@ -77,7 +77,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     icyc = Int(ctl.cycle) + 1                                  # FVS ICYC
     cur_year = current_cycle_year(s)
     zeide = ctl.zeide_sdi
-    dthresh = zeide ? ctl.dbh_zeide : ctl.dbh_stage           # em/morts.f:316-317 LZEIDE?DBHZEIDE:DBHSTAGE skip
+    dthresh = sdi_min_dbh(ctl)           # em/morts.f:316-317 LZEIDE?DBHZEIDE:DBHSTAGE skip
     fr10 = fint / 10.0f0                                       # G = (DG/BARK)*(FINT/10.0)
     # em/morts.f:280 RMSQD==0 ⇒ reset the latched self-thinning line.
     stand_qmd(s) == 0f0 && (s.density.mort_intercept = 0f0; s.density.mort_slope = 0f0)
@@ -105,10 +105,8 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     (icyc > 1 && abs(tt - s.density.tpa_mort) > 1f0) && (s.density.mort_intercept = 0f0; s.density.mort_slope = 0f0)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     tt < 1f0 && @goto morts45                                  # em/morts.f:351 IF(T.LT.1.0) GO TO 45
-    dq0  = sqrt(sdq0 / tt)
-    dq10 = sqrt(sd2sq / tt)
-    dia0 = zeide ? fpow(sumdr0 / tt, 1f0 / 1.605f0) : dq0
-    d10  = zeide ? fpow(sumdr10 / tt, 1f0 / 1.605f0) : dq10
+    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)
+    d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     pmsdil = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0
     # SDICAL(0,SDIMAX) (em/morts.f:454): XMAX after CLMAXDEN sets CONST and the SDIMAX<5 kill-all; BAMAX (sdical.f:203-204,
@@ -234,7 +232,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
             tn += pr
         end
         tn == 0f0 && break
-        d10n = zeide ? fpow(sumdr10n / tn, 1f0 / 1.605f0) : sqrt(sd2sqn / tn)
+        d10n = sdi_mean_dbh(zeide, sd2sqn, sumdr10n, tn)
         ipass == 10 && break
         (abs(d10 - d10n) > 0.1f0 && d10n > dia0) || break
         d10 = d10n

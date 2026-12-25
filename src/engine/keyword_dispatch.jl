@@ -531,8 +531,8 @@ follow the chosen method — matching Fortran, where SDICALC's LZEIDE drives bot
 """
 function kw_sdicalc!(s::StandState, rec::KeywordRecord)
     p = rec.present; v = rec.values
-    p[1] && (s.control.dbh_stage = Float32(v[1]))
-    p[2] && (s.control.dbh_zeide = Float32(v[2]))
+    s.control.dbh_stage = p[1] ? Float32(v[1]) : 0f0      # initre.f:5794-5797: blank ⇒ 0, not the variant's default
+    s.control.dbh_zeide = p[2] ? Float32(v[2]) : 0f0
     s.control.zeide_sdi = v[3] >= 1f0                 # field 3 ≥ 1 ⇒ Zeide, else Reineke
     s.control.sdi_method = s.control.zeide_sdi ? "ZEIDE  " : "REINEKE"
     return

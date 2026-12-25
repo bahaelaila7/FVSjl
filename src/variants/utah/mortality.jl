@@ -58,13 +58,16 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     # (real-FIA sp814 oak seedlings: jl killed 45% vs live 11%, #147). g = DG/BARK (UT FINT==YR==10).
     # ut/morts.f:201-223 DO 20 ISPC / DO 12 I3 / I=IND1(I3) (species-major IND1, D≥DBHZEIDE): REAL*4 sums in that order;
     # (D+G)**1.605 / D**1.605 are powf.
-    tt = 0f0; sumdr10 = 0f0; sumdr0 = 0f0; dbhz = s.control.dbh_zeide
+    tt = 0f0; sumdr10 = 0f0; sumdr0 = 0f0; sd2sq = 0f0; sdq0 = 0f0
+    zeide = s.control.zeide_sdi; dbhz = sdi_min_dbh(s.control)      # SDICALC method
     @inbounds for i in _ind1_order(s)
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
         d < dbhz && continue
         bark = ut_bratio(s.coef.species, sp, d)
         g = (t.diam_growth[i] / bark) * (fint / 10f0)          # G=(DG/BARK)*(FINT/10.0): DG is on the YR=10 basis in MORTS
-        sumdr10 += pr * fpow(d + g, 1.605f0); sumdr0 += pr * fpow(d, 1.605f0); tt += pr
+        sd2sq += pr * (d * d + (2f0 * d * g + g * g)); sdq0 += pr * fpow(d, 2f0)
+        zeide && (sumdr10 += pr * fpow(d + g, 1.605f0); sumdr0 += pr * fpow(d, 1.605f0))
+        tt += pr
     end
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     # morts.f RESETS of the latched line: RMSQD==0, or a changed trajectory (ICYC>1 and |T-TPAMRT|>1 — thin,
@@ -81,7 +84,7 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     # but still reaches CLMORTS / FIXMORT (label 45 on). jl returned outright, leaving the climate report's SPMORT
     # stale from the previous cycle.
     tt < 1f0 && @goto morts45
-    dr10 = fpow(sumdr10 / tt, 1f0 / 1.605f0); dia0 = fpow(sumdr0 / tt, 1f0 / 1.605f0)
+    dr10 = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt); dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # ut/morts.f:242-256
     if dia0 < 0.3f0; dr10 = 0.3f0 + dr10 - dia0; dia0 = 0.3f0; end
     tt > 35000f0 && (tt = 35000f0)          # ut/morts.f:337 `IF(T .GT. 35000.) T=35000.` (after the DIA0<0.3 reset; DR0/DR10 use the true T)
     sdimax0 = stand_sdimax(s)                             # SDICAL XMAX before CLMAXDEN (BAMAX is set from this)
@@ -151,16 +154,17 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
             # NO early exit on a background pass: morts.f runs the IPASS QMD-convergence test after every pass, and a
             # re-entry with D10=D10N can switch the density rate on (same mechanism as southern/mortality.jl, LS 18406903010661).
             # Post-mortality Reineke diameter d10n from the survivors (ut/morts.f:565-582, LZEIDE path).
-            ttn = 0f0; sdr = 0f0
+            ttn = 0f0; sdr = 0f0; sd2sqn = 0f0
             for i in 1:n
                 d = t.dbh[i]; pr = t.tpa[i] - killed[i]; pr <= 0f0 && continue
-                d < dbhz && continue                            # ut/morts.f DO 30 D<DBHZEIDE gate
+                d < dbhz && continue                            # ut/morts.f DO 30 gate
                 bark = ut_bratio(s.coef.species, Int(t.species[i]), d)
                 g = (t.diam_growth[i] / bark) * (fint / 10f0)          # G=(DG/BARK)*(FINT/10.0): DG is on the YR=10 basis in MORTS
-                sdr += pr * fpow(d + g, 1.605f0); ttn += pr
+                sd2sqn += pr * (d * d + (2f0 * d * g + g * g))
+                zeide && (sdr += pr * fpow(d + g, 1.605f0)); ttn += pr
             end
             ttn <= 0f0 && break
-            d10n = fpow(sdr / ttn, 1f0 / 1.605f0)
+            d10n = sdi_mean_dbh(zeide, sd2sqn, sdr, ttn)
             (abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break
             d10 = d10n
         end

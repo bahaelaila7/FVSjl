@@ -99,8 +99,65 @@ mort_ri_scale(::AbstractVariant) = 1f0
 # morts.f "CONSTRAIN RW AND GS MORTALITY": species whose background RI is floored at 0.0001 (before RI=0.5·RI).
 mort_ri_floor_sp(::AbstractVariant, ::Int) = false
 "DBH below which a tree is excluded from the SDI density-mortality sums (morts.f)."
-mort_dbh_threshold(s, ::AbstractVariant) =
-    s.control.zeide_sdi ? s.control.dbh_zeide : s.control.dbh_stage   # SN: LZEIDE ? DBHZEIDE : DBHSTAGE
+mort_dbh_threshold(s, ::AbstractVariant) = sdi_min_dbh(s.control)   # SN: LZEIDE ? DBHZEIDE : DBHSTAGE
+
+# ---- SDICALC (vbase/initre.f:5786-5802 LZEIDE / DBHZEIDE / DBHSTAGE): the ONE method rule of every morts.f ----
+"The SDI method's minimum DBH (morts.f `IF(LZEIDE.AND.(D.LT.DBHZEIDE))` / `IF(.NOT.LZEIDE.AND.(D.LT.DBHSTAGE))`)."
+@inline sdi_min_dbh(c) = c.zeide_sdi ? c.dbh_zeide : c.dbh_stage
+"""
+The SDI method's stand diameter over T trees (morts.f D10/DIA0/D10N/DQ10A): Zeide ⇒ Reineke's DR=(ΣP·D**1.605/T)**(1/1.605),
+else the quadratic mean DQ=√(ΣP·D²/T).
+"""
+@inline sdi_mean_dbh(zeide::Bool, sumd2::Float32, sumdr::Float32, t::Float32) =
+    zeide ? fpow(sumdr / t, 1f0 / 1.605f0) : sqrt(sumd2 / t)
+
+"""
+    sdi_pass_loop!(killed, s, n, g1, sdilim, balim)
+
+The over-density PASS loop after the per-tree rates (labels 59/60/55/70 of vwc/morts.f:451-514, op/morts.f:508-556 and
+ak/morts.f:365-424): while the residual stand (PROB−WK2·PASS) has SDIA ≥ `sdilim` or BAA ≥ `balim` (and PASS ≤ 100) it
+retries with every record's kill × PASS; the last pass's WKII (PASS=101 included) becomes WK2. BAA always comes from the
+quadratic DQ10A; SDIA from the SDICALC method's. `g1` = G1(I)=DG/BARK. Quirk kept: `GOTO 59` skips the TA reset, so PASS 1
+starts with the DO 50 loop's leftover TA (reset per species) = Σ(PROB−WKI) of the highest-index species' PROB>0 records in
+IND1 order — it changes SDIA under the Reineke method only (TA cancels out of BAA and of the Zeide SDIA). TA=0 ⇒ NaN ⇒
+only PASS>100 stops it.
+"""
+function sdi_pass_loop!(killed::AbstractVector{Float32}, s, n::Int, g1::AbstractVector{Float32},
+                        sdilim::Float32, balim::Float32)
+    t = s.trees; zeide = s.control.zeide_sdi; dmin = sdi_min_dbh(s.control)
+    ta = 0f0; lastsp = 0
+    @inbounds for i in 1:n; t.tpa[i] > 0f0 && (lastsp = max(lastsp, Int(t.species[i]))); end
+    if lastsp > 0
+        @inbounds for i in _ind1_order(s)
+            (Int(t.species[i]) == lastsp && t.tpa[i] > 0f0) && (ta += t.tpa[i] - killed[i])
+        end
+    end
+    wkii = s.scratch.mort_wkii; length(wkii) < n && resize!(wkii, n)
+    pass = 1
+    while true
+        sd2sqa = 0f0; sumdr10a = 0f0
+        @inbounds for i in 1:n
+            p = t.tpa[i]; wki = killed[i] * Float32(pass)
+            wki > p && (wki = p)
+            wkii[i] = wki
+            d = t.dbh[i]
+            d < dmin && continue
+            g = g1[i]
+            sd2sqa += (p - wki) * (d * d + (2f0 * d * g + g * g))
+            zeide && (sumdr10a += (p - wki) * fpow(d + g, 1.605f0))
+            ta += p - wki
+        end
+        dq10a = sqrt(sd2sqa / ta)
+        baa = 0.005454154f0 * dq10a * dq10a * ta
+        dq10a = zeide ? fpow(sumdr10a / ta, 1f0 / 1.605f0) : dq10a
+        sdia = ta * fpow(dq10a / 10f0, 1.605f0)
+        ((sdia < sdilim && baa < balim) || pass > 100) && break
+        pass += 1; ta = 0f0
+    end
+    pass > 1 && @inbounds(for i in 1:n; killed[i] = wkii[i]; end)
+    @inbounds for i in 1:n; killed[i] > t.tpa[i] && (killed[i] = t.tpa[i]); end
+    return killed
+end
 function regenerate! end                  # cratet.f / regent.f
 function site_setup! end                  # sitset.f
 function form_class end                   # formcl.f

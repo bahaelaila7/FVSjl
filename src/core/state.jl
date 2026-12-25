@@ -1272,8 +1272,8 @@ mutable struct Scratch
     # NE /TWIGCOM/ EBAU(50): the BAL-by-DBH-class array BADIST fills inside DGF (ne/dgf.f:109, its only caller) and
     # that BALMOD reads until the next DGF — so the end-of-cycle REGENT(LESTB) sees THIS cycle's DGF basis.
     ne_ebau::Vector{Float32}
-    # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
-    wk_op_pass::Vector{Float32}
+    # vwc|op|ak/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (sdi_pass_loop!).
+    mort_wkii::Vector{Float32}
     # legacy_vol.jl: what a western VOLS kernel handed CFTOPK for a top-killed record — VMAX (the NATCRS total cubic
     # before the trim), BARK and the NORMHT-based H — so a BFVOL board volume (METHB ≠ 6/9) can take its BFTOPK with
     # BFMAX = VMAX (fvsvol.f:504). Cleared per VOLS call only when a stand uses a legacy method (lv_any).

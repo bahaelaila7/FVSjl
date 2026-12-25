@@ -38,18 +38,11 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
         bamax = sdimax * 0.5454154f0 * pmsdiu
     end
     sdiupr = sdimax * pmsdiu
-    dbhzeide = s.control.dbh_zeide
-    # morts.f DO 20: G1 = DG/BARK for every record; CIOBDS1 only for the Zeide-eligible (D ≥ DBHZEIDE) ones.
-    g1 = Vector{Float32}(undef, n); ciobds = zeros(Float32, n)
-    @inbounds for i in 1:n
-        d = t.dbh[i]; sp = Int(t.species[i])
-        g = t.diam_growth[i] / ak_bratio(sp, d)
-        g1[i] = g
-        d >= dbhzeide && (ciobds[i] = 2f0 * d * g + g * g)
-    end
+    g1 = @view s.scratch.mort_temwk2[1:n]                      # morts.f DO 20: G1(I)=DG/BARK for every record
+    @inbounds for i in 1:n; g1[i] = t.diam_growth[i] / ak_bratio(Int(t.species[i]), t.dbh[i]); end
     # morts.f DO 50/40 (species-major): logistic survival RIP, MORTMULT window, the ESTAB best-tree IESTAT guard,
     # the size-cap mortality, then WKI ≤ P and SDIMAX<5 ⇒ kill all.
-    wk2 = zeros(Float32, n)
+    killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     @inbounds for i in species_major_order(s)
         pr = t.tpa[i]
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -70,37 +63,10 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
-        wk2[i] = wki
-    end
-    # morts.f 59/60/55 loop: scale every record's kill by PASS until the post-mortality stand is below
-    # SDIUPR and BAMAX (BAA from the QUADRATIC DQ10A, before the Zeide override), PASS ≤ 100.
-    pass = 1
-    while true
-        sd2sqa = 0f0; sumdr10a = 0f0; ta = 0f0
-        @inbounds for i in 1:n
-            wki = wk2[i] * Float32(pass); wki > t.tpa[i] && (wki = t.tpa[i])
-            t.dbh[i] >= dbhzeide || continue
-            sd2sqa += (t.tpa[i] - wki) * (t.dbh[i] * t.dbh[i] + ciobds[i])
-            sumdr10a += (t.tpa[i] - wki) * fpow(t.dbh[i] + g1[i], 1.605f0)
-            ta += (t.tpa[i] - wki)
-        end
-        if !(ta > 0f0)                  # TA=0 ⇒ DQ10A/BAA/SDIA = NaN: only the PASS>100 exit fires (morts.f:371-387)
-            pass > 100 && break
-            pass += 1; continue
-        end
-        dq10a = sqrt(sd2sqa / ta)
-        baa = 0.005454154f0 * dq10a * dq10a * ta
-        dq10a = fpow(sumdr10a / ta, 1f0 / 1.605f0)
-        sdia = ta * fpow(dq10a / 10f0, 1.605f0)
-        ((sdia < sdiupr && baa < bamax) || pass > 100) && break
-        pass += 1
-    end
-    killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
-    @inbounds for i in 1:n
-        pr = t.tpa[i]
-        wki = pass > 1 ? wk2[i] * Float32(pass) : wk2[i]; wki > pr && (wki = pr)
         killed[i] = wki
     end
+    # morts.f 59/60/55 loop: scale every record's kill by PASS until the residual stand is below SDIUPR and BAMAX.
+    sdi_pass_loop!(killed, s, n, g1, sdiupr, bamax)
     apply_fixmort!(s, killed, n, fint)
     # MISMRT (mistoe.f:522 → mismrt.f:185-191, misintak.f APMC): WK2=MAX(WK2,PROB·rate); deferred to post-TRIPLE on
     # a tripling cycle (dm_mrt_defer). Inert unless a record carries DMR.

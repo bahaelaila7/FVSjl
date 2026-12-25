@@ -54,7 +54,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
     # nc/morts.f:186-208 DO 20 ISPC / DO 12 I3 / I=IND1(I3) (species-major IND1) with the D<DBHZEIDE (LZEIDE) or
     # D<DBHSTAGE gate — REAL*4 sums in that order (also the DO 30 D10N loop's gate below).
     tt = 0f0; sumdr10 = 0f0; sumdr0 = 0f0; sdq0 = 0f0; sd2sq = 0f0
-    dgate = zeide ? s.control.dbh_zeide : s.control.dbh_stage
+    dgate = sdi_min_dbh(s.control)
     @inbounds for i in _ind1_order(s)
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
         d < dgate && continue
@@ -75,11 +75,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
             (dens.mort_intercept = 0f0; dens.mort_slope = 0f0)
     end
     tt < 1f0 && @goto morts45   # morts.f IF(T.LT.1.0) GO TO 45 (AFTER the reset test) — still reaches CLMORTS
-    if zeide
-        dr10 = fpow(sumdr10 / tt, 1f0 / 1.605f0); dia0 = fpow(sumdr0 / tt, 1f0 / 1.605f0)
-    else
-        dr10 = sqrt(sd2sq / tt); dia0 = sqrt(sdq0 / tt)
-    end
+    dr10 = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt); dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)
     if dia0 < 0.3f0; dr10 = 0.3f0 + dr10 - dia0; dia0 = 0.3f0; end
     tt > 35000f0 && (tt = 35000f0)          # nc/morts.f:322 `IF(T .GT. 35000.) T=35000.` (after the DIA0<0.3 reset; DR0/DR10 use the true T)
     sdimax0 = stand_sdimax(s)                             # SDICAL XMAX before CLMAXDEN (BAMAX is set from this)
@@ -162,7 +158,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
                 sdr += pr * fpow(d + g, 1.605f0); ttn += pr
             end
             ttn <= 0f0 && break
-            d10n = zeide ? fpow(sdr / ttn, 1f0 / 1.605f0) : sqrt(sd2sqn / ttn)
+            d10n = sdi_mean_dbh(zeide, sd2sqn, sdr, ttn)
             (abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break
             d10 = d10n
         end

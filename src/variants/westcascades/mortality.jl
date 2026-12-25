@@ -78,15 +78,10 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
     ba = p.basal_area; avh = p.avg_height
     xsite1 = _wcpn_mort_xsite1(v, p.sp_site_index[16])     # DF SI (King-converted for WC only)
     xsite2 = p.sp_site_index[19]                            # WH SI
-    dbhstage = s.control.dbh_stage                          # WC LZEIDE=.FALSE. ⇒ Reineke/Stage min DBH
     sdimax = clim_sdical_xmax(s, stand_sdimax(s), fint)   # SDICAL (+ sdical.f:216 CLMAXDEN under CLIMATE)
-    # --- DO 20: grown-QMD (DQ10) inputs + per-tree CIOBDS/G for the SDI self-thin iteration ---
-    ciobds = @view s.scratch.mort_efftr[1:n]; g1 = @view s.scratch.mort_temwk2[1:n]   # reuse mort work buffers
-    @inbounds for i in 1:n
-        d = t.dbh[i]; sp = Int(t.species[i])
-        bark = wc_bratio(sd, sp, d); g = t.diam_growth[i] / bark
-        g1[i] = g; ciobds[i] = 2.0f0 * d * g + g * g
-    end
+    # --- DO 20: G1(I)=DG/BARK for the over-density PASS loop ---
+    g1 = @view s.scratch.mort_temwk2[1:n]
+    @inbounds for i in 1:n; g1[i] = t.diam_growth[i] / wc_bratio(sd, Int(t.species[i]), t.dbh[i]); end
     # AVED (average DBH weighted by tpa, over ALL trees)
     dsum = 0f0; wprob = 0f0
     @inbounds for i in 1:n; wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]; end
@@ -119,40 +114,8 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         sdimax < 5.0f0 && (wki = pr)                        # climate: site can't support trees
         killed[i] = wki
     end
-    # morts.f:285-290/436 — the initial pass runs inside DO 50 ISPC and resets TA=0 per species, accumulating
-    # TA+=PROB−WKI with no DBH filter; nothing resets it before the first GOTO 59, so PASS 1's TA also carries the
-    # LAST present species' initial sum (SD2SQA/SUMDR10A are not accumulated there). That inflates PASS 1's SDIA.
-    ta_carry = 0f0
-    if n > 0
-        lastsp = 0
-        @inbounds for i in 1:n; t.tpa[i] > 0f0 && (lastsp = max(lastsp, Int(t.species[i]))); end
-        @inbounds for i in 1:n
-            (Int(t.species[i]) == lastsp && t.tpa[i] > 0f0) && (ta_carry += t.tpa[i] - killed[i])
-        end
-    end
-    # --- density self-thin: scale kill by the smallest integer PASS s.t. SDIA<SDIMAX AND BAA<550 ---
-    if sdimax >= 5.0f0
-        pass = 1
-        while pass <= 100
-            sd2sqa = 0f0; ta = pass == 1 ? ta_carry : 0f0
-            @inbounds for i in 1:n
-                pr = t.tpa[i]; wki = killed[i] * pass; wki > pr && (wki = pr)
-                d = t.dbh[i]; d < dbhstage && continue
-                sd2sqa += (pr - wki) * (d * d + ciobds[i]); ta += (pr - wki)
-            end
-            ta <= 0f0 && break
-            dq10a = sqrt(sd2sqa / ta); baa = 0.005454154f0 * dq10a * dq10a * ta
-            sdia = ta * fpow((dq10a / 10.0f0), 1.605f0)
-            (sdia < sdimax && baa < 550.0f0) && break
-            pass += 1
-        end
-        pass > 100 && (pass = 100)
-        if pass > 1
-            @inbounds for i in 1:n
-                wki = killed[i] * pass; wki > t.tpa[i] && (wki = t.tpa[i]); killed[i] = wki
-            end
-        end
-    end
+    # --- density self-thin: scale kill by the smallest integer PASS s.t. SDIA<SDIMAX AND BAA<550 (vwc/morts.f:451-514) ---
+    sdi_pass_loop!(killed, s, n, g1, sdimax, 550f0)
     @label morts45
     # Climate-FVS mortality (wc/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before
     # FIXMORT), THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
