@@ -192,6 +192,8 @@ detail is in [docs/PORT_STATUS.md](docs/PORT_STATUS.md).
 
 ## Attribution
 
+FVSjl was created and is maintained by **BahaaEddin AlAila**.
+
 FVSjl is an independent Julia port. All of its science comes from the original Fortran programs below and the
 research behind them. Code comments cite the Fortran file and line that each routine reproduces. The coefficient tables under
 `data/` were taken from the same sources.
