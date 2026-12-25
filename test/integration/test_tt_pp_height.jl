@@ -49,3 +49,17 @@ end
         end
     end
 end
+
+# The guard's condition at values the runs above do not produce: a height of exactly zero, a WK4 between 0 and 1, another species.
+@testset "tt_pp_height_floor!" begin
+    s = FVSjl.StandState(FVSjl.Teton()); t = s.trees; t.n = 1
+    floor!(sp, h, htg, f; d = 0.5f0, birth = false) = (t.species[1] = sp; t.height[1] = h; t.dbh[1] = d;
+                                                      (FVSjl.tt_pp_height_floor!(s, 1, htg, f, birth), t.dbh[1]))
+    grown(htg, d = 0.5f0) = (0.1f0, d + 0.001f0 * (0.1f0 - htg))
+    @test floor!(10, 2f0, -2f0, 1f0) == grown(-2f0)                       # HT + HTG = 0: ALOG(0)
+    @test floor!(10, 2f0, -1.9f0, 1f0) == (-1.9f0, 0.5f0)
+    @test floor!(10, 2f0, -3f0, 0.5f0; birth = true) == (-3f0, 0.5f0)     # HT + HTG·WK4 = 0.5
+    @test floor!(10, 2f0, -4f0, 0.5f0; birth = true) == grown(-4f0)
+    @test floor!(9, 2f0, -3f0, 1f0) == (-3f0, 0.5f0)
+    @test floor!(10, 2f0, -3f0, 1f0; d = 3f0) == (0.1f0, 3f0)
+end

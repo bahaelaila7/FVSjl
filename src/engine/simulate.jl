@@ -1910,7 +1910,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     _on_up = s.variant isa Ontario        # ON update.f: HT updated before the DBH bark (see below)
     _em_up = s.variant isa EasternMontana # EM ages ABIRTH (gradd.f:205, ALL trees): aspen/PB (12,17) regent reads
                                           # it (HITE1/HITE2); em/dgf.f age-range term is NOT ported ⇒ conifer-inert.
-    _tt_up = s.variant isa Teton
     @inbounds for i in 1:n
         _tt_up && (t.ht_growth[i] = tt_pp_height_floor!(s, i, t.ht_growth[i], 1f0, false))
         # DG is the INSIDE-bark increment; outside-bark DBH grows by DG/bark, with
