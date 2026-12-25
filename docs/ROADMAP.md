@@ -30,7 +30,7 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
    the VARMRT endless loops had been recorded as timeouts.
 4. Close what the sweep finds, re-check the corner entries, and certify.
 
-Out of scope: ACD (Acadian). It is a separate variant in the FVS tree and was dropped by the user on 2026-12-24.
+Out of scope: ACD (Acadian). It is a separate variant in the FVS tree and the user decided to leave it out.
 
 ## Phase 3 (done) — work list, kept for reference
 

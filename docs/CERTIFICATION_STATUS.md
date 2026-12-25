@@ -70,7 +70,7 @@ All code items are finished before the one certification sweep. This branch hold
 | Western Root Disease | RDIN keywords, FVS_RD_Beetle, the RDCNTL habitat carryover and its order after the fire |
 | Establishment | TALLY with a disturbance before the inventory (ESB1 TIME), STOCKADJ, plot site preparation, shade codes |
 | Database tables | FVS_Summary2, FVS_Regen_* tables, table write timing, DBSPRSSQL |
-| Volume | VOLUME/BFVOLUME field-7 methods 1, 5, 6, 8, 9 and 10, VOLEQNUM fields 2 and 3, FIAVBC, the Ontario methods |
+| Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3, FIAVBC, the Ontario methods |
 | Tree size cap | TREESZCP height cap in all 24 variants |
 | Landscape (PPE/WWPB) | PPE master runner, WWPB routines and stand lists |
 
