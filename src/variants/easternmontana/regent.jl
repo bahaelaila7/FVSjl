@@ -76,7 +76,7 @@ end
 # CORNEW: on the S248112 CW fixture RHCON 0.4704 for 1.0 ⇒ CORNEW 2.50 vs live 1.004 ⇒ CW height growth ~2×.
 function em_regcons!(s::StandState)
     p = s.plot; ctl = s.control
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # REGCON (em/regent.f:1475), RCON-time
     igl = Int(p.geo_location); (igl < 1 || igl > 3) && (igl = 1)
     irhhab = EM_RG_MAPHAB[itype]; (irhhab < 1 || irhhab > 5) && (irhhab = 5)
     regch = EM_RG_RHGL[igl] + (_EM_RG_RSAB0 + _EM_RG_RSAB1 * fcos(p.aspect) + _EM_RG_RSAB2 * fsin(p.aspect)) * p.slope

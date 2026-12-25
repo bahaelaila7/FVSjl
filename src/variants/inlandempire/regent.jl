@@ -173,7 +173,7 @@ end
 """IE REGCON (ie/regent.f:1479): per-species small-tree height constant RHCON."""
 function ie_regcons!(s::StandState)
     p = s.plot
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # REGCON (ie/regent.f:1475), RCON-time
     igl = Int(p.geo_location); (igl < 1 || igl > 3) && (igl = 2)
     asp = p.aspect; slope = p.slope
     regch = IE_RG_RHGL[igl] + (IE_RG_RSAB[1] + IE_RG_RSAB[2]*fcos(asp) + IE_RG_RSAB[3]*fsin(asp)) * slope
@@ -233,7 +233,7 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
     rhcon = ie_regcons!(s)
     # htgf.f HTCONS habitat terms — needed to recompute each tripled COPY's large-tree HTG (its own DG) for
     # the NIVAR XWT blend (ie/htgf.f:318-347). Stand-level; resolved once.
-    itype_hg = Int(p.habitat_input); iht_hg = (1 <= itype_hg <= 30) ? IE_HTMAPHAB[itype_hg] : 1
+    itype_hg = con_itype(p); iht_hg = (1 <= itype_hg <= 30) ? IE_HTMAPHAB[itype_hg] : 1
     hghch_hg = IE_HGHC[iht_hg]; h2cof_hg = IE_HGH2[iht_hg]; hdgcof_hg = IE_HGLDD[iht_hg]
     htgf_scale = fint / 10.0f0                              # htgf SCALE=FINT/YR, YR=10 (matches height_growth!)
     # BA/RELDEN = the COMMON values of the last DENSE: the growth pass's; in ESTAB mode the gradd.f:192 DENSE

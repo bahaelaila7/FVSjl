@@ -32,7 +32,7 @@ records; REGENT (chunk 6) later overrides the small trees. Deterministic (no ZZR
 """
 function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
     p, t, c, ctl = s.plot, s.trees, s.calib, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (kt/htgf.f:202), RCON-time
     iht = (1 <= itype <= 30) ? KT_HTMAPHAB[itype] : 1
     hghch  = KT_HGHC[iht]
     h2cof  = KT_HGH2[iht]
@@ -77,7 +77,7 @@ Deterministic (no draw). Small trees are overwritten afterwards by REGENT (is_sm
 function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     p, t, ctl = s.plot, s.trees, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (kt/htgf.f:202), RCON-time
     iht = (1 <= itype <= 30) ? KT_HTMAPHAB[itype] : 1
     hghch = KT_HGHC[iht]; h2cof = KT_HGH2[iht]; hdgcof = KT_HGLDD[iht]
     cur_year = current_cycle_year(s)

@@ -918,6 +918,11 @@ mutable struct PlotData
     # esplt1.f:59-62 (called once per NEW inventory point by intree.f:356): IPPREP(point)=−1 ⇔ the point's FIRST tree record
     # carries IMC1=8 (a nonstockable point). esplt2.f:168-178 drops those points from the establishment point list IPTIDS.
     point_nonstk::Vector{Bool}      # per internal point index: nonstockable (IPPREP=−1)
+    # ITYPE as the one-time constant entries last read it (RCON: cratet.f at setup, grincr.f:197 after a SETSITE →
+    # DGCONS/HTCONS/REGCON/MORCON/CRCONS). −1 = ITYPE has not moved since, so they agree with habitat_input. ITYPE itself
+    # can move without an RCON: the WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), which the
+    # per-cycle ITYPE readers (estab.f:369, fmr6sdcy.f) see but the RCON-time constants do not. See `con_itype`.
+    itype_con::Int32
 end
 
 function PlotData()
@@ -937,8 +942,17 @@ function PlotData()
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
         Bool[],                         # point_nonstk (treeinput.jl ingest)
+        Int32(-1),                      # itype_con (−1: the RCON-time ITYPE is habitat_input)
     )
 end
+
+"""
+    con_itype(p::PlotData) -> Int
+
+ITYPE as the RCON-time constant entries saw it (ie/kt/em DGCONS, HTCONS, REGCON, MORCON, CRCONS): what jl's per-cycle
+growth/mortality code must index MAPHAB/MAPCCF/IPDG with, since FVS resolves those once per RCON, not per cycle.
+"""
+con_itype(p::PlotData)::Int = p.itype_con >= 0 ? Int(p.itype_con) : Int(p.habitat_input)
 
 # ---------------------------------------------------------------------------
 # SpeciesData — variant-loaded species identity (from /PLTCHR/) + per-stand

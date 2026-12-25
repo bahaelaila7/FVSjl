@@ -134,7 +134,7 @@ function dgf!(s::StandState, ::InlandEmpire)
     ba100 = ba / 100f0
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd     # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration; used by aspen DGFASP (REL=D/RMSQD, GOFAD)
                              # is never populated for IE ⇒ was 0 ⇒ GOFAD ~4× low ⇒ aspen under-grew badly.
-    itype = Int(p.habitat_input); ifor = Int(p.forest_idx)
+    itype = con_itype(p); ifor = Int(p.forest_idx)                  # MAPCCF(ITYPE): DGCONS (ie/dgf.f:565), RCON-time
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
     @inbounds for i in 1:t.n

@@ -4689,8 +4689,14 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
         # DO 462 runs on ITYPE — not a local of rdcntl.f (rdcntl.f:59 INCLUDE 'PLOT.F77') but the /PLOT/ habitat-type
         # index — so it leaves the stand's ITYPE = 3 for its later readers (estb/estab.f:369 ISER = MYTYPE(ITYPE),
         # fire/vbase/fmr6sdcy.f:578-612). jl keeps ITYPE in habitat_input except in CI, which stashes ICINDX there (a
-        # different /PLOT/ variable that DO 462 does not touch), so CI is left alone.
-        s.variant isa CentralIdaho || (s.plot.habitat_input = Int32(3))
+        # different /PLOT/ variable that DO 462 does not touch), so CI is left alone. The constants RCON resolved from ITYPE
+        # (DGCONS/HTCONS/REGCON/MORCON/CRCONS) keep the old one until the next RCON (a SETSITE, grincr.f:197): park it in
+        # itype_con (MEASURED FVSie_up rdin_kw ie_o_vanish 2042: MORTS stand terms bit-equal, jl's MORCON on ITYPE 3 instead
+        # of 17 ⇒ REIN/GMULT ⇒ every record's kill ~5% low).
+        if !(s.variant isa CentralIdaho)
+            s.plot.itype_con < 0 && (s.plot.itype_con = s.plot.habitat_input)
+            s.plot.habitat_input = Int32(3)
+        end
         rd.ooarea[irrsp] = rd.parea[irrsp]
     end
     return
