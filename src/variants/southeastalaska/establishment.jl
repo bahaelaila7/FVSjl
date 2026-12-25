@@ -384,7 +384,7 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     # the :402 ESCPRS test below is read first.
     ntodo = (fire && ut.chosen > 0 && !estab_ipinfo4(s)) ? ut.ntodo : 0
     (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
-    fire || return 0
+    (fire && !estab_ipinfo4(s)) || return 0      # ak/esnutr.f:387-391
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
     # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
     dense = nothing

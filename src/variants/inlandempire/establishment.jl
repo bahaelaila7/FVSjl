@@ -2404,7 +2404,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     if !(est.lautal || est.lingrw || _catchall || _utally || _ucont)
         # NOAUTOES stand: FVS ESNUTR still calls ESTAB for a PLANT/NATURAL due this cycle — with NTALLY=99 in the
         # estb family (esnutr.f:353-355), whose estab.f:223-230 then cancels this cycle's site preps.
-        estab_prep_npnats_estb!(s)
+        estab_ipinfo4(s) || estab_prep_npnats_estb!(s)
         return false
     end
     nsp = nspecies(s.variant)
@@ -2486,7 +2486,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
     _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0
     est.last_xtes = 0f0                       # consume the removal fraction (one cycle only)
-    fire || return false
+    (fire && !estab_ipinfo4(s)) || return false      # esnutr.f:376-381: every plot nonstockable ⇒ GOTO 300, no ESTAB
     year in est.autoes_years_done && return false   # AUTOES own re-entry guard
     estab_prep_tally!(s, _ntally, Int(est.idsdat), kdt)   # ESTAB site-prep status: ESETPR (NTALLY=1) / cancel (>1, 99) (NOT establish!'s years_done — a PLANT this cycle must NOT suppress the natural tally, estab.f runs both together)
 

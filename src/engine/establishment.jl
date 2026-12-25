@@ -826,6 +826,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # guard so a 432 fires exactly once per cycle it is due, independent of the regen idempotency.
     isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per)
     yr in s.estab.years_done && return false
+    estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
     # PLANT/NATURAL dates < 1000 are CYCLE NUMBERS (FVS 1-based), not calendar years — the same OPNEW/OPFIND
     # convention cuts! applies (cuts.jl:203-208). Without the cycle-number clause a `PLANT 2 ...` (cycle 2) never
     # matched `yr <= a.year` (2016 <= 2 is false) ⇒ planting silently never fired (bit vs live only on real FIA
@@ -2145,6 +2146,7 @@ function estab_prep_esnutr!(s::StandState)
             end
         end
     end
+    estab_ipinfo4(s) && (ntally = chosen = 0)           # strp/esnutr.f:296 GOTO 300: no ESTAB, the tally deleted, not done
     est.cyc_ntally = Int32(ntally); est.cyc_ntally_year = yr
     if ntally > 0
         est.prep_ntally = Int32(ntally)

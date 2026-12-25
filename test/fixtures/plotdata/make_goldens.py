@@ -48,13 +48,13 @@ FMT = 'TREEFMT\n(I4,I4,F6.0,I1,A3,F5.1,F5.1,F5.1,F5.1,F5.1,I2,6I2,I1,I1,\n5I4,F4
 #         plot: slope, aspect, habitat, topo, prep   (blank string ⇒ blank field ⇒ 0)
 SITE = {1: (30, 90, 260, 1, 1), 2: (0, 0, 0, 0, 0), 3: (55, 180, 570, 2, 2), 4: (-1, -1, 520, 3, 3), 5: (80, 350, 690, 5, 4),
         6: (10, 45, 310, 4, 7), 7: (25, 270, 999, 9, 1), 8: (45, 225, 530, 1, 2), 9: (5, 10, 850, 5, 3)}
-def tre(species, plots=range(1, 10), nonstk=(), site=SITE, ids=None, per=4, scale=1.0, f0=1.5):
+def tre(species, plots=range(1, 10), nonstk=(), site=SITE, ids=None, per=4, scale=1.0, f0=1.5, keep=False):
     out, tid = [], 0
     for p in plots:
         pid = ids[p] if ids else p
         if p in nonstk:                                   # IMC1=8 on the plot's first record: nonstockable
             tid += 1; out.append((pid, tid, 0, 0, '', '', '', 8, p))
-        else:
+        if keep or p not in nonstk:                       # keep: the nonstockable plot has trees all the same
             for k in range(per):
                 tid += 1
                 d = round((2.0 + ((p * 7 + k * 5) % 11) * f0) * scale, 1)
@@ -135,7 +135,13 @@ add('td_ie_off', td_stand('ie', CLR, td=kw('TREEDATA'), estab=TALLY + PLANT('DF'
 add('td_ie_zero', td_stand('ie', CLR, td=kw('TREEDATA', '', 0), estab=TALLY + PLANT('DF')), tre=tre(SP['ie']))  # 0 is not blank
 add('td_ie_one', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), npt=1), tre=tre(SP['ie']))       # IPTINV=1 folds every plot
 add('td_ie_allnon', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), nonstk=9), tre=tre(SP['ie'], nonstk=range(1, 10)))
+add('td_ie_allkeep', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), nonstk=8), tre=tre(SP['ie'], nonstk=range(1, 10), keep=True))
+add('td_ie_nonkeep', td_stand('ie', CLR, estab=TALLY + PLANT('DF'), nonstk=2), tre=tre(SP['ie'], nonstk=(3, 6), keep=True))
+add('td_ie_minp5', td_stand('ie', CLR, estab=kw('MINPLOTS', 500) + TALLY + PLANT('DF')), tre=tre(SP['ie']))   # one replicate more would pass MAXPLT
 add('td_ie_minp', td_stand('ie', CLR, estab=kw('MINPLOTS', 480) + TALLY + PLANT('DF')), tre=tre(SP['ie']))
+add('td_ak_allkeep', td_stand('ak', CLR, estab=TALLY + PLANT('SS'), nonstk=8), tre=tre(SP['ak'], nonstk=range(1, 10), keep=True))
+for v, sp in (('sn', 'LP'), ('ls', 'JP')):
+    add(f'td_{v}_allkeep', td_stand(v, CLR, estab=PLANT(sp), nonstk=8), tre=tre(SP[v], nonstk=range(1, 10), keep=True))
 add('td_ak_mix', td_stand('ak', CLR, estab=TALLY + PLANT('WH')), tre=tre(SP['ak']))
 add('td_ak_non', td_stand('ak', CLR, estab=TALLY + PLANT('SS'), nonstk=2), tre=tre(SP['ak'], nonstk=(2, 6)))
 for v, sp in (('tt', 'PP'), ('sn', 'LP'), ('ls', 'JP'), ('oc', 'DF'), ('cr', 'DF')):
@@ -149,7 +155,7 @@ add('td_bc_codes', td_stand('bc', CLR, estab=PLANT('FD')), tre=tre(('S', 'SW', '
 
 # --- PLOTINFO. TREEDATA before / after, ids matched in part, nonstockable plots, other units
 def pi(v, sp, c, before=True, unit='', **k):
-    t = tre(SP[v], site=None, nonstk=k.pop('non', ()), scale=2.54 if v in ('bc', 'on') else 1.0)
+    t = tre(SP[v], site=None, nonstk=k.pop('non', ()), keep=k.pop('keep', False), scale=2.54 if v in ('bc', 'on') else 1.0)
     e = 'ESTAB\n' + kw('PLOTINFO', unit) + (c if unit == '' or unit == 15 else '') + TALLY + ADJ(v) + PLANT(sp) + 'END\n'
     td = kw('TREEDATA')
     return td_stand(v, CLR + ('' if before else e), td=td, estab=None, extra=e if before else '', **k), t
@@ -169,7 +175,15 @@ addpi('pi_ie_nonb', 'DF', cards(SAME), non=(3, 6), nonstk=2, before=False)
 addpi('pi_ie_none', 'DF', cards([(80 + p, p) for p in range(1, 10)]))            # no id matches ⇒ IPINFO 5 ⇒ stand values, LOAD 0
 addpi('pi_ie_empty', 'DF', '        -1\n')
 addpi('pi_ie_allnon', 'DF', cards(SAME), non=range(1, 10), nonstk=9)
+addpi('pi_ie_allkeep', 'DF', cards(SAME), non=range(1, 10), nonstk=8, keep=True)  # IPINFO 4: no tally, PLANT included
+addpi('pi_ie_permnon', 'DF', cards(SAME[::-1]), non=(2, 3), nonstk=2, keep=True)  # esplt2.f:129 tests card J, not the matched card I
 addpi('pi_ie_blank', 'DF', ''.join(card(p, *(SITE[p] if p % 2 else ('', '', '', '', ''))) for p in range(1, 10)) + '        -1\n')
+# every bound of esplt2.f's IEND table and the code after it (:230-238); the habitat report shows the groups
+IEND = (269, 299, 319, 335, 385, 394, 399, 499, 509, 515, 519, 522, 523, 524, 529, 564, 579, 584, 589, 599, 634, 637, 644, 649, 659, 669, 689,
+        699, 709, 719, 739, 744, 799)
+CASES['pi_ie_iend'] = ('ie', td_stand('ie', CLR, td=kw('TREEDATA'), npt=66, ncyc=3, estab='', extra='ESTAB\n' + kw('PLOTINFO') + ''.join(
+    card(k + 1, 20, 90, c, 3, 1) for k, c in enumerate(x + d for x in IEND for d in (0, 1))) + '        -1\n' + TALLY + PLANT('DF') + 'END\n'),
+    {'tre': tre(SP['ie'], plots=range(1, 67), site=None, per=1)})
 addpi('pi_ie_u15', 'DF', cards(SAME), unit=15)
 addpi('pi_ie_nounit', 'DF', '', unit=77)                                         # nothing on the unit ⇒ FVS02
 addpi('pi_ie_noneg', 'DF', cards(SAME)[:-11])                                    # no negative id: the next keyword is read as a card (Fortran I/O error)
@@ -181,7 +195,7 @@ CASES['pi_ie_unit'] = ('ie', td_stand('ie', CLR + kw('OPEN', 41, 0) + 'plots.plt
 # two stands: /ESHAP/ arrays are not reset (esinit.f), so what the second does not set is the first's
 two = lambda a, b: a.replace(TAIL, 'PROCESS\n') + b.replace('DSNout\n@OUT@\n', '')
 CASES['pi_ie_two'] = ('ie', two(td_stand('ie', CLR, estab=TALLY + PLANT('DF')),
-                                td_stand('ie', kw('REWIND', 2) + kw('NOTREES'), td='', estab=kw('PLOTINFO') + cards(SAME[:3]) + TALLY + PLANT('LP'), npt=6, sid='SECOND')),
+                                td_stand('ie', kw('REWIND', 2) + kw('NOTREES'), td='', estab=kw('PLOTINFO') + cards(SAME[:3]) + TALLY + PLANT('LP'), npt=66, loc=(118, 520), sid='SECOND')),
                       {'tre': tre(SP['ie'])})
 CASES['td_ie_two'] = ('ie', two(td_stand('ie', CLR, estab=TALLY + PLANT('DF')),
                                 td_stand('ie', kw('REWIND', 2) + CLR, td=kw('TREEDATA'), estab=TALLY + PLANT('LP'), sid='SECOND')), {'tre': tre(SP['ie'])})
@@ -190,6 +204,7 @@ for v, l in (('ie', 118), ('em', 110), ('kt', 114), ('ci', 412)):
     for h in (570, 520):
         add(f'ss_{v}_{h}', td_stand(v, CLR + kw('SETSITE', 2010, h), loc=(l, 260), ncyc=6, estab=TALLY + PLANT('DF') + kw('TALLYTWO', 2020, 2010)), tre=tre(SP[v]))
     if v == 'ci': add('ss_ci_570s', td_stand(v, CLR + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=6, estab=TALLY + ADJ(v) + PLANT('DF') + kw('TALLYTWO', 2020, 2010)), tre=tre(SP[v]))
+    add(f'ss_{v}_570p', td_stand(v, CLR + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=4, estab=TALLY + ''.join(PLANT(x, 80) for x in SP[v])), tre=tre(SP[v]))   # ESSUBH's row 9, every species
     add(f'ss_{v}_570a', td_stand(v, kw('THINBTA', 2010, 0) + kw('SETSITE', 2010, 570), loc=(l, 260), ncyc=6, estab=''), tre=tre(SP[v]))   # AUTOES + ingrowth
 
 def field(x):

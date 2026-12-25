@@ -55,7 +55,7 @@ function em_essubh(sp::Int, age::Real, baa::Real, ihtser::Int, iprep::Int, iphy:
     a = Float32(age); a < 1f0 && (a = 1f0)
     agel = flog(a); baa = Float32(baa); xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo)
     el = Float32(elev); d = Float32(disp)
-    ih = clamp(ihtser, 1, 5); ip = clamp(iprep, 1, 4); iy = clamp(iphy, 1, 5)
+    ih = ihtser; ip = clamp(iprep, 1, 4); iy = clamp(iphy, 1, 5)
     pn = 0f0; sig = 0f0
     if sp == 1
         pn = -1.51302f0 + 1.24537f0*agel - 0.003052f0*baa + _em_uphy(1,iy); sig = 0.46010f0
