@@ -465,12 +465,22 @@ byte-identical patched-vs-official across all 4 variants) and match FVSjl on the
    `DIAGRO→0` (Float32) ⇒ LN arg `=0` ⇒ `ALOG(0)`. Fix: guard arg≤0 → `DDS=-9.21` (the code's own floor
    sentinel). LS/CS only (NE/SN dgf compute DDS differently).
 2. **varmrt `TEMKIL/TEMSUM` div0** — `{cs,ne,ls,sn}/varmrt.f:162`: mortality-search `TEMSUM=0` (no killable TPA
-   left) with `TEMKIL>0` ⇒ `+Inf`. Instrumented `TEMSUM=0.0, TEMKIL=0.067`. Fix: `IF(TEMSUM.LE.0.) {ADJUST=1;
-   GO TO 110}` = apply zero additional mortality. All 4 variants (line identical).
+   left) with `TEMKIL>0` ⇒ `+Inf`. Instrumented `TEMSUM=0.0, TEMKIL=0.067`. Fix: `IF(TEMSUM.EQ.0.) {ADJUST=1;
+   GO TO 110}` = apply zero additional mortality. All 4 variants (line identical); CR has the same guard
+   (livecrash_cr_varmrt_div0.patch). The July patch tested `.LE. 0.`. That also skipped upstream's step-down for a
+   NEGATIVE TEMSUM, which does not crash. It was narrowed to `.EQ.` on 2026-12-20 (local commit 9f4c056d; FIA CS
+   286469543489998 2054 TPA 483 upstream vs 490 under `.LE.`). The docs/patches copies were refreshed on 2026-12-25.
+   **OPEN (external review, 2026-12-25; not yet fixed in the patch or in FVSjl):**
+   (a) TEMSUM is also 0 when killable trees remain but NPASS is 0. This happens after the SHORT pass,
+   `NPASS=IFIX(SHORT/PASS1)+1` with `SHORT/PASS1` in (−2,−1]. The guard then exits with trees left to kill. On
+   20,000 random CS tree lists, 138 runs fell short of the mortality target, by up to 15%.
+   (b) The 105 search never ends once TEMKIL exceeds 1.2 × the TPA left: every TEMSUM ≤ ΣTPALFT, ADJUST stays
+   above 1.2, and ISWTCH=2 never exits on "too big". Stock FVS has the same loop. 3 of the 20,000 runs never finished.
 3. **htdbh H→D inverse `ALOG(<0)`** — `{cs,ne,ls,sn}/htdbh.f` Curtis-Arney branch: a tree grown TALLER than its
    asymptote `4.5+P2` makes `ratio=(ln(H-4.5)-ln(P2))/(-P3)<0` ⇒ `ALOG(negative)`. Instrumented `H=114.7 >
-   asymptote 85, ratio=-0.0116`. Fix mirrors FVSjl volume.jl:92-98 exactly: clamp `MIN(H-4.5,0.9999*P2)` +
-   `ratio>0 ? EXP(ALOG(ratio)/P4) : 100`. All 4 variants. (`fvs:197`/CRATET was a STALE record — runs clean.)
+   asymptote 85, ratio=-0.0116`. Fix mirrors FVSjl volume.jl:92-98 exactly. Only when `H-4.5 ≥ P2` is H clamped to
+   `0.9999*P2` (the July `MIN(H-4.5,0.9999*P2)` also clamped `[0.9999·P2, P2)`, where upstream is finite; narrowed in
+   9f4c056d). Then `ratio>0 ? EXP(ALOG(ratio)/P4) : 100`. All 4 variants. (`fvs:197`/CRATET was a STALE record — runs clean.)
 
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
 Full trace: this section. Patch: docs/patches/nvel_r9clark_extremeheight_zerovol.patch (NVEL submodule
