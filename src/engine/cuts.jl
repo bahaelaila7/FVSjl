@@ -1715,7 +1715,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
     # variants use their cwcalc (was the eastern crown_width for every variant ⇒ 0.5 ft ⇒ wrong THINCC cover target)
     cw = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
-        cw[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])
+        cw[i] = stored_crwdth(s, i)
     end
 
     grps = s.control.sp_groups                         # SPGROUP table (for ispcut<0)
@@ -1921,7 +1921,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     cwv = zeros(Float32, n)
     if ithnpa == 4
         @inbounds for i in 1:n
-            cwv[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])   # CRWDTH(I)
+            cwv[i] = stored_crwdth(s, i)   # CRWDTH(I)
         end
     end
     # stock summation order: CLSSTK walks IC=1..ITRN (cutstk.f); CCCLS walks IND1 = species-major then record

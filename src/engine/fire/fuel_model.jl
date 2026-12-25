@@ -1081,14 +1081,12 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             # Sum crown area (sq ft/ac) of trees HT>10 EXCLUDING sp {12,16,20:35,38} (fmcfmd.f:988-1000),
             # then COVOLP (canopy cover %). CVR10>40 ⇒ model 8, else model 2.
             cccoef = Float32(s.control.cc_coef)
-            _cr_ba = s.plot.basal_area; _cr_el = s.plot.elevation
-            _cr_hi = _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation)
             area = 0f0
             @inbounds for i in 1:t.n
                 (t.tpa[i] > 0f0 && t.height[i] > 10f0) || continue
                 spi = Int(t.species[i])
                 _fm_asct_excl(s.variant, spi) && continue    # per-variant CVR10 exclusion set
-                cw = tree_crwdth(s, spi, t.dbh[i], t.height[i], t.crown_pct[i])   # XW=CRWDTH(I) (clamped [0.5,99.9])
+                cw = stored_crwdth(s, i)   # XW=CRWDTH(I) (clamped [0.5,99.9])
                 area += ((cw * cw) * t.tpa[i]) * 0.785398f0     # XWID(J) = XW*XW*FMPROB(I)*0.785398 (REAL)
             end
             cvr10 = covolp(cccoef, area)                    # fmcfmd.f:1002 CALL COVOLP
@@ -1298,17 +1296,16 @@ end
 BMSTAGE (bm/fmcfmd.f:337): a stripped SSTAGE that stratifies the stand into at most two canopy layers by
 the largest height gap (>= max(10ft, 30% of the taller tree), ladder trees < 2 TPA absorbed), returns the
 upper/lower stratum canopy cover (COVA/COVB, %) via COVOLP and a per-tree upper-layer membership flag LA.
-CRWDTH is the western forest-grown crown width (bm_cwcalc: cwcalc.f BMMAP + R6 BF).
+CRWDTH is the stored CWIDTH array.
 """
 function bm_stage(s::StandState; prob::AbstractVector{Float32} = s.trees.tpa)
     t = s.trees; n = t.n
     cccoef = Float32(s.control.cc_coef)
     la = falses(n)
     wk6 = zeros(Float32, n)
-    _ba = s.plot.basal_area; _el = s.plot.elevation
-    _hi = _cr_hopkins(s.plot.latitude, s.plot.longitude, s.plot.elevation)
-    _kf = bm_kodfor_remap(Int(s.plot.user_forest_code))   # BMSTAGE reads the same CRWDTH (forest BF + clamp)
-    cwof(i) = bm_cwcalc(Int(t.species[i]), t.dbh[i], t.height[i], Float32(t.crown_pct[i]), _ba, _el, _hi; kodfor = _kf)
+    # bm/fmcfmd.f BMSTAGE `WK6(I)=CRWDTH(I)`: the width the last CWIDTH stored (fvs.f:217 / gradd.f:254), not one from the
+    # current DBH/BA — REGENT has already moved a sub-4.5-ft record's DBH when a fire burns
+    cwof(i) = stored_crwdth(s, i)
     idx = Int[]; sprob = 0f0
     @inbounds for i in 1:n
         sprob += prob[i]

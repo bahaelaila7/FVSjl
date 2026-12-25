@@ -93,7 +93,7 @@ end
     xi2 = 4.5f0; xi1 = 0.1f0
     iicr = trunc(Int, Float32(icr) / 10.0f0 + 0.5f0)      # crown → 0..9
     iicr > 9 && (iicr = 9)
-    keycr = iicr <= 1 ? 1 : iicr <= 7 ? 2 : 3             # GO TO(101,101,102,102,102,102,102,103,103)
+    keycr = iicr <= 2 ? 1 : iicr <= 7 ? 2 : 3             # GO TO(101,101,102,102,102,102,102,103,103),IICR (0 falls into 101)
     # bounds: SBB undefined if DBH/HT exceed the fitted range ⇒ HTG=0.1
     (h <= 4.5f0) && return 0.1f0
     ((xi1 + cof[1, keycr]) <= d) && return 0.1f0

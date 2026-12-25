@@ -21,6 +21,8 @@
 const CI_GST_BKPT = Float32[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,3,1]
 #   EM (em/dgdriv.f:446-448): ISPC∈{11=GA,13=CW,14=BA,15=PW,16=NC,19=OH} → 1.0 ; else 3.0.
 const EM_GST_BKPT = Float32[3,3,3,3,3,3,3,3,3,3,1,3,1,1,1,1,3,3,1]
+#   IE (ie/dgdriv.f:436-437): ISPC∈{19=CO,22=OH} → 1.0 ; else 3.0.
+const IE_GST_BKPT = Float32[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,3,3,1,3]
 
 # Forest-type group of IFORTP → which categorical coefficient applies (dgf.f:453).
 function _dgf_forest_group(ifortp::Integer)
@@ -670,7 +672,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     #   em/dgdriv.f:446-448  ISPC∈{11,13,14,15,16,19} BKPT=1.0 ; else 3.0
     # Do NOT reuse CI_RG_BREAK / TT_RG_BREAK etc. here — those are the regent HT-DBH dubbing breaks (carry 99).
     break_cr = _cr_cal ? sd[:st_break] : _ut_cal ? UT_RG_BREAK :
-               _ci_cal ? CI_GST_BKPT : _em_cal ? EM_GST_BKPT : nothing
+               _ci_cal ? CI_GST_BKPT : _em_cal ? EM_GST_BKPT :
+               s.variant isa InlandEmpire ? IE_GST_BKPT : nothing
     dn = fill(999f0, MAXSP); dx = zeros(Float32, MAXSP)
     pn = zeros(Float32, MAXSP); px = zeros(Float32, MAXSP)
     # dgdriv.f DO 155 / DO 160 walk each species' IND1(ISCT(ISPC,1)..ISCT(ISPC,2)) slice: the strict </> DN/DX
