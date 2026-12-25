@@ -171,7 +171,8 @@ Base.@kwdef mutable struct EvExtra
     accfsp::Vector{Float32} = Float32[]
     deleted::Dict{Int,Int32} = Dict{Int,Int32}()
     ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
-    xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations
+    xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations and stands
+    sql_rval::Float32 = 0f0                      # DBSPRSSQL's RVAL (dbs_sql.jl), carried from stand to stand
     sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
     dist::Matrix{Float32} = zeros(Float32, 7, 13)
     cut::Bool = false
@@ -497,6 +498,9 @@ mutable struct Control
     dbs_atrtlist_mode::Int32                  # IATRTLIST value                                          (IATRTLIST)
     atrtlist_capture::Union{Nothing,Vector{Any}} # active per-cycle FVS_ATRTList row sink (PRTRLS(3) at cuts.f:1740), else nothing
     dbs_caseid_set::Bool                      # CASEID assigned (dbscase.f:235) during keyword read ⇒ a later DSNOUT is rejected (dbsin.f:116-122)
+    dbs_case_no::Int                          # this stand's place in the run (its CaseID suffix)
+    dbs_caseid::String                        # the CaseID of a row already written during the keyword read (dbs_flush_case!), else ""
+    dbs_err_done::Int                         # error_msgs already written to FVS_Error then
     # IFINTH — the INTEGER HTG period the LSTART REGENT calibration reads for NTYR (em/ie/kt/tt/ci regent.f
     # `IF(LSTART) NTYR=IFINTH`). grinit.f sets 5; the GROWTH keyword does NOT change it (initre.f:834 has the
     # IFINTH assignment commented out — it sets FINTH only); only the DB HTG_MEASURE column does
@@ -792,7 +796,7 @@ function Control()
         ListActivity[], Set{Tuple{Int,Int}}(),                   # list_acts (TREELIST/CUTLIST/ATRTLIST), list_done
         false,                                                   # dbs_atrtlist (ATRTLIDB)
         Int32(0), Int32(0),                                      # dbs_treelist_mode, dbs_atrtlist_mode
-        nothing, false,                                          # atrtlist_capture, dbs_caseid_set
+        nothing, false, 1, "", 0,                               # atrtlist_capture, dbs_caseid_set, dbs_case_no, dbs_caseid, dbs_err_done
         Int32(5),                                                # growth_ifinth (IFINTH, grinit.f)
         false, false,                                            # dbs_fuels (FUELSOUT), ffe_fuelout (FUELOUT)
         false, false, false, false, false, false,                # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT

@@ -1085,6 +1085,8 @@ function _fmsalv!(s::StandState)::Bool
     west = _ffe_west_vol(s.variant)
     svol(i; soft = false) = (west && sn.height[i] > 0f0) ?
               ffe_west_snag_vol_at(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], soft ? sn.htcur_soft[i] : sn.htcur[i]; always = true) :
+              (_snag_east_vol(s.variant) && sn.height[i] > 0f0) ?       # the cuft itself: tons and back lost 1 ULP (FVS_Hrv_Carbon)
+              ffe_east_snag_vol_at(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], soft ? sn.htcur_soft[i] : sn.htcur[i]) :
               _snag_bole_tons(s, i; soft = soft) / (v2t[sn.sp[i]] / 2000f0)    # FMSALV: FMSVOL(I,HTIS)/(I,HTIH)
     # FMSALV's salvage snag list (fmsalv.f:85-95: NSNAGSALV, SPSSALV/DBHSSALV/HARDSALV, SALVSPA = 0) for SALVVOL
     evs = :SALVVOL in s.control.ev_x.uses
@@ -1119,7 +1121,9 @@ function _fmsalv!(s::StandState)::Bool
             ((yr - Int(sn.yrdead[i])) > maxag || sn.dbh[i] >= maxdb || sn.dbh[i] < mindb) && continue
             isoftv = sn.den_soft[i] > 0f0 ? svol(i; soft = true) : 0f0
             ihardv = sn.den_hard[i] > 0f0 ? svol(i) : 0f0
-            cutdih = sn.den_hard[i] > 0f0 && oksoft != 2 ? prop * sn.den_hard[i] : 0f0   # all jl snags are HARD
+            # fmsalv.f:225-228: DENIH(I) (the initially hard stems) is cut by the record's HARD(I) flag as the last FMSNAG left it: a snag
+            # past DKTIME counts as soft, so the OKSOFT = 1 default leaves it standing.
+            cutdih = sn.den_hard[i] > 0f0 && (_snag_hard_flag(s, i, yr) ? oksoft != 2 : oksoft != 1) ? prop * sn.den_hard[i] : 0f0
             cutdis = (sn.den_soft[i] > 0f0 && oksoft != 1) ? prop * sn.den_soft[i] : 0f0
             sn.den_soft[i] = sn.den_soft[i] - cutdis; sn.den_hard[i] = sn.den_hard[i] - cutdih
             if evs                                                  # fmsalv.f:245-246 SALVSPA(I,1|2) += CUT·(1−PROPLV)

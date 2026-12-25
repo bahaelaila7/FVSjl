@@ -171,7 +171,7 @@ const _OP_FM_BARK_B1 = Float32[
     # under-kills the tree in fire. (Was gated `: 5` for all non-CS, silently mis-barking NE sp5 too.)
     slpine = variant isa Southern ? 5 : variant isa CentralStates ? 3 : 0
     if sp == slpine
-        b = (0.07f0 + 0.09f0 * dbh * 2.54f0 - 0.0001f0 * (dbh * 2.54f0)^2) / 2.54f0
+        b = (0.07f0 + 0.09f0 * dbh * 2.54f0 - 0.0001f0 * dbh * dbh * 2.54f0 * 2.54f0) / 2.54f0   # sn/fmbrkt.f:127, left to right
         return max(0f0, b)
     end
     return dbh * _FM_BARK_B1[Int(coef_col(coef, :bark_eqnum)[sp])]

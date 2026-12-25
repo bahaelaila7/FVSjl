@@ -3437,18 +3437,11 @@ const _DBSIN_TABLE = Set(["END", "DSNOUT", "SQLOUT", "SUMMARY", "COMPUTDB", "TRE
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
     mordat = false                                     # MORDAT: a TreeSQL was executed in this block
-    out_req = false                                    # an output table was requested in this block
     while true
         r = read_keyword!(kr)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         isempty(k) && continue
-        k in ("SUMMARY", "TREELIDB", "COMPUTDB", "CLIMREDB", "STRCLSDB", "CALBSTDB", "INVSTATS", "REGREPTS", "MISRPTS", "PPBMMAIN",
-              "PPBMTREE", "PPBMVOL", "PPBMBKP", "RDSUM", "RDDETAIL", "ECONRPTS", "CUTLIDB", "ATRTLIDB",
-              "CARBREDB", "POTFIRDB", "SNAGSUDB", "SNAGOUDB", "DWDVLDB", "DWDCVDB", "FUELSOUT", "FUELREDB", "BURNREDB",
-              "MORTREDB", "RDBBMORT") && (out_req = true)   # dbsin.f TABLEME output options
-        (k in ("VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB") && !(s.variant isa BritishColumbia || s.variant isa Ontario)) &&
-            (out_req = true)
         if !(k in _DBSIN_TABLE) || (k in _DBSIN_VBC && (s.variant isa BritishColumbia || s.variant isa Ontario))
             # dbsin.f:81-86 FNDKEY miss ⇒ ERRGRO(.TRUE.,1). BC/ON build metric/dbsqlite/dbsin.f, whose table has no VBC*DB
             # options (dbsqlite/dbsin.f:51-52 adds them as 40-43) — MEASURED FVSbc_dbfix / FVSon_up.
@@ -3602,8 +3595,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             c.dbs_econ = (r.present[1] && round(Int, r.values[1]) == 1) ? Int32(1) : Int32(2)
         end
     end
-    # DBSINIT defaults DSNOUT='FVSOut.db' (live FVS writes the requested tables there when no DSNOUT is given).
-    (out_req && isempty(s.control.dbs_out_file)) && (s.control.dbs_out_file = "FVSOut.db")
+    # Without DSNOUT the output database is DBSINIT's 'FVSOut.db', opened by the first DBSCASE: `run_keyfile` names it.
     # dbsin.f:356-362: an executed TreeSQL sets MORDAT=.TRUE., so INITRE's "ensure INTREE was called" fallback
     # (initre.f:271) never reads the <stem>.tre file on top of the database trees. Tell the caller.
     return mordat

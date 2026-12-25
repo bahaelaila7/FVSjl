@@ -49,6 +49,19 @@ function eastern_cratet_dead_pct!(s::StandState)
 end
 
 """
+    _cratet_ind1(s) -> Vector{Int}
+
+IND1 as CRATET's first DENSE walks it: INTREE links every record as it is read (intree.f:629 LNKCHN), so within a species the cycle-0
+dead stand at their input positions among the live (cratet.f deletes them after that DENSE). Without the read order: live, then dead.
+MEASURED FVSls_up 1803286767290487: dead after live left the calibration BA 1 ULP off (42F25501 live), and with it GMOD, HCOR and
+every balsam fir small-tree HTG from cycle 1.
+"""
+function _cratet_ind1(s::StandState)::Vector{Int}
+    t = s.trees; nt = t.n + Int(t.ndead); q = s.calib.input_seq
+    return length(q) == nt ? sort!(collect(1:nt); by = i -> (t.species[i], q[i])) : sort!(collect(1:nt); by = i -> t.species[i], alg = MergeSort)
+end
+
+"""
     eastern_cratet_ba(s) -> Float32
 
 COMMON BA as CRATET's `LBKDEN=IDG.LT.2; CALL DENSE` (cratet.f:168-170) leaves it for the LSTART CROWN dub (NE/CS/LS
@@ -70,18 +83,10 @@ function eastern_cratet_ba(s::StandState)::Float32
         @inbounds for i in 1:n; wk3[i] = t.dbh[i]; t.dbh[i] = saved[i]; end
     end
     bat = 0f0
-    @inbounds for spx in 1:MAXSP                       # dense.f DO 50 ISPC / DO 10 I3 (species-major IND1)
-        for i in 1:n
-            Int(t.species[i]) == spx || continue
-            d = wk3[i]; p = t.tpa[i]
-            bat += 0.005454154f0 * (d * (d * p))
-        end
-        for j in (n + 1):(n + nd)
-            Int(t.species[j]) == spx || continue
-            d = (lbk && (t.history[j] == 8 || t.history[j] == 9)) ? 0f0 : t.dbh[j]
-            p = dead_prob(s, j, n)
-            bat += 0.005454154f0 * (d * (d * p))
-        end
+    @inbounds for i in _cratet_ind1(s)                 # dense.f DO 50 ISPC / DO 10 I3
+        d = i <= n ? wk3[i] : (lbk && (t.history[i] == 8 || t.history[i] == 9)) ? 0f0 : t.dbh[i]
+        p = i <= n ? t.tpa[i] : dead_prob(s, i, n)
+        bat += 0.005454154f0 * (d * (d * p))
     end
     return bat
 end
@@ -129,9 +134,12 @@ function init_crown_ratios!(s::StandState)
             (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)
         end
         t.n = n + nd
+        sk = length(s.calib.input_seq) == t.n ? t.sort_key[1:t.n] : nothing        # IND1 in read order (_cratet_ind1)
+        sk === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = Float64(s.calib.input_seq[i]); end)
         try
             bd_relden = stand_ccf(s)
         finally
+            sk === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = sk[i]; end)
             t.n = n
             @inbounds for j in 1:nd; t.dbh[n + j] = sv_dbh[j]; t.tpa[n + j] = sv_tpa[j]; end
         end

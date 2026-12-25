@@ -129,14 +129,13 @@ Write the per-stand `-999` header line that precedes the period rows.
 # Fortran E15.7 edit descriptor: value = 0.DDDDDDD·10^p (0.1≤|m|<1), 7 mantissa digits, 2-digit exponent,
 # right-justified in width 15. FVS's .sum header sample-weight uses this — NOT C %15.7E (which prints
 # D.DDDDDDD·10^(p-1), 8 sig digits): 11.0 → Fortran "0.1100000E+02" vs C "1.1000000E+01". (io-serialization #2)
-function _fortran_e15_7(x::Real)
-    x = Float64(x)
-    x == 0.0 && return "  0.0000000E+00"
-    neg = x < 0; a = abs(x)
-    p = floor(Int, log10(a)) + 1
-    mi = round(Int, a / 10.0^p * 1.0e7)
-    mi >= 10_000_000 && (mi = 1_000_000; p += 1)
-    lpad(@sprintf("%s0.%07dE%s%02d", neg ? "-" : "", mi, p < 0 ? "-" : "+", abs(p)), 15)
+_fortran_e15_7(x::Real) = lpad(_fortran_e7(Float64(x)), 15)
+
+# 0.DDDDDDDE±XX: gfortran rounds the exact binary value, a tie to the even digit (6003.9375 ⇒ 0.6003938E+04).
+function _fortran_e7(x::Float64)
+    x == 0.0 && return "0.0000000E+00"
+    c = @sprintf("%.6e", abs(x)); p = parse(Int, c[10:end]) + 1
+    return @sprintf("%s0.%s%sE%s%02d", x < 0 ? "-" : "", c[1:1], c[3:8], p < 0 ? "-" : "+", abs(p))
 end
 
 function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,

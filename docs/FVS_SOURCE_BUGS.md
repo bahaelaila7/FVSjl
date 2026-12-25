@@ -873,7 +873,7 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
    docs/patches/livecrash_dbsprssql_rval_uninit.patch (`SAVE RVAL` + `DATA RVAL/0.0/` — keeps the inverted test, makes the
    stale value defined: the last EVLDX value of the run, 0 before any). Private oracle
    /workspace/.fvsup/tmp/dbst1224/sn/FVSsn_rvalfix (build.sh sn); byte-identical to FVSsn_up on test/fixtures/dbssql (all
-   tables.sha256). FVSjl (`_PRSSQL_RVAL`, io/dbs_sql.jl) follows the patch, reset per run_keyfile; case
+   tables.sha256). FVSjl (`ev_x.sql_rval`, io/dbs_sql.jl) follows the patch, 0 at the start of a run and carried from stand to stand; case
    test/fixtures/dbs_timing sn_pct (`%NoSuchVar%` first ⇒ 0; LIKE 'FVS%' fails to prepare, no crash; `%BBA%,%NoSuchVar%` ⇒
    NULL, BBA). Upstream draft: /workspace/.postswap/resume/upstream_dbsprssql_rval_uninit.md.
 2. **dbsprssql.f FVSCASE leaves KODE = 0.** The FVSCASE branch never sets KODE = 1, so a statement whose last substitution is

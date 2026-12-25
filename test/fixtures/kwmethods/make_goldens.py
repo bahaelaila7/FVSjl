@@ -5,7 +5,7 @@ Each case <name>.key.in (variant = the name's prefix) runs with this directory's
 DSNin); @OUT@ is the output database. Writes <case>.sum.save, tables.sha256 (one line per case x output table but FVS_Cases:
 SHA-256 over the rows ordered by every column, CaseID excluded, FVS_Error in rowid order; REAL as big-endian IEEE-754 double
 hex, INTEGER decimal, TEXT verbatim, NULL 'N'; 'absent' without the table) and, for the COVER cases, <case>.cover.save: the
-CVOUT report from x.out (page heads, STAND ID lines and blank lines dropped, right-trimmed) followed by the CVNOHEAD records
+CVOUT tables from x.out (page heads, STAND ID lines and blank lines dropped, right-trimmed) followed by the CVNOHEAD records
 of fort.47. test/integration/test_kwmethods.jl reads FVSjl the same way."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
@@ -27,12 +27,13 @@ def table_hash(c, table):
         h.update(('|'.join(field(v) for v in row) + '\n').encode())
     return h.hexdigest()
 
-def cover(txt):
-    L = [l.rstrip() for l in txt.replace('\x0c', '\n').split('\n')]
-    b = [k for k, l in enumerate(L) if re.match(r'^-{40,}  (CANOPY COVER STAT|SHRUB MODEL CALIB|SHRUB STATISTICS|CANOPY AND SHRUBS)', l)]
-    if not b: return []
-    e = max(k for k, l in enumerate(L) if l == '-' * 126)
-    return [l for l in L[b[0]:e + 1] if l and not l.startswith('STAND ID:') and 'FOREST VEGETATION SIMULATOR' not in l]
+def cover(txt):                                    # every CVOUT table, up to the next page head or keyword listing
+    out, on = [], False
+    for l in (l.rstrip() for l in txt.replace('\x0c', '\n').split('\n')):
+        if re.match(r'^-{40,}  (CANOPY COVER STAT|SHRUB MODEL CALIB|SHRUB STATISTICS|CANOPY AND SHRUBS|SHRUB-SMALL CON)', l): on = True
+        elif 'FOREST VEGETATION SIMULATOR' in l or 'OPTIONS SELECTED BY INPUT' in l or l.startswith('Structural statistics'): on = False
+        if on and l and not l.startswith('STAND ID:'): out.append(l)
+    return out
 
 lines = []
 with tempfile.TemporaryDirectory() as td:
@@ -42,7 +43,7 @@ with tempfile.TemporaryDirectory() as td:
         open(os.path.join(td, f'{case}.key'), 'w').write(key)
         for f in os.listdir(here):
             f.endswith('.db') and shutil.copy(os.path.join(here, f), td)
-        r = subprocess.run(f'ulimit -c 0; {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 300 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert r.returncode in (0, 10, 20), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]

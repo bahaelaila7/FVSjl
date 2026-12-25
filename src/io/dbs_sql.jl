@@ -20,8 +20,7 @@ end
 # build leaves it on the stack — usually the last value EVLDX stored, but uninitialised garbage can trap at IFIX (SIGFPE,
 # dbsprssql.f:103; MEASURED FVSsn_up with LIKE 'FVS%' from FMMAIN's EVTSTV). FVSjl follows the private FVSsn_rvalfix
 # (docs/patches/livecrash_dbsprssql_rval_uninit.patch: SAVE RVAL, DATA 0): the last value EVLDX loaded in this run, 0
-# before any — reset per run_keyfile (one FVS process).
-const _PRSSQL_RVAL = Ref(0f0)
+# before any — `ev_x.sql_rval`, which run_keyfile hands from stand to stand.
 
 """
     dbsprssql(s, sql, lsched; ctx) -> (sql′, kode)
@@ -64,12 +63,12 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
                 if known
                     if ctx !== nothing
                         v, irc = eval_event_rc(EvVar(String(ctok)), ctx)
-                        irc == 0 && (_PRSSQL_RVAL[] = v)
+                        irc == 0 && (s.control.ev_x.sql_rval = v)
                     end
                     newstr *= " NULL"
                 else
-                    rv = _PRSSQL_RVAL[]
-                    newstr *= " " * (Float32(unsafe_trunc(Int32, rv)) != rv ? _fmt_e14_7(rv) : string(unsafe_trunc(Int32, rv)))
+                    rv = s.control.ev_x.sql_rval
+                    newstr *= " " * (Float32(unsafe_trunc(Int32, rv)) != rv ? _fortran_e7(Float64(rv)) : string(unsafe_trunc(Int32, rv)))
                 end
                 kode = 1
             else
@@ -81,16 +80,6 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
         tok, str = _dbsprs(str)
     end
     return String(origstr), kode
-end
-
-# Fortran E14.7 (leading blanks dropped by ADJUSTL): 0.1234567E+02
-function _fmt_e14_7(x::Float32)
-    x == 0f0 && return "0.0000000E+00"
-    ex = floor(Int, log10(abs(Float64(x)))) + 1
-    m = Float64(x) / 10.0^ex
-    mr = round(abs(m); digits = 7)
-    mr >= 1.0 && (mr /= 10.0; ex += 1)
-    return string(x < 0 ? "-" : "", "0.", lpad(string(round(Int, mr * 1e7)), 7, '0'), "E", ex < 0 ? "-" : "+", lpad(string(abs(ex)), 2, '0'))
 end
 
 # fvsqlite3.c fsql3_colreal: INTEGER ⇒ (float) sqlite3_column_int (the low 32 bits), FLOAT ⇒ (float) double, TEXT ⇒ sscanf
@@ -106,6 +95,28 @@ function _fsql3_colreal(x)::Float32
 end
 
 """
+    dbs_flush_case!(s)
+
+Write the FVS_Cases row that DBSCASE(1) INSERTed and the FVS_Error rows DBSERROR INSERTed so far in this stand's keyword read,
+so an immediate SQLOUT/SQLIN finds them. `run_keyfile` later replaces the row with its final values under the same CaseID.
+"""
+function dbs_flush_case!(s::StandState)
+    c = s.control
+    c.dbs_caseid_set || return
+    if isempty(c.dbs_caseid)
+        q = c.case_snap
+        c.dbs_caseid = string(strip(s.plot.stand_id), "-", c.dbs_case_no)
+        write_dbs_cases!(c.dbs_out_file, c.dbs_caseid, q.stand_id; mgmt_id = q.mgmt_id, variant = variant_code(s.variant),
+                         title = q.title, sampling_wt = q.sample_weight, stand_cn = something(c.case_cn, c.stand_cn),
+                         groups = q.groups)
+    end
+    k = c.dbs_err_done + 1
+    write_dbs_error!(c.dbs_out_file, c.dbs_caseid, "", c.error_msgs[k:end]; sids = c.error_sids[k:end])
+    c.dbs_err_done = length(c.error_msgs)
+    return
+end
+
+"""
     dbsexecsql!(s, act, sql, lsched; ctx) -> irc
 
 dbsexecsql.f on the input (act 101, SQLIN) or output (act 102, SQLOUT) database: DBSPRSSQL (KODE 0 ⇒ "SQLOUT/SQLIN PARSING
@@ -114,11 +125,11 @@ variable named by its first 8 characters (upper-cased by fsql3_colname; a new na
 NULL ⇒ undefined, else fsql3_colreal. Returns 0 when it ran (dbsevm.f then OPDONEs the activity).
 """
 function dbsexecsql!(s::StandState, act::Int32, sql::AbstractString, lsched::Bool; ctx = nothing)::Int
-    path = act == Int32(101) ? s.control.dbs_in_file :
-           (isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file)
-    isempty(path) && return 1                                         # IConn = -1 (no input database)
+    path = act == Int32(101) ? s.control.dbs_in_file : s.control.dbs_out_file
+    isempty(path) && return 1                                         # IConn = -1 (not opened): the command is dropped
     cmd, kode = dbsprssql(s, sql, lsched; ctx = ctx)
     kode == 0 && (rcdset!(s, 2); return 1)   # "SQLOUT/SQLIN PARSING FAILED", RCDSET(2,.TRUE.): exit code only — the run goes on
+    lsched || dbs_flush_case!(s)
     db = SQLite.DB(path)
     try
         rows = try
