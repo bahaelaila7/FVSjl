@@ -10,6 +10,7 @@ ie_date0_fire 0
 ie_date0_fmord 0
 ie_date0_fmort 0
 ie_date0_plant 0
+ie_date0_stockadj 0
 ie_date0_thin 0
 ie_estab_nest 0
 ie_estab_nestb 0

@@ -126,6 +126,8 @@ CASES = {
     'ie_date0_fmord': (DFGF, 3, 'FMIN\n' + kw('SIMFIRE', '2017.0', '10.0', '1', '70.0', '1', '50.0') +
                        kw('FMORTMLT', '0.0', '0.2', '0', '0.0', '999.0') + kw('FMORTMLT', '2017.0', '3.0', '0', '0.0', '999.0') +
                        'END\n'),
+    # STOCKADJ dated 0 (estab.f STOADJ via OPFIND 440 each cycle) scales the natural regeneration in every cycle
+    'ie_date0_stockadj': (DFGF, 3, 'ESTAB\n' + kw('STOCKADJ', '0.0', '0.3') + 'END\n'),
     # THEN's PARMS continuation reaching the end of the keyword file (evtact.f:160-205 read → FVS02, fatal); @EOF@ cuts the file
     'ie_then_eof':   (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/ &\n@EOF@'),
 }
