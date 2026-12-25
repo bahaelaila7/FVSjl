@@ -57,7 +57,8 @@ Fortran oracle:
 - **Western Root Disease** (WRD)
 - **Insect & beetle models** — Douglas-fir beetle (DFB), tussock moth (DFTM), mountain
   pine beetle (MPB), western spruce budworm (WSBWE), and the **WWPB** western pine beetle
-  with the **PPE** parallel-processing landscape harness
+  with the **PPE** parallel-processing landscape harness. The stock western builds do not link DFB, DFTM, MPB, BRUST or
+  WSBWE (their keywords raise FVS11 there); these models are validated against private relinks
 - **COVER** canopy/shrub cover
 - **DBS** database output tables (FFE, carbon, structure, mistletoe, root disease, …)
 - **Establishment / regeneration** (AUTOES, PLANT, NATURAL, SPROUT, site prep, …)
@@ -73,29 +74,12 @@ per cycle vs freshly-relinked live FVS.
   residuals all classify to named cornered primitives, and the handful of `live_crash`
   cases are where **live FVS itself** SIGFPEs on extreme FIA geometry while FVSjl runs
   clean.
-- **Western / non-eastern — in progress**: a full-population sweep of the 15 FVS-ready
-  non-eastern variants (688,903 stands), run under the same per-cycle live-oracle
-  comparison. It is being run **clean on final code** under the cap-and-fix discipline
-  of [docs/DOCTRINE.md](docs/DOCTRINE.md) (pause at ~100 unexplained divergences, dig
-  each to a named primitive or a real bug, fix upstream-first, resume). See
-  [docs/PORT_STATUS.md](docs/PORT_STATUS.md) for the current per-variant state.
-  - **Blue Mountains (BM) — at the oracle floor.** Against the live oracle on a stratified
-    FIA sample: **398/400 stands bit-exact** with no management (the other two differ by one
-    unit in a single printed cell), and **zero one-directional divergence in every regime** —
-    none / thin / plant / salvage / simfire + mistletoe / climate / rootdis / econ / cover.
-    Reached by ~20 faithful fixes this campaign, including seven FFE gaps (BM's fuel loop never
-    ran), the ECON engine (`FVS_EconSummary` was never written), BM stump sprouting (7 stands
-    crashed), root-disease record moves (`RDTDEL`), BM establishment via `strp/estab.f`, one
-    variant-correct crown width for every consumer, COVER/StrClass, and faithful single-precision
-    operation forms throughout.
-  - **Inland Empire (IE) — RE-OPENED.** The 2026-09-19 "closed, no caveat" claim was wrong:
-    BM work the next day surfaced seven real IE bugs, several in shared code (mistletoe ordering,
-    cycle-number PLANT dates, post-fire establishment, the supposed "terminal corner" on planted
-    birth heights, a failing ADDTREES test, a stale simfire golden, STOADJ/forest-code mapping).
-    All are fixed, but IE is **not** certified again until the tiered integration suite passes for
-    it on the exact master tip. The retraction, with per-item evidence and the method failures that
-    let it through, is in
-    [docs/IE_VARIANT_PORT_AUDIT.md](docs/IE_VARIANT_PORT_AUDIT.md) → "RETRACTION".
+- **Western / non-eastern.** The full-population sweep of the 15 FVS-ready non-eastern variants (688,903 stands) is run
+  once, on the frozen engine, under [docs/DOCTRINE.md](docs/DOCTRINE.md) (pause at ~100 unexplained divergences, dig each
+  to a named primitive or a real bug, fix upstream-first, resume).
+- **Tiered integration suite — all 24 variants, 0 mismatches** against the strict live oracles: every `.sum` field and
+  every cell of every output table, over the regime matrix (none / thin / plant / salvage / simfire / mistletoe / climate /
+  rootdis / econ / cover). Current state per variant: [docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md).
 
 ## Install & run
 

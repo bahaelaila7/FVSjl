@@ -202,8 +202,7 @@ const BC_CR_PARM = ([  # [sp][1..14]
     Float32[-0.00264,0.0,0.0,0.0,5.116f-6,0.0,0.0,0.0,0.0,0.0,0.0,-0.25138,0.0,0.0514],
 ]...,)
 # crown.f has its OWN MAPHAB(30,MAXSP) (DISTINCT from dgf.f's) — ICRHAB=MAPHAB(ITYPE,sp). ITYPE=4 (grinit
-# default, confirmed via CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). Column ITYPE=4, sp1..15.
-# ⚠ Full crown MAPHAB[30,15] deferred until a non-default-ITYPE V2 stand appears.
+# default; CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). One row per species, ITYPE 1:30.
 const BC_CROWN_MAPHAB = (
     Int[2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,5,5,5,6,6,1,6,1,7,1,6,6,6,6],
     Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],

@@ -3212,7 +3212,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     # carried 0.22-2.52 MortPA and DMR 3 (which then drove mistletoe growth loss and spread).
     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
-    t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
+    t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
     # Crown: the REGENT(LESTB) open-grown crown (regent.f:178) CR=0.89722−0.0000461·PCCF, clamped [0.20,0.90].
     _ipccf = Int(t.plot_id[n])                       # IPCCF=ITRE(I)=NNID (regent.f:160,178)
     pccf = 1 <= _ipccf <= length(s.density.point_ccf) ? s.density.point_ccf[_ipccf] :

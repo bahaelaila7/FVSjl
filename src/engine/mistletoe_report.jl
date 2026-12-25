@@ -69,7 +69,7 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     # the stand totals add the species subtotals in species order, SPTPAM walks IND1 again (DO 265), and the DBH-class /
     # volume sums walk the records 1..ITRN. jl summed in Float64 in record order (FVS_DM_* Mean_DMR/Mean_DMI a few ULP
     # to ~1e-7 relative off).
-    t = s.trees
+    t = s.trees; met = _metric_variant(s.variant)
     maxsp = nspecies(s.variant)
     SPTPAI = zeros(Float32, maxsp); SPTPAX = zeros(Float32, maxsp)
     SPTPAT = zeros(Float32, maxsp); SPDMRS = zeros(Float32, maxsp)
@@ -109,7 +109,9 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp < 1 || sp > maxsp) && continue
         p = t.tpa[i]; idmr = Int(t.dmr[i]); dbh = t.dbh[i]; cfv = t.cuft_vol[i]
-        ival = trunc(Int, dbh); idbh = clamp(ival ÷ 2 + ival % 2, 1, 20)
+        # metric/newmist/misprt.f:491-493: 5-cm classes, `IVAL/5+MOD(IVAL,5)` as written there (7 cm falls in class 3)
+        ival = met ? trunc(Int, dbh * IN_TO_CM) : trunc(Int, dbh)
+        idbh = met ? clamp(ival ÷ 5 + ival % 5, 1, 20) : clamp(ival ÷ 2 + ival % 2, 1, 20)
         DCTPA[idbh] += p
         dbh >= dmrmin && (DCTPAX[idbh] += p)
         DCMRT[idbh] += dmm[i]

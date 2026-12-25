@@ -34,10 +34,18 @@ end
 
 function _fia_rows(db::SQLite.DB, sql::AbstractString)
     out = Dict{String,Any}[]
+    keys = String[]
     for r in DBInterface.execute(db, sql)
+        # The readers walk the columns, so of two with one name (`SELECT *, 5.0 AS FUEL_LITTER`) the later wins; SQLite.jl
+        # hands the second out as FUEL_LITTER_1.
+        nms = propertynames(r)
+        isempty(keys) && (keys = map(nms) do nm
+            m = match(r"^(.*)_\d+$", String(nm))
+            uppercase(m !== nothing && Symbol(m[1]) in nms ? String(m[1]) : String(nm))
+        end)
         d = Dict{String,Any}()
-        for nm in propertynames(r)
-            key = uppercase(String(nm)); v = getproperty(r, nm)
+        for (key, nm) in zip(keys, nms)
+            v = getproperty(r, nm)
             d[key] = v
             # dbstreesin.f:197 CASE('HABITAT','PV_CODE'): one variable, so the later column of the row wins (a NULL one too)
             (key == "HABITAT" || key == "PV_CODE") && (d["HABITAT|PV_CODE"] = v)
@@ -674,15 +682,25 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))
     # (dbsstandin.f:1069-1075). FMCBA applies them like the keywords (fmcba_stfuel). Only `FUEL_0_1` fills the <1" lump
     # (dbsstandin.f:396; there is no FUEL_0_1_H case). Scheduled by ffe_schedule_db_fuels! once the FFE state exists.
+    # BC/ON (metric/vdbsqlite/dbsstandin.f:454-537): the size classes are named in cm (FUEL_25_76 = 2.5-7.6 cm) and every value, litter
+    # and duff included, is tonnes/ha: RSTANDDATA·TMtoTI/HAtoACR.
+    met = _metric_variant(s.variant)
     _fuelcol(nm::Vararg{String}) = begin
         v = -1f0; got = false
         for n in nm; _fia_present(d, n) && (v = _fia_f32(d, n, -1f0); got = true; break); end
-        (v, got)
+        (got && met ? v * 1.102311f0 / HA_TO_ACRE : v, got)
     end
-    hcols = (("FUEL_0_1",), ("FUEL_1_3","FUEL_1_3_H"), ("FUEL_3_6","FUEL_3_6_H"), ("FUEL_6_12","FUEL_6_12_H"),
+    hcols = met ?
+            (("FUEL_0_25",), ("FUEL_25_76","FUEL_25_76_H"), ("FUEL_76_152","FUEL_76_152_H"), ("FUEL_152_305","FUEL_152_305_H"),
+             ("FUEL_GT_305","FUEL_305_508","FUEL_305_508_H"), ("FUEL_LITTER",), ("FUEL_DUFF",), ("FUEL_0_06","FUEL_0_06_H"),
+             ("FUEL_06_25","FUEL_06_25_H"), ("FUEL_508_889","FUEL_508_889_H"), ("FUEL_889_1270","FUEL_889_1270_H"),
+             ("FUEL_GT_1270","FUEL_GT_1270_H")) :
+            (("FUEL_0_1",), ("FUEL_1_3","FUEL_1_3_H"), ("FUEL_3_6","FUEL_3_6_H"), ("FUEL_6_12","FUEL_6_12_H"),
              ("FUEL_GT_12","FUEL_12_20","FUEL_12_20_H"), ("FUEL_LITTER",), ("FUEL_DUFF",), ("FUEL_0_25","FUEL_0_25_H"),
              ("FUEL_25_1","FUEL_25_1_H"), ("FUEL_20_35","FUEL_20_35_H"), ("FUEL_35_50","FUEL_35_50_H"), ("FUEL_GT_50","FUEL_GT_50_H"))
-    scols = ("FUEL_0_25_S","FUEL_25_1_S","FUEL_1_3_S","FUEL_3_6_S","FUEL_6_12_S","FUEL_12_20_S","FUEL_20_35_S","FUEL_35_50_S","FUEL_GT_50_S")
+    scols = met ? ("FUEL_0_06_S","FUEL_06_25_S","FUEL_25_76_S","FUEL_76_152_S","FUEL_152_305_S","FUEL_305_508_S","FUEL_508_889_S",
+                   "FUEL_889_1270_S","FUEL_GT_1270_S") :
+            ("FUEL_0_25_S","FUEL_25_1_S","FUEL_1_3_S","FUEL_3_6_S","FUEL_6_12_S","FUEL_12_20_S","FUEL_20_35_S","FUEL_35_50_S","FUEL_GT_50_S")
     hard = fill(-1f0, 12); lfmyes = false
     for (i, nm) in enumerate(hcols)
         v, got = _fuelcol(nm...); got && (hard[i] = v; lfmyes = true)

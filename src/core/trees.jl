@@ -100,6 +100,7 @@ mutable struct TreeList
     # DBH, used as the vigor proxy in the Hamilton RIP; kt/morts.f). Snapshotted at the DBH update
     # (simulate.jl) and carried through tripling/compaction. 0 ⇒ cycle-1 (no prior growth → DG override).
     dg_prev   ::Vector{Float32}    # previous-cycle DG                       (WK1)
+    wk1       ::Vector{Float32}    # WK1 itself: DG(I) as DGDRIV loaded it, 0 on a record booked since (load_wk1!)
 
     # Dwarf mistletoe rating (Hawksworth 0-6), FVS MISCOM IMIST. Seeded from FIA damage codes
     # at setup (western variants only; 0 for non-DM variants). Carried through tripling/compaction.
@@ -138,6 +139,9 @@ mutable struct TreeList
     stale_htg::Vector{Float32}
     # ... and for PCT: so/smhtgf.f:234 CASE(27) reads PCT(I) with I the SPECIES index (slot 27, whatever it holds).
     stale_pct::Vector{Float32}
+    # ... and for WK1: rd/rdpr.f:215 (fvs.f:357, the inventory RDPR) reads it before the stand's first DGDRIV, so it is what
+    # the previous stand of the run left (carry_tree_slots!).
+    stale_wk1::Vector{Float32}
     # ... and for HT2TD(·,1/2) (merch_top_bf/cf): ak/estab.f's excess (:2122) and DO 24 (:2220) record blocks never write
     # HT2TD, so a reused slot reports its old occupant's FVS_TreeList Ht2TDBF/Ht2TDCF until the next VOLS.
     stale_ht2bf::Vector{Float32}
@@ -195,6 +199,7 @@ function TreeList(maxtre::Int = MAXTRE)
         fz(), fz(), dz(), fz(), fz(),
         fz(),                                  # vol_bark
         fz(),                                  # dg_prev
+        fz(),                                  # wk1
         iz(),                                  # dmr
         ones(Float32, maxtre),                 # htimlt (WK4, default 1.0 = full birth-cycle growth)
         iz(),                                  # iestat
@@ -205,6 +210,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # stale_ht
         zeros(Float32, maxtre),                 # stale_htg
         zeros(Float32, maxtre),                 # stale_pct
+        zeros(Float32, maxtre),                 # stale_wk1
         zeros(Float32, maxtre),                 # stale_ht2bf
         zeros(Float32, maxtre),                 # stale_ht2cf
         fill(-1f0, maxtre),                     # temhtg (−1 = not set by an HTGF cap pass this cycle)
@@ -231,7 +237,7 @@ const _TREE_VEC_FIELDS = (
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,
-    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
+    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :wk1, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
 # loop passed a RUNTIME Symbol to `getfield(t, f)`, whose result type is `Any` — so each copied
@@ -326,10 +332,43 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
+        t.stale_wk1[k] = t.wk1[src]
         t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
         t.stale_fvb6[1, k] = t.foliage_bio[src];  t.stale_fvb6[2, k] = t.abvgrd_carb[src]
         t.stale_fvb6[3, k] = t.merch_carb[src];   t.stale_fvb6[4, k] = t.cubsaw_carb[src]
         t.stale_fvb6[5, k] = t.foliage_carb[src]; t.stale_fvb6[6, k] = t.carbon_frac[src]
+    end
+    return t
+end
+
+"""
+    carry_tree_slots!(t, prev; cleared = false)
+
+/ARRAYS/ between the stands of one run: nothing zeroes HT, HTG, ICR, PCT, WK1, DBH, HT2TD or the FIAVBC arrays when a new
+stand starts (initre.f:479 clears DEFECT only), so every slot this stand has not written yet still holds what the previous
+stand left there: its record's value for a slot ≤ its final ITRN, else its own leftover. The per-slot shadows (`stale_*`)
+start with that. `cleared`: INTREE used slot ITRN+1 for a dead (or rejected) last record and zeroed it (intree.f:591-610).
+Readers: ws/htgf.f CASE(41) (HTG), rd/rdpr.f:215 (WK1), dbstrls.f's dead rows (PCT), {bm,so}/regent.f (ICR), htgf.f's SIZCAP
+test (HT), so/smhtgf.f:234 (PCT), fmcba's DBH(14).
+"""
+function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
+    n = prev.n
+    for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht), (t.stale_htg, prev.ht_growth, prev.stale_htg),
+                           (t.stale_pct, prev.crown_ratio, prev.stale_pct), (t.stale_wk1, prev.wk1, prev.stale_wk1),
+                           (t.stale_dbh, prev.dbh, prev.stale_dbh), (t.stale_ht2bf, prev.merch_top_bf, prev.stale_ht2bf),
+                           (t.stale_ht2cf, prev.merch_top_cf, prev.stale_ht2cf))
+        m = min(length(d), length(old))
+        copyto!(d, 1, old, 1, m); copyto!(d, 1, live, 1, min(n, m))
+    end
+    copyto!(t.stale_icr, 1, prev.stale_icr, 1, min(length(t.stale_icr), length(prev.stale_icr)))
+    copyto!(t.stale_icr, 1, prev.crown_pct, 1, min(n, length(t.stale_icr)))
+    f6 = (prev.foliage_bio, prev.abvgrd_carb, prev.merch_carb, prev.cubsaw_carb, prev.foliage_carb, prev.carbon_frac)
+    @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
+        t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
+    end
+    lo = t.n + 1
+    if cleared && lo <= length(t.stale_ht)
+        t.stale_ht[lo] = 0f0; t.stale_htg[lo] = 0f0; t.stale_dbh[lo] = 0f0; t.stale_icr[lo] = Int32(0)
     end
     return t
 end

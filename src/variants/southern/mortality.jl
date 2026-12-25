@@ -57,7 +57,7 @@ function sdi_max_check!(s::StandState)
     # RMSQD/DR016 (TEMD0). The 0.3 floor (DQ0, sdichk.f:59-61) feeds ONLY TMD0→UPLIM, a cosmetic
     # warning jl doesn't emit. So dq0 here (decision + reset) must NOT be floored. (Was floored — a GAP
     # that diverged for dense sub-inch stands, QMD<0.3.)
-    dq0 = zeide ? fpow(sumdr / tprob, 1f0 / 1.605f0) : sqrt(sumd2 / tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
+    dq0 = sdi_mean_dbh(zeide, sumd2, sumdr, tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
     const_v = sdimax / PRETZSCH_SDIK
     upmax = min(pmsdiu + 0.05f0, 1f0)
     temmax = const_v * fpow(dq0, SDI_EXP)                 # sdichk.f:81 CONST*(TEMD0**(-1.605))
@@ -361,8 +361,8 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # DQ0/DQ10/DR0/DR10 divide by the TRUE stand TPA (morts.f:249-258); the `IF(T.GT.35000.) T=35000.` clamp comes only
     # AFTER the DIA0<0.3 reset (morts.f:328) and feeds the SDI-target logic. MEASURED live FVSls_new FIA 176140322010661
     # (35,894 TPA seedlings): D10 0.5651 (true T) vs 0.5693 (clamped) ⇒ TN10 29334.9 vs 28988.3 ⇒ −346 TPA at cycle 1.
-    dia0 = zeide ? fpow(sumdr0  / tt, 1f0 / 1.605f0) : sqrt(sdq0  / tt)   # (Σ..)**(1/1.605) → FFI (gfortran)
-    d10  = zeide ? fpow(sumdr10 / tt, 1f0 / 1.605f0) : sqrt(sd2sq / tt)
+    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # (Σ..)**(1/1.605) → FFI (gfortran)
+    d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     dia0 < 0.3f0 && (d10 = 0.3f0 + d10 - dia0; dia0 = 0.3f0)
     tt > 35000f0 && (tt = 35000f0)
 
@@ -437,7 +437,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
                 end
                 ttn += pr
             end
-            d10n = ttn <= 0f0 ? 0f0 : (zeide ? fpow(sdr / ttn, 1f0 / 1.605f0) : sqrt(sdr / ttn))   # morts.f:590/593
+            d10n = ttn <= 0f0 ? 0f0 : sdi_mean_dbh(zeide, sdr, sdr, ttn)   # morts.f:590/593
             # morts.f:599 `IF(IPASS .EQ. 10) GO TO 35` precedes the convergence test: the 10th pass keeps its INPUT D10
             ipass == 10 && break
             (abs(d10cur - d10n) <= 0.1f0 || d10n <= dia0) && break

@@ -1736,14 +1736,14 @@ MEASURED with FVSws_up, FIA WS stand 24221943010900 (29 MC records), cycle 1 (20
 | after stand 23790553010900 | 33 | 4861 |
 | 12th stand of a 30-stand keyfile | 37 | 5252 |
 
-FVSjl gives 33 / 4802, the single-stand result. A full DEBUG trace of the alone and chained runs is identical up to the
+FVSjl reproduces all three: `carry_tree_slots!` hands a stand the slots the stand before it left (2026-12-25). A full DEBUG trace of the alone and chained runs is identical up to the
 cycle-end VOLS, where copy 51 (MC, original height 17.0) has HT 17.0 alone and 30.81 chained.
 
 The same chained trace also shows WK4(I) printed by SDICLS (vbase/sdical.f:264) and the I1 argument printed by the
 VOLINIT debug line differing between runs. Those values are not used (SDICLS reads WK4 only with IWHO = 2), so they do not
 change results.
 
-Consequence for validation: compare FVSjl with FVS one stand per FVS run. The FIA sweep harness already does.
+Consequence for validation: compare the same stand order. The FIA sweep harness runs one stand per FVS run.
 
 Upstream draft: /workspace/.postswap/resume/upstream_ws_htgf_mc_ltrip.md.
 
@@ -1893,3 +1893,11 @@ Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80
 `/workspace/.fvsup/tmp/estab_exp1225/bin/FVSak_exp`; the shared oracle is unchanged. Upstream draft fvs-32 (not posted).
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.
+
+## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, not patched)
+
+`CALL OPGET (I,0,KDT,IACT,NP,A)` asks for no parameters, so `A(1)` is never set, and `SAGE = A(1)` takes whatever is in that memory.
+`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The fix would be
+`OPGET (I,1,…)`.
+
+**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.

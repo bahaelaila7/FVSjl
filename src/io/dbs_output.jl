@@ -592,6 +592,11 @@ CREATE TABLE IF NOT EXISTS FVS_Stats_Species(
   CaseID text not null, StandID text not null, Year int null,
   SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null,
   TreesPerAcre real, BasalArea real, CubicFeet real, BoardFeet real, FIA_AbvGrdBio real, FIA_AbvGrdCarb real)"""
+const _FVS_STATS_SPECIES_METRIC_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_Stats_Species_Metric(
+  CaseID text not null, StandID text not null, Year int null,
+  SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null,
+  BoardM real, CubicM real, TreesPerHa real, BasalArea real)"""
 const _FVS_STATS_STAND_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_Stats_Stand(
   CaseID text not null, StandID text not null, Year int null, Characteristic text null,
@@ -599,15 +604,17 @@ CREATE TABLE IF NOT EXISTS FVS_Stats_Stand(
   CI_LB real, CI_UB real, Samp_Error_Percent real, Samp_Error_Units real)"""
 
 """
-    write_dbs_stats!(dbpath, caseid, standid, stats, coef) -> dbpath
+    write_dbs_stats!(dbpath, caseid, standid, stats, coef, variant) -> dbpath
 
 DBSSTATS (dbsstats.f) for the `inventory_stats` result `(year, species, stand)`: the TBL-2 FVS_Stats_Stand rows
 (stats.f:150-157, only when IPTINV > 1) and one TBL-1 FVS_Stats_Species row per species present (stats.f:160).
+BC/ON (metric/dbsqlite/dbsstats.f): FVS_Stats_Species_Metric with BoardM, CubicM, TreesPerHa, BasalArea.
 REAL*4 values are bound as DOUBLE (dbsstats.f:113-118 / 186-192); Sample_Size = NINT(IPTINV), Conf_Level_Percent =
 NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the species whose JSP matches SPECCD(1:2) (every FVS
 variant's JSP is ≤ 2 characters, so that is the row's own species).
 """
-function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef)
+function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef,
+                          variant::AbstractVariant)
     yr, species, stand = stats
     db = _dbs_out_db(dbpath)
     try
@@ -619,7 +626,15 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
                     round(Int, sig), Float64(ul), Float64(uu), Float64(sep), Float64(seu)))
             end
         end
-        if !isempty(species)
+        if !isempty(species) && _metric_variant(variant)
+            _ensure_table!(db, _FVS_STATS_SPECIES_METRIC_CREATE)
+            stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species_Metric VALUES (" * join(fill("?", 10), ",") * ")")
+            for (sp, tph, ba, cm, bm, _, _) in species
+                DBInterface.execute(stmt, (caseid, standid, yr, String(strip(coef.code_alpha[sp])),
+                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(bm), Float64(cm),
+                    Float64(tph), Float64(ba)))
+            end
+        elseif !isempty(species)
             _ensure_table!(db, _FVS_STATS_SPECIES_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
             for (sp, tpa, ba, cf, bf, bio, carb) in species
@@ -882,6 +897,12 @@ CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum(
   "0-3in" real null, "3-5in" real null, "5-7in" real null, "7-9in" real null, "9-11in" real null,
   "11-13in" real null, "13-15in" real null, "15-17in" real null, "17-19in" real null, "gt19in" real null)"""
 
+const _FVS_DM_SZSUM_METRIC_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum_Metric(
+  CaseID text not null, StandID text not null, Year int null, Type text null,
+  "0-5cm" real null, "5-10cm" real null, "10-15cm" real null, "15-20cm" real null, "20-25cm" real null,
+  "25-30cm" real null, "30-35cm" real null, "35-40cm" real null, "40-45cm" real null, "gt45cm" real null)"""
+
 """
     write_dbs_dm_stndsum!(dbpath, caseid, standid, rows) -> dbpath
 
@@ -965,15 +986,19 @@ Write the per-cycle by-DBH-class dwarf-mistletoe summary (DBSMIS3 → FVS_DM_Sz_
 the MISTPRT report keyword (PRTMIS) in addition to MISRPTS.
 """
 function write_dbs_dm_szsum!(dbpath::AbstractString, caseid::AbstractString,
-                             standid::AbstractString, rows::AbstractVector)
+                             standid::AbstractString, rows::AbstractVector; metric::Bool = false)
     db = _dbs_out_db(dbpath)
     try
-        _ensure_table!(db, _FVS_DM_SZSUM_CREATE)
-        ins = "INSERT INTO FVS_DM_Sz_Sum VALUES (" * join(fill("?", 14), ",") * ")"
+        # metric (metric/newmist/misprt.f:652-677 DCTPA_M/DCINF_M/DCMRT_M = x/ACRtoHA → metric/dbsqlite/dbsmis.f DBSMIS3):
+        # FVS_DM_Sz_Sum_Metric, by 5-cm class (mistletoe_report.jl); row labels NLABS 'TPH' …
+        tbl = metric ? "FVS_DM_Sz_Sum_Metric" : "FVS_DM_Sz_Sum"
+        _ensure_table!(db, metric ? _FVS_DM_SZSUM_METRIC_CREATE : _FVS_DM_SZSUM_CREATE)
+        t(x) = metric ? x / ACRE_TO_HA : x
+        ins = "INSERT INTO $tbl VALUES (" * join(fill("?", 14), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
         for (yr, rep) in rows
             dc = rep.dbhclass
-            for (lab, arr) in (("TPA", dc.dctpa), ("INF", dc.dcinf), ("MRT", dc.dcmrt),
+            for (lab, arr) in ((metric ? "TPH" : "TPA", t.(dc.dctpa)), ("INF", t.(dc.dcinf)), ("MRT", t.(dc.dcmrt)),
                                ("DMR", dc.dcdmr), ("DMI", dc.dcdmi))
                 DBInterface.execute(stmt, (caseid, standid, Int(yr), lab,
                     (Float64(arr[j]) for j in 1:10)...))
@@ -2649,11 +2674,15 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         _dbs_mark!(o, k, c.error_msgs)
     elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
         (c.dbs_calibstats && !(k in o.called)) || return
+        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees DGDRIV returns first everywhere and
+        # REGENT too in these builds (`IF (ITRN.LE.0) RETURN`; the others GO TO 91, whose DBSCALIB(2) makes an empty table).
+        (s.variant isa Ontario || (s.trees.n == 0 && s.variant isa Union{InlandEmpire,Kootenai,Klamath,CentralIdaho,
+            BritishColumbia,Teton,EasternMontana})) && return (push!(o.called, k); nothing)
         write_dbs_calibstats!(p, id, sid, s.calib, s.coef; fnmin = c.cal_fnmin)
         push!(o.called, k)
     elseif k === :stats                                   # DBSSTATS (stats.f:447/456, fvs.f:317; ISTATS1/2)
         (c.dbs_invstats && o.stats !== nothing && !(k in o.called)) || return
-        write_dbs_stats!(p, id, sid, o.stats, s.coef)
+        write_dbs_stats!(p, id, sid, o.stats, s.coef, s.variant)
         push!(o.called, k)
     elseif k === :summary                                 # DBSSUMRY from SUMOUT at the final DISPLY (disply.f:410)
         (final && o.sum_on && !fatal) || return
@@ -2711,7 +2740,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             # metric DBSMIS2 fails after its first row (IDM2=0, write_dbs_dm_stndsum!): only the stand's first call writes
             (met && get(o.done, k, 0) > 0) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
             write_dbs_dm_sppsum!(p, id, sid, pend, s.coef; metric = met)
-            c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
+            c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
         _dbs_mark!(o, k, o.dm)
     elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end

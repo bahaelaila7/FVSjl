@@ -598,7 +598,9 @@ function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage:
         # commented out; BC's canada/bc/vols.f:167/221 still loads WK1 with the defect-corrected merch cubic, and VOLS runs
         # after DGDRIV (fvs.f:211 at inventory, GRADD each cycle) ⇒ BC's RDPR sums the merch volume (MEASURED FVSbc_dbfix
         # YSM029-250 rootdis 2018 Live_Merch_CuM 10.595 live, 0 with the DG snapshot).
-        wk1 = s.variant isa BritishColumbia ? t.merch_cuft_vol[i] : (i <= length(rd.wk1) ? rd.wk1[i] : 0.0f0)
+        wk1 = s.variant isa BritishColumbia ? t.merch_cuft_vol[i] :
+              isempty(rd.wk1) ? t.stale_wk1[i] :        # the inventory RDPR (fvs.f:357): the previous stand's WK1
+              (i <= length(rd.wk1) ? rd.wk1[i] : 0.0f0)
         cfvpa += tclas * wk1 / pden
     end
     rrrate = idi <= length(d.rrrate) ? d.rrrate[idi] : 0.0f0
@@ -1603,6 +1605,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         isempty(k) && continue
         if k == "END"
             rd_in_end!(rd)                  # rd/rdin.f option 9 (END)
+            (rd.rrtinv || rd.rrman) || errgro!(s, 4)     # rdin.f:1133-1139 neither tree-list nor manual initialization
             break
         elseif k == "RRTYPE"                # rd/rdin.f option 42
             rd_in_rrtype!(rd, r)
@@ -1705,9 +1708,12 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             rd.imcout = Int32(26)
             (r.present[1] && r.values[1] > 0f0) && (rd.imcout = Int32(trunc(Int, r.values[1])))
             kr.rd_imcout = rd.imcout
+        elseif k == "COMMENT"               # rd/rdin.f option 11 :1361-1387: echo records up to one starting with 'END '
+            while !eof(kr.io)
+                rpad(uppercase(first(read_raw_line!(kr), 4)), 4) == "END " && break
+            end
         else
-            # RD sub-keyword not yet ported (SPREAD/CARRY/PSTUMP/RRTREIN/…); record it
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+            errgro!(s, 1; irecnt = kr.record_count)      # rdin.f:271-280 FNDKEY miss
         end
     end
     # RDIOUT writes to unit ISDOUT: the file an OPEN bound to it, else gfortran's implicit connection fort.<unit>
