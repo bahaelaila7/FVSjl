@@ -994,7 +994,6 @@ function _seed_cycle1_wk1!(s::StandState)::Bool
     return v isa InlandEmpire ? (length(s.calib.dub_wk2) == t.n && length(s.calib.dub_wk3) == t.n) : true
 end
 
-# DG(I) on record i as cycle 1 starts — CRATET's LSTART DO 220 result from the calibration stash (`nothing` ⇒ this
 # dgdriv.f DO 5 (every variant): WK1(I)=DG(I) for 1:ITRN at the top of DGDRIV — cycle 1's is the DO-220 calibration DG.
 # Kept with its record (TRIPLE, TREMOV) and in its slot (stale_wk1); records booked later carry 0 (estab.f:1255, esuckr.f:326).
 function load_wk1!(s::StandState)
@@ -1006,6 +1005,7 @@ function load_wk1!(s::StandState)
     return s
 end
 
+# DG(I) on record i as cycle 1 starts — CRATET's LSTART DO 220 result from the calibration stash (`nothing` ⇒ this
 # variant's cycle-1 WK1 is not taken from it: dg_prev stays, IE falls back to the measured DG in grow_cycle!).
 function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     t = s.trees; v = s.variant; c = s.calib
@@ -1297,6 +1297,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the end of growth (before ESNUTR), appending regen to an already-compacted list ⇒ a different physical record
     # order ⇒ different per-record REGENT/DGSCOR ZZRAN assignment. MEASURED FVSie_g16 24829032010900 post-SIMFIRE:
     # fire-killed ingrowth stubs (TPA 0) persist in the 2024 treelist; 193/193 regen height increments desynced.
+    cover_on = s.cover !== nothing && s.cover.active
+    cover_on && cover_grincr!(s.cover, s)                   # (a repeat after the .sum driver's own CUTS changes nothing)
     svs_grincr!(s)                                          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), before CUTS
     cuts_entry_tredel!(s)                                   # cuts.f:255-275 CUTS-entry zero-PROB TREDEL (+RDTDEL, +FMKILL crown carry)
     rem = cuts!(s; fint = fint)                             # CUTS — thin (accrues econ per cut tree; stashes AUTOES XTES)
@@ -1307,6 +1309,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rem.tpa > 0f0 && compute_density!(s)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
+    cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
     crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV
@@ -1404,11 +1407,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     _ie_wk1_do220 = Int(s.control.cycle) == 0 && _seed_cycle1_wk1!(s)
     (s.variant isa InlandEmpire && Int(s.control.cycle) == 0 && !_ie_wk1_do220) &&
         (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
+    load_wk1!(s)
     # DFTM DFTMGO+TMBMAS predict seam (grincr.f:402/424, BEFORE DGDRIV): on a scheduled tussock-moth
     # outbreak this cycle, gate on host presence and compute the IBMTYP=2 foliage biomass/percent-new
     # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
     # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
-    load_wk1!(s)
     dftm_predict!(s)
     # MPSVDG (mpgr.f): save the pre-growth DG for the LPOPDY MPGR resistance, BEFORE diameter_growth!
     # overwrites diam_growth. Inert unless an LPOPDY MPB block is active.
@@ -1576,6 +1579,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # the un-tripled kill inside MORTS. FMSADD's zero-initialized class means (fmsadd.f:334-340) round differently on
     # the three parts (MEASURED SN carbon_jenkins: a 12" record's DBHS 11.999999 from the whole kill, 12.0 from the parts).
     fire_cyc = _ffe_kill_due(s)
+    cover_on && (s.cover.lfire = fire_cyc)                  # gradd.f:153
     # A non-fire, non-tripling cycle on an active WRD stand books the same way: FMKILL(2) (gradd.f:135) follows
     # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
     # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live
@@ -1877,6 +1881,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # seam (MORTS/TRIPLE draw no rann! ⇒ identical RNG position) — byte-identical there.
     # (A fire tripling cycle runs it inside mortality_and_fire!, ahead of the burn — `mis_fire`.)
     ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
+    apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
     # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
     # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
@@ -1889,7 +1894,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         rd_grow_apply!(s.root_disease, s, fint)
     end
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
-    apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
     s.svs isa SVSState && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
@@ -1994,6 +1998,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # plant pool) sees them exactly like a keyword PLANT, and the .es1 summary excludes this cycle's sprouts.
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
     isempty(s.estab.addtrees) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
+    cover_on && cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s))   # gradd.f:192-196: on the DENSE before ESNUTR
     # IE REGENT(LESTB) height growth reads RDNEXT/BANEXT = RELDEN/BA of the gradd.f:192 DENSE (regent.f:288-295 with
     # NTYR=5 ⇒ RDNEXT(1)=RELDEN): post-growth, BEFORE ESNUTR adds sprouts/AUTOES/PLANT (post-regen DENSE is :244).
     # establish! recomputes density WITH the new cohort, so snapshot it here (same pattern as BM below).
@@ -2235,6 +2240,8 @@ function run_keyfile(keypath::AbstractString;
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
+    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
+    write_unit(path, txt) = (open(io -> print(io, txt), path, path in rd_units_written ? "a" : "w"); push!(rd_units_written, path); nothing)
     rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     _PRSSQL_RVAL[] = 0f0                              # dbsprssql.f RVAL: one value per FVS process (SAVE, DATA 0 — patch)
@@ -2261,6 +2268,7 @@ function run_keyfile(keypath::AbstractString;
             pc = prev_stand[].control
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
+            carry_tree_slots!(s.trees, prev_stand[].trees; cleared = s.control.intree_tail >= 0)
             carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
             # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
             # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
@@ -2269,7 +2277,6 @@ function run_keyfile(keypath::AbstractString;
             # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
             append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
             pak = prev_stand[].estab.ak_state
-            carry_tree_slots!(s.trees, prev_stand[].trees; cleared = s.control.intree_tail >= 0)
             pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
             if s.variant isa BritishColumbia
                 # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
@@ -2404,8 +2411,15 @@ function run_keyfile(keypath::AbstractString;
         # no report lines). They are rendered into `rep`, returned by output = :out.
         fatal || carb_rows === nothing ||
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
-        (!fatal && s.cover !== nothing && s.cover.active) &&
-            cover_report(s.cover, rep, String(sid), mid, strip(s.control.title))
+        if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
+            cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
+            cover_report(cv, cio, String(sid), mid, strip(s.control.title))
+            nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
+            for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === rep ? "" : String(take!(cio))))
+                (isempty(path) || isempty(txt)) && continue
+                write_unit(path, txt)
+            end
+        end
         if s.root_disease isa RootDiseaseState
             rd = s.root_disease
             # fvs.f:474 GENPRT: the RD general reports in GETID order — RDDOUT's detail table, RDPR's summary, RDBOUT's
@@ -2416,11 +2430,7 @@ function run_keyfile(keypath::AbstractString;
             # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
             # were written; a unit stays connected across stands
             for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
-                isempty(lines) && continue
-                open(path, path in rd_units_written ? "a" : "w") do io
-                    for l in lines; println(io, l); end
-                end
-                push!(rd_units_written, path)
+                isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
             end
         end
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))

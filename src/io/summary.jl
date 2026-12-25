@@ -315,7 +315,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     maiflg = false; newstd = false; agelst = 0; totrem = 0f0
     cc_prev = false        # the last growing cycle's after-treatment values show a clearcut (evtstv.f:426-427)
     prev_increment = 0f0   # IOSUM(9) of the most recent growing cycle
-    cover_year0 = 0        # COVER: inventory year (IY(1)) for ICVAGE offset
     di(x) = trunc(Int, x + 0.5)
     prev_rem_scuft = 0                          # last growing cycle's sawlog-cubic removal (IOSUM(22) carry)
     # DBSSUMRY2 (disply.f:427 / metric disply.f:574): the before-thin (grincr.f:243-296) and after-thin (grincr.f:318-333)
@@ -385,26 +384,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         let snap = get(task_local_storage(), :fvsjl_snapshot_hook, nothing)
             snap === nothing || snap(s, r.year, c)
         end
-        # COVER report-only accumulator (CVCNOP): the canopy statistics of the start-of-cycle
-        # (pre-thin) stand at year r.year → slot IP1=c+1. Gated on the COVER activity 900.
+        # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
+        # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
+        # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
         if s.cover !== nothing && s.cover.active
             compute_density!(s)
-            c == 0 && (cover_year0 = Int(r.year))
-            # FINT as CVCBMS sees it (DDS=(2·D·DG+DG²)/FINT): at the inventory row (fvs.f:301, before any
-            # GRINCR) FINT is still the GROWTH/DG_MEASURE measurement period (initre.f:831, dbsstandin.f:701;
-            # default grinit.f) — not the first cycle length. Later rows: the grown cycle's IY(ICYC+1)-IY(ICYC)
-            # (grincr.f:65-66).
-            cover_fint = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
-            # Inventory row: CVCBMS reads FVS's post-calibration DG array (dgdriv.f DO 220 dubs every record
-            # without a measured increment), not the raw input increments jl keeps in diam_growth.
-            if c == 0 && s.variant isa BlueMountains
-                dg_in = copy(view(s.trees.diam_growth, 1:s.trees.n))
-                s.trees.diam_growth[1:s.trees.n] .= bm_cycle0_dg(s)
-                cover_accumulate!(s.cover, s, r.year, cover_year0, cover_fint)
-                s.trees.diam_growth[1:s.trees.n] .= dg_in
-            else
-                cover_accumulate!(s.cover, s, r.year, cover_year0, cover_fint)
-            end
+            c == 0 && cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
+            cover_cvcnop!(s.cover, s, c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1))
         end
         # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
         # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
@@ -575,6 +561,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
             root_disease_mn2!(s, Float32(per))
             wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
+            s.cover === nothing || cover_grincr!(s.cover, s)
             svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
             rem = cuts!(s; fint = Float32(per))
             if cutlist_collect !== nothing
@@ -596,6 +583,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
                 compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
                                                   !s.density.ind_resorted))
+                (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
                 r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
                 r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
                 r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
