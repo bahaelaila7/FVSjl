@@ -918,8 +918,9 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # MAIFLG≠0; evtstv.f:396 sets it when ZERO=age−period==0, i.e. the age was reset to 0, and persists it).
     # A RESETAGE to a NON-zero age keeps MAI on (e.g. s17_managed resets to 40 → MAI stays 62.5). Non-RESETAGE
     # runs have ry<0 ⇒ untouched (bit-exact); bare-ground (NEWSTD) has no RESETAGE ⇒ its own MAI path unchanged.
+    # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
     mai = (mai_zero || (ry >= 0 && yr > ry && Int(s.control.age_reset_age) == 0)) ? 0f0 :
-          (age > 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
+          (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
                             Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
     SummaryRow(
         year = yr, age = age, tpa = tpa,

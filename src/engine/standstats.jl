@@ -12,14 +12,12 @@
 const BA_PER_TREE = 0.005454154f0     # ft² of basal area per inch² of DBH
 
 """
-    finalize_design!(state)
+    finalize_plot_counts!(state)
 
-INITRE end-of-keywords finalization (initre.f:360-414). The crucial, easy-to-miss
-step: FVS overwrites the variable named `PI` with the plot count `IPTINV` — that is
-the divisor NOTRE actually uses (NOT π). Also finalizes the stockable proportion
-GROSPC into the reciprocal multiplier NOTRE applies.
+initre.f:323-334: the final IPTINV / NONSTK and their FVS38 / FVS09. PROCESS runs it after FVS08 and before the default HABTYP
+(FVS14, initre.f:384-387); `finalize_design!` again for a deck that ended without PROCESS (nothing changes the second time).
 """
-function finalize_design!(s::StandState)
+function finalize_plot_counts!(s::StandState)
     p = s.plot; c = s.control
     # initre.f:329-333: IPTINV/NONSTK not given (grinit −9999) ⇒ the counted plots IPTKNT / non-stockable NSTKNT.
     # IPTKNT: intree.f:333-340 folds every plot id onto plot 1 when a single plot (IPTINV=1) was specified.
@@ -31,13 +29,27 @@ function finalize_design!(s::StandState)
     # initre.f:330-331: more than one plot specified but MORE plots in the tree data ⇒ ERRGRO(.FALSE.,38) — the run stops
     # (MEASURED FVSsn_up: DESIGN IPTINV 2, 11 plots read ⇒ FVS_Error = [FVS38]; the FVS09 that follows is lost).
     # BC and ON have no such check (canada/bc/initre.f:335, metric/vbase/initre.f:318: FVS09 only; MEASURED FVSbc_up).
-    (!_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
+    (!c.fatal && !_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
     # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
     if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
     end
+    return nothing
+end
+
+"""
+    finalize_design!(state)
+
+INITRE end-of-keywords finalization (initre.f:360-414). The crucial, easy-to-miss
+step: FVS overwrites the variable named `PI` with the plot count `IPTINV` — that is
+the divisor NOTRE actually uses (NOT π). Also finalizes the stockable proportion
+GROSPC into the reciprocal multiplier NOTRE applies.
+"""
+function finalize_design!(s::StandState)
+    p = s.plot; c = s.control
+    finalize_plot_counts!(s)
     # esplt2.f:184-193 (called from INITRE after the whole keyword deck, i.e. with the FINAL IPTINV/NONSTK): when the tree
     # data has fewer points than IPTINV−NONSTK, the establishment point list is padded with record-less points (PSLO/PASP
     # −1 ⇒ XXSLP/XXASP, resolved per variant). The DB reader sized p.point_slope/point_aspect to IPTINV−NONSTK as known at
