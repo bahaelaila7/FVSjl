@@ -3,6 +3,7 @@
 #          the same cycle (FMMAIN gradd.f:118 precedes RDTREG :131) and by the later fires, snags and regeneration
 #   ss_*   SETSITE without root disease: site index, BAMAX, SDImax, habitat → HABTYP + RCON (DGCONS HTCONS REGCON MORCON CRCONS)
 #   cut_*  several cut methods in one year: each DO 1100 on the shared WK4, label 1400's remainder, one DO 1700 (vbase/cuts.f)
+# cut_on_sdi*: FVSon_up crashes on every THINSDI; the reference is a crash-only private build (make_goldens.py PRIVATE).
 # ON links vbase/cuts.f (bin/FVSon_sourceList.txt), not canada/on/cuts.f. Fixtures + generator: test/fixtures/setsite_cuts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -32,7 +33,7 @@ const _SC_CASES = [String.(split(l)) for l in eachline(joinpath(_SC_DIR, "cases.
 const _SC_ONLY = Regex(get(ENV, "SETSITE_CUTS_ONLY", "."))
 
 @testset "SETSITE RCON, WRD carryover ITYPE, multi-method CUTS vs FVS<v>_up" begin
-    @test length(_SC_CASES) == length(_SC_GOLD) == 80
+    @test length(_SC_CASES) == length(_SC_GOLD) == 84
     for (c, v, tre) in _SC_CASES
         occursin(_SC_ONLY, c) || continue
         @testset "$c" begin

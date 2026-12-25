@@ -1665,14 +1665,23 @@ changes the projection from the inventory on: EM SDIDEF (em/sitset.f:150) and MD
 RHCON (kt/regent.f:1021), CI BAMAX (ci/sitset.f:160) and DGCON (ci/dgf.f:546). MEASURED FVSkt_up: the first 2012 WP heights of the
 cleared stand are 2.4941 with a 2052 SETSITE card and 2.6985 without it. FVSjl ports it (`_setsite_card_index!`).
 
-Suggested upstream fix: save and restore the three variables with the others.
+**Divergence from stock FVS:** none.
 
-## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — an ON THINSDI crashes at vbase/cuts.f:860 (2026-12-25, not patched)
+Suggested upstream fix: save and restore the three variables with the others. Upstream draft fvs-27.
+
+## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — an ON THINSDI crashes at vbase/cuts.f:860 (2026-12-25, private oracle)
 
 Every other variant's GRINIT sets the CCADJ canopy-cover coefficients `CCCOEF=1.0`, `CCCOEF2=1.0` (e.g. ie/grinit.f:271-272);
 canada/on/grinit.f and acd/grinit.f do not, so they stay 0. CUTS takes `CCC=CCCOEF2` = 0 and evaluates
-`CCCSDI = ((ALOG(1+(-CCT/100)))/(CCC/100)*(-1))`, a division by zero. MEASURED: `THINSDI 2.0 100 1.0 0 0 999 0` on FIA ON stands
-1803293564290487 and 21047926010661 stops FVSon_up with SIGFPE at cuts.f:860 (from grincr.f:302). FVSjl runs the thinning; its result
-has no live reference.
+`CCCSDI = ((ALOG(1+(-CCT/100)))/(CCC/100)*(-1))`, a division by zero. MEASURED FVSon_up: SIGFPE in all 21 THINSDI runs on the 7 tiered
+ON stands with trees to thin. The same zero CCCOEF reaches the SSTAGE cover, so stock FVS_StrClass_Metric covers are wrong without a crash.
 
-Suggested upstream fix: add the two assignments to both GRINITs.
+**Private oracle.** `/workspace/.fvsup/tmp/oncccoef1225/bin/FVSon_guard`: `docs/patches/livecrash_on_thinsdi_ccc_zero.patch`, one line,
+`IF(CCC.EQ.0.)CCC=1.` after cuts.f:851. It acts only where stock divides by zero: the 60 tiered ON keys give identical .sum files and tables,
+and FVSjl matches it on 30 of 30 THINSDI runs. Goldens: test/fixtures/setsite_cuts `cut_on_sdi*`. The shared FVSon_up is unchanged.
+
+**Divergence from stock FVS:** FVSjl completes an ON THINSDI (CCC = 1); stock crashes. FVSjl keeps stock's zero coefficient in the structure
+cover, so its FVS_StrClass_Metric equals stock's.
+
+Suggested upstream fix: set both coefficients in the two GRINITs. That also corrects the structure cover (it changes FVS_StrClass_Metric in
+14 of the 60 tiered ON keys). Upstream draft fvs-25.

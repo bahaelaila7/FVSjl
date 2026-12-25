@@ -66,6 +66,8 @@ def cuts(form, y):
             'small': [dbh(0.9999), kw('THINATA', y, 0.006)],
             'two': [kw('THINBTA', y, 30.0), kw('THINATA', y, 0.005)],
             'sdi': [kw('THINSDI', y, 100, 1.0, 0, 0, 999, 0), kw('THINBBA', y, 10.0)],
+            'sdi0': [kw('THINSDI', y, 100, 1.0, 0, 0, 999, 0)], 'sdi1': [kw('THINSDI', y, 50, 1.0, 0, 0, 999, 1)],
+            'sdi2': [kw('THINSDI', y, 40, 1.0, 0, 0, 999, 2)],
             'minh': [kw('MINHARV', y, 1000, 0, 0, 0), kw('THINBTA', y, 100.0), kw('THINATA', y, 50.0)],
             'yard': [kw('YARDLOSS', y, 0.3, 0.4, 0.6), kw('THINBBA', y, 60.0), kw('YARDLOSS', y, 0.1, 0.5, 0.8), kw('THINATA', y, 0.005)],
             'auto': [kw('THINAUTO', y, 30, 50, 1.0), kw('THINBBA', y, 60.0)],  # LNOAUT in that cycle, THINAUTO in the later ones
@@ -73,7 +75,11 @@ def cuts(form, y):
             'dup': [kw('THINAUTO', 1977, 30, 50, 1.0), kw('THINAUTO', 1982, 10, 15, 1.0)]}[form]  # the later card's parameters
 CUT = {'SN': '157577477010854 mid dup', 'ie': 'eff_rd eff3_rd half_rd small_rd effE_rd effF_rd eff3_no half_no auto_no', 'bm': 'eff3_rd half_rd half_no',
        'sn': '156207237010854 half small sdi auto', 'cs': '1813567613290487 eff3 minh auto', 'ne': '17955726010661 two yard',
-       'ak': '10706662010497 small auto', 'on': '1803293564290487 eff eff3 half two'}
+       'ak': '10706662010497 small auto', 'on': '1803293564290487 eff eff3 half two',
+       'ON': '21769405010661 sdi sdi0 sdi1 sdi2'}
+# canada/on/grinit.f never sets CCCOEF/CCCOEF2, so every ON THINSDI divides by zero at vbase/cuts.f:860 in FVSon_up (docs/FVS_SOURCE_BUGS.md).
+# These cases come from a private build whose only change is `IF(CCC.EQ.0.)CCC=1.` after cuts.f:851 (docs/patches/livecrash_on_thinsdi_ccc_zero.patch).
+PRIVATE = {c: '/workspace/.fvsup/tmp/oncccoef1225/bin/FVSon_guard' for c in ('cut_on_sdi', 'cut_on_sdi0', 'cut_on_sdi1', 'cut_on_sdi2')}
 def cut_key(v, name, form, stand=None):
     if stand:
         base = open(os.path.join(fix, 'tiered', v, f'{stand}_thinbba.key')).read()
@@ -120,7 +126,7 @@ if __name__ == '__main__':
             open(os.path.join(td, 's.key'), 'w').write(txt)
             if tre == '-': shutil.copy(os.path.join(fix, 'tiered', v, 'stands.db'), td)
             else: shutil.copy(os.path.join(fix, 'rdin_kw', tre + '.tre'), os.path.join(td, 's.tre'))
-            r = subprocess.run(f'ulimit -c 0; timeout 300 {ORA}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=td,
+            r = subprocess.run(f'ulimit -c 0; timeout 300 {PRIVATE.get(name, f'{ORA}/FVS{v}_up')} --keywordfile=s.key', shell=True, cwd=td,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if r.returncode not in (0, 10, 20) or not os.path.exists(os.path.join(td, 's.sum')):
                 sys.exit(f'{name}: oracle rc {r.returncode}')
