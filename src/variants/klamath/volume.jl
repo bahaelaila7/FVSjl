@@ -123,13 +123,13 @@ Precision is Fortran's: COFA/COFB/COFC/COEFSEQ* are REAL*8 arrays DATA-initialis
 (CV6, BA, TARIF, the Scribner ratios, juniper, red alder) is single precision with glibc powf/expf/log10f.
 ⚠ These are the FULL (unbroken-height) volumes — the driver applies CFTOPK/BFTOPK (r4_topkill) for broken tops
 exactly as fvsvol.f:193/391 does for METHC=6 (both WO2W conifers AND DVE hardwoods go through NATCRS→CFTOPK)."
-function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Float32)
+function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Float32; intl = nothing)
     length(voleq) < 10 && return (0f0, 0f0, 0f0)
     d < 1f0 && return (0f0, 0f0, 0f0)                  # r5harv.f:84 ERRFLAG=3
     spec = _nc_r5_spec(voleq[8:10])
     spec < 0 && return (0f0, 0f0, 0f0)
     D = d; H = h; TOPC = mtopp
-    vol1 = 0f0; vol2 = 0f0; vol4 = 0f0; vol7 = 0f0
+    vol1 = 0f0; vol2 = 0f0; vol4 = 0f0; vol7 = 0f0; vol10 = 0f0
     if spec == 0                                       # juniper (060/064), r5harv.f:158-178
         if D < 5f0 || H < 10f0
             cvts = 0.00272708f0 * D * D * H; v = 0f0
@@ -165,6 +165,7 @@ function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Flo
             sv816 = (0.99f0 - 0.58f0 * fpow(0.484f0, D - 9.5f0)) * sv616
             vol2 = TOPC >= 5f0 && TOPC < 7f0 ? sv616 : TOPC >= 7f0 && TOPC <= 9f0 ? sv816 : 0f0
             vol7 = TOPC <= 0f0 ? 0f0 : TOPC == 6f0 ? cv4 - cv6 : TOPC == 8f0 ? cv4 - cv8 : 0f0
+            intl === nothing || (vol10 = _r5harv_intl(-2.904157f0, D, tarif, cv6, TOPC))
         end
     elseif spec == 14                                  # giant sequoia, r5harv.f:293-296
         b = NC_R5_SEQB; c = NC_R5_SEQC
@@ -193,15 +194,28 @@ function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Flo
                 sv616 = fpow(10.0f0, rs616l) * cv6
                 sv816 = (0.99f0 - 0.58f0 * fpow(0.484f0, D - 9.5f0)) * sv616
                 vol2 = TOPC >= 5f0 && TOPC < 7f0 ? sv616 : TOPC >= 7f0 && TOPC <= 9f0 ? sv816 : 0f0
-            end
+                intl === nothing || (vol10 = _r5harv_intl(-2.904154f0, D, tarif, cv6, TOPC))
+            end                                        # (5 ≤ D < 11: INTLGROS is computed but never stored ⇒ VOL(10) 0)
         end
     end
     if mtopp > d                                       # r5harv.f:410-412 top>DBH ⇒ no merch/board (every branch)
-        vol2 = 0f0; vol4 = 0f0
+        vol2 = 0f0; vol4 = 0f0; vol10 = 0f0
     end
+    intl === nothing || (intl[] = max(round(vol10, RoundNearestTiesAway), 0f0))   # dvest.f VOL(10) = ANINT(VOL(10))
     vol2 = round(vol2, RoundNearestTiesAway)           # dvest.f:170 VOL(2) = ANINT(VOL(2))
     vol7 < 0f0 && (vol7 = 0f0)                         # volinit.f:559 IF(VOL(7).LT.0.0) VOL(7)=0.0
     return (vol1, max(vol4 + vol7, 0f0), max(vol2, 0f0))
+end
+
+# r5harv.f International 1/4": XINT6 = CV6·R16 (6" top), XINT8 = XINT6·(0.99−0.55·0.485**(D−9.5)) (8" top). The red-alder
+# (r5harv.f:255-275) and misc-hardwood (:372-392) forms differ only in the constant term.
+function _r5harv_intl(k::Float32, D::Float32, tarif::Float32, cv6::Float32, topc::Float32)::Float32
+    tlog = _r5_log10(D * tarif)
+    r16 = k + 3.466328f0 * tlog - 0.02765985f0 * D - 0.00008025f0 * fpowi(tarif, 2) + 11.29598f0 / fpowi(D, 2)
+    xint6 = r16 * cv6
+    topc >= 5f0 && topc < 7f0 && return xint6
+    topc >= 7f0 && topc <= 9f0 && return (0.99f0 - 0.55f0 * fpow(0.485f0, D - 9.5f0)) * xint6
+    return 0f0
 end
 
 # REAL*8 DATA from a default-REAL literal (gfortran: the constant is REAL(4), widened on assignment).
@@ -344,7 +358,7 @@ abe179c7). The D≥DBHMIN / D≥BFMIND gates and CFTOPK/BFTOPK trims are applied
 Needs CUTFLG/CUPFLG=1 (NC .sum ⇒ on). ERRFLAG paths: d<1 or h<5 ⇒ 0."
 function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float32 = 6.0f0,
                      bftop::Float32 = mtopp, stump::Float32 = 1.0f0, bfstmp::Float32 = stump,
-                     ht2td = nothing, log_bf = nothing, log_ft3 = nothing)
+                     ht2td = nothing, log_bf = nothing, log_ft3 = nothing, intl = nothing)
     # `stump` / `bfstmp`: the CF-call STUMP = STMP and the BF-call STUMP = BFSTMP (fvsvol.f:164/371); mrules.f REGN 5
     # keeps a passed stump > 0 (`IF(STUMP.LE.0.0) STUMP = 1.0`).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD cubic call, HT1PRD board call]: profile.f MERLEN non-Flewelling
@@ -364,7 +378,7 @@ function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float
     # 33.08 vs 32.9 ft) and shifts a 16-ft log boundary ⇒ single-tree ±10-bf Scribner steps. Verified against the
     # standalone VOLINITNVB oracle driver on WS/NC trees (SP 450, DF 470, OS 40 — the old path gave 440/460/50).
     bf  = _fw2_board(dibat, h, bftop, bfstmp, minl, merl;
-                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf)   # VOL(2) Scribner
+                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf, intl = intl)   # VOL(2) Scribner
     if ht2td !== nothing
         ht2td[1] = nc_merlen(dibat, mtopp, h, stump) + stump
         ht2td[2] = (bftop == mtopp && bfstmp == stump) ? ht2td[1] : nc_merlen(dibat, bftop, h, bfstmp) + bfstmp

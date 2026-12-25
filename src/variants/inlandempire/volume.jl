@@ -209,7 +209,7 @@ function ie_r1kemp_vol(ispec::Int, d::Float32, h::Float32, islive::Bool)
     return (cbgrs, bfgrs)
 end
 
-# R2OLDV (r2oldv.f) — region-2 "200DVEW746" aspen (RM-232). Returns (TCUFT, GCUFT, GRSBDT) = VOL(1),VOL(4),VOL(2).
+# R2OLDV (r2oldv.f) — region-2 "200DVEW746" aspen (RM-232). Returns (TCUFT, GCUFT, GRSBDT, GRSINT) = VOL(1),VOL(4),VOL(2),VOL(10).
 function ie_r2oldv_746(d::Float32, h::Float32)
     d2h = d * d * h
     tcuft = d2h <= 12470f0 ? 0.002219f0*d2h : 0.001896f0*d2h + 4.0267f0
@@ -218,7 +218,9 @@ function ie_r2oldv_746(d::Float32, h::Float32)
     if d > 7f0
         grsbdt = d2h <= 2500f0 ? 8f0 : (d2h <= 8850f0 ? 0.011389f0*d2h - 20.5112f0 : 0.010344f0*d2h - 11.2615f0)
     end
-    return (max(tcuft, 0f0), max(gcuft, 0f0), max(grsbdt, 0f0))
+    # International 1/4" (r2oldv.f, D > 7) — not floored there; NATCRS floors BBFV at 0
+    grsint = d > 7f0 ? (d2h <= 11460f0 ? 0.013472f0*d2h - 25.5968f0 : 0.011989f0*d2h - 8.6015f0) : 0f0
+    return (max(tcuft, 0f0), max(gcuft, 0f0), max(grsbdt, 0f0), grsint)
 end
 
 # R1ALLENC (r1allen.f) — region-1 '01' cubic. IE uses only "101DVEW375" paper birch (ISPC=12); returns VOL(1)=VOL(4)=CUVOL.
@@ -243,8 +245,8 @@ function ie_dve_vol(eq::AbstractString, d::Float32, h::Float32, islive::Bool)
         end
     elseif eq[1] == '2'                                  # region-2 → R2OLDV
         if spc == "746"
-            tc, gc, bd = ie_r2oldv_746(d, h)
-            vol[1] = tc; vol[4] = gc; vol[2] = bd
+            tc, gc, bd, bi = ie_r2oldv_746(d, h)
+            vol[1] = tc; vol[4] = gc; vol[2] = bd; vol[10] = _dvest_anint(bi)
         end
     end
     vol[2] = _dvest_anint(vol[2])                        # dvest.f:142 VOL(2) = ANINT(VOL(2)) after every DVE routine

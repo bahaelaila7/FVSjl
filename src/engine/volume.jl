@@ -1202,6 +1202,8 @@ function _compute_volumes_all!(s::StandState)
     lvw = lv && !east && !_lorgvols(s)
     lvw && fill!(s.scratch.lv_vmax, 0f0)
     r = _compute_volumes_kernel!(s)
+    west = !east && !_lorgvols(s)
+    west && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 (nvel_natcrs.jl)
     if lvw
         legacy_vols_west!(s)
         legacy_vols_econ!(s, econ_log_capture(s))
@@ -1304,7 +1306,7 @@ function _compute_volumes_kernel!(s::StandState)
         end
         mtops = topd[sp]
         lbf, lft = econ_log_bufs(ecl)
-        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl, buf = _vbuf, logbuf = _logbuf)
+        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl || c.sp_methb[sp] == 9, buf = _vbuf, logbuf = _logbuf)
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
         nv_ht1 = prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump ? ht1prd : 0f0
@@ -1317,6 +1319,7 @@ function _compute_volumes_kernel!(s::StandState)
         tcf = v[1]
         mcf = d >= dbhmin[sp] ? v[4] + v[7] : 0f0
         scf = d >= scfmin[sp] ? v[4] : 0f0
+        intl9 = c.sp_methb[sp] == 9                    # fvsvol.f:514 BBFV = TVOL(10): International whatever the forest
         bf = v[10]
         # Region-8 "≥10 ft of product" rule on the PRIMARY cubic call (fvsvol.f:337-347, the CF
         # section). FVS, inside `IF(IT>0 .AND. D≥DBHMIN)`, runs:
@@ -1330,7 +1333,7 @@ function _compute_volumes_kernel!(s::StandState)
         if d >= dbhmin[sp] && prod == "01" && ht1prd < 10f0
             scf = 0f0
             mcf = v[7]
-            bf  = 0f0
+            intl9 || (bf = 0f0)                            # the rule zeroes TVOL(2), not TVOL(10)
         end
         # Board feet rides the sawtimber call (BFPFLG=1, fvsvol.f:257) — exact by default. When
         # BFVOLUME/VOLEQNUM make the board equation or standards differ from the sawtimber ones
@@ -1353,11 +1356,11 @@ function _compute_volumes_kernel!(s::StandState)
                                  bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
             if d >= bfmin[sp]
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
-                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl, spflg = false, buf = _vbbuf, logbuf = _logbuf)
+                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
                 t.merch_top_bf[i] = bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
-                    bf = 0f0                              # no product — zero board feet (TVOL(2))
+                    intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
                     scf = 0f0                             # and the sawtimber cubic (TVOL(4)), which
                     mcf = d >= dbhmin[sp] ? v[7] : 0f0    # also drops the saw part of merch cubic
                 end

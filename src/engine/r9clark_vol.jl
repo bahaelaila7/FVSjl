@@ -200,14 +200,9 @@ function _r9_ht(st::_R9State, stmDib::Float32)::Float32
 end
 
 # r9cor (r9clark_fvsMod.f:1507-1574): final per-species/product correction factors.
+@inline _r9_cf2(spp::Int)::Float32 = spp < 300 ? 1.04f0 : ((741 <= spp <= 746) || spp == 621) ? 1f0 : 1.1f0
 @inline function _r9_cor!(vol::Vector{Float32}, spp::Int, iProd::Int)
-    if spp < 300
-        cf1 = cf2 = cf3 = 1.04f0
-    elseif (741 <= spp <= 746) || spp == 621
-        cf1 = cf2 = cf3 = 1f0
-    else
-        cf1 = cf2 = cf3 = 1.1f0
-    end
+    cf1 = cf2 = cf3 = _r9_cf2(spp)
     vol[1] *= cf2
     vol[2] *= cf3
     vol[7] *= cf2
@@ -503,7 +498,9 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        vbuf::Union{Vector{Float32},Nothing} = nothing,
                        logbuf::Union{Vector{Float32},Nothing} = nothing,
                        hts::Union{Vector{Float32},Nothing} = nothing,
-                       bfpflg::Bool = false, log_bf = nothing, log_ft3 = nothing)::Vector{Float32}
+                       bfpflg::Bool = false, log_bf = nothing, log_ft3 = nothing, bftot::Bool = false)::Vector{Float32}
+    # `bftot`: vol[14] ← the separate board call's own TVOL(1) (NATCRS's BFMAX, fvsvol.f:484): the total cubic from BFSTMP
+    # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is not ported.)
     # `log_ft3`/`log_bf` ← ECVOL (LOGDIA(I+1,1), LOGVOL(4|1,I)) of the cubic call / board call (`_r9_ecvol_logs!`).
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),
@@ -598,7 +595,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # bf==saw tree is BIT-EXACT (same _r9_ht + topHt-cap + short-log checks). cf correction (_r9_cor! vol(10),
     # cf4≡cf3) applies via vol[2].
     bfDib = bfTopP > 0f0 ? bfTopP : sawDib
-    bfSt  = bfStmp > 0.01f0 ? bfStmp : stump
+    bfSt  = bfStmp > 0.01f0 ? bfStmp : bfStmp < 0f0 ? stump : 1f0      # r9clark.f:724-729 STUMP ≤ 0.01, PROD '01' ⇒ 1.0
     bfHt = _r9_ht(st, bfDib)
     (topDib <= bfDib && topHt < bfHt) && (bfHt = topHt)
     bfHt < merchL + trim + bfSt && (bfHt = 0f0)
@@ -620,9 +617,14 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # nint(cor×raw) FVS emits — a consistent ~0.3% high bias on TCuFt/BdFt (per-tree within .trl print
     # precision, but it accumulated ×TPA). nint = round-half-AWAY-from-zero (Fortran NINT), not Julia's
     # default round-half-to-even. Board feet (vol[2]) rounds to a whole number (r9clark.f:457).
+    if bftot
+        v1b = bfSt == stump ? cfVol : _r9_cuft(st, bfSt, st.totHt) * (short ? shrtHt / 17.3f0 : 1f0)
+        vol[14] = v1b * _r9_cf2(spp)
+    end
     _r9_cor!(vol, spp, iProd)
     rnd(x) = round(x, RoundNearestTiesAway)
     vol[1] > 0f0 && (vol[1] = rnd(vol[1] * 10f0) / 10f0)
+    vol[14] > 0f0 && (vol[14] = rnd(vol[14] * 10f0) / 10f0)
     vol[2] > 0f0 && (vol[2] = rnd(vol[2]))
     vol[4] > 0f0 && (vol[4] = rnd(vol[4] * 10f0) / 10f0)
     vol[7] > 0f0 && (vol[7] = rnd(vol[7] * 10f0) / 10f0)
@@ -832,8 +834,9 @@ function compute_volumes_ne!(s::StandState)
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(fia, d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
-                                        vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf)
-                    tv2 = _vc[2]; tv10 = _vc[2]; bfmax = _vc[1]
+                                        vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, log_bf = lbf,
+                                        bftot = true)
+                    tv2 = _vc[2]; tv10 = _vc[2]; bfmax = _vc[14]
                     t.merch_top_bf[i] = hts[3]
                 end
             end
@@ -855,7 +858,7 @@ function compute_volumes_ne!(s::StandState)
         v = r9clark_cubic(fia, d, h, prod, mtopp, topd, stump, bftopd, bfstmp;
                           board_scribner = bscrib,
                           vbuf = s.scratch.r9_vol, logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = bfpflg,
-                          log_bf = lbf, log_ft3 = lft)
+                          log_bf = lbf, log_ft3 = lft, bftot = tkill && !bfpflg && d >= bfmind)
         # fvsvol.f:331-333 (D≥DBHMIN): HT2TD(IT,2)=MAX(HT1PRD,HT2PRD); BFPFLG=1 ⇒ HT2TD(IT,1)=HT1PRD of this call;
         # otherwise the separate board call's HT1PRD (fvsvol.f:485, D≥BFMIND) — the Clark saw height to BFTOPD/BFSTMP
         # (`hts[3]`), or R9_MHTS's sawlog count for a METHB-5 DVEE board equation.
@@ -875,6 +878,7 @@ function compute_volumes_ne!(s::StandState)
                 lbf === nothing || (lbf = NTuple{2,Float32}[])            # R9VOL board call carries no logs
             else
                 t.merch_top_bf[i] = hts[3]
+                bfmax = v[14]                             # the board call's total (0 unless `tkill`: only BFTOPK reads it)
             end
         end
         vmax = v[1]
@@ -892,9 +896,9 @@ function compute_volumes_ne!(s::StandState)
                 bfmax = 0f0
             else
                 # cubic legacy, board NVEL: the board-section NATCRS (gate only) — its separate board call is the kernel's
-                # BFPFLG=0 board above; BFMAX = that call's TVOL(1) (the Clark total for a Clark board).
+                # BFPFLG=0 board above; BFMAX = that call's TVOL(1).
                 gate || (t.merch_top_bf[i] = 0f0)
-                bf_tab > 0 || (bfmax = vmax)
+                bfpflg && (bfmax = vmax)                      # fvsvol.f:504 IF(BFMAX.EQ.0) BFMAX=VMAX
             end
             if lvc
                 (!lvb && gate && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)

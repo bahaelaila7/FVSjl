@@ -335,7 +335,7 @@ TOPDIAM `mtopp` (= the variant's grinit TOPD: 4.5 BM/KT, 6.0 CI), and HT1PRD = 1
 to R6VOL (no MRULES region dependence on this path).
 """
 function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, dbhmin::Float32, lbf, lft;
-                      mtopp::Float32 = 4.5f0)
+                      mtopp::Float32 = 4.5f0, intl = nothing)
     ht1 = 0f0
     dbtbh = d * (1f0 - bark)                          # double bark thickness (fvsvol.f:153)
     dbhib = d - dbtbh
@@ -358,6 +358,8 @@ function r6_behre_vol(d::Float32, hv::Float32, bark::Float32, fclass::Integer, d
         nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
         for k in 1:nacc
             vol2 += bm_anint(lv1[k])                  # r6vol.f:176 VOL(2)=Σ ANINT(LOGVOL(1))
+            # r6vol1.f (ZONE 1) INTBF: INTL14(LOGDIA(I,1), 16.0), the fractional top log at 8.0 ft → VOL(10) (r6vol.f:178)
+            intl_add!(intl, Float32(ld1[k]), k <= nlog ? 16f0 : 8f0)
             vol4 += bm_anint(lv4[k] * 10f0) / 10f0    # r6vol.f:174 VOL(4)=Σ round(LOGVOL(4)·10)/10
             # ECVOL (ecvol.f): per log k, r6vol.f:169-189 leaves LOGVOL(1,k)=ANINT, LOGVOL(4,k)=ANINT(·10)/10
             # and LOGDIA(k+1,1) = R6DIBS LOGDIA(k,1) (the 600-loop shift) = ld1[k].

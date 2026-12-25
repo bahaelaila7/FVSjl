@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Regenerate the legacy volume-method goldens (VOLUME/BFVOLUME field 7 = METHC/METHB off NVEL) from the strict
 FVS<v>_up oracles. Run from anywhere:
-    python3 make_goldens.py [/path/to/oracles]          (ONLY=<prefix> regenerates a subset, KEEP=<dir> keeps the runs)
+    python3 make_goldens.py [/path/to/oracles]          (ONLY=<pat>[,<pat>] = fnmatch patterns/prefixes: runs a subset and merges its
+hashes into tables.sha256; KEEP=<dir> keeps the runs)
 ie/vols.f:184-197 (organon/vols.f:322-332) sends METHC 6/10 (CS/LS/NE also 5) to NATCRS and every other value to CFVOL,
 whose volumes VOLS never reads (TCF/MCF stay 0); ie/vols.f:371-390 sends METHB 6/9 (CS/LS/NE also 5) to NATCRS and the
 rest to BFVOL (<v>/bfvol.f: METHB 5 = the <v>/logs.f log rule, else the CUBRDS regression with the Allen-Adams-Prausa
@@ -17,7 +18,7 @@ Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save, <case>.rc (the 
 (SHA-256 per table, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL
 'N'; '|'-joined, '\\n'-ended): FVS_TreeList ordered by Year,TreeIndex and FVS_InvReference by rowid.
 test/integration/test_legacyvol.jl hashes FVSjl alike."""
-import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
+import fnmatch, hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
 
@@ -39,6 +40,11 @@ for v, st in STANDS.items():
     CASES[f'{v}_b10'] = (v, st, BFV('10.0'))
     CASES[f'{v}_b5'] = (v, st, BFV('5.0'))
     CASES[f'{v}_c0b10'] = (v, st, VOL('0.0') + BFV('10.0'))
+# BFVOLUME 9: NVEL with BBFV = TVOL(10), International 1/4" board feet (vvolume/fvsvol.f:512-521), at the default standards
+# (_b9) and at BFMIND 1" / BFTOPD 4" (_b9s: a separate BF call in every region, small logs, the R5HARV/R2OLDV/R10D2H tops).
+for v, st in STANDS.items():
+    CASES[f'{v}_b9'] = (v, st, BFV('9.0'))
+    CASES[f'{v}_b9s'] = (v, st, kw('BFVOLUME', '', 'ALL', '1.0', '4.0', '', '', '9.0'))
 ie = STANDS['ie']
 CASES.update({'ie_c2': ('ie', ie, VOL('2.0')), 'ie_c3': ('ie', ie, VOL('3.0')),
               'ie_b3': ('ie', ie, BFV('3.0')), 'ie_b4': ('ie', ie, BFV('4.0')),
@@ -59,6 +65,9 @@ ECON = {'ie_eb10': ('ie', 'ie', BFV('10.0'), None), 'ie_ec0': ('ie', 'ie', VOL('
         'wc_eb10': ('wc', 'wc603ra', BFV('10.0'), '/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix'),
         # a legacy cubic leaves VEQNNC blank ⇒ NATCRS's board section runs its own call (BFPFLG 0), whose logs ECVOL prices
         'sn_ec0': ('sn', 'sn', VOL('0.0'), None), 'ne_ec0': ('ne', 'ne', VOL('0.0'), None)}
+# METHB 9: TVOL(10) board feet, but ECVOL still prices the Scribner LOGVOL(1,.) of the board call (fvsvol.f:499)
+ECON.update({f'{v}_eb9': (v, v, BFV('9.0'), None) for v in ('ie', 'bm', 'nc', 'so', 'sn', 'ne')})
+ECON['ak_eb9'] = ('ak', 'ak713ra', BFV('9.0'), None)
 ECON_DIR = os.path.join(here, '..', 'econ_logs')
 
 # FFE (fire/base/fmsvol.f:132-141): FMSVOL dispatches METHC itself and USES what CFVOL/OCFVOL return — the snag boles,
@@ -123,12 +132,13 @@ def table_hash(c, table, order):
 
 if __name__ == '__main__':
     only = os.environ.get('ONLY')
+    skip = lambda case: only and not any(fnmatch.fnmatch(case, p + '*') for p in only.split(','))
     lines = []
     runs = [(c, v, st, key_text(st, cards), (('FVS_TreeList', 'Year,TreeIndex'), ('FVS_InvReference', 'rowid')))
             for c, (v, st, cards) in CASES.items()]
     runs += [(c, v, st, ffe_key_text(st, cards), tuple((t, 'rowid') for t in FFE_TABLES)) for c, (v, st, cards) in FFE.items()]
     for case, v, st, txt, tables in sorted(runs):
-        if only and not case.startswith(only): continue
+        if skip(case): continue
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
             src = derived_db(case, v, st) if case in DERIVED_DB else os.path.join(here, '..', 'tiered', v, 'stands.db')
@@ -143,7 +153,7 @@ if __name__ == '__main__':
             for tab, order in tables:
                 lines.append(f'{case} {tab} {table_hash(c, tab, order)}')
     for case, (v, base, card, ora) in sorted(ECON.items()):
-        if only and not case.startswith(only): continue
+        if skip(case): continue
         txt = econ_key(case, base, card)
         open(os.path.join(here, f'{case}.key'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
@@ -158,8 +168,17 @@ if __name__ == '__main__':
             c = sqlite3.connect(db if os.path.exists(db) else os.path.join(td, 'FVSOut.db'))
             for tab in ('FVS_EconSummary', 'FVS_EconHarvestValue'):
                 lines.append(f'{case} {tab} {table_hash(c, tab, "rowid")}')
+    tabf = os.path.join(here, 'tables.sha256')
+    if only:                                    # merge: this run's (case, table) rows replace/extend the committed ones
+        old = dict((tuple(l.split()[:2]), l.strip()) for l in open(tabf) if l.strip())
+        new = dict((tuple(l.split()[:2]), l) for l in lines)
+        for k in sorted(set(old) & set(new)):
+            if old[k] != new[k]: print('CHANGED', *k)
+        ks = list(old) + sorted(k for k in new if k not in old)
+        open(tabf, 'w').write('\n'.join(new.get(k, old.get(k)) for k in ks) + '\n')
+    else:
+        open(tabf, 'w').write('\n'.join(lines) + '\n')
     if not only:
-        open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
         open(os.path.join(here, 'econ_cases.txt'), 'w').write(
             ''.join(f'{case} {v} {base}\n' for case, (v, base, _, _) in sorted(ECON.items())))
     print('\n'.join(lines))
