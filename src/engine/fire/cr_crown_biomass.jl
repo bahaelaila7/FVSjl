@@ -337,10 +337,10 @@ function _cr_dbrx_large(spi::Int, d::Float32, h::Float32, sg::Float32)
         drc = d
         x = drc * drc * h / 1000f0
         x0 = 7.1046f0
-        v = x <= x0 ? -0.0534f0 + 2.3077f0 * x + 0.0467f0 * x * x :
+        v = x <= x0 ? -0.0534f0 + 2.3077f0 * x + 0.0467f0 * (x * x) :    # fmcroww.f:1002 0.0467 * X**2
             -0.0534f0 + 2.3077f0 * x + 0.0467f0 * 3f0 * (x0 * x0 - x0 * x0 * x0 / x)
         v <= 0.01f0 && (v = 0.01f0)
-        v *= sg * 2000f0                                       # SG = raw V2T (lb/ft³) → wt of plant+branches >1.5"
+        v = v * sg * 2000f0                                    # fmcroww.f:1014, left to right → wt of plant+branches >1.5" (lb)
         lv = log10f(v)
         dfol = fpow(10f0, -0.5655f0 + 0.8382f0 * lv - 0.0094f0 * h)
         dbr3 = fpow(10f0, 0.3036f0 + 0.7752f0 * lv - 0.0049f0 * h)

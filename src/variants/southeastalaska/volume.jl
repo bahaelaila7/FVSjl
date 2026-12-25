@@ -437,9 +437,11 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
         return (v1, d >= m.dbhmin ? v4 : 0f0, 0f0)
     end
     bark = bk > 0f0 ? bk : ak_bratio(sp, d)
-    # DEM/CUR stump fix (profile.f:1145) D>36 ⇒ D/36; else the call's STUMP (STMP cubic / BFSTMP board, fvsvol.f:164/371)
-    stump = d > 36f0 ? d / 36f0 : (m.stump > 0f0 ? m.stump : 1f0)
-    bstump = d > 36f0 ? d / 36f0 : (m.bfstump > 0f0 ? m.bfstump : 1f0)
+    # the call's STUMP (STMP cubic / BFSTMP board, fvsvol.f:164/371) sets LMERCH in R10HTS/MERLEN; GETDIB's stump fix
+    # (profile.f:1144-1147, D>36 ⇒ STUMP=DBHOB/36) comes after it and only moves the log-end heights
+    stump = m.stump > 0f0 ? m.stump : 1f0
+    bstump = m.bfstump > 0f0 ? m.bfstump : 1f0
+    ht2 = st -> d > 36f0 ? d / 36f0 : st
     dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, ht), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10f0) * 1f-1                   # profile.f:293 NINT(TCVOL*10.0)*1E-1
     mtop = m.topd                                    # cubic call MTOPP = TOPD (no ×BARK, FVS abe179c7)
@@ -447,12 +449,12 @@ function _ak_cur_vol(sp::Int, d::Float32, h::Float32, m = _AK_MERCH_CAT3, bk::Fl
         ht2td[1] = _cur_ht1prd(d, h, mtop, stump); ht2td[2] = _cur_ht1prd(d, h, m.bftopd, bstump)
     end
     same = m.bftopd == m.topd && bstump == stump
-    mcf, bf = _ak_cur_buck(dibat, _cur_lmerch(d, h, mtop, stump), mtop, stump, rg;
+    mcf, bf = _ak_cur_buck(dibat, _cur_lmerch(d, h, mtop, stump), mtop, ht2(stump), rg;
                            log_bf = same ? log_bf : nothing, log_ft3 = log_ft3,
                            intl = same ? intl : nothing)
     if !same                                                # board call MTOPP = BFTOPD (no ×BARK, FVS abe179c7)
         btop = m.bftopd
-        bf = _ak_cur_buck(dibat, _cur_lmerch(d, h, btop, bstump), btop, bstump, rg; log_bf = log_bf, intl = intl)[2]
+        bf = _ak_cur_buck(dibat, _cur_lmerch(d, h, btop, bstump), btop, ht2(bstump), rg; log_bf = log_bf, intl = intl)[2]
     end
     d < m.dbhmin && (mcf = 0f0)
     d < m.bfmind && (bf = 0f0)

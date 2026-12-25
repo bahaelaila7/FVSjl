@@ -81,6 +81,7 @@ end
 end
 
 # ---- VOLEQNUM (vbase/initre.f option 130) — make_goldens.py's VQ section describes the cases --------------------------
+# (<v>_<loc>_n*: no volume card at all)
 # voleqnum_cases.txt: case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST[, SET list of the
 # stand row: ECOREGION/STATE/STDORGCD of the METHC 10 cases] (tab-separated;
 # cards joined by ';', 10-column fields by '|'); voleqnum.sha256: case, oracle exit status, .sum hash, one hash per table.
@@ -132,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 350
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 429
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()

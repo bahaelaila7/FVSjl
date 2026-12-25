@@ -240,15 +240,17 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # (nc/fmcba.f:298-310): RDPSRT the per-species BA descending → ICT; COVCA(1..2)=ICT(1..2); COVCAWT(j)=
     # FMTBA(ICT(j))/Σ_{i=1,2}FMTBA(ICT(i)). COVTYP is ICT(1) when its BA>0.001 (faithful RDPSRT tie-break).
     covca = (0, 0); covcawt = (0f0, 0f0)
-    if _ak_fm
-        # ak/fmcba.f:216-217: RDPSRT(MAXSP,FMTBA,ICT) descending; COVTYP=ICT(1) when its BA > 0.001.
-        ict = collect(1:nsp)
-        rdpsrt!(nsp, tba, ict, true)
+    _maxsp = nspecies(s.variant)                         # PRGPRM MAXSP (`nsp` is the capacity of the coefficient columns)
+    if _ak_fm || _pn_fm || _wc_fm
+        # ak/fmcba.f:216-217, pn/fmcba.f:404-405, wc/fmcba.f:432-433: RDPSRT(MAXSP,FMTBA,ICT) descending; COVTYP=ICT(1) when
+        # its BA > 0.001. Equal basal areas follow the unstable sort over the variant's own MAXSP, not the species order.
+        ict = collect(1:_maxsp)
+        rdpsrt!(_maxsp, tba, ict, true)
         covtyp = tba[ict[1]] > 0.001f0 ? Int32(ict[1]) : Int32(0)
     end
     if s.variant isa Klamath || s.variant isa WestSierra || s.variant isa CentralCalifornia || s.variant isa OregonCoast || s.variant isa Olympic
-        ict = collect(1:nsp)
-        rdpsrt!(nsp, tba, ict, true)                     # descending indirect sort on tba → ICT
+        ict = collect(1:_maxsp)
+        rdpsrt!(_maxsp, tba, ict, true)                  # descending indirect sort on tba → ICT
         covtyp = tba[ict[1]] > 0.001f0 ? Int32(ict[1]) : Int32(0)
         xx = 0f0
         @inbounds for i in 1:2

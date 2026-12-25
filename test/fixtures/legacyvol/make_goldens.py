@@ -150,6 +150,7 @@ def table_hash(c, table, order):
 #   <v>_<loc>_<k>x  chunk k: cubic equation k, a DIFFERENT board equation (odd k: 1" merch DBH, 3"/5" tops)
 #   <v>_<loc>_<k>a  the same equation in both fields (regions 8/9: BFPFLG = 1, fvsvol.f:245-251)
 #   <v>_<loc>_0c/0b cubic only / board only;  <v>_<loc>_y*  keyword semantics (VQ_Y)
+#   <v>_<loc>_n*    no volume card (NOCARD, nocard_cases)
 #   <v>_<loc>_m*    VOLUME METHC 10 (VEQNNC = NVBEQDEF, sitset.f): every species of the variant over M10's ecoregions and states
 # Oracles: VQ_ORA[v] is a private strict build whose guards act only where the stock program traps
 # (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch and
@@ -339,6 +340,33 @@ ON_Y = {'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0'
         'eqsp': [VM('1.0'), VB('1.0'), 'SPGROUP|MYGRP', 'BF SB BW', ON_CF.format('PJ'), ON_BF.format('MYGRP'), ON_CF.format('MYGRP'),
                  ON_BF.format('ZZ'), ON_BF.format('PT').replace('|1.0|4000.0', '')]}
 
+# No volume card at all (<v>_<loc>_n*): (variant, LOCATION, cycles, FFE?, species). n0-n2 = VQ_NC's species mixes over every variant;
+# the others each hold a divergence that the volume cases ran into: PN SS/SP saplings (vwc/smhgdg.f:250 ATAVH) and COMCUP (grincr.f:391),
+# OC OH/RW mortality (oc/morts.f:512), CR Gambel oak crown biomass (fmcroww.f:1002, 1014), AK species without an FIA code in FORTYP
+# (stkval.f:628) and D > 36 in PROFILE (profile.f:225), and ties of the FFE cover type (PN/WC fmcba.f RDPSRT).
+NOCARD = {
+    'pn_609_nall': ('pn', 609, 3, 1, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
+    'pn_609_nsap': ('pn', 609, 2, 0, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
+    'pn_609_nss': ('pn', 609, 3, 0, 'SS'), 'pn_609_nsp': ('pn', 609, 3, 0, 'SP'),
+    'oc_712_nor': ('oc', 712, 3, 0, 'OH RW'), 'oc_712_nro': ('oc', 712, 1, 0, 'RW OH'),
+    'cr_206_nwd': ('cr', 206, 3, 1, 'PI UJ GO EM BK SO AJ RM OJ ER PM PD DF'), 'cr_206_ngo': ('cr', 206, 3, 1, 'PI GO EM BK SO'),
+    **{f'{v}_{l}_nt{k}': (v, l, 2, 1, ' '.join((x.split() * 14)[:14])) for v, l, k, x in (
+        ('ak', 1005, 0, 'LS LP MH RA BA WI SF TA BE RC OS PB AS SU'), ('pn', 609, 0, 'SS IC JP PP RC BM PB CW LL PY CH SF AF NF'),
+        ('wc', 603, 0, 'SF AF YC LP WP RW MH WA AS WJ KP HT OT GF'), ('oc', 712, 0, 'PC GF DF WB CP SP MP BR OS BL BO BM MA FL'),
+        ('ca', 506, 0, 'PC WF DF WB CP SP MP BR OS BL BO BM MA FL'))}}
+
+def nocard_cases(spec):
+    out = [(c, v, l, n, sp, '', '', VQ_FFE if ffe else '', '') for c, (v, l, n, ffe, sp) in NOCARD.items()]
+    first = {}
+    for v, l, _, _ in VQ_CFG: first.setdefault(v, l)
+    for v, l in first.items():                                     # 14 species per mix, 12 if the variant has fewer
+        sp = spec(v, l); n = len(sp); st = 3 if n % 3 else 2
+        for k in range(3):
+            ch = list(dict.fromkeys(sp[(k * 5 + st * i) % n] for i in range(min(n, 14)))); m = len(ch)
+            ch += [ch[i % m] for i in range(max(12 - m, 0))]
+            out.append((f'{v}_{l}_n{k}', v, l, 3, ' '.join(ch), '', '', VQ_FFE, ''))
+    return out
+
 def on_cases():
     out = []
     for loc in (909, 903):
@@ -422,14 +450,14 @@ def vq_cases():
     st = lambda e, s, o: f"ECOREGION='{e}',STATE={s},STDORGCD={o}"
     for v, loc, sites in M10:
         sp = spec(v, loc); ch = [sp[q:q + 24] for q in range(0, len(sp), 24)]
-        if len(ch[-1]) < 3: ch[-1] += sp[:6]          # OC: a two-species ORGANON stand differs in mortality, with any volume method
+        if len(ch[-1]) < 3: ch[-1] += sp[:6]          # the two-species ORGANON stand alone: NOCARD oc_712_nor
         for k in range(max(len(ch), len(sites))):
             out.append((f'{v}_{loc}_m{k}', v, loc, 1, ' '.join(ch[k % len(ch)]), '', MS if k % 2 else VM('10.0'), '', st(*sites[k % len(sites)])))
     for e in ('0230', '', '231I'):                                    # nvbeqdef.f's managed plantation suffix 'P'
         out.append((f'sn_80804_mp{e}', 'sn', 80804, 1, 'LP SA LL SP', '', VM('10.0'), '', st(e, 1, 1)))
-    for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN: SS and SP saplings differ by 1 ULP of HTG, with any volume method
+    for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN's SS and SP: NOCARD pn_609_n*
         out.append((case, v, loc, 3 if ffe else 1, ' '.join(x for x in spec(v, loc)[:24] if (v, x) not in (('pn', 'SS'), ('pn', 'SP'))), '', ';'.join(cards), VQ_FFE if ffe else '', f"ECOREGION='{E10[v]}'"))
-    return sorted(out + on_cases())
+    return sorted(out + nocard_cases(spec) + on_cases())
 
 def vq_main(only):
     """voleqnum_cases.txt (the full case list) and voleqnum.sha256: per case the oracle's exit status, the SHA-256 of the .sum
