@@ -141,14 +141,15 @@ const ON_HT2 = Float32[
 # canada/on/blkdat.f DATA ISPSPE: the stump-sprouting species (ESTUMP records only these; esuckr.f DO 200 maps back)
 const ON_SPROUT_SPP = Set(vcat(15:43, 45:48, 50:68))
 """
-    on_sprout_dbh(ispc, ht) -> Float32
+    on_sprout_dbh(s, ispc, ht) -> Float32
 
-canada/on/esuckr.f sprout DBH: HT>4.5 ⇒ DBH=(BX/(ALOG(HT−4.5)−AX))−1 with BX=HT2(ISSP) and AX=HT1(ISSP) (IABFLG=1:
-LHTDRG defaults .FALSE., so CRATET never replaces AX with the calibrated AA), floored at 0.1; else 0.1.
+canada/on/esuckr.f sprout DBH: HT>4.5 ⇒ DBH=(BX/(ALOG(HT−4.5)−AX))−1 with BX=HT2(ISSP) and AX=HT1(ISSP), or the
+NOHTDREG-calibrated AA(ISSP) when IABFLG=0, floored at 0.1; else 0.1.
 """
-@inline function on_sprout_dbh(ispc::Integer, ht::Float32)::Float32
+@inline function on_sprout_dbh(s::StandState, ispc::Integer, ht::Float32)::Float32
     ht > 4.5f0 || return 0.1f0
-    d = (ON_HT2[ispc] / (on_logf(ht - 4.5f0) - ON_HT1[ispc])) - 1f0
+    ax = s.calib.ht_dbh_iabflg[ispc] == 1 ? ON_HT1[ispc] : s.calib.ht_dbh_aa[ispc]
+    d = (ON_HT2[ispc] / (on_logf(ht - 4.5f0) - ax)) - 1f0
     return d < 0.1f0 ? 0.1f0 : d
 end
 
@@ -548,12 +549,6 @@ end
     (issp == 23 || (25 <= issp <= 29)) && return prem * 0.90f0
     return prem
 end
-@inline function so_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # SO esuckr.f:296-307
-    ht > 4.5f0 || return 0.1f0
-    ax = coef_col(coef, :sprout_ht1)[ispc]; bx = coef_col(coef, :sprout_ht2)[ispc]   # blkdat HT1/HT2 (IABFLG=1)
-    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
-    return d < 0.1f0 ? 0.1f0 : d
-end
 @inline function sprtht_so(issp::Integer, si::Float32, iag::Integer)::Float32      # ENTRY SPRTHT CASE('SO') :1399
     (issp == 20 || issp == 21 || issp == 23 || issp == 25 || issp == 26 ||
      issp == 28 || issp == 29 || issp == 31) && return (0.1f0 + si / 100f0) * Float32(iag)
@@ -608,12 +603,6 @@ end
 @inline function sprtht_nc(issp::Integer, si::Float32, iag::Integer)::Float32      # ENTRY SPRTHT CASE('NC') essprt.f:1348
     (issp == 5 || issp == 7 || issp == 8) && return (0.1f0 + si / 50f0) * Float32(iag)
     return 0.5f0 + 0.5f0 * Float32(iag)
-end
-@inline function nc_sprout_dbh(coef::SpeciesCoefficients, ispc::Integer, ht::Float32)::Float32  # strp/esuckr.f:296-307
-    ht > 4.5f0 || return 0.1f0
-    ax = coef_col(coef, :ht1)[ispc]; bx = coef_col(coef, :ht2)[ispc]   # BX=HT2(ISSP), AX=HT1(ISSP) (IABFLG=1)
-    d = bx / (flog(ht - 4.5f0) - ax) - 1f0
-    return d < 0.1f0 ? 0.1f0 : d
 end
 
 # --- CI (CentralIdaho) sprout entries (vestb/essprt.f CASE('CI')). Sprouters ISPSPE {12,13,17} = {PY,AS,CW}
@@ -987,13 +976,13 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                 -1f0 <= randev <= 1f0 && break
             end
             ht += randev * ht / 5.5f0
-            dbh = on ? on_sprout_dbh(issp, ht) :
+            dbh = on ? on_sprout_dbh(s, issp, ht) :
                   (ne || cs || ls || s.variant isa Southern) ? eastern_sprout_dbh(s, issp, ht) :   # strp/esuckr.f:296-307
                   cr ? ie_em_sprout_dbh(s, issp, ht) :   # cr/esuckr.f:296-307 AX=HT1 (IABFLG=1) else the cratet AA fit
                   tt ? tt_sprout_dbh(s, coef, issp, ht) :
                   ut ? tt_sprout_dbh(s, coef, issp, ht) :
-                  so ? so_sprout_dbh(coef, issp, ht) :
-                  nc ? nc_sprout_dbh(coef, issp, ht) :
+                  so ? ie_em_sprout_dbh(s, issp, ht; ht1 = coef_col(coef, :sprout_ht1), ht2 = coef_col(coef, :sprout_ht2)) :  # so/blkdat HT1/HT2
+                  nc ? ie_em_sprout_dbh(s, issp, ht) :   # strp/esuckr.f:296-307, nc/blkdat HT1/HT2
                   (ie || em || bm) ? ie_em_sprout_dbh(s, issp, ht) :
                   ci ? ie_em_sprout_dbh(s, issp, ht; ht1 = CI_BLK_HT1, ht2 = CI_BLK_HT2) :   # estb/esuckr.f:296-307 (ci/blkdat.f HT1/HT2)
                   west ? west_sprout_dbh(s, wv, issp, ht) : sprout_dbh(coef, issp, ht)  # UT ht-dbh = Wykoff BX/(ln(HT-4.5)-AX)-1 (strp/esuckr.f:303), same form as TT
@@ -1008,7 +997,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.dbh[n]         = dbh
             t.height[n]      = ht
             t.crown_pct[n]   = Int32(70)               # ICR
-            t.crown_ratio[n] = 70f0                    # regen convention (see establish!)
+            t.crown_ratio[n] = 0f0                     # PCT=0 (esuckr.f:320)
             t.crown_width[n] = cw
             t.iestat[n] = Int32(0)                  # esuckr.f:330 IESTAT(ITRN)=0 (slot may be reused)
             t.zrand[n] = -999f0                     # esuckr.f:347 ZRAND(ITRN)=-999.

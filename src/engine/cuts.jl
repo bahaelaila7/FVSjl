@@ -137,7 +137,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
         end
     end
     # ESTUMP cut log (sprouting species only, when sprouting is on). Variants whose coefficients define
-    # no :is_sprouting column (e.g. OC ORGANON — hardwood sprouting is not ported) have no sprouters.
+    # no :is_sprouting column have no sprouters.
     (s.control.lsprut && (s.variant isa Ontario ? (sp in ON_SPROUT_SPP) :
                           (haskey(s.coef.species, :is_sprouting) && coef_col(s.coef, :is_sprouting)[sp] == 1f0))) || return
     # cuts.f:1713 `CALL ESTUMP(IS,D,AMAX1(0.0,PREM-SSNG(IT)),ITRE(IT),ISHAG)`: the stump list carries the removal MINUS the standing yarding-loss

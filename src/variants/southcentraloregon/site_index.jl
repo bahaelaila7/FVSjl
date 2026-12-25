@@ -190,8 +190,7 @@ function so_habitat_kodtyp(pv::AbstractString, pvref::AbstractString)
         kard2 = get(SO_PVREF6, (pvs, refs), "")           # blank on partial/no match ⇒ default
     end
     isempty(kard2) && return 0
-    idx = findfirst(==(kard2), SO_PCOML)
-    idx === nothing ? 0 : Int(idx)
+    return r6_pcoml_index(kard2, something(tryparse(Int, kard2), 0), SO_PCOML)
 end
 
 # so/sichg.f — SIAGE(i) per species (reference age for the site-species curve). RF(5) is metric.

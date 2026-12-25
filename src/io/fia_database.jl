@@ -278,8 +278,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         end
         hc = 0
         if !isempty(pv)
-            idx = findfirst(==(pv), BM_PCOML)
-            idx !== nothing && (hc = Int(idx))
+            hc = hbdecd(pv, something(tryparse(Int, pv), 0), BM_PCOML)     # a numeric PV_CODE in 1..NPA is the index
         end
         # bm/habtyp.f:67-69 — a MISSING or UNRESOLVED habitat defaults to CWG113 = KODTYP 79 (measured live
         # ICL5=79 on habitat-less FIA stands). jl previously left habitat_code at 1 here ⇒ the DF small-tree

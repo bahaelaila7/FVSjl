@@ -22,8 +22,9 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 
 ## Phase 4 — remaining work, in order
 
-1. **Code items still open** (2026-12-25): three last-digit differences (PN SS/SP saplings, OC stands of only OH and RW, CR woodland
-   fuels) and the remaining VOLEQNUM equation families. Finished items: [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
+1. **Code items**: the 2026-12-24/25 integration is merged. What is left is listed under "Known open items" in
+   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): GROWTH measurement periods, a rejected last tree record, the insect models,
+   USECFIM/CFIMCALC in BC and ON, and one live stop in LS.
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
 3. **One certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.

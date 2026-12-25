@@ -344,6 +344,7 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
             htgr = (htgr + zzran*0.1f0) * xrhgro * scale
             if sp in EC_HT_WCFORM
+                htgr *= t.htimlt[i]                      # :339 the WC-form species also take WK4(I) (HTIMLT) here
                 htgr < 0.1f0 && (htgr = 0.1f0)
             else
                 htgr < 0f0 && (htgr = 0f0)

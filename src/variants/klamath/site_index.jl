@@ -139,8 +139,7 @@ function nc_habitat_kodtyp(pv::AbstractString, pvref::AbstractString)
         kard2 = get(NC_PVREF6, (pvs, refs), "")
     end
     isempty(kard2) && return 0
-    idx = findfirst(==(kard2), NC_PCOML)
-    idx === nothing ? 0 : Int(idx)
+    return r6_pcoml_index(kard2, something(tryparse(Int, kard2), 0), NC_PCOML)
 end
 
 "nc/sitset.f: site species default (DF) at 90; unset species get the SI() defaults (DF→species conversion).

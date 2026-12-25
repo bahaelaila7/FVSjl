@@ -504,7 +504,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
             t.abvgrd_bio, t.merch_bio, t.cubsaw_bio, t.foliage_bio,
             t.abvgrd_carb, t.merch_carb, t.cubsaw_carb, t.foliage_carb, t.carbon_frac,
             t.merch_top_bf, t.merch_top_cf, t.diam_growth, t.ht_growth, t.old_crown_pct, t.crown_ratio,
-            t.dg_prev, t.crown_width)
+            t.dg_prev, t.wk1, t.crown_width)                    # WK1I (comprs.f:841/900/957)
     acc = zeros(Float32, length(arrs))
     dbhi = 0f0; probi = 0f0; xicri = 0f0; decayi = 0; wdldi = 0; wk2i = 0f0
     df = zeros(Float32, 4)

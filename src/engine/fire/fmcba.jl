@@ -298,9 +298,8 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
                  s.variant isa Northeast     ? Int32(1)  :
                  s.variant isa CentralStates ? Int32(48) :
                  _ls_ffe(s.variant)          ? Int32(3)  :
-                 # NC bare stand: COVINI5(ITYPE)/COVINI6(ITYPE) by habitat (nc/fmcba.f:337-355); the full
-                 # R5/R6 habitat→cover maps are a bare-stand-only path not exercised by nct01 (trees present) —
-                 # the fmcba.f "no valid habitat" fallback is Douglas-fir (3), used here until those maps port.
+                 # NC bare stand: COVINI5(ITYPE)/COVINI6(ITYPE) by habitat (nc/fmcba.f:337-355); the
+                 # fmcba.f "no valid habitat" fallback is Douglas-fir (3).
                  # NC (nc/fmcba.f:337-355): R5 forests (KODFOR 5xx or ≥ 705) COVINI5(ITYPE), else COVINI6(ITYPE); DF 3 default.
                  s.variant isa Klamath ?
                      (let kf = Int(s.plot.user_forest_code)

@@ -64,7 +64,8 @@ function ec_habitat_kodtyp(pv::AbstractString, pvref::AbstractString)
         kard2 = get(EC_PVREF6, (pvs, refs), "")     # blank on partial/no match ⇒ default
     end
     isempty(kard2) && return 0
-    ec_hbdecd(kard2, 0)                              # HBDECD alpha PCOML match (IHB=0 ⇒ alpha path)
+    # HBDECD: ARRAY2 is the numeric PV_CODE (dbsstandin.f:635; 0 after a PVREF6 match) — 1..NPA is the index, 0 ⇒ the text
+    ec_hbdecd(kard2, something(tryparse(Int, kard2), 0))
 end
 
 # ec/forkod.f — KODFOR → IFOR 1..7 with corrections + reservation crosswalk.
@@ -137,6 +138,20 @@ function hbdecd(field::AbstractString, array2::Real, pcoml)::Int
         rpad(pa, 8) == key && return i             # TEMP(1:8) .EQ. CNHB(I)(1:8)
     end
     return 0                                        # no match → default (ITYPE=114)
+end
+
+"""
+    r6_pcoml_index(field, array2, pcoml) -> Int
+
+The Region-6 half of so|ca|nc/habtyp.f: HBDECD, and when that leaves KODTYP = 0 a numeric code in NR5+1..NR5+NPA is taken
+as a KODTYP (ITYPE = IHB − NR5, NR5 = 406; SO 455 ⇒ PCOML(49)). `array2` is the numeric STDINFO field / PV_CODE
+(dbsstandin.f:635), 0 for text and after a PVREF6 match.
+"""
+function r6_pcoml_index(field::AbstractString, array2::Real, pcoml)::Int
+    it = hbdecd(field, array2, pcoml)
+    it > 0 && return it
+    ihb = trunc(Int, Float32(array2)) - 406
+    return 1 <= ihb <= length(pcoml) ? ihb : 0
 end
 
 # ec/sichg.f — SIAGE(I) per species; metric species = MH(12) & OS(31).

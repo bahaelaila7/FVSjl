@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use FVSjl, please cite it as below. Please also cite FVS (and NVEL where volumes are reported) as the underlying models."
+type: software
+title: "FVSjl: a Julia port of the Forest Vegetation Simulator"
+abstract: >-
+  FVSjl is an independent Julia port of the USDA Forest Service's Forest Vegetation Simulator (FVS), covering its 24
+  geographic variants and its extensions, with the volume equations FVS uses from the National Volume Estimator Library
+  (NVEL). It reads FVS keyword and tree files and writes the same summary and SQLite outputs. It is validated cell by
+  cell against programs built from the original Fortran. FVSjl is not produced or endorsed by the USDA Forest Service.
+authors:
+  - family-names: AlAila
+    given-names: BahaaEddin
+    affiliation: "Institute for Artificial Intelligence, University of Georgia"
+    orcid: "https://orcid.org/0000-0002-3951-3765"
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/bahaelaila7/FVSjl"
+keywords:
+  - forest growth and yield
+  - forest simulation
+  - Forest Vegetation Simulator
+  - FVS
+  - forestry
+  - Julia
+references:
+  - type: software
+    title: "Forest Vegetation Simulator (FVS)"
+    authors:
+      - name: "USDA Forest Service, Forest Management Service Center"
+    repository-code: "https://github.com/USDAForestService/ForestVegetationSimulator"
+    url: "https://www.fs.usda.gov/fvs/"
+  - type: software
+    title: "National Volume Estimator Library (NVEL)"
+    authors:
+      - name: "USDA Forest Service, Forest Management Service Center, Measurements"
+    repository-code: "https://github.com/FMSC-Measurements/VolumeLibrary"

@@ -122,10 +122,24 @@ number of valid strata, the whole-stand canopy cover %, and the uppermost-stratu
 `iba` selects the SDI (before/after thin) for the NSTR=1 SE→SI demotion. The STRCLASS keyword can
 override the thresholds (`control.strclass_thresh` = gappct/ssdbh/sawdbh/ccmin/tpamin/pctsmx).
 """
+# Record order after the CUTS-entry TREDEL (cuts.f:255-275: PROB ≤ 1E-10 deleted, the largest surviving slot moved into
+# the smallest hole). SSTAGE(2,..) (grincr.f:355) loads INDEX from that list, and the order decides equal-height ties; a
+# cycle with no cut due compacts jl's own list only later (grow_cycle!), so the order is built here.
+function _cuts_entry_order(t::TreeList)
+    ord = collect(1:t.n); iv = 1; ir = t.n
+    @inbounds while true
+        while iv <= t.n && t.tpa[iv] > 1f-10; iv += 1; end
+        while ir >= 1 && t.tpa[ir] <= 1f-10; ir -= 1; end
+        iv >= ir && break
+        ord[iv] = ir; iv += 1; ir -= 1
+    end
+    return resize!(ord, count(>(1f-10), view(t.tpa, 1:t.n)))
+end
+
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
 # (incl. gap trees) and OK flag (> CCMIN). Shared by `structure_class` and `structure_report`.
-function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
+function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false)
     t = s.trees; p = s.plot; co = s.coef
     cccoef = Float32(s.control.cc_coef)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
@@ -134,8 +148,8 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     # WK6 = CRWDTH(I) (base/sstage.f:238/276 — the one SSTAGE every build links, eastern included): the stored CWIDTH value
     # (cwidth.f at fvs.f:207 / gradd.f:254, CWEQN user equations included), which TRIPLE copies and COMPRS PROB-weights.
     # The eastern variants used to recompute a CWCALC-table width here from the current dims; FVS reads the array.
-    @inbounds for i in 1:t.n
-        t.height[i] > 0f0 && t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
+    @inbounds for i in (after_cuts ? _cuts_entry_order(t) : (1:t.n))
+        t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
         cw = stored_crwdth(s, i)                                 # WK6=CRWDTH(I) (sstage.f:238/276)
         pa = Float64(t.tpa[i])                          # PROB (raw, as SSTAGE uses it — NOT /GROSPC)
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))
@@ -202,10 +216,10 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     return (data..., ord, strata = str, oks, covers, nstr, tprob, cover)
 end
 
-function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclass_thresh)
+function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclass_thresh, after_cuts::Bool = false)
     th = thresh
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
-    st = _ss_strata(s; thresh = thresh)
+    st = _ss_strata(s; thresh = thresh, after_cuts)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
     # Single-canopy-tree path (sstage.f:234-268): a stand with only ONE canopy tree is classified by its
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the
@@ -275,9 +289,9 @@ window mean height, the stratum's tallest/shortest height, the mean height-to-cr
 report's "Bas" column = ICRB, not stand basal area), cover, and the two species codes with the most
 crown area. All from the same machinery the class uses (validated bit-exact vs the Fortran report).
 """
-function structure_report(s::StandState)
-    st = _ss_strata(s)
-    cls = structure_class(s).class
+function structure_report(s::StandState; after_cuts::Bool = false)
+    st = _ss_strata(s; after_cuts)
+    cls = structure_class(s; after_cuts).class
     dom = st.nstr > 0 ? findfirst(st.oks) : 0     # the dominant stratum = first OK
     strata = NamedTuple[]
     # sstage.f:475-476: >1 tree, no valid stratum AND TPROB < TPAMIN ⇒ GOTO 80, skipping every SSTGHP call, so

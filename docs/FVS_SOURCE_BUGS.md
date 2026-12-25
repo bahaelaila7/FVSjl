@@ -745,8 +745,9 @@ objects, sha256-checked, swaps only exbm.o). With BMIN: rc 30, FVS11 + FVS01 per
 regression by construction: the patched lines execute only inside ENTRY BMIN, which every stock run that reaches it crashes.
 
 **FVSjl.** BC already stubs BMIN (ext_stub_keywords ⇒ FVS11 / FVS01s, bit-identical .sum + FVS_Error vs FVSbc_bmfix).
-OPEN QUESTION (user): the western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
-FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while jl runs those extensions in the western variants.
+The western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
+FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while FVSjl still runs those extensions there. The comparison with private
+builds of the original code, and what will be rejected, is under "Known open items" in CERTIFICATION_STATUS.md.
 
 ## organon/execute2.f:909 EDIT_RUN reads an unset B0 for western hemlock (FIA 263) under SWO ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
 
@@ -1582,7 +1583,7 @@ test/unit/test_wwpb_ppe_drv.jl lock that.
 12. BMDVOUT is inert: its calls are commented out at bmdrv.f:180-181.
 13. QFIRE "years between" re-files (GPADD) enter only the NEXT master cycle's option set.
 
-## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (FIXED: private oracle, 2026-12-24)
+## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (reproduced) (FIXED but for WK1: private oracle, 2026-12-24)
 
 **PAREA(0).** In an annosus run (RRTYPE 1 and/or 2, so MAXRR < 3), a species that is not a host of the active types gets
 IDI = IDITYP(IRTSPC(ISP)) = 0. Several routines then index the per-type arrays with it:
@@ -1629,25 +1630,26 @@ at fvs.f:447. So SDINEW = 0, and EFFECT = 1.
 * During the projection, WK1 holds DGDRIV's DG (ie/dgdriv.f:142). So in US variants the column reports Σ TCLAS·DG, not
   merchantable volume. That is a separate design-level bug. FVSjl matches it, and it is reported upstream, not patched.
 
-FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdfu1224, which also
+FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdwk1225, which also
 carries livecrash_rd_pkills0.patch):
 
 * PAREA/FRINGE: PA (and FR) = 0 when IDI (RRTYPE) ≤ 0. RDESTB: PROBIU = 0. RDBOUT: the inside-patch SUMLIV/ROWSUM/CLKILL
   are set to 0 when PA ≤ 0, because no patch means no inside-patch density. RDBB3/RDBB4 skip a type-0 record.
 * rdprin.f: `HHT = 0.0` before the RDROOT call. A stump has no height, and RDIN's STREAD path passes 0.0 the same way
   (rdin.f:2005).
-* rdinit.f: WK1(1:MAXTRE) = 0 per stand, which is what the first stand finds.
+* WK1 is not patched: the leftover is deterministic, so FVSjl reproduces it (b81ee00dc, `carry_tree_slots!`). The first version of
+  the patch cleared it in rdinit.f; that hunk was removed on 2026-12-25 and the two goldens it touched were remade.
 
 Zero regression: FVS{ie,bm}_rdp reproduces all 67 pre-existing goldens of test/fixtures/rdin_kw (.sum rows,
 FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle). With the patch, stand 2 of the two-stand run is identical to stand 1 (.sum,
-FVS_RD_Sum, FVS_TreeList).
+FVS_TreeList, and FVS_RD_Sum except the inventory Live_Merch_CuFt).
 
 FVSjl already followed the patched semantics, except in two places, both now fixed in src/engine/root_disease.jl:
 
 * RDESTB set FPROB/FFPROB only for host regeneration. rdestb.f:56-57 sets it for every new record, so e_bbas differed.
 * `rd_bout!` divided by PA = 0, which gives NaN.
 
-FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is 0. Tests: test_rdin_keywords.jl
+FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is the previous stand's WK1, as live's. Tests: test_rdin_keywords.jl
 {ie,bm}_e_bbas (strict), {ie,bm}_e_bbas2, ie_e_orbb, and ie_m_ms (the 4-stand run). The last three take their goldens
 from the patched oracle (make_goldens.py PATCHED).
 
@@ -1929,6 +1931,16 @@ The layout of the common block fixes the effect, so FVSjl reproduces it (`_multc
 cases `ie_mortgrp`, `kt_mortgrp`, `sn_mortgrp`. Upstream draft fvs-37 (not posted).
 
 **Divergence from stock FVS:** none for groups 1 to 2*MAXSP-1. A higher group number (KT: 22 to 30, BC: 30) would write before the common block, which FVSjl ignores.
+
+## ie/crown.f:512 — the crown-ratio exponential overflows INTEGER on an extremely dense stand (2026-12-25, not patched)
+
+The species-expansion crown model is `PCR = XCRCON + ...`, `EXPPCR = EXP(PCR)` (:463-465), and XCRCON has a RELDEN**2 term (:311-313).
+On the synthetic all-species stand of test/fixtures/growth_periods/ie_dead.db (current CCF in the thousands) species 11 gets
+XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*100. + 0.50005)` (:509-512) converts a value beyond
+2**31: an invalid-operation stop in the trapping build, INTEGER -2147483648 with traps off (then bounded to the minimum crown).
+
+Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
+Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

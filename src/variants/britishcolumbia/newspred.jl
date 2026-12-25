@@ -790,11 +790,7 @@ const BC_MIS_PMC = reshape(Float32[
 # `lastyr` = the cycle length in years (IFINT). STOCHASTIC (DMRANN spread draws → realization
 # straddle vs live, expected). Mutates ms.dminf / ms.newspr / ms.newint / s.trees.dmr.
 #
-# ⚠ TWO C6-DATA follow-ups (clearly marked): (1) MISFIT — the BC affected-species gate is proxied
-# by ISCT≠0 (present species); non-DM species never carry DMR so spread is naturally inert, but a
-# faithful MISFIT list should gate which species can be infected. (2) MISDGF — the per-(species,DMR)
-# DG growth-multiplier that scales source seed-production `Level`; held at 1.0 (neutral) pending the
-# BC ADGP extraction (same table that drives the C6 growth payoff). Engine-INERT until C6 validated.
+# MISFIT gates the species (BC_MIS_FIT); MISDGF scales the source seed production (`_dm_misdgf`).
 # --- DMNTRD (dmntrd.f) — the multi-cycle crown-third infection REMAP. Height + crown recede/grow as
 # each tree is projected, but DM infections are FIXED on branches (they do not move within the crown).
 # So each cycle the per-(crown-third × life-history pool) DMINF loads must be re-binned onto the MOVED

@@ -537,7 +537,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         if !last
             # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
             # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
-            s.control.cycle == Int32(0) && rd_mn1_compress!(s)
+            s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
             # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
             ffe_on && ffe_snapshot_hpct!(s)
             ffe_on && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
@@ -576,7 +576,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
             if strclass_collect !== nothing && _sstage_ntrees(s) > 0
                 compute_density!(s)
-                push!(strclass_collect, (Int(r.year), 1, structure_report(s)))
+                push!(strclass_collect, (Int(r.year), 1, structure_report(s; after_cuts = true)))
             end
             if rem.tpa > 0f0
                 s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)

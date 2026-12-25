@@ -81,12 +81,12 @@ CASES = {
     'r_ctl': ('rtree', RTI, ''),                                                 # RRTREIN (vs k_ctl)
     'r_tdead': ('rtree', RTI + [kw('TIMEDEAD', 1, 1, 30, 30, 30)], ''),          # vs r_ctl (inventory stumps age)
 }
-# PATCHED cases: goldens from the PRIVATE patched FVS<v>_rdp (/workspace/.fvsup/tmp/rdfu1224 — the strict build +
+# PATCHED cases: goldens from the PRIVATE patched FVS<v>_rdp (/workspace/.fvsup/tmp/rdwk1225 — the strict build +
 # docs/patches/livecrash_rd_pkills0.patch + docs/patches/rd_nonhost_parea0_hht_wk1.patch; docs/FVS_SOURCE_BUGS.md), which
 # reproduces every strict golden here (zero regression). INFKILL 0 (PKILLS = 0) traps in the strict oracles
 # (rdmort.f:147 CURAGE = PROPI*YTKILL/PKILLS 0/0; RRTREIN also rdranp.f:86 NINT(5/PROPIN) from RDSETP's TPROP = PKILLS*0.65).
 PATCHED = {'k_infk0', 'r_infk0', 'e_orbb', 'e_bbas2', 'm_ms'}
-PATCHED_ORA = os.environ.get('RDP', '/workspace/.fvsup/tmp/rdfu1224')
+PATCHED_ORA = os.environ.get('RDP', '/workspace/.fvsup/tmp/rdwk1225')
 CASES.update({
     'k_infk0': ('big', ARM + [kw('INFKILL', 0, 'DF', 0.0)], ''),                 # vs k_ctl
     'r_infk0': ('rtree', RTI + [kw('INFKILL', 0, 0), all23('0.0')], ''),         # vs r_ctl
@@ -129,12 +129,12 @@ CASES.update({
 })
 # Multi-stand (m_ms, 4 stands; REWIND 2 re-reads the tree file): BBOUT (IBBOUT) and the INFSIMS unit (ISDOUT) are set by
 # stand A only and persist — RDINIT (initre.f:188) never resets them — so B and D (RD, no BBOUT/INFSIMS) still write the
-# .out table, FVS_RD_Beetle and fort.25 blocks; C has no RD. Patched oracle: live stand B+ reads two values the previous
-# stand left (rdprin.f HHT, an unassigned local; rdpr.f WK1 at the inventory RDPR) — see docs/FVS_SOURCE_BUGS.md.
+# .out table, FVS_RD_Beetle and fort.25 blocks; C has no RD. Patched oracle: live stand B+ reads rdprin.f's HHT, an
+# unassigned local (the previous stand's WK1 in the inventory RDPR, rdpr.f:215, is live's behaviour and stays) — see docs/FVS_SOURCE_BUGS.md.
 MS = [('msA', True), ('msB', False), ('msC', None), ('msD', False)]
 # m_rr: r_ctl twice in one run. Live (strict), stand 2 sizes its < 3.5" inventory stumps with rdprin.f's unassigned HHT
-# (stack 2.1E-19) and the previous stand's BA (2.0E-12 root radius, not 0.01) and reports the previous stand's WK1 as the
-# 2002 Live_Merch_CuFt; the patched oracle (HHT = 0, WK1 cleared per stand) projects stand 2 = stand 1, as FVSjl does.
+# (stack 2.1E-19) and the previous stand's BA (2.0E-12 root radius, not 0.01) ; the patched oracle (HHT = 0) projects
+# stand 2 = stand 1, as FVSjl does. The 2002 Live_Merch_CuFt sums the previous stand's WK1 (/ARRAYS/ is not cleared), in both.
 PATCHED.add('m_rr')
 # RDDETAIL (FVS_RD_Det, rddout.f via rdpr.f:107 for each disease type IRRSP): RDIN RRDOUT + DATABASE RDDETAIL on the
 # Armillaria, the two-type annosus (P then S rows each year) and the e_orbb runs; bc_d_k_bbm the metric

@@ -205,6 +205,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).
+    s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(current_cycle_year(s)) + fint / 2f0)
     _misdg = _dm_effects_on(s)                       # oc/dgdriv.f:562 MISDGF (misintoc.f DGPDMR)
     _mmaxsp = _mis_tables(s.variant)[4]
@@ -274,7 +275,9 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
             end
             if d0 < OC_REG_DGMIN[sp]
                 dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, iorg && g !== nothing, sizcap,
-                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)))   # regent.f:122,165 XRDGRO
+                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)),
+                                              (ht_calibrated(s, sp) && h_old + htg > 4.5f0) ?
+                                                  calibrated_dk_dkk(s, sp, d0, h_old, h_old + htg) : nothing)   # regent.f:122,165 XRDGRO
             end
         end
         nh0[i] = t.norm_ht[i]; crn[i] = crnew_org; dir[i] = dbh_direct !== nothing

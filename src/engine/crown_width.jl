@@ -110,6 +110,23 @@ Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr
 end
 @inline _cw_or(s::StandState, sp::Integer, d::Float32, cw::Float32) = (u = cweqn_crwdth(s, sp, d); isnan(u) ? cw : u)
 
+"An empty JSP slot (CS 14/68/78, LS 44, NE 71): the class-code builder leaves code2 = \"1\" (blank code * class digit)."
+@inline _blank_slot(s::StandState, sp::Integer)::Bool = (c = s.species.code2[sp]; isempty(c) || c == "1" || c == "__")
+
+"""
+    _cwcalc_species(s, sp) -> Int
+
+The species whose equation ls|sn|cs/cwcalc.f evaluates for `sp`. Its SELECT CASE(NSP) has no default and CWEQ is a static
+local, so an empty species slot (CS 14/68/78, LS 44, NE 71; only a numeric species field reaches it) keeps the equation of the call before:
+in DENSE's species-major CCF loop the nearest lower species with live records.
+"""
+@inline function _cwcalc_species(s::StandState, sp::Integer)::Int
+    _blank_slot(s, sp) || return Int(sp)
+    t = s.trees; q = 0
+    @inbounds for i in 1:t.n; k = Int(t.species[i]); (q < k < sp) && (q = k); end
+    return q == 0 ? Int(sp) : q
+end
+
 """
     cwidth!(s) -> s
 
@@ -120,8 +137,11 @@ ls/on fmcfmd.f:337-470), which TRIPLE copies and COMPRS PROB-weights (comprs.f:9
 """
 function cwidth!(s::StandState)
     t = s.trees
+    prev = 0; east = !_has_forest_crwdth(s.variant)   # CWIDTH walks the records: an empty slot takes the previous record's equation
     @inbounds for i in 1:t.n
-        t.crown_width[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])
+        sp = Int(t.species[i])
+        east && (_blank_slot(s, sp) ? (prev > 0 && (sp = prev)) : (prev = sp))
+        t.crown_width[i] = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])
     end
     _fixcw!(s)
     return s

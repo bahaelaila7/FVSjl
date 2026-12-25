@@ -103,9 +103,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralStates; fint::Float32
                         dgsm < 0f0 && (dgsm = 0f0)
                         dggr = dgsm * (1f0 - xwt) + xwt * dgk_l
                         dg = max(dggr, 0.1f0)
-                        dg > dgmx && (dg = dgmx)
-                        (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)
                     end
+                    dg < 0f0 && (dg = 0.1f0); dg > dgmx && (dg = dgmx)   # cs/regent.f:380 after BOTH branches
+                    (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)
                 end
                 dg = dg_bound(nothing, nothing, sp, (direct >= 0f0 ? direct : d), dg, sizcap)
                 if l == 0

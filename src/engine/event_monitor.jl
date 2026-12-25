@@ -1316,20 +1316,18 @@ WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT and vols.f:279-283 WK5(I) = (TCF−CFV(I))·
 function update_accmort_wk(s::StandState, old_cfv::Vector{Float32}, old_tpa::Vector{Float32}, fint::Float32,
                            wk5_zero::Bool)
     t = s.trees; n = t.n; nl = length(old_tpa)
-    on = s.variant isa Ontario
     wk6 = Vector{Float32}(undef, n); wk5 = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
         m = t.mort_pa[i]
-        # MIN(WK2,PROB) with UPDATE's PROB = the pre-mortality PROB of the record: `old_tpa`, or on a tripling cycle TRIPLE's
-        # split of it (triple.f PROB·.60 / ·.25 / ·.15 for I / ITFN / ITFN+1, ITFN = NL+2I−1). Only ON's VARMRT exhaustion
-        # leaves WK2 > PROB (canada/on/varmrt.f) — e.g. the 950-record ont_c950 stand, 2004 mortality 1068.
-        if on
-            pp = nl == n ? old_tpa[i] :
-                 n != 3nl ? Inf32 :
-                 i <= nl ? old_tpa[i] * 0.60f0 :
-                 isodd(i - nl) ? old_tpa[(i - nl + 1) ÷ 2] * 0.25f0 : old_tpa[(i - nl) ÷ 2] * 0.15f0
-            m = min(m, pp)
-        end
+        # MIN(WK2,PROB) (base/update.f:72 and canada/on/update.f) with UPDATE's PROB = the pre-mortality PROB of the record:
+        # `old_tpa`, or on a tripling cycle TRIPLE's split of it (triple.f PROB·.60 / ·.25 / ·.15 for I / ITFN / ITFN+1,
+        # ITFN = NL+2I−1). WK2 > PROB comes from ON's VARMRT exhaustion (ont_c950, 2004 mortality 1068) and from OC's
+        # WK2 = MORTEXP·FINT/5 (oc/morts.f:499) on cycles over 5 years (MEASURED FVSoc_up, TIMEINT 7: Mort 291, uncapped 299).
+        pp = nl == n ? old_tpa[i] :
+             n != 3nl ? Inf32 :
+             i <= nl ? old_tpa[i] * 0.60f0 :
+             isodd(i - nl) ? old_tpa[(i - nl + 1) ÷ 2] * 0.25f0 : old_tpa[(i - nl) ÷ 2] * 0.15f0
+        m = min(m, pp)
         wk6[i] = m * old_cfv[i] / fint
         p = t.tpa[i]; tcf = t.cuft_vol[i]
         wk5[i] = (wk5_zero || p <= 0f0 || old_cfv[i] > tcf) ? 0f0 : (tcf - old_cfv[i]) * p / fint
@@ -1386,8 +1384,9 @@ function _ev_ostrst!(s::StandState, col::Int)
     o = s.control.ev_x.ostrst
     col == 1 && fill!(o, 0f0)
     for l in 1:33; o[l, col] = 0f0; end
-    r = structure_report(s)
-    st = _ss_strata(s)
+    after_cuts = col == 2
+    r = structure_report(s; after_cuts)
+    st = _ss_strata(s; after_cuts)
     for (k, z) in enumerate(r.strata)
         k > 3 && break
         b = 10 * (k - 1)
@@ -1409,7 +1408,8 @@ const _EV_SST_NAMES = ("BSCLASS", "ASCLASS", "BSTRDBH", "ASTRDBH", "BCANCOV", "A
                        "BMINHS", "AMINHS", "BNUMSS", "ANUMSS")
 function _ev_sstv!(s::StandState, col::Int)
     v = s.control.ev_x.sstv
-    sc = structure_class(s); r = structure_report(s)
+    after_cuts = col == 2
+    sc = structure_class(s; after_cuts); r = structure_report(s; after_cuts)
     dom = findfirst(z -> z.status == 2, r.strata)
     v[1, col] = Float32(sc.class); v[2, col] = Float32(sc.strdbh); v[3, col] = Float32(_ev_nint(Float32(sc.cover)))
     v[4, col] = dom === nothing ? 0f0 : Float32(r.strata[dom].lght)

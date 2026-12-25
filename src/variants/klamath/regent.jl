@@ -193,8 +193,8 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                     # regent.f:245-247 — DBH(K)=D+HK·0.001, DG(K)=0 (tiny sub-breast-height nudge).
                     dbh_k = d + hk * 0.001f0; dg = 0f0
                 else
-                    dk = nc_htdbh_d(sp, hk)
-                    dkk = h <= 4.5f0 ? d : nc_htdbh_d(sp, h)
+                    dk, dkk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # nc/regent.f:162-166, :244-261
+                              (nc_htdbh_d(sp, hk), h <= 4.5f0 ? d : nc_htdbh_d(sp, h))
                     bark = variant_bratio(s, sp, d)          # nc/bratio.f
                     dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:291,294
                     dgsm < 0f0 && (dgsm = 0f0)
@@ -295,7 +295,8 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
             if hk <= 4.5f0
                 dbhk = d + hk * 0.001f0; dgk = 0f0
             else
-                dbhk = nc_htdbh_d(sp, hk)                        # LHTDRG=.FALSE. ⇒ HTDBH(IFOR,ISPC,DK,HK,1)
+                dbhk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] :
+                       nc_htdbh_d(sp, hk)                        # uncalibrated ⇒ HTDBH(IFOR,ISPC,DK,HK,1)
                 dbhk < NC_ST_DIAM[sp] && (dbhk = NC_ST_DIAM[sp])
                 dbhk = dbhk + 0.001f0 * hk
                 dgk = dbhk

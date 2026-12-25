@@ -12,6 +12,11 @@
 #   *_mistprt   MISTPRT field 1, the least DBH of the DMR/DMI statistics (misprt.f)
 #   sn_standid  StandInit STAND_ID without a STDIDENT card
 #   ie_xsalv    XSALVAGE ⇒ FVS01 (keywds.f:27 spells it xSALVAGE)
+#   *_sp        a stand with every species of the variant (4 measured heights each): NOHTDREG calibrates the Wykoff AA of each, then
+#               PLANT of every species in cycle 2 and a THINBBA; BM/CA/EC/NC/SO also take a numeric PV_CODE (habtyp.f / hbdecd.f)
+#   *_plstr     FVS_StrClass: the after-thin row of the cycle after PLANT reads the list the CUTS-entry TREDEL left (cuts.f:255-275)
+#   so_cbh      SO's crown base height in the potential-fire and burn tables (fmcba/fmpofl)
+#   ak_btop*    a 4-inch board top with A01DEM / A02DEM: TAB16/TAB32 read below their first word (r10volo.f:136-159)
 #
 # Goldens: test/fixtures/kwfields/make_goldens.py (2026-12-25): each .sum + SHA-256 of every output table.
 #
@@ -50,7 +55,8 @@ end
         vc = split(c, '_')[1]; v = FVSjl.variant_from_code(uppercase(vc))
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
         write(key, replace(read(joinpath(_KWF_DIR, "$c.key.in"), String), "@OUT@" => out))
-        for (src, dst) in (("$vc.tre", "$c.tre"), ("$c.tre", "$c.tre"), ("$c.inp", "$c.inp"), ("$(vc)_stands.db", "stands.db"))
+        for (src, dst) in (("$vc.tre", "$c.tre"), ("$c.tre", "$c.tre"), ("$c.inp", "$c.inp"), ("$(vc)_stands.db", "stands.db"),
+                           ("$c.db", "stands.db"))
             isfile(joinpath(_KWF_DIR, src)) && cp(joinpath(_KWF_DIR, src), joinpath(d, dst); force = true)
         end
         sum_jl = cd(() -> FVSjl.run_keyfile(key; variant = v), d)

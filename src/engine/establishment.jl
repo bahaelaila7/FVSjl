@@ -777,6 +777,12 @@ function esgent_add_gentim!(s::StandState, nstart::Int, fint::Float32)
     return s
 end
 
+# The strp/estab.f variants (BC: metric/strp) whose closing DO 230 (:707) is applied at the end of estab_esgent_chain!;
+# CR/TT/UT/ON call esgent_add_gentim! from their own ESGENT.
+_strp_abirth(v) = v isa BlueMountains || v isa Klamath || v isa PacificNorthwest || v isa WestCascades || v isa EastCascades ||
+                  v isa SouthCentralOregon || v isa CentralCalifornia || v isa WestSierra || v isa OregonCoast ||
+                  v isa Olympic || v isa BritishColumbia
+
 function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,Vector{Float32}} = nothing,
                     esg::Union{Nothing,NamedTuple} = nothing)::Bool
     s.estab.active || return false
@@ -1226,12 +1232,12 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             elseif s.variant isa Olympic
                 # OP base height (op/essubh.f): a 1.0-ft seedling grown 5 yr by op/smhgdg.f (Gould–Harrington
                 # small-tree HG5). ESSUBH-mode (MODE=0) forces CR=0.5, PTBA=PTBAL=0, RELHT=H/AVHT with
-                # AVHT=(5/FINT)·AVH+((FINT−5)/FINT)·ATAVH (smhgdg.f:234-242). HHT=1+HG5, scaled ·FINT/5 when FINT<5
+                # AVHT=(5/FINT)·AVH+((FINT−5)/FINT)·ATAVH (smhgdg.f:234-242). AVH is the gradd.f:192 DENSE's (after growth, before regen). HHT=1+HG5, scaled ·FINT/5 when FINT<5
                 # (essubh.f:75-91). Redwood (sp 17) is assigned HHT=2.0 flat (no SMHGDG). Deterministic — no draw.
                 if sp == 17
                     2f0
                 else
-                    avht = (5f0 / Float32(per)) * s.plot.avg_height +
+                    avht = (5f0 / Float32(per)) * ov_avh_pre +
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = op_smhgdg(sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, avht, si)
                     hht_op = 1f0 + hg5
@@ -1317,38 +1323,20 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # over-sized sub-breast-height regen (bare_natural: DBH 0.225 vs live 0.10 at HT~3.4 ft),
             # inflating stand BA ~0.26% and biasing large-tree DGF growth (D10). Only HT ≥ 4.5 uses the
             # inverse, floored to the species min DIAM + the height-proportional add.
-            if s.variant isa BlueMountains || s.variant isa Teton || s.variant isa Utah ||
-               s.variant isa SouthCentralOregon || s.variant isa WestSierra || s.variant isa CentralCalifornia ||
-               s.variant isa OregonCoast || s.variant isa BritishColumbia || s.variant isa Klamath ||
-               s.variant isa Ontario ||      # ON: metric/strp/estab.f:620 DBH(ITRN)=0.1
-               s.variant isa CentralIdaho ||  # CI: ci/estab.f the same DBH=0.1 (REGENT(LESTB) reads it in ci_esgent!)
-               s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
-               # {cs,ls,ne}/estab.f:630 DBH(ITRN)=0.1 too: REGENT(LESTB)'s BALMOD reads that D (CS trba=D², NE/LS class),
-               # and HK≤4.5 gives DBH=D+0.001·HK. MEASURED CS 3276147010661 plant: LESTB D 0.1 live vs 0.97 jl ⇒ GMOD off.
-                # SO/WS/CA/OC/NC build the same strp estab.f (:626) and canada/bc estab.f:620 the same DBH=0.1, whatever
-                # the height: REGENT(LESTB) reads D=0.1 (e.g. HK≤4.5 ⇒ DBH=D+0.001·HK).
-                # strp/estab.f:626 DBH(ITRN)=0.1 for every new record regardless of height; REGENT(LESTB) (bm_esgent!)
-                # then assigns the dubbed DK / D+0.001·HK. The HTDBH inverse here gave 1.3"/2.7" planted WL/PP at
-                # birth, which fed the wrong D into the birth-cycle REGENT. TT/UT build the same strp estab.f
-                # (tt|ut/estab.f:626); a ≥4.5-ft TT/UT seedling fell to the shared HTDBH inverse, which has no TT/UT
-                # :htdbh_p2 coefficients (KeyError crash on any tall PLANT, e.g. TT NC HHT 10+RAN).
+            if !(s.variant isa Southern)
+                # Every estab.f (strp :626, estb :1412, {cs,ls,ne} :630, metric/strp :620) books DBH(ITRN)=0.1 whatever the
+                # height; REGENT(LESTB) reads that D (HK≤4.5 ⇒ DBH=D+0.001·HK, the BALMOD class, D ≥ BREAK) and assigns the
+                # dubbed DK. MEASURED: the inverse here booked a tall CR NC/PW at D ≥ BREAK (1.0), so REGENT skipped its
+                # calibrated DK (cr/regent.f:342); 1.3"/2.7" planted WL/PP in BM; CS 3276147010661 LESTB D 0.1 vs 0.97.
                 dbh = 0.1f0
-            elseif hht < 4.5f0
+            elseif hht <= 4.5f0
                 dbh = 0.1f0 + 0.001f0 * hht
-            elseif s.variant isa EastCascades || s.variant isa Olympic || s.variant isa WestCascades ||
-                   s.variant isa PacificNorthwest   # pn/estab.f:626 == wc's
-                # ec/estab.f:626 and op/estab.f:626 (wc/estab.f:626 is the same source) both assign the establishment DBH = 0.1 flat; their
-                # esgent.f only recomputes DBH when WK4<1 (a partial birth cycle). A full-birth-cycle
-                # PLANT/NATURAL tree (WK4=1) keeps DBH=0.1 even after its height exceeds breast height —
-                # height grows, DBH does not. (EC has its own ec_htdbh_dbh; OP is ORGANON-volume — neither
-                # has the shared :htdbh_* coef arrays, so the shared inverse both mis-modeled them and crashed.)
-                dbh = 0.1f0
             else
-                # SN REGENT(LESTB) (strp/esgent.f:48 → sn/regent.f:294-332): a NOHTDREG-calibrated species takes the Wykoff
-                # DKK (LHTDRG ∧ IABFLG≠1); otherwise the inventory HTDBH inverse.
-                w = s.variant isa Southern ? regent_wykoff_dk(regent_wykoff_ctx(s), sp, 0f0, 0f0, hht) : nothing
-                dbh = w === nothing ? _htdbh_dbh(sd, sp, hht, ifor; isne = s.variant isa Northeast) : w[2]
-                dbh < 0.1f0 && (dbh = 0.1f0)
+                # SN REGENT(LESTB) (strp/esgent.f:48 → sn/regent.f:294-332) done here: a NOHTDREG-calibrated species takes the
+                # Wykoff DKK (LHTDRG ∧ IABFLG≠1), otherwise the inventory HTDBH inverse; DBH(K)<DIAM ⇒ DIAM (:329).
+                w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, 0f0, 0f0, hht)
+                dbh = w === nothing ? _htdbh_dbh(sd, sp, hht, ifor) : w[2]
+                dbh < sd[:regent_min_diam][sp] && (dbh = sd[:regent_min_diam][sp])
                 dbh += 0.001f0 * hht
             end
             for _ in 1:ibrkup
@@ -1422,11 +1410,6 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # (the strp estab.f of UT/NC/PN/WC/EC/SO/CA/WS/OC/OP, the IE-family one of CI/KT, and BC's) — needed by
                 # Climate-FVS BIRTHYR (clgmult/clmorts) now that those variants are climate-wired. BM keeps its own
                 # measured AGEPL form below; IE/EM take the per-record AGEPL form below.
-                (s.variant isa Kootenai || s.variant isa Klamath ||
-                 s.variant isa PacificNorthwest || s.variant isa WestCascades || s.variant isa EastCascades ||
-                 s.variant isa SouthCentralOregon || s.variant isa CentralCalifornia || s.variant isa WestSierra ||
-                 s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa BritishColumbia) &&
-                    (t.birth_age[n] = age)   # ABIRTH=AGEPL+GENTIM (estab.f:628/707)
                 # IE/EM: ABIRTH is AGEPL = FINT−DELAY+TRAGE at creation (estab.f:1064/1414, the ESSUBH-clamped DELAY
                 # and the ORIGINAL TRAGE of :990) — what REGENT(LESTB) reads for aspen SITAGE (ie/regent.f:572; em
                 # HITE1=f(ABIRTH)) — and esgent_add_gentim! adds the cycle's final GENTIM afterwards (estab.f:1504).
@@ -1452,14 +1435,14 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     s.estab.gentim_post = (Float32(per) - _pdi) < 5f0 ? 0f0 : Float32(per) - _pdi - 5f0
                     s.estab.gentim_cyc = Int32(s.control.cycle)
                 end
-                # BM (strp/estab.f:517,628): ABIRTH = AGEPL = FINT−DELAY+TRAGE. Read by the birth-cycle aspen REGENT
-                # (bm/regent.f:319 LESTB ⇒ SITAGE=ABIRTH) and Climate-FVS BIRTHYR.
-                s.variant isa BlueMountains && (t.birth_age[n] = Float32(per) - Float32(delay) + trage)
                 # TT/UT (strp estab.f:517,628): ABIRTH = AGEPL = FINT−DELAY+TRAGE with the essubh-rounded DELAY and the
                 # ORIGINAL TRAGE (:438) — read by REGENT(LESTB) as SITAGE for aspen/MM (tt/smhtgf.f:45, tt|ut/regent.f
                 # LESTB). esgent_add_gentim! adds the call's final GENTIM after ESGENT (estab.f:707).
+                # Every other western variant links the same strp/estab.f (BC/ON metric/strp :622/:700). They used to get the
+                # REGENT-start AGE (7 for a default 10-yr PLANT) and no GENTIM: SO planted aspen grew from SITAGE 7 where
+                # so/regent.f:321 reads ABIRTH=12 (HTGR 18.6457 live, PLANT 24 in 2020), and Climate BIRTHYR was 10 yr late.
                 if s.variant isa Teton || s.variant isa Utah || s.variant isa CentralRockies ||  # cr/estab.f == tt's
-                   s.variant isa Ontario      # metric/strp/estab.f:622 ABIRTH=AGEPL, :707 +GENTIM
+                   s.variant isa Ontario || _strp_abirth(s.variant)
                     _pdi = Float32(clamp(delay, -3, per))
                     t.birth_age[n] = Float32(per) - _pdi + trage
                     s.estab.gentim_post = (Float32(per) - _pdi) < 5f0 ? 0f0 : Float32(per) - _pdi - 5f0
@@ -1552,6 +1535,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         @inbounds for i in 1:t.n
             t.sort_key[i] = Float64(i)
         end
+        s.variant isa SouthCentralOregon && (s.estab.pct27 = so_pct_slot27(t, t.n, t.crown_ratio))
         compute_density!(s)
     end
     compressed && (s.estab.itrnin = Int32(itrnin))     # estab.f:1188 ITRNIN=ITRN+1 ⇒ the closing ESGENT's (simulate.jl) nstart
@@ -1880,7 +1864,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 if hk_e <= 4.5f0
                     dgk = 0f0; dbhk = d + 0.001f0 * hk_e
                 else
-                    dbhk = oc_hd_diam(sp, hk_e)
+                    dbhk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk_e)[1] : oc_hd_diam(sp, hk_e)
                     dbhk < OC_REG_DIAM[sp] && (dbhk = OC_REG_DIAM[sp])
                     dbhk += 0.001f0 * hk_e; dgk = dbhk
                 end

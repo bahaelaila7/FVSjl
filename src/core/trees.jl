@@ -368,6 +368,9 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
     @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
         t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
     end
+    # WK1 belongs to the record in that slot until DGDRIV loads it: COMPRS merges it and TREMOV moves it before the
+    # inventory RDPR reads it (rd/rdmn1.f:155 squeezes the stand to IRCOMP records at RD initialization).
+    copyto!(t.wk1, 1, t.stale_wk1, 1, min(t.n, length(t.stale_wk1)))
     keep === nothing || ((t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo]) = keep)
     return t
 end
@@ -433,7 +436,7 @@ COMCUP (comcup.f, top half): each cycle, delete live records whose expansion fac
 Uses the same swap-from-end TREDEL as a thin. Keeping them is harmless to the `.sum`
 (they contribute ~0), but they would consume an extra per-tree DGSCOR random deviate
 next cycle, drifting the RNG from the oracle. (The COMPRESS-keyword compression in the
-bottom half of comcup.f is a management option — not ported here.)
+bottom half of comcup.f is a management option: compress.jl.)
 """
 comcup!(t::TreeList; onmove = nothing) = tredel_compact!(t; thresh = 1f-5, onmove = onmove)
 

@@ -1108,6 +1108,15 @@ function latch_itrn_grincr!(s::StandState)
 end
 
 """
+    purge_inventory_dead!(s)
+
+base/fvs.f:349-352 "DONE WITH DEAD TREES THAT WERE PRESENT IN THE INVENTORY. PURGE THEM FROM THE LIST": IREC2=MAXTP1 after the
+inventory reports (PRTRLS(1), SVSTART, FVSSTD), ahead of RDMN1(2) and the first cycle. From here on the whole MAXTRE list
+belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead records triple in cycle 2 (981 ≤ 1000).
+"""
+purge_inventory_dead!(s::StandState) = (s.trees.ndead = 0; s)
+
+"""
     grow_cycle!(state; fint=5f0) -> (; accretion, mortality)
 
 Advance the stand by one growth cycle: recompute density, grow diameters/heights
@@ -1183,6 +1192,7 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
     s.variant isa InlandEmpire && ie_esgent!(s, nstart; fint = fint,
         atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
         relden_pre = c.ie_relden, ba_pre = c.ie_ba, pccf_pre = c.pccf)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
+    _strp_abirth(s.variant) && esgent_add_gentim!(s, nstart, fint)   # strp/estab.f:707 (after ESGENT) ABIRTH += GENTIM
     return nothing
 end
 
@@ -1211,7 +1221,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      fuel_period::Union{Nothing,Real} = nothing,
                      wwpb_barrier::Union{Nothing,Function,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
-    s.control.cycle == Int32(0) && rd_mn1_compress!(s)   # rd/rdmn1.f RDMN1(2) (fvs.f:346): RD's >IRRTRE compression + RDSETP
+    s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
     _rd_nodense = s.root_disease isa RootDiseaseState && s.root_disease.skip_dense   # rd_mn1_compress! (no DENSE)
@@ -1368,10 +1378,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # grincr.f:31 LTRIP = (ICYC.LE.ICL4 .AND. ITRN.LE.(MAXTRE/3) .AND. .NOT.NOTRIP): the ITRN≤MAXTRE/3 guard is
     # LOAD-BEARING — without it a stand whose (tripled) record count would exceed MAXTRE overflows the MAXTRE-sized
     # tree arrays (intermittent SIGSEGV in the volume loop `1:(t.n+t.ndead)`, e.g. dense ttt01 realizations at ~1000+
-    # live records × 3). jl stores the dead block UPWARD (t.n+1 … t.n+ndead), unlike FVS's downward IREC2…MAXTRE, so
-    # the tripled live block (3·nlive) plus the dead block must fit MAXTRE: nlive ≤ (MAXTRE−ndead)/3. Reduces to
-    # FVS's MAXTRE/3 when ndead=0 (the common case); tighter only when inventory dead records are present.
-    trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= (variant_maxtre(s.variant) - Int(t.ndead)) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
+    # live records × 3). The inventory dead records are gone by now (purge_inventory_dead!), as in FVS.
+    trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= variant_maxtre(s.variant) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
     # rd/rdtrp.f (grincr.f:220 CALL RDTRP(LTRIP)): with root disease active (RDATV LGO) LTRIP is REPLACED by
     # ICYC.LE.ICL4 .AND. ITRN.LE.IRRTRE/3 .AND. .NOT.NOTRIP — RD's PROBI/PROPI arrays hold IRRTRE=1500 records, so a
     # stand of >500 records is not tripled. ITRN there is the PRE-CUTS count: RDTRP is grincr.f:226, CUTS is :302 (so the
@@ -1929,7 +1937,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                                           # birth_age nowhere else ⇒ inert for climate-off IE runs (bit-exact).
     _on_up = s.variant isa Ontario        # ON update.f: HT updated before the DBH bark (see below)
     _em_up = s.variant isa EasternMontana # EM ages ABIRTH (gradd.f:205, ALL trees): aspen/PB (12,17) regent reads
-                                          # it (HITE1/HITE2); em/dgf.f age-range term is NOT ported ⇒ conifer-inert.
+                                          # it (HITE1/HITE2); em/dgf.f computes AGERNG but never uses it.
     @inbounds for i in 1:n
         _tt_up && (t.ht_growth[i] = tt_pp_height_floor!(s, i, t.ht_growth[i], 1f0, false))
         # DG is the INSIDE-bark increment; outside-bark DBH grows by DG/bark, with
@@ -2043,6 +2051,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 s.variant isa BritishColumbia                        # BC: bc_esgent! (strp/esgent.f → canada/bc/regent.f)
     es_st_relden_pre, es_st_ba_pre, es_st_avh_pre = _strp_esg ? (stand_ccf(s), stand_ba(s), stand_top_height(s)) :
                                                     (0f0, 0f0, 0f0)
+    # so/smhtgf.f:234 (WO) reads PCT(27) — tree slot 27 — of that same DENSE, carried through any ESCPRS (comprs.f:899 merges
+    # PCT); new records hold 0. establish! latches it (estab.pct27) before it recomputes PCT with the new regen.
+    if s.variant isa SouthCentralOregon
+        stand_pct!(s); s.estab.pct27 = NaN32
+    end
     # AK ESTAB reads BAAA/PTPAA/PRDA of the gradd.f:192 DENSE — they do not hold ESUCKR's sprouts (FVSak_g16 10709344010497
     # simfire: DENSE ITRN 396 / PTPAA 200.54 vs 432 / 210.06 at ESTAB entry; ESTOCK XTPA 200.54).
     if s.variant isa SoutheastAlaska

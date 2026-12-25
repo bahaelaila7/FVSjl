@@ -232,8 +232,8 @@ end
     local dbhk::Float32, dgk::Float32
     dbhk = d
     if sp == 17                                                   # redwood — HTDBH inverse from HK (regent.f:318-345)
-        dk2 = _rg_htdbh_dbh(v, ifor, sp, hk)
-        dkk = h <= 4.5f0 ? d : _rg_htdbh_dbh(v, ifor, sp, h)
+        dk2, dkk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :
+                   (_rg_htdbh_dbh(v, ifor, sp, hk), h <= 4.5f0 ? d : _rg_htdbh_dbh(v, ifor, sp, h))
         if lestb
             dbhk = dk2 < WC_RG_DIAM[sp] ? WC_RG_DIAM[sp] : dk2    # regent.f:348-352
             dbhk = dbhk + 0.001f0 * hk
