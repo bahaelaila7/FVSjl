@@ -897,6 +897,12 @@ CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum(
   "0-3in" real null, "3-5in" real null, "5-7in" real null, "7-9in" real null, "9-11in" real null,
   "11-13in" real null, "13-15in" real null, "15-17in" real null, "17-19in" real null, "gt19in" real null)"""
 
+const _FVS_DM_SZSUM_METRIC_CREATE = """
+CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum_Metric(
+  CaseID text not null, StandID text not null, Year int null, Type text null,
+  "0-5cm" real null, "5-10cm" real null, "10-15cm" real null, "15-20cm" real null, "20-25cm" real null,
+  "25-30cm" real null, "30-35cm" real null, "35-40cm" real null, "40-45cm" real null, "gt45cm" real null)"""
+
 """
     write_dbs_dm_stndsum!(dbpath, caseid, standid, rows) -> dbpath
 
@@ -980,15 +986,19 @@ Write the per-cycle by-DBH-class dwarf-mistletoe summary (DBSMIS3 → FVS_DM_Sz_
 the MISTPRT report keyword (PRTMIS) in addition to MISRPTS.
 """
 function write_dbs_dm_szsum!(dbpath::AbstractString, caseid::AbstractString,
-                             standid::AbstractString, rows::AbstractVector)
+                             standid::AbstractString, rows::AbstractVector; metric::Bool = false)
     db = _dbs_out_db(dbpath)
     try
-        _ensure_table!(db, _FVS_DM_SZSUM_CREATE)
-        ins = "INSERT INTO FVS_DM_Sz_Sum VALUES (" * join(fill("?", 14), ",") * ")"
+        # metric (metric/newmist/misprt.f:652-677 DCTPA_M/DCINF_M/DCMRT_M = x/ACRtoHA → metric/dbsqlite/dbsmis.f DBSMIS3):
+        # FVS_DM_Sz_Sum_Metric, by 5-cm class (mistletoe_report.jl); row labels NLABS 'TPH' …
+        tbl = metric ? "FVS_DM_Sz_Sum_Metric" : "FVS_DM_Sz_Sum"
+        _ensure_table!(db, metric ? _FVS_DM_SZSUM_METRIC_CREATE : _FVS_DM_SZSUM_CREATE)
+        t(x) = metric ? x / ACRE_TO_HA : x
+        ins = "INSERT INTO $tbl VALUES (" * join(fill("?", 14), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
         for (yr, rep) in rows
             dc = rep.dbhclass
-            for (lab, arr) in (("TPA", dc.dctpa), ("INF", dc.dcinf), ("MRT", dc.dcmrt),
+            for (lab, arr) in ((metric ? "TPH" : "TPA", t.(dc.dctpa)), ("INF", t.(dc.dcinf)), ("MRT", t.(dc.dcmrt)),
                                ("DMR", dc.dcdmr), ("DMI", dc.dcdmi))
                 DBInterface.execute(stmt, (caseid, standid, Int(yr), lab,
                     (Float64(arr[j]) for j in 1:10)...))
@@ -2726,7 +2736,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             # metric DBSMIS2 fails after its first row (IDM2=0, write_dbs_dm_stndsum!): only the stand's first call writes
             (met && get(o.done, k, 0) > 0) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
             write_dbs_dm_sppsum!(p, id, sid, pend, s.coef; metric = met)
-            c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
+            c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
         _dbs_mark!(o, k, o.dm)
     elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end
