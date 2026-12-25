@@ -1583,7 +1583,7 @@ test/unit/test_wwpb_ppe_drv.jl lock that.
 12. BMDVOUT is inert: its calls are commented out at bmdrv.f:180-181.
 13. QFIRE "years between" re-files (GPADD) enter only the NEXT master cycle's option set.
 
-## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (FIXED: private oracle, 2026-12-24)
+## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (reproduced) (FIXED but for WK1: private oracle, 2026-12-24)
 
 **PAREA(0).** In an annosus run (RRTYPE 1 and/or 2, so MAXRR < 3), a species that is not a host of the active types gets
 IDI = IDITYP(IRTSPC(ISP)) = 0. Several routines then index the per-type arrays with it:
@@ -1630,25 +1630,26 @@ at fvs.f:447. So SDINEW = 0, and EFFECT = 1.
 * During the projection, WK1 holds DGDRIV's DG (ie/dgdriv.f:142). So in US variants the column reports Σ TCLAS·DG, not
   merchantable volume. That is a separate design-level bug. FVSjl matches it, and it is reported upstream, not patched.
 
-FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdfu1224, which also
+FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdwk1225, which also
 carries livecrash_rd_pkills0.patch):
 
 * PAREA/FRINGE: PA (and FR) = 0 when IDI (RRTYPE) ≤ 0. RDESTB: PROBIU = 0. RDBOUT: the inside-patch SUMLIV/ROWSUM/CLKILL
   are set to 0 when PA ≤ 0, because no patch means no inside-patch density. RDBB3/RDBB4 skip a type-0 record.
 * rdprin.f: `HHT = 0.0` before the RDROOT call. A stump has no height, and RDIN's STREAD path passes 0.0 the same way
   (rdin.f:2005).
-* rdinit.f: WK1(1:MAXTRE) = 0 per stand, which is what the first stand finds.
+* WK1 is not patched: the leftover is deterministic, so FVSjl reproduces it (b81ee00dc, `carry_tree_slots!`). The first version of
+  the patch cleared it in rdinit.f; that hunk was removed on 2026-12-25 and the two goldens it touched were remade.
 
 Zero regression: FVS{ie,bm}_rdp reproduces all 67 pre-existing goldens of test/fixtures/rdin_kw (.sum rows,
 FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle). With the patch, stand 2 of the two-stand run is identical to stand 1 (.sum,
-FVS_RD_Sum, FVS_TreeList).
+FVS_TreeList, and FVS_RD_Sum except the inventory Live_Merch_CuFt).
 
 FVSjl already followed the patched semantics, except in two places, both now fixed in src/engine/root_disease.jl:
 
 * RDESTB set FPROB/FFPROB only for host regeneration. rdestb.f:56-57 sets it for every new record, so e_bbas differed.
 * `rd_bout!` divided by PA = 0, which gives NaN.
 
-FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is 0. Tests: test_rdin_keywords.jl
+FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is the previous stand's WK1, as live's. Tests: test_rdin_keywords.jl
 {ie,bm}_e_bbas (strict), {ie,bm}_e_bbas2, ie_e_orbb, and ie_m_ms (the 4-stand run). The last three take their goldens
 from the patched oracle (make_goldens.py PATCHED).
 

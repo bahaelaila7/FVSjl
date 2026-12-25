@@ -17,6 +17,7 @@ using Test, FVSjl
     # crown_ratio (=FVS PCT percentile) spread 0–100, SDImax seeded to 300 so tt ≫ the 85% self-thin line.
     build = function ()
         s = FVSjl.StandState(FVSjl.Teton()); t = s.trees; p = s.plot; n = 30
+        s.control.zeide_sdi = true                                 # tt/grinit.f LZEIDE=.TRUE. (set by the variant's setup, not run here)
         for i in 1:n
             t.species[i]     = Int32(3)
             t.dbh[i]         = Float32(1.0 + 5.0 * (i - 1) / (n - 1))

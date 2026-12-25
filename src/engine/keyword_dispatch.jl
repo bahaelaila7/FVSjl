@@ -2502,11 +2502,10 @@ end
 # Load a per-species defect curve (CFDEFT or BFDEFT rows, sdefet.f:151): the five values at DBH
 # 5/10/15/20/25" go to rows 2..6, the 25" value extends flat to rows 7,8,9 (DBH 30/35/40"); row 1
 # (DBH 0") stays 0. `isp` selects 0=all / +species / −SPGROUP.
-function _set_defect!(c, dmat::Matrix{Float32}, isp::Integer, vals::NTuple{5,Float32})
+function _set_defect!(c, dmat::Matrix{Float32}, isp::Integer, vals::NTuple{5,Float32}, on::NTuple{5,Bool} = (true, true, true, true, true))
     setone(sp) = @inbounds begin
-        dmat[2, sp] = vals[1]; dmat[3, sp] = vals[2]; dmat[4, sp] = vals[3]
-        dmat[5, sp] = vals[4]; dmat[6, sp] = vals[5]
-        dmat[7, sp] = vals[5]; dmat[8, sp] = vals[5]; dmat[9, sp] = vals[5]
+        for k in 1:4; on[k] && (dmat[k + 1, sp] = vals[k]); end
+        on[5] && (dmat[6, sp] = vals[5]; dmat[7, sp] = vals[5]; dmat[8, sp] = vals[5]; dmat[9, sp] = vals[5])
     end
     if isp == 0
         for sp in 1:size(dmat, 2); setone(sp); end
@@ -2556,12 +2555,14 @@ function _sched_defect!(s::StandState, rec::KeywordRecord, icflag::Int32, immedi
     isp = ispd
     # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between a THEN and its ENDIF (OPMODE LOPEVN) the card is OPNEW-scheduled even
     # when undated — an activity of the event (field 1 = its delay), applied by VOLKEY in the cycle the event fires.
-    if rec.present[1] || s.control.lopevn              # dated → defer to the cycle (sdefet.f:87-90 OPNEW, IDT = 1 / IFIX)
+    # initre.f:1526, :1657: a blank date or a date of 0 or less changes the terms now; only a date above 0 schedules them.
+    if (rec.present[1] && Float32(rec.values[1]) > 0f0) || s.control.lopevn     # (sdefet.f:87-90 OPNEW, IDT = 1 / IFIX)
         push!(s.control.volume_events,
               ScheduledActivity(rec.present[1] ? unsafe_trunc(Int32, Float32(rec.values[1])) : Int32(1), icflag,
                   (Float32(isp), vals[1], vals[2], vals[3], vals[4], vals[5]), 0f0))
-    else                                               # undated → change the terms now
-        _set_defect!(s.control, immediate_mat, isp, vals)
+    else                                               # the card's non-blank fields only (initre.f:1539-1598)
+        _set_defect!(s.control, immediate_mat, isp, ntuple(k -> Float32(rec.values[k + 2]), 5),
+                     ntuple(k -> rec.present[k + 2]::Bool, 5))
     end
 end
 kw_mcdefect!(s::StandState, rec::KeywordRecord) = _sched_defect!(s, rec, Int32(215), s.control.sp_cf_defect)

@@ -187,6 +187,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     # WK4 = CLGMULT (op/dgdriv.f:463) — Climate-FVS scales the ORGANON-folded DDS too; 1 without CLIMATE.
     sizcap = s.control.sp_size_cap
     cur_year = current_cycle_year(s)
+    s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
     _misdg = _dm_effects_on(s)                      # dwarf mistletoe DG loss (misdgf.f, START-of-cycle DMR)
     _mmaxsp = _mis_tables(s.variant)[4]

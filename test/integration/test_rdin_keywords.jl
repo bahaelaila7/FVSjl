@@ -16,7 +16,7 @@
 # k_jctl/k_rrjump: RDTRP (grincr.f:226) gates the RD tripling on the PRE-cut ITRN. e_*: annosus non-hosts (IDI = 0) read
 # PAREA(0) out of bounds live (SIGFPE in e_bbas2) — e_orbb/e_bbas2 from the patched oracle. r_th25/r_th09: RDRDEL's
 # ONTCUR(7) refresh feeds ESNUTR's LAUTAL removal fraction. m_ms: 4 stands — BBOUT/INFSIMS persist across stands.
-# m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned, rdpr.f WK1 leftover; stand 2 = stand 1 there).
+# m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned; stand 2 = stand 1 there but for the inventory Live_Merch_CuFt = the previous stand's WK1, rdpr.f:215).
 # {ie,em,kt}_o_vanish: the 2042 RDCNTL carryover leaves /PLOT/ ITYPE = 3 (rdcntl.f DO 462); MORTS/HTGF/CROWN/REGENT keep the
 # constants RCON resolved from the inventory habitat (PlotData.rcon_itype3).
 # d_*: RRDOUT + DATABASE RDDETAIL ⇒ FVS_RD_Det (one block per disease type, rdpr.f:91/:107), bc_d_k_bbm the metric tables.
