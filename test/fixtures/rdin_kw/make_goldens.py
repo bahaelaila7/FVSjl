@@ -170,7 +170,10 @@ VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),
             'bm': ('614', '', ['k_ctl', 'k_actl', 'k_bb1', 'k_bb2', 'k_bb3', 'k_bb4', 'k_wind', 'k_pstump', 'k_stread',
                                'k_infcolo', 'k_tdistn', 'k_rrhosts', 'k_infkill', 'p_plotinf', 'r_ctl', 'r_tdead',
                                'k_infk0', 'r_infk0', 'r_ann1', 'r_ann12', 'k_jctl', 'k_isd', 'e_bbas', 'e_bbas2']),
-            'bc': ('', '', ['k_bbm', 'd_k_bbm', 'o_echom'])}
+            'bc': ('', '', ['k_bbm', 'd_k_bbm', 'o_echom']),
+            # o_vanish's RDCNTL carryover leaves /PLOT/ ITYPE = 3 (rdcntl.f DO 462); EM and KT, like IE, read ITYPE only in
+            # their RCON-time constants (MORCON/HTCONS/CRCONS/REGCON), which keep the inventory habitat
+            'em': ('118', '570', ['o_vanish']), 'kt': ('118', '570', ['o_vanish'])}
 # BC is a metric build (rdinit.f LMTRIC): k_bbm = BBTYPE1 on FD + BBOUT + INFSIMS on the BC host stand of
 # test/unit/test_root_disease.jl (bcrd.tre, its BC_TRE_RD) — the BBOUT table per HECTARE (rdbout.f FORMAT 1215/1225/1235,
 # /ACRtoHA) and the RDIOUT file.

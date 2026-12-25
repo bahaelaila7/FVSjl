@@ -36,7 +36,7 @@ const IE_COFAS = reshape(Float32[
 """height_growth!(s, ::InlandEmpire; scale) â€” per-tree periodic height increment into trees.ht_growth."""
 function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
     p, t, ctl = s.plot, s.trees, s.control
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (ie/htgf.f:388), RCON-time
     iht = (1 <= itype <= 30) ? IE_HTMAPHAB[itype] : 1
     hghch  = IE_HGHC[iht]
     h2cof  = IE_HGH2[iht]
@@ -147,7 +147,7 @@ Call right after `height_growth!` and before `small_tree_growth!` (the FVS HTGFâ
 function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     t, ctl, p = s.trees, s.control, s.plot
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # HTCONS (ie/htgf.f:388), RCON-time
     iht = (1 <= itype <= 30) ? IE_HTMAPHAB[itype] : 1
     hghch  = IE_HGHC[iht]
     h2cof  = IE_HGH2[iht]

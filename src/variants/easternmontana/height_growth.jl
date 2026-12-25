@@ -99,7 +99,7 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
     iage = Int(p.stand_age)
     iy1 = Int(s.control.cycle_year[1]); cur_year = current_cycle_year(s); icyc = Int(s.control.cycle)
     # LL(sp5) habitat-dependent height constants (em/htgf.f HTCONS), resolved once per stand.
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # HTCONS (em/htgf.f:461), RCON-time
     iht = _EM_HT_MAPHAB[itype]
     ll_h2cof = _EM_HGH2[iht]; ll_hdgcof = _EM_HGLDD[iht]
     ll_htcon = _EM_HGHC[iht] - 0.5478f0
@@ -193,7 +193,7 @@ end
 function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     t, p, ctl = s.trees, s.plot, s.control
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # HTCONS (em/htgf.f:461), RCON-time
     iht = _EM_HT_MAPHAB[itype]
     h2cof = _EM_HGH2[iht]; hdgcof = _EM_HGLDD[iht]; htcon = _EM_HGHC[iht] - 0.5478f0
     cur_year = current_cycle_year(s)

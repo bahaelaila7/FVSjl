@@ -1733,6 +1733,7 @@ function apply_setsite!(s::StandState)::Bool
         # The latched self-thinning line is re-solved on the next MORTS. Without it jl kept the pre-SETSITE line ⇒ cs_setsite
         # cycle-2 mortality differed from live (per-record TPA stamp: HT/DBH/HTG bit-equal, PROB differs) and cascaded.
         s.density.mort_slope = 0f0; s.density.mort_intercept = 0f0; s.density.tpa_mort = 0f0
+        s.plot.itype_con = Int32(-1)     # RCON's *CONS entries re-read the current ITYPE (see `con_itype`)
         if s.variant isa Southern
             dgcons!(s)
         elseif s.variant isa Northeast

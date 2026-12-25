@@ -126,7 +126,7 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
         lstart && _kt_dead_crown_dub!(s)
         return s
     end
-    itype = Int(p.habitat_input); it = (1 <= itype <= 30) ? itype : 1
+    itype = con_itype(p); it = (1 <= itype <= 30) ? itype : 1   # CRCONS (kt/crown.f:419), RCON-time
     ba = p.basal_area; relden = p.relative_density
     lnba = ba > 0f0 ? flog(ba) : 0f0; lnrd = relden > 0f0 ? flog(relden) : 0f0
     reldm1 = p.relative_density_prev; oba = p.old_ba

@@ -123,7 +123,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     @inbounds for i in 1:n; wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]; end
     aved = dsum / wprob
     # MORCON (added-species Hamilton): GMULT/REIN from POT(IPDG/IPDG2(ITYPE,IFOR)).
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # MORCON (em/morts.f:1254-1258), RCON-time
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)
     ipdg  = ifor <= 4 ? EM_IPDG_BITT  : EM_IPDG_LOLO
     ipdg2 = ifor <= 4 ? EM_IPDG2_BITT : EM_IPDG2_LOLO
