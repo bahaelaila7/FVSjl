@@ -119,6 +119,7 @@ Base.@kwdef mutable struct OpActs
     fixcw_fired::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[] # the FIXCW PRM sets applied by the last CWIDTH call
     permafrost::Vector{ScheduledActivity} = ScheduledActivity[]  # PRMFROST act 445 (grincr.f:206): PRM(1) 0/1 ⇒ LPERM
     resage::Vector{ScheduledActivity} = ScheduledActivity[]      # RESETAGE act 443 (resage.f): PRMS(1) new age
+    maxsp::Int32 = Int32(0)                                      # MAXSP of the variant (the /MULTCM/ array length)
     ccadj::Vector{ScheduledActivity} = ScheduledActivity[]       # CCADJ act 444 (sstage.f UPDATECCCOEF): PRM(1) CCCOEF
     seq::Int32 = Int32(0)                                        # input order of the activities that need it (OPSORT ties)
     done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd

@@ -2057,17 +2057,51 @@ window — or when no MORTMULT applies — returns 1.0. morts.f:257-275 processe
 MULTS does (OPFIND order, each card overwriting XMMULT/XMDIA1/XMDIA2 of its species, persisting in COMMON), so the
 winning card is chosen by the same schedule as `active_multiplier` (`_mults_active_index`) — except that morts.f
 has no SPGROUP fan-out: `ISPCC=IFIX(PRM(1))` < 0 indexes XMMULT/XMDIA1/XMDIA2(ISPCC) out of bounds (every variant's
-morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC) and never
-touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
+morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC, `_multcm_alias`)
+and never touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
 ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a run applying no MORTMULT; the group
-fan-out drifted 2010+ by 17 TPA). The aliased writes only matter when species MAXSP+ISPCC is present — not ported.
+fan-out drifted 2010+ by 17 TPA).
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     isempty(c.multipliers) && return 1f0
+    if _mort_group_card(c)
+        qc = _mults_cycle(c, Int(year))
+        d1 = _multcm_mort(c, 3, sp, qc, 0f0)[1]; d2 = _multcm_mort(c, 4, sp, qc, 99999f0)[1]
+        return (d1 <= dbh < d2) ? _multcm_mort(c, 5, sp, qc, 1f0)[1] : 1f0
+    end
     k = _mults_active_index(c, :mort, sp, year; groups = false)
     k == 0 && return 1f0                                   # grinit.f:95-97 XMMULT=1, XMDIA1=0, XMDIA2=99999
     m = c.multipliers[k]
     return (m.d1 <= dbh < m.d2) ? m.value : 1f0            # morts.f:316 IF(D.GE.D1 .AND. D.LT.D2) X=XMORT
+end
+
+_mort_group_card(c::Control) = any(m -> m.kind === :mort && m.species < 0, c.multipliers)
+
+# /MULTCM/ (MULTCM.F77): XDMULT, XHMULT, XMDIA1, XMDIA2, XMMULT, XRDMLT, XRHMLT = arrays 1-7 of MAXSP species, one after the
+# other. The parameter a MORTMULT group card (ISPCC = -group) writes into element `sp` of array `arr` as morts.f stores
+# XMMULT/XMDIA1/XMDIA2(ISPCC) (arrays 5, 3, 4); `nothing` when it writes elsewhere. MEASURED FVSkt_up, four groups: `MORTMULT
+# 1990 G4 0.5` leaves species 7 (LP) no height growth from the second cycle on (XHMULT(7) = the blank lower DBH).
+function _multcm_alias(c::Control, m::GrowthMultiplier, arr::Int, sp::Int)::Union{Nothing,Float32}
+    maxsp = Int(c.acts.maxsp)
+    for (a, prm) in ((5, m.value), (3, m.d1), (4, m.d2))
+        (a - 1) * maxsp + Int(m.species) == (arr - 1) * maxsp + sp && return prm
+    end
+    return nothing
+end
+# Element `sp` of the /MULTCM/ array `arr` after the MORTMULT cards of the cycles up to `qc`, and the cycle of its last write
+# (-1: none, `default`).
+function _multcm_mort(c::Control, arr::Int, sp::Integer, qc::Int, default::Float32)::Tuple{Float32,Int}
+    val = default; best = _NOT_DUE
+    qc < 0 && return val, -1
+    for (k, m) in enumerate(c.multipliers)
+        m.kind === :mort || continue
+        v = m.species < 0 ? _multcm_alias(c, m, arr, Int(sp)) :
+            !(m.species == 0 || m.species == sp) ? nothing : arr == 5 ? m.value : arr == 3 ? m.d1 : arr == 4 ? m.d2 : nothing
+        v === nothing && continue
+        key = _mults_key(c, Int(m.year), k, qc)
+        key > best && (val = v; best = key)
+    end
+    return val, best[1]
 end
 
 """
@@ -2862,24 +2896,30 @@ order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case �
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
     isempty(c.multipliers) && return 1f0
     k = _mults_active_index(c, kind, sp, year)
+    if (kind === :htg || kind === :bai) && _mort_group_card(c)     # an earlier cycle's MORTS may have overwritten XHMULT / XDMULT
+        qc = _mults_cycle(c, Int(year))
+        v, cyc = _multcm_mort(c, kind === :bai ? 1 : 2, sp, qc - 1, 1f0)
+        cyc >= 0 && (k == 0 || cyc >= _mults_key(c, Int(c.multipliers[k].year), k, qc)[1]) && return v
+    end
     return k == 0 ? 1f0 : c.multipliers[k].value
+end
+const _NOT_DUE = (-1, typemin(Int), 0, 0)
+# When card `k`, dated `my`, was applied last as seen from the 0-based cycle `qc`: (cycle, date, every-cycle copy, input order);
+# `_NOT_DUE` if not yet.
+function _mults_key(c::Control, my::Int, k::Int, qc::Int)::NTuple{4,Int}
+    my <= 0 && return (qc, cycle_year_at(c, qc), 1, k)                       # every-cycle copy (opexpn.f:93-100)
+    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
+    ac = _mults_cycle(c, d)
+    return ac > qc ? _NOT_DUE : (ac, d, 0, k)
 end
 # Index into `c.multipliers` of the card of `kind` whose value species `sp` holds in the cycle containing `year`
 # (the last one applied by the opexpn/opcycl/OPSORT schedule described above), 0 when none has applied.
 function _mults_active_index(c::Control, kind::Symbol, sp::Integer, year::Integer; groups::Bool = true)
     qc = _mults_cycle(c, Int(year))
-    idx = 0; best = (-1, typemin(Int), 0, 0)
+    idx = 0; best = _NOT_DUE
     @inbounds for (k, m) in enumerate(c.multipliers)
         (m.kind === kind && (groups || m.species >= 0) && sp_field_matches(c, m.species, sp)) || continue
-        my = Int(m.year)
-        key = if my <= 0
-            (qc, cycle_year_at(c, qc), 1, k)                                 # every-cycle copy (opexpn.f:93-100)
-        else
-            d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
-            ac = _mults_cycle(c, d)
-            ac > qc && continue
-            (ac, d, 0, k)
-        end
+        key = _mults_key(c, Int(m.year), k, qc)
         key > best && (idx = k; best = key)
     end
     return idx
