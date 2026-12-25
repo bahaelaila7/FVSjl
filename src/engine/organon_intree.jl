@@ -50,12 +50,10 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
     hdr[39] == 'F' && (c.org_inds[4] = Int32(0))
     hdr[40] == 'F' && (c.org_inds[3] = Int32(0))
     ostage = _field_int(hdr, _ORG_HDR.ostage); ostage > 0 && (p.stand_age = ostage)
+    # org_intree.f:136, unchecked. OP: SITSET keeps 2/3 and makes anything else 2 (op/sitset.f:58-70 → VERSION). OC: VERSION
+    # stays 1 = SWO (oc/grinit.f:345), IMODTY reaches only the ORGVOLS volumes (organon/vols.f:223).
     over = _field_int(hdr, _ORG_HDR.over)
-    if over > 0
-        (v isa OregonCoast ? over != 1 : over != 2) &&
-            error("ORGANON INPFILE model type $over is not ported in FVSjl (OC runs SWO = 1, OP NWO = 2)")
-        c.org_imodty = over
-    end
+    over > 0 && (c.org_imodty = over)
     onpts = _field_int(hdr, _ORG_HDR.onpts)
     onpts > 0 && (p.points_inv = onpts; c.iptinv_set = true)
     for i in 1:3
