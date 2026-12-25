@@ -42,7 +42,7 @@ function setup_growth!(s::StandState)
     apply_growth_input_types!(s)         # GROWTH IDG/IHTG=1/3 — past DBH/HT field ⇒ increment
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
-    apply_voleqnum_overrides!(s)         # VOLEQNUM — user overrides of those equation ids (cubic only)
+    apply_voleqnum_overrides!(s)         # VOLEQNUM — user cubic / board equation numbers
     fiavbc_sitset!(s)                    # FIAVBC: NVB_REGION_CHECK + NVBEQDEF (sitset.f, METHC 10) — no-op otherwise
     compute_forest_type!(s)              # FORTYP — needed by dgf!'s forest-type term
     s.plot.inv_forest_type = s.plot.forest_type   # fortyp.f:1166 IF(ICYC.EQ.0) IIFORTP=IFORTP — the inventory forest type
@@ -1436,7 +1436,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # too small, halving the birth-cohort BA — the dominant plant-regime residual). Same #194 ATAVH class CI
     # already fixed. IE-only (only ie_esgent! consumes this trio; every other variant path is unchanged).
     # (es_at_avh / es_at_ba / es_at_relden = grincr.f:316-320 ATAVH/ATBA/ATCCF, captured right after CUTS above)
+    @inbounds for i in 1:t.n; t.temhtg[i] = -1f0; end   # TEMHTG: set by each height_growth! at its LTRIP block
     height_growth!(s, s.variant; scale = fint / htg_period(s.variant))   # HTG scaled to cycle (YR: SN=5, NE=10)
+    htgf_triple_cap!(s, stash)   # htgf.f LTRIP: copies take TEMHTG capped against their future slot's stale HT
     # IE htgf.f (317-347) recomputes each TRIPLED large-tree copy's HTG from the copy's spread DG (the
     # NI-section species); height_growth! only computed the central record's HTG, leaving the copies flat.
     # Deterministic (no RNG) ⇒ stream untouched. Restores the copy height spread the oracle produces.

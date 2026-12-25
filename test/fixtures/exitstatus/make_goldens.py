@@ -133,6 +133,15 @@ CASES = {
     # dated 2007, and dated 0 (a copy per cycle: 2007 done, 2017/2027 stale (> 20 yr) and deleted)
     'ie_tally_predist': (DFGF, 3, 'ESTAB\n' + kw('TALLY', '2007.0', '2000.0') + 'END\n' + kw('TREELIST', '0.0')),
     'ie_date0_tally':   (DFGF, 3, 'ESTAB\n' + kw('TALLY', '0.0', '2000.0') + 'END\n' + kw('TREELIST', '0.0')),
+    # the opexpn_estab! codes (TALLY 427, TALLYONE 428, TALLYTWO 429, SPECMULT 95, HTADJ 442) where a later cycle's copy changes the
+    # stand (an uncopied date-0 card would act in cycle 1 only): disturbance 2010 is within 20 years of the 2016 and 2026 tallies; the
+    # 2017 copy of SPECMULT/HTADJ overrides the 2017 card before the 2017 TALLY. Two STOCKADJ dated <= 0: (date, input) order
+    'ie_date0_tally2':  (DFGF, 3, 'ESTAB\n' + kw('TALLY', '-1.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_tallyone': (DFGF, 3, 'ESTAB\n' + kw('TALLYONE', '0.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_tallytwo': (DFGF, 3, 'ESTAB\n' + kw('TALLYTWO', '0.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_specmult': (DFGF, 3, 'ESTAB\n' + kw('SPECMULT', '0.0', 'DF', '0.1') + kw('SPECMULT', '2017.0', 'DF', '5.0') + kw('TALLY', '2017.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_htadj':    (DFGF, 3, 'ESTAB\n' + kw('HTADJ', '0.0', 'ALL', '2.0') + kw('HTADJ', '2017.0', 'ALL', '0.5') + kw('TALLY', '2017.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_stockneg': (DFGF, 3, 'ESTAB\n' + kw('STOCKADJ', '0.0', '0.3') + kw('STOCKADJ', '-1.0', '0.9') + 'END\n' + kw('TREELIST', '0.0')),
     # THEN's PARMS continuation reaching the end of the keyword file (evtact.f:160-205 read → FVS02, fatal); @EOF@ cuts the file
     'ie_then_eof':   (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/ &\n@EOF@'),
 }

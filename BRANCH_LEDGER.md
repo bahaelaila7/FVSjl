@@ -361,6 +361,13 @@ Done on master `b9365a10`:
 | `integ-1223b` | (this merge) | the two above | merged to master — delete |
 | `p4-code`, `svs-engine`, `estab-followups`, `orgvols` | 0e0abb67, c3e405ca, 36072f89, 2e152993 | Phase-4 code: small-tree calibration/CalibStats + OP RW LESTB; estb MATCH, IPVEC/LBIRTH carry, FVS08 order, non-tripling fire MortPA (FMKILL WK2); ORGOFF port; OP HTDBH = pn_htdbh_height; CUTS double FFE booking removed; OC/OP cycle-1 CUTS DG (DO 220); ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL | merged via integ-1223c — `orgvols` delete; `p4-code`/`svs-engine`/`estab-followups` **KEEP** (work continues on them) |
 | `integ-1223c` | (this merge) | the four above | merged to master — delete |
+| `rdvanish-1225` | b1ad8b75 | label-1400 cuts, WRD carryover ITYPE, SETSITE/RCON, THINAUTO | merged into `errgro2-1224` — delete after master |
+| `regdb-1224` | bc50f544 | FVS_Summary2, FVS_Regen_* tables, plot site prep | merged into `errgro2-1224` — delete after master |
+| `legacyvol-1224`, `volbf-1225` | 658b9f8b, d52044be | legacy and board volume methods, VOLEQNUM, ON methods | merged into `errgro2-1224` — delete after master |
+| `integ-1224a`, `integ-1224d` | 188c9964, 46b5db86 | the 2026-12-23/24 integrations (p4-code*, fiavbc, wwpbppe, rdkw, mistmod, sizecap, …) | merged into `errgro2-1224` — delete after master |
+| `errgro2-1224` | (current) | integration branch of 2026-12-25: ERRGRO/exit status, date-0 activities, VARMRT, all of the above | **KEEP** — becomes the next master merge |
+| `plotdata-1225` | (active) | per-plot site data, SETSITE 570, CI larch crown | **KEEP** — agent working in `.wt-plotdata` |
+| `volrest-1225` | (active) | PN/OC/CR last-digit differences, remaining VOLEQNUM families | **KEEP** — agent working in `.wt-volrest` |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

@@ -1,26 +1,32 @@
 --- a/volume/NVEL/profile.f
 +++ b/volume/NVEL/profile.f
-@@ -1804,6 +1804,7 @@
+@@ -1804,6 +1804,9 @@
  
           IF(H.LE.0.01) THEN
              RH = (HEST - HH(I))/(HEST - 4.5)
-+            IF(RH.GT.1.0) RH = 1.0
++            IF(RH.GT.1.0) THEN
++               IF(40.*ALOG(RH)+2.*ALOG(HEST).GT.86.0) RH = 1.0
++            ENDIF
  C----------
  C      IF RH<0.078 (RH^32<10^-38), RH32 IS TRUNCATED AND USED IN
  C      THE (.)^32 TERM OF THE DVA FUNCTION. THIS SOLVES NDP ERROR,
-@@ -1855,6 +1856,7 @@
+@@ -1855,6 +1858,9 @@
           ELSE
              HH(I) = H*XLL(I)
              RH = (H - HH(I))/(H - 4.5)
-+            IF(RH.GT.1.0) RH = 1.0
++            IF(RH.GT.1.0) THEN
++               IF(40.*ALOG(RH)+2.*ALOG(H).GT.86.0) RH = 1.0
++            ENDIF
              IF(RH.LE.0.0)THEN
                 RH = 0
                 RH32 = 0
-@@ -1909,6 +1911,7 @@
+@@ -1909,6 +1915,9 @@
                 RXL = RH
              ENDIF
              RH = RXL
-+            IF(RH.GT.1.0) RH = 1.0
++            IF(RH.GT.1.0) THEN
++               IF(40.*ALOG(RH)+2.*ALOG(H).GT.86.0) RH = 1.0
++            ENDIF
              IF(RH.LE.0.0)THEN
                 RH = 0
                 RH32 = 0

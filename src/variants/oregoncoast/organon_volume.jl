@@ -156,6 +156,7 @@ function compute_volumes_oc!(s::StandState)
             bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
                 vmax = tcf
+                lv_note!(s.scratch, i, vmax, bark, htap)
                 tcf, mcf, _ = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i]))
                 bfok && (bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i])))
             end

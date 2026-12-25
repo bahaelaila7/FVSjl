@@ -20,7 +20,12 @@ See [Attribution](#attribution) for details.
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
-counterparts by the tiered suite. Certification (zero unexplained cells) is in progress — all 24 variants are at zero tiered cells with an empty allowlist, against Fortran oracles built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed — live crashes, unset-variable reads, BC/ON build fixes — each one reported upstream (master, 2026-12-22); the remaining certification work is the eastern and western FIA full-population re-sweeps (running; every divergence dug so far was a real FVSjl bug and is fixed), a few keyword paths still being ported (event-monitor carbon/insect variables, ORGOFF and OP SMC), the root-disease stand-entry path and SVS multi-stand details, and the final full-suite gate. Latest integration: integ-1223c (2026-12-23), full suite 162,896 pass / 0 fail, tiered ALL 0. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+counterparts by the tiered suite. All 24 are at zero differing cells with an empty allowlist, against Fortran oracles
+built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
+unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
+[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the last code items are being finished,
+followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: integ-1223c (2026-12-23), full
+suite 162,896 pass / 0 fail. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |

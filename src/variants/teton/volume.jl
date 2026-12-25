@@ -90,7 +90,7 @@ function compute_volumes_tt!(s::StandState)
             # Broken/killed-top reduction (r4_topkill → CFTOPK/BFTOPK): a top-killed tree over-volumes without
             # it — this WAS the TT forest-405 .sum residual (one AF idx-11 broke at 40ft: jl 53.2 vs live 44.0
             # ⇒ +55 TCuFt; TCuFt now bit-exact). Latent in CI/UT too (same MAT/FW2 path); no-op for un-killed.
-            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), max(tcf, 0f0), mcf, bf, merch)
+            tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), max(tcf, 0f0), mcf, bf, merch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = max(bf, 0f0)
@@ -100,14 +100,14 @@ function compute_volumes_tt!(s::StandState)
             # NO Behre trim inside NVEL's DVE path (grossvol.f:172 + dvest.f:90). fvsvol.f NATCRS then maps
             # TCF=VOL(1), MCF=(D≥DBHMIN)·VOL(4) [VOL(7)=0], SCF=0 (region-4, not R8/R9), BdFt=0 (DVE has no
             # board-foot: fvsvol.f:411 skips DVE, BFPFLG=0 for R4). DRCOB=0 passed ⇒ D2H uses DBH not DRC;
-            # FCLASS=0 ⇒ MSTEM=0 (the c-coefficient term drops). Earlier CR region-2 Chojnacky was ~5× high.
+            # MSTEM = 1 for a form class of 1 only (VOLUME field 6), else the c-coefficient term drops. Earlier CR region-2 Chojnacky was ~5× high.
             # A top-killed record: tt/vols.f passes H = NORMHT to NATCRS, which returns CTKFLG=.TRUE., VMAX = TCF for the
             # DVE equations too (fvsvol.f:509-517) ⇒ vols.f's CFTOPK trims TCF/MCF to the break, as for MAT.
             hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
-            vol1 = r4d2h_vol1(eq, d, hv)
+            vol1 = r4d2h_vol1(eq, d, hv; mstem = nvel_formclass(s, sp, d) == 1 ? 1 : 0)
             dbhmin = c.sp_dbh_min[sp]                        # tt/grinit.f DBHMIN(I)=8 (woodland: no override)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0
-            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), tcf, mcf, 0f0, merch)
+            tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, tt_bratio(sp, d), tcf, mcf, 0f0, merch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)
             t.merch_cuft_vol[i] = max(mcf, 0f0)
             t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = 0f0

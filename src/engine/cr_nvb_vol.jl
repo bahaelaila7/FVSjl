@@ -401,7 +401,7 @@ NVEL 20260326) and sum SCRIB(NINT(DOB·Ib2ObRatio), len) per log."""
 function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bftop::Float32,
                     a::Float32, b::Float32, minlen::Float32, merchl::Float32, ob; opt::Int = _NVB_R3_OPT,
                     cor::Char = 'Y', brkht::Float32 = 0f0, ht_out = nothing, mtops::Float32 = bftop,
-                    logs = nothing)::Float32
+                    logs = nothing, intl = nothing)::Float32
     # `logs` ← ECVOL board pairs (LOGDIA(I+1,1), LOGVOL(1,I)) of EVERY log NVB_CalcLOGVOL bucked in this call — the
     # sawlogs and, after them, the topwood logs to MTOPS (booked to VOL(12), not VOL(2), but ECVOL copies them all)
     vtotib <= 0f0 && return 0f0
@@ -437,6 +437,7 @@ function _nvb_board(d::Float32, h::Float32, vtotib::Float32, stump::Float32, bft
         logv = _scrib(dibs, loglen[i], cor)
         lv1 = cor == 'Y' ? logv * 10f0 : Float32(round(logv, RoundNearestTiesAway))
         vol2 += lv1
+        intl_add!(intl, Float32(dibs), loglen[i])            # NVB_CalcLOGVOL: VOL(10) with LOGST = 0, as VOL(2)
         logs === nothing || push!(logs, (Float32(dibs), lv1))
     end
     (logs === nothing || !sawlogs) && return vol2
@@ -483,7 +484,7 @@ VOL[1]=Vtotib=TCF, VOL[4]=merch cubic, VOL[2]=Scribner board feet."
 function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32 = 1f0,
                     topd::Float32 = 4f0, stump::Float32 = 1f0, bftopd::Float32 = 6f0,
                     iregn::Int = 3, wdsg::Float32 = 0f0, brkht::Float32 = 0f0, ht2td = nothing,
-                    fiaspcd::Int = 0, log_bf = nothing, log_ft3 = nothing)
+                    fiaspcd::Int = 0, log_bf = nothing, log_ft3 = nothing, intl = nothing)
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call] (nsvb.f:322-333)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     vol = zeros(Float32, 15)
@@ -524,7 +525,7 @@ function cr_nvb_vol(voleq::AbstractString, d::Float32, h::Float32; bark::Float32
         vol[4] = _nvb_merch_cuft(d, h, vib, stump, topd, r5[1], r5[2], minl, merl, ob; opt = opt, brkht = brkht,
                                  ht_out = hc, logs = log_ft3)
         vol[2] = _nvb_board(d, h, vib, stump, bftopd, r5[1], r5[2], minl, merl, ob; opt = opt, cor = cor,
-                            brkht = brkht, ht_out = hb, mtops = min(topd, bftopd), logs = log_bf)
+                            brkht = brkht, ht_out = hb, mtops = min(topd, bftopd), logs = log_bf, intl = intl)
         ht2td === nothing || (ht2td[1] = hc[]; ht2td[2] = hb[])
     end
     return vol

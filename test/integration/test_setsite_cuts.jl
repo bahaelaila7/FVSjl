@@ -5,6 +5,7 @@
 #   crn_*  CI stands planted after a cycle-1 clearcut or on bare ground: the BAMAX SDICAL leaves without a record (ci/crown.f:219)
 #   sdi_*  SDIMAX field 6 with BAMAX (sitset.f SDIDEF), CI LS ON TT BC
 #   cut_*  several cut methods in one year: each DO 1100 on the shared WK4, label 1400's remainder, one DO 1700 (vbase/cuts.f)
+# cut_on_sdi*: FVSon_up crashes on every THINSDI; the reference is a crash-only private build (make_goldens.py PRIVATE).
 # ON links vbase/cuts.f (bin/FVSon_sourceList.txt), not canada/on/cuts.f. Fixtures + generator: test/fixtures/setsite_cuts/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -35,7 +36,7 @@ const _SC_CASES = [String.(split(l)) for l in eachline(joinpath(_SC_DIR, "cases.
 const _SC_ONLY = Regex(get(ENV, "SETSITE_CUTS_ONLY", "."))
 
 @testset "SETSITE RCON, WRD carryover ITYPE, multi-method CUTS vs FVS<v>_up" begin
-    @test length(_SC_CASES) == length(_SC_GOLD) == 88
+    @test length(_SC_CASES) == length(_SC_GOLD) == 92
     for (c, v, tre) in _SC_CASES
         occursin(_SC_ONLY, c) || continue
         @testset "$c" begin

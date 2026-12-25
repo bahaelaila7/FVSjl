@@ -70,7 +70,10 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
             htgr_s = max(htgr_s * gmod, 0.1f0)
             xwt = d <= NE_REGENT_XMIN ? 0f0 : (d - NE_REGENT_XMIN) / (NE_REGENT_XMAX - NE_REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             dgk = t.diam_growth[i]   # large-tree DG (inside-bark) to blend toward
             # regent.f:373 blends the small-tree DG with the PER-TRIPLE large-tree DG: central uses DG(I),
             # upper uses DG(ITRIPU)=stash.dgU, lower uses DG(ITRIPL)=stash.dgL (the FRU/FRL serial-corr
@@ -90,6 +93,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                 dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
             end
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ne/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
                 if random_on

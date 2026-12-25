@@ -125,6 +125,18 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         tcf, mcf, _ = fiavbc_fmsvol(s, sp, d, h)
         return (tcf, mcf, variant_bratio(s, sp, d, h), true)
     end
+    # VOLUME field 7 off NVEL: FMSVOL's own CFVOL/OCFVOL (fmsvol.f:132-141, legacy_vol.jl), CTKFLG ⇒ the CFTOPK trim.
+    if h > 0f0
+        lg = fmsvol_legacy(s, sp, d, h)
+        lg === nothing || return (lg[1], lg[2], variant_bratio(s, sp, d, h), lg[3])
+    end
+    # VOLEQNUM's cubic equation: FMSVOL's NATCRS takes VEQNNC as VOLS does (nvel_natcrs.jl).
+    if !(v isa Ontario) && 1 <= sp <= nspecies(v) && (ov = _voleqnum_ov(s.control.voleq_cf, sp); !isempty(ov))
+        (d < 1f0 || h <= 0f0) && return (0f0, 0f0, 1f0, false)
+        c = s.control; tpd = c.sp_top_diam[sp]; bark = variant_bratio(s, sp, d, h)
+        w = nvel_volinit(s, sp, ov, d, h, bark, NvelCall(false, tpd, tpd, c.sp_stump_ht[sp], true, 0f0), zeros(Float32, 2))
+        return (max(w.v1, 0f0), d >= c.sp_dbh_min[sp] ? max(w.v4 + w.v7, 0f0) : 0f0, bark, true)
+    end
     # canada/fire/bc/fmsvol.f FMSVL2 → CFVOL has no D<1 gate (Kozak taper at any D>0). MEASURED FVSbc_instr Fir.20
     # simfire 2020 FMDOUT: a D=0.933in H=16.1ft PL VT 0.03817 live / 0 jl ⇒ Aboveground_Total_Live 17.2257 / 17.2252.
     if v isa BritishColumbia && d > 0f0 && h > 0f0 && 1 <= sp <= length(s.species.vol_eq)
@@ -137,10 +149,9 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         return (tcf, mcf, bark, true)            # NATCRS CTKFLG=.TRUE. ⇒ fmsvol.f:139-140 CFTOPK trims every FMSVOL(XHT)
     end
     if v isa Ontario
-        # fire/base/fmsvol.f METHC=8 (canada/on/grinit.f:149) ⇒ OCFVOL (canada/on/varvol.f:300-366): D<DBHMIN ⇒ the
-        # 0.0001 sentinel, else ZAKVOL/HONER (volont.f); VMAX=VN, CTKFLG = VN>0. BARK = BRATIO(JS,D,H) (fmsvol.f:105).
+        # fire/base/fmsvol.f dispatches METHC (on_fmsvol); CTKFLG = VN>0. BARK = BRATIO(JS,D,H) (fmsvol.f:105).
         h <= 0f0 && return (0f0, 0f0, 1f0, false)
-        vn, vm = on_ocfvol(s, sp, d, h)
+        vn, vm = on_fmsvol(s, sp, d, h)
         return (vn, vm, on_bratio(sp, d, h), vn > 0f0)
     end
     (d < 1f0 || h <= 0f0 || sp < 1 || sp > length(s.species.vol_eq)) && return (0f0, 0f0, 1f0, false)
@@ -295,10 +306,12 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         # region-1 rules 39.71698).
         iregn = fvsvol_iregn(s)
         bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)
-        w = startswith(eq, "I") ?
-            cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = iregn,
-                       board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = zeros(Float32, 2)) :
-            ie_dve_vol(eq, d, h, true)
+        if !startswith(eq, "I")
+            w = nvel_dve(eq, d, h; fclass = nvel_formclass(s, sp, d))
+            return (max(w.v1, 0f0), d >= dbhmin ? max(w.v4 + w.v7, 0f0) : 0f0, bark, true)
+        end
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = iregn,
+                       board_cor = bcor, merch_opt = mopt, sf_hs = true, ht2td = zeros(Float32, 2))
         return (max(w[1], 0f0), d >= dbhmin ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     end
     if v isa CentralIdaho
@@ -325,7 +338,8 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     end
     # DVE woodland: NATCRS ends CTKFLG = .TRUE. for every equation (fvsvol.f:509-531), so fmsvol.f:141-142's CFTOPK
     # trims a lost-height DVE snag as well (trim = true).
-    vol1 = (v isa Utah && se[1] == '3') ? r3d2hv_vol1(eq, d, h) : r4d2h_vol1(eq, d, h)
+    fc = nvel_formclass(s, sp, d)
+    vol1 = (v isa Utah && se[1] == '3') ? nvel_dve(eq, d, h; fclass = fc).v1 : r4d2h_vol1(eq, d, h; mstem = fc == 1 ? 1 : 0)
     return (max(vol1, 0f0), d >= dbhmin ? max(vol1, 0f0) : 0f0, bark, true)
 end
 
@@ -358,7 +372,8 @@ function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
                       s.variant isa OregonCoast || s.variant isa Olympic) ?
                      (s.control.sp_stump_ht[sp], s.control.sp_top_diam[sp]) : (1f0, 4.5f0)
-        tcf, mcf = cr_cftopk(tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
+        vmax = s.variant isa Ontario ? on_fmsvol(s, sp, d, htd)[3] : tcf      # VMAX = VN except in ON's CFVOL
+        tcf, mcf = cr_cftopk(tcf, mcf, d, htd, vmax, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end
     # `merch`: FMSVL2 with LMERCH = .TRUE. (LVWEST) returns the (trimmed) MCF, no cone floor (fmsvol.f:152-153).
     merch && return mcf

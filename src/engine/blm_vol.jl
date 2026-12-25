@@ -167,7 +167,8 @@ BLMVOL (blmvol.f:6) with HTTYPE='F': total cubic VOL(1), Scribner board VOL(2) (
 VOL(4) for a BLM VOLEQ. `mtopp` is the inside-bark merch top, `fclass` the FVS form class.
 """
 function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::Float32, fclass::Int;
-                 bfpflg::Bool = false, cupflg::Bool = true, ht_out = nothing, log_bf = nothing, log_ft3 = nothing)
+                 bfpflg::Bool = false, cupflg::Bool = true, ht_out = nothing, log_bf = nothing, log_ft3 = nothing,
+                 intl = nothing)
     # `log_bf`/`log_ft3` (vectors or nothing) ← the ECVOL per-log pairs (LOGDIA(I+1,1), LOGVOL(1|4,I)) (blmvol.f:474-576)
     # `ht_out` (a Ref) ← HT1PRD = LMERCH + STUMP (blmvol.f:427), set only once BLMMLEN runs (the short-tree and
     # SMD_17 < MTOPP exits leave the caller's HT1PRD = 0).
@@ -216,6 +217,7 @@ function blm_vol(voleq::AbstractString, mtopp::Float32, httot::Float32, dbhob::F
             logv = _scrib(dib, loglen[i], 'N')
             lv = Float32(round(Float32(round(logv, RoundNearestTiesAway)), RoundNearestTiesAway))   # :490/:535 ANINT twice
             vol2 = vol2 + lv
+            intl_add!(intl, dib, loglen[i])                                # blmvol.f:496 VOL(10)
             log_bf === nothing || push!(log_bf, (dib, lv))                 # LOGDIA(I+1,1) = ANINT(LOGDIA(I+1,2)) (:475-476)
         end
         vol2 < 0f0 && (vol2 = 0f0)

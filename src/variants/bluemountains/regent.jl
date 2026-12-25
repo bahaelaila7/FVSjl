@@ -187,7 +187,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         xmn = BM_RG_XMIN[sp]; xmx = BM_RG_XMAX[sp]
         xwt = d <= xmn ? 0.0f0 : (d - xmn) / (xmx - xmn)
-        large_htg = t.ht_growth[i]                        # HTG(K): htgf gives the copies the central TEMHTG
+        large_htg = t.ht_growth[i]                        # HTG(I) (central, capped)
         cap = s.control.sp_size_cap[sp, 4]
         bkpt = sp == 6 ? 99.0f0 : 3.0f0
         small = d < bkpt
@@ -204,7 +204,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale   # bm/regent.f:359 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE — NO floor on HTGR here:
             # FVS floors only the BLENDED HTG(K) (:375-376). A pre-blend HTGR≥0.1 floor over-grew suppressed small
             # trees in the XMIN..XMAX blend band (302098779489998 GF D2.1: live HTGR −0.007 ⇒ HTG 0.1194; jl 0.2211).
-            htg = htgr * (1.0f0 - xwt) + xwt * large_htg; htg < 0.1f0 && (htg = 0.1f0)
+            # HTG(K) of a copy = HTGF's TEMHTG capped against the copy's future slot (htgf_triple_cap!)
+            lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
+            htg = htgr * (1.0f0 - xwt) + xwt * lh; htg < 0.1f0 && (htg = 0.1f0)
             if h + htg > cap                              # regent.f:378-381 SIZCAP(ISPC,4)
                 htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
             end

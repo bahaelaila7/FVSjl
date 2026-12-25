@@ -188,9 +188,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # / SNECU is the SOUTHERN ecological-unit table; NE/CS/LS use their own eco-unit handling (left blank as
     # before, a documented follow-up if their FIA differentials show an analogous gap).
     if s.variant isa Southern && _fia_present(d, "ECOREGION")
-        p.eco_unit = rpad(resolve_eco_unit(_fia_str(d, "ECOREGION", ""), 0), 10)
-        # dbsstandin.f:607-620: SN runs HABTYP on the ecoregion (READ(CECOREG,'(I10)',ERR=41) ⇒ 0 for an alpha code)
+        # dbsstandin.f:607-620: SN runs HABTYP on the ecoregion (READ(CECOREG,'(I10)',ERR=41) ⇒ 0 for an alpha code; an
+        # all-digit one, "0230", is an index into SNECU)
         ceco = strip(_fia_str(d, "ECOREGION", ""))
+        p.eco_unit = rpad(resolve_eco_unit(ceco, something(tryparse(Int, ceco), 0)), 10)
         if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
             habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
             s.control.habtyp_done = true
