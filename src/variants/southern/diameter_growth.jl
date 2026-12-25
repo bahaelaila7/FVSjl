@@ -442,7 +442,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # (Only the BACKDATED percentile zeroes history-8; PTBAA does not.)
     let nlive0 = t.n
         t.n = nlive0 + t.ndead
-        point_basal_area!(s)
+        # The IND of that DENSE is CRATET's first one (cratet.f:150-157 IND=IND1; RDPSRT(.FALSE.), dead included): equal-DBH ties
+        # set the order of the REAL*4 sum (MEASURED FVSsn_up 158217065010854: PTBAA 428958EC, identity-seeded order 428958ED)
+        point_basal_area!(s; ind = Int32.(bm_cratet166_ind(s, view(t.dbh, 1:t.n), nlive0, t.n)))
         t.n = nlive0
     end
     cur_point_ba = copy(s.density.point_ba)

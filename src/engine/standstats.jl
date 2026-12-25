@@ -280,7 +280,7 @@ trees are taken in descending-DBH order and BA accumulates; PTBALT[i] is the sum
 before tree i. The diameter-growth competition term uses PTBALT (= pbal). Per-tree
 BA = tpa·0.005454154·DBH²·PI/GROSPC. (Sorts per point — once-per-cycle, not hotpath.)
 """
-function point_basal_area!(s::StandState; cratet_ind::Bool = false)
+function point_basal_area!(s::StandState; cratet_ind::Bool = false, ind::Union{Nothing,AbstractVector{Int32}} = nothing)
     p, t = s.plot, s.trees
     pb = s.density.point_ba; pbal = s.density.point_bal
     scale = p.pi / p.gross_space
@@ -306,6 +306,7 @@ function point_basal_area!(s::StandState; cratet_ind::Bool = false)
     # ptbal.f walks the CURRENT IND: at the inventory that is CRATET's (cratet.f:151-153 IND1-seeded RDPSRT(.FALSE.),
     # or :257's identity re-sort with dead records — bm_cratet_ind!), the IND the first cycle's DGDRIV PTBALT and the
     # cycle-0 TreeList PtBAL come from; afterwards gradd.f:186's fresh RDPSRT(.TRUE.).
+    ind !== nothing ? (order .= ind) :
     cratet_ind ? bm_cratet_ind!(s, order) : _rdpsrt!(view(t.dbh, 1:t.n), order)      # IND: DBH descending, FVS tie-break
     # ptbal.f:148 (one file in every build): XBALT = XBALT + WK5·.005454154·PI/GROSPC with dense.f's WK5 = D·(D·P), in that
     # REAL*4 order — the PBAL feeding the DGF/MORTS terms. (MEASURED AK, and FVSsn_g16 157577477010854 1982: PBAL 1 ULP

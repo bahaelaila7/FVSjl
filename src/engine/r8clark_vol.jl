@@ -357,7 +357,8 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     end
 
     # Short-tree handling (r8prep.f 328-340 / r9totHt): for htTot < 17.4 the
-    # taper model uses topHt=17.4 and cubic volumes are scaled by shrtHt/17.3.
+    # taper model uses topHt=17.4 and cubic volumes are scaled `cfVol*shrtHt/17.3`, left to right in REAL*4 (r9clark.f:227;
+    # MEASURED SN 216863908010854 SU D1.41 H16.73: exactly 0.35 ⇒ live 0.3, the pre-divided ratio gave 0.4).
     short  = htTot < 17.4f0
     shrtHt = htTot
 
@@ -411,7 +412,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
 
     # 1. Total cubic volume (stump to tip) — r9clark.f 221-227
     vol[1] = _r9cuft(R,C,E,P,B,A, totHt,dbhIb,dib17, stump, totHt)
-    if short; vol[1] *= shrtHt/17.3f0; end
+    if short; vol[1] = vol[1]*shrtHt/17.3f0; end
 
     # 2. Pulpwood height (height to plpDib using outside-bark coefs)
     #    r9clark.f 260: zeroed if shorter than merchL+stump+trim
@@ -435,20 +436,20 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
         # 4. Sawtimber cubic (vol[4]) — r9clark.f 349-354
         if sawHt > stump
             vol[4] = _r9cuft(R,C,E,P,B,A, totHt,dbhIb,dib17, stump, sawHt)
-            if short; vol[4] *= shrtHt/17.3f0; end
+            if short; vol[4] = vol[4]*shrtHt/17.3f0; end
         end
 
         # 5. Topwood cubic (vol[7] = merch to plpHt minus saw part)
         if plpHt > sawHt && plpHt > stump
             plpCf = _r9cuft(R,C,E,P,B,A, totHt,dbhIb,dib17, stump, plpHt)
-            if short; plpCf *= shrtHt/17.3f0; end
+            if short; plpCf = plpCf*shrtHt/17.3f0; end
             vol[7] = max(plpCf - vol[4], 0.0f0)
         end
     else
         # Pulpwood only: vol[4] = total merch cubic — r9clark.f 264-276
         if plpHt - stump >= minLen
             vol[4] = _r9cuft(R,C,E,P,B,A, totHt,dbhIb,dib17, stump, plpHt)
-            if short; vol[4] *= shrtHt/17.3f0; end
+            if short; vol[4] = vol[4]*shrtHt/17.3f0; end
         end
     end
 

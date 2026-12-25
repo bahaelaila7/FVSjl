@@ -548,7 +548,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
 
     # total cuft to the tip (CUTFLG=1)
     cfVol = _r9_cuft(st, stump, st.totHt)
-    short && (cfVol *= shrtHt / 17.3f0)
+    short && (cfVol = cfVol * shrtHt / 17.3f0)
     vol[1] = cfVol
 
     # secondary-product flag: SPFLG=1 when D≥SCFMIND, i.e. the sawtimber (prod-01) path.
@@ -566,7 +566,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         hts === nothing || (hts[2] = plpHt)
         if plpHt - stump >= minLen
             tcfVol = _r9_cuft(st, stump, plpHt)
-            short && (tcfVol *= shrtHt / 17.3f0)
+            short && (tcfVol = tcfVol * shrtHt / 17.3f0)
             iProd != 1 && (vol[4] = tcfVol)            # prod-02 merch cubic (CUPFLG=1)
         end
     end
@@ -586,7 +586,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         scfVol = 0f0
         if sawHt > 0f0
             scfVol = _r9_cuft(st, stump, sawHt)
-            short && (scfVol *= shrtHt / 17.3f0)
+            short && (scfVol = scfVol * shrtHt / 17.3f0)
         end
         vol[4] = scfVol                                     # saw cubic (0 when no valid sawlog)
         spFlg && (vol[7] = max(tcfVol - scfVol, 0f0))       # topwood = merch − saw (= full merch when sawHt=0)
@@ -623,7 +623,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # precision, but it accumulated ×TPA). nint = round-half-AWAY-from-zero (Fortran NINT), not Julia's
     # default round-half-to-even. Board feet (vol[2]) rounds to a whole number (r9clark.f:457).
     if bftot
-        v1b = bfSt == stump ? cfVol : _r9_cuft(st, bfSt, st.totHt) * (short ? shrtHt / 17.3f0 : 1f0)
+        v1b = bfSt == stump ? cfVol : (v = _r9_cuft(st, bfSt, st.totHt); short ? v * shrtHt / 17.3f0 : v)
         vol[14] = v1b * _r9_cf2(spp)
     end
     _r9_cor!(vol, spp, iProd)
