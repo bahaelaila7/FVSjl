@@ -13,6 +13,10 @@ means a divergence that was *measured* and reduced to a named floating-point pri
 a DGSCOR/volume ULP) — not an unexplained difference. The full method is
 **[docs/DOCTRINE.md](docs/DOCTRINE.md)**.
 
+FVSjl is a translation of two USDA Forest Service works: the **Forest Vegetation Simulator** and the
+**National Volume Estimator Library (NVEL)**. Its models, equations, coefficients and behaviour all come from them.
+See [Attribution](#attribution) for details.
+
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
@@ -196,3 +200,35 @@ broken, byte-identical** to the Fortran oracle (the 11 broken are the documented
 set: ULP-class / FVS-UB / eigensolver-tie / accepted named primitives). Every variant is
 validated against its freshly-relinked live Fortran build; the per-variant and per-subsystem
 detail is in [docs/PORT_STATUS.md](docs/PORT_STATUS.md).
+
+## Attribution
+
+FVSjl is an independent Julia port. All of its science comes from the original Fortran programs below and the
+research behind them. Code comments cite the Fortran file and line that each routine reproduces. The coefficient tables under
+`data/` were taken from the same sources.
+
+- **Forest Vegetation Simulator (FVS)**: USDA Forest Service, Forest Management Service Center (FMSC), Fort
+  Collins, Colorado.
+  <https://github.com/USDAForestService/ForestVegetationSimulator> · <https://www.fs.usda.gov/fvs/>.
+  FVS has been developed since the first northern Idaho model of 1973 by many Forest Service staff, researchers and
+  cooperators. FVSjl ports its base model, all 24 geographic variants and its extensions. The extensions include
+  Fire and Fuels, Economics, Dwarf Mistletoe, Western Root Disease, the insect models, Climate-FVS, COVER,
+  Regeneration/Establishment, the Database extension, the Event Monitor and the Parallel Processing Extension. The
+  BC and ON variants were developed for the Canadian forests. The OC and OP variants embed **ORGANON** (Oregon
+  State University; D. W. Hann and co-authors), whose growth equations are credited in the cited source.
+- **National Volume Estimator Library (NVEL)**: USDA Forest Service, Forest Management Service Center,
+  Measurements group.
+  <https://github.com/FMSC-Measurements/VolumeLibrary>.
+  FVS includes it as the `volume/NVEL` submodule. FVSjl ports the volume, taper and biomass equations FVS calls
+  from NVEL.
+
+Both programs are works of the United States Government. They are in the public domain within the United States,
+and their authors have waived copyright worldwide through the
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) dedication. See the `license.txt` file in the
+FVS repository and `LICENSE.md` in the NVEL repository. FVSjl is validated against binaries built from those
+upstream sources. The few patches it needed are kept in [docs/patches/](docs/patches/) and listed in
+[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+
+FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please report problems with FVSjl here, not
+to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
+reported) as the underlying models.
