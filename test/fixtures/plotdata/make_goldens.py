@@ -108,6 +108,16 @@ add('db_ie_hab2', db_stand('ie', '11855985010690', {**MIX, 'HABITAT': case_of({1
 add('db_ie_pv2', db_stand('ie', '11855985010690', {'HABITAT': case_of({1: 690, 2: 850, 3: 570}, 260), 'PV_CODE': case_of(PV, Q('')),
                                                    'SITEPREP': '2'}, kw('THINBTA', 2016, 5.0), est('ie', 'DF')))
 
+# SN stands without an ECOREGION: HABTYP runs on the PV_CODE (dbsstandin.f), else on a blank at PROCESS (initre.f:384) ⇒ 231DD
+# (sn/habtyp.f:135-144; td_sn_non is the keyword route)
+def eco_stand(pv):
+    c = ('STAND_CN, STAND_ID, INV_YEAR, REGION, FOREST, LOCATION, AGE,\nASPECT, SLOPE, ELEVFT, BASAL_AREA_FACTOR, INV_PLOT_SIZE,\n'
+         'BRK_DBH, NUM_PLOTS, NONSTK_PLOTS, SITE_SPECIES, SITE_INDEX' + (f", '{pv}' AS PV_CODE" if pv else ''))
+    k = db_stand('sn', '157577477010854', {}, ncyc=3, only=ESS); a = 'SELECT * FROM FVS_STANDINIT_COND'
+    assert k.count(a) == 1
+    return k.replace(a, f'SELECT {c}\nFROM FVS_STANDINIT_COND').replace(',\nFROM FVS_TREEINIT', '\nFROM FVS_TREEINIT')
+add('db_sn_pv', eco_stand('M221DC')); add('db_sn_pvbad', eco_stand('XYZ')); add('db_sn_noeco', eco_stand(''))
+
 # CI: esinit.f:73 STOADJ=0 ⇒ estab.f skips the stocking model and stops with SIGFPE on the replicate plots' unset PROB1 (:1452)
 ADJ = lambda v: kw('STOCKADJ', 2010, 1.0) if v == 'ci' else ''
 

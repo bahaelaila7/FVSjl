@@ -5018,6 +5018,8 @@ function _process_errgro!(s::StandState, notrees::Bool)
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
     if !s.control.habtyp_done
         habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
+        # sn/habtyp.f:135-144: that call also leaves PCOM = SNECU(122), 231DD (its DG, site and fuel terms)
+        s.variant isa Southern && (s.plot.eco_unit = rpad(resolve_eco_unit("", 0), 10))
     elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} && s.plot.habitat_input == 0
         _r56_habtyp_pass2!(s)
     end

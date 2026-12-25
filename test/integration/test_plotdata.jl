@@ -32,7 +32,7 @@ for l in eachline(joinpath(_PD_DIR, "tables.sha256"))
 end
 
 @testset "per-plot site data vs FVS<v>_up" begin
-    @test length(_PD_GOLD) == length(_PD_RC) == 85
+    @test length(_PD_GOLD) == length(_PD_RC) == 88
     for c in sort(collect(keys(_PD_GOLD)))
         occursin(_PD_ONLY, c) || continue
         v = String(split(c, '_')[2])

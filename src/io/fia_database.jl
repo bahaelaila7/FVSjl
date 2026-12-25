@@ -217,6 +217,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
        !(s.variant isa Southern && _fia_present(d, "ECOREGION"))
         chab = strip(_fia_str(d, "PV_CODE", ""))
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
+        s.variant isa Southern && (p.eco_unit = rpad(resolve_eco_unit(chab, something(tryparse(Int, chab), 0)), 10))   # sn/habtyp.f PCOM
         s.control.habtyp_done = true
     end
     s.control.ev_x.hab_forkod = true                    # dbsstandin.f:556 IF(KODFOR.EQ.0) CALL FORKOD (before the habitat)
