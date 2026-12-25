@@ -86,7 +86,10 @@ Planned: keep a model only where the FVS code is sound and FVSjl matches it; rej
 
 ## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)
 
-Everything since `integ-1223c`. Full suite and tiered check on this tip: pending (2026-12-25).
+Everything since `integ-1223c`. Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25.
+How it was run: the whole set on `141e0ce2a`, where one check failed (a second stand's inventory `Live_Merch_CuFt` in a root
+disease run, 23.07 against live's 22.58). After its fix (`c3882ae2b`), that file, the 42 other test files the fix can affect
+and the tiered check of 12 variants (IE CR NE BC SO WC BM CA KT EM CI ON) were rerun, all green.
 
 | Area | What now matches live FVS |
 |---|---|

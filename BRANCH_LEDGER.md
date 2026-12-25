@@ -19,7 +19,7 @@ master**. `0 absent` = fully merged. `N absent` on a branch whose feature is pre
 alternative version of a feature master already has), not an unmerged fix. A coherent block of
 absent lines forming a feature master lacks = a genuine KEEP.
 
-## Result: the only genuinely-unmerged code was `b94eceda`. Keep-set = `master`, `forest-explorer`, `forest-explorer-pan`.
+## Result: the only genuinely-unmerged code was `b94eceda`. Keep-set = `master`. (The Forest Explorer branches moved to their own repository on 2026-12-25; see the end of this file.)
 
 - **`b94eceda`** (branch `ie-climate-treemult`): the climate AUTOES-ABIRTH line (1/1 absent) —
   the one real unmerged fix; **merged properly into master this session** (see git log). Branch
@@ -373,8 +373,9 @@ Done on master `b9365a10`:
 | `ttneg-1225` | 15fab748 | TT ponderosa pine height loss, crash guard | merged into `errgro2-1224` — delete after master |
 | `volrest-1225` | 65e22b14 | PN/OC/CR last-digit differences, remaining VOLEQNUM families, FORTYP sums | merged into `errgro2-1224` — delete after master |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
-| `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
+| `gh-pages` (local copy: `gh-pages-redirect`) | ef935abe | redirects the old Forest Explorer address to its new site | **KEEP** on GitHub |
 
-Hands-off set (never delete, merge, rebase, check out or edit): `forest-explorer-pan`, `forest-explorer-stream`,
-`fia-truth`, `gh-pages`, and the worktrees `/workspace/fe_pan`, `/workspace/fe_stream`, `/workspace/.wt-explorer`
-(`forest-explorer`, kept).
+**Forest Explorer left this repository on 2026-12-25** (USER). It lives in https://github.com/bahaelaila7/forest-explorer with its history
+and its 16 `forest-explorer-v*` tags. Deleted here, locally and on GitHub: `forest-explorer` (1b28a1d4b), `forest-explorer-pan`
+(e354e4c11), `forest-explorer-stream` (867ca5f1c), `fia-truth` (1a7d3552b), those tags, and the worktrees `.wt-explorer` and
+`fe_stream`. This replaces every earlier "KEEP" or "hands off" note on them in this file.

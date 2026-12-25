@@ -24,7 +24,7 @@ counterparts by the tiered suite. All 24 are at zero differing cells with an emp
 built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
 unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
 [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the last code items are being finished,
-followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite and tiered check on this tip: pending (2026-12-25). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |
