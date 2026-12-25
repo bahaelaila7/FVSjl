@@ -51,8 +51,8 @@ PHOTO = 'PHOTOBAD1'   # a copy of DFGF with PHOTO_REF 1, PHOTO_CODE 'ZZZZ' (writ
 FRACWT = 'FRACWT1'    # a copy of DFGF with SAM_WT 6.0185 (FVS_Cases.SamplingWt goes through list-directed text, dbscase.f:268-275)
 BIG = 'BIG3100'       # DFGF's 50 tree rows 62 times: INTREE stops at MAXTRE = 3000 with the fatal FVS13 (intree.f:136)
 hab520 = kw('STDINFO', '', '520.0')
-_if = lambda last: ('IF\n' + 'BBA GT 1.0'.ljust(225) + '&\n' + (' ' * 225 + '&\n') * 7 + last + '\nTHEN\n' +
-                    'THINBBA           0.0      10.0       1.0\nENDIF\n')
+_THIN = 'THINBBA           0.0      10.0       1.0\n'
+_if = lambda last: 'IF\n' + 'BBA GT 1.0'.ljust(225) + '&\n' + (' ' * 225 + '&\n') * 7 + last + '\nTHEN\n' + _THIN + 'ENDIF\n'
 _parms = lambda n: 'THINBBA         2007PARMS(10.0 + &\n' + (' ' * 79 + '&\n') * n + '0, 1.0, 0., 999., 0., 999.)\n'
 plant100 = lambda y, sp: kw('ESTAB', y) + kw('MINPLOTS', '1.0') + kw('PLANT', y, sp, '10.0', '90.0') * 100 + 'END\n'
 CASES = {
@@ -103,6 +103,21 @@ CASES = {
     'ie_if_bad':     (DFGF, 2, _if(' ' * 178 + 'AND BBA GT    2.0')),
     'ie_parms_long': (DFGF, 2, _parms(30)),
     'ie_parms_ok':   (DFGF, 2, _parms(3)),
+    # THEN's branch-weight multiplier (evtact.f:121-251, a PPE weight): its PARMS '&' continuation records are consumed
+    # (then_cont thins), past MXEXPR ⇒ FVS04 and the rest read as keywords (FVS01); a THEN outside IF ⇒ FVS16
+    'ie_then_cont':  (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/ &\n100)\n' + _THIN + 'ENDIF\n'),
+    'ie_then_long':  (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/100 + &\n' + (' ' * 79 + '&\n') * 30 + '0)\n' + _THIN +
+                      'ENDIF\n'),
+    'ie_then_stray': (DFGF, 2, 'THEN\n' + _THIN),
+    # OPEXPN (fvs.f:155, opexpn.f:50-100): a base activity dated 0 (a non-blank 0.0 date) is copied into EVERY cycle —
+    # THINDBH, FERTILIZ, SIMFIRE, FMORTMLT, PLANT ("DONE IN" 2007, 2017, 2027); BAIMULT (MULTS) the control
+    'ie_date0_thin':  (DFGF, 3, kw('THINDBH', '0.0', '0.0', '8.0', '1.0')),
+    'ie_date0_fert':  (DFGF, 3, hab520 + kw('FERTILIZ', '0.0')),
+    'ie_date0_fire':  (DFGF, 3, 'FMIN\n' + kw('SIMFIRE', '0.0', '10.0', '1', '70.0', '1', '50.0') + 'END\n'),
+    'ie_date0_fmort': (DFGF, 3, 'FMIN\n' + kw('SIMFIRE', '2017.0', '10.0', '1', '70.0', '1', '50.0') +
+                       kw('FMORTMLT', '0.0', '0.2', '0', '0.0', '999.0') + 'END\n'),
+    'ie_date0_plant': (DFGF, 3, kw('ESTAB', '2007.0') + kw('PLANT', '0.0', 'PP', '300.0', '90.0') + 'END\n'),
+    'ie_date0_bai':   (DFGF, 3, kw('BAIMULT', '0.0', '0', '1.5')),
 }
 
 def field(v):

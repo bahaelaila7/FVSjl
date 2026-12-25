@@ -692,8 +692,7 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     a.mis_cyc[k] >= fvscyc && return
     a.mis_cyc[k] = fvscyc
     yr = Int(cycle_year_at(c, Int(fvscyc) - 1)); per = cycle_period_at(c, Int(fvscyc) - 1)
-    due(x) = x.icflag == code && ((Int(x.year) >= 1000 && opcycl_hit(c, x.year, yr, yr + per)) ||
-                                  (0 < Int(x.year) < 1000 && Int(x.year) == fvscyc))
+    due(x) = x.icflag == code && (opexpn_due(c, Int(x.year), yr, yr + per, fvscyc))
     any(due, a.mismod) || return
     is_cr = s.variant isa CentralRockies
     misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) : (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
@@ -701,6 +700,7 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     keep = similar(a.mismod, 0)
     for x in a.mismod
         due(x) || (push!(keep, x); continue)
+        Int(x.year) <= 0 && push!(keep, x)    # opexpn.f:50-100: a date ≤ 0 has a copy in every cycle (OPDONE takes one)
         isp = round(Int, x.params[1])
         sps = isp != 0 ? (isp:isp) : (1:maxsp)
         if code == Int32(2003)
@@ -1024,8 +1024,7 @@ function dm_misinf!(s::StandState)
     yr = Int(current_cycle_year(s)); per = cycle_period_at(c, Int(c.cycle)); fvscyc = Int(c.cycle) + 1
     # cards due THIS cycle: calendar-year date in [yr, yr+per), OR cycle-number date (<1000) == this
     # 1-based cycle (mirrors the OPFIND/OPDONE single-cycle scheduling, same filter as establish!).
-    due = [a for a in c.mistpinf if (Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, yr, yr + per)) ||
-           (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+    due = [a for a in c.mistpinf if opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)]
     isempty(due) && return s
 
     misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) :

@@ -501,7 +501,7 @@ tree was created. No-op unless an ESTAB packet is active.
 function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32, dil::Float32;
                              pt::Int = 0, iprep::Int = 1, gentim::Float32 = NaN32)::Float32
     sp = round(Int, a.params[1])
-    pyr = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+    pyr = act_year(s, a.year)
     delay = pyr - yr
     gent = isnan(gentim) ? Float32(max(per - 5, 0)) : gentim
     trage = a.params[4] < 0.5f0 ? 2f0 : a.params[4]; trage > 10f0 && (trage = 10f0)
@@ -557,7 +557,7 @@ end
 function estb_plant_gentim(s::StandState, acts, k::Int, n::Int, per::Int, yr::Int)::Float32
     (n == 1 && k == 1) && return Float32(max(per - 5, 0))
     a = acts[k == 1 ? length(acts) : k - 1]
-    pyr = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+    pyr = act_year(s, a.year)
     nd = pyr - yr; nd < -3 && (nd = -3)
     dd = nd > per ? Float32(per) : Float32(nd)
     return (Float32(per) - dd) < 5f0 ? 0f0 : Float32(per) - dd - 5f0
@@ -665,8 +665,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-              ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, yr, yr + per)) ||
-               (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc))]
+              (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc))]
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
     # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
@@ -930,7 +929,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # (the `due` filter matches a.year == control.cycle+1) while cycle_year_at takes the 0-based cycle ⇒
             # a.year−1. Passing a.year gave the NEXT cycle's start year (DELAY=FINT ⇒ AGE clamped to 1 ⇒ ~1-ft
             # seedlings); live FVSbm_g16 gives `PLANT 2.0` output identical to the calendar `PLANT <IY(2)>`.
-            pyr    = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+            pyr    = act_year(s, a.year)
             delay  = pyr - Int(yr)
             trage  = a.params[4] < 0.5f0 ? 2f0 : a.params[4]; trage > 10f0 && (trage = 10f0)
             age = Float32(per) - Float32(delay) - Float32(gentim) + trage; age < 1f0 && (age = 1f0)
@@ -1741,7 +1740,7 @@ end
 # =============================================================================
 
 "Resolved date of a scheduled activity (a date in 1..MAXCYC is a cycle number ⇒ IY(date), OPEXPN)."
-_prep_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+_prep_date(s::StandState, a) = act_year(s, a.year)
 
 # OPFIND(1,IACTK) in cycle `icyc`: the PENDING activities (IACT(,4)=0 ⇒ no est.tally_status entry) of code `code` that
 # OPCYCL assigns to that cycle, in IOPSRT order (date, then input order). Returns their schedule indices.
@@ -1969,8 +1968,7 @@ function estab_prep_esnutr!(s::StandState)
         else
             y1 = Int(current_cycle_year(s))
             npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                                ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, y1, y2)) ||
-                                 (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), sched)
+                                (opexpn_due(s.control, Int(a.year), y1, y2, icyc)), sched)
             if npnats > 0
                 estb_like = s.variant isa CentralIdaho || s.variant isa Kootenai || s.variant isa SoutheastAlaska
                 ntally = estb_like ? 99 : 1
@@ -2047,8 +2045,7 @@ function estab_prep_npnats_estb!(s::StandState)
     icyc = Int(s.control.cycle) + 1
     y1 = Int(current_cycle_year(s)); y2 = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
     any(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-             ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, y1, y2)) ||
-              (0 < Int(a.year) < 1000 && Int(a.year) == icyc)), s.control.schedule) || return
+             (opexpn_due(s.control, Int(a.year), y1, y2, icyc)), s.control.schedule) || return
     estab_prep_tally!(s, 99, y2 - 20, y2 - 1)
     return
 end

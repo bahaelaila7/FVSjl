@@ -2263,7 +2263,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         for a in s.control.schedule
             a.icflag == Int32(440) || continue
             ay = Int(a.year)
-            aidt = (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay     # cycle number → this cycle's year; else calendar
+            # cycle number → this cycle's year; ≤ 0 = every cycle (opexpn.f:50-100) → this cycle's year; else calendar
+            aidt = ay <= 0 ? yr0 : (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay
             (yr0 <= aidt < yr0 + per0) || continue
             est.stoadj = a.params[1]
         end
@@ -2296,7 +2297,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                  s.variant isa CentralIdaho) &&
         (let icyc0 = Int(s.control.cycle) + 1, y1 = Int(current_cycle_year(s)), y2 = y1 + round(Int, fint)
             any(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                     ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, y1, y2)) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc0)), s.control.schedule)
+                     (opexpn_due(s.control, Int(a.year), y1, y2, icyc0)), s.control.schedule)
         end)
     # a user TALLY/TALLYONE/TALLYTWO due this cycle (esnutr.f:157-252) is processed whatever LAUTAL/LINGRW say
     _utally = let icyc0 = Int(s.control.cycle) + 1
@@ -2371,7 +2372,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # engine/establishment.jl:337-339). Drives the rule-6 catch-all so a planted stand gets automatic ingrowth in the
     # plant cycle. (fvscyc = icyc for cycle-number-encoded dates.)
     npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                        ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, year, next_year)) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc)),
+                        (opexpn_due(s.control, Int(a.year), year, next_year, icyc)),
                    s.control.schedule)
     # Species of the PLANT/NATURAL trees co-located on each plot THIS tally (estab.f:970-985 DO 322 IPNSPE=PRMS(1)),
     # to merge into the AUTOES NBEST best/excess pool (ie_autoes_tally). Same due-window + non-zero-TPA filter as
@@ -2380,7 +2381,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     _plant_sp = Int[]; _plant_acts = Any[]
     for a in s.control.schedule
         ((a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-         ((Int(a.year) >= 1000 && opcycl_hit(s.control, a.year, year, next_year)) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc))) || continue
+         (opexpn_due(s.control, Int(a.year), year, next_year, icyc))) || continue
         (length(a.params) >= 3 && Float32(a.params[2]) > 0.001f0 && Float32(a.params[3]) > 0.001f0) || continue
         (1 <= round(Int, a.params[1]) <= nsp) || continue
         push!(_plant_sp, round(Int, a.params[1])); push!(_plant_acts, a)

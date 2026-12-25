@@ -380,6 +380,12 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     acts = ScheduledActivity[a for a in sched
                              if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && yr >= a.year) ||
                                 (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+    # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
+    # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
+    for a in sched
+        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring `yr >= a.year` clause already has it)
+            push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
+    end
     isempty(acts) && return _NO_REMOVAL
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
     # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-

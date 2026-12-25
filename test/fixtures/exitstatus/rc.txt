@@ -3,6 +3,12 @@ ie_agplabel_out 10
 ie_clim_nofile 20
 ie_clim_nostand 20
 ie_cover_badhab 10
+ie_date0_bai 0
+ie_date0_fert 0
+ie_date0_fire 0
+ie_date0_fmort 0
+ie_date0_plant 0
+ie_date0_thin 0
 ie_estab_nest 0
 ie_estab_nestb 0
 ie_estab_then 10
@@ -25,4 +31,7 @@ ie_sqllong 20
 ie_sqlout_parse 20
 ie_standin 20
 ie_standsql_bad 20
+ie_then_cont 0
+ie_then_long 20
+ie_then_stray 20
 ie_treesql_bad 20

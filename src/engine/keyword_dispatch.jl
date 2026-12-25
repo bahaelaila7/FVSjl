@@ -418,7 +418,7 @@ function update_cccoef!(s::StandState, iba::Integer)
     c = s.control; acts = c.acts
     icyc = Int(c.cycle) + 1
     if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
-        yrof(d) = act_year(s, Int(d) <= 0 ? Int(current_cycle_year(s)) : Int(d))
+        yrof(d) = act_year(s, d)
         todo = Any[]
         for a in acts.ccadj
             (act_due(s, a.year) && !((Int(a.params[2]), icyc) in acts.done)) && push!(todo, ((yrof(a.year), Int(a.params[2])), a))
@@ -565,7 +565,7 @@ function resage!(s::StandState, cyc::Integer)
     (isempty(c.acts.resage) && !any(a -> a.kw == "RESETAGE", c.ev_x.parms_acts)) && return
     c0 = c.cycle; c.cycle = Int32(cyc)
     try
-        yrof(d) = act_year(s, Int(d) <= 0 ? Int(current_cycle_year(s)) : Int(d))
+        yrof(d) = act_year(s, d)
         best = nothing; bkey = (typemin(Int), typemin(Int))
         for a in c.acts.resage
             act_due(s, a.year) || continue
@@ -2012,15 +2012,17 @@ function active_fmort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     isempty(c.multipliers) && return 1f0
     cyc = Int(c.cycle); cs = cycle_year_at(c, cyc); ce = cycle_year_at(c, cyc + 1)
     ce <= cs && (ce = cs + 1)
-    val = 1f0; lastdate = typemin(Int)
-    @inbounds for m in c.multipliers
+    val = 1f0; best = (typemin(Int), -1, 0)
+    @inbounds for (k, m) in enumerate(c.multipliers)
         m.kind === :fmort || continue
         my = Int(m.year)
-        d = (0 < my < 1000) ? cycle_year_at(c, my - 1) : my          # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year
+        # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year; IDT ≤ 0 ⇒ a copy in every cycle dated IY(ICYC) (opexpn.f:50-100)
+        d = my <= 0 ? cs : (0 < my < 1000) ? cycle_year_at(c, my - 1) : my
         opcycl_hit(c, d, cs, ce) || continue
         (m.species == 0 || m.species == sp) || continue               # fmmain.f:84 IDSP ≠ 0 .AND. ISP(I) ≠ IDSP: no SPGROUP
         (m.d1 <= dbh < m.d2) || continue
-        d >= lastdate && (val = m.value; lastdate = d)                # date order, ties in keyword order
+        key = (d, my <= 0 ? 1 : 0, k)                                 # OPSORT(IDATE, ISEQ): date order, every-cycle copies
+        key > best && (val = m.value; best = key)                     # after the originals, ties in keyword order
     end
     return val
 end
@@ -2176,7 +2178,7 @@ end
 # The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
 function _fix_order(s::StandState, kind::Symbol)
     ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
-    length(ms) > 1 && sort!(ms; by = m -> act_year(s, Int(m.year) <= 0 ? Int(current_cycle_year(s)) : Int(m.year)),
+    length(ms) > 1 && sort!(ms; by = m -> act_year(s, m.year),
                             alg = Base.Sort.DEFAULT_STABLE)
     return ms
 end
@@ -2254,7 +2256,7 @@ end
 # in OPSORT order — date (a cycle-number date as that cycle's start year), then input order.
 function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
     due = ScheduledActivity[a for a in acts if act_due(s, a.year)]
-    length(due) > 1 && sort!(due; by = a -> act_year(s, Int(a.year) <= 0 ? Int(current_cycle_year(s)) : Int(a.year)),
+    length(due) > 1 && sort!(due; by = a -> act_year(s, a.year),
                              alg = Base.Sort.DEFAULT_STABLE)
     return due
 end
@@ -3818,6 +3820,20 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+# OPEXPN (fvs.f:155, after the keywords; opexpn.f:50-100) for SIMFIRE: a base SIMFIRE dated ≤ 0 becomes one fire per
+# cycle, dated IY(ICYC) and sequenced after the originals of that date (MEASURED FVSie_up SIMFIRE 0.0: 2007, 2017, 2027).
+function opexpn_fire!(s::StandState)
+    fs = s.fire
+    (fs === nothing || !any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule)) && return
+    every = [e for e in fs.fire_schedule if e[1] <= 0f0 && !isnan(e[2])]
+    filter!(e -> !(e[1] <= 0f0 && !isnan(e[2])), fs.fire_schedule)
+    for ic in 0:(Int(s.control.ncycle) - 1), e in every
+        push!(fs.fire_schedule, (Float32(cycle_year_at(s.control, ic)), e[2], e[3], e[4], e[5], e[6], e[7]))
+    end
+    _fire_sync!(fs)
+    return
+end
+
 # Order the scheduled SIMFIREs and keep the scalars in sync with the earliest pending fire for any legacy single-fire read
 # (an empty schedule clears fire_year — e.g. once an IF block took the only SIMFIRE as an event activity).
 function _fire_sync!(fs)
@@ -4536,6 +4552,7 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     cond = ""
     need = true                               # evcomp.f:41 READ … END=50 still due (first record, or after a trailing '&')
     pos = 1                                   # evcomp.f I: the CEXPRS slot this record starts at
+    then_raw = nothing
     while true
         if eof(kr.io)
             need && errgro_fatal!(s, 2; irecnt = kr.record_count)   # evcomp.f:109-112 (fatal)
@@ -4544,7 +4561,8 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         raw = read_raw_line!(kr)
         line = strip(raw)
         need = false
-        (isempty(line) || startswith(uppercase(line), "THEN")) && (isempty(line) ? continue : break)
+        isempty(line) && continue
+        startswith(uppercase(line), "THEN") && (then_raw = raw; break)
         # evcomp.f:41-66: READ (A) into the 250-character RECORD (initre.f:78), copied to CEXPRS(I..MIN(I+249,MXEXPR));
         # what does not fit is dropped, and if any of it is non-blank: "nn CHARS IGNORED" + RCDSET(2) (MEASURED FVSie_up:
         # the condition is compiled without it).
@@ -4565,17 +4583,38 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
     s.control.ev_open = EvOpen(cond, iwait, acts, items, acts, items, 1, Union{Nothing,Vector{String}}[nothing])
     s.control.lopevn = true
+    then_raw === nothing || _ev_multiplier!(s, _decode_keyword(then_raw), kr)   # EVTHEN on the THEN card
+    return
+end
+
+# evtact.f:121-251 (EVTHEN / EVALSO): the branch-weight multiplier a THEN or ALSOTRY card may carry — a PPE branch
+# weight (IEVACT(IEVA,6), read only by OPSAME's duplicate-group test), so it changes nothing in a single-stand run. A
+# PARMS(…) multiplier still reads its '&' continuation records (RECORD*80, evtact.f:170-205): characters past MXEXPR are
+# ERRGRO(.TRUE.,4) and the records left are read as keywords (MEASURED FVSie_up: FVS04 + FVS01), END ⇒ ERRGRO(.FALSE.,2).
+# (MEASURED: ALGCMP accepted PARMS(BBA GT) — no FVS12; a numeric field 1 only adds a PARMS constant.)
+function _ev_multiplier!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    rec.parms_field > 0 || return
+    txt = uppercase(join(rec.fields[rec.parms_field:min(7, length(rec.fields))]))
+    while (a = findfirst('&', txt)) !== nothing           # evtact.f:160-205, the same record walk as OPNEWC's
+        eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
+        nxt = uppercase(rstrip(first(read_raw_line!(kr), 80)))
+        isempty(nxt) && (nxt = " ")
+        k = findfirst('&', nxt)
+        (a - 1) + (k === nothing ? length(nxt) : k - 1) >= _EV_MXEXPR && (errgro!(s, 4); return)
+        txt = txt[1:prevind(txt, a)] * nxt
+    end
     return
 end
 
 # ALSOTRY (evtact.f EVALSO): close this activity group and open an ALTERNATIVE one (next leg) for the same event; over 9 legs
 # ⇒ FVS22. Outside an IF block ⇒ FVS16. (The stock oracles SIGSEGV here — EVALSO references EVTHEN's LKECHO dummy,
 # evtact.f:116; semantics measured on a private build that only fixes that reference.)
-function _ev_alsotry!(s::StandState, kr::KeywordReader)
+function _ev_alsotry!(s::StandState, kr::KeywordReader, rec::Union{Nothing,KeywordRecord} = nothing)
     ev = s.control.ev_open
     ev === nothing && (errgro!(s, 16; irecnt = kr.record_count); return)
     ev.nlegs += 1
     ev.nlegs > 9 && errgro!(s, 22)
+    rec === nothing || _ev_multiplier!(s, rec, kr)       # evtact.f:121-251 (after the ILGNUM test, as EVALSO falls into EVTHEN)
     push!(ev.leg_labels, nothing)
     ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # a discarded alternative group
     return
@@ -4809,7 +4848,9 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)
     elseif kw == "DATASCRN"; _kw_screen!(s, rec, 1, 2, 3)  # input-tree DBH screen (initre.f option 127)
     elseif kw == "PTGROUP"; kw_ptgroup!(s, rec, kr)   # named inventory point group (initre.f option 142)
-    elseif kw == "ALSOTRY"; _ev_alsotry!(s, kr)       # evtact.f EVALSO: next activity group (outside IF/THEN ⇒ FVS16)
+    elseif kw == "THEN"                                # evtact.f EVTHEN: kw_if! takes an IF's own THEN, so one here is
+        errgro!(s, 16; irecnt = kr.record_count)        # outside IF (.NOT.LOPEVN) or a second THEN (ILGNUM > 0) ⇒ FVS16
+    elseif kw == "ALSOTRY"; _ev_alsotry!(s, kr, rec)       # evtact.f EVALSO: next activity group (outside IF/THEN ⇒ FVS16)
     elseif kw == "SPCODES"; kw_spcodes!(s, rec, kr, fl.trees_loaded)   # species alpha codes JSP (initre.f option 50)
     elseif kw == "DEFECT";  kw_defect!(s, rec, kr)    # DBH-class cubic/board defect proportions (initre.f option 119)
     elseif kw == "LOCATE";  kw_locate!(s, rec)        # TLAT/TLONG/ISTATE/ICNTY (initre.f option 113)

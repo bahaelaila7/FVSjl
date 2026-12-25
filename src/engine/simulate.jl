@@ -400,6 +400,17 @@ on a 2022 inventory ⇒ "DONE IN 2022"; PLANT 2015 ⇒ the 400 TPA appear in cyc
 # (The pre-inventory clause is for calendar dates only: a 1..999 cycle-number date is matched by its own `== ICYC` test.)
 @inline opcycl_hit(c::Control, d::Integer, cs::Integer, ce::Integer) = (cs <= d < ce) || (1000 <= d < cs && c.cycle == 0)
 
+"""
+    opexpn_due(c, d, cs, ce, fvscyc) -> Bool
+
+OPFIND's test for a BASE activity (an OPNEW outside IF…ENDIF) dated `d`, in cycle `fvscyc` (1-based) = [cs, ce): OPEXPN
+(fvs.f:155 → opexpn.f:40-100) copies a date ≤ 0 into EVERY cycle and makes 1..MAXCYC that cycle's start year (jl keeps
+1..999 as the cycle number); OPCYCL buckets a calendar date (`opcycl_hit`). MEASURED FVSie_up THINBBA / FERTILIZ /
+SIMFIRE / FMORTMLT / PLANT dated 0.0: "DONE IN" every cycle.
+"""
+@inline opexpn_due(c::Control, d::Integer, cs::Integer, ce::Integer, fvscyc::Integer) =
+    d <= 0 || (d < 1000 ? d == fvscyc : opcycl_hit(c, d, cs, ce))
+
 "Calendar year at the start of the current cycle (`control.cycle`)."
 current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle))
 "Length in years of cycle `cyc` (0-based) = next boundary − this boundary."
@@ -485,7 +496,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     ce = cycle_year_at(c, Int(c.cycle) + 1); ce <= yr && (ce = yr + 1)
     @inbounds for ev in c.fertilize_events           # a fert scheduled this cycle becomes active (OPDONE)
         # an OPFIND date < 1000 is a CYCLE NUMBER (FERTILIZ with a blank date is IDT=1, ffin.f:9-10): it fires in the cycle whose 1-based index it is
-        ((Int(ev.year) >= 1000 && opcycl_hit(c, ev.year, yr, ce)) || (0 < Int(ev.year) < 1000 && Int(ev.year) == Int(c.cycle) + 1)) &&
+        (opexpn_due(c, Int(ev.year), yr, ce, Int(c.cycle) + 1)) &&
             (c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1])
     end
     c.ifert_date < 0 && return s
