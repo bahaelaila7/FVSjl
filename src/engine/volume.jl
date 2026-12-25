@@ -1306,10 +1306,17 @@ function _compute_volumes_kernel!(s::StandState)
         end
         mtops = topd[sp]
         lbf, lft = econ_log_bufs(ecl)
-        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl || c.sp_methb[sp] == 9, buf = _vbuf, logbuf = _logbuf)
+        nvbq = nvbeq_form(veq[sp]); nvb = nvbq && startswith(veq[sp], "NVB")
+        if nvbq                                            # METHC 10 (NVBEQDEF, or VOLEQNUM's NSVB numbers)
+            v = fill!(_vbuf, 0f0)
+            v[1], v[4], v[7], ht1prd, ht2prd = nvbeq_cf(s, Int(sp), veq[sp], d, h, prod, mtopp, mtops, stump, i <= t.n,
+                                                        nvb && tkill && i <= t.n ? Float32(t.trunc[i]) / 100f0 : 0f0; logs = lft)
+        else
+            v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl || c.sp_methb[sp] == 9, buf = _vbuf, logbuf = _logbuf)
+        end
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
-        nv_ht1 = prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump ? ht1prd : 0f0
+        nv_ht1 = nvbq || (prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump) ? ht1prd : 0f0
         if d >= dbhmin[sp]                                 # fvsvol.f:337-339 (IT>0 .AND. D≥DBHMIN)
             t.merch_top_cf[i] = max(nv_ht1, ht2prd)        # HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
             bfsplit = bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
@@ -1404,7 +1411,7 @@ function _compute_volumes_kernel!(s::StandState)
             bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] :
                    s.variant isa EasternMontana ? em_bratio(sp, d) : s.variant isa Kootenai ? KT_BKRAT[sp] :
                    bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
-            tcf, mcf, scf = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i]))
+            nvb || ((tcf, mcf, scf) = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i])))  # ie/vols.f:198
             bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
         end
         # Volume defect (FVSsn vols.f, SN branch). Two coupled corrections, both keyed off the

@@ -212,8 +212,8 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
             # FVS routes these by VOLEQ prefix (R1KEMP / R1ALLENC / R2OLDV): PROD '02' cubic call, '01' board call.
             broken = h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0
             hbase = broken ? Float32(t.norm_ht[i]) / 100f0 : h
-            v = nvel_dve(eq, d, hbase; live = i <= t.n)
-            vb = d >= bfmind ? nvel_dve(eq, d, hbase; board = true, live = i <= t.n) : _NVEL_ZERO
+            v = nvel_dve(eq, d, hbase; live = i <= t.n, fclass = nvel_formclass(s, sp, d))
+            vb = d >= bfmind ? nvel_dve(eq, d, hbase; board = true, live = i <= t.n, fclass = nvel_formclass(s, sp, d)) : _NVEL_ZERO
             tcf = max(v.v1, 0f0)
             mcf = d >= dbhmin ? max(v.v4 + v.v7, 0f0) : 0f0
             bf  = max(vb.v2, 0f0)

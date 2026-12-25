@@ -51,12 +51,12 @@ function compute_volumes_em!(s::StandState)
             # R1KEMP's KLASS needs LIVEDEAD (r1kemp.f:252-262: em/vols.f:136-140 'D' for a dead record ⇒ cubic minimum 1.6,
             # not 2.4: MEASURED FVSem_g16 684750664126144 cycle-0 dead AS D6.1 H35 VMAX 2.2993605). MCF is gated at DBHMIN
             # for every equation (fvsvol.f:505: MEASURED FVSem_up 1806683137290487 OH D4.7-6.7 MCuFt 0).
-            v = nvel_dve(eq, d, h; live = i <= t.n)
+            v = nvel_dve(eq, d, h; live = i <= t.n, fclass = nvel_formclass(s, sp, d))
             tcf = max(v.v1, 0f0)
             mcf = d >= dbhmin ? max(v.v4 + v.v7, 0f0) : 0f0
             bf = 0f0
             if d >= bfmind
-                vb = nvel_dve(eq, d, h; board = true, live = i <= t.n)
+                vb = nvel_dve(eq, d, h; board = true, live = i <= t.n, fclass = nvel_formclass(s, sp, d))
                 bf = max(vb.v2, 0f0); bfmax = vb.v1
             end
         else
@@ -101,7 +101,7 @@ function em_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
         dbhmin = c.sp_dbh_min[sp]
         return (max(v[1], 0f0), d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0)
     elseif length(eq) >= 6 && eq[4:6] == "DVE"
-        v = nvel_dve(eq, d, h)
+        v = nvel_dve(eq, d, h; fclass = nvel_formclass(s, sp, d))
         return (max(v.v1, 0f0), d >= s.control.sp_dbh_min[sp] ? max(v.v4 + v.v7, 0f0) : 0f0)   # fvsvol.f:505 DBHMIN gate
     end
     return (0f0, 0f0)

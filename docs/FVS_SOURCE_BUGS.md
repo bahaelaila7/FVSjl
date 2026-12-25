@@ -581,6 +581,24 @@ subregion 23, so that equation runs with the base coefficients. Reached through 
 **Divergence from stock FVS:** none; FVSjl leaves "23" out of `_FW2_PPSUB` (data/centralrockies/fw2/ingy_coefs.jl) to give
 the same volumes.
 
+## fiavbc/nvbeqdef.f + volume/NVEL/nsvb.f:72-78 VOLUME METHC 10 without FIAVBC: the raw ECOREG goes into the NVB equation number ⇒ "Bad integer" stop, exit 2 (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** `VOLUME … 10` (field 7) on an FIA-database stand: FVScs/ls/ne/op/pn/sn_up exit 2 with no .sum on the tiered
+stands ("At line 73 of file nsvb.f, Bad integer for item 1 in list input"); any variant does on ECOREGION `231I`, `313A`, …
+or a blank one ("End of file").
+
+**Root cause.** sitset.f calls NVB_REGION_CHECK only `IF (LFIANVB)`, but NVBEQDEF for every METHC 10 species, so VEQNNC =
+`NVB231I131`. NVBC reads VOLEQ(5:7) with a list-directed READ when column 7 is not '0'. `M332`, `0342` or `411` read fine
+(the province only feeds the crown-loss biomass; column 7 is then zeroed).
+
+**Fix** — `docs/patches/livecrash_nvbeqdef_raw_ecoreg.patch`: NVBEQDEF tests that READ with IOSTAT and, only when it fails,
+cuts the division as NVB_REGION_CHECK does ('0000' when it is not one of the 19). Upstream draft: fvs-22.
+
+**Divergence from stock FVS:** only where stock stops. No FVS43 message is added (stock has none here).
+
+**FVSjl.** `nvbeqdef` (fiavbc.jl) does the same. FVS_InvReference shows the equation as NVBEQDEF built it (`NVBM332122`).
+Cases: `<v>_<loc>_m*` in test/fixtures/legacyvol/voleqnum_cases.txt.
+
 ## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
 
 **Symptom.** Live FVSak_up SIGFPE in DGF (`dgf.f:549` ← dgdriv.f:377 ← cratet.f:600 calibration ← fvs.f:207) on the

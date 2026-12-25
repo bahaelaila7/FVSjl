@@ -41,7 +41,7 @@ const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> start
                          sort(unique(first.(collect(keys(_LV_GOLD))))))
 
 @testset "legacy volume methods" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 210
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 213
 @testset "legacy volume methods vs live: $c" for c in _LV_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
@@ -81,7 +81,8 @@ end
 end
 
 # ---- VOLEQNUM (vbase/initre.f option 130) — make_goldens.py's VQ section describes the cases --------------------------
-# voleqnum_cases.txt: case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST (tab-separated;
+# voleqnum_cases.txt: case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST[, SET list of the
+# stand row: ECOREGION/STATE/STDORGCD of the METHC 10 cases] (tab-separated;
 # cards joined by ';', 10-column fields by '|'); voleqnum.sha256: case, oracle exit status, .sum hash, one hash per table.
 const _VQ_SZ = ((23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70))
 _vq_kw(n, f...) = rpad(n, 10) * join(lpad(string(x), 10) for x in f) * "\n"
@@ -93,7 +94,7 @@ _vq_key(stand, ncyc, pre, cards, tail, db, out) =
     _vq_text(cards) * "DATABASE\nSUMMARY\nTREELIDB\nEND\n" * _vq_kw("TREELIST", 0) * _vq_text(tail) * "ECHOSUM\nPROCESS\nSTOP\n"
 
 # the case's one-stand DB (make_goldens.py vq_db)
-function _vq_db(out, v, loc, species)
+function _vq_db(out, v, loc, species, setl = "")
     c = SQLite.DB(out)
     ex(q, p = ()) = [NamedTuple(r) for r in SQLite.DBInterface.execute(c, q, p)]
     src = replace(abspath(joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db")), "'" => "''")
@@ -109,16 +110,17 @@ function _vq_db(out, v, loc, species)
     cn = r[1].STAND_CN
     SQLite.execute(c, "INSERT INTO main.FVS_STANDINIT_COND SELECT * FROM src.FVS_STANDINIT_COND WHERE STAND_CN = ?", (cn,))
     SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET LOCATION = ?, NUM_PLOTS = 1, INV_PLOT_SIZE = 1, BASAL_AREA_FACTOR = 0, BRK_DBH = 999", (loc,))
+    isempty(setl) || SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET $setl")
     sid = ex("SELECT STAND_ID FROM main.FVS_STANDINIT_COND")[1].STAND_ID
     sz = v in ("ut", "tt") ? _VQ_SZ[4:end] : _VQ_SZ
     n = 0
     SQLite.transaction(c) do
         for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
             i = i1 - 1; n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000
+            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000; tk = k == length(sz) || endswith(sp, '^')   # 'LP*' dead, 'LP^' top-killed
             SQLite.execute(c, "INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES," *
-                "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,1,?,?,?,?,45)",
-                (cn, sid, n, sp, ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, k == length(sz) ? (ht * 7 + 5) ÷ 10 : missing))
+                "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,?,?,?,?,?,45)",
+                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
         end
     end
     SQLite.close(c); rm(out * ".src")
@@ -129,12 +131,12 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 123
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 245
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
-    case, v, loc, ncyc, species, pre, cards, tail = String.(c)
+    case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
     db = joinpath(d, "stands.db"); out = joinpath(d, "out.db"); key = joinpath(d, "$case.key")
-    cn = _vq_db(db, v, parse(Int, loc), split(species))
+    cn = _vq_db(db, v, parse(Int, loc), split(species), length(c) > 8 ? c[9] : "")
     write(key, _vq_key(cn, ncyc, pre, cards, tail, db, out))
     rows = _lv_rows(FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(v)))
     gold = _VQ_GOLD[case]
@@ -154,6 +156,11 @@ end
 
 # INTL14 (volume/NVEL/scrib.f:196-263): values printed by the Fortran routine compiled alone, at the JJJ = 24/25 and 74/75
 # rounding boundaries (…10+2.4x → …10, +2.5 → …5, +7.4x → …5, +7.5 → next 10), the 4" floor and the 7.5 bf floor.
+@testset "GETFCLASS above 40.9 in (formclas.f:101; Malheur WL)" begin
+    fc(d) = FVSjl.nvel_getfclass("616BEHW073", 4, d)
+    @test (fc(20.9f0), fc(21f0), fc(40.9f0), fc(40.95f0)) == (79, 80, 82, 77)
+end
+
 @testset "INTL14 rounding boundaries" begin
     for (dib, len, bf) in ((5.69f0, 14f0, 10f0), (5.7f0, 14f0, 15f0), (6.43f0, 14f0, 15f0), (6.44f0, 14f0, 20f0),
                            (8.18f0, 14f0, 30f0), (8.19f0, 14f0, 35f0), (8.68f0, 14f0, 35f0), (8.69f0, 14f0, 40f0),

@@ -84,11 +84,11 @@ function ci_natcrs(eq::AbstractString, sp::Int, d::Float32, h::Float32, bark::Fl
         end
         return (max(v1, 0f0), d >= dbhmin ? max(vol4, 0f0) : 0f0, d >= bfmind ? max(vol2, 0f0) : 0f0)
     elseif se[1] == '4'                                   # dvest.f:86 R4 woodland (r4d2h)
-        tcf = max(r4d2h_vol1(eq, d, h), 0f0)
+        tcf = max(r4d2h_vol1(eq, d, h; mstem = frmcls_ifix(c.sp_form_class[sp]) == 1 ? 1 : 0), 0f0)
         return (tcf, d >= dbhmin ? tcf : 0f0, 0f0)
     else                                                  # dvest.f:28-69 region-1 Kemp/Allen, region-2 R2OLDV
-        v = nvel_dve(eq, d, h; live = live)
-        vb = d >= bfmind ? nvel_dve(eq, d, h; board = true, live = live) : _NVEL_ZERO
+        v = nvel_dve(eq, d, h; live = live, fclass = frmcls_ifix(c.sp_form_class[sp]))
+        vb = d >= bfmind ? nvel_dve(eq, d, h; board = true, live = live, fclass = frmcls_ifix(c.sp_form_class[sp])) : _NVEL_ZERO
         bfmax === nothing || (bfmax[] = vb.v1)
         return (max(v.v1, 0f0), d >= dbhmin ? max(v.v4 + v.v7, 0f0) : 0f0, max(vb.v2, 0f0))
     end

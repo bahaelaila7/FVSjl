@@ -2573,7 +2573,9 @@ and takes a species with an override off its default path (nvel_natcrs.jl, r9cla
 """
 function apply_voleqnum_overrides!(s::StandState)
     c = s.control
-    (isempty(c.voleqnum_cards) || s.variant isa BritishColumbia || s.variant isa Ontario) && return s
+    (s.variant isa BritishColumbia || s.variant isa Ontario) && return s
+    m10 = !c.fia_nvb && any(sp -> c.sp_methc[sp] == 10, 1:nspecies(s.variant))
+    isempty(c.voleqnum_cards) && !m10 && return s
     n = nspecies(s.variant)
     c.voleq_cf = fill("", n); c.voleq_bf = fill("", n)
     for (sps, cf, bf, known) in c.voleqnum_cards
@@ -2585,6 +2587,19 @@ function apply_voleqnum_overrides!(s::StandState)
             for sp in sps
                 1 <= sp <= n && (dest[sp] = ok ? eq : "")
             end
+        end
+    end
+    # sitset.f, VOLUME METHC 10: VEQNNC = NVBEQDEF, over a VOLEQNUM equation too except where the build asks for a blank one
+    # (ak/sitset.f:318, bm:281, ca:268, ci:201, ls:419).
+    if m10
+        v = s.variant
+        keep = v isa SoutheastAlaska || v isa BlueMountains || v isa CentralCalifornia || v isa CentralIdaho || v isa LakeStates
+        for sp in 1:n
+            (c.sp_methc[sp] == 10 && !(keep && !isempty(c.voleq_cf[sp]))) || continue
+            fia = _fiavbc_fia(s, sp)
+            v isa SoutheastAlaska && strip(s.coef.code_alpha[sp]) == "LS" && (fia = 94)      # ak/sitset.f:320
+            v isa SouthCentralOregon && fia == 478 && (fia = 475)                            # so/sitset.f:346
+            c.voleq_cf[sp] = nvbeqdef(s, fia)
         end
     end
     if s.variant isa Southern

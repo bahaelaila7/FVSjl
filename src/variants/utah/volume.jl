@@ -58,7 +58,7 @@ function compute_volumes_ut!(s::StandState)
             # with VMAX = TCF for every equation (fvsvol.f:509-531) — the DVE woodland included — so CFTOPK trims TCF/MCF
             # to the break as for MAT (MEASURED FVSut_g16 286785821489998 2013: UJ D11.3 HT 7 NORMHT 8.29 ITRUNC 6 TCuFt
             # 1.781 live, jl 1.538 at HT untrimmed; UJ D8.6 HT 10 NORMHT 10.05 ITRUNC 9 1.2416 live, jl 1.2440).
-            vol1 = se[1] == '3' ? nvel_dve(eq, d, hv).v1 : r4d2h_vol1(eq, d, hv)
+            vol1 = se[1] == '3' ? nvel_dve(eq, d, hv; fclass = nvel_formclass(s, sp, d)).v1 : r4d2h_vol1(eq, d, hv; mstem = nvel_formclass(s, sp, d) == 1 ? 1 : 0)
             tcf = max(vol1, 0f0); mcf = d >= dbhmin ? tcf : 0f0
             tcf, mcf, _ = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, 0f0, utmerch; sc = s.scratch)
             t.cuft_vol[i] = max(tcf, 0f0)

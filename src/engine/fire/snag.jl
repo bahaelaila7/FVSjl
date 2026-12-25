@@ -1024,14 +1024,7 @@ function ffe_add_snaginit!(s::StandState)
         elseif s.variant isa Olympic
             mcuft = op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp]); tcuft = mcuft   # OP BLM total cubic (op/fmsvol.f LMERCH=F; same NE-class Jenkins over-book)
         else
-            prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-                ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-            vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-            # FVS FMSVOL→CFVOL MCF = v[4]+v[7] (adds topwood sawtimber-top→merch-top), NOT v[4] alone — same
-            # topwood bug fixed in ffe_seed_input_snags! (all snags go through the one FMSVOL). Mirror volume.jl:531.
-            mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-            (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-            tcuft = vv[1]                                        # total (fall→CWD1)
+            tcuft, mcuft = r8_natcrs_cuft(s, sp, d, h)           # total (fall→CWD1), merch bole
         end
         bolevol = mcuft * v2t[sp] / 2000f0
         fallvol = tcuft * v2t[sp] / 2000f0

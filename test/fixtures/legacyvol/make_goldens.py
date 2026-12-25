@@ -68,6 +68,8 @@ ECON = {'ie_eb10': ('ie', 'ie', BFV('10.0'), None), 'ie_ec0': ('ie', 'ie', VOL('
 # METHB 9: TVOL(10) board feet, but ECVOL still prices the Scribner LOGVOL(1,.) of the board call (fvsvol.f:499)
 ECON.update({f'{v}_eb9': (v, v, BFV('9.0'), None) for v in ('ie', 'bm', 'nc', 'so', 'sn', 'ne')})
 ECON['ak_eb9'] = ('ak', 'ak713ra', BFV('9.0'), None)
+# METHC 10: ECVOL prices NVBC's logs (blank ECOREG ⇒ the nvbeqdef.f guard)
+ECON.update({f'{v}_ec10': (v, v, VOL('10.0'), f'/workspace/.fvsup/tmp/volbf1225/FVS{v}_vol') for v in ('ie', 'sn', 'ne')})
 ECON_DIR = os.path.join(here, '..', 'econ_logs')
 
 # FFE (fire/base/fmsvol.f:132-141): FMSVOL dispatches METHC itself and USES what CFVOL/OCFVOL return — the snag boles,
@@ -135,16 +137,18 @@ def table_hash(c, table, order):
 # of its height) and one VOLEQNUM card. Equation numbers come from the VOLEQDEF lists of src/engine/nvel_voleq_valid.jl
 # (every number valid for the forest's region that has an FVSjl kernel). voleqnum_cases.txt (written here, read by
 # test_legacyvol.jl, which builds the same DB and key) has one case per line, tab-separated:
-#   case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST
+#   case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST[, SET list of the stand row]
 # with cards joined by ';' and their 10-column fields by '|' (a card without '|' is verbatim).
 #   <v>_<loc>_<k>x  chunk k: cubic equation k, a DIFFERENT board equation (odd k: 1" merch DBH, 3"/5" tops)
 #   <v>_<loc>_<k>a  the same equation in both fields (regions 8/9: BFPFLG = 1, fvsvol.f:245-251)
 #   <v>_<loc>_0c/0b cubic only / board only;  <v>_<loc>_y*  keyword semantics (VQ_Y)
+#   <v>_<loc>_m*    VOLUME METHC 10 (VEQNNC = NVBEQDEF, sitset.f): every species of the variant over M10's ecoregions and states
 # Oracles: VQ_ORA[v] is a private strict build whose guards act only where the stock program traps
-# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch).
+# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch and
+# livecrash_nvbeqdef_raw_ecoreg.patch).
 VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70)]
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
-VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt')}
+VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca')}
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -179,6 +183,7 @@ VM = lambda m: f'VOLUME||ALL|||||{m}'
 VB = lambda m: f'BFVOLUME||ALL|||||{m}'
 VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 # keyword semantics: (variant, LOCATION, cards before DATABASE [KODFOR unknown], cards, FFE?)
+FC1 = 'VOLUME||ALL||||1.0'
 VQ_Y = {
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
@@ -221,12 +226,80 @@ VQ_Y = {
     'ne_919_y_allb': ('ne', 919, [], [VE('', '', '900CLKE833')], 0),
     'ne_919_y_dve': ('ne', 919, [], [VE('', '900DVEE129', '900CLKE129')], 0),
     'ne_919_y_pre': ('ne', 919, [VE('RM', '900CLKE129', '901DVEE318'), VE('WP', '901DVEE129', '900CLKE261')], [], 0),
+    # a sawtimber top that leaves < 10 ft of product: FMSVOL (IT = -1) has no "10 ft of product" rule in the cubic call
+    'sn_80804_y_ffe10': ('sn', 80804, [], ['VOLUME||ALL||||||9.0|8.5'], 1),
+    'sn_80804_y_ffe10b': ('sn', 80804, [], ['VOLUME||ALL||||||9.0|8.5', 'BFVOLUME||ALL|9.0|8.5'], 1),
+    'sn_80804_y_ffe10c': ('sn', 80804, [], ['VOLUME||ALL||||||9.0|7.0', 'BFVOLUME||ALL|9.0|9.0'], 1),   # ... the board call has
+    # MSTEM (r2oldv.f:31, r4d2h.f:56): a form class of 1 is a single stem
+    'cr_206_y_ms': ('cr', 206, [], [FC1] + [VE(x, f'200DVEW{e}') for x, e in zip(('SF', 'DF', 'GF', 'WF'), ('065', '069', '106', '475'))], 0),
+    'ut_407_y_ms': ('ut', 407, [], [FC1] + [VE(x, f'400DVEW{e}') for x, e in zip(('WB', 'LM', 'DF', 'WF'), ('065', '069', '106', '475'))], 0),
+    # ... and the default equations, FFE included (sixth element: the species)
+    'cr_206_y_msd': ('cr', 206, [], [FC1], 1, 'PI UJ GO SO RM OJ PM DF'),
+    'ut_407_y_msd': ('ut', 407, [], [FC1], 1, 'PI WJ GO PM RM UJ MC DF'), 'tt_403_y_msd': ('tt', 403, [], [FC1], 1, 'PM UJ RM MC DF'),
+    'ci_402_y_msd': ('ci', 402, [], [FC1], 1, 'PY WJ MC CW DF'), 'ie_113_y_msd': ('ie', 113, [], [FC1], 1, 'PM RM AS CO MM PB OH DF'),
+    'em_108_y_msd': ('em', 108, [], [FC1], 1, 'RM GA AS CW BA PW NC PB OH DF'),
+    # VOL(10) of the BLM and NSVB default equations; R8's 10-ft rule zeroes TVOL(2), not TVOL(10)
+    **{f'{v}_{l}_y_b9': (v, l, [], [VB('9.0')], 0) for v, l in (('cr', 305), ('oc', 712), ('op', 708))},
+    'sn_80804_y_b910': ('sn', 80804, [], [VB('9.0'), 'VOLUME||ALL||||||9.0|8.5'], 0),
+    'sn_80804_y_b910b': ('sn', 80804, [], [VB('9.0'), 'VOLUME||ALL||||||9.0|8.5', 'BFVOLUME||ALL|9.0|8.5'], 0),
+    'sn_80804_y_b910c': ('sn', 80804, [], [VB('9.0'), 'VOLUME||ALL||||||9.0|8.5', 'BFVOLUME||ALL|9.0|8.4'], 0),
+    'so_701_y_r5': ('so', 701, ['STDINFO|701', VE('DF', '500DVEW060', '500WO2W117'), VE('PP', '500WO2W202')], [], 0),   # initre.f IRDUM = 5
+    # GETFCLASS (r6vol.f:205-250): the decade steps of the form class; R1KEMP's KLASS (dead, dead LP, board call);
+    # R1ALLENB's 6" minimum for LP and its 8" top; R2OLDV's 8" top
+    'em_108_y_fc': ('em', 108, [], [VE('DF', '616BEHW202', '616BEHW202')], 0, 'DF DF DF DF DF DF DF'),
+    'ie_113_y_kemp': ('ie', 113, [], ['BFVOLUME||ALL|1.0|1.0'] + [VE(x, f'102DVEW{e}', f'102DVEW{e}') for x, e in (('LP', 108), ('DF', 202), ('PP', 122))], 0,
+                      'LP* LP^ DF* DF^ PP* PP^'),
+    **{f'ie_113_y_allen{t}': ('ie', 113, [], [f'BFVOLUME||ALL|1.0|{t}.0'] + [VE(x, f'101DVEW{e}', f'101DVEW{e}') for x, e in (('LP', 108), ('DF', 202), ('PP', 122))], 0,
+                              'LP LP^ DF DF^ PP PP^') for t in (5, 8)},
+    'cr_206_y_r2t8': ('cr', 206, [], ['BFVOLUME||ALL|1.0|8.0'] + [VE(x, f'200DVEW{e}', f'200DVEW{e}') for x, e in (('LP', 108), ('DF', 202), ('PP', 122))], 0,
+                      'LP LP^ DF DF^ PP PP^'),
+    'sn_905_y_ffe': ('sn', 905, [], [], 1),                    # SN on a region-9 forest: FMSVOL's R9CLARK
     'ne_919_y_ffe': ('ne', 919, [], [VE('RM', '900CLKE129', '901DVEE318'), VE('WP', '901DVEE129', '900CLKE261')], 1),
     'ne_919_y_leg': ('ne', 919, [], [VM('0.0'), VE('RM', '900CLKE129', '901DVEE318'), VE('WP', '901DVEE129')], 0),
     'ne_919_y_m5': ('ne', 919, [], [VM('5.0'), VB('5.0'), VE('RM', '900CLKE129', '901DVEE318'), VE('WP', '901DVEE129')], 0),
     'ls_924_y_grp': ('ls', 924, [], ['SPGROUP|MYGRP', 'RN SM QA', VE('MYGRP', '900CLKE094', '905DVEE094')], 0),
     'cs_905_y_all': ('cs', 905, [], [VE('', '900CLKE802', '900CLKE833')], 0),
     'cs_905_y_ffe': ('cs', 905, [], [VE('WO', '901DVEE802', '900CLKE802'), VE('RO', '', '901DVEE833')], 1)}
+
+# METHC 10 stands: (variant, LOCATION, [(ECOREGION, STATE, STDORGCD), ...]) — species chunk k takes entry k (cycling), odd
+# chunks with 1"/3" merch standards. A raw ECOREGION such as 231I or a blank one needs the nvbeqdef.f guard (VQ_ORA).
+M10 = [('ie', 113, [('M332Ba', 30, 0), ('M333', 16, 0)]), ('em', 108, [('M332', 30, 0), ('0331', 38, 0)]),
+       ('kt', 113, [('M333A', 30, 0), ('M332', 16, 0)]), ('cr', 305, [('313Ar', 4, 0), ('M313', 35, 0), ('', 8, 0), ('331F', 56, 0)]),
+       ('cr', 206, [('M331', 8, 0), ('315E', 35, 0)]), ('ut', 407, [('M341', 49, 0), ('0341', 4, 0)]),
+       ('ci', 402, [('M332', 16, 0), ('0342', 41, 0)]), ('tt', 403, [('M331', 56, 0), ('0342', 16, 0)]),
+       ('nc', 505, [('M261', 6, 0), ('0263', 41, 0)]), ('ca', 506, [('262A', 6, 0), ('M261', 41, 0), ('261A', 6, 0)]),
+       ('so', 601, [('M242', 41, 0), ('0342', 6, 0)]), ('ws', 511, [('M261', 6, 0), ('0341', 32, 0)]),
+       ('pn', 609, [('242A', 53, 0), ('M242', 41, 0)]), ('ec', 608, [('M242', 53, 0), ('0342', 41, 0)]),
+       ('bm', 614, [('M332', 41, 0), ('0342', 53, 0)]), ('wc', 603, [('M242', 41, 0), ('0242', 53, 0)]),
+       ('oc', 712, [('M261', 41, 0), ('0261', 6, 0)]), ('op', 708, [('M242', 53, 0), ('0242', 53, 0)]),
+       ('ak', 1005, [('M241', 2, 0), ('0133', 2, 0)]),
+       ('sn', 80804, [('231I', 45, 0), ('M221', 37, 0), ('', 13, 0), ('0230', 1, 1), ('411A', 12, 0)]),
+       ('sn', 905, [('223A', 29, 0)]), ('cs', 905, [('223A', 29, 0), ('251C', 17, 0), ('M220', 18, 0), ('', 17, 0)]),
+       ('ls', 902, [('212T', 27, 0), ('222M', 26, 0), ('', 55, 0), ('M210', 38, 0)]),
+       ('ne', 919, [('211E', 23, 0), ('M221', 54, 0), ('221D', 42, 0), ('', 36, 0), ('232A', 24, 0)])]
+MS = 'VOLUME||ALL|1.0|3.0|||10.0'
+E10 = {'ie': 'M332', 'cr': '313A', 'sn': '231I', 'ne': '211E', 'ls': '212T', 'cs': '223A', 'ak': 'M241', 'nc': 'M261', 'oc': 'M261',
+       'pn': '242A', 'so': 'M242', 'ci': 'M332', 'bm': 'M332', 'ca': '262A'}
+# (cards, FFE?) on the first 24 species, ECOREGION E10
+M10_Y = {
+    **{f'{v}_{l}_mf': (v, l, [VM('10.0')], 1) for v, l in (('ie', 113), ('cr', 305), ('sn', 80804), ('sn', 905), ('ne', 919), ('ls', 902),
+                                                          ('cs', 905), ('ak', 1005), ('nc', 505), ('oc', 712), ('pn', 609), ('so', 601))},
+    # VOLEQNUM's equation survives METHC 10 only in ak, bm, ca, ci and ls
+    'ie_113_mq': ('ie', 113, [VM('10.0'), VE('DF', '101DVEW202', '102DVEW202'), VE('WL', '101DVEW073')], 0),
+    'ci_402_mq': ('ci', 402, [VM('10.0'), VE('DF', '400MATW202', '400MATW202'), VE('PP', '400MATW122')], 0),
+    'bm_614_mq': ('bm', 614, [VM('10.0'), VE('DF', '616BEHW202', '616BEHW202'), VE('PP', '616BEHW122')], 0),
+    'ca_506_mq': ('ca', 506, [VM('10.0'), VE('DF', '500DVEW202', '500WO2W202'), VE('PP', '500WO2W122')], 0),
+    'ak_1005_mq': ('ak', 1005, [VM('10.0'), VE('SS', 'A00DVEW094', 'A01DEMW000'), VE('WH', 'A02DEMW000')], 0),
+    'so_601_mq': ('so', 601, [VM('10.0'), VE('DF', 'F05FW2W202', 'F05FW2W202')], 0),
+    'ls_902_mq': ('ls', 902, [VM('10.0'), VE('RN', '900CLKE125', '901DVEE125'), VE('SM', '900DVEE318')], 0),
+    'ne_919_mq': ('ne', 919, [VM('10.0'), VE('RM', '900CLKE129', '901DVEE318'), VE('WP', '901DVEE129')], 0),
+    'sn_80804_mq': ('sn', 80804, [VM('10.0'), VE('LP', '811CLKE110', '831CLKE110'), VE('WO', '831CLKE300')], 0),
+    'ie_113_mb9': ('ie', 113, [VM('10.0'), VB('9.0')], 0), 'ie_113_mb10': ('ie', 113, [VM('10.0'), VB('10.0')], 0),
+    'sn_80804_mb9': ('sn', 80804, [VM('10.0'), VB('9.0')], 0), 'sn_80804_mb10': ('sn', 80804, [VM('10.0'), VB('10.0')], 0),
+    'ne_919_mb9': ('ne', 919, [VM('10.0'), VB('9.0')], 0), 'ne_919_mb5': ('ne', 919, [VM('10.0'), VB('5.0')], 0),
+    'ne_919_mb10': ('ne', 919, [VM('10.0'), VB('10.0')], 0),
+    'sn_80804_m10': ('sn', 80804, [VM('10.0'), 'VOLUME||ALL|4.0|9.0||||9.0|8.5'], 0),   # a pulp top above the sawtimber one
+    'ie_113_msp': ('ie', 113, [VM('10.0').replace('ALL', 'DF')], 0), 'sn_80804_msp': ('sn', 80804, [VM('10.0').replace('ALL', 'LP')], 0)}
 
 def vq_text(cards):
     return ''.join((kw(*c.split('|')) if '|' in c else c + '\n') for c in cards.split(';')) if cards else ''
@@ -237,7 +310,7 @@ def vq_key(case, stand, ncyc, pre, cards, tail):
             "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + kw('NUMCYCLE', f'{ncyc}.0') +
             vq_text(cards) + 'DATABASE\nSUMMARY\nTREELIDB\nEND\n' + kw('TREELIST', 0) + vq_text(tail) + 'ECHOSUM\nPROCESS\nSTOP\n')
 
-def vq_db(out, v, loc, species):
+def vq_db(out, v, loc, species, setl=''):
     """The case's one-stand DB: the tiered stand at LOCATION `loc` (else the first) on one 1-acre plot, 10 trees per species."""
     c = sqlite3.connect(out)
     c.execute(f"ATTACH 'file:{os.path.join(here, '..', 'tiered', v, 'stands.db')}?mode=ro' AS src")
@@ -248,21 +321,22 @@ def vq_db(out, v, loc, species):
         c.execute(sql.replace(t, f'main.{t}', 1))
     c.execute('INSERT INTO main.FVS_STANDINIT_COND SELECT * FROM src.FVS_STANDINIT_COND WHERE STAND_CN = ?', r)
     c.execute('UPDATE main.FVS_STANDINIT_COND SET LOCATION = ?, NUM_PLOTS = 1, INV_PLOT_SIZE = 1, BASAL_AREA_FACTOR = 0, BRK_DBH = 999', (loc,))
+    if setl: c.execute('UPDATE main.FVS_STANDINIT_COND SET ' + setl)
     sid = c.execute('SELECT STAND_ID FROM main.FVS_STANDINIT_COND').fetchone()[0]
     sz = VQ_SZ[3:] if v in VQ_SKIP else VQ_SZ
     n = 0
-    for i, sp in enumerate(species):
+    for i, sp in enumerate(species):                               # 'LP*' = dead trees, 'LP^' = every tree top-killed
         for k, (d10, h) in enumerate(sz):
             n += 1
             ht = (h * (1000 + 17 * (i % 7)) + 500) // 1000
             c.execute('INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES,DIAMETER,HT,HTTOPK,CRRATIO) '
-                      'VALUES (?,?,1,?,0.3,1,?,?,?,?,45)', (r[0], sid, n, sp, ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
-                                                            (ht * 7 + 5) // 10 if k == len(sz) - 1 else None))
+                      'VALUES (?,?,1,?,0.3,?,?,?,?,?,45)', (r[0], sid, n, 6 if sp[-1] == '*' else 1, sp.rstrip('*^'), ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
+                                                            (ht * 7 + 5) // 10 if k == len(sz) - 1 or sp[-1] == '^' else None))
     c.commit(); c.execute('DETACH src'); c.close()
     return r[0]
 
-def vq_run(case, v, loc, ncyc, species, pre, cards, tail, td):
-    cn = vq_db(os.path.join(td, 'stands.db'), v, loc, species)
+def vq_run(case, v, loc, ncyc, species, pre, cards, tail, setl, td):
+    cn = vq_db(os.path.join(td, 'stands.db'), v, loc, species, setl)
     open(os.path.join(td, f'{case}.key'), 'w').write(
         vq_key(case, cn, ncyc, pre, cards, tail).replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
     r = subprocess.run(f'ulimit -c 0; timeout 600 {VQ_ORA.get(v) or os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key',
@@ -273,7 +347,7 @@ def vq_species(v, loc):
     """The variant's species codes (FVS_InvReference of a bare run on one tree of the first tiered stand's species)."""
     with tempfile.TemporaryDirectory() as td:
         _, c = vq_run('sp', v, loc, 1, ['OT' if v in ('kt', 'ie', 'em') else 'DF' if v not in ('sn', 'cs', 'ls', 'ne', 'ak') else 'WH' if v == 'ak' else 'RM'],
-                      '', '', '', td)
+                      '', '', '', '', td)
         return [r[0] for r in c.execute('SELECT SpeciesFVS FROM FVS_InvReference ORDER BY rowid') if r[0] not in VQ_SKIP.get(v, ())]
 
 def vq_cases():
@@ -285,13 +359,23 @@ def vq_cases():
         for q in range(0, n if full else min(n, len(sp)), len(sp)):
             k = q // len(sp); ch = e[q:q + len(sp)]
             add = lambda m, pre, cs: out.append((f'{v}_{loc}_{k}{m}', v, loc, 1, ' '.join(sp[:len(ch)]), '',
-                                                 ';'.join(pre + [VE(sp[i], *x) for i, x in enumerate(cs)]), ''))
+                                                 ';'.join(pre + [VE(sp[i], *x) for i, x in enumerate(cs)]), '', ''))
             add('x', small if k % 2 else [], [(a, e[(7 * (q + i) + 3) % n]) for i, a in enumerate(ch)])
             if reg in (8, 9): add('a', [], [(a, a) for a in ch])
             if k == 0 and full:
                 add('c', [], [(a, '') for a in ch]); add('b', [], [('', a) for a in ch])
-    for case, (v, loc, pre, cards, ffe) in VQ_Y.items():
-        out.append((case, v, loc, 3 if ffe else 1, ' '.join(spec(v, loc)[:24]), ';'.join(pre), ';'.join(cards), VQ_FFE if ffe else ''))
+    for case, (v, loc, pre, cards, ffe, *own) in VQ_Y.items():
+        out.append((case, v, loc, 3 if ffe else 1, own[0] if own else ' '.join(spec(v, loc)[:24]), ';'.join(pre), ';'.join(cards), VQ_FFE if ffe else '', ''))
+    st = lambda e, s, o: f"ECOREGION='{e}',STATE={s},STDORGCD={o}"
+    for v, loc, sites in M10:
+        sp = spec(v, loc); ch = [sp[q:q + 24] for q in range(0, len(sp), 24)]
+        if len(ch[-1]) < 3: ch[-1] += sp[:6]          # OC: a two-species ORGANON stand differs in mortality, with any volume method
+        for k in range(max(len(ch), len(sites))):
+            out.append((f'{v}_{loc}_m{k}', v, loc, 1, ' '.join(ch[k % len(ch)]), '', MS if k % 2 else VM('10.0'), '', st(*sites[k % len(sites)])))
+    for e in ('0230', '', '231I'):                                    # nvbeqdef.f's managed plantation suffix 'P'
+        out.append((f'sn_80804_mp{e}', 'sn', 80804, 1, 'LP SA LL SP', '', VM('10.0'), '', st(e, 1, 1)))
+    for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN: SS and SP saplings differ by 1 ULP of HTG, with any volume method
+        out.append((case, v, loc, 3 if ffe else 1, ' '.join(x for x in spec(v, loc)[:24] if (v, x) not in (('pn', 'SS'), ('pn', 'SP'))), '', ';'.join(cards), VQ_FFE if ffe else '', f"ECOREGION='{E10[v]}'"))
     return sorted(out)
 
 def vq_main(only):
@@ -299,7 +383,7 @@ def vq_main(only):
     rows and of FVS_TreeList / FVS_InvReference (+ FVS_Carbon / FVS_SnagSum for the FFE cases)."""
     cf, hf = os.path.join(here, 'voleqnum_cases.txt'), os.path.join(here, 'voleqnum.sha256')
     cases = vq_cases()
-    open(cf, 'w').write(''.join('\t'.join(map(str, c)) + '\n' for c in cases))
+    open(cf, 'w').write(''.join('\t'.join(map(str, c if c[8] else c[:8])) + '\n' for c in cases))
     old = {l.split()[0]: l.strip() for l in open(hf)} if os.path.exists(hf) else {}
     res = {}
     for c in cases:

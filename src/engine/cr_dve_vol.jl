@@ -356,7 +356,7 @@ function compute_volumes_cr!(s::StandState)
             # fvsvol.f:164,194-199: the CF call runs PROD='02' (UNT 3 ⇒ VOL(4)=GCUFT4) — PROD='01' only for region
             # 8/9 or LFIANVB at D≥SCFMIND; the BF call (PROD='01', UNT 1) supplies only VOL(2), fvsvol.f:497-499
             # restores TVOL(4)/TVOL(7) from the CF call.
-            cr_dve_vol(eq, d, h; unt = 3)
+            cr_dve_vol(eq, d, h; unt = 3, fclass = nvel_formclass(s, sp, d))
         elseif nvb
             # fvsvol.f:87-90: a LIVE (vols.f:135 IMC<6) top-killed tree passes BRKHT=ITRNC/100 ⇒ NSVB trims VOL(1)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
@@ -387,7 +387,7 @@ function compute_volumes_cr!(s::StandState)
         mcf = d >= dbhmin ? max(v[4] + v[7], 0f0) : 0f0
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
-        bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1)[2] : v[2]) : 0f0
+        bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1, fclass = nvel_formclass(s, sp, d))[2] : v[2]) : 0f0
         bfok = west_bf_ok(c, sp, d)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
@@ -421,7 +421,7 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
     eq = s.species.vol_eq[sp]
     mdl = length(eq) >= 6 ? eq[4:6] : "   "
     v = if mdl == "DVE"
-            cr_dve_vol(eq, d, h; unt = 3)                     # the CF call's PROD='02' (fvsvol.f:164)
+            cr_dve_vol(eq, d, h; unt = 3, fclass = nvel_formclass(s, sp, d))                     # the CF call's PROD='02' (fvsvol.f:164)
         elseif startswith(eq, "NVB")
             cr_nvb_vol(eq, d, h; bark = cr_bratio(sd, sp, d, imodty), topd = topd, stump = stump, bftopd = c.sp_bf_topd[sp],
                        iregn = iregn)

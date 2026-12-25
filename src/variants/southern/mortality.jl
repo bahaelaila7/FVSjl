@@ -630,12 +630,7 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # the mortality snag bole collapsed to the cone floor (IE no-fire Standing_Dead flat ~1.6 vs live 12.8).
         return ffe_west_snag_bole(s, sp, d, h)
     else
-        prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-            ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-        vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-        mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-        (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-        return mcuft
+        return r8_natcrs_cuft(s, sp, d, h)[2]
     end
 end
 

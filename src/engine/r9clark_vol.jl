@@ -818,7 +818,9 @@ function compute_volumes_ne!(s::StandState)
         veqc = isempty(ovc) ? (!lvc && md.sp_methc[sp] == 5 ? (900, r9_dvee_volspp(_r9_var(s.variant), fia)) : (0, fia)) : _r9_veq(ovc)
         bf_tab = isempty(ovb) && methb == 5 && !lvb ? r9_dvee_bf_eqtab(s, sp) : 0
         veqb = isempty(ovb) ? (bf_tab > 0 ? (bf_tab, r9_dvee_volspp(_r9_var(s.variant), fia)) : (0, fia)) : _r9_veq(ovb)
-        cf_dvee = veqc[1] > 0
+        cf_nvb = nvbeq_form(ovc)                                          # METHC 10 (NVBEQDEF): never the board equation
+        cf_nvb && (veqc = (-1, fia))
+        cf_dvee = veqc[1] != 0
         bf_tab = veqb[1]
         nob = lvb && (lvc || isempty(ovb))                                # no board call on a non-blank VEQNNB
         veq_eq = !(lvb && isempty(ovb)) && !(lvc && lv_veqnnc_blank(s, sp)) && veqc == veqb   # VEQNNB .EQ. VEQNNC
@@ -831,8 +833,17 @@ function compute_volumes_ne!(s::StandState)
             # METHC 5: the cubic NVEL call is R9VOL (VOLINIT→DVEST), PROD '01' & top SCFTOPD at D≥SCFMIND (fvsvol.f:192-197).
             vs = veqc[2]
             prod01 = d >= scfmind
-            v1, tv2, v4, v7, tv10, h1, h2 = r9vol_dvee(vs, veqc[1], iforst, d, h, prod01, prod01 ? scftopd : topd;
-                                                       bfpflg = bfpflg, spflg = prod01)
+            if cf_nvb
+                v1, v4, v7, h1, h2 = nvbeq_cf(s, sp, ovc, d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd,
+                                              prod01 ? scfstmp : stmp, i <= t.n,
+                                              tkill && i <= t.n && startswith(ovc, "NVB") ? Float32(t.trunc[i]) / 100f0 : 0f0;
+                                              logs = lft)
+                tv2 = 0f0; tv10 = 0f0
+            else
+                v1, tv2, v4, v7, tv10, h1, h2 = r9vol_dvee(vs, veqc[1], iforst, d, h, prod01, prod01 ? scftopd : topd;
+                                                           bfpflg = bfpflg, spflg = prod01)
+                lft = nothing                                             # R9VOL carries no logs
+            end
             if d >= dbhmin                                                # fvsvol.f:331-333 (HT2TD = R9_MHTS LOG counts)
                 t.merch_top_cf[i] = max(h1, h2)
                 bfpflg && (t.merch_top_bf[i] = h1)
@@ -857,7 +868,6 @@ function compute_volumes_ne!(s::StandState)
             mcf = d >= dbhmin ? v4 + v7 : 0f0                             # fvsvol.f:507-512
             scf = d >= scfmind ? v4 : 0f0
             bf = (d >= bfmind && d > bftopd) ? (methb == 9 ? tv10 : tv2) : 0f0
-            lft = nothing                                                 # R9VOL carries no logs
         else
         prod = d >= scfmind ? "01" : "02"
         mtopp = d >= scfmind ? scftopd : topd
@@ -944,7 +954,8 @@ function compute_volumes_ne!(s::StandState)
             # sawtimber-cubic top. (The non-tkill path at r9clark_cubic already passes sp_bf_topd for the board.)
             mk = (stmp = (stmp,), topd = (topd,), scfstmp = (scfstmp,), scftop = (scftopd,),
                   bftopd = (md.sp_bf_topd[sp],), bfstmp = (md.sp_bf_stump[sp],))
-            tcf, mcf, scf = cftopk(mk, 1, d, h, tcf, mcf, scf, vmax, bark, Int(t.trunc[i]))
+            startswith(ovc, "NVB") ||                                     # ie/vols.f:198: NVBC trimmed at BRKHT already
+                ((tcf, mcf, scf) = cftopk(mk, 1, d, h, tcf, mcf, scf, vmax, bark, Int(t.trunc[i])))
             # vols.f:397 BFTOPK(…,BFMAX,…): fvsvol.f:484 BFMAX = TVOL(1) of the separate board call (the Clark total for a
             # Clark board under a DVEE cubic, R9VOL's VOL(1) for a DVEE board), :504 IF(BFMAX.EQ.0) BFMAX=VMAX. MEASURED
             # FVScs_up 152156768010661 VOLUME …5 (Clark board), top-killed EC 21.4"/29.8": BdFt 385.229 / 293.183.
@@ -985,7 +996,12 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     ovc = _voleqnum_ov(md.voleq_cf, sp)                   # VOLEQNUM's cubic equation
-    if !isempty(ovc)
+    if nvbeq_form(ovc)
+        p01 = d >= scfmind
+        v1, v4, v7, _, _ = nvbeq_cf(s, Int(sp), ovc, d, h, p01 ? "01" : "02", p01 ? md.sp_scf_topd[sp] : topd, topd,
+                                    p01 ? md.sp_scf_stump[sp] : md.sp_stump_ht[sp], true, 0f0)
+        return max(v1, 0f0), (d >= md.sp_dbh_min[sp] ? max(v4 + v7, 0f0) : 0f0)
+    elseif !isempty(ovc)
         tab, fia = _r9_veq(ovc)
         if tab > 0
             v1, _, v4, v7, _, _, _ = r9vol_dvee(fia, tab, _r9_iforst(s.plot.user_forest_code), d, h, d >= scfmind,

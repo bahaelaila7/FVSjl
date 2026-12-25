@@ -78,6 +78,29 @@ struct NvelCall
     brkht::Float32      # BRKHT ('NVB' equations only)
 end
 
+# An equation of NVBEQDEF's (or VOLEQNUM's) form: an NSVB number, or a woodland species' Chojnacky / DVE one.
+@inline nvbeq_form(eq::AbstractString) = length(eq) >= 10 &&
+    (startswith(eq, "NVB") || SubString(eq, 4, 6) == "CHO" || SubString(eq, 4, 7) == "DVEW")
+
+"""
+    nvbeq_cf(s, sp, eq, d, h, prod, mtopp, mtops, stump, live, brkht; logs) -> (VOL(1), VOL(4), VOL(7), HT1PRD, HT2PRD)
+
+NATCRS's cubic call (fvsvol.f:289-296) of a VEQNNC from NVBEQDEF without FIAVBC: PCULL = PDECAY = 0, IFC = FORMCL's class
+and CTYPE = CFCTYPE ('F', which turns the inside-bark tops into outside-bark ones, nsvb.f:325-331).
+"""
+function nvbeq_cf(s::StandState, sp::Int, eq::AbstractString, d::Float32, h::Float32, prod::AbstractString,
+                  mtopp::Float32, mtops::Float32, stump::Float32, live::Bool, brkht::Float32; logs = nothing)
+    z = (0f0, 0f0, 0f0, 0f0, 0f0)
+    reg = _natcrs_iregn(s)
+    if startswith(eq, "NVB")
+        (h < 1f0 && brkht < 1f0) && return z                          # volinit.f:780 the Jenkins branch: ERRFLAG 4
+        return nvbc_fia!(zeros(Float32, 15), eq, reg, d, h, mtopp, mtops, stump, prod, brkht, live ? 'L' : 'D', 0f0, 0f0, 0,
+                         _fiavbc_fia(s, sp); ctype = s.control.cf_cruise_type[1], logs = logs)
+    end
+    ok, v1, v4, v7 = _fiavbc_woodland_volinit(eq, reg, d, h, mtopp, prod, nvel_formclass(s, sp, d))
+    return ok ? (v1, v4, v7, 0f0, 0f0) : z
+end
+
 """
     nvel_volinit(s, sp, eq, d, h, bark, call, htb; logs) -> NvelVol
 
@@ -93,7 +116,10 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     htb[1] = 0f0; htb[2] = 0f0
     k = b ? 2 : 1
     mdl = SubString(eq, 4, 6); c1 = eq[1]
-    if startswith(eq, "NVB")
+    if !b && nvbeq_form(eq) && mdl != "DVE"
+        v1, v4, v7, ht1, ht2 = nvbeq_cf(s, sp, eq, d, h, "02", top, call.mtops, stp, call.live, call.brkht; logs = logs)
+        return NvelVol(v1, 0f0, v4, v7, 0f0, max(ht1, ht2))
+    elseif startswith(eq, "NVB")
         v = cr_nvb_vol(eq, d, h; bark = bark, topd = call.mtops, stump = stp, bftopd = b ? top : call.mtops,
                        iregn = _natcrs_iregn(s), brkht = call.brkht, ht2td = htb, log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v[1], v[2], v[4], v[7], intl[], htb[k])

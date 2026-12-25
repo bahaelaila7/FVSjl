@@ -308,7 +308,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         iregn = fvsvol_iregn(s)
         bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)
         if !startswith(eq, "I")
-            w = nvel_dve(eq, d, h)
+            w = nvel_dve(eq, d, h; fclass = nvel_formclass(s, sp, d))
             return (max(w.v1, 0f0), d >= dbhmin ? max(w.v4 + w.v7, 0f0) : 0f0, bark, true)
         end
         w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = iregn,
@@ -339,7 +339,8 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     end
     # DVE woodland: NATCRS ends CTKFLG = .TRUE. for every equation (fvsvol.f:509-531), so fmsvol.f:141-142's CFTOPK
     # trims a lost-height DVE snag as well (trim = true).
-    vol1 = (v isa Utah && se[1] == '3') ? nvel_dve(eq, d, h).v1 : r4d2h_vol1(eq, d, h)
+    fc = nvel_formclass(s, sp, d)
+    vol1 = (v isa Utah && se[1] == '3') ? nvel_dve(eq, d, h; fclass = fc).v1 : r4d2h_vol1(eq, d, h; mstem = fc == 1 ? 1 : 0)
     return (max(vol1, 0f0), d >= dbhmin ? max(vol1, 0f0) : 0f0, bark, true)
 end
 
