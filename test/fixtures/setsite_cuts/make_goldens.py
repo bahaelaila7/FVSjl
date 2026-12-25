@@ -43,12 +43,12 @@ def rd_key(v, name, form):
                      'TREELIDB       2'] + fire + ['END', 'TREELIST       0', 'ECHOSUM', 'TREEDATA', 'PROCESS', 'STOP']) + '\n'
 
 # ---- ss_*: variant: (stand, forms); the SETSITE fires 20 years after the inventory
-SS = {'sn': ('210838699010854', 'h ba'), 'ak': ('251006657489998', 'ba'), 'cr': ('2463020010690', 'h'), 'ie': ('11855985010690', 'h'),
+SS = {'CR': ('5278473010690', 'hh'), 'sn': ('210838699010854', 'h ba'), 'ak': ('251006657489998', 'ba'), 'cr': ('2463020010690', 'h'), 'ie': ('11855985010690', 'h'),
       'em': ('3006831010690', 'h si'), 'kt': ('1627650292290487', 'h'), 'ci': ('12276084010690', 'ba'), 'bm': ('645155287126144', 'si'),
       'tt': ('275429817489998', 'si'), 'ec': ('504392203126144', 'si'), 'wc': ('850579142290487', 'si'), 'pn': ('248879504489998', 'si sd ba'),
-      'nc': ('449511803489998', 'si'), 'ca': ('374401353489998', 'si'), 'so': ('850566877290487', 'si'), 'ws': ('446847010497', 'si hh'),
+      'nc': ('449511803489998', 'si'), 'ca': ('374401353489998', 'si'), 'so': ('850566877290487', 'si'), 'ws': ('446847010497', 'si'),
       'oc': ('30193600010497', 'si'), 'op': ('24491988010900', 'si ba')}
-SSHAB = {'ie': 530, 'kt': 530, 'em': 250, 'cr': 20, 'sn': 20, 'ws': 20}
+SSHAB = {'ie': 530, 'kt': 530, 'em': 250, 'cr': 20, 'sn': 20}
 def ss_key(v, stand, form):
     d = os.path.join(fix, 'tiered', v)
     c = sqlite3.connect(f'file:{d}/stands.db?mode=ro', uri=True)
@@ -94,6 +94,7 @@ def cases():
     for v, fs in RD.items():
         for f in fs.split(): yield f'rd_{v}_{f}', v, 'big', rd_key(v, f'{v}_{f}', f)
     for v, (st, fs) in SS.items():
+        v = v.lower()
         for f in fs.split(): yield f'ss_{v}_{f}', v, '-', ss_key(v, st, f)
     for v, fs in CUT.items():
         v = v.lower()
