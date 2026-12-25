@@ -3,5 +3,7 @@ bm_eb10 bm bm
 ie_eb10 ie ie
 ie_ec0 ie ie
 nc_eb5 nc nc
+ne_ec0 ne ne
+sn_ec0 sn sn
 so_eb5 so so
 wc_eb10 wc wc603ra

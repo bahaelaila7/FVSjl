@@ -43,6 +43,12 @@ ie = STANDS['ie']
 CASES.update({'ie_c2': ('ie', ie, VOL('2.0')), 'ie_c3': ('ie', ie, VOL('3.0')),
               'ie_b3': ('ie', ie, BFV('3.0')), 'ie_b4': ('ie', ie, BFV('4.0')),
               'ie_dfb10': ('ie', ie, BFV('10.0', 'DF'))})
+# small board standards (BFMIND 1", BFTOPD 4" — NC 6": nc/logs.f SF(IDU,N) leaves its array below a 5.5" small end) so
+# trees just past the board gate reach the BFVOL floor forms: Allen IE, regression TT (floor always), CR/WC (floor
+# unless 0), SN (ls/bfvol.f, all-zero CUBRDS ⇒ 0), and the LOGS rules at a small top
+SBFV = lambda m, top='4.0': kw('BFVOLUME', '', 'ALL', '1.0', top, '', '', m)
+CASES.update({f'{v}_b10s': (v, STANDS[v], SBFV('10.0')) for v in ('ie', 'tt', 'cr', 'wc', 'sn')})
+CASES.update({'ie_b5s': ('ie', ie, SBFV('5.0')), 'nc_b5s': ('nc', STANDS['nc'], SBFV('5.0', '6.0'))})
 
 # ECON per-log pricing (HRVRVN unit 4) under a legacy method, 10 cycles: the test/fixtures/econ_logs stands with the card
 # inserted before ECON. A legacy board method fills no ECVOL logs (ie/vols.f:135-138, BFLDIA cleared, no NATCRS board call)
@@ -50,7 +56,9 @@ CASES.update({'ie_c2': ('ie', ie, VOL('2.0')), 'ie_c3': ('ie', ie, VOL('3.0')),
 ECON = {'ie_eb10': ('ie', 'ie', BFV('10.0'), None), 'ie_ec0': ('ie', 'ie', VOL('0.0'), None),
         'bm_eb10': ('bm', 'bm', BFV('10.0'), None), 'nc_eb5': ('nc', 'nc', BFV('5.0'), None),
         'so_eb5': ('so', 'so', BFV('5.0'), None), 'ak_eb10': ('ak', 'ak713ra', BFV('10.0'), None),
-        'wc_eb10': ('wc', 'wc603ra', BFV('10.0'), '/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix')}
+        'wc_eb10': ('wc', 'wc603ra', BFV('10.0'), '/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix'),
+        # a legacy cubic leaves VEQNNC blank ⇒ NATCRS's board section runs its own call (BFPFLG 0), whose logs ECVOL prices
+        'sn_ec0': ('sn', 'sn', VOL('0.0'), None), 'ne_ec0': ('ne', 'ne', VOL('0.0'), None)}
 ECON_DIR = os.path.join(here, '..', 'econ_logs')
 
 # FFE (fire/base/fmsvol.f:132-141): FMSVOL dispatches METHC itself and USES what CFVOL/OCFVOL return — the snag boles,

@@ -3,7 +3,8 @@
 # a legacy board method is <v>/bfvol.f — the CUBRDS regression with the Allen-Adams-Prausa top, or METHB 5's <v>/logs.f
 # log rule — behind the board gate, with BFTOPK on BFMAX = VMAX; HT2TD and FVS_InvReference's equation columns go blank
 # where sitset.f leaves VEQNNC/VEQNNB blank. Cases (stand, card) in test/fixtures/legacyvol/make_goldens.py:
-#   <v>_c0 / _c9 (VOLUME 0 / 9), <v>_b10 / _b5 (BFVOLUME 10 / 5), <v>_c0b10, ie_c2/_c3/_b3/_b4 (remapped to 6, FVS48/47),
+#   <v>_c0 / _c9 (VOLUME 0 / 9), <v>_b10 / _b5 (BFVOLUME 10 / 5), <v>_c0b10, <v>_b10s/_b5s (BFMIND 1", small BFTOPD),
+#   ie_c2/_c3/_b3/_b4 (remapped to 6, FVS48/47),
 #   ie_dfb10 (one species). .sum rows + FVS_TreeList + FVS_InvReference hashed cell-for-cell.
 #   <v>_e* (ECON per-log pricing, 10 cycles on the econ_logs stands): .sum rows + FVS_EconSummary/FVS_EconHarvestValue.
 #   <v>_f0 / cr,nc,ie_f5 (FFE FMSVOL's own CFVOL/OCFVOL, 4 cycles): .sum rows + FVS_Carbon/FVS_SnagSum/FVS_Hrv_Carbon.
@@ -39,7 +40,7 @@ const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> start
                          sort(unique(first.(collect(keys(_LV_GOLD))))))
 
 @testset "legacy volume methods" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 147
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 156
 @testset "legacy volume methods vs live: $c" for c in _LV_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
