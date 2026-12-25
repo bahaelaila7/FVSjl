@@ -5,10 +5,10 @@
 # T85D10=TMD10·PMSDIU, T55D10=TMD10·PMSDIL. SDI self-thinning target TN10 → RN=1−(1−(T−TN10)/T)^(1/FINT).
 #   T ≤ T55D10  → TN10=T, RN=0 (below the SDI limit — the emt01 regime; PMSC background dominates).
 #   T > T85D10  → TN10=T85D10 (kill to the 85% line).
-#   middle (55–85%): iterative linear-fn fit (em/morts.f label 220) — DEFERRED (emt01 is below-SDI).
+#   middle (55–85%): iterative linear-fn fit (em/morts.f label 220).
 # Per-tree, ORIGINAL EM species (1-3,7-10,18): RI=0.5/(1+exp(PMSC+PMD·D+PMDSQ·D²)); RIP=RN if SDI limiting
 #   (T>TEM and RN>0) else RI; WKI=P·(1−(1−RIP)^FINT). ADDED species (4-6,11-17,19): KT density Hamilton
-#   (deferred — not in emt01). Reuses the shared self-thinning RDPSRT + snag booking.
+#   . Reuses the shared self-thinning RDPSRT + snag booking.
 # =============================================================================
 
 const EM_PMSC  = Float32[5.45676, 5.26043, 5.55086, 0.0, 0.2118, 0.0, 3.87794, 6.41265, 5.88697, 5.58766,
@@ -77,7 +77,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     icyc = Int(ctl.cycle) + 1                                  # FVS ICYC
     cur_year = current_cycle_year(s)
     zeide = ctl.zeide_sdi
-    dthresh = zeide ? ctl.dbh_zeide : ctl.dbh_stage           # em/morts.f:316-317 LZEIDE?DBHZEIDE:DBHSTAGE skip
+    dthresh = sdi_min_dbh(ctl)           # em/morts.f:316-317 LZEIDE?DBHZEIDE:DBHSTAGE skip
     fr10 = fint / 10.0f0                                       # G = (DG/BARK)*(FINT/10.0)
     # em/morts.f:280 RMSQD==0 ⇒ reset the latched self-thinning line.
     stand_qmd(s) == 0f0 && (s.density.mort_intercept = 0f0; s.density.mort_slope = 0f0)
@@ -105,10 +105,8 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     (icyc > 1 && abs(tt - s.density.tpa_mort) > 1f0) && (s.density.mort_intercept = 0f0; s.density.mort_slope = 0f0)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     tt < 1f0 && @goto morts45                                  # em/morts.f:351 IF(T.LT.1.0) GO TO 45
-    dq0  = sqrt(sdq0 / tt)
-    dq10 = sqrt(sd2sq / tt)
-    dia0 = zeide ? fpow(sumdr0 / tt, 1f0 / 1.605f0) : dq0
-    d10  = zeide ? fpow(sumdr10 / tt, 1f0 / 1.605f0) : dq10
+    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)
+    d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     pmsdil = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0
     # SDICAL(0,SDIMAX) (em/morts.f:454): XMAX after CLMAXDEN sets CONST and the SDIMAX<5 kill-all; BAMAX (sdical.f:203-204,
@@ -123,7 +121,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     @inbounds for i in 1:n; wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]; end
     aved = dsum / wprob
     # MORCON (added-species Hamilton): GMULT/REIN from POT(IPDG/IPDG2(ITYPE,IFOR)).
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # MORCON (em/morts.f:1254-1258), RCON-time
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)
     ipdg  = ifor <= 4 ? EM_IPDG_BITT  : EM_IPDG_LOLO
     ipdg2 = ifor <= 4 ? EM_IPDG2_BITT : EM_IPDG2_LOLO
@@ -234,7 +232,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
             tn += pr
         end
         tn == 0f0 && break
-        d10n = zeide ? fpow(sumdr10n / tn, 1f0 / 1.605f0) : sqrt(sd2sqn / tn)
+        d10n = sdi_mean_dbh(zeide, sd2sqn, sumdr10n, tn)
         ipass == 10 && break
         (abs(d10 - d10n) > 0.1f0 && d10n > dia0) || break
         d10 = d10n

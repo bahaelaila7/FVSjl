@@ -5,10 +5,10 @@
 # T85D10=TMD10·PMSDIU, T55D10=TMD10·PMSDIL. SDI self-thinning target TN10 → RN=1−(1−(T−TN10)/T)^(1/FINT).
 #   T ≤ T55D10  → TN10=T, RN=0 (below the SDI limit — the emt01 regime; PMSC background dominates).
 #   T > T85D10  → TN10=T85D10 (kill to the 85% line).
-#   middle (55–85%): iterative linear-fn fit (tt/morts.f label 220) — DEFERRED (emt01 is below-SDI).
+#   middle (55–85%): iterative linear-fn fit (tt/morts.f label 220).
 # Per-tree, ORIGINAL EM species (1-3,7-10,18): RI=0.5/(1+exp(PMSC+PMD·D+PMDSQ·D²)); RIP=RN if SDI limiting
 #   (T>TEM and RN>0) else RI; WKI=P·(1−(1−RIP)^FINT). ADDED species (4-6,11-17,19): KT density Hamilton
-#   (deferred — not in emt01). Reuses the shared self-thinning RDPSRT + snag booking.
+#   . Reuses the shared self-thinning RDPSRT + snag booking.
 # D10-RECALIBRATION LOOP (tt/morts.f label 10, IPASS≤10): selective percentile mortality raises the post-kill
 #   self-thin diameter D10N above the uniform-growth D10 estimate; FVS re-runs the whole TN10/RN/kill/TTMRT
 #   block with D10←D10N until |D10−D10N|≤0.1 (or D10N≤DIA0, or IPASS=10). Omitting it stopped jl at IPASS=1 and
@@ -52,17 +52,21 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
     while true                                               # ttmrt.f label 100
         jpass += 1
         jpass > 1 && (temkil = short)
-        iswtch = 0; adjust = 1f0
+        iswtch = 0; adjust = 1f0; kilal = false
         while true                                           # ttmrt.f label 105 (NPASS convergence)
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = t.tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0); temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            temsum == 0f0 && (adjust = 1f0; break)            # TEMKIL/0 = the oracle's SIGFPE path; TEMSUM<0 (PASS1<0 ⇒ NPASS≤0) divides as FVS does
+            if temsum == 0f0                                  # guard A (see _varmrt_killall!); TEMSUM<0 divides as FVS does
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                adjust = 1f0; break
+            end
             adjust = temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
@@ -72,6 +76,8 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                 npass <= 0 && break
             elseif adjust > 1.2f0
                 iswtch == 1 && break
+                kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
+                kilal && (adjust = 1f0; break)
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
             else
                 break
@@ -90,7 +96,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
             end
             killed[i] += temwk2[i]
         end
-        (short > 0f0 && pass1 != 0f0) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
+        (short > 0f0 && pass1 != 0f0 && !kilal) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
         npass = trunc(Int, short / pass1) + 1
     end
     return
@@ -163,13 +169,16 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     # tt/morts.f:215-238 DO 20 ISPC / DO 12 I3 / I=IND1(I3) (species-major IND1, D≥DBHZEIDE) — REAL*4 sums in that
     # order; AVED (:297-303) is a separate RECORD-order DSUM/WPROB over all ITRN.
     tt = 0f0; sumdr10 = 0f0; sumdr0 = 0f0; dsum = 0f0; wprob = 0f0
-    dbhz = s.control.dbh_zeide
+    sd2sq = 0f0; sdq0 = 0f0
+    zeide = s.control.zeide_sdi; dbhz = sdi_min_dbh(s.control)      # SDICALC method
     @inbounds for i in _ind1_order(s)
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
         d < dbhz && continue
         bark = tt_bratio(sp, d)
         g = (t.diam_growth[i] / bark) * (fint / 10f0)          # G=(DG/BARK)*(FINT/10.0): DG is on the YR=10 basis in MORTS
-        sumdr10 += pr * fpow(d + g, 1.605f0); sumdr0 += pr * fpow(d, 1.605f0); tt += pr
+        sd2sq += pr * (d * d + (2f0 * d * g + g * g)); sdq0 += pr * fpow(d, 2f0)
+        zeide && (sumdr10 += pr * fpow(d + g, 1.605f0); sumdr0 += pr * fpow(d, 1.605f0))
+        tt += pr
     end
     @inbounds for i in 1:n
         wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]
@@ -185,8 +194,8 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
             (dens.mort_intercept = 0f0; dens.mort_slope = 0f0)
     end
     tt < 1f0 && @goto morts45   # morts.f IF(T.LT.1.0) GO TO 45 (AFTER the reset test) — still reaches CLMORTS
-    dq10 = fpow(sumdr10 / tt, 1f0 / 1.605f0)   # Reineke DR10 (Zeide self-thin diameter; tt/morts.f:267 D10=DR10)
-    dq0  = fpow(sumdr0 / tt, 1f0 / 1.605f0)     # DR0 = pre-growth Reineke diameter
+    dq10 = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)   # tt/morts.f:250-271 D10 = DR10 (Zeide) or DQ10
+    dq0  = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)     # DIA0 = DR0 or DQ0
     aved = dsum / wprob
     # DIA0<0.3 reset (morts.f 374-376)
     if dq0 < 0.3f0; dq10 = 0.3f0 + dq10 - dq0; dq0 = 0.3f0; end
@@ -325,20 +334,21 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
             tokill < 0f0 && (tokill = 0f0)
             _tt_ttmrt!(killed, tokill, s, n)
         end
-        # tt/morts.f DO 30 — recompute the self-thin diameter D10N over the SURVIVORS (Reineke/Zeide; DBHZEIDE=0
-        # ⇒ no DBH gate, FINT/10=1). If it moved > 0.1 (and stayed above DIA0), recalibrate D10 and re-run.
+        # tt/morts.f:694-714 DO 30 — recompute the self-thin diameter D10N over the SURVIVORS (same method and DBH gate). If it moved > 0.1 (and stayed above DIA0), recalibrate D10 and re-run.
         ipass == 10 && break
-        tn_surv = 0f0; sumdr10n = 0f0
+        tn_surv = 0f0; sumdr10n = 0f0; sd2sqn = 0f0
         @inbounds for i in 1:n
             pr = t.tpa[i] - killed[i]
             d = t.dbh[i]; sp = Int(t.species[i])
+            d < dbhz && continue
             bark = tt_bratio(sp, d)
             g = (t.diam_growth[i] / bark) * (fint / 10f0)          # G=(DG/BARK)*(FINT/10.0): DG is on the YR=10 basis in MORTS
-            sumdr10n += pr * fpow(d + g, 1.605f0)
+            sd2sqn += pr * (d * d + (2f0 * d * g + g * g))
+            zeide && (sumdr10n += pr * fpow(d + g, 1.605f0))
             tn_surv += pr
         end
         tn_surv <= 0f0 && break
-        d10n = fpow(sumdr10n / tn_surv, 1f0 / 1.605f0)
+        d10n = sdi_mean_dbh(zeide, sd2sqn, sumdr10n, tn_surv)
         abs(d10 - d10n) <= 0.1f0 && break
         d10n <= dia0 && break                                          # QMD fell below DIA0 — take current kill
         d10 = d10n

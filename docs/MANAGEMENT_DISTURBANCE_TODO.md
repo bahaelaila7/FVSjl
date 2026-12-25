@@ -103,7 +103,7 @@ Legend: ✅ done · 🟡 partial · ⛔ unported · ⚪ N/A in SN · 🧊 C7/C8 
 | VOLUME / BFVOLUME | per-species cubic / board-foot merch-standard overrides (volkey.f:9915/9905) | ✅ **DONE** (kw_volume!/kw_bfvolume! → per-stand Control.sp_* arrays via init_merch_standards! + scheduled apply_volume_overrides!; 0/+species/−SPGROUP). VOLUME DBHMIN gate bit-exact (test_volume_override.jl). **BFVOLUME bit-exact** incl. board feet via the BFPFLG=0 separate board call + Region-8 ≥10ft-product zeroing (test_bfvolume.jl, BFTOPD 9→11). FRMCLS/METHC/METHB ignored (no form-class/method selector in R8 Clark). LFIANVB=.FALSE. for SN |
 | VOLEQNUM | per-species cubic volume-equation override (VEQNNC, initre.f:5061) | ✅ **DONE incl. board feet** (kw_voleqnum! → Control.voleqnum_overrides → apply_voleqnum_overrides! after VOLEQDEF; species via resolve_species alpha/FIA or −N group). Board feet kept on the default equation via the per-stand `sp_bf_vol_eq` snapshot + the BFPFLG=0 separate board-foot call (fvsvol.f:362). **Fully bit-exact vs Fortran** (test_voleqnum.jl, SM→AB eq: total cuft 1368→1419, board feet matches) |
 | CFVOLEQU / BFVOLEQU | per-species cubic/board volume-equation (old keywords) | ⚪ DEPRECATED (initre.f:9900/9950 echo "NO LONGER ACTIVE" + ERRGRO 46/45; the supplemental read is commented out). jl now writes the same FVS46/FVS45 FVS_Error rows (`test_kwgap` labels/sn_splabel) — superseded by VOLEQNUM |
-| FIAVBC | FIA volume/biomass calc switch | ⚪ OUT OF SCOPE — switches to the FIA National Volume Library; FVSjl has only the R8 Clark equations (the SN default LFIANVB=.FALSE.), so the FIA NVB path is unsupported. Recognized no-op (KNOWN_NOOP) so it doesn't error; a stand that sets FIAVBC would diverge (FVSjl stays on R8 Clark) |
+| FIAVBC | FIA volume/biomass calc switch | ✅ PORTED (branch fiavbc) — LFIANVB/NSVB path (nsvb.f NVBC CTYPE 'I'/'F', SETCUBICDFLTS, woodland VOLINIT+WOODLAND_BIO, JENKINS, ECON logs, FFE fmsvol, FVS_FIAVBC_* tables, OC/OP organon/vols.f; BC/ON fall through to PROCESS as live FVS does). Oracle goldens: test/integration/test_fiavbc.jl |
 
 ## 7. Event monitor & activity scheduling (`evmon.f`/`opcycl.f`)
 
@@ -308,8 +308,9 @@ suppresses printed .out tables), `SVS` (visualization), `COVER` (canopy report),
   (The stock oracles SIGSEGV on ALSOTRY — upstream evtact.f bug; goldens from a private evtact-fixed build.)
 - `PTGROUP` 🟡 — definitions parsed (bit-matched to the live echo) and their records consumed; USING a group in SETPTHIN
   (PTGDECD + the cuts.f multi-point THINPT loop) belongs to the thin-species branch — until then jl thins the whole stand.
-- `CHEAPO` ⚪ KNOWN_NOOP — LECON tables go to unit JOSUME only. `ORGANON` ⛔ — OC/OP ORIN sub-block (ORGINFO/ORGVOLS/
-  INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF) unported: jl hard-codes LORGANON=on with default ORGANON options.
+- `CHEAPO` ⚪ KNOWN_NOOP — LECON tables go to unit JOSUME only. `ORGANON` ✅ — OC/OP ORIN sub-block (ORGINFO/ORGVOLS/
+  OSUCFVOL/OSUBFVOL/ORGOFF; INPFILE = ORG_INTREE prepared-.INP tree input, src/engine/organon_intree.jl). Open: ORGINFO
+  version 3 (SMC).
 
 > Next audit-driven ports (most-upstream first): `RANNSEED` + the `SERLCORR`/`*CORR`/`DGSTDEV`/
 > `NOCALIB` calibration-&-correlation cluster (they govern the stochastic DGSCOR path that is
@@ -445,7 +446,7 @@ species groups. The DGSCOR cubic-volume drift is resolved as irreducible Float32
   AND the bare-PLANT scenarios were silently passing for the wrong reason (FVSjl wrongly tripled
   them and the 3× averaging masked the regen DGSCOR tail at ±1). The fix exposed the true ±2 no-trip
   tail; the base+NOTRIPLE stand is bit-exact (test_tripling.jl).
-- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); FVS04 on a blank unit; the redirect needs OPEN (unported).
+- ~~ADDFILE~~ ⚪ unit-redirect include, not a tree-add (verified); FVS04 on a blank unit; the redirect works with OPEN (keyopn.f), ported since.
 - ~~**COMPUTE**~~ ✅ DONE — kw_compute! stores NAME=expression defs (parsed with the event-monitor
   expression parser); cuts! evaluates them each cycle before the IF conditions, and _event_var resolves
   them; bit-exact (COMPUTE MYCYC=CYCLE ≡ direct CYCLE; firing thins match Fortran), test_compute.jl.

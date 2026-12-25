@@ -1,5 +1,5 @@
 # =============================================================================
-# crown.jl (inlandempire) — IE per-tree CCF (ie/ccfcal.f MODE=1) + crown width (MODE=2).
+# crown.jl (inlandempire) — IE per-tree CCF (ie/ccfcal.f MODE=1; live never calls MODE=2, the crown width).
 # stand CCF = Σ CCFT is the RELDEN the DG (dgf!) and height (htgf) chunks read (western polynomial,
 # NOT the eastern crown-width→area path). Per-species dispatch (3 classes) + a large-tree/small-tree split.
 #   CCFT poly (D large):   RD1(sp) + D*RD2(sp) + D^2*RD3(sp)
@@ -11,14 +11,6 @@ const IE_RD2 = Float32[.0167,.0148,.0333,.0270,.0215,.0238,.01676,.0173,.0216,.0
 const IE_RD3 = Float32[.00230,.00338,.00259,.00405,.00363,.00490,.00365,.00259,.00405,.00281,.00363, .00338,.00365,.00405, .00365,.00365,.00365, .00490,.00363,.00490,.00490,.00363,.00363]
 const IE_RDA = Float32[0.009884,0.007244,0.017299,0.015248,0.011109,0.008915,0.009187,0.007875,0.011402,0.007813,0.011109, .007244,.009187,.011402, .009187,.009187,.009187, .008915,.011109,.008915,.008915,.011109,.011109]
 const IE_RDB = Float32[1.6667,1.8182,1.5571,1.7333,1.7250,1.7800,1.7600,1.7360,1.7560,1.7680,1.7250, 1.8182,1.7600,1.7560, 1.7600,1.7600,1.7600, 1.7800,1.7250,1.7800,1.7800,1.7250,1.7250]
-
-# crown-width B1..B6 (ie/ccfcal.f MODE=2, exp form for sp 1:10,12:22; sp 11/23 special).
-const IE_CWB1 = Float32[1.04050,1.02478,1.01685,1.03030,1.02460,1.03597,1.03992,1.02687,1.02886,1.02687,0.0, 1.02478,1.03992,1.02886, 1.03992,1.03992,1.03992, 1.03597,1.02460, 1.03597,1.03597, 1.02460,0.0]
-const IE_CWB2 = Float32[1.27990,0.99889,1.48372,1.14079,1.35223,1.46111,1.58777,1.28027,1.01255,1.49085,0.0, 0.99889,1.58777,1.01255, 1.58777,1.58777,1.58777, 1.46111,1.35223, 1.46111,1.46111, 1.35223,0.0]
-const IE_CWB3 = Float32[0.11941,0.19422,0.27378,0.20904,0.24844,0.26289,0.30812,0.22490,0.30374,0.18620,0.0, 0.19422,0.30812,0.30374, 0.30812,0.30812,0.30812, 0.26289,0.24844, 0.26289,0.26289, 0.24844,0.0]
-const IE_CWB4 = Float32[0.42745,0.59423,0.49646,0.38787,0.41212,0.18779,0.64934,0.47075,0.37093,0.68272,0.0, 0.59423,0.64934,0.37093, 0.64934,0.64934,0.64934, 0.18779,0.41212, 0.18779,0.18779, 0.41212,0.0]
-const IE_CWB5 = Float32[0.0,-0.09078,-0.18669,0.0,-0.10436,0.0,-0.38964,-0.15911,-0.13731,-0.28242,0.0, -0.09078,-0.38964,-0.13731, -0.38964,-0.38964,-0.38964, 0.0,-0.10436, 0.0,0.0, -0.10436,0.0]
-const IE_CWB6 = Float32[-0.07182,-0.02341,-0.01509,0.0,0.03539,0.0,0.0,0.0,0.0,0.0,0.0, -0.02341,0.0,0.0, 0.0,0.0,0.0, 0.03539,0.0, 0.0,0.0, 0.03539,0.0]
 
 """Per-tree CCF contribution (ie/ccfcal.f MODE=1), excluding the ×TPA factor."""
 @inline function ie_tree_ccf(sp::Integer, d::Real)::Float32
@@ -34,34 +26,6 @@ const IE_CWB6 = Float32[-0.07182,-0.02341,-0.01509,0.0,0.03539,0.0,0.0,0.0,0.0,0
         D >= 1f0 && return IE_RD1[sp] + D*IE_RD2[sp] + D*D*IE_RD3[sp]
         return D > 0.1f0 ? IE_RDA[sp] * fpow(D, IE_RDB[sp]) : 0.001f0
     end
-end
-
-"""IE crown width (ie/ccfcal.f MODE=2). JCR = crown ratio (%); barea = BA (or OLDBA under thin/fire).
-IFOR==5 (Colville) uses R6CRWD (deferred). Returns width clamped [0.1, 99.9]."""
-@inline function ie_crown_width(sp::Integer, d::Real, h::Real, jcr::Integer, barea::Real)::Float32
-    (jcr <= 0 || h <= 0 || d <= 0 || barea <= 0) && return 0.1f0
-    D = Float32(d); H = Float32(h)
-    cl = Float32(jcr) * H * 0.01f0
-    cl <= 0f0 && return 0.1f0
-    cw = if sp == 11 || sp == 23
-        if H <= 5f0
-            0.8f0 * H * max(0.5f0, jcr * 0.01f0)
-        elseif H >= 15f0
-            6.90396f0 * fpow(D, 0.55645f0) * fpow(H, -0.28509f0) * fpow(cl, 0.20430f0)
-        else
-            c1 = 0.8f0 * H * max(0.5f0, jcr * 0.01f0)
-            c2 = 6.90396f0 * fpow(D, 0.55645f0) * fpow(H, -0.28509f0) * fpow(cl, 0.20430f0)
-            w = (H - 5f0) * 0.1f0
-            c1 * (1f0 - w) + c2 * w
-        end
-    else
-        ba = barea < 1f0 ? 1f0 : Float32(barea)
-        IE_CWB1[sp] * fexp(IE_CWB2[sp] + IE_CWB3[sp]*flog(cl) + IE_CWB4[sp]*flog(D) +
-                          IE_CWB5[sp]*flog(H) + IE_CWB6[sp]*flog(ba))
-    end
-    cw > 99.9f0 && (cw = 99.9f0)
-    cw < 0.1f0 && (cw = 0.1f0)
-    return cw
 end
 
 # --- crown ratio (ie/crown.f) — chunk 5b. Tables in crown_coefficients.jl (dumped from live). -------------
@@ -94,7 +58,7 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
         lstart && t.ndead > 0 && _ie_dead_crown_dub!(s, p.basal_area, s.control.dg_sd)
         return s
     end
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # CRCONS (ie/crown.f:756), RCON-time
     ba = p.basal_area; relden = p.relative_density
     lnba = ba > 0f0 ? flog(ba) : 0f0; lnrd = relden > 0f0 ? flog(relden) : 0f0
     reldm1 = p.relative_density_prev; oba = p.old_ba; rdm1 = reldm1
@@ -189,7 +153,9 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
                 pdifpy > 0.01f0  && (chg = Float32(icr) * 0.01f0 * fint / 100f0)
                 pdifpy < -0.01f0 && (chg = Float32(icr) * (-0.01f0) * fint / 100f0)
             end
-            icri = trunc(Int, Float32(icr) + (inband ? cmult * chg : chg)*100f0 + 0.50005f0)   # ie/crown.f:511-515
+            xi = Float32(icr) + (inband ? cmult * chg : chg)*100f0 + 0.50005f0                  # ie/crown.f:511-515
+            # an EXP(PCR) past INTEGER*4 converts to -2147483648 (CVTTSS2SI) ⇒ the 5 floor, not the 95 cap
+            icri = abs(xi) < 2147483648f0 ? trunc(Int, xi) : Int(typemin(Int32))
             (lstart && dgsd >= 1f0) && (icri = trunc(Int, bachlo(s.rng, Float32(icri), IE_CRSD)))
             # NIVAR ends with `GO TO 55` (crown.f "END OF NI BLOCK") — it SKIPS the CRMAX cap (which lives on the
             # label-53 CRVAR/LPIJU path, now in _ie_crown_label53). jl formerly applied CRMAX here (NIVAR) and
@@ -402,7 +368,6 @@ function ie_seed_backdated_oldpct!(s::StandState; bratio = nothing)
     have_bagr = sn > 0; have_bagr && (bagr /= Float32(sn))
     # WK5 = WK3²·PROB (CHAR for PCTILE). Live: WK3 = backdated diameter (dense.f:118-128). Dead: HISTORY 6/7 →
     # WK3 = DBH with PROB×FINT/FINTM (notre.f); HISTORY 8/9 → WK3 = 0 (dense.f:86); DBH is kept for the sort key.
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     char = Vector{Float32}(undef, ntot)
     key  = Vector{Float32}(undef, ntot)
     @inbounds for i in 1:nlive
@@ -423,7 +388,7 @@ function ie_seed_backdated_oldpct!(s::StandState; bratio = nothing)
         i = nlive + j; d = t.dbh[i]; key[i] = d
         h = Int(t.history[i])
         # HISTORY 8/9 (older dead, IMC=9) → WK3=0; HISTORY 6/7 (recent dead, IMC=7) → WK3=DBH, PROB inflated
-        char[i] = h >= 8 ? 0f0 : (d*d * t.tpa[i] * fintr)
+        char[i] = h >= 8 ? 0f0 : (d*d * dead_prob(s, i, nlive))
     end
     # INDEX = current-DBH descending (cratet.f:189 RDPSRT), then PCTILE cumulative-from-smallest (pctile.f).
     idx = Vector{Int32}(undef, ntot)

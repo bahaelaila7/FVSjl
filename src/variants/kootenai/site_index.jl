@@ -79,7 +79,7 @@ const KT_KFOR = Int[1, 1, 3, 2, 1, 1, 1, 1, 1, 3, 2, 1]
 function _kt_ifor_igl(kodfor_padded::Int)
     ifordi = kodfor_padded ÷ 100000
     idx = findfirst(==(ifordi), KT_JFOR)
-    idx === nothing && return (8, 1)
+    idx === nothing && return (8, 2)     # not found / KODFOR≤0: forkod.f:108 never runs ⇒ grinit.f:190/193 IFOR=8, IGL=2
     ifor = idx == 12 ? 7 : idx           # Kaniksu 613 → 113 (forkod.f:100-102)
     return (ifor, KT_KFOR[ifor])
 end
@@ -88,13 +88,8 @@ end
 # (1..10, default 8 "to avoid blowups in REGENT & DGF" per forkod.f:125). KOTFOR feeds the DG/REGENT
 # MAPLOC(KOTFOR,ISPC) location-class lookup; stored in p.forest_idx (kt_dgcons! reads it there). Also resolves
 # IFOR (JFOR subscript, for mortality IPDG) + IGL=KFOR(IFOR) (regent sp11) — IGL stored in p.geo_location.
-function kt_forkod!(p)
-    kodfor = Int(p.user_forest_code)
-    # reservation pseudo-code crosswalk (forkod.f:56-71)
-    kodfor == 8109 && (kodfor = 11300000)   # Kootenai off-res trust -> Kaniksu 113
-    kodfor == 8133 && (kodfor = 11000000)   # Flathead reservation   -> Flathead 110
-    kodfor == 8137 && (kodfor = 11800000)   # Coeur d'Alene res.     -> St. Joe  118
-    # pad shorter forest location codes with trailing zeros (forkod.f:78-93)
+# kt/forkod.f:78-93: pad a shorter forest location code with trailing zeros to RFFDDCCC.
+function _kt_forkod_pad(kodfor::Int)
     if 100 <= kodfor <= 9999999
         if     kodfor <= 999;    kodfor *= 100000
         elseif kodfor <= 9999;   kodfor *= 10000
@@ -103,6 +98,19 @@ function kt_forkod!(p)
         else;                    kodfor *= 10
         end
     end
+    return kodfor
+end
+# reservation pseudo-code crosswalk (forkod.f:56-71) then the RFFDDCCC padding (forkod.f:78-93)
+function _kt_kodfor_padded(kodfor::Int)
+    kodfor == 8109 && (kodfor = 11300000)   # Kootenai off-res trust -> Kaniksu 113
+    kodfor == 8133 && (kodfor = 11000000)   # Flathead reservation   -> Flathead 110
+    kodfor == 8137 && (kodfor = 11800000)   # Coeur d'Alene res.     -> St. Joe  118
+    return _kt_forkod_pad(kodfor)
+end
+# IFOR after kt/forkod.f (grinit.f:190 IFOR=8 when the code is ≤0 or not a JFOR forest)
+kt_ifor(kodfor::Int) = kodfor > 0 ? first(_kt_ifor_igl(_kt_kodfor_padded(kodfor))) : 8
+function kt_forkod!(p)
+    kodfor = _kt_kodfor_padded(Int(p.user_forest_code))
     # KOTFOR translation (forkod.f:125-166) — sequential IFs, later matches override earlier
     kotfor = 8
     inter = kodfor - 10000000
@@ -149,6 +157,7 @@ function kt_site_index_setup!(s::StandState)
         # KKTYPE=97 (Kootenai 571 → IE 570). jl skipped it at 0, leaving KKTYPE 0 ⇒ every MAPHAB(KKTYPE,·) lookup
         # (REGENT RHCON, DG) fell to row 1 and ITYPE stayed 0 (REGCAL fixture: sp1 RHCON 1.2117 vs live 1.4341).
         kktype, itype = kt_habtyp(kodtyp_in)
+        s.control.ev_x.setsite_hab > 0 && (kktype = Int(s.control.ev_x.setsite_hab))    # `_setsite_card_index!`
         p.habitat_code  = Int32(kktype)   # KKTYPE for chunk-3 DG (MAPHAB)
         p.habitat_input = Int32(itype)    # ITYPE for sitset BAMAX/SDIDEF
         # ICL5 = "the actual input habitat code" (grinit.f:182-185, default 571), the ESTAB habitat bracket input

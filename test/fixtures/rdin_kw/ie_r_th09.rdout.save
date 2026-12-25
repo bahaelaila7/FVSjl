@@ -1,0 +1,50 @@
+
+
+
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                                  WESTERN ROOT DISEASE MODEL
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                 STAND ID= ie_r_th09                      MANAGEMENT ID= NONE
+                         SUMMARY STATISTICS FOR ROOT DISEASE AREAS (PER ACRE BASED ON DISEASED AREA ONLY)
+----------------------------------------------------------------------------------------------------------------------------------
+                DISEASE STATISTICS         DEAD TREE CHARACTERISTICS        LIVE TREE CHARACTERISTICS
+                                          STUMPS      LOSSES FROM DISEASE
+           --------------------------   ------------  ------------------- -----------------------------------
+                                                                          UNINF    INFECTED         OVERALL
+                                                       NO OF   VOLUME
+                 NO   DISEASE  SPREAD          BA/    TREES   LOSSES     NO OF   NO OF    AVE   MERCH    BA/   NEWLY INFECTED
+                 OF    AREA     RATE   TOTAL   ACRE    KILLED  CU FT      TREES   TREES  %ROOTS  CU FT  ACRE     PROPORTION
+YEAR   AGE TYPE CENTS  ACRES   FT/YR   /ACRE  SQFT    /ACRE   /ACRE      /ACRE   /ACRE INFECTED /ACRE   SQFT INSIDE  EXPAND  TOTAL
+----------------------------------------------------------------------------------------------------------------------------------
+2002    60    P  20   24.94    0.00     0.1     0.2     0.0     0.0        9.9     1.3    31.3      0.     7. 0.000   0.000   0.000
+2012    70    P  20   25.80    0.26     1.3     0.7     1.2    20.1        9.3     0.2    28.8     15.     8. 0.012   0.428   0.027
+2022    80    P  20   26.95    0.39     0.6     0.8     0.2     8.1       64.1     0.2    26.7     19.     9. 0.011   0.429   0.032
+2032    90    P  23   27.64    0.13     0.7     1.2     0.7     9.9       62.4     0.2    27.4     43.    13. 0.000   0.404   0.010
+2042   100    P  23   27.91    0.17     0.7     1.3     0.7    10.6       58.1     0.1    30.1    120.    24. 0.006   0.404   0.010
+2052   110    P  23   29.28    0.43     1.4     1.0     0.1     6.7       98.5     0.5    29.8    173.    38. 0.003   0.405   0.023
+2062   120    P  23   30.47    0.32     0.5     0.9     1.0    21.0       67.2     2.6    15.6    137.    50. 0.021   0.403   0.036
+
+
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                                  WESTERN ROOT DISEASE MODEL
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+                                 STAND ID= ie_r_th09                      MANAGEMENT ID= NONE
+                                   TREES PER ACRE KILLED BY BARK BEETLES IN EACH TIME PERIOD
+
+------------------------------------------------------------------------------------------------------------------------------
+Period   Tree    General                        DBH Class (in inches)                                Row     Species   Total
+Start   Species  Status   ---------------------------------------------------------------------     Total     Total    Before
+(year)                         0-<5     5-<10    10-<15    15-<20    20-<25    25-<30       30+                        Attack
+------------------------------------------------------------------------------------------------------------------------------
+ 2012                     no beetle kill
+
+ 2022                     no beetle kill
+
+ 2032                     no beetle kill
+
+ 2042                     no beetle kill
+
+ 2052                     no beetle kill
+
+ 2062                     no beetle kill
+

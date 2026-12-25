@@ -1,32 +1,12 @@
 # cover.jl — FVS COVER understory-vegetation / canopy-cover extension (covr/ vcovr/ pg/).
 #
-# SCOPE (see scratchpad/cover/HANDOFF.md for full evidence):
-#   COVER is a REPORT-ONLY extension. It reads the tree list + stand density and
-#   emits a text report (CANOPY COVER STATISTICS / SHRUB STATISTICS / SUMMARY /
-#   SHRUB-SMALL CONIFER COMPETITION) to output unit JOSHRB at end of projection.
-#   It does NOT modify tree DBH/HT/PROB/growth/mortality — grep of covr/*.f
-#   vcovr/*.f shows ZERO writes to any tree array (verified). Therefore:
-#     - INERT  = a run without the COVER keyword is byte-identical (LCVATV=.FALSE.).
-#     - VALID  = the emitted report text matches the live oracle FVSem_g16.
-#   COVER draws NO random numbers.  There is NO RNG to port.
-#
-# LINKAGE: real cvin.o (active) is compiled into ALL 18 western variant binaries.
-#   Oracle needs NO relink — the shipped western binary fires COVER on keyword 46.
-#
-# THIS FILE PORTS THE CANOPY-COVER HALF:
-#   * CoverState      — CVCOM subset (canopy path)
-#   * cover_init!      (CVINIT)         — per-stand reset
-#   * kw_coverin!      (CVIN)           — COVER…END keyword-block reader (report-only)
-#   * cover_cvcw!      (CVCW)           — crown-area, DUMP-REPLAY BIT-EXACT vs FVSem_g16
-#   * cover_accumulate! (CVCNOP driver: CVCW+CVSHAP+CVCBMS+CVSUM) per cycle
-#       - _cover_cvshap  (CVSHAP)       — DUMP-REPLAY 351/351 ISHAPE bit-exact
-#       - _cover_cvcbms2 (CVCBMS opt 2) — DUMP-REPLAY 337/351 hex, 14 @1-ULP (libm exp/log)
-#       - _cover_cvsum!  (CVSUM)        — 10-ft height-class canopy geometry
-#   * cover_report      (CVOUT)         — "CANOPY COVER STATISTICS" table emit
-#   The shrub half (CVBROW/CVSCON/CVBCAL/CVCLAS) and pg/ serialization are DEFERRED.
-#
-# VALIDATION: the emitted CANOPY COVER STATISTICS integer table is byte-identical to
-#   FVSem_g16 (EM emt01, 3 cycles) — see test/unit/test_cover.jl and HANDOFF.md.
+# Report-only: no tree array is written and no random number drawn (covr/*.f, vcovr/*.f), so a run differs only in the
+# report. Every western binary links it.
+#   kw_coverin!     CVIN    the COVER … END block
+#   cover_cvbrow!   CVBROW  SAGE, CVSCON/CVBCAL, the shrub predictions
+#   cover_cvcnop!   CVCNOP  CVCW, CVSHAP, CVCBMS, CVSUM, CVCLAS — one row per (cycle, before/after thin)
+#   cover_report    CVOUT   the tables;  cover_nohead_lines  CVNOHD
+# Tests: test/unit/test_cover.jl, test_cvbcal.jl (kernels vs dumps), test/integration/test_kwmethods.jl (report text).
 
 # =====================================================================================
 # CVSHAP crown-shape discriminant coefficients (Moeur 1983; original 11 NI species).
@@ -123,6 +103,8 @@ const _CV_BINT11 = Float32[-2.15894,-5.02156,-2.30430,-2.78090,-4.22701,-2.64034
 const _CV_BCL11  = Float32[1.48969,2.31835,1.52896,1.90272,2.22534,1.69973,1.96060,2.27613,1.64942,1.88712,1.47513]
 const _CV_BINT12 = Float32[-1.94951,-4.73762,-2.05828,-2.43200,-4.17456,-2.24876,-3.13488,-2.93508,-1.60998,-2.74410,-2.63387]
 const _CV_BCL12  = Float32[1.22023,1.98479,1.25837,1.60270,2.00749,1.37600,1.62368,1.96125,1.32649,1.58171,1.35092]
+const _CV_BINT11 = Float32[-2.15894,-5.02156,-2.30430,-2.78090,-4.22701,-2.64034,-3.38394,-3.30673,-2.03919,-3.02050,-2.81317]
+const _CV_BCL11  = Float32[1.48969,2.31835,1.52896,1.90272,2.22534,1.69973,1.96060,2.27613,1.64942,1.88712,1.47513]
 const _CV_BINT2  = Float32[2.666072,1.756537,2.705866,3.115084,2.654572,3.059351,2.622505,3.300852,3.060169,2.452492,2.622505]
 
 # Variant → original-11-species maps (vcovr/cvshap.f DATA MAP** ≡ vcovr/cvcbms.f DATA MAP**, identical in
@@ -174,7 +156,7 @@ end
 
 # Dispatch the CRWDTH source by variant.  EM = the western CWCALC crown-width library
 # (em_cwcalc, base/cwidth.f→cwcalc.f IWHO=0, all 15 EM CWEQN forms) — dump-replay bit-exact
-# vs FVSem_g16.  Other variants need their own CWCALC map (later chunks).
+# vs FVSem_g16.
 @inline function _cover_crwdth(s::StandState, ispc::Int, d::Float32, h::Float32,
                                jcr::Int, ba::Float32)
     if s.variant isa EasternMontana
@@ -190,14 +172,31 @@ end
 # =====================================================================================
 # CoverState — CVCOM subset for the canopy-cover report path.
 # =====================================================================================
+# The shrub half of one (IP1,ITHN) slot (CVBROW/CVSUM/CVCLAS).
+struct ShrubRow
+    pgt0::Float32
+    clow::Float32; cmed::Float32; ctall::Float32; totlcv::Float32
+    asht::Float32
+    sbmass::Float32; twigs::Float32
+    istage::Int
+    issp::Vector{Int}; scv::Vector{Float32}; sht::Vector{Float32}; spb::Vector{Float32}
+    scov::Vector{Float32}
+    trsh::Vector{Float32}   # trees/ac by SHTRHT height threshold (SHRUB-SMALL CONIFER COMPETITION)
+    indsp::Vector{Int}; cind::Vector{Float32}; hind::Vector{Float32}; pind::Vector{Float32}   # SHOWSHRB (cvsum.f DO 130)
+end
+
 """
     CoverRow
 
-One projection-cycle's canopy-cover statistics (CVSUM output for slot IP1, ITHN=1),
-in FVS units. Emitted by `cover_report` as one "CANOPY COVER STATISTICS" block.
+One (IP1,ITHN) slot of CVCOM: the canopy statistics (CVSUM), TIMESD, and the shrub half (`nothing` past 40 years
+since disturbance or without SHRUBS). ITHN=2 is the POST-THIN slot of the same year (grincr.f:346-349).
 """
 struct CoverRow
+    slot::Int                # IP1
+    ithn::Int
     year::Int
+    timesd::Float32          # TIMESD : time since disturbance
+    shrub::Union{Nothing,ShrubRow}
     txht::Vector{Float32}    # TXHT   : trees/ac by 10-ft height class (16)
     pcxht::Vector{Float32}   # PCXHT  : % canopy cover by class (overlap-adjusted)
     proxht::Vector{Float32}  # PROXHT : crown profile area by class
@@ -211,6 +210,7 @@ struct CoverRow
     stdht::Float32           # STDHT  : top/avg height (=AVH)
     sdiam::Float32           # SDIAM  : sum of stem diameters (ft)
     icvage::Int              # ICVAGE : overstory age
+    trsh::Vector{Float32}    # TRSH   : trees/ac by SHTRHT threshold (0 without SHRUBS)
 end
 
 # Shrub-calibration state (covr/cvbcal.f + the SHRBLAYR/SHRUBHT/SHRUBPC keyword inputs).
@@ -255,14 +255,15 @@ mutable struct CoverState <: AbstractCoverState
     active::Bool          # LCVATV: COVER activity scheduled → routinely called
     lcov::Bool            # LCOV:   activity has fired this/earlier cycle
     lcnop::Bool           # LCNOP:  CANOPY sub-keyword (crown shape+biomass) on
-    lbrow::Bool           # LBROW:  SHRUBS sub-keyword on (shrub half — deferred)
+    lbrow::Bool           # LBROW:  SHRUBS sub-keyword on
     lcover::Bool          # LCOVER: emit CANOPY COVER STATISTICS table  (NOCOVOUT→false)
     lshrub::Bool          # LSHRUB: emit SHRUB STATISTICS table         (NOSHBOUT→false)
     lcvsum::Bool          # LCVSUM: emit SUMMARY table                  (NOSUMOUT→false)
     covopt::Int           # COVOPT: foliage-biomass eqn option (default 2)
-    idt::Int              # IDT:    cycle/date the COVER activity turns on
     joshrb::Int           # JOSHRB: output unit for the report (default = main out)
-    crarea::Float32       # CRAREA: sum of crown projection areas (sq ft/ac), CVCW out
+    icvbgn::Int           # ICVBGN: first IP1 reported — the one CVBROW was filling when activity 900 fired
+    idts::Vector{Int}     # dates of the scheduled 900 activities (one per COVER card)
+    crarea::Float32       # CRAREA: sum of crown projection areas (sq ft/ac), CVCW out (kept when ITRN = 0)
     trecw::Vector{Float32}# TRECW(MAXTRE): per-tree crown width used by cover (=CRWDTH)
     rows::Vector{CoverRow}# per-cycle accumulated canopy rows (CVSUM output)
     # -- SHRUBS half (report-only) --
@@ -271,34 +272,29 @@ mutable struct CoverState <: AbstractCoverState
     iphys::Int            # IPHYS:  physiographic position (default 2 = lower slope)
     idist::Int            # IDIST:  disturbance type (default 1 = none)
     shrub_const::Any      # ShrubConst (CVSCON output) computed at cycle 0, else nothing
-    shrub_rows::Vector    # per-cycle ShrubRow (CVBROW/CVSUM/CVCLAS output)
     calib::ShrubCalib     # shrub-calibration inputs/outputs (covr/cvbcal.f)
+    show::Vector{Int}     # ISHOW(1:NSHOW): SHOWSHRB species
+    jcvnoh::Int           # JCVNOH: CVNOHEAD's unit
+    lcvnoh::Bool          # LCVNOH
+    nohead_path::String   # the file JCVNOH is connected to
+    rep_path::String      # the file JOSHRB is connected to when it is not JOSTND ("" = the main output)
+    # -- running state --
+    sage::Float32         # SAGE
+    shrubs::Any           # this call's CVBROW result (ShrubCycle, SBMASS, TWIGS), else nothing
+    timesd::Float32       # TIMESD of this call
+    iage::Int             # IAGE as this cycle's CVCNOP reads it (RESAGE runs after it, fvs.f:406)
+    oldtpa::Float32; ormsqd::Float32; ocvcur::Float32   # grincr.f:291-296 OLDTPA/ORMSQD, OCVCUR(7), before CUTS
+    grincr_cyc::Int       # the cycle those three belong to
+    lfire::Bool           # LFIRE (gradd.f:153): a SIMFIRE this cycle
+    tsd::Vector{Float32}  # TIMESD(IP1,1) of every CVBROW call, also before COVER is on (cvbrow.f:551)
 end
 
+# The per-stand defaults of CVINIT (covr/cvinit.f; called once per stand, initre.f:189 — a second COVER block adds to the
+# first).
 CoverState() = CoverState(false, false, false, false, true, true, true,
-                          2, 1, 0, 0.0f0, Float32[], CoverRow[],
-                          -1.0f0, 0, 2, 1, nothing, Any[], ShrubCalib())
-
-# CVINIT (covr/cvinit.f): initialise per-stand cover flags/arrays.
-function cover_init!(cv::CoverState)
-    cv.lcov   = false
-    cv.lcnop  = false
-    cv.lbrow  = false
-    cv.lcover = true
-    cv.lshrub = true
-    cv.lcvsum = true
-    cv.crarea = 0.0f0
-    empty!(cv.trecw)
-    empty!(cv.rows)
-    cv.sage0  = -1.0f0
-    cv.ihtype = 0
-    cv.iphys  = 2
-    cv.idist  = 1
-    cv.shrub_const = nothing
-    empty!(cv.shrub_rows)
-    cv.calib = ShrubCalib()
-    return cv
-end
+                          2, 0, 0, Int[], 0.0f0, Float32[], CoverRow[],
+                          -1.0f0, 0, 2, 1, nothing, ShrubCalib(), Int[], 24, false, "", "",
+                          -1.0f0, nothing, 0.0f0, 0, 0.0f0, 0.0f0, 0.0f0, 0, false, Float32[])
 
 # =====================================================================================
 # CVIN keyword-block reader.
@@ -306,25 +302,22 @@ end
 """
     kw_coverin!(s, rec, kr)
 
-CVIN (covr/cvin.f): parse the `COVER … END` keyword block.  Report-only — sets the
-CoverState flags and schedules the report; never perturbs the tree record, growth,
-or mortality (INERT).  Sub-keywords handled: CANOPY, SHRUBS, NOCOVOUT, NOSHBOUT,
-NOSUMOUT, COVER (activity-900 schedule → `active`), SHOWSHRB, CVNOHEAD, DEBUG, END.
-The shrub-calibration sub-keywords (SHRBLAYR/SHRUBHT/SHRUBPC) are consumed but their
-calibration effect is deferred with the shrub half.
+CVIN (covr/cvin.f): the `COVER … END` keyword block. Report-only — it never touches the tree record, growth or
+mortality. An unknown sub-keyword or shrub abbreviation is an FVS01.
 """
 function kw_coverin!(s::StandState, rec, kr)
     s.cover === nothing && (s.cover = CoverState())
     cv = s.cover
-    cover_init!(cv)
-    # The base card that entered CVIN is the keyword 'COVER' itself, which cvin.f finds
-    # at TABLE(12) and processes as option 12 (schedule activity 900). Mirror that on
-    # `rec` so the report fires even with no inner COVER sub-card.
     cv.active = true
-    cv.lcov   = true
-    cv.idt    = (length(rec.present) >= 1 && rec.present[1] && rec.values[1] > 0.0f0) ?
-                Int(trunc(rec.values[1])) : 1
-    (length(rec.present) >= 2 && rec.present[2]) && (cv.joshrb = Int(trunc(rec.values[2])))
+    # The card that entered CVIN is COVER itself — option 12, as inside the block: schedule activity 900.
+    function cover_card!(r)
+        push!(cv.idts, r.present[1] && r.values[1] > 0.0f0 ? Int(trunc(r.values[1])) : 1)
+        if r.present[2]
+            cv.joshrb = Int(trunc(r.values[2]))
+            cv.rep_path = cv.joshrb == 16 ? "" : get(kr.units, cv.joshrb, "fort.$(cv.joshrb)")
+        end
+    end
+    cover_card!(rec)
     # The block body follows as sub-keyword records read from `kr` until END/EOF/STOP.
     while true
         r = read_keyword!(kr)
@@ -346,9 +339,9 @@ function kw_coverin!(s::StandState, rec, kr)
         elseif k == "SHRBLAYR"
             _cvin_shrblayr!(cv.calib, r)          # calibration by shrub layer (cvin.f opt 4)
         elseif k == "SHRUBHT"
-            _cvin_shrub_species!(cv.calib, kr, true)   # observed heights (cvin.f opt 5)
+            _cvin_shrub_species!(s, cv.calib, kr, true)   # observed heights (cvin.f opt 5)
         elseif k == "SHRUBPC"
-            _cvin_shrub_species!(cv.calib, kr, false)  # observed covers  (cvin.f opt 6)
+            _cvin_shrub_species!(s, cv.calib, kr, false)  # observed covers  (cvin.f opt 6)
         elseif k == "NOCOVOUT"
             cv.lcover = false
         elseif k == "NOSHBOUT"
@@ -356,17 +349,24 @@ function kw_coverin!(s::StandState, rec, kr)
         elseif k == "NOSUMOUT"
             cv.lcvsum = false
         elseif k == "COVER"           # schedule activity 900 → report is emitted
-            cv.active = true
-            cv.lcov   = true
-            cv.idt    = r.present[1] && r.values[1] > 0.0f0 ? Int(trunc(r.values[1])) : 1
-            r.present[2] && (cv.joshrb = Int(trunc(r.values[2])))
-        elseif k == "SHOWSHRB"
-            read_keyword!(kr)          # one species-selection data record (deferred)
-        elseif k == "CVNOHEAD" || k == "DEBUG"
-            # no-op for the canopy report path
-        else
-            (!isempty(k) && isletter(first(k))) &&
-                push!(s.control.unrecognized_keywords, k)
+            cover_card!(r)
+        elseif k == "SHOWSHRB"        # cvin.f opt 13: one record of 6(6X,A4)
+            rr = read_keyword!(kr)
+            (rr.status == KW_EOF || rr.status == KW_STOP) && break
+            line = rpad(rr.raw, 80); ishow = zeros(Int, 6); nshow = 0
+            for i in 1:6
+                num = _cvb_species_index(line[10i-3:10i])
+                num == 0 && (errgro!(s, 1; irecnt = kr.record_count); continue)
+                num < 32 && (nshow += 1)      # a blank field is not counted, but takes its ISHOW slot
+                ishow[i] = num
+            end
+            cv.show = ishow[1:nshow]
+        elseif k == "CVNOHEAD"        # cvin.f opt 14
+            r.present[1] && (cv.jcvnoh = Int(trunc(r.values[1])))
+            cv.lcvnoh = true
+            cv.nohead_path = get(kr.units, cv.jcvnoh, "fort.$(cv.jcvnoh)")
+        elseif k != "DEBUG"
+            errgro!(s, 1; irecnt = kr.record_count)      # cvin.f: FNDKEY's unknown name
         end
     end
     return nothing
@@ -418,7 +418,7 @@ end
 # SHRUBHT / SHRUBPC (cvin.f opt 5/6): read up to 4 data records, format 8(A4,F6.1);
 # set SHRBHT (isheight) or SHRBPC per species.  "-999" terminates.  Blank abbrev keeps
 # the -99999 dummy.  cvin.f leaves the -99999 for species not listed.
-function _cvin_shrub_species!(cal::ShrubCalib, kr, isheight::Bool)
+function _cvin_shrub_species!(s::StandState, cal::ShrubCalib, kr, isheight::Bool)
     cal.lcal2 = true
     cal.lcalib = true
     target = isheight ? cal.shrbht : cal.shrbpc
@@ -435,7 +435,7 @@ function _cvin_shrub_species!(cal::ShrubCalib, kr, isheight::Bool)
                 done = true
                 break
             end
-            num == 0 && continue           # unknown abbrev (ERRGRO) → skip
+            num == 0 && (errgro!(s, 1; irecnt = kr.record_count); continue)   # unknown abbreviation
             num == 32 && continue          # blank abbrev → keep dummy
             valstr = strip(line[c+5:c+10])
             v = isempty(valstr) ? 0.0f0 : (tryparse(Float32, valstr))
@@ -491,17 +491,28 @@ end
 # CVCBMS (vcovr/cvcbms.f) COVOPT=2 foliage biomass (lbs).
 @inline function _cover_cvcbms2(ispi::Int, d::Float32, h::Float32, cl::Float32,
                                 rd::Float32, dds::Float32, tpa::Float32)
-    alntpa = log(tpa)
+    alntpa = flog(tpa)
     if d < 3.5f0
-        trf = exp(_CV_BINT12[ispi] + _CV_BCL12[ispi]*log(cl)
-                  - 0.12975f0*alntpa + 0.40350f0*log(h))
+        trf = fexp(_CV_BINT12[ispi] + _CV_BCL12[ispi]*flog(cl)
+                  - 0.12975f0*alntpa + 0.40350f0*flog(h))
         trf = trf * 1.13178f0
     else
-        trf = exp(_CV_BINT2[ispi] + 1.468547f0*log(d) + 0.308847f0*log(dds)
-                  - 1.077047f0*log(h) + 0.690825f0*log(cl)
-                  - 0.142096f0*alntpa + 0.399244f0*log(rd))
+        trf = fexp(_CV_BINT2[ispi] + 1.468547f0*flog(d) + 0.308847f0*flog(dds)
+                  - 1.077047f0*flog(h) + 0.690825f0*flog(cl)
+                  - 0.142096f0*alntpa + 0.399244f0*flog(rd))
     end
     return trf
+end
+
+# CVCBMS COVOPT=1 (cvcbms.f:314-345): the equations on tree age, AGE = ITRE(I) + IY(ICYC+1) - IY(1) — ITRE is the plot
+# number, a bug kept.
+@inline function _cover_cvcbms1(ispi::Int, d::Float32, h::Float32, cl::Float32,
+                                rd::Float32, age::Float32, tpa::Float32)
+    alntpa = flog(tpa)
+    d < 3.5f0 && return fexp(_CV_BINT11[ispi] + 0.22823f0*flog(age) + _CV_BCL11[ispi]*flog(cl) -
+                             0.13550f0*alntpa) * 1.12609f0
+    return fexp(_CV_BINT2[ispi] + 2.086241f0*flog(d) - 1.077047f0*flog(h) + 0.690825f0*flog(cl) -
+                0.308847f0*flog(age) - 0.142069f0*alntpa + 0.399244f0*flog(rd)) * 1.06877f0
 end
 
 # CVSUM (covr/cvsum.f) per-tree canopy binning: crown profile area / volume / foliage
@@ -554,8 +565,8 @@ function _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
             z1 < 0.0f0 && (z1 = 0.0f0); z2 < 0.0f0 && (z2 = 0.0f0)
             cst = 1.04720f0*h2*rad*rad/(hc*hc)
             frust = cst*(3f0*hc*hc - 12f0*h1*h1 - 12f0*h1*h2 - 4f0*h2*h2)
-            parea = rad/b1*(y2*sqrt(z2)+b1^2*asin(y2/b1)) -
-                    rad/b1*(y1*sqrt(z1)+b1^2*asin(y1/b1))
+            parea = rad/b1*(y2*sqrt(z2)+b1^2*fasin(y2/b1)) -
+                    rad/b1*(y1*sqrt(z1)+b1^2*fasin(y1/b1))
         elseif ishap == 2                      # cone
             cvolum = 1.04719f0*rad*rad*hc
             cst = 1.04720f0*h2
@@ -565,12 +576,12 @@ function _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
             cvolum = 1.57079f0*rad*rad*hc
             frust = (3.14159f0*rad*rad*h2) -
                     (1.57079f0*h2*rad^2/hc)*(2f0*hc - 2f0*h1 - h2)
-            parea = rad*((y2 + 0.66667f0*hc*(1f0-y2/hc)^1.5f0) -
-                         (y1 + 0.66667f0*hc*(1f0-y1/hc)^1.5f0))
+            parea = rad*((y2 + 0.66667f0*hc*fpow(1f0-y2/hc, 1.5f0)) -     # cvsum.f:445 **1.5 = powf
+                         (y1 + 0.66667f0*hc*fpow(1f0-y1/hc, 1.5f0)))
         else                                   # ishap == 4  paraboloid
             cvolum = 1.57079f0*rad*rad*hc
             frust = (1.57079f0*h2*rad^2/hc)*(2f0*hc - 2f0*h1 - h2)
-            parea = -rad*1.33333f0*hc*((1f0-(y2/hc))^1.5f0 - (1f0-(y1/hc))^1.5f0)
+            parea = -rad*1.33333f0*hc*(fpow(1f0-(y2/hc), 1.5f0) - fpow(1f0-(y1/hc), 1.5f0))   # cvsum.f:455 powf
         end
         prop = frust/cvolum
         proxht[j1] += parea*prob
@@ -581,167 +592,215 @@ function _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
 end
 
 # =====================================================================================
-# cover_accumulate! — the CVCNOP driver (CVCW → CVSHAP → CVCBMS → CVSUM) for one cycle.
-# Report-only: reads the tree list + stand stats, appends one CoverRow.  ITHN=1
-# (pre-thin) only; the post-thin (LTHIN/ITHN=2) path is deferred with the thin seam.
+# The cycle drivers. fvs.f:298-314 (inventory), grincr.f:346-349 (after a thin that removed trees, ITHN=2) and
+# gradd.f:194-261 (cycle end) each call CVBROW then CVCNOP; the cycle-end CVBROW reads the DENSE before ESNUTR, its
+# CVCNOP the one after CROWN/CWIDTH.
 # =====================================================================================
-function cover_accumulate!(cv::CoverState, s::StandState, year::Integer, year0::Integer,
-                           fint::Real)
-    t = s.trees
-    itrn = t.n
-    spmap = _cover_spmap(variant_code(s.variant))
-    ba    = s.plot.basal_area           # BA (for CRWDTH ccfcal MODE=2)
-    fint  = Float32(fint)               # FINT (cycle length; CVCBMS DDS denominator)
-    avh   = s.plot.avg_height           # AVH → STDHT
-    iage  = Int(s.plot.stand_age)       # IAGE
-    # TPROB = Σ PROB over the live records; RMSQD = the stand quadratic mean diameter.
-    tpa = 0.0f0
-    @inbounds for i in 1:itrn
-        tpa += t.tpa[i]
+"OLDTPA/ORMSQD (grincr.f:291-296) and OCVCUR(7), before CUTS."
+function cover_grincr!(cv::CoverState, s::StandState)
+    icyc = Int(s.control.cycle) + 1
+    cv.grincr_cyc == icyc && return cv                  # the .sum driver runs CUTS ahead of grow_cycle!
+    cv.grincr_cyc = icyc
+    t = s.trees; tp = 0.0f0; vol = 0.0f0
+    @inbounds for i in 1:t.n
+        tp += t.tpa[i]; vol += t.tpa[i]*t.cuft_vol[i]
     end
-    rmsqd = stand_qmd(s)                 # RMSQD
+    cv.oldtpa = tp; cv.ocvcur = vol; cv.ormsqd = s.plot.qmd; cv.lfire = false
+    return cv
+end
+
+"COVER's POST-THIN statistics (grincr.f:341-349), on the stand and DENSE a CUTS that removed trees left."
+function cover_post_thin!(cv::CoverState, s::StandState, ocvrem::Float32, fint::Float32)
+    cover_cvbrow!(cv, s, s.plot.basal_area, s.plot.relative_density; lthin = true, ocvrem = ocvrem)
+    return cover_cvcnop!(cv, s, fint; lthin = true)
+end
+
+"IAGE, as RESAGE (resage.f) last left it."
+function _cover_iage(s::StandState)
+    c = s.control; ry = Int(c.age_reset_year)
+    return ry >= 0 ? Int(c.age_reset_age) - ry + Int(c.cycle_year[1]) : Int(s.plot.stand_age)
+end
+
+# CVCW's CRAREA over the live records (cvcw.f); untouched without trees.
+function _cover_crarea!(cv::CoverState, s::StandState, cw)
+    t = s.trees
+    t.n > 0 || return cv.crarea
+    a = 0.0f0
+    @inbounds for i in 1:t.n
+        w = cw(i); a += w*w*t.tpa[i]
+    end
+    return cv.crarea = a*0.785398f0
+end
+
+"""
+    cover_cvbrow!(cv, s, ba, relden; lstart, lthin, ocvrem)
+
+CVBROW (vcovr/cvbrow.f): turn COVER on when its activity is due, advance SAGE, and predict the shrubs of this call.
+"""
+function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float32;
+                       lstart::Bool = false, lthin::Bool = false, ocvrem::Float32 = 0.0f0)
+    c = s.control
+    ip1 = lstart ? 1 : Int(c.cycle) + 2
+    if !cv.lcov && any(d -> act_due(s, d), cv.idts)
+        cv.lcov = true; cv.icvbgn = ip1                 # IP1 = ICYC+1 also from the post-thin call (cvbrow.f:404-416)
+    end
+    cv.iage = _cover_iage(s)
+    cv.shrubs = nothing; cv.timesd = 0.0f0
+    cv.lbrow || return cv
+    lsage = false
+    if lstart
+        cv.ihtype == 0 && (cv.ihtype = _cover_stand_habitat(s))
+        iov, iun, itun, ok = _cvb_habitat(cv.ihtype)
+        ok || (cv.lbrow = false; rcdset!(s, 10); return cv)   # invalid habitat: shrubs off (cvbrow.f:446-454, RCDSET 10)
+        cv.sage = cv.sage0 < 0.0f0 ? Float32(cv.iage) : cv.sage0
+        cv.sage < 3.0f0 && (cv.sage = 3.0f0; lsage = true)
+        cv.shrub_const = cvscon(s.plot.slope, s.plot.elevation, s.plot.aspect, iov, iun, cv.iphys,
+                                _cvb_inf(variant_code(s.variant), Int(s.plot.forest_idx)), cv.idist, itun)
+    elseif !lthin
+        # A RESETAGE due this cycle: SAGE = A(1), but OPGET (I,0,…) fetches no parameter — A(1) is whatever is in memory
+        # (FVSie_up: SIGFPE in the equations, cvbrow.f:516). Here SAGE takes the age on the card, as the code intends.
+        for a in _cycle_acts(s, c.acts.resage); cv.sage = a.params[1]; end
+        cy = Int(c.cycle)
+        cv.sage += Float32(cycle_year_at(c, cy + 1) - cycle_year_at(c, cy))
+    else
+        crarea = _cover_crarea!(cv, s, i -> stored_crwdth(s, i))
+        pctest = crarea/43560.0f0
+        vtest = ocvrem/cv.ocvcur
+        (vtest < 0.20f0 || pctest > 0.50f0) || (cv.sage = 3.0f0; lsage = true)
+        cv.calib.lcalib = false
+    end
+    sage = cv.sage
+    cv.timesd = sage
+    lthin || (while length(cv.tsd) < ip1; push!(cv.tsd, NaN32); end; cv.tsd[ip1] = sage)
+    if cv.lcov
+        sage > 40.0f0 && return cv
+        cal = cv.calib
+        cyc = cvbrow_cycle(cv.shrub_const::ShrubConst, sage, ba, cv.idist; cal = cal, lstart = lstart)
+        # Irwin & Peek shrub biomass / twig production (GF/CLUN, WRC/CLUN, WH/CLUN only).
+        sbmass = 0.0f0; twigs = 0.0f0
+        ih = cv.ihtype
+        if ih == 520 || ih == 530 || ih == 570
+            igf = ih == 520 ? 1.0f0 : 0.0f0
+            ice = ih == 530 ? 1.0f0 : 0.0f0
+            sbmass = _f32exp(5.52f0 + 1.29f0*_f32log(sage) - 0.1f0*sage - 0.01f0*relden) * 0.8921791f0
+            twigs  = _f32exp(2.67f0 + 0.98f0*_f32log(sage) - 0.08f0*sage - 0.09f0*relden +
+                             0.69f0*igf + 0.52f0*ice) * 10.76387f0
+        end
+        if cal.lcalib
+            lstart && cvbcal!(cal, cyc.sh, cyc.pbcv, cyc.pb, cyc.htindx, cyc.totlcv)
+            cyc = _cvbcal_apply(cal, cyc)
+        end
+        cv.shrubs = (cyc, sbmass, twigs)
+    end
+    lsage && (cv.sage -= 3.0f0)
+    return cv
+end
+
+"""
+    cover_cvcnop!(cv, s, fint; lthin)
+
+CVCNOP (covr/cvcnop.f): CVCW → CVSHAP → CVCBMS → CVSUM → CVCLAS over the current tree list, one row for this call's
+(IP1,ITHN) slot. `fint` is FINT as CVCBMS reads it.
+"""
+function cover_cvcnop!(cv::CoverState, s::StandState, fint::Real; lthin::Bool = false)
+    cv.lcov || return cv
+    t = s.trees; c = s.control
+    itrn = t.n
+    slot = Int(c.cycle) + 1; ithn = lthin ? 2 : 1
+    year = Int(cycle_year_at(c, Int(c.cycle))); year0 = Int(c.cycle_year[1])
+    spmap = _cover_spmap(variant_code(s.variant))
+    ba    = s.plot.basal_area; avh = s.plot.avg_height; fint = Float32(fint)
+    cw_(i) = lthin ? stored_crwdth(s, i) :                # CWIDTH does not run after CUTS
+             _cover_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]), ba)
+    crarea = _cover_crarea!(cv, s, cw_)
+    tprob = 0.0f0
+    @inbounds for i in 1:itrn; tprob += t.tpa[i]; end
+    # cvshap.f:348 / cvcbms.f:282-285
+    tpa_s = lthin ? cv.oldtpa : tprob
+    old = lthin || cv.lfire
+    rmsqd = lthin ? s.plot.qmd : stand_qmd(s)
+    rmsd = old && cv.ormsqd > 0.0f0 ? cv.ormsqd : rmsqd
+    tpa_b = old && cv.oldtpa > 0.0f0 ? cv.oldtpa : tprob
+    ageyr = lthin ? Int(cycle_year_at(c, Int(c.cycle) + 1)) - year0 : year - year0      # IY(ICYC+1)-IY(1)
 
     txht   = zeros(Float32, 16); pcxht  = zeros(Float32, 16)
     proxht = zeros(Float32, 16); volxht = zeros(Float32, 16)
     cfbxht = zeros(Float32, 16); crxht  = zeros(Float32, 16)
     sd2xht = zeros(Float32, 16)          # SD2XHT: Σ DBH² by top-height class (for CVCLAS)
-    trsh   = zeros(Float32, 11)          # TRSH: trees/ac by SHTRHT height threshold (shrub-conifer table)
-    htmax  = 0.0f0; htmin = 999.0f0
+    trsh   = zeros(Float32, 11)          # TRSH: trees/ac by SHTRHT height threshold
+    htmax  = 0.0f0; htmin = itrn > 0 ? 999.0f0 : 0.0f0
     sdiam = 0.0f0
-
     @inbounds for i in 1:itrn
-        dbh  = t.dbh[i]
-        ht   = t.height[i]
-        icr  = Int(t.crown_pct[i])       # ICR (integer %)
-        prob = t.tpa[i]
-        dg   = t.diam_growth[i]
-        itopc = trunc(Int, ht / 10.0001f0) + 1; itopc > 16 && (itopc = 16)
-        sd2xht[itopc] += dbh*dbh*prob
+        dbh = t.dbh[i]; ht = t.height[i]; icr = Int(t.crown_pct[i]); prob = t.tpa[i]
+        itop = trunc(Int, ht / 10.0001f0) + 1; itop > 16 && (itop = 16)
+        sd2xht[itop] += dbh*dbh*prob
         ht > htmax && (htmax = ht); ht < htmin && (htmin = ht)
-        # --- CVCW: TRECW(I) = CRWDTH(I) (variant forest-grown crown width) ---
-        cw   = _cover_crwdth(s, Int(t.species[i]), dbh, ht, icr, ba)
-
-        ispi = spmap === nothing ? 1 : spmap[Int(t.species[i])]
-        cr   = Float32(icr) / 100.0f0
-        rad  = cw * 0.5f0
-
-        # --- CVSHAP: crown shape ---
-        ishap = _cover_cvshap(ispi, dbh, ht, cr, rad, tpa)
-
-        # --- CVCBMS (COVOPT=2): foliage biomass ---
-        cl_b = Float32(icr) * ht / 100.0f0
-        rd   = dbh / rmsqd
-        dds  = (2f0*dbh*dg + dg*dg) / fint
-        dds < 0.0001f0 && (dds = 0.0001f0)
-        trfbms = _cover_cvcbms2(ispi, dbh, ht, cl_b, rd, dds, tpa)
-
-        # --- SHRUB-SMALL CONIFER COMPETITION tree tally (cvsum.f DO 300, LBROW): bin HT
-        #     into the 11 SHTRHT thresholds (cumulated after the loop). Report-only. ---
-        if cv.lbrow
+        cw = cw_(i)
+        if cv.lbrow                      # cvsum.f DO 160
             hm1 = -1.0f0
-            @inbounds for ih in 1:11
+            for ih in 1:11
                 hc = _CVSUM_SHTRHT[ih]
                 (ht > hm1 && ht <= hc) && (trsh[ih] += prob)
                 hm1 = hc
             end
         end
-
-        # --- CVSUM: bin this tree into 10-ft height classes (canopy path) ---
-        _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht,
-                           ishap, cw, dbh, ht, icr, prob, trfbms)
+        if !cv.lcnop                     # cvsum.f `IF (.NOT. LCNOP) GO TO 300`
+            txht[itop] += prob; crxht[itop] += 0.785398f0*cw*cw*prob
+            continue
+        end
+        ispi = spmap === nothing ? 1 : spmap[Int(t.species[i])]
+        ishap = _cover_cvshap(ispi, dbh, ht, Float32(icr) / 100.0f0, cw * 0.5f0, tpa_s)
+        cl = Float32(icr) * ht / 100.0f0
+        rd = dbh / rmsd
+        trfbms = if cv.covopt == 2
+            dg = _ev_dg(s, i)            # DG(I): cycle 1's is the DO-220 calibration DG
+            dds = (2f0*dbh*dg + dg*dg) / fint
+            dds < 0.0001f0 && (dds = 0.0001f0)
+            _cover_cvcbms2(ispi, dbh, ht, cl, rd, dds, tpa_b)
+        else
+            _cover_cvcbms1(ispi, dbh, ht, cl, rd, Float32(Int(t.plot_id[i]) + ageyr), tpa_b)
+        end
+        _cover_cvsum_tree!(txht, crxht, proxht, volxht, cfbxht, ishap, cw, dbh, ht, icr, prob, trfbms)
         sdiam += dbh*prob/12.0f0
     end
 
-    # totals & overlap adjustment (CVSUM DO 350)
+    # totals & overlap adjustment (cvsum.f DO 350)
     tretot = 0.0f0; tpctcv = 0.0f0; tproar = 0.0f0; tcvol = 0.0f0; totbms = 0.0f0
-    @inbounds for j in 1:16
-        pcxht[j] = crxht[j]/435.6f0
-        tpctcv += pcxht[j]
-        pcxht[j] = 100.0f0*(1.0f0 - exp(-0.01f0*pcxht[j]))
-        tretot += txht[j]
-        tproar += proxht[j]
-        tcvol  += volxht[j]
-        totbms += cfbxht[j]
-    end
-    tpctcv = 100.0f0*(1.0f0 - exp(-0.01f0*tpctcv))
-    icvage = iage + (Int(year) - Int(year0))
-
-    push!(cv.rows, CoverRow(Int(year), txht, pcxht, proxht, volxht, cfbxht,
-                            tretot, tpctcv, tproar, tcvol, totbms, avh, sdiam, icvage))
-
-    # ---- SHRUB half (CVBROW→CVSUM shrub→CVCLAS); report-only -------------------------
-    if cv.lbrow
-        # cumulate trsh from the top (cvsum.f DO 399: TRSH[j] += TRSH[j+1]) so each column
-        # J = trees/ac with HT greater than SHTRHT[J-1] (display heights 0.0,0.5,…,20.0).
-        @inbounds for j in 10:-1:1
+    if itrn > 0
+        @inbounds for j in 1:16
+            pcxht[j] = crxht[j]/435.6f0
+            tpctcv += pcxht[j]
+            pcxht[j] = 100.0f0*(1.0f0 - fexp(-0.01f0*pcxht[j]))
+            tretot += txht[j]
+            tproar += proxht[j]
+            tcvol  += volxht[j]
+            totbms += cfbxht[j]
+        end
+        tpctcv = 100.0f0*(1.0f0 - fexp(-0.01f0*tpctcv))
+        @inbounds for j in 10:-1:1                        # DO 399
             trsh[j] += trsh[j+1]
         end
-        _cover_shrub_cycle!(cv, s, Int(year), Int(year0), ba, avh, iage, rmsqd,
-                            crxht, sd2xht, htmax, htmin, trsh)
     end
+
+    shrub = nothing
+    if cv.shrubs !== nothing
+        cyc, sbmass, twigs = cv.shrubs::Tuple{ShrubCycle,Float32,Float32}
+        ss = cvsum_shrub(cyc)
+        istage = cvclas(cv.timesd, s.plot.relative_density, avh, ss.tallsh, cyc.totlcv, crxht, sd2xht, txht, crarea,
+                        lthin ? cv.ormsqd : rmsqd, htmax, htmin)
+        # SHOWSHRB (cvsum.f DO 130). A blank field is species 32: CVSUM reads one element past each array, which in /CVCOM/ is
+        # PCON(1), SHRBHT(1) (-99999 unless SHRUBHT set it) and PBCV(1); CVOUT names it OTHR.
+        sel = [j for j in cv.show if 1 <= j <= 32]
+        shrub = ShrubRow(cyc.pgt0, ss.clow, ss.cmed, ss.ctall, cyc.totlcv, ss.asht, sbmass, twigs, istage,
+                         ss.issp, ss.scv, ss.sht, ss.spb, ss.scov, trsh,
+                         sel, Float32[j > 31 ? cyc.pcon1 : cyc.pbcv[j] for j in sel],
+                         Float32[j > 31 ? cv.calib.shrbht[1] : cyc.sh[j] for j in sel],
+                         Float32[100.0f0*(j > 31 ? cyc.pbcv[1] : cyc.pb[j]) for j in sel])
+    end
+    push!(cv.rows, CoverRow(slot, ithn, year, cv.timesd, shrub, txht, pcxht, proxht, volxht, cfbxht,
+                            tretot, tpctcv, tproar, tcvol, totbms, avh, sdiam, cv.iage + year - year0, cv.lbrow ? trsh : zeros(Float32, 11)))
     return cv
 end
-
-# Drive one cycle of the shrub half.  Computes CVSCON constants at cycle 0, then the
-# per-cycle CVBROW predictions, the CVSUM shrub aggregation, and the CVCLAS stage.
-function _cover_shrub_cycle!(cv::CoverState, s::StandState, year::Int, year0::Int,
-                             ba::Float32, avh::Float32, iage::Int, rmsqd::Float32,
-                             crxht::Vector{Float32}, sd2xht::Vector{Float32},
-                             htmax::Float32, htmin::Float32, trsh::Vector{Float32})
-    idist = cv.idist
-    # SAGE: time since disturbance.  Start value from card (−1 ⇒ stand age), floored at 3.
-    sstart = cv.sage0 < 0.0f0 ? Float32(iage) : cv.sage0
-    sstart < 3.0f0 && (sstart = 3.0f0)          # LSAGE clamp (subtract-3 quirk deferred)
-    sage = sstart + Float32(year - year0)
-    sage > 40.0f0 && return cv                   # shrubs not computed past 40 yr
-
-    # LSTART = first shrub cycle (== cycle 0): CVSCON + CVBCAL calibration run once here.
-    lstart = cv.shrub_const === nothing
-    # CVSCON constants (once, at cycle 0 / first shrub cycle).
-    if cv.shrub_const === nothing
-        ihtype = cv.ihtype == 0 ? _cover_stand_habitat(s) : cv.ihtype
-        iov, iun, itun, ok = _cvb_habitat(ihtype)
-        ok || (cv.lbrow = false; return cv)      # invalid habitat → shrubs off
-        cv.ihtype = ihtype
-        inf = _cvb_inf(variant_code(s.variant), Int(s.plot.habitat_input) == 0 ? 1 : 1)
-        cv.shrub_const = cvscon(s.plot.slope, s.plot.elevation, s.plot.aspect,
-                                iov, iun, cv.iphys, inf, idist, itun)
-    end
-    sc = cv.shrub_const::ShrubConst
-
-    cal = cv.calib.lcalib ? cv.calib : nothing
-    cyc = cvbrow_cycle(sc, sage, ba, idist; cal=cal, lstart=lstart)
-    # CVBCAL: compute correction factors at cycle 0, then apply each cycle (cvbrow DO 63/65).
-    if cal !== nothing
-        lstart && !cal.computed &&
-            cvbcal!(cal, cyc.sh, cyc.pbcv, cyc.pb, cyc.htindx, cyc.totlcv)
-        cyc = _cvbcal_apply(cal, cyc)
-    end
-    ss  = cvsum_shrub(cyc)
-    relden = s.plot.relative_density
-    crarea = sum(crxht)
-    istage = cvclas(sage, relden, avh, ss.tallsh, cyc.totlcv,
-                    crxht, sd2xht, _cover_txht(cv), crarea, rmsqd, htmax, htmin)
-
-    # Irwin & Peek shrub biomass / twig production (GF/CLUN, WRC/CLUN, WH/CLUN only).
-    sbmass = 0.0f0; twigs = 0.0f0
-    ih = cv.ihtype
-    if ih == 520 || ih == 530 || ih == 570
-        igf = ih == 520 ? 1.0f0 : 0.0f0
-        ice = ih == 530 ? 1.0f0 : 0.0f0
-        sbmass = _f32exp(5.52f0 + 1.29f0*_f32log(sage) - 0.1f0*sage - 0.01f0*relden) * 0.8921791f0
-        twigs  = _f32exp(2.67f0 + 0.98f0*_f32log(sage) - 0.08f0*sage - 0.09f0*relden +
-                         0.69f0*igf + 0.52f0*ice) * 10.76387f0
-    end
-
-    push!(cv.shrub_rows, ShrubRow(year, sage, cyc.pgt0, ss.clow, ss.cmed, ss.ctall,
-                                  cyc.totlcv, ss.asht, ss.tallsh, sbmass, twigs, istage,
-                                  ss.issp, ss.scv, ss.sht, ss.spb, ss.scov, trsh))
-    return cv
-end
-
-# TXHT for the current cycle = the tree-count-by-class of the row just pushed.
-_cover_txht(cv::CoverState) = isempty(cv.rows) ? zeros(Float32,16) : cv.rows[end].txht
 
 # =====================================================================================
 # CVOUT — emit the "CANOPY COVER STATISTICS" table (canopy path; report-only).
@@ -755,12 +814,43 @@ function _cover_stand_header(io, stand_id, mgmt_id, title)
     println(io)
 end
 
+"""
+    cover_run_rows!(mem, cv, years)
+
+The CVSUM arrays are one COMMON for the whole run and CVINIT does not clear them. A COVER whose date never comes leaves ICVBGN = 0,
+so CVOUT prints every slot of the stand (cvout.f:86/276/391/512) as the arrays stand: zero, or what an earlier stand of the run put
+there, with this stand's TIMESD when SHRUBS is on. `mem` holds the pre-thin row of each slot; `years` is IOSUM(1,1:NCYC+1).
+"""
+function cover_run_rows!(mem::Dict{Int,CoverRow}, cv::CoverState, years)
+    z16() = zeros(Float32, 16); z12() = zeros(Float32, 12); z11() = zeros(Float32, 11)
+    if cv.icvbgn == 0
+        empty!(cv.rows)
+        for (i, y) in enumerate(years)
+            m = get(mem, i, nothing)
+            m === nothing && (m = CoverRow(i, 1, 0, 0f0, nothing, z16(), z16(), z16(), z16(), z16(), 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, z11()))
+            sh = m.shrub === nothing ? ShrubRow(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, zeros(Int, 12), z12(), z12(), z12(), z11(), z11(),
+                                                Int[], Float32[], Float32[], Float32[]) : m.shrub
+            k = length(cv.show); pad(v) = [j <= length(v) ? v[j] : zero(eltype(v)) for j in 1:k]
+            sh = ShrubRow((getfield(sh, f) for f in 1:14)..., m.trsh, pad(sh.indsp), pad(sh.cind), pad(sh.hind), pad(sh.pind))
+            td = i <= length(cv.tsd) && !isnan(cv.tsd[i]) ? cv.tsd[i] : m.timesd
+            push!(cv.rows, CoverRow(i, 1, Int(y), td, sh, (getfield(m, f) for f in 6:19)...))
+        end
+    end
+    for r in cv.rows
+        r.ithn == 1 || continue
+        old = get(mem, r.slot, nothing)
+        sh = r.shrub === nothing && old !== nothing ? old.shrub : r.shrub
+        mem[r.slot] = CoverRow(r.slot, 1, r.year, r.timesd, sh, (getfield(r, f) for f in 6:19)...)
+    end
+    return cv
+end
+
 function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
                       mgmt_id::AbstractString, title::AbstractString)
-    has_canopy = cv.lcover && cv.lcnop && !isempty(cv.rows)
-    has_shrub  = cv.lshrub && cv.lbrow && !isempty(cv.shrub_rows)
-    has_sum    = cv.lcvsum && (cv.lcnop || cv.lbrow) &&
-                 (!isempty(cv.rows) || !isempty(cv.shrub_rows))
+    rows = CoverRow[r for r in cv.rows if r.slot >= cv.icvbgn]
+    has_canopy = cv.lcover && cv.lcnop
+    has_shrub  = cv.lshrub && cv.lbrow
+    has_sum    = cv.lcvsum && (cv.lcnop || cv.lbrow)
     (has_canopy || has_shrub || has_sum) || return io
     if has_canopy
     _cover_stand_header(io, stand_id, mgmt_id, title)
@@ -784,10 +874,10 @@ function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
             "70.1-  80.1-  90.1- 100.1- 110.1- 120.1- 130.1- 140.1- 150.1+")
     println(io, "YEAR       10.0'  20.0'  30.0'  40.0'  50.0'  60.0'  70.0'  ",
             "80.0'  90.0' 100.0' 110.0' 120.0' 130.0' 140.0' 150.0' ",
-            " "^7, "TOTAL")
+            " "^9, "TOTAL")
     println(io, "-"^130)
-    for row in cv.rows
-        println(io, lpad(row.year, 4))
+    for row in rows
+        println(io, _cover_year_label(row))
         _cover_emit_line(io, "    TREES", row.txht, row.tretot)
         _cover_emit_line(io, "    COVER", row.pcxht, row.tpctcv)
         _cover_emit_line(io, "     AREA", row.proxht, row.tproar)
@@ -796,13 +886,50 @@ function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
         println(io)
     end
     end  # has_canopy
-    (has_shrub && cv.calib.lcalib && cv.calib.computed) &&
+    (has_shrub && (cv.calib.lcal1 || cv.calib.lcal2)) &&
         _cover_calib_stats(cv, io, stand_id, mgmt_id, title)
-    has_shrub && _cover_shrub_stats(cv, io, stand_id, mgmt_id, title)
-    has_sum   && _cover_summary(cv, io, stand_id, mgmt_id, title)
-    # SHRUB-SMALL CONIFER COMPETITION follows the summary on the same page (cvout.f 9090).
-    (has_sum && cv.lbrow && !isempty(cv.shrub_rows)) && _cover_shrub_conifer(cv, io)
+    has_shrub && _cover_shrub_stats(cv, rows, io, stand_id, mgmt_id, title)
+    has_sum   && _cover_summary(cv, rows, io, stand_id, mgmt_id, title)
+    # SHRUB-SMALL CONIFER COMPETITION follows the summary on the same page (cvout.f 9090; KODE 3 skips it).
+    (has_sum && cv.lbrow) && _cover_shrub_conifer(rows, io)
     return io
+end
+
+# cvout.f 9071 / 9070
+_cover_year_label(r::CoverRow) = lpad(r.year, 4) * (r.ithn == 2 ? ":POST-THIN" : "")
+
+# ICVAGE(IP1): one value per slot, so a POST-THIN call's stands for both lines.
+function _cover_icvage(rows::Vector{CoverRow}, r::CoverRow)
+    k = findlast(x -> x.slot == r.slot, rows)
+    return rows[k].icvage
+end
+
+"""
+CVNOHD (covr/cvnohd.f, called first by CVOUT): the CVNOHEAD records — the summary data of every slot without headings.
+"""
+function cover_nohead_lines(cv::CoverState, stand_id::AbstractString, mgmt_id::AbstractString)
+    out = String[]
+    (cv.lcov && cv.lcvnoh) || return out
+    rows = CoverRow[r for r in cv.rows if r.slot >= cv.icvbgn]
+    fi(x, w) = (v = string(x); length(v) > w ? "*"^w : lpad(v, w))
+    ff(x, w) = (v = @sprintf("%.1f", x); length(v) > w ? "*"^w : lpad(v, w))
+    for r in rows
+        sh = r.shrub
+        l = rpad(stand_id, 26)[1:26] * " " * rpad(mgmt_id, 4)[1:4] * fi(r.year, 5) * fi(r.ithn, 2) * fi(_cv_ifix(r.timesd), 3)
+        if sh === nothing
+            r.timesd <= 40.0f0 ?
+                (l *= fi(0,3)^5 * ff(0f0,5) * fi(0,6) * ff(0f0,5) * fi(0,3)) : (l *= " "^34)
+        else
+            l *= fi(_cv_ifix(sh.pgt0*100f0),3) * fi(_cv_ifix(sh.clow),3) * fi(_cv_ifix(sh.cmed),3) *
+                 fi(_cv_ifix(sh.ctall),3) * fi(_cv_ifix(sh.totlcv),3) * ff(sh.asht,5) * fi(_cv_ifix(sh.sbmass),6) *
+                 ff(sh.twigs,5) * fi(sh.istage,3)
+        end
+        l *= fi(_cover_icvage(rows, r),5) * fi(_cv_ifix(r.stdht),5) * fi(_cv_ifix(r.tpctcv),5) *
+             fi(_cv_ifix(r.totbms),6) * fi(_cv_ifix(r.sdiam),5) * fi(_cv_ifix(r.tretot),6) *
+             fi(_cv_ifix(r.proxht[1]),6) * fi(_cv_ifix(r.proxht[2]),6) * fi(_cv_ifix(r.tproar),6) * " "^12
+        push!(out, l)
+    end
+    return out
 end
 
 function _cover_emit_line(io::IO, label::AbstractString,
@@ -1052,8 +1179,8 @@ end
 function cvscon(slope::Float32, elev::Float32, aspect::Float32,
                 iov::Int, iun::Int, iphys::Int, inf::Int, idist::Int, itun::Int)
     slopec = slope - 0.266f0
-    sxcos  = slope * cos(aspect)
-    sxsin  = slope * sin(aspect)
+    sxcos  = slope * fcos(aspect)
+    sxsin  = slope * fsin(aspect)
     alnel  = _f32log(elev)
 
     pcon = Vector{Float32}(undef, 31)
@@ -1156,8 +1283,6 @@ end
 
 # ---- from cover_shrub_cvbrow.jl ----
 # cover_shrub_cvbrow.jl — CVBROW per-cycle shrub predictions (vcovr/cvbrow.f).
-# Appended to cover_shrub.jl at merge time.  RESIDC/RESIDH = 0 (no-calibration path;
-# the SHRBLAYR/SHRUBHT/SHRUBPC calibration terms are deferred with CVBCAL).
 
 # POTHER(4,31): [TCOV, BA, 1/SAGE, BA/SAGE]  (POTH1/POTH2)
 const _CVB_POTHER = reshape(Float32[
@@ -1211,7 +1336,9 @@ struct ShrubCycle
     cabht::Vector{Float32}
     totlcv::Float32
     htindx::Vector{Int}
+    pcon1::Float32        # PCON(1): what PBCV(32) reads (/CVCOM/ order PB, PBCV, PCON), for a blank SHOWSHRB field
 end
+ShrubCycle(a::Vararg{Any,9}) = ShrubCycle(a..., 0f0)
 
 const _CVB_ZERO31 = zeros(Float32, 31)
 
@@ -1308,7 +1435,7 @@ function cvbrow_cycle(sc::ShrubConst, sage::Float32, ba::Float32, idist::Int;
         pbcv[k] = pb[k]*cv[k]
         totlcv += pbcv[k]
     end
-    return ShrubCycle(pgt0, tcov, pb, sh, cv, pbcv, cabht, totlcv, htindx)
+    return ShrubCycle(pgt0, tcov, pb, sh, cv, pbcv, cabht, totlcv, htindx, pcon[1])
 end
 
 # per-species % cover (cvbrow.f labels 51..531).  RESIDH(k) (calibration method 2)
@@ -1496,7 +1623,7 @@ function _cvbcal_apply(cal::ShrubCalib, cyc::ShrubCycle)
             totlcv += pbcv[i]
         end
     end
-    return ShrubCycle(cyc.pgt0, cyc.tcov, pb, sh, cyc.cv, pbcv, cyc.cabht, totlcv, cyc.htindx)
+    return ShrubCycle(cyc.pgt0, cyc.tcov, pb, sh, cyc.cv, pbcv, cyc.cabht, totlcv, cyc.htindx, cyc.pcon1)
 end
 
 # ---- from cover_shrub_cvsum.jl ----
@@ -1515,6 +1642,8 @@ const _CV_SNAME = ["ARUV","BERB","LIBO","PAMY","SPBE","VASC","CARX","LONI","MEFE
                    "RIBE","ROSA","RUPA","SHCA","SYMP","VAME","XETE","FERN","COMB","ACGL",
                    "ALSI","AMAL","CESA","CEVE","COST","HODI","PREM","PRVI","SALX","SAMB",
                    "SORB","OTHR"]
+
+_cv_sname(k) = 1 <= k <= 32 ? _CV_SNAME[k] : "\0\0\0\0"      # SNAME(0), a slot CVSUM never filled: the four zero bytes before SNAME
 
 # Aggregated shrub-summary values for one cycle (report inputs).
 struct ShrubSummary
@@ -1705,20 +1834,6 @@ function _cvb_inf(varcode::AbstractString, ifor::Int)
     return 1                                     # CASE DEFAULT → Boise/Payette
 end
 
-# One projection cycle's shrub statistics (ITHN=1 pre-thin only).
-struct ShrubRow
-    year::Int
-    sage::Float32          # TIMESD
-    pgt0::Float32
-    clow::Float32; cmed::Float32; ctall::Float32; totlcv::Float32
-    asht::Float32; tallsh::Float32
-    sbmass::Float32; twigs::Float32
-    istage::Int
-    issp::Vector{Int}; scv::Vector{Float32}; sht::Vector{Float32}; spb::Vector{Float32}
-    scov::Vector{Float32}
-    trsh::Vector{Float32}   # trees/ac by SHTRHT height threshold (SHRUB-SMALL CONIFER COMPETITION)
-end
-
 # Recover the raw ICL5 habitat CODE (e.g. 260) used by cvbrow.f as the default IHTYPE.
 # EM overwrites s.plot.habitat_code with IEMTYP (the 1..118 bucket index into EM_JTYPE)
 # during em_sitset!, so map it back through EM_JTYPE; other variants keep the raw code.
@@ -1742,7 +1857,7 @@ end
 # Header text is verbatim from cvout.f FORMATs (byte-identical to FVSem_g16 except the
 # GROHED page-header/timestamp line, which is excluded from the parity check).
 
-_f61(x::Float32) = @sprintf("%6.1f", x)     # Fortran F6.1
+_f61(x::Float32) = (v = @sprintf("%6.1f", x); length(v) > 6 ? "*"^6 : v)     # Fortran F6.1
 _f71(x::Float32) = @sprintf("%7.1f", x)     # Fortran F7.1
 _f81(x::Float32) = @sprintf("%8.1f", x)     # Fortran F8.1
 
@@ -1873,7 +1988,7 @@ function _cover_calib_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
     return io
 end
 
-function _cover_shrub_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
+function _cover_shrub_stats(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title)
     _cover_stand_header(io, stand_id, mgmt_id, title)
     println(io); println(io)
     println(io, "-"^54, "  SHRUB STATISTICS  ", "-"^55)
@@ -1886,18 +2001,30 @@ function _cover_shrub_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
     println(io, "YEAR                     LOW SPECIES             MEDIUM SPECIES             TALL SPECIES           USER-SELECTED INDICATOR SPECIES")
     println(io, "----               ----------------------    ----------------------    ----------------------    ----------------------------------")
     println(io)
-    for r in cv.shrub_rows
-        r.sage > 40.0f0 && continue
-        println(io, lpad(r.year, 4))
+    for row in rows
+        if row.timesd > 40.0f0                             # cvout.f 9024/9025
+            println(io, lpad(row.year, 4), row.ithn == 2 ? " POST-THIN " : "           ", ": TIME SINCE DISTURBANCE=",
+                    lpad(string(round(Int, row.timesd, RoundNearestTiesAway)) * ".", 5),
+                    " EXCEEDS 40 YEARS.  SHRUB STATISTICS NOT COMPUTED.")
+            println(io)
+            continue
+        end
+        r = row.shrub
+        println(io, _cover_year_label(row))
+        r === nothing && continue
         sp = "SPECIES" * " "^10; cvl = "  COVER" * " "^10
         htl = " HEIGHT" * " "^10; pbl = "   PROB" * " "^10
         for ig in 1:3
             for kk in 1:4
                 j = (ig-1)*4 + kk
-                sp  *= "  " * rpad(_CV_SNAME[r.issp[j]], 4)
+                sp  *= "  " * _cv_sname(r.issp[j])
                 cvl *= _f61(r.scv[j]); htl *= _f61(r.sht[j]); pbl *= _f61(r.spb[j])
             end
             sp *= "  "; cvl *= "  "; htl *= "  "; pbl *= "  "
+        end
+        for k in eachindex(r.indsp)                        # SHOWSHRB: T96 (cvout.f 9151-9154)
+            sp  *= "  " * _cv_sname(r.indsp[k])
+            cvl *= _f61(r.cind[k]); htl *= _f61(r.hind[k]); pbl *= _f61(r.pind[k])
         end
         println(io, rstrip(sp)); println(io, rstrip(cvl))
         println(io, rstrip(htl)); println(io, rstrip(pbl))
@@ -1906,7 +2033,7 @@ function _cover_shrub_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
     return io
 end
 
-function _cover_summary(cv::CoverState, io::IO, stand_id, mgmt_id, title)
+function _cover_summary(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title)
     _cover_stand_header(io, stand_id, mgmt_id, title)
     println(io); println(io)
     println(io, "-"^48, "  CANOPY AND SHRUBS SUMMARY  ", "-"^49)
@@ -1918,12 +2045,12 @@ function _cover_summary(cv::CoverState, io::IO, stand_id, mgmt_id, title)
     end
     for l in _CV_SUM_HDR; println(io, l); end
     println(io, "-"^126)
-    for (i, sr) in enumerate(cv.shrub_rows)
-        cr = i <= length(cv.rows) ? cv.rows[i] : nothing
+    for row in rows
+        sr = row.shrub
         buf = fill(' ', 126)
-        _place!(buf, 4,  string(sr.year))
-        if sr.sage <= 40.0f0
-            _place!(buf, 15, string(_cv_ifix(sr.sage)))
+        row.ithn == 2 ? _place!(buf, 9, "POST-THIN") : _place!(buf, 4, string(row.year))
+        cv.lbrow && _place!(buf, 15, string(_cv_ifix(row.timesd)))
+        if sr !== nothing && cv.lbrow && row.timesd <= 40.0f0
             _place!(buf, 22, string(_cv_ifix(sr.pgt0*100f0)))
             _place!(buf, 29, string(_cv_ifix(sr.clow)))
             _place!(buf, 34, string(_cv_ifix(sr.cmed)))
@@ -1934,13 +2061,13 @@ function _cover_summary(cv::CoverState, io::IO, stand_id, mgmt_id, title)
             _place!(buf, 70, _f81(sr.twigs))
             _place!(buf, 76, string(sr.istage))
         end
-        if cr !== nothing
-            _place!(buf, 83,  string(cr.icvage))
-            _place!(buf, 90,  string(_cv_ifix(cr.stdht)))
-            _place!(buf, 98,  string(_cv_ifix(cr.tpctcv)))
-            _place!(buf, 109, string(_cv_ifix(cr.totbms)))
-            _place!(buf, 117, string(_cv_ifix(cr.sdiam)))
-            _place!(buf, 125, string(_cv_ifix(cr.tretot)))
+        if cv.lcnop                                        # KODE 2 (shrubs only) has no overstory columns
+            _place!(buf, 83,  string(_cover_icvage(rows, row)))
+            _place!(buf, 90,  string(_cv_ifix(row.stdht)))
+            _place!(buf, 98,  string(_cv_ifix(row.tpctcv)))
+            _place!(buf, 109, string(_cv_ifix(row.totbms)))
+            _place!(buf, 117, string(_cv_ifix(row.sdiam)))
+            _place!(buf, 125, string(_cv_ifix(row.tretot)))
         end
         println(io, rstrip(String(buf)))
     end
@@ -1951,7 +2078,7 @@ end
 # CVOUT SHRUB-SMALL CONIFER COMPETITION table (cvout.f 9090/9092/9094).  Emitted after
 # the CANOPY AND SHRUBS SUMMARY (same page, no header), gated on the shrub model (LBROW)
 # and KODE≠3.  Per-cycle rows with TIMESD (sage) ≤ 40 only (ITHN=1 pre-thin).  Report-only.
-function _cover_shrub_conifer(cv::CoverState, io::IO)
+function _cover_shrub_conifer(rows, io::IO)
     println(io); println(io)
     println(io, "-"^45, "  SHRUB-SMALL CONIFER COMPETITION  ", "-"^46)
     println(io)
@@ -1963,9 +2090,10 @@ function _cover_shrub_conifer(cv::CoverState, io::IO)
     println(io, "YEAR", " "^24, "0.0    0.5    1.0    2.0    3.0    4.0    5.0    ",
             "7.5   10.0   15.0   20.0")
     println(io, "-"^126)
-    for r in cv.shrub_rows
-        r.sage > 40.0f0 && continue
-        l1 = lpad(r.year, 4) * "        SHRUB COVER "
+    for row in rows
+        r = row.shrub
+        (r === nothing || row.timesd > 40.0f0) && continue
+        l1 = row.ithn == 2 ? "POST-THIN : SHRUB COVER " : lpad(row.year, 4) * "        SHRUB COVER "
         l2 = "            TREES/ACRE  "
         @inbounds for j in 1:11
             l1 *= lpad(_cv_ifix(r.scov[j]), 7)

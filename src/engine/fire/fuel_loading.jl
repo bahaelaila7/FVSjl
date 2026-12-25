@@ -53,7 +53,7 @@ used to set default live surface fuels (F3) and in the fuel-model logic (F4):
 1 hardwood · 2 hardwood/pine · 3 pine/hardwood · 4 pine · 5 pine-bluestem ·
 6 oak-savannah · 7 redcedar · 8 St-Francis · 9 nonstocked. The mixed pine/hardwood
 classes split on the stand's pine basal-area fraction (SN species 4–14 are pines);
-the savannah/bluestem classes also use top height (ATAVH = AVHT40) and stocking class.
+the savannah/bluestem classes also use the post-thin top height (ATAVH, grincr.f:328) and stocking class.
 """
 function ffe_forest_type(s::StandState)::Int
     ifortp = Int(s.plot.forest_type)
@@ -71,10 +71,10 @@ function ffe_forest_type(s::StandState)::Int
         end
         tot = pineba + npineba
         iffeft = tot > 0f0 ? (f = pineba / tot; f <= 0.50f0 ? 2 : f <= 0.70f0 ? 3 : 4) : 0
-        (ifortp == 162 && stand_top_height(s) > 50f0 && Int(s.plot.stocking_class) >= 3) && (iffeft = 5)
+        (ifortp == 162 && s.plot.at_avg_ht > 50f0 && Int(s.plot.stocking_class) >= 3) && (iffeft = 5)
         return iffeft
     elseif ifortp == 501 || ifortp == 503
-        return (stand_top_height(s) > 30f0 && Int(s.plot.stocking_class) >= 3) ? 6 : 1
+        return (s.plot.at_avg_ht > 30f0 && Int(s.plot.stocking_class) >= 3) ? 6 : 1
     elseif ifortp == 181 || ifortp == 402
         return 7                                       # eastern redcedar
     elseif ifortp in (602, 605, 701, 706, 708, 807)
@@ -213,11 +213,9 @@ Initial live herb and shrub fuel loading (tons/acre) for FFE forest type `iffeft
 understory-age/site-index curve (FULIV2) — see `ffe_live_fuel_override` (ported).
 """
 @inline function ffe_live_fuel_loading(coef::SpeciesCoefficients, iffeft::Integer)
-    # doctrine #5: dispatch that has no ported data must error LOUDLY, not crash with a confusing 0×0 index.
-    # CR's FFE fuel tables (FULIV/FUINIT/fuel-models) are not yet ported — a separate chunk (the FIA sweep
-    # uses grow regime and never reaches here; only explicit FFE keywords like POTFIRE/SIMFIRE do).
-    isempty(coef.ffe_fuel_live) && error("FFE fuel tables not ported for this variant (CR FFE chunk pending): " *
-                                         "ffe_fuel_live is empty. FFE keywords (POTFIRE/SIMFIRE) are unsupported until ported.")
+    # Only SN/CS reach this (fmcba!: NE is flat, LS/ON use ls_live_fuel_loading, every western variant — CR included —
+    # interpolates its own FULIVE/FULIVI cover-type table), and both load ffe_fuel_live; the guard is unreachable.
+    isempty(coef.ffe_fuel_live) && error("ffe_live_fuel_loading: ffe_fuel_live is empty for this variant")
     ft = ffe_live_fuel_type(iffeft)
     return (coef.ffe_fuel_live[ft, 1], coef.ffe_fuel_live[ft, 2])
 end

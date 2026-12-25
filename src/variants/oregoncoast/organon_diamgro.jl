@@ -293,7 +293,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
     xsi_1 = si_1 - 4.5f0; xsi_2 = si_2 - 4.5f0
     _dib(g, d) = swo ? oc_dib_swo(g, d) : OP_DIB_NWO_B0[g] * fpow(d, OP_DIB_NWO_B1[g])
     _dob(g, d) = swo ? oc_dob_swo(g, d) : fpow(d / OP_DIB_NWO_B0[g], 1f0 / OP_DIB_NWO_B1[g])
-    _hd(g, d)  = swo ? oc_a_hd_swo(g, d) : op_hd_nwo(g, d)
+    _hd(g, d)  = swo ? oc_a_hd_swo(g, d) : op_hd_nwo(g, d; ver = version)
     # DIAMGRO (diamcal.f:172-215): SITE = SI_1 (SWO); NWO: SI_2 for WH (FIA 263), else SI_1
     function _pdg(k, d, c, sba, ball, bal)
         sbal = oc_get_bal(d, ball, bal)
@@ -301,7 +301,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
         if swo
             return oc_dg_swo(g, d, c, xsi_1, sbal, sba)
         else
-            return op_dg_nwo(g, d, c, species[k] == 263 ? xsi_2 : xsi_1, sbal, sba)
+            return op_dg_nwo(g, d, c, species[k] == 263 ? xsi_2 : xsi_1, sbal, sba; ver = version)
         end
     end
     pdg = zeros(Float32, ntrees); growth = zeros(Float32, ntrees)
@@ -366,7 +366,7 @@ function organon_dgcalib(version::Int, nspn::Int, npts::Int, ntrees::Int, specie
             sbal = oc_get_bal(dbh[i], ball2, bal2)
             g = Int(spgrp[i])
             pmk, pw = swo ? oc_pm_swo(g, dbh[i], cr[i], xsi_1, sbal, og) :
-                            op_pm_nwo(g, dbh[i], cr[i], xsi_1, xsi_2, sbal)
+                            op_pm_nwo(g, dbh[i], cr[i], xsi_1, xsi_2, sbal; ver = version)
         end
         xpm = 1f0 / (1f0 + fexp(-pmk))
         ps = fpow(1f0 - xpm, pw)
@@ -397,7 +397,7 @@ organon/execute2.f:231-252 — EXECUTE rebuilds CALIB each call from ACALIB with
 ratio decays halfway toward 1 with a 2-cycle half-life (= A at CYCLG=0). `0.5**x` is powf.
 """
 function organon_calib_schedule(acalib::AbstractMatrix{Float32}, cyclg::Int;
-                                inds::AbstractVector{<:Integer} = (1, 1, 1))
+                                inds::AbstractVector{<:Integer} = Int32[1, 1, 1])
     cal = ones(Float32, 3, 18)
     f = fpow(0.5f0, 0.5f0 * Float32(cyclg))
     @inbounds for i in 1:18, k in 1:3
@@ -425,16 +425,17 @@ copy-back seam (FVS-native shared engine), not this chunk.
 function organon_dg_swo(buf::OrganonBuffer; si_1::Float32, msdi_1::Float32=0.0f0,
         msdi_2::Float32=0.0f0, msdi_3::Float32=0.0f0, cyclg::Int=0,
         calib3::Union{Nothing,AbstractVector{Float32}}=nothing, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5))
+        babt::Float32=0f0, bart::Vector{Float32}=zeros(Float32,5), yt::Vector{Float32}=zeros(Float32,5),
+        resubmax::Bool = false)
     n = buf.ntrees
     spgrp = Vector{Int32}(undef, n)
     @inbounds for i in 1:n
         spgrp[i] = oc_spgroup_swo(buf.species[i])
     end
     sba1, bal1, ball1, _, _, _, _ = oc_sstats(spgrp, buf.dbh1, buf.ht1or, buf.expan1, n)
-    # execute2.f:327-331: SUBMAX only at CYCLG≤0 (or A1/A2 unset; OSTORY/INGRO/B6THIN = INDS(11..13), 0 here) — later
-    # cycles reuse the A1/A2 carried in STOR(3)/STOR(4).
-    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0
+    # execute2.f:327-331: SUBMAX at CYCLG≤0, A1/A2 unset, or OSTORY/INGRO/B6THIN (INDS(11..13); OSTORY is set by
+    # dgdriv's ITRN=0 bare-ground branch) — else reuse the A1/A2 carried in STOR(3)/STOR(4).
+    if cyclg <= 0 || stor[3] == 0f0 || stor[4] == 0f0 || resubmax
         a1, a2 = oc_submax(spgrp, buf.dbh1, buf.expan1, n, msdi_1, msdi_2, msdi_3)
     else
         a1, a2 = stor[3], stor[4]

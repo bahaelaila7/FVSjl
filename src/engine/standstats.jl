@@ -12,6 +12,33 @@
 const BA_PER_TREE = 0.005454154f0     # ft² of basal area per inch² of DBH
 
 """
+    finalize_plot_counts!(state)
+
+initre.f:323-334: the final IPTINV / NONSTK and their FVS38 / FVS09. PROCESS runs it after FVS08 and before the default HABTYP
+(FVS14, initre.f:384-387); `finalize_design!` again for a deck that ended without PROCESS (nothing changes the second time).
+"""
+function finalize_plot_counts!(s::StandState)
+    p = s.plot; c = s.control
+    # initre.f:329-333: IPTINV/NONSTK not given (grinit −9999) ⇒ the counted plots IPTKNT / non-stockable NSTKNT.
+    iptknt = c.lstknt
+    c.iptinv_set || (p.points_inv = iptknt)
+    c.nonstk_set || (p.nonstockable = c.nstknt)
+    p.points_inv <= 0 && (p.points_inv = Int32(1))
+    p.points_inv > MAXPLT && (p.points_inv = iptknt)
+    # initre.f:330-331: more than one plot specified but MORE plots in the tree data ⇒ ERRGRO(.FALSE.,38) — the run stops
+    # (MEASURED FVSsn_up: DESIGN IPTINV 2, 11 plots read ⇒ FVS_Error = [FVS38]; the FVS09 that follows is lost).
+    # BC and ON have no such check (canada/bc/initre.f:335, metric/vbase/initre.f:318: FVS09 only; MEASURED FVSbc_up).
+    (!c.fatal && !_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
+    # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
+    # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
+    if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
+       !any(m -> startswith(m, "FVS09"), c.error_msgs)
+        errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
+    end
+    return nothing
+end
+
+"""
     finalize_design!(state)
 
 INITRE end-of-keywords finalization (initre.f:360-414). The crucial, easy-to-miss
@@ -21,29 +48,35 @@ GROSPC into the reciprocal multiplier NOTRE applies.
 """
 function finalize_design!(s::StandState)
     p = s.plot; c = s.control
-    # initre.f:329-333: IPTINV/NONSTK not given (grinit −9999) ⇒ the counted plots IPTKNT / non-stockable NSTKNT.
-    # IPTKNT: intree.f:333-340 folds every plot id onto plot 1 when a single plot (IPTINV=1) was specified.
-    iptknt = (c.iptinv_set && p.points_inv == 1) ? min(c.lstknt, Int32(1)) : c.lstknt
-    c.iptinv_set || (p.points_inv = iptknt)
-    c.nonstk_set || (p.nonstockable = c.nstknt)
-    p.points_inv <= 0 && (p.points_inv = Int32(1))
-    p.points_inv > MAXPLT && (p.points_inv = iptknt)
-    # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
-    # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
-    if s.trees.n >= 1 && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
-       !any(m -> startswith(m, "FVS09"), c.error_msgs)
-        errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
-    end
+    finalize_plot_counts!(s)
     p.pi = Float32(p.points_inv)                      # PI := IPTINV (NOTRE divisor!)
     p.sample_weight < 0f0 && (p.sample_weight = Float32(p.points_inv))
+    # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
+    # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
+    (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
     if p.gross_space < 0f0                             # default (set to -1 at stand start)
         g = (p.pi - Float32(p.nonstockable)) / p.pi
         g > 1f0 && (g = 1f0)
-        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0)
+        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # initre.f:353-356 (canada/bc :351-354)
         p.gross_space = g
     end
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
     return s
+end
+
+"FINT/FINTM, the factor notre.f:122-124 puts on the inventory-dead records (1 when FINTM is not set)."
+dead_fintr(s::StandState)::Float32 = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+
+"""
+    dead_prob(s, j, nlive)
+
+PROB of inventory-dead record `j` (stored after the `nlive` live ones) as notre.f:119-124 leaves it: the plot factors
+themselves are scaled by FINT/FINTM. `t.tpa` holds PROB/(FINT/FINTM), the density cratet.f gives the snags; multiplying
+that back does not always return the same REAL*4 (MEASURED BM 1127619588290487, GROWTH FINT 6: MortPA 13.409732 vs 13.409731).
+"""
+@inline function dead_prob(s::StandState, j::Integer, nlive::Integer)::Float32
+    v = s.calib.notre_dead_prob
+    return length(v) == Int(s.trees.ndead) ? v[j - nlive] : s.trees.tpa[j] * dead_fintr(s)
 end
 
 """
@@ -55,6 +88,7 @@ fixed-plot trees (DBH < BRK) by FPA, all times the stockable proportion GROSPC.
 """
 function notre!(s::StandState)
     p, t = s.plot, s.trees
+    fintr = dead_fintr(s); s.calib.notre_dead_prob = zeros(Float32, Int(t.ndead))
     fp  = p.fixed_plot_inv / p.pi
     p.total_fixed_plot > 0f0 && (fp = 1f0 / p.total_fixed_plot)
     vp  = p.baf * 183.3465f0 / p.pi
@@ -66,11 +100,13 @@ function notre!(s::StandState)
     # expand live records and the dead partition (n+1:n+ndead) alike — dead trees
     # carry their expanded TPA into the backdated calibration BA.
     @inbounds for i in 1:(t.n + t.ndead)
+        i == t.n + 1 && (vp *= fintr; fp *= fintr; fp2 *= fintr)   # notre.f:122-124: the dead pass
         pr = t.tpa[i]; d = t.dbh[i]
         pr <= 0f0 && (pr = 1f0)
         pr = d < brk ? pr * fp : pr * vp / (d * d) + pr * fp2
         pr <= 0f0 && (pr = 9.0f-25)
         t.tpa[i] = pr * p.gross_space
+        i > t.n && (s.calib.notre_dead_prob[i - t.n] = t.tpa[i]; fintr != 1f0 && (t.tpa[i] /= fintr))   # tpa = PROB/(FINT/FINTM)
         pr > 1000f0 && errgro!(s, 40)                     # notre.f:75-76 (P before GROSPC)
     end
     # base species-sort key = original record index (FVS chain order pre-tripling);
@@ -262,16 +298,20 @@ trees are taken in descending-DBH order and BA accumulates; PTBALT[i] is the sum
 before tree i. The diameter-growth competition term uses PTBALT (= pbal). Per-tree
 BA = tpa·0.005454154·DBH²·PI/GROSPC. (Sorts per point — once-per-cycle, not hotpath.)
 """
-function point_basal_area!(s::StandState; cratet_ind::Bool = false)
+function point_basal_area!(s::StandState; cratet_ind::Bool = false, ind::Union{Nothing,AbstractVector{Int32}} = nothing)
     p, t = s.plot, s.trees
     pb = s.density.point_ba; pbal = s.density.point_bal
-    fill!(pb, 0f0)
     scale = p.pi / p.gross_space
     npts = 0
     @inbounds for i in 1:t.n
         npts = max(npts, Int(t.plot_id[i]))
         pbal[i] = 0f0
     end
+    # vbase/ptbal.f: ITRN≤0 ⇒ PTBAA=0 (whole array); else only PTBAA(1..NP) is rewritten, NP = the largest ITRE among
+    # the current records — a point above NP KEEPS the PTBAA of the last DENSE that reached it. REGENT(LESTB) reads it
+    # for a seedling booked onto such a point (ci/regent.f:619-641). MEASURED FVSci_up forest 117 THINBTA 2000:
+    # the 2010 ESTAB regen on point 10 (emptied by the thin, NP<10) reads PTBAA(10)=140.78, not 0.
+    t.n <= 0 ? fill!(pb, 0f0) : fill!(view(pb, 1:min(npts, length(pb))), 0f0)
     # ptbal.f SELECT CASE (VARACD): the eastern TWIGS variants CS/LS/NE/ON leave PTBALT = PTBAA = 0 and return
     # (live FVSon_g16 FVS_TreeList_East_Metric PtBAL is 0 on every record).
     (s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast ||
@@ -284,6 +324,7 @@ function point_basal_area!(s::StandState; cratet_ind::Bool = false)
     # ptbal.f walks the CURRENT IND: at the inventory that is CRATET's (cratet.f:151-153 IND1-seeded RDPSRT(.FALSE.),
     # or :257's identity re-sort with dead records — bm_cratet_ind!), the IND the first cycle's DGDRIV PTBALT and the
     # cycle-0 TreeList PtBAL come from; afterwards gradd.f:186's fresh RDPSRT(.TRUE.).
+    ind !== nothing ? (order .= ind) :
     cratet_ind ? bm_cratet_ind!(s, order) : _rdpsrt!(view(t.dbh, 1:t.n), order)      # IND: DBH descending, FVS tie-break
     # ptbal.f:148 (one file in every build): XBALT = XBALT + WK5·.005454154·PI/GROSPC with dense.f's WK5 = D·(D·P), in that
     # REAL*4 order — the PBAL feeding the DGF/MORTS terms. (MEASURED AK, and FVSsn_g16 157577477010854 1982: PBAL 1 ULP
@@ -369,9 +410,9 @@ function point_density!(s::StandState)
             # (MEASURED FVSbc_instr YSM029-250 plant_cyc REGENT(LESTB) PCCF 45.56 live / 0.12 jl).
             ccft = bc_tree_ccf(Int(t.species[i]), t.dbh[i], t.tpa[i])
         else
-            cw  = crown_width(s.coef, s.species.code2[t.species[i]], t.dbh[i], t.height[i], 90, 1,
+            cw  = crown_width(s.coef, s.species.code2[_cwcalc_species(s, t.species[i])], t.dbh[i], t.height[i], 90, 1,
                               p.latitude, p.longitude, p.elevation)
-            ccft = t.dbh[i] > 0.1f0 ? 0.001803f0 * (cw * cw) * t.tpa[i] : 0.001f0 * t.tpa[i]   # ccfcal.f:59 0.001803*TEMCW**2.
+            ccft = t.dbh[i] > 0.1f0 ? 0.001803f0 * fpow(cw, 2f0) * t.tpa[i] : 0.001f0 * t.tpa[i]   # ls/ccfcal.f:59 0.001803*TEMCW**2. — TEMCW**2. = powf
         end
         # dense.f:210-211 accumulates each term as `CCFT*PI/GROSPC` — i.e. (ccft·pi)/gross evaluated
         # left-to-right, NOT ccft·(pi/gross) with a precomputed reciprocal-scale. The two differ by ~1
@@ -470,11 +511,12 @@ end
     v isa SouthCentralOregon && return so_tree_ccf(sp, d, t.height[i]; ifor = Int(p.forest_idx)) * tpa
     v isa WestSierra        && return ws_ccft(sp, d, t.height[i], tpa)
     v isa CentralRockies    && return cr_tree_ccf(sp, d, Int(p.model_type)) * tpa   # cr/ccfcal.f CCFT·P (not via CRWDTH)
-    cw = crown_width(s.coef, s.species.code2[sp], d, t.height[i], 90, 1, p.latitude, p.longitude, p.elevation)
+    cw = crown_width(s.coef, s.species.code2[_cwcalc_species(s, sp)], d, t.height[i], 90, 1, p.latitude, p.longitude, p.elevation)
     # ccfcal.f:59-63 (SN/NE/CS/LS, byte-identical): CCFT = 0.001803 * TEMCW**2. ; CCFT = CCFT*P. The square is formed
-    # FIRST (TEMCW**2. = powf(cw,2) = the correctly-rounded cw*cw); `0.001803f0*cw*cw` (left-assoc) rounds
-    # 0.001803*cw first ⇒ 1-ULP per-tree CCFT ⇒ stand CCF 129.49998 vs live 129.5 (SN 158072208010854 1993: .sum CCF 129 vs 130).
-    return d > 0.1f0 ? 0.001803f0 * (cw * cw) * tpa : 0.001f0 * tpa
+    # FIRST; `0.001803f0*cw*cw` (left-assoc) rounds 0.001803*cw first ⇒ 1-ULP per-tree CCFT ⇒ stand CCF 129.49998 vs
+    # live 129.5 (SN 158072208010854 1993: .sum CCF 129 vs 130). ls/ccfcal.f:59 TEMCW**2. = powf (ccfcal.o calls powf),
+    # NOT cw*cw: glibc powf(x,2) is not correctly rounded and differs from x*x on ~0.07% of inputs.
+    return d > 0.1f0 ? 0.001803f0 * fpow(cw, 2f0) * tpa : 0.001f0 * tpa
 end
 
 """
@@ -617,6 +659,11 @@ end
 const STATS_LABELS = ("TREES/ACRE", "BASAL AREA/ACRE", "CUBIC FEET/ACRE", "BOARD FEET/ACRE",
                       "ABVGRD BIOMASS/ACRE", "ABVGRD CARB/ACRE")   # stats.f DATA LABELS (CHARACTER*19, LEN_TRIM'd)
 
+const STATS_LABELS_METRIC = ("TREES/HA", "CUBIC METERS/HA", "BOARD FEET/HA", "BASAL AREA/HA")   # metric/base/stats.f, DBSSTATS order
+
+# metric/base/stats.f scales an IDIST column: x/ACRtoHA (TPA), ·FT3pACRtoM3pHA (CF), ·0. (BF), ·FT2pACRtoM2pHA (BA)
+_stats_metric(k::Int, x::Float32) = k == 1 ? x / ACRE_TO_HA : k == 2 ? x * FT3PACRE_TO_M3PHA : k == 3 ? x * 0f0 : x * FT2PACRE_TO_M2PHA
+
 """
     inventory_stats(s) -> nothing | (year, species, stand)
 
@@ -625,9 +672,13 @@ base/stats.f at the inventory (fvs.f:317). `species` = one `(sp, tpa, ba, cf, bf
 distribution rows (stats.f:150-157 TBL 2) — empty when IPTINV ≤ 1 (stats.f:136 GO TO 150/160). `nothing` when
 stats.f writes nothing: LSTATS off or ITRN = 0 (stats.f:57), or IPTINV > 1 with a zero point-BA total (stats.f:243
 RETURN precedes every DBSSTATS call).
+
+BC/ON (metric/base/stats.f): species values per hectare (board feet ·0.), no biomass/carbon, and four distribution rows
+TREES / CUBIC METERS / BOARD FEET / BASAL AREA whose mean, deviation, limits AND percent error are scaled while CV and the
+error in units are not (:192-199, :240-247, :336-343), as live writes them.
 """
 function inventory_stats(s::StandState)
-    c = s.control; p = s.plot; t = s.trees
+    c = s.control; p = s.plot; t = s.trees; met = _metric_variant(s.variant)
     (c.lstats && t.n > 0) || return nothing
     nsp = length(s.coef.code_alpha)
     iptinv = Int(p.points_inv)
@@ -658,6 +709,8 @@ function inventory_stats(s::StandState)
         push!(species, (sp, tottr[sp] / grospc, totba[sp] / grospc, totcf[sp] / grospc, totbf[sp] / grospc,
                         totbio[sp] / grospc, totcarb[sp] / grospc))
     end
+    met && (species = [(r[1], _stats_metric(1, r[2]), _stats_metric(4, r[3]), _stats_metric(2, r[4]), _stats_metric(3, r[5]),
+                        0f0, 0f0) for r in species])
     yr = Int(s.control.cycle_year[1])                            # IYEAR = IY(1)
     stand = Tuple{String,Float32,Float32,Float32,Int,Float32,Float32,Float32,Float32,Float32}[]
     iptinv <= 1 && return (yr, species, stand)                   # stats.f:136 → 150 → 160 (species rows only)
@@ -666,14 +719,14 @@ function inventory_stats(s::StandState)
     siglevel = 0f0
     # stats.f characteristic order: TPA (60-70), BA (120-137), [SIGLEVEL], CF (80-90), BF (100-110), BIO (170-175),
     # CARB (140-145) — each column k of IDIST only filled when its point sum is > 0.
-    for (k, col) in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6))
+    for (k, col) in (met ? ((1, 1), (2, 3), (3, 4), (4, 2)) : ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)))
         sm = 0f0; smsq = 0f0
         @inbounds for i in 1:iptinv
             st = sums[col][i] / grospc
             sm += st; smsq += st * st
         end
         if !(sm > 0f0)
-            k == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
+            col == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
         else
             xbar = sm / pif
             sd = 0f0
@@ -685,14 +738,31 @@ function inventory_stats(s::StandState)
             cv = sd / xbar
             seu = tv * se
             sep = seu * 100f0 / xbar
+            if met
+                xbar, sd, ul, uu, sep = _stats_metric.(k, (xbar, sd, ul, uu, sep))
+                k == 3 && (cv *= 0f0; seu *= 0f0)
+            end
             idist[1, k] = xbar; idist[2, k] = sd; idist[3, k] = cv; idist[4, k] = fipt
             idist[5, k] = ul; idist[6, k] = uu; idist[7, k] = sep; idist[8, k] = seu
         end
-        k == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
+        col == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
     end
-    for k in 1:6                                                 # stats.f:150-157 DO I=1,6 DBSSTATS(...,2,IYEAR)
-        push!(stand, (STATS_LABELS[k], idist[1, k], idist[2, k], idist[3, k], round(Int, idist[4, k]), siglevel,
+    for k in 1:(met ? 4 : 6)                                     # stats.f:150-157 DO I=1,6 DBSSTATS(...,2,IYEAR)
+        push!(stand, ((met ? STATS_LABELS_METRIC : STATS_LABELS)[k], idist[1, k], idist[2, k], idist[3, k], round(Int, idist[4, k]), siglevel,
                       idist[5, k], idist[6, k], idist[7, k], idist[8, k]))
     end
     return (yr, species, stand)
+end
+
+"""
+    covolp(cccoef, crsum) -> Float32
+
+COVOLP (base/covolp.f) — canopy cover % from the REAL running sum `crsum` of per-tree crown areas (sq ft/ac,
+summed in the caller's tree order): PCCU = CCCOEF·(SUM/43560.), COVER = 100 when PCCU > 5 else (1−EXP(−PCCU))·100.
+All REAL; EXP = expf. The one implementation every COVOLP caller (SSTAGE, FMCFMD CVR10, the BM fuel model,
+the SO FMCBA cover, Event Monitor) uses.
+"""
+@inline function covolp(cccoef::Float32, crsum::Float32)::Float32
+    pccu = cccoef * (crsum / 43560f0)
+    return pccu > 5f0 ? 100f0 : (1f0 - fexp(-pccu)) * 100f0
 end

@@ -208,13 +208,6 @@ end
 @inline _ws_alexander(tsite::Float32, age::Float32)::Float32 =
     (2.75780f0 * fpow(tsite, 0.83312f0)) * fpow(1f0 - fexp(-0.015701f0 * age), 22.71944f0 * fpow(tsite, -0.63557f0)) + 4.5f0
 
-"ws/htgf.f SIZCAP (col 4) compliance on one record: HT+HTG ≤ cap, floor 0.1."
-@inline function _ws_sizcap(htg::Float32, h::Float32, cap::Float32)::Float32
-    if cap > 0f0 && h + htg > cap
-        htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
-    end
-    return htg
-end
 
 # ws/htgf.f ENTRY HTCONS — HTCON(ISPC) site intercept (CASE DEFAULT species only; 0 for surrogate species).
 function ws_htcons!(s::StandState)
@@ -245,7 +238,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
     dgsd = ctl.dg_sd
     # ws/htgf.f is SPECIES-MAJOR (DO 40 ISPC … I=IND1(I3)); GB's ZZRAN draws must follow that order.
     @inbounds for i in species_major_order(s)
-        t.ht_growth[i] = 0f0; t.temhtg[i] = -1f0
+        t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
         icr = Float32(t.crown_pct[i])
@@ -284,7 +277,8 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
             end
             htg = htg * scale * xht * xht2                          # label 201
             htg *= mis_hg_mult(s, i)                                # ws/htgf.f:460 MISHGF
-            t.ht_growth[i] = _ws_sizcap(htg, h, cap)
+            t.temhtg[i] = htg                                       # :462 TEMHTG (copies: htgf_triple_cap!)
+            t.ht_growth[i] = htgf_cap(htg, h, cap)                  # :466-469 SIZCAP(ISPC,4)
             continue
         elseif isp == 41
             # ── htgf CASE(41) MC — SO-variant Curtis potential ×(0.25·Hoerl CR + 0.75·Chapman-Richards RELHT).
@@ -347,7 +341,8 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
             htg < 0.1f0 && (htg = 0.1f0)
             htg = scale * xht * htg * xht2
             htg *= mis_hg_mult(s, i)                                # ws/htgf.f:784 MISHGF
-            t.ht_growth[i] = _ws_sizcap(htg, h, cap)
+            t.temhtg[i] = htg                                       # :786 TEMHTG (copies: htgf_triple_cap!)
+            t.ht_growth[i] = htgf_cap(htg, h, cap)                  # :790-793 SIZCAP(ISPC,4)
             continue
         end
 
@@ -374,14 +369,8 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
         htg < 0.1f0 && (htg = 0.1f0)
         htg = htg * scale * xht * xht2                            # × SCALE·XHT·XHT2
         htg *= mis_hg_mult(s, i)                                  # ws/htgf.f:914 MISHGF (before TEMHTG)
-        t.temhtg[i] = htg                                         # htgf.f:918 TEMHTG → the tripled copies (ws_triple_htg!)
-        # SIZCAP: HT+HTG ≤ species size cap (col 4).
-        sizcap = ctl.sp_size_cap[isp, 4]
-        if sizcap > 0f0 && (h + htg) > sizcap
-            htg = sizcap - h
-            htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        t.temhtg[i] = htg                                         # htgf.f:916 TEMHTG → the tripled copies (ws_triple_htg!)
+        t.ht_growth[i] = htgf_cap(htg, h, ctl.sp_size_cap[isp, 4])   # :920-923 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -392,8 +381,8 @@ end
 ws/htgf.f:921-956 (CASE DEFAULT, LTRIP): each tripled copy's large-tree HTG is the central's scaled TEMHTG
 (pre-SIZCAP) times the copy's spread DG over the central's, HTG(ITFN)=TEMHTG·DG(ITFN)/DGI (DGI=MAX(DG(I),0.01)),
 then re-capped at label 131 by HTMAX from the COPY's DG (EXP(MXHTG1+MXHTG2/(DBH+DG(ITFN)+1))+4.5, oaks squared;
-floor 0.1) and SIZCAP. height_growth! only grew the central (copy_tree! handed both copies its HTG). GB and the
-CA-surrogate branches give the copies TEMHTG = the central's value and are left to copy_tree!. MC (CASE(41),
+floor 0.1) and SIZCAP against HT(ITFN) — the copy's future slot, stale until TRIPLE writes it. GB and the
+CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41),
 htgf.f:503-626) falls from label 161 to END SELECT without touching HTG(ITFN)/HTG(ITFN+1): the copies (and REGENT's
 blend for D in [XMIN,XMAX)) read the slot's stale HTG — `t.stale_htg`, 0 for a slot never used (FIA WS 7689598010901
 2016: every large MC copy HtG 0 live vs the central's 0.55-1.12 in jl).
@@ -409,8 +398,10 @@ function ws_triple_htg!(s::StandState, stash)
             stash.htg_copy[i] = true
             continue
         end
+        isp = Int(t.species[i])
+        (isp == 21 || isp in WS_HTG_CA) && continue               # GB / CA-surrogate: plain TEMHTG copies (htgf_triple_cap!)
         tem = t.temhtg[i]; tem < 0f0 && continue
-        isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        d = t.dbh[i]; h = t.height[i]
         dgi = t.diam_growth[i]; dgi < 0.01f0 && (dgi = 0.01f0)
         cap = ctl.sp_size_cap[isp, 4]
         oak = isp in (28, 29, 30, 31, 32, 33, 40, 43)
@@ -421,7 +412,7 @@ function ws_triple_htg!(s::StandState, stash)
                           fexp(WS_MXHTG1[isp] + WS_MXHTG2[isp] / (d + dgc + 1f0)) + 4.5f0
             (h + hc) > htmax && (hc = htmax - h)
             hc < 0.1f0 && (hc = 0.1f0)
-            (cap > 0f0 && (h + hc) > cap) && (hc = max(cap - h, 0.1f0))
+            hc = htgf_cap(hc, t.stale_ht[nl + 2i - 2 + l], cap)    # :937-940 / :951-954 SIZCAP vs HT(ITFN): the copy's future slot
             l == 1 ? (stash.htgU[i] = hc) : (stash.htgL[i] = hc)
         end
         stash.htg_copy[i] = true

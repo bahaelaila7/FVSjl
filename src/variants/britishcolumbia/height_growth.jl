@@ -5,8 +5,20 @@
 # mirroring dgf!/IE height_growth!. V3 regime (LV2ATV=.FALSE., zones ICH/IDF/SBS/SBPS):
 #   HTG(i) = V3HTG(sp, HT, DBH, DG) · Y,  Y = SCALE · XHMULT(sp) · MISHGF   (htgf.f:1612-1635)
 # V3HTG (bc_v3_htg) already folds MtoFT·MLT (MLT=HCOR2). MISHGF (mistletoe) = 1 for BC.
-# HTG uses chunk-3 DG output (t.diam_growth). ⚠ V2 regime (other zones, htgf.f:1618-1622 exp-form) TODO.
+# HTG uses chunk-3 DG output (t.diam_growth). V2 regime (ESSF/MS/PP, htgf.f:1618-1622 exp-form) = bc_v2_height_growth!
+# below (strict-oracle test: test/integration/test_bcv2sei.jl).
 # =============================================================================
+
+# htgf.f:1656-1659 (V2 and V3): SIZE CAP — HT+HTG above SIZCAP(ISPC,4) (999 ft unless SIZECAP) ⇒ HTG = SIZCAP−HT, at least
+# 0.1. MEASURED FVSbc_up KAM-SBSmm/03 after NEL-ICHmw2/01 (the carried ICH DG slopes): 2040 FD/OC records cap at 304.4952 m.
+@inline function _bc_htg_sizcap!(s::StandState, i::Int, sp::Int)
+    t = s.trees; cap = s.control.sp_size_cap[sp, 4]
+    if t.height[i] + t.ht_growth[i] > cap
+        t.ht_growth[i] = cap - t.height[i]
+        t.ht_growth[i] < 0.1f0 && (t.ht_growth[i] = 0.1f0)
+    end
+    return nothing
+end
 
 """height_growth!(s, ::BritishColumbia; scale) — per-tree periodic height increment → trees.ht_growth (V3)."""
 function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0)
@@ -23,15 +35,17 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         sp = Int(t.species[i])
-        (sp < 1 || sp > nsp || ip[sp] < 1) && continue          # LTH%FIT false ⇒ HTG 0
+        (sp < 1 || sp > nsp) && continue
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0f0 || hti <= 0f0) && continue
-        dg = t.diam_growth[i]
-        mlt = ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1810)
-        v3  = bc_v3_htg(sp, ip[sp], hti, d, dg; mlt = mlt)
-        xht = active_multiplier(ctl, :htg, sp, cur_year)         # XHMULT (HTGMULT keyword)
-        y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
-        t.ht_growth[i] = v3 * y                                  # htgf.f:1630 HTG(I)=V3HTG(...)*Y
+        if ip[sp] >= 1 && d > 0f0 && hti > 0f0                   # V3HTG = 0 for LTH%FIT false (htgf.f:2094-2095)
+            dg = t.diam_growth[i]
+            mlt = ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1810)
+            v3  = bc_v3_htg(sp, ip[sp], hti, d, dg; mlt = mlt)
+            xht = active_multiplier(ctl, :htg, sp, cur_year)         # XHMULT (HTGMULT keyword)
+            y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
+            t.ht_growth[i] = v3 * y                                  # htgf.f:1630 HTG(I)=V3HTG(...)*Y
+        end
+        _bc_htg_sizcap!(s, i, sp)
     end
     return s
 end
@@ -72,6 +86,7 @@ function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)      # XHMULT
         y = scale * xht; y = y * mis_hg_mult(s, i)            # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
         t.ht_growth[i] = (hexp + BC_HTG_BIAS) * y             # htgf.f:1622 HTG(I)=(EXP(...)+BIAS)*Y
+        _bc_htg_sizcap!(s, i, sp)
     end
     return s
 end

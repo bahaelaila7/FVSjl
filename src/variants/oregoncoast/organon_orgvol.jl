@@ -9,8 +9,9 @@
 #   organon/voleqns.f        CF, SWO_/NWO_DIB, SWO_/NWO_DIB1FT, SWO_/NWO_CCFV, SWO_/NWO_HCFV, SCRIB_VOL, LOGVOL,
 #                            SWO_/NWO_TAPER
 # VERSION = IMODTY: OC 1 (SWO, oc/grinit.f:250; ORGINFO forces 1), OP 2 (NWO) unless ORGINFO set 3 (SMC, which shares
-# the NWO volume equations — voleqns.f CASE(2,3)); op/sitset.f:60-70. VERSION 4 (RAP: RAP_*, RA_SCRIB, TAPER_RA) is
-# unreachable from FVS (IMODTY ∈ 1..3) and is not ported. LOG_TABLE (orgvol.f:252) and woodqual.f/woodq2.f are not
+# the NWO volume equations — voleqns.f CASE(2,3)); op/sitset.f:60-70. An OC INPFILE header stores its model type unchecked
+# (org_intree.f:136): 2/3 = the NWO equations, above 4 = 1 (orgvol.f:31). VERSION 4 (RAP: RAP_*, RA_SCRIB, TAPER_RA), reached
+# only that way, is not ported. LOG_TABLE (orgvol.f:252) and woodqual.f/woodq2.f are not
 # called on this path.
 #
 # The cedar CCFV EXP underflow (fvs-20) needs no guard here: Julia does not trap, and 1−EXP(<−87) is exactly 1.
@@ -387,7 +388,8 @@ FCR = ICR/100 is the crown FVS holds at UPDATE (`_orgv_vols_icr`).
 function compute_volumes_orgvols!(s::StandState)
     c = s.control; t = s.trees
     op = s.variant isa Olympic
-    vers = op ? (c.org_imodty == 3 ? 3 : 2) : 1                      # IMODTY: oc/grinit.f:250; op/sitset.f:60-70
+    vers = op ? op_organon_version(s) : max(Int(c.org_imodty), 1)    # IMODTY: op/sitset.f:60-70; oc/grinit.f:250 (0 here = 1)
+    vers == 4 && error("ORGVOLS with ORGANON INPFILE model type 4 (RAP volume equations) is not ported in FVSjl")
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)          # vols.f:85-90 HT2TD = 0
     byp = s.fire === nothing ? Int32[] : s.fire.crown_bypass
     pre = (!op && s.calib.oc_cr0_cycle == c.cycle) ? s.calib.oc_cr0 : Int32[]
@@ -395,6 +397,7 @@ function compute_volumes_orgvols!(s::StandState)
     # IPASS 1: I = 1..ITRN; IPASS 2: I = IREC2..MAXTRE — the dead records were stored from MAXTRE DOWN as read, so in jl's
     # read order (t.n+1 … t.n+t.ndead) that is the last-read first. The order matters only for the stale BBFV.
     nl = t.n; nd = t.ndead
+    ecl = econ_log_capture(s)                                        # organon/vols.f:290-291 ECVOL (no NVEL logs)
     @inbounds for k in 1:(nl + nd)
         i = k <= nl ? k : nl + nd - (k - nl - 1)
         t.tpa[i] > 0f0 || continue                                   # vols.f:132 IF(P.LE.0.0) GO TO 200
@@ -409,6 +412,8 @@ function compute_volumes_orgvols!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = 0f0                                      # vols.f:194 SCFV(I) = 0
         t.bdft_vol[i] = bbfv
+        # VOLCAL has no logs: CFLDIA/BFLDIA were cleared per record (vols.f:153-157), so ECVOL zeroes the slots.
+        econ_log_store!(ecl, i, bbfv, mcf, nothing, nothing)
     end
     return s
 end

@@ -297,7 +297,6 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
             c.discount_pct = prm[1]
             c.sev_input = prm[2]
             c.do_sev = prm[3] > 0f0
-            ec.discount_rate = prm[1] / 100f0
         end
     end
     for e in _ec_opfind(s, c, ECON_PRETEND_ACT, icyc)
@@ -366,7 +365,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if bf > 0f0
         logs = get(c.tree_logs_bf, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_bf, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_BFLOG_U])
             _ec_accum_logs!(c, sp, ECON_BFLOG_U, logs, bf, harv)
         elseif !isempty(c.rev[sp, ECON_BF_U])
@@ -376,7 +374,6 @@ function econ_harv!(s::StandState, sp::Int, tree::Int, dbh::Float32, bf::Float32
     end
     if ft3 > 0f0
         logs = get(c.tree_logs_ft3, tree, nothing)
-        logs === nothing && (logs = get(ec.tree_log_ft3, tree, nothing))
         if logs !== nothing && !isempty(_ec_log_iter(logs)) && !isempty(c.rev[sp, ECON_FT3LOG_U])
             _ec_accum_logs!(c, sp, ECON_FT3LOG_U, logs, ft3, harv)
         elseif !isempty(c.rev[sp, ECON_FT3_U])
@@ -393,58 +390,20 @@ end
 
 _ec_cut_on(s) = s.econ !== nothing && s.econ.active && s.econ.calc !== nothing
 
-"CUTS entry: snapshot PROB, zero the per-record PREM/yard pools, IND2 = identity (cuts.f:1600 DO 1700 prep)."
-function econ_cuts_begin!(s::StandState)
-    _ec_cut_on(s) || return
-    c = s.econ.calc; n = s.trees.n
-    c.cut_prob0 = Float32[s.trees.tpa[i] for i in 1:n]
-    c.cut_prem = zeros(Float32, n)
-    c.cut_ind2 = Int32.(1:n)
-    return
-end
-
-"Each cut METHOD starts with IND2 = identity (LSPECL methods keep it; sorted methods overwrite via econ_cut_order!)."
-econ_cut_method!(s::StandState) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int32.(1:s.trees.n)); nothing)
-
-"A sorted cut method's full-list RDPSRT priority order = FVS IND2 (cuts.f:1135)."
-econ_cut_order!(s::StandState, order::AbstractVector) = (_ec_cut_on(s) && (s.econ.calc.cut_ind2 = Int32.(order)); nothing)
-
-"Accumulate one method's PREM for record `i` (the YARDLOSS DSNG/SSNG pools are `_cut_yard_loss!`'s, cuts.f:1382-1385)."
-function econ_cut_accum!(s::StandState, i::Int, prem::Float32)
-    _ec_cut_on(s) || return
-    c = s.econ.calc
-    i <= length(c.cut_prem) || return
-    c.cut_prem[i] += prem
-    return
-end
-
 """
-    econ_cuts_replay!(s)
+    econ_cut_harv!(s, i, it, prem)
 
-The CUTS DO-1700 loop's ECHARV calls (cuts.f:1600-1673): for I = 1..ITRN, IT = IND2(I); PREM = PROB−WK4
-(skip < 0.00001); PREM2 = max(0, PREM−DSNG−SSNG); if PREM2 > 0.00001 call ECHARV(BFV(IT), DBH(IT),
-CFVOLI, …) where CFVOLI = SCFV(I) (CS/LS/NE/SN) or MCFV(I) — the record at LOOP POSITION I, as FVS indexes it.
-Run after the MINHARV gate (a canceled thin never reaches DO 1700) and before TREDEL compaction.
+The DO-1700 ECHARV call (cuts.f:1651-1672) of record IT = IND2(I): PREM2 = max(0, PREM−DSNG−SSNG); if PREM2 > 0.00001 call
+ECHARV(BFV(IT), DBH(IT), CFVOLI, …) where CFVOLI = SCFV(I) (CS/LS/NE/SN) or MCFV(I) — the record at LOOP POSITION I, as FVS
+indexes it.
 """
-function econ_cuts_replay!(s::StandState)
-    _ec_cut_on(s) || return
-    c = s.econ.calc; t = s.trees
-    n = length(c.cut_prem)
-    n == 0 && return
-    east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates ||
-           s.variant isa LakeStates
+function econ_cut_harv!(s::StandState, i::Int, it::Int, prem::Float32)
+    prem2 = _cut_prem2(s, it, prem)
+    prem2 > 0.00001f0 || return
+    t = s.trees; v = s.variant
     g = s.plot.gross_space; g <= 0f0 && (g = 1f0)
-    for I in 1:n
-        it = Int(c.cut_ind2[I])
-        c.cut_prem[it] > 0f0 || continue
-        prem = c.cut_prob0[it] - t.tpa[it]                  # PREM = PROB − WK4
-        prem < 0.00001f0 && continue
-        prem2 = _cut_prem2(s, it, prem)                     # cuts.f:1651 PREM2 = AMAX1(0, PREM−DSNG−SSNG)
-        prem2 > 0.00001f0 || continue
-        cf = east ? t.saw_cuft_vol[I] : t.merch_cuft_vol[I]  # MCFV(I)/SCFV(I) — loop position I
-        econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)
-    end
-    empty!(c.cut_prem)
+    cf = v isa Union{Southern,Northeast,CentralStates,LakeStates} ? t.saw_cuft_vol[i] : t.merch_cuft_vol[i]
+    econ_harv!(s, Int(t.species[it]), it, t.dbh[it], t.bdft_vol[it], cf, prem2, g)
     return
 end
 
@@ -453,14 +412,23 @@ function econ_log_capture(s::StandState)
     _ec_cut_on(s) || return nothing
     c = s.econ.calc
     any(!isempty, @view c.rev[:, ECON_BFLOG_U]) || any(!isempty, @view c.rev[:, ECON_FT3LOG_U]) || return nothing
+    c.log_nlive = s.trees.n
     return c
 end
 
-"ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic)."
+"Per-tree ECVOL log buffers (board, cubic): fresh vectors when `ecl` (econ_log_capture) is active, else (nothing, nothing)."
+@inline econ_log_bufs(ecl) = ecl === nothing ? (nothing, nothing) : (NTuple{2,Float32}[], NTuple{2,Float32}[])
+
+"""ECVOL (ecvol.f): record tree i's per-log (class DIB, gross vol) when BFV>0 (board) / MCFV>0 (cubic) — ECVOL zeroes
+then refills slot i. When the volume is 0 ECVOL is NOT called (vols.f:346-348/433), so slot i keeps whatever an
+earlier occupant of record i stored (logFt3Vol/logBfVol are per record index, never remapped on compression, zeroed only
+by ECINIT); ECHARV can then price such a record on those logs, because cuts.f:1669 passes MCFV(I) of the loop position.
+jl keeps dead records at n+1..n+ndead, FVS at IREC2..MAXTRE (ECVOL slots 2999/3000 in a measured FVSak run), so a
+dead record's logs are dropped rather than written over a live record's slot."""
 function econ_log_store!(c, i::Int, bf::Float32, mcf::Float32, lbf, lft)
-    c === nothing && return
-    bf > 0f0 && lbf !== nothing ? (c.tree_logs_bf[i] = lbf) : delete!(c.tree_logs_bf, i)
-    mcf > 0f0 && lft !== nothing ? (c.tree_logs_ft3[i] = lft) : delete!(c.tree_logs_ft3, i)
+    (c === nothing || i > c.log_nlive) && return     # dead record: its FVS slot is IREC2..MAXTRE, never priced
+    bf > 0f0 && (lbf !== nothing ? (c.tree_logs_bf[i] = lbf) : delete!(c.tree_logs_bf, i))
+    mcf > 0f0 && (lft !== nothing ? (c.tree_logs_ft3[i] = lft) : delete!(c.tree_logs_ft3, i))
     return
 end
 
@@ -475,7 +443,6 @@ function _ec_accum_logs!(c::EconCalc, sp::Int, u::Int, logs, treevol_net::Float3
         k > 0 && (c.rev_volume[sp, u, k] += (v * harv) / defprop)
     end
 end
-_ec_log_iter(logs::AbstractDict) = sort!(collect(logs); by = first)
 # ECHARV walks logs `do while (logBfVol(treeId,logId) > 0.0)` — stop at the first zero-volume log.
 function _ec_log_iter(logs::AbstractVector)
     k = findfirst(x -> !(x[2] > 0f0), logs)
@@ -632,6 +599,8 @@ function econ_calc!(s::StandState, icyc::Int)
     c = ec.calc
     iy_c = Int(cycle_year_at(s.control, icyc - 1)); iy_n = Int(cycle_year_at(s.control, icyc))
     c.econ_start_year >= iy_n && return
+    for i in 30:39; ev_unset4!(s, i); end                                # eccalc.f:74-79 EVUST4 (4)30-39, (4)47-50
+    for i in 47:50; ev_unset4!(s, i); end
     st = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
     L = Ref(st)
     pretend = c.is_pretend_active
@@ -653,7 +622,8 @@ function econ_calc!(s::StandState, icyc::Int)
             L[] = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
         end
         _ec_init_saved!(c)
-        c.discount_pct = prm[1]; ec.discount_rate = prm[1] / 100f0
+        c.discount_pct = prm[1]
+        ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:152 EVSET4(EV_DISCRATE)
         c.rate = c.discount_pct / 100f0
         c.sev_input = prm[2]
         c.do_sev = prm[3] > 0f0
@@ -696,6 +666,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_PCT), Float32(i), amt)); cst_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 36, pct_cst)                                     # eccalc.f:254 EV_PCTCOST
                     c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + pct_cst
                 else                                                              # commercial harvest
                     for (i, k) in enumerate(c.fix_hrv)
@@ -718,6 +689,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_HRV), Float32(i), amt)); cst_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 33, harv_cst)                                    # eccalc.f:304 EV_HARVCOST
                     for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS, k in 1:length(c.rev[i, j])
                         rv = c.rev_volume[i, j, k]
                         if rv > 0f0
@@ -727,6 +699,7 @@ function econ_calc!(s::StandState, icyc::Int)
                             c.do_sev && (push!(c.hrv_rvn, (Float32(evnt), Float32(i), Float32(j), Float32(k), rv)); rvn_cnt += 1)
                         end
                     end
+                    ev_set4!(s, 34, harv_rvn)                                    # eccalc.f:327 EV_HARVREVN
                     c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + harv_cst
                     c.undisc_rev[begin_time] = c.undisc_rev[begin_time] + harv_rvn
                 end
@@ -867,19 +840,25 @@ function econ_calc!(s::StandState, icyc::Int)
             c.rev_undisc = c.rev_undisc + c.undisc_rev[i]
             c.cost_disc = c.cost_disc + _ec_pv(c.undisc_cost[i], i - 1, c.rate)
             c.rev_disc = c.rev_disc + _ec_pv(c.undisc_rev[i], i, c.rate)
+            ev_set4!(s, 30, c.cost_disc); ev_set4!(s, 31, c.rev_disc)    # eccalc.f:630-633 (inside the year loop)
+            ev_set4!(s, 47, c.cost_undisc); ev_set4!(s, 48, c.rev_undisc)
         end
         pnv = c.rev_disc - c.cost_disc
+        ev_set4!(s, 37, pnv)                                             # eccalc.f:647 EV_PNV
         forest = nothing; reprod = nothing; sev = nothing; given = nothing
         if c.sev_input > 0f0
             dsev = _ec_pv(c.sev_input, end_time, c.rate)
             forest = pnv + dsev
             reprod = pnv + dsev - c.sev_input
             given = c.sev_input
+            ev_set4!(s, 32, forest); ev_set4!(s, 38, reprod)             # eccalc.f:656-657
         elseif c.do_sev
             sev = sev_sum
+            ev_set4!(s, 39, sev_sum)                                     # eccalc.f:663 EV_SEV
         end
         irr_ok, irr = _ec_irr(c, c.rate, pnv, end_time)
         irr = irr * 100f0
+        irr_ok && ev_set4!(s, 35, irr)                                   # eccalc.f:679 EV_IRR
         bc = nothing; rrr = nothing
         if c.cost_disc > ECON_NEAR_ZERO_C
             bc = c.rev_disc / c.cost_disc
@@ -894,6 +873,7 @@ function econ_calc!(s::StandState, icyc::Int)
                 (j == ECON_BF_U || j == ECON_BFLOG_U) && (bftot = bftot + c.rev_volume[i, j, k])
             end
         end
+        ev_set4!(s, 49, ft3tot); ev_set4!(s, 50, bftot)                  # eccalc.f:709-710
         # Harvest Volume/Value report → FVS_EconHarvestValue (eccalc.f:737-855; DBSECHARV_insert needs IDBSECON=2).
         if c.dbs_econ == 2 && c.harvest[ECON_TPA_U] > 0f0 && !l.is_pct
             c.hv_open = true                 # eccalc.f:746 DBSECHARV_open creates the table before any row
@@ -945,6 +925,7 @@ function econ_calc!(s::StandState, icyc::Int)
     L[] = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)
     if c.is_first_econ
         c.is_first_econ = false
+        ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:85 EVSET4(EV_DISCRATE, discountRate)
         _ec_init_saved!(c)
         c.start_year = c.econ_start_year
         begin_year = Int(c.econ_start_year)

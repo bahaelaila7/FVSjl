@@ -179,7 +179,7 @@ function bm_cycle0_dg(s::StandState)
     wk2 = view(s.scratch.wk, 2, :)
     dlo_v = haskey(sd, :dg_bound_dbh_lo) ? sd[:dg_bound_dbh_lo] : nothing
     dhi_v = haskey(sd, :dg_bound_dbh_hi) ? sd[:dg_bound_dbh_hi] : nothing
-    sc = s.control.growth_fint / 10f0
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))       # bm/dgdriv.f:358, :740
     out = zeros(Float32, n)
     stash = length(c.dub_wk2) == n && length(c.dub_wk3) == n     # dgdriv.f:735 WK2/WK3 from the calibration
     @inbounds for i in 1:n

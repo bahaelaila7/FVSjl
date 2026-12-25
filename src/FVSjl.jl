@@ -38,7 +38,7 @@ using DBInterface
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
 using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, fsin, fcos,
-    ftan, fatan, expf, logf, powf, log10f
+    ftan, fatan, fasin, facos, expf, logf, powf, log10f
 include("core/parameters.jl")
 include("core/rng.jl")
 include("core/units.jl")
@@ -157,7 +157,7 @@ include("variants/easternmontana/height_growth.jl") # EM large-tree height growt
 include("variants/easternmontana/mortality.jl") # EM mortality (em/morts.f): RI-background + SDI-trend RN
 include("variants/easternmontana/regent.jl") # EM small-tree growth (em/regent.f NIVAR): em_regcons! + small_tree_growth!
 include("variants/easternmontana/volume.jl") # EM volume: FW2 conifers (cr_fw2_vol) + DVEW woodland (R1KEMP cubic)
-include("variants/easternmontana/establishment.jl") # EM ESSUBH base height (em/essubh.f) — em_essubh_hht + em_ihtser
+include("variants/easternmontana/establishment.jl") # EM ESSUBH base height (em/essubh.f) — em_essubh_hht
 
 # --- teton (TT) — next western Rockies cluster variant (EM-DG + CR-Zeide-density discount) ---
 include("variants/teton/teton.jl")            # TT singleton + registration (MAXSP 18, western Wykoff DDS, oracle verified)
@@ -238,7 +238,7 @@ include("variants/klamath/mortality.jl")             # NC mortality (nc/morts.f 
 include("variants/klamath/crown.jl")                 # NC crown ratio (nc/crown.f — Weibull) — chunk 5
 include("variants/klamath/volume.jl")                # NC volume (nc VEQNNC): WO2W R5TAP taper + DVEW r5harv — chunk 8
 include("variants/oregoncoast/oregoncoast.jl")       # OC (Oregon Coast) singleton + registration (MAXSP 50, ORGANON SWO) — chunk 0 foundation
-include("variants/oregoncoast/species.jl")           # OC species block-data init (oc/blkdat.f + grinit.f) — chunk 1; growth = UNPORTED ORGANON
+include("variants/oregoncoast/species.jl")           # OC species block-data init (oc/blkdat.f + grinit.f) — chunk 1; growth = ORGANON SWO (organon_*.jl)
 include("variants/oregoncoast/organon_interface.jl") # OC FVS↔ORGANON boundary marshalling (orgspc/IORG/big-6/buffer) — chunk C1
 include("variants/oregoncoast/organon_setup.jl")     # OC ORGANON PREPARE setup calibration (ACALIB/TMPCAL + HT/CR dubbing, SWO) — chunk C2
 include("variants/oregoncoast/organon_diamgro.jl")   # OC ORGANON SWO diameter growth (DG_SWO/DIAMGRO_RUN + SSTATS/GET_BAL/SUBMAX/DGCALIB) — chunk C3
@@ -280,7 +280,7 @@ include("variants/westcascades/site_index.jl")       # WC site index + Reineke S
 include("variants/westcascades/crown.jl")            # WC crown ratio (wc/crown.f + wc/dubscr.f): Weibull CR + RW logistic + DUBSCR — chunk 5
 include("variants/westcascades/regent.jl")           # WC small-tree growth (wc/regent.f + vwc/smhgdg.f + wc/htdbh.f + dgbnd.f): SMHGDG + small_tree_growth! — chunk 6
 include("variants/westcascades/volume.jl")           # WC volume (R6 NVEL): westside Flewelling SHP_W3/W4/W5 + INGY + Behre + wc_formcl — chunk 8
-include("variants/westcascades/mortality.jl")        # WC mortality — chunk 7 PLACEHOLDER no-op (vwc/morts.f ORGANON RIP not yet ported; unblocks cyc0 .sum)
+include("variants/westcascades/mortality.jl")        # WC mortality (vwc/morts.f): ORGANON logistic annual RIP + Gould-Harrington small-tree RIP + SDI/BA self-thin — chunk 7
 
 # --- pacificnorthwest (PN) — R6 westside Prognosis near-clone of WC (coefficient swap on the shared engine) ---
 include("variants/pacificnorthwest/pacificnorthwest.jl")  # PN singleton + registration (MAXSP 39, Reineke, slot-6 SS) — chunk 0
@@ -323,7 +323,7 @@ include("variants/southcentraloregon/htdbh.jl")             # SO height↔DBH (s
 include("variants/southcentraloregon/height_growth.jl")     # SO large-tree HTG (so/htgf.f + so/findag.f): potential-ht + Hoerl/CR + Ritchie-Hann + Johnson-SBB — chunk 4b
 include("variants/southcentraloregon/crown.jl")             # SO crown ratio (so/crown.f + so/dubscr.f): rank-Weibull + logistic/linear DUBSCR — chunk 5
 include("variants/southcentraloregon/mortality.jl")         # SO mortality VARMRT (so/scomrt.f): PEFF·VARADJ·0.01 — chunk 7
-include("variants/southcentraloregon/small_tree_growth.jl") # SO small-tree HEIGHT (so/smhtgf.f) so_smhtgf — chunk 6 step 1 (driver TODO)
+include("variants/southcentraloregon/small_tree_growth.jl") # SO small-tree growth (so/regent.f + so/smhtgf.f): so_smhtgf + small_tree_growth! — chunk 6
 include("variants/southcentraloregon/volume.jl")           # SO volume (so/formcl.f + VOLEQDEF): Behre 616BEHW + INGY FW2 — chunk 8
 include("variants/westsierra/westsierra.jl")                # WS (Western Sierra Nevada) singleton + registration (MAXSP 43, DGSD 2.0, Zeide, seed 55329) — chunk 0
 include("variants/westsierra/species.jl")                   # WS species table binding + ws_bratio (ws/bratio.f IMAP dispatch) — chunk 1
@@ -372,7 +372,9 @@ include("io/input.jl")
 
 # --- engine -----------------------------------------------------------------
 include("engine/species_translation.jl")
+include("engine/plotdata.jl")            # plot site data (ESPLT1/ESPLT2, PLOTINFO)
 include("engine/treeinput.jl")
+include("engine/organon_intree.jl")
 include("engine/keyword_dispatch.jl")
 include("engine/root_disease.jl")        # Western Root Disease (WRD) — Chunk −1 infra + reader + inert seam
 include("engine/dfb.jl")                  # Douglas-fir Beetle (DFB) — beachhead: keyword reader + deterministic routines (inert seam)
@@ -387,6 +389,9 @@ include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE 
 include("engine/ppe_landscape.jl")        # PPE (Parallel Processing Extension) multi-stand landscape — faithful port of the PPMAIN mode-1 master-cycle control structure (recovered source); C11SRT stand order + HXINDX neighbors wired, area-weighted PPEXCM PTSTV1(1..9) aggregates over run_keyfile stands (additive/inert)
 include("engine/ppe_sort.jl")             # PPE PPBASE C11SRT/C26SRT/CH8SRT character index QuickerSort (bit-exact vs gfortran-16 golden; master all-stand ordering) — recovered source, additive/inert
 include("engine/ppe_search.jl")           # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search over the sort index (bit-exact) — additive/inert
+include("engine/wwpb_ppin.jl")            # WWPB multi-stand option processor (wwpb/bmppin.f) + PPE GP option lists (ppbase gp*.f); live oracle FVSppbmp (test/fixtures/wwpb_ppin)
+include("engine/ppe_master.jl")           # PPE master keyfile reader (ppbase/ppin.f subset: ADDSTAND/AREALOCS/BMPPIN/PROJECT)
+include("engine/wwpb_ppe_drv.jl")         # WWPB BMDRV routines consuming the BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt/bmpher/bmaph/bmpstc/bmdrgt/bmavg/bmagdw)
 include("engine/ppe_hxindx.jl")           # PPE PPBASE HXINDX hexagonal-grid neighbor indexing (inter-stand spread core; Float32-sqrt bit-exact) — additive/inert
 include("engine/ppe_add1.jl")             # PPE PPBASE ADD1 internal-stand-number digit increment (bit-exact) — additive/inert
 include("engine/climate.jl")
@@ -399,14 +404,28 @@ include("engine/r8clark_vol.jl")
 include("engine/r9clark_vol.jl")        # NE: NVEL Region-9 Clark profile volume
 include("engine/cr_dve_vol.jl")         # CR: NVEL R3 D2H (DVE) volume
 include("engine/cr_nvb_vol.jl")         # CR: NVEL NSVB (NVB) volume
+include("engine/nsvb.jl")               # NVEL NSVB NVBC (CTYPE 'I') volume + biomass — FIAVBC
+include("engine/fiavbc.jl")             # FIAVBC keyword: LFIANVB merch/equations/VOLS/totals
 include("engine/cr_fw2_vol.jl")         # CR: NVEL Flewelling (FW2) stem-profile volume
 include("engine/blm_vol.jl")            # NVEL BLMVOL (Oregon BLM forests: WC 708-711, PN 708/709/712)
 include("engine/r4vol.jl")              # TT: NVEL Region-4 Matney (MATW) cubic volume
-include("engine/r9vol_gevorkiantz.jl")  # CS: NVEL Region-9 Gevorkiantz '900DVEE' (VOLUME METHC=5)
+include("engine/r9vol_gevorkiantz.jl")  # CS/LS/NE: NVEL Region-9 Gevorkiantz DVEE (VOLUME/BFVOLUME method 5)
+include("engine/twigcf.jl")             # CS/LS/NE: TWIGCF behind FFE's OCFVOL (FMSVOL under METHC 5)
 include("engine/volume_equations.jl")
+include("engine/htdbh_calibration.jl")
 include("engine/volume.jl")
+include("engine/legacy_vol.jl")       # VOLUME/BFVOLUME field 7 off NVEL: CFVOL (zero cubic) + BFVOL/LOGS board
+include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on a Behre equation
+include("engine/nvel_dve.jl")          # NVEL direct volume estimators (dvest.f): R1KEMP, R1ALLEN, R2OLDV, R6VOL2, R10D2H
+include("engine/nvel_tarif.jl")         # NVEL PNWTARIF (TRF equations)
+include("engine/nvel_r2tap.jl")         # NVEL R2TAP (CZ2 equations)
+include("engine/nvel_voleq_valid.jl")  # VOLEQDEF's equation-number lists (VOLEQNUM validity)
+include("engine/nvel_dvee9.jl")         # NVEL region-9 xxxDVEE numbers other than 900-906
+include("engine/r8vol.jl")              # NVEL old Region-8 Clark (top codes 4, 7, 8, 9) and 8xxDVEE
+include("engine/nvel_natcrs.jl")      # NATCRS over the ported NVEL kernels: METHB 9 / VOLEQNUM / METHC 10 records
 include("engine/standstats.jl")
 include("engine/event_monitor.jl")
+include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)
 include("engine/cuts.jl")
 include("engine/ppe_harvest.jl")          # PPE MXHRVP multistand harvest scheduling (hv*.f): hvsel!/hvccut deterministic kernels bit-exact vs gfortran-16 driver-goldens + eval_policy_expr (ALGCMP/ALGEVL over PPE PTSTV1 vars, reuses event_monitor); additive/inert until the master-cycle seam
 include("engine/quickersort.jl")        # RDPSRT/IQRSRT (Scowen 1965) — faithful sorts for COMPRESS
@@ -449,6 +468,7 @@ include("engine/fire/fire_effects.jl")   # FFE F6 — fire-caused tree mortality
 include("engine/fire/rothermel.jl")      # FFE F5 — Rothermel surface fire behavior (FMFINT)
 include("engine/fire/fuel_moisture.jl")  # FFE F5b — fuel-moisture scenario + wind reduction (FMMOIS)
 include("engine/fire/fuel_model.jl")     # FFE F5b — dynamic fuel-model construction (FMCFMD3)
+include("engine/fire/fmshrub.jl")        # FFE — CA-variant shrub-delay model (FMSHRUB, NC/WS/CA/OC)
 include("engine/fire/nc_fuel_model.jl")  # FFE F5b — NC California-CWHR fuel-model selection (nc/fmcfmd.f + cwhr.f)
 include("engine/fire/ws_fuel_model.jl")  # FFE F5c — WS California-CWHR fuel-model selection (ws/fmcfmd.f; reuses _ca_cwhr)
 include("engine/fire/ca_fuel_model.jl")  # FFE F5d — CA California-CWHR fuel-model selection (ca/fmcfmd.f; reuses _ca_cwhr)
@@ -463,13 +483,14 @@ include("engine/fire/r6_snag_tables.jl") # FFE F7 — R6 snag tables (fmr6sdcy/f
 include("engine/fire/r6_snag_fall.jl")   # FFE F7 — R6 snag decay/fall/height loss (FMR6SDCY/FMR6FALL/FMR6HTLS)
 include("engine/fire/snag.jl")           # FFE F7 — snag falldown + decay dynamics (FMSFALL)
 include("engine/fire/consumption.jl")    # FFE F7/F8 — fire fuel consumption + carbon release (FMCONS)
-include("engine/econ.jl")                # C8 — ECON economic-analysis core (eccalc.f)
 include("engine/econ_calc.jl")           # C8 — faithful per-cycle ECSTATUS/ECHARV/ECCALC engine → FVS_EconSummary
 include("engine/mistletoe_report.jl")   # dwarf-mistletoe infection/mortality summary (misprt.f) → FVS_DM_* DBS tables
 include("io/summary.jl")
 include("io/errgro.jl")                # ERRGRO messages + FVS_Error (errgro.f/dbserror.f)
+include("io/forkod_errgro.jl")         # FVS03: which codes each variant forkod.f rejects + when FORKOD runs
 include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches (LSNPC + PVREF9) — FVS14 default-habitat warning
 include("io/dbs_output.jl")
+include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")
 include("engine/svs.jl")                 # SVS (Stand Visualization System) data path — chunk 0
 include("variants/psigsq.jl")           # dgdriv.f PSIGSQ per variant (needs every variant type)

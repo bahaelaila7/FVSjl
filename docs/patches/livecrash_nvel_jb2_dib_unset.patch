@@ -1,0 +1,11 @@
+--- a/volume/NVEL/profile.f
++++ b/volume/NVEL/profile.f
+@@ -1377,6 +1377,8 @@
+ 
+       ELSEIF(VOLEQ(4:6).EQ.'JB2' .OR. VOLEQ(4:6).EQ.'jb2') THEN
+         IF(MFLG .EQ. 0)THEN
++C           R1TAP RETURNS ONLY THE VOLUME HERE: DIB IS TESTED BELOW
++            DIB = 0.0
+             TOP = 0.0
+             HT2 = 0.0
+ c   The following function should be called for volume calc.(10/15/2015)!            

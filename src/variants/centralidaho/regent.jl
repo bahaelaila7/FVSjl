@@ -112,11 +112,15 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
     n = t.n; n == 0 && return s
     lestb && nstart >= n && return s
     cw = lestb ? nothing : clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (ci/regent.f:709/947); nothing ⇒ 1
-    wk4(i) = cw === nothing ? 1.0f0 : cw[i]
+    # Under LESTB (ESGENT) WK4 is the establishment HTIMLT (estb/estab.f:1061 HTIMLT(…)=…/(GENTIM+1E-4) — the WK4 array
+    # esgent.f:57 also reads), not 1: ci/regent.f:709 (TTVAR H2) and :947 (CW/OH HTGR) scale by it. MEASURED FVSci_up
+    # forest 402 PLANT WB/CW: HTG 2.92300582 (WB) / 2.52011299 (CW) before esgent's ×WK4 vs jl 2.9230645 / 2.5201635
+    # (= ×1/0.99998).
+    wk4(i) = lestb ? t.htimlt[i] : cw === nothing ? 1.0f0 : cw[i]
     ba = ba_in >= 0f0 ? ba_in : p.basal_area
     relden = relden_in >= 0f0 ? relden_in : p.relative_density
     avh = avh_in >= 0f0 ? avh_in : p.avg_height
-    atavh_e = lestb ? (atavh >= 0f0 ? atavh : avh) : avh     # cycling: grincr.f:318 ATAVH=AVH
+    atavh_e = lestb ? (atavh >= 0f0 ? atavh : avh) : p.at_avg_ht   # ATAVH (grincr.f:328) precedes COMCUP's DENSE (AVH)
     kodtyp = Int(p.habitat_code)
     rhdm1 = (500 <= kodtyp < 600) ? 1.0f0 : 0.0f0
     rhdm2 = (600 <= kodtyp < 700) ? 1.0f0 : 0.0f0
@@ -497,6 +501,7 @@ function ci_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             t.height[i] = CI_HHTMAX[sp]; t.dbh[i] = 2.95f0
         end
     end
+    esgent_add_gentim!(s, nstart, fint)                # estb/estab.f:1504 ABIRTH += GENTIM (after ESGENT; CI links estb/estab.f)
     return s
 end
 

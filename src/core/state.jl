@@ -98,6 +98,125 @@ const CutRecord = @NamedTuple{species::Int32, dstmp::Float32, prem::Float32,
 
 # Control — COMMON /CONTRL/ + /CONCHR/ : simulation control & flags
 # ---------------------------------------------------------------------------
+"""
+Event-monitor function state the EVLDX functions read (evldx.f / evtstv.f):
+  * `rows` — this run's summary rows by FVS cycle (IOSUM(·,I), SUMSTAT); `cur` = the current row as IOSUM holds it during
+    the cycle (the DISPLY start-of-cycle part; the removal/growth part is loaded at the end of the cycle);
+  * `bccfsp` / `accfsp` — RELDSP by species at EVTSTV phase 1 / phase 2 (BCCFSP / ACCFSP);
+  * `deleted` — COMPUTE def ⇒ the FVS cycle an ALGEVL error deleted it in (OPDEL1);
+  * `ostrst` — OSTRST(1:33, 1:2), the SSTAGE before/after-thin stratum statistics (STRSTAT);
+  * `dist` — the DBHDIST attribute distributions (column = attribute 1-13: OACC OMORT ONTCUR OCVCUR OMCCUR OBFCUR ONTREM
+    OCVREM OMCREM OBFREM ONTRES OSCCUR OSCREM; row = the 10/30/50/70/90th percentile DBH, max DBH, total); `cut` ⇒ this
+    cycle's CUTS removed trees (TCUT>0, so ONTRES is computed);
+  * `fm` — the FFE potential-fire / fuel values FMMAIN last left in COMMON (nothing ⇒ none yet); `ifmyr1` = IFMYR1
+    (−1 from FMSDIT until this cycle's FMMAIN runs ⇒ every FFE function is undefined in EVMON).
+"""
+# OPNEW activities whose consumer reads the raw PRMS when it fires (OPFIND/OPGET in that subroutine): the keyword form and
+# a PARMS form evaluated by OPEVAL (`ev_opeval!`) both land here. `year` = the activity date (IDATE), `aux` = NP where the
+# consumer reads it.
+Base.@kwdef mutable struct OpActs
+    fixcw::Vector{ScheduledActivity} = ScheduledActivity[]       # FIXCW act 90 (cwidth.f): species, multiplier, DBH lo/hi
+    fixcw_fired::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[] # the FIXCW PRM sets applied by the last CWIDTH call
+    permafrost::Vector{ScheduledActivity} = ScheduledActivity[]  # PRMFROST act 445 (grincr.f:206): PRM(1) 0/1 ⇒ LPERM
+    resage::Vector{ScheduledActivity} = ScheduledActivity[]      # RESETAGE act 443 (resage.f): PRMS(1) new age
+    maxsp::Int32 = Int32(0)                                      # MAXSP of the variant (the /MULTCM/ array length)
+    ccadj::Vector{ScheduledActivity} = ScheduledActivity[]       # CCADJ act 444 (sstage.f UPDATECCCOEF): PRM(1) CCCOEF
+    seq::Int32 = Int32(0)                                        # input order of the activities that need it (OPSORT ties)
+    done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd
+    parms_ins::Vector{Int} = Int[]                               # schedule positions PARMS cut activities were inserted at
+    prune_cycle::Int32 = Int32(0)
+    grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated
+    # MISTMORT / MISTHMOD / MISTGMOD (mistoe/misin.f opts 5/2/7 → OPNEW activities 2003/2004/2005): params =
+    # (species index 0..MAXSP, value(s)…), aux = the 6th DMR-class value. Folded in their own cycle (OPFIND/OPDONE) by
+    # MISMRT / MISHGF / MISDGF into the MISCOM arrays below, which then persist for the stand (nothing = the misint*.f
+    # defaults: DMMMLT 1.0 (misin0.f:98), HGPDMR AHGP, DGPDMR ADGP).
+    mismod::Vector{ScheduledActivity} = ScheduledActivity[]
+    mis_dmmmlt::Union{Nothing,Vector{Float32}} = nothing          # DMMMLT(ISPC)
+    mis_hgp::Union{Nothing,Matrix{Float32}} = nothing             # HGPDMR(ISPC,IDMR) as [IDMR, ISPC]
+    mis_dgp::Union{Nothing,Matrix{Float32}} = nothing             # DGPDMR(ISPC,IDMR) as [IDMR, ISPC]
+    mis_cyc::Vector{Int32} = Int32[0, 0, 0]                       # FVS cycle last folded: 2003 / 2004 (MISCYC(2)) / 2005 (MISCYC(1))                                # the FVS cycle whose CUTS already ran its PRUNEs
+end
+
+# FIAVBC (initre.f:6164 opt 147, LFIANVB) — the NSVB volume/biomass state FVS keeps in COMMON (CONTRL/VARCOM) besides the
+# LFIANVB flag itself (Control.fia_nvb): MRCHLMTS, the per-species NVB VEQNNC SITSET builds (NVBEQDEF), the merch
+# fields the keyword cards set (applied over the zeroed standards before the end-of-keyword FIA defaults, initre.f:440),
+# vols.f's CARBFACTOR (a local that survives from one tree to the next when WDBKWT has no row for a species), the
+# PCTILE stand totals (gradd.f/cuts.f O*CUR / O*REM), and the FVS_FIAVBC_* DBS requests (VBCSUMDB/VBCTRLDB/…).
+Base.@kwdef mutable struct FiaVbc
+    mrchlmts::Int32 = Int32(0)
+    merch_cards::Vector{Tuple{Int,NTuple{6,Float32}}} = Tuple{Int,NTuple{6,Float32}}[]   # (SPDECD isp, fields 4-9; NaN = blank)
+    nvbeq::Vector{String} = String[]             # VEQNNC under METHC 10 (per species), set at SITSET
+    sitset_done::Bool = false                    # NVB_REGION_CHECK + NVBEQDEF ran (fiavbc_sitset!)
+    carbfactor::Float32 = 0f0
+    cur::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOCUR … (7) — this cycle's PCTILE totals (per acre, lb)
+    rem::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOREM … (7) — this cycle's harvest removals
+    sumdb::Int32 = Int32(0)                      # IVBCSUM (VBCSUMDB)
+    trldb::Int32 = Int32(0)                      # IVBCTRL (VBCTRLDB)
+    cutdb::Int32 = Int32(0)                      # IVBCCUT (VBCCUTDB)
+    atrdb::Int32 = Int32(0)                      # IVBCATR (VBCATRDB)
+    sumrows::Vector{Any} = Any[]                 # FVS_FIAVBC_Summary rows (DBSCARBBIOSUMRY, one per DISPLY)
+    trlrows::Vector{Any} = Any[]                 # FVS_FIAVBC_TreeList rows (DBS_FIAVBC_TRLS)
+    cutrows::Vector{Any} = Any[]                 # FVS_FIAVBC_CutList rows (DBS_FIAVBC_CUTLST)
+    atrrows::Vector{Any} = Any[]                 # FVS_FIAVBC_ATRTList rows (DBS_FIAVBC_ATRTLS)
+    last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
+    first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
+    nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
+    raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
+end
+
+Base.@kwdef mutable struct EvExtra
+    rows::Vector{Any} = Any[]
+    cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
+    bccfsp::Vector{Float32} = Float32[]
+    accfsp::Vector{Float32} = Float32[]
+    deleted::Dict{Int,Int32} = Dict{Int,Int32}()
+    ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
+    xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations and stands
+    sql_rval::Float32 = 0f0                      # DBSPRSSQL's RVAL (dbs_sql.jl), carried from stand to stand
+    sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
+    dist::Matrix{Float32} = zeros(Float32, 7, 13)
+    cut::Bool = false
+    uses::Set{Symbol} = Set{Symbol}()
+    fm::Any = nothing
+    ifmyr1::Int32 = Int32(0)
+    rfinal::Float32 = 0f0
+    pottyp::NTuple{2,Float32} = (0f0, 0f0)
+    org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
+    org_oaht::Float32 = 0f0
+    fmcons_year::Int32 = Int32(-1)               # IYR of the last FMCONS(ICALL=0) burn — the IE/SO/BC fmcons EVSET4 20/23
+    minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
+    salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
+    tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
+    pvol::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[]   # PTOCFV/PMRCFV/PMRBFV/PSCFV per record (grincr.f:384-388), SPMCDBH dead
+    cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
+    wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
+    parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
+    ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
+    trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
+    hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
+    setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none
+    habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
+    hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
+    hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
+    ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
+end
+
+"""
+The trial-cut state of the running CUTS call (vbase/cuts.f): the sums CFCUT/CMCUT/SCCUT/BFCUT/BACUT/TCUT over every
+method's DO 1100 (:1393-1399, read by the label-1400 and MINHARV tests), PROB at CUTS entry (`trees.tpa` carries WK4 while
+the methods run) and IND2 (:1135/:1162) — the record order of the one DO 1700.
+"""
+mutable struct CutsTrial
+    tcut::Float32; cfcut::Float32; cmcut::Float32; sccut::Float32; bfcut::Float32; bacut::Float32
+    prob0::Vector{Float32}
+    ind2::Vector{Int32}
+    ptbaa::Vector{Float32}       # per point, as the last DENSE before CUTS left them (dense.f, ptbal.f): PTBAA, PCCF, PTPA —
+    pccf::Vector{Float32}        # loaded only while a TCONDMLT point weight is set (`_cut_point_density!`)
+    ptpa::Vector{Float32}
+    lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
+end
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
+
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
 
@@ -152,7 +271,7 @@ mutable struct Control
     first_live_rec::Int32        # first active tree record              (IREC1)
     dead_rec_cutoff::Int32       #                                       (IREC2)
     irecnt::Int32                #                                       (IRECNT)
-    irecrd::Int32                #                                       (IRECRD)
+    irecrd::Int32                #                                       (IRECRD: records read, intree.f:87/:204)
     start_year::Int32            # start date (year)                     (ISTDAT)
     ithnpa::Int32; ithnpi::Int32; ithnpn::Int32   # thinning point counters
     ntrees_active::Int32         # active tree records (mirror TreeList.n)(ITRN)
@@ -263,11 +382,14 @@ mutable struct Control
                                              # icflag = activity (217 VOLUME cubic / 218 BFVOLUME bd-ft),
                                              # params = species, then the merch standards for that path
     merch_init::Bool                         # whether the per-stand sp_* merch arrays are populated yet
-    voleqnum_overrides::Vector{Tuple{Int32,String}} # VOLEQNUM (initre.f:5061): (species idx, NVEL
-                                             # cubic equation id) — overrides species.vol_eq after VOLEQDEF
-    sp_bf_vol_eq::Vector{String}             # board-foot NVEL equation per species (VEQNNB) — snapshot
-                                             # of vol_eq taken BEFORE VOLEQNUM, so board feet keeps the
-                                             # default equation when only the cubic eq is overridden
+    voleqnum_cards::Vector{Tuple{Vector{Int32},String,String,Bool}} # VOLEQNUM cards in read order: (species, field 2,
+                                             # field 3, KODFOR known when the card was read); "" = blank field
+    voleq_cf::Vector{String}                 # VEQNNC / VEQNNB as VOLEQNUM left them ("" = the sitset.f default stands);
+    voleq_bf::Vector{String}                 # empty vectors without a card (apply_voleqnum_overrides!)
+    sp_bf_vol_eq::Vector{String}             # SN: board-foot NVEL equation per species (VEQNNB)
+    cfvolequ::Matrix{Float32}                # BC/ON CFVOLEQU / BFVOLEQU (metric/vbase/initre.f options 97/98): per species the
+    bfvolequ::Matrix{Float32}                # transition code and size, CF/BFVEQS(1:7), CF/BFVEQL(1:7); empty without a card
+    on_r9_blank::Vector{Int8}                # ON METHC 5: R9VOL calls on a blank VEQNNB, up to 3 (on_gvrvol)
     fertilize_events::Vector{ScheduledActivity} # FERTILIZE (ffin.f): icflag 260, params[1]=efficacy
     ifert_date::Int32                        # year of the last fertilizer application (FFCOM IFFDAT; −1=none)
     ifert_eff::Float32                       # efficacy of that application (FFCOM FFPRMS(4))
@@ -294,6 +416,7 @@ mutable struct Control
     dbs_strclass::Bool                        # DATABASE STRCLSDB ⇒ emit the FVS_StrClass table        (ISTRCLAS)
     dbs_calibstats::Bool                      # DATABASE CALBSTDB ⇒ emit the FVS_CalibStats table      (ICALBSTAT)
     dbs_mistoe::Bool                          # DATABASE MISRPTS ⇒ emit the FVS_DM_* summary tables    (IDM1/2/3)
+    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics (BC: MistletoeState)
     mistprt_on::Bool                          # MISTPRT keyword ⇒ the by-DBH-class DM report (FVS_DM_Sz_Sum) (PRTMIS)
     dbs_bm_main::Bool                         # DATABASE PPBMMAIN ⇒ emit the FVS_BM_Main WWPB summary table (IBMMAIN)
     dbs_bm_tree::Bool                         # DATABASE PPBMTREE ⇒ emit FVS_BM_Tree per-size-class detail (IBMTREE)
@@ -301,6 +424,7 @@ mutable struct Control
     dbs_bm_bkp::Bool                          # DATABASE PPBMBKP  ⇒ emit FVS_BM_BKP beetle-killing-potential detail (IBMBKP)
     dbs_rd_sum::Bool                          # DATABASE RDSUM    ⇒ emit FVS_RD_Sum WRD root-disease summary (dbsin.f opt 34)
     dbs_rd_detail::Bool                       # DATABASE RDDETAIL ⇒ emit FVS_RD_Det WRD per-species patch detail (dbsin.f opt 35)
+    dbs_rd_bbmort::Bool                       # DATABASE RDBBMORT ⇒ emit FVS_RD_Beetle WRD bark-beetle kill (dbsin.f opt 36, IRD3)
     cutlist_capture::Union{Nothing,Vector{Any}} # active per-cycle FVS_CutList row sink (filled by cuts! at DO 1700), else nothing
     dbs_cutlist_mode::Int32                   # ICUTLIST from DATABASE CUTLIDB (1 = table + text report, 2 = table only)
     strclass_on::Bool                         # STRCLASS keyword ⇒ compute the structural stage each cycle (LCALC)
@@ -329,7 +453,12 @@ mutable struct Control
     growth_dg_set::Bool                       # GROWTH: was the DG measurement period (FINT) set by a GROWTH keyword?
                                               # (distinguishes an EXPLICIT FINT=5 — non-native on NE/CS — from the default)
     sp_methc::Vector{Int32}                   # VOLUME field 7: cubic volume METHOD per species (default 6=Clark;
-                                              # 5 ⇒ CS DVEE/Gevorkiantz r9vol_gevorkiantz). initre.f:1804 METHC (D35)
+                                              # 5 ⇒ R9 DVEE/Gevorkiantz r9vol_dvee). initre.f:1843/1875/1926 METHC
+    sp_methb::Vector{Int32}                   # BFVOLUME field 7: board volume METHOD (default 6; 5 ⇒ R9 DVEE board
+                                              # table, 9 ⇒ Int'l ¼" TVOL(10)). initre.f:2013/2034/2066 METHB
+    idtree_maxtre::Int32                      # IDTREE(MAXTRE): the first-read inventory dead record's id (intree.f:544-546,
+                                              # IREC2=MAXTRE; never cleared — fvs.f:352 only resets IREC2). FMSVOL's OCFVOL
+                                              # reads IMC(IT=0), which aliases it in COMMON /ARRAYS/ (IDTREE precedes IMC).
 
     # SVS (Stand Visualization System) data path — base/svkey.f (SVKEY). JSVOUT≠0 ⇒ produce .svs output.
     svs_on::Bool                              # SVS keyword seen and output enabled (JSVOUT≠0)          (JSVOUT)
@@ -369,6 +498,9 @@ mutable struct Control
     dbs_atrtlist_mode::Int32                  # IATRTLIST value                                          (IATRTLIST)
     atrtlist_capture::Union{Nothing,Vector{Any}} # active per-cycle FVS_ATRTList row sink (PRTRLS(3) at cuts.f:1740), else nothing
     dbs_caseid_set::Bool                      # CASEID assigned (dbscase.f:235) during keyword read ⇒ a later DSNOUT is rejected (dbsin.f:116-122)
+    dbs_case_no::Int                          # this stand's place in the run (its CaseID suffix)
+    dbs_caseid::String                        # the CaseID of a row already written during the keyword read (dbs_flush_case!), else ""
+    dbs_err_done::Int                         # error_msgs already written to FVS_Error then
     # IFINTH — the INTEGER HTG period the LSTART REGENT calibration reads for NTYR (em/ie/kt/tt/ci regent.f
     # `IF(LSTART) NTYR=IFINTH`). grinit.f sets 5; the GROWTH keyword does NOT change it (initre.f:834 has the
     # IFINTH assignment commented out — it sets FINTH only); only the DB HTG_MEASURE column does
@@ -388,7 +520,8 @@ mutable struct Control
     ffe_mortrept::Bool
     dbs_fuelcons::Bool
     ffe_fuelrept::Bool
-    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column (-1 = never set).
+    # IFINT as dbsstandin.f:700-703 leaves it: IFIX(FINT) whenever the DB supplies a DG_MEASURE column, or as the BC/ON
+    # GROWTH keyword sets it (canada/bc/initre.f:2300, metric/vbase/initre.f:834: IFINT = IFIX(ARRAY(2))) (-1 = never set).
     # Before cycling only grinit (IFINT=10; 5 in SN/OC/OP) and this set it (grincr.f:65 sets it per cycle), so the
     # inventory FVS_TreeList's PrdLen is this value, else grinit's.
     dbs_ifint::Int32
@@ -414,6 +547,16 @@ mutable struct Control
     # `ext_stub_strict`: an extension IN keyword hit its ex*.f stub (FVS11) ⇒ the following records are read by the base
     # reader (FVS01 for any non-keywds.f name). `dm_block_open`: a linked MISTOE block whose sub-keywords jl reads here.
     error_msgs::Vector{String}
+    # NPLT when each message was raised (dbserror.f:31 TRIM(NPLT)) — '' for an ERRGRO before STDIDENT.
+    error_sids::Vector{String}
+    # The FVS_Cases row as DBSCASE(1) INSERTed it (dbscase.f:266-279) when the case was forced during the keyword read:
+    # (stand_id, mgmt_id, title, sample_weight, groups) at that moment; `nothing` = not forced before the stand ran.
+    case_snap::Any
+    # DBSINIT has run in this FVS process (initre.f:196, at the first keyword FNDKEY finds). Before it CASEID holds the
+    # never-initialised COMMON bytes (dbsblkd.f has no DATA for it) ⇒ DBSCASE(1) bails at `CASEID.NE.""` and DBSERROR's
+    # INSERT goes to IoutDBref -1: an ERRGRO there writes no row and forces no case. each_stand clears it for the run's
+    # first stand; true elsewhere.
+    dbs_inited::Bool
     ext_stub_strict::Bool
     dm_block_open::Bool
     habtyp_done::Bool          # HABTYP ran for this stand (DB PV_CODE / STDINFO) ⇒ initre.f:384 skips its default call
@@ -478,6 +621,7 @@ mutable struct Control
     lopevn::Bool
     ev_open::Any
     evmon_cycle::Int32
+    setsite_cycle::Int32            # the cycle whose SETSITE activities were last applied (apply_setsite!)
     compute_names::Vector{String}   # COMPUTE variable names in registration order (CTSTV5/ITST5) — IF blocks' included
     # EVTSTV test-variable tables (evtstv.f): the cycle's phase-1 snapshot (groups 1 and 3, TSTV1/TSTV3) and, after
     # CUTS, group 2 (TSTV2) — name ⇒ value; ev_tstv_cycle = the FVS cycle the table belongs to (−1 ⇒ none).
@@ -510,9 +654,7 @@ mutable struct Control
     org_logsh::Float32
     org_logll::Float32
     org_logml::Float32
-    # TCUT (cuts.f:457 zeroed per CUTS, :1399 TCUT=TCUT+PREM in every DO 1100 trial cut): the trial TPA removed by this CUTS
-    # call's methods, before DO 1700's ≤.0005-residual whole-record rule — the 1400 trivial-remainder test reads TREES−TCUT.
-    cuts_tcut::Float32
+    cuts::CutsTrial                      # the running CUTS call's trial-cut state (cuts.jl)
     # STATS keyword (initre.f opt 36, :1323-1335): LSTATS + ALPHA (grinit.f:164/217 defaults .FALSE. / 0.05) ⇒ STATS
     # (fvs.f:317) cruise statistics; DATABASE INVSTATS (dbsin.f opt 38: ISTATS1/ISTATS2) ⇒ FVS_Stats_Species/_Stand;
     # DATABASE REGREPTS (dbsin.f opt 39: IREG1..IREG5) ⇒ the establishment regen tables (FVS_Regen_Ingrow = IREG5).
@@ -526,6 +668,15 @@ mutable struct Control
     # FVS_Regen_Ingrow rows collected per ingrowth tally (estab.f label 258 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M))):
     # (KDT, TTOTTP, [(species, TOTTPA)...] for TOTTPA > 0 in species order). Written at stand end.
     regen_ingrow::Vector{Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}}
+    # The regeneration-summary DBS rows of each ESTAB call's report section (estab.f "PRINT REGENERATION SUMMARY", IPRINT≠0),
+    # in call order: (:siteprep, (YearNone, YearMech, YearBurn, PcntNone, PcntMech, PcntBurn)) — DBSSITEPREP (IREG2);
+    # (:habtype, (NumPlots, group M)) — DBSPLOTHAB (IREG3); (:tally, EsTallyRow) — DBSTALLY (IREG4). `regen_tally_off`
+    # = IREG4 reset to 0 by a failed INSERT prepare (dbstally.f: a ProbStock row into a table created without that column).
+    regen_rows::Vector{Any}
+    regen_tally_off::Bool
+    # DATABASE SUMMARY with field 1 = 2 (dbsin.f:204-205 ISUMARY=2): FVS_Summary2 (DBSSUMRY2, disply.f:427) in place of
+    # FVS_Summary (dbssumry.f:40 returns unless ISUMARY=1).
+    dbs_summary2::Bool
     # LBAMAX: a USER maximum basal area is in force — the BAMAX keyword (initre.f:2557-2558), SETSITE's BAMAX field
     # (grincr.f:113-114) or FVS_STANDINIT MAX_BA > 0 (dbsstandin.f:790-792). SDICAL then keeps BAMAX and re-derives the
     # stand XMAX = BAMAX/(0.5454154·PMSDIU) (sdical.f:203-209). NOT implied by ba_max > 0 (OP SITSET seeds ba_max itself).
@@ -538,6 +689,22 @@ mutable struct Control
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
     cal_fnmin::Float32
     cal_ncalht::Int
+    # A FORKOD has run for this stand (STDINFO non-blank forest, dbsstandin.f:543/551) — FVS's FORKOD always leaves KODFOR
+    # non-zero, so initre.f:383 `IF(KODFOR.EQ.0) CALL FORKOD` (and its FVS03) fires only when none has.
+    forkod_ran::Bool
+    # ak/forkod.f `LOGICAL FORFOUND/.FALSE./` — SAVEd, never reset: set by the first JFOR match of the RUN and carried
+    # stand to stand (each_stand) ⇒ no FVS03 after it (forkod_errgro.jl).
+    ak_forfound::Bool
+    # the stand's keywords ended at STOP/EOF, not PROCESS: FVS never projects it; only its DBSERROR case/rows are written
+    unprocessed::Bool
+    # fvsRtnCode ≠ 0: an ERRGRO(.FALSE.,n) ran (errgro.f:9000 → cmdline.f:369 fvsSetRtnCode → FILClose closes the output
+    # database and files). The stand unwinds where FVS's callers test fvsGetRtnCode, and no later stand runs (main.f90).
+    fatal::Bool
+    # a fatal raised inside FMMAIN during the projection (fmgfmv.f:130): its year IYR (0 = none / at read time) and whether
+    # FMSOUT/FMSSUM had already written that year's FVS_SnagDet/FVS_SnagSum rows (a fatal in FMPOFL, fmmain.f:177-196) —
+    # FMDOUT/FMCRBOUT/FMCHRVOUT/DBSFMPF for the year come after the fatal and are never written.
+    fatal_year::Int32
+    fatal_snags::Bool
     # FVS COMMON that survives from one stand of a run to the next (nothing re-initializes it between stands):
     # `ipvec` = PLOT.F77 IPVEC — intree.f:346 writes only the IPTKNT points the stand reads (`intree_npts`), the rest keep
     # the previous stand's values, and FVS_TreeList/CutList/ATRTList report ActPt = IPVEC(ITRE(I)) (dbstrls.f:413).
@@ -546,6 +713,13 @@ mutable struct Control
     ipvec::Vector{Int32}
     intree_npts::Int32
     intree_tail::Int8
+    ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
+    acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
+    # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
+    # PREPARE (oc|op/cratet.f:139); and INITRE's LNOTRE, which it also sets (no default tree read, IPTKNT 0, no FVS08/FVS09).
+    lorgprep::Bool
+    fvb::FiaVbc                     # FIAVBC NSVB state (nsvb.jl / fiavbc.jl)
+    dbs_in_file::String             # DBSCOM DSNIN: the input database (persists across DATABASE blocks; SQLIN / act 101)
 end
 
 function Control()
@@ -592,14 +766,15 @@ function Control()
         Vector{Int32}[], String[],                              # sp_groups, sp_group_names (SPGROUP)
         Tuple{Int32,String,EvNode}[], Dict{String,Float32}(),   # compute_defs, compute_vars (COMPUTE)
         ScheduledActivity[], false,                             # volume_events (VOLUME/BFVOLUME), merch_init
-        Tuple{Int32,String}[],                                  # voleqnum_overrides (VOLEQNUM)
+        Tuple{Vector{Int32},String,String,Bool}[], String[], String[],   # voleqnum_cards, voleq_cf, voleq_bf
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
+        zeros(Float32, 0, 0), zeros(Float32, 0, 0), zeros(Int8, MAXSP),   # cfvolequ, bfvolequ, on_r9_blank
         ScheduledActivity[], Int32(-1), 0f0,                    # fertilize_events, ifert_date, ifert_eff
         true, 1f0, 1f0, NTuple{5,Float32}[], CutRecord[],       # lsprut (FVS esinit.f:50 default ON; NOAUTOES/NOSPROUT turn it off), sprout_smult, sprout_hmult, sprout_overrides, cut_log
         2f0, 0.74f0, 0.42f0,                                    # dg_stddev_bound(DGSD=2), dg_bjphi(0.74), dg_bjthet(0.42)
         Int32(-1), Int32(0),                                    # age_reset_year(none), age_reset_age
         "", false, false, false,                                # dbs_out_file, dbs_summary, dbs_treelist, dbs_compute (DATABASE)
-        false, false, false, false, false, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, cutlist_capture, dbs_cutlist_mode
+        false, false, false, false, false, false, 1f0, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, dmrmin, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, dbs_rd_bbmort, cutlist_capture, dbs_cutlist_mode
         false, SS_THRESH_DEFAULT,                               # strclass_on, strclass_thresh (SSTAGE)
         Int32(0), Int32(0), 5f0, 5f0, 5f0,                      # GROWTH: idg, ihtg, fint, finth, fintm (defaults)
         zeros(Int32, MAXCY1), Int32[], Int32(0),                 # cycle_lengths(TIMEINT), cycleat_years(CYCLEAT), ncycle_eff
@@ -610,6 +785,8 @@ function Control()
         Set{String}(),                                           # unrecognized_keywords
         false,                                                   # growth_dg_set (GROWTH FINT explicitly set?)
         fill(Int32(6), MAXSP),                                   # sp_methc: cubic vol method per species (6=Clark default)
+        fill(Int32(6), MAXSP),                                   # sp_methb: board vol method per species (6 default)
+        Int32(0),                                                # idtree_maxtre (COMMON zero-initialised)
         false, Int32(1), Int32(100), Int32(0), "",               # SVS: svs_on, svs_iplgem, svs_igrid, svs_imetric, svs_keystem (svinit.f)
         Int32(0), Int32(0), Int32(2), Int32(3),                  # SVS: svs_irpoles, svs_idplots, svs_icolidx, svs_nfmsvpx
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)
@@ -619,7 +796,7 @@ function Control()
         ListActivity[], Set{Tuple{Int,Int}}(),                   # list_acts (TREELIST/CUTLIST/ATRTLIST), list_done
         false,                                                   # dbs_atrtlist (ATRTLIDB)
         Int32(0), Int32(0),                                      # dbs_treelist_mode, dbs_atrtlist_mode
-        nothing, false,                                          # atrtlist_capture, dbs_caseid_set
+        nothing, false, 1, "", 0,                               # atrtlist_capture, dbs_caseid_set, dbs_case_no, dbs_caseid, dbs_err_done
         Int32(5),                                                # growth_ifinth (IFINTH, grinit.f)
         false, false,                                            # dbs_fuels (FUELSOUT), ffe_fuelout (FUELOUT)
         false, false, false, false, false, false,                # BURNREDB/BURNREPT, MORTREDB/MORTREPT, FUELREDB/FUELREPT
@@ -627,7 +804,8 @@ function Control()
         0f0,                                                     # sdical_bamax
         false, false, false, false, false, false,                # CARBREDB, POTFIRDB, SNAGSUDB, SNAGOUDB, DWDVLDB, DWDCVDB
         false, false, false, false,                              # FMIN SNAGSUM, SNAGOUT, DWDVLOUT, DWDCVOUT
-        String[], false, false, false, Int32(-1),                # error_msgs, ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
+        String[], String[], nothing, true,                       # error_msgs, error_sids, case_snap, dbs_inited
+        false, false, false, Int32(-1),                          # ext_stub_strict, dm_block_open, habtyp_done, evmon_err_cycle
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded
@@ -640,18 +818,25 @@ function Control()
         false,                                                   # defect_ignore_input (IGNDEF)
         0f0, 999f0, 0,                                           # scrn_lo/scrn_hi/scrn_sp (SDLO/SDHI/ISDSP)
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
-        false, nothing, Int32(-1), String[],                     # lopevn, ev_open, evmon_cycle, compute_names
+        false, nothing, Int32(-1), Int32(-1), String[],          # lopevn, ev_open, evmon_cycle, setsite_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
         Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
-        0f0,                                                     # cuts_tcut (TCUT)
+        CutsTrial(),                                             # cuts
         false, 0.05f0, false, false,                             # lstats, stats_alpha, dbs_invstats, dbs_regrepts
         Int32(1), Tuple{Int,Float32,Vector{Tuple{Int,Float32}}}[],  # es_iprint, regen_ingrow
+        Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
+        false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
         zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
+        EvExtra(),                                               # ev_x
+        OpActs(),                                                # acts
+        false,                                                   # lorgprep (INPFILE)
+        FiaVbc(),                                                # fvb (FIAVBC)
+        "",                                                      # dbs_in_file (DSNIN)
     )
 end
 
@@ -695,7 +880,6 @@ mutable struct PlotData
     n_site_trees::Int32         #                                       (NSITET)
     stand_origin::Int32         # 0=natural 1=plantation              (ISTDORG)
 
-    point_ids::Vector{Int32}    # subplot id vector (MAXPLT)           (IPVEC)
     sp_format::Vector{Int32}    # per-species code format              (JSPIN)
     valid_habitat::Vector{Int32}# valid habitat codes (122)           (JTYPE)
 
@@ -761,15 +945,15 @@ mutable struct PlotData
     # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
     # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
     fuel_model_input::Int32
-    # Per-inventory-point topography (PSLO/PASP, esplt2.f), indexed by point id (1..MAXPLT). Loaded once from the
-    # FVS_TREEINIT per-tree SLOPE/ASPECT columns (each tree carries its plot's topo). Used by AUTOES establishment
-    # (ESTPP/species-probs read per-point SLO/XCOS/XSIN, estab.f:476); 0 when the DB slope is missing (#143). Empty
-    # ⇒ fall back to the stand slope/aspect (TREEDATA / no per-plot topo).
-    point_slope::Vector{Float32}    # per-point slope fraction 0..1        (PSLO)
-    point_aspect::Vector{Float32}   # per-point aspect radians             (PASP)
-    # esplt1.f:59-62 (called once per NEW inventory point by intree.f:356): IPPREP(point)=−1 ⇔ the point's FIRST tree record
-    # carries IMC1=8 (a nonstockable point). esplt2.f:168-178 drops those points from the establishment point list IPTIDS.
-    point_nonstk::Vector{Bool}      # per internal point index: nonstockable (IPPREP=−1)
+    # The WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), over what HABTYP put there. `habitat_input` (and the
+    # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
+    rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
+    rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
+    ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
+    # The user's forest type (MODTYPE field 3, StandInit FOREST_TYPE): IFORTP as INITRE leaves it, 0 = none. `forest_type` is IFORTP now.
+    user_forest_type::Int32
+    forest_type_const::Bool         # the input was > 999: that type in every cycle (LFLAGV)
+    forkod_model_type::Int32        # CR: IMODTY when FORKOD ran on the input forest; -1 = FORKOD runs last (initre.f:383)
 end
 
 function PlotData()
@@ -778,7 +962,7 @@ function PlotData()
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
         Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),Int32(0),
-        zeros(Int32,MAXPLT), zeros(Int32,MAXSP), zeros(Int32,122),
+        zeros(Int32,MAXSP), zeros(Int32,122),
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,40.0f0,5.0f0,0.0f0,
         0.0f0,0.0f0,0.0f0,0.0f0,300.0f0,1.0f0,0.0f0,0.0f0,0.0f0,0.0f0,3.14159265f0,
         0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,0.0f0,
@@ -787,10 +971,25 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
-        Float32[], Float32[],           # point_slope, point_aspect (FIA reader fills when per-plot topo present)
-        Bool[],                         # point_nonstk (treeinput.jl ingest)
+        false, false, Int32(0),         # rd_itype3, rcon_itype3, ci_itype
+        Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
 end
+
+"""
+    cur_itype(p::PlotData) -> Int
+
+/PLOT/ ITYPE as it is now, for the readers FVS runs every cycle (fire model, establishment). CI's ITYPE: `ci_itype`.
+"""
+cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : Int(p.habitat_input)
+
+"""
+    con_itype(p::PlotData) -> Int
+
+ITYPE as the last RCON saw it (DGCONS, HTCONS, REGCON, MORCON, CRCONS): what jl's per-cycle growth/mortality code must index
+MAPHAB/MAPCCF/IPDG with, since FVS resolves those once per RCON (cratet.f at setup, grincr.f:197 after a SETSITE), not per cycle.
+"""
+con_itype(p::PlotData)::Int = p.rcon_itype3 ? 3 : Int(p.habitat_input)
 
 # ---------------------------------------------------------------------------
 # SpeciesData — variant-loaded species identity (from /PLTCHR/) + per-stand
@@ -851,11 +1050,14 @@ mutable struct Calibration
     op_cr2::Vector{Float32}
     op_mortexp::Vector{Float32}
     op_org_ran::Bool                 # true ⇒ ORGANON EXECUTE ran this cycle (SMORMT>0 ⇒ MORTEXP-for-all in mortality!)
+    organon_com::Vector{Vector{Float32}}   # /ORGANON/ DGRO, HGRO, CR2, MORTEXP as the COMMON holds them (slot-indexed, grow-only):
+                                     # written by a completed EXECUTE (execute2.f:411-433; CR2 zeroed 1..2000 at :210), MORTEXP(1..ITRN)
+                                     # zeroed by a no-big-6 DGDRIV; an EDIT_RUN error leaves them all as they were (organon_edit_run_error)
     organon_stor::Vector{Float32}    # /ORGANON/ STOR(1:6) carried across cycles (execute2.f:147-152 load, :442-447 store):
                                      # NO, RD0, A1, A2, A1MAX, PA1MAX — zeroed at {oc,op}/grinit.f:422-427
     organon_thin::Vector{Float32}    # ORGANON thinning state carried across cycles (/ORGANON/ YST(1:5)=[1:5], BART(1:5)=[6:10], BABT=[11],
                                      # grincr.f:283 OLDBA (pre-CUTS stand BA)=[12], last cycle managed by dgdriv.f:304-327=[13], cycle OLDBA latched=[14])
-    organon_msdi::Vector{Float32}    # RVARS(3:5) = the ORGANON max-SDI inputs MSDI_1/2/3, loaded ONCE by {oc,op}/sitset.f
+    organon_rvars::Vector{Float32}   # RVARS(1:5) = the ORGANON SITE_1/SITE_2 and MSDI_1/2/3, loaded ONCE by {oc,op}/sitset.f
                                      # (`IF(RVARS(k).EQ.0.)`) from SDIDEF BEFORE cratet's SDICHK can raise SDIDEF; empty ⇒ unset
     oc_ht0::Vector{Int32}            # OC: each record's START-of-cycle HT bits / ICR for the FFE pass (FMMAIN reads PRE-growth dims):
     oc_cr0::Vector{Int32}            #     [ht0 as Float32 bits via reinterpret, crown_pct at cycle start]
@@ -863,6 +1065,9 @@ mutable struct Calibration
                                      # DG driver; GRADD's MISTOE/MISMRT reads the pre-UPDATE DBH)
     oc_cr0_cycle::Int32              # OC: the cycle whose hook filled oc_cr0 (−1 = none). organon/vols.f's ORGVOLS branch reads
                                      # ICR at UPDATE — still the cycle-start crown (CROWN runs after), which the hook overwrote
+    oc_nh0::Vector{Int32}            # OC: the cycle-start NORMHT, the ORGANON CR2 crown ANINT(CR2·100) and whether REGENT wrote
+    oc_crnew::Vector{Float32}        #     DBH(K) itself — what `organon_ffert_update!` needs to redo the inline UPDATE/CROWN after
+    oc_direct::Vector{Bool}          #     FFERT changed DG/HTG (grincr.f:574 runs FFERT after MORTS, before GRADD's UPDATE)
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -909,6 +1114,7 @@ mutable struct Calibration
     input_seq::Vector{Int32}
     # The cycle-0 dead records' PCT and PTBALT from that same CRATET DENSE (dead index k = record t.n+k), which
     # dbstrls.f reports on the inventory-year FVS_TreeList dead rows (no later DENSE touches IREC2..MAXTRE).
+    notre_dead_prob::Vector{Float32}   # PROB of the inventory-dead records as notre.f:119-124 leaves it (factors × FINT/FINTM)
     cratet_dead_pct::Vector{Float32}
     cratet_dead_ptbal::Vector{Float32}
     # PTBAA(IP) that CRATET DENSE's PTBAL leaves (dense.f:280 → ptbal.f XBALT): per point, live + every inventory-dead
@@ -944,6 +1150,19 @@ mutable struct Calibration
     # IREF (lnkchn.f:28-32): the species in order of their first live record at LSTART — DBSCALIB writes the
     # FVS_CalibStats rows in this order (DO K=1,MAXSP over IREFI), for both the 'LG' and the 'SM' rows.
     cal_sp_order::Vector{Int32}
+    # BC V3 DGF's local DDS, SAVEd across calls (-fno-automatic): an EP/OH record outside IDF/ICH reads it unassigned
+    # (canada/bc/dgf.f:1950-1964), i.e. the previous record's WK2 — or, first in a call, the last call's.
+    bc_dgf_dds::Float32
+    # BC COMMON that nothing resets between the stands of a run (carried by run_keyfile): the ZNKONST row whose slopes
+    # DGCONS last loaded into /DGCOEFFS/ DGLD1…DGDSQ1,DGCCF1 per species (dgf.f:2207-2214; a species DGCONS skips at
+    # :2191 GOTO 11 keeps them), and the ST_COEF row whose STG%SD REGENT's DO 30 reads for an unfit species (regent.f:1547,
+    # loaded at :2093-2106 only for a fit one). 0 = never loaded (the zero static init of a fresh process).
+    bc_dg_ip::Vector{Int32}
+    bc_stg_ip::Vector{Int32}
+    # CR/TT/UT stagnation (cr|tt|ut/dgf.f DSTAG): ISTAGF per species from SDIMAX field 7 (vbase/initre.f:2968-2995, 0 by
+    # grinit), and DSTAG, the COMMON multiplier every DGF call recomputes and HTGF reads (1 by grinit).
+    istagf::Vector{Int32}
+    dstag::Float32
 end
 Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
@@ -954,12 +1173,14 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # dg_dsq, dg_ccf (EM), sm_const (BM)
     ones(Float32, 3, 18),                                            # organon_acalib (OC) — default all-1.0
     Int32[], Float32[], Float32[], Float32[], false,                 # OP ORGANON per-tree stash (empty until diameter_growth!)
+    [Float32[], Float32[], Float32[], Float32[]],                    # organon_com (/ORGANON/ DGRO/HGRO/CR2/MORTEXP)
     zeros(Float32, 6),                                               # organon_stor (ORGANON STOR)
     zeros(Float32, 14),                                              # organon_thin (YST/BART/BABT/OLDBA/last cycle)
-    Float32[],                                                       # organon_msdi (RVARS 3-5)
+    Float32[],                                                       # organon_rvars (RVARS 1-5)
     Int32[], Int32[],                                                # oc_ht0 (HT bits), oc_cr0 (ICR) at cycle start
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
     Int32(-1),                                                       # oc_cr0_cycle
+    Int32[], Float32[], Bool[],                                      # oc_nh0, oc_crnew, oc_direct (FFERT redo)
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
@@ -970,7 +1191,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     0f0,                                                             # cratet_rmsqd (IE calibration DGFASP)
     0f0,                                                             # cratet_oldba (BC dead-record crown dub)
     Int32[],                                                         # input_seq (record read order, cycle-0 only)
-    Float32[], Float32[],                                            # cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
+    Float32[], Float32[], Float32[],                                 # notre_dead_prob, cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
     Float32[],                                                       # cratet_ptbaa (CRATET PTBAL point BA)
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)
@@ -978,7 +1199,10 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     fill(false, MAXSP),                                              # dg_cor_present (species present at the previous DGDRIV)
     false, fill(false, MAXSP), zeros(Float32, MAXSP), ones(Float32, MAXSP), 0, 4,   # BC V2 SEI (bc_v2_bec!)
     zeros(Int32, MAXSP), ones(Float32, MAXSP),                        # cal_sm_n, cal_sm_cortem (SM CalibStats)
-    Int32[])                                                          # cal_sp_order (IREF order)
+    Int32[],                                                          # cal_sp_order (IREF order)
+    0f0,                                                              # bc_dgf_dds (BC DGF SAVEd DDS)
+    zeros(Int32, MAXSP), zeros(Int32, MAXSP),                         # bc_dg_ip, bc_stg_ip (BC cross-stand COMMON)
+    zeros(Int32, MAXSP), 1f0)                                         # istagf, dstag (CR/TT/UT stagnation)
 
 # ---------------------------------------------------------------------------
 # Density — COMMON /PDEN/ : stand density / SDI scratch (C4). Minimal for now.
@@ -1051,6 +1275,7 @@ mutable struct Scratch
     # `nothing` and allocate, staying bit-exact and unchanged.)
     r9_vol::Vector{Float32}
     r9_logbuf::Vector{Float32}
+    r9_hts::Vector{Float32}
     # IND1 (SPESRT) walk order for the once-per-call stand-statistic sums that FVS accumulates in IND1 order
     # (DENSE BA/RMSQD/PCCF, SDICAL, SDICLS, SDICHK, CCCLS) — `_ind1_order` fills it and returns a view. The
     # callers never nest, so one shared buffer is value-safe; `sdi_baxsp` is SDICAL's per-species BAXSP.
@@ -1063,14 +1288,21 @@ mutable struct Scratch
     # NE /TWIGCOM/ EBAU(50): the BAL-by-DBH-class array BADIST fills inside DGF (ne/dgf.f:109, its only caller) and
     # that BALMOD reads until the next DGF — so the end-of-cycle REGENT(LESTB) sees THIS cycle's DGF basis.
     ne_ebau::Vector{Float32}
-    # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
-    wk_op_pass::Vector{Float32}
+    # vwc|op|ak/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (sdi_pass_loop!).
+    mort_wkii::Vector{Float32}
+    # legacy_vol.jl: what a western VOLS kernel handed CFTOPK for a top-killed record — VMAX (the NATCRS total cubic
+    # before the trim), BARK and the NORMHT-based H — so a BFVOL board volume (METHB ≠ 6/9) can take its BFTOPK with
+    # BFMAX = VMAX (fvsvol.f:504). Cleared per VOLS call only when a stand uses a legacy method (lv_any).
+    lv_vmax::Vector{Float32}
+    lv_bark::Vector{Float32}
+    lv_h::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
-                    zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40),
-                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt))
+                    zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40), zeros(Float32,3),
+                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt),
+                    zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt))
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.
@@ -1088,6 +1320,45 @@ mutable struct AddTreesActivity
     fired::Bool      # OPDONE — already executed (idempotent per cycle)
 end
 
+"""
+    RegenRpt
+
+One ESTAB call's regeneration-summary accumulators (estb/estab.f, strp/estab.f, ls/estab.f, metric/strp/estab.f,
+ak/estab.f — all zeroed at ESTAB entry): TOTTPA/BESTPA/PASTPA (all/best/small trees per species), SUMPX/SUMPI
+(ESGENT's PROB·HT and PROB over the IMC=1 new records), TTOTTP/TCROP1/TCROP2, SUMPRB (Σ PROB1 per plot, estb/AK),
+SUMPRE(1:5) (plots per site prep + total) and IHABT(1:16) (plots per habitat group), and what the report section
+needs to emit its DBSSITEPREP/DBSPLOTHAB/DBSTALLY rows (`family` = :estb, :ak, :strp, :metric).
+"""
+mutable struct RegenRpt
+    family::Symbol
+    kdt::Int
+    ntally::Int
+    idup::Int
+    dupnpt::Float32
+    tottpa::Vector{Float32}
+    bestpa::Vector{Float32}
+    pastpa::Vector{Float32}
+    sumpx::Vector{Float32}
+    sumpi::Vector{Float32}
+    ttottp::Float32
+    tcrop1::Float32
+    tcrop2::Float32
+    sumprb::Float32
+    sumpre::Vector{Float32}
+    ihabt::Vector{Int}
+    zharv::Float32
+    zmech::Float32
+    zburn::Float32
+    # estb/AK: the per-plot bookings (plot NCOUNT, phase, species, TPA, best) replayed in estab.f's plot order — per plot
+    # the excess trees (phase 1, DO 228 :1356), the PLANT/NATURAL trees (2, DO 35 :1376) and the naturals (3, DO 215
+    # :1456; `best` = NOTE=1) — because jl books the tally's plots before establish! books the keyword trees.
+    ev::Vector{Tuple{Int,Int,Int,Float32,Bool}}
+end
+RegenRpt(family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real, nsp::Integer) =
+    RegenRpt(family, Int(kdt), Int(ntally), Int(idup), Float32(dupnpt), zeros(Float32, nsp), zeros(Float32, nsp), zeros(Float32, nsp),
+             zeros(Float32, nsp), zeros(Float32, nsp), 0f0, 0f0, 0f0, 0f0, zeros(Float32, 5), zeros(Int, 16),
+             0f0, 0f0, 0f0, Tuple{Int,Int,Int,Float32,Bool}[])
+
 "Pre-ESCPRS copy of the tree fields DENSE reads (record-indexed) plus its IND1 order — see Establishment.dense_snap."
 struct EstabDenseSnap
     order::Vector{Int32}
@@ -1101,6 +1372,35 @@ struct EstabDenseSnap
     ebau::Vector{Float32}       # NE BADIST EBAU (ne/dgf.f) — empty for other variants
     ptba::Vector{Float32}       # OP per-point BA PTBAA — empty for other variants
 end
+
+const ESETPR_NONE = (zmech = 0f0, zburn = 0f0, pmech = 0f0, pburn = 0f0, ialn2 = 0, ialn3 = 0)
+
+"""
+The plot site data of the establishment COMMON (/ESHAP/ PSLO, PASP, IPHAB, IPHYS, IPPREP, IPTIDS, NPTIDS, IPINFO and the
+/ESHAP2/ NSID list ESPLT1 hands to ESPLT2). Before `esplt2!` the arrays hold what ESPLT1 / the PLOTINFO keyword stored, by input
+plot; after it the decoded values by inventory point, read through NNID = IPTIDS(NN). `esinit.f` resets only NPTIDS, IPINFO, LOAD
+and NSTK, so a slot this stand did not write keeps the previous stand's value: it is `ESHAP_UNSET*` until `esplt2!`, which takes it
+from `carry_eshap!`'s copy (0 for the first stand). Code: src/engine/plotdata.jl.
+"""
+mutable struct EshapPlots
+    ipinfo::Int32               # 0 no plot data, 1 PLOTINFO, 2 tree records, 3 some plots without PLOTINFO, 4 all nonstockable
+    nptids::Int32
+    iptids::Vector{Int32}
+    pslo::Vector{Float32}
+    pasp::Vector{Float32}
+    iphab::Vector{Int32}
+    iphys::Vector{Int32}
+    ipprep::Vector{Int32}       # also ESTAB's per-plot site preps (LOAD compression, ESPREP sampling), as in FVS
+    nsid::Vector{Int32}         # NSID(1:NSTK): nonstockable plot ids PLOTINFO has no card for (esplt1.f:89-90)
+    decoded::Bool               # ESPLT2 has run
+end
+const ESHAP_UNSETF = NaN32
+const ESHAP_UNSET = typemin(Int32)
+EshapPlots() = EshapPlots(Int32(0), Int32(0), zeros(Int32, MAXPLT), fill(ESHAP_UNSETF, MAXPLT), fill(ESHAP_UNSETF, MAXPLT),
+                          fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), fill(ESHAP_UNSET, MAXPLT), Int32[], false)
+
+"One plot group's ESSUBH inputs (estab.f:475-493): BAA=BAAA(NNID) in [1,400], XCOS, XSIN, SLO, IHTSER=MYHTS(IHAB), IPHY."
+const EsPointInputs = @NamedTuple{baa::Float32, xcos::Float32, xsin::Float32, slo::Float32, ihtser::Int, iphy::Int}
 
 mutable struct Establishment
     active::Bool
@@ -1209,7 +1509,11 @@ mutable struct Establishment
     es_plot_nph::Int32
     kdtold::Int32                   # KDTOLD (ESHAP): KDT of the previous ESTAB call (estab.f:1654; esinit.f:59 −99)
     es_plot_note::Vector{Int}       # NBEST NOTE of each PLANT/NATURAL tree (plot-major like es_plot_dil) → IMC (estab.f:1385-1386)
-    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×3). estab.f:510-545
+    es_plot_itpp::Vector{Int32}     # each plot NCOUNT's natural ITPP (estab.f:679-682) on the stocked tally — the AGEPL
+                                    # cross-index of the DO 322 PLANT ABIRTH (estab.f:990/1064/1414); empty ⇒ ITPP=0
+    es_xstore::Vector{Float32}      # XSTORE(NCOUNT) (ESHAP2): the ESTPP draw stored on a fresh stocked tally (estab.f:676)
+                                    # and re-read by every later call (:677); empty ⇒ the zero-initialised COMMON
+    esb_shift_ptip::Matrix{Float32}  # ESB − ESB1(NNID, IPREP) per inventory point × site prep (npt×4: IPREP 4 = ROAD). estab.f:510-545
                                 # computes ESB1(NCOUNT) inside the per-plot loop with THAT plot's IPREP (and prep-specific
                                 # TIME), so the SPRE(IPREP) stocking term cancels in PN(IPREP)+ESB−ESB1(IPREP) on the
                                 # fresh AND continuation tallies. Empty ⇒ callers fall back to esb_shift_pt / scalar.
@@ -1238,36 +1542,71 @@ mutable struct Establishment
     # records (IPINFO 1-4: every FIA-DB stand with ≥1 tree row); estab.f:167-170 (>20 yr past inventory), :246 (an
     # ingrowth call) and esetpr.f (a MECHPREP/BURNPREP) clear it — permanently (it is never set again).
     load::Bool
-    # The ESSUBH inputs of each inventory point for this cycle's DO 322 PLANT/NATURAL heights (estab.f:473-493, set
-    # once per point in the plot loop): (BAA=BAAA(NNID) clamped [1,400], XCOS=COS(PASP)·SLO, XSIN=SIN(PASP)·SLO,
-    # SLO=PSLO(NNID)); IHTSER=MYHTS(IHAB), IPHY. Filled by ie_autoes_establish! (IE/EM) before the tally; empty ⇒
+    # The ESSUBH inputs of each plot group NN for this cycle's DO 322 PLANT/NATURAL heights (estab.f:473-493, set once per
+    # point in the plot loop, NNID=IPTIDS(NN)). Filled by ie_autoes_establish! before the tally; empty ⇒
     # estb_planted_height falls back to the stand values.
-    es_pt_hin::Vector{NTuple{4,Float32}}
-    es_hin_ihtser::Int32
-    es_hin_iphy::Int32
+    es_pt_hin::Vector{EsPointInputs}
     # ITRNIN (estab.f:156 ITRNIN=ITRN+1): the first record of this cycle's ESTAB call still to be grown by its closing
     # ESGENT (estab.f:1493). A mid-ESTAB ESCPRS (estab.f:1183-1189, strp :562-568, ak :1968-1974) resets it to ITRN+1.
     itrnin::Int32
     # true while a MID-ESTAB ESGENT runs (estab.f:1185 before ESCPRS): the closing DO 230 loop (ABIRTH+=GENTIM, CRWDTH,
     # estab.f:1496-1505 / strp :699-708) runs only after the final ESGENT, over the post-ESCPRS ITRNIN..ITRN.
+    pct27::Float32                # SO: PCT(27) ahead of establish!'s density refresh (so/smhtgf.f:234); NaN = not latched
     esgent_mid::Bool
     # The DENSE-common inputs as gradd.f:192 DENSE saw them, kept when ESNUTR compresses before ESTAB (esnutr.f:391):
     # COMPRS never re-runs DENSE, so ESTAB's BAAA/OVER/BAT (dense.f:179-214) predate the merge. nothing otherwise.
     dense_snap::Union{Nothing,EstabDenseSnap}
+    # IND1 as gradd.f:192 DENSE walked it, kept when ESNUTR's ESUCKR→SPESRT (esnutr.f:119-125) re-sorts the species chains
+    # before ESTAB (the sprout records are appended after it): ESTAB's BAAA/OVER/BAT predate that SPESRT. Empty otherwise.
+    dense_ind1::Vector{Int32}
     # IE-family tally natural records not yet booked: with PLANT/NATURAL due, estb/estab.f books each regen plot's best
     # (DO 33) → excess (DO 228) → PLANT/NATURAL (DO 35) records after that plot's room check (estab.f:1183-1190), so
     # ie_autoes_establish! hands its plot-tagged records to establish!'s plot loop (ie_book_pending!). nothing otherwise.
     es_pending::Any
+    # BUDWORM (esin.f option 8): IBWHST(1:2, 1:NBWHST) — the western spruce budworm activity windows [from, to] (≤ 20;
+    # esinit.f:49 NBWHST=0 per stand) that ESTIME (estb/estime.f) turns into BWB4/BWAF/SQBWAF for the estb models.
+    bw_hist::Vector{NTuple{2,Int32}}
+    # (BWB4, BWAF) the DO 322 PLANT/NATURAL ESSUBH (estab.f:1023) reads from /ESWSBW/ — the plot loop's last ESTIME:
+    # :795 on a stocked plot, :642 when STOCKADJ<0.0001 jumps past it (whose IEVTYR follows the plot's IPREP) — by IPREP
+    # (1 = none/roads, 2 = mech, 3 = burn).
+    bw_plant::NTuple{3,NTuple{2,Float32}}
+    # /ESHAP/ ZMECH, ZBURN: the site-prep years of the last fresh tally (ESETPR, floored at ZHARV, estab.f:265-268) or
+    # ZHARV=KDT+1−SHORTY on an ingrowth tally (:254-255); COMMON, so a continuation keeps them. A plot with IPREP 2|3
+    # measures TIME=FLOKDT+1−ZMECH|ZBURN and IEVTYR=IFIX(ZMECH|ZBURN) from them (:512-519, :555-561, :631-637).
+    zmech::Float32
+    zburn::Float32
+    # ESETPR's outputs (esetpr.f: ZMECH/ZBURN = the date of the last pending MECHPREP/BURNPREP in [IDSDAT, KDT], 0 if none;
+    # PMECH/PBURN = its PRMS(1)/100; IALN(2|3) = 1 when one was found) for the ESTAB call of cycle year `esetpr_year`.
+    esetpr::typeof(ESETPR_NONE)
+    esetpr_year::Int32
+    # The INVENTORY bare latch: fewer than 1 projectable tree record READ (vbase/initre.f:280-292 IREC1<1 ⇒ ESEZCR
+    # INADV=1 AND LSTKNT=1 ⇒ IPTKNT=0). Separate from `inadv`, which the EZCRUISE keyword (esin.f:348-350) also sets
+    # on a stand WITH trees — that one only gates the ESB calibration (estab.f:319/511), not IPTKNT (the padded/empty
+    # points' PSLO/PASP, ie_autoes_establish!). Reached by esopts ie_ezcruise_d5 (EZCRUISE + a DESIGN-padded point).
+    inv_bare::Bool
+    # The two terms of the LAUTAL removal fraction cuts! stashes with `last_xtes` (esnutr.f:271-274): ONTREM(7), the TPA
+    # this cycle's thin removed, and XCUF = OCVREM(7)/OCVCUR(7). WRD RDRDEL (rd/rdrdel.f:138, RRTREIN, only when it deleted
+    # records) refreshes ONTCUR(7) to the post-thin, post-deletion stand before ESNUTR reads XTPA = ONTREM(7)/ONTCUR(7):
+    # rd_rdel! re-forms last_xtes from these (MEASURED FVSie_up THINDBH 0.25 + RRTREIN: XTPA 0.3495, not 0.25).
+    last_ontrem::Float32
+    last_xcuf::Float32
+    # The ESTAB call's regeneration-summary accumulators (RegenRpt) between its booking and its report section
+    # (estab.f:1509-1600 estb, strp :712-790, ls, metric/strp, ak :2373-2428), which follows the closing ESGENT that
+    # accumulates SUMPX/SUMPI. Set only when the DBS REGREPTS tables are requested; nothing otherwise.
+    rpt::Any
+    eshap::EshapPlots             # the plot site data (ESPLT1 / PLOTINFO / ESPLT2), src/engine/plotdata.jl
 end
 Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}(), Set{Int32}(),
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
                                 Dict{Int32,Float32}(), Dict{Int32,Float32}(), Int32(50),
                                 5.0f0, AddTreesActivity[], NaN32, false, Float32[], Float32[],
                                 Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(),
-                                Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[],
+                                Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                NTuple{4,Float32}[], Int32(0), Int32(3), Int32(1), false, nothing, nothing)
+                                EsPointInputs[], Int32(1), NaN32, false, nothing, Int32[], nothing,
+                                NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
+                                ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, EshapPlots())
 
 mutable struct DbsState
     enabled::Bool
@@ -1310,9 +1649,11 @@ mutable struct SnagList
                                   # FMSALV use each pool's own height; they differ only where PSOFT>0 (SNAGPSFT) makes a soft pool.
     pbfris::Vector{Float32}       # PBFRIS/PBFRIH — the post-burn soft/hard fall rates FMSNAG stores per record in the
     pbfrih::Vector{Float32}       # burn year and the year after (fmsnag.f:182-190) and reuses through PBTIME
+    softened::Vector{Bool}        # HARD(I) already .FALSE. when ITYPE last changed (`snag_latch_hard!`)
+    latch_year::Int32             # the first year FMSNAG ran with the current ITYPE (0 = ITYPE never changed)
 end
 SnagList() = SnagList(Int32[], Float32[], Float32[], Float32[], Float32[], Int32[], Int32[], Float32[], Float32[], Float32[], Float32[],
-                      Float32[], Float32[], Float32[])
+                      Float32[], Float32[], Float32[], Bool[], Int32(0))
 
 """
 Preallocated, reused work buffers for `book_mortality_snags!`'s FMSADD snag-record binning (fire path only).
@@ -1360,6 +1701,7 @@ field here; the apply sites read these instead of hardcoded constants. Grows as 
 are ported. Kept on FireState (per-stand, no globals).
 """
 mutable struct FFEParams
+    snprcl::NTuple{6,Float32}   # SNPRCL: lower DBH bounds of the snag report classes (SNAGCLAS; fmvinit.f 0/12/18/24/30/36)
     # post-burn accelerated snag fall (SNAGPBN; fmvinit.f:1100-1104, applied in FMSNAG/FMSFALL)
     pb_soft::Float32   # PBSOFT: total fraction of soft-at-fire snags fallen after PBTIME (1.0)
     pb_smal::Float32   # PBSMAL: total fraction of small (<PBSIZE) snags fallen after PBTIME (0.9)
@@ -1400,7 +1742,7 @@ mutable struct FFEParams
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
 end
-FFEParams() = FFEParams(1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
+FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
@@ -1426,6 +1768,7 @@ FFE model state the FMIN keywords set that persists across cycles (FMCOM): LDYNF
 FMDUSR, FWTUSR from FUELMODL) and the FUELTRET fuel-bed treatment (IFTYR, FTREAT, HARTYP, DPMOD).
 """
 mutable struct FFEUser
+    snagout_yrs::NTuple{2,Int32}   # ISNAGB, ISNAGE: the snag list's report years (fminit.f:853 9999; SNAGOUT, fmsout.f:77-86)
     acts::Vector{FFEAct}
     ldynfm::Bool
     lowdbh::Vector{Float32}
@@ -1453,9 +1796,25 @@ mutable struct FFEUser
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
 end
-FFEUser() = FFEUser(FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
+FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
                     zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256))
+
+# CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
+# advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,
+# ca/fmcba.f:435), `key`/`cache` make repeat jl selections for the same FVS call (year, phase) idempotent.
+mutable struct FMShrubState
+    ccchng::Float32
+    prev_percov::Float32
+    fm89yr::Int32
+    latshrb::Bool
+    lprv89::Bool
+    prv8::Float32
+    prv9::Float32
+    key::Tuple{Int32,Int8}
+    cache::Vector{Tuple{Int,Float32}}
+end
+FMShrubState() = FMShrubState(0f0, 0f0, Int32(-1), false, false, 0f0, 0f0, (Int32(-1), Int8(0)), Tuple{Int,Float32}[])
 
 mutable struct FireState
     active::Bool                       # FFE enabled (FMIN keyword)
@@ -1560,6 +1919,10 @@ mutable struct FireState
                                        # array (after a fire kill FMPROB is 0 but FMTBA is still the pre-fire stand)
     cwrec::Vector{Float32}             # CRWDTH(I) as FMCBA last read it (cwidth/fmcba.f CWIDTH=CRWDTH(I)); FMCFMD's CWHR call
                                        # reads the same common-block CRWDTH (ca/fmcfmd.f:230), so the NC/WS/CA selects reuse it
+    pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
+    fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
+    pburnyr::Int32                     # PBURNYR (FMCOM): the year of the last PILEBURN (fmtret.f:137), −1 before any (fminit.f:112)
+    shrub::FMShrubState                # FMSHRUB shrub-delay model (NC/WS/CA/OC; ws/fmshrub.f)
 end
 FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(Float32, 11, 2, 4), false,
                         Int32(0), 20f0, Int32(1), 70f0, Int32(1), 100f0, Int32(1), SnagList(), 0f0,
@@ -1571,21 +1934,8 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[])
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1), FMShrubState())
 
-"""
-One ECON harvest cost or revenue record (HRVVRCST / HRVRVN): `amount` per `unit`,
-applied to harvested trees with DBH in `[dbh_lo, dbh_hi)`. `sp` is the species the
-record applies to (0 = all). Unit codes (ECNCOM.F77): 1=per tree, 2=per MBF, 3=per CCF.
-"""
-struct EconCostRev
-    amount::Float32
-    unit::Int32
-    dbh_lo::Float32
-    dbh_hi::Float32
-    sp::Int32
-end
-EconCostRev(amount, unit, lo, hi) = EconCostRev(Float32(amount), Int32(unit), Float32(lo), Float32(hi), Int32(0))
 
 # ---------------------------------------------------------------------------
 # ECON faithful per-cycle engine state — COMMON /ECNCOM/ (ECNCOM.F77, keyword tables + control) and
@@ -1682,15 +2032,11 @@ mutable struct EconCalc
     pct_bf::Vector{Float32}; pct_ft3::Vector{Float32}; pct_tpa::Vector{Float32}
     rev_volume::Array{Float32,3}         # revVolume(MAXSP, MAX_REV_UNITS, MAX_KEYWORDS)
     rows::Vector{Any}                    # FVS_EconSummary rows (DBSECSUM), one per ECCALC summary write
-    # --- CUTS DO-1700 replay (cuts.f:1600-1727): ECHARV runs ONCE per record, in the LAST method's IND2
-    #     order, with the record-I merch cubic MCFV(I) (FVS indexes by the loop position, not IT) ---
-    cut_ind2::Vector{Int32}              # IND2 of the last cut method (identity for LSPECL methods)
-    cut_prem::Vector{Float32}            # Σ PREM per record over the cycle's methods (0 ⇒ not cut)
-                                         # (the YARDLOSS DSNG/SSNG pools are Control.ev_dsng/ev_ssng — one per CUTS)
-    cut_prob0::Vector{Float32}           # PROB at CUTS entry (DO 1700 PREM = PROB − WK4)
     # --- ECVOL per-tree log arrays for NVEL-profile (western FW2) volumes: ordered (LOGDIA(I+1,1), LOGVOL) ---
     tree_logs_bf::Dict{Int,Vector{NTuple{2,Float32}}}    # logDibBf/logBfVol (LOGVOL(1,·) gross Scribner)
     tree_logs_ft3::Dict{Int,Vector{NTuple{2,Float32}}}   # logDibFt3/logFt3Vol (LOGVOL(4,·) gross cubic)
+    log_nlive::Int                       # live-record count of the current VOLS pass (econ_log_capture): FVS keeps
+                                         # dead records at IREC2..MAXTRE, so their ECVOL slots never alias a live one
     hv_rows::Vector{Any}                 # FVS_EconHarvestValue rows (eccalc.f:745-855 DBSECHARV_insert)
     hv_open::Bool                        # DBSECHARV_open ran (eccalc.f:745-746: a non-PCT harvest with IDBSECON=2) — the
                                          # table is created even when no HRVRVN-valued row follows
@@ -1715,37 +2061,16 @@ function EconCalc(nsp::Integer)
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS), zeros(Float32, ECON_MAX_KEYWORDS),
              zeros(Float32, nsp, ECON_MAX_REV_UNITS, ECON_MAX_KEYWORDS), Any[],
-             Int32[], Float32[], Float32[],
-             Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), Any[], false,
+             Dict{Int,Vector{NTuple{2,Float32}}}(), Dict{Int,Vector{NTuple{2,Float32}}}(), 0, Any[], false,
              zeros(Float32, nsp), nothing, Set{Tuple{Int,Int}}())
 end
 
-"ECON economic-analysis state (no globals): discount rate, cost/revenue keyword tables, accumulated streams."
+"ECON extension state (no globals): on/off + the faithful ECIN/ECSTATUS/ECHARV/ECCALC engine (econ_calc.jl)."
 mutable struct EconState
     active::Bool
-    discount_rate::Float32                # discount/interest rate (fraction); STRTECON field 2 / 100 (default 0, ecinit.f:15)
-    ann_cost::Float32                     # ANNUCST total annual management cost ($/ac/yr)
-    hrv_cost::Vector{EconCostRev}         # HRVVRCST variable harvest costs
-    hrv_rev::Vector{EconCostRev}          # HRVRVN harvest revenues (per species)
-    base_year::Int32                      # ECON analysis start year (−1 until set)
-    harvests::Vector{NTuple{3,Float32}}   # accumulated (year, cost, revenue) per harvest
-    cycle_cost::Float32                   # this cycle's harvest cost so far (accrued per cut tree)
-    cycle_rev::Float32                    # this cycle's harvest revenue so far
-    # log-graded HRVRVN (units 4/5) — FVS_EconHarvestValue report (echarv.f). REPORT-ONLY (does not feed PNV).
-    tree_log_bf::Dict{Int,Dict{Int,Float32}}        # per-tree per-log-DIB-class BF (idib=>bf), refreshed each
-                                                    # compute_volumes! when a unit-4/5 HRVRVN record exists; else empty
-    log_grade_rev::Dict{NTuple{3,Int32},Float32}    # (year, speciesIdx, dibClass_x10) => Σ removed board feet
-                                                    # (×price/1000 at emit time = the FVS_EconHarvestValue rows)
-    tree_log_ft3::Dict{Int,Dict{Int,Float32}}       # unit-5 (FT3_100_LOG) analog of tree_log_bf: per-tree per-log-DIB
-                                                    # gross cubic feet (R9LGCFT Smalian, renormalized to VOL(4)+VOL(7))
-    log_grade_ft3::Dict{NTuple{3,Int32},Float32}    # (year, speciesIdx, dibClass_x10) => Σ removed cubic feet
-                                                    # (×price/100 at emit time = the cubic FVS_EconHarvestValue rows)
     calc::Union{Nothing,EconCalc}                   # faithful ECSTATUS/ECHARV/ECCALC engine (built at ECIN time)
 end
-EconState() = EconState(false, 0.0f0, 0f0, EconCostRev[], EconCostRev[], Int32(-1),
-                        NTuple{3,Float32}[], 0f0, 0f0,
-                        Dict{Int,Dict{Int,Float32}}(), Dict{NTuple{3,Int32},Float32}(),
-                        Dict{Int,Dict{Int,Float32}}(), Dict{NTuple{3,Int32},Float32}(), nothing)
+EconState() = EconState(false, nothing)
 
 # ---------------------------------------------------------------------------
 # StandState{V} — the whole simulation state for ONE stand. Parametric on the
@@ -1852,6 +2177,8 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl = Control()
     ctrl.faithful = faithful
     ctrl.variant_code = variant_code(variant)
+    fill!(ctrl.sp_form_class, grinit_frmcls(variant))   # grinit.f FRMCLS(I)
+    variant isa Ontario && (fill!(ctrl.sp_methc, Int32(8)); fill!(ctrl.sp_methb, Int32(8)))   # canada/on/grinit.f:148-149
     StandState(
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),

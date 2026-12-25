@@ -250,6 +250,7 @@ const _CA_CWMAP = ("04105","08105","24205","01505","02006","02105","20205","2630
 function ca_cwcalc(sp::Int, d::Float32, h::Float32, cr::Float32, barea::Float32, el::Float32, hi::Float32;
                    forest_bf::Bool = false, kodfor::Int = 610)::Float32
     (1 <= sp <= 50) || return 0f0
+    barea <= 1f0 && (barea = 1f0)          # vie/cwcalc.f:858-859 BAREA=BA; IF(BAREA.LE.1.) BAREA=1. (all equations)
     eqn = _CA_CWMAP[sp]; cl = cr * h * 0.01f0; ba1 = barea + 1f0
     # `forest_bf` = apply the R6 forest BF for the TreeList/CutList forest-grown CRWDTH (cwcalc.f CASE(610,710,711)
     # Rogue River — cat01's forest 610; same BF table as oc_cwcalc). BF on the R6-Model-2 eqns only: SP(117)=1.048,

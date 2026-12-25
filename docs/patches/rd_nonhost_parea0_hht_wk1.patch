@@ -1,0 +1,226 @@
+--- a/rd/rdestb.f
++++ b/rd/rdestb.f
+@@ -65,7 +65,14 @@
+       IF (MAXRR .LT. 3) IDI = IDITYP(IRTSPC(ISP(N)))
+ 
+       PROBL(N) = ANS
+-      PROBIU(N) = ANS * PAREA(IDI)
++C     PRIVATE PATCH (FVSjl rdfu-1224): A NON-HOST OF THE ANNOSUS TYPES
++C     HAS IDI = IDITYP = 0 AND PAREA(0) IS OUT OF BOUNDS (IT READS
++C     ORATE(3*MAXSP)).  A NON-HOST IS IN NO DISEASE PATCH.
++      IF (IDI .GT. 0) THEN
++         PROBIU(N) = ANS * PAREA(IDI)
++      ELSE
++         PROBIU(N) = 0.0
++      ENDIF
+       WK22(N) = 0.0
+       ISPI = ISP(N)
+       CALL RDROOT(ISPI,0.1,XXX,PROOT(IRTSPC(ISPI)),RSLOP(IRTSPC(ISPI)),
+--- a/rd/rdbout.f
++++ b/rd/rdbout.f
+@@ -96,6 +96,7 @@
+       REAL        ROWSUM(3,MAXSP), CLKILL(3,MAXSP,7), SUMLIV(3,MAXSP)
+       REAL        TOTSPC(MAXSP)
+       REAL        MRTIN(7), MRTUN(7), MRTOUT(7)
++      REAL        PA
+ 
+ C.... ISTEP=2 (set in RDCNTL?) is the first time it's called.  Write the
+ C.... table headers then.
+@@ -185,7 +186,11 @@
+ 
+          SUMLIV(2,SP) = SUMLIV(2,SP) + PROBIT(I) + BBKILL(2,I)
+          SUMLIV(3,SP) = SUMLIV(3,SP) + PROBIU(I)
+-         SUMLIV(1,SP) = SUMLIV(1,SP) + FPROB(I) * (SAREA - PAREA(IDI))
++C     PRIVATE PATCH (FVSjl rdfu-1224): IDI = 0 (A NON-HOST OF THE TWO ANNOSUS
++C     TYPES) HAS NO PATCH; PAREA(0) WAS OUT OF BOUNDS.
++         PA = 0.0
++         IF (IDI .GT. 0) PA = PAREA(IDI)
++         SUMLIV(1,SP) = SUMLIV(1,SP) + FPROB(I) * (SAREA - PA)
+    66 CONTINUE
+    
+       IDI = MAXRR
+@@ -207,39 +212,54 @@
+             IDI = IDITYP(IRTSPC(SP))
+          ENDIF
+ 
++C     PRIVATE PATCH (FVSjl rdfu-1224): NO PATCH AREA (PA = 0: A NON-HOST, IDI = 0,
++C     OR A TYPE WITH NO PATCH) HAS NO INSIDE-PATCH DENSITY; THESE
++C     DIVISIONS WERE 0/0 (SIGFPE AT RDBOUT.F:211).
++         PA = 0.0
++         IF (IDI .GT. 0) PA = PAREA(IDI)
+          DO 77 J=2,3
+-            SUMLIV(J,SP) = SUMLIV(J,SP) / PAREA(IDI)
+-            ROWSUM(J,SP) = ROWSUM(J,SP) / PAREA(IDI)
++            IF (PA .GT. 0.0) THEN
++               SUMLIV(J,SP) = SUMLIV(J,SP) / PA
++               ROWSUM(J,SP) = ROWSUM(J,SP) / PA
++            ELSE
++               SUMLIV(J,SP) = 0.0
++               ROWSUM(J,SP) = 0.0
++            ENDIF
+ C
+ C           Value added to total for species must be weighted by
+ C           proportion of stand area that is diseased (inside).
+ C            TOTSPC(SP) = TOTSPC(SP) + ROWSUM(J,SP) 
+             TOTSPC(SP) = TOTSPC(SP) 
+-     &      + (ROWSUM(J,SP) * (PAREA(IDI) / SAREA))
++     &      + (ROWSUM(J,SP) * (PA / SAREA))
+    77    CONTINUE         
+ 
+ C         WRITE (*,*) 'IN RDBOUT: SP, IDI, PAREA, SAREA',  ! Debug
+ C     &                           SP,IDI,PAREA(IDI),SAREA  ! Debug
+ 
+-         IF (PAREA(IDI) .LT. SAREA) THEN
+-            SUMLIV(1,SP) = SUMLIV(1,SP) / (SAREA-PAREA(IDI))
+-            ROWSUM(1,SP) = ROWSUM(1,SP) / (SAREA-PAREA(IDI))
++         IF (PA .LT. SAREA) THEN
++            SUMLIV(1,SP) = SUMLIV(1,SP) / (SAREA-PA)
++            ROWSUM(1,SP) = ROWSUM(1,SP) / (SAREA-PA)
+ C
+ C           Value added to total for species must be weighted by
+ C           proportion of stand area that is not diseased (outside).
+ C            TOTSPC(SP) = TOTSPC(SP) + ROWSUM(1,SP) 
+             TOTSPC(SP) = TOTSPC(SP)
+-     &      + (ROWSUM(1,SP) * ((SAREA - PAREA(IDI)) / SAREA))
++     &      + (ROWSUM(1,SP) * ((SAREA - PA) / SAREA))
+          ELSE
+             SUMLIV(1,SP) = 0.0
+             ROWSUM(1,SP) = 0.0
+          ENDIF   
+ 
+          DO 88 ICL = 1,7
+-            CLKILL(2,SP,ICL) = CLKILL(2,SP,ICL) / PAREA(IDI)
+-            CLKILL(3,SP,ICL) = CLKILL(3,SP,ICL) / PAREA(IDI)
+-            IF (PAREA(IDI) .LT. SAREA)
+-     &         CLKILL(1,SP,ICL) = CLKILL(1,SP,ICL)/(SAREA-PAREA(IDI))
++            IF (PA .GT. 0.0) THEN
++               CLKILL(2,SP,ICL) = CLKILL(2,SP,ICL) / PA
++               CLKILL(3,SP,ICL) = CLKILL(3,SP,ICL) / PA
++            ELSE
++               CLKILL(2,SP,ICL) = 0.0
++               CLKILL(3,SP,ICL) = 0.0
++            ENDIF
++            IF (PA .LT. SAREA)
++     &         CLKILL(1,SP,ICL) = CLKILL(1,SP,ICL)/(SAREA-PA)
+    88    CONTINUE
+          
+          IF (LMTRIC) THEN
+--- a/rd/rdbbdo.f
++++ b/rd/rdbbdo.f
+@@ -71,7 +71,7 @@
+ C.... Local variable declarations.
+ 
+       INTEGER DSF, RRTYPE, I, IK, BB, ISPI, IP, ISL
+-      REAL    MAXKL, MAXFKL, NUMDED, NUMDEF, TOTDED
++      REAL    MAXKL, MAXFKL, NUMDED, NUMDEF, TOTDED, PA, FR
+       LOGICAL DEBUG
+       
+ C.... Data statements.
+@@ -188,8 +188,14 @@
+   666    CONTINUE
+         
+          IF ((MAXKL .GT. 0.0) .OR. (MAXFKL .GT. 0.0)) THEN
+-            NUMDEF = FPROB(I) * FRINGE(RRTYPE) * MAXFKL  
+-            NUMDED = FPROB(I) *(SAREA-PAREA(RRTYPE)-FRINGE(RRTYPE)) *
++C     PRIVATE PATCH (FVSjl rdfu-1224): A NON-HOST (RRTYPE = 0) HAS NO PATCH OR
++C     FRINGE; PAREA(0) / FRINGE(0) WERE OUT OF BOUNDS.
++            PA = 0.0
++            FR = 0.0
++            IF (RRTYPE .GT. 0) PA = PAREA(RRTYPE)
++            IF (RRTYPE .GT. 0) FR = FRINGE(RRTYPE)
++            NUMDEF = FPROB(I) * FR * MAXFKL  
++            NUMDED = FPROB(I) *(SAREA-PA-FR) *
+      &               MAXKL + NUMDEF
+             BBKILL(DSF,I) = BBKILL(DSF,I) + NUMDEF
+             BBKILL(DSO,I) = BBKILL(DSO,I) + NUMDED
+--- a/rd/rdcsd.f
++++ b/rd/rdcsd.f
+@@ -87,7 +87,7 @@
+      &         OUTSDE, RRTYPE, SDI, SPACE, STEM
+ 
+       REAL     ASD, BASUM, DBHLIM, DOSUM, NSUM, PIBY4, PIABY4,
+-     &         REISLP, RRFREE, SDIVAL, TEMP, THRESH, TOTDEN
++     &         REISLP, RRFREE, SDIVAL, TEMP, THRESH, TOTDEN, PA
+ 
+       LOGICAL  CRIT, DEBUG
+ 
+@@ -144,11 +144,15 @@
+ C Find out what kind of fungus infects the host species
+       RRTYPE = MAXRR
+       IF (MAXRR .LT. 3) RRTYPE = IDITYP(IRTSPC(ISPI))
++C     PRIVATE PATCH (FVSjl rdfu-1224): A NON-HOST (RRTYPE = 0) HAS NO PATCH;
++C     PAREA(0) WAS OUT OF BOUNDS.
++      PA = 0.0
++      IF (RRTYPE .GT. 0) PA = PAREA(RRTYPE)
+ 
+       IF (DEBUG) WRITE (JOSTND,*) 'IN RDCSD: RRTYPE=',RRTYPE,
+-     &   ' PAREA=',PAREA(RRTYPE),' SAREA=',SAREA
++     &   ' PAREA=',PA,' SAREA=',SAREA
+ 
+-      IF ((SPACE .EQ. OUTSDE) .AND. (PAREA(RRTYPE) .GE. SAREA)) GOTO 778
++      IF ((SPACE .EQ. OUTSDE) .AND. (PA .GE. SAREA)) GOTO 778
+ 
+ C Branch to 200 if the Reineke Stand Density Index is being used.
+ 
+@@ -195,9 +199,9 @@
+ C Calculate TOTDEN, compare it to the user's threshold, and use CRIT to signal
+ C whether the threshold was surpassed.
+       IF (SPACE .EQ. ALLX) THEN
+-         TOTDEN = (NSUM + DOSUM*(SAREA - PAREA(RRTYPE))) / SAREA
++         TOTDEN = (NSUM + DOSUM*(SAREA - PA)) / SAREA
+       ELSE
+-         TOTDEN = DOSUM + NSUM / (SAREA - PAREA(RRTYPE))
++         TOTDEN = DOSUM + NSUM / (SAREA - PA)
+       END IF
+       
+       IF (TOTDEN .GE. THRESH) CRIT = .TRUE.
+@@ -280,8 +284,10 @@
+          IF (DTYPE .EQ. ALLX) THEN
+             RRTYPE = MAXRR
+             IF (MAXRR .LT. 3) RRTYPE = IDITYP(IRTSPC(ISP(I)))
++            PA = 0.0
++            IF (RRTYPE .GT. 0) PA = PAREA(RRTYPE)
+             TEMP = (2/FINT) * PROAKL(DSO,I) 
+-     &                      * RRFREE / (SAREA - PAREA(RRTYPE)) 
++     &                      * RRFREE / (SAREA - PA) 
+             NSUM = NSUM + TEMP
+             BASUM = BASUM + TEMP * PIBY4 * DBH(I)**2
+          END IF
+--- a/rd/rdbb3.f
++++ b/rd/rdbb3.f
+@@ -99,6 +99,9 @@
+          I2 = ISCT(ISPI,2)
+         
+          IF (ISCT(ISPI,1) .EQ. 0) GOTO 888
++C     PRIVATE PATCH (FVSjl rdfu-1224): A NON-HOST (RRTYPE = 0) HAS NO PATCH;
++C     PAREA(0) WAS OUT OF BOUNDS.
++         IF (RRTYPE .LE. 0) GOTO 888
+          IF (PAREA(RRTYPE) .LE. 0.0) GOTO 888
+       
+ C....    Second, go through the host tree records and count the number
+--- a/rd/rdbb4.f
++++ b/rd/rdbb4.f
+@@ -118,6 +118,9 @@
+          I2 = ISCT(ISPI,2)
+         
+          IF (ISCT(ISPI,1) .EQ. 0) GOTO 888
++C     PRIVATE PATCH (FVSjl rdfu-1224): A NON-HOST (RRTYPE = 0) HAS NO PATCH;
++C     PAREA(0) WAS OUT OF BOUNDS.
++         IF (RRTYPE .LE. 0) GOTO 888
+          IF (PAREA(RRTYPE) .LE. 0.0) GOTO 888
+          IF (PCOLO(IRTSPC(ISPI),RRTYPE) .LT. RROTEX) GOTO 888
+ 
+--- a/rd/rdprin.f
++++ b/rd/rdprin.f
+@@ -97,6 +97,11 @@
+ C        CALCULATE THE ROOT RADIUS OF THE STUMP.
+          
+          KSP = ISP(IRRTR)
++C        PRIVATE PATCH (FVSjl rdfu-1224): HHT WAS NEVER ASSIGNED (AN
++C        UNINITIALIZED LOCAL); RDROOT READS IT AS THE HEIGHT OF A STUMP
++C        UNDER 3.5 INCHES WHENEVER BA > 0 (EVERY STAND AFTER THE FIRST
++C        OF A RUN).  A STUMP HAS NO HEIGHT: 0, AS STREAD PASSES.
++         HHT = 0.0
+          CALL RDROOT(KSP,DBH(IRRTR),ANS,PROOT(IRTSPC(KSP)),
+      &               RSLOP(IRTSPC(KSP)),HHT)
+          RTD = ANS

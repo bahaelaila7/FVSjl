@@ -38,7 +38,7 @@ const _NC_FMD_R6 = _NC_FMD_R5
 
 # PCNETAVG (nc/cwhr.f:500-511): random-packing-corrected canopy cover.
 @inline function _nc_pcnetavg(gross::Float32)::Float32
-    pcrnd = (1f0 - 1f0 / exp(gross / 100f0)) * 100f0
+    pcrnd = (1f0 - 1f0 / fexp(gross / 100f0)) * 100f0
     avg1 = pcrnd / 100f0 * pcrnd + (100f0 - pcrnd) / 100f0 * gross
     avg1 > 100f0 && (avg1 = 100f0)
     return (pcrnd + avg1) / 2f0
@@ -179,7 +179,7 @@ function _ca_cwhr(s::StandState, cws::Vector{Float32}, _NC_DBHBP, _NC_CCBP, _NC_
     end
 
     # (6) density sub-model weights via FMDYN over CWXPTS (the S/P/M/D lines), point=(ccadj, ccnetavg)
-    dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR)
+    dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR, st = s)
     for (idx, (m, w)) in enumerate(dyn)
         idx > 4 && break
         cwhr_mod[idx] = m; cwhr_wt[idx] = w
@@ -222,11 +222,7 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # per-species BA% (BAPCT)
     # nc/fmcba.f:268 FMTBA(KSP) += FMPROB·DBH·DBH·0.0054542 per species; nc/fmcfmd.f:217-226 STNDBA = Σ FMTBA over
     # species, BAPCT(I) = 100·(FMTBA(I)/STNDBA) — per species, not a sum of per-record percents.
-    bapct = zeros(Float32, 12); stndba = 0f0; fmtba = zeros(Float32, 12)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    bapct = zeros(Float32, 12); stndba = 0f0; fmtba = fmcfmd_fmtba(s, 12)
     @inbounds for sp in 1:12; stndba += fmtba[sp]; end
     if stndba > 0.001f0
         @inbounds for sp in 1:12; bapct[sp] = 100f0 * (fmtba[sp] / stndba); end
@@ -265,6 +261,8 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # base model from (IFT, JSS)
     if 1 <= ift <= 9 && 1 <= jss <= 18
         eqwt[_nc_findmod(cwhrfmd[ift, jss])] = 1f0
+    else
+        rcdset!(s, 2)                                      # nc/fmcfmd.f:280-284 (no EQWT(8))
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
@@ -279,7 +277,7 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         end
         if imd[1] == 0 && imd[2] == 0
-            eqwt[8] = 1f0
+            eqwt[8] = 1f0; rcdset!(s, 2)                   # nc/fmcfmd.f:320-322
         elseif imd[1] != 0 && imd[2] != 0 && imd[1] != imd[2]
             eqwt[imd[1]] = cwhr_wt[1]; eqwt[imd[2]] = cwhr_wt[2]
         end
@@ -295,5 +293,5 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _NC_FMD_XPTS; st = s)
 end

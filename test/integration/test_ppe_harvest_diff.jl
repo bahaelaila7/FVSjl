@@ -11,6 +11,7 @@
 # Every master cycle matches the oracle: HVPART 93.8% / 36.2% / 2.3%, the SELECT pattern and the fill-to-target
 # (SELECTED RESOURCE=150). The cyc1+ HVPART gap (37.8% / 4.0%) was the EC growth, closed 2026-09-26.
 using Test
+using Printf
 using FVSjl: ppe_run_landscape_harvest!, PPEStand, EastCascades
 
 @testset "PPE MXHRVP — DIFFERENTIAL selection + partial cut vs FVSppe oracle" begin
@@ -38,15 +39,15 @@ using FVSjl: ppe_run_landscape_harvest!, PPEStand, EastCascades
     for r in res
         @test sort(r.status) == [2, 3, 4]                         # one of each, regardless of assignment
         @test count(r.selected) == 2                              # two selected (one full + one partial)
-        @test isapprox(r.selected_resource, 150f0; atol = 1f-3)   # fills to target (oracle 0.1500000E+03)
-        @test isapprox(r.pct_of_target, 100f0; atol = 0.05f0)     # oracle PERCENT OF TARGET = 100.0
+        @test r.selected_resource == 150f0   # fills to target (oracle 0.1500000E+03)
+        @test r.pct_of_target == 100f0     # oracle PERCENT OF TARGET = 100.0
     end
 
     # --- cyc0 (1990): the partial fraction is BIT-EXACT (BBA=77.39206 ⇒ HVPART=0.93818 == 93.8%) ---
-    @test isapprox(r1.hvpart, 0.93818f0; atol = 0.0005f0)         # oracle **YES= 93.8 PERCENT
-    @test isapprox(r1.credit_sel[1], 77.39f0; atol = 0.005f0)     # HVYLDS = BBA = oracle 0.7739E+02
+    @test @sprintf("%.1f", 100f0 * r1.hvpart) == "93.8"     # oracle **YES= 93.8 PERCENT (jl 0.9381831)
+    @test @sprintf("%.2f", r1.credit_sel[1]) == "77.39"     # HVYLDS = BBA = oracle 0.7739E+02
 
     # --- cyc1/cyc2: HVPART matches the oracle now that EC growth does (2026-09-26 EC REGENT/SMHTGF fixes) ---
-    @test isapprox(r2.hvpart, 0.362f0; atol = 0.0005f0)           # oracle **YES= 36.2 PERCENT
-    @test isapprox(r3.hvpart, 0.023f0; atol = 0.0005f0)           # oracle **YES=  2.3 PERCENT
+    @test @sprintf("%.1f", 100f0 * r2.hvpart) == "36.2"     # oracle **YES= 36.2 PERCENT
+    @test @sprintf("%.1f", 100f0 * r3.hvpart) == "2.3"      # oracle **YES=  2.3 PERCENT
 end

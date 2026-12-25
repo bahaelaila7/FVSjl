@@ -175,9 +175,9 @@ mutable struct AKEstabState
     zmech::Float32; zburn::Float32
     pnone::Float32; pmech::Float32; pburn::Float32
     meth::Int; ialn::Vector{Int}
-    load::Int
     esb1::Vector{Float32}; pnn::Vector{Float32}; plprob::Vector{Float32}; nstore::Vector{Int}
-    prob1::Vector{Float32}; xstore::Vector{Float32}; ipprep::Vector{Int}
+    prob1::Vector{Float32}; xstore::Vector{Float32}
+    ipprep::Vector{Int32}     # /ESHAP/ IPPREP: s.estab.eshap.ipprep itself
     delay::Float32            # SAVEd local DELAY (read stale by the excess-tree AGEXC)
     time::Float32             # ESCOMN TIME
     xtes::Float32             # ESHAP XTES — the removal ratio of the last LAUTAL evaluation
@@ -186,12 +186,13 @@ mutable struct AKEstabState
     dense_n::Int              # ITRN of the gradd.f:192 DENSE that ESTAB's BAAA/PTPAA/PCCF/PRDA still hold (before ESUCKR's sprouts)
     dense_ind1::Vector{Int32} # that DENSE's IND1 walk order (the post-TRIPLE REASS interleave, before esnutr.f:138's SPESRT)
 end
-AKEstabState() = AKEstabState(0, 0f0, -99, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, zeros(Int, 3), 0,
+AKEstabState(ipprep::Vector{Int32}) = AKEstabState(0, 0f0, -99, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0, zeros(Int, 3),
                               zeros(Float32, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT),
                               zeros(Int, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT), zeros(Float32, AK_ES_MAXPLT),
-                              ones(Int, AK_ES_MAXPLT + 1), 0f0, 0f0, 0f0, Float32[], 1f0, 0, Int32[])
+                              ipprep, 0f0, 0f0, 0f0, Float32[], 1f0, 0, Int32[])
 
-@inline _ak_es_state(s::StandState) = (s.estab.ak_state === nothing && (s.estab.ak_state = AKEstabState());
+@inline _ak_es_state(s::StandState) = (s.estab.ak_state === nothing &&
+                                       (s.estab.ak_state = AKEstabState(s.estab.eshap.ipprep));
                                        s.estab.ak_state::AKEstabState)
 
 "ESFLTR (fvs.f:201) for AK: the inventory per-point overstory BAAINV/TPAAINV (D≥REGNBK, ×PIX=PI−NONSTK)."
@@ -335,9 +336,14 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     next_year = year + per
     inv_year = Int(ctl.cycle_year[1])
     incyc(a) = _ak_in_cycle(_ak_act_date(s, a), icyc, year, next_year)
-    # STOCKADJ (440) due this cycle (esnutr.f:63-110; SPECMULT/HTADJ are applied at keyword time in jl).
-    for a in ctl.schedule
-        (a.icflag == Int32(440) && incyc(a)) && (est.stoadj = a.params[1])
+    # STOCKADJ (440) due this cycle (esnutr.f:63-110; SPECMULT/HTADJ: esnutr_opts!, called before this).
+    # OPSORT order (date, then input order — opexpn_estab!'s every-cycle copies come last); the last one wins.
+    let best = (typemin(Int), 0)
+        for (k, a) in enumerate(ctl.schedule)
+            (a.icflag == Int32(440) && incyc(a)) || continue
+            key = (_ak_act_date(s, a), k)
+            key > best && (best = key; est.stoadj = a.params[1])
+        end
     end
     est.idsdat == Int32(-9999) && (est.idsdat = Int32(inv_year - 20))
     kdt = next_year - 1
@@ -376,9 +382,9 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     # ak/esnutr.f:398 OPDONE of the executed user tally + :428-436 delete this cycle's other pending tallies (GOTO 300
     # paths: a call, or a stale cancel; GOTO 400 — the next-cycle-tally skip / no ESTAB — deletes nothing). NTODO>0 for
     # the :402 ESCPRS test below is read first.
-    ntodo = (fire && ut.chosen > 0 && Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0) ? ut.ntodo : 0
+    ntodo = (fire && ut.chosen > 0 && !estab_ipinfo4(s)) ? ut.ntodo : 0
     (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
-    fire || return 0
+    (fire && !estab_ipinfo4(s)) || return 0      # ak/esnutr.f:387-391
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
     # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
     dense = nothing
@@ -445,13 +451,14 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     zharv = Float32(est.idsdat)
     flokdt = Float32(kdt)
     st.time = flokdt - zharv + 1.0f0
-    nptids = max(1, Int(p.points_inv) - Int(p.nonstockable))
+    iptids = estab_iptids(s); eshap = s.estab.eshap
+    nptids = length(iptids)                                           # esplt2.f NPTIDS
     flonpt = Float32(nptids)
     elev = p.elevation; elevsq = elev * elev
     itmp = icyc * 10000
     mode = 0
     if kdt + 1 - Int(ctl.cycle_year[1]) > 20
-        est.inadv = true; st.load = 0
+        est.inadv = true; est.load = false
     end
     pasmax = est.pasmax
     note = zeros(Int, 99); agadsb = zeros(Float32, 99); agepl = zeros(Float32, 99); agexc = zeros(Float32, 99)
@@ -474,6 +481,9 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     idup = unsafe_trunc(Int, dup + 0.5f0)
     dupnpt = flonpt * dup
+    # The report accumulators of this ESTAB call (ak/estab.f:2337-2428); an ingrowth call (NTALLY 99 ⇒ INGRO=1) reports
+    # FVS_Regen_Ingrow instead (:2360 GO TO 258). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
+    rpt = est.ntally == 99 ? (est.rpt = nothing) : regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
     expand = ift in (1, 2, 10, 11, 12) ? 250f0 : 300f0
     # STEP 2
     if est.ntally > 1
@@ -482,7 +492,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     match = (est.ntally == 1 && kdt + 1 - Int(ctl.cycle_year[1]) > 20) ? 1 : 0
     shorty = 0f0
     if est.ntally == 99
-        pnone = 1.0f0; st.pmech = 0f0; st.pburn = 0f0; st.meth = 0; st.load = 0; st.ialn[2] = 1
+        pnone = 1.0f0; st.pmech = 0f0; st.pburn = 0f0; st.meth = 0; est.load = false; st.ialn[2] = 1
         ingro = 1
         pasmax = 15.0f0
         itemp = unsafe_trunc(Int, ((st.xtes / est.thres1) * fint) + 0.5f0)
@@ -495,26 +505,13 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
         @goto l44
     end
     est.ntally != 1 && @goto l276
-    # ESETPR (esetpr.f): the last MECHPREP/BURNPREP in [IDSDAT,KDT]; a percent-less one sets METH and stops.
-    let
-        st.meth = 0; st.zmech = 0f0; st.zburn = 0f0; st.pnone = 0f0; st.pmech = 0f0; st.pburn = 0f0; fill!(st.ialn, 0)
-        for (code, slot) in ((Int32(491), 3), (Int32(493), 2))
-            for a in ctl.schedule
-                a.icflag == code || continue
-                d = _ak_act_date(s, a)
-                (Int(est.idsdat) <= d <= kdt) || continue
-                if slot == 3; st.zburn = Float32(d); else; st.zmech = Float32(d); end
-                st.load = 0
-                pct = a.params[2]                        # jl 491/493 layout (year, %): PRMS(1)=% (ak/esetpr.f:85/125)
-                if pct <= 0f0
-                    st.meth = slot; break
-                end
-                if slot == 3; st.pburn = pct / 100f0; else; st.pmech = pct / 100f0; end
-                st.ialn[slot] = 1
-            end
-            slot == 3 && st.meth == 3 && break
-        end
-        esetpr_mark!(s, Int(est.idsdat), Int(kdt))
+    # ESETPR (esetpr.f, the shared esetpr_mark!): the last pending MECHPREP/BURNPREP in [IDSDAT,KDT] (IP=0 when one is
+    # found); METH stays 0 — ESPRIN always stores the %-of-plots parameter.
+    let r = esetpr_mark!(s, Int(est.idsdat), Int(kdt))
+        st.meth = 0; st.pnone = 0f0; fill!(st.ialn, 0)
+        st.zmech = r.zmech; st.zburn = r.zburn; st.pmech = r.pmech; st.pburn = r.pburn
+        st.ialn[2] = r.ialn2; st.ialn[3] = r.ialn3
+        (r.ialn2 == 1 || r.ialn3 == 1) && (est.load = false)
     end
     st.zmech < zharv && (st.zmech = zharv)
     st.zburn < zharv && (st.zburn = zharv)
@@ -557,13 +554,8 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
         wk6[i] = esrann!(rng)
     end
     if est.ntally == 1
-        if st.load == 1
-            for i in 1:nptids; st.ipprep[i] = st.ipprep[i]; end
-            if idup >= 2
-                for i in 1:idup, n in 1:nptids
-                    j = i * nptids + n; j <= length(st.ipprep) && (st.ipprep[j] = st.ipprep[n])
-                end
-            end
+        if est.load
+            es_load_ipprep!(s, idup)                              # ak/estab.f:602-620 (st.ipprep is the same IPPREP)
         else
             if st.ialn[2] == 0 && st.ialn[3] == 0
                 st.pnone = 1.0f0; st.pmech = 0f0; st.pburn = 0f0         # ak/esprep.f
@@ -605,29 +597,14 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     baaa, ptpaa, prda, pccf, over = dense === nothing ? _ak_dense_stats(s, st, nofspe) : dense
     sum1 = 0f0; sum2 = 0f0
     for nn in 1:nptids
-        tb = baaa[nn]; tb < 1f0 && (tb = 1f0); sum1 += tb
+        tb = baaa[iptids[nn]]; tb < 1f0 && (tb = 1f0); sum1 += tb
     end
     for nn in 1:nptids
-        tb = baaa[nn]; tb < 1f0 && (tb = 1f0); sum2 += sum1 / tb
+        tb = baaa[iptids[nn]]; tb < 1f0 && (tb = 1f0); sum2 += sum1 / tb
     end
-    # stand/point site
-    xxslp = Float32(p.slope_raw) * 0.01f0; xxasp = Float32(p.aspect_deg) * 0.0174533f0
-    # estab.f:809-810 RADIAN=PASP(NNID), SLO=PSLO(NNID) — PER-PLOT. DATABASE tree input calls INTREE with IRDPLV=2
-    # (dbsin.f:361 ⇒ NPNVRS=5, IPINFO=2): esplt1.f:69-70 stores each plot's FIRST tree record SLOPE/ASPECT and
-    # esplt2.f:218-227 scales them (×0.01, ×0.0174533; a NULL column reads 0 ⇒ 0) — the FIA reader's p.point_slope/
-    # point_aspect. Plots appended for IPTINV−NONSTK > found (esplt2.f:184-193, PSLO=−1 ⇒ XXSLP) and a bare
-    # (IPINFO=0) stand take the stand XXSLP/XXASP — the same resolution as the IE port (inlandempire/establishment.jl).
-    # MEASURED FIA 10708179010497 (stand slope 16, first tree 33/190°): live ESTOCK ADJSLO=33 ADJXC=−32.4986, jl had
-    # the stand 16 ⇒ PN 1.91895 vs 1.88599 ⇒ PROB1 1-2 ULP off ⇒ every 2017 ES record PROB off and a WH/RC species swap.
-    pslo_es = p.point_slope; pasp_es = p.point_aspect
-    if s.trees.n > 0 && !isempty(pslo_es)
-        if any(k -> k > length(p.point_ids) || p.point_ids[k] == 0, 1:length(pslo_es))
-            pslo_es = copy(pslo_es); pasp_es = copy(pasp_es)
-            @inbounds for k in 1:length(pslo_es)
-                (k > length(p.point_ids) || p.point_ids[k] == 0) && (pslo_es[k] = xxslp; pasp_es[k] = xxasp)
-            end
-        end
-    end
+    # estab.f:808-812,827 — PER PLOT: RADIAN=PASP(NNID), SLO=PSLO(NNID), IHAB=IPHAB(NNID) (report only; IPHY reaches no equation).
+    # MEASURED FIA 10708179010497 (stand slope 16, first tree 33/190°): live ESTOCK ADJSLO=33 ADJXC=−32.4986, the stand's 16 gave
+    # PN 1.91895 vs 1.88599 ⇒ PROB1 1-2 ULP off ⇒ every 2017 ES record PROB off and a WH/RC species swap.
     tlat = p.latitude
     xesmlt = Float32[get(est.spec_mult, Int32(j), 1f0) for j in 1:nofspe]
     htadj = Float32[get(est.ht_adj, Int32(j), 0f0) for j in 1:nofspe]
@@ -662,10 +639,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 iprep = itypep
                 if iprep != ipold
                     ipold = iprep
-                    nnid = nn                                    # IPTIDS(NN) = NN (IPINFO=0)
+                    nnid = iptids[nn]
                     st.prob1[ncount] = 1.0f0
-                    radian = nnid <= length(pasp_es) ? pasp_es[nnid] : xxasp
-                    slo    = nnid <= length(pslo_es) ? pslo_es[nnid] : xxslp
+                    radian = eshap.pasp[nnid]
+                    slo    = eshap.pslo[nnid]
                     xcosas = fcos(radian); xcos = xcosas * slo
                     baa = baaa[nnid]; baa < 1f0 && (baa = 1f0); baa > 400f0 && (baa = 400f0)
                     baaold = nnid > length(est.inv_point_baaold) ? 0f0 : est.inv_point_baaold[nnid]
@@ -1001,7 +978,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 # +GENTIM is only the closing DO 230), ESCPRS(MXRR/2), ITRNIN=ITRN+1, OPFIND(2,MYACTS,NTODO) (re-arms the
                 # PLANT/NATURAL OPGET cursor; jl iterates `plants` directly). MXRR = MAXTRE (ak links the base/exrd.f stub).
                 if t.n >= mxrr - 99
-                    t.n >= itrnin && ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+                    if t.n >= itrnin
+                        ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+                        regen_rpt_esgent!(s, itrnin, t.n)        # ak/esgent.f:78-80 SUMPX/SUMPI
+                    end
                     rd_estb_sync!(s)                     # (FVSak links exrd.f: inert)
                     escprs!(s, mxrr ÷ 2)
                     itrnin = t.n + 1
@@ -1058,6 +1038,13 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 # STEP 11 (estab.f:2291-2302 DO 215): TOTTPA(ICODE(I)) / TTOTTP += FTEMP2=(ESPROB(I)*EXPAND)/DUPNPT for
                 # I=1..ITPP (and BESTPA/TCROP1/PASTPA/TCROP2 for NOTE(I)=1) — the regeneration-summary totals.
                 # (`nn` is the enclosing point loop's variable — do not rebind it here)
+                # ak/estab.f:2287-2290: SUMPRB += PROB1(NCOUNT), SUMPRE(IPREP) += 1, SUMPRE(5) += 1, IHABT(IHAB) += 1 — IHAB =
+                # IPHAB(NNID): the plot's habitat group, by default that of ICL5, which ak/habtyp.f fixes at 999 ⇒ group 16.
+                if rpt isa RegenRpt
+                    rpt.sumprb += st.prob1[ncount]
+                    rpt.sumpre[(1 <= iprep <= 4) ? iprep : 1] += 1f0; rpt.sumpre[5] += 1f0
+                    rpt.ihabt[clamp(eshap.iphab[nnid], 1, 16)] += 1
+                end
                 for i215 in 1:itpp
                     sp215 = icode[i215]
                     ft215 = (esprob[i215] * expand) / dupnpt
@@ -1078,9 +1065,17 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     nadd = t.n - itrnin + 1
     if nadd > 0
         ak_esgent!(s, itrnin - 1; fint = fint, pccf_pre = pccf)
+        regen_rpt_esgent!(s, itrnin, t.n)                      # ak/esgent.f:78-80 SUMPX/SUMPI
         @inbounds for i in itrnin:t.n
             t.birth_age[i] = t.birth_age[i] + gentim           # estab.f:2330 ABIRTH=ABIRTH+GENTIM
         end
+    end
+    if rpt isa RegenRpt                                        # ak/estab.f:2337-2428 the report section
+        copyto!(rpt.tottpa, tottpa); copyto!(rpt.bestpa, bestpa); copyto!(rpt.pastpa, pastpa)
+        rpt.ttottp = ttottp; rpt.tcrop1 = tcrop1; rpt.tcrop2 = tcrop2
+        rpt.ntally = Int(est.ntally)
+        rpt.zharv = zharv; rpt.zmech = st.zmech; rpt.zburn = st.zburn
+        regen_rpt_emit!(s)
     end
     st.kdtold = Int(kdt)
     return nadd
@@ -1104,6 +1099,7 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.mort_code[n] = Int32(imc)
     t.cuft_vol[n] = 0f0; t.merch_cuft_vol[n] = 0f0; t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
     t.cull[n] = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+    zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.trunc[n] = Int32(0); t.defect[n] = Int32(0); t.special[n] = Int32(0); t.norm_ht[n] = Int32(0)
     if clear_ht2td                                       # ak/estab.f:2028-2029 (block :2004 only)
         t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0
@@ -1119,7 +1115,7 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.crown_pct[n] = Int32(0); t.crown_ratio[n] = 0f0
     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
-    t.dg_prev[n] = 0f0
+    t.dg_prev[n] = 0f0; t.wk1[n] = 0f0
     t.dmr[n] = Int32(0)                                  # estab.f:2055/2175/2276 MISPUTZ(ITRN,0) (reused slot)
     t.htimlt[n] = wk4
     t.iestat[n] = iestat

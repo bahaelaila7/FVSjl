@@ -76,10 +76,10 @@ end
 # CORNEW: on the S248112 CW fixture RHCON 0.4704 for 1.0 ⇒ CORNEW 2.50 vs live 1.004 ⇒ CW height growth ~2×.
 function em_regcons!(s::StandState)
     p = s.plot; ctl = s.control
-    itype = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)   # REGCON (em/regent.f:1475), RCON-time
     igl = Int(p.geo_location); (igl < 1 || igl > 3) && (igl = 1)
     irhhab = EM_RG_MAPHAB[itype]; (irhhab < 1 || irhhab > 5) && (irhhab = 5)
-    regch = EM_RG_RHGL[igl] + (_EM_RG_RSAB0 + _EM_RG_RSAB1 * cos(p.aspect) + _EM_RG_RSAB2 * sin(p.aspect)) * p.slope
+    regch = EM_RG_RHGL[igl] + (_EM_RG_RSAB0 + _EM_RG_RSAB1 * fcos(p.aspect) + _EM_RG_RSAB2 * fsin(p.aspect)) * p.slope
     rhcon = ones(Float32, 19)
     @inbounds for sp in 1:19
         rc2 = (ctl.regh_cor2_on && sp <= length(ctl.regh_cor2)) ? ctl.regh_cor2[sp] : 0f0
@@ -245,8 +245,8 @@ function em_regent_aspen_calib!(s::StandState)
                     vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # em/regent.f:1290 (150.0*(X**3.0)*EXP(-6.0*X))+0.3
                     sp == 6 && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     if sp == 12 || sp == 17
-                        ag1 = (h * 12f0 * 2.54f0 / 26.9825f0)^0.8509f0
-                        h2 = (26.9825f0 * (ag1 + 10f0)^1.1752f0) / (2.54f0 * 12f0)
+                        ag1 = fpow(h * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)                # em/regent.f:1302 REAL**REAL = powf
+                        h2 = (26.9825f0 * fpow(ag1 + 10f0, 1.1752f0)) / (2.54f0 * 12f0)   # :1304
                         edh = (h2 - h) * rsimod * rhcon[sp] * 0.75f0
                     else
                         pothtg = crvar ? si / (15f0 - 4f0 * relsi) :
@@ -304,21 +304,21 @@ function em_findag_abirth!(s::StandState; mark_known::Bool = true)
         elseif sp == 3                                                  # label 200
             temht = h - 4.5f0; temht == 1f0 && (temht = 1.1f0)
             temsi = si50 - 4.5f0
-            term1 = (42.397f0 * temsi^0.3197f0) / temht - 1f0
+            term1 = (42.397f0 * fpow(temsi, 0.3197f0)) / temht - 1f0      # pothtg.f:87 TEMSI**Z1 = powf
             term1 < 0f0 && continue
-            efage = exp((log(term1) + 1.0232f0 * log(temsi) - 9.7278f0) / (-1.2934f0))
+            efage = fexp((flog(term1) + 1.0232f0 * flog(temsi) - 9.7278f0) / (-1.2934f0))   # pothtg.f:92-93 ALOG/EXP
         elseif sp == 8 || sp == 9                                       # label 300
             h >= si100 && continue
-            term1 = log((1f0 - ((h / si100)^(1f0 - 0.302381f0))) / 0.931764f0)
+            term1 = flog((1f0 - fpow(h / si100, 1f0 - 0.302381f0)) / 0.931764f0)   # pothtg.f:113 (H/A)**(1.0-D)
             efage = term1 / (-0.01679f0)
         elseif sp == 10                                                 # label 400
-            term1 = ((3.635794f0 * si100^0.916307f0) / h) - 1f0
+            term1 = ((3.635794f0 * fpow(si100, 0.916307f0)) / h) - 1f0      # pothtg.f:140 SI100**P2
             term1 <= 0f0 && continue
-            term2 = log(term1) - 6.09478f0 + 0.277025f0 * log(si100)
-            efage = exp(term2 / (-0.96483f0))
+            term2 = flog(term1) - 6.09478f0 + 0.277025f0 * flog(si100)      # pothtg.f:145-147
+            efage = fexp(term2 / (-0.96483f0))
         elseif sp == 12 || sp == 17                                     # label 500 (PROB>0 only)
             (t.tpa[i] <= 0f0 || h <= 0f0) && continue
-            efage = (h * 2.54f0 * 12f0 / 26.9825f0)^(1f0 / 1.1752f0)
+            efage = fpow(h * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0)     # pothtg.f:158
         end
         isnan(efage) && continue
         t.birth_age[i] = efage
@@ -511,7 +511,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 h2 = h1 + htgrl * kfrac * xrhgro * con
             elseif kind == 4 || kind == 5                        # CR/UT (regent.f:512-535)
                 xv = cr / 100.0f0
-                vigor = (150.0f0 * (xv^3) * fexp(-6.0f0 * xv)) + 0.3f0
+                vigor = (150.0f0 * fpow(xv, 3.0f0) * fexp(-6.0f0 * xv)) + 0.3f0   # em/regent.f:513 X**3.0 = powf (not x·x·x)
                 vigor > 1.0f0 && (vigor = 1.0f0)
                 sp == 6 && (vigor = 1.0f0 - ((1.0f0 - vigor) / 3.0f0))
                 if sp == 12 || sp == 17                          # Sheppard aspen/PB

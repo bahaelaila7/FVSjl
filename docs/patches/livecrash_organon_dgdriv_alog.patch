@@ -1,0 +1,32 @@
+--- a/oc/dgdriv.f
++++ b/oc/dgdriv.f
+@@ -445,7 +445,12 @@
+         IF(IORG(I) .EQ. 0)CYCLE        
+         BARK = BRATIO(ISP(I),DBH(I),HT(I))
+         DIAGR = DGRO(I) * BARK
+-        DDS = ALOG( (DIAGR * (2.0 * DBH(I) * BARK + DIAGR)) )
++        DDS = DIAGR * (2.0 * DBH(I) * BARK + DIAGR)
++        IF(DDS .LE. 0.0) THEN
++          DDS = -9.21
++        ELSE
++          DDS = ALOG(DDS)
++        ENDIF
+         IF(DEBUG)WRITE(JOSTND,*)' I,ISPC,DBH,DGRO,BARK,DIAGR,DDS= ',
+      &  I,ISP(I),DBH(I),DGRO(I),BARK,DIAGR,DDS  
+         IF(DDS .LT. -9.21) DDS=-9.21
+--- a/op/dgdriv.f
++++ b/op/dgdriv.f
+@@ -433,7 +433,12 @@
+         IF(IORG(I) .EQ. 0)CYCLE        
+         BARK = BRATIO(ISP(I),DBH(I),HT(I))
+         DIAGR = DGRO(I) * BARK
+-        DDS = ALOG( (DIAGR * (2.0 * DBH(I) * BARK + DIAGR)) )
++        DDS = DIAGR * (2.0 * DBH(I) * BARK + DIAGR)
++        IF(DDS .LE. 0.0) THEN
++          DDS = -9.21
++        ELSE
++          DDS = ALOG(DDS)
++        ENDIF
+         IF(DEBUG)WRITE(JOSTND,*)' I,ISPC,DBH,DGRO,BARK,DIAGR,DDS= ',
+      &  I,ISP(I),DBH(I),DGRO(I),BARK,DIAGR,DDS   
+         IF(DDS .LT. -9.21) DDS=-9.21

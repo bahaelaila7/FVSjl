@@ -89,6 +89,9 @@ end
 # TAN/ATAN of REAL*4 likewise (FFE FMCROWE's bole-tip cone angle, fmcrowe.f:381/433)
 @inline ftan(x::Float32) = ccall((:tanf, "libm.so.6"), Float32, (Float32,), x)
 @inline fatan(x::Float32) = ccall((:atanf, "libm.so.6"), Float32, (Float32,), x)
+# ASIN/ACOS of REAL*4 (event-monitor ARCSIN/ARCCOS, algevl.f:81-82) likewise glibc asinf/acosf.
+@inline fasin(x::Float32) = ccall((:asinf, "libm.so.6"), Float32, (Float32,), x)
+@inline facos(x::Float32) = ccall((:acosf, "libm.so.6"), Float32, (Float32,), x)
 
 """
     fpowi(x::Float32, m::Integer) -> Float32

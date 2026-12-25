@@ -93,11 +93,11 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                  psburn::Float32 = 100f0, mortcode::Integer = 1, burnseas::Integer = 1,
                  flmult::Float32 = 1f0, crburn::Float32 = 0f0, year::Integer = 0,
                  cyclen::Real = 5f0, flame_user::Float32 = -1f0, sch_user::Float32 = -1f0,
-                 flameadj::Bool = false)::FireResult
+                 flameadj::Bool = false, fmcba::Bool = true)::FireResult
     fs = s.fire
     (fs === nothing || !fs.active) && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
     loaded = fs.fuels_init
-    fmcba!(s)                                            # fuel pools, cover, percent cover
+    fmcba && fmcba!(s)                                   # fuel pools, cover, percent cover (unless FMMAIN's FMCBA already ran at the seam)
     # A fire in the first FFE cycle: this is FMMAIN's first FMCBA (fmmain.f:80), whose one-time dead-fuel load splits STFUEL
     # by the species BA of FMMAIN's list (post-TRIPLE, REGENT's small-tree DBH — not the cycle-start list), and FMTRET's
     # SMALL/LARGE (fmtret.f:372-389, fmmain.f:84) that FMCFMD reads are taken after it. MEASURED FVSie_up 4769882010690
@@ -111,7 +111,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     fwind = wind * fire_wind_reduction(fs.percov)        # 20-ft wind → midflame
     # SN surface fire (FMCFMD + FMDYN + FMFINT): select the weighted standard fuel models
     # for the stand and integrate Rothermel over them, summing the weighted flame & Byram.
-    models = select_fuel_models(s, mois; fire_basis = true)   # burn on start-of-cycle + 1-annual-step down wood
+    models = select_fuel_models(s, mois; fire_basis = true,   # burn on start-of-cycle + 1-annual-step down wood
+                                year = year, shrub_phase = 1)  # FMBURN's FMCFMD3 (fmburn.f:246) ⇒ FMSHRUB call 1
     byram = 0f0
     # FVS's FMFINT loops over the selected fuel models and sets FLAG(1)=1 if ANY model's DEAD-fuel moisture
     # damping MDCSA(1) ≤ 0 (dead moisture ≥ that model's moisture of extinction); fmburn.f:473 then SKIPS the
@@ -122,6 +123,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     for (fm, w) in models
         load, sav, depth, mext = fmgfmv(s, fm, mois)
+        # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
+        s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
         r.byram <= 0f0 && (fire_carries = false)          # this model does not carry → FVS FLAG(1)=1
@@ -137,10 +140,14 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # parameter (whose default sentinel is −1/0). Without this a passive/active crown fire applied ZERO extra kill:
     # the low-PMORT large overstory survived the scorch logistic but should also lose CRBURN·(1−PMORT) to crowning.
     crfrac = crburn > 0f0 ? crburn : 0f0
+    # BURNYR = IYR (fmburn.f:414 all-user branch; :478 a carrying fire, on the SCH of :471 — BEFORE the crown-fire
+    # recompute of :579): whether THIS fire dates FMKILL's sprout age (fmkill.f:60-64, below).
+    burn_sets_byr = false
     if sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
         # fmburn.f:412-425: SCH, FLAME and CRBURN all user-set ⇒ straight to the fire effects (GOTO 490) — no FMFINT,
         # no FLAG(1) test (FMEFF/FMCONS run), CFTMP='USER_DEF'.
         flame = flame_user; sch = sch_user; fire_carries = true
+        burn_sets_byr = sch > fs.params.pb_scor
     else
         # fmburn.f:487-492: the SN/CS builds skip the crown-fire calculation — CRBURN=0, FIRTYPE surface — for any fire that is not
         # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above).
@@ -157,6 +164,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         end
         flame != oldfl && (byram = 60f0 * fpow(flame / 0.45f0, 1f0 / 0.46f0))
         sch = byram > 0f0 ? scorch_height(byram, atemp, fwind) : 0f0
+        burn_sets_byr = fire_carries && sch > fs.params.pb_scor
         # Crown fire (fmburn.f:473-562), only for a carrying fire (FLAG(1)=1 ⇒ GOTO 500 first). SN/CS: surface, CRBURN=0.
         # Otherwise FMCFIR runs unless the user set both FLAME and CRBURN (fmburn.f:500); a user CRBURN≥0 (UCRBURN)
         # replaces FMCFIR's crown fraction (fmburn.f:507,514), RFINAL/HPA are FMCFIR's/FMFINT's. CRBURN>0 then raises
@@ -176,6 +184,10 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                     cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
                                       cf2.cbd, cf2.actcbh, dpmod)
                     crb, rfinal, hpa, fire_type = cr.crburn, cr.rfinal, fb.hpa, cr.cftype
+                    # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
+                    # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
+                    # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
+                    s.control.ev_x.rfinal = cr.rfinal
                     crburn >= 0f0 && (crb = crburn)                         # IF (UCRBURN .GE. 0) CRBURN = UCRBURN
                 end
                 if crb > 0f0
@@ -251,12 +263,21 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # serial-correlation deviates, making the survivors grow wrong (the kill stays bit-exact — same draws
         # — but the next cycle's growth drifts, ~4.4% Bdft by the 3rd post-fire cycle). D15.
         _fire_rng_save = rannget(s.rng)                   # RANNGET(SAVESO)
+        # FMKILL(1) sprout age (fmkill.f:60-64): ISHAG = IY(ICYC+1)−BURNYR when that is ≤ IFINT, else IY(ICYC+1)−PBURNYR.
+        # BURNYR/PBURNYR are cycle-start years (FMMAIN IYR=IFMYR1, fmmain.f:96), so the first branch holds exactly when this
+        # fire set BURNYR. A fire whose SCH ≤ PBSCOR (SNAGPBN field 5; or T > 140 °F ⇒ SCH < 0) falls through to PBURNYR — −1
+        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 at 141 °F (SCH −32069 ft): the
+        # fire-killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft); SNAGPBN PBSCOR 1000
+        # at the default 70 °F, same fallback (.sum 2022 differs from the run with a same-cycle PILEBURN).
+        _ifint = round(Int, cyclen)
+        _ishag = Int32(burn_sets_byr ? _ifint : Int(year) + _ifint - Int(fs.pburnyr))
         _fire_pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
         # FMICR = ICR for every record at the fire (fmmain.f:111); FMEFF shortens it below for scorched
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).
         resize!(fs.fmicr, t.n)
         @inbounds for i in 1:t.n; fs.fmicr[i] = t.crown_pct[i]; end
-        resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
+        # FIRKIL was zeroed at FMMAIN entry (fmmain.f:112); a PILEBURN kill this FMMAIN (ffe_pile_kill!) already holds its share
+        length(fs.firkil) == t.n || (resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0))
         resize!(fs.prob_prefire, t.n); copyto!(fs.prob_prefire, 1, t.tpa, 1, t.n)   # PROB until FMKILL (see FireState)
         @inbounds for i in 1:t.n
             # FMEFF draws RANN for EVERY record (DO 100 I=1,ITRN, fmeff.f:144/152), UNCONDITIONALLY
@@ -296,7 +317,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             if s.control.lsprut && is_sprout[sp] == 1f0 && curkil > 0.00001f0     # fmkill.f:78 IF (FIRKIL(I) .GT. 0.00001) CALL ESTUMP
                 push!(s.control.cut_log,
                       (species = Int32(sp), dstmp = d, prem = curkil,
-                       plot = Int32(t.plot_id[i]), ishag = round(Int32, cyclen)))
+                       plot = Int32(t.plot_id[i]), ishag = _ishag))
             end
             killed += curkil
             killed_ba += curkil * 0.005454154f0 * d * d   # fire-killed basal area (ft²/ac, fmfout.f:303)
@@ -351,6 +372,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                               activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR) ≤ 5 ⇒ activity fuels
                               fmslop = s.plot.slope, fwind = fwind, depth = dlast)
         fs.exposr_last = c.exposr
+        ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
     else
         (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = (0f0, 0f0),
@@ -399,7 +421,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     @inbounds for sp in sort!(collect(keys(sp_tot)))
         kil = get(sp_kil, sp, zeros(Float32, 7))
         push!(species_mort, (; fvs = strip(coef.code_alpha[sp]), plants = strip(coef.code_plants[sp]),
-              fia = (local _f = strip(coef.code_fia[sp]); isempty(_f) ? "" : lpad(_f, 3, '0')), clskil = Tuple(kil), totcls = Tuple(sp_tot[sp]),
+              fia = _fiajsp3(coef.code_fia[sp]), clskil = Tuple(kil), totcls = Tuple(sp_tot[sp]),
               bakill = get(sp_bak, sp, 0f0), volkill = get(sp_vol, sp, 0f0)))
     end
     # capture the burn-event record for the FVS_BurnReport / Mortality / Consumption DBS tables

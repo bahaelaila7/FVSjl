@@ -30,7 +30,7 @@ function tree_to_csv_row(r::TreeRecord)
         _csv_num(r.height), _csv_num(r.top_height), _csv_num(r.ht_growth),
         _csv_num(r.crown_pct),
         (_csv_num(d) for d in r.damage)..., _csv_num(r.mort_code), _csv_num(r.cut_code),
-        (_csv_num(p) for p in r.pest_vars)..., _csv_num(r.birth_age),
+        (_csv_num(p) for p in r.plot_vars)..., _csv_num(r.birth_age),
     ), ',')
 end
 

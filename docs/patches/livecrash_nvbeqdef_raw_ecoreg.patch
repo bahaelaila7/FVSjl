@@ -1,0 +1,54 @@
+--- a/fiavbc/nvbeqdef.f
++++ b/fiavbc/nvbeqdef.f
+@@ -10,6 +10,8 @@
+        CHARACTER(LEN=10) WoodlandEqs(16)
+        CHARACTER (LEN=11) VOLEQ
+        INTEGER I, SPCD
++       INTEGER IDIV, IOS
++       CHARACTER(LEN=4) DIVS(19)
+ 
+        INTEGER WoodlandSpp(16)
+ 
+@@ -25,6 +27,12 @@
+      & "R03CHO0106", "200DVEW475", "200DVEW814", "200DVEW475",
+      & "300DVEW800", "300DVEW800", "200DVEW814", "300DVEW800" /
+ 
++      DATA (DIVS(I), I=1,19) /
++     &  "130 ", "210 ", "220 ", "230 ", "240 ",
++     &  "250 ", "260 ", "310 ", "330 ", "340 ",
++     &  "M130", "M210", "M220", "M230", "M240",
++     &  "M260", "M310", "M330", "M340"/
++
+       DivSplit = '0000'
+       DIVISION = ECOREG
+ 
+@@ -51,6 +59,29 @@
+           DIVISION = ADJUSTL(DIVISION)
+           IF (LEN_TRIM(DIVISION) .LT. 4) DIVISION ='0'//TRIM(DIVISION)
+           DivSplit = TRIM(DIVISION)
++
++C         GUARD: WITHOUT FIAVBC, NVB_REGION_CHECK IS NOT CALLED AND ECOREG
++C         IS THE RAW FIELD (231I, OR BLANK). NVBC READS VOLEQ(5:7) AS AN
++C         INTEGER WHEN COLUMN 7 IS NOT '0' AND THE PROGRAM STOPS IF IT IS
++C         NOT ONE. CUT SUCH A DIVISION AS NVB_REGION_CHECK DOES.
++          IF (DivSplit(4:4) .NE. '0') THEN
++            READ (DivSplit(2:4),*,IOSTAT=IOS) IDIV
++            IF (IOS .NE. 0) THEN
++              DIVISION = '0000'
++              I = SCAN(ECOREG, '0123456789', .TRUE.)
++              IF (I .GT. 0) THEN
++                DivSplit = ECOREG(:I)
++                DivSplit(I:I) = '0'
++                DO I=1,19
++                  IF (DivSplit .EQ. DIVS(I)) DIVISION = DivSplit
++                END DO
++              END IF
++              IF (LEN_TRIM(DIVISION) .LT. 4) THEN
++                DIVISION = '0'//TRIM(DIVISION)
++              END IF
++              DivSplit = DIVISION
++            END IF
++          END IF
+           WRITE(SppID, FMT='(I4)') SPCD
+           SppID = ADJUSTL(SppID)
+ 

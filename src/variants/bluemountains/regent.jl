@@ -187,7 +187,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         xmn = BM_RG_XMIN[sp]; xmx = BM_RG_XMAX[sp]
         xwt = d <= xmn ? 0.0f0 : (d - xmn) / (xmx - xmn)
-        large_htg = t.ht_growth[i]                        # HTG(K): htgf gives the copies the central TEMHTG
+        large_htg = t.ht_growth[i]                        # HTG(I) (central, capped)
         cap = s.control.sp_size_cap[sp, 4]
         bkpt = sp == 6 ? 99.0f0 : 3.0f0
         small = d < bkpt
@@ -204,7 +204,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale   # bm/regent.f:359 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE — NO floor on HTGR here:
             # FVS floors only the BLENDED HTG(K) (:375-376). A pre-blend HTGR≥0.1 floor over-grew suppressed small
             # trees in the XMIN..XMAX blend band (302098779489998 GF D2.1: live HTGR −0.007 ⇒ HTG 0.1194; jl 0.2211).
-            htg = htgr * (1.0f0 - xwt) + xwt * large_htg; htg < 0.1f0 && (htg = 0.1f0)
+            # HTG(K) of a copy = HTGF's TEMHTG capped against the copy's future slot (htgf_triple_cap!)
+            lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
+            htg = htgr * (1.0f0 - xwt) + xwt * lh; htg < 0.1f0 && (htg = 0.1f0)
             if h + htg > cap                              # regent.f:378-381 SIZCAP(ISPC,4)
                 htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
             end
@@ -237,7 +239,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                         dkk = 0.000231f0*hl*cr - 0.00005f0*hl*tpccf + 0.001711f0*cr + 0.17023f0*hl + 0.3f0
                         hl = hk - 4.5f0
                         dk = 0.000231f0*hl*cr - 0.00005f0*hl*tpccf + 0.001711f0*cr + 0.17023f0*hl + 0.3f0
-                    elseif (!BM_LHTDRG[sp] || c.ht_dbh_iabflg[sp] == 1) && _bm_has_htdbh(Int(p.forest_idx), sp)
+                    elseif c.ht_dbh_iabflg[sp] == 0 && _bm_has_htdbh(Int(p.forest_idx), sp)
+                        dk, dkk = _bm_calibrated_dk_dkk(s, sp, d, h, hk)   # NOHTDREG with a fitted AA: no HTDBH override
+                    elseif c.ht_dbh_iabflg[sp] == 1 && _bm_has_htdbh(Int(p.forest_idx), sp)
                         # regent.f:522 — .NOT.LHTDRG OR (LHTDRG & IABFLG==1) ⇒ HTDBH (Curtis-Arney, forest-dependent).
                         # BM conifers DF/GF/ES/WL have LHTDRG=false, so they use HTDBH — NOT the Wykoff AX/BX. But ONLY when
                         # the species actually has Curtis-Arney coeffs (P2>0): AS(15)/LM(12)/WB(11) have P2=0 (bm/regent.f
@@ -265,6 +269,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                     dgmx = BM_RG_DGMAX[sp] * scale
                     sp == 11 && (dgmx = fint * 0.2f0)              # WB (bm/regent.f:239)
                     if sp == 13 || sp == 14 || sp == 16 || sp == 18
+                        c.ht_dbh_iabflg[sp] == 0 && (dgk = 0.1f0 * htg * xrdgro)   # LHTDRG with IABFLG=0
                         dgk < 0.0f0 && (dgk = 0.1f0)
                         dgk > dgmx && (dgk = dgmx)
                     end
@@ -396,7 +401,16 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             local dk::Float32
             if sp == 6                                    # LP(7) fixed formula is dead code (HTDBH override); see small_tree_growth!
                 dk = (hk - 4.5f0) * 10.0f0 / (sitear - 4.5f0); dk < 0.1f0 && (dk = 0.1f0)
-            elseif (!BM_LHTDRG[sp] || c.ht_dbh_iabflg[sp] == 1) && _bm_has_htdbh(Int(p.forest_idx), sp)
+            elseif sp == 11                               # WB CASE(11): EM SMDGF form on TPCCF=PCCF(IPCCF) in 25..300, CR=ICR(K)
+                tpccf = clamp(pccf, 25f0, 300f0); hl = hk - 4.5f0; crk = Float32(icr0)
+                dk = 0.000231f0*hl*crk - 0.00005f0*hl*tpccf + 0.001711f0*crk + 0.17023f0*hl + 0.3f0
+            elseif c.ht_dbh_iabflg[sp] == 0 && _bm_has_htdbh(Int(p.forest_idx), sp)
+                dk = _bm_calibrated_dk_dkk(s, sp, d, h, hk)[1]
+                if sp == 13 || sp == 14 || sp == 16 || sp == 18   # DBH(K)=DK-DAT45+DIAM(ISPC)
+                    dat45 = _bm_wc_dia(sp, 4.5f0)
+                    dat45 > 0f0 && (dk = dk - dat45 + BM_RG_DIAM[sp])
+                end
+            elseif c.ht_dbh_iabflg[sp] == 1 && _bm_has_htdbh(Int(p.forest_idx), sp)
                 dk = bm_htdbh(Int(p.forest_idx), sp, hk)
             else
                 bx = sd[:ht2][sp]; ax = c.ht_dbh_iabflg[sp] == 0 ? c.ht_dbh_aa[sp] : sd[:ht1][sp]   # AX = IABFLG==1?HT1:AA (bm/regent.f:411)
@@ -479,6 +493,28 @@ const BM_BLK_HT2 = Float32[-10.674, -9.123, -10.744, -10.405, -10.405, -5.0, -9.
 # Wykoff H=exp(AX+HT2/(D+1))+4.5 (AX=AA if IABFLG==0 else HT1), WC small-tree forms for sp 13/14 & 16/18 at
 # D<5, the PP/OS D<3 linear form — then, for every species except WJ/WB/LM/AS (6/11/12/15), the inventory
 # HTDBH curve OVERRIDES H whenever .NOT.LHTDRG or IABFLG==1. The caller applies the 4.5 floor.
+const _BM_RDCON = (-2.089f0, -0.532f0, 3.102f0); const _BM_RDLHT = (1.980f0, 1.531f0, 0.0f0)   # bm/regent.f:147-153
+const _BM_RDHT = (0.0f0, 0.0f0, 0.021f0)
+# bm/regent.f:396-505 with a calibrated intercept (LHTDRG, IABFLG=0) for the species HTDBH otherwise overrides
+# (all but WJ 6, WB 11, LM 12, AS 15). RDCR and RDDUM are 0 for the WC species 13/14/16/18.
+@inline _bm_wc_dia(sp::Int, h::Float32)::Float32 =
+    (sp == 13 || sp == 14) ? _BM_RDCON[sp - 12] + _BM_RDLHT[sp - 12] * flog(h) + _BM_RDHT[sp - 12] * h :
+                             _BM_RDCON[3] + _BM_RDLHT[3] * flog(h) + _BM_RDHT[3] * h
+function _bm_calibrated_dk_dkk(s::StandState, sp::Int, d::Float32, h::Float32, hk::Float32)
+    if sp == 7                                                     # LP: fixed coefficients, not AA
+        dk = (-9.8752f0 / (flog(hk - 4.5f0) - 4.8656f0)) - 1f0
+        return (dk, h <= 4.5f0 ? d : (-9.8752f0 / (flog(h - 4.5f0) - 4.8656f0)) - 1f0)
+    elseif sp == 10 || sp == 17
+        dk = (hk - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0
+        return (dk, h < 4.5f0 ? d : (h - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0)
+    elseif sp == 13 || sp == 14 || sp == 16 || sp == 18
+        dkk = _bm_wc_dia(sp, h); dkk < 0f0 && (dkk = d)
+        dk = _bm_wc_dia(sp, hk); dk < dkk && (dk = dkk + 0.01f0)
+        return (dk, dkk)
+    end
+    return calibrated_dk_dkk(s, sp, d, h, hk, BM_BLK_HT2[sp])
+end
+
 function bm_cratet_dub(ifor::Int, sp::Int, d::Float32, icr::Integer,
                        lhtdrg::Bool, iabflg::Integer, aa::Float32)::Float32
     ax = iabflg == 0 ? aa : BM_BLK_HT1[sp]

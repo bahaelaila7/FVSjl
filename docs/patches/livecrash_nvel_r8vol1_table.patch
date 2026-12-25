@@ -1,0 +1,27 @@
+--- a/volume/NVEL/r8vol1.f
++++ b/volume/NVEL/r8vol1.f
+@@ -62,10 +62,11 @@
+       
+       DONEFLAG = 0
+       LASTFLAG = 0
+-      IF (GC1.EQ.0.OR.GC1.GE.80) GO TO 998
++C     ATMP1 holds 32 tables of a heading and 80 species
++      IF (GC1.LE.0.OR.GC1.GT.32) GO TO 998
+ 
+       FIRST = ((GC1-1)*81)+2
+-      LAST = FIRST + 80
++      LAST = FIRST + 79
+       DO 5, WHILE (DONEFLAG.EQ.0)
+ 	!DID NOT FIND A MATCH
+           IF(FIRST.EQ.LAST)LASTFLAG = 1   
+--- a/volume/NVEL/voleqdef.f
++++ b/volume/NVEL/voleqdef.f
+@@ -1980,6 +1980,8 @@
+       READ(FORST,'(I2)')FORNUM
+       READ(DIST,'(I2)')DISTNUM
+ 
++C     A forest outside Region 8 (R8VOL on a Region 9 forest) has no area
++      GEOAREA = '0'
+ C     SET GEOCODE
+ C     SET DIAMETER BY PRODUCT
+ 

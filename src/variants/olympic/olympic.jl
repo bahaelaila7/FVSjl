@@ -24,17 +24,17 @@
 # dump is fully available; like OC the run later SIGSEGVs in the FVS-native volume path (fvsvol.f) —
 # a VOLUME-stage crash that does not block growth validation.
 #
-# PORT STATUS: FOUNDATION + validated DG_NWO diameter-growth core. The full ORGANON marshalling /
-# PREPARE setup / height / crown / mortality / volume integration for NWO is the follow-on (mirrors
-# OC chunks C1-C10). Un-ported hooks error loudly (doctrine #5). See docs/OP_VARIANT_PORT_AUDIT.md.
+# PORT STATUS: complete — the NWO ORGANON growth/crown/mortality/volume engine, FFE and calibration run end-to-end
+# and OP is in the tiered suite (bit-exact vs FVSop_up; docs/CERTIFICATION_STATUS.md). History of the port:
+# docs/OP_VARIANT_PORT_AUDIT.md.
 # =============================================================================
 
 """
     Olympic <: AbstractVariant
 
 The FVS Olympic variant (VARACD "OP", MAXSP = 39) — an ORGANON-coupled variant, edition **NWO**
-(Northwest Oregon, VERSION=2). Pass `Olympic()` as the `variant`. PORT IN PROGRESS: foundation +
-DG_NWO diameter-growth core validated bit-exact; the rest of the ORGANON engine is unported.
+(Northwest Oregon, VERSION=2). Pass `Olympic()` as the `variant`. Fully ported (ORGANON NWO engine + FVS
+extensions), validated in the tiered suite against FVSop_up.
 """
 struct Olympic <: AbstractVariant end
 

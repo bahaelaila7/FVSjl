@@ -83,8 +83,7 @@ function ca_habitat_kodtyp(pv::AbstractString, pvref::AbstractString)
         kard2 = get(CA_PVREF6, (pvs, refs), "")     # blank on partial/no match ⇒ default
     end
     isempty(kard2) && return 0
-    idx = findfirst(==(kard2), CA_PCOML)            # HBDECD plant-association string match
-    idx === nothing ? 0 : Int(idx)
+    return r6_pcoml_index(kard2, something(tryparse(Int, kard2), 0), CA_PCOML)
 end
 
 # ca/forkod.f — set IFOR from KODFOR (cat01 610 → IFOR 6); an unknown code keeps the grinit IFOR=6.

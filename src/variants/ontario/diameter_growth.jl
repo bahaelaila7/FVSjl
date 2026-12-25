@@ -5,11 +5,11 @@
 #       replaying the g16 per-tree dump reproduces DBHM_final, DIAGR AND DDS 8/8 bit-exact
 #       (Float32-hex) across 8 distinct equations incl. both AGS/UGS quality species
 #       (scratchpad/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
-#   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS.  Stand-context inputs
-#       (SIM/BAM/QMDM metric, from dgcons/sitset) are wired to StandState here; that outer
-#       wiring is PENDING full-engine integration on kt-variant-port (the core math above is
-#       what the go/no-go proves).  Penner shade-tolerant maple/beech HYBRID adjustment
-#       (dgf.f after the species loop) is NOT YET ported — scoped as a follow-on slice.
+#   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS from the stand context (SIM/BAM/QMDM metric,
+#       from dgcons/sitset); full-engine ON runs are in the tiered suite (bit-exact vs FVSon_up).
+#       The Penner shade-tolerant maple/beech HYBRID adjustment (canada/on/dgf.f:396-404 IF(LHYBRID)) is
+#       unreachable: stock dgf.f sets LHYBRID = .FALSE. unconditionally right after computing it ("Temporarily
+#       disable the hybrid model for BlueSource 09-Mar-2022"), so it is deliberately not ported.
 #
 # Transcendentals MUST be glibc single-precision logf/expf: the 10-iteration compounding makes
 # native Julia log/exp and the core/fmath shim drift ~1 ULP; measured glibc = 0-mismatch.
@@ -186,7 +186,8 @@ end
 Ontario DG constants (canada/on/dgf.f ENTRY DGCONS, called from RCON at LSTART). ON's DGCONS is
 trivial (like NE/CS): DGCON=0, SMCON=0, ATTEN=OBSERV(count) per species — the Penner large-tree
 model (`dgf!`) reads its coefficients directly; there is no site-dependent DGCON. Bark is applied
-per-tree via `on_bratio` in the shared DDS->DG driver, so `bark_a`/`bark_b` stay 0 (inert).
+per-tree via `on_bratio` in the shared DDS->DG driver, so `bark_a`/`bark_b` stay 0 (inert). It does not touch COR (a SETSITE
+re-runs it mid-projection).
 
 COR: the DG calibration (dgdriv.f LSTART: SIGMAR/OBSERV/VARDG serial-correlation) is a downstream
 chunk; with no measured past growth the calibration COR is 0, the cyc0 value the shared driver
@@ -197,8 +198,7 @@ function on_dgcons!(s::StandState)
     @inbounds for sp in 1:MAXSP
         base = (sp >= 1 && sp <= length(ON_OSPMAP)) ? ON_OSPMAP[sp] : 0
         c.atten[sp] = base > 0 ? Float32(ON_OBSERV[base]) : 1f0
-        c.dg_cor[sp] = 0f0
-        c.dg_cor_goal[sp] = 0f0
+        c.dg_const[sp] = 0f0
     end
     c.bark_a .= 0f0; c.bark_b .= 0f0
     return s
@@ -224,7 +224,7 @@ function on_do220_dg(s::StandState, i::Int)::Float32
     elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i
         return 0f0
     end
-    sc = s.control.growth_fint / htg_period(s.variant)
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))       # canada/on/dgdriv.f:319, :697
     d = c.dub_wk3[i] * bark
     dg = sqrt(d * d + on_expf(c.dub_wk2[i] + t.old_random[i]) * sc) - d
     dg > d && (dg = d)

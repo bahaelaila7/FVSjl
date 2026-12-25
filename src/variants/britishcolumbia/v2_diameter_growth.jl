@@ -20,7 +20,7 @@ const BC_V2_DGDBAL = Float32[-2.08272,-2.03256,-2.11590,-1.76812,-0.80918,-2.283
 BC V2 large-tree DDS (dgf.f:1940 + 1992-1995), IE-form: `DDS = CONSPP + DGLD·ln(D) + DGBAL·BAL +
 CR·(DGCR + CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1)`; then `max(-9.21, log(max(0.001, DDS)))`.
 `d_in` inches; `conspp` (DGCON+COR+CCF terms) + `dgdsq` (habitat-class) come from the CONSPP resolution
-(bc_v2_dgcons!, task #133 — not yet ported). VALIDATED bit-exact (99.1%, ≤1 ULP) on all_BC_essf.
+(bc_v2_dgcons! below). VALIDATED bit-exact (99.1%, ≤1 ULP) on all_BC_essf.
 """
 @inline function bc_v2_dds(sp::Integer, d_in::Real, bal::Real, cr::Real, conspp::Real, dgdsq::Real)
     d = Float32(d_in); ald = flog(d)
@@ -118,6 +118,13 @@ function bc_v2_dgf!(s::StandState)
         bal = (1f0 - pct / 100f0) * ba100
         cr  = Float32(t.crown_pct[i]) * 0.01f0
         wk2[i] = bc_v2_dds(sp, d, bal, cr, conspp, dgdsq[sp])
+    end
+    # The V2 branch runs in the same canada/bc/dgf.f DO 20 ISPC / DO 10 I3 loop as V3, so DGF's local DDS is left at the last
+    # tree of the species-major order — what a later V3 stand's EP/OH outside IDF/ICH reads first (dgf.f:1950-1964; the
+    # c.bc_dgf_dds carry, run_keyfile). MEASURED FVSbc_calib: KAM-MSdk/01 (V2big) then KAM-SBSmm/03 on EP/OH only.
+    @inbounds for i in species_major_order(s)
+        sp = Int(t.species[i])
+        (t.dbh[i] > 0f0 && 1 <= sp <= nsp) && (c.bc_dgf_dds = wk2[i])
     end
     return s
 end

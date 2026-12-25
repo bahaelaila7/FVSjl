@@ -154,19 +154,32 @@ function _bm_sbb_htg(s::StandState, i::Int, sp::Int, d::Float32, h::Float32, rel
 end
 
 function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
-    p, t, c = s.plot, s.trees, s.calib
-    site_lo = s.coef.species[:site_lo]; site_hi = s.coef.species[:site_hi]
+    p, t = s.plot, s.trees
     avh = p.avg_height
     # Johnson-SBB context (WB/LM/AS) + its young-tree accelerator (bm/htgf.f:365-390).
     relden = p.relative_density
     iage = Int(p.stand_age)
     iy1 = Int(s.control.cycle_year[1]); cur_year = current_cycle_year(s); icyc = Int(s.control.cycle)
+    # Every record reaches label 161 (bm/htgf.f:540-571) — PROB≤0 ones with HTG=0 — so TEMHTG and the size cap apply
+    # to all of them (a record above the cap leaves HTGF with HTG=0.1).
     @inbounds for i in 1:t.n
-        t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
+        htg = _bm_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc)
+        t.temhtg[i] = htg                                  # bm/htgf.f:546 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, t.height[i], s.control.sp_size_cap[t.species[i], 4])   # :550-553 SIZCAP
+    end
+    return s
+end
+
+# bm/htgf.f:205-545 one record's HTG up to TEMHTG (scaled, ·MISHGF, before the size cap).
+function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, relden::Float32, iage::Int, iy1::Int,
+                       cur_year, icyc::Int)::Float32
+    p, t, c = s.plot, s.trees, s.calib
+    site_lo = s.coef.species[:site_lo]; site_hi = s.coef.species[:site_hi]
+    @inbounds begin
+        t.tpa[i] <= 0f0 && return 0f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-        (d <= 0f0 || h <= 0f0) && continue
-        sp == 6 && continue                                # WJ(6) height from REGENT
+        (d <= 0f0 || h <= 0f0) && return 0f0
+        sp == 6 && return 0f0                              # WJ(6) height from REGENT
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         sindx = p.sp_site_index[sp]
         # bm/htgf.f:213-221: FINDAG runs for EVERY species (the SBB WB/LM/AS too) BEFORE the model split, so the
@@ -180,8 +193,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             relsi = (si - slo) / (shi - slo)
             htg = BM_AASM[sp] + BM_BASM[sp] * relsi
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = htg * xht * scale * htcon     # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON)
-            continue
+            return htg * xht * scale * htcon * mis_hg_mult(s, i)   # bm/htgf.f:230 HTG*XHT*SCALE*EXP(HTCON); :545 ·MISHGF
         end
         # SITAGE>AGMAX (htgf.f:237) precedes the SELECT CASE; WB/LM get SITAGE=0 from FINDAG and AS's closed-form
         # SITAGE exceeds AGMAX only above HTMAX, so the SBB species never take it — the order is kept anyway.
@@ -189,8 +201,7 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
             htg = _bm_sbb_htg(s, i, sp, d, h, relden, iage, icyc, cur_year, iy1)
             (h + htg > htmax) && (htg = htmax - h)        # htgf.f:524-527 999: TEMPH=H+HTG > HTMAX ⇒ HTG=HTMAX−H
             htg < 0.1f0 && (htg = 0.1f0)                  # :528
-            t.ht_growth[i] = scale * xht * htg * htcon    # :529 SCALE*XHT*HTG*EXP(HTCON)
-            continue
+            return scale * xht * htg * htcon * mis_hg_mult(s, i)   # :529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
         end
         # potential height growth
         local pothtg::Float32
@@ -220,7 +231,6 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
         # cap at HTMAX, then scale + calibration
         (h + htg > htmax) && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
-        t.ht_growth[i] = scale * xht * htg * htcon         # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON)
+        return scale * xht * htg * htcon * mis_hg_mult(s, i)   # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
     end
-    return s
 end

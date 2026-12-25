@@ -46,9 +46,9 @@ end
 
 load_species_coefficients!(s::StandState, v::BlueMountains) = init_blockdata!(s, v)
 
-# Species crosswalk (SPCTRN, bm/spctrn.f: shared western ASPT, BM target = FOREST-DEPENDENT column 4..13;
-# default col 4). NOTE (chunk 0): data/bluemountains/species_translation.csv carries EM's rows as a
-# PLACEHOLDER — native BM stands resolve by direct alpha match; real BM ASPT extraction is a species TODO.
+# Species crosswalk (SPCTRN, vie/spctrn.f: shared western ASPT, BM column selected by VARACD). The target lands in
+# col 4 of the 7-col CSV; data/bluemountains/species_translation.csv is the full 442-row ASPT column for BM (vie/spctrn.f SELECT CASE(VARACD)), regenerated from the oracle
+# source and audited in dbfe6bb1 — regression asserts in test/unit/test_species.jl.
 spctrn_column(::BlueMountains) = 4
 
 # Catch-all for a code absent from the crosswalk: BM SPTRN default ISPC1=MAXSP=18 (OH).
@@ -56,7 +56,7 @@ other_species(::BlueMountains) = Int32(18)
 
 # BM VOLEQDEF (bm VEQNNC, dumped from live bmt01_growth.out, forest 614 Umatilla): main conifers =
 # FW2W (Flewelling FW2, volume-FIA remapped ≠ species-FIA); WP/MH/WJ/WB/LM/PY/YC/AS/CW/OS/OH = 616BEHW
-# (region-6 Behre — minor species, not in bmt01, DEFERRED). Species order WP..OH.
+# (region-6 Behre — minor species). Species order WP..OH.
 const BM_VOL_EQ = String[
     "616BEHW119", "I13FW2W202", "I13FW2W017", "I13FW2W017", "616BEHW264", "616BEHW064",
     "I00FW2W108", "I00FW2W093", "I00FW2W019", "I13FW2W122", "616BEHW101", "616BEHW113",

@@ -303,31 +303,77 @@ function bftopk(merch, sp::Integer, d::Float32, h::Float32, bbfv::Float32,
     return bbfv
 end
 
+# ---------------------------------------------------------------------------------------------------------------------
+# The per-species merch standards the western VOLS / NATCRS drivers read (ie/vols.f — compiled by all 20 western
+# builds — organon/vols.f for OC/OP, vvolume/fvsvol.f NATCRS). VOLUME/BFVOLUME (initre.f) change them in the per-stand
+# `Control.sp_*` copies; the kernels must read those copies, never a grinit constant.
+#   fvsvol.f:164-167,265-282 CF call : STUMP=STMP, TOPDIAM=MTOPS=TOPD, PROD '02'
+#   fvsvol.f:337-339          HT2TD(IT,2)=MAX(HT1PRD,HT2PRD) of the CF call when D ≥ DBHMIN
+#   fvsvol.f:245-251,356-499 BF call (BFPFLG=0 outside R8/R9): VOLEQ=VEQNNB, STUMP=BFSTMP, MTOPP=BFTOPD (MTOPS stays
+#                             TOPD), PROD '01', HT1PRD reset; D ≥ BFMIND ⇒ HT2TD(IT,1)=HT1PRD, BFMAX = its TVOL(1)
+#   fvsvol.f:503-520          MCF = TVOL(4)+TVOL(7) only when D ≥ DBHMIN; BBFV = TVOL(2) only when D ≥ BFMIND
+#   ie/vols.f:116-119         BFMIND, BFTOPD raised to ≥ 2.0 (VOLS entry — applied in _apply_readtime_volume_events!)
+#   ie/vols.f:351-363         D < BFMIND .OR. D ≤ BFTOPD ⇒ BFV = 0 (GO TO 150: no BFTOPK, no board defect)
+#   ie/cftopk.f / base/bftopk.f  CFTOPK on STMP/TOPD, BFTOPK on BFSTMP/BFTOPD.
+@inline west_bf_ok(c, sp::Integer, d::Float32) = !(d < c.sp_bf_dbhmin[sp] || d <= c.sp_bf_topd[sp])
+
+"""
+    west_fw2_natcrs(eq, d, h, c, sp, htb; bark, iregn, board_cor, merch_opt, lbf, lft) -> (tcf, mcf, bf, htcf, htbf)
+
+fvsvol.f NATCRS for a Flewelling FW2 profile equation (cr_fw2_vol) on the species' VOLUME/BFVOLUME standards: the CF
+call (TOPD, STMP) gives TVOL(1) and TVOL(4)+TVOL(7) and HT1PRD → `htcf`; the BF call (BFTOPD, BFSTMP) gives TVOL(2) and
+its HT1PRD → `htbf`. cr_fw2_vol already bucks the board on its own `bftopd`, so one call serves both whenever the two
+stumps agree (identical numbers); a different BFSTMP needs the second call. Raw values — the caller applies the
+DBHMIN/BFMIND gates (fvsvol.f:503-520) and the vols.f board gate. `htb` = a 2-slot scratch buffer.
+"""
+function west_fw2_natcrs(eq::AbstractString, d::Float32, h::Float32, c, sp::Integer, htb::Vector{Float32};
+                         bark::Float32, iregn::Int, board_cor::Char = 'Y', merch_opt::Int = 22,
+                         lbf = nothing, lft = nothing)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
+    bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
+    if bfstmp == stump
+        v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = bftopd, stump = stump, iregn = iregn,
+                       board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb,
+                       log_bf = lbf, log_ft3 = lft)
+        return v[1], v[4] + v[7], v[2], htb[1], htb[2]
+    end
+    v = cr_fw2_vol(eq, d, h; bark = bark, topd = topd, bftopd = topd, stump = stump, iregn = iregn,
+                   board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb, log_ft3 = lft)
+    htcf = htb[1]
+    vb = cr_fw2_vol(eq, d, h; bark = bark, topd = bftopd, bftopd = bftopd, stump = bfstmp, iregn = iregn,
+                    board_cor = board_cor, merch_opt = merch_opt, sf_hs = true, ht2td = htb, log_bf = lbf)
+    return v[1], v[4] + v[7], vb[2], htcf, htb[2]
+end
+
+# CFTOPK/BFTOPK read the per-species STMP/TOPD and BFSTMP/BFTOPD (ie/cftopk.f:72-73, base/bftopk.f:46-55), i.e. the
+# VOLUME/BFVOLUME-changed `Control.sp_*` copies (`west_merch(c)`) — the grinit constants these used to be hard-wired to
+# (6.0 R4 / 4.5 BM / 5.0 NC) are only the defaults.
+# legacy_vol.jl: record the VMAX/BARK/H a western kernel passed CFTOPK for top-killed record i (see Scratch.lv_vmax).
+@inline function lv_note!(sc, i::Integer, vmax::Float32, bark::Float32, h::Float32)
+    @inbounds (sc.lv_vmax[i] = vmax; sc.lv_bark[i] = bark; sc.lv_h[i] = h)
+    return nothing
+end
+
+@inline west_merch(c) = (stmp = c.sp_stump_ht, topd = c.sp_top_diam, scfstmp = c.sp_scf_stump,
+                         scftop = c.sp_scf_topd, bftopd = c.sp_bf_topd, bfstmp = c.sp_bf_stump)
+
 """
     r4_topkill(t, i, sp, d, h, bark, tcf, mcf, bf, merch) -> (tcf, mcf, bf)
 
 Broken/killed-top volume reduction for the Region-4 western MAT/FW2 paths (fvsvol.f OCFVOL/OBFVOL entries
 → CFTOPK/BFTOPK). A top-killed tree (ITRUNC = `t.trunc[i]` > 0, H ≥ 4.5) has its FULL-height cubic + board
 volume trimmed to the standing break height `ITRUNC/100` ft via the Behre taper. `bark` = start-of-cycle
-BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed trees (the common path). The
-region-4 DVE woodland path does NOT call this (fvsvol.f skips CFTOPK for DVE).
+BRATIO (uses the stashed `t.vol_bark[i]` when present). No-op for un-killed trees (the common path).
+`merch` = `west_merch(control)`.
 """
-# Region-4 cftopk/bftopk use the RAW grinit merch top TOPD=6.0 (fvsvol.f CFTOPK: DMRCH=TOPD(ISPC)/D), NOT the
-# species-CSV `top_dib` (which is 4.0 for TT / 0.0 for CI — the secondary-product default, wrong for the broken-
-# top reduction). A 6.0-filled top vector keyed by species for the western MAT/FW2 broken-top path.
-const _R4_TOPD6 = fill(6.0f0, 64)
-const _R4_TOPD5 = fill(5.0f0, 64)                                       # NC IFOR 5,7 (Hoopa/BLM) TOPD=5.0
-const _BM_TOPD45 = fill(4.5f0, 64)                                       # BM grinit TOPD=4.5
-
 @inline function r4_topkill(t, i::Integer, sp::Integer, d::Float32, h::Float32, bark::Float32,
-                            tcf::Float32, mcf::Float32, bf::Float32, merch, topdv = _R4_TOPD6)
+                            tcf::Float32, mcf::Float32, bf::Float32, merch; sc = nothing, bfmax::Float32 = 0f0)
     (t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0) || return (tcf, mcf, bf)
-    merch = (stmp = merch.stmp, topd = topdv, scfstmp = merch.scfstmp,
-             scftop = topdv, bftopd = topdv, bfstmp = merch.bfstmp)  # grinit TOPD (6.0 R4 / 4.5 BM), not CSV top_dib
     bk = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark
     vmx = tcf
+    sc === nothing || lv_note!(sc, i, vmx, bk, h)
     tcf, mcf, _ = cftopk(merch, sp, d, h, tcf, mcf, 0f0, vmx, bk, Int(t.trunc[i]))
-    bf = bftopk(merch, sp, d, h, bf, vmx, bk, Int(t.trunc[i]))
+    bf = bftopk(merch, sp, d, h, bf, bfmax == 0f0 ? vmx : bfmax, bk, Int(t.trunc[i]))   # fvsvol.f:484,504 BFMAX
     return (max(tcf, 0f0), max(mcf, 0f0), max(bf, 0f0))
 end
 
@@ -359,10 +405,12 @@ function dub_missing_heights!(s::StandState)
     # BC: canada/bc cratet.f BX=HT2(ISPC) — the blkdat HT2 or its becset.f BEC reparameterization (bc_ht_coefs), with
     # the metric fit form for LMHTDUB species (cratet.f:319-340).
     bc_ht = s.variant isa BritishColumbia ? bc_ht_coefs(s) : nothing
+    inv_ht = any(lhtdrg) ? inventory_wykoff_ht12(s) : nothing
     ht2 = !any(lhtdrg) ? nothing : bc_ht !== nothing ? bc_ht[2] : s.variant isa BlueMountains ? BM_BLK_HT2 :
           s.variant isa EasternMontana ? EM_BLK_HT2 : s.variant isa CentralIdaho ? CI_BLK_HT2 :
           (s.variant isa Southern || s.variant isa CentralStates || s.variant isa LakeStates ||
            s.variant isa Northeast) ? eastern_wykoff_ht12(s)[2] :     # sn/cs/ls/ne cratet.f BX=HT2(ISPC) as SITSET left it
+          inv_ht !== nothing ? inv_ht[2] :                          # AK CA EC NC OC ON OP PN SO WC blkdat HT2
           coef_col(s.coef, (s.variant isa InlandEmpire || s.variant isa Utah) ? :ht2 : :wykoff_ht2)
     # TT height-dubbing (tt/cratet.f CASE DEFAULT) uses its OWN Wykoff HT-DBH: H=exp(AX+HT2/(D+1))+4.5,
     # AX=AA(calibrated,IABFLG==0) else HT1(default); PP(sp10,D≤3) linear special. NOT the shared Curtis-Arney
@@ -389,14 +437,15 @@ function dub_missing_heights!(s::StandState)
         @inbounds for i in 1:t.n
             sp = Int(t.species[i]); (1 <= sp <= nmax && lhtdrg[sp]) || continue
             h = t.height[i]; d = t.dbh[i]
-            (h > 4.5f0 && t.norm_ht[i] >= 0 && d >= 3f0) || continue       # measured, sound, ≥3" (cratet.f:301)
+            (h > 4.5f0 && t.norm_ht[i] >= 0 && d >= ht_fit_min_dbh(s.variant, sp)) || continue   # measured, sound, ≥3" (cratet.f:301) or 5"
             if bc_ht !== nothing                                            # BC cratet.f:319-340: SUMX=SUMX+YY-XX, left-assoc
                 yy = bc_ht[3][sp] ? logf(h * 0.3048f0 - 1.3f0) : logf(h - 4.5f0)   # LMHTDUB: YY=ALOG(HM−1.3), XX=BX/(DM+1)
                 xx = bc_ht[3][sp] ? ht2[sp] / (d * 2.54f0 + 1f0) : ht2[sp] / (d + 1f0)
                 sumx[sp] = (sumx[sp] + yy) - xx
             else
                 # cratet.f: XX = BX/(D+1.); YY = ALOG(H-4.5); SUMX = SUMX+YY-XX — (SUMX+YY)−XX with logf, REAL (Float32)
-                sumx[sp] = (sumx[sp] + flog(h - 4.5f0)) - ht2[sp] / (d + 1f0)
+                bx = s.variant isa SouthCentralOregon ? so_htt2(sp, so_cratet_jcr(t.crown_pct[i])) : ht2[sp]   # so/cratet.f:289
+                sumx[sp] = (sumx[sp] + flog(h - 4.5f0)) - bx / (d + 1f0)
             end
             k1[sp]   += 1
         end
@@ -423,7 +472,7 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    on_dead = (s.variant isa Ontario && t.ndead > 0) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
+    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg))) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
         tkill = t.norm_ht[i] < 0
@@ -490,6 +539,8 @@ function dub_missing_heights!(s::StandState)
             # CA-surrogates and MC, the R5 large-tree dub when uncalibrated with a site (ws_cratet_dub).
             ws_cratet_dub(Int(s.plot.forest_idx), Int(sp), d, iabflg[sp] == 0 ? aa[sp] : WS_BLK_HT1[sp],
                           iabflg[sp] != 0, lhtdrg[sp], Float32(s.plot.sp_site_index[sp]), i > t.n)
+        elseif inv_ht !== nothing && ht_calibrated(s, sp)
+            calibrated_height_dub(s, Int(sp), d, t.crown_pct[i], i > t.n, on_dead)
         elseif lhtdrg[sp] && iabflg[sp] == 0 && !(s.variant isa Teton)   # TT: its CASE dub below runs calibrated too
             fexp(aa[sp] + ht2[sp] / (d + 1f0)) + 4.5f0            # cratet.f H=EXP(AX+BX/(D+1.0))+4.5 (expf)
         elseif iscr_dub && Int(s.plot.model_type) == 3 && lhtdrg[sp] && iabflg[sp] == 1
@@ -524,7 +575,7 @@ function dub_missing_heights!(s::StandState)
             elseif lhtdrg[sp] && iabflg[sp] == 0
                 fexp(aa[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0     # tt/cratet.f:454 AX=AA (REAL EXP = expf)
             else
-                exp(tt_ht1[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
+                fexp(tt_ht1[sp] + tt_wht2[sp] / (d + 1f0)) + 4.5f0
             end
         elseif s.variant isa SoutheastAlaska
             ak_htdbh_dub(Int(sp), d)   # ak/cratet.f Curtis-Arney INVENTORY-EQN dub (LHTDRG=false)
@@ -622,32 +673,119 @@ are bit-identical to the coef defaults, so an un-overridden stand is unchanged.
 function init_merch_standards!(s::StandState)
     s.control.merch_init && return s
     _init_merch_defaults!(s)
+    s.control.fia_nvb && fiavbc_merch!(s)   # FIAVBC: zeroed cubic standards + cards + FIA defaults (initre.f:440)
     # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
     # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
-    _apply_readtime_volume_events!(s.control)
+    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
     return s
 end
 
-function _apply_readtime_volume_events!(c)
+# <variant>/sitset.f runs AFTER the keywords and re-defaults a standard that is still ≤0 (`IF(SCFTOPD(ISPC).LE.0.) THEN
+# …default…`), so a VOLUME/BFVOLUME value ≤0 for such a field leaves the default. Flags (DBHMIN, TOPD, SCFMIND, SCFTOPD,
+# BFMIND, BFTOPD) per sitset.f; the grinit-defaulted variants (IE/EM/BM/CI/EC/KT/TT/UT/WS/BC) keep the card's value.
+# MEASURED FVScs_up 1813567613290487 VOLUME …5 9.0 0.0: FVS_InvReference CFSawTopDia 5.0/7.6 (jl had 0 ⇒ MCuFt/SCuFt off).
+const _SITSET_REDEF_ALL = (true, true, true, true, true, true)
+_sitset_redef(::Union{SoutheastAlaska,CentralRockies,CentralStates,LakeStates,Klamath,Northeast,Olympic,PacificNorthwest,
+                      Southern,WestCascades}) = _SITSET_REDEF_ALL
+_sitset_redef(::Union{CentralCalifornia,OregonCoast,SouthCentralOregon}) = (false, true, false, true, false, true)
+_sitset_redef(::Ontario) = (true, true, false, false, true, true)
+
+# canada/on/sitset.f:344-359 "MINIMUM DBH VALUES, BY FOREST": (DBHMIN, BFMIND) of species `j` on `kodfor`, else the
+# incoming values unchanged.
+function _on_kodfor_min(j::Int, kodfor::Int, dbhmin::Float32, bfmind::Float32)
+    if kodfor == 903
+        if j <= 14 || j >= 68
+            bfmind = 7.0f0; dbhmin = 4.0f0
+        else
+            dbhmin = 5.0f0; (j < 40 || j > 42) && (bfmind = 9.0f0)
+        end
+    elseif kodfor in (904, 910, 913, 915, 916)
+        (j > 14 || j >= 68) && (dbhmin = 5.0f0)
+    elseif kodfor == 907
+        j > 14 && (dbhmin = 5.0f0)
+        (40 <= j <= 42) && (bfmind = 9.0f0)
+    end
+    return dbhmin, bfmind
+end
+function _on_kodfor_mins!(c, kodfor::Int)
+    @inbounds for j in eachindex(c.sp_dbh_min)
+        c.sp_dbh_min[j], c.sp_bf_dbhmin[j] = _on_kodfor_min(j, kodfor, c.sp_dbh_min[j], c.sp_bf_dbhmin[j])
+    end
+    return c
+end
+_sitset_redef(::Any) = (false, false, false, false, false, false)
+@inline _set_merch_redef!(c, a, isp, x::Float32, redef::Bool) = (redef && x <= 0f0) || _set_merch_sp!(c, a, isp, x)
+
+"""
+    frmcls_ifix(fc) -> Int
+
+The form class as the volume library receives it: fvsvol.f:82/435 `CALL FORMCL(ISPC,IFOR,D,FC); IFC=IFIX(FC)`. FC is a
+variant's formcl.f table value, or FRMCLS(ISPC) — the VOLUME/BFVOLUME field 6 (initre.f:1842/1874/1925/2012/2033/2065
+`IF (LNOTBK(6)) FRMCLS(IS)=ARRAY(6)`) or the grinit default (`grinit_frmcls`). bm/ca/ec/nc/pn/so/wc/ie formcl.f use
+FRMCLS when it is > 0 (each variant's `*_formcl(...; frmcls)`); base/formcl.f (ak/ci/cr/em/kt/tt/ut/ws/…) is FC = FRMCLS.
+"""
+@inline frmcls_ifix(fc::Real) = unsafe_trunc(Int, Float32(fc))
+
+"""grinit.f `FRMCLS(I)` per variant: 32 (ak/grinit.f:96); 0 in the bm/bc/ca/ec/em/ie/nc/oc/op/pn/so/wc grinit (their
+formcl.f tables apply while FRMCLS ≤ 0); 80 in every other grinit (ci/cr/kt/tt/ut/ws/sn/cs/ls/ne/on)."""
+grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
+    (v isa BlueMountains || v isa BritishColumbia || v isa CentralCalifornia || v isa EastCascades || v isa EasternMontana ||
+     v isa InlandEmpire || v isa Klamath || v isa OregonCoast || v isa Olympic || v isa PacificNorthwest ||
+     v isa SouthCentralOregon || v isa WestCascades) ? 0f0 : 80f0
+
+function _apply_readtime_volume_events!(c, v, kodfor::Int = 0)
+    rd = _sitset_redef(v)
     for ev in c.volume_events
         ev.year == Int32(0) || continue
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(217)
-            _set_merch_sp!(c, c.sp_dbh_min,    isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_top_diam,   isp, ev.params[3])
+            c.fia_nvb && continue    # FIAVBC zeroed the cubic standards a VOLUME read before it set; later ones are refused
+            _set_merch_redef!(c, c.sp_dbh_min,    isp, ev.params[2], rd[1])
+            _set_merch_redef!(c, c.sp_top_diam,   isp, ev.params[3], rd[2])
             _set_merch_sp!(c, c.sp_stump_ht,   isp, ev.params[4])
-            _set_merch_sp!(c, c.sp_scf_dbhmin, isp, ev.params[5])
-            _set_merch_sp!(c, c.sp_scf_topd,   isp, ev.params[6])
-            _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+            # initre.f VOLUME fields 8-10 (SCFMIND/SCFTOPD/SCFSTMP) are read only `IF(VARACD.EQ.'CS' .OR. … 'LS' .OR.
+            # … 'NE' .OR. … 'SN')` (initre.f:1835-1840/1862-1866/1915-1919); every other variant ignores them.
+            if _vol_reads_scf(v)
+                _set_merch_redef!(c, c.sp_scf_dbhmin, isp, ev.params[5], rd[3])
+                _set_merch_redef!(c, c.sp_scf_topd,   isp, ev.params[6], rd[4])
+                _set_merch_sp!(c, c.sp_scf_stump,  isp, ev.aux)
+            end
         elseif ev.icflag == Int32(218)
-            _set_merch_sp!(c, c.sp_bf_dbhmin,  isp, ev.params[2])
-            _set_merch_sp!(c, c.sp_bf_topd,    isp, ev.params[3])
+            _set_merch_redef!(c, c.sp_bf_dbhmin,  isp, ev.params[2], rd[5])
+            _set_merch_redef!(c, c.sp_bf_topd,    isp, ev.params[3], rd[6])
             _set_merch_sp!(c, c.sp_bf_stump,   isp, ev.params[4])
         end
     end
+    # ie/vols.f:116-119 (organon/vols.f:127-128, canada/bc/vols.f:107-108) at every VOLS entry, after VOLKEY:
+    # `IF(BFMIND(J).LT.2.0) BFMIND(J)=2.0; IF(BFTOPD(J).LT.2.0) BFTOPD(J)=2.0` — stored in the COMMON, so FVS_InvReference
+    # shows it too. canada/on/vols.f has no such clamp. The standards change only here (read-time cards, sitset
+    # defaults), so clamping after them is VOLS's clamp. MEASURED FVSak_up BFVOLUME 1.0/1.5: BFMinDBH/BFTopDia 2.0.
+    # canada/on/sitset.f:344-359 runs AFTER the keywords and sets DBHMIN/BFMIND by KODFOR unconditionally, so a VOLUME /
+    # BFVOLUME card's minimum DBH never survives on 903/904/907/910/913/915/916 (MEASURED FVSon_up 21047926010661 (903)
+    # VOLUME 25 cm: FVS_InvReference CFMinDBH 4.0, BFMinDBH 7.0).
+    v isa Ontario && _on_kodfor_mins!(c, kodfor)
+    if !(v isa Ontario)
+        @inbounds for j in eachindex(c.sp_bf_dbhmin)
+            c.sp_bf_dbhmin[j] < 2f0 && (c.sp_bf_dbhmin[j] = 2f0)
+            c.sp_bf_topd[j] < 2f0 && (c.sp_bf_topd[j] = 2f0)
+        end
+    end
     return c
+end
+@inline _vol_reads_scf(v) = v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Southern
+
+# The IFOR (and SN's KODIST) the SN/NE/CS/LS merch defaults are keyed on: the resolved forest subscript, or — for an FIA
+# stand that leaves it 0 — SN's IFOR decoded from KODFOR the FVS way (IFORST = KODFOR/100 − IREGN·100, KODIST = KODFOR
+# mod 100; sitset.f:369/forkod.f:470) and the NE/CS/LS grinit defaults.
+function _east_merch_ifor(s::StandState)
+    f = Int(s.plot.forest_idx)
+    if s.variant isa Southern
+        kod = Int(s.plot.user_forest_code)
+        return (f != 0 ? f : (kod == 0 ? _SN_DEFAULT_IFOR : (kod ÷ 100 - (kod ÷ 10000) * 100)), kod % 100)
+    end
+    return (f == 0 ? (s.variant isa CentralStates ? 1 : (s.variant isa LakeStates ? 5 : _NE_DEFAULT_IFOR)) : f, 0)
 end
 
 function _init_merch_defaults!(s::StandState)
@@ -666,15 +804,7 @@ function _init_merch_defaults!(s::StandState)
         # that IFOR, not the remapped code. Only FIA stands leave forest_idx=0, where IFOR+KODIST are decoded
         # from KODFOR the FVS way (IFORST=KODFOR/100−IREGN*100, KODIST=KODFOR mod 100; sitset.f:369/forkod.f:470).
         # KODIST is consulted only when IFOR==11 (North Carolina). NE/CS/LS carry forest_idx directly.
-        kodist = 0
-        ifor = if sn
-            kod = Int(s.plot.user_forest_code)
-            kodist = kod % 100
-            f = Int(s.plot.forest_idx)
-            f != 0 ? f : (kod == 0 ? _SN_DEFAULT_IFOR : (kod ÷ 100 - (kod ÷ 10000) * 100))
-        else
-            f = Int(s.plot.forest_idx); f == 0 ? (cs ? 1 : (ls ? 5 : _NE_DEFAULT_IFOR)) : f
-        end
+        ifor, kodist = _east_merch_ifor(s)
         @inbounds for j in 1:length(c.sp_dbh_min)
             dbhmin, topd, scfmind, scftopd, stmp, scfstmp =
                 sn ? _sn_merch(j, ifor, kodist) : ls ? _ls_merch(j, ifor) :
@@ -846,19 +976,7 @@ function _init_merch_defaults!(s::StandState)
         stmp = 30.0f0 * cmToFt
         ifor = Int(s.plot.forest_idx); kodfor = Int(s.plot.user_forest_code)
         @inbounds for j in 1:length(c.sp_dbh_min)
-            dbhmin = 0f0; bfmind = 0f0; bftopd = topd
-            if kodfor == 903
-                if j <= 14 || j >= 68
-                    bfmind = 7.0f0; dbhmin = 4.0f0
-                else
-                    dbhmin = 5.0f0; (j < 40 || j > 42) && (bfmind = 9.0f0)
-                end
-            elseif kodfor in (904, 910, 913, 915, 916)
-                (j > 14 || j >= 68) && (dbhmin = 5.0f0)
-            elseif kodfor == 907
-                j > 14 && (dbhmin = 5.0f0)
-                (40 <= j <= 42) && (bfmind = 9.0f0)
-            end
+            dbhmin, bfmind = _on_kodfor_min(j, kodfor, 0f0, 0f0); bftopd = topd
             sw = (j <= 14 || j > 68)
             hw4042 = (40 <= j <= 42)
             if dbhmin <= 0f0
@@ -872,6 +990,13 @@ function _init_merch_defaults!(s::StandState)
             c.sp_bf_dbhmin[j]  = bfmind; c.sp_bf_topd[j]  = bftopd; c.sp_bf_stump[j] = stmp
             c.sp_scf_dbhmin[j] = 0f0; c.sp_scf_topd[j] = 0f0; c.sp_scf_stump[j] = 0f0
         end
+        c.merch_init = true
+        return s
+    end
+    if s.variant isa BritishColumbia
+        # canada/bc: the merch standards are bc/grinit.f:99-108,142's only (_init_merch_specs!, before the keywords) —
+        # canada/bc/sitset.f re-defaults none, and the species table's generic `stump` 1.0 is not BC's 30 cm·CMtoFT
+        # (MEASURED FVSbc_up Fir.20 FVS_InvReference CFStump/BFStump 0.98425).
         c.merch_init = true
         return s
     end
@@ -913,37 +1038,36 @@ end
 end
 
 """
-    apply_volume_overrides!(state; fint)
+    apply_volume_overrides!(state)
 
-VOLKEY (base/volkey.f): apply any MCDEFECT / BFDEFECT defect-curve change whose date has been reached, and
-re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
-init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist; re-applying the
-same event in a later cycle is an idempotent overwrite. Called only inside `grow_cycle!` — like Fortran
-VOLKEY's `ICYC.EQ.0` skip, a DATED defect change never reaches the cycle-0 inventory volume.
+Re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
+init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist.
 """
-function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
+function apply_volume_overrides!(s::StandState)
     isempty(s.control.volume_events) && return s
     s.control.merch_init || init_merch_standards!(s)
+    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
+    return s
+end
+
+"""
+    apply_defect_changes!(state)
+
+VOLKEY (base/volkey.f, called from VOLS in UPDATE, update.f:108; ICYC=0 skips it, so a dated change never reaches the
+inventory volume): the MCDEFECT (215) / BFDEFECT (216) activities due this cycle, in OPSORT order (date, then input
+order), overwrite the defect curves (CFDEFT/BFDEFT), which persist. MCDEFECT is skipped under FIAVBC (volkey.f:118).
+"""
+function apply_defect_changes!(s::StandState)
     c = s.control
-    # OPCYCL containing-cycle bucketing (opcycl.f:58-64, same as the SIMFIRE _fire_due gate): a VOLUME/
-    # BFVOLUME/MC-BFDEFECT at date D takes effect in the cycle with IY(i) ≤ D < IY(i+1) and stays applied
-    # after — so a mid-cycle date (e.g. 1995 in a 10-yr NE cycle 1990→2000) applies THIS cycle, not one late.
-    # The condition is `D < cycle_END`: for D in [cs,ce) it's this (containing) cycle, for D<cs a past cycle
-    # already applied. For a BOUNDARY date (SN 5-yr, D=cycle start) this is identical to the old `D ≤ cs` —
-    # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
-    cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
-    ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
-    _apply_readtime_volume_events!(c)    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
-    for ev in c.volume_events
-        Int(ev.year) < ce || continue
-        isp = round(Int, ev.params[1])
-        if ev.icflag == Int32(215)        # MCDEFECT — dated cubic defect curve (sdefet.f)
-            _set_defect!(c, c.sp_cf_defect, isp,
-                         (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
-        elseif ev.icflag == Int32(216)    # BFDEFECT — dated board-foot defect curve
-            _set_defect!(c, c.sp_bf_defect, isp,
-                         (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
-        end
+    any(e -> (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year), c.volume_events) || return s
+    c.merch_init || init_merch_standards!(s)
+    due = [e for e in c.volume_events if (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year)]
+    sort!(due; by = e -> (act_year(s, e.year), e.year <= 0), alg = MergeSort)
+    for e in due
+        e.icflag == Int32(215) && c.fia_nvb && continue
+        v = e.params
+        _set_defect!(c, e.icflag == Int32(215) ? c.sp_cf_defect : c.sp_bf_defect, unsafe_trunc(Int, v[1]),
+                     (v[2], v[3], v[4], v[5], v[6]))
     end
     return s
 end
@@ -1005,7 +1129,7 @@ western builds; oc/op vols.f the same arithmetic): after the variant volume kern
 larger of the input cubic DEFECT digits, the CFDEFT curve and the CFLA log-linear form (TEMVOL = MCFV, gated MCFV>0
 ∧ LCVOLS), MCFV ×= 1−ICDF/100 (≥99 ⇒ 0); IBDF likewise from BFDEFT/BFLA (gated BFV>0 ∧ LBVOLS), BFV and SCFV ×=
 1−IBDF/100. BC (bc/vols.f:199-224) is cubic only (WK1 = MCFV, skipped for METHC 4) and packs nothing back.
-LFIANVB (FIAVBC) is not modelled in jl, so its branches are not reachable.
+Under LFIANVB (FIAVBC) fiavbc_volumes! applies the defect block itself (`_fiavbc_defect!`).
 """
 function west_vols_defect!(s::StandState)
     t = s.trees; c = s.control
@@ -1056,9 +1180,10 @@ function compute_volumes!(s::StandState)
     idx = Int[i for i in 1:t.n if !(t.tpa[i] > 0f0)]
     keep = [(t.cuft_vol[i], t.merch_cuft_vol[i], t.saw_cuft_vol[i], t.bdft_vol[i], t.defect[i]) for i in idx]
     _compute_volumes_all!(s)
-    # ON: merch_cuft_vol is VOLS's WK1, which compute_volumes_on! already set to the stale DGDRIV DG for an emptied record
-    # (ontario/volume.jl, vols.f:125) — keep the kernel's value, not the pre-VOLS volume.
-    wk1 = s.variant isa Ontario
+    # ON/BC: merch_cuft_vol is VOLS's WK1, which the variant kernel already set to the stale DGDRIV DG for an emptied
+    # record (ontario/volume.jl, canada/on vols.f:125; britishcolumbia/volume.jl, canada/bc vols.f:49) — keep the
+    # kernel's value, not the pre-VOLS volume.
+    wk1 = s.variant isa Ontario || s.variant isa BritishColumbia
     @inbounds for (k, i) in enumerate(idx)
         cf, mcf, scf, bf, df = keep[k]
         t.defect[i] = df                                   # nor is its DEFECT repacked (vols.f:461 is past the skip)
@@ -1072,7 +1197,20 @@ end
 @inline _lorgvols(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols
 
 function _compute_volumes_all!(s::StandState)
+    s.control.fia_nvb && return fiavbc_volumes!(s)   # FIAVBC: NVBC cubic + biomass (fiavbc.jl)
+    # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl): the eastern kernels handle it inline; the western ones are
+    # followed by legacy_vols_west!, before the defect block as in ie/vols.f / organon/vols.f.
+    lv = lv_any(s)
+    east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates
+    lvw = lv && !east && !_lorgvols(s)
+    lvw && fill!(s.scratch.lv_vmax, 0f0)
     r = _compute_volumes_kernel!(s)
+    west = !east && !_lorgvols(s)
+    west && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 (nvel_natcrs.jl)
+    if lvw
+        legacy_vols_west!(s)
+        legacy_vols_econ!(s, econ_log_capture(s))
+    end
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
     # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).
@@ -1087,12 +1225,14 @@ function _compute_volumes_kernel!(s::StandState)
     # and the per-species METHC=5 DVEE/Gevorkiantz opt-in. LS lst01 defaults METHC=6 ⇒ pure Clark.
     (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates) &&
         return compute_volumes_ne!(s)
+    # SN on a region-9 forest (IFOR 14/15 = forkod.f CASE (905,908)): '900CLKE' ⇒ volinit.f:433 R9CLARK, as NE/CS/LS
+    (s.variant isa Southern && (s.plot.forest_idx == 14 || s.plot.forest_idx == 15)) && return compute_volumes_ne!(s)
     s.variant isa CentralRockies && return compute_volumes_cr!(s)
     s.variant isa Kootenai && return compute_volumes_kt!(s)
     s.variant isa EasternMontana && return compute_volumes_em!(s)   # EM = FW2 conifers + DVEW (R1KEMP) non-conifers
     s.variant isa Teton && return compute_volumes_tt!(s)           # TT = Region-4 Matney (r4vol) cubic
     s.variant isa Utah && return compute_volumes_ut!(s)            # UT = MATW r4vol + FW2 + DVEW woodland
-    s.variant isa BlueMountains && return compute_volumes_bm!(s)   # BM = FW2W Flewelling conifers (BEHW minor deferred)
+    s.variant isa BlueMountains && return compute_volumes_bm!(s)   # BM = FW2W Flewelling conifers + Region-6 Behre minor species
     s.variant isa WestCascades && return compute_volumes_wc!(s)   # WC = westside Flewelling (SHP_W3/W4/W5) + INGY FW2 + region-6 Behre
     s.variant isa PacificNorthwest && return compute_volumes_pn!(s)   # PN = westside DF F00 + region-6 Behre (near-clone of WC)
     s.variant isa EastCascades && return compute_volumes_ec!(s)   # EC = forest-8 INGY I11/I12 Flewelling + region-6 Behre
@@ -1100,7 +1240,7 @@ function _compute_volumes_kernel!(s::StandState)
     s.variant isa CentralIdaho && return compute_volumes_ci!(s)   # CI = MATW r4vol + FW2W Flewelling + DVEW woodland (= UT)
     s.variant isa Klamath && return compute_volumes_nc!(s)         # NC = WO2W R5TAP (Wensel-Krumland) taper + DVEW r5harv CA-hardwood D²H
     s.variant isa WestSierra && return compute_volumes_ws!(s)      # WS = 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
-    s.variant isa SoutheastAlaska && return compute_volumes_ak!(s) # AK = R10 VOLEQDEF→NVEL (chunk 8, not yet ported — cuft stubbed 0)
+    s.variant isa SoutheastAlaska && return compute_volumes_ak!(s) # AK = R10 VOLEQDEF→NVEL (southeastalaska/volume.jl)
     s.variant isa SouthCentralOregon && return compute_volumes_so!(s) # SO = R6 Behre 616BEHW + INGY FW2 (so/formcl.f) — chunk 8
     # ORGVOLS (LORGVOLS): organon/vols.f:184-237 replaces the NVEL path with the ORGANON OSU equations for every record.
     (s.variant isa OregonCoast || s.variant isa Olympic) && s.control.lorgvols && return compute_volumes_orgvols!(s)
@@ -1120,15 +1260,7 @@ function _compute_volumes_kernel!(s::StandState)
     _iforst = (_kodfor ÷ 100) - (_kodfor ÷ 10000) * 100
     _idist  = _kodfor - (_kodfor ÷ 100) * 100
     _r8_intl = _iforst in (8, 9, 10) || (_iforst == 12 && _idist != 2)
-    # Log-graded HRVRVN (unit 4 = BF_1000_LOG): capture each tree's per-log-DIB gross Scribner BF so
-    # the cut path (echarv.f) can bucket it into DIB-class records for the FVS_EconHarvestValue report.
-    # Gated on an active ECON with a unit-4 revenue record; otherwise a no-op (the common path).
-    log_grade = s.econ !== nothing && s.econ.active && any(r -> r.unit == 4, s.econ.hrv_rev)
-    log_grade && empty!(s.econ.tree_log_bf)
-    # Cubic log-graded HRVRVN (unit 5 = FT3_100_LOG): the parallel per-log gross-cuft capture (R9LGCFT),
-    # bucketed by DIB into FVS_EconHarvestValue cubic columns. Independent of unit 4 — both may be active.
-    log_grade_cuft = s.econ !== nothing && s.econ.active && any(r -> r.unit == 5, s.econ.hrv_rev)
-    log_grade_cuft && empty!(s.econ.tree_log_ft3)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     scfmin = c.sp_scf_dbhmin; scftop = c.sp_scf_topd; topd = c.sp_top_diam
     stmp = c.sp_stump_ht; scfstmp = c.sp_scf_stump; dbhmin = c.sp_dbh_min
     merch = (stmp = stmp, topd = topd, scfstmp = scfstmp, scftop = scftop,
@@ -1154,6 +1286,7 @@ function _compute_volumes_kernel!(s::StandState)
     _logbuf = Vector{Float32}(undef, 40)   # sawtimber log-length scratch (both calls run sequentially)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f) then stores the merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
+    lv = lv_any(s)                                         # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE): the cycle-0 input dead records are volumed too (IT=I ⇒ HT2TD); they sit
     # after the live records here and never feed the stand totals, only their FVS_TreeList rows.
     @inbounds for i in 1:(t.n + t.ndead)
@@ -1175,12 +1308,19 @@ function _compute_volumes_kernel!(s::StandState)
             prod = "02"; stump = stmp[sp]; mtopp = topd[sp]
         end
         mtops = topd[sp]
-        ldref = log_grade ? Base.RefValue{Dict{Int,Float32}}(Dict{Int,Float32}()) : nothing
-        lcref = log_grade_cuft ? Base.RefValue{Dict{Int,Float32}}(Dict{Int,Float32}()) : nothing
-        v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = ldref, log_cuft = lcref, intl_bf = _r8_intl, buf = _vbuf, logbuf = _logbuf)
+        lbf, lft = econ_log_bufs(ecl)
+        nvbq = nvbeq_form(veq[sp]); nvb = nvbq && startswith(veq[sp], "NVB")
+        if nvbq                                            # METHC 10 (NVBEQDEF, or VOLEQNUM's NSVB numbers)
+            v = fill!(_vbuf, 0f0)
+            v[1], v[4], v[7], ht1prd, ht2prd = nvbeq_cf(s, Int(sp), veq[sp], d, h, prod, mtopp, mtops, stump, i <= t.n,
+                                                        nvb && tkill && i <= t.n ? Float32(t.trunc[i]) / 100f0 : 0f0; logs = lft)
+        else
+            v, ht1prd, ht2prd = _R8CLARK_VOL(veq[sp], d, h, mtopp, mtops, stump, prod; log_dib = lbf, log_cuft = lft, intl_bf = _r8_intl || c.sp_methb[sp] == 9, buf = _vbuf, logbuf = _logbuf)
+        end
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
-        nv_ht1 = prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump ? ht1prd : 0f0
+        # R8CLARK returns the height to its class top whatever the product (r8vol2.f:663).
+        nv_ht1 = nvbq || _r8_oldclark(veq[sp]) || (prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump) ? ht1prd : 0f0
         if d >= dbhmin[sp]                                 # fvsvol.f:337-339 (IT>0 .AND. D≥DBHMIN)
             t.merch_top_cf[i] = max(nv_ht1, ht2prd)        # HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
             bfsplit = bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
@@ -1190,6 +1330,7 @@ function _compute_volumes_kernel!(s::StandState)
         tcf = v[1]
         mcf = d >= dbhmin[sp] ? v[4] + v[7] : 0f0
         scf = d >= scfmin[sp] ? v[4] : 0f0
+        intl9 = c.sp_methb[sp] == 9                    # fvsvol.f:514 BBFV = TVOL(10): International whatever the forest
         bf = v[10]
         # Region-8 "≥10 ft of product" rule on the PRIMARY cubic call (fvsvol.f:337-347, the CF
         # section). FVS, inside `IF(IT>0 .AND. D≥DBHMIN)`, runs:
@@ -1203,7 +1344,7 @@ function _compute_volumes_kernel!(s::StandState)
         if d >= dbhmin[sp] && prod == "01" && ht1prd < 10f0
             scf = 0f0
             mcf = v[7]
-            bf  = 0f0
+            intl9 || (bf = 0f0)                            # the rule zeroes TVOL(2), not TVOL(10)
         end
         # Board feet rides the sawtimber call (BFPFLG=1, fvsvol.f:257) — exact by default. When
         # BFVOLUME/VOLEQNUM make the board equation or standards differ from the sawtimber ones
@@ -1218,14 +1359,20 @@ function _compute_volumes_kernel!(s::StandState)
         # VOLEQNUM/BFVOLUME split the equations (BFPFLG=0), the board top-kill must use the BOARD call's own
         # total (vb[1]), else a broken-top tree's board is scaled by the wrong (cubic) equation's taper.
         bfmax = v[1]
-        if bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
-                       bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])
+        # legacy methods (legacy_vol.jl): a legacy cubic leaves VEQNNC blank (METHC ≠ 9), so the board-section NATCRS has
+        # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
+        lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
+        lvbb = lvb && (lvc || lv_veqnnb_blank(s, sp))      # no board call on a non-blank VEQNNB
+        if !lvbb && ((lvc && lv_veqnnc_blank(s, sp)) ||
+                    (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
+                                 bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
             if d >= bfmin[sp]
-                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = ldref, intl_bf = _r8_intl, spflg = false, buf = _vbbuf, logbuf = _logbuf)
-                t.merch_top_bf[i] = bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
+                vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
+                t.merch_top_bf[i] = _r8_oldclark(bfeq[sp]) || bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
-                    bf = 0f0                              # no product — zero board feet (TVOL(2))
+                    intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
                     scf = 0f0                             # and the sawtimber cubic (TVOL(4)), which
                     mcf = d >= dbhmin[sp] ? v[7] : 0f0    # also drops the saw part of merch cubic
                 end
@@ -1233,7 +1380,35 @@ function _compute_volumes_kernel!(s::StandState)
                 bf = 0f0
             end
         end
-        if tkill && tcf > 0f0
+        if lvc || lvb
+            gate = !(d < bfmin[sp] || d <= bftop[sp])     # ie/vols.f:361-365 (BBFV of a skipped NATCRS/BFVOL = 0)
+            if lvb
+                if !lvc && lvbb && d >= bfmin[sp]
+                    # NATCRS's board call on the blank VEQNNB (fvsvol.f:356-500): HT1PRD 0 ⇒ HT2TD(IT,1) 0, TVOL(2) 0
+                    # and the Region-8 "< 10 ft of product" rule zeroes TVOL(4) — the sawtimber cubic and its share of MCF.
+                    t.merch_top_bf[i] = 0f0
+                    scf = 0f0; mcf = d >= dbhmin[sp] ? v[7] : 0f0
+                end
+                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                lvc && (t.merch_top_bf[i] = 0f0)
+                lvbb && (bfmax = lvc ? 0f0 : v[1])                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
+            elseif !gate
+                bf = 0f0; t.merch_top_bf[i] = 0f0
+            end
+        end
+        if lvc
+            # CFVOL's volumes never reach TCF/MCF/SCF (ie/vols.f:195-208) ⇒ 0; HT2TD(IT,2) only from the board-section
+            # NATCRS on a non-blank VEQNNC. BFTOPK (vols.f:397) with BFMAX from that NATCRS (its board call's TVOL(1), else
+            # the CF call's VMAX).
+            (!lvb && !(d < bfmin[sp] || d <= bftop[sp]) && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
+            if tkill && bf > 0f0 && bfmax > 0f0
+                bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
+                bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
+            end
+            tcf = 0f0; mcf = 0f0; scf = 0f0
+        end
+        bfmax == 0f0 && (bfmax = v[1])                     # fvsvol.f:504
+        if tkill && !lvc && (v[1] > 0f0 || bfmax > 0f0)    # vols.f:198 VMAX > 0, :397 BFMAX > 0
             # FVS vols.f:150 computes BARK=BRATIO(D) from the START-of-cycle DBH (before the cycle's
             # DG projection at line 151), and CFTOPK/BFTOPK use THAT bark. Use the value stashed at
             # DG time; fall back to BRATIO(current DBH) at cycle-0 LSTART (no projection yet), which is
@@ -1241,7 +1416,7 @@ function _compute_volumes_kernel!(s::StandState)
             bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] :
                    s.variant isa EasternMontana ? em_bratio(sp, d) : s.variant isa Kootenai ? KT_BKRAT[sp] :
                    bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
-            tcf, mcf, scf = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i]))
+            nvb || v[1] <= 0f0 || ((tcf, mcf, scf) = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i])))  # ie/vols.f:198
             bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
         end
         # Volume defect (FVSsn vols.f, SN branch). Two coupled corrections, both keyed off the
@@ -1263,11 +1438,7 @@ function _compute_volumes_kernel!(s::StandState)
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i]   = scf
         t.bdft_vol[i]       = bf
-        # Stash this tree's per-log-DIB gross BF for the cut path's log-graded revenue accumulation.
-        # Only when board feet survived (defect/Region-8 zeroing) so empties don't pollute the lookup.
-        log_grade && i <= t.n && bf > 0f0 && ldref !== nothing && !isempty(ldref[]) && (s.econ.tree_log_bf[i] = ldref[])
-        # Cubic stash: gate on merch cubic surviving (mcf>0), so defect/Region-8-zeroed trees don't pollute.
-        log_grade_cuft && i <= t.n && mcf > 0f0 && lcref !== nothing && !isempty(lcref[]) && (s.econ.tree_log_ft3[i] = lcref[])
+        econ_log_store!(ecl, i, bf, scf, lbf, lft)   # ie/vols.f:346 (SCFV>0, SN) / :433 (BFV>0) ECVOL
     end
     return s
 end

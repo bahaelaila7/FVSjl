@@ -31,21 +31,34 @@ function eastern_cratet_dead_pct!(s::StandState)
     saved_dbh = t.dbh[1:ntot]; saved_tpa = t.tpa[1:ntot]
     try
         s.control.growth_idg < 2 && _backdate_dbh!(s)                 # live WK3 (t.n = nlive here)
-        fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
         @inbounds for j in (nlive + 1):ntot
-            t.tpa[j] *= fintr
+            t.tpa[j] = dead_prob(s, j, nlive)
             (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)
         end
         pct = zeros(Float32, ntot)
         t.n = ntot
         _pctile!(pct, t, ind, ntot)
         s.calib.cratet_dead_pct = pct[(nlive + 1):ntot]
-        (nlive == 0 && nd == 1) && (s.calib.cratet_dead_pct[1] = 0f0)   # pctile.f N=1 leaves the MAXTRE record at 0
+        (nlive == 0 && nd == 1) && (s.calib.cratet_dead_pct[1] = _dead_slot_pct(t, 1))   # pctile.f N=1 leaves slot MAXTRE as it was
+        _keep_dead_slot_pct!(t, s.calib.cratet_dead_pct)
     finally
         t.n = nlive
         @inbounds for j in 1:ntot; t.dbh[j] = saved_dbh[j]; t.tpa[j] = saved_tpa[j]; end
     end
     return s
+end
+
+"""
+    _cratet_ind1(s) -> Vector{Int}
+
+IND1 as CRATET's first DENSE walks it: INTREE links every record as it is read (intree.f:629 LNKCHN), so within a species the cycle-0
+dead stand at their input positions among the live (cratet.f deletes them after that DENSE). Without the read order: live, then dead.
+MEASURED FVSls_up 1803286767290487: dead after live left the calibration BA 1 ULP off (42F25501 live), and with it GMOD, HCOR and
+every balsam fir small-tree HTG from cycle 1.
+"""
+function _cratet_ind1(s::StandState)::Vector{Int}
+    t = s.trees; nt = t.n + Int(t.ndead); q = s.calib.input_seq
+    return length(q) == nt ? sort!(collect(1:nt); by = i -> (t.species[i], q[i])) : sort!(collect(1:nt); by = i -> t.species[i], alg = MergeSort)
 end
 
 """
@@ -69,20 +82,11 @@ function eastern_cratet_ba(s::StandState)::Float32
         _backdate_dbh!(s)
         @inbounds for i in 1:n; wk3[i] = t.dbh[i]; t.dbh[i] = saved[i]; end
     end
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     bat = 0f0
-    @inbounds for spx in 1:MAXSP                       # dense.f DO 50 ISPC / DO 10 I3 (species-major IND1)
-        for i in 1:n
-            Int(t.species[i]) == spx || continue
-            d = wk3[i]; p = t.tpa[i]
-            bat += 0.005454154f0 * (d * (d * p))
-        end
-        for j in (n + 1):(n + nd)
-            Int(t.species[j]) == spx || continue
-            d = (lbk && (t.history[j] == 8 || t.history[j] == 9)) ? 0f0 : t.dbh[j]
-            p = t.tpa[j] * fintr
-            bat += 0.005454154f0 * (d * (d * p))
-        end
+    @inbounds for i in _cratet_ind1(s)                 # dense.f DO 50 ISPC / DO 10 I3
+        d = i <= n ? wk3[i] : (lbk && (t.history[i] == 8 || t.history[i] == 9)) ? 0f0 : t.dbh[i]
+        p = i <= n ? t.tpa[i] : dead_prob(s, i, n)
+        bat += 0.005454154f0 * (d * (d * p))
     end
     return bat
 end
@@ -123,16 +127,19 @@ function init_crown_ratios!(s::StandState)
     # MEASURED live FVSsn_new FIA 258567874010854 (10 dead records): RELDEN 554.19 at the LSTART CROWN (jl live-only 94.84
     # ⇒ SCALE 0.84 vs 0.30 ⇒ every dubbed seedling crown 7-10 points high ⇒ cycle-2 mortality/DG drift).
     if s.variant isa Southern && t.ndead > 0
-        nd = Int(t.ndead); fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+        nd = Int(t.ndead)
         sv_dbh = t.dbh[(n + 1):(n + nd)]; sv_tpa = t.tpa[(n + 1):(n + nd)]
         @inbounds for j in (n + 1):(n + nd)
-            t.tpa[j] *= fintr
+            t.tpa[j] = dead_prob(s, j, n)
             (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)
         end
         t.n = n + nd
+        sk = length(s.calib.input_seq) == t.n ? t.sort_key[1:t.n] : nothing        # IND1 in read order (_cratet_ind1)
+        sk === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = Float64(s.calib.input_seq[i]); end)
         try
             bd_relden = stand_ccf(s)
         finally
+            sk === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = sk[i]; end)
             t.n = n
             @inbounds for j in 1:nd; t.dbh[n + j] = sv_dbh[j]; t.tpa[n + j] = sv_tpa[j]; end
         end
@@ -216,10 +223,10 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
             relsdi = sdidef[sp] > 0f0 ? sdiac / sdidef[sp] * 10f0 : 6f0
             relsdi = clamp(relsdi, 1f0, 12f0)
             ie = Int(eqn[sp])
-            acrnew = ie == 1 ? exp(ma[sp] + mb[sp] * log(relsdi) + mc[sp] * relsdi) :
-                     ie == 2 ? exp(ma[sp] + mb[sp] * log(relsdi)) :
+            acrnew = ie == 1 ? fexp(ma[sp] + mb[sp] * flog(relsdi) + mc[sp] * relsdi) :
+                     ie == 2 ? fexp(ma[sp] + mb[sp] * flog(relsdi)) :
                      ie == 3 ? ma[sp] + mc[sp] * relsdi :
-                     ie == 4 ? ma[sp] + mb2[sp] * log10(relsdi) :
+                     ie == 4 ? ma[sp] + mb2[sp] * log10f(relsdi) :
                      ie == 5 ? relsdi / (ma[sp] * relsdi + mb3[sp]) : 0f0
             bb = wb0[sp] + wb1[sp] * acrnew; bb < 3f0 && (bb = 3f0)
             cc = wc[sp]; cc < 2f0 && (cc = 2f0)
@@ -237,7 +244,7 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
         # (desyncing the per-tree DGSCOR RNG stream on the regen path). Drawing in tree-loop order matches FVS.
         x = d > 0f0 ? Float32(isort[i]) / Float32(n) * scale : rann!(s.rng) * scale
         x = clamp(x, 0.05f0, 0.95f0)
-        crnew = Aw[sp] + Bw[sp] * ((-log(1f0 - x))^(1f0 / Cw[sp]))
+        crnew = Aw[sp] + Bw[sp] * fpow(-flog(1f0 - x), 1f0 / Cw[sp])
         # CRNMULT (sn/crown.f:318-327): CHG·CRNMLT in the DLOW/DHI band, the LSTART / ICR=0 dub ×CRNMLT in band, and
         # the two ICRI<10 bumps only when the raw CRNMLT(ISPC)==1 (:346, :367).
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)

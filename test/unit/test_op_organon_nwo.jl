@@ -6,11 +6,10 @@
 # engine outputs against the oracle per-tree dump:
 #   • C2 PREPARE : ACALIB(1,1)=0.795231164 (height), ACALIB(2,1)=0.667298734 (crown)  — BIT-EXACT
 #   • C3 DG_NWO  : DGRO for the 7 IORG=1 (DF) trees                                    — BIT-EXACT
-#   • C4 HG_NWO  : HGRO for all 27 buffer trees                       — bit-exact-or-1-ULP (libm floor)
-#   • C5 CROWGRO : CR2  for all 27 buffer trees (NWO CALIB(2) path)   — bit-exact-or-≤2-ULP
+#   • C4 HG_NWO  : HGRO for all 27 buffer trees                                         — BIT-EXACT
+#   • C5 CROWGRO : CR2  for all 27 buffer trees (NWO CALIB(2) path)                     — BIT-EXACT
 #   • C6 PM_NWO  : MORTEXP (DEADEXP) for all 27 buffer trees                            — BIT-EXACT
-# ORGANON is DGSD=0 (deterministic) ⇒ these are genuine bit-exact targets; residuals are the
-# documented irreducible gfortran/Julia libm exp/log/pow ULP.
+# ORGANON is DGSD=0 (deterministic) ⇒ these are genuine bit-exact targets. FVSop_up prints the same reference values (2026-12-25).
 # =============================================================================
 using Test
 using FVSjl
@@ -42,8 +41,9 @@ const F = FVSjl
         push!(isp_fvs, r[1])
     end
     SITE1=98.0f0; SITE2=87.6699982f0; si_1=SITE1-4.5f0; si_2=SITE2-4.5f0; MSDI=950.0f0
-    calib1=ones(Float32,11); calib1[1]=0.795231164f0
-    calib2=ones(Float32,11); calib2[1]=0.667298734f0
+    acalib=ones(Float32,3,18); acalib[1,1]=0.795231164f0; acalib[2,1]=0.667298734f0
+    cal = F.organon_calib_schedule(acalib, 0)          # EXECUTE re-forms CALIB from ACALIB (execute2.f:231-252): 1 ULP off at CYCLG=0
+    calib1=cal[1,1:11]; calib2=cal[2,1:11]
     g = F.op_execute_nwo(buf, isp_fvs; si_1=si_1, si_2=si_2, msdi=MSDI, calib1=calib1, calib2=calib2)
 
     ref_dgro = Dict(9=>0.453597367f0,11=>0.608625233f0,12=>0.569343150f0,15=>0.825030863f0,
@@ -62,8 +62,8 @@ const F = FVSjl
      2.60991566e-2,5.78977503e-2,1.41518009,6.07447767,0.424153298,0.870218158,0.168391213]
 
     for (i,r) in ref_dgro; @test g.dgro[i] == r; end                       # DGRO bit-exact
-    @test maximum(abs(g.hgro[i]-ref_hgro[i]) for i in 1:n) <= 1f-6         # HGRO ≤1 ULP
-    @test maximum(abs(g.cr2[i]-ref_cr2[i])   for i in 1:n) <= 2f-7         # CR2  ≤2 ULP
+    @test g.hgro[1:n] == ref_hgro                                           # HGRO bit-exact (was ≤1 ULP slack)
+    @test g.cr2[1:n] == ref_cr2                                             # CR2 bit-exact
     for i in 1:n; @test g.deadexp[i] == ref_mort[i]; end                    # MORTEXP bit-exact
 
     # C2 PREPARE — ACALIB(1,1)/ACALIB(2,1) bit-exact (HT floored to 4.6 as cratet.f:234; tree20 blank)

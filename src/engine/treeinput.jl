@@ -8,8 +8,8 @@
 # fixups FVS does: crown-class code → percent, birth-age flag, and the subplot
 # index (IPVEC) used later for per-plot expansion.
 #
-# Scope note: site-tree detection, DBH/species screening and the DBS read path are
-# not yet ported (not exercised by the basic SN stands); they slot in here later.
+# Also ported here: site-tree detection / off-plot site-tree drop (intree.f:218-285), the DATASCRN/TREEDATA DBH-species
+# screen (LDELTR, intree.f:476-490). The DBS read path (dbstreesin.f) builds the same TreeRecords in io/fia_database.jl.
 # =============================================================================
 
 # FIA Arceuthobium (dwarf mistletoe) damage-agent codes (mistoe/misdam.f). Used to seed the
@@ -18,12 +18,14 @@ const _DM_FIA_CODES = (23005,23006,23007,23008,23009,23010,23011,23012,23013,230
     23016,23017,23021,23023,23024)
 
 """
-    load_trees!(state, trepath) -> Int
+    load_trees!(state, trepath; kr, inline, irdplv) -> Int
 
 Read tree records from `trepath` using `state.control.tree_format`, appending them
-to `state.trees`. Returns the number of trees loaded. Mirrors intree.f.
+to `state.trees`. Returns the number of trees loaded. Mirrors intree.f. With the keyword reader `kr` the file is read from
+where the unit ISTDAT stands (`unit_reader`); `inline`: without a file (or with ISTDAT = the keyword file) the records follow the
+keyword. `irdplv` = INTREE's IRDPLV: > 0 ⇒ the records' plot site fields (`TreeRecord.plot_vars`) are read.
 """
-function load_trees!(s::StandState, trepath::AbstractString; kr = nothing)
+function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inline::Bool = kr !== nothing, irdplv::Integer = 0)
     # Source the records from the modern self-describing `.csv` when one sits beside
     # the `.tre` (named columns → no TREEFMT needed), else parse the fixed-column `.tre`
     # with the current TREEFMT. Both yield the same `Vector{TreeRecord}`.
@@ -40,9 +42,9 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing)
         # TREEDATA in the .key itself (initre.f: TREEDATA with no separate file ⇒ records embedded
         # in the keyword stream, read until -999). `kr` is the keyword reader; consuming its `io`
         # here advances it past the records + terminator so the outer keyword loop resumes correctly.
-        lines = if isfile(path)
-            eachline(path)
-        elseif kr !== nothing
+        lines = if isfile(path) && !(inline && kr.istdat == IREAD)
+            kr === nothing ? eachline(path) : _unit_lines(unit_reader(kr, kr.istdat, path))
+        elseif inline
             ls = String[]
             while !eof(kr.io)
                 pos = position(kr.io)
@@ -80,37 +82,104 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing)
     # BC and ON (metric variants) `.tre` DBH/DG are cm, HT/HTG are m — convert to US units on
     # input (metric/base/intree.f:302-306). US-FIA DB ingest stays imperial (metric defaults false).
     return ingest_tree_records!(s, records; metric = s.variant isa BritishColumbia ||
-                                                     s.variant isa Ontario)
+                                                     s.variant isa Ontario, irdplv = irdplv)
 end
 
+# The rest of a unit, one READ at a time: the reader stops at the -999 record, and the unit stays just after it.
+_unit_lines(next!) = Iterators.takewhile(!isnothing, (next!() for _ in Iterators.countfrom()))
+
 """
-    ingest_tree_records!(s, records) -> Int
+    ingest_tree_records!(s, records; metric, db, irdplv, org) -> Int
 
 Assign a `Vector{TreeRecord}` into the stand's `TreeList`, applying the intree.f
 per-record fixups (subplot/IPVEC numbering, dead-tree partition, species resolution,
 crown/defect/topkill/birth-age). Shared by the `.tre`/`.csv` file loader and the DBS
 database-input path (`fia_database.jl`) so both produce byte-identical tree state.
+`irdplv` > 0 (IRDPLV) hands each new plot's site fields to ESPLT1; `org` = vorganon/org_intree.f (no plot fold, NPNVRS=1).
 Returns the number of live trees appended.
 """
-function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false)
+function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false, db::Bool = false,
+                              irdplv::Integer = 0, org::Bool = false)
     t = s.trees
     p = s.plot
-    plot_ids = Int32[]            # unique record plot numbers (IPVEC)
-    pt_nonstk = Bool[]            # per new point: nonstockable (esplt1.f IPPREP=−1)
-    dead = Tuple{Any,Int32,Int32,Int32,Bool}[]  # (record, species idx, subplot, input seq) for dead trees
+    # intree.f:103 / :327-328: a second read of the stand starts after the points of the first and matches only its own
+    npt0 = Int(s.control.lstknt)
+    npnvrs = irdplv > 0 ? 5 : 1   # intree.f:113-114
+    plot_ids = Int32[]            # unique record plot numbers of this read (IPVEC(LSTKNT:IPTKNT))
+    dead = Tuple{Any,Int32,Int32,Int32,Bool,Int32,Bool}[]  # (record, species idx, subplot, input seq, dub01, DECAYCD, first) for dead trees
     n0 = t.n
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
     tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
 
+    # intree.f:149-161: the DECAYCD correction follows DBSTREESIN, which for a tree FILE returns at once (dbstreesin.f:38-41)
+    # leaving ITH = the PREVIOUS record's history (a SAVEd local, 0 before the first read of the run) and DECAYCD(I) = the
+    # fresh slot's 0; the file READ that follows does not read DECAYCD (intree.f:189 commented out). So a file record's
+    # DECAYCD is 3 exactly when the record read before it was dead (ITH > 5), else 0; a database record is corrected on its
+    # own ITH. The first record of a later stand sees the previous stand's last ITH — applied by carry_intree_commons!.
+    prev_ith = Int32(0); first = true
+    fvb = s.control.fvb; fvb.first_slot = 0
+    # intree.f:128-138 / :344-345: before each read (label 10, reached at entry and after every STORED live or dead record —
+    # the GO TO 30 skips of nonstockable/screened records bypass it) the live slots IREC1 and the dead slots MAXTP1−IREC2 must
+    # leave room for one more (IREC1+1 < IREC2), and a new plot must not be the (MAXPLT+1)th; else ERRGRO(.FALSE.,13) with
+    # IRECRD records read and PLOT COUNT LSTKNT=IPTKNT. Fatal ⇒ the run stops (MEASURED FVSsn_up: 3000 live records ⇒
+    # "NUMBER READ =  3000; PLOT COUNT =  1" though the file ends there; 2999 run; 501 one-tree plots ⇒ "501; …=501").
+    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = Int(s.control.irecrd)
+    # intree.f:328-338 IPTINV=1: every plot folds onto the first one met, whose IPVEC becomes 1 when a second id appears (ESPLT1
+    # has the first id by then); metric/base/intree.f:325 reads every id as 1.
+    fold1 = !org && s.control.iptinv_set && p.points_inv == 1
+    room() = t.n + length(dead) + ndead0 < maxtre
+    room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
     for rec in records
+        irecrd += 1; s.control.irecrd = Int32(irecrd)
+        if db
+            dec = rec.decay
+            rec.history > 5 ? ((dec < 1 || dec > 5) && (dec = Int32(3))) : (dec = Int32(0))
+        else
+            dec = prev_ith > 5 ? Int32(3) : Int32(0)
+        end
+        rec_first = first && !db; first = false
+        prev_ith = rec.history
+        # intree.f:218-285: a SITE TREE (damage agent 28 in pair 1, 2 or 3) is stored in SITETR while NSITET ≤ MAXSTR (only the
+        # INITRE site-tree echo reads it). Its severity codes age/plot: 1,3 total age, 2,4 breast-height age; 1,2 ON the plot,
+        # 3,4 OFF — an off-plot site tree is then dropped (IAXE ⇒ GO TO 30) ahead of the plot count and every other screen.
+        # Past MAXSTR (intree.f:234 GO TO 34) it stays a tree whatever its severity.
+        ihit = rec.damage[1] == 28 ? 1 : rec.damage[3] == 28 ? 2 : rec.damage[5] == 28 ? 3 : 0
+        if ihit > 0
+            p.n_site_trees += Int32(1)
+            if p.n_site_trees <= MAXSTR
+                k = Int(p.n_site_trees)
+                sidx, sfmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)   # intree.f:235-260 (JSPIN/JSPINDEF)
+                p.sp_format[sidx] = sfmt
+                p.sp_format_default <= 0 && (p.sp_format_default = sfmt)
+                p.site_trees[k, 1] = Float32(sidx); p.site_trees[k, 2] = rec.dbh
+                p.site_trees[k, 3] = rec.height;    p.site_trees[k, 4] = rec.birth_age
+                sev = rec.damage[2 * ihit]
+                (sev == 1 || sev == 3) && (p.site_trees[k, 5] = 1f0)
+                (sev == 2 || sev == 4) && (p.site_trees[k, 5] = 2f0)
+                (sev == 1 || sev == 2) && (p.site_trees[k, 6] = 1f0)
+                if sev == 3 || sev == 4
+                    p.site_trees[k, 6] = 2f0
+                    tail = Int8(rec.birth_age > 0f0)          # LBIRTH(I) of the slot the next record overwrites
+                    continue
+                end
+            end
+        end
         # Subplot index (IPVEC/ITRE) is assigned to EVERY record before the dead /
         # non-stockable exclusions (intree.f: plot counting precedes those checks),
         # so the numbering matches FVS even when some records aren't kept.
-        pj = findfirst(==(rec.plot), plot_ids)
-        if pj === nothing
-            push!(plot_ids, rec.plot); pj = length(plot_ids)
-            push!(pt_nonstk, rec.mort_code == 8)     # esplt1.f:59-62 ESPLT1 on the point's first record: IMC1=8 ⇒ IPPREP=−1
+        itrei = fold1 && metric ? Int32(1) : rec.plot
+        pj = findfirst(==(itrei), plot_ids)
+        if pj === nothing && fold1 && !isempty(plot_ids)
+            pj = 1; plot_ids[1] = Int32(1)
+        elseif pj === nothing
+            if npt0 + length(plot_ids) >= MAXPLT                      # intree.f:344-345 IPTKNT > MAXPLT ⇒ GO TO 15
+                errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids) + 1)
+                return t.n - n0
+            end
+            push!(plot_ids, itrei); pj = length(plot_ids)
+            esplt1!(s, itrei, rec.mort_code, npnvrs, rec.plot_vars)   # intree.f:353
         end
+        pj += npt0
 
         # IMC1 == 8 marks a non-stockable plot record — not a tree (intree.f:358-362 NSTKNT=NSTKNT+1)
         rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.birth_age > 0f0); continue)
@@ -135,14 +204,17 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         # remain available (mortality reporting; backdated calibration BA at current dbh).
         seqc += Int32(1)
         if 6 <= rec.history <= 9
-            push!(dead, (rec, idx, Int32(pj), seqc, dub01))
+            push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
+            room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)
             continue
         end
 
         i = t.n + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, Int32(pj); metric=metric)
+        _wdldstem!(s, i, idx)
+        t.decay_code[i] = dec; rec_first && (fvb.first_slot = i)
         dub01 && (t.dbh[i] = 0.1f0)
         t.slot_lbirth[i] = t.lbirth[i]          # intree.f:190-194 sets LBIRTH of live slot IREC1
         tail = Int8(-1)
@@ -150,36 +222,40 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         imc = t.mort_code[i]; t.mort_code[i] = imc > 3 ? Int32(3) : imc <= 0 ? Int32(1) : imc
         t.n = i
         push!(live_seq, seqc)
+        room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
     # append the dead records after the live ones (indices n+1 : n+ndead)
     t.ndead = 0
     dead_seq = Int32[]
-    for (rec, idx, pj, sq, dub) in dead
+    for (rec, idx, pj, sq, dub, dec, rfirst) in dead
         i = t.n + t.ndead + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
         _store_tree!(t, i, rec, idx, pj; metric=metric)
+        _wdldstem!(s, i, idx)
+        t.decay_code[i] = dec; rfirst && (fvb.first_slot = i)   # intree.f:567 DECAYCD(IREC2)=DECAYCD(I)
         dub && (t.dbh[i] = 0.1f0)
         # intree.f:561-562: an input dead record gets IMC 7 (history 6,7 recent) or 9 (8,9 older).
         t.mort_code[i] = (rec.history == 8 || rec.history == 9) ? Int32(9) : Int32(7)
         t.ndead += 1
         push!(dead_seq, sq)
     end
+    # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
+    # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
+    t.ndead > 0 && (s.control.idtree_maxtre = Int32(t.tree_id[t.n + 1]))
     # single-load stands only (n0==0): record read order for the BM cratet.f:163-166 IND1 seed
     s.calib.input_seq = n0 == 0 ? vcat(live_seq, dead_seq) : Int32[]
 
     s.control.ntrees_active = Int32(t.n)
-    s.control.lstknt = max(s.control.lstknt, Int32(length(plot_ids)))   # IPTKNT (intree.f:324-332, every record's plot)
+    npts = npt0 + length(plot_ids)
+    s.control.lstknt = Int32(npts)               # IPTKNT (intree.f:637)
     # Save the IPVEC (internal point index → inventory point number) so outputs that report the actual
     # inventory point can map it (FVS_TreeList ActPt = IPVEC(ITRE), dbstrls.f:292). plot_id holds the
     # internal index (1..NPTS); plot_ids[plot_id] is the original .tre point number.
-    @inbounds for k in 1:min(length(plot_ids), length(p.point_ids))
-        p.point_ids[k] = plot_ids[k]
-        k <= length(s.control.ipvec) && (s.control.ipvec[k] = plot_ids[k])
-    end
-    s.control.intree_npts = max(s.control.intree_npts, Int32(length(plot_ids)))
+    for k in 1:length(plot_ids); s.control.ipvec[npt0 + k] = plot_ids[k]; end
+    s.control.intree_npts = Int32(npts)
     isempty(records) || (s.control.intree_tail = tail)
-    p.point_nonstk = pt_nonstk
+    isempty(records) || (fvb.last_ith = prev_ith)
     return t.n - n0
 end
 
@@ -201,6 +277,10 @@ function carry_intree_commons!(s::StandState, prev::StandState)
         c.ipvec[k] = pc.ipvec[k]
     end
     t = s.trees; pt = prev.trees; lo = t.n + 1
+    # intree.f:157-158: the stand's first FILE record saw the previous stand's last ITH (SAVEd) ⇒ DECAYCD 3 after a dead one
+    carry_eshap!(s, prev)                  # /ESHAP/ plot arrays (esinit.f does not reset them)
+    fs = c.fvb.first_slot
+    (fs > 0 && prev.control.fvb.last_ith > 5) && (t.decay_code[fs] = Int32(3))
     @inbounds for k in lo:min(length(t.slot_lbirth), length(pt.slot_lbirth))
         t.slot_lbirth[k] = (k == lo && c.intree_tail >= 0) ? c.intree_tail == 1 : pt.slot_lbirth[k]
     end
@@ -209,6 +289,18 @@ end
 
 # Fill all per-tree fields of record `rec` (resolved species `idx`, subplot `pj`)
 # into TreeList slot `i`. Shared by the live and dead partitions of the loader.
+# intree.f:432-442 / 566-580: WDLDSTEM is kept (0 ⇒ 1) only for the NSVB woodland species (FIAJSP read I4), else 0.
+function _wdldstem!(s::StandState, i::Int, idx::Integer)
+    t = s.trees
+    fia = something(tryparse(Int, strip(rpad(s.coef.code_fia[idx], 4)[1:4])), 0)
+    if fia in _FIAVBC_WOODLAND
+        t.woodland_stems[i] == 0 && (t.woodland_stems[i] = Int32(1))
+    else
+        t.woodland_stems[i] = Int32(0)
+    end
+    return
+end
+
 function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric::Bool = false)
     t.species[i]     = idx
     t.tree_id[i]     = rec.id
@@ -229,7 +321,6 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
     t.mort_code[i]   = rec.mort_code
     t.cut_code[i]    = rec.cut_code
     @inbounds for k in 1:6; t.damage[k, i]    = rec.damage[k];    end
-    @inbounds for k in 1:5; t.pest_vars[k, i] = rec.pest_vars[k]; end
 
     # Dwarf mistletoe rating from FIA damage codes (mistoe/misdam.f). Legacy FVS agents 30-34 carry
     # the severity directly; FIA Arceuthobium agents map to severity (1-6) or default 3. First match wins.
@@ -273,7 +364,7 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
     if topkilled || tht > 0f0
         t.norm_ht[i] = Int32(-1)
         if tht > 0f0
-            t.trunc[i] = round(Int32, tht * 100f0 + 0.5f0)
+            t.trunc[i] = unsafe_trunc(Int32, tht * 100f0 + 0.5f0)   # intree.f:517 ITRUNC=INT(THT*100.0+0.5) (INT truncates)
             t.height[i] <= tht && (t.height[i] = 0f0)
         end
     end
@@ -293,5 +384,10 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
         t.birth_age[i] = rec.birth_age; t.age_known[i] = true; t.lbirth[i] = true
     end
     t.plot_id[i] = pj
+    # intree.f:155 CULL as read (a database tree table only); DECAYCD (intree.f:157-161) is set by ingest_tree_records!.
+    # intree.f:432-442 / 566-580: WDLDSTEM is kept (0 ⇒ 1) only for the NSVB woodland species, else 0.
+    t.cull[i] = rec.cull
+    t.decay_code[i] = Int32(0)          # set by ingest_tree_records! (intree.f:157-161, see there)
+    t.woodland_stems[i] = rec.wdld_stems
     return t
 end

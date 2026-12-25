@@ -12,7 +12,8 @@
 # Precision: the Fortran does the form/taper math in DOUBLE, stores RFLW/RHFW/TAPCOE as REAL*4, and
 # integrates TCUBIC in REAL(single) — mirrored here (Float64 kernels, Float32 at those boundaries).
 # The 0.1-rounded VOL(1) gives slack. Only the module-free 2-point path is ported (no 3-pt/sf_zero,
-# no upper-stem measurement — the standard FVS case). Small trees (HT≤15, FWSMALL) TODO.
+# no upper-stem measurement — the standard FVS case). Small trees (HT≤15) take the FWSMALL stump dib
+# (profile.f:1411, _fw2_fwsmall below).
 # =============================================================================
 
 include(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "fw2", "fw2_coefs.jl"))
@@ -608,7 +609,7 @@ end
 per-log SCRIB. Same region-3 log-bucking as the cubic. `cor` = MRULES Scribner flag: 'Y' (region 2/3)
 ⇒ decimal-C ×10; 'N' (region 6/EC) ⇒ ANINT(raw board feet) per log (profile.f:441-446)."
 function _fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32, minlen::Float32, merchl::Float32;
-                    cor::Char = 'Y', opt::Int = _NVB_R3_OPT, hs_solver = nothing, logs = nothing)::Float32
+                    cor::Char = 'Y', opt::Int = _NVB_R3_OPT, hs_solver = nothing, logs = nothing, intl = nothing)::Float32
     hs = hs_solver === nothing ? _fw2_hs(dibat, bftop, h) : hs_solver(bftop)
     lmerch = hs - stump
     lmerch < merchl && return 0f0
@@ -625,6 +626,7 @@ function _fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32, minlen::F
         logv = _scrib(dibs, loglen[i], cor)
         lv1 = cor == 'Y' ? logv * 10f0 : _nint(logv)       # 'Y' ⇒ ×10 decimal-C; 'N' ⇒ ANINT(raw bdft)
         vol2 += lv1
+        intl_add!(intl, dibs, loglen[i])                  # profile.f:447-449 VOL(10)
         logs === nothing || push!(logs, (dibs, lv1))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(1,I))
     end
     return vol2
@@ -644,7 +646,8 @@ function cr_fw2_vol(voleq::AbstractString, d::Float32, h::Float32;
                     bftopd::Float32 = 6f0, iregn::Int = 3, board_cor::Char = 'Y',
                     merch_opt::Int = _NVB_R3_OPT, sf_hs::Bool = false,
                     log_bf = nothing, log_ft3 = nothing,   # optional ECVOL per-log capture (ECON units 4/5)
-                    ht2td = nothing)   # optional 2-slot buffer ← [HT1PRD of the cubic call, HT1PRD of the board call]
+                    ht2td = nothing,   # optional 2-slot buffer ← [HT1PRD of the cubic call, HT1PRD of the board call]
+                    intl = nothing)    # optional Ref ← VOL(10), International 1/4" of the board call (intl_add!)
     vol = zeros(Float32, 15)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)   # profile.f:117 early exits leave HT1PRD=0
     (d < 1f0 || h < 5f0) && return vol   # profile.f:117 HTTOT.LT.5 (strict; h==5.0 IS computed)
@@ -689,6 +692,6 @@ function cr_fw2_vol(voleq::AbstractString, d::Float32, h::Float32;
     vol[4] = _fw2_merch_cuft(dibat, h, topd, stump, minl, merl; opt = merch_opt, hs_solver = hs_solver,
                              logs = log_ft3)
     vol[2] = _fw2_board(dibat, h, bftopd, stump, minl, merl; cor = board_cor, opt = merch_opt,
-                        hs_solver = hs_solver, logs = log_bf)
+                        hs_solver = hs_solver, logs = log_bf, intl = intl)
     return vol
 end

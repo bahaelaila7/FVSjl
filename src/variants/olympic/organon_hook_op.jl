@@ -19,23 +19,14 @@
 # DG=sqrt(d_ib²+exp(WK2+ln XDMULT))−d_ib with d_ib=DBH·op_bratio. Validated vs live FVSop_clean/g16.
 # =============================================================================
 
+_organon_rvars_sitset(s::StandState, ::Olympic) =
+    (p = s.plot; Float32[p.sp_site_index[16], p.sp_site_index[19], p.sp_sdi_def[16], p.sp_sdi_def[3], p.sp_sdi_def[19]])
+
 "op/dgdriv.f RVARS: SITE_1=SITEAR(16=DF), SITE_2=SITEAR(19=WH). Returns the RAW site indices."
-@inline function _op_organon_site(s::StandState)
-    si = s.plot.sp_site_index
-    si1 = length(si) >= 16 ? si[16] : 0f0
-    si2 = length(si) >= 19 ? si[19] : 0f0
-    return si1, si2
-end
+_op_organon_site(s::StandState) = (r = organon_rvars(s); (r[1], r[2]))
 
 "op/sitset.f:325-327 RVARS(3/4/5) = SDIDEF(16=DF), SDIDEF(3=GF), SDIDEF(19=WH) (MSDI_1/2/3)."
-@inline function _op_organon_msdi(s::StandState)
-    length(s.calib.organon_msdi) == 3 && return s.calib.organon_msdi[1], s.calib.organon_msdi[2], s.calib.organon_msdi[3]
-    sd = s.plot.sp_sdi_def
-    m1 = length(sd) >= 16 ? sd[16] : 0f0
-    m2 = length(sd) >= 3  ? sd[3]  : 0f0
-    m3 = length(sd) >= 19 ? sd[19] : 0f0
-    return m1, m2, m3
-end
+_op_organon_msdi(s::StandState) = (r = organon_rvars(s); (r[3], r[4], r[5]))
 
 "op DGBND (op/dgbnd.f): DGMAX=7.92·exp(−0.03·min(DBH,150)) cap (RW sp17 exempt), then the SIZCAP cap."
 @inline function op_dgbnd(sp::Int, dbh::Float32, ddg::Float32, sizcap::AbstractMatrix)::Float32
@@ -74,7 +65,17 @@ function op_organon_prepare!(s::StandState)
             iorg[i] = (sp in OP_ORGANON_VALID) ? Int32(1) : Int32(0)
         end
     end
-    (nbig6 == 0 || !s.control.lorganon) && return nothing   # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF: op/cratet.f:139 GO TO 261
+    # op/cratet.f:160-189 writes the slot-indexed IORG(1..IREC1) (zeroed again at :204-208 with no big-6); ORGOFF and INPFILE's
+    # LORGPREP skip it (:139 GO TO 261). Nothing rewrites a slot until DGDRIV runs with ITRN ≥ it, so after a clearcut the records
+    # ESTAB adds read the INVENTORY record's flag in CROWN (op/crown.f:279, CR2=0 ⇒ ICR 1). MEASURED FVSop_up rw.db stand
+    # THINDBH 2008 + PLANT DF: RW stump sprouts in slots whose inventory tree was a valid ORGANON species print PctCr 1.
+    if s.control.lorganon && !s.control.lorgprep
+        c = s.calib
+        length(c.op_iorg) < n && resize!(c.op_iorg, n)
+        @inbounds for i in 1:n; c.op_iorg[i] = nbig6 == 0 ? Int32(0) : iorg[i]; end
+    end
+    # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF / INPFILE's LORGPREP: op/cratet.f:139 GO TO 261
+    (nbig6 == 0 || !s.control.lorganon || s.control.lorgprep) && return nothing
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
     ht1or   = Vector{Float32}(undef, n); cr1 = Vector{Float32}(undef, n)
@@ -95,7 +96,7 @@ function op_organon_prepare!(s::StandState)
     si_1, si_2 = _op_organon_site(s)                        # RAW SITEAR(16)/(19); PREPARE's own DF↔WH conv handles ≤0
     npts = max(1, Int(round(pival)))
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
-                         ieven = ieven)
+                         ieven = ieven, ver = op_organon_version(s))
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n
@@ -137,6 +138,7 @@ ORGANON HGRO/CR2/MORTEXP on `s.calib` for height_growth!/crown_ratio_update!/mor
 """
 function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                           tripling::Bool = false, kwargs...)
+    organon_dgdriv_bare!(s)                                 # op/dgdriv.f:129-132 (ITRN=0 ⇒ INDS(4)=INDS(11)=1)
     t, c, p = s.trees, s.calib, s.plot
     n = t.n
     # COR attenuation toward the calibration goal (dgdriv.f:508-513); dgf! reads c.dg_cor. Elapsed-time
@@ -151,16 +153,30 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     m1, m2, m3 = _op_organon_msdi(s)
     cyclg = Int(s.control.cycle)                            # CYCLG = ICYC-1 = jl cycle (0-based)
     isp_fvs = Int[Int(t.species[i]) for i in 1:n]
-    th = organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg)   # op/dgdriv.f:304-327 (== oc)
+    # op/dgdriv.f:298-321 (== oc) sits after the big-6 gate (:253 GO TO 261) and the ORGOFF exit (:167 GO TO 262): no thinning
+    # is recorded in a cycle ORGANON does not run (e.g. the clearcut cycle, ITRN=0). MEASURED FVSop_up rw.db THINDBH 2008 +
+    # PLANT DF: INDS(7)=0, BART=0 at every later DGDRIV (jl had booked BART(1)=126 ⇒ HG_THIN/DG_THIN on the plantation).
+    th = buf.runs ? organon_thin_update!(s.calib.organon_thin, s.plot.basal_area, cyclg; atba = s.plot.at_ba) : s.calib.organon_thin
     cal = organon_calib_schedule(s.calib.organon_acalib, cyclg; inds = s.control.org_inds)   # execute2.f:231-252 cycle-decayed CALIB
     calib1 = Float32[cal[1, g] for g in 1:11]
     calib2 = Float32[cal[2, g] for g in 1:11]
     calib3 = Float32[cal[3, g] for g in 1:11]
-    g = buf.runs ? op_execute_nwo(buf, isp_fvs; si_1 = si1r - 4.5f0, si_2 = si2r - 4.5f0,
+    # execute2.f:153-162 EDIT_RUN: an input error stops EXECUTE before it writes anything ⇒ the stale /ORGANON/ outputs.
+    stage, bhage = organon_dgdriv_ages(s)
+    err = buf.runs && organon_edit_run_error(buf, Int32[op_spgroup_nwo(Int(isp)) for isp in isp_fvs], 3;
+              even = s.control.org_inds[4] == 1, stage = stage, bhage = bhage, babt = th[11], bart = view(th, 6:10),
+              yst = view(th, 1:5), thin = s.control.org_inds[7] == 1 || th[11] > 0f0, cyclg = cyclg, site_1 = si1r,
+              site_2 = si2r, msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, acalib = s.calib.organon_acalib)
+    g = (buf.runs && !err) ? op_execute_nwo(buf, isp_fvs; si_1 = si1r - 4.5f0, si_2 = si2r - 4.5f0,
                         msdi_1 = m1, msdi_2 = m2, msdi_3 = m3, calib1 = calib1, calib2 = calib2,
                         calib3 = calib3, cyclg = cyclg, stor = s.calib.organon_stor,
                         babt = th[11], bart = th[6:10], yt = th[1:5],
-                        mort = s.control.org_inds[9] == 1) : nothing   # MORT = INDS(9) (execute2.f:116)
+                        mort = s.control.org_inds[9] == 1, ver = op_organon_version(s),
+                        resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
+    organon_common_store!(c, g, n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
+    (g !== nothing && _ev_wants_org(s)) &&
+        ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
+    err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n
@@ -171,9 +187,11 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     # WK4 = CLGMULT (op/dgdriv.f:463) — Climate-FVS scales the ORGANON-folded DDS too; 1 without CLIMATE.
     sizcap = s.control.sp_size_cap
     cur_year = current_cycle_year(s)
+    s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
     _misdg = _dm_effects_on(s)                      # dwarf mistletoe DG loss (misdgf.f, START-of-cycle DMR)
-    _, _mdgp, _, _mmaxsp = _mis_tables(s.variant)
+    _mmaxsp = _mis_tables(s.variant)[4]
+    _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
     @inbounds for i in 1:n
         d = t.dbh[i]
         if d <= 0f0
@@ -207,3 +225,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     c.op_org_ran = (g !== nothing)
     return nothing
 end
+
+"""ORGANON VERSION for OP (op/sitset.f:60-70 `VERSION = IMODTY`, 2 = NWO unless ORGINFO set 3 = SMC; orin.f:145-149 clamps
+anything else to 2). Every NWO kernel takes it (`ver`) and switches to the *_SMC tables at 3."""
+op_organon_version(s::StandState) = s.control.org_imodty == 3 ? 3 : 2

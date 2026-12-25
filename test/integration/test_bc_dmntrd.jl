@@ -35,9 +35,9 @@ end
         ms.dminf[1, 1, A] = 100f0; ms.dminf[1, 2, A] = 200f0; ms.dminf[1, 3, A] = 300f0
         _DMN.dm_ntrd!(s)
         # Each old breakpoint maps to its own new third (identity); density unchanged.
-        @test ms.dminf[1, 1, A] ≈ 100f0
-        @test ms.dminf[1, 2, A] ≈ 200f0
-        @test ms.dminf[1, 3, A] ≈ 300f0
+        @test ms.dminf[1, 1, A] == 100f0
+        @test ms.dminf[1, 2, A] == 200f0
+        @test ms.dminf[1, 3, A] == 300f0
     end
 
     @testset "vertical crown shift (grow up + recede at base), Mult=1" begin
@@ -52,9 +52,9 @@ end
         ms.brkpnt[1, :] .= Float32[18, 14, 10, 6]
         ms.dminf[1, 1, A] = 100f0; ms.dminf[1, 2, A] = 200f0; ms.dminf[1, 3, A] = 300f0
         _DMN.dm_ntrd!(s)
-        @test ms.dminf[1, 1, A] ≈ 0f0
-        @test ms.dminf[1, 2, A] ≈ 50f0
-        @test ms.dminf[1, 3, A] ≈ 150f0
+        @test ms.dminf[1, 1, A] == 0f0
+        @test ms.dminf[1, 2, A] == 50f0
+        @test ms.dminf[1, 3, A] == 150f0
     end
 
     @testset "Mult density scaling (crown doubles in length ⇒ density halved, mass conserved)" begin
@@ -66,10 +66,10 @@ end
         ms.brkpnt[1, :] .= Float32[24, 16, 8, 0]
         ms.dminf[1, 1, A] = 100f0; ms.dminf[1, 2, A] = 200f0; ms.dminf[1, 3, A] = 300f0
         _DMN.dm_ntrd!(s)
-        @test ms.dminf[1, 1, A] ≈ 0f0
-        @test ms.dminf[1, 2, A] ≈ 50f0
-        @test ms.dminf[1, 3, A] ≈ 250f0
-        @test sum(ms.dminf[1, :, A]) ≈ 300f0
+        @test ms.dminf[1, 1, A] == 0f0
+        @test ms.dminf[1, 2, A] == 50f0
+        @test ms.dminf[1, 3, A] == 250f0
+        @test sum(ms.dminf[1, :, A]) == 300f0
     end
 
     @testset "all life-history pools remapped, not just ACTIVE" begin
@@ -81,8 +81,8 @@ end
         end
         _DMN.dm_ntrd!(s)
         for p in 1:_DMN.DM_NPOOL
-            @test ms.dminf[1, 2, p] ≈ 50f0
-            @test ms.dminf[1, 3, p] ≈ 250f0
+            @test ms.dminf[1, 2, p] == 50f0
+            @test ms.dminf[1, 3, p] == 250f0
         end
     end
 
@@ -94,7 +94,7 @@ end
         ms.brkpnt[1, :] .= Float32[18, 14, 10, 6]
         ms.dminf[1, 3, A] = 42f0
         _DMN.dm_ntrd!(s)
-        @test ms.dminf[1, 3, A] ≈ 42f0   # unchanged (skipped)
+        @test ms.dminf[1, 3, A] == 42f0   # unchanged (skipped)
     end
 
     @testset "ms.ntdn default (first DMTREG entry gates DMNTRD off)" begin
@@ -120,7 +120,7 @@ end
     _DMN._dm_ensure_capacity!(ms, 6)
     _DMN._dm_triple_carry!(ms, s.trees, nold)
     @test ms.dmr == Int32[3, 0, 3, 3, 0, 0]                    # offspring inherit parent DMR
-    @test ms.dminf[1, 3, _DMN.DM_ACTIVE] ≈ 5f0                 # parent infection preserved
+    @test ms.dminf[1, 3, _DMN.DM_ACTIVE] == 5f0                 # parent infection preserved
     @test all(ms.dminf[3:6, :, :] .== 0f0)                    # offspring pools ZERO (MISPUT/DMKLDG=0)
     @test all(ms.pbrkpt[3:6, :] .== 0f0)                      # offspring pbrkpt ZERO ⇒ DMNTRD skips them
     @test size(ms.dminf, 1) == 6 && size(ms.pbrkpt, 1) == 6   # capacity grew, parents preserved
@@ -142,7 +142,13 @@ end
     if !isfile(key) || !isfile(db)
         @test_skip "YSM reproducer DB fixture not available"
     else
-        out = FVSjl.run_keyfile(key; variant = FVSjl.BritishColumbia())
+        # The reproducer's MISTOE block has no END: live MISIN then reads PROCESS as an invalid keyword (FVS01, then FVS06
+        # / FVS02 at STOP — no projection), and so does FVSjl now that a MISTOE block hands every record to MISIN. Run the
+        # key with the END added, as the live reference figures below were made (MEASURED FVSbc_up = FVSbc_dbfix = FVSjl,
+        # all 25 .sum rows).
+        kfix = joinpath(mktempdir(), "ysm271_dm.key")
+        write(kfix, replace(read(key, String), r"^MISTPRT\r?$"m => "MISTPRT\nEND"))
+        out = FVSjl.run_keyfile(kfix; variant = FVSjl.BritishColumbia())
         rows = [split(l) for l in split(out, "\n")
                 if length(split(l)) >= 5 && (y = tryparse(Int, first(split(l)));
                                              y !== nothing && 2000 < y < 2200)]

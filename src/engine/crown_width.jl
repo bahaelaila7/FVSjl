@@ -30,7 +30,7 @@ end
 @inline function _cw_eval(e::CrownWidthEq, d::Float32, cr::Float32, hi::Float32)::Float32
     fam = e.family
     if fam === :bragg
-        return e.a + e.b * d ^ e.power
+        return e.a + e.b * fpow(d, e.power)
     end
     # bechtold + braggm use a 5" small-tree floor; ek/smith use 3"
     thr = (fam === :bechtold || fam === :braggm) ? 5f0 : 3f0
@@ -40,7 +40,7 @@ end
         xc = min(x, e.dbh_cap)
         v = e.a + e.b * xc + e.c * xc * xc + e.cr_coef * cr + e.hi_coef * hi
     elseif fam === :ek || fam === :braggm
-        v = e.a + e.b * x ^ e.power
+        v = e.a + e.b * fpow(x, e.power)
     else  # :smith
         dcm = x * 2.54f0
         # cwcalc.f:1039/875 `0.000809*(D*2.54)**2`: the integer power squares FIRST (c·(dcm·dcm)); the left-assoc
@@ -110,6 +110,23 @@ Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr
 end
 @inline _cw_or(s::StandState, sp::Integer, d::Float32, cw::Float32) = (u = cweqn_crwdth(s, sp, d); isnan(u) ? cw : u)
 
+"An empty JSP slot (CS 14/68/78, LS 44, NE 71): the class-code builder leaves code2 = \"1\" (blank code * class digit)."
+@inline _blank_slot(s::StandState, sp::Integer)::Bool = (c = s.species.code2[sp]; isempty(c) || c == "1" || c == "__")
+
+"""
+    _cwcalc_species(s, sp) -> Int
+
+The species whose equation ls|sn|cs/cwcalc.f evaluates for `sp`. Its SELECT CASE(NSP) has no default and CWEQ is a static
+local, so an empty species slot (CS 14/68/78, LS 44, NE 71; only a numeric species field reaches it) keeps the equation of the call before:
+in DENSE's species-major CCF loop the nearest lower species with live records.
+"""
+@inline function _cwcalc_species(s::StandState, sp::Integer)::Int
+    _blank_slot(s, sp) || return Int(sp)
+    t = s.trees; q = 0
+    @inbounds for i in 1:t.n; k = Int(t.species[i]); (q < k < sp) && (q = k); end
+    return q == 0 ? Int(sp) : q
+end
+
 """
     cwidth!(s) -> s
 
@@ -120,10 +137,49 @@ ls/on fmcfmd.f:337-470), which TRIPLE copies and COMPRS PROB-weights (comprs.f:9
 """
 function cwidth!(s::StandState)
     t = s.trees
+    prev = 0; east = !_has_forest_crwdth(s.variant)   # CWIDTH walks the records: an empty slot takes the previous record's equation
     @inbounds for i in 1:t.n
-        t.crown_width[i] = tree_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], t.crown_pct[i])
+        sp = Int(t.species[i])
+        east && (_blank_slot(s, sp) ? (prev > 0 && (sp = prev)) : (prev = sp))
+        t.crown_width[i] = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])
+    end
+    _fixcw!(s)
+    return s
+end
+
+# FIXCW (cwidth.f:110-170, act 90): after CRWDTH is filled, every FIXCW activity of the current cycle (OPFIND — at the
+# inventory call, ICYC 0, the cycle-1 activities; they are OPDONE only when ICYC > 0, so cycle 1's gradd CWIDTH applies
+# them again) multiplies CRWDTH(I) of the matching live records — species IFIX(PRM(1)) (0 all, <0 group), PRM(3) ≤ DBH <
+# PRM(4) — by PRM(2), capped at 99.9; PRM(2) < 0 ⇒ 0, PRM(3) < 0 ⇒ 0, PRM(4) ≤ 0 ⇒ 999. CRWDTH is recomputed at the next
+# CWIDTH call, so the effect lasts until then: the fired PRM sets are kept (`fixcw_fired`) for the list writers, which
+# report CRWDTH(I) of that call (`fixcw_crwdth`).
+function _fixcw!(s::StandState)
+    fired = s.control.acts.fixcw_fired
+    empty!(fired)
+    isempty(s.control.acts.fixcw) && return s
+    for a in _cycle_acts(s, s.control.acts.fixcw)
+        p = a.params
+        push!(fired, (p[1], max(p[2], 0f0), max(p[3], 0f0), p[4] <= 0f0 ? 999f0 : p[4]))
+    end
+    isempty(fired) && return s
+    t = s.trees
+    @inbounds for i in 1:t.n
+        t.crown_width[i] = fixcw_crwdth(s, Int(t.species[i]), t.dbh[i], t.crown_width[i])
     end
     return s
+end
+
+"CRWDTH `cw` of a record (species `sp`, DBH `d`) after the FIXCW activities fired at the last CWIDTH call (cwidth.f:110-170)."
+@inline function fixcw_crwdth(s::StandState, sp::Integer, d::Float32, cw::Float32)
+    fired = s.control.acts.fixcw_fired
+    isempty(fired) && return cw
+    @inbounds for (isp, m, lo, hi) in fired
+        if sp_field_matches(s.control, unsafe_trunc(Int, isp), sp) && lo <= d < hi
+            cw *= m
+            cw > 99.9f0 && (cw = 99.9f0)
+        end
+    end
+    return cw
 end
 
 "The CRWDTH(I) a consumer reads: the stored CWIDTH value when set, else computed from the record's current dims."

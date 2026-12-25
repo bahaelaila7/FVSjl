@@ -156,7 +156,7 @@ function _tt_rg_cu_dg(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32,
         dg > dgmx && (dg = dgmx)                    # regent.f:1039 DGMX=DGMAX(ISPC) (not FINT-scaled for UTVAR)
     end
     dds = (dg * (2f0 * bark * d + dg)) * scale2     # regent.f:1041-1046 DDS period/bark conversion
-    arg = (d * bark) * (d * bark) + dds
+    arg = fpow(d * bark, 2f0) + dds                 # tt/regent.f:1046 (D*BARK)**2.0 = powf
     dg = sqrt(max(arg, 0f0)) - bark * d
     return (dg, bark)
 end
@@ -697,6 +697,23 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
     return s
 end
 
+"""
+    tt_pp_height_floor!(s, i, htg, f, birth) -> htg
+
+tt/regent.f:753 uses the unclamped HTGR for ponderosa pine (10) and :780 leaves it out of the 0.1-ft floor, so above about
+290 ft2/ac of basal area its small trees lose height (reproduced). A record whose height would reach zero (H + HTG·f ≤ 0) stops
+stock FVS with SIGFPE at cwcalc.f:1767 (ALOG(H)); FVSjl grows it by ci/regent.f's 0.1-ft minimum and sets DBH = D + 0.001·HK to match, as
+docs/patches/livecrash_tt_pp_negative_height.patch does in update.f and esgent.f. With a CWEQN for the species CWIDTH does not call
+CWCALC and stock carries the negative height, and so does FVSjl; at birth estab.f:704 calls CWCALC with a CWEQN too, so ESGENT
+(`birth`, `f` = WK4) has no exception. UPDATE has `f` = 1.
+"""
+@inline function tt_pp_height_floor!(s::StandState, i::Int, htg::Float32, f::Float32, birth::Bool)
+    t = s.trees
+    (t.species[i] == 10 && t.height[i] + htg * f <= 0f0 && (birth || !s.control.cweqn_on[10])) || return htg
+    t.dbh[i] < 3f0 && (t.dbh[i] += 0.001f0 * (0.1f0 - htg))
+    return 0.1f0
+end
+
 # tt_esgent! — tt/esgent.f: SPESRT, REGENT(.TRUE.,ITRNIN) over the records this cycle's ESTAB appended (ITRNIN =
 # nstart+1), then the WK4=HTIMLT tail. REGENT(LESTB) (tt/regent.f) differs from the cycle REGENT in:
 # - NTYR = INT(FINT)−5 (LSKIPH when ≤0); BAYR/CCFYR interpolate from the start-of-cycle TEMBA/TEMCCF (ATBA/ATCCF, else
@@ -988,6 +1005,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     # esgent.f:51-65
     @inbounds for i in (nstart + 1):n
         sp = Int(t.species[i])
+        t.ht_growth[i] = tt_pp_height_floor!(s, i, t.ht_growth[i], t.htimlt[i], true)
         htemp = t.height[i] + t.ht_growth[i]
         t.ht_growth[i] = t.ht_growth[i] * t.htimlt[i]
         t.height[i] = t.height[i] + t.ht_growth[i]

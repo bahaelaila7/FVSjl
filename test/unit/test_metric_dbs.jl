@@ -8,9 +8,9 @@
 #
 # Asserted exact against live: table names + column names/types, the inventory .sum row and FVS_Summary_Metric row,
 # the ON Summary_East_Metric being EMPTY (its INSERT names MCuM,SCuM,NCuM,… that its CREATE lacks ⇒ prepare fails,
-# dbssumry.f:185-204), and every inventory-year TreeList/CutList/ATRTList column except the per-tree volumes (the BC/ON
-# volume kernels carry a ≤3e-5 relative residual — checked at rtol 5e-5) and the Cut/ATRT DG (open: DBSCUTS binds the
-# post-calibration DG(I), jl keeps the input increment). Later cycles carry BC/ON growth residuals and are not asserted.
+# dbssumry.f:185-204), and EVERY inventory-year TreeList/CutList/ATRTList column (per-tree volumes and the Cut/ATRT DG
+# included — the old ≤3e-5 BC volume residual was ITRUNC rounding, intree.f:517 INT(THT*100+.5), fixed 2026-12-24).
+# The live DBs are identical to fresh strict FVSbc_up / FVSon_up runs (re-checked 2026-12-24).
 using Test, FVSjl, SQLite, DBInterface
 
 _mcols(db, t) = [(r.name, lowercase(r.type)) for r in DBInterface.execute(db, "PRAGMA table_info($t)")]
@@ -49,20 +49,13 @@ _mrows(db, t, yr) = Dict(r[:TreeIndex] => r for r in
                     @test srows(jl) == srows(live)
                 end
 
-                vol = ("TCuM", "MCuM", "CCum", "CCuM")
                 for t in tabs[2:4]
                     L = _mrows(live, t, yr0); J = _mrows(jl, t, yr0)
                     @test sort(collect(keys(J))) == sort(collect(keys(L)))
                     for (i, lr) in L, (c, lv) in lr
                         (c === :CaseID || !haskey(J, i)) && continue
                         jv = J[i][c]
-                        if String(c) in vol
-                            @test isapprox(jv, lv; rtol = 5e-5, atol = 1e-6)
-                        elseif c === :DG && t != tabs[2]
-                            continue                                         # open item (post-calibration DG)
-                        else
-                            @test jv == lv
-                        end
+                        @test (t, i, c, jv) == (t, i, c, lv)
                     end
                 end
             finally

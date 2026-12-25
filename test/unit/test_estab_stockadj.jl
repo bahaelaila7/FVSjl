@@ -23,12 +23,12 @@ sched440(s) = filter(x -> x.icflag == Int32(440), s.control.schedule)
         @test a.params[1] == 0.5f0           # field 2 = multiplier
     end
 
-    @testset "single-field card: STOCKADJ 0.5 → date IFIX(0.5)=0 (→1), mult 0.0 (blank field 2)" begin
+    @testset "single-field card: STOCKADJ 0.5 → date IFIX(0.5)=0 (every cycle), mult 0.0 (blank field 2)" begin
         s = StandState(InlandEmpire()); init_blockdata!(s, s.variant)
         kr = KeywordReader(IOBuffer("ESTAB\n" * kwline("STOCKADJ", "0.5") * "END\n"))
         kw_estab!(s, read_keyword!(kr), kr)
         a = only(sched440(s))
-        @test a.year == Int32(1)             # IFIX(0.5)=0, clamped to the ScheduledActivity year-≥1 floor
+        @test a.year == Int32(0)             # IFIX(0.5)=0 = every cycle (opexpn.f), as the live echo DATE/CYCLE= 0
         @test a.params[1] == 0.0f0           # blank field 2 ⇒ 0.0 (oracle MULTIPLIER=0.00) — NOT the old 0.5
     end
 

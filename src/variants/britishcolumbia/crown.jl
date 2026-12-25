@@ -3,7 +3,8 @@
 #
 # Standard western CCF (same form as KT): D≥10" → RD1(IC)+D·RD2(IC)+D²·RD3(IC); D<10" → RDA(IC)·D^RDB(IC);
 # clamp ≥0.001; ×P (TPA). NI-derived RD arrays (11 IC classes) for sp1-10,14 (IC=sp for 1-10, IC=3=FD for 14).
-# ⚠ PN-derived (sp11-13,15) uses pnRD/INDCCF — TODO (not exercised by all_BC = sp14). Crown-width (B1-6) TODO.
+# PN-derived (sp11-13,15) take the PN pnRD equations via INDCCF (BC_CCF_PN below, ccfcal.f:200-221). Crown width for
+# FVS_TreeList is crown_width.jl (national cwcalc.f BCMAP; test/unit/test_bc_crwidth.jl).
 # This CCF is the density SPINE: feeds RELDEN (dgf DGCCF term) + regent per-subcycle density (RDJ).
 # =============================================================================
 
@@ -201,8 +202,7 @@ const BC_CR_PARM = ([  # [sp][1..14]
     Float32[-0.00264,0.0,0.0,0.0,5.116f-6,0.0,0.0,0.0,0.0,0.0,0.0,-0.25138,0.0,0.0514],
 ]...,)
 # crown.f has its OWN MAPHAB(30,MAXSP) (DISTINCT from dgf.f's) — ICRHAB=MAPHAB(ITYPE,sp). ITYPE=4 (grinit
-# default, confirmed via CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). Column ITYPE=4, sp1..15.
-# ⚠ Full crown MAPHAB[30,15] deferred until a non-default-ITYPE V2 stand appears.
+# default; CRHAB14 instrument: sp14→ICRHAB=2→CRHAB(2,14)=0.7271). One row per species, ITYPE 1:30.
 const BC_CROWN_MAPHAB = (
     Int[2,2,2,2,2,2,2,2,2,2,2,2,3,4,4,4,5,5,5,6,6,1,6,1,7,1,6,6,6,6],
     Int[2,2,2,2,2,2,2,3,2,4,4,5,6,7,7,7,8,8,4,1,10,9,10,1,11,1,1,1,1,2],

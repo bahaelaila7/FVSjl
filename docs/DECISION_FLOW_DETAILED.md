@@ -33,7 +33,7 @@ Fortran refs are `file.f`; FVSjl refs are `src/...`.
 | STANDCN (121) | DBCN → FVS_Cases.Stand_CN (value at DBSCASE(1)) | ✅ (`Control.stand_cn`/`case_cn`) |
 | CFVOLEQU / BFVOLEQU / ADDFILE(blank) | FVS46 / FVS45 / FVS04 | ✅ errgro rows; ADDFILE unit redirect ⛔ (needs OPEN) |
 | CHEAPO / DELOTAB | unit-JOSUME econ tables / printed-table suppression | ⚪ KNOWN_NOOP (no DB/.sum effect) |
-| ORGANON (OC/OP ORIN block) | ORGINFO/ORGVOLS/INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF | ⛔ unported (jl: ORGANON always on, default options) |
+| ORGANON (OC/OP ORIN block) | ORGINFO/ORGVOLS/INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF | ✅ ported (INPFILE = ORG_INTREE, organon_intree.jl); ORGINFO version 3 (SMC) open |
 | STDINFO field 2 = habitat (`HABTYP`/`HBDECD`) | numeric ⇒ index into 320-entry SNECU table; alpha ⇒ uppercased exact match; else default #122 "231DD" | ✅ `variants/southern/habitat.jl` |
 | SITECODE / site-species (`SITSET`) | per-species site index array | ✅ `site_index.jl` |
 | DESIGN / sample design | TPA expansion factors | ✅ |

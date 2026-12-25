@@ -51,7 +51,7 @@ const _BM_GOLDEN = (PreDispBKP = 12.3000002, PostDispBKP = 4.1999998, StandRV = 
     for (col, val) in pairs(_BM_GOLDEN)
         got = Float32(getfield(rep, col))
         # Float32 print-rounding tolerance vs the F16.7 golden text
-        @test isapprox(got, Float32(val); atol = 5.0f-5, rtol = 1.0f-6)
+        @test got == Float32(val)
     end
     # sanitation columns are 0 (no harvest keyword) — matches the oracle
     for col in (:BA_San_Remv, :BKP_San_Remv, :TPA_SanRemvLv, :TPA_SanRemLvDd, :VolRemSan, :VolRemSalv)
@@ -70,10 +70,10 @@ const _BM_GOLDEN = (PreDispBKP = 12.3000002, PostDispBKP = 4.1999998, StandRV = 
                 @test "FVS_BM_Main" in tabs
                 row = first(DBInterface.execute(db, "SELECT * FROM FVS_BM_Main WHERE Year=1990"))
                 @test row.StandID == "STAND0"
-                @test isapprox(Float32(row.BA_BtlKld), 5.75f0; atol = 5.0f-5)
-                @test isapprox(Float32(row.StandVol), 1520.0f0; atol = 5.0f-3)
-                @test isapprox(Float32(row.BA_Special), 5.0559969f0; atol = 5.0f-5)
-                @test isapprox(Float32(row.Ips_Slash), 2.25f0; atol = 5.0f-5)
+                @test Float32(row.BA_BtlKld) == 5.75f0
+                @test Float32(row.StandVol) == 1520.0f0
+                @test Float32(row.BA_Special) == 5.0559969f0
+                @test Float32(row.Ips_Slash) == 2.25f0
                 @test row.VolRemSalv == 0.0
             finally
                 SQLite.close(db)
@@ -122,10 +122,10 @@ const _BM_GOLDEN = (PreDispBKP = 12.3000002, PostDispBKP = 4.1999998, StandRV = 
             db = SQLite.DB(dbp)
             try
                 r = first(DBInterface.execute(db, "SELECT * FROM FVS_BM_BKP WHERE Year=1990"))
-                @test isapprox(Float32(r.OLDBKP), 12.3f0; atol = 5.0f-5)
-                @test isapprox(Float32(r.NEWBKP), 4.2f0; atol = 5.0f-5)
-                @test r.STRPBKP == 3.3f0 || isapprox(Float32(r.STRPBKP), 3.3f0; atol = 5.0f-5)
-                @test r.STRP_SC == 4.0 && isapprox(Float32(r.RV), 1.7f0; atol = 5.0f-5)
+                @test Float32(r.OLDBKP) == 12.3f0
+                @test Float32(r.NEWBKP) == 4.2f0
+                @test r.STRPBKP == 3.3f0 || (Float32(r.STRPBKP) == 3.3f0)
+                @test r.STRP_SC == 4.0 && (Float32(r.RV) == 1.7f0)
                 @test r.DVRV1 == 0.5 && r.DVRV9 == 4.5
                 @test r.TPAFAST == 8.0 && r.BAFAST == 60.0 && r.VOLFAST == 900.0
                 # landscape-dispersal columns structurally 0

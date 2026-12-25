@@ -70,26 +70,18 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
             htgr_s = max(htgr_s * gmod, 0.1f0)
             xwt = d <= NE_REGENT_XMIN ? 0f0 : (d - NE_REGENT_XMIN) / (NE_REGENT_XMAX - NE_REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             dgk = t.diam_growth[i]   # large-tree DG (inside-bark) to blend toward
             # regent.f:373 blends the small-tree DG with the PER-TRIPLE large-tree DG: central uses DG(I),
             # upper uses DG(ITRIPU)=stash.dgU, lower uses DG(ITRIPL)=stash.dgL (the FRU/FRL serial-corr
             # records DGDRIV set). Capture them before the l-loop overwrites the stash slots.
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
-            # jl's diameter_growth! already FINT-scaled the large-tree DG (_bound_scale ×sfint/YR), but
-            # regent.f:352-354 blends the 10-YR large-tree DG and converts the RESULT to FINT in GRADD.
-            # Un-scale these back to the 10-yr basis (inverse of the sfint/YR DDS transform, = the same
-            # scale2 transform used for dgsm at line ~104) so the blend is on a consistent 10-yr basis and
-            # the FINT re-conversion below applies ONCE. No-op at the native cycle (FINT=YR ⇒ scale2=1),
-            # so native NE (regen + all fixtures) stays BIT-EXACT; fixes the ~5" cohort double-scaling that
-            # under-grew NE at non-native FINT (dense_d5: small-tree DIB-incr 0.5 vs live 0.81).
-            if fint != NE_REGENT_YR
-                bk0 = bark_ratio(c.bark_a, c.bark_b, sp, d); dib0 = d * bk0
-                un10(g) = g > 0f0 ? sqrt(dib0 * dib0 + g * (2f0 * dib0 + g) * scale2) - dib0 : g
-                dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
-            end
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ne/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
                 if random_on
@@ -119,7 +111,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                         dgsm = (dkk - dk) * bark * xrdgro
                         dgsm < 0f0 && (dgsm = 0f0)
                         dds = dgsm * (2f0 * bark * d + dgsm) * scale2
-                        dgsm = sqrt((d * bark)^2 + dds) - bark * d
+                        dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # ne/regent.f:365 (D*BARK)**2.0 — powf in the NE build (regent.o calls powf), not x*x
                         dgsm < 0f0 && (dgsm = 0f0)
                     end
                     dggr = dgsm * (1f0 - xwt) + xwt * dgk_l   # blend with PER-TRIPLE large-tree DG (regent.f:373)
@@ -128,12 +120,6 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                     (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)   # DIAM budwidth floor
                 end
                 dg = dg_bound(nothing, nothing, sp, (direct >= 0f0 ? direct : d), dg, sizcap)   # DGBND = SIZCAP-only for NE
-                # GRADD re-expand the 10-yr basis to the FINT cycle (identity at FINT=10=YR)
-                if fint != NE_REGENT_YR && dg > 0f0
-                    bk = bark_ratio(c.bark_a, c.bark_b, sp, d); dib = d * bk
-                    dds_e = dg * (2f0 * dib + dg) * (fint / NE_REGENT_YR)
-                    dg = sqrt(dib * dib + dds_e) - dib
-                end
                 if l == 0
                     t.diam_growth[i] = dg; t.ht_growth[i] = htg
                     if direct >= 0f0

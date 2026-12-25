@@ -27,7 +27,7 @@ end
 _econ_rows(db, t, w = "") = [Tuple(r) for r in DBInterface.execute(SQLite.DB(db), "SELECT * FROM $t $w ORDER BY rowid")]
 
 _eqv(a, b) = (ismissing(a) || ismissing(b)) ? (ismissing(a) && ismissing(b)) :
-             (a isa AbstractFloat || b isa AbstractFloat) ? isapprox(Float64(a), Float64(b); rtol = 1e-6, atol = 1e-6) :
+             (a isa AbstractFloat || b isa AbstractFloat) ? Float64(a) == Float64(b) :   # exact vs live (was rtol/atol 1e-6)
              a == b
 
 function _check_rows(got, want, skip)

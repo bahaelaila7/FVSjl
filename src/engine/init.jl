@@ -77,7 +77,11 @@ defaults then processes keywords until PROCESS/STOP/EOF (the returned reason).
 # Tuple order: (STMP, TOPD, DBHMIN, BFSTMP, BFTOPD, BFMIND, SCFSTMP, SCFTOPD, SCFMIND).
 const _MERCH_DEFAULTS = Dict{String,NTuple{9,Float32}}(
     "AK" => (1.0f0, 0.0f0, 0.0f0, 1.0f0, 0.0f0, 0.0f0, 1.0f0, 0.0f0, 0.0f0),
-    "BC" => (30.0f0, 10.0f0, 17.5f0, 30.0f0, 10.0f0, 17.5f0, 0.0f0, 0.0f0, 0.0f0),   # metric
+    # canada/bc/grinit.f:99-108 — the metric specs stored in INCHES / FEET (STMP = 30·CMtoFT, TOPD = 10·CMtoIN, DBHMIN =
+    # 17.5·CMtoIN; REAL*4 products of the METRIC.F77 constants), the units the VOLUME card's metric fields are converted
+    # to (canada/bc/initre.f:4505-4507) and FVS_InvReference prints.
+    "BC" => (30.0f0 * 0.0328084f0, 10.0f0 * 0.3937f0, 17.5f0 * 0.3937f0, 30.0f0 * 0.0328084f0, 10.0f0 * 0.3937f0,
+             17.5f0 * 0.3937f0, 0.0f0, 0.0f0, 0.0f0),
     "BM" => (1.0f0, 4.5f0, 7.0f0, 1.0f0, 4.5f0, 7.0f0, 1.0f0, 4.5f0, 7.0f0),
     "CA" => (1.0f0, 0.0f0, 7.0f0, 1.0f0, 0.0f0, 7.0f0, 1.0f0, 0.0f0, 7.0f0),
     "CI" => (1.0f0, 6.0f0, 8.0f0, 1.0f0, 6.0f0, 8.0f0, 1.0f0, 6.0f0, 8.0f0),
@@ -105,7 +109,7 @@ const _MERCH_DEFAULTS = Dict{String,NTuple{9,Float32}}(
 # Per-SPECIES exceptions that each grinit.f applies after the all-species loop (e.g. BM `DBHMIN(7)=6.0`,
 # `BFMIND(7)=6.0`, `SCFMIND(7)=6.0` — lodgepole). Entries: species index => (DBHMIN, BFMIND, SCFMIND).
 const _MERCH_SP_OVERRIDES = Dict{String,Dict{Int,NTuple{3,Float32}}}(
-    "BC" => Dict(7  => (12.5f0, 12.5f0, -1f0)),      # BC has no SCF arrays in grinit
+    "BC" => Dict(7  => (12.5f0 * 0.3937f0, 12.5f0 * 0.3937f0, -1f0)),   # bc/grinit.f:142-143 PL 12.5·CMtoIN; no SCF arrays
     "BM" => Dict(7  => (6.0f0, 6.0f0, 6.0f0)),
     "CA" => Dict(11 => (6.0f0, 6.0f0, 6.0f0)),
     "CI" => Dict(7  => (7.0f0, 7.0f0, 7.0f0)),
@@ -145,10 +149,43 @@ function _init_merch_specs!(s::StandState)
     return s
 end
 
+# GRINIT's default stand location — TLAT/TLONG (degrees N / degrees W) and ELEV (hundreds of feet) — set per stand
+# before the keywords (LOCATE initre.f:3837-3838; STDINFO initre.f:905 `IF(LNOTBK(6).AND.ARRAY(6).GT.0) ELEV=ARRAY(6)`)
+# or the DB (vdbsqlite/dbsstandin.f:646/650, ELEVATION / ELEVFT only when > 0; LATITUDE / LONGITUDE) override it.
+# Values from each build's linked grinit.f (TLAT,TLONG / ELEV lines): bc 235-236/183, bm 256-257/202, ca 225-226/171,
+# ci 233-234/178, cr 232-233/178, ec 286-287/232, em 242-243/190, ie 229-230/177, kt 224-225/172, nc 221-222/168,
+# oc 228-229/174, op 226-227/172, pn 223-224/169, so 222-223/168, tt 247-248/193, ut 230-231/176, wc 222-223/168,
+# ws 307-308/253; ak/cs/ls/ne/sn/on set all three to 0 — the jl StandState default (SN/NE/CS/LS/AK/ON default them per
+# forest in their forkod ports; CR's sitset defaults a non-positive ELEV per model type).
+# cwcalc.f:860-866 builds the Hopkins bioclimatic index HI from TLAT/TLONG/ELEV for the Bechtold-2004 model-2 crown
+# widths (FVS_TreeList CrWidth, FFE canopy cover); with jl's 0/0, HI ≈ −300 clamped to each equation's floor. MEASURED
+# FVSci_up (ci_r1vol allsp, STDINFO elev 45, no LOCATE): MC (47502) / CW, OH (74902) CrWidth at HI −5.118 =
+# (4500−5449)/100 + (44−42.16)·4 + (−116.39+114)·1.25, where jl reported the −37 / −26 clamps (MC 5.946 vs 5.122,
+# CW 5.119 vs 6.716 at D=3). With STDINFO elevation blank FVSci_up runs ELEV 50 (DG, height growth, mortality, crown
+# width all move); jl ran ELEV 0 on keyword stands — only its DB reader carried a 7-variant default.
+const _GRINIT_LOCATION = Dict{String,NTuple{3,Float32}}(
+    "BC" => (50f0, 116f0, 38f0), "BM" => (45f0, 118f0, 45f0), "CA" => (42f0, 124f0, 35f0), "CI" => (44f0, 114f0, 50f0),
+    "CR" => (38f0, 107f0, 0f0),  "EC" => (47f0, 121f0, 45f0), "EM" => (46f0, 111f0, 55f0), "IE" => (46f0, 116f0, 38f0),
+    "KT" => (48.5f0, 116f0, 35f0), "NC" => (42f0, 123f0, 45f0), "OC" => (42f0, 124f0, 35f0), "OP" => (46f0, 123f0, 7f0),
+    "PN" => (46f0, 123f0, 7f0),  "SO" => (42f0, 121f0, 45f0), "TT" => (44f0, 111f0, 65f0), "UT" => (40f0, 112f0, 83f0),
+    "WC" => (46f0, 122f0, 35f0), "WS" => (39f0, 120f0, 45f0))
+
+function _grinit_location!(s::StandState)
+    loc = get(_GRINIT_LOCATION, String(variant_code(s.variant)), nothing)
+    loc === nothing || ((s.plot.latitude, s.plot.longitude, s.plot.elevation) = loc)
+    # ASPECT = 0., SLOPE = 5.0 in every <variant>/grinit.f but KT's (kt/grinit.f:161,223: 45., 30.0). STDINFO and the database
+    # stand row override them; a stand with neither runs on them (MEASURED FVSie_up).
+    asp, slo = s.variant isa Kootenai ? (45f0, 30f0) : (0f0, 5f0)
+    s.plot.aspect = asp * 0.0174533f0; s.plot.aspect_deg = trunc(Int32, asp)
+    s.plot.slope = slo / 100f0;        s.plot.slope_raw = trunc(Int32, slo)
+    return s
+end
+
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
                      inherited_format::AbstractString = "")
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
+    _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV/ASPECT/SLOPE defaults (before LOCATE/STDINFO/DB)
     # TREFMT persists across stands in FVS (it lives in COMMON; INITRE never resets it —
     # only the TREEFMT keyword changes it). A 2nd+ stand with no TREEFMT keyword inherits
     # the previous stand's format, so re-applying the BLOCK DATA default here would break
@@ -160,6 +197,11 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     s.control.keyword_file = String(base_path)
     ranseed!(s.rng, false, s.rng.ss)              # INITRE: RANSED(false,...) → reset to seed
     s.plot.gross_space = -1f0                      # GRINIT reset (sn/grinit.f:156)
+    # GRINIT SAMWT = -1E25 (every <variant>/grinit.f, e.g. canada/bc/grinit.f:233): a stand whose DESIGN/DB leaves the
+    # sample weight unset reaches INITRE's `IF (SAMWT.LT.0.) SAMWT=FLOAT(IPTINV)` (initre.f:337). jl never reset it, so a
+    # DB stand with a NULL Sam_Wt kept 0 (MEASURED FVSbc_up Fir.20: SAMPWT 1.0, jl 0.0) and a later stand of a multi-stand
+    # run inherited the previous stand's weight.
+    s.plot.sample_weight = -1f25
     @inbounds for i in 1:MAXSP                      # GRINIT size-cap defaults (sn/grinit.f:62)
         s.control.sp_size_cap[i, 1] = 999f0
         s.control.sp_size_cap[i, 2] = 1f0
@@ -218,8 +260,15 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     reason = process_keywords!(s, kr, base_path)
     # initre.f:478-481: DEFECT field 3 > 0 (IGNDEF) wipes every input DEFECT percentage, live and dead, once the trees are read.
     s.control.defect_ignore_input && fill!(s.trees.defect, Int32(0))
+    # initre.f:141-144 STOP (KODE 3) and :147-151 EOF (FVS02) RETURN before the INITRE tail (:469 SITSET), so a stand
+    # cut off there never raises SITSET's ERRGRO rows (MEASURED FVSls_up probe_ls: no FVS54 on the trailing STOP case).
+    reason === :process || return reason
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
+    opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
+    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
+    # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
+    s.control.fatal && return :fatal
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
@@ -231,7 +280,7 @@ end
 # ut/htgf.f:784-786, wc/htgf.f:489-491. These variants' height growth reads HTCON from `calib.htg_cor`, which nothing
 # loaded, so READCORH was inert in all of them. (CI/EM/IE/KT/SN-family/BC/ON/WS fold HCOR2 in their own code; OC's
 # ORGANON/native paths apply it in organon_hook.jl.)
-const _HTCONS_PLAIN = Union{SoutheastAlaska, BlueMountains, CentralCalifornia, CentralRockies, EastCascades, Klamath,
+const _HTCONS_PLAIN = Union{Southern, SoutheastAlaska, BlueMountains, CentralCalifornia, CentralRockies, EastCascades, Klamath,
                             Olympic, PacificNorthwest, SouthCentralOregon, Teton, Utah, WestCascades}
 htcons!(s::StandState, ::AbstractVariant) = s
 function htcons!(s::StandState, ::_HTCONS_PLAIN)
@@ -239,6 +288,53 @@ function htcons!(s::StandState, ::_HTCONS_PLAIN)
     @inbounds for sp in 1:min(length(c.htg_cor), length(ctl.htg_cor2))
         c.htg_cor[sp] = (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0) ? flog(ctl.htg_cor2[sp]) : 0f0
     end
+    return s
+end
+
+# RCON's DGCONS (<v>/dgf.f ENTRY DGCONS: DGCON/DGDSQ/DGCCF/SMCON/ATTEN + the bark copy), and WS's HTCONS site intercept —
+# the constants jl caches in `s.calib`; HTCONS's HCOR2 term is `htcons!`, and what REGCON/MORCON/CRCONS resolve is read from the
+# current SITEAR/ITYPE where it is used (see `con_itype`). One dispatch for both RCON calls: CRATET (setup_growth!) and SETSITE.
+rcon_dgcons!(s::StandState, ::Southern) = dgcons!(s)
+rcon_dgcons!(s::StandState, ::Northeast) = ne_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralStates) = cs_dgcons!(s)
+rcon_dgcons!(s::StandState, ::LakeStates) = ls_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Ontario) = on_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralRockies) = cr_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Kootenai) = kt_dgcons!(s)
+rcon_dgcons!(s::StandState, ::InlandEmpire) = ie_dgcons!(s)
+rcon_dgcons!(s::StandState, ::EasternMontana) = em_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Teton) = tt_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Utah) = ut_dgcons!(s)
+rcon_dgcons!(s::StandState, ::BlueMountains) = bm_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralIdaho) = ci_dgcons!(s)
+function rcon_dgcons!(s::StandState, ::BritishColumbia)
+    s.plot.rcon_itype3 && (bc_v2_bec!(s).bc_itype = 3)    # BC keeps BECSET's ITYPE there (every reader is a *CONS entry)
+    return bc_dgcons!(s)
+end
+rcon_dgcons!(s::StandState, ::Klamath) = nc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::SoutheastAlaska) = ak_dgcons!(s)
+rcon_dgcons!(s::StandState, ::WestCascades) = wc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::PacificNorthwest) = pn_dgcons!(s)
+rcon_dgcons!(s::StandState, ::EastCascades) = ec_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralCalifornia) = ca_dgcons!(s)
+rcon_dgcons!(s::StandState, ::SouthCentralOregon) = so_dgcons!(s)
+rcon_dgcons!(s::StandState, ::WestSierra) = (ws_dgcons!(s); ws_htcons!(s))
+rcon_dgcons!(s::StandState, ::OregonCoast) = oc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Olympic) = op_dgcons!(s)
+
+"""
+    setsite_rcon!(s)
+
+base/grincr.f:197 (canada/bc/grincr.f:194) `CALL RCON` after a SETSITE: DGCONS, HTCONS, REGCON, MORCON, CRCONS re-run on the new
+SITEAR and the current ITYPE — which may be the 3 the WRD carryover left (rd/rdcntl.f:404).
+"""
+function setsite_rcon!(s::StandState)
+    # MORCON (morts.f): CEPMRT=SLPMRT=TPAMRT=0 — the latched self-thinning line is re-solved on the next MORTS. Without it jl kept
+    # the pre-SETSITE line ⇒ cs_setsite cycle-2 mortality differed from live and cascaded.
+    s.density.mort_slope = 0f0; s.density.mort_intercept = 0f0; s.density.tpa_mort = 0f0
+    s.plot.rcon_itype3 = s.plot.rd_itype3        # the *CONS entries read ITYPE as it is now
+    rcon_dgcons!(s, s.variant)
+    htcons!(s, s.variant)
     return s
 end
 
@@ -256,34 +352,76 @@ function initialize(keypath::AbstractString; variant::AbstractVariant = Southern
 end
 
 """
-    each_stand(keypath; variant=Southern(), faithful=true) -> Vector{StandState}
+    StandReader(keypath; variant=Southern(), faithful=true)
 
-Initialize EVERY stand in a multi-stand keyword file (stands are separated by
-`PROCESS` and the run ends at `STOP`/EOF). FVS re-runs INITRE per stand — each stand
-gets a fresh `StandState` (so `ITRN` resets) — but the tree-record format (`TREFMT`)
-persists in COMMON across stands, so it is carried forward here; a `TREEFMT` keyword
-inside a later stand still overrides it. Returns the per-stand initialized states
-(cyc0-ready; run `notre!`/`setup_growth!`/`compute_volumes!` to project each).
+Iterates over the stands of a keyword file, reading each stand's keywords only when it is asked for: fvs.f reads a stand
+(INITRE), projects it, and only then reads the next, so an immediate SQLOUT in a later stand sees the tables of the stands
+before it. FVS re-runs INITRE per stand — each stand gets a fresh `StandState` (so `ITRN` resets) — but the tree-record
+format (`TREFMT`) persists in COMMON across stands, so it is carried forward here; a `TREEFMT` keyword inside a later stand
+still overrides it. Each state is cyc0-ready; run `notre!`/`setup_growth!`/`compute_volumes!` to project it.
 """
-function each_stand(keypath::AbstractString;
-                    variant::Union{AbstractVariant,Nothing} = nothing,
-                    faithful::Bool = true)
+mutable struct StandReader
+    kr::KeywordReader
+    base::Any
+    variant::AbstractVariant
+    faithful::Bool
+    last::Union{Nothing,StandState}                # the stand returned before (its TREFMT, DSNOUT, … carry over)
+    dbsinit::Bool                                  # DBSINIT has run in this process (state.jl dbs_inited)
+    ncase::Int                                     # stands returned so far
+    done::Bool
+end
+function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
-    stands = StandState[]
-    fmt = ""                                       # TREFMT carried across stands
-    while true
-        s = StandState(variant; faithful = faithful)
-        reason = initialize!(s, kr, base; inherited_format = fmt)
-        fmt = s.control.tree_format                # may have been set by a TREEFMT keyword
-        # A bare STOP/EOF after the last stand's PROCESS is the run terminator, not a
-        # stand: no STDIDENT/STDINFO ran, no trees, no establishment. Don't emit a phantom
-        # stand. Signal = a non-blank stand_id (every real stand carries a STDIDENT); the
-        # terminator has none. (NOT user_forest_code — ON's forkod defaults it to 915 in
-        # site_setup! even for the empty terminator, which would resurrect the phantom.)
-        real = !isempty(strip(s.plot.stand_id)) || s.trees.n > 0 || s.estab.active
-        real && push!(stands, s)
-        reason in (:stop, :eof) && break
-    end
-    return stands
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false)
 end
+Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
+Base.eltype(::Type{StandReader}) = StandState
+Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
+
+"The next stand of the keyword file, or `nothing` after the last one."
+function next_stand!(r::StandReader)::Union{Nothing,StandState}
+    r.done && return nothing
+    kr = r.kr; prev = r.last
+    s = StandState(r.variant; faithful = r.faithful)
+    if prev !== nothing
+        s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
+        s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
+    end
+    s.control.dbs_inited = r.dbsinit
+    s.control.dbs_case_no = r.ncase + 1
+    rc0 = kr.record_count
+    reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
+    r.dbsinit = s.control.dbs_inited
+    r.done = reason !== :process
+    if reason === :fatal
+        # ERRGRO(.FALSE.,n) while reading this stand (errgro_fatal!): INITRE returns, fvs.f:100-101 RETURNs and main.f90
+        # EXITs the stand loop — the stand is never projected and no later stand is read. Its FVS_Cases + FVS_Error rows
+        # were written by DBSERROR before FILClose (MEASURED FVSsn_up FVS39/FVS38/FVS10/FVS02-in-block, 2-stand keyfiles).
+        s.control.unprocessed = true
+    elseif reason !== :process
+        # FVS simulates a stand only at PROCESS: STOP (keyrdr KODE=3) makes INITRE return with rtncode 2, and EOF with
+        # no STOP raises ERRGRO(.FALSE.,2) (initre.f:146-151, FVS02, STOP 20) — either way fvs.f never reaches the
+        # projection, so a stand cut off there (e.g. a trailing `REWIND`/`STOP`) is not run. Its ERRGRO rows were
+        # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
+        # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
+        reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
+        isempty(s.control.error_msgs) && return nothing
+        # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
+        if kr.record_count == rc0 && prev !== nothing
+            s.plot.stand_id = prev.plot.stand_id
+            fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
+        end
+        s.control.unprocessed = true
+    end
+    r.ncase += 1; r.last = s
+    return s
+end
+
+"""
+    each_stand(keypath; variant=Southern(), faithful=true) -> Vector{StandState}
+
+Every stand of the keyword file, read at once and not projected (`run_keyfile` takes them one by one from a `StandReader`).
+"""
+each_stand(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true) =
+    collect(StandReader(keypath; variant = variant, faithful = faithful))

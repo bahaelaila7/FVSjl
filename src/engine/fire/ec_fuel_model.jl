@@ -8,7 +8,7 @@
 # 1-sp group, then a 2-sp group, then SAF-leading, then the moist/dry catch-all), and a set of ALGSLP
 # weighting rules keyed by ICT, PERCOV, QMD and the single-vs-multi-strata flag LSNGL (from FMSSTAGE) builds
 # the candidate fuel-model weights EQWT. Models 10/12/13 are always natural-fuel candidates; model 11 is the
-# 5-yr post-activity fuel jump (deferred — no activity ⇒ AFWT=0). Resolved by `_fmdyn` over EC's 13-model
+# 5-yr post-activity fuel jump (`_ffe_afwt!`). Resolved by `_fmdyn` over EC's 13-model
 # XPTS (identical to WC's). Values verbatim from ec/fmcfmd.f + ec/fmcba.f (MAPDRY via ec_moist).
 #
 # NOTE on QMD (ec/fmcfmd.f:171-176): the Fortran loop `DO J=1,ITRN ... FMPROB(I)*DBH(I)*DBH(I)` indexes the
@@ -36,16 +36,11 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     t = s.trees
     eqwt = zeros(Float32, 13)                                  # EC ICLSS = 13
     percov = s.fire.percov
-    itype = Int(s.plot.habitat_input)
+    itype = cur_itype(s.plot)
 
     # per-species FFE basal area (FMTBA, ec/fmcfmd.f:206-208 / fmcba.f:375).
     nsp = length(coef_col(s.coef, :dbh_min))
-    fmtba = zeros(Float32, nsp)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i])
-        fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, nsp)
     stndba = 0f0
     @inbounds for sp in 1:nsp; stndba += fmtba[sp]; end
 
@@ -267,11 +262,11 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
     end
 
-    # post-activity model 11 (AFWT/LATFUEL) — deferred (no activity ⇒ AFWT=0); models 10/12/13 natural fuels.
+    # post-activity model 11 (AFWT/LATFUEL): `_ffe_afwt!`; models 10/12/13 natural fuels.
     afwt = _ffe_afwt!(s, eqwt)                             # ec/fmcfmd.f:807-818 post-activity window
     eqwt[10] = 1f0 - afwt
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
+    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS; st = s)   # EC XPTS == WC XPTS (5/15…45/100, model 10=(15,30))
 end

@@ -22,6 +22,17 @@ const _IE_ES_BNORML = Float32[1.0, 1.0, 1.0, 1.046, 1.093, 1.139, 1.186, 1.232, 
 
 # ie/essubh.f UHAB(5,MAXSP): subsequent-height coef by H.T. group
 #   [WET-DF, DRY-DF, GRAND-F, WRC/WH, SAF] × species. Nonzero only sp2,3,7,8,10,12.
+# ---- ITYPE 17 after a SETSITE (habitat 570 in IE and KT, 580-593 in CI, none in EM): an out-of-bounds read reproduced on purpose --
+# grincr.f:105-107 stores the growth habitat index ITYPE (1-30) in every IPHAB(I); estab.f:491 indexes 16-row tables with it. Row 17
+# exists nowhere: FVS runs on with what follows each column in memory (ITYPE 18-30 stop with SIGFPE/SIGSEGV; see
+# setsite_habitat!). These are those values (docs/FVS_SOURCE_BUGS.md):
+#   COMMON arrays, column-major: T(17,j) = T(1,j+1); past the last column the next array of the COMMON (common/ESCOM2.F77,
+#   ESCOMN.F77) — `_IE_CHAB17`, `_IE_DHAB17`, `_IE_FHAB17`, `_IE_OCURHT17`, next to their tables;
+#   DATA locals of ESTAB and ESTOCK: whatever the compiler put behind them, read from .data of FVS{ie,kt,ci}_up (the same in all
+#   three) — the 17th entry of `_IE_MAXTPP`, `_IE_MAXSPP`, `_IE_MAXING`, `_IE_MYHTS`, `_IE_ESTAB_MYHABG`, `_IE_ESTOCK_SHAB`.
+# MYHTS(17) = 9 makes IHTSER index the 5-row THAB/UHAB past their column in turn: T(9,s) = T(4,s+1).
+@inline _ihtser_coef(T, ih, s) = @inbounds ih <= 5 ? T[ih, s] : T[ih - 5, s + 1]
+
 const IE_ESSUBH_UHAB = let m = zeros(Float32, 5, 23)
     m[:, 2]  = Float32[-0.01541, -0.03814,  0.11409,  0.35334, 0.0]
     m[:, 3]  = Float32[-0.21858, -0.03354,  0.22756,  0.51988, 0.0]
@@ -69,7 +80,7 @@ function ie_essubh(sp::Integer, age::Real, baa::Real, ihtser::Integer, iprep::In
                    xcos::Real, xsin::Real, slo::Real, elev::Real, disp::Real; bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     a = Float32(age); a < 1f0 && (a = 1f0)
     aln = flog(a); baa = Float32(baa); ih = Int(ihtser); ip = Int(iprep); iph = Int(iphy)
-    @inbounds uhab(s) = IE_ESSUBH_UHAB[ih, s]; @inbounds upre(s) = IE_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = IE_ESSUBH_UPHY[iph, s]
+    uhab(s) = _ihtser_coef(IE_ESSUBH_UHAB, ih, s); @inbounds upre(s) = IE_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = IE_ESSUBH_UPHY[iph, s]
     xcos = Float32(xcos); xsin = Float32(xsin); slo = Float32(slo); elev = Float32(elev); disp = Float32(disp)
     pn = 0f0; sig = 0f0; fixed = -1f0
     if sp == 1                                                                # WP
@@ -113,7 +124,8 @@ end
 # ROLE (measured, cont.64): this is the AUTO-ESTABLISHMENT height-class model (estab.f:931). It is NOT
 # the NATURAL-keyword height path — live instrumentation showed the single CALL ESXCSH never fires for
 # NATURAL regen (XCSHTRC=0 while regen occurs), same as essubh (auto-estab, cont.56). Serves the auto-estab
-# mode; the NATURAL-keyword per-tree height source remains unresolved (additive placeholder in establish!).
+# mode; NATURAL-keyword trees take their height from the estab.f DO 322 planted/natural path (estb_planted_height),
+# in establish! and in the AUTOES tally alike.
 # Coefficients by time-class (ITIME 1/2/3) × species. sp 13,15-17 → 0.5; sp 18-22 → 5.0 (fixed).
 const _IE_ESXCSH_SHIFT = Float32[4.0,4.0,2.0,2.0,2.0,2.0,4.0,2.0,2.0,4.0,2.0, 0,0,0,0,0,0,0,0,0,0,0,0]
 # BB/CC (3 time-classes × 23 species). Access [itime, sp].
@@ -171,7 +183,7 @@ end
 
 const _IE_ESTOCK_SHAB = Float32[1.14975, 0.070196, -0.115832, 0.0, 0.539949, -0.060377, 0.0,
                                 -0.178929, 0.0, 0.356001, 0.278596, 0.181755, 0.0, -0.764070,
-                                0.403826, -0.837748]
+                                0.403826, -0.837748, 0.0]
 const _IE_ESTOCK_SSER = Float32[0.0, 0.5976365, 1.3547862, 1.5073566, 1.1695859]
 # SPRE[iprep, ieq] — site-prep (1=NONE,2=MECH,3=BURN) by habitat series (Fortran SPRE(3,4), col-major).
 const _IE_ESTOCK_SPRE = Float32[0.0 0.0 0.0 0.0;
@@ -181,6 +193,49 @@ const _IE_ESTOCK_FORDF = Float32[0.0, 0.0, 1.077081, 0.0, 0.0, 0.0, 0.0, 0.0, 0.
                                  0.730596, 0.730596, 0.0, 0.0, 0.0, 1.077081, 0.0, 0.0, 0.286133, 0.805539]
 const _IE_ESTOCK_FORGF = Float32[0.0, 0.0, 0.0, 0.0, -0.482030, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                                  0.0, 0.0, 0.0, 0.0, -0.415825, 0.0, -1.087558, -1.087558]
+
+# =============================================================================
+# es_estime — western spruce budworm (WSBW) regeneration-timing variables (estb/estime.f), the /ESWSBW/ values every
+# estb model reads. Given the BUDWORM windows IBWHST(1:2, 1:NBWHST) (esin.f option 8), an event year IEVTYR, the
+# tally year KDT and the elapsed TIME:
+#   BWB4   = # years in [IEVTYR−5, IEVTYR−1] inside a window (budworm before the event)
+#   BWAF   = # years in [IEVTYR, KDT] inside a window;  SQBWAF = Σ SQRVEC(IYR−IEVTYR+1) over those years
+#   REGT   = TIME − BWAF;  SQREGT = √TIME − SQBWAF
+# SQRVEC(k) = √k − √(k−1), so SQBWAF = √BWAF when the outbreak runs from the event year on. estab.f calls it at 5 sites,
+# each with its own (IEVTYR, KDT, TIME): :532 inventory ESB1, :567 end-of-cycle PROB1, :609 the species
+# probabilities at TIME=10/SHORTY (IEVTYR=IDSDAT, KDT=IDSDAT+ITIME), :642 the per-plot ESTPP/ESNSPE/ICHOI, :795
+# the ESDLAY/ESADVH/ESSUBH heights (IEVTYR=KDTOLD+1). No windows ⇒ (0, 0, 0, TIME, √TIME).
+# FVS BUG (docs/FVS_SOURCE_BUGS.md): SQRVEC is REAL(20) with no bound check, so an index past 20 reads whatever the
+# linker placed after it (FVSie_up: 16 bytes padding, then estock.f's SHAB DATA). Unreachable through ESNUTR — a tally
+# is cancelled once KDT+1−IDSDAT > 20 (esnutr.f:192), the AUTOES IDSDAT is IY(ICYC+1)−20 — so jl continues the
+# table's own formula √k − √(k−1) there instead of a binary-specific read.
+# =============================================================================
+const _ES_SQRVEC = Float32[1.0, .41421, .31784, .26795, .23607, .21342, .19626, .18268, .17157, .16228, .15435, .14748,
+                           .14145, .13611, .13133, .12702, .12311, .11954, .11626, .11324]
+struct EsWsbw
+    bwb4::Float32
+    bwaf::Float32
+    sqbwaf::Float32
+    regt::Float32
+    sqregt::Float32
+end
+@inline _es_bw_in(hist, iyr::Integer) = any(w -> w[1] <= iyr <= w[2], hist)
+function es_estime(hist::AbstractVector, ievtyr::Integer, kdt::Integer, time::Real)::EsWsbw
+    t = Float32(time)
+    bwb4 = 0f0; bwaf = 0f0; sqbwaf = 0f0
+    if !isempty(hist)
+        for iyr in (ievtyr - 5):(ievtyr - 1)
+            _es_bw_in(hist, iyr) && (bwb4 += 1f0)
+        end
+        for iyr in ievtyr:kdt
+            _es_bw_in(hist, iyr) || continue
+            bwaf += 1f0
+            k = iyr - ievtyr + 1
+            sqbwaf += k <= 20 ? _ES_SQRVEC[k] : sqrt(Float32(k)) - sqrt(Float32(k - 1))
+        end
+    end
+    return EsWsbw(bwb4, bwaf, sqbwaf, t - bwaf, sqrt(t) - sqbwaf)
+end
 
 """
     ie_estock(ihab, iprep, slo, xcosas, xsinas, elev, xbaa, xbaaln, time, sqregt, sqbwaf, bwb4, ifo) -> PN
@@ -195,7 +250,7 @@ function ie_estock(ihab::Integer, iprep::Integer, slo::Real, xcosas::Real, xsina
     xc = Float32(xcosas); xs = Float32(xsinas); el = Float32(elev); ba = Float32(xbaa)
     baln = Float32(xbaaln); srg = Float32(sqregt); sbw = Float32(sqbwaf); b4 = Float32(bwb4)
     elsq = el * el
-    shab = (1 <= ihab <= 16) ? _IE_ESTOCK_SHAB[ihab] : 0f0
+    shab = (1 <= ihab <= 17) ? _IE_ESTOCK_SHAB[ihab] : 0f0
     fordf = (1 <= ifo <= 20) ? _IE_ESTOCK_FORDF[ifo] : 0f0
     forgf = (1 <= ifo <= 20) ? _IE_ESTOCK_FORGF[ifo] : 0f0
     # IEQ dispatch (estock.f:46-49)
@@ -330,6 +385,7 @@ const _IE_CPRE = Float32[
  -0.8986977  0.0 -0.9135126 -0.9944621 -1.1545026 -0.5937042 0.0 -0.7526562 -0.7226382 -0.5682936;
  -0.8739164  0.0 -1.5960879 -1.9561505 -3.1841443 -1.3850973 0.0 -0.9553895 -1.4396372 -0.7261403;
   0.0        0.0 -1.2667466 -1.3659292 -1.4654944 -1.5701306 0.0 -0.1442125 0.0        0.0]
+const _IE_CHAB17 = Float32[_IE_CHAB[1, 2:10]; _IE_CPRE[1, 1]]              # CHAB(17,1:10)
 
 """
     ie_espadv(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, elev, regt, bwaf, occ, over) -> NTuple{10,Float32}
@@ -344,7 +400,7 @@ function ie_espadv(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
     basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
-    ch(i) = (1 <= ihab <= 16) ? _IE_CHAB[ihab, i] : 0f0
+    ch(i) = (1 <= ihab <= 16) ? _IE_CHAB[ihab, i] : ihab == 17 ? _IE_CHAB17[i] : 0f0
     cp(i) = (1 <= iprep <= 4) ? _IE_CPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0
     logistic(pn) = 1f0 / (1f0 + fexp(-pn))
@@ -444,6 +500,7 @@ const _IE_FPRE = Float32[
   0.0  0.7580304 -0.4115679 -0.4249178 -0.2623001 -0.0647744  0.0321509  0.9904144 -0.5096514  0.0;
   0.0  0.6728193 -0.4939831 -0.8300082 -0.5655652  0.1818555 -0.6495806  0.5408921 -0.8132929  0.0;
   0.0  1.9293740  0.0397986 -0.2121915 -0.1897423  0.5362320 -0.5745220  1.5293173  0.2181278  0.0]
+const _IE_FHAB17 = Float32[_IE_FHAB[1, 2:10]; _IE_FPRE[1, 1]]              # FHAB(17,1:10)
 
 """
     ie_espxcs(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, elev, regt, bwaf, bwb4, occ, over) -> NTuple{10,Float32}
@@ -457,7 +514,7 @@ function ie_espxcs(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
     basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
-    fh(i) = (1 <= ihab <= 16) ? _IE_FHAB[ihab, i] : 0f0
+    fh(i) = (1 <= ihab <= 16) ? _IE_FHAB[ihab, i] : ihab == 17 ? _IE_FHAB17[i] : 0f0
     fp(i) = (1 <= iprep <= 4) ? _IE_FPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0
     logistic(pn) = 1f0 / (1f0 + fexp(-pn))
@@ -568,6 +625,8 @@ const _IE_OCURHT = let m = zeros(Float32, 16, 23)
     m
 end
 
+const _IE_OCURHT17 = _IE_OCURHT[1, 2:23]     # OCURHT(17,sp) = OCURHT(1,sp+1); (17,MAXSP) = OCURNF(1,1) = 0
+
 """
     ie_ocurht(ihab, sp) -> Float32
 
@@ -599,7 +658,8 @@ end
     (1 <= ifo <= 20) ? ((1 <= sp <= 10) ? @inbounds(IE_AUTOES_OCURNF[sp, ifo]) : 0f0) : 1.0f0
 
 @inline ie_ocurht(ihab::Integer, sp::Integer)::Float32 =
-    (1 <= ihab <= 16 && 1 <= sp <= 23) ? @inbounds(_IE_OCURHT[ihab, sp]) : 0f0
+    (1 <= ihab <= 16 && 1 <= sp <= 23) ? @inbounds(_IE_OCURHT[ihab, sp]) :
+    (ihab == 17 && 1 <= sp <= 22) ? @inbounds(_IE_OCURHT17[sp]) : 0f0
 
 # =============================================================================
 # ie_estab_pick_species — AUTOES single species draw from a selection distribution (estab.f:745-753).
@@ -646,17 +706,6 @@ end
 # prep-invariant when the prep date == the harvest date (TIME=FTEMP−ZMECH=FTEMP−ZHARV).
 # =============================================================================
 
-# esetpr.f — resolve the MECHPREP/BURNPREP keyword %-of-plots into (PMECH,PBURN) fractions + the IALN flags.
-# pmech_pct / pburn_pct are 0-100 (or `nothing` if that keyword absent). esprin.f always stores ≥1 param so the
-# "prep all plots" METH branch is inert (a bare `MECHPREP <date>` gives PMECH=0 — verified on FVSie_estabdump).
-function ie_esetpr(pmech_pct, pburn_pct)
-    pmech = 0f0; pburn = 0f0; ialn2 = 0; ialn3 = 0
-    if pburn_pct !== nothing; pburn = Float32(pburn_pct) / 100f0; ialn3 = 1; end
-    if pmech_pct !== nothing; pmech = Float32(pmech_pct) / 100f0; ialn2 = 1; end
-    return (pmech = pmech, pburn = pburn, ialn2 = ialn2, ialn3 = ialn3,
-            any_kw = (ialn2 == 1 || ialn3 == 1))
-end
-
 # estab.f:249-375 — normalize (PNONE,PMECH,PBURN) into cumulative-bucket weights SUMUP(1..3). Keyword path
 # (IALN set): mixture is (1−PMECH−PBURN, PMECH, PBURN), renormalized if PMECH+PBURN>1 (estab.f:353-363).
 function ie_esetpr_normalize(pnone::Real, pmech::Real, pburn::Real, ialn2::Integer, ialn3::Integer)
@@ -673,7 +722,7 @@ end
 # estab.f:382-399 "SAMPLE WITHOUT REPLACEMENT" — assign each of the DUPNPT=nptids·idup replicated plots an
 # IPPREP∈{1,2,3} from the normalized bucket weights `sumup` and the WK6 site-prep RNG vector (length DUPNPT,
 # already drawn on the :estab stream). BIT-EXACT vs FVSie_estabdump given identical (sumup, WK6).
-function ie_esetpr_sample(sumup, wk6::AbstractVector, nptids::Integer, idup::Integer)
+function ie_esetpr_sample(sumup, wk6::AbstractVector, nptids::Integer, idup::Integer; raw = nothing)
     dupnpt = Float32(nptids * idup)
     su = Float32[sumup[1], sumup[2], sumup[3]]
     ipprep = Vector{Int}(undef, nptids * idup)
@@ -694,6 +743,7 @@ function ie_esetpr_sample(sumup, wk6::AbstractVector, nptids::Integer, idup::Int
         su[sel] -= 1f0 / dupnpt                                            # estab.f:397 (without replacement)
         su[sel] < 0f0 && (su[sel] = 0f0)
     end
+    raw === nothing || copyto!(raw, ipprep)                                # IPPREP(1:DUPNPT) as estab.f:396 leaves it
     # estab.f:395-467 DO 203/39/202/201 — the MAIN tally loop does NOT consume IPPREP in the DO-10 build
     # order. For each inventory point NN it reads that point's IDUP replicate preps as a contiguous block
     # (DO 39: ISTART=NN*IDUP-IDUP+1..NN*IDUP) and then PROCESSES them GROUPED BY ASCENDING PREP-TYPE
@@ -764,13 +814,16 @@ end
 # start a FRESH reseeded stream (ESAVEGEN at draw 135). VALIDATED BIT-EXACT: seeds [43303,22913,17231,
 # 97317,32953,75193] = live FVSie. Returns the per-plot seed vector (each already odd-adjusted).
 # =============================================================================
-function ie_autoes_plot_seeds(seed0::Integer, nplots::Integer; wk6::Integer = 50, body::Integer = 135)::Vector{Int}
+# `body` is per plot (a vector) when the plots' habitats differ: it depends on MAXTPP(IHAB).
+_plot_body(body::Integer, _) = Int(body)
+_plot_body(body::AbstractVector, n) = Int(body[n])
+function ie_autoes_plot_seeds(seed0::Integer, nplots::Integer; wk6::Integer = 50, body::Union{Integer,AbstractVector} = 135)::Vector{Int}
     seeds = Int[]
     s = Int(seed0); iseven(s) && (s += 1)          # ESRNSD odd-adjust of the initial seed
     push!(seeds, s)
     for n in 1:(nplots - 1)
         rng = IEEstabRNG(s)
-        ndraw = (n == 1 ? wk6 + body : body)       # plot-1 body is offset by the one-time wk6 fill
+        ndraw = (n == 1 ? wk6 : 0) + _plot_body(body, n)       # plot-1 body is offset by the one-time wk6 fill
         local draw::Float32 = 0f0
         for i in 1:ndraw
             draw = ie_esrann!(rng)
@@ -788,7 +841,7 @@ end
 # BACHLO (:1030) continues this stream, and the ESRNSD(ESAVE) reseed (:1075) follows, so those draws never touch the
 # chain — and (b) the plot's EMSQR (:646-650, the first two body draws: sign then magnitude) fed to ESSUBH. Plot 1's
 # body follows the one-time `wk6` fill (:333-336) on the seed0 stream; plots 2+ start from the odd-forced ESAVE.
-function ie_autoes_plot_states(seed0::Integer, nplots::Integer; wk6::Integer, body::Integer)
+function ie_autoes_plot_states(seed0::Integer, nplots::Integer; wk6::Integer, body::Union{Integer,AbstractVector})
     states = Vector{Float64}(undef, nplots); emsqr = Vector{Float32}(undef, nplots)
     s = Int(seed0); iseven(s) && (s += 1)
     for n in 1:nplots
@@ -797,7 +850,7 @@ function ie_autoes_plot_states(seed0::Integer, nplots::Integer; wk6::Integer, bo
         d1 = ie_esrann!(rng); d2 = ie_esrann!(rng)
         emsqr[n] = (d1 < 0.5f0 ? -1f0 : 1f0) * d2
         local draw::Float32 = d2
-        for _ in 3:body
+        for _ in 3:_plot_body(body, n)
             draw = ie_esrann!(rng)
         end
         states[n] = rng.ess0
@@ -810,12 +863,13 @@ end
 
 # AUTOES per-habitat caps (estab.f:108-112 DATA), indexed by IHAB (1-16):
 #   MAXTPP = max trees per stocked plot; MAXSPP = max species per plot; MAXING = max trees/plot for INGROWTH.
-const _IE_MAXTPP = Int[9, 7, 5, 5, 10, 8, 9, 5, 21, 25, 10, 10, 11, 7, 10, 8]
-const _IE_MAXSPP = Int[4, 3, 3, 3, 5, 4, 6, 4, 6, 6, 4, 5, 5, 4, 6, 4]
-const _IE_MAXING = Int[4, 4, 3, 3, 5, 4, 5, 4, 7, 7, 5, 5, 5, 4, 5, 4]
+# (the 17th entries: ITYPE 17, `_ihtser_coef`)
+const _IE_MAXTPP = Int[9, 7, 5, 5, 10, 8, 9, 5, 21, 25, 10, 10, 11, 7, 10, 8, 4]
+const _IE_MAXSPP = Int[4, 3, 3, 3, 5, 4, 6, 4, 6, 6, 4, 5, 5, 4, 6, 4, 10000000]
+const _IE_MAXING = Int[4, 4, 3, 3, 5, 4, 5, 4, 7, 7, 5, 5, 5, 4, 5, 4, 4]
 # MYHTS(IHAB) → IHTSER habitat-SERIES (1-5) for ESADVH/ESSUBH THAB/UHAB tables (estab.f:111 DATA MYHTS/1,3*2,
 # 4*3,2*4,6*5/, line 493 IHTSER=MYHTS(IHAB)). Distinct from ISER=MYHABG(IHAB).
-const _IE_MYHTS = Int[1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5]
+const _IE_MYHTS = Int[1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 9]
 
 # =============================================================================
 # ie_autoes_tally — AUTOES per-species ingrowth TPA for one tally (ie/estab.f, task #143 chunk A2c).
@@ -829,9 +883,14 @@ const _IE_MYHTS = Int[1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5]
 # =============================================================================
 function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser::Integer, ifo::Integer,
                          iprep::Integer, iphy::Integer, xcos::Real, xsin::Real, slo::Real, elev::Real,
-                         baa::Real, regt::Real, bwaf::Real, bwb4::Real, prob1::Real, dupnpt::Real,
+                         baa::Real, regt::Real, bwaf::Real = 0f0, bwb4::Real = 0f0, prob1::Real, dupnpt::Real,
+                         # BUDWORM windows + IDSDAT + KDT: each estab.f ESTIME site gets its own (IEVTYR, KDT, TIME).
+                         # No windows ⇒ the scalar regt/bwaf/bwb4 (callers without a stand: the unit kernels).
+                         bw_hist::AbstractVector = NTuple{2,Int32}[], idsdat::Integer = -9999, kdt::Integer = 0,
+                         zprep::NTuple{2,Float32} = (NaN32, NaN32),   # (ZMECH, ZBURN); NaN ⇒ every IPREP at ZHARV
                          occ::AbstractVector, over::AbstractVector, time::Real = 1f0,
                          is_ingro::Bool = true, nstore::AbstractVector = Int32[],
+                         xstore::Union{Nothing,Vector{Float32}} = nothing, xstore_fresh::Bool = true,
                          pnn::AbstractVector = Float32[], nsp::Integer = 23, wk6fill::Integer = 50,
                          idup::Integer = 0, tally_pt::AbstractMatrix = Array{Float64}(undef, 0, 0),
                          point_slope::AbstractVector = Float32[], point_aspect::AbstractVector = Float32[],
@@ -845,6 +904,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          time_h::Real = -1,     # estab.f:792 height-section TIME=FLOKDT−KDTOLD (<0 ⇒ `time`)
                          ph_dilate_out::Union{Nothing,Vector{Float32}} = nothing, # DILATE of each PLANT tree (plot-major)
                          ph_note_out::Union{Nothing,Vector{Int}} = nothing,      # NBEST NOTE of each PLANT tree (plot-major, estab.f:1386)
+                         ph_itpp_out::Union{Nothing,Vector{Int32}} = nothing,    # each plot's ITPP at DO 322 (AGEPL cross-index)
                          ph_height = nothing,   # (n, dils) -> this plot's PLANT/NATURAL heights (estab.f DO 322)
                          ihtser::Integer = 0, gentim::Real = 5f0, call_espadv::Bool = true, gentim_plot = nothing,
                          point_baa::AbstractVector = Float32[],
@@ -854,8 +914,24 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          ipprep_out::Union{Nothing,Vector{Int32}} = nothing,
                          prob1_pt_ip::AbstractMatrix = Array{Float32}(undef, 0, 0),
                          nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
-                         match_plprob::AbstractVector = Float32[])   # estab.f MATCH=1: per-point PLPROB (empty ⇒ MATCH=0)
+                         htadj::AbstractVector = Float32[],   # HTADJ(1:nsp) (esnutr.f 442; empty ⇒ 0)
+                         match_plprob::AbstractVector = Float32[],   # estab.f MATCH=1: per-point PLPROB (empty ⇒ MATCH=0)
+                         # estab.f:491-493 per plot group NN: IHAB=IPHAB(NNID), IPHY=IPHYS(NNID), and that IHAB's OCURHT·XESMLT·
+                         # OCURNF column (empty ⇒ the scalar ihab/iphy/occ on every plot)
+                         point_ihab::AbstractVector = Int32[], point_iphy::AbstractVector = Int32[],
+                         occ_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
+                         rpt = nothing)   # RegenRpt of this ESTAB call (DBS REGREPTS): per-plot SUMPRB/SUMPRE/IHABT + book events
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
+    # /ESWSBW/ at an estab.f ESTIME site (es_estime). No windows ⇒ the scalar inputs, REGT = `rg`.
+    _bwsite(iev, kd, t, rg) = isempty(bw_hist) ?
+        EsWsbw(Float32(bwb4), Float32(bwaf), sqrt(Float32(bwaf)), Float32(rg), sqrt(Float32(rg))) :
+        es_estime(bw_hist, iev, kd, t)
+    # estab.f:629-642: TIME=FLOKDT+1−ZHARV, ESTIME(IDSDAT, KDT) — or, for a plot with IPREP 2|3, FLOKDT+1−ZMECH|ZBURN and
+    # ESTIME(IFIX(ZMECH|ZBURN), KDT). Feeds that plot's ESTPP, ESNSPE and DO 63 ESPADV/ESPSUB.
+    _tm642(ip) = (isnan(zprep[1]) || !(ip == 2 || ip == 3)) ? tm : (Float32(kdt) + 1f0) - zprep[ip - 1]
+    _b642_1 = _bwsite(idsdat, kdt, tm, regt)
+    _b642(ip) = (isnan(zprep[1]) || !(ip == 2 || ip == 3)) ? _b642_1 :
+                _bwsite(unsafe_trunc(Int, zprep[ip - 1]), kdt, _tm642(ip), _tm642(ip))
     # Per-INVENTORY-POINT tally accumulation (optional out-param): plot n belongs to point
     # div(n-1,idup)+1 (same NCOUNT order as the NSTORE fill). Filled when caller supplies a sized
     # tally_pt; the summed `tally` return is byte-unchanged. Lets ie_autoes_establish! place each
@@ -896,12 +972,16 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         return (sl, xc, xs)
     end
     _prep_memo = Dict{Tuple{Int,Int},Tuple{Vector{Float32},Vector{Float32},Int,Vector{Float32},Vector{Float32}}}()
+    _ihab_of(ptn) = isempty(point_ihab) ? Int(ihab) : Int(point_ihab[ptn])
+    _iphy_of(ptn) = isempty(point_iphy) ? Int(iphy) : Int(point_iphy[ptn])
     function _prep_tables(ptn::Integer, ip::Integer)
         get!(_prep_memo, (Int(ptn), Int(ip))) do
             baa_p = (!isempty(point_baa) && ptn <= length(point_baa)) ?
                     clamp(Float32(point_baa[ptn]), 1f0, 400f0) : Float32(baa)
             over_p = (size(over_pt, 1) >= 10 && ptn <= size(over_pt, 2)) ? view(over_pt, :, ptn) : over
             sl_q, xc_q, xs_q = _pt_topo(ptn)                             # this point's SLO/XCOS/XSIN (estab.f:474-479)
+            ihab_q = _ihab_of(ptn); iphy_q = _iphy_of(ptn)
+            occ_q = isempty(occ_pt) ? occ : view(occ_pt, :, ptn)
             # estab.f:604-609 — the ADV/SUBS/EXCESS species probabilities are ALWAYS computed at TIME=10.0
             # (INGRO=0) or SHORTY (INGRO=1), NOT the tally's elapsed time: `TIME=10.0; IF(INGRO.EQ.1) TIME=SHORTY;
             # CALL ESTIME(IDSDAT,IDSDAT+ITIME)` overwrites TIME right before ESPADV/ESPSUB/ESPXCS. A CONTINUATION
@@ -912,14 +992,15 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # TIME/REGT here (10 / SHORTY); ESTOCK/PROB1 (ie_autoes_run) keeps the ACTUAL elapsed time. Cycle-1
             # (tm=regt=10) is unchanged ⇒ byte-identical; only the continuation (tm>10) is corrected.
             tm_sp = is_ingro ? tm : 10f0
-            rg_sp = is_ingro ? Float32(regt) : 10f0
-            pa = collect(ie_espadv(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, Float32(elev),
-                                   rg_sp, Float32(bwaf), Float32(bwb4), occ, over_p))
-            px = collect(ie_espxcs(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, Float32(elev),
-                                   rg_sp, Float32(bwaf), Float32(bwb4), occ, over_p))
-            ps_full = collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
-                                        Float32(elev), sqrt(rg_sp), sqrt(Float32(bwaf)), Float32(bwb4),
-                                        occ, over_p))
+            # estab.f:609 ESTIME(IDSDAT, IDSDAT+ITIME), ITIME=INT(TIME+0.5): the species-prob WSBW window
+            b609 = _bwsite(idsdat, idsdat + unsafe_trunc(Int, tm_sp + 0.5f0), tm_sp, is_ingro ? Float32(regt) : 10f0)
+            pa = collect(ie_espadv(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm_sp, baa_p, Float32(elev),
+                                   b609.regt, b609.bwaf, b609.bwb4, occ_q, over_p))
+            px = collect(ie_espxcs(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm_sp, baa_p, Float32(elev),
+                                   b609.regt, b609.bwaf, b609.bwb4, occ_q, over_p))
+            ps_full = collect(ie_espsub(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
+                                        Float32(elev), b609.sqregt, b609.sqbwaf, b609.bwb4,
+                                        occ_q, over_p))
             # ICHOI tables (DO 63 ADV/SUBS dispatch) are NOT the TIME=10 species-mix tables above: estab.f:773-774
             # `IF(NTALLY.EQ.1) CALL ESPADV; CALL ESPSUB` run inside the plot loop AFTER estab.f:629-642 reset
             # TIME=FLOKDT+1−ZHARV and CALL ESTIME(IEVTYR,KDT) — i.e. at the tally's ELAPSED time (`tm`/`regt`, the
@@ -927,16 +1008,17 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # booked later (MEASURED FVSie_up TALLYONE IDSDAT 2008 @2012-21: "TALLY 1 AT 14 YEARS", plot 9 GF
             # PSUB 0.458 at TIME 14 vs 0.566 at TIME 10) flips the ADV/SUBS draw and the tree's ESSUBH height.
             # Like ESTOCK (:1877) the prep-specific TIME (ZMECH/ZBURN, estab.f:631-637) is taken == ZHARV.
-            same_t = (tm_sp == tm) && (rg_sp == Float32(regt))
+            b642 = _b642(ip); tm642 = _tm642(ip)
+            same_t = (tm_sp == tm642) && (b609 === b642)   # the :642 TIME/WSBW differ from :609's (BUDWORM, late prep)
             if !same_t
-                ps_full = collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm, baa_p, flog(baa_p),
-                                            Float32(elev), sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4),
-                                            occ, over_p))
+                ps_full = collect(ie_espsub(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm642, baa_p, flog(baa_p),
+                                            Float32(elev), b642.sqregt, b642.sqbwaf, b642.bwb4,
+                                            occ_q, over_p))
             end
             padv_raw = !call_espadv ? zeros(Float32, 10) :
                        same_t ? copy(pa) :
-                       collect(ie_espadv(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm, baa_p, Float32(elev),
-                                         Float32(regt), Float32(bwaf), Float32(bwb4), occ, over_p))
+                       collect(ie_espadv(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm642, baa_p, Float32(elev),
+                                         b642.regt, b642.bwaf, b642.bwb4, occ_q, over_p))
             # BEST-species SUMUP = normalized (PADV + PSUB) (estab.f:726-735 FTEMP=PADV(I)+PSUB(I)). PSUB is
             # added ONLY when ITIME=INT(TIME+0.5)>2 (estab.f:606-616): the DATED/DISTURBANCE tally uses TIME=10
             # (ITIME=10>2 ⇒ ESPSUB active), while the AUTOES ingrowth tally uses TIME=SHORTY=1 (ITIME=1≤2 ⇒
@@ -946,17 +1028,16 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # species (plots 8→WL, 10→LP). SQREGT/SQBWAF: estime.f SQREGT=√TIME−SQBWAF, REGT=TIME−BWAF; with no
             # WSBW (BWAF=SQBWAF=0) √regt=√TIME=SQREGT — mirrors the ie_estock call. The ingrowth path (tm≤2 ⇒
             # ps=0) stays BYTE-IDENTICAL, so the validated AUTOES-ingrowth tally is unperturbed.
-            ps = (is_ie && round(Int, tm_sp + 0.5f0) > 2) ?
-                 collect(ie_espsub(ihab, ip, ifo, iphy, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
-                                   Float32(elev), sqrt(rg_sp), sqrt(Float32(bwaf)), Float32(bwb4),
-                                   occ, over_p)) :
+            ps = (is_ie && unsafe_trunc(Int, tm_sp + 0.5f0) > 2) ?
+                 collect(ie_espsub(ihab_q, ip, ifo, iphy_q, xc_q, xs_q, sl_q, tm_sp, baa_p, flog(baa_p),
+                                   Float32(elev), b609.sqregt, b609.sqbwaf, b609.bwb4,
+                                   occ_q, over_p)) :
                  zeros(Float32, 10)
             sb = zeros(Float32, nsp); sb[1:10] .= pa .+ ps; sb ./= sum(sb)
             (sb, px, count(>(1f-4), sb), padv_raw, ps_full)
         end
     end
     sumup_base, pxcs, nspnz, padv_raw, psub_raw = _prep_tables(1, iprep)   # default (point 1); loop recomputes per point
-    maxspp = _IE_MAXSPP[ihab]
     # Per-plot IPPREP (estab.f:382-399): sample-without-replacement from the WK6 site-prep vector when a
     # MECHPREP/BURNPREP keyword supplied prep_sumup (disturbance tally only; ingrowth path forces IPREP=1).
     prep_active = prep_sumup !== nothing && !is_ingro
@@ -974,7 +1055,6 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     # split cap jl ITPP = live bit-exact [2,1,14,2,4,2,25,4]. (Old "over-produces at MAXTPP" comment predated the
     # ESTOCK-PROB1 understanding.) NOTE: the ingrowth (is_ingro) dense-stand NSTORE over-book (BA>400 stands) was
     # a MISSING BAAOLD [1,400] clamp on the ESB1 stocking prediction — FIXED in ie_autoes_establish! (see there).
-    cap = is_ingro ? _IE_MAXING[ihab] : _IE_MAXTPP[ihab]
     p1s = Float32(prob1); scale = 300f0 / Float32(dupnpt)   # stand-scalar PROB1 (per-point override below)
     # Per-plot NSTORE/PNN (prior tally's stocked count + PROB1). Empty ⇒ a fresh disturbance (all zeros).
     has_state = length(nstore) == nplots && length(pnn) == nplots
@@ -985,8 +1065,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     #   old hardcoded 135/69/50 were iet01-specific ⇒ EM (fewer species, smaller MAXTPP) desynced the seed chain.
     #   RESULT: jl ITPP sequence [1,2,1,1,3,3,…] now MATCHES live [1,2,1,1,3,3] bit-exact.
     adv_heights = 3 * nsp
-    excess_draws = 2 * _IE_MAXTPP[ihab]
-    body_n = 16 + adv_heights + excess_draws
+    body_n = isempty(point_ihab) ? 16 + adv_heights + 2 * _IE_MAXTPP[ihab] :
+             Int[16 + adv_heights + 2 * _IE_MAXTPP[_ihab_of(idup > 0 ? div(n - 1, Int(idup)) + 1 : 1)] for n in 1:nplots]
     seeds = ie_autoes_plot_seeds(seed0, nplots; wk6 = wk6fill, body = body_n)
     tally = zeros(Float64, nsp)
     # PASSALL/PASMAX excess-tree cap (estab.f:1079-1145 NOTE selection + 1288-1370 excess pass). When `pasmax`
@@ -1003,7 +1083,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     # accumulate per species into ceil(EXCESS/5) tripled excess records (mean ESXCSH height, WK4=STOMLT). Each
     # record carries (sp, point, height, wk4, tpa). Collapsing to one WK4=0.60 record over-projected the cohort.
     doemit = emit !== nothing
-    gtim = Float32(gentim); ihts = Int(ihtser); iphy_i = Int(iphy)
+    gtim = Float32(gentim)
     # ESXCSH excess-tree-height TIME (estab.f:945 FTEMP=FLOKDT−KDTOLD) is the INTER-TALLY interval (= the cycle
     # length), NOT the tally's elapsed-since-disturbance time — MEASURED FVSie_g16: FTEMP=10.0 at BOTH cycle-1
     # (FLOKDT 2001−KDTOLD 1991) and the cycle-2 CONTINUATION (2011−2001), so ITIME=2 both. jl passed the tally `tm`
@@ -1017,6 +1097,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     # (=tm); ingrowth: SHORTY (=tm); a continuation: the inter-call interval (a cycle-2 continuation after a cycle-1
     # tally: 10, NOT the elapsed 20 — MEASURED live FVSie: continuation natural heights 0.87 ft vs jl-with-20 3.24).
     tmh = time_h >= 0 ? Float32(time_h) : tm
+    # estab.f:792-795 TIME=FLOKDT−KDTOLD, IEVTYR=KDTOLD+1 ⇒ IEVTYR = KDT−TIME+1: the ESDLAY/ESADVH/ESSUBH WSBW values
+    b795 = _bwsite(kdt - unsafe_trunc(Int, tmh) + 1, kdt, tmh, regt)
     _esx_tm = tmh
     xmin_e = _IE_ES_XMIN; hhtmax_e = _IE_ES_HHTMAX; bnorml_e = _IE_ES_BNORML
     first1 = doemit ? fill(0.1f0, nsp) : Float32[]           # FIRST(1,sp) advance dilate order-statistic (persists
@@ -1075,12 +1157,31 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         # stand slope for all plots ⇒ over-suppressed ESTPP on sloped stands). Does NOT draw ⇒ RNG order unchanged.
         _ptn = idup > 0 ? div(n - 1, Int(idup)) + 1 : 1
         _sln, _xcn, _xsn = _pt_topo(_ptn)                                    # point's PSLO (no topo → stand slope)
+        ihab_n = _ihab_of(_ptn); iphy_i = _iphy_of(_ptn)                     # estab.f:491-493 IHAB, IPHY, ISER, IHTSER
+        iser_n = isempty(point_ihab) ? Int(iser) : Int(_IE_ESTAB_MYHABG[ihab_n])
+        ihts = isempty(point_ihab) ? Int(ihtser) : _IE_MYHTS[ihab_n]
+        maxspp = _IE_MAXSPP[ihab_n]; excess_draws = 2 * _IE_MAXTPP[ihab_n]
+        cap = is_ingro ? _IE_MAXING[ihab_n] : _IE_MAXTPP[ihab_n]
         # This plot's species-mix tables use ITS inventory point's BAA + per-species OVERSTORY BA (estab.f runs
         # ESPADV/ESPXCS/ESPSUB per point) and ITS assigned IPREP. Deterministic (no RNG) ⇒ draw stream unchanged;
         # single-point / non-IE fall back to the point-1/scalar tables ⇒ byte-identical (see _prep_tables).
         sumup_base, pxcs, nspnz, padv_raw, psub_raw =
             _prep_tables(_ptn, (_use_prep && n <= length(ipprep)) ? ipprep[n] : iprep)
-        itpp = clamp(round(Int, ie_estpp(ie_esrann!(rng), ihab, _xcn, _xsn, _sln, Float32(regt), Float32(bwaf))), 1, cap)
+        # estab.f:675-678: the ESTPP draw is always consumed, but only a fresh tally (NTALLY=1; ingrowth enters as 1) stores
+        # it in XSTORE(NCOUNT) — every call then uses XSTORE. A continuation after a STOADJ=0 fresh tally (which skips to
+        # 163 before :676) reads the never-written XSTORE=0 ⇒ ESTPP(0)=0.9 ⇒ ITPP=1. MEASURED FVSci_up forest 412 ESTAB
+        # 1990 (STOADJ 0) + STOCKADJ 2000 0.8: every 2009 continuation plot "TREES/PLOT= 1"; jl re-drew ⇒ 2010 TPA 1568 vs 556.
+        _xdraw = Float32(ie_esrann!(rng))
+        if xstore !== nothing
+            if xstore_fresh
+                length(xstore) < n && append!(xstore, zeros(Float32, n - length(xstore)))
+                xstore[n] = _xdraw
+            else
+                _xdraw = n <= length(xstore) ? xstore[n] : 0f0
+            end
+        end
+        _bp = _b642((_use_prep && n <= length(ipprep)) ? Int(ipprep[n]) : Int(iprep))   # this plot's :642 ESTIME
+        itpp = clamp(round(Int, ie_estpp(_xdraw, ihab_n, _xcn, _xsn, _sln, _bp.regt, _bp.bwaf)), 1, cap)
         p1 = isempty(prob1_pt) ? p1s : prob1_pt[clamp(_ptn, 1, length(prob1_pt))]   # this plot's inventory-point PROB1
         # Disturbance tally: NSTORE(NCOUNT) is set per plot group with THAT plot's IPREP (estab.f:540-551 inside the
         # DO 202 ITYPEP loop — ESB1 and TIME are prep-specific), so plots of one point differ by prep.
@@ -1109,6 +1210,13 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                Float32(prob1_prep[ipprep[n]]) : p1)
         # estab.f:583 IF(FTEMP.LT.PNN(NCOUNT)) FTEMP=PNN(NCOUNT)+0.0001 — after the [0.0001,0.999] clamp.
         (has_state && p1n < pn) && (p1n = pn + 0.0001f0)
+        # estab.f:1452-1455 (end of the plot): SUMPRB += PROB1(NCOUNT), SUMPRE(IPREP) += 1, SUMPRE(5) += 1, IHABT(IHAB) += 1.
+        if rpt isa RegenRpt
+            rpt.sumprb += p1n
+            _ipr = (1 <= _ipn <= 4) ? _ipn : 1
+            rpt.sumpre[_ipr] += 1f0; rpt.sumpre[5] += 1f0
+            ihab_n <= 16 && (rpt.ihabt[ihab_n] += 1)     # IHABT(17) is IHTYPE (ESHAP.F77): not reported, and ESPLT2 rewrites it
+        end
         # estab.f:236-237 MATCH=1 (a TALLY 1 more than 20 years after the inventory): :588-591 NSTORE(NCOUNT)=
         # INT((PLPROB(NNID)·DUPNPT)/(FTEMP·300)+0.5) with FTEMP = this plot's PROB1, so the existing sub-REGNBK trees of
         # the point count against ITPP (:683 NEWTPP=ITPP−NSTORE) and :950 books every tree at PROB1·NEWTPP/ITPP — "do
@@ -1131,8 +1239,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # value here exactly as baa_p/baa_h do. TPPLN stays flog: estab.f:687 is ALOG (single precision).
             baa_n = (!isempty(point_baa) && _ptn <= length(point_baa)) ?
                     clamp(Float32(point_baa[_ptn]), 1f0, 400f0) : Float32(baa)
-            pspe = collect(ie_esnspe(iser, itpp, Float32(itpp), flog(Float32(itpp)), baa_n,
-                                     Float32(elev), Float32(regt), Float32(bwaf), _xcn, _xsn, _sln))
+            pspe = collect(ie_esnspe(iser_n, itpp, Float32(itpp), flog(Float32(itpp)), baa_n,
+                                     Float32(elev), _bp.regt, _bp.bwaf, _xcn, _xsn, _sln))
             cum = cumsum(pspe ./ sum(pspe)); numspe = 6
             for i in 1:5; wk6n[i] <= cum[i] && (numspe = i; break); end
         end
@@ -1175,7 +1283,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                 local hh::Float32, trage::Float32
                 if isadv
                     drw = wk6d[ndraw]
-                    delay = ie_esdlay(sp2, 1, drw, tmh, baa_h; bwb4 = bwb4, bwaf = bwaf)
+                    delay = ie_esdlay(sp2, 1, drw, tmh, baa_h; bwb4 = b795.bwb4, bwaf = b795.bwaf)
                     nN = trunc(Int, delay + 0.5f0); nN > 2 && (nN = 1)        # esadvh.f: N=INT(DELAY+.5); N>2→1
                     dN = Float32(nN)
                     trage = 3f0 - dN
@@ -1185,12 +1293,12 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                     dil = first1[sp2]; first1[sp2] = sqrt(dil)
                     hh = ie_esadvh(sp2, emsqr, dil, flog(agev), bnrm; baa = baa_h, elev = elev, xcos = _xcn,
                                    xsin = _xsn, slo = _sln, ihtser = ihts, iphy = iphy_i, iprep = ip_plot,
-                                   bwaf = bwaf, bwb4 = bwb4)
+                                   bwaf = b795.bwaf, bwb4 = b795.bwb4)
                     iasep_e[sp2] = 1
                 else
                     ndraw += 1                                                # estab.f:823 (subsequent consumes a 2nd slot)
                     drw = wk6d[ndraw]
-                    delay = ie_esdlay(sp2, 2, drw, tmh, baa_h; bwb4 = bwb4, bwaf = bwaf)
+                    delay = ie_esdlay(sp2, 2, drw, tmh, baa_h; bwb4 = b795.bwb4, bwaf = b795.bwaf)
                     nN = trunc(Int, delay + 0.5f0); nN < -3 && (nN = -3)      # essubh.f: N=INT(DELAY+.5); N<-3→-3
                     itime = trunc(Int, tmh + 0.5f0)
                     dN = (nN > itime) ? tmh : Float32(nN)                      # IF(N>ITIME) DELAY=TIME
@@ -1201,13 +1309,13 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                     dil = first2[sp2]; first2[sp2] = sqrt(dil)
                     disp = emsqr * dil * bnrm
                     hh = ie_essubh(sp2, agev, baa_h, ihts, ip_plot, iphy_i, _xcn, _xsn, _sln, elev, disp;
-                                   bwaf = bwaf, bwb4 = bwb4)
+                                   bwaf = b795.bwaf, bwb4 = b795.bwb4)
                     trage = tmh - dN
                     iasep_e[sp2] = 2
                 end
                 ft = trage; ft > gtim && (ft = gtim); stomlt[sp2] = ft / (gtim + 0.0001f0)   # STOMLT=min(TRAGE,GENTIM)/…
                 sp2 <= 99 && (agadsb_e[sp2] = trage); delay_e = dN      # :816/:833 AGADSB(I)=TRAGE; DELAY=FLOAT(N)|TIME
-                tv = hh                                                       # +HTADJ (=0); floor XMIN+0.2; cap HHTMAX
+                tv = hh + (isempty(htadj) ? 0f0 : htadj[sp2])                 # estab.f:841 +HTADJ; floor XMIN+0.2; cap HHTMAX
                 (tv - xmin_e[sp2] < 0.2f0) && (tv = xmin_e[sp2] + 0.2f0)
                 (tv > hhtmax_e[sp2]) && (tv = hhtmax_e[sp2])
                 tallh[sp2] = tv
@@ -1231,10 +1339,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         # NOTE best/excess split (estab.f:1079-1145). MEASURED bit-exact rule (FVSie estab.f dump, 54/54 plots):
         # NBEST = min(ITP, max(4, #distinct species)) and #distinct == NUMSPE (excess trees pick only among best
         # species). The NBEST trees = the NUMSPE best-species trees (each its species' tallest) + the tallest
-        # (NBEST−NUMSPE) excess trees. jl has no per-tree ESXCSH height (the FIRST order-statistic TALL chain is
-        # unported), so the promoted excess are taken in generation order — EXACT for single-species-excess plots
-        # (the cap is species-independent there) and cornered only for the ~6% multi-species-excess plots (the
-        # step-1/3 cross-species height ranking). Inert unless docap.
+        # (NBEST−NUMSPE) excess trees. Here, for `tally`, the excess trees are promoted in generation order; the records
+        # booked with `emit` (`_estb` variants) rank the real heights below (DO 166/168/172). Inert unless docap.
         npro = docap ? (min(itpp, max(4, numspe)) - numspe) : 0             # excess trees promoted to "best"
         touched = Int[]
         nd = 0; kx = 0
@@ -1245,6 +1351,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             if doemit                                                      # ESXCSH excess-tree height (estab.f DO 156)
                 dhx = wk6e[nd + 1]                                         # 2nd draw = ESXCSH DRAW (NDRAW+1)
                 hx = ie_esxcsh(j, tallh[j], xmin_e[j], _esx_tm, dhx)      # HTMAX=TALL(II), HTMIN=XMIN(II); TIME=FLOKDT−KDTOLD
+                isempty(htadj) || (hx += htadj[j])                         # estab.f:932 HEIGHT(N)=HHT+HTADJ(II)
                 (hx < xmin_e[j]) && (hx = xmin_e[j]); (hx > hhtmax_e[j]) && (hx = hhtmax_e[j])
                 e_sp[iplot] = j; e_ht[iplot] = hx; e_wk4[iplot] = stomlt[j]; e_esp[iplot] = Float32(_e)
                 iplot <= 99 && (agexc_e[iplot] = _esx_tm - delay_e)       # :933 AGEXC(N)=FTEMP−DELAY
@@ -1273,6 +1380,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         # across plots within the ESTAB call, so the planted trees shift the dilation every LATER plot's natural
         # subsequent trees (and planted trees) see. The DILATE each planted tree read is exported for establish!.
         if doemit && _nph > 0
+            ph_itpp_out === nothing || push!(ph_itpp_out, Int32(itpp))   # ITPP the DO 322 AGEPL(ITPP+ITODO) indexes (estab.f:1064)
             _dils = Vector{Float32}(undef, _nph)
             @inbounds for k in 1:_nph
                 spk = _ph_sp[k]
@@ -1342,6 +1450,12 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             if ph_note_out !== nothing && _nph > 0                       # planted NOTE(ITPP+JJ) for establish!'s IMC
                 @inbounds for k in 1:_nph; push!(ph_note_out, note_e[itpp + k]); end
             end
+            if rpt isa RegenRpt                                              # estab.f:1456-1467 DO 215 (after DO 35)
+                @inbounds for N in 1:itpp
+                    sp = e_sp[N]; sp < 1 && continue
+                    push!(rpt.ev, (n, 3, sp, (e_esp[N] * 300f0) / Float32(dupnpt), note_e[N] == 1))
+                end
+            end
             ex_c = zeros(Float32, nsp); ex_h = zeros(Float32, nsp); ex_p = zeros(Float32, nsp)
             @inbounds for N in 1:itpp                                        # DO 33: best trees are individual records
                 I = e_sp[N]; (I < 1) && continue; hh = e_ht[N]
@@ -1367,6 +1481,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                 hh = ex_h[I] / ex_c[I]                                       # mean excess height (SUMHTS/EXCESS)
                 tpa_r = Float64(((Float32(ft2) * 300f0) * Float32(xcs)) / Float32(dupnpt))   # estab.f:1321 REAL*4 (FTEMP2*300.0*XCSMAX)/DUPNPT
                 for _ib in 1:ibrk
+                    rpt isa RegenRpt && push!(rpt.ev, (n, 1, I, Float32(tpa_r), false))   # estab.f:1356-1357
                     push!(emit, (Float64(I), Float64(pt_e), Float64(hh), Float64(stomlt[I]), tpa_r))
                     emit_plot === nothing || push!(emit_plot, n)
                     emit_best === nothing || push!(emit_best, false)
@@ -1441,7 +1556,7 @@ function ie_esadvh(sp::Integer, emsqr::Real, dilate::Real, agel::Real, bnorm::Re
                    bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     al = Float32(agel); ba = Float32(baa); el = Float32(elev); xc = Float32(xcos); xs = Float32(xsin)
     sl = Float32(slo); bw4 = Float32(bwb4); bwf = Float32(bwaf); disp = Float32(emsqr)*Float32(dilate)*Float32(bnorm)
-    th(s) = (1 <= ihtser <= 5) ? _IE_ADVH_THAB[ihtser, s] : 0f0
+    th(s) = _ihtser_coef(_IE_ADVH_THAB, Int(ihtser), s)
     tp(s) = (1 <= iprep <= 4) ? _IE_ADVH_TPRE[iprep, s] : 0f0
     ty(s) = (1 <= iphy <= 5) ? _IE_ADVH_TPHY[iphy, s] : 0f0
     pn = 0f0; sig = 0f0
@@ -1490,22 +1605,46 @@ const _IE_DLAY_CSUB = Float32[1.71621 3.11598 2.33194 2.47058 1.97408 2.03892 4.
                              2.72466 3.04038 2.63560 2.25957 2.35053 3.12279 3.59937 2.80504 2.79933 2.09376 2.35053;
                              3.98359 2.87196 2.21663 2.00065 2.00997 2.68340 2.39138 3.27745 2.28687 1.80925 2.00997]
 
+# Budworm tables for the WSBW hosts DF/GF/ES/AF (ISPE 3/4/8/9 → I 1-4), esdlay.f DATA (column-major):
+# BBW/CBW[it, i] subsequent with ≥3 budworm years (IBW=INT(BWB4+BWAF+.5)>2); BBW1/CBW1[ibaa, i] advance with 1-3
+# budworm years before the event (BWB4 0.5-3.5), BBW2/CBW2 with 4-5.
+const _IE_DLAY_BBW  = Float32[4.01218 3.67409 5.92251 4.11555; 5.86172 6.12256 8.62548 6.19124; 10.61297 8.74195 8.76074 8.82962]
+const _IE_DLAY_CBW  = Float32[2.16561 2.19139 3.31325 1.98007; 2.16010 2.38522 5.21269 2.84149; 2.44953 2.03146 2.30270 2.46665]
+const _IE_DLAY_BBW1 = Float32[16.856252 11.393035 8.388204 20.207660; 18.601097 19.994331 18.023409 30.052681]
+const _IE_DLAY_CBW1 = Float32[1.165449 1.137030 1.332778 1.660504; 1.182513 1.355774 1.502281 1.832537]
+const _IE_DLAY_BBW2 = Float32[18.833076 16.154050 10.587442 25.512363; 17.660965 13.936793 16.554662 20.555202]
+const _IE_DLAY_CBW2 = Float32[1.307195 1.330297 1.470496 1.871949; 1.938481 1.311782 1.207402 1.248784]
+@inline _ie_dlay_bwi(sp::Integer) = sp == 3 ? 1 : sp == 4 ? 2 : sp == 8 ? 3 : sp == 9 ? 4 : 0
+
 """
     ie_esdlay(sp, ias, draw, time, baa; bwb4=0, bwaf=0) -> Float32
 
-IE years-to-germination delay (estb/esdlay.f). `ias`=1 advance / 2 subsequent; `draw`=ESRANN uniform;
-`time`=plot age; `baa`=overstory BA. Budworm branches (DF/GF/ES/AF) not yet included (bwb4=bwaf=0 here).
+IE years-to-germination delay (estb/esdlay.f; ie/em/ci/estb copies share the logic — EM drops ISPE 4 from the
+budworm hosts, a species EM's OCURNF never stocks). `ias`=1 advance / 2 subsequent; `draw`=ESRANN uniform;
+`time`=plot age; `baa`=overstory BA; `bwb4`/`bwaf` = the estab.f:795 ESTIME values (es_estime).
 """
 function ie_esdlay(sp::Integer, ias::Integer, draw::Real, time::Real, baa::Real; bwb4::Real = 0, bwaf::Real = 0)::Float32
-    d = Float32(draw)
+    d = Float32(draw); b4 = Float32(bwb4); af = Float32(bwaf)
+    ibaa = Float32(baa) > 25.5f0 ? 2 : 1
+    i = _ie_dlay_bwi(sp)
     if ias == 1
-        ibaa = Float32(baa) > 25.5f0 ? 2 : 1
         bb = _IE_DLAY_BADV[ibaa, sp]; cc = _IE_DLAY_CADV[ibaa, sp]
+        if b4 >= 0.5f0 && i > 0                                       # esdlay.f: IF(BWB4.LT.0.5) GO TO 40
+            if b4 > 3.5f0
+                bb = _IE_DLAY_BBW2[ibaa, i]; cc = _IE_DLAY_CBW2[ibaa, i]
+            else
+                bb = _IE_DLAY_BBW1[ibaa, i]; cc = _IE_DLAY_CBW1[ibaa, i]
+            end
+        end
         delay = fpow(-flog(1f0 - d), 1f0/cc) * bb
         delay = (delay + 3f0) * (-1f0)
     else
         it = time > 12.5 ? 3 : (time > 7.5 ? 2 : 1)
         bb = _IE_DLAY_BSUB[it, sp]; cc = _IE_DLAY_CSUB[it, sp]
+        ibw = unsafe_trunc(Int, b4 + af + 0.5f0)                     # IBW=INT(BWB4+BWAF+0.5); IB=2 when IBW>2
+        if ibw > 2 && i > 0
+            bb = _IE_DLAY_BBW[it, i]; cc = _IE_DLAY_CBW[it, i]
+        end
         delay = fpow(-flog(1f0 - d), 1f0/cc) * bb - 4f0
     end
     return clamp(delay, 0f0, 10f0)
@@ -1539,6 +1678,7 @@ const _IE_DPRE = Float32[
  0.1547952 0.9831529 0.2274977 0.1840748 0.2282684 0.6319225 0.6404021 1.1533183 0.2232152 0.6788768;
  0.0230249 1.1296833 0.4415658 0.0475563 0.6218803 1.0655327 0.3812159 1.0900837 0.1324877 0.7407734;
  0.5517443 1.5132390 0.6000910 0.5660518 0.6568975 1.4428914 0.7928200 1.4772912 0.9357350 0.8536627]
+const _IE_DHAB17 = Float32[_IE_DHAB[1, 2:10]; _IE_DPRE[1, 1]]              # DHAB(17,1:10)
 
 """
     ie_espsub(ihab, iprep, ifo, iphy, xcos, xsin, slo, time, baa, baaln, elev, sqregt, sqbwaf, bwb4, occ, over) -> NTuple{10,Float32}
@@ -1551,7 +1691,7 @@ function ie_espsub(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
                    bwb4::Real, occ::AbstractVector, over::AbstractVector)::NTuple{10,Float32}
     xc=Float32(xcos); xs=Float32(xsin); sl=Float32(slo); tm=Float32(time); ba=Float32(baa)
     baln=Float32(baaln); el=Float32(elev); elsq=el*el; srg=Float32(sqregt); sbw=Float32(sqbwaf); b4=Float32(bwb4)
-    st=sqrt(tm); dh(i)=(1<=ihab<=16) ? _IE_DHAB[ihab,i] : 0f0; dp(i)=(1<=iprep<=4) ? _IE_DPRE[iprep,i] : 0f0
+    st=sqrt(tm); dh(i)=(1<=ihab<=16) ? _IE_DHAB[ihab,i] : ihab==17 ? _IE_DHAB17[i] : 0f0; dp(i)=(1<=iprep<=4) ? _IE_DPRE[iprep,i] : 0f0
     ov(i)=over[i]>9.95f0; lg(pn)=1f0/(1f0+fexp(-pn)); p=zeros(Float32,10)
     # WP(1)
     pn=-2.4158523f0+dh(1)-0.0190109f0*xc-1.3862606f0*xs-1.8366897f0*sl+dp(1)-0.0096275f0*ba-0.0480603f0*el+0.5816639f0*st
@@ -1608,7 +1748,7 @@ function ie_user_tally!(s::StandState, icyc::Integer, kdt::Integer)
         return (false, 0, true)
     end
     est.ntally = ut.lone ? Int32(0) : Int32(1)
-    stockable = Int(s.plot.points_inv) - Int(s.plot.nonstockable) > 0          # IPINFO < 4
+    stockable = !estab_ipinfo4(s)                                              # IPINFO < 4
     esnutr_close_tallies!(s, icyc, stockable ? ut.chosen : 0, kdt)
     return (true, ut.ntally, false)
 end
@@ -1674,10 +1814,7 @@ end
 # needs: IHAB (habitat-type-group 1-16), ISER (habitat series), IFO (est. forest
 # code), IPHY (physiographic, 3 default), IPREP (site-prep, 1=none default).
 # Stand case (no plot-specific data): IPHAB=IHTYPE, IPHYS=3, IPPREP=1 (esplt2.f:262-268).
-const _IE_ESTAB_IEND = Int[269,299,319,335,385,394,399,499,509,515,519,522,523,524,529,564,
-                           579,584,589,599,634,637,644,649,659,669,689,699,709,719,739,744,799]
-const _IE_ESTAB_MYGRUP = Int[3,1,4,2,4,3,4,3,8,6,8,7,5,7,8,9,10,6,8,5,13,16,11,14,16,12,15,12,14,15,11,15,14]
-const _IE_ESTAB_MYHABG = Int[1,1,1,1,2,2,2,2,3,4,5,5,5,5,5,5]           # estab.f:111 MYHABG(16)
+const _IE_ESTAB_MYHABG = Int[1,1,1,1,2,2,2,2,3,4,5,5,5,5,5,5,1]           # estab.f:111 MYHABG(16)
 const _IE_ESTAB_IFORCD = Int[103,104,105,106,621,110,113,114,116,117,118,109,111,112,412,402,108,102,115,0]
 const _IE_ESTAB_IFORST = Int[3,4,5,4,7,10,4,14,16,17,4,9,11,12,19,20,11,9,12,4]
 
@@ -1805,12 +1942,7 @@ Derive the AUTOES per-plot indices for a stand (no plot-specific overrides).
 = the raw forest-location code (KODFOR). For iet01 stand-4 (570, 118) → (10, 4, 4, 3, 1).
 """
 function ie_estab_indices(habitat_code::Integer, forest_code::Integer)
-    ihtype = 16                                              # esplt2.f:52 fallback
-    @inbounds for i in 1:33                                  # esplt2.f:45-53 IEND/MYGRUP bracket
-        if habitat_code <= _IE_ESTAB_IEND[i]
-            ihtype = _IE_ESTAB_MYGRUP[i]; break
-        end
-    end
+    ihtype = Int(estab_habitat_group(habitat_code))
     iser = _IE_ESTAB_MYHABG[ihtype]                          # estab.f:492 ISER=MYHABG(IHAB)
     ifo = 4                                                  # estab.f:218 default
     @inbounds for i in 1:20                                  # estab.f:212-215 KODFOR match
@@ -1820,6 +1952,13 @@ function ie_estab_indices(habitat_code::Integer, forest_code::Integer)
     end
     return (ihab = ihtype, iser = iser, ifo = ifo, iphy = 3, iprep = 1)
 end
+
+"ICL5 as the estb establishment reads it (esplt2.f:46): the habitat code whose bracket is the plots' IPHAB."
+estb_habitat_code(s::StandState)::Int = s.variant isa EasternMontana ?
+    (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
+    s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) : Int(s.plot.habitat_code)
+"IHTSER = MYHTS(IHAB) (estab.f:493), the ESSUBH habitat series."
+estb_ihtser(s::StandState)::Int = _IE_MYHTS[estab_habitat_group(estb_habitat_code(s))]
 
 # =============================================================================
 # ie_autoes_run — compose the full AUTOES tally from STAND-LEVEL inputs. Derives
@@ -1834,15 +1973,19 @@ end
 # forest_code=118, ESSS=55329).
 function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Integer,
                        dupnpt::Real, slo::Real, aspect::Real, elev::Real, baa::Real,
-                       time::Real = 1f0, regt::Real = time, bwaf::Real = 0f0, bwb4::Real = 0f0,
+                       time::Real = 1f0,
+                       bw_hist::AbstractVector = NTuple{2,Int32}[], idsdat::Integer = -9999, kdt::Integer = 0,  # BUDWORM/ESTIME
+                       zprep::NTuple{2,Float32} = (NaN32, NaN32),   # (ZMECH, ZBURN); NaN ⇒ every IPREP at ZHARV
                        esb_shift::Real = 0f0, esb_shift_pt::AbstractVector = Float32[], is_ingro::Bool = true,
                        esb::Real = NaN32, esb1::Real = NaN32, esb1_pt::AbstractVector = Float32[],
                        esb1_ptip::AbstractMatrix = Array{Float32}(undef, 0, 0),
                        nstore::AbstractVector = Int32[], pnn::AbstractVector = Float32[],
+                       xstore::Union{Nothing,Vector{Float32}} = nothing, xstore_fresh::Bool = true,
                        tpacre_ingro::Real = 0f0, point_small_tpa::AbstractVector = Float32[],
                        idup::Integer = 0, nsp::Integer = 23, variant = nothing,
                        point_slope::AbstractVector = Float32[], point_aspect::AbstractVector = Float32[],
                        stoadj::Real = 1f0, spec_mult::AbstractDict = Dict{Int32,Float32}(),
+                       ht_adj::AbstractDict = Dict{Int32,Float32}(),
                        prep_sumup = nothing, pasmax::Real = Inf32,
                        point_ba::AbstractVector = Float32[], over_sp::AbstractVector = Float32[],
                        over_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
@@ -1854,17 +1997,29 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                        esb_shift_ptip::AbstractMatrix = Array{Float32}(undef, 0, 0),
                        nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
                        match_plprob::AbstractVector = Float32[],
-                       tottpa_out::Union{Nothing,Vector{Float32}} = nothing)
+                       # IPHAB(NNID)/IPHYS(NNID) by plot group (estab.f:491,478); empty ⇒ `habitat_code`'s group, mid-slope
+                       point_ihab::AbstractVector = Int32[], point_iphy::AbstractVector = Int32[],
+                       tottpa_out::Union{Nothing,Vector{Float32}} = nothing, rpt = nothing)
     idx = ie_estab_indices(habitat_code, forest_code)
+    isempty(point_ihab) || (idx = merge(idx, (ihab = Int(point_ihab[1]), iser = _IE_ESTAB_MYHABG[point_ihab[1]])))
+    isempty(point_iphy) || (idx = merge(idx, (iphy = Int(point_iphy[1]),)))
+    _ihab_of(pt) = isempty(point_ihab) ? Int(idx.ihab) : Int(point_ihab[pt])
     sl = Float32(slo); asp = Float32(aspect); tm = Float32(time)
     xc_st = fcos(Float32(asp)); xs_st = fsin(Float32(asp))                       # ESTOCK: unweighted aspect
     xc_sp = xc_st * sl; xs_sp = xs_st * sl                   # species probs: slope-weighted aspect
     ba = max(Float32(baa), 1f0)                              # TBAAA floor (estab.f)
+    # estab.f:563-567 ESTIME(IEVTYR=IDSDAT, KDT) at TIME=FLOKDT+1−ZHARV: the WSBW terms of the end-of-cycle ESTOCK
+    # (the prep-specific IEVTYR=ZMECH/ZBURN is taken == IDSDAT, as the prep TIME is taken == ZHARV, see :949).
+    bw = es_estime(bw_hist, idsdat, kdt, tm)
+    # A plot with IPREP 2|3 runs ESTOCK at TIME=FLOKDT+1−ZMECH|ZBURN with ESTIME(IFIX(ZMECH|ZBURN), KDT) (:555-567).
+    _tm_ip(ip) = (isnan(zprep[1]) || !(ip == 2 || ip == 3)) ? tm : (Float32(kdt) + 1f0) - zprep[ip - 1]
+    _bw_ip(ip) = (isnan(zprep[1]) || !(ip == 2 || ip == 3)) ? bw :
+                 es_estime(bw_hist, unsafe_trunc(Int, zprep[ip - 1]), kdt, _tm_ip(ip))
     # ESTOCK/species-prob TIME + REGT = years since disturbance (ESTIME): tally-1 = 10, tally-2 = 20 (a cycle
     # per tally), ingrowth = 1. NOT 1 for the disturbance re-stocking tallies (that hardcoding under-computed PN
     # ~1.6 logit → PROB1 0.55 vs the real 0.88). REGT = TIME, SQREGT = √TIME (measured, stand4_estock_inputs.txt).
     pn = ie_estock(idx.ihab, idx.iprep, sl, xc_st, xs_st, Float32(elev), ba, flog(ba), tm,
-                   sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4), idx.ifo)
+                   bw.sqregt, bw.sqbwaf, bw.bwb4, idx.ifo)
     # PROB1 = logistic(PN + ESB - ESB1)·STOADJ (estab.f:579-580); esb_shift = ESB-ESB1 (inventory calibration).
     # STOADJ = the STOCKADJ keyword multiplier (default 1.0 ⇒ inert). estab.f:578 clamps STOADJ≥0.001 before the
     # multiply. NOTE: STOADJ<0.0001 (STOCKADJ 0.0, as NATURAL implies) takes a SEPARATE estab.f branch (GO TO
@@ -1895,13 +2050,14 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # continuation PROB1[pt,IPREP], ESPSUB add) applies to EM too. `_estb` gates them (was IE-only ⇒ EM ignored
     # BURNPREP/fire site prep in PROB1: MEASURED FVSem_g16 post-fire tally ESTK PN −1.0276 (IPREP 1) AND −1.5133
     # (IPREP 3), stocking 0.4·0.2636+0.6·0.1805 = 0.2137 = live; jl IPREP-1 only 0.2636 ⇒ 270 vs 216 TPA).
-    _estb = _is_ie || (variant !== nothing && variant isa EasternMontana)
+    _estb = _is_ie || (variant !== nothing && (variant isa EasternMontana || variant isa CentralIdaho))   # CI: estb/estab.f too
     prob1_prep = Float32[]
     if _estb && prep_sumup !== nothing && !is_ingro
         prob1_prep = Vector{Float32}(undef, 3)
         for ip in 1:3
-            pnp = ie_estock(idx.ihab, ip, sl, xc_st, xs_st, Float32(elev), ba, flog(ba), tm,
-                            sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4), idx.ifo)
+            bwp = _bw_ip(ip)
+            pnp = ie_estock(idx.ihab, ip, sl, xc_st, xs_st, Float32(elev), ba, flog(ba), _tm_ip(ip),
+                            bwp.sqregt, bwp.sqbwaf, bwp.bwb4, idx.ifo)
             v = (1f0 / (1f0 + fexp(-_stk(pnp, esb_shift, esb1)))) * sa
             v < 0.0001f0 && (v = 0.0001f0); v > 0.9990f0 && (v = 0.9990f0)
             prob1_prep[ip] = v
@@ -1929,8 +2085,8 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
             ba_pt  = clamp(pt <= length(point_ba)     ? Float32(point_ba[pt])     : ba,  1f0, 400f0)   # BAAA(NNID) clamp [1,400]
             sl_pt  =       pt <= length(point_slope)  ? Float32(point_slope[pt])  : sl                 # PSLO(NNID)
             asp_pt =       pt <= length(point_aspect) ? Float32(point_aspect[pt]) : asp                # PASP(NNID)
-            pn_pt = ie_estock(idx.ihab, idx.iprep, sl_pt, fcos(Float32(asp_pt)), fsin(Float32(asp_pt)), Float32(elev), ba_pt,
-                              flog(ba_pt), tm, sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4), idx.ifo)
+            pn_pt = ie_estock(_ihab_of(pt), idx.iprep, sl_pt, fcos(Float32(asp_pt)), fsin(Float32(asp_pt)), Float32(elev), ba_pt,
+                              flog(ba_pt), tm, bw.sqregt, bw.sqbwaf, bw.bwb4, idx.ifo)
             # PER-POINT stocking shift ESB−ESB1(NNID): each point's ingrowth stocking is corrected by ITS OWN
             # inventory prediction (estab.f:557,599). Empty ⇒ the scalar esb_shift (point-1 value) — over-corrects
             # the open points of a heterogeneous multi-point stand (the M333 AUTOES over-production bug).
@@ -1953,18 +2109,19 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # (inventory point, IPPREP) plus the calibration shift ESB−ESB1(point, IPPREP) — `esb_shift_ptip` — so SPRE cancels
     # whenever the ESB1 correction is active, and does not (shift 0) on an uncalibrated INADV/>20yr tally.
     if _estb && !is_ingro && !isempty(point_ba)
-        prob1_pt_ip = Array{Float32}(undef, _npt_pb, 3)
+        prob1_pt_ip = Array{Float32}(undef, _npt_pb, 4)                   # IPREP 1-4 (4 = ROAD, plot-data LOAD only)
         @inbounds for pt in 1:_npt_pb
             ba_pt  = clamp(pt <= length(point_ba)     ? Float32(point_ba[pt])     : ba,  1f0, 400f0)
             sl_pt  =       pt <= length(point_slope)  ? Float32(point_slope[pt])  : sl
             asp_pt =       pt <= length(point_aspect) ? Float32(point_aspect[pt]) : asp
             shift_pt = pt <= length(esb_shift_pt) ? esb_shift_pt[pt] : Float32(esb_shift)
-            for ipk in 1:3
-                pn_pt = ie_estock(idx.ihab, ipk, sl_pt, fcos(Float32(asp_pt)), fsin(Float32(asp_pt)), Float32(elev), ba_pt,
-                                  flog(ba_pt), tm, sqrt(Float32(regt)), sqrt(Float32(bwaf)), Float32(bwb4), idx.ifo)
+            for ipk in 1:4
+                bwk = _bw_ip(ipk)
+                pn_pt = ie_estock(_ihab_of(pt), ipk, sl_pt, fcos(Float32(asp_pt)), fsin(Float32(asp_pt)), Float32(elev), ba_pt,
+                                  flog(ba_pt), _tm_ip(ipk), bwk.sqregt, bwk.sqbwaf, bwk.bwb4, idx.ifo)
                 shift_ip = isempty(esb_shift_ptip) ? shift_pt :
-                           esb_shift_ptip[clamp(pt, 1, size(esb_shift_ptip, 1)), ipk]
-                e1_ip = !isempty(esb1_ptip) ? Float32(esb1_ptip[clamp(pt, 1, size(esb1_ptip, 1)), ipk]) :
+                           esb_shift_ptip[clamp(pt, 1, size(esb_shift_ptip, 1)), min(ipk, size(esb_shift_ptip, 2))]
+                e1_ip = !isempty(esb1_ptip) ? Float32(esb1_ptip[clamp(pt, 1, size(esb1_ptip, 1)), min(ipk, size(esb1_ptip, 2))]) :
                         (pt <= length(esb1_pt) ? Float32(esb1_pt[pt]) : Float32(esb1))
                 (isempty(esb_shift_ptip) != isempty(esb1_ptip)) && (e1_ip = NaN32)   # mismatched sources ⇒ combined shift
                 v = (1f0 / (1f0 + fexp(-_stk(pn_pt, shift_ip, e1_ip)))) * sa
@@ -2007,8 +2164,10 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # forest 108, OCURNF(ifo,PP)=0) over-establish and over-grow (#143: PP htg1≈4.22 vs DF≈1.50 ⇒ BA 6.5×). Now
     # multiplied in via autoes_ocurnf(variant,ifo,sp) (XESMLT=1 default). EM has its table; other variants→1.0.
     # occ = OCURHT·XESMLT·OCURNF (estab.f); SPECMULT sets the per-species XESMLT (esnutr.f 95), default 1.0.
-    occ = Float32[ie_ocurht(idx.ihab, sp) * (variant === nothing ? 1f0 : autoes_ocurnf(variant, Int(idx.ifo), sp)) *
-                  (isempty(spec_mult) ? 1f0 : get(spec_mult, Int32(sp), 1f0)) for sp in 1:nsp]
+    _occ(ih, sp) = ie_ocurht(ih, sp) * (variant === nothing ? 1f0 : autoes_ocurnf(variant, Int(idx.ifo), sp)) *
+                   (isempty(spec_mult) ? 1f0 : get(spec_mult, Int32(sp), 1f0))
+    occ = Float32[_occ(idx.ihab, sp) for sp in 1:nsp]
+    occ_pt = Float32[_occ(ih, sp) for sp in 1:nsp, ih in point_ihab]
     # OVER(i) = per-species OVERSTORY basal area (D≥REGNBK) at the tally point (dense.f:214 OVER(ISPC,IP)).
     # ESPADV/ESPXCS/ESPSUB add a per-species "seed-source present" bump when OVER(i)>9.95 (a species with
     # overstory ⇒ higher regen probability). jl formerly hardcoded over=0 ⇒ the bump NEVER fired ⇒ species with
@@ -2027,32 +2186,36 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # emit path is numerically faithful for EM. `is_ie` (below) still gates the IE-ONLY tally internals (PSUB add,
     # prep_active, per-point PROB1) so the validated EM tally TPA + RNG stream stay byte-identical — emit only adds
     # the per-record height/WK4 emission over the SAME draws.
-    _is_em = variant !== nothing && variant isa EasternMontana
-    emit_recs = (_is_ie || _is_em) ? NTuple{5,Float64}[] : nothing
-    emit_plot = (_is_ie || _is_em) ? Int[] : nothing
-    emit_best = (_is_ie || _is_em) ? Bool[] : nothing
-    emit_abirth = (_is_ie || _is_em) ? Float32[] : nothing
-    ph_dil = (_is_ie || _is_em) ? Float32[] : nothing
-    ph_note = (_is_ie || _is_em) ? Int[] : nothing
+    emit_recs = _estb ? NTuple{5,Float64}[] : nothing
+    emit_plot = _estb ? Int[] : nothing
+    emit_best = _estb ? Bool[] : nothing
+    emit_abirth = _estb ? Float32[] : nothing
+    ph_dil = _estb ? Float32[] : nothing
+    ph_note = _estb ? Int[] : nothing
+    ph_itpp = _estb ? Int32[] : nothing
     ihtser = _IE_MYHTS[clamp(Int(idx.ihab), 1, length(_IE_MYHTS))]
     tally = ie_autoes_tally(seed0 = seed0, nplots = Int(dupnpt), ihab = idx.ihab, iser = idx.iser,
                             ifo = idx.ifo, iprep = idx.iprep, iphy = idx.iphy, xcos = xc_sp, xsin = xs_sp,
-                            slo = sl, elev = Float32(elev), baa = ba, regt = Float32(regt),
-                            bwaf = Float32(bwaf), bwb4 = Float32(bwb4), prob1 = prob1, dupnpt = Float32(dupnpt),
+                            slo = sl, elev = Float32(elev), baa = ba, regt = tm,
+                            bw_hist = bw_hist, idsdat = Int(idsdat), kdt = Int(kdt), zprep = zprep, prob1 = prob1, dupnpt = Float32(dupnpt),
                             occ = occ, over = over, time = tm, is_ingro = is_ingro, nstore = nstore, pnn = pnn,
+                            xstore = xstore, xstore_fresh = xstore_fresh,
                             nsp = nsp, idup = Int(idup), tally_pt = tally_pt, wk6fill = Int(dupnpt),
                             point_slope = point_slope, point_aspect = point_aspect, prep_sumup = prep_sumup,
                             prob1_prep = prob1_prep, is_ie = _estb, pasmax = pasmax, prob1_pt = prob1_pt,
-                            emit = emit_recs, tottpa_out = tottpa_out, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, time_h = time_h, ph_height = ph_height,
+                            emit = emit_recs, tottpa_out = tottpa_out, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height,
+                            point_ihab = point_ihab, point_iphy = point_iphy, occ_pt = occ_pt,
                             ihtser = ihtser, gentim = Float32(gentim), call_espadv = call_espadv, gentim_plot = gentim_plot,
+                            htadj = isempty(ht_adj) ? Float32[] : Float32[get(ht_adj, Int32(sp), 0f0) for sp in 1:nsp],
                             # Per-point species tables (ESPADV/ESPSUB/ESPXCS run per inventory point with THAT point's
                             # post-growth BAAA(NNID) and OVER(·,NNID), estab.f) — every tally type, like the PROB1.
                             point_baa = point_ba,
                             over_pt = over_pt,
                             plant_sp = plant_sp, ipprep_in = ipprep_in, ipprep_out = ipprep_out,
-                            prob1_pt_ip = prob1_pt_ip, nstore_ptip = nstore_ptip, match_plprob = match_plprob)
+                            prob1_pt_ip = prob1_pt_ip, nstore_ptip = nstore_ptip, match_plprob = match_plprob,
+                            rpt = rpt)
     return (tally = tally, tally_pt = tally_pt, prob1 = prob1, idx = idx, emit = emit_recs, emit_plot = emit_plot,
-            emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate = ph_dil, ph_note = ph_note)
+            emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate = ph_dil, ph_note = ph_note, ph_itpp = ph_itpp)
 end
 
 # =============================================================================
@@ -2069,12 +2232,11 @@ end
 # STOADJ≈0 no-stocking branch (which still samples the preps its planted trees' ESSUBH reads).
 # estab.f:109 DATA MYTYPE (shared estb/estab.f): GROWTH habitat index ITYPE (1..30, the NI types) → ESPREP series.
 const _ESTB_MYTYPE = Int8[1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 2, 2, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1]
-# ITYPE as /PLOT/ holds it: IE/EM/KT habtyp.f store it in habitat_input; CI stashes ICINDX there, so re-derive CI's
-# ITYPE = NIHMAP(ICINDX) (ci/habtyp.f:83-88). An out-of-range ITYPE takes the variant grinit.f default
+# ITYPE as /PLOT/ holds it now (`cur_itype`; CI: `ci_itype`). An out-of-range ITYPE takes the variant grinit.f default
 # (IE/CI 4, EM 29, KT 17).
 function _estb_mytype(s::StandState)::Int
     v = s.variant
-    it = v isa CentralIdaho ? ci_habtyp(Int(s.plot.habitat_code))[2] : Int(s.plot.habitat_input)
+    it = v isa CentralIdaho ? ci_itype(s.plot, s.plot.rd_itype3) : cur_itype(s.plot)
     (1 <= it <= 30) || (it = v isa EasternMontana ? 29 : v isa Kootenai ? 17 : 4)
     return Int(_ESTB_MYTYPE[it])
 end
@@ -2090,25 +2252,17 @@ end
 
 function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Bool, kdt::Integer, inv_year::Integer,
                              icyc::Integer, year::Integer, next_year::Integer, ihab_code::Integer, baaa::Float32,
-                             es_slope::Float32, es_aspect::Float32)
+                             es_slope::Float32, es_aspect::Float32, gradd_ba::Float32)
     prep_sumup = nothing
     p = s.plot
     # LOAD (ESHAP): estab.f:167-170 clears it once the call is >20 yr past the inventory, :246 on an ingrowth call;
     # esetpr.f (below) on a MECHPREP/BURNPREP. Never set again ⇒ a later disturbance tally samples ESPREP.
     (kdt + 1 - inv_year > 20 || is_ingro) && (est.load = false)
     if _ntally == 1 && !is_ingro
-        pmech_pct = nothing; pburn_pct = nothing
-        for a in s.control.schedule
-            (a.icflag == Int32(493) || a.icflag == Int32(491)) || continue
-            ay = Int(a.year)
-            idt = (0 < ay < 1000) ? (ay == icyc ? year : -1) : ay
-            (year <= idt < next_year) || continue
-            a.icflag == Int32(493) ? (pmech_pct = a.params[2]) : (pburn_pct = a.params[2])
-        end
-        if pmech_pct !== nothing || pburn_pct !== nothing
+        ep = esetpr_current(s)                     # estab.f:264 ESETPR over [IDSDAT, KDT] (estab_prep_tally!)
+        if ep.ialn2 == 1 || ep.ialn3 == 1
             est.load = false                                                    # esetpr.f IP=0
-            es = ie_esetpr(pmech_pct, pburn_pct)
-            prep_sumup = ie_esetpr_normalize(0f0, es.pmech, es.pburn, es.ialn2, es.ialn3)
+            prep_sumup = ie_esetpr_normalize(0f0, ep.pmech, ep.pburn, ep.ialn2, ep.ialn3)
         elseif est.load
             # estab.f:338-348 LOAD=1: IPPREP from the plot data (no SITEPREP on the tree rows ⇒ 1 = NONE on every
             # plot); ESPREP is not called. The DO 183 WK6 draws are still consumed by the tally.
@@ -2128,11 +2282,53 @@ function _autoes_prep_sumup!(s::StandState, est, _ntally::Integer, is_ingro::Boo
             # MYTYPE 1, ESTAB ISER 5; DENSE BA 103.98 vs point-1 BAAA 420.8): live PNONE/PMECH/PBURN 0.5041/0.4955/0.0003,
             # jl 0.6363/0.3636/0.0001 ⇒ 25 vs 18 MECH plots ⇒ the IPREP-2 species mix / ESSUBH heights on 7 plots ⇒
             # 2020 TPA 340 vs 339 after every THIN on that stand.
-            pn0, pm0, pb0 = ie_esprep(_estb_mytype(s), p.aspect, p.slope, _estb_dense_ba(s), p.elevation)
+            pn0, pm0, pb0 = ie_esprep(_estb_mytype(s), p.aspect, p.slope, gradd_ba, p.elevation)
             prep_sumup = ie_esetpr_normalize(pn0, pm0, pb0, 0, 0)
         end
     end
     return prep_sumup
+end
+
+# estab.f:333-399 at the head of an ESTAB call: IPPREP of the DUPNPT plots, in processing order (`est.es_ipprep`). A fresh tally takes
+# the plot data's preps (LOAD=1 ⇒ `sumup` nothing) or samples `sumup` with the first DUPNPT draws of the seed0 stream; the ingrowth
+# catch-all has PNONE=1 (:241-258), so every plot 1; a continuation keeps what the fresh tally left (:341).
+function _estb_site_preps!(s::StandState, est, sumup, ntally::Integer, seed0::Integer, idup::Integer)
+    ntally == 1 || ntally == 99 || return nothing
+    n = Int(est.eshap.nptids) * Int(idup)
+    est.es_ipprep = if ntally == 99
+        fill!(view(est.eshap.ipprep, 1:n), Int32(1)); ones(Int32, n)
+    elseif sumup === nothing
+        es_load_ipprep!(s, idup)
+    else
+        rng = IEEstabRNG(isodd(seed0) ? seed0 : seed0 + 1)
+        es_sample_ipprep!(s, sumup, Float32[ie_esrann!(rng) for _ in 1:n], idup)
+    end
+    return nothing
+end
+
+# PLPROB (estab.f:302-315): Σ PROB/DUP of the trees with DBH < REGNBK by inventory point ITRE(I), points 1..npid.
+function _small_tpa_by_point(s::StandState, npid::Int, dup::Float32)
+    v = zeros(Float32, npid); t = s.trees
+    @inbounds for i in 1:t.n
+        t.dbh[i] < 2.999f0 || continue
+        pid = Int(t.plot_id[i]); 1 <= pid <= npid && (v[pid] += t.tpa[i] / dup)
+    end
+    return v
+end
+
+# estab.f:473-493 per plot group: the ESSUBH inputs of its PLANT/NATURAL trees.
+_es_point_inputs(baaa, pslo, pasp, ihab, iphy)::Vector{EsPointInputs} =
+    EsPointInputs[(baa = clamp(baaa[k], 1f0, 400f0), xcos = fcos(pasp[k]) * pslo[k], xsin = fsin(pasp[k]) * pslo[k], slo = pslo[k],
+                   ihtser = _IE_MYHTS[ihab[k]], iphy = Int(iphy[k])) for k in eachindex(baaa)]
+
+# estb/estab.f:301-326 calibration intercept: TPACRE = Σ PROB of the D<REGNBK (2.999) records (floored 1),
+# ESA = logistic(−5.17397 + 0.85131·ln TPACRE) clamped [0.10, 0.90], ESB = −ln(1/ESA − 1). Returns (ESB, TPACRE).
+function _estab_esb(s::StandState)
+    tpacre = 0f0
+    @inbounds for i in 1:s.trees.n; s.trees.dbh[i] < 2.999f0 && (tpacre += s.trees.tpa[i]); end
+    tpacre < 1f0 && (tpacre = 1f0)
+    esa = clamp(1f0 / (1f0 + fexp(-(-5.17397f0 + 0.85131f0 * flog(tpacre)))), 0.10f0, 0.90f0)
+    return -flog(1f0 / esa - 1f0), tpacre
 end
 
 function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,NamedTuple} = nothing)::Bool
@@ -2141,29 +2337,41 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     est = s.estab
     est.es_aut_first = Int32(0); empty!(est.es_aut_plot)   # this cycle's natural-record plot tags (set when booking)
     empty!(est.es_plot_dil); est.es_plot_nph = Int32(0)    # this cycle's PLANT DILATEs (set by the tally)
+    est.es_plot_itpp = Int32[]                             # this cycle's per-plot ITPP (set by a stocked tally; else ITPP=0)
     # STOCKADJ (esin.f opt 13 → activity 440, fired by ESNUTR esnutr.f:88 STOADJ=PRMS(1)). ESNUTR processes the due
     # 440 at the TOP of every cycle's establishment seam, BEFORE (and independent of) the LAUTAL/LINGRW tally gate
     # below, and STOADJ is a PERSISTENT stand variable (esinit.f:49 = 1.0; putstd/getstd REALS(84)): the value set by
     # a fired STOCKADJ — or the 0.0 set at keyword-read time by NATURAL (esin.f:253) / NOAUTOES→ESNOAU (esin.f:788) —
     # carries into every later cycle until another STOCKADJ fires. (Formerly reset to 1.0 each cycle ⇒ a STOCKADJ
     # held for one cycle only and NATURAL/NOAUTOES never suppressed natural regen: live 364 vs jl 911 TPA.)
-    # The estab.f:217 "unlisted KODFOR ⇒ STOADJ=0" site is unreachable for IE/EM: forkod.f always rewrites KODFOR to
-    # a JFOR member (IE {103,104,105,106,621,110,113,114,116,117,118}, EM {102,108,109,111,112,115}), all in IFORCD.
     let per0 = round(Int, fint), yr0 = Int(current_cycle_year(s)), icyc0 = Int(s.control.cycle) + 1
-        for a in s.control.schedule
+        # ESNUTR's OPFIND/OPGET order (OPSORT: date, then input order — opexpn_estab!'s every-cycle copies come last);
+        # the last one sets STOADJ.
+        best = (typemin(Int), 0); val = est.stoadj
+        for (k, a) in enumerate(s.control.schedule)
             a.icflag == Int32(440) || continue
             ay = Int(a.year)
-            aidt = (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay     # cycle number → this cycle's year; else calendar
+            # cycle number → this cycle's year; ≤ 0 = every cycle (opexpn.f:50-100) → this cycle's year; else calendar
+            aidt = ay <= 0 ? yr0 : (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay
             (yr0 <= aidt < yr0 + per0) || continue
-            est.stoadj = a.params[1]
+            key = (aidt, k)
+            key > best && (best = key; val = a.params[1])
         end
+        est.stoadj = val
     end
-    # INADV=1 bare-stand bypass (estab.f:319,511 `IF(INADV.EQ.1 .OR. NTALLY.NE.1) GO TO …`): on a bare stand FVS
-    # runs the establishment scheduler REGARDLESS of the LAUTAL/LINGRW auto-tally flags (so a bare stand with
-    # NOAUTALY/NOINGROW still gets the PLANT-forced / bare ingrowth — rule (4)/(3) below). est.inadv persists from
-    # the cycle-1 latch (line ~1771); catch cycle-1 inline before it's latched. NON-bare stands (INADV=0) keep the
-    # original gate exactly ⇒ byte-identical.
-    _bare = est.inadv || (Int(s.control.cycle) + 1 == 1 && s.trees.n == 0)
+    # estab.f:212-218: a KODFOR (post-FORKOD, `KODFOR=JFOR(IFOR)`) that is not in IFORCD takes IFO=4 AND sets the
+    # persistent STOADJ=0.0 — every ESTAB call, so a STOCKADJ fired by ESNUTR just before (esnutr.f:88) never reaches
+    # the stocked branch (estab.f:504/653/958/1077). STOADJ is read only inside ESTAB, so zeroing it here (after this
+    # cycle's 440s, before the tally gate below) is the same. Reachable only in CI: ci/forkod.f:42 JFOR 406/413/414 are
+    # not in ci/blkdat.f:127 IFORCD; IE/EM/KT FORKOD always leave an IFORCD member (IE/KT 613 → 113, ie/forkod.f:146).
+    # MEASURED FVSci_up STDINFO 406/413 + STOCKADJ 1.0 + PLANT: .sum = the STOCKADJ-0 no-stocking run.
+    any(==(stand_kodfor(s)), _IE_ESTAB_IFORCD) || (est.stoadj = 0f0)
+    # No bare-stand bypass: ESNUTR has none (estb esnutr.f — LAUTAL :264, the TALLY continuation :298, LINGRW :313 whose
+    # ITRN.EQ.0 .AND. ICYC.EQ.1 bare-ingrowth test :331 sits INSIDE `IF (LINGRW)`, the PLANT/NATURAL catch-all :345;
+    # INADV is read only by ESTAB's ESB calibration, estab.f:319/511). A former `|| est.inv_bare` term here was inert
+    # (fu-1224): with LAUTAL = LINGRW = .FALSE. the scheduler below can only fire through a user tally (_utally), the
+    # continuation (_ucont) or a due PLANT/NATURAL (_catchall), each already in this gate, and the path it opened had no
+    # other side effect (idsdat's one-time init, last_xtes = 0 without LAUTAL).
     # esnutr.f:345-359: with the automatic tallies off, a PLANT/NATURAL due this cycle still CALLs ESTAB (NTALLY=99);
     # with STOADJ<0.0001 its plot loop is the no-stocking branch below — no natural record, but the per-plot ESAVE
     # chain + EMSQR that the DO 322 keyword trees' ESSUBH heights read (estab.f:957-1075). CI runs this by default
@@ -2173,12 +2381,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # only this catch-all — the same no-stocking plot chain as CI's default — and NOAUTALY+NOINGROW with STOADJ>0 the
     # stocked plot loop (the AUTOES tally machinery below, NTALLY=99); jl fell back to establish!'s replicate chain.
     # MEASURED IE plant_cal + NOAUTOES (FVSie_g16, 4 stands) and KT (FVSkt_clean, 4 stands): FVS_Summary 0 diffs (was
-    # QMD/TPA drift from 2022). CI's stocked branch (espadv/espsub/…) is not ported, so CI takes it only with STOADJ<1E-4.
-    _catchall = (s.variant isa CentralIdaho ? est.stoadj < 0.0001f0 :
-                 (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai)) &&
+    # QMD/TPA drift from 2022). CI takes it on every forest: STOADJ<1E-4 runs the no-stocking chain, STOCKADJ>0 on an
+    # IFORCD forest the stocked tally (ci/espadv.f … — see centralidaho/establishment.jl CI_AUTOES_OCURNF).
+    _catchall = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                 s.variant isa CentralIdaho) &&
         (let icyc0 = Int(s.control.cycle) + 1, y1 = Int(current_cycle_year(s)), y2 = y1 + round(Int, fint)
             any(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                     ((y1 <= Int(a.year) < y2) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc0)), s.control.schedule)
+                     (opexpn_due(s.control, Int(a.year), y1, y2, icyc0)), s.control.schedule)
         end)
     # a user TALLY/TALLYONE/TALLYTWO due this cycle (esnutr.f:157-252) is processed whatever LAUTAL/LINGRW say
     _utally = let icyc0 = Int(s.control.cycle) + 1
@@ -2186,14 +2395,14 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     end
     # …and so is the ≤19-yr continuation of an earlier TALLY (esnutr.f:298, NTALLY>0 — not gated on LAUTAL either)
     _ucont = est.ntally > 0 && (Int(current_cycle_year(s)) + round(Int, fint) - 1 - Int(est.idsdat)) <= 19
-    if !(est.lautal || est.lingrw || _bare || _catchall || _utally || _ucont)
+    if !(est.lautal || est.lingrw || _catchall || _utally || _ucont)
         # NOAUTOES stand: FVS ESNUTR still calls ESTAB for a PLANT/NATURAL due this cycle — with NTALLY=99 in the
         # estb family (esnutr.f:353-355), whose estab.f:223-230 then cancels this cycle's site preps.
-        estab_prep_npnats_estb!(s)
+        estab_ipinfo4(s) || estab_prep_npnats_estb!(s)
         return false
     end
     nsp = nspecies(s.variant)
-    # The estb habitat bracket (esplt2.f IEND/MYGRUP, = _IE_ESTAB_IEND/MYGRUP) keys off ICL5 = the FVS/NI habitat
+    # The estb habitat bracket (esplt2.f IEND/MYGRUP, estab_habitat_group) keys off ICL5 = the FVS/NI habitat
     # CODE. IE's p.habitat_code IS that code; EM's p.habitat_code is IEMTYP (1-118) whose NI code is EM_JTYPE[iemtyp]
     # (em/habtyp.f:123 KODTYP=JTYPE(IEMTYP)). The OCURHT/CHAB/ESTOCK tables + _IE_ES_XMIN are the SHARED estb data
     # (species 1-10 = WP WL DF GF WH RC LP ES AF PP), so no species crosswalk is needed — EM's dry habitats zero the
@@ -2211,10 +2420,15 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # 260), not the translated KODTYP; ICL5 unset (0) ⇒ the translated code (dbsstandin.f:593 IF(ICL5.LE.0) ICL5=KODTYP).
     # KT: ICL5 (kt_site_index_setup!: the input habitat code, or MTYPE(ITYPE) when a PV reference code is present;
     # grinit.f:185 default 571). p.habitat_code holds KKTYPE there, not an estb habitat code.
-    ihab_code = s.variant isa EasternMontana ?
-        (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
-        s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) :
-        Int(s.plot.habitat_code)
+    ihab_code = estb_habitat_code(s)
+    # estab.f:212-218 matches KODFOR — the code FORKOD LEFT, `KODFOR=JFOR(IFOR)` (kt/forkod.f:170, ie :161, em, ci :98) —
+    # against IFORCD for the forest index IFO (ESPADV/ESPSUB/ESPXCS/ESTOCK forest terms; unlisted ⇒ IFO 4, STOADJ 0).
+    # IE/EM write that mapped code back to user_forest_code, KT keeps the raw location code there (its KOTFOR/IFOR
+    # are re-derived from it), so read stand_kodfor. MEASURED FVSkt_up DEBUG ESTAB, STDINFO 11406001 (→ JFOR(8)=114):
+    # IFO=14 — jl's raw 11406001 missed IFORCD ⇒ IFO 4 ⇒ PADV RC .062 vs .174, PSUB GF .502 vs .250, LP .028 vs .105.
+    kodfor_es = stand_kodfor(s)
+    # /PLOT/ BA of the gradd.f:192 DENSE (ESPREP, estab.f:370): snapshotted by grow_cycle! before ESUCKR's sprouts
+    _gradd_ba = esg === nothing ? _estb_dense_ba(s) : Float32(esg.gradd_ba)
     per = round(Int, fint)
     year = Int(current_cycle_year(s))
     next_year = year + per
@@ -2229,7 +2443,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # for the whole run (getstd/putstd INTS(33)) and makes estab.f SKIP the ESB inventory-stocking calibration in
     # EVERY cycle (estab.f:319/511). A bare stand has itrn==0 at cycle 1 (pre-regen) — the same condition that
     # triggers the LINGRW ingrowth path — so detect it here and latch the persistent flag.
-    icyc == 1 && itrn == 0 && (est.inadv = true)
+    # The latch itself now lives at stand setup (simulate.jl setup_growth!, on the INVENTORY record count IREC1 —
+    # initre.f:280-289): the former `icyc == 1 && itrn == 0` here read the POST-HARVEST ITRN, so a cycle-1 clearcut
+    # was mistaken for a bare inventory and lost the estab.f:319/511 ESB calibration.
     # User-scheduled TALLY/TALLYONE/TALLYTWO (esin.f 16/11/12; esnutr.f:163-252): a 427/428/429 whose date falls in
     # THIS cycle's window [year,next_year) and is not stale (KDT+1-IDSDAT ≤ 20) forces a tally, overriding the
     # automatic AUTOES rules. NTALLY = IACTK-427 collapsed to {1 (TALLY/TALLYONE), 2 (TALLYTWO continuation)}. The
@@ -2243,7 +2459,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # engine/establishment.jl:337-339). Drives the rule-6 catch-all so a planted stand gets automatic ingrowth in the
     # plant cycle. (fvscyc = icyc for cycle-number-encoded dates.)
     npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                        ((year <= Int(a.year) < next_year) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc)),
+                        (opexpn_due(s.control, Int(a.year), year, next_year, icyc)),
                    s.control.schedule)
     # Species of the PLANT/NATURAL trees co-located on each plot THIS tally (estab.f:970-985 DO 322 IPNSPE=PRMS(1)),
     # to merge into the AUTOES NBEST best/excess pool (ie_autoes_tally). Same due-window + non-zero-TPA filter as
@@ -2252,7 +2468,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     _plant_sp = Int[]; _plant_acts = Any[]
     for a in s.control.schedule
         ((a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-         ((year <= Int(a.year) < next_year) || (0 < Int(a.year) < 1000 && Int(a.year) == icyc))) || continue
+         (opexpn_due(s.control, Int(a.year), year, next_year, icyc))) || continue
         (length(a.params) >= 3 && Float32(a.params[2]) > 0.001f0 && Float32(a.params[3]) > 0.001f0) || continue
         (1 <= round(Int, a.params[1]) <= nsp) || continue
         push!(_plant_sp, round(Int, a.params[1])); push!(_plant_acts, a)
@@ -2264,62 +2480,28 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
     _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0
     est.last_xtes = 0f0                       # consume the removal fraction (one cycle only)
-    fire || return false
+    (fire && !estab_ipinfo4(s)) || return false      # esnutr.f:376-381: every plot nonstockable ⇒ GOTO 300, no ESTAB
     year in est.autoes_years_done && return false   # AUTOES own re-entry guard
     estab_prep_tally!(s, _ntally, Int(est.idsdat), kdt)   # ESTAB site-prep status: ESETPR (NTALLY=1) / cancel (>1, 99) (NOT establish!'s years_done — a PLANT this cycle must NOT suppress the natural tally, estab.f runs both together)
 
     p = s.plot
-    # esplt2.f:166-202 IPTIDS: plot group NN reads inventory point NNID=IPTIDS(NN) (estab.f:429/473) and books its trees
-    # there (ITRE=NNID). A nonstockable point (first record IMC1=8) is NOT in the list, so the later stockable points shift
-    # down — jl's identity NN=point mapping put clim_iet's nonstockable plot 7 (BA 0) in the tally and dropped plot 11
-    # (MEASURED FVSie_up DEBUG ESTAB: NNID 1-6,8-11; jl point_ba [.., 270.4, 0.0, 157.1, ..]). Identity when no point is
-    # nonstockable. `_es_nn(pid)` = the NN of an internal point (0 ⇒ not an establishment point).
+    # esplt2.f IPTIDS: plot group NN reads inventory point NNID=IPTIDS(NN) (estab.f:429/473) and books its trees there
+    # (ITRE=NNID): its BAAA, BAAINV, PLPROB, OVER, and the site data PSLO, PASP, IPHAB, IPHYS. A nonstockable point is not in the
+    # list, so the later points shift down (MEASURED FVSie_up DEBUG ESTAB clim_iet: NNID 1-6,8-11), and a plot added for the design
+    # can name a real point a second time (esplt2.f:184-193). Hence: accumulate by point, then read by NN (`_by_nn`).
     iptids = estab_iptids(s)
     nptids = length(iptids)
-    _es_nnof = zeros(Int, max(maximum(iptids), length(p.point_ids)))
-    for (nn, pid) in enumerate(iptids); _es_nnof[pid] == 0 && (_es_nnof[pid] = nn); end
-    _es_nn(pid::Integer) = (1 <= pid <= length(_es_nnof)) ? _es_nnof[pid] : 0
-    _es_ident = iptids == collect(1:nptids)
-    idup   = max(1, cld(Int(est.minrep), nptids))   # MINPLOTS keyword (esin.f MINREP; default 50)
+    _npid = maximum(iptids)
+    _by_nn(v::Vector) = [v[pid] for pid in iptids]
+    pslo_es = _by_nn(est.eshap.pslo); pasp_es = _by_nn(est.eshap.pasp)
+    ihab_es = _by_nn(est.eshap.iphab); iphy_es = _by_nn(est.eshap.iphys)
+    idup   = estab_idup(nptids, est.minrep)         # MINPLOTS keyword (esin.f MINREP; default 50)
     dupnpt = Float32(nptids * idup)
-    # ★ EMPTY-INVENTORY-POINT PSLO/PASP (esplt2.f:168-227). When PROJECTABLE trees exist (IPTKNT>0 ⟺ s.trees.n>0),
-    # esplt2.f pads the point list to IPTINV−NONSTK with empty points (no tree record) whose PSLO/PASP are set to −1
-    # (:184-193) and then RESOLVED to the STAND slope/aspect XXSLP/XXASP (:216-227, XXSLP=ISLOP·0.01, XXASP=IASPEC·
-    # 0.0174533) — NOT 0. The FIA reader (fia_database.jl) fills these empty points with 0, which is correct ONLY for
-    # the IPTKNT==0 path (a bare / all-dead stand takes esplt2.f's top block and empty points keep the BLKDAT 0). For
-    # IPTKNT>0 the reader's 0 is WRONG: ESTPP's BB carries −2.76·PSLO, so a spurious 0 slope on the empty points of a
-    # sloped stand UN-suppresses trees-per-plot ⇒ AUTOES ingrowth OVER-produces (MEASURED FVSie_g16 39598164010690
-    # @2039: oracle empty-point PSLO 0.65 ⇒ ITPP 20/21, jl 0 ⇒ ITPP 46/34; +30–120 TPA/cycle across the 4-point
-    # sparse `none` stands). The appended empty points are exactly those with p.point_ids[k]==0 (see below). Build a local corrected copy — never mutate
-    # p.point_slope (a later cycle's established trees must not turn an inventory-empty point into a tree point; PSLO
-    # is frozen at inventory). Bare stands (s.trees.n==0) keep the reader's values (IPTKNT==0 / IPINFO=0 path).
-    # An inventory-empty point is exactly one with p.point_ids[k]==0 (the reader's IPVEC, MAXPLT-sized and zero-init;
-    # the inventory tree points get their raw plot number ≥1, the appended empty points stay 0). This is frozen at
-    # inventory read — established trees never rewrite IPVEC — so it is the correct inventory-emptiness test.
-    pslo_es = p.point_slope; pasp_es = p.point_aspect
-    # The IPTKNT>0 test is an INVENTORY property: initre.f:280-292 sets LSTKNT=1 ⇒ IPTKNT=0 (:323) when no projectable
-    # tree was read (IREC1<1, the EZCRUISE/INADV latch) — even if dead records gave esplt1 points — so esplt2.f:72-77
-    # keeps NPTIDS=IPTINV−NONSTK with the unset PSLO/PASP=0 for the record-less points for the WHOLE run. Testing the
-    # current s.trees.n turned that 0 into the stand slope from cycle 2 on, once the cycle-1 ingrowth existed (FIA IE
-    # 49325473020004 plant, 8 dead records on 3 of 4 points: live ESTAB debug point 4 SLO 0.00 ASP 0, jl 0.45/71°).
-    if s.trees.n > 0 && !est.inadv && !isempty(p.point_slope)
-        _need = false
-        @inbounds for k in 1:length(p.point_slope)
-            (k > length(p.point_ids) || p.point_ids[k] == 0) && (_need = true; break)
-        end
-        if _need
-            pslo_es = copy(p.point_slope); pasp_es = copy(p.point_aspect)
-            @inbounds for k in 1:length(pslo_es)
-                if k > length(p.point_ids) || p.point_ids[k] == 0
-                    pslo_es[k] = Float32(p.slope_raw) * 0.01f0; pasp_es[k] = Float32(p.aspect_deg) * 0.0174533f0   # esplt2.f:54-55,219,224 XXSLP/XXASP
-                end
-            end
-        end
-    end
-    # PSLO(NNID)/PASP(NNID) in plot-group (NN) order (estab.f:475-476).
-    if !_es_ident && !isempty(pslo_es)
-        pslo_es = Float32[pid <= length(pslo_es) ? pslo_es[pid] : Float32(p.slope_raw) * 0.01f0 for pid in iptids]
-        pasp_es = Float32[pid <= length(pasp_es) ? pasp_es[pid] : Float32(p.aspect_deg) * 0.0174533f0 for pid in iptids]
+    # The report accumulators of this ESTAB call (estab.f:160-193 zeroed, DO 177 inventory pass :303-313); an ingrowth call
+    # (NTALLY 99 ⇒ INGRO=1) reports FVS_Regen_Ingrow instead (:1532 GO TO 258).
+    if _ntally != 99 && regen_rpt_open!(s, :estb, kdt, _ntally, idup, dupnpt) !== nothing
+        regen_rpt_inventory!(s.estab.rpt, s)
+        s.estab.rpt.zharv = Float32(est.idsdat)                          # estab.f:158 ZHARV=FLOAT(IDSDAT)
     end
     # AUTOES ESRANN seed chain (estab.f:290-295 + the per-plot ESAVE reseed). A NEW disturbance/ingrowth tally
     # (NTALLY==1|99) draws seed0 = ESRANN(es_stream) from the continuing establishment stream, then advances the
@@ -2332,9 +2514,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # was iet01-specific (ihab 10, MAXTPP 25). Using it for a stand at another habitat (e.g. under-stocked
     # 550→ihab 9, MAXTPP 21 ⇒ body 127) advanced the stream WRONG and desynced every tally after the first
     # (jl 2nd seed 61677 vs live 61997). Deriving body_es from THIS stand's ihab makes the seed chain bit-exact
-    # vs live (43303→61997→49053 on the under-stocked fixture).
-    _idx_es = ie_estab_indices(ihab_code, Int(p.user_forest_code))
-    body_es = 16 + 3 * nsp + 2 * _IE_MAXTPP[_idx_es.ihab]
+    # vs live (43303→61997→49053 on the under-stocked fixture). IHAB is the plot's own.
+    body_es = Int[16 + 3 * nsp + 2 * _IE_MAXTPP[ih] for ih in ihab_es for _ in 1:idup]
     if _ntally == 1 || _ntally == 99
         # estab.f:290-295 CALL ESRANN(DRAW) draws seed0 from the SHARED establishment stream ESS0 (ESRNCM),
         # the SAME stream ESUCKR's BACHLO(0,0.5,ESRANN) advances when a disturbance (fire/thin/salvage) removed
@@ -2373,6 +2554,18 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # (seed0 draw + post-tally ESS0) is already faithful; book nothing here, leave NSTORE/PNN/ESB untouched.
     # (The :1077 NBEST skip ⇒ planted IMC=1 and :1559/:1611 are report-only.) Measured live FVSie_g16 bare PLANT
     # stand: NOAUTOES / NATURAL / STOCKADJ 0.0 all give 364 TPA @2002 (planted only), jl was 911.
+    # /ESHAP/ ZMECH/ZBURN for this call: an ingrowth tally sets both to ZHARV=FLOAT(KDT+1)−SHORTY (estab.f:250-255); a
+    # fresh tally takes ESETPR's prep years (the last BURNPREP/MECHPREP activity, 0 if none) floored at ZHARV=IDSDAT
+    # (:158, :265-268); a continuation skips ESETPR (:264) and keeps the COMMON values.
+    if _ntally == 99
+        _zh = Float32(next_year) - Float32(max(1, unsafe_trunc(Int, ((_xtes_shorty / est.thres1) * Float32(fint)) + 0.5f0)))
+        est.zmech = _zh; est.zburn = _zh
+    elseif _ntally == 1
+        _zh = Float32(est.idsdat)
+        _ep = esetpr_current(s)
+        est.zmech = max(_ep.zmech, _zh); est.zburn = max(_ep.zburn, _zh)
+    end
+    est.rpt isa RegenRpt && (est.rpt.zmech = est.zmech; est.rpt.zburn = est.zburn)
     if est.stoadj < 0.0001f0
         # The no-stocking branch still runs estab.f:333-399 before the plot loop — the DO 183 WK6 draws (the first
         # DUPNPT draws of the seed0 stream) and, on NTALLY=1, the ESPREP/ESETPR site-prep sample — and :473-482 sets
@@ -2381,47 +2574,50 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # FVSkt ktt01 bare PLANT stand, NOAUTOES: plots 1-41 NONE, 42-48 MECH, 49-50 BURN; WL HHT 3.80 on plot 42,
         # jl 4.25).
         _baaa0 = isempty(s.density.point_ba) ? 0f0 : s.density.point_ba[min(iptids[1], length(s.density.point_ba))]
-        _sl0 = isempty(pslo_es) ? Float32(p.slope_raw) * 0.01f0 : Float32(pslo_es[1])
-        _as0 = isempty(pasp_es) ? Float32(p.aspect_deg) * 0.0174533f0 : Float32(pasp_es[1])
         _ps = _autoes_prep_sumup!(s, est, _ntally, _ntally == 99, kdt, inv_year, icyc, year, next_year, ihab_code,
-                                  _baaa0, _sl0, _as0)
-        if _ntally == 99
-            # estab.f:241-258 (the one estb file IE/EM/KT/CI share): the ingrowth catch-all sets PNONE=1 ⇒ every plot
-            # IPREP 1 — for every estb variant, not CI only (inert on the measured IE/KT/EM NOAUTOES cases).
-            est.es_ipprep = ones(Int32, Int(dupnpt))
-        elseif _ntally == 1
-            if _ps === nothing
-                est.es_ipprep = ones(Int32, Int(dupnpt))
-            else
-                _rng = IEEstabRNG(isodd(seed0) ? seed0 : seed0 + 1)
-                _wk6 = Float32[ie_esrann!(_rng) for _ in 1:Int(dupnpt)]
-                est.es_ipprep = Int32.(ie_esetpr_sample(_ps, _wk6, nptids, idup))
+                                  _baaa0, pslo_es[1], pasp_es[1], _gradd_ba)
+        _estb_site_preps!(s, est, _ps, _ntally, seed0, idup)
+        if est.rpt isa RegenRpt                                  # estab.f:1452-1455 for every plot (ITPP=0: no naturals)
+            for k in 1:Int(dupnpt)
+                _ip = k <= length(est.es_ipprep) ? Int(est.es_ipprep[k]) : 1; (1 <= _ip <= 4) || (_ip = 1)
+                est.rpt.sumpre[_ip] += 1f0; est.rpt.sumpre[5] += 1f0
+                _ih = ihab_es[div(k - 1, idup) + 1]; _ih <= 16 && (est.rpt.ihabt[_ih] += 1)
+                est.rpt.sumprb += 0.00001f0                       # :474 PROB1(NCOUNT)=0.00001 (report prints 0)
             end
         end
-        let _idx = ie_estab_indices(ihab_code, Int(p.user_forest_code)), _opba = zeros(Float32, nptids)
+        let _opba = zeros(Float32, _npid)
             _pi = p.pi; _gs = p.gross_space
             _ord, _dbhv, _tpav, _plv, _ = estab_dense_view(s)                    # pre-ESCPRS when esnutr.f:391 compressed
             @inbounds for i in _ord
                 d = _dbhv[i]; d < 2.999f0 && continue                         # dense.f:212 REGNBK
-                pid = _es_nn(Int(_plv[i])); pid == 0 && continue               # BAAA(NNID) of plot group NN
+                pid = Int(_plv[i]); 1 <= pid <= _npid || continue              # BAAA(NNID)
                 _opba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
             end
-            est.es_pt_hin = map(1:nptids) do k
-                baa_k = clamp(_opba[k], 1f0, 400f0)
-                sl_k = (k <= length(pslo_es)) ? Float32(pslo_es[k]) : _sl0
-                as_k = (k <= length(pslo_es)) ? ((k <= length(pasp_es)) ? Float32(pasp_es[k]) : 0f0) : _as0
-                (baa_k, fcos(as_k) * sl_k, fsin(as_k) * sl_k, sl_k)::NTuple{4,Float32}
-            end
-            est.es_hin_ihtser = Int32(_IE_MYHTS[clamp(Int(_idx.ihab), 1, length(_IE_MYHTS))])
-            est.es_hin_iphy = Int32(_idx.iphy)
+            est.es_pt_hin = _es_point_inputs(_by_nn(_opba), pslo_es, pasp_es, ihab_es, iphy_es)
+        end
+        # A FRESH tally (NTALLY=1; the ingrowth catch-all enters as NTALLY=1 too, :256) runs label 44's DO 12 reset
+        # (estab.f:282-288 ESB1(I)=PNN(I)=0, NSTORE(I)=0, ESB=0) and the :319-326 calibration ESB (INADV=0) BEFORE the
+        # :504 STOADJ test — only ESB1(NCOUNT)/NSTORE/PNN (:533-545, inside the stocking block) are skipped. A later
+        # NTALLY=2 continuation under a STOCKADJ>0 then applies PN+ESB−ESB1 with ESB1=0 (:579). MEASURED FVSci_up
+        # forest 412, ESTAB 1990 (STOADJ 0, ci/esinit.f) + STOCKADJ 2000 0.8: the 2009 continuation prints
+        # "ESB(ACT)=-0.7231  ESB1(PRED)= 0.0000"; jl kept no shift ⇒ PROB1 0.761 vs 0.724 ⇒ 2010 TPA 1648 vs 556.
+        if _ntally == 1 || _ntally == 99
+            _dn = Int(dupnpt)
+            est.es_nstore = zeros(Int32, _dn); est.es_pnn = zeros(Float32, _dn)
+            empty!(est.esb_shift_pt); empty!(est.esb1_pt)
+            est.esb_shift_ptip = Array{Float32}(undef, 0, 0); est.esb1_ptip = Array{Float32}(undef, 0, 0)
+            _esb = (!est.inadv && (next_year - inv_year) <= 20) ? _estab_esb(s)[1] : 0f0
+            est.esb_shift = _esb; est.esb_value = _esb; est.esb1_scalar = 0f0
+        end
+        # /ESWSBW/ for the DO 322 ESSUBH: :653 jumps past :795, so the plot's :642 ESTIME(IEVTYR, KDT) stands — IEVTYR =
+        # IFIX(ZMECH|ZBURN) by the plot's IPREP (estab.f:631-637; ESETPR floors both at ZHARV, :267-268), else IDSDAT.
+        let kd = next_year - 1
+            _bwp(iev) = (b = es_estime(est.bw_hist, iev, kd, 0f0); (b.bwb4, b.bwaf))
+            est.bw_plant = (_bwp(Int(est.idsdat)), _bwp(unsafe_trunc(Int, est.zmech)), _bwp(unsafe_trunc(Int, est.zburn)))
         end
         est.kdtold = Int32(next_year - 1)
         return false                                                          # still ends ESTAB (:1654 KDTOLD=KDT)
     end
-    # CI with a STOCKADJ>0 / AUTALLY / INGROW keyword would reach the stocked tally, whose species routines are CI's
-    # own (ci/espadv.f, espsub.f, espxcs.f, esadvh.f, esdlay.f, esxcsh.f differ from ie's) and are NOT ported: book
-    # nothing rather than IE's species tables (the PLANT/NATURAL keyword trees still get their per-plot heights above).
-    s.variant isa CentralIdaho && return false
     # ESTOCK/species-prob BAA = the per-INVENTORY-POINT basal area BAAA(NNID) (estab.f:482, dense.f:213), NOT the
     # whole-stand BA. After a heavy overstory removal the regen point is bare → BAAA≈0 → TBAAA=max(BAAA,1)=1 →
     # ESTOCK PN high → PROB1 high (the disturbance re-stocking pulse). Using stand_ba (which keeps the residual
@@ -2445,8 +2641,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # percent/degrees, initre.f:436-437) — REAL*4 `30*0.01` = 0.29999998 (3E999999), 1 ULP below the growth-model
     # SLOPE/100 = 0.3 (3E99999A). That ULP entered ESTOCK's √SLO·√TIME terms and lowered every plot's PROB1/ESPROB by
     # 1-2 ULP (live FVSie hex dump of the test_ie_addtrees fixture), i.e. the whole 1-ULP birth-TPA residual.
-    es_slope  = isempty(pslo_es)  ? Float32(p.slope_raw) * 0.01f0       : Float32(pslo_es[1])
-    es_aspect = isempty(pasp_es) ? Float32(p.aspect_deg) * 0.0174533f0 : Float32(pasp_es[1])
+    es_slope = pslo_es[1]; es_aspect = pasp_es[1]
     # TIME/REGT = years since the disturbance (ESTIME): a disturbance tally is TIME = next_year − IDSDAT (10 for
     # tally-1, 20 for tally-2, …); an ingrowth tally (NTALLY=99) uses TIME=1 (SHORTY, estab.f:252-253).
     # estab.f:250-253 SHORTY: ITEMP=INT(((XTES/THRES1)*FINT)+0.5), floored at 1 ⇒ TIME=SHORTY. It is 1 only when the
@@ -2509,14 +2704,10 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # NSTORE from PLPROB 29.6 (plot 1: TREES 2, NEW 0); jl's compute-once guard skipped it ⇒ NSTORE=PNN=0 ⇒ every
         # cycle-2 regen record at full PROB (TPA 5.047 vs 0.419).
         begin
-            idx0 = ie_estab_indices(ihab_code, Int(p.user_forest_code))
+            idx0 = merge(ie_estab_indices(ihab_code, kodfor_es), (ihab = Int(ihab_es[1]),))   # the first plot group's IHAB
             # ESB reads the small-tree (D<REGNBK) TPACRE from the live tree list at the tally (estab.f:301-322 —
             # the current small-tree stocking, NOT frozen at inventory: only ESB1's BAAOLD is the frozen inventory value).
-            tpacre = 0f0
-            @inbounds for i in 1:s.trees.n; s.trees.dbh[i] < 2.999f0 && (tpacre += s.trees.tpa[i]); end
-            tpacre < 1f0 && (tpacre = 1f0)
-            esa = clamp(1f0 / (1f0 + fexp(-(-5.17397f0 + 0.85131f0 * flog(tpacre)))), 0.10f0, 0.90f0)
-            esb = -flog(1f0 / esa - 1f0)
+            esb, tpacre = _estab_esb(s)
             # BAAOLD clamped to [1,400] (estab.f:487-489: IF(BAAOLD.LT.1)=1; IF(BAAOLD.GT.400)=400). ★ MEASURED
             # NSTORE over-book fix (dense already-stocked IE stands): on a BA>400 stand the ESB1=ESTOCK(BAAOLD)
             # prediction runs off the un-clamped tail (jl baaold 536 ⇒ esb1 −10.4 vs oracle −6.45 at BAAOLD=400),
@@ -2532,9 +2723,15 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             # back to the current baaa only if the setup snapshot is absent (never, for IE/EM).
             baaold_raw = isnan(est.inv_baaold) ? baaa : est.inv_baaold
             baaold = clamp(baaold_raw, 1f0, 400f0)          # BAAINV clamp [1,400] (shared estb/estab.f: IE AND EM)
-            asp0 = es_aspect; sl0 = es_slope                 # per-plot PSLO/PASP (from tree records), not stand
-            esb1 = ie_estock(idx0.ihab, idx0.iprep, sl0, fcos(Float32(asp0)), fsin(Float32(asp0)), Float32(p.elevation),
-                             baaold, flog(baaold), 0f0, 0f0, 0f0, 0f0, idx0.ifo)   # ESTOCK(BAAOLD, TIME=0)
+            # estab.f:512-521 TIME = MAX(IY(1),ZHARV) − ZHARV for an IPREP-1 plot. ZHARV = IDSDAT on a disturbance tally
+            # (estab.f:158) ⇒ TIME = IY(1) − IDSDAT when the disturbance predates the inventory, else 0; an ingrowth tally
+            # (NTALLY 99 → 1, estab.f:248-256) has ZHARV = KDT+1−SHORTY ≥ IY(1) ⇒ 0. MEASURED FVSie_up DEBUG ESTAB,
+            # TALLY 2007 with disturbance 2000: "TIME= 7.0; IEVTYR= 2000", PN FOR STOCKING 0.1741 (jl at TIME 0: −0.910).
+            t_inv = _ntally == 99 ? 0f0 : max(0f0, Float32(inv_year - Int(est.idsdat)))
+            # estab.f:521-532 ESTIME(IEVTYR=IDSDAT, KDT) at that TIME: SQREGT=−SQBWAF under BUDWORM
+            b532 = es_estime(est.bw_hist, Int(est.idsdat), next_year - 1, t_inv)
+            esb1 = ie_estock(idx0.ihab, idx0.iprep, es_slope, fcos(es_aspect), fsin(es_aspect), Float32(p.elevation),
+                             baaold, flog(baaold), t_inv, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAOLD, TIME)
             est.esb_shift = esb - esb1
             est.esb_value = esb; est.esb1_scalar = esb1        # kept apart for estab.f:579's (PN+ESB)−ESB1 order
             # ★ PER-INVENTORY-POINT stocking shift ESB−ESB1(NNID) (estab.f:507-557 — ESB1 is computed inside the
@@ -2546,18 +2743,13 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             # point's ingrowth stocking is corrected by ITS OWN inventory prediction. IE ingrowth only; empty ⇒
             # scalar fallback (byte-identical). Uses each point's PSLO(NNID)/PASP(NNID) (per-point tree topo).
             if !isempty(est.inv_point_baaold)
-                npt_e = _es_ident ? length(est.inv_point_baaold) : nptids
-                shpt = Vector{Float32}(undef, npt_e); e1pt = Vector{Float32}(undef, npt_e)
-                @inbounds for nn in 1:npt_e
-                    pt = _es_ident ? nn : iptids[nn]                                        # NNID = IPTIDS(NN)
+                shpt = Vector{Float32}(undef, nptids); e1pt = Vector{Float32}(undef, nptids)
+                @inbounds for nn in 1:nptids
+                    pt = iptids[nn]                                                         # NNID = IPTIDS(NN)
                     bo = clamp(pt <= length(est.inv_point_baaold) ? est.inv_point_baaold[pt] : 0f0, 1f0, 400f0)  # BAAINV(NNID) clamp [1,400]
-                    # PSLO(NNID)/PASP(NNID) as the plot loop sees them (pslo_es: NN order, the esplt2 stand slope on
-                    # the record-less points). p.point_slope's 0 there gave FIA IE 31356592010690 point 4 ESB1 −1.00618
-                    # vs live −1.01280 (TPA of its whole ingrowth cohort ×0.9962).
-                    slp = nn <= length(pslo_es) ? Float32(pslo_es[nn]) : sl0
-                    asp = nn <= length(pasp_es) ? Float32(pasp_es[nn]) : asp0
-                    e1p = ie_estock(idx0.ihab, idx0.iprep, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
-                                    bo, flog(bo), 0f0, 0f0, 0f0, 0f0, idx0.ifo)             # ESTOCK(BAAINV(NNID), TIME=0)
+                    slp = pslo_es[nn]; asp = pasp_es[nn]
+                    e1p = ie_estock(ihab_es[nn], idx0.iprep, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
+                                    bo, flog(bo), t_inv, b532.sqregt, b532.sqbwaf, b532.bwb4, idx0.ifo)   # ESTOCK(BAAINV(NNID), TIME)
                     shpt[nn] = esb - e1p; e1pt[nn] = e1p
                 end
                 est.esb_shift_pt = shpt; est.esb1_pt = e1pt
@@ -2570,28 +2762,23 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             # IPREP1 ESB1 −1.28870 / IPREP3 ESB1 −1.63504, PN 1.56161 / 1.21526 ⇒ PROB1 0.65770 on BOTH prep types; at
             # the continuation PN 2.60970 / 2.26335 ⇒ 0.84569 on both. jl applied the IPREP-1 shift to IPREP-3 plots
             # (continuation PROB1 0.7949 vs 0.8457 ⇒ post-fire regen under-booked). IPREP-1 TIME stays 0 (validated).
-            let npt_e = _es_ident ? max(1, length(est.inv_point_baaold)) : nptids, ftemp_yr = max(inv_year, Int(est.idsdat))
-                zprep(ic) = begin
-                    z = -1
-                    for a in s.control.schedule
-                        a.icflag == Int32(ic) || continue
-                        ay = Int(a.year); idt = (0 < ay < 1000) ? (ay == icyc ? year : -1) : ay
-                        (year <= idt < next_year) && (z = idt)
-                    end
-                    z
-                end
-                zp = (0, zprep(493), zprep(491))                      # (none, ZMECH, ZBURN); −1 ⇒ prep not scheduled
-                shptip = Matrix{Float32}(undef, npt_e, 3); e1ptip = Matrix{Float32}(undef, npt_e, 3)
-                @inbounds for nn in 1:npt_e
-                    pt = _es_ident ? nn : iptids[nn]                                        # NNID = IPTIDS(NN)
+            # IPREP 4 (ROAD — only from the plot data's SITEPREP under LOAD=1, estab.f:338-352) times like IPREP 1 (the
+            # :517 ELSE branch: FTEMP−ZHARV, IEVTYR=IDSDAT) and takes estock.f's all-roads equation (:50 → :94).
+            let ftemp_yr = max(inv_year, Int(est.idsdat))
+                zp = (0f0, est.zmech, est.zburn)                      # (none, ZMECH, ZBURN), each ≥ ZHARV (estab.f:267-268)
+                shptip = Matrix{Float32}(undef, nptids, 4); e1ptip = Matrix{Float32}(undef, nptids, 4)
+                @inbounds for nn in 1:nptids
+                    pt = iptids[nn]                                                         # NNID = IPTIDS(NN)
                     bo = isempty(est.inv_point_baaold) ? baaold :
                          clamp(pt <= length(est.inv_point_baaold) ? est.inv_point_baaold[pt] : 0f0, 1f0, 400f0)
-                    slp = nn <= length(pslo_es) ? Float32(pslo_es[nn]) : sl0
-                    asp = nn <= length(pasp_es) ? Float32(pasp_es[nn]) : asp0
-                    for ip in 1:3
-                        tip = (ip == 1 || zp[ip] < 0) ? 0f0 : Float32(max(0, ftemp_yr - zp[ip]))
-                        e1 = ie_estock(idx0.ihab, ip, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
-                                       bo, flog(bo), tip, sqrt(tip), 0f0, 0f0, idx0.ifo)   # ESTIME: REGT=TIME, √TIME (no WSBW)
+                    slp = pslo_es[nn]; asp = pasp_es[nn]
+                    for ip in 1:4
+                        _nz = ip == 1 || ip == 4                                             # the :517 ELSE branch
+                        tip = _nz ? t_inv : max(0f0, Float32(ftemp_yr) - zp[ip])             # TIME=FTEMP−ZHARV|ZMECH|ZBURN, ≥0
+                        # estab.f:512-532 IEVTYR = IFIX(ZMECH|ZBURN) for a prepped plot, else IDSDAT
+                        bip = es_estime(est.bw_hist, _nz ? Int(est.idsdat) : unsafe_trunc(Int, zp[ip]), next_year - 1, tip)
+                        e1 = ie_estock(ihab_es[nn], ip, slp, fcos(Float32(asp)), fsin(Float32(asp)), Float32(p.elevation),
+                                       bo, flog(bo), tip, bip.sqregt, bip.sqbwaf, bip.bwb4, idx0.ifo)
                         shptip[nn, ip] = esb - e1; e1ptip[nn, ip] = e1
                     end
                 end
@@ -2608,11 +2795,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             if _ntally == 1
                 ftemp1 = 1f0 / (1f0 + fexp(-esb1))
                 esa_raw = 1f0 / (1f0 + fexp(-(-5.17397f0 + 0.85131f0 * flog(tpacre))))   # UNCLAMPED ESA → PNN
-                psmall = zeros(Float32, nptids)
-                @inbounds for i in 1:s.trees.n
-                    s.trees.dbh[i] < 2.999f0 || continue
-                    pid = _es_nn(Int(s.trees.plot_id[i])); pid != 0 && (psmall[pid] += s.trees.tpa[i])
-                end
+                psmall = _by_nn(_small_tpa_by_point(s, _npid, 1f0))
                 length(est.es_nstore) == dupnpt_i || (est.es_nstore = zeros(Int32, dupnpt_i))
                 length(est.es_pnn)    == dupnpt_i || (est.es_pnn    = zeros(Float32, dupnpt_i))
                 fill!(est.es_nstore, Int32(0)); fill!(est.es_pnn, esa_raw)
@@ -2625,9 +2808,9 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                 # IPREP (ESB1 per point × prep, e1ptip above) — MEASURED FVSem_g16 888512560290487 post-SIMFIRE tally:
                 # NSTORE 1 on the 20 IPREP-1 plots, 2 on the 30 burn-prep plots (one scalar ESB1 gave 1 on all ⇒ the
                 # second best tree of each burn plot booked at PROB1 instead of PROB1−PNN).
-                if size(est.esb1_ptip, 1) >= nptids && size(est.esb1_ptip, 2) >= 3
-                    _nsip = Matrix{Int32}(undef, nptids, 3)
-                    @inbounds for pt in 1:nptids, ip in 1:3
+                if size(est.esb1_ptip, 1) >= nptids && size(est.esb1_ptip, 2) >= 4
+                    _nsip = Matrix{Int32}(undef, nptids, 4)
+                    @inbounds for pt in 1:nptids, ip in 1:4
                         ft = 1f0 / (1f0 + fexp(-est.esb1_ptip[pt, ip]))
                         _nsip[pt, ip] = floor(Int32, psmall[pt] * Float32(nptids) / (ft * 300f0) + 0.5f0)
                     end
@@ -2668,27 +2851,24 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # with DBH<REGNBK accumulate PROB/DUP into their point N=ITRE(I), read back as PLPROB(NNID) of plot group NN.
     _match_plprob = Float32[]
     if _ntally == 1 && kdt + 1 - inv_year > 20
-        _match_plprob = zeros(Float32, nptids)
-        _dup = Float32(idup)
-        @inbounds for i in 1:s.trees.n
-            s.trees.dbh[i] < 2.999f0 || continue
-            pid = _es_nn(Int(s.trees.plot_id[i])); pid != 0 && (_match_plprob[pid] += s.trees.tpa[i] / _dup)
-        end
+        _match_plprob = _by_nn(_small_tpa_by_point(s, _npid, Float32(idup)))
     end
     if is_ingro
         @inbounds for i in 1:s.trees.n
             s.trees.dbh[i] < 2.999f0 || continue
             tpacre_ingro += s.trees.tpa[i]
-            pid = _es_nn(Int(s.trees.plot_id[i]))
-            pid != 0 && (point_small[pid] += s.trees.tpa[i])
         end
+        point_small = _by_nn(_small_tpa_by_point(s, _npid, 1f0))
     end
     # MECHPREP/BURNPREP site prep (estb/esetpr.f): on the DISTURBANCE tally ONLY — estab.f:224-230 cancels prep
     # for NTALLY>1, and the ingrowth path forces IPREP=1. Gather the scheduled prep %-of-plots at the disturbance
     # date → normalized SUMUP for ie_autoes_tally's per-plot IPPREP sampler. No keyword ⇒ prep_sumup=nothing ⇒
     # every plot IPREP=1 (byte-identical to the pre-wire behaviour).
     prep_sumup = _autoes_prep_sumup!(s, est, _ntally, is_ingro, kdt, inv_year, icyc, year, next_year, ihab_code,
-                                     baaa, es_slope, es_aspect)
+                                     baaa, es_slope, es_aspect, _gradd_ba)
+    # LOAD=1 disturbance tally (no MECHPREP/BURNPREP, no ESPREP): IPPREP is the plot data's (estab.f:338-352) — handed to the
+    # tally as the per-plot IPPREP it reuses (ipprep_in), and persisted for the continuations like a sampled one.
+    _estb_site_preps!(s, est, prep_sumup, _ntally, seed0, idup)
     # ★#143 follow-on: the END-OF-CYCLE stocking PN (estab.f:572 ESTOCK(BAA=BAAA(NNID))) uses the POST-growth
     # per-point BA. jl's s.density was last refreshed PRE-growth (simulate.jl:548, before diameter/height growth),
     # so point_ba lagged one cycle — MEASURED jl 62.51 vs live end-cycle BAAA 77.51 at ic=1 ⇒ PN too low ⇒ PROB1
@@ -2724,7 +2904,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # jl 99.5 ⇒ PN 1.6534 vs 1.5616 ⇒ PROB1 0.678 vs 0.6577 on every plot.
     begin
         is_ingro && compute_density!(s)                                   # ingrowth also refreshes PROB1/ESB point stats
-        overstory_pba = zeros(Float32, nptids)
+        _pba = zeros(Float32, _npid)
         # dense.f:179-213 in IND1 order: DP=D*P; WK5=D*DP; BATREE=0.005454154*WK5; BAAA(IP)=BAAA(IP)+BATREE*PI/GROSPC
         # ((BATREE*PI)/GROSPC). The record-order P·c·D²·(PI/GROSPC) form was 1-3 ULP off ⇒ ESTOCK PN ⇒ PROB1 1 ULP
         # (MEASURED FVSem_g16 684750664126144 point 3: BAAA 432083F6, jl 432083F8).
@@ -2733,10 +2913,11 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         @inbounds for i in _ord
             d = _dbhv[i]
             d < 2.999f0 && continue                                         # REGNBK overstory filter (dense.f:212)
-            pid = _es_nn(Int(_plv[i])); pid == 0 && continue                # BAAA(NNID) of plot group NN
-            overstory_pba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
+            pid = Int(_plv[i]); 1 <= pid <= _npid || continue               # BAAA(NNID)
+            _pba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
         end
-        baaa_pn = isempty(overstory_pba) ? baaa : overstory_pba[1]
+        overstory_pba = _by_nn(_pba)
+        baaa_pn = overstory_pba[1]
     end
     # ★ OVER(i) per-species overstory BA (dense.f:214 OVER(ISPC,IP)). The ESPADV/ESPXCS/ESPSUB seed-source bump
     # (OVER(i)>9.95 ⇒ +2.48 LP / +1.05 GF / … logit) is keyed off the TALLY POINT's per-species D≥REGNBK BA.
@@ -2755,37 +2936,37 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # per-point species tables; `over_sp` is kept as the point-1 slice so a single-point stand is byte-identical.
     over_sp = Float32[]; over_pt = Array{Float32}(undef, 0, 0)
     begin   # dense.f:214 OVER(ISPC,IP) — shared estb (IE AND EM; EM variant indices 1-10 = estab positions)
-        over_sp = zeros(Float32, 10)
-        over_pt = zeros(Float32, 10, nptids)
+        _over = zeros(Float32, 10, _npid)
         _piv = s.plot.pi; _gsv = s.plot.gross_space
         _ord, _dbhv, _tpav, _plv, _spv = estab_dense_view(s)                 # pre-ESCPRS when esnutr.f:391 compressed
         @inbounds for i in _ord                                               # dense.f:214 IND1 order, BATREE*PI/GROSPC
             d = _dbhv[i]
             d < 2.999f0 && continue                                           # REGNBK overstory filter (dense.f:212)
-            pid = _es_nn(Int(_plv[i])); pid == 0 && continue                # OVER(·,NNID) of plot group NN
+            pid = Int(_plv[i]); 1 <= pid <= _npid || continue               # OVER(·,NNID)
             sp = Int(_spv[i]); (1 <= sp <= 10) || continue                    # estab species 1-10 carry OVER
             b = 0.005454154f0 * (d * (d * _tpav[i])) * _piv / _gsv
-            over_pt[sp, pid] += b
-            pid == 1 && (over_sp[sp] += b)                                    # point-1 slice (byte-identical fallback)
+            _over[sp, pid] += b
         end
+        over_pt = _over[:, iptids]; over_sp = over_pt[:, 1]
     end
     # estab.f:473-493: the per-point ESSUBH inputs the DO 322 planted heights read (see Establishment.es_pt_hin).
-    let _idx = ie_estab_indices(ihab_code, Int(p.user_forest_code)), _bp = clamp(baaa_pn, 1f0, 400f0)
-        est.es_pt_hin = map(1:nptids) do k
-            baa_k = (k <= length(overstory_pba)) ? clamp(Float32(overstory_pba[k]), 1f0, 400f0) : _bp
-            sl_k = (k <= length(pslo_es)) ? Float32(pslo_es[k]) : es_slope
-            as_k = (k <= length(pslo_es)) ? ((k <= length(pasp_es)) ? Float32(pasp_es[k]) : 0f0) : es_aspect
-            (baa_k, fcos(as_k) * sl_k, fsin(as_k) * sl_k, sl_k)::NTuple{4,Float32}
-        end
-        est.es_hin_ihtser = Int32(_IE_MYHTS[clamp(Int(_idx.ihab), 1, length(_IE_MYHTS))])
-        est.es_hin_iphy = Int32(_idx.iphy)
-    end
+    est.es_pt_hin = _es_point_inputs(overstory_pba, pslo_es, pasp_es, ihab_es, iphy_es)
     # FVS_Regen_Ingrow (estab.f label 258, INGRO=1): TOTTPA/TTOTTP from the tally's DO 215. With PLANT/NATURAL trees in
     # the same ESTAB call (MODE 1) estab.f:1376 also adds them per plot BEFORE DO 215 — not captured here, so no rows.
     _ingrow_tot = (is_ingro && s.control.dbs_regrepts && isempty(_plant_acts)) ? zeros(Float32, nsp + 1) : nothing
-    r = ie_autoes_run(habitat_code = ihab_code, forest_code = Int(p.user_forest_code), nsp = nsp, tottpa_out = _ingrow_tot,
+    # /ESWSBW/ the DO 322 PLANT/NATURAL ESSUBH reads on a stocked plot (estab.f:1023): :795's ESTIME (TIME=FLOKDT−KDTOLD,
+    # IEVTYR=KDTOLD+1; KDTOLD reset at label 44 on a fresh/ingrowth tally ⇒ the tally TIME) — IPREP-independent.
+    let kd = next_year - 1,
+        th = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? Float32(time) : Float32(kd - Int(est.kdtold)),
+        b = es_estime(est.bw_hist, kd - unsafe_trunc(Int, th) + 1, kd, th)
+        est.bw_plant = ((b.bwb4, b.bwaf), (b.bwb4, b.bwaf), (b.bwb4, b.bwaf))
+    end
+    r = ie_autoes_run(habitat_code = ihab_code, forest_code = kodfor_es, point_ihab = ihab_es, point_iphy = iphy_es, nsp = nsp, tottpa_out = _ingrow_tot,
+                      rpt = (est.rpt isa RegenRpt && !is_ingro) ? est.rpt : nothing,
                       seed0 = seed0, dupnpt = dupnpt, slo = es_slope, aspect = es_aspect,
                       elev = p.elevation, baa = clamp(baaa_pn, 1f0, 400f0), time = time, esb_shift = esb_shift,
+                      bw_hist = est.bw_hist, idsdat = Int(est.idsdat), kdt = next_year - 1,   # BUDWORM ESTIME windows
+                      zprep = (est.zmech, est.zburn),   # IPREP 2|3 plots' TIME/IEVTYR (estab.f:555-561, :631-637)
                       # Per-point stocking shift ESB−ESB1(NNID) for the ingrowth per-point PROB1 (fixes the M333
                       # multi-point over-production). Passed only when calibration is active THIS call (scalar
                       # esb_shift≠0 ⇒ the ESB block ran this tally); empty ⇒ ie_autoes_run uses the scalar shift.
@@ -2797,22 +2978,23 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       esb1_pt = esb_shift != 0f0 ? est.esb1_pt : Float32[],
                       esb1_ptip = esb_shift != 0f0 ? est.esb1_ptip : Array{Float32}(undef, 0, 0),
                       is_ingro = is_ingro, nstore = est.es_nstore, pnn = est.es_pnn, tpacre_ingro = tpacre_ingro,
+                      xstore = est.es_xstore, xstore_fresh = (_ntally == 1 || _ntally == 99),
                       point_small_tpa = point_small, idup = idup, variant = s.variant,
                       # Per-point slope/aspect (PSLO/PASP) for ESTPP — from the FIA per-plot SLOPE/ASPECT (#143).
                       # Empty (TREEDATA / no per-plot topo) ⇒ ESTPP falls back to the uniform stand slope, inert.
-                      point_slope = (isempty(pslo_es) ? Float32[] : @view pslo_es[1:min(nptids, length(pslo_es))]),
-                      point_aspect = (isempty(pasp_es) ? Float32[] : @view pasp_es[1:min(nptids, length(pasp_es))]),
+                      point_slope = pslo_es,
+                      point_aspect = pasp_es,
                       # Per-inventory-point BAAA(NNID) for the per-point PROB1 stocking logit. INGROWTH: OVERSTORY-ONLY
                       # (D≥REGNBK) post-growth per-point BA (dense.f:212), built above. DISTURBANCE (IE, esb_shift active):
                       # the ALL-tree per-point BA s.density.point_ba (the per-point analog of the validated scalar
                       # baaa=point_ba[1]; the oracle's post-thin BAAA(NNID)=[0,0,162,0] on 3291804010690 matches the
                       # all-tree per-point BA — these points are bare/stocked with negligible sub-REGNBK stock). Empty ⇒
                       # ie_autoes_run keeps the scalar (single-point / non-IE / esb_shift=0 ⇒ byte-identical).
-                      point_ba = isempty(overstory_pba) ? Float32[] : @view(overstory_pba[1:min(nptids, length(overstory_pba))]),
+                      point_ba = overstory_pba,
                       cont_ppba = _ie_cont,   # IE continuation (NTALLY≥2): use per-point overstory BAAA species tables
-                      # IPPREP persistence: est.es_ipprep is WRITTEN at NTALLY=1 (prep sampled) and REUSED as the
-                      # per-plot IPPREP by continuations (estab.f:341), so the per-IPREP SPRE PROB1/species carry over.
-                      ipprep_in = est.es_ipprep, ipprep_out = est.es_ipprep,
+                      # IPPREP: this fresh tally's preps (_estb_site_preps!), or on a continuation those of its fresh tally
+                      # (estab.f:341), so the per-IPREP SPRE PROB1/species carry over.
+                      ipprep_in = est.es_ipprep,
                       esb_shift_ptip = esb_shift != 0f0 ? est.esb_shift_ptip : Array{Float32}(undef, 0, 0),
                       nstore_ptip = nstore_ptip_d1b,
                       match_plprob = _match_plprob,
@@ -2820,8 +3002,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       over_pt = over_pt,        # per-species PER-POINT overstory BA (10×nptids); empty ⇒ scalar/point-1 fallback
                       stoadj = est.stoadj,      # STOCKADJ keyword multiplier (default 1.0 ⇒ inert)
                       spec_mult = est.spec_mult,  # SPECMULT per-species XESMLT (empty ⇒ inert)
-                      prep_sumup = prep_sumup,  # MECHPREP/BURNPREP per-plot IPPREP (nothing ⇒ all IPREP=1, inert)
-                      # PASSALL/PASMAX excess cap (estab.f:1288). Gated to IE ONLY (EM's cap deferred — task scope);
+                      ht_adj = est.ht_adj,        # HTADJ per-species height adjustment (empty ⇒ 0)
+                      # PASSALL/PASMAX excess cap (estab.f:1288), every estb/estab.f variant;
                       # the AUTOES ingrowth path (NTALLY==99) hardcodes PASMAX=15 (estab.f:249), else the CONFID/
                       # PASSALL value (default 5). Every non-IE caller stays Inf ⇒ dead code ⇒ byte-identical.
                       pasmax = is_ingro ? 15f0 : Float32(est.pasmax),     # estab.f:249/1288 (shared IE AND EM)
@@ -2863,6 +3045,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     end
     est.es_plot_dil = r.ph_dilate === nothing ? Float32[] : r.ph_dilate
     est.es_plot_note = r.ph_note === nothing ? Int[] : r.ph_note
+    est.es_plot_itpp = r.ph_itpp === nothing ? Int32[] : r.ph_itpp
     est.es_plot_nph = Int32(length(_plant_acts))
 
     haskey(ENV, "FVSJL_AUTOES_DEBUG") &&
@@ -2901,7 +3084,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # (the AUTOES ingrowth cohort is a small fraction of tree TPA — ~100 tiny seedlings vs thousands), so this is
     # a faithfulness alignment to the oracle-measured WK4, not a visible .sum mover on the sampled EM stands.
     _autoes_gentim = max(fint - 5f0, 0f0)
-    _autoes_trage = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai) ? 3f0 : 2f0
+    _autoes_trage = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                     s.variant isa CentralIdaho) ? 3f0 : 2f0
     _autoes_htimlt = min(_autoes_trage, _autoes_gentim) / (_autoes_gentim + 0.0001f0)
     created = false
     npt_c = size(r.tally_pt, 2)                          # inventory points; established TPA is split per point so
@@ -3014,7 +3198,8 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     # Climate-FVS (BIRTHYR=THISYR−ABIRTH → Leites XDF/XPP/XWL; apply_climate_dds! + regent clim_treemult) and the
     # aspen REGENT SITAGE. A uniform TRAGE (3) over-aged the cohort (FIA 303115495489998 climate: 2064 TCuFt 200
     # vs live 194); the cross-indexed values make that stand's .sum exact.
-    t.birth_age[n]   = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai) ? bk.babirth[bi] :
+    t.birth_age[n]   = (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai ||
+                        s.variant isa CentralIdaho) ? bk.babirth[bi] :
                        bk.gentim      # IE/EM: AGADSB(N)/AGEXC(I) (estab.f:1235/:1324); +GENTIM after ESGENT (:1504)
     t.htimlt[n]      = bk.bwk4[bi]           # per-tree WK4=HTIMLT (advance 0.60 / subsequent 0.20/0.00 / excess STOMLT)
     # IESTAT (estab.f:1269 best: IDSDAT+20 — mortality immunity for 20 yr after the disturbance date, morts.f
@@ -3027,7 +3212,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     # carried 0.22-2.52 MortPA and DMR 3 (which then drove mistletoe growth loss and spread).
     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
-    t.dg_prev[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
+    t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
     # Crown: the REGENT(LESTB) open-grown crown (regent.f:178) CR=0.89722−0.0000461·PCCF, clamped [0.20,0.90].
     _ipccf = Int(t.plot_id[n])                       # IPCCF=ITRE(I)=NNID (regent.f:160,178)
     pccf = 1 <= _ipccf <= length(s.density.point_ccf) ? s.density.point_ccf[_ipccf] :
@@ -3043,6 +3228,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     t.trunc[n]       = Int32(0)
     t.defect[n]      = Int32(0); t.special[n] = Int32(0)
     t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
+    zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.sort_key[n]    = Float64(n)
     # Newly-established AUTOES trees carry NO volume in their birth cycle. Zero the volume fields so the
     # post-ESTAB .sum does not sum a STALE value inherited from this slot's prior occupant (a dead inventory

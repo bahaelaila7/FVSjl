@@ -45,6 +45,8 @@ sign-fixes on EIVECT(4)/EIVECT(7) are correct.
 
 ## FLAG 2 — GAP: TCONDMLT point-density weights (PBAWT/PCCFWT/PTPAWT) not ported
 
+**CORRECTED 2026-12-25: the weights are live and are ported.** The earlier probe filed the TCONDMLT card after the thin of the same year; CUTS reads activities in date, then input order, so that thin never saw it. Fixtures: test/fixtures/kwmethods `*_tcond*`.
+
 - jl symbol: `_cut_pref_wt` (cuts.jl:408-413) and the TCONDMLT handler (cuts.jl:163-164).
 - Claim/comment (line 404, 163): the removal weight is "IORDER + TCWT·IMC + SPCLWT·ISPECL". The handler
   reads only `act.params[1]` (→ total_wt) and `act.params[2]` (→ special_wt).

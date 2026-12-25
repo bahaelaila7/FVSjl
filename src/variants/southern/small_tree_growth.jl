@@ -104,8 +104,12 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 htgr_s = max(htg1 * con * scale * xrhgro, 0.1f0)
             end
             xwt = d <= REGENT_XMIN ? 0f0 : (d - REGENT_XMIN) / (REGENT_XMAX - REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # sn/regent.f XWT blend
                 ran = 0f0
                 if random_on
                     while true
@@ -130,13 +134,6 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 if (h + htg) > 4.5f0
                     (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)   # DIAM budwidth floor at the 5-yr basis
                     dg = dg_bound(dlo_v, dhi_v, sp, d, dg, sizcap)             # DGBND at the 5-yr basis (regent.f:359-371)
-                    # GRADD re-expands the bounded 5-yr DG to the FINT cycle (gradd.f:79-90), as for large trees.
-                    # No-op for FINT=5; a pure shrink/expand identity unless the floor/cap bound above.
-                    if fint != 5f0 && dg > 0f0
-                        bk = bark_ratio(c.bark_a, c.bark_b, sp, d); dib = d * bk
-                        dds_e = dg * (2f0 * dib + dg) * (fint / 5f0)
-                        dg = sqrt(dib * dib + dds_e) - dib
-                    end
                 end
                 if l == 0
                     t.diam_growth[i] = dg; t.ht_growth[i] = htg

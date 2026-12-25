@@ -46,22 +46,32 @@ function ffe_down_wood(s::StandState)
     z8 = ntuple(_ -> 0f0, 8); z7 = ntuple(_ -> 0f0, 7)
     fs = s.fire
     (fs === nothing || !fs.active) && return (vol_hard = z8, vol_soft = z8, cov_hard = z7, cov_soft = z7)
-    cw = fs.cwd; den = (18.72f0, 24.96f0)                    # CWDDEN by cwd hardness index (1=soft, 2=hard)
-    # fmdout.f:316-343: CWDVOL(I,J,K,L) = CWD(I,J,K,L)·2000/CWDDEN per decay class, then summed over I (piles) and L —
-    # the volume of each pool, not the volume of the pooled biomass.
-    vol(sz, K) = (let v = 0f0; for L in 1:4; v += (cw[sz, K, L] * 2000f0) / den[K]; end; v end)
+    cw = fs.cwd
+    vol(sz, K) = ffe_cwdvol(cw, sz, K)
     function vbins(K)
         b = (vol(1, K) + vol(2, K) + vol(3, K), vol(4, K), vol(5, K), vol(6, K), vol(7, K), vol(8, K), vol(9, K))
         (b..., sum(b))
     end
-    # cover power-law (a, b) for size classes 4-9 (3-6 … ≥50 in); sizes 1-3 contribute 0 (fmdout.f:362-376)
-    ccf = ((4, 0.0166f0, 0.8715f0), (5, 0.0092f0, 0.8795f0), (6, 0.0063f0, 0.8728f0),
-           (7, 0.0069f0, 0.8134f0), (8, 0.0033f0, 0.8617f0), (9, 0.0949f0, 0.5f0))
-    function cbins(K)
-        c = ntuple(i -> (let (sz, a, b) = ccf[i]; a * fpow(vol(sz, K), b) end), 6)   # CWDCOV = a*CWDVOL**b is gfortran powf (doctrine #8)
-        (c..., sum(c))
-    end
+    cbins(K) = (c = ntuple(i -> ffe_cwdcov(cw, i + 3, K), 6); (c..., sum(c)))
     return (vol_hard = vbins(2), vol_soft = vbins(1), cov_hard = cbins(2), cov_soft = cbins(1))
+end
+
+# fmdout.f:316-343: CWDVOL(3,sz,K,5) = Σ_L CWD(sz,K,L)·2000/CWDDEN(K) — the volume of each decay-class pool, not of the
+# pooled biomass. K: 1 soft (CWDDEN 18.72 lbs/cuft, SG 0.3), 2 hard (24.96, SG 0.4).
+function ffe_cwdvol(cw::AbstractArray{Float32,3}, sz::Integer, K::Integer)::Float32
+    den = K == 1 ? 18.72f0 : 24.96f0
+    v = 0f0
+    for L in 1:4; v += (cw[sz, K, L] * 2000f0) / den; end
+    return v
+end
+
+# fmdout.f:345-370: CWDCOV = a·CWDVOL**b for size classes 4-9 (3-6 … ≥50 in; gfortran powf, doctrine #8); sizes 1-3 0.
+const _FFE_CWDCOV = ((0.0166f0, 0.8715f0), (0.0092f0, 0.8795f0), (0.0063f0, 0.8728f0),
+                     (0.0069f0, 0.8134f0), (0.0033f0, 0.8617f0), (0.0949f0, 0.5f0))
+function ffe_cwdcov(cw::AbstractArray{Float32,3}, sz::Integer, K::Integer)::Float32
+    sz <= 3 && return 0f0
+    a, b = _FFE_CWDCOV[sz - 3]
+    return a * fpow(ffe_cwdvol(cw, sz, K), b)
 end
 
 """
@@ -114,23 +124,14 @@ end
 # gradd.f/fvs.f's per-acre round trip (MCFV·PROB/PROB) — MEASURED live FVSsn_g16 156207237010854 SIMFIRE 1984 FMCRBOUT:
 # record 2 VT 15.9 vs jl's cached 15.899999 ⇒ Aboveground_Merch_Live 5.1446075 vs 5.1446066.
 @inline function _ffe_stem_mcf(s::StandState, i::Int, sp::Int, d::Float32, h::Float32)::Float32
+    s.control.fia_nvb && return fiavbc_fmsvol(s, sp, d, h)[2]     # FIAVBC: NSVB NATCRS MCF
     # CS/LS/NE: FMSVL2 (fire/base/fmsvol.f:118-123) runs the R9 Clark NATCRS for EVERY live record at the actual
     # height, LTKIL=.FALSE., and returns its MCF directly — never VOLS's MCFV, which vols.f:289/439 rebuilds as
     # PULPV+SCFV = (MCF−SCF)+SCF (a Float32 round trip, ≠ MCF by an ULP) and truncates for broken tops (CFTOPK).
     _r9_east(s.variant) && return r9_natcrs_cuft(s, sp, d, h)[2]
     s.variant isa Southern || return s.trees.merch_cuft_vol[i]
-    d < 1f0 && return 0f0                                 # volinit.f:168 DBH<1 ⇒ no volume
-    c = s.control
-    if d >= c.sp_scf_dbhmin[sp]
-        prod = "01"; stump = c.sp_scf_stump[sp]; mtopp = c.sp_scf_topd[sp]
-    else
-        prod = "02"; stump = c.sp_stump_ht[sp];  mtopp = c.sp_top_diam[sp]
-    end
-    v, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-    d >= c.sp_dbh_min[sp] || return 0f0                   # NATCRS MCF; no CFTOPK (LTKIL=.FALSE. for live)
-    # fvsvol.f:337-347 Region-8 "≥10 ft of product": a prod-01 sawlog shorter than 10 ft keeps only the topwood
-    (prod == "01" && ht1prd < 10f0) && return v[7]
-    return v[4] + v[7]
+    lg = fmsvol_legacy(s, sp, d, h); lg === nothing || return lg[2]   # METHC off NVEL: CFVOL/OCFVOL ⇒ 0 (legacy_vol.jl)
+    return r8_natcrs_cuft(s, sp, d, h)[2]                 # NATCRS MCF; no CFTOPK (LTKIL=.FALSE. for live)
 end
 
 """
@@ -506,6 +507,7 @@ function fmscut_removal!(s::StandState)
     end
     t = s.trees; v2t = coef_col(s.coef, :v2t)
     recs = sort!(collect(keys(acc)))
+    ev_fmtrem!(s, recs, acc)                                 # FMTREM (cuts.f:1827) reads the same pre-FMSCUT records
     lvsnbm = 0f0; tkcrbm = 0f0; lvcrwn = 0f0; biorem1 = fs.biorem1
     @inbounds for i in recs
         wk3, ssng, dsng, ctcrwn, tkcrwn = acc[i]
@@ -707,6 +709,7 @@ function write_carbon_report(io::IO, stand::StandState, ncyc::Integer;
         # each report point — FVS reports the cycle's own live fuels, so computing them only pre-growth
         # lags the Shrub/Herb column one cycle. fmcba! loads the initial dead fuels just once (fuels_init).
         if fs !== nothing && fs.active
+            stand.plot.at_avg_ht = stand.plot.avg_height             # ATAVH (grincr.f:328): no CUTS here
             compute_forest_type!(stand); fmcba!(stand)
         end
         println(io, carbon_report_row(stand, Int(current_cycle_year(stand))))

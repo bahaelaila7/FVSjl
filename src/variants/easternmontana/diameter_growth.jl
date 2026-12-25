@@ -10,7 +10,7 @@
 #     CR·(DGCR+CR·DGCRSQ) + DGDSQ·D² + DGDBAL·BAL/ln(D+1) + DGPCCF·RELDEN² + DGLCCF·ln(RELDEN) +
 #     (managed?DGPCC1:DGPCC2)·PCCF.  CONSPP = DGCON+COR+0.01·DGCCF·RELDEN. BAL=(1−PCT/100)·BA.
 #   NI (sp4 LM, sp5 LL): same minus the PCCF/RELDEN² terms; BAL uses BA100.
-#   RM(6)/CO(11,13-16,19): CR-GENGYM DIAGR path.  ASPEN(12,17): DGFASP (Utah).  [deferred — not in emt01]
+#   RM(6)/CO(11,13-16,19): CR-GENGYM DIAGR path.  ASPEN(12,17): DGFASP (Utah).
 # DGCON (DGCONS) = DGHAB[ISPHAB]+DGFOR[ISPFOR]+DGEL·ELEV+DGEL2·ELEV²+(DGSASP·sinθ+DGCASP·cosθ+DGSLOP)·XSLOPE
 #   +DGSLSQ·XSLOPE²; ISPHAB=MAPHAB[JDTYPE(Wykoff)|ITYPE, sp]; ISPFOR=MAPLOC[IFOR]; DGDSQ=DGDS[MAPDSQ[IFOR]].
 # =============================================================================
@@ -42,7 +42,7 @@ function em_dgcons!(s::StandState)
         k = findfirst(==(Int(ctl.icl5)), EM_IHCODE)
         jdtype = k === nothing ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625)
     end
-    itype  = Int(p.habitat_input); (itype < 1 || itype > 30) && (itype = 1)
+    itype  = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)
     ifor   = Int(p.forest_idx);    (ifor < 1 || ifor > 7) && (ifor = 1)
     elev = p.elevation; aspect = p.aspect; slope = p.slope
     ispccf = Int(EM_MAPCCF[itype])
@@ -155,12 +155,7 @@ end
     elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i   # no calibration dub stash (e.g. no DG-measured trees)
         return 0f0
     end
-    # SCALE = YR/FINT, then SCALE = 1./SCALE (dgdriv.f:385/775). The EM/IE/KT/TT/CI/BC callers keep FINT/10 (the same value
-    # at FINT 5/10; their tiered FINT 6/7/11/12/13 stands are not yet re-measured with the 1/(YR/FINT) form) — OPEN.
-    sc = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon || s.variant isa WestSierra ||
-          s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest ||
-          s.variant isa OregonCoast || s.variant isa Olympic) ?
-         1f0 / (htg_period(s.variant) / inventory_fint(s)) : s.control.growth_fint / 10f0
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))   # SCALE = YR/FINT, then SCALE = 1./SCALE (dgdriv.f:385/775)
     dd = c.dub_wk3[i] * bark
     ex = fexp(c.dub_wk2[i] + t.old_random[i])
     (s.variant isa WestCascades || s.variant isa PacificNorthwest) && return sqrt(dd * dd + ex * sc) - dd
@@ -169,6 +164,29 @@ end
     s.variant isa WestSierra &&
         return ws_dgbnd(sp, d, dub, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
     return dg_bound(nothing, nothing, sp, d, dub, s.control.sp_size_cap)
+end
+
+# sn/cs/ls/ne dgdriv.f DO 220 (sn :721-747): the shared form with the build's DGBND — SN's DLODHI DBH-range adjustment
+# + SIZCAP (sn/dgbnd.f), SIZCAP only for CS/LS/NE — and SCALE = 1/(YR/FINT) (dgdriv.f SCALE=YR/FINT … SCALE=1./SCALE).
+@inline function eastern_do220_dg(s::StandState, i::Int)::Float32
+    t, c = s.trees, s.calib
+    sp = Int(t.species[i]); d = t.dbh[i]
+    bark = variant_bratio(s, t.species[i], d, t.height[i])
+    if t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0
+        dg = t.diam_growth[i]
+        (s.control.growth_idg < 2 && dg > d * bark) && (dg = d * bark)
+        return dg
+    elseif t.height[i] <= 4.5f0 || length(c.dub_wk2) < i
+        return 0f0
+    end
+    sc = 1f0 / (htg_period(s.variant) / inventory_fint(s))
+    dd = c.dub_wk3[i] * bark
+    dub = sqrt(dd * dd + fexp(c.dub_wk2[i] + t.old_random[i]) * sc) - dd
+    dub > dd && (dub = dd)
+    sd = s.coef.species
+    dlo = haskey(sd, :dg_bound_dbh_lo) ? sd[:dg_bound_dbh_lo] : nothing
+    dhi = haskey(sd, :dg_bound_dbh_hi) ? sd[:dg_bound_dbh_hi] : nothing
+    return dg_bound(dlo, dhi, sp, d, dub, s.control.sp_size_cap)
 end
 
 # em/dgfasp.f (Utah aspen large-tree DG) — ASPDG = ln(DDS-equiv). Identical to ie_dgfasp/_tt_dgfasp

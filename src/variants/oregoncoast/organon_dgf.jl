@@ -89,16 +89,16 @@ const OC_DGF_MAPLOC = Int[
 oc/dgf.f DGCONS — the per-species site-dependent DG constant `DGCON`, `DGDSQ`, and `ATTEN`,
 resolved once. `DGCON = DGFOR[ispfor,jspc] + DGEL·ELEV + DGELSQ·ELEV² + DGSITE·ln(SITEAR) +
 (DGSASP·sin+DGCASP·cos+DGSLOP)·SLOPE + DGSLSQ·SLOPE²`; `ispfor = MAPLOC[IFOR,jspc]`. GS/RW use a
-distinct constant (not exercised by ocmin — deferred).
+distinct constant (not exercised by ocmin).
 """
 function oc_dgcons!(s::StandState)
     p = s.plot; c = s.calib
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 10) && (ifor = 9)
     elev = p.elevation; slope = p.slope; aspect = p.aspect
-    sasp_sin = sin(aspect); sasp_cos = cos(aspect)
+    sasp_sin = fsin(aspect); sasp_cos = fcos(aspect)
     @inbounds for sp in 1:50
         jspc = OC_DGF_MAPSPC[sp]
-        if sp == 23 || sp == 50   # GS/RW — alt form (deferred; ocmin has none)
+        if sp == 23 || sp == 50   # GS/RW — alt form
             c.dg_const[sp] = -3.502444f0 + 0.415435f0*flog(p.sp_site_index[sp])
             c.dg_dsq[sp] = 0f0
         else
@@ -123,7 +123,7 @@ oc/dgf.f main body — per-tree WK2 = ln(DDS) for EVERY tree (the ORGANON trees'
 later). Standard Wykoff branch: `DDS = CONSPP + DGLD·lnD + CR·(DGCR+CR·DGCRSQ) + DGDSQ·D² +
 DGDBAL·BAL/ln(D+1) + DGPCCF·PCCF + DGHAH·relHt + DGLBA·lnBA + DGBAL·BAL`, CONSPP=DGCON+COR,
 BAL=(1−PCT/100)·BA, relHt=min(HT/AVH,1.5). Then the 10→5-yr halving `ln(exp(DDS)/2)`, floored −9.21.
-Tanoak (sp 42) is a 5-yr eqn → ×2 first. (GS/RW deferred.)
+Tanoak (sp 42) is a 5-yr eqn → ×2 first.
 """
 function dgf!(s::StandState, ::OregonCoast)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density

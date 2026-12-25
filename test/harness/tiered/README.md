@@ -28,9 +28,8 @@ variants under an active regime-close campaign; this is what `Pkg.test` runs). *
 
 ## Fixtures (`test/fixtures/tiered/<v>/`, git-tracked)
 
-Built by `test/harness/tiered/make_fixtures.jl <VARIANT> <K>` from the **live oracle** (`BIN` in
-`test/harness/fia/ledger_fia.jl`; the FIA-DB path reads trees via DBSTREESIN, so it is unaffected by the g16
-`-std=legacy` TREEFMT back-tab read bug):
+Built by `test/harness/tiered/make_fixtures.jl <VARIANT> <K>` from the **live oracle** (the strict `FVS<v>_up` builds, `BIN` in
+`test/harness/fia/ledger_fia.jl`):
 
 * `stands.db` — K stratified FIA stands (extract_sample.jl stride over ECOREGION/LOCATION), self-contained;
 * `<cn>_<regime>.key` — one keyfile per stand × regime (`none, thinbba, salvage, plant_cal, plant_cyc, simfire,
@@ -43,20 +42,16 @@ Built by `test/harness/tiered/make_fixtures.jl <VARIANT> <K>` from the **live or
   regime is probed on the first stand and dropped when the oracle build STUBS its extension (FVS11 "requested
   extension is not part of this program" — e.g. CA/AK have no WRD, AK no Climate-FVS). The fast tier runs the
   PROVENANCE `regimes` only. BC (metric, no FIA population: FIA is US-only) draws its stands from FVS's own tests/FVSbc
-  databases (`LOCAL_POOL` in make_fixtures.jl) and uses the private DB-capable relink `/workspace/.bcwork/dbfix/FVSbc_dbfix`
-  (the stock FVSbc_clean SIGSEGVs on DATABASE tree reads). KT has no FIA population of its own (VARIANT is never 'KT'); its stands are drawn from
+  databases (`LOCAL_POOL` in make_fixtures.jl). KT has no FIA population of its own (VARIANT is never 'KT'); its stands are drawn from
   the IE-assigned FIA stands of KT's home forests 110/113/114 (`SAMPLE_SOURCE` in make_fixtures.jl); likewise the ORGANON overlays
   OC (CA-assigned stands of 610 Rogue River / 611 Siskiyou) and OP (PN-assigned stands of 609 Olympic). ON (Ontario, metric) has
   one shipped stand, so its pool is northern-Minnesota LS FIA stands (903/909, fixed 1-acre design) CONVERTED TO METRIC
-  (`METRIC_POOL`: DBH/DG cm, heights m, SITE_INDEX m, TREE_COUNT per ha). OC/OP/ON goldens come from private relinks
-  `/workspace/.<v>work/tiered/FVS<v>_tiered` (one live-crash fix each — ORGANON QUAD1/QUAD2 underflow SIGFPE after a thin; ON's
-  stale FMSVL2/CFTOPK argument lists — `docs/patches/livecrash_organon_quad_underflow.patch`, `livecrash_on_fmdout_fmsvl2.patch`;
-  byte-identical to the shared binaries off the crash paths). The newer variants (CS, LS, NE, OC, OP, ON — `CLASS_BALANCED`)
+  (`METRIC_POOL`: DBH/DG cm, heights m, SITE_INDEX m, TREE_COUNT per ha). The newer variants (CS, LS, NE, OC, OP, ON — `CLASS_BALANCED`)
   pick their K stands round-robin over the inventory tree-count classes (0 / 1-9 / 10-49 / 50+ records), so the bare
   (establishment) and the dense mature paths are both present;
 * `SNAPSHOT.tsv` — the blessed bit-identity manifest (one SHA-1 per stand×regime×{sum, table, cycle}).
 
-WPBR is not in the matrix: the standard `FVS{v}_g16` oracles are not linked with BRUST; `test_wpbr` carries its own
+WPBR is not in the matrix: the standard oracles are not linked with BRUST; `test_wpbr` carries its own
 live goldens.
 
 ## Allowlist rules (`test/fixtures/tiered/KNOWN_RESIDUALS.toml`)

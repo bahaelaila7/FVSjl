@@ -418,15 +418,15 @@ inside open EM residuals, and the allowlist was widened with a note on each entr
 
 UT's WRD absolute row became bit-exact, so it was promoted from `@test_broken` to a passing test.
 
-**Still open from this round:**
+**Still open from this round: at the time** (all closed since; the tiered suite has 0 mismatches):
 - WS growth residual: cycle 1 BA is 136 vs 141.
 - EM and TT residuals: 3 BA.
 - R5 WO2W board-foot: single-tree 10-bf Scribner steps on 1–2 trees per year (NC 518/508 BdFt 70; one CA
   WF in 2020). The standalone VOLINITNVB driver could not reproduce live's merch at the treelist D/H, so
   it needs the exact start-of-cycle volume inputs.
 - CRNMULT for OP, OC, KT and BC.
-- The SDICALC min-DBH filter on morts.f's T (`D < DBHZEIDE/DBHSTAGE`) is not applied in the EM/NC/UT/TT
-  kernels. It is inert at the default 0.
+- ~~The SDICALC min-DBH filter on morts.f's T (`D < DBHZEIDE/DBHSTAGE`) in the EM/NC/UT/TT kernels.~~ Closed 2026-12-25:
+  one rule (`sdi_min_dbh`, `sdi_mean_dbh`) for every variant's MORTS; it also covers AK, PN and WC.
 
 ## WS height growth, REGENT and site; per-variant PSIGSQ (2026-09-26, branch `ws-htg`)
 
@@ -485,7 +485,7 @@ The same stand run alone against live FVSec agrees: 2010 BA went from 144 to 145
 Three `@test_broken` rows became passing tests: the EC and WS WRD absolute rows (control and root disease
 TPA/BA equal live in every cycle; WS was TPA +28 / BA −10) and the EC `ect01` cycle-0 ACCRETION cell.
 
-**Found and still open:**
+**Found and still open: at the time** (all closed since; the tiered suite has 0 mismatches):
 - EC `ec_cwcalc` has no crown-width equation for species 6 and later, so TREELIST crashes on the PPE stand.
 - On that stand, EC 1990 TCuFt is 1640 vs live 1602 while TPA, BA and SDI are exact.
 - WS default-branch tripled-copy HTG.
@@ -541,7 +541,7 @@ current PCT instead of OLDPCT. Both are fixed, along with the backdated-D < 3 sk
 - The EM tiered fast tier dropped from 177,864 to 130,863 mismatch cells; the allowlist was redrafted from
   measurement (751 → 711 entries).
 
-**Still open:**
+**Still open: at the time** (all closed since; the tiered suite has 0 mismatches):
 - **Climate tally.** The climate TALLY is now one-directional (TPA over = 8, BA over = 9). The gap was already
   there: master was +277 TPA on stand 231908428020004, where live kills the stand in 2023. The REGENT fixes
   removed the stands that used to balance it. Tracked as task #247.
@@ -590,7 +590,7 @@ the NC table. They had fallen through to the SN table. Each was checked value by
 **6. CR broken-top volume (`cr/vols.f` TKILL).** H = NORMHT/100 for top-killed trees, as for EM/KT. The CR
 cycle-0 .sum on the shipped PN list is now 1611/1381/3490, equal to live (#241).
 
-**Still open:**
+**Still open: at the time** (all closed since; the tiered suite has 0 mismatches):
 - **EC FFE fire behaviour (#246).** On the ect01 FFE stand, flame length is 3.92 vs 5.37 ft because the
   fuel-model weights differ (FM10 55% vs 46%), and 2003 SIMFIRE under-kills. jl does not yet emit FVS_Fuels under
   DATABASE FUELSOUT.
@@ -648,7 +648,7 @@ equation 25: on the EM fixture, OS SS was 9.57 vs live 4.49, so TOTSTK was 102.8
 was 1 vs 2. This feeds the FORTYP group array and the .sum size/stocking class; western growth does not read the
 forest type.
 
-**Still open:**
+**Still open: at the time** (all closed since; the tiered suite has 0 mismatches):
 - **#249** — KT and CI have no REGCAL port at all, and TT needs an audit (in progress on branch
   `regcal-kt-ci`).
 - **#250** — the IE REGENT growth rewrite.
@@ -682,7 +682,7 @@ CLGMULT's SPGMULT, a DBH²·PROB-weighted TREEMULT computed on the pre-growth tr
 - The EM climate TALLY bias (over 8/9, under 0; the #247 note) is gone.
 - On stand 5352355010661, FVS_Climate value mismatches fell from about 1460 to 12.
 
-**Still open:**
+**Still open: at the time** (all closed since; the tiered suite has 0 mismatches):
 - **#253.** The residual GrowthMult/dClimMort (e.g. DF 1.0398 vs 1.0446) comes from EM's collapsed AUTOES path.
   It books ABIRTH = GENTIM for every record, whereas live keeps per-record AGADSB/AGEXC ages (5 and 6).
 - **#252.** Wiring for the other variants is in progress on branch `clim-west`.

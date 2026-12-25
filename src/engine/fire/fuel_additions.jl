@@ -432,6 +432,69 @@ end
 
 
 
+# fmtret.f:60-76: OPFIND/OPGET over this cycle's PILEBURN activities, each OVERWRITING AFFECT/ATREAT/FULCON/TRMORT — the
+# last card (date order) of the cycle is the one applied.
+function _due_pileburn(s::StandState)
+    last = nothing
+    for a in sort!(filter(a -> a.icflag == Int32(2523) && act_due(s, a.year), s.control.schedule); by = a -> act_year(s, a.year))
+        last = a
+    end
+    return last
+end
+
+"""
+    _pile_kill_due(s) -> Bool
+
+This cycle's FMMAIN runs a PILEBURN tree kill (TRMORT > 0, fmtret.f:138): the cycle takes the fire seam (FIRKIL → FMKILL),
+like a SIMFIRE cycle.
+"""
+function _pile_kill_due(s::StandState)::Bool
+    (s.fire === nothing || !s.fire.active || isempty(s.control.schedule)) && return false
+    a = _due_pileburn(s)
+    return a !== nothing && a.params[5] > 0f0
+end
+
+"""
+    _fmtret_at_seam(s) -> Bool
+
+FMMAIN runs FMCBA (fmmain.f:139) — on the first FFE cycle the one-time dead-fuel load, on FMMAIN's post-TRIPLE list with
+REGENT's small-tree DBH — and only then FMTRET (:158) and FMFMOV (:162). A first-FFE-cycle PILEBURN/FUELMOVE therefore waits
+for the FMMAIN seam (`ffe_fmmain_acts!`), where the load is FMMAIN's own; later cycles' pools are loaded and the CUTS-time
+pass is FMMAIN-equivalent. Latched per cycle (a cut may load the pools in between). MEASURED FVSkt_up 196396140020004
+PILEBURN 2012 (inventory year) + SIMFIRE 2022: #PRE_FIRE_LOAD 2.35 29.95 3.40 0.42 5.65 26.96 live (no load ⇒ jl burned
+nothing); FVSsn_up FUELMOVE 1990 (inventory year) 6→1: PotFire_East fuel weights 70/30 live (57/43 unmoved), and a
+CUTS-time load (un-tripled, pre-REGENT list) left Pot_Smoke/Flame_Len 1-2 ULP off.
+"""
+function _fmtret_at_seam(s::StandState)::Bool
+    fs = s.fire
+    (fs === nothing || !fs.active) && return false
+    cyc = Int32(s.control.cycle)
+    fs.fmtret_seam_cyc == cyc && return true
+    (fs.fuels_init || isempty(s.control.schedule)) && return false
+    due = _due_pileburn(s) !== nothing || any(a -> a.icflag == Int32(2530) && act_due(s, a.year), s.control.schedule)
+    due && (fs.fmtret_seam_cyc = cyc)
+    return due
+end
+
+"""
+    ffe_fmmain_acts!(s, cyclen)
+
+The FMMAIN activity seam (fmmain.f:139-162), ahead of FMBURN on the fire-seam path of `mortality_and_fire!`: a deferred
+first-cycle FMCBA load + FMTRET/FMFMOV (`_fmtret_at_seam`), then FMTRET's PILEBURN tree kill (`ffe_pile_kill!`).
+"""
+function ffe_fmmain_acts!(s::StandState, cyclen::Float32)::Bool
+    fs = s.fire
+    ran = false                                       # FMMAIN's one FMCBA (fmmain.f:139) made here ⇒ FMBURN must not repeat it
+    if fs.fmtret_seam_cyc == Int32(s.control.cycle)
+        fmcba!(s); ran = true
+        apply_pileburn!(s)
+        apply_fuelmove!(s)
+        fmfmov_slchng!(s)
+        fs.fire_smlg = _small_large_fuel(fs)          # the down wood a SIMFIRE of this FMMAIN burns (cf. the CUTS-time restash)
+    end
+    return ffe_pile_kill!(s, cyclen; fmcba = !ran) || ran
+end
+
 """
     apply_pileburn!(s) -> Bool
 
@@ -449,15 +512,10 @@ function apply_pileburn!(s::StandState)::Bool
     fired = false
     # fmtret.f:60-76: OPFIND/OPGET loop over this cycle's PILEBURN activities, each OVERWRITING AFFECT/ATREAT/FULCON/TRMORT — only the
     # last card of the cycle is applied, once.
-    last = nothing
-    for a in sort!(filter(a -> a.icflag == Int32(2523) && act_due(s, a.year), s.control.schedule); by = a -> act_year(s, a.year))
-        last = a
-    end
-    # FMMAIN runs FMCBA(IYR,0) (fmmain.f:139) BEFORE FMTRET (:158): on the first FFE cycle that call loads the initial dead
-    # fuels the pile burn then works on; jl's load otherwise comes later (ffe_fuel_update!). MEASURED FVSkt_up 196396140020004
-    # PILEBURN 2012 (inventory year) + SIMFIRE 2022: #PRE_FIRE_LOAD 2.35 29.95 3.40 0.42 5.65 26.96 live, jl burned nothing.
-    (last !== nothing && !fs.fuels_init) && fmcba!(s)
+    last = _due_pileburn(s)
+    # (a first-FFE-cycle burn runs at the FMMAIN seam after FMCBA's dead-fuel load, `_fmtret_at_seam`)
     for a in (last === nothing ? () : (last,))
+        fs.pburnyr = Int32(yr)                                 # fmtret.f:137 PBURNYR = IYR (sets the FMKILL sprout age)
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0
         fulcon = a.params[4] / 100f0; trmort = clamp(a.params[5] / 100f0, 0f0, 1f0)
         # fmtret.f:85-107: move AFFECT·FULCON of sizes 1-9 (AFFECT·ATREAT of litter/duff) into the PILED pool CWD(2,…); FMCONS(BTYPE=1) burns
@@ -489,29 +547,70 @@ function apply_pileburn!(s::StandState)::Bool
             cwd[sz, k, l] = cwd[sz, k, l] + piled[sz, k, l]
         end
         fs.exposr_last = (affect * atreat) * 100f0             # EXPOSR = PLAREA*100 (fmcons.f:249)
+        ev_fmcons!(s, yr, fs.exposr_last)                      # the same FMCONS(ICALL=0) EVSET4 20/21/23
         # the same FMCONS (ICALL 0) then marks the year a disturbance (fmcons.f:247-258). MEASURED FVSkt_up 196396140020004
         # PILEBURN 2022 1/50/30/70/0: 2032 TPA 719 live, 670 without the TALLY.
         _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last)
-        # optional uniform tree mortality → snags + crown debris (mirrors the fmburn! fire kill→snag path)
-        if trmort > 0f0
-            t = s.trees; coef = s.coef
-            pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
-            @inbounds for i in 1:t.n
-                t.tpa[i] > 0f0 || continue
-                trkil = t.tpa[i] * trmort; t.tpa[i] -= trkil
-                sp = Int(t.species[i]); d = t.dbh[i]
-                push!(pend, (sp, d, t.height[i], t.height[i], t.height[i], trkil, -1f0))   # FMSSEE (fmtret.f:154)
-                xvc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
-                fmscro!(s, sp, d, xvc, trkil, clamp(ffe_dkr_cls(s, sp), 1, 4))           # fmtret.f:160
-                trkil > 0f0 && _fmscro_oldcrw_floor!(t, i)                               # fmscro.f:146 (past FMSCRO's DSNAGS≤0 RETURN)
-                _, _, rbio = jenkins_biomass(coef, sp, d)
-                fs.bioroot += rbio * trkil                                               # fmsadd.f:320 (XDCAY 1)
-            end
-            # FMSADD(IYR,1) (fmtret.f:166): the killed trees are binned into snag records like any other source
-            isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s))
-            compute_density!(s)
-        end
+        # TRMORT (fmtret.f:138-166) kills FMPROB·TRMORT of every record INSIDE FMMAIN (gradd.f:118: after MORTS and TRIPLE, on
+        # the full pre-mortality PROB) into FIRKIL, so FMKILL makes WK2 = MAX(MORTS, FIRKIL) — applied by `ffe_pile_kill!` at the
+        # mortality seam, not here at CUTS.
+        fs.pile_trmort = trmort
         fired = true
     end
     return fired
+end
+
+"""
+    ffe_pile_kill!(s, cyclen)
+
+FMTRET's tree kill (fmtret.f:138-166), at its FMMAIN point (fmmain.f:158 — after FMMAIN's FMPROB=PROB / FIRKIL=0 and FMCBA,
+before FMBURN) on the cycle's (tripled) full-PROB list: TRKIL = FMPROB·TRMORT (all of FMPROB when that rounds over),
+FMPROB −= TRKIL, FIRKIL += TRKIL; FMSSEE the kill at the tree's height, FMSCRO its crown, one FMSADD(IYR,1). FMKILL(1) then
+sprouts the FIRKIL (ESTUMP, ISHAG = IY(ICYC+1)−PBURNYR) and sets WK2 = MAX(WK2, FIRKIL); FMKILL(2) books only WK2−FIRKIL —
+the fire seam of `mortality_and_fire!`. MEASURED FVSsn_up PILEBURN 2000 type 2 TRMORT 10: 2000 Mort 49 live; applied at CUTS
+(subtracted from PROB before MORTS, outside WK2) jl had 15.
+"""
+function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Bool
+    fs = s.fire
+    trmort = fs.pile_trmort; fs.pile_trmort = 0f0
+    trmort > 0f0 || return false
+    # FMMAIN's year-start FMCBA (fmmain.f:139) precedes FMTRET: cover, PERCOV and the FLIVE live fuels on the pre-kill FMPROB
+    # (a fire-seam cycle skips the seam pass that runs it otherwise; a same-cycle FMBURN then must not re-run it on the
+    # pile-killed list — MEASURED FVSkt_up PILEBURN 2032 TRMORT 15 + SIMFIRE 2032: FVS_PotFire 2032 Surf_Flame_Sev 7.185 live,
+    # 7.338 from a post-kill PERCOV). MEASURED FVSsn_up PILEBURN
+    # 2000 TRMORT 10: FMCONS potential-smoke FLIVE(2) 1.36 live, the stale 1995 0.88 without it.
+    fmcba && fmcba!(s)
+    t = s.trees; coef = s.coef; yr = Int(current_cycle_year(s))
+    resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
+    is_sprout = coef_col(coef, :is_sprouting)
+    pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    @inbounds for i in 1:t.n
+        trkil = t.tpa[i] * trmort
+        if trkil >= t.tpa[i]
+            trkil = t.tpa[i]; t.tpa[i] = 0f0
+        else
+            t.tpa[i] = max(0f0, t.tpa[i] - trkil)
+        end
+        fs.firkil[i] = fs.firkil[i] + trkil
+        sp = Int(t.species[i]); d = t.dbh[i]
+        push!(pend, (sp, d, t.height[i], t.height[i], t.height[i], trkil, -1f0))   # FMSSEE (fmtret.f:154, CURKIL = TRKIL)
+        # FMSCRO(I,ISP,IYR,TRKIL,1) (fmtret.f:160): ANNUAL = CROWNW + YRSCYC·OLDCRW for sizes 1-5 (fmscro.f:139-141, X = 1,
+        # YRSCYC = IY(ICYC+1)−IYR = the cycle length; OLDCRW < 0.0000625 ⇒ 0)
+        xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
+        oc(sz) = (v = t.ffe_oldcrw[sz, i]; v < 0.0000625f0 ? 0f0 : v)
+        xvc = (xc[1], xc[2] + cyclen * oc(1), xc[3] + cyclen * oc(2), xc[4] + cyclen * oc(3), xc[5] + cyclen * oc(4),
+               xc[6] + cyclen * oc(5))
+        fmscro!(s, sp, d, xvc, trkil, clamp(ffe_dkr_cls(s, sp), 1, 4))
+        trkil > 0f0 && _fmscro_oldcrw_floor!(t, i)                                 # fmscro.f:146 (past FMSCRO's DSNAGS≤0 RETURN)
+        _, _, rbio = jenkins_biomass(coef, sp, d)
+        fs.bioroot += rbio * trkil                                                 # fmsadd.f:320 (XDCAY 1)
+        # FMKILL(1) ESTUMP (fmkill.f:76-78) for FIRKIL > 0.00001; PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length
+        if s.control.lsprut && is_sprout[sp] == 1f0 && trkil > 0.00001f0
+            push!(s.control.cut_log, (species = Int32(sp), dstmp = d, prem = trkil,
+                                      plot = Int32(t.plot_id[i]), ishag = round(Int32, cyclen)))
+        end
+    end
+    isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s))   # FMSADD(IYR,1) (fmtret.f:166)
+    compute_density!(s)
+    return true
 end

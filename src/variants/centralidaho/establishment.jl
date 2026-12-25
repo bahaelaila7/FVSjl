@@ -56,7 +56,7 @@ function ci_essubh(sp::Integer, age::Real, baa::Real, ihtser::Integer, iprep::In
                    xcos::Real, xsin::Real, slo::Real, elev::Real, disp::Real; bwaf::Real = 0.0, bwb4::Real = 0.0)::Float32
     a = Float32(age); a < 1f0 && (a = 1f0)
     aln = flog(a); baa = Float32(baa); ih = Int(ihtser); ip = Int(iprep); iph = Int(iphy)
-    @inbounds uhab(s) = _CI_ESSUBH_UHAB[ih, s]; @inbounds upre(s) = _CI_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = _CI_ESSUBH_UPHY[iph, s]
+    uhab(s) = _ihtser_coef(_CI_ESSUBH_UHAB, ih, s); @inbounds upre(s) = _CI_ESSUBH_UPRE[ip, s]; @inbounds uphy(s) = _CI_ESSUBH_UPHY[iph, s]
     xcos = Float32(xcos); xsin = Float32(xsin); slo = Float32(slo); elev = Float32(elev); disp = Float32(disp)
     pn = 0f0; sig = 0f0; fixed = -1f0
     if sp == 1                                                                # WP
@@ -103,3 +103,36 @@ function esinit_defaults!(est, ::CentralIdaho)
     est.lautal = false; est.lingrw = false; est.stoadj = 0f0
     return est
 end
+
+# CI STOCKED TALLY (STOCKADJ>0 on an IFORCD forest — 117/402/412 …; estb/estab.f:212-218 zeroes STOADJ elsewhere). CI links
+# the shared estb driver (estab.f/esnutr.f/estock.f/estpp.f/esnspe.f/esgent.f, FVSci_sourceList.txt) with its own
+# ci/espadv.f, espsub.f, espxcs.f, esadvh.f, esdlay.f, esxcsh.f, essubh.f. The stocked branch runs through the one IE-family
+# implementation (ie_autoes_establish! → ie_autoes_run → ie_autoes_tally, inlandempire/establishment.jl) because, for the
+# species the natural tally can reach, the CI routines ARE the IE ones:
+# - ci/espadv.f, espsub.f, espxcs.f: species 1-10 carry ie's coefficients verbatim; 11-19 are 0 and OCURHT(·,11-19)=0
+#   (ci/blkdat.f) ⇒ P=0 ⇒ never chosen. ci/espadv.f:63-161 sets PADV=0 for IPREP>3 explicitly (ie leaves it stale);
+#   ie_espadv already returns 0 there.
+# - ci/esadvh.f, esdlay.f, esxcsh.f: species 1-10 identical to ie's; their 11-19 branches (HHT 0.5/5.0, CADV 0, SHIFT)
+#   are unreachable from the natural tally (11-19 never drawn). PLANT/NATURAL heights use ci_essubh (ci/essubh.f).
+# - XMIN/HHTMAX 1-10 (ci/blkdat.f:112-125) equal ie's 1-10.
+# The CI-specific pieces are the IFORCD→IFO map, this OCURNF table, and ci/esinit.f's STOADJ=0/LAUTAL=LINGRW=.FALSE.
+# MEASURED FVSci_up (test/integration/test_ci_stocktally_live.jl): forests 117/402/412 .sum + FVS_TreeList bit-exact.
+#
+# ci/blkdat.f:157-201 OCURNF(20,MAXSP) — per-National-Forest occupancy of the estb stocked tally's species models
+# (ESPADV/ESPSUB/ESPXCS multiply PADV/PSUB/PXCS by OCURHT(IHAB,I)·XESMLT(I)·OCURNF(IFO,I)). [sp, ifo] 19×20, species
+# 11-19 all 0. Equals ie/blkdat.f's species 1-10 except OCURNF(20,2)=1 (WL on IFO 20 = KODFOR 402, Boise), 0 in IE.
+const CI_AUTOES_OCURNF = let m = zeros(Float32, 19, 20)
+    m[1,:]  = Float32[0,0,0,1,1,0,1,0,0,1,0,0,0,1,0,1,0,0,0,0]  # WP
+    m[2,:]  = Float32[0,0,1,1,1,0,1,0,1,1,0,0,0,1,0,1,1,0,1,1]  # WL
+    m[3,:]  = Float32[0,0,1,1,1,0,1,0,1,1,1,1,0,1,0,1,1,0,1,1]  # DF
+    m[4,:]  = Float32[0,0,1,1,1,0,1,0,0,1,0,0,0,1,0,1,1,0,1,1]  # GF
+    m[5,:]  = Float32[0,0,0,1,1,0,1,0,0,0,0,0,0,1,0,1,0,0,0,0]  # WH
+    m[6,:]  = Float32[0,0,0,1,1,0,1,0,0,0,0,0,0,1,0,1,1,0,0,0]  # RC
+    m[7,:]  = Float32[0,0,1,1,1,0,1,0,1,1,1,1,0,1,0,1,1,0,1,1]  # LP
+    m[8,:]  = Float32[0,0,1,1,1,0,1,0,1,1,1,1,0,1,0,1,1,0,1,1]  # ES
+    m[9,:]  = Float32[0,0,1,1,1,0,1,0,1,1,1,1,0,1,0,1,1,0,1,1]  # AF
+    m[10,:] = Float32[0,0,1,1,1,0,1,0,1,0,0,0,0,1,0,1,1,0,1,1]  # PP
+    m
+end
+@inline autoes_ocurnf(::CentralIdaho, ifo::Integer, sp::Integer)::Float32 =
+    (1 <= sp <= 19 && 1 <= ifo <= 20) ? @inbounds(CI_AUTOES_OCURNF[sp, ifo]) : 0f0

@@ -7,7 +7,7 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
     p, t = s.plot, s.trees
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)
     ba = p.basal_area
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)                                  # MORCON (ie/morts.f:661-665), RCON-time
     # BAMAX: a user BAMAX (keyword/DB ⇒ LBAMAX) is used as given. Otherwise ie/sitset.f:82-84 seeds BAMAXA(ITYPE)
     # WITHOUT setting LBAMAX, so MORTS's CALL SDICAL(0,SDIMAX) (morts.f:193) re-derives BAMAX=XMAX·0.5454154·PMSDIU
     # from the BA-weighted SDIDEF (sdical.f:203-205). The 380→SDIDEF→BAMAX round trip is NOT the identity in single

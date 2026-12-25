@@ -191,9 +191,13 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 htgr_s < 0.1f0 && (htgr_s = 0.1f0)
             end
             xwt = d <= ON_REG_XMIN ? 0f0 : (d - ON_REG_XMIN) / (ON_REG_XMAX - ON_REG_XMIN)
-            htgr = htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i]
-            htgr < 0.1f0 && (htgr = 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                htgr = htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL))   # canada/on/regent.f:258
+                htgr < 0.1f0 && (htgr = 0.1f0)
                 # regent.f:9983 DGGR = DGSM·(1−XWT) + XWT·DG(K): DG(K) is the LARGE-tree DG of the record being
                 # processed — for a tripled copy K=ITRN+2I−2+L its own dgdriv.f DG(ITRIPU)/DG(ITRIPL) (FRU/FRL
                 # spread), not the central's.
@@ -213,8 +217,8 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 if hk <= 4.5f0
                     dg = 0f0; direct = d + 0.001f0 * hk  # regent.f: DG(K)=0.0; DBH(K)=D+0.001*HK (DGBND(0)=0)
                 else
-                    dkk = _on_htdbh_dbh(sp, hk)
-                    dk  = h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h)
+                    dkk, dk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # on/regent.f:303-337
+                              (_on_htdbh_dbh(sp, hk), h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h))
                     bark = on_bratio(sp, d, h)
                     if dk < 0f0 || dkk < 0f0
                         dg = htg * 0.2f0 * bark          # regent.f:362 (·XRDGRO=1)
@@ -321,7 +325,7 @@ function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::
         if hk <= 4.5f0
             dg = 0f0; dbh = d + 0.001f0 * hk
         else
-            dbh = _on_htdbh_dbh(sp, hk)
+            dbh = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] : _on_htdbh_dbh(sp, hk)
             (dbh < ON_REG_SNDBAL[sp] || hk < 4.5f0) && (dbh = ON_REG_SNDBAL[sp])   # regent.f:342 (regent.f's own DIAM DATA)
             dbh = dbh + 0.001f0 * hk
             dg = dbh

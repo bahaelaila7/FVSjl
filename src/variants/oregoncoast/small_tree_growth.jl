@@ -59,7 +59,7 @@ regent.f passes it). One of 5 equations selected by MAPSP(sp): 1=pines 2=firs(in
         if htmax - h <= 1f0
             htgr = 0f0
         else
-            age1 = 1f0/(-0.010742f0)*flog(1f0 - (h/2.242202f0/si)^(1f0/0.919076f0))
+            age1 = 1f0/(-0.010742f0)*flog(1f0 - fpow(h/2.242202f0/si, 1f0/0.919076f0))
             age2 = age1 + 5f0
             h1 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age1), 0.919076f0)
             h2 = 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*age2), 0.919076f0)
@@ -119,18 +119,17 @@ end
 
 oc/regent.f:276-370 — the small-tree DIAMETER step for a record with DBH < DGMIN(sp) (after its REGENT height HTG):
 HK=H+HTG. HK≤4.5 ⇒ DG=0 and DBH(K)=D+0.001·HK set directly (`dbh_direct`). Else DK=HTDBH(HK), DKK=HTDBH(H) (=D when
-H≤4.5) — LHTDRG is .FALSE. for every OC species (oc/grinit.f), so regent.f:306-310 always takes the HTDBH MODE=1
-inventory curve — DGSM=(DK−DKK)·BARK·XRDGRO (≥0), DDS=DGSM·(2·BARK·D+DGSM)·SCALE2, DGSM=√((D·BARK)²+DDS)−BARK·D, and
+H≤4.5); a NOHTDREG-calibrated species takes the Wykoff (DK, DKK) passed in `wyk` (regent.f:285-297) — DGSM=(DK−DKK)·BARK·XRDGRO (≥0), DDS=DGSM·(2·BARK·D+DGSM)·SCALE2, DGSM=√((D·BARK)²+DDS)−BARK·D, and
 the INSIDE-bark DG = DGSM·(1−XDWT) + DG·XDWT where `dg_in` is the DGDRIV DG (XDWT = (D−1.5)/1.5 clamped, GS/RW on
 XMN..DGMIN, 1 for a valid ORGANON record). Floor DBH+DG ≥ DIAM(sp) (regent.f:358, DBH vs the inside DG as in the
 Fortran), then DGBND (SIZCAP). UPDATE then grows DBH by DG/BRATIO (update.f:115). DGSD=0 ⇒ no RNG.
 """
 @inline function oc_regent_dg(sp::Int, d::Float32, h::Float32, htg::Float32, bark::Float32, dg_in::Float32,
-                              scale2::Float32, iorg::Bool, sizcap::AbstractMatrix, xrdgro::Float32 = 1f0)
+                              scale2::Float32, iorg::Bool, sizcap::AbstractMatrix, xrdgro::Float32 = 1f0,
+                              wyk::Union{Nothing,NTuple{2,Float32}} = nothing)
     hk = h + htg
     hk <= 4.5f0 && return (0f0, d + 0.001f0*hk)
-    dk  = oc_hd_diam(sp, hk)
-    dkk = h <= 4.5f0 ? d : oc_hd_diam(sp, h)
+    dk, dkk = wyk !== nothing ? wyk : (oc_hd_diam(sp, hk), h <= 4.5f0 ? d : oc_hd_diam(sp, h))
     xmn = OC_REG_XMIN[sp]
     xdwt = if sp == 23 || sp == 50
         d <= xmn ? 0f0 : (d - xmn)/(OC_REG_DGMIN[sp] - xmn)
@@ -164,7 +163,7 @@ estimate, blended in for 2 < D < XMAX via XWT. Returns the final HTG.
                                ba::Float32, avh::Float32, si::Float32, hcor::Float32,
                                htg_large::Float32, scale::Float32 = 1f0, xrhgro::Float32 = 1f0)::Float32
     cr_regent = Float32(crown_pct)/10f0                 # regent CR = ICR/10
-    bal = (1f0 - pct/100f0)*ba                          # stand BAL (jl pct = t.crown_ratio)
+    bal = ((100f0 - pct)/100f0)*ba                      # oc/regent.f BAL=((100.0-PCT(I))/100.0)*BA (jl pct = t.crown_ratio)
     relht = avh > 0f0 ? h/avh : 1f0
     relht > 1.05f0 && (relht = 1.05f0)
     htgrr = oc_smhtgf(sp, d, h, cr_regent, ba, bal, si, relht)

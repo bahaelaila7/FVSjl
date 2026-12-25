@@ -422,16 +422,185 @@ end
 end
 
 """
-    on_ocfvol(s, sp, d, h) -> (VN, VM)
+    on_fmsvol(s, sp, d, h) -> (VN, VM, VMAX)
 
-canada/on/varvol.f ENTRY OCFVOL as FFE's FMSVOL/FMSVL2 calls it (fire/base/fmsvol.f, METHC=8): D < DBHMIN ⇒ the 0.0001
-sentinel pair, else the ZAKVOL/HONER kernel with BARK = BRATIO(JS,D,H).
+The cubic volume of FFE's FMSVOL/FMSVL2 (fire/base/fmsvol.f:132-141) for ON, BARK = BRATIO(JS,D,H).
 """
-function on_ocfvol(s::StandState, sp::Int, d::Float32, h::Float32)
+function on_fmsvol(s::StandState, sp::Int, d::Float32, h::Float32)
     s.control.merch_init || init_merch_standards!(s)
+    r = _on_cubic(s, sp, d, h, on_bratio(sp, d, h))
+    return (r.vn, r.vm, r.vmax)
+end
+
+# ---- the other methods (VOLUME / BFVOLUME field 7) -------------------------------------------------------------------
+# canada/on/vols.f:151-159 cubic: METHC 6 NATCRS, 5/8 OCFVOL (5 = GVRVOL), anything else CFVOL. :240-256 board: METHB 6/9
+# NATCRS (its Scribner VOL(2) under both), 8 OBFVOL, anything else BFVOL; a board method other than 8 is divided by FT3toM3
+# (:266-270). Stock FVSon dies with SIGSEGV on METHC 5/6 and METHB 6/9: varvol.f / gvrvol.f call R9CLARK / R9VOL without
+# their newest arguments, and OCFVOL hands GVRVOL a dummy argument that entry does not have
+# (docs/patches/livecrash_on_nvel_call_args.patch, docs/FVS_SOURCE_BUGS.md).
+struct OnVol
+    vn::Float32; vm::Float32; vmax::Float32                 # total merch / sawlog cubic; VMAX for CFTOPK / BFTOPK
+    bf::Float32                                              # NATCRS's SAWBF
+    ht1::Float32; ht2::Float32                               # HT2TD(IT,1) / HT2TD(IT,2) (NATCRS only)
+end
+
+"VEQNNC / VEQNNB (canada/on/sitset.f:584-613): VOLEQNUM's, else R9_EQN's for method 5 ('900DVEE') or 6/9 ('900CLKE')."
+function on_voleq(s::StandState, sp::Int, board::Bool)::String
+    ov = _voleqnum_ov(board ? s.control.voleq_bf : s.control.voleq_cf, sp)
+    isempty(ov) || return ov
+    tab, vs, blank = _on_veq(s, sp, board)
+    return blank ? "" : (tab > 0 ? "900DVEE" : "900CLKE") * lpad(string(vs), 3, '0')
+end
+# The same without the string: (DVEE table or 0 = CLKE, species digits, blank).
+@inline function _on_veq(s::StandState, sp::Int, board::Bool)::Tuple{Int,Int,Bool}
+    c = s.control; ov = _voleqnum_ov(board ? c.voleq_bf : c.voleq_cf, sp)
+    isempty(ov) || return (_r9_veq(ov)..., false)
+    m = board ? c.sp_methb[sp] : c.sp_methc[sp]
+    m == 5 && return (900, r9_dvee_volspp("LS", _r9_fia(s, sp)), false)
+    return m == 6 || m == 9 ? (0, _r9_fia(s, sp), false) : (0, 0, true)
+end
+
+@inline function _on_cubic(s::StandState, sp::Int, d::Float32, h::Float32, bark::Float32)::OnVol
+    c = s.control; m = c.sp_methc[sp]
+    if m == 8
+        d < c.sp_dbh_min[sp] && return OnVol(0.0001f0, 0.0001f0, 0.0001f0, 0f0, 0f0, 0f0)
+        vn, vm = _on_ocfvol_kernel(sp, d, h, bark, c.sp_top_diam[sp], c.sp_stump_ht[sp])
+        return OnVol(vn, vm, vn, 0f0, 0f0, 0f0)
+    end
+    return m == 6 ? on_natcrs(s, sp, d, h) : m == 5 ? on_gvrvol(s, sp, d, h, bark) : on_cfvol(s, sp, d, h, bark)
+end
+
+# canada/on/varvol.f with VOLEQNUM number `ov`: r9clark.f:161-178 takes one that starts with 9 (r9prep.f reads the next two as
+# digits: `nothing` here, the caller goes on) or 8 (R8PREP; 8xxDVEE runs Region 8's Clark profile under mrules.f's default log
+# rules); any other returns errFlg 1 and no volume. -> (VOL(4), VOL(7), VOL(2), HT1PRD, HT2PRD)
+function _on_r9clark_other(ov::String, d::Float32, h::Float32, prod::String, sp01::Bool, bftopd::Float32, topd::Float32, x1::Float32,
+                           x2::Float32)::Union{Nothing,NTuple{5,Float32}}
+    ov[1] == '9' && isdigit(ov[2]) && isdigit(ov[3]) && return nothing
+    (ov[1] != '8' || _r8clark_lookup(ov)[2] != 0) && return (0f0, 0f0, 0f0, x1, x2)
+    v, saw, plp = _R8CLARK_VOL(ov, d, h, bftopd, topd, 0f0, prod; spflg = sp01, clk = SubString(ov, 4, 6) == "CLK", ht1prd = x1, ht2prd = x2)
+    saw < 9.5f0 && (saw = 0f0)                                # r9clark.f:320: MERCHL + TRIM + STUMP
+    return (v[4], sp01 ? v[7] : 0f0, v[10], prod == "01" ? saw : x1, prod != "01" || sp01 ? plp : x2)
+end
+
+# varvol.f ENTRY NATCRS: R9CLARK to BFTOPD (saw) and TOPD (pulp). The heights of the first call go into the second, for a
+# different VEQNNB. A blank or non-region-9 equation returns no volume and leaves the heights (r9clark.f errFlg 1).
+function on_natcrs(s::StandState, sp::Int, d::Float32, h::Float32)::OnVol
     c = s.control
-    d < c.sp_dbh_min[sp] && return (0.0001f0, 0.0001f0)
-    return _on_ocfvol_kernel(sp, d, h, on_bratio(sp, d, h), c.sp_top_diam[sp], c.sp_stump_ht[sp])
+    qc = _on_veq(s, sp, false); qb = _on_veq(s, sp, true)
+    topd = c.sp_top_diam[sp]; bftopd = c.sp_bf_topd[sp]
+    dmin = d >= c.sp_dbh_min[sp]; bfmin = d >= c.sp_bf_dbhmin[sp]
+    hts = s.scratch.r9_hts
+    function clark(q, board, prod, sp01, x1, x2)
+        q[3] && return (0f0, 0f0, 0f0, x1, x2)
+        ov = _voleqnum_ov(board ? c.voleq_bf : c.voleq_cf, sp)
+        if !isempty(ov)
+            r = _on_r9clark_other(ov, d, h, prod, sp01, bftopd, topd, x1, x2)
+            r === nothing || return r
+        end
+        v = r9clark_cubic(q[2], d, h, prod, bftopd, topd, 0f0; board_scribner = true, vbuf = s.scratch.r9_vol,
+                          logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = true, spflg = sp01, ht1prd = x1, ht2prd = x2, clk = q[1] == 0)
+        return (v[4], v[7], v[2], hts[1], hts[2])
+    end
+    (dmin || bfmin) || return OnVol(0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
+    if dmin && !bfmin
+        v4, _, _, _, x2 = clark(qc, false, "02", false, 0f0, 0f0)
+        return OnVol(max(v4, 0f0), 0f0, v4, 0f0, 0f0, x2)
+    end
+    v4, v7, bf, x1, x2 = clark(qc, false, "01", dmin, dmin ? 2f0 : 0f0, 0f0)
+    tot = dmin ? v4 + v7 : 0f0
+    qb == qc || ((_, _, bf, x1, x2) = clark(qb, true, "01", dmin, x1, x2))
+    return OnVol(max(tot, 0f0), max(v4, 0f0), tot, max(bf, 0f0), x1, dmin ? x2 : 0f0)
+end
+
+# canada/on/nbolt.f: 8-ft bolts to BFTOPD/BARK and TOPD/BARK. BA = the stand BA of the last DENSE.
+function _on_nbolt(s::StandState, sp::Int, d::Float32, h::Float32, bark::Float32)
+    c = s.control
+    d < c.sp_dbh_min[sp] && return (0f0, 0f0)
+    b = _ON_NBOLT[sp]; si = s.plot.sp_site_index[sp]; ba = s.plot.basal_area
+    tht = _dvee_estht(b, d, si, ba, 0f0)
+    bolts(top) = Float32(unsafe_trunc(Int32, _dvee_estht(b, d, si, ba, min(top / bark / d, 1f0)) * (h / tht) / 8.333333f0))
+    n2 = bolts(c.sp_top_diam[sp])
+    return (d < c.sp_bf_dbhmin[sp] ? 0f0 : bolts(c.sp_bf_topd[sp]), n2)
+end
+const _ON_NBOLT = let r(p...) = reduce(vcat, [fill(Float32(x), n) for (n, x) in p])
+    b1 = r((2, 16.934), (2, 36.851), (1, 16.281), (2, 31.957), (1, 14.304), (1, 20.038), (1, 13.62), (1, 8.2079), (1, 5.3117),
+           (2, 16.934), (2, 11.291), (1, 13.625), (1, 6.9572), (2, 6.86), (3, 8.458), (1, 7.1852), (1, 6.3628), (3, 5.3416),
+           (1, 8.1782), (4, 9.2078), (1, 6.6844), (2, 3.8011), (3, 6.1034), (1, 5.5346), (2, 6.4301), (1, 7.2773), (25, 6.4301),
+           (1, 16.934), (1, 16.281), (1, 31.957), (1, 20.038))
+    b2 = r((2, .12972), (2, .08298), (1, .08621), (2, .18511), (1, .19894), (1, .18981), (1, .24255), (1, .19672), (1, .10357),
+           (2, .12972), (2, .25250), (1, .28668), (1, .26564), (2, .27725), (3, .27527), (1, .28384), (1, .27859), (3, .23044),
+           (1, .27316), (4, .22208), (1, .19049), (2, .39213), (3, .17368), (1, .22637), (2, .23545), (1, .22721), (25, .23545),
+           (1, .12972), (1, .08621), (1, .18511), (1, .18981))
+    b3 = r((5, 1.0), (2, 1.7020), (1, 1.4195), (1, 1.2909), (1, 1.2885), (1, 1.3112), (3, 1.0), (2, 1.5466), (1, 1.6124), (1, 1.0),
+           (2, 1.4287), (3, 1.9602), (1, 1.4417), (1, 1.8677), (3, 1.1529), (1, 1.7250), (5, 1.00), (2, 2.9053), (4, 1.00),
+           (2, 1.3380), (1, 1.0000), (25, 1.3380), (2, 1.0), (1, 1.7020), (1, 1.2909))
+    b4 = r((2, .20854), (2, .00001), (1, .16220), (2, .0), (1, .23349), (1, .17836), (1, .25831), (1, .33978), (1, .68454),
+           (2, .20854), (2, .35711), (1, .30651), (1, .48660), (2, .40115), (3, .34894), (1, .38884), (1, .49589), (3, .54194),
+           (1, .38694), (4, .31723), (1, .43972), (2, .55634), (3, .44725), (1, .46918), (2, .47370), (1, .41179), (25, .47370),
+           (1, .20854), (1, .16220), (1, .0), (1, .17836))
+    b5 = r((2, .77792), (2, .63884), (1, .86833), (2, .68967), (1, .76878), (1, .57343), (1, .68128), (1, .76173), (1, .7141),
+           (2, .77792), (2, .7506), (1, 1.0292), (1, .76954), (2, .85299), (3, .89213), (1, .82157), (1, .76169), (3, .8344),
+           (1, .75822), (4, .8356), (1, .82962), (2, .84317), (3, 1.02370), (1, .72456), (2, .73385), (1, .76498), (25, .73385),
+           (1, .77792), (1, .86833), (1, .68967), (1, .57343))
+    b6 = r((2, .12902), (2, .18231), (1, .23316), (2, .162), (1, .12399), (1, .10159), (1, .10771), (1, .11666), (1, .00),
+           (2, .12902), (2, .06859), (1, .07460), (1, .01618), (2, .12403), (3, .12594), (1, .11411), (1, .05841), (3, .06372),
+           (1, .10847), (4, .13465), (1, .10806), (2, .09593), (3, .1461), (1, .11782), (2, .08228), (1, .11046), (25, .08228),
+           (1, .12902), (1, .23316), (1, .162), (1, .10159))
+    @assert all(length(x) == 72 for x in (b1, b2, b3, b4, b5, b6))
+    NTuple{6,Float32}[(b1[i], b2[i], b3[i], b4[i], b5[i], b6[i]) for i in 1:72]
+end
+
+# ls/gvrvol.f (METHC 5): NBOLT's bolts through R9VOL.
+function on_gvrvol(s::StandState, sp::Int, d::Float32, h::Float32, bark::Float32)::OnVol
+    c = s.control
+    n1, n2 = _on_nbolt(s, sp, d, h, bark)
+    bfmin = d >= c.sp_bf_dbhmin[sp]
+    # The second R9VOL call, for a VEQNNB other than VEQNNC, only yields board feet that OCFVOL drops; but on a blank VEQNNB
+    # r9vol.f:46-49 (`VOLEQ(8:10) = '0'//VOLEQ(8:9)`, on the COMMON array) shifts a zero in per call, which FVS_InvReference shows.
+    second(x) = (k = c.on_r9_blank; x && k[sp] < 3 && _on_veq(s, sp, true)[3] && (k[sp] += Int8(1)); nothing)
+    q = _on_veq(s, sp, false); ifor = _r9_iforst(s.plot.user_forest_code); top = c.sp_bf_topd[sp]
+    if d < c.sp_dbh_min[sp] || n2 <= 0f0                    # cases 4 / 5: no pulpwood; sawtimber when D >= BFMIND
+        bfmin || return OnVol(0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
+        second(true)
+        r = r9vol_dvee(q[2], q[1], ifor, d, h, true, top; bfpflg = true, spflg = false, bolts = (n1, 0f0), dvest = false)
+        return OnVol(0f0, max(r[3], 0f0), 0f0, 0f0, 0f0, 0f0)
+    end
+    saw = bfmin && n1 > 0f0                                 # case 3 (PROD '01' + topwood), else case 2 (PROD '02')
+    second(saw)
+    r = r9vol_dvee(q[2], q[1], ifor, d, h, saw, top; bfpflg = true, spflg = true, bolts = saw ? (n1, n2) : (n2, n2), dvest = false)
+    tot = saw ? r[3] + r[4] : r[3]
+    return OnVol(max(tot, 0f0), saw ? max(r[3], 0f0) : 0f0, max(tot, 0f0), 0f0, 0f0, 0f0)
+end
+
+# The user regression of CFVOLEQU / BFVOLEQU (ls/cfvol.f, ls/bfvol.f): column `sp` of the 16-row table, at height `h`; the
+# transition is tested on `d2h` = D*D*H of the whole tree.
+@inline function _on_volequ(q::Matrix{Float32}, sp::Int, d::Float32, h::Float32, d2h::Float32, t4::Float32)::Float32
+    k = (q[1, sp] > 0f0 ? d2h : d) < q[2, sp] ? 2 : 9
+    return @inbounds q[k+1, sp] + q[k+2, sp] * d + q[k+3, sp] * d * h + (t4 >= 0f0 ? q[k+4, sp] * t4 : q[k+4, sp] * d * d * h) +
+                     q[k+5, sp] * fpow(d, q[k+6, sp]) * fpow(h, q[k+7, sp])
+end
+
+# ls/cfvol.f: the regression at the total height (VMAX) and at the pulpwood / sawlog bolt heights (NBOLT x 8.333333 ft).
+function on_cfvol(s::StandState, sp::Int, d::Float32, h::Float32, bark::Float32)::OnVol
+    c = s.control; q = c.cfvolequ
+    isempty(q) && return OnVol(0f0, 0f0, 0f0, 0f0, 0f0, 0f0)              # canada/on/cubrds.f: all 0
+    d2h = d * d * h
+    f(x) = max(_on_volequ(q, sp, d, x, d2h, -1f0), 0f0)
+    n1, n2 = _on_nbolt(s, sp, d, h, bark)
+    bfmin = d >= c.sp_bf_dbhmin[sp]
+    pulp = !(d < c.sp_dbh_min[sp] || n2 <= 0f0)
+    vn = pulp ? f(n2 * 8.333333f0) : 0f0
+    vm = (pulp ? bfmin && n1 > 0f0 : bfmin) ? f(n1 * 8.333333f0) : 0f0
+    return OnVol(vn, vm, f(h), 0f0, 0f0, 0f0)
+end
+
+# ls/bfvol.f: METHB 3/4/5 are western log rules (0 here); else the BFVOLEQU regression, floored at 10 unless exactly 0.
+function on_bfvol(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
+    q = s.control.bfvolequ; m = s.control.sp_methb[sp]
+    (isempty(q) || 3 <= m <= 5) && return 0f0
+    d2h = d * d * h
+    b = _on_volequ(q, sp, d, h, d2h, d2h)
+    return b < 10f0 && b != 0f0 ? 10f0 : b
 end
 
 # ── driver: per-tree VN/VM/BFV → tree.cuft_vol/merch_cuft_vol/bdft_vol. ───────
@@ -463,7 +632,7 @@ function _on_vols_defect(c, sp::Int, d::Float32, vn::Float32, vm::Float32, bf::F
         end
         temvol = vn - vm
         if temvol != 0f0 && (c.sp_cf_form0[sp] != 0f0 || c.sp_cf_form1[sp] != 1f0)
-            volcor = exp(c.sp_cf_form0[sp] + c.sp_cf_form1[sp] * log(temvol))
+            volcor = fexp(c.sp_cf_form0[sp] + c.sp_cf_form1[sp] * flog(temvol))
             dll = round(Int, (temvol - volcor) / temvol * 100f0, RoundNearestTiesAway)
             dll > icdf && (icdf = dll)
         end
@@ -477,7 +646,7 @@ function _on_vols_defect(c, sp::Int, d::Float32, vn::Float32, vm::Float32, bf::F
         if c.sp_bf_form0[sp] == 0f0 && c.sp_bf_form1[sp] == 1f0
             volcor = bf
         else
-            volcor = exp(c.sp_bf_form0[sp] + c.sp_bf_form1[sp] * log(bf))
+            volcor = fexp(c.sp_bf_form0[sp] + c.sp_bf_form1[sp] * flog(bf))
         end
         dll = round(Int, (bf - volcor) / bf * 100f0, RoundNearestTiesAway)
         dll > ibdf && (ibdf = dll)
@@ -501,6 +670,7 @@ function compute_volumes_on!(s::StandState)
     t = s.trees; c = s.control; p = s.plot
     dbhmin = c.sp_dbh_min; bfmind = c.sp_bf_dbhmin; bftopd = c.sp_bf_topd
     topd = c.sp_top_diam; stmp = c.sp_stump_ht
+    fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)        # vols.f HT2TD = 0; NATCRS fills it
     # vols.f IPASS=2 (:372-378, ILOW=IREC2..MAXTRE): the cycle-0 inventory-dead records are volumed too (their
     # FVS_TreeList TCuM/MCuM/CCum); jl keeps them after the live block.
     @inbounds for i in 1:(t.n + Int(t.ndead))
@@ -525,23 +695,45 @@ function compute_volumes_on!(s::StandState)
         # (fvs.f:211) call, D unchanged.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : on_bratio(sp, d, h)
         # OCFVOL (varvol.f:321-366): below the pulpwood-minimum DBH VN=VM=0.0001; VMAX=VN, CTKFLG=VN>0.
-        vn, vm = d < dbhmin[sp] ? (0.0001f0, 0.0001f0) : _on_ocfvol_kernel(sp, d, h, bark, topd[sp], stmp[sp])
+        cv = _on_cubic(s, sp, d, h, bark)
+        vn, vm, vmax = cv.vn, cv.vm, cv.vmax
         vm0 = vm
+        methc = c.sp_methc[sp]; methb = c.sp_methb[sp]
+        methc == 6 && (t.merch_top_bf[i] = cv.ht1; t.merch_top_cf[i] = cv.ht2)
         # vols.f:159-160 `IF(CTKFLG .AND. TKILL .AND. VMAX .GT. 0.) CALL CFTOPK(ISPC,D,H,VN,VM,SCF,VMAX,LCONE,BARK,
         # ITRUNC(I))` (ie/cftopk.f; the private oracle passes the ON-absent SCF as 0 — vols_cftopk_args.patch).
-        if tkill && vn > 0f0
-            vn, vm, _ = cftopk((stmp = stmp, topd = topd), sp, d, h, vn, vm, 0f0, vn, bark, Int(t.trunc[i]))
+        if tkill && vn > 0f0 && vmax > 0f0
+            vn, vm, _ = cftopk((stmp = stmp, topd = topd), sp, d, h, vn, vm, 0f0, vmax, bark, Int(t.trunc[i]))
         end
         bf = 0f0
         # Board section (NMV): only when D >= BFMIND and D > BFTOPD (vols.f board gate).
-        if d >= dbhmin[sp] && d >= bfmind[sp] && d > bftopd[sp]
+        if d >= bfmind[sp] && d > bftopd[sp] && methb != 8
+            if methb == 6 || methb == 9
+                nv = cv
+                if methc != 6                                       # vols.f:245: NATCRS runs for the board feet alone
+                    nv = on_natcrs(s, sp, d, h)
+                    t.merch_top_bf[i] = nv.ht1; t.merch_top_cf[i] = nv.ht2
+                end
+                bf = nv.bf; vmax = nv.vmax
+                nv.vm > 0f0 || (vmax = 0f0)                         # BTKFLG = SAWCU > 0 and SAWBF > 0
+            else
+                bf = on_bfvol(s, sp, d, h)
+            end
+            if tkill && vmax > 0f0
+                bf = bftopk((bftopd = bftopd, bfstmp = c.sp_bf_stump), sp, d, h, bf, vmax, bark, Int(t.trunc[i]))
+            end
+            bf = bf / FT3_TO_M3                                    # vols.f:266-270
+        elseif d >= bfmind[sp] && d > bftopd[sp]
             # volont.f:405 reads ABIRTH(IT) as it stands: dubbed ONCE for every inventory record by CRATET's FINDAG
             # (cratet_findag_dub!(::Ontario), from the INVENTORY height) and advanced by FINT after UPDATE's VOLS
             # (gradd.f:205) — never re-dubbed here from the grown height (a record with FINDAG age 0 keeps 0).
             # varvol.f OBFVOL: `IF (IMC(IT) .GT. 3 ...) GOTO 200` — an inventory-dead record (IMC 7/9) keeps the OVM=0.0001
             # sentinel as the MOWRASKI input (its cubic OCFVOL volume is computed normally).
             # OBFVOL recomputes OVM from the untruncated (D, NORMHT) tree and sets VMAX=0 ⇒ vols.f:246 never calls BFTOPK.
-            nmv = on_mowraski(sp, i > t.n ? 0.0001f0 : max(vm0, 0f0), t.birth_age[i])
+            # The volume is OBFVOL's own ZAKVOL/HONER one, whatever the cubic method (0.0001 below DBHMIN).
+            ovm = (i > t.n || d < dbhmin[sp]) ? 0.0001f0 : methc == 8 ? vm0 :
+                  _on_ocfvol_kernel(sp, d, h, bark, topd[sp], stmp[sp])[2]
+            nmv = on_mowraski(sp, max(ovm, 0f0), t.birth_age[i])
             bf = nmv > 0f0 ? nmv : 0f0
         end
         # vols.f:186-337: the cubic/board DEFECT correction (input DEFECT digits, the MCDEFECT/BFDEFECT DBH curves, the

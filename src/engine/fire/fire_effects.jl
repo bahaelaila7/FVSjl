@@ -171,7 +171,7 @@ const _OP_FM_BARK_B1 = Float32[
     # under-kills the tree in fire. (Was gated `: 5` for all non-CS, silently mis-barking NE sp5 too.)
     slpine = variant isa Southern ? 5 : variant isa CentralStates ? 3 : 0
     if sp == slpine
-        b = (0.07f0 + 0.09f0 * dbh * 2.54f0 - 0.0001f0 * (dbh * 2.54f0)^2) / 2.54f0
+        b = (0.07f0 + 0.09f0 * dbh * 2.54f0 - 0.0001f0 * dbh * dbh * 2.54f0 * 2.54f0) / 2.54f0   # sn/fmbrkt.f:127, left to right
         return max(0f0, b)
     end
     return dbh * _FM_BARK_B1[Int(coef_col(coef, :bark_eqnum)[sp])]
@@ -212,9 +212,16 @@ Van Wagner crown scorch height (ft) from Byram fireline intensity `byram`
     return _scorch_finten(b, atemp, fwind)
 end
 
+# The Van Wagner denominator 140 − T (°F). 140 °F is the equation's singularity: stock FVS divides by zero there
+# (SIGFPE under the strict trap build; MEASURED FVSie_up SIMFIRE 140 at fmburn.f:472, FVSie_up POTFTEMP 140 at fmpofl.f:163,
+# FVSbc_up SIMFIRE 60.0/60.1 °C ⇒ ATEMP=INT(140.x)=140 at canada/fire/bc/fmburn.f:491). Every other temperature (incl.
+# T > 140 ⇒ a negative SCH) is stock behaviour, untouched. Guard = docs/patches/livecrash_fmburn_scorch140.patch:
+# a zero denominator becomes 1 (the 139 °F value), matching the private FVS{ie,bc}_fm140 oracles.
+@inline _sch_den(t::Float32)::Float32 = (d = 140f0 - t; d == 0f0 ? 1f0 : d)
+
 # SCH from the intensity in BTU/ft/sec (fmburn.f:471-472 on BYRAM/60, :584-585 on FINTEN).
 @inline _scorch_finten(b::Float32, atemp::Float32, fwind::Float32)::Float32 =
-    (63f0 / (140f0 - atemp)) * (fpow(b, 7f0 / 6f0) / fpow(b + fpow(fwind, 3f0), 0.5f0))
+    (63f0 / _sch_den(atemp)) * (fpow(b, 7f0 / 6f0) / fpow(b + fpow(fwind, 3f0), 0.5f0))
 
 """
     crown_volume_scorched(sch, ht, crown_pct) -> Float32

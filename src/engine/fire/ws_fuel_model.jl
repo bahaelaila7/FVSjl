@@ -11,7 +11,7 @@
 # Root cause of the wst01+SIMFIRE over-kill (#220/#221): WS previously fell through to the SN default selection
 # → high-intensity models 6+10 (flame 4.20/scorch 17.59) vs the oracle's 8+11 (flame 1.65/scorch 4.21).
 # Reuses `_ca_cwhr` (shared CWHR core), `_fmdyn`, `_nc_findjss` (WS FINDJSS == NC's, verified). Values verbatim
-# from ws/fmcfmd.f. The California FMSHRUB shrub-delay (fmcfmd.f:413) is not modelled here (as in NC).
+# from ws/fmcfmd.f. The California FMSHRUB shrub-delay (fmcfmd.f:413) is applied by select_fuel_models.
 # =============================================================================
 
 # ws/fmcfmd.f DATA XPTS — SMALL/LARGE fuel intercepts per POSITION (1..15). Positions 14/15 = models 25/26.
@@ -107,11 +107,7 @@ function ws_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # FMCBA's FMTBA(KSP) += FMPROB·DBH·DBH·0.0054542 per record (left to right), then FMCFMD's STNDBA = Σ FMTBA over
     # SPECIES 1..MAXSP and BAPCT(I) = 100·(FMTBA(I)/STNDBA) (ws/fmcba.f, ws/fmcfmd.f:232-240) — the per-species association
     # of the CI/BM/NC fix (was a per-record Σ of PROB·D² and a per-record BAPCT accumulation).
-    bapct = zeros(Float32, 43); stndba = 0f0; fmtba = zeros(Float32, 43)
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0f0 || continue
-        sp = Int(t.species[i]); fmtba[sp] += t.tpa[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    bapct = zeros(Float32, 43); stndba = 0f0; fmtba = fmcfmd_fmtba(s, 43)
     @inbounds for sp in 1:43; stndba += fmtba[sp]; end
     if stndba > 0.001f0
         @inbounds for sp in 1:43; bapct[sp] = 100f0 * (fmtba[sp] / stndba); end
@@ -128,7 +124,7 @@ function ws_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     if 1 <= ift <= 12 && 1 <= jss <= 18
         eqwt[_ws_findmod(_WS_CWHRFMD[ift, jss])] = 1f0
     else
-        eqwt[8] = 1f0
+        eqwt[8] = 1f0; rcdset!(s, 2)                       # ws/fmcfmd.f:324-329
     end
 
     # dynamic density blending (LDYNFM; only SS 2-5)
@@ -143,7 +139,7 @@ function ws_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         end
         if imd[1] == 0 && imd[2] == 0
-            eqwt[8] = 1f0
+            eqwt[8] = 1f0; rcdset!(s, 2)                   # ws/fmcfmd.f:364-366
         elseif imd[1] != 0 && imd[2] != 0 && imd[1] != imd[2]
             eqwt[imd[1]] = cwhr_wt[1]; eqwt[imd[2]] = cwhr_wt[2]
         end
@@ -160,5 +156,5 @@ function ws_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WS_FMD_XPTS; iptr = _WS_IPTR)
+    return _fmdyn(sm, lg, eqwt, _WS_FMD_XPTS; iptr = _WS_IPTR, st = s)
 end

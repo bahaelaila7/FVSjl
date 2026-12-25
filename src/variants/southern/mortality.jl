@@ -15,37 +15,9 @@
 const SDI_EXP = -1.605f0
 const PRETZSCH_SDIK = 0.02483133f0
 
-# Mortality self-thinning trajectory growth (morts.f:225/583/690). FVS runs MORTS
-# *before* GRADD's concave sqrt rescaling, so every SDI/size-cap diameter trajectory
-# uses the 5-yr DG *linearly* extrapolated to FINT years: G = DG_5/BARK · FINT/5.
-# We only retain the sqrt-scaled fint-year growth, so recover DG_5 from it first.
-# Identity at fint=5 ⇒ snt01 and all 5-yr scenarios stay bit-exact.
-# `yr` = the growth-model native period (FVS /CONTRL/ YR): 5 for SN, 10 for NE. The
-# Fortran is `G = (DG/BARK)·(FINT/YR)`; this reconstructs the YR-year DG from the stored
-# fint-year increment, then linearly extrapolates by FINT/YR. Identity at fint==yr.
-#
-# ★ This squaring+sqrt reconstruction is FAITHFUL, not a jl artifact (task #70, REFUTED 2026-07-06).
-# I tried threading the clean bounded-native 5-yr DG straight through (stash `mort_dg` at growth time,
-# skip the roundtrip). Result: every native 5-yr class stayed bit-exact (identity branch), but the
-# NON-native cycles (timeint10/cycleat/s5/s9) REGRESSED — BA drifted off the live golden by whole trees
-# (129 vs 127) that had been BIT-EXACT with this reconstruction. i.e. live FVS's own Float32 op-sequence
-# matches THIS roundtrip, not the clean direct DGb (FVS's MORTS reads the FINT-scaled DG and recovers the
-# linear increment the same squaring/sqrt way — the two agree in ℝ but differ ~1 ULP in Float32, and the
-# knife-edge kill flips on that ULP). So the reconstruction is the correct Float32 path; do NOT "simplify"
-# it to a direct native stash. The timeint10 residual is the mortality knife-edge, NOT this roundtrip.
-@inline function _mort_traj_g(dg_ib_fint::Float32, dbh::Float32, bark::Float32, fint::Float32, yr::Float32 = 5f0)
-    fint == yr && return dg_ib_fint / bark    # exact identity — avoid the sqrt roundtrip's 1-ULP noise
-    dib  = dbh * bark
-    ddsf = (dg_ib_fint + dib)^2 - dib * dib   # fint-year inside-bark DDS
-    ddsy = ddsf * (yr / fint)                 # back to YR-year DDS
-    dgy  = sqrt(dib * dib + ddsy) - dib       # YR-year inside-bark DG
-    return (dgy / bark) * (fint / yr)         # outside-bark, linear FINT extrapolation
-end
-# MORTS's G for a variant whose DG is still on the YR-year basis at MORTS (gradd.f:79-90 rescales it only after
-# GRINCR — _gradd_rescale): morts.f `G = (DG(I)/BARK) * (FINT/YR)` directly; otherwise jl's FINT-year DG is taken back
-# to YR years first (_mort_traj_g).
-@inline _mort_g(s::StandState, dg::Float32, dbh::Float32, bark::Float32, fint::Float32, yr::Float32) =
-    _gradd_rescale(s.variant) ? (dg / bark) * (fint / yr) : _mort_traj_g(dg, dbh, bark, fint, yr)
+# morts.f:225/583/690 `G = (DG(I)/BARK) * (FINT/YR)`: MORTS runs before gradd.f:79-90 rescales DG to the cycle length, so DG is
+# still the YR-year increment (YR = the growth model's own period: 5 in SN and NC, 10 elsewhere) and is extended linearly.
+@inline _mort_g(dg::Float32, bark::Float32, fint::Float32, yr::Float32)::Float32 = (dg / bark) * (fint / yr)
 # Background-mortality coefficients (PMSC/PMD) and SDIMAX defaults live in
 # data/southern/species_coefficients.csv (mort_bkgd_intercept/mort_bkgd_dbh).
 
@@ -85,7 +57,7 @@ function sdi_max_check!(s::StandState)
     # RMSQD/DR016 (TEMD0). The 0.3 floor (DQ0, sdichk.f:59-61) feeds ONLY TMD0→UPLIM, a cosmetic
     # warning jl doesn't emit. So dq0 here (decision + reset) must NOT be floored. (Was floored — a GAP
     # that diverged for dense sub-inch stands, QMD<0.3.)
-    dq0 = zeide ? fpow(sumdr / tprob, 1f0 / 1.605f0) : sqrt(sumd2 / tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
+    dq0 = sdi_mean_dbh(zeide, sumd2, sumdr, tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
     const_v = sdimax / PRETZSCH_SDIK
     upmax = min(pmsdiu + 0.05f0, 1f0)
     temmax = const_v * fpow(dq0, SDI_EXP)                 # sdichk.f:81 CONST*(TEMD0**(-1.605))
@@ -188,6 +160,24 @@ quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISI
     return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
 end
 
+# The 2026-12-25 VARMRT search guards (docs/patches/livecrash_varmrt_search.patch, all 16 copies: {sn,ne,cs,ls,cr,ca,ec,ws,
+# acd}/varmrt.f, canada/on/varmrt.f, ak/seamrt.f, bm/bmtmrt.f, nc/nwcmrt.f, so/scomrt.f, tt/ttmrt.f, ut/utmrt.f). TPAREM is
+# the TPA the passes can ever reach: Σ TPALFT over records with TPALFT > 0 and (1-EFFTR) < 1, the exact float limit of
+# TEMSUM as NPASS grows (EFFTR ∈ [0,1] in every copy). Guard A: TEMSUM = 0 with TPAREM > 0 (NPASS = 0 after a SHORT pass
+# with PASS1 < 0) ⇒ NPASS += MINSTP, ISWTCH = 2, search again (the stock "too big" step for ADJUST = +Inf); TPAREM = 0 ⇒
+# no more mortality. Guard B: in the "too big" branch, TEMKIL/TPAREM > 1.2 can never reach ADJUST ≤ 1.2 (the stock search
+# never ends) ⇒ TEMWK2 = TPALFT for every killable record, ADJUST = 1, apply and stop. Reported by Dr. Aaron Weiskittel
+# (University of Maine).
+@inline _varmrt_killable(efftr::Float32) = (1f0 - efftr) < 1f0
+function _varmrt_killall!(temwk2, efftr, tpa, killed, n::Int, temkil::Float32, tparem::Float32)::Bool
+    temkil / tparem > 1.2f0 || return false
+    @inbounds for i in 1:n
+        tpalft = tpa[i] - killed[i]
+        (tpalft > 0f0 && _varmrt_killable(efftr[i])) && (temwk2[i] = tpalft)
+    end
+    return true
+end
+
 """
     _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill) -> sumkil
 
@@ -219,31 +209,38 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
     while true
         jpass += 1; jpass > 1 && (temkil = short_v)
-        iswtch = 0; temsum = 0f0
+        iswtch = 0; temsum = 0f0; kilal = false
         while true                                   # adjust npass into [0.8,1.2]
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0)   # varmrt.f:156 REAL**INTEGER = libgcc __powisf2
                     temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+            if temsum == 0f0                         # _varmrt_temsum0 (docs/patches/livecrash_varmrt_search.patch, guard A)
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                break
+            end
+            adjust = temkil / temsum
             if adjust < 0.8f0 && iswtch != 2
                 st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)
                 st == 0 && break                             # ⇒ GO TO 110 (patched varmrt.f:175)
                 npass -= st; iswtch = 1
                 npass > 0 && continue
             elseif adjust > 1.2f0 && iswtch != 1
+                kilal = _varmrt_killall!(temwk2, efftr, tpa, killed, n, temkil, tparem)   # guard B
+                kilal && break
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
                 continue
             end
             break
         end
         short_v = 0f0
-        adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+        adjust = (temsum == 0f0 || kilal) ? 1f0 : temkil / temsum
         @inbounds for i in 1:n
             tpalft = tpa[i] - killed[i]
             tpalft < 0.00001f0 && continue
@@ -256,7 +253,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                 killed[i] += xkill; sumkil += xkill
             end
         end
-        short_v <= 0f0 && break
+        (short_v <= 0f0 || kilal) && break           # a kill-all round ends the search (guard B)
         pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
         npass = trunc(Int, short_v / pass1) + 1
     end
@@ -340,7 +337,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             d < dthresh && continue
             pr = t.tpa[i]
             bark = _mbark(t.species[i], d, t.height[i])
-            g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)   # morts.f:225 (linear FINT extrap)
+            g = _mort_g(t.diam_growth[i], bark, fint, yr)   # morts.f:225 (linear FINT extrap)
             ciobds = 2f0 * d * g + g * g              # morts.f:223-224 CIOBDS=(2.0*D*G+G*G); SD2SQ+P*(D*D+CIOBDS)
             sd2sq += pr * (d * d + ciobds)            #   (d² + (2dg+g²)) — NOT Julia's left-assoc (d²+2dg)+g²
             sdq0  += pr * fpow(d, 2f0)                # morts.f:225 P*(D)**2. — REAL exponent ⇒ gfortran powf(D,2.) (≠ D·D on ~0.07% of inputs), then ·P
@@ -364,8 +361,8 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # DQ0/DQ10/DR0/DR10 divide by the TRUE stand TPA (morts.f:249-258); the `IF(T.GT.35000.) T=35000.` clamp comes only
     # AFTER the DIA0<0.3 reset (morts.f:328) and feeds the SDI-target logic. MEASURED live FVSls_new FIA 176140322010661
     # (35,894 TPA seedlings): D10 0.5651 (true T) vs 0.5693 (clamped) ⇒ TN10 29334.9 vs 28988.3 ⇒ −346 TPA at cycle 1.
-    dia0 = zeide ? fpow(sumdr0  / tt, 1f0 / 1.605f0) : sqrt(sdq0  / tt)   # (Σ..)**(1/1.605) → FFI (gfortran)
-    d10  = zeide ? fpow(sumdr10 / tt, 1f0 / 1.605f0) : sqrt(sd2sq / tt)
+    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # (Σ..)**(1/1.605) → FFI (gfortran)
+    d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     dia0 < 0.3f0 && (d10 = 0.3f0 + d10 - dia0; dia0 = 0.3f0)
     tt > 35000f0 && (tt = 35000f0)
 
@@ -432,7 +429,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
                 # does not do (verified vs an instrumented morts.f: FVS cycle-1 = ONE pass,
                 # tn10=516.50). Identical to the old form at fint=5 (both = dg/bark), so
                 # snt01 and every 5-yr scenario stay bit-exact.
-                g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)
                 if zeide
                     sdr += pr * fpow(d + g, 1.605f0)                    # morts.f:588 (D+G)**(1.605)
                 else
@@ -440,7 +437,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
                 end
                 ttn += pr
             end
-            d10n = ttn <= 0f0 ? 0f0 : (zeide ? fpow(sdr / ttn, 1f0 / 1.605f0) : sqrt(sdr / ttn))   # morts.f:590/593
+            d10n = ttn <= 0f0 ? 0f0 : sdi_mean_dbh(zeide, sdr, sdr, ttn)   # morts.f:590/593
             # morts.f:599 `IF(IPASS .EQ. 10) GO TO 35` precedes the convergence test: the 10th pass keeps its INPUT D10
             ipass == 10 && break
             (abs(d10cur - d10n) <= 0.1f0 || d10n <= dia0) && break
@@ -510,7 +507,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             # G is the OUTSIDE-bark, LINEARLY FINT-extrapolated 5-yr increment
             # (sn/morts.f:692 — `(DG/BARK)·(FINT/5)`), same trajectory as the SDI
             # self-thinning calc above. NOT the raw sqrt fint-year diam_growth.
-            g = _mort_g(s, t.diam_growth[i], d, _mbark(sp, d, t.height[i]), fint, yr)
+            g = _mort_g(t.diam_growth[i], _mbark(sp, d, t.height[i]), fint, yr)
             if (d + g) >= sc[sp, 1]
                 kc = min(t.tpa[i] * sc[sp, 2] * fint / yr, t.tpa[i])
                 killed[i] < kc && (killed[i] = kc)
@@ -529,7 +526,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             for i in 1:n
                 d = t.dbh[i]
                 bark = _mbark(t.species[i], d, t.height[i])
-                g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)   # morts.f:721 `(DG/BARK)·(FINT/YR)` (linear)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)   # morts.f:721 `(DG/BARK)·(FINT/YR)` (linear)
                 de2 = 0.0054542f0 * fpow(d + g, 2f0)                     # morts.f:717-718 (0.0054542*(D+G)**2.) — powf
                 banew  += de2 * (t.tpa[i] - killed[i])
                 badead += de2 * killed[i]
@@ -600,8 +597,15 @@ fire=FIRKIL + regular=WK2−FIRKIL).
 # ffe_seed_input_snags! (snag.jl:476-492), because book_mortality_snags! is shared across variants (simulate.jl:331).
 @inline function _snag_merch_cuft_on(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
     c = s.control; coef = s.coef
+    if c.fia_nvb                  # FIAVBC: NSVB NATCRS — the eastern MCF, the western MAX(X,TCF) (fmsvol.f:146-153)
+        _ffe_west_vol(s.variant) && return ffe_west_snag_bole(s, sp, d, h)
+        return fiavbc_fmsvol(s, sp, d, h)[2]
+    end
     if _r9_east(s.variant)        # CS/LS/NE: NATCRS = R9 Clark merch cubic (CS was on SN's R8 path below ⇒ 0)
         return r9_natcrs_cuft(s, sp, d, h)[2]
+    elseif h > 0f0 && (lg = fmsvol_legacy(s, sp, d, h)) !== nothing
+        # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl) — the western VOL2HT basis TCF, SN's MCF
+        return s.variant isa Southern ? lg[2] : lg[1]
     elseif s.variant isa Klamath
         # NC vol_eq are EMPTY (NVEL WO2W/DVE) ⇒ _R8CLARK_VOL returns 0 ⇒ snag bole collapses to the cone
         # floor ⇒ the >3" down-wood pool shrinks. Use NC's total cubic (FMSVOL TCF), matching compute_volumes_nc!.
@@ -610,9 +614,9 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # OC vol_eq are BLM Behre 'B…' codes ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole was 0 ⇒ the fall fell back
         # to the full Jenkins ABOVEGROUND ⇒ ~2-3× too much large down-wood (over-heated the fuel model → cool fire).
         # oc/fmsvol.f LMERCH=.FALSE. ⇒ BLM TOTAL cubic, matching compute_volumes_oc!.
-        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))
+        return oc_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])
     elseif s.variant isa Olympic
-        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx))   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
+        return op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp])   # OP BLM total cubic (op/fmsvol.f LMERCH=F)
     elseif s.variant isa BlueMountains
         # BM vol_eq are NVEL FW2/616BEHW ⇒ _R8CLARK_VOL returns 0 ⇒ the snag bole collapsed to the cone floor
         # (~40× under). fmsvol.f non-eastern: VOL2HT=MAX(X,TCF) on the BM total cubic.
@@ -623,12 +627,7 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # the mortality snag bole collapsed to the cone floor (IE no-fire Standing_Dead flat ~1.6 vs live 12.8).
         return ffe_west_snag_bole(s, sp, d, h)
     else
-        prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-            ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-        vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-        mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-        (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-        return mcuft
+        return r8_natcrs_cuft(s, sp, d, h)[2]
     end
 end
 

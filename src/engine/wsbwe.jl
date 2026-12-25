@@ -1317,7 +1317,18 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
             end
         end
     end
-    return (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST)
+    # bwepdm.f:719-736: SDEF = Σ CDEF·BWTPHA / Σ BWTPHA over the hosts with IFHOST = 1 (0 when ≤ 0.0001 trees) —
+    # BWEPDM's EVSET4(5,SDEF), BW%STND
+    strees = 0f0; sdef = 0f0
+    for ihost in 1:6
+        IFHOST[ihost] == 1 || continue
+        for itree in 1:3
+            strees = strees + BWTPHA[ihost, itree]
+            sdef = sdef + CDEF[ihost, itree] * BWTPHA[ihost, itree]
+        end
+    end
+    sdef = strees > 0.0001f0 ? sdef / strees : 0f0
+    return (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef)
 end
 
 """
@@ -1331,8 +1342,9 @@ mortality (`max(BASE, PROB·(1−survival))`) — drawing the damage RNG via BWE
 in FVS ISCT/IND1 order (the damage seed DSEEDD=55329 lives in `w.rng_s0`, saved/restored
 across cycles by the persistent state, matching BWERPT/BWERGT). Every routine here is
 dump-replay bit-exact vs FVSem_wsbwe (host_defol.key). Early-returns leave the stand
-byte-identical: inactive state, the BUDLITE/GENDEFOL branch (`lbudl`, deferred), a
-non-EM variant (host block-data not yet ported), or a stand with no budworm host.
+byte-identical: inactive state, a variant with no budworm host block-data (FVS links
+wsbwe/bwebk{bc,bm,ci,ec,em,so,tt}.f only — all seven ported in wsbwe_ibwspm_for), or a stand
+with no budworm host. The BUDLITE/GENDEFOL weather branch (`lbudl`) runs below.
 """
 function wsbwe_apply!(s::StandState, old_tpa, fint)
     w = s.wsbwe
@@ -1400,16 +1412,19 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
         elseif Int(ww.iyrst) < (iy_st + ifint) && Int(ww.iyrst) != 0
             ww.lrego = true; ww.lcalbw = true
         end
-        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST) = wsbwe_feeder(ww, ns,
+        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef) = wsbwe_feeder(ww, ns,
             t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, t.tpa,
             ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st; budlite=true)
+        ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
     else
         # ================= manual DEFOL branch =================
         any(d -> (iy_st <= Int(trunc(d[1])) <= lastyr_cyc), ww.defol_sched) || return nothing
-        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST) = wsbwe_feeder(ww, ns,
+        ev_unset4!(s, 5)                                             # bwego.f:95 EVUST4(5) on a DEFOL cycle
+        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef) = wsbwe_feeder(ww, ns,
             t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, t.tpa,
             ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st)
+        ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         # NOBWYR/IBWYR/FA — the outbreak spans the whole cycle on the DEFOL path (FA=0)
         IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
     end

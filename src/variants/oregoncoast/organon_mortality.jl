@@ -186,7 +186,7 @@ Runs before the DBH/HT update, so it sees the ORIGINAL DBH/HT/EXPAN + `dgro` for
 function organon_mortal_swo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vector{Float32},
         spgrp::Vector{Int32}, bal1::Vector{Float32}, ball1::Vector{Float32}, a1::Float32,
         a2::Float32; si_1::Float32, cyclg::Int=0, mort::Bool=true, stor::AbstractVector{Float32}=zeros(Float32, 6),
-        raage::Float32=0f0)
+        raage::Float32=0f0, expan_out::Union{Nothing,Vector{Float32}}=nothing)
     n = buf.ntrees
     ib = 5
     a3 = 14.39533971f0
@@ -298,6 +298,9 @@ function organon_mortal_swo(buf::OrganonBuffer, dgro::Vector{Float32}, hgro::Vec
             deadexp[i] = expan[i]*pm
             expan[i] = expan[i]*(1.0f0 - pm)
         end
+    end
+    if expan_out !== nothing                         # mortality.f:317-319 survivor TDATAR(I,4) < 1E-5 ⇒ 0
+        @inbounds for i in 1:n; expan_out[i] = expan[i] < 0.00001f0 ? 0f0 : expan[i]; end
     end
     return deadexp
 end

@@ -4,8 +4,7 @@
 # so/fmcfmd.f is REGION-DEPENDENT: KODFOR 500-599 / 701 selects the R5-California SOSPDM dominant-species
 # path (an RNG-jittered dominant finder → models 2/5/8/9/10); every other (R6-Oregon) forest uses the
 # 8-plant-group path ported here. The reference stand is forest 601 (DESCHUTES, R6), so it rides the
-# Oregon branch. The R5-California SOSPDM branch is a documented follow-on (not exercised by the R6
-# reference stand, and its RNG dominant-finder is out of scope for the surface-fire smoke).
+# Oregon branch. The R5-California SOSPDM branch is `_so_r5_eqwt!`.
 #
 # Oregon branch (so/fmcfmd.f:400-621): IPAG = IPASO(ITYPE) collapses the 92 SORNEC plant associations into
 # 8 super-groups (1 dry PP, 2 wet PP, 3 dry MC, 4 wet MC, 5 hemlock, 6 dry LP, 7 wet LP, 8 juniper); each
@@ -137,7 +136,8 @@ super-group IPAG, PERCOV, and (for the LP/juniper groups) the FMSSTAGE structure
 over the (SMALL,LARGE) down-wood point. The reference stand (forest 601, ITYPE 49 = CPS111 = dry PP) rides
 IPAG=1.
 """
-function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
+function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32;
+                               actcbh::Union{Nothing,Integer} = nothing)
     eqwt = zeros(Float32, 14)
     percov = s.fire.percov
     kf = Int(s.plot.user_forest_code)
@@ -145,18 +145,17 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         _so_r5_eqwt!(eqwt, s, percov)
         afwt = _ffe_afwt!(s, eqwt; m14 = true)                 # so/fmcfmd.f:633-647 follows the California rules too
         eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
-        return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS)
+        return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS; st = s)
     end
-    itype = Int(s.plot.habitat_input); itype <= 0 && (itype = 49)   # so/habtyp.f DEFAULT CPS111 = ITYPE 49
+    itype = cur_itype(s.plot); itype <= 0 && (itype = 49)   # so/habtyp.f DEFAULT CPS111 = ITYPE 49
     ipag = (1 <= itype <= 92) ? Int(_SO_IPASO[itype]) : 1
     alg(x, x1, x2) = _cr_algslp2(x, Float32(x1), Float32(x2), 0f0, 1f0)   # ALGSLP(x,[x1,x2],[0,1],2)
 
     # FMSSTAGE structure class (IFMST) — only the LP (6,7) and juniper (8) groups use it.
     ifmst = (ipag == 6 || ipag == 7 || ipag == 8) ? Int(structure_class(s).class) : 0
-    # ACTCBH (active crown base height) feeds the LP groups (6,7). It is computed at fire time (fmcfir), not
-    # persisted — the R6 PP reference stand (IPAG=1) does not use it, so 0 here; the LP/juniper ACTCBH path is
-    # a documented follow-on (same deferral class as the R5-California SOSPDM branch).
-    actcbh = 0f0
+    # ACTCBH (crown base height, ft; -1 = no canopy layer) feeds the LP groups (6,7): FMCFMD3 (fmcfmd2.f:630) and FMMAIN
+    # (fmmain.f:188) both call FMPOCR just before FMCFMD. FMPOFL's caller passes the value of its own FMPOCR.
+    cbh = !(ipag == 6 || ipag == 7) ? 0f0 : Float32(actcbh === nothing ? canopy_bulk_density(s).actcbh : actcbh)
     # DSTLG = MIN(IYR−HARVYR, IYR−BURNYR) (so/fmcfmd.f:415): years since the last harvest (fmscut.f HARVYR, 0 if none)
     # or the last carried burn with SCH > PBSCOR (fmburn.f BURNYR, −1 if none). MEASURED FVSso_g16 15184869010497
     # simfire 2020 (the fire year, PERCOV 40.5 < 45): live Fuel_Mod3 = 2 (DSTLG 0 ⇒ WT2=0 ⇒ FM2), jl FM6 from DSTLG=999.
@@ -186,14 +185,14 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     elseif ipag == 5                      # HEMLOCK
         eqwt[8] = 1f0
     elseif ipag == 6                      # DRY LODGEPOLE PINE
-        w2 = alg(actcbh, 2, 4); w1 = 1f0 - w2
+        w2 = alg(cbh, 2, 4); w1 = 1f0 - w2
         if w1 > 0f0
             ifmst <= 1 ? (eqwt[5] += w1) : (eqwt[10] += w1)
         end
         w2 > 0f0 && (eqwt[8] += w2)
     elseif ipag == 7                      # WET LODGEPOLE PINE
         if ifmst <= 1
-            w2 = alg(actcbh, 2, 4); w1 = 1f0 - w2
+            w2 = alg(cbh, 2, 4); w1 = 1f0 - w2
             w1 > 0f0 && (eqwt[5] += w1)
             w2 > 0f0 && (eqwt[8] += w2)
         elseif ifmst > 1 && ifmst < 5
@@ -217,5 +216,5 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[12] = 1f0 - afwt
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _SO_FMD_XPTS; st = s)
 end

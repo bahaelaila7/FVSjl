@@ -1,9 +1,11 @@
-# live_sum_tl.jl — shared check for keyfile fixtures: run jl on <fx>/<k>.key, compare the .sum data rows with
+# live_sum_tl.jl — shared check for keyfile fixtures: run jl on <fx>/<k>.key (+ <k>.tre / <k>.db when present), compare the .sum data rows with
 # <k>.live.sum and every FVS_TreeList TPA/DBH/Ht (Float32 as the oracle DB stores them) with <k>_tl_live.csv.
 using Test, FVSjl, SQLite, DBInterface
 function live_sum_tl_check(fx::String, k::String, variant)
     dir = mktempdir()
-    for ext in (".key", ".tre"); cp(joinpath(fx, k * ext), joinpath(dir, k * ext)); end
+    for ext in (".key", ".tre", ".db")                   # .db: a DATABASE-input case's DSNin <k>.db
+        isfile(joinpath(fx, k * ext)) && cp(joinpath(fx, k * ext), joinpath(dir, k * ext))
+    end
     txt = cd(() -> FVSjl.run_keyfile(k * ".key"; variant = variant, output = :sum), dir)
     @test String.(filter(!isempty, split(txt, '\n'))[2:end]) == filter(!isempty, readlines(joinpath(fx, k * ".live.sum")))
     db = SQLite.DB(joinpath(dir, "FVSOut.db"))

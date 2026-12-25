@@ -1,0 +1,13 @@
+--- a/dbsqlite/dbsprssql.f
++++ b/dbsqlite/dbsprssql.f
+@@ -42,6 +42,10 @@
+       INTEGER KODE,I,IRETVAL,IRC
+       REAL,DIMENSION(1)::RVAL
+       LOGICAL LSCHED
++C     RVAL KEEPS THE LAST VALUE EVLDX LOADED; IT IS READ BELOW EVEN WHEN
++C     NO EVLDX CALL DEFINED IT (UNKNOWN TOKEN): SAVED, STARTING AT ZERO.
++      SAVE RVAL
++      DATA RVAL/0.0/
+ C
+ C
+       STR = ORIGSTR

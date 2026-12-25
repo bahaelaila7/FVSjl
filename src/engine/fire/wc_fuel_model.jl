@@ -7,7 +7,7 @@
 # trees, borrowed from WS-FFE CWHR — wc/fmcfmd.f:236) when SF or DF dominates, then applies a set of
 # ALGSLP weighting rules keyed by QMD80, PERCOV, and the habitat's forb/grass/shrub (PNFGS→MAPFGS) and
 # moist (PNWET→MAPDRY) flags to build the candidate fuel-model weights. Models 10/12/13 are always natural-
-# fuel candidates; model 11 is the 5-yr post-activity fuel-jump (deferred — no activity ⇒ AFWT=0). Resolved
+# fuel candidates; model 11 is the 5-yr post-activity fuel-jump (`_ffe_afwt!`). Resolved
 # by `_fmdyn` over WC's 13-model XPTS. Values verbatim from wc/fmcfmd.f + wc/fmcba.f (MAPFGS/MAPDRY).
 # =============================================================================
 
@@ -90,7 +90,7 @@ function wc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     t = s.trees
     eqwt = zeros(Float32, 13)                                  # WC ICLSS = 13
     percov = s.fire.percov
-    itype = Int(s.plot.habitat_input)
+    itype = cur_itype(s.plot)
 
     # PNFGS / PNWET (wc/fmcba.f entry points): habitat forb/grass/shrub + moist flags. PN carries its own
     # 75-code habitat arrays (pn/fmcba.f); WC uses the 139-code arrays. fmcfmd.f logic is shared (identical).
@@ -228,11 +228,11 @@ function wc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
     end
 
-    # post-activity model 11 (AFWT/LATFUEL) — deferred (no activity ⇒ AFWT=0); models 10/12/13 natural fuels.
+    # post-activity model 11 (AFWT/LATFUEL): `_ffe_afwt!`; models 10/12/13 natural fuels.
     afwt = _ffe_afwt!(s, eqwt)                             # wc/fmcfmd.f:499-510 post-activity window
     eqwt[10] = 1f0 - afwt
     eqwt[12] = 1f0
     eqwt[13] = 1f0
 
-    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS)
+    return _fmdyn(sm, lg, eqwt, _WC_FMD_XPTS; st = s)
 end

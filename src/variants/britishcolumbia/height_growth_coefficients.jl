@@ -7,7 +7,8 @@
 #
 # Coefficients: `dg... `no — `htg_lthg.csv` (57 LTHG blocks: SPP, PRETTYNAME[zones], SI/B3/C [old],
 # CN/CNSI/DG/DG2/DBH1/DBH2/HT2 [new]) + LTSP[15,3] = A1/B1/B2 per species (htgf.f:112-126, hardcoded
-# below). MLT = HCOR2 (height calib, engine state; default 1). ⚠ V2 regime (htgf.f:1620/1796) TODO.
+# below). MLT = HCOR2 (height calib, engine state; default 1). V2 regime (htgf.f:1620/1796): height_growth.jl
+# bc_v2_height_growth! (test/integration/test_bcv2sei.jl).
 # =============================================================================
 
 # LTSP[sp] = (A1, B1, B2) old-v3 per-species constants (htgf.f:112-126). New-model sp (7,8,11,12,13,15) = 0.
@@ -78,12 +79,22 @@ function bc_v3_htg(sp::Integer, ip::Integer, ht_ft::Real, dbh_in::Real, dg_in::R
     D   = Float32(dbh_in) * BC_INtoCM
     DGM = Float32(dg_in)  * BC_INtoCM
     # htgf.f:2101-2109: REAL**REAL = powf, EXP = expf; the NEW-model DG terms are parenthesised as one addend.
-    htgm = if sp in (7, 8, 11, 12, 13, 15)     # NEW v3
-        (L.CN + L.CNSI + (L.DG*DGM + L.DG2*DGM*DGM)) *
-            fpow(HTM, L.DBH1 + L.DBH2*D) * fexp(L.HT2*HTM*HTM)
+    # (factor·power)·EXP, left to right as stock.
+    if sp in (7, 8, 11, 12, 13, 15)             # NEW v3
+        b = (L.CN + L.CNSI + (L.DG*DGM + L.DG2*DGM*DGM)) * fpow(HTM, L.DBH1 + L.DBH2*D)
+        a = L.HT2*HTM*HTM
     else                                        # OLD v3
         A1, B1, B2 = BC_LTSP[sp,1], BC_LTSP[sp,2], BC_LTSP[sp,3]
-        (A1 + L.SI) * fpow(HTM, B1 + B2*D + L.B3*DGM) * fexp(L.C*HTM*HTM)
+        b = (A1 + L.SI) * fpow(HTM, B1 + B2*D + L.B3*DGM)
+        a = L.C*HTM*HTM
+    end
+    # Live-crash guard (docs/patches/livecrash_bc_htgf_sproutage.patch, FVSbc_fm140): stock traps (FPE underflow) when
+    # EXP(a) or the product is subnormal — only ~1000 ft FMKILL PBURNYR=-1 sprouts get there. -87.33654f0 = the
+    # smallest Float32 whose expf is normal; there, and for |product| < floatmin, the growth is 0.
+    htgm = 0f0
+    if a >= -87.33654f0
+        e = fexp(a)
+        abs(Float64(b) * Float64(e)) >= Float64(floatmin(Float32)) && (htgm = b * e)
     end
     return htgm * 3.28084f0 * Float32(mlt)      # MtoFT
 end

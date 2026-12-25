@@ -24,7 +24,7 @@ const FVS_BASE_KEYWORDS = Set([
     "STDIDENT", "STDINFO", "STRCLASS", "SVS", "TCONDMLT", "TFIXAREA", "THEN", "THINABA", "THINATA", "THINAUTO",
     "THINBBA", "THINBTA", "THINCC", "THINDBH", "THINHT", "THINMIST", "THINPRSC", "THINPT", "THINQFA", "THINRDEN",
     "THINRDSL", "THINSDI", "TIMEINT", "TOPKILL", "TREEDATA", "TREEFMT", "TREELIST", "TREESZCP", "VOLEQNUM",
-    "VOLUME", "WSBW", "YARDLOSS", "XSALVAGE"])
+    "VOLUME", "WSBW", "YARDLOSS"])   # and 'xSALVAGE' (keywds.f:27), which no upper-cased card matches
 
 # Extension IN keywords whose variant build links the ex*.f stub that raises ERRGRO(.TRUE.,11) (exclim.f CLIN,
 # excov.f CVIN, exmist.f MISIN, exrd.f RDIN — per bin/FVS<v>_buildDir). The stub reads nothing, so the block's
@@ -39,7 +39,9 @@ ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DF
 ext_silent_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast,Ontario}) = ("WSBW",)
 ext_silent_stub_keywords(::AbstractVariant) = ()
 ext_stub_keywords(::SoutheastAlaska) = ("CLIMATE", "RDIN")
-ext_stub_keywords(::BritishColumbia) = ("COVER",)
+# BC links excov.f, execon.f and exfert.f (bin/FVSbc_sourceList.txt) — CVIN/ECIN/FFIN raise FVS11. MEASURED FVSbc_dbfix on
+# the SkyRanch-Control stand + an ECON / FERTILIZ block: FVS11 (+ FVS01 per ECON sub-keyword), .sum unchanged.
+ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
@@ -50,6 +52,10 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     3 => "FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  " *
          "DEFAULT CODE IS USED.",
     11 => "FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.",
+    10 => "FVS10 ERROR:  OPTION/ACTIVITY STORAGE AREA IS FULL;  REQUEST(S) IGNORED.",                 # errgro.f:2011
+    38 => "FVS38 ERROR:  MORE PLOTS FOUND IN TREE DATA THAN SPECIFIED IN STAND DATA; PROJECTION TERMINATED.",   # :4811
+    39 => "FVS39 ERROR:  USER DEFINED COMPUTE VARIABLE NAME CONTAINS INVALID SPECIAL CHARACTERS. PROJECTION " *
+          "TERMINATED.",                                                                             # errgro.f:4911
     12 => "FVS12 ERROR:  ERROR COMPILING EXPRESSION RENDERS IT USELESS.  IT WILL BE IGNORED.",   # errgro.f:2211
     27 => "FVS27 WARNING:  CALCULATED CALIBRATION VALUE OUTSIDE REASONABLE RANGE. CALIBRATION OF THIS SPECIES " *
           "BEING TURNED OFF.",                                                                 # errgro.f:3711
@@ -61,6 +67,7 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     34 => "FVS34 WARNING:  PV CODE/PV REFERENCE CODE COMBINATION WAS NOT RECOGNIZED; HABITAT/PLANT " *
           "ASSOCIATION/ECOREGION SET TO DEFAULT CODE.",
     29 => "FVS29 ERROR:  A SPECIES CODE WAS NOT RECOGNIZED. THIS SPECIES WILL BE IGNORED.",   # errgro.f:3911
+    31 => "FVS31 ERROR:  .KCP OR .ADD FILE CAN NOT BE OPENED.",                                  # errgro.f:4111
     40 => "FVS40 WARNING:  TREE RECORD REPRESENTING GREATER THAN 1000 TPA ENCOUNTERED. MAY CAUSE MATHEMATICAL ERRORS.",
     41 => "FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.",
     54 => "FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED",   # errgro.f:6411
@@ -68,6 +75,7 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     55 => "FVS55 WARNING: VOLUME, BFVOLUME AND VOLEQNUM APPLY FROM THE START OF THE RUN. THE DATE/CYCLE " *
           "AND ANY IF CONDITIONS ARE IGNORED.",
     21 => "FVS21 ERROR:  AN EXPRESSION WAS INCORRECTLY COMPUTED; ANSWER IS IGNORED.",
+    15 => "FVS15 ERROR:  ATTEMPT TO REDEFINE A RESERVED VARIABLE.  EXPRESSION IGNORED.",   # evusrv.f:75
     # errgro.f FORMATs 1411/1711/3211/3511/4711/5511/5611/6011 (the CMSG forms) — raised by the base keyword reader
     # (SPCODES/DEFECT/PTGROUP/ALSOTRY/BFVOLEQU/CFVOLEQU/ADDFILE; initre.f, evmon.f EVALSO).
     4 => "FVS04 ERROR:  A REQUIRED PARAMETER IS MISSING OR A PARAMETER IS INCORRECT; KEYWORD IGNORED.",
@@ -76,11 +84,27 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     25 => "FVS25 ERROR:  INCORRECT USE/PLACEMENT OF PARMS; KEYWORD IGNORED.",
     37 => "FVS37 ERROR:  MAXIMUM NUMBER OF 30 POINT GROUPS HAS ALREADY BEEN DEFINED; KEYWORD IGNORED.",
     45 => "FVS45 WARNING: BFVOLEQU KEYWORD NO LONGER ACTIVE",
+    47 => "FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.  METHOD CODE 6 " *
+          "(NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.",     # errgro.f FORMAT 5711 (BFVOLUME METHB)
+    48 => "FVS48 WARNING: A DEPRECATED CUBIC FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.  METHOD CODE 6 " *
+          "(NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.",     # errgro.f FORMAT 5811 (VOLUME METHC)
     46 => "FVS46 WARNING: CFVOLEQU KEYWORD NO LONGER ACTIVE",
     50 => "FVS50 WARNING: DEFECT / MCDEFECT / MCFDLN KEYWORD HAS BEEN RECOGNIZED BUT HAS BEEN DEACTIVATED BY A " *
           "PREVIOUS CALL TO USE FIAVBC FOR COMPUTATION OF CUBIC FOOT VOLUMES. SETTING BOARD FOOT VALUES WITH " *
           "DEFECT KEYWORD IS PERMITTED.",   # errgro.f ALGEVL/EVMON
-    43 => "FVS43 WARNING: FIAVBC REQUESTED BUT ECODIVISION CODE NOT RECOGNIZED OR MISSING. USING \"0000\" BY DEFAULT")
+    35 => "FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS. " *   # errgro.f:403
+          "NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.",
+    43 => "FVS43 WARNING: FIAVBC REQUESTED BUT ECODIVISION CODE NOT RECOGNIZED OR MISSING. USING \"0000\" BY DEFAULT",
+    # errgro.f FORMATs 5211/5411/5911/6111/6211 — the FIAVBC (LFIANVB) family (initre.f FIAVBC/STDINFO/VOLUME/BFFDLN,
+    # fiavbc/nvbeqdef.f, the dbs_fiavbc_* / dbscarbbiosumry.f writers)
+    42 => "FVS42 WARNING: IMPROPER FIELD INPUT IDENTIFIED. DEFAULT VALUE FOR FIELD WILL BE USED",
+    44 => "FVS44 WARNING: STATE CODE MISSING FROM INPUT.  DEFAULT WOODLAND VOLUME EQUATIONS WILL BE USED  FOR FIAVBC.",
+    49 => "FVS49 WARNING: VOLUME KEYWORD HAS BEEN RECOGNIZED BUT HAS BEEN DEACTIVATED BY A PREVIOUS CALL TO USE " *
+          "FIAVBC FOR COMPUTATION OF CUBIC FOOT VOLUMES",
+    51 => "FVS51 WARNING: BFFDLN KEYWORD HAS BEEN RECOGNIZED. DUE A PREVIOUS CALL TO USE FIAVBC, BFFDLN WILL ONLY " *
+          "APPLY TO COMPUTATION OF BOARD FOOT VOLUMES BUT WILL NOT AFFECT CUBIC SAWLOG VOLUMES",
+    52 => "FVS52 WARNING: USE OF DATABASE KEYWORDS VBCSUMDB, VBCTRLDB, VBCCUTDB, VBCATRDBMUST INCLUDE USE OF BASE " *
+          "KEYWORD FIAVBC.")
 
 """
     errgro!(s, ierrn; irecnt, irec1, irecrd)
@@ -89,14 +113,47 @@ ERRGRO(.TRUE.,IERRN): record the CMSG text (errgro.f FORMAT 1111/1811/2111/…) 
 FVS01 carries the keyword record count IRECNT (I4); FVS08 the projectable/total tree-record counts (I2/I4) and the
 stand id (A26); FVS09 the counted plots IPTKNT and nonstockable plots NSTKNT (both I4, passed as irec1/irecrd).
 """
+# errgro.f: each error number's `IF (ICCODE .LT. k) ICCODE=k` (labels 1100-6500, FVS01..FVS55) — the severity the run's
+# return code (main.f90:39-53 STOP 10·ICCODE) takes from it.
+const ERRGRO_SEVERITY = Int32[2, 2, 1, 2, 2, 2, 1, 1, 1, 2, 3, 2, 2, 1, 2, 2, 2, 3, 4, 1,
+                              2, 2, 1, 1, 2, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 3, 3, 1,
+                              1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+
+"""
+    rcdset!(s, ic)
+
+base/rcdset.f `CALL RCDSET(IC,.TRUE.)`: `IF (IC.GT.ICCODE) ICCODE=IC` — raises the run's return code and nothing else
+(the warning text is the caller's). ICCODE is never reset (blkdat DATA 0), so it carries across stands (run_keyfile).
+"""
+@inline rcdset!(s::StandState, ic::Integer) = (ic > s.control.error_code && (s.control.error_code = Int32(ic)); s)
+
+"""
+    fvs_exit_status(iccode) -> Int
+
+main.f90:39-53: `CALL fvsGetICCode(I)`; I = 0 ⇒ STOP (status 0); `GO TO (11,12,13,14,15), I` ⇒ STOP 10/20/30/40/50; an
+I outside 1..5 (RCDSET 10) falls through the computed GO TO to label 11 ⇒ STOP 10.
+"""
+fvs_exit_status(iccode::Integer) = iccode == 0 ? 0 : (1 <= iccode <= 5 ? 10 * Int(iccode) : 10)
+
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
+    # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
+    # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
+    # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
+    s.control.fatal && return s
+    s.control.dbs_inited || return s          # before the run's first DBSINIT: no FVS_Error row, no case (dbs_inited)
     msg = if ierrn == 1
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
+    elseif ierrn == 2
+        "FVS02 ERROR:  NO \"STOP\" RECORD IN KEYWORD FILE;  RECORDS READ=" * _fI(irecnt, 4) * "; END-OF-FILE."   # errgro.f:1211
     elseif ierrn == 16
         "FVS16 ERROR:  KEYWORD ENTERED IS USED IN WRONG CONTEXT AND WAS IGNORED.  RECORDS READ=" * _fI(irecnt, 4)   # errgro.f:2611
     elseif ierrn == 9
         "FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED." *   # errgro.f:1911
             "PLOT COUNT=" * _fI(irec1, 4) * "; NONSTOCKABLE COUNT=" * _fI(irecrd, 4)
+    elseif ierrn == 13
+        "FVS13 ERROR:  THE MAXIMUM NUMBER OF USEABLE TREE RECORDS HAVE BEEN PROCESSED.  NUMBER READ =" *   # errgro.f:2311
+            _fI(irecrd, 6) * "; PLOT COUNT =" * _fI(irec1, 3)
     elseif ierrn == 8
         "FVS08 WARNING:  TOO FEW PROJECTABLE TREE RECORDS.  PROJECTABLE RECORDS:" * _fI(irec1, 2) *   # errgro.f:1811
             "; TREE RECORDS:" * _fI(irecrd, 4) * "; STAND ID: " * rpad(first(s.plot.stand_id, 26), 26)
@@ -104,6 +161,32 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
         _ERRGRO_TEXT[Int(ierrn)]
     end
     push!(s.control.error_msgs, msg)
+    push!(s.control.error_sids, String(strip(s.plot.stand_id)))   # dbserror.f:31 TRIM(NPLT), as it is now
+    # errgro.f:9000 CALL DBSERROR → dbserror.f:13 DBSCASE(1): IFORSURE=1 forces the case (dbscase.f:135), opening the
+    # current DSNOUT (the DBSINIT default 'FVSOut.db' if none was given yet) and assigning CASEID ⇒ a DSNOUT later in this
+    # stand's keywords is refused (dbsin.f:116-122). MEASURED FVSop_up: an FVS03/FVS14 warning before DATABASE ⇒
+    # "DSNOUT DATA BASE CAN NOT BE REDEFINED", every table in FVSOut.db. BC/ON link the same dbserror.f/dbscase.f, and the
+    # metric dbsin.f DSNOUT tests CASEID too (metric/dbsqlite/dbsin.f:155-162); it only blanks CASEID after its own open,
+    # so a second DSNOUT is accepted but one after an ERRGRO is not (MEASURED FVSon_up: ECON's FVS11/FVS01 before
+    # DATABASE ⇒ FVS16 at DSNOUT, tables in FVSOut.db).
+    dbs_force_case!(s)
+    return s
+end
+
+"""
+    errgro_fatal!(s, ierrn; irecnt, irec1, irecrd)
+
+ERRGRO(.FALSE.,IERRN): the message and its FVS_Error row exactly as `errgro!`, then errgro.f:9000
+`CALL fvsSetRtnCode(ICCODE)` — cmdline.f:369-382 stores the return code and, being non-zero, FILClose (filopn.f:253)
+closes the output database, the .out/.sum and the keyword file. Every caller then tests fvsGetRtnCode and RETURNs
+(INITRE / EVIF / ALGEXP / INTREE / FMMAIN → GRADD → TREGRO → FVS), main.f90 EXITs its stand loop and STOPs with the
+ICCODE: the current stand ends where it is, nothing more is written for it, and no later stand runs. `s.control.fatal`
+is that return code; the jl unwinding points test it where FVS's callers test fvsGetRtnCode.
+"""
+function errgro_fatal!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
+    s.control.fatal && return s
+    errgro!(s, ierrn; irecnt = irecnt, irec1 = irec1, irecrd = irecrd)
+    s.control.fatal = true
     return s
 end
 
@@ -147,6 +230,19 @@ variants whose habtyp.f branches are ported here (IE ie/habtyp.f:84-135, EM em/h
 90-163). The habitat RESOLUTION itself is done by the FIA reader / site setup; this only mirrors the error branches.
 """
 habtyp_errors!(::StandState, ::AbstractString, ::AbstractString, ::Integer) = nothing
+# sn/habtyp.f + base/hbdecd.f: IFIX(ARRAY2) in 1..NPA indexes SNECU; with 0 the alpha code (from its first non-blank
+# character, ≤8 characters, upcased) must match an SNECU entry — blank or a leading '0' is 'DEFAULT', no match. Anything
+# else falls to label 30: ERRGRO(.TRUE.,14) and the default unit 122 (MEASURED FVSsn_up: every blank-habitat NOTREES stand
+# carries FVS14; jl had no SN branch).
+function habtyp_errors!(s::StandState{Southern}, kard2::AbstractString, ::AbstractString, ihb::Integer)
+    1 <= ihb <= length(SNECU) && return nothing
+    k = lstrip(kard2)
+    if ihb == 0 && !isempty(k) && k[1] != '0'
+        first(uppercase(k), 8) in SNECU && return nothing
+    end
+    errgro!(s, 14)
+    return nothing
+end
 function habtyp_errors!(s::StandState{InlandEmpire}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
     k = _habtyp_kard2(pv); lpvxxx = false; kodtyp = Int(kodtyp)
     if !isempty(cpvref)
@@ -349,6 +445,9 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
                           ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
+    # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field
+    # (a right-justified code never matches there; CRDECD/HBDECD skip the leading blanks), the DB path an ADJUSTL'd one
+    kloop = String(pv)
     r5 = _r5habt(dir); nr5 = length(r5); npa = length(pcoml)
     if !isempty(r)
         lc = false; lr = false
@@ -361,6 +460,7 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
             else
                 lc = true; lr = true; k = String(strip(h)); a2 = 0
             end
+            kloop = k                                                   # PVREF5/PVREF6 rewrote KARD2
         end
         if kod <= 0
             if lc && lr && isempty(k);  push!(errs, 34); lpvxxx = true
@@ -379,7 +479,7 @@ function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::In
               ((isempty(k) || k[1] == '0') ? 0 : (i = findfirst(==(uppercase(first(k, 8))), pcoml); i === nothing ? 0 : i + nr5))) : 0
     end
     if kodfor == 0 || kod == 0
-        kk = first(k, 8); found = false
+        kk = rstrip(first(kloop, 8)); found = false
         if kodfor == 0 || ir5
             i = findfirst(==(kk), r5); i !== nothing && (kod = i; found = true)
         end
@@ -399,6 +499,11 @@ end
 _r56_tail(kod, itype, kodfor, ir5, dflt, errs) =
     kod != 0 ? (kod, itype, errs) : (kodfor == 0 || ir5) ? (0, 0, errs) : (dflt[1], dflt[2], errs)
 _mapped_kodfor(s::StandState, forkod!) = (q = deepcopy(s.plot); forkod!(q); Int(q.user_forest_code))
+# HABTYP's KODFOR: the FORKOD-mapped code once a FORKOD ran (STDINFO field 1, the DB LOCATION / dbsstandin.f:556 call),
+# else 0 — an STDINFO with a BLANK forest field leaves KODFOR at 0 (initre.f STDINFO `IF(LNOTBK(1))`), so IR5=IR6=0 and
+# only an exact R5HABT/PCOML text match resolves the code (MEASURED FVSca/nc/so/oc_up: STDINFO blank forest + CWC221 or
+# 46 ⇒ FVS14 then PROCESS's FORKOD FVS03).
+_habtyp_kodfor(s::StandState, forkod!) = s.control.forkod_ran ? _mapped_kodfor(s, forkod!) : 0
 
 function habtyp_errors!(s::StandState{WestSierra}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
     kod, itype, errs = _ws_habtyp_errs(pv, cpvref, kodtyp)
@@ -406,28 +511,28 @@ function habtyp_errors!(s::StandState{WestSierra}, pv::AbstractString, cpvref::A
     s.plot.habitat_input = Int32(itype)                                # ITYPE (ws/fmcba.f COVINI)
     return nothing
 end
-function habtyp_errors!(s::StandState{Klamath}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, nc_forkod!)
+function habtyp_errors!(s::StandState{Klamath}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, nc_forkod!)
     ir5 = kf > 0 && (kf < 600 || kf == 705 || kf == 800); ir6 = !ir5 && kf > 0 && (kf == 611 || kf == 712)
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, NC_DATADIR, NC_PCOML, (452, 46))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (nc/fmcba.f COVINI5/COVINI6)
     return nothing
 end
-function habtyp_errors!(s::StandState{SouthCentralOregon}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, so_forkod!)
+function habtyp_errors!(s::StandState{SouthCentralOregon}, pv::AbstractString, cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, so_forkod!)
     ir5 = kf in (505, 506, 509, 511, 701, 514); ir6 = kf in (601, 602, 620, 799)
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, SO_DATADIR, SO_PCOML, (455, 49))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (so/fmcba.f COVINI, so/fmcfmd.f IPASO)
     return nothing
 end
 function habtyp_errors!(s::Union{StandState{CentralCalifornia},StandState{OregonCoast}}, pv::AbstractString,
-                        cpvref::AbstractString, kodtyp::Integer)
-    kf = _mapped_kodfor(s, ca_forkod!)   # oc/forkod.f, oc/habtyp.f, ca/pvref5.f + pvref6.f == the CA build's
+                        cpvref::AbstractString, kodtyp::Integer; pass2::Bool = false)
+    kf = _habtyp_kodfor(s, ca_forkod!)   # oc/forkod.f, oc/habtyp.f, ca/pvref5.f + pvref6.f == the CA build's
     ir5 = 0 < kf < 600; ir6 = kf >= 600
     kod, itype, errs = _r56_habtyp_errs(pv, cpvref, kodtyp, kf, ir5, ir6, CA_DATADIR, CA_PCOML, (452, 46))
-    foreach(e -> errgro!(s, e), errs)
+    pass2 || foreach(e -> errgro!(s, e), errs)
     s.plot.habitat_input = Int32(itype)                                # ITYPE (ca/fmcba.f COVINI5/COVINI6)
     return nothing
 end
@@ -516,14 +621,16 @@ CREATE TABLE IF NOT EXISTS FVS_Error(
 
 One FVS_Error row per ERRGRO message (dbserror.f), Message = the 256-char blank-padded CMSG.
 """
-function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractString, msgs::AbstractVector{<:AbstractString})
+function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractString, msgs::AbstractVector{<:AbstractString};
+                          sids::Union{Nothing,AbstractVector{<:AbstractString}} = nothing)
     isempty(msgs) && return dbpath
-    db = SQLite.DB(dbpath)
+    db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_ERROR_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO FVS_Error VALUES (?,?,?)")
-        for m in msgs
-            DBInterface.execute(stmt, (caseid, standid, rpad(first(m, 256), 256)))
+        for (k, m) in enumerate(msgs)
+            # each row's StandID is NPLT when ERRGRO raised it (dbserror.f:31), `sids[k]` when given
+            DBInterface.execute(stmt, (caseid, sids === nothing ? standid : sids[k], rpad(first(m, 256), 256)))
         end
     finally
         SQLite.close(db)

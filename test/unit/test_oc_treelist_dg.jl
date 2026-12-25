@@ -50,6 +50,19 @@ using SQLite, DBInterface
     cwval(id) = only(Float64(r.CrWidth) for r in DBInterface.execute(db, "SELECT CrWidth FROM FVS_TreeList WHERE Year=1993 AND TreeId=$id"))
     allcw = [Float64(r.CrWidth) for r in DBInterface.execute(db, "SELECT CrWidth FROM FVS_TreeList WHERE Year=1993")]
     @test maximum(allcw) > 5.0 && all(>=(0.5), allcw)               # real widths, floored at 0.5 (was all 0.5 default)
-    @test isapprox(cwval(24), 17.809; atol = 0.01)                  # oracle CrWidth (Crookston R6 + forest BF)
-    @test isapprox(cwval(15), 0.5;    atol = 0.01)                  # tiny seedling floored to 0.5 (cwcalc.f min clamp)
+    gold = Dict{Tuple{Int,String},NTuple{7,Float64}}()
+    for l in Iterators.drop(eachline(joinpath(fix, "octreelist_treelist.csv")), 1)
+        f = split(l, ","); gold[(parse(Int, f[1]), String(f[2]))] = Tuple(parse.(Float64, f[3:9]))
+    end
+    @test cwval(24) == gold[(1993, "24")][6]                        # oracle CrWidth (Crookston R6 + forest BF) 17.809511
+    @test cwval(15) == 0.5                                          # tiny seedling floored to 0.5 (cwcalc.f min clamp)
+    # every FVS_TreeList row (all years) == the strict FVSoc_up run of the same key (fixtures/octreelist/make_goldens.py)
+    got = Dict{Tuple{Int,String},NTuple{7,Float64}}()
+    for r in DBInterface.execute(db, "SELECT Year, TreeId, DBH, DG, Ht, HtG, PctCr, CrWidth, TPA FROM FVS_TreeList")
+        got[(Int(r.Year), String(strip(r.TreeId)))] = (r.DBH, r.DG, r.Ht, r.HtG, Float64(r.PctCr), r.CrWidth, r.TPA)
+    end
+    @test sort(collect(keys(got))) == sort(collect(keys(gold)))
+    for k in sort(collect(keys(gold)))
+        @test (k, get(got, k, nothing)) == (k, gold[k])
+    end
 end

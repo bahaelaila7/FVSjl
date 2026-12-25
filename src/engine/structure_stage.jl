@@ -105,11 +105,12 @@ function _ss_sstghp!(ord::Vector{Int}, i1::Int, i2::Int, ht, dbh, tpa, icr, wk6:
 end
 
 # COVOLP (covolp.f): canopy cover % of a tree set whose crown areas (sq ft/ac) are `crarea[idx]`.
-function _ss_cover(crarea::Vector{Float64}, idx, cccoef::Float64)::Float64
-    s = 0.0
+# All REAL like sstage.f (WK6) + covolp.f: the Float32 crown areas are summed in REAL; the Float64 return
+# only widens the REAL cover (exact) for the Float64 stratum bookkeeping.
+function _ss_cover(crarea::Vector{Float32}, idx, cccoef::Float32)::Float64
+    s = 0f0
     @inbounds for i in idx; s += crarea[i]; end
-    pccu = cccoef * (s / 43560.0)
-    return pccu > 5.0 ? 100.0 : (1.0 - exp(-pccu)) * 100.0
+    return Float64(covolp(cccoef, s))
 end
 
 """
@@ -121,28 +122,42 @@ number of valid strata, the whole-stand canopy cover %, and the uppermost-stratu
 `iba` selects the SDI (before/after thin) for the NSTR=1 SE→SI demotion. The STRCLASS keyword can
 override the thresholds (`control.strclass_thresh` = gappct/ssdbh/sawdbh/ccmin/tpamin/pctsmx).
 """
+# Record order after the CUTS-entry TREDEL (cuts.f:255-275: PROB ≤ 1E-10 deleted, the largest surviving slot moved into
+# the smallest hole). SSTAGE(2,..) (grincr.f:355) loads INDEX from that list, and the order decides equal-height ties; a
+# cycle with no cut due compacts jl's own list only later (grow_cycle!), so the order is built here.
+function _cuts_entry_order(t::TreeList)
+    ord = collect(1:t.n); iv = 1; ir = t.n
+    @inbounds while true
+        while iv <= t.n && t.tpa[iv] > 1f-10; iv += 1; end
+        while ir >= 1 && t.tpa[ir] <= 1f-10; ir -= 1; end
+        iv >= ir && break
+        ord[iv] = ir; iv += 1; ir -= 1
+    end
+    return resize!(ord, count(>(1f-10), view(t.tpa, 1:t.n)))
+end
+
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
 # (incl. gap trees) and OK flag (> CCMIN). Shared by `structure_class` and `structure_report`.
-function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
+function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false)
     t = s.trees; p = s.plot; co = s.coef
-    cccoef = Float64(s.control.cc_coef)
+    cccoef = Float32(s.control.cc_coef)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
-    n = 0; ht = Float64[]; dbh = Float64[]; tpa = Float64[]; crarea = Float64[]
+    n = 0; ht = Float64[]; dbh = Float64[]; tpa = Float64[]
     species = Int[]; icr = Float64[]; crarea32 = Float32[]
     # WK6 = CRWDTH(I) (base/sstage.f:238/276 — the one SSTAGE every build links, eastern included): the stored CWIDTH value
     # (cwidth.f at fvs.f:207 / gradd.f:254, CWEQN user equations included), which TRIPLE copies and COMPRS PROB-weights.
     # The eastern variants used to recompute a CWCALC-table width here from the current dims; FVS reads the array.
-    @inbounds for i in 1:t.n
-        t.height[i] > 0f0 && t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
+    @inbounds for i in (after_cuts ? _cuts_entry_order(t) : (1:t.n))
+        t.tpa[i] > 0.00001f0 || continue    # sstage.f:223 `IF (TMPPRB(I) .GT. 0.00001)` loads INDEX
         cw = stored_crwdth(s, i)                                 # WK6=CRWDTH(I) (sstage.f:238/276)
         pa = Float64(t.tpa[i])                          # PROB (raw, as SSTAGE uses it — NOT /GROSPC)
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))
-        push!(tpa, pa); push!(crarea, Float64(cw)^2 * pa * 0.785398)
+        push!(tpa, pa)
         push!(crarea32, ((Float32(cw) * Float32(cw)) * Float32(pa)) * 0.785398f0)   # WK6 in REAL (sstage.f:275-276)
         push!(species, Int(t.species[i])); push!(icr, Float64(t.crown_pct[i]))
     end
-    data = (; n, ht, dbh, tpa, crarea, crarea32, species, icr, cccoef)
+    data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
                       covers = Float64[], nstr = 0, tprob = 0.0, cover = 0.0)
     tprob = sum(tpa)
@@ -187,10 +202,10 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     push!(str, (is1i1, is1i2, is1i1, max(is1i2, is2i1 - 1)))
     is2i1 > 0 && push!(str, (is2i1, is2i2, is2i1, max(is2i2, is3i1 - 1)))
     is3i1 > 0 && push!(str, (is3i1, is3i2, is3i1, is3i2))
-    covers = [_ss_cover(crarea, (ord[k] for k in c1:c2), cccoef) for (_, _, c1, c2) in str]
+    covers = [_ss_cover(crarea32, (ord[k] for k in c1:c2), cccoef) for (_, _, c1, c2) in str]
     oks = covers .> ccmin
     nstr = count(oks)
-    cover = _ss_cover(crarea, 1:n, cccoef)
+    cover = _ss_cover(crarea32, 1:n, cccoef)
     if nstr == 0 && tprob >= Float64(thresh[5])   # < TPAMIN ⇒ stays 0
         # sstage.f:476-482: IS1OK=1, NSTR=1, IS1I1=1, IS1I2=NTREES — ONLY stratum 1's bounds are widened; strata 2/3
         # keep their gap-split bounds and still get SSTGHP (status 0), and ICRCV1 stays CRS1 (the candidate's cover).
@@ -201,26 +216,26 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh)
     return (data..., ord, strata = str, oks, covers, nstr, tprob, cover)
 end
 
-function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclass_thresh)
+function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclass_thresh, after_cuts::Bool = false)
     th = thresh
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
-    st = _ss_strata(s; thresh = thresh)
+    st = _ss_strata(s; thresh = thresh, after_cuts)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
     # Single-canopy-tree path (sstage.f:234-268): a stand with only ONE canopy tree is classified by its
-    # CROWN-AREA cover (WK6 = CW²·TPA·π/4, already = `st.crarea`), NOT the stratum DBHNOM. Checked BEFORE the
+    # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the
     # stratification (so it fires even when the lone tree forms no OK stratum). Cover < CCMIN% of an acre
     # (435.6 = 0.01·43560 sq ft) ⇒ class 0 (or SI=1 if TPA≥TPAMIN); else SSD→1, SAW→2 (SE→SI demote when the
     # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. (FVS uses SDIAC here; for a lone-tree no-cut stand SDIAC=SDIBC,
     # so the same _event_bsdi as the nstr==1 path.)
     if st.n == 1
-        wk6 = st.crarea[1]; tpa1 = st.tpa[1]; dbh1 = st.dbh[1]
-        ccmin = Float64(th[4]); tpamin = Float64(th[5])
-        cls = if wk6 < 435.6 * ccmin
+        wk6 = st.crarea32[1]; tpa1 = st.tpa[1]; dbh1 = st.dbh[1]
+        tpamin = Float64(th[5])
+        cls = if wk6 < 435.60f0 * Float32(th[4])                 # sstage.f:245 WK6 .LT. 435.60*TMPCCM (REAL)
             tpa1 >= tpamin ? 1 : 0
         elseif dbh1 < ssdbh
             1
         elseif dbh1 < sawdbh
-            (_event_bsdi(s) < 0.01 * pctsmx * Float64(stand_sdimax(s))) ? 1 : 2
+            (_event_bsdi(s) < (0.01f0 * Float32(th[6])) * Float32(stand_sdimax(s))) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
         else
             5
         end
@@ -274,9 +289,9 @@ window mean height, the stratum's tallest/shortest height, the mean height-to-cr
 report's "Bas" column = ICRB, not stand basal area), cover, and the two species codes with the most
 crown area. All from the same machinery the class uses (validated bit-exact vs the Fortran report).
 """
-function structure_report(s::StandState)
-    st = _ss_strata(s)
-    cls = structure_class(s).class
+function structure_report(s::StandState; after_cuts::Bool = false)
+    st = _ss_strata(s; after_cuts)
+    cls = structure_class(s; after_cuts).class
     dom = st.nstr > 0 ? findfirst(st.oks) : 0     # the dominant stratum = first OK
     strata = NamedTuple[]
     # sstage.f:475-476: >1 tree, no valid stratum AND TPROB < TPAMIN ⇒ GOTO 80, skipping every SSTGHP call, so

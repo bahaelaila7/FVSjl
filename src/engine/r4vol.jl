@@ -38,7 +38,10 @@ r4vol_cubic(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float3
     r4vol_volumes(voleq, dbhob, httot, mtopp, ht1prd)[2]
 
 "Region-4 Matney volumes (r4vol.f): returns (CF0 total-stem cubic [VOL(1)], CFGRS gross merch cubic [VOL(4)])."
-function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32)::Tuple{Float32,Float32}
+function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32;
+                       logs = nothing)::Tuple{Float32,Float32}
+    # `logs` (vector or nothing) ← the M=3 (cubic) pass's per-log (DSM(NUM) = LOGDIA(NUM+1,1), LOGVOL(4,NUM))
+    # (r4vol.f:282-402, 466-471: LOGDIA is filled AFTER the DO 500 M=1,3 loop, i.e. from the cubic pass)
     (dbhob < 1f0 || httot <= 4.5f0) && return (0f0, 0f0)
     tht = httot - 1f0
     tht <= 5f0 && return (dbhob * dbhob * httot * 0.00272708f0, 0f0)   # small tree (THT≤5): total=Smalian, merch=0 (r4vol.f:169-172 only sets VOL(1))
@@ -85,12 +88,14 @@ function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mt
     if numlgs > 1
         dlg1 = Float32(_fint(buttcf + 0.499f0))
         dsm1 = dsm_at(16.5f0)
-        cfgrs += logcf(dlg1, dsm1, 16f0)
+        lv = logcf(dlg1, dsm1, 16f0); cfgrs += lv
+        logs === nothing || push!(logs, (dsm1, lv))
         dsm_prev = dsm1
         for num in 2:(numlgs - 1)
             dlg = dsm_prev
             dsm = dsm_at(16.5f0 * num)
-            cfgrs += logcf(dlg, dsm, 16f0)
+            lv = logcf(dlg, dsm, 16f0); cfgrs += lv
+            logs === nothing || push!(logs, (dsm, lv))
             dsm_prev = dsm
         end
     end
@@ -98,7 +103,8 @@ function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mt
     dlg_top = numlgs == 1 ? Float32(_fint(buttcf + 0.499f0)) : dsm_prev
     len_top = toplen - trm
     dsm_top = Float32(_fint(stumpd * fpow((tht - merlen) / tht, b) + 0.499f0))
-    cfgrs += logcf(dlg_top, dsm_top, len_top)
+    lv = logcf(dlg_top, dsm_top, len_top); cfgrs += lv
+    logs === nothing || push!(logs, (dsm_top, lv))
     return (cf0, cfgrs)
 end
 
@@ -109,7 +115,26 @@ const TT_SCRIBC = Float32[0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0,
 @inline _scribc(dib::Int, len::Int) = (1 <= dib <= 70 && 1 <= len <= 10) ? TT_SCRIBC[(len-1)*70 + dib] : 0f0
 
 "Region-4 Matney gross Scribner board-foot volume (r4vol.f M=1 path). Returns BFGRS."
-function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32)::Float32
+function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32;
+                     logs = nothing, intl = nothing)::Float32
+    # `logs` ← ECVOL board pairs: LOGVOL(1,NUM) = BFSCR·10 from the M=1 pass, on LOGDIA(NUM+1,1) = the SAME call's
+    # M=3 (cubic, MTOPP) DSM — r4vol.f fills LOGDIA after DO 500 M=1,3, so a board log past the cubic bucking is
+    # never visited by ECVOL's LOGDIA>0 loop, and a cubic log past the board bucking carries LOGVOL(1)=0.
+    if logs !== nothing
+        bv = Float32[]
+        bf = _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, bv, intl)
+        cl = NTuple{2,Float32}[]
+        r4vol_volumes(voleq, dbhob, httot, mtopp, ht1prd; logs = cl)
+        for (k, (dsm, _)) in enumerate(cl)
+            push!(logs, (dsm, k <= length(bv) ? bv[k] : 0f0))
+        end
+        return bf
+    end
+    return _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, nothing, intl)
+end
+
+function _r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32,
+                      bv, intl = nothing)::Float32
     (dbhob < 1f0 || httot <= 4.5f0) && return 0f0
     tht = httot - 1f0
     tht <= 5f0 && return 0f0
@@ -147,14 +172,20 @@ function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtop
     volr4 = 0f0; dsm_prev = 0f0
     if numlgs > 1
         dsm1 = dsm_at(16.5f0)
-        volr4 += _scribc(_fint(dsm1 - 5f0), 8)             # SCRIBC(INT(DSM-5), INT(16/2)=8)
+        x = _scribc(_fint(dsm1 - 5f0), 8); volr4 += x      # SCRIBC(INT(DSM-5), INT(16/2)=8)
+        bv === nothing || push!(bv, x * 10f0)              # r4vol.f:308 LOGVOL(1,NUM) = BFSCR*10
+        intl_add!(intl, dsm1, 16f0)                        # r4vol.f INTL14(DSM(NUM),16.0,BFINT) — 16 ft for every log
         dsm_prev = dsm1
         for num in 2:(numlgs - 1)
-            dsm = dsm_at(16.5f0 * num); volr4 += _scribc(_fint(dsm - 5f0), 8); dsm_prev = dsm
+            dsm = dsm_at(16.5f0 * num); x = _scribc(_fint(dsm - 5f0), 8); volr4 += x; dsm_prev = dsm
+            bv === nothing || push!(bv, x * 10f0)
+            intl_add!(intl, dsm, 16f0)
         end
     end
     len_top = toplen - trm
     dsm_top = Float32(_fint(stumpd * fpow((tht - merlen) / tht, b) + 0.499f0))
-    volr4 += _scribc(_fint(dsm_top - 5f0), _fint(len_top / 2f0))
+    x = _scribc(_fint(dsm_top - 5f0), _fint(len_top / 2f0)); volr4 += x
+    bv === nothing || push!(bv, x * 10f0)
+    intl_add!(intl, dsm_top, 16f0)                          # the top log too: INTL14 gets 16.0, not LEN
     return volr4 * 10f0                                     # BFGRS = VOLR4(1)·10
 end

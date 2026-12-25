@@ -17,6 +17,7 @@ using Test, FVSjl
     # crown_ratio (=FVS PCT percentile) spread 0–100, SDImax seeded to 300 so tt ≫ the 85% self-thin line.
     build = function ()
         s = FVSjl.StandState(FVSjl.Teton()); t = s.trees; p = s.plot; n = 30
+        s.control.zeide_sdi = true                                 # tt/grinit.f LZEIDE=.TRUE. (set by the variant's setup, not run here)
         for i in 1:n
             t.species[i]     = Int32(3)
             t.dbh[i]         = Float32(1.0 + 5.0 * (i - 1) / (n - 1))
@@ -35,7 +36,7 @@ using Test, FVSjl
 
     s = build(); t = s.trees
     tpa0 = sum(t.tpa[i] for i in 1:t.n)
-    @test tpa0 ≈ 7500f0
+    @test tpa0 == 7500f0
     FVSjl.mortality!(s, FVSjl.Teton(); book_snags = false)
     residual = sum(t.tpa[i] for i in 1:t.n)
 
@@ -46,5 +47,5 @@ using Test, FVSjl
     # Measured: with the loop residual ≈ 528.8 tpa; a single pass (loop removed) leaves 635.8 tpa. The loop's
     # extra ~107 tpa of kill is the whole point of the fix, so residual must sit well under the single-pass value.
     @test residual < 600f0                       # single-pass would leave 635.8 — this FAILS without the loop
-    @test isapprox(residual, 528.8f0; atol = 3f0)   # pinned multi-pass residual (regression guard)
+    @test residual == 528.76447f0                    # pinned multi-pass residual — jl regression pin, exact (was ±3)
 end

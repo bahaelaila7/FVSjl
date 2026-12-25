@@ -80,7 +80,7 @@ end
 """IE per-stand DG setup (ie/dgf.f ENTRY DGCONS): fill calib.dg_const (DGCON) + calib.atten (ATTEN)."""
 function ie_dgcons!(s::StandState)
     c = s.calib; ctl = s.control; p = s.plot
-    itype = Int(p.habitat_input); ifor = Int(p.forest_idx)
+    itype = con_itype(p); ifor = Int(p.forest_idx)
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
     elev = p.elevation; slope = p.slope; asp = p.aspect
@@ -95,7 +95,7 @@ function ie_dgcons!(s::StandState)
         (sp == 13 || (15 <= sp <= 18) || sp == 20 || sp == 21) && (tmpasp -= 0.7854f0)
         dgcon = IE_DGHAB[isphab, sp] + IE_DGFOR[ispfor, sp] +
                 IE_DGEL[sp] * elev + IE_DGEL2[sp] * elev * elev +
-                (IE_DGSASP[sp] * sin(tmpasp) + IE_DGCASP[sp] * cos(tmpasp) + IE_DGSLOP[sp]) * slope +
+                (IE_DGSASP[sp] * fsin(tmpasp) + IE_DGCASP[sp] * fcos(tmpasp) + IE_DGSLOP[sp]) * slope +
                 IE_DGSLSQ[sp] * slope * slope
         if sp <= 12 || sp == 14 || sp == 23
             c.atten[sp] = Float32(IE_OBSERV[isphab, sp])
@@ -134,7 +134,7 @@ function dgf!(s::StandState, ::InlandEmpire)
     ba100 = ba / 100f0
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd     # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration; used by aspen DGFASP (REL=D/RMSQD, GOFAD)
                              # is never populated for IE ⇒ was 0 ⇒ GOFAD ~4× low ⇒ aspen under-grew badly.
-    itype = Int(p.habitat_input); ifor = Int(p.forest_idx)
+    itype = con_itype(p); ifor = Int(p.forest_idx)                  # MAPCCF(ITYPE): DGCONS (ie/dgf.f:565), RCON-time
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
     @inbounds for i in 1:t.n

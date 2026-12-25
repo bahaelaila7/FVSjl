@@ -4,7 +4,7 @@
 # ⚠ SUPERSEDES the earlier IE-premise scaffold. MEASURED from canada/bc/dgf.f (doctrine #2):
 # BC DG is NOT the IE Wykoff DDS. It is a dual-regime, BEC-biogeoclimatic-zone-driven model
 # (LV2ATV toggle, becset.f:855): zones ICH/IDF/SBS/SBPS ⇒ "V3" metric species/site-specific model
-# (ported here); other zones ⇒ "V2" IE-like form (TODO). Coefficients are per-(species,site-series)
+# (ported here); other zones ⇒ "V2" IE-like form (v2_diameter_growth.jl, test/integration/test_bcv2sei.jl). Coefficients are per-(species,site-series)
 # in ZNKONST (zone) + SSKONST (site) DATA blocks, resolved by matching the stand's BEC PrettyName.
 #
 # Data: data/britishcolumbia/dg_znkonst.csv (28), dg_sskonst.csv (25) — extracted+verified from
@@ -75,6 +75,10 @@ function _bc_load_sskonst()
 end
 
 const BC_ZNKONST = _bc_load_znkonst()
+# DGCONS skips a species whose ZNKONST or SSKONST block is missing (dgf.f:2194 `IF (IP .LT. 1 .OR. JP .LT. 1) GOTO 11`), so its
+# DGCCF1/DGLD1/DGBAL1/DGCR1/DGDSQ1/DGDBAL1/DGDBAL2 keep their zero static init and DGF still runs the tree with them. No
+# SSKONST block names an SBS or SBPS series, so every species there takes this all-zero block.
+const BC_ZN_ZERO = BCZoneCoef(Int[], String[], 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
 const BC_SSKONST = _bc_load_sskonst()
 
 # --- bark ratio (canada/bc/bratio.f): IMAP=2 & BARK2=0 for all sp ⇒ BRATIO = BARK1(sp), clamp [0.80,0.99] ---
@@ -122,15 +126,17 @@ function bc_dgcon(ip::Integer, jp::Integer, elev_ft::Real, aspect::Real, slope::
 end
 
 """
-    bc_v3_dds(sp, ip, zone, d_in, bal_m2ha, cr_frac, conspp, brat) -> WK2 (ln DDS, inches)
+    bc_v3_dds(sp, ip, zone, d_in, bal_m2ha, cr_frac, conspp, brat, dds_prev) -> WK2 (ln DDS, inches)
 
 Port of the V3 metric DDS (canada/bc/dgf.f:1943-1996). `d_in`=DBH inches, `bal_m2ha`=BAL (m²/ha),
 `cr_frac`=crown ratio, `conspp`=DGCON+COR+DGCCF1·RELDN2·0.01, `brat`=BRATIO(sp, d_cm, 0).
-Default branch VALIDATED 97.1% bit-exact / 100% ≤1 ULP. Birch(11,15)/aspen(12,13) forms per source.
+Default branch VALIDATED 97.1% bit-exact / 100% ≤1 ULP. Birch(11,15)/aspen(12,13) forms per source. `ip` = 0 (DGCONS
+skipped the species) runs with the all-zero block. `dds_prev` is DGF's local DDS as the previous tree left it (its WK2):
+the EP/OH CASE (11,15) assigns DDS only in an IDF or ICH zone, so in SBS/SBPS the tree converts that stale value.
 """
 function bc_v3_dds(sp::Integer, ip::Integer, zone::AbstractString,
-                   d_in::Real, bal_m2ha::Real, cr_frac::Real, conspp::Real, brat::Real)
-    z = BC_ZNKONST[ip]
+                   d_in::Real, bal_m2ha::Real, cr_frac::Real, conspp::Real, brat::Real, dds_prev::Real = 0f0)
+    z = ip > 0 ? BC_ZNKONST[ip] : BC_ZN_ZERO
     D   = Float32(d_in) * BC_INtoCM       # cm
     BAL = Float32(bal_m2ha)
     CR  = Float32(cr_frac)
@@ -141,8 +147,8 @@ function bc_v3_dds(sp::Integer, ip::Integer, zone::AbstractString,
     _linexp() = fexp(max(-9.21f0,
         Float32(conspp) + z.LD*D + z.DSQ*D*D + z.BAL*BAL +
         z.DBAL1*(BAL/D) + z.DBAL2*(BAL/flog(D+1f0)) + z.CR*CR))
-    dds = if (sp == 11 || sp == 15)
-        occursin("IDF", zone) ? _power() : _linexp()
+    dds = if (sp == 11 || sp == 15)                          # dgf.f:1950-1964: IDF power form, ICH linear-exp, else no assignment
+        occursin("IDF", zone) ? _power() : occursin("ICH", zone) ? _linexp() : Float32(dds_prev)
     elseif (sp == 12 || sp == 13)
         _power()
     else

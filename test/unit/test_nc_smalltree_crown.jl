@@ -33,10 +33,12 @@ using FVSjl
         # FVSnc_g16 ZZHTGR (CN 13191881010497, cyc1, sp4 WF seedling): SSITE=49, BAA=133.541, RELHT=0.0120,
         # CR=9.5, H=1.010 ⇒ HTGR=2.4087 (POSITIVE). The 0.0566·CR² term (+5.11 at CR=9.5) is what lifts it.
         htgr = FVSjl.nc_htgr5(4, 49.0f0, 133.541f0, 0.0120f0, 9.5f0, 1.010f0)
+        # (b) the call's inputs are the dump's ROUNDED prints (BAA 133.541, RELHT 0.0120), so the result can only land
+        # near the printed HTGR (jl 2.408853 vs 2.4087) — a sanity band, not a bit-exact compare
         @test htgr ≈ 2.4087f0 rtol = 1e-3
         # The old /100 bug passed CR≈0.095 for the same tree ⇒ HTGR goes NEGATIVE (0.0566·CR²≈0).
         wrong = FVSjl.nc_htgr5(4, 49.0f0, 133.541f0, 0.0120f0, 0.095f0, 1.010f0)
-        @test wrong ≈ 0.01f0                              # negative raw ⇒ floored (see next)
+        @test wrong == 0.01f0                             # negative raw ⇒ floored (see next)
         @test htgr > 2.0f0                                # correct scale ⇒ real, positive height growth
     end
 

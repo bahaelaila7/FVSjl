@@ -13,9 +13,9 @@
 # ALGSLP(D, [DCTLOW,DBHCUT,DCTHGH], [1,0.5,0]). For D > DCTHGH SMWGT=0 (pure large tree, X=1);
 # for D < DCTLOW pure small tree. crt01 trees are all > DCTHGH so the large-tree path dominates.
 #
-# STATUS: crt01-exercised species groups (SPIE 4 grand/white fir, 13 ponderosa, 15 western white
-# pine, 18 Engelmann spruce) are ported + validated per-tree vs the live FMCROWW dump
-# (/workspace/.crwork/fmcroww_live_dump.txt). Other groups error loudly (doctrine #5) until ported.
+# STATUS: every SPIE group an FVS ISPMAP can route to FMCROWW is ported (0-25 except 2, which no western
+# ISPMAP uses — the FMCROWE species are routed away in crown_biomass.jl). The `error` branches below are
+# unreachable guards for a group outside that set.
 #
 # REAL*4 EXP/LOG/LOG10 and REAL**REAL are glibc expf/logf/log10f/powf in the gfortran build (fexp/flog/log10f/fpow),
 # not Julia's own Float32 exp/log/^, which differ by an ULP on some inputs (MEASURED FVSie_g16 11855985010690 2006
@@ -190,7 +190,7 @@ end
 
 FMCROWW crown weight XV(0:5) in lb for CR species-group `spie`. `d` DBH(in), `h` HT(ft),
 `ic` crown ratio %, `hp` height percentile (0-100), `sg` V2T (only used by Gambel oak).
-Mirrors cr/fmcroww.f. Errors on species groups not yet ported.
+Mirrors cr/fmcroww.f. Errors on a group no ISPMAP produces (2, or > 25).
 """
 function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::Integer,
                    hp::Float32, sg::Float32)::NTuple{6,Float32}
@@ -201,6 +201,11 @@ function cr_crownw(spie::Integer, d::Float32, h::Float32, itrnc::Integer, ic::In
     r = h > 0f0 ? (c / h) * 10f0 : 0f0
     (d == 0f0 || h == 0f0 || c == 0f0) && return Tuple(xv)
 
+    # SPIE 0: the fire/{wc,pn,op}/fmcrow.f ISPMAP slots with no FMCROWW group (WC 6 and 38, PN/OP 38 — the blank JSP codes,
+    # reachable through a numeric species index). No small-tree CASE matches 0 (fmcroww.f:174-255, 257-360), so XV keeps
+    # the zero it was initialised to (:127-129); the large-tree SELECT (:381-1148) sets nothing either, and the CASE DEFAULT
+    # (:1156-1214) adds LIVEWT·… and DEADWT·…, both zeroed at entry (:117-118). Every crown component is 0.
+    spi == 0 && return Tuple(xv)
     dbhcut, dctlow, dcthgh = _cr_crownw_breaks(spi)
     # SMWGT = ALGSLP(D, [DCTLOW,DBHCUT,DCTHGH], [1,0.5,0], 3) — segmented-linear, flat outside.
     smwgt = _cr_algslp3(d, (dctlow, dbhcut, dcthgh), (1f0, 0.5f0, 0f0))
@@ -332,10 +337,10 @@ function _cr_dbrx_large(spi::Int, d::Float32, h::Float32, sg::Float32)
         drc = d
         x = drc * drc * h / 1000f0
         x0 = 7.1046f0
-        v = x <= x0 ? -0.0534f0 + 2.3077f0 * x + 0.0467f0 * x * x :
+        v = x <= x0 ? -0.0534f0 + 2.3077f0 * x + 0.0467f0 * (x * x) :    # fmcroww.f:1002 0.0467 * X**2
             -0.0534f0 + 2.3077f0 * x + 0.0467f0 * 3f0 * (x0 * x0 - x0 * x0 * x0 / x)
         v <= 0.01f0 && (v = 0.01f0)
-        v *= sg * 2000f0                                       # SG = raw V2T (lb/ft³) → wt of plant+branches >1.5"
+        v = v * sg * 2000f0                                    # fmcroww.f:1014, left to right → wt of plant+branches >1.5" (lb)
         lv = log10f(v)
         dfol = fpow(10f0, -0.5655f0 + 0.8382f0 * lv - 0.0094f0 * h)
         dbr3 = fpow(10f0, 0.3036f0 + 0.7752f0 * lv - 0.0049f0 * h)

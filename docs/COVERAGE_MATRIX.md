@@ -101,20 +101,9 @@ both *measure-verified* `.sum`-invisible (FIXCW at 10×; PRUNE fired-but-identic
 crown-width/fuel/fire pools, never the standard summary. This is the strongest completeness evidence for
 the `.sum` drop-in claim: the remaining gaps do not move any `.sum` column on the exercised scenarios.
 
-- **FIXCW** (crown-width multiplier, `cwidth.f` activity 90) — investigated S99. Multiplies per-tree
-  crown WIDTH within a (species/group, DBH-window). Effect is confined to PERCOV/crown-width `.out`
-  reporting and the coarse cover-class-binned fire WMULT — **fully `.sum`-invisible** (proven: base vs
-  FIXCW-10× on the NE canonical stand → byte-identical `.sum`, every column, every cycle). The `.sum`
-  CCF column is the DBH-based crown-competition factor, not crown width. Porting is a per-tree multiplier
-  threaded through the ~9 `crown_width` consumers, inert by default; deferred because it is `.sum`-
-  invisible and its only observable (fire-PERCOV) is coarse-binned — no non-vacuous isolated test exists.
-- **PRUNE** (`cuts.f` activity 249 / `fmprun.f`) — investigated S99, **measured `.sum`-invisible**. Prunes
-  lower crown to a height (method/feet/maxCRprop/species/DBH-window) and books the pruned crown material
-  into the CWD fuel pools (fmprun.f). On the NE canonical stand the activity FIRED ("PRUNE … DONE IN 2000"
-  in the `.out`) yet the `.sum` was byte-identical to baseline every column/cycle — its effect is confined
-  to fuels→fire and crown/fuel reporting. Non-vacuous isolated `.sum` test does not exist without a
-  fire-coupled scenario (and even then via the coarse-binned fuel path). Specialty FFE-fuel keyword.
-- **Extension keywords** (`DFB`/`DFTM`/`MPB`/`BRUST`/`WSBW`/`MISTOE`/`CLIMATE`/`ORGANON`/`FIAVBC`) —
-  insect/disease/climate/growth-model extensions outside the SN+NE+CS+LS core scope.
+- **FIXCW** and **PRUNE** — both ported since (`cwidth.f` activity 90; `cuts.f` activity 249 with FMPRUN's fuels). The
+  `.sum` does not show them; the crown-width, fuel and tree-list tables do.
+- **Extension keywords.** `MISTOE`, `CLIMATE`, `ORGANON` and `FIAVBC` are ported. `DFB`, `DFTM`, `MPB`, `BRUST` and `WSBW`
+  are ported too, but the stock western builds stub them (FVS11).
 
 Full slice-by-slice detail: `docs/MODERNIZATION_AUDIT.md`.

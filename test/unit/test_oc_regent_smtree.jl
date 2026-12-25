@@ -12,6 +12,7 @@
 # =============================================================================
 using Test
 using FVSjl
+using Printf
 const F = FVSjl
 
 @testset "OC REGENT smhtgf — DF firs equation bit-exact vs live dump" begin
@@ -23,10 +24,10 @@ const F = FVSjl
     cr_regent = 55.0f0 / 10.0f0                 # ICR/10, the regent CR scale
     bal = 0.0f0                                 # firs eq does not use BAL
     htgr = F.oc_smhtgf(7, 0.1f0, h, cr_regent, 184.0f0, bal, si, relht)
-    @test isapprox(htgr, 1.8110f0; atol = 1.0f-3)   # live REGENT dump HTGRR
+    @test @sprintf("%.4f", htgr) == "1.8110"        # live REGENT dump HTGRR as printed (inputs avh etc. are dump-rounded)
 
     # firs branch is BAL-independent (only SI/CR/RELHT); GF (sp 4) is also firs.
-    @test F.oc_smhtgf(4, 0.1f0, h, cr_regent, 184.0f0, 0f0, si, relht) ≈ htgr atol=1f-4
+    @test F.oc_smhtgf(4, 0.1f0, h, cr_regent, 184.0f0, 0f0, si, relht) == htgr
 
     # XMAX routing thresholds (regent.f DATA): 4.0" default, 10.0 for GS(23)/RW(50).
     @test F.OC_REG_XMAX[7] == 4.0f0
@@ -50,11 +51,18 @@ end
             end
             snaps
         end
-        # HEIGHT (smhtgf): tn2 (DF seedling) live cyc1 h=3.80 (bug gave 10.7); tn15 (GF) h=5.10 (was 12.1).
-        @test haskey(state, 2)  && abs(state[2][2]  - 3.80f0) < 0.15f0
-        @test haskey(state, 15) && abs(state[15][2] - 5.10f0) < 0.15f0
-        # DBH-from-height (HTDBH Curtis/Arney): tn15 GF cyc1 live d=0.5 (the bug gave d=2.3 via /bark;
-        # the raw-HT1 formula gave 1.3). Must track the oracle within a NINT.
-        @test haskey(state, 15) && abs(state[15][1] - 0.5f0) < 0.15f0
+        # golden = strict FVSoc_up FVS_TreeList (fixtures/oregoncoast/make_goldens.py), year 1995 = after cycle 1
+        gold = Dict{Int,Tuple{Float32,Float32}}()
+        for l in Iterators.drop(eachline(joinpath(fx, "ocgro_treelist.csv")), 1)
+            y, id, d, h, _ = split(l, ",")
+            y == "1995" && (gold[parse(Int, id)] = (Float32(parse(Float64, d)), Float32(parse(Float64, h))))
+        end
+        # HEIGHT (smhtgf): tn2 (DF seedling) live cyc1 h=3.81 (bug gave 10.7); tn15 (GF) h=5.14 (was 12.1).
+        @test haskey(state, 2)  && state[2][2]  == gold[2][2]       # bit-exact (was ±0.15 vs a 1-dp print)
+        @test haskey(state, 15) && state[15][2] == gold[15][2]
+        # DBH-from-height (HTDBH Curtis/Arney): tn15 GF cyc1 live d=0.465 (the bug gave d=2.3 via /bark;
+        # the raw-HT1 formula gave 1.3).
+        @test haskey(state, 15) && state[15][1] == gold[15][1]
+        @test haskey(state, 2)  && state[2][1]  == gold[2][1]
     end
 end

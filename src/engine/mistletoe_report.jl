@@ -12,9 +12,6 @@
 # INF 1110/MORT 56/%INF 75/%MORT 4/COMP 85; stand T1729/BA660/VOL14666/INF 1110·353·7854/MORT 56·17·382/
 # %64·54·3·3/DMR 2.0/DMI 3.1 — every column matches).
 
-"minimum tree DBH for DMR/DMI statistics (misin0.f:79 DMRMIN default; MISTMIN keyword not yet wired)"
-const _DM_DMRMIN = 1.0f0
-
 # Variants that run the base mistoe.f DM model + its MISPRT report: the N-Rockies cluster
 # (_ie_mis_variant), CentralRockies (its own cr_mistoe!/cr_dm_mortality — always-on, per-tree DMR),
 # and BritishColumbia (NEWSPRED, keyword-activated). Distinct from `_dm_effects_variant` (the
@@ -29,6 +26,10 @@ MEASURED FVSem_g16 231908428020004 MISTPINF: one 2023 FVS_DM_Stnd_Sum row, Inf_T
 """
 function _dm_report_active(s::StandState)::Bool
     _dm_report_variant(s.variant) || return false
+    # BC's metric/newmist/misprt.f:396 `IF(.NOT.DMFLAG .AND. .NOT.NEWMOD) GOTO 9000`: under NEWSPRED the report runs every
+    # cycle, infected or not. MEASURED FVSbc_up-objects SkyRanch-0.3m MISTOE+NEWSPRED: a 2059 FVS_DM_Spp_Sum PL row with
+    # every DMR 0 (jl skipped it).
+    s.variant isa BritishColumbia && s.mistletoe isa MistletoeState && s.mistletoe.newmod && return true
     ((_base_mistoe_on(s) || s.variant isa CentralRockies) && s.control.cycle > 0 && s.control.dm_flag) && return true
     t = s.trees
     @inbounds for i in 1:t.n
@@ -38,13 +39,15 @@ function _dm_report_active(s::StandState)::Bool
 end
 
 "per-tree DM mortality proportion for the cycle (mismrt.f), dispatched to the active DM model"
-@inline function _dm_mortality_rate(s::StandState, sp::Int, dmr::Int, dbh::Float32, fint::Float32)::Float32
+@inline function _dm_mortality_rate(s::StandState, sp::Int, dmr::Int, dbh::Float32, fint::Float32;
+                                    report::Bool = false)::Float32
     dmr == 0 && return 0f0
+    mlt = _mis_dmmmlt(s, sp; report = report)    # mismrt.f:160 DMMORT·DMMMLT(ISPC) (MISTMORT)
     if s.variant isa CentralRockies
-        return cr_dm_mortality_rate(sp, dmr, dbh, fint)
+        return cr_dm_mortality_rate(sp, dmr, dbh, fint; dmmmlt = mlt)
     end
     _, _, pmc, maxsp = _mis_tables(s.variant)
-    return ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint)
+    return ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint; dmmmlt = mlt)
 end
 
 """
@@ -66,7 +69,7 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     # the stand totals add the species subtotals in species order, SPTPAM walks IND1 again (DO 265), and the DBH-class /
     # volume sums walk the records 1..ITRN. jl summed in Float64 in record order (FVS_DM_* Mean_DMR/Mean_DMI a few ULP
     # to ~1e-7 relative off).
-    t = s.trees
+    t = s.trees; met = _metric_variant(s.variant)
     maxsp = nspecies(s.variant)
     SPTPAI = zeros(Float32, maxsp); SPTPAX = zeros(Float32, maxsp)
     SPTPAT = zeros(Float32, maxsp); SPDMRS = zeros(Float32, maxsp)
@@ -74,10 +77,10 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     STVOL = 0f0; STVOLI = 0f0; STVOLM = 0f0; STTPAM = 0f0
     DCTPA = zeros(Float32, 20); DCTPAX = zeros(Float32, 20); DCINF = zeros(Float32, 20)
     DCMRT = zeros(Float32, 20); DCSUM = zeros(Float32, 20)
-    # DMRMIN (MISCOM): base mistoe/misin0.f:79 sets 1.0; canada/newmist/misin0.f (BC) never initialises it, so the BC
+    # DMRMIN (MISCOM), the least DBH of the DMR/DMI statistics: MISTPRT field 1, else base mistoe/misin0.f:79 1.0; canada/newmist/misin0.f (BC) never initialises it, so the BC
     # statistics count every tree unless MISTPRT field 1 sets it. MEASURED FVSbc_dbfix SkyRanch-0.3m mistletoe 2019
     # Mean_DMR 0.0728 live / 2.0 jl (jl counted only DBH ≥ 1in).
-    dmrmin = s.variant isa BritishColumbia ? (s.mistletoe isa MistletoeState ? s.mistletoe.dmrmin : 0f0) : _DM_DMRMIN
+    dmrmin = s.variant isa BritishColumbia ? (s.mistletoe isa MistletoeState ? s.mistletoe.dmrmin : 0f0) : s.control.dmrmin
     ind1 = _ind1_order(s)
     # DMMTPA(I) (MISMRT(.FALSE.), mismrt.f:141-195): WKI=PTPA·DMMORT, 0 when PROB≤0 or IDMR=0
     dmm = zeros(Float32, t.n)
@@ -85,7 +88,7 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
         sp = Int(t.species[i]); (sp < 1 || sp > maxsp) && continue
         p = t.tpa[i]; idmr = Int(t.dmr[i])
         (p <= 0f0 || idmr == 0) && continue
-        dmm[i] = p * _dm_mortality_rate(s, sp, idmr, t.dbh[i], fint)
+        dmm[i] = p * _dm_mortality_rate(s, sp, idmr, t.dbh[i], fint; report = true)   # MISPRT's MISMRT(.FALSE.)
     end
     # DO 90: per-species sums in IND1 order; the stand totals add each species' subtotal (species order)
     STTPAI = 0f0; STTPAT = 0f0; STTPAX = 0f0; STDMRS = 0f0
@@ -106,7 +109,9 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
     @inbounds for i in 1:t.n
         sp = Int(t.species[i]); (sp < 1 || sp > maxsp) && continue
         p = t.tpa[i]; idmr = Int(t.dmr[i]); dbh = t.dbh[i]; cfv = t.cuft_vol[i]
-        ival = trunc(Int, dbh); idbh = clamp(ival ÷ 2 + ival % 2, 1, 20)
+        # metric/newmist/misprt.f:491-493: 5-cm classes, `IVAL/5+MOD(IVAL,5)` as written there (7 cm falls in class 3)
+        ival = met ? trunc(Int, dbh * IN_TO_CM) : trunc(Int, dbh)
+        idbh = met ? clamp(ival ÷ 5 + ival % 5, 1, 20) : clamp(ival ÷ 2 + ival % 2, 1, 20)
         DCTPA[idbh] += p
         dbh >= dmrmin && (DCTPAX[idbh] += p)
         DCMRT[idbh] += dmm[i]

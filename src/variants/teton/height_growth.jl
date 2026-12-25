@@ -58,14 +58,11 @@ function _tt_dub_ages!(s::StandState; compress::Bool = false)
 end
 
 # tt/htgf.f label 201 (:728-741), the tail every HTGF case falls into: HTG·SCALE·XHMULT·EXP(HTCON) (HTCON = ln HCOR2
-# under READCORH, htgf.f HTCONS), MISHGF (TT's HGPDMR is all 1), then the SIZCAP(sp,4) height cap with its 0.1 floor.
-@inline function _tt_htg_tail(ctl, sp::Int, h::Float32, htg::Float32, scale::Float32, cur_year)::Float32
+# under READCORH, htgf.f HTCONS) and MISHGF (TT's HGPDMR is all 1) — TEMHTG.
+@inline function _tt_htg_tail(ctl, sp::Int, h::Float32, htg::Float32, scale::Float32, cur_year, mis::Float32 = 1f0)::Float32
     htcon = (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0) ? flog(ctl.htg_cor2[sp]) : 0f0
     htg = htg * scale * active_multiplier(ctl, :htg, sp, cur_year) * fexp(htcon)
-    cap = ctl.sp_size_cap[sp, 4]
-    if h + htg > cap
-        htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
-    end
+    htg *= mis                                          # tt/htgf.f:734 HTG·MISHGF (= TEMHTG; the cap follows in height_growth!)
     return htg
 end
 
@@ -83,27 +80,41 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
     # tt/htgf.f:268-276 DO 40 ISPC / DO 30 I3 / I=IND1(I3): the NC/OH ZZRAN draws (:424) follow the species-major
     # IND1 (post-TRIPLE lineage) order, not storage order — else NC and OH records swap deviates and, after a tripling
     # cycle, each NC record gets its lineage neighbour's (measured bare TT PLANT: every NC HTG from 2022 permuted).
+    # Every record reaches label 201 (tt/htgf.f:728-765) — PROB≤0, small and REGENT-grown species with HTG=0 — so
+    # TEMHTG and the size cap apply to all of them (a record above the cap leaves HTGF with HTG=0.1).
     @inbounds for i in species_major_order(s)
-        t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
-        sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-        (d <= 0f0 || h <= 0f0) && continue
+        sp = Int(t.species[i]); h = t.height[i]
+        htg = _tt_htg_large(s, i, sp, scale, elev, relden, iage, cur_year, icyc, zon, ht_bau, agerng)
+        t.temhtg[i] = htg                                # tt/htgf.f:735 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, h, ctl.sp_size_cap[sp, 4])   # :739-742 SIZCAP(ISPC,4)
+    end
+    return s
+end
+
+# tt/htgf.f:277-734 one record's HTG up to TEMHTG (scaled, ·MISHGF, before the size cap); 0 for the records that skip
+# the model.
+function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Float32, relden::Float32, iage::Int,
+                       cur_year, icyc::Int, zon::Bool, ht_bau, agerng::Float32)::Float32
+    p, t, c, ctl = s.plot, s.trees, s.calib, s.control
+    @inbounds begin
+        t.tpa[i] <= 0f0 && return 0f0
+        d = t.dbh[i]; h = t.height[i]
+        (d <= 0f0 || h <= 0f0) && return 0f0
         if sp == 10
             # tt/htgf.f:309-315 CASE(10) — PP from the CI variant (NOT SBB): direct HTG (no ZZRAN), then the common
             # label-201 tail (:728) like every other case: ·SCALE·XHMULT·exp(HTCON), MISHGF, SIZCAP. SCALE=FINT/YR is
             # 1 at 10-year cycles, so omitting it only showed under TIMEINT 5 (PP stand: 1995 HT 46.4 vs live 38.2).
-            d < 1.5f0 && continue
+            d < 1.5f0 && return 0f0
             con = 2.03035f0 + 0.7316f0 - 0.00013358f0 * h * h - 0.5657f0 * flog(d) + 0.23315f0 * flog(h)
             htg = fexp(con + 0.62144f0 * flog(t.diam_growth[i])) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
-            t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year)
-            continue
+            return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
         elseif sp == 4 || sp == 11 || sp == 12 || sp == 13 || sp == 16
-            continue                                     # PM/UJ/RM/BI/MC: height from REGENT
+            return 0f0                                   # PM/UJ/RM/BI/MC: height from REGENT
         elseif sp == 15 || sp == 18
             # NC/OH: htgf CASE(15,18) = CR GENGYM IMODTY=4 (RM-32 spruce-fir) even-aged/uneven-aged height.
             # DBH<0.5 | HT≤4.5 → small (regent, HTG stays 0). ADJUST=0.78+0.0023·SITEAR; reuse _cr_htg_tree.
-            (d < 0.5f0 || h <= 4.5f0) && continue
+            (d < 0.5f0 || h <= 4.5f0) && return 0f0
             ssite = p.sp_site_index[sp]
             bark = tt_bratio(sp, d)
             icls = trunc(Int, d + 1f0); icls > 41 && (icls = 41); icls < 1 && (icls = 1)
@@ -118,14 +129,15 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
                     (zzr <= s.control.dg_sd && zzr >= -s.control.dg_sd) && break
                 end
             end
-            t.ht_growth[i] = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
+            return _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
-                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, s.control.sp_size_cap[sp, 4], zzr; tt_ncoh = true)
-            continue
+                Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, zzr; tt_ncoh = true,
+                mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
         elseif !_tt_default_ht(sp)
-            error("TT height_growth! sp $sp not yet ported — not in ttt01")
+            # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species
+            error("TT height_growth!: species index $sp outside 1:18")
         end
-        d < 1.5f0 && continue                        # small tree → REGENT (chunk 6); HTG stays 0
+        d < 1.5f0 && return 0f0                      # small tree → REGENT (chunk 6); HTG stays 0
         # SBB coefficient row
         iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9)
         keycr = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
@@ -181,7 +193,6 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
             end
         end
         # finalize (label 201, tt/htgf.f:728-741): HTG·SCALE·XHMULT·exp(HTCON), MISHGF (1: TT's HGPDMR), SIZCAP.
-        t.ht_growth[i] = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year)
+        return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
     end
-    return s
 end

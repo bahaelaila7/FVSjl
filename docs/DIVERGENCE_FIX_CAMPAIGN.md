@@ -414,7 +414,7 @@ only) ⇒ post-thin fires are under-fueled ⇒ jl UNDER-KILLS severe post-thin f
 255→5 vs jl 255→56, native cycle). Root-caused (cuts.jl:123-157); fix scoped + deferred as a substantial FFE
 addition (add THINDBH/harvest crown+unmerch to the surface-fuel classes at cut time, fire-gated). Real, native-
 cycle, but edge-case (mild corpus fires bit-exact — never triggered it). This is the campaign's live open target.
-- D3 (multi-point TCONDMLT per-point weighting) → ✅ CLOSED: jl's omission of the cuts.f:1075 term is FAITHFUL
+- D3 (multi-point TCONDMLT per-point weighting) → ~~CLOSED~~ **FIXED 2026-12-25 (the weights are live, see D3 below)**: jl's omission of the cuts.f:1075 term is FAITHFUL
   (term empirically inert in live across all weight configs + thin intensities; jl bit-exact); core pccf/pbal
   faithful (bare_multipoint TPA bit-exact).
 - D6 (CS ESCPRS establishment-compression) → ✅ CLOSED as unreachable/inert (realistic peak 295 recs << 2100
@@ -468,7 +468,7 @@ sweep to hunt any UN-catalogued divergence beyond this ledger.
 |---|---|---|---|---|
 | D1 | ~~LP-growth-calibration tail~~ | growth | — | ✅ NOT REAL (artifact) |
 | D2 | GROWTH FINT≠5 first-cycle serial-corr `old` | growth | ~0.4% cuft | ✅ FIXED (bit-exact) |
-| D3 | Multi-point density (PCCF/TCONDMLT/structure-stage) | density | multi-point only | 📌 faithful single-point; multi-point = unported feature |
+| D3 | Multi-point density (PCCF/TCONDMLT/structure-stage) | density | multi-point only | ✅ FIXED (TCONDMLT point weights 2026-12-25; per-point PCCF earlier) |
 | D4 | Crown-biomass FMCROWE carbon residual | carbon report | ~0.9 ton AGL | ✅ RESOLVED (report bit-exact) |
 | D5 | #28 carbon snag-fall-timing residual | carbon report | ~0.2-0.4 ton | ✅ RESOLVED (report bit-exact) |
 | D6 | CS ESCPRS regen-compression not ported | regen | feature gap | 📌 unported feature (not a divergence in ported code) |
@@ -1797,7 +1797,7 @@ ill-posed; jl-NE must match live-NE on every input.**
   (defect/VOLUME/BFVOLUME DONE via D18/D19; `tcond`/`fertiliz` DONE via D20; `mult_reghmult` DONE via D21;
   `growth_finth5/10`/`growth_fint10`/`growth_idg1` = documented D2/D2b FINT/non-native-cycle calibration class.) (B) ALREADY-DOCUMENTED SN classes that also apply to NE (not new work) —
   `treeszcp_cap`/`htcap` = D13 contrived-cap threshold-amplification; `growth_finth5/10`/`growth_fint10`/
-  `growth_idg1` = D2/D2b growth-calibration at non-native FINT/cycle; `tcond_base`/`tcond_pw` = TCONDMLT multi-
+  `growth_idg1` = D2/D2b growth-calibration at non-native FINT/cycle; `tcond_base`/`tcond_pw` = TCONDMLT multi- (point weights ported 2026-12-25)
   point (faithful single-point / deferred multi-point). net01 + NE all-species volume remain bit-exact; the (A)
   bucket is the real next NE work, each via the D17/D18 per-item live-stamp method.
 
@@ -1969,7 +1969,7 @@ non-ULP item ✅/📌); **NE** core (net01 + all-species volume) is bit-exact bu
 real work; **CS** cst01 at ULP floor (CS SN-scenario sweep still to be re-triaged per-item, not blanket-dismissed).
 
 ### D3 — multi-point density — 📌 faithful single-point; multi-point is an unported FEATURE
-Per the prior audit (docs/audit): the point-density weights (PBAWT/PCCFWT/PTPAWT for TCONDMLT, PCCF, the
+Per the prior audit (docs/audit): the point-density weights (PBAWT/PCCFWT/PTPAWT for TCONDMLT, PCCF, the **[the TCONDMLT part is wrong: see D3, corrected 2026-12-25]**
 structure-stage) are FAITHFUL for SINGLE-point stands — a per-point constant has no ranking effect, so
 single-point (every current test scenario + the overwhelmingly common inventory design) is bit-exact vs
 live. Only a MULTI-point stand (NPTIDS>1) needs true per-point density accumulation (like the per-point PCCF),
@@ -2883,6 +2883,9 @@ DIFF — ALL in already-catalogued accepted classes, NO un-catalogued divergence
 VERDICT: all three variants re-verified at floor on the current binary; no un-catalogued divergence anywhere.
 
 ### D3 multi-point TCONDMLT per-point weighting — DEFINITIVELY CLOSED (jl's omission is FAITHFUL, not a gap)
+
+**CORRECTED 2026-12-25: the weights are live and are ported.** The earlier probe filed the TCONDMLT card after the thin of the same year; CUTS reads activities in date, then input order, so that thin never saw it. Fixtures: test/fixtures/kwmethods `*_tcond*`. The rest of this section is history.
+
 Drove D3's last piece to ground on the current live binary. jl deliberately OMITS the cuts.f:1075 per-point
 thinning-priority term (`WK2 += PBAWT·PTBAA(IP)+PCCFWT·PCCF(IP)+PTPAWT·PTPA(IP)`). PROOF that this omission is
 faithful (the term is empirically INERT in live FVS, so jl reproducing "no term" IS matching live):

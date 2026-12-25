@@ -14,18 +14,24 @@
 
 using Test
 using FVSjl
-using FVSjl: ie_esetpr, ie_esetpr_normalize, ie_esetpr_sample, ie_esrann!, IEEstabRNG
+using FVSjl: ie_esetpr_normalize, ie_esetpr_sample, ie_esrann!, IEEstabRNG
 
 @testset "MECHPREP / BURNPREP site preparation (esetpr.f + estab.f sampler)" begin
-    @testset "ie_esetpr keyword parse (esetpr.f)" begin
-        m100 = ie_esetpr(100f0, nothing)          # MECHPREP 100
-        @test m100.pmech == 1f0 && m100.pburn == 0f0 && m100.ialn2 == 1 && m100.ialn3 == 0 && m100.any_kw
-        b100 = ie_esetpr(nothing, 100f0)          # BURNPREP 100
-        @test b100.pmech == 0f0 && b100.pburn == 1f0 && b100.ialn2 == 0 && b100.ialn3 == 1
-        m50 = ie_esetpr(50f0, nothing)            # MECHPREP 50
-        @test m50.pmech == 0.5f0 && m50.ialn2 == 1
-        bare = ie_esetpr(nothing, nothing)        # no keyword
-        @test !bare.any_kw
+    @testset "esetpr_mark! — ESETPR over [IDSDAT, KDT] (esetpr.f + opget2.f)" begin
+        # The ONE ESETPR (IE/EM/KT/CI estb, TT/UT strp, AK): pending activities dated in [IDSDAT, KDT] in date order;
+        # the last is done in its own year, the earlier ones deleted; outputs = the last one's date and PRMS(1)/100.
+        s = FVSjl.StandState(FVSjl.InlandEmpire())
+        A(y, c, p) = FVSjl.ScheduledActivity(y, c, (0f0, Float32(p), 0f0, 0f0, 0f0, 0f0))
+        append!(s.control.schedule, [A(2019, 493, 40), A(2017, 493, 70), A(2015, 493, 90), A(2026, 491, 30),
+                                     A(2021, 491, 20), A(2018, 491, 10)])
+        r = FVSjl.esetpr_mark!(s, 2016, 2025)
+        @test r == (zmech = 2019f0, zburn = 2021f0, pmech = 0.4f0, pburn = 0.2f0, ialn2 = 1, ialn3 = 1)
+        st = s.estab.prep_status
+        @test st[1] == 2019 && st[2] == -1 && !haskey(st, 3) && !haskey(st, 4) && st[5] == 2021 && st[6] == -1
+        # done/deleted activities are no longer pending: a second ESETPR over the same window finds nothing
+        @test FVSjl.esetpr_mark!(s, 2016, 2025) == FVSjl.ESETPR_NONE
+        # a window that starts after the prep (IDSDAT 2019 > MECHPREP 2015) still finds only what lies inside it
+        @test FVSjl.esetpr_mark!(s, 2010, 2016).zmech == 2015f0
     end
 
     @testset "ie_esetpr_normalize → SUMUP bucket weights (estab.f:249-375)" begin
@@ -34,7 +40,7 @@ using FVSjl: ie_esetpr, ie_esetpr_normalize, ie_esetpr_sample, ie_esrann!, IEEst
         @test ie_esetpr_normalize(0f0, 0.5f0, 0f0, 1, 0) == (0.5f0, 0.5f0, 0f0) # MECH50 → half none/half mech
         # PMECH+PBURN>1 renormalizes (estab.f:353-356)
         s1, s2, s3 = ie_esetpr_normalize(0f0, 0.8f0, 0.8f0, 1, 1)
-        @test isapprox(s2, 0.5f0) && isapprox(s3, 0.5f0) && isapprox(s1, 0f0; atol = 1f-6)
+        @test s2 == 0.5f0 && (s3 == 0.5f0) && (s1 == 0f0)
     end
 
     @testset "ie_esetpr_sample per-plot IPPREP (estab.f:382-399)" begin

@@ -34,7 +34,8 @@ const WC_FORMCL = let
     A
 end
 
-function wc_formcl(sp::Integer, ifor::Int, d::Real)::Int
+function wc_formcl(sp::Integer, ifor::Int, d::Real; frmcls::Real = 0f0)::Int
+    frmcls > 0 && return frmcls_ifix(frmcls)                         # formcl.f: FRMCLS(ISPC) > 0 ⇒ FC = FRMCLS
     (sp < 1 || sp > 39) && return 80
     (ifor < 1 || ifor > 10) && (ifor = 6)       # default Willamette
     ifcdbh = Int(floor((Float32(d) - 1f0) / 10f0 + 1f0))
@@ -75,7 +76,7 @@ _wc_voleq(kodfor::Int, sp::Int)::String =
 @inline function _wc_geoidx(geosub::AbstractString)::Int
     (length(geosub) == 2 && geosub[1] == '0' && '1' <= geosub[2] <= '8') ? Int(geosub[2] - '0') : 0
 end
-@inline _logit(u::Float64) = exp(u) / (1.0 + exp(u))
+@inline _logit(u::Float64) = dexp(u) / (1.0 + dexp(u))
 
 # f_west.f precision (SHP_W3/W4/W5 are IMPLICIT DOUBLE PRECISION with REAL*4 DBHOB/HTTOT/outputs): the F(·) DATA are
 # REAL*8 D-literals, but the M1-M3 / R25 / R34 DATA are REAL*4, the DMEDIAN power is evaluated in SINGLE precision
@@ -213,20 +214,20 @@ end
 function _wc_fdbt_c1(jsp::Int, geosub::AbstractString, d::Float32, h::Float32)::Float32
     D = Float64(d); H = Float64(h); id = _wc_geoidx(geosub)
     if jsp == 3
-        dmedian = 0.566*(H-4.5)^(0.634 + 0.00074*H); dform = D/dmedian - 1.0
+        dmedian = 0.566*dpow(H-4.5, 0.634 + 0.00074*H); dform = D/dmedian - 1.0
         ratio = if geosub == "00" || id == 0
-            exp(-2.4641 + 0.04393*log(D) - 0.2922*dform + 0.05964*dform*log(D))
+            dexp(-2.4641 + 0.04393*dlog(D) - 0.2922*dform + 0.05964*dform*dlog(D))
         else
             roff = (0.0,0.117,0.121,0.133,0.025,0.028,0.088,0.028)[id]
-            exp(-2.5087 + 0.03600*log(D) - 0.4086*dform + 0.10120*dform*log(D) + roff)
+            dexp(-2.5087 + 0.03600*dlog(D) - 0.4086*dform + 0.10120*dform*dlog(D) + roff)
         end
         return Float32(ratio * D)
     elseif jsp == 4
         ratio = if geosub == "00" || id == 0
-            0.04504*(1.0 + 0.8307*exp(-0.2048*D))
+            0.04504*(1.0 + 0.8307*dexp(-0.2048*D))
         else
             roff1 = (0.0,0.118,0.204,0.105,0.058,0.061,0.118,0.071)[id]
-            0.04221*(1.0 + 0.8836*exp(-0.2145*D))*(1.0 + roff1)
+            0.04221*(1.0 + 0.8836*dexp(-0.2145*D))*(1.0 + roff1)
         end
         return Float32(ratio * D)
     else                                          # jsp==5 RC
@@ -242,35 +243,43 @@ const _WC_R6_OPT = 23; const _WC_R6_EVOD = 2
 const _WC_R6_MAXLEN = 16.0f0; const _WC_R6_MINLEN = 2.0f0; const _WC_R6_TRIM = 0.5f0; const _WC_R6_MERCHL = 8.0f0
 
 "R6 westside merch cubic VOL(4): buck stump→mtop (IB) with the R6 (OPT=23) SEGMNT, per-log 0.1-rounded Smalian."
-function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing)::Float32
+function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs = nothing, logs = nothing,
+                             opt::Int = _WC_R6_OPT)::Float32
     hs === nothing && (hs = _fw2_hs(dibat, mtop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
-    ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
-    loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
+    ns = _nvb_numlog(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
+    loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < mtop) && (dib = mtop)
         dibs = _fw2_dclass(dib)
-        vol4 += floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i] * 10f0 + 0.5f0) / 10f0
+        lv4 = floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i] * 10f0 + 0.5f0) / 10f0
+        vol4 += lv4
+        logs === nothing || push!(logs, (dibs, lv4))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(4,I))
         dibl = dibs
     end
     return vol4
 end
 
 "R6 westside Scribner board VOL(2): R6 (OPT=23) SEGMNT + SCRIB COR='N' (full board feet per log)."
-function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing)::Float32
+function _wc_fw2_board(dibat, h::Float32, bftop::Float32, stump::Float32; hs = nothing, logs = nothing,
+                       intl = nothing, opt::Int = _WC_R6_OPT, cor::Char = 'N')::Float32
     hs === nothing && (hs = _fw2_hs(dibat, bftop, h)); lmerch = hs - stump
     lmerch < _WC_R6_MERCHL && return 0f0
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
-    ns = _nvb_numlog(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
-    loglen, ns = _nvb_segmnt(_WC_R6_OPT, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
+    ns = _nvb_numlog(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
+    loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
     ht2 = stump; vol2 = 0f0
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < bftop) && (dib = bftop)
-        vol2 += _scrib(_fw2_dclass(dib), loglen[i], 'N')   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        dibs = _fw2_dclass(dib); lv1 = _scrib(dibs, loglen[i], cor)   # COR='N': AINT(len·volfac+.5), no ×10, no exception
+        cor == 'Y' && (lv1 *= 10f0)
+        vol2 += lv1
+        intl_add!(intl, dibs, loglen[i])                  # profile.f:447-449 VOL(10)
+        logs === nothing || push!(logs, (dibs, lv1))      # ECVOL: (LOGDIA(I+1,1), LOGVOL(1,I))
     end
     return vol2
 end
@@ -280,7 +289,9 @@ end
 # D·(1−BARK) into sf_shp's DBT_USER, so FDBT_C1 is bypassed): the SAME convention as the INGY dibat path.
 # Merch/board buck with the R6 rules (mrules.f REGN 6: OPT=23 SEGMNT + board COR='N'); tops = TOPD [×BARK until FVS abe179c7] (IB).
 function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark::Float32;
-                            topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing)
+                            topd::Float32 = 4.5f0, bftopd::Float32 = 4.5f0, stump::Float32 = 1f0, ht2td = nothing,
+                            log_bf = nothing, log_ft3 = nothing, intl = nothing, opt::Int = _WC_R6_OPT, cor::Char = 'N')
+    # `opt` / `cor`: mrules.f by the STAND's region (REGN 6/7 here; VOLEQNUM can put this equation in another region).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD of the cubic call, HT1PRD of the board call]
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)              # profile.f:117 HTTOT.LT.5 (strict: H = 5.0 IS computed)
@@ -307,13 +318,32 @@ function wc_fw2_westside_vol(voleq::AbstractString, d::Float32, h::Float32, bark
     # LMERCH = MAX(HS − STUMP, 0) (profile.f:342, 1052) → fvsvol.f HT2TD.
     hsc = _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, topd)
     hsb = bftopd == topd ? hsc : _fw2_sf_hs(tapcoe, rhfw, rflw, f, h, bftopd)
-    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc)
-    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb)
+    v4 = _wc_fw2_merch_cuft(dibat, h, topd, stump; hs = hsc, logs = log_ft3, opt = opt)
+    v2 = _wc_fw2_board(dibat, h, bftopd, stump; hs = hsb, logs = log_bf, intl = intl, opt = opt, cor = cor)
     if ht2td !== nothing
         lc = hsc - stump; lc < 0f0 && (lc = 0f0); ht2td[1] = lc + stump
         lb = hsb - stump; lb < 0f0 && (lb = 0f0); ht2td[2] = lb + stump
     end
     return (max(v1, 0f0), max(v4, 0f0), max(v2, 0f0))
+end
+
+# fvsvol.f NATCRS for a westside Flewelling ('F' VOLEQ) equation on the species' VOLUME/BFVOLUME standards: CF call
+# TOPD/STMP (TVOL(1), TVOL(4) [SPFLG 0], HT1PRD → htcf), BF call BFTOPD/BFSTMP (TVOL(2), HT1PRD → htbf). One call when
+# the stumps agree (wc_fw2_westside_vol bucks the board on its own `bftopd`). Raw values (caller gates).
+function west_fw2w_natcrs(eq::AbstractString, d::Float32, h::Float32, bark::Float32, c, sp::Integer,
+                          htb::Vector{Float32}; lbf = nothing, lft = nothing)
+    topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]; bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
+    if bfstmp == stump
+        tcf, mcf, bf = wc_fw2_westside_vol(eq, d, h, bark; topd = topd, bftopd = bftopd, stump = stump, ht2td = htb,
+                                           log_bf = lbf, log_ft3 = lft)
+        return tcf, mcf, bf, htb[1], htb[2]
+    end
+    tcf, mcf, _ = wc_fw2_westside_vol(eq, d, h, bark; topd = topd, bftopd = topd, stump = stump, ht2td = htb,
+                                      log_ft3 = lft)
+    htcf = htb[1]
+    _, _, bf = wc_fw2_westside_vol(eq, d, h, bark; topd = bftopd, bftopd = bftopd, stump = bfstmp, ht2td = htb,
+                                   log_bf = lbf)
+    return tcf, mcf, bf, htcf, htb[2]
 end
 
 # r6vol.f:118-124: after R6DIBS, HT1PRD = 1.0 + Σ XLEN(1:20) — only reached when TTH > FC_HT (17.3) and
@@ -328,33 +358,19 @@ end
 
 # --- Behre (616BEHW) per-tree volume — reuse the BM R6 machinery + WC form class. ---
 function wc_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32; topd::Float32 = 4.5f0,
-                      ht2td = nothing)
-    fclass = wc_formcl(sp, ifor, d)
-    dbtbh = d * (1f0 - bark); dbhib = d - dbtbh
+                      ht2td = nothing, lbf = nothing, lft = nothing, frmcls::Real = 0f0)
+    # R6VOL (616BEHW) via the one shared kernel r6_behre_vol (bluemountains/volume.jl); lbf/lft = ECVOL per-log capture
+    fclass = wc_formcl(sp, ifor, d; frmcls = frmcls)
     if ht2td !== nothing                               # cubic and board calls share MTOPP = TOPD (no ×BARK, FVS abe179c7) (BFTOPD = TOPD)
-        ht2td[1] = r6vol_ht1prd(d, fclass, topd, h, dbhib); ht2td[2] = ht2td[1]
+        ht2td[1] = r6vol_ht1prd(d, fclass, topd, h, d - d * (1f0 - bark)); ht2td[2] = ht2td[1]
     end
-    vol2 = 0f0; vol4 = 0f0
-    v1 = if h <= 17.3f0
-        0.00272708f0 * (dbhib * dbhib) * h            # R6VOL short-tree cylinder (R6DIBS/R6VOL1 skipped)
-    else
-        v = bm_r6vol3(d, dbtbh, fclass, h, 1)
-        mtopp = topd                          # TOPDIAM = TOPD (no ×BARK, FVS abe179c7)
-        xlogs, ld1 = bm_r6dibs(d, fclass, mtopp, h)
-        lv1, lv4 = bm_r6vol1(d, fclass, xlogs, ld1)
-        nlog = Int(floor(xlogs)); nacc = (xlogs - nlog) > 0f0 ? nlog + 1 : nlog
-        for k in 1:nacc
-            vol2 += bm_anint(lv1[k])
-            vol4 += bm_anint(lv4[k] * 10f0) / 10f0
-        end
-        v
-    end
+    v1, vol2, vol4, _ = r6_behre_vol(d, h, bark, fclass, 0f0, lbf, lft; mtopp = topd)
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
 # --- A16CURW351: red alder on Gifford Pinchot (603). volinit.f:454-472 sends MDL='CUR' to R10VOL only for REGN 10
 #     (or A01/A02), so on REGN 6 it is PROFILE with the Region-10 red-alder taper R10TAP (DVREDA, shared with AK:
-#     `_ak_cur_dib`), the merch length from R10HTS (profile.f:225, `_ak_cur_lmerch`; MERLEN only if that is 0,
+#     `_ak_cur_dib`), the merch length from R10HTS (profile.f:225, `_r10hts_lmerch`; MERLEN only if that is 0,
 #     profile.f:322-339), and MRULES region 6 (mrules.f:302: OPT 23, EVOD 2, MAXLEN 16, MINLEN 2, TRIM 0.5,
 #     MERCHL 8, COR 'N'). TCUBIC 4-ft Smalian, VOL(1)=NINT(TCVOL·10)·0.1 (profile.f:293); GETDIB inch classes
 #     (INT, +1 above .501), top log floored at MTOPP, DEM/CUR stump D/36 for D>36 (profile.f:1143).
@@ -374,9 +390,10 @@ function _cur_merlen(dibat, h::Float32, top::Float32, stump::Float32)::Float32
 end
 
 "PROFILE log products for A16CURW351: merch cubic VOL(4) (`board=false`) or Scribner VOL(2) (`board=true`)."
-function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::Float32, board::Bool)::Float32
-    lmerch = _ak_cur_lmerch(d, h, mtop, stump)
-    lmerch <= 0f0 && (lmerch = _cur_merlen(dibat, h, mtop, stump))
+function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::Float32, board::Bool;
+                           logs = nothing, intl = nothing)::Float32
+    # `logs` ← ECVOL (LOGDIA(I+1,1), LOGVOL(1|4,I)) of this call (profile.f:433-446 board, cubic Smalian loop)
+    lmerch = _cur_lmerch(d, h, mtop, stump)
     lmerch < 8f0 && return 0f0                                        # MERCHL
     _nvel_over20logs(lmerch, 16f0, 0.5f0) && return 0f0              # profile.f:378-382 ERRFLAG 12
     numseg = _nvb_numlog(23, 2, lmerch, 16f0, 2f0, 0.5f0)
@@ -393,14 +410,20 @@ function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::
     v = 0f0
     if board
         @inbounds for i in 1:numseg
-            v += Float32(round(_scrib(_fw2_dclass(raw[i + 1]), loglen[i], 'N'), RoundNearestTiesAway))
+            dc = _fw2_dclass(raw[i + 1])
+            lv1 = Float32(round(_scrib(dc, loglen[i], 'N'), RoundNearestTiesAway))
+            v += lv1
+            intl_add!(intl, dc, loglen[i])                        # profile.f:447-449 VOL(10)
+            logs === nothing || push!(logs, (dc, lv1))
         end
     else
         dibl = _fw2_dclass(raw[1])
         @inbounds for i in 1:numseg
             dibs = _fw2_dclass(raw[i + 1])
             logv = 0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen[i]
-            v += Float32(round(logv * 10.0f0, RoundNearestTiesAway)) / 10.0f0
+            lv4 = Float32(round(logv * 10.0f0, RoundNearestTiesAway)) / 10.0f0
+            v += lv4
+            logs === nothing || push!(logs, (dibs, lv4))
             dibl = dibs
         end
     end
@@ -409,18 +432,19 @@ end
 
 "NATCRS for A16CURW351: cubic call (MTOPP=TOPD [×BARK until FVS abe179c7] → VOL(1), VOL(4)); board call for D ≥ BFMIND (BFTOPD [×BARK until FVS abe179c7])."
 function wc_cur_vol(d::Float32, h::Float32, bark::Float32; topd::Float32, bftopd::Float32, stump::Float32,
-                    bfmind::Float32, ht2td = nothing)
+                    bfmind::Float32, bfstmp::Float32 = stump, ht2td = nothing, log_bf = nothing, log_ft3 = nothing, intl = nothing)
+    # `bfstmp`: the BF call's STUMP = BFSTMP (fvsvol.f:371)
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)                  # profile.f:117
     if ht2td !== nothing
         # profile.f HT1PRD of the R10HTS/MERLEN merch length (see _cur_ht1prd, shared with AK).
         ht2td[1] = _cur_ht1prd(d, h, topd, stump)
-        d >= bfmind && (ht2td[2] = _cur_ht1prd(d, h, bftopd, stump))
+        d >= bfmind && (ht2td[2] = _cur_ht1prd(d, h, bftopd, bfstmp))
     end
     dibat = ht -> _nvel_taper_cap(_ak_cur_dib(d, h, Float32(ht)), d)   # TAPERMODEL→R10TAP + clamp (NVEL 3c9756a)
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1
-    mcf = _cur_profile_logs(d, h, dibat, topd, stump, false)
-    bf = d >= bfmind ? _cur_profile_logs(d, h, dibat, bftopd, stump, true) : 0f0
+    mcf = _cur_profile_logs(d, h, dibat, topd, stump, false; logs = log_ft3)
+    bf = d >= bfmind ? _cur_profile_logs(d, h, dibat, bftopd, bfstmp, true; logs = log_bf, intl = intl) : 0f0
     return (tcf, mcf, bf)
 end
 
@@ -431,6 +455,7 @@ function compute_volumes_wc!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record; NATCRS (fvsvol.f:337-339 / 484-487) stores the NVEL HT1PRD.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     htb = zeros(Float32, 2)
+    ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; h = t.height[i]; sp = Int(t.species[i])
         if d < 1f0 || sp < 1 || sp > 39
@@ -451,35 +476,42 @@ function compute_volumes_wc!(s::StandState)
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         hv = tkill ? Float32(t.norm_ht[i]) / 100f0 : h
         local tcf::Float32, mcf::Float32, bf::Float32
+        lbf, lft = econ_log_bufs(ecl)
+        # CF call on TOPD/STMP, BF call on BFTOPD/BFSTMP (fvsvol.f:164-167/371-373) for every family.
         if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
-            tcf, mcf, bf = wc_fw2_westside_vol(eq, d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, ht2td = htb)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2w_natcrs(eq, d, hv, bark, c, sp, htb; lbf = lbf, lft = lft)
         elseif mdl == "FW2"
-            v = cr_fw2_vol(eq, d, hv; bark = bark, topd = topd, bftopd = bftopd, stump = stmp, iregn = 6, board_cor = 'N',
-                           merch_opt = 23, sf_hs = true, ht2td = htb)
-            tcf = max(v[1], 0f0); mcf = max(v[4] + v[7], 0f0); bf = max(v[2], 0f0)
+            tcf, mcf, bf, htb[1], htb[2] = west_fw2_natcrs(eq, d, hv, c, sp, htb; bark = bark, iregn = 6,
+                                                           board_cor = 'N', merch_opt = 23, lbf = lbf, lft = lft)
         elseif se[1] == 'B' || se[1] == 'b'           # BLM forests (R7_EQN B00BEHW/B01BEHW202) → NVEL BLMVOL
-            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d), d, hv, bark, topd, bftopd, bfmind; ht2td = htb)
+            tcf, mcf, bf = _blm_natcrs(eq, wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
+                                           log_bf = lbf, log_ft3 = lft)
         elseif mdl == "CUR"                           # A16CURW351 (603 RA) → PROFILE + R10TAP red alder
-            tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfmind = bfmind, ht2td = htb)
+            tcf, mcf, bf = wc_cur_vol(d, hv, bark; topd = topd, bftopd = bftopd, stump = stmp, bfstmp = bfstmp,
+                                      bfmind = bfmind, ht2td = htb, log_bf = lbf, log_ft3 = lft)
         else                                          # 616BEHW
-            tcf, mcf, bf = wc_behre_vol(sp, ifor, d, hv, bark; topd = topd, ht2td = htb)
+            tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, wc_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])  # fvsvol.f:337-339 HT2TD(IT,2) = HT1PRD (HT2PRD = 0 in R6)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])  # fvsvol.f:484-487 board call HT2TD(IT,1) = HT1PRD
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0      # fvsvol.f:513 MCF only for D≥DBHMIN
         bf  = d >= bfmind ? max(bf, 0f0) : 0f0       # fvsvol.f:517 BBFV=0 for D<BFMIND
+        bfok = west_bf_ok(c, sp, d)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok || (bf = 0f0)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (vols.f:191-193, 390-391; NATCRS sets
         # CTKFLG=BTKFLG=.TRUE., VMAX=TCF, BFMAX=VMAX). jl volumed the full NORMHT stem and never truncated.
         if tkill && tcf > 0f0
             vmax = tcf
+            lv_note!(s.scratch, i, vmax, bark, hv)
             tcf, mcf = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), stmp, topd)
-            bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd)
+            bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd))
         end
         t.cuft_vol[i] = tcf
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = 0f0
         t.bdft_vol[i] = bf
+        econ_log_store!(ecl, i, bf, mcf, lbf, lft)   # vols.f:348 (MCFV>0) / :433 (BFV>0) ECVOL
     end
     return s
 end

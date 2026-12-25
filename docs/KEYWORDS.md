@@ -324,9 +324,9 @@ TFIXAREA     300.
 *Expands the small-tree tally by 1/300 for the per-acre estimate.*
 
 #### MANAGED
-**What it does:** Flags the stand as managed/planted, which switches on the "planted/managed" diameter-growth term in the DGF large-tree growth model — a per-species increment `dg_planted[sp]` added to ln(DDS), so managed stands grow faster in diameter than the unmanaged default. A bare `MANAGED` card (or any field-2 value other than 0) sets the managed flag; an explicit field-2 value of 0 marks the stand unmanaged. A *dated* MANAGED (field 1 > 0), which schedules the change for a future cycle, is not yet ported (MANAGED is normally a one-time setup flag).
+**What it does:** Flags the stand as managed/planted, which switches on the "planted/managed" diameter-growth term in the DGF large-tree growth model — a per-species increment `dg_planted[sp]` added to ln(DDS), so managed stands grow faster in diameter than the unmanaged default. A bare `MANAGED` card (or any field-2 value other than 0) sets the managed flag; an explicit field-2 value of 0 marks the stand unmanaged. A *dated* MANAGED (field 1 > 0) schedules the change (activity 82).
 **Parameters:**
-- `date`(1) — optional date; a dated (> 0) form is deferred (not applied). Blank/0 = immediate.
+- `date`(1) — optional date; a date > 0 schedules the change. Blank/0 = immediate.
 - `flag`(2) — 0 sets unmanaged; any other value (or a bare card) sets managed.
 **Example:**
 ```text
@@ -364,9 +364,9 @@ PROCESS
 *Closes this stand's keywords and projects it.*
 
 #### REWIND
-**What it does:** In stock FVS, rewinds an input unit so the next stand re-reads it from the beginning — `REWIND 2` re-reads the tree-data unit, which is the mechanism for giving several stands (scenarios) the same inventory. In FVSjl it is a recognized no-op: the engine re-reads the shared tree data implicitly for each stand, so REWIND has no effect on results. The semantic YAML converter auto-emits it between stands for fidelity.
+**What it does:** In stock FVS, rewinds an input unit so the next stand re-reads it from the beginning — `REWIND 2` re-reads the tree-data unit, which is the mechanism for giving several stands (scenarios) the same inventory. FVSjl does the same: the next stand reads that unit from its first record. The semantic YAML converter auto-emits it between stands for fidelity.
 **Parameters:**
-- `unit`(1) — the Fortran input unit to rewind (e.g. 2 = tree data). Ignored by FVSjl (no-op).
+- `unit`(1) — the Fortran input unit to rewind (e.g. 2 = tree data). Default: the tree-data unit.
 **Example:**
 ```text
 REWIND         2.
@@ -374,7 +374,7 @@ REWIND         2.
 ```yaml
 - REWIND: { unit: 2 }
 ```
-*Would re-read the tree-data unit for the next stand (a no-op in FVSjl, which re-reads implicitly).*
+*The next stand reads the tree-data unit again from the beginning.*
 
 #### STOP
 **What it does:** Ends the entire run. STOP marks the end of the keyword stream — no further stands are read. It is the run-level terminator, as opposed to PROCESS, which only ends one stand and continues to the next.
@@ -465,9 +465,7 @@ FVS uses when it self-calibrates its diameter- and height-growth equations to yo
 (the `LSTART`/calibration pass). It does not itself add growth — it tells the calibrator
 how to read the DG/HTG fields on the tree records (an increment vs. a past diameter) and
 over how many years they were measured, so the fitted correction (`COR`) is on the right
-basis. FVSjl currently honors the default reading (the DG field is a 5-year increment,
-which is bit-exact); the past-DBH interpretations (`idg` = 1 or 3) and non-5-year periods
-are captured but deferred (the WK3 past-DBH calibration chunk).
+basis. The past-DBH readings (`idg` = 1 or 3) and other periods are applied too.
 **Parameters:**
 - `idg`(1) — diameter-data type: `0` none/increment, `1` or `3` the DG field is a *past DBH* (→ PDBH), `2` increment. Default `0`.
 - `dg_period`(2) — FINT, the diameter-growth measurement period in years. Default `5`.
@@ -742,7 +740,7 @@ Set at keyword-read time, before any draw. A field-1 value of `0` requests a clo
 seed (`GETSED`) which is intentionally *not* reproduced here (it would be non-deterministic);
 a blank field restarts the stream from its saved seed.
 **Parameters:**
-- `seed`(1) — RNG seed. Non-zero ⇒ install that seed (forced odd); `0` ⇒ clock seed (not reproduced, treated as no-op); blank ⇒ restart from the saved seed.
+- `seed`(1) — RNG seed. Non-zero ⇒ install that seed (forced odd); `0` ⇒ a seed from the clock (GETSED), so two runs differ, as in FVS; blank ⇒ restart from the saved seed.
 **Example:**
 ```text
 RANNSEED     55329.0
@@ -810,7 +808,7 @@ rate is controlled by the `combine` option. The rate is clamped to `[0,1]` unles
 - `dbh_min`(4) — window lower bound (half-open). Default `0`.
 - `dbh_max`(5) — window upper bound (half-open). Default `999`.
 - `combine`(6) — how to apply the rate: `0` replace the model rate (default), `1` add, `2` take the max, `3` multiply. (When absent, rate is capped at 1.)
-- `point_flag`(7) — point/size-concentration flag; the concentration path (`≥ 10`) is deferred. Default `0`.
+- `point_flag`(7) — point/size-concentration flag; `≥ 10` concentrates the kill by tree size (10 from below, 20 from above), 1 onto points. Default `0`.
 **Example:**
 ```text
 FIXMORT       2020.0        0.0      0.25       6.0      99.0       2.0
@@ -892,17 +890,15 @@ TREESZCP        11.0      30.0      0.05       0.0     120.0
 *Caps species 11 at 30" DBH and 120 ft tall, applying a 5 % annual mortality to trees that reach the cap.*
 
 #### NOHTDREG
-**What it does:** Controls the per-species **height–diameter (HT-DBH) regression
-calibration** (`LHTDRG`) — despite the "NO" in the name, it is a toggle, not just a
-suppressor. Field 2 > 0 **invokes** the calibration (fit each species' HT-DBH relationship
-to your inventory and use it for the small-tree DBH-from-height inversion); blank/zero
-**suppresses** it, which is the SN default. FVSjl faithfully models the default/suppress
-path (regent.f's inventory-inverse small-tree DBH branch); the invoke form — which would
-switch non-Wykoff species to the Wykoff HT-DBH branch and run the ≥3-observation regression
-fit — is unported and flagged rather than silently mis-run.
+**What it does:** Switches the per-species **height–diameter (HT-DBH) calibration** (`LHTDRG`). Despite the "NO" in its
+name it works both ways: field 2 > 0 turns the calibration on, blank or zero turns it off. With it on, a species with at
+least three measured heights gets its own Wykoff intercept, and that curve then fills in missing heights, gives small and
+newly established trees their diameter, and sets sprout diameters. All 24 variants support both settings.
 **Parameters:**
 - `species`(1) — target species: `0`/blank = all, `−N` = SPGROUP *N*, else a code. Default all.
-- `invoke`(2) — `> 0` invoke the HT-DBH calibration (`LHTDRG = TRUE`); blank/`0` suppress (the default). Default suppress.
+- `invoke`(2) — `> 0` calibration on; blank/`0` off. Without the keyword the calibration is on in BC, CI, CR, EM, IE, KT,
+  TT and UT (except bigtooth maple and curlleaf mountain-mahogany in TT and UT, and mountain-mahogany in CI) and for the
+  native conifers of WS; it is off elsewhere.
 **Example:**
 ```text
 NOHTDREG         0.0       0.0
@@ -910,7 +906,7 @@ NOHTDREG         0.0       0.0
 ```yaml
 - NOHTDREG: { species: 0, invoke: 0 }
 ```
-*Suppresses the HT-DBH regression calibration for all species (the SN default; the modeled path).*
+*Turns the HT-DBH calibration off for all species (already the default in SN).*
 
 #### HTGSTOP
 **What it does:** A scheduled **top-damage event** that *scales height growth* (htgstp.f,
@@ -1713,9 +1709,9 @@ END
 *Broadcast-burns 75 % of the establishment plots in 2000.*
 
 #### SPECMULT
-**What it does:** Sets a per-species **establishment-occupancy multiplier** (`XESMLT`). The advance-regen occupancy each species contributes is `occ = OCURHT · XESMLT · OCURNF`, so `SPECMULT` scales a species' share of the regenerating stand linearly (e.g. ×2 doubles its predicted advance-regen probability). Default lookup 1.0 (inert). FVSjl applies it at establishment; its date field is not yet used for scheduling (unlike `STOCKADJ`, which now schedules at activity 440).
+**What it does:** Sets a per-species **establishment-occupancy multiplier** (`XESMLT`). The advance-regen occupancy each species contributes is `occ = OCURHT · XESMLT · OCURNF`, so `SPECMULT` scales a species' share of the regenerating stand linearly (e.g. ×2 doubles its predicted advance-regen probability). Default lookup 1.0 (inert). Scheduled by date (activity 95).
 **Parameters:**
-- `date`(1) — date/cycle field; parsed but **not scheduled** by FVSjl (applied once at establishment).
+- `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = **all** species, `−N` = SPGROUP group *N*, `> 0` = a single species index.
 - `mult`(3) — occupancy multiplier `XESMLT`; **negative values are set to 0** (esin.f:305); default **1.0**.
 **Example:**
@@ -1733,9 +1729,9 @@ END
 *Doubles the establishment occupancy of species 3; a later `SPECMULT … 0 …` (all species) would overwrite it.*
 
 #### HTADJ
-**What it does:** Sets a per-species **height adjustment** (`HTADJ`) added to each established tree's height before the `XMIN`/`HHTMAX` clamps (estab.f). Positive shifts the regen cohort taller, negative shorter. Default lookup 0.0 (inert). Like `SPECMULT`, FVSjl applies it at establishment rather than scheduling by date.
+**What it does:** Sets a per-species **height adjustment** (`HTADJ`) added to each established tree's height before the `XMIN`/`HHTMAX` clamps (estab.f). Positive shifts the regen cohort taller, negative shorter. Default lookup 0.0 (inert). Scheduled by date (activity 442).
 **Parameters:**
-- `date`(1) — date/cycle field; parsed but **not scheduled** by FVSjl (applied at establishment).
+- `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = all, `−N` = SPGROUP group *N*, `> 0` = a single species.
 - `adj`(3) — height adjustment, feet, added to the established height; default **0.0**.
 **Example:**
@@ -1815,10 +1811,9 @@ END
 *Recognized but inert (would enable the establishment report, which FVSjl does not emit).*
 
 #### PASSALL
-**What it does:** Sets `CONFID` → `PASMAX`, the **maximum number of excess regeneration trees passed per plot per species** (esin.f:551-558; estab.f:171). When a plot's per-species `EXCESS` count is passed to the tree list it is split into `IBRKUP = INT(EXCESS/5+1)` records each carrying `XCSMAX = EXCESS/BRKUP`; `PASMAX` caps that to `min(EXCESS/BRKUP, PASMAX/BRKUP)` (estab.f:1318-1321). The record `PROB` scales **linearly** with `XCSMAX`, so the cap is a purely **deterministic post-draw scaling — no RNG draw consumed**. Default `CONFID=5.0` (esinit.f:50); `CONFID<1` (incl. a blank field) is raised to `1.0`. **The AUTOES ingrowth path (estab.f:249, `NTALLY==99`) OVERRIDES `PASMAX=15.0`**, so `PASSALL` bites only the dated/regular tally path (`NTALLY 1,2,…`).
-**Status (measured 2026-09-02 vs live `FVSie_g16`, single-`.o` estab.f dump swap):** **MODEL-AFFECTING on the oracle** — on a dated-`ESTAB` bare stand `PASSALL 1` → 2002 TPA 477 vs default(5)/`PASSALL 100` → 555 (default==100 there: max `EXCESS≤5`, so only `PASMAX 1` caps); at PLANT densities the cap fires at `EXCESS≥6`. FVSjl **parses+stores** `pasmax` (default 5, `<1→1`) and the cap **kernel `es_pasmax_xcsmax` is BIT-EXACT** vs the instrumented oracle (EXCESS 1..6 × PASMAX {1,5}). The live tally seam is **NOT wired**: FVSjl's IE establishment uses placeholder per-tree heights + a probabilistic (`PXCS`-weighted) excess model rather than the discrete estab.f `NOTE`/`EXCESS` split, so the cap's TPA effect is **cornered** by that height/excess approximation — not a faithful inert. On the previously-validated **under-stocked ingrowth fixture** (`PASMAX=15`, no plot overflow) the oracle `.sum` **is** byte-identical for `PASSALL 1==100==default`, and FVSjl is likewise inert (locked by `test/unit/test_estab_passall.jl`). (`IBLK` is set but referenced nowhere in estab.f — a dead serialization flag.)
+**What it does:** Sets `PASMAX`, the maximum number of excess regeneration trees passed per plot and species (esin.f:551-558). A plot's `EXCESS` trees become `INT(EXCESS/5+1)` records of `min(EXCESS, PASMAX)/records` trees each (estab.f:1318-1321). No random draw depends on it. The automatic ingrowth tally sets `PASMAX` to 15 itself (estab.f:249), so the card acts on the dated tallies.
 **Parameters:**
-- `confid`(1) — maximum excess trees passed per plot per species (`CONFID`/`PASMAX`); values **< 1.0 (and blank) are raised to 1.0**. Parsed+stored; the cap kernel is oracle-bit-exact but not yet wired to the live tally (cornered pending the IE per-tree-height + discrete-excess port).
+- `confid`(1) — the maximum. Default 5.0; values below 1.0 and a blank field become 1.0.
 **Example:**
 ```text
 ESTAB         2000.0
@@ -1831,28 +1826,20 @@ END
     - PASSALL: { confid: 5 }
     - END: {}
 ```
-*Parsed+stored; cap kernel ported and oracle-bit-exact. Live-wiring deferred (cornered by placeholder IE heights + the probabilistic excess model); inert on the validated ingrowth fixture.*
 
 #### PLOTINFO
-**What it does:** In stock FVS, signals that per-plot site cards (ID, slope, aspect, habitat, physiography, site-prep) follow in the keyfile and reads them via the **legacy TREEDATA plot-card** input format (esin.f opt 10 → esplt1/esplt2). It is **structurally inapplicable** to FVSjl's DATABASE/FIA input pipeline — FVSjl takes per-plot slope/aspect from the DB reader and a real FVSjl keyfile never carries `PLOTINFO` plot cards — so it is **consumed-inert** (validating it would require porting the entire legacy plot-card reader and a non-DB keyfile).
+**What it does:** Says that per-plot site cards (ID, slope, aspect, habitat, physiography, site preparation) follow, and reads them (esin.f option 10 → esplt1/esplt2).
 **Parameters:**
-- `unit`(1) — input unit to read the plot cards from (`≥ 1` overrides the default keyfile unit). Consumed-inert in FVSjl.
-- *(following records)* — per-plot site cards `(ID, slope, aspect, habitat, physio, prep)`, legacy-only; not emitted by FVSjl's DB path.
+- `unit`(1) — input unit to read the plot cards from (`≥ 1`; default: the keyword file).
+- *(following records)* — one per plot: `(ID, slope, aspect, habitat, physio, prep)`.
 **Example:**
 ```text
 ESTAB         2000.0
 PLOTINFO
 END
 ```
-```yaml
-- regeneration:
-    - ESTAB: { date: 2000 }
-    - PLOTINFO: {}
-    - END: {}
-```
-*Recognized but inert (legacy plot-card input, not used on the DATABASE/FIA path).*
 
-> **Order & scope.** All of the above are read only between `ESTAB` and its `END`; cards apply in the order written and same-target cards resolve to whichever came **last** (e.g. a later all-species `SPECMULT 0` overwrites an earlier single-species multiplier). `STOCKADJ`/`SPECMULT`/`HTADJ`/`TALLY*`/`MECHPREP`/`BURNPREP`/`MINPLOTS`/`THRSHOLD` and the ingrowth/tally toggles are wired into the (IE/western) AUTOES establishment model; `HABGROUP`/`OUTPUT`/`PLOTINFO` are recognized-and-consumed but inert on FVSjl's DATABASE/FIA input scope (report-only or legacy plot-card constructs). `PASSALL` is parsed+stored and its cap kernel is oracle-bit-exact, but the live tally seam is not yet wired (see its entry — measured model-affecting on the oracle, cornered in FVSjl).
+> **Order & scope.** All of the above are read only between `ESTAB` and its `END`; cards apply in the order written and same-target cards resolve to whichever came **last** (e.g. a later all-species `SPECMULT 0` overwrites an earlier single-species multiplier). An unknown word in the block raises FVS01; a rejected field raises FVS04. `HABGROUP` and `OUTPUT` only affect the text report.
 
 ## Species groups
 
@@ -1884,10 +1871,10 @@ THINDBH       2010.0       0.0      99.0      1.00        -1     100.0
 These keywords change the **site conditions or growth environment** partway through a run, rather than the tree list directly. Schedule them at a date and they fire in the cycle that contains that date.
 
 #### SETSITE
-**What it does:** Schedules a **mid-run change to site parameters** (initre.f:13800, activity 120). You would schedule it to represent a site becoming more/less productive over time, or to correct a site index for a species after an event — anything that should change the growth potential without editing the tree records. When the scheduled cycle arrives, FVSjl updates the per-species **site index** (directly or as a percent change), and optionally the maximum basal area (`BAMAX`) and maximum SDI (`SDImax`), then re-seeds the site-dependent diameter-growth constants (the FVS `RCON`) so subsequent growth uses the new site. The habitat-type field (2) is parsed but not yet wired in the SN family (SN growth keys off forest type, not habitat) — a documented gap.
+**What it does:** Schedules a **mid-run change to site parameters** (initre.f:13800, activity 120). You would schedule it to represent a site becoming more/less productive over time, or to correct a site index for a species after an event — anything that should change the growth potential without editing the tree records. When the scheduled cycle arrives, FVSjl updates the per-species **site index** (directly or as a percent change), and optionally the maximum basal area (`BAMAX`) and maximum SDI (`SDImax`), then re-seeds the site-dependent diameter-growth constants (the FVS `RCON`) so subsequent growth uses the new site. The habitat-type field (2) goes through the variant's HABTYP again when the change takes effect.
 **Parameters:**
 - `year`(1) — date of the change (calendar year ≥ 1000 or cycle number < 1000); blank ⇒ cycle 1.
-- `habitat`(2) — habitat-type code; parsed but currently ignored in SN (default 0).
+- `habitat`(2) — habitat-type / ecological-unit code; 0 or blank ⇒ leave unchanged.
 - `bamax`(3) — new maximum basal area (sq ft/ac); 0 ⇒ leave unchanged. Also updates the BAMAX-derived SDImax default.
 - `species`(4) — species the change applies to (SPDECD: `0`/blank = all, `−N` = group, else a code).
 - `site_index`(5) — new site index (feet); interpretation set by `si_flag`. Clamped to ≥ 1.
@@ -2369,7 +2356,7 @@ The **Fire and Fuels Extension (FFE)** bolts a fire/fuels/carbon model onto the 
 - **Fire behavior & effects** — a **scheduled fire** (`SIMFIRE`) or the hypothetical **potential fire** (`POTFIRE`) is run through a **fuel model** (a standard Rothermel fire-spread model that maps the fuel bed to spread rate and intensity) at a given **fuel moisture**, wind, and temperature, yielding a **flame length**, a **scorch height** (how high the crown is heated), fuel **consumption**, and tree **mortality** (larger/thicker-barked trees survive; small and thin-barked trees are killed and become snags).
 - **Carbon** — the FFE rolls the live biomass, standing/down dead wood, forest floor, and (optionally) removed/released carbon into a per-cycle **Stand Carbon Report**.
 
-**Variant note (SN).** Several FFE keywords are **recognized but inert in the Southern (SN) variant**: `DROUGHT` (drought-year fuel effects apply only to UT/CR/LS), `CANCALC` (canopy base-height / bulk-density for the crown-fire model — SN runs no crown fire), and `SOILHEAT` plus the family of report-only keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, …) whose text tables FVSjl does not print (the equivalent data is emitted via the DBS tables). `FIRECALC` method 0 (the SN default) is the only ported fire-behavior path. Any FFE keyword *not* handled warns at parse time, because ignoring a model keyword would silently change results.
+**Variant note (SN).** Several FFE keywords are **recognized but inert in the Southern (SN) variant**: `DROUGHT` (drought-year fuel effects apply only to UT/CR/LS), and `SOILHEAT` plus the family of report-only keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, …) whose text tables FVSjl does not print (the equivalent data is emitted via the DBS tables). Any FFE keyword *not* handled warns at parse time, because ignoring a model keyword would silently change results.
 
 ### Fire event & behavior
 
@@ -2437,11 +2424,11 @@ END
 *Amplifies the 2015 fire's flame length by 1.5× and burns 25 % of the crowns.*
 
 #### FIRECALC
-**What it does:** Selects the fire-behavior calculation logic. The SN default (`0`, "old FM logic") maps the fuel bed to weighted standard fuel models — this is the only path FVSjl implements, and it faithfully matches live FVS for SN. Methods `1` (new FM logic) and `2` (modelled loads → custom model 89), along with their surface-area-to-volume / bulk-density / heat-content overrides, are alternative behavior models that are **not ported**; requesting them warns and falls back to method 0.
+**What it does:** Selects the fire-behavior calculation logic. The default (`0`, "old FM logic") maps the fuel bed to weighted standard fuel models. `1` is the new FM logic and `2` uses the modelled loads (custom model 89), with their surface-area-to-volume / bulk-density / heat-content overrides.
 **Parameters:**
 - `date`(1) — date/cycle.
-- `method`(2) — `0` = old-FM-logic (default, only ported path); `1`/`2` warn and fall back.
-- *(fields 4–9)* — `USAV`/`UBD`/heat-content overrides for methods 1/2 — not ported.
+- `method`(2) — `0` = old FM logic (default), `1` = new FM logic, `2` = modelled loads.
+- *(fields 4–9)* — `USAV`/`UBD`/heat-content overrides for methods 1/2.
 **Example:**
 ```text
 FMIN
@@ -2495,9 +2482,10 @@ END
 ```
 *Declares a 2005–2007 drought — recognized but has no effect in the SN variant.*
 
-#### CANCALC  *(no-op in SN)*
-**What it does:** Configures the canopy base-height and canopy bulk-density options that feed the **crown-fire** model (whether fire climbs from the surface into the canopy). **Recognized but a no-op in SN** — the Southern variant runs no crown-fire model, so these settings have nothing to act on.
-**Parameters:** *(canopy base-height / bulk-density option codes)* — *inert in SN.*
+#### CANCALC
+**What it does:** Sets how the FFE computes canopy base height and canopy bulk density for the potential-fire and crown-fire calculations (fmin.f option 40).
+**Parameters:**
+- `method`(1) — base-height / bulk-density method. `min_height`(2) — minimum tree height included (ft; metres in BC/ON). `species`(3) — species option. `cutoff`(4) — bulk-density cutoff for the base height. `foliar_moisture`(5) — foliar moisture content (%).
 **Example:**
 ```text
 FMIN
@@ -2510,7 +2498,6 @@ END
     - CANCALC: { method: 1 }
     - END: {}
 ```
-*Selects a canopy-fire option — recognized but inert in SN (no crown fire).*
 
 ### Fuel loadings & dynamics
 
@@ -3094,12 +3081,14 @@ END
 *Opens an economic analysis discounting at 4%, with a $2.50/ac/yr fixed cost, per-tree cutting costs, and log-graded board-foot revenue in three DIB classes.*
 
 #### STRTECON
-**What it does:** Sets the analysis start and the discount rate for the ECON block. FVSjl honors the **discount rate** (field 2, entered as a **percent** — e.g. `4.0` = 4%/yr, stored internally as `0.04`); this is the rate applied to every cost and revenue in `econ_stand_pnv`/`econ_present_value`. The start-year/delay (field 1) and the two SEV fields (a known end-of-horizon soil expectation value, and a flag to have FVS compute SEV) are recognized but not modeled by the discounting core in FVSjl (the SEV/forest-value kernels exist — `econ_sev`, `econ_forest_value` — but are not wired to these fields). The default discount rate is 0 (undiscounted).
+**What it does:** Sets the start of the economic analysis, the discount rate, and how the soil expectation value (SEV) is
+handled. The rate is entered as a **percent** (`4.0` = 4%/yr) and applies to every cost and revenue. Without this keyword
+the analysis starts at the inventory year, undiscounted.
 **Parameters:**
-- `start`(1) — analysis start year or delay (years). Recognized, not modeled. Default: block start.
-- `discount_rate`(2) — annual discount/interest rate, in **percent** (divided by 100 internally). Units: %/yr. Default: 0.
-- `known_sev`(3) — a known end-of-horizon soil expectation value ($/ac). Recognized, not modeled.
-- `compute_sev`(4) — flag requesting FVS compute SEV. Recognized, not modeled.
+- `start`(1) — analysis start year, or a delay in years when scheduled by the Event Monitor. Default: inventory year.
+- `discount_rate`(2) — annual discount rate, in **percent**. Default: 0.
+- `known_sev`(3) — a known end-of-horizon soil expectation value ($/ac). Default: 0.
+- `compute_sev`(4) — `> 0` has the program compute the SEV. Default: not computed.
 **Example:**
 ```text
 STRTECON       2000       4.0
@@ -4457,16 +4446,14 @@ BBCLEAR
 ```
 *Turns off the default bark beetles that would otherwise attack root-diseased trees.*
 
-#### RRDOUT / RRECHO / SMCOUT / BBOUT  *(report requests — inert)*
+#### RRDOUT / RRECHO / SMCOUT / BBOUT  *(report requests)*
 **What they do:** Request WRD diagnostic / echo outputs — `RRDOUT` the
 root-disease detail output, `RRECHO` the keyword echo, `SMCOUT` the
-spore-model-center output, `BBOUT` the bark-beetle output (each opening its own
-report file in stock FVS). FVSjl **recognizes** all four so a WRD key parses
-cleanly, but they carry **no state effect** and open no files — the WRD data that
-matters is emitted through the DBS `FVS_RD_*` tables instead. Deeper WRD
-sub-keywords not listed here (`SPREAD`, `CARRY`, `PSTUMP`, `RRTREIN`, …) are
-recorded as unrecognized.
-**Parameters:** *(recognized, ignored)*
+spore-model-center output, `BBOUT` the bark-beetle output (each on its own
+unit). FVSjl writes them too, `RRECHO` and `SMCOUT` to their units (`fort.<n>` or the file an `OPEN` bound).
+`SPREAD`, `CARRY`, `PSTUMP` and `RRTREIN` are applied. An unknown word in the block raises FVS01; a block that ends
+with neither `RRTREIN` nor `RRINIT` raises FVS04.
+**Parameters:** *(the output unit for `RRECHO` / `SMCOUT`)*
 **Example:**
 ```text
 RDIN
@@ -4630,8 +4617,8 @@ density-dependent mortality, and `AUTOESTB` turns on climate-driven automatic
 establishment (spontaneous ingrowth when the stand falls below a stocking threshold).
 In FVSjl the CLIMATE parser (`kw_climate!`, clim/base/clin.f) parses the scenario table
 into `s.climate` (a `ClimateState`, active only when the data block has ≥1 attribute and
-≥1 year) and records the scheduled multiplier/establishment events; `CLIMREPT` and
-`SETATTR` are recognized but not yet applied. The block is inert (no `s.climate`) if no
+≥1 year) and records the scheduled multiplier/establishment events; `CLIMREPT` asks for
+the text report only. The block is inert (no `s.climate`) if no
 stand-matching `CLIMDATA` block is read.
 
 The opening `CLIMATE` card itself takes **no fields** — it only opens the block. FVSjl
@@ -4782,14 +4769,14 @@ AUTOESTB           1.       50.       400.        3.
 *Enables climate auto-establishment from cycle 1: when stocking drops below 50 %, add up to 400 trees/ac across at most 3 species.*
 
 #### CLIMREPT
-**What it does:** Requests the Climate-FVS output report (clin.f option 7). **Recognized
-but not yet applied** in FVSjl — the card is accepted and skipped; no report is emitted.
+**What it does:** Requests the Climate-FVS output report (clin.f option 7). FVSjl
+accepts the card and prints no text report; the same data goes to `FVS_Climate` with `CLIMREDB` in a `DATABASE` block.
 **Parameters:** *(not consumed by FVSjl)*
 ```yaml
 - climate:
     - CLIMREPT: {}
 ```
-*Parsed-but-inert in FVSjl (report generation is a later chunk).*
+*No text report in FVSjl; use `CLIMREDB` for the table.*
 
 #### SETATTR
 **What it does:** Overrides an individual climate attribute value (clin.f option 8).
@@ -4854,12 +4841,12 @@ END
 *Schedules the cover report for 2020 to data-set 26 and enables the canopy-cover calculations.*
 
 #### CANOPY
-**What it does:** Enables the **canopy model** (cvin.f option 2): per-tree crown width,
+**What it does:** Enables the **canopy model** (cvin.f option 2; one row per cycle, plus a POST-THIN row after a cut): per-tree crown width,
 crown shape, and foliage biomass, aggregated into the CANOPY COVER STATISTICS table. Sets
 the canopy flag and the foliage-biomass equation option `COVOPT` (default 2 when the card
 is present). This is the bit-exact-validated half of COVER.
 **Parameters:**
-- `covopt`(1) — foliage-biomass equation option; blank ⇒ **2**. (Stock FVS notes the age-dependent biomass equation "requires tree ages"; option 2 is the biomass path FVSjl implements.)
+- `covopt`(1) — foliage-biomass equation option; blank ⇒ **2**. `1` = the equations that use tree age, `2` = those that use crown ratio, height and growth (cvcbms.f); both are ported.
 **Example:**
 ```text
 CANOPY
@@ -4951,8 +4938,9 @@ SHRUBPC
 
 #### SHOWSHRB
 **What it does:** Selects up to 6 shrub species for the output report (cvin.f option 13).
-The species are listed on the **following** data record. **Parsed-but-inert** in FVSjl: the
-parser consumes the one species-selection record but the selection is not yet applied.
+The species are listed on the **following** data record (6 fields of 10 columns, name in columns 7-10). The SHRUB
+STATISTICS table then gets their cover, height and probability as "user-selected indicator species". An unknown name raises
+FVS01.
 **Parameters:** *(one following record: up to 6 species abbreviations)*
 ```yaml
 - cover:
@@ -4960,7 +4948,7 @@ parser consumes the one species-selection record but the selection is not yet ap
         raw:
           - "      VASC      XETE      PHMA"
 ```
-*Consumed but not yet acted on in FVSjl (deferred).*
+*Adds three indicator species to the shrub table.*
 
 #### NOCOVOUT
 **What it does:** Suppresses the **canopy-cover** output section (cvin.f option 8; clears
@@ -4990,13 +4978,13 @@ parser consumes the one species-selection record but the selection is not yet ap
 *Omits the summary table from the cover report.*
 
 #### CVNOHEAD
-**What it does:** Requests cover data written **without a heading** (cvin.f option 14). A
-**no-op** on the FVSjl canopy-report path — accepted and ignored.
+**What it does:** Also writes the cover data, one line per row and without headings, to the unit in field 1 (cvin.f
+option 14, cvnohd.f). A unit that no OPEN card names becomes the file `fort.<unit>`.
 ```yaml
 - cover:
     - CVNOHEAD: {}
 ```
-*Parsed-but-inert in FVSjl.*
+*Writes the headerless cover lines.*
 
 #### DEBUG
 **What it does:** Enables COVER debug output (cvin.f option 7). A **no-op** on the FVSjl

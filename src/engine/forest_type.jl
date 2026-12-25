@@ -38,6 +38,9 @@ end
 @inline _forest_cf(d::Float32, ttst51::Float32, dmxss::Float32) =
     d >= 5f0 ? 1f0 : (dmax = ttst51 >= 10f0 ? 5f0 : dmxss; dmax > 0f0 ? d / dmax : 0f0)
 
+# stkval.f ISTCL: strict limits on both sides of 100, so a TOTSTK of exactly 100 keeps the initial 0
+@inline _stocking_class(t::Float32) = t > 100f0 ? 1 : t == 100f0 ? 0 : t >= 60f0 ? 2 : t >= 35f0 ? 3 : t >= 10f0 ? 4 : 5
+
 function _stkval_stocking(st::StandState)
     coef = st.coef
     isct = st.control.sp_count_tab; ind1 = st.scratch.idx1
@@ -73,7 +76,7 @@ function _stkval_stocking(st::StandState)
         _, b0, b1 = _coeffs(ispc)
         for i3 in isct[ispc,1]:isct[ispc,2]
             d = dbh[Int(ind1[i3])]
-            (d > 0f0 && d >= 5f0) && (ttst51 += b0 * d^b1 * prob[Int(ind1[i3])])
+            (d > 0f0 && d >= 5f0) && (ttst51 += b0 * fpow(d, b1) * prob[Int(ind1[i3])])
         end
     end
     ttst52 = 0f0
@@ -82,7 +85,7 @@ function _stkval_stocking(st::StandState)
         _, b0, b1 = _coeffs(ispc)
         for i3 in isct[ispc,1]:isct[ispc,2]
             i = Int(ind1[i3]); d = dbh[i]; d <= 0f0 && continue
-            d >= 5f0 && (ttst52 += b0 * d^b1 * prob[i] * _forest_cf(d, ttst51, dmxss))
+            d >= 5f0 && (ttst52 += b0 * fpow(d, b1) * prob[i] * _forest_cf(d, ttst51, dmxss))
         end
     end
     s = st.scratch.stkval_s; fill!(s, 0f0)   # reused per-cycle buffer (was zeros(210))
@@ -95,7 +98,7 @@ function _stkval_stocking(st::StandState)
         for i3 in isct[ispc,1]:isct[ispc,2]
             i = Int(ind1[i3]); d = dbh[i]; d <= 0f0 && continue
             d_adj = (ttst52 < 20f0 && d < 5f0) ? 5f0 : d
-            stk = b0 * d_adj^b1 * prob[i] * _forest_cf(d, ttst51, dmxss)
+            stk = b0 * fpow(d_adj, b1) * prob[i] * _forest_cf(d, ttst51, dmxss)
             acc += stk
             totstk += stk
             # size-class bin by ORIGINAL dbh (stkval.f:466-477); softwood (FIA<300)
@@ -105,12 +108,21 @@ function _stkval_stocking(st::StandState)
             else;                                     szcl3 += stk
             end
         end
-        (1 <= grp <= 210) && (s[grp] += acc)
+        # stkval.f:605 the S load skips a species with a blank FIAJSP (AK OS): it counts in TOTSTK and the size classes above
+        # (as IFIA 998) but in no ITG group
+        (1 <= grp <= 210) && !isempty(strip(fiajsp[ispc])) && (s[grp] += acc)
     end
     # stocking class (stkval.f:498) and size class (stkval.f:487-496)
-    istcl = totstk > 100f0 ? 1 : totstk >= 60f0 ? 2 : totstk >= 35f0 ? 3 : totstk >= 10f0 ? 4 : 5
+    istcl = _stocking_class(totstk)
     iszcl = totstk < 10f0 ? 5 : szcl1 > totstk * 0.5f0 ? 3 : szcl2 > szcl3 ? 2 : 1
     return s, Int32(iszcl), Int32(istcl)
+end
+
+# fortyp.f's `DO I= a,b / X=X+S(I)`: one left-to-right REAL*4 accumulator (`sum` splits off partial sums), so that two groups
+# of equal stocking compare as they do in FVS (SFTWDS.GE.HRDWDS, fortyp.f:530).
+@inline function _stk_acc(acc::Float32, s::AbstractVector{Float32}, r::UnitRange{Int})
+    @inbounds for i in r; acc += s[i]; end
+    return acc
 end
 
 """
@@ -129,8 +141,18 @@ function compute_forest_type!(st::StandState)
     species_sort!(st)
     s, iszcl, istcl = _stkval_stocking(st)
     st.plot.size_class = iszcl; st.plot.stocking_class = istcl
-    sftwds = sum(@view s[1:58]) + s[60] + sum(@view s[62:79]) + s[161] + s[162] + s[170]
-    trfirspr = sum(@view s[1:5]) + s[7] + s[9] + s[14] + s[15] + s[28] + s[34] + s[35]
+    ift = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    # fortyp.f:1146-1154 (and :190): the user's forest type stands at the inventory (LSTART), and in every cycle with LFLAGV
+    uft = st.plot.user_forest_type
+    (st.plot.forest_type_const || (st.control.cycle == 0 && uft > 0)) && (ift = uft)
+    st.plot.forest_type = ift
+    return st.plot.forest_type
+end
+
+# FORTYP's decision tree on the stocking array S.
+function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate::Int, icnty::Int, tlat::Float32, tlong::Float32)::Int32
+    sftwds = _stk_acc(_stk_acc(0f0, s, 1:58) + s[60], s, 62:79) + s[161] + s[162] + s[170]
+    trfirspr = _stk_acc(0f0, s, 1:5) + s[7] + s[9] + s[14] + s[15] + s[28] + s[34] + s[35]
     spsafir  = s[4] + s[14] + s[15]
     engsafir = s[4] + s[14]
     salpfir  = s[4]
@@ -139,7 +161,7 @@ function compute_forest_type!(st::StandState)
     whmlcks  = s[34] + s[35]
     whmlck   = s[34]
     mtnhmlk  = s[35]
-    trufir   = sum(@view s[1:5]) + s[7]
+    trufir   = _stk_acc(0f0, s, 1:5) + s[7]
     pslvrfir = s[1]; whtfir = s[2]; grndfir = s[3]
     redfir   = s[5]; noblfir = s[7]
     akylcdr  = s[9]; wwhpin = s[28]
@@ -158,7 +180,7 @@ function compute_forest_type!(st::StandState)
     mntrypin = s[29]; fxtlpin = s[20]; lmbrpin = s[25]; whbrkpin = s[19]
     miscwsfw = s[12]+s[40]
     redwds   = s[31]+s[32]+s[33]; redwood = s[32]; gntseq = s[33]
-    epine    = sum(@view s[41:54]) + s[66]
+    epine    = _stk_acc(0f0, s, 41:54) + s[66]
     rwjpin   = s[41]+s[42]+s[53]+s[66]
     whphem   = s[53]+s[66]; ewhpin = s[53]; ehmlck = s[66]
     redpin   = s[42]; jackpin = s[41]
@@ -178,13 +200,13 @@ function compute_forest_type!(st::StandState)
     othsft   = s[170]
 
     # --- HARDWOODS
-    hrdwds = sum(@view s[81:153]) + sum(@view s[156:160]) + sum(@view s[201:210]) +
+    hrdwds = _stk_acc(_stk_acc(_stk_acc(0f0, s, 81:153), s, 156:160), s, 201:210) +
              s[59] + s[61] + s[163] + s[180] + s[190]
-    oakpin = sum(@view s[41:54]) + s[64]
+    oakpin = _stk_acc(0f0, s, 41:54) + s[64]
     ercedar = s[64]; shrtlfp = s[45]; ewhpin = s[53]; lnglfp = s[48]
     virgp = s[54]; lobp = s[52]; slashp = s[46]; jackpin = s[41]; redpin = s[42]
     sandp = s[44]; sprucep = s[47]; tblmtnp = s[49]; pitchp = s[50]; pondp = s[51]
-    oakhck = sum(@view s[81:86]) + s[88]+s[89]+s[92]+s[93]+s[101]+s[108]+s[110]+
+    oakhck = _stk_acc(0f0, s, 81:86) + s[88]+s[89]+s[92]+s[93]+s[101]+s[108]+s[110]+
              s[120]+s[122]+s[202]+s[206]+s[207]
     whoak = s[81]; buroak = s[83]; chstoak = s[84]; nroak = s[85]
     scrltoak = s[82]; yp = s[110]; bwalnut = s[108]; blcst = s[122]
@@ -196,8 +218,7 @@ function compute_forest_type!(st::StandState)
     scruboak = s[89]+s[203]+s[206]
     swgyp = s[109]+s[110]
     sasfprsm = s[93]
-    mxdhwd = s[83]+s[88]+s[94]+s[101]+s[106]+s[108]+s[113]+s[122]+s[125] +
-             sum(@view s[201:204])
+    mxdhwd = _stk_acc(s[83]+s[88]+s[94]+s[101]+s[106]+s[108]+s[113]+s[122]+s[125], s, 201:204)
     okgmcyp = s[59]+s[61]+s[87]+s[90]+s[111]+s[112]+s[114]+s[127]+s[128]+s[143]
     atlwcdr = s[59]
     sbstrm = s[95]+s[111]+s[113]+s[114]+s[127]
@@ -243,7 +264,7 @@ function compute_forest_type!(st::StandState)
     othall = s[170]+s[180]+s[190]; othsft = s[170]; othhrd = s[180]; othspc = s[190]
 
     # Total stocking
-    totstk = sum(s)
+    totstk = _stk_acc(0f0, s, 1:210)
 
     # Upland/lowland category totals
     upmpbcbr = s[66]+s[85]+s[94]+s[95]+s[96]+s[98]+s[102]+s[103]+
@@ -251,7 +272,7 @@ function compute_forest_type!(st::StandState)
     upoakhic = s[81]+s[82]+s[83]+s[84]+s[85]+s[86]+s[88]+s[89]+s[92]+
                s[93]+s[94]+s[95]+s[101]+s[102]+s[103]+s[105]+s[106]+
                s[108]+s[109]+s[110]+s[113]+s[120]+s[121]+s[122]+s[125]+
-               sum(@view s[201:204])+s[206]+s[207]+s[209]
+               s[201]+s[202]+s[203]+s[204]+s[206]+s[207]+s[209]
     lwelascw = s[91]+s[94]+s[95]+s[97]+s[100]+s[103]+s[104]+s[105]+
                s[108]+s[109]+s[115]+s[116]+s[118]+s[123]+s[129]+
                s[130]+s[131]+s[135]+s[137]+s[208]+s[209]
@@ -287,8 +308,7 @@ function compute_forest_type!(st::StandState)
     ift = Int32(0)
 
     if totstk / pcond < Float32(10)
-        st.plot.forest_type = Int32(999)   # NONSTOCKED — skip the decision tree
-        return Int32(999)
+        return Int32(999)   # NONSTOCKED — skip the decision tree
     end
 
 
@@ -850,8 +870,6 @@ function compute_forest_type!(st::StandState)
     # — county 0/coastal with a POSITIVE lat/long — outside 37-42N × 123-125W), sugar pine/incense cedar, PP/Jeffrey
     # with PP stocking < 80%, and white/red fir with true-fir stocking < 80% all become 371 CALIFORNIA MIXED CONIFER.
     # jl left this block empty ⇒ ForTyp 221/261/201/222 where FVS reports 371 (NC/SO/CA/WS).
-    istate = Int(st.plot.state); icnty = Int(st.plot.county)
-    tlat = st.plot.latitude; tlong = st.plot.longitude
     if istate == 6 || irgn == 5
         if !(icnty in (0, 15, 23, 41, 45, 55, 81, 85, 87, 97))                  # N. CA counties
             ift == 201 && (ift = Int32(371))                                    # DOUGLAS-FIR NOT ALONG N. CA COAST
@@ -865,6 +883,5 @@ function compute_forest_type!(st::StandState)
         (ift == 261 || ift == 262) && trufir < eighty && (ift = Int32(371))     # WHITE FIR / RED FIR
     end
     ift == 0 && (ift = Int32(998))                                              # fortyp.f:1145 OTHER OR UNKNOWN
-    st.plot.forest_type = Int32(ift)
     return Int32(ift)
 end

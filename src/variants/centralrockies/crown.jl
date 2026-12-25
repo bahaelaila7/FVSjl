@@ -116,7 +116,7 @@ end
 
 CR crown-ratio update (cr/crown.f): per tree, HF=H+HTG, DF=D+DG/bark, GEMCR → new crown %, with
 ±1%/yr change limiting and the CRMAX cap. `lstart` fills missing (ICR=0) inventory crowns. CRNMULT
-keyword adjustments not yet wired (defaults inert). Writes `t.crown_pct` (ICR).
+adjustments: `crn_mult_band`. Writes `t.crown_pct` (ICR).
 """
 function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10.0f0,
                              lstart::Bool = false, relden_override::Float32 = -1.0f0, kwargs...)
@@ -273,6 +273,7 @@ end
 function cr_cwcalc(sp::Int, d::Float32, h::Float32, cr::Float32, barea::Float32,
                    el::Float32, hi::Float32; bf::Float32 = 1f0)::Float32
     (1 <= sp <= 38) || return 0f0
+    barea <= 1f0 && (barea = 1f0)          # vie/cwcalc.f:858-859 BAREA=BA; IF(BAREA.LE.1.) BAREA=1. (all equations)
     eqn = _CR_CWMAP[sp]
     cl  = cr * h * 0.01f0
     ba1 = barea + 1f0

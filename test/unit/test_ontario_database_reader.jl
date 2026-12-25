@@ -65,6 +65,6 @@ STOP
     @test got !== nothing && got.n == 3
     # DBH 25 cm → 9.842 in (metric-converted, not 25 in); Ht 18 m → 59.06 ft
     @test all(reinterpret(UInt32, d) == reinterpret(UInt32, 25f0 * 0.3937f0) for d in got.dbh)
-    @test all(isapprox(h, 18f0 * 3.28084f0; atol = 0.01f0) for h in got.ht)
+    @test all((h == 18f0 * 3.28084f0) for h in got.ht)
     @test got.sp == Int32[5, 6, 26]      # PW/SW/MH resolve to ON species indices
 end

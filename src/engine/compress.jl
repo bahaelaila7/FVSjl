@@ -504,7 +504,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
             t.abvgrd_bio, t.merch_bio, t.cubsaw_bio, t.foliage_bio,
             t.abvgrd_carb, t.merch_carb, t.cubsaw_carb, t.foliage_carb, t.carbon_frac,
             t.merch_top_bf, t.merch_top_cf, t.diam_growth, t.ht_growth, t.old_crown_pct, t.crown_ratio,
-            t.dg_prev, t.crown_width)
+            t.dg_prev, t.wk1, t.crown_width)                    # WK1I (comprs.f:841/900/957)
     acc = zeros(Float32, length(arrs))
     dbhi = 0f0; probi = 0f0; xicri = 0f0; decayi = 0; wdldi = 0; wk2i = 0f0
     df = zeros(Float32, 4)
@@ -676,28 +676,24 @@ due). Returns whether compression fired — the caller then suppresses record tr
 """
 function apply_compress!(s::StandState)::Bool
     isempty(s.control.schedule) && return false
-    yr = current_cycle_year(s); fvscyc = Int(s.control.cycle) + 1
-    # NOTE: this uses an exact `date == cycle_start` gate (NOT the OPCYCL containing-cycle gate that SETSITE/
-    # SIMFIRE/VOLUME use). A calendar-dated mid-cycle COMPRESS (e.g. 2005 in a 10-yr NE cycle) therefore does
-    # not fire — but the OPCYCL gate was TRIED (2026-07-07) and REVERTED: it made the mid-cycle compress FIRE
-    # density-exact (TPA/BA/SDI bit-exact vs live) yet volume-DIVERGENT (~2-5% by 2040, compounding from the
-    # merge), i.e. the same COMPRESS eigensolver near-tie record-distribution sensitivity that corners s22 — so
-    # the mid-cycle firing point/merge is NOT bit-exact-validatable here. The common COMPRESS usage is a
-    # CYCLE-NUMBER date (<1000, fvscyc path, tested bit-exact), so this exact gate is correct for every exercised
-    # case; the mid-cycle-calendar path is a deferred open question (needs a live compress-timing + eigensolver trace).
-    due = nothing
-    for a in s.control.schedule
-        a.icflag == Int32(250) || continue
-        (Int(a.year) == yr || (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)) || continue
-        due = a                                        # keep the last matching request
+    due = nothing; key = (0, 0)                        # comcup.f:75-81: of the cycle's requests (OPFIND) the last one, by
+    for a in s.control.schedule                        # date, then every-cycle copies, then input order
+        (a.icflag == Int32(250) && act_due(s, a.year)) || continue
+        k = (act_year(s, a.year), a.year <= 0 ? 1 : 0)
+        (due === nothing || k >= key) && (due = a; key = k)
     end
     due === nothing && return false
-    nclas = round(Int, due.params[1]); pn1 = Float64(due.params[2]) / 100
-    # A non-positive target (blank/malformed field, or ≥ the record count) can't compress to fewer
-    # classes — no-op, matching live FVS (which produces output rather than crashing). Guards the
-    # compress! STEP5 `ind1[ncls1]=n` where ncls1 would clamp to nclas≤0 (comcup.f only fires when
-    # ITARG>0 and NCLAS>ITARG).
-    (nclas < 1 || nclas >= s.trees.n) && return false
+    nclas = unsafe_trunc(Int, due.params[1]); pn1 = Float64(due.params[2]) / 100      # comcup.f:91 ITARG=IFIX(PRMS(1))
+    nclas < s.trees.n || return false
+    if nclas < 1
+        # comprs.f:345-349, 1007: no class at all ⇒ TREDEL(ITRN-NCLAS) drops every record (MEASURED FVSie_up COMPRESS 2000 0:
+        # the stand is empty from the next row on)
+        fill!(view(s.trees.tpa, 1:s.trees.n), 0f0)
+        svs_tdel!(s, 1f-5)
+        comcup!(s.trees; onmove = _record_move_hook(s))
+        s.control.no_tripling = true
+        return true
+    end
     # comprs.f:187/197 classify on DG(I) and comprs.f:800-929 merge it; at the first cycle DG still holds the LSTART
     # dgdriv.f DO-220 DG (measured increment, 0 at HT<=4.5, else the calibration dub), kept lazily in the calib stash.
     # The merged DG is then cycle 1's WK1 (dgdriv.f WK1(I)=DG(I)). MEASURED FVSie_up COMPRESS 2002 (IE3, 2870 records):
@@ -721,24 +717,12 @@ end
 """
     cycle0_do220_dg(s) -> Union{Nothing,Vector{Float32}}
 
-DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record (what COMPRS reads at the first cycle and
-what cycle 1's WK1 copies), for the builds whose DO 220 jl ports: EM/IE/KT/TT/CI/BC/CR/UT/SO/WS/EC/NC/WC/PN through
-`do220_dg` with the variant bark ratio, ON (`on_do220_dg`), BM (`bm_cycle0_dg`). `nothing` when the calibration stash
-does not cover the record set (or for a build without a ported DO 220).
+DG(I) as the LSTART calibration's dgdriv.f DO 220 leaves it on every record: what COMPRS reads at the first cycle and what cycle 1's
+WK1 copies (`_cycle1_do220_dg`, every variant; BM `bm_cycle0_dg`). `nothing` when the calibration stash does not cover the record set.
 """
 function cycle0_do220_dg(s::StandState)
-    t = s.trees; n = t.n; v = s.variant
-    v isa BlueMountains && return bm_cycle0_dg(s)
+    t = s.trees; n = t.n
+    s.variant isa BlueMountains && return bm_cycle0_dg(s)
     (length(s.calib.dub_wk2) == n && length(s.calib.dub_wk3) == n) || return nothing
-    v isa Ontario && return Float32[on_do220_dg(s, i) for i in 1:n]
-    v isa BritishColumbia && return Float32[do220_dg(s, i, t.dbh[i], bc_bratio(Int(t.species[i]))) for i in 1:n]
-    v isa InlandEmpire && return Float32[ie_do220_dg(s, i) for i in 1:n]
-    v isa EasternMontana && return Float32[em_do220_dg(s, i) for i in 1:n]
-    v isa Kootenai && return Float32[kt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    v isa Teton && return Float32[tt_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    v isa CentralIdaho && return Float32[ci_do220_dg(s, i, t.dbh[i]) for i in 1:n]
-    (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
-     v isa Klamath || v isa WestCascades || v isa PacificNorthwest) &&
-        return Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n]
-    return nothing
+    return Float32[something(_cycle1_do220_dg(s, i), t.diam_growth[i]) for i in 1:n]
 end

@@ -16,9 +16,10 @@ function act_due(s::StandState, date::Integer)::Bool
     return (cs <= d < ce) || (d < cs && cyc == 0)
 end
 
-"The activity's date as a calendar year (a cycle-number date → that cycle's start year)."
+"The activity's date as OPEXPN leaves it for the current cycle: a cycle number → that cycle's start year; a date ≤ 0 (a
+copy in every cycle, opexpn.f:50-100) → this cycle's start year IY(ICYC); else the calendar year."
 act_year(s::StandState, date::Integer)::Int =
-    (0 < Int(date) < 1000) ? cycle_year_at(s.control, Int(date) - 1) : Int(date)
+    Int(date) <= 0 ? Int(current_cycle_year(s)) : (Int(date) < 1000) ? cycle_year_at(s.control, Int(date) - 1) : Int(date)
 
 "OPNEW for an FFE keyword: schedule activity `code` at `date` with parameter vector `params`."
 function ffe_schedule!(s::StandState, code::Integer, date::Integer, params::AbstractVector{<:Real})
@@ -45,14 +46,16 @@ function ffe_schedule_db_fuels!(s::StandState)
 end
 
 "OPFIND(1, code, NTODO) + the OPGET loop: this cycle's not-done activities of `code`, in date order (ties: keyword order)."
-function ffe_find(s::StandState, code::Integer)::Vector{FFEAct}
-    fs = s.fire; out = FFEAct[]
-    (fs === nothing) && return out
+ffe_find(s::StandState, code::Integer)::Vector{FFEAct} = s.fire === nothing ? FFEAct[] : acts_find(s, s.fire.user.acts, code)
+
+"The same over any activity list (`ffe_find`: the FFE's; `clim_acts!`: Climate-FVS's)."
+function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{FFEAct}
+    out = FFEAct[]
     cyc = Int32(s.control.cycle)
-    for a in fs.user.acts
+    for a in acts
         (a.code == code && a.dcyc != cyc && (a.dcyc < 0 || a.date <= 0) && act_due(s, a.date)) && push!(out, a)
     end
-    sort!(out; by = a -> (act_year(s, a.date), a.seq))
+    sort!(out; by = a -> (act_year(s, a.date), a.date <= 0 ? 1 : 0, a.seq))   # OPSORT: every-cycle copies after originals
     return out
 end
 

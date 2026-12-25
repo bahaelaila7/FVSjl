@@ -61,16 +61,15 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
             htgr_s = max(htgr_s * gmod, 0.1f0)
             xwt = d <= LS_REGENT_XMIN ? 0f0 : (d - LS_REGENT_XMIN) / (LS_REGENT_XMAX - LS_REGENT_XMIN)
-            htgr = max(htgr_s * (1f0 - xwt) + xwt * t.ht_growth[i], 0.1f0)
+            # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
+            # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
+            lh0 = t.ht_growth[i]
+            lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             dgk = t.diam_growth[i]
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
-            if fint != LS_REGENT_YR
-                bk0 = bark_ratio(c.bark_a, c.bark_b, sp, d); dib0 = d * bk0
-                un10(g) = g > 0f0 ? sqrt(dib0 * dib0 + g * (2f0 * dib0 + g) * scale2) - dib0 : g
-                dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
-            end
             for l in 0:(nrec - 1)
+                htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ls/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
                 if random_on
@@ -102,16 +101,11 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                         dgsm < 0f0 && (dgsm = 0f0)
                         dggr = dgsm * (1f0 - xwt) + xwt * dgk_l
                         dg = max(dggr, 0.1f0)
-                        dg > dgmx && (dg = dgmx)
-                        (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)
                     end
+                    dg < 0f0 && (dg = 0.1f0); dg > dgmx && (dg = dgmx)   # ls/regent.f:381-382 after BOTH branches
+                    (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)
                 end
                 dg = dg_bound(nothing, nothing, sp, (direct >= 0f0 ? direct : d), dg, sizcap)
-                if fint != LS_REGENT_YR && dg > 0f0
-                    bk = bark_ratio(c.bark_a, c.bark_b, sp, d); dib = d * bk
-                    dds_e = dg * (2f0 * dib + dg) * (fint / LS_REGENT_YR)
-                    dg = sqrt(dib * dib + dds_e) - dib
-                end
                 if l == 0
                     t.diam_growth[i] = dg; t.ht_growth[i] = htg
                     if direct >= 0f0

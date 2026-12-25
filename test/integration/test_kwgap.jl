@@ -90,21 +90,8 @@ end
     end
 end
 
-# ORGANON options not ported yet must stop with an explicit error rather than run the default model silently
-# (ORGINFO VERSION 3: OP SMC). Live FVSop_up output differs from the default run (organon/notported/op_smc.key).
-# ORGOFF was ported in 8cd25e10 and is checked against live FVSoc_up/FVSop_up in test_orgoff.jl.
-@testset "ORGANON not-yet-ported options raise" begin
-    dir = joinpath(_KG_DIR, "organon", "notported")
-    for (stem, msg) in (("op_smc", "SMC"),)
-        v = FVSjl.variant_from_code(uppercase(split(stem, '_')[1]))
-        mktempdir() do tmp
-            write(joinpath(tmp, "t.key"), replace(read(joinpath(dir, stem * ".key"), String), "@OUTDB@" => joinpath(tmp, "out.db")))
-            cp(joinpath(dir, stem * ".tre"), joinpath(tmp, "t.tre"))
-            err = try cd(() -> FVSjl.run_keyfile(joinpath(tmp, "t.key"); variant = v), tmp); nothing catch e; e end
-            @test err isa ErrorException && occursin(msg, err.msg) && occursin("not yet ported", err.msg)
-        end
-    end
-end
+# ORGINFO VERSION 3 (OP SMC) used to raise "not yet ported" here; it is ported and checked against live FVSop_up in
+# test_op_smc.jl. ORGOFF is checked in test_orgoff.jl.
 
 # FVS_Cases.RunTitle = TRIM(ADJUSTL(ITITLE)) with REMOVEQUOTES (dbscase.f:258,273): the STDIDENT title "OC ORGANON 'dflt'
 # title" is written as "OC ORGANON  dflt  title" (live FVSoc_up out.db).

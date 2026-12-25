@@ -133,8 +133,8 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
                 if hk <= 4.5f0
                     dgk = 0f0; dbhk = d + 0.001f0*hk
                 else
-                    dk = ca_htdbh_dbh(sp, hk)
-                    dkk = h <= 4.5f0 ? d : ca_htdbh_dbh(sp, h)
+                    dk, dkk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # ca/regent.f:264-298
+                              (ca_htdbh_dbh(sp, hk), h <= 4.5f0 ? d : ca_htdbh_dbh(sp, h))
                     if sp == 23 || sp == 50
                         xdwt = d <= xmn ? 0f0 : (d - xmn)/(CA_RG_DGMIN[sp] - xmn)
                     else
@@ -274,7 +274,7 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
             if hk <= 4.5f0
                 dgk = 0f0; dbhk = d + 0.001f0*hk
             else
-                dbhk = ca_htdbh_dbh(sp, hk)
+                dbhk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] : ca_htdbh_dbh(sp, hk)
                 dbhk < CA_RG_DIAM[sp] && (dbhk = CA_RG_DIAM[sp])
                 dbhk = dbhk + 0.001f0*hk
                 dgk = dbhk

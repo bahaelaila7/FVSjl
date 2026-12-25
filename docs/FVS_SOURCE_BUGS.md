@@ -376,6 +376,65 @@ PASS1 (or, at :216, a negative PASS1 so small that the next `(1.0-EFFTR)**NPASS`
 sweeps. ca/ec/ws/so/nc/tt/ut/on carry no `TEMSUM .EQ. 0.` guard (the 2026-07 div-by-zero patch covered cs/ls/ne/sn/cr only).
 The root oddity — `PASS1=PASS1-EFFTR(I)` subtracting an efficiency from a PROB-weighted sum — is FVS's model and is kept.
 
+## rd/rdrate.f:121-125 `RRA(GCENTS+1)` out-of-bounds read/write at 100 disease centers (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVStt_up / FVSie_up SIGFPE in RDRATE (`rdrate.f:124` ← rdsprd.f:581 ← rdcntl.f:195 ← rdtreg.f:197 ←
+gradd.f:131) once a WRD disease type reaches the 100-center cap: RRTYPE 2 + `SPORE 2002 .3 10 2 .8 2` + an ES clearcut
+(test/fixtures/rd_spore_rdrate/tt_spore, ie_spore) — the ~92 spore stumps become centers in 2012-2021 (capped at 100), and
+the next RDRATE has GCENTS = 100 > NSIM = 10.
+
+**Root cause.** In the GCENTS > NSIM branch, `DO 250` assigns `RRA(I)`, increments I, then tests `RRA(I) .EQ. 0.0` — a
+look-ahead that reads `RRA(GCENTS+1)` = `RRA(101)` (RRA is dimensioned 100; garbage ⇒ the `invalid`/`denormal` trap).
+The REAL-accumulated `NUM = INT(DIV+REM)` can also overshoot GCENTS (GCENTS 100: 32 of the 50 NSIM values; NSIM 3 writes
+`RRA(100..133)`). Below 100 centers the overshoot stays inside RRA and is never read.
+
+**Fix** — `docs/patches/livecrash_rd_rdrate_oob.patch` (`git apply`-clean on upstream-1220): `IF (I .GT. GCENTS) GOTO 260`
+before the assignment, and the look-ahead only while `I .LE. GCENTS`. Exhaustive driver check (NSIM 1-50 × GCENTS NSIM+1..100
+× 3 MCRATE patterns = 11,175 cases, original with RRA padded to 200): 0 differences in RRA(1:GCENTS) and LZERO — LZERO is
+already .TRUE. after the first pass (it reads the unassigned RRA(2) = 0), so the guard changes nothing where the original is
+defined. Upstream report draft: /workspace/.postswap/resume/upstream_rdrate_oob.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/rdrate_oob/FVS{tt,ie}_rdrate`, built by `/workspace/.fvsup/tmp/rdrate_oob/build.sh <v>`
+from the FVS<v>_up objects (`/workspace/.fvsup/tmp/strict/work/<v>/obj`): relinking them unchanged reproduces FVS<v>_up's
+sha256; the unpatched rdrate.f recompiled with the stock flags gives identical .text/.data and disassembly (only the embedded
+source path in .rodata differs); only rdrate.o is swapped. Zero regression stock vs patched (.sum, header dropped): 38 TT/IE
+RD keyfiles (tiered rootdis, rd_* fixtures, SPORE+BORATE) + the canonical tests/FVStt, tests/FVSie keyfiles, all identical.
+
+**FVSjl.** `rd_rate!` carries the same guard. The crash scenario was not reachable in jl before because the SPORE (2431) and
+BORATE (2430) keywords were unported (rdinit SPINF 0.1/SPDBH 14 ⇒ 45 centers vs live 100); both are now ported
+(rdin.f options 30/31, rdcntl.f:101-115, rdspup.f:69-104) and test/unit/test_rd_spore_rdrate_live.jl matches the patched
+oracles (.sum, FVS_TreeList, FVS_RD_Sum).
+
+## ne/cutstk.f AUTSTK reads `SPTPA`/`SPATOT` uninitialised — every NE THINAUTO crashes (FIXED: source zeroing, validated 2026-12-23)
+
+**Symptom.** Live FVSne_up dies with SIGFPE at `ne/cutstk.f:71` (`SPTPA(IISPG) = SPTPA(IISPG) + PROB(I)` ← ENTRY AUTSTK :62 ←
+cuts.f:582 ← grincr.f:302) on the first cycle THINAUTO is evaluated — all three tiered NE FIA stands tried (66746760010538,
+17955726010661, 9740818010661; `THINAUTO 1 40 55`, test/harness/cuts/make_thinauto.jl). `acd/cutstk.f` is the same file
+(only the `$Id` line differs), so ACD has the same defect.
+
+**Root cause.** AUTSTK accumulates the per-group TPA into the local `REAL SPTPA(8)` and the total into the local `SPATOT`,
+but neither is ever zeroed and neither has SAVE/DATA: only `TPRED(1:7)` is cleared (:63-65). Under the makefile flags
+(no `-fno-automatic`) they live on the stack, so the sums start from whatever the previous calls left there — with the
+`-ffpe-trap=invalid,…,denormal` flags the first add on a NaN/denormal pattern traps. Built with `-fno-automatic` they would
+instead carry over from the previous AUTSTK call (never reset), equally wrong. `SPTPA(8)` (the "other species" group) is
+read at :83/:90 for the same reason.
+
+**Fix** — `docs/patches/livecrash_ne_autstk_uninit.patch` (`patch -p1`-clean on upstream-1220; applies to acd/cutstk.f with the
+path changed): zero `SPTPA(1:8)` and `SPATOT` at the ENTRY, next to the existing TPRED loop. Nothing else is changed — in
+particular the group-8 TPA is still spread twice (proportionally at :81-84 and then equally at :89-93, because label 50 is
+fallen through) and group 4 is still divided by `TPRED(3)` (:111); both are as written and are reproduced.
+
+**Private oracle.** `/workspace/.fvsup/tmp/ne_autstk/FVSne_autstk` (sha256 5d32c29a…), built by
+`/workspace/.fvsup/tmp/ne_autstk/build.sh ne` from the FVSne_up objects: the unchanged relink reproduces FVSne_up's sha256,
+the unpatched cutstk.f recompiled with the stock flags has identical .text/.data/disassembly, and only cutstk.o is swapped.
+Zero regression: the 70 tiered NE keyfiles and tests/FVSne/net01 give identical .sum (header dropped) on both binaries
+(none of them reaches AUTSTK).
+
+**FVSjl.** `_autstk_ne` (src/engine/cuts.jl) ports ne/cutstk.f with the corrected (zeroed) semantics; before it NE used the
+ie/cutstk.f Reineke form. test/integration/test_thinauto.jl ne/auto (17955726010661: thins 483 TPA in 1995) and
+ne/auto_nothin (66746760010538: FSTOCK above the stand TPA, no thin) match FVSne_autstk in every .sum row and FVS_Compute
+row. Upstream report draft: /workspace/.postswap/resume/upstream_ne_autstk.md.
+
 ## NE summary volume dropped to 0 at extreme-height cycles (FVSjl reproduces the CORRECT nonzero volume)
 Found via the FIA-compat sweep (audit 43do), NE stand 207147469020004 (dense regen, 900 TPA seedlings → sawtimber).
 The NE .sum reports **0 for ALL volume columns (TCuFt/MCuFt/SCuFt/BdFt) at 2053 and 2063** while the stand carries
@@ -406,12 +465,85 @@ byte-identical patched-vs-official across all 4 variants) and match FVSjl on the
    `DIAGRO→0` (Float32) ⇒ LN arg `=0` ⇒ `ALOG(0)`. Fix: guard arg≤0 → `DDS=-9.21` (the code's own floor
    sentinel). LS/CS only (NE/SN dgf compute DDS differently).
 2. **varmrt `TEMKIL/TEMSUM` div0** — `{cs,ne,ls,sn}/varmrt.f:162`: mortality-search `TEMSUM=0` (no killable TPA
-   left) with `TEMKIL>0` ⇒ `+Inf`. Instrumented `TEMSUM=0.0, TEMKIL=0.067`. Fix: `IF(TEMSUM.LE.0.) {ADJUST=1;
-   GO TO 110}` = apply zero additional mortality. All 4 variants (line identical).
+   left) with `TEMKIL>0` ⇒ `+Inf`. Instrumented `TEMSUM=0.0, TEMKIL=0.067`. Fix: `IF(TEMSUM.EQ.0.) {ADJUST=1;
+   GO TO 110}` = apply zero additional mortality. All 4 variants (line identical); CR has the same guard
+   (livecrash_cr_varmrt_div0.patch). The July patch tested `.LE. 0.`. That also skipped upstream's step-down for a
+   NEGATIVE TEMSUM, which does not crash. It was narrowed to `.EQ.` on 2026-12-20 (local commit 9f4c056d; FIA CS
+   286469543489998 2054 TPA 483 upstream vs 490 under `.LE.`). The docs/patches copies were refreshed on 2026-12-25.
+   **Superseded 2026-12-25** by the search fix below ("varmrt.f mortality search"): the `.EQ.` guard alone stops
+   short when NPASS is 0 with trees left.
 3. **htdbh H→D inverse `ALOG(<0)`** — `{cs,ne,ls,sn}/htdbh.f` Curtis-Arney branch: a tree grown TALLER than its
    asymptote `4.5+P2` makes `ratio=(ln(H-4.5)-ln(P2))/(-P3)<0` ⇒ `ALOG(negative)`. Instrumented `H=114.7 >
-   asymptote 85, ratio=-0.0116`. Fix mirrors FVSjl volume.jl:92-98 exactly: clamp `MIN(H-4.5,0.9999*P2)` +
-   `ratio>0 ? EXP(ALOG(ratio)/P4) : 100`. All 4 variants. (`fvs:197`/CRATET was a STALE record — runs clean.)
+   asymptote 85, ratio=-0.0116`. Fix mirrors FVSjl volume.jl:92-98 exactly. Only when `H-4.5 ≥ P2` is H clamped to
+   `0.9999*P2` (the July `MIN(H-4.5,0.9999*P2)` also clamped `[0.9999·P2, P2)`, where upstream is finite; narrowed in
+   9f4c056d). Then `ratio>0 ? EXP(ALOG(ratio)/P4) : 100`. All 4 variants. (`fvs:197`/CRATET was a STALE record — runs clean.)
+
+## varmrt.f mortality search: stops short, never ends, underflows (FIXED 2026-12-25)
+Reported by **Dr. Aaron Weiskittel (University of Maine)**. Patch: `docs/patches/livecrash_varmrt_search.patch` (on top of
+the oracle source; the upstream report fvs-02 carries the whole fix against `5fa2d247`). All 16 copies of the search:
+`{sn,ne,cs,ls,cr,ca,ec,ws,acd}/varmrt.f`, `canada/on/varmrt.f`, `ak/seamrt.f`, `bm/bmtmrt.f`, `nc/nwcmrt.f`,
+`so/scomrt.f`, `tt/ttmrt.f`, `ut/utmrt.f` (CA's copy also builds OC; ACD is in no source list, compile-checked only).
+
+The search (label 105) picks NPASS, the number of imaginary rounds in which each record loses a fraction EFFTR of what
+it has left, so that the predicted kill TEMSUM comes within [0.8, 1.2] of the target TEMKIL. Records that a scaled kill
+would wipe out are capped, and the excess (SHORT) is searched again with `NPASS=IFIX(SHORT/PASS1)+1`. Four defects:
+
+- **A. Stops short (our July guard).** After records are wiped out, PASS1 can be negative and the new NPASS can be 0.
+  Zero rounds give TEMSUM = 0 although killable trees remain; the `IF(TEMSUM.EQ.0.)` crash guard exits and the rest
+  of SHORT is never killed. Stock FVS divides by zero there (a crash under the trapping build; +Inf otherwise, which
+  takes the "too big" branch and searches again). Only the copies carrying our guard (CS/LS/NE/SN/CR) stop short.
+- **B. Never ends (stock).** TEMSUM can never exceed TPAREM, the TPA the rounds can reach (Σ TPA left over records with
+  `1-EFFTR < 1`; the exact REAL*4 limit of TEMSUM). With TEMKIL > 1.2 × TPAREM, ADJUST stays above 1.2 and the
+  "too big" branch raises NPASS forever. Without FP traps NPASS eventually wraps past 2³¹ and the record kills become NaN.
+- **C. Underflow (stock, trapping build).** `(1-EFFTR)**NPASS` underflows once the search has raised NPASS far enough; the
+  upstream makefile traps underflow, so this crashes before B can loop.
+- **D. AK/BM/ACD** lacked the step-down `IFIX` overflow guard the other copies got on 2026-12-21 (section above).
+- **E. ON's mortality rate underflows (stock, trapping build).** `canada/on/varmrt.f` clamps the Penner logit to ±88,
+  but `EXP(-88.)` and `1/(1+EXP(88.))` are both below the smallest normal REAL, so a tree whose X passes ±88 traps:
+  a large tree in a stand of small ones (DM/DQM large, negative MB4) or a large tree in a group with a big DM² term.
+
+**Fix** (fires only where upstream crashes, never ends or stops short; identical everywhere else):
+A: `TEMSUM.EQ.0` with `TPAREM.GT.0` ⇒ `NPASS=NPASS+MINSTP`, `ISWTCH=2`, search again (the stock +Inf step); with
+`TPAREM=0` nothing more can be killed. B: in the "too big" branch, `TEMKIL/TPAREM.GT.1.2` ⇒ kill every killable record
+(TEMWK2 = TPA left, ADJUST = 1) and end the search (LKILAL). C: when `NPASS·ln(1-EFFTR) < −23` the power is below 1e-10
+and `-TPALFT*(power-1.0)` is exactly TPALFT in REAL*4, so assign TPALFT and skip the power. D: the step-down guard.
+(The shared CS, LS, NE, SN, CA, AK and OC binaries were built minutes before guard C went into the source, so they do not carry it: `objdump`
+shows no `logf` call in their VARMRT. Three LS and two NE stands still stop there; the traps-off rerun, last section, covers them.)
+E: clamp at ±80 instead (PEFF is 1.0 for X < −17 and 1−PEFF is 1.0 for X > 17.3 in REAL*4, so nothing else changes;
+1,500 random ON cases bit-identical without traps). `canada/bc/regent.f:1401,1859` use the same `EXP(MAX(-88.0,…))`
+on a height increment that is used further, so that change is not bit-identical there; not changed (no case reaches it).
+FVSjl: `_varmrt_killall!` / `_varmrt_killable` (src/variants/southern/mortality.jl), used by `_varmrt!`, `_tt_ttmrt!`
+and `on_varmrt!`; C and E need no FVSjl change (Julia does not trap, and the results are bit-identical).
+
+**Measured** — direct calls of the routine on random tree lists built to stress the search (test/fixtures/varmrt_search,
+1,500 cases per routine, targets up to 3 × the trees left), unfixed routine without FP traps:
+the search never converges in 551 CS, 653 TT, 687 UT and 678 ON cases (still searching after 3 s, or NPASS wrapped
+and the kills came back NaN), and 11 CS cases stop short (worst 7.4 % of the target). With the upstream trapping flags
+the unfixed CS routine crashes on 990 of 2,000 such cases.
+Fixed routine: every case finishes, none short, results bit-identical with and without FP traps, and FVSjl matches it
+bit for bit (test/unit/test_varmrt_search.jl). Real stands: all 1,594 tiered cases of the 16 variants give
+byte-identical output with the fixed oracles (the guards never fire on them). Shared oracles rebuilt 2026-12-25
+(`FVS<v>_up.pre_varmrt` = previous).
+**Divergence from stock FVS:** where stock `5fa2d247` finishes the search normally the results are identical; where it
+never ends (D), traps (C, E) or divides by zero (A), FVSjl and our oracles instead finish with every killable record
+killed (B) or the extra rounds; our earlier July guard's short kills (A) are gone.
+
+## rd/rdarea.f: SQRT of a negative target radius for a small RRINIT area (FIXED 2026-12-25; oracles rebuilt)
+Patch: `docs/patches/livecrash_rdarea_sqrt.patch` (applies to `5fa2d247` and to the oracle source). All 15 WRD builds
+(BC BM CI CR EC EM IE KT NC PN SO TT UT WC WS). At initialization RDAREA fits the center radii to the RRINIT area on a
+75×75 grid: `PERDIF = (AREAI−ARCAL)/AREAI`, `ARTAR = ARTEM·(1+PERDIF)`, `RNURAD = SQRT(ARTAR/3.14159)`. When the
+circles cover more than twice the target (`ARCAL > 2·AREAI`, a target too small for the grid: e.g. 1 center of 0.05 ac
+on SAREA 100, ~0.018 ac per cell), `ARTAR < 0` and SQRT traps (FVSie_up SIGFPE at rdarea.f:253; FVSjl threw
+DomainError). Fix: `IF (ARTAR .LT. 0.0) GOTO 220` — keep the area reached, exactly as the routine's own exit after 25
+tries ("the geometry does not allow us to reach it"). Fires only where upstream crashes: all 1,696 tiered cases of the 15
+variants byte-identical with the guarded builds. FVSjl `rd_area!` (root_disease.jl) has the same guard. Test:
+test/fixtures/rdin_kw `ie_o_tiny`. The 15 shared oracles were rebuilt with the patch (USER-approved 2026-12-25; previous
+= `FVS<v>_up.pre_rdarea`). Upstream draft: /workspace/upstream_reports/fvs-21 (not posted).
+**Divergence from stock FVS:** stock `5fa2d247` built with its makefile flags aborts (SIGFPE, rc 136) on such a stand;
+FVSjl and our oracles keep the area the grid reached (the rest of the run then follows that area) — FVSjl output for
+these stands cannot be compared with a stock binary. The sweeps' root-disease regime (default RRINIT area 0.25·SAREA)
+never reaches it.
+`canada/bc/regent.f:1401,1859` (`EXP(MAX(-88.0,…))`) is the other underflow-prone clamp noted on 2026-12-25; not changed.
 
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
 Full trace: this section. Patch: docs/patches/nvel_r9clark_extremeheight_zerovol.patch (NVEL submodule
@@ -444,3 +576,1370 @@ fia125): live TCuFt collapsed 12924(2036)->12047(2046)->2832(2056)->4(2066) as T
 recovers it to 12432 (within ~9% of FVSjl), 12/12 normal LS stands byte-identical. So the memory's "LS live=half"
 was just an earlier collapse cycle, NOT a separate issue. In-container gfortran 12.2.0 relink (validation vehicle);
 deliverable = the NVEL source patch. Applies to CS/LS/NE (shared FMSC NVEL library; CS latent-same). Build caveat #5.
+
+## volume/NVEL/profile.f R10HTS — red-alder Newton search diverges for RH > 1 → SIGFPE (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVSwc_up SIGFPE in R10HTS (`profile.f:1936` `DS(I) = DVREDA(RH,RH32,RH40,H,D)` ← PROFILE:225 ← VOLINIT
+← fvsvol.f:299 NATCRS ← vols.f) at inventory-year volumes on Gifford Pinchot (603), where red alder is `A16CURW351`
+(PROFILE, R10TAP taper + R10HTS merch length), for small RA (measured D = 1.9"/H = 13', D = 3.70"/H = 17.54', TOP 4.5").
+ECON is not needed. Same routine in FVSak (`A32CURW351`); the AK fixtures happen not to diverge far enough to trap.
+
+**Root cause.** The start value `RH = (H − H·XLL)/(H − 4.5)`, `XLL = 1 − (2/3)·TOP/D`, exceeds 1 (below breast height)
+whenever the merch top is near/above the tree's DBH. RH is clamped below (≤0 ⇒ 0) and for the small-RH underflow cases,
+never above; for RH > 1 the shape terms `RH**1.5 − RH**3`, `RH**1.5 − RH40**40` blow up, the Newton step diverges
+(DS = 2.5E+21 after one step), `RH40**40` overflows and DVREDA traps. With the traps off R10HTS returns LMERCH = NaN and
+PROFILE traps at `IF (LMERCH .LE. 0)` (profile.f:321) — the run cannot complete either way.
+
+**Fix** — `docs/patches/livecrash_nvel_r10hts_rh_cap.patch`, after each of the three RH assignments (profile.f:1806, 1857, 1911):
+
+```fortran
+            IF(RH.GT.1.0) THEN
+               IF(40.*ALOG(RH)+2.*ALOG(H).GT.86.0) RH = 1.0
+            ENDIF
+```
+
+i.e. RH goes back to breast height only where `H**2 · RH40**40` would leave REAL*4 (the trap). The first version of this guard
+(2026-12-23) capped every RH > 1; that also changed trees on which the stock iteration converges from RH > 1 — seen
+2026-12-25 with lowered merch standards (VOLUME DBHMIN 1", TOPD 3"): MCuFt and Ht2TDCF of A32CURW351/A16CURW351 differ
+between that build and stock on runs that stock completes. Upstream report draft: /workspace/upstream_reports/nvel-04-*.md.
+
+**Divergence from stock FVS:** none on a run that stock completes (below); stock dies on the others.
+
+**Private oracles.** `/workspace/.fvsup/tmp/volbf1225/FVS{ak,ec,wc,ie,em,kt}_vol` (strict build, this guard + the two NVEL
+guards of the next sections). Stock vs guarded: 684/684 tiered keyfiles (ak 90, ec 110, wc 110, ie 132, em 132, kt 110)
+identical in every table and .sum row; on 179 synthetic VOLEQNUM stands 134 are identical and stock dies with SIGFPE on the
+other 45. The older `/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix` (full cap) gives the same wc603ra tables.
+
+**FVSjl.** `_r10hts_rhguard` (southeastalaska/volume.jl; shared AK/WC R10HTS port) is the same test. ECON coverage case
+wc603ra (EconSummary + EconHarvestValue + FVS_Summary) is bit-identical to the guarded FVSwc.
+
+## volume/NVEL/r10tapo.f FF — `(1./33.)*R32**33` underflows when a log ends within 7.8 % of the tip ⇒ SIGFPE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSak_up SIGFPE in FF (r10tapo.f:473) for Demars trees (`A01DEMW000` / `A02DEMW000`: FORST 04 Chugach's default
+spruce/hemlock equation, or any AK forest through VOLEQNUM), e.g. D 29.6"/H 131' and D 41.7"/H 163'.
+
+**Root cause.** FF integrates the Demars profile; its last term is `(1./33.)*R32**33`. The callers replace R32 by 0.078 below
+that value because R**32 underflows there — but the integral has exponent 33 and a factor 1/33: 0.078**33/33 = 8E-39 is
+below the smallest normal REAL*4 (1.18E-38), and `-ffpe-trap=underflow,denormal` stops the run.
+
+**Fix** — `docs/patches/livecrash_nvel_r10tapo_ff_underflow.patch`: the term is 0 for R32 < 0.079. It is subtracted from
+`0.4*RH**2.5`, whose last bit is many orders of magnitude larger. Upstream draft: nvel-05.
+
+**Divergence from stock FVS:** none on a run that stock completes (same comparison as above); stock dies otherwise.
+
+**FVSjl.** `_ak_dem_vol` computes the term in Float32 without traps; the sum is the same. Cases: ak_*_*x / ak_1005_0b/0c/y_* in
+test/fixtures/legacyvol/voleqnum_cases.txt.
+
+## volume/NVEL/r1allen.f:173 R1ALLENC compares DTRUNC, which it never sets ⇒ stack garbage, SIGFPE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSie_up / FVSem_up SIGFPE at r1allen.f:173 with a region-1 Allen cubic equation (`101DVEW119`, `102DVEW202`, …)
+on VOLEQNUM. The default equations do not get there: FVS's defaults with this family (101DVEW375 birch, 101DVEW740
+cottonwood) return from an earlier branch.
+
+**Root cause.** `IF(TKILL.AND.DTRUNC.GT.DMRCH)`: TKILL is set .FALSE. at entry and never changes, DTRUNC is never assigned, and
+gfortran evaluates both comparisons; a stack word that is a denormal or NaN traps.
+
+**Fix** — `docs/patches/livecrash_nvel_r1allen_dtrunc.patch`: `DTRUNC = 0.0` at entry. The branch stays dead. Upstream
+draft: nvel-06.
+
+**Divergence from stock FVS:** none (the comparison's result is discarded).
+
+**FVSjl.** nvel_dve.jl has no such branch. Cases: ie_113_* / em_108_0x.
+
+## volume/NVEL/f_ingy.f:335 `DO 60 IP=1,14` with 16 subregion entries in PPSUB ⇒ `I23FW2W122` gets no subregion coefficients (EMULATED, no patch, 2026-12-25)
+
+PPSUB/PPSUBF/PPSUBC hold 8 INGY ponderosa subregions × 2 coefficients = 16 entries; the loop stops at 14, before the two of
+subregion 23, so that equation runs with the base coefficients. Reached through VOLEQNUM `I23FW2W122`. No crash.
+
+**Divergence from stock FVS:** none; FVSjl leaves "23" out of `_FW2_PPSUB` (data/centralrockies/fw2/ingy_coefs.jl) to give
+the same volumes.
+
+## fiavbc/nvbeqdef.f + volume/NVEL/nsvb.f:72-78 VOLUME METHC 10 without FIAVBC: the raw ECOREG goes into the NVB equation number ⇒ "Bad integer" stop, exit 2 (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** `VOLUME … 10` (field 7) on an FIA-database stand: FVScs/ls/ne/op/pn/sn_up exit 2 with no .sum on the tiered
+stands ("At line 73 of file nsvb.f, Bad integer for item 1 in list input"); any variant does on ECOREGION `231I`, `313A`, …
+or a blank one ("End of file").
+
+**Root cause.** sitset.f calls NVB_REGION_CHECK only `IF (LFIANVB)`, but NVBEQDEF for every METHC 10 species, so VEQNNC =
+`NVB231I131`. NVBC reads VOLEQ(5:7) with a list-directed READ when column 7 is not '0'. `M332`, `0342` or `411` read fine
+(the province only feeds the crown-loss biomass; column 7 is then zeroed).
+
+**Fix** — `docs/patches/livecrash_nvbeqdef_raw_ecoreg.patch`: NVBEQDEF tests that READ with IOSTAT and, only when it fails,
+cuts the division as NVB_REGION_CHECK does ('0000' when it is not one of the 19). Upstream draft: fvs-22.
+
+**Divergence from stock FVS:** only where stock stops. No FVS43 message is added (stock has none here).
+
+**FVSjl.** `nvbeqdef` (fiavbc.jl) does the same. FVS_InvReference shows the equation as NVBEQDEF built it (`NVBM332122`).
+Cases: `<v>_<loc>_m*` in test/fixtures/legacyvol/voleqnum_cases.txt.
+
+## volume/fvsoldgro.f (AK OCFVOL) — HEST tested unset, `R**32` and `R**33` underflow ⇒ SIGFPE on `VOLUME … 5` with FFE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSak_up exits 136 on any FFE stand with `VOLUME` field 7 = 5: fire/base/fmsvol.f sends METHC 5 to OCFVOL →
+FVSBRUCEDEMARS → FVSOLDGRO (D ≥ 9, H > 40), which stops at fvsoldgro.f:55. VOLS itself does not get there.
+
+**Root cause.** (a) `IF(HEST.GT.0.01)BK=BRATIO(…)` tests HEST for every tree, but it is set only when H < 0.01; (b) PROF1's
+`R**32` underflows for R < 0.0655 and (c) the integral's `(1./33.)*R**33` for R < 0.079 (a point near the tip).
+
+**Fix** — `docs/patches/livecrash_ak_fvsoldgro_underflow.patch`: `HEST=0.0` at entry; the two terms are 0 below those limits,
+where they are > 20 orders of magnitude below the `R**1.5` / `R**2.5` they are subtracted from. Upstream draft: fvs-23.
+
+**Divergence from stock FVS:** none on a run that stock completes (stock never returns from this routine under the traps).
+
+**FVSjl.** `ocfvol_brucedemars` / `_fvsoldgro` (legacy_vol.jl) carry the same two limits. Cases ak_f5, ak_f5x, ak_1005_y_ffe5,
+ak_1004_y_ffe5 in test/fixtures/legacyvol, oracle `/workspace/.fvsup/tmp/volbf1225/FVSak_vol`.
+
+## ON volume methods 5, 6 and 9 — NVEL calls with too few arguments ⇒ SIGSEGV; blank-less VOLEQ loses FVS_InvReference (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSon_up exits 139 at the first tree with `VOLUME` field 7 = 5 or 6, or `BFVOLUME` field 7 = 6 or 9. Method 8
+(default), the CFVOLEQU / BFVOLEQU regressions and the methods that give no volume run.
+
+**Root cause.** canada/on/varvol.f and ls/gvrvol.f kept old argument lists: (a) NATCRS's five `R9CLARK` calls lack
+`TLOGS,NUMLOGP,NUMLOGS` (r9clark.f:283 `TLOGS = 0`); (b) GVRVOL's five `R9VOL` calls lack `MTOPP`; (c) `ENTRY OCFVOL` hands GVRVOL
+`BTKFLG`, a dummy argument of the other entries only; (d) fire/base/fmsvol.f calls NATCRS with the U.S. list, ON's has 13
+arguments; (e) canada/on/sitset.f never blanks `VOLEQ*11` and VOLEQDEF fills 10 characters: the 11th is a NUL in this build,
+it ends the INSERT text in dbsreference.f, and FVS_InvReference has no row from the first such species on.
+
+**Fix** — `docs/patches/livecrash_on_nvel_call_args.patch`: the calls completed (GVRVOL's MTOPP = BFTOPD), a local logical for
+(c), an ON copy of fmsvol.f for (d) (bin/FVSon_sourceList.txt), `VOLEQ=' '` as in ls/sitset.f for (e). Upstream draft: fvs-24.
+
+**Divergence from stock FVS:** none on a run that stock completes, except the FVS_InvReference rows of (e). Stock vs patched:
+60/60 tiered ON keyfiles identical; of 103 synthetic stands 30 are identical, 6 (`VOLUME` 9, `BFVOLUME` 5) differ only by those
+rows, and stock dies on 67.
+
+**FVSjl.** ontario/volume.jl (`on_natcrs`, `on_gvrvol`, `on_cfvol`, `on_bfvol`). FVSjl also reproduces R9VOL's write into a blank
+VEQNNB under METHC 5 (r9vol.f:46-49: FVS_InvReference BFVolEq `       000`). Cases on_* in
+test/fixtures/legacyvol/voleqnum_cases.txt, oracle `/workspace/.fvsup/tmp/volbf1225/FVSon_vol`.
+
+## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
+
+**Symptom.** Live FVSak_up SIGFPE in DGF (`dgf.f:549` ← dgdriv.f:377 ← cratet.f:600 calibration ← fvs.f:207) on the
+synthetic red-alder/alder fixture test/fixtures/southeastalaska/akcur (108 trees, D 3-29", three heights each).
+
+**Root cause.** Tree 55 (AD, D = 3.0"): BASEDG = 5.1E-12 ⇒ DGPRED = 2.3E-11, so `DUP = D + DGPRED` rounds to D in
+Float32, TEMPD2 = TEMPD1 (both 0x403A0337) and `LOG(0)` raises divide-by-zero. The next statement already floors DDS at
+-9.21; −Inf + COR + DGCON would land there (same class as the CS `livecrash_dgf_alog0.patch`).
+
+**Fix** — `docs/patches/livecrash_ak_dgf_log0.patch`: compute the argument, take the -9.21 floor when it is ≤ 0, else
+`LOG(arg)+COR+DGCON` as before. Upstream report draft: /workspace/.postswap/resume/upstream_ak_dgf_log0.md.
+
+**Private oracle.** `/workspace/.fvsup/tmp/akdgf/FVSak_dgffix` (`build.sh <dgf.f> <out>`, relink sha256-checked, only
+dgf.o swapped). Zero regression: tiered/ak + southeastalaska keyfiles 96/96 identical (akcur, the crasher, excluded).
+
+**FVSjl.** Julia's `log(0f0) = -Inf32` reaches the same floor; jl akcur = FVSak_dgffix (FVS_Summary, 1990 + 2000
+FVS_TreeList, 108 records, bit-identical) — test/unit/test_ak_port.jl now checks the 2000 list (akcur_2000.live.csv).
+
+## base/exbm.f `ENTRY BMIN` writes JOPPRT/IRECNT (dummies of ENTRY BMPPIN) ⇒ SIGSEGV on any BMIN keyword (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSbc_up (and every build: all `bin/FVS*_sourceList.txt` link the `base/exbm.f` WWPB stub) dies with
+SIGSEGV at exbm.f:128 ← initre.f `CALL BMIN(LKECHO)` on any keyfile with a `BMIN … END` block while keyword echo is on.
+
+**Root cause.** `JOPPRT` and `IRECNT` are dummy arguments of `ENTRY BMPPIN` only; in `ENTRY BMIN` they are not associated
+(F2018 15.6.2.5), so the echo WRITE dereferences a stale pointer (the FORMAT also has `A8` for the integer IRECNT).
+
+**Fix** — `docs/patches/livecrash_exbm_bmin_echo.patch`: drop the echo WRITE and report like the sibling stubs (exmpb.f
+MPBIN, exdftm.f DFTMIN): `CALL ERRGRO(.TRUE.,11)` and return (LKECHO kept referenced via LDANUW). Upstream report draft:
+/workspace/.postswap/resume/upstream_exbm_bmin.md.
+
+**Private oracle.** `/workspace/.fvsup/tmp/swap1/FVSbc_bmfix` (`build.sh <v> <unit> <patched.f> <out>`: relinks FVS<v>_up's
+objects, sha256-checked, swaps only exbm.o). With BMIN: rc 30, FVS11 + FVS01 per BMIN sub-keyword, run completes. Zero
+regression by construction: the patched lines execute only inside ENTRY BMIN, which every stock run that reaches it crashes.
+
+**FVSjl.** BC already stubs BMIN (ext_stub_keywords ⇒ FVS11 / FVS01s, bit-identical .sum + FVS_Error vs FVSbc_bmfix).
+The western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
+FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while FVSjl still runs those extensions there. The comparison with private
+builds of the original code, and what will be rejected, is under "Known open items" in CERTIFICATION_STATUS.md.
+
+## organon/execute2.f:909 EDIT_RUN reads an unset B0 for western hemlock (FIA 263) under SWO ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSoc_up SIGFPE in EDIT_RUN (`execute2.f:909` ← EXECUTE ← oc/dgdriv.f) whenever a WH record is reached
+before any other species has set B0 — the "38 identical crashes, execute2.f:909 ×30" seen on PN/WC FIA stands run in OC
+(varmrt section above). Minimal repro: the OC ECON fixture with its first two records changed to WH
+(test/fixtures/econ_logs/ocwh.{key,tre}).
+
+**Root cause.** The height-sanity loop `PHT = 4.5 + B0·DBH/(1 − B1·DBH)` sets B0 per species, but `CASE(263)` assigns it only
+`IF(VERSION .EQ. 2 .OR. VERSION .EQ. 3)` / `IF(VERSION .EQ. 4)`; OC runs SWO (VERSION 1), so B0 keeps the previous tree's
+value — or uninitialised stack memory for the first tree (an instrumented build read B0 = 0x00000000 for records 1-2;
+the stock build traps). PHT only sets TWARNING(I), which nothing on the FVS side reads, so the value has no effect on any
+output — only the trap does.
+
+**Fix** — `docs/patches/livecrash_organon_edit_run_b0.patch`: `CASE(263)  B0=19.04942539` for every version (both
+existing branches already use that value). Upstream report draft: /workspace/.postswap/resume/upstream_organon_edit_run_b0.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/swap1/FVS{oc,op}_e2fix` (swap1/build.sh, relink sha256-checked, only execute2.o
+swapped). Zero regression stock vs patched (.sum + .out): every tiered/oc + oregoncoast + econ_logs/oc* keyfile 105/105,
+tiered/op + olympic + econ_logs/op* 103/103 (the one crasher in both builds is oporg, the known fvs-17 voleqns.f:844).
+
+**FVSjl.** jl does not model the warning-only check; jl ocwh = FVSoc_e2fix (FVS_Summary, FVS_EconSummary,
+FVS_EconHarvestValue bit-identical); locked by the `ocwh` case of test/integration/test_econ_logs.jl.
+
+## {oc,op}/dgdriv.f ALOG(0): an EXECUTE stopped by EDIT_RUN hands back DGRO = 0 ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+**Symptom.** Live FVSop_up / FVSoc_up SIGFPE at `op/dgdriv.f:436` / `oc/dgdriv.f:448`
+(`DDS = ALOG( (DIAGR * (2.0 * DBH(I) * BARK + DIAGR)) )` ← GRINCR ← TREGRO) on any stand with no stand age that is clear-cut
+in cycle 1 and replanted with a big-6 species (5-year cycles). Repro: test/fixtures/ocop_clearcut/{opcca0,occca0}
+(op0.db / oc0.db = the clearcut fixtures with FVS_STANDINIT_COND.AGE blanked). Likely the same site as the
+"dgdriv.f:448 ×3" OC crashes noted in the varmrt section above (not re-run: no sweeps).
+
+**Root cause.** SITSET makes an ageless stand uneven-aged (`{oc,op}/sitset.f:314-320` INDS(4)=0). The clear-cut cycle's DGDRIV
+finds ITRN=0 and declares a bare-ground plant (`dgdriv.f:129-132` INDS(4)=1, INDS(11)=1). The next DGDRIV computes
+`STAGE = IAGE+IY(ICYC)−IY(1) = 5`, `BHAGE = STAGE−5 = 0` (`dgdriv.f:190-196`), and EXECUTE's EDIT_RUN flags
+`EVEN .AND. BHAGE .LE. 0` (SERROR(6), `organon/execute2.f:528-530`) ⇒ ERROR ⇒ EXECUTE RETURNs (`execute2.f:158-162`) before it
+zeroes or writes a single output. DGDRIV only reports IERROR under DEBUG (`dgdriv.f:369-416`) and goes on to fold
+/ORGANON/ DGRO into WK2: never written (ORGANON has not run in this stand) ⇒ DGRO = 0 ⇒ `ALOG(0)` traps under the makefile's
+`-ffpe-trap=invalid,zero,…`. (Measured with an instrumented FVSop: ICYC 2 IERROR=1, SERROR(6)=1, STAGE=5, BHAGE=0, INDS(4)=1.)
+The same stop is reachable in a stand where ORGANON already ran (e.g. SERROR(16): a second thin booking after a
+BART(1)=0 one), where the copy-back silently reads the previous EXECUTE's DGRO/HGRO/CR2/MORTEXP by slot.
+
+**Fix** — `docs/patches/livecrash_organon_dgdriv_alog.patch`: guard the argument, `IF(arg .LE. 0.0) DDS=-9.21 ELSE
+DDS=ALOG(arg)` — −9.21 is the routine's own floor on the next line, so every non-trapping run is unchanged. The ignored
+IERROR itself is left as FVS has it (that is the behaviour being ported). Upstream report draft:
+/workspace/.postswap/resume/upstream_organon_dgdriv_alog.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/dgdlog/FVS{op,oc}_dgdfix` (swap1/build.sh: stock objects, relink sha256-identical to
+FVS{op,oc}_up first, only dgdriv.o rebuilt from dgdriv.{op,oc}.fix.f). Zero regression stock vs patched (.sum + .out, date/time
+masked): every tiered/op + olympic + econ_logs/op* + ocop_clearcut/op* keyfile 106/106, tiered/oc + oregoncoast + econ_logs/oc*
++ ocop_clearcut/oc* 109/109 (the ageless repro cases excluded; the crashers in both builds are oporg, the known fvs-17
+voleqns.f:844, and ocwh, the EDIT_RUN B0 trap above, which this build does not carry).
+
+**FVSjl.** `organon_edit_run_error` (oregoncoast/organon_execute.jl) ports EDIT_RUN's reachable checks for the growth-cycle
+EXECUTE; on an error the cycle copies back `organon_com` (/ORGANON/ DGRO/HGRO/CR2/MORTEXP as the COMMON holds them,
+`organon_common_store!`) and STOR is not updated; `{op,oc}_organon_dds` floors arg ≤ 0 like the patch. jl opcca0/occca0 =
+FVS{op,oc}_dgdfix (.sum + every FVS_TreeList/FVS_StrClass column) — test/integration/test_ocop_clearcut.jl.
+
+## fire/sn|cs/fmcfmd.f:131-151 uninitialised `MOISWT` read in the low-fuel-model weights — SIGFPE on the strict build (FIXED: source init, validated 2026-12-23)
+
+`MOISWT(ICLSS)` is a local array that is never initialised. In the hardwood / hardwood-pine / pine-hardwood branch
+(IFFEFT 1-3, SMALL ≤ 6) only ONE element is assigned when the 3+-inch moisture MOIS(1,4) is ≤ 0.15 (`MOISWT(9)=1`) or
+> 0.25 (`MOISWT(8)=1`); lines 146-150 then read BOTH `MOISWT(8)` and `MOISWT(9)`. The other one is stack garbage: on the
+strict oracle (automatic locals, `-ffpe-trap=invalid,zero,underflow,overflow,denormal`) the product at :149
+`EQWT(8) = (1.0 - (SMALL - 4)/2)*MOISWT(8)` traps (MEASURED FVSsn_up, SN FFE stand with `MOISTURE 1995 5 8 12 15 50 100
+120` + `SIMFIRE 1995` — MOIS(1,4)=0.15: SIGFPE fmcfmd.f:149 ← fmburn.f:400 ← fmmain.f:170). On a release build the
+garbage weight silently enters the FMDYN fuel-model weighting. CS carries the identical code (fire/cs/fmcfmd.f).
+
+FIX: `MOISWT = 0.0` before the `SELECT CASE (IFFEFT)` (the intended "the other model gets no weight"). FVSjl already
+zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecrash_fmcfmd_moiswt_uninit.patch. VALIDATED:
+a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
+it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
+assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+## htgf.f ALOG(DG): a MISTGMOD proportion <= 0 zeroes DG ⇒ SIGFPE in AK/CI/IE/KT height growth (FIXED: private oracles, 2026-12-23)
+
+**Symptom.** Live FVSak_up / FVSci_up / FVSie_up / FVSkt_up SIGFPE in HTGF (← GRINCR ← TREGRO) in the first cycle when a MISTOE
+block carries `MISTGMOD` with a proportion of 0 (or a negative one) for an infected tree's DMR class:
+ak/htgf.f:286, ci/htgf.f:440, ie/htgf.f:151, kt/htgf.f:114. The other western variants complete the same run.
+Repro: test/fixtures/mistmod/{ak,ci,ie,kt}_zero.key.in (MISTGMOD 0.0 0.0 −0.5 −0.5 0.0 0.0 + MISTPINF).
+
+**Root cause.** `mistoe/misdgf.f:150-161` clamps MISDGF to [0,1] and misin.f option 7 documents values near 0 as valid, so
+DGDRIV's `DG(I)=DG(I)*MISDGF(I,ISPC)` can be exactly 0. The Wykoff height-growth form then takes its log:
+`HTG(x)=EXP(CON+HDGCOF*ALOG(DG(x)))+BIAS` (ie/ci/kt, central record and both tripled copies), and AK's
+`B6*LOG(DG10)` with `DG10 = DGLT/BRAT`, DGLT being DG(I) *before* the routine's own `IF(DG(I).LE.0.) DG(I)=0.0001` (:245).
+The repository makefile builds with `-ffpe-trap=invalid,zero,…`, so log(0) traps.
+
+**Fix** — `docs/patches/livecrash_htgf_alog_dg.patch`: ie/ci/kt `IF(DG(x).GT.0.0) THEN <expression> ELSE HTG(x)=BIAS` (EXP(−∞) = 0,
+the untrapped value); ak `IF(DG10.LE.0.0) THEN HTG(I)=0.1; GO TO 161` (the untrapped path ends at the routine's own
+`IF(DG(I).LE.0.04) HTG(I)=0.1`). Upstream report draft: /workspace/.postswap/resume/upstream_htgf_alog_dg.md.
+
+**Private oracles.** `/workspace/.fvsup/tmp/htgfdg/FVS{ak,ci,ie,kt}_htgfix` (build.sh: stock objects, relink sha256-identical to
+FVS<v>_up first, only htgf.o rebuilt). Zero regression stock vs patched (.sum + .out, date/time masked): every tiered keyfile of
+the four variants, 442/442 identical (regress.py).
+
+**FVSjl.** IE/CI/KT HTGF take the EXP term as 0 for DG ≤ 0 (central and tripled copies; previously the central record was skipped
+with HTG 0 and its copies left flat); AK already reached HTG 0.1. jl {ak,ci,ie,kt}_zero = the patched builds (.sum +
+FVS_TreeList + FVS_DM_*) — test/integration/test_mistmod.jl.
+
+## SPDECD accepts the blank species slots (WC 6/38, PN/OP 38) ⇒ PLANT with that index SIGFPEs in smhgdg.f:279 (NOT patched: invalid input)
+
+**Symptom.** Live FVSwc_up (and FVSpn_up / FVSop_up for 38) SIGFPE at `vwc/smhgdg.f:279` (← ESSUBH ← ESTAB ← ESNUTR ← GRADD)
+when an ESTAB `PLANT` (or any SPDECD species field) names species 6 or 38 by number. Those JSP slots are blank (`'   '`,
+wc/blkdat.f:136-142) and carry no coefficients, so `HG5=DGS/BETA(ISPC)` divides by BETA = 0. Tree records cannot reach them
+(a blank / "6" / "38" tree code maps to OT); only SPDECD's numeric index does (it accepts any 1..MAXSP).
+Repro: scratchpad crw/pl.key (WC thinmist tree list + `PLANT 1991 6 300` / `PLANT 1991 38 300`).
+
+**Not patched.** A slot without a code is not a species; the fix belongs in input validation (SPDECD should reject an index
+whose JSP code is blank, like an out-of-range one), not in a value for the growth equations. FVSjl fails on the same input
+(NaN in the establishment height growth). The only other consumer, FMCROWW with SPIE 0 (fmcrow.f ISPMAP 0 for these slots),
+is ported from the reading (zero crown, test_core_resid.jl) — unreachable live for the same reason.
+
+## DBS user-SQL defects (dbsprssql.f, dbsin.f STANDIN) — reproduced faithfully; item 1 can crash (RVAL patched 2026-12-24)
+
+1. **dbsprssql.f:56-73 inverted ALGKEY test.** For a `%NAME%` token in a scheduled SQLIN/SQLOUT, `CALL ALGKEY(CTOK,…,IRETVAL,IRC)`
+   returns the variable code in IRETVAL (non-zero when found) and EVLDX never changes it, yet the substitution is taken under
+   `IF(IRETVAL.EQ.0)`. A variable ALGKEY knows becomes ` NULL`; an unknown name substitutes RVAL — a local that the
+   `-fno-automatic` build keeps from the last EVLDX call. MEASURED FVSsn_up (test/fixtures/dbssql sn_sql): `%BBA%` ⇒ NULL,
+   `%ZZQQ%` ⇒ the BBA value. Intended: `IF(IRC.EQ.0)`.
+   **Crash (2026-12-24):** the strict/stock build is NOT `-fno-automatic`, so RVAL is an uninitialised stack local whenever
+   no EVLDX call in this invocation defined it; IFIX of the garbage traps (`-ffpe-trap=invalid`): SIGFPE at dbsprssql.f:103
+   (DBSEXECSQL ← DBSEVM ← EVTSTV ← FMMAIN fmmain.f:220). MEASURED FVSsn_up: a dated SQLOUT with `… WHERE name LIKE 'FVS%'`
+   (the text after the lone '%' becomes an unknown "token") on a two-stand FFE run, exit 136, no further output. Patch
+   docs/patches/livecrash_dbsprssql_rval_uninit.patch (`SAVE RVAL` + `DATA RVAL/0.0/` — keeps the inverted test, makes the
+   stale value defined: the last EVLDX value of the run, 0 before any). Private oracle
+   /workspace/.fvsup/tmp/dbst1224/sn/FVSsn_rvalfix (build.sh sn); byte-identical to FVSsn_up on test/fixtures/dbssql (all
+   tables.sha256). FVSjl (`ev_x.sql_rval`, io/dbs_sql.jl) follows the patch, 0 at the start of a run and carried from stand to stand; case
+   test/fixtures/dbs_timing sn_pct (`%NoSuchVar%` first ⇒ 0; LIKE 'FVS%' fails to prepare, no crash; `%BBA%,%NoSuchVar%` ⇒
+   NULL, BBA). Upstream draft: /workspace/.postswap/resume/upstream_dbsprssql_rval_uninit.md.
+2. **dbsprssql.f FVSCASE leaves KODE = 0.** The FVSCASE branch never sets KODE = 1, so a statement whose last substitution is
+   `%FVSCASE%` fails with "SQLOUT/SQLIN PARSING FAILED".
+3. **dbsin.f option 7 STANDIN can never succeed.** DBSIN_GETCMD always appends ';' to the column list, which DBSPRS keeps on
+   the last column, so the built statement is `SELECT c1,c2; FROM FVS_StandInit …`; the prepared statement ends before FROM.
+   MEASURED FVSsn_up (dbssql sn_standin): "no such column", SQL COMMAND FAILED. (Inv_Year is also IY(1) at keyword time, 0
+   unless INVYEAR came first.)
+
+## base/algcmp.f:340-344 exponent number without a '.' ⇒ READ(G20.0) runtime error, run aborted (FIXED: private oracle, 2026-12-23)
+- ALGCMP scans `1E-1` / `2E3` / `1E+2` as one number token (the 'E' may take its sign, :302-311), then appends '.' to any
+  number token without one (:340-343) ⇒ `1E-1.`, which `READ (CTOK,'(G20.0)') RLNUM` (:344, no IOSTAT) cannot convert:
+  "Fortran runtime error: Bad value during floating point read", exit status 2, no output tables. Same for any unreadable
+  number token (`3E`, `3NE4`). MEASURED FVSsn_up: `COMPUTE … X = 1E-1*10` aborts while reading the keywords.
+- Patch docs/patches/algcmp_number_read.patch: no '.' appended when the token has an 'E'; `IOSTAT` ⇒ GOTO 470 ("AN ILLEGAL
+  VARIABLE WAS FOUND", IRC 7 ⇒ FVS12). Private oracle /workspace/.fvsup/tmp/algfix/<v>/FVS<v>_algfix (build.sh <v>);
+  byte-identical to FVSsn_up on test_em_functions sn_err. jl (ev_compile) follows the patched semantics; case sn_algnum.
+  Upstream draft: /workspace/.postswap/resume/upstream_algcmp_number_read.md.
+
+## Event-monitor expression semantics FVS has that are easy to mistake for bugs (reproduced, not patched)
+- A COMPUTE of a logical expression stores XREG(1) — the first value left at the bottom of the real stack — not 1/0:
+  `X = 3 NE 4` = 3, `X = YEAR GT 0` = YEAR (algevl.f 1020: ILSTK+IXSTK = 1 is "ok", EVTSTV reads XREG(1)).
+- Only '(' ',' and the logical/relational operators make a following '-' unary (LSTONE, algcmp.f); after `* / + - **` it
+  is binary, so `2*-3`, `2--3`, `2**-2` underflow ⇒ undefined (write `2*(-3)`). `**` is LEFT-associative (pop on equal
+  precedence): `2**3**2` = 64. Bare operator words are operators anywhere (`EQ 3 4` = 3; `X = AND` underflows).
+- A ')' or ',' with no '(' on the operator stack leaves NTMP = 1 (the DO variable after a full loop), so the bottom
+  operator is emitted twice: `1+2)` ⇒ `1 2 + +` ⇒ undefined (no compile error).
+
+## base/triple.f:94-99 — six FIAVBC arrays are written to slot ITRN instead of the new copy ITFN (EMULATED, no patch)
+TRIPLE copies every per-record attribute of record I to its two new copies ITFN = ITRN+2I−1 and ITRN+2I, but six of the
+FIAVBC (LFIANVB) arrays use the wrong subscript:
+```
+      FOLI_BIO(ITRN) = FOLI_BIO(I)          ! triple.f:94  (ABVGRD_BIO/MERCH_BIO/CUBSAW_BIO above use ITFN)
+      ABVGRD_CARB(ITRN) = ABVGRD_CARB(I)    ! :95
+      MERCH_CARB(ITRN) = MERCH_CARB(I)      ! :96
+      CUBSAW_CARB(ITRN) = CUBSAW_CARB(I)    ! :97
+      FOLI_CARB(ITRN) = FOLI_CARB(I)        ! :98
+      CARB_FRAC(ITRN) = CARB_FRAC(I)        ! :99
+```
+Effect: (1) a tripled copy keeps whatever its slot held for these six values — what TREDEL left there (TREMOV swaps,
+tremov.f:65/133/172), 0 for a never-used slot; (2) slot ITRN is overwritten 2·ITRN times and ends with record ITRN−1's
+values (the I = ITRN pass copies the slot onto itself). ie/vols.f recomputes all six for every record with PROB > 0
+(ie/vols.f:130 `IF(P.LE.0.0) GO TO 200`), so the defect is visible only on records VOLS skips: records whose PROB a
+cycle's mortality drove to 0 report the stale values in FVS_FIAVBC_TreeList (and anything reading them before the next VOLS).
+MEASURED (FVSie_up, FIAVBC + FFE SIMFIRE/SALVAGE 2010, IE stand 3285544010690 = test/fixtures/fiavbc/ie_ffe): the 2012
+FVS_FIAVBC_TreeList rows of the tripled copies (TreeIndex 115-120) of three dead subalpine-fir seedling records report
+CarbFrac 0 while their parent records report 0.481; FVSjl copying the parent gave 0.481 (6 cells).
+FVSjl reproduces it (`triple_fvb6_slot!`, src/core/trees.jl, called from `triple_records!`; per-slot shadow
+`TreeList.stale_fvb6` maintained by `_stale_slot!` in TREDEL). The intended code is `…(ITFN) = …(I)` for all six.
+No patch or upstream draft (the effect is limited to FIAVBC outputs of PROB-0 records).
+
+## BC / ON: FIAVBC (keywds.f option 147) falls through the INITRE computed GO TO into PROCESS (EMULATED, no patch)
+Both builds take their keyword table from the shared base/keywds.f (FIAVBC = entry 147), but their own INITRE dispatch
+stops short of it: canada/bc/initre.f:228-243 `GO TO (…, 14600), NUMBER` has 146 targets and metric/vbase/initre.f
+(ON) 145. An out-of-range computed GO TO continues with the next statement, which is option 1 (PROCESS). Their DBSIN
+(metric/dbsqlite/dbsin.f) has no VBCSUMDB/VBCTRLDB/VBCCUTDB/VBCATRDB either (dbsqlite/dbsin.f:51-52 adds them as 40-43).
+MEASURED (FVSbc_dbfix on BC SkyRanch-Control, FVSon_up on ON 21047926010661; keyfile = test/fixtures/fiavbc/pn_db
+layout): the main output echoes `FIAVBC     PROCESS THE STAND.`, the stand is projected without any NSVB volume or
+FIAVBC table, the keywords after FIAVBC start a second stand (blank StandID, FVS08 "TOO FEW PROJECTABLE TREE RECORDS"),
+and each VBC*DB record raises FVS01 "INVALID KEYWORD". No crash. FVSjl reproduces both (keyword_dispatch.jl: FIAVBC ⇒
+`:process` for BC/ON; VBC*DB ⇒ ERRGRO 1); fixtures bc_proc / on_proc place FIAVBC where PROCESS would be. The intended
+behaviour (an NSVB port for these builds' own vols.f) does not exist in FVS, so there is nothing to patch.
+
+## organon/vols.f (OC/OP) under FIAVBC: unsubscripted `CUBSAW_CARB = 0` and no `SCFV(I) = SCF` (EMULATED, no patch)
+organon/vols.f:357 writes `CUBSAW_CARB = 0` where ie/vols.f:226 writes `CUBSAW_CARB(I) = 0`; on the whole array this zeroes
+every record's sawlog carbon at each record VOLS processes, so after VOLS only the last processed record (the last live
+one, or at the inventory the dead record in slot MAXTRE) keeps a nonzero CUBSAW_CARB. organon/vols.f also omits
+ie/vols.f:207-208 (`… .OR. LFIANVB) SCFV(I)=SCF`), so the sawlog cubic of OC/OP stays 0 under FIAVBC, and it leaves MCFV
+without the cubic defect (`IF(.NOT.LFIANVB)`, :452) while applying the board defect to SCFV unconditionally (:537/:540).
+MEASURED (FVSop_up, OP 12973618010497 = fixture op_db): FVS_FIAVBC_TreeList has exactly one record per year with
+SawCarb > 0 (TreeIndex 3000 at 2005, 6 afterwards) and SCuFt = 0 everywhere; FVS_FIAVBC_Summary SawCarb is that one
+record's value. FVSjl reproduces it (`_fiavbc_override!` with `scfv0`). Intended: `CUBSAW_CARB(I) = 0` and the
+ie/vols.f SCFV assignment. No patch (the volume and the other biomass outputs are unaffected).
+
+## estb/estime.f `SQRVEC(IYR−IEVTYR+1)` has no bound check — index > 20 reads past the array (NOT patched: unreachable)
+
+`SQBWAF = Σ SQRVEC(IYR−IEVTYR+1)` over the BUDWORM years in `[IEVTYR, KDT]` indexes the `REAL SQRVEC(20)` DATA table
+(SQRVEC(k) = √k − √(k−1)) with no check. Past 20 it reads whatever the linker placed after it — in FVSie_up, 16 bytes of
+padding and then estock.f's `SHAB` DATA — so the result is binary-specific. ESNUTR keeps every caller at k ≤ 20: a tally is
+cancelled once `KDT+1−IDSDAT > 20` (esnutr.f:192), the AUTOES ingrowth IDSDAT is `IY(ICYC+1)−20`, and ZMECH/ZBURN/KDTOLD
+lie inside those windows. FVSjl (`es_estime`) continues the table's own formula √k − √(k−1) past 20 instead of mimicking
+a layout-dependent read. Upstream fix: extend the formula or clamp the index.
+
+## ci/htgf.f:466-472 the DEBUG trace formats locals the woodland branches never set — SIGFPE on the strict build (NOT patched: DEBUG only)
+
+With `DEBUG` on, `WRITE (JOSTND,9000) HTG(I),CON,HTCON(ISPC),H2COF,D,WK1(I),HGLH,HTNEW,HDGCOF,…` runs for every tree, but
+the CI woodland species (CASE 14, 15 — e.g. curlleaf mountain-mahogany) compute HTG without assigning CON/H2COF/D/HGLH/
+HDGCOF. Formatting the uninitialised REALs trapped (`-ffpe-trap=…,denormal`) inside libgfortran: FVSci_up SIGFPE at
+htgf.f:468 on FIA 12276084010690 (`DEBUG` + any ESTAB). Without DEBUG nothing reads them, and FVSjl has no DEBUG trace, so
+no projection is affected. Upstream fix: initialise those locals (or print them only on the branches that set them).
+
+## vbase/prtrls.f FORMAT 20 (eastern TREELIST record with PROB or dead PROB ≥ 9999.9995) ⇒ runtime error, run aborted (FIXED: private oracle, 2026-12-23)
+- PRTRLS writes an eastern (CS/LS/NE/SN) TREELIST record with FORMAT 21, or with FORMAT 20 when `P` or `DP` ≥ 9999.9995.
+  FORMAT 20 (`A8,1X,2I4,I5,F9.3,…`) is an old layout that no longer matches the item list: item 3 is the A2 species code
+  `NSP(ISP(I),1)(1:2)` and meets the second `I4` ⇒ "Fortran runtime error: Expected INTEGER or UNSIGNED for item 3 in
+  formatted transfer, got CHARACTER" (prtrls.f:384), exit status 2, no .sum, run aborted mid-projection. The western pair
+  23/24 is correct (24 = 23 with F8.2 probabilities). MEASURED FVSls_up: east_sweep/ls_176140322010661 + `VOLUME …5`, FFE
+  SIMFIRE 2 and `TREELIST 0` (a post-fire regen record of ≥ 10000 TPA) aborts.
+- Patch docs/patches/livecrash_prtrls_format20.patch: FORMAT 20 = FORMAT 21 with F8.2 probabilities. Private oracles
+  /workspace/.fvsup/tmp/prtrls20/FVS{cs,ls,ne,sn}_prtrls20 (build.sh <v>: the untouched relink is sha-identical to
+  FVS<v>_up, then prtrls.o recompiled). Only the .trl text changes: on a non-crashing case (dvee ff_ls_imc0) every DB table
+  and the .sum are identical to FVSls_up. jl writes no .trl text; case test/fixtures/dvee ff_ls_trl20 (golden from the
+  private oracle). Upstream draft: /workspace/.postswap/resume/upstream_prtrls_format20.md.
+
+## fvsvol.f OCFVOL / vvolume/twigcf.f read IMC(0) when FFE volumes a METHC 5 species (CS/LS/NE) — emulated, NOT patched
+- fire/base/fmsvol.f:137-139 sends METHC 5 (DVEE) and 8 to `OCFVOL(…,IT)` with `IT = 0`; OCFVOL's CS/LS/NE branch tests
+  `IMC(IT) .GE. 3` and TWIGCF picks its coefficients by `IMC(I)` (CS 1 ⇒ A else C, VM only for IMC ≤ 1; LS 2 ⇒ ×LSC1;
+  NE VM only for IMC = 1). IMC(0) is one element before the array: in COMMON /ARRAYS/ IDTREE precedes IMC, so it reads
+  IDTREE(MAXTRE) — the id of the first inventory dead record read (intree.f:544-546; fvs.f:352 resets IREC2 but never
+  clears the slot), 0 for a stand without dead records, or a live record's id when the list fills slot MAXTRE. FFE's
+  snag/stem/crown volumes therefore depend on a tree id: first dead id ≥ 3 ⇒ VN = VM = 0 (every bole = the 1-inch cone).
+  No crash (an aliased in-bounds read), so not patched; jl emulates it (src/engine/twigcf.jl `ocfvol_imc0`). MEASURED
+  FVS{cs,ls,ne}_up: test/fixtures/dvee ff_{cs,ls,ne}_imc{0,1,2,…} (NE IMC(0)=1 from a copied stand with that id set to 1).
+- Related, unreachable: ie/vols.f:191-193 (the CS/LS/NE VOLS) calls OCFVOL for METHC 8 into VN/VM but then stores TCF/MCF/
+  SCF, which :169-171 zeroed ⇒ the TWIGS cubic option would report 0. VOLUME/BFVOLUME remap methods 1,2,3,4,7,8 to 6 at
+  read time (vbase/initre.f:1800-1809 FVS48 / :1970-1980 FVS47), so neither this nor OBFVOL/TWIGBF is reached; jl ports
+  the remap. Upstream draft: /workspace/.postswap/resume/upstream_ocfvol_imc0.md.
+
+## canada/newmist (BC NEWSPRED): DMBCI echo WRITE dies on every valid card; DMCAP 0 / small DMCAP trap in DMCYCL (FIXED: private oracle, 2026-12-23)
+
+**(1) metric/newmist/misin.f:1361 DMBCI.** The keyword echo
+`WRITE(JOSTND,2902) KEYWRD,I,KARD(2)(1:3),(BC(I)%Mort(K),K=1,ACTIVE),…` feeds FORMAT 2902
+`(/A8,/T8,'…Agent: ',I2,/T8,'Host species: ',A,' (CODE= ',I2,')',…4F10.1…)` — the `(CODE= ',I2,')'` edit has no integer
+item, so the first REAL (Mort(1)) meets `I2` and gfortran stops the run: `Fortran runtime error: Expected INTEGER or
+UNSIGNED for item 4 in formatted transfer, got REAL` (misin.f:1362 ← initre.f:3448). Every DMBCI card with a valid agent
+(1..5) kills the run while the keywords are read (MEASURED FVSbc_up and FVSbc_dbfix, YSM029-265, `DMBCI 1 PL` + its three
+records). FIX: write the decoded species code, `KARD(2)(1:3),ISPL,` (the `BC(I)%Spp = ISPL` just above).
+
+**(2) canada/newmist/dmcycl.f:509-510 DMCAP pushback.** `New = xPrv + (DMCAP(ISPC)-xPrv) *
+(1.0 - EXP((-1.0/DMCAP(ISPC)) * (xNow-xPrv)))` runs for every crown third of every host record every simulated year.
+The life-history pools are not bounded by DMCAP (YSM029-265 cycle 1: xPrv 2744.6 vs DMCAP 3), so when a third's
+observable loading falls (xNow < xPrv) the argument is (xPrv−xNow)/DMCAP: with DMCAP 1 tree 10 third 3 has
+xNow 2530.8, xPrv 2744.6 ⇒ EXP(213.8) overflows ⇒ SIGFPE (strict trap set) at dmcycl.f:510 ← dmtreg.f:509 ← mistoe.f:252
+← gradd.f:96. DMCAP 0 — what a blank DMCAP field gives (misin.f opt 22: blank or < 0 ⇒ 0) — traps at once on −1.0/0.
+A release build gets ±Inf/NaN pools instead. FIX (guard, every finite stock evaluation bit-identical): no change
+(xNow = xPrv) keeps xPrv (EXP(0) = 1; avoids (−1/0)·0); DMCAP ≤ 0 takes the IEEE limits of the stock expression (growth:
+EXP(−Inf) = 0 ⇒ xPrv + (DMCAP − xPrv); decline: the overflow regime); an argument > 88.72283 or a product that would leave
+the REAL range leaves the pools unscaled (New = xNow ⇒ x = 1, the authors' own commented-out `isnan ⇒ x = 1.0` fallback at
+dmcycl.f:520-527/563-565); an argument < −87 gives 1.0 − EXP = 1.0 exactly without the underflow trap.
+
+Patch (both): docs/patches/livecrash_bc_dmcap_dmbci.patch (`git apply`-clean on upstream-1220 9f4c056d). Private oracle
+`/workspace/.fvsup/tmp/bcdm/fix/FVSbc_dmfix` (build.sh there: relinks FVSbc_up's objects — the untouched relink reproduces
+FVSbc_up's sha256 — recompiling misin.o and dmcycl.o with the stock flags), sha256
+90f5752729f22c8460f3aaa8a6c4f4e48e340981f7683476b3b3bd48f8f1b5d3. Zero regression: identical .sum, FVS_DM_Stnd_Sum_Metric
+and FVS_DM_Spp_Sum_Metric to FVSbc_up on every non-trapping NEWSPRED case of test/fixtures/bcdm (and the earlier DMTABLE /
+DMBCA / DMITUNE-3 / DMCAP-6 / DMCAP-PL-2 / DMLIGHT runs). With the fix, `DMCAP 0` runs to completion and `DMBCI` runs
+(inert: BC agents act only through activity 2010, which nothing schedules — DMBCA files MISTHMOD's 2004). FVSjl ports the
+guard as `dm_pushback` (src/variants/britishcolumbia/newspred.jl); goldens cap0/bci come from FVSbc_dmfix.
+**OPEN:** `DMCAP 1` on YSM029-265 is still not runnable — past the dmcycl.f guard the pools leave the REAL*4 range and the
+patched oracle traps at dmadlv.f:283 (`Loss = VecWt * Op`); FVSjl stops with an InexactError (NaN → Int). Once DMCAP is far
+below the pool magnitude the NISI pools diverge, so there is no finite reference; no test case.
+Upstream draft: /workspace/.postswap/resume/upstream_bc_dmcap_dmbci.md.
+
+## fire/vbase/fmburn.f + fmpofl.f (and the canada/metric copies) scorch height 63/(140−T): T = 140 °F divides by zero ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
+
+The Van Wagner scorch height `SCH = (63.0 / (140.0 - ATEMP)) * (BYRAM ** (7.0/6.0) / (BYRAM + FWIND ** 3.0) ** 0.5)` is
+singular at 140 °F (60 °C, the lethal foliage temperature) and no code path guards it. It occurs in four sources, each at
+two sites (surface fire and the crown-fire FINTEN recompute):
+
+| source | sites | linked by | temperature |
+|---|---|---|---|
+| fire/vbase/fmburn.f | :471, :579 | all 22 US FFE variants | SIMFIRE field 4, `ATEMP = INT(CPRMS(3))` (fmburn.f:286) |
+| canada/fire/bc/fmburn.f | :490, :599 | BC, ON | the same, after metric fmin.f converts °C (`ARRAY(4)*CtoF1+CtoF2`) |
+| fire/vbase/fmpofl.f | :162, :190 | all US FFE variants | POTFTEMP (fmin.f opt 36), REAL, not truncated |
+| metric/fire/vbase/fmpofl.f | :198, :233 | BC, ON | POTFTEMP in °C (metric fmin.f) |
+
+(wwpb/bmfire.f:308 has the same expression, but there ATEMP is hard-coded to 70 or 90 °F, bmfire.f:131-164, so it cannot be reached.)
+
+Because SIMFIRE truncates, every temperature in [140, 141) °F traps, which in the metric builds is 60.0 to 60.55 °C.
+MEASURED (all with `ulimit -c 0`):
+- FVSie_up 3356357010690, `SIMFIRE 2 , , 140`: SIGFPE at fmburn.f:472, called from fmmain.f:170 and gradd.f:118.
+- FVSie_up, `POTFTEMP 140 140`: SIGFPE at fmpofl.f:163, called from fmmain.f:196. This is the potential-fire report, which runs every cycle.
+- FVSbc_up YSM029-265, `SIMFIRE` at 60 °C and at 60.1 °C: SIGFPE at canada/fire/bc/fmburn.f:491.
+- FVSbc_up, `POTFTEMP 60 60`: traps.
+
+A release build instead gets SCH = +Inf (or NaN if BYRAM is 0), and that value then flows into FMEFF and the reports.
+
+On the strict oracles the neighbouring temperatures run. 139 °F gives Scorch_Ht 32069 ft. 141 °F gives a negative scorch
+(−32069 ft) and 150 °F gives −3207 ft. That is a second consequence of the same singularity, and it is non-trapping in the US
+variants (see the sprout-age bug below).
+
+FIX (minimal guard; every non-trapping input stays bit-identical): `SCHDEN = 140.0 - T; IF (SCHDEN .EQ. 0.0) SCHDEN = 1.0`.
+A zero denominator becomes 1, which is the value at 139 °F, the nearest temperature SIMFIRE can represent below the pole.
+This matches the physical limit from below: at the lethal temperature the whole crown scorches.
+Temperatures above 140 °F keep their stock (negative) scorch. The upstream note proposes rejecting T ≥ 140 when the keyword is read instead.
+
+Patch: docs/patches/livecrash_fmburn_scorch140.patch (`git apply`-clean on upstream-1220 9f4c056d).
+
+Private oracles: /workspace/.fvsup/tmp/fm140/FVSie_fm140 and FVSbc_fm140. They are built by build.sh in that directory, which
+relinks FVS{v}_up's objects (the untouched relink reproduces the strict sha256) and recompiles fmburn.o and fmpofl.o with the
+stock strict flags. The sha256 values are:
+- FVSie_fm140: 88dd69144be11b5915db4d1c4f6f92ab971511b6f6131ecbe0701325ee971764
+- FVSbc_fm140: 955e644d0645e3243f529d9b92d6f84c9be734cd9f5788f1a01a3782ab9149c4 (scorch guard only; rebuilt 2026-12-23 with the htgf/regent guards of the section below ⇒ 64f3f7714f91024ded4044c5034a922c4745e6667eba85a635aec9f0cc34b628)
+
+Zero regression: at 139, 141 and 139.5 °F (SIMFIRE and POTFTEMP) and at 59.9, 60.1 and 60.6 °C (BC POTFTEMP), and at
+59.9 °C (BC SIMFIRE), every output table and the .sum match the stock oracle.
+At the singular input the guarded run equals the 139 °F run. The only difference is FVS_PotFire_Cond, which records the
+temperature itself.
+
+FVSjl ports the guard as `_sch_den` (src/engine/fire/fire_effects.jl), used at all four sites. Test:
+test/integration/test_fm140.jl, with goldens from test/fixtures/fm140/make_goldens.py.
+
+Upstream draft: /workspace/.postswap/resume/upstream_fmburn_scorch140.md.
+
+## fire/base/fmkill.f:60-64 FMKILL sprout age falls back to PBURNYR = −1 ⇒ ~2000-year-old sprouts; BC then traps in htgf (OPEN — FMKILL left stock; the BC traps it causes are guarded, see next section, 2026-12-23)
+
+`IF ((IY(ICYC+1) - BURNYR) .LE. IFINT) THEN ISHAG = IY(ICYC+1)-BURNYR ELSE ISHAG = IY(ICYC+1)-PBURNYR`.
+
+BURNYR is set only when SCH > PBSCOR (fmburn.f:414/478, where PBSCOR comes from SNAGPBN field 5, default 0).
+PBURNYR is set only by a PILEBURN (fmtret.f:137), and starts at −1 (fminit.f:112).
+
+So a fire that burns and kills, but whose scorch does not exceed PBSCOR, ages every fire-killed sprout IY(ICYC+1)+1 years.
+This happens with a negative scorch (T > 140 °F) or with any SNAGPBN PBSCOR above the scorch height.
+
+MEASURED:
+- FVSie_up 3356357010690, SIMFIRE 2 at 141 °F: the 2022 fire-killed MM sprouts are 1184-1482 ft tall.
+- FVSie_up, `SNAGPBN , , , , 1000` + SIMFIRE 2 at 70 °F: the run completes with the same fallback.
+- FVSbc_up YSM029-265, the same two keywords: SIGFPE at canada/bc/htgf.f:2106, called from htgf.f:1635 and grincr.f:447 (the
+  V3HTG EXP/product underflows on 317-356 m aspen sprouts). It also traps at SIMFIRE 60.6 °C (141 °F).
+- Adding a same-cycle `PILEBURN 2 1 1 1 1 0` (which sets PBURNYR) makes the BC run complete. That confirms the root cause.
+
+The comment at fmkill.f:54-58 states the intent: "If there was a simulated fire this cycle, use its year …". A fire whose scorch
+stays under PBSCOR is still a simulated fire this cycle, so the fallback is a bug.
+
+FVSjl ports the STOCK rule (fmburn.jl `_ishag`), so it matches FVSie_up (test_fm140 cases ie_s141, ie_pbs, ie_pbspile,
+ie_fadj), and on BC it matches the guarded FVSbc_fm140 (bc_pbs, bc_s606).
+
+DECISION (coordinator, user rule "upstream + only the patches needed to stop a crash"): FMKILL is NOT patched, because any fix
+(e.g. ISHAG = IFINT when neither BURNYR nor PBURNYR is this cycle) also changes non-trapping US outputs. Only the BC traps
+it leads to are guarded (next section). The FMKILL fallback stays OPEN upstream.
+
+## canada/bc/htgf.f:2101-2109 V3HTG underflow + canada/bc/regent.f:1401 small-tree HTGRL overflow on FMKILL-fallback sprouts — SIGFPE (FIXED: private oracle, 2026-12-23)
+
+Root cause: the FMKILL PBURNYR = −1 sprout-age fallback (previous section, left stock). BC fire-killed aspen then re-sprout
+about 2000 years old, i.e. about 900-1170 ft tall. Two strict-build traps follow, in this order:
+
+| site | expression | what traps | measured operands (YSM029-265, `SNAGPBN , , , , 1000` + `SIMFIRE 2`) |
+|---|---|---|---|
+| htgf.f:2101-2109 V3HTG (both the NEW and the OLD V3 branch) | `(…)·HTM**(…)·EXP(COEF·HTM·HTM)` | EXP or product underflow | 9 AT records of 1040-1167 ft: 8 with an EXP argument from −88.07 to −107.6, 1 with argument −85.35 (EXP normal) but a product of 6.8e-39 |
+| regent.f:1401 (V3 non-SBS small-tree HTGRL) | `EXP(MAX(-88.0,HTGRL)) * MtoFT` | EXP overflow | 18 AT records of 922-1149 ft, HTGRL ≈ 1516.7 (RDJ = −82948.85) |
+
+Guarding htgf alone moves the trap to regent.f:1401. With both guards the run completes.
+
+PATCH (docs/patches/livecrash_bc_htgf_sproutage.patch; private oracle /workspace/.fvsup/tmp/fm140/FVSbc_fm140, sha256 64f3f771…,
+`build.sh bc` = FVSbc_up objects + fmburn/fmpofl/htgf/regent recompiled with the stock strict flags):
+- V3HTG computes the stock factors (same operation order) and returns 0 growth when the EXP argument is below −87.33654 (the
+  smallest REAL whose EXP is normal) or when |product| < FLT_MIN. Otherwise HTGM is the stock product.
+- regent.f returns 0 growth when DBLE(HTGRL) > LOG(HUGE/MtoFT), i.e. exactly where EXP(HTGRL)·MtoFT overflows. Otherwise the
+  stock line runs.
+
+Why 0 growth: it is what non-trapping IEEE gives on the underflow side (a subnormal), and it keeps the overflow side finite. Both
+guards fire only where stock traps.
+
+ZERO REGRESSION: FVSbc_fm140 is sha-identical to FVSbc_up, on the .sum (minus the −999 wall-clock header) and on every output
+table, for all 90 tiered BC keyfiles (test/fixtures/tiered/bc, 10 stands × 9 regimes) and for every non-trapping test_fm140 BC case.
+
+FVSjl ports both guards (britishcolumbia/height_growth_coefficients.jl `bc_v3_htg`, regent_coefficients.jl `bc_v3_sthg`). In jl
+the htgf guard is visible only in the TreeList HtG column (0 vs a subnormal), so the strict case bc_pbs writes a TreeList.
+
+## canada/bc/log.f:283-299 LOG writes VLOG(50)/TDL(50) past their bounds when NL > 50 — silent COMMON /VOLMET/ corruption (OPEN — no crash, not patched; jl emulates, 2026-12-23)
+
+VLOG/TDL are dummies on min.f's `COMMON /VOLMET/ GROS,VLOG(50),TDL(50),HLL,DBT,TVOL,BAR,HMERC`. NL = number of 3 m logs, so a
+merchantable height over ~150 m (only the sprouts in the previous section get that tall) writes past the arrays:
+- TDL(51..55) overwrite HLL, DBT, **TVOL**, BAR and HMERC.
+- TDL(56..61) fall in the link padding.
+- TDL(62..) overwrite root disease's `/PRPDATD/ CDF(1001)` (FVSbc_up symbol layout: volmet_ 0x1a8 bytes, then prpdatd_ at +0x1c0).
+
+The strict build is −O0, so every access goes to memory and the corruption is deterministic: at I = 53, TVOL is replaced by
+TDL(53), and the next log's D1 reads it back.
+
+MEASURED (FVSbc_fm140, bc_pbs): six 2048 aspen at NL = 81-89 report TCuM 26.8-32.4 m³, against 13-18.5 m³ from the in-bounds
+integration.
+
+Not patched: it does not trap, and the "crash-only" rule applies. FVSjl emulates the in-COMMON part (volume.jl
+`_bc_log_loop_overrun`, only when NL > 50) and is bit-exact on every TreeList row. NOT emulated: the CDF writes, which persist and
+would only matter if root disease were active in a stand with trees over 150 m.
+
+## rd/rdin.f:267 + vorganon/orin.f:78 (+ metric/estb/esin.f:107) EOF inside an RDIN / ORGANON block: the fatal FVS02 is not followed by a return-code test ⇒ the run loops forever (FIXED: private oracle, 2026-12-24)
+
+Every other keyword-block reader handles end-of-file inside its block the same way (fire/base/fmin.f:116-118,
+covr/cvin.f:142-144, estb/esin.f:104 and the ECON/CLIMATE/MISTOE readers):
+```fortran
+      IF (KODE .EQ. 2) CALL ERRGRO(.FALSE.,2)
+      CALL fvsGetRtnCode(IRTNCD)
+      IF (IRTNCD.NE.0) RETURN
+      CALL ERRGRO (.TRUE.,6)
+      GOTO 10
+```
+The fatal ERRGRO (errgro.f:9000: DBSERROR, then fvsSetRtnCode ⇒ cmdline.f:382 FILCLOSE) closes the output files, the reader
+returns, and INITRE returns at its label-10 rtn-code test (vbase/initre.f:127-128). rd/rdin.f:266-269 (RDIN, root disease),
+vorganon/orin.f:77-80 (ORIN, ORGANON) and metric/estb/esin.f:106-109 lack the two middle lines: after the FVS02 they call
+ERRGRO(.TRUE.,6) (an FVS06 to the now-closed unit, i.e. fort.16) and GO TO the keyword read again, which returns EOF again.
+
+MEASURED (all with `ulimit -c 0`, `timeout`): a 2-stand IE keyfile whose second stand ends with `RDIN` / `RRTREIN` (no `END`, no
+`STOP`) — FVSie_up never ends (killed at 20 s; .out ends with the FVS02 line). The same file hangs FVS{bm,bc,ci,cr,ec,em,kt,nc,pn,
+so,tt,ut,wc,ws}_up — every variant that links rd/rdin.f. OC stands ending with `ORGANON` / `ORGVOLS 1.0` hang FVSoc_up and FVSop_up.
+metric/estb/esin.f is not linked in any build (BC/ON link metric/strp/esin.f, which has the test) and no longer compiles
+(stale 6-argument SPDECD calls at :309/:515/:659, stock and patched alike), so it cannot be measured; it is patched for
+completeness only.
+The same unguarded pattern is in the unlinked readers dftm/dftmin.f:108, lpmpb/mpbin.f:78, dfb/dfbin.f:129, metric/dfb/dfbin.f:126,
+wwpb/bmin.f:54, {,metric/}wwpb/bmppin.f:151-152, wpbr/brin.f:133, rd/rdinca.f:261 and metric/rd/rdin{,ca,cr,ie,so33,ut}.f.
+
+FIX (the FMIN/ESTAB pattern, nothing else): `CALL fvsGetRtnCode(IRTNCD); IF (IRTNCD.NE.0) RETURN` after the FVS02, plus the
+`IRTNCD` declaration. Patch: docs/patches/livecrash_rdin_orin_eof.patch (rd/rdin.f, vorganon/orin.f, metric/estb/esin.f).
+Patched behaviour = the FMIN/ESTAB EOF case: the earlier stands complete, the fatal stand gets FVS_Cases + its FVS_Error rows
+(the FVS02 last) and no .sum/Summary, exit code 20.
+
+FVSjl already ends the run this way: its RDIN (root-disease) and ORGANON block readers stop at EOF, and the stand reader's EOF
+FVS02 (src/engine/init.jl:343) ends the run with the same rows (no jl change).
+Tests: test/integration/test_errgro_fatal.jl cases ie_eofrdin and oc_eoforg, goldens from the private oracles via
+test/fixtures/errgro_fatal/make_goldens.py.
+
+## sn/dgdriv.f:494-504 (every variant's dgdriv.f) a zero-variance DG growth sample: CSNXX = 0 passes the `CSNXX .LT. 0.` guard and divides by zero ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+DGDRIV's large-tree DG calibration regresses the ln residual on predicted DDS (EDDS) per species:
+`CSNXX=SNXX-BNX*BNX*SNP` (:493) is the corrected sum of squares of EDDS. Mathematically CSNXX ≥ 0, and the code's only guard,
+`IF(CSNXX .LT. 0.)` ⇒ "POOR SELECTION OF GROWTH SAMPLE TREES DETECTED … CALIBRATION ABORTED" (:494-500, GO TO 190), catches the
+REAL*4 cancellation that makes it slightly negative. When every growth-sample tree of the species has the same EDDS — identical
+records — the cancellation can come out exactly 0, and then `SLOP=CSNXY/CSNXX` (:504) divides by zero (and
+`DIST=ABS(BPOPX-BNX)/SDPRED` (:513) by SDPRED = 0).
+
+MEASURED: FVSsn_up, a stand of 500 one-tree plots (test/fixtures/errgro_fatal/sn_p500: the sn_p501 30-record pattern ×16⅔, so 17
+identical SO records with DG): SIGFPE at sn/dgdriv.f:504 ← cratet.f:551. Instrumented operands for SO: FN 17, SNP 6.1095285,
+SNX 24.653875, SNXX 99.486168, BNX 4.0353155, CSNXX 0.0, CSNXY −3.81e-6. (500 plots also trip the sdical overrun below, but the
+trap comes first: an sdical-only private build still traps at :504.) Whether the cancellation lands exactly on 0 is luck: the
+first 480 records of the same file (16 identical SO) run on FVSsn_up, as does the 480-plot file on FVS{cs,ls,ne}_up. The other
+variants' copies are identical code; no trapping input was constructed for them.
+
+Every variant has the same code (ak bm ca ci cr cs ec em ie kt ls nc ne oc op sn tt ut wc ws, canada/bc, canada/on dgdriv.f).
+so/dgdriv.f has NO guard at all (:498-512): a negative CSNXX traps there too, in `SDPRED=SQRT(CSNXX/…)` (:512, invalid).
+
+FIX: `IF(CSNXX .LE. 0.)THEN` in the 22 guarded copies, and the same 7-line POOR SELECTION block (label 161, GO TO 190) inserted
+after so/dgdriv.f:499. A zero (or, in SO, negative) CSNXX now takes the existing abort branch: that species is not calibrated.
+Both changes fire only where the stock build traps. Patch: docs/patches/livecrash_dgdriv_csnxx0.patch.
+
+FVSjl (src/variants/southern/diameter_growth.jl `calibrate_diameter_growth!`, shared by every variant) had `if csnxx >= 0f0`, so
+a zero CSNXX calibrated with SLOP = ±Inf and the NaN reached `round(Int, …)` (InexactError, run aborted). Now `csnxx > 0f0`, the
+patched oracle's branch. Test: test_errgro_fatal.jl sn_p500 (private FVSsn_fb1224).
+
+## vbase/sdical.f:113 + :183 the point loops run to NPNT+10 = IPTINV+10 but BAXPSP(MAXSP,MAXPLT) and XMAXPT(MAXPLT) hold MAXPLT = 500 points ⇒ IPTINV ≥ 491 overruns them (FIXED: private oracle, 2026-12-24)
+
+```fortran
+      NPNT = INT(PI)
+      DO I=1,MAXSP
+        DO II=1,(NPNT+10)   ! initialize for up to 10 unregistered plots
+          BAXPSP(I,II) = 0.0          ! local REAL BAXPSP(MAXSP,MAXPLT)
+      …
+      DO 65 II=1,(NPNT+10)
+        XMAXPT(II) = 0.0              ! COMMON /VARCOM/ XMAXPT(MAXPLT), the last member
+```
+PI = FLOAT(IPTINV), which initre.f:327 caps at MAXPLT (500) — so with IPTINV in 491-500 (a DESIGN field 4, or simply ≥ 491
+plot IDs, since IPTINV defaults to IPTKNT) both loops write up to 10 columns/elements past the arrays: the zeros and the stand
+XMAX land on whatever follows the static BAXPSP and /VARCOM/. The "10 unregistered plots" can never exist at that size: FVS38
+(initre.f:330) stops any stand with more plot IDs than IPTINV > 1, and FVS13 any stand with more than MAXPLT plots.
+
+MEASURED (FVSsn_up): sn_t2999 (2999 records, one plot) + `DESIGN … 500` ⇒ SIGSEGV inside the sqlite step of DBSERROR
+(dbserror.f:54 ← errgro.f:666 ← sdichk.f:103 FVS41 ← cratet.f:624). A -fcheck=bounds build of the same sources stops at
+sdical.f:114 `Index '501' of dimension 2 of array 'baxpsp' above upper bound of 500`, then (that loop capped) at :185 for XMAXPT.
+A 30-record stand: IPTINV 490 and 491 run, 495 and 500 SIGSEGV. FVSie_up, an FIA stand + `DESIGN … 500` ⇒ SIGSEGV at
+sdical.f:136. sdical.f is vbase (all 24 variants). With 500 one-tree plots (no DESIGN) FVSso_up SIGSEGVs in dbsreference.f:55.
+The western `I2 = INT(PI)` point loops (pn/dgf.f:364 ZRD(MAXPLT) etc.) stop at NPNT ≤ MAXPLT and are safe.
+
+FIX: `DO II=1,MIN(NPNT+10,MAXPLT)` at both loops (no point index ITRE can exceed MAXPLT). Every IPTINV ≤ 490 is byte-identical;
+IPTINV 491 (one column over) also gave the same .sum stock vs patched. Patch: docs/patches/livecrash_sdical_maxplt.patch.
+
+FVSjl's point arrays are sized to the data (src/engine/crown_init.jl `point_zeide!`), so it never overran: the jl .sum for
+sn_t2999 + IPTINV 500 already equalled the bounds-capped build. Tests: test_errgro_fatal.jl sn_ipt495, sn_t2999i500 (private
+FVSsn_fb1224).
+
+### Private oracles for the three sections above
+/workspace/.fvsup/tmp/fvsbug1224/build.sh <v> relinks FVS<v>_up's objects (the untouched relink reproduces the strict sha256) and
+recompiles dgdriv.o, sdical.o and, where linked, rdin.o / orin.o with the stock strict flags from the patched sources in
+/workspace/.fvsup/tmp/fvsbug1224/gitsrc (a git repo: `git diff` = the union of the three patches):
+- FVSsn_fb1224 f0d94c80eae986f7e9051154115b7539d62997110e4ba27a1695dfce88e02129
+- FVSie_fb1224 6e4e718a62d91a1418bab6a5800d7aa7f8f06dd2e517f26bb2bb7b1d405216a9
+- FVSoc_fb1224 7d1d07e1e35a513b0dd3540451007f9e936a6536db0bd833ccbc142dbb4d8938
+- FVSop_fb1224 098a1d1635146d6e48dc265715ed9f4fdb51934ed2e8ec26d8cd074c791b6966
+- FVSso_fb1224 5a86274f8b90b0c54e1b1b44d2ee1e66b61e1265b45ced503cb3ffa33222dc79
+
+Zero regression, stock FVS<v>_up vs FVS<v>_fb1224 (.sum and .out with dates/times masked, every output-DB table, rows sorted):
+591/591 identical — every tiered keyfile of sn (132), ie (132), oc (107), op (106), so (110), plus kwgap/organon/{oc,op}_*,
+econ_logs/{oc,op}org and escprs/ie_rd_entry (the ORGANON / RDIN block keyfiles). The one crasher (econ_logs/oporg, the known
+fvs-17 voleqns.f:844 SIGFPE) crashes identically in both.
+
+Upstream drafts: /workspace/.postswap/resume/upstream_rdin_orin_eof.md, upstream_dgdriv_csnxx0.md, upstream_sdical_maxplt.md.
+
+## vbase/sumout.f FORMAT 2/9014 overflow ⇒ `*****`, and the .sum accretion/mortality are PCTILE totals (jl formatting/summation, 2026-12-24 — not an FVS bug)
+
+Not a source bug; recorded with the crash work that found it. With 2999 trees on one BAF-40 point (sn_t2999b40) the per-acre
+values overflow the .sum fields: gfortran prints every I field that does not fit as w asterisks (jl already did, `_fi`) and also
+the F5.1 QMD/ATQMD and the F6.1 MAI (54048.5 ⇒ `******`), which jl printed as numbers. jl now formats those through `_ff`
+(src/io/summary.jl), and the header's I5/I3 through `_fi`. The same case's 1995 accretion was 18256 live and 18255 in jl: FVS's
+OACC(7) is the PCTILE total (pctile.f) of WK5(I) = (TCF−CFV(I))·P/FINT — each record divided by FINT, summed in REAL*4 from the
+last IND entry back to the first (vols.f:279-283, called from update.f:108 before gradd.f:186 re-sorts) — and OMORT(7) likewise of
+WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT (update.f:72-93). jl summed record-order Σ(ΔCFV·P) and divided once. grow_cycle! now forms both
+totals with `update_accmort_wk` + `pctile_total` over UPDATE's IND (`_ev_update_ind`), the arrays the DBHDIST event-monitor
+distributions already used (src/engine/event_monitor.jl). On a BAF-60 point (sn_t2999b60) the 1990 mortality is 53603 live and
+with the PCTILE total, 53604 with the record-order sum. Tests: test_errgro_fatal.jl sn_t2999b40, sn_t2999b60 (stock FVSsn_up).
+
+## canada/bc/regent.f:1392 + :1401 V3 small-tree height: SBPS stands evaluate the SBS logistic coefficients in the log-linear form (EXP overflow), and the SBS logistic EXP underflows — SIGFPE (FIXED: private oracle, 2026-12-24)
+
+Two traps in the V3 small-tree height increment (REGENT, called from grincr.f:453). Both kill FVSbc_up and also the older
+FVSbc_up.pre_strict build, at the same lines. The fixture is two copies of bcv2sei stand kamdk01s with only the Ecoregion
+changed, `CAR-SBPSmk/01` and `CAR-SBSdw1/01`, run on tree set SBS15 (1540 small trees cycling through all 15 species).
+
+**Root cause 1 (SBPS, :1401). The zone test does not match the coefficient sets.** The Zumrawi logistic small-tree sets
+ST_COEF(21-27) (FD ×2, SX ×2, PL "SBS & SBPS", BL, AT; EXPMLT/HCCFL/CCFSL ≠ 0) list the PrettyNames `SBPSmc/01`,
+`SBPSmk/01`, `SBPSdc/01` and `SBPSxc/01` next to the eight SBS subzones. No other set names an SBPS subzone, and the
+`SBPS/all` fallback matches nothing. So in an SBPS stand every species with a small-tree fit gets a logistic set. The
+form, however, is chosen by `INDEX(BEC%Zone,'SBS') .GT. 0` (:1252 SBSCC partition, :1343 CCFS/CCFL, :1386 form; the
+calibration copies at :1755 and :1831), and `INDEX('SBPS','SBS') = 0`. SBPS therefore falls into the Temesgen
+log-linear branch, `EXP(CON + LNHT·ln H + HT·H + …)`, with logistic coefficients: CON = 172.1 / 157.0 / 301.2 / 76.4 /
+178.2 cm.
+
+becset.f:856-859 shows the authors know the pitfall: it tests `'SBS'` and `'SBPS'` separately. REGENT forgot to.
+Consequences:
+- FD, SX, PL and AT always overflow.
+- BL overflows when H ≥ 3.05 m. Below that it grows ~1e36 ft and then traps at :1444 (`AA*(H2-4.5)**BB`) or later.
+- MEASURED: every SBPS probe with a small FD/SX/PL/BL/AT record traps (see the table below). The only SBPS stands that run
+  are those without such records (NOFIT, V2big).
+
+**Root cause 2 (SBS, :1386-1392). The logistic denominator underflows.** The denominator is
+`1 + EXPMLT·EXP(HCCFL·H1m/max(CCFL,36) + CCFSL·CCFS/max(CCFL,36))`. AT has CCFSL = −2034.2 (BL −2.9184, SX −4.0851/−9.49),
+so any record with appreciable CCF below it drives the exponent far under −87.34 and EXP underflows. Without the trap,
+IEEE gives a subnormal or 0, the denominator is exactly 1.0, and HTGRL is the asymptote (CON + HT·H1m)·CMtoFT. That is a
+sensible value, so this is a trap-only bug. The calibration copy (:1831-1836, which divides by CCFL with no 36 floor) has
+the same underflow.
+
+MEASURED (strict FVSbc_up; operands from hex-only instrumentation with GFORTRAN_UNBUFFERED_ALL=y, replayed in float32
+with fenv flags):
+
+| case | trap site | ISPC / record | operands | what traps |
+|---|---|---|---|---|
+| sbpsmk (CAR-SBPSmk/01, SBS15) | regent.f:1401 | 3 FD, I=3 | BEC%Zone='SBPS'; H1 = 21.017061 ft, RDJ = 95.80, BAL = 45.45; STG%CON = 172.1, HT = −0.3657, LNHT = CCF = BAL = 0, RHCON = 0; CCFL = CCFS = 0 (the SBSCC block was skipped) | HTGRL = 169.75732, EXP(169.76) overflows |
+| sbsdw1 (CAR-SBSdw1/01, SBS15) | regent.f:1392 | 12 AT, I=12 | H1 = 19.4717846 ft, CCFL = 95.7064056, CCFS = 27.6699886; CON 178.2, HT 5.0664, EXPMLT 1.0, HCCFL 273.3, CCFSL −2034.2 | exponent 16.948 − 588.114 = −571.166, expf → 0 + FE_UNDERFLOW (IEEE HTGRL would be 6.83297539 ft) |
+| sbsdw1 + SBS15h (HTG on every record) | regent.f:1839 (calibration) | 12 AT, I=12 | H = 18.3234901 ft, same CCFL/CCFS | exponent −572.166, underflow |
+| sbpsmk + SBS15h | regent.f:1859 (calibration EDH3 `EXP(MAX(-88,EDH))`) | the same SBPS mis-route (not separately instrumented) | — | EXP overflow |
+
+The FMKILL-sprout guard at :1401 (livecrash_bc_htgf_sproutage, previous sections) happens to stop the SBPS trap. It does so
+by giving every small FD/SX/PL/AT in the zone 0 growth, and small BL still traps at :1444. It hides the mis-route and does
+not fix it.
+
+PATCH (docs/patches/livecrash_bc_sthgzone.patch, against stock; it composes with livecrash_bc_htgf_sproutage.patch:
+stock + both = the private src/canada/bc/regent.f, checked with `patch`):
+- Each of the five zone tests (:1252, :1343, :1386, :1755, :1831) becomes
+  `INDEX(BEC%Zone,'SBS') .GT. 0 .OR. INDEX(BEC%Zone,'SBPS') .GT. 0`, the becset.f idiom. SBPS now takes the logistic form
+  its coefficient sets were fitted for, over the SBSCC partition.
+- Logistic underflow guard, at both the subcycle copy and the calibration copy. `SBSX` is computed with the exact stock
+  sub-expression (same operation order).
+  - If `SBSX .LT. -87.33654`: `HTGRL` (or `EDH`) = `STG%CON + STG%HT·(H·FTtoM)`. This is the numerator, i.e. denominator
+    1.0.
+  - Otherwise the untouched stock statement runs.
+  - −87.33654 (REAL −87.3365402) is the smallest REAL whose glibc expf is normal. The next REAL down gives a subnormal with
+    FE_UNDERFLOW (verified by enumerating the neighbouring floats).
+  - So the guard fires exactly where stock traps. It returns the IEEE value: every EXPMLT is ≤ 22.6 and EXP < 2^-126, so
+    `1+EXPMLT·EXP` rounds to 1.0, and num/1.0 = num.
+
+Why route rather than guard SBPS: a value guard (0 growth, as at :1401) would freeze every small conifer in the zone, and
+it would leave BL trapping. The data blocks say explicitly that these SBPS subzones use the logistic sets. Because every
+stock SBPS run that reaches the changed code traps, the routing changes no non-trapping output (proved below).
+
+Private oracle: /workspace/.fvsup/tmp/bc_sthgzone/FVSbc_sthgzone, sha256
+6a2e6d11fda9ee0941342f1298518f0d18e6ead613a0731bf11fa573ea0466fa. `build.sh` there relinks FVSbc_up's objects (the
+untouched relink is sha-identical to FVSbc_up). It then recompiles four units with the stock strict flags:
+- fmburn.o, fmpofl.o and htgf.o from the fm140 sources verbatim;
+- regent.o from fm140's regent.f plus this patch.
+
+It therefore carries every FVSbc_fm140 guard and supersedes FVSbc_fm140 for BC. The sources are in src/; orig/ holds the
+stock copies.
+
+ZERO REGRESSION. Compared with stock FVSbc_up, matching means: the .sum minus the −999 header line, every output DB table
+row-by-row minus CaseID/RunDateTime, and the .out and .trl minus the lines that carry the run date/time.
+- 90 tiered BC keyfiles (test/fixtures/tiered/bc; all IDF stands) and the 13 bcv2sei stands (keys regenerated from
+  stand.key.in as make_goldens.py does; these include sbsmm, sbsdk and sbsmmh, which are SBS `SBS/all` stands that run the
+  logistic branch): 103/103 identical, 496 tables, 186,896 rows.
+- The 9 BC test_fm140 cases, compared with FVSbc_fm140: 9/9 identical.
+- Probe matrix: 12 logistic subzones (4 SBPS, 8 SBS, CAR-) × 7 tree sets (SBS15, SBS15h, V2blank = all FD, V2big = no
+  small trees, NOFIT = the 10 unfit species, FDSEPL, BLONLY) = 84 runs.
+  - All 40 runs that complete on stock are identical (160 tables, 514,432 rows). These include the SBS FD-only and FD/SE/PL
+    logistic runs, where the stock logistic runs without trapping, and the SBPS NOFIT/V2big runs, where the newly-enabled
+    SBSCC block goes unused.
+  - The 44 stock traps (16 at :1392, 16 at :1401, 8 at :1839, 4 at :1859) all run to completion on the private oracle.
+    Exit 0, or 20 for SBS15h, the same as stock sbsmmh.
+
+The two crash stands on FVSbc_sthgzone (.sum; the SBS15h variants give the same .sum):
+
+| year | sbpsmk TPH | BA | SDI | CCF | TopHt | QMD | TCuM | sbsdw1 TPH | BA | SDI | CCF | TopHt | QMD | TCuM |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2030 | 2893 | 20 | 605 | 137 | 17 | 9.6 | 95 | 2891 | 21 | 620 | 140 | 17 | 9.7 | 98 |
+| 2040 | 2658 | 25 | 699 | 158 | 20 | 11.1 | 142 | 2651 | 26 | 721 | 163 | 20 | 11.3 | 148 |
+| 2050 | 2458 | 28 | 741 | 167 | 21 | 12.0 | 170 | 2436 | 29 | 773 | 174 | 21 | 12.4 | 182 |
+| 2060 | 2268 | 30 | 783 | 176 | 22 | 13.1 | 203 | 2253 | 31 | 805 | 181 | 22 | 13.4 | 213 |
+| 2070 | 2097 | 32 | 810 | 181 | 23 | 14.0 | 234 | 2078 | 33 | 832 | 187 | 23 | 14.4 | 246 |
+
+Left unguarded (unmeasured, no case reaches them):
+- The logistic overflow tail, an exponent > ln(HUGE/EXPMLT) ≈ 86-88.7. For AT it needs H1 > ~11.7 m at CCFL = 36; IEEE
+  would give HTGRL = 0.
+- The calibration copy dividing by CCFL = 0.
+
+Not bugs, left alone: ST_COEF(22) and (24) can never be reached, because sets 21 and 23 list the same species and zones
+first. And in `SBS/all` stands, PL/AT/AC/OH get log-linear sets (6, 20, EXPMLT = 0) that are evaluated in the logistic
+form, i.e. HTGRL = CON + HT·H1m. That is stock behaviour and does not trap.
+
+FVSjl (done 2026-12-24, gaps-1224: `bc_sthg_logistic` in britishcolumbia/regent.jl; sbpsmk / sbsdw1 goldened from
+FVSbc_sthgzone in test/fixtures/bcv2sei, bit-exact; sbsdw1 also needed the crown.f:696-701 SBSdw1 BL/EP/AT IDF-crown
+override, unrelated to the trap):
+- Route SBPS to the logistic path at all three sites:
+  - britishcolumbia/regent.jl:81 (subcycles),
+  - regent.jl:338 (the ESTAB copy),
+  - southern/diameter_growth.jl:1214 (V3 small-tree height calibration).
+
+  The predicate is `sbs = !v2 && (occursin("SBS", zone) || occursin("SBPS", zone))`, the same idiom as mortality.jl:85.
+- No code is needed for the underflow guard. `bc_v3_sthg_sbs` computes `1f0 + b.EXPMLT*fexp(x)`, and for x < −87.33654f0
+  `fexp` (expf or Julia exp) returns a value < 2^-126, so the sum is exactly 1f0. This is bit-identical to the oracle's
+  guard branch. An explicit `x < -87.33654f0 && return ((con + b.HT*(h1*BC_FTtoM)) * BC_CMtoFT) * fexp(Float32(rhcon))`
+  is equivalent.
+- regent_stcoef.csv matches all 27 Fortran ST_COEF blocks: species, zone lists and all 12 coefficients as Float32, 0
+  mismatches.
+
+Upstream draft: /workspace/.postswap/resume/upstream_bc_sthgzone.md.
+
+## dbsqlite/dbscalib.f:180 + canada/bc/htgf.f:2103-2106 + canada/bc/dgf.f:1950-1988 + canada/bc/morts.f:660 — four BC traps behind a measured-DG SBS stand and EP/OH-only SBS stands (FIXED: private oracle, 2026-12-24)
+
+Found by fu-1224 while goldening an SBS stand with a measured DG (bcv2sei KAM-SBSmm/03 on SBS15hd = SBS15h + a DG on every
+record) and EP/OH-only SBS stands (KAM-SBSmm/03 on EPOH / BIGEPOH, the V2blank / V2big lists with every species EP or OH).
+Each trap only shows once the one before it is guarded; stock FVSbc_up dies at the first.
+
+**1. dbsqlite/dbscalib.f:180 `RCORMULT=EXP(LOG(DCORTEM)/DWCI)` with WCI = 0 (shared by every variant).** DGDRIV's large-tree
+calibration aborts a species whose corrected sum of squares is negative ("POOR SELECTION OF GROWTH SAMPLE TREES",
+canada/bc/dgdriv.f:510-516, GO TO 190; every variant's dgdriv.f has the block). That path leaves WC = 0 (:487), so
+WCI(IREFI) = 0 at :637, CORTEM = EXP(COR) = 1 and NUMCAL = N ≥ FNMIN (:194). DBSCALIB writes the row (CORTEM ≠ 1 .OR.
+NUMCAL ≥ FNMIN) and evaluates LOG(1)/0 = 0/0 ⇒ SIGFPE (invalid) whenever CALBSTDB is on. MEASURED (instrumented
+FVSbc_up, KAM-SBSmm/03 + SBS15hd, any GROWTH periods): K = 12 AT and 13 AC, DCORTEM 1.0, DWCI 0.0, NUMCAL 13 / 22, FN 13 / 22,
+SVAR not recomputed (the :180 block is skipped). The main output prints the POOR SELECTION line for AT and AC. Any variant
+with a POOR SELECTION species and CALBSTDB traps the same way (and, since the 2026-12-24 csnxx0 private guard, a zero
+CSNXX takes this path too).
+FIX: `IF (DWCI.GT.0.0D0) THEN RCORMULT=EXP(LOG(DCORTEM)/DWCI) ELSE RCORMULT=DCORTEM`. With no weight given to the input data
+there is no read correction to back out; the row reports the scale factor (1.0).
+
+**2. canada/bc/htgf.f:2103-2106 V3HTG `HTM ** (DBH1 + DBH2·D)` with HTM < 0.** Behind (1), the run traps in V3HTG
+(htgf.f:1635 ← grincr.f:447). MEASURED: ISPC 15 OH, HTM −8.015 m, D 36.42 cm, DGM 3.155 cm, exponent −0.2224 − 0.00098·D;
+a negative base to a non-integer power is invalid. The negative height comes from the V3 height model itself: its
+`DG·DGM + DG2·DGM²` factor goes negative for a large DGM, e.g. OH HTM 11.44 m, DGM 18.92 cm ⇒ V3HTG −63.8 ft. Those DGs
+come from the EP/OH stale DDS (bug 3) scaled ×4 by the ln(4)-capped calibration. A zero height with the new-model
+exponent < 0 traps too (0**x divides by zero).
+FIX: `IF (HTM .LE. 0.0) RETURN` (V3HTG = 0, zero growth) right after HTM/D/DGM are formed. Stock traps on every such call of the
+new model; the old model's exponent is positive for these species, where 0**x = 0 already gave 0. FVSjl's
+britishcolumbia/height_growth.jl already gated V3HTG on `hti > 0`.
+
+**3. canada/bc/dgf.f:1950-1988 — EP/OH (CASE (11,15)) outside IDF and ICH never assign DDS.** The IF/ELSEIF covers IDF and ICH
+only, so in every other V3 zone (SBS, SBPS, …) the record reads whatever DDS holds: the previous record's final
+`MAX(-9.21,LOG(MAX(0.001,DDS)))` inside one DGF call (deterministic — the existing sbsmm fixture runs it), but for the
+FIRST record of a call (a stand with no PW…PY trees ahead of EP in the species-major DO 20 / DO 10 order) an undefined
+stack value: DDS is a non-SAVEd local and the strict build has no -fno-automatic. MEASURED: an EP/OH-only SBS stand after
+another stand in the same keyfile, and EP/OH-only alone, trap at dgf.f:1987-1988 `DDS*DDS` (overflow/denormal of the
+garbage) — and NOT reproducibly: KAM-SBSmm/03 on EPOH alone completed in one working directory and trapped at :1988 in
+another (same binary, same keyfile), i.e. the result depends on the stack contents.
+FIX: `DATA DDS/0.0/` (DATA implies SAVE): the first record of a call reads the last value the previous call left (0 at
+program start). This is exactly the "SAVEd DDS" FVSjl already emulated (britishcolumbia/diameter_growth.jl
+c.bc_dgf_dds, carried across the stands of a run by run_keyfile); within a call nothing changes. The V2 (LV2ATV) branch
+runs in the same loop, so a V2 stand leaves its last record's DDS too (FVSjl's bc_v2_dgf! now records it).
+The underlying modelling gap — no EP/OH large-tree DG model outside IDF/ICH — is NOT patched (that would change every
+non-trapping SBS run with EP/OH, e.g. bcv2sei sbsmm).
+
+**4. canada/bc/morts.f:660 `WKI=P*(1.0-(1.0-RIPP)**FINT)*X` underflow.** MEASURED (EP-only BIGEPOH SBS stand on the
+private build with 1-3, cycle 2+): ISPC 11 EP, P 0.4047, RIPP 0.999894 (BA near BAMAX after the EP/OH runaway), FINT 10
+⇒ (1.06E-4)**10 ≈ 1E-40 < FLT_MIN ⇒ SIGFPE (underflow). Also 20-cycle runs of the SBS15hd stands reach it.
+FIX: `SURV1=1.0-RIPP; IF (SURV1.GT.0.0) THEN; IF (FINT*LOG(SURV1).LT.-87.33654) SURV1=0.0; ENDIF; WKI=P*(1.0-SURV1**FINT)*X`
+— the same powf on the same operand otherwise; the underflowed power's limit is 0 (WKI = P·X, which is what IEEE gives).
+
+Not reproduced: the previous report's "canada/bc/dgf.f:1972 (aspen D2** form) with FINT 5". On stock every measured-DG SBS
+probe (KAM-SBSmm/03 and KAM-SBSdk/01 × GROWTH FINT 5/10 × FINTH 5/6/10) traps at dbscalib.f:180 first; with (1) guarded,
+all 12 trap at htgf.f:2106 (bug 2); with (1)+(2) all 12 complete; the measured-HTG-only SBS15h variants (12 × 4 stands)
+complete on stock. The EP/OH garbage-DDS trap at dgf.f:1987-1988 (bug 3) is the nearest match.
+
+PATCH: docs/patches/livecrash_bc_calib.patch (on top of livecrash_bc_sthgzone.patch and the fm140 htgf.f guard).
+Private oracle: /workspace/.fvsup/tmp/bc_calib/FVSbc_calib, sha256
+8f849ae0c251d580b377146d7df31c67ca70a60568db326925c041f7c3b7291b. `build.sh` there relinks FVSbc_up's objects (the untouched
+relink is sha-identical to FVSbc_up) and recompiles, with the stock strict flags, the four bc_sthgzone units (fmburn, fmpofl,
+htgf, regent) plus dbscalib, dgf and morts from src/ (orig/ = stock). It supersedes FVSbc_sthgzone (its sbpsmk/sbsdw1
+goldens regenerate hash-identical from FVSbc_calib).
+
+ZERO REGRESSION vs stock FVSbc_up (the .sum minus the −999 line, every output DB table row by row minus
+CaseID/RunDateTime, .out and .trl minus date/time lines; the gaps-1224 regress.py method):
+- 90 tiered BC keyfiles + 13 bcv2sei stands + the 9 fm140 BC cases + bcv2sei sbsmmh10/ichh10/msdkh10/carry_ich_sbs/
+  carry_v2_sbs + the 36 probe runs that complete on stock (SBS15h × 4 stands × 6 periods, SBS15hd × ICH/MSdk) + 2 more
+  SBS15h GROWTH probes: **150/150 stock-completing runs
+  byte-identical** (719 tables, 609,917 rows).
+- The 19 + 5 runs that trap on stock (12 dbscalib.f:180, 2 htgf.f:2106 fm140 sprouts, 3 fmburn/fmpofl, 2 regent.f, and the
+  5 EP/OH carry probes at dgf.f:1988 / morts.f:660) all complete on FVSbc_calib.
+
+FVSjl (2026-12-24 fu-1224), all bit-exact vs FVSbc_calib in test/fixtures/bcv2sei (make_goldens.py PATCHED_STANDS /
+PATCHED_MULTI):
+- sbscal / sbscal10 / sbscal5 (SBS15hd; default periods, GROWTH 0 10 0 10 10, GROWTH 0 5 0 10 5): the POOR SELECTION rows
+  needed `calibrate_diameter_growth!` (southern/diameter_growth.jl, shared) to keep NUMCAL/CORTEM/STDRAT 1/WCI 0 for an
+  aborted species; FINT 5 needed BC/ON GROWTH to set IFINT (canada/bc/initre.f:2300 ⇒ the inventory TreeList PrdLen 5).
+- sbsepoh (BIGEPOH alone: the call-entry DDS 0) and carry_ich_epoh / carry_v2_epoh (ICH / V2 MSdk stand, then the EP/OH-only
+  SBS stand: the carried DDS is read).
+
+## wwpb/bmppin.f:1777 OWIPSDV echo + wwpb/bmppin.f:693 WETSCORE read — format reversion past the edit list aborts the PPE+WWPB run (FIXED: private oracle, 2026-12-24)
+
+Historical PPE tree (bc6e2377^; WWPB is linked only into the PPE programs, e.g. bin/oldmakefile:12431 FVSppbmp).
+Live oracle: /workspace/.fvsup/tmp/ppbmp/FVSppbmp, built by test/fixtures/wwpb_ppin/build_fvsppbmp.sh (PPE + Blue
+Mountains + WWPB + bmblkdbm, the oldmakefile FVSppbmp object list; + dbs/src/dbsbm*.f which that 2014 list omitted).
+
+1. OWIPSDV (option 32) sets NPARMS=4 but echoes `WRITE(JOPPRT,4210) KEYWRD, IDT, (PRMS(I), I=1,6)` through FORMAT 4210,
+   which has I5 + four F edits. PRMS(5) reverts the format onto the I5 descriptor ⇒ gfortran: "Expected INTEGER or UNSIGNED
+   for item 8 in formatted transfer, got REAL" — every run with an OWIPSDV keyword aborts (exit 2) while reading the
+   master keyfile. Correct limit: `I=1,4` (the four OWIPSDV parameters, as the FORMAT text describes).
+2. WETSCORE (option 15) reads each supplemental record with `READ (IUNIT,'(A26,T31,F10.3)',END=2530) SUPLRECS,ARRAY` —
+   ARRAY is the 7-element keyword-field array, so the one-F format reverts three times: each wetness entry consumes FOUR
+   records (A26 into REAL ARRAY(2/4/6), F10.3 from cols 31-40 of records 2-4), and any record whose cols 31-40 are not
+   numeric (e.g. the next keyword) aborts with "Bad value during floating point read". The pre-2000 code read
+   `KEYWRD,ARRAY` with '(A8,T11,7F10.0)'; the 26-char rewrite kept the 7-item list. Correct limit: `SUPLRECS,ARRAY(1)` (one
+   record per stand, as the -999 / '*' tests on SUPLRECS assume).
+
+PATCHES: docs/patches/livecrash_bmppin_owipsdv.patch, docs/patches/livecrash_bmppin_wetscore.patch (applied by
+build_fvsppbmp.sh; PATCHES=0 builds stock). ZERO REGRESSION vs stock FVSppbmp (.out minus date lines, .bmc, .bml): the 9
+stock-completing runs (test/fixtures/wwpb_ppin p03 p05-p10 + two 2-stand outbreak runs) are byte-identical; the 3 runs that
+abort on stock (p01/p02 OWIPSDV, p04 WETSCORE) complete. FVSjl ports the fixed form (src/engine/wwpb_ppin.jl kw_bmppin!);
+test/unit/test_wwpb_ppin.jl locks the BMPPIN state dump (bmpdmp.f) for all ten cases. Upstream draft:
+/workspace/.postswap/resume/upstream_bmppin_format_reversion.md.
+
+## rd/rdmort.f:147 + rd/rdranp.f:86 INFKILL 0 (PKILLS = 0): CURAGE = PROPI·YTKILL/PKILLS is 0/0, and RRTREIN's RDSETP calls RDRANP(0) ⇒ NINT(5/0) ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+The RDIN keyword INFKILL sets PKILLS, "the proportion of root infection at death" (rd/rdin.f option 13, :1403-1495): one
+species (field 3) or all species (supplemental record). rdin.f accepts any value, 0 included. PKILLS is then a divisor in
+two places:
+
+* rdmort.f:147 `CURAGE = PROPI(I,IT,IP) * YTKILL/PKILLS(IRTSPC(KSP),IDI)`. The infection age backs out of PROPI, which
+  grows at PKILLS/YTKILL per year. With PKILLS = 0, PROPI is 0 too, so this is 0/0 ⇒ invalid ⇒ SIGFPE in the strict
+  (-ffpe-trap) build. A non-trapping build gets CURAGE = NaN, then PROPI = NaN; `NaN .LT. 0` is false, so the tree is killed
+  and PROPI is left NaN.
+* With RRTREIN, RDSETP draws each damage-coded record's initial PROPI as RDRANP(PKILLS·0.1 / 0.65 / 0.75) (rdsetp.f:280/
+  :292/:304). RDRANP's first statement is `INTNUM = NINT(5 / PROPIN)` (rdranp.f:86): 5/0 ⇒ SIGFPE (zero divide).
+
+MEASURED: FVSie_up and FVSbm_up, test/fixtures/rdin_kw {ie,bm}_k_infk0 (RRINIT stand + `INFKILL 0 DF 0.0`) trap at
+rdmort.f:147 ← rdcntl.f:442 ← rdtreg.f:197 in cycle 1. {ie,bm}_r_infk0 (RRTREIN + `INFKILL 0 0` with 23 × 0.0) trap at
+rdranp.f:86 ← rdsetp.f:292 ← rdmn1.f:210 (fvs.f:169).
+
+FIX (docs/patches/livecrash_rd_pkills0.patch):
+* rdmort.f: `IF (PKILLS .LE. 0.0) GOTO 255`, with 255 the kill branch (RRKILL/RDKILL/RRGEN(3)/PROBI = 0). The lethal test is
+  PROPI ≥ PKILLS, so with PKILLS = 0 every infected tree is lethal. PROPI is left as it was, not NaN.
+* rdranp.f: for PROP ≤ 0, return the routine's PROP → 0+ limit, after the same RDRANN draw(s) (label 290 mirrors 300).
+  Below ~1e-7, INTNUM is capped at 100 and the CDF walk never leaves its start, so the result is 0.7/INTNUM = 0.007 for
+  every draw. Measured with FVSjl's bit-exact port: every PROP from 1e-3 to 1e-7 gives 0.0069999998.
+
+Both branches fire only where the stock build traps. Zero regression: the patched FVS{ie,bm}_rdm0
+(/workspace/.fvsup/tmp/rdmort0) reproduce all 63 strict goldens of test/fixtures/rdin_kw (.sum rows, FVS_TreeList,
+FVS_RD_Sum, FVS_RD_Beetle).
+
+FVSjl (src/engine/root_disease.jl):
+* `rd_mort_kernel!` computed `curage = propi·ytk/pk` in Float32, so the tree was killed with PROPI = NaN.
+* `rd_ranp!` → `_rd_ranp_setup!` hit `round(Int, 5/0)` ⇒ InexactError, and the run aborted.
+
+Both now follow the patched oracle. Tests: test/integration/test_rdin_keywords.jl {ie,bm}_{k,r}_infk0. Their goldens come
+from the patched oracle; make_goldens.py's PATCHED set.
+
+## WWPB under PPE (wwpb/bm*.f, historical bc6e2377^) — quirks ported AS-IS (no crash; FVSjl reproduces them, 2026-12-24)
+
+Found while porting the BMDRV routines against the state-dump oracle FVSppbmp_sdmp
+(test/fixtures/wwpb_ppin/build_sdmp.sh). None aborts a run, so none is patched: FVSjl
+(src/engine/wwpb_ppe_drv.jl, wwpb_landscape.jl) reproduces each, and the bit-exact replays in
+test/unit/test_wwpb_ppe_drv.jl lock that.
+
+1. The BM stand arrays are indexed three ways at once. bmdrv.f:90-92/158-160 hand every DO 40/DO 45 routine
+   SINDX = BMSDIX(ISTD), a PPE stand number; BMOUT, BMAVG/BMDRGT (after their STOCK(ISTD) test) and the spatial lookups
+   SPLAAR/SPLALO/SPLADS (bmatct.f, bmavg.f) use SINDX too. BMSDIT and BMKILL (OPBISR), the STOCK flags, NONSTOCK and
+   BMATCT's own arrays use ISTD, the stand's position in the DISPERSE list; BMPHER/BMAPH/BMPSTC loop ISTD = 1..BMSTND.
+   BMHIST and the stand-list keywords (RPHERO, APHERO, SANITIZE, SALVAGE, SLASHMGT, SPRAY) use the PPE stand number
+   itself. BMSETP's SPLAEX(BMSTDS, BMSTND) (bmsetp.f:248) rebuilds LAORD by list position, so from the first master cycle
+   on SPLAAR(k) is the area of BMSTDS(k). STOCK and BMSTDS past BMSTND read .FALSE. / NUL bytes (never set). The
+   index sets agree only when DISPERSE lists stands 1..N in order; with any other layout BMOUT dies first (next section).
+   FVSjl reproduces all of it (wwpb_ppe_drv.jl `_bm_nstd`/`_stk`/`_wwpb_splaex!`, the SINDX maps in bmavg!/bmdrgt!/
+   bmatct_ppe!/bmout!; wwpb_landscape.jl `locok` for SPLADS's DIST = 0). MEASURED: cases d_dsub (DISPERSE after STAND1:
+   BMSDIX = [2,3]) and d_dsub2 (the same layout with every d_year keyword family) .bml/.bmc and per-stand .sum rows equal
+   the patched oracle's (test_ppe_landscape_live.jl (D)); the .bmc row of BM index 3 carries a 26-NUL stand label, area
+   0 → 1.0. d_noloc (an AREALOCS record with a blank X) locks SPLADS's DIST = 0. FVSjl applies SPLADS's `I .LE. NLAS`
+   test to both stands (splads.f tests only I = the target); they differ only if the BM list holds more located entries
+   than there are AREALOCS records, i.e. a duplicated BMSTDS entry. BMDRGT's SINDX (vs ISTD) is not observable: both read
+   the stand arrays, SPLAAR and WTSC at the same index, and the slots only one of them visits carry no trees in a DO-40
+   routine.
+2. bmkill.f:178-186 `DMX` is used before it is set and never reset. It is static under -fno-automatic, so the down-wood
+   increment carries over trees, stands and master cycles.
+3. bmmort.f:88-92/137 accumulate left to right: (FASTK+a)+b and (TPBK+PBKILL)+ALLKLL. Julia's `x += a + b` is not
+   the same; it was a FVSjl bug, fixed in 5f08092f.
+4. REMBKP is declared in BMCOM.F77 but is not in COMMON /BMPCOM/. It is routine-local, so it is always 0 in the
+   .bmc/.bml output.
+5. bmout.f's JCNT reset zeroes an undeclared `W_SPCL` (a typo for W_SPCLT), so W_SPCLT accumulates over the whole run.
+   VOLREM(·,2) is never reset.
+6. bmsdit.f:
+   - HGS(·,·,2) is never zeroed (`HGS(IBMSTD,ISIZ,1)` twice; no consumer reads it).
+   - DWT is never accumulated, so SDMR/SRR/SSR always end at 0. Mistletoe, root rot and stem rust therefore never reach
+     the WWPB GRF.
+   - The BMDAMAGE seed uses the stale K (the class of the last binned tree).
+   - ISPH uses ascending species and a strict >, and is not reset.
+7. bmfire.f passes the INTEGER fuel model to bmfmrt.f's REAL dummy FM, so the small-tree branch always gives PMORT=1.
+   That branch is unreachable anyway: UPSIZ(1)=3, so DBH(1)=1.5. Also in bmfire.f:
+   - MPS is INTEGER, so `MPS(2,1)=.092` truncates to 0.
+   - SMALL/LARGE are SAVEd and never reset.
+   - bmfint.f's FLAG(1)=1 (fire goes out) is unreachable: the largest MOIS, 0.18, is below the smallest MEXT, 0.2.
+8. bmsani.f: the TARVR block is unreachable (GO TO 35).
+9. QWINDTH is inert: bmppin.f files NPARMS=3, so CRASH=PRMS(4) never reaches bmcwin.f.
+10. SPRAY is inert: BMPPIN's stand list tests a stale SUPLRECS, so no stand is ever listed.
+11. QRROT/QSRUST are inert: BMRRSS has no caller.
+12. BMDVOUT is inert: its calls are commented out at bmdrv.f:180-181.
+13. QFIRE "years between" re-files (GPADD) enter only the NEXT master cycle's option set.
+
+## rd/rdestb.f:68 + rd/rdbout.f:211 + rd/rdbbdo.f:192 + rd/rdcsd.f + rd/rdbb3.f/rdbb4.f — annosus non-hosts read PAREA(0)/FRINGE(0) out of bounds (SIGFPE at rdbout.f:211); rd/rdprin.f HHT never assigned; rd/rdpr.f WK1 left over from the previous stand (reproduced) (FIXED but for WK1: private oracle, 2026-12-24)
+
+**PAREA(0).** In an annosus run (RRTYPE 1 and/or 2, so MAXRR < 3), a species that is not a host of the active types gets
+IDI = IDITYP(IRTSPC(ISP)) = 0. Several routines then index the per-type arrays with it:
+
+* rdestb.f:68 `PROBIU(N) = ANS*PAREA(IDI)` (new regeneration records);
+* rdbout.f:188/:211-:242 (the BBOUT table: SUMLIV/ROWSUM/CLKILL divided by PAREA(IDI), and SAREA − PAREA(IDI));
+* rdbbdo.f:191-192 (PAREA(RRTYPE), FRINGE(RRTYPE) with RRTYPE = 0);
+* rdcsd.f:151/:198/:200/:284 and rdbb3.f:102/:123, rdbb4.f:121/:146/:204 (the same RRTYPE = 0 reads).
+
+In /RDCOM/ the word before PAREA is ORATE(3·MAXSP) and the word before FRINGE is EXPINF(4,2). Both are normally 0.
+ORATE(3·MAXSP) becomes non-zero only once 3·MAXSP bark-beetle events are booked in a cycle (69 for IE).
+
+MEASURED with FVSie_up and FVSbm_up. Every case is the 464-record test stand, AS/OH/DF PLANT in 2012, and
+`BBTYPE1 2022 AS`. The test/fixtures/rdin_kw cases:
+
+* e_bbas (RRTYPE 1): exact. PAREA(0) = 0, and the non-host is booked as outside-only.
+* e_bbas2 (RRTYPE 1 2): SIGFPE (invalid, 0/0) at rdbout.f:211 `SUMLIV(J,SP)/PAREA(IDI)`, called from rdoagm.f:140 ←
+  rdtreg.f:188 ← gradd.f:131. rc 136.
+* e_orbb (RRTYPE 1 plus 69 × `BBTYPE1 2002 DF … 0.05 1`, so ORATE(69) = PAREA(0) = 0.05): no trap, but wrong output.
+  A debug print in RDESTB showed PROBIU = 0.27 for the AS/OH regeneration (ANS·0.05). Live therefore books 27% of each
+  non-host record as inside-patch uninfected. The AS beetle row then shows an in-uninfected kill of 0.128, and the outside
+  kill is computed over SAREA − PAREA(0) = 99.95 acres.
+
+**HHT.** rdprin.f:100 `CALL RDROOT(KSP,DBH,ANS,PROOT,RSLOP,HHT)` sizes each infected inventory stump. HHT is a local
+that is never assigned. It is automatic, since the build does not use -fno-automatic. RDROOT uses the height only for a
+stump under 3.5" DBH, and only when BA > 0: `EXP(0.61157·ALOG(HEI)+0.04032·ALOG(BA)−0.80815)`. In a run's first stand,
+BA is 0 at NOTRE, so ANS = 0.01. From the second stand on, BA holds the previous stand's value.
+
+MEASURED with a WRITE in rdprin.f. The input is two identical RRTREIN stands (ie_r_ctl twice, REWIND 2). Stand 2 read
+HHT = 2.11E-19 (stack contents) and BA = 75.14, so the < 3.5" stumps got a root radius of 2.0E-12 instead of 0.01. As a
+result, every FVS_RD_Sum year of stand 2 differs from stand 1. For example, 2012 has 4.14 vs 1.41 infected TPA.
+
+The EFFECT factor in the same RDROOT call is always 1 here. SDINEW = OLDTPA/GROSPC·(ORMSQD/10)^1.605, and every variant's
+GRINIT sets ORMSQD = 0 (e.g. ie/grinit.f:241). That happens before NOTRE (fvs.f:165), and the first ORMSQD assignment is
+at fvs.f:447. So SDINEW = 0, and EFFECT = 1.
+
+**WK1.** rdpr.f:215 `CFVPA = CFVPA + TCLAS*WK1(I)/…` feeds FVS_RD_Sum Live_Merch_CuFt. The US VOLS no longer loads WK1
+(ie/vols.f:202-205: "WK1 array has been replaced with MCFV"; canada/bc/vols.f:169 still does).
+
+* At the inventory RDPR (fvs.f, before any growth), WK1 holds whatever the previous stand left: 0 in a run's first stand,
+  then the previous stand's last values.
+* MEASURED with the same two-stand run, after the HHT patch: 2002 Live_Merch_CuFt is 0 for stand 1 and 22.58 for
+  stand 2. A 4-stand run (BBOUT + INFSIMS stand A, then B, C without RD, D) gave 34.06 and 33.52 for B and D.
+* During the projection, WK1 holds DGDRIV's DG (ie/dgdriv.f:142). So in US variants the column reports Σ TCLAS·DG, not
+  merchantable volume. That is a separate design-level bug. FVSjl matches it, and it is reported upstream, not patched.
+
+FIX (docs/patches/rd_nonhost_parea0_hht_wk1.patch; private FVS{ie,bm}_rdp in /workspace/.fvsup/tmp/rdwk1225, which also
+carries livecrash_rd_pkills0.patch):
+
+* PAREA/FRINGE: PA (and FR) = 0 when IDI (RRTYPE) ≤ 0. RDESTB: PROBIU = 0. RDBOUT: the inside-patch SUMLIV/ROWSUM/CLKILL
+  are set to 0 when PA ≤ 0, because no patch means no inside-patch density. RDBB3/RDBB4 skip a type-0 record.
+* rdprin.f: `HHT = 0.0` before the RDROOT call. A stump has no height, and RDIN's STREAD path passes 0.0 the same way
+  (rdin.f:2005).
+* WK1 is not patched: the leftover is deterministic, so FVSjl reproduces it (b81ee00dc, `carry_tree_slots!`). The first version of
+  the patch cleared it in rdinit.f; that hunk was removed on 2026-12-25 and the two goldens it touched were remade.
+
+Zero regression: FVS{ie,bm}_rdp reproduces all 67 pre-existing goldens of test/fixtures/rdin_kw (.sum rows,
+FVS_TreeList, FVS_RD_Sum, FVS_RD_Beetle). With the patch, stand 2 of the two-stand run is identical to stand 1 (.sum,
+FVS_TreeList, and FVS_RD_Sum except the inventory Live_Merch_CuFt).
+
+FVSjl already followed the patched semantics, except in two places, both now fixed in src/engine/root_disease.jl:
+
+* RDESTB set FPROB/FFPROB only for host regeneration. rdestb.f:56-57 sets it for every new record, so e_bbas differed.
+* `rd_bout!` divided by PA = 0, which gives NaN.
+
+FVSjl's stump radius is 0.01 (HHT = 0 / BA = 0), and its inventory WK1 term is the previous stand's WK1, as live's. Tests: test_rdin_keywords.jl
+{ie,bm}_e_bbas (strict), {ie,bm}_e_bbas2, ie_e_orbb, and ie_m_ms (the 4-stand run). The last three take their goldens
+from the patched oracle (make_goldens.py PATCHED).
+
+14. bmkill.f:88 `DO I = 1, MAXTREE` zeroes BTKL up to an undeclared implicit-INTEGER MAXTREE (a typo for MAXTRE) = 0, so
+    the loop never runs. BTKL is static (-fno-automatic): each host record sets BTKL(I) (:285-297, WK2 or MBTL) and every
+    other entry keeps the value the previous stand / master cycle left at that index. That stale vector is the
+    SVMORT(2, BTKL, MIY(ICYC)) argument (:309): non-host records can become WWPB (status 90) SVS snags. MEASURED: the
+    instrumented oracle prints MAXTREE 0 and BTKL after every call (bmsdmp.f BMKBTK, 'X'/'x' records in
+    <case>.BMKILL.dump); FVSjl's `WwpbPpeCtx.btkl` replays them bit-exact (test_wwpb_ppe_drv.jl BMKILL; zeroing BTKL per
+    call fails it), and d_svs's 2000 STAND2 picture has a grand-fir status-90 snag. The BTKL = MBTL branch needs
+    BASMRT > WK2 after BMKILL's PROB − 1E-6 clamp (:205-206), i.e. Prognosis mortality within 1E-6 of PROB; BM MORTS
+    does not produce that (MEASURED max WK2/PROB 0.175, even with MORTMULT ×50 on small trees), so it is ported but
+    not reached by any case.
+15. OCVREM(7) (bmkill.f:318) gets CVOLREM(ISTD,1) + CVOLREM(ISTD,2) of the WWPB sanitation/salvage after CUTS has set it;
+    LDSUM books IOSUM(8) = OCVREM(7)/GROSPC + .5 (ldsum.f:181) whether or not a tree was cut, so the .sum "removed total
+    cuft" shows beetle-management volume with 0 removed trees (d_year 1990: 2514 / 2512). Not a bug, ported
+    (summary.jl after grow_cycle!).
+
+## wwpb/bmout.f:641-642, 712-713, 772-773 MOD(…, ISTP(k,I)) with ISTP = 0 when DISPERSE does not list the stands 1..N ⇒ SIGFPE (FIXED: private oracle, 2026-12-24)
+
+Historical PPE tree (bc6e2377^), oracle FVSppbmp (test/fixtures/wwpb_ppin/build_fvsppbmp.sh). BMOUT's per-stand output
+gates read `IF ((IYEAR .GT. IEND(k,I)) .OR. (IYEAR .NE. IBEG(k,I) .AND. MOD(IYEAR-IBEG(k,I),ISTP(k,I)) .NE. 0))`
+with I = SINDX = BMSDIX(ISTD), a PPE stand number. BMSETP initializes IBEG/IEND/ISTP to -1 only for I = 1..BMSTND
+(bmsetp.f:174-184), so when the DISPERSE list does not hold the stands 1..N (e.g. DISPERSE placed after the first stand:
+BMSDIX = [2,3], BMSTND = 2) the entry I = 3 is still 0. Fortran gives no short-circuit guarantee and gfortran evaluates
+the MOD although IYEAR > IEND = 0 already decides the test: integer division by zero ⇒ SIGFPE (exit 136) in the first
+BMOUT call of the stand, whenever BMOUT/BMTOTALS output is on (LBMLPY/LBMCYC; without it bmout jumps to 800 first).
+Operands (a -g copy with a WRITE before the gate; backtrace bmout.f:641 ← bmdrv ← alstd2): IYEAR 1990, I 3, BMSTND 2,
+IBEG/IEND/ISTP(1,3) = 0/0/0 (the I = 2 call before it: -1/-1/-1). The fourth gate (:836-837) reads ISTP(3,1),
+a typo for ISTP(3,I), and cannot trap.
+
+Correct limit: evaluate the MOD only when the IEND test has not already bypassed — split each gate into
+`IF (IYEAR .GT. IEND(k,I)) GOTO lab` and `IF (IYEAR .NE. IBEG(k,I) .AND. MOD(…) .NE. 0) GOTO lab`. Same result
+whenever the stock code does not trap (an unset I always bypasses, IEND = 0 < IYEAR).
+
+PATCH: docs/patches/livecrash_bmout_istp0.patch (applied by build_fvsppbmp.sh). ZERO REGRESSION: the 22 committed
+drv cases rerun on the patched oracle — every .bml/.bmc byte-identical to the goldens. Case d_dsub (the layout above)
+completes and is the golden for FVSjl's faithful mixed indexing (previous section, item 1). Upstream draft:
+/workspace/.postswap/resume/upstream_bmout_istp0.md.
+
+## ppbase/src/putstd.f + getstd.f save the SVS commons only up to NDEAD / NSVOBJ / NCWD — stands share the slots past them (EMULATED, no patch, 2026-12-24)
+
+PPE swaps each stand in and out of the FVS commons with PUTSTD/GETSTD. For SVS it saves ISNSP IYRCOD ISTATUS OIDTRE
+CRNDIA CRNRTO OLEN ODIA FALLDIR PBFALL SNGDIA SNGLEN SPROBS for 1..NDEAD, IOBJTP IS2F XSLOC YSLOC for 1..NSVOBJ and
+CWDDIA CWDLEN CWDPIL CWDDIR for 1..NCWD (putstd.f:368-373, 755-791), and never SNGCNWT, CWDWT, SVMSAVE or FMSVCM. The
+slots past a stand's counts keep the previously processed stand's data. SVSNAD looks for free snag slots over all
+MXDEAD entries (ISTATUS = 0, svsnad.f:154/335/479/530) and SVOUT's compress also scans MXDEAD (svout.f:737). So in a
+2-stand SVS run STAND2's cycle-1 snags go to slots 486..970 behind STAND1's leftovers, STAND2's PUTSTD saves the
+leftovers 1..485 as its own, and at the next picture each stand's compress picks up the other's snags (NDEAD 485 → 970;
+the STAND2 pictures show tree numbers up to 970 and unaged status-90/98 snags). MEASURED (FVSppbmp with SVMORT/SVSNAD/
+SVOUT traces): `SVO 1 2 2000 485`, then `SVM 1 2 2 2000 970`. No crash; only the SVS pictures are affected.
+
+FVSjl emulates it in the PPE runner: the stands' SVS arrays are one shared set (svs.jl `svs_ppe_adopt!`), PUTSTD/GETSTD
+copy the first NDEAD/NSVOBJ/NCWD entries (`svs_ppe_putstd`/`svs_ppe_getstd!`) at the ppmain.f points (initial
+processing, phase 1 GRINCR…BMSDIT, phase 2 BMKILL…GRADD, with a phase-1 rendezvous so the order is P2(1) P2(2) P1(1)
+P1(2)), and BMKILL's SVMORT(2, BTKL) runs after the stand's phase-2 GETSTD. Case d_svs (d_year + SVS): all six
+pictures, the index and the ground file equal the oracle's except the four crown-diameter fields, which come from the
+historical BM crown-width equation (4.0 ft; the current FVSbm_g16 single-stand run of STAND1 draws 5.0, as FVSjl does).
+PPE writes no "End of projection" picture (that SVOUT is MAIN's, fvs.f:463). Not emulated: the never-saved SNGCNWT /
+CWDWT / FMSVCM scalars (FFE fire pictures under PPE) and the SVS bookkeeping of stands without an SVS keyword (their
+SVMORT calls still run on the shared common in FVS).
+
+## ppbase/src/ppin.f:84-91 a STOP record (KEYRDR KODE = 3) is reported as FVS06 then FVS02 (cosmetic, NOT patched, 2026-12-24)
+
+KEYRDR returns KODE = 3 for STOP (base/src/keyrdr.f:59-62); PPIN only knows 0/1/2, so `IF (KODE.NE.2) GOTO 20` calls
+ERRGRO(.TRUE.,6) ("FVS06 … RECORDS READ=…", the count being the restored stand's IRECNT), reads on, hits EOF and calls
+ERRGRO(.FALSE.,2) (FVS02). The run still exits 0 after PROJECT; STOP is ignored. Present since the open-fvs import
+(dbdbb998). Not the reason the per-stand summaries are missing: PPE writes them only through post-PROJECT output
+keywords (ppin.f options 21 COPYSUM, 26 YIELDS → yields.f SUMOUT; STNDTABS → sndtbs.f). make_goldens.py adds
+`COPYSUM` + `YIELDS` before STOP to get <case>.ysum, the reference for FVSjl's per-stand .sum.
+
+## ws/htgf.f:503-634 — CASE(41) (curl-leaf mountain-mahogany) never sets HTG(ITFN)/HTG(ITFN+1); in a multi-stand run the tripled MC copies grow by the previous stand's HTG (2026-12-24, not patched)
+
+Every other ws/htgf.f species branch ends with the LTRIP block that hands the two tripled copies their height growth
+(e.g. :795-815, `HTG(ITFN)=TEMHTG`, `HTG(ITFN+1)=TEMHTG`). The MC branch, CASE(41), falls from label 161 to END SELECT
+without it. The copies therefore keep whatever the HTG array held at ITRN+2I-1 and ITRN+2I.
+
+* Within one stand that is the HTG the slot last held (0 for a slot never used). FVSjl ports this as `t.stale_htg`
+  (src/variants/westsierra/height_growth.jl `ws_triple_htg!`, FIA WS 7689598010901).
+* HTG is not cleared between stands. In a keyfile with several stands, stand N's MC copies grow by stand N−1's values, so
+  results depend on stand order.
+
+MEASURED with FVSws_up, FIA WS stand 24221943010900 (29 MC records), cycle 1 (2003-2013):
+
+| Run | 2013 TopHt | 2013 TCuFt |
+|---|---|---|
+| alone | 33 | 4802 |
+| after stand 23790553010900 | 33 | 4861 |
+| 12th stand of a 30-stand keyfile | 37 | 5252 |
+
+FVSjl reproduces all three: `carry_tree_slots!` hands a stand the slots the stand before it left (2026-12-25). A full DEBUG trace of the alone and chained runs is identical up to the
+cycle-end VOLS, where copy 51 (MC, original height 17.0) has HT 17.0 alone and 30.81 chained.
+
+The same chained trace also shows WK4(I) printed by SDICLS (vbase/sdical.f:264) and the I1 argument printed by the
+VOLINIT debug line differing between runs. Those values are not used (SDICLS reads WK4 only with IWHO = 2), so they do not
+change results.
+
+Consequence for validation: compare the same stand order. The FIA sweep harness runs one stand per FVS run.
+
+Upstream draft: /workspace/.postswap/resume/upstream_ws_htgf_mc_ltrip.md.
+
+## base/grincr.f:105-107 — a SETSITE habitat overwrites IPHAB with ITYPE; estb/estab.f:491 then indexes the 16-group tables with a 1-30 index (2026-12-25, not patched)
+
+ESPLT2 (called once, from vbase/initre.f:553) maps ICL5 to one of 16 habitat groups and stores it in IPHAB(I). When a SETSITE
+with a habitat code fires, GRINCR sets `IPHAB(I)=ITYPE` for every plot. ITYPE is the 1-30 growth habitat index, a different
+numbering. ESTAB (IE, EM, KT, CI) uses it as the group: `IHAB=IPHAB(NNID)`, `ISER=MYHABG(IHAB)`, `IHTSER=MYHTS(IHAB)`,
+OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
+
+* ITYPE <= 16: the wrong group. IE habitat 260 is group 3 at inventory and group 4 after `SETSITE 260`; the AUTOES ingress of a
+  cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`estab.eshap.iphab`).
+* ITYPE 17 (habitat 570 in IE and KT, 580-593 in CI; no EM habitat maps to it): FVS reads row 17 of the 16-row tables and runs on. FVSjl ports the values it reads (`_ihtser_coef` and the
+  `_IE_*17` constants, src/variants/inlandempire/establishment.jl): the COMMON arrays give row 1 of the next column (the last
+  column runs into the next array: CPRE, DPRE, FPRE, OCURNF), the DATA locals MYHABG 1, MYHTS 9, MAXTPP 4, MAXING 4, MAXSPP 10000000,
+  SHAB 0 (the same bytes in FVS{ie,kt,ci}_up), and MYHTS = 9 then indexes the 5-row THAB/UHAB, T(9,s) = T(4,s+1). IHABT(17) is the
+  scalar IHTYPE (ESHAP.F77), which only ESPLT2 reads, after setting it: those plots are missing from FVS_Regen_HabType.
+  MEASURED against live in IE, KT and CI (test/fixtures/plotdata, ss_{ie,kt}_570*, ss_ci_580*).
+* ITYPE 18-30 (habitats 610 to 999): FVS stops with SIGFPE or SIGSEGV (IE, all of them measured).
+
+Divergence from stock FVS: for ITYPE 18-30 FVSjl runs, with the group of the new habitat code.
+
+Suggested upstream fix: map the new ICL5 through ESPLT2's IEND/MYGRUP bracket instead of storing ITYPE.
+
+## vbase/initre.f:5705-5722 — the SETSITE card itself changes the stand's habitat index in EM, KT and CI, whatever its date (2026-12-25, not patched, ported)
+
+At keyword time INITRE calls HABTYP to translate the habitat field, then restores ICL5, ITYPE, KODTYP, CPVREF and PCOM. HABTYP also
+writes the variant commons IEMTYP (EMCOM), KKTYPE (KOTCOM) and ICINDX (CICOM), which are not restored. A `SETSITE 2052 260` card therefore
+changes the projection from the inventory on: EM SDIDEF (em/sitset.f:150) and MD1/MD2 fuel models, KT DGCON (kt/dgf.f:384) and
+RHCON (kt/regent.f:1021), CI BAMAX (ci/sitset.f:160) and DGCON (ci/dgf.f:546). MEASURED FVSkt_up: the first 2012 WP heights of the
+cleared stand are 2.4941 with a 2052 SETSITE card and 2.6985 without it. FVSjl ports it (`_setsite_card_index!`).
+
+**Divergence from stock FVS:** none.
+
+Suggested upstream fix: save and restore the three variables with the others. Upstream draft fvs-27.
+
+## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — an ON THINSDI crashes at vbase/cuts.f:860 (2026-12-25, private oracle)
+
+Every other variant's GRINIT sets the CCADJ canopy-cover coefficients `CCCOEF=1.0`, `CCCOEF2=1.0` (e.g. ie/grinit.f:271-272);
+canada/on/grinit.f and acd/grinit.f do not, so they stay 0. CUTS takes `CCC=CCCOEF2` = 0 and evaluates
+`CCCSDI = ((ALOG(1+(-CCT/100)))/(CCC/100)*(-1))`, a division by zero. MEASURED FVSon_up: SIGFPE in all 21 THINSDI runs on the 7 tiered
+ON stands with trees to thin. The same zero CCCOEF reaches the SSTAGE cover, so stock FVS_StrClass_Metric covers are wrong without a crash.
+
+**Private oracle.** `/workspace/.fvsup/tmp/oncccoef1225/bin/FVSon_guard`: `docs/patches/livecrash_on_thinsdi_ccc_zero.patch`, one line,
+`IF(CCC.EQ.0.)CCC=1.` after cuts.f:851. It acts only where stock divides by zero: the 60 tiered ON keys give identical .sum files and tables,
+and FVSjl matches it on 30 of 30 THINSDI runs. Goldens: test/fixtures/setsite_cuts `cut_on_sdi*`. The shared FVSon_up is unchanged.
+
+**Divergence from stock FVS:** FVSjl completes an ON THINSDI (CCC = 1); stock crashes. FVSjl keeps stock's zero coefficient in the structure
+cover, so its FVS_StrClass_Metric equals stock's.
+
+Suggested upstream fix: set both coefficients in the two GRINITs. That also corrects the structure cover (it changes FVS_StrClass_Metric in
+14 of the 60 tiered ON keys). Upstream draft fvs-25.
+
+## {estb,strp}/esplt2.f:97-134 — PLOTINFO site data follow the card order, not the plot id (2026-12-25, not patched, ported)
+
+ESIN keeps card I's data at index I. ESPLT2 looks up the card of each tree plot J, keeps only J, and then decodes and uses index J: plot J
+gets the J-th card's data whatever its id, and :129 tests card J's site prep for the nonstockable mark. MEASURED FVSie_up: nine
+cards in plot order and the same nine reversed give 486.77 and 512.68 TPA in 2020 (test/fixtures/plotdata pi_ie_all, pi_ie_perm).
+
+The plots added when DESIGN counts more than the tree data have (:184-193) take the index NPTIDS. After a nonstockable plot was dropped that
+index is a real plot, which then has the stand's site values and is listed twice (td_ie_padnon).
+
+Divergence from stock FVS: none, FVSjl ports both (`esplt2!`, src/engine/plotdata.jl).
+
+Suggested upstream fix: move card I's data to index J at the match; number the added plots from N+1. Draft: fvs-28.
+
+## estb/estab.f:1452 — PROB1 of the replicate plots is unset when STOADJ is 0 (2026-12-25, not patched)
+
+With STOADJ < 0.0001 (the CI default, ci/esinit.f:73) :504 skips the stocking model with its DO 30, so only the first plot of each
+site-prep group has a PROB1 (:474). `SUMPRB=SUMPRB+PROB1(NCOUNT)` adds the others' leftovers. ESPLT2 has stored integers there with PLOTINFO
+(EQUIVALENCE (NEW,PROB1)), which are denormals as REAL. MEASURED FVSci_up: any PLOTINFO run of the 9-plot stand stops with SIGFPE at
+:1452 unless STOCKADJ is above 0.
+
+Divergence from stock FVS: FVSjl runs. The sum is not reported when STOADJ is 0.
+
+Suggested upstream fix: set PROB1 for all NTIMES replicates in the skipped branch. Draft: fvs-29.
+
+## dbsqlite/dbsprs.f:18 — a %name% past character 1000 of an SQL command is not substituted (2026-12-25, not patched)
+
+DBSPRS copies the up to 5000-character command into CHARACTER*1000 SAVESTR to look for `%`. A `%StandID%` after character 1000 is not
+found and the command runs as written. MEASURED FVSie_up: a 1096-character TREESQL ending in `WHERE STAND_CN = '%StandID%'` reads 0 rows
+and the stand is projected bare (FVS08).
+
+A command that does hold a name before character 1000 is cut at character 1000.
+
+Divergence from stock FVS: none, FVSjl reproduces both (`dbsprssql`, src/io/dbs_sql.jl; test/integration/test_dbsql.jl q_ie_treelate,
+q_ie_standlate, q_ie_treecut, q_ie_standcut).
+
+Suggested upstream fix: give SAVESTR the length of SOURCE. Draft: fvs-30.
+
+## tt/regent.f:753 — TT ponderosa pine loses height above about 290 ft²/ac of basal area, and a height ≤ 0 stops at vie/cwcalc.f:1767 (FIXED: private oracle, 2026-12-25)
+
+TT ponderosa pine (species 10) under 5 in takes CI's small-tree increment `HTGRL = 2.764559 − 0.009643·BA + 0.025303·RCR²` (:512), times
+NTYR/5. It is negative above BA 289 (crown class 1) to 499 (class 9). ci/regent.f:907-908, :925 and :960 clamp it at 0 and then at 0.1 ft. TT computes
+the clamped HTGR1 (:735) but uses the unclamped HTGR (:753), and its 0.1-ft check (:780) sits in the UT-species branch. No other variant has
+the equation. When `HT + HTG ≤ 0`, CWCALC's `ALOG(H)` raises SIGFPE: from CWIDTH (cwidth.f:77 ← gradd.f:254) or, for a new record,
+from ESTAB (estab.f:704). With a CWEQN for the species CWIDTH does not call CWCALC, and stock runs on with negative heights.
+
+MEASURED FVStt_up (test/fixtures/tt_pp_height): a 2.0-ft seedling at BA 1260 (DESIGN with 8 of 9 plots nonstockable) has HTGRL −9.36,
+HTG −18.8 and HT −16.8 at the end of cycle 1, and the run stops; FVSjl had the same heights and ran on. Ordinary stands get there too: natural
+PP seedlings of 1-2 ft under 360 ft²/ac of 15-in spruce and fir stop in cycle 1 (330 ft²/ac: 0.4 ft tall, no stop), PP planted under
+500-600 stops in a later cycle, and with 20-year cycles 340 is enough. Of the 3,578 TT stands with trees in the FIA database 9 have BA above
+290, and none has a PP under 5 in, so the FIA sweeps do not meet it.
+
+Private guard: base/update.f and strp/esgent.f, TT species 10 only: where `HT + HTG ≤ 0` (`HT + HTG·WK4` in ESGENT) and the crown width will
+come from CWCALC, HTG = 0.1 ft, CI's minimum, and the DBH that REGENT set from the height (D + 0.001·HK, below 3 in) follows. It sits after
+FIXHTG and WK4 because either can keep the height above zero. It acts only where stock stops: the generator asserts that both
+builds agree on every case stock finishes. Patch: `docs/patches/livecrash_tt_pp_negative_height.patch` (applies to `5fa2d247` and to the oracle
+source). The shared oracle is unchanged.
+
+Divergence from stock FVS: where stock stops, FVSjl gives the guarded build's results (`tt_pp_height_floor!`, src/variants/teton/regent.jl).
+Everywhere else it equals stock, including the height loss that stays above zero and the negative heights of CWEQN runs.
+
+Suggested upstream fix: apply the 0.1-ft minimum to PP in tt/regent.f, as CI does. This also changes runs that finish today. Draft: fvs-31.
+
+## volume/NVEL — eight faults behind VOLEQNUM equations that no default uses (FIXED: private oracles, 2026-12-25)
+
+All were measured on the shared strict oracles with a one-species stand and one VOLEQNUM card. The private oracles
+`/workspace/.fvsup/tmp/volrest1225/FVS{ak,cs,ls,ne,sn}_vol` carry the patches and produce the test/fixtures/legacyvol goldens; the shared
+oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them changed no golden.
+
+| Site | Fault | Patch (docs/patches/livecrash_nvel_*) | Draft |
+|---|---|---|---|
+| profile.f:2050 R10HTS | A16/A32CUR except 351: the search step underflows for a stem thinner than the top (AK 703 `A16CURW260`); DS(0); ISP unset | r10hts_cedar_search | nvel-08 |
+| profile.f:1403 TAPERMODEL | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT) | jb2_dib_unset (not in a private oracle) | nvel-09 |
+| r9vol.f:651 HAHN_NC250 | 925DVEE: 1.00001 - TOP/D < 0 to a real power | hahn_top | nvel-10 |
+| r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup, V1*V2 read unset (:1382, 8x8CLKE) | r8clark_old | nvel-11 |
+| r8vol1.f:74-75, voleqdef.f R8_CEQN | 8xxDVEE: area code > 32 or a species above the last row leaves the table; GEOAREA unset on a Region 9 forest | r8vol1_table | nvel-12 |
+| r2oldv.f:111 | 201DVEE746: LOG10(DIB-4) for DIB < 4 | r2oldv_aspen_top | nvel-13 |
+| honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | none | nvel-14 |
+| honer.f:227-318 | CxxDVEE: the other SpeciesIndex values count groups, not the rows of the 29-row tables (white pine reads black spruce) | none, emulated | nvel-14 |
+
+The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underflow close to the tip.
+
+**Divergence from stock FVS:** FVSjl completes the runs of rows 1 and 3 to 6 and equals the patched build; stock stops there. In runs that
+stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl. For JB2 FVSjl stops at the VOLEQNUM card
+with an error that names the fault, where stock stops at the first tree. For Honer maples FVSjl stops at the first tree with an error;
+stock stops too, or returns a volume read from outside the tables.
+
+## ak/estab.f:979 — EXP overflow in the final stocking probability stops AK runs (FIXED: private oracle, 2026-12-25)
+
+`FTEMP= 1.0/(1.0+EXP(-(PN+ESB-ESB1(NCOUNT) )))` overflows when the sum is below about -88 (SIGFPE under `-ffpe-trap=overflow`). estb/estab.f:579
+has the same line; no crash has been seen there. 67 of the 17,516 AK stands in the FIA database stop here. The next lines raise the result to
+0.0001 in any case.
+
+Patch: `docs/patches/livecrash_estab_exp_overflow.patch` (argument not below -80). Private oracle:
+`/workspace/.fvsup/tmp/estab_exp1225/bin/FVSak_exp`; the shared oracle is unchanged. Upstream draft fvs-32 (not posted).
+
+**Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes changes.
+
+## vcovr/cvbrow.f:510 — RESETAGE with a COVER SHRUBS block reads an unset age (2026-12-25, not patched)
+
+`CALL OPGET (I,0,KDT,IACT,NP,A)` asks for no parameters, so `A(1)` is never set, and `SAGE = A(1)` takes whatever is in that memory.
+`FVSie_up` stops with a SIGFPE at :516 in every run tried (RESETAGE in 2027 and 2040, with and without a thin). The fix would be
+`OPGET (I,1,…)`.
+
+**Divergence from stock FVS:** FVSjl uses the age on the RESETAGE card, as the comment in the code intends.
+
+## Four stops found by the sweeps: balmod.f, nc/morts.f, vwc|ak|op/morts.f, sn/fmcfmd.f (FIXED: private oracles, 2026-12-25)
+
+Patch for all four: `docs/patches/livecrash_comb1225.patch`. Private oracles `/workspace/.fvsup/tmp/comb1225/{ls,nc,pn,sn}/FVS<v>_g`; the shared oracles
+are unchanged. Upstream drafts fvs-33 to fvs-36 (not posted). Tests: test/fixtures/resweep, cases `ls_balmod_exp`, `nc_morts_exp`, `pn_morts_ta0`,
+`pn_morts_ta0b`, `sn_no_redcedar`.
+
+| Site | What happens | Stands seen | Guard |
+|---|---|---|---|
+| ls/balmod.f:117 | `EXP(-OMEGA*BETA*SQRT(ARG))` underflows (GM is 1.0 there) | 5 LS | argument at most 80 |
+| nc/morts.f:477 | `EXP(B0+B1*D)` overflows for a large tree (RI is 0 there) | 2 NC | argument at most 80 |
+| vwc/morts.f:463, ak/morts.f:376, op/morts.f:513 | the fire killed every tree above the minimum DBH: `SD2SQA/TA` is 0/0 | 20 PN | leave the loop when TA = 0 |
+| fire/sn/fmcfmd.f:181 | redcedar forest type without live redcedar: `RCHT/RCTPA` is 0/0 | 7 SN | `IF (RCTPA .GT. 0)`, as fire/cs/fmcfmd.f has it |
+
+**Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes with its makefile's traps changes.
+
+## morts.f (every variant): a MORTMULT card for a species group writes outside its arrays (2026-12-25, not patched)
+
+`ISPCC=IFIX(PRM(1))` is `-g` for group g, and morts.f stores `XMMULT/XMDIA1/XMDIA2(ISPCC)` without a test for it. In /MULTCM/ these are
+`XMDIA2`, `XHMULT` and `XMDIA1` of species MAXSP-g. The species of the group keep their normal mortality; species MAXSP-g loses its height
+growth from the next cycle on when the lower DBH limit is 0. Every other multiplier goes through base/mults.f, which handles groups.
+
+The layout of the common block fixes the effect, so FVSjl reproduces it (`_multcm_mort`, keyword_dispatch.jl). Tests: test/fixtures/kwfields,
+cases `ie_mortgrp`, `kt_mortgrp`, `sn_mortgrp`. Upstream draft fvs-37 (not posted).
+
+**Divergence from stock FVS:** none for groups 1 to 2*MAXSP-1. A higher group number (KT: 22 to 30, BC: 30) would write before the common block, which FVSjl ignores.
+
+## Comparing the stands on which live stops: the traps-off rerun
+
+When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
+makes `_gfortran_set_fpe` do nothing (source: test/fixtures/resweep/notrap.c; one wrapper per variant in /workspace/.fvsup/tmp/guarded). An
+underflow then gives 0 and an overflow Inf, which is what the guards above and in the estab.f section amount to. Such a row carries `oracle=orc` in the ledger.
+All 106 stands known to stop (67 AK, 8 LS, 2 NC, 2 NE, 20 PN, 7 SN) match FVSjl there.
+
+0/0 is different, because the NaN goes on:
+- SN: the NaN becomes a fuel model weight and FVS_PotFire is wrong for that year, so the SN wrapper runs the patched build instead.
+- PN: the loop runs on to its limit of 100 passes, and could kill trees below the minimum DBH on the way. The 20 stands give the same tables as the
+  patched build. FVSjl leaves the loop (westcascades/mortality.jl), like the patch.

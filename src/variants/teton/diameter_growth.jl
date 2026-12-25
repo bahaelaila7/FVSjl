@@ -76,7 +76,7 @@ function tt_dgcons!(s::StandState)
     c = s.calib; p = s.plot; ctl = s.control; sd = s.coef.species
     isisp = Int(p.site_species); (isisp < 1 || isisp > 18) && (isisp = 3)
     ifor  = Int(p.forest_idx);   (ifor < 1 || ifor > 4) && (ifor = 1)
-    itype = Int(p.habitat_input)
+    itype = con_itype(p)
     elev = p.elevation; aspect = p.aspect; slope = p.slope
     xss = p.sp_site_index[isisp]                       # SITEAR(ISISP)
     lsi = floor(Int, xss / 10f0)
@@ -158,6 +158,7 @@ function dgf!(s::StandState, ::Teton)
     logba = ba > 0f0 ? flog(ba) : 0f0   # PP CONSPP term uses raw ALOG(BA) (dgf.f:520; TEMBA clamp is dead code)
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #191: current RMSQD during calibration
     bau = any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) ? _tt_badist_bau(t) : nothing
+    dstag = stag_dstag!(s)              # tt/dgf.f:447-505 (every call; HTGF reads it too)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -220,7 +221,7 @@ function dgf!(s::StandState, ::Teton)
             wk2[i] = dds
         elseif sp == 15 || sp == 18
             # tt/dgf.f CASE(15,18) NC/OH — CR-surrogate DIAGR form. Uses COR+DGCON directly (NOT conspp: no
-            # CCF·relden term). BAUTBA = BAU(int(D+1))/BA (BA-above-class). ISTAGF=0 ⇒ no DSTAG.
+            # CCF·relden term). BAUTBA = BAU(int(D+1))/BA (BA-above-class). DIAGR·DSTAG under ISTAGF (:622).
             icls = trunc(Int, d + 1f0); icls > 41 && (icls = 41); icls < 1 && (icls = 1)
             bautba = (bau !== nothing && ba > 0f0) ? bau[icls] / ba : 0f0
             si = p.sp_site_index[sp]
@@ -231,6 +232,7 @@ function dgf!(s::StandState, ::Teton)
                   0.00672f0 * si - 0.00073f0 * bautba) * 1.05f0
             df < dpp && (df = dpp)
             diagr = (df - dpp) * bark
+            c.istagf[sp] != 0 && (diagr *= dstag)
             if diagr <= 0f0
                 wk2[i] = -9.21f0
             else
@@ -239,7 +241,8 @@ function dgf!(s::StandState, ::Teton)
                 wk2[i] = dds
             end
         else
-            error("TT dgf! DDS form for sp $sp not yet ported — not in ttt01")
+            # unreachable: the branches above cover all 18 TT species
+            error("TT dgf!: species index $sp outside 1:18")
         end
     end
     return s

@@ -613,7 +613,7 @@ end
 # DATA (AFIT/ADGP/APMC) is PER-VARIANT — each variant's species ORDER differs. IE's table is correct for a
 # variant only where its species index matches IE's (DF=3/LP=7/PP=10 align across the Wykoff cluster). UT's
 # pinyon/woodland hosts (PI/PM/GB) sit at UT-specific indices ⇒ UT needs its own table (ported above);
-# EM/KT/BM/TT/CI keep IE's for now (correct for their DF/LP/PP; variant woodland hosts = documented follow-up).
+# every variant has its own (`_mis_tables`).
 # CR has its own 38-sp cr_mistoe!. Gated per-tree DMR ⇒ INERT on stands without dwarf-mistletoe ratings.
 # WC runs the same base mistoe model (wc links mistoe/mis*.f; misintwc.f DATA): DG loss dgdriv.f:232/245/250
 # (×MISDGF on the record and both tripled copies), MISMRT mortality via mistoe.f:522.
@@ -649,8 +649,11 @@ mishgf.f: MISHGF = HGPDMR(ISPC, DMR+1) for an infected record (1.0 when DMR=0), 
 variants whose live HGPDMR is not all 1.0 carry an HGP table (_mis_hgp); everyone else returns 1 (inert).
 """
 @inline function mis_hg_mult(s, i::Integer)::Float32
-    hgp = _mis_hgp(s.variant); hgp === nothing && return 1f0
-    _dm_effects_on(s) || return 1f0
+    _mis_mod_on(s) || return 1f0
+    _mis_mod_fold!(s, Int32(2004))                       # mishgf.f:86-130: MISTHMOD folded at the cycle's first call
+    hgp = s.control.acts.mis_hgp
+    hgp === nothing && (hgp = _mis_hgp(s.variant))
+    hgp === nothing && return 1f0
     dmr = Int(s.trees.dmr[i]); dmr == 0 && return 1f0
     sp = Int(s.trees.species[i]); (sp < 1 || sp > size(hgp, 2)) && return 1f0
     m = @inbounds hgp[dmr + 1, sp]
@@ -662,8 +665,100 @@ const BC_MIS_HGP = zeros(Float32, 7, 15)
 @inline _mis_hgp(v) = v isa WestSierra ? WS_MIS_HGP : v isa CentralCalifornia ? CA_MIS_HGP :
                       v isa BritishColumbia ? BC_MIS_HGP : v isa OregonCoast ? OC_MIS_HGP : nothing
 
-@inline ie_dm_dg_mult(dgp, maxsp::Integer, sp::Integer, dmr::Integer) =
-    (sp < 1 || sp > maxsp) ? 1f0 : @inbounds dgp[dmr + 1, sp]
+# misdgf.f:150-161: MISDGF = DGPDMR(ISPC,IDMR+1), 1.0 when IDMR = 0, clamped to [0,1] (a MISTGMOD value may be > 1).
+@inline function ie_dm_dg_mult(dgp, maxsp::Integer, sp::Integer, dmr::Integer)
+    (sp < 1 || sp > maxsp || dmr == 0) && return 1f0
+    m = Float32(@inbounds dgp[dmr + 1, sp])
+    return m > 1f0 ? 1f0 : (m < 0f0 ? 0f0 : m)
+end
+
+# ---- MISTGMOD / MISTHMOD / MISTMORT (activities 2005 / 2004 / 2003) -------------------------------------------------
+# misdgf.f:98-148 and mishgf.f:84-130 OPFIND their activity at the cycle's FIRST call (MISCYC(1|2,ICYC)), mismrt.f:93-120
+# at every call (OPDONE makes the rest no-ops), and fold each card due this cycle, in order, into the MISCOM array:
+# species ≠ 0 ⇒ that species, 0 ⇒ every species 1..MAXSP; a MISFIT host gets the card's value(s), a non-host 1.0 for
+# DGPDMR/HGPDMR (misdgf.f:120-145) and value·MISFIT = 0 for DMMMLT (mismrt.f:110-118). The arrays persist for the stand.
+# jl folds lazily at the same seams (the DG/HTG multipliers and every DM mortality-rate evaluation).
+@inline _mis_mod_on(s)::Bool = s.variant isa CentralRockies || _dm_effects_on(s)
+
+# `fvscyc` = the cycle whose activity list OPFIND searches: the projection seams run in cycle c.cycle+1; the end-of-cycle
+# MISPRT report (fvs.f:410, MISMRT(.FALSE.) before ICYC=ICYC+1 at :441) in the cycle that just ended (= c.cycle when jl
+# writes that row); the inventory MISPRT (fvs.f:337, ICYC 0) already sees cycle 1's list. MEASURED FVSem_up 196378260020004:
+# a cycle-1 MISTMORT scales the inventory-row Mort_TPA, a cycle-3 one does not scale the 2032 (end-of-cycle-2) row.
+function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycle) + 1))
+    a = s.control.acts
+    isempty(a.mismod) && return
+    c = s.control
+    k = Int(code) - 2002
+    a.mis_cyc[k] >= fvscyc && return
+    a.mis_cyc[k] = fvscyc
+    yr = Int(cycle_year_at(c, Int(fvscyc) - 1)); per = cycle_period_at(c, Int(fvscyc) - 1)
+    due(x) = x.icflag == code && (opexpn_due(c, Int(x.year), yr, yr + per, fvscyc))
+    any(due, a.mismod) || return
+    is_cr = s.variant isa CentralRockies
+    misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) : (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
+    mf(sp) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0
+    # OPFIND order (IOPSRT: date, then sequence): an every-cycle copy (date ≤ 0, opexpn.f:50-100) is dated IY(ICYC) and
+    # sequenced after every original, so a same-cycle dated card does not override it. Done cards are dropped (OPDONE),
+    # except a date ≤ 0 card, whose copy recurs in every cycle.
+    keep = [x for x in a.mismod if !due(x) || Int(x.year) <= 0]
+    order = sort!([k for k in eachindex(a.mismod) if due(a.mismod[k])];
+                  by = k -> (Int(a.mismod[k].year) <= 0 ? yr : Int(a.mismod[k].year) < 1000 ? yr : Int(a.mismod[k].year),
+                             Int(a.mismod[k].year) <= 0 ? 1 : 0, k))
+    for x in a.mismod[order]
+        isp = round(Int, x.params[1])
+        sps = isp != 0 ? (isp:isp) : (1:maxsp)
+        if code == Int32(2003)
+            if a.mis_dmmmlt === nothing
+                a.mis_dmmmlt = ones(Float32, maxsp)
+            end
+            for sp in sps
+                a.mis_dmmmlt[sp] = x.params[2] * Float32(mf(sp))
+            end
+        else
+            vals = (x.params[2], x.params[3], x.params[4], x.params[5], x.params[6], x.aux)
+            m = code == Int32(2005) ? a.mis_dgp : a.mis_hgp
+            if m === nothing
+                m = code == Int32(2005) ? _mis_dgp_default(s, maxsp) : _mis_hgp_default(s, maxsp)
+                code == Int32(2005) ? (a.mis_dgp = m) : (a.mis_hgp = m)
+            end
+            for sp in sps, idmr in 2:7
+                m[idmr, sp] = mf(sp) == 1 ? vals[idmr - 1] : 1f0
+            end
+        end
+    end
+    a.mismod = keep
+    return
+end
+
+function _mis_dgp_default(s, maxsp)
+    if s.variant isa CentralRockies
+        m = ones(Float32, 7, maxsp)
+        for sp in 1:maxsp, j in 1:7
+            m[j, sp] = Float32(CR_DM_DGPDMR[sp][j])
+        end
+        return m
+    end
+    return Matrix{Float32}(_mis_tables(s.variant)[2])
+end
+function _mis_hgp_default(s, maxsp)
+    h = _mis_hgp(s.variant)
+    return h === nothing ? ones(Float32, 7, maxsp) : Matrix{Float32}(h)
+end
+
+"the DGPDMR table MISDGF reads this cycle (MISTGMOD folded first)"
+function _mis_dgp(s)
+    _mis_mod_fold!(s, Int32(2005))
+    d = s.control.acts.mis_dgp
+    d !== nothing && return d
+    return _mis_tables(s.variant)[2]
+end
+
+"DMMMLT(sp) as MISMRT reads it (MISTMORT folded first)"
+@inline function _mis_dmmmlt(s, sp::Integer; report::Bool = false)::Float32
+    _mis_mod_fold!(s, Int32(2003), Int32(report ? max(Int(s.control.cycle), 1) : Int(s.control.cycle) + 1))
+    v = s.control.acts.mis_dmmmlt
+    return (v === nothing || sp < 1 || sp > length(v)) ? 1f0 : v[sp]
+end
 
 """
     ie_dm_mortality_rate(pmc, maxsp, sp, dmr, dbh, fint; dmmmlt=1.0) -> Float32
@@ -700,8 +795,10 @@ function ie_dm_growth_loss!(s::StandState, stash)
     _dm_effects_on(s) || return
     _mis_dg_in_driver(s.variant) && return   # applied inside the DG driver before DGBND (_misdrv)
     t = s.trees
-    _, dgp, _, maxsp = _mis_tables(s.variant)
+    maxsp = _mis_tables(s.variant)[4]
     n = stash === nothing ? t.n : stash.nlive
+    n > 0 || return
+    dgp = _mis_dgp(s)
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
         m = Float32(ie_dm_dg_mult(dgp, maxsp, Int(t.species[i]), dmr))
@@ -721,13 +818,13 @@ No-op for non-IE / uninfected. Order-independent (per-tree max).
 """
 function ie_dm_mortality_combine!(killed::AbstractVector{Float32}, s::StandState, fint::Float32, n::Int)
     _dm_effects_on(s) || return
+    _dm_mismrt_off(s) && return
     s.control.dm_mrt_defer && return   # tripling cycle: MISMRT runs post-TRIPLE (ie_dm_mismrt_post!), not in MORTS
     t = s.trees
-    _, _, pmc, maxsp = _mis_tables(s.variant)
     @inbounds for i in 1:n
         dmr = Int(t.dmr[i]); dmr == 0 && continue
         pr = t.tpa[i]; pr <= 0f0 && continue
-        rate = ie_dm_mortality_rate(pmc, maxsp, Int(t.species[i]), dmr, t.dbh[i], fint)
+        rate = _dm_mortality_rate(s, Int(t.species[i]), dmr, t.dbh[i], fint)
         wki = pr * rate
         killed[i] < wki && (killed[i] = wki)
     end
@@ -746,6 +843,7 @@ tripled PROB; raise the kill wherever the DM kill is larger.
 function ie_dm_mismrt_post!(s::StandState, full_prob::AbstractVector{Float32}, fint::Float32;
                             wk2::Union{Nothing,AbstractVector{Float32}} = nothing)
     (_dm_effects_on(s) || s.variant isa CentralRockies) || return   # CR: cr/mismrt.f, same seam
+    _dm_mismrt_off(s) && return
     t = s.trees
     @inbounds for c in 1:t.n
         dmr = Int(t.dmr[c]); dmr == 0 && continue
@@ -763,7 +861,8 @@ end
 
 # MISTOE spread for the active DM model (cr_mistoe! for CR, ie_mistoe! for the shared western model).
 _dm_spread!(s::StandState; fint::Float32) =
-    s.variant isa CentralRockies ? cr_mistoe!(s; fint = fint) : ie_mistoe!(s; fint = fint)
+    s.variant isa CentralRockies ? cr_mistoe!(s; fint = fint) :
+    _bc_newsi(s) ? bc_newsi_mistoe!(s; fint = fint) : ie_mistoe!(s; fint = fint)
 
 """
     ie_mistoe!(s; fint)
@@ -923,14 +1022,13 @@ shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 function dm_misinf!(s::StandState)
     isempty(s.control.mistpinf) && return s
     is_cr = s.variant isa CentralRockies
-    (is_cr || _base_mistoe_on(s)) || return s
+    (is_cr || _base_mistoe_on(s) || _bc_newsi(s)) || return s     # canada/newmist/mistoe.f:547 MISINF also under NEWSI
     t = s.trees; n = t.n; n == 0 && return s
     c = s.control
     yr = Int(current_cycle_year(s)); per = cycle_period_at(c, Int(c.cycle)); fvscyc = Int(c.cycle) + 1
     # cards due THIS cycle: calendar-year date in [yr, yr+per), OR cycle-number date (<1000) == this
     # 1-based cycle (mirrors the OPFIND/OPDONE single-cycle scheduling, same filter as establish!).
-    due = [a for a in c.mistpinf if (yr <= Int(a.year) < yr + per) ||
-           (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+    due = [a for a in c.mistpinf if opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)]
     isempty(due) && return s
 
     misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) :

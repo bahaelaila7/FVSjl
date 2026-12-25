@@ -132,7 +132,7 @@ function _svgtpt(s::StandState, ipgl::Integer, x1r1::Float32, x2r2::Float32, y1a
     a = svrann!(r); a = y1a1 + ((y2a2 - y1a1) * a)                       # svgtpt.f:44-55
     rr = svrann!(r); rr = sqrt(x1r1 * x1r1 + rr * (x2r2 * x2r2 - x1r1 * x1r1))
     c = imetric == 0 ? 117.7522f0 : 56.42f0
-    return (cos(a) * rr + c, sin(a) * rr + c)
+    return (fcos(a) * rr + c, fsin(a) * rr + c)
 end
 @inline _svgtpt(s::StandState, sv::SVSState, ipt::Integer) =
     _svgtpt(s, sv.iplgem, sv.x1r1s[ipt], sv.x2r2s[ipt], sv.y1a1s[ipt], sv.y2a2s[ipt], sv.imetric)
@@ -295,8 +295,14 @@ _fmt_fixed(v::Float64, d::Integer)::String =
     d <= 2 ? Printf.format(_SVS_FFMT[d + 1], v) : Printf.format(Printf.Format(string("%.", d, "f")), v)
 
 # --- object list helpers ----------------------------------------------------------------------------------------------
-@inline function _svs_newobj!(sv::SVSState, x::Float32, y::Float32, is2f::Integer, iobjtp::Integer)::Bool
-    sv.nsvobj + 1 > _SV_MXSVOB && error("SVS: TOO MANY OBJECTS (MXSVOB=$_SV_MXSVOB, svestb.f:356-362)")
+# Full list (NSVOBJ = MXSVOB): FVS writes "STAND VISUALIZATION ERROR: TOO MANY OBJECTS", backs NSVOBJ off and calls
+# RCDSET(2,.TRUE.) (the run's return code only). The callers differ: SVESTB RETURNs (svestb.f:356-362 / :694-700) — this
+# returns false and adds nothing; SVRMOV carries on and stores the tree in slot MXSVOB (svrmov.f:472-482, `overwrite`).
+@inline function _svs_newobj!(sv::SVSState, x::Float32, y::Float32, is2f::Integer, iobjtp::Integer; overwrite::Bool = false)::Bool
+    if sv.nsvobj + 1 > _SV_MXSVOB
+        overwrite || return false
+        sv.nsvobj -= 1
+    end
     sv.nsvobj += 1
     k = sv.nsvobj
     sv.xsloc[k] = x; sv.ysloc[k] = y; sv.is2f[k] = Int(is2f); sv.iobjtp[k] = Int(iobjtp)
@@ -474,7 +480,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1)
+                _svs_newobj!(sv, x, y, i, 1) || (rcdset!(s, 2); return nothing)   # svestb.f:356-362: RETURN (skips :468-716)
                 ntoadd[i] -= 1
             end
         end
@@ -501,7 +507,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
     nplt = max(sv.isvinv, maximum(Int(t.plot_id[r]) for r in recs))
     ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
     ntoadd = zeros(Int, nd); fracad = zeros(Float32, nd); nobts = zeros(Int, nd)
-    pr = Float32[(t.tpa[r] * (fint / fintm)) * (fintm / fint) for r in recs]   # PROB(II)·(FINTM/FINT)
+    pr = Float32[dead_prob(s, r, t.n) * (fintm / fint) for r in recs]   # PROB(II)·(FINTM/FINT)
     for k in 1:nd
         i = Int(t.plot_id[recs[k]])
         ppp[i] = sv.imetric == 0 ? pr[k] + ppp[i] : (pr[k] / _SV_ACRtoHA) + ppp[i]
@@ -528,7 +534,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
         ipt = Int(t.plot_id[r])
         for _ in 1:np
             (x, y) = _svgtpt(s, sv, ipt)
-            _svs_newobj!(sv, x, y, r, 0)
+            _svs_newobj!(sv, x, y, r, 0) || (rcdset!(s, 2); return nothing)   # svestb.f:694-700: RETURN before SVSNAD
             push!(isnadd, sv.nsvobj)
             ntoadd[k] -= 1
         end
@@ -583,24 +589,31 @@ end
 function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     fs = s.fire
     (fs !== nothing && !isempty(fs.params.snag_htx)) && return get(fs.params.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))
-    tab = _ffe_west_htx(s.variant)
-    tab !== nothing && return tab[sp]
-    s.variant isa EasternMontana && (h = EM_FM_HTX[sp]; return (h, h, h, h))
-    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)
-    s.variant isa Northeast && return (1f0, 1f0, 1f0, 1f0)
+    # SO: FMVINIT leaves HTX = −1 and SVSTART's SNGCOE (so/fmcba.f:936-976) sets 1/0/1/0 (California) or 1 (Oregon)
+    s.variant isa SouthCentralOregon && return _svs_so_ca(s) ? (1f0, 0f0, 1f0, 0f0) : (1f0, 1f0, 1f0, 1f0)
+    h = fmvinit_snag_htx(s.variant, s.coef, sp)
+    h !== nothing && return h
+    (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)   # sn/cs fmvinit.f HTX 0
     error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
 end
 
-# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %, CASE DEFAULT otherwise; the
-# R6 FMR6HTLS branch (PN/WC/BM/EC/OP, SO-Oregon) is not ported for SVS. NYRS = the FFE common (svs nyrs).
+# FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %; CASE('PN','WC','BM','EC','OP') and
+# SO's Oregon forests (KODFOR not 505/506/509/511/701/514) call FMR6HTLS — one RANN per call (the SVSNAGE RANNGET/RANNPUT
+# bracket rolls it back) — and lose that fraction X2 a year unless HTX(KSP,·) is outside [0.99, 1.01]; AK and everything
+# else take CASE DEFAULT. NYRS = the FFE common (svs nyrs).
 function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, htcurr::Float32, ihrd::Integer)::Float32
-    r6_ffe_code(s.variant) === :none ||
-        error("SVS snag aging: FMSNGHT's FMR6HTLS branch ($(nameof(typeof(s.variant)))) is not ported")
+    r6 = _snag_r6htls(s)
+    x2 = r6 === :none ? 0f0 : r6_htls(r6, Int(ksp), rann!(s.rng))       # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
     htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
-    if s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
+    if r6 !== :none                                                      # fmsnght.f:74-89 / :91-108
+        i = htcurr > 0.5f0 * htd ? i1 : i2
+        htr = htcurr > 0.5f0 * htd ? htr1 : htr2
+        htsnew = (htx[i] > 1.01f0 || htx[i] < 0.99f0) ? htcurr * _svs_powi(1f0 - htr * htx[i] * sftmult, nyrs) :
+                                                        htcurr * _svs_powi(1f0 - x2, nyrs)
+    elseif s.variant isa CentralIdaho && (ksp == 1 || ksp == 6)
         htsnew = htcurr > 0.75f0 * htd ? htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs) : htcurr
     elseif htcurr > 0.5f0 * htd
         htsnew = htcurr * _svs_powi(1f0 - htr1 * htx[i1] * sftmult, nyrs)
@@ -611,9 +624,15 @@ function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, h
     return htsnew
 end
 
+# SO on a California forest without FFE: SVSTART's SNGCOE (vbase/svstart.f:131-135 → so/fmcba.f:893-940) gives the
+# California FALLX/ALLDWN/DECAYX/HTX in place of the Oregon (fire_species_props.csv) values. With FFE, FMCBA has already put
+# them in the override dicts (_so_snag_params!).
+_svs_so_ca(s::StandState) = s.variant isa SouthCentralOregon && !_svs_lfmon(s) &&
+                            _so_sngcoe_california(Int(s.plot.user_forest_code))
+
 # FMSNGDK (fire/vbase/fmsngdk.f) years-to-soft with DECAYX (SNAGDCAY override when FFE is on); XMOD = SVHABT = 1.
 function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
-    dcx = coef_col(s.coef, :snag_decayx)[ksp]
+    dcx = _svs_so_ca(s) ? 999f0 : coef_col(s.coef, :snag_decayx)[ksp]
     s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
@@ -635,7 +654,7 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
                       burnyr::Integer)
     denttl <= 0f0 && return (0f0, 0f0, 0f0)
     coef = s.coef; fs = s.fire
-    fx = coef_col(coef, :snag_fallx)[ksp]; ad = coef_col(coef, :snag_alldwn)[ksp]
+    fx, ad = _svs_so_ca(s) ? _so_sngcoe_ca_fall(ksp) : (coef_col(coef, :snag_fallx)[ksp], coef_col(coef, :snag_alldwn)[ksp])
     rsoft = 0f0; rsmal = 0f0
     if fs !== nothing
         fx = get(fs.params.snag_fallx_ovr, Int32(ksp), fx); ad = get(fs.params.snag_alldwn_ovr, Int32(ksp), ad)
@@ -648,7 +667,9 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
                                                           1f0 - fexp(flog(dzero / denttl) / p.pb_time))
         end
     end
-    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant)
+    # R6 FMSFALL: FMR6SDCY/FMR6FALL read the habitat ITYPE and (SO) KODFOR from COMMON, as for the FFE snags (snag.jl)
+    dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant,
+                               itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
     return (dfalln, rsoft, rsmal)
 end
 
@@ -787,7 +808,7 @@ felling angle); ISTATUS 5 (fire, ISWTCH 1), 90 (WWPB, 3), else 2 for −1 and 1 
 for fire/cuts, else IY(ICYC+1)−1; an inventory dead record (ICYC 0) backdates by IMC (7: MAX(IFIX(FINTM·.7),1), status 3;
 9: IFIX(FINTM+2), status 4) and grows OLEN/CRNDIA back by HRATE/YHFHT (:227-272). Then compaction (not for fire), and the
 SPROBS cohort counts (:762-796). The NOT-ENOUGH-ROOM branch (NDEAD+NSNGS > MXDEAD, :303-704) reads FVS's stale local
-IBACK and an IS2F it has already overwritten — it is not ported (errors).
+IBACK and an IS2F it has already overwritten — `_svsnad_noroom!`.
 """
 # ICYC = 0 inventory-dead backdating of slot IDEAD (svsnad.f:227-273 / :427-470 / :640-700): IMC 7 ⇒ recent (died
 # MAX(IFIX(FINTM·.7),1) yr back, ISTATUS 3), IMC 9 ⇒ older (IFIX(FINTM+2) yr, ISTATUS 4); OLEN/CRNDIA un-decayed.
@@ -834,8 +855,8 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
         sv.olen[idead] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
         sv.snglen[idead] = sv.olen[idead]
         chpos = t.height[r] - sv.olen[idead]
-        sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[idead] * 0.0174532778f0)
-        sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[idead] * 0.0174532778f0)
+        sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[idead] * 0.0174532778f0)
+        sv.ysloc[k] = sv.ysloc[k] + chpos * fcos(sv.falldir[idead] * 0.0174532778f0)
         sv.odia[idead] = t.dbh[r] * sv.olen[idead] / t.height[r]
         sv.sngdia[idead] = sv.odia[idead]
         sv.crndia[idead] = _svs_crwdth(s, r)
@@ -927,8 +948,8 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
             sv.olen[j] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
             sv.snglen[j] = sv.olen[j]
             chpos = t.height[r] - sv.olen[j]
-            sv.xsloc[k] = sv.xsloc[k] + chpos * sin(sv.falldir[j] * 0.0174532778f0)
-            sv.ysloc[k] = sv.ysloc[k] + chpos * cos(sv.falldir[j] * 0.0174532778f0)
+            sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[j] * 0.0174532778f0)
+            sv.ysloc[k] = sv.ysloc[k] + chpos * fcos(sv.falldir[j] * 0.0174532778f0)
             sv.odia[j] = t.dbh[r] * sv.olen[j] / t.height[r]
             sv.sngdia[j] = sv.odia[j]
             sv.crndia[j] = _svs_crwdth(s, r)
@@ -1146,7 +1167,8 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1)
+                sv.nsvobj + 1 > _SV_MXSVOB && rcdset!(s, 2)            # svrmov.f:472-482: no RETURN
+                _svs_newobj!(sv, x, y, i, 1; overwrite = true)
             end
         end
     end
@@ -1526,10 +1548,10 @@ function _svs_plot_outlines!(io::IO, sv::SVSState)
                 ix += 1
             end
             ix > 1 && line(x1, y1, x2, y2)
-            x1 = cos(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
-            y1 = sin(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
-            x2 = cos(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
-            y2 = sin(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+            x1 = fcos(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            y1 = fsin(sv.y1a1s[i]) * sv.x1r1s[i] + xm1
+            x2 = fcos(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
+            y2 = fsin(sv.y1a1s[i]) * sv.x2r2s[i] + xm1
         end
         ix > 1 && line(x1, y1, x2, y2)
     end
@@ -1640,9 +1662,11 @@ the main one (RANNGET(SVS0)), lay out the subplots (SVGTPL), place every record'
 records become snags), and write the "Inventory conditions" picture. With FFE on, that picture's CWD comes from an
 FMCBA(IY(1),1) dead-fuel load that SVSTART then zeroes (svstart.f:66-111) — run here on a copy of the fire state.
 """
-function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true)
+function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true,
+                    common::Union{Nothing,SVSState} = nothing)
     s.control.svs_on || return nothing
     sv = SVSState(stem, s)
+    common === nothing || svs_ppe_adopt!(sv, common)                     # PPE: one SVDATA/SVDEAD common for all stands
     sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
     s.svs = sv
     new_index && open(string(sv.stem, "_index.svs"), "w") do f; print(f, "#TREELISTINDEX\n"); end
@@ -1660,6 +1684,48 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
         _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
     end
     return nothing
+end
+
+# ---- PPE stand swapping of the SVS commons (ppbase/src/putstd.f:252-279,368-373,753-791; getstd.f the mirror) ----
+# The SVDATA/SVDEAD/FMSVCM arrays are ONE common that every PPE stand shares. PUTSTD saves, and GETSTD restores, only the
+# first NDEAD snag slots (ISNSP IYRCOD ISTATUS OIDTRE CRNDIA CRNRTO OLEN ODIA FALLDIR PBFALL SNGDIA SNGLEN SPROBS), the
+# first NSVOBJ objects (IOBJTP IS2F XSLOC YSLOC) and the first NCWD CWD pieces (CWDDIA CWDLEN CWDPIL CWDDIR); CWDWT and
+# FMSVCM's IOBJTPTMP/IS2FTMP are not saved at all. The slots past a stand's counts keep whatever the previously
+# processed stand left there, and SVSNAD (svsnad.f:154/335/479/530) and SVOUT's compress (svout.f:737) scan all
+# MXDEAD slots — so a stand adds its new snags into the slots after the other stand's leftovers (ISTATUS ≠ 0), its
+# PUTSTD then saves the leftovers as its own, and SVOUT's compress of the next stand counts them (NDEAD 485 → 970,
+# MEASURED FVSppbmp, docs/FVS_SOURCE_BUGS.md "ppbase/src/putstd.f + getstd.f save the SVS commons only up to …").
+# Reproduced by sharing the arrays.
+const _SVS_PPE_NDEAD  = (:isnsp, :iyrcod, :istatus, :oidtre, :crndia, :crnrto, :olen, :odia, :falldir, :pbfall,
+                         :sngdia, :snglen)
+const _SVS_PPE_NOBJ   = (:iobjtp, :is2f, :xsloc, :ysloc)
+const _SVS_PPE_NCWD   = (:cwddia, :cwdlen, :cwdpil, :cwddir)
+const _SVS_PPE_COMMON = (_SVS_PPE_NDEAD..., :sprobs, _SVS_PPE_NOBJ..., _SVS_PPE_NCWD..., :cwdwt, :iobjtptmp, :is2ftmp)
+
+"Point `sv`'s common arrays at `common`'s (the PPE's single SVDATA/SVDEAD/FMSVCM storage)."
+svs_ppe_adopt!(sv::SVSState, common::SVSState) =
+    (for f in _SVS_PPE_COMMON; setfield!(sv, f, getfield(common, f)); end; sv)
+
+"PUTSTD: the saved part of the stand's SVS arrays (first NDEAD / NSVOBJ / NCWD entries)."
+function svs_ppe_putstd(sv::SVSState)
+    d = Pair{Symbol,Any}[]
+    for f in _SVS_PPE_NDEAD; push!(d, f => getfield(sv, f)[1:sv.ndead]); end
+    push!(d, :sprobs => sv.sprobs[1:sv.ndead, :])
+    for f in _SVS_PPE_NOBJ; push!(d, f => getfield(sv, f)[1:sv.nsvobj]); end
+    for f in _SVS_PPE_NCWD; push!(d, f => getfield(sv, f)[1:sv.ncwd]); end
+    return d
+end
+
+"GETSTD: write a PUTSTD image back into the (shared) arrays; everything past the saved counts is left as it is."
+function svs_ppe_getstd!(sv::SVSState, d)
+    for (f, v) in d
+        if f === :sprobs
+            sv.sprobs[1:size(v, 1), :] .= v
+        else
+            copyto!(getfield(sv, f), 1, v, 1, length(v))
+        end
+    end
+    return sv
 end
 
 "GRINCR's \"Beginning of cycle\" picture (grincr.f:285-287, ICYC>1, after EVMON/ECSTATUS, before CUTS); once per cycle."
@@ -1977,12 +2043,17 @@ _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
+    pc = saved.shrub.prev_percov
     try
         fmcba!(s)
+        pc = s.fire.percov
         f()
     finally
         s.fire = saved
         s.control.schedule = sched
+        # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC
+        # shrub-delay model (ca/fmcba.f:435, :515-520).
+        s.fire.shrub.prev_percov = pc
     end
     return nothing
 end
@@ -2236,8 +2307,10 @@ const _SVCWD_BP = (0.000f0, 3.000f0, 6.000f0, 12.000f0, 999.000f0)      # svcwd.
 _svs_fmprob(s::StandState, i::Integer) = (s.svs::SVSState).fmprob[i]
 _svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copyto!(sv.fmprob, 1, src, 1, n); nothing)
 
-# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF)).
+# FMSVL2(SP,D,H,XHT,VOL,0,'D',.FALSE.) with XHT > −1 (fmsvol.f FMSVL2: LTKIL ⇒ CFTOPK at INT(XHT·100), MAX(X,TCF); the
+# CS/LS/NE/SN builds take MAX(X,MCF), fire/base/fmsvol.f:146-148 — the FFE eastern snag FMSVOL).
 function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
+    _snag_east_vol(s.variant) && return ffe_east_snag_vol_at(s, sp, d, h, xht)
     v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
     v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
     return v
