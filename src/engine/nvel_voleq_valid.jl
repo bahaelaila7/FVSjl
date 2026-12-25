@@ -179,8 +179,9 @@ function voleqnum_check(v::AbstractVariant, region::Int, eq::AbstractString, kno
     return false, region
 end
 
-# A number NVEL knows but FVSjl has no kernel for must not fall back to another equation's volume.
+# The 'JB2' numbers (R1TAP) stop every live build with SIGFPE at the first tree volumed: PROFILE's total-cubic call leaves DIB
+# unset and profile.f:1403 tests it (docs/FVS_SOURCE_BUGS.md). FVSjl stops at the card.
 function _voleq_require_ported(v::AbstractVariant, eq::AbstractString)
-    SubString(eq, 4, 6) == "JB2" && error("VOLEQNUM: NVEL volume equation $eq is not ported to FVSjl")
+    SubString(eq, 4, 6) == "JB2" && error("VOLEQNUM: NVEL volume equation $eq stops FVS (volume/NVEL/profile.f:1403, DIB is never set); FVSjl has no volume for it")
     return
 end

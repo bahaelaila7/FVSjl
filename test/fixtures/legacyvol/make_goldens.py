@@ -382,7 +382,10 @@ ON_VE = [VE('PJ', '900CLKE105', '900CLKE802'), VE('MH', '900DVEE318', '900CLKE31
          VE('SW', 'XXX', '900CLKE094'), VE('PW', '901DVEE129', '901DVEE129')]
 ON_VD = [VE('PJ', '101DVEE105', '925DVEE802'), VE('MH', '911DVEE318', '911DVEE318'), VE('BF', '925DVEE012', '906DVEE012'),
          VE('SW', '912DVEE094', '921DVEE094'), VE('PW', '801DVEE129', 'C00DVEE129'), VE('OW', 'A00DVEE802', '912DVEE802')]
-ON_Y = {'q5d': [VM('5.0'), VB('6.0')] + ON_VD, 'q6d': [VM('6.0'), VB('6.0')] + ON_VD, 'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
+# Region-8 numbers: R8PREP under method 6, R8VOL under 5. A different cubic and board number passes the merch heights on.
+ON_V8 = [VE('PJ', '811DVEE105', '811DVEE105'), VE('MH', '831DVEE316', '851DVEE318'), VE('BF', '811DVEE132', '900CLKE012'),
+         VE('SW', '871DVEE131', '841DVEE129'), VE('PW', '900CLKE129', '821DVEE129'), VE('OW', '881DVEE802', '811DVEE802')]
+ON_Y = {'q5r': [VM('5.0'), VB('6.0')] + ON_V8, 'q6r': [VM('6.0'), VB('6.0')] + ON_V8, 'q6rs': ONS + [VM('6.0'), VB('6.0')] + ON_V8, 'q5d': [VM('5.0'), VB('6.0')] + ON_VD, 'q6d': [VM('6.0'), VB('6.0')] + ON_VD, 'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
         'b5': [VB('5.0')], 'b10': [VB('10.0')], 'c1': [VM('1.0'), ON_CF.format('ALL')], 'b1': [VB('1.0'), ON_BF.format('ALL')],
         'c6b6': [VM('6.0'), VB('6.0')], 'c5b6': [VM('5.0'), VB('6.0')], 'c5b5': [VM('5.0'), VB('5.0')],
         'c6b1': [VM('6.0'), VB('1.0'), ON_BF.format('ALL')], 'c1b9': [VM('1.0'), ON_CF.format('ALL'), VB('9.0')],
@@ -431,7 +434,7 @@ def on_cases():
             for k in range(2):
                 if loc == 903 and (k or m not in ('c5', 'c6b6', 'c1b1', 'c5b6')): continue
                 for t, pre in (('', []), ('s', ONS), ('b', ONB)):
-                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp', 'q5d', 'q6d') or k != (t == 'b')): continue
+                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp', 'q5d', 'q6d', 'q5r', 'q6r', 'q6rs') or k != (t == 'b')): continue
                     out.append((f'on_{loc}_{m}{t}_{k}', 'on', loc, 2, ' '.join(ON_SP[k]), '', ';'.join(pre + cs), '', ''))
     for m in ('c5', 'c6', 'c1', 'q6', 'c0'):
         out.append((f'on_909_{m}_ffe', 'on', 909, 3, ' '.join(ON_SP[0][:24]), '', ';'.join(ON_Y[m]), VQ_FFE, ''))

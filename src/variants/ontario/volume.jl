@@ -470,17 +470,16 @@ end
     return m == 6 ? on_natcrs(s, sp, d, h) : m == 5 ? on_gvrvol(s, sp, d, h, bark) : on_cfvol(s, sp, d, h, bark)
 end
 
-"""
-R9CLARK runs species `sp`'s equation: r9clark.f:161-178 takes a number that starts with 9 (r9prep.f reads the next two as digits)
-or 8 (R8PREP, with a Region-8 area digit); any other returns errFlg 1. `true` without a VOLEQNUM number.
-"""
-@inline function _on_r9clark_runs(s::StandState, sp::Int, board::Bool)::Bool
-    ov = _voleqnum_ov(board ? s.control.voleq_bf : s.control.voleq_cf, sp)
-    isempty(ov) && return true
-    ov[1] == '9' && return isdigit(ov[2]) && isdigit(ov[3])
-    ov[1] == '8' && ov[2] in "12345679" &&
-        error("VOLEQNUM: volume equation $ov under Ontario's method 6 (Region-8 Clark coefficients) is not ported to FVSjl")
-    return false
+# canada/on/varvol.f with VOLEQNUM number `ov`: r9clark.f:161-178 takes one that starts with 9 (r9prep.f reads the next two as
+# digits: `nothing` here, the caller goes on) or 8 (R8PREP; 8xxDVEE runs Region 8's Clark profile under mrules.f's default log
+# rules); any other returns errFlg 1 and no volume. -> (VOL(4), VOL(7), VOL(2), HT1PRD, HT2PRD)
+function _on_r9clark_other(ov::String, d::Float32, h::Float32, prod::String, sp01::Bool, bftopd::Float32, topd::Float32, x1::Float32,
+                           x2::Float32)::Union{Nothing,NTuple{5,Float32}}
+    ov[1] == '9' && isdigit(ov[2]) && isdigit(ov[3]) && return nothing
+    (ov[1] != '8' || _r8clark_lookup(ov)[2] != 0) && return (0f0, 0f0, 0f0, x1, x2)
+    v, saw, plp = _R8CLARK_VOL(ov, d, h, bftopd, topd, 0f0, prod; spflg = sp01, clk = SubString(ov, 4, 6) == "CLK", ht1prd = x1, ht2prd = x2)
+    saw < 9.5f0 && (saw = 0f0)                                # r9clark.f:320: MERCHL + TRIM + STUMP
+    return (v[4], sp01 ? v[7] : 0f0, v[10], prod == "01" ? saw : x1, prod != "01" || sp01 ? plp : x2)
 end
 
 # varvol.f ENTRY NATCRS: R9CLARK to BFTOPD (saw) and TOPD (pulp). The heights of the first call go into the second, for a
@@ -492,7 +491,12 @@ function on_natcrs(s::StandState, sp::Int, d::Float32, h::Float32)::OnVol
     dmin = d >= c.sp_dbh_min[sp]; bfmin = d >= c.sp_bf_dbhmin[sp]
     hts = s.scratch.r9_hts
     function clark(q, board, prod, sp01, x1, x2)
-        (q[3] || !_on_r9clark_runs(s, sp, board)) && return (0f0, 0f0, 0f0, x1, x2)
+        q[3] && return (0f0, 0f0, 0f0, x1, x2)
+        ov = _voleqnum_ov(board ? c.voleq_bf : c.voleq_cf, sp)
+        if !isempty(ov)
+            r = _on_r9clark_other(ov, d, h, prod, sp01, bftopd, topd, x1, x2)
+            r === nothing || return r
+        end
         v = r9clark_cubic(q[2], d, h, prod, bftopd, topd, 0f0; board_scribner = true, vbuf = s.scratch.r9_vol,
                           logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = true, spflg = sp01, ht1prd = x1, ht2prd = x2, clk = q[1] == 0)
         return (v[4], v[7], v[2], hts[1], hts[2])
