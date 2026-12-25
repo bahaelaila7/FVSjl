@@ -188,6 +188,24 @@ quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISI
     return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
 end
 
+# The 2026-12-25 VARMRT search guards (docs/patches/livecrash_varmrt_search.patch, all 16 copies: {sn,ne,cs,ls,cr,ca,ec,ws,
+# acd}/varmrt.f, canada/on/varmrt.f, ak/seamrt.f, bm/bmtmrt.f, nc/nwcmrt.f, so/scomrt.f, tt/ttmrt.f, ut/utmrt.f). TPAREM is
+# the TPA the passes can ever reach: Σ TPALFT over records with TPALFT > 0 and (1-EFFTR) < 1, the exact float limit of
+# TEMSUM as NPASS grows (EFFTR ∈ [0,1] in every copy). Guard A: TEMSUM = 0 with TPAREM > 0 (NPASS = 0 after a SHORT pass
+# with PASS1 < 0) ⇒ NPASS += MINSTP, ISWTCH = 2, search again (the stock "too big" step for ADJUST = +Inf); TPAREM = 0 ⇒
+# no more mortality. Guard B: in the "too big" branch, TEMKIL/TPAREM > 1.2 can never reach ADJUST ≤ 1.2 (the stock search
+# never ends) ⇒ TEMWK2 = TPALFT for every killable record, ADJUST = 1, apply and stop. Reported by Dr. Aaron Weiskittel
+# (University of Maine).
+@inline _varmrt_killable(efftr::Float32) = (1f0 - efftr) < 1f0
+function _varmrt_killall!(temwk2, efftr, tpa, killed, n::Int, temkil::Float32, tparem::Float32)::Bool
+    temkil / tparem > 1.2f0 || return false
+    @inbounds for i in 1:n
+        tpalft = tpa[i] - killed[i]
+        (tpalft > 0f0 && _varmrt_killable(efftr[i])) && (temwk2[i] = tpalft)
+    end
+    return true
+end
+
 """
     _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill) -> sumkil
 
@@ -219,31 +237,38 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
     while true
         jpass += 1; jpass > 1 && (temkil = short_v)
-        iswtch = 0; temsum = 0f0
+        iswtch = 0; temsum = 0f0; kilal = false
         while true                                   # adjust npass into [0.8,1.2]
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0)   # varmrt.f:156 REAL**INTEGER = libgcc __powisf2
                     temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+            if temsum == 0f0                         # _varmrt_temsum0 (docs/patches/livecrash_varmrt_search.patch, guard A)
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                break
+            end
+            adjust = temkil / temsum
             if adjust < 0.8f0 && iswtch != 2
                 st = _varmrt_step_down(temsum, temkil, pass1, minstp, npass)
                 st == 0 && break                             # ⇒ GO TO 110 (patched varmrt.f:175)
                 npass -= st; iswtch = 1
                 npass > 0 && continue
             elseif adjust > 1.2f0 && iswtch != 1
+                kilal = _varmrt_killall!(temwk2, efftr, tpa, killed, n, temkil, tparem)   # guard B
+                kilal && break
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
                 continue
             end
             break
         end
         short_v = 0f0
-        adjust = temsum == 0f0 ? 1f0 : temkil / temsum
+        adjust = (temsum == 0f0 || kilal) ? 1f0 : temkil / temsum
         @inbounds for i in 1:n
             tpalft = tpa[i] - killed[i]
             tpalft < 0.00001f0 && continue
@@ -256,7 +281,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                 killed[i] += xkill; sumkil += xkill
             end
         end
-        short_v <= 0f0 && break
+        (short_v <= 0f0 || kilal) && break           # a kill-all round ends the search (guard B)
         pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
         npass = trunc(Int, short_v / pass1) + 1
     end

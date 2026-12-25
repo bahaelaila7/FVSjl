@@ -470,17 +470,51 @@ byte-identical patched-vs-official across all 4 variants) and match FVSjl on the
    (livecrash_cr_varmrt_div0.patch). The July patch tested `.LE. 0.`. That also skipped upstream's step-down for a
    NEGATIVE TEMSUM, which does not crash. It was narrowed to `.EQ.` on 2026-12-20 (local commit 9f4c056d; FIA CS
    286469543489998 2054 TPA 483 upstream vs 490 under `.LE.`). The docs/patches copies were refreshed on 2026-12-25.
-   **OPEN (external review, 2026-12-25; not yet fixed in the patch or in FVSjl):**
-   (a) TEMSUM is also 0 when killable trees remain but NPASS is 0. This happens after the SHORT pass,
-   `NPASS=IFIX(SHORT/PASS1)+1` with `SHORT/PASS1` in (−2,−1]. The guard then exits with trees left to kill. On
-   20,000 random CS tree lists, 138 runs fell short of the mortality target, by up to 15%.
-   (b) The 105 search never ends once TEMKIL exceeds 1.2 × the TPA left: every TEMSUM ≤ ΣTPALFT, ADJUST stays
-   above 1.2, and ISWTCH=2 never exits on "too big". Stock FVS has the same loop. 3 of the 20,000 runs never finished.
+   **Superseded 2026-12-25** by the search fix below ("varmrt.f mortality search"): the `.EQ.` guard alone stops
+   short when NPASS is 0 with trees left.
 3. **htdbh H→D inverse `ALOG(<0)`** — `{cs,ne,ls,sn}/htdbh.f` Curtis-Arney branch: a tree grown TALLER than its
    asymptote `4.5+P2` makes `ratio=(ln(H-4.5)-ln(P2))/(-P3)<0` ⇒ `ALOG(negative)`. Instrumented `H=114.7 >
    asymptote 85, ratio=-0.0116`. Fix mirrors FVSjl volume.jl:92-98 exactly. Only when `H-4.5 ≥ P2` is H clamped to
    `0.9999*P2` (the July `MIN(H-4.5,0.9999*P2)` also clamped `[0.9999·P2, P2)`, where upstream is finite; narrowed in
    9f4c056d). Then `ratio>0 ? EXP(ALOG(ratio)/P4) : 100`. All 4 variants. (`fvs:197`/CRATET was a STALE record — runs clean.)
+
+## varmrt.f mortality search: stops short, never ends, underflows (FIXED 2026-12-25)
+Reported by **Dr. Aaron Weiskittel (University of Maine)**. Patch: `docs/patches/livecrash_varmrt_search.patch` (on top of
+the oracle source; the upstream report fvs-02 carries the whole fix against `5fa2d247`). All 16 copies of the search:
+`{sn,ne,cs,ls,cr,ca,ec,ws,acd}/varmrt.f`, `canada/on/varmrt.f`, `ak/seamrt.f`, `bm/bmtmrt.f`, `nc/nwcmrt.f`,
+`so/scomrt.f`, `tt/ttmrt.f`, `ut/utmrt.f` (CA's copy also builds OC; ACD is in no source list, compile-checked only).
+
+The search (label 105) picks NPASS, the number of imaginary rounds in which each record loses a fraction EFFTR of what
+it has left, so that the predicted kill TEMSUM comes within [0.8, 1.2] of the target TEMKIL. Records that a scaled kill
+would wipe out are capped, and the excess (SHORT) is searched again with `NPASS=IFIX(SHORT/PASS1)+1`. Four defects:
+
+- **A. Stops short (our July guard).** After records are wiped out, PASS1 can be negative and the new NPASS can be 0.
+  Zero rounds give TEMSUM = 0 although killable trees remain; the `IF(TEMSUM.EQ.0.)` crash guard exits and the rest
+  of SHORT is never killed. Stock FVS divides by zero there (a crash under the trapping build; +Inf otherwise, which
+  takes the "too big" branch and searches again). Only the copies carrying our guard (CS/LS/NE/SN/CR) stop short.
+- **B. Never ends (stock).** TEMSUM can never exceed TPAREM, the TPA the rounds can reach (Σ TPA left over records with
+  `1-EFFTR < 1`; the exact REAL*4 limit of TEMSUM). With TEMKIL > 1.2 × TPAREM, ADJUST stays above 1.2 and the
+  "too big" branch raises NPASS forever. Without FP traps NPASS eventually wraps past 2³¹ and the record kills become NaN.
+- **C. Underflow (stock, trapping build).** `(1-EFFTR)**NPASS` underflows once the search has raised NPASS far enough; the
+  upstream makefile traps underflow, so this crashes before B can loop.
+- **D. AK/BM/ACD** lacked the step-down `IFIX` overflow guard the other copies got on 2026-12-21 (section above).
+
+**Fix** (fires only where upstream crashes, never ends or stops short; identical everywhere else):
+A: `TEMSUM.EQ.0` with `TPAREM.GT.0` ⇒ `NPASS=NPASS+MINSTP`, `ISWTCH=2`, search again (the stock +Inf step); with
+`TPAREM=0` nothing more can be killed. B: in the "too big" branch, `TEMKIL/TPAREM.GT.1.2` ⇒ kill every killable record
+(TEMWK2 = TPA left, ADJUST = 1) and end the search (LKILAL). C: when `NPASS·ln(1-EFFTR) < −23` the power is below 1e-10
+and `-TPALFT*(power-1.0)` is exactly TPALFT in REAL*4, so assign TPALFT and skip the power. D: the step-down guard.
+FVSjl: `_varmrt_killall!` / `_varmrt_killable` (src/variants/southern/mortality.jl), used by `_varmrt!`, `_tt_ttmrt!`
+and `on_varmrt!`; C needs no FVSjl change (Julia does not trap, and the result is bit-identical).
+
+**Measured** — direct calls of the routine on random tree lists built to stress the search (test/fixtures/varmrt_search,
+1,500 cases per routine, targets up to 3 × the trees left), unfixed routine without FP traps:
+the search never converges in 551 CS, 653 TT and 687 UT cases (still searching after 3 s, or NPASS wrapped and the
+kills came back NaN), and 11 CS cases stop short (worst 7.4 % of the target). With the upstream trapping flags the unfixed CS routine crashes on 990 of 2,000 such cases.
+Fixed routine: every case finishes, none short, results bit-identical with and without FP traps, and FVSjl matches it
+bit for bit (test/unit/test_varmrt_search.jl). Real stands: all 1,594 tiered cases of the 16 variants give
+byte-identical output with the fixed oracles (the guards never fire on them). Shared oracles rebuilt 2026-12-25
+(`FVS<v>_up.pre_varmrt` = previous).
 
 ## r9clark >20-log cap zeroes ALL volume (incl. total cubic) for extreme-height trees — FIXED (2026-07-19)
 Full trace: this section. Patch: docs/patches/nvel_r9clark_extremeheight_zerovol.patch (NVEL submodule

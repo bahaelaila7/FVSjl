@@ -52,17 +52,21 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
     while true                                               # ttmrt.f label 100
         jpass += 1
         jpass > 1 && (temkil = short)
-        iswtch = 0; adjust = 1f0
+        iswtch = 0; adjust = 1f0; kilal = false
         while true                                           # ttmrt.f label 105 (NPASS convergence)
-            temsum = 0f0
+            temsum = 0f0; tparem = 0f0
             @inbounds for i in 1:n
                 tpalft = t.tpa[i] - killed[i]
                 if tpalft > 0f0
                     temwk2[i] = -tpalft * (fpowi(1f0 - efftr[i], npass) - 1f0); temsum += temwk2[i]
+                    _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
-            temsum == 0f0 && (adjust = 1f0; break)            # TEMKIL/0 = the oracle's SIGFPE path; TEMSUM<0 (PASS1<0 ⇒ NPASS≤0) divides as FVS does
+            if temsum == 0f0                                  # guard A (see _varmrt_killall!); TEMSUM<0 divides as FVS does
+                tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
+                adjust = 1f0; break
+            end
             adjust = temkil / temsum
             if adjust < 0.8f0
                 iswtch == 2 && break
@@ -72,6 +76,8 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                 npass <= 0 && break
             elseif adjust > 1.2f0
                 iswtch == 1 && break
+                kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
+                kilal && (adjust = 1f0; break)
                 npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
             else
                 break
@@ -90,7 +96,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
             end
             killed[i] += temwk2[i]
         end
-        (short > 0f0 && pass1 != 0f0) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
+        (short > 0f0 && pass1 != 0f0 && !kilal) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
         npass = trunc(Int, short / pass1) + 1
     end
     return
