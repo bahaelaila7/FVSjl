@@ -51,7 +51,7 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
                 mid = rstrip(s.plot.mgmt_id)
                 newstr *= isempty(mid) ? "NULL" : mid; kode = 1
             elseif t == "STAND_CN"
-                cn = rstrip(something(s.control.case_cn, s.control.stand_cn))
+                cn = rstrip(s.control.stand_cn)                       # DBCN as it is now (a StandSQL row may have set it after the case opened)
                 newstr *= isempty(cn) ? "NULL" : cn; kode = 1
             elseif t == "VARIANT"
                 newstr *= variant_code(s.variant); kode = 1
