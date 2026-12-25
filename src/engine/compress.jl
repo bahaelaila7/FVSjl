@@ -676,28 +676,24 @@ due). Returns whether compression fired — the caller then suppresses record tr
 """
 function apply_compress!(s::StandState)::Bool
     isempty(s.control.schedule) && return false
-    yr = current_cycle_year(s); fvscyc = Int(s.control.cycle) + 1
-    # NOTE: this uses an exact `date == cycle_start` gate (NOT the OPCYCL containing-cycle gate that SETSITE/
-    # SIMFIRE/VOLUME use). A calendar-dated mid-cycle COMPRESS (e.g. 2005 in a 10-yr NE cycle) therefore does
-    # not fire — but the OPCYCL gate was TRIED (2026-07-07) and REVERTED: it made the mid-cycle compress FIRE
-    # density-exact (TPA/BA/SDI bit-exact vs live) yet volume-DIVERGENT (~2-5% by 2040, compounding from the
-    # merge), i.e. the same COMPRESS eigensolver near-tie record-distribution sensitivity that corners s22 — so
-    # the mid-cycle firing point/merge is NOT bit-exact-validatable here. The common COMPRESS usage is a
-    # CYCLE-NUMBER date (<1000, fvscyc path, tested bit-exact), so this exact gate is correct for every exercised
-    # case; the mid-cycle-calendar path is a deferred open question (needs a live compress-timing + eigensolver trace).
-    due = nothing
-    for a in s.control.schedule
-        a.icflag == Int32(250) || continue
-        (Int(a.year) == yr || (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)) || continue
-        due = a                                        # keep the last matching request
+    due = nothing; key = (0, 0)                        # comcup.f:75-81: of the cycle's requests (OPFIND) the last one, by
+    for a in s.control.schedule                        # date, then every-cycle copies, then input order
+        (a.icflag == Int32(250) && act_due(s, a.year)) || continue
+        k = (act_year(s, a.year), a.year <= 0 ? 1 : 0)
+        (due === nothing || k >= key) && (due = a; key = k)
     end
     due === nothing && return false
-    nclas = round(Int, due.params[1]); pn1 = Float64(due.params[2]) / 100
-    # A non-positive target (blank/malformed field, or ≥ the record count) can't compress to fewer
-    # classes — no-op, matching live FVS (which produces output rather than crashing). Guards the
-    # compress! STEP5 `ind1[ncls1]=n` where ncls1 would clamp to nclas≤0 (comcup.f only fires when
-    # ITARG>0 and NCLAS>ITARG).
-    (nclas < 1 || nclas >= s.trees.n) && return false
+    nclas = unsafe_trunc(Int, due.params[1]); pn1 = Float64(due.params[2]) / 100      # comcup.f:91 ITARG=IFIX(PRMS(1))
+    nclas < s.trees.n || return false
+    if nclas < 1
+        # comprs.f:345-349, 1007: no class at all ⇒ TREDEL(ITRN-NCLAS) drops every record (MEASURED FVSie_up COMPRESS 2000 0:
+        # the stand is empty from the next row on)
+        fill!(view(s.trees.tpa, 1:s.trees.n), 0f0)
+        svs_tdel!(s, 1f-5)
+        comcup!(s.trees; onmove = _record_move_hook(s))
+        s.control.no_tripling = true
+        return true
+    end
     # comprs.f:187/197 classify on DG(I) and comprs.f:800-929 merge it; at the first cycle DG still holds the LSTART
     # dgdriv.f DO-220 DG (measured increment, 0 at HT<=4.5, else the calibration dub), kept lazily in the calib stash.
     # The merged DG is then cycle 1's WK1 (dgdriv.f WK1(I)=DG(I)). MEASURED FVSie_up COMPRESS 2002 (IE3, 2870 records):

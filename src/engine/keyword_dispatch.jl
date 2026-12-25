@@ -495,15 +495,11 @@ the record list to `target` classes (field 2, default MAXTRE/2 = 1500), finding 
 (field 3, default 50) of the classes by Method-1 attribute breaks and the rest by Method-2
 principal-component splitting (comprs.f). Field 1 is the date/cycle (default 1).
 
-⚠ The compression *algorithm* (comprs.f, a 1010-line IBM-SSP-eigen PCA clustering) is NOT
-yet ported — see `docs/COMPRESS_chunk_plan.md`. This handler RECOGNIZES + schedules the
-keyword (icflag 250) so it is no longer silently dropped; `cuts!` currently skips icflag
-250 (records pass through uncompressed) until the algorithm lands. A stand using COMPRESS
-therefore still diverges from Fortran by the compression — a *tracked*, visible gap.
+`apply_compress!` (compress.jl) runs it.
 """
 function kw_compress!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
-    yr = p[1] ? nint(v[1]) : Int32(1)                  # date/cycle (default 1)
+    yr = p[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)   # date/cycle (default 1)
     target = p[2] ? v[2] : Float32(variant_maxtre(s.variant) ÷ 2)   # target records (default MAXTRE/2)
     pn1 = p[3] ? v[3] : 50f0                            # % via Method 1 (default 50)
     push!(s.control.schedule, ScheduledActivity(yr, Int32(250), (target, pn1, 0f0, 0f0, 0f0, 0f0)))
