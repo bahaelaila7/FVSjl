@@ -2513,9 +2513,9 @@ function _sched_defect!(s::StandState, rec::KeywordRecord, icflag::Int32, immedi
     isp = ispd
     # initre.f MCDEFECT/BFDEFECT (FVS 5d725206): between a THEN and its ENDIF (OPMODE LOPEVN) the card is OPNEW-scheduled even
     # when undated — an activity of the event (field 1 = its delay), applied by VOLKEY in the cycle the event fires.
-    if (rec.present[1] && rec.values[1] > 0f0) || s.control.lopevn   # dated → defer to the cycle (sdefet.f OPNEW)
+    if rec.present[1] || s.control.lopevn              # dated → defer to the cycle (sdefet.f:87-90 OPNEW, IDT = 1 / IFIX)
         push!(s.control.volume_events,
-              ScheduledActivity(Int32(nint(rec.values[1])), icflag,
+              ScheduledActivity(rec.present[1] ? unsafe_trunc(Int32, Float32(rec.values[1])) : Int32(1), icflag,
                   (Float32(isp), vals[1], vals[2], vals[3], vals[4], vals[5]), 0f0))
     else                                               # undated → change the terms now
         _set_defect!(s.control, immediate_mat, isp, vals)
@@ -2561,7 +2561,7 @@ end
 # efficacy feeds the response (FFERT), so we carry just that (activity 260, params[1]=efficacy).
 function kw_fertiliz!(s::StandState, rec::KeywordRecord)
     v = rec.values
-    yr = nint(rec.present[1] ? v[1] : 1f0)
+    yr = rec.present[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)   # ffin.f:21-22 IDT
     eff = rec.present[5] ? Float32(v[5]) : 1f0
     push!(s.control.fertilize_events,
           ScheduledActivity(Int32(yr), Int32(260), (eff, 0f0, 0f0, 0f0, 0f0, 0f0)))
@@ -4751,7 +4751,9 @@ end
 #   :grincr — top of GRINCR, before EVMON (grincr.f:92 SETSITE act 120, :206 PRMFROST act 445);
 #   :cut    — CUTS, after EVMON phase 1 (the kw_thin! family, cut modifiers, YARDLOSS 203, THINQFA 237, PRUNE 249);
 #   :mult   — after EVMON phase 2: MULTS (DGDRIV/HTGF/REGENT/MORTS), FIXDG/FIXHTG (grincr.f:463/502), FIXMORT (morts.f:781);
-#   :gradd  — GRADD after FMMAIN: HTGSTOP/TOPKILL (gradd.f:158), CRNMULT (crown.f, gradd.f:250), FIXCW (cwidth.f, :254);
+#             and FERTILIZ (ffin.f:23-33; FFERT grincr.f:564: no EVTSTV load lies between);
+#   :gradd  — GRADD after FMMAIN: HTGSTOP/TOPKILL (gradd.f:158), MCDEFECT/BFDEFECT (sdefet.f:33-48; VOLKEY in UPDATE's
+#             VOLS, gradd.f:180), CRNMULT (crown.f, gradd.f:250), FIXCW (cwidth.f, :254);
 #   :resage — RESAGE after DISPLY (fvs.f:406, act 443); :sstage — SSTAGE's UPDATECCCOEF (sstage.f:96, CCADJ act 444).
 const _PARMS_KW = merge(Dict(k => (:cut, v) for (k, v) in _THIN_ICFLAG),
     Dict("SPECPREF" => (:cut, Int32(201)), "MINHARV" => (:cut, Int32(200)), "SPLEAVE" => (:cut, Int32(206)),
@@ -4762,7 +4764,8 @@ const _PARMS_KW = merge(Dict(k => (:cut, v) for (k, v) in _THIN_ICFLAG),
          "REGDMULT" => (:mult, :regd), "MORTMULT" => (:mult, :mort), "FIXDG" => (:mult, :fixdg),
          "FIXHTG" => (:mult, :fixhtg), "FIXMORT" => (:mult, :fixmort),
          "HTGSTOP" => (:gradd, :htgstop), "TOPKILL" => (:gradd, :topkill), "CRNMULT" => (:gradd, :crn),
-         "FIXCW" => (:gradd, :fixcw),
+         "FIXCW" => (:gradd, :fixcw), "FERTILIZ" => (:mult, :fertiliz),
+         "MCDEFECT" => (:gradd, :mcdefect), "BFDEFECT" => (:gradd, :bfdefect),
          "SETSITE" => (:grincr, :setsite), "PRMFROST" => (:grincr, :prmfrost),
          "RESETAGE" => (:resage, :resage), "CCADJ" => (:sstage, :ccadj)))
 

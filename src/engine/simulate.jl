@@ -1338,7 +1338,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # bole decays in the year it falls. ffe_fuel_update! is called every cycle before grow_cycle! with
     # the same current_cycle_year, so the snag year-accounting is unchanged. (Was here as a single
     # nyrs-at-once call, which let the fresh bole skip its cycle's decay → the DDW size-4/5 overshoot.)
-    apply_volume_overrides!(s; fint = fint)  # VOLUME/BFVOLUME merch-standard overrides (volkey.f)
+    apply_volume_overrides!(s)               # VOLUME/BFVOLUME merch-standard overrides (volkey.f)
     t = s.trees
     nlive = t.n                              # ORIGINAL live records (pre-tripling)
     # The DBH key of FVS's last RDPSRT(ITRN,DBH,IND,.TRUE.) (gradd.f:186 / esnutr.f:325 of the previous cycle, or this
@@ -1874,6 +1874,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         rd_grow_apply!(s.root_disease, s, fint)
     end
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
+    apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
     s.svs isa SVSState && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)

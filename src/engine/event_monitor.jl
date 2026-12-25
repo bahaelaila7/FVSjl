@@ -2486,6 +2486,11 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         push!(c.fixmort_events, ScheduledActivity(idt, Int32(97), ntuple(p, 6), Float32(length(vals))))
     elseif tag === :htgstop || tag === :topkill           # htgstp.f OPGET(…,6,…,WK6)
         push!(c.htgstp_events, ScheduledActivity(idt, Int32(tag === :htgstop ? 110 : 111), ntuple(p, 6)))
+    elseif tag === :fertiliz                              # ffert.f:73 OPGET(NTODO,4,…,FFPRMS): N, P, K, efficacy
+        push!(c.fertilize_events, ScheduledActivity(idt, Int32(260), (p(4), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    elseif tag === :mcdefect || tag === :bfdefect         # volkey.f:59-67 OPGET(I,12,…): NP < 6 ⇒ OPDEL1
+        length(vals) >= 6 && push!(c.volume_events,
+            ScheduledActivity(idt, Int32(tag === :mcdefect ? 215 : 216), ntuple(p, 6), 0f0))
     elseif tag === :fixcw                                 # cwidth.f OPGET(…,4,…,PRM)
         push!(c.acts.fixcw, ScheduledActivity(idt, Int32(90), (p(1), p(2), p(3), p(4), 0f0, 0f0)))
     elseif tag === :setsite                               # grincr.f:95 OPGET(…,6,…,PRM); PRM(1) is HABTYP's own code

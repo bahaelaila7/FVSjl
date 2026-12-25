@@ -1033,38 +1033,36 @@ end
 end
 
 """
-    apply_volume_overrides!(state; fint)
+    apply_volume_overrides!(state)
 
-VOLKEY (base/volkey.f): apply any MCDEFECT / BFDEFECT defect-curve change whose date has been reached, and
-re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
-init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist; re-applying the
-same event in a later cycle is an idempotent overwrite. Called only inside `grow_cycle!` — like Fortran
-VOLKEY's `ICYC.EQ.0` skip, a DATED defect change never reaches the cycle-0 inventory volume.
+Re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are never scheduled — see
+init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist.
 """
-function apply_volume_overrides!(s::StandState; fint::Float32 = 5f0)
+function apply_volume_overrides!(s::StandState)
     isempty(s.control.volume_events) && return s
     s.control.merch_init || init_merch_standards!(s)
+    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
+    return s
+end
+
+"""
+    apply_defect_changes!(state)
+
+VOLKEY (base/volkey.f, called from VOLS in UPDATE, update.f:108; ICYC=0 skips it, so a dated change never reaches the
+inventory volume): the MCDEFECT (215) / BFDEFECT (216) activities due this cycle, in OPSORT order (date, then input
+order), overwrite the defect curves (CFDEFT/BFDEFT), which persist. MCDEFECT is skipped under FIAVBC (volkey.f:118).
+"""
+function apply_defect_changes!(s::StandState)
     c = s.control
-    # OPCYCL containing-cycle bucketing (opcycl.f:58-64, same as the SIMFIRE _fire_due gate): a VOLUME/
-    # BFVOLUME/MC-BFDEFECT at date D takes effect in the cycle with IY(i) ≤ D < IY(i+1) and stays applied
-    # after — so a mid-cycle date (e.g. 1995 in a 10-yr NE cycle 1990→2000) applies THIS cycle, not one late.
-    # The condition is `D < cycle_END`: for D in [cs,ce) it's this (containing) cycle, for D<cs a past cycle
-    # already applied. For a BOUNDARY date (SN 5-yr, D=cycle start) this is identical to the old `D ≤ cs` —
-    # 1995 ∈ [1995,2000) either way — so SN stays bit-exact; only mid-cycle dates shift one cycle earlier.
-    cyc = Int(c.cycle); cs = cycle_year_at(c, cyc)
-    ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)   # degenerate/last cycle ⇒ exact-match
-    _apply_readtime_volume_events!(c, s.variant, Int(s.plot.user_forest_code))    # VOLUME/BFVOLUME (always year 0: read-time, never scheduled)
-    for ev in c.volume_events
-        Int(ev.year) < ce || continue
-        isp = round(Int, ev.params[1])
-        if ev.icflag == Int32(215)        # MCDEFECT — dated cubic defect curve (sdefet.f)
-            c.fia_nvb && continue         # volkey.f:118: skipped under LFIANVB
-            _set_defect!(c, c.sp_cf_defect, isp,
-                         (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
-        elseif ev.icflag == Int32(216)    # BFDEFECT — dated board-foot defect curve
-            _set_defect!(c, c.sp_bf_defect, isp,
-                         (ev.params[2], ev.params[3], ev.params[4], ev.params[5], ev.params[6]))
-        end
+    any(e -> (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year), c.volume_events) || return s
+    c.merch_init || init_merch_standards!(s)
+    due = [e for e in c.volume_events if (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year)]
+    sort!(due; by = e -> (act_year(s, e.year), e.year <= 0), alg = MergeSort)
+    for e in due
+        e.icflag == Int32(215) && c.fia_nvb && continue
+        v = e.params
+        _set_defect!(c, e.icflag == Int32(215) ? c.sp_cf_defect : c.sp_bf_defect, unsafe_trunc(Int, v[1]),
+                     (v[2], v[3], v[4], v[5], v[6]))
     end
     return s
 end
