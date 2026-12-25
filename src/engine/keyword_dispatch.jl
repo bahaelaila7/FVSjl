@@ -655,6 +655,26 @@ function kw_cweqn!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+# OPTIONS 97/98 — CFVOLEQU / BFVOLEQU, live only in the metric builds (metric/vbase/initre.f:3304-3466, canada/bc/initre.f:
+# 3278-3433): two 7F10.0 records = the coefficients below / from the transition size; field 1 = species (SPDECD), field 2 = the
+# size code (> 0: D2H, else D), field 3 = the transition size. ON's CFVOL/BFVOL read them (ontario/volume.jl); BC's Kozak
+# CFVOL does not.
+function kw_volequ!(s::StandState, rec::KeywordRecord, kr::KeywordReader, board::Bool)
+    small = read_f10_record!(kr, 7); large = read_f10_record!(kr, 7)
+    isp = _spdecd_field(s, rec, 1)
+    isp === nothing && return
+    c = s.control; n = nspecies(s.variant)
+    q = board ? c.bfvolequ : c.cfvolequ
+    if isempty(q)                                         # canada/on/cubrds.f: all 0
+        q = zeros(Float32, 16, n)
+        board ? (c.bfvolequ = q) : (c.cfvolequ = q)
+    end
+    v(k) = rec.present[k] ? Float32(rec.values[k]) : 0f0
+    col = vcat(Float32(trunc(v(2))), v(3), small, large)
+    for sp in (isp == 0 ? (1:n) : isp > 0 ? (isp:isp) : c.sp_groups[-isp]); q[:, sp] = col; end
+    return
+end
+
 # OPTION 119 — DEFECT (initre.f:3983-4240): a supplemental 8F10.0 record = the defect proportions at DBH 5,10,…,40"
 # (CFDEFT/BFDEFT rows 2-9; row 1 = 0" stays 0), read by vols.f:308/406 ALGSLP. Field 1 = type (blank/0 both, 1 cubic
 # [west] / pulpwood [east], 2 board / sawtimber, other ⇒ FVS25); field 2 = species (SPDECD); field 3 > 0 ⇒ IGNDEF=1:
@@ -2573,8 +2593,8 @@ and takes a species with an override off its default path (nvel_natcrs.jl, r9cla
 """
 function apply_voleqnum_overrides!(s::StandState)
     c = s.control
-    (s.variant isa BritishColumbia || s.variant isa Ontario) && return s
-    m10 = !c.fia_nvb && any(sp -> c.sp_methc[sp] == 10, 1:nspecies(s.variant))
+    s.variant isa BritishColumbia && return s
+    m10 = !(s.variant isa Ontario) && !c.fia_nvb && any(sp -> c.sp_methc[sp] == 10, 1:nspecies(s.variant))
     isempty(c.voleqnum_cards) && !m10 && return s
     n = nspecies(s.variant)
     c.voleq_cf = fill("", n); c.voleq_bf = fill("", n)
@@ -4773,6 +4793,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
             ev.leg_labels[end] = set                  # stand (evmon.f:262-289); every group's set enters LBDSET's default.
             s.control.lbsets = true
         end
+    elseif _metric_variant(s.variant) && (kw == "CFVOLEQU" || kw == "BFVOLEQU"); kw_volequ!(s, rec, kr, kw == "BFVOLEQU")
     elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
     elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
     elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04

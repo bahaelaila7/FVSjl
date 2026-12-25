@@ -155,8 +155,9 @@ def table_hash(c, table, order):
 # (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch and
 # livecrash_nvbeqdef_raw_ecoreg.patch).
 VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70)]
+VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
-VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca')}
+VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -311,6 +312,48 @@ M10_Y = {
     'sn_80804_m10': ('sn', 80804, [VM('10.0'), 'VOLUME||ALL|4.0|9.0||||9.0|8.5'], 0),   # a pulp top above the sawtimber one
     'ie_113_msp': ('ie', 113, [VM('10.0').replace('ALL', 'DF')], 0), 'sn_80804_msp': ('sn', 80804, [VM('10.0').replace('ALL', 'LP')], 0)}
 
+# Ontario (canada/on/vols.f): its own dispatch of methods 1, 5, 6, 9 and the CFVOLEQU / BFVOLEQU regressions. The stock
+# program dies on METHC 5/6 and METHB 6/9 (docs/patches/livecrash_on_nvel_call_args.patch: the VQ_ORA['on'] build).
+ON_SP = [('PJ PS RN PW SW SN BF SB TA CE HE SO CR AB AR CW MV MR CB EW ES ER BY BD MH MB BE AW OW OP OB OC OR BO PN HB').split(),
+         ('HP HU PG PT PB BW CH BT WB IW LB NC MM MS MT BB CA BH DF HT ML GB SY CP CC PL WI SS AM').split()]
+ON_CF = 'CFVOLEQU||{}|0.0|9.0;       5.0      -1.1     0.005     0.002       0.0       0.0       0.0;       1.0       0.2       0.0    0.0021     0.001       1.5       0.7'
+ON_BF = 'BFVOLEQU||{}|1.0|4000.0;     -10.0       0.1     0.001     0.012       0.0       0.0       0.0;     -20.0       0.2       0.0    0.0121     0.001       1.5       0.7'
+ON_CF, ON_BF = (x.replace('||', '|') for x in (ON_CF, ON_BF))
+ONS = ['VOLUME||ALL|8.0|7.0', 'BFVOLUME||ALL|14.0|11.0|45.0']
+ONT = ['VOLUME||ALL|8.0|20.0', 'BFVOLUME||ALL|14.0|9.0']
+ONB = ['VOLUME||ALL|25.0|10.0', 'BFVOLUME||ALL|14.0|12.0']           # sawtimber minimum below the pulpwood one
+ON_VE = [VE('PJ', '900CLKE105', '900CLKE802'), VE('MH', '900DVEE318', '900CLKE318'), VE('BF', '', '901DVEE012'), VE('OW', '900CLKE802'),
+         VE('SW', 'XXX', '900CLKE094'), VE('PW', '901DVEE129', '901DVEE129')]
+ON_Y = {'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
+        'b5': [VB('5.0')], 'b10': [VB('10.0')], 'c1': [VM('1.0'), ON_CF.format('ALL')], 'b1': [VB('1.0'), ON_BF.format('ALL')],
+        'c6b6': [VM('6.0'), VB('6.0')], 'c5b6': [VM('5.0'), VB('6.0')], 'c5b5': [VM('5.0'), VB('5.0')],
+        'c6b1': [VM('6.0'), VB('1.0'), ON_BF.format('ALL')], 'c1b9': [VM('1.0'), ON_CF.format('ALL'), VB('9.0')],
+        'c5b1': [VM('5.0'), VB('1.0'), ON_BF.format('ALL')], 'c1b1': [VM('1.0'), ON_CF.format('ALL'), VB('1.0'), ON_BF.format('ALL')],
+        'b5e': [VB('5.0'), ON_BF.format('ALL')],                      # ls/bfvol.f: a log rule gives 0 whatever the coefficients
+        # a pulpwood top above the sawtimber one; a regression above 0 at height 0
+        'c5t': ONT + [VM('5.0')], 'c1t': ONT + [VM('1.0'), ON_CF.format('ALL')], 'c1p': [ONS[0], 'BFVOLUME||ALL|14.0|14.0', VM('1.0'), ON_CF.format('ALL').replace('-1.1', ' 1.1')],
+        # merch heights over 17.3 ft from one profile in another, slimmer one (r9clark.f DIB17)
+        'q6h': ONS + [VM('6.0'), VB('6.0'), VE('PJ', '900CLKE129', '900CLKE833'), VE('SW', '900CLKE071', '900CLKE972')],
+        'c5v': [VM('5.0'), 'BFVOLUME||ALL|40.0|25.0', 'BFVOLUME||PJ|60.0|25.0'],
+        'q6': [VM('6.0'), VB('6.0')] + ON_VE, 'q5': [VM('5.0'), VB('6.0')] + ON_VE, 'q8': [VB('6.0')] + ON_VE,
+        'eqsp': [VM('1.0'), VB('1.0'), 'SPGROUP|MYGRP', 'BF SB BW', ON_CF.format('PJ'), ON_BF.format('MYGRP'), ON_CF.format('MYGRP'),
+                 ON_BF.format('ZZ'), ON_BF.format('PT').replace('|1.0|4000.0', '')]}
+
+def on_cases():
+    out = []
+    for loc in (909, 903):
+        for m, cs in ON_Y.items():
+            for k in range(2):
+                if loc == 903 and (k or m not in ('c5', 'c6b6', 'c1b1', 'c5b6')): continue
+                for t, pre in (('', []), ('s', ONS), ('b', ONB)):
+                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp') or k != (t == 'b')): continue
+                    out.append((f'on_{loc}_{m}{t}_{k}', 'on', loc, 2, ' '.join(ON_SP[k]), '', ';'.join(pre + cs), '', ''))
+    for m in ('c5', 'c6', 'c1', 'q6', 'c0'):
+        out.append((f'on_909_{m}_ffe', 'on', 909, 3, ' '.join(ON_SP[0][:24]), '', ';'.join(ON_Y[m]), VQ_FFE, ''))
+    out.append(('on_909_def', 'on', 909, 2, ' '.join(ON_SP[0]), '', '', '', ''))
+    out.append(('on_909_defb', 'on', 909, 2, ' '.join(ON_SP[0]), '', ';'.join(ONB), '', ''))
+    return out
+
 def vq_text(cards):
     return ''.join((kw(*c.split('|')) if '|' in c else c + '\n') for c in cards.split(';')) if cards else ''
 
@@ -333,7 +376,7 @@ def vq_db(out, v, loc, species, setl=''):
     c.execute('UPDATE main.FVS_STANDINIT_COND SET LOCATION = ?, NUM_PLOTS = 1, INV_PLOT_SIZE = 1, BASAL_AREA_FACTOR = 0, BRK_DBH = 999', (loc,))
     if setl: c.execute('UPDATE main.FVS_STANDINIT_COND SET ' + setl)
     sid = c.execute('SELECT STAND_ID FROM main.FVS_STANDINIT_COND').fetchone()[0]
-    sz = VQ_SZ[3:] if v in VQ_SKIP else VQ_SZ
+    sz = VQ_SZON if v == 'on' else VQ_SZ[3:] if v in VQ_SKIP else VQ_SZ
     n = 0
     for i, sp in enumerate(species):                               # 'LP*' = dead trees, 'LP^' = every tree top-killed
         for k, (d10, h) in enumerate(sz):
@@ -386,7 +429,7 @@ def vq_cases():
         out.append((f'sn_80804_mp{e}', 'sn', 80804, 1, 'LP SA LL SP', '', VM('10.0'), '', st(e, 1, 1)))
     for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN: SS and SP saplings differ by 1 ULP of HTG, with any volume method
         out.append((case, v, loc, 3 if ffe else 1, ' '.join(x for x in spec(v, loc)[:24] if (v, x) not in (('pn', 'SS'), ('pn', 'SP'))), '', ';'.join(cards), VQ_FFE if ffe else '', f"ECOREGION='{E10[v]}'"))
-    return sorted(out)
+    return sorted(out + on_cases())
 
 def vq_main(only):
     """voleqnum_cases.txt (the full case list) and voleqnum.sha256: per case the oracle's exit status, the SHA-256 of the .sum
@@ -401,7 +444,9 @@ def vq_main(only):
         with tempfile.TemporaryDirectory() as td:
             rc, db = vq_run(c[0], c[1], c[2], c[3], c[4].split(), *c[5:], td)
             rows = [l for l in open(os.path.join(td, f'{c[0]}.sum')).read().split('\n') if re.match(r'(19|20)\d\d ', l)]
-            tabs = [('FVS_TreeList', 'Year,TreeIndex'), ('FVS_InvReference', 'rowid')] + ([('FVS_Carbon', 'rowid'), ('FVS_SnagSum', 'rowid')] if c[7] else [])
+            mt = lambda t: {'FVS_TreeList': 'FVS_TreeList_East_Metric', 'FVS_InvReference': 'FVS_InvReference'}.get(t, t + '_Metric') if c[1] == 'on' else t
+            tabs = [(mt(t), 'Year,TreeIndex' if t == 'FVS_TreeList' else 'rowid')
+                    for t in ('FVS_TreeList', 'FVS_InvReference') + (('FVS_Carbon', 'FVS_SnagSum') if c[7] else ())]
             res[c[0]] = ' '.join([c[0], str(rc), hashlib.sha256(('\n'.join(rows) + '\n').encode()).hexdigest()] + [table_hash(db, *t) for t in tabs])
             if rc not in (0, 10, 20) or len(rows) != c[3] + 1: print('BAD RUN', c[0], rc, len(rows))
             if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], c[0]), dirs_exist_ok=True)

@@ -615,6 +615,28 @@ where they are > 20 orders of magnitude below the `R**1.5` / `R**2.5` they are s
 **FVSjl.** `ocfvol_brucedemars` / `_fvsoldgro` (legacy_vol.jl) carry the same two limits. Cases ak_f5, ak_f5x, ak_1005_y_ffe5,
 ak_1004_y_ffe5 in test/fixtures/legacyvol, oracle `/workspace/.fvsup/tmp/volbf1225/FVSak_vol`.
 
+## ON volume methods 5, 6 and 9 — NVEL calls with too few arguments ⇒ SIGSEGV; blank-less VOLEQ loses FVS_InvReference (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSon_up exits 139 at the first tree with `VOLUME` field 7 = 5 or 6, or `BFVOLUME` field 7 = 6 or 9. Method 8
+(default), the CFVOLEQU / BFVOLEQU regressions and the methods that give no volume run.
+
+**Root cause.** canada/on/varvol.f and ls/gvrvol.f kept old argument lists: (a) NATCRS's five `R9CLARK` calls lack
+`TLOGS,NUMLOGP,NUMLOGS` (r9clark.f:283 `TLOGS = 0`); (b) GVRVOL's five `R9VOL` calls lack `MTOPP`; (c) `ENTRY OCFVOL` hands GVRVOL
+`BTKFLG`, a dummy argument of the other entries only; (d) fire/base/fmsvol.f calls NATCRS with the U.S. list, ON's has 13
+arguments; (e) canada/on/sitset.f never blanks `VOLEQ*11` and VOLEQDEF fills 10 characters: the 11th is a NUL in this build,
+it ends the INSERT text in dbsreference.f, and FVS_InvReference has no row from the first such species on.
+
+**Fix** — `docs/patches/livecrash_on_nvel_call_args.patch`: the calls completed (GVRVOL's MTOPP = BFTOPD), a local logical for
+(c), an ON copy of fmsvol.f for (d) (bin/FVSon_sourceList.txt), `VOLEQ=' '` as in ls/sitset.f for (e). Upstream draft: fvs-24.
+
+**Divergence from stock FVS:** none on a run that stock completes, except the FVS_InvReference rows of (e). Stock vs patched:
+60/60 tiered ON keyfiles identical; of 103 synthetic stands 30 are identical, 6 (`VOLUME` 9, `BFVOLUME` 5) differ only by those
+rows, and stock dies on 67.
+
+**FVSjl.** ontario/volume.jl (`on_natcrs`, `on_gvrvol`, `on_cfvol`, `on_bfvol`). FVSjl also reproduces R9VOL's write into a blank
+VEQNNB under METHC 5 (r9vol.f:46-49: FVS_InvReference BFVolEq `       000`). Cases on_* in
+test/fixtures/legacyvol/voleqnum_cases.txt, oracle `/workspace/.fvsup/tmp/volbf1225/FVSon_vol`.
+
 ## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
 
 **Symptom.** Live FVSak_up SIGFPE in DGF (`dgf.f:549` ← dgdriv.f:377 ← cratet.f:600 calibration ← fvs.f:207) on the

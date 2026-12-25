@@ -131,7 +131,7 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         lg === nothing || return (lg[1], lg[2], variant_bratio(s, sp, d, h), lg[3])
     end
     # VOLEQNUM's cubic equation: FMSVOL's NATCRS takes VEQNNC as VOLS does (nvel_natcrs.jl).
-    if 1 <= sp <= nspecies(v) && (ov = _voleqnum_ov(s.control.voleq_cf, sp); !isempty(ov))
+    if !(v isa Ontario) && 1 <= sp <= nspecies(v) && (ov = _voleqnum_ov(s.control.voleq_cf, sp); !isempty(ov))
         (d < 1f0 || h <= 0f0) && return (0f0, 0f0, 1f0, false)
         c = s.control; tpd = c.sp_top_diam[sp]; bark = variant_bratio(s, sp, d, h)
         w = nvel_volinit(s, sp, ov, d, h, bark, NvelCall(false, tpd, tpd, c.sp_stump_ht[sp], true, 0f0), zeros(Float32, 2))
@@ -149,10 +149,9 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         return (tcf, mcf, bark, true)            # NATCRS CTKFLG=.TRUE. ⇒ fmsvol.f:139-140 CFTOPK trims every FMSVOL(XHT)
     end
     if v isa Ontario
-        # fire/base/fmsvol.f METHC=8 (canada/on/grinit.f:149) ⇒ OCFVOL (canada/on/varvol.f:300-366): D<DBHMIN ⇒ the
-        # 0.0001 sentinel, else ZAKVOL/HONER (volont.f); VMAX=VN, CTKFLG = VN>0. BARK = BRATIO(JS,D,H) (fmsvol.f:105).
+        # fire/base/fmsvol.f dispatches METHC (on_fmsvol); CTKFLG = VN>0. BARK = BRATIO(JS,D,H) (fmsvol.f:105).
         h <= 0f0 && return (0f0, 0f0, 1f0, false)
-        vn, vm = on_ocfvol(s, sp, d, h)
+        vn, vm = on_fmsvol(s, sp, d, h)
         return (vn, vm, on_bratio(sp, d, h), vn > 0f0)
     end
     (d < 1f0 || h <= 0f0 || sp < 1 || sp > length(s.species.vol_eq)) && return (0f0, 0f0, 1f0, false)
@@ -373,7 +372,8 @@ function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
                       s.variant isa OregonCoast || s.variant isa Olympic) ?
                      (s.control.sp_stump_ht[sp], s.control.sp_top_diam[sp]) : (1f0, 4.5f0)
-        tcf, mcf = cr_cftopk(tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
+        vmax = s.variant isa Ontario ? on_fmsvol(s, sp, d, htd)[3] : tcf      # VMAX = VN except in ON's CFVOL
+        tcf, mcf = cr_cftopk(tcf, mcf, d, htd, vmax, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end
     # `merch`: FMSVL2 with LMERCH = .TRUE. (LVWEST) returns the (trimmed) MCF, no cone floor (fmsvol.f:152-153).
     merch && return mcf

@@ -85,6 +85,7 @@ end
 # stand row: ECOREGION/STATE/STDORGCD of the METHC 10 cases] (tab-separated;
 # cards joined by ';', 10-column fields by '|'); voleqnum.sha256: case, oracle exit status, .sum hash, one hash per table.
 const _VQ_SZ = ((23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70))
+const _VQ_SZON = ((51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20))   # cm / m
 _vq_kw(n, f...) = rpad(n, 10) * join(lpad(string(x), 10) for x in f) * "\n"
 _vq_text(cards) = isempty(cards) ? "" : join((occursin('|', c) ? _vq_kw(split(c, '|')...) : c * "\n") for c in split(cards, ';'))
 _vq_key(stand, ncyc, pre, cards, tail, db, out) =
@@ -112,7 +113,7 @@ function _vq_db(out, v, loc, species, setl = "")
     SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET LOCATION = ?, NUM_PLOTS = 1, INV_PLOT_SIZE = 1, BASAL_AREA_FACTOR = 0, BRK_DBH = 999", (loc,))
     isempty(setl) || SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET $setl")
     sid = ex("SELECT STAND_ID FROM main.FVS_STANDINIT_COND")[1].STAND_ID
-    sz = v in ("ut", "tt") ? _VQ_SZ[4:end] : _VQ_SZ
+    sz = v == "on" ? _VQ_SZON : v in ("ut", "tt") ? _VQ_SZ[4:end] : _VQ_SZ
     n = 0
     SQLite.transaction(c) do
         for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
@@ -131,7 +132,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 247
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 350
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -143,11 +144,12 @@ isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) 
     @test length(rows) == parse(Int, ncyc) + 1
     @test bytes2hex(SHA.sha256(join(rows, '\n') * "\n")) == gold[2]
     dbo = SQLite.DB(out)
-    @test _lv_hash(dbo, "FVS_TreeList", "Year,TreeIndex") == gold[3]
+    on = v == "on"                                               # ON's tables are the metric ones
+    @test _lv_hash(dbo, on ? "FVS_TreeList_East_Metric" : "FVS_TreeList", "Year,TreeIndex") == gold[3]
     @test _lv_hash(dbo, "FVS_InvReference", "rowid") == gold[4]
     if !isempty(tail)
-        @test _lv_hash(dbo, "FVS_Carbon", "rowid") == gold[5]
-        @test _lv_hash(dbo, "FVS_SnagSum", "rowid") == gold[6]
+        @test _lv_hash(dbo, on ? "FVS_Carbon_Metric" : "FVS_Carbon", "rowid") == gold[5]
+        @test _lv_hash(dbo, on ? "FVS_SnagSum_Metric" : "FVS_SnagSum", "rowid") == gold[6]
     end
     SQLite.close(dbo)
     rm(d; recursive = true)
@@ -168,4 +170,33 @@ end
         @test FVSjl.nvel_intl14(dib, len) == bf
     end
     @test FVSjl.nvel_intl14(3.99f0, 16f0) == 0f0
+end
+
+@testset "ON volume methods: compute_volumes! does not allocate" begin
+    for c in (c for c in _VQ_CASES if c[1] in ("on_909_def", "on_909_c6b6_0", "on_909_c5_0", "on_909_c1b1_0", "on_909_q6_0"))
+        d = mktempdir(); db = joinpath(d, "s.db")
+        cn = _vq_db(db, c[2], parse(Int, c[3]), split(c[5]))
+        write(joinpath(d, "c.key"), _vq_key(cn, c[4], c[6], c[7], c[8], db, joinpath(d, "o.db")))
+        s = first(FVSjl.each_stand(joinpath(d, "c.key"); variant = FVSjl.variant_from_code("on")))
+        FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s); FVSjl.compute_volumes!(s)
+        @test s.trees.n == 360 && minimum(@allocated(FVSjl.compute_volumes!(s)) for _ in 1:3) == 0
+    end
+end
+
+# canada/bc/initre.f:3278-3433: BC reads CFVOLEQU / BFVOLEQU and their two coefficient records too, but its Kozak CFVOL does
+# not use them: FVSbc_up gives the same tables with and without the cards (MEASURED), here the committed live .sum.
+@testset "BC CFVOLEQU / BFVOLEQU: records read, no effect" begin
+    dir = joinpath(@__DIR__, "..", "fixtures", "tiered", "bc"); d = mktempdir()
+    cp(joinpath(dir, "stands.db"), joinpath(d, "stands.db"))
+    card(kw) = rpad(kw, 10) * lpad("ALL", 10) * lpad("1.0", 10) * lpad("40.0", 10) * "\n" * (join(lpad.(string.(1.0:7.0), 10)) * "\n")^2
+    key = replace(read(joinpath(dir, "Fir.20_none.key"), String), "NUMCYCLE" => card("CFVOLEQU") * card("BFVOLEQU") * "NUMCYCLE",
+                  "\nstands.db" => "\n" * joinpath(d, "stands.db"), "\nout.db" => "\n" * joinpath(d, "out.db"))
+    write(joinpath(d, "bc.key"), key)
+    sum_jl = FVSjl.run_keyfile(joinpath(d, "bc.key"); variant = FVSjl.variant_from_code("bc"))
+    gold = _lv_rows(read(joinpath(dir, "Fir.20_none.live.sum"), String))
+    @test length(gold) == 6
+    @test _lv_rows(sum_jl) == gold
+    db = SQLite.DB(joinpath(d, "out.db"))
+    @test isempty([1 for r in SQLite.DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE name = 'FVS_Error'")])
+    SQLite.close(db)
 end

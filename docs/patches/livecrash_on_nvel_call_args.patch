@@ -1,0 +1,342 @@
+diff --git a/bin/FVSon_sourceList.txt b/bin/FVSon_sourceList.txt
+index f547c42..8c49a79 100644
+--- a/bin/FVSon_sourceList.txt
++++ b/bin/FVSon_sourceList.txt
+@@ -470,7 +470,7 @@
+ ../fire/base/fmsdit.f
+ ../fire/base/fmssee.f
+ ../fire/base/fmsvfl.f
+-../fire/base/fmsvol.f
++../canada/on/fmsvol.f
+ ../fire/base/fmsvout.f
+ ../fire/base/fmsvsync.f
+ ../fire/base/fmsvtobj.f
+diff --git a/canada/on/fmsvol.f b/canada/on/fmsvol.f
+new file mode 100644
+index 0000000..f74e6fa
+--- /dev/null
++++ b/canada/on/fmsvol.f
+@@ -0,0 +1,165 @@
++      SUBROUTINE FMSVOL (II, XHT, VOL2HT, DEBUG, IOUT)
++      IMPLICIT NONE
++C----------
++C FIRE-BASE $Id$
++C----------
++*     CALLED FROM: FMSOUT
++*                  FMDOUT
++*                  FMHIDE
++*                  FMCWD
++*                  FMSALV
++*
++*     CALLS:       CFVOL
++*                  NATCRS
++*                  OCFVOL
++*                  CFTOPK
++*
++*  PURPOSE:
++*     Calculates the volume up to height HT of each snag in record II.
++*----------------------------------------------------------------------
++*
++*  CALL LIST DEFINITIONS:
++*     II       SNAG RECORD NUMBER
++*     XHT      HEIGHT UP TO WHICH VOLUME SHOULD BE CALCULATED
++*     VOL2HT   VOLUME UP TO HEIGHT HT OF EACH SNAG IN RECORD II
++*     MVOL     MERCH VOLUMNE UP TO HEIGHT
++*
++*  LOCAL VARIABLE DEFINITIONS:
++*     MCF = MERCH. VOLUME
++*     JS = SNAG SPECIES
++*     IHT = AN INDEX OF HT
++*
++*  COMMON BLOCK VARIABLES AND PARAMETERS:
++*
++***********************************************************************
++
++C.... PARAMETER STATEMENTS.
++
++C.... PARAMETER INCLUDE FILES.
++
++      INCLUDE 'PRGPRM.F77'
++      INCLUDE 'FMPARM.F77'
++
++C.... COMMON INCLUDE FILES.
++
++      INCLUDE 'FMCOM.F77'
++      INCLUDE 'CONTRL.F77'
++
++C.... VARIABLE DECLARATIONS.
++
++      REAL     MCF, VMAX, BFMAX, TCF, SCF
++      LOGICAL  LTKIL, LC, LCONE, CTKFLG, BTKFLG, DEBUG
++      LOGICAL  LMERCHIN, LMERCH
++      INTEGER  JS, ISPC, IT
++      REAL     D, H, BARK, XHT, VOL2HT
++      INTEGER  IOUT,II,JSP,IHT
++      INTEGER  CRWNRTO,CWN,DCY,WSTM
++      REAL     XH,XD,BRATIO,D2H,BBFV,X,CL,BIODRY(15)
++      CHARACTER LIVEDEAD,LVD
++
++C     CALCULATE THE VOLUME
++
++      JS = SPS(II)
++      D = DBHS(II)
++      H = HTDEAD(II)
++      LMERCH = .FALSE.
++      CWN = 0
++      CL = 0
++      DCY = 0
++      WSTM = 0
++      IF(LFIANVB) THEN
++        LVD = 'D'
++      ELSE
++        LVD = ' '
++      ENDIF
++
++      GOTO 1000
++
++C     ENTRY POINT FOR SNAGS CREATED BY **CUTS**.
++
++      ENTRY FMSVL2(JSP,XD,XH,XHT,VOL2HT,CRWNRTO,
++     1             LIVEDEAD,LMERCHIN,DEBUG,IOUT)
++
++      JS = JSP
++      D  = XD
++      H  = XH
++      LMERCH = LMERCHIN
++
++      CWN = CRWNRTO
++      CL     = 0
++      DCY    = 0
++      WSTM   = 0
++      BIODRY = 0
++      IF(LFIANVB) THEN
++        LVD = LIVEDEAD
++      ELSE
++        LVD = ' '
++      ENDIF
++
++ 1000 CONTINUE
++
++      LC    = .FALSE.
++      IF (XHT .GT. -1) THEN
++        LTKIL = .TRUE.
++      ELSE
++        LTKIL = .FALSE.
++        XHT = H
++      ENDIF
++
++      BARK = BRATIO(JS,D,H)
++      D2H = D * D * H
++      IHT = INT(XHT * 100.0)
++
++C      This call was replaced by the code below (NATCRS, etc.).
++C      CALL CFVOL (JS,D,H,D2H,VOL2HT,VM,VMAX,LTKIL,LC,BARK,IHT,LDUM)
++
++c     Actually do the call to calculate the volumes. Note that this
++C     section of the code may have to change if there are any changes
++c     made within the base model routine VOLS or CFVOL
++C     Also note the following variable equivalencies:
++c     ITRUNC(I) = IHT
++C     TKILL = LTKIL
++
++      ISPC   = JS
++      LCONE  = LC
++      IT     = 0
++      CTKFLG = LTKIL
++      BTKFLG = .FALSE.
++C     GUARD: ONLY NATCRS SETS SCF. ON THE OCFVOL/CFVOL PATHS IT WAS
++C     PASSED TO CFTOPK UNSET (A DENORMAL OR NAN THERE TRAPS).
++      SCF    = 0.0
++
++      IF(METHC(ISPC).EQ.6) THEN
++C        ONTARIO LINKS ITS OWN NATCRS (canada/on/varvol.f)
++         CALL NATCRS (TCF,MCF,BBFV,ISPC,D,H,LTKIL,BARK,IHT,VMAX,
++     1                CTKFLG,BTKFLG,-1)
++      ELSEIF ((METHC(ISPC).EQ.8).OR.(METHC(ISPC).EQ.5)) THEN
++         CALL OCFVOL (TCF,MCF,ISPC,D,H,LTKIL,BARK,IHT,VMAX,LCONE,
++     1        CTKFLG,IT)
++      ELSE
++         CALL CFVOL (ISPC,D,H,D2H,TCF,MCF,VMAX,LTKIL,LCONE,BARK,IHT,
++     1        CTKFLG)
++      ENDIF
++      IF(CTKFLG .AND. LTKIL)
++     1     CALL CFTOPK (ISPC,D,H,TCF,MCF,SCF,VMAX,LCONE,BARK,IHT)
++
++C     Give some small volume to very tiny trees.
++C     based on cone with D = 1 inch
++      X = 0.005454154 * H
++
++      IF (VARACD .EQ. 'CS' .OR. VARACD .EQ. 'LS'
++     >    .OR. VARACD .EQ. 'NE' .OR. VARACD .EQ. 'SN') THEN
++        VOL2HT = MAX(X,MCF)
++        IF (LMERCH) VOL2HT = SCF
++      ELSE
++        VOL2HT = MAX(X,TCF)
++        IF (LMERCH) VOL2HT = MCF
++      ENDIF
++
++      IF (DEBUG) WRITE(IOUT,40)ISPC,D,H,LCONE,TCF,VOL2HT
++ 40   FORMAT(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,
++     >     ' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)
++
++      RETURN
++      END
++
+diff --git a/canada/on/sitset.f b/canada/on/sitset.f
+index ea6d46b..8b9245b 100644
+--- a/canada/on/sitset.f
++++ b/canada/on/sitset.f
+@@ -582,6 +582,7 @@ C
+       METHB8=0
+       METHC8=0
+       DO ISPC=1,MAXSP
++      VOLEQ='           '
+       READ(FIAJSP(ISPC),'(I4)')IFIASP
+       IF(((METHC(ISPC).EQ.6).OR.(METHC(ISPC).EQ.9).OR.
+      &    (METHC(ISPC).EQ.5)).AND.(VEQNNC(ISPC).EQ.'          '))THEN
+diff --git a/canada/on/varvol.f b/canada/on/varvol.f
+index b6e12ca..07a21aa 100644
+--- a/canada/on/varvol.f
++++ b/canada/on/varvol.f
+@@ -46,6 +46,10 @@ C----------
+       REAL VM,VN,BBFV,H,D,BARK,VMAX,X02,X03
+       REAL VM2, ZHT
+       REAL OVM, OVN
++C     GUARD: THE LAST THREE ARGUMENTS OF R9CLARK (LOG COUNTS, NOT USED)
++      INTEGER NLOGT
++      REAL XLOGP,XLOGS
++      LOGICAL LBTKD
+       CHARACTER*10 EQNC,EQNB      
+ 
+       CHARACTER ONEQ(MAXSP)*3
+@@ -128,7 +132,7 @@ C
+         X02=0.
+         CALL R9CLARK(VEQNNC(ISPC),X01,BFTOPD(ISPC),TOPD(ISPC),D,X02,X03,
+      &  H,LOGDIA,BOLTHT,LOGLEN,LOGVOL,VOL,I01,I01,I1,I01,I01,PROD,IERR,
+-     &  CTYPE,UPSHT1)
++     &  CTYPE,UPSHT1,NLOGT,XLOGP,XLOGS)
+ C
+         IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 2 PWVOL IERR,VOL=',IERR,VOL
+ C
+@@ -153,7 +157,7 @@ C
+         PROD='01'
+         CALL R9CLARK(VEQNNC(ISPC),X01,BFTOPD(ISPC),TOPD(ISPC),D,X02,X03,
+      &  H,LOGDIA,BOLTHT,LOGLEN,LOGVOL,VOL,I01,I1,I1,I01,I1,PROD,IERR,
+-     &  CTYPE,UPSHT1)
++     &  CTYPE,UPSHT1,NLOGT,XLOGP,XLOGS)
+ C
+ C  THE NEXT VERSION OF CRUISE PROCESSING WILL USE THE FOLLOWING CONDITIONAL
+ C  LOGIC. THE LOGIC APPEARS IN 4 PLACES (10/27/2011)
+@@ -176,7 +180,7 @@ C        ENDIF
+      &    'FORST= ',IT,VEQNNB(ISPC),H,D
+           CALL R9CLARK(VEQNNB(ISPC),X01,BFTOPD(ISPC),TOPD(ISPC),D,X02,
+      &         X03,H,LOGDIA,BOLTHT,LOGLEN,LOGVOL,VOL,I01,I1,I1,I01,
+-     &         I1,PROD,IERR,CTYPE,UPSHT1)
++     &         I1,PROD,IERR,CTYPE,UPSHT1,NLOGT,XLOGP,XLOGS)
+ C          IF((KODFOR.EQ.903).OR.(KODFOR.EQ.909).OR.(KODFOR.EQ.913).OR.
+ C     &       (KODFOR.EQ.907).OR.(KODFOR.EQ.910))THEN
+             SAWBF=VOL(2)
+@@ -223,7 +227,7 @@ C
+         PROD='01'
+         CALL R9CLARK(VEQNNC(ISPC),X01,BFTOPD(ISPC),TOPD(ISPC),D,X02,
+      &  X03,H,LOGDIA,BOLTHT,LOGLEN,LOGVOL,VOL,I01,I1,I1,I01,I01,
+-     &  PROD,IERR,CTYPE,UPSHT1)
++     &  PROD,IERR,CTYPE,UPSHT1,NLOGT,XLOGP,XLOGS)
+ C
+         IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 5 (CALL 1)R9VOL IERR,VOL=',
+      &   IERR,VOL
+@@ -240,7 +244,7 @@ C        ENDIF
+      &    IT,VEQNNB(ISPC),D
+           CALL R9CLARK(VEQNNB(ISPC),X01,BFTOPD(ISPC),TOPD(ISPC),D,X02,
+      &    X03,H,LOGDIA,BOLTHT,LOGLEN,LOGVOL,VOL,I01,I1,I1,I01,I01,PROD,
+-     &    IERR,CTYPE,UPSHT1)
++     &    IERR,CTYPE,UPSHT1,NLOGT,XLOGP,XLOGS)
+ C        IF((KODFOR.EQ.903).OR.(KODFOR.EQ.909).OR.(KODFOR.EQ.913).OR.
+ C     &     (KODFOR.EQ.907).OR.(KODFOR.EQ.910))THEN
+           SAWBF=VOL(2)
+@@ -309,8 +313,10 @@ C
+ C----------
+ C  IF METHC =5 USE GEVORKIANTZ METHOD
+ C----------
++C        GUARD: BTKFLG IS NOT AN ARGUMENT OF THIS ENTRY
++         LBTKD=.FALSE.
+          CALL GVRVOL (VN,VM,BBFV1,ISPC,D,H,TKILL,BARK,ITRNC,VMAX,
+-     1              CTKFLG,BTKFLG,IT)
++     1              CTKFLG,LBTKD,IT)
+       ELSE
+         
+ C     SET INITIAL VALUES.  IF DIAMETER LIMITS OR TREE VALUE CLASS NOT MET
+diff --git a/ls/gvrvol.f b/ls/gvrvol.f
+index eaf0ee1..5bd7f83 100644
+--- a/ls/gvrvol.f
++++ b/ls/gvrvol.f
+@@ -35,6 +35,8 @@ C----------
+       REAL TOPDOB,SINDX,VM,VN,BBFV,H,D,BARK,VMAX
+       INTEGER IDANUW
+       LOGICAL LDANUW
++C     GUARD: THE LAST ARGUMENT OF R9VOL (SAWTIMBER TOP, MAY BE CHANGED)
++      REAL XTOPP
+ C----------
+ C  DUMMY ARGUMENT NOT USED WARNING SUPPRESSION SECTION
+ C----------
+@@ -62,6 +64,7 @@ C----------
+       DONE=.FALSE.
+       TOPDOB=TOPD(ISPC)/BARK
+       BFTDOB=BFTOPD(ISPC)/BARK
++      XTOPP=BFTOPD(ISPC)
+ C
+       IF(DEBUG)WRITE(JOSTND,*)
+      &' TOPDOB= ',TOPDOB,' BFTDOB=',BFTDOB,' BRATIO=',BARK
+@@ -125,7 +128,7 @@ C
+ C
+         PROD='02'
+         CALL R9VOL(VEQNNC(ISPC),H,BOLT2,BOLT2,D,VOL,FORST,I01,
+-     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR)
++     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR,XTOPP)
+ C
+         IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 2 PWVOL VOL= ',VOL
+ C
+@@ -145,7 +148,7 @@ C  CASE 3: TREE HAS SAWTIMBER AND PULPWOOD (PROD='01' AND TOPWOOD)
+ C
+         PROD='01'
+         CALL R9VOL(VEQNNC(ISPC),H,BOLT1,BOLT2,D,VOL,FORST,I01,
+-     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR)
++     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR,XTOPP)
+         SAWBF=VOL(2)
+         SAWCU=VOL(4)
+         TOTCU=SAWCU+VOL(7)
+@@ -154,7 +157,7 @@ C
+           DONE=.TRUE.
+         ELSE
+          CALL R9VOL(VEQNNB(ISPC),H,BOLT1,BOLT2,D,VOL,FORST,I01,
+-     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR)
++     &             I02,PROD,CTYPE,I1,I1,I0,I1,HTTYP,IERR,XTOPP)
+          SAWBF=VOL(2)
+          DONE=.TRUE.
+          IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 3 (CALL 2)TCVOL VOL= ',VOL
+@@ -180,7 +183,7 @@ C
+ C
+         PROD='01'
+         CALL R9VOL(VEQNNC(ISPC),H,BOLT1,X01,D,VOL,FORST,I01,
+-     &             I02,PROD,CTYPE,I1,I1,I0,I0,HTTYP,IERR)
++     &             I02,PROD,CTYPE,I1,I1,I0,I0,HTTYP,IERR,XTOPP)
+ C
+         IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 5 R9VOL VOL= ',VOL
+ C
+@@ -188,7 +191,7 @@ C
+         SAWBF=VOL(2)
+         IF(VEQNNB(ISPC).NE.VEQNNC(ISPC))THEN
+           CALL R9VOL(VEQNNB(ISPC),H,BOLT1,X01,D,VOL,FORST,I01,
+-     &             I02,PROD,CTYPE,I1,I1,I0,I0,HTTYP,IERR)
++     &             I02,PROD,CTYPE,I1,I1,I0,I0,HTTYP,IERR,XTOPP)
+           SAWBF=VOL(2)
+         IF(DEBUG)WRITE(JOSTND,*)' AFTER CASE 5 (CALL 2) R9VOL VOL= ',VOL
+         ENDIF
+@@ -208,4 +211,4 @@ C----------
+ C
+       RETURN
+       END
+-C
+\ No newline at end of file
++C
+\ No newline at end of file

@@ -1823,6 +1823,7 @@ diameter / stump for total, sawtimber, and board). All data the engine already h
 # NVEL variants whose jl volume driver picks its equation table per forest inside the driver (NC/SO/CA/WS/AK)
 # leave `species.vol_eq` blank, so the report reads the SAME table their driver dispatches on (VEQNNB = VEQNNC).
 function invref_voleq(s::StandState, sp::Int)::String
+    s.variant isa Ontario && return on_voleq(s, sp, false)
     ov = _voleqnum_ov(s.control.voleq_cf, sp)
     isempty(ov) || return ov
     return _voleq_default(s, sp)
@@ -1871,6 +1872,10 @@ _r9_clke(s::StandState, sp::Int) =
 # VEQNNB: the same sitset.f loop with METHB — 5 ⇒ the variant/forest DVEE board table (r9_dvee_bf_eqtab; an NE forest
 # without one keeps a blank VOLEQ ⇒ R9_EQN's '900CLKE'), 6/9 ⇒ '900CLKE'.
 function _invref_bf_voleq(s::StandState, sp::Int)
+    if s.variant isa Ontario
+        q = on_voleq(s, sp, true); k = s.control.on_r9_blank[sp]
+        return isempty(q) && k > 0 ? "       " * "0"^k : q
+    end
     ov = _voleqnum_ov(s.control.voleq_bf, sp)
     isempty(ov) || return ov
     bf = String(strip(s.control.sp_bf_vol_eq[sp]))

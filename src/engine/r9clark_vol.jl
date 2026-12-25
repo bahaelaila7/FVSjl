@@ -93,7 +93,8 @@ end
 # region-9 defaults + the prod-01 stump rule. mTopP/mTopS/stump default only when
 # the caller passes ≤0 (the driver passes SCFTOPD/TOPD/SCFSTMP, all set, so the
 # fallbacks here only fire for an unset stump).
-@inline function _r9_mrules(spp::Int, prod::String, mTopP::Float32, mTopS::Float32, stump::Float32)
+@inline function _r9_mrules(spp::Int, prod::String, mTopP::Float32, mTopS::Float32, stump::Float32, clk::Bool = true)
+    clk || return 16f0, 2f0, 2f0, 8f0, 0.5f0, mTopP <= 0f0 ? 6f0 : mTopP, mTopS <= 0f0 ? 4f0 : mTopS, stump <= 0f0 ? 1f0 : stump
     maxLen = 8f0; minLen = 2f0; minLenT = 4f0; merchL = 8f0; trim = 0.3f0
     if mTopP <= 0f0
         mTopP = spp < 300 ? 7.6f0 : 9.6f0
@@ -498,20 +499,22 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        vbuf::Union{Vector{Float32},Nothing} = nothing,
                        logbuf::Union{Vector{Float32},Nothing} = nothing,
                        hts::Union{Vector{Float32},Nothing} = nothing,
-                       bfpflg::Bool = false, log_bf = nothing, log_ft3 = nothing, bftot::Bool = false)::Vector{Float32}
+                       bfpflg::Bool = false, log_bf = nothing, log_ft3 = nothing, bftot::Bool = false,
+                       spflg::Bool = true, ht1prd::Float32 = 0f0, ht2prd::Float32 = 0f0, clk::Bool = true)::Vector{Float32}
+    # `clk` = false: VOLEQ(4:6) is not 'CLK' (ON, a DVEE number): mrules.f's default log rules. `spflg` = SPFLG of a prod-'01' call, `ht1prd`/`ht2prd` = merch heights given on entry (canada/on/varvol.f's second call).
     # `bftot`: vol[14] ← the separate board call's own TVOL(1) (NATCRS's BFMAX, fvsvol.f:484): the total cubic from BFSTMP
     # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is not ported.)
     # `log_ft3`/`log_bf` ← ECVOL (LOGDIA(I+1,1), LOGVOL(4|1,I)) of the cubic call / board call (`_r9_ecvol_logs!`).
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),
     # and the board call's HT1PRD = the same saw height to BFTOPD/BFSTMP. fvsvol.f turns them into HT2TD.
-    hts === nothing || fill!(hts, 0f0)
+    hts === nothing || (fill!(hts, 0f0); hts[1] = ht1prd; hts[2] = ht2prd)
     vol = vbuf === nothing ? zeros(Float32, 15) : fill!(vbuf, 0f0)
     iProd = prod == "01" ? 1 : 2
     sawHtLog = Ref(0f0)                                     # the (zeroed) sawHt R9LOGS receives
     co = _r9_coef(spp)
     maxLen, minLen, minLenT, merchL, trim, mTopP, mTopS, stump =
-        _r9_mrules(spp, prod, mTopP, mTopS, stump)
+        _r9_mrules(spp, prod, mTopP, mTopS, stump, clk)
     sawDib = mTopP != 0f0 ? mTopP : (spp < 300 ? 7.6f0 : 9.6f0)
     plpDib = mTopS != 0f0 ? mTopS : 4f0
 
@@ -529,11 +532,13 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
         return vol      # height required for net01 path
     end
     dbhOb <= topDib && return vol
+    # r9Prep (r9clark.f:588-600): inconsistent merch heights ⇒ errFlg 7/8
+    ((ht1prd > 0f0 && htTot < ht1prd) || (ht2prd > 0f0 && htTot < ht2prd) || (ht2prd > 0f0 && ht2prd < ht1prd)) && return vol
 
     # A17/B17 select on topDib (=0 here → coef0 class) — i.e. the construction values, so no post-set.
     st = _R9State(co.r, co.c, co.e, co.p, co.a, co.b, co.a4, co.b4,
                   co.a17_0, co.b17_0, 0f0, 0f0, 0f0)
-    dbhIb, dib17, err = _r9_dia417(st, topDib, dbhOb, topHt, 0f0, 0f0, sawDib, plpDib)
+    dbhIb, dib17, err = _r9_dia417(st, topDib, dbhOb, topHt, ht1prd, ht2prd, sawDib, plpDib)
     err != 0 && return vol
     totHt = _r9_totht(htTot, dbhIb, dib17, topHt, topDib, st.a, st.b)
     totHt <= 17.3f0 && return vol
@@ -547,7 +552,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     vol[1] = cfVol
 
     # secondary-product flag: SPFLG=1 when D≥SCFMIND, i.e. the sawtimber (prod-01) path.
-    spFlg = iProd == 1
+    spFlg = iProd == 1 && spflg
 
     # Pulpwood / merch-cubic section (r9clark:237-280): runs for prod≠1 OR spFlg.
     # tcfVol = cubic stump→pulp-top. For prod-02 trees this IS the merch cubic (vol[4]);
@@ -555,7 +560,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     tcfVol = 0f0
     plpHt = 0f0                                         # r9clark.f:240 plpHt=0.0 unless the pulp section runs
     if iProd != 1 || spFlg
-        plpHt = _r9_ht(st, plpDib)
+        plpHt = ht2prd > 0f0 ? ht2prd : _r9_ht(st, plpDib)
         (topDib <= plpDib && topHt < plpHt) && (plpHt = topHt)
         plpHt < merchL + stump + trim && (plpHt = 0f0)
         hts === nothing || (hts[2] = plpHt)
@@ -573,7 +578,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # sawHt>0 (the old bug) dropped the merch bole for a sawtimber-SIZED tree with no valid sawlog — e.g.
     # a hardwood right at SCFMIND whose saw top (9.6") sits just below DBH so the sawlog can't make MERCHL.
     if iProd == 1
-        sawHt = _r9_ht(st, sawDib)
+        sawHt = ht1prd > 4.5f0 ? ht1prd : _r9_ht(st, sawDib)
         (topDib <= sawDib && topHt < sawHt) && (sawHt = topHt)
         sawHt < merchL + trim + stump && (sawHt = 0f0)
         hts === nothing || (hts[1] = sawHt)
@@ -596,7 +601,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
     # cf4≡cf3) applies via vol[2].
     bfDib = bfTopP > 0f0 ? bfTopP : sawDib
     bfSt  = bfStmp > 0.01f0 ? bfStmp : bfStmp < 0f0 ? stump : 1f0      # r9clark.f:724-729 STUMP ≤ 0.01, PROD '01' ⇒ 1.0
-    bfHt = _r9_ht(st, bfDib)
+    bfHt = ht1prd > 4.5f0 ? ht1prd : _r9_ht(st, bfDib)
     (topDib <= bfDib && topHt < bfHt) && (bfHt = topHt)
     bfHt < merchL + trim + bfSt && (bfHt = 0f0)
     hts === nothing || (hts[3] = bfHt)
