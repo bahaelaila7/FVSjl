@@ -116,7 +116,7 @@ end
 
 CR crown-ratio update (cr/crown.f): per tree, HF=H+HTG, DF=D+DG/bark, GEMCR → new crown %, with
 ±1%/yr change limiting and the CRMAX cap. `lstart` fills missing (ICR=0) inventory crowns. CRNMULT
-keyword adjustments not yet wired (defaults inert). Writes `t.crown_pct` (ICR).
+adjustments: `crn_mult_band`. Writes `t.crown_pct` (ICR).
 """
 function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10.0f0,
                              lstart::Bool = false, relden_override::Float32 = -1.0f0, kwargs...)

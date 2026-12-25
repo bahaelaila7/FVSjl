@@ -1118,7 +1118,7 @@ function kw_sdimax!(s::StandState, rec::KeywordRecord)
 end
 
 # OPTION 14 — STDINFO (initre.f:808): stand info. Forest/habitat decoding
-# (FORKOD/HABTYP) is deferred; the geometry/site fields are set here.
+# (FORKOD/HABTYP) follows below; the geometry/site fields are set here.
 # FORKOD pseudo-code remap (sn/forkod.f first SELECT CASE + the IFORDI-collapse pre-step), shared by the
 # STDINFO keyword and the FIA DB reader so both input paths resolve KODFOR the way FVS's forkod does (it runs
 # for every stand). FVS remaps proclaimed/reservation "pseudo" forest codes to a canonical 5-digit R8
@@ -2242,7 +2242,7 @@ end
 
 # SPGROUP (vbase/initre.f:4726): define a species group. The keyword-line field is the group
 # name (optional → auto "GROUPnn"); the NEXT record lists the member species (alpha or numeric
-# codes, space-separated, ALL/0/dups skipped, max 90, `&` continues — rare, not handled). Groups
+# codes, space-separated, ALL/0/dups skipped, max 90, `&` continues). Groups
 # are numbered in definition order and referenced from a species field by the negative index −N.
 # Max 30 groups.
 function kw_spgroup!(s::StandState, rec::KeywordRecord, kr::KeywordReader)

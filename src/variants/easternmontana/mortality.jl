@@ -5,10 +5,10 @@
 # T85D10=TMD10·PMSDIU, T55D10=TMD10·PMSDIL. SDI self-thinning target TN10 → RN=1−(1−(T−TN10)/T)^(1/FINT).
 #   T ≤ T55D10  → TN10=T, RN=0 (below the SDI limit — the emt01 regime; PMSC background dominates).
 #   T > T85D10  → TN10=T85D10 (kill to the 85% line).
-#   middle (55–85%): iterative linear-fn fit (em/morts.f label 220) — DEFERRED (emt01 is below-SDI).
+#   middle (55–85%): iterative linear-fn fit (em/morts.f label 220).
 # Per-tree, ORIGINAL EM species (1-3,7-10,18): RI=0.5/(1+exp(PMSC+PMD·D+PMDSQ·D²)); RIP=RN if SDI limiting
 #   (T>TEM and RN>0) else RI; WKI=P·(1−(1−RIP)^FINT). ADDED species (4-6,11-17,19): KT density Hamilton
-#   (deferred — not in emt01). Reuses the shared self-thinning RDPSRT + snag booking.
+#   . Reuses the shared self-thinning RDPSRT + snag booking.
 # =============================================================================
 
 const EM_PMSC  = Float32[5.45676, 5.26043, 5.55086, 0.0, 0.2118, 0.0, 3.87794, 6.41265, 5.88697, 5.58766,

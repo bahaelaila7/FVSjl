@@ -8,7 +8,7 @@
 # 1-sp group, then a 2-sp group, then SAF-leading, then the moist/dry catch-all), and a set of ALGSLP
 # weighting rules keyed by ICT, PERCOV, QMD and the single-vs-multi-strata flag LSNGL (from FMSSTAGE) builds
 # the candidate fuel-model weights EQWT. Models 10/12/13 are always natural-fuel candidates; model 11 is the
-# 5-yr post-activity fuel jump (deferred — no activity ⇒ AFWT=0). Resolved by `_fmdyn` over EC's 13-model
+# 5-yr post-activity fuel jump (`_ffe_afwt!`). Resolved by `_fmdyn` over EC's 13-model
 # XPTS (identical to WC's). Values verbatim from ec/fmcfmd.f + ec/fmcba.f (MAPDRY via ec_moist).
 #
 # NOTE on QMD (ec/fmcfmd.f:171-176): the Fortran loop `DO J=1,ITRN ... FMPROB(I)*DBH(I)*DBH(I)` indexes the
@@ -262,7 +262,7 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
     end
 
-    # post-activity model 11 (AFWT/LATFUEL) — deferred (no activity ⇒ AFWT=0); models 10/12/13 natural fuels.
+    # post-activity model 11 (AFWT/LATFUEL): `_ffe_afwt!`; models 10/12/13 natural fuels.
     afwt = _ffe_afwt!(s, eqwt)                             # ec/fmcfmd.f:807-818 post-activity window
     eqwt[10] = 1f0 - afwt
     eqwt[12] = 1f0

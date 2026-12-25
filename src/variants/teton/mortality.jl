@@ -5,10 +5,10 @@
 # T85D10=TMD10·PMSDIU, T55D10=TMD10·PMSDIL. SDI self-thinning target TN10 → RN=1−(1−(T−TN10)/T)^(1/FINT).
 #   T ≤ T55D10  → TN10=T, RN=0 (below the SDI limit — the emt01 regime; PMSC background dominates).
 #   T > T85D10  → TN10=T85D10 (kill to the 85% line).
-#   middle (55–85%): iterative linear-fn fit (tt/morts.f label 220) — DEFERRED (emt01 is below-SDI).
+#   middle (55–85%): iterative linear-fn fit (tt/morts.f label 220).
 # Per-tree, ORIGINAL EM species (1-3,7-10,18): RI=0.5/(1+exp(PMSC+PMD·D+PMDSQ·D²)); RIP=RN if SDI limiting
 #   (T>TEM and RN>0) else RI; WKI=P·(1−(1−RIP)^FINT). ADDED species (4-6,11-17,19): KT density Hamilton
-#   (deferred — not in emt01). Reuses the shared self-thinning RDPSRT + snag booking.
+#   . Reuses the shared self-thinning RDPSRT + snag booking.
 # D10-RECALIBRATION LOOP (tt/morts.f label 10, IPASS≤10): selective percentile mortality raises the post-kill
 #   self-thin diameter D10N above the uniform-growth D10 estimate; FVS re-runs the whole TN10/RN/kill/TTMRT
 #   block with D10←D10N until |D10−D10N|≤0.1 (or D10N≤DIA0, or IPASS=10). Omitting it stopped jl at IPASS=1 and

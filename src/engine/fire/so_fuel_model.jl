@@ -4,8 +4,7 @@
 # so/fmcfmd.f is REGION-DEPENDENT: KODFOR 500-599 / 701 selects the R5-California SOSPDM dominant-species
 # path (an RNG-jittered dominant finder → models 2/5/8/9/10); every other (R6-Oregon) forest uses the
 # 8-plant-group path ported here. The reference stand is forest 601 (DESCHUTES, R6), so it rides the
-# Oregon branch. The R5-California SOSPDM branch is a documented follow-on (not exercised by the R6
-# reference stand, and its RNG dominant-finder is out of scope for the surface-fire smoke).
+# Oregon branch. The R5-California SOSPDM branch is `_so_r5_eqwt!`.
 #
 # Oregon branch (so/fmcfmd.f:400-621): IPAG = IPASO(ITYPE) collapses the 92 SORNEC plant associations into
 # 8 super-groups (1 dry PP, 2 wet PP, 3 dry MC, 4 wet MC, 5 hemlock, 6 dry LP, 7 wet LP, 8 juniper); each

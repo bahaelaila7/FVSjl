@@ -6,7 +6,7 @@
 #   RALPH: PHTG = PHTG·0.706·(1−e^(−10.19·CR))·(1−e^(−1.8158·DG))^0.944 + 0.0265·H
 #   modifier: RLHTMD = exp(C3MOD·((H/AVH)^C4MOD − 1)); HTMOD=min(RLHTMD,1); HTG=max(PHTG·HTMOD, 0.1)
 #   C3MOD=2.54119, C4MOD=0.250537 (em/htgf.f:130-131, fixed). SI50 for DF(sp3), SI100 for the others.
-# LL(5)/LM(4)/aspen(12,17)/RM(6)/CO(11,13-16,19) special forms deferred (not in emt01).
+# LL(5)/LM(4)/aspen(12,17)/RM(6)/CO(11,13-16,19) have their own special forms.
 # =============================================================================
 
 const _EM_C3MOD = 2.54119f0

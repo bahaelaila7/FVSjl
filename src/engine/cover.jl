@@ -156,7 +156,7 @@ end
 
 # Dispatch the CRWDTH source by variant.  EM = the western CWCALC crown-width library
 # (em_cwcalc, base/cwidth.f→cwcalc.f IWHO=0, all 15 EM CWEQN forms) — dump-replay bit-exact
-# vs FVSem_g16.  Other variants need their own CWCALC map (later chunks).
+# vs FVSem_g16.
 @inline function _cover_crwdth(s::StandState, ispc::Int, d::Float32, h::Float32,
                                jcr::Int, ba::Float32)
     if s.variant isa EasternMontana

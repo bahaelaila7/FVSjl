@@ -99,7 +99,7 @@ function em_essubh_hht(sp::Int, agel::Float32, baa::Float32, xc::Float32, xs::Fl
                    _em_uphy(3,iy) - 0.09626f0*xc - 0.23946f0*xs - 0.14589f0*slo)
     elseif sp == 5 || sp == 9        # LL / AF (NI AF)
         return fexp(-2.06377f0 + 1.18184f0*agel - 0.0044465f0*baa + 0.06615f0*xc + 0.03085f0*xs - 0.37402f0*slo)
-    elseif sp == 7                   # LP (BWAF/BWB4 habitat flags deferred = 0)
+    elseif sp == 7                   # LP (BWAF/BWB4 by habitat)
         return fexp(-0.27105f0 + 1.32027f0*agel - 0.008208f0*baa + _em_upre(7,ip) + _em_uphy(7,iy) + _em_uhab(7,ih) -
                    0.15385f0*xc + 0.04156f0*xs - 0.49186f0*slo - 0.04744f0*elev + 0.0003511f0*elev*elev)
     elseif sp == 8                   # ES

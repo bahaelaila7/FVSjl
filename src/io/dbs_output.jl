@@ -1179,7 +1179,7 @@ CREATE TABLE IF NOT EXISTS FVS_RD_Sum(
 
 Write the WRD root-disease-area summary to `FVS_RD_Sum` (dbs/dbsrd.f DBSRD1, RDSUM keyword). `rows` is
 the `(year, report)` collection where `report` is a `rd_sum_report` NamedTuple (metric-converted). The
-4 new-infection columns are 0 pending the CORINF/EXPINF/PRINF accumulators (documented follow-on).
+4 new-infection columns come from the CORINF/EXPINF/PRINF accumulators.
 """
 function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
                            standid::AbstractString, rows::AbstractVector; metric::Bool = false)
@@ -1888,9 +1888,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # trees (HISTORY 6-9) at the bottom of the FVS_TreeList — TPA=0, the mortality expansion in MortPA
     # (P=(PROB/GROSPC)/(FINT/FINTM); PROB = dead_prob), DG=HtG=0, with volume and
     # a point-BAL evaluated against the LIVE stand. jl keeps the dead partition at t.n+1 : t.n+ndead
-    # (treeinput.jl). CR-gated (the western validation target); the eastern variants share the same latent
-    # gap — enabling them needs their FVS_TreeList treelists re-validated (their compute_volumes cover only
-    # live), so this stays scoped to CentralRockies for now.
+    # (treeinput.jl). Every variant.
     if cycle == 0 && t.ndead > 0
         scale = s.plot.pi / g                            # point_basal_area! per-acre scale (PI/GROSPC)
         # dbstrls.f:319 DO I=IREC2,MAXTRE: ascending FVS index = the REVERSE of jl's dead storage (intree.f files them

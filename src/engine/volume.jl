@@ -1232,7 +1232,7 @@ function _compute_volumes_kernel!(s::StandState)
     s.variant isa EasternMontana && return compute_volumes_em!(s)   # EM = FW2 conifers + DVEW (R1KEMP) non-conifers
     s.variant isa Teton && return compute_volumes_tt!(s)           # TT = Region-4 Matney (r4vol) cubic
     s.variant isa Utah && return compute_volumes_ut!(s)            # UT = MATW r4vol + FW2 + DVEW woodland
-    s.variant isa BlueMountains && return compute_volumes_bm!(s)   # BM = FW2W Flewelling conifers (BEHW minor deferred)
+    s.variant isa BlueMountains && return compute_volumes_bm!(s)   # BM = FW2W Flewelling conifers + Region-6 Behre minor species
     s.variant isa WestCascades && return compute_volumes_wc!(s)   # WC = westside Flewelling (SHP_W3/W4/W5) + INGY FW2 + region-6 Behre
     s.variant isa PacificNorthwest && return compute_volumes_pn!(s)   # PN = westside DF F00 + region-6 Behre (near-clone of WC)
     s.variant isa EastCascades && return compute_volumes_ec!(s)   # EC = forest-8 INGY I11/I12 Flewelling + region-6 Behre

@@ -361,7 +361,7 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
 
     # NE FMCFMD (ne/fmcfmd.f:120-148) is a stripped-down selection (NO forest-type/moisture logic): base
     # model 9 + the natural-fuel candidates 10/12/13, resolved by the (SMALL,LARGE) point. (Model 11 = the
-    # 5-yr post-activity fuel-jump candidate, AFWT/SLCHNG — deferred; net01 takes the natural-fuel path.)
+    # 5-yr post-activity fuel-jump candidate: `_ffe_afwt!`.)
     if s.variant isa Northeast
         # ne/fmcfmd.f:120-146: model 9 + the post-activity FM11 window (AFWT) sharing with 10, and the natural-fuel candidates 12/13
         eqwt[9] = 1f0
@@ -433,7 +433,7 @@ function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; 
     end
 
     # AK (ak/fmcfmd.f): model 8 + the natural fuels {10,12,13} (EQWT(10)=1−AFWT; the ≤5-yr post-activity model 11
-    # AFWT/SLCHNG/LATFUEL is the shared deferred path — no activity ⇒ AFWT=0), resolved by FMDYN over ICLSS=13.
+    # AFWT/SLCHNG/LATFUEL is `_ffe_afwt!`), resolved by FMDYN over ICLSS=13.
     if s.variant isa SoutheastAlaska
         eqwt[8] = 1f0
         afwt = _ffe_afwt!(s, eqwt)                                 # ak/fmcfmd.f:136-142
@@ -528,7 +528,7 @@ on percent cover, arithmetic mean height, burn season, understory composition, a
 wind; a post-selection block adds the natural-fuel candidates 10/12/13 (cover-type-limited).
 `(sm, lg)` is the (SMALL, LARGE) down-wood point FMDYN resolves against.
 
-Activity-fuel (the 5-yr post-harvest model-11 fuel jump, SLCHNG/LATFUEL/AFWT) is DEFERRED
+Activity-fuel (the 5-yr post-harvest model-11 fuel jump, SLCHNG/LATFUEL/AFWT) is `_ffe_afwt!`
 — natural stands take LATFUEL=false ⇒ AFWT=0 (same deferral as the SN/NE model-11 path).
 """
 function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
@@ -754,7 +754,7 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end
 
     # ---- post-selection natural-fuel candidates (fmcfmd.f:541-620) ----
-    # Activity fuel (model 11) deferred: LATFUEL=false ⇒ AFWT=0 for all natural stands.
+    # Activity fuel (model 11): `_ffe_afwt!`; LATFUEL=false ⇒ AFWT=0 on natural stands.
     u = fs.user; cyr = Int(current_cycle_year(s)); hy = Int(fs.harvyr)
     if ict in (JPCT, MWCT, OACT)
         afwt = _ffe_afwt!(s, eqwt)                       # ls/fmcfmd.f:541-565
@@ -1170,7 +1170,7 @@ const _IE_MAPDRY = Dict{Int,Int}(
 """IE-family FMCFMD candidate selection (ie/fmcfmd.f): MAPDRY habitat→dryness class → a base fuel model
 weighted by canopy cover, plus the always-added natural-fuel candidates {10,12,13}. FMDYN then resolves
 the (SMALL,LARGE) down-wood point among the weighted models. Activity fuels (models 11/14 via
-AFWT/SLCHNG/LATFUEL) are DEFERRED — natural stands take LATFUEL=false ⇒ AFWT=0 (same as SN/NE/CR)."""
+AFWT/SLCHNG/LATFUEL) come from `_ffe_afwt!` — natural stands take LATFUEL=false ⇒ AFWT=0 (same as SN/NE/CR)."""
 function ie_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     percov = s.fire.percov
     eqwt = zeros(Float32, _FMD_ICLSS)
@@ -1200,7 +1200,7 @@ end
 """EM FMCFMD candidate selection (em/fmcfmd.f): the two candidate models come from the habitat table
 EMMD ((M1,M2)=MD1/MD2[IEMTYP]), split by PERCOV via ALGSLP([30,50]) — WT1(1)→M1, WT1(2)→M2 — plus the
 natural-fuel candidates {10,12,13}. IEMTYP (the EM habitat subscript 1..122) is recomputed from the stand's
-habitat code via the growth-port em_habtyp. Activity fuels (11/14) deferred like IE (AFWT=0 natural path)."""
+habitat code via the growth-port em_habtyp. Activity fuels (11/14): `_ffe_afwt!`."""
 function em_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     percov = s.fire.percov
     eqwt = zeros(Float32, _FMD_ICLSS)
@@ -1219,7 +1219,7 @@ end
 
 """CI FMCFMD candidate selection (ci/fmcfmd.f) — cover-type-group (ICT=MAPPVG[ICINDX], 1..11) based, with a
 grand-fir-understory sub-model for ICT 5:6. ICINDX is stashed in p.habitat_input by the CI site setup.
-PRLONG = BA-fraction in long-needle pines (sp 1,10). Activity fuels (11/14) deferred (AFWT=0 natural path)."""
+PRLONG = BA-fraction in long-needle pines (sp 1,10). Activity fuels (11/14): `_ffe_afwt!`."""
 function ci_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     t = s.trees; coef = s.coef; percov = s.fire.percov
     eqwt = zeros(Float32, _FMD_ICLSS)
@@ -1432,7 +1432,7 @@ const _BM_SCLAB = (1f0,2f0,3f0,4f0,5f0,6f0,6.5f0,7f0,7.5f0,8f0,9f0,10f0,11f0)
 BA fraction) over ALGSLP([0.40,0.60]). WT1(1) (neither dominates) drives a size-class-distribution path
 (BMSTAGE + BMSZCLS) weighting models 5/8/10 by size class x PERCOV x stratum cover; WT1(2) (DF/PP dominant)
 drives a PERCOV-band path (models 1/2/9/10 + a PRPP/(PRPP+PRDF) split). Natural fuels {10,12,13} always
-ASSIGNED last (overwriting any 10 accumulation). Activity fuels (11/14) deferred (AFWT=0)."""
+ASSIGNED last (overwriting any 10 accumulation). Activity fuels (11/14): `_ffe_afwt!`."""
 function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32;
                                fire_basis::Bool = false)
     t = s.trees; fs = s.fire

@@ -291,7 +291,7 @@ function dgf!(s::StandState, ::WestSierra)
 end
 
 # CASE(6) JP small-tree CONSJP (ws/dgf.f:594-601). FORCON=0.74162 default; IFOR==2→0.59493; IGL==2→
-# 0.854515 (IGL = the geographic-group flag; not yet surfaced ⇒ documented follow-on, JP absent from ref).
+# 0.854515 (never in live: ws/forkod.f sets IGL=KFOR(IFOR)=1, since IFOR 7 is remapped to 3 before its IGL=2 test).
 @inline function ws_consjp(s::StandState, isp::Int, si::Float32, cor::Float32)
     p = s.plot
     ifor = Int(p.forest_idx); slope = p.slope; asp = p.aspect; elev = p.elevation
