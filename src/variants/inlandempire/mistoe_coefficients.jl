@@ -697,10 +697,14 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     is_cr = s.variant isa CentralRockies
     misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) : (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
     mf(sp) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0
-    keep = similar(a.mismod, 0)
-    for x in a.mismod
-        due(x) || (push!(keep, x); continue)
-        Int(x.year) <= 0 && push!(keep, x)    # opexpn.f:50-100: a date ≤ 0 has a copy in every cycle (OPDONE takes one)
+    # OPFIND order (IOPSRT: date, then sequence): an every-cycle copy (date ≤ 0, opexpn.f:50-100) is dated IY(ICYC) and
+    # sequenced after every original, so a same-cycle dated card does not override it. Done cards are dropped (OPDONE),
+    # except a date ≤ 0 card, whose copy recurs in every cycle.
+    keep = [x for x in a.mismod if !due(x) || Int(x.year) <= 0]
+    order = sort!([k for k in eachindex(a.mismod) if due(a.mismod[k])];
+                  by = k -> (Int(a.mismod[k].year) <= 0 ? yr : Int(a.mismod[k].year) < 1000 ? yr : Int(a.mismod[k].year),
+                             Int(a.mismod[k].year) <= 0 ? 1 : 0, k))
+    for x in a.mismod[order]
         isp = round(Int, x.params[1])
         sps = isp != 0 ? (isp:isp) : (1:maxsp)
         if code == Int32(2003)

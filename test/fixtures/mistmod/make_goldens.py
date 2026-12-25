@@ -54,6 +54,10 @@ CASES.update({
     # AK/CI/IE/KT htgf.f ALOG(DG) traps live — FVS bug, see docs/FVS_SOURCE_BUGS.md — so the lower clamp is not here.)
     'ie_gt1': ('ie', kw('MISTGMOD', 1, 0) + '1.5 1.5 1.2 2.0 0.6 0.5\n' + kw('MISTHMOD', 1, 0) + '2.0 2.0 1.3 1.1 0.5 0.5\n', ''),
     **{f'{v}_zero': (v, kw('MISTGMOD', 1, 0) + '0.0 0.0 -0.5 -0.5 0.0 0.0\n', '') for v in ('ak', 'ci', 'ie', 'kt')},
+    # date 0 = every cycle (opexpn.f:50-100): the copies are sequenced after the cycle's dated cards (the cycle-3 MISTGMOD
+    # and cycle-2 MISTMORT do not override them), done date-0 cards recur, and a date-0 MISTPINF re-infects every cycle
+    'ie_date0': ('ie', kw('MISTGMOD', 0, 0) + '0.3 0.3 0.3 0.2 0.2 0.2\n' + kw('MISTGMOD', 3, 0) + '0.9 0.9 0.9 0.9 0.9 0.9\n' +
+                 kw('MISTMORT', 0, 0, 3.0) + kw('MISTMORT', 2, 0, 0.5) + kw('MISTPINF', 0, 'DF', 0.2, 2.0), ''),
     'cr_sp': ('cr', kw('MISTGMOD', 2, 0) + '0.3 0.3 0.2 0.2 0.1 0.1\n' + kw('MISTMORT', 1, 0, 3.0), ''),
 })
 

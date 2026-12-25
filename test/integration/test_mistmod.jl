@@ -50,7 +50,7 @@ for l in eachline(joinpath(_MM_DIR, "tables.sha256"))
 end
 const _MM_CASES = sort(unique(first.(collect(keys(_MM_GOLD)))))
 
-@test length(_MM_CASES) == 31
+@test length(_MM_CASES) == 32
 @testset "MISTGMOD/MISTHMOD/MISTMORT vs live: $c" for c in _MM_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
