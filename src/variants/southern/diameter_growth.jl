@@ -1469,6 +1469,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     # WK2 itself stays the un-multiplied ln(DDS), which DGSCOR reads for its DDS>4/DDS>5 residual damping
     # (dgscor.f:25-29). Folding ln(WK4) into wk2 pushed large trees across those thresholds and zeroed/damped
     # their FRM (EC 212810748020004: 40"+ DF all DG≈0.8 vs live's 0.6–1.4 spread). THISYR = IY(ICYC)+FINT/2.
+    s.climate === nothing || clim_acts!(s, 2803)                # CLGMULT's GROWMULT cards, before its LCLIMATE test (clgmult.f:36-54)
     _cw = (s.climate !== nothing && s.climate.active) ?
           climate_growth_wk4!(s, Float32(current_cycle_year(s)) + Float32(newp) / 2f0) : nothing
     # The FIRST projection cycle's `old` period is the DG MEASUREMENT period (dgdriv PVMLT basis) — the GROWTH

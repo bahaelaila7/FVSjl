@@ -46,11 +46,13 @@ function ffe_schedule_db_fuels!(s::StandState)
 end
 
 "OPFIND(1, code, NTODO) + the OPGET loop: this cycle's not-done activities of `code`, in date order (ties: keyword order)."
-function ffe_find(s::StandState, code::Integer)::Vector{FFEAct}
-    fs = s.fire; out = FFEAct[]
-    (fs === nothing) && return out
+ffe_find(s::StandState, code::Integer)::Vector{FFEAct} = s.fire === nothing ? FFEAct[] : acts_find(s, s.fire.user.acts, code)
+
+"The same over any activity list (`ffe_find`: the FFE's; `clim_acts!`: Climate-FVS's)."
+function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{FFEAct}
+    out = FFEAct[]
     cyc = Int32(s.control.cycle)
-    for a in fs.user.acts
+    for a in acts
         (a.code == code && a.dcyc != cyc && (a.dcyc < 0 || a.date <= 0) && act_due(s, a.date)) && push!(out, a)
     end
     sort!(out; by = a -> (act_year(s, a.date), a.date <= 0 ? 1 : 0, a.seq))   # OPSORT: every-cycle copies after originals
