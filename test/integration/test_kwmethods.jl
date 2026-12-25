@@ -1,0 +1,78 @@
+# test_kwmethods.jl — keyword methods, slots and report rows found by the 2026-12-25 docs comb, vs the strict live oracles FVS{v}_up.
+#
+#   {ut,tt,ak,wc,pn}_sdi  SDICALC: LZEIDE / DBHZEIDE / DBHSTAGE in every variant's MORTS (wc_sdi0: the control without the card)
+#   ie_fertparms, ie_defparms, ie_defdates  PARMS and date order for FERTILIZ, MCDEFECT, BFDEFECT (volkey.f, in UPDATE's VOLS)
+#   ie_carryrd   RDPR's Live_Merch_CuFt reads WK1 of the dead records' slots, which the previous stand's DGDRIV left
+#   ci_carrypct  a dead record's BAPctile is the previous stand's PCT in its slot
+#   ws_carryhtg, ws_carry3  WS HTGF reads HTG in the slots above ITRN: the previous stand's
+#   bc_mistsize  FVS_DM_Sz_Sum_Metric    bc_stats, on_stats  the metric STATS table (metric/base/stats.f)
+#   bc_dbfuel, on_dbfuel  FVS_StandInit's metric FUEL_ columns (cm names, tonnes/ha)
+#   ie_words*    unknown words and rejected fields inside ESTAB / RDIN / MISTOE blocks ⇒ FVS01 / FVS04
+#   ie_covthin   COVER: POST-THIN rows, CANOPY 1 (the tree-age equations), SHOWSHRB, CVNOHEAD, IFOR ⇒ INF
+#   ie_covlate   COVER from 2020 on, a thin and RESETAGE (SAGE)   ie_covshrub  SHRUBS alone, SHRBLAYR calibration, a thin
+#   ie_covcanopy CANOPY alone with a thin and a SIMFIRE; unknown word and shrub names ⇒ FVS01
+# Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25.
+
+using Test, FVSjl, SQLite, SHA
+
+const _KWT_DIR = joinpath(@__DIR__, "..", "fixtures", "kwmethods")
+const _KWT_CASES = sort([f[1:end-7] for f in readdir(_KWT_DIR) if endswith(f, ".key.in")])
+_kwt_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
+_kwt_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
+_kwt_field(v::Integer) = string(v)
+_kwt_field(v::AbstractString) = String(v)
+_kwt_field(::Missing) = "N"
+
+function _kwt_table_hash(d, table)
+    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
+    isempty(cols) && return "absent"
+    q = join(("\"$c\"" for c in cols), ',')
+    order = table == "FVS_Error" ? "rowid" : q
+    ctx = SHA.SHA256_CTX()
+    for r in SQLite.DBInterface.execute(d, "select $q from $table order by $order")
+        SHA.update!(ctx, Vector{UInt8}(join((_kwt_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
+    end
+    return bytes2hex(SHA.digest!(ctx))
+end
+
+const _KWT_GOLD = Dict{String,Vector{Pair{String,String}}}()
+for l in eachline(joinpath(_KWT_DIR, "tables.sha256"))
+    c, t, h = split(l)
+    push!(get!(_KWT_GOLD, String(c), Pair{String,String}[]), String(t) => String(h))
+end
+
+# The COVER report as make_goldens.py keeps it.
+function _kwt_cover(txt)
+    L = [String(rstrip(l)) for l in split(txt, '\n')]
+    b = findfirst(l -> occursin(r"^-{40,}  (CANOPY COVER STAT|SHRUB MODEL CALIB|SHRUB STATISTICS|CANOPY AND SHRUBS)", l), L)
+    b === nothing && return String[]
+    e = findlast(==("-"^126), L)
+    return [l for l in L[b:e] if !isempty(l) && !startswith(l, "STAND ID:")]
+end
+
+@testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
+    @test length(_KWT_CASES) == 25
+    d = mktempdir()
+    for c in _KWT_CASES
+        v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
+        key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
+        write(key, replace(read(joinpath(_KWT_DIR, "$c.key.in"), String), "@OUT@" => out))
+        for f in filter(endswith(".db"), readdir(_KWT_DIR))      # DSNin input databases (kt_stands.db)
+            cp(joinpath(_KWT_DIR, f), joinpath(d, f); force = true)
+        end
+        rep = IOBuffer()
+        sum_jl = cd(() -> FVSjl.run_keyfile(key; variant = v, report = rep), d)
+        sv = joinpath(_KWT_DIR, "$c.sum.save")
+        isfile(sv) && @test (c, _kwt_rows(sum_jl)) == (c, _kwt_rows(read(sv, String)))
+        cvs = joinpath(_KWT_DIR, "$c.cover.save"); f47 = joinpath(d, "fort.47")
+        cv = _kwt_cover(String(take!(rep)))
+        isfile(f47) && (append!(cv, rstrip.(readlines(f47))); rm(f47))
+        @test (c, cv) == (c, isfile(cvs) ? readlines(cvs) : String[])
+        db = SQLite.DB(out)
+        for (t, h) in _KWT_GOLD[c]
+            @test (c, t, _kwt_table_hash(db, t)) == (c, t, h)
+        end
+        SQLite.close(db)
+    end
+    rm(d; recursive = true, force = true)
+end
