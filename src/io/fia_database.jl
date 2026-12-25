@@ -786,19 +786,7 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
     s.control.fatal && return res                  # INTREE's FVS13 (errgro_fatal!): INITRE returns at once
     # TREE_COUNT is read raw (dbstreesin.f:100): the METRIC readers (BC/ON) convert the design factors instead (see
     # BASAL_AREA_FACTOR), so notre.f's expansion yields trees/acre.
-    p = s.plot
-    # initre.f:320-335 after INTREE: IPTKNT = the distinct plot ids INTREE met (IPVEC; one plot when IPTINV=1), NSTKNT
-    # the IMC1=8 nonstockable-plot records; IPTINV/NONSTK from the design (NUM_PLOTS / NONSTK_PLOTS, else the counts).
-    # A mismatch on a stand with projectable trees (not LNOTRE) is FVS09 (MEASURED FVScr_clean 742164474290487:
-    # NUM_PLOTS 4, trees on plots 1-3 ⇒ "PLOT COUNT=   3; NONSTOCKABLE COUNT=   0").
-    if s.trees.n >= 1 && !isempty(recs)
-        iptknt = Int(s.control.lstknt); nstknt = Int(s.control.nstknt)
-        iptinv = Int(p.points_inv) <= 0 ? iptknt : Int(p.points_inv)
-        iptinv > MAXPLT && (iptinv = iptknt)
-        # initre.f:330-333: FVS38 (fatal, raised by finalize_design! at PROCESS) precedes FVS09, whose row is then lost
-        fvs38 = !_metric_variant(s.variant) && iptinv > 1 && iptinv < iptknt   # no FVS38 in BC/ON (canada/bc/initre.f:335)
-        !fvs38 && (iptinv != iptknt || Int(p.nonstockable) != nstknt) && errgro!(s, 9; irec1 = iptknt, irecrd = nstknt)
-    end
+    # IPTINV / NONSTK against the counted plots (FVS38 / FVS09 / FVS35): finalize_plot_counts! at PROCESS (initre.f:323-357).
     return res
 end
 

@@ -5,6 +5,7 @@
 #   ie_carryrd   RDPR's Live_Merch_CuFt reads WK1 of the dead records' slots, which the previous stand's DGDRIV left
 #   ci_carrypct  a dead record's BAPctile is the previous stand's PCT in its slot
 #   ws_carryhtg, ws_carry3  WS HTGF reads HTG in the slots above ITRN: the previous stand's
+#   ws_rejslot              a rejected last tree record (no DBH, IMC 8, HISTORY 6, site tree) keeps its HTG in slot ITRN+1; FVS35 before FVS14
 #   bc_mistsize  FVS_DM_Sz_Sum_Metric    bc_stats, on_stats  the metric STATS table (metric/base/stats.f)
 #   bc_dbfuel, on_dbfuel  FVS_StandInit's metric FUEL_ columns (cm names, tonnes/ha)
 #   ie_words*    unknown words and rejected fields inside ESTAB / RDIN / MISTOE blocks ⇒ FVS01 / FVS04
@@ -62,7 +63,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 56
+    @test length(_KWT_CASES) == 57
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

@@ -14,7 +14,7 @@ const BA_PER_TREE = 0.005454154f0     # ft² of basal area per inch² of DBH
 """
     finalize_plot_counts!(state)
 
-initre.f:323-334: the final IPTINV / NONSTK and their FVS38 / FVS09. PROCESS runs it after FVS08 and before the default HABTYP
+initre.f:323-357: the final IPTINV / NONSTK and GROSPC with their FVS38 / FVS09 / FVS35. PROCESS runs it after FVS08 and before the default HABTYP
 (FVS14, initre.f:384-387); `finalize_design!` again for a deck that ended without PROCESS (nothing changes the second time).
 """
 function finalize_plot_counts!(s::StandState)
@@ -30,10 +30,17 @@ function finalize_plot_counts!(s::StandState)
     # BC and ON have no such check (canada/bc/initre.f:335, metric/vbase/initre.f:318: FVS09 only; MEASURED FVSbc_up).
     (!c.fatal && !_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
-    # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
+    # warning, once per stand.
     if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
+    end
+    # initre.f:350-357 (canada/bc :349-356): GROSPC unless given, ahead of the default HABTYP's FVS14
+    if p.gross_space < 0f0                             # default (set to -1 at stand start)
+        pinv = Float32(p.points_inv); g = (pinv - Float32(p.nonstockable)) / pinv
+        g > 1f0 && (g = 1f0)
+        (pinv - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # :353-356
+        p.gross_space = g
     end
     return nothing
 end
@@ -54,12 +61,6 @@ function finalize_design!(s::StandState)
     # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
     # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
     (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
-    if p.gross_space < 0f0                             # default (set to -1 at stand start)
-        g = (p.pi - Float32(p.nonstockable)) / p.pi
-        g > 1f0 && (g = 1f0)
-        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # initre.f:353-356 (canada/bc :351-354)
-        p.gross_space = g
-    end
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
     return s
 end
