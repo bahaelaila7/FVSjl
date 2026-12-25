@@ -53,7 +53,7 @@ used to set default live surface fuels (F3) and in the fuel-model logic (F4):
 1 hardwood · 2 hardwood/pine · 3 pine/hardwood · 4 pine · 5 pine-bluestem ·
 6 oak-savannah · 7 redcedar · 8 St-Francis · 9 nonstocked. The mixed pine/hardwood
 classes split on the stand's pine basal-area fraction (SN species 4–14 are pines);
-the savannah/bluestem classes also use top height (ATAVH = AVHT40) and stocking class.
+the savannah/bluestem classes also use the post-thin top height (ATAVH, grincr.f:328) and stocking class.
 """
 function ffe_forest_type(s::StandState)::Int
     ifortp = Int(s.plot.forest_type)
@@ -71,10 +71,10 @@ function ffe_forest_type(s::StandState)::Int
         end
         tot = pineba + npineba
         iffeft = tot > 0f0 ? (f = pineba / tot; f <= 0.50f0 ? 2 : f <= 0.70f0 ? 3 : 4) : 0
-        (ifortp == 162 && stand_top_height(s) > 50f0 && Int(s.plot.stocking_class) >= 3) && (iffeft = 5)
+        (ifortp == 162 && s.plot.at_avg_ht > 50f0 && Int(s.plot.stocking_class) >= 3) && (iffeft = 5)
         return iffeft
     elseif ifortp == 501 || ifortp == 503
-        return (stand_top_height(s) > 30f0 && Int(s.plot.stocking_class) >= 3) ? 6 : 1
+        return (s.plot.at_avg_ht > 30f0 && Int(s.plot.stocking_class) >= 3) ? 6 : 1
     elseif ifortp == 181 || ifortp == 402
         return 7                                       # eastern redcedar
     elseif ifortp in (602, 605, 701, 706, 708, 807)

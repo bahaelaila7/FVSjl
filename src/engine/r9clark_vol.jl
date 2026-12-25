@@ -740,11 +740,9 @@ end
 const _R9_INTL_BDFT_FORESTS = (4, 5, 8, 11, 12, 14, 19, 20, 21, 22, 24, 30)
 _r9_iforst(kodfor::Integer) = (k = Int(kodfor); k > 10000 ? (k ÷ 100) % 100 : k % 100)
 
-# A region-9 equation number → (DVEE table or 0 for the Clark '900CLKE', species code).
-function _r9_veq(eq::String)
-    num(r) = something(tryparse(Int, SubString(eq, r)), 0)
-    return SubString(eq, 4, 7) == "DVEE" ? (num(1:3), num(8:10)) : (0, num(8:10))
-end
+# VOLS's BARK of record `i`: BRATIO on the start-of-cycle DBH (vols.f:157), the DG-time stash.
+_r9_vol_bark(s::StandState, i::Int, sp::Int, d::Float32)::Float32 = i <= s.trees.n && s.trees.vol_bark[i] > 0f0 ?
+    s.trees.vol_bark[i] : bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
 
 """
     compute_volumes_ne!(s)
@@ -845,9 +843,11 @@ function compute_volumes_ne!(s::StandState)
                                               logs = lft)
                 tv2 = 0f0; tv10 = 0f0
             else
-                v1, tv2, v4, v7, tv10, h1, h2 = r9vol_dvee(vs, veqc[1], iforst, d, h, prod01, prod01 ? scftopd : topd;
-                                                           bfpflg = bfpflg, spflg = prod01)
-                lft = nothing                                             # R9VOL carries no logs
+                v1, tv2, v4, v7, tv10, h1, h2 = r9_dvee_call(veqc, ovc, iforst, d, h, prod01, prod01 ? scftopd : topd, topd;
+                                                             bfpflg = bfpflg, spflg = prod01, live = i <= t.n,
+                                                             bark = _r9_vol_bark(s, i, sp, d), log_ft3 = lft, log_bf = bfpflg ? lbf : nothing,
+                                                             fclass = nvel_formclass(s, sp, d))
+                startswith(ovc, "B") || (lft = nothing)                    # only BLMVOL fills the log arrays
             end
             if d >= dbhmin                                                # fvsvol.f:331-333 (HT2TD = R9_MHTS LOG counts)
                 t.merch_top_cf[i] = max(h1, h2)
@@ -855,9 +855,10 @@ function compute_volumes_ne!(s::StandState)
             end
             bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
-                if bf_tab > 0
-                    bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(veqb[2], bf_tab, iforst, d, h, true, bftopd;
-                                                                bfpflg = true, spflg = false)
+                if bf_tab != 0
+                    bfmax, tv2, _, _, tv10, bh1, _ = r9_dvee_call(veqb, ovb, iforst, d, h, true, bftopd, topd;
+                                                                  bfpflg = true, spflg = false, live = i <= t.n,
+                                                                  bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                     t.merch_top_bf[i] = bh1
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(veqb[2], d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
@@ -868,11 +869,10 @@ function compute_volumes_ne!(s::StandState)
                     t.merch_top_bf[i] = hts[3]
                 end
             end
-            vmax = v1
-            tcf = v1
-            mcf = d >= dbhmin ? v4 + v7 : 0f0                             # fvsvol.f:507-512
+            vmax = tcf = max(v1, 0f0)
+            mcf = d >= dbhmin ? max(v4 + v7, 0f0) : 0f0                   # fvsvol.f:501-512
             scf = d >= scfmind ? v4 : 0f0
-            bf = (d >= bfmind && d > bftopd) ? (methb == 9 ? tv10 : tv2) : 0f0
+            bf = (d >= bfmind && d > bftopd) ? max(methb == 9 ? tv10 : tv2, 0f0) : 0f0
         else
         prod = d >= scfmind ? "01" : "02"
         mtopp = d >= scfmind ? scftopd : topd
@@ -905,12 +905,12 @@ function compute_volumes_ne!(s::StandState)
         if d >= bfmind
             if bfpflg
                 d >= dbhmin && (t.merch_top_bf[i] = hts[1])
-            elseif bf_tab > 0
-                bfmax, tv2, _, _, tv10, bh1, _ = r9vol_dvee(veqb[2], bf_tab, iforst, d, h,
-                                                            true, bftopd; bfpflg = true, spflg = false)
+            elseif bf_tab != 0
+                lbf === nothing || (lbf = NTuple{2,Float32}[])            # R9VOL carries no logs
+                bfmax, tv2, _, _, tv10, bh1, _ = r9_dvee_call(veqb, ovb, iforst, d, h, true, bftopd, topd; bfpflg = true, spflg = false,
+                                                              live = i <= t.n, bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
-                lbf === nothing || (lbf = NTuple{2,Float32}[])            # R9VOL board call carries no logs
             elseif own_bf
                 t.merch_top_bf[i] = own_ht
                 bf2 = own_v2; bfmax = own_max
@@ -923,7 +923,7 @@ function compute_volumes_ne!(s::StandState)
         tcf = v[1]
         mcf = d >= dbhmin  ? v[4] + v[7] : 0f0
         scf = d >= scfmind ? v[4] : 0f0
-        bf  = (d >= bfmind && d > bftopd) ? bf2 : 0f0                     # board feet: FVS vols.f:354 D≥BFMIND & D>BFTOPD
+        bf  = (d >= bfmind && d > bftopd) ? max(bf2, 0f0) : 0f0           # board feet: FVS vols.f:354 D≥BFMIND & D>BFTOPD
         end
         if lvc || lvb
             gate = d >= bfmind && d > bftopd                              # ie/vols.f:361-365
@@ -947,7 +947,7 @@ function compute_volumes_ne!(s::StandState)
                 tcf = 0f0; mcf = 0f0; scf = 0f0; lft = nothing
             end
         end
-        if tkill && tcf > 0f0
+        if tkill && !lvc && (vmax > 0f0 || bfmax > 0f0)                   # vols.f:198 VMAX > 0, :397 BFMAX > 0
             # vols.f:157 BARK=BRATIO(ISPC,D,H) on the START-of-cycle DBH (before :158 D=D+DG/BARK) — the DG-time stash, as the
             # SN R8 path does. Inert for NE/CS/LS (constant BKRAT); SN on a region-9 forest (D-dependent BARKC) needs it
             # (MEASURED FVSsn_up STDINFO 905, top-killed SA 8.34": live BARK 0.850029 = BRATIO(8.0), jl had BRATIO(8.34)).
@@ -959,7 +959,7 @@ function compute_volumes_ne!(s::StandState)
             # sawtimber-cubic top. (The non-tkill path at r9clark_cubic already passes sp_bf_topd for the board.)
             mk = (stmp = (stmp,), topd = (topd,), scfstmp = (scfstmp,), scftop = (scftopd,),
                   bftopd = (md.sp_bf_topd[sp],), bfstmp = (md.sp_bf_stump[sp],))
-            startswith(ovc, "NVB") ||                                     # ie/vols.f:198: NVBC trimmed at BRKHT already
+            startswith(ovc, "NVB") || vmax <= 0f0 ||                      # ie/vols.f:198: NVBC trimmed at BRKHT already
                 ((tcf, mcf, scf) = cftopk(mk, 1, d, h, tcf, mcf, scf, vmax, bark, Int(t.trunc[i])))
             # vols.f:397 BFTOPK(…,BFMAX,…): fvsvol.f:484 BFMAX = TVOL(1) of the separate board call (the Clark total for a
             # Clark board under a DVEE cubic, R9VOL's VOL(1) for a DVEE board), :504 IF(BFMAX.EQ.0) BFMAX=VMAX. MEASURED
@@ -1008,10 +1008,12 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
         return max(v1, 0f0), (d >= md.sp_dbh_min[sp] ? max(v4 + v7, 0f0) : 0f0)
     elseif !isempty(ovc)
         tab, fia = _r9_veq(ovc)
-        if tab > 0
-            v1, _, v4, v7, _, _, _ = r9vol_dvee(fia, tab, _r9_iforst(s.plot.user_forest_code), d, h, d >= scfmind,
-                                                d >= scfmind ? md.sp_scf_topd[sp] : topd; bfpflg = false, spflg = d >= scfmind)
-            return v1, (d >= md.sp_dbh_min[sp] ? v4 + v7 : 0f0)
+        if tab != 0
+            v1, _, v4, v7, _, _, _ = r9_dvee_call((tab, fia), ovc, _r9_iforst(s.plot.user_forest_code), d, h, d >= scfmind,
+                                                  d >= scfmind ? md.sp_scf_topd[sp] : topd, topd; bfpflg = false, spflg = d >= scfmind,
+                                                  live = true, bark = bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d),
+                                                  fclass = nvel_formclass(s, Int(sp), d))
+            return max(v1, 0f0), (d >= md.sp_dbh_min[sp] ? v4 + v7 : 0f0)
         end
     end
     prod = d >= scfmind ? "01" : "02"

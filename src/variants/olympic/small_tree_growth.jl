@@ -83,7 +83,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
     dens = s.density
     n = t.n; n == 0 && return s
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4; nothing ⇒ 1
-    avh = p.avg_height
+    avh = (5.0f0 / fint) * p.avg_height + ((fint - 5.0f0) / fint) * p.at_avg_ht   # vwc/smhgdg.f:250 (ATAVH precedes COMCUP's DENSE)
     org_ran = length(c.op_hgro) == n && length(c.op_iorg) >= n
     scale = fint / OP_REG_REGYR          # SCALE = FNT/REGYR (FNT=FINT on the non-estab path)
     scale2 = htg_period(s.variant) / fint   # SCALE2 = YR/FNT (YR=5)

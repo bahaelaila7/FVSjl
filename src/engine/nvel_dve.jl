@@ -9,8 +9,7 @@
 #   r3d2hv.f / HANN_PP       cr_dve_vol (cr_dve_vol.jl)   r4d2h.f  r4d2h_vol1 (teton/volume.jl)   r5harv.f  nc_r5harv_vol
 #
 # Every routine returns `NvelVol`; VOL(2) and VOL(10) are ANINTed on the way out of DVEST (dvest.f:142-147; VOL(1)/VOL(4) not
-# since 2025/05/07). `board` = the NATCRS board call (PROD '01', BFPFLG 1) against the cubic call (PROD '02', BFPFLG 0). The
-# '01'-product cubic split of R2OLDV (CV6 / VOL(7)) is left out: NATCRS keeps VOL(1), (2) and (10) of its board call only.
+# since 2025/05/07). `board` = the NATCRS board call (PROD '01', BFPFLG 1) against the cubic call (PROD '02', BFPFLG 0).
 # =============================================================================
 
 "One VOLINIT call: TVOL(1), (2), (4), (7), (10) and HT1PRD."
@@ -40,7 +39,7 @@ function nvel_dve(eq::AbstractString, d::Float32, h::Float32; board::Bool = fals
         g in ("02", "03", "04", "05", "06") && return nvel_r1kemp(eq, d, h, live, board)
         return _NVEL_ZERO
     elseif c1 == '2'
-        return nvel_r2oldv(eq, d, h, mtopp; fclass = fclass)
+        return nvel_r2oldv(eq, d, h, mtopp; fclass = fclass, prod01 = board)
     elseif c1 == '3'                                                           # dvest.f:73-82 UNIT 1 for PROD '01'
         v = cr_dve_vol(eq, d, h; unt = board ? 1 : 3, fclass = fclass)
         return NvelVol(v[1], v[2], v[4], v[7], v[10], 0f0)
@@ -203,7 +202,11 @@ function nvel_r1allen(eq::AbstractString, d::Float32, h::Float32, bark::Float32,
         v = 0.00142526f0 * fpow(d2h, 1.0636f0)
         return NvelVol(v, 0f0, v, 0f0, 0f0, 0f0)
     end
-    bf = board && d >= (i == 7 ? 6f0 : 7f0) ? _r1allen_board(i, d, h, d2h, mtopp) : 0f0
+    bf = 0f0
+    if board && d >= (i == 7 ? 6f0 : 7f0)
+        bf = _r1allen_board(i, d, h, d2h, mtopp)
+        mtopp < 1f0 && (mtopp = 6f0)                                           # R1ALLENB's default goes back to DVEST, for R1ALLENC
+    end
     vmax = _r1allen_totvol(i, d, h, d2h)
     vmax < 0f0 && return NvelVol(0f0, _dvest_anint(bf), 0f0, 0f0, 0f0, 0f0)
     btr = bark * 100f0
@@ -250,11 +253,13 @@ end
 R2OLDV (r2oldv.f): the Region-2 D²H equations. '200'/'203'/'212' give total (VOL(1)), 4"-top (VOL(4)) and board (D > 7)
 volumes; the '210'/'213' "total" forms fill VOL(4) only, so NATCRS's total cubic is 0 for them. VOL(10) is not floored here.
 """
-function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32; fclass::Int = 0, drc::Float32 = 0f0)::NvelVol
+function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32; fclass::Int = 0, drc::Float32 = 0f0,
+                     prod01::Bool = false)::NvelVol
     h <= 0f0 && return _NVEL_ZERO
     spc = SubString(eq, 8, 10); g = SubString(eq, 1, 3)
     d2h = (d * d) * h
     tc = 0f0; gc = 0f0; bf = 0f0; bi = 0f0; saw = d > 7f0
+    split = (0f0, 0f0, 0f0, 0f0)                                               # the '01' sawlog share: >42", a, b, exponent
     if spc == "746" && g == "200"                                              # aspen RM-232
         tc = d2h <= 12470f0 ? 0.002219f0 * d2h : 0.001896f0 * d2h + 4.0267f0
         if saw
@@ -262,6 +267,15 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
             bi = d2h <= 11460f0 ? 0.013472f0 * d2h - 25.5968f0 : 0.011989f0 * d2h - 8.6015f0
         end
         gc = d2h <= 11800f0 ? 0.002195f0 * d2h - 0.9076f0 : 0.001837f0 * d2h + 3.3075f0
+        split = (0.96f0, 0.92f0, 0.22f0, 1.4f0)
+    elseif spc == "746" && g == "201"                                          # aspen, Peterson 1961: 4" top cubic only
+        # A stem under 4" inside bark has no merch volume; r2oldv.f:111 takes the LOG10 of a negative number and stops
+        # (docs/patches/livecrash_nvel_r2oldv_aspen_top.patch).
+        x1 = (0.8954f0 * d) + 0.3168f0 - 4f0; x2 = h - 4.5f0
+        if x1 > 0f0 && x2 > 0f0
+            x1 = _r5_log10(x1); x2 = _r5_log10(x2)
+            gc = fpow(10f0, (0.0827f0 * x1) + (0.4045f0 * x2) + (0.6593f0 * (x1 * x2)) - 0.4721f0) + 0.3f0
+        end
     elseif spc == "746" && g == "210"
         gc = d2h <= 12470f0 ? 0.002219f0 * d2h : 0.001896f0 * d2h + 4.0267f0
     elseif spc == "108" && g == "200"                                          # lodgepole RM-6 / RM-157
@@ -274,6 +288,7 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
             end
         end
         gc = d2h <= 7000f0 ? 0.002798f0 * d2h - 1.04578f0 : 0.002256f0 * d2h + 2.836222f0
+        split = (0.95f0, 0.98f0, 0.10f0, 4f0)
     elseif spc == "108" && g == "210"
         gc = d2h <= 7000f0 ? 0.002777f0 * d2h + 0.027967f0 : 0.002332f0 * d2h + 3.446454f0
     elseif spc == "122" && g == "203"                                          # Black Hills ponderosa, Prosser
@@ -289,6 +304,7 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
             bi = d2h <= 2535f0 ? 9f0 : 0.01286f0 * d2h - 23.5932f0
         end
         gc = 0.00216f0 * d2h - 0.44670f0
+        split = (0.93f0, 0.95f0, 0.26f0, 7f0)
     elseif spc == "122" && g == "210"
         gc = 0.00226f0 * d2h
     elseif spc == "093" && g == "200"                                          # Engelmann spruce RM-95
@@ -298,6 +314,7 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
             bi = d2h <= 27300f0 ? 0.01391f0 * d2h - 25.61022f0 : 0.01235f0 * d2h + 17.02079f0
         end
         gc = d2h <= 27900f0 ? 0.00232f0 * d2h - 0.83010f0 : 0.00182f0 * d2h + 13.11320f0
+        split = (0.98f0, 0.96f0, 0.15f0, 3f0)
     elseif spc == "093" && g == "210"
         gc = d2h <= 22500f0 ? 0.00239f0 * d2h + 0.06439f0 : 0.00193f0 * d2h + 10.41663f0
     elseif spc == "122" && g == "212"                                          # Black Hills ponderosa, Myers RM-8
@@ -307,6 +324,7 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
             bi = d2h <= 13000f0 ? 0.015011f0 * d2h - 44.36046f0 : 0.016991f0 * d2h - 68.7502f0
         end
         gc = d2h <= 6700f0 ? 0.002297f0 * d2h - 1.032297f0 : 0.002407f0 * d2h - 2.257724f0
+        split = (0.93f0, 0.95f0, 0.26f0, 7f0)
     else
         # Chojnacky INT-339 woodland cubes (a+b·(D²H)^⅓+c·MSTEM)**3. on DRC if present; MSTEM = 1 for FCLASS 1. The `**3.` is
         # a REAL exponent ⇒ powf, not X·X·X (MEASURED FVScr_up forest 207 PI D 7.0 H 14: TCuFt 1.4141792 = powf).
@@ -324,7 +342,13 @@ function nvel_r2oldv(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32;
         spc == "475" && drc < 3f0 && d < 3f0 && (tc = 0.1f0)                   # FIA <3" floor (r2oldv.f:447)
         gc = tc
     end
-    return NvelVol(max(tc, 0f0), _dvest_anint(max(bf, 0f0)), max(gc, 0f0), 0f0, _dvest_anint(bi), 0f0)
+    v7 = 0f0
+    if prod01 && mtopp >= 6f0 && split[1] > 0f0                                # r2oldv.f:89-103 (and :162, :252, :310, :369)
+        spf = d < 11f0 ? 0f0 : d > 42f0 ? split[1] : split[2] - (split[3] * fpow((42f0 - d) / 33f0, split[4]))
+        cv6 = spf * gc
+        cv6 > 0f0 && (v7 = gc - cv6; gc = cv6)
+    end
+    return NvelVol(max(tc, 0f0), _dvest_anint(max(bf, 0f0)), max(gc, 0f0), v7, _dvest_anint(bi), 0f0)
 end
 
 # ---- R6VOL2 ----------------------------------------------------------------------------------------------------------

@@ -120,7 +120,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
     ba = ba_in >= 0f0 ? ba_in : p.basal_area
     relden = relden_in >= 0f0 ? relden_in : p.relative_density
     avh = avh_in >= 0f0 ? avh_in : p.avg_height
-    atavh_e = lestb ? (atavh >= 0f0 ? atavh : avh) : avh     # cycling: grincr.f:318 ATAVH=AVH
+    atavh_e = lestb ? (atavh >= 0f0 ? atavh : avh) : p.at_avg_ht   # ATAVH (grincr.f:328) precedes COMCUP's DENSE (AVH)
     kodtyp = Int(p.habitat_code)
     rhdm1 = (500 <= kodtyp < 600) ? 1.0f0 : 0.0f0
     rhdm2 = (600 <= kodtyp < 700) ? 1.0f0 : 0.0f0

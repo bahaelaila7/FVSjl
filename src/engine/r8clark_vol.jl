@@ -329,7 +329,10 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
                       log_cuft::Union{Nothing,Vector{NTuple{2,Float32}}} = nothing,
                       intl_bf::Bool = false, spflg::Bool = true,
                       buf::Union{Nothing,Vector{Float32}} = nothing,
-                      logbuf::Union{Nothing,Vector{Float32}} = nothing)
+                      logbuf::Union{Nothing,Vector{Float32}} = nothing,
+                      clk::Bool = true, ht1prd::Float32 = 0f0, ht2prd::Float32 = 0f0)
+    # `clk` = false: VOLEQ(4:6) is not 'CLK' (ON, an 8xxDVEE number): mrules.f's default log rules. `ht1prd`/`ht2prd` = merch
+    # heights given on entry (canada/on/varvol.f's second call): r9clark.f:239, :294 then use them instead of the taper.
     # `intl_bf`: report vol[10] as INTERNATIONAL ¼" board feet instead of Scribner. FVS volinit2.f:291-297
     # replaces vol(2) with vol(10) (International) for R8 National Forests IFORST∈{4,5,8,11,12,14,19,20,21,
     # 22,24,30}; other R8 forests keep Scribner. Same even-foot sawtimber bucking, different per-log rule.
@@ -346,6 +349,12 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     # Returns (vol, sawHt, plpHt): the merch heights to the sawtimber and pulpwood
     # top diameters (= HT1PRD/HT2PRD in fvsvol.f), used to set HT2TD (merch top ht).
     dbhOb < 1.0f0 && return vol, 0.0f0, 0.0f0   # volinit.f 168: DBH<1 → no volume
+    if _r8_oldclark(voleq)                      # VOLEQNUM's 8g4 / 8g7 / 8g8 / 8g9 CLKE numbers (r8vol.jl)
+        scr, vol[4], vol[7], itl, ht1, ht2 = r8clark_old(voleq, dbhOb, htTot, mTopp, stump, prod == "01"; spflg = spflg,
+                                                         log_dib = log_dib, log_cuft = log_cuft)
+        vol[10] = intl_bf ? itl : scr
+        return vol, ht1, ht2
+    end
 
     # Short-tree handling (r8prep.f 328-340 / r9totHt): for htTot < 17.4 the
     # taper model uses topHt=17.4 and cubic volumes are scaled by shrtHt/17.3.
@@ -385,6 +394,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     dob17 = max(dob17, 0.1f0)
 
     # Merch defaults from R8 MRULES (mrules.f line 337-369)
+    stump0 = stump
     stump  = stump > 0 ? stump : (prod == "01" ? 1.0f0 : 0.5f0)
     maxLen = 8.0f0
     minLen = 2.0f0
@@ -392,6 +402,10 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
     trim   = _R8_MRULES_TRIM                 # mrules.f:362 (NVEL 8ab71d4 vollib 20261210: 0.5 → 0.3, "same as R9 trim")
     sawDib = mTopp > 0 ? mTopp : (spec < 300 ? 7.0f0 : 9.0f0)
     plpDib = mTopS > 0 ? mTopS : 4.0f0
+
+    if !clk
+        maxLen, minLen, _, merchL, trim, sawDib, plpDib, stump = _r9_mrules(spec, prod, mTopp, mTopS, stump0, false)
+    end
 
     isProd1 = prod == "01"
 
@@ -401,7 +415,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
 
     # 2. Pulpwood height (height to plpDib using outside-bark coefs)
     #    r9clark.f 260: zeroed if shorter than merchL+stump+trim
-    plpHt = min(_r9ht(Ro,Co,Eo,Po,Bo,Ao, totHt,dbhOb,dob17, plpDib), totHt)
+    plpHt = ht2prd > 0f0 ? ht2prd : min(_r9ht(Ro,Co,Eo,Po,Bo,Ao, totHt,dbhOb,dob17, plpDib), totHt)
     if plpHt < merchL + stump + trim
         plpHt = 0.0f0
     end
@@ -412,7 +426,7 @@ function _R8CLARK_VOL(voleq::AbstractString, dbhOb::Float32, htTot::Float32,
         # un-truncated height to the merch top (= VOLINIT's HT1PRD), needed by the caller for the
         # Region-8 "≥10 ft of product" rule (fvsvol.f); `sawHt` is the merch-length-zeroed version
         # used for the cubic/board volumes here.
-        rawSawHt = min(_r9ht(Ro,Co,Eo,Po,Bo,Ao, totHt,dbhOb,dob17, sawDib), totHt)
+        rawSawHt = ht1prd > 4.5f0 ? ht1prd : min(_r9ht(Ro,Co,Eo,Po,Bo,Ao, totHt,dbhOb,dob17, sawDib), totHt)
         sawHt = rawSawHt
         if sawHt < merchL + stump + trim   # r9clark.f 320
             sawHt = 0.0f0

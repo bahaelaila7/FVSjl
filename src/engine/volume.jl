@@ -1316,7 +1316,8 @@ function _compute_volumes_kernel!(s::StandState)
         end
         # r9clark.f:320-322 returns HT1PRD = sawHt after the merch-length zeroing (sawHt < MERCHL+TRIM+STUMP ⇒ 0;
         # prod '02' leaves HT1PRD at its input 0) and HT2PRD = plpHt (r9clark.f:260-262, SPFLG=1 or prod '02').
-        nv_ht1 = nvbq || (prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump) ? ht1prd : 0f0
+        # R8CLARK returns the height to its class top whatever the product (r8vol2.f:663).
+        nv_ht1 = nvbq || _r8_oldclark(veq[sp]) || (prod == "01" && ht1prd >= (8f0 + _R8_MRULES_TRIM) + stump) ? ht1prd : 0f0
         if d >= dbhmin[sp]                                 # fvsvol.f:337-339 (IT>0 .AND. D≥DBHMIN)
             t.merch_top_cf[i] = max(nv_ht1, ht2prd)        # HT2TD(IT,2) = MAX(HT1PRD,HT2PRD)
             bfsplit = bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
@@ -1365,7 +1366,7 @@ function _compute_volumes_kernel!(s::StandState)
             if d >= bfmin[sp]
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
-                t.merch_top_bf[i] = bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                t.merch_top_bf[i] = _r8_oldclark(bfeq[sp]) || bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
                     intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
@@ -1403,7 +1404,8 @@ function _compute_volumes_kernel!(s::StandState)
             end
             tcf = 0f0; mcf = 0f0; scf = 0f0
         end
-        if tkill && tcf > 0f0
+        bfmax == 0f0 && (bfmax = v[1])                     # fvsvol.f:504
+        if tkill && !lvc && (v[1] > 0f0 || bfmax > 0f0)    # vols.f:198 VMAX > 0, :397 BFMAX > 0
             # FVS vols.f:150 computes BARK=BRATIO(D) from the START-of-cycle DBH (before the cycle's
             # DG projection at line 151), and CFTOPK/BFTOPK use THAT bark. Use the value stashed at
             # DG time; fall back to BRATIO(current DBH) at cycle-0 LSTART (no projection yet), which is
@@ -1411,7 +1413,7 @@ function _compute_volumes_kernel!(s::StandState)
             bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] :
                    s.variant isa EasternMontana ? em_bratio(sp, d) : s.variant isa Kootenai ? KT_BKRAT[sp] :
                    bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
-            nvb || ((tcf, mcf, scf) = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i])))  # ie/vols.f:198
+            nvb || v[1] <= 0f0 || ((tcf, mcf, scf) = cftopk(merch, sp, d, h, tcf, mcf, scf, v[1], bark, Int(t.trunc[i])))  # ie/vols.f:198
             bf = bftopk(merch, sp, d, h, bf, bfmax, bark, Int(t.trunc[i]))
         end
         # Volume defect (FVSsn vols.f, SN branch). Two coupled corrections, both keyed off the

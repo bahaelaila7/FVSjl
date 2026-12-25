@@ -150,14 +150,17 @@ def table_hash(c, table, order):
 #   <v>_<loc>_<k>x  chunk k: cubic equation k, a DIFFERENT board equation (odd k: 1" merch DBH, 3"/5" tops)
 #   <v>_<loc>_<k>a  the same equation in both fields (regions 8/9: BFPFLG = 1, fvsvol.f:245-251)
 #   <v>_<loc>_0c/0b cubic only / board only;  <v>_<loc>_y*  keyword semantics (VQ_Y)
+#   <v>_<loc>_n*    no volume card (NOCARD, nocard_cases)
 #   <v>_<loc>_m*    VOLUME METHC 10 (VEQNNC = NVBEQDEF, sitset.f): every species of the variant over M10's ecoregions and states
 # Oracles: VQ_ORA[v] is a private strict build whose guards act only where the stock program traps
-# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc}.patch and
-# livecrash_nvbeqdef_raw_ecoreg.patch).
+# (docs/patches/livecrash_nvel_{r10hts_rh_cap,r10tapo_ff_underflow,r1allen_dtrunc,r10hts_cedar_search,hahn_top,r8clark_old,
+# r8vol1_table,r2oldv_aspen_top}.patch and livecrash_nvbeqdef_raw_ecoreg.patch). SN's main program traps no underflow (the 8g8CLKE taper powers
+# underflow near the tip).
 VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70)]
 VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/volrest1225/FVS{v}_vol' for v in ('ak', 'cs', 'ls', 'ne', 'sn')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -168,6 +171,54 @@ VQ_CFG = [('ie', 113, 1, True), ('em', 108, 1, False), ('kt', 113, 1, False), ('
           ('op', 609, 6, False), ('oc', 712, 7, True), ('op', 708, 7, False), ('sn', 80804, 8, True), ('sn', 80104, 8, False),
           ('cs', 905, 9, True), ('ls', 902, 9, False), ('ls', 924, 9, False), ('ne', 919, 9, True), ('ak', 1005, 10, True),
           ('ak', 1004, 10, False), ('ak', 703, 10, False)]
+
+# Equation families ported after the chunk cases above were laid out: their own cases <v>_<loc>_f<family><k><m> (vq_ported keeps
+# them out of the chunks, so those stay as they are), {region: equations}. m: x = cubic and another board equation, y = the same
+# equations the other way round with 9"/8" (cubic) and 9"/8" (board) minima and tops, e = FFE.
+FC1 = 'VOLUME||ALL||||1.0'
+TRF6 = '202 122 263 242 019 011 094 098 108 264 073 211 351 746 747 998 015 081'.split()
+DVE9 = ('925:012,095,129,105,261,318,375,531,541,802,833,746 907:316 908:833 911:746,129 912:129 921:541 101:375,999,129 102:746 '
+        '105:129,541 106:746,129 200:746,823 201:746 202:823 210:746,823 300:746,314 301:800,999 A00:095,746 A01:094,920 A02:375 '
+        'B00:129 B01:541 B02:131 C00:012,095,105,129,241,261,316,371,375,531,541,746,762,802,999 C01:316 I00:129,541 000:129 XYZ:541 '
+        '500:541 CU0:129 801:131,802 805:129 812:541 817:837 822:621 827:110 832:318,970 833:541 880:541 800:129 806:972 809:261 '
+        '813:095 830:830 819:999 825:833')
+CLK8 = ('131:4 131:7 131:8 802:4 802:9 802:8 110:7 621:9 221:4 541:9 121:7 318:4 128:8 837:9 107:7 611:8 111:4 531:9 115:7 833:4 '
+        '126:8 806:9 132:7 970:4 129:7 652:9 222:8 822:4 261:7 813:9 123:4 316:8 100:7 330:9 802:7 131:9 828:4 400:9 261:9 460:8 '
+        '544:4 694:9 197:4 827:8 901:9 950:4 731:9 835:8')
+VQ_FAM = {
+    'beh': {1: ['632BEHW202', '632BEHW122', '632BEHW073', '632BEHW017'],
+            6: ['632BEHW202', '628BEHW202', '632BEHW122', '628BEHW122', '632BEHW263', '628BEHW263', '632BEHW098', '628BEHW108'],
+            7: ['632BEHW202', '632BEHW122', '632BEHW263', '632BEHW081']},
+    'trf': {5: [f'5{l}TRFW{x}' for x in '202 122 117 015 021 081 108 060'.split() for l in (16, 32)] + ['616TRFW211'],
+            6: [f'6{l}TRFW{x}' for x in TRF6 for l in (32, 16)]},
+    'wo2': {5: [f'532WO2W{x}' for x in '202 122 117 015 020 081 116 108 211'.split()]},
+    'sn2': {5: ['H00SN2W301', 'H00SN2W510', 'H00SN2W671', 'H01SN2W510']},
+    'cz': {2: ['200CZ2W202', '200CZ2W122', '200CZ2W093', '200CZ2W108', '203CZ2W122', '200CZ2W746', '200CZ2W019', '200CZ2W015',
+               '200CZ3W202', '203CZ3W122']},
+    'ak': {10: ['A00FW2W042', 'A00FW2W098', 'A00FW2W242', 'A00FW2W260', 'A02F32W042', 'A02F32W098', 'A02F32W242', 'A02F32W260',
+                'A02F32W263', 'A02FW2W098', 'A02FW2W260', 'A16CURW260', 'A16DEMW042', 'A16DEMW098', 'A16DEMW242', 'A32CURW000',
+                'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']},
+    'dve': {9: [f'{a}DVEE{x}' for a, y in (l.split(':') for l in DVE9.split()) for x in y.split(',')]},
+    'clk': {8: [f'8{i % 7 + 1}{q}CLKE{x}' for i, (x, q) in enumerate(l.split(':') for l in CLK8.split())]}}
+VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
+
+def fam_cases(spec):
+    out = []
+    for v, loc, reg, _ in VQ_CFG:
+        for fam, regs in VQ_FAM.items():
+            regs_ = [reg] + ([6, 5] if (v, reg) == ('oc', 7) else [])      # OC/BLM accepts the numbers of regions 6 and 5 too
+            e = [x for r in regs_ for x in regs.get(r, ())]
+            if not e: continue
+            sp = spec(v, loc); n = len(e); m = min(len(sp), 24)
+            for k in range((n + m - 1) // m):
+                ch = [e[(k * m + i) % n] for i in range(m)]
+                q = [e[(k * m + i + n // 2 + 1) % n] for i in range(m)]
+                eq = lambda a, b: [VE(sp[i], a[i], b[i]) for i in range(m)]
+                add = lambda t, cs, ffe=0: out.append((f'{v}_{loc}_f{fam}{k}{t}', v, loc, 3 if ffe else 1, ' '.join(sp[:m]), '', ';'.join(cs), VQ_FFE if ffe else '', ''))
+                add('x', eq(ch, q))
+                if k == 0: add('y', ['VOLUME||ALL|9.0|8.0', 'BFVOLUME||ALL|9.0|8.0'] + ([FC1] if fam == 'sn2' else []) + eq(q, ch))
+                if k == 0 and (v, fam) in VQ_FAM_FFE: add('e', eq(ch, q), 1)
+    return out
 
 def vq_ported(e):
     m = e[3:6]
@@ -192,7 +243,8 @@ VM = lambda m: f'VOLUME||ALL|||||{m}'
 VB = lambda m: f'BFVOLUME||ALL|||||{m}'
 VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 # keyword semantics: (variant, LOCATION, cards before DATABASE [KODFOR unknown], cards, FFE?)
-FC1 = 'VOLUME||ALL||||1.0'
+CLKM = [VE('LP', '814CLKE131', '811CLKE131'), VE('WO', '811CLKE802', '819CLKE802'), VE('RM', '814CLKE316', '811CLKE316'),
+        VE('SP', '', '818CLKE110'), VE('SM', '818CLKE318'), VE('YP', '819CLKE621', '814CLKE621')]
 VQ_Y = {
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
@@ -233,6 +285,10 @@ VQ_Y = {
     'sn_80804_y_pre': ('sn', 80804, [VE('LP', '811CLKE131', '831CLKE110'), VE('WO', '831CLKE802')], [], 0),
     'sn_80804_y_ffe': ('sn', 80804, [], [VE('LP', '811CLKE110', '831CLKE110'), VE('WO', '831CLKE300')], 1),
     'sn_80804_y_leg': ('sn', 80804, [], [VM('0.0'), VE('LP', '811CLKE110', '831CLKE110'), VE('WO', '831CLKE300')], 0),
+    # the old Region-8 Clark top codes next to the default one, in one field or the other
+    **{f'sn_{l}_y_clk{t}': ('sn', l, [], c + CLKM, e) for l, t, c, e in ((80804, 'm', [], 0), (80104, 'm', [], 0), (80104, 'b', [VB('9.0')], 0), (80804, 'e', [], 1))},
+    'sn_905_y_dve': ('sn', 905, [], [VE('LP', '803DVEE131', '808DVEE131'), VE('SP', '900CLKE129', '814DVEE110'), VE('RM', '925DVEE316', '911DVEE316'),
+                                     VE('WO', 'C00DVEE802', '912DVEE802'), VE('SM', 'I00DVEE318', '900CLKE318'), VE('YP', '801DVEE621', '801DVEE621')], 1),
     'ne_919_y_all': ('ne', 919, [], [VE('', '900CLKE129')], 0),
     'ne_919_y_allb': ('ne', 919, [], [VE('', '', '900CLKE833')], 0),
     'ne_919_y_dve': ('ne', 919, [], [VE('', '900DVEE129', '900CLKE129')], 0),
@@ -324,7 +380,12 @@ ONT = ['VOLUME||ALL|8.0|20.0', 'BFVOLUME||ALL|14.0|9.0']
 ONB = ['VOLUME||ALL|25.0|10.0', 'BFVOLUME||ALL|14.0|12.0']           # sawtimber minimum below the pulpwood one
 ON_VE = [VE('PJ', '900CLKE105', '900CLKE802'), VE('MH', '900DVEE318', '900CLKE318'), VE('BF', '', '901DVEE012'), VE('OW', '900CLKE802'),
          VE('SW', 'XXX', '900CLKE094'), VE('PW', '901DVEE129', '901DVEE129')]
-ON_Y = {'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
+ON_VD = [VE('PJ', '101DVEE105', '925DVEE802'), VE('MH', '911DVEE318', '911DVEE318'), VE('BF', '925DVEE012', '906DVEE012'),
+         VE('SW', '912DVEE094', '921DVEE094'), VE('PW', '801DVEE129', 'C00DVEE129'), VE('OW', 'A00DVEE802', '912DVEE802')]
+# Region-8 numbers: R8PREP under method 6, R8VOL under 5. A different cubic and board number passes the merch heights on.
+ON_V8 = [VE('PJ', '811DVEE105', '811DVEE105'), VE('MH', '831DVEE316', '851DVEE318'), VE('BF', '811DVEE132', '900CLKE012'),
+         VE('SW', '871DVEE131', '841DVEE129'), VE('PW', '900CLKE129', '821DVEE129'), VE('OW', '881DVEE802', '811DVEE802')]
+ON_Y = {'q5r': [VM('5.0'), VB('6.0')] + ON_V8, 'q6r': [VM('6.0'), VB('6.0')] + ON_V8, 'q6rs': ONS + [VM('6.0'), VB('6.0')] + ON_V8, 'q5d': [VM('5.0'), VB('6.0')] + ON_VD, 'q6d': [VM('6.0'), VB('6.0')] + ON_VD, 'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0')], 'c10': [VM('10.0')], 'b6': [VB('6.0')], 'b9': [VB('9.0')],
         'b5': [VB('5.0')], 'b10': [VB('10.0')], 'c1': [VM('1.0'), ON_CF.format('ALL')], 'b1': [VB('1.0'), ON_BF.format('ALL')],
         'c6b6': [VM('6.0'), VB('6.0')], 'c5b6': [VM('5.0'), VB('6.0')], 'c5b5': [VM('5.0'), VB('5.0')],
         'c6b1': [VM('6.0'), VB('1.0'), ON_BF.format('ALL')], 'c1b9': [VM('1.0'), ON_CF.format('ALL'), VB('9.0')],
@@ -339,6 +400,40 @@ ON_Y = {'c0': [VM('0.0')], 'c5': [VM('5.0')], 'c6': [VM('6.0')], 'c9': [VM('9.0'
         'eqsp': [VM('1.0'), VB('1.0'), 'SPGROUP|MYGRP', 'BF SB BW', ON_CF.format('PJ'), ON_BF.format('MYGRP'), ON_CF.format('MYGRP'),
                  ON_BF.format('ZZ'), ON_BF.format('PT').replace('|1.0|4000.0', '')]}
 
+# No volume card at all (<v>_<loc>_n*): (variant, LOCATION, cycles, FFE?, species). n0-n2 = VQ_NC's species mixes over every variant;
+# the others each hold a divergence that the volume cases ran into: PN SS/SP saplings (vwc/smhgdg.f:250 ATAVH) and COMCUP (grincr.f:391),
+# OC OH/RW mortality (oc/morts.f:512), CR Gambel oak crown biomass (fmcroww.f:1002, 1014), AK species without an FIA code in FORTYP
+# (stkval.f:628) and D > 36 in PROFILE (profile.f:225), and ties of the FFE cover type (PN/WC fmcba.f RDPSRT).
+NOCARD = {
+    # FFE forest types that test ATAVH and the stocking class (fmsnft.f:75-85, fmcsft.f:70-80): shortleaf pine, post oak and blackjack oak
+    **{f'{v}_{l}_nf{k}': (v, l, 3, 1, x) for v, l, k, x in (('sn', 80804, 0, 'SP SP SP SP'), ('sn', 80804, 1, 'PO BJ PO BJ'), ('cs', 905, 0, 'SP SP SP SP'),
+                                                            ('cs', 905, 1, 'PO BJ PO BJ'))},
+    'wc_603_nall': ('wc', 603, 3, 1, 'SF AF NF YC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB SF AF YC WP DF'),
+    'wc_606_nall': ('wc', 606, 3, 1, 'WH RA PP GF WF RC DF'),
+    'pn_609_nall': ('pn', 609, 3, 1, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
+    'pn_609_nsap': ('pn', 609, 2, 0, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
+    'pn_609_nss': ('pn', 609, 3, 0, 'SS'), 'pn_609_nsp': ('pn', 609, 3, 0, 'SP'),
+    'oc_712_nor': ('oc', 712, 3, 0, 'OH RW'), 'oc_712_nro': ('oc', 712, 1, 0, 'RW OH'),
+    'cr_206_nwd': ('cr', 206, 3, 1, 'PI UJ GO EM BK SO AJ RM OJ ER PM PD DF'), 'cr_206_ngo': ('cr', 206, 3, 1, 'PI GO EM BK SO'), 'cr_206_ngw': ('cr', 206, 3, 1, ' '.join(['GO'] * 11)),
+    **{f'{v}_{l}_nt{k}': (v, l, 2, 1, ' '.join((x.split() * 14)[:14])) for v, l, k, x in (
+        ('ak', 1005, 0, 'LS LP MH RA BA WI SF TA BE RC OS PB AS SU'), ('pn', 609, 0, 'SS IC JP PP RC BM PB CW LL PY CH SF AF NF'),
+        ('wc', 603, 0, 'SF AF YC LP WP RW MH WA AS WJ KP HT OT GF'), ('oc', 712, 0, 'PC GF DF WB CP SP MP BR OS BL BO BM MA FL'),
+        ('ca', 506, 0, 'PC WF DF WB CP SP MP BR OS BL BO BM MA FL'))}}
+
+def nocard_cases(spec):
+    out = [(c, v, l, n, sp, '', '', VQ_FFE if ffe else '', '') for c, (v, l, n, ffe, sp) in NOCARD.items()]
+    first = {}
+    for v, l, _, _ in VQ_CFG: first.setdefault(v, l)
+    for v, l in first.items():                                     # 14 species per mix, 12 if the variant has fewer
+        sp = spec(v, l); n = len(sp); st = 3 if n % 3 else 2
+        for k in range(3):
+            ch = list(dict.fromkeys(sp[(k * 5 + st * i) % n] for i in range(min(n, 14)))); m = len(ch)
+            ch += [ch[i % m] for i in range(max(12 - m, 0))]
+            out.append((f'{v}_{l}_n{k}', v, l, 3, ' '.join(ch), '', '', VQ_FFE, ''))
+    # COMPRESS in cycle 2: COMCUP's DENSE moves AVH, BA and RELDEN off the values grincr.f:326-333 saved (ATAVH, ATBA, SDIAC) for REGENT, CROWN
+    out += [(f'{v}_{l}_ncp', v, l, 3, ' '.join((list(dict.fromkeys(spec(v, l))) * 12)[:12]), '', 'COMPRESS|2|60|50', '', '') for v, l in first.items()]
+    return out
+
 def on_cases():
     out = []
     for loc in (909, 903):
@@ -346,7 +441,7 @@ def on_cases():
             for k in range(2):
                 if loc == 903 and (k or m not in ('c5', 'c6b6', 'c1b1', 'c5b6')): continue
                 for t, pre in (('', []), ('s', ONS), ('b', ONB)):
-                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp') or k != (t == 'b')): continue
+                    if t and (m in ('b5e', 'c5t', 'c1t', 'c1p', 'q6h', 'c5v', 'c0', 'c9', 'c10', 'b5', 'b10', 'eqsp', 'q5d', 'q6d', 'q5r', 'q6r', 'q6rs') or k != (t == 'b')): continue
                     out.append((f'on_{loc}_{m}{t}_{k}', 'on', loc, 2, ' '.join(ON_SP[k]), '', ';'.join(pre + cs), '', ''))
     for m in ('c5', 'c6', 'c1', 'q6', 'c0'):
         out.append((f'on_909_{m}_ffe', 'on', 909, 3, ' '.join(ON_SP[0][:24]), '', ';'.join(ON_Y[m]), VQ_FFE, ''))
@@ -422,14 +517,14 @@ def vq_cases():
     st = lambda e, s, o: f"ECOREGION='{e}',STATE={s},STDORGCD={o}"
     for v, loc, sites in M10:
         sp = spec(v, loc); ch = [sp[q:q + 24] for q in range(0, len(sp), 24)]
-        if len(ch[-1]) < 3: ch[-1] += sp[:6]          # OC: a two-species ORGANON stand differs in mortality, with any volume method
+        if len(ch[-1]) < 3: ch[-1] += sp[:6]          # the two-species ORGANON stand alone: NOCARD oc_712_nor
         for k in range(max(len(ch), len(sites))):
             out.append((f'{v}_{loc}_m{k}', v, loc, 1, ' '.join(ch[k % len(ch)]), '', MS if k % 2 else VM('10.0'), '', st(*sites[k % len(sites)])))
     for e in ('0230', '', '231I'):                                    # nvbeqdef.f's managed plantation suffix 'P'
         out.append((f'sn_80804_mp{e}', 'sn', 80804, 1, 'LP SA LL SP', '', VM('10.0'), '', st(e, 1, 1)))
-    for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN: SS and SP saplings differ by 1 ULP of HTG, with any volume method
+    for case, (v, loc, cards, ffe) in M10_Y.items():                  # PN's SS and SP: NOCARD pn_609_n*
         out.append((case, v, loc, 3 if ffe else 1, ' '.join(x for x in spec(v, loc)[:24] if (v, x) not in (('pn', 'SS'), ('pn', 'SP'))), '', ';'.join(cards), VQ_FFE if ffe else '', f"ECOREGION='{E10[v]}'"))
-    return sorted(out + on_cases())
+    return sorted(out + nocard_cases(spec) + fam_cases(spec) + on_cases())
 
 def vq_main(only):
     """voleqnum_cases.txt (the full case list) and voleqnum.sha256: per case the oracle's exit status, the SHA-256 of the .sum
@@ -455,7 +550,123 @@ def vq_main(only):
     open(hf, 'w').write(''.join((res.get(k) or old[k]) + '\n' for k in sorted(keep) if k in res or k in old))
     print(len(res), 'VOLEQNUM cases')
 
+# SET=kernel: nvel_driver.f (VOLINITNVB alone) over a DBH x height grid that includes the equations' own class limits and top
+# diameters; one hash per equation prefix and forest. nvel_kernel.sha256: family region forest prefix last-3-digits rows hash.
+# Columns VOL(1), (2), (4), (7), (10), HT1PRD, HT2PRD as hex words (the board feet only where BFPFLG = 1).
+KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/volrest1225/nv/kdrv')      # built from nvel_driver.f and the guarded NVEL
+KD10 = [9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
+        265, 297, 330, 360, 361, 409, 410, 452]
+KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
+        '801 835 822 827').split()
+KXTRA = {'925': ['299', '834', '998'], 'C00': ['089', '540', '740', '747', '751', '990']}      # table rows VOLEQDEF lets no card reach
+def kern_groups():
+    src = open(os.path.join(here, '..', '..', '..', 'src', 'engine', 'nvel_voleq_valid.jl')).read()
+    sps = lambda n: sorted(re.findall(r'"([^"]+)"', re.search(n + r' = Set\{String\}\(\((.*?)\)\)', src, re.S).group(1)))
+    g = []
+    for f in ('05', '24', '19'):
+        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))] + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
+    g += [(f'dfc{fc}', 9, '05', 'I00DVEE', ['129']) for fc in (9, 10)]          # the Johnson equation with a form class below / at 10
+    for f in ('04', '08'):
+        g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
+    for fam, reg, f in (('beh', 6, '03'), ('trf', 6, '03'), ('trf', 5, '05'), ('wo2', 5, '05'), ('cz', 2, '06'), ('ak', 10, '04'), ('ak', 10, '05')):
+        pre = {}
+        for e in VQ_FAM[fam].get(reg, []): pre.setdefault(e[:7], set()).add(e[7:])
+        g += [(fam, reg, f, p, sorted(x)) for p, x in sorted(pre.items()) if 'CZ3' not in p]
+    return g
+
+big = lambda fam: fam in ('dve', 'clk') or fam[:3] == 'dfc'
+def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
+    for d in KD10[i % 4::4] if big(fam) else KD10:
+        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
+            if big(fam):
+                s = 0.5 if fam == 'clk' else 1.0
+                for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0), ('01', 0.0, 1, 1, 1.0)):   # top 0: the equation's own default
+                    yield d, h, top, st, prod, bf, sp
+            else:
+                yield d, h, 4.5, 1.0, '02', 0, 0
+                yield d, h, 6.0, 1.0, '01', 1, 0
+
+def kern_main():
+    out = []
+    for fam, reg, f, p, xs in kern_groups():
+        rows = [(x, *q) for i, x in enumerate(xs) for q in kern_rows(fam, i)]
+        fc = 80 if fam == 'beh' else int(fam[3:]) if fam[:3] == 'dfc' else 78
+        inp = ''.join(f"{reg} '{f}' '{p + x} ' {top} {top if not big(fam) or top == 0 else 4.0} {st} {d / 10} {h}. {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {x} 0\n"
+                      for x, d, h, top, st, prod, bf, sp in rows)
+        r = subprocess.run(['timeout', '300', KDRV], input=inp, capture_output=True, text=True)
+        o = [l.split() for l in r.stdout.splitlines()]
+        assert len(o) == len(rows), (p, len(o), len(rows), r.stderr[:300])
+        z = hashlib.sha256()
+        for q, v in zip(rows, o):
+            if not q[6]: v[1] = v[4] = '00000000'
+            z.update((' '.join('00000000' if w == '80000000' else w for w in v) + '\n').encode())
+        if os.environ.get('KEEP'): open(os.path.join(os.environ['KEEP'], f'{fam}_{reg}_{f}_{p}.txt'), 'w').write(''.join(f"{' '.join(map(str, q))} {' '.join(v)}\n" for q, v in zip(rows, o)))
+        out.append(f"{fam} {reg} {f} {p} {','.join(xs)} {len(rows)} {z.hexdigest()}\n")
+    open(os.path.join(here, 'nvel_kernel.sha256'), 'w').write(''.join(out)); print(len(out), 'kernel groups', sum(int(l.split()[5]) for l in out), 'rows')
+
+# SET=fortyp: fortyp_driver.f (vbase/fortyp.f alone) on generated stocking arrays, one hash of the forest types per block of stands
+FT_SRC = os.environ.get('FT_SRC', '/workspace/.fvsup/tmp/strict/fvs')
+FT_VAL = (0.4, 1.0, 2.5, 3.0, 5.0, 7.3, 10.0, 10.1, 12.3, 20.0, 25.0, 33.3, 50.0, 61.7)
+
+def ft_stands(block, n=5000):
+    x = 7919 * (block + 1)
+    def r(m):
+        nonlocal x
+        x = (x * 1103515245 + 12345) % 2**31
+        return (x >> 12) % m
+    for _ in range(n):
+        g = r(210); k = 1 + r(8); near = r(3)               # near: 0 = groups anywhere, else within 8 of the first one
+        S = [((g if i == 0 else r(210) if near == 0 else (g + r(17) - 8) % 210) + 1, FT_VAL[r(14)]) for i in range(k)]
+        if block >= 20:                                     # the same stockings on softwood and on hardwood groups: SFTWDS.GE.HRDWDS on the rounding
+            q = [round(0.1 * (1 + r(400)), 1) for _ in range(3 + r(6))]
+            S = [(1 + r(58), v) for v in q] + [(81 + r(73), v) for v in reversed(q)]
+        yield (0, 118, 505, 60505, 5050101, 80104)[r(6)], (1, 6, 53)[r(3)], (0, 15, 7)[r(3)], (0.0, 40.0, 35.0, 43.0)[r(4)], (0.0, 124.0, 120.0, 126.0)[r(4)], S
+
+def ft_main():
+    out = []
+    with tempfile.TemporaryDirectory() as td:
+        for v, var in (('sn', 'SN'), ('ie', 'IE')):         # the two sides of fortyp.f:149 and :841
+            subprocess.run(['gfortran-16', '-std=legacy', '-w', f'-I{FT_SRC}/{v}/common', f'-I{FT_SRC}/common', '-o', os.path.join(td, v),
+                            os.path.join(here, 'fortyp_driver.f'), f'{FT_SRC}/vbase/fortyp.f'], cwd=td, check=True)
+            for b in range(24):
+                inp = ''.join(' '.join(map(str, (*q[:5], len(q[5]), *(z for t in q[5] for z in t)))) + '\n' for q in ft_stands(b))
+                r = subprocess.run(['timeout', '60', os.path.join(td, v), var], input=inp, capture_output=True, text=True, check=True)
+                o = r.stdout.split(); assert len(o) == 5000
+                if os.environ.get('KEEP'): open(os.path.join(os.environ['KEEP'], f'{var}_{b}.txt'), 'w').write(r.stdout)
+                out.append(f"{var} {b} {len(set(o))} {hashlib.sha256((' '.join(o)).encode()).hexdigest()}\n")
+    open(os.path.join(here, 'fortyp.sha256'), 'w').write(''.join(out)); print(len(out), 'forest type blocks')
+
+# SET=fmcroww: fmcroww_driver.f (FMCROWW alone), one hash per species group (no ISPMAP produces group 2)
+CW_D = (0.1, 0.4, 0.5, 0.7, 1.0, 1.3, 1.9, 2.0, 2.4, 3.0, 3.6, 4.0, 4.7, 5.0, 5.3, 6.1, 7.7, 8.2, 9.9, 11.6, 13.4, 16.8, 20.1, 24.7, 31.3, 39.9, 40.0, 46.5)
+
+def crw_rows(g):
+    for i, d in enumerate(CW_D):
+        for h in (5 + i, 9 + 2 * i, 17 + 3 * i, 26 + 4 * i, 150):
+            for ic in (5, 23, 48, 95):
+                for hp in (31.0, 60.0, 87.5):
+                    yield g, d, h, ic, hp, 0.0175
+    if g == 22:                                 # Gambel oak: volume from D2H, times SG
+        for i in range(70):
+            for h in range(6, 63, 4):
+                for sg in (0.01996, 0.0231, 0.0175): yield g, round(3 + 0.1 * i, 1), h, 48, 60.0, sg
+
+def crw_main():
+    out = []
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(['gfortran-16', '-std=legacy', '-w', '-o', 'crw', os.path.join(here, 'fmcroww_driver.f'), f'{FT_SRC}/fire/base/fmcroww.f',
+                        f'{FT_SRC}/base/algslp.f'], cwd=td, check=True)
+        for g in [1] + list(range(3, 26)):
+            rows = list(crw_rows(g))
+            r = subprocess.run(['timeout', '60', os.path.join(td, 'crw')], input=''.join(' '.join(map(str, q)) + '\n' for q in rows),
+                               capture_output=True, text=True, check=True)
+            o = r.stdout.replace('80000000', '00000000').split(); assert len(o) == 6 * len(rows)
+            out.append(f"{g} {len(rows)} {hashlib.sha256(' '.join(o).encode()).hexdigest()}\n")
+    open(os.path.join(here, 'fmcroww.sha256'), 'w').write(''.join(out)); print(len(out), 'crown weight groups')
+
 if __name__ == '__main__':
+    if os.environ.get('SET') == 'fmcroww': crw_main(); sys.exit()
+    if os.environ.get('SET') == 'fortyp': ft_main(); sys.exit()
+    if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
     if os.environ.get('SET', 'voleqnum') == 'voleqnum': vq_main(only)       # SET=voleqnum / SET=methods: one of the two sets
     if os.environ.get('SET') == 'voleqnum': sys.exit()

@@ -416,7 +416,11 @@ include("engine/volume.jl")
 include("engine/legacy_vol.jl")       # VOLUME/BFVOLUME field 7 off NVEL: CFVOL (zero cubic) + BFVOL/LOGS board
 include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on a Behre equation
 include("engine/nvel_dve.jl")          # NVEL direct volume estimators (dvest.f): R1KEMP, R1ALLEN, R2OLDV, R6VOL2, R10D2H
+include("engine/nvel_tarif.jl")         # NVEL PNWTARIF (TRF equations)
+include("engine/nvel_r2tap.jl")         # NVEL R2TAP (CZ2 equations)
 include("engine/nvel_voleq_valid.jl")  # VOLEQDEF's equation-number lists (VOLEQNUM validity)
+include("engine/nvel_dvee9.jl")         # NVEL region-9 xxxDVEE numbers other than 900-906
+include("engine/r8vol.jl")              # NVEL old Region-8 Clark (top codes 4, 7, 8, 9) and 8xxDVEE
 include("engine/nvel_natcrs.jl")      # NATCRS over the ported NVEL kernels: METHB 9 / VOLEQNUM / METHC 10 records
 include("engine/standstats.jl")
 include("engine/event_monitor.jl")

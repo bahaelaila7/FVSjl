@@ -709,6 +709,7 @@ function write_carbon_report(io::IO, stand::StandState, ncyc::Integer;
         # each report point — FVS reports the cycle's own live fuels, so computing them only pre-growth
         # lags the Shrub/Herb column one cycle. fmcba! loads the initial dead fuels just once (fuels_init).
         if fs !== nothing && fs.active
+            stand.plot.at_avg_ht = stand.plot.avg_height             # ATAVH (grincr.f:328): no CUTS here
             compute_forest_type!(stand); fmcba!(stand)
         end
         println(io, carbon_report_row(stand, Int(current_cycle_year(stand))))

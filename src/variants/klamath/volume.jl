@@ -360,8 +360,8 @@ Needs CUTFLG/CUPFLG=1 (NC .sum ⇒ on). ERRFLAG paths: d<1 or h<5 ⇒ 0."
 function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float32 = 6.0f0,
                      bftop::Float32 = mtopp, stump::Float32 = 1.0f0, bfstmp::Float32 = stump,
                      ht2td = nothing, log_bf = nothing, log_ft3 = nothing, intl = nothing,
-                     opt::Int = 22, cor::Char = 'Y')
-    # `opt` / `cor`: mrules.f by the STAND's region (REGN 5 here; VOLEQNUM can put this equation in region 6/7).
+                     opt::Int = 22, cor::Char = 'Y', r7::Bool = false)
+    # `opt` / `cor` / `r7`: mrules.f and profile.f by the STAND's region (REGN 5 here; VOLEQNUM can put this equation in region 6/7).
     # `stump` / `bfstmp`: the CF-call STUMP = STMP and the BF-call STUMP = BFSTMP (fvsvol.f:164/371); mrules.f REGN 5
     # keeps a passed stump > 0 (`IF(STUMP.LE.0.0) STUMP = 1.0`).
     # `ht2td` (optional 2-slot buffer) ← [HT1PRD cubic call, HT1PRD board call]: profile.f MERLEN non-Flewelling
@@ -369,9 +369,20 @@ function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float
     ht2td === nothing || (ht2td[1] = 0f0; ht2td[2] = 0f0)
     length(voleq) < 10 && return (0f0, 0f0, 0f0)
     (d < 1f0 || h < 5f0) && return (0f0, 0f0, 0f0)
-    sp = _nc_r5tap_sp(voleq[8:10])
+    sp = _nc_r5tap_sp(SubString(voleq, 8, 10))
     sp == 0 && return (0f0, 0f0, 0f0)
     dibat = ht -> _nvel_taper_cap(nc_r5tap_dib(sp, d, h, Float32(ht)), d)   # TAPERMODEL→R5TAP + clamp (NVEL 3c9756a)
+    return nvel_taper_vol(dibat, h, SubString(voleq, 2, 3) == "32"; mtopp, bftop, stump, bfstmp, ht2td, log_bf, log_ft3, intl, opt, cor, r7)
+end
+
+"""
+    nvel_taper_vol(dibat, h, l32; mtopp, bftop, stump, bfstmp, ...) -> (VOL1, VOL4, VOL2)
+
+PROFILE (volume/NVEL/profile.f) for a taper model without a height solver of its own (R5TAP `WO2`, R2TAP `CZ2`): TCUBIC, MERLEN's tenth-inch
+search, NUMLOG/SEGMNT/GETDIB bucking and the Scribner board, on 32-ft lengths when VOLEQ(2:3) = '32' (`l32`).
+"""
+function nvel_taper_vol(dibat, h::Float32, l32::Bool; mtopp::Float32, bftop::Float32, stump::Float32, bfstmp::Float32, ht2td, log_bf,
+                        log_ft3, intl, opt::Int, cor::Char, r7::Bool)
     stump <= 0f0 && (stump = 1.0f0); bfstmp <= 0f0 && (bfstmp = 1.0f0)
     minl = 2.0f0; merl = 8.0f0                                  # mrules.f REGN 5 defaults
     tcf = _nint(_fw2_tcubic(dibat, h) * 10.0f0) * 1f-1          # profile.f:293 VOL(1)=NINT(TCVOL*10.0)*1E-1 (×REAL 0.1, not /10)
@@ -380,8 +391,12 @@ function nc_wo2w_vol(voleq::AbstractString, d::Float32, h::Float32; mtopp::Float
     # as the cubic pass uses — NOT _fw2_hs's diameter-tolerance bisection, which lands a hair off (96.97 vs 97.0,
     # 33.08 vs 32.9 ft) and shifts a 16-ft log boundary ⇒ single-tree ±10-bf Scribner steps. Verified against the
     # standalone VOLINITNVB oracle driver on WS/NC trees (SP 450, DF 470, OS 40 — the old path gave 440/460/50).
-    bf  = _fw2_board(dibat, h, bftop, bfstmp, minl, merl;
-                     hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf, intl = intl, opt = opt, cor = cor)   # VOL(2) Scribner
+    bf = if l32                                                  # profile.f:366-372, :464-542 Scribner on pairs of 16-ft logs (532WO2W)
+        _ak_buck_lm(dibat, nc_merlen(dibat, bftop, h, bfstmp), bftop, bfstmp, (; minlen = minl, opt, cor, r7 = r7); log_bf = log_bf, intl = intl)[2]
+    else
+        _fw2_board(dibat, h, bftop, bfstmp, minl, merl;
+                   hs_solver = top -> nc_merlen(dibat, top, h, bfstmp) + bfstmp, logs = log_bf, intl = intl, opt = opt, cor = cor)   # VOL(2) Scribner
+    end
     if ht2td !== nothing
         ht2td[1] = nc_merlen(dibat, mtopp, h, stump) + stump
         ht2td[2] = (bftop == mtopp && bfstmp == stump) ? ht2td[1] : nc_merlen(dibat, bftop, h, bfstmp) + bfstmp

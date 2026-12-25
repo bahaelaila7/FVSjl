@@ -857,7 +857,6 @@ whose JSP code is blank, like an out-of-range one), not in a value for the growt
 (NaN in the establishment height growth). The only other consumer, FMCROWW with SPIE 0 (fmcrow.f ISPMAP 0 for these slots),
 is ported from the reading (zero crown, test_core_resid.jl) — unreachable live for the same reason.
 
-
 ## DBS user-SQL defects (dbsprssql.f, dbsin.f STANDIN) — reproduced faithfully; item 1 can crash (RVAL patched 2026-12-24)
 
 1. **dbsprssql.f:56-73 inverted ALGKEY test.** For a `%NAME%` token in a scheduled SQLIN/SQLOUT, `CALL ALGKEY(CTOK,…,IRETVAL,IRC)`
@@ -1859,3 +1858,27 @@ Divergence from stock FVS: where stock stops, FVSjl gives the guarded build's re
 Everywhere else it equals stock, including the height loss that stays above zero and the negative heights of CWEQN runs.
 
 Suggested upstream fix: apply the 0.1-ft minimum to PP in tt/regent.f, as CI does. This also changes runs that finish today. Draft: fvs-31.
+
+## volume/NVEL — eight faults behind VOLEQNUM equations that no default uses (FIXED: private oracles, 2026-12-25)
+
+All were measured on the shared strict oracles with a one-species stand and one VOLEQNUM card. The private oracles
+`/workspace/.fvsup/tmp/volrest1225/FVS{ak,cs,ls,ne,sn}_vol` carry the patches and produce the test/fixtures/legacyvol goldens; the shared
+oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them changed no golden.
+
+| Site | Fault | Patch (docs/patches/livecrash_nvel_*) | Draft |
+|---|---|---|---|
+| profile.f:2050 R10HTS | A16/A32CUR except 351: the search step underflows for a stem thinner than the top (AK 703 `A16CURW260`); DS(0); ISP unset | r10hts_cedar_search | nvel-08 |
+| profile.f:1403 TAPERMODEL | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT) | jb2_dib_unset (not in a private oracle) | nvel-09 |
+| r9vol.f:651 HAHN_NC250 | 925DVEE: 1.00001 - TOP/D < 0 to a real power | hahn_top | nvel-10 |
+| r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup, V1*V2 read unset (:1382, 8x8CLKE) | r8clark_old | nvel-11 |
+| r8vol1.f:74-75, voleqdef.f R8_CEQN | 8xxDVEE: area code > 32 or a species above the last row leaves the table; GEOAREA unset on a Region 9 forest | r8vol1_table | nvel-12 |
+| r2oldv.f:111 | 201DVEE746: LOG10(DIB-4) for DIB < 4 | r2oldv_aspen_top | nvel-13 |
+| honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | none | nvel-14 |
+| honer.f:227-318 | CxxDVEE: the other SpeciesIndex values count groups, not the rows of the 29-row tables (white pine reads black spruce) | none, emulated | nvel-14 |
+
+The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underflow close to the tip.
+
+**Divergence from stock FVS:** FVSjl completes the runs of rows 1 and 3 to 6 and equals the patched build; stock stops there. In runs that
+stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl. For JB2 FVSjl stops at the VOLEQNUM card
+with an error that names the fault, where stock stops at the first tree. For Honer maples FVSjl stops at the first tree with an error;
+stock stops too, or returns a volume read from outside the tables.

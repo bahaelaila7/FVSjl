@@ -470,6 +470,18 @@ end
     return m == 6 ? on_natcrs(s, sp, d, h) : m == 5 ? on_gvrvol(s, sp, d, h, bark) : on_cfvol(s, sp, d, h, bark)
 end
 
+# canada/on/varvol.f with VOLEQNUM number `ov`: r9clark.f:161-178 takes one that starts with 9 (r9prep.f reads the next two as
+# digits: `nothing` here, the caller goes on) or 8 (R8PREP; 8xxDVEE runs Region 8's Clark profile under mrules.f's default log
+# rules); any other returns errFlg 1 and no volume. -> (VOL(4), VOL(7), VOL(2), HT1PRD, HT2PRD)
+function _on_r9clark_other(ov::String, d::Float32, h::Float32, prod::String, sp01::Bool, bftopd::Float32, topd::Float32, x1::Float32,
+                           x2::Float32)::Union{Nothing,NTuple{5,Float32}}
+    ov[1] == '9' && isdigit(ov[2]) && isdigit(ov[3]) && return nothing
+    (ov[1] != '8' || _r8clark_lookup(ov)[2] != 0) && return (0f0, 0f0, 0f0, x1, x2)
+    v, saw, plp = _R8CLARK_VOL(ov, d, h, bftopd, topd, 0f0, prod; spflg = sp01, clk = SubString(ov, 4, 6) == "CLK", ht1prd = x1, ht2prd = x2)
+    saw < 9.5f0 && (saw = 0f0)                                # r9clark.f:320: MERCHL + TRIM + STUMP
+    return (v[4], sp01 ? v[7] : 0f0, v[10], prod == "01" ? saw : x1, prod != "01" || sp01 ? plp : x2)
+end
+
 # varvol.f ENTRY NATCRS: R9CLARK to BFTOPD (saw) and TOPD (pulp). The heights of the first call go into the second, for a
 # different VEQNNB. A blank or non-region-9 equation returns no volume and leaves the heights (r9clark.f errFlg 1).
 function on_natcrs(s::StandState, sp::Int, d::Float32, h::Float32)::OnVol
@@ -478,20 +490,25 @@ function on_natcrs(s::StandState, sp::Int, d::Float32, h::Float32)::OnVol
     topd = c.sp_top_diam[sp]; bftopd = c.sp_bf_topd[sp]
     dmin = d >= c.sp_dbh_min[sp]; bfmin = d >= c.sp_bf_dbhmin[sp]
     hts = s.scratch.r9_hts
-    function clark(q, prod, sp01, x1, x2)
+    function clark(q, board, prod, sp01, x1, x2)
         q[3] && return (0f0, 0f0, 0f0, x1, x2)
+        ov = _voleqnum_ov(board ? c.voleq_bf : c.voleq_cf, sp)
+        if !isempty(ov)
+            r = _on_r9clark_other(ov, d, h, prod, sp01, bftopd, topd, x1, x2)
+            r === nothing || return r
+        end
         v = r9clark_cubic(q[2], d, h, prod, bftopd, topd, 0f0; board_scribner = true, vbuf = s.scratch.r9_vol,
                           logbuf = s.scratch.r9_logbuf, hts = hts, bfpflg = true, spflg = sp01, ht1prd = x1, ht2prd = x2, clk = q[1] == 0)
         return (v[4], v[7], v[2], hts[1], hts[2])
     end
     (dmin || bfmin) || return OnVol(0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
     if dmin && !bfmin
-        v4, _, _, _, x2 = clark(qc, "02", false, 0f0, 0f0)
+        v4, _, _, _, x2 = clark(qc, false, "02", false, 0f0, 0f0)
         return OnVol(max(v4, 0f0), 0f0, v4, 0f0, 0f0, x2)
     end
-    v4, v7, bf, x1, x2 = clark(qc, "01", dmin, dmin ? 2f0 : 0f0, 0f0)
+    v4, v7, bf, x1, x2 = clark(qc, false, "01", dmin, dmin ? 2f0 : 0f0, 0f0)
     tot = dmin ? v4 + v7 : 0f0
-    qb == qc || ((_, _, bf, x1, x2) = clark(qb, "01", dmin, x1, x2))
+    qb == qc || ((_, _, bf, x1, x2) = clark(qb, true, "01", dmin, x1, x2))
     return OnVol(max(tot, 0f0), max(v4, 0f0), tot, max(bf, 0f0), x1, dmin ? x2 : 0f0)
 end
 

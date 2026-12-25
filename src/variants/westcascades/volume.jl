@@ -370,7 +370,7 @@ end
 
 # --- A16CURW351: red alder on Gifford Pinchot (603). volinit.f:454-472 sends MDL='CUR' to R10VOL only for REGN 10
 #     (or A01/A02), so on REGN 6 it is PROFILE with the Region-10 red-alder taper R10TAP (DVREDA, shared with AK:
-#     `_ak_cur_dib`), the merch length from R10HTS (profile.f:225, `_ak_cur_lmerch`; MERLEN only if that is 0,
+#     `_ak_cur_dib`), the merch length from R10HTS (profile.f:225, `_r10hts_lmerch`; MERLEN only if that is 0,
 #     profile.f:322-339), and MRULES region 6 (mrules.f:302: OPT 23, EVOD 2, MAXLEN 16, MINLEN 2, TRIM 0.5,
 #     MERCHL 8, COR 'N'). TCUBIC 4-ft Smalian, VOL(1)=NINT(TCVOL·10)·0.1 (profile.f:293); GETDIB inch classes
 #     (INT, +1 above .501), top log floored at MTOPP, DEM/CUR stump D/36 for D>36 (profile.f:1143).
