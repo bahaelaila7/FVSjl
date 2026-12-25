@@ -397,7 +397,7 @@ organon/execute2.f:231-252 — EXECUTE rebuilds CALIB each call from ACALIB with
 ratio decays halfway toward 1 with a 2-cycle half-life (= A at CYCLG=0). `0.5**x` is powf.
 """
 function organon_calib_schedule(acalib::AbstractMatrix{Float32}, cyclg::Int;
-                                inds::AbstractVector{<:Integer} = (1, 1, 1))
+                                inds::AbstractVector{<:Integer} = Int32[1, 1, 1])
     cal = ones(Float32, 3, 18)
     f = fpow(0.5f0, 0.5f0 * Float32(cyclg))
     @inbounds for i in 1:18, k in 1:3

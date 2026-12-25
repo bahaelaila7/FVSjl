@@ -1919,6 +1919,17 @@ are unchanged. Upstream drafts fvs-33 to fvs-36 (not posted). Tests: test/fixtur
 
 **Divergence from stock FVS:** FVSjl completes these stands; stock stops. No run that stock completes with its makefile's traps changes.
 
+## morts.f (every variant): a MORTMULT card for a species group writes outside its arrays (2026-12-25, not patched)
+
+`ISPCC=IFIX(PRM(1))` is `-g` for group g, and morts.f stores `XMMULT/XMDIA1/XMDIA2(ISPCC)` without a test for it. In /MULTCM/ these are
+`XMDIA2`, `XHMULT` and `XMDIA1` of species MAXSP-g. The species of the group keep their normal mortality; species MAXSP-g loses its height
+growth from the next cycle on when the lower DBH limit is 0. Every other multiplier goes through base/mults.f, which handles groups.
+
+The layout of the common block fixes the effect, so FVSjl reproduces it (`_multcm_mort`, keyword_dispatch.jl). Tests: test/fixtures/kwfields,
+cases `ie_mortgrp`, `kt_mortgrp`, `sn_mortgrp`. Upstream draft fvs-37 (not posted).
+
+**Divergence from stock FVS:** none for groups 1 to 2*MAXSP-1. A higher group number (KT: 22 to 30, BC: 30) would write before the common block, which FVSjl ignores.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

@@ -209,8 +209,12 @@ mutable struct CutsTrial
     tcut::Float32; cfcut::Float32; cmcut::Float32; sccut::Float32; bfcut::Float32; bacut::Float32
     prob0::Vector{Float32}
     ind2::Vector{Int32}
+    ptbaa::Vector{Float32}       # per point, as the last DENSE before CUTS left them (dense.f, ptbal.f): PTBAA, PCCF, PTPA —
+    pccf::Vector{Float32}        # loaded only while a TCONDMLT point weight is set (`_cut_point_density!`)
+    ptpa::Vector{Float32}
+    lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[])
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)

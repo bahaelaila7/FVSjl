@@ -11,6 +11,8 @@
 #   ie_covthin   COVER: POST-THIN rows, CANOPY 1 (the tree-age equations), SHOWSHRB, CVNOHEAD, IFOR ⇒ INF
 #   ie_covlate   COVER from 2020 on, a thin and RESETAGE (SAGE)   ie_covshrub  SHRUBS alone, SHRBLAYR calibration, a thin
 #   ie_covcanopy CANOPY alone with a thin and a SIMFIRE; unknown word and shrub names ⇒ FVS01
+#   *_tcond*     TCONDMLT's point weights PBAWT / PCCFWT / PTPAWT in every thin that ranks records (cuts.f:1074), before and after the thin
+#   ie_cutorder  thins and SPECPREF / SPLEAVE out of date order   ie_cutht  a height range narrower than the DBH range ranks by HT (LPDBH)
 # Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25.
 
 using Test, FVSjl, SQLite, SHA
@@ -51,7 +53,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 25
+    @test length(_KWT_CASES) == 36
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

@@ -401,6 +401,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         filter!(a -> a.icflag != Int32(1) || a === last_auto, acts)
     end
     isempty(acts) && return _NO_REMOVAL
+    # OPFIND hands the cycle's activities out by date, then input order (opsort.f); THINAUTO runs after the DO 1400 loop
+    # (cuts.f:1850 GO TO 50), so every modifier of the cycle precedes it whatever its date.
+    sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int32) : (0 < Int(a.year) < 1000 ? yr : Int32(a.year)), alg = MergeSort)
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
     # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-
     # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
@@ -428,6 +431,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # large-tree DG 1 ULP off ⇒ 2057 TCuFt 12316 vs 12317.
     # (Same cause, FVSwc_up 449724406489998 PLANT 2026: 87 cycle-2 DG off ⇒ 2036 TCuFt 8379 vs 8377. FVS calls CUTS every
     # cycle — grincr.f:302 — and re-DENSEs only when trees were removed, ONTREM(7)>0 at :318-321.)
+    _cut_point_density!(s, acts)
     any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
     resize!(s.control.ev_dsng, s.trees.n); fill!(s.control.ev_dsng, 0f0)   # cuts.f:358-361 DSNG/SSNG zeroed per CUTS
@@ -436,18 +440,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # FMSALV (cuts.f:386): the FFE salvage runs at CUTS entry, BEFORE this cycle's thin — so it never salvages the
     # standing yarding-loss snags the thin is about to make (FMSCUT's FMSADD at cuts.f:1823).
     (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
-    # PASS 1 — cut MODIFIERS for this year (set state the methods read), before any
-    # method runs (cuts.f processes SPECPREF/MINHARV/… then the thin in the cycle).
+    # PASS 1 — MINHARV (cuts.f:400), which CUTS reads before its DO 1400 loop.
     cc = s.control
     @inbounds for act in acts
-        act.icflag == Int32(201) && _apply_specpref!(s, act)
-        act.icflag == Int32(206) && _apply_spleave!(s, act)   # SPLEAVE: per-species leave flag
-        if act.icflag == Int32(202)        # TCONDMLT (cuts.f:1424-1428): TCWT·IMC + SPCLWT·ISPECL + point weights
-            cc.total_wt = act.params[1]; cc.special_wt = act.params[2]
-            length(act.params) >= 5 && (cc.thin_ba_wt  = act.params[3];   # PBAWT·PTBAA(ip)
-                                        cc.thin_ccf_wt = act.params[4];    # PCCFWT·PCCF(ip)
-                                        cc.thin_tpa_wt = act.params[5])    # PTPAWT·PTPA(ip)
-        end
         if act.icflag == Int32(200)        # MINHARV (cuts.f:400): set the harvest-minimum thresholds
             cc.ba_min = act.params[1]; cc.tcf_min = act.params[2]; cc.cf_min = act.params[3]
             cc.scf_min = act.params[4]; cc.bf_min = act.params[5]
@@ -491,11 +486,21 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             _setpthin!(s, act, pst)
             continue
         end
+        # The modifiers take effect in activity order (cuts.f:1409-1430): one filed after a thin of the same cycle misses
+        # that thin and stays in force for later cycles.
+        ic == Int32(201) && _apply_specpref!(s, act)
+        ic == Int32(206) && _apply_spleave!(s, act)
+        if ic == Int32(202)                                 # TCONDMLT (cuts.f:1424-1428)
+            p = act.params; w(k) = k <= length(p) ? p[k] : 0f0
+            cc.total_wt = w(1); cc.special_wt = w(2)
+            cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
+        end
         ic in _CUT_METHOD_FLAGS || continue
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
+        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true)   # cuts.f:797
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
             ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
@@ -588,7 +593,7 @@ end
 # = species (>0 single, 0 all, <0 group via SPGROUP — group path pending), params[2]
 # = preference value.
 function _apply_specpref!(s::StandState, act::ScheduledActivity)
-    isp = floor(Int, act.params[1]); pref = floor(Int32, act.params[2])
+    isp = unsafe_trunc(Int, act.params[1]); pref = unsafe_trunc(Int32, act.params[2])   # IFIX / INT
     pref_v = s.control.cut_pref
     if isp == 0
         fill!(pref_v, pref)
@@ -775,21 +780,41 @@ function _miscpf!(s::StandState, yr::Int32, ce::Int32)
     return
 end
 
-@inline function _cut_pref_wt(s::StandState, i::Integer)
+"""
+    _cut_key(s, i, lbelow) -> Float32
+
+The thinning priority WK2 of record `i` (cuts.f:1068-1080): XSZ (DBH, or HT when LPDBH is off; negative from below) + IORDER +
+TCWT·IMC + SPCLWT·ISPECL + PBAWT·PTBAA(IP) + PCCFWT·PCCF(IP) + PTPAWT·PTPA(IP), summed left to right in REAL*4, then the mistletoe preference PRFMIS.
+"""
+@inline function _cut_key(s::StandState, i::Integer, lbelow::Bool)
     c = s.control; t = s.trees
+    xsz = c.cuts.lpdbh ? t.dbh[i] : t.height[i]
+    lbelow && (xsz = -xsz)
     imc = Int(t.mort_code[i]); imc = imc <= 0 ? 1 : imc > 3 ? 3 : imc
-    # NOTE: the TCONDMLT point-density terms (cuts.f:1075 `+PBAWT·PTBAA(IP)+PCCFWT·PCCF(IP)+PTPAWT·PTPA(IP)`)
-    # are DELIBERATELY NOT added here. They are EMPIRICALLY INERT in live FVSsn: a multi-point THINBBA with
-    # PTPAWT (or PBAWT) set to 9999 produces a .sum byte-identical to no weight — FVS's cuts.f PTPA(IP)/PTBAA(IP)
-    # is uniform/zero across points at thin time (a point-thinning-only path that plain TCONDMLT doesn't arm).
-    # Adding the term (with jl's per-point point_tpa, which *does* vary) made jl diverge from live; matching live
-    # = leaving it out. The weights are still parsed into Control (thin_ba_wt/…) but unused. See docs/audit.
-    w = Float32(c.cut_pref[t.species[i]]) + c.total_wt * Float32(imc) +
-        c.special_wt * Float32(t.special[i])
+    w = xsz + Float32(c.cut_pref[t.species[i]]) + c.total_wt * Float32(imc) + c.special_wt * Float32(t.special[i])
+    if _cut_point_wts(c)
+        k = c.cuts; ip = Int(t.plot_id[i])
+        w = w + c.thin_ba_wt * k.ptbaa[ip] + c.thin_ccf_wt * k.pccf[ip] + c.thin_tpa_wt * k.ptpa[ip]
+    end
     # cuts.f:1080 `IF(IDMR.GT.0) WK2(I)=WK2(I)+PRFMIS(IS,IDMR)` (MISGET's IDMR: 0 outside the mistoe/ variants)
     idmr = t.dmr[i]
     (idmr > 0 && _dm_report_variant(s.variant)) && (w += c.prfmst[t.species[i], idmr])
     return w
+end
+
+@inline _cut_point_wts(c::Control) = c.thin_ba_wt != 0f0 || c.thin_ccf_wt != 0f0 || c.thin_tpa_wt != 0f0
+
+# PTBAA / PCCF / PTPA for TCONDMLT's point weights, as the last DENSE (gradd.f:192/244, or CRATET's closing one at the first
+# cycle) left them in COMMON: over the list before the CUTS-entry TREDEL. The run's own density arrays are left untouched.
+function _cut_point_density!(s::StandState, acts)
+    (_cut_point_wts(s.control) || any(a -> a.icflag == Int32(202), acts)) || return
+    k = s.control.cuts; d = s.density
+    b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
+    cratet = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !d.ind_resorted
+    point_basal_area!(s; cratet_ind = cratet); point_density!(s)
+    k.ptbaa = copy(d.point_ba); k.pccf = copy(d.point_ccf); k.ptpa = copy(d.point_tpa)
+    copyto!(d.point_ba, b0); copyto!(d.point_bal, l0); copyto!(d.point_ccf, c0); copyto!(d.point_tpa, p0)
+    return
 end
 
 # THINBTA/ATA/BBA/ABA (cuts.f label_200/225/250/275): thin the DBH/HT class from
@@ -805,6 +830,9 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     lbarea = ic == Int32(5) || ic == Int32(6)        # BBA, ABA to basal area
     jtyp = lbarea ? 2 : 1
     target, cuteff_p, dbhlo, dbhhi_p, htlo, hthi_p = act.params
+    # cuts.f:610: THINBTA/ATA rank by height when the height range is the narrower one. THINBBA/ABA (:618-631) do not set
+    # LPDBH: they keep what an earlier THINBTA/ATA of the same CUTS left.
+    (ic == Int32(3) || ic == Int32(4)) && (s.control.cuts.lpdbh = dbhhi_p - dbhlo <= hthi_p - htlo)
     # cuts.f:567 IF(NPS.GT.1) CUTEFF=PRMS(2): a blank field was filled with EFF when the keyword was read (initre.f:1426),
     # so PRMS(2) is used as given — an explicit 0 removes nothing (MEASURED FVSoc_up: THINBTA with a '0' in field 3 is
     # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
@@ -837,7 +865,7 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     elig = falses(n); key = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
         elig[i] = _cut_eligible(s, i, 0, dbhlo, valmax, htlo, hthi)
-        key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
+        key[i] = _cut_key(s, i, lbelow)
     end
     order = Vector{Int32}(undef, n)
     _rdpsrt!(key, order)                             # descending, FVS tie-break
@@ -939,6 +967,7 @@ function _cuts_trial_begin!(k::CutsTrial, t::TreeList)
     resize!(k.prob0, n); copyto!(k.prob0, 1, t.tpa, 1, n)
     resize!(k.ind2, n); @inbounds for i in 1:n; k.ind2[i] = Int32(i); end
     k.tcut = k.cfcut = k.cmcut = k.sccut = k.bfcut = k.bacut = 0f0
+    k.lpdbh = true                                      # cuts.f:317
     return nothing
 end
 
@@ -1222,7 +1251,7 @@ function _cut_ind2(s::StandState, icut::Integer)
     lbelow = icut == 1
     key = Vector{Float32}(undef, n)
     @inbounds for i in 1:n
-        key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
+        key[i] = _cut_key(s, i, lbelow)
     end
     ord = Vector{Int32}(undef, n); _rdpsrt!(key, ord)
     return ord
@@ -1761,7 +1790,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         lbelow = icut == 1
         key = Vector{Float32}(undef, n)
         @inbounds for i in 1:n
-            key[i] = (lbelow ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
+            key[i] = _cut_key(s, i, lbelow)
         end
         order = Vector{Int32}(undef, n); _rdpsrt!(key, order)
         ord = order
@@ -1943,7 +1972,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     if !lspecl
         key = Vector{Float32}(undef, n)
         @inbounds for i in 1:n
-            key[i] = (icut == 1 ? -t.dbh[i] : t.dbh[i]) + _cut_pref_wt(s, i)
+            key[i] = _cut_key(s, i, icut == 1)
         end
         _rdpsrt!(key, order)
     end
