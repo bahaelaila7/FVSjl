@@ -5,7 +5,9 @@ ie_clim_nostand 20
 ie_cover_badhab 10
 ie_date0_bai 0
 ie_date0_fert 0
+ie_date0_ffeord 0
 ie_date0_fire 0
+ie_date0_fmord 0
 ie_date0_fmort 0
 ie_date0_plant 0
 ie_date0_thin 0
@@ -32,6 +34,7 @@ ie_sqlout_parse 20
 ie_standin 20
 ie_standsql_bad 20
 ie_then_cont 0
+ie_then_eof 20
 ie_then_long 20
 ie_then_stray 20
 ie_treesql_bad 20

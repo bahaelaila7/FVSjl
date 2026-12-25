@@ -118,6 +118,16 @@ CASES = {
                        kw('FMORTMLT', '0.0', '0.2', '0', '0.0', '999.0') + 'END\n'),
     'ie_date0_plant': (DFGF, 3, kw('ESTAB', '2007.0') + kw('PLANT', '0.0', 'PP', '300.0', '90.0') + 'END\n'),
     'ie_date0_bai':   (DFGF, 3, kw('BAIMULT', '0.0', '0', '1.5')),
+    # OPSORT order of the every-cycle copies (ISEQ after the originals): a date-0 card BEFORE a dated one of the same kind
+    # in the same cycle still runs LAST — FUELMODL (the last one sets the fuel model; each card reads a supplemental record,
+    # fmin.f:1731) and FMORTMLT (the last multiplier)
+    'ie_date0_ffeord': (DFGF, 3, 'FMIN\n' + kw('FUELMODL', '0.0', '4', '1.0') + '\n' + kw('FUELMODL', '2017.0', '8', '1.0') + '\n' +
+                        kw('SIMFIRE', '2017.0', '10.0', '1', '70.0', '1', '50.0') + 'END\n'),
+    'ie_date0_fmord': (DFGF, 3, 'FMIN\n' + kw('SIMFIRE', '2017.0', '10.0', '1', '70.0', '1', '50.0') +
+                       kw('FMORTMLT', '0.0', '0.2', '0', '0.0', '999.0') + kw('FMORTMLT', '2017.0', '3.0', '0', '0.0', '999.0') +
+                       'END\n'),
+    # THEN's PARMS continuation reaching the end of the keyword file (evtact.f:160-205 read → FVS02, fatal); @EOF@ cuts the file
+    'ie_then_eof':   (DFGF, 2, 'IF\nBBA GT 1.0\nTHEN      PARMS(BBA/ &\n@EOF@'),
 }
 
 def field(v):
@@ -173,6 +183,7 @@ with tempfile.TemporaryDirectory() as td:
         v = case.split('_')[0]
         key = ''.join(HEAD.format(sid=x) + kw('NUMCYCLE', f'{ncyc}.0') + act + STAND_TAIL
                       for x in (sid if isinstance(sid, tuple) else (sid,))) + 'STOP\n'
+        '@EOF@' in key and (key := key[:key.index('@EOF@')])
         open(os.path.join(here, f'{case}.key.in'), 'w').write(key)
         open(os.path.join(td, f'{case}.key'), 'w').write(key.replace('@OUT@', f'{case}.out.db'))
         r = subprocess.run(f'ulimit -c 0; timeout 600 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
@@ -180,7 +191,8 @@ with tempfile.TemporaryDirectory() as td:
         assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
         rcs.append(f'{case} {r.returncode}')
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
-        new = open(os.path.join(td, f'{case}.sum')).read()
+        sp = os.path.join(td, f'{case}.sum')
+        new = open(sp).read() if os.path.exists(sp) else ''   # a fatal keyword-read error (then_eof) writes no .sum
         sv = os.path.join(here, f'{case}.sum.save')
         if not (os.path.exists(sv) and rows(open(sv).read()) == rows(new)):
             open(sv, 'w').write(new)
