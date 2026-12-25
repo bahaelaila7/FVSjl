@@ -136,7 +136,7 @@ CASES = {
     # the opexpn_estab! codes (TALLY 427, TALLYONE 428, TALLYTWO 429, SPECMULT 95, HTADJ 442) where a later cycle's copy changes the
     # stand (an uncopied date-0 card would act in cycle 1 only): disturbance 2010 is within 20 years of the 2016 and 2026 tallies; the
     # 2017 copy of SPECMULT/HTADJ overrides the 2017 card before the 2017 TALLY. Two STOCKADJ dated <= 0: (date, input) order
-    'ie_date0_tally2':  (DFGF, 3, 'ESTAB\n' + kw('TALLY', '0.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
+    'ie_date0_tally2':  (DFGF, 3, 'ESTAB\n' + kw('TALLY', '-1.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
     'ie_date0_tallyone': (DFGF, 3, 'ESTAB\n' + kw('TALLYONE', '0.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
     'ie_date0_tallytwo': (DFGF, 3, 'ESTAB\n' + kw('TALLYTWO', '0.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
     'ie_date0_specmult': (DFGF, 3, 'ESTAB\n' + kw('SPECMULT', '0.0', 'DF', '0.1') + kw('SPECMULT', '2017.0', 'DF', '5.0') + kw('TALLY', '2017.0', '2010.0') + 'END\n' + kw('TREELIST', '0.0')),
