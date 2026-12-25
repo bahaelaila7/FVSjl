@@ -41,7 +41,7 @@ const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> start
                          sort(unique(first.(collect(keys(_LV_GOLD))))))
 
 @testset "legacy volume methods" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 213
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 215
 @testset "legacy volume methods vs live: $c" for c in _LV_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
@@ -131,7 +131,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 245
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 247
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()

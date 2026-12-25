@@ -385,22 +385,22 @@ end
 # R10VOL small-tree branch (r10vol.f:~60-80): taken by volinit.f for every A01/A02 (DEM) tree and for CUR trees
 # with (HTTYPE F and HTTOT<=40) or DBHOB<9 (REGN 10). FSTGRO (D<=3.5 or H<18) sets VOL(1) only; SECGRO sets
 # VOL(1)=VOL(4)=ANINT(CUBVOL*10.0)/10.0 (the driver's DBHMIN gate then decides MCF). REAL arithmetic as written.
+# FSTGRO (r10vol.f) = FVSOLDFST (volume/fvsoldfst.f): cubic volume of a tree with D <= 3.5 or H < 18, unrounded.
+function _ak_fstgro(d::Float32, h::Float32)::Float32
+    h <= 4.5f0 && return 0f0
+    if h <= 18f0
+        t1 = ((h - 0.9f0) * (h - 0.9f0)) / ((h - 4.5f0) * (h - 4.5f0))
+        t2 = t1 * (h - 0.9f0) / (h - 4.5f0)
+        form = 0.406098f0 * t1 - 0.0762998f0 * d * t2 + 0.00262615f0 * d * h * t2
+    else
+        form = 0.480961f0 + 42.46542f0 / (h * h) - 10.99643f0 * d / (h * h) - 0.107809f0 * d / h - 0.00409083f0 * d
+    end
+    return max(0.005454154f0 * form * d * d * h, 0f0)
+end
 function _ak_r10vol_small(d::Float32, h::Float32)
     local cub::Float32
     if d <= 3.5f0 || h < 18f0                 # FSTGRO
-        if h <= 4.5f0
-            cub = 0f0
-        else
-            if h <= 18f0
-                t1 = ((h - 0.9f0) * (h - 0.9f0)) / ((h - 4.5f0) * (h - 4.5f0))
-                t2 = t1 * (h - 0.9f0) / (h - 4.5f0)
-                form = 0.406098f0 * t1 - 0.0762998f0 * d * t2 + 0.00262615f0 * d * h * t2
-            else
-                form = 0.480961f0 + 42.46542f0 / (h * h) - 10.99643f0 * d / (h * h) - 0.107809f0 * d / h - 0.00409083f0 * d
-            end
-            cub = 0.005454154f0 * form * d * d * h
-            cub < 0f0 && (cub = 0f0)
-        end
+        cub = _ak_fstgro(d, h)
         v1 = round(cub * 10.0f0, RoundNearestTiesAway) / 10.0f0        # VOL(1) = ANINT(CUBVOL*10.0)/10.0 (ties away)
         return (max(v1, 0f0), 0f0)
     else                                       # SECGRO

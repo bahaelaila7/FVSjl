@@ -340,7 +340,7 @@ end
 # return (passed in its TCF/MCF slots). `fmsvol_legacy` = (VN, VM, CTKFLG) of that call, or `nothing` when FMSVOL runs NATCRS
 # (METHC 6/10) — the callers' own per-family NATCRS paths — or for the OCFVOL kernels handled elsewhere / not ported:
 #   METHC 5/8 ⇒ OCFVOL (vvolume/fvsvol.f:532-583): CS/LS/NE TWIGCF (r9_natcrs_cuft's ocfvol_r9); AK FVSBRUCEDEMARS,
-#              CR FVSHANNBARE, NC FVSSIERRALOG (volume/*.f — NOT PORTED, `nothing`); every other build VN = VM = 0.
+#              CR FVSHANNBARE, NC FVSSIERRALOG (volume/*.f); every other build VN = VM = 0.
 #   else    ⇒ CFVOL: ie/cfvol.f (kt/cfvol.f adds KTFCTR) — the CUBRDS regression VMAX and its Behre merch share; ls/cfvol.f
 #              (CS/LS/NE/SN) regresses on CUBRDS that are all zero there ⇒ VN = VM = 0, CTKFLG .FALSE.
 # BARK = BRATIO(JS,D,H) (fmsvol.f:108). (METHC 2/3, the RXDIBS log rules, are remapped to 6 at keyword read.)
@@ -352,7 +352,8 @@ function fmsvol_legacy(s::StandState, sp::Integer, d::Float32, h::Float32)
     (m == 6 || m == 10) && return nothing
     v = s.variant
     if m == 5 || m == 8
-        (_lv_r9(v) || v isa SoutheastAlaska) && return nothing    # TWIGCF: r9_natcrs_cuft; AK FVSBRUCEDEMARS: OPEN
+        _lv_r9(v) && return nothing                               # TWIGCF: r9_natcrs_cuft
+        v isa SoutheastAlaska && return ocfvol_brucedemars(s, sp, d, h, variant_bratio(s, Int(sp), d, h))
         v isa CentralRockies && return ocfvol_hannbare(s, sp, d, h)
         v isa Klamath && return ocfvol_sierralog(s, sp, d, h, variant_bratio(s, Int(sp), d, h))
         return (0f0, 0f0, false)                                  # fvsvol.f:569-573 CASE DEFAULT
@@ -409,6 +410,55 @@ function ocfvol_sierralog(s::StandState, sp::Integer, d::Float32, h::Float32, ba
     vn < 0f0 && (vn = 0f0)
     vn == 0f0 && return (0f0, 0f0, false)
     return (vn, _lv_behre_vm(s, sp, vn, d, h, bark), true)
+end
+
+# volume/fvsbrucedemars.f (AK OCFVOL): Bruce & DeMars total cubic by size class — FVSOLDFST (D <= 3.5 or H < 18), FVSOLDGRO
+# (D >= 9 and H > 40), FVSOLDSEC between — then the Behre merch share.
+function ocfvol_brucedemars(s::StandState, sp::Integer, d::Float32, h::Float32, bark::Float32)
+    vn = h <= 4.5f0 ? 0f0 : (d <= 3.5f0 || h < 18f0) ? _ak_fstgro(d, h) :
+         (d >= 9f0 && h > 40f0) ? _fvsoldgro(d, h, s.control.sp_top_diam[sp], bark) : _fvsoldsec(d, h)
+    vn == 0f0 && return (0f0, 0f0, false)
+    return (vn, _lv_behre_vm(s, sp, vn, d, h, bark), vn > 0f0)
+end
+# fvsoldsec.f: LN(volume) <= 0 (a tree under 1 ft3) is returned as 0.
+function _fvsoldsec(d::Float32, h::Float32)::Float32
+    vn = -5.577f0 + 1.9067f0 * flog(d) + 0.9416f0 * flog(h)
+    return vn <= 0f0 ? 0f0 : fexp(vn)
+end
+# fvsoldgro.f:197-227 PROF1, the spruce-hemlock profile. R**32 is dropped below R = 0.0655, where it underflows: stock FVS
+# traps there (SIGFPE); this is the guarded routine of docs/patches/livecrash_ak_fvsoldgro_underflow.patch.
+@inline function _oldgro_prof1(r::Float32, d::Float32, h::Float32)::Float32
+    p15 = fpow(r, 1.5f0)
+    r32 = r >= 0.0655f0 ? fpowi(r, 32) : 0f0
+    p = p15 + (-(0.0052554f0 * h) + 0.000034947f0 * (h * h) + 0.104477f0 * h / d) * (p15 - fpowi(r, 3)) +
+        (7.76807f0 / (d * d) - 0.0000094852f0 * (h * h) - 0.011351f0 * h / d) * (p15 - r32)
+    return p < 0f0 ? 0f0 : p
+end
+# The integral of PROF1 (fvsoldgro.f:132-134), without the FV factor; R**33 likewise dropped below R = 0.079.
+@inline function _oldgro_ff(r::Float32, d::Float32, h::Float32)::Float32
+    p25 = 0.4f0 * fpow(r, 2.5f0)
+    r33 = r >= 0.079f0 ? (1f0 / 33f0) * fpowi(r, 33) : 0f0
+    return p25 + (-(0.0052554f0 * h) + 0.000034947f0 * (h * h) + 0.104477f0 * h / d) * (p25 - 0.25f0 * fpow(r, 4f0)) +
+           (7.76807f0 / (d * d) - 0.0000094852f0 * (h * h) - 0.011351f0 * h / d) * (p25 - r33)
+end
+# FVSOLDGRO: the relative height R where PROF1 = TOPD**2/(BK*D**2) (10 secant steps on a fixed slope), then the volume from
+# the stump ST to that height (CV4 = VS(2)-VS(NNN), SH(NNN) = HH(2)). Its Scribner/International sums are never returned.
+function _fvsoldgro(d::Float32, h::Float32, topd::Float32, bk::Float32)::Float32
+    st = d > 36f0 ? d / 36f0 : 1f0
+    hh = h * (1f0 - (2f0 / 3f0) * (topd / d))
+    dst = (topd * topd) / (bk * (d * d))
+    dslo = dst - 0.00001f0; dshi = dst + 0.00001f0
+    r = (h - hh) / (h - 4.5f0)
+    ds = _oldgro_prof1(r, d, h)
+    taper = (ds - _oldgro_prof1(0.9f0 * r, d, h)) / (0.1f0 * r)
+    for _ in 1:10
+        (ds > dslo && ds < dshi) && break
+        r = r + (dst - ds) / taper
+        ds = _oldgro_prof1(r, d, h)
+    end
+    hh = h - r * (h - 4.5f0)
+    fv = 0.005454154f0 * (d * d) * (h - 4.5f0) * bk
+    return _oldgro_ff((h - st) / (h - 4.5f0), d, h) * fv - _oldgro_ff((h - hh) / (h - 4.5f0), d, h) * fv
 end
 
 # volume/fvshannbare.f (CR OCFVOL): Hann-Bare (IEQMAP by forest) / the Chojnacky pinyon-juniper-oak forms (sp 12/16/22).

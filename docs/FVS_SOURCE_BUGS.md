@@ -599,6 +599,22 @@ cuts the division as NVB_REGION_CHECK does ('0000' when it is not one of the 19)
 **FVSjl.** `nvbeqdef` (fiavbc.jl) does the same. FVS_InvReference shows the equation as NVBEQDEF built it (`NVBM332122`).
 Cases: `<v>_<loc>_m*` in test/fixtures/legacyvol/voleqnum_cases.txt.
 
+## volume/fvsoldgro.f (AK OCFVOL) — HEST tested unset, `R**32` and `R**33` underflow ⇒ SIGFPE on `VOLUME … 5` with FFE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSak_up exits 136 on any FFE stand with `VOLUME` field 7 = 5: fire/base/fmsvol.f sends METHC 5 to OCFVOL →
+FVSBRUCEDEMARS → FVSOLDGRO (D ≥ 9, H > 40), which stops at fvsoldgro.f:55. VOLS itself does not get there.
+
+**Root cause.** (a) `IF(HEST.GT.0.01)BK=BRATIO(…)` tests HEST for every tree, but it is set only when H < 0.01; (b) PROF1's
+`R**32` underflows for R < 0.0655 and (c) the integral's `(1./33.)*R**33` for R < 0.079 (a point near the tip).
+
+**Fix** — `docs/patches/livecrash_ak_fvsoldgro_underflow.patch`: `HEST=0.0` at entry; the two terms are 0 below those limits,
+where they are > 20 orders of magnitude below the `R**1.5` / `R**2.5` they are subtracted from. Upstream draft: fvs-23.
+
+**Divergence from stock FVS:** none on a run that stock completes (stock never returns from this routine under the traps).
+
+**FVSjl.** `ocfvol_brucedemars` / `_fvsoldgro` (legacy_vol.jl) carry the same two limits. Cases ak_f5, ak_f5x, ak_1005_y_ffe5,
+ak_1004_y_ffe5 in test/fixtures/legacyvol, oracle `/workspace/.fvsup/tmp/volbf1225/FVSak_vol`.
+
 ## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
 
 **Symptom.** Live FVSak_up SIGFPE in DGF (`dgf.f:549` ← dgdriv.f:377 ← cratet.f:600 calibration ← fvs.f:207) on the

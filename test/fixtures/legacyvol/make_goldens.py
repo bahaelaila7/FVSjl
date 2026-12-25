@@ -84,8 +84,16 @@ FFE.update({'cr_f5sw': ('cr', '471654338489998', VOL('5.0')), 'cr_f5fa': ('cr', 
 # Those two stands carry only IEQMAP −1 species (one-seed juniper, other) — so cr_f5df re-species the Lincoln stand's
 # trees to Douglas-fir / ponderosa pine (ISPC 3: IEQMAP(8,3)=6 vs (3,3)=7; ISPC 13), written to cr_f5df.db (a
 # derived one-stand copy of the tiered CR stands.db: the test reads <case>.db when present).
+# AK Bruce & DeMars (fvsbrucedemars.f); stock FVSak dies in fvsoldgro.f on it (docs/patches/livecrash_ak_fvsoldgro_underflow.patch)
+FFE['ak_f5'] = ('ak', STANDS['ak'], VOL('5.0'))
+# ak_f5x: the same trees re-sized (D 2-39", H 41-190 ft, every 4th tree 8-17 ft) with an 8" top: FSTGRO's zero floor on short
+# fat trees, PROF1's on the profile's negative stretch, and up to 10 steps of the height search
+FFE['ak_f5x'] = ('ak', STANDS['ak'], VOL('5.0') + kw('VOLUME', '', 'ALL', '', '8.0'))
+FFE_ORA = dict.fromkeys(('ak_f5', 'ak_f5x'), '/workspace/.fvsup/tmp/volbf1225/FVSak_vol')
 FFE['cr_f5df'] = ('cr', '471654338489998', VOL('5.0'))
-DERIVED_DB = {'cr_f5df': ("UPDATE FVS_TREEINIT_COND SET SPECIES = CASE WHEN TREE_ID % 2 = 0 THEN '202' ELSE '122' END",)}
+DERIVED_DB = {'ak_f5x': ('UPDATE FVS_TREEINIT_COND SET DIAMETER = 2 + (rowid * 7) % 38, '
+                         'HT = CASE WHEN rowid % 4 = 0 THEN 8 + rowid % 10 WHEN (rowid * 7) % 38 < 7 THEN 20 + rowid % 20 ELSE 41 + (rowid * 13) % 150 END, HTTOPK = NULL, TREE_COUNT = 2',),
+              'cr_f5df': ("UPDATE FVS_TREEINIT_COND SET SPECIES = CASE WHEN TREE_ID % 2 = 0 THEN '202' ELSE '122' END",)}
 
 def derived_db(case, v, stand):
     out = os.path.join(here, f'{case}.db')
@@ -212,6 +220,8 @@ VQ_Y = {
                                  VE('SP', '500WO2W117', '500WO2W117'), VE('IC', 'F05FW2W242', 'B00BEHW081')], [], 0),
     'op_708_y_pre': ('op', 708, [VE('DF', 'B00BEHW202', 'F05FW2W202'), VE('WH', 'F05FW2W242', 'B00BEHW242')], [], 0),
     'ak_1005_y_ffe': ('ak', 1005, [], [VE('SS', 'A00DVEW094', 'A01DEMW000'), VE('WH', 'A02DEMW000')], 1),
+    'ak_1005_y_ffe5': ('ak', 1005, [], [VM('5.0')], 1),
+    'ak_1004_y_ffe5': ('ak', 1004, [], ['VOLUME||ALL|6.0|5.0|0.5||5.0'], 1),
     'ak_1005_y_pre': ('ak', 1005, [VE('SS', 'A00DVEW094', 'A01DEMW000'), VE('WH', 'A02DEMW000')], [], 0),
     'wc_603_y_ffe': ('wc', 603, [], [VE('DF', '616BEHW202', '616BEHW202'), VE('WH', '', 'F03FW2W242'), VE('RC', 'F03FW2W242')], 1),
     'bm_614_y_leg': ('bm', 614, [], [VM('0.0'), VE('DF', '616BEHW202', '616BEHW202'), VE('PP', '616BEHW122')], 0),
@@ -416,7 +426,7 @@ if __name__ == '__main__':
             src = derived_db(case, v, st) if case in DERIVED_DB else os.path.join(here, '..', 'tiered', v, 'stands.db')
             shutil.copy(src, os.path.join(td, 'stands.db'))
             open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-            r = subprocess.run(f'ulimit -c 0; timeout 600 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key',
+            r = subprocess.run(f'ulimit -c 0; timeout 600 {FFE_ORA.get(case) or os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key',
                                shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             open(os.path.join(here, f'{case}.rc'), 'w').write(f'{r.returncode}\n')
             shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
