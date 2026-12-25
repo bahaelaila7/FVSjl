@@ -808,7 +808,7 @@ felling angle); ISTATUS 5 (fire, ISWTCH 1), 90 (WWPB, 3), else 2 for −1 and 1 
 for fire/cuts, else IY(ICYC+1)−1; an inventory dead record (ICYC 0) backdates by IMC (7: MAX(IFIX(FINTM·.7),1), status 3;
 9: IFIX(FINTM+2), status 4) and grows OLEN/CRNDIA back by HRATE/YHFHT (:227-272). Then compaction (not for fire), and the
 SPROBS cohort counts (:762-796). The NOT-ENOUGH-ROOM branch (NDEAD+NSNGS > MXDEAD, :303-704) reads FVS's stale local
-IBACK and an IS2F it has already overwritten — it is not ported (errors).
+IBACK and an IS2F it has already overwritten — `_svsnad_noroom!`.
 """
 # ICYC = 0 inventory-dead backdating of slot IDEAD (svsnad.f:227-273 / :427-470 / :640-700): IMC 7 ⇒ recent (died
 # MAX(IFIX(FINTM·.7),1) yr back, ISTATUS 3), IMC 9 ⇒ older (IFIX(FINTM+2) yr, ISTATUS 4); OLEN/CRNDIA un-decayed.

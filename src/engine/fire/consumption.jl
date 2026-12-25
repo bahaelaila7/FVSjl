@@ -27,7 +27,7 @@ moisture-linear `(83.7 − 0.426·m_duff%)/100`. `mois` is the fuel-moisture mat
 # UNPILED branch: PRBURN(1,3) from the 0.25-1" moisture (1.0 below 13.7%, 0 above 34%, else (167−4.89·M%)/100 clamped
 # [0,1]) and the >3" diameter reduction DIARED = 4.35−0.096·M% (0 when MOIS(1,4)>0.45 or negative). The returned
 # PRBURN(1,1:2) are the BURNZ(1,3)>0 values (0.9, or 1.0 when PRBURN(1,3)>0.9); callers re-apply the BURNZ(1,3)=0 rule.
-# SO's own fmcons.f activity branch (HFCORR …) is a different formula and is not ported (`so` keeps its natural path).
+# SO's own fmcons.f activity branch (HFCORR …) is a different formula: `fmcons_prburn` below.
 function fire_consumption_fractions(mois::AbstractMatrix{Float32}; so::Bool = false, activity::Bool = false)::NTuple{11,Float32}
     m100 = mois[1, 4]                                  # 3+" (100-hr+) moisture drives the large classes
     act = activity && !so
