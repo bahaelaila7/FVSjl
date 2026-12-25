@@ -424,12 +424,12 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # that inflation live through calibration and "undoes" it for treelist/FFE uses (FMSSEE/PRTRLS); jl carries
     # the TRUE dead TPA everywhere, so it applies the inflation ONLY here, scoped to the two calibration density
     # passes below, and restores it before returning. Inert when FINTM=FINT (the default).
-    _fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+    _fintr = dead_fintr(s)
     _livec = t.n
     _saved_dead_tpa = (_fintr != 1f0 && t.ndead > 0) ?
         Float32[t.tpa[j] for j in (_livec + 1):(_livec + t.ndead)] : Float32[]
     if _fintr != 1f0
-        @inbounds for j in (_livec + 1):(_livec + t.ndead); t.tpa[j] *= _fintr; end
+        @inbounds for j in (_livec + 1):(_livec + t.ndead); t.tpa[j] = dead_prob(s, j, _livec); end
     end
     # PTBAA (point basal area) in the calibration prediction uses the CURRENT-DBH
     # point BA (dgf.f:493 reads the live PTBAA the last DENSE pass filled at current
@@ -978,9 +978,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # 1686722694290487 LSTART DENSE: TSUMD2 33195.79 / TPROB 2708.43 ⇒ RMSQD 3.5009 (jl backdated 2.9848 ⇒ GMOD 0.836 vs
     # 0.611 ⇒ HCOR 0.18 vs 0.10 ⇒ small WC heights 2-3% high from cycle 1).
     rmsqd_bd_hcor = let sd2c = 0f0, tpc = 0f0
-        fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
         @inbounds for i in 1:(t.n + t.ndead)
-            dd = i <= t.n ? saved_dbh[i] : t.dbh[i]; pp = i <= t.n ? t.tpa[i] : t.tpa[i] * fintr
+            dd = i <= t.n ? saved_dbh[i] : t.dbh[i]; pp = i <= t.n ? t.tpa[i] : dead_prob(s, i, t.n)
             sd2c += dd * dd * pp; tpc += pp
         end
         tpc > 0f0 ? sqrt(sd2c / tpc) : 0f0
@@ -1348,9 +1347,8 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                                              # BA/QMD over-growth (2090 BA +19%). Calibration/mortality/update already
                                              # use wc_bratio; this DDS→DG conversion was the missing branch.
     yr = htg_period(s.variant)   # DG model native period (gradd.f FINT/YR scale): 5 SN, 10 NE
-    # The _gradd_rescale variants' HTGF (DBH10/DIA=DBH+DG/BARK), REGENT (DGGR blend) and MORTS (G=(DG/BARK)·(FINT/YR)) read
+    # HTGF (DBH10/DIA=DBH+DG/BARK), REGENT (DGGR blend) and MORTS (G=(DG/BARK)·(FINT/YR)) read
     # the YR-year DG through all of GRINCR; gradd.f:79-90 rescales it to FINT only after MORTS+TRIPLE (gradd_dg_scale!).
-    bsfint = _gradd_rescale(s.variant) ? yr : sfint
     # WC links wc/dgbnd.f: DGMAX=7.92·EXP(−0.03·min(DBH,150)) envelope + DG≥0 floor (redwood sp17 exempt) before
     # the SIZCAP cap — NOT the generic SIZCAP-only bound (wc/dgdriv.f:221,266-268). FVSpn compiles the same
     # dgdriv.f/dgbnd.f, so PN takes it too; FVSop links dgbnd.f but has its own hook.
@@ -1531,15 +1529,13 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
             d_ib = t.dbh[i] * bark
             # FVS bounds the 5-yr DG (DGBND, dgdriv.f:255-269) THEN scales to the cycle length
             # (gradd.f:79-90, DDS·(FINT/YR)) WITHOUT re-bounding. So DDS here is the 5-yr basis (BAIMULT
-            # only); `bsc` bounds the 5-yr DG and then scales by sfint/5. FINT=5 ⇒ identity (no scale).
+            # only); gradd_dg_scale! does the scaling after GRINCR.
             # dgdriv.f:161+206: DDS=EXP(WK2 + ALOG(XDMULT)) — the BAIMULT enters in LOG-space BEFORE the exp,
             # NOT as a post-exp `EXP(WK2)*XDMULT` (mathematically equal but a different Float32 op — differs ~36%
             # of the time by 1 ULP for xbai=1.5). xbai=1 ⇒ xdgrow=flog(1)=0 ⇒ fexp(wk2+0)=fexp(wk2), bit-identical
             # to the old ·1.0 ⇒ every non-BAIMULT scenario is untouched (verified 0-diff).
             dds5 = fexp(wk2[i] + xdgrow)                    # YR-yr DDS (BAIMULT: EXP(WK2+ln XDMULT)); YR=5 SN / 10 NE
             _cw === nothing || (dds5 *= _cw[i])             # ·WK4 (Climate-FVS TREEMULT; dgdriv.f:217)
-            # DG bound+scale applied inline (pillar-2: was a per-tree `bsc` closure). `_bsc(dg5)` local macro-
-            # style: identical call `_bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dg5, sfint, size_cap, yr)`.
             # exp routed through the gfortran companion (fexp, doctrine #8): the tripled records carry
             # OLDRN forward, so a 1-ULP openlibm-vs-libm exp diff COMPOUNDS across cycles (the timeint
             # non-native-cycle volume tail). ssigma/rho log IS now routed (flog, see above) — the old
@@ -1548,7 +1544,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
             size_cap = s.control.sp_size_cap
             # CR (cr/dgdriv.f:223-225,256-258,270-272) caps EACH DG's spread: GDIF=DG−WKI, GLIM=WKI·0.33,
             # IF GDIF>GLIM DG=WKI+GLIM — WKI is the un-FRM'd central DG (dgdriv.f:213 SQRT(DSQ+DDS)−D). Eastern
-            # dgdriv.f has NO GLIM (only DGBND); jl's _bound_scale is DGBND-style, so CR needs this extra cap
+            # dgdriv.f has NO GLIM (only DGBND); jl's _dgbnd is DGBND only, so CR needs this extra cap
             # BEFORE the bound. Without it CR's upper tripled records over-grow (dense-stand BA ~10% high).
             # CR caps ALL species; EM (em/dgdriv.f:229-238, lifted from CR dgdriv) caps ONLY GA(11)/CW(13)/
             # BA(14)/PW(15)/NC(16)/OH(19) — the hardwood DIAGR species. Without it the uncapped DGSCOR upside
@@ -1580,17 +1576,17 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 dgc = sqrt(d_ib * d_ib + dds5 * fexp(frmt)) - d_ib
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
                 _misdrv && (dgc *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
-                t.diam_growth[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgc, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
+                t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
                 ru = fru + corr * rnpar; rnU[i] = ru
                 dgu = sqrt(d_ib * d_ib + dds5 * fexp(ru)) - d_ib
                 crv && !utcap && ((_cr_dg ? dgu : dgc) - wkicr > glim) && (dgu = wkcap)
                 _misdrv && (dgu *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
-                dgU[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgu, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
+                dgU[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgu, size_cap, _wcbnd, _wsbnd, _onbnd)
                 rl = frl + corr * rnpar; rnL[i] = rl
                 dgl = sqrt(d_ib * d_ib + dds5 * fexp(rl)) - d_ib
                 crv && !utcap && ((_cr_dg ? dgl : dgc) - wkicr > glim) && (dgl = wkcap)
                 _misdrv && (dgl *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
-                dgL[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgl, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
+                dgL[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgl, size_cap, _wcbnd, _wsbnd, _onbnd)
             else
                 if tripling
                     frmt = frmbase + corr * oldrn[i]       # deterministic (dgdriv.f:117)
@@ -1604,7 +1600,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
                 _misdrv && (dgc *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
                 _bc_v2 && (dgc *= bc_v2_seimort(s.calib, sp, t.dbh[i]))
-                t.diam_growth[i] = _bound_scale(dlo_v, dhi_v, sp, t.dbh[i], d_ib, dgc, bsfint, size_cap, yr, _wcbnd, _wsbnd, _onbnd)
+                t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
             end
         end
     end

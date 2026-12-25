@@ -134,13 +134,6 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 if (h + htg) > 4.5f0
                     (d + dg) < regent_diam[sp] && (dg = regent_diam[sp] - d)   # DIAM budwidth floor at the 5-yr basis
                     dg = dg_bound(dlo_v, dhi_v, sp, d, dg, sizcap)             # DGBND at the 5-yr basis (regent.f:359-371)
-                    # GRADD re-expands the bounded 5-yr DG to the FINT cycle (gradd.f:79-90), as for large trees.
-                    # No-op for FINT=5; a pure shrink/expand identity unless the floor/cap bound above.
-                    if fint != 5f0 && dg > 0f0
-                        bk = bark_ratio(c.bark_a, c.bark_b, sp, d); dib = d * bk
-                        dds_e = dg * (2f0 * dib + dg) * (fint / 5f0)
-                        dg = sqrt(dib * dib + dds_e) - dib
-                    end
                 end
                 if l == 0
                     t.diam_growth[i] = dg; t.ht_growth[i] = htg

@@ -1856,7 +1856,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     end
     # CYCLE-0 DEAD RECORDS (dbstrls.f:308-440): at the inventory year only, FVS appends the input dead
     # trees (HISTORY 6-9) at the bottom of the FVS_TreeList — TPA=0, the mortality expansion in MortPA
-    # (P=(PROB/GROSPC)/(FINT/FINTM); FINT/FINTM=1 at cycle 0 ⇒ MortPA = tpa/g), DG=HtG=0, with volume and
+    # (P=(PROB/GROSPC)/(FINT/FINTM); PROB = dead_prob), DG=HtG=0, with volume and
     # a point-BAL evaluated against the LIVE stand. jl keeps the dead partition at t.n+1 : t.n+ndead
     # (treeinput.jl). CR-gated (the western validation target); the eastern variants share the same latent
     # gap — enabling them needs their FVS_TreeList treelists re-validated (their compute_volumes cover only
@@ -1902,7 +1902,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
             rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), strip(c.code_alpha[sp]),
                 strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
                 Int(t.mort_code[i]), Int(t.special[i]), pid,
-                0.0, Float64(t.tpa[i] / g),                # TPA=0, MortPA = mortality expansion
+                0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
                 Float64(dd), 0.0, Float64(t.height[i]),    # DBH, DG=0, Ht
                 0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
                 _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)

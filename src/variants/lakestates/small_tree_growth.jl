@@ -68,11 +68,6 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             dgk = t.diam_growth[i]
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
-            if fint != LS_REGENT_YR
-                bk0 = bark_ratio(c.bark_a, c.bark_b, sp, d); dib0 = d * bk0
-                un10(g) = g > 0f0 ? sqrt(dib0 * dib0 + g * (2f0 * dib0 + g) * scale2) - dib0 : g
-                dgk = un10(dgk); dgkU = un10(dgkU); dgkL = un10(dgkL)
-            end
             for l in 0:(nrec - 1)
                 htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ls/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
@@ -111,11 +106,6 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                     end
                 end
                 dg = dg_bound(nothing, nothing, sp, (direct >= 0f0 ? direct : d), dg, sizcap)
-                if fint != LS_REGENT_YR && dg > 0f0
-                    bk = bark_ratio(c.bark_a, c.bark_b, sp, d); dib = d * bk
-                    dds_e = dg * (2f0 * dib + dg) * (fint / LS_REGENT_YR)
-                    dg = sqrt(dib * dib + dds_e) - dib
-                end
                 if l == 0
                     t.diam_growth[i] = dg; t.ht_growth[i] = htg
                     if direct >= 0f0

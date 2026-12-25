@@ -64,6 +64,21 @@ function finalize_design!(s::StandState)
     return s
 end
 
+"FINT/FINTM, the factor notre.f:122-124 puts on the inventory-dead records (1 when FINTM is not set)."
+dead_fintr(s::StandState)::Float32 = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+
+"""
+    dead_prob(s, j, nlive)
+
+PROB of inventory-dead record `j` (stored after the `nlive` live ones) as notre.f:119-124 leaves it: the plot factors
+themselves are scaled by FINT/FINTM. `t.tpa` holds PROB/(FINT/FINTM), the density cratet.f gives the snags; multiplying
+that back does not always return the same REAL*4 (MEASURED BM 1127619588290487, GROWTH FINT 6: MortPA 13.409732 vs 13.409731).
+"""
+@inline function dead_prob(s::StandState, j::Integer, nlive::Integer)::Float32
+    v = s.calib.notre_dead_prob
+    return length(v) == Int(s.trees.ndead) ? v[j - nlive] : s.trees.tpa[j] * dead_fintr(s)
+end
+
 """
     notre!(state)
 
@@ -73,6 +88,7 @@ fixed-plot trees (DBH < BRK) by FPA, all times the stockable proportion GROSPC.
 """
 function notre!(s::StandState)
     p, t = s.plot, s.trees
+    fintr = dead_fintr(s); s.calib.notre_dead_prob = zeros(Float32, Int(t.ndead))
     fp  = p.fixed_plot_inv / p.pi
     p.total_fixed_plot > 0f0 && (fp = 1f0 / p.total_fixed_plot)
     vp  = p.baf * 183.3465f0 / p.pi
@@ -84,11 +100,13 @@ function notre!(s::StandState)
     # expand live records and the dead partition (n+1:n+ndead) alike — dead trees
     # carry their expanded TPA into the backdated calibration BA.
     @inbounds for i in 1:(t.n + t.ndead)
+        i == t.n + 1 && (vp *= fintr; fp *= fintr; fp2 *= fintr)   # notre.f:122-124: the dead pass
         pr = t.tpa[i]; d = t.dbh[i]
         pr <= 0f0 && (pr = 1f0)
         pr = d < brk ? pr * fp : pr * vp / (d * d) + pr * fp2
         pr <= 0f0 && (pr = 9.0f-25)
         t.tpa[i] = pr * p.gross_space
+        i > t.n && (s.calib.notre_dead_prob[i - t.n] = t.tpa[i]; fintr != 1f0 && (t.tpa[i] /= fintr))   # tpa = PROB/(FINT/FINTM)
         pr > 1000f0 && errgro!(s, 40)                     # notre.f:75-76 (P before GROSPC)
     end
     # base species-sort key = original record index (FVS chain order pre-tripling);

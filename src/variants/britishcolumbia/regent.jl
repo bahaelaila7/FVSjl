@@ -237,7 +237,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                     dk += hk * 0.001f0                             # 1601
                     # regent.f:1615-1625: DGK=(DK−D1)·XRDGRO ≥0; BARK=BRATIO; DG=DGK·BARK; DDS=DG·(2·BARK·D+DG)·SCALE;
                     # DG=SQRT((D·BARK)**2.0+DDS)−BARK·D with SCALE=YR/FINT (regent.f:1142): the small-tree DG on the YR=10
-                    # basis that GRADD rescales (gradd.f:79-90), like the other _gradd_rescale variants.
+                    # basis that GRADD rescales (gradd.f:79-90).
                     dgk = (dk - d1) * xrdgro; dgk < 0f0 && (dgk = 0f0)
                     bark = bc_bratio(sp)
                     dg = dgk * bark

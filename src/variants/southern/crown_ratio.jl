@@ -31,9 +31,8 @@ function eastern_cratet_dead_pct!(s::StandState)
     saved_dbh = t.dbh[1:ntot]; saved_tpa = t.tpa[1:ntot]
     try
         s.control.growth_idg < 2 && _backdate_dbh!(s)                 # live WK3 (t.n = nlive here)
-        fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
         @inbounds for j in (nlive + 1):ntot
-            t.tpa[j] *= fintr
+            t.tpa[j] = dead_prob(s, j, nlive)
             (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)
         end
         pct = zeros(Float32, ntot)
@@ -69,7 +68,6 @@ function eastern_cratet_ba(s::StandState)::Float32
         _backdate_dbh!(s)
         @inbounds for i in 1:n; wk3[i] = t.dbh[i]; t.dbh[i] = saved[i]; end
     end
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     bat = 0f0
     @inbounds for spx in 1:MAXSP                       # dense.f DO 50 ISPC / DO 10 I3 (species-major IND1)
         for i in 1:n
@@ -80,7 +78,7 @@ function eastern_cratet_ba(s::StandState)::Float32
         for j in (n + 1):(n + nd)
             Int(t.species[j]) == spx || continue
             d = (lbk && (t.history[j] == 8 || t.history[j] == 9)) ? 0f0 : t.dbh[j]
-            p = t.tpa[j] * fintr
+            p = dead_prob(s, j, n)
             bat += 0.005454154f0 * (d * (d * p))
         end
     end
@@ -123,10 +121,10 @@ function init_crown_ratios!(s::StandState)
     # MEASURED live FVSsn_new FIA 258567874010854 (10 dead records): RELDEN 554.19 at the LSTART CROWN (jl live-only 94.84
     # ⇒ SCALE 0.84 vs 0.30 ⇒ every dubbed seedling crown 7-10 points high ⇒ cycle-2 mortality/DG drift).
     if s.variant isa Southern && t.ndead > 0
-        nd = Int(t.ndead); fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+        nd = Int(t.ndead)
         sv_dbh = t.dbh[(n + 1):(n + nd)]; sv_tpa = t.tpa[(n + 1):(n + nd)]
         @inbounds for j in (n + 1):(n + nd)
-            t.tpa[j] *= fintr
+            t.tpa[j] = dead_prob(s, j, n)
             (t.history[j] == 8 || t.history[j] == 9) && (t.dbh[j] = 0f0)
         end
         t.n = n + nd

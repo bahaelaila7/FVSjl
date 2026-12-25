@@ -59,7 +59,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
         d < dgate && continue
         bark = variant_bratio(s, sp, d)          # nc/bratio.f
-        g = _mort_traj_g(t.diam_growth[i], d, bark, fint, yr)
+        g = _mort_g(t.diam_growth[i], bark, fint, yr)
         ciobds = 2f0 * d * g + g * g
         sd2sq += pr * (d * d + ciobds); sdq0 += pr * fpow(d, 2f0)
         sumdr10 += pr * fpow(d + g, 1.605f0); sumdr0 += pr * fpow(d, 1.605f0); tt += pr
@@ -156,7 +156,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
                 d = t.dbh[i]; pr = t.tpa[i] - killed[i]; pr <= 0f0 && continue
                 d < dgate && continue
                 bark = variant_bratio(s, Int(t.species[i]), d)   # nc/bratio.f
-                g = _mort_traj_g(t.diam_growth[i], d, bark, fint, yr)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)
                 ciobds = 2f0 * d * g + g * g
                 sd2sqn += pr * (d * d + ciobds)
                 sdr += pr * fpow(d + g, 1.605f0); ttn += pr
@@ -181,7 +181,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
             @inbounds for i in 1:n
                 d = t.dbh[i]; sp = Int(t.species[i])
                 bark = variant_bratio(s, sp, d)          # nc/bratio.f
-                g = _mort_traj_g(t.diam_growth[i], d, bark, fint, yr)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)
                 ba = 0.0054542f0 * fpow(d + g, 2f0)
                 banew  += ba * (t.tpa[i] - killed[i])
                 badead += ba * killed[i]

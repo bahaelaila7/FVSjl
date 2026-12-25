@@ -2394,7 +2394,7 @@ end
 function rd_prin!(rd::RootDiseaseState, s::StandState)
     t = s.trees; n = t.n; ntot = n + Int(t.ndead); maxrr = Int(rd.maxrr)
     rd.probi = zeros(Float32, n); rd.probiu = zeros(Float32, n); rd.fprob = zeros(Float32, n)
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
+    fintr = dead_fintr(s)
     gros = s.plot.gross_space
     @inbounds for i in 1:ntot
         (i > RD_IRRTRE && rd.iprfl[i] != 4) && continue
@@ -2409,7 +2409,7 @@ function rd_prin!(rd::RootDiseaseState, s::StandState)
             ksp = Int(t.species[i]); base = Int(rd.irtspc[ksp])
             dbh = t.dbh[i]
             rtd = dbh < 3.5f0 ? 0.01f0 : 1.0f0 * RD_RSLOP[base] * RD_PROOT * dbh / 12.0f0
-            prob = i > n ? t.tpa[i] * fintr : t.tpa[i]
+            prob = i > n ? dead_prob(s, i, n) : t.tpa[i]
             probb = (prob / gros / fintr) * rd.sarea
             isl = _rd_ssiz(dbh, rd.stcut)
             idi = maxrr < 3 ? Int(rd.idityp[base]) : maxrr

@@ -1099,6 +1099,7 @@ mutable struct Calibration
     input_seq::Vector{Int32}
     # The cycle-0 dead records' PCT and PTBALT from that same CRATET DENSE (dead index k = record t.n+k), which
     # dbstrls.f reports on the inventory-year FVS_TreeList dead rows (no later DENSE touches IREC2..MAXTRE).
+    notre_dead_prob::Vector{Float32}   # PROB of the inventory-dead records as notre.f:119-124 leaves it (factors × FINT/FINTM)
     cratet_dead_pct::Vector{Float32}
     cratet_dead_ptbal::Vector{Float32}
     # PTBAA(IP) that CRATET DENSE's PTBAL leaves (dense.f:280 → ptbal.f XBALT): per point, live + every inventory-dead
@@ -1175,7 +1176,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     0f0,                                                             # cratet_rmsqd (IE calibration DGFASP)
     0f0,                                                             # cratet_oldba (BC dead-record crown dub)
     Int32[],                                                         # input_seq (record read order, cycle-0 only)
-    Float32[], Float32[],                                            # cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
+    Float32[], Float32[], Float32[],                                 # notre_dead_prob, cratet_dead_pct/ptbal (cycle-0 dead TreeList rows)
     Float32[],                                                       # cratet_ptbaa (CRATET PTBAL point BA)
     Float32[],                                                       # cratet_live_ptbal (CRATET PTBAL, live records)
     Float32[],                                                       # cratet_wk3 (CRATET DENSE live WK3)

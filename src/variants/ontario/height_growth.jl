@@ -165,7 +165,6 @@ Measured on FVSDataHardwood LD3001 (instrumented cratet.f): RMSQD 8.2343, BA 111
 """
 function on_cratet_dead_density(s::StandState)
     t = s.trees; n = t.n; nt = n + Int(t.ndead)
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     iseq = s.calib.input_seq
     ord = Int[]
     @inbounds for sp in 1:MAXSP
@@ -175,7 +174,7 @@ function on_cratet_dead_density(s::StandState)
     end
     tsumd2 = 0f0; tprob = 0f0; bat = 0f0
     @inbounds for j in ord
-        p = j > n ? t.tpa[j] * fintr : t.tpa[j]
+        p = j > n ? dead_prob(s, j, n) : t.tpa[j]
         d = t.dbh[j]
         tprob += p; tsumd2 += d * (d * p)
         d1 = (j > n && t.mort_code[j] == 9) ? 0f0 : d
@@ -203,14 +202,13 @@ The growth cycles recompute PCT from a fresh RDPSRT(.TRUE.) IND, so this is the 
 function on_cratet_dead_snapshot!(s::StandState)
     t = s.trees; n = t.n; nd = Int(t.ndead); nt = n + nd
     c = s.calib
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     # IND = IND1 (species-major read order, dead interleaved) + RDPSRT(.FALSE.) on the real DBH — the shared CRATET IND.
     dbh_real = t.dbh[1:nt]
     ord = bm_cratet166_ind(s, dbh_real, n, nt)
     # The backdating pass's WK5 = WK3·(WK3·PROB) (shared PCTILE, _pctile!): dead PROB×FINT/FINTM, IMC-9 dead WK3=0.
     tpa_dead = t.tpa[(n + 1):nt]
     @inbounds for j in (n + 1):nt
-        t.tpa[j] *= fintr
+        t.tpa[j] = dead_prob(s, j, n)
         t.mort_code[j] == 9 && (t.dbh[j] = 0f0)
     end
     pct = zeros(Float32, nt)

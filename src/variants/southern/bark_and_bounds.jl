@@ -98,52 +98,27 @@ Bound a predicted diameter increment `ddg` by the species large-tree taper
 end
 
 """
-    _bound_scale(dlo_v, dhi_v, sp, dbh, d_ib, dg5, sfint, sizcap) -> Float32
+    _dgbnd(dlo_v, dhi_v, sp, dbh, dg, sizcap, wcbnd, wsbnd, onbnd) -> Float32
 
-Apply `DGBND` to the **5-yr** diameter increment `dg5` (dgdriv.f:267-269), THEN scale the bounded
-increment to the `sfint`-year cycle (gradd.f:79-90: `DDS=(DG·(2·d_ib+DG))·(FINT/5)`,
-`DG=sqrt(d_ib²+DDS)−d_ib`) WITHOUT re-bounding. `sfint==5` ⇒ identity (just the bound).
+`CALL DGBND(ISPC,DBH(I),DG(I))` (dgdriv.f) on the YR-year increment, with the variant's own dgbnd.f:
+wcbnd: wc/dgbnd.f (WC/PN) — DGMAX envelope + DG≥0 floor, then the SIZCAP cap;
+wsbnd: ws/dgbnd.f — the per-species DGAMAX·DBH^DGBMAX·EXP(DGCMAX·DBH) envelope (DBH≥3), then SIZCAP;
+onbnd: canada/on/dgbnd.f — 6·exp(−0.03·DBH) ceiling and a 0 floor, NO SIZCAP term (TREESZCP reaches ON only through morts.f/htgf.f).
 """
-@inline function _bound_scale(dlo_v, dhi_v, sp::Integer, dbh::Real, d_ib::Real, dg5::Real,
-                              sfint::Real, sizcap::AbstractMatrix, yr::Real = 5f0, wcbnd::Bool = false,
-                              wsbnd::Bool = false, onbnd::Bool = false)::Float32
-    # wcbnd: the wc/dgbnd.f form (WC/PN) — DGMAX envelope + DG≥0 floor, then the same SIZCAP cap.
-    # wsbnd: ws/dgbnd.f — the per-species DGAMAX·DBH^DGBMAX·EXP(DGCMAX·DBH) envelope (DBH≥3), then SIZCAP.
-    # onbnd: canada/on/dgbnd.f — 6·exp(−0.03·DBH) ceiling and a 0 floor, NO SIZCAP term (TREESZCP reaches ON only through morts.f/htgf.f).
-    dg = onbnd ? _on_dgbnd(Float32(dbh), Float32(dg5)) :
-         wcbnd ? wc_dgbnd(Int(sp), Float32(dbh), Float32(dg5), sizcap[sp, 1], sizcap[sp, 3]) :
-         wsbnd ? ws_dgbnd(Int(sp), Float32(dbh), Float32(dg5), sizcap[sp, 1], sizcap[sp, 3]) :
-                 dg_bound(dlo_v, dhi_v, sp, dbh, dg5, sizcap)
-    s = Float32(sfint); y = Float32(yr)             # YR = the DG model's native period (SN 5, NE 10)
-    (s != y && dg > 0f0) || return dg               # gradd.f:79 IF(FINT.NE.YR .AND. DG.GT.0)
-    dib = Float32(d_ib)
-    dds = dg * (2f0 * dib + dg) * (s / y)
-    return sqrt(dib * dib + dds) - dib
-end
-
-# gradd.f:79-90 (base GRADD, every FVS build): DGDRIV/HTGF/REGENT/MORTS/TRIPLE all read DG on the YR-year basis of the DG
-# model; GRADD rescales it to FINT years only AFTER GRINCR, before MISTOE/UPDATE. The variants listed keep DG at YR through
-# GRINCR (the shared driver skips its FINT scaling) and rescale here — each measured with TIMEINT 5 against its live oracle
-# (tests/FVS<v> key, .sum rows differing: BM 45→10, EM 55→35, CI 55→13, EC 46→1, PN 53→0, WC 52→2, TT 55→39, UT 54→32, IE
-# closer in every column; ON exact; KT 55→27 with its cycle-1 WK1/OLDFNT fixes, kt/htgf.f:114 HTG=EXP(CON+HDGCOF·ln DG)
-# and kt/morts.f:201/:310 reading the 10-year DG; CR 55→27 with REGENT's SCALE2=YR/FNT, cr/regent.f:171,417-418). The
-# others still scale inside the DG driver: SN/NC (YR=5) and LS/NE/CS carry their own FINT-basis emulation in REGENT/MORTS
-# (the switch made LS 11→49, NE 13→52, CS 14→52), and OC/OP run ORGANON's driver. BC joined once its REGENT evaluates the
-# regent.f:1615-1625 DDS round trip with SCALE=YR/FINT (live FVSbc TIMEINT 5: YSM029-267 1 → 6 of 6 rows exact). WS/CA/SO
-# (ws|ca|so/regent.f SCALE2=YR/FNT, htgf.f/morts.f on the 10-year DG): WS 53→4, CA 24→6, SO 45→12. AK joins once its
-# DGF/REGENT read the /CONTRL/ YR=10 (ak/dgf.f:521 DGPRED=YR·BASEDG·PFMOD, ak/regent.f:200 SCALE2=YR/FNT) instead of the
-# TIMEINT cycle length: akt01 with TIMEINT 5, 54 → 0 of 56 rows off live FVSak_g16 (the 10-year key stays 0 of 56).
-_gradd_rescale(v::AbstractVariant) = v isa Ontario || v isa BlueMountains || v isa EasternMontana || v isa CentralIdaho ||
-                                    v isa EastCascades || v isa PacificNorthwest || v isa WestCascades || v isa Teton ||
-                                    v isa Utah || v isa InlandEmpire || v isa Kootenai || v isa CentralRockies ||
-                                    v isa WestSierra || v isa CentralCalifornia || v isa SouthCentralOregon ||
-                                    v isa SoutheastAlaska || v isa BritishColumbia || v isa Olympic || v isa OregonCoast
+@inline _dgbnd(dlo_v, dhi_v, sp::Integer, dbh::Real, dg::Real, sizcap::AbstractMatrix, wcbnd::Bool = false,
+               wsbnd::Bool = false, onbnd::Bool = false)::Float32 =
+    onbnd ? _on_dgbnd(Float32(dbh), Float32(dg)) :
+    wcbnd ? wc_dgbnd(Int(sp), Float32(dbh), Float32(dg), sizcap[sp, 1], sizcap[sp, 3]) :
+    wsbnd ? ws_dgbnd(Int(sp), Float32(dbh), Float32(dg), sizcap[sp, 1], sizcap[sp, 3]) :
+            dg_bound(dlo_v, dhi_v, sp, dbh, dg, sizcap)
 
 """
     gradd_dg_scale!(s, fint)
 
 gradd.f:79-90: `IF (ITRN.GT.0 .AND. FINT.NE.YR)` rescale every record's DG from the YR-year basis to FINT years:
 `DDS=(DG*(2.0*BARK*D+DG))*SCALE; DG=SQRT((D*BARK)**2+DDS)-BARK*D`, `BARK=BRATIO(IS,D,HT)` (pre-UPDATE HT), `DG≤0 ⇒ 0`.
+One rule for every variant: DGDRIV, HTGF, REGENT, MORTS and TRIPLE all read DG on the YR-year basis; this runs after GRINCR and before
+MISTOE/UPDATE. (SN, NC, LS, NE and CS used to scale early and undo it, 1-2 ULP off with cycles other than YR years, 2026-12-25.)
 """
 function gradd_dg_scale!(s::StandState, fint::Float32)
     yr = htg_period(s.variant)

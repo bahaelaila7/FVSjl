@@ -15,37 +15,9 @@
 const SDI_EXP = -1.605f0
 const PRETZSCH_SDIK = 0.02483133f0
 
-# Mortality self-thinning trajectory growth (morts.f:225/583/690). FVS runs MORTS
-# *before* GRADD's concave sqrt rescaling, so every SDI/size-cap diameter trajectory
-# uses the 5-yr DG *linearly* extrapolated to FINT years: G = DG_5/BARK · FINT/5.
-# We only retain the sqrt-scaled fint-year growth, so recover DG_5 from it first.
-# Identity at fint=5 ⇒ snt01 and all 5-yr scenarios stay bit-exact.
-# `yr` = the growth-model native period (FVS /CONTRL/ YR): 5 for SN, 10 for NE. The
-# Fortran is `G = (DG/BARK)·(FINT/YR)`; this reconstructs the YR-year DG from the stored
-# fint-year increment, then linearly extrapolates by FINT/YR. Identity at fint==yr.
-#
-# ★ This squaring+sqrt reconstruction is FAITHFUL, not a jl artifact (task #70, REFUTED 2026-07-06).
-# I tried threading the clean bounded-native 5-yr DG straight through (stash `mort_dg` at growth time,
-# skip the roundtrip). Result: every native 5-yr class stayed bit-exact (identity branch), but the
-# NON-native cycles (timeint10/cycleat/s5/s9) REGRESSED — BA drifted off the live golden by whole trees
-# (129 vs 127) that had been BIT-EXACT with this reconstruction. i.e. live FVS's own Float32 op-sequence
-# matches THIS roundtrip, not the clean direct DGb (FVS's MORTS reads the FINT-scaled DG and recovers the
-# linear increment the same squaring/sqrt way — the two agree in ℝ but differ ~1 ULP in Float32, and the
-# knife-edge kill flips on that ULP). So the reconstruction is the correct Float32 path; do NOT "simplify"
-# it to a direct native stash. The timeint10 residual is the mortality knife-edge, NOT this roundtrip.
-@inline function _mort_traj_g(dg_ib_fint::Float32, dbh::Float32, bark::Float32, fint::Float32, yr::Float32 = 5f0)
-    fint == yr && return dg_ib_fint / bark    # exact identity — avoid the sqrt roundtrip's 1-ULP noise
-    dib  = dbh * bark
-    ddsf = (dg_ib_fint + dib)^2 - dib * dib   # fint-year inside-bark DDS
-    ddsy = ddsf * (yr / fint)                 # back to YR-year DDS
-    dgy  = sqrt(dib * dib + ddsy) - dib       # YR-year inside-bark DG
-    return (dgy / bark) * (fint / yr)         # outside-bark, linear FINT extrapolation
-end
-# MORTS's G for a variant whose DG is still on the YR-year basis at MORTS (gradd.f:79-90 rescales it only after
-# GRINCR — _gradd_rescale): morts.f `G = (DG(I)/BARK) * (FINT/YR)` directly; otherwise jl's FINT-year DG is taken back
-# to YR years first (_mort_traj_g).
-@inline _mort_g(s::StandState, dg::Float32, dbh::Float32, bark::Float32, fint::Float32, yr::Float32) =
-    _gradd_rescale(s.variant) ? (dg / bark) * (fint / yr) : _mort_traj_g(dg, dbh, bark, fint, yr)
+# morts.f:225/583/690 `G = (DG(I)/BARK) * (FINT/YR)`: MORTS runs before gradd.f:79-90 rescales DG to the cycle length, so DG is
+# still the YR-year increment (YR = the growth model's own period: 5 in SN and NC, 10 elsewhere) and is extended linearly.
+@inline _mort_g(dg::Float32, bark::Float32, fint::Float32, yr::Float32)::Float32 = (dg / bark) * (fint / yr)
 # Background-mortality coefficients (PMSC/PMD) and SDIMAX defaults live in
 # data/southern/species_coefficients.csv (mort_bkgd_intercept/mort_bkgd_dbh).
 
@@ -365,7 +337,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             d < dthresh && continue
             pr = t.tpa[i]
             bark = _mbark(t.species[i], d, t.height[i])
-            g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)   # morts.f:225 (linear FINT extrap)
+            g = _mort_g(t.diam_growth[i], bark, fint, yr)   # morts.f:225 (linear FINT extrap)
             ciobds = 2f0 * d * g + g * g              # morts.f:223-224 CIOBDS=(2.0*D*G+G*G); SD2SQ+P*(D*D+CIOBDS)
             sd2sq += pr * (d * d + ciobds)            #   (d² + (2dg+g²)) — NOT Julia's left-assoc (d²+2dg)+g²
             sdq0  += pr * fpow(d, 2f0)                # morts.f:225 P*(D)**2. — REAL exponent ⇒ gfortran powf(D,2.) (≠ D·D on ~0.07% of inputs), then ·P
@@ -457,7 +429,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
                 # does not do (verified vs an instrumented morts.f: FVS cycle-1 = ONE pass,
                 # tn10=516.50). Identical to the old form at fint=5 (both = dg/bark), so
                 # snt01 and every 5-yr scenario stay bit-exact.
-                g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)
                 if zeide
                     sdr += pr * fpow(d + g, 1.605f0)                    # morts.f:588 (D+G)**(1.605)
                 else
@@ -535,7 +507,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             # G is the OUTSIDE-bark, LINEARLY FINT-extrapolated 5-yr increment
             # (sn/morts.f:692 — `(DG/BARK)·(FINT/5)`), same trajectory as the SDI
             # self-thinning calc above. NOT the raw sqrt fint-year diam_growth.
-            g = _mort_g(s, t.diam_growth[i], d, _mbark(sp, d, t.height[i]), fint, yr)
+            g = _mort_g(t.diam_growth[i], _mbark(sp, d, t.height[i]), fint, yr)
             if (d + g) >= sc[sp, 1]
                 kc = min(t.tpa[i] * sc[sp, 2] * fint / yr, t.tpa[i])
                 killed[i] < kc && (killed[i] = kc)
@@ -554,7 +526,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             for i in 1:n
                 d = t.dbh[i]
                 bark = _mbark(t.species[i], d, t.height[i])
-                g = _mort_g(s, t.diam_growth[i], d, bark, fint, yr)   # morts.f:721 `(DG/BARK)·(FINT/YR)` (linear)
+                g = _mort_g(t.diam_growth[i], bark, fint, yr)   # morts.f:721 `(DG/BARK)·(FINT/YR)` (linear)
                 de2 = 0.0054542f0 * fpow(d + g, 2f0)                     # morts.f:717-718 (0.0054542*(D+G)**2.) — powf
                 banew  += de2 * (t.tpa[i] - killed[i])
                 badead += de2 * killed[i]

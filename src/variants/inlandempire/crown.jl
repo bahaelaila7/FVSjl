@@ -402,7 +402,6 @@ function ie_seed_backdated_oldpct!(s::StandState; bratio = nothing)
     have_bagr = sn > 0; have_bagr && (bagr /= Float32(sn))
     # WK5 = WK3²·PROB (CHAR for PCTILE). Live: WK3 = backdated diameter (dense.f:118-128). Dead: HISTORY 6/7 →
     # WK3 = DBH with PROB×FINT/FINTM (notre.f); HISTORY 8/9 → WK3 = 0 (dense.f:86); DBH is kept for the sort key.
-    fintr = s.control.growth_fintm > 0f0 ? s.control.growth_fint / s.control.growth_fintm : 1f0
     char = Vector{Float32}(undef, ntot)
     key  = Vector{Float32}(undef, ntot)
     @inbounds for i in 1:nlive
@@ -423,7 +422,7 @@ function ie_seed_backdated_oldpct!(s::StandState; bratio = nothing)
         i = nlive + j; d = t.dbh[i]; key[i] = d
         h = Int(t.history[i])
         # HISTORY 8/9 (older dead, IMC=9) → WK3=0; HISTORY 6/7 (recent dead, IMC=7) → WK3=DBH, PROB inflated
-        char[i] = h >= 8 ? 0f0 : (d*d * t.tpa[i] * fintr)
+        char[i] = h >= 8 ? 0f0 : (d*d * dead_prob(s, i, nlive))
     end
     # INDEX = current-DBH descending (cratet.f:189 RDPSRT), then PCTILE cumulative-from-smallest (pctile.f).
     idx = Vector{Int32}(undef, ntot)

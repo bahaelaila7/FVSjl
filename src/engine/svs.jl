@@ -507,7 +507,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
     nplt = max(sv.isvinv, maximum(Int(t.plot_id[r]) for r in recs))
     ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
     ntoadd = zeros(Int, nd); fracad = zeros(Float32, nd); nobts = zeros(Int, nd)
-    pr = Float32[(t.tpa[r] * (fint / fintm)) * (fintm / fint) for r in recs]   # PROB(II)·(FINTM/FINT)
+    pr = Float32[dead_prob(s, r, t.n) * (fintm / fint) for r in recs]   # PROB(II)·(FINTM/FINT)
     for k in 1:nd
         i = Int(t.plot_id[recs[k]])
         ppp[i] = sv.imetric == 0 ? pr[k] + ppp[i] : (pr[k] / _SV_ACRtoHA) + ppp[i]
