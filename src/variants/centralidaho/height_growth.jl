@@ -99,11 +99,8 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
             htg = htg * scale * xht
         end
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
-        cap = ctl.sp_size_cap[sp, 4]
-        if hti + htg > cap
-            htg = cap - hti; htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        t.temhtg[i] = htg                          # ci/htgf.f:464 TEMHTG (copies: htgf_triple_cap! / ci_triple_htg!)
+        t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # :478-481 SIZCAP(ISPC,4)
     end
     return s
 end
@@ -113,7 +110,7 @@ end
 
 ci/htgf.f:481-512 (LTRIP): the NI-section species (CASE DEFAULT: 1-10, 18) give each tripled copy its own HTG
 from the COPY's spread DG — `EXP(CON+HDGCOF·ALOG(DG(ITFN)))+BIAS`, floored at 0.1, ×SCALE·XHT, with the central
-record's CON; species 11-17/19 copy TEMHTG (the central value), which copy_tree! already gives them. height_growth!
+record's CON; species 11-17/19 copy TEMHTG (htgf_triple_cap!). height_growth!
 only computed the central HTG, so every NI copy inherited it (CI FIA 753185544290487 cycle 1: DF copies HTG 4.336
 /4.336 vs live 4.899/3.846). No MISHGF on copies. Deterministic (no draw); small trees are overwritten afterwards
 by REGENT, as in FVS (REGENT runs after HTGF and blends HTG(K) of each copy's own slot).
@@ -137,14 +134,12 @@ function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
-        function copy_htg(dgc::Float32)::Float32
-            e = dgc > 0.0f0 ? fexp(con + hdgcof * flog(dgc)) : 0.0f0     # ALOG(0)=-Inf ⇒ EXP term 0
-            h = e + CI_HTBIAS; h < 0.1f0 && (h = 0.1f0)
-            h = h * scale * xht
-            (hti + h > cap) && (h = max(cap - hti, 0.1f0))
-            return h
-        end
-        htgU[i] = copy_htg(dgU[i]); htgL[i] = copy_htg(dgL[i]); htg_copy[i] = true
+        u = stash.nlive + 2i - 1
+        # :488-490 / :504-506 (both copies floor first), capped (:495-498 / :511-514) against HT(ITFN) — the copy's future
+        # slot, stale until TRIPLE writes it
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, CI_HTBIAS, scale, xht, true), t.stale_ht[u + 1], cap)
+        htg_copy[i] = true
     end
     return s
 end

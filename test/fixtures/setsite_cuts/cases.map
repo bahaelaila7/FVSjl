@@ -86,3 +86,7 @@ cut_on_eff on -
 cut_on_eff3 on -
 cut_on_half on -
 cut_on_two on -
+cut_on_sdi on -
+cut_on_sdi0 on -
+cut_on_sdi1 on -
+cut_on_sdi2 on -

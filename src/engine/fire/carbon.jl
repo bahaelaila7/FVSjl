@@ -130,18 +130,8 @@ end
     # PULPV+SCFV = (MCF−SCF)+SCF (a Float32 round trip, ≠ MCF by an ULP) and truncates for broken tops (CFTOPK).
     _r9_east(s.variant) && return r9_natcrs_cuft(s, sp, d, h)[2]
     s.variant isa Southern || return s.trees.merch_cuft_vol[i]
-    d < 1f0 && return 0f0                                 # volinit.f:168 DBH<1 ⇒ no volume
-    c = s.control
-    if d >= c.sp_scf_dbhmin[sp]
-        prod = "01"; stump = c.sp_scf_stump[sp]; mtopp = c.sp_scf_topd[sp]
-    else
-        prod = "02"; stump = c.sp_stump_ht[sp];  mtopp = c.sp_top_diam[sp]
-    end
-    v, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-    d >= c.sp_dbh_min[sp] || return 0f0                   # NATCRS MCF; no CFTOPK (LTKIL=.FALSE. for live)
-    # fvsvol.f:337-347 Region-8 "≥10 ft of product": a prod-01 sawlog shorter than 10 ft keeps only the topwood
-    (prod == "01" && ht1prd < 10f0) && return v[7]
-    return v[4] + v[7]
+    lg = fmsvol_legacy(s, sp, d, h); lg === nothing || return lg[2]   # METHC off NVEL: CFVOL/OCFVOL ⇒ 0 (legacy_vol.jl)
+    return r8_natcrs_cuft(s, sp, d, h)[2]                 # NATCRS MCF; no CFTOPK (LTKIL=.FALSE. for live)
 end
 
 """

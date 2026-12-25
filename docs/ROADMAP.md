@@ -1,6 +1,6 @@
 # FVSjl — roadmap
 
-_Last updated 2026-12-20 (integ-1220). Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
+_Last updated 2026-12-25. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
 **[DOCTRINE.md](DOCTRINE.md)**. (Supersedes the per-cluster scoping docs `WESTERN_UNPORTED_VARIANTS_ROADMAP.md`,
 `WESTERN_ROLLOUT_GOAL.md`, `CS_GOAL.md`/`LS_GOAL.md`/`NE_GOAL.md`, whose port phases are complete.)_
 
@@ -17,10 +17,22 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
 | 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
-| 4 | Certification pass: re-audit every CORNER entry against the live oracle, close or justify each OPEN entry, FIA full-population re-sweeps, full suite on the final tip | **in progress** — code items first, ONE certification sweep after (user 2026-12-23: no sweep/resweep cycles); integ-1223c (2026-12-23) landed the calibration / ORGANON / CUTS / DO-220 / fire-MortPA items (tiered ALL 0, suite 162,896/0). Open code items: FORKOD FVS03 + per-variant reservation codes + always-written DBS case (in p4-code), CI Region-1 volume (forest 117), KT 621 / OP 800 / SO 799 / ON forest codes, IE AUTALLY divergence, rd/rdrate.f OOB, event-monitor functions, OC/OP ECON per-log volumes, INPFILE, OP SMC. Earlier: upstream FVS 5fa2d247 + NVEL 3d9780d reconciled and every golden re-blessed from the new oracles (integ-1220, 2026-12-20: tiered ALL 0 of 12.47M cells, suite 142,084/0/0/7); 6 upstream changes FVSjl does not model left unported (UPSTREAM_RECONCILE_2026-12.md class d); eastern FIA full-population sweep restarted from 0 on the new oracles and the restored FIA data (FVS-prep 3.0.1, 1.43M stands; fractional DG_MEASURE fix landed); R9CLARK >20-log VOL zeroing kept as an FVS bug (7 stands; jl keeps the volume); integ-1220b (2026-12-20 evening, suite 142,594/0/0/7): THINRDEN/THINRDSL, eastern print_boundary residuals 66/66 bit-exact, western sweep started (NC: redwood PRD + READCORD fixed, dense-stand crown floors); integ-1220c (suite 143,315/0/0/7): THINMIST + MISTPREF ported, THIN* species decode; integ-1220d (suite 143,607/0/0/7): NC sweep residuals 0, CWEQN/DEFECT/SPCODES/ALSOTRY/DATASCRN/LOCATE/labels ported, UT/IE broken-top dub; open: IF/THEN keyword drops, PTGROUP in SETPTHIN, ORGANON ORIN 2026-12-21 integ-1221a: every TT sweep divergence closed (4 TT fixes), shared HTG-missing and TKILL H≥4.5 fixes, keywords inside IF/THEN + event-monitor variables + ORGANON ORIN, EM/WC/CA crown residuals; tiered ALL 0, suite 144,624/0/0/7. 2026-12-21 integ-1221b: MGMTID keyword, cuts.f trivial-remainder cut, esplt2 nonstockable-point IPTIDS; tiered ALL 0, suite 144,708/0/0/7. integ-1221c: UT sweep residue closed (GLIM, PCTRED cap), HTGMULT in 12 western variants, OC Region-5, ORGANON input edits, AK region merch rules, FVS_Stats_*/FVS_Regen_Ingrow; suite 145,221/0/0/7. FIA sweep now interleaves the regime matrix (none / thinbba / plant / simfire + western mistletoe / root disease / climate). integ-1221d: CS >20-log board feet, PN CCF floor + DB site species; suite 145,263/0/0/7. integ-1221e: western multiplier keywords (MORTMULT/REGHMULT/REGDMULT/READCORH), BM SBB cap, WC coefficients; suite 145,808/0/0/7. integ-1221f: western sweep residue (WC/CR/CA incl. simfire/rootdis/plant/mistletoe/thinbba stands) closed; suite 145,905/0/0/7. integ-1221g: eastern sweep residue (SN/CS/LS incl. fire/plant/thin) closed + CS essprt live-crash patch; suite 145,954/0/0/7. integ-1221h: varmrt IFIX-overflow live-crash guard (13 files) + CI/IE/SO/WS/BM/Climate sweep residue; suite 146,088/0/0/7. 2026-12-22 integ-1222: oracles rebuilt as strict upstream (FVS 5fa2d247 + NVEL 3d9780de + only the 15 FVS / 3 NVEL patches reported upstream, upstream makefile flags — no -fno-automatic): 23/24 variants byte-identical on every tiered case, BC changed by design and matched; a signalling-NaN poison build is byte-identical on all 15,990 tiered outputs, so nothing reads an unset local; plus eastern/western sweep residue round 3 (all 102 queued western digs bit-exact); suite 146,152/0/0/7. 2026-12-23 integ-1223: every COMPRS extension hook (FFE/RD/WPBR/SVS), COMCUP order, ESCPRS establishment triggers, and a cycle-1 SIMFIRE dead-fuel fix that reached 14 variants (found by building fixtures for the unported paths — the sweep never burns in cycle 1); tiered ALL 0, suite 161,267/0/0/7.; integ-1223b (2026-12-23, suite 161,567/0/0/7, tiered ALL 0): SVS engine + fire path, cycle-1 thin seeds + YARDLOSS dated activity, CR cycle-1 fire under-kill (Black Hills crown group 25, snag BD) found by the new `simfire1` sweep regime, TALLY/ESFLTR/DO-220/RD-regen establishment follow-ups; targeted sweep backfill running |
+| 4 | Certification pass: finish every code item, then one FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress** — code items first, ONE certification sweep after (user, 2026-12-23: no sweep/resweep cycles). See "Phase 4" below |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
-## Phase 3 — remaining work, in priority order
+## Phase 4 — remaining work, in order
+
+1. **Code items still open** (2026-12-25): per-plot site data (database, TREEDATA, PLOTINFO); SETSITE to habitat 570 in IE and KT;
+   crown ratio of planted larch in CI; three last-digit differences (PN SS/SP saplings, OC stands of only OH and RW, CR woodland
+   fuels); the remaining VOLEQNUM equation families. Finished items: [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
+2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
+3. **One certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
+   the VARMRT endless loops had been recorded as timeouts.
+4. Close what the sweep finds, re-check the corner entries, and certify.
+
+Out of scope: ACD (Acadian). It is a separate variant in the FVS tree and the user decided to leave it out.
+
+## Phase 3 (done) — work list, kept for reference
 
 Priority set by the user on 2026-10-05: **eastern variants first** (CS, LS, NE, ON). CS/LS/NE reached 0 the same day; ON is the remaining eastern item. Subagents (max two, Opus) run per the 2026-11-09 rule; the coordinator re-measures and reviews every branch before integration.
 
@@ -43,7 +55,7 @@ Shared items found during phase 3, owned by the western-tail round: FVS_Carbon `
 (BIOREM(2) harvest terms); FLAMEADJ with FLMULT≠1 skipped the crown-fire path; SO activity-fuel consumption; EC/NC/WC
 root-disease cycle-1 WK1; EM NOAUTOES+PLANT planted birth heights; remaining `NORMHT*0.01` sites.
 
-## Timeline
+## Timeline (history; the FIA sweeps below were stopped on 2026-12-23 and are replaced by the one certification sweep)
 
 | | Estimate (2026-10-07; re-based 2026-12-20 below) |
 |---|---|

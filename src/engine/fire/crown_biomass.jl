@@ -49,15 +49,43 @@ const _FM_P2T = 0.0005f0           # FMPARM P2T: pounds → tons
         tcf, mcf = r9_natcrs_cuft(s, sp, d, h)
         return merch ? mcf : tcf
     end
-    c = s.control
+    lg = fmsvol_legacy(s, sp, d, h)                       # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl)
+    lg === nothing || return merch ? lg[2] : lg[1]
+    tcf, mcf = r8_natcrs_cuft(s, Int(sp), d, h)
+    return merch ? mcf : tcf                              # FMSVL2's MAX(X,MCF) for SN; TCF is the gross total
+end
+
+"""
+    r8_natcrs_cuft(s, sp, d, h) -> (TCF, MCF)
+
+The NATCRS call of FFE's FMSVOL/FMSVL2 (fire/base/fmsvol.f:118-123, IT = -1, no top-kill) for SN: R9CLARK on a region-9 forest
+(IFOR 14/15 = 905, 908), else R8 Clark. IT <= 0
+skips the cubic call's "10 ft of product" rule (fvsvol.f:331-342); the separate board call's own copy (fvsvol.f:488-491, only
+when VEQNNB or its standards differ from the sawtimber ones and D >= BFMIND) still zeroes TVOL(4).
+"""
+function r8_natcrs_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
+    (s.plot.forest_idx == 14 || s.plot.forest_idx == 15) && return r9_natcrs_cuft(s, sp, d, h)   # '900CLKE', as compute_volumes_ne!
+    (d < 1f0 || h <= 0f0) && return (0f0, 0f0)            # volinit.f:168 DBH<1
+    c = s.control; eq = s.species.vol_eq[sp]
     if d >= c.sp_scf_dbhmin[sp]
         prod = "01"; stump = c.sp_scf_stump[sp]; mtopp = c.sp_scf_topd[sp]
     else
         prod = "02"; stump = c.sp_stump_ht[sp]; mtopp = c.sp_top_diam[sp]
     end
-    v, _, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-    # `merch=true` returns merch cubic v[4] — FMSVL2's MAX(X,MCF) for SN. v[1] is gross (TCF).
-    return merch ? v[4] : v[1]
+    topd = c.sp_top_diam[sp]
+    if nvbeq_form(eq)
+        v1, v4, v7, _, _ = nvbeq_cf(s, sp, eq, d, h, prod, mtopp, topd, stump, true, 0f0)
+    else
+        v, _, _ = _R8CLARK_VOL(eq, d, h, mtopp, topd, stump, prod)
+        v1 = v[1]; v4 = v[4]; v7 = v[7]
+    end
+    bfeq = isempty(c.sp_bf_vol_eq) ? eq : c.sp_bf_vol_eq[sp]
+    if d >= c.sp_bf_dbhmin[sp] && (bfeq != eq || c.sp_bf_dbhmin[sp] != c.sp_scf_dbhmin[sp] ||
+                                   c.sp_bf_stump[sp] != c.sp_scf_stump[sp] || c.sp_bf_topd[sp] != c.sp_scf_topd[sp])
+        _, bht1, _ = _R8CLARK_VOL(bfeq, d, h, c.sp_bf_topd[sp], topd, c.sp_bf_stump[sp], "01"; spflg = false)
+        bht1 < 10f0 && (v4 = 0f0)
+    end
+    return (max(v1, 0f0), d >= c.sp_dbh_min[sp] ? max(v4 + v7, 0f0) : 0f0)
 end
 
 # Jenkins total-aboveground (kg) coefficient pair (b0, b1) selected by the tree's
@@ -243,8 +271,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         # FVS uses FMSVL2 = MAX(X, MCF) (merch cubic with the tiny-tree cone floor X=0.005454154·H), NOT
         # the gross cuft — gross over-counted the small-tree bole → crown size-2 over (sp33 d1.5-2.2 1.5-2×).
         # ON: fire/base/fmsvol.f's VARACD test leaves 'ON' on the MAX(X,TCF) branch (LMERCH=.FALSE.), TCF = OCFVOL.
-        vt  = max(0.005454154f0 * hmin, (s.variant isa SoutheastAlaska && !s.control.fia_nvb) ? ak_tree_vol(s, Int(sp), dmin, hmin)[2] :
-                                        s.variant isa Ontario ? on_ocfvol(s, Int(sp), dmin, hmin)[1] :
+        vt  = max(0.005454154f0 * hmin, s.variant isa Ontario ? on_fmsvol(s, Int(sp), dmin, hmin)[1] :
                                         _fm_cuft(s, sp, dmin, hmin; merch = true))
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree
         vt2 = 0.0015f0 * dmin * dmin * hmin           # cone vol of the DBHMIN tree

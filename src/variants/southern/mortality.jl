@@ -631,6 +631,9 @@ fire=FIRKIL + regular=WK2−FIRKIL).
     end
     if _r9_east(s.variant)        # CS/LS/NE: NATCRS = R9 Clark merch cubic (CS was on SN's R8 path below ⇒ 0)
         return r9_natcrs_cuft(s, sp, d, h)[2]
+    elseif h > 0f0 && (lg = fmsvol_legacy(s, sp, d, h)) !== nothing
+        # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl) — the western VOL2HT basis TCF, SN's MCF
+        return s.variant isa Southern ? lg[2] : lg[1]
     elseif s.variant isa Klamath
         # NC vol_eq are EMPTY (NVEL WO2W/DVE) ⇒ _R8CLARK_VOL returns 0 ⇒ snag bole collapses to the cone
         # floor ⇒ the >3" down-wood pool shrinks. Use NC's total cubic (FMSVOL TCF), matching compute_volumes_nc!.
@@ -652,12 +655,7 @@ fire=FIRKIL + regular=WK2−FIRKIL).
         # the mortality snag bole collapsed to the cone floor (IE no-fire Standing_Dead flat ~1.6 vs live 12.8).
         return ffe_west_snag_bole(s, sp, d, h)
     else
-        prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-            ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-        vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-        mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-        (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-        return mcuft
+        return r8_natcrs_cuft(s, sp, d, h)[2]
     end
 end
 

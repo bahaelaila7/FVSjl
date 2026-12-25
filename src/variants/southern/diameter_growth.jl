@@ -1638,6 +1638,61 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
 end
 
 """
+    htgf_cap(htg, ht, cap) -> Float32
+
+The HTGF/REGENT size-cap test every variant repeats per record (e.g. ut/htgf.f:740-743, :751-754, :760-763):
+`IF((HT+HTG).GT.SIZCAP(ISPC,4)) THEN HTG=SIZCAP(ISPC,4)-HT; IF(HTG.LT.0.1) HTG=0.1`.
+"""
+@inline htgf_cap(htg::Float32, ht::Float32, cap::Float32) = (ht + htg) > cap ? max(cap - ht, 0.1f0) : htg
+
+"""
+    ni_copy_htg(dgc, con, hdgcof, bias, scale, xht, floor_first) -> Float32
+
+A tripled copy's own NI-form large-tree height increment (ie/htgf.f:321-339, ci/htgf.f:487-507, kt/htgf.f:141-154,
+em/htgf.f:394-411): `HTG(ITFN)=EXP(CON+HDGCOF*ALOG(DG(ITFN)))+BIAS` with the central's CON, floored at 0.1 and scaled
+by SCALE·XHT — the upper copy floors first, the lower copy (IE/KT/EM) scales first (`floor_first=false`). DG ≤ 0 ⇒ the
+EXP term is 0 (docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)"). No MISHGF; the caller applies the stale-slot size cap.
+"""
+@inline function ni_copy_htg(dgc::Float32, con::Float32, hdgcof::Float32, bias::Float32, scale::Float32, xht::Float32,
+                             floor_first::Bool)::Float32
+    v = (dgc > 0f0 ? fexp(con + hdgcof * flog(dgc)) : 0f0) + bias
+    if floor_first
+        v < 0.1f0 && (v = 0.1f0); v = v * scale * xht
+    else
+        v = v * scale * xht; v < 0.1f0 && (v = 0.1f0)
+    end
+    return v
+end
+
+"""
+    htgf_triple_cap!(state, stash)
+
+The LTRIP block that closes every variant's large-tree HTGF record (sn/htgf.f:282-307, ut/htgf.f:736-762,
+ie/htgf.f:299-347, nc/htgf.f:277-302, bm/htgf.f:546-571, …): `TEMHTG=HTG(I)` is taken BEFORE the central's size cap,
+then `ITFN=ITRN+2*I-1; HTG(ITFN)=TEMHTG` and `HTG(ITFN+1)=TEMHTG`, each capped against `HT(ITFN)` / `HT(ITFN+1)` — the
+copies' FUTURE slots, which TRIPLE (grincr.f:543, triple.f:64 `HT(ITFN)=HT(I)`) has not written yet, so the test reads
+the height TREDEL left in the slot (`t.stale_ht`, 0 for a slot never used): a copy usually escapes the cap that holds
+its central record. Each variant's height_growth! stores TEMHTG in `t.temhtg[i]` (−1 ⇒ the record never reached
+the LTRIP block); this pass turns it into the copies' increments (`stash.htgU/htgL`, `htg_copy`), which REGENT's
+blends read as HTG(K), FIXHTG scales with the central (grincr.f:516-521) and triple_records! hands to the copies.
+Variants whose copies take a per-copy increment from their own DG (IE/CI/KT/EM NI section, WS) overwrite them after.
+"""
+function htgf_triple_cap!(s::StandState, stash)
+    stash === nothing && return s
+    t = s.trees; nlive = stash.nlive; sc = s.control.sp_size_cap
+    @inbounds for i in 1:nlive
+        g = t.temhtg[i]
+        g < 0f0 && continue
+        cap = sc[t.species[i], 4]
+        u = nlive + 2i - 1
+        stash.htgU[i] = htgf_cap(g, t.stale_ht[u], cap)
+        stash.htgL[i] = htgf_cap(g, t.stale_ht[u + 1], cap)
+        stash.htg_copy[i] = true
+    end
+    return s
+end
+
+"""
     triple_records!(state, stash)
 
 TRIPLE (triple.f): split each of the `stash.nlive` original live records into 3
@@ -1688,18 +1743,10 @@ function triple_records!(s::StandState, stash)
         # small-tree records carry per-record height increments (REGENT random effect); large NI-section
         # records carry a per-copy HTG recomputed from the copy's spread DG (htgf.f triple branch, via
         # ie_triple_htg!). Both are stored in htgU/htgL; htg_copy marks the large-tree case.
+        # (every large-tree copy whose HTGF reached the LTRIP block has htg_copy set — htgf_triple_cap! / the per-copy
+        # DG passes; FIXHTG scaled htgU/htgL with the central, grincr.f:516-521)
         if is_small[i] || htg_copy[i]
             t.ht_growth[u] = htgU[i]; t.ht_growth[l] = htgL[i]
-        elseif s.variant isa Southern && t.temhtg[i] >= 0f0
-            # htgf.f:292-307 (LTRIP): each copy gets the UNCAPPED TEMHTG, then is capped against HT(ITFN) of its
-            # future slot — which TRIPLE has not written yet, so FVS reads what TREDEL left there (t.stale_ht; 0 if
-            # never used). The copy's own HT is set to the central's afterwards (SVTRIP, copy_tree! above).
-            sc4 = s.control.sp_size_cap[t.species[i], 4]
-            for (k, hk) in ((u, t.stale_ht[u]), (l, t.stale_ht[l]))
-                g = t.temhtg[i]
-                (hk + g) > sc4 && (g = max(sc4 - hk, 0.1f0))
-                t.ht_growth[k] = fixhtg_scale(s, i, g)   # grincr.f:451-525 FIXHTG scales HTG(ITFN)/HTG(ITFN+1) AFTER the HTGF cap
-            end
         end
         t.tpa[i] *= 0.60f0; t.mort_pa[i] *= 0.60f0
         # FMTRIP (fmtrip.f:36) FMPROB(ITFN)=FMPROB(I)*WEIGHT for .25/.15, then triple.f:147 FMTRIP(ITFN,I,0.6) with ITFN

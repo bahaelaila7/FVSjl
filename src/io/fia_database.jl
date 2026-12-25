@@ -16,27 +16,25 @@
 using SQLite
 using DBInterface
 
-# Run `sql` (with %StandID% / %Stand_CN% substituted by `sid`) and return every row
-# as a Dict{String,Any} keyed by UPPERCASE column name; SQLite NULL stays `missing`.
-# A StandSQL / TreeSQL the database rejects: "SQL COMMAND FAILED" + RCDSET 2 and nothing is read (dbsstandin.f:199-206,
-# dbsin.f:357-368) ⇒ nothing.
-function _fia_rows_or_fail(s, db::SQLite.DB, sql::AbstractString, sid::AbstractString)
+# Every row of `sql` as a Dict{String,Any} keyed by UPPERCASE column name (SQLite NULL stays `missing`); a command the
+# database rejects ⇒ RCDSET 2 and nothing. The database is opened READ-ONLY (URI mode=ro, immutable=1): FVSjl only ever SELECTs
+# from it and must never create, modify or journal the source file.
+function _fia_rows(s::StandState, dbpath::AbstractString, sql::AbstractString)
+    db = SQLite.DB(startswith(dbpath, "file:") ? dbpath : "file:$(dbpath)?mode=ro&immutable=1")
     try
-        return _fia_rows(db, sql, sid)
+        return _fia_rows(db, sql)
     catch e
         e isa SQLite.SQLiteException || rethrow()
         rcdset!(s, 2)
         return nothing
+    finally
+        SQLite.close(db)
     end
 end
 
-function _fia_rows(db::SQLite.DB, sql::AbstractString, sid::AbstractString)
-    q = sql
-    for tok in ("%StandID%", "%Stand_ID%", "%StandCN%", "%Stand_CN%", "%STANDID%")
-        q = replace(q, tok => sid)
-    end
+function _fia_rows(db::SQLite.DB, sql::AbstractString)
     out = Dict{String,Any}[]
-    for r in DBInterface.execute(db, q)
+    for r in DBInterface.execute(db, sql)
         d = Dict{String,Any}()
         for nm in propertynames(r)
             key = uppercase(String(nm)); v = getproperty(r, nm)
@@ -95,6 +93,11 @@ plot/control state — the STDINFO/SITECODE/DESIGN/GROWTH-card equivalent (dbsst
 """
 function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     p = s.plot; c = s.control
+    # DBCN (dbsstandin.f:486-492; metric :562-568): a STANDCN card wins, else the row's STAND_CN, left-adjusted, CHARACTER*40.
+    # The non-metric builds opened the case before this, so FVS_Cases keeps the older value (case_cn).
+    if isempty(strip(c.stand_cn)) && _fia_present(d, "STAND_CN")
+        c.stand_cn = String(first(strip(string(d["STAND_CN"])), 40))
+    end
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
@@ -126,22 +129,11 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # ASPECT degrees → radians (TRNASP ×0.0174533); SLOPE percent → fraction (PLOT.F77)
     _fia_present(d, "ASPECT") && (p.aspect = _fia_f32(d, "ASPECT", 0f0) * 0.0174533f0)
     _fia_present(d, "ASPECT") && (p.aspect_deg = trunc(Int32, _fia_f32(d, "ASPECT", 0f0)))   # IASPEC=IFIX(ASPECT), initre.f:436
-    # SLOPE: grinit.f:226 defaults a MISSING/NULL slope to 5.0% (→0.05 fraction) BEFORE the DB
-    # overrides it — all 4 variants (sn/ne/cs/grinit.f:221-226 SLOPE=5.0). jl previously left a
-    # missing slope at the 0.0 constructor default, which zeroed the DGF slope/aspect DGCON term
-    # (TANS·SLOPE + FCOS·SLOPE·cos(ASP) + FSIN·SLOPE·sin(ASP), dgf.f:1125-1127) → over-grew species
-    # with large slope coefficients (e.g. sp39 loblolly-bay FCOS=-10.15: a 0.05 slope = -0.68 in
-    # ln(DDS) ⇒ ~2× DBH growth). Apply the grinit default so a missing slope matches live FVS.
-    # KT is the one build whose grinit.f carries other defaults: kt/grinit.f:161,223 ASPECT = 45., SLOPE = 30.0 (every
-    # other variant ASPECT = 0., SLOPE = 5.0). A KT stand with no SLOPE/ASPECT (e.g. the bare FIA conditions) runs on
-    # those — live FVSkt prints "ASPECT AZIMUTH IN DEGREES= 45.; SLOPE= 30.%" and its ESTAB tally uses SLO 0.30,
-    # ASPECT 0.785. jl gave KT 5%/0°.
-    _slope_def = s.variant isa Kootenai ? 30f0 : 5f0
-    if !_fia_present(d, "ASPECT") && s.variant isa Kootenai
-        p.aspect = 45f0 * 0.0174533f0; p.aspect_deg = Int32(45)
+    # A missing/NULL SLOPE or ASPECT keeps what the stand has: a STDINFO value, else GRINIT's default (init.jl _grinit_location!)
+    if _fia_present(d, "SLOPE")
+        p.slope = max(_fia_f32(d, "SLOPE", 0f0) / 100f0, 0f0)   # trnslo.f:21-22
+        p.slope_raw = trunc(Int32, _fia_f32(d, "SLOPE", 0f0))   # ISLOP=IFIX(SLOPE), initre.f:437
     end
-    p.slope = _fia_present(d, "SLOPE") ? _fia_f32(d, "SLOPE", 0f0) / 100f0 : _slope_def / 100f0
-    p.slope_raw = _fia_present(d, "SLOPE") ? trunc(Int32, _fia_f32(d, "SLOPE", 0f0)) : trunc(Int32, _slope_def)   # ISLOP=IFIX(SLOPE), initre.f:437
     # ELEVATION in hundreds of feet; ELEVFT is feet → ×0.01 (dbsstandin.f:710).
     # ⚠ METRIC DBs (BC/ON) store ELEVATION in METRES: the metric dbsstandin.f (FVSbc_buildDir, header
     # "METRIC-VDBSQLITE") does RSTANDDATA(9) = ELEVATION * MtoFt / 100 (:351) — metres→hundreds-of-feet —
@@ -188,9 +180,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # / SNECU is the SOUTHERN ecological-unit table; NE/CS/LS use their own eco-unit handling (left blank as
     # before, a documented follow-up if their FIA differentials show an analogous gap).
     if s.variant isa Southern && _fia_present(d, "ECOREGION")
-        p.eco_unit = rpad(resolve_eco_unit(_fia_str(d, "ECOREGION", ""), 0), 10)
-        # dbsstandin.f:607-620: SN runs HABTYP on the ecoregion (READ(CECOREG,'(I10)',ERR=41) ⇒ 0 for an alpha code)
+        # dbsstandin.f:607-620: SN runs HABTYP on the ecoregion (READ(CECOREG,'(I10)',ERR=41) ⇒ 0 for an alpha code; an
+        # all-digit one, "0230", is an index into SNECU)
         ceco = strip(_fia_str(d, "ECOREGION", ""))
+        p.eco_unit = rpad(resolve_eco_unit(ceco, something(tryparse(Int, ceco), 0)), 10)
         if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
             habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
             s.control.habtyp_done = true
@@ -781,34 +774,26 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
 end
 
 """
-    load_fia_stand!(s, dbpath, standsql, treesql) -> StandState
+    fia_standsql!(s, dbpath, cmd) / fia_treesql!(s, dbpath, cmd) -> Bool
 
-Populate stand `s` from an FIA "FVS-ready" SQLite database: run `standsql` (one row →
-stand/plot state) and `treesql` (tree records), substituting `%StandID%` with the
-stand's id (from STDIDENT). Mirrors the FVS DATABASE/DSNIN input block.
+Run a StandSQL (one row → stand/plot state, DBSSTANDIN) or a TreeSQL (tree records, INTREE via DBSTREESIN) whose %tokens% are
+already substituted, as its keyword is read (dbsin.f options 11 / 12). A command the database rejects is "SQL COMMAND FAILED"
++ RCDSET 2 (dbsstandin.f:199-206, dbsin.f:363-369): nothing is read and the result is false. A StandSQL without a row changes
+nothing (:211 `if (iRet.ne.1) RETURN`): the stand keeps the keyword/default attributes and, in the non-metric builds, no case
+is opened (DBSCASE(1) is :216, before the row's STAND_CN is taken at :487).
 """
-function load_fia_stand!(s::StandState, dbpath::AbstractString,
-                         standsql::AbstractString, treesql::AbstractString)
-    sid = String(strip(s.plot.stand_id))
-    # Open READ-ONLY (URI mode=ro, immutable=1): FVSjl only ever SELECTs from an FIA
-    # database — it must never create/modify/journal the source file.
-    db = SQLite.DB(startswith(dbpath, "file:") ? dbpath : "file:$(dbpath)?mode=ro&immutable=1")
-    try
-        # dbsin.f options 11 / 12 run StandSQL (DBSSTANDIN) and TreeSQL (INTREE via DBSTREESIN) each on its own: a TreeSQL
-        # with no StandSQL reads the trees under the keyword/default stand attributes (MEASURED FVSsn_up).
-        if !isempty(standsql)
-            srows = _fia_rows_or_fail(s, db, standsql, sid)
-            if srows !== nothing
-                isempty(srows) && error("FIA database: no FVS_STANDINIT row for stand '$sid'")
-                apply_fia_stand!(s, srows[1])
-            end
-        end
-        if !isempty(treesql)
-            trows = _fia_rows_or_fail(s, db, treesql, sid)
-            trows === nothing || apply_fia_trees!(s, trows)
-        end
-    finally
-        SQLite.close(db)
-    end
-    return s
+function fia_standsql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
+    rows = _fia_rows(s, dbpath, cmd)
+    rows === nothing && return false
+    isempty(rows) && return true
+    # BC/ON link metric/vdbsqlite/dbsstandin.f, which has no DBSCASE call: the case stays unassigned
+    _metric_variant(s.variant) || dbs_force_case!(s)
+    apply_fia_stand!(s, rows[1])
+    return true
+end
+function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
+    rows = _fia_rows(s, dbpath, cmd)
+    rows === nothing && return false
+    apply_fia_trees!(s, rows)
+    return true
 end

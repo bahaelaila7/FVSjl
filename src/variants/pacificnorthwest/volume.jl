@@ -114,6 +114,7 @@ function compute_volumes_pn!(s::StandState)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (pn/vols.f:191-193, 390-391).
         if tkill && tcf > 0f0
             vmax = tcf        # NVB: BFMAX = the board call's TVOL(1) = the already-truncated Vtotib·Rrem (fvsvol.f:495)
+            lv_note!(s.scratch, i, vmax, bark, hv)
             startswith(se, "NVB") ||
                 ((tcf, mcf) = cr_cftopk(tcf, mcf, d, hv, vmax, bark, Int(t.trunc[i]), stmp, topd))
             bfok && (bf = cr_bftopk(bf, d, hv, vmax, bark, Int(t.trunc[i]), bfstmp, bftopd))

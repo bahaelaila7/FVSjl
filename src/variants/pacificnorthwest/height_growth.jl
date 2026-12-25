@@ -176,11 +176,8 @@ function height_growth!(s::StandState, ::PacificNorthwest; scale::Float32 = 1.0f
             end
         end
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
-        cap = s.control.sp_size_cap[ispc, 4]
-        if h + htg > cap
-            htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
-        end
-        t.ht_growth[i] = htg
+        t.temhtg[i] = htg                          # wc/htgf.f:433 TEMHTG (PN links wc/htgf.f; copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :437-440 SIZCAP(ISPC,4)
     end
     return s
 end

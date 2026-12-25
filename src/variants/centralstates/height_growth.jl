@@ -113,6 +113,7 @@ function height_growth!(s::StandState, ::CentralStates; scale::Float32 = 1f0)
         htg = htg1 * (1f0 + oldrn[i]) * gmod
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale * xht * htg * fexp(htcon)
+        t.temhtg[i] = htg                              # cs/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         sc4 = s.control.sp_size_cap[sp, 4]
         (hti + htg) > sc4 && (htg = max(sc4 - hti, 0.1f0))
         t.ht_growth[i] = htg
