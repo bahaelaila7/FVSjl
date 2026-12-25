@@ -10,7 +10,7 @@
 #   • AS(24): aspen DGFASP (UT-variant form, so/dgf.f:591-596) → shared `_em_dgfasp`
 #   • RA(22): red alder decreasing-increment eqn (byte-identical to WC/EC/PN, so/dgf.f:603-616)
 #   Warm Springs (IFOR==10, forest 799) borrows EC/WC eqns for sp {1,2,6,7,18,32} (DGCONS + CONSPP + DDS + PVAR).
-# RMAI (so/maical.f) is a stand constant (ADJMAI, capped 128) computed in `so_dgcons!` and cached in
+# RMAI (so/maical.f) is a stand constant (ADJMAI, capped 128) computed by `setup_growth!` and cached in
 # p.mai_adj so both DGCON and the CONSPP/dgf! body read it. MEASURED bit-exact vs FVSso_g16 dgf per-tree
 # LN(DDS) on sot01 (all 33 species: general + JU + AS + RA branches).
 # =============================================================================
@@ -218,7 +218,7 @@ function so_dgcons!(s::StandState)
     ifor = Int(p.forest_idx)
     elev = p.elevation; slope = p.slope; asp = p.aspect
     sina = fsin(asp); cosa = fcos(asp)
-    rmai = _so_rmai(s); p.mai_adj = rmai                          # so/maical.f RMAI (used by DGCON & dgf!)
+    rmai = p.mai_adj                          # RMAI: cratet.f:86/129 MAICAL, not rerun by a SETSITE's RCON (setup_growth!)
     isisp = so_isisp(p)
     xsite_isisp = p.sp_site_index[isisp]                          # SITEAR(ISISP), used only in DGSIC·XSITE
     # ISIC: SITEAR(ISISP)/10 → 5 classes (so/dgf.f:790-796), for the IBSERV-classed species 11/16/24.

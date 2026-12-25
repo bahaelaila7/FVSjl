@@ -19,23 +19,14 @@
 # DG=sqrt(d_ib²+exp(WK2+ln XDMULT))−d_ib with d_ib=DBH·op_bratio. Validated vs live FVSop_clean/g16.
 # =============================================================================
 
+_organon_rvars_sitset(s::StandState, ::Olympic) =
+    (p = s.plot; Float32[p.sp_site_index[16], p.sp_site_index[19], p.sp_sdi_def[16], p.sp_sdi_def[3], p.sp_sdi_def[19]])
+
 "op/dgdriv.f RVARS: SITE_1=SITEAR(16=DF), SITE_2=SITEAR(19=WH). Returns the RAW site indices."
-@inline function _op_organon_site(s::StandState)
-    si = s.plot.sp_site_index
-    si1 = length(si) >= 16 ? si[16] : 0f0
-    si2 = length(si) >= 19 ? si[19] : 0f0
-    return si1, si2
-end
+_op_organon_site(s::StandState) = (r = organon_rvars(s); (r[1], r[2]))
 
 "op/sitset.f:325-327 RVARS(3/4/5) = SDIDEF(16=DF), SDIDEF(3=GF), SDIDEF(19=WH) (MSDI_1/2/3)."
-@inline function _op_organon_msdi(s::StandState)
-    length(s.calib.organon_msdi) == 3 && return s.calib.organon_msdi[1], s.calib.organon_msdi[2], s.calib.organon_msdi[3]
-    sd = s.plot.sp_sdi_def
-    m1 = length(sd) >= 16 ? sd[16] : 0f0
-    m2 = length(sd) >= 3  ? sd[3]  : 0f0
-    m3 = length(sd) >= 19 ? sd[19] : 0f0
-    return m1, m2, m3
-end
+_op_organon_msdi(s::StandState) = (r = organon_rvars(s); (r[3], r[4], r[5]))
 
 "op DGBND (op/dgbnd.f): DGMAX=7.92·exp(−0.03·min(DBH,150)) cap (RW sp17 exempt), then the SIZCAP cap."
 @inline function op_dgbnd(sp::Int, dbh::Float32, ddg::Float32, sizcap::AbstractMatrix)::Float32

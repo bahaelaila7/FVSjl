@@ -63,10 +63,16 @@ function organon_thin_update!(th::Vector{Float32}, ba::Float32, cyclg::Int; atba
     return th
 end
 
+"{oc,op}/sitset.f:322-329 RVARS(1:5) = SITEAR and SDIDEF of the ORGANON site / max-SDI species."
+_organon_rvars_sitset(s::StandState, ::OregonCoast) =
+    (p = s.plot; Float32[p.sp_site_index[7], p.sp_site_index[18], p.sp_sdi_def[7], p.sp_sdi_def[4], p.sp_sdi_def[18]])
+"The RVARS(1:5) setup_growth! latched (a hook called without it loads them from the plot)."
+organon_rvars(s::StandState) =
+    length(s.calib.organon_rvars) == 5 ? s.calib.organon_rvars : _organon_rvars_sitset(s, s.variant)
+
 "organon/execute2.f SI_1/SI_2 = SITE_1−4.5 / SITE_2−4.5 for OC (DF site sp 7, PP site sp 18)."
 @inline function _oc_organon_si(s::StandState)
-    site1 = s.plot.sp_site_index[7]
-    site2 = s.plot.sp_site_index[18]
+    site1, site2 = organon_rvars(s)
     # organon/execute2.f:262-267 VERSION=1 SI conversion (mirrors site_setup!/C2)
     if site1 <= 0f0 && site2 > 0f0
         site1 = 1.062934f0*site2
@@ -186,7 +192,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     err = buf.runs && organon_edit_run_error(buf, Int32[oc_spgroup_swo(buf.species[i]) for i in 1:buf.ntrees], 5;
               even = s.control.org_inds[4] == 1, stage = stage, bhage = bhage, babt = th[11], bart = view(th, 6:10),
               yst = view(th, 1:5), thin = s.control.org_inds[7] == 1 || th[11] > 0f0, cyclg = cyclg,
-              site_1 = s.plot.sp_site_index[7], site_2 = s.plot.sp_site_index[18], msdi_1 = msdi, msdi_2 = msdi2,
+              site_1 = organon_rvars(s)[1], site_2 = organon_rvars(s)[2], msdi_1 = msdi, msdi_2 = msdi2,
               msdi_3 = msdi3, acalib = s.calib.organon_acalib)
     g = (buf.runs && !err) ? organon_execute_swo(buf, isp_fvs; si_1=si_1, si_2=si_2,
                        msdi_1=msdi, msdi_2=msdi2, msdi_3=msdi3, cyclg=cyclg, calib1=calib1, calib3=calib3,
@@ -312,9 +318,9 @@ function diameter_growth!(s::StandState, ::OregonCoast; tripling::Bool = false,
     # inert on ocmin (RD≤RDCC base mortality) but faithful for dense stands; sp_sdi_def from site_setup! (sitset).
     # organon/execute2.f:138-140 MSDI_1/2/3 = RVARS(3/4/5), which oc/sitset.f:327-329 loads with SDIDEF(7) (DF),
     # SDIDEF(4) (WF/GF), SDIDEF(18) (PP) — each its own value (they differ when the ecoclass gives species SDImax).
-    sd = length(s.calib.organon_msdi) == 3 ? s.calib.organon_msdi : Float32[s.plot.sp_sdi_def[7], s.plot.sp_sdi_def[4], s.plot.sp_sdi_def[18]]
+    rv = organon_rvars(s)
     # oc/dgdriv.f:177 CYCLG = ICYC-1 = the 0-based jl cycle (EXECUTE's CALIB decay, DG/HG thin + fert clocks).
-    organon_apply_growth!(s; fint=sfint, msdi=sd[1], msdi2=sd[2], msdi3=sd[3], cyclg=Int(s.control.cycle))
+    organon_apply_growth!(s; fint=sfint, msdi=rv[3], msdi2=rv[4], msdi3=rv[5], cyclg=Int(s.control.cycle))
     # DBH/HT/NORMHT already grown INLINE in organon_apply_growth!; the shared grow_cycle! apply-loop SKIPS OC
     # (simulate.jl) so it does NOT double-apply. We KEEP diam_growth/ht_growth (the applied increment) so the
     # FVS_TreeList DG/HtG columns are populated for OC (they were 0 on every projected cycle when zeroed here).

@@ -161,6 +161,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     bodbh::Float32            # BODBH (rdinit.f:669 12.0)
     crnsto::Array{Float32,3}  # CRNSTO(ITOTRR,2,5) (rdinit.f:476 0): PROBD as the entry cycle's RDTREG left it (rdtreg.f:225-230),
                               # the stumps RDCENT turns into the carryover centers (rdcntl.f:403-405)
+    itype3_pend::Bool         # RDCNTL's carryover ran this cycle: ITYPE = 3 from ESNUTR on (`rd_commit_itype!`)
     treg_on::Bool             # this cycle's RDTREG passed its TPAREA/LSPFLG gate (rdtreg.f:38-42 GOTO 300 skips :10000)
     acts::Vector{Tuple{Int,Int,Vector{Float32}}}   # OPNEW (date, activity code, PRMS) of the RD keywords: 2401 SPREAD,
     act_done::Vector{Bool}                          # 2430 BORATE, 2431 SPORE (rdin.f); act_done = OPDONE
@@ -242,7 +243,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.irspty = Int32(1); rd.rrrset = ones(Float32, RD_ITOTRR); rd.nmont = Int32(10)
     rd.lborax = [false, false]; rd.botrt = 0.95f0; rd.bodbh = 12.0f0
     rd.acts = Tuple{Int,Int,Vector{Float32}}[]; rd.act_done = Bool[]
-    rd.crnsto = zeros(Float32, RD_ITOTRR, 2, 5); rd.treg_on = false
+    rd.crnsto = zeros(Float32, RD_ITOTRR, 2, 5); rd.treg_on = false; rd.itype3_pend = false
     rd.habfac = copy(RD_HABFAC); rd.pninf = copy(RD_PNINF); rd.sssfac = ones(Float32, RD_ITOTSP, RD_ITOTRR)
     rd.pkills = copy(RD_PKILLS); rd.pcolo = copy(RD_PCOLO); rd.idityp = copy(RD_IDITYP)
     rd.decfn = copy(RD_DECFN); rd.rsitfn = copy(RD_RSITFN); rd.yrsitf = copy(RD_YRSITF); rd.tnjump = copy(RD_TNJUMP)
@@ -4687,19 +4688,28 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
             d.probda[idi, ityp, isz, it] = d.probda[idi, ityp, isz, it] * rd.parea[idi] / (rd.ooarea[idi] + 1.0f-6)
         end
         # DO 462 runs on ITYPE — not a local of rdcntl.f (rdcntl.f:59 INCLUDE 'PLOT.F77') but the /PLOT/ habitat-type
-        # index — so it leaves the stand's ITYPE = 3 for its later readers (estb/estab.f:369 ISER = MYTYPE(ITYPE),
-        # fire/vbase/fmr6sdcy.f:578-612). jl keeps ITYPE in habitat_input except in CI, which stashes ICINDX there (a
-        # different /PLOT/ variable that DO 462 does not touch), so CI is left alone. The constants RCON resolved from ITYPE
-        # (DGCONS/HTCONS/REGCON/MORCON/CRCONS) keep the old one until the next RCON (a SETSITE, grincr.f:197): park it in
-        # itype_con (MEASURED FVSie_up rdin_kw ie_o_vanish 2042: MORTS stand terms bit-equal, jl's MORCON on ITYPE 3 instead
-        # of 17 ⇒ REIN/GMULT ⇒ every record's kill ~5% low).
-        if !(s.variant isa CentralIdaho)
-            s.plot.itype_con < 0 && (s.plot.itype_con = s.plot.habitat_input)
-            s.plot.habitat_input = Int32(3)
-        end
+        # index — so it leaves the stand's ITYPE = 3 for its later readers. RDTREG follows FMMAIN in the cycle (gradd.f:118 /
+        # :131) while jl runs it before the fire model, so the 3 is only put in force by `rd_commit_itype!`, after the fire.
+        rd.itype3_pend = true
         rd.ooarea[irrsp] = rd.parea[irrsp]
     end
     return
+end
+
+"""
+    rd_commit_itype!(s)
+
+Put the ITYPE = 3 of this cycle's RDCNTL carryover (rd/rdcntl.f:404) in force: after FMMAIN (gradd.f:118), before ESNUTR (:229).
+HABTYP's index comes back only with a SETSITE habitat (`setsite_habitat!`), and the constants RCON resolved from ITYPE keep the
+old one until the next RCON (`con_itype`; MEASURED FVSie_up rdin_kw ie_o_vanish 2042).
+"""
+function rd_commit_itype!(s::StandState)
+    rd = s.root_disease
+    (rd === nothing || !rd.itype3_pend) && return nothing
+    rd.itype3_pend = false
+    s.plot.rd_itype3 || snag_latch_hard!(s, cycle_year_at(s.control, Int(s.control.cycle) + 1))
+    s.plot.rd_itype3 = true
+    return nothing
 end
 
 function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)

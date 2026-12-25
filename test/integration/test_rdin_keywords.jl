@@ -18,7 +18,7 @@
 # ONTCUR(7) refresh feeds ESNUTR's LAUTAL removal fraction. m_ms: 4 stands — BBOUT/INFSIMS persist across stands.
 # m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned, rdpr.f WK1 leftover; stand 2 = stand 1 there).
 # {ie,em,kt}_o_vanish: the 2042 RDCNTL carryover leaves /PLOT/ ITYPE = 3 (rdcntl.f DO 462); MORTS/HTGF/CROWN/REGENT keep the
-# constants RCON resolved from the inventory habitat (PlotData.itype_con).
+# constants RCON resolved from the inventory habitat (PlotData.rcon_itype3).
 # d_*: RRDOUT + DATABASE RDDETAIL ⇒ FVS_RD_Det (one block per disease type, rdpr.f:91/:107), bc_d_k_bbm the metric tables.
 # Fixtures + generator: test/fixtures/rdin_kw/make_goldens.py.
 using Test, FVSjl, SQLite, SHA

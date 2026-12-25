@@ -23,8 +23,7 @@ const CI_COFAS = reshape(Float32[30.0,85.0,2.00995,0.03288,1.81059,1.28612,0.720
 function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
     p, t, ctl = s.plot, s.trees, s.control
     sd = s.coef.species
-    icindx = Int(p.habitat_input)
-    itype = (1 <= icindx <= 130) ? Int(CI_NIHMAP[icindx]) : 1
+    itype = ci_itype(p, p.rcon_itype3)
     (itype < 1 || itype > 30) && (itype = 1)
     hghch = CI_HGHC[itype]; h2cof = CI_HGH2[itype]; hdgcof = CI_HGLDD[itype]
     relden = p.relative_density
@@ -122,8 +121,7 @@ by REGENT, as in FVS (REGENT runs after HTGF and blends HTG(K) of each copy's ow
 function ci_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     stash === nothing && return s
     p, t, ctl = s.plot, s.trees, s.control
-    icindx = Int(p.habitat_input)
-    itype = (1 <= icindx <= 130) ? Int(CI_NIHMAP[icindx]) : 1
+    itype = ci_itype(p, p.rcon_itype3)
     (itype < 1 || itype > 30) && (itype = 1)
     hghch = CI_HGHC[itype]; h2cof = CI_HGH2[itype]; hdgcof = CI_HGLDD[itype]
     cur_year = current_cycle_year(s)

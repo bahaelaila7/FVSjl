@@ -1671,9 +1671,13 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
     si     = pr[5] ? Float32(v[5]) : 0f0
     siflag = pr[6] ? Float32(v[6]) : 0f0
     sdimax = pr[7] ? Float32(v[7]) : 0f0
-    # initre.f:5705-5722: OPNEW stores ARRAY(2) = FLOAT(KODTYP) after HABTYP — kept in `aux` (only the Event Monitor's
-    # ICL5 reads it, grincr.f:98-105); params[1] keeps the raw field.
+    # initre.f:5705-5722: OPNEW stores ARRAY(2) = FLOAT(KODTYP) after HABTYP — kept in `aux`, which is what grincr.f:98-105
+    # hands to HABTYP again when the activity fires; params[1] keeps the raw field.
     prm1 = pr[2] ? ev_setsite_prm1(s, rec.fields[2], v[2]) : 0f0
+    if pr[2]
+        _setsite_habtyp_errors!(s, rec.fields[2], v[2])
+        _setsite_card_index!(s, s.variant, _ev_ifix(v[2]))
+    end
     push!(s.control.schedule, ScheduledActivity(date, Int32(120), (ihab, bamax, isp, si, siflag, sdimax), prm1))
     return
 end
@@ -1696,20 +1700,20 @@ setsite_due(a::ScheduledActivity, (yr, fvscyc, ce)) =
 """
     apply_setsite!(s) -> Bool
 
-Enact any SETSITE (act 120) scheduled for the current cycle (grincr.f:89-200): set the per-species
-site index `sp_site_index` (SITEAR) directly or as a % change (clamped ≥ 1), and optionally BAMAX
-(→ `ba_max` + the bamax-derived `sp_sdi_def`) and SDImax (`sp_sdi_def`). Then recompute the
-site-dependent DG constants (`dgcons!` = the FVS RCON). Returns whether anything fired. Habitat
-(param 1) is not yet wired — SN growth keys off forest type, not the habitat code; a non-zero
-habitat is ignored (documented gap). No-op unless a SETSITE is due.
+Enact any SETSITE (act 120) scheduled for the current cycle (base/grincr.f:92-197): the habitat type (`setsite_habitat!`),
+BAMAX (with LBAMAX, so SDICAL derives the stand SDI maximum from it — SDIDEF itself is untouched), and per species the site index
+SITEAR (a value, or a % change; clamped ≥ 1) and SDIDEF. Then `CALL RCON` (`setsite_rcon!`). Returns whether anything fired.
 """
 function apply_setsite!(s::StandState)::Bool
     isempty(s.control.schedule) && return false
+    s.control.setsite_cycle == s.control.cycle && return false     # once per cycle: the .sum driver, else EVMON or grow_cycle!
+    s.control.setsite_cycle = s.control.cycle
     p = s.plot; w = setsite_window(s)
     applied = false
     for a in s.control.schedule
         setsite_due(a, w) || continue
         prm = a.params
+        setsite_habitat!(s, a.aux)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
         @inbounds for sp in 1:MAXSP
@@ -1720,28 +1724,11 @@ function apply_setsite!(s::StandState)::Bool
                 si != 0f0 && (p.sp_site_index[sp] += p.sp_site_index[sp] * si / 100f0)
             end
             p.sp_site_index[sp] < 1f0 && (p.sp_site_index[sp] = 1f0)
-            bamax > 0f0 && (p.sp_sdi_def[sp] = bamax / (0.5454154f0 * (p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0)))
             sdimax > 0f0 && (p.sp_sdi_def[sp] = sdimax)
         end
         applied = true
     end
-    # Re-seed the per-stand DG constants for the NEW site — variant-dispatched exactly like setup_growth!
-    # (SN dgcons! recomputes DGCON from site_coef·site_index; NE/CS zero DGCON and read site in the DDS
-    # term, so their hooks avoid the SN-only :dg_prior_obs_count coefficient that crashed CS SETSITE).
-    if applied
-        # grincr.f:197 `CALL RCON` → MORCON (morts.f ENTRY MORCON, identical in SN/NE/LS/CS/ON): CEPMRT=SLPMRT=TPAMRT=0.
-        # The latched self-thinning line is re-solved on the next MORTS. Without it jl kept the pre-SETSITE line ⇒ cs_setsite
-        # cycle-2 mortality differed from live (per-record TPA stamp: HT/DBH/HTG bit-equal, PROB differs) and cascaded.
-        s.density.mort_slope = 0f0; s.density.mort_intercept = 0f0; s.density.tpa_mort = 0f0
-        s.plot.itype_con = Int32(-1)     # RCON's *CONS entries re-read the current ITYPE (see `con_itype`)
-        if s.variant isa Southern
-            dgcons!(s)
-        elseif s.variant isa Northeast
-            ne_dgcons!(s)
-        elseif s.variant isa CentralStates
-            cs_dgcons!(s)
-        end
-    end
+    applied && setsite_rcon!(s)
     return applied
 end
 
@@ -5017,8 +5004,8 @@ end
 # now; with the forest known a Region-6 forest takes the default plant association (NC/CA CWC221 = ITYPE 46, SO CPS111 =
 # 49) — the ITYPE so/ca/nc sitset reads (habitat_code on the R6 forests). MEASURED FVSca_up / FVSso_up STDINFO blank
 # forest + habitat 1 (FVS14): every species SDIMAX 815 / SI of CWC221.
-function _r56_habtyp_pass2!(s::StandState)
-    habtyp_errors!(s, "", "", 0; pass2 = true)
+function _r56_habtyp_pass2!(s::StandState, kodtyp::Int = 0)
+    habtyp_errors!(s, "", "", kodtyp; pass2 = true)
     p = s.plot; kf = Int(p.user_forest_code); v = s.variant
     ir6 = v isa SouthCentralOregon ? kf in (601, 602, 620, 799) : v isa Klamath ? (kf == 611 || kf == 712) : kf >= 600
     p.habitat_code = ir6 ? p.habitat_input : Int32(0)

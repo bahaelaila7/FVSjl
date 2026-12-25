@@ -1634,3 +1634,27 @@ change results.
 Consequence for validation: compare FVSjl with FVS one stand per FVS run. The FIA sweep harness already does.
 
 Upstream draft: /workspace/.postswap/resume/upstream_ws_htgf_mc_ltrip.md.
+
+## base/grincr.f:105-107 — a SETSITE habitat overwrites IPHAB with ITYPE; estb/estab.f:491 then indexes the 16-group tables with a 1-30 index (2026-12-25, not patched)
+
+ESPLT2 (called once, from vbase/initre.f:553) maps ICL5 to one of 16 habitat groups and stores it in IPHAB(I). When a SETSITE
+with a habitat code fires, GRINCR sets `IPHAB(I)=ITYPE` for every plot. ITYPE is the 1-30 growth habitat index, a different
+numbering. ESTAB (IE, EM, KT, CI) uses it as the group: `IHAB=IPHAB(NNID)`, `ISER=MYHABG(IHAB)`, `IHTSER=MYHTS(IHAB)`,
+OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
+
+* ITYPE <= 16: the wrong group. IE habitat 260 is group 3 at inventory and group 4 after `SETSITE 260`; the AUTOES ingress of a
+  cleared stand is 0.6339 TPA per record live against 0.5746 with group 3. FVSjl ports this (`PlotData.iphab`).
+* ITYPE > 16: FVS reads past the 16-row tables, so the result depends on what the linker placed after them. FVSjl uses the group
+  of the new habitat code there. This is a deliberate divergence.
+
+Suggested upstream fix: map the new ICL5 through ESPLT2's IEND/MYGRUP bracket instead of storing ITYPE.
+
+## vbase/initre.f:5705-5722 — the SETSITE card itself changes the stand's habitat index in EM, KT and CI, whatever its date (2026-12-25, not patched, ported)
+
+At keyword time INITRE calls HABTYP to translate the habitat field, then restores ICL5, ITYPE, KODTYP, CPVREF and PCOM. HABTYP also
+writes the variant commons IEMTYP (EMCOM), KKTYPE (KOTCOM) and ICINDX (CICOM), which are not restored. A `SETSITE 2052 260` card therefore
+changes the projection from the inventory on: EM SDIDEF (em/sitset.f:150) and MD1/MD2 fuel models, KT DGCON (kt/dgf.f:384) and
+RHCON (kt/regent.f:1021), CI BAMAX (ci/sitset.f:160) and DGCON (ci/dgf.f:546). MEASURED FVSkt_up: the first 2012 WP heights of the
+cleared stand are 2.4941 with a 2052 SETSITE card and 2.6985 without it. FVSjl ports it (`_setsite_card_index!`).
+
+Suggested upstream fix: save and restore the three variables with the others.

@@ -1896,15 +1896,20 @@ end
 
 Derive the AUTOES per-plot indices for a stand (no plot-specific overrides).
 `habitat_code` = the MAPPED STDINFO habitat class (KODTYP/ICL5 = `ie_estab_kodtyp` output); `forest_code`
-= the raw forest-location code (KODFOR). For iet01 stand-4 (570, 118) → (10, 4, 4, 3, 1).
+= the raw forest-location code (KODFOR). For iet01 stand-4 (570, 118) → (10, 4, 4, 3, 1). `iphab` = the plots' IPHAB when a
+SETSITE habitat overwrote what ESPLT2 bracketed (`PlotData.iphab`; 0 = it has not).
 """
-function ie_estab_indices(habitat_code::Integer, forest_code::Integer)
+function ie_estab_indices(habitat_code::Integer, forest_code::Integer, iphab::Integer = 0)
     ihtype = 16                                              # esplt2.f:52 fallback
     @inbounds for i in 1:33                                  # esplt2.f:45-53 IEND/MYGRUP bracket
         if habitat_code <= _IE_ESTAB_IEND[i]
             ihtype = _IE_ESTAB_MYGRUP[i]; break
         end
     end
+    # grincr.f:105-107 sets every IPHAB(I) = ITYPE, the 1-30 growth habitat index, where ESPLT2 had put the 1-16 habitat group
+    # that estab.f:491 indexes the 16-row estb tables with. For ITYPE > 16 FVS reads past those tables (docs/FVS_SOURCE_BUGS.md);
+    # the group of the new habitat code is used there.
+    1 <= iphab <= 16 && (ihtype = Int(iphab))
     iser = _IE_ESTAB_MYHABG[ihtype]                          # estab.f:492 ISER=MYHABG(IHAB)
     ifo = 4                                                  # estab.f:218 default
     @inbounds for i in 1:20                                  # estab.f:212-215 KODFOR match
@@ -1914,6 +1919,13 @@ function ie_estab_indices(habitat_code::Integer, forest_code::Integer)
     end
     return (ihab = ihtype, iser = iser, ifo = ifo, iphy = 3, iprep = 1)
 end
+
+"ICL5 as the estb establishment reads it (esplt2.f:46): the habitat code whose bracket is the plots' IPHAB."
+estb_habitat_code(s::StandState)::Int = s.variant isa EasternMontana ?
+    (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
+    s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) : Int(s.plot.habitat_code)
+"IHTSER = MYHTS(IHAB) (estab.f:493), the ESSUBH habitat series."
+estb_ihtser(s::StandState)::Int = Int(_IE_MYHTS[ie_estab_indices(estb_habitat_code(s), 0, s.plot.iphab).ihab])
 
 # =============================================================================
 # ie_autoes_run — compose the full AUTOES tally from STAND-LEVEL inputs. Derives
@@ -1926,7 +1938,7 @@ end
 # ≥1 for a bare stand — TBAAA, estab.f). For a bare stand (BAA=1) this reproduces
 # the iet01 stand-4 ingrowth tally (583.65 TPA) purely from (habitat_code=570,
 # forest_code=118, ESSS=55329).
-function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Integer,
+function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, iphab::Integer = 0, seed0::Integer,
                        dupnpt::Real, slo::Real, aspect::Real, elev::Real, baa::Real,
                        time::Real = 1f0,
                        bw_hist::AbstractVector = NTuple{2,Int32}[], idsdat::Integer = -9999, kdt::Integer = 0,  # BUDWORM/ESTIME
@@ -1953,7 +1965,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                        nstore_ptip::AbstractMatrix = Array{Int32}(undef, 0, 0),
                        match_plprob::AbstractVector = Float32[],
                        tottpa_out::Union{Nothing,Vector{Float32}} = nothing)
-    idx = ie_estab_indices(habitat_code, forest_code)
+    idx = ie_estab_indices(habitat_code, forest_code, iphab)
     sl = Float32(slo); asp = Float32(aspect); tm = Float32(time)
     xc_st = fcos(Float32(asp)); xs_st = fsin(Float32(asp))                       # ESTOCK: unweighted aspect
     xc_sp = xc_st * sl; xs_sp = xs_st * sl                   # species probs: slope-weighted aspect
@@ -2178,12 +2190,11 @@ end
 # STOADJ≈0 no-stocking branch (which still samples the preps its planted trees' ESSUBH reads).
 # estab.f:109 DATA MYTYPE (shared estb/estab.f): GROWTH habitat index ITYPE (1..30, the NI types) → ESPREP series.
 const _ESTB_MYTYPE = Int8[1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 2, 2, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1]
-# ITYPE as /PLOT/ holds it: IE/EM/KT habtyp.f store it in habitat_input; CI stashes ICINDX there, so re-derive CI's
-# ITYPE = NIHMAP(ICINDX) (ci/habtyp.f:83-88). An out-of-range ITYPE takes the variant grinit.f default
+# ITYPE as /PLOT/ holds it now (`cur_itype`; CI: `ci_itype`). An out-of-range ITYPE takes the variant grinit.f default
 # (IE/CI 4, EM 29, KT 17).
 function _estb_mytype(s::StandState)::Int
     v = s.variant
-    it = v isa CentralIdaho ? ci_habtyp(Int(s.plot.habitat_code))[2] : Int(s.plot.habitat_input)
+    it = v isa CentralIdaho ? ci_itype(s.plot, s.plot.rd_itype3) : cur_itype(s.plot)
     (1 <= it <= 30) || (it = v isa EasternMontana ? 29 : v isa Kootenai ? 17 : 4)
     return Int(_ESTB_MYTYPE[it])
 end
@@ -2330,10 +2341,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # 260), not the translated KODTYP; ICL5 unset (0) ⇒ the translated code (dbsstandin.f:593 IF(ICL5.LE.0) ICL5=KODTYP).
     # KT: ICL5 (kt_site_index_setup!: the input habitat code, or MTYPE(ITYPE) when a PV reference code is present;
     # grinit.f:185 default 571). p.habitat_code holds KKTYPE there, not an estb habitat code.
-    ihab_code = s.variant isa EasternMontana ?
-        (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
-        s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) :
-        Int(s.plot.habitat_code)
+    ihab_code = estb_habitat_code(s)
     # estab.f:212-218 matches KODFOR — the code FORKOD LEFT, `KODFOR=JFOR(IFOR)` (kt/forkod.f:170, ie :161, em, ci :98) —
     # against IFORCD for the forest index IFO (ESPADV/ESPSUB/ESPXCS/ESTOCK forest terms; unlisted ⇒ IFO 4, STOADJ 0).
     # IE/EM write that mapped code back to user_forest_code, KT keeps the raw location code there (its KOTFOR/IFOR
@@ -2465,7 +2473,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # 550→ihab 9, MAXTPP 21 ⇒ body 127) advanced the stream WRONG and desynced every tally after the first
     # (jl 2nd seed 61677 vs live 61997). Deriving body_es from THIS stand's ihab makes the seed chain bit-exact
     # vs live (43303→61997→49053 on the under-stocked fixture).
-    _idx_es = ie_estab_indices(ihab_code, kodfor_es)
+    _idx_es = ie_estab_indices(ihab_code, kodfor_es, s.plot.iphab)
     body_es = 16 + 3 * nsp + 2 * _IE_MAXTPP[_idx_es.ihab]
     if _ntally == 1 || _ntally == 99
         # estab.f:290-295 CALL ESRANN(DRAW) draws seed0 from the SHARED establishment stream ESS0 (ESRNCM),
@@ -2541,7 +2549,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                 est.es_ipprep = Int32.(ie_esetpr_sample(_ps, _wk6, nptids, idup))
             end
         end
-        let _idx = ie_estab_indices(ihab_code, kodfor_es), _opba = zeros(Float32, nptids)
+        let _idx = ie_estab_indices(ihab_code, kodfor_es, s.plot.iphab), _opba = zeros(Float32, nptids)
             _pi = p.pi; _gs = p.gross_space
             _ord, _dbhv, _tpav, _plv, _ = estab_dense_view(s)                    # pre-ESCPRS when esnutr.f:391 compressed
             @inbounds for i in _ord
@@ -2668,7 +2676,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # NSTORE from PLPROB 29.6 (plot 1: TREES 2, NEW 0); jl's compute-once guard skipped it ⇒ NSTORE=PNN=0 ⇒ every
         # cycle-2 regen record at full PROB (TPA 5.047 vs 0.419).
         begin
-            idx0 = ie_estab_indices(ihab_code, kodfor_es)
+            idx0 = ie_estab_indices(ihab_code, kodfor_es, s.plot.iphab)
             # ESB reads the small-tree (D<REGNBK) TPACRE from the live tree list at the tally (estab.f:301-322 —
             # the current small-tree stocking, NOT frozen at inventory: only ESB1's BAAOLD is the frozen inventory value).
             esb, tpacre = _estab_esb(s)
@@ -2920,7 +2928,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         end
     end
     # estab.f:473-493: the per-point ESSUBH inputs the DO 322 planted heights read (see Establishment.es_pt_hin).
-    let _idx = ie_estab_indices(ihab_code, kodfor_es), _bp = clamp(baaa_pn, 1f0, 400f0)
+    let _idx = ie_estab_indices(ihab_code, kodfor_es, s.plot.iphab), _bp = clamp(baaa_pn, 1f0, 400f0)
         est.es_pt_hin = map(1:nptids) do k
             baa_k = (k <= length(overstory_pba)) ? clamp(Float32(overstory_pba[k]), 1f0, 400f0) : _bp
             sl_k = (k <= length(pslo_es)) ? Float32(pslo_es[k]) : es_slope
@@ -2940,7 +2948,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         b = es_estime(est.bw_hist, kd - unsafe_trunc(Int, th) + 1, kd, th)
         est.bw_plant = ((b.bwb4, b.bwaf), (b.bwb4, b.bwaf), (b.bwb4, b.bwaf))
     end
-    r = ie_autoes_run(habitat_code = ihab_code, forest_code = kodfor_es, nsp = nsp, tottpa_out = _ingrow_tot,
+    r = ie_autoes_run(habitat_code = ihab_code, forest_code = kodfor_es, iphab = s.plot.iphab, nsp = nsp, tottpa_out = _ingrow_tot,
                       seed0 = seed0, dupnpt = dupnpt, slo = es_slope, aspect = es_aspect,
                       elev = p.elevation, baa = clamp(baaa_pn, 1f0, 400f0), time = time, esb_shift = esb_shift,
                       bw_hist = est.bw_hist, idsdat = Int(est.idsdat), kdt = next_year - 1,   # BUDWORM ESTIME windows

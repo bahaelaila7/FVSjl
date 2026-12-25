@@ -518,7 +518,7 @@ function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32
          s.plot.slope)
     # KT: the estb habitat bracket input is ICL5 (kt_site_index_setup!; grinit default 571) — p.habitat_code is KKTYPE
     ihts = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_ihtser) :
-           em_ihtser(s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) : Int(s.plot.habitat_code))
+           estb_ihtser(s)
     iphy = (1 <= pt <= length(hin)) ? Int(s.estab.es_hin_iphy) : 3
     ipr = clamp(iprep, 1, 4)
     disp = emsqr * dil * _IE_ES_BNORML[iage]
@@ -959,7 +959,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # KT: kt/essubh.f is ie/essubh.f's first 11 species verbatim (same PN/SIG/UHAB/UPRE/UPHY; OT(11) = the WH form).
                 # IE NATURAL/PLANT base height (ie/essubh.f) — the subsequent/planted-tree height model
                 # HHT = EXP(PN + EMSQR·DILATE·BNORM·SIG). IHTSER from the shared estab MYGRUP→MYHTS bracket
-                # (em_ihtser); IPREP=1 (NONE) / IPHY=3 defaults (esplt2.f:191-192); BAA = overstory competition
+                # (estb_ihtser); IPREP=1 (NONE) / IPHY=3 defaults (esplt2.f:191-192); BAA = overstory competition
                 # clamp[1,400]; XCOS/XSIN = cos/sin(aspect)·slope. disp = EMSQR·DILATE·BNORM (estab.f:646-650 +
                 # essubh.f:118), the log-normal dispersion realized per PLANT record — same form the IE tally path
                 # uses (inlandempire/establishment.jl:1002-1005). Restores the planted-height SPREAD: the median
@@ -976,7 +976,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     _iage < 1 && (_iage = 1); _iage > 20 && (_iage = 20)
                     _dil = get(_ie_first2, sp, 0.1f0); _ie_first2[sp] = sqrt(_dil)                   # FIRST(2,sp): 0.1 → sqrt per use (estab.f:1039)
                     ie_essubh(sp, age, clamp(s.plot.basal_area, 1f0, 400f0),
-                              em_ihtser(Int(s.plot.habitat_code)), 1, 3,
+                              estb_ihtser(s), 1, 3,
                               _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
                               _emsqr * _dil * _IE_ES_BNORML[_iage])
                 end
@@ -1007,7 +1007,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 end
             elseif s.variant isa CentralIdaho
                 # CI subsequent/planted base height (ci/essubh.f, HHT=EXP(PN + disp·SIG)). IHTSER from the
-                # shared estb habitat-bracket chain (em_ihtser == the shared estab MYGRUP→MYHTS map, estab.f:493);
+                # shared estb habitat-bracket chain (estb_ihtser, the shared estab MYGRUP→MYHTS map, estab.f:493);
                 # IPREP=1/IPHY=3 defaults (esplt2.f:191-192). BAA=overstory competition clamp[1,400]; XCOS/XSIN=
                 # cos/sin(aspect)·slope (estab.f:480). disp = EMSQR·DILATE·BNORM (per-stand 2-draw EMSQR × per-species
                 # sqrt-shrink DILATE × deterministic BNORML[IAGE]); MEASUREMENT PASS uses disp=0 (deterministic mean),
@@ -1017,7 +1017,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 _ie_first2[sp] = sqrt(get(_ie_first2, sp, 0.1f0))
                 let _slo = s.plot.slope
                     ci_essubh(sp, age, clamp(s.plot.basal_area, 1f0, 400f0),
-                              em_ihtser(Int(s.plot.habitat_code)), 1, 3,
+                              estb_ihtser(s), 1, 3,
                               _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation, 0f0)
                 end
             elseif s.variant isa BlueMountains
@@ -1037,7 +1037,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 _slo = s.plot.slope
                 em_essubh_hht(sp, flog(age), clamp(s.plot.basal_area, 1f0, 400f0),
                               _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
-                              em_ihtser(Int(s.plot.habitat_code)), 3, 1)
+                              estb_ihtser(s), 3, 1)
             elseif s.variant isa Klamath
                 _NC_ESSUBH_HHT[sp]        # nc/essubh.f fixed per-species base height; clamped [XMIN,HHTMAX]
             elseif s.variant isa EastCascades

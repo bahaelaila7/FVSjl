@@ -36,7 +36,7 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     t = s.trees
     eqwt = zeros(Float32, 13)                                  # EC ICLSS = 13
     percov = s.fire.percov
-    itype = Int(s.plot.habitat_input)
+    itype = cur_itype(s.plot)
 
     # per-species FFE basal area (FMTBA, ec/fmcfmd.f:206-208 / fmcba.f:375).
     nsp = length(coef_col(s.coef, :dbh_min))

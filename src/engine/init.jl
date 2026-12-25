@@ -274,7 +274,7 @@ end
 # ut/htgf.f:784-786, wc/htgf.f:489-491. These variants' height growth reads HTCON from `calib.htg_cor`, which nothing
 # loaded, so READCORH was inert in all of them. (CI/EM/IE/KT/SN-family/BC/ON/WS fold HCOR2 in their own code; OC's
 # ORGANON/native paths apply it in organon_hook.jl.)
-const _HTCONS_PLAIN = Union{SoutheastAlaska, BlueMountains, CentralCalifornia, CentralRockies, EastCascades, Klamath,
+const _HTCONS_PLAIN = Union{Southern, SoutheastAlaska, BlueMountains, CentralCalifornia, CentralRockies, EastCascades, Klamath,
                             Olympic, PacificNorthwest, SouthCentralOregon, Teton, Utah, WestCascades}
 htcons!(s::StandState, ::AbstractVariant) = s
 function htcons!(s::StandState, ::_HTCONS_PLAIN)
@@ -282,6 +282,53 @@ function htcons!(s::StandState, ::_HTCONS_PLAIN)
     @inbounds for sp in 1:min(length(c.htg_cor), length(ctl.htg_cor2))
         c.htg_cor[sp] = (ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0) ? flog(ctl.htg_cor2[sp]) : 0f0
     end
+    return s
+end
+
+# RCON's DGCONS (<v>/dgf.f ENTRY DGCONS: DGCON/DGDSQ/DGCCF/SMCON/ATTEN + the bark copy), and WS's HTCONS site intercept —
+# the constants jl caches in `s.calib`; HTCONS's HCOR2 term is `htcons!`, and what REGCON/MORCON/CRCONS resolve is read from the
+# current SITEAR/ITYPE where it is used (see `con_itype`). One dispatch for both RCON calls: CRATET (setup_growth!) and SETSITE.
+rcon_dgcons!(s::StandState, ::Southern) = dgcons!(s)
+rcon_dgcons!(s::StandState, ::Northeast) = ne_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralStates) = cs_dgcons!(s)
+rcon_dgcons!(s::StandState, ::LakeStates) = ls_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Ontario) = on_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralRockies) = cr_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Kootenai) = kt_dgcons!(s)
+rcon_dgcons!(s::StandState, ::InlandEmpire) = ie_dgcons!(s)
+rcon_dgcons!(s::StandState, ::EasternMontana) = em_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Teton) = tt_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Utah) = ut_dgcons!(s)
+rcon_dgcons!(s::StandState, ::BlueMountains) = bm_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralIdaho) = ci_dgcons!(s)
+function rcon_dgcons!(s::StandState, ::BritishColumbia)
+    s.plot.rcon_itype3 && (bc_v2_bec!(s).bc_itype = 3)    # BC keeps BECSET's ITYPE there (every reader is a *CONS entry)
+    return bc_dgcons!(s)
+end
+rcon_dgcons!(s::StandState, ::Klamath) = nc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::SoutheastAlaska) = ak_dgcons!(s)
+rcon_dgcons!(s::StandState, ::WestCascades) = wc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::PacificNorthwest) = pn_dgcons!(s)
+rcon_dgcons!(s::StandState, ::EastCascades) = ec_dgcons!(s)
+rcon_dgcons!(s::StandState, ::CentralCalifornia) = ca_dgcons!(s)
+rcon_dgcons!(s::StandState, ::SouthCentralOregon) = so_dgcons!(s)
+rcon_dgcons!(s::StandState, ::WestSierra) = (ws_dgcons!(s); ws_htcons!(s))
+rcon_dgcons!(s::StandState, ::OregonCoast) = oc_dgcons!(s)
+rcon_dgcons!(s::StandState, ::Olympic) = op_dgcons!(s)
+
+"""
+    setsite_rcon!(s)
+
+base/grincr.f:197 (canada/bc/grincr.f:194) `CALL RCON` after a SETSITE: DGCONS, HTCONS, REGCON, MORCON, CRCONS re-run on the new
+SITEAR and the current ITYPE — which may be the 3 the WRD carryover left (rd/rdcntl.f:404).
+"""
+function setsite_rcon!(s::StandState)
+    # MORCON (morts.f): CEPMRT=SLPMRT=TPAMRT=0 — the latched self-thinning line is re-solved on the next MORTS. Without it jl kept
+    # the pre-SETSITE line ⇒ cs_setsite cycle-2 mortality differed from live and cascaded.
+    s.density.mort_slope = 0f0; s.density.mort_intercept = 0f0; s.density.tpa_mort = 0f0
+    s.plot.rcon_itype3 = s.plot.rd_itype3        # the *CONS entries read ITYPE as it is now
+    rcon_dgcons!(s, s.variant)
+    htcons!(s, s.variant)
     return s
 end
 

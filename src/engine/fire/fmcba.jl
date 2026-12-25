@@ -270,21 +270,27 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
         (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && rcdset!(s, 2)
-        covtyp = fs.covtyp != Int32(0) ? fs.covtyp :
+        # IE/KT/EM/BC keep no OLDCOVTYP: the habitat default applies in every bare cycle (ie/fmcba.f:279, kt:228, em:289-303,
+        # canada/fire/bc:261).
+        covtyp = (fs.covtyp != Int32(0) &&
+                  !(s.variant isa Union{InlandEmpire,Kootenai,EasternMontana,BritishColumbia})) ? fs.covtyp :
                  # IE/KT: bare stand ⇒ COVINI(ITYPE) seral cover species (ie/fmcba.f:279), NOT a fixed species.
                  # BC: the same COVINI(ITYPE) table (canada/fire/bc/fmcba.f:179-181, :244).
                  (s.variant isa InlandEmpire || s.variant isa Kootenai || s.variant isa BritishColumbia) ?
-                     Int32(ie_covini_default(Int(s.plot.habitat_input))) :
-                 s.variant isa EasternMontana ? Int32(3)  :   # EM bare-stand default: DF (em/fmcba.f covtyp=3 path)
+                     Int32(ie_covini_default(cur_itype(s.plot))) :
+                 s.variant isa EasternMontana ?               # em/fmcba.f:289-303 by FMKOD = KODTYP (fmsdit.f:70): PP DF ES AF LP
+                     (let k = Int(s.control.ev_x.hab_kodtyp)
+                          Int32(k < 200 ? 10 : k < 400 ? 3 : k < 500 ? 8 : k < 900 ? 9 : 7)
+                      end) :
                  # CI/TT/UT/WC/PN/EC bare stand: COVINI(ITYPE) (the seral cover of the habitat), else the variant's
                  # "NO VALID HABITAT" default (ci:377-387 ICINDX→DF 3; tt:327-337 / ut:351-361 ITYPE→LP 7;
                  # wc:451-462 / pn:425-436 COVINI6(ITYPE)→DF 16; ec:422-431 ITYPE→DF 3). Tables: covini_tables.jl.
                  s.variant isa CentralIdaho ? _covini(CI_COVINI, Int(s.plot.habitat_input), 3) :   # ICINDX (ci/fmcba.f:377-387)
-                 s.variant isa Teton ? _covini(TT_COVINI, Int(s.plot.habitat_input), 7) :          # ITYPE (tt/habtyp.f)
-                 s.variant isa Utah ? _covini(UT_COVINI, Int(s.plot.habitat_input), 7) :           # ITYPE (ut/habtyp.f)
+                 s.variant isa Teton ? _covini(TT_COVINI, cur_itype(s.plot), 7) :          # ITYPE (tt/habtyp.f)
+                 s.variant isa Utah ? _covini(UT_COVINI, cur_itype(s.plot), 7) :           # ITYPE (ut/habtyp.f)
                  # BM bare stand: COVINI(ITYPE) (bm/fmcba.f:296-300), ITYPE = the PCOML index habtyp.f resolved (79 = its
                  # CWG113 default ⇒ COVINI 4 = grand fir, live herb/shrub 0.30/2.0 — the fixed DF (0.4/2.0) over-loaded FLIVE).
-                 s.variant isa BlueMountains ? Int32(_BM_COVINI[(1 <= s.plot.habitat_code <= 92) ? Int(s.plot.habitat_code) : 79]) :
+                 s.variant isa BlueMountains ? Int32(_BM_COVINI[bm_cur_itype(s.plot)]) :
                  s.variant isa Northeast     ? Int32(1)  :
                  s.variant isa CentralStates ? Int32(48) :
                  _ls_ffe(s.variant)          ? Int32(3)  :
@@ -294,34 +300,34 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
                  # NC (nc/fmcba.f:337-355): R5 forests (KODFOR 5xx or ≥ 705) COVINI5(ITYPE), else COVINI6(ITYPE); DF 3 default.
                  s.variant isa Klamath ?
                      (let kf = Int(s.plot.user_forest_code)
-                          ((500 <= kf < 600) || kf >= 705) ? _covini(NC_COVINI5, Int(s.plot.habitat_input), 3) :
-                                                             _covini(NC_COVINI6, Int(s.plot.habitat_input), 3)
+                          ((500 <= kf < 600) || kf >= 705) ? _covini(NC_COVINI5, cur_itype(s.plot), 3) :
+                                                             _covini(NC_COVINI6, cur_itype(s.plot), 3)
                       end) :
-                 s.variant isa WestCascades ? _covini(WC_COVINI6, Int(s.plot.habitat_input), 16) :
-                 s.variant isa PacificNorthwest ? _covini(PN_COVINI6, Int(s.plot.habitat_input), 16) :
-                 s.variant isa EastCascades ? _covini(EC_COVINI, Int(s.plot.habitat_input), 3) :
+                 s.variant isa WestCascades ? _covini(WC_COVINI6, cur_itype(s.plot), 16) :
+                 s.variant isa PacificNorthwest ? _covini(PN_COVINI6, cur_itype(s.plot), 16) :
+                 s.variant isa EastCascades ? _covini(EC_COVINI, cur_itype(s.plot), 3) :
                  # SO (so/fmcba.f:608-616): COVINI(ITYPE) when ITYPE > 0 on an R6 forest (600-699, 799), else PP 10.
                  s.variant isa SouthCentralOregon ?
                      (let kf = Int(s.plot.user_forest_code)
-                          ((600 <= kf < 700) || kf == 799) ? _covini(SO_COVINI, Int(s.plot.habitat_input), 10) : Int32(10)
+                          ((600 <= kf < 700) || kf == 799) ? _covini(SO_COVINI, cur_itype(s.plot), 10) : Int32(10)
                       end) :
                  s.variant isa SoutheastAlaska ? Int32(11) :   # AK: western hemlock at IY(1) (ak/fmcba.f:236-242), else OLDCOVTYP
                  # WS/CA/OC/OP "NO VALID HABITAT" defaults (ws/fmcba.f:509 PP 10; ca/oc fmcba.f:543 7; op/fmcba.f:436 DF
                  # 16 after COVINI6(ITYPE)). OC's COVINI waits on its habtyp ITYPE port.
-                 s.variant isa WestSierra ? _covini(WS_COVINI, Int(s.plot.habitat_input), 10) :     # ws/fmcba.f:500-509
+                 s.variant isa WestSierra ? _covini(WS_COVINI, cur_itype(s.plot), 10) :     # ws/fmcba.f:500-509
                  # CA (ca/fmcba.f:527-543): IFOR ≥ 6 (R6/BLM) COVINI6(ITYPE), else COVINI5(ITYPE); 7 default.
                  s.variant isa CentralCalifornia ?
-                     (Int(s.plot.forest_idx) >= 6 ? _covini(CA_COVINI6, Int(s.plot.habitat_input), 7) :
-                                                    _covini(CA_COVINI5, Int(s.plot.habitat_input), 7)) :
+                     (Int(s.plot.forest_idx) >= 6 ? _covini(CA_COVINI6, cur_itype(s.plot), 7) :
+                                                    _covini(CA_COVINI5, cur_itype(s.plot), 7)) :
                  # OC (oc/fmcba.f:529-545): IFOR ≥ 6 (R6/BLM) COVINI6(ITYPE), else COVINI5(ITYPE) (the CA tables, byte-identical); 7 default.
                  s.variant isa OregonCoast ?
-                     (Int(s.plot.forest_idx) >= 6 ? _covini(CA_COVINI6, Int(s.plot.habitat_input), 7) :
-                                                    _covini(CA_COVINI5, Int(s.plot.habitat_input), 7)) :
-                 s.variant isa Olympic ? _covini(OP_COVINI6, Int(s.plot.habitat_input), 16) :
+                     (Int(s.plot.forest_idx) >= 6 ? _covini(CA_COVINI6, cur_itype(s.plot), 7) :
+                                                    _covini(CA_COVINI5, cur_itype(s.plot), 7)) :
+                 s.variant isa Olympic ? _covini(OP_COVINI6, cur_itype(s.plot), 16) :
                  # CR (cr/fmcba.f:417-433): COVINI2(ITYPE) on Region-2 forests, COVINI3(ITYPE) on Region 3, else LP 11.
                  s.variant isa CentralRockies ?
-                     (Int(s.plot.user_forest_code) ÷ 100 == 2 ? _covini(CR_COVINI2, Int(s.plot.habitat_input), 11) :
-                      Int(s.plot.user_forest_code) ÷ 100 == 3 ? _covini(CR_COVINI3, Int(s.plot.habitat_input), 11) :
+                     (Int(s.plot.user_forest_code) ÷ 100 == 2 ? _covini(CR_COVINI2, cur_itype(s.plot), 11) :
+                      Int(s.plot.user_forest_code) ÷ 100 == 3 ? _covini(CR_COVINI3, cur_itype(s.plot), 11) :
                       Int32(11)) : Int32(75)
         # CA-FFE top-2 variants (nc:359-360, ws:514-515, ca/oc:548-549): a bare stand carries the ONE cover type,
         # COVCA(1)=COVTYP with weight COVCAWT(1)=1 (COVCA(2)/COVCAWT(2) stay 0 from the FMCBA entry reset). jl kept
@@ -411,7 +417,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # when the user has not set the decay rates with FuelDcay/FuelMult (fs.params.dkr still empty). Store
         # the adjusted matrix into params.dkr so every subsequent fmcwd! reads it (mirrors the persisted DKR).
         if s.variant isa BlueMountains
-            fs.params.dkr = bm_adjusted_dkr(bm_itype(Int(s.plot.habitat_code)), _ffe_dkr_current(s, fs), fs.params.setdecay)   # habtyp.f ITYPE (79 if unmatched)
+            fs.params.dkr = bm_adjusted_dkr(bm_cur_itype(s.plot), _ffe_dkr_current(s, fs), fs.params.setdecay)   # habtyp.f ITYPE (79 if unmatched)
         end
         # CI habitat-moisture DCYMLT on every DKR(I,J) (ci/fmcba.f:407-445; MAPDRY(ICINDX)), once, unless FUELDCAY set it.
         # (jl has no SVSTART FMCBA(IY(1),1) call, whose ISWTCH=1 skips this block and is wiped before the real call, so the
@@ -439,18 +445,18 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # the habtyp index (`habitat_input`). The fixed mesic CWC221 default (_FM_DKR_OC) over-/under-decayed every other habitat:
         # MEASURED FVSoc_tiered 15148784010497 (CDC321: ITYPE 3, TEMP 2, MOIST 3) 2015 Forest_Down_Dead_Wood 0.454 live vs 0.436 jl.
         if s.variant isa OregonCoast && size(fs.params.dkr, 1) != 11
-            fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), Int(s.plot.habitat_input),
+            fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), cur_itype(s.plot),
                                             s.plot.sp_site_index, Int(s.plot.site_species))
         end
         # EC decay-rate habitat adjustment (ec/fmcba.f:457-491): scale the EC base DKR by DKRADJ(TEMP,MOIST,K)
         # at the first FFE year (when the user hasn't set FuelDcay ⇒ params.dkr still empty).
         if s.variant isa EastCascades
-            fs.params.dkr = ec_adjusted_dkr(Int(s.plot.habitat_input), _ffe_dkr_current(s, fs), fs.params.setdecay)
+            fs.params.dkr = ec_adjusted_dkr(cur_itype(s.plot), _ffe_dkr_current(s, fs), fs.params.setdecay)
         end
         # WC / PN / OP decay-rate habitat adjustment (wc/fmcba.f:488-521; pn,op/fmcba.f:462-495): WCWMC/WCWMD or
         # PNWMC/PNWMD (the FMR6SDCY tables) by ITYPE.
         if s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Olympic
-            _it = Int(s.plot.habitat_input)
+            _it = cur_itype(s.plot)
             if s.variant isa WestCascades
                 _it = clamp(_it, 1, 139); _t = _R6SD_WCWMC[_it]; _m = _R6SD_WCWMD[_it]
             else
@@ -465,7 +471,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # TEMP=hot/MOIST=dry — explicit-habitat real-FIA stands need the full so/ecocls.f PA decode (documented
         # follow-on, same deferral as growth). habitat_input>0 (a decoded PA) is honored when present.
         if s.variant isa SouthCentralOregon && size(fs.params.dkr, 1) != 11
-            _ity = Int(s.plot.habitat_input); _ity <= 0 && (_ity = 49)
+            _ity = cur_itype(s.plot); _ity <= 0 && (_ity = 49)
             _kf = Int(s.plot.user_forest_code)
             fs.params.dkr = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
         end
@@ -487,10 +493,10 @@ cr:417-431, ec:422-430, tt:327-335, ut:351-359, ws:500-508), PN/WC/OP (COVINI6, 
 KODFOR, nc:337-353) and CA/OC (COVINI5/6 by IFOR, ca/oc:527-542); never in EM/IE/KT/SO/BC (no warning in their fmcba.f).
 """
 function _fmcba_bare_warns(s::StandState)::Bool
-    v = s.variant; it = Int(s.plot.habitat_input)
+    v = s.variant; it = cur_itype(s.plot)
     (v isa SoutheastAlaska || v isa CentralStates || v isa Northeast || v isa Southern || _ls_ffe(v)) && return true
-    v isa BlueMountains && return !_covini_ok(_BM_COVINI, Int(s.plot.habitat_code))
-    v isa CentralIdaho && return !_covini_ok(CI_COVINI, it)
+    v isa BlueMountains && return !_covini_ok(_BM_COVINI, bm_cur_itype(s.plot))
+    v isa CentralIdaho && return !_covini_ok(CI_COVINI, Int(s.plot.habitat_input))
     v isa Teton && return !_covini_ok(TT_COVINI, it)
     v isa Utah && return !_covini_ok(UT_COVINI, it)
     v isa EastCascades && return !_covini_ok(EC_COVINI, it)
