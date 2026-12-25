@@ -19,6 +19,7 @@ calibration against the input measured growth (COR). Needs density set first.
 function setup_growth!(s::StandState)
     esplt2!(s)                           # INITRE's last step (initre.f:553): the establishment points and their site data
     build_cycle_schedule!(s)             # CYCLEAT/TIMEINT → cycle-boundary year array (IY)
+    s.control.acts.maxsp = Int32(nspecies(s.variant))
     # MISTOFF (misin.f:446 MISFLG=.FALSE.) ⇒ MISDAM loads no rating from the damage codes (misdam.f:64; FVS reads the
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
     s.control.misflg || fill!(s.trees.dmr, Int32(0))
@@ -1220,9 +1221,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     econ_cycle_start!(s)
     root_disease_mn2!(s, fint)           # WRD grincr.f RDMN2 seam (cycle start) — inert unless an RDIN block is active
     mults_managed!(s)                    # dgdriv.f MULTS(7,…): a dated MANAGED (activity 82) sets MANAGD before DGF
-    # Climate-FVS: realize the cycle-scheduled GrowMult/MortMult weights for this cycle (FVS ICYC = jl cycle+1)
-    # BEFORE growth/mortality read growmult/mortmult. Inert unless a CLIMATE block parsed GrowMult/MortMult events.
-    (s.climate !== nothing && s.climate.active) && apply_climate_schedule!(s, Int(s.control.cycle) + 1)
     # clgmult.f runs every cycle inside DGDRIV even with ITRN=0 (SPWTS=0 ⇒ SPGMULT=1); jl skips growth on a bare
     # stand, so start each cycle at 1 (climate_growth_wk4! overwrites it when it runs) and clear last cycle's report.
     (s.climate !== nothing && s.climate.active) &&
@@ -2046,6 +2044,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # FVS_Climate rows are written INSIDE CLAUESTB (clauestb.f:196-216) — post-growth/mortality/aging, pre-ESTAB — so
     # snapshot them here (the summary writer emits this snapshot; building the row after grow_cycle! counted this
     # cycle's regen and the post-aging ABIRTH).
+    s.climate === nothing || clim_acts!(s, 2803)    # a bare stand never reached the growth driver's or mortality's own look
+    (s.climate !== nothing && s.climate.active) && clim_acts!(s, 2801)
     (s.climate !== nothing && s.climate.active) &&
         (s.climate.pending_report = climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint))
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX

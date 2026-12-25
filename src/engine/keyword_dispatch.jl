@@ -88,12 +88,28 @@ function kw_numcycle!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# MODTYPE (cr/sitset.f): set the GENGYM model type IMODTY (1-5). CR only; ignored by other
-# variants (model_type unused there). An out-of-range value leaves the DEFMT[forest] default.
+# OPTION 106 — MODTYPE (vbase/initre.f:3541-3586; the canada/bc and metric copies are the same). Field 1 = the GENGYM model type
+# IMODTY, read by CR only (cr/sitset.f:90 replaces a value outside 1-5 by DEFMT); field 3 = the forest type, every variant.
 function kw_modtype!(s::StandState, rec::KeywordRecord)
-    isempty(rec.values) && return
-    m = nint(rec.values[1])
-    (m >= 1 && m <= 5) && (s.plot.model_type = Int32(m))
+    s.variant isa CentralRockies && rec.present[1] && (s.plot.model_type = unsafe_trunc(Int32, rec.values[1]))
+    set_user_forest_type!(s, rec.present[3] ? unsafe_trunc(Int32, rec.values[3]) : s.plot.user_forest_type)
+    return
+end
+
+# The user's forest type IFORTP (initre.f:3563-3583, dbsstandin.f:811-832): a value over 999 is decoded (last three digits) and
+# holds for every cycle (LFLAGV, which only an invalid type resets); FORTYP(IXF=1) then drops a type that is not in its list
+# (fortyp.f:158-173; a type <= 0 returns before that check).
+function set_user_forest_type!(s::StandState, ifortp::Int32)
+    p = s.plot
+    if ifortp > 999
+        x = Float32(ifortp) / 1000f0 + 0.00001f0
+        ifortp = unsafe_trunc(Int32, (x - Float32(unsafe_trunc(Int32, x))) * 1000f0)
+        p.forest_type_const = true
+    end
+    if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
+        ifortp = Int32(0); p.forest_type_const = false
+    end
+    p.user_forest_type = ifortp
     return
 end
 
@@ -479,15 +495,11 @@ the record list to `target` classes (field 2, default MAXTRE/2 = 1500), finding 
 (field 3, default 50) of the classes by Method-1 attribute breaks and the rest by Method-2
 principal-component splitting (comprs.f). Field 1 is the date/cycle (default 1).
 
-⚠ The compression *algorithm* (comprs.f, a 1010-line IBM-SSP-eigen PCA clustering) is NOT
-yet ported — see `docs/COMPRESS_chunk_plan.md`. This handler RECOGNIZES + schedules the
-keyword (icflag 250) so it is no longer silently dropped; `cuts!` currently skips icflag
-250 (records pass through uncompressed) until the algorithm lands. A stand using COMPRESS
-therefore still diverges from Fortran by the compression — a *tracked*, visible gap.
+`apply_compress!` (compress.jl) runs it.
 """
 function kw_compress!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
-    yr = p[1] ? nint(v[1]) : Int32(1)                  # date/cycle (default 1)
+    yr = p[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)   # date/cycle (default 1)
     target = p[2] ? v[2] : Float32(variant_maxtre(s.variant) ÷ 2)   # target records (default MAXTRE/2)
     pn1 = p[3] ? v[3] : 50f0                            # % via Method 1 (default 50)
     push!(s.control.schedule, ScheduledActivity(yr, Int32(250), (target, pn1, 0f0, 0f0, 0f0, 0f0)))
@@ -1260,6 +1272,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # That FORKOD raises FVS03 for a code the variant's forkod.f does not recognize — BEFORE HABTYP's own errors (live
     # FVSoc_up STDINFO 515: FVS_Error = [FVS03]); every variant, see io/forkod_errgro.jl.
     rec.present[1] && forkod_errgro!(s, p.user_forest_code)
+    rec.present[1] && (p.forkod_model_type = p.model_type)
     rec.present[1] && (s.control.ev_x.hab_forkod = true)
     # EM initre.f:868-871: ICL5 = KODTYP = IFIX(ARRAY(2)) — the INPUT habitat code, kept through HABTYP (em/habtyp.f
     # never sets ICL5; IF(ICL5.LE.0) ICL5=KODTYP). rcon.f DGCONS and the esplt2.f AUTOES bracket read it.
@@ -2044,17 +2057,51 @@ window — or when no MORTMULT applies — returns 1.0. morts.f:257-275 processe
 MULTS does (OPFIND order, each card overwriting XMMULT/XMDIA1/XMDIA2 of its species, persisting in COMMON), so the
 winning card is chosen by the same schedule as `active_multiplier` (`_mults_active_index`) — except that morts.f
 has no SPGROUP fan-out: `ISPCC=IFIX(PRM(1))` < 0 indexes XMMULT/XMDIA1/XMDIA2(ISPCC) out of bounds (every variant's
-morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC) and never
-touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
+morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC, `_multcm_alias`)
+and never touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
 ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a run applying no MORTMULT; the group
-fan-out drifted 2010+ by 17 TPA). The aliased writes only matter when species MAXSP+ISPCC is present — not ported.
+fan-out drifted 2010+ by 17 TPA).
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     isempty(c.multipliers) && return 1f0
+    if _mort_group_card(c)
+        qc = _mults_cycle(c, Int(year))
+        d1 = _multcm_mort(c, 3, sp, qc, 0f0)[1]; d2 = _multcm_mort(c, 4, sp, qc, 99999f0)[1]
+        return (d1 <= dbh < d2) ? _multcm_mort(c, 5, sp, qc, 1f0)[1] : 1f0
+    end
     k = _mults_active_index(c, :mort, sp, year; groups = false)
     k == 0 && return 1f0                                   # grinit.f:95-97 XMMULT=1, XMDIA1=0, XMDIA2=99999
     m = c.multipliers[k]
     return (m.d1 <= dbh < m.d2) ? m.value : 1f0            # morts.f:316 IF(D.GE.D1 .AND. D.LT.D2) X=XMORT
+end
+
+_mort_group_card(c::Control) = any(m -> m.kind === :mort && m.species < 0, c.multipliers)
+
+# /MULTCM/ (MULTCM.F77): XDMULT, XHMULT, XMDIA1, XMDIA2, XMMULT, XRDMLT, XRHMLT = arrays 1-7 of MAXSP species, one after the
+# other. The parameter a MORTMULT group card (ISPCC = -group) writes into element `sp` of array `arr` as morts.f stores
+# XMMULT/XMDIA1/XMDIA2(ISPCC) (arrays 5, 3, 4); `nothing` when it writes elsewhere. MEASURED FVSkt_up, four groups: `MORTMULT
+# 1990 G4 0.5` leaves species 7 (LP) no height growth from the second cycle on (XHMULT(7) = the blank lower DBH).
+function _multcm_alias(c::Control, m::GrowthMultiplier, arr::Int, sp::Int)::Union{Nothing,Float32}
+    maxsp = Int(c.acts.maxsp)
+    for (a, prm) in ((5, m.value), (3, m.d1), (4, m.d2))
+        (a - 1) * maxsp + Int(m.species) == (arr - 1) * maxsp + sp && return prm
+    end
+    return nothing
+end
+# Element `sp` of the /MULTCM/ array `arr` after the MORTMULT cards of the cycles up to `qc`, and the cycle of its last write
+# (-1: none, `default`).
+function _multcm_mort(c::Control, arr::Int, sp::Integer, qc::Int, default::Float32)::Tuple{Float32,Int}
+    val = default; best = _NOT_DUE
+    qc < 0 && return val, -1
+    for (k, m) in enumerate(c.multipliers)
+        m.kind === :mort || continue
+        v = m.species < 0 ? _multcm_alias(c, m, arr, Int(sp)) :
+            !(m.species == 0 || m.species == sp) ? nothing : arr == 5 ? m.value : arr == 3 ? m.d1 : arr == 4 ? m.d2 : nothing
+        v === nothing && continue
+        key = _mults_key(c, Int(m.year), k, qc)
+        key > best && (val = v; best = key)
+    end
+    return val, best[1]
 end
 
 """
@@ -2849,24 +2896,30 @@ order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case �
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
     isempty(c.multipliers) && return 1f0
     k = _mults_active_index(c, kind, sp, year)
+    if (kind === :htg || kind === :bai) && _mort_group_card(c)     # an earlier cycle's MORTS may have overwritten XHMULT / XDMULT
+        qc = _mults_cycle(c, Int(year))
+        v, cyc = _multcm_mort(c, kind === :bai ? 1 : 2, sp, qc - 1, 1f0)
+        cyc >= 0 && (k == 0 || cyc >= _mults_key(c, Int(c.multipliers[k].year), k, qc)[1]) && return v
+    end
     return k == 0 ? 1f0 : c.multipliers[k].value
+end
+const _NOT_DUE = (-1, typemin(Int), 0, 0)
+# When card `k`, dated `my`, was applied last as seen from the 0-based cycle `qc`: (cycle, date, every-cycle copy, input order);
+# `_NOT_DUE` if not yet.
+function _mults_key(c::Control, my::Int, k::Int, qc::Int)::NTuple{4,Int}
+    my <= 0 && return (qc, cycle_year_at(c, qc), 1, k)                       # every-cycle copy (opexpn.f:93-100)
+    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
+    ac = _mults_cycle(c, d)
+    return ac > qc ? _NOT_DUE : (ac, d, 0, k)
 end
 # Index into `c.multipliers` of the card of `kind` whose value species `sp` holds in the cycle containing `year`
 # (the last one applied by the opexpn/opcycl/OPSORT schedule described above), 0 when none has applied.
 function _mults_active_index(c::Control, kind::Symbol, sp::Integer, year::Integer; groups::Bool = true)
     qc = _mults_cycle(c, Int(year))
-    idx = 0; best = (-1, typemin(Int), 0, 0)
+    idx = 0; best = _NOT_DUE
     @inbounds for (k, m) in enumerate(c.multipliers)
         (m.kind === kind && (groups || m.species >= 0) && sp_field_matches(c, m.species, sp)) || continue
-        my = Int(m.year)
-        key = if my <= 0
-            (qc, cycle_year_at(c, qc), 1, k)                                 # every-cycle copy (opexpn.f:93-100)
-        else
-            d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
-            ac = _mults_cycle(c, d)
-            ac > qc && continue
-            (ac, d, 0, k)
-        end
+        key = _mults_key(c, Int(m.year), k, qc)
         key > best && (idx = k; best = key)
     end
     return idx
@@ -2918,32 +2971,18 @@ end
 # TALLY(427) trigger is scheduled at the disturbance date and IDSDAT→-9999 (esin.f:100-117).
 # OPTION — CLIMATE…END Climate-FVS block (clin.f). Sub-keywords: CLIMDATA (scenario + `*`/file +
 # CSV records → the climate attribute matrix), GROWMULT/MORTMULT/MXDENMLT/AUTOESTB/CLIMREPT/SETATTR.
-# Effective post-name fields for a Climate keyword (GrowMult/MortMult/AutoEstb): field1 = schedule cycle
-# (fixed column, blank ⇒ 1). The remaining args (species/values) come from the fixed columns (non-parms) OR
-# from the `parms(a,b,…)` content (clin.f routes both to the same ARRAY(2..4)). Returns (cycle, arg_strings).
-function _clim_kw_fields(r::KeywordRecord)
-    cyc = (length(r.present) >= 1 && r.present[1]) ? max(1, Int(nint(r.values[1]))) : 1
-    if r.parms_field == 0
-        args = String[strip(r.fields[i]) for i in 2:min(length(r.fields), 5)]
-    else
-        raw = r.raw; lp = findfirst('(', raw); rp = findlast(')', raw)
-        args = (lp !== nothing && rp !== nothing && rp > lp) ?
-               String[strip(String(x)) for x in split(raw[nextind(raw, lp):prevind(raw, rp)], ',')] : String[]
-    end
-    return cyc, args
-end
-
-# W2: parse the inline CLIMDATA and populate `s.climate` (LCLIMATE = NATTRS>0 && NYEARS>0), plus the
-# cycle-scheduled GrowMult/MortMult/AutoEstb weights (both plain and parms() forms). Reads the CLIMDATA
+# W2: parse the inline CLIMDATA and populate `s.climate` (LCLIMATE = NATTRS>0 && NYEARS>0), plus the MORTMULT / AUTOESTB /
+# GROWMULT / MXDENMLT cards (clin.f:340-522): field 1 blank ⇒ the values go to COMMON at once, only the given ones; field 1
+# given (a year or a cycle number) ⇒ an activity with every value, a blank one as KEYRDR reads it (0; AUTOESTB and MXDENMLT:
+# the value in force); PARMS ⇒ OPNEWC. Reads the CLIMDATA
 # data rows RAW (clin.f reads them via READ(A); the keyword reader would mis-decode the `*` inline marker).
 function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     nplt = strip(s.plot.stand_id)
     invyr = length(s.control.cycle_year) >= 1 ? Int(s.control.cycle_year[1]) : 0
-    cdata::Union{ClimateData,Nothing} = nothing
-    grow_events = Tuple{Int,Int,Float32}[]     # GrowMult (cycle, sp[0=all], value); clin.f opt5
-    mort_events = Tuple{Int,Int,Float32,Float32}[]  # MortMult (cycle, sp, CLMRTMLT1, CLMRTMLT2); clin.f opt3
-    autoestb_events = Tuple{Int,Float32,Float32,Int}[]   # AutoEstb (cycle, aestock%, aesntrees, nespecies); clin.f opt4
-    mxden_events = Tuple{Int,Float32}[]                  # MxDenMlt (cycle, CLMXDENMULT weight); clin.f opt (clmaxden)
+    linked = climate_extension_linked(s.variant)
+    cl = s.climate === nothing ? ClimateState(s.variant, invyr) : s.climate::ClimateState
+    cdata::Union{ClimateData,Nothing} = cl.active ? cl.data : nothing
+    code_of = Dict("MORTMULT" => 2801, "AUTOESTB" => 2802, "GROWMULT" => 2803, "MXDENMLT" => 2804)
     while true
         r = read_keyword!(kr)
         (r.status == KW_EOF || r.status == KW_STOP) && break
@@ -2952,12 +2991,14 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         if k == "END"
             break
         elseif k == "CLIMDATA"
+            cdata = nothing                              # clin.f:109-111 NATTRS=0, NYEARS=0
             climname = strip(readline(kr.io))          # scenario name (e.g. CGCM3_A2), raw
             fline    = strip(readline(kr.io))           # `*` (inline) or a CSV filename, raw
+            kr.record_count += 2                        # clin.f:113/116 IRECNT
             datalines = String[]
             if fline == "*"
                 while !eof(kr.io)
-                    ln = readline(kr.io)
+                    ln = readline(kr.io); kr.record_count += 1      # clin.f IRECNT = IRECNT+I2
                     strip(ln) == "-999" && break
                     isempty(strip(ln)) && continue
                     push!(datalines, ln)
@@ -2989,53 +3030,73 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     rcdset!(s, 2)
                 end
             end
-        elseif k == "GROWMULT" || k == "MORTMULT"
-            # clin.f opt5/opt3: cycle (blank⇒1) + SPDECD species (blank/All/0⇒0=all) + value (CLMRTMLT1);
-            # MORTMULT additionally carries field 4 = CLMRTMLT2 (ARRAY(4)→PRMS(3), clin.f:365/385). Plain OR
-            # parms(species,mult1[,mult2]) form (via _clim_kw_fields). Blank ⇒ default 1 (clin.f LNOTBK gate).
-            cyc, args = _clim_kw_fields(r)
-            spf = length(args) >= 1 ? args[1] : ""
-            sp = 0
-            if !(isempty(spf) || uppercase(spf) == "ALL" || spf == "0")
-                n2 = tryparse(Int, spf)
-                sp = n2 !== nothing ? n2 : Int(first(resolve_species(spf, s.variant, s.species, s.coef)))
-            end
-            val = length(args) >= 2 ? something(tryparse(Float32, args[2]), 1f0) : 1f0
-            if k == "GROWMULT"
-                push!(grow_events, (cyc, sp, val))
+        elseif linked && haskey(code_of, k)
+            code = code_of[k]; v = r.values; pr = r.present
+            if r.parms_field > 0
+                kw_parms!(s, r, kr, "CL" * k)
             else
-                val2 = length(args) >= 3 ? something(tryparse(Float32, args[3]), 1f0) : 1f0  # CLMRTMLT2 (field 4)
-                push!(mort_events, (cyc, sp, val, val2))
+                idt = unsafe_trunc(Int32, v[1]); prms = nothing
+                if code == 2802
+                    if pr[1]
+                        prms = Float32[pr[2] ? v[2] : cl.aestock, pr[3] ? v[3] : cl.aesntrees,
+                                       pr[4] ? trunc(v[4]) : Float32(cl.nespecies)]
+                    else
+                        pr[2] && (cl.aestock = v[2]); pr[3] && (cl.aesntrees = v[3])
+                        pr[4] && (cl.nespecies = min(unsafe_trunc(Int32, v[4]), Int32(nspecies(s.variant))))
+                        cl.laestb = true
+                    end
+                elseif code == 2804
+                    pr[1] ? (prms = Float32[pr[2] ? v[2] : cl.mxdenmult]) : pr[2] && (cl.mxdenmult = v[2])
+                else
+                    isp = _spdecd_field(s, r, 2); isp === nothing && (isp = -999)
+                    inr = 1 <= isp <= nspecies(s.variant)
+                    if pr[1]                                       # clin.f:377-385, 474-481: a species group is species 0 here
+                        prms = Float32[inr ? isp : 0, v[3]]
+                        code == 2801 && push!(prms, v[4])
+                    elseif inr || isp == 0
+                        rng = isp == 0 ? eachindex(cl.growmult) : (isp:isp)
+                        if code == 2803
+                            pr[3] && (cl.growmult[rng] .= v[3])
+                        else
+                            pr[3] && (cl.mortmult[rng] .= v[3]); pr[4] && (cl.mortmult2[rng] .= v[4])
+                        end
+                    end
+                end
+                prms === nothing || push!(cl.acts, FFEAct(Int32(code), idt, (s.control.acts.seq += Int32(1)), Int32(-1), prms))
             end
-        elseif k == "AUTOESTB"
-            # clin.f opt4: cycle (blank⇒1) + AESTOCK% dflt 40 + AESNTREES dflt 500 + NESPECIES dflt 4
-            # (clinit.f:40-42). Plain OR parms(aestock,aesntrees,nespecies) form.
-            cyc, args = _clim_kw_fields(r)
-            aestock   = length(args) >= 1 ? something(tryparse(Float32, args[1]), 40f0) : 40f0
-            aesntrees = length(args) >= 2 ? something(tryparse(Float32, args[2]), 500f0) : 500f0
-            nespecies = length(args) >= 3 ? something(tryparse(Int, args[3]), 4) : 4
-            push!(autoestb_events, (cyc, aestock, aesntrees, nespecies))
-        elseif k == "MXDENMLT"
-            # clmaxden weight: cycle (blank⇒1) + CLMXDENMULT value (dflt 1). Plain OR parms(value) form.
-            cyc, args = _clim_kw_fields(r)
-            val = length(args) >= 1 ? something(tryparse(Float32, args[1]), 1f0) : 1f0
-            push!(mxden_events, (cyc, val))
-        # CLIMREPT/SETATTR: recognized, applied in a later chunk
+            code == 2802 && _esnoau!(s)                            # clin.f:437 CALL ESNOAU
+        elseif linked && k == "SETATTR"                            # clin.f:534-560
+            name = strip(r.fields[1])
+            col = cdata === nothing ? nothing : findfirst(==(name), cdata.labels)
+            if cdata === nothing
+                errgro!(s, 30)
+            elseif isempty(name) || col === nothing
+                errgro!(s, 4)
+            else
+                for i in 1:min(length(cdata.years), 4); cdata.attrs[i, col] = r.values[i + 1]; end
+            end
+        elseif linked && k != "CLIMREPT"                           # (CLIMREPT: the .out report only)
+            errgro!(s, 1; irecnt = kr.record_count)                # clin.f:60-66 FNDKEY miss
         end
     end
     # Variants built with the exclim.f stubs (AK, ON and the eastern SN/CS/LS/NE builds) have no Climate-FVS: the
     # stub CLIN raises FVS11 ("REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM") and CLGMULT/CLMORTS/CLMAXDEN/
     # CLAUESTB are no-ops, so the run is the no-climate run with no FVS_Climate table (live FVSak_g16: .sum identical
     # with and without the block). The block is still consumed here; it just never activates.
-    if cdata !== nothing && !isempty(cdata.labels) && !isempty(cdata.years) && climate_extension_linked(s.variant)
-        ns = nspecies(s.variant)
-        s.climate = ClimateState(true, cdata, resolve_climate_indices(cdata.labels),
-                                 climate_plant_symbols(s.variant), fill(1f0, ns), fill(1f0, ns),
-                                 fill(1f0, ns), invyr,
-                                 grow_events, mort_events, autoestb_events, mxden_events,
-                                 Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
+    if linked
+        cl.active = cdata !== nothing && !isempty(cdata.labels) && !isempty(cdata.years)          # clin.f:98 LCLIMATE
+        cl.active && (cl.data = cdata; cl.indices = resolve_climate_indices(cdata.labels))
+        s.climate = cl
     end
     return s
+end
+
+# ESNOAU (esin.f:783-793): no automatic tallies, ingrowth or sprouting, STOADJ = 0.
+function _esnoau!(s::StandState)
+    s.control.lsprut = false
+    s.estab.lautal = false; s.estab.lingrw = false
+    s.estab.stoadj = 0f0
+    return
 end
 
 function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
@@ -3548,8 +3609,8 @@ jl emits the DBS tables instead. A name outside the TABLE is FVS01 (fmin.f:127-1
 # Report-only FFE keywords (text reports); recognized but intentionally no-ops here — the equivalent data
 # is emitted via the DBS path. Distinguished from genuinely-unported MODEL keywords (which get a warning).
 const _FFE_REPORT_KEYWORDS = Set([
-    "BURNREPT", "FUELOUT", "SNAGOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
-    "STATFUEL", "MORTCLAS", "SNAGCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
+    "BURNREPT", "FUELOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
+    "STATFUEL", "MORTCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
     "CARBCUT"])
 
 # SNAGFALL (fmin.f:464, opt 9): per-species snag fall-rate parameters. Field 1 = species (SPDECD:
@@ -4293,7 +4354,21 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # fmin.f:1443-1448 ISNGSM = −1, then 0 (report on) when field 1 ≥ 0 — a blank field reads 0 ⇒ on
             s.control.ffe_snagsum = !(r.present[1] && r.values[1] < 0f0)
         elseif k == "SNAGOUT"
-            s.control.ffe_snagout = true   # fmin.f:661 snag-list report activity (200-yr window) — DBSFMDSNAG gate
+            # fmin.f:667-695 (opt 12): IDT=1 unless field 1; PRMS(1) = years to report (field 2, 200). Fields 3-5 only touch
+            # the .out list. FMSOUT opens the window when the activity's cycle comes (`snagout_window!`).
+            v = r.values
+            s.control.ffe_snagout = true
+            ffe_schedule!(s, 2512, r.present[1] ? unsafe_trunc(Int32, Float32(v[1])) : 1, [r.present[2] ? trunc(Float32(v[2])) : 200f0])
+        elseif k == "SNAGCLAS"
+            # fmin.f:703-716 (opt 13): lower class bounds, capped at 36 (999 kept); the classes after the last one given ⇒ 999
+            cl = collect(fs.params.snprcl); last = 0
+            for i in 1:6
+                r.present[i] || continue
+                cl[i] = Float32(r.values[i]); last = i
+                (cl[i] > 36f0 && cl[i] != 999f0) && (cl[i] = 36f0)
+            end
+            last > 0 && (cl[last+1:6] .= 999f0)
+            fs.params.snprcl = NTuple{6,Float32}(cl)
         elseif k == "DWDVLOUT"
             s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
         elseif k == "DWDCVOUT"
@@ -4713,9 +4788,9 @@ _ev_containers(s::StandState) = (
     s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
     s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref,
     s.control.ev_x.parms_acts, s.control.acts.fixcw, s.control.acts.permafrost, s.control.acts.resage, s.control.acts.ccadj,
-    s.control.acts.mismod)
+    s.control.acts.mismod, s.climate === nothing ? nothing : s.climate.acts)
 const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
-                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj, :mismod)
+                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj, :mismod, :climate)
 # Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
@@ -4781,8 +4856,12 @@ const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, In
 const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
                           "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage),
                           "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)))
+# PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
+const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:mult, (:clim, Int32(2802))),
+                         "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
 _parms_spec(kw::AbstractString) = haskey(_PARMS_KW, kw) ? _PARMS_KW[kw] :
-                                  haskey(_FMIN_PARMS, kw) ? _FMIN_PARMS[kw] : _ESTAB_PARMS[kw]
+                                  haskey(_FMIN_PARMS, kw) ? _FMIN_PARMS[kw] :
+                                  haskey(_CLIM_PARMS, kw) ? _CLIM_PARMS[kw] : _ESTAB_PARMS[kw]
 
 """
     kw_parms!(s, rec, kr, kw)
@@ -4904,10 +4983,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
             errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
         end
     elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
-    elseif kw == "NOAUTOES"                            # initre.f opt-72 → ESNOAU (esin.f:783): clear ALL auto
-        s.control.lsprut = false                       # establishment — auto tallies, ingrowth, AND stump-sprouting.
-        s.estab.lautal = false; s.estab.lingrw = false
-        s.estab.stoadj = 0f0                           # esin.f:788 ESNOAU: STOADJ=0.0 ("STOCKADJ IS SET TO ZERO")
+    elseif kw == "NOAUTOES"; _esnoau!(s)               # initre.f opt-72
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
     elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)

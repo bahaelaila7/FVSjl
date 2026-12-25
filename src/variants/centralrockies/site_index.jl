@@ -71,10 +71,10 @@ function _cr_forkod!(p)
     idx = haskey(_CR_FORKOD_RES, kodfor) ? _CR_FORKOD_RES[kodfor] : findfirst(==(kodfor), _CR_JFOR)
     if idx === nothing
         # forkod.f CASE DEFAULT / .NOT.FORFOUND error trap for location codes not in JFOR (forkod.f:596-626):
-        # pick a surrogate forest by the INPUT model type (MODTYPE keyword, 0 if none) so DEFMT[IFOR] resolves.
+        # pick a surrogate forest by the model type known when FORKOD runs (MODTYPE card, 0 if none yet) so DEFMT[IFOR] resolves.
         # Without this, an out-of-CR-region DB stand (e.g. an R8 FIA stand) left forest_idx=0 ⇒ jl's imodty
         # fell back to 5 (lodgepole); FVS instead maps it to IFOR=15 (Cibola, DEFMT=2) or 10 (San Juan, DEFMT=4).
-        input_imodty = Int(p.model_type)
+        input_imodty = Int(p.forkod_model_type >= 0 ? p.forkod_model_type : p.model_type)
         ifor = if input_imodty <= 2                      # CASE(:2) — includes the no-MODTYPE default 0
             (0 < kodfor < 300) ? 10 : 15                 # SAN JUAN (DEFMT 4) : CIBOLA (DEFMT 2)
         elseif input_imodty == 3

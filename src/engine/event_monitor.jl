@@ -2463,6 +2463,8 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         k = min(pos + count(<=(pos), ins) + 1, length(c.schedule) + 1)
         insert!(c.schedule, k, ScheduledActivity(idt, tag, ntuple(p, 6), p(7)))
         push!(ins, pos)
+    elseif tag isa Tuple && tag[1] === :clim              # a Climate-FVS activity
+        s.climate === nothing || push!(s.climate.acts, FFEAct(tag[2], idt, Int32(seq), Int32(-1), vals))
     elseif tag isa Tuple                                  # (:ffe, code): an FFE activity, PRMS(1..NP) raw
         ffe_schedule!(s, tag[2], idt, vals)
     elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT
@@ -2595,6 +2597,8 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :resage;     push!(cc.acts.resage, _ev_redate(x, yr))
     elseif k === :ccadj;      push!(cc.acts.ccadj, _ev_redate(x, yr))
     elseif k === :mismod;     push!(cc.acts.mismod, _ev_redate(x, yr))
+    elseif k === :climate
+        push!(s.climate.acts, FFEAct(x.code, yr + x.date, (cc.acts.seq += Int32(1)), Int32(-1), copy(x.params)))
     elseif k === :mistpref;  push!(cc.mistpref, (yr + x[1], x[2], x[3]))
     elseif k === :lists
         push!(cc.list_acts, ListActivity(x.code, yr + x.idt, copy(x.params), Int32(length(cc.list_acts) + 1)))

@@ -24,7 +24,7 @@ const FVS_BASE_KEYWORDS = Set([
     "STDIDENT", "STDINFO", "STRCLASS", "SVS", "TCONDMLT", "TFIXAREA", "THEN", "THINABA", "THINATA", "THINAUTO",
     "THINBBA", "THINBTA", "THINCC", "THINDBH", "THINHT", "THINMIST", "THINPRSC", "THINPT", "THINQFA", "THINRDEN",
     "THINRDSL", "THINSDI", "TIMEINT", "TOPKILL", "TREEDATA", "TREEFMT", "TREELIST", "TREESZCP", "VOLEQNUM",
-    "VOLUME", "WSBW", "YARDLOSS", "XSALVAGE"])
+    "VOLUME", "WSBW", "YARDLOSS"])   # and 'xSALVAGE' (keywds.f:27), which no upper-cased card matches
 
 # Extension IN keywords whose variant build links the ex*.f stub that raises ERRGRO(.TRUE.,11) (exclim.f CLIN,
 # excov.f CVIN, exmist.f MISIN, exrd.f RDIN — per bin/FVS<v>_buildDir). The stub reads nothing, so the block's

@@ -98,6 +98,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     if isempty(strip(c.stand_cn)) && _fia_present(d, "STAND_CN")
         c.stand_cn = String(first(strip(string(d["STAND_CN"])), 40))
     end
+    # STAND_ID (dbsstandin.f:235-239, 496-502): the stand identification unless a STDIDENT card came first
+    if isempty(strip(p.stand_id))
+        p.stand_id = rpad(first(lstrip(_fia_coltext(d, "STAND_ID", 27)), 26), 26)
+    end
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
@@ -657,6 +661,14 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         (s.variant isa Ontario || s.variant isa BritishColumbia) && (sdi /= HA_TO_ACRE)
         fill!(p.sp_sdi_def, sdi)
     end
+    # MODEL_TYPE ⇒ IMODTY, after FORKOD ran on LOCATION (dbsstandin.f:548-556, 801-804); FOREST_TYPE ⇒ IFORTP (:811-832)
+    if s.variant isa CentralRockies
+        p.forkod_model_type = p.model_type
+        imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))
+        imodty == typemin(Int32) || (p.model_type = Int32(imodty))
+    end
+    ifortp = _fia_colint(d, "FOREST_TYPE", typemin(Int32))
+    ifortp == typemin(Int32) || set_user_forest_type!(s, Int32(ifortp))
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
     # (55:63) soft; a NULL column ⇒ -1, :844-990). Any hard column present (LFMYES) ⇒ OPNEW(2521, 12, RSTANDDATA(39)) — a
     # FUELINIT activity with the raw 12 parms in FUELINIT order; any soft (LFMYES2) ⇒ OPNEW(2553, 9, RSTANDDATA(55))

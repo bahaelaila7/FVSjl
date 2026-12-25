@@ -1,15 +1,8 @@
 # =============================================================================
 # climate.jl — Climate-FVS extension (clinit/clin/clgmult/clmorts/clmaxden/clputget/clauestb).
 #
-# CHUNK-1a (LANDED, validated): the CLIMDATA reader — `parse_climdata` ports clin.f:108-239's
-# inline table parse; `resolve_climate_indices` ports clin.f:210-227's attribute-column lookup.
-# Validated vs live FVSie_clean tests/FVSie/climate.key (CGCM3_A2): 81 attributes × 4 years
-# (1990/2030/2060/2090), junk/wrong-scenario records skipped, matching the live echo
-# "NUMBER OF ATTRIBUTES=81; NUMBER OF YEARS=4". Oracle staged at /workspace/.iework/climate/.
-#
-# NOT YET WIRED into keyword dispatch or growth (chunk-1b = clgmult VSCORE/PS viability +
-# TREEMULT=1+(PS-1)·CLGROWMULT applied to DDS; see docs/WESTERN_ROLLOUT_RECONCILIATION_2026-08-07.md).
-# This file is `include`d but nothing calls it yet ⇒ zero effect on existing runs.
+# parse_climdata = clin.f:108-239 (the CLIMDATA table), resolve_climate_indices = clin.f:210-227; the block's other cards are
+# read by kw_climate! (keyword_dispatch.jl) and take effect through clim_acts!.
 # =============================================================================
 
 const MXCLYEARS = 4       # CLIMATE.F77 PARAMETER (MXCLYEARS=4) — max climate-data years (rows of ATTRS)
@@ -47,23 +40,17 @@ mutable struct ClimateState <: AbstractClimateState
     mortmult::Vector{Float32}
     # CLMRTMLT2 (clmorts.f:223/237) — the SECOND MortMult weight (MORTMULT field 4), a per-species multiplier
     # on the SPMORT2 transfer-distance DMORT component (distinct from `mortmult`=CLMRTMLT1 on the viability
-    # SPMORT1/FYRMORT component). Default 1 ⇒ inert. Realized per-cycle by apply_climate_schedule! from mort_events.
+    # SPMORT1/FYRMORT component). Default 1 ⇒ inert.
     mortmult2::Vector{Float32}
     inv_year::Int
-    # GrowMult/MortMult keyword weights, cycle-SCHEDULED (clin.f opt5/opt3 → OPADD; clgmult.f:44/clmorts.f:41
-    # OPGET applies the value when ICYC reaches the scheduled cycle, then it persists). Each event =
-    # (cycle, sp, value); sp=0 ⇒ all species. Applied per-cycle by `apply_climate_schedule!`.
-    grow_events::Vector{Tuple{Int,Int,Float32}}
-    # MortMult events carry BOTH weights from one card: (cycle, sp[0=all], CLMRTMLT1, CLMRTMLT2). clin.f:384-386
-    # schedules OPNEW with PRMS(2)=ARRAY(3)=CLMRTMLT1 and PRMS(3)=ARRAY(4)=CLMRTMLT2 together (clmorts.f:44-48).
-    mort_events::Vector{Tuple{Int,Int,Float32,Float32}}
-    # AutoEstb (climate auto-establishment, clauestb.f) events = (cycle, aestock%, aesntrees, nespecies).
-    # A RECURRING activity: once icyc ≥ its cycle it fires EVERY cycle (OPINCR), scheduling NATURAL regen.
-    # The latest event with cycle ≤ icyc supplies the active params.
-    autoestb::Vector{Tuple{Int,Float32,Float32,Int}}
-    # MxDenMlt (climate max-density weight CLMXDENMULT, clmaxden.f) events = (cycle, weight). Scales the
-    # SDI-max XMAX by MXDENMLT = 1+(XX−1)·weight; latest event with cycle ≤ icyc supplies the weight (dflt 1).
-    mxden::Vector{Tuple{Int,Float32}}
+    # The dated MORTMULT / AUTOESTB / GROWMULT / MXDENMLT cards (activities 2801-2804, clin.f OPNEW/OPNEWC) and the COMMON
+    # values they and the undated cards set (clinit.f defaults): each value stands until the next card changes it.
+    acts::Vector{FFEAct}
+    mxdenmult::Float32              # CLMXDENMULT
+    aestock::Float32                # AESTOCK
+    aesntrees::Float32              # AESNTREES
+    nespecies::Int32                # NESPECIES
+    laestb::Bool                    # LAESTB
     # SPCALIB — the first-cycle species-presence calibration (clmorts.f:57-75). Set once at ICYC=1: for a species
     # PRESENT in the inventory, SPCALIB = viab@IY(ICYC)·0.9; for an absent species, −1 (signal). Empty = not yet
     # computed. Rescales the viability→survival curve for present low-viability species so they don't over-die in
@@ -110,10 +97,12 @@ function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractS
         length(f) < 3 + nattrs && continue
         (_unq(f[1]) == nplt && _unq(f[2]) == climname) || continue       # clin.f:142-143
         yr = parse(Int, _unq(f[3]))
-        yr in years && continue
+        row = Float32[parse(Float32, _unq(f[3 + k])) for k in 1:nattrs]
+        iy = findfirst(==(yr), years)
+        iy === nothing || (rows[iy] = row; continue)                      # clin.f:148-153, 182: the later row of a year stands
         length(years) >= MXCLYEARS && error("TOO MANY YEARS IN CLIMATE DATA (>$MXCLYEARS)")  # clin.f:157
         push!(years, yr)
-        push!(rows, Float32[parse(Float32, _unq(f[3 + k])) for k in 1:nattrs])
+        push!(rows, row)
     end
     attrs = isempty(rows) ? zeros(Float32, 0, nattrs) : reduce(vcat, (permutedims(r) for r in rows))
     return ClimateData(labels, years, attrs)
@@ -409,6 +398,7 @@ end
 function apply_climate_mort!(s::StandState, killed::AbstractVector{Float32}, thisyr::Real, fint::Real)
     c = s.climate
     (c === nothing || !c.active) && return s
+    clim_acts!(s, 2801)
     cd = c.data; ix = c.indices; t = s.trees; ns = length(c.plant_symbols)
     ty = Float32(thisyr); fi = Float32(fint)
     # (0) First-cycle presence calibration (clmorts.f:57-75) is set ONCE at ICYC==1 by init_climate_spcalib!
@@ -473,37 +463,47 @@ function apply_climate_mort!(s::StandState, killed::AbstractVector{Float32}, thi
     return s
 end
 
-"""
-    apply_climate_schedule!(s, icyc)
+"A CLIMATE keyword block's state before any card (clinit.f)."
+function ClimateState(v::AbstractVariant, invyr::Integer)
+    ns = nspecies(v)
+    return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
+                        climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
+                        FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
+end
 
-Realize the cycle-SCHEDULED GrowMult/MortMult keyword weights for cycle `icyc` (FVS OPADD/OPGET: an event
-scheduled for cycle N takes effect once ICYC≥N and persists). Resets `growmult`/`mortmult`/`mortmult2` to 1 then
-applies every event with `cycle ≤ icyc` in keyword-file order (a MortMult event carries both CLMRTMLT1 & CLMRTMLT2) (later entries override earlier — matches a specific
-species overriding a preceding `All`). No-op when climate is inactive or no events were parsed.
 """
-function apply_climate_schedule!(s::StandState, icyc::Integer)
-    c = s.climate
-    (c === nothing || !c.active) && return s
-    ns = length(c.growmult)
-    if !isempty(c.grow_events)
-        fill!(c.growmult, 1f0)
-        @inbounds for (cyc, sp, val) in c.grow_events
-            cyc <= icyc || continue
-            sp == 0 ? fill!(c.growmult, val) : (1 <= sp <= ns && (c.growmult[sp] = val))
+    clim_acts!(s, code)
+
+This cycle's activities of `code`, each with its own parameter count or left alone, marked done and stored in COMMON, in the
+order OPFIND gives them: 2801 MORTMULT (clmorts.f:36-51), 2802 AUTOESTB (clauestb.f:35-46), 2803 GROWMULT (clgmult.f:36-49),
+2804 MXDENMLT (clmaxden.f:36-44). Species 0 = all.
+"""
+function clim_acts!(s::StandState, code::Integer)
+    c = s.climate::ClimateState
+    isempty(c.acts) && return
+    for a in acts_find(s, c.acts, code)
+        p = a.params
+        length(p) == (code == 2803 ? 2 : code == 2804 ? 1 : 3) || continue
+        ffe_done!(s, a)
+        if code == 2802
+            c.aestock = p[1]; c.aesntrees = p[2]; c.nespecies = unsafe_trunc(Int32, p[3]); c.laestb = true
+        elseif code == 2804
+            c.mxdenmult = p[1]
+        else
+            _clim_mult!(c, code, unsafe_trunc(Int, p[1]), p[2], code == 2801 ? p[3] : 0f0)
         end
     end
-    if !isempty(c.mort_events)
-        fill!(c.mortmult, 1f0); fill!(c.mortmult2, 1f0)
-        @inbounds for (cyc, sp, val, val2) in c.mort_events
-            cyc <= icyc || continue
-            if sp == 0
-                fill!(c.mortmult, val); fill!(c.mortmult2, val2)
-            elseif 1 <= sp <= ns
-                c.mortmult[sp] = val; c.mortmult2[sp] = val2
-            end
-        end
+    return
+end
+function _clim_mult!(c::ClimateState, code::Integer, sp::Int, m1::Float32, m2::Float32)
+    r = sp == 0 ? eachindex(c.growmult) : 1 <= sp <= length(c.growmult) ? (sp:sp) : (1:0)
+    if code == 2803
+        c.growmult[r] .= m1
+    else
+        c.mortmult[r] .= m1; c.mortmult2[r] .= m2
     end
-    return s
+    return
 end
 
 """
@@ -562,15 +562,15 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
     icyc <= 1 && return Float32(xmax)
-    clmx = 1f0; @inbounds for e in c.mxden; e[1] <= icyc && (clmx = e[2]); end
+    clim_acts!(s, 2804)
     cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
-    return Float32(xmax) * clim_maxden_mult(s, cy, clmx)
+    return Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
 end
 
 """
     clim_autoestb!(s, icyc, fint)
 
-Climate auto-establishment (clauestb.f): when an AutoEstb activity is active (icyc ≥ its cycle), schedule
+Climate auto-establishment (clauestb.f): once an AUTOESTB card is in force (LAESTB), schedule
 NATURAL(431) regen for next cycle. TMAXTRS = (XMAX/0.02483133)·max(5,QMD)^−1.605 (max trees at current QMD);
 PTREES = clamp(2−4·TPROB/TMAXTRS, 0,1) (low stocking ⇒ establish more); per-species viability POTESTAB (top
 `nespecies` with viab≥0.4), scaled XX=clamp(−1+2.5·viab,0,1), normalized, trees = PTREES·TTOADD·frac (dropped
@@ -579,11 +579,10 @@ if ≤1). Skips if stocking TPROB > TMAXTRS·AESTOCK·0.01. Trees enter via jl's
 """
 function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     c = s.climate
-    (c === nothing || !c.active || isempty(c.autoestb)) && return s
-    active = nothing
-    @inbounds for e in c.autoestb; e[1] <= icyc && (active = e); end   # latest event with cycle ≤ icyc
-    active === nothing && return s
-    aestock = active[2]; aesntrees = active[3]; nespecies = active[4]
+    (c === nothing || !c.active) && return s
+    clim_acts!(s, 2802)
+    c.laestb || return s
+    aestock = c.aestock; aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees; cd = c.data; ns = length(c.plant_symbols)
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)     # SDICAL XMAX (+CLMAXDEN from ICYC 2)
     rmsqd = max(5f0, stand_qmd(s))
@@ -620,12 +619,6 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     end
     return s
 end
-
-# Default AutoEstb params (clinit.f:40-42) — clauestb computes the POTESTAB report with these even when NO
-# AUTOESTB keyword is present (LAESTB only gates the actual establishment, not the report).
-const _CL_AESNTREES = 500f0
-const _CL_NESPECIES = 4
-const _CL_AESTOCK   = 40f0
 
 """
     climate_report(s; report_year, fint) -> Vector of per-species NamedTuples
@@ -687,14 +680,12 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     return out
 end
 
-# POTESTAB(I) per species (clauestb.f:80-113). Uses the AutoEstb activity params if present, else the clinit.f
-# defaults (AESNTREES=500, NESPECIES=4, AESTOCK=40) — clauestb computes the REPORT with those regardless of LAESTB.
+# POTESTAB(I) per species (clauestb.f:80-113), with the AUTOESTB values in force (clinit.f's defaults without a card) — clauestb
+# computes the REPORT with those regardless of LAESTB.
 function _climate_potestab(s::StandState, c, cd, ty::Real, fint::Real, icyc::Integer)::Vector{Float32}
     ns = length(c.plant_symbols); pot = zeros(Float32, ns)
-    aesntrees = _CL_AESNTREES; nespecies = _CL_NESPECIES; aestock = _CL_AESTOCK
-    @inbounds for e in c.autoestb                                   # latest AutoEstb event overrides the defaults
-        e[1] <= icyc && (aestock = e[2]; aesntrees = e[3]; nespecies = e[4])
-    end
+    clim_acts!(s, 2802)
+    aesntrees = c.aesntrees; nespecies = Int(c.nespecies)
     t = s.trees
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc, cyear = Float32(ty) - Float32(fint) / 2f0)   # clauestb.f:37 SDICAL
     rmsqd = max(5f0, stand_qmd(s))

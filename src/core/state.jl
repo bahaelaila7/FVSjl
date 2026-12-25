@@ -119,6 +119,7 @@ Base.@kwdef mutable struct OpActs
     fixcw_fired::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[] # the FIXCW PRM sets applied by the last CWIDTH call
     permafrost::Vector{ScheduledActivity} = ScheduledActivity[]  # PRMFROST act 445 (grincr.f:206): PRM(1) 0/1 ⇒ LPERM
     resage::Vector{ScheduledActivity} = ScheduledActivity[]      # RESETAGE act 443 (resage.f): PRMS(1) new age
+    maxsp::Int32 = Int32(0)                                      # MAXSP of the variant (the /MULTCM/ array length)
     ccadj::Vector{ScheduledActivity} = ScheduledActivity[]       # CCADJ act 444 (sstage.f UPDATECCCOEF): PRM(1) CCCOEF
     seq::Int32 = Int32(0)                                        # input order of the activities that need it (OPSORT ties)
     done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd
@@ -410,6 +411,7 @@ mutable struct Control
     dbs_strclass::Bool                        # DATABASE STRCLSDB ⇒ emit the FVS_StrClass table        (ISTRCLAS)
     dbs_calibstats::Bool                      # DATABASE CALBSTDB ⇒ emit the FVS_CalibStats table      (ICALBSTAT)
     dbs_mistoe::Bool                          # DATABASE MISRPTS ⇒ emit the FVS_DM_* summary tables    (IDM1/2/3)
+    dmrmin::Float32                           # DMRMIN (misin0.f:79 1.0; MISTPRT field 1): least DBH of the DMR/DMI statistics (BC: MistletoeState)
     mistprt_on::Bool                          # MISTPRT keyword ⇒ the by-DBH-class DM report (FVS_DM_Sz_Sum) (PRTMIS)
     dbs_bm_main::Bool                         # DATABASE PPBMMAIN ⇒ emit the FVS_BM_Main WWPB summary table (IBMMAIN)
     dbs_bm_tree::Bool                         # DATABASE PPBMTREE ⇒ emit FVS_BM_Tree per-size-class detail (IBMTREE)
@@ -764,7 +766,7 @@ function Control()
         2f0, 0.74f0, 0.42f0,                                    # dg_stddev_bound(DGSD=2), dg_bjphi(0.74), dg_bjthet(0.42)
         Int32(-1), Int32(0),                                    # age_reset_year(none), age_reset_age
         "", false, false, false,                                # dbs_out_file, dbs_summary, dbs_treelist, dbs_compute (DATABASE)
-        false, false, false, false, false, false, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, dbs_rd_bbmort, cutlist_capture, dbs_cutlist_mode
+        false, false, false, false, false, false, 1f0, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, dmrmin, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, dbs_rd_bbmort, cutlist_capture, dbs_cutlist_mode
         false, SS_THRESH_DEFAULT,                               # strclass_on, strclass_thresh (SSTAGE)
         Int32(0), Int32(0), 5f0, 5f0, 5f0,                      # GROWTH: idg, ihtg, fint, finth, fintm (defaults)
         zeros(Int32, MAXCY1), Int32[], Int32(0),                 # cycle_lengths(TIMEINT), cycleat_years(CYCLEAT), ncycle_eff
@@ -940,6 +942,10 @@ mutable struct PlotData
     rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
     rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
     ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
+    # The user's forest type (MODTYPE field 3, StandInit FOREST_TYPE): IFORTP as INITRE leaves it, 0 = none. `forest_type` is IFORTP now.
+    user_forest_type::Int32
+    forest_type_const::Bool         # the input was > 999: that type in every cycle (LFLAGV)
+    forkod_model_type::Int32        # CR: IMODTY when FORKOD ran on the input forest; -1 = FORKOD runs last (initre.f:383)
 end
 
 function PlotData()
@@ -958,6 +964,7 @@ function PlotData()
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
         false, false, Int32(0),         # rd_itype3, rcon_itype3, ci_itype
+        Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
 end
 
@@ -1685,6 +1692,7 @@ field here; the apply sites read these instead of hardcoded constants. Grows as 
 are ported. Kept on FireState (per-stand, no globals).
 """
 mutable struct FFEParams
+    snprcl::NTuple{6,Float32}   # SNPRCL: lower DBH bounds of the snag report classes (SNAGCLAS; fmvinit.f 0/12/18/24/30/36)
     # post-burn accelerated snag fall (SNAGPBN; fmvinit.f:1100-1104, applied in FMSNAG/FMSFALL)
     pb_soft::Float32   # PBSOFT: total fraction of soft-at-fire snags fallen after PBTIME (1.0)
     pb_smal::Float32   # PBSMAL: total fraction of small (<PBSIZE) snags fallen after PBTIME (0.9)
@@ -1725,7 +1733,7 @@ mutable struct FFEParams
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
 end
-FFEParams() = FFEParams(1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
+FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
@@ -1751,6 +1759,7 @@ FFE model state the FMIN keywords set that persists across cycles (FMCOM): LDYNF
 FMDUSR, FWTUSR from FUELMODL) and the FUELTRET fuel-bed treatment (IFTYR, FTREAT, HARTYP, DPMOD).
 """
 mutable struct FFEUser
+    snagout_yrs::NTuple{2,Int32}   # ISNAGB, ISNAGE: the snag list's report years (fminit.f:853 9999; SNAGOUT, fmsout.f:77-86)
     acts::Vector{FFEAct}
     ldynfm::Bool
     lowdbh::Vector{Float32}
@@ -1778,7 +1787,7 @@ mutable struct FFEUser
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
 end
-FFEUser() = FFEUser(FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
+FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
                     zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256))
 
