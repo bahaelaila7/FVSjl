@@ -49,7 +49,8 @@ function dig_class(bit_exact::Bool, sig::AbstractString, worst_col::AbstractStri
                    max_rel_pct::Real, struct_max_abs::Union{Real,Nothing}, vol_max_abs::Union{Real,Nothing}=nothing,
                    struct_max_rel_pct::Union{Real,Nothing}=nothing)
     bit_exact && return "bit_exact"
-    sig == "live_crash" && return "live_crash"   # live FVS crashed (FVS-UB); FVSjl projected — not comparable
+    sig in ("live_crash", "live_timeout", "live_none", "both_none") && return sig   # no live output — not comparable
+    sig in ("jl_error", "jl_timeout", "cycle_rows", "other_cols") && return "needs_dig"
     sa = struct_max_abs === nothing ? Inf : float(struct_max_abs)
     va = vol_max_abs === nothing ? Inf : float(vol_max_abs)
     # count_divergence_UNVERIFIED (formerly the auto-benign "count_straddle") is NOT auto-cornered: a TPA/QMD move

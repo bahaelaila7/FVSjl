@@ -172,6 +172,12 @@ end
 # Returns (sum_text, crashed). crashed=true when the live binary died on a SIGNAL (SIGFPE=8/SIGSEGV=11/SIGABRT=6)
 # or exit>128 — distinguishing a live-FVS CRASH (e.g. the FVS40 >1000-TPA-seedling floating-point exception, which
 # FVSjl survives) from a clean no-output run. Lets the ledger record `live_crash` instead of silently skipping.
+const LIVE_TO = get(ENV, "LIVE_TO", "120")
+# The supervisor (cert_sweep.py) kills this process when the marker stops changing, and records the stand it names.
+mark(cn, rg, side) = haskey(ENV, "FIA_MARK") && write(ENV["FIA_MARK"], "$cn\t$rg\t$side\n")
+# Every data row as text: the ten compared columns plus removals, growth, mortality, MAI and the forest type codes.
+sum_rows(text) = [rstrip(l) for l in split(text, '\n') if length(rstrip(l)) >= 60 &&
+                  (y = tryparse(Int, strip(first(l, 4))); y !== nothing && 1000 <= y <= 3000)]
 function run_live(bin, cn, db, regime, dir, plantyr=0, seed=nothing)
     key = joinpath(dir,"s.key"); write(key, keytext(cn, db, regime, plantyr, seed))
     for f in ("s.sum","s.out"); fp=joinpath(dir,f); isfile(fp) && rm(fp); end
@@ -179,7 +185,9 @@ function run_live(bin, cn, db, regime, dir, plantyr=0, seed=nothing)
     try
         # RLIMIT_CORE=0: core_pattern pipes crashes to the HOST's systemd-coredump (shared disk, invisible here), which
         # skips storing a core when the process limit is 0. `exec` keeps the oracle's termsignal for the crash test.
-        p = run(pipeline(ignorestatus(`sh -c 'ulimit -c 0; exec "$0" "$@"' $bin --keywordfile=$key`); stdout=devnull, stderr=devnull))
+        # A live run past LIVE_TO seconds is a hang (the VARMRT endless loops were first seen only as skipped batches).
+        p = run(pipeline(ignorestatus(`sh -c 'ulimit -c 0; exec timeout -k 5 "$0" "$@"' $LIVE_TO $bin --keywordfile=$key`); stdout=devnull, stderr=devnull))
+        p.exitcode in (124, 137) && return ("", :timeout)
         crashed = (p.termsignal != 0) || (p.exitcode > 128)
     catch
         crashed = true
@@ -265,12 +273,10 @@ function main(listfile, v, regime)
     # optional durable per-stand coverage record: set SWEEP_DB to the local SQLite path (survives sessions /
     # container restart) and every stand's outcome (bit_exact | ulp_class | needs_dig) is upserted as we go.
     sdb = haskey(ENV, "SWEEP_DB") ? open_sweepdb(ENV["SWEEP_DB"]) : nothing
-    # SKIP_DONE: skip CNs already recorded (bit_exact/ulp_class/live_crash) so a re-sweep of a covered range only
-    # actually runs the UNCOVERED stands (cheap backfill — the historical skips, mostly fast live crashes). Preload
-    # the done-set once (indexed lookup).
+    # SKIP_DONE: skip every stand that already has a row (to run a stand again, delete its row).
     ndone = 0; done_cns = Set{String}()
     if haskey(ENV, "SKIP_DONE") && sdb !== nothing
-        for r in DBInterface.execute(sdb, "SELECT cn, regime FROM sweep WHERE variant='$v' AND dig_class IN ('bit_exact','ulp_class','live_crash')")
+        for r in DBInterface.execute(sdb, "SELECT cn, regime FROM sweep WHERE variant='$v'")
             push!(done_cns, regime == "mix" ? String(r.cn) * "|" * String(r.regime) : String(r.cn))
         end
     end
@@ -281,33 +287,29 @@ function main(listfile, v, regime)
         rg = regime_for(cn)
         (regime == "mix" ? (cn * "|" * rg) : cn) in done_cns && (ndone += 1; continue)   # SKIP_DONE: already recorded
         py = plantyr_of(cn)
+        mark(cn, rg, "live")
         live, live_crashed = run_live(bin, cn, sub, rg, dir, py)
         keyf = joinpath(dir,"jl.key"); write(keyf, keytext(cn, sub, rg, py))
-        jlout = try FVSjl.run_keyfile(keyf; variant=var) catch; ""; end
+        mark(cn, rg, "jl"); jlerr = ""
+        jlout = try FVSjl.run_keyfile(keyf; variant=var) catch e; jlerr = first(replace(sprint(showerror, e), r"[,\n\"]" => " "), 160); ""; end
         L = parse_sum10(live); J = parse_sum10(jlout)
-        if isempty(L)
-            # Live emitted no comparable .sum. If it CRASHED (SIGFPE etc.) but FVSjl projected fine, this is an
-            # FVS-UB (live-binary bug) that jl SURVIVES — record it as `live_crash` so coverage is honestly
-            # accounted (comparable + live_crash + skip), not silently dropped. Otherwise a genuine skip.
-            if live_crashed && !isempty(J)
-                ncrash += 1
-                println(io, join([v, rg, cn, length(J), false, "", "", 0, 0.0, 0.0, 0.0, 0.0,
-                                  false, false, "live_crash", 0.0, 0.0], ","))
-                flush(io)
-                if sdb !== nothing
-                    try
-                        upsert!(sdb, (variant=v, cn=cn, regime=rg, n_cycles=length(J), bit_exact=false,
-                                      div_cols="", worst_col="", worst_cycle=0, max_rel_pct=0.0, max_abs_diff=0.0,
-                                      struct_max_rel_pct=0.0, vol_max_rel_pct=0.0, struct_max_abs=0.0, vol_max_abs=0.0,
-                                      density_bitexact=false, converges=false, signature="live_crash"))
-                    catch e; print(stderr, "sweep_db live_crash upsert failed $cn: $e\n"); end
-                end
-            else
-                nskip += 1
-            end
+        # Every stand gets a row. Nothing is skipped: a side without output is an outcome of its own.
+        #   live_crash / live_timeout — live fails, FVSjl projects (compare against a guarded private oracle)
+        #   jl_error                  — live projects, FVSjl does not (needs_dig)
+        #   cycle_rows                — the two sides report different years (needs_dig)
+        #   both_none                 — neither side projects; live's exit and FVSjl's error are in div_cols
+        nosig = isempty(L) && isempty(J) ? "both_none" : isempty(L) ? (live_crashed === :timeout ? "live_timeout" : live_crashed ? "live_crash" : "live_none") :
+                isempty(J) ? "jl_error" : first.(L) != first.(J) ? "cycle_rows" : ""
+        if nosig != ""
+            isempty(L) && !isempty(J) ? (ncrash += 1) : (nskip += 1)
+            note = nosig == "both_none" ? "live=$live_crashed $jlerr" : nosig == "cycle_rows" ? "rows $(length(L)) vs $(length(J))" : jlerr
+            println(io, join([v, rg, cn, length(J), false, note, "", 0, 0.0, 0.0, 0.0, 0.0, false, false, nosig, 0.0, 0.0], ",")); flush(io)
+            sdb !== nothing && upsert!(sdb, (variant=v, cn=cn, regime=rg, n_cycles=length(J), bit_exact=false,
+                          div_cols=note, worst_col="", worst_cycle=0, max_rel_pct=0.0, max_abs_diff=0.0,
+                          struct_max_rel_pct=0.0, vol_max_rel_pct=0.0, struct_max_abs=0.0, vol_max_abs=0.0,
+                          density_bitexact=false, converges=false, signature=nosig))
             continue
         end
-        isempty(J) && (nskip+=1; continue)
         Jd = Dict(y=>vv for (y,vv) in J)
         div_set = Set{Int}(); worst_rel=0.0; worst_col=0; worst_yr=0; max_abs=0.0
         struct_rel=0.0; vol_rel=0.0; struct_mat=false; vol_mat=false; density_mat=false
@@ -341,9 +343,12 @@ function main(listfile, v, regime)
             cyc_rel > peak_rel && (peak_rel = cyc_rel); last_rel = cyc_rel
         end
         bit_exact = isempty(div_set)
+        other = bit_exact && sum_rows(live) != sum_rows(jlout)      # the ten columns agree, another one does not
+        bit_exact &= !other
         converges = bit_exact ? true : (last_rel == 0.0 || last_rel < 0.5*peak_rel)
         density_be = !density_mat
         sig = classify(bit_exact, struct_mat, vol_mat, density_mat, converges, worst_rel, max_abs)
+        other && (sig = "other_cols")
         bit_exact ? (nbe+=1) : (ndiv+=1)
         dcols = join([COLS[k] for k in sort(collect(div_set))], "|")
         wcol = worst_col==0 ? "" : COLS[worst_col]
@@ -353,7 +358,7 @@ function main(listfile, v, regime)
                           density_be, converges, sig, round(struct_abs,digits=3), round(vol_abs,digits=3)], ","))
         flush(io)
         if sdb !== nothing
-            try
+            begin
                 upsert!(sdb, (variant=v, cn=cn, regime=rg, n_cycles=ncyc, bit_exact=bit_exact,
                               div_cols=dcols, worst_col=wcol, worst_cycle=worst_yr,
                               max_rel_pct=round(worst_rel*100,digits=3), max_abs_diff=round(max_abs,digits=3),
@@ -361,15 +366,13 @@ function main(listfile, v, regime)
                               vol_max_rel_pct=round(vol_rel*100,digits=3),
                               struct_max_abs=round(struct_abs,digits=3), vol_max_abs=round(vol_abs,digits=3),
                               density_bitexact=density_be, converges=converges, signature=sig))
-            catch e
-                print(stderr, "sweep_db upsert failed for $cn: $e\n")   # never let the DB write break the sweep
-            end
+            end   # a failed write stops the run (the supervisor restarts it), so no stand goes missing
         end
     end
     close(io)
     sdb !== nothing && SQLite.close(sdb)
     println(stderr)
-    println("LEDGER $v/$regime → $out : bit_exact=$nbe  diverging=$ndiv  live_crash=$ncrash  skipped(no-both-sum)=$nskip  of $n")
+    println("LEDGER $v/$regime → $out : bit_exact=$nbe  diverging=$ndiv  live_only_failed=$ncrash  no_comparison=$nskip  done_before=$ndone  of $n")
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
