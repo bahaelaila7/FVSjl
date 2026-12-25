@@ -166,7 +166,7 @@ end
 function bm_cratet_ind!(s::StandState, idx::AbstractVector{Int32})
     t = s.trees; n = t.n
     dbhv = view(t.dbh, 1:n)
-    if t.ndead > 0
+    if t.ndead > 0 || s.density.inv_dead
         _rdpsrt!(dbhv, idx)                                   # cratet.f:270 RDPSRT(ITRN,DBH,IND,.TRUE.)
     else
         idx .= bm_cratet166_ind(s, dbhv, n, n)               # cratet.f:164-166 IND=IND1; RDPSRT(.FALSE.)

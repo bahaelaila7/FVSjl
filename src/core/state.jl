@@ -1227,10 +1227,13 @@ mutable struct Density
     # CUTS re-sorted IND this cycle (cuts.f:301-302 / :1839-1840 `RDPSRT(ITRN,DBH,IND,.TRUE.)` after a TREDEL that deleted
     # records): the first cycle's DENSEs then no longer read CRATET's IND (bm_cratet_ind!). Cleared by grow_cycle!.
     ind_resorted::Bool
+    # The inventory had dead records (IREC2 < MAXTP1 in CRATET): its IND ended on the identity RDPSRT(.TRUE.), and the first
+    # cycle still reads that IND after fvs.f:352 has purged them (purge_inventory_dead!, bm_cratet_ind!).
+    inv_dead::Bool
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false)
+                    zeros(Float32, maxtre), 0, false, false)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls

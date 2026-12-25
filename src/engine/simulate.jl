@@ -1114,7 +1114,10 @@ base/fvs.f:349-352 "DONE WITH DEAD TREES THAT WERE PRESENT IN THE INVENTORY. PUR
 inventory reports (PRTRLS(1), SVSTART, FVSSTD), ahead of RDMN1(2) and the first cycle. From here on the whole MAXTRE list
 belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead records triple in cycle 2 (981 ≤ 1000).
 """
-purge_inventory_dead!(s::StandState) = (s.trees.ndead = 0; s)
+function purge_inventory_dead!(s::StandState)
+    s.trees.ndead > 0 && (s.density.inv_dead = true; s.trees.ndead = 0)
+    return s
+end
 
 """
     grow_cycle!(state; fint=5f0) -> (; accretion, mortality)
