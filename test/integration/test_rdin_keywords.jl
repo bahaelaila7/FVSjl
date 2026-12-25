@@ -17,12 +17,15 @@
 # PAREA(0) out of bounds live (SIGFPE in e_bbas2) — e_orbb/e_bbas2 from the patched oracle. r_th25/r_th09: RDRDEL's
 # ONTCUR(7) refresh feeds ESNUTR's LAUTAL removal fraction. m_ms: 4 stands — BBOUT/INFSIMS persist across stands.
 # m_rr: two RRTREIN stands — patched oracle (rdprin.f HHT unassigned, rdpr.f WK1 leftover; stand 2 = stand 1 there).
+# {ie,em,kt}_o_vanish: the 2042 RDCNTL carryover leaves /PLOT/ ITYPE = 3 (rdcntl.f DO 462); MORTS/HTGF/CROWN/REGENT keep the
+# constants RCON resolved from the inventory habitat (PlotData.itype_con).
 # d_*: RRDOUT + DATABASE RDDETAIL ⇒ FVS_RD_Det (one block per disease type, rdpr.f:91/:107), bc_d_k_bbm the metric tables.
 # Fixtures + generator: test/fixtures/rdin_kw/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
 const _RK_DIR = joinpath(@__DIR__, "..", "fixtures", "rdin_kw")
-const _RK_VAR = Dict("ie" => FVSjl.InlandEmpire(), "bm" => FVSjl.BlueMountains(), "bc" => FVSjl.BritishColumbia())
+const _RK_VAR = Dict("ie" => FVSjl.InlandEmpire(), "bm" => FVSjl.BlueMountains(), "bc" => FVSjl.BritishColumbia(),
+                     "em" => FVSjl.EasternMontana(), "kt" => FVSjl.Kootenai())
 const _RK_TABLES = ("FVS_TreeList", "FVS_RD_Sum", "FVS_RD_Beetle", "FVS_RD_Det",
                     "FVS_TreeList_Metric", "FVS_RD_Sum_Metric", "FVS_RD_Beetle_Metric", "FVS_RD_Det_Metric")
 _rk_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
@@ -58,7 +61,7 @@ for l in eachline(joinpath(_RK_DIR, "units.map"))
     push!(get!(_RK_UNITS, String(c), String[]), String(f))
 end            # the INFSIMS (ISDOUT) file the case writes, "-" when none
 
-@test length(_RK_CASES) == 92
+@test length(_RK_CASES) == 94
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem
@@ -98,7 +101,7 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
     # BBOUT table in the live .out
     for c in _RK_CASES
         t = read(joinpath(_RK_DIR, "$c.rdout.save"), String)
-        @test occursin("KILLED BY BARK BEETLES", t) == !(c in ("ie_k_plread0", "ie_o_vanish"))
+        @test occursin("KILLED BY BARK BEETLES", t) == !(c in ("ie_k_plread0", "ie_o_vanish", "em_o_vanish", "kt_o_vanish"))
         @test occursin("SUMMARY STATISTICS FOR ROOT DISEASE AREAS", t)
         @test occursin("DETAILED OUTPUT OF STAND ATTRIBUTES", t) == occursin(r"_(d_|o_echo$|o_echom$|o_vanish$)", c)
     end
@@ -106,7 +109,8 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
     @test occursin(r"\n2052   110    P   0    0\.00    0\.19\n", read(joinpath(_RK_DIR, "ie_o_vanish.rdout.save"), String))
     # RRECHO/SMCOUT: the files exist and differ by unit; m_ms's SMCOUT table holds stands A, B and D (IMCOUT persists),
     # its RRECHO file only stand A's records (IRGEN(7) reset per stand)
-    @test sort(collect(keys(_RK_UNITS))) == ["bc_o_echom", "ie_m_ms", "ie_o_echo", "ie_o_echou", "ie_o_tiny", "ie_o_vanish"]
+    @test sort(collect(keys(_RK_UNITS))) == ["bc_o_echom", "em_o_vanish", "ie_m_ms", "ie_o_echo", "ie_o_echou", "ie_o_tiny",
+                                            "ie_o_vanish", "kt_o_vanish"]
     for (c, fs) in _RK_UNITS, f in fs
         @test filesize(joinpath(_RK_DIR, "$c.u_$f.save")) > 0
     end
