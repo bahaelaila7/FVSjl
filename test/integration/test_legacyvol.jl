@@ -133,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 587
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 611
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -200,7 +200,7 @@ function _kern_check(l)
     big = fam == "dve" || fam == "clk" || startswith(fam, "dfc"); s2 = fam == "clk" ? 0.5f0 : 1f0
     for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 38) : (1:38))
         d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
-        for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100)[(d10 <= 70 ? 1 : 2):4]
+        for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100, 8 + d10 * 9 ÷ 10)[(d10 <= 70 ? 1 : 2):(fam == "clk" && d10 <= 90 ? 5 : 4)]
             for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
                                                      (true, 6f0, false, true, 1f0), (true, 0f0, true, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
                 v = _kern_row(fam, r, f, e, d, Float32(h), top, st, prod01, bf, sp); rows += 1
@@ -241,6 +241,12 @@ function _ft_block(var::String, block::Int)
             j = i == 1 ? g : near == 0 ? r(210) : mod(g + r(17) - 8, 210)
             s[j + 1] = _FT_VAL[r(14) + 1]
         end
+        if block >= 20
+            q = Float32[parse(Float32, string(round(0.1 * (1 + r(400)); digits = 1))) for _ in 1:(3 + r(6))]
+            fill!(s, 0f0)
+            for v in q; s[1 + r(58)] = v; end
+            for v in Iterators.reverse(q); s[81 + r(73)] = v; end
+        end
         kod = (0, 118, 505, 60505, 5050101, 80104)[r(6) + 1]; st = (1, 6, 53)[r(3) + 1]; cty = (0, 15, 7)[r(3) + 1]
         lat = (0f0, 40f0, 35f0, 43f0)[r(4) + 1]; lon = (0f0, 124f0, 120f0, 126f0)[r(4) + 1]
         push!(out, FVSjl._fortyp(s, var, kod, st, cty, lat, lon))
@@ -252,6 +258,25 @@ end
     for l in eachline(joinpath(_LV_DIR, "fortyp.sha256"))
         v, b, _, gold = split(l)
         v == var && @test _ft_block(var, parse(Int, b)) == gold
+    end
+end
+
+# ---- FMCROWW alone (make_goldens.py SET=fmcroww, fmcroww_driver.f; the trees of its crw_rows) ----
+const _CW_D = (0.1f0, 0.4f0, 0.5f0, 0.7f0, 1f0, 1.3f0, 1.9f0, 2f0, 2.4f0, 3f0, 3.6f0, 4f0, 4.7f0, 5f0, 5.3f0, 6.1f0, 7.7f0, 8.2f0, 9.9f0, 11.6f0, 13.4f0,
+               16.8f0, 20.1f0, 24.7f0, 31.3f0, 39.9f0, 40f0, 46.5f0)
+@testset "FMCROWW vs the driver" begin
+    for l in eachline(joinpath(_LV_DIR, "fmcroww.sha256"))
+        g, n, gold = split(l); spi = parse(Int, g); out = String[]
+        add(d, h, ic, hp, sg) = for x in FVSjl.cr_crownw(spi, d, Float32(h), 0, ic, hp, sg)
+            push!(out, uppercase(string(reinterpret(UInt32, x === -0f0 ? 0f0 : x); base = 16, pad = 8)))
+        end
+        for (i, d) in enumerate(_CW_D), h in (4 + i, 7 + 2i, 14 + 3i, 22 + 4i, 150), ic in (5, 23, 48, 95), hp in (31f0, 60f0, 87.5f0)
+            add(d, h, ic, hp, 0.0175f0)
+        end
+        spi == 22 && for i in 30:99, h in 6:4:62, sg in (0.01996f0, 0.0231f0, 0.0175f0)
+            add(Float32(i / 10), h, 48, 60f0, sg)
+        end
+        @test length(out) == 6 * parse(Int, n) && bytes2hex(SHA.sha256(join(out, ' '))) == gold
     end
 end
 

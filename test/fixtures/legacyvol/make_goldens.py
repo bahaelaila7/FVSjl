@@ -408,6 +408,8 @@ NOCARD = {
     # FFE forest types that test ATAVH and the stocking class (fmsnft.f:75-85, fmcsft.f:70-80): shortleaf pine, post oak and blackjack oak
     **{f'{v}_{l}_nf{k}': (v, l, 3, 1, x) for v, l, k, x in (('sn', 80804, 0, 'SP SP SP SP'), ('sn', 80804, 1, 'PO BJ PO BJ'), ('cs', 905, 0, 'SP SP SP SP'),
                                                             ('cs', 905, 1, 'PO BJ PO BJ'))},
+    'wc_603_nall': ('wc', 603, 3, 1, 'SF AF NF YC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB SF AF YC WP DF'),
+    'wc_606_nall': ('wc', 606, 3, 1, 'WH RA PP GF WF RC DF'),
     'pn_609_nall': ('pn', 609, 3, 1, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
     'pn_609_nsap': ('pn', 609, 2, 0, 'SF WF GF AF RF SS NF YC IC ES LP JP SP WP PP DF RW RC WH MH BM RA WA PB'),
     'pn_609_nss': ('pn', 609, 3, 0, 'SS'), 'pn_609_nsp': ('pn', 609, 3, 0, 'SP'),
@@ -428,6 +430,8 @@ def nocard_cases(spec):
             ch = list(dict.fromkeys(sp[(k * 5 + st * i) % n] for i in range(min(n, 14)))); m = len(ch)
             ch += [ch[i % m] for i in range(max(12 - m, 0))]
             out.append((f'{v}_{l}_n{k}', v, l, 3, ' '.join(ch), '', '', VQ_FFE, ''))
+    # COMPRESS in cycle 2: COMCUP's DENSE moves AVH, BA and RELDEN off the values grincr.f:326-333 saved (ATAVH, ATBA, SDIAC) for REGENT, CROWN
+    out += [(f'{v}_{l}_ncp', v, l, 3, ' '.join((list(dict.fromkeys(spec(v, l))) * 12)[:12]), '', 'COMPRESS|2|60|50', '', '') for v, l in first.items()]
     return out
 
 def on_cases():
@@ -554,12 +558,13 @@ KD10 = [9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 9
         265, 297, 330, 360, 361, 409, 410, 452]
 KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
         '801 835 822 827').split()
+KXTRA = {'925': ['299', '834', '998'], 'C00': ['089', '540', '740', '747', '751', '990']}      # table rows VOLEQDEF lets no card reach
 def kern_groups():
     src = open(os.path.join(here, '..', '..', '..', 'src', 'engine', 'nvel_voleq_valid.jl')).read()
     sps = lambda n: sorted(re.findall(r'"([^"]+)"', re.search(n + r' = Set\{String\}\(\((.*?)\)\)', src, re.S).group(1)))
     g = []
     for f in ('05', '24', '19'):
-        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))]) for p in KDVE if f == '05' or p[0] == '8']
+        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))] + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
     g += [(f'dfc{fc}', 9, '05', 'I00DVEE', ['129']) for fc in (9, 10)]          # the Johnson equation with a form class below / at 10
     for f in ('04', '08'):
         g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
@@ -572,7 +577,7 @@ def kern_groups():
 big = lambda fam: fam in ('dve', 'clk') or fam[:3] == 'dfc'
 def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
     for d in KD10[i % 4::4] if big(fam) else KD10:
-        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)]:
+        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
             if big(fam):
                 s = 0.5 if fam == 'clk' else 1.0
                 for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0), ('01', 0.0, 1, 1, 1.0)):   # top 0: the equation's own default
@@ -612,6 +617,9 @@ def ft_stands(block, n=5000):
     for _ in range(n):
         g = r(210); k = 1 + r(8); near = r(3)               # near: 0 = groups anywhere, else within 8 of the first one
         S = [((g if i == 0 else r(210) if near == 0 else (g + r(17) - 8) % 210) + 1, FT_VAL[r(14)]) for i in range(k)]
+        if block >= 20:                                     # the same stockings on softwood and on hardwood groups: SFTWDS.GE.HRDWDS on the rounding
+            q = [round(0.1 * (1 + r(400)), 1) for _ in range(3 + r(6))]
+            S = [(1 + r(58), v) for v in q] + [(81 + r(73), v) for v in reversed(q)]
         yield (0, 118, 505, 60505, 5050101, 80104)[r(6)], (1, 6, 53)[r(3)], (0, 15, 7)[r(3)], (0.0, 40.0, 35.0, 43.0)[r(4)], (0.0, 124.0, 120.0, 126.0)[r(4)], S
 
 def ft_main():
@@ -620,7 +628,7 @@ def ft_main():
         for v, var in (('sn', 'SN'), ('ie', 'IE')):         # the two sides of fortyp.f:149 and :841
             subprocess.run(['gfortran-16', '-std=legacy', '-w', f'-I{FT_SRC}/{v}/common', f'-I{FT_SRC}/common', '-o', os.path.join(td, v),
                             os.path.join(here, 'fortyp_driver.f'), f'{FT_SRC}/vbase/fortyp.f'], cwd=td, check=True)
-            for b in range(20):
+            for b in range(24):
                 inp = ''.join(' '.join(map(str, (*q[:5], len(q[5]), *(z for t in q[5] for z in t)))) + '\n' for q in ft_stands(b))
                 r = subprocess.run(['timeout', '60', os.path.join(td, v), var], input=inp, capture_output=True, text=True, check=True)
                 o = r.stdout.split(); assert len(o) == 5000
@@ -628,7 +636,35 @@ def ft_main():
                 out.append(f"{var} {b} {len(set(o))} {hashlib.sha256((' '.join(o)).encode()).hexdigest()}\n")
     open(os.path.join(here, 'fortyp.sha256'), 'w').write(''.join(out)); print(len(out), 'forest type blocks')
 
+# SET=fmcroww: fmcroww_driver.f (FMCROWW alone), one hash per species group (no ISPMAP produces group 2)
+CW_D = (0.1, 0.4, 0.5, 0.7, 1.0, 1.3, 1.9, 2.0, 2.4, 3.0, 3.6, 4.0, 4.7, 5.0, 5.3, 6.1, 7.7, 8.2, 9.9, 11.6, 13.4, 16.8, 20.1, 24.7, 31.3, 39.9, 40.0, 46.5)
+
+def crw_rows(g):
+    for i, d in enumerate(CW_D):
+        for h in (5 + i, 9 + 2 * i, 17 + 3 * i, 26 + 4 * i, 150):
+            for ic in (5, 23, 48, 95):
+                for hp in (31.0, 60.0, 87.5):
+                    yield g, d, h, ic, hp, 0.0175
+    if g == 22:                                 # Gambel oak: volume from D2H, times SG
+        for i in range(70):
+            for h in range(6, 63, 4):
+                for sg in (0.01996, 0.0231, 0.0175): yield g, round(3 + 0.1 * i, 1), h, 48, 60.0, sg
+
+def crw_main():
+    out = []
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(['gfortran-16', '-std=legacy', '-w', '-o', 'crw', os.path.join(here, 'fmcroww_driver.f'), f'{FT_SRC}/fire/base/fmcroww.f',
+                        f'{FT_SRC}/base/algslp.f'], cwd=td, check=True)
+        for g in [1] + list(range(3, 26)):
+            rows = list(crw_rows(g))
+            r = subprocess.run(['timeout', '60', os.path.join(td, 'crw')], input=''.join(' '.join(map(str, q)) + '\n' for q in rows),
+                               capture_output=True, text=True, check=True)
+            o = r.stdout.replace('80000000', '00000000').split(); assert len(o) == 6 * len(rows)
+            out.append(f"{g} {len(rows)} {hashlib.sha256(' '.join(o).encode()).hexdigest()}\n")
+    open(os.path.join(here, 'fmcroww.sha256'), 'w').write(''.join(out)); print(len(out), 'crown weight groups')
+
 if __name__ == '__main__':
+    if os.environ.get('SET') == 'fmcroww': crw_main(); sys.exit()
     if os.environ.get('SET') == 'fortyp': ft_main(); sys.exit()
     if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
