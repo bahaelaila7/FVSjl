@@ -1,0 +1,202 @@
+# test_legacyvol.jl — VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl) vs the strict FVS<v>_up oracles, every vbase
+# variant (BC and ON have their own VOLS): a legacy cubic method (CFVOL) leaves VOLS's TCF/MCF at 0 (ie/vols.f:195-208),
+# a legacy board method is <v>/bfvol.f — the CUBRDS regression with the Allen-Adams-Prausa top, or METHB 5's <v>/logs.f
+# log rule — behind the board gate, with BFTOPK on BFMAX = VMAX; HT2TD and FVS_InvReference's equation columns go blank
+# where sitset.f leaves VEQNNC/VEQNNB blank. Cases (stand, card) in test/fixtures/legacyvol/make_goldens.py:
+#   <v>_b9 / _b9s (BFVOLUME 9 = NVEL International 1/4", TVOL(10); nvel_natcrs.jl; _b9s at BFMIND 1", BFTOPD 4"),
+#   <v>_c0 / _c9 (VOLUME 0 / 9), <v>_b10 / _b5 (BFVOLUME 10 / 5), <v>_c0b10, <v>_b10s/_b5s (BFMIND 1", small BFTOPD),
+#   ie_c2/_c3/_b3/_b4 (remapped to 6, FVS48/47),
+#   ie_dfb10 (one species). .sum rows + FVS_TreeList + FVS_InvReference hashed cell-for-cell.
+#   <v>_e* (ECON per-log pricing, 10 cycles on the econ_logs stands): .sum rows + FVS_EconSummary/FVS_EconHarvestValue.
+#   <v>_f0 / cr,nc,ie_f5, cr_f5sw/_f5fa/_f5df (FFE FMSVOL's own CFVOL/OCFVOL, 4 cycles): .sum rows + FVS_Carbon/FVS_SnagSum/FVS_Hrv_Carbon.
+using Test, FVSjl, SQLite, SHA
+
+const _LV_DIR = joinpath(@__DIR__, "..", "fixtures", "legacyvol")
+_lv_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
+_lv_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
+_lv_field(v::Integer) = string(v)
+_lv_field(v::AbstractString) = String(v)
+_lv_field(::Missing) = "N"
+
+function _lv_hash(d, table, order)
+    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
+    isempty(cols) && return "absent"
+    ctx = SHA.SHA256_CTX()
+    for r in SQLite.DBInterface.execute(d, "select $(join(cols, ',')) from $table order by $order")
+        SHA.update!(ctx, Vector{UInt8}(join((_lv_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
+    end
+    return bytes2hex(SHA.digest!(ctx))
+end
+
+const _LV_GOLD = Dict{Tuple{String,String},String}()
+for l in eachline(joinpath(_LV_DIR, "tables.sha256"))
+    isempty(strip(l)) && continue
+    c, t, h = split(l)
+    _LV_GOLD[(String(c), String(t))] = String(h)
+end
+# ECON cases (case => (variant, econ_logs stand)): the econ_logs .key with the card before ECON, its .tre, 10 cycles
+const _LV_ECON = Dict(String(a) => (String(b), String(c)) for (a, b, c) in
+                      (split(l) for l in eachline(joinpath(_LV_DIR, "econ_cases.txt")) if !isempty(strip(l))))
+const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c, p), split(ENV["LV_ONLY"], ',')),
+                         sort(unique(first.(collect(keys(_LV_GOLD))))))
+
+@testset "legacy volume methods" begin
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 215
+@testset "legacy volume methods vs live: $c" for c in _LV_CASES
+    v = String(split(c, '_')[1])
+    d = mktempdir()
+    if haskey(_LV_ECON, c)                                   # ECON per-log pricing on an econ_logs stand
+        ev, base = _LV_ECON[c]
+        cp(joinpath(_LV_DIR, "$c.key"), joinpath(d, "$c.key"))
+        cp(joinpath(@__DIR__, "..", "fixtures", "econ_logs", "$base.tre"), joinpath(d, "$c.tre"))
+        sum_jl = cd(() -> redirect_stdout(devnull) do; FVSjl.run_keyfile("$c.key"; variant = FVSjl.variant_from_code(ev)); end, d)
+        gold = _lv_rows(read(joinpath(_LV_DIR, "$c.sum.save"), String))
+        @test length(gold) == 11
+        @test _lv_rows(sum_jl) == gold
+        dbp = isfile(joinpath(d, "$c.db")) ? joinpath(d, "$c.db") : joinpath(d, "FVSOut.db")
+        dbo = SQLite.DB(dbp)
+        for tab in ("FVS_EconSummary", "FVS_EconHarvestValue")
+            @test _lv_hash(dbo, tab, "rowid") == _LV_GOLD[(c, tab)]
+        end
+        SQLite.close(dbo)
+        continue
+    end
+    dbsrc = joinpath(_LV_DIR, "$c.db")                     # a derived one-stand DB (make_goldens.py DERIVED_DB)
+    isfile(dbsrc) || (dbsrc = joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"))
+    cp(dbsrc, joinpath(d, "stands.db"))
+    key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
+    write(key, replace(read(joinpath(_LV_DIR, "$c.key.in"), String), "@DB@" => joinpath(d, "stands.db"), "@OUT@" => out))
+    sum_jl = FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(v))
+    gold = _lv_rows(read(joinpath(_LV_DIR, "$c.sum.save"), String))
+    @test length(gold) == (occursin(r"_f\d", c) ? 5 : 4)
+    @test _lv_rows(sum_jl) == gold
+    dbo = SQLite.DB(out)
+    tabs = sort([t for (cc, t) in keys(_LV_GOLD) if cc == c])
+    @test length(tabs) == (occursin(r"_f\d", c) ? 3 : 2)
+    for tab in tabs
+        @test _lv_hash(dbo, tab, tab == "FVS_TreeList" ? "Year,TreeIndex" : "rowid") == _LV_GOLD[(c, tab)]
+    end
+    SQLite.close(dbo)
+end
+end
+
+# ---- VOLEQNUM (vbase/initre.f option 130) — make_goldens.py's VQ section describes the cases --------------------------
+# voleqnum_cases.txt: case, variant, LOCATION, cycles, species, cards before DATABASE, cards, cards after TREELIST[, SET list of the
+# stand row: ECOREGION/STATE/STDORGCD of the METHC 10 cases] (tab-separated;
+# cards joined by ';', 10-column fields by '|'); voleqnum.sha256: case, oracle exit status, .sum hash, one hash per table.
+const _VQ_SZ = ((23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97), (296, 131), (417, 163), (132, 70))
+const _VQ_SZON = ((51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20))   # cm / m
+_vq_kw(n, f...) = rpad(n, 10) * join(lpad(string(x), 10) for x in f) * "\n"
+_vq_text(cards) = isempty(cards) ? "" : join((occursin('|', c) ? _vq_kw(split(c, '|')...) : c * "\n") for c in split(cards, ';'))
+_vq_key(stand, ncyc, pre, cards, tail, db, out) =
+    "STDIDENT\n$stand\n" * _vq_text(pre) * "DATABASE\nDSNout\n$out\nDSNin\n$db\nStandSQL\n" *
+    "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n" *
+    "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" * _vq_kw("NUMCYCLE", "$ncyc.0") *
+    _vq_text(cards) * "DATABASE\nSUMMARY\nTREELIDB\nEND\n" * _vq_kw("TREELIST", 0) * _vq_text(tail) * "ECHOSUM\nPROCESS\nSTOP\n"
+
+# the case's one-stand DB (make_goldens.py vq_db)
+function _vq_db(out, v, loc, species, setl = "")
+    c = SQLite.DB(out)
+    ex(q, p = ()) = [NamedTuple(r) for r in SQLite.DBInterface.execute(c, q, p)]
+    src = replace(abspath(joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db")), "'" => "''")
+    s = SQLite.DB(src)
+    ddl = Dict(t => only([r.sql for r in SQLite.DBInterface.execute(s, "SELECT sql FROM sqlite_master WHERE name = '$t'")])
+               for t in ("FVS_STANDINIT_COND", "FVS_TREEINIT_COND"))
+    SQLite.close(s)
+    for t in ("FVS_STANDINIT_COND", "FVS_TREEINIT_COND"); SQLite.execute(c, ddl[t]); end
+    cp(src, out * ".src")                                        # a private copy: the fixture itself is never attached
+    SQLite.execute(c, "ATTACH '$(out).src' AS src")
+    r = ex("SELECT STAND_CN FROM src.FVS_STANDINIT_COND WHERE LOCATION = ? ORDER BY STAND_CN", (loc,))
+    isempty(r) && (r = ex("SELECT STAND_CN FROM src.FVS_STANDINIT_COND ORDER BY STAND_CN"))
+    cn = r[1].STAND_CN
+    SQLite.execute(c, "INSERT INTO main.FVS_STANDINIT_COND SELECT * FROM src.FVS_STANDINIT_COND WHERE STAND_CN = ?", (cn,))
+    SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET LOCATION = ?, NUM_PLOTS = 1, INV_PLOT_SIZE = 1, BASAL_AREA_FACTOR = 0, BRK_DBH = 999", (loc,))
+    isempty(setl) || SQLite.execute(c, "UPDATE main.FVS_STANDINIT_COND SET $setl")
+    sid = ex("SELECT STAND_ID FROM main.FVS_STANDINIT_COND")[1].STAND_ID
+    sz = v == "on" ? _VQ_SZON : v in ("ut", "tt") ? _VQ_SZ[4:end] : _VQ_SZ
+    n = 0
+    SQLite.transaction(c) do
+        for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
+            i = i1 - 1; n += 1
+            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000; tk = k == length(sz) || endswith(sp, '^')   # 'LP*' dead, 'LP^' top-killed
+            SQLite.execute(c, "INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES," *
+                "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,?,?,?,?,?,45)",
+                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
+        end
+    end
+    SQLite.close(c); rm(out * ".src")
+    return cn
+end
+
+const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in eachline(joinpath(_LV_DIR, "voleqnum.sha256")))
+const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
+                   isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
+@testset "VOLEQNUM vs live" begin
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 350
+@testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
+    case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
+    d = mktempdir()
+    db = joinpath(d, "stands.db"); out = joinpath(d, "out.db"); key = joinpath(d, "$case.key")
+    cn = _vq_db(db, v, parse(Int, loc), split(species), length(c) > 8 ? c[9] : "")
+    write(key, _vq_key(cn, ncyc, pre, cards, tail, db, out))
+    rows = _lv_rows(FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(v)))
+    gold = _VQ_GOLD[case]
+    @test length(rows) == parse(Int, ncyc) + 1
+    @test bytes2hex(SHA.sha256(join(rows, '\n') * "\n")) == gold[2]
+    dbo = SQLite.DB(out)
+    on = v == "on"                                               # ON's tables are the metric ones
+    @test _lv_hash(dbo, on ? "FVS_TreeList_East_Metric" : "FVS_TreeList", "Year,TreeIndex") == gold[3]
+    @test _lv_hash(dbo, "FVS_InvReference", "rowid") == gold[4]
+    if !isempty(tail)
+        @test _lv_hash(dbo, on ? "FVS_Carbon_Metric" : "FVS_Carbon", "rowid") == gold[5]
+        @test _lv_hash(dbo, on ? "FVS_SnagSum_Metric" : "FVS_SnagSum", "rowid") == gold[6]
+    end
+    SQLite.close(dbo)
+    rm(d; recursive = true)
+end
+end
+
+# INTL14 (volume/NVEL/scrib.f:196-263): values printed by the Fortran routine compiled alone, at the JJJ = 24/25 and 74/75
+# rounding boundaries (…10+2.4x → …10, +2.5 → …5, +7.4x → …5, +7.5 → next 10), the 4" floor and the 7.5 bf floor.
+@testset "GETFCLASS above 40.9 in (formclas.f:101; Malheur WL)" begin
+    fc(d) = FVSjl.nvel_getfclass("616BEHW073", 4, d)
+    @test (fc(20.9f0), fc(21f0), fc(40.9f0), fc(40.95f0)) == (79, 80, 82, 77)
+end
+
+@testset "INTL14 rounding boundaries" begin
+    for (dib, len, bf) in ((5.69f0, 14f0, 10f0), (5.7f0, 14f0, 15f0), (6.43f0, 14f0, 15f0), (6.44f0, 14f0, 20f0),
+                           (8.18f0, 14f0, 30f0), (8.19f0, 14f0, 35f0), (8.68f0, 14f0, 35f0), (8.69f0, 14f0, 40f0),
+                           (4.82f0, 14f0, 10f0))
+        @test FVSjl.nvel_intl14(dib, len) == bf
+    end
+    @test FVSjl.nvel_intl14(3.99f0, 16f0) == 0f0
+end
+
+@testset "ON volume methods: compute_volumes! does not allocate" begin
+    for c in (c for c in _VQ_CASES if c[1] in ("on_909_def", "on_909_c6b6_0", "on_909_c5_0", "on_909_c1b1_0", "on_909_q6_0"))
+        d = mktempdir(); db = joinpath(d, "s.db")
+        cn = _vq_db(db, c[2], parse(Int, c[3]), split(c[5]))
+        write(joinpath(d, "c.key"), _vq_key(cn, c[4], c[6], c[7], c[8], db, joinpath(d, "o.db")))
+        s = first(FVSjl.each_stand(joinpath(d, "c.key"); variant = FVSjl.variant_from_code("on")))
+        FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s); FVSjl.compute_volumes!(s)
+        @test s.trees.n == 360 && minimum(@allocated(FVSjl.compute_volumes!(s)) for _ in 1:3) == 0
+    end
+end
+
+# canada/bc/initre.f:3278-3433: BC reads CFVOLEQU / BFVOLEQU and their two coefficient records too, but its Kozak CFVOL does
+# not use them: FVSbc_up gives the same tables with and without the cards (MEASURED), here the committed live .sum.
+@testset "BC CFVOLEQU / BFVOLEQU: records read, no effect" begin
+    dir = joinpath(@__DIR__, "..", "fixtures", "tiered", "bc"); d = mktempdir()
+    cp(joinpath(dir, "stands.db"), joinpath(d, "stands.db"))
+    card(kw) = rpad(kw, 10) * lpad("ALL", 10) * lpad("1.0", 10) * lpad("40.0", 10) * "\n" * (join(lpad.(string.(1.0:7.0), 10)) * "\n")^2
+    key = replace(read(joinpath(dir, "Fir.20_none.key"), String), "NUMCYCLE" => card("CFVOLEQU") * card("BFVOLEQU") * "NUMCYCLE",
+                  "\nstands.db" => "\n" * joinpath(d, "stands.db"), "\nout.db" => "\n" * joinpath(d, "out.db"))
+    write(joinpath(d, "bc.key"), key)
+    sum_jl = FVSjl.run_keyfile(joinpath(d, "bc.key"); variant = FVSjl.variant_from_code("bc"))
+    gold = _lv_rows(read(joinpath(dir, "Fir.20_none.live.sum"), String))
+    @test length(gold) == 6
+    @test _lv_rows(sum_jl) == gold
+    db = SQLite.DB(joinpath(d, "out.db"))
+    @test isempty([1 for r in SQLite.DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE name = 'FVS_Error'")])
+    SQLite.close(db)
+end

@@ -289,10 +289,12 @@ One VOLINIT→DVEST→R9VOL call (CTYPE 'F', CUPFLG=1, CDPFLG=0) for volume spec
 counts. `prod01` is PROD='01'; `mtopp` the top passed as VOLINIT's MTOPP.
 """
 function r9vol_dvee(volspp::Int, eqtab::Int, iforst::Int, dbh::Float32, httot::Float32, prod01::Bool,
-                    mtopp::Float32; bfpflg::Bool, spflg::Bool)
+                    mtopp::Float32; bfpflg::Bool, spflg::Bool, bolts::NTuple{2,Float32} = (0f0, 0f0), dvest::Bool = true)
+    # `bolts`: HT1PRD/HT2PRD given in logs (HTTYPE 'L', ls/gvrvol.f NBOLT); 0/0 ⇒ R9_MHTS. `dvest` = false: R9VOL called
+    # directly, without DVEST's ANINT.
     dbh < 1f0 && return (0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0)          # r9vol.f:28 ERRFLAG=3
     v1 = httot > 0f0 ? _DVEE_V1C * dbh * dbh * httot : 0f0
-    h1, h2 = _r9_mhts(volspp, iforst, dbh, httot, prod01, mtopp)     # CTYPE 'F', HT1PRD=HT2PRD=0 on entry
+    h1, h2 = (bolts[1] <= 0f0 && bolts[2] <= 0f0) ? _r9_mhts(volspp, iforst, dbh, httot, prod01, mtopp) : bolts   # CTYPE 'F'
     cf = 1f0
     d2 = dbh * dbh
     v2 = 0f0; v10 = 0f0
@@ -334,7 +336,7 @@ function r9vol_dvee(volspp::Int, eqtab::Int, iforst::Int, dbh::Float32, httot::F
         end
         v7 < 0f0 && (v7 = 0f0)
     end
-    v2 = round(v2, RoundNearestTiesAway); v10 = round(v10, RoundNearestTiesAway)   # dvest.f:142-147 ANINT
+    dvest && (v2 = round(v2, RoundNearestTiesAway); v10 = round(v10, RoundNearestTiesAway))   # dvest.f:142-147 ANINT
     return (v1, v2, v4, v7, v10, h1, h2)
 end
 

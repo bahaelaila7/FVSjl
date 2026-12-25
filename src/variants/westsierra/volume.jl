@@ -67,7 +67,7 @@ function compute_volumes_ws!(s::StandState)
         (d >= bfmind && bfok) || (bf = 0f0)
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break. It was missing
         # (measured vs FVSws_g16 treelist: DF trc49 D16.7 jl 53.8 vs live 42.5 cuft; SP trc56 50.0 vs 43.1).
-        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch)
+        tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch; sc = s.scratch)
         t.cuft_vol[i] = max(tcf, 0f0)
         t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0

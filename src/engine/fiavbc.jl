@@ -327,19 +327,20 @@ end
 NVB_REGION_CHECK (fiavbc/nvb_region_check.f): the last digit of ECOREG becomes '0' and the string is cut after it; a
 division outside the 19 NSVB divisions becomes '0000' with FVS43.
 """
-const _NVB_DIVS = ("130", "210", "220", "230", "240", "250", "260", "310", "330", "340",
-                   "M130", "M210", "M220", "M230", "M240", "M260", "M310", "M330", "M340")
-function nvb_region_check!(s::StandState)
-    e = rpad(s.plot.ecoregion, 4)[1:4]
+# The division of a raw ECOREG and whether it is one of the 19.
+function _nvb_division(ecoreg::AbstractString)
+    e = rpad(ecoreg, 4)[1:4]
     i = something(findlast(ch -> '0' <= ch <= '9', e), 0)
     # I = 0 (no digit): `ECOREG(0:0) = '0'` stores one byte before ECOREG (outside it) and ECOREG(:0) is blank.
     e = i == 0 ? "" : e[1:i-1] * "0"
-    if rstrip(e) in _NVB_DIVS
-        s.plot.ecoregion = rpad(e, 4)
-    else
-        s.plot.ecoregion = "0000"
-        errgro!(s, 43)
-    end
+    ok = rstrip(e) in _NVB_DIVS
+    return (ok ? rpad(e, 4) : "0000", ok)
+end
+const _NVB_DIVS = ("130", "210", "220", "230", "240", "250", "260", "310", "330", "340",
+                   "M130", "M210", "M220", "M230", "M240", "M260", "M310", "M330", "M340")
+function nvb_region_check!(s::StandState)
+    s.plot.ecoregion, ok = _nvb_division(s.plot.ecoregion)
+    ok || errgro!(s, 43)
     return s
 end
 
@@ -349,6 +350,10 @@ end
 NVBEQDEF (fiavbc/nvbeqdef.f): a non-woodland species gets 'NVB' // division (ADJUSTL(ECOREG), '0'-prefixed to 4) //
 the FIA code (≥ 3 digits), with 'P' appended for SPCD 111/131 on division 0000/0230 when ISTDORG = 1. A woodland
 species gets its DVE/CHO equation (FVS44 when ISTATE = 0).
+
+Without FIAVBC the region check never runs, so ECOREG is the raw field (`231I`, `M332`, blank). NVBC reads VOLEQ(5:7) as an
+integer when column 7 is not '0' (nsvb.f:72-78) and stock FVS stops there (exit 2) when it is none; only such a division is
+first cut to one of the 19 (or '0000') as NVB_REGION_CHECK does — docs/patches/livecrash_nvbeqdef_raw_ecoreg.patch.
 """
 function nvbeqdef(s::StandState, spcd::Int)
     if spcd in _FIAVBC_WOODLAND                         # nvbeqdef.f:38-52 (WoodlandSpp / WoodlandEqs DATA)
@@ -364,15 +369,26 @@ function nvbeqdef(s::StandState, spcd::Int)
         end
         return eq
     end
-    div = lstrip(rpad(s.plot.ecoregion, 4)[1:4])
-    length(rstrip(div)) < 4 && (div = "0" * rstrip(div))
-    div = rpad(div, 4)[1:4]
+    div = _nvb_divsplit(s.plot.ecoregion)
+    if div[4] != '0' && !_listread_int_ok(SubString(div, 2, 4))
+        div = _nvb_divsplit(_nvb_division(s.plot.ecoregion)[1])
+    end
     sid = string(spcd)
     while length(sid) < 3; sid = "0" * sid; end
     eq = "NVB" * div * sid
     ((div == "0000" || div == "0230") && (spcd == 111 || spcd == 131) && s.plot.stand_origin == 1) && (eq *= "P")
     return eq
 end
+
+# nvbeqdef.f DivSplit: ADJUSTL(ECOREG), '0'-prefixed below 4 characters.
+function _nvb_divsplit(ecoreg::AbstractString)
+    div = lstrip(rpad(ecoreg, 4)[1:4])
+    length(rstrip(div)) < 4 && (div = "0" * rstrip(div))
+    return rpad(div, 4)[1:4]
+end
+# Does the list-directed `READ(x,*) I` of a 3-character field succeed? A blank field is an end-of-file, a first item that is
+# not an integer an error.
+_listread_int_ok(x::AbstractString) = occursin(r"^ *([+-]?[0-9]+)?(?=[ ,;/]|$)", x) && !all(==(' '), x)
 
 """
     fiavbc_sitset!(s)

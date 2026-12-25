@@ -588,19 +588,125 @@ never above; for RH > 1 the shape terms `RH**1.5 − RH**3`, `RH**1.5 − RH40**
 (DS = 2.5E+21 after one step), `RH40**40` overflows and DVREDA traps. With the traps off R10HTS returns LMERCH = NaN and
 PROFILE traps at `IF (LMERCH .LE. 0)` (profile.f:321) — the run cannot complete either way.
 
-**Fix** — `docs/patches/livecrash_nvel_r10hts_rh_cap.patch`: `IF(RH.GT.1.0) RH = 1.0` after each of the three RH
-assignments (profile.f:1806, 1857, 1911). At RH = 1 all shape terms are 0, i.e. the breast-height limit
-`LMERCH = 4.5 − STUMP`; only sub-merchantable trees reach it (merch volume 0 either way). Upstream report draft:
-/workspace/.postswap/resume/upstream_r10hts_rh.md.
+**Fix** — `docs/patches/livecrash_nvel_r10hts_rh_cap.patch`, after each of the three RH assignments (profile.f:1806, 1857, 1911):
 
-**Private oracles.** `/workspace/.fvsup/tmp/r10hts_uf/FVS{wc,ak}_r10fix` (`build.sh <v> <profile.f> <out>`: relinks
-FVS<v>_up's objects, requires an identical sha256, swaps only profile.o). Zero regression stock vs patched: every
-test/fixtures/tiered/wc (110) + thinmist/wc_* keyfile = 115/115 identical, tiered/ak + southeastalaska = 97/97 identical
-(incl. ak713ra, where the stock build survives 62 RH>1 iterations).
+```fortran
+            IF(RH.GT.1.0) THEN
+               IF(40.*ALOG(RH)+2.*ALOG(H).GT.86.0) RH = 1.0
+            ENDIF
+```
 
-**FVSjl.** `_ak_cur_lmerch` (shared AK/WC R10HTS port) carries the same cap; before it jl failed on the same stand
-(`InexactError: round(NaN32)`). ECON coverage case wc603ra (EconSummary + EconHarvestValue + FVS_Summary) is bit-identical
-to FVSwc_r10fix.
+i.e. RH goes back to breast height only where `H**2 · RH40**40` would leave REAL*4 (the trap). The first version of this guard
+(2026-12-23) capped every RH > 1; that also changed trees on which the stock iteration converges from RH > 1 — seen
+2026-12-25 with lowered merch standards (VOLUME DBHMIN 1", TOPD 3"): MCuFt and Ht2TDCF of A32CURW351/A16CURW351 differ
+between that build and stock on runs that stock completes. Upstream report draft: /workspace/upstream_reports/nvel-04-*.md.
+
+**Divergence from stock FVS:** none on a run that stock completes (below); stock dies on the others.
+
+**Private oracles.** `/workspace/.fvsup/tmp/volbf1225/FVS{ak,ec,wc,ie,em,kt}_vol` (strict build, this guard + the two NVEL
+guards of the next sections). Stock vs guarded: 684/684 tiered keyfiles (ak 90, ec 110, wc 110, ie 132, em 132, kt 110)
+identical in every table and .sum row; on 179 synthetic VOLEQNUM stands 134 are identical and stock dies with SIGFPE on the
+other 45. The older `/workspace/.fvsup/tmp/r10hts_uf/FVSwc_r10fix` (full cap) gives the same wc603ra tables.
+
+**FVSjl.** `_r10hts_rhguard` (southeastalaska/volume.jl; shared AK/WC R10HTS port) is the same test. ECON coverage case
+wc603ra (EconSummary + EconHarvestValue + FVS_Summary) is bit-identical to the guarded FVSwc.
+
+## volume/NVEL/r10tapo.f FF — `(1./33.)*R32**33` underflows when a log ends within 7.8 % of the tip ⇒ SIGFPE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSak_up SIGFPE in FF (r10tapo.f:473) for Demars trees (`A01DEMW000` / `A02DEMW000`: FORST 04 Chugach's default
+spruce/hemlock equation, or any AK forest through VOLEQNUM), e.g. D 29.6"/H 131' and D 41.7"/H 163'.
+
+**Root cause.** FF integrates the Demars profile; its last term is `(1./33.)*R32**33`. The callers replace R32 by 0.078 below
+that value because R**32 underflows there — but the integral has exponent 33 and a factor 1/33: 0.078**33/33 = 8E-39 is
+below the smallest normal REAL*4 (1.18E-38), and `-ffpe-trap=underflow,denormal` stops the run.
+
+**Fix** — `docs/patches/livecrash_nvel_r10tapo_ff_underflow.patch`: the term is 0 for R32 < 0.079. It is subtracted from
+`0.4*RH**2.5`, whose last bit is many orders of magnitude larger. Upstream draft: nvel-05.
+
+**Divergence from stock FVS:** none on a run that stock completes (same comparison as above); stock dies otherwise.
+
+**FVSjl.** `_ak_dem_vol` computes the term in Float32 without traps; the sum is the same. Cases: ak_*_*x / ak_1005_0b/0c/y_* in
+test/fixtures/legacyvol/voleqnum_cases.txt.
+
+## volume/NVEL/r1allen.f:173 R1ALLENC compares DTRUNC, which it never sets ⇒ stack garbage, SIGFPE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSie_up / FVSem_up SIGFPE at r1allen.f:173 with a region-1 Allen cubic equation (`101DVEW119`, `102DVEW202`, …)
+on VOLEQNUM. The default equations do not get there: FVS's defaults with this family (101DVEW375 birch, 101DVEW740
+cottonwood) return from an earlier branch.
+
+**Root cause.** `IF(TKILL.AND.DTRUNC.GT.DMRCH)`: TKILL is set .FALSE. at entry and never changes, DTRUNC is never assigned, and
+gfortran evaluates both comparisons; a stack word that is a denormal or NaN traps.
+
+**Fix** — `docs/patches/livecrash_nvel_r1allen_dtrunc.patch`: `DTRUNC = 0.0` at entry. The branch stays dead. Upstream
+draft: nvel-06.
+
+**Divergence from stock FVS:** none (the comparison's result is discarded).
+
+**FVSjl.** nvel_dve.jl has no such branch. Cases: ie_113_* / em_108_0x.
+
+## volume/NVEL/f_ingy.f:335 `DO 60 IP=1,14` with 16 subregion entries in PPSUB ⇒ `I23FW2W122` gets no subregion coefficients (EMULATED, no patch, 2026-12-25)
+
+PPSUB/PPSUBF/PPSUBC hold 8 INGY ponderosa subregions × 2 coefficients = 16 entries; the loop stops at 14, before the two of
+subregion 23, so that equation runs with the base coefficients. Reached through VOLEQNUM `I23FW2W122`. No crash.
+
+**Divergence from stock FVS:** none; FVSjl leaves "23" out of `_FW2_PPSUB` (data/centralrockies/fw2/ingy_coefs.jl) to give
+the same volumes.
+
+## fiavbc/nvbeqdef.f + volume/NVEL/nsvb.f:72-78 VOLUME METHC 10 without FIAVBC: the raw ECOREG goes into the NVB equation number ⇒ "Bad integer" stop, exit 2 (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** `VOLUME … 10` (field 7) on an FIA-database stand: FVScs/ls/ne/op/pn/sn_up exit 2 with no .sum on the tiered
+stands ("At line 73 of file nsvb.f, Bad integer for item 1 in list input"); any variant does on ECOREGION `231I`, `313A`, …
+or a blank one ("End of file").
+
+**Root cause.** sitset.f calls NVB_REGION_CHECK only `IF (LFIANVB)`, but NVBEQDEF for every METHC 10 species, so VEQNNC =
+`NVB231I131`. NVBC reads VOLEQ(5:7) with a list-directed READ when column 7 is not '0'. `M332`, `0342` or `411` read fine
+(the province only feeds the crown-loss biomass; column 7 is then zeroed).
+
+**Fix** — `docs/patches/livecrash_nvbeqdef_raw_ecoreg.patch`: NVBEQDEF tests that READ with IOSTAT and, only when it fails,
+cuts the division as NVB_REGION_CHECK does ('0000' when it is not one of the 19). Upstream draft: fvs-22.
+
+**Divergence from stock FVS:** only where stock stops. No FVS43 message is added (stock has none here).
+
+**FVSjl.** `nvbeqdef` (fiavbc.jl) does the same. FVS_InvReference shows the equation as NVBEQDEF built it (`NVBM332122`).
+Cases: `<v>_<loc>_m*` in test/fixtures/legacyvol/voleqnum_cases.txt.
+
+## volume/fvsoldgro.f (AK OCFVOL) — HEST tested unset, `R**32` and `R**33` underflow ⇒ SIGFPE on `VOLUME … 5` with FFE (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSak_up exits 136 on any FFE stand with `VOLUME` field 7 = 5: fire/base/fmsvol.f sends METHC 5 to OCFVOL →
+FVSBRUCEDEMARS → FVSOLDGRO (D ≥ 9, H > 40), which stops at fvsoldgro.f:55. VOLS itself does not get there.
+
+**Root cause.** (a) `IF(HEST.GT.0.01)BK=BRATIO(…)` tests HEST for every tree, but it is set only when H < 0.01; (b) PROF1's
+`R**32` underflows for R < 0.0655 and (c) the integral's `(1./33.)*R**33` for R < 0.079 (a point near the tip).
+
+**Fix** — `docs/patches/livecrash_ak_fvsoldgro_underflow.patch`: `HEST=0.0` at entry; the two terms are 0 below those limits,
+where they are > 20 orders of magnitude below the `R**1.5` / `R**2.5` they are subtracted from. Upstream draft: fvs-23.
+
+**Divergence from stock FVS:** none on a run that stock completes (stock never returns from this routine under the traps).
+
+**FVSjl.** `ocfvol_brucedemars` / `_fvsoldgro` (legacy_vol.jl) carry the same two limits. Cases ak_f5, ak_f5x, ak_1005_y_ffe5,
+ak_1004_y_ffe5 in test/fixtures/legacyvol, oracle `/workspace/.fvsup/tmp/volbf1225/FVSak_vol`.
+
+## ON volume methods 5, 6 and 9 — NVEL calls with too few arguments ⇒ SIGSEGV; blank-less VOLEQ loses FVS_InvReference (FIXED: private oracle, 2026-12-25)
+
+**Symptom.** FVSon_up exits 139 at the first tree with `VOLUME` field 7 = 5 or 6, or `BFVOLUME` field 7 = 6 or 9. Method 8
+(default), the CFVOLEQU / BFVOLEQU regressions and the methods that give no volume run.
+
+**Root cause.** canada/on/varvol.f and ls/gvrvol.f kept old argument lists: (a) NATCRS's five `R9CLARK` calls lack
+`TLOGS,NUMLOGP,NUMLOGS` (r9clark.f:283 `TLOGS = 0`); (b) GVRVOL's five `R9VOL` calls lack `MTOPP`; (c) `ENTRY OCFVOL` hands GVRVOL
+`BTKFLG`, a dummy argument of the other entries only; (d) fire/base/fmsvol.f calls NATCRS with the U.S. list, ON's has 13
+arguments; (e) canada/on/sitset.f never blanks `VOLEQ*11` and VOLEQDEF fills 10 characters: the 11th is a NUL in this build,
+it ends the INSERT text in dbsreference.f, and FVS_InvReference has no row from the first such species on.
+
+**Fix** — `docs/patches/livecrash_on_nvel_call_args.patch`: the calls completed (GVRVOL's MTOPP = BFTOPD), a local logical for
+(c), an ON copy of fmsvol.f for (d) (bin/FVSon_sourceList.txt), `VOLEQ=' '` as in ls/sitset.f for (e). Upstream draft: fvs-24.
+
+**Divergence from stock FVS:** none on a run that stock completes, except the FVS_InvReference rows of (e). Stock vs patched:
+60/60 tiered ON keyfiles identical; of 103 synthetic stands 30 are identical, 6 (`VOLUME` 9, `BFVOLUME` 5) differ only by those
+rows, and stock dies on 67.
+
+**FVSjl.** ontario/volume.jl (`on_natcrs`, `on_gvrvol`, `on_cfvol`, `on_bfvol`). FVSjl also reproduces R9VOL's write into a blank
+VEQNNB under METHC 5 (r9vol.f:46-49: FVS_InvReference BFVolEq `       000`). Cases on_* in
+test/fixtures/legacyvol/voleqnum_cases.txt, oracle `/workspace/.fvsup/tmp/volbf1225/FVSon_vol`.
 
 ## ak/dgf.f:549 `LOG(TEMPD2**2 − TEMPD1**2)` = LOG(0) SIGFPE when predicted growth is below the Float32 ULP (FIXED: source guard, validated 2026-12-23)
 

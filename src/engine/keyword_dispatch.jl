@@ -655,6 +655,26 @@ function kw_cweqn!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+# OPTIONS 97/98 — CFVOLEQU / BFVOLEQU, live only in the metric builds (metric/vbase/initre.f:3304-3466, canada/bc/initre.f:
+# 3278-3433): two 7F10.0 records = the coefficients below / from the transition size; field 1 = species (SPDECD), field 2 = the
+# size code (> 0: D2H, else D), field 3 = the transition size. ON's CFVOL/BFVOL read them (ontario/volume.jl); BC's Kozak
+# CFVOL does not.
+function kw_volequ!(s::StandState, rec::KeywordRecord, kr::KeywordReader, board::Bool)
+    small = read_f10_record!(kr, 7); large = read_f10_record!(kr, 7)
+    isp = _spdecd_field(s, rec, 1)
+    isp === nothing && return
+    c = s.control; n = nspecies(s.variant)
+    q = board ? c.bfvolequ : c.cfvolequ
+    if isempty(q)                                         # canada/on/cubrds.f: all 0
+        q = zeros(Float32, 16, n)
+        board ? (c.bfvolequ = q) : (c.cfvolequ = q)
+    end
+    v(k) = rec.present[k] ? Float32(rec.values[k]) : 0f0
+    col = vcat(Float32(trunc(v(2))), v(3), small, large)
+    for sp in (isp == 0 ? (1:n) : isp > 0 ? (isp:isp) : c.sp_groups[-isp]); q[:, sp] = col; end
+    return
+end
+
 # OPTION 119 — DEFECT (initre.f:3983-4240): a supplemental 8F10.0 record = the defect proportions at DBH 5,10,…,40"
 # (CFDEFT/BFDEFT rows 2-9; row 1 = 0" stays 0), read by vols.f:308/406 ALGSLP. Field 1 = type (blank/0 both, 1 cubic
 # [west] / pulpwood [east], 2 board / sawtimber, other ⇒ FVS25); field 2 = species (SPDECD); field 3 > 0 ⇒ IGNDEF=1:
@@ -2147,22 +2167,6 @@ end
     return sp_field_matches(s.control, m.species, s.trees.species[i]) && (d1 <= s.trees.dbh[i] < d2)
 end
 
-"""
-    fixhtg_scale(s, i, g) -> Float32
-
-Apply every FIXHTG activity firing this cycle that matches parent record `i` to height growth `g`,
-sequentially in activity order (grincr.f `HTG(ITFN)=HTG(ITFN)*PRM(2)` per activity) — used for tripled
-copies whose HTG is (re)formed after the scaler pass (htgf.f TEMHTG + SIZCAP cap happens BEFORE FIXHTG).
-"""
-function fixhtg_scale(s::StandState, i::Int, g::Float32)
-    isempty(s.control.multipliers) && return g
-    any(m -> _fix_fires(s, m, :fixhtg), s.control.multipliers) || return g
-    @inbounds for m in _fix_order(s, :fixhtg)
-        _fix_matches(s, m, i) && (g *= _fix_prm(m)[1])
-    end
-    return g
-end
-
 # The FIXDG/FIXHTG activities of `kind` firing this cycle in OPFIND order (OPSORT: date, then input order).
 function _fix_order(s::StandState, kind::Symbol)
     ms = [m for m in s.control.multipliers if _fix_fires(s, m, kind)]
@@ -2249,23 +2253,26 @@ function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
     return due
 end
 
-# TREESZCP (base/keywds.f:51 / SIZCAP): a per-species maximum tree size. Field 1 =
-# species (0 = all), 2 = cap DBH (SIZCAP[1]), 3 = annual mortality rate applied to
-# trees that reach the cap (SIZCAP[2]), 4 = no-mortality flag IDMFLG (SIZCAP[3]),
-# 5 = height cap (SIZCAP[4]). Applied immediately to every matching species; the cap
-# then governs diameter growth (dgbnd), height growth (htgf) and a size-cap mortality
-# floor (morts). No date field — the cap holds for the whole projection.
+# TREESZCP (initre.f option 123, vbase/initre.f:12300-12320): a per-species maximum tree size. Field 1 = species by
+# SPDECD (0/blank/ALL = all, group code = SPGROUP members, undecodable ⇒ card dropped), 2 = cap DBH (SIZCAP[1], blank
+# 999), 3 = mortality proportion for trees at the cap (SIZCAP[2], blank 1), 4 = DBH use code IDMFLG (SIZCAP[3], blank 0),
+# 5 = height cap (SIZCAP[4], blank 999 — a 0 is a real cap). Proportion outside [0,1], negative DBH/height or a code
+# outside [0,2] ⇒ KEYDMP + ERRGRO(.TRUE.,4), card ignored. Metric BC/ON fields arrive converted (_on_cm/_on_m). The cap
+# then governs diameter growth (dgbnd), height growth (htgf: HT+HTG > SIZCAP(,4) ⇒ HTG = max(cap−HT, 0.1)) and a
+# size-cap mortality floor (morts). No date field — the cap holds for the whole projection.
 function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    isp   = nint(v[1])
+    isp = _spdecd_field(s, rec, 1)
+    isp === nothing && return                                   # :12295 ISPC=-999 ⇒ GOTO 10
     cap   = pr[2] ? Float32(v[2]) : 999f0
     mrate = pr[3] ? Float32(v[3]) : 1f0
     flag  = pr[4] ? Float32(v[4]) : 0f0
-    htcap = (pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) : 999f0
+    htcap = pr[5] ? Float32(v[5]) : 999f0
+    if mrate < 0f0 || mrate > 1f0 || cap < 0f0 || htcap < 0f0 || flag < 0f0 || flag > 2f0
+        errgro!(s, 4); return
+    end
     sc = s.control.sp_size_cap
-    # species selection: 0 = all, >0 = single, <0 = SPGROUP group −isp.
-    rng = isp < 0 ? (isp <= -1 && -isp <= length(s.control.sp_groups) ? s.control.sp_groups[-isp] : Int32[]) :
-          isp == 0 ? (1:size(sc, 1)) : (isp:isp)
+    rng = isp < 0 ? s.control.sp_groups[-isp] : isp == 0 ? (1:size(sc, 1)) : (isp:isp)
     @inbounds for sp in rng
         sc[sp, 1] = cap; sc[sp, 2] = mrate; sc[sp, 3] = flag; sc[sp, 4] = htcap
     end
@@ -2570,31 +2577,73 @@ kw_mcfdln!(s::StandState, rec::KeywordRecord) =
 kw_bffdln!(s::StandState, rec::KeywordRecord) =
     _set_form!(s, s.control.sp_bf_form0, s.control.sp_bf_form1, rec)
 
-# VOLEQNUM (initre.f:5061) — override the cubic NVEL volume-equation id (VEQNNC) for a species.
-# Field 1 = species (alpha code / FIA number / −N SPGROUP), field 2 = the 10-char equation id (e.g.
-# "841CLKE318"). Stored and applied AFTER VOLEQDEF assigns the defaults (apply_voleqnum_overrides!).
+# VOLEQNUM (vbase/initre.f:4890-5413, option 130): field 1 = species (code, group, blank / 0 / ALL = every species), field 2 =
+# the cubic NVEL equation number (VEQNNC), field 3 = the board one (VEQNNB); a blank field leaves its equation alone. The
+# equations are checked against VOLEQDEF's list of ONE region, which depends on whether KODFOR is set yet when the card is
+# read (grinit.f KODFOR=0; STDINFO or the database sets it), so the card is recorded here and resolved once the default
+# equations exist (apply_voleqnum_overrides!).
 function kw_voleqnum!(s::StandState, rec::KeywordRecord)
-    spfield = strip(rec.fields[1]); eq = strip(rec.fields[2])
-    isempty(eq) && return
-    eqs = String(eq)
-    num = tryparse(Int, spfield)
-    if num !== nothing && num < 0                       # species group −N
-        g = -num
-        (1 <= g <= length(s.control.sp_groups)) || return
-        for sp in s.control.sp_groups[g]
-            push!(s.control.voleqnum_overrides, (Int32(sp), eqs))
-        end
-    else                                                # alpha / FIA code
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && push!(s.control.voleqnum_overrides, (Int32(idx), eqs))
+    is = _spdecd_field(s, rec, 1)
+    is === nothing && return                                    # initre.f:5010 IS = -999
+    fld(k) = length(rec.fields) >= k ? String(rstrip(rec.fields[k])) : ""
+    cf = fld(2); bf = fld(3)
+    isempty(cf) && isempty(bf) && return
+    sps = if is < 0
+        -is <= length(s.control.sp_groups) || return
+        Int32[sp for sp in s.control.sp_groups[-is]]
+    elseif is == 0
+        collect(Int32(1):Int32(nspecies(s.variant)))
+    else
+        Int32[is]
     end
+    push!(s.control.voleqnum_cards, (sps, cf, bf, s.plot.user_forest_code > 0))
     return
 end
 
-"Apply VOLEQNUM overrides to `species.vol_eq` (after VOLEQDEF has set the defaults)."
+"""
+    apply_voleqnum_overrides!(s)
+
+Resolve the VOLEQNUM cards in read order into `voleq_cf` / `voleq_bf` (after VOLEQDEF has set the defaults). A number VOLEQDEF
+does not list for the region blanks the equation (initre.f:5060-5067), so sitset.f's default comes back even if an earlier card
+had set it. SN's kernels read the equations from `species.vol_eq` / `sp_bf_vol_eq`; every other variant keeps its defaults there
+and takes a species with an override off its default path (nvel_natcrs.jl, r9clark_vol.jl).
+"""
 function apply_voleqnum_overrides!(s::StandState)
-    for (sp, eq) in s.control.voleqnum_overrides
-        1 <= sp <= length(s.species.vol_eq) && (s.species.vol_eq[sp] = eq)
+    c = s.control
+    s.variant isa BritishColumbia && return s
+    m10 = !(s.variant isa Ontario) && !c.fia_nvb && any(sp -> c.sp_methc[sp] == 10, 1:nspecies(s.variant))
+    isempty(c.voleqnum_cards) && !m10 && return s
+    n = nspecies(s.variant)
+    c.voleq_cf = fill("", n); c.voleq_bf = fill("", n)
+    for (sps, cf, bf, known) in c.voleqnum_cards
+        ir = known ? voleqnum_region(s) : _voleqnum_default_region(s.variant)
+        for (eq, dest) in ((cf, c.voleq_cf), (bf, c.voleq_bf))
+            isempty(eq) && continue
+            ok, ir = voleqnum_check(s.variant, ir, eq, known)
+            ok && _voleq_require_ported(s.variant, eq)
+            for sp in sps
+                1 <= sp <= n && (dest[sp] = ok ? eq : "")
+            end
+        end
+    end
+    # sitset.f, VOLUME METHC 10: VEQNNC = NVBEQDEF, over a VOLEQNUM equation too except where the build asks for a blank one
+    # (ak/sitset.f:318, bm:281, ca:268, ci:201, ls:419).
+    if m10
+        v = s.variant
+        keep = v isa SoutheastAlaska || v isa BlueMountains || v isa CentralCalifornia || v isa CentralIdaho || v isa LakeStates
+        for sp in 1:n
+            (c.sp_methc[sp] == 10 && !(keep && !isempty(c.voleq_cf[sp]))) || continue
+            fia = _fiavbc_fia(s, sp)
+            v isa SoutheastAlaska && strip(s.coef.code_alpha[sp]) == "LS" && (fia = 94)      # ak/sitset.f:320
+            v isa SouthCentralOregon && fia == 478 && (fia = 475)                            # so/sitset.f:346
+            c.voleq_cf[sp] = nvbeqdef(s, fia)
+        end
+    end
+    if s.variant isa Southern
+        for sp in 1:n
+            isempty(c.voleq_cf[sp]) || (s.species.vol_eq[sp] = c.voleq_cf[sp])
+            isempty(c.voleq_bf[sp]) || (c.sp_bf_vol_eq[sp] = c.voleq_bf[sp])
+        end
     end
     return s
 end
@@ -4881,6 +4930,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
                 rcdset!(s, 1)
             end
         end
+    elseif _metric_variant(s.variant) && (kw == "CFVOLEQU" || kw == "BFVOLEQU"); kw_volequ!(s, rec, kr, kw == "BFVOLEQU")
     elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
     elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
     elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04
@@ -4930,7 +4980,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MCDEFECT"; kw_mcdefect!(s, rec)      # cubic-volume defect curve (sdefet.f/vols.f)
     elseif kw == "BFDEFECT"; kw_bfdefect!(s, rec)      # board-foot defect curve (sdefet.f/vols.f)
     elseif kw == "VOLEQNUM" && s.control.fia_nvb      # initre.f:4893-4898: deactivated by FIAVBC, silently
-    elseif kw == "VOLEQNUM"                           # cubic volume-equation override (initre.f:5061); between THEN and
+    elseif kw == "VOLEQNUM"                           # NVEL equation numbers (initre.f:4890); between THEN and
         s.control.lopevn && errgro!(s, 55)            # ENDIF: OPMODE ⇒ ERRGRO(.TRUE.,55), then processed as usual
         kw_voleqnum!(s, rec)
     elseif kw == "FERTILIZ"; kw_fertiliz!(s, rec)      # fertilizer growth response (ffin.f/ffert.f)

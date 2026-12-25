@@ -45,17 +45,36 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
     agerng = has_crsurr ? _cr_agerng(t) : 0f0
     # ut/htgf.f:260-268 DO 40 ISPC / DO 30 I3 / I=IND1(I3): the CR-surrogate ZZRAN draws (:418) follow the
     # species-major IND1 (post-TRIPLE lineage) order, not storage order (bare UT PLANT: NC HTG permuted from 2022).
+    # Every record reaches label 201 (ut/htgf.f:729-762): the PROB≤0, small (→ REGENT) and woodland (CASE(11:16,24),
+    # REGENT) records with HTG=0, so TEMHTG and the size cap below apply to them too — a record already above the cap
+    # leaves HTGF with HTG=0.1 (REGENT then overwrites it for D<XMAX).
     @inbounds for i in species_major_order(s)
-        t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
-        sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-        (d <= 0f0 || h <= 0f0) && continue
+        sp = Int(t.species[i]); h = t.height[i]
+        htg = _ut_htg_large(s, i, sp, scale, zon, lsimap, ba, avh, dgsd, relden, iage, iy1, cur_year, icyc,
+                            ht_bau, agerng)
+        t.temhtg[i] = htg                                           # ut/htgf.f:736 TEMHTG (copies: htgf_triple_cap!)
+        t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[sp, 4])   # ut/htgf.f:740-743 SIZCAP(ISPC,4)
+    end
+    return s
+end
+
+# ut/htgf.f:269-735 one record's HTG up to TEMHTG (scaled, ·MISHGF, before the size cap); 0 for the records that skip
+# the model (PROB≤0, the small trees and the woodland species left to REGENT).
+function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool, lsimap::Int, ba::Float32,
+                       avh::Float32, dgsd::Float32, relden::Float32, iage::Int, iy1::Int, cur_year, icyc::Int,
+                       ht_bau, agerng::Float32)::Float32
+    p, t, c = s.plot, s.trees, s.calib
+    elev = p.elevation
+    @inbounds begin
+        t.tpa[i] <= 0f0 && return 0f0
+        d = t.dbh[i]; h = t.height[i]
+        (d <= 0f0 || h <= 0f0) && return 0f0
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # ut/htgf.f:247 MULTS(2)→XHMULT(ISPC) (HTGMULT)
         if sp in (11,12,13,14,15,16,24)
-            continue                                     # PJ/woodland: height from REGENT (HTG 0)
+            return 0f0                                   # PJ/woodland: height from REGENT (HTG 0)
         elseif _ut_ht_crsurr(sp)
             # ut/htgf.f CASE(17:19,22) small gate: DBH<0.5 | HT≤4.5 → REGENT (HTG stays 0).
-            (d < 0.5f0 || h <= 4.5f0) && continue
+            (d < 0.5f0 || h <= 4.5f0) && return 0f0
             ssite = p.sp_site_index[sp]
             bark = ut_bratio(s.coef.species, sp, d)
             icls = trunc(Int, d + 1f0); icls > 41 && (icls = 41); icls < 1 && (icls = 1)
@@ -68,20 +87,17 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
                     (zzr <= dgsd && zzr >= -dgsd) && break
                 end
             end
-            t.ht_growth[i] = _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
+            return _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
                 t.birth_age[i], agerng, ba, Float32(t.crown_ratio[i]), c.htg_cor[sp], scale,
-                s.control.sp_size_cap[sp, 4], zzr, xht; mis = mis_hg_mult(s, i),
-                dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
-            continue
+                zzr, xht; mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
         elseif sp == 20 || sp == 21
             # ut/htgf.f CASE(20,21) small gate = DEFAULT: DBH<1.0 → REGENT (HTG stays 0).
-            d < 1.0f0 && continue
+            d < 1.0f0 && return 0f0
             ssite = p.sp_site_index[sp]
-            t.ht_growth[i] = _ut_htg_mcbi(sp, ssite, d, h, avh, Float32(t.crown_pct[i]),
-                c.htg_cor[sp], scale, s.control.sp_size_cap[sp, 4], xht; mis = mis_hg_mult(s, i))
-            continue
+            return _ut_htg_mcbi(sp, ssite, d, h, avh, Float32(t.crown_pct[i]), c.htg_cor[sp], scale, xht;
+                                mis = mis_hg_mult(s, i))
         end
-        d < 1.0f0 && continue                            # small tree → REGENT (chunk 6); HTG stays 0
+        d < 1.0f0 && return 0f0                          # small tree → REGENT (chunk 6); HTG stays 0
         # SBB coefficient row (ut/htgf.f CASE DEFAULT)
         iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9)
         keycr = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
@@ -129,9 +145,8 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
             end
         end
         # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF. MISHGF=1, HTCON=htg_cor (0 for utt01).
-        t.ht_growth[i] = htg * scale * xht * fexp(c.htg_cor[sp]) * mis_hg_mult(s, i)   # ut/htgf.f:735 ·MISHGF
+        return htg * scale * xht * fexp(c.htg_cor[sp]) * mis_hg_mult(s, i)   # ut/htgf.f:735 ·MISHGF
     end
-    return s
 end
 
 # ut/htgf.f uneven-aged GENGYM diameter curve HHU (sp17 pinyon form; sp18/19/22 aspen/birch form).
@@ -156,14 +171,14 @@ end
 end
 
 """
-    _ut_htg_crsurr(sp, ssite, d, hnow, dgi, bark, bautba, ap0, agerng, ba, pct, htcon, scale, cap, zzran) -> HTG
+    _ut_htg_crsurr(sp, ssite, d, hnow, dgi, bark, bautba, ap0, agerng, ba, pct, htcon, scale, zzran) -> HTG (pre-cap)
 
 Per-tree ut/htgf.f CASE(17:19,22) CR-surrogate height increment (GB/NC/FC/BE). Even-aged/uneven-aged mesh.
 `ap0` = raw ABIRTH (dubbed via FNDAG at setup, aged FINT/cycle). Deterministic unless zzran passed.
 """
 function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi::Float32, bark::Float32,
                         bautba::Float32, ap0::Float32, agerng::Float32, ba::Float32, pct::Float32,
-                        htcon::Float32, scale::Float32, cap::Float32, zzran::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0,
+                        htcon::Float32, scale::Float32, zzran::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0,
                         dstag::Union{Nothing,Float32} = nothing)::Float32
     # ADJUST (ut/htgf.f:309-315) uses SITEAR(ISPC) directly (unfloored).
     adjust = sp == 17 ? 1.0f0 :
@@ -193,10 +208,9 @@ function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi:
     htg += zzran * 0.1f0                                       # ut/htgf.f:423
     dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)   # ut/htgf.f:428 ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5
     htg < 0.1f0 && (htg = 0.1f0)
-    # finalize (ut/htgf.f:730 + 740): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF, then SIZCAP(sp,4). MISHGF=1.
+    # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF (the size cap follows TEMHTG in height_growth!)
     htg = htg * scale * xht * fexp(htcon)
     htg *= mis                                                 # ut/htgf.f:735 HTG·MISHGF
-    (hnow + htg > cap) && (htg = max(cap - hnow, 0.1f0))
     return htg
 end
 
@@ -268,19 +282,18 @@ function _mcbi_htg_core(sp::Int, ssite::Float32, hnow::Float32, avh::Float32, ic
 end
 
 """
-    _ut_htg_mcbi(sp, ssite, d, hnow, avh, icr, htcon, scale, cap) -> HTG
+    _ut_htg_mcbi(sp, ssite, d, hnow, avh, icr, htcon, scale) -> HTG (pre-cap)
 
 Per-tree ut/htgf.f CASE(20,21) MC/BI (SO-variant) height increment: `_mcbi_htg_core` + the ut/htgf.f tail.
 """
 function _ut_htg_mcbi(sp::Int, ssite::Float32, d::Float32, hnow::Float32, avh::Float32, icr::Float32,
-                      htcon::Float32, scale::Float32, cap::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0)::Float32
+                      htcon::Float32, scale::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0)::Float32
     ehc = fexp(htcon)
     htg, atmax = _mcbi_htg_core(sp, ssite, hnow, avh, icr)
     atmax && (htg = scale * htg * xht * ehc)                  # ut/htgf.f:463 SCALE*HTG*XHMULT*EXP(HTCON) — then 201 scales AGAIN
     # 201/730 finalize (applied to ALL cases — the H≥HTMAX branch is thus double-scaled, faithful to FVS).
     htg = htg * scale * xht * ehc                             # ut/htgf.f:730 HTG*SCALE*XHMULT*EXP(HTCON)
     htg *= mis                                                 # ut/htgf.f:735 HTG·MISHGF
-    (hnow + htg > cap) && (htg = max(cap - hnow, 0.1f0))
     return htg
 end
 

@@ -412,6 +412,11 @@ include("engine/r9vol_gevorkiantz.jl")  # CS/LS/NE: NVEL Region-9 Gevorkiantz DV
 include("engine/twigcf.jl")             # CS/LS/NE: TWIGCF behind FFE's OCFVOL (FMSVOL under METHC 5)
 include("engine/volume_equations.jl")
 include("engine/volume.jl")
+include("engine/legacy_vol.jl")       # VOLUME/BFVOLUME field 7 off NVEL: CFVOL (zero cubic) + BFVOL/LOGS board
+include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on a Behre equation
+include("engine/nvel_dve.jl")          # NVEL direct volume estimators (dvest.f): R1KEMP, R1ALLEN, R2OLDV, R6VOL2, R10D2H
+include("engine/nvel_voleq_valid.jl")  # VOLEQDEF's equation-number lists (VOLEQNUM validity)
+include("engine/nvel_natcrs.jl")      # NATCRS over the ported NVEL kernels: METHB 9 / VOLEQNUM / METHC 10 records
 include("engine/standstats.jl")
 include("engine/event_monitor.jl")
 include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)

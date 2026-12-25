@@ -394,14 +394,13 @@ function _fm_cwd_split!(s::StandState, sp::Int, dbh::Float32, htd::Float32, dis:
 end
 
 # FMSVL2(SP,D,H,-1,VOL,0,'D',.FALSE.) — the fallen/cut stem's volume with no top-kill: the variant's NATCRS TCF on the
-# western layer (AK its NVEL F32/DVE/CUR/DEM, `ak_tree_vol`), else the snag-bole cubic of `_snag_merch_cuft_on`.
+# western layer, else the snag-bole cubic of `_snag_merch_cuft_on`.
 # FMSVL2's tail `VOL2HT = MAX(X, TCF)`, X = 0.005454154·H (fmsvol.f cone floor): the TVOLI of every CWD1/CWD2 split. canada/fire/bc/fmsvol.f
 # has no such floor — FMSVL2('D') of a 0.23" D / 2.07 ft BC snag is 0 live (private FVSbc_dbfix fmcwd.f trace, SkyRanch-2.0m simfire
 # 2029: TVOLI 0, 0, 8.4E-4, 0.1806 for the first four snags; the floor gave 0.0113, 0.0178, 0.0252 cuft/tree of extra down wood).
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    (s.variant isa SoutheastAlaska && !s.control.fia_nvb) ? ak_tree_vol(s, sp, d, h)[1] :
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
 # fmcwd.f ENTRY CWD3 (the downed yarding loss of a cut tree): HIHT(2)=HTH, LOHT(2)=.1, hard only. akffe 1993
@@ -1016,6 +1015,8 @@ function ffe_add_snaginit!(s::StandState)
         if s.control.fia_nvb && !_ffe_west_vol(s.variant)
             # FIAVBC (METHC 10): FMSVOL = NATCRS's NSVB volumes — bole = MCF (eastern VOL2HT basis), fall = TCF
             tcuft, mcuft, _ = fiavbc_fmsvol(s, sp, d, h)
+        elseif !_ffe_west_vol(s.variant) && h > 0f0 && (lgv = fmsvol_legacy(s, sp, d, h)) !== nothing
+            tcuft, mcuft, _ = lgv                                # METHC off NVEL: FMSVOL's CFVOL/OCFVOL (legacy_vol.jl)
         elseif s.variant isa Northeast || s.variant isa LakeStates
             # LS + NE use the R9 Clark merch (v4+v7) — the same basis as their live-tree merch_cuft_vol; LS
             # vol_eq is EMPTY (R9, not an R8 Clark string), so the R8 path below returns 0 ⇒ snag_bole_carbon
@@ -1038,14 +1039,7 @@ function ffe_add_snaginit!(s::StandState)
         elseif s.variant isa Olympic
             mcuft = op_tree_cuft(sp, d, h; ifor = Int(s.plot.forest_idx), frmcls = s.control.sp_form_class[sp]); tcuft = mcuft   # OP BLM total cubic (op/fmsvol.f LMERCH=F; same NE-class Jenkins over-book)
         else
-            prod, stump, mtopp = d >= c.sp_scf_dbhmin[sp] ?
-                ("01", c.sp_scf_stump[sp], c.sp_scf_topd[sp]) : ("02", c.sp_stump_ht[sp], c.sp_top_diam[sp])
-            vv, ht1prd, _ = _R8CLARK_VOL(s.species.vol_eq[sp], d, h, mtopp, c.sp_top_diam[sp], stump, prod)
-            # FVS FMSVOL→CFVOL MCF = v[4]+v[7] (adds topwood sawtimber-top→merch-top), NOT v[4] alone — same
-            # topwood bug fixed in ffe_seed_input_snags! (all snags go through the one FMSVOL). Mirror volume.jl:531.
-            mcuft = d >= c.sp_dbh_min[sp] ? vv[4] + vv[7] : 0f0
-            (d >= c.sp_dbh_min[sp] && prod == "01" && ht1prd < 10f0) && (mcuft = vv[7])
-            tcuft = vv[1]                                        # total (fall→CWD1)
+            tcuft, mcuft = r8_natcrs_cuft(s, sp, d, h)           # total (fall→CWD1), merch bole
         end
         bolevol = mcuft * v2t[sp] / 2000f0
         fallvol = tcuft * v2t[sp] / 2000f0

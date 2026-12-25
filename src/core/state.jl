@@ -376,11 +376,14 @@ mutable struct Control
                                              # icflag = activity (217 VOLUME cubic / 218 BFVOLUME bd-ft),
                                              # params = species, then the merch standards for that path
     merch_init::Bool                         # whether the per-stand sp_* merch arrays are populated yet
-    voleqnum_overrides::Vector{Tuple{Int32,String}} # VOLEQNUM (initre.f:5061): (species idx, NVEL
-                                             # cubic equation id) — overrides species.vol_eq after VOLEQDEF
-    sp_bf_vol_eq::Vector{String}             # board-foot NVEL equation per species (VEQNNB) — snapshot
-                                             # of vol_eq taken BEFORE VOLEQNUM, so board feet keeps the
-                                             # default equation when only the cubic eq is overridden
+    voleqnum_cards::Vector{Tuple{Vector{Int32},String,String,Bool}} # VOLEQNUM cards in read order: (species, field 2,
+                                             # field 3, KODFOR known when the card was read); "" = blank field
+    voleq_cf::Vector{String}                 # VEQNNC / VEQNNB as VOLEQNUM left them ("" = the sitset.f default stands);
+    voleq_bf::Vector{String}                 # empty vectors without a card (apply_voleqnum_overrides!)
+    sp_bf_vol_eq::Vector{String}             # SN: board-foot NVEL equation per species (VEQNNB)
+    cfvolequ::Matrix{Float32}                # BC/ON CFVOLEQU / BFVOLEQU (metric/vbase/initre.f options 97/98): per species the
+    bfvolequ::Matrix{Float32}                # transition code and size, CF/BFVEQS(1:7), CF/BFVEQL(1:7); empty without a card
+    on_r9_blank::Vector{Int8}                # ON METHC 5: R9VOL calls on a blank VEQNNB, up to 3 (on_gvrvol)
     fertilize_events::Vector{ScheduledActivity} # FERTILIZE (ffin.f): icflag 260, params[1]=efficacy
     ifert_date::Int32                        # year of the last fertilizer application (FFCOM IFFDAT; −1=none)
     ifert_eff::Float32                       # efficacy of that application (FFCOM FFPRMS(4))
@@ -753,8 +756,9 @@ function Control()
         Vector{Int32}[], String[],                              # sp_groups, sp_group_names (SPGROUP)
         Tuple{Int32,String,EvNode}[], Dict{String,Float32}(),   # compute_defs, compute_vars (COMPUTE)
         ScheduledActivity[], false,                             # volume_events (VOLUME/BFVOLUME), merch_init
-        Tuple{Int32,String}[],                                  # voleqnum_overrides (VOLEQNUM)
+        Tuple{Vector{Int32},String,String,Bool}[], String[], String[],   # voleqnum_cards, voleq_cf, voleq_bf
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
+        zeros(Float32, 0, 0), zeros(Float32, 0, 0), zeros(Int8, MAXSP),   # cfvolequ, bfvolequ, on_r9_blank
         ScheduledActivity[], Int32(-1), 0f0,                    # fertilize_events, ifert_date, ifert_eff
         true, 1f0, 1f0, NTuple{5,Float32}[], CutRecord[],       # lsprut (FVS esinit.f:50 default ON; NOAUTOES/NOSPROUT turn it off), sprout_smult, sprout_hmult, sprout_overrides, cut_log
         2f0, 0.74f0, 0.42f0,                                    # dg_stddev_bound(DGSD=2), dg_bjphi(0.74), dg_bjthet(0.42)
@@ -1268,6 +1272,7 @@ mutable struct Scratch
     # `nothing` and allocate, staying bit-exact and unchanged.)
     r9_vol::Vector{Float32}
     r9_logbuf::Vector{Float32}
+    r9_hts::Vector{Float32}
     # IND1 (SPESRT) walk order for the once-per-call stand-statistic sums that FVS accumulates in IND1 order
     # (DENSE BA/RMSQD/PCCF, SDICAL, SDICLS, SDICHK, CCCLS) — `_ind1_order` fills it and returns a view. The
     # callers never nest, so one shared buffer is value-safe; `sdi_baxsp` is SDICAL's per-species BAXSP.
@@ -1282,12 +1287,19 @@ mutable struct Scratch
     ne_ebau::Vector{Float32}
     # op/morts.f WKII(MAXTRE): the over-density PASS loop's per-record kill (_op_sdi_pass!).
     wk_op_pass::Vector{Float32}
+    # legacy_vol.jl: what a western VOLS kernel handed CFTOPK for a top-killed record — VMAX (the NATCRS total cubic
+    # before the trim), BARK and the NORMHT-based H — so a BFVOL board volume (METHB ≠ 6/9) can take its BFTOPK with
+    # BFMAX = VMAX (fvsvol.f:504). Cleared per VOLS call only when a stand uses a legacy method (lv_any).
+    lv_vmax::Vector{Float32}
+    lv_bark::Vector{Float32}
+    lv_h::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
-                    zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40),
-                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt))
+                    zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40), zeros(Float32,3),
+                    zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt),
+                    zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt))
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.
@@ -2139,6 +2151,7 @@ function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl.faithful = faithful
     ctrl.variant_code = variant_code(variant)
     fill!(ctrl.sp_form_class, grinit_frmcls(variant))   # grinit.f FRMCLS(I)
+    variant isa Ontario && (fill!(ctrl.sp_methc, Int32(8)); fill!(ctrl.sp_methb, Int32(8)))   # canada/on/grinit.f:148-149
     StandState(
         variant, coefficients(variant), ctrl, TreeList(variant_maxtre(variant)), PlotData(), SpeciesData(), Calibration(),
         Density(variant_maxtre(variant)), OutputState(), Scratch(variant_maxtre(variant)), FVSRng(), esinit_defaults!(Establishment(), variant),

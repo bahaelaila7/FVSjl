@@ -99,6 +99,7 @@ function height_growth!(s::StandState, ::Northeast; scale::Float32 = 1f0)
         htg = htg1 * (1f0 + oldrn[i]) * gmod
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale * xht * htg * fexp(htcon)          # EXP(HTCON) htcalc.f → FFI companion (gfortran)
+        t.temhtg[i] = htg                              # ne/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         # size cap (SIZCAP[sp,4], default 999 for NE — TREESZCP keyword only)
         sc4 = s.control.sp_size_cap[sp, 4]
         (hti + htg) > sc4 && (htg = max(sc4 - hti, 0.1f0))

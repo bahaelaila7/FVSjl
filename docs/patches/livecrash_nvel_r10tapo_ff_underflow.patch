@@ -1,0 +1,21 @@
+--- a/volume/NVEL/r10tapo.f
++++ b/volume/NVEL/r10tapo.f
+@@ -469,11 +469,16 @@
+ C******************************************************************
+ 
+       FUNCTION FF(RH,R32,DBHOB,H)
+-      REAL RH,DBHOB,H,FF,R32
++      REAL RH,DBHOB,H,FF,R32,R33
++C     GUARD: BELOW R32=0.079 (CALLERS HAND OVER AT LEAST 0.078)
++C     (1./33.)*R32**33 UNDERFLOWS; IT IS THEN FAR BELOW THE LAST BIT
++C     OF 0.4*RH**2.5
++      R33=0.0
++      IF(R32.GE.0.079)R33=(1./33.)*R32**33
+       FF = 0.4 * RH**2.5 + (-0.0052554 * H + 0.000034947 * H**2
+      >     + 0.104477 * H/DBHOB) * (0.4 * RH**2.5 - 0.25 * RH**4.) + 
+      >     (7.76807/DBHOB**2 - 0.0000094852*H**2 - 0.011351*H/DBHOB)*
+-     >     (0.4 * RH**2.5 - (1./33.) * R32**33)
++     >     (0.4 * RH**2.5 - R33)
+       RETURN
+       END
+ 
