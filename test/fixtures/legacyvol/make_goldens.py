@@ -70,6 +70,25 @@ FFE.update({f'{v}_f5': (v, STANDS[v], VOL('5.0')) for v in ('cr', 'nc', 'ie')})
 # CR Hann-Bare by forest (fvshannbare.f IEQMAP(IFOR-12,ISPC) for IFOR >= IGFOR 13): Lincoln 308 (IFOR 20) and
 # Sitgreaves 311 (IFOR 28 — row 16 of the 11-row IEQMAP, i.e. the flat element IEQMAP(5,ISPC+1))
 FFE.update({'cr_f5sw': ('cr', '471654338489998', VOL('5.0')), 'cr_f5fa': ('cr', '742164474290487', VOL('5.0'))})
+# Those two stands carry only IEQMAP −1 species (one-seed juniper, other) — so cr_f5df re-species the Lincoln stand's
+# trees to Douglas-fir / ponderosa pine (ISPC 3: IEQMAP(8,3)=6 vs (3,3)=7; ISPC 13), written to cr_f5df.db (a
+# derived one-stand copy of the tiered CR stands.db: the test reads <case>.db when present).
+FFE['cr_f5df'] = ('cr', '471654338489998', VOL('5.0'))
+DERIVED_DB = {'cr_f5df': ("UPDATE FVS_TREEINIT_COND SET SPECIES = CASE WHEN TREE_ID % 2 = 0 THEN '202' ELSE '122' END",)}
+
+def derived_db(case, v, stand):
+    out = os.path.join(here, f'{case}.db')
+    if os.path.exists(out): os.remove(out)
+    c = sqlite3.connect(out)
+    c.execute(f"ATTACH 'file:{os.path.join(here, '..', 'tiered', v, 'stands.db')}?mode=ro' AS src")
+    for t in ('FVS_STANDINIT_COND', 'FVS_TREEINIT_COND'):
+        sql = c.execute("SELECT sql FROM src.sqlite_master WHERE name = ?", (t,)).fetchone()[0]
+        c.execute(sql.replace(t, f'main.{t}', 1))
+        c.execute(f"INSERT INTO main.{t} SELECT * FROM src.{t} WHERE STAND_CN = ?", (stand,))
+    for q in DERIVED_DB[case]:
+        c.execute(q.replace('FVS_TREEINIT_COND', 'main.FVS_TREEINIT_COND'))
+    c.commit(); c.execute('DETACH src'); c.execute('VACUUM'); c.close()
+    return out
 FFE_TABLES = ('FVS_Carbon', 'FVS_SnagSum', 'FVS_Hrv_Carbon')
 
 def ffe_key_text(stand, cards):
@@ -112,7 +131,8 @@ if __name__ == '__main__':
         if only and not case.startswith(only): continue
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
         with tempfile.TemporaryDirectory() as td:
-            shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
+            src = derived_db(case, v, st) if case in DERIVED_DB else os.path.join(here, '..', 'tiered', v, 'stands.db')
+            shutil.copy(src, os.path.join(td, 'stands.db'))
             open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
             r = subprocess.run(f'ulimit -c 0; timeout 600 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key',
                                shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

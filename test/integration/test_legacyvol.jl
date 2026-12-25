@@ -7,7 +7,7 @@
 #   ie_c2/_c3/_b3/_b4 (remapped to 6, FVS48/47),
 #   ie_dfb10 (one species). .sum rows + FVS_TreeList + FVS_InvReference hashed cell-for-cell.
 #   <v>_e* (ECON per-log pricing, 10 cycles on the econ_logs stands): .sum rows + FVS_EconSummary/FVS_EconHarvestValue.
-#   <v>_f0 / cr,nc,ie_f5, cr_f5sw/_f5fa (FFE FMSVOL's own CFVOL/OCFVOL, 4 cycles): .sum rows + FVS_Carbon/FVS_SnagSum/FVS_Hrv_Carbon.
+#   <v>_f0 / cr,nc,ie_f5, cr_f5sw/_f5fa/_f5df (FFE FMSVOL's own CFVOL/OCFVOL, 4 cycles): .sum rows + FVS_Carbon/FVS_SnagSum/FVS_Hrv_Carbon.
 using Test, FVSjl, SQLite, SHA
 
 const _LV_DIR = joinpath(@__DIR__, "..", "fixtures", "legacyvol")
@@ -40,7 +40,7 @@ const _LV_CASES = filter(c -> isempty(get(ENV, "LV_ONLY", "")) || any(p -> start
                          sort(unique(first.(collect(keys(_LV_GOLD))))))
 
 @testset "legacy volume methods" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 158
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 159
 @testset "legacy volume methods vs live: $c" for c in _LV_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()
@@ -60,7 +60,9 @@ isempty(get(ENV, "LV_ONLY", "")) && @test length(_LV_CASES) == 158
         SQLite.close(dbo)
         continue
     end
-    cp(joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"), joinpath(d, "stands.db"))
+    dbsrc = joinpath(_LV_DIR, "$c.db")                     # a derived one-stand DB (make_goldens.py DERIVED_DB)
+    isfile(dbsrc) || (dbsrc = joinpath(@__DIR__, "..", "fixtures", "tiered", v, "stands.db"))
+    cp(dbsrc, joinpath(d, "stands.db"))
     key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
     write(key, replace(read(joinpath(_LV_DIR, "$c.key.in"), String), "@DB@" => joinpath(d, "stands.db"), "@OUT@" => out))
     sum_jl = FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(v))
