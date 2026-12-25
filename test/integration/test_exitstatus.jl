@@ -48,7 +48,7 @@ end
 const _XS_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in eachline(joinpath(_XS_DIR, "rc.txt"))))
 
 @testset "exit status + FFERT/ESTAB warning paths vs FVS{v}_up" begin
-    @test length(_XS_GOLD) == length(_XS_RC) == 43 && (length(_XS_CASES) == 43 || !isempty(_XS_ONLY))
+    @test length(_XS_GOLD) == length(_XS_RC) == 48 && (length(_XS_CASES) == 48 || !isempty(_XS_ONLY))
     d = mktempdir()
     cp(joinpath(_XS_DIR, "stands.db"), joinpath(d, "stands.db"); force = true)
     for c in _XS_CASES
