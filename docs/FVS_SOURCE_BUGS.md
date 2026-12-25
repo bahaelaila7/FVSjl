@@ -745,8 +745,9 @@ objects, sha256-checked, swaps only exbm.o). With BMIN: rc 30, FVS11 + FVS01 per
 regression by construction: the patched lines execute only inside ENTRY BMIN, which every stock run that reaches it crashes.
 
 **FVSjl.** BC already stubs BMIN (ext_stub_keywords ⇒ FVS11 / FVS01s, bit-identical .sum + FVS_Error vs FVSbc_bmfix).
-OPEN QUESTION (user): the western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
-FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while jl runs those extensions in the western variants.
+The western US builds link the same stubs (exbm/exmpb/exdftm/exbrus/exdfb + exbudl), so stock
+FVS{v}_up reject BMIN/MPB/DFTM/BRUST/DFB/WSBWE with FVS11 while FVSjl still runs those extensions there. The comparison with private
+builds of the original code, and what will be rejected, is under "Known open items" in CERTIFICATION_STATUS.md.
 
 ## organon/execute2.f:909 EDIT_RUN reads an unset B0 for western hemlock (FIA 263) under SWO ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
 

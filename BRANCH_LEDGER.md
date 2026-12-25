@@ -365,10 +365,13 @@ Done on master `b9365a10`:
 | `regdb-1224` | bc50f544 | FVS_Summary2, FVS_Regen_* tables, plot site prep | merged into `errgro2-1224` — delete after master |
 | `legacyvol-1224`, `volbf-1225` | 658b9f8b, d52044be | legacy and board volume methods, VOLEQNUM, ON methods | merged into `errgro2-1224` — delete after master |
 | `integ-1224a`, `integ-1224d` | 188c9964, 46b5db86 | the 2026-12-23/24 integrations (p4-code*, fiavbc, wwpbppe, rdkw, mistmod, sizecap, …) | merged into `errgro2-1224` — delete after master |
-| `errgro2-1224` | (current) | integration branch of 2026-12-25: ERRGRO/exit status, date-0 activities, VARMRT, all of the above | **KEEP** — becomes the next master merge |
+| `errgro2-1224` | 0201cecc | integration branch of 2026-12-25: ERRGRO/exit status, date-0 activities, VARMRT, all of the above | merged via `fields-1225` — delete after master |
+| `comb-1225` | affae15b | docs comb: keyword fields, COVER reports, metric tables, ORGVOLS | merged into `fields-1225` — delete after master |
+| `fields2-1225` | 30f5fa4a (merged), 734f68c1 (WIP) | COMPRESS in a cycle, SALVAGE, TCONDMLT, SQL order | **KEEP** — the WIP commit (rejected last tree record) is untested and not merged |
+| `fields-1225` | (this merge) | NOHTDREG, plant codes, every species planted, all of the above | merged to master; work continues on it |
 | `plotdata-1225` | 1d61d845 | per-plot site data, SETSITE 570, CI larch crown, StandSQL/TreeSQL, GRINIT slope/aspect | merged into `ttneg-1225` — delete after master |
-| `ttneg-1225` | (this branch) | TT ponderosa pine height loss, crash guard | merges into `errgro2-1224` — delete after master |
-| `volrest-1225` | (active) | PN/OC/CR last-digit differences, remaining VOLEQNUM families | **KEEP** — agent working in `.wt-volrest` |
+| `ttneg-1225` | 15fab748 | TT ponderosa pine height loss, crash guard | merged into `errgro2-1224` — delete after master |
+| `volrest-1225` | 65e22b14 | PN/OC/CR last-digit differences, remaining VOLEQNUM families, FORTYP sums | merged into `errgro2-1224` — delete after master |
 | `fia-east` | — | sweep lanes' engine (`.wt-fiaeast`), fast-forwarded/merged to master at each integration | KEEP while lanes run |
 | `forest-explorer-stream`, `gh-pages` | 53d42d8c, 8438a486 | another agent's (Forest Explorer stream build + static site); worktree `/workspace/fe_stream` | **KEEP — hands off**, like `forest-explorer-pan` and `fia-truth` |
 

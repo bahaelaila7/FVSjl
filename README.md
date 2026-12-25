@@ -7,7 +7,7 @@ default `faithful = true` mode it is **bit-exact** to the Fortran (barring only
 single-precision ULP and a set of documented, named numerical divergences).
 
 The validation doctrine is **bit-exact-or-cornered vs the live relinked Fortran oracle**
-(`FVS{v}_g16`, gfortran-16), measured per subsystem/chunk, never inferred. "Cornered"
+(`FVS{v}_up`: upstream FVS and NVEL built with gfortran-16), measured per subsystem/chunk, never inferred. "Cornered"
 means a divergence that was *measured* and reduced to a named floating-point primitive
 (e.g. the `#206` OLDRN serial-correlation growth straddle, an RDPSRT self-thin tie-break,
 a DGSCOR/volume ULP) — not an unexplained difference. The full method is
@@ -24,8 +24,7 @@ counterparts by the tiered suite. All 24 are at zero differing cells with an emp
 built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
 unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
 [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the last code items are being finished,
-followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: integ-1223c (2026-12-23), full
-suite 162,896 pass / 0 fail. Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite and tiered check on this tip: pending (2026-12-25). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |
@@ -58,7 +57,8 @@ Fortran oracle:
 - **Insect & beetle models** — Douglas-fir beetle (DFB), tussock moth (DFTM), mountain
   pine beetle (MPB), western spruce budworm (WSBWE), and the **WWPB** western pine beetle
   with the **PPE** parallel-processing landscape harness. The stock western builds do not link DFB, DFTM, MPB, BRUST or
-  WSBWE (their keywords raise FVS11 there); these models are validated against private relinks
+  WSBWE (their keywords raise FVS11 there). Against private builds of the original code, DFTM, WSBWE and MPB's POPDYN are
+  **not correct yet**; see [Known open items](docs/CERTIFICATION_STATUS.md#known-open-items-2026-12-25)
 - **COVER** canopy/shrub cover
 - **DBS** database output tables (FFE, carbon, structure, mistletoe, root disease, …)
 - **Establishment / regeneration** (AUTOES, PLANT, NATURAL, SPROUT, site prep, …)

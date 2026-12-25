@@ -1,6 +1,6 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-25 (the 2026-12-24/25 code integration is described below and is not on master yet; master = integ-1223c: Phase-4 code items — small-tree calibration (FVS27, CalibStats SM rows, CALBSTAT), OP calibration + RW LESTB, estb MATCH tally, IPVEC/LBIRTH COMMON carried across stands, FVS08 before FVS14, OC non-tripling fire-cycle MortPA = MAX(MORTS,FIRKIL) (fmkill.f:86), ORGOFF ported, ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL, OP HTDBH through the shared pn/htdbh.f (gfortran libm), CUTS no longer books the THINRDEN boundary PREM twice into the FFE pools, OC/OP cycle-1 FVS_CutList DG from CRATET's DO-220 dub; measured on the integ-1223c tip: tiered ALL 0 cells, full suite 162,896 pass / 0 fail. Previous header: 2026-12-21 (master = integ-1221h: + varmrt.f IFIX-overflow live-crash guard (CS/LS, 13 files), CI/IE/SO/WS/BM/Climate sweep residue — on top of integ-1221g: + LS/ON FMCFIR crown fire, LS ITYPE fuel models, NE/CS/LS planted HTGR·CON, estab.f planted-record reset in SN/CS/LS/NE, cut-row start TPA from OLDTPA, REGCAL HTGR carry (NE/CS/LS), one compaction rule (no CUTS-entry compaction without a cut method); CS essprt.f EXP-overflow live crash patched (docs/patches) — on top of integ-1221f: + unmatched FIA species ⇒ spctrn.f 'XX' default (CA/OC 49, NC 11, else MAXSP); CR sitset.f TLAT/ELEV per model; LSTART CROWN reads the raw input HTG (cratet.f:522 before :578-585); ESTAB-only cycles skip the zero-PROB compaction (cuts.f:255-275); cratet.f ONE LINE FIX; on top of integ-1221e: + western MORTMULT (SPDECD species, [D1,D2) window, IESTAT factor, TT background-only), REGHMULT/REGDMULT in BM/CR/NC/OC/OP, READCORH in 12 western variants (HTCONS), OC EXP(HTCON), BM SBB FINDAG HTMAX, WC PP bark + SICHG coefficients, CR backdated dead-record crown, MISTABLE + keyword ERRGRO 4/29; on top of integ-1221d: + R9LOGS >20-log stems ⇒ board feet 0 (r9logs.f ERRFLG=12, incl. topwood under BFPFLG=1); PN/OP CCF 0.001 floor (pn/ccfcal.f:113); DB SITE_SPECIES applied without a SITE_INDEX (dbsstandin.f:780-818); on top of integ-1221c: + UT DGSCOR GLIM cap (ut/dgdriv.f:245) and REGENT PCTRED X≤300 (ut/regent.f:171) — every UT sweep divergence bit-exact; HTGMULT in 12 western variants + MULTS scheduling (base/mults.f, opexpn/opcycl); OC on Region-5 forests (R5CRWD crown, CA site curves, RW/GS growth, KODFOR=JFOR + FVS03, REGENT DIAM); ORGANON PREPARE edits + SITSET uneven-aged rule; AK volume merch rules by forest region (fvsvol.f IREGN=KODFOR/100); FVS_Stats_Stand/Species + FVS_Regen_Ingrow; on top of integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
+_Last updated 2026-12-25 (master = `fields-1225`: the 2026-12-24/25 code integration described below. Before it, integ-1223c: Phase-4 code items — small-tree calibration (FVS27, CalibStats SM rows, CALBSTAT), OP calibration + RW LESTB, estb MATCH tally, IPVEC/LBIRTH COMMON carried across stands, FVS08 before FVS14, OC non-tripling fire-cycle MortPA = MAX(MORTS,FIRKIL) (fmkill.f:86), ORGOFF ported, ORGANON ORGVOLS/OSUCFVOL/OSUBFVOL, OP HTDBH through the shared pn/htdbh.f (gfortran libm), CUTS no longer books the THINRDEN boundary PREM twice into the FFE pools, OC/OP cycle-1 FVS_CutList DG from CRATET's DO-220 dub; measured on the integ-1223c tip: tiered ALL 0 cells, full suite 162,896 pass / 0 fail. Previous header: 2026-12-21 (master = integ-1221h: + varmrt.f IFIX-overflow live-crash guard (CS/LS, 13 files), CI/IE/SO/WS/BM/Climate sweep residue — on top of integ-1221g: + LS/ON FMCFIR crown fire, LS ITYPE fuel models, NE/CS/LS planted HTGR·CON, estab.f planted-record reset in SN/CS/LS/NE, cut-row start TPA from OLDTPA, REGCAL HTGR carry (NE/CS/LS), one compaction rule (no CUTS-entry compaction without a cut method); CS essprt.f EXP-overflow live crash patched (docs/patches) — on top of integ-1221f: + unmatched FIA species ⇒ spctrn.f 'XX' default (CA/OC 49, NC 11, else MAXSP); CR sitset.f TLAT/ELEV per model; LSTART CROWN reads the raw input HTG (cratet.f:522 before :578-585); ESTAB-only cycles skip the zero-PROB compaction (cuts.f:255-275); cratet.f ONE LINE FIX; on top of integ-1221e: + western MORTMULT (SPDECD species, [D1,D2) window, IESTAT factor, TT background-only), REGHMULT/REGDMULT in BM/CR/NC/OC/OP, READCORH in 12 western variants (HTCONS), OC EXP(HTCON), BM SBB FINDAG HTMAX, WC PP bark + SICHG coefficients, CR backdated dead-record crown, MISTABLE + keyword ERRGRO 4/29; on top of integ-1221d: + R9LOGS >20-log stems ⇒ board feet 0 (r9logs.f ERRFLG=12, incl. topwood under BFPFLG=1); PN/OP CCF 0.001 floor (pn/ccfcal.f:113); DB SITE_SPECIES applied without a SITE_INDEX (dbsstandin.f:780-818); on top of integ-1221c: + UT DGSCOR GLIM cap (ut/dgdriv.f:245) and REGENT PCTRED X≤300 (ut/regent.f:171) — every UT sweep divergence bit-exact; HTGMULT in 12 western variants + MULTS scheduling (base/mults.f, opexpn/opcycl); OC on Region-5 forests (R5CRWD crown, CA site curves, RW/GS growth, KODFOR=JFOR + FVS03, REGENT DIAM); ORGANON PREPARE edits + SITSET uneven-aged rule; AK volume merch rules by forest region (fvsvol.f IREGN=KODFOR/100); FVS_Stats_Stand/Species + FVS_Regen_Ingrow; on top of integ-1221b: + MGMTID keyword (initre.f:2588-2597), cuts.f:1529-1553 trivial-remainder cut, esplt2.f nonstockable-point IPTIDS for IE/EM/KT/CI AUTOES, UT/TT PV_REF-only habitat fixtures, UT TKILL fixture; on top of integ-1221a: + TT cottonwood HHU / FINDAG BAUTBA / MORTS 35000 cap / BI-MC dub (every TT sweep divergence bit-exact), GROWTH IHTG missing past height kept 0 (shared), vols.f TKILL H≥4.5 gate (10 western variants), keywords inside IF/THEN + SETPTHIN/PTGROUP + event-monitor variables + ORGANON ORIN + RunTitle, OC/OP BLM form class + OC R5 volume, EM habtyp default + EM aspen merch gate + EM PV_REF fallback, WC/CA redwood point crown, zero-TPA crown update (14 variants), TreeId BLANK=NULL; measured on `49432a52`: tiered ALL 0 cells, full `Pkg.test()` 144,624 pass / 0 fail / 0 error / 7 broken)._
 Method: **[DOCTRINE.md](DOCTRINE.md)**. Older narrative status (FIA sweeps, extensions, PPE): [PORT_STATUS.md](PORT_STATUS.md)._
 
 ## What "certified" means here
@@ -56,9 +56,37 @@ CS/LS/NE/OC/OP/ON entered the tiered suite on 2026-10-05; before that they were 
 keyword-coverage tests and (CS/LS/NE) the FIA full-population `.sum` sweep, which a per-cell tiered comparison is much
 stricter than.
 
-## Phase-4 code integration of 2026-12-24/25 (`errgro2-1224`, not yet on master)
+## Known open items (2026-12-25)
 
-All code items are finished before the one certification sweep. This branch holds everything since `integ-1223c`:
+These must be closed before the certification sweep.
+
+| Item | What is known |
+|---|---|
+| GROWTH card with measurement periods other than the default | FVS_CalibStats, FVS_Summary and FVS_TreeList differ from live with `GROWTH 2 5 2 5 5` and `TIMEINT 5` in the variants compared so far (AK BC BM CA CI CR); CS, EC and EM also differ with `GROWTH 0 10 0 10 5`; CR differs in one CalibStats row with `GROWTH 3 5 3 10 10`. The other variants are not compared yet |
+| A tree file whose last record is rejected | live keeps that record's values in the next free slot, FVSjl uses 0 (seen on one WS stand). A fix is written but not tested |
+| USECFIM / CFIMCALC (BC, ON) | not ported. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
+| Insect models in the western variants | see below |
+| A planting stand that stops live LS | SIGFPE at varmrt.f:142, not examined |
+
+**Insect models.** The stock western builds do not link DFB, DFTM, MPB, BRUST or WSBWE and reject their keywords (FVS11); FVSjl still
+accepts them. They were compared on 2026-12-25 with private builds that link the original FVS code:
+
+| Model | FVSjl against the original code |
+|---|---|
+| DFB | the Summary table agrees, except with WINDTHR, which FVSjl ignores outside IE and PN and handles wrongly in IE |
+| MPB, default model | the Summary table agrees in 12 of 13 runs; the exception uses INITMORT |
+| MPB with POPDYN | **wrong**. The FVS code itself is defective (values not kept between calls) |
+| BRUST | agrees in SO; differs in IE and CR (one stand each) |
+| DFTM | **wrong**: with default options it kills no trees. The FVS code also has defects |
+| WSBWE with DEFOL | **wrong**: 8 of 8 runs differ |
+| WSBWE with GENDEFOL | **wrong**. The FVS code itself is defective |
+| WWPB (BMIN) | not compared with an original build in this round |
+
+Planned: keep a model only where the FVS code is sound and FVSjl matches it; reject the keyword as live does everywhere else.
+
+## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)
+
+Everything since `integ-1223c`. Full suite and tiered check on this tip: pending (2026-12-25).
 
 | Area | What now matches live FVS |
 |---|---|
@@ -70,15 +98,23 @@ All code items are finished before the one certification sweep. This branch hold
 | Western Root Disease | RDIN keywords, FVS_RD_Beetle, the RDCNTL habitat carryover and its order after the fire |
 | Establishment | TALLY with a disturbance before the inventory (ESB1 TIME), STOCKADJ, plot site preparation, shade codes |
 | Database tables | FVS_Summary2, FVS_Regen_* tables, table write timing, DBSPRSSQL |
-| Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3, FIAVBC, the Ontario methods |
+| Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3 with every NVEL equation number a build accepts (exceptions below), FIAVBC, the Ontario methods |
 | Tree size cap | TREESZCP height cap in all 24 variants |
 | Per-plot site data | slope, aspect, habitat, topographic position and site preparation by plot, from the database, TREEDATA or PLOTINFO; SETSITE to habitats past the regeneration tables' rows (IE/KT 570, CI 580-593) |
 | Database input | StandSQL and TreeSQL run as their card is read; %name% substitution and its 1000-character limit; `%Stand_CN%` from the stand row |
 | Stand defaults | a stand without slope and aspect data runs on GRINIT's 5% and 0 (KT 30% and 45) on every input path |
+| Small trees and mortality | the average height saved before COMCUP in PN/WC/OP/CI small-tree growth, the background-mortality floor of giant sequoia and redwood in OC |
+| Fire fuels | the cover species of BC stands without live trees, tied cover species in PN and WC, Gambel oak crown weights |
 | TT ponderosa pine | height loss of small trees under a dense overstory, as in live; a run that live cannot finish gets CI's 0.1-ft minimum |
+| Planted trees | one planted tree of every species in all 24 variants: birth diameter and age, small-tree growth, labels and crown widths of empty species slots |
+| NOHTDREG | height curves fitted from the stand's own trees, in every variant that has them |
+| Numeric plant codes | PV_CODE as a number in BM, CA, EC, NC and SO |
+| COMPRESS, SALVAGE, TCONDMLT, MORTMULT | COMPRESS dated inside a cycle, SALVAGE's hard-snag flag and volume, point weights and cut order, species groups |
+| Several stands in one keyfile | each stand is read after the previous one has run, so SQLOUT, event-monitor values and FVS_Cases follow live's order |
 | Landscape (PPE/WWPB) | PPE master runner, WWPB routines and stand lists |
 
-Still being ported: three last-digit differences (PN, OC, CR) and the remaining VOLEQNUM equation families.
+Two groups of volume equations stop FVSjl with an error, because live FVS has no defined answer for them: JB2 (live accepts the card
+and crashes at the first tree) and the two Honer maple numbers (live reads outside a table).
 
 Where FVSjl completes a run that stock FVS cannot (crashes and endless loops), the difference is listed in
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) under "Divergence from stock FVS".
