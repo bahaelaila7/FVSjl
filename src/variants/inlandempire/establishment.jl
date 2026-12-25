@@ -1339,10 +1339,8 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         # NOTE best/excess split (estab.f:1079-1145). MEASURED bit-exact rule (FVSie estab.f dump, 54/54 plots):
         # NBEST = min(ITP, max(4, #distinct species)) and #distinct == NUMSPE (excess trees pick only among best
         # species). The NBEST trees = the NUMSPE best-species trees (each its species' tallest) + the tallest
-        # (NBEST−NUMSPE) excess trees. jl has no per-tree ESXCSH height (the FIRST order-statistic TALL chain is
-        # unported), so the promoted excess are taken in generation order — EXACT for single-species-excess plots
-        # (the cap is species-independent there) and cornered only for the ~6% multi-species-excess plots (the
-        # step-1/3 cross-species height ranking). Inert unless docap.
+        # (NBEST−NUMSPE) excess trees. Here, for `tally`, the excess trees are promoted in generation order; the records
+        # booked with `emit` (`_estb` variants) rank the real heights below (DO 166/168/172). Inert unless docap.
         npro = docap ? (min(itpp, max(4, numspe)) - numspe) : 0             # excess trees promoted to "best"
         touched = Int[]
         nd = 0; kx = 0
