@@ -45,6 +45,7 @@ ss_nc_si nc -
 ss_ca_si ca -
 ss_so_si so -
 ss_ws_si ws -
+ss_ws_hh ws -
 ss_oc_si oc -
 ss_op_si op -
 ss_op_ba op -
