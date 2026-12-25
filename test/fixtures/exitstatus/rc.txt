@@ -15,6 +15,7 @@ ie_date0_specmult 0
 ie_date0_stockadj 0
 ie_date0_stockneg 0
 ie_date0_tally 0
+ie_date0_tally2 0
 ie_date0_tallyone 0
 ie_date0_tallytwo 0
 ie_date0_thin 0
