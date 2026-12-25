@@ -770,22 +770,18 @@ end
 "Total standing snag density (stems/ac) currently in the snag list."
 snag_standing_density(fs::FireState) = sum(fs.snags.den_hard) + sum(fs.snags.den_soft)
 
-# Snag-summary DBH class lower bounds (SNPRCL, fmvinit.f:46-51): cumulative thresholds — class i counts
-# every snag with DBH ≥ SNPRCL[i], so class 1 (≥0) equals the total.
-const _FM_SNPRCL = (0f0, 12f0, 18f0, 24f0, 30f0, 36f0)
-
 """
     snag_summary(s) -> (; hard, soft)
 
 The FFE snag-summary densities (stems/ac) for the FVS_SnagSum table (FMSSUM, fmssum.f:28-53): `hard`
 and `soft` are each a 7-tuple — the standing HARD (`den_hard`) and SOFT (`den_soft`) snag density in the
-six cumulative DBH classes (≥0/12/18/24/30/36 in) plus the total in slot 7. FVSjl's per-record
+six cumulative DBH classes (≥ SNPRCL: 0/12/18/24/30/36 in unless SNAGCLAS) plus the total in slot 7. FVSjl's per-record
 hard/soft split is the current-state equivalent of the Fortran's DENIH/DENIS + HARD flag.
 """
 function snag_summary(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return (hard = ntuple(_ -> 0f0, 7), soft = ntuple(_ -> 0f0, 7))
-    sn = fs.snags; thd = zeros(Float32, 7); tsf = zeros(Float32, 7)
+    sn = fs.snags; snprcl = fs.params.snprcl; thd = zeros(Float32, 7); tsf = zeros(Float32, 7)
     iyr = Int(current_cycle_year(s))
     @inbounds for i in eachindex(sn.sp)
         dh = sn.den_hard[i]; ds = sn.den_soft[i]; d = sn.dbh[i]
@@ -821,7 +817,7 @@ function snag_summary(s::StandState)
         end
         thd[7] += dh; tsf[7] += ds                          # slot 7 = total (all snags)
         for c in 1:6
-            d >= _FM_SNPRCL[c] || continue
+            d >= snprcl[c] || continue
             thd[c] += dh; tsf[c] += ds
         end
     end
@@ -829,12 +825,25 @@ function snag_summary(s::StandState)
 end
 
 # DETAILED snag report DBH class (fmsout.f:150-153): EXCLUSIVE SNPRCL bins 1-6 (< breakpoint), distinct from
-# snag_summary's CUMULATIVE (≥) classes. class i = smallest with DBH < SNPRCL[i+1]; class 6 for DBH ≥ 36.
-@inline function _snag_detcl(d::Float32)::Int
+# snag_summary's CUMULATIVE (≥) classes. class i = smallest with DBH < SNPRCL[i+1]; else class 6.
+@inline function _snag_detcl(snprcl::NTuple{6,Float32}, d::Float32)::Int
     @inbounds for c in 1:5
-        d < _FM_SNPRCL[c + 1] && return c
+        d < snprcl[c + 1] && return c
     end
     return 6
+end
+
+"FMSOUT's report window (fmsout.f:70-93): the cycle's first SNAGOUT activity opens it now for PRMS(1) years; true when this
+year is inside."
+function snagout_window!(s::StandState)::Bool
+    s.fire === nothing && return false
+    u = s.fire.user; iyr = Int32(current_cycle_year(s))
+    a = ffe_find(s, 2512)
+    if !isempty(a)
+        u.snagout_yrs = (iyr, unsafe_trunc(Int32, Float32(iyr) + a[1].params[1]))
+        ffe_done!(s, a[1])
+    end
+    return u.snagout_yrs[1] <= iyr <= u.snagout_yrs[2]
 end
 
 """
@@ -859,8 +868,8 @@ function snag_detail(s::StandState)
     @inbounds for i in eachindex(sn.sp)
         denih = sn.den_hard[i]; denis = sn.den_soft[i]; d = sn.dbh[i]
         (denih + denis) > 0f0 || continue
-        d >= _FM_SNPRCL[1] || continue                   # fmsout.f:117 DBHS < SNPRCL(1) skip
-        sp = Int(sn.sp[i]); yd = min(iyr - Int(sn.yrdead[i]) + 1, 100); jcl = _snag_detcl(d)   # yd = JYR (fmsout.f:118-120)
+        d >= fs.params.snprcl[1] || continue                   # fmsout.f:117 DBHS < SNPRCL(1) skip
+        sp = Int(sn.sp[i]); yd = min(iyr - Int(sn.yrdead[i]) + 1, 100); jcl = _snag_detcl(fs.params.snprcl, d)   # yd = JYR (fmsout.f:118-120)
         htih = sn.htcur[i]; htis = sn.htcur_soft[i]
         # FMSVOL(II, HTIS|HTIH) (fmsout.f:122-133): each pool at its own current height
         vol_at(h) = _ffe_west_vol(s.variant) ? ffe_west_snag_vol_at(s, sp, d, sn.height[i], h; always = true) :

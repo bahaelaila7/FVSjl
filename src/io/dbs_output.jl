@@ -2761,7 +2761,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             k === :dwdvol  ? write_dbs_dwd_vol!(p, id, sid, pend; metric = met) :
             k === :dwdcov  ? write_dbs_dwd_cov!(p, id, sid, pend; metric = met) :
             k === :snagsum ? write_dbs_snagsum!(p, id, sid, pend; metric = met) :
-                             write_dbs_snagdet!(p, id, sid, [(r[1], r[7]) for r in pend], s.coef; metric = met)
+                             write_dbs_snagdet!(p, id, sid, [(r[1], r[7]) for r in pend if r[7] !== nothing], s.coef; metric = met)
         end
         _dbs_mark!(o, k, o.carb)
     elseif k === :burn                                    # DBSFMBURN / DBSFMMORT / DBSFMFUEL (fmfout.f:100/347/227, FMBURN)

@@ -3609,8 +3609,8 @@ jl emits the DBS tables instead. A name outside the TABLE is FVS01 (fmin.f:127-1
 # Report-only FFE keywords (text reports); recognized but intentionally no-ops here — the equivalent data
 # is emitted via the DBS path. Distinguished from genuinely-unported MODEL keywords (which get a warning).
 const _FFE_REPORT_KEYWORDS = Set([
-    "BURNREPT", "FUELOUT", "SNAGOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
-    "STATFUEL", "MORTCLAS", "SNAGCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
+    "BURNREPT", "FUELOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
+    "STATFUEL", "MORTCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
     "CARBCUT"])
 
 # SNAGFALL (fmin.f:464, opt 9): per-species snag fall-rate parameters. Field 1 = species (SPDECD:
@@ -4354,7 +4354,21 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # fmin.f:1443-1448 ISNGSM = −1, then 0 (report on) when field 1 ≥ 0 — a blank field reads 0 ⇒ on
             s.control.ffe_snagsum = !(r.present[1] && r.values[1] < 0f0)
         elseif k == "SNAGOUT"
-            s.control.ffe_snagout = true   # fmin.f:661 snag-list report activity (200-yr window) — DBSFMDSNAG gate
+            # fmin.f:667-695 (opt 12): IDT=1 unless field 1; PRMS(1) = years to report (field 2, 200). Fields 3-5 only touch
+            # the .out list. FMSOUT opens the window when the activity's cycle comes (`snagout_window!`).
+            v = r.values
+            s.control.ffe_snagout = true
+            ffe_schedule!(s, 2512, r.present[1] ? unsafe_trunc(Int32, Float32(v[1])) : 1, [r.present[2] ? trunc(Float32(v[2])) : 200f0])
+        elseif k == "SNAGCLAS"
+            # fmin.f:703-716 (opt 13): lower class bounds, capped at 36 (999 kept); the classes after the last one given ⇒ 999
+            cl = collect(fs.params.snprcl); last = 0
+            for i in 1:6
+                r.present[i] || continue
+                cl[i] = Float32(r.values[i]); last = i
+                (cl[i] > 36f0 && cl[i] != 999f0) && (cl[i] = 36f0)
+            end
+            last > 0 && (cl[last+1:6] .= 999f0)
+            fs.params.snprcl = NTuple{6,Float32}(cl)
         elseif k == "DWDVLOUT"
             s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
         elseif k == "DWDCVOUT"

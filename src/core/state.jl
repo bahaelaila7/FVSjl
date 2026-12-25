@@ -1690,6 +1690,7 @@ field here; the apply sites read these instead of hardcoded constants. Grows as 
 are ported. Kept on FireState (per-stand, no globals).
 """
 mutable struct FFEParams
+    snprcl::NTuple{6,Float32}   # SNPRCL: lower DBH bounds of the snag report classes (SNAGCLAS; fmvinit.f 0/12/18/24/30/36)
     # post-burn accelerated snag fall (SNAGPBN; fmvinit.f:1100-1104, applied in FMSNAG/FMSFALL)
     pb_soft::Float32   # PBSOFT: total fraction of soft-at-fire snags fallen after PBTIME (1.0)
     pb_smal::Float32   # PBSMAL: total fraction of small (<PBSIZE) snags fallen after PBTIME (0.9)
@@ -1730,7 +1731,7 @@ mutable struct FFEParams
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
 end
-FFEParams() = FFEParams(1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
+FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
@@ -1756,6 +1757,7 @@ FFE model state the FMIN keywords set that persists across cycles (FMCOM): LDYNF
 FMDUSR, FWTUSR from FUELMODL) and the FUELTRET fuel-bed treatment (IFTYR, FTREAT, HARTYP, DPMOD).
 """
 mutable struct FFEUser
+    snagout_yrs::NTuple{2,Int32}   # ISNAGB, ISNAGE: the snag list's report years (fminit.f:853 9999; SNAGOUT, fmsout.f:77-86)
     acts::Vector{FFEAct}
     ldynfm::Bool
     lowdbh::Vector{Float32}
@@ -1783,7 +1785,7 @@ mutable struct FFEUser
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
 end
-FFEUser() = FFEUser(FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
+FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
                     zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256))
 
