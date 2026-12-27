@@ -789,7 +789,8 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 mr_climate!(s, Int(r.year), rep)
             end
             if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
-                compute_crown_lift!(s, per); snapshot_ffe_oldcrown!(s)   # OLDCRW from last FMSDIT's CROWNW
+                # FMSDIT runs in the cycle that follows: CYCLEN = IY(ICYC+1)-IY(ICYC) is that cycle's length (fmsdit.f:77)
+                compute_crown_lift!(s, c + 1 < ncyc ? cycle_period_at(s.control, c + 1) : per); snapshot_ffe_oldcrown!(s)
                 ffe_snapshot_hpct!(s)                   # then FMCROW (fmsdit.f:128) re-ranks the grown stand
             end
         end

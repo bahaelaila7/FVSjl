@@ -2677,8 +2677,8 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # FVSem_clean on bare stand 85271557010661: ESB=0 ESB1=0 PROB1=0.3584 (=logistic(PN=-0.5822)), whereas jl
     # previously applied esb-esb1≈-1.39 ⇒ PROB1 0.1222 ⇒ ~2.9× under-production of ingrowth TPA.
     esb_shift = 0f0
-    if _ntally == 2 && !isnan(est.esb_shift)
-        # DISTURBANCE CONTINUATION (NTALLY=2): reuse the fresh tally's stored ESB−ESB1. FVS resets ESB1(NCOUNT)/ESB
+    if 2 <= _ntally < 99 && !isnan(est.esb_shift)
+        # DISTURBANCE CONTINUATION (NTALLY=2, and 3 when short cycles make three tallies within 20 years): reuse the fresh tally's stored ESB−ESB1. FVS resets ESB1(NCOUNT)/ESB
         # ONLY on NTALLY=1 (estab.f:264 GO TO 276 skips the DO-12 reset; :319/:511 skip the recompute for NTALLY≠1),
         # so the persisted ESB1(NCOUNT) is applied at estab.f:579 for the continuation too — it is NOT re-gated by
         # the 20-yr inventory window. jl formerly zeroed it (the `_ntally==1||99` gate excluded 2) ⇒ the cyc-3

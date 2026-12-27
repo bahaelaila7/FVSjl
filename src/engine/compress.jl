@@ -664,7 +664,8 @@ function escprs!(s::StandState, itrgt::Int; rank::Int = 112)
     op_add!(s, y, 250, y, (itrgt, 0.5f0); rank = rank)        # escprs.f:111 OPADD: COMPRESS, done
     spesrt_reorder!(s.trees)
     findag_dub_missing!(s)                                   # escprs.f:73-90
-    rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)))      # escprs.f:97-99
+    # escprs.f:97-99 picks sample trees; every caller sets IFST=1 again when it is through (esnutr.f:123, :410)
+    rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)); mr_ifst!(s))
     return nothing
 end
 

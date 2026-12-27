@@ -2485,7 +2485,7 @@ function run_keyfile(keypath::AbstractString;
             (x !== nothing && x.active) || continue
             fatal || report(s, x)
             r = x.out                                         # the file of MPBECHO, DFBECHO or DFTMECHO
-            r.xio === nothing || (b = take!(r.xio); isempty(b) || write_unit(r.xpath, String(b)))
+            r.xio === nothing || write_unit(r.xpath, String(take!(r.xio)))
         end
         if s.wsbwe isa WsbweState && s.wsbwe.active
             fatal || mr_wsbwe!(s, s.wsbwe)                    # fvs.f:470 BWEOUT
