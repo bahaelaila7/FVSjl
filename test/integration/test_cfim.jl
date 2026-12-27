@@ -72,6 +72,25 @@ end
         @test p[16:19] == Float32[3092, 398, 18600, 5401] && p[21:24] == Float32[0.00074, 1, 0.1, 398]
         @test (r.byram, r.flame, r.ros, r.canburn) == (0f0, 0f0, 0f0, 0)
     end
+    # Two models: here 4 ignites a canopy at 4 ft and 8 does not; one is enough, whatever the order (fmcfim.f:186). The CANCALC foliar
+    # moisture is input 22, in fractions.
+    mois = zeros(Float32, 2, 5); mois[1, 1:3] .= (0.06f0, 0.06f0, 0.07f0); mois[2, 1:2] .= 1f0
+    s.fire.user.folmc = 80f0
+    for (models, flag) in (([(4, 1f0)], 1), ([(8, 1f0)], 0), ([(4, 0.5f0), (8, 0.5f0)], 1), ([(8, 0.5f0), (4, 0.5f0)], 1))
+        s.control.cfim.input[25] = 1f0; s.control.cfim.input[8] = 60f0; s.control.cfim.x2 = 0.0
+        @test FVSjl.fmcfim!(s, models, mois, 15f0, 4, 50f0, 77f0).canburn == flag
+    end
+    @test s.control.cfim.input[22] == 0.8f0
+end
+
+@testset "USECFIM / CFIMCALC limits" begin          # metric/fire/base/fmin.f options 55 and 56
+    c = FVSjl.CfimState(); FVSjl.cfim_init!(c, FVSjl.variant_from_code("BC"))
+    FVSjl.cfim_cfimcalc!(c, (; present = [true, true, true], values = [0.5, -3.0, 0.0]))
+    @test c.input[7:9] == Float32[1, 1, 1]
+    FVSjl.cfim_cfimcalc!(c, (; present = [false, false, false], values = zeros(3)))
+    @test c.input[7:9] == Float32[1, 150, 8]
+    FVSjl.cfim_usecfim!(c, (; present = [true, false, true, false, false, false, true], values = [-5.0, 0, 410, 0, 0, 0, -1]))
+    @test (c.on, c.bd, c.dc) == (true, 0f0, 300f0) && c.input[[17, 16, 19, 21, 23]] == Float32[410, 3092, 5401, 0.00074, 0]
 end
 
 # What the next stand of the run starts from: the C++ static x2, and in ON all of /CFIMCOM/ that its own keywords do not set.

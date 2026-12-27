@@ -151,8 +151,9 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         burn_sets_byr = sch > fs.params.pb_scor
     else
         # fmburn.f:487-492: the SN/CS builds skip the crown-fire calculation — CRBURN=0, FIRTYPE surface — for any fire that is not
-        # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above).
-        (s.variant isa Union{CentralStates,Southern}) && (crburn = 0f0; crfrac = 0f0)
+        # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above). A fire that does not carry
+        # (FLAG(1)) leaves before that and reports the CRBURN it came with, -1 by default.
+        fire_carries && (s.variant isa Union{CentralStates,Southern}) && (crburn = 0f0; crfrac = 0f0)
         # fmburn.f:427-464: FMFINT flame (FLAME≤0) × FLMULT, or the user FLAME (FMFINT still runs for BYRAM/HPA, OLDFL=0);
         # a changed flame back-computes BYRAM = 60·(FLAME/.45)**(1/.46). FVS recomputes flame from the WEIGHTED Byram
         # (fmfint.f:541, NLC 2003) — NOT the Σ of per-model flames.
