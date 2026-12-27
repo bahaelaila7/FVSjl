@@ -184,7 +184,8 @@ HARVYR) selects fmcons.f's activity-fuels fractions.
 """
 function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn::Float32 = 100f0, burncr::Float32 = 0f0,
                            so::Bool = false, activity::Bool = false, fmslop::Float32 = 0f0, fwind::Float32 = 0f0,
-                           depth::Float32 = 0f0, cfim = nothing, psmoke::NTuple{2,Float32} = (0f0, 0f0))
+                           depth::Float32 = 0f0, cfim = nothing, psmoke::NTuple{2,Float32} = (0f0, 0f0),
+                           pile::Union{Nothing,Vector{Float32}} = nothing)
     pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
     pr = ntuple(i -> pr0[i] * psburn / 100f0, 11)   # PRBURN(1,I)*PSBURN/100 (fmcons.f:197)
     burned = zeros(Float32, 11)
@@ -218,6 +219,8 @@ function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn:
     end
     # Fire carbon release (fmdout.f:266-287 → fmcrbout.f:151): TOTCON = ΣBURNED(3,·) + BURNLV + BURNCR (the crown
     # material FMEFF burned is consumed too), BIOCON(1) = litter+duff at 0.37, BIOCON(2) = the rest at 0.50.
+    # BURNED(3,·) holds this year's PILEBURN too (fmcons.f:294): one sum over both.
+    pile === nothing || (burned .= pile .+ burned)
     totcon = 0f0
     @inbounds for ii in 1:11; totcon = totcon + burned[ii]; end
     totcon = totcon + burnlv[1] + burnlv[2] + burncr

@@ -394,7 +394,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         svs_fmcons_tcwd!(s)                              # FMCONS's TCWD (fmcons.f:268-287) before PRBURN consumes CWD
         c = fire_consumption!(fs, mois; psburn, burncr = bcrown, so = s.variant isa SouthCentralOregon, cfim = s.control.cfim,
                               activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR) ≤ 5 ⇒ activity fuels
-                              fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke)
+                              fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke, pile = pile)
+        fill!(fs.user.pburned, 0f0)                      # now part of c.burned / released / totcon
         fs.exposr_last = c.exposr
         ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
@@ -409,7 +410,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
         end
-        (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
+        (; burned = pile, exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
            released = 0f0, totcon = 0f0)
     end
     carbon_released = cons.released
@@ -418,8 +419,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     crb_rep = fire_carries ? crfrac : (crburn >= 0f0 ? crburn : -1f0)
     icrb = unsafe_trunc(Int32, crb_rep * 100f0 + 0.5f0)
     icrb < 0 && (icrb = Int32(-1))
-    # FMFOUT reports BURNED(3,·): this year's PILEBURN plus the fire (fmcons.f:300). MEASURED FVSwc_up 214084313020004.
-    consumption = _fm_consumption_row(s, merge(cons, (; burned = pile .+ cons.burned)), bcrown, icrb)
+    # FMFOUT reports BURNED(3,·): this year's PILEBURN plus the fire (fmcons.f:294). MEASURED FVSwc_up 214084313020004.
+    consumption = _fm_consumption_row(s, cons, bcrown, icrb)
     # fmfout.f:297-340 (one file in every build) accumulates the report in its own form — per record I (record order):
     # TOTBAK(KSP) += CURKIL·DBH·DBH·.005454154 and TOTVOLK(KSP) += CURKIL·CFV (MCFV for CS/LS/NE/SN) for EVERY record
     # (before the class test), the class tallies CLSKIL += CURKIL and TOTCLS += CURKIL + FMPROB (the post-kill FMPROB,
