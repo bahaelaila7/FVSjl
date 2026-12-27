@@ -1300,13 +1300,18 @@ mutable struct Scratch
     lv_vmax::Vector{Float32}
     lv_bark::Vector{Float32}
     lv_h::Vector{Float32}
+    # UPDATE/VOLS WK5 and WK6 (update_accmort_wk), sized to the live count per call; the PTPA `_fresh_point_ccf` discards.
+    accm_wk5::Vector{Float32}
+    accm_wk6::Vector{Float32}
+    pt_tpa_tmp::Vector{Float32}
 end
 Scratch(mt::Int = MAXTRE) = Scratch(zeros(Float32,15,mt), zeros(Int32,mt), zeros(Int32,mt), zeros(Int32,mt),
                     zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
                     zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP), falses(MAXSP),
                     zeros(Int32,mt), zeros(Float32,210), zeros(Float32,15), zeros(Float32,40), zeros(Float32,3),
                     zeros(Int32,mt), zeros(Float32,MAXSP), zeros(Float32,mt), zeros(Float32,50), zeros(Float32,mt),
-                    zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt))
+                    zeros(Float32,mt), zeros(Float32,mt), zeros(Float32,mt),
+                    zeros(Float32,mt), zeros(Float32,mt), Float32[])
 
 # ---------------------------------------------------------------------------
 # Extension states — allocated lazily only when the extension is active.

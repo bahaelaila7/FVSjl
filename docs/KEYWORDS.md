@@ -3171,6 +3171,11 @@ TCONDMLT       2000       5.0      10.0
 
 ## Insect models — bark beetles (DFB / DFTM / MPB)
 
+> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs the ones whose FVS
+> code is correct: `DFB`, `MPB` (rate of loss) and `WSBW` with `DEFOL`. `DFTM`, `BMIN`, and the options `POPDYN` (MPB), `GENDEFOL` and
+> `SETPRBIO` (WSBW) are rejected with FVS11, because the FVS code behind them is defective or untested; see "Insect models" in
+> [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). Their sections below document the ported code, which only tests switch on.
+
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
 sub-keyword cards until a matching `END`, and populates a per-stand model state (`s.dfb`,
@@ -3401,9 +3406,9 @@ CUROUTBK          2.        15.
 cycle the model blows down a proportion of the eligible large, dominant trees (those in the
 upper stand-BA percentile above a minimum height), by species susceptibility; when a regional
 outbreak is also active that cycle and enough large Douglas-fir blow down, the downed DF feed
-extra beetle mortality (`OKILL`) into the outbreak kill. Only variants with a ported
-species-susceptibility table (IE, PN) actually apply windthrow; on others the card is recorded
-but inert.
+extra beetle mortality (`OKILL`) into the outbreak kill. When a regional outbreak is scheduled
+and enough large Douglas-fir blow down, the windthrow itself starts the outbreak. If too few
+stems qualify, the event moves to the next cycle.
 **Parameters:**
 - `date`(1) — windthrow date (year / cycle / `0`). Default `1`.
 - `proportion`(2) — `PRPWIN`, proportion of eligible stems to windthrow. Default `0.8`.
@@ -3453,6 +3458,8 @@ DFBOUT
 ---
 
 ### Douglas-fir tussock moth (DFTM)
+
+> **Rejected by default (FVS11).** The FVS code of this model is defective; the block is not read. See "What runs" above.
 
 The Douglas-fir tussock moth model (`dftm/*.f`) is a coupled population/defoliation model on
 Douglas-fir and grand/white fir. When a regional outbreak is scheduled, the model forces the
@@ -4082,6 +4089,8 @@ INVMORT
 *Seeds the epidemic from inventoried lodgepole-attack codes in the tree list.*
 
 #### POPDYN / NOPOPDYN
+> `POPDYN` is **rejected by default (FVS11)**: the FVS population-dynamics code relies on unsaved local variables.
+
 **What it does:** `POPDYN` switches to the beetle **population-dynamics** path (`LPOPDY`, the
 `MPBDRV`/`MPGR` tree-resistance epidemic) instead of the default Cole rate-of-loss.
 `NOPOPDYN` selects the rate-of-loss path (the default) and optionally the Q-value bounding
@@ -4506,6 +4515,8 @@ switch that activates the **NISI** spatial spread-and-intensification model
 spatial/landscape flag.
 
 #### BMIN
+> **Rejected by default (FVS11)**, like in every current FVS program.
+
 **What it does:** Opens the Westwide Pine Beetle stand-level keyword block
 (keywds.f option 126) and marks WWPB active. Its only sub-keywords are the four
 output-scheduling cards plus `END`. Each output card schedules a beetle report

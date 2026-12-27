@@ -508,7 +508,8 @@ A: `TEMSUM.EQ.0` with `TPAREM.GT.0` ⇒ `NPASS=NPASS+MINSTP`, `ISWTCH=2`, search
 (TEMWK2 = TPA left, ADJUST = 1) and end the search (LKILAL). C: when `NPASS·ln(1-EFFTR) < −23` the power is below 1e-10
 and `-TPALFT*(power-1.0)` is exactly TPALFT in REAL*4, so assign TPALFT and skip the power. D: the step-down guard.
 (The shared CS, LS, NE, SN, CA, AK and OC binaries were built minutes before guard C went into the source, so they do not carry it: `objdump`
-shows no `logf` call in their VARMRT. Three LS and two NE stands still stop there; the traps-off rerun, last section, covers them.)
+shows no `logf` call in their VARMRT. Three LS and two NE stands still stop there, and so does LS stand
+1536044338290487 with PLANT 2028 species 3, 400 trees, 10 cycles; the traps-off rerun, last section, covers them: same tables as FVSjl.)
 E: clamp at ±80 instead (PEFF is 1.0 for X < −17 and 1−PEFF is 1.0 for X > 17.3 in REAL*4, so nothing else changes;
 1,500 random ON cases bit-identical without traps). `canada/bc/regent.f:1401,1859` use the same `EXP(MAX(-88.0,…))`
 on a height increment that is used further, so that change is not bit-identical there; not changed (no case reaches it).
@@ -1941,6 +1942,41 @@ XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*1
 
 Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
 Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
+
+## Insect models — which ones FVSjl runs, and why FVS no longer links them (2026-12-27)
+
+Every current FVS program links stubs (`ex*.f`) for the insect and rust models: a DFB, DFTM, MPB, BRUST or BMIN block gives FVS11 and changes nothing (WSBW is
+silent in the eastern builds). They were last built in the 2018 "X" programs (`bebb2771`). Their release note
+(changeNotes/2018.04.30_ldavid.txt) gives an integration reason only: the models "do not use the FVS General Report Writer facility and
+cannot use the stop/restart functionality". No commit or change note says that the science or the code of a model was wrong; the source
+lists were dropped in 68836e6a / 509bee04 / 4cc51a97 without a stated reason.
+
+To decide which to run, today's sources were linked with the models (test/fixtures/insects/build_reference.sh), with and without static locals:
+
+| Model | FVS code | FVSjl |
+|---|---|---|
+| Douglas-fir beetle (DFB) | no defect found | runs, matches the linked build |
+| Mountain pine beetle (MPB), rate of loss | no defect found | runs, matches |
+| Budworm (WSBW), DEFOL | runs clean; the keyword echo reads past an 80-character record (bwekrd.f:101, unused fields) | runs, matches |
+| White pine blister rust (BRUST) | RUSTINDX method 3 stops with SIGFPE at wpbr/brical.f:60 | runs |
+| Tussock moth (DFTM) | does not link (inscyc.f:76, :88 call the removed PPECYC); BIOMASS method 2 divides 0/0 at tmcoup.f:330; JTRUNK is not reset per tree (tmcoup.f:734-806), so the trees after a top-killed one keep their crown | rejected, FVS11 as live |
+| MPB, POPDYN | emerg.f:25 and ptint.f:29 rely on unsaved locals; the build stops on 9 of 10 stands | option rejected |
+| WSBW, GENDEFOL | bwewea.f and bwedie.f:98 rely on unsaved locals, so weather and kills are arbitrary; FORMAT 1820/1822 lack a comma | option rejected |
+| WSBW, SETPRBIO | bwesit.f:60 reads the parameters one place off and the last one from a leftover value | option rejected |
+| Westwide pine beetle (BMIN) | needs the parallel processing extension, removed 2014-2018; exbm.f writes to an unopened unit | rejected |
+
+The rejected code stays reachable for tests through `with_disabled_insects` (src/io/errgro.jl).
+
+FVS behaviour that FVSjl reproduces as is:
+- A host with no tree in one of the three height classes counts as defoliated in every budworm year: APRBYR is 0 for the empty class and
+  BWEEST (bweest.f) takes the minimum over all three. The establishment model then sees an outbreak whatever the DEFOL percentages are.
+- BWEPDM's PCTK = ITRUNC/NORMHT is an integer division, so it is 0 for every tree with top kill.
+- The CURRMORT, QVALUES and INITMORT cards of MPB have a second record for classes 8-10.
+
+Validation: 194 runs in IE EM SO BM TT, with fire, thinning, NOTRIPLE, a 5-year cycle and mistletoe: FVS_Summary, FVS_TreeList and FVS_StrClass
+identical in every cell to the build with static locals. 37 of them are goldens (test/integration/test_insects.jl).
+**Divergence from stock FVS:** a stock program answers DFB, MPB, WSBW and BRUST blocks with FVS11 (or silently) and projects the stand without
+insects; FVSjl runs these models in the western variants that had them.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

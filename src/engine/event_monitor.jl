@@ -1316,7 +1316,7 @@ WK6(I) = MIN(WK2,PROB)·CFV(I)/FINT and vols.f:279-283 WK5(I) = (TCF−CFV(I))·
 function update_accmort_wk(s::StandState, old_cfv::Vector{Float32}, old_tpa::Vector{Float32}, fint::Float32,
                            wk5_zero::Bool)
     t = s.trees; n = t.n; nl = length(old_tpa)
-    wk6 = Vector{Float32}(undef, n); wk5 = Vector{Float32}(undef, n)
+    wk6 = resize!(s.scratch.accm_wk6, n); wk5 = resize!(s.scratch.accm_wk5, n)     # valid until the next call
     @inbounds for i in 1:n
         m = t.mort_pa[i]
         # MIN(WK2,PROB) (base/update.f:72 and canada/on/update.f) with UPDATE's PROB = the pre-mortality PROB of the record:

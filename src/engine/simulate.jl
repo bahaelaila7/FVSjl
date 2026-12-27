@@ -450,10 +450,11 @@ end
 
 # DENSE's per-point CCF (point_density!) over the CURRENT records, leaving density.point_ccf/point_tpa untouched.
 function _fresh_point_ccf(s::StandState)
-    sc = copy(s.density.point_ccf); st = copy(s.density.point_tpa)
+    d = s.density; pccf = d.point_ccf; ptpa = d.point_tpa
+    out = similar(pccf)
+    d.point_ccf = out; d.point_tpa = resize!(s.scratch.pt_tpa_tmp, length(ptpa))
     point_density!(s)
-    out = copy(s.density.point_ccf)
-    copyto!(s.density.point_ccf, sc); copyto!(s.density.point_tpa, st)
+    d.point_ccf = pccf; d.point_tpa = ptpa
     return out
 end
 
