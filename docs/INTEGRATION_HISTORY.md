@@ -14,13 +14,16 @@
 | Exit on database errors | a DSNIN or DSNOUT file that cannot be opened is reported and the run goes on; STOP and end of file inside a DATABASE block |
 | NOCALIB | also stops the calibration of small-tree height growth, in every variant |
 | PARMS | a PLANT, NATURAL or thinning card with PARMS keeps its year; `=`, `&` and `\|` alone in an expression are user variables |
-| Thinning | diameter ranges and class bounds are taken as given; THINQFA with an SDI target keeps the cutting direction |
+| Thinning | diameter ranges and class bounds are taken as given; THINQFA with an SDI target keeps the cutting direction and reads its target type from column 1 only |
+| Planting | requests past 99 trees on a plot are cancelled for the later plots too, in every variant; NATURAL cards in EM vary the seedling heights as PLANT cards do |
+| Tree input | STOP or the end of the file without PROCESS reads no trees; a second TREEDATA card keeps the dead trees of the first (stock FVS stops there) |
 | Root disease | an RDIN block without a disease (no RRINIT, no RRTREIN) still runs the model each cycle; RRTYPE 1 with 3 or 4 |
 | Fire | SNAGINIT snags bring their dead roots into the carbon tables; the torching probability of BC and ON uses the metric plot limits; FUEL_MODEL is a dated FUELMODL activity; decay rates of 1 or more |
 | BC zones | STDINFO, PV_CODE and ECOREGION change the zone only when it can be read, otherwise the one before stays; blank or missing ECOREGION gives the default with a warning |
 | USECFIM | the crown fire initiation model of BC and ON |
 | White pine blister rust | canker model and its database tables in IE, CR and SO |
 | Insect models | outbreak decisions before growth, damage on the tripled list, windthrow tables of six more variants |
+| Crowns | an empty species slot of CS, LS and NE takes the width equation used before it; a BC stand keeps the crown coefficient of the stand before it |
 | COVER | shrubs in CI use the mapped habitat code |
 | Volume | DBH cap and MORTMSB in every variant, r6vol1 table end; faults found through the fvs-modern repository (height-diameter inverse, site curve, DGSM, OP habitat type) |
 | Speed of tests | `FVSJL_DB_NOSYNC=1` writes output databases without forced disk writes |
