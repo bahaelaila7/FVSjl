@@ -20,6 +20,7 @@ as_tuple(r::TreeRecord) = (
 
 @testset "Fortran FORMAT parser" begin
     f = parse_tree_format(DEFAULT_TREE_FORMAT)
+    @test parse_tree_format("(I7,1X,F5.1,2X,A3)")[2:3] == [FVSjl.FormatField(9, 13, :float, 1), FVSjl.FormatField(16, 18, :string, 0)]   # nX
     @test length(f) == 25
     # I4 then T1 then I7: id field overlaps the plot field (cols 1-7)
     @test f[1] == FVSjl.FormatField(1, 4, :int, 0)

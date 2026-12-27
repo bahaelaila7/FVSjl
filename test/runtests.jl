@@ -346,6 +346,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
+    include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
     include("integration/test_fiavbc.jl")       # FIAVBC NSVB volume/biomass/carbon (east/west/woodland/FFE/ECON/MRCHLMTS 1/OC/OP/BC/ON: .sum + every table) vs FVS{v}_up + NVBC driver
     include("integration/test_fmshrub.jl")      # FFE FMSHRUB shrub delay (NC/WS/CA/OC) + FMCFMD pre-fire FMTBA + exit status vs FVSws_up

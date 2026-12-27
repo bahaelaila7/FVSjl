@@ -54,6 +54,8 @@ function _expand_format!(fields::Vector{FormatField}, s::AbstractString, col::Ba
             for _ in 1:parse(Int, m.captures[1])
                 _single_format!(fields, m.captures[2] * m.captures[3], col)
             end
+        elseif (m = match(r"^(\d+)X$", up)) !== nothing           # nX: skip n columns
+            col[] += parse(Int, m.captures[1])
         else
             _single_format!(fields, up, col)
         end

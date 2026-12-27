@@ -63,10 +63,9 @@ These must be closed before the certification sweep.
 | Item | What is known |
 |---|---|
 | USECFIM / CFIMCALC (BC, ON) | port in progress. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
-| White pine blister rust (BRUST) in IE and CR | differs from the original code on one stand each; being fixed. SO agrees |
 
 Closed since 2026-12-25: GROWTH measurement periods with inventory dead (all variants), a tree file whose last record is rejected, the insect
-models, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
+models, blister rust in IE and CR, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
 traps-off run).
 
 **Insect models.** The stock builds do not link them. FVSjl runs the ones whose FVS code is sound (Douglas-fir beetle, mountain pine beetle's rate
