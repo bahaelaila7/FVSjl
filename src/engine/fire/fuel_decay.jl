@@ -259,7 +259,8 @@ const _FM_CAWMD = Int8[2,3,3,2,2,3,3,3,2,2, 2,2,2,3,2,3,3,2,3,1, 1,2,2,1,2,2,2,2
                        1,2,2,2,2,2,3,3,3,3, 1,1,2,2,2,2,2,2,2,1, 2,2,2,1,2,2,3,2,2,2, 2,2,2,2,3,3,1,2,2,2,
                        2,2,2,2,3,2,2,2,3,2]
 _fm_dkr_default(::CentralCalifornia) = _FM_DKR_NC
-function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32}, isisp::Int)::Matrix{Float32}
+function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32}, isisp::Int;
+                         user = nothing, sd = nothing)::Matrix{Float32}
     if 500 <= kodfor < 600
         dkr = copy(_FM_DKR_NC)
     else
@@ -267,12 +268,20 @@ function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32
         dkr = r6_adjusted_dkr(_FM_DKR_EC, Int(_FM_CAHMC[it]), Int(_FM_CAWMD[it]))
         dkr[10, :] .= 0.5f0; dkr[11, :] .= 0.002f0
     end
+    user === nothing || (dkr = _dkr_working(user, dkr))
     if kodfor < 600
         si = (1 <= isisp <= length(sitear)) ? sitear[isisp] : 0f0
-        dkr .*= nc_dcymlt(si)
+        d = nc_dcymlt(si); usersd = sd !== nothing && size(sd, 1) == 11
+        for i in eachindex(dkr); (usersd && sd[i] >= 0f0) || (dkr[i] *= d); end       # SETDECAY(I,J) .LT. 0
     end
     return dkr
 end
+
+# SO, CA and OC (fmvinit.f) start DKR and PRDUFF at -1: the rates are not known until FMCBA, so FUELMULT leaves -1 times its multiplier
+# and FUELDCAY / DUFFPROD the elements they set. FMCBA (so:856-877, ca/oc:703-722) then fills the working arrays from its own rates DKRT.
+_dkr_unset(v::AbstractVariant) = v isa SouthCentralOregon || v isa CentralCalifornia || v isa OregonCoast
+_dkr_working(user::Matrix{Float32}, dkrt::Matrix{Float32})::Matrix{Float32} =
+    map((d, t) -> d < 0f0 ? (-1.01f0 < d < -0.99f0 ? t : -1f0 * d * t) : d, user, dkrt)
 
 # BM has its OWN base decay table (bm/fmvinit.f:68-113) — NOT the CR table. Faster litter (0.65 vs CR 0.5)
 # and different woody rates; used as the base the habitat DKRADJ then scales (see bm_adjusted_dkr).

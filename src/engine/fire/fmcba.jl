@@ -442,21 +442,23 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             _si = (1 <= _ss <= length(s.plot.sp_site_index)) ? s.plot.sp_site_index[_ss] : 0f0
             fs.params.dkr = nc_adjusted_dkr(_si, _ffe_dkr_current(s, fs), fs.params.setdecay)
         end
+        _udkr = _dkr_unset(s.variant) && size(fs.params.dkr, 1) == 11 ? fs.params.dkr : nothing     # FUELMULT / FUELDCAY
+        _dkr_unset(s.variant) && size(fs.params.prduff, 1) == 11 && replace!(x -> x < 0f0 ? 0.02f0 : x, fs.params.prduff)
         # WS / CA first-FFE-year decay rates (ws/fmcba.f:541-581 DCYMLT; ca/fmcba.f:579-745 R5/R6 tables + DCYMLT).
         if s.variant isa WestSierra
             fs.params.dkr = ws_adjusted_dkr(s.plot.sp_site_index, Int(s.plot.site_species), _ffe_dkr_current(s, fs), fs.params.setdecay)
         end
-        if s.variant isa CentralCalifornia && size(fs.params.dkr, 1) != 11
+        if s.variant isa CentralCalifornia
             fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), Int(s.plot.habitat_code),
-                                            s.plot.sp_site_index, Int(s.plot.site_species))
+                                            s.plot.sp_site_index, Int(s.plot.site_species); user = _udkr, sd = fs.params.setdecay)
         end
         # OC (oc/fmcba.f:575-737 == ca/fmcba.f): the same first-year decay rates — California forests (KODFOR 500-599) the flat
         # 0.025/0.0125 set, else the Oregon base × DKRADJ(CAHMC(ITYPE),CAWMD(ITYPE),K); KODFOR < 600 then ×DCYMLT (GETDUNN). ITYPE =
         # the habtyp index (`habitat_input`). The fixed mesic CWC221 default (_FM_DKR_OC) over-/under-decayed every other habitat:
         # MEASURED FVSoc_tiered 15148784010497 (CDC321: ITYPE 3, TEMP 2, MOIST 3) 2015 Forest_Down_Dead_Wood 0.454 live vs 0.436 jl.
-        if s.variant isa OregonCoast && size(fs.params.dkr, 1) != 11
+        if s.variant isa OregonCoast
             fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), cur_itype(s.plot),
-                                            s.plot.sp_site_index, Int(s.plot.site_species))
+                                            s.plot.sp_site_index, Int(s.plot.site_species); user = _udkr, sd = fs.params.setdecay)
         end
         # EC decay-rate habitat adjustment (ec/fmcba.f:457-491): scale the EC base DKR by DKRADJ(TEMP,MOIST,K)
         # at the first FFE year (when the user hasn't set FuelDcay ⇒ params.dkr still empty).
@@ -480,10 +482,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # association CPS111 = ITYPE 49 (SI 70; same default the SO growth port's SITEAR/SDIDEF ride), giving
         # TEMP=hot/MOIST=dry — explicit-habitat real-FIA stands need the full so/ecocls.f PA decode (documented
         # follow-on, same deferral as growth). habitat_input>0 (a decoded PA) is honored when present.
-        if s.variant isa SouthCentralOregon && size(fs.params.dkr, 1) != 11
+        if s.variant isa SouthCentralOregon
             _ity = cur_itype(s.plot); _ity <= 0 && (_ity = 49)
             _kf = Int(s.plot.user_forest_code)
-            fs.params.dkr = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
+            _rates = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
+            fs.params.dkr = _udkr === nothing ? _rates : _dkr_working(_udkr, _rates)
         end
         fs.fuels_init = true
         fmfmov_slchng!(s)   # first FMMAIN: FMFMOV runs right after FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded)

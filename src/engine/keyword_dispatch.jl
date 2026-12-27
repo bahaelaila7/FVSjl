@@ -1741,7 +1741,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # when the DBH limits are blank/inverted (a blank upper limit is 0 there). MEASURED FVSon_tiered kwcov_on ffe_fmortmlt.
         isp = _spdecd_field(s, rec, 3); isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-        (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, rec); return)
+        (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, rec, 3, isp)); return)
         op_new!(s, idt, 2554, (1f0, isp, pr[4] ? 0f0 : Float32(v[4]) * CM_TO_IN, pr[5] ? 999f0 : Float32(v[5]) * CM_TO_IN))
         xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, Float32(v[4]) * IN_TO_CM, Float32(v[5]) * IN_TO_CM)
         push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), 1f0, 0f0, 99999f0, false))
@@ -1755,7 +1755,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         isp === nothing && return
         lo = pr[4] ? Float32(v[4]) : 0f0
         hi = pr[5] ? Float32(v[5]) : 999f0
-        lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, rec); return)
+        lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, rec, 3, isp)); return)
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         op_new!(s, idt, 2554, (v[2], isp, lo, hi))
         xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, lo, hi)
@@ -3606,7 +3606,7 @@ end
 #   SNAGBRK   HTX(−g,1)  = HTR1 for g = 1, an unused HTIS slot for g > 1; HTX(−g,k) = HTX(MAXSP−g,k−1) for k = 2-4
 #   SNAGFALL  FALLX(−g)  = DSPDBH(MAXSP−g,19), which FMSADD skips (MAXHT = 0) and clears; ALLDWN(−g) is before the common
 #   SNAGDCAY  DECAYX(−g) = DBHS(2000−g), a snag slot in use only with more than 1970 snag records
-_ffe_group_psoft!(p::FFEParams, g::Int, v::Float32) = (_ensure_prduff!(p)[45 - g] = v; nothing)
+_ffe_group_psoft!(s::StandState, p::FFEParams, g::Int, v::Float32) = (_ensure_prduff!(p, s.variant)[45 - g] = v; nothing)
 _ffe_group_dkrcls!(s::StandState, p::FFEParams, g::Int, v::Int32) = (_ensure_dkr!(s, p)[44 - g] = reinterpret(Float32, v); nothing)
 _snag_htr1(s::StandState) = (fs = s.fire; fs === nothing || isnan(fs.params.htr1) ? _snag_htr1(s.variant) : fs.params.htr1)
 # HTX(JSP,k) as fmin.f reads and stores it (JSP < 0 ⇒ the elements above). An element no one has set is SO's −1, else 0.
@@ -3683,7 +3683,7 @@ end
 function _ensure_dkr!(s::StandState, p::FFEParams)
     # the VARIANT's own fmvinit.f DKR table (CS/LS/NE/CR/… differ from the SN `_FM_DKR`): copying SN's table made FUELMULT/FUELDCAY
     # scale/replace the wrong base rates for every non-SN variant (ls/ne fueldcay + fuelmult 390/312 cells)
-    size(p.dkr, 1) == 11 || (p.dkr = copy(_fm_dkr_default(s.variant)))
+    size(p.dkr, 1) == 11 || (p.dkr = _dkr_unset(s.variant) ? fill(-1f0, 11, 4) : copy(_fm_dkr_default(s.variant)))
     return p.dkr
 end
 # SETDECAY (fminit.f:84-89): -1 everywhere until FUELDCAY records the rate it set.
@@ -3786,8 +3786,8 @@ end
 
 # Lazily materialise the per-stand PRDUFF override as an 11×4 matrix of the uniform 0.02 default, so
 # DUFFPROD modifies a private copy and fmcwd! reads it (an empty matrix ⇒ the _FM_PRDUFF default).
-function _ensure_prduff!(p::FFEParams)
-    size(p.prduff, 1) == 11 || (p.prduff = fill(0.02f0, 11, 4))
+function _ensure_prduff!(p::FFEParams, v::AbstractVariant)
+    size(p.prduff, 1) == 11 || (p.prduff = fill(_dkr_unset(v) ? -1f0 : 0.02f0, 11, 4))
     return p.prduff
 end
 
@@ -3797,7 +3797,7 @@ end
 function _duffprod!(s::StandState, rec::KeywordRecord)
     fs = s.fire; fs === nothing && return
     rec.present[1] || (xw(s, :fmin, 1760, rec.name); return)   # no decay class ⇒ ignored
-    pd = _ensure_prduff!(fs.params); v = rec.values
+    pd = _ensure_prduff!(fs.params, s.variant); v = rec.values
     id = Int(trunc(v[1])); idec = clamp(id, 1, 4)
     rec.present[7] && (@inbounds for i in 1:10; pd[i, idec] = Float32(v[7]); end)
     rec.present[2] && (pd[10, idec] = Float32(v[2]))
@@ -4130,8 +4130,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             sel = _spdecd_field(s, r, 1); sel === nothing && continue          # fmin.f:1675
             ps = clamp(Float32(r.values[2]), 0f0, 1f0)
             xe(s, :fmin, 3705, r.name, spkard(s, r.fields[1], sel), r.present[2] ? ps :
-               sel < 0 ? _ensure_prduff!(fs.params)[45 + sel] : get(fs.params.psoft_ovr, Int32(max(sel, 1)), 0f0))
-            r.present[2] && (sel < 0 ? _ffe_group_psoft!(fs.params, -sel, ps) :
+               sel < 0 ? _ensure_prduff!(fs.params, s.variant)[45 + sel] : get(fs.params.psoft_ovr, Int32(max(sel, 1)), 0f0))
+            r.present[2] && (sel < 0 ? _ffe_group_psoft!(s, fs.params, -sel, ps) :
                              _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel))
         elseif k == "SALVAGE"                              # remove snags (fmin.f:993, opt 20, act 2520)
             # field 1 = date, 2-7 = min DBH / max DBH / max age / OKSOFT (0=all,1=hard,2=soft) / PROP
@@ -4320,7 +4320,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # field uses the FMMOIS default for the scenario, blank herb (8) ⇒ the (resolved) woody value.
             v = r.values
             ifire = r.present[1] ? clamp(Int(trunc(v[1])), 1, 2) : 1
-            def = fuel_moisture(ifire == 1 ? 1 : 3)        # severe→model 1, moderate→model 3
+            def = fuel_moisture(ifire == 1 ? 1 : 3, s.variant)        # severe→model 1, moderate→model 3
             dpct = (def[1,1], def[1,2], def[1,3], def[1,4], def[1,5], def[2,1], def[2,2]) .* 100f0
             m = Float32[r.present[i+1] ? Float32(v[i+1]) : dpct[i] for i in 1:7]
             r.present[8] || (m[7] = m[6])                  # herb defaults to woody (fmin.f:1421)
