@@ -1214,9 +1214,13 @@ function dbs_force_case!(s::StandState)
     c = s.control
     isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
+    if c.case_snap === nothing                              # dbscase.f:256-258 REMOVEQUOTES: for the rest of the run, the reports included
+        nq(x) = replace(x, '\'' => ' ')
+        s.plot.stand_id = nq(s.plot.stand_id); s.plot.mgmt_id = nq(s.plot.mgmt_id); c.title = nq(c.title)
+    end
     # dbscase.f:266-279: the row is INSERTed now, with NPLT/MGMID/ITITLE/SAMWT/SLSET as they stand
     c.case_snap === nothing && (c.case_snap = (stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
-        title = String(strip(replace(c.title, '\'' => ' '))), sample_weight = s.plot.sample_weight,
+        title = String(strip(c.title)), sample_weight = s.plot.sample_weight,
         groups = _case_groups(c), updated = false))
     c.dbs_caseid_set = true
     return s

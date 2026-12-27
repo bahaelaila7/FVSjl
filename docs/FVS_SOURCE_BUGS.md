@@ -2235,6 +2235,32 @@ draft fvs-48 (not posted).
 
 **Divergence from stock FVS:** none, except that a DEFULMOD without a model number always gives FVS04.
 
+## dbsqlite/dbsclsum.f — FVS_Climate stops at the first cycle without a viable species (every climate variant; 2026-12-27, not patched, ported)
+
+When no species has enough viability or basal area, CLAUESTB calls DBSCLSUM with the species code `--` (clauestb.f:214). DBSCLSUM looks
+the code up in the species list, finds nothing, and builds the INSERT from three local names that it never set. SQLite refuses the
+statement and DBSCLSUM sets `ICLIM = 0`: the table gets no more rows for that stand, although later cycles may have viable species again.
+The text report prints the `--` row and goes on.
+
+Divergence from stock FVS: none. FVSjl stops the table at the same row (`_clim_db_rows!`).
+Fix: set the three names from the species argument when no species matches.
+
+## estb/estab.f:880-888 — the best-tree flags of planted trees are not cleared for each plot (IE, EM, KT, CI; 2026-12-27, not patched, ported)
+
+`NOTE(99)` marks the best trees of a plot. Each plot clears the first `ITPP + NOFSPE` positions; planted trees sit at `ITPP + 1` and up.
+With more PLANT and NATURAL cards in a cycle than the variant has species, the positions beyond keep the flag that an earlier plot set.
+Those trees then have value class 1 instead of 2. It shows in the class digit of the species codes (`DF1`, `DF2`) in the stand table and the tree lists.
+
+Divergence from stock FVS: none. FVSjl keeps the flags in the same way.
+Fix: clear `NOTE(1:99)` for each plot.
+
+## vbase/initre.f option 22 — ADDFILE: one level only, and a second read of the same file stops FVS (every variant; 2026-12-27, not patched)
+
+`ICL1` holds the unit to go back to. An `ADDFILE` inside an added file overwrites it, so FVS never gets back to the keyword file and ends
+with error FVS02. An `ADDFILE` of a unit that was already read to its end, without a `REWIND`, stops the program with a Fortran read error.
+
+Divergence from stock FVS: in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
