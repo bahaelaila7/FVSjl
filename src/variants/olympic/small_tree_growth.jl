@@ -139,6 +139,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
             (d + dg) < OP_REG_DIAM[ispc] && (dg = OP_REG_DIAM[ispc] - d)   # regent.f:452 (DBH(K)=D here)
             t.diam_growth[i] = dg
         end
+        t.diam_growth[i] = wc_dgbnd(ispc, t.dbh[i], t.diam_growth[i], sizcap[ispc, 1], sizcap[ispc, 3])   # regent.f:471 DGBND
     end
     return s
 end

@@ -51,7 +51,7 @@ end
     p2 = NC_HD_P2[sp]; p3 = NC_HD_P3[sp]; p4 = NC_HD_P4[sp]
     hlim = 4.5f0 + p2 * fexp(-p3 * fpow(3.0f0, p4))            # H at D=3 (curve→linear break)
     if h > hlim
-        return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-p3)) / p4)
+        return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)
     else
         return ((h - 4.51f0) * 2.7f0) / (hlim - 4.51f0) + 0.3f0
     end
@@ -150,7 +150,12 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     hcor = s.calib.htg_cor_small     # regent.f:159 CON = RHCON(=1)·fexp(HCOR)
     trip = stash !== nothing         # tripling active: replicate the small-tree DG/HTG onto upper/lower records
-    @inbounds for i in 1:t.n
+    # nc/regent.f:290-297: with DK<0 or DKK<0 (a height above the asymptote of the calibrated Wykoff curve, or one the
+    # Curtis-Arney inverse cannot place) the rule of thumb goes to DG(K), which :305-317 overwrites from DGSM; DGSM, a local that
+    # branch does not set, still holds the previous tree's value. Hence the visit order DO 30 ISPC / DO 25 I3 over IND1,
+    # L = 0,1,2. At the start of a call it is unset: its stack slot reads 0 in the stock build (measured, every cycle).
+    dgsm = 0f0
+    @inbounds for i in species_major_order(s)
         t.tpa[i] <= 0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]
         d >= NC_ST_XMAX[sp] && continue
@@ -196,7 +201,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                     dk, dkk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # nc/regent.f:162-166, :244-261
                               (nc_htdbh_d(sp, hk), h <= 4.5f0 ? d : nc_htdbh_d(sp, h))
                     bark = variant_bratio(s, sp, d)          # nc/bratio.f
-                    dgsm = (dk < 0f0 || dkk < 0f0) ? htg * 0.2f0 * bark * xrdgro : (dk - dkk) * bark * xrdgro   # regent.f:291,294
+                    (dk < 0f0 || dkk < 0f0) || (dgsm = (dk - dkk) * bark * xrdgro)   # regent.f:290-295 (else DGSM is stale)
                     dgsm < 0f0 && (dgsm = 0f0)
                     # regent.f:305-318 — DDS-space transform (SCALE2=YR/FNT), then back to DBH increment.
                     # NON-redwood uses the pure small-tree DGSM (NO large-tree XWT blend, unlike height);
@@ -208,6 +213,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                         # record blends with its own large-tree DG (upper/lower DIFFER, verified vs FVSnc_g16). The DIAM
                         # floor + DGBND (regent.f:319-327) apply per record.
                         dgsm2 = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
+                        dgsm = dgsm2                                   # regent.f:307 writes DGSM itself
                         xdwt = d <= xmn ? 0f0 : (d - xmn) / (NC_ST_DGMIN[sp] - xmn)
                         dg = _nc_rw_blend(dgsm2, xdwt, dg, d, sp, cap1, cap3)
                     else

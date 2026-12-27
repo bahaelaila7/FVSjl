@@ -139,7 +139,5 @@ function cr_dm_mortality_rate(sp::Integer, dmr::Integer, dbh::Real, fint::Real; 
     return 1.0f0 - fpow(1.0f0 - m, Float32(fint) / 10.0f0)
 end
 
-"""
-    cr_dm_dg_mult(sp, dmr) -> Float64   diameter-growth-potential multiplier (misdgf).
-"""
-cr_dm_dg_mult(sp::Integer, dmr::Integer) = CR_DM_DGPDMR[sp][dmr+1]
+"CR_DM_DGPDMR as the [DMR+1, species] Float32 table that `ie_dm_dg_mult` (misdgf.f) reads"
+const CR_DM_DGP = Float32[CR_DM_DGPDMR[sp][j] for j in 1:7, sp in 1:38]

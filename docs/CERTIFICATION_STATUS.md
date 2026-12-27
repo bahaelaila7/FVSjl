@@ -58,13 +58,10 @@ stricter than.
 
 ## Known open items (2026-12-27)
 
-These must be closed before the certification sweep.
+None. Every code item found before the certification sweep is closed; what remains is the full suite and the sweep itself.
 
-| Item | What is known |
-|---|---|
-| Faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) | fixed on a branch, not merged yet |
-
-Closed on 2026-12-27: USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
+Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in
+[FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), the DBH cap and MORTMSB in every variant; USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
 seed, stock seeds from the clock; the text reports are not compared); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
 own bark ratio; the species field of every keyword follows spdecd.f, species groups included; ECON prices by species group; FIAVBC with several stands in one
 run; the SO fire model's first year. 58 new live cases in test/fixtures/kwmethods and test/fixtures/fiavbc.
@@ -95,7 +92,7 @@ and the tiered check of 12 variants (IE CR NE BC SO WC BM CA KT EM CI ON) were r
 | Establishment | TALLY with a disturbance before the inventory (ESB1 TIME), STOCKADJ, plot site preparation, shade codes |
 | Database tables | FVS_Summary2, FVS_Regen_* tables, table write timing, DBSPRSSQL |
 | Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3 with every NVEL equation number a build accepts (exceptions below), FIAVBC, the Ontario methods |
-| Tree size cap | TREESZCP height cap in all 24 variants |
+| Tree size cap | TREESZCP height and diameter caps in all 24 variants, MORTMSB in the 16 that have it |
 | Per-plot site data | slope, aspect, habitat, topographic position and site preparation by plot, from the database, TREEDATA or PLOTINFO; SETSITE to habitats past the regeneration tables' rows (IE/KT 570, CI 580-593) |
 | Database input | StandSQL and TreeSQL run as their card is read; %name% substitution and its 1000-character limit; `%Stand_CN%` from the stand row |
 | Stand defaults | a stand without slope and aspect data runs on GRINIT's 5% and 0 (KT 30% and 45) on every input path |

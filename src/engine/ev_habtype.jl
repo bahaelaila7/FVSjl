@@ -299,6 +299,7 @@ function setsite_habitat!(s::StandState, prm1::Float32)
     prm1 > 0f0 || return nothing
     ev_hab_setsite!(s, prm1)                               # the Event Monitor's HABTYPE and the common KODTYP
     snag_latch_hard!(s, Int(current_cycle_year(s)))
+    s.plot.spctrn_itype = 0
     s.plot.rd_itype3 = false                               # HABTYP rewrites an ITYPE the WRD carryover had overwritten
     _setsite_habitat!(s, s.variant, _ev_ifix(prm1))
     # grincr.f:105-107 sets every IPHAB(I) = ITYPE — the plots with their own habitat too. ITYPE is the 1-30 growth habitat index

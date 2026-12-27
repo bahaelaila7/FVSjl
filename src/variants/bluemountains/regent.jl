@@ -21,7 +21,7 @@ function bm_smhtgf(sp::Int, si::Float32, h::Float32, dtime::Float32)::Float32
     if sp == 1                                            # WP — Chapman-Richards
         c1 = 0.375045f0; c2 = 0.92503f0; c3 = -0.020796f0; c4 = 2.48811f0
         arg = (1.0f0 - fpow(c1 / si * h, 1f0 / c4)) / c2
-        effage = arg > 0f0 ? flog(arg) / c3 : 0f0
+        effage = smhtgf_effage(arg, c3)                   # smhtgf.f:97
         agepdt = effage + dtime
         return (si / c1) * fpow(1f0 - c2 * fexp(c3 * agepdt), c4) - (si / c1) * fpow(1f0 - c2 * fexp(c3 * effage), c4)
     elseif sp == 2
@@ -287,6 +287,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             # records stayed at D (171243999020004 PP 0.1" seedling: live 0.104 vs jl 0.100 at 2017, ~0.004"
             # low thereafter). Copies (L=1,2) get their own bump via the stash (applied in triple_records!).
             bump = (small && h + htg <= 4.5f0) ? 0.001f0 * (h + htg) : 0f0
+            small && (dgk = dg_bound(nothing, nothing, sp, d + bump, dgk, s.control.sp_size_cap))   # regent.f:624 DGBND
             if l == 0
                 t.ht_growth[i] = htg
                 small && (t.diam_growth[i] = dgk)
@@ -540,7 +541,7 @@ end
     p2 = BM_HTDBH_P2[ifor,sp]; p3 = BM_HTDBH_P3[ifor,sp]; p4 = BM_HTDBH_P4[ifor,sp]
     hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))
     if h >= hat3
-        return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)
+        return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)
     else
         return ((h - 4.51f0) * 2.7f0) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4)) - 4.51f0) + 0.3f0
     end

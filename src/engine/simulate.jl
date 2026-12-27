@@ -1376,6 +1376,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # before UPDATE, which sums OMORT(7)/OACC(7) in that IND — so UPDATE's IND is the sort of THIS key, not of the nudged
     # DBH. MEASURED FVSut_up 2390216010690 (ut_tally) ICYC 5: Mort 0.40635580 live vs 0.40635577 on the nudged order.
     ind_key = Float32[t.dbh[i] for i in 1:nlive]
+    # MSBMRT walks the same IND: with MORTMSB, and always in ON (canada/on/morts.f:35-353 has its own default boundary)
+    s.density.morts_ind = s.control.msb_slope != 0f0 || s.variant isa Ontario ?
+        _ev_update_ind(s, nlive, nlive; ind0 = _cratet_ind0, key = ind_key) : Int32[]
     # Cycle-start TPA of the originals, for the period accounting.
     old_tpa = Float32[t.tpa[i]      for i in 1:nlive]
     # Tripling is active only for the first ICL4 cycles (s.control.icl4; default 2, set to 0
@@ -1450,10 +1453,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 t.dg_prev[i] = t.diam_growth[i]                      # dgdriv.f:786-792 (DGF dub analog)
             end
         end)
-    # CR dwarf mistletoe diameter growth-loss (misdgf.f, dgdriv.f:230): DG·=DGPDMR(sp,DMR); applied to the
-    # central + tripled DGs right after the DG driver, using START-of-cycle DMR (before cr_mistoe! spread).
-    s.variant isa CentralRockies && cr_dm_growth_loss!(s, stash)
-    _dm_effects_variant(s.variant) && ie_dm_growth_loss!(s, stash)   # western MISTOE DG-loss (misdgf.f) — IE+KT/EM/BM/UT/TT/CI + BC(NEWSPRED); START-of-cycle DMR
     # IE REGENT(LESTB) (ie_esgent!) reads the START-of-cycle (post-thin, pre-growth) stand density as TEMAHT/
     # TEMBA/TEMCCF (grincr.f:316-320 ATAVH/ATBA/ATCCF → regent.f:218-222; regent.f:326-328 AH=TEMAHT,R=TEMCCF;
     # :1082-1083 BANEXT=TEMBA,RDNEXT=TEMCCF) — NOT the post-growth density. Capture it here (the same values

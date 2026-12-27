@@ -742,8 +742,7 @@ end
 Parse the `DFBEETLE … END` block (dfb/dfbin.f). Faithfully sets the DFBCOM-
 equivalent state on `s.dfb` and consumes sub-keyword records up to `END`,
 exactly as FVS `DFBIN` does. `LDFBON` (active) is set true as soon as the block
-is entered. No per-cycle engine seam is wired yet, so this is INERT: a stand
-carrying a DfbState still projects byte-identically to one without DFB.
+is entered; the outbreak then runs in the projection (`dfb_*` in simulate.jl).
 
 Sub-keywords ported (state-setting): END, CUROUTBK, DEBUG, NODEBUG, MANSTART,
 RANSTART, RANNSEED, RANSCHED, MANSCHED, WINDTHR, STOPROB, MORTDIS, OLENGTH,

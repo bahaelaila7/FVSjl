@@ -192,7 +192,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
         g = (t.diam_growth[i] / bark) * fscale
         idmflg = round(Int, sizcap[ispc, 3])
         if (dd + g) >= sizcap[ispc, 1] && idmflg != 1
-            wki = max(wki, pr * sizcap[ispc, 2] * fscale)
+            wki = max(wki, pr * sizcap[ispc, 2] * fint / 5f0)
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)                        # morts.f:495 climate kill-all

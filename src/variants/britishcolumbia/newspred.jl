@@ -6,7 +6,7 @@
 # STATUS 2026-08-13 — FUNCTIONALLY COMPLETE end-to-end. C0-C6 all landed + wired:
 #   keyword (MISTOE/NEWSPRED/DMAUTO/MISTPRT, keyword_dispatch.jl:2399) → dm_init! seeds
 #   DMR (simulate.jl:142) → dm_tregro! DMTREG spatial spread + DMNDMR (simulate.jl:525) →
-#   ie_dm_growth_loss! DG loss (simulate.jl:514) + ie_dm_mortality_combine! DM mortality
+#   the MISDGF DG loss in the DG driver (`_misdrv`) + ie_dm_mortality_combine! DM mortality
 #   (britishcolumbia/mortality.jl) via t.dmr + the BC C6 tables (BC_MIS_*). All ~27
 #   components unit-validated + the weave smoke-tested (healthy neighbours acquire DM).
 #   ENGINE-ACTIVE only when the NEWSPRED/MISTOE keyword fires (ms.active||newmod); every

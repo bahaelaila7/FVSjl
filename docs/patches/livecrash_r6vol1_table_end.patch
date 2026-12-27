@@ -1,0 +1,32 @@
+diff --git a/volume/NVEL/r6vol1.f b/volume/NVEL/r6vol1.f
+index 7a95228..7839d79 100644
+--- a/volume/NVEL/r6vol1.f
++++ b/volume/NVEL/r6vol1.f
+@@ -62,9 +62,11 @@ C     ***** (WESTSIDE) 32-FT LOG SCALE *****
+       KD = LOGDIA(I,1)
+       KBOT = KD+6
+       IF (KD.LE.11) KBOT=KD
++      IF (KBOT.GT.132) KBOT=126
+       KD = LOGDIA(I+1,1)
+       KTOP = KD+6
+       IF (KD.LE.11) KTOP=KD
++      IF (KTOP.GT.132) KTOP=126
+ 
+ C     ***** GET 16-FT SCALE FOR BOTH HALFS OF LOG *****
+       IBOT16 = (IFTR(KBOT) * 16 + 500) / 1000
+@@ -107,6 +109,7 @@ C     ***** (EASTSIDE) 16-FT LOG SCALE *****
+       KD = LOGDIA(I,1)
+       K = KD+6
+       IF (KD.LE.11) K=KD
++      IF (K.GT.132) K=126
+       IG = (IFTR(K) * 16 + 500) / 1000
+ 
+ C  INTERNATIONAL BDFT
+@@ -121,6 +124,7 @@ C  INTERNATIONAL BDFT
+       IF (KD.LT.6) K=KD+0
+       IF (KD.GE.6) K=KD+121
+       IF (KD.GE.12) K=KD+6
++      IF (K.GT.132) K=126
+       IG = (IFTR(K) * 8 + 500) / 1000
+ 
+ C  INTERNATIONAL BDFT

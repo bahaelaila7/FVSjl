@@ -56,6 +56,29 @@ function pn_behre_vol(sp::Int, ifor::Int, d::Float32, h::Float32, bark::Float32;
     return (max(v1, 0f0), max(vol4, 0f0), max(vol2, 0f0))
 end
 
+"""
+    r6_nvb_natcrs(eq, d, h, bark, c, sp, htb, itrunc; lbf, lft) -> (tcf, mcf, bf)
+
+NATCRS on a Region 6 NSVB equation (red alder on the Siuslaw, forest 612: NVBM240351, voleqdef.f R6_EQN) with the
+species' merch standards, for PN (pn/vols.f) and OP (organon/vols.f). `itrunc` = ITRUNC of a LIVE top-killed tree, else
+0: fvsvol.f:85-88 passes it as BRKHT = ITRNC/100, and NSVB trims VOL(1) and HT1PRD (`htb`) itself.
+"""
+function r6_nvb_natcrs(eq, d::Float32, h::Float32, bark::Float32, c, sp::Int, htb, itrunc::Int; lbf = nothing, lft = nothing)
+    stmp = c.sp_stump_ht[sp]; bfstmp = c.sp_bf_stump[sp]; bftopd = c.sp_bf_topd[sp]; mtops = bf_call_mtops(c, sp, d)
+    # fvsvol.f:85-88: a LIVE top-killed tree passes BRKHT=ITRNC/100; NSVB trims VOL(1) and HT1PRD itself
+    brk = Float32(itrunc) / 100f0
+    v = cr_nvb_vol(eq, d, h; bark = bark, topd = mtops, stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
+                   ht2td = htb, log_bf = lbf, log_ft3 = lft)
+    tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
+    if bfstmp != stmp                                 # the board call's STUMP = BFSTMP (fvsvol.f:371)
+        hcf = htb[1]; lbf === nothing || empty!(lbf)
+        v = cr_nvb_vol(eq, d, h; bark = bark, topd = mtops, stump = bfstmp, bftopd = bftopd, iregn = 6, brkht = brk,
+                       ht2td = htb, log_bf = lbf)
+        bf = max(v[2], 0f0); htb[1] = hcf
+    end
+    return (tcf, mcf, bf)
+end
+
 function compute_volumes_pn!(s::StandState)
     s.control.merch_init || init_merch_standards!(s)
     t = s.trees; veq = s.species.vol_eq; sd = s.coef.species; c = s.control
@@ -95,18 +118,8 @@ function compute_volumes_pn!(s::StandState)
             tcf, mcf, bf = _blm_natcrs(eq, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), d, hv, bark, topd, bftopd, bfmind; ht2td = htb,
                                            log_bf = lbf, log_ft3 = lft)
         elseif startswith(se, "NVB")                  # RA on 612: NVBM240351 (NSVB) — the CR NVB kernel, region 6
-            # fvsvol.f:85-88: a LIVE top-killed tree passes BRKHT=ITRNC/100; NSVB trims VOL(1) and HT1PRD itself
-            # (pn/vols.f:191 skips CFTOPK for 'NVB'; BFTOPK at vols.f:390 still runs, below)
-            brk = (tkill && i <= t.n) ? Float32(t.trunc[i]) / 100f0 : 0f0
-            v = cr_nvb_vol(eq, d, hv; bark = bark, topd = bf_call_mtops(c, sp, d), stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
-                           ht2td = htb, log_bf = lbf, log_ft3 = lft)
-            tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
-            if bfstmp != stmp                         # the board call's STUMP = BFSTMP (fvsvol.f:371)
-                hcf = htb[1]; lbf === nothing || empty!(lbf)
-                v = cr_nvb_vol(eq, d, hv; bark = bark, topd = bf_call_mtops(c, sp, d), stump = bfstmp, bftopd = bftopd,
-                               iregn = 6, brkht = brk, ht2td = htb, log_bf = lbf)
-                bf = max(v[2], 0f0); htb[1] = hcf
-            end
+            tcf, mcf, bf = r6_nvb_natcrs(eq, d, hv, bark, c, sp, htb, (tkill && i <= t.n) ? Int(t.trunc[i]) : 0;
+                                         lbf = lbf, lft = lft)   # pn/vols.f:191 skips CFTOPK for 'NVB'; BFTOPK still runs
         else                                          # 616BEHW
             tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end

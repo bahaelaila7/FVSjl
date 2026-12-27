@@ -27,8 +27,7 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 Done: an initial certification sweep of the FIA stands, stopped on 2026-12-23 at 72% of 2.1 million stands. It showed what to
 fix; it is not certification evidence, because the code has changed since.
 
-1. **Code items**: the 2026-12-24/25 integration is merged. What is left is listed under "Known open items" in
-   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): merging the faults found through the fvs-modern repository.
+1. **Code items**: done on 2026-12-27. See "Known open items" in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
 3. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.

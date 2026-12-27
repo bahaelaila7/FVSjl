@@ -92,16 +92,16 @@ end
     return ddg
 end
 
-# regent.f keeps DGSM in a SAVEd local (gfortran -fno-automatic); the DK<0 branch reads the stale value.
-const _AK_RG_DGSM = Ref(0f0)
-
 """
 One REGENT pass for slot K (labels 2..23 of ak/regent.f): returns (htg, dbh_direct (NaN ⇒ unchanged), dg, dg_set).
+`dgsmr` is regent.f's local DGSM, which the DK<0 / DKK<0 branch reads without setting it. At the start of a call live holds stack
+garbage there (measured: the small integer ICYC, a denormal that stops the trapping build at regent.f:420, else as good as 0): 0 here.
 `lthg`/`dglt` are the slot's large-tree HTG/DG, `dbhk` the slot's DBH(K) (=D for the record and its copies).
 """
 function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::Float32, htgr0::Float32,
                          lthg::Float32, dglt::Float32, dbhk::Float32, con::Float32, scale1::Float32,
-                         scale2::Float32, lestb::Bool, lskiph::Bool, xrhgro::Float32, xrdgro::Float32)
+                         scale2::Float32, lestb::Bool, lskiph::Bool, xrhgro::Float32, xrdgro::Float32,
+                         dgsmr::Base.RefValue{Float32} = Ref(0f0))
     local htg::Float32
     if lskiph
         htg = 0f0
@@ -152,18 +152,18 @@ function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::F
             dg = dbh_set
         else
             dgk = dglt
-            if dk < 0f0 || dkk < 0f0
+            if dk < 0f0 || dkk < 0f0                       # ak/regent.f:414-420: DGSM keeps the previous slot's value
                 dgk = htg * 0.2f0 * bark * xrdgro
             else
-                _AK_RG_DGSM[] = (dk - dkk) * bark * xrdgro
+                dgsmr[] = (dk - dkk) * bark * xrdgro
             end
-            dgsm = _AK_RG_DGSM[]
+            dgsm = dgsmr[]
             dgsm < 0f0 && (dgsm = 0f0)
             dds = (dgsm * (2.0f0 * bark * d + dgsm)) * scale2
             # regent.f:430 (D*BARK)**2.0 is REAL**REAL = glibc powf, which is NOT always x·x (1 ULP off for D·BARK
             # 3FB2F0C2: 3FD3F889 vs 3FD3F888) — FIA 720755825290487 2059 AS rec 227 DG 0.50658375 vs live 0.50658381.
             dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
-            _AK_RG_DGSM[] = dgsm
+            dgsmr[] = dgsm
             dg = dgsm * (1.0f0 - xdwt) + xdwt * dgk
         end
         (dbhk + dg) < AK_RG_DIAM[sp] && (dg = AK_RG_DIAM[sp] - dbhk)
@@ -185,6 +185,7 @@ function small_tree_growth!(s::StandState, stash, ::SoutheastAlaska; fint::Float
     scale2 = htg_period(s.variant) / fint               # SCALE2 = YR/FNT (YR = 10, ak/blkdat.f)
     trip = stash !== nothing && !isempty(stash.dgU)
     yr_now = current_cycle_year(s)
+    dgsmr = Ref(0f0)
     @inbounds for i in species_major_order(s)          # DO 30 ISPC / DO 25 I3 → I=IND1(I3)
         sp = Int(t.species[i]); d = t.dbh[i]
         d >= AK_RG_XMAX[sp] && continue
@@ -204,7 +205,7 @@ function small_tree_growth!(s::StandState, stash, ::SoutheastAlaska; fint::Float
                    (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : lthg0)
             dglt = l == 0 ? t.diam_growth[i] : (l == 1 ? stash.dgU[i] : stash.dgL[i])
             htg, dbhs, dg, dgset = _ak_regent_slot(s, sp, h, d, bark, htgr0, lthg, dglt, d, con, scale1, scale2,
-                                                   false, false, xrhgro, xrdgro)
+                                                   false, false, xrhgro, xrdgro, dgsmr)
             if l == 0
                 t.ht_growth[i] = htg
                 if dgset

@@ -26,6 +26,7 @@ function r9_dvee_call(veq::Tuple{Int,Int}, eq::String, iforst::Int, d::Float32, 
                       mtops::Float32; bfpflg::Bool, spflg::Bool, live::Bool, bark::Float32, fclass::Int,
                       log_bf = nothing, log_ft3 = nothing)::R9Dvee
     tab, volspp = veq
+    h < 1f0 && return ntuple(_ -> 0f0, 7)                               # volinit.f:785-797: below 1 ft only the Jenkins biomass
     tab == 925 && return r9_hahn_nc250(volspp, d, h, prod01, mtopp, mtops)
     tab > 0 && return r9vol_dvee(volspp, tab, iforst, d, h, prod01, mtopp; bfpflg = bfpflg, spflg = spflg)
     d < 1f0 && return ntuple(_ -> 0f0, 7)

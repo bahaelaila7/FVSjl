@@ -54,7 +54,7 @@
 # all RETURN). A DFTM oracle must be relinked = a variant's .o set with the real
 # dftm/*.o swapped in for exdftm.o (see scratchpad/dftm/build_ie_dftm.sh).
 #
-# THIS PORT (chunk 0 — keyword reader + RNG, INERT seam):
+# THIS PORT (chunk 0 — keyword reader + RNG, reader and generator):
 #   * `kw_dftmin!`  — faithful DFTMIN block reader → `s.dftm` (DftmState).
 #   * `dftm_rand!` / `dftm_seed!` — the TMRANN LCG + TMRNSD reseed (bit-exact).
 #   * `dftm_defaults!` — TMINIT defaults; `dftm_igfcod` variant crosswalk.
@@ -525,9 +525,8 @@ end
 Parse the `DFTM … END` block (dftm/dftmin.f). Faithfully sets the TMCOM1/UPPER/
 LOWER/TMEGGS-equivalent state on `s.dftm` and consumes sub-keyword records up to
 `END`, exactly as FVS `DFTMIN` does. The block is entered by the top-level DFTM
-keyword (keywds option 7). No per-cycle engine seam is wired yet, so this is
-INERT: a stand carrying a DftmState still projects byte-identically to one
-without DFTM.
+keyword (keywds option 7), which FVSjl rejects with FVS11 as live does unless
+`with_disabled_insects` is on; there dftm_predict!/dftm_apply! run the outbreak.
 
 Sub-keywords ported (state-setting): END, REPORT, DATELIST(report-only), NODFRUN,
 NOGFRUN, MANSCHED, DEBUG, RANNSEED, WEIGHT, NUMCLASS, RANLARVA, DETLARVA,
@@ -724,14 +723,9 @@ end
 #     (draws 1-78); and the DO-380 per-tree PRTOPK + K≥2 RANDOM continuation
 #     (draws 79-98).  Test: test_dftm.jl "TMRANN stream".
 #   * dftm_inscyc! (inscyc.f) cycle-forcing transform — VALIDATED (golden IY
-#     schedule 1990 2000 2005 2010 2020 2030 2040, ISPOT/IFINT).  Ported as a
-#     pure function; NOT yet called by the engine.
+#     schedule 1990 2000 2005 2010 2020 2030 2040, ISPOT/IFINT).
 #       Test: test_dftm.jl "INSCYC cycle-forcing".
-#   * STILL engine-inert (no simulate.jl seam wires DFTM into a projection): the
-#     gated TMCOUP coupling seam (predict-phase DFTMGO+TMBMAS → gradd TMCOUP) that
-#     calls dftm_inscyc!/dftm_garbel/dftm_alloc_eggs!/dftmod!/the damage fns in
-#     order, and the end-to-end .sum-DELTA, are the remaining DFTM work (see the
-#     DFTM handoff memory note).
+#   * dftm_schedule!/dftm_predict!/dftm_apply! wire them into the projection, for with_disabled_insects only.
 # =============================================================================
 # The upper (regional, module S(0)) + lower (per tree-class, module S(1)) coupled
 # G/F/Y state equations of Overton–Colbert–White, integrated over the FVS 5-year
