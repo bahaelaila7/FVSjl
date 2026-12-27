@@ -68,9 +68,7 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
-    # DBSCLSUM's species strings: static locals, so the "--" row of a cycle without a qualifying species repeats the species of the
-    # last row; with no row before it they are NUL, the INSERT fails and ICLIM=0 stops the table (−1).
-    dbs_lastsp::Int32
+    dbs_stop::Bool            # ICLIM = 0 after a "--" row (_clim_db_rows!)
 end
 
 """
@@ -472,7 +470,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, Int32(0))
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, false)
 end
 
 """
@@ -687,15 +685,15 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     return out
 end
 
+"""
+    _clim_db_rows!(c, rep) -> rows for FVS_Climate
+
+DBSCLSUM (dbsqlite/dbsclsum.f:56-79) finds no species for the "--" row and builds its INSERT from three names it never set: the
+statement fails and ICLIM = 0 stops the table for the rest of the stand (MEASURED FVSie_up, test_report_climate).
+"""
 function _clim_db_rows!(c::ClimateState, rep::Vector{NamedTuple})
-    out = NamedTuple[]
-    for r in rep
-        c.dbs_lastsp < 0 && break
-        r.sp == 0 && c.dbs_lastsp == 0 && (c.dbs_lastsp = Int32(-1); break)
-        r.sp == 0 || (c.dbs_lastsp = Int32(r.sp))
-        push!(out, merge(r, (sp = Int(c.dbs_lastsp),)))
-    end
-    return out
+    c.dbs_stop |= any(r -> r.sp == 0, rep)
+    return c.dbs_stop ? NamedTuple[] : rep
 end
 
 # POTESTAB(I) per species (clauestb.f:80-113), with the AUTOESTB values in force (clinit.f's defaults without a card) — clauestb

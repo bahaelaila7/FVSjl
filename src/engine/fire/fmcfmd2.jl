@@ -155,6 +155,7 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
     j = min(length(lfm), 2)
     out = Tuple{Int,Float32}[]
     if j == 0
+        rpt(s, "(/1X,'*** FFE MODEL WARNING: NO AVAILABLE FUEL MODELS:',/1X,'*** FUEL MODEL SET TO FM 8',/1X)")
         push!(out, (8, 1f0)); rcdset!(s, 2)                     # no model can be picked: FM 8 + RCDSET(2) (fmcfmd2.f:422-430)
     elseif lowdi[1] <= 0f0 || j == 1
         push!(out, (lfm[1], 1f0))

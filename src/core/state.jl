@@ -233,8 +233,9 @@ mutable struct CfimState
     atemp::Float32
     set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
     set_calc::Bool
+    nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years and stands
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)

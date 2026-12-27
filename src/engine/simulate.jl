@@ -516,10 +516,11 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     # ffert.f:99-133 — three warnings that only raise the exit code (RCDSET 1): a partial-cycle effect, a habitat (ICL5)
     # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP from the current records, which are not
     # updated yet, so it is DENSE's; a 0/0 is NaN and never warns).
-    iflen != 10 && rcdset!(s, 1)
-    _ev_cur_icl5(s) in (520, 530) || rcdset!(s, 1)
+    iflen != 10 && (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: FERTILIZER EFFECT IS BEING APPLIED FOR ',I2,' OF ',I2,' YEARS.  BIASED ESTIMATES MAY RESULT.')", iflen, ifint))
+    _ev_cur_icl5(s) in (520, 530) || (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: HABITAT CODE:',I4,' IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')", _ev_cur_icl5(s)))
     let rsp = _ev_reldsp(s)
-        (rsp[3] + rsp[4]) / s.plot.relative_density < 0.5f0 && rcdset!(s, 1)
+        (rsp[3] + rsp[4]) / s.plot.relative_density < 0.5f0 &&
+            (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: SPECIES COMPOSITION IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')"))
     end
     feff = c.ifert_eff
     t = s.trees; ba = s.plot.basal_area
@@ -2447,7 +2448,7 @@ function run_keyfile(keypath::AbstractString;
         if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
             cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
             cover_run_rows!(cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
-            cover_report(cv, cio, String(sid), mid, strip(s.control.title))
+            cover_report(cv, cio, String(sid), mid, strip(s.control.title); s = s)
             nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
             for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === rep ? "" : String(take!(cio))))
                 (isempty(path) || isempty(txt)) && continue

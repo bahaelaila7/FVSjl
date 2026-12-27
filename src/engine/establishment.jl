@@ -1497,6 +1497,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         end
         if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
             resize!(due, length(due) - _ncan); rcdset!(s, 1)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
+            rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", _ncan)
         end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end
@@ -1951,6 +1952,17 @@ function esnutr_opts!(s::StandState)
     return s
 end
 
+const _ESN_STALE = "(/'REGENERATION MODEL CANNOT PREDICT REGENERATION TALLIES BEYOND 20 YEARS FROM DATE OF DISTURBANCE',/,'DISTURBANCE DATE=',I6,'  TALLY DATE=',I6,'  TALLY=',I3)"
+"A message of ESNUTR on the main report. The tally decision is evaluated more than once in a cycle; FVS makes it once."
+function _esn_msg(s, icyc::Integer, f::String, list...)
+    rpt_on(s) || return
+    e = _mrep(s).e; key = (Int(icyc), f)
+    get(e, :esn_msg, nothing) == key && return
+    e[:esn_msg] = key; rpt(s, f, list...)
+    return
+end
+_esn_nostock(s, icyc, kdt) = _esn_msg(s, icyc, "(/'NOTE: NONE OF THE PLOTS ARE STOCKABLE.  STAND ID: ',A,'; YEAR=',I5)", rpad(first(strip(s.plot.stand_id), 26), 26), kdt)
+
 """
     esnutr_user_tally(s, icyc, kdt) -> (chosen, ntodo, ntally, idsdat, stale, lone)
 
@@ -1985,7 +1997,9 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
             end
             ifind = best[2]
             (ifind == 0 || Int(get(st, ifind, Int32(0))) <= idsdat) && (ntally = 1)   # KD.GT.0 .OR. IST.LE.IDSDAT
+            ntally == 1 && _esn_msg(s, icyc, "(/'TALLYTWO CHANGED TO TALLYONE. YEAR=',I4)", kdt)
         end
+        stale && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, ntally)
         return (chosen = chosen, ntodo = length(f), ntally = ntally, idsdat = idsdat, stale = stale, lone = true)
     end
     f = _esnutr_opfind(s, Int32(427), icyc)
@@ -1995,6 +2009,7 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     end
     isq == 0 && return (chosen = 0, ntodo = 0, ntally = 0, idsdat = 0, stale = false, lone = false)
     idsdat = ydate(best)
+    kdt + 1 - idsdat > 20 && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, Int(s.estab.prep_ntally))   # NTALLY as the last tally left it
     return (chosen = f[isq], ntodo = isq, ntally = 1, idsdat = idsdat, stale = kdt + 1 - idsdat > 20, lone = false)
 end
 
@@ -2145,6 +2160,7 @@ function estab_prep_esnutr!(s::StandState)
             end
         end
     end
+    (ntally > 0 && estab_ipinfo4(s)) && _esn_nostock(s, icyc, kdt)
     estab_ipinfo4(s) && (ntally = chosen = 0)           # strp/esnutr.f:296 GOTO 300: no ESTAB, the tally deleted, not done
     est.cyc_ntally = Int32(ntally); est.cyc_ntally_year = yr
     if ntally > 0

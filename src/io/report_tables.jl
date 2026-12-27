@@ -154,15 +154,18 @@ mr_climrept(s) = rpt_on(s) && get(_mrep(s).e, :climrept, false)::Bool
 # CLAUESTB (clim/base/clauestb.f:117-166): the climate viability report of CLIMREPT.
 function mr_climate!(s, year::Int, rows::Vector)
     mr_climrept(s) || return
+    met = _metric_variant(s.variant)          # metric/clim/clauestb.f (BC): BA and TPA per hectare, the regeneration as it is
     first_call = !gen_has(s, :clim); gen_id!(s, :clim); io = gen_open!(s, :clim)
     if first_call
         ffmt(io, "(/T8,'CLIMATE-FVS VERSION 2.0 VIABILITY AND EFFECTS REPORT'/,69('-')/T11,'SP VIA-',14X,'VIAB. dCLIM GROWTH SITE MXDEN AUTOESTB'/" *
-                 "'YEAR SPEC BILITY  BA/A    TPA   MORT  MORT MULT   MULT  MULT   TPA'/'---- ---- ------ ------ ------ ----- ----- ----- ----- ----- --------')")
+                 (met ? "'YEAR SPEC BILITY  BA/HA   TPH   MORT  MORT MULT   MULT  MULT   TPH'/" : "'YEAR SPEC BILITY  BA/A    TPA   MORT  MORT MULT   MULT  MULT   TPA'/") *
+                 "'---- ---- ------ ------ ------ ----- ----- ----- ----- ----- --------')")
     else
         println(io)
     end
     for r in rows
-        ffmt(io, "(I4,3X,A2,F7.3,F7.2,F7.1,5F6.3,F9.1)", year, r.sp == 0 ? "--" : rpad(_jsp(s.coef, r.sp), 2), r.viab, r.ba, r.tpa, r.mort1, r.mort2, r.gmult, r.sitgm, r.mxden, r.potestab)
+        ffmt(io, "(I4,3X,A2,F7.3,F7.2,F7.1,5F6.3,F9.1)", year, r.sp == 0 ? "--" : rpad(_jsp(s.coef, r.sp), 2), r.viab, met ? r.ba * FT2PACRE_TO_M2PHA : r.ba, met ? r.tpa / 0.4046945f0 : r.tpa,
+             r.mort1, r.mort2, r.gmult, r.sitgm, r.mxden, r.potestab)
     end
     return
 end

@@ -71,8 +71,9 @@ function _fm_mort!(io, s, burns)
 end
 
 _fm_models(m, w) = (r = [(Int(m[k]), Int(w[k])) for k in eachindex(m) if m[k] != 0]; isempty(r) ? [(0, 0)] : r)
+_fm_models(m, w, nf::Int) = any(!=(0), m) ? _fm_models(m, w) : fill((0, 0), nf)
 function _fm_pot!(io, s, rows)
-    met = _met(s); two = s.variant isa Southern || s.variant isa CentralStates; r32 = "-"^132
+    met = _met(s); cfim = met && s.control.cfim.on; two = s.variant isa Southern || s.variant isa CentralStates; r32 = "-"^132
     _fm_head(io, s, :pot, 132, " "^40 * "POTENTIAL FIRE REPORT (BASED ON STOCKABLE AREA)")
     if met
         println(io, "FIRE        WIND  TEMP ----- FUEL MOISTURE CONDITIONS (PERCENT) ------")
@@ -81,12 +82,13 @@ function _fm_pot!(io, s, rows)
         println(io, "FIRE        WIND   TEMP ------------- FUEL MOISTURE CONDITIONS (PERCENT) ---------------")
         println(io, "CONDITION   (MPH)   (F) 0-0.25\"  0.25-1\"   1-3\"     3\"+   DUFF    LIVE WOODY   LIVE HERB")
     end
-    cond = rows[1][2].cond
+    cond = rows[1][2].cond; tm = rows[1][2].tmois
     for (k, lab) in enumerate(("SEVERE  ", "MODERATE"))
         c = cond[k]
         if met
+            m = 100f0 .* (tm[k][1, 1], tm[k][1, 2], tm[k][1, 3], tm[k][1, 4], tm[k][1, 5], tm[k][2, 1], tm[k][2, 2])
             t = unsafe_trunc(Int, Float32(c.potemp) * 0.554f0 + (-17.7f0))
-            ffmt(io, "('$lab',3X,F5.1,3X,I3,2X,F5.0,5X,4(F5.0,3X),2(4X,F5.0,3X),3(F4.0,2X))", Float32(c.wind) * 1.609f0, t, c.mois..., _fm_bui(s, c.mois[5])...)
+            ffmt(io, "('$lab',3X,F5.1,3X,I3,2X,F5.0,5X,4(F5.0,3X),2(4X,F5.0,3X),3(F4.0,2X))", Float32(c.wind) * 1.609f0, t, m..., _fm_bui(s, m[5])...)
         else
             ffmt(io, "('$lab',3X,F5.1,3X,I3,2X,F5.0,5X,4(F5.0,3X),2(4X,F5.0,3X))", c.wind, c.temp, c.mois...)
         end
@@ -97,6 +99,11 @@ function _fm_pot!(io, s, rows)
         ffmt(io, "(6X,12('-'),' BASE BULK   ',1X,35('-'),7X,'FUEL MODELS (SEV.)',17X,'FUEL MODELS (MOD.)')")
         ffmt(io, "(6X,'SEVERE MODER HT  DENSTY ',2X,'SEV. MOD. SEV.  ','MOD.   SEV.  MOD.   ',31('-'),3X,31('-'))")
         ffmt(io, "('YEAR   FT     FT   FT   KG/M3   %BA  %BA (MER CU VOL)  (T/A <2.5) ',1X,4(' MOD %WT'),2X,4(' MOD %WT'))")
+    elseif cfim
+        println(io, "     FL(M) FIRE SURFACE  TOTAL    BYRAM    INTSY CNPY CNPY  POTENTIAL MORTALITY POTEN. SMOKE", " "^16, "%CROWN    POT. CONS (SEV)")
+        println(io, "     TOTAL TYPE   ROS (M/MIN)    INTENSTY  CLASS BASE BULK  ", "-"^19, " ", "-"^12, "   FUEL MODELS    BURN        PROP.")
+        ffmt(io, "(5X,5('-'),1X,4('-'),2(1X,7('-')),2X,8('-'),2X,5('-'),'  HT DNSTY  SEV  MOD   SEV  MOD   SEV  MOD   ',15('-'),1X,7('-'),1X,15('-'))")
+        ffmt(io, "('YEAR  S  M S  M  S   M   S   M ',4X,'S   M   S  M   M  KG/M3  %BA  %BA  TOT CU VL  (T/H <2.5) ',2(' MOD %WT'),2X,'S   M   SML  LRG  DUF+LIT')")
     elseif met
         println(io, "       FLAME LENGTH  (M)  FIRE  PROB OF  TORCH  CROWN CNPY CANPY    POTENTIAL MORTALITY  POTEN. SMOKE")
         ffmt(io, "(6X,' SURFACE     TOTAL  TYPE TORCHING',2('  INDEX'),' BASE BULK   ',22('-'),1X,12('-'),11X,'FUEL MODELS')")
@@ -116,10 +123,18 @@ function _fm_pot!(io, s, rows)
                  Int(r.mort_ba_sev), Int(r.mort_ba_mod), Int(r.mort_vol_sev), Int(r.mort_vol_mod), r.smoke_sev, r.smoke_mod, rpad(list(r.smod, r.swt), 32), list(r.fmod, r.fwt))
         elseif met
             ftm(x) = Float32(x) * 0.3048f0; vo(x) = _ffix(Float32(x) * 0.0699713f0); smk(x) = Float32(x) * _CONV_TONS
+            if cfim            # FORMAT 69; the last three heading groups have no columns in the row
+                a = r.cfim_sev; b = r.cfim_mod
+                ffmt(io, "(I4,2(1X,F5.1),2(1X,I3),1X,A1,2X,A1,2(1X,F3.1),2(1X,I4),2(1X,I1),1X,I3,2X,F5.3,2(2X,I3),2X,I4,1X,I4,2X,F4.2,1X,F4.2,2X,8(1X,I3))", yr, ftm(r.surf_sev),
+                     ftm(r.surf_mod), _ffix(ftm(r.tot_sev) + 0.5f0), _ffix(ftm(r.tot_mod) + 0.5f0), first(r.type_sev, 1), first(r.type_mod, 1), a.ros, b.ros, _ffix(a.byram),
+                     _ffix(b.byram), a.fcls, b.fcls, _ffix(Float32(r.canopy_ht) * 0.3048f0), r.cbd, Int(r.mort_ba_sev), Int(r.mort_ba_mod), vo(r.povolk_sev), vo(r.povolk_mod),
+                     smk(r.smoke_sev), smk(r.smoke_mod), _fm_models(r.fmod, r.fwt, r.nfmods)...)
+                continue
+            end
             ffmt(io, "(I4,2(1X,F5.1),2(1X,I3),1X,A1,2X,A1,2(1X,F4.2),2(1X,F6.1),1X,I4,1X,F5.3,2(2X,I3),1X,I5,1X,I6,2X,F4.2,1X,F4.2,2X,8(1X,I3))", yr, ftm(r.surf_sev), ftm(r.surf_mod),
                  _ffix(ftm(r.tot_sev) + 0.5f0), _ffix(ftm(r.tot_mod) + 0.5f0), first(r.type_sev, 1), first(r.type_mod, 1), r.ptorch_sev, r.ptorch_mod, Float32(r.torch_index) * 1.609f0,
                  Float32(r.crown_index) * 1.609f0, _ffix(Float32(r.canopy_ht) * 0.3048f0), r.cbd, Int(r.mort_ba_sev), Int(r.mort_ba_mod), vo(r.povolk_sev), vo(r.povolk_mod),
-                 smk(r.smoke_sev), smk(r.smoke_mod), _fm_models(r.fmod, r.fwt)...)
+                 smk(r.smoke_sev), smk(r.smoke_mod), _fm_models(r.fmod, r.fwt, r.nfmods)...)
         else
             ffmt(io, "(I4,2(1X,F5.1),2(1X,I3),1X,A1,2X,A1,2(1X,F4.2),2(1X,F6.1),1X,I3,1X,F6.3,2(2X,I3),1X,I5,1X,I6,1X,F4.2,1X,F5.2,2X,8(1X,I3))", yr, r.surf_sev, r.surf_mod,
                  _ffix(Float32(r.tot_sev) + 0.5f0), _ffix(Float32(r.tot_mod) + 0.5f0), first(r.type_sev, 1), first(r.type_mod, 1), r.ptorch_sev, r.ptorch_mod, r.torch_index, r.crown_index,
@@ -263,7 +278,7 @@ function fm_soilheat!(s, year::Int, mois::Matrix{Float32}, burnseas::Int, crburn
         return
     end
     io = gen_open!(s, :soil); println(io); println(io, "-"^75)
-    ffmt(io, "(T15,'FOFEM SOIL HEATING ESTIMATES FOR SIMULATED FIRES'/'STAND ID: ',A26,' MGMT ID: ',A4,T65,'DEPTH WHERE'/" *
+    ffmt(io, "(T14,'FOFEM SOIL HEATING ESTIMATES FOR SIMULATED FIRES'/'STAND ID: ',A26,' MGMT ID: ',A4,T64,'DEPTH WHERE'/" *
              "'      --TEMP IN CELCIUS AT THESE DEPTHS BELOW SURFACE (CM)---  TEMP EXCEEDS')", rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4))
     println(io, "YEAR ", join(lpad(i, 4) for i in 0:13), "   60  275 C"); println(io, "-"^75)
     println(io, lpad(year, 4), " ", join(lpad(x, 4) for x in tmp), lpad(d60, 5), lpad(d275, 5))

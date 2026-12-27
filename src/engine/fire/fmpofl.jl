@@ -22,12 +22,12 @@ FMFINT's weighted pass over the selected fuel models (fmfint.f:73-419, the FTYP�
 intensity, flame from the WEIGHTED Byram, and the weighted Rothermel intermediates SSIGMA/SRHOBQ/SXIR/SIRXI/
 SPHIS/SFRATE/SCBE, plus HPA = SXIR·384/SSIGMA — each accumulated `x·FWT` in model order, in REAL*4.
 """
-function _pofl_fmfint(s::StandState, models, mois::AbstractMatrix{Float32}, fwind::Float32, dpmod::Float32)
+function _pofl_fmfint(s::StandState, models, mois::AbstractMatrix{Float32}, fwind::Float32, dpmod::Float32; year::Int = Int(current_cycle_year(s)))
     byram = 0f0; ssig = 0f0; srho = 0f0; sxir = 0f0; sirxi = 0f0; sphis = 0f0; sfrate = 0f0; scbe = 0f0
     dlast = 0f0                                                        # the common DEPTH FMFINT's last FMGFMV leaves
     for (fm, w) in models
         (fm == 0 || w <= 0f0) && continue                              # fmfint.f:89
-        load, sav, depth, mext = fmgfmv(s, fm, mois)
+        load, sav, depth, mext = fmgfmv(s, fm, mois; year = year)
         s.control.fatal && break                                       # fmgfmv.f:130-132 ⇒ RETURN (fmfint.f IRTNCD test)
         depth *= dpmod; dlast = depth
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
@@ -391,7 +391,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                                     shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
         fs.swind = swind_save
         base_models === nothing && (base_models = models)
-        f = _pofl_fmfint(s, models, mois, fwind, dpmod)
+        f = _pofl_fmfint(s, models, mois, fwind, dpmod; year = Int(year))
         s.control.fatal && return nothing         # fmpofl.f:148-150 FMFINT's FMGFMV ERRGRO(.FALSE.,4) ⇒ RETURN, no DBSFMPF row
         # USECFIM (metric/fire/vbase/fmpofl.f:174-185): FMCONS for the consumption, then CFIM's intensity, flame and ignition
         cs = s.control.cfim; ci = nothing
@@ -406,7 +406,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         cfir = east ? (; cftype = "SURFACE", crburn = 0f0, oinit = -1f0, oact = -1f0, rfinal = f.sfrate) :
                       _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod)
         if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
-            cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1])..., oinit = -1f0, oact = -1f0)
+            cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1]; fuel = cs.input[25], tcload = Float32(cf.tcload))..., oinit = -1f0, oact = -1f0)
             rfin = cfir.rfinal                         # set whatever CBD is
         end
         (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)
@@ -429,6 +429,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                                            fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs),
                  bcrown0 = _pofl_bcrown_cwd2b(fs, cfir.crburn, psburn), models = collect(models), prewnd,
                  sfrate = f.sfrate, sxir = f.sxir,
+                 cfim = ci === nothing ? nothing : (; ros = ci.ros * 0.3048f0, byram = ci.byram / 0.3048f0, fcls = cfir.fcls),   # PROS, PBYRAM, PFCLS
                  potemp, mois)
     end
     # DBSFMPF gets the severe models copied up to NFMODS (fmpofl.f:230-236) but the whole common FMOD for the moderate ones.
@@ -450,6 +451,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             smod, swt, fmod, fwt, year = Int(year), cyclen = cyclen,
             eff = ((sc[1].pflam, sc[1].sch, sc[1].crburn, sc[1].burnseas, sc[1].psburn, sc[1].tsbase, sc[1].bcrown0),
                    (sc[2].pflam, sc[2].sch, sc[2].crburn, sc[2].burnseas, sc[2].psburn, sc[2].tsbase, sc[2].bcrown0)),
+            cfim_sev = sc[1].cfim, cfim_mod = sc[2].cfim,
+            nfmods = isempty(sc[2].models) ? s.control.cfim.nfmods : length(sc[2].models),   # ON without a fire: FMUSRFM zeroed FMOD, NFMODS stays
             povolk_sev = 0f0, povolk_mod = 0f0,                                  # raw POVOLK (metric DBSFMPF converts)
             # the FMPOFL COMMON the POTSRATE/POTREINT/POTFTYPE/FUELMODS event-monitor functions read (fmpofl.f:207-220):
             # SFRATE, RFINAL (SN/CS never run FMCFIR and a CBD≤0 FMCFIR returns early ⇒ RFINAL keeps its last value, zero COMMON
@@ -458,6 +461,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             ev = (; sfrate = (sc[1].sfrate, sc[2].sfrate), rfinal = (rfk[1], rfk[2]),
                   sxir = (sc[1].sxir, sc[2].sxir), cftype = east ? ("", "") : (sc[1].cftype, sc[2].cftype),
                   fmods = sc[2].models, potkil = (0f0, 0f0)),
+            tmois = (sc[1].mois, sc[2].mois),             # the text report's conditions rows; the metric table has its own (cmois)
             cond = ntuple(k -> (m = cmois[k];
                                 (; wind = sc[k].prewnd, temp = unsafe_trunc(Int, sc[k].potemp), potemp = Float32(sc[k].potemp),
                                  mois = (100f0 * m[1, 1], 100f0 * m[1, 2], 100f0 * m[1, 3], 100f0 * m[1, 4], 100f0 * m[1, 5],

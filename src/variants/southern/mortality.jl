@@ -363,6 +363,8 @@ function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float3
         (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
     end
     if tmore > tpacls
+        rpt(s, "(/,2('***************'/),'WARNING: FOR ALTERNATE MORTALITY, TPA IN DBH CLASS OF ',F8.1,' TREES/ACRE IS LESS THAN THE ADDITIONAL MORTALITY TPA'," *
+               "/,9X,' OF ',F8.1,' TREES/ACRE.  ALTERNATE MORTALITY CANCELLED.',/2('***************'/),/)", tpacls, tmore)
         @warn "MORTMSB: additional mortality target ($(round(tmore; digits=1)) TPA) exceeds the TPA in the DBH class " *
               "($(round(tpacls; digits=1))); alternate mortality cancelled this cycle."
     elseif tpacls > 0f0

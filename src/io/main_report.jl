@@ -487,9 +487,15 @@ function mr_sumout!(s)                                                    # disp
     m = _mrep(s); m === nothing && return
     io = m.out
     _grohed(io, s)
+    if s.control.lbsets && s.control.stand_labels !== nothing          # LBSPLW (base/lbsplw.f): 100 characters a line
+        l = collect(_case_groups(s.control))
+        for (k, i) in enumerate(1:100:length(l))
+            ffmt(io, k == 1 ? "(/'STAND POLICIES:',T19,A)" : "(T19,A)", String(l[i:min(i + 99, length(l))]))
+        end
+    end
     if !_table_off(s, 3)
         ffmt(io, "(/'STAND ID: ',A26,4X,'MGMT ID: ',A4,4X,A/)", rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4),
-             (t = rstrip(first(s.control.title, 72)); isempty(t) ? " " : t))
+             String(rstrip(first(s.control.title, 72))))
         ffmt(io, s.variant isa Ontario ? _SUMOUT_HEAD_ON : s.variant isa BritishColumbia ? _SUMOUT_HEAD_BC : _SUMOUT_HEAD)
         for r in m.sumrows; write_sum_row(io, r; metric = _metric_variant(s.variant)); end
     end
