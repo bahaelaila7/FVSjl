@@ -111,6 +111,7 @@ mutable struct PpeRun
     # interaction
     gp::WwpbGP
     wwpb::Any                        # WwpbPpe, set by BMPPIN
+    written::Set{String}             # files this run has begun (ppe_write_file!)
     wctx::Any                        # WwpbPpeCtx and the beetle's stand arrays
     svs_n::Int; svs_com::Any         # NIMAGE, and the stand whose SVS arrays are the common ones
     pause_file::String
@@ -140,7 +141,8 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, nothing, 0, nothing, String(pause_file), nothing)
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing)
+    _pm(P) && (P.hv.hxsize = 0.4046945f0)                                # metric/ppbase/hvinit.f: ACRtoHA, though the other uses take acres
     kr.rep_state = ms
     return P
 end
@@ -173,7 +175,7 @@ const _PPERR = Dict(
 "PPERRP (pperrp.f): PPE's error messages. `lretrn = false` stops the program."
 function pperrp!(P::PpeRun, lretrn::Bool, n::Int)
     txt, sev = _PPERR[n]
-    pw(P, "(/' *******   PPE',I2.2,' ERROR:  ',A)", n, txt)
+    pw(P, "(/' ********   PPE',I2.2,' ERROR:  ',A)", n, txt)
     n == 10 && pw(P, "(T27,'STAND TABLES CAN NOT BE PROCESSED.')")
     rcdset!(P.ms, sev)
     lretrn || throw(PpeStop())
@@ -413,7 +415,7 @@ function ppe_begin!(P::PpeRun, t::PpeStand)
     s = t.s; c = s.control
     ffe = s.fire !== nothing && s.fire.active
     carb = (ffe && (c.carbon_report_on || c.ffe_snagsum || mr_wants(s, :fuels, :dwv, :dwc))) ? Tuple[] : nothing
-    pf = (ffe && c.potfire_report_on) ? Tuple[] : nothing
+    pf = (ffe && (c.potfire_report_on || P.hv.ihvext == 1)) ? Tuple[] : nothing     # external selection wants FMPOFL's kill also without the report
     hc = (ffe && mr_wants(s, :hrv)) ? Tuple[] : nothing
     _mrep(s).e[:ffe] = (; carb = carb, pf = pf, hc = hc)
     t.run = sum_begin(devnull, s; period = 10, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
@@ -591,7 +593,7 @@ function ppe_master_cycle!(P::PpeRun)
     # ALSTD1: the modes of the stands (GPLOAD) and the harvest policies
     for t in P.st; t.ipmode = 1; end
     gp_cycl!(P.gp, P.miy[P.micyc-1], P.miy[P.micyc])
-    for i in P.gp.cur, j in P.gp.lists[i].stands; P.st[j].ipmode = 2; end
+    for i in P.gp.cur, j in P.gp.lists[i].stands; 1 <= j <= nostnd(P) && (P.st[j].ipmode = 2); end      # the entry 10000 (MXSTND) of a landscape option is no stand, nor is 0, a name that was not found
     ppe_bmsetp!(P)
     P.hv.lhvall && hvaloc!(P)
     P.isnsrt = sort(P.isnsrt; by = i -> P.st[i].cisn)
@@ -695,12 +697,10 @@ function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,N
     isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
     P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
     cd(dirname(abspath(keypath))) do
-        with_disabled_insects() do                                       # PPE links the pine beetle, so BMIN is read
-            try
-                ppe_main!(P)
-            catch e
-                e isa PpeStop || rethrow()
-            end
+        try
+            ppe_main!(P)
+        catch e
+            e isa PpeStop || rethrow()
         end
         for (u, b) in P.files
             haskey(kr.units, u) && write(kr.units[u], copy(b).data[1:b.size])
@@ -710,7 +710,9 @@ function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,N
     bml, bmc = P.wctx === nothing ? ("", "") : (str(P.wctx.ctx.bml), str(P.wctx.ctx.bmc))         # bmout.f: <keyword file>.bml and .bmc
     stem = first(splitext(abspath(keypath)))
     isempty(bml) || write(stem * ".bml", bml); isempty(bmc) || write(stem * ".bmc", bmc)
+    bmt = P.wctx === nothing ? fill("", 4) : str.(P.wctx.ctx.bo_tab)                              # the tables of BMIN: .bmm, .bmt, .bmb, .bmv
+    for (x, b) in zip((".bmm", ".bmt", ".bmb", ".bmv"), bmt); isempty(b) || write(stem * x, b); end
     code = maximum(t -> Int(t.s.control.error_code), P.st; init = Int(P.ms.control.error_code))
     return (; out = str(ppo(P)), sum = haskey(P.files, 4) ? str(P.files[4]) : "",
-            units = Dict(u => str(b) for (u, b) in P.files if u != 4), notes = str(P.log), bml, bmc, status = fvs_exit_status(code), run = P)
+            units = Dict(u => str(b) for (u, b) in P.files if u != 4), notes = str(P.log), bml, bmc, bmt, status = fvs_exit_status(code), run = P)
 end

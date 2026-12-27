@@ -182,19 +182,23 @@ end
 _pad26(s::AbstractString) = rpad(first(s, 26), 26)
 
 """
-    wwpb_ppe_init(maxsp) -> WwpbPpe
+    wwpb_ppe_init(v::AbstractVariant) -> WwpbPpe
 
-BLOCK DATA bmblkdbm.f (the FVSppbmp link: Blue Mountains, MAXSP=18 — no default hosts; HSPEC is
-set only by BMPARM) followed by BMINIT (bminit.f:57-206, called from BMPPIN on its first call).
+BLOCK DATA bmblkd<var>.f (no default hosts; HSPEC is set only by BMPARM) followed by BMINIT (bminit.f:57-206, called
+from BMPPIN on its first call). The seven files differ only in ISPFLL, the snag fall class of each species, and only the
+variants that have one were ever linked with the beetle (`wwpb_ppe_linked`). They were written for the species lists of their
+time: CR's has 24 values, NC's 11 and CA's 49, and NI's 11 species are the first of today's IE. A species without a value
+gets class 2 (medium), the class of every species for which the files name no rate of its own.
 """
-function wwpb_ppe_init(maxsp::Integer = 18)
-    maxsp == 18 || error("WWPB PPE: only the FVSppbmp (Blue Mountains, MAXSP=18) BLOCK DATA is ported")
+function wwpb_ppe_init(v::AbstractVariant)
+    fall = _wwpb_ispfll(v); maxsp = nspecies(v)
+    fall === nothing && error("WWPB PPE: no BLOCK DATA for variant $(variant_code(v))")
     upsiz = Int32[3, 6, 9, 12, 15, 18, 21, 25, 30, 50]          # bmblkdbm.f:74
     wpsiz = Int32[10, 20, 60]                                    # bmblkdbm.f:78
     p = WwpbPpe(Int(maxsp),
         true, Int32(1), Int32(2), false, Int32(2), Int32(5),     # LBMINT NBGEN NIBGEN IPSON IPSMIN IPSMAX
         0.9f0, zeros(Int32, 3, maxsp), Int32(0),                 # PFSLSH HSPEC IBADBB
-        upsiz, wpsiz, Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2, 2, 3, 3, 2, 2, 3, 2],   # bmblkdbm.f:84 ISPFLL
+        upsiz, wpsiz, Int32[get(fall, i, 2) for i in 1:maxsp],   # bmblkdbm.f:84 ISPFLL
         Float32[0.2, 0.1, 0.05], Int32[3, 3, 2], Int32(0),       # FALLRT ISCMIN PBSPEC (bmblkdbm.f DATA PBSPEC commented out ⇒ 0 until BMPARM)
         55329.0, 55329.0f0,                                      # BMS0 BMSS
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, 3, WWPB_NSCL),
@@ -213,6 +217,18 @@ function wwpb_ppe_init(maxsp::Integer = 18)
         WwpbGP())
     return p
 end
+
+# DATA ISPFLL of bmblkd{bm,ca,cr,nc,ni,so,wc}.f: 1 slow, 2 medium, 3 fast.
+_wwpb_ispfll(::BlueMountains) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2, 2, 3, 3, 2, 2, 3, 2]
+_wwpb_ispfll(::CentralCalifornia) = Int32[2, 3, 2, 3, 3, 3, 3, 2, 2, 2, 2, fill(2, 9)..., 3, 3, 3, 3, fill(2, 25)...]
+_wwpb_ispfll(::CentralRockies) = Int32[2, 2, 2, 2, 2, 1, 2, 1, 1, 2, 2, 2, fill(2, 12)...]
+_wwpb_ispfll(::Klamath) = Int32[3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 2]
+_wwpb_ispfll(::InlandEmpire) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
+_wwpb_ispfll(::SouthCentralOregon) = Int32[2, 2, 3, 3, 2, 3, 2, 3, 3, 2, 3, 3, 3, 3, 3, 2, 3, 3, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2]
+_wwpb_ispfll(::WestCascades) = Int32[3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 2, 2, 2]
+_wwpb_ispfll(::AbstractVariant) = nothing
+"Was a landscape program with the pine beetle ever made for the variant (FVSppbmp, FVSppcap, FVSppcrp, FVSppncp, FVSppnip, FVSppsop, FVSppwcp)?"
+wwpb_ppe_linked(v::AbstractVariant) = _wwpb_ispfll(v) !== nothing
 
 # BMINIT (bminit.f:57-206). Float32 arithmetic in Fortran statement order.
 function wwpb_bminit!(p::WwpbPpe)

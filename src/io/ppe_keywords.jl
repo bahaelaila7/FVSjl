@@ -47,6 +47,7 @@ function ppin!(P::PpeRun)::Symbol
             errgro!(ms, 6; irecnt = kr.record_count)
             continue
         end
+        P.pdebug && rpt_keydmp(ms, kr, r)                                # keyrdr.f:171 LDEBUG
         k = String(strip(r.name))
         isempty(k) && continue                                           # TABLE(3) is blank: 1300 GOTO 10
         f = get(_PPIN, k, nothing)
@@ -382,20 +383,21 @@ _ppk("CVOUTPUT") do P, r, k
 end
 
 # ── options for the harvest policies ──────────────────────────────────────────────────────────────────────
+_pm(P::PpeRun) = _metric_variant(P.variant)                             # metric/ppbase/ppin.f
 _ppk("MXCLRCUT") do P, r, k
     h = P.hv
-    r.present[1] && (h.hvmxcc = r.values[1])
+    r.present[1] && (h.hvmxcc = r.values[1] * (_pm(P) ? HA_TO_ACRE : 1f0))
     h.lhvmxc = true
-    pw(P, "(/1X,A8,'   MULTISTAND POLICY SELECTION WILL LIMIT ','CONTIGUOUS CLEAR CUTS TO ',F6.2,' ACRES FOR SELECTED STANDS.'/" *
-          "T13,'STANDS WILL NOT BE SPLIT RESULTING IN ','TARGETS NOT BEING \"EXACTLY\" REACHED.')", k, h.hvmxcc)
+    pw(P, "(/1X,A8,'   MULTISTAND POLICY SELECTION WILL LIMIT ','CONTIGUOUS CLEAR CUTS TO ',F6.2,' " * (_pm(P) ? "HA" : "ACRES") * " FOR SELECTED STANDS.'/" *
+          "T13,'STANDS WILL NOT BE SPLIT RESULTING IN ','TARGETS NOT BEING \"EXACTLY\" REACHED.')", k, _pm(P) ? h.hvmxcc * ACRE_TO_HA : h.hvmxcc)
     h.lprtct = false
     return
 end
 _ppk("NBDENEFF") do P, r, k
     h = P.hv; h.lnedng = true
-    r.present[1] && (h.hxsize = r.values[1])
-    pw(P, "(/1X,A8,'   THE GROWTH OF EACH STAND IS PARTILY ','DEPENDENT ON THE STAND DENSITY OF IT''S NEIGHBORS.'," *
-          "/T13,'CALCULATIONS ASSUME ALL STANDS ARE HEXAGONS OF ',F6.1,' ACRES.')", k, h.hxsize)
+    r.present[1] && (h.hxsize = r.values[1] * (_pm(P) ? HA_TO_ACRE : 1f0))
+    pw(P, "(/1X,A8,'   THE GROWTH OF EACH STAND IS " * (_pm(P) ? "PARTIALLY" : "PARTILY") * " ','DEPENDENT ON THE STAND DENSITY OF IT''S NEIGHBORS.'," *
+          "/T13,'CALCULATIONS ASSUME ALL STANDS ARE HEXAGONS OF ',F6.1,' " * (_pm(P) ? "HECTARES" : "ACRES") * ".')", k, _pm(P) ? h.hxsize * ACRE_TO_HA : h.hxsize)
     h.lprtct && pw(P, "(T13,'THE \"EXACT\" OPTION HAS BEEN TURNED OFF.')")
     h.lprtct = false
     return
@@ -417,10 +419,10 @@ _ppk("NOTEXACT") do P, r, k
 end
 _ppk("DEFCCUT") do P, r, k
     h = P.hv
-    r.present[1] && (h.dctop = r.values[1])
-    r.present[2] && (h.dctpa = r.values[2])
+    r.present[1] && (h.dctop = r.values[1] * (_pm(P) ? M_TO_FT : 1f0))
+    r.present[2] && (h.dctpa = _pm(P) ? r.values[2] / HA_TO_ACRE : r.values[2])
     pw(P, "(/1X,A8,'   A STAND IS CONSIDERED CLEAR CUT WHEN ','THE TOP HEIGHT IS LESS THAN ',F6.1,' AND '/T13," *
-          "'THE DENSTIY IS IS LESS THAN ',F6.1,' TREES PER ACRE')", k, h.dctop, h.dctpa)
+          "'THE DENSTIY IS IS LESS THAN ',F6.1,' TREES PER " * (_pm(P) ? "HA" : "ACRE") * "')", k, _pm(P) ? h.dctop * FT_TO_M : h.dctop, _pm(P) ? h.dctpa * HA_TO_ACRE : h.dctpa)
 end
 _ppk("CMUNIT") do P, r, k
     P.hv.lhvunt = true
@@ -447,7 +449,8 @@ _ppk("AREALOCS") do P, r, k
     pw(P, "(/1X,A8,'   READ THE SIZE AND LOCATION FILE FROM DATA SET',' REFERENCE NUMBER = ',I4/T13,'LOCATIONS ARE SCALED ','BY ',E13.6," *
           "'; AREA DATA BY ',E13.6)", k, u, d, a)
     P.lareas = false
-    _ppe_spfile!(f -> splard!(P.sp, d, a, f), P, u, "(T13,I5,' STAND LOCATION RECORDS WERE READ.')")
+    _ppe_spfile!(f -> splard!(P.sp, d, _pm(P) ? (a <= 0f0 ? HA_TO_ACRE : a * HA_TO_ACRE) : a, f)      # metric/ppbase/splard.f
+                 , P, u, "(T13,I5,' STAND LOCATION RECORDS WERE READ.')")
     return
 end
 _ppk("NEIGHBOR") do P, r, k
@@ -474,7 +477,7 @@ _ppk("LDMGMTID") do P, r, k                                               # 7800
         occursin("-999", first(l, 80)) && break
         nread += 1
         isempty(ids) && continue
-        i = ppe_c26bsr(ids, ord, rpad(_wwpb_col(l, 1, 8), 26))              # RECORD(1:8): longer ids are not found
+        i = ppe_c26bsr(ids, ord, _wwpb_col(l, 1, 26))                       # RECORD(1:8) goes to a CHARACTER*26 argument, so the MGMTID is taken for a part of the stand's id
         i > 0 && (nchg += 1; P.st[i].mgmid = _wwpb_col(l, 10, 4))
     end
     if own
@@ -567,6 +570,10 @@ function ppe_system(P::PpeRun, cmd::AbstractString)
     return
 end
 _ppk("BMPPIN") do P, r, k
+    if !wwpb_ppe_linked(P.variant)                                       # exbm.f; its FORMAT does not fit its list, so FVS stops with a run-time error
+        pw(P, "(/1X,A8,'RECORD: ',I6,A8)", k, P.kr.record_count, "**NO BM "); errgro!(P.ms, 11)
+        return
+    end
     pw(P, "(/1X,A8,'   MULTI-STAND WESTWIDE PINE BEETLE OPTIONS:')", k)
     P.wwpb === nothing && (P.wwpb = wwpb_ppe_init(P.variant))
     P.wwpb.gp = P.gp

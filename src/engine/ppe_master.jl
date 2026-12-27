@@ -88,7 +88,7 @@ function ppe_read_master(path::AbstractString; dump::Bool = false)
         elseif k == "AREALOCS"
             _ppe_splard!(locs, kr, r.present[2] ? r.values[2] : 0.0f0, r.present[3] ? r.values[3] : 0.0f0)
         elseif k == "BMPPIN"
-            p === nothing && (p = wwpb_ppe_init(18))
+            p === nothing && (p = wwpb_ppe_init(BlueMountains()))
             kw_bmppin!(p, kr; stdids = copy(ids))
             ncall += 1
             dump && push!(dumps, sprint(io -> wwpb_ppin_dump(io, p, ncall)))

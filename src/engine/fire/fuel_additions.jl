@@ -338,7 +338,7 @@ The crown-lift term reads the CURRENT FMPROB and OLDCRW each year, so a fire's k
 (fmeff.f:498-503) shrink it at once — jl added a cycle-start total (MEASURED FVSie_g16 4769882010690 SIMFIRE 2014
 FMCADD: hard <0.25" +0.0183 live vs +0.0398 jl).
 """
-function fmcadd!(s::StandState; vtrip::Bool = false)
+function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
     t = s.trees; coef = s.coef
@@ -363,7 +363,7 @@ function fmcadd!(s::StandState; vtrip::Bool = false)
     c2 = fs.cwd2b
     @inbounds for dkcl in 1:4
         for sz in 0:5
-            down = c2[dkcl, sz + 1, 1]                 # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop
+            down = c2[dkcl, sz + 1, 1] / nyrs          # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop (not in PPE's trials)
             down > 0f0 && (cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0)
         end
     end

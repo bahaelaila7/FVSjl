@@ -16,7 +16,7 @@ function ppe_stoprt!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool, last::Bo
     P.navprt < 0 && return
     t = P.st[l.istnd]
     if lstart                                                            # once; ppe_rows does it on a copy, right after the stand is read
-        get(t.hv, :inv, false)::Bool && return
+        get(t.hv, :inv, false)::Bool && (m.ifst = 0; return)              # stoprt.f: IFST=0 after the inventory's record
         t.hv[:inv] = true
     elseif get(m.e, :prt_off, false)::Bool
         return
@@ -120,13 +120,13 @@ function ppe_onerpt(P::PpeRun, h, byc, r::Int)
 end
 
 # RPTWTR and GETPRT: print one report. GETPRT reads the species shares of the current trees of a cycle's record into one INTEGER
-# (IPSPCT for IOSPCT), so every label that follows in the record is taken three places too early: the volume lines show the labels of
-# the trees and of the volume before them, the sample trees those of the board feet, and the tree line keeps the inventory's.
+# (IPSPCT for IOSPCT), 4 bytes in the place of 12, so every label that follows in the record is taken 8 bytes too early: the volume
+# lines show the labels of the trees and of the volume before them, the sample trees those of the board feet, each of them cut at a
+# wrong place ("F2G" for DF2, GF2), and the tree line keeps the inventory's.
 function ppe_rptwtr(P::PpeRun, ents)
     (P.lsmpt || P.lsndcp) && ppe_close_heading!(P)
     io = ppo(P); s0 = P.st[P.istnd].s; s = deepcopy_report(s0); m = _mrep(s)
     m.jotree = Any[]; m.e = copy(m.e); m.e[:ppe] = false
-    m.out = P.lsndcp ? io : IOBuffer()
     ct0 = _NO_COMP
     for e in ents
         k = findlast(p -> p.loc == e.loc, P.prt)
@@ -142,17 +142,54 @@ function ppe_rptwtr(P::PpeRun, ents)
             lab(k) = [x[2] for x in get(m.comp, k, _NO_COMP)]
             st = vcat(lab(:ct), lab(:cv), lab(:mc), lab(:bv), [x[1] for x in m.samp])
             put(k, v) = (c = get(m.comp, k, _NO_COMP); m.comp[k] = ntuple(i -> (c[i][1], v[i]), 4))
-            put(:ct, [x[2] for x in ct0]); put(:cv, st[2:5]); put(:mc, st[6:9]); put(:bv, st[10:13])
-            m.samp = [(st[13+i], x[2:end]...) for (i, x) in enumerate(m.samp)]
+            by = join(rpad(first(x, 3), 3) for x in st); at(j) = by[3j+2:3j+4]            # the j-th label from byte 4 on
+            put(:ct, [x[2] for x in ct0]); put(:cv, at.(1:4)); put(:mc, at.(5:8)); put(:bv, at.(9:12))
+            m.samp = [(at(12 + i), x[2:end]...) for (i, x) in enumerate(m.samp)]
         else
             m.ontrem = 0f0                                                 # GETPRT: ONTREM(7)=0 unless the type is 2
         end
-        mr_display!(s, p.jyr, p.ifint, p.ioage; lstart = e.typ == 0, last = e.typ == 3)
+        P.lsndcp && e.typ < 3 && _ppe_rpt_comp(io, s, p.jyr, e.typ == 0)
+        m.out = IOBuffer()
+        mr_display!(s, p.jyr, p.ifint, p.ioage; lstart = e.typ == 0, last = e.typ == 3)      # the JOTREE records
+        m.out = io
     end
     m.out = io
     P.lsmpt && mr_prtexm!(s)
     return
 end
+# The stand composition block of RPTWTR (ppbase/rptwtr.f, metric/ppbase/rptwtr.f): DISPLY's of 2014, one column further to the right
+# and without the CUBIC SAW line that DISPLY has now. The metric volume lines of the current trees keep their diameters in inches, and
+# the merchantable line of the removals has no species.
+function _ppe_rpt_comp(io, s, jyr::Int, lstart::Bool)
+    m = _mrep(s); d = s.control.ev_x.dist; c = s.control; met = _metric_variant(s.variant)
+    cm(k, f, i = IN_TO_CM) = Float32[(d[1:6, k] .* (met ? i : 1f0))...; met ? f(d[7, k]) : d[7, k]]
+    tpa(k) = cm(k, x -> x / ACRE_TO_HA); vol(k, i = IN_TO_CM) = cm(k, x -> x * FT3PACRE_TO_M3PHA, i)
+    sp(k) = _flatcomp(get(m.comp, k, _NO_COMP))
+    f1 = "(7X,A9,3X,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")"; f2 = "(7X,A9,3X,5F7.1,F8.1,F9.0,'" * (met ? " CU M/YR " : " CUFT/YR ") * "'," * _FMT_PCT * ")"
+    l(u) = "9X,A10,5F7.1,F8.1,F9.0,' " * u * "    '," * _FMT_PCT
+    f3 = met ? "(7X,A9/" * l("CU M") * "/" * l("CU M") * ")" : "(7X,A9/" * l("CUFT") * "/" * l("CUFT") * "/" * l("BDFT") * ")"
+    std = (c.do_cuft_vol ? ("USER TOTAL", "USER MERCH") : ("TOTAL     ", "MERCH     ")); std3 = c.do_bdft_vol ? "USER MERCH" : "MERCH     "
+    function volumes(k, sy, rem)
+        i = rem ? IN_TO_CM : 1f0
+        v = Any["VOLUME:  ", std[1], vol(k[1], i), sp(sy[1]), std[2], vol(k[2], i)]
+        met && rem || push!(v, sp(sy[2]))
+        met || append!(v, Any[std3, vol(k[3]), sp(sy[3])])
+        ffmt(io, f3, v...)
+    end
+    if !lstart
+        if m.ontrem > 0f0
+            ffmt(io, "(/)"); ffmt(io, f1, "REMOVAL  ", tpa(7), sp(:tt)); volumes((8, 9, 10), (:tv, :mr, :br), true)
+            ffmt(io, "(/)"); ffmt(io, f1, "RESIDUAL ", tpa(11), sp(:rt))
+        end
+        ffmt(io, "(/)"); ffmt(io, f2, "ACCRETION", vol(1), sp(:ac))
+        ffmt(io, f2, c.mort_on ? "USER MORT" : "MORTALITY", vol(2), sp(:mo))
+    end
+    ffmt(io, "(/)")
+    ffmt(io, "(/,1X,I4,'  TREES',T20,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")", jyr, tpa(3), sp(:ct))
+    volumes((4, 5, 6), (:cv, :mc, :bv), false)
+    return
+end
+
 "A shallow stand for printing: its own report values, everything else shared."
 function deepcopy_report(s0)
     keep = IdDict{Any,Any}()

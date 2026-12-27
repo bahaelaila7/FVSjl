@@ -340,7 +340,8 @@ end
 "HVSEL: the selection for each policy and its report."
 function ppe_hvsel!(P::PpeRun)
     h = P.hv; n = nostnd(P); nx = h.ixhrvp; ms = P.ms; st = P.st
-    f10 = "(/' ********  ERROR: MAX CONTIGUOUS CLEARCUT ACRES CONSTRAINT NO LONGER BEING USED.  ',A,' DATA ERROR.')"
+    y = _metric_variant(P.variant) ? FT3PACRE_TO_M3PHA : 1f0                # metric/ppbase/hvsel.f: every credit is printed as cubic metres per hectare
+    f10 = "(/' ********  ERROR: MAX CONTIGUOUS CLEARCUT " * (y == 1f0 ? "ACRES" : "HECTARES") * " CONSTRAINT NO LONGER BEING USED.  ',A,' DATA ERROR.')"
     if h.lhvmxc
         ids = [t.stdid for t in st]; ix = _c26sort(ids)
         what = ppe_splaex!(P.sp, ids, ix) != 0 ? "AREAS" : ppe_spnbex!(P.sp, ids, ix) != 0 ? "NEIGHBORS" : ""
@@ -366,10 +367,10 @@ function ppe_hvsel!(P::PpeRun)
         if h.johvds[k] > 0
             io = ppe_unit(P, h.johvds[k])
             ffmt(io, "('-9MS1',2I5,2I3,L2,4(1X,A)/'-9MS2',4E14.7)", count(!=(0), sta), P.miy[P.micyc-1], P.micyc - 1, k, h.lhier,
-                 rpad(variant_code(P.variant), 7), P.date, P.time, h.plab[k], h.trgets[k], hrv, thy, part)
+                 rpad(variant_code(P.variant), 7), P.date, P.time, h.plab[k], h.trgets[k] * y, hrv * y, thy * y, part)
             for i in ord
                 sta[i] == 0 && continue
-                ffmt(io, "(A26,1X,A4,2E11.4,1X,A1)", st[i].stdid, st[i].mgmid, pri[i], sta[i] == 2 ? thn[i] : yld[i], string("ENYP"[sta[i]]))
+                ffmt(io, "(A26,1X,A4,2E11.4,1X,A1)", st[i].stdid, st[i].mgmid, pri[i], (sta[i] == 2 ? thn[i] : yld[i]) * y, string("ENYP"[sta[i]]))
             end
         end
         h.ihvext == 1 ? ppe_hvext_selected!(P) : (P.jexopt = -1)
@@ -377,27 +378,27 @@ function ppe_hvsel!(P::PpeRun)
     return
 end
 function _ppe_hvrep(P::PpeRun, k, ord, sta, pri, yld, thn, part, icprt, hrv, thy)
-    h = P.hv; st = P.st; sel = ("ERROR", "  NO ", "  YES", "**YES")
+    h = P.hv; st = P.st; y = _metric_variant(P.variant) ? FT3PACRE_TO_M3PHA : 1f0; sel = ("ERROR", "  NO ", "  YES", "**YES")
     pw(P, "(//' YEAR=',I5,'  MASTER CYCLE=',I2,'  POLICY=',I2,'  TARGETED RESOURCE=',E15.7,'  MSPLABEL= ',A)", P.miy[P.micyc-1], P.micyc - 1, k,
-       h.trgets[k], h.plab[k])
+       h.trgets[k] * y, h.plab[k])
     h.lhier && pw(P, "(' NOTE:  POLICY HIERARCHY IN USE.  STANDS SELECTED UNDER POLICY',I3,' ',A)", k,
                   k == 1 ? "CAN NOT BE SELECTED UNDER ANY OTHER POLICY." : "ARE LIMITED TO STANDS NOT SELECTED UNDER POLICY 1.")
     thy = max(thy, 0f0); hrv = max(hrv, 0f0)
     if h.trgets[k] <= 0f0
-        pw(P, "(' SELECTED RESOURCE=',E14.7,'  NON-SELECTED RESOURCE SUPPLY=',E14.7,'  TOTAL=',E14.7)", hrv, thy, hrv + thy)
+        pw(P, "(' SELECTED RESOURCE=',E14.7,'  NON-SELECTED RESOURCE SUPPLY=',E14.7,'  TOTAL=',E14.7)", hrv * y, thy * y, (hrv + thy) * y)
         return hrv, thy
     end
     pw(P, "(2(1X,60('-'),1X)/2(' STDIDENT',19X,'MGMT  PRIORITY    CREDIT   SELECT ')/2(' ',26('-'),   ' ---- ---------- ---------- ------ '))")
     rows = Any[]
     for i in ord
         sta[i] == 0 && continue
-        append!(rows, Any[st[i].stdid, st[i].mgmid == "NONE" ? "    " : st[i].mgmid, pri[i], sta[i] == 2 ? thn[i] : yld[i], sel[sta[i]]])
+        append!(rows, Any[st[i].stdid, st[i].mgmid == "NONE" ? "    " : st[i].mgmid, pri[i], (sta[i] == 2 ? thn[i] : yld[i]) * y, sel[sta[i]]])
         length(rows) == 10 && (pw(P, "(2(1X,A26,1X,A4,2E11.4,1X,A5,2X))", rows...); empty!(rows))
     end
     isempty(rows) || pw(P, "(2(1X,A26,1X,A4,2E11.4,1X,A5,2X))", rows...)
     icprt > 0 && pw(P, "(/' **YES= ',F5.1,' PERCENT OF STAND ',A,' WILL BE SELECTED.  THE REMAINING PORTION IS NOT SELECTED.')", part * 100f0, st[icprt].stdid)
     pw(P, "(1X)")
-    pw(P, "(' SELECTED RESOURCE=',E14.7,'  NON-SELECTED RESOURCE SUPPLY=',E14.7,'  TOTAL=',E14.7,:,'  PERCENT OF TARGET=',F6.1)", hrv, thy, hrv + thy,
+    pw(P, "(' SELECTED RESOURCE=',E14.7,'  NON-SELECTED RESOURCE SUPPLY=',E14.7,'  TOTAL=',E14.7,:,'  PERCENT OF TARGET=',F6.1)", hrv * y, thy * y, (hrv + thy) * y,
        ((hrv + thy) / h.trgets[k]) * 100f0)
     return hrv, thy
 end

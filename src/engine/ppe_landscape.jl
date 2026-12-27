@@ -674,6 +674,11 @@ function _ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
                                      iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
     bmsdit!(bm[ib], t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
             slope = s.plot.slope, order = collect(ind1), is_host = hostf, lbmdam = lbm, micyc = c.micyc)
+    for k in 1:4                                                      # the stand's own tables (BMIN), bmsdit.f:2000
+        n = op_find!(s, 2700 + k); n > 0 || continue
+        _, jyr, pr = op_get(s, n)
+        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
+    end
     return ord
 end
 "The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."

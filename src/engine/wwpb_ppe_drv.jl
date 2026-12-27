@@ -111,6 +111,9 @@ mutable struct WwpbPpeCtx
     # `sarea`/`xloc`/`yloc` are then the MXSTND-long SPLAAR/SPLALO results and `locok[k]` SPLALO/SPLADS's IRC = 0
     # (`k ≤ NLAS`, a record, X ≠ -99999). `locs === nothing` keeps the caller-supplied tables (routine replays).
     locs::Any; locok::Vector{Bool}
+    # IBEG, IEND, ISTP of the stand tables that BMIN asks for (bmsdit.f: MAINOUT, TREEOUT, BKPOUT, VOLOUT), by table and list place, the
+    # tables themselves (.bmm, .bmt, .bmb, .bmv) and whether their heading is written
+    bo_req::Dict{Tuple{Int,Int},NTuple{3,Int}}; bo_tab::Vector{IOBuffer}; bo_hd::Vector{Bool}
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -146,7 +149,8 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                0f0, 0f0, 0, zeros(Float32, 20), zeros(Float32, 18), zeros(Float32, 16, WWPB_MXSTND),
                false, false, IOBuffer(), IOBuffer(),
                0, 0f0, zeros(Float32, MAXTRE),
-               locs, fill(true, length(sarea)))
+               locs, fill(true, length(sarea)),
+               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4))
 end
 
 # SPLAEX (bmsetp.f:248 → spextr.f) over the BM list `ids` = BMSTDS(1:BMSTND): LAORD(k) = the LAST AREALOCS record
@@ -1782,13 +1786,23 @@ wwpb/bmout.f — per-stand output step (bmdrv.f:179, every stocked stand every y
 (LBMLPY ⇒ `<keyfile>.bml`, LBMCYC ⇒ `<keyfile>.bmc`) it accumulates the year's stand statistics; once all
 BMEND stocked stands are in, the acre-weighted landscape averages go to .bml (one line per year), and at
 each master cycle's last year one .bmc line per stand carries the cycle-begin state and the cycle's kills,
-sanitation and salvage. Faithful quirks: the JCNT reset zeroes an undeclared `w_SPCL`, so the COMMON
-`w_SPCLT` (landscape #SPCL) accumulates over the whole run; REMBKP is never in COMMON (0). The per-stand
-MAINOUT/TREEOUT/VOLOUT/BKPOUT tables are BM stand keywords (IBEG/IEND = −1 here) — not reached.
+sanitation and salvage. The tables of one stand (BMIN: MAINOUT, TREEOUT, BKPOUT, VOLOUT) go to .bmm, .bmt, .bmb and .bmv
+in the years IBEG, IBEG + ISTP, … IEND of the stand (`bo_req`). Faithful quirks: the JCNT reset zeroes an undeclared `w_SPCL`, so the COMMON
+`w_SPCLT` (landscape #SPCL) accumulates over the whole run; REMBKP is never in COMMON (0); BKPOUT tests its years with
+ISTP(3,1), the first stand's step; the other three tables are skipped in their last year when none of them reaches further and
+neither BMOUT nor BMTOTALS is given (`IYEAR .LT. IEND` before the sums, `.GT.` before the tables).
 """
 function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
-    (p.lbmlpy || p.lbmcyc) || return st                             # :180-196 → 800 → 900 (no stand tables)
+    due(k, step = get(c.bo_req, (k, Int(istd)), (-1, -1, -1))[3]) = begin
+        b, e, _ = get(c.bo_req, (k, Int(istd)), (-1, -1, -1))
+        iyr <= e && (iyr == b || rem(iyr - b, step) == 0)
+    end
+    if !(p.lbmlpy || p.lbmcyc) && !any(k -> iyr < get(c.bo_req, (k, Int(istd)), (-1, -1, -1))[2] && due(k), (1, 2, 4))      # :180-196 → 800
+        due(3, get(c.bo_req, (3, 1), (-1, -1, -1))[3]) && _bmout_bkp(c, st, istd, iyr)
+        return st
+    end
+    sc = zeros(Float32, WWPB_NSCL, 7)                               # TPA_SC TPAH_SC TPAKLL SPCL_TRE TVOL_SC HVOL_SC VOLK_SC
     msba = p.msba
     bak_yr = 0f0; tpa_yr = 0f0; tpak_yr = 0f0; vol_yr = 0f0; volh_yr = 0f0; volk_yr = 0f0
     ba_sp = 0f0; spcl_tpa = 0f0; sanbarem = 0f0; sanitrem = 0f0; ips_slsh = 0f0
@@ -1801,6 +1815,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         hvol_sc = st.tvol[isiz, 1] * st.tree[isiz, 1]
         volk_sc = tpakll * st.tvol[isiz, 1]
         spcl_tre = st.spclt[isiz, 1] * st.tree[isiz, 1]
+        sc[isiz, :] .= (tpa_sc, st.tree[isiz, 1], tpakll, spcl_tre, tvol_sc, hvol_sc, volk_sc)
         bak_yr += bak_sc; tpa_yr += tpa_sc; tpak_yr += tpakll
         vol_yr += tvol_sc; volh_yr += hvol_sc; volk_yr += volk_sc
         ba_sp = ba_sp + st.tree[isiz, 1] * msba[isiz] * st.spclt[isiz, 1]
@@ -1888,7 +1903,48 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
               " ", F(cb[13], 5, 1), " ", F(cb[14], 6, 2), " ", F(cb[15], 7, 2), " ", F(cb[16], 7, 2),
               " ", F(acres, 6, 1), "\n")
     end
+    id = istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26; y = Int(iyr); hd(k) = c.bo_hd[k] || (c.bo_hd[k] = true; false)
+    if due(1)                                                       # MAINOUT (ACRES keeps the value of an earlier call when BMTOTALS is off: the stand's own is printed)
+        a = c.sarea[istd]; a <= 0f0 && (a = 1f0)
+        io = c.bo_tab[1]
+        hd(1) || ffmt(io, "(1X,'STAND ID                   YEAR   BKP1   BKP2 ',' RV     BA   BAH   BAK    TPA   TPAH   TPAK ',' TOTVOL    VOLH  VOLKLD SP_BA  #SPCL  IPSLSH BASAN',' TRSAN1 TRSAN2  VOLSAN  VOLSAL REMBKP  ACRES')")
+        ffmt(io, "(1X,A26,1X,I4,2(1X,F6.2),1X,F3.1,1X,3(1X,F5.1),3(1X,F6.1),3(1X,F7.1),1X,F5.1,1X,F6.1,1X,F7.2,1X,F5.1,2(1X,F6.2),2(1X,F7.2),1X,F6.2,1X,F6.1)",
+             id, y, st.oldbkp, bkpa, st.grfstd, st.bastd, st.bah[WWPB_NSCL+1], bak_yr, tpa_yr, st.tree[WWPB_NSCL+1, 1], tpak_yr, vol_yr, volh_yr,
+             volk_yr, ba_sp, spcl_tpa, ips_slsh, sanbarem, sanitrem, st.sremov, st.volrem[1], st.volrem[2], 0f0, a)
+    end
+    if due(2)                                                       # TREEOUT
+        io = c.bo_tab[2]
+        hd(2) || ffmt(io, "(1X,'STAND ID                   YEAR   TPA_1   TPA_2 ',' TPA_3  TPA_4  TPA_5  TPA_6  TPA_7  TPA_8  TPA_9 TPA_10 '," *
+            "'  TPAH1   TPAH2  TPAH3  TPAH4  TPAH5  TPAH6  TPAH7  TPAH8 ',' TPAH9 TPAH10   TPAK1   TPAK2  TPAK3  TPAK4  TPAK5  TPAK6 '," *
+            "' TPAK7  TPAK8  TPAK9 TPAK10   SPCL1   SPCL2  SPCL2  SPCL4 ',' SPCL5  SPCL6  SPCL7  SPCL8  SPCL9 SPCL10    SAN1    SAN2 '," *
+            "'  SAN3   SAN4   SAN5   SAN6   SAN7   SAN8   SAN9  SAN10')")
+        ffmt(io, "(1X,A26,1X,I4,5(2(1X,F7.2),8(1X,F6.2)))", id, y, sc[:, 1:4], st.aarems[1:WWPB_NSCL])
+    end
+    if due(4)                                                       # VOLOUT
+        io = c.bo_tab[4]
+        hd(4) || ffmt(io, "(1X,'STAND ID                   YEAR   TV_SC1   TV_SC2','   TV_SC3   TV_SC4   TV_SC5   TV_SC6   TV_SC7   TV_SC8   TV_SC9'," *
+            "'    TV_10   HV_SC1   HV_SC2   HV_SC3   HV_SC4   HV_SC5   HV_SC6','   HV_SC7   HV_SC8   HV_SC9    HV_10   VK_SC1   VK_SC2   VK_SC3'," *
+            "'   VK_SC4   VK_SC5   VK_SC6   VK_SC7   VK_SC8   VK_SC9    VK_10')")
+        ffmt(io, "(1X,A26,1X,I4,30(1X,F8.2))", id, y, sc[:, 5:7])
+    end
+    due(3, get(c.bo_req, (3, 1), (-1, -1, -1))[3]) && _bmout_bkp(c, st, istd, iyr)
     return st
+end
+# The BKPOUT table of bmout.f.
+function _bmout_bkp(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
+    p = c.p; ls = c.ls; io = c.bo_tab[3]
+    has = ls !== nothing && istd <= length(ls.bkpa); g(m) = has ? m[1, istd] : 0f0
+    bkpa, bkps = has ? (ls.bkpa[istd], ls.bkps[istd]) : (0f0, 0f0)
+    out = g(ls === nothing ? zeros(Float32, 1, 0) : ls.bkpout); inn = g(ls === nothing ? zeros(Float32, 1, 0) : ls.bkpin); self = g(ls === nothing ? zeros(Float32, 1, 0) : ls.selfbkp)
+    if !c.bo_hd[3]
+        ffmt(io, "(1X,'STAND ID                   YEAR  BKP1  BKP2',' BSTAY TO_LS FRMLS FRMOW TO_OW %SRV BSTRP SC BREMV   RV'," *
+            "'  RV1  RV2  RV3  RV4  RV5  RV6  RV7  RV8  RV9',' TKlFst BAKFs VolKFs')")
+        c.bo_hd[3] = true
+    end
+    ffmt(io, "(1X,A26,1X,I4,7(1X,F5.2),1x,F4.2,1X,F5.1,1X,I2,1X,F5.2,1X,F4.2,9(1X,F4.2),1X,F6.2,1X,F5.1,1X,F6.1)",
+         istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26, Int(iyr), st.oldbkp, bkpa, self, st.oldbkp - out - self,
+         (bkpa / bkps) - inn - self, inn, out, bkps, st.final[1], trunc(Int, st.final[2]), 0f0, st.grfstd, st.dvrv[1:9], st.fastk[1], st.fastk[3], st.fastk[2])
+    return
 end
 
 # ---------------------------------------------------------------------------------------------------------

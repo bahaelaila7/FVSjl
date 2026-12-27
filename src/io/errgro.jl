@@ -50,7 +50,9 @@ ext_stub_keywords(::AbstractVariant) = ()
 # stops live, it writes to an unopened unit), and the options POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW; bwesit.f:60 takes SETPRBIO's
 # 2-year and remaining values for the 1- and 2-year ones and the remaining one from whatever WK3(6) holds).
 # docs/FVS_SOURCE_BUGS.md "Insect models". The ported code stays reachable through `with_disabled_insects`.
-disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
+# BMIN is read in a landscape run of a variant that had a program with the beetle.
+disabled_insect_keywords(s) = s.control.insects_all ? () :
+    s.control.ev_x.ppe !== nothing && wwpb_ppe_linked(s.variant) ? ("DFTM",) : ("DFTM", "BMIN")
 
 # The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
 # the 2012 FVSbcc list. The other variants never had one: their host-species maps do not exist in FVS.

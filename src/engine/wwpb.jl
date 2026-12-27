@@ -235,7 +235,10 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         isempty(k) && continue
+        o = findfirst(==(k), ("MAINOUT", "TREEOUT", "BKPOUT", "VOLOUT"))
+        o === nothing || _wwpb_bmin_echo(s, String(k), o, _wwpb_outreq(Int32(2700 + o), r))
         if k == "END"                       # option 5 — end of block
+            ke(s, "(/1X,A8,'   END OF SINGLE-STAND WWPB OPTIONS.')", "END")
             break
         elseif k == "MAINOUT"               # option 1
             w.lbmain = true
@@ -263,10 +266,22 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
             r.present[4] && (w.seed_tpa = Float32(r.values[4]))
         else
             # options 6..10 are blank placeholders in bmin.f (GOTO 10); any other
-            # token is an unrecognized WWPB sub-keyword (FVS ERRGRO warns, skips).
+            # token is an unrecognized WWPB sub-keyword.
+            errgro!(s, 1; irecnt = kr.record_count)
         end
     end
     return nothing
+end
+
+# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. bmin.f prints the unit number
+# before BMINIT has set it (0); this is the number BMINIT gives.
+function _wwpb_bmin_echo(s, k::String, o::Int, q::WwpbOutReq)
+    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]; u = (26, 27, 28, 30)[o]
+    w = ("*MAIN*", "*DETAILED TREE*", "*DETAILED BKP*", "*DETAILED VOLUME*")[o]
+    ke(s, "(/1X,A8,'   THE WWPB MODEL " * w * " OUTPUT FILE: ',A,'(UNIT REFERENCE #: ',I3,')'/T13,'WILL BEGIN',' PRINTING IN DATE/CYCLE ',I4,', FOR ',I4," *
+          "' YEARS USING ',I2,' YEAR INCREMENTS.')", rpad(k, 8), rpad(f, 250), u, Int(q.idt), Int(q.nyears), Int(q.incr))
+    op_new!(s, q.idt, q.myact, Float32[q.nyears, q.incr])
+    return
 end
 
 # bmin.f field decode: IDT=INT(ARRAY(1)) def 1; PRMS(1)=INT(ARRAY(2)) def 100;

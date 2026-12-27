@@ -63,11 +63,12 @@ function ppe_hvproj!(P::PpeRun, t::PpeStand, s::StandState, icall::Int)
         ctx = EventCtx(Int(st.control.cycle) + 1, iy0, st)
         val(nm) = ((v, irc) = eval_event_rc(EvVar(nm), ctx); irc == 0 && !isnan(v) ? v : 0f0)
         fire = val("FIRE")
+        nyrs = st.control.cycle < 1 ? 1 : Int(st.control.cycle_year[st.control.cycle+1] - st.control.cycle_year[st.control.cycle])
         _oc_with_pre_dims(st) do
             on && (ffe_snapshot_hpct!(st); ffe_fmsdit_fmprob!(st); ffe_fmcrow!(st))
             _pofl_with_fmmain_trees(st, stash) do
                 for y in iy0:min(iy0 + 3, iy1 - 1)
-                    r = _ppe_fmpphv!(P, st, y, y == iy0, fint)
+                    r = _ppe_fmpphv!(P, st, y, y == iy0, fint, nyrs)
                     ffmt(P.hv.x[:sel], "('\"',A,'\",',I4,',',I2,',',F5.1,',',F8.5,',',F5.0,',',F5.0,',',F5.2,',',F7.0,',',4(I2,','),4(F5.3,',')," *
                                        "4(F8.2,','),2(I4,','),F7.1,',',I2,',',I4)", rstrip(t.stdid), y, icall, r.cbh, r.cbd, r.cov,
                          st.plot.avg_height, r.pokl, r.povk, r.fm..., r.wt..., r.load..., _ifix(val("HABTYPE")), _ifix(val("FORTYP")), val("RTPA"),
@@ -80,13 +81,17 @@ function ppe_hvproj!(P::PpeRun, t::PpeStand, s::StandState, icall::Int)
     return
 end
 
-# FMPPHV (fmpphv.f), one year. POKILL and POVOLK are those of the last FMPOFL of any stand (they are not kept by stand).
-function _ppe_fmpphv!(P::PpeRun, s::StandState, yr::Int, first::Bool, fint::Float32)
+ppe_hvproj_trial(s::StandState) = (l = ppe_link(s); l.hook !== nothing && l.P.hv.ihvext == 1)
+
+# FMPPHV (fmpphv.f), one year. It leaves NYRS alone, which FMMAIN sets to 1 only while it works: from the second cycle on, every one of
+# these years decays the down wood by as many years as the last cycle had (`nyrs`), and FMCADD brings down that share of the debris in waiting.
+# POKILL and POVOLK are those of the last FMPOFL of any stand (they are not kept by stand).
+function _ppe_fmpphv!(P::PpeRun, s::StandState, yr::Int, first::Bool, fint::Float32, nyrs::Int = 1)
     fs = s.fire
     (fs === nothing || !fs.active) && return (cbh = 0f0, cbd = 0f0, cov = 0f0, pokl = 0f0, povk = 0f0, fm = zeros(Int, 4), wt = zeros(Float32, 4),
                                               load = zeros(Float32, 4))
     (first || s.variant isa Southern) && fmcba!(s)
-    fmsnag_year!(s, yr); fmcwd!(s, 1)
+    fmsnag_year!(s, yr); fmcwd!(s, nyrs)
     nb = length(fs.burn_reports)
     if first
         done = ffe_fmmain_acts!(s, fint)
@@ -95,7 +100,7 @@ function _ppe_fmpphv!(P::PpeRun, s::StandState, yr::Int, first::Bool, fint::Floa
     cf = canopy_bulk_density(s; fmicr = length(fs.fmicr) == s.trees.n ? fs.fmicr : nothing)
     m = length(fs.burn_reports) > nb ? [(Int(x[1]), Float32(x[2])) for x in fs.burn_reports[end].models] :
         [(Int(x[1]), Float32(x[2])) for x in select_fuel_models(s, fuel_moisture(1, s.variant); year = yr, shrub_phase = 1, actcbh = cf.actcbh)]
-    fmcadd!(s)
+    fmcadd!(s; nyrs)
     fs.cwd2b .+= fs.cwd2b2; fill!(fs.cwd2b2, 0f0)
     function load(lo, hi)                                                 # FMEVCWD
         r = 0f0
@@ -133,7 +138,7 @@ function ppe_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
     kw = get(_ppe_code_kw(), code, "")
     if code in (850, 851)                                                 # looked up in the option store itself (ppe_mode!)
     elseif kw != ""
-        _parms_store!(s, kw, _parms_spec(kw)[2], idt, prms; seq = Int(s.control.acts.seq))
+        _parms_store!(s, kw, _parms_spec(kw)[2], idt, prms; pos = Int(typemax(Int32)), seq = Int(s.control.acts.seq))
     elseif 2501 <= code <= 2599
         s.fire === nothing || ffe_schedule!(s, code, idt, prms)
     else

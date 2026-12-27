@@ -27,19 +27,31 @@ _ppe_selected(P) = [i for i in eachindex(P.st) if ppe_slcnd1(P, P.st[i].stdid, P
 
 # BYGRPS: the groups YIELDS works through, each a list of stands; `f(list)` is called for each, after the note that announces it.
 _bycisn(P, l) = sort(l; by = i -> P.st[i].cisn)
-_byid(P, l) = sort(l; by = i -> (P.st[i].stdid, P.st[i].cisn))              # C26SRT, then C11SRT within equal ids
+# The runs of equal keys of a sorted list, each sorted by CISN, as bygrps.f finds them: a run ends before the first other key, but the last
+# stand always joins the run in front of it, also with another key (I.LT.NSEL in the test).
+function _ppe_runs(P, l, key)
+    l = sort(l; by = i -> (key(P.st[i]), P.st[i].cisn)); n = length(l); out = Vector{Int}[]; a = 1
+    while a <= n
+        b = a
+        while b < n && key(P.st[l[b]]) == key(P.st[l[a]]); b += 1; end
+        z = b == n ? n : b - 1
+        push!(out, _bycisn(P, l[a:z])); a = z + 1
+    end
+    return out
+end
+_byid(P, l) = reduce(vcat, _ppe_runs(P, l, t -> t.stdid); init = Int[])
 function ppe_bygrps(f, P::PpeRun, sel::Vector{Int})
     n = P.nbygrp
     if n == 0
         f(_byid(P, sel))
     elseif n == 1
-        for id in sort!(unique(P.st[i].stdid for i in sel))
-            l = _bycisn(P, [i for i in sel if P.st[i].stdid == id])
+        for l in _ppe_runs(P, sel, t -> t.stdid)
+            id = P.st[l[1]].stdid
             pw(P, "(/' NOTE:  PROCESSING BYSTAND= ',A26,'; THERE ARE ',I4,' STANDS IN THIS GROUP.')", id, length(l)); f(l)
         end
     elseif n == 2
-        for mg in sort!(unique(P.st[i].mgmid for i in sel))
-            l = _bycisn(P, [i for i in sel if P.st[i].mgmid == mg])
+        for l in _ppe_runs(P, sel, t -> t.mgmid)
+            mg = P.st[l[1]].mgmid
             pw(P, "(/' NOTE:  PROCESSING BYMGMID= ',A4,'; THERE ARE ',I4,' STANDS IN THIS GROUP.')", mg, length(l)); f(l)
         end
     elseif n == 3
@@ -90,7 +102,7 @@ function ppe_sumout!(P::PpeRun, t::PpeStand, rows; title::AbstractString, mgmid:
     s = t.s; v = s.variant; met = _metric_variant(v)
     if copy > 0
         b = ppe_unit(P, copy)
-        write_sum_header(b, length(rows), t.stdid, mgmid, weight, variant_code(v), P.date, P.time, Int(s.plot.n_plots); cisn = t.cisn)
+        write_sum_header(b, length(rows), t.stdid, mgmid, weight, variant_code(v), P.date, P.time, Int(s.plot.pi); cisn = t.cisn)
         for r in rows; write_sum_row(b, r; metric = met); end
     end
     if prt

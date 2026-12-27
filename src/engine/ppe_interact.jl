@@ -89,12 +89,12 @@ end
 # MSTRPT keeps the whole option store (COMMON OPCOM) of a stand and MSTRGT gives it to every stand that is read after it: activities,
 # events with their activity groups and labels, the stand's own labels, and the names of the COMPUTE variables.
 
-"MSTRPT."
+"MSTRPT. LBDSET has given the groups without a label the stand's labels by then."
 function ppe_template_store!(P::PpeRun, s::StandState)
     c = s.control; x = c.ev_x; fs = s.fire
     P.template = deepcopy((
         lists = map(v -> v === nothing ? nothing : copy(v), _ev_containers(s)),
-        conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = c.ag_groups, lbsets = c.lbsets, labels = c.stand_labels,
+        conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = [g === nothing || isempty(g) ? c.stand_labels : g for g in c.ag_groups], lbsets = c.lbsets, labels = c.stand_labels,
         seq = c.acts.seq, uses = x.uses, ievt = x.ievt, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
         ffe = fs === nothing ? nothing : fs.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
     return
@@ -130,10 +130,20 @@ function ppe_template_merge!(s::StandState, tm)
     return
 end
 
-"Reports of extensions that FVS writes to its general report file while the stand runs and that this engine keeps with the stand."
-function _ppe_flush_reports!(::PpeRun, s::StandState)
+"""
+Reports of extensions that FVS writes to its general report file or to a file of their own while the stand runs and that this engine keeps
+with the stand.
+"""
+function _ppe_flush_reports!(P::PpeRun, s::StandState)
+    s.control.fatal || mr_fire_tables!(s)
     rd = s.root_disease
     rd isa RootDiseaseState || return
     for g in rd.genrpt, l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(gen_open!(s, g), l); end
+    for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
+        isempty(lines) || ppe_write_file!(P, path, join(l * "\n" for l in lines))
+    end
     return
 end
+"A file that stays open for the whole run: the first text replaces what was there, later ones are added."
+ppe_write_file!(P::PpeRun, path::AbstractString, txt::AbstractString) =
+    (open(io -> print(io, txt), path, path in P.written ? "a" : "w"); push!(P.written, path); nothing)

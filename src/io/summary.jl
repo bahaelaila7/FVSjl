@@ -590,7 +590,8 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
         s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
-        hvproj = s.control.ev_x.ppe !== nothing && ppe_link(s).proj !== nothing     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
         (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
         (ffe_on && !hvproj) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
