@@ -157,7 +157,7 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
     empty (length-0) line is returned as a blank-name record;
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
-function read_keyword!(r::KeywordReader)
+function read_keyword!(r::KeywordReader; fmin::Bool = false)     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
     lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
         eof(r.io) && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
@@ -190,7 +190,7 @@ function read_keyword!(r::KeywordReader)
         !isempty(record) && (record[1] == '*' || strip(record) == "") && continue
 
         if head8[1:7] == "COMMENT"                       # consume through END (keywd.f:103)
-            echo = rpt_on(r.rep_state) && rpt_echo(r.rep_state)
+            echo = rpt_on(r.rep_state) && (fmin || rpt_echo(r.rep_state))
             echo && rpt(r.rep_state, "(/A)", head8)
             while !eof(r.io)
                 c = readline(r.io); r.record_count += 1
@@ -203,7 +203,9 @@ function read_keyword!(r::KeywordReader)
             continue
         end
 
-        return _decode_keyword(record)                   # length-0 → blank-name record
+        card = _decode_keyword(record)                   # length-0 → blank-name record
+        r.rep_state === nothing || _rpt_card!(r.rep_state, r, card)
+        return card
     end
 end
 

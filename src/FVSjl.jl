@@ -495,6 +495,7 @@ include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches 
 include("io/dbs_output.jl")
 include("io/opcom.jl")
 include("io/main_report.jl")
+include("io/echo_extensions.jl")
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")
 include("engine/svs.jl")                 # SVS (Stand Visualization System) data path — chunk 0

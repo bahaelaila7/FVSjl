@@ -1511,7 +1511,7 @@ function spdecd(s::StandState, field::AbstractString; kw::AbstractString = "")::
 end
 # SPDECD signals its own failure (KEYDMP + ERRGRO 29 for SPGROUP members, else ERRGRO 4) before ISP=−999, so the
 # callers only drop the keyword (initre.f/misin.f `IF(IS.EQ.-999) GOTO 10`).
-_spdecd_fail(s::StandState, kw::AbstractString) = (errgro!(s, kw == "SPGROUP" ? 29 : 4); nothing)
+_spdecd_fail(s::StandState, kw::AbstractString) = (rpt_keydmp(s); errgro!(s, kw == "SPGROUP" ? 29 : 4); nothing)
 _spdecd_field(s::StandState, rec::KeywordRecord, k::Int) = spdecd(s, length(rec.fields) >= k ? rec.fields[k] : "")
 
 # The three-way species loop of every SPDECD caller: IS = 0 ⇒ all species, IS > 0 ⇒ that one, IS < 0 ⇒ the members of
@@ -1726,7 +1726,7 @@ end
 
 # Growth/mortality multipliers (BAIMULT/HTGMULT/MORTMULT/REGHMULT/REGDMULT — MULTS,
 # base/mults.f). Field 1 = date, field 2 = species (0 = all), field 3 = multiplier.
-function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
+function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
     v = rec.values; pr = rec.present
     # MORTMULT (kind :mort) additionally carries a DBH window (PRM(3)/PRM(4) → XMDIA1/XMDIA2,
     # morts.f:170-171); the others ignore fields 4-5. Defaults: D1=0, D2=99999 (all trees).
@@ -1735,12 +1735,16 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
     # multiplier), whereas MORTMULT etc. are (date, species, multiplier). It is also DBH-windowed.
     windowed = kind === :mort || kind === :fixdg || kind === :fixhtg || kind === :crn || kind === :fmort
     spfield, valfield = kind === :fmort ? (3, 2) : (2, 3)
-    if kind === :fmort && s.variant isa Ontario
-        # canada fire/vbase fmin.f:2549-2586 (METRIC FMORTMLT): `PRMS(1) = 1.0` is hard-wired — the multiplier field is only echoed —
-        # so the activity can never change a kill; `IF (ARRAY(4) .GE. ARRAY(5))` rejects the card (ERRGRO 4, nothing scheduled)
+    if kind === :fmort && _metric_variant(s.variant)
+        # metric/fire/base/fmin.f:2549-2586 (METRIC FMORTMLT, BC and ON): `PRMS(1) = 1.0` is hard-wired — the multiplier field is only
+        # echoed — so the activity can never change a kill; `IF (ARRAY(4) .GE. ARRAY(5))` rejects the card (ERRGRO 4, nothing scheduled)
         # when the DBH limits are blank/inverted (a blank upper limit is 0 there). MEASURED FVSon_tiered kwcov_on ffe_fmortmlt.
-        (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); return)
-        push!(s.control.multipliers, GrowthMultiplier(kind, Int32(nint(v[1])), Int32(nint(v[3])), 1f0, 0f0, 99999f0, false))
+        isp = _spdecd_field(s, rec, 3); isp === nothing && return
+        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, rec); return)
+        op_new!(s, idt, 2554, (1f0, isp, pr[4] ? 0f0 : Float32(v[4]) * CM_TO_IN, pr[5] ? 999f0 : Float32(v[5]) * CM_TO_IN))
+        xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, Float32(v[4]) * IN_TO_CM, Float32(v[5]) * IN_TO_CM)
+        push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), 1f0, 0f0, 99999f0, false))
         return
     end
     if kind === :fmort
@@ -1751,8 +1755,10 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol)
         isp === nothing && return
         lo = pr[4] ? Float32(v[4]) : 0f0
         hi = pr[5] ? Float32(v[5]) : 999f0
-        lo >= hi && (errgro!(s, 4); return)
+        lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, rec); return)
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
+        op_new!(s, idt, 2554, (v[2], isp, lo, hi))
+        xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, lo, hi)
         push!(s.control.multipliers, GrowthMultiplier(:fmort, idt, Int32(isp), pr[2] ? Float32(v[2]) : 0f0, lo, hi, false))
         return
     end
@@ -3541,20 +3547,6 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return mordat
 end
 
-"""
-    kw_fmin!(s, rec, kr)
-
-Parse the FMIN Fire & Fuels keyword block (read to END, like ESTAB) and activate the FFE. Every keyword of
-fmin.f's TABLE (54; BC and ON 56) has a branch below; the text-report-only ones (_FFE_REPORT_KEYWORDS) are no-ops because
-jl emits the DBS tables instead. A name outside the TABLE is FVS01 (fmin.f:127-130 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)).
-"""
-# Report-only FFE keywords (text reports); recognized but intentionally no-ops here — the equivalent data
-# is emitted via the DBS path. Distinguished from genuinely-unported MODEL keywords (which get a warning).
-const _FFE_REPORT_KEYWORDS = Set([
-    "BURNREPT", "FUELOUT", "SNAGSUM", "MORTREPT", "FUELREPT", "MOREOUT", "LANDOUT",
-    "STATFUEL", "MORTCLAS", "DWDVLOUT", "DWDCVOUT", "FMODLIST", "FUELFOTO", "CANFPROF",
-    "CARBCUT"])
-
 # SNAGFALL (fmin.f:464, opt 9): per-species snag fall-rate parameters. Field 1 = species (SPDECD:
 # alpha/FIA/0=all/−group), field 2 = FALLX (rate-of-fall correction, clamp ≥ 0.001), field 3 = ALLDWN
 # (snag age by which the last 5% fall, clamp ≥ 0). Only present fields are written, preserving the
@@ -3563,10 +3555,16 @@ function _snagfall!(s::StandState, rec::KeywordRecord)
     fs = s.fire; fs === nothing && return
     p = fs.params
     isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
-    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     has_fx = rec.present[2]; has_ad = rec.present[3]
-    (has_fx || has_ad) || return
     fx = max(Float32(rec.values[2]), 0.001f0); ad = max(Float32(rec.values[3]), 0f0)
+    if rpt_on(s)                                                    # fmin.f:489, JSP=1 after the loop over all species
+        sp = Int32(isp == 0 ? 1 : isp); u = s.variant isa SouthCentralOregon ? -1f0 : nothing    # SO: unset until FMCBA
+        cur(d, c) = sp < 0 ? 0f0 : get(d, sp, u === nothing ? coef_col(s.coef, c)[sp] : u)
+        xe(s, :fmin, 915, rec.name, spkard(s, rec.fields[1], isp), has_fx ? fx : max(cur(p.snag_fallx_ovr, :snag_fallx), 0.001f0),
+           has_ad ? ad : max(cur(p.snag_alldwn_ovr, :snag_alldwn), 0f0))
+    end
+    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
+    (has_fx || has_ad) || return
     setone(sp) = @inbounds begin
         (1 <= sp <= length(s.species.class_codes[:, 1])) || return
         has_fx && (p.snag_fallx_ovr[Int32(sp)] = fx)
@@ -3583,9 +3581,14 @@ end
 function _snagdcay!(s::StandState, rec::KeywordRecord)
     fs = s.fire; fs === nothing && return
     p = fs.params
-    rec.present[2] || return
-    dx = max(Float32(rec.values[2]), 0f0)
     isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
+    dx = max(Float32(rec.values[2]), 0f0)
+    if rpt_on(s)                                                    # fmin.f:649
+        sp = Int32(isp == 0 ? 1 : isp)
+        xe(s, :fmin, 1115, rec.name, spkard(s, rec.fields[1], isp), rec.present[2] ? dx : isp < 0 ? 0f0 :
+           max(get(p.snag_decayx_ovr, sp, s.variant isa SouthCentralOregon ? -1f0 : coef_col(s.coef, :snag_decayx)[sp]), 0f0))
+    end
+    rec.present[2] || return
     isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     setone(sp) = @inbounds begin
         (1 <= sp <= length(s.species.class_codes[:, 1])) || return
@@ -3671,6 +3674,7 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
         end
     end
     isp < 0 ? setone(isp) : _each_spdecd(setone, s, isp)
+    rpt_on(s) && xe(s, :fmin, 1005, rec.name, spkard(s, rec.fields[1], isp), _ifix(y50[1]), _ifix(y50[2]), _ifix(y30[1]), _ifix(y30[2]))
     return
 end
 
@@ -3698,15 +3702,18 @@ function _fuelmult!(s::StandState, rec::KeywordRecord)
         m = Float32(v[idec])
         for i in 1:11; dkr[i, idec] = min(dkr[i, idec] * m, 1f0); end
     end
+    xe(s, :fmin, 2950, rec.name, [rec.present[i] ? Float32(v[i]) : 1f0 for i in 1:4])
     return
 end
 
 # FUELDCAY (fmin.f:806, opt 16): set the total decay rate for specific size classes of one decay class.
 # Field 1 = decay class ID (clamp 1-4; ID≥5 ⇒ apply class 4's rates to ALL classes), 2 = litter (size 10),
 # 3 = duff (11), 4-6 = size classes 1-3, 7 = size classes 4-9. Woody/litter (1-10) capped at 1.0.
-function _fueldcay!(s::StandState, rec::KeywordRecord)
+function _fueldcay!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     fs = s.fire; fs === nothing && return
-    rec.present[1] || return                         # no decay class specified ⇒ keyword ignored
+    if !rec.present[1]                               # fmin.f:869-872: no decay class ⇒ ERRGRO(.TRUE.,1), keyword ignored
+        xw(s, :fmin, 1660, rec.name); errgro!(s, 1; irecnt = kr.record_count); return
+    end
     dkr = _ensure_dkr!(s, fs.params); v = rec.values
     id = Int(trunc(v[1])); idec = clamp(id, 1, 4)
     sd = _ensure_setdecay!(fs.params)
@@ -3725,11 +3732,13 @@ function _fueldcay!(s::StandState, rec::KeywordRecord)
     rec.present[7] && (@inbounds for j in 4:9; sd[j, idec] = Float32(v[7]); end)
     if id < 5
         @inbounds for i in 1:10; dkr[i, idec] = min(dkr[i, idec], 1f0); end
+        xe(s, :fmin, 1650, rec.name, idec, dkr[10, idec], dkr[11, idec], dkr[1:4, idec])
     else                                             # ID≥5: copy class-4 rates to all decay classes (fmin.f:853-863)
         @inbounds for d2 in 1:4, j in 1:11
             dkr[j, d2] = dkr[j, 4]; sd[j, d2] = min(sd[j, 4], 1f0)
         end
         @inbounds for d2 in 1:4, i in 1:10; dkr[i, d2] = min(dkr[i, d2], 1f0); end
+        xe(s, :fmin, 1655, rec.name, dkr[10, 4], dkr[11, 4], dkr[1:4, 4])
     end
     return
 end
@@ -3744,9 +3753,13 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
+    rpt_on(s) && xe(s, :fmin, 4810, rec.name, ref, rpad(ref == -1 ? "UNKNOWN" : _PHOTOREF[ref], 40), code,
+                    rpad(ref != -1 && code != -1 ? _PHOTO_CODES[ref][2][code] : "UNKNOWN", 13))
     if ref != -1 && code != -1
-        ffe_schedule!(s, 2548, 1, Float32[ref, code])                          # fmin.f:2256
+        _fmin_opnew!(s, 2548, 1, Float32[ref, code])                           # fmin.f:2256
     else
+        rpt(s, "(/'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.  BOTH FIELDS ARE " *
+               "REQUIRED.  KEYWORD IGNORED.',/1X)")
         rcdset!(s, 2)                                                           # fmin.f:2257-2262 warning + RCDSET(2,.TRUE.)
     end
     return
@@ -3757,7 +3770,8 @@ end
 # first cycle (fmcba_stfuel), so two cards do NOT merge.
 function _fuelinit!(s::StandState, rec::KeywordRecord)
     s.fire === nothing && return
-    ffe_schedule!(s, 2521, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:12])
+    xe(s, :fmin, 2110, rec.name, [rec.present[i] ? _raw_field(rec, i) : -1f0 for i in 1:12])
+    _fmin_opnew!(s, 2521, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:12])
     return
 end
 
@@ -3765,7 +3779,8 @@ end
 # OPNEW(2553, 9 parms). Applied by FMCBA like FUELINIT (fmcba_stfuel).
 function _fuelsoft!(s::StandState, rec::KeywordRecord)
     s.fire === nothing && return
-    ffe_schedule!(s, 2553, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:9])
+    xe(s, :fmin, 5310, rec.name, [rec.present[i] ? _raw_field(rec, i) : -1f0 for i in 1:9])
+    _fmin_opnew!(s, 2553, 1, Float32[rec.present[i] ? Float32(rec.values[i]) : -1f0 for i in 1:9])
     return
 end
 
@@ -3781,7 +3796,7 @@ end
 # sizes 1-10, 2 = litter(10), 3-5 = sizes 1-3, 6 = sizes 4-9. Clamped to [0,1] (fmin.f:918-925).
 function _duffprod!(s::StandState, rec::KeywordRecord)
     fs = s.fire; fs === nothing && return
-    rec.present[1] || return                         # no decay class ⇒ ignored
+    rec.present[1] || (xw(s, :fmin, 1760, rec.name); return)   # no decay class ⇒ ignored
     pd = _ensure_prduff!(fs.params); v = rec.values
     id = Int(trunc(v[1])); idec = clamp(id, 1, 4)
     rec.present[7] && (@inbounds for i in 1:10; pd[i, idec] = Float32(v[7]); end)
@@ -3792,8 +3807,10 @@ function _duffprod!(s::StandState, rec::KeywordRecord)
     rec.present[6] && (@inbounds for j in 4:9; pd[j, idec] = Float32(v[6]); end)
     if id <= 4
         @inbounds for i in 1:10; pd[i, idec] = clamp(pd[i, idec], 0f0, 1f0); end
+        xe(s, :fmin, 1750, rec.name, idec, pd[10, idec], pd[1:4, idec])
     else                                             # ID≥5: copy class-4 proportions to all decay classes
         @inbounds for d2 in 1:4, i in 1:10; pd[i, d2] = clamp(pd[i, 4], 0f0, 1f0); end
+        xe(s, :fmin, 1755, rec.name, pd[10, 4], pd[1:4, 4])
     end
     return
 end
@@ -3809,7 +3826,11 @@ function _firecalc!(s::StandState, r::KeywordRecord)
     for (k, j) in ((4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8))
         r.present[k] && (prm[j] = max(0f0, Float32(v[k])))
     end
-    ffe_schedule!(s, 2549, idt, prm)
+    # metric fmin.f:2380-2383 prints them back in metric units
+    e = _metric_variant(s.variant) ? Float32[prm[3] / M_TO_FT, prm[4] / M_TO_FT, prm[5] / M_TO_FT, prm[6] * (LB_TO_KG / FT3_TO_M3),
+                                             prm[7] * (LB_TO_KG / FT3_TO_M3), prm[8] / (BTU_TO_KJ / LB_TO_KG)] : prm[3:8]
+    xe(s, :fmin, 4910, r.name, idt, _ifix(prm[1]), _ifix(prm[2]), e)
+    _fmin_opnew!(s, 2549, idt, prm)
     return
 end
 
@@ -3824,10 +3845,12 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     v = rec.values
     idt = (rec.present[1] && v[1] >= 0f0) ? Int(trunc(v[1])) : 1
     sup = read_f10_err!(kr, 7; blank = -1f0)               # READ(IREAD,'(7A10)') + F10.0 per non-blank field, ERR=3901
-    sup === nothing && (errgro!(s, 4); return)             # label 3901
+    bad() = (_fmkeydmp(s, rec, kr); errgro!(s, 4); nothing)
+    sup === nothing && return bad()                        # label 3901
+    bad2() = (xw(s, :fmin, 3911, rec.name, kr.record_count - 1, kr.record_count); bad())   # fmin.f:1948
     # MXDFMD = 256. A blank model number leaves IFMD unset (0): SURFVL(0,·) and FMLOAD(0,·) hold no fuel ⇒ ERRGRO 4 as well.
     model = rec.present[2] ? Int(trunc(v[2])) : 0
-    (1 <= model <= 256) || (errgro!(s, 4); return)
+    (1 <= model <= 256) || return bad2()
     load, sav, depth, mext = fuel_model_resolved(s, model)
     p = fill(-1f0, 13); p[1] = Float32(model)
     # PRMS(2:6): the card's value, else the model's CURRENT table value at keyword time (fmin.f:1862-1888)
@@ -3846,8 +3869,11 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     ok = ok && !(p[6] + p[7] + p[8] + p[9] + p[13] < 0.0001f0)
     (ok && p[10] <= 0f0) && (ok = false)
     ((ok && p[11] < 0f0) || p[11] > 1f0) && (ok = false)
-    ok || (errgro!(s, 4); return)
-    ffe_schedule!(s, 2539, idt, p)
+    ok || return bad2()
+    e = p[[2, 3, 4, 5, 12, 6, 7, 8, 9, 13, 10]]
+    met && (e = vcat(e[1:5] ./ FT_TO_M, e[6:10] .* LB_TO_KG ./ FT2_TO_M2, e[11] * FT_TO_M))
+    xe(s, :fmin, 3910, rec.name, idt, model, e, p[11])
+    _fmin_opnew!(s, 2539, idt, p)
     return
 end
 
@@ -3941,6 +3967,23 @@ function fmvinit_snag_htx(v, coef, sp::Integer)::Union{Nothing,NTuple{4,Float32}
     return nothing
 end
 
+# OPNEW of an FMIN activity: the engine's list and the report's store.
+_fmin_opnew!(s::StandState, code::Integer, idt::Integer, prm::Vector{Float32}) = (op_new!(s, idt, code, prm); ffe_schedule!(s, code, idt, prm))
+# fmin.f:56-87 PHOTOREF
+const _PHOTOREF = ["Fischer INT-96", "Fischer INT-97", "Fischer INT-98", "", "Koski and Fischer INT-46", "Maxwell and Ward PNW-52",
+    "Blonski and Schramel PSW-56", "Maxwell and Ward PNW-105", "Ottmar and Hardy PNW-GTR-231", "", "Maxwell A-89-6-82",
+    "Southwestern region compilation", "Maxwell and Ward PNW-51", "Ottmar and others Volume I", "Ottmar and others Volume I",
+    "Ottmar and Vihnanek Volume II / IIa", "Ottmar and others Volume III", "Ottmar and others Volume V / Va",
+    "Ottmar and others Volume VI / VIa", "Maxwell A-89-1-90", "Ottmar and others Volume IV", "Wright and others PNW-GTR-545",
+    "Ottmar and others PNW-GTR-258", "Lynch and Horton NA-FR-25", "Wilcox and others NA-FR-22", "Scholl and Waldrop GTR-SRS-26",
+    "Ottmar and others Volume VII", "Maxwell and Ward PNW-95", "Sanders and Van Lear GTR-SE-49", "Wade and others GTR-SE-82",
+    "Blank GTR-NC-77", "Popp and Lundquist RMRS-GTR-172"]
+"""
+    kw_fmin!(s, rec, kr)
+
+Parse the FMIN Fire & Fuels keyword block (read to END, like ESTAB) and activate the FFE. Every keyword of
+fmin.f's TABLE (54; BC and ON 56) has a branch below, in which `xe` writes the reader's echo on the main report. A name outside the TABLE is FVS01 (fmin.f:127-130 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)).
+"""
 function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     if s.fire === nothing
         s.fire = FireState()
@@ -3979,13 +4022,13 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         end
     end
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; fmin = true)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         # canada metric fmin.f (metric/fire/base/fmin.f — linked by BOTH ON and BC): tonnes/ha, cm, m, km/h, degC fields ->
         # imperial in place. BC was missing: MEASURED FVSbc_up YSM029-265 POTFTEMP 59.9 (°C ⇒ 139.82 °F): FVS_PotFire_Cond_Metric
         # and FVS_PotFire_Metric differ from jl's unconverted 59.9 °F.
-        _metric_variant(s.variant) && _on_metric_decode!(r)
+        _metric_variant(s.variant) && (_rpt_card!(s, kr, deepcopy(r)); _on_metric_decode!(r))     # KEYDMP shows ARRAY as read
         isempty(k) && continue
         if r.status == KW_PARMS && haskey(_FMIN_PARMS, k)  # fmin.f OPNEWC branches
             kw_parms!(s, r, kr, k)                         # (inside IF…THEN the enclosing FMIN capture takes it)
@@ -3993,6 +4036,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             continue
         end
         if k == "END"
+            xe(s, :fmin, 210, r.name)
             break
         elseif k == "SIMFIRE"                              # fire event + conditions (fmin.f:292-360)
             v = r.values
@@ -4001,7 +4045,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # IY1.LE.MAXCYC ⇒ IY(IY1)); otherwise it is a calendar year. So a no-param SIMFIRE (s10_fire)
             # fires in cycle 1 (= the inventory year), not "never". Each SIMFIRE is its own OPNEW activity,
             # so >1 keyword schedules >1 fire (fire_repeat 2000+2020) — push each onto fire_schedule.
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? _ifix(v[1]) : 1
             # FVS IDT cycle numbers are 1-based; jl `cycle_year_at` is 0-based ⇒ cycle IDT → index IDT-1.
             # Between a THEN and its ENDIF the field is the delay after the event (OPNEW under LOPEVN — no OPEXPN conversion).
             fyear = (1 <= idt <= MAXCYC && !s.control.lopevn) ? Int(cycle_year_at(s.control, idt - 1)) : idt
@@ -4019,12 +4063,16 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
             psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
             burnseas = r.present[7] ? clamp(Int32(nint(v[7])), Int32(1), Int32(4)) : Int32(1)   # BURNSEAS = PRMS(6)
+            prm = (swind, r.present[3] ? Float32(v[3]) : 1f0, r.present[4] ? (met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4])) : 70f0,
+                   r.present[5] ? clamp(Float32(v[5]), 0f0, 1f0) : 1f0, psburn, r.present[7] ? clamp(Float32(v[7]), 1f0, 4f0) : 1f0)
+            xe(s, :fmin, 610, r.name, idt, met ? prm[1] * MI_TO_KM : prm[1], prm[2], met ? prm[3] * 0.554f0 + -17.7f0 : prm[3], prm[4:6])
+            op_new!(s, idt, 2506, prm)
             push!(fs.fire_schedule, (Float32(fyear), swind, Float32(fmois), atemp,
                                      Float32(mortcode), psburn, Float32(burnseas)))
             _fire_sync!(fs)
         elseif k == "FLAMEADJ"                             # schedule act 2507 (fmin.f:365-440); consumed by FMBURN per cycle
             v = r.values
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? _ifix(v[1]) : 1
             prm = Float32[1f0, -1f0, -1f0, -1f0]; np = 3
             r.present[2] && (prm[1] = Float32(v[2]))              # PRMS(1) flame-length multiplier
             # metric/fire/base/fmin.f (BC/ON): FLAME and SCH are read in metres and multiplied by MtoFT (3.28084)
@@ -4036,25 +4084,35 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             prm[2] < 0f0 && (prm[2] = -1f0)
             prm[3] < 0f0 && (prm[3] = -1f0)
             prm[3] > 100f0 && (prm[3] = 100f0)
-            ffe_schedule!(s, 2507, idt, prm[1:np])
+            _m(x) = _metric_variant(s.variant) ? x * FT_TO_M : x
+            prm[2] > 0f0 ? xe(s, :fmin, 717, r.name, idt, _m(prm[2])) : xe(s, :fmin, 719, r.name, idt, prm[1])
+            prm[3] == -1f0 ? xe(s, :fmin, 721) : xe(s, :fmin, 722, prm[3])
+            np >= 4 && xe(s, :fmin, 723, _m(prm[4]))
+            _fmin_opnew!(s, 2507, idt, prm[1:np])
         elseif k == "CARBREPT"                             # request the FFE Stand Carbon Report (fmcrbout.f)
             s.control.carbon_report_on = true
-        elseif k == "POTFIRE" || k == "POTFLAME"           # request the Potential Fire report (fmpofl.f)
+            xe(s, :fmin, 4410, r.name)
+        elseif k == "POTFIRE"                              # request the Potential Fire report (fmpofl.f)
             s.control.potfire_report_on = true
+            xe(s, :fmin, 810, r.name)
         elseif k == "CANFPROF"                             # FFE Canopy Fuels Profile table (fmin.f opt 47 → ICANPR)
             s.control.dbs_canprofile = true
+            xe(s, :fmin, 4710, r.name)
         elseif k == "CARBCALC"                             # FLD1 method 0=FFE*/1=Jenkins, FLD2 units 0=US-t/ac*/1=t-ha/2=t-ac
             r.present[1] && (s.control.carbon_method = Int32(clamp(nint(r.values[1]), 0, 1)))
             r.present[2] && (s.control.carbon_units  = Int32(clamp(nint(r.values[2]), 0, 2)))
             r.present[3] && (fs.user.crdcay = max(0f0, min(1f0, Float32(r.values[3]))))               # CRDCAY (fmin.f:2105)
             if r.present[4] || r.present[5]                                                           # CDBRK(1:2) (fmin.f:2106-2107)
                 c1, c2 = fs.user.cdbrk
-                r.present[4] && (c1 = max(0f0, min(999f0, Float32(r.values[4]))))
-                r.present[5] && (c2 = max(0f0, min(999f0, Float32(r.values[5]))))
+                cm = _metric_variant(s.variant) ? CM_TO_IN : 1f0                                       # metric fmin.f:2106-2107
+                r.present[4] && (c1 = max(0f0, min(999f0, Float32(r.values[4]))) * cm)
+                r.present[5] && (c2 = max(0f0, min(999f0, Float32(r.values[5]))) * cm)
                 fs.user.cdbrk = (c1, c2)
             end
+            xe(s, :fmin, 4610, r.name, s.control.carbon_method, s.control.carbon_units, fs.user.crdcay,
+               _metric_variant(s.variant) ? fs.user.cdbrk .* IN_TO_CM : fs.user.cdbrk)
         elseif k == "FMORTMLT"                             # fire-caused mortality multiplier (fmin.f:2506)
-            kw_mult!(s, r, :fmort)
+            kw_mult!(s, r, :fmort; kr = kr)
         elseif k == "SNAGFALL"                             # per-species snag fall rates (fmin.f:464, opt 9)
             _snagfall!(s, r)
         elseif k == "SNAGDCAY"                             # per-species snag DECAYX (fmin.f:633, opt 11)
@@ -4064,30 +4122,36 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "FUELMULT"                             # fuel decay-rate multiplier (fmin.f:1368, opt 29)
             _fuelmult!(s, r)
         elseif k == "FUELDCAY"                             # fuel decay-rate set (fmin.f:806, opt 16)
-            _fueldcay!(s, r)
+            _fueldcay!(s, r, kr)
         elseif k == "DUFFPROD"                             # proportion of decay → duff (fmin.f:887, opt 17)
             _duffprod!(s, r)
         elseif k == "SNAGPSFT"                             # per-species initial-soft snag fraction (fmin.f:1683, opt 37)
             # field 1 = species (SPDECD), field 2 = PSOFT (proportion soft at creation, clamp [0,1]).
-            if r.present[2]
-                ps = clamp(Float32(r.values[2]), 0f0, 1f0)
-                sel = _spdecd_field(s, r, 1)                # fmin.f:1675
-                sel === nothing || (sel < 0 ? _ffe_group_psoft!(fs.params, -sel, ps) :
-                                    _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel))
-            end
+            sel = _spdecd_field(s, r, 1); sel === nothing && continue          # fmin.f:1675
+            ps = clamp(Float32(r.values[2]), 0f0, 1f0)
+            xe(s, :fmin, 3705, r.name, spkard(s, r.fields[1], sel), r.present[2] ? ps :
+               sel < 0 ? _ensure_prduff!(fs.params)[45 + sel] : get(fs.params.psoft_ovr, Int32(max(sel, 1)), 0f0))
+            r.present[2] && (sel < 0 ? _ffe_group_psoft!(fs.params, -sel, ps) :
+                             _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel))
         elseif k == "SALVAGE"                              # remove snags (fmin.f:993, opt 20, act 2520)
             # field 1 = date, 2-7 = min DBH / max DBH / max age / OKSOFT (0=all,1=hard,2=soft) / PROP
             # (fraction removed) / PROPLV (proportion left → down-wood). Defaults match fmin.f:1023-1028.
             v = r.values
-            date  = r.present[1] ? nint(v[1]) : Int32(1)
+            date  = r.present[1] ? Int32(_ifix(v[1])) : Int32(1)
             # metric fmin.f:1032-1033: the DBH limits are cm (PRMS(1:2)=ARRAY(2:3)·CMtoIN); the blank presets 0/999 stay.
             _cm = _metric_variant(s.variant) ? 0.3937f0 : 1f0
             mindb = r.present[2] ? Float32(v[2]) * _cm : 0f0
             maxdb = r.present[3] ? Float32(v[3]) * _cm : 999f0
             maxag = r.present[4] ? Float32(v[4]) : 5f0
-            oksft = r.present[5] ? Float32(v[5]) : 1f0
-            prop  = r.present[6] ? Float32(v[6]) : 0.9f0
-            proplv = r.present[7] ? Float32(v[7]) : 0f0
+            oksft = r.present[5] ? Float32(_ifix(v[5])) : 1f0                  # fmin.f:1029-1032
+            (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
+            prop  = r.present[6] ? clamp(Float32(v[6]), 0f0, 1f0) : 0.9f0
+            proplv = r.present[7] ? clamp(Float32(v[7]), 0f0, 1f0) : 0f0
+            _in(x) = _metric_variant(s.variant) ? x * IN_TO_CM : x
+            xe(s, :fmin, 2010, r.name, date, _in(mindb), _in(maxdb), maxag)
+            xe(s, :fmin, 2011, oksft == 1f0 ? "STILL HARD" : oksft == 2f0 ? "SOFT" : "EITHER HARD OR SOFT", prop)
+            xe(s, :fmin, 2012, proplv)
+            op_new!(s, date, 2520, (mindb, maxdb, maxag, oksft, prop, proplv))
             push!(s.control.schedule,
                   ScheduledActivity(date, Int32(2520), (mindb, maxdb, maxag, oksft, prop, proplv)))
         elseif k == "DEFULMOD"                             # define/alter a fuel model (fmin.f:1795, opt 39, act 2539)
@@ -4103,7 +4167,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             sup = read_f10_err!(kr, 2)                                        # READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
             if sup === nothing                                                # label 3801: ERRGRO(.TRUE.,4), the card is dropped;
                 kr.record_count -= 1                                          # the jump skips IRECNT = IRECNT + 1 (fmin.f:1731)
-                errgro!(s, 4); continue
+                _fmkeydmp(s, r, kr); errgro!(s, 4); continue
             end
             prm[7] = sup[1]; prm[8] = sup[2]
             np = 0
@@ -4119,64 +4183,89 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 x = 0f0; for i in 2:2:np; x += prm[i]; end
                 x = 1f0 / x
                 for i in 2:2:np; prm[i] = prm[i] * x; end
+                xe(s, :fmin, 3815, r.name, idt)
+                for i in 1:2:np; xe(s, :fmin, 3816, _ifix(prm[i]), 100f0 * prm[i + 1]); end
+            else
+                xe(s, :fmin, 3814, r.name, idt)
             end
-            ffe_schedule!(s, 2538, idt, prm[1:np])
+            _fmin_opnew!(s, 2538, idt, prm[1:np])
         elseif k == "PILEBURN"                             # jackpot/pile burn (fmin.f:1161, opt 23, act 2523)
             # field 1 = date, 2 = type, 3 = AFFECT %, 4 = ATREAT %, 5 = FULCON %, 6 = TRMORT %.
-            # Type-1 defaults (fmin.f:1196): 70 / 10 / 80 / 0.
+            # Defaults by type (fmin.f:1186-1196): 70 / 10 / 80 / 0 for a pile burn (1), 100 / 30 / 60 / 0 for any other.
             v = r.values
-            date = r.present[1] ? nint(v[1]) : Int32(1)
+            date = r.present[1] ? Int32(_ifix(v[1])) : Int32(1)
             typ  = r.present[2] ? Float32(v[2]) : 1f0
-            aff  = r.present[3] ? Float32(v[3]) : 70f0
-            atr  = r.present[4] ? Float32(v[4]) : 10f0
-            ful  = r.present[5] ? Float32(v[5]) : 80f0
+            aff  = r.present[3] ? Float32(v[3]) : typ == 1f0 ? 70f0 : 100f0
+            atr  = r.present[4] ? Float32(v[4]) : typ == 1f0 ? 10f0 : 30f0
+            ful  = r.present[5] ? Float32(v[5]) : typ == 1f0 ? 80f0 : 60f0
             trm  = r.present[6] ? Float32(v[6]) : 0f0
+            xe(s, :fmin, 2310, r.name, date, typ == 1f0 ? "PILE" : "JACKPOT"); xe(s, :fmin, 2312, aff, atr, ful, trm)
+            op_new!(s, date, 2523, (typ, aff, atr, ful, trm))
             push!(s.control.schedule, ScheduledActivity(date, Int32(2523), (typ, aff, atr, ful, trm, 0f0)))
         elseif k == "FUELMOVE"                             # transfer fuel between size pools (fmin.f:1515, opt 34, act 2530)
             # field 1 = date, 2 = FROM size (0-11), 3 = TO size, 4 = amount, 5 = proportion, 6 = leave (Z),
             # 7 = target-final (Q). Defaults match fmin.f (6/11/0/0/9999/0).
-            v = r.values
-            date = r.present[1] ? nint(v[1]) : Int32(1)
-            frm  = r.present[2] ? Float32(v[2]) : 6f0
-            to   = r.present[3] ? Float32(v[3]) : 11f0
-            amt  = r.present[4] ? Float32(v[4]) : 0f0
-            prop = r.present[5] ? Float32(v[5]) : 0f0
-            leav = r.present[6] ? Float32(v[6]) : 9999f0
-            q    = r.present[7] ? Float32(v[7]) : 0f0
+            v = r.values; pr = r.present
+            date = pr[1] ? Int32(_ifix(v[1])) : Int32(1)
+            bad2 = !(0f0 <= v[2] <= 11f0)                                      # fmin.f:1564 tests ARRAY(2) for field 3 as well
+            frm  = pr[2] && !bad2 ? Float32(v[2]) : 6f0
+            to   = pr[3] && !bad2 ? Float32(v[3]) : 11f0
+            amt  = pr[4] && v[4] >= 0f0 ? Float32(v[4]) : 0f0
+            prop = pr[5] && 0f0 <= v[5] <= 1f0 ? Float32(v[5]) : 0f0
+            leav = pr[6] && v[6] >= 0f0 ? Float32(v[6]) : 9999f0
+            q    = pr[7] && v[7] >= 0f0 ? Float32(v[7]) : 0f0
+            if ((pr[2] || pr[3]) && bad2) || _ifix(frm) == _ifix(to) || (pr[4] && !(v[4] >= 0f0)) || (pr[5] && !(0f0 <= v[5] <= 1f0)) ||
+               (pr[6] && !(v[6] >= 0f0)) || (pr[7] && !(v[7] >= 0f0))
+                _fmkeydmp(s, r, kr); errgro!(s, 4); continue                   # fmin.f:1636-1637
+            end
+            _th(x) = _metric_variant(s.variant) ? x * TON_TO_TONNE / ACRE_TO_HA : x
+            xe(s, :fmin, 3405, r.name, date, _ifix(frm), _ifix(to))
+            xe(s, :fmin, 3406, _th(amt)); xe(s, :fmin, 3407, prop); xe(s, :fmin, 3408, _th(leav)); xe(s, :fmin, 3409, _th(q))
+            op_new!(s, date, 2530, (frm, to, amt, prop, leav, q))
             push!(s.control.schedule, ScheduledActivity(date, Int32(2530), (frm, to, amt, prop, leav, q)))
         elseif k == "SALVSP"                               # salvage species cut/leave list (fmin.f:149, opt 1, act 2501)
             # field 1 = date, 2 = species (SPDECD: 0=all/idx/−group), 3 = flag (<1 cut-list, ≥1 leave-list).
-            date = r.present[1] ? nint(r.values[1]) : Int32(1)
+            date = r.present[1] ? Int32(_ifix(r.values[1])) : Int32(1)
             sel  = _spdecd_field(s, r, 2)                   # fmin.f:182
             mode = (r.present[3] && r.values[3] >= 1f0) ? 1f0 : 0f0
-            sel === nothing || push!(s.control.schedule,
+            sel === nothing && continue
+            xe(s, :fmin, mode < 1f0 ? 110 : 111, r.name, date, spkard(s, r.fields[2], sel, _spgrp_len(s, sel)), sel)
+            op_new!(s, date, 2501, (sel, mode))
+            push!(s.control.schedule,
                   ScheduledActivity(date, Int32(2501), (Float32(sel), mode, 0f0, 0f0, 0f0, 0f0)))
         elseif k == "FUELTRET"                             # fuel-treatment depth adjustment (fmin.f:1264, opt 25, act 2525)
             v = r.values
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? _ifix(v[1]) : 1
             prm = Float32[0f0, 1f0, -1f0]
             r.present[2] && (prm[1] = Float32(v[2])); r.present[3] && (prm[2] = Float32(v[3])); r.present[4] && (prm[3] = Float32(v[4]))
             prm[1] < 0f0 && (prm[1] = 0f0); prm[1] > 2f0 && (prm[1] = 2f0)
             prm[2] < 1f0 && (prm[2] = 1f0); prm[2] > 3f0 && (prm[2] = 3f0)
-            ffe_schedule!(s, 2525, idt, prm)
+            xe(s, :fmin, 2510, r.name, idt, _ifix(prm[1]), _ifix(prm[2]))
+            prm[3] >= 0f0 && xe(s, :fmin, 2511, prm[3])
+            _fmin_opnew!(s, 2525, idt, prm)
         elseif k == "FMODLIST"                             # fmin.f:2375 (opt 50, act 2550): PRMS = (model, -1 default/0 on/1 off)
             v = r.values
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? _ifix(v[1]) : 1
             prm = Float32[1f0, -1f0]
             r.present[2] && (prm[1] = Float32(max(0, Int(trunc(v[2])))))
             r.present[3] && (prm[2] = Float32(max(-1, min(1, Int(trunc(v[3]))))))
-            ffe_schedule!(s, 2550, idt, prm)
+            xe(s, :fmin, 5010, r.name, idt, _ifix(prm[1]), _ifix(prm[2]))
+            _fmin_opnew!(s, 2550, idt, prm)
         elseif k == "FIRECALC"                             # fire-calc method (fmin.f:2293, opt 49, act 2549)
             _firecalc!(s, r)
         elseif k == "DROUGHT"                              # fmin.f:1475 (opt 33, act 2529): years of drought / dormancy
             v = r.values
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? _ifix(v[1]) : 1
             dur = (r.present[2] && v[2] > 0f0) ? Float32(v[2]) : 1f0
-            ffe_schedule!(s, 2529, idt, Float32[dur])
+            xe(s, :fmin, 3305, r.name, idt, _ifix(dur))
+            _fmin_opnew!(s, 2529, idt, Float32[dur])
         elseif k == "STATFUEL"                             # fmin.f:1323: disable the dynamic fuel model (LDYNFM=.FALSE.)
             fs.user.ldynfm = false
+            xe(s, :fmin, 2610, r.name)
         elseif k == "MORTCLAS"                             # fmin.f:1458: lower DBH bound of each FVS_Mortality class (LOWDBH)
             for i in 1:7; r.present[i] && (fs.user.lowdbh[i] = Float32(r.values[i])); end
+            _in7(x) = _metric_variant(s.variant) ? x * IN_TO_CM : x
+            xe(s, :fmin, 3250, r.name, [(i, _in7(fs.user.lowdbh[i])) for i in 1:7])
         elseif k == "CANCALC"                              # fmin.f:1972 (opt 40): canopy base height / bulk density options
             u = fs.user
             r.present[1] && (u.icbhmt = Int32(trunc(r.values[1])))
@@ -4185,21 +4274,22 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             r.present[3] && (u.icansp = Int32(trunc(r.values[3])))
             r.present[4] && (u.cbhcut = Float32(r.values[4]))
             r.present[5] && (u.folmc = Float32(r.values[5]))
+            xe(s, :fmin, 4010, r.name, u.icbhmt, _metric_variant(s.variant) ? u.canmht * FT_TO_M : u.canmht, u.icansp, u.cbhcut, u.folmc)
         elseif k == "SOILHEAT"
             # report-only: SOILHEAT requests the soil-heating report when a fire occurs; jl emits no
-            # soil-heating report, so this is a recognized no-op (like the other FFE report keywords).
+            # soil-heating report, so this is a recognized no-op (like the other FFE report keywords). SOILTP = field 3 in 1..5.
+            xe(s, :fmin, 4315, r.name, r.present[3] ? clamp(_ifix(r.values[3]), 1, 5) : 3)
         elseif k == "FUELPOOL"                             # per-species fuel decay class (fmin.f:967, opt 19)
-            # field 1 = species (SPDECD: alpha/FIA/0=all/−group), field 2 = decay class 1-4.
-            if r.present[2]
-                idec = Int(trunc(r.values[2]))
-                if 1 <= idec <= 4
-                    sel = _spdecd_field(s, r, 1)            # fmin.f:963
-                    sel === nothing || (sel < 0 ? _ffe_group_dkrcls!(s, fs.params, -sel, Int32(idec)) :
-                                        _each_spdecd(sp -> (fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)), s, sel))
-                end
-            end
+            # field 1 = species (SPDECD: alpha/0=all/−group), field 2 = decay class 1-4.
+            sel = _spdecd_field(s, r, 1)                    # fmin.f:963
+            (sel === nothing || !r.present[2]) && continue
+            idec = _ifix(r.values[2]); (1 <= idec <= 4) || continue
+            xe(s, :fmin, 1905, r.name, spkard(s, r.fields[1], sel), idec)
+            sel < 0 ? _ffe_group_dkrcls!(s, fs.params, -sel, Int32(idec)) :
+                      _each_spdecd(sp -> (fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)), s, sel)
         elseif k == "SVIMAGES"                             # fmin.f:216-218 (opt 3): NFMSVPX = IFIX(field 1), blank keeps it
             r.present[1] && (s.control.svs_nfmsvpx = unsafe_trunc(Int32, Float32(r.values[1])))
+            xe(s, :fmin, 310, r.name, s.control.svs_nfmsvpx)
         elseif k == "FUELFOTO"                             # initial fuels from a photo series (fmin.f:2137-2290, opt 48, act 2548)
             _fuelfoto!(s, r)
         elseif k == "FUELINIT"                             # initial hard fuel loadings (fmin.f:1066, opt 21)
@@ -4212,6 +4302,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # 6 = density stems/ac. 0/−999 species ⇒ ignored (fmin.f:1142). A pre-broken SNAGINIT snag
             # (`… 50 40 …` ⇒ HTDEAD 50 / HTIH 40) falls as the fat LOWER 40ft of a 50ft cone ⇒ more sz5.
             sp = something(_spdecd_field(s, r, 1), 0)       # fmin.f:1131-1133: 0 and −999 ⇒ GOTO 10
+            if sp != 0
+                xe(s, :fmin, 2210, r.name, spkard(s, r.fields[1], sp), [r.present[i] ? _raw_field(r, i) : -1f0 for i in 2:6])
+                op_new!(s, 1, 2522, [Float32(sp); [r.present[i] ? Float32(r.values[i]) : -1f0 for i in 2:6]])
+            end
             if sp > 0
                 v = r.values
                 d   = r.present[2] ? Float32(v[2]) : -1f0
@@ -4231,18 +4325,26 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             m = Float32[r.present[i+1] ? Float32(v[i+1]) : dpct[i] for i in 1:7]
             r.present[8] || (m[7] = m[6])                  # herb defaults to woody (fmin.f:1421)
             fs.params.potf[ifire].mois = (m[1],m[2],m[3],m[4],m[5],m[6],m[7])
+            # PRESVL(IFIRE,2:8)*100.0, stored as fractions (fmin.f:1398-1422)
+            e = Float32[r.present[i+1] ? Float32(v[i+1]) * 0.01f0 : (def[1,1], def[1,2], def[1,3], def[1,4], def[1,5], def[2,1], 0f0)[i] for i in 1:7]
+            r.present[8] || (e[7] = e[6])
+            xe(s, :fmin, 3050, r.name, ifire == 1 ? "SEVERE" : "MODERATE", e .* 100f0)
         elseif k == "POTFWIND"                             # PotFire wind (fmin.f:1658, opt 35) — sev/mod
             r.present[1] && (fs.params.potf[1].wind = Float32(r.values[1]))
             r.present[2] && (fs.params.potf[2].wind = Float32(r.values[2]))
+            _potf_echo(s, r, 3550, :wind, x -> _metric_variant(s.variant) ? x * MI_TO_KM : x)
         elseif k == "POTFTEMP"                             # PotFire temperature (fmin.f:1671, opt 36)
             r.present[1] && (fs.params.potf[1].temp = Float32(r.values[1]))
             r.present[2] && (fs.params.potf[2].temp = Float32(r.values[2]))
+            _potf_echo(s, r, 3650, :temp, x -> _metric_variant(s.variant) ? x * 0.554f0 + -17.7f0 : x)
         elseif k == "POTFSEAS"                             # PotFire season (fmin.f:2000, opt 41)
             r.present[1] && (fs.params.potf[1].season = Int32(trunc(r.values[1])))
             r.present[2] && (fs.params.potf[2].season = Int32(trunc(r.values[2])))
+            _potf_echo(s, r, 4150, :season, Int)
         elseif k == "POTFPAB"                              # PotFire % area burned (fmin.f:2012, opt 42)
             r.present[1] && (fs.params.potf[1].pab = Float32(r.values[1]))
             r.present[2] && (fs.params.potf[2].pab = Float32(r.values[2]))
+            _potf_echo(s, r, 4250, :pab, identity)
         elseif k == "MOISTURE"                             # fuel-moisture override (fmin.f:237, opt 5, act 2505)
             v = r.values
             idt = r.present[1] ? Int(trunc(v[1])) : 1                     # IDT = date/cycle (default 1)
@@ -4250,31 +4352,45 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # live-herb (field 8) defaults to the live-woody value (fmin.f:277-279).
             pr = Float32[r.present[i+1] ? Float32(v[i+1]) : 0f0 for i in 1:7]
             (!r.present[8]) && (pr[7] = pr[6])
-            ffe_schedule!(s, 2505, idt, pr)
+            xe(s, :fmin, 510, r.name, idt, pr)
+            _fmin_opnew!(s, 2505, idt, pr)
         elseif k == "SNAGPBN"                              # post-burn snag-fall params (fmin.f:1233, opt 24)
             v = r.values; p = fs.params
-            r.present[1] && (p.pb_soft = clamp(Float32(v[1]), 0f0, 1f0))   # PBSOFT, clamp [0,1]
-            r.present[2] && (p.pb_smal = clamp(Float32(v[2]), 0f0, 1f0))   # PBSMAL, clamp [0,1]
-            r.present[3] && (p.pb_time = max(Float32(v[3]), 1f0))          # PBTIME, min 1
-            r.present[4] && (p.pb_size = max(Float32(v[4]), 0f0))          # PBSIZE, min 0
-            r.present[5] && (p.pb_scor = max(Float32(v[5]), 0f0))          # PBSCOR, min 0
+            r.present[1] && (p.pb_soft = Float32(v[1])); r.present[2] && (p.pb_smal = Float32(v[2]))
+            r.present[3] && (p.pb_time = Float32(v[3])); r.present[4] && (p.pb_size = Float32(v[4]))
+            r.present[5] && (p.pb_scor = Float32(v[5]))
+            # fmin.f:1236-1242: the limits apply whether or not the field was given (SO's −1 "unset" becomes 0)
+            p.pb_soft = clamp(p.pb_soft, 0f0, 1f0); p.pb_smal = clamp(p.pb_smal, 0f0, 1f0)
+            p.pb_time = max(p.pb_time, 1f0); p.pb_size = max(p.pb_size, 0f0); p.pb_scor = max(p.pb_scor, 0f0)
+            met = _metric_variant(s.variant)
+            xe(s, :fmin, 2420, r.name, p.pb_soft, p.pb_smal, p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
+               met ? p.pb_scor * FT_TO_M : p.pb_scor)
         elseif k == "FUELOUT"
             s.control.ffe_fuelout = true   # fmin.f:1500 the all-fuels report window IY(1)..IY(1)+999 (DBSFUELS gate)
+            xe(s, :fmin, 1515, r.name)
         elseif k == "BURNREPT"
             s.control.ffe_burnrept = true  # fmin.f:227 IFMBRB=IY(1), IFMBRE=IY(1)+999 (DBSFMBURN gate)
+            xe(s, :fmin, 415, r.name)
         elseif k == "MORTREPT"
             s.control.ffe_mortrept = true  # fmin.f:1359 IFMMRB/IFMMRE window (DBSFMMORT gate)
+            xe(s, :fmin, 2805, r.name)
         elseif k == "FUELREPT"
             s.control.ffe_fuelrept = true  # fmin.f:1341 IFMFLB/IFMFLE window (DBSFMFUEL gate)
+            xe(s, :fmin, 2705, r.name)
         elseif k == "SNAGSUM"
             # fmin.f:1443-1448 ISNGSM = −1, then 0 (report on) when field 1 ≥ 0 — a blank field reads 0 ⇒ on
             s.control.ffe_snagsum = !(r.present[1] && r.values[1] < 0f0)
+            xe(s, :fmin, 3110, r.name, s.control.ffe_snagsum ? "REQUESTED" : "TURNED OFF")
         elseif k == "SNAGOUT"
             # fmin.f:667-695 (opt 12): IDT=1 unless field 1; PRMS(1) = years to report (field 2, 200). Fields 3-5 only touch
             # the .out list. FMSOUT opens the window when the activity's cycle comes (`snagout_window!`).
             v = r.values
             s.control.ffe_snagout = true
-            ffe_schedule!(s, 2512, r.present[1] ? unsafe_trunc(Int32, Float32(v[1])) : 1, [r.present[2] ? trunc(Float32(v[2])) : 200f0])
+            idt = r.present[1] ? _ifix(v[1]) : 1
+            prm = Float32[r.present[2] ? _ifix(v[2]) : 200, -1, r.present[4] ? _ifix(v[4]) : 35, r.present[5] ? _ifix(v[5]) : 0]   # JSNOUT = 35
+            xe(s, :fmin, 1215, r.name, idt, _ifix(prm[1]), _ifix(prm[3]))
+            xe(s, :fmin, 1216, prm[4] > 0f0 ? " NOT " : " ")
+            _fmin_opnew!(s, 2512, idt, prm)
         elseif k == "SNAGCLAS"
             # fmin.f:703-716 (opt 13): lower class bounds, capped at 36 (999 kept); the classes after the last one given ⇒ 999
             cl = collect(fs.params.snprcl); last = 0
@@ -4285,23 +4401,41 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
             last > 0 && (cl[last+1:6] .= 999f0)
             fs.params.snprcl = NTuple{6,Float32}(cl)
+            xe(s, :fmin, 1350, r.name, [(i, _metric_variant(s.variant) ? cl[i] * IN_TO_CM : cl[i]) for i in 1:6])
         elseif k == "USECFIM" && _metric_variant(s.variant)   # metric/fire/base/fmin.f opt 55 (cfim.jl); FVS01 elsewhere
             cfim_usecfim!(s.control.cfim, r)
+            c = s.control.cfim                              # stock FVS stops here: DROUGHT CODE is a REAL under I3 (livecrash_cfim.patch)
+            xe(s, :fmin, 5510, r.name, c.bd, _ifix(c.dc), c.input[[17, 16, 19, 21, 23]])
         elseif k == "CFIMCALC" && _metric_variant(s.variant)  # opt 56
             cfim_cfimcalc!(s.control.cfim, r)
+            xe(s, :fmin, 5610, r.name, s.control.cfim.input[7:9])
         elseif k == "DWDVLOUT"
             s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
+            xe(s, :fmin, 5115, r.name)
         elseif k == "DWDCVOUT"
             s.control.ffe_dwdcvout = true  # fmin.f:2446 IDWCVB=IY(1), IDWCVE=IY(1)+999 (DBSFMDWCOV gate)
-        elseif k in _FFE_REPORT_KEYWORDS
-            # report-only FFE keywords (BURNREPT/FUELOUT/SNAGSUM/…): the text reports aren't emitted; the
-            # equivalent data is available via the DBS path. Recognized, intentionally a no-op here.
+            xe(s, :fmin, 5215, r.name)
+        elseif k == "LANDOUT"                              # opt 14: a landscape (PPE) keyword, refused for one stand
+            xw(s, :fmin, 1404, r.name)
+        elseif k == "MOREOUT"                              # opt 18: JCOUT = 30, read by nothing
+            xe(s, :fmin, 1860, r.name)
+        elseif k == "CARBCUT"                              # opt 45: the harvested products report (FVS_Hrv_Carbon has its own request)
+            xe(s, :fmin, 4510, r.name)
         else
             # Every fmin.f TABLE keyword is handled above, so this is a name FMIN does not know: fmin.f:127-130
             # FNDKEY KODE=1 ⇒ ERRGRO(.TRUE.,1) (FVS01) and read the next record.
-            errgro!(s, 1; irecnt = kr.record_count)
+            xnokey!(s, r, kr)
         end
     end
+    return
+end
+# PREWND, POTEMP, POTSEAS, POTPAB for the severe and the moderate fire: the user's values or the variant's (−1 / 0 = not set).
+function _potf_echo(s::StandState, r::KeywordRecord, fmt::Int, fld::Symbol, f)
+    rpt_on(s) || return
+    env = potfire_env(s.variant)
+    d = fld === :wind ? (env[1], env[3]) : fld === :temp ? (env[2], env[4]) : fld === :season ? (1, 1) : (100f0, 100f0)
+    unset = fld === :season ? 0 : -1
+    xe(s, :fmin, fmt, r.name, [f((q = getfield(s.fire.params.potf[k], fld); q == unset ? d[k] : q)) for k in 1:2])
     return
 end
 
