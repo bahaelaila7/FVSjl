@@ -1076,6 +1076,37 @@ end
 end
 
 """
+    wsbwe_est!(hist, aprbyr, ifhost, icumyr, iyr)
+
+FVS `BWEEST`, called by BWECUP after BWEDR for every year: a year in which some host size class kept less than 90% of its whole-crown new
+foliage goes into IBWHST (/ESWSBW/), the budworm windows the establishment model reads (`es_estime`) and the ESTAB keyword BUDWORM also
+fills. The year extends the window that ended the year before, else it opens one (20 at most; then the window that ended first is
+overwritten). A size class without trees has APRBYR = 0 (BWEINT), so a host missing from one of the three classes always counts.
+"""
+function wsbwe_est!(hist::Vector{NTuple{2,Int32}}, aprbyr::Array{Float32,4}, ifhost, icumyr::Int, iyr::Int)
+    icumyr >= 1 || return nothing
+    xxx = 1f0
+    for ihost in 1:6
+        ifhost[ihost] == 1 || continue
+        for iszi in 1:3
+            xxx = min(xxx, aprbyr[ihost, iszi, 2, icumyr])
+        end
+    end
+    xxx < 0.90f0 || return nothing
+    any(h -> h[1] <= iyr <= h[2], hist) && return nothing
+    y = Int32(iyr)
+    k = findfirst(h -> y - h[2] == 1, hist)
+    if k !== nothing
+        hist[k] = (hist[k][1], y)
+    elseif length(hist) < 20
+        push!(hist, (y, y))
+    else
+        hist[argmin(map(last, hist))] = (y, y)
+    end
+    return nothing
+end
+
+"""
     wsbwe_feeder(w, ns, sp, ht, dbh, dg, icr, prob, ibwspm, ibiomp,
                  elev, oldtpa, ormsqd, fint, ifint, iy_start) -> (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST)
 
@@ -1086,7 +1117,7 @@ five-year defoliation history persist in `w`; BWESIT resets them unless the outb
 """
 function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
                       ibwspm, ibiomp, elev::Float32, oldtpa::Float32, ormsqd::Float32,
-                      fint::Float32, ifint::Int, iy_start::Int; budlite::Bool=false,
+                      fint::Float32, ifint::Int, iy_start::Int, bw_hist::Vector{NTuple{2,Int32}}; budlite::Bool=false,
                       defol_year = d -> trunc(Int, d[1]))
     # --- BWEBMS (ICVOPT=2) foliage biomass WK4 per tree ---
     alntpa = wsbwe_log(oldtpa)
@@ -1298,7 +1329,9 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
             IFHOST[ihost]!=1 && continue
             for iszi in 1:3; STREES+=BWTPHA[ihost,iszi]; end
         end
-        STREES==0.0f0 && continue
+        if STREES==0.0f0
+            wsbwe_est!(bw_hist, APRBYR, IFHOST, ICUMYR, IYRCUR); continue
+        end
         if NCUMYR<5; NCUMYR+=1; ICUMYR=NCUMYR else; ICUMYR+=1; ICUMYR>5 && (ICUMYR=1) end
         for ihost in 1:6
             IFHOST[ihost]==0 && continue
@@ -1358,6 +1391,7 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
                 end
             end
         end
+        wsbwe_est!(bw_hist, APRBYR, IFHOST, ICUMYR, IYRCUR)
     end
     # bwepdm.f:719-736: SDEF = Σ CDEF·BWTPHA / Σ BWTPHA over the hosts with IFHOST = 1 (0 when ≤ 0.0001 trees) —
     # BWEPDM's EVSET4(5,SDEF), BW%STND
@@ -1478,14 +1512,14 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
         end
         (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef, sit) = wsbwe_feeder(ww, ns,
             t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, prob,
-            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st; budlite=true)
+            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st, s.estab.bw_hist; budlite=true)
         ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
     else
         # ================= manual DEFOL branch =================
         (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef, sit) = wsbwe_feeder(ww, ns,
             t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, prob,
-            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st;
+            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st, s.estab.bw_hist;
             defol_year = d -> dfb_activity_year(trunc(Int, d[1]), s))
         ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         # NOBWYR/IBWYR/FA — the outbreak spans the whole cycle on the DEFOL path (FA=0)
