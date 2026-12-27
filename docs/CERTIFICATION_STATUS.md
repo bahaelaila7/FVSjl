@@ -76,7 +76,7 @@ accepts them. They were compared on 2026-12-25 with private builds that link the
 | DFB | the Summary table agrees, except with WINDTHR, which FVSjl ignores outside IE and PN and handles wrongly in IE |
 | MPB, default model | the Summary table agrees in 12 of 13 runs; the exception uses INITMORT |
 | MPB with POPDYN | **wrong**. The FVS code itself is defective (values not kept between calls) |
-| BRUST | agrees in SO; differs in IE and CR (one stand each) |
+| BRUST | agrees in IE, CR and SO: every output table, all options (`test_brust.jl`, 2026-12-27); its report files are not written |
 | DFTM | **wrong**: with default options it kills no trees. The FVS code also has defects |
 | WSBWE with DEFOL | **wrong**: 8 of 8 runs differ |
 | WSBWE with GENDEFOL | **wrong**. The FVS code itself is defective |

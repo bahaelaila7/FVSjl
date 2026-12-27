@@ -1867,7 +1867,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     end
     # FMOLDC (fmmain.f:268) closes a non-fire cycle's FMMAIN on its list: TRIPLEd, heights and ICR not yet UPDATEd, before
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
-    fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # BRTREG's crown cuts (BRCRED, gradd.f:126) come after FMMAIN (:118): FMOLDC takes the crown before them.
+    fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s; fmicr = br_on ? (s.wpbr::WpbrState).icr0 : nothing), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)

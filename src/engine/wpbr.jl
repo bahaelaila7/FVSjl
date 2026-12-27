@@ -1,11 +1,8 @@
 # =============================================================================
 # White Pine Blister Rust (WPBR) model — wpbr/*.f
 # =============================================================================
-# Third port of the FVS insect/pathogen event-extension family (after DFB and
-# DFTM). WPBR is a *canker* pathology model for 5-needle (white) pines: a stand
-# rust index (RI) + per-tree growth index (GI) drive expected-canker generation
-# (BRECAN), canker growth (BRCGRO), and canker-status → top-kill + mortality
-# (BRTSTA/BRCGRO), feeding growth-loss + mortality back into the FVS treelist.
+# A *canker* model for 5-needle (white) pines: a stand rust index (RI) and a per-tree growth index (GI) drive expected-canker
+# generation (BRECAN), canker growth (BRCGRO) and canker status → top-kill + mortality, fed back into the FVS tree list.
 #
 # FVS structure (wpbr/, 43 files):
 #   * BRIN    (brin.f)   — the WPBR keyword-block reader (keywds.f option 75,
@@ -25,40 +22,19 @@
 #                          canker growth rates BRGRTH/BOGRTH, RESIST/PRPSTK) and a
 #                          BRNSED(.FALSE.) RNG reset. Ported `wpbr_defaults!`.
 #   * BRSETP  (brsetp.f) — per-tree init (ground diameter BRGD, height-to-crown);
-#                          called from MAIN.  [later chunk]
-#   * BRTREG  (brtreg.f) — the per-cycle driver (gradd.f:124, "begin simulation"),
-#                          analogous to DFTMGO/DFBGO.  [later chunk]
+#                          fvs.f:361, after CRATET. `wpbr_setup!`
+#   * BRTREG  (brtreg.f) — the per-cycle driver (gradd.f:126). `wpbr_brtreg!`
 #   * BRECAN/BRCANK/BRCINI/BRCGRO/BRCDEL/BRCREM/BRCSTA/BRTSTA/BRGI/BRTARG/BRIBA/
 #     BRIBES/BRICAL — the canker/infection dynamics + growth/mortality kernels.
 #     Randomness (CALL BRANN) enters in BRECAN (expected cankers), BRCINI (random
 #     canker up/out/girdle), BRCGRO (mortality realization), BRCREM (prune/excise
-#     success), BRSTYP (stock-type assignment).  [later chunks]
+#     success), BRSTYP (stock-type assignment).
 #
-# LINKAGE: like DFB/DFTM, NO shipped binary runs WPBR — every FVS*_buildDir links
-# the base/exbrus.f NO-OP stub (its entries BRIN/BRSETP/BRTREG/BRINIT/BRDAM/BRCMPR/
-# BRESTB/BRTDEL/BRSOR/BRTRIP/BRPR/BRROUT/BRKEY all RETURN). A WPBR oracle must be
-# relinked = a variant's .o set with the real wpbr/*.o swapped in for exbrus.o
-# (see scratchpad/wpbr/build_ie_wpbr.sh).
+# LINKAGE: no FVS build of today links wpbr (they link the base/exbrus.f stub); FVSie, FVScr and FVSso of 2018 did. The
+# reference is the strict oracle relinked with these sources: test/fixtures/brust/build_oracle.sh, test_brust.jl.
 #
-# THIS PORT:
-#  chunk 0 (keyword reader + RNG + defaults):
-#   * `kw_brin!`  — faithful BRIN block reader → `s.wpbr` (WpbrState).
-#   * `wpbr_rand!` / `wpbr_seed!` — the BRANN LCG + BRNSED reseed (bit-exact).
-#   * `wpbr_defaults!` — BRINIT/BRBLKD defaults; `wpbr_brspm` variant host map.
-#  dynamics (this chunk — the canker generation/growth/status/mortality MATH,
-#  dump-replay bit-exact vs the relinked+g16-instrumented FVSie_wpbr oracle on the
-#  IE goldens stand; see the kernel block near the end of this file and test_wpbr.jl):
-#   * BRSETP init `wpbr_brgd`/`wpbr_brhtbc`; index `wpbr_brgi`/`wpbr_brstar`/
-#     `wpbr_briba`/`wpbr_ri`; canker `wpbr_brecan_probs`/`wpbr_canker_place`/
-#     `wpbr_bole_grow`/`wpbr_canker_status`.
-#   The per-cycle BRTREG ENGINE SEAM is deliberately NOT wired: a stand carrying a
-#   WpbrState still projects BYTE-IDENTICALLY to one without WPBR (validated by the
-#   FVSjl suite + the relinked FVSie_wpbr oracle running WPBR-off ≡ stock). The
-#   end-to-end WPBR .sum-DELTA is CORNERED by the IE #206 growth straddle (MEASURED:
-#   FVSjl-off already ≠ FVSie_wpbr-off on the goldens stand), so the model math is
-#   validated on EQUAL INPUTS (dump-replay), not on the diverged FVSjl trajectory.
-#   Wiring the WK2/top-kill application with persistent per-record canker state is
-#   the remaining chunk.
+# Not ported: the report output (BROUT tables, BRTLST / BRCLST files). The TIME of a strp-ESTAB BRESTB is not computed either;
+# it reaches BRAGE only.
 #
 # Float32 discipline: WPBR's Fortran is REAL (Float32) except the RNG state (DOUBLE
 # BRS0/BRS1/BRSS). Coefficient arrays and every ported arithmetic result are
@@ -105,10 +81,8 @@ end
 Persistent per-tree-record WPBR state (the FVS `BRCOM` per-tree arrays, dimensioned
 by tree record: `BRAGE`/`BRGD`/`BRHTBC`/`RI`/`GI`/`TSTARG`/`ESTCAN`/`UPMARK`/`BRPB`/
 `ISTOTY`/`IBRSTAT`/`ITCAN`/`ILCAN`, plus the `(10,·)` canker arrays `DUP`/`DOUT`/
-`GIRDL`/`ISTCAN`). One `WpbrRec` per host tree record, keyed in `WpbrState.recs` by
-the record's stable `(plot_id, tree_id)` identity so it rides through mortality
-compaction (FVS keeps BR arrays aligned to the physical slot via BRTDEL/BRCMPR;
-keying by identity is the equivalent that survives FVSjl's copy_tree! compaction).
+`GIRDL`/`ISTCAN`). One `WpbrRec` per host tree record, in `WpbrState.slots` at the record's
+physical slot, as FVS's arrays (BRTDEL/BRTRIP/BRCMPR move them with the record).
 Cankers 1..`ilcan` are the active/tracked lethal cankers (max `WPBR_MAXCAN`=10).
 """
 mutable struct WpbrRec
@@ -202,8 +176,8 @@ mutable struct WpbrState <: AbstractWpbrState
     idtout::Int32              # IDTOUT — tree-list unit (56)
     idcout::Int32              # IDCOUT — canker-list unit (57)
     icfmt::String              # ICFMT — canker-data read format
-    # --- scheduled activities (OPNEW) recorded for the future engine seam ---
-    # each entry = (idt, iact, prms) — NOT acted on in the inert chunk.
+    # --- scheduled activities (OPNEW) ---
+    # each entry = (idt, iact, prms), done by _wpbr_activities! in BRTREG.
     activities::Vector{Tuple{Int,Int,Vector{Float32}}}
     act_done::Vector{Bool}     # OPDONE flag per `activities` entry (brtreg.f:258)
     # --- per-cycle activity flags (brtreg.f:119-126, reset every BRTREG; set by due PRUNE/EXCISE/RIBES) ---
@@ -229,6 +203,7 @@ mutable struct WpbrState <: AbstractWpbrState
     cankid::Vector{Int32}                     # IBRTID of those slots
     incan::Int                                # INCAN — unique tree IDs read (BRCANK)
     avtcpt::NTuple{2,Float32}                 # AVTCPT — mean cankers per host tree per acre (BRSTAT; BRTARG's DFACT)
+    icr0::Vector{Int32}                       # ICR before this cycle's BRTREG, when FFE is on (FMOLDC ran in FMMAIN, before it)
 end
 
 # NBRSP host-species count (parameter in BRCOM.F77).
@@ -283,6 +258,7 @@ function wpbr_defaults!(variant)
         0f0,                                     # estb_time
         false,                                   # brcmp (brinit.f:80)
         WpbrRec[], Int32[], 0, (0f0, 0f0),       # cank, cankid, incan, avtcpt
+        Int32[],                                 # icr0
     )
 end
 
@@ -329,17 +305,12 @@ end
 
 Parse the `BRUST … END` block (wpbr/brin.f). Faithfully sets the BRCOM-equivalent
 state on `s.wpbr` and consumes sub-keyword records up to `END`, exactly as FVS
-`BRIN` does. No per-cycle engine seam is wired yet, so this is INERT: a stand
-carrying a WpbrState still projects byte-identically to one without WPBR.
+`BRIN` does.
 
 Sub-keywords ported (option order 1..18): PRUNE, PRNSPECS, EXCISE, EXSPECS, RIBES,
 INACT, END, COMMENT, GROWRATE, BRTLST, BRCLST, CANFMT, DEVFACT, RUSTINDX, BRSEED,
-STOCK, CANKDATA, BROUT. Management activities (PRUNE/EXCISE/…) are recorded in
-`w.activities` for the future engine seam but not acted on. Supplemental records
-(COMMENT lines, CANFMT format, RUSTINDX method 3/4 params, BRTLST/BRCLST/CANKDATA
-file names) are consumed to keep the reader byte-aligned. Canker-data reads
-(CANKDATA → BRCANK) are deferred: the keyword is parsed and its supplemental
-record consumed, but no canker file is opened in the inert chunk.
+STOCK, CANKDATA, BROUT. Dated activities are recorded in `w.activities` for BRTREG. The
+report-only keywords (BRTLST, BRCLST, BROUT) are read past.
 """
 function kw_brin!(s::StandState, rec, kr::KeywordReader)
     if s.wpbr === nothing                        # BRINIT; BRSS, ICFMT and ICIN are BLOCK DATA it never resets
@@ -639,21 +610,10 @@ end
 # -----------------------------------------------------------------------------
 # Every arithmetic result is Float32 in the EXACT Fortran evaluation order so the
 # ported kernels reproduce the relinked FVSie_wpbr oracle BIT-FOR-BIT on equal
-# inputs (dump-replay; goldens in scratchpad/wpbr, encoded in test_wpbr.jl).
+# inputs (dump-replay, encoded in test_wpbr.jl).
 # Validated bit-exact: BRGD/BRHTBC (BRSETP), GI/TSTARG (BRGI+BRSTAR), RI (BRTARG),
 # RITEM/TNEWC/PLI/NUMTIM/CRLEN (BRECAN), TUP/TOUT/PLETH/bole-branch (BRECAN
 # placement), BRCGRO bole GIRAMT/GROBOL/GIRD growth + status→WK2 kill.
-#
-# ENGINE SEAM STATUS: like WPBR chunk 0 (and unlike a bit-exact-end-to-end port),
-# the per-cycle BRTREG driver is NOT wired into simulate.jl to alter the treelist:
-# the FVSjl IE growth trajectory straddles the FVS oracle (#206 OLDRN self-thin;
-# MEASURED — FVSjl-off 2040 TPA 29 vs FVSie_wpbr-off 25 on the goldens stand), so
-# the end-to-end .sum-DELTA is CORNERED-by-growth-straddle and cannot be bit-exact
-# validated against the oracle. The doctrine-valid check is dump-replay on equal
-# inputs (all kernels above), which the driver pieces here pass. A stand carrying
-# a WpbrState still projects byte-identically (inert seam preserved). Wiring the
-# WK2/top-kill application (BRCGRO → t.tpa override + ITRUNC/NORMHT) with persistent
-# per-record canker state through the cycle loop is the remaining chunk.
 # =============================================================================
 
 @inline _wf(x) = Float32(x)
@@ -895,12 +855,6 @@ end
 # Per-record canker state lives in `w.slots`, indexed by the PHYSICAL record slot exactly like FVS's BRCOM
 # arrays: TREDEL/COMCUP moves carry it (BRTDEL, via _record_move_hook), TRIPLE copies it (BRTRIP, incl.
 # triple.f's BRTRIP(ITFN,I,0.6) re-copy of the lower copy), establishment seeds it (BRESTB).
-#
-# NOTE ON VALIDATION: the FVSjl growth trajectory straddles the FVS oracle on the
-# goldens stand (#206 OLDRN; FVSjl-off 2040 TPA 29 vs FVSie_wpbr-off 25), so the
-# end-to-end WPBR .sum-DELTA is CORNERED. The doctrine-valid check is dump-replay:
-# feed the oracle's per-cycle pre-BRTREG state (incl. the BRANN RNG state) into
-# `wpbr_brtreg!` and reproduce the WK2 kill bit-for-bit (test_wpbr.jl).
 # =============================================================================
 
 # Host-species record blocks, in FVS BRTREG order: species outer (ascending FVS
@@ -1172,7 +1126,7 @@ end
     wpbr_brestb_new!(s, nstart)
 
 The three estab.f BRESTB calls (:1265 best, :1355 excess, :1445 planted) for this cycle's new records
-`nstart+1:t.n` (IE/EM estab.f; called after the ESNUTR record layout is final and BEFORE ESGENT grows them).
+`nstart+1:t.n` (called after the ESNUTR record layout is final and BEFORE ESGENT grows them).
 At each call site FVS has just set DBH(ITRN)=0.1 and ICR(ITRN)=0, HT(ITRN)=HHT; TIME is the ESTAB call's
 height-section TIME (`w.estb_time`). Inert unless BRUST is active.
 """
@@ -1755,6 +1709,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     w.setup_done || wpbr_setup!(s)
     blocks = _wpbr_host_blocks(s, w)
     ifint = max(1, Int(round(fint)))
+    s.fire === nothing || (resize!(w.icr0, n); copyto!(w.icr0, 1, t.crown_pct, 1, n))
 
     # brtreg.f:298-316 — BRCREM, BRSTYP, then the rust-index update: BRIBA (RIMETH=2, stand BA) or BRICAL
     # (RIMETH≥3, exposure-time curve at stand age NAGE=IAGE+IY(ICYC+1)−IY(1)). THPROB/TRETN/PITCA are the
@@ -1766,6 +1721,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
         w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf)
     elseif w.rimeth >= 3
         nage = Float32(s.plot.stand_age) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
+        # RIMETH 3 far from the peak age: EXP underflows and FVS stops (brical.f:60)
         x = _wf(nage - w.pkage)
         # RIMETH 4 at NAGE ≤ PKAGE: LOG of a non-positive number stops FVS (brical.f:63); the curve's limit there is MINRI
         z = w.rimeth == 3 ? _wf(x / w.pkshp) : x > 0f0 ? _wf(flog(x) / w.pkshp) : Inf32
