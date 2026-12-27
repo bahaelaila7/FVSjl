@@ -37,7 +37,7 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         path = isfile(trepath) ? trepath :
                (isfile(uppercase(trepath)) ? uppercase(trepath) : trepath)
         fields = parse_tree_format(s.control.tree_format)
-        isempty(fields) && return 0
+        isempty(fields) && !inline && return 0
         # Line source: the external `.tre` file if present, else INLINE records that follow
         # TREEDATA in the .key itself (initre.f: TREEDATA with no separate file ⇒ records embedded
         # in the keyword stream, read until -999). `kr` is the keyword reader; consuming its `io`
@@ -68,6 +68,7 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         else
             return 0
         end
+        isempty(fields) && return 0                                     # a blank TREEFMT: the records up to -999 are gone all the same
         records = TreeRecord[]
         for line in lines
             isempty(strip(line)) && continue
@@ -146,9 +147,11 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # has the first id by then); metric/base/intree.f:325 reads every id as 1.
     fold1 = !org && s.control.iptinv_set && p.points_inv == 1
     room() = t.n + length(dead) + ndead0 < maxtre
+    noted = String[]; iscrn = 0                                 # INTREE's notes on the main report (io/echo_base.jl)
     room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
     for rec in records
         irecrd += 1; s.control.irecrd = Int32(irecrd)
+        rec.id > 9999999 && rpt(s, metric ? "(' IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')" : "('IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')")
         if db
             dec = rec.decay
             rec.history > 5 ? ((dec < 1 || dec > 5) && (dec = Int32(3))) : (dec = Int32(0))
@@ -208,6 +211,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         p.sp_format[idx] = fmt
         spctrn_itype!(s, rec.species_code, idx, fmt)
         p.sp_format_default <= 0 && (p.sp_format_default = fmt)
+        rpt_on(s) && rpt_species_note(s, noted, rec.species_code, Int(idx), Int(fmt))
 
         # intree.f:457-490: a seedling record with no DBH (0 < HT < 4.5) is dubbed DBH 0.1; then LDELTR drops a
         # record with DBH < 0.0001, or one of the screened species (ISDSP 0 = all, >0 one, <0 a SPGROUP) outside
@@ -219,7 +223,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         c = s.control
         lincl = sp_field_matches(c, c.scrn_sp, idx)
         (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) &&
-            (tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
+            (dq >= 0.0001f0 && (iscrn += 1); tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
 
         # Dead trees (history/ITH 6-9) are partitioned out of the live stand (intree.f:516):
         # collected here, stored after the live records so live stats use 1:n but the dead
@@ -283,6 +287,8 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     s.control.intree_npts = Int32(npts)
     isempty(records) || (s.control.intree_tail = tail)
     isempty(records) || (fvb.last_ith = prev_ith)
+    iscrn > 0 && rpt(s, "(/,T12,'**** NOTE: ',I5,' TREE RECORDS HAVE BEEN',' SCREENED OUT BY THE DIAMETER SCREEN.')", iscrn)
+    db && ke(s, "(T12,'NUMBER ROWS PROCESSED:',I5)", irecrd)
     return t.n - n0
 end
 

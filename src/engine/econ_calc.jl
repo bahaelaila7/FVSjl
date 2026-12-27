@@ -41,19 +41,23 @@ end
 # ECIN keyword storage (called from kw_econ!)
 # ---------------------------------------------------------------------------------------------
 
-"ratesAndDurations (ecin.f:708): read the supplemental rate/duration record when `field` is '&'."
-function _ec_rates_durations(field::AbstractString, kr)
+"ratesAndDurations (ecin.f:708-760): read the supplemental rate/duration record when `field` begins with '&'."
+function _ec_rates_durations(s, field::AbstractString, kr)
     sc = EconSched()
-    strip(field) == "&" || return sc
-    rec = read_raw_line!(kr)
-    rec = rpad(rec, 80)
+    startswith(lstrip(field), '&') || return sc
+    if eof(kr.io)
+        xw(s, :ecin, 727); errgro_fatal!(s, 2; irecnt = kr.record_count)
+        return sc
+    end
+    rec = rpad(first(readline(kr.io), 80), 80)                 # this READ does not count in IRECNT
     vals = Float32[]
-    j = 1
-    for _ in 1:(2 * ECON_MAX_RATES)
-        f = strip(rec[j:j+4]); j += 5
-        v = isempty(f) ? 0.0 : tryparse(Float64, f)
-        (v === nothing || v < -100) && return EconSched()      # read error ⇒ ALL rate changes ignored
-        push!(vals, Float32(v))
+    for i in 1:(2 * ECON_MAX_RATES)
+        v = _rd_fread(rec[5i-4:5i], 0; bad = nothing)
+        if v === nothing || v < -100f0
+            xw(s, :ecin, 741, kr.record_count); xw(s, :ecin, 744, rec)
+            return sc
+        end
+        push!(vals, v)
     end
     n = 0
     for i in 1:2:(2 * ECON_MAX_RATES)
@@ -67,12 +71,24 @@ function _ec_rates_durations(field::AbstractString, kr)
     return sc
 end
 
+const _EC_UNITS = ("REMOVED TPA", "1000 BF-TREE", "100 FT3-TREE", "1000 BF-LOGS", "100 Ft3-LOGS", "ACRE", "1000 TPA PLT")   # UNITS_LABEL
+const _EC_WARN = rpad(" ******** ", 12)
+const _EC_ERR = (cycle = 811, uom = 815, value = 819, maxkw = 823)                                                          # errMsg
+
+"The rates of one keyword, one line each."
+function _ec_rates_echo(s, fmt::Int, rates, durs, n::Int)
+    for i in 1:n; xe(s, :ecin, fmt, rates[i], durs[i]); end
+    return
+end
+_ec_rates_echo(s, fmt::Int, sc::EconSched) = _ec_rates_echo(s, fmt, sc.rates, sc.durs, count(>(0), sc.durs))
+
 _ec_calc!(s) = (ec = s.econ; ec.calc === nothing && (ec.calc = EconCalc(nspecies(s.variant))); ec.calc)
 
 """Register an ECON Event-Monitor activity (addEvent, ecin.f:781). Normal path: date = max(minDate, field 1).
 Inside an IF/THEN block (OPMODE LMODE, ecin.f:785-789) field 1 is a WAIT time with no minimum — captured as a
 template on the conditional (`c.if_capture` → the event's items) and dated IY(ICYC)+wait when it fires (evmon!)."""
-function _ec_add_event!(c::EconCalc, code::Int32, mindate::Int, date::Float32, params::Vector{Float32})
+function _ec_add_event!(s, c::EconCalc, code::Int32, mindate::Int, date::Float32, params::Vector{Float32})
+    op_new!(s, c.if_capture !== nothing ? _ifix(date) : max(mindate, _ifix(date)), code, params)
     if c.if_capture !== nothing
         push!(c.if_capture, EconEvent(code, Int32(trunc(Int, date)), Int32(0), params, Int32(0)))
         return
@@ -81,136 +97,185 @@ function _ec_add_event!(c::EconCalc, code::Int32, mindate::Int, date::Float32, p
 end
 
 """
-    econ_keyword!(s, name, r, kr) -> Bool
+    econ_keyword!(s, name, r, kr)
 
-Faithful ECIN (ecin.f) storage of one ECON-block keyword into `s.econ.calc`. Returns true if the
-keyword was recognized (including ignored-with-warning cases).
+One ECON keyword (ecin.f:71-651): its values go to `s.econ.calc`, its lines and activities to the report.
 """
 function econ_keyword!(s::StandState, k::AbstractString, r, kr)
     c = _ec_calc!(s)
-    f(i) = i <= length(r.values) ? Float32(r.values[i]) : 0f0
-    nb(i) = i <= length(r.present) && r.present[i]
-    cf(i) = i <= length(r.fields) ? r.fields[i] : ""
-    okunit(kw, u) = kw == "PLANTCST" ? (u == ECON_PER_ACRE || u == ECON_TPA_1000) :
-                    kw in ("HRVVRCST", "PCTVRCST") ? (u in (ECON_TPA_U, ECON_BF_U, ECON_FT3_U)) :
-                    kw == "HRVRVN" ? (u in (ECON_TPA_U, ECON_BF_U, ECON_BFLOG_U, ECON_FT3_U, ECON_FT3LOG_U)) :
-                    kw == "PCTSPEC" ? (u in (ECON_BF_U, ECON_FT3_U)) : false
+    f(i) = Float32(r.values[i])
+    cf(i) = r.fields[i]
+    lab(i) = strip(r.fields[i])                                                       # trim(adjustl(charFields(i)))
+    irec() = kr.record_count
+    err(m::Symbol) = (xw(s, :ecin, _EC_ERR[m], _EC_WARN, r.name, irec()); rcdset!(s, 1); nothing)      # errMsg
+    rd(i) = _ec_rates_durations(s, cf(i), kr)
+    okunit(u) = k == "PLANTCST" ? (u == ECON_PER_ACRE || u == ECON_TPA_1000) :
+                k == "PCTSPEC" ? (u in (ECON_BF_U, ECON_FT3_U)) :
+                k == "HRVRVN" ? (u in (ECON_TPA_U, ECON_BF_U, ECON_BFLOG_U, ECON_FT3_U, ECON_FT3LOG_U)) :
+                                (u in (ECON_TPA_U, ECON_BF_U, ECON_FT3_U))
     if k == "ANNUCST" || k == "ANNURVN"
         v = k == "ANNUCST" ? c.ann_cost : c.ann_rev
-        (length(v) == ECON_MAX_KEYWORDS || f(1) <= 0f0) && return true
-        push!(v, EconAmtKw(f(1), _ec_rates_durations(cf(3), kr)))
+        length(v) == ECON_MAX_KEYWORDS && return err(:maxkw)
+        f(1) <= 0f0 && return err(:value)
+        sc = rd(3); push!(v, EconAmtKw(f(1), sc))
+        xe(s, :ecin, k == "ANNUCST" ? 90 : 117, r.name, f(1), lab(2)); _ec_rates_echo(s, 94, sc)
     elseif k == "BURNCST" || k == "MECHCST"
-        f(1) <= 0f0 && return true
-        kw = EconAmtKw(f(1), _ec_rates_durations(cf(2), kr))
+        f(1) <= 0f0 && return err(:value)
+        sc = rd(2); kw = EconAmtKw(f(1), sc)
         k == "BURNCST" ? (c.burn = kw) : (c.mech = kw)
+        xe(s, :ecin, 139, r.name, f(1)); _ec_rates_echo(s, 142, sc)
     elseif k == "HRVFXCST" || k == "PCTFXCST"
         v = k == "HRVFXCST" ? c.fix_hrv : c.fix_pct
-        (length(v) == ECON_MAX_KEYWORDS || f(1) <= 0f0) && return true
-        push!(v, EconAmtKw(f(1), _ec_rates_durations(cf(3), kr)))
+        length(v) == ECON_MAX_KEYWORDS && return err(:maxkw)
+        f(1) <= 0f0 && return err(:value)
+        sc = rd(3); push!(v, EconAmtKw(f(1), sc))
+        xe(s, :ecin, k == "HRVFXCST" ? 172 : 419, r.name, f(1), lab(2)); _ec_rates_echo(s, 142, sc)
     elseif k == "HRVVRCST"
-        length(c.var_hrv) == ECON_MAX_KEYWORDS && return true
-        (!nb(1) || f(1) < 0f0) && return true
-        u = trunc(Int, f(2)); okunit(k, u) || return true
-        sc = _ec_rates_durations(cf(5), kr)
+        length(c.var_hrv) == ECON_MAX_KEYWORDS && return err(:maxkw)
+        (!r.present[1] || f(1) < 0f0) && return err(:value)
+        u = Int(_ifix(f(2))); okunit(u) || return err(:uom)
+        sc = rd(5); hi = f(4) > 0f0 ? f(4) : 999f0
         # ecin.f:203-205: rates → varHrvRate(varHrvCnt,:), DURATIONS → fixHrvDur(fixHrvCnt,:) (always
         # re-zeroed by ratesAndDurations). varHrvDur stays 0 ⇒ variable harvest costs never appreciate.
-        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), f(4) > 0f0 ? f(4) : 999f0,
-                                   EconSched(copy(sc.rates), zeros(Int32, ECON_MAX_RATES))))
+        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), hi, EconSched(copy(sc.rates), zeros(Int32, ECON_MAX_RATES))))
         isempty(c.fix_hrv) || (c.fix_hrv[end].sched.durs = copy(sc.durs))
+        xe(s, :ecin, 208, r.name, f(1), _EC_UNITS[u], f(3), hi)
+        _ec_rates_echo(s, 142, sc.rates, zeros(Int32, ECON_MAX_RATES), count(>(0), sc.durs))
     elseif k == "PCTVRCST"
-        length(c.var_pct) == ECON_MAX_KEYWORDS && return true
-        f(1) <= 0f0 && return true
-        u = trunc(Int, f(2)); okunit(k, u) || return true
-        push!(c.var_pct, EconVarKw(f(1), Int32(u), f(3), f(4) > 0f0 ? f(4) : 999f0,
-                                   _ec_rates_durations(cf(4), kr)))
+        length(c.var_pct) == ECON_MAX_KEYWORDS && return err(:maxkw)
+        f(1) <= 0f0 && return err(:value)
+        u = Int(_ifix(f(2))); okunit(u) || return err(:uom)
+        sc = rd(4); hi = f(4) > 0f0 ? f(4) : 999f0
+        push!(c.var_pct, EconVarKw(f(1), Int32(u), f(3), hi, sc))
+        xe(s, :ecin, 476, r.name, f(1), _EC_UNITS[u], f(3), hi); _ec_rates_echo(s, 142, sc)
     elseif k == "PCTSPEC"
-        u = trunc(Int, f(2)); okunit(k, u) || return true
+        u = Int(_ifix(f(2))); okunit(u) || return err(:uom)
         c.pct_min_units = Int32(u)
         f(1) > 0f0 && (c.pct_min_dbh = f(1))
         f(3) > 0f0 && (c.pct_min_volume = f(3))
+        xe(s, :ecin, 445, r.name, c.pct_min_volume, u == ECON_BF_U ? "BOARD-FEET" : "CUBIC-FEET", c.pct_min_dbh)
     elseif k == "PLANTCST"
-        length(c.plant) == ECON_MAX_PLANT_COSTS && return true
-        if !isempty(c.plant)
-            c.plant[1].units == trunc(Int, f(2)) && return true           # identical units already set
+        length(c.plant) == ECON_MAX_PLANT_COSTS && return err(:maxkw)
+        u = Int(_ifix(f(2)))
+        if !isempty(c.plant)                                       # a second card with other units: its values are not looked at
+            if c.plant[1].units == u
+                xw(s, :ecin, 497, r.name, u, irec()); rcdset!(s, 1)
+                return
+            end
         elseif f(1) <= 0f0
-            return true
-        elseif !okunit(k, trunc(Int, f(2)))
-            return true
+            return err(:value)
+        elseif !okunit(u)
+            return err(:uom)
         end
-        push!(c.plant, EconPlantKw(f(1), Int32(trunc(Int, f(2))), _ec_rates_durations(cf(3), kr)))
+        sc = rd(3); push!(c.plant, EconPlantKw(f(1), Int32(u), sc))
+        xe(s, :ecin, 520, r.name, f(1), 1 <= u <= 7 ? _EC_UNITS[u] : ""); _ec_rates_echo(s, 142, sc)
     elseif k == "HRVRVN"
-        (!nb(1) || f(1) < 0f0) && return true
-        u0 = u = trunc(Int, f(2)); okunit(k, u) || return true
-        spid = spdecd(s, cf(4); kw = k)                 # SPDECD(4,…); −999 ⇒ the card is dropped
-        spid === nothing && return true
-        sc = _ec_rates_durations(cf(5), kr)
-        price = f(1)
-        (u == ECON_FT3_U || u == ECON_FT3LOG_U) && (price = f(1) / 100f0)
-        (u == ECON_BF_U || u == ECON_BFLOG_U) && (price = f(1) / 1000f0)
-        dia = f(3)
-        nsp = size(c.rev, 1)
-        dup(i) = any(r -> r.dia == dia, c.rev[i, u])
-        assign!(i) = push!(c.rev[i, u], EconRevKw(price, dia, EconSched(copy(sc.rates), copy(sc.durs))))
-        if spid == 0
-            for i in 1:nsp
-                length(c.rev[i, u]) >= ECON_MAX_KEYWORDS && continue
-                c.has_rev_amt[i, u] && continue
-                dup(i) && continue
-                assign!(i)
-            end
-        elseif spid < 0
-            for m in _ec_group_members(s, -spid)
-                # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)
-                m == 0 && u0 == 1 && continue        # unit 1: outside the array; live stops (SIGSEGV in rdpsrt.f)
-                i, u = m == 0 ? (nsp, u0 - 1) : (m, u0)
-                length(c.rev[i, u]) >= ECON_MAX_KEYWORDS && continue
-                dup(i) && continue
-                c.has_rev_amt[i, u] = true
-                assign!(i)
-            end
-        else
-            i = spid
-            length(c.rev[i, u]) >= ECON_MAX_KEYWORDS && return true
-            dup(i) && return true
-            c.has_rev_amt[i, u] = true
-            assign!(i)
-        end
+        _ec_hrvrvn!(s, c, r, kr, err, okunit)
     elseif k == "NOTABLE"
-        n = trunc(Int, f(1))
-        n == 1 && (c.no_output_tables = true; c.no_log_stock_table = true)
-        n == 2 && (c.no_log_stock_table = true)
+        n = _ifix(f(1))
+        n == 1 && (c.no_output_tables = true)
+        if n == 1 || n == 2
+            c.no_log_stock_table = true
+            xe(s, :ecin, n == 1 ? 392 : 397, r.name)
+        end
     elseif k == "PRETEND"
-        f(1) < 0f0 && return true
-        _ec_add_event!(c, ECON_PRETEND_ACT, 1, f(1), Float32[nb(2) ? f(2) : 999f0])
+        f(1) < 0f0 && return err(:cycle)
+        r.parms_field > 0 && return _ec_parms!(s, r, kr, 2)
+        yrs = r.present[2] ? f(2) : 999f0
+        _ec_add_event!(s, c, ECON_PRETEND_ACT, 1, f(1), Float32[yrs])
+        xe(s, :ecin, c.if_capture !== nothing ? 551 : 555, r.name, _ifix(f(1)), _ifix(yrs))
     elseif k == "SPECCST" || k == "SPECRVN"
-        (f(1) < 0f0 || f(3) <= 0f0) && return true
-        _ec_add_event!(c, k == "SPECCST" ? ECON_SPEC_COST_ACT : ECON_SPEC_REV_ACT, 0, f(1), Float32[f(3)])
+        f(1) < 0f0 && return err(:cycle)
+        r.parms_field > 0 && return _ec_parms!(s, r, kr, 3)
+        f(3) <= 0f0 && return err(:value)
+        _ec_add_event!(s, c, k == "SPECCST" ? ECON_SPEC_COST_ACT : ECON_SPEC_REV_ACT, 0, f(1), Float32[f(3)])
+        xe(s, :ecin, k == "SPECCST" ? 581 : 608, r.name, f(3), lab(2), _ifix(f(1)))
     elseif k == "STRTECON"
-        f(1) < 0f0 && return true
+        f(1) < 0f0 && return err(:cycle)
         f4 = (f(2) <= 0f0 || f(3) > 0f0) ? 0f0 : f(4)
-        _ec_add_event!(c, ECON_START_ACT, 1, f(1), Float32[f(2), f(3), f4])
+        _ec_add_event!(s, c, ECON_START_ACT, 1, f(1), Float32[f(2), f(3), f4])
         c.econ_start_year = Int32(9999)
+        xe(s, :ecin, c.if_capture !== nothing ? 632 : 639, r.name, _ifix(f(1)), f(2), f(3) <= 0f0 ? "" : lab(3),
+           _ifix(f4) == 0 ? "FALSE" : "TRUE")
     elseif k == "LBSCFV"
-        # ecin.f:317-357: pounds per cubic foot by species (Tons column of FVS_EconHarvestValue). SPDECD(2,…).
-        f(1) <= 0f0 && return true
-        spid = spdecd(s, cf(2); kw = k)                 # SPDECD(2,…); −999 ⇒ the card is dropped
-        spid === nothing && return true
-        if spid == 0
-            for i in eachindex(c.lbs_ft3); c.lbs_ft3[i] <= 0f0 && (c.lbs_ft3[i] = f(1)); end
-        elseif spid < 0
-            for i in _ec_group_members(s, -spid)
+        # ecin.f:317-364: pounds per cubic foot by species (Tons column of FVS_EconHarvestValue). SPDECD(2,…).
+        f(1) <= 0f0 && return err(:value)
+        isp = _spdecd_field(s, r, 2); isp === nothing && return     # −999 ⇒ the card is dropped
+        name = strip(spkard(s, cf(2), isp, 10))
+        dup() = (xw(s, :ecin, 839, _EC_WARN, r.name, name, irec()); rcdset!(s, 1); nothing)
+        any_set = false
+        if isp == 0
+            for i in eachindex(c.lbs_ft3); c.lbs_ft3[i] <= 0f0 && (c.lbs_ft3[i] = f(1); any_set = true); end
+            any_set || return dup()
+        elseif isp < 0
+            for i in _ec_group_members(s, -isp)
                 # member 0: lbsFt3Amt(0) is the storage of isEconToBe (.TRUE.), so it counts as set; live stops on that
                 # compare (SIGFPE, denormal trap), its builds without traps go on
-                (i == 0 || c.lbs_ft3[i] > 0f0) && continue
-                c.lbs_ft3[i] = f(1)
+                (i == 0 || c.lbs_ft3[i] > 0f0) && (dup(); continue)
+                c.lbs_ft3[i] = f(1); any_set = true
             end
+            any_set || return
         else
-            c.lbs_ft3[spid] > 0f0 || (c.lbs_ft3[spid] = f(1))
+            c.lbs_ft3[isp] > 0f0 && return dup()
+            c.lbs_ft3[isp] = f(1)
+        end
+        xe(s, :ecin, 359, r.name, name, f(1))
+    end
+    return
+end
+
+# HRVRVN (ecin.f:222-315).
+function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
+    f(i) = Float32(r.values[i])
+    (!r.present[1] || f(1) < 0f0) && return err(:value)
+    u0 = Int(_ifix(f(2))); okunit(u0) || return err(:uom)
+    isp = _spdecd_field(s, r, 4); isp === nothing && return         # SPDECD(4,…); −999 ⇒ the card is dropped
+    name = strip(spkard(s, r.fields[4], isp, 10))
+    sc = _ec_rates_durations(s, r.fields[5], kr)
+    price = f(1)
+    (u0 == ECON_FT3_U || u0 == ECON_FT3LOG_U) && (price = f(1) / 100f0)
+    (u0 == ECON_BF_U || u0 == ECON_BFLOG_U) && (price = f(1) / 1000f0)
+    dia = f(3); nsp = size(c.rev, 1)
+    bad(m, fmt) = (xw(s, :ecin, fmt, _EC_WARN, r.name, _nsp2(s, m), _EC_UNITS[u0], dia,
+                      kr.record_count); rcdset!(s, 1); false)
+    last = (0, 0); k = 0                                            # (spId, units) of the last card stored; the DO variable k
+    # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)
+    slot(m) = m == 0 ? (nsp, u0 - 1) : (m, u0)
+    function add!(m)
+        i, u = slot(m); v = c.rev[i, u]
+        length(v) >= ECON_MAX_KEYWORDS && return bad(m, 827)
+        isp == 0 && c.has_rev_amt[i, u] && return false
+        j = findfirst(x -> x.dia == dia, v)
+        j === nothing || (k = j; return bad(m, 833))
+        isp == 0 || (c.has_rev_amt[i, u] = true)
+        push!(v, EconRevKw(price, dia, EconSched(copy(sc.rates), copy(sc.durs))))
+        k = length(v); last = (i, u)
+        return true
+    end
+    if isp == 0
+        for i in 1:nsp; add!(i); end
+    elseif isp < 0
+        for m in _ec_group_members(s, -isp)
+            m == 0 && u0 == 1 && continue        # unit 1: outside the array; live stops (SIGSEGV in rdpsrt.f)
+            add!(m)
         end
     else
-        return false
+        add!(isp)
     end
-    return true
+    last == (0, 0) && return
+    xe(s, :ecin, 303, r.name, f(1), _EC_UNITS[u0], dia, name)
+    v = c.rev[last...]                                              # hrvRevRate(spId,units,k,·): k may be another species' count
+    x = k <= length(v) ? v[k].sched : EconSched()
+    _ec_rates_echo(s, 142, x.rates, x.durs, count(>(0), sc.durs))
+    return
+end
+
+# loadParms (ecin.f:764-777): PARMS must stand in field `n`; OPNEWC gets INT(field 1), so a blank date is 0 (every cycle).
+function _ec_parms!(s::StandState, r, kr, n::Int)
+    r.present[1] = true
+    r.parms_field == n || (rpt_keydmp(s, kr, r); errgro!(s, 25); return)
+    kw_parms!(s, r, kr, "EC" * strip(r.name); anyfield = true)
+    return
 end
 
 """
@@ -271,7 +336,8 @@ function econ_setp!(s::StandState)
     end
     for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS                   # RDPSRT descending-diameter index
         v = c.rev[i, j]
-        c.rev_idx[i, j] = isempty(v) ? Int[] : sortperm([r.dia for r in v]; rev = true)
+        c.rev_idx[i, j] = collect(1:length(v))
+        isempty(v) || rdpsrt!(length(v), [r.dia for r in v], c.rev_idx[i, j], false)
     end
     return
 end
@@ -299,6 +365,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
             c.do_sev = prm[3] > 0f0
         end
     end
+    ev_opeval!(s, :econ0; every = before_cuts == 0)
     for e in _ec_opfind(s, c, ECON_PRETEND_ACT, icyc)
         idt = _ec_date(s, e.date)
         (idt + before_cuts > c.pretend_end_year) && (c.pretend_start_year = Int32(idt + before_cuts))
@@ -599,6 +666,7 @@ function econ_calc!(s::StandState, icyc::Int)
     c = ec.calc
     iy_c = Int(cycle_year_at(s.control, icyc - 1)); iy_n = Int(cycle_year_at(s.control, icyc))
     c.econ_start_year >= iy_n && return
+    ev_opeval!(s, :econ1)
     for i in 30:39; ev_unset4!(s, i); end                                # eccalc.f:74-79 EVUST4 (4)30-39, (4)47-50
     for i in 47:50; ev_unset4!(s, i); end
     st = (harv_cst = 0f0, harv_rvn = 0f0, pct_cst = 0f0, sev_sum = 0f0, is_pct = false)

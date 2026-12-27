@@ -242,12 +242,12 @@ function so_sitset!(s::StandState)
         isempty(rows) && (rows = so_ecocls(SO_HAB_DEFAULT_PA))
         @inbounds for r in rows
             iseq = r.fvsseq; (iseq < 1 || iseq > maxsp) && continue
-            rsdi = min(r.sdimx, SO_FORMAX)
+            rsdi = min(r.sdimx, SO_FORMAX); hi = r.sdimx > SO_FORMAX
             (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
             (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
             (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, SO_FORMAX))
+            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, SO_FORMAX))
         end
         isisp <= 0 && (isisp = 10)                                    # R6 global default site species PP
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 70f0)
@@ -294,7 +294,7 @@ function so_sitset!(s::StandState)
             p.sp_sdi_def[i] = bamax / (0.5454154f0 * pmsdiu)
         elseif r6
             v = p.sp_sdi_def[k] * (SO_SDIDEF_C6[i] / SO_SDIDEF_C6[k])
-            v > SO_FORMAX && (v = SO_FORMAX)
+            v > SO_FORMAX && (v = SO_FORMAX; rpt_ntohi!(s, SO_FORMAX))
             p.sp_sdi_def[i] = v
         else
             p.sp_sdi_def[i] = SO_SDIDEF_C5[i]

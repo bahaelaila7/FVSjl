@@ -20,11 +20,13 @@ using DBInterface
 # database rejects ⇒ RCDSET 2 and nothing. The database is opened READ-ONLY (URI mode=ro, immutable=1): FVSjl only ever SELECTs
 # from it and must never create, modify or journal the source file.
 function _fia_rows(s::StandState, dbpath::AbstractString, sql::AbstractString)
-    db = SQLite.DB(startswith(dbpath, "file:") ? dbpath : "file:$(dbpath)?mode=ro&immutable=1")
+    # A DSNIN file that does not exist: sqlite3_open makes an empty one and every command fails on it (`no such table`).
+    db = startswith(dbpath, "file:") ? SQLite.DB(dbpath) : isfile(dbpath) ? SQLite.DB("file:$(dbpath)?mode=ro&immutable=1") : SQLite.DB()
     try
         return _fia_rows(db, sql)
     catch e
         e isa SQLite.SQLiteException || rethrow()
+        rpt_on(s) && rpt_dbs_sqlerr(s, sql, e)
         rcdset!(s, 2)
         return nothing
     finally
@@ -50,6 +52,7 @@ function _fia_rows(db::SQLite.DB, sql::AbstractString)
             # dbstreesin.f:197 CASE('HABITAT','PV_CODE'): one variable, so the later column of the row wins (a NULL one too)
             (key == "HABITAT" || key == "PV_CODE") && (d["HABITAT|PV_CODE"] = v)
         end
+        isempty(out) && (d["|COLS"] = keys)
         push!(out, d)
     end
     return out
@@ -60,7 +63,7 @@ _fia_present(d, k) = haskey(d, k) && d[k] !== missing && d[k] !== nothing
 # them. `_fia_num` accepts a real OR a numeric string (tryparse → nothing if unparseable → caller uses dv).
 _fia_num(x) = x isa AbstractString ? tryparse(Float64, strip(x)) : Float64(x)
 _fia_f32(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? Float32(v) : dv
-_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? round(Int, v) : dv
+_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? trunc(Int, v) : dv      # fsql3_colint: (int) of a REAL cell
 _fia_str(d, k, dv) = _fia_present(d, k) ? strip(string(d[k])) : dv
 # fsql3_coltext (dbsqlite/fvsqlite3.c:673-700) into a CHARACTER(mx): INTEGER cell "%d", FLOAT cell "%lf" (both snprintf'd to
 # mx−1 characters), TEXT cell its first mx bytes (an empty one = the NULL default), NULL ⇒ the CHAR(0) default — "" here.
@@ -93,6 +96,15 @@ end
 # alpha codes untouched. Without this, every FIA code < 100 mis-resolves to Other-Hardwood.
 _fia_spcode(c::AbstractString) = (s = strip(c); (!isempty(s) && all(isdigit, s) && length(s) <= 2) ? lpad(s, 3, '0') : String(s))
 
+# KODFOR = kod; CALL FORKOD: a code it does not know leaves the forest of the call before
+function _dbs_forkod!(s::StandState, kod::Integer)
+    prev = s.plot.user_forest_code; ran = s.control.forkod_ran
+    kod != 0 && (s.plot.user_forest_code = Int32(kod))
+    forkod_errgro!(s, kod)
+    ran && kod != 0 && _forkod_keep!(s, prev)
+    return
+end
+
 """
     apply_fia_stand!(s, d)
 
@@ -105,13 +117,17 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # The non-metric builds opened the case before this, so FVS_Cases keeps the older value (case_cn).
     if isempty(strip(c.stand_cn)) && _fia_present(d, "STAND_CN")
         c.stand_cn = String(first(strip(string(d["STAND_CN"])), 40))
+        ke(s, "(T12,'STAND_CN: ',A)", c.stand_cn)
     end
     # STAND_ID (dbsstandin.f:235-239, 496-502): the stand identification unless a STDIDENT card came first
     if isempty(strip(p.stand_id))
         p.stand_id = rpad(first(lstrip(_fia_coltext(d, "STAND_ID", 27)), 26), 26)
+        haskey(d, "STAND_ID") && ke(s, "(T12,'STAND_ID: ',A)", rstrip(p.stand_id))
     end
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
+    _dbi(d, "INV_YEAR") === nothing || _dbl(s, "INV_YEAR: ", "T34,I6", _dbi(d, "INV_YEAR"))
+    rpt_on(s) && rpt_dbs_stand1(s, d)
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
     # when both are present — KT/WS/SN widen it to RFFDD (×100 + DISTRICT) and KT further to RFFDDCCC (×1000 +
     # COMPARTMENT) — then a present LOCATION overrides it. FORKOD runs on each (and once with KODFOR=0 if neither
@@ -127,14 +143,15 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         if s.variant isa Kootenai
             kod *= 1000; _fia_present(d, "COMPARTMENT") && (kod += _fia_int(d, "COMPARTMENT", 0))
         end
-        forkod_errgro!(s, kod)
+        ke(s, "(T12,' COMPOSITE LOC: ',T32,I8)", kod)
+        _dbs_forkod!(s, kod)
     end
-    _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); forkod_errgro!(s, kod))
+    _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); _dbl(s, "LOCATION: ", "T32,I8", kod); _dbs_forkod!(s, kod))
     s.control.forkod_ran || forkod_errgro!(s, 0)
-    kod != 0 && (p.user_forest_code = Int32(kod))
     # Fort Bragg (forkod.f CASE 701): a region-7/forest-1 FIA code (composite LOCATION=701) is remapped to
     # NC Uwharrie 81110 (region 8) — forkod runs for every stand, incl. DB input. Without it VOLEQDEF sees
     # region 7 ⇒ no R8 Clark equation ⇒ zero volume. (Shared with kw_stdinfo!.)
+    rpt_on(s) && rpt_dbs_stand2(s, d)
     s.variant isa Southern && sn_forkod!(p)   # full sn/forkod.f (remap + district normalization / default trap)
     # AGE (IAGE)
     _fia_present(d, "AGE") && (p.stand_age = Int32(_fia_int(d, "AGE", 0)))
@@ -235,12 +252,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             ev_hab_zero!(s)
         elseif !isempty(chab)
             ev_hab_input!(s, chab, something(tryparse(Int, chab), 0), p.pv_ref)
+            rpt_on(s) && rpt_dbs_habitat(s, d)
         end
     end
     if _fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))
         ceco = String(strip(_fia_str(d, "ECOREGION", "")))
-        s.variant isa Southern && ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref)
-        s.variant isa BritishColumbia && ev_hab_zero!(s)
+        s.variant isa Southern && (ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref); rpt_on(s) && rpt_dbs_habitat(s, d; eco = true))
+        s.variant isa BritishColumbia && (ev_hab_zero!(s); rpt_on(s) && rpt_dbs_bec(s, ceco))
     end
     # PV_CODE (potential-vegetation / habitat-type code, e.g. 531) → habitat_code (KODTYP), the input to
     # habtyp. KT/western: the DG habitat term (KKTYPE→MAPHAB→DGHAB) needs it; site_setup!(::Kootenai) maps
@@ -645,8 +663,8 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # converted in initre — _ON_KW_METRIC "SITECODE").
         (s.variant isa Ontario || s.variant isa BritishColumbia) && (si *= 3.28084f0)
         if si > 7f0                                # a real site index in feet
-            if isp >= 1
-                p.sp_site_index[isp] = si; p.site_index = si
+            if p.site_species >= 1                 # ISISP, a SITECODE card's or GRINIT's included (:776)
+                p.sp_site_index[p.site_species] = si; p.site_index = si
             else
                 fill!(p.sp_site_index, si); p.site_index = si
             end
@@ -730,6 +748,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         fm = _fia_int(d, "FUEL_MODEL", 0)
         fm > 0 && (p.fuel_model_input = Int32(fm))
     end
+    rpt_on(s) && rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     return s
 end
 
@@ -800,6 +819,7 @@ nothing (:211 `if (iRet.ne.1) RETURN`): the stand keeps the keyword/default attr
 is opened (DBSCASE(1) is :216, before the row's STAND_CN is taken at :487).
 """
 function fia_standsql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
+    ke(s, "(/T12,'STAND-LEVEL DATA BASE READ:')")
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
     isempty(rows) && return true
@@ -811,6 +831,7 @@ end
 function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
+    (rpt_on(s) && !isempty(rows)) && rpt_dbs_treecols(s, rows[1]["|COLS"])
     apply_fia_trees!(s, rows)
     return true
 end

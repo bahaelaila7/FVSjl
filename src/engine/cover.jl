@@ -260,7 +260,7 @@ mutable struct CoverState <: AbstractCoverState
     lshrub::Bool          # LSHRUB: emit SHRUB STATISTICS table         (NOSHBOUT→false)
     lcvsum::Bool          # LCVSUM: emit SUMMARY table                  (NOSUMOUT→false)
     covopt::Int           # COVOPT: foliage-biomass eqn option (default 2)
-    joshrb::Int           # JOSHRB: output unit for the report (default = main out)
+    joshrb::Int           # JOSHRB: output unit for the report (JOSTND, 16, unless COVER field 2)
     icvbgn::Int           # ICVBGN: first IP1 reported — the one CVBROW was filling when activity 900 fired
     idts::Vector{Int}     # dates of the scheduled 900 activities (one per COVER card)
     crarea::Float32       # CRAREA: sum of crown projection areas (sq ft/ac), CVCW out (kept when ITRN = 0)
@@ -292,7 +292,7 @@ end
 # The per-stand defaults of CVINIT (covr/cvinit.f; called once per stand, initre.f:189 — a second COVER block adds to the
 # first).
 CoverState() = CoverState(false, false, false, false, true, true, true,
-                          2, 0, 0, Int[], 0.0f0, Float32[], CoverRow[],
+                          2, 16, 0, Int[], 0.0f0, Float32[], CoverRow[],
                           -1.0f0, 0, 2, 1, nothing, ShrubCalib(), Int[], 24, false, "", "",
                           -1.0f0, nothing, 0.0f0, 0, 0.0f0, 0.0f0, 0.0f0, 0, false, Float32[])
 
@@ -311,49 +311,76 @@ function kw_coverin!(s::StandState, rec, kr)
     cv.active = true
     # The card that entered CVIN is COVER itself — option 12, as inside the block: schedule activity 900.
     function cover_card!(r)
-        push!(cv.idts, r.present[1] && r.values[1] > 0.0f0 ? Int(trunc(r.values[1])) : 1)
+        idt = r.present[1] && r.values[1] > 0.0f0 ? _ifix(r.values[1]) : 1
+        push!(cv.idts, idt)
+        xe(s, :cvin, 9035, r.name, idt)
+        op_new!(s, idt, 900)
         if r.present[2]
             cv.joshrb = Int(trunc(r.values[2]))
             cv.rep_path = cv.joshrb == 16 ? "" : get(kr.units, cv.joshrb, "fort.$(cv.joshrb)")
         end
+        xe(s, :cvin, 9036, cv.joshrb)
     end
     cover_card!(rec)
     # The block body follows as sub-keyword records read from `kr` until END/EOF/STOP.
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_bad!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"
+            xe(s, :cvin, 8090, r.name)
             break
         elseif k == "CANOPY"
             cv.lcnop  = true
             cv.covopt = 2
-            r.present[1] && (cv.covopt = Int(trunc(r.values[1])))
+            xe(s, :cvin, 9000, r.name)
+            r.present[1] && (cv.covopt = Int(trunc(r.values[1])); xe(s, :cvin, 9002))
         elseif k == "SHRUBS"          # SHRUBS: field1 SAGE, 2 IHTYPE, 3 IPHYS, 4 IDIST
             cv.lbrow  = true
             cv.sage0  = (r.present[1] ? r.values[1] : -1.0f0)
             cv.ihtype = (r.present[2] ? Int(trunc(r.values[2])) : 0)
             cv.iphys  = (r.present[3] ? Int(trunc(r.values[3])) : 2)
             cv.idist  = (r.present[4] ? Int(trunc(r.values[4])) : 1)
+            xe(s, :cvin, 9004, r.name)
+            iage = Int(s.plot.stand_age)
+            r.present[1] ? xe(s, :cvin, 9104, cv.sage0) : iage <= 0 ? xe(s, :cvin, 9005) : xe(s, :cvin, 9205, iage)
+            r.present[2] && xe(s, :cvin, 9003, cv.ihtype)
+            (r.present[3] && 1 <= cv.iphys <= 5) && xe(s, :cvin, 4000 + cv.iphys, cv.iphys)
+            (r.present[4] && 1 <= cv.idist <= 4) && xe(s, :cvin, 4010 + cv.idist, cv.idist)
+            # cvin.f takes any code; cvscon.f:492 then reads PPHYS / PDIST outside their bounds. FVSjl uses the code of a blank field.
+            1 <= cv.iphys <= 5 || (cv.iphys = 2)
+            1 <= cv.idist <= 4 || (cv.idist = 1)
         elseif k == "SHRBLAYR"
             _cvin_shrblayr!(cv.calib, r)          # calibration by shrub layer (cvin.f opt 4)
+            xe(s, :cvin, 9011, r.name); xe(s, :cvin, 9012)
+            for i in 1:cv.calib.nklass; xe(s, :cvin, 9013, i, cv.calib.avgbht[i], cv.calib.avgbpc[i]); end
         elseif k == "SHRUBHT"
-            _cvin_shrub_species!(s, cv.calib, kr, true)   # observed heights (cvin.f opt 5)
-        elseif k == "SHRUBPC"
-            _cvin_shrub_species!(s, cv.calib, kr, false)  # observed covers  (cvin.f opt 6)
+            # observed heights (cvin.f opt 5); four records without -999 run on into SHRUBPC's
+            xe(s, :cvin, 9014, r.name)
+            if !_cvin_shrub_species!(s, cv.calib, kr, true)
+                xe(s, :cvin, 9022, r.name)
+                _cvin_shrub_species!(s, cv.calib, kr, false) || (errgro_fatal!(s, 2; irecnt = kr.record_count); return nothing)
+            end
+        elseif k == "SHRUBPC"                     # observed covers (opt 6); four records without -999 end at label 600
+            xe(s, :cvin, 9022, r.name)
+            _cvin_shrub_species!(s, cv.calib, kr, false) || (errgro_fatal!(s, 2; irecnt = kr.record_count); return nothing)
         elseif k == "NOCOVOUT"
             cv.lcover = false
+            xe(s, :cvin, 9028, r.name)
         elseif k == "NOSHBOUT"
             cv.lshrub = false
+            xe(s, :cvin, 9030, r.name)
         elseif k == "NOSUMOUT"
             cv.lcvsum = false
+            xe(s, :cvin, 9032, r.name)
         elseif k == "COVER"           # schedule activity 900 → report is emitted
             cover_card!(r)
         elseif k == "SHOWSHRB"        # cvin.f opt 13: one record of 6(6X,A4)
-            rr = read_keyword!(kr)
-            (rr.status == KW_EOF || rr.status == KW_STOP) && break
-            line = rpad(rr.raw, 80); ishow = zeros(Int, 6); nshow = 0
+            xe(s, :cvin, 9037, r.name)
+            eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count + 1); return nothing)
+            line = rpad(read_raw_line!(kr), 80); ishow = zeros(Int, 6); nshow = 0
             for i in 1:6
                 num = _cvb_species_index(line[10i-3:10i])
                 num == 0 && (errgro!(s, 1; irecnt = kr.record_count); continue)
@@ -361,12 +388,16 @@ function kw_coverin!(s::StandState, rec, kr)
                 ishow[i] = num
             end
             cv.show = ishow[1:nshow]
+            xe(s, :cvin, 8091, [line[10i-3:10i] for i in 1:nshow])
         elseif k == "CVNOHEAD"        # cvin.f opt 14
             r.present[1] && (cv.jcvnoh = Int(trunc(r.values[1])))
             cv.lcvnoh = true
             cv.nohead_path = get(kr.units, cv.jcvnoh, "fort.$(cv.jcvnoh)")
-        elseif k != "DEBUG"
-            errgro!(s, 1; irecnt = kr.record_count)      # cvin.f: FNDKEY's unknown name
+            xe(s, :cvin, 2310, r.name, cv.jcvnoh)
+        elseif k == "DEBUG"
+            xe(s, :cvin, 9027)
+        else
+            xnokey!(s, r, kr)
         end
     end
     return nothing
@@ -405,9 +436,9 @@ function _cvin_shrblayr!(cal::ShrubCalib, r)
     return cal
 end
 
-# Shrub species abbreviation → index (CH4BSR over the 31 SNAME + blank(32) + "-999"(33)).
+# Shrub species abbreviation (A4) → index (CH4BSR over the 31 SNAME + blank(32) + "-999"(33)): the four characters as typed.
 function _cvb_species_index(abbrev::AbstractString)
-    a = uppercase(strip(abbrev))
+    a = rstrip(abbrev)
     isempty(a) && return 32
     a == "-999" && return 33
     idx = findfirst(==(a), _CV_SNAME)      # _CV_SNAME[1:31] are the species; 32 = OTHR
@@ -415,36 +446,25 @@ function _cvb_species_index(abbrev::AbstractString)
     return idx
 end
 
-# SHRUBHT / SHRUBPC (cvin.f opt 5/6): read up to 4 data records, format 8(A4,F6.1);
-# set SHRBHT (isheight) or SHRBPC per species.  "-999" terminates.  Blank abbrev keeps
-# the -99999 dummy.  cvin.f leaves the -99999 for species not listed.
-function _cvin_shrub_species!(s::StandState, cal::ShrubCalib, kr, isheight::Bool)
+# SHRUBHT / SHRUBPC (cvin.f opt 5/6): read up to 4 data records, format 8(A4,F6.1); set SHRBHT (isheight) or SHRBPC per
+# species, -99999 for the ones not listed. "-999" ends the data ⇒ true; false when the 4 records (or the file) end without it.
+function _cvin_shrub_species!(s::StandState, cal::ShrubCalib, kr, isheight::Bool)::Bool
     cal.lcal2 = true
     cal.lcalib = true
     target = isheight ? cal.shrbht : cal.shrbpc
     for _ in 1:4
-        rr = read_keyword!(kr)
-        (rr.status == KW_EOF || rr.status == KW_STOP) && return cal
-        line = rpad(rr.raw, 80)
-        done = false
-        for p in 0:7                       # 8 pairs of (A4, F6.1) = 10 cols each
-            c = p * 10
-            abbrev = line[c+1:c+4]
-            num = _cvb_species_index(abbrev)
-            if num == 33                   # "-999" → end of data
-                done = true
-                break
-            end
+        eof(kr.io) && return false
+        line = rpad(read_raw_line!(kr), 80)
+        ab = [line[10p+1:10p+4] for p in 0:7]; v = [_rd_fread(line[10p+5:10p+10], 1) for p in 0:7]
+        xe(s, :cvin, 8099, collect(Iterators.flatten(zip(ab, v)))...)
+        for i in 1:8
+            num = _cvb_species_index(ab[i])
+            num == 33 && return true
             num == 0 && (errgro!(s, 1; irecnt = kr.record_count); continue)   # unknown abbreviation
-            num == 32 && continue          # blank abbrev → keep dummy
-            valstr = strip(line[c+5:c+10])
-            v = isempty(valstr) ? 0.0f0 : (tryparse(Float32, valstr))
-            v === nothing && (v = 0.0f0)
-            target[num] = v
+            num == 32 || (target[num] = v[i])                                  # blank: keep the dummy
         end
-        done && return cal
     end
-    return cal
+    return false
 end
 
 # =====================================================================================

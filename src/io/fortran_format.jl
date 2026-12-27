@@ -180,7 +180,9 @@ end
 function _fmt_edit!(s::FmtState, it::FmtItem)
     x = s.args[s.k]; s.k += 1
     t = if it.kind == 'A'
-        v = x isa Char ? string(x) : String(x)
+        # a number under A gives its four bytes (some FVS error messages do that)
+        v = x isa Char ? string(x) : x isa Integer ? String(reinterpret(UInt8, [Int32(x)])) :
+            x isa Float32 ? String(reinterpret(UInt8, [x])) : String(x)
         it.w < 0 ? v : ncodeunits(v) >= it.w ? String(codeunits(v)[1:it.w]) : " "^(it.w - ncodeunits(v)) * v
     elseif it.kind == 'I'; _fmt_i(x, it.w, it.d)
     elseif it.kind == 'F'; _fmt_f(x, it.w, it.d, s.scale)

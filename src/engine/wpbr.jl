@@ -48,7 +48,6 @@ const WPBR_DEFAULT_SEED = 55329.0f0   # BRBLKD: BRSS default (odd); BRS0 init 55
 # -----------------------------------------------------------------------------
 # BRSPM(MAXSP): a non-zero value is the WPBR host index (1 or 2) of that FVS
 # species; 0 = not a blister-rust host. NBRSP=2 host species per variant.
-#   base/NI(IE 11-sp legacy): WP@1                         BRSPC = WP,SP
 #   IE (23-sp):               WP@1, LM@13                  BRSPC = WP,LM
 #   CR (38-sp):               LP@11, PP@13                 BRSPC = LP,PP
 #   SO (33-sp):               WP@1, SP@2                   BRSPC = WP,SP
@@ -57,7 +56,7 @@ const WPBR_DEFAULT_SEED = 55329.0f0   # BRBLKD: BRSS default (odd); BRS0 init 55
 
 FVS `BRBLKD` host-species map for a WPBR-linked variant: `brspm[i]` is the WPBR
 host index (1/2) of FVS species `i`, 0 if not a host. Faithful transcription of
-`brblkd{,ie,cr,so}.f`. Falls back to the base/NI single-host map (WP@1).
+`brblkd{ie,cr,so}.f`; no other variant had the model (`linked_insects`).
 """
 function wpbr_brspm(variant)
     if variant isa InlandEmpire
@@ -69,10 +68,8 @@ function wpbr_brspm(variant)
     elseif variant isa CentralRockies
         m = zeros(Int, 38); m[11] = 1; m[13] = 2
         return (m, ("LP", "PP"))
-    else
-        m = zeros(Int, 11); m[1] = 1
-        return (m, ("WP", "SP"))
     end
+    throw(ArgumentError("FVS has no blister rust host map for $(typeof(variant)) (linked_insects)"))
 end
 
 """
@@ -309,8 +306,7 @@ state on `s.wpbr` and consumes sub-keyword records up to `END`, exactly as FVS
 
 Sub-keywords ported (option order 1..18): PRUNE, PRNSPECS, EXCISE, EXSPECS, RIBES,
 INACT, END, COMMENT, GROWRATE, BRTLST, BRCLST, CANFMT, DEVFACT, RUSTINDX, BRSEED,
-STOCK, CANKDATA, BROUT. Dated activities are recorded in `w.activities` for BRTREG. The
-report-only keywords (BRTLST, BRCLST, BROUT) are read past.
+STOCK, CANKDATA, BROUT. Dated activities are recorded in `w.activities` for BRTREG.
 """
 function kw_brin!(s::StandState, rec, kr::KeywordReader)
     if s.wpbr === nothing                        # BRINIT; BRSS, ICFMT and ICIN are BLOCK DATA it never resets
@@ -321,122 +317,140 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
     end
     w = s.wpbr
     w.active = true                              # BRYES = .TRUE.
-
+    ksp = 0
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_bad!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
+        v = r.values; pr = r.present
+        idt(d) = pr[1] ? _ifix(v[1]) : d
         if k == "END"                            # option 7
+            xe(s, :brin, 710, r.name)
             break
         elseif k == "PRUNE"                       # option 1 — schedule pruning
-            idt = (r.present[1] && r.values[1] > 0.0f0) ? trunc(Int, r.values[1]) : 1
-            p1 = r.present[2] ? Float32(r.values[2]) : w.srate[1]
-            # brin.f:173-175 — neither "prune" (field 3) nor "clean" (field 4) requested ⇒ error, NOT scheduled
-            (trunc(Int, r.values[3]) == 0 && trunc(Int, r.values[4]) == 0) && continue
-            _wpbr_sched!(w, idt, 1001, Float32[p1, Float32(r.values[3]), Float32(r.values[4]),
-                                               (r.present[5] && r.values[5] != 0.0f0) ? 1.0f0 : 0.0f0])
+            iyr = (pr[1] && v[1] > 0f0) ? _ifix(v[1]) : 1
+            f3 = _ifix(v[3]); f4 = _ifix(v[4])
+            if f3 == 0 && f4 == 0
+                xw(s, :brin, 101)
+                continue
+            end
+            p = Float32[pr[2] ? v[2] : w.srate[1], v[3], v[4], (pr[5] && v[5] != 0f0) ? 1f0 : 0f0]
+            _wpbr_sched!(s, w, iyr, 1001, p)
+            xe(s, :brin, 110, r.name, iyr, p[1])
+            if f3 == 1 && f4 == 1; xw(s, :brin, 111)
+            elseif f3 == 1;        xe(s, :brin, 112)
+            elseif f4 == 1;        xe(s, :brin, 113)
+            end
+            xe(s, :brin, p[4] == 1f0 ? 114 : 115)
         elseif k == "PRNSPECS"                     # option 2 — prune thresholds
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 0
-            if idt == 0
-                r.present[2] && (w.htprpr = Float32(r.values[2]))
-                r.present[3] && (w.htmax = (Float32(r.values[3]) * 30.48f0, w.htmax[2]))
-                r.present[4] && (w.outdst = Float32(r.values[4]) * 2.54f0)
-                r.present[5] && (w.outnld = Float32(r.values[5]) * 2.54f0)
+            iyr = idt(0); p = _wpbr_prms(r, 2, Float32[w.htprpr, w.htmax[1] / 30.48f0, w.outdst / 2.54f0, w.outnld / 2.54f0])
+            if iyr == 0
+                pr[2] && (w.htprpr = v[2])
+                pr[3] && (w.htmax = (v[3] * 30.48f0, w.htmax[2]))
+                pr[4] && (w.outdst = v[4] * 2.54f0)
+                pr[5] && (w.outnld = v[5] * 2.54f0)
             else
-                _wpbr_sched!(w, idt, 1002, _wpbr_prms(r, 2, Float32[w.htprpr, w.htmax[1] / 30.48f0,
-                                                             w.outdst / 2.54f0, w.outnld / 2.54f0]))
+                _wpbr_sched!(s, w, iyr, 1002, p)
             end
+            xe(s, :brin, 210, r.name, iyr, p)
         elseif k == "EXCISE"                       # option 3 — schedule excising
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 1
-            p1 = r.present[2] ? Float32(r.values[2]) : w.srate[2]
-            _wpbr_sched!(w, idt, 1003, Float32[p1])
+            iyr = idt(1); p1 = pr[2] ? v[2] : w.srate[2]
+            _wpbr_sched!(s, w, iyr, 1003, Float32[p1])
+            xe(s, :brin, 310, r.name, iyr, p1)
         elseif k == "EXSPECS"                      # option 4 — excise thresholds
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 0
-            if idt == 0
-                r.present[2] && (w.exdmin = Float32(r.values[2]) * 2.54f0)
-                r.present[3] && (w.htmax = (w.htmax[1], Float32(r.values[3]) * 30.48f0))
-                r.present[4] && (w.girmax = Float32(r.values[4]))
-                r.present[5] && (w.girmrt = Float32(r.values[5]))
-                r.present[6] && (w.htmin = Float32(r.values[6]) * 2.54f0)
+            iyr = idt(0)
+            p = _wpbr_prms(r, 2, Float32[w.exdmin / 2.54f0, w.htmax[2] / 30.48f0, w.girmax, w.girmrt, w.htmin / 2.54f0])
+            if iyr == 0
+                pr[2] && (w.exdmin = v[2] * 2.54f0)
+                pr[3] && (w.htmax = (w.htmax[1], v[3] * 30.48f0))
+                pr[4] && (w.girmax = v[4])
+                pr[5] && (w.girmrt = v[5])
+                pr[6] && (w.htmin = v[6] * 2.54f0)
             else
-                _wpbr_sched!(w, idt, 1004, _wpbr_prms(r, 2, Float32[w.exdmin / 2.54f0, w.htmax[2] / 30.48f0,
-                                                             w.girmax, w.girmrt, w.htmin / 2.54f0]))
+                _wpbr_sched!(s, w, iyr, 1004, p)
             end
+            xe(s, :brin, 410, r.name, iyr, p)
         elseif k == "RIBES"                        # option 5 — ribes populations → RI
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 1
-            if idt == 0
-                r.present[2] && (w.ribus[1, 1] = Float32(r.values[2]))
-                r.present[3] && (w.ribus[2, 1] = Float32(r.values[3]))
-                r.present[4] && (w.ribus[1, 2] = Float32(r.values[4]))
-                r.present[5] && (w.ribus[2, 2] = Float32(r.values[5]))
-                r.present[6] && (w.ribus[1, 3] = Float32(r.values[6]))
-                r.present[7] && (w.ribus[2, 3] = Float32(r.values[7]))
+            iyr = idt(1); p = _wpbr_prms(r, 2, vec(copy(w.ribus)))                    # RIBUS(1,1) (2,1) (1,2) …
+            if iyr == 0
+                w.ribus[:] .= p
                 _wpbr_bribes!(w, 0)                  # brin.f:437 CALL BRIBES (ICYC=0 at keyword time ⇒ RIDEF)
+                xe(s, :brin, 510, r.name, w.ridef, w.ribus[2, 1:3])
             else
-                _wpbr_sched!(w, idt, 1005, _wpbr_prms(r, 2, vec(copy(w.ribus))))   # RIBUS(1,1) (2,1) (1,2) …
+                _wpbr_sched!(s, w, iyr, 1005, p)
+                xe(s, :brin, 530, r.name, iyr, p)
             end
         elseif k == "INACT"                        # option 6 — canker inactivation rate
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 0
-            if idt == 0
-                r1 = r.present[2] ? Float32(r.values[2]) : w.ratinv[1]
-                r2 = r.present[3] ? Float32(r.values[3]) : w.ratinv[2]
-                w.ratinv = (r1, r2)
-            else
-                _wpbr_sched!(w, idt, 1006, _wpbr_prms(r, 2, Float32[w.ratinv...]))
-            end
-        elseif k == "COMMENT"                      # option 8 — comment lines until END
-            while !eof(kr.io)
-                rl = read_raw_line!(kr)
-                startswith(uppercase(strip(String(rl))), "END") && break
-            end
-        elseif k == "GROWRATE"                     # option 9 — canker growth rates
-            i3 = (r.present[1] && r.values[1] != 0.0f0) ? trunc(Int, r.values[1]) : 0
-            i4 = (i3 >= 1 && i3 <= length(w.brspm)) ? w.brspm[i3] : 0
-            (i3 < 0 || i3 > length(w.brspm) || (i4 == 0 && i3 != 0)) && continue   # invalid/non-host
-            i5 = trunc(Int, r.values[2])
-            (i5 < 0 || i5 > 4) && continue
-            botmp = (r.present[3] && 0.1f0 <= r.values[3] <= 10.0f0) ? Float32(r.values[3]) : 0.0f0
-            brtmp = (r.present[4] && 0.1f0 <= r.values[4] <= 10.0f0) ? Float32(r.values[4]) : 0.0f0
+            iyr = idt(0); p = _wpbr_prms(r, 2, Float32[w.ratinv...])
+            iyr == 0 ? (w.ratinv = (p[1], p[2])) : _wpbr_sched!(s, w, iyr, 1006, p)
+            xe(s, :brin, 610, r.name, iyr, p)
+        elseif k == "GROWRATE"                     # option 9 — canker growth rates  (8, COMMENT, never gets past KEYRDR)
+            xe(s, :brin, 910, r.name)
+            i3 = (pr[1] && v[1] != 0f0) ? _ifix(v[1]) : 0
+            (i3 < 0 || i3 > length(w.brspm)) && (xw(s, :brin, 914, r.name, i3); continue)
+            i4 = i3 == 0 ? 0 : w.brspm[i3]
+            (i4 == 0 && i3 != 0) && (xw(s, :brin, 915, r.name, i3, _nsp2(s, i3)); continue)
+            i5 = _ifix(v[2])
+            (i5 < 0 || i5 > 4) && (xw(s, :brin, 917, r.name, i5); continue)
+            rate(f, lab) = !pr[f] ? 0f0 : 0.1f0 <= v[f] <= 10f0 ? v[f] : (xw(s, :brin, lab); 0f0)
+            botmp = rate(3, 918); brtmp = rate(4, 919)
             _wpbr_growrate!(w, i4, i5, botmp, brtmp)
-        elseif k == "BRTLST"                       # option 10 — tree-list output
-            w.brtl = true
-            r.present[2] && (w.idtout = Int32(trunc(Int, r.values[2])))
-            r.present[3] && read_raw_line!(kr)     # supplemental file-name record
-            _wpbr_sched!(w, r.present[1] ? trunc(Int, r.values[1]) : 0, 1007, Float32[])
-        elseif k == "BRCLST"                       # option 11 — canker-list output
-            w.brcl = true
-            r.present[2] && (w.idcout = Int32(trunc(Int, r.values[2])))
-            r.present[3] && read_raw_line!(kr)     # supplemental file-name record
-            _wpbr_sched!(w, r.present[1] ? trunc(Int, r.values[1]) : 0, 1008, Float32[])
-        elseif k == "CANFMT"                        # option 12 — canker read format
-            eof(kr.io) || (w.icfmt = kr.br_icfmt = String(read_raw_line!(kr)))
-        elseif k == "DEVFACT"                       # option 13 — deviation factors
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 0
-            ksp = r.present[2] ? trunc(Int, r.values[2]) : 0
-            # KSP = 0 passes: brin.f:1306 tests BRSPM(0), which is BRPI's storage (≠ 0)
-            (ksp < 0 || ksp > length(w.brspm) || (ksp > 0 && w.brspm[ksp] == 0)) && continue
-            ok(f) = r.present[f] && 0.01f0 <= r.values[f] <= 6.0f0
-            # sic: DFACT(KSP,·) is indexed by the FVS species, but is dimensioned (NBRSP,4) — see _wpbr_dfact.
-            if idt == 0
-                w.ldfact = true
-                for j in 1:4; ok(j + 2) && _wpbr_dfact!(w, ksp, j, Float32(r.values[j+2])); end
+            if i4 == 0; i5 == 0 ? xe(s, :brin, 925) : xe(s, :brin, 926, i5)
+            else;       i5 == 0 ? xe(s, :brin, 927, rpad(w.brspc[i4], 4)) : xe(s, :brin, 928, rpad(w.brspc[i4], 4), i5)
+            end
+            a = i4 == 0 ? WPBR_NBRSP : i4; b = i5 == 0 ? 4 : i5
+            xe(s, :brin, 930, w.bogrth[a, b], w.brgrth[a, b])
+        elseif k == "BRTLST" || k == "BRCLST"      # options 10 and 11 — tree and canker list output
+            tl = k == "BRTLST"; iyr = idt(0)
+            tl ? (w.brtl = true) : (w.brcl = true)
+            pr[2] && (tl ? (w.idtout = Int32(_ifix(v[2]))) : (w.idcout = Int32(_ifix(v[2]))))
+            if pr[3]                               # the file's name, which does not count in IRECNT
+                eof(kr.io) && (errgro!(s, 2; irecnt = kr.record_count); break)
+                f = first(readline(kr.io), 80)
             else
-                _wpbr_sched!(w, idt, 1010, Float32[ksp; [ok(j + 2) ? Float32(r.values[j+2]) : _wpbr_dfact(w, ksp, j) for j in 1:4]])
+                f = first(s.control.keyword_file, 76) * (tl ? ".brt" : ".brc")
             end
+            _wpbr_sched!(s, w, iyr, tl ? 1007 : 1008, Float32[])
+            f = rpad(first(replace(f, ' ' => ""), 50), 50); u = tl ? w.idtout : w.idcout
+            iyr == 0 ? xe(s, :brin, tl ? 1020 : 1120, r.name, u, f) : xe(s, :brin, tl ? 1021 : 1121, r.name, u, iyr, f)
+        elseif k == "CANFMT"                        # option 12 — canker read format
+            xe(s, :brin, 1210, r.name)
+            eof(kr.io) && (errgro!(s, 2; irecnt = kr.record_count); break)
+            w.icfmt = kr.br_icfmt = String(first(readline(kr.io), 80))
+            xe(s, :brin, 1230, rpad(w.icfmt, 80))
+        elseif k == "DEVFACT"                       # option 13 — deviation factors
+            iyr = idt(0)
+            pr[2] && (ksp = _ifix(v[2]))            # blank: KSP as the last DEVFACT left it
+            iyr == 0 ? xe(s, :brin, 1316, r.name) : xe(s, :brin, 1317, r.name, iyr)
+            (ksp < 0 || ksp > length(w.brspm)) && (xw(s, :brin, 1305, r.name, ksp); continue)
+            # KSP = 0 passes: brin.f:1306 tests BRSPM(0), which is BRPI's storage (≠ 0)
+            (ksp > 0 && w.brspm[ksp] == 0) && (xw(s, :brin, 1306, r.name, ksp, _nsp2(s, ksp)); continue)
+            # sic: DFACT(KSP,·) is indexed by the FVS species, but is dimensioned (NBRSP,4) — see _wpbr_dfact.
+            p = Float32[ksp; [_wpbr_dfact(w, ksp, j) for j in 1:4]]
+            iyr == 0 && (w.ldfact = true)
+            for j in 1:4
+                pr[j + 2] || continue
+                x = v[j + 2]
+                if 0.01f0 <= x <= 6f0
+                    p[j + 1] = x
+                    iyr == 0 && _wpbr_dfact!(w, ksp, j, x)
+                else
+                    xe(s, :brin, 1321, x, p[(iyr != 0 && j == 2) ? 4 : j + 1])                     # sic: brin.f:959 names PRMS(4)
+                end
+            end
+            iyr == 0 || _wpbr_sched!(s, w, iyr, 1010, p)
+            xe(s, :brin, 1320, _nsp2(s, ksp), p[2:5])
         elseif k == "RUSTINDX"                       # option 14 — rust index settings
-            r.present[1] && (w.ridef = Float32(r.values[1]))
+            pr[1] && (w.ridef = v[1])
+            xe(s, :brin, 1410, r.name, w.ridef)
+            pr[3] && (rm = _ifix(v[3]); w.rimeth = Int32(1 <= rm <= 4 ? rm : 0))
+            xe(s, :brin, pr[3] ? (1415, 1412, 1413, 1414, 1418)[w.rimeth + 1] : 1415)
             rimeth = w.rimeth
-            if r.present[3]
-                rm = trunc(Int, r.values[3])
-                rimeth = (1 <= rm <= 4) ? Int32(rm) : Int32(0)
-            end
-            w.rimeth = rimeth
             if rimeth == 1 || rimeth == 2
-                r.present[4] && (w.ribprp = (Float32(r.values[4]), w.ribprp[2], w.ribprp[3]))
-                r.present[5] && (w.ribprp = (w.ribprp[1], Float32(r.values[5]), w.ribprp[3]))
-                r.present[6] && (w.ribprp = (w.ribprp[1], w.ribprp[2], Float32(r.values[6])))
-                w.ribprp = _wpbr_normprp(w.ribprp)
+                w.ribprp = _wpbr_normprp(ntuple(j -> pr[j + 3] ? v[j + 3] : w.ribprp[j], 3))
+                xe(s, :brin, 1416, w.ribprp...)
             elseif rimeth == 3 || rimeth == 4
                 # Gaussian (3) / log (4) exposure-time RI: defaults, then a
                 # supplemental record of 4 params (0 keeps the default).
@@ -446,52 +460,65 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                     w.minri = 9.6f-5; w.maxri = 4.7f-3; w.pkage = 1.66f0; w.pkshp = 1.086f0
                 end
                 # READ(IREAD,*) ARRAY(1..4): a null value leaves the keyword's own field there
-                v = Float32[x === nothing ? r.values[i] : x for (i, x) in enumerate(_rd_listread!(kr, 4))]
-                v[1] > 0.0f0 && (w.minri = v[1]); v[2] > 0.0f0 && (w.maxri = v[2])
-                v[3] > 0.0f0 && (w.pkage = v[3]); v[4] > 0.0f0 && (w.pkshp = v[4])
+                x = Float32[y === nothing ? v[i] : y for (i, y) in enumerate(_rd_listread!(kr, 4))]
+                x[1] > 0f0 && (w.minri = x[1]); x[2] > 0f0 && (w.maxri = x[2])
+                x[3] > 0f0 && (w.pkage = x[3]); x[4] > 0f0 && (w.pkshp = x[4])
+                xe(s, :brin, 1417, w.minri, w.maxri, w.pkage, w.pkshp)
             end
         elseif k == "BRSEED"                          # option 15 — reseed the LCG
-            wpbr_seed!(w, Float32(r.values[1]), r.present[1]); kr.br_seed = w.brss
+            wpbr_seed!(w, v[1], pr[1]); kr.br_seed = w.brss
+            xe(s, :brin, 1510, r.name, Float32(w.brss))                         # BRNSED hands back the seed it took
         elseif k == "STOCK"                           # option 16 — stock-type mix
-            idt = r.present[1] ? trunc(Int, r.values[1]) : 0
-            itsp = trunc(Int, r.values[2]); icls = trunc(Int, r.values[3])
-            (itsp < 0 || itsp > length(w.brspm) || icls < 1 || icls > 4 || (itsp > 0 && w.brspm[itsp] == 0)) && continue
-            # sic: PRPSTK/RESIST(ITSP,·) are indexed by the FVS species — see _wpbr_prpstk!.
-            if idt == 0
-                r.present[4] && _wpbr_prpstk!(w, itsp, icls, Float32(r.values[4]))
-                r.present[5] && _wpbr_resist!(w, itsp, icls, Float32(r.values[5]))
-            else
-                _wpbr_sched!(w, idt, 1009, Float32[r.values[2], r.values[3],
-                    r.present[4] ? r.values[4] : _wpbr_prpstk(w, itsp, icls), r.present[5] ? r.values[5] : _wpbr_resist(w, itsp, icls)])
+            iyr = idt(0); itsp = _ifix(v[2]); icls = _ifix(v[3])
+            if itsp < 0 || itsp > length(w.brspm) || icls < 1 || icls > 4 || (itsp > 0 && w.brspm[itsp] == 0)
+                rpt_keydmp(s, kr, r); errgro!(s, 4)
+                continue
             end
-        elseif k == "CANKDATA"                        # option 17 — read canker data
-            r.present[1] && (w.icin = Int32(trunc(Int, r.values[1])))
-            (r.present[2] && trunc(Int, r.values[2]) == 1) && (w.lmetric = true)
-            (r.present[3] && trunc(Int, r.values[3]) == 1) && (w.ckinit = true)
-            if w.icin == 15                               # records follow the keyword; ICIN = IREAD (15, initre.f)
-                _wpbr_brcank!(w, kr.io)
+            # sic: PRPSTK/RESIST(ITSP,·) are indexed by the FVS species — see _wpbr_prpstk!.
+            p = Float32[v[2], v[3], pr[4] ? v[4] : _wpbr_prpstk(w, itsp, icls), pr[5] ? v[5] : _wpbr_resist(w, itsp, icls)]
+            if iyr == 0
+                pr[4] && _wpbr_prpstk!(w, itsp, icls, v[4])
+                pr[5] && _wpbr_resist!(w, itsp, icls, v[5])
             else
-                eof(kr.io) && break
-                f = replace(String(first(read_raw_line!(kr), 80)), ' ' => "")          # A80 + UNBLNK
-                isempty(f) && (f = first(s.control.keyword_file, 76) * ".can")
-                isfile(f) && open(io -> _wpbr_brcank!(w, io), f)                       # MYOPEN 'UNKNOWN': a new file is empty
+                _wpbr_sched!(s, w, iyr, 1009, p)
+            end
+            xe(s, :brin, 1620, r.name, iyr, itsp, icls, p[3], p[4])
+        elseif k == "CANKDATA"                        # option 17 — read canker data
+            pr[1] && (w.icin = Int32(_ifix(v[1])))
+            (pr[2] && _ifix(v[2]) == 1) && (w.lmetric = true)
+            (pr[3] && _ifix(v[3]) == 1) && (w.ckinit = true)
+            w.lmetric ? xe(s, :brin, 1720, r.name) : xw(s, :brin, 1725, r.name)
+            w.ckinit && xe(s, :brin, 1730)
+            if w.icin == 15                               # records follow the keyword; ICIN = IREAD (15, initre.f)
+                xe(s, :brin, 1705)
+                _wpbr_brcank!(s, w, kr.io)
+            else
+                eof(kr.io) && (errgro!(s, 2; irecnt = kr.record_count); break)
+                f = first(readline(kr.io), 80)
+                isempty(strip(f)) && (f = first(s.control.keyword_file, 76) * ".can")
+                f = replace(f, ' ' => "")                                              # UNBLNK
+                xe(s, :brin, 1715, w.icin, rpad(f, 80))
+                isfile(f) && open(io -> _wpbr_brcank!(s, w, io), f)                    # MYOPEN 'UNKNOWN': a new file is empty
             end
             kr.br_icin = w.icin
         elseif k == "BROUT"                            # option 18 — output control
-            r.present[1] && (w.lbrsum = trunc(Int, r.values[1]) != 0)
-            r.present[2] && (w.lbrdbh = trunc(Int, r.values[2]) != 0)
+            pr[1] && (w.lbrsum = _ifix(v[1]) != 0)
+            pr[2] && (w.lbrdbh = _ifix(v[2]) != 0)
+            xe(s, :brin, 1820, r.name)
+            w.lbrsum && xe(s, :brin, 1821)
+            w.lbrdbh && xe(s, :brin, 1822)
+            (w.lbrsum || w.lbrdbh) || xe(s, :brin, 1823)
         else
-            # BRUST sub-keyword not recognized — record it so it can't hide as a
-            # silent gap (mirrors the DFTM/RD keyword-dispatch policy).
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+            xnokey!(s, r, kr)
         end
     end
     return nothing
 end
 
 # Record a scheduled management activity (OPNEW) for the future engine seam.
-@inline function _wpbr_sched!(w::WpbrState, idt::Integer, iact::Integer, prms::Vector{Float32})
+@inline function _wpbr_sched!(s, w::WpbrState, idt::Integer, iact::Integer, prms::Vector{Float32})
     push!(w.activities, (Int(idt), Int(iact), prms)); push!(w.act_done, false)
+    op_new!(s, idt, iact, prms)
     return nothing
 end
 
@@ -548,12 +575,12 @@ end
 
 # BRCANK (brcank.f): canker records (tree id, stock type, tree age, distance up / out, % girdle, canker count) to −999 or the
 # end of the file. A record without a canker carries the tree's age, stock type and total count; at most 10 cankers a tree.
-function _wpbr_brcank!(w::WpbrState, io::IO)
+function _wpbr_brcank!(s, w::WpbrState, io::IO)
     flds = parse_tree_format(w.icfmt)
     while !eof(io)
         rec = first(readline(io), 80)
         startswith(rec, '!') && continue
-        startswith(rec, '*') && continue                               # echoed to the main output
+        startswith(rec, '*') && (rpt_on(s) && rpt(s, "(/,T12,A)", rpad(rec, 80)); continue)
         fi(n) = n <= length(flds) ? _field_int(rec, flds[n]) : Int32(0)
         ff(n) = n <= length(flds) ? _field_float(rec, flds[n]) : 0f0
         id = fi(1); id == -999 && break
@@ -1224,6 +1251,16 @@ function _wpbr_brsor!(s::StandState, w::WpbrState)
         end
     end
     return nothing
+end
+
+# BRSOR's message in the main report (brsor.f:158, at the end of INITRE; the move itself is done in wpbr_setup!).
+function rpt_brsor(s::StandState)
+    w = s.wpbr
+    (w isa WpbrState && w.active) || return
+    ids = Set(@view s.trees.tree_id[1:s.trees.n])
+    n = count(id -> id > 0 && !(id in ids), @view w.cankid[1:w.incan])
+    n > 0 && xw(s, :brin, 250, n)
+    return
 end
 
 # BRCINI (brcini.f, CANKDATA field 3): random position and girdle for the ITCAN−ILCAN cankers that were only counted.

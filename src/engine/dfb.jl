@@ -586,7 +586,13 @@ loop is skipped (only the seed reset applies) so this is a no-op there.
 function dfb_schedule!(d::DfbState, c)
     d.scheduled = true
     d.idbsch == Int32(2) || return nothing         # only RANSCHED walks the stream (else: seed reset only)
-    empty!(d.scheduled_cycles)
+    d.scheduled_cycles = dfb_sch_cycles(d, c)[1]
+    return nothing
+end
+
+"The walk itself: the outbreak cycles, and whether DFBSCH gave up because the event probability is too small (its message)."
+function dfb_sch_cycles(d::DfbState, c)::Tuple{Vector{Int},Bool}
+    cyc = Int[]
     ncyc = Int(c.ncycle); ncyc < 1 && (ncyc = 1)
     iy(k) = Int(cycle_year_at(c, k - 1))            # IY(k), 1-based Fortran subscript
     invyr  = iy(1)
@@ -606,10 +612,10 @@ function dfb_schedule!(d::DfbState, c)
                 found = true; break
             end
             nyr += 1
-            (iprev + iwait + nyr) >= ifinyr && return nothing   # past the run end (GOTO 1000)
-            nyr < 100 || return nothing              # DBEVNT too small: warning + exit
+            (iprev + iwait + nyr) >= ifinyr && return cyc, false   # past the run end (GOTO 1000)
+            nyr < 100 || return cyc, true              # DBEVNT too small: warning + exit
         end
-        found || return nothing
+        found || return cyc, false
         next = iprev + iwait + nyr                   # label 400
         next < invyr && (next = invyr)
         iprev = next
@@ -618,9 +624,9 @@ function dfb_schedule!(d::DfbState, c)
             i += 1
         end
         iyi = i - 1
-        push!(d.scheduled_cycles, iyi)               # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI
+        push!(cyc, iyi)               # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI
         i1 = iyi
-        iyi >= ncyc && return nothing
+        iyi >= ncyc && return cyc, false
     end
 end
 
@@ -736,6 +742,9 @@ end
 # -----------------------------------------------------------------------------
 # kw_dfbin! (dfbin.f) — DFB keyword-block reader (initre option 100)
 # -----------------------------------------------------------------------------
+const DFBIN_TABLE = ["END", "CUROUTBK", "DEBUG", "DFBECHO", "MANSTART", "RANSTART", "RANNSEED", "RANSCHED", "MANSCHED", "WINDTHR", "STOPROB",
+                     "NODEBUG", "MORTDIS", "", "OLENGTH", "EXYRMORT"]   # dfbin.f DATA TABLE
+
 """
     kw_dfbin!(s, rec, kr)
 
@@ -744,80 +753,83 @@ equivalent state on `s.dfb` and consumes sub-keyword records up to `END`,
 exactly as FVS `DFBIN` does. `LDFBON` (active) is set true as soon as the block
 is entered; the outbreak then runs in the projection (`dfb_*` in simulate.jl).
 
-Sub-keywords ported (state-setting): END, CUROUTBK, DEBUG, NODEBUG, MANSTART,
-RANSTART, RANNSEED, RANSCHED, MANSCHED, WINDTHR, STOPROB, MORTDIS, OLENGTH,
-EXYRMORT. (DFBECHO opens a post-processor report file — recognized, no state.)
-The MANSCHED/WINDTHR OPNEW activity-scheduler seam is deferred (years recorded).
+Every record is echoed in the main report as DFBIN writes it, and MANSCHED/WINDTHR file their activities (2209/2210).
 """
 function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
     s.dfb === nothing && (s.dfb = dfb_defaults!())
     d = s.dfb
-    d.active = true                       # dfbin.f: LDFBON = .TRUE.
-
+    b = s.variant isa BritishColumbia ? :dfbin_m : :dfbin          # metric/dfb/dfbin.f
+    metric = b === :dfbin_m
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
-        k = strip(r.name)
-        isempty(k) && continue
-        if k == "END"                     # option 1
+        d.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
+        blk_bad!(s, kr, r) && continue
+        r.status == KW_EOF && break
+        n = findfirst(==(strip(r.name)), DFBIN_TABLE)
+        n === nothing && (xnokey!(s, r, kr); s.control.fatal = true; break)   # ERRGRO (.FALSE.,1)
+        d.active = true                                            # dfbin.f:149 LDFBON
+        v = r.values; p = r.present; nm = r.name
+        if n == 1                                                  # END
+            xe(s, b, 1010, nm)
             break
-        elseif k == "CUROUTBK"            # option 2
-            if r.present[1]
-                d.iyout = Int32(trunc(Int, r.values[1]))
-                d.linprg = true
-                if r.present[2]
-                    d.prekll = Float32(r.values[2])
+        elseif n == 2                                              # CUROUTBK
+            if p[1]
+                d.iyout = _ifix(v[1]); d.linprg = true
+                if p[2]
+                    xe(s, b, 1210, nm, d.iyout, _ifix(v[2]))
+                    d.prekll = metric ? v[2] / _EV_HAtoACR : v[2]
                 else
                     d.linv = true
+                    xe(s, b, 1220, nm, d.iyout)
                 end
             end
-        elseif k == "DEBUG"               # option 3
-            d.debug = true
-        elseif k == "DFBECHO"             # option 4 — post-processor report file (no state effect)
-            # DFBIN reads a supplemental file-name record here; the KeywordReader
-            # supplies the block records, so nothing to consume in the parse model.
-        elseif k == "MANSTART"            # option 5
-            d.ismeth = Int32(1)
-        elseif k == "RANSTART"            # option 6
-            d.ismeth = Int32(2)
-        elseif k == "RANNSEED"            # option 7
-            if r.present[1]
-                seed = Float32(r.values[1])
-                seed % 2.0f0 == 0.0f0 && (seed += 1.0f0)   # DFBNSD: force an ODD seed
-                d.orseed = seed
-            end
-        elseif k == "RANSCHED"            # option 8
+        elseif n == 3                                              # DEBUG
+            xe(s, b, 1310, nm); d.debug = true
+        elseif n == 4                                              # DFBECHO: a file-name record (the file itself is not written)
+            f = eof(kr.io) ? "" : readline(kr.io)
+            xe(s, b, 1430, nm, rpad(isempty(strip(f)) ? "DFBOUT" : f, 80)[1:80])
+        elseif n == 5                                              # MANSTART
+            d.ismeth = Int32(1); xe(s, b, 1510, nm)
+        elseif n == 6                                              # RANSTART
+            d.ismeth = Int32(2); xe(s, b, 1610, nm)
+        elseif n == 7                                              # RANNSEED: DFBNSD makes the seed odd; blank restarts the old one
+            p[1] && (d.orseed = v[1] % 2f0 == 0f0 ? v[1] + 1f0 : v[1])
+            xe(s, b, 1710, nm, d.orseed)
+        elseif n == 8                                              # RANSCHED
             d.idbsch = Int32(2)
-            r.present[1] && (d.iwait  = Int32(trunc(Int, r.values[1])))
-            r.present[2] && (d.dbevnt = Float32(r.values[2]))
-            r.present[3] && (d.ipast  = Int32(trunc(Int, r.values[3])))
-        elseif k == "MANSCHED"            # option 9 — schedule regional outbreak at IDT (default 1)
+            p[1] && (d.iwait = _ifix(v[1])); p[2] && (d.dbevnt = v[2]); p[3] && (d.ipast = _ifix(v[3]))
+            xe(s, b, 1810, nm, d.iwait, d.dbevnt, d.ipast)
+        elseif n == 9                                              # MANSCHED
+            idt = p[1] ? _ifix(v[1]) : Int32(1)
             d.idbsch = Int32(1)
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
             push!(d.mansched_years, idt)
-        elseif k == "WINDTHR"             # option 10
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
-            push!(d.windthr, (idt, r.present[2] ? Float32(r.values[2]) : d.prpwin, r.present[3] ? Float32(r.values[3]) : d.minden))
-        elseif k == "STOPROB"             # option 11
-            if 0.0f0 <= r.values[1] <= 1.0f0 && r.present[1]
-                d.lepi = true
-                d.epiprb = Float32(r.values[1])
+            op_new!(s, idt, 2209)
+            xe(s, b, 1910, nm, idt)
+        elseif n == 10                                             # WINDTHR
+            idt = p[1] ? _ifix(v[1]) : Int32(1)
+            a1 = p[2] ? v[2] : d.prpwin; a2 = p[3] ? v[3] : d.minden
+            metric && (a2 = a2 / _EV_HAtoACR)                          # metric/dfb/dfbin.f:337, a blank field too
+            push!(d.windthr, (idt, a1, a2))
+            op_new!(s, idt, 2210, (a1, a2))
+            xe(s, b, 2010, nm, idt, a1, metric ? a2 * _EV_HAtoACR : a2)
+        elseif n == 11                                             # STOPROB
+            0f0 <= v[1] <= 1f0 || continue
+            if p[1]
+                d.lepi = true; d.epiprb = v[1]
+                xe(s, b, 2110, nm, d.epiprb)
+            else
+                xw(s, b, 2120, nm)
             end
-        elseif k == "NODEBUG"             # option 12
-            d.debug = false
-        elseif k == "MORTDIS"             # option 13
-            d.lbamod = true
-        elseif k == "OLENGTH"             # option 15
-            if 1.0f0 <= r.values[1] <= 10.0f0
-                d.ilenth = Int32(trunc(Int, r.values[1]))
-            end
-        elseif k == "EXYRMORT"            # option 16
-            r.present[1] && (d.expctd = Float32(r.values[1]))
-            r.present[2] && (d.exstdv = Float32(r.values[2]))
-        else
-            # DFB sub-keyword not recognized — record it so it can't hide as a
-            # silent gap (mirrors the RD/keyword-dispatch policy).
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+        elseif n == 12                                             # NODEBUG
+            xe(s, b, 2210, nm); d.debug = false
+        elseif n == 13                                             # MORTDIS
+            d.lbamod = true; xe(s, b, 2310, nm)
+        elseif n == 15                                             # OLENGTH (14 is a spare entry)
+            1f0 <= v[1] <= 10f0 && (d.ilenth = _ifix(v[1]))
+            xe(s, b, 2510, nm, d.ilenth)
+        elseif n == 16                                             # EXYRMORT
+            p[1] && (d.expctd = v[1]); p[2] && (d.exstdv = v[2])
+            xe(s, b, 2610, nm, d.expctd, d.exstdv)
         end
     end
     return nothing

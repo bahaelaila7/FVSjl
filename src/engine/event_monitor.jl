@@ -2409,7 +2409,7 @@ undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72
 the consumer's uninitialised local — the strict oracles trap on it; keyfiles should supply every parameter). An activity
 dated ≤ 0 (every cycle, opexpn.f) is evaluated afresh each cycle.
 """
-function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle)
+function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle, every::Bool = true)
     pa = s.control.ev_x.parms_acts
     isempty(pa) && return
     if phase === :grincr                                  # once per cycle (EVMON's, or grow_cycle!'s when EVMON is later)
@@ -2426,8 +2426,9 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             a = pa[k]
             sp = _parms_spec(a.kw)
             (sp[1] === phase && phase !== :resage && act_due(s, a.idt)) || continue
-            every = a.idt <= 0
-            every || (deleteat!(pa, k); k -= 1)
+            rep = a.idt <= 0
+            rep && !every && continue
+            rep || (deleteat!(pa, k); k -= 1)
             vals = Float32[]; bad = false
             for arg in a.args
                 v, irc = eval_event_rc(arg, ctx)
@@ -2472,6 +2473,9 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         push!(ins, pos)
     elseif tag isa Tuple && tag[1] === :clim              # a Climate-FVS activity
         s.climate === nothing || push!(s.climate.acts, FFEAct(tag[2], idt, Int32(seq), Int32(-1), vals))
+    elseif tag isa Tuple && tag[1] === :econ
+        ev = s.econ.calc.events
+        push!(ev, EconEvent(tag[2], idt, Int32(length(ev) + 1), Float32[p(1)], Int32(0)))
     elseif tag isa Tuple                                  # (:ffe, code): an FFE activity, PRMS(1..NP) raw
         ffe_schedule!(s, tag[2], idt, vals)
     elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT

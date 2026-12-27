@@ -1,0 +1,384 @@
+@@KEY bamax2
+STDIDENT
+Sbamax2
+NUMCYCLE           1
+BAMAX            210
+SDIMAX             1       400
+SITECODE           2        70
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- LAKE STATES    RV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sbamax2
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BAMAX      MAXIMUM BASAL AREA=    210.00
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR SPECIES= JP  (CODE=   1); MAX SDI=  400.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+SITECODE   SITE INDEX SPECIES= SC  (CODE=   2);  SITE CODE FOR LARGE AND SMALL TREES=    70.0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,    2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 907
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS FDN12
+
+STDINFO    FOREST-LOCATION CODE=     907; HABITAT TYPE=  1; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 14.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      JP      SC      RN      RP      WP      WS      NS      BF      BS      TA
+SDI MAX      400     453     453     453     453     453     453     453     453     453
+
+SPECIES      WC      EH      OS      RC      BA      GA      EC      SV      RM      BC
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      AE      RL      RE      YB      BW      SM      BM      AB      WA      WO
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      SW      BR      CK      RO      BO      NP      BH      PH      SH      BT
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      QA      BP      PB      __      BN      WN      HH      BK      OH      BE
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      ST      MM      AH      AC      HK      DW      HT      AP      BG      SY
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      PR      CC      PL      WI      BL      DM      SS      MA
+SDI MAX      453     453     453     453     453     453     453     453
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  JP    900CLKE105  900CLKE105   SC    900CLKE130  900CLKE130   RN    900CLKE125  900CLKE125   RP    900CLKE125  900CLKE125
+  WP    900CLKE129  900CLKE129   WS    900CLKE094  900CLKE094   NS    900CLKE091  900CLKE091   BF    900CLKE012  900CLKE012
+  BS    900CLKE095  900CLKE095   TA    900CLKE071  900CLKE071   WC    900CLKE241  900CLKE241   EH    900CLKE261  900CLKE261
+  OS    900CLKE299  900CLKE299   RC    900CLKE068  900CLKE068   BA    900CLKE543  900CLKE543   GA    900CLKE544  900CLKE544
+  EC    900CLKE742  900CLKE742   SV    900CLKE317  900CLKE317   RM    900CLKE316  900CLKE316   BC    900CLKE762  900CLKE762
+  AE    900CLKE972  900CLKE972   RL    900CLKE975  900CLKE975   RE    900CLKE977  900CLKE977   YB    900CLKE371  900CLKE371
+  BW    900CLKE951  900CLKE951   SM    900CLKE318  900CLKE318   BM    900CLKE314  900CLKE314   AB    900CLKE531  900CLKE531
+  WA    900CLKE541  900CLKE541   WO    900CLKE802  900CLKE802   SW    900CLKE804  900CLKE804   BR    900CLKE823  900CLKE823
+  CK    900CLKE826  900CLKE826   RO    900CLKE833  900CLKE833   BO    900CLKE837  900CLKE837   NP    900CLKE809  900CLKE809
+  BH    900CLKE402  900CLKE402   PH    900CLKE403  900CLKE403   SH    900CLKE407  900CLKE407   BT    900CLKE743  900CLKE743
+  QA    900CLKE746  900CLKE746   BP    900CLKE741  900CLKE741   PB    900CLKE375  900CLKE375   __    900CLKE000  900CLKE000
+  BN    900CLKE601  900CLKE601   WN    900CLKE602  900CLKE602   HH    900CLKE701  900CLKE701   BK    900CLKE901  900CLKE901
+  OH    900CLKE998  900CLKE998   BE    900CLKE313  900CLKE313   ST    900CLKE315  900CLKE315   MM    900CLKE319  900CLKE319
+  AH    900CLKE391  900CLKE391   AC    900CLKE421  900CLKE421   HK    900CLKE462  900CLKE462   DW    900CLKE491  900CLKE491
+  HT    900CLKE500  900CLKE500   AP    900CLKE660  900CLKE660   BG    900CLKE693  900CLKE693   SY    900CLKE731  900CLKE731
+  PR    900CLKE761  900CLKE761   CC    900CLKE763  900CLKE763   PL    900CLKE760  900CLKE760   WI    900CLKE920  900CLKE920
+  BL    900CLKE922  900CLKE922   DM    900CLKE923  900CLKE923   SS    900CLKE931  900CLKE931   MA    900CLKE935  900CLKE935
+
+SITECODE   SITE INDEX INFORMATION:
+            JP=   70.;  SC=   70.;  RN=   68.;  RP=   68.;  WP=   67.;  WS=   70.;  NS=   70.;  BF=   58.; BS=   70.
+            TA=   70.;  WC=   70.;  EH=   70.;  OS=   70.;  RC=   70.;  BA=   59.;  GA=   59.;  EC=   70.; SV=   70.
+            RM=   63.;  BC=   63.;  AE=   63.;  RL=   63.;  RE=   63.;  YB=   60.;  BW=   65.;  SM=   57.; BM=   57.
+            AB=   57.;  WA=   61.;  WO=   70.;  SW=   70.;  BR=   70.;  CK=   70.;  RO=   66.;  BO=   66.; NP=   66.
+            BH=   70.;  PH=   70.;  SH=   70.;  BT=   70.;  QA=   70.;  BP=   70.;  PB=   62.;  __=   70.; BN=   70.
+            WN=   70.;  HH=   70.;  BK=   70.;  OH=   70.;  BE=   70.;  ST=   70.;  MM=   70.;  AH=   70.; AC=   70.
+            HK=   70.;  DW=   70.;  HT=   70.;  AP=   70.;  BG=   70.;  SY=   70.;  PR=   70.;  CC=   70.; PL=   70.
+            WI=   70.;  BL=   70.;  DM=   70.;  SS=   70.;  MA=   70.
+           SITE SPECIES=SC CODE=    2
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY stdbad
+STDIDENT
+Sstdbad
+NUMCYCLE           1
+STDINFO          999       999        50        45        20        10
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- LAKE STATES    RV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sstdbad
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 907
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS FDN12
+
+STDINFO    FOREST-LOCATION CODE=     907; HABITAT TYPE=  1; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0; REFERENCE CODE=     ; ECOREGION=           ; STAND ORIGIN= 0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,    2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     907; HABITAT TYPE=  1; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0;  REFERENCE CODE=     ; ECOREGION=
+***************WARNING: SITE SPECIES AND/OR SITE CODE IS MISSING.  A DEFAULT IS BEING ASSIGNED.
+
+********   FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED
+
+SPECIES      JP      SC      RN      RP      WP      WS      NS      BF      BS      TA
+SDI MAX      356     408     505     505     529     412     412     655     500     387
+
+SPECIES      WC      EH      OS      RC      BA      GA      EC      SV      RM      BC
+SDI MAX      771     510     354     354     423     414     648     590     421     384
+
+SPECIES      AE      RL      RE      YB      BW      SM      BM      AB      WA      WO
+SDI MAX      282     227     282     369     526     371     371     364     408     361
+
+SPECIES      SW      BR      CK      RO      BO      NP      BH      PH      SH      BT
+SDI MAX      361     423     336     414     370     336     301     276     302     520
+
+SPECIES      QA      BP      PB      __      BN      WN      HH      BK      OH      BE
+SDI MAX      562     384     466     283     283     283     304     343     257     344
+
+SPECIES      ST      MM      AH      AC      HK      DW      HT      AP      BG      SY
+SDI MAX      243     243     375     243     420     257     463     422     430     499
+
+SPECIES      PR      CC      PL      WI      BL      DM      SS      MA
+SDI MAX      463     463     463     447     447     447     492     338
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  JP    900CLKE105  900CLKE105   SC    900CLKE130  900CLKE130   RN    900CLKE125  900CLKE125   RP    900CLKE125  900CLKE125
+  WP    900CLKE129  900CLKE129   WS    900CLKE094  900CLKE094   NS    900CLKE091  900CLKE091   BF    900CLKE012  900CLKE012
+  BS    900CLKE095  900CLKE095   TA    900CLKE071  900CLKE071   WC    900CLKE241  900CLKE241   EH    900CLKE261  900CLKE261
+  OS    900CLKE299  900CLKE299   RC    900CLKE068  900CLKE068   BA    900CLKE543  900CLKE543   GA    900CLKE544  900CLKE544
+  EC    900CLKE742  900CLKE742   SV    900CLKE317  900CLKE317   RM    900CLKE316  900CLKE316   BC    900CLKE762  900CLKE762
+  AE    900CLKE972  900CLKE972   RL    900CLKE975  900CLKE975   RE    900CLKE977  900CLKE977   YB    900CLKE371  900CLKE371
+  BW    900CLKE951  900CLKE951   SM    900CLKE318  900CLKE318   BM    900CLKE314  900CLKE314   AB    900CLKE531  900CLKE531
+  WA    900CLKE541  900CLKE541   WO    900CLKE802  900CLKE802   SW    900CLKE804  900CLKE804   BR    900CLKE823  900CLKE823
+  CK    900CLKE826  900CLKE826   RO    900CLKE833  900CLKE833   BO    900CLKE837  900CLKE837   NP    900CLKE809  900CLKE809
+  BH    900CLKE402  900CLKE402   PH    900CLKE403  900CLKE403   SH    900CLKE407  900CLKE407   BT    900CLKE743  900CLKE743
+  QA    900CLKE746  900CLKE746   BP    900CLKE741  900CLKE741   PB    900CLKE375  900CLKE375   __    900CLKE000  900CLKE000
+  BN    900CLKE601  900CLKE601   WN    900CLKE602  900CLKE602   HH    900CLKE701  900CLKE701   BK    900CLKE901  900CLKE901
+  OH    900CLKE998  900CLKE998   BE    900CLKE313  900CLKE313   ST    900CLKE315  900CLKE315   MM    900CLKE319  900CLKE319
+  AH    900CLKE391  900CLKE391   AC    900CLKE421  900CLKE421   HK    900CLKE462  900CLKE462   DW    900CLKE491  900CLKE491
+  HT    900CLKE500  900CLKE500   AP    900CLKE660  900CLKE660   BG    900CLKE693  900CLKE693   SY    900CLKE731  900CLKE731
+  PR    900CLKE761  900CLKE761   CC    900CLKE763  900CLKE763   PL    900CLKE760  900CLKE760   WI    900CLKE920  900CLKE920
+  BL    900CLKE922  900CLKE922   DM    900CLKE923  900CLKE923   SS    900CLKE931  900CLKE931   MA    900CLKE935  900CLKE935
+
+SITECODE   SITE INDEX INFORMATION:
+            JP=   62.;  SC=   62.;  RN=   60.;  RP=   60.;  WP=   58.;  WS=   58.;  NS=   58.;  BF=   53.; BS=   60.
+            TA=   60.;  WC=   60.;  EH=   60.;  OS=   60.;  RC=   60.;  BA=   54.;  GA=   54.;  EC=   60.; SV=   60.
+            RM=   61.;  BC=   61.;  AE=   57.;  RL=   57.;  RE=   57.;  YB=   54.;  BW=   60.;  SM=   52.; BM=   52.
+            AB=   52.;  WA=   54.;  WO=   60.;  SW=   60.;  BR=   60.;  CK=   60.;  RO=   59.;  BO=   59.; NP=   59.
+            BH=   60.;  PH=   60.;  SH=   60.;  BT=   64.;  QA=   64.;  BP=   64.;  PB=   59.;  __=   60.; BN=   60.
+            WN=   60.;  HH=   60.;  BK=   60.;  OH=   60.;  BE=   60.;  ST=   60.;  MM=   60.;  AH=   60.; AC=   60.
+            HK=   60.;  DW=   60.;  HT=   60.;  AP=   60.;  BG=   60.;  SY=   60.;  PR=   60.;  CC=   60.; PL=   60.
+            WI=   60.;  BL=   60.;  DM=   60.;  SS=   60.;  MA=   60.
+           SITE SPECIES=RN CODE=    3
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY volbf8
+STDIDENT
+Svolbf8
+NUMCYCLE           1
+BFVOLUME           0         0         9         8         1         8         1         8
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- LAKE STATES    RV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Svolbf8
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BFVOLUME   A DEPRECATED BOARD FOOT VOLUME CALCULATION METHOD (VOLUME METHOD      1) HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY)WILL BE USED FOR COMPUTATION OF BOARD FOOT VOLUMES
+
+********   FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.
+
+BFVOLUME   THE FOLLOWING MERCHANTABILITY STANDARDS HAVE BEEN CHANGED FOR ALL SPECIES:
+                     MINIMUM DBH =  9.00
+                     TOP DIAMETER=  8.00
+                     STUMP HEIGHT=  1.00
+                     FORM CLASS  =  8.00
+                     METHOD OF VOLUME CALCULATION IS    6.
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,    2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 907
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS FDN12
+
+STDINFO    FOREST-LOCATION CODE=     907; HABITAT TYPE=  1; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 14.0;  REFERENCE CODE=     ; ECOREGION=
+***************WARNING: SITE SPECIES AND/OR SITE CODE IS MISSING.  A DEFAULT IS BEING ASSIGNED.
+
+********   FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED
+
+SPECIES      JP      SC      RN      RP      WP      WS      NS      BF      BS      TA
+SDI MAX      356     408     505     505     529     412     412     655     500     387
+
+SPECIES      WC      EH      OS      RC      BA      GA      EC      SV      RM      BC
+SDI MAX      771     510     354     354     423     414     648     590     421     384
+
+SPECIES      AE      RL      RE      YB      BW      SM      BM      AB      WA      WO
+SDI MAX      282     227     282     369     526     371     371     364     408     361
+
+SPECIES      SW      BR      CK      RO      BO      NP      BH      PH      SH      BT
+SDI MAX      361     423     336     414     370     336     301     276     302     520
+
+SPECIES      QA      BP      PB      __      BN      WN      HH      BK      OH      BE
+SDI MAX      562     384     466     283     283     283     304     343     257     344
+
+SPECIES      ST      MM      AH      AC      HK      DW      HT      AP      BG      SY
+SDI MAX      243     243     375     243     420     257     463     422     430     499
+
+SPECIES      PR      CC      PL      WI      BL      DM      SS      MA
+SDI MAX      463     463     463     447     447     447     492     338
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  JP    900CLKE105  900CLKE105   SC    900CLKE130  900CLKE130   RN    900CLKE125  900CLKE125   RP    900CLKE125  900CLKE125
+  WP    900CLKE129  900CLKE129   WS    900CLKE094  900CLKE094   NS    900CLKE091  900CLKE091   BF    900CLKE012  900CLKE012
+  BS    900CLKE095  900CLKE095   TA    900CLKE071  900CLKE071   WC    900CLKE241  900CLKE241   EH    900CLKE261  900CLKE261
+  OS    900CLKE299  900CLKE299   RC    900CLKE068  900CLKE068   BA    900CLKE543  900CLKE543   GA    900CLKE544  900CLKE544
+  EC    900CLKE742  900CLKE742   SV    900CLKE317  900CLKE317   RM    900CLKE316  900CLKE316   BC    900CLKE762  900CLKE762
+  AE    900CLKE972  900CLKE972   RL    900CLKE975  900CLKE975   RE    900CLKE977  900CLKE977   YB    900CLKE371  900CLKE371
+  BW    900CLKE951  900CLKE951   SM    900CLKE318  900CLKE318   BM    900CLKE314  900CLKE314   AB    900CLKE531  900CLKE531
+  WA    900CLKE541  900CLKE541   WO    900CLKE802  900CLKE802   SW    900CLKE804  900CLKE804   BR    900CLKE823  900CLKE823
+  CK    900CLKE826  900CLKE826   RO    900CLKE833  900CLKE833   BO    900CLKE837  900CLKE837   NP    900CLKE809  900CLKE809
+  BH    900CLKE402  900CLKE402   PH    900CLKE403  900CLKE403   SH    900CLKE407  900CLKE407   BT    900CLKE743  900CLKE743
+  QA    900CLKE746  900CLKE746   BP    900CLKE741  900CLKE741   PB    900CLKE375  900CLKE375   __    900CLKE000  900CLKE000
+  BN    900CLKE601  900CLKE601   WN    900CLKE602  900CLKE602   HH    900CLKE701  900CLKE701   BK    900CLKE901  900CLKE901
+  OH    900CLKE998  900CLKE998   BE    900CLKE313  900CLKE313   ST    900CLKE315  900CLKE315   MM    900CLKE319  900CLKE319
+  AH    900CLKE391  900CLKE391   AC    900CLKE421  900CLKE421   HK    900CLKE462  900CLKE462   DW    900CLKE491  900CLKE491
+  HT    900CLKE500  900CLKE500   AP    900CLKE660  900CLKE660   BG    900CLKE693  900CLKE693   SY    900CLKE731  900CLKE731
+  PR    900CLKE761  900CLKE761   CC    900CLKE763  900CLKE763   PL    900CLKE760  900CLKE760   WI    900CLKE920  900CLKE920
+  BL    900CLKE922  900CLKE922   DM    900CLKE923  900CLKE923   SS    900CLKE931  900CLKE931   MA    900CLKE935  900CLKE935
+
+SITECODE   SITE INDEX INFORMATION:
+            JP=   62.;  SC=   62.;  RN=   60.;  RP=   60.;  WP=   58.;  WS=   58.;  NS=   58.;  BF=   53.; BS=   60.
+            TA=   60.;  WC=   60.;  EH=   60.;  OS=   60.;  RC=   60.;  BA=   54.;  GA=   54.;  EC=   60.; SV=   60.
+            RM=   61.;  BC=   61.;  AE=   57.;  RL=   57.;  RE=   57.;  YB=   54.;  BW=   60.;  SM=   52.; BM=   52.
+            AB=   52.;  WA=   54.;  WO=   60.;  SW=   60.;  BR=   60.;  CK=   60.;  RO=   59.;  BO=   59.; NP=   59.
+            BH=   60.;  PH=   60.;  SH=   60.;  BT=   64.;  QA=   64.;  BP=   64.;  PB=   59.;  __=   60.; BN=   60.
+            WN=   60.;  HH=   60.;  BK=   60.;  OH=   60.;  BE=   60.;  ST=   60.;  MM=   60.;  AH=   60.; AC=   60.
+            HK=   60.;  DW=   60.;  HT=   60.;  AP=   60.;  BG=   60.;  SY=   60.;  PR=   60.;  CC=   60.; PL=   60.
+            WI=   60.;  BL=   60.;  DM=   60.;  SS=   60.;  MA=   60.
+           SITE SPECIES=RN CODE=    3
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------

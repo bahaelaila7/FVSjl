@@ -14,6 +14,7 @@ function bc_site_index_setup!(s::StandState)
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     z, sz, ser, _ = bc_becset(s)                              # BEC zone (default ICHmw2/01); sitset BAMAX table
     bamax = s.control.ba_max > 0f0 ? s.control.ba_max : bc_sitset_bamax(s, z, sz, bc_iseries(ser))
+    rpt_on(s) && (_mrep(s).e[:bamax] = bamax)
     @inbounds for sp in 1:15
         p.sp_sdi_def[sp] <= 0f0 && (p.sp_sdi_def[sp] = bamax / (0.5454154f0 * pmsdiu))
     end

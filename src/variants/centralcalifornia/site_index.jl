@@ -140,12 +140,12 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
         isempty(rows) && (rows = ca_ecocls("CWC221"))
         @inbounds for r in rows
             iseq = r.fvsseq; iseq == 0 && continue
-            rsdi = min(r.sdimx, formax)
+            rsdi = min(r.sdimx, formax); hi = r.sdimx > formax
             (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
             (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
             (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, formax))
+            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, formax))
         end
         isisp <= 0 && (isisp = 7)                  # R6 global default site sp = DF(7)
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 80f0)
@@ -177,9 +177,9 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
     @inbounds for i in 1:maxsp
         p.sp_sdi_def[i] > 0f0 && continue
         if bamax > 0f0
-            v = bamax / (0.5454154f0 * pmsdiu); v > formax && (v = formax)
+            v = bamax / (0.5454154f0 * pmsdiu); v > formax && (v = formax; rpt_ntohi!(s, formax))
         elseif r6
-            v = p.sp_sdi_def[k]; v > formax && (v = formax)
+            v = p.sp_sdi_def[k]; v > formax && (v = formax; rpt_ntohi!(s, formax))
         else
             v = r5sdi[i]
         end

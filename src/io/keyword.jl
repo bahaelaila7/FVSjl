@@ -178,7 +178,7 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
     empty (length-0) line is returned as a blank-name record;
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
-function read_keyword!(r::KeywordReader)
+function read_keyword!(r::KeywordReader; fmin::Bool = false)     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
     lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
         eof(r.io) && (r.at_end = true; return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0))
@@ -193,8 +193,9 @@ function read_keyword!(r::KeywordReader)
         head8 = upkey(rpad(length(record) >= 8 ? record[1:8] : record, 8))
         # keyrdr.f:55-59: STOP is matched on the FULL 8-char field (TMP=RECORD(1:8), TMP.EQ.'STOP'), NOT a
         # 4-char prefix (that's END, keyrdr.f:92 TMP(1:4)). So "STOPPED"/"STOPxxx" must NOT trigger STOP.
-        head8 == "STOP    " && r.heading_done && rpt(r.rep_state, "(/' STOP')")
-        head8 == "STOP    " && return _record("STOP", record, N_KEY_FIELDS, false, 0, KW_STOP, 0)
+        stop = head8 == "STOP    " && !fmin             # FMKEYRDR does not know STOP: a keyword like any other
+        stop && r.heading_done && rpt(r.rep_state, "(/' STOP')")
+        stop && return _record("STOP", record, N_KEY_FIELDS, false, 0, KW_STOP, 0)
 
         # first non-comment, non-heading-blank record prints the heading (keywd.f:76)
         r.heading_done || rpt_options_heading(r.rep_state, r.name)
@@ -211,7 +212,7 @@ function read_keyword!(r::KeywordReader)
         !isempty(record) && (record[1] == '*' || strip(record) == "") && continue
 
         if head8[1:7] == "COMMENT"                       # consume through END (keywd.f:103)
-            echo = rpt_on(r.rep_state) && rpt_echo(r.rep_state)
+            echo = rpt_on(r.rep_state) && (fmin || rpt_echo(r.rep_state))
             echo && rpt(r.rep_state, "(/A)", head8)
             while !eof(r.io)
                 c = readline(r.io); r.record_count += 1
@@ -224,7 +225,13 @@ function read_keyword!(r::KeywordReader)
             continue
         end
 
-        return _decode_keyword(record)                   # length-0 → blank-name record
+        rec = _decode_keyword(record)                    # length-0 → blank-name record
+        if rpt_on(r.rep_state)
+            _rpt_card!(r.rep_state, r, rec)
+            e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)
+            get(e, :debug, false) && _kdmp!(r.rep_state)     # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
+        end
+        return rec
     end
 end
 

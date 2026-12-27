@@ -843,13 +843,12 @@ deviation scaled by HT/5.5), and `sprout_dbh` the Wykoff DBH. New records carry
 Runs in the ESNUTR phase (GRADD order, esnutr.f:113) *before* `establish!` — both draw
 the `:estab` stream, and ESUCKR consumes it first. Gated on LSPRUT; a no-op when
 sprouting is off or nothing was cut, so the default (LSPRUT off) path is untouched.
-SMULT/HMULT use the stand-level SPROUT keyword values (the per-species/DBH-range OPGET
-table, esuckr.f:96-150, is a later refinement — the common SPROUT form applies one pair
-to all sprouting species).
+SMULT/HMULT come from the SPROUT activities dated in this cycle (esuckr.f:96-150), 1 without one.
 """
 function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     (s.control.lsprut && !isempty(s.control.cut_log)) || return false
-    ovr = s.control.sprout_overrides                   # per-species SPROUT activity-450 table (esuckr.f:96-205)
+    # the SPROUT activities (450) of this cycle: (species code, SMULT, HMULT, lower DBH, upper DBH) (esuckr.f:99-150)
+    ovr = NTuple{5,Float32}[s.control.schedule[i].params[1:5] for i in _esnutr_opfind(s, Int32(450), Int(s.control.cycle) + 1)]
     t = s.trees; coef = s.coef
     # IFORDI = KODFOR÷100 (forkod.f:183) — the 3-digit district index the special-forest gate (809/810/905/908)
     # keys on, NOT the 5-digit KODFOR. (forkod's SELECT CASE remaps a few non-canonical aliases, e.g. 7207→809;

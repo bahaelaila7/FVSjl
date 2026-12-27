@@ -414,12 +414,6 @@ mutable struct Control
     ifert_date::Int32                        # year of the last fertilizer application (FFCOM IFFDAT; −1=none)
     ifert_eff::Float32                       # efficacy of that application (FFCOM FFPRMS(4))
     lsprut::Bool                             # stump-sprouting enabled (LSPRUT; SPROUT/NOSPROUT)
-    sprout_smult::Float32                    # sprout NUMBER multiplier (SMULT; SPROUT), default 1
-    sprout_hmult::Float32                    # sprout HEIGHT multiplier (HMULT; SPROUT), default 1
-    # Per-species SPROUT keyword table (esuckr.f activity 450): each entry = (species_code, smult, hmult,
-    # dmin, dmax). species_code follows SPDECD: >0 single, 0 all-sproutable, <0 group −code. A parent stump
-    # of species s with stump DBH in [dmin,dmax) takes that entry's smult/hmult (last match wins; default 1/1).
-    sprout_overrides::Vector{NTuple{5,Float32}}
     cut_log::Vector{CutRecord}               # ESTUMP cut record per removed sprouting tree, fed to ESUCKR
     dg_stddev_bound::Float32                  # DGSD: std-dev bound on stochastic DG variation (DGSTDEV; <1 ⇒ off)
     dg_bjphi::Float32                         # ARMA(1,1) AR parameter for DGSCOR (BJPHI; SERLCORR), default 0.74
@@ -792,7 +786,7 @@ function Control()
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
         zeros(Float32, 0, 0), zeros(Float32, 0, 0), zeros(Int8, MAXSP),   # cfvolequ, bfvolequ, on_r9_blank
         ScheduledActivity[], Int32(-1), 0f0,                    # fertilize_events, ifert_date, ifert_eff
-        true, 1f0, 1f0, NTuple{5,Float32}[], CutRecord[],       # lsprut (FVS esinit.f:50 default ON; NOAUTOES/NOSPROUT turn it off), sprout_smult, sprout_hmult, sprout_overrides, cut_log
+        true, CutRecord[],                                      # lsprut (FVS esinit.f:50 default ON; NOAUTOES/NOSPROUT turn it off), cut_log
         2f0, 0.74f0, 0.42f0,                                    # dg_stddev_bound(DGSD=2), dg_bjphi(0.74), dg_bjthet(0.42)
         Int32(-1), Int32(0),                                    # age_reset_year(none), age_reset_age
         "", false, false, false,                                # dbs_out_file, dbs_summary, dbs_treelist, dbs_compute (DATABASE)

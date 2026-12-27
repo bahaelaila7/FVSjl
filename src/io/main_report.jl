@@ -85,7 +85,8 @@ end
 
 # NSP(species,class)(1:3): the 2-letter code and the tree class (blkdat.f of every variant; EM has NSP(9,2) = 'AF1').
 function _nsp(s, sp::Int, c::Int)::String
-    a = first(s.coef.code_alpha[sp], 2)
+    sp == 0 && return rpad(first(s.plot.stand_id, 26), 26)[23:25]          # NSP(0,1) is NPLT(23:26) (COMMON /PLTCHR/ NPLT,NSP): a PLANT card for no species
+    a = first(s.species.alpha[sp], 2)                                      # NSP, which SPCODES leaves; coef.code_alpha is JSP
     (s.variant isa EasternMontana && sp == 9 && c == 2) && return "AF1"
     return (isempty(strip(a)) ? "__" : rpad(a, 2)) * string(c)
 end
@@ -573,8 +574,8 @@ _op_ncyc(s) = max(Int(s.control.ncycle_eff), 1)
 _op_iy(s) = s.control.cycle_year
 function mr_schedule!(s)
     _mrep(s) === nothing && return
-    iy = _op_iy(s); n = _op_ncyc(s); ec = s.econ
-    (ec !== nothing && ec.active && (ec.calc === nothing || ec.calc.econ_start_year == -9999)) && op_new!(s, Int(iy[1]), 2609, (0, 0, 0))    # ECSETP
+    iy = _op_iy(s); n = _op_ncyc(s)
+    op_setup_acts!(s, iy)
     op_expand!(s, n, iy)
     mr_oplist!(s, true)
     op_cset!(s, 1)
@@ -695,7 +696,7 @@ function mr_op_plants!(s)
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
         k += 1; mode = true                                              # MODE=1; IPLANT(species)=1
-        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); push!(sps, unsafe_trunc(Int, p[1])))
+        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); sp = unsafe_trunc(Int, p[1]); 1 <= sp <= nspecies(s.variant) && push!(sps, sp))   # all species (0) and a group (< 0) set no IPLANT of the list
     end
     _mrep(s).e[:plants] = (mode, sort!(collect(sps)))
     return

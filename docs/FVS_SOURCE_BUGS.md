@@ -2140,7 +2140,19 @@ To decide which to run, today's sources were linked with the models (test/fixtur
 
 The rejected code stays reachable for tests through `with_disabled_insects` (src/io/errgro.jl).
 
+Each model runs only in the variants whose X source list (`git show bebb2771:bin/FVS<v>x_sourceList.txt`) names it. Elsewhere the block gives FVS11 (WSBW: nothing) as in
+stock FVS, and the names that follow are read as base keywords (FVS01). Until 2026-12-27 FVSjl opened the block in every variant, and blister rust fell back to species 1 as host.
+
+| Model | Variants FVS linked it for |
+|---|---|
+| DFB | BM CI EC IE PN TT UT (and BC, from the 2012 list) |
+| MPB | BM CI CR EC EM IE KT SO TT UT |
+| WSBW | BM CI EC EM SO TT (and BC) |
+| BRUST | CR IE SO |
+
 FVS behaviour that FVSjl reproduces as is:
+- In the keyword echo: PRNSPECS with a bad field 4 prints the value kept for field 5 (brin.f:959); the OPEN test `IS.GE.0.OR.IS.LE.3` is never false, so a wrong status is accepted
+  (bwein.f:390); TITLE counts its record in a variable nobody reads, so later "RECORDS READ=" are one low (bwein.f); an unnamed Oregon weather station is called "station6n" (bwebk.f:431).
 - A host with no tree in one of the three height classes counts as defoliated in every budworm year: APRBYR is 0 for the empty class and
   BWEEST (bweest.f) takes the minimum over all three. The establishment model then sees an outbreak whatever the DEFOL percentages are.
 - BWEPDM's PCTK = ITRUNC/NORMHT is an integer division, so it is 0 for every tree with top kill.
@@ -2223,6 +2235,35 @@ ESUCKR fills the tree list and calls ESCPRS: the slots freed by that compression
 have the same lines): `docs/patches/esuckr_ht2td_unset.patch`. Test: case `ls_three` of test_fires.jl. Upstream draft fvs-47 (not posted).
 
 **Divergence from stock FVS:** none.
+
+## Keyword readers of the extensions: what the comparison of the echoed options showed (2026-12-27, not patched)
+
+Every extension keyword was read by live FVS and by FVSjl with blank, normal and bad cards (test/unit/test_report_echo_extensions.jl; keyfiles from test/fixtures/mainout/echo_ext/gen.py).
+
+Live stops:
+
+- metric/fire/base/fmin.f:2551 (FORMAT 5410): a comma is missing after `F10.2`. FMORTMLT in BC and ON stops at the first card that is echoed.
+- metric/clim/clin.f:435 (FORMAT 425): the same after `F6.2`. AUTOESTB with a date in the CLIMATE block stops BC. FVSjl writes the line as the format was meant.
+- rd/rdin.f:267: at the end of the file ERRGRO(.FALSE.,2) returns instead of ending the run, the return code is not tested, and the reader reads on for ever. A RDIN block
+  without END hangs the program and fills the disk. The other readers return. FVSjl ends the run with FVS02.
+
+- estb/estab.f:1484-1485 and strp/estab.f: a PLANT or NATURAL card whose PARMS expression gives a species number above MAXSP writes `IPLANT(species)` past its
+  end. IE stops with species 100. FVSjl plants nothing for that card.
+- fire/base/fmcwd.f:117: `LOG(1-DKR)` with a decay rate of 1 or more. In SO, CA and OC a FUELMULT multiplier is applied without the cap of 1 of the other variants,
+  so a large one (30 in the test) stops there. FVSjl moves all of the hard wood of that class to soft.
+
+Live reads outside its tables: a SHRUBS card (covr/cvin.f:218, :232) takes any physiography and disturbance code, and cvscon.f:492 uses it as an index.
+For a code outside the table FVSjl uses that of a blank field (lower slope, no disturbance).
+
+Live goes on, FVSjl gives the same:
+
+- econ/ecin.f:205: the durations on the supplemental record of a HRVVRCST go to `fixHrvDur(fixHrvCnt,·)`, the arrays of HRVFXCST; `varHrvDur` keeps its default.
+- covr/cvin.f:301-335: SHRUBHT with four records and no -999 falls into the code of SHRUBPC, which reads the next four.
+- econ/ecin.f: STOP inside the block reads the last card again before the end of the file is noticed.
+- rd/rdin.f:1886 (RRCOMP out of bounds) and metric/newmist/misin.f:1435 (backward coefficients) print a number with an A edit: a few bytes of storage in the report.
+- metric/newmist/misin.f:1384: DMBCA tests IPRMPT, which nothing sets; in the builds here the card is always refused with FVS25.
+
+**Divergence from stock FVS:** none, except that FVSjl finishes the five cases in which live stops or hangs, and the SHRUBS codes outside the tables.
 
 ## fire/base/fmin.f:1730, :1829 — FUELMODL and DEFULMOD records (2026-12-27, not patched, ported)
 
