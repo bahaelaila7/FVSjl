@@ -131,32 +131,34 @@ function _spsum(f, s, order)::Matrix{Float32}
 end
 
 # ONTCUR and its composition: cratet.f:588-603, gradd.f:270-292, comcup.f:149-198 (SPCNT in record order).
-function mr_ontcur!(s, ind)
+function mr_ontcur!(s, ind, prob = s.trees.tpa)
     m = _mrep(s); m === nothing && return
     t = s.trees; n = t.n
-    _dist!(s, 3, n, ind, view(t.tpa, 1:n), t.dbh)
-    m.comp[:ct] = _comp(s, _spsum(i -> t.tpa[i], s, 1:n), n)
+    _dist!(s, 3, n, ind, view(prob, 1:n), t.dbh)
+    m.comp[:ct] = _comp(s, _spsum(i -> prob[i], s, 1:n), n)
     return
 end
 
-# VOLS' species sums of the current volumes (vols.f, IND1 order): total and merchantable cubic, sawlog cubic, board feet.
+# VOLS' species sums of the current volumes (vols.f, record order): total and merchantable cubic, sawlog cubic, board feet.
 # BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
 function mr_vols_comp!(s)
     m = _mrep(s); m === nothing && return
-    t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : _ind1_order(s)          # organon/vols.f:277: ORGVOLS trees skip the species sums
-    m.comp[:cv] = _comp(s, _spsum(i -> t.cuft_vol[i] * t.tpa[i], s, ord), n)
+    t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : (1:n)          # DO 200 I=ILOW,IHI; organon/vols.f:277: ORGVOLS trees skip the species sums
+    vn = s.variant isa Ontario ? get(m.e, :onvn, t.cuft_vol) : t.cuft_vol             # ON sums VN before the defect
+    length(vn) >= n || (vn = t.cuft_vol)
+    m.comp[:cv] = _comp(s, _spsum(i -> vn[i] * t.tpa[i], s, ord), n)
     m.comp[:bv] = _comp(s, _spsum(i -> t.bdft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:mc] = _comp(s, _spsum(i -> t.merch_cuft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:sc] = _comp(s, _spsum(i -> t.saw_cuft_vol[i] * t.tpa[i], s, ord), n)
     return
 end
 
-# UPDATE / VOLS: the compositions of mortality (update.f:75, record order) and accretion (vols.f, IND1 order).
+# UPDATE / VOLS: the compositions of mortality (update.f:61-75, IND1 order) and accretion (vols.f, record order).
 function mr_accmort_comp!(s, wk5::Vector{Float32}, wk6::Vector{Float32})
     m = _mrep(s); m === nothing && return
     n = s.trees.n
-    m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, 1:n), n)
-    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, s.control.lorgvols ? (1:0) : _ind1_order(s)), n)
+    m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, _ind1_order(s)), n)
+    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, s.control.lorgvols ? (1:0) : (1:n)), n)
     return
 end
 
@@ -464,7 +466,7 @@ function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
 end
 
 # grincr.f:291-333: the densities before and after CUTS.
-_mr_dens(s, tpa::Float32) = (stand_qmd(s), tpa, stand_ba(s), stand_top_height(s), stand_ccf(s))
+_mr_dens(s, tpa::Float32, avh::Float32 = stand_top_height(s)) = (stand_qmd(s), tpa, stand_ba(s), avh, stand_ccf(s))
 # dense.f's AVH: the mean height of the 40 largest trees per acre (100 per ha in BC and ON) in IND order.
 function _mr_avh(s, ind)
     t = s.trees; targ = _metric_variant(s.variant) ? 100f0 / 2.471f0 : 40f0
@@ -484,7 +486,7 @@ function mr_before!(s, oldtpa::Float32)
 end
 function mr_after!(s, rem_tpa::Float32)
     m = _mrep(s); (m === nothing || rem_tpa <= 0f0) && return
-    m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob)
+    m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob, s.plot.avg_height)      # the post-thin DENSE's ATAVH
     return
 end
 
@@ -712,7 +714,7 @@ function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::B
     # EVTSTV works through the COMPUTE and SQL cards of the cycle together, in date and card order (evtstv.f:579-645)
     if get(m.e, :evt_key, nothing) != (o.cyc, rank)
         m.e[:evt_key] = (o.cyc, rank); op_find!(s, 33, 101, 102)
-        m.e[:evt_todo] = Dict{Int,Int}(Int(k) => j for (j, k) in enumerate(o.iptodo))
+        m.e[:evt_todo] = Dict{Int,Int}(Int(k) => j for (j, k) in enumerate(o.iptodo) if o.phase[k] != (o.cyc, rank))   # not what an event of this call scheduled
     end
     n = op_find!(s, code); n == 0 && return
     i = 1

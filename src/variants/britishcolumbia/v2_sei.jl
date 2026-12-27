@@ -168,3 +168,112 @@ function bc_v2_seimort(c::Calibration, sp::Integer, dbh_in::Float32)
     end
     return max(0.0001f0, 1f0 - y)
 end
+
+# becset.f:767-818 LTHGMOD Lo/Hi (m): the height-growth breakpoints. SEILTHG, their only reader, is called nowhere: report only.
+const BC_SEI_LTHG_LO = (_Z15, Int[0,31,31,0,0,0,25,28,26,0,25,25,25,31,25], _Z15, Int[0,0,0,0,0,0,23,37,29,0,23,23,23,0,23], Int[31,31,32,0,35,0,24,35,30,0,24,24,24,32,24], Int[0,36,27,0,0,0,25,31,31,0,25,25,25,27,25], Int[0,36,31,0,0,0,23,31,28,0,23,23,23,31,23], _Z15, _Z15, Int[0,24,24,0,0,0,24,36,0,25,33,33,33,24,33], _Z15, Int[0,0,28,0,0,0,0,0,0,25,33,33,33,28,33])
+const BC_SEI_LTHG_HI = (_Z15, Int[5,35,35,5,5,5,32,37,32,5,32,32,32,35,32], _Z15, Int[5,5,5,5,5,5,30,49,36,5,30,30,30,5,30], Int[35,35,36,5,41,5,27,47,41,5,27,27,27,36,27], Int[5,41,33,5,5,5,30,35,35,5,30,30,30,33,30], Int[5,45,37,5,5,5,29,35,33,5,29,29,29,37,29], _Z15, _Z15, Int[5,24,24,5,5,5,24,46,5,31,42,42,42,24,42], _Z15, Int[5,5,34,5,5,5,5,5,5,31,42,42,42,34,42])
+# becset.f:1296-1437: the metric height-diameter coefficients of a (species, zone, subzone); the first match counts.
+# `bc_ht_coefs` starts over from the block data before any height is dubbed, so BECSET's table shows in the report only.
+const BC_SEI_HT = (
+    ((2,), ("ESSF", "MS"), ("dk",), 3.9536f0, -21.4361f0),
+    ((3, 14), ("ESSF",), ("dk", "mk"), 3.9432f0, -25.9091f0),
+    ((3, 14), ("ESSF",), ("mw",), 3.9274f0, -20.1322f0),
+    ((3, 14), ("ESSF",), ("wk",), 4.1218f0, -29.6135f0),
+    ((3, 14), ("ESSF",), ("dw",), 3.7859f0, -22.0166f0),
+    ((3, 14), ("PP",), ("dh", "xh"), 3.5967f0, -22.0246f0),
+    ((3, 14), ("MS",), ("dk",), 3.8840f0, -25.0499f0),
+    ((5,), ("ESSF",), ("mm",), 3.2884f0, -12.9475f0),
+    ((5,), ("ESSF",), ("wv", "ww", "wc"), 4.0577f0, -28.1854f0),
+    ((6,), ("ESSF", "MS"), ("wc",), 4.0095f0, -32.5478f0),
+    ((6,), ("ESSF", "MS"), ("dk", "wk"), 3.8792f0, -28.1120f0),
+    ((7,), ("ESSF", "MS"), ("dk", "dc", "dm"), 3.6574f0, -14.5566f0),
+    ((7,), ("ESSF", "MS"), ("wk",), 3.7443f0, -18.5685f0),
+    ((7,), ("ESSF", "MS"), ("xv", "mv"), 3.2342f0, -11.6208f0),
+    ((8,), ("ESSF",), ("dk", "mw", "wc", "mv"), 3.9041f0, -22.0422f0),
+    ((8,), ("ESSF",), ("dc",), 4.0093f0, -26.5437f0),
+    ((8,), ("ESSF",), ("wk", "mc"), 3.6971f0, -22.9202f0),
+    ((8,), ("MS",), ("dk",), 4.0555f0, -25.5775f0),
+    ((8,), ("MS",), ("dm",), 4.1206f0, -29.9800f0),
+    ((9, 4), ("ESSF", "MS"), ("dk", "wc", "mc", "mk", "mv"), 3.7405f0, -21.4266f0),
+    ((9, 4), ("ESSF", "MS"), ("mw", "dc"), 4.1376f0, -32.5929f0),
+    ((9, 4), ("ESSF", "MS"), ("wk",), 3.6544f0, -22.5426f0),
+    ((10,), ("PP",), ("dh",), 3.8878f0, -34.7046f0),
+    ((10,), ("PP",), ("xh",), 3.6298f0, -31.3677f0),
+)
+
+"""
+    bc_v2_report!(s)
+
+What BECSET does and writes for an LV2ATV stand (becset.f:855-1617) when SITSET first calls it: error 3 when the site series has no
+entry of its own (the stand goes on as MSdk/01), and the "BC VERSION 2 CALIBRATION" block of the main report.
+"""
+function bc_v2_report!(s::StandState)
+    zone, sz, _, pretty = bc_becset(s)
+    bc_lv2atv(zone) || return
+    full = uppercase(filter(!isspace, String(s.plot.eco_unit)))
+    rgn = BC_HAB_RGN[findfirst(r -> occursin(r, full), BC_HAB_RGN)]          # an LV2ATV zone was parsed: it has a region
+    kam = rgn in ("KAM", "CAR")
+    tab, def = kam ? (BC_SEI_KAM, BC_SEI_KAM_DEFAULT) : (BC_SEI_NEL, BC_SEI_NEL_DEFAULT)
+    hit = get(tab, pretty, nothing)
+    ibec, ibecx, ibecy = hit === nothing ? def : hit
+    rpt(s, "(/1X,T12,80('='))")
+    rpt(s, "(/T12,'BC VERSION 2 CALIBRATION OF LARGE-TREE ','DIAMETER-GROWTH, LARGE TREE HEIGHT-DIAMETER,'," *
+           "/T12,'SMALL TREE HEIGHT-GROWTH, MAXIMUM BASAL AREA, ','HEIGHT GROWTH MODIFICATION'," *
+           "/T12,'AND MORTALITY MODIFICATION MODELS')")
+    if hit === nothing
+        errgro!(s, 3)
+        rpt(s, "(/T12,'THE BEC VARIANT ', A,' HAS NO EXACT LARGE-','TREE RECALIBRATION MAPPING IN',/T12, 'THE ', A," *
+               "' REGION; SWITCHING TO BEC VARIANT ', A, ' USING DEFAULT ','HABITAT TYPE= ', I3)", pretty, rgn, "MSdk/01", ibec)
+        rpt_on(s) && (_mrep(s).e[:becname] = "MSdk/01")
+    else
+        rpt(s, "(/T13,'THE BEC VARIANT ', A, ' MAPS TO HABITAT ','TYPE ', I3, ' IN THE ', A, ' REGION.')", pretty, ibec, rgn)
+    end
+    rpt_on(s) || return
+    n = 15; jsp = [rpad(s.species.alpha[i], 3)[1:3] for i in 1:n]
+    list(no) = join((filter(!isspace, jsp[i]) for i in 1:n if no(i)), ",")
+    ok(i) = kam ? BC_SEI_LKOK[i][ibecy] : BC_SEI_LNOK[i][ibecy]
+    l = list(!ok)
+    isempty(l) || rpt(s, "(/T12,'LARGE-TREE DIAMETER-GROWTH ','RE-PARAMETERIZATION IS NOT AVAILABLE FOR'/T12," *
+                         "'THE FOLLOWING SPECIES:',2(/1X),T12,A)", l)
+    if any(ok, 1:n)
+        rpt(s, "(/1X,T12,'THE FOLLOWING LARGE-TREE FACTOR COEFFICIENT ADJUSTMENTS WILL BE APPLIED:',2(/1X),T13,'SPP',T17,'INTERCEPT'," *
+               "T27,'   BEC/SS',/1X,T13,3('-'),T17,9('-'),T27,9('-'))")
+        for i in filter(ok, 1:n)
+            rpt(s, "(T13,A3,T17,F9.6,T27,F9.6)", jsp[i], BC_SEI_INTRCP[i], kam ? BC_SEI_KCOEF[i][ibecx] : BC_SEI_NCOEF[i][ibecx])
+        end
+        rpt(s, "(/1X,T12,'THE FOLLOWING LARGE-TREE CONTINUOUS COEFFICIENT ADJUSTMENTS WILL BE APPLIED:',2(/1X),T13,'SPP'," *
+               "T17,'    SLOPE',T27,'  SIN ASP',T37,'  COS ASP',T47,'     ELEV',T57,'  ELEV**2',T67,'      CCF'/1X," *
+               "T13,3('-'),T17,9('-'),T27,9('-'),T37,9('-'),T47,9('-'),T57,9('-'),T67,9('-'))")
+        for i in filter(ok, 1:n)
+            rpt(s, "(T13,A3,T17,F9.6,T27,F9.6,T37,F9.6,T47,F9.6,T57,F9.6,T67,F9.6)", jsp[i], BC_SEI_SEISLP[i], BC_SEI_SEISAS[i],
+                BC_SEI_SEICAS[i], BC_SEI_SEIELV[i], BC_SEI_SEIEL2[i], BC_SEI_SEICCF[i])
+        end
+    end
+    rpt(s, "(/T12,'THE FOLLOWING DIAMETER-HEIGHT MODEL COEFFICIENTS WILL BE USED FOR DUBBING',/T12," *
+           "'MISSING HEIGHTS. MARKED COEFFICIENTS FIT A CM/M MODEL; OTHERS AN IN/FT MODEL:',2(/1X),T13,'SPP'," *
+           "T17,'       C0',T27,'       C1',T37,'NEW'/1X,T13,3('-'),T17,9('-'),T27,9('-'),T37,3('-'))")
+    for i in 1:n
+        k = findfirst(r -> i in r[1] && any(z -> occursin(z, zone), r[2]) && any(z -> occursin(z, sz), r[3]), BC_SEI_HT)
+        a, b = k === nothing ? (BC_BLK_HT1[i], BC_BLK_HT2[i]) : BC_SEI_HT[k][4:5]
+        rpt(s, "(T13,A3,T17,F9.4,T27,F9.4,T39,A1)", jsp[i], a, b, k === nothing ? " " : "*")
+    end
+    fullname = hit === nothing ? "MSdk" : zone * sz
+    j = findfirst(k -> BC_SEI_SZN[k] == fullname && BC_SEI_SZN_OK[k], eachindex(BC_SEI_SZN))
+    for (lo, hi, nm, sp, h1, h2, lead, rule) in (
+            (BC_SEI_LTHG_LO, BC_SEI_LTHG_HI, "LARGE TREE HEIGHT GROWTH ", "HEIGHT GROWTH", "  LOW (M)", " HIGH (M)", "/1X,T12", "/1X,T13"),
+            (BC_SEI_MORT_LO, BC_SEI_MORT_HI, "MORTALITY ", "MORTALITY", " LOW (CM)", "HIGH (CM)", "/T12", "/T13"))
+        if j === nothing                                                      # both blocks name the height growth here
+            rpt(s, "(/T12,'LARGE-TREE HEIGHT-GROWTH ','ADJUSTMENT IS NOT CURRENTLY AVAILABLE FOR'/T12,'THIS BEC/SUBZONE.')")
+            continue
+        end
+        no(i) = lo[j][i] == 0 && hi[j][i] == 5
+        l = list(no)
+        isempty(l) || rpt(s, "(/T12,'" * nm * "','ADJUSTMENT IS NOT AVAILABLE FOR'/T12,'THE FOLLOWING SPECIES:',2(/1X),T13,A)", l)
+        all(no, 1:n) && continue
+        rpt(s, "(" * lead * ",'THE FOLLOWING BREAKPOINTS WILL BE USED FOR ADJUSTING " * sp * "',2(/1X),T13,'SPP',T17,'" * h1 *
+               "',T27,'" * h2 * "'," * rule * ",3('-'),T17,9('-'),T27,9('-'))")
+        for i in filter(!no, 1:n); rpt(s, "(T13,A3,T17,I9,T27,I9)", jsp[i], lo[j][i], hi[j][i]); end
+    end
+    rpt(s, "(/T12,80('='))")
+    return
+end

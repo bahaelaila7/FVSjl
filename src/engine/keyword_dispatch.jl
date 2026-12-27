@@ -1350,7 +1350,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # ICHmw2/01 when no Region). habitat_code (numeric) stays for the legacy ITYPE path.
             p.habitat_code = nint(val[2])
             f1 = length(rec.fields) >= 1 ? String(rec.fields[1]) : ""
-            p.eco_unit = f1 * String(rec.fields[2])
+            bc_habtyp(f1 * String(rec.fields[2])) === nothing || (p.eco_unit = f1 * String(rec.fields[2]))   # habtyp.f:170 BEC=TMP only when it decodes
         elseif v isa EastCascades
             # EC STDINFO field 2 is a habitat/plant-association code that may be ALPHA (e.g. "CWS222")
             # or a numeric sequence number. ec/habtyp.f→hbdecd.f decodes it into the KODTYP index that

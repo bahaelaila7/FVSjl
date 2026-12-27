@@ -223,7 +223,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # NOT route through the SN resolve_eco_unit (which mangles it to a garbage EUT code). Without this the
         # DB path leaves eco_unit blank ⇒ bc_becset DEFAULTS to ICHmw2/01 ⇒ WRONG DGCON for every non-ICH DB
         # stand (e.g. YSM029-271 is IDFdk3: ICH cedar-hemlock coeffs over-predict Pl DG on a dry IDF stand).
-        p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10)
+        bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing || (p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10))   # habtyp.f:170: else the BEC stays
     end
     # FVS 79e1b257 (Fiavbc warning adjustment) removed dbsstandin.f's unconditional CALL NVB_REGION_CHECK; the check now
     # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, not modeled) ⇒ a DB stand no longer gets the
@@ -239,6 +239,12 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
        !(s.variant isa Southern && _fia_present(d, "ECOREGION"))
         chab = strip(_fia_str(d, "PV_CODE", ""))
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
+        if s.variant isa BritishColumbia                    # canada/bc/habtyp.f: a PV_CODE that is a BEC string sets it, any other is error 3
+            if bc_habtyp(chab) === nothing; errgro!(s, 3)
+            elseif bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing          # the ECOREGION block comes later
+                p.eco_unit = rpad(chab, 10); rpt_on(s) && rpt_becname!(s, chab)
+            end
+        end
         s.variant isa Southern && (p.eco_unit = rpad(resolve_eco_unit(chab, something(tryparse(Int, chab), 0)), 10))   # sn/habtyp.f PCOM
         s.control.habtyp_done = true
     end
@@ -255,10 +261,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             rpt_on(s) && rpt_dbs_habitat(s, d)
         end
     end
-    if _fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))
+    # The metric reader blank-fills CECOREG before it compares it with NullChar (:320-321): an empty ECOREGION still runs HABTYP.
+    if (_fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))) || (s.variant isa BritishColumbia && haskey(d, "ECOREGION"))
         ceco = String(strip(_fia_str(d, "ECOREGION", "")))
         s.variant isa Southern && (ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref); rpt_on(s) && rpt_dbs_habitat(s, d; eco = true))
-        s.variant isa BritishColumbia && (ev_hab_zero!(s); rpt_on(s) && rpt_dbs_bec(s, ceco))
+        if s.variant isa BritishColumbia                    # metric dbsstandin.f:704-714: HABTYP, whose failure is error 3
+            ev_hab_zero!(s); bc_habtyp(ceco) === nothing && errgro!(s, 3); rpt_on(s) && rpt_dbs_bec(s, ceco)
+        end
     end
     # PV_CODE (potential-vegetation / habitat-type code, e.g. 531) → habitat_code (KODTYP), the input to
     # habtyp. KT/western: the DG habitat term (KKTYPE→MAPHAB→DGHAB) needs it; site_setup!(::Kootenai) maps

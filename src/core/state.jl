@@ -1825,13 +1825,14 @@ mutable struct FFEUser
     dpmod::Float32
     pburned::Vector{Float32}   # BURNED(3,1:11) tons/ac consumed by PILEBURN (FMCONS BTYPE=1) since the last carbon/fuel report
     crdcay::Float32        # CRDCAY dead coarse-root decay rate (fminit.f:918 0.0425; CARBCALC field 3)
+    bioroot_init::Float32  # SNAGINIT's dead roots waiting for FMSNAG: BIOROOT gets them after the cycle's FMCRBOUT decay
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
     soiltp::Int32          # SOILTP (fminit.f:142 = 3 fine; SOILHEAT field 3): FOFEM's soil type 1-5
 end
 FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
-                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
+                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, 0f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
 
 # CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
 # advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,

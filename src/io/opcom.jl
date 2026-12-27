@@ -290,9 +290,10 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 # FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
 const _OP_RANK = Dict{Int,Int32}(
-    120 => 1, 445 => 2, 2430 => 3, 2431 => 3, 2401 => 4, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
+    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
+    2430 => 100, 2431 => 100, 2401 => 100, 2403 => 100, 2414 => 100, 2415 => 100, 2416 => 100, 2417 => 100, 2432 => 100,    # RDTREG, after FMMAIN (gradd.f:131)
     2001 => 80, 2006 => 81, 2003 => 82, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
     2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2506 => 93, 2507 => 94, 2505 => 95, 2550 => 96, 2512 => 97, 2522 => 98,
     110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,

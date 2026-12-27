@@ -323,7 +323,8 @@ function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
     end
     # dead-root decay (fmcrbout.f:268-275; X=1): LDCAY = CRDCAY>0 ⇒ BIOROOT·(1-CRDCAY·X)**NYRS (REAL**INTEGER ⇒ __powisf2), else BIOROOT=0
     crd = fs.user.crdcay
-    fs.bioroot = crd > 0f0 ? fs.bioroot * fpowi(1f0 - crd * 1f0, nyrs) : 0f0
+    fs.bioroot = (crd > 0f0 ? fs.bioroot * fpowi(1f0 - crd * 1f0, nyrs) : 0f0) + fs.user.bioroot_init
+    fs.user.bioroot_init = 0f0
     return s
 end
 

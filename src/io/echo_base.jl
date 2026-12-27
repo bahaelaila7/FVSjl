@@ -59,7 +59,7 @@ function _kard_back!(s, rec, k::Int, isp)
     elseif isp == 0
         f[k] = _a10("ALL"); v[k] = 0f0
     elseif _ifx(v[k]) == isp
-        f[k] = _a10(first(s.species.alpha[isp], 2))
+        f[k] = _a10(_cnsp(s, isp))
     else
         f[k] = _a10(code); v[k] = Float32(isp)
     end

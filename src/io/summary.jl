@@ -609,7 +609,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 met && (r.rem_mcuft = 0; r.rem_scuft = 0)
                 r.rem_bdft = di(rem.bdft / g)
                 r.at_ba = di(stand_ba(s) / g);  r.at_sdi = di(stand_sdi(s) / g)
-                r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(stand_top_height(s))
+                r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(s.plot.avg_height)      # ATAVH: DENSE's, on its IND
                 r.at_qmd = Float64(stand_qmd(s))   # QDBHAT=ATAVD (REAL): FVS_Summary binds it whole; the .sum prints F5.1
                 # TOTREM: evtstv.f:414 (CASE DEFAULT — every variant; the eastern CASE is commented out) accumulates
                 # the INTEGER IOSUM(9,ICYC-1)=INT(OMCREM(7)/GROSPC+0.5) (disply.f:341), and BCYMAI=(TOTREM+CURVOL)/AGE.
@@ -835,7 +835,7 @@ function summary2_after(s::StandState, rem, b)
     cut = rem.tpa > 0f0
     if cut
         dn = _ev_dense(s)
-        tpa = dn.tprob; ba = dn.ba; ccf = dn.relden; avh = dn.avh; rmsqd = dn.rmsqd; dr016 = _ev_dr016(s, dn.tprob)
+        tpa = dn.tprob; ba = dn.ba; ccf = dn.relden; avh = s.plot.avg_height; rmsqd = dn.rmsqd; dr016 = _ev_dr016(s, dn.tprob)   # ATAVH
     else
         tpa = b.tpa; ba = b.ba; ccf = stand_ccf(s); avh = stand_top_height(s); rmsqd = b.rmsqd; dr016 = b.dr016
     end

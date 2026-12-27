@@ -2682,6 +2682,7 @@ function rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Flo
     rd_truncate_driver!(s, t.n)
     @inbounds for k in (t.n + 1):(t.n + ivac); t.tpa[k] < 0f0 && (t.tpa[k] = 0f0); end
     s.density.ind_resorted = true
+    mr_ifst!(s); (rpt_on(s) && t.n > 0) && mr_ontcur!(s, _ev_dbh_order(s), isempty(extra) ? t.tpa : extra[1])     # :137-140 new sample trees
     # rdrdel.f:138-140 PCTILE/DIST/COMP after the RDPSRT: ONTCUR(1:7), WK3 and OSPCT are recomputed for the post-deletion
     # stand. Of these only ONTCUR(7) has a reader before gradd.f:289 recomputes them all: ESNUTR's LAUTAL removal fraction
     # XTPA = ONTREM(7)/ONTCUR(7) (esnutr.f:272, gradd.f:229). WK3 is next written by UPDATE's PCTILE (update.f:93) before any
@@ -3969,8 +3970,8 @@ end
 # =============================================================================
 
 # OPDONE / OPDEL1 of activity `k`, here and in the report's store.
-_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false) =
-    (rd.act_done[k] = true; op_act!(s, rd.acts[k][2], rd.acts[k][3], del ? -1 : Int(current_cycle_year(s))); nothing)
+_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false, rank::Int = -1) =
+    (rd.act_done[k] = true; op_act!(s, rd.acts[k][2], rd.acts[k][3], del ? -1 : Int(current_cycle_year(s)); rank); nothing)
 
 # OPCOPY(iact, IY(ICYC), IY(ICYC+1)) (base/opadd.f:95-139): every activity `iact` whose date is IY(ICYC), done or not,
 # is copied (not done) to IY(ICYC+1).
@@ -4522,7 +4523,7 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
                 for k in due[2:end]; _rd_done!(rd, s, k; del = true); end       # OPDEL1
                 pr = rd.acts[due[1]][3]
                 rd.botrt = pr[1]; rd.bodbh = pr[2]
-                _rd_done!(rd, s, due[1])                                # OPDONE
+                _rd_done!(rd, s, due[1]; rank = 23)                     # OPDONE, within CUTS
             end
         end
         rd.lborax[2] = true
