@@ -3200,13 +3200,12 @@ TCONDMLT       2000       5.0      10.0
 
 ## Insect models — bark beetles (DFB / DFTM / MPB)
 
-> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs the ones whose FVS
-> code is correct: `DFB`, `MPB` (rate of loss) and `WSBW` with `DEFOL`. `DFTM`, `BMIN`, and the options `POPDYN` (MPB), `GENDEFOL` and
-> `SETPRBIO` (WSBW) are rejected with FVS11, because the FVS code behind them is defective or untested; see "Insect models" in
-> [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). Their sections below document the ported code, which only tests switch on.
+> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
+> options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
+> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN` is rejected with FVS11 outside landscape runs.
 >
 > **Where.** Only in the variants FVS once linked the model for: `DFB` in BM CI EC IE PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
-> BM CI EC EM SO TT (BC), `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
+> BM CI EC EM SO TT (BC), `DFTM` in BM EC EM IE SO TT UT, `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
 
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
@@ -3908,7 +3907,7 @@ effect.
 **What it does:** Requests the DFTM post-processor output file; the following record names the
 file. Recognized (the supplemental record is consumed), no projection effect in FVSjl.
 **Parameters:** *(none read into model state — the supplemental record names the output file)*
-*Requests the DFTM post-processor report (no state effect in FVSjl).*
+*Writes the DFTM report to that file as well (no effect on the projection).*
 
 #### END
 **What it does:** Closes the `DFTM` block; keyword processing returns to the main stream.
@@ -4120,7 +4119,7 @@ INVMORT
 *Seeds the epidemic from inventoried lodgepole-attack codes in the tree list.*
 
 #### POPDYN / NOPOPDYN
-> `POPDYN` is **rejected by default (FVS11)**: the FVS population-dynamics code relies on unsaved local variables.
+> The FVS population-dynamics code relies on unsaved local variables. FVSjl follows the code with those repaired (docs/patches/insects_mpb_popdyn.patch).
 
 **What it does:** `POPDYN` switches to the beetle **population-dynamics** path (`LPOPDY`, the
 `MPBDRV`/`MPGR` tree-resistance epidemic) instead of the default Cole rate-of-loss.
@@ -4167,7 +4166,7 @@ projection.
 pheromone-baiting sub-models and have **no effect on the default Cole rate-of-loss mortality
 path**. FVSjl recognizes them (and skips the trailing data records that several of them read),
 so they never register as unrecognized keywords, but they do not change the projection unless
-the population-dynamics path (`POPDYN`, rejected by default) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
+the population-dynamics path (`POPDYN`) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
 `BETTER`, `AMP`, `ACTSRF`, `CRITAD`, `MPBECHO`, `BEETLES`, `HABSUIT`, `STNDSIZE`, `GENOTYPE`,
 `STRONG`, `EMERINC`, `AGGTHRES`, `MPBGRF`, `NOMPBGRF`, `PSDBHLIM`, `PSPKILL`, `DCPKILL`,
 `PARTIAL`.

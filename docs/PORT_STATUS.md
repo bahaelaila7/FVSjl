@@ -88,11 +88,12 @@ live FVS, and FVSjl does the same (`ext_stub_keywords` in `src/io/errgro.jl`).
 
 **Insect and disease models.** The current FVS programs do not contain them; the insect keywords stop with FVS11 there (`WSBW` is
 ignored without an error in SN, NE, CS, LS and ON). FVSjl
-runs the ones whose FVS code was found to be correct, in the western variants: Douglas-fir beetle (`DFB`), mountain pine beetle
-rate of loss (`MPB`), western spruce budworm with `DEFOL` (`WSBW`), and white pine blister rust (`BRUST`). It rejects the others
-as live does: Douglas-fir tussock moth (`DFTM`), the Westwide Pine Beetle block (`BMIN`), `POPDYN` in `MPB`, and `GENDEFOL` and
-`SETPRBIO` in `WSBW`. The code for these exists and is tested, but only runs inside `with_disabled_insects` (`src/io/errgro.jl`).
-Reasons: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
+runs them in the variants FVS last linked them in: Douglas-fir beetle (`DFB`), mountain pine beetle (`MPB`), western spruce budworm
+(`WSBW`), Douglas-fir tussock moth (`DFTM`) and white pine blister rust (`BRUST`). The FVS code behind `DFTM`, `POPDYN` in `MPB`,
+and `GENDEFOL` and `SETPRBIO` in `WSBW` has faults; FVSjl follows FVS with the repairs of `docs/patches/insects_*.patch`, and was
+compared with FVS built with them. That shows agreement with the repaired code, not that the predictions are right. The Westwide
+Pine Beetle block (`BMIN`) is rejected with FVS11, as live does; it runs only in landscape runs.
+Details: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
 **Landscape runs (PPE).** The Parallel Processing Extension, which runs many stands together, was deleted from FVS in 2014. It was
 ported from the git history and compared with a program built from that old source (`/workspace/.ppework/FVSppe`):

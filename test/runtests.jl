@@ -30,7 +30,7 @@ using FVSjl
     include("unit/test_dftm.jl")           # DFTM chunk 0: TMRANN RNG + TMOTPR + dftmin.f keyword reader bit-exact vs pristine dftm/*.f + INERT seam
     include("unit/test_wpbr.jl")           # WPBR chunk 0: BRANN RNG + brin.f keyword reader + BRINIT defaults bit-exact vs pristine wpbr/*.f + INERT seam
     include("unit/test_wwpb.jl")           # WWPB beachhead: BMRANN RNG + bmin.f BMIN output-block reader + BMINIT defaults bit-exact vs pristine wwpb/*.f + INERT seam (PPE outbreak driver absent)
-    include("unit/test_insects_disabled.jl") # DFTM/BMIN/POPDYN/GENDEFOL raise FVS11 and do nothing by default; with_disabled_insects runs the ported code
+    include("unit/test_insects_disabled.jl") # BMIN and the models a variant never had raise FVS11 and change nothing
     include("unit/test_ppe_landscape.jl")  # PPE: reconstructed area-weighted landscape harness (PPEXCM PTSTV1) — behavior-faithful (source absent), self-consistent area-weighting over validated per-stand run_keyfile + INERT seam
     include("unit/test_wwpb_ppin.jl")      # WWPB multi-stand option processor (wwpb/bmppin.f, all 40 options) + PPE GP option lists: parse state == live FVSppbmp_dmp BMPPIN dump byte-for-byte (10 master keyfiles)
     include("unit/test_wwpb_ppe_drv.jl")   # WWPB BMDRV routines consuming BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt + bmpher/bmaph/bmpstc/bmdrgt/bmavg; QWINDTH/LIGHTN/OTHERBB/QDEFOL/QMORT/RPHERO/APHERO/SPRAY/VARYRAIN/WETSCORE): STATE INJECTION vs live FVSppbmp_sdmp, every call bit-exact + moves vs no-keyword control
@@ -349,6 +349,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
+    include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
