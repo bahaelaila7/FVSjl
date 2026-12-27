@@ -418,6 +418,11 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             pflam = flb + cfir.crburn * (flt - flb)
             sch = (63f0 / _sch_den(potemp)) * (fpow(finten, 7f0 / 6f0) / fpow(finten + fpow(fwind, 3f0), 0.5f0))
         end
+        if k == 2                                       # EXPOSR stays in FMCOM for a later fire that does not carry
+            _, prduf = fmcons_prburn(fs, mois; so = s.variant isa SouthCentralOregon, activity = Int(year) - Int(fs.harvyr) <= 5,
+                                     fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs)
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0
+        end
         sc[k] = (; surf, pflam, sch, crburn = cfir.crburn, burnseas, psburn, cftype = cfir.cftype, oinit = cfir.oinit,
                  oact = cfir.oact, tsbase = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon,
                                            activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR)

@@ -385,6 +385,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # loadings (FVS_Consumption) are the before−after difference in the FFE fuel pools.
     # FMCONS runs only when the fire carries (fmburn.f:469 FLAG(1)=1 ⇒ GOTO 500 skips FMEFF+FMCONS): a fire that
     # does not carry consumes nothing, and FMFOUT reports the FMMAIN-zeroed BURNED/SMOKE with the stale EXPOSR.
+    pile, psmoke = _pile_burned(fs, year)
     cons = if fire_carries
         # FMCONS reads the common FMSLOP (=SLOPE), FWIND (FMBURN's midflame wind; FMCFIR restores it) and DEPTH (the last
         # fuel model FMFINT's FMGFMV loaded, ×DPMOD) — SO's activity-fuels branch uses all three (so/fmcons.f:155, :217).
@@ -393,19 +394,22 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         svs_fmcons_tcwd!(s)                              # FMCONS's TCWD (fmcons.f:268-287) before PRBURN consumes CWD
         c = fire_consumption!(fs, mois; psburn, burncr = bcrown, so = s.variant isa SouthCentralOregon, cfim = s.control.cfim,
                               activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR) ≤ 5 ⇒ activity fuels
-                              fmslop = s.plot.slope, fwind = fwind, depth = dlast)
+                              fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke)
         fs.exposr_last = c.exposr
         ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
     else
-        # The stale EXPOSR is FMPOFL's: every year, reported or not, its moderate scenario ends with an FMCONS(ICALL=1)
-        # (USECFIM: the fire's own FMCONS above). A fire in the first year comes before any FMPOFL.
-        if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon)
+        # The stale EXPOSR is this year's PILEBURN's (FMTRET runs before FMBURN), else FMPOFL's: every cycle, reported or not,
+        # its moderate scenario ends with an FMCONS(ICALL=1) (USECFIM: the fire's own FMCONS above). A fire in the first year
+        # comes before any FMPOFL. SO's formula depends on the fuel pools of that year (so/fmcons.f:126-225), so
+        # `fmpofl_report` stored it.
+        if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon) &&
+           Int(fs.pburnyr) != Int(year)
             pc = fs.params.potf[2]
             _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
         end
-        (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = (0f0, 0f0),
+        (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
            released = 0f0, totcon = 0f0)
     end
     carbon_released = cons.released
@@ -414,7 +418,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     crb_rep = fire_carries ? crfrac : (crburn >= 0f0 ? crburn : -1f0)
     icrb = unsafe_trunc(Int32, crb_rep * 100f0 + 0.5f0)
     icrb < 0 && (icrb = Int32(-1))
-    consumption = _fm_consumption_row(s, cons, bcrown, icrb)
+    # FMFOUT reports BURNED(3,·): this year's PILEBURN plus the fire (fmcons.f:300). MEASURED FVSwc_up 214084313020004.
+    consumption = _fm_consumption_row(s, merge(cons, (; burned = pile .+ cons.burned)), bcrown, icrb)
     # fmfout.f:297-340 (one file in every build) accumulates the report in its own form — per record I (record order):
     # TOTBAK(KSP) += CURKIL·DBH·DBH·.005454154 and TOTVOLK(KSP) += CURKIL·CFV (MCFV for CS/LS/NE/SN) for EVERY record
     # (before the class test), the class tallies CLSKIL += CURKIL and TOTCLS += CURKIL + FMPROB (the post-kill FMPROB,

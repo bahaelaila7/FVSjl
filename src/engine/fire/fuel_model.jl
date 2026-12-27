@@ -300,7 +300,7 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     if u !== nothing && u.lusrfm
         fw = copy(u.fwtusr); indx = zeros(Int32, 4)
         rdpsrt!(4, fw, indx, true)
-        mods = [(Int(u.fmdusr[indx[i]]), fw[i]) for i in 1:4]
+        mods = [(Int(u.fmdusr[indx[i]]), fw[indx[i]]) for i in 1:4]
         out = Tuple{Int,Float32}[]
         if !(mods[1][2] > 1f-6)
             push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)

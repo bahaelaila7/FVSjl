@@ -647,6 +647,21 @@ function read_f10_record!(kr::KeywordReader, n::Integer)
     return vals
 end
 
+# `READ(IREAD,'(nF10.0)',ERR=…)` of a supplemental record: `nothing` where a field is unreadable, i.e. the ERR branch. The record
+# is consumed either way (a keyword line standing where the record belongs is eaten).
+function read_f10_err!(kr::KeywordReader, n::Integer; blank::Float32 = 0f0)
+    line = rpad(read_raw_line!(kr), 10 * n)
+    vals = fill(blank, n)
+    @inbounds for f in 1:n
+        fld = first(line[nextind(line, 0, (f-1)*10+1):end], 10)
+        all(isspace, fld) && continue
+        v = _g10_read(fld)
+        v === nothing && return nothing
+        vals[f] = v
+    end
+    return vals
+end
+
 # OPTION 9 — CWEQN (initre.f:710-790): a supplemental 8F10.0 record = CWDS0-3 (DBH < transition) and CWDL0-3
 # (DBH ≥ transition); field 1 = species (SPDECD: 0/ALL = all, −g = SPGROUP g), field 2 = transition DBH TC. Sets
 # LSPCWE so cwidth.f:67-74 replaces CWCALC by the user equation for that species' CRWDTH (see `cweqn_crwdth`).
@@ -3901,22 +3916,26 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # activity (2539) is evaluated by FMBURN in its cycle (`_fmburn_acts!`) — the SURFVL/FMLOAD table changes only from that date on.
     v = rec.values
     idt = (rec.present[1] && v[1] >= 0f0) ? Int(trunc(v[1])) : 1
-    rec.present[2] || (read_raw_line!(kr); return)         # no model# ⇒ still consume the supplemental line
-    model = Int(trunc(v[2]))
-    (1 <= model <= size(s.coef.ffe_fuel_models, 1)) || (read_raw_line!(kr); return)  # invalid model ⇒ skip (still consume the record)
+    sup = read_f10_err!(kr, 7; blank = -1f0)               # READ(IREAD,'(7A10)') + F10.0 per non-blank field, ERR=3901
+    sup === nothing && (errgro!(s, 4); return)             # label 3901
+    # MXDFMD = 256. A blank model number leaves IFMD unset (0): SURFVL(0,·) and FMLOAD(0,·) hold no fuel ⇒ ERRGRO 4 as well.
+    model = rec.present[2] ? Int(trunc(v[2])) : 0
+    (1 <= model <= 256) || (errgro!(s, 4); return)
     load, sav, depth, mext = fuel_model_resolved(s, model)
     p = fill(-1f0, 13); p[1] = Float32(model)
     # PRMS(2:6): the card's value, else the model's CURRENT table value at keyword time (fmin.f:1862-1888)
     for i in 2:4; p[i] = rec.present[i + 1] ? Float32(v[i + 1]) : sav[1, i - 1]; end
     p[5] = rec.present[6] ? Float32(v[6]) : sav[2, 1]
     p[6] = rec.present[7] ? Float32(v[7]) : load[1, 1]
-    line = read_raw_line!(kr)                               # supplemental record: PRMS(7-13), 7×10-char fields (blank ⇒ −1)
-    @inbounds for j in 0:6
-        lo = j * 10 + 1; hi = min((j + 1) * 10, length(line))
-        lo <= hi || continue
-        val = tryparse(Float32, strip(line[lo:hi]))
-        val !== nothing && (p[7 + j] = val)
-    end
+    # PRMS(7:13) of the record; a negative or blank one is the model's current value (fmin.f:1864-1895)
+    cur = (load[1, 2], load[1, 3], load[2, 1], depth, mext, sav[2, 2], load[2, 2])
+    for j in 1:7; p[6 + j] = sup[j] < 0f0 ? cur[j] : sup[j]; end
+    # fmin.f:1899-1925: S/V ≥ 0, some fuel, depth > 0, 0 ≤ moisture of extinction ≤ 1, else ERRGRO 4 and no activity
+    ok = !any(<(0f0), @view p[2:5])
+    ok = ok && !(p[6] + p[7] + p[8] + p[9] + p[13] < 0.0001f0)
+    (ok && p[10] <= 0f0) && (ok = false)
+    ((ok && p[11] < 0f0) || p[11] > 1f0) && (ok = false)
+    ok || (errgro!(s, 4); return)
     ffe_schedule!(s, 2539, idt, p)
     return
 end
@@ -4172,14 +4191,12 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # A pair is valid while 0 < model ≤ MXDFMD (256); the first invalid one ends the list. A blank/≤0 weight is 1; the
             # weights are scaled to sum to 1. No valid pair ⇒ the activity unsets any forced list (FMUSRFM: NPRM ≤ 0 ⇒ LUSRFM off).
             v = r.values
-            idt = r.present[1] ? Int(nint(v[1])) : 1
+            idt = r.present[1] ? Int(trunc(v[1])) : 1                          # IFIX(ARRAY(1))
             prm = zeros(Float32, 8)
             for i in 1:6; prm[i] = r.present[i + 1] ? Float32(v[i + 1]) : 0f0; end
-            line = read_raw_line!(kr)
-            for j in 0:1                                                      # READ(IREAD,'(2F10.0)') PRMS(7),PRMS(8)
-                lo = j * 10 + 1; hi = min((j + 1) * 10, length(line))
-                (lo <= hi && (x = tryparse(Float32, strip(line[lo:hi]))) !== nothing) && (prm[7 + j] = x)
-            end
+            sup = read_f10_err!(kr, 2)                                        # READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
+            sup === nothing && (errgro!(s, 4); continue)                      # label 3801: ERRGRO(.TRUE.,4), the card is dropped
+            prm[7] = sup[1]; prm[8] = sup[2]
             np = 0
             for i in 1:2:7
                 if prm[i] > 0f0 && prm[i] <= 256f0

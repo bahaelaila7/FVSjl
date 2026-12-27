@@ -235,7 +235,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     # whether or not the PotFire/Carbon reports are requested: collect them privately when only the event monitor needs them.
     ev_ffe = s.fire !== nothing && s.fire.active && _ev_ffe_used(s)
     # (USECFIM: FMPOFL's CFIM runs move the plume path length a later fire starts from, reported or not)
-    (ev_ffe || (s.fire !== nothing && s.fire.active && s.control.cfim.on)) && potfire_collect === nothing && (potfire_collect = Any[])
+    (ev_ffe || (s.fire !== nothing && s.fire.active && (s.control.cfim.on || s.variant isa SouthCentralOregon))) && potfire_collect === nothing && (potfire_collect = Any[])
     ev_ffe && carbon_collect === nothing && :CARBSTAT in s.control.ev_x.uses && (carbon_collect = Any[])
     carbon_on = carbon_collect !== nothing && s.fire !== nothing && s.fire.active
     # FFE surface-fuel dynamics (decay + snag falldown + crown-lift → down wood) run EVERY cycle for any
