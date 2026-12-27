@@ -430,6 +430,12 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
              ntuple(i -> i <= length(m) ? Float64(unsafe_trunc(Int, m[i][2] * 100f0 + 0.5f0)) : 0.0, 4))
     smod, swt = mw(sc[1].models); fmod, fwt = mw(sc[2].models)
     s.control.ev_x.rfinal = rfin
+    # FVS_PotFire_Cond moistures: the metric FMPOFL (:324, BC and ON) tests PRESVL(IDPL,1) with the IDPL the scenario loop left, 2:
+    # both rows take the POTFMOIS values only when the moderate scenario has some, else the default moistures.
+    cmois = !_metric_variant(s.variant) ? (sc[1].mois, sc[2].mois) :
+            fs.params.potf[2].mois[1] >= 0f0 ?
+            ntuple(k -> fs.params.potf[k].mois[1] >= 0f0 ? sc[k].mois : zeros(Float32, size(sc[k].mois)), 2) :
+            (fuel_moisture(1, s.variant), fuel_moisture(3, s.variant))
     row = (; surf_sev = sc[1].surf, surf_mod = sc[2].surf, tot_sev = sc[1].pflam, tot_mod = sc[2].pflam,
             type_sev = sc[1].cftype, type_mod = sc[2].cftype, ptorch_sev = 0f0, ptorch_mod = 0f0,
             torch_index = sc[1].oinit, crown_index = sc[1].oact, canopy_ht = Int(cf.actcbh), cbd = cf.cbd,
@@ -446,10 +452,10 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             ev = (; sfrate = (sc[1].sfrate, sc[2].sfrate), rfinal = (rfk[1], rfk[2]),
                   sxir = (sc[1].sxir, sc[2].sxir), cftype = east ? ("", "") : (sc[1].cftype, sc[2].cftype),
                   fmods = sc[2].models, potkil = (0f0, 0f0)),
-            cond = ntuple(k -> (; wind = sc[k].prewnd, temp = unsafe_trunc(Int, sc[k].potemp), potemp = Float32(sc[k].potemp),
-                                mois = (100f0 * sc[k].mois[1, 1], 100f0 * sc[k].mois[1, 2], 100f0 * sc[k].mois[1, 3],
-                                        100f0 * sc[k].mois[1, 4], 100f0 * sc[k].mois[1, 5], 100f0 * sc[k].mois[2, 1],
-                                        100f0 * sc[k].mois[2, 2])), 2))
+            cond = ntuple(k -> (m = cmois[k];
+                                (; wind = sc[k].prewnd, temp = unsafe_trunc(Int, sc[k].potemp), potemp = Float32(sc[k].potemp),
+                                 mois = (100f0 * m[1, 1], 100f0 * m[1, 2], 100f0 * m[1, 3], 100f0 * m[1, 4], 100f0 * m[1, 5],
+                                         100f0 * m[2, 1], 100f0 * m[2, 2]))), 2))
     return seam ? fmpofl_fmmain(s, row) : row
 end
 

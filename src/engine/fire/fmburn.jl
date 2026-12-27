@@ -449,6 +449,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # (flmult≠1) makes the fire USER-DEFINED — CFTMP='USER_DEF' overrides the computed crown-fire type.
     # Any FLAMEADJ sets CFTMP='USER_DEF' (fmburn.f:348), kept across FMCFIR (LCFTMP, :505-515); only a carrying SN/CS fire
     # resets it to 'SURFACE' (fmburn.f:494-498, skipped by the all-user GOTO 490 and the FLAG(1) GOTO 500).
+    # A fire that does not carry goes to 500 before any type is set: CFTMP keeps its '*NOT_SET' (fmburn.f:360).
+    fire_carries || (fire_type = "*NOT_SET")
     _sncs = s.variant isa Southern || s.variant isa CentralStates
     _alluser = sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
     (flameadj && !(_sncs && fire_carries && !_alluser)) && (fire_type = "USER_DEF")
