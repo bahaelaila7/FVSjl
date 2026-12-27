@@ -1355,7 +1355,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
     # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
     mr_op_compress!(s)
-    compressed = apply_compress!(s)
+    compressed = !_ppe_from2(s) && apply_compress!(s)
     if ncomcup > 0 || compressed
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
@@ -1380,7 +1380,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # (A non-fire cycle's FMMAIN pass — FMCBA's one-time dead-fuel load on the post-cut stand included — runs at the
         # FMMAIN seam below, `fmmain_hook`.)
     end
-    econ_on && econ_status!(s, Int(s.control.cycle) + 1, 1)   # ECSTATUS(…,1) after CUTS (grincr.f:370)
+    econ_on && !_ppe_from2(s) && econ_status!(s, Int(s.control.cycle) + 1, 1)   # ECSTATUS(…,1) after CUTS (grincr.f:370)
     # FFE: the standing-snag falldown (update_snags!) now runs in ffe_fuel_update!'s annual loop
     # INTERLEAVED with the FMCWD decay (FVS FMMAIN order FMSNAG→FMCWD→FMCADD), so the freshly-fallen
     # bole decays in the year it falls. ffe_fuel_update! is called every cycle before grow_cycle! with
@@ -1405,6 +1405,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # LOAD-BEARING — without it a stand whose (tripled) record count would exceed MAXTRE overflows the MAXTRE-sized
     # tree arrays (intermittent SIGSEGV in the volume loop `1:(t.n+t.ndead)`, e.g. dense ttt01 realizations at ~1000+
     # live records × 3). The inventory dead records are gone by now (purge_inventory_dead!), as in FVS.
+    _ppe_from2(s) && (itrn_grincr = 0)                                    # GRINCR is entered a second time, after CUTS
     trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= variant_maxtre(s.variant) ÷ 3   # (ON MAXTRE=6000) NOTRIP (prior-cycle COMPRESS) suppresses tripling
     # rd/rdtrp.f (grincr.f:220 CALL RDTRP(LTRIP)): with root disease active (RDATV LGO) LTRIP is REPLACED by
     # ICYC.LE.ICL4 .AND. ITRN.LE.IRRTRE/3 .AND. .NOT.NOTRIP — RD's PROBI/PROPI arrays hold IRRTRE=1500 records, so a
@@ -1445,8 +1446,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
     # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
     seam = wwpb_barrier isa PPEWwpbSeam ? (wwpb_barrier::PPEWwpbSeam).kill : nothing
-    seam === nothing && dftm_predict!(s)
-    ins = seam === nothing ? insect_go!(s, fint) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
+    noins = seam !== nothing || _ppe_from2(s)
+    noins || dftm_predict!(s)
+    ins = !noins ? insect_go!(s, fint) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet

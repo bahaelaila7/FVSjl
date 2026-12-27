@@ -439,6 +439,7 @@ end
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
     ppe_fmpofl!(P, t)
+    _ppe_flush_reports!(P, t.s)
     t.phase = 0                                                          # ISNKEY(,4)=0
     P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 9)                  # EVUST4(9): SELECTED is undefined
     t.icyc += 1

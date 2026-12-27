@@ -614,6 +614,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
         # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
         root_disease_mn2!(s, Float32(per))
+        s.control.ev_x.ppe === nothing || ppe_again!(s, 1, Float32(per), ffe_on)
         wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
         s.cover === nothing || cover_grincr!(s.cover, s)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
@@ -669,6 +670,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
         evmon2!(s, rem)
         ppe_hook!(s, 2)
+        s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
         # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
         # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and

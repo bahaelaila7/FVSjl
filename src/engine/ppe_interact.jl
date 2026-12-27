@@ -106,7 +106,7 @@ function ppe_template_store!(P::PpeRun, s::StandState)
         lists = map(v -> v === nothing ? nothing : copy(v), _ev_containers(s)),
         conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = [g === nothing || isempty(g) ? c.stand_labels : g for g in c.ag_groups], lbsets = c.lbsets, labels = c.stand_labels,
         seq = c.acts.seq, uses = x.uses, ievt = x.ievt, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
-        ffe = fs === nothing ? nothing : fs.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
+        ffe = fs === nothing ? nothing : fs.user.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
     return
 end
 
@@ -132,7 +132,7 @@ function ppe_template_merge!(s::StandState, tm)
     fs = s.fire
     if fs !== nothing
         tm.lists[i] === nothing || prepend!(fs.fire_schedule, tm.lists[i])
-        tm.ffe === nothing || prepend!(fs.acts, tm.ffe)
+        tm.ffe === nothing || prepend!(fs.user.acts, tm.ffe)
         _fire_sync!(fs)
     end
     (s.climate === nothing || tm.lists[j] === nothing) || prepend!(s.climate.acts, tm.lists[j])
@@ -140,17 +140,35 @@ function ppe_template_merge!(s::StandState, tm)
     return
 end
 
-"""
-Reports of extensions that FVS writes to its general report file or to a file of their own while the stand runs and that this engine keeps
-with the stand.
-"""
-function _ppe_flush_reports!(P::PpeRun, s::StandState)
-    s.control.fatal || mr_fire_tables!(s)
+# Reports of extensions that FVS writes to its general report file or to a file of their own while the stand runs, and that this engine keeps with
+# the stand. They are printed again after every cycle and what is new since the last time goes out: the lines of the stands of a branch, which share
+# a report, come in the order in which the stands were grown, and a copy does not repeat what the stand before the split has written.
+function _ppe_ext_reports(s::StandState)
+    r = Pair{Any,String}[]
+    if s.fire !== nothing && s.fire.active && haskey(_mrep(s).e, :ffe)
+        o = _mrep(s).e[:ffe]
+        for (key, (f!, kw)) in pairs(_FM_REPORTS)
+            (gen_has(s, key) && !mr_dbonly(s, kw)) || continue
+            rows = key in (:burn, :cons, :mort) ? s.fire.burn_reports : key === :pot ? o.pf : key === :hrv ? o.hc : o.carb
+            (rows === nothing || isempty(rows)) || push!(r, key => (b = IOBuffer(); f!(b, s, rows); String(take!(b))))
+        end
+    end
     rd = s.root_disease
-    rd isa RootDiseaseState || return
-    for g in rd.genrpt, l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(gen_open!(s, g), l); end
-    for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
-        isempty(lines) || ppe_write_file!(P, path, join(l * "\n" for l in lines))
+    if rd isa RootDiseaseState
+        ls(x) = join(l * "\n" for l in x)
+        for g in rd.genrpt; push!(r, g => ls(g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines)); end
+        for (path, x) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines)); isempty(x) || push!(r, path => ls(x)); end
+    end
+    return r
+end
+function _ppe_flush_reports!(P::PpeRun, s::StandState; print::Bool = true)
+    old = get!(() -> Dict{Any,String}(), _mrep(s).e, :ppe_ext)::Dict{Any,String}
+    for (k, t) in _ppe_ext_reports(s)
+        a = get(old, k, ""); old[k] = t
+        print || continue
+        n = startswith(t, a) ? t[nextind(t, 0, length(a) + 1):end] : t
+        isempty(n) && continue
+        k isa Symbol ? Base.print(gen_open!(s, k), n) : ppe_write_file!(P, k, n)
     end
     return
 end

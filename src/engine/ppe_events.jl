@@ -207,7 +207,7 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
         ch = popfirst!(t.todo)::PpeChoice
         isempty(t.todo) && _ppe_unmute!(P, t, ch.genid)
         apply!(s, ch); push!(t.done_ev, ch)
-        isempty(t.todo) && (l.after = ph)
+        isempty(t.todo) && (l.after = ph; _ppe_flush_reports!(P, s; print = false))
         return
     end
     rest = String[]
@@ -289,6 +289,22 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
     return
 end
 only_first_err(P) = pperrp!(P, true, 15)
+
+# GRINCR of a stand that was split off (grincr.f:206-215, 400): it was stored in the middle of its cycle, so the subroutine starts anew for it and RDMN2,
+# RDTRP and FMSDIT come a second time. A stand made in phase 1 passes the event monitor by; one made in phase 2 also CUTS and what follows
+# it: ECSTATUS, COMCUP and the insect models.
+_ppe_from2(s::StandState) = (l = ppe_link(s); l !== nothing && l.after == 2)
+function ppe_again!(s::StandState, ph::Int, fint::Float32, ffe::Bool)
+    ppe_link(s).after == ph || return
+    rd = s.root_disease
+    if rd isa RootDiseaseState
+        ob, od = rd.oldtpa, rd.ormsqd
+        rd.mn2_cyc = Int32(-1); root_disease_mn2!(s, fint)
+        ph == 2 && (rd.oldtpa = ob; rd.ormsqd = od)                        # grincr.f:281-285 comes before CUTS
+    end
+    ffe && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
+    return
+end
 
 # A stand cycle; a stand that can be split keeps the state it starts from.
 function ppe_step!(P::PpeRun, t::PpeStand, c::Int; seam = nothing)

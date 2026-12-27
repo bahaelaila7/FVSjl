@@ -943,7 +943,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
     _wwpb_species!(p)
     nostnd = length(c.stdids)
     pbspec = Int(p.pbspec)
-    if c.micyc == 2 && p.bmcnt > 0                                  # bmsetp.f:58-95
+    if c.micyc == 2 && p.bmcnt > 0 && pbspec < 4                                  # bmsetp.f:58-95
         iord = collect(1:nostnd); ppe_index_qsort!(iord, c.stdids; lseq = true)
         ip = 0
         for i in 1:p.bmcnt
