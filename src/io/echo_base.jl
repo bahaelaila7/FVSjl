@@ -782,7 +782,7 @@ end
 function _kw_debug!(s, rec, kr)
     k = Int(_ifx(rec.values[1])); (k < 0 || k > MAXCYC) && (k = 0)
     k == 0 ? ke(s, 3010, _a8(rec.name)) : ke(s, 3020, _a8(rec.name), k)
-    e = _mrep(s).e
+    e = _mrep(s) === nothing ? Dict{Symbol,Any}() : _mrep(s).e
     rec.present[2] || (k == 0 && (e[:debug] = true); return)                # DBCHK (DEBUG,'INITRE',6,0)
     while true
         eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)

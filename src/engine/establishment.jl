@@ -854,6 +854,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
               (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)) &&
               _estab_species_ok(s, a)]
+    sort!(due; by = a -> act_year(s, a.year), alg = MergeSort)              # OPFIND's list is in date order, not in card order
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
     # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
