@@ -3601,7 +3601,7 @@ end
     kw_fmin!(s, rec, kr)
 
 Parse the FMIN Fire & Fuels keyword block (read to END, like ESTAB) and activate the FFE. Every keyword of
-fmin.f's TABLE (54) has a branch below; the text-report-only ones (_FFE_REPORT_KEYWORDS) are no-ops because
+fmin.f's TABLE (54; BC and ON 56) has a branch below; the text-report-only ones (_FFE_REPORT_KEYWORDS) are no-ops because
 jl emits the DBS tables instead. A name outside the TABLE is FVS01 (fmin.f:127-130 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)).
 """
 # Report-only FFE keywords (text reports); recognized but intentionally no-ops here — the equivalent data
@@ -4367,6 +4367,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
             last > 0 && (cl[last+1:6] .= 999f0)
             fs.params.snprcl = NTuple{6,Float32}(cl)
+        elseif k == "USECFIM" && _metric_variant(s.variant)   # metric/fire/base/fmin.f opt 55 (cfim.jl); FVS01 elsewhere
+            cfim_usecfim!(s.control.cfim, r)
+        elseif k == "CFIMCALC" && _metric_variant(s.variant)  # opt 56
+            cfim_cfimcalc!(s.control.cfim, r)
         elseif k == "DWDVLOUT"
             s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
         elseif k == "DWDCVOUT"

@@ -72,7 +72,7 @@ PRDUF = PRBURN(1,11)·100. `fmslop` = FMSLOP (SLOPE, fraction), `fwind` = the co
 fire/potential fire), `depth` = the common DEPTH (the last FMGFMV'd fuel model's depth × DPMOD).
 """
 function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, activity::Bool = false,
-                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0)
+                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)
     burnz = ntuple(11) do j
         z = 0f0
         @inbounds for k in 1:2, l in 1:4; z += fs.cwd[j, k, l]; end
@@ -81,7 +81,9 @@ function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, acti
     if !(so && activity)
         pr0 = fire_consumption_fractions(mois; so = so, activity = activity)
         small = burnz[3] > 0f0 ? (pr0[3] > 0.9f0 ? 1f0 : 0.9f0) : 1f0
-        return (ntuple(i -> i <= 2 ? small : pr0[i], 11), max(0f0, 83.7f0 - 0.426f0 * mois[1, 5] * 100f0))
+        pr = ntuple(i -> i <= 2 ? small : pr0[i], 11)
+        (cfim !== nothing && cfim.on) && (pr = cfim_prburn!(cfim, burnz, pr, mois))      # USECFIM (BC, ON)
+        return (pr, max(0f0, 83.7f0 - 0.426f0 * mois[1, 5] * 100f0))
     end
     hfcorr = 0.5f0 * burnz[3] * (1f0 + (100f0 * fmslop - 20f0) / 60f0 + (0.25f0 * fwind))
     fmcorr = 0.03f0 * flog(max(hfcorr, 1f-9)) / flog(2f0)
@@ -170,8 +172,8 @@ HARVYR) selects fmcons.f's activity-fuels fractions.
 """
 function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn::Float32 = 100f0, burncr::Float32 = 0f0,
                            so::Bool = false, activity::Bool = false, fmslop::Float32 = 0f0, fwind::Float32 = 0f0,
-                           depth::Float32 = 0f0)
-    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth)
+                           depth::Float32 = 0f0, cfim = nothing)
+    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
     pr = ntuple(i -> pr0[i] * psburn / 100f0, 11)   # PRBURN(1,I)*PSBURN/100 (fmcons.f:197)
     burned = zeros(Float32, 11)
     @inbounds for isz in 1:11
