@@ -921,6 +921,9 @@ function _cuts_pctile_removals!(s::StandState)
         a += pr; b += pr * t.cuft_vol[i]; m += p2 * t.merch_cuft_vol[i]
         sc += p2 * t.saw_cuft_vol[i]; bf += p2 * t.bdft_vol[i]
     end
+    # cuts.f:1777-1783: OSCREM is computed behind OMCREM's CMCUT > 0 test ⇒ a cut without merchantable cubic books no
+    # sawlog cubic, although SCFV can be > 0 (what an earlier FIAVBC stand left; ec01 FFE stand, THINDBH to 3").
+    s.control.cuts.cmcut > 0f0 || _metric_variant(s.variant) || (sc = 0f0)
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE

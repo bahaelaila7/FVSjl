@@ -659,7 +659,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # HTR1 (first-50%-height loss rate) is VARIANT-specific (fmvinit.f): SN/CS 0.01, NE 0.015, LS 0.1. HTR2
     # (after-50%) = 0.01 all four. jl formerly hardcoded 0.1 (the LS value) — inert for NE (snag_htx empty)
     # but a latent cross-variant bug; NE now populates snag_htx (=1.0), so its HTR1 must be its own 0.015.
-    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR1 = _snag_htr1(s); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     ci75 = s.variant isa CentralIdaho
     # PN/WC/BM/EC/OP (+ SO's Oregon forests) FMSNGHT call FMR6HTLS (fmsnght.f:74-93) on EVERY call — one RANN per
     # FMSNGHT, i.e. per snag record per non-empty hard/soft pool — and use its SNHTLS loss whenever the pool's HTX is
@@ -812,13 +812,12 @@ function snag_summary(s::StandState)
         # NOT the factored `DECAYX·(1.24·D+13.82)`. At the age≈DKTIME near-tie boundary this sub-ULP order
         # difference flips boundary cohorts' hard/soft classification. (XMOD=1 for SN.)
         # …and FMSNAG never ran before the inventory year, so the inventory report still sees every snag HARD.
-        if !_snag_hard_flag(s, i, iyr)
-            ds += dh; dh = 0f0                              # initially-hard snag now reported SOFT (HARD flag false)
-        end
-        thd[7] += dh; tsf[7] += ds                          # slot 7 = total (all snags)
-        for c in 1:6
-            d >= snprcl[c] || continue
-            thd[c] += dh; tsf[c] += ds
+        # fmssum.f:52-70: DENIS and the softened DENIH are added one after the other (the REAL sum depends on it).
+        hard = _snag_hard_flag(s, i, iyr)
+        for c in 1:7                                        # slot 7 = total (all snags)
+            c == 7 || d >= snprcl[c] || continue
+            tsf[c] += ds
+            hard ? (thd[c] += dh) : (tsf[c] += dh)
         end
     end
     return (hard = Tuple(thd), soft = Tuple(tsf))

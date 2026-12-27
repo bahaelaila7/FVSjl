@@ -390,6 +390,15 @@ end
 # not an integer an error.
 _listread_int_ok(x::AbstractString) = occursin(r"^ *([+-]?[0-9]+)?(?=[ ,;/]|$)", x) && !all(==(' '), x)
 
+# The species code sitset.f hands NVBEQDEF: ak/sitset.f:320 LS ⇒ 94, so/sitset.f:346-347 curlleaf mountain-mahogany 478 ⇒
+# 475 (equation only: NVEL still gets FIASPCD 478, and vols.f/fvsvol.f do not count 478 among the woodland species).
+function _nvbeq_fia(s::StandState, sp::Integer)
+    fia = _fiavbc_fia(s, sp)
+    s.variant isa SoutheastAlaska && strip(s.coef.code_alpha[sp]) == "LS" && return 94
+    s.variant isa SouthCentralOregon && fia == 478 && return 475
+    return fia
+end
+
 """
     fiavbc_sitset!(s)
 
@@ -404,7 +413,7 @@ function fiavbc_sitset!(s::StandState)
     nsp = nspecies(s.variant)
     f.nvbeq = fill("", length(c.sp_methc))
     for sp in 1:nsp
-        f.nvbeq[sp] = nvbeqdef(s, _fiavbc_fia(s, sp))
+        f.nvbeq[sp] = nvbeqdef(s, _nvbeq_fia(s, sp))
     end
     return s
 end
@@ -423,6 +432,18 @@ function _natcrs_iregn(s::StandState)
     end
     return iregn
 end
+
+# fvsvol.f:89-117 INTFOR: the forest number of KODFOR with the same remaps.
+function _natcrs_intfor(s::StandState)
+    kod = Int(stand_kodfor(s)); v = s.variant
+    kod > 10000 && return kod ÷ 100 - (kod ÷ 10000) * 100
+    (v isa PacificNorthwest || v isa Olympic) && kod ÷ 100 == 8 && return 9
+    v isa Klamath && kod ÷ 100 == 8 && return 10
+    v isa SouthCentralOregon && kod == 701 && return 5
+    v isa SouthCentralOregon && kod == 799 && return 1
+    return kod % 100
+end
+const _NO_ICR = Int32[]
 
 """
     jenkins_small!(drybio, spcd, dbh, live)
@@ -552,7 +573,13 @@ function fiavbc_natcrs_cf!(drybio::AbstractVector{Float32}, s::StandState, i::In
                            tkill::Bool, live::Char, iregn::Int; logs = nothing)
     t = s.trees
     brkht = (tkill && live == 'L') ? Float32(t.trunc[i]) / 100f0 : 0f0
-    return _fiavbc_natcrs_cf!(drybio, s, sp, d, h, brkht, live, iregn, Float32(t.crown_pct[i]), t.cull[i],
+    # The crown ratio only matters behind a broken top (NVB_BrchRem): ICR as UPDATE's VOLS finds it, before CROWN.
+    icr = Int(t.crown_pct[i])
+    if brkht > 0f0
+        oc = s.variant isa OregonCoast && s.calib.oc_cr0_cycle == s.control.cycle
+        icr = _orgv_vols_icr(t, i, s.fire === nothing ? _NO_ICR : s.fire.crown_bypass, oc ? s.calib.oc_cr0 : _NO_ICR)
+    end
+    return _fiavbc_natcrs_cf!(drybio, s, sp, d, h, brkht, live, iregn, Float32(icr), t.cull[i],
                               Int(t.decay_code[i]), Int(t.woodland_stems[i]); logs = logs)
 end
 
@@ -569,6 +596,7 @@ function _fiavbc_natcrs_cf!(drybio::AbstractVector{Float32}, s::StandState, sp::
     end
     fia = _fiavbc_fia(s, sp)
     wdl = fia in _FIAVBC_WOODLAND
+    prov() = _nvb_ecoprov(iregn, _natcrs_intfor(s), s.variant isa Southern ? Int(stand_kodfor(s)) % 100 : 1)
     if wdl                                                            # fvsvol.f:120-136: IFC = WDSTMS, IREGN by ISTATE
         st = Int(s.plot.state)
         st == 4 ? (iregn = 3) : (st == 16 || st == 32) ? (iregn = 4) : st == 6 ? (iregn = 5) :
@@ -582,11 +610,16 @@ function _fiavbc_natcrs_cf!(drybio::AbstractVector{Float32}, s::StandState, sp::
     end
     eq = c.fvb.nvbeq[sp]
     if wdl                                                            # volinit.f:823-900 (cruise eq ≠ NVB)
-        v1, v4, v7 = _fiavbc_woodland!(drybio, eq, iregn, fia, d, h, topdiam, prod, brkht, live, cr, cull, decay, stems)
+        v1, v4, v7 = _fiavbc_woodland!(drybio, eq, iregn, fia, d, h, topdiam, prod, brkht, live, cr, cull, decay, stems,
+                                        brkht > 0f0 ? prov() : 0)
+        return (v1, v4, v7, 0f0, 0f0, prod, iregn)
+    elseif !startswith(eq, "NVB")                                     # volinit.f:905-1046 (SO's 478 on 200DVEW475)
+        v1, v4, v7 = _fiavbc_cruise_eq!(drybio, eq, iregn, fia, d, h, topdiam, mtops, stump, prod, brkht, live, cr, cull,
+                                        decay, Int(nvel_formclass(s, sp, d)), c.cf_cruise_type[1], prov())
         return (v1, v4, v7, 0f0, 0f0, prod, iregn)
     end
     v1, v4, v7, ht1, ht2 = nvbc_fia!(drybio, eq, iregn, d, h, topdiam, mtops, stump, prod, brkht, live, cr, cull, decay, fia;
-                                     ctype = c.cf_cruise_type[1], logs = logs)   # fvsvol.f:238 CTYPE = CFCTYPE
+                                     ctype = c.cf_cruise_type[1], logs = logs, prov = brkht > 0f0 ? prov() : 0)   # fvsvol.f:238 CTYPE = CFCTYPE
     return (v1, v4, v7, ht1, ht2, prod, iregn)
 end
 
@@ -765,7 +798,7 @@ end
 # volinit.f:823-900 for a woodland species. Returns NATCRS's TVOL(1), TVOL(4), TVOL(7) after the cull adjustment.
 function _fiavbc_woodland!(drybio::AbstractVector{Float32}, eq::AbstractString, iregn::Int, fia::Int, d::Float32,
                            h::Float32, mtopp::Float32, prod::AbstractString, brkht::Float32, live::Char, cr::Float32,
-                           cull::Float32, decaycd::Int, stems::Int)
+                           cull::Float32, decaycd::Int, stems::Int, prov::Int)
     fill!(drybio, 0f0)
     ok, v1, v4, v7 = _fiavbc_woodland_volinit(eq, iregn, d, h, mtopp, prod, stems)
     ok || return (0f0, 0f0, 0f0)                                      # volinit.f:836 IF(ERRFLAG.GT.0) RETURN
@@ -781,7 +814,7 @@ function _fiavbc_woodland!(drybio::AbstractVector{Float32}, eq::AbstractString, 
     foliage = live == 'D' ? 0f0 : fol * 2.20462f0
     if brkht > 0f0 && brkht < h
         (live == 'L' && cr == 0f0) && (cr = 1f0)
-        foliage = foliage * _nsvb_brchrem(brkht, h, cr)
+        foliage = foliage * _nsvb_brchrem(brkht, h, cr, prov, fia)
     end
     drybio[15] = drybio[1] * cf
     v1 = v1 * (1f0 - (cull + 0f0) / 100f0)
@@ -795,6 +828,82 @@ function _fiavbc_woodland!(drybio::AbstractVector{Float32}, eq::AbstractString, 
         drybio[15] = drybio[1] * deadcf
     end
     drybio[13] = foliage
+    return (v1, v4, v7)
+end
+
+# GetRegnWF (nsvb.f:1514-1573) for a species without a row in SPREGNDFTWF: the reference green weight factor, and the
+# regional average for a dead tree. Second value: the reference dry weight factor.
+function _regn_wf(regn::Int, spcd::Int, live::Char)
+    w, cnt999 = _nsvb_wdbkwt()
+    done = spcd > 999 ? _nsvb_wdbk_find(spcd, cnt999 + 1, length(w)) : _nsvb_wdbk_find(spcd, 1, cnt999)
+    r = done > 0 ? w[done] : w[cnt999]
+    grn = r[9] == 0f0 ? w[cnt999][9] : r[9]
+    dry = r[10] == 0f0 ? w[cnt999][10] : r[10]
+    live == 'L' && return grn, dry
+    k = regn == 1 ? 0.6749f0 : regn == 2 ? 0.6381f0 : regn == 4 ? 0.6113f0 : regn == 5 ? 0.8254f0 :
+        regn == 7 ? 0.7951f0 : 0.7036f0
+    return grn * k, dry
+end
+
+# VOLINITNVB with a cruise equation for a species that has a default NSVB one (volinit.f:905-1046): the volumes are the cruise
+# equation's (no cull), the biomass NVBC's on NVB_DefaultEq's equation, scaled by green weight (Vfactor) and with the
+# sawlog/topwood components redistributed over VOL(4)/VOL(7). FIAVBC reaches it only through so/sitset.f:347: species 478,
+# which has no regional weight factor.
+function _fiavbc_cruise_eq!(drybio::AbstractVector{Float32}, eq::AbstractString, iregn::Int, fia::Int, d::Float32, h::Float32,
+                            mtopp::Float32, mtops::Float32, stump::Float32, prod::AbstractString, brkht::Float32,
+                            live::Char, cr::Float32, cull::Float32, decaycd::Int, ifc::Int, ctype::Char, prov::Int)
+    fill!(drybio, 0f0)
+    fia == 478 || error("FIAVBC: cruise equation $eq for species $fia is not ported")
+    ok, v1, v4, v7 = _fiavbc_woodland_volinit(eq, iregn, d, h, mtopp, prod, ifc)
+    ok || return (0f0, 0f0, 0f0)                                      # volinit.f:836 IF(ERRFLAG.GT.0) RETURN
+    p10 = prov ÷ 10 * 10                                              # NVB_DefaultEq (nsvb.f:1392-1450)
+    nvbeq = "NVB" * (p10 > 999 ? "M" : "0") * lpad(p10 % 1000, 3, '0') * lpad(fia, 3, '0')
+    nvbc_fia!(drybio, nvbeq, iregn, d, h, mtopp, mtops, stump, prod, brkht, live, cr, cull, decaycd, fia;
+              ctype = ctype == 'I' ? 'I' : 'B', prov = prov)
+    wf, spdry = _regn_wf(iregn, fia, live)
+    grn1 = 0f0                                                        # GRNBIO/DRYBIO = 1+MC (nsvb.f:603-614)
+    if drybio[1] != 0f0
+        _, spgrpcd, wdsg, _ = nsvb_refspc(fia)
+        vtotib, _ = nsvb_eqvw("s1_ib", rpad(nvbeq, 11), d, h, spgrpcd, wdsg)
+        drywf = (drybio[2] + drybio[3]) / vtotib
+        drywf < 10f0 && (drywf = spdry)
+        grn1 = 1f0 + (wf - drywf) / drywf
+    end
+    g(k) = drybio[k] * grn1
+    wtprim = v4 * wf; wttw = v7 * wf                                  # volinit.f:965-988 (WF2 = WF: no regional row)
+    wtmerch = wtprim + wttw
+    rprim = wtmerch > 0f0 ? wtprim / wtmerch : 1f0
+    wtm = g(6) + g(7)
+    wttw > 0f0 && (wtm = wtm + g(8) + g(9))
+    vfactor = 1f0; rwood = 1f0
+    if wtm > 0f0 && wtmerch > 0f0
+        vfactor = wtmerch / wtm
+        rwood = (g(6) + g(8)) / wtm
+    end
+    vfactor <= 0f0 && (vfactor = 1f0)
+    for k in 1:15; drybio[k] = drybio[k] * vfactor; end
+    wtmdry = drybio[6] + drybio[7]                                    # volinit.f:1000-1032
+    wttw > 0f0 && (wtmdry = wtmdry + drybio[8] + drybio[9])
+    if v4 > 0f0
+        drybio[6] = rprim * wtmdry * rwood
+        drybio[7] = rprim * wtmdry * (1f0 - rwood)
+    else
+        drybio[6] = 0f0; drybio[7] = 0f0
+    end
+    if v7 > 0f0
+        drybio[8] = (1f0 - rprim) * wtmdry * rwood
+        drybio[9] = (1f0 - rprim) * wtmdry * (1f0 - rwood)
+    else
+        if drybio[8] > 0f0 || drybio[9] > 0f0                         # GRNBIO(8)/(9) > 0
+            drybio[10] = drybio[10] + drybio[8]
+            drybio[11] = drybio[11] + drybio[9]
+        end
+        drybio[8] = 0f0; drybio[9] = 0f0
+    end
+    drybio[2] = drybio[4] + drybio[6] + drybio[8] + drybio[10]
+    drybio[3] = drybio[5] + drybio[7] + drybio[9] + drybio[11]
+    drybio[1] = drybio[2] + drybio[3] + drybio[12]
+    drybio[14] = drybio[12] + drybio[10] + drybio[11]
     return (v1, v4, v7)
 end
 
@@ -885,6 +994,14 @@ function _fiavbc_ecvol!(ecl, snap, i::Int, bf::Float32, cub::Float32, lft)
     return
 end
 
+# MTOPS of NATCRS's board call: TOPD (fvsvol.f:191), lowered to the sawlog top if the cubic call ran on that (nsvb.f:200).
+# Only an NSVB board equation reads it (the topwood logs of a tree without a sawlog count as board feet).
+function bf_call_mtops(c, sp::Int, d::Float32)::Float32
+    c.fvb.raw_bf || return c.sp_top_diam[sp]
+    m = c.fvb.bf_mtops[sp]
+    return d >= c.sp_scf_dbhmin[sp] ? min(m, c.sp_scf_topd[sp]) : m
+end
+
 # fvsvol.f:356-510, the NATCRS BF section under LFIANVB (BFPFLG = 0): VOLINITNVB with VEQNNB, MTOPP = BFTOPD,
 # STUMP = BFSTMP, PROD '01', SPFLG 0 — the board call never sees the NVB cubic call. The variant kernels evaluate their
 # board feet from the cubic standards where those equal the board ones (the default specs: TOPD = BFTOPD, STMP = BFSTMP),
@@ -899,7 +1016,7 @@ function _fiavbc_kernel_bf!(s::StandState; board_specs::Bool = true)
         board_specs && (c.sp_top_diam .= c.sp_bf_topd; c.sp_stump_ht .= c.sp_bf_stump)
         fill!(c.sp_bf_defect, 0f0); fill!(c.sp_bf_form0, 0f0); fill!(c.sp_bf_form1, 1f0)
         t.defect[1:m] .= 0
-        c.fvb.raw_bf = true
+        c.fvb.raw_bf = true; c.fvb.bf_mtops = topd
         _compute_volumes_kernel!(s)
     finally
         c.fvb.raw_bf = false

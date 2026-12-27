@@ -147,7 +147,7 @@ Base.@kwdef mutable struct FiaVbc
     merch_cards::Vector{Tuple{Int,NTuple{6,Float32}}} = Tuple{Int,NTuple{6,Float32}}[]   # (SPDECD isp, fields 4-9; NaN = blank)
     nvbeq::Vector{String} = String[]             # VEQNNC under METHC 10 (per species), set at SITSET
     sitset_done::Bool = false                    # NVB_REGION_CHECK + NVBEQDEF ran (fiavbc_sitset!)
-    carbfactor::Float32 = 0f0
+    carbfactor::Float32 = 0.475f0
     cur::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOCUR … (7) — this cycle's PCTILE totals (per acre, lb)
     rem::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOREM … (7) — this cycle's harvest removals
     sumdb::Int32 = Int32(0)                      # IVBCSUM (VBCSUMDB)
@@ -161,6 +161,7 @@ Base.@kwdef mutable struct FiaVbc
     last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
     first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
+    bf_mtops::Vector{Float32} = Float32[]        # TOPD(1:MAXSP) while raw_bf: the board call's MTOPS (fvsvol.f:191)
     raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
 end
 
@@ -1750,12 +1751,14 @@ mutable struct FFEParams
     # value ≥ 0 marks it user-set). The first-FFE-year habitat/site decay multipliers (fmcba.f DCYMLT/DKRADJ) scale ONLY the
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
+    so_snag_set::Bool     # SO: the first FMCBA has set ALLDWN/DECAYX/FALLX (−1 until then, so/fmvinit.f:227-229)
+    htr1::Float32         # HTR1 after a `SNAGBRK -1` card (_ffe_group_store!); NaN = the variant's fmvinit.f value
 end
 FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
-                        Matrix{Float32}(undef, 0, 0))
+                        Matrix{Float32}(undef, 0, 0), false, NaN32)
 
 """
 One scheduled FFE activity (fmin.f OPNEW codes 2505 MOISTURE, 2507 FLAMEADJ, 2525 FUELTRET, 2529 DROUGHT, 2538 FUELMODL,

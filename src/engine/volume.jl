@@ -1204,13 +1204,19 @@ function _compute_volumes_all!(s::StandState)
     east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates
     lvw = lv && !east && !_lorgvols(s)
     lvw && fill!(s.scratch.lv_vmax, 0f0)
-    r = _compute_volumes_kernel!(s)
     west = !east && !_lorgvols(s)
+    # ie/vols.f:207-208, organon/vols.f: SCFV(I) is never assigned here ⇒ the slot's value from an earlier FIAVBC stand
+    # stays (0 in any other run); the kernels write 0. ON/BC have their own vols.f, no FIAVBC.
+    t = s.trees; m = t.n + t.ndead
+    scfv = west && !(s.variant isa Ontario || s.variant isa BritishColumbia) && any(!iszero, view(t.saw_cuft_vol, 1:m)) ?
+           t.saw_cuft_vol[1:m] : nothing
+    r = _compute_volumes_kernel!(s)
     west && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 (nvel_natcrs.jl)
     if lvw
         legacy_vols_west!(s)
         legacy_vols_econ!(s, econ_log_capture(s))
     end
+    scfv === nothing || copyto!(t.saw_cuft_vol, scfv)
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
     # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).

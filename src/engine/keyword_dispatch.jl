@@ -168,18 +168,9 @@ function kw_nohtdreg!(s::StandState, rec::KeywordRecord)
     # initre.f:2605-2674: field 1 = species (SPDECD; <0 group / 0 or blank = all / >0 one), field 2 = invoke flag.
     # field 2 > 0 ⇒ LHTDRG[sp]=TRUE (invoke the HT-DBH calibration); blank/0 ⇒ LHTDRG[sp]=FALSE (= grinit default).
     invoke = length(rec.present) >= 2 && rec.present[2] && Float32(rec.values[2]) > 0f0
-    spfield = strip(rec.fields[1]); num = tryparse(Int, spfield)
-    setflag(sp) = (1 <= sp <= length(s.control.ht_drag_sp)) && (s.control.ht_drag_sp[sp] = invoke)
-    if isempty(spfield) || spfield == "0" || _spf_all(spfield)
-        fill!(s.control.ht_drag_sp, invoke)                 # all species
-    elseif num !== nothing && num < 0                       # species group −N
-        g = -num
-        (1 <= g <= length(s.control.sp_groups)) || return
-        for sp in s.control.sp_groups[g]; setflag(sp); end
-    else
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && setflag(Int(idx))
-    end
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return
+    fl = s.control.ht_drag_sp
+    _each_spdecd(sp -> (fl[sp] = invoke), s, isp, length(fl))
     return
 end
 
@@ -516,19 +507,9 @@ so `calibrate_diameter_growth!` skips the COR fit (the species uses its uncalibr
 0 unless set by HCOR2 — so the HT side is already inert here.)
 """
 function kw_nocalib!(s::StandState, rec::KeywordRecord)
-    spfield = strip(rec.fields[1]); num = tryparse(Int, spfield)
-    if isempty(spfield) || spfield == "0" || _spf_all(spfield)
-        fill!(s.control.dg_calib_sp, false)                 # all species
-    elseif num !== nothing && num < 0                       # species group −N
-        g = -num
-        (1 <= g <= length(s.control.sp_groups)) || return
-        for sp in s.control.sp_groups[g]
-            (1 <= sp <= length(s.control.dg_calib_sp)) && (s.control.dg_calib_sp[sp] = false)
-        end
-    else
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && (s.control.dg_calib_sp[idx] = false)
-    end
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return      # initre.f:2287
+    fl = s.control.dg_calib_sp
+    _each_spdecd(sp -> (fl[sp] = false), s, isp, length(fl))
     return
 end
 
@@ -652,7 +633,7 @@ end
 # LSPCWE so cwidth.f:67-74 replaces CWCALC by the user equation for that species' CRWDTH (see `cweqn_crwdth`).
 function kw_cweqn!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     wk6 = read_f10_record!(kr, 8)                         # READ(IREAD,1905) (WK6(I),I=1,8); IRECNT+1
-    isp = species_selector(s, isempty(rec.fields) ? "" : rec.fields[1])
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return       # initre.f:722
     tc = rec.present[2] ? Float32(rec.values[2]) : 0f0    # TC=ARRAY(2)
     c = s.control
     set!(sp) = (c.cweqn_on[sp] = true; c.cweqn_coef[1, sp] = tc; c.cweqn_coef[2:9, sp] .= wk6)
@@ -705,7 +686,7 @@ function kw_defect!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         c.do_cuft_vol = true; c.do_bdft_vol = true
     end
     pr[3] && v[3] > 0f0 && (c.defect_ignore_input = true)   # IGNDEF=1 (set before SPDECD, so even a bad species keeps it)
-    isp = species_selector(s, length(rec.fields) >= 2 ? rec.fields[2] : "")
+    isp = _spdecd_field(s, rec, 2); isp === nothing && return       # initre.f:4016
     nerr = 0
     function setone(sp)
         if idtype == 0 || idtype == 1
@@ -736,7 +717,7 @@ end
 # (codes still changed). JSP is what INTREE matches alpha tree species against (intree.f:245) and what the DBS
 # tables print as SpeciesFVS; keyword species fields decode against NSP (SPDECD), not JSP, so they are unaffected.
 function kw_spcodes!(s::StandState, rec::KeywordRecord, kr::KeywordReader, mordat::Bool)
-    isp = species_selector(s, isempty(rec.fields) ? "" : rec.fields[1])
+    isp = something(_spdecd_field(s, rec, 1), -999)       # initre.f:2200: −999 is < 0 too ⇒ a second FVS04
     isp < 0 && (errgro!(s, 4); return)                    # KEYDMP + ERRGRO(.TRUE.,4); GO TO 10
     nsp = nspecies(s.variant)
     a4(line, k) = (l = rpad(line, 4k); l[4k-3:4k])        # A4 field k (a short record is blank-padded)
@@ -957,7 +938,8 @@ function _kw_screen!(s::StandState, rec::KeywordRecord, flo::Int, fhi::Int, fsp:
     rec.present[fhi] && (c.scrn_hi = Float32(rec.values[fhi]))
     spf = length(rec.fields) >= fsp ? rec.fields[fsp] : ""
     (species_only_if_set && isempty(strip(spf))) && return
-    c.scrn_sp = species_selector(s, spf)
+    isp = spdecd(s, spf); isp === nothing && return       # initre.f:638, :4679 (SDLO/SDHI stay set)
+    c.scrn_sp = isp
     return
 end
 
@@ -1087,26 +1069,10 @@ function kw_sdimax!(s::StandState, rec::KeywordRecord)
     # vbase/initre.f:2968-2995 (VARACD CR/TT/UT only): field 7 = the stagnation indicator ISTAGF = INT(ARRAY(7)) for the
     # field-1 species (group / all / one, the same SPDECD decode as the max SDI below), whatever field 2 holds.
     stag = (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && length(pr) >= 7 && pr[7]
+    isp0 = _spdecd_field(s, rec, 1); isp0 === nothing && return      # initre.f:2907 (before PMSDIL/PMSDIU: the whole card is dropped)
     if (pr[2] && v[2] > 0f0) || stag
-        spfield = strip(rec.fields[1])
-        # FVS SPDECD (spdecd.f:97): a NUMERIC species field is the species SEQUENCE INDEX (ISP=IFIX(ARRAY)),
-        # NOT an FIA/alpha code. Parse as FLOAT (the field is written "19.0") then round — using tryparse(Int)
-        # missed "19.0" (⇒ nothing), and resolve_species mis-read "19" as FIA-19→wrong species. Parsing the
-        # float value ALSO makes the .key ("27") and yaml-roundtrip ("27.0") paths resolve identically.
-        numf = _spf_num(spfield)
-        num  = numf === nothing ? nothing : round(Int, numf)
         targets = Int[]
-        if isempty(spfield) || num == 0
-            append!(targets, 1:length(p.sp_sdi_def))    # all species (0 / blank)
-        elseif num !== nothing && num < 0               # species group −N
-            g = -num
-            (1 <= g <= length(s.control.sp_groups)) && append!(targets, s.control.sp_groups[g])
-        elseif num !== nothing && num > 0               # numeric field = species SEQUENCE INDEX (SPDECD)
-            push!(targets, num)
-        else                                            # alpha 2-char code
-            idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-            idx > 0 && push!(targets, idx)
-        end
+        _each_spdecd(sp -> push!(targets, sp), s, isp0, length(p.sp_sdi_def))
         for sp in targets
             (pr[2] && v[2] > 0f0 && 1 <= sp <= length(p.sp_sdi_def)) && (p.sp_sdi_def[sp] = Float32(v[2]))
             (stag && 1 <= sp <= length(s.calib.istagf)) && (s.calib.istagf[sp] = trunc(Int32, v[7]))
@@ -1532,6 +1498,19 @@ end
 _spdecd_fail(s::StandState, kw::AbstractString) = (errgro!(s, kw == "SPGROUP" ? 29 : 4); nothing)
 _spdecd_field(s::StandState, rec::KeywordRecord, k::Int) = spdecd(s, length(rec.fields) >= k ? rec.fields[k] : "")
 
+# The three-way species loop of every SPDECD caller: IS = 0 ⇒ all species, IS > 0 ⇒ that one, IS < 0 ⇒ the members of
+# SPGROUP −IS. `nsp` bounds the "all" loop (the Fortran loops 1..MAXSP; slots past the variant's species are unused).
+function _each_spdecd(f::F, s::StandState, isp::Integer, nsp::Integer = nspecies(s.variant)) where {F}
+    if isp == 0
+        for sp in 1:nsp; f(sp); end
+    elseif isp > 0
+        f(Int(isp))
+    elseif -isp <= length(s.control.sp_groups)
+        for sp in s.control.sp_groups[-isp]; f(Int(sp)); end
+    end
+    return
+end
+
 # initre.f parse of the THIN* keywords that kw_thin! / kw_if! schedule: returns the OPNEW PRMS tuple, or `nothing`
 # when initre rejects the record (ERRGRO + GOTO 10 — the keyword is ignored). EFF is the CUTEFF default in force
 # WHEN THE KEYWORD IS READ (CUTEFF is read-time, initre.f option 53), so blank efficiencies are filled here, not at
@@ -1654,38 +1633,6 @@ end
 const _THIN_PARSED = (Int32(1), Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(11),
                       Int32(12), Int32(13), Int32(14), Int32(15), Int32(16))
 
-# Decode a species keyword field into the `sp_field_matches` selector: 0 = all, −g = SPGROUP
-# group g, or the resolved 1-based species index. (Mirrors SPDECD's IS for a single field.)
-# SPDECD (spdecd.f:20-60): a species field whose alpha text is "ALL" (or blank/0) means ALL species (ISP=0), exactly like a
-# numeric 0. resolve_species("ALL") instead crosswalks the unknown code to the variant's "other" species, so every
-# per-species keyword handler that fell through to it applied the keyword to ONE unrelated species (or none).
-_spf_all(f::AbstractString) = uppercase(strip(f)) == "ALL"
-_spf_num(f::AbstractString) = _spf_all(f) ? 0.0 : tryparse(Float64, f)
-
-function species_selector(s::StandState, spfield::AbstractString)::Int
-    f = strip(spfield)
-    (isempty(f) || _spf_all(f)) && return 0
-    # SPDECD (spdecd.f:34-114): ISP = IFIX(ARRAY(IPOS)) — a NUMERIC species field is decoded by its
-    # numeric value, NOT by an alpha/FIA/PLANTS string match: negative = species GROUP code; 0 = ALL
-    # (or alpha code in KARD); a positive integer 1..MAXSP is the species SEQUENCE INDEX directly
-    # (ISP=IFIX(ARRAY); KARD=CNSP(ISP)); > MAXSP is an error (ignored here). Only a genuinely alpha
-    # field (non-numeric) falls through to the alpha/FIA/PLANTS decode.
-    x = tryparse(Float64, f)
-    if x !== nothing
-        isp = trunc(Int, x)
-        isp < 0 && return isp                       # species group code (handled by callers)
-        isp == 0 && return 0                        # ALL
-        return isp <= nspecies(s.variant) ? isp : 0 # positive = species index (SPDECD); > MAXSP ⇒ ignore
-    end
-    # SGDECD (sgdecd.f, called first by SPDECD): an alpha field equal to an SPGROUP name (NAMGRP, upper-cased and
-    # left-justified) is that group, ISP = −index — before any species-code match. jl stored the names but never
-    # looked them up, so a group named in a species field fell through to resolve_species (an unrelated species).
-    gk = findfirst(==(uppercase(String(f))), s.control.sp_group_names)
-    gk === nothing || return -gk
-    idx, _ = resolve_species(f, s.variant, s.species, s.coef)
-    return idx > 0 ? idx : 0
-end
-
 # OPTION 138 — SETSITE (initre.f:13800, act 120): schedule a mid-run site change. Field 1 = date
 # (calendar year, or cycle number < 1000), 2 = habitat type, 3 = BAMAX, 4 = species (SPDECD), 5 =
 # site index, 6 = site-index flag (0 = direct value, else % change), 7 = SDImax. OPNEW stores
@@ -1695,7 +1642,8 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
     date   = pr[1] ? nint(v[1]) : Int32(1)
     ihab   = pr[2] ? Float32(v[2]) : 0f0
     bamax  = pr[3] ? Float32(v[3]) : 0f0
-    isp    = Float32(species_selector(s, length(rec.fields) >= 4 ? rec.fields[4] : ""))
+    isp0   = _spdecd_field(s, rec, 4); isp0 === nothing && return   # initre.f:5731
+    isp    = Float32(isp0)
     si     = pr[5] ? Float32(v[5]) : 0f0
     siflag = pr[6] ? Float32(v[6]) : 0f0
     sdimax = pr[7] ? Float32(v[7]) : 0f0
@@ -2574,29 +2522,14 @@ kw_bfdefect!(s::StandState, rec::KeywordRecord) = _sched_defect!(s, rec, Int32(2
 # species (alpha/FIA/−group), field 2 = B0 (intercept), field 3 = B1 (slope). `b0`/`b1` are the
 # target per-species arrays. Only present fields are written (LNOTBK), preserving the 0/1 defaults.
 function _set_form!(s::StandState, b0::Vector{Float32}, b1::Vector{Float32}, rec::KeywordRecord)
-    spfield = strip(rec.fields[1])
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
     has0 = rec.present[2]; has1 = rec.present[3]
     v0 = Float32(rec.values[2]); v1 = Float32(rec.values[3])
     setone(sp) = @inbounds begin
         (1 <= sp <= length(b0)) || return
         has0 && (b0[sp] = v0); has1 && (b1[sp] = v1)
     end
-    fnum = _spf_num(spfield)        # numeric species field (may be "0." / "-1")
-    if fnum !== nothing
-        isp = round(Int, fnum)
-        if isp == 0                          # SPDECD IS=0 ⇒ all species
-            for sp in 1:length(b0); setone(sp); end
-        elseif isp < 0                       # −N ⇒ SPGROUP N
-            g = -isp
-            (1 <= g <= length(s.control.sp_groups)) || return
-            for sp in s.control.sp_groups[g]; setone(sp); end
-        else
-            setone(isp)
-        end
-    else                                     # alpha / FIA code
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && setone(Int(idx))
-    end
+    _each_spdecd(setone, s, isp)
     return
 end
 
@@ -2677,10 +2610,7 @@ function apply_voleqnum_overrides!(s::StandState)
         keep = v isa SoutheastAlaska || v isa BlueMountains || v isa CentralCalifornia || v isa CentralIdaho || v isa LakeStates
         for sp in 1:n
             (c.sp_methc[sp] == 10 && !(keep && !isempty(c.voleq_cf[sp]))) || continue
-            fia = _fiavbc_fia(s, sp)
-            v isa SoutheastAlaska && strip(s.coef.code_alpha[sp]) == "LS" && (fia = 94)      # ak/sitset.f:320
-            v isa SouthCentralOregon && fia == 478 && (fia = 475)                            # so/sitset.f:346
-            c.voleq_cf[sp] = nvbeqdef(s, fia)
+            c.voleq_cf[sp] = nvbeqdef(s, _nvbeq_fia(s, sp))
         end
     end
     if s.variant isa Southern
@@ -2812,7 +2742,7 @@ stream matches FVS when the event is stochastic.
 """
 function htgstp!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.htgstp_events) && return s
-    t = s.trees; bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
+    t = s.trees
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     for ev in _cycle_acts(s, s.control.htgstp_events)       # OPFIND(2,MYACT) order: (date, input order)
@@ -2827,7 +2757,6 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
             i2 = isct[sp, 2]
             for k in i1:i2
                 i = ind1[k]
-                t.tpa[i] <= 0f0 && continue
                 h = t.height[i]
                 (h <= ht1 || h > ht2) && continue
                 if prb <= 0.99999f0
@@ -2848,8 +2777,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
                         t.height[i] = toph
                         continue
                     end
-                    brk = s.variant isa Kootenai ? KT_BKRAT[sp] :
-                          s.variant isa Ontario ? on_bratio(sp, t.dbh[i], h) : bark_ratio(bark_a, bark_b, sp, t.dbh[i])   # kt/bratio.f BKRAT; canada/on/bratio.f BRATIO(IS,D,H)
+                    brk = variant_bratio(s, sp, t.dbh[i], h)                    # htgstp.f:80 BRATIO(IS,DBH(I),H)
                     d = t.dbh[i] * brk
                     if !(h < 25f0 || d < 6f0)              # tall enough to maybe break permanently
                         af = t.cuft_vol[i] / (0.00545415f0 * d * d * h)
@@ -3618,7 +3546,8 @@ const _FFE_REPORT_KEYWORDS = Set([
 function _snagfall!(s::StandState, rec::KeywordRecord)
     fs = s.fire; fs === nothing && return
     p = fs.params
-    spfield = strip(rec.fields[1])
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
+    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     has_fx = rec.present[2]; has_ad = rec.present[3]
     (has_fx || has_ad) || return
     fx = max(Float32(rec.values[2]), 0.001f0); ad = max(Float32(rec.values[3]), 0f0)
@@ -3627,22 +3556,7 @@ function _snagfall!(s::StandState, rec::KeywordRecord)
         has_fx && (p.snag_fallx_ovr[Int32(sp)] = fx)
         has_ad && (p.snag_alldwn_ovr[Int32(sp)] = ad)
     end
-    fnum = _spf_num(spfield)
-    if fnum !== nothing
-        isp = round(Int, fnum)
-        if isp == 0                                    # SPDECD IS=0 ⇒ all species
-            for sp in 1:length(s.species.class_codes[:, 1]); setone(sp); end
-        elseif isp < 0                                 # −N ⇒ SPGROUP N
-            g = -isp
-            (1 <= g <= length(s.control.sp_groups)) || return
-            for sp in s.control.sp_groups[g]; setone(sp); end
-        else
-            setone(isp)
-        end
-    else
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && setone(Int(idx))
-    end
+    _each_spdecd(setone, s, isp)
     return
 end
 
@@ -3655,27 +3569,44 @@ function _snagdcay!(s::StandState, rec::KeywordRecord)
     p = fs.params
     rec.present[2] || return
     dx = max(Float32(rec.values[2]), 0f0)
-    spfield = strip(rec.fields[1])
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
+    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     setone(sp) = @inbounds begin
         (1 <= sp <= length(s.species.class_codes[:, 1])) || return
         p.snag_decayx_ovr[Int32(sp)] = dx
     end
-    fnum = _spf_num(spfield)
-    if fnum !== nothing
-        isp = round(Int, fnum)
-        if isp == 0
-            for sp in 1:length(s.species.class_codes[:, 1]); setone(sp); end
-        elseif isp < 0
-            g = -isp
-            (1 <= g <= length(s.control.sp_groups)) || return
-            for sp in s.control.sp_groups[g]; setone(sp); end
-        else
-            setone(isp)
-        end
-    else
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && setone(Int(idx))
+    _each_spdecd(setone, s, isp)
+    return
+end
+
+# A species GROUP on SNAGBRK / FUELPOOL / SNAGPSFT / SNAGFALL / SNAGDCAY: fmin.f tests only `JSP .NE. 0`, so JSP = −g indexes the
+# per-species array itself and stores before its first element; the species of the group keep their values. /FMCOM/
+# (FMCOM.F77:326-350) fixes what is hit:
+#   SNAGPSFT  PSOFT(−g)  = PRDUFF(45−g), the array before PRSNAG and PSOFT (g ≤ 11: decay class 4, size 12−g)
+#   FUELPOOL  DKRCLS(−g) = DKR(44−g), an INTEGER 1-4 stored in a REAL (a decay rate of about 0)
+#   SNAGBRK   HTX(−g,1)  = HTR1 for g = 1, an unused HTIS slot for g > 1; HTX(−g,k) = HTX(MAXSP−g,k−1) for k = 2-4
+#   SNAGFALL  FALLX(−g)  = DSPDBH(MAXSP−g,19), which FMSADD skips (MAXHT = 0) and clears; ALLDWN(−g) is before the common
+#   SNAGDCAY  DECAYX(−g) = DBHS(2000−g), a snag slot in use only with more than 1970 snag records
+_ffe_group_psoft!(p::FFEParams, g::Int, v::Float32) = (_ensure_prduff!(p)[45 - g] = v; nothing)
+_ffe_group_dkrcls!(s::StandState, p::FFEParams, g::Int, v::Int32) = (_ensure_dkr!(s, p)[44 - g] = reinterpret(Float32, v); nothing)
+_snag_htr1(s::StandState) = (fs = s.fire; fs === nothing || isnan(fs.params.htr1) ? _snag_htr1(s.variant) : fs.params.htr1)
+# HTX(JSP,k) as fmin.f reads and stores it (JSP < 0 ⇒ the elements above). An element no one has set is SO's −1, else 0.
+_htx_unset(s::StandState) = s.variant isa SouthCentralOregon ? -1f0 : 0f0
+function _fm_htx(s::StandState, p::FFEParams, sp::Int, k::Int)::Float32
+    u = _htx_unset(s)
+    if sp < 0
+        k == 1 && return sp == -1 ? _snag_htr1(s) : 0f0
+        sp += nspecies(s.variant); k -= 1
     end
+    return get(p.snag_htx, Int32(sp), (u, u, u, u))[k]
+end
+function _fm_htx!(s::StandState, p::FFEParams, sp::Int, k::Int, v::Float32)
+    if sp < 0
+        k == 1 && (sp == -1 && (p.htr1 = v); return)
+        sp += nspecies(s.variant); k -= 1
+    end
+    u = _htx_unset(s)
+    p.snag_htx[Int32(sp)] = Base.setindex(get(p.snag_htx, Int32(sp), (u, u, u, u)), v, k)
     return
 end
 
@@ -3690,65 +3621,40 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
     p = fs.params
     # fmin.f:504-600 (opt 10) with the variant's own HTR1/HTR2/HTXSFT (fmvinit.f) — NOT a fixed 0.1: HTR1·HTX only cancels
     # against the height-loss step when both use the same constant, and the product is not bit-exact otherwise (NE HTR1 .015).
-    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     fld(i) = rec.present[i] ? Float32(rec.values[i]) : 0f0
     yi(i) = (x = Float32(trunc(Int, fld(i))); x < 1f0 ? 1f0 : x)            # YRS50/YRS30 = INT(ARRAY), clamp ≥ 1
     y50 = Float32[yi(2), yi(3)]; y30 = Float32[yi(4), yi(5)]                 # REAL YRS50(2), YRS30(2) (fmin.f:39)
-    spfield = strip(rec.fields[1])
-    nsp = length(s.species.class_codes[:, 1])
-    function setone(sp)
-        (1 <= sp <= nsp) || return
-        h1, h2, h3, h4 = get(p.snag_htx, Int32(sp), (0f0, 0f0, 0f0, 0f0))   # HTX(JSP,1:4): kept where a field is blank
+    isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
+    # LOG(0.5)/LOG(1 − MIN(0.9, HTX·HTR·HTXSFT)): the years a field left blank stands for
+    yrs(r, h) = flog(r) / flog(1f0 - min(0.9f0, h))
+    function setone(sp)                                              # HTR1 is read afresh: `SNAGBRK -1` changes it half-way
         # initially HARD snags (fmin.f:539-557)
         if rec.present[2]
-            h1 = (1f0 - fpow(0.5f0, 1f0 / y50[1])) / HTR1
-        elseif h1 != 0f0
-            y50[1] = flog(0.5f0) / flog(1f0 - min(0.9f0, h1 * HTR1))
+            _fm_htx!(s, p, sp, 1, (1f0 - fpow(0.5f0, 1f0 / y50[1])) / _snag_htr1(s))
         else
-            y50[1] = 999f0
+            h = _fm_htx(s, p, sp, 1); y50[1] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s)) : 999f0
         end
         if rec.present[4]
             y30[1] <= y50[1] && (y30[1] = y50[1] + 0.001f0)
-            h2 = (1f0 - fpow(0.6f0, 1f0 / (y30[1] - y50[1]))) / HTR2
-        elseif h2 != 0f0
-            y30[1] = y50[1] + flog(0.6f0) / flog(1f0 - min(0.9f0, h2 * HTR2))
+            _fm_htx!(s, p, sp, 2, (1f0 - fpow(0.6f0, 1f0 / (y30[1] - y50[1]))) / HTR2)
         else
-            y30[1] = 999f0
+            h = _fm_htx(s, p, sp, 2); y30[1] = h != 0f0 ? y50[1] + yrs(0.6f0, h * HTR2) : 999f0
         end
         # initially SOFT snags
         if rec.present[3]
-            h3 = (1f0 - fpow(0.5f0, 1f0 / y50[2])) / (HTR1 * HTXSFT)
-        elseif h3 != 0f0 && HTXSFT != 0f0
-            y50[2] = flog(0.5f0) / flog(1f0 - min(0.9f0, h3 * HTR1 * HTXSFT))
+            _fm_htx!(s, p, sp, 3, (1f0 - fpow(0.5f0, 1f0 / y50[2])) / (_snag_htr1(s) * HTXSFT))
         else
-            y50[2] = 999f0
+            h = _fm_htx(s, p, sp, 3); y50[2] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s) * HTXSFT) : 999f0
         end
         if rec.present[5]
             y30[2] <= y50[2] && (y30[2] = y50[2] + 0.001f0)
-            h4 = (1f0 - fpow(0.6f0, 1f0 / (y30[2] - y50[2]))) / (HTR2 * HTXSFT)
-        elseif h4 != 0f0 && HTXSFT != 0f0
-            y30[2] = y50[2] + flog(0.6f0) / flog(1f0 - min(0.9f0, h4 * HTR2 * HTXSFT))
+            _fm_htx!(s, p, sp, 4, (1f0 - fpow(0.6f0, 1f0 / (y30[2] - y50[2]))) / (HTR2 * HTXSFT))
         else
-            y30[2] = 999f0
+            h = _fm_htx(s, p, sp, 4); y30[2] = h != 0f0 ? y50[2] + yrs(0.6f0, h * HTR2 * HTXSFT) : 999f0
         end
-        p.snag_htx[Int32(sp)] = (h1, h2, h3, h4)
     end
-    fnum = _spf_num(spfield)
-    if fnum !== nothing
-        isp = round(Int, fnum)
-        if isp == 0
-            for sp in 1:nsp; setone(sp); end
-        elseif isp < 0
-            g = -isp
-            (1 <= g <= length(s.control.sp_groups)) || return
-            for sp in s.control.sp_groups[g]; setone(sp); end
-        else
-            setone(isp)
-        end
-    else
-        idx, _ = resolve_species(spfield, s.variant, s.species, s.coef)
-        idx > 0 && setone(Int(idx))
-    end
+    isp < 0 ? setone(isp) : _each_spdecd(setone, s, isp)
     return
 end
 
@@ -4140,14 +4046,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # field 1 = species (SPDECD), field 2 = PSOFT (proportion soft at creation, clamp [0,1]).
             if r.present[2]
                 ps = clamp(Float32(r.values[2]), 0f0, 1f0)
-                sel = species_selector(s, r.fields[1])
-                if sel > 0
-                    fs.params.psoft_ovr[Int32(sel)] = ps
-                elseif sel == 0
-                    @inbounds for sp in 1:length(s.species.class_codes[:, 1]); fs.params.psoft_ovr[Int32(sp)] = ps; end
-                elseif -sel <= length(s.control.sp_groups)
-                    for sp in s.control.sp_groups[-sel]; fs.params.psoft_ovr[Int32(sp)] = ps; end
-                end
+                sel = _spdecd_field(s, r, 1)                # fmin.f:1675
+                sel === nothing || (sel < 0 ? _ffe_group_psoft!(fs.params, -sel, ps) :
+                                    _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel))
             end
         elseif k == "SALVAGE"                              # remove snags (fmin.f:993, opt 20, act 2520)
             # field 1 = date, 2-7 = min DBH / max DBH / max age / OKSOFT (0=all,1=hard,2=soft) / PROP
@@ -4220,9 +4121,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "SALVSP"                               # salvage species cut/leave list (fmin.f:149, opt 1, act 2501)
             # field 1 = date, 2 = species (SPDECD: 0=all/idx/−group), 3 = flag (<1 cut-list, ≥1 leave-list).
             date = r.present[1] ? nint(r.values[1]) : Int32(1)
-            sel  = species_selector(s, length(r.fields) >= 2 ? r.fields[2] : "")
+            sel  = _spdecd_field(s, r, 2)                   # fmin.f:182
             mode = (r.present[3] && r.values[3] >= 1f0) ? 1f0 : 0f0
-            push!(s.control.schedule,
+            sel === nothing || push!(s.control.schedule,
                   ScheduledActivity(date, Int32(2501), (Float32(sel), mode, 0f0, 0f0, 0f0, 0f0)))
         elseif k == "FUELTRET"                             # fuel-treatment depth adjustment (fmin.f:1264, opt 25, act 2525)
             v = r.values
@@ -4266,18 +4167,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if r.present[2]
                 idec = Int(trunc(r.values[2]))
                 if 1 <= idec <= 4
-                    sel = species_selector(s, r.fields[1])
-                    if sel > 0
-                        fs.params.dkrcls_ovr[Int32(sel)] = Int32(idec)
-                    elseif sel == 0                        # 0 ⇒ all species
-                        @inbounds for sp in 1:length(s.species.class_codes[:, 1])
-                            fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)
-                        end
-                    elseif -sel <= length(s.control.sp_groups)  # −g ⇒ SPGROUP g
-                        for sp in s.control.sp_groups[-sel]
-                            fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)
-                        end
-                    end
+                    sel = _spdecd_field(s, r, 1)            # fmin.f:963
+                    sel === nothing || (sel < 0 ? _ffe_group_dkrcls!(s, fs.params, -sel, Int32(idec)) :
+                                        _each_spdecd(sp -> (fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)), s, sel))
                 end
             end
         elseif k == "SVIMAGES"                             # fmin.f:216-218 (opt 3): NFMSVPX = IFIX(field 1), blank keeps it
@@ -4293,7 +4185,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # 4 = CURRENT ht (HTIH — the snag's present top that truncates the fall cone in CWD1), 5 = age,
             # 6 = density stems/ac. 0/−999 species ⇒ ignored (fmin.f:1142). A pre-broken SNAGINIT snag
             # (`… 50 40 …` ⇒ HTDEAD 50 / HTIH 40) falls as the fat LOWER 40ft of a 50ft cone ⇒ more sz5.
-            sp = species_selector(s, r.fields[1])
+            sp = something(_spdecd_field(s, r, 1), 0)       # fmin.f:1131-1133: 0 and −999 ⇒ GOTO 10
             if sp > 0
                 v = r.values
                 d   = r.present[2] ? Float32(v[2]) : -1f0

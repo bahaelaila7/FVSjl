@@ -197,7 +197,7 @@ function natcrs_west(s::StandState, sp::Int, eqc::AbstractString, eqb::AbstractS
     mcf = merch ? max(vc.v4 + vc.v7, 0f0) : 0f0
     ht2cf = merch ? vc.ht1 : 0f0
     d >= c.sp_bf_dbhmin[sp] || return NatcrsVol(tcf, mcf, 0f0, tcf, ht2cf, 0f0)
-    vb = nvel_volinit(s, sp, eqb, d, h, bark, NvelCall(true, c.sp_bf_topd[sp], topd, c.sp_bf_stump[sp], live, brkht), htb;
+    vb = nvel_volinit(s, sp, eqb, d, h, bark, NvelCall(true, c.sp_bf_topd[sp], bf_call_mtops(c, sp, d), c.sp_bf_stump[sp], live, brkht), htb;
                       logs = lbf)
     bbfv = max(c.sp_methb[sp] == 9 ? vb.v10 : vb.v2, 0f0)            # fvsvol.f:514-520
     return NatcrsVol(tcf, mcf, bbfv, vb.v1 == 0f0 ? tcf : vb.v1, ht2cf, vb.ht1)

@@ -7,7 +7,9 @@ one line per case x output table (every table the oracle writes but FVS_Cases, a
 table's rows ordered by every column (CaseID excluded) — FVS_Error in its INSERT (rowid) order; REAL as big-endian
 IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows newline-terminated; 'absent'
 when the case writes no such table. test/integration/test_fiavbc.jl hashes FVSjl the same way.
-Oracle exit codes 0/10 (warnings) are kept (20 for the BC/ON FVS01 cases)."""
+Oracle exit codes 0/10 (warnings) are kept (20 for the BC/ON FVS01 cases and ie_m, ie_m2).
+The NOTRAP cases (several stands in one run, FIAVBC in some of them) stop the trapping oracle (SIGFPE in gradd.f, cuts.f, stats.f
+or fvs.f), so they run with the traps off: LD_PRELOAD of a library whose _gfortran_set_fpe does nothing ($NOTRAP)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 # Every variant, BC included, uses the strict FVS<v>_up (FVSbc_up writes the metric DB tables; the old private
@@ -16,6 +18,9 @@ ORACLE = {}
 STRICT = '/workspace/.fvsup/tmp/strict'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
+
+NOTRAP = {'ak_m', 'ec_m', 'ec_m2', 'ie_m', 'ie_m2', 'oc_m', 'op_m', 'wc_m', 'so_def', 'so_f'}
+NOTRAP_SO = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')
 
 def field(v):
     if v is None: return 'N'
@@ -41,10 +46,11 @@ with tempfile.TemporaryDirectory() as td:
             f = os.path.join(here, case + ext)
             os.path.exists(f) and shutil.copy(f, td)
         exe = ORACLE.get(v, f'{ODIR}/FVS{v}_up')
-        r = subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
+        pre = f'LD_PRELOAD={NOTRAP_SO} ' if case in NOTRAP else ''
+        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; {pre}timeout 300 {exe} --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # bc_proc/on_proc: the VBC*DB records are FVS01 INVALID KEYWORD errors in those builds (rc 20, expected)
-        assert r.returncode in ((0, 10, 20) if case in ('bc_proc', 'on_proc') else (0, 10)), f'{case}: oracle rc {r.returncode}'
+        assert r.returncode in ((0, 10, 20) if case in ('bc_proc', 'on_proc', 'ie_m', 'ie_m2') else (0, 10)), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         new = open(os.path.join(td, f'{case}.sum')).read()
         dst = os.path.join(here, f'{case}.sum.save')

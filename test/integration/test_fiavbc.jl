@@ -21,6 +21,11 @@
 #             top-killed (BRKHT), dead (HISTORY 8, DECAYCD) and cull woodland records (make_stand_dbs.py MODS)
 #   sn_ffe, ie_ffe, ne_ffe, ut_ffe   FIAVBC under the Fire and Fuels Extension: fmsvol.f FMSVL2 → NATCRS (METHC 10)
 #             snag/stem volumes, SALVAGE (fmsalv.f LMERCH harvested products) + SIMFIRE, the carbon reports
+#   {ak,cr,ec,ie,oc,op,wc,ws}_m, _m2, cr_n   several stands in one run, FIAVBC in some of them: what the stand before leaves behind
+#             (SCFV, the merchantable tops, METHC), the ecological province, the CR DVE and woodland equations
+#   so_def, so_f, so_fd, so_fdd, so_mbn, so_sn   SO: defect cards, the fire model's first year (DECAYX, HTX), snags
+#   {ie,cr,wc,ec,ak}_tk   TOPKILL and HTGSTOP: the reduced crown is stored as -ICR and CROWN keeps it (every crown.f); the
+#             permanent-kill test uses the variant's own BRATIO (htgstp.f:80); then a SIMFIRE, under FIAVBC
 # Goldens: test/fixtures/fiavbc/make_goldens.py (FVS{sn,ne,cs,ls,ie,pn,ut,cr,tt}_up 2026-12-23) — each .sum + SHA-256 of every output
 # table; the DSNin stands come from the tiered fixtures (make_stand_dbs.py).
 

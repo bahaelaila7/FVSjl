@@ -23,7 +23,12 @@
 #   ut_carB      a sampling weight on an exact tie in the .sum header (E15.7)
 #   ie_cutht2    a height-ranked thin resets the priorities for the next ones
 #   ie_cutorder  thins and SPECPREF / SPLEAVE out of date order   ie_cutht  a height range narrower than the DBH range ranks by HT (LPDBH)
-# Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25.
+#   ie_ecgrp*    HRVRVN for species groups by name: ecin.f:43 dimensions ISPGRP (10,52), not (30,92), so other species get the price;
+#                units 2-5, twelve groups (upstream issue 115)
+#   {sn,ie,wc}_spf*  the species field of the fire model's cards (spdecd.f): blank, unknown code, code, species group, FUELPOOL;
+#                a group writes to its own array slot (fmin.f), so SNAGFALL / SNAGDCAY by group change nothing
+#   {sn,ie,wc}_spb*  the same field on the base model's cards
+# Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25; ie_ecgrp*, *_spf*, *_spb* 2026-12-27.
 
 using Test, FVSjl, SQLite, SHA
 
@@ -64,7 +69,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 58
+    @test length(_KWT_CASES) == 92
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

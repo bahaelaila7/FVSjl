@@ -1943,6 +1943,62 @@ XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*1
 Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
 Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
 
+## Species groups on the fire snag keywords: fmin.f uses the group number as an array index (2026-12-27, not patched)
+
+SPDECD returns -g for species group g. SNAGFALL, SNAGBRK, SNAGDCAY, FUELPOOL and SNAGPSFT (fire/base/fmin.f:468-484, 517-568, 634-644, 965-976,
+1677-1694) test only `JSP .NE. 0` and then store to `FALLX(JSP)`, `HTX(JSP,k)` and so on, before the start of the array. The species of the
+group keep their values. What is overwritten follows from the layout of /FMCOM/ (FMCOM.F77:326-350):
+
+| Card for group g | Element hit | Effect |
+|---|---|---|
+| SNAGPSFT | PRDUFF(45-g), counted through the 11 x 4 table | the share of decay that becomes duff, class 4 for g <= 11 |
+| SNAGBRK | g = 1: HTR1; every g: HTX(MAXSP-g, 1 to 3) | the height-loss constant of all species, and the height loss of species MAXSP-g |
+| FUELPOOL | DKR(44-g), an integer stored in a real | a decay rate of about 0 for one size class |
+| SNAGFALL | DSPDBH(MAXSP-g,19); ALLDWN(-g) lies before the common block | none |
+| SNAGDCAY | DBHS(2000-g) | none below 1970 snag records |
+
+**Divergence from stock FVS:** none for the first three (keyword_dispatch.jl `_fm_htx!`, `_ffe_group_psoft!`, `_ffe_group_dkrcls!`). What SNAGFALL writes before
+the common block is ignored. Tests: test/fixtures/kwmethods, cases `*_spfgrp*`, `*_spfpool`.
+
+Two of these cards stop the trapping build (SIGFPE), and FVSjl goes on with the traps-off result:
+- FUELPOOL for a group: the integer in DKR is a denormal number when fmcwd.f or fmcba.f reads it (cases `*_spfpool`).
+- SNAGBRK for one species with only the years to the next 30 % (field 4 or 5), at or below the years to the first 50 %: fmin.f:539/559 sets
+  YRS30 = YRS50 + 0.001 and `(0.3/0.5)**(1./(YRS30-YRS50))` underflows (cases `*_spfcode`).
+
+**Divergence from stock FVS:** in these two, only that FVSjl does not stop.
+
+## FIAVBC and ECON defects reported upstream by others (#111, #113, #115; 2026-12-27)
+
+- econ/ecin.f:43 declares `ISPGRP(10,52)`; the array is (30,92). An HRVRVN card for a group prices other species (#115). FVSjl reproduces it. Patch:
+  docs/patches/up1227_ecin_carbfactor.patch (first hunk).
+- CARBFACTOR is a local that is never set for a species without a carbon factor (#111), and gradd.f DO 160 multiplies the biomass arrays in stands without
+  FIAVBC (second hunk of the same patch).
+- organon/vols.f: no sawlog carbon for most OC and OP trees (#113), described above.
+
+**Divergence from stock FVS:** CarbFrac, MerchCarb and SawCarb of a species without a carbon factor: live prints what is in memory, FVSjl uses 0.475.
+
+## SCFV and cuts.f:1777: sawlog cubic volume left over from an earlier FIAVBC stand (2026-12-27, not patched)
+
+Only the eastern vols.f and FIAVBC assign SCFV. In a western run with a FIAVBC stand first, the next stand without FIAVBC keeps the
+earlier values in the tree slots, and they reach its removed-volume columns. cuts.f:1777-1783 computes the sawlog removal behind the test on merchantable
+cubic, so a cut without merchantable cubic reports none.
+
+**Divergence from stock FVS:** none, with one exception not ported: a leftover SCFV above 0 with a DBH between BFMIND and BFTOPD (BFVOLUME cards) in a stand without FIAVBC.
+
+## volume/NVEL/nsvb.f NVB_EcoProv: binary search in an unsorted table (2026-12-27, not patched)
+
+District 61631 is in the table of ecological provinces but out of order, so the search misses it and the forest's province is used. FVSjl's
+table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Divergence from stock FVS:** none.
+
+## SO fire model: first-cycle cut and a stand without canopy (2026-12-27, not patched)
+
+- so/fmvinit.f:228 leaves DECAYX at -1 until the first FMCBA, which runs after the first cycle's CUTS. FMSCRO then has a negative
+  time to soften and books nothing: the crowns of trees left standing by a first-cycle cut (YARDLOSS) disappear, except for a species with a SNAGDCAY card.
+- fire/vbase/fmburn.f: FMCFIR returns early when the canopy bulk density is 0, with RFINAL as it was. A user crown-burn value still takes the
+  crown-fire branch, so flame length and scorch height come out 0 until a fire of the run has set RFINAL.
+
+**Divergence from stock FVS:** none.
+
 ## Insect models — which ones FVSjl runs, and why FVS no longer links them (2026-12-27)
 
 Every current FVS program links stubs (`ex*.f`) for the insect and rust models: a DFB, DFTM, MPB, BRUST or BMIN block gives FVS11 and changes nothing (WSBW is

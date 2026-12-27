@@ -1,0 +1,30 @@
+--- a/econ/ecin.f
++++ b/econ/ecin.f
+@@ -40,7 +40,7 @@
+      &           spId, spGrp, units, IRTNCD
+       integer, intent(in out) :: ICYC, IREAD, IRECNT, JOSTND
+       integer, dimension (MAX_RATES)        :: tmpDurations
+-      integer, intent(in), dimension(10,52) :: ISPGRP                    !See CONTRL.F77 for description & array dimensions
++      integer, intent(in), dimension(30,92) :: ISPGRP                    !See CONTRL.F77 for description & array dimensions
+       integer, parameter :: badCycle    =1, badUoM      =2, badValue=3,
+      &                      maxKeyWds   =4, revMaxKeyWds=5,
+      &                      revDuplicate=6, lbsDupSp    =7
+--- a/base/gradd.f
++++ b/base/gradd.f
+@@ -302,6 +302,8 @@
+          BFV(I)=BFV(I)*PROB(I)
+          MCFV(I)=MCFV(I)*PROB(I)
+          SCFV(I)=SCFV(I)*PROB(I)
++C     PRIVATE PATCH (FVSjl up1227): AS IN DO 170, ONLY UNDER FIAVBC
++         IF(LFIANVB) THEN
+          ABVGRD_BIO(I)=ABVGRD_BIO(I)*PROB(I)
+          MERCH_BIO(I)=MERCH_BIO(I)*PROB(I)
+          CUBSAW_BIO(I)=CUBSAW_BIO(I)*PROB(I)
+@@ -310,6 +312,7 @@
+          MERCH_CARB(I)=MERCH_CARB(I)*PROB(I)
+          CUBSAW_CARB(I)=CUBSAW_CARB(I)*PROB(I)
+          FOLI_CARB(I)=FOLI_CARB(I)*PROB(I)
++         ENDIF
+   160    CONTINUE
+       ENDIF
+       CALL PCTILE(ITRN,IND,CFV,WK3,OCVCUR(7))

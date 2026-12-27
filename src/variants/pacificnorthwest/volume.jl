@@ -98,9 +98,15 @@ function compute_volumes_pn!(s::StandState)
             # fvsvol.f:85-88: a LIVE top-killed tree passes BRKHT=ITRNC/100; NSVB trims VOL(1) and HT1PRD itself
             # (pn/vols.f:191 skips CFTOPK for 'NVB'; BFTOPK at vols.f:390 still runs, below)
             brk = (tkill && i <= t.n) ? Float32(t.trunc[i]) / 100f0 : 0f0
-            v = cr_nvb_vol(eq, d, hv; bark = bark, topd = topd, stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
+            v = cr_nvb_vol(eq, d, hv; bark = bark, topd = bf_call_mtops(c, sp, d), stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
                            ht2td = htb, log_bf = lbf, log_ft3 = lft)
             tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
+            if bfstmp != stmp                         # the board call's STUMP = BFSTMP (fvsvol.f:371)
+                hcf = htb[1]; lbf === nothing || empty!(lbf)
+                v = cr_nvb_vol(eq, d, hv; bark = bark, topd = bf_call_mtops(c, sp, d), stump = bfstmp, bftopd = bftopd,
+                               iregn = 6, brkht = brk, ht2td = htb, log_bf = lbf)
+                bf = max(v[2], 0f0); htb[1] = hcf
+            end
         else                                          # 616BEHW
             tcf, mcf, bf, htb[1], htb[2] = west_behre_natcrs(d, hv, bark, pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), c, sp; lbf = lbf, lft = lft)
         end

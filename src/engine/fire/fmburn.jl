@@ -175,33 +175,35 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # OH CURKIL 954.57 = PMORT·FMPROB 919.54 + CRBURN·(FMPROB−919.54); jl 919.54 ⇒ 2035 TPA 556 vs 654).
         if fire_carries && byram > 0f0 && !(s.variant isa Union{CentralStates,Southern})
             cf2 = canopy_bulk_density(s)
-            if cf2.cbd > 0f0 && cf2.actcbh >= 0
-                crb = crburn; rfinal = 0f0; hpa = 0f0
-                if crburn == -1f0 || !usrfl
-                    # FMBURN → FMCFIR(IYR,1,WMULT,INT(SWIND),…) (fmburn.f:510) on the S*(1) intermediates + HPA of the burn's
-                    # own FMFINT (midflame FWIND=SWIND·WMULT) — the same FMCFIR the FMPOFL path runs (`_pofl_fmcfir`).
-                    fb = _pofl_fmfint(s, models, mois, fwind, dpmod)
-                    cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
-                                      cf2.cbd, cf2.actcbh, dpmod)
-                    crb, rfinal, hpa, fire_type = cr.crburn, cr.rfinal, fb.hpa, cr.cftype
-                    # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
-                    # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
-                    # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
-                    s.control.ev_x.rfinal = cr.rfinal
-                    crburn >= 0f0 && (crb = crburn)                         # IF (UCRBURN .GE. 0) CRBURN = UCRBURN
+            # No canopy (CBD ≤ 0: no species counted in the canopy) ⇒ FMCFIR returns at once with CRBURN 0 and RFINAL as it
+            # was (FFE COMMON); a user CRBURN then still takes the FINTEN branch below, on that RFINAL — a flame of 0 when no
+            # fire of the run has set it yet.
+            crb = crburn; rfinal = 0f0; hpa = 0f0
+            if crburn == -1f0 || !usrfl
+                # FMBURN → FMCFIR(IYR,1,WMULT,INT(SWIND),…) (fmburn.f:510) on the S*(1) intermediates + HPA of the burn's
+                # own FMFINT (midflame FWIND=SWIND·WMULT) — the same FMCFIR the FMPOFL path runs (`_pofl_fmcfir`).
+                fb = _pofl_fmfint(s, models, mois, fwind, dpmod)
+                cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
+                                  cf2.cbd, cf2.actcbh, dpmod)
+                crb, hpa, fire_type = cr.crburn, fb.hpa, cr.cftype
+                # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
+                # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
+                # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
+                cf2.cbd > 0f0 && (s.control.ev_x.rfinal = cr.rfinal)
+                rfinal = s.control.ev_x.rfinal
+                crburn >= 0f0 && (crb = crburn)                         # IF (UCRBURN .GE. 0) CRBURN = UCRBURN
+            end
+            if crb > 0f0
+                crfrac = crb                                            # FMEFF crowning-kill fraction (fmeff.f CRBURN)
+                finten = 0f0
+                if !usrfl
+                    finten = ((hpa + cf2.tcload * 7744.8f0 * crb) * rfinal) / 60f0
+                    flb = 0.45f0 * fpow(finten, 0.46f0); flt = 0.2f0 * fpow(finten, 0.667f0)
+                    flame = flb + crb * (flt - flb)
+                    flmult != 1f0 && (flame = flame * flmult)
                 end
-                if crb > 0f0
-                    crfrac = crb                                            # FMEFF crowning-kill fraction (fmeff.f CRBURN)
-                    finten = 0f0
-                    if !usrfl
-                        finten = ((hpa + cf2.tcload * 7744.8f0 * crb) * rfinal) / 60f0
-                        flb = 0.45f0 * fpow(finten, 0.46f0); flt = 0.2f0 * fpow(finten, 0.667f0)
-                        flame = flb + crb * (flt - flb)
-                        flmult != 1f0 && (flame = flame * flmult)
-                    end
-                    (usrfl || flmult != 1f0) && (finten = _fmburn_finten_bisect(flame, crb))
-                    sch = _scorch_finten(finten, atemp, fwind)
-                end
+                (usrfl || flmult != 1f0) && (finten = _fmburn_finten_bisect(flame, crb))
+                sch = _scorch_finten(finten, atemp, fwind)
             end
         end
     end

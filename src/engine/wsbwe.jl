@@ -387,7 +387,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             # gets defoliated 3× ⇒ 0.15³ retained-biomass instead of 0.15). IS==0/-999 ⇒ 0 (ALL),
             # matching `IF (IS.EQ.-999.OR.IS.EQ.0) ARRAY(2)=0.0`. A nonhost IS (IBWSPM==7) is left
             # for the feeder's `is1>6` skip (bwein.f GOTO 10), same defoliation outcome.
-            spp  = Float32(species_selector(s, length(r.fields) >= 2 ? r.fields[2] : ""))
+            spp  = Float32(something(_spdecd_field(s, r, 2), 0))
             crn  = (r.present[3] && r.values[3] <= 15.0f0) ? Float32(r.values[3]) : 0.0f0
             new  = r.present[4] ? Float32(r.values[4]) : 0.0f0
             y1   = r.present[5] ? Float32(r.values[5]) : 0.0f0

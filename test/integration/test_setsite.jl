@@ -4,7 +4,7 @@
 # index (SITEAR, directly or as a % change, clamped ≥ 1) and optionally BAMAX / SDImax, then
 # recomputes the site-dependent DG constants (RCON = `dgcons!`). The new site index feeds both the
 # diameter- and height-growth models from that cycle on. Checks:
-#   1. UNIT — species_selector decodes the field (0/all, −group, index); the keyword schedules an
+#   1. UNIT — spdecd decodes the field (0/all, −group, index); the keyword schedules an
 #      act-120 ScheduledActivity with the right params;
 #   2. FORTRAN — a SETSITE that raises all-species site index 60→80 at 2000 matches live Fortran on
 #      every structural column (volume within ±Scribner Float32 noise) and changes the projection.
@@ -22,9 +22,9 @@ _ss_base(path) = [split(l) for l in eachline(path)
 @testset "SETSITE → scheduled mid-run site change" begin
     # 1. UNIT — selector decode + scheduling.
     s = FVSjl.StandState(FVSjl.Southern())
-    @test FVSjl.species_selector(s, "")  == 0      # blank ⇒ all
-    @test FVSjl.species_selector(s, "0") == 0      # 0 ⇒ all
-    @test FVSjl.species_selector(s, "-3") == -3    # group −3
+    @test FVSjl.spdecd(s, "")  == 0      # blank ⇒ all
+    @test FVSjl.spdecd(s, "0") == 0      # 0 ⇒ all
+    @test FVSjl.spdecd(s, "-3") == -3    # group −3
     # schedule a SETSITE at 2000, all species (field 4 blank), site index 80 (field 5), flag 0
     fields = fill("", 12); fields[1] = "2000"; fields[5] = "80"; fields[6] = "0"
     values = zeros(Float32, 12); values[1] = 2000f0; values[5] = 80f0; values[6] = 0f0

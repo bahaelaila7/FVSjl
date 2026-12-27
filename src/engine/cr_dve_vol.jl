@@ -362,7 +362,7 @@ function compute_volumes_cr!(s::StandState)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
             brk = (i <= t.n && t.trunc[i] > 0 && h >= 4.5f0) ? Float32(t.trunc[i]) / 100f0 : 0f0
             if bfstmp == stump
-                cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                cr_nvb_vol(eq, d, h; bark = vbark, topd = bf_call_mtops(c, sp, d), stump = stump, bftopd = bftopd, iregn = iregn,
                            brkht = brk, ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
             else                                       # the BF call's STUMP = BFSTMP (fvsvol.f:371)
                 vc = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,

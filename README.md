@@ -240,6 +240,18 @@ FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please 
 to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
 reported) as the underlying models.
 
+### Acknowledgements
+
+- **[fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern)**, the modernized Fortran fork of FVS led by
+  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). Going
+  through its issues and pull requests led to several fixes in FVSjl. Its
+  [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157) guards the height-to-diameter inverse in the
+  western variants too, and the mortality search when a pass removes nothing. Its
+  [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20) raised the species translation fault that
+  overwrites the habitat type. Checking those leads against FVS turned up further faults. Each one is listed, with its
+  source, in [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to the fault in the mortality search (VARMRT).
+
 ## How to cite
 
 GitHub's "Cite this repository" button gives a ready citation, taken from [CITATION.cff](CITATION.cff). In BibTeX:

@@ -775,7 +775,11 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
         @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
         return
     end
+    # HTGSTP's TOPKILL and the insect models store the reduced crown as -ICR on the record itself (htgstp.f:189): same bypass.
+    neg = any(i -> t.crown_pct[i] < 0, 1:t.n) ? Int32[min(t.crown_pct[i], Int32(0)) for i in 1:t.n] : nothing
+    neg === nothing || @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
     crown_ratio_update!(s, s.variant; kwargs...)
+    neg === nothing || @inbounds for i in eachindex(neg); neg[i] < 0 && (t.crown_pct[i] = -neg[i]); end
     (byp === nothing || isempty(byp)) && return
     t = s.trees
     @inbounds for j in 1:min(length(byp), t.n)
@@ -1121,7 +1125,12 @@ inventory reports (PRTRLS(1), SVSTART, FVSSTD), ahead of RDMN1(2) and the first 
 belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead records triple in cycle 2 (981 ≤ 1000).
 """
 function purge_inventory_dead!(s::StandState)
-    s.trees.ndead > 0 && (s.density.inv_dead = true; s.trees.ndead = 0)
+    t = s.trees
+    if t.ndead > 0
+        top = length(t.stale_saw) + 1                      # SCFV stays in the vacated slots IREC2..MAXTRE
+        @inbounds for k in 1:t.ndead; t.stale_saw[top - k] = t.saw_cuft_vol[t.n + k]; end
+        s.density.inv_dead = true; t.ndead = 0
+    end
     return s
 end
 
