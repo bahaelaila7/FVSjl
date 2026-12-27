@@ -160,6 +160,21 @@ quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISI
     return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
 end
 
+"""
+    _varmrt_passes(short, pass1) -> NPASS
+    _varmrt_step_up(temkil, temsum, pass1, minstp) -> step
+
+`NPASS=IFIX(SHORT/PASS1)+1` (cs/varmrt.f:257) and `NPASS=NPASS+MAX(MINSTP,IFIX((TEMKIL-TEMSUM)/PASS1))` (cs/varmrt.f:224)
+with the PASS1 = 0 guard. PASS1 = Σ PROB·EFFTR loses EFFTR for every record that is used up (`PASS1=PASS1-EFFTR(I)`),
+so it can cancel to 0 or to a rounding residue while trees and SHORT are left. Live then stops with SIGFPE: the
+quotient divides by zero or leaves INTEGER*4, or (1-EFFTR)**NPASS overflows for a very negative NPASS. jl goes to
+NPASS = 0 there, which guard A steps up from until the target is met. fvs-modern PR 157 raised the PASS1 = 0 case; it
+stops the search there, which leaves the cycle's kill short.
+"""
+@inline _varmrt_passes(short, pass1) = (q = short / pass1; abs(q) < 2147483648f0 ? trunc(Int, q) + 1 : 0)
+@inline _varmrt_step_up(temkil, temsum, pass1, minstp) =
+    (q = (temkil - temsum) / pass1; abs(q) < 2147483648f0 ? max(minstp, trunc(Int, q)) : minstp)
+
 # The 2026-12-25 VARMRT search guards (docs/patches/livecrash_varmrt_search.patch, all 16 copies: {sn,ne,cs,ls,cr,ca,ec,ws,
 # acd}/varmrt.f, canada/on/varmrt.f, ak/seamrt.f, bm/bmtmrt.f, nc/nwcmrt.f, so/scomrt.f, tt/ttmrt.f, ut/utmrt.f). TPAREM is
 # the TPA the passes can ever reach: Σ TPALFT over records with TPALFT > 0 and (1-EFFTR) < 1, the exact float limit of
@@ -197,9 +212,9 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     # (varmrt.f:200 PASS1=PASS1-EFFTR(I)), and the stock oracles then run NPASS=IFIX(SHORT/PASS1)+1 ≤ 0, a negative
     # REAL**INTEGER guess ⇒ TEMSUM < 0 ⇒ ADJUST=TEMKIL/TEMSUM < 0 ⇒ NPASS stepped further down ⇒ GO TO 110 applies
     # XKILL = TEMWK2·ADJUST (negative × negative = an EXTRA kill). There is NO PASS1 guard and NO TEMSUM<0 guard in
-    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. TEMSUM == 0 (the SIGFPE div-by-zero), PASS1 == 0 (SHORT/0)
-    # and a step (TEMSUM-TEMKIL)/PASS1 past INTEGER*4 (IFIX invalid, see _varmrt_step_down) are crash paths; jl keeps
-    # ADJUST=1 / stops / goes to the apply step there. The private oracles' crash guard is
+    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. TEMSUM == 0 (the SIGFPE div-by-zero), PASS1 == 0 (SHORT/0,
+    # see _varmrt_passes) and a step (TEMSUM-TEMKIL)/PASS1 past INTEGER*4 (IFIX invalid, see _varmrt_step_down) are crash
+    # paths; jl keeps ADJUST=1 / searches on from NPASS=0 / goes to the apply step there. The private oracles' crash guard is
     # `IF(TEMSUM .EQ. 0.)` (FVS upstream-1220 9f4c056d); the July patch's `.LE. 0.` also skipped this negative-TEMSUM
     # path — MEASURED FIA CS 286469543489998 cycle 4: TEMSUM −4.904, ADJUST −0.4232, NEW NPASS −42 (2054 TPA 483,
     # the .LE. build 490). MEASURED FVSls_new FIA 18655882010661
@@ -220,6 +235,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                     _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
+            (isfinite(temsum) || npass == 0) || (npass = 0; continue)    # (1-EFFTR)**NPASS overflow, the live SIGFPE (_varmrt_passes)
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
             if temsum == 0f0                         # _varmrt_temsum0 (docs/patches/livecrash_varmrt_search.patch, guard A)
                 tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
@@ -234,7 +250,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             elseif adjust > 1.2f0 && iswtch != 1
                 kilal = _varmrt_killall!(temwk2, efftr, tpa, killed, n, temkil, tparem)   # guard B
                 kilal && break
-                npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
+                npass += _varmrt_step_up(temkil, temsum, pass1, minstp); iswtch = 2
                 continue
             end
             break
@@ -254,8 +270,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             end
         end
         (short_v <= 0f0 || kilal) && break           # a kill-all round ends the search (guard B)
-        pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
-        npass = trunc(Int, short_v / pass1) + 1
+        npass = _varmrt_passes(short_v, pass1)
     end
     return sumkil
 end

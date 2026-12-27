@@ -40,7 +40,7 @@ end
     p2 = EC_HTDBH_P2[fidx, sp]; p3 = EC_HTDBH_P3[fidx, sp]; p4 = EC_HTDBH_P4[fidx, sp]
     hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))
     if h >= hat3
-        return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)   # htdbh.f:354 ALOG(..)*1./P4 = (x*1.)/P4
+        return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)   # htdbh.f:354
     else
         return (((h - 4.51f0) * 2.7f0) / (hat3 - 4.51f0)) + 0.3f0
     end
@@ -67,12 +67,12 @@ const EC_RG_REGYR = 10.0f0
 @inline function ec_smhtgf(ispc::Int, h::Float32, dtime::Float32, si::Float32)::Float32
     if ispc == 1                                       # WP — Chapman-Richards
         c1=0.375045f0; c2=0.92503f0; c3=-0.020796f0; c4=2.48811f0
-        effage = flog((1f0 - fpow(c1/si*h, 1f0/c4))/c2)/c3; agepdt = effage + dtime
+        effage = smhtgf_effage((1f0 - fpow(c1/si*h, 1f0/c4))/c2, c3); agepdt = effage + dtime   # smhtgf.f:125
         return (si/c1)*fpow(1f0-c2*fexp(c3*agepdt), c4) - (si/c1)*fpow(1f0-c2*fexp(c3*effage), c4)
     elseif ispc == 5                                   # RC — Chapman-Richards
         c1=0.752842f0; c2=1.0f0; c3=-0.0174f0; c4=1.4711f0
         e = (1f0 - fpow(c1/si*h, 1f0/c4))/c2
-        effage = e > 0f0 ? flog(e)/c3 : 100f0; agepdt = effage + dtime
+        effage = smhtgf_effage(e, c3); agepdt = effage + dtime   # smhtgf.f:159-164
         return (si/c1)*fpow(1f0-c2*fexp(c3*agepdt), c4) - (si/c1)*fpow(1f0-c2*fexp(c3*effage), c4)
     elseif ispc == 2 || ispc == 17
         return ((-3.97245f0 + 0.50995f0*si)/(28.11668f0-0.05661f0*si))*dtime

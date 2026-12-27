@@ -77,7 +77,7 @@ const TT_HT2 = Float32[-5.1651,-5.1651,-6.5129,-5.0000,-6.4818,-5.2223,-5.2223,-
 @inline function _tt_bimc_dk(hgt::Float32, hat3::Float32, p2::Float32, p3::Float32, p4::Float32)::Float32
     if hgt >= hat3
         # regent.f:885 DK=EXP(ALOG((ALOG(HK-4.5)-ALOG(P2))/(-1.*P3))*1./P4)  (·1./P4 ≡ /P4, L-to-R)
-        return fexp(flog((flog(hgt - 4.5f0) - flog(p2)) / (-p3)) / p4)
+        return curtis_arney_dbh(hgt - 4.5f0, p2, p3, p4)
     else
         # regent.f:888 DK=(((HK-4.51)*2.7)/(HAT3-4.51))+0.3 ; denom = 4.5+P2·exp(−P3·3^P4) − 4.51 = HAT3−4.51
         return (((hgt - 4.51f0) * 2.7f0) / (hat3 - 4.51f0)) + 0.3f0

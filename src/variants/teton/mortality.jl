@@ -62,6 +62,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                     _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
+            (isfinite(temsum) || npass == 0) || (npass = 0; continue)         # (1-EFFTR)**NPASS overflow (_varmrt_passes)
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
             if temsum == 0f0                                  # guard A (see _varmrt_killall!); TEMSUM<0 divides as FVS does
                 tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
@@ -78,7 +79,7 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                 iswtch == 1 && break
                 kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
                 kilal && (adjust = 1f0; break)
-                npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
+                npass += _varmrt_step_up(temkil, temsum, pass1, minstp); iswtch = 2
             else
                 break
             end
@@ -96,8 +97,8 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
             end
             killed[i] += temwk2[i]
         end
-        (short > 0f0 && pass1 != 0f0 && !kilal) || break             # ttmrt.f:232 has no PASS1 guard (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
-        npass = trunc(Int, short / pass1) + 1
+        (short > 0f0 && !kilal) || break
+        npass = _varmrt_passes(short, pass1)                 # ttmrt.f:232 (PASS1<0 ⇒ NPASS≤0 pass, as _varmrt!)
     end
     return
 end

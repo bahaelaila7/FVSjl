@@ -29,7 +29,7 @@ function so_smhtgf(sp::Int, d::Float32, h::Float32, cr1::Float32, dtime::Float32
     if sp == 1 || sp == 18                                  # WP / RC — Chapman-Richards age inversion
         c1, c2, c3, c4 = sp == 1 ? (0.375045f0, 0.92503f0, -0.020796f0, 2.48811f0) :
                                    (0.752842f0, 1.0f0, -0.0174f0, 1.4711f0)
-        effage = mode == 1 ? flog((1f0 - fpow(c1 / S * h, 1f0 / c4)) / c2) / c3 : 0f0
+        effage = mode == 1 ? smhtgf_effage((1f0 - fpow(c1 / S * h, 1f0 / c4)) / c2, c3) : 0f0   # smhtgf.f:72,206
         agepdt = effage + dtime
         hht1 = (S / c1) * fpow(1f0 - c2 * fexp(c3 * effage), c4)
         hht2 = (S / c1) * fpow(1f0 - c2 * fexp(c3 * agepdt), c4)

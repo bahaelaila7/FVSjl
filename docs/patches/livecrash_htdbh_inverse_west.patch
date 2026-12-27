@@ -1,0 +1,390 @@
+diff --git a/bm/htdbh.f b/bm/htdbh.f
+index 64fb5e9..963be02 100644
+--- a/bm/htdbh.f
++++ b/bm/htdbh.f
+@@ -166,7 +166,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/ca/htdbh.f b/ca/htdbh.f
+index e23435d..fe6f201 100644
+--- a/ca/htdbh.f
++++ b/ca/htdbh.f
+@@ -169,7 +169,19 @@ C----------
+       ELSE
+         HATZ = 4.5 + P2 * EXP(-1.*P3*Z**P4)
+         IF(H .GE. HATZ) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D=(((H-4.51)*(Z-0.3))/(4.5+P2*EXP(-1.*P3*(Z**P4))-4.51))+0.3
+         ENDIF
+diff --git a/canada/on/htdbh.f b/canada/on/htdbh.f
+index 9e46630..a2e849e 100644
+--- a/canada/on/htdbh.f
++++ b/canada/on/htdbh.f
+@@ -346,7 +346,19 @@ C----------
+           HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+           IF(H .GE. HAT3) THEN
+             IF(DEBUG) WRITE(JOSTND,*)' H= ',H,' HAT3= ',HAT3,' P2= ',P2
+-            D=EXP(ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++            IF(H-4.5 .LT. P2)THEN
++              D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++            ELSE
++              D=0.
++            ENDIF
++            IF(D .GT. 0.)THEN
++              D=EXP(ALOG(D) * 1./P4)
++            ELSE
++              D=-1.
++            ENDIF
+           ELSE
+             D=(((H-4.51)*(3.-DB))/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+DB
+           ENDIF
+diff --git a/ci/regent.f b/ci/regent.f
+index 12863fa..d78daad 100644
+--- a/ci/regent.f
++++ b/ci/regent.f
+@@ -1056,8 +1056,19 @@ C----------
+                 P4 = -0.2286
+                 HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+                 IF(HK .GE. HAT3) THEN
+-                  DK = EXP( ALOG((ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &                 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (HK-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                  IF(HK-4.5 .LT. P2)THEN
++                    DK=(ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)
++                  ELSE
++                    DK=0.
++                  ENDIF
++                  IF(DK .GT. 0.)THEN
++                    DK=EXP(ALOG(DK) * 1./P4)
++                  ELSE
++                    DK=-1.
++                  ENDIF
+                 ELSE
+                   DK = (((HK-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &                 -4.51))+0.3
+@@ -1066,8 +1077,19 @@ C----------
+                   DKK=D
+                 ELSE
+                   IF(H .GE. HAT3) THEN
+-                    DKK = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &                   1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                    IF(H-4.5 .LT. P2)THEN
++                      DKK=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++                    ELSE
++                      DKK=0.
++                    ENDIF
++                    IF(DKK .GT. 0.)THEN
++                      DKK=EXP(ALOG(DKK) * 1./P4)
++                    ELSE
++                      DKK=-1.
++                    ENDIF
+                   ELSE
+                     DKK = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &                   -4.51))+0.3
+diff --git a/ec/htdbh.f b/ec/htdbh.f
+index e7f84f9..4636efb 100644
+--- a/ec/htdbh.f
++++ b/ec/htdbh.f
+@@ -351,7 +351,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/nc/htdbh.f b/nc/htdbh.f
+index 3d8f3a7..3f60f49 100644
+--- a/nc/htdbh.f
++++ b/nc/htdbh.f
+@@ -83,7 +83,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/pn/htdbh.f b/pn/htdbh.f
+index f8ed267..2b30182 100644
+--- a/pn/htdbh.f
++++ b/pn/htdbh.f
+@@ -238,7 +238,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+           IF(H.GE.273.and.ISPC.EQ.6.and.(IFOR.EQ.1 .OR. IFOR.EQ.3)) 
+      &    D=(H-248)/.25
+         ELSE
+@@ -259,7 +271,19 @@ C----------
+       ELSE
+         HAT5 = 4.5 + P2 * EXP(-1.*P3*5.0**P4)
+         IF(H .GE. HAT5) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*4.7)/(4.5+P2*EXP(-1.*P3*(5.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/so/htdbh.f b/so/htdbh.f
+index 17310a5..8fc5d22 100644
+--- a/so/htdbh.f
++++ b/so/htdbh.f
+@@ -160,7 +160,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/tt/regent.f b/tt/regent.f
+index 1a67442..419fcd6 100644
+--- a/tt/regent.f
++++ b/tt/regent.f
+@@ -882,8 +882,19 @@ C----------
+                 ENDIF
+                 HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+                 IF(HK .GE. HAT3) THEN
+-                  DK = EXP( ALOG((ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &                 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (HK-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                  IF(HK-4.5 .LT. P2)THEN
++                    DK=(ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)
++                  ELSE
++                    DK=0.
++                  ENDIF
++                  IF(DK .GT. 0.)THEN
++                    DK=EXP(ALOG(DK) * 1./P4)
++                  ELSE
++                    DK=-1.
++                  ENDIF
+                 ELSE
+                   DK = (((HK-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &                 -4.51))+0.3
+@@ -892,8 +903,19 @@ C----------
+                   DKK=D
+                 ELSE
+                   IF(H .GE. HAT3) THEN
+-                    DKK = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &                   1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                    IF(H-4.5 .LT. P2)THEN
++                      DKK=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++                    ELSE
++                      DKK=0.
++                    ENDIF
++                    IF(DKK .GT. 0.)THEN
++                      DKK=EXP(ALOG(DKK) * 1./P4)
++                    ELSE
++                      DKK=-1.
++                    ENDIF
+                   ELSE
+                     DKK = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &                   -4.51))+0.3
+diff --git a/ut/regent.f b/ut/regent.f
+index b8b9284..1468876 100644
+--- a/ut/regent.f
++++ b/ut/regent.f
+@@ -441,8 +441,19 @@ C----------
+               ENDIF
+               HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+               IF(HK .GE. HAT3) THEN
+-                DK = EXP( ALOG((ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &               1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (HK-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                IF(HK-4.5 .LT. P2)THEN
++                  DK=(ALOG(HK-4.5)-ALOG(P2))/(-1.*P3)
++                ELSE
++                  DK=0.
++                ENDIF
++                IF(DK .GT. 0.)THEN
++                  DK=EXP(ALOG(DK) * 1./P4)
++                ELSE
++                  DK=-1.
++                ENDIF
+               ELSE
+                 DK = (((HK-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &               -4.51))+0.3
+@@ -451,8 +462,19 @@ C----------
+                 DKK=D
+               ELSE
+                 IF(H .GE. HAT3) THEN
+-                  DKK = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) *
+-     &                 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++                  IF(H-4.5 .LT. P2)THEN
++                    DKK=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++                  ELSE
++                    DKK=0.
++                  ENDIF
++                  IF(DKK .GT. 0.)THEN
++                    DKK=EXP(ALOG(DKK) * 1./P4)
++                  ELSE
++                    DKK=-1.
++                  ENDIF
+                 ELSE
+                   DKK = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))
+      &                 -4.51))+0.3
+diff --git a/wc/htdbh.f b/wc/htdbh.f
+index 5267f43..4c1bf73 100644
+--- a/wc/htdbh.f
++++ b/wc/htdbh.f
+@@ -312,7 +312,19 @@ C----------
+       ELSE
+         HAT3 = 4.5 + P2 * EXP(-1.*P3*3.0**P4)
+         IF(H .GE. HAT3) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D = (((H-4.51)*2.7)/(4.5+P2*EXP(-1.*P3*(3.**P4))-4.51))+0.3
+         ENDIF
+diff --git a/ws/htdbh.f b/ws/htdbh.f
+index a808943..7f47d06 100644
+--- a/ws/htdbh.f
++++ b/ws/htdbh.f
+@@ -165,7 +165,19 @@ C----------
+       ELSE
+         HATZ = 4.5 + P2 * EXP(-1.*P3*Z**P4)
+         IF(H .GE. HATZ) THEN
+-          D = EXP( ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)
++C  A HEIGHT AT OR ABOVE THE ASYMPTOTE (H-4.5 >= P2) HAS NO DIAMETER ON
++C  THE CURVE, AND ALOG OF THE RATIO STOPS THE RUN. RETURN -1., WHICH
++C  REGENT TREATS LIKE A NEGATIVE WYKOFF INVERSE.
++          IF(H-4.5 .LT. P2)THEN
++            D=(ALOG(H-4.5)-ALOG(P2))/(-1.*P3)
++          ELSE
++            D=0.
++          ENDIF
++          IF(D .GT. 0.)THEN
++            D=EXP(ALOG(D) * 1./P4)
++          ELSE
++            D=-1.
++          ENDIF
+         ELSE
+           D=(((H-4.51)*(Z-0.3))/(4.5+P2*EXP(-1.*P3*(Z**P4))-4.51))+0.3
+         ENDIF

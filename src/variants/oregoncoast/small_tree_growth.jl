@@ -108,7 +108,7 @@ const OC_HD_SPLINE = Float32[
 @inline function oc_hd_diam(sp::Int, h::Float32)::Float32
     p2 = OC_CURARN1[sp]; p3 = OC_CURARN2[sp]; p4 = OC_CURARN3[sp]; z = OC_HD_SPLINE[sp]
     hatz = 4.5f0 + p2*fexp(-p3*fpow(z, p4))
-    return h >= hatz ? fexp(flog((flog(h - 4.5f0) - flog(p2))/(-p3)) / p4) :
+    return h >= hatz ? curtis_arney_dbh(h - 4.5f0, p2, p3, p4) :
                        ((h - 4.51f0)*(z - 0.3f0))/(hatz - 4.51f0) + 0.3f0
 end
 # (oc_htdbh_height MODE=0 — height from DBH — is defined in organon_cratet.jl and reused by the FFE

@@ -164,6 +164,7 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
                     _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
+            (isfinite(temsum) || npass == 0) || (npass = 0; continue)    # (1-EFFTR)**NPASS overflow (_varmrt_passes)
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
             if temsum == 0f0                         # guard A (see _varmrt_killall!)
                 tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
@@ -181,7 +182,7 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
                 iswtch == 1 && break
                 kilal = _varmrt_killall!(temwk2, efftr, t.tpa, killed, n, temkil, tparem)   # guard B
                 kilal && break
-                npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
+                npass += _varmrt_step_up(temkil, temsum, pass1, minstp); iswtch = 2
                 continue
             end
             break
@@ -205,7 +206,7 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
             end
         end
         (short_v <= 0f0 || kilal) && break
-        npass = trunc(Int, short_v / pass1) + 1
+        npass = _varmrt_passes(short_v, pass1)
     end
     return sumkil
 end

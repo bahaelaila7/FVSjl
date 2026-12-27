@@ -92,3 +92,21 @@ end
     @test nbad == 0
     @test nshort == 0
 end
+
+# PASS1 = Σ PROB·EFFTR − EFFTR of each used-up record cancels to 0 or to a rounding residue: `IFIX(SHORT/PASS1)` (cs/varmrt.f:257)
+# divides by zero or leaves INTEGER*4. The search-guarded Fortran still stops with SIGFPE on each of these two-record lists
+# (constructed: PROB, TOKILL chosen so that PASS1 cancels), so there is no golden; jl must reach the target with finite kills.
+@testset "VARMRT search: PASS1 cancels to about 0" begin
+    inl = split(read(joinpath(_VS_DIR, "pass1_cancel.in"), String), '\n'; keepempty = false); p = Ref(2)
+    for _ in 1:parse(Int, inl[1])
+        h = split(inl[p[]]); n = parse(Int, h[1])
+        recs = [(parse(Int, f[1]), parse(Int, f[2]), _vs_f(f[3]), _vs_f(f[4]), _vs_f(f[5]), 5f0) for f in split.(inl[p[]+1:p[]+n])]
+        p[] += n + 1
+        c = (; avh = _vs_f(h[2]), tokill = _vs_f(h[3]), recs)
+        _, killed, _ = _vs_run("cs", c)
+        @test all(isfinite, killed) && all(i -> 0f0 <= killed[i] <= recs[i][5], 1:n)
+        @test isapprox(sum(killed), c.tokill; rtol = 1f-4)
+    end
+    @test FVSjl._varmrt_passes(3f0, 0f0) == 0 && FVSjl._varmrt_passes(3f0, 1f-20) == 0 && FVSjl._varmrt_passes(3f0, 0.7f0) == 5
+    @test FVSjl._varmrt_step_up(3f0, 0f0, 0f0, 2) == 2 && FVSjl._varmrt_step_up(3f0, 1f0, 0.1f0, 2) == 19 + 1
+end

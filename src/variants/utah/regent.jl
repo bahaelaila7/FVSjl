@@ -156,7 +156,7 @@ function _ut_rg_dk_dg(s, c, sd, sp::Int, d::Float32, h::Float32, hk::Float32, ht
         if !s.control.ht_drag_sp[sp] || c.ht_dbh_iabflg[sp] == 1
             p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
             hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))
-            ca(hh) = hh >= hat3 ? fexp(flog((flog(hh - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4) :
+            ca(hh) = hh >= hat3 ? curtis_arney_dbh(hh - 4.5f0, p2, p3, p4) :
                                   ((hh - 4.51f0) * 2.7f0) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3f0, p4)) - 4.51f0) + 0.3f0
             dk = ca(hk)
             dkk = h <= 4.5f0 ? d : ca(h)
@@ -313,7 +313,7 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 if !s.control.ht_drag_sp[sp] || c.ht_dbh_iabflg[sp] == 1
                     p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
                     hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))
-                    dk = hk >= hat3 ? fexp(flog((flog(hk - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4) :
+                    dk = hk >= hat3 ? curtis_arney_dbh(hk - 4.5f0, p2, p3, p4) :
                                       (((hk - 4.51f0) * 2.7f0) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3f0, p4)) - 4.51f0)) + 0.3f0
                 end
             else

@@ -42,7 +42,7 @@ end
     p2 = WS_HTDBH_P2[sp]; p3 = WS_HTDBH_P3[sp]; p4 = WS_HTDBH_P4[sp]; z = WS_HTDBH_SPLINE[sp]
     hatz = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(z, p4))
     if h >= hatz
-        return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)   # ALOG(..)*1./P4, left to right
+        return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)
     else
         return (((h - 4.51f0) * (z - 0.3f0)) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(z, p4)) - 4.51f0)) + 0.3f0
     end

@@ -1275,6 +1275,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # initre.f:2402-2412: CPVREF = field 7 (I10) or blank; a non-blank field 2 runs HABTYP (its ERRGRO branches).
     p.pv_ref = rec.present[7] ? string(trunc(Int, v[7])) : ""
     if rec.present[2]
+        p.spctrn_itype = 0                                 # HABTYP writes ITYPE (tree records read before this card)
         # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
         r56 = s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
         habtyp_errors!(s, r56 ? rec.fields[2] : strip(rec.fields[2]), p.pv_ref, trunc(Int, v[2]))
@@ -5152,6 +5153,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
     s.plot.user_forest_code == 0 && _stdinfo_forkod!(s)    # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD, after FVS08/09, before HABTYP
     s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03
     if !s.control.habtyp_done
+        s.plot.spctrn_itype = 0                            # HABTYP writes ITYPE after the tree records did
         habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)
         # sn/habtyp.f:135-144: that call also leaves PCOM = SNECU(122), 231DD (its DG, site and fuel terms)
         s.variant isa Southern && (s.plot.eco_unit = rpad(resolve_eco_unit("", 0), 10))

@@ -45,12 +45,12 @@ end
     p2 = PN_HTDBH_P2[ifor, sp]; p3 = PN_HTDBH_P3[ifor, sp]; p4 = PN_HTDBH_P4[ifor, sp]
     if _pn_df_spline5(ifor, sp)                                           # htdbh.f:260-266
         hat5 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(5.0f0, p4))
-        h >= hat5 && return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)
+        h >= hat5 && return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)
         return (((h - 4.51f0) * 4.7f0) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(5.0f0, p4)) - 4.51f0)) + 0.3f0
     end
     hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))                         # htdbh.f:238-246
     if h >= hat3
-        d = fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)
+        d = curtis_arney_dbh(h - 4.5f0, p2, p3, p4)
         (h >= 273f0 && sp == 6 && (ifor == 1 || ifor == 3)) && (d = (h - 248f0) / 0.25f0)
         return d
     else

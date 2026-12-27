@@ -142,6 +142,11 @@ function compute_forest_type!(st::StandState)
     s, iszcl, istcl = _stkval_stocking(st)
     st.plot.size_class = iszcl; st.plot.stocking_class = istcl
     ift = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    # fortyp.f:516-520: nonstocked on the ITG groups' stocking sets both classes to 5, whatever STKVAL found: TOTSTK of STKVAL
+    # also counts species with a blank FIAJSP (ON CH/NC/SO), which are in no group. Skipped by the :190 exit.
+    if ift == 999 && !(st.plot.forest_type_const && st.control.cycle > 1)
+        st.plot.size_class = 5; st.plot.stocking_class = 5
+    end
     # fortyp.f:1146-1154 (and :190): the user's forest type stands at the inventory (LSTART), and in every cycle with LFLAGV
     uft = st.plot.user_forest_type
     (st.plot.forest_type_const || (st.control.cycle == 0 && uft > 0)) && (ift = uft)

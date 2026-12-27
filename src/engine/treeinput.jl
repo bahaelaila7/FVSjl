@@ -88,6 +88,13 @@ end
 # The rest of a unit, one READ at a time: the reader stops at the -999 record, and the unit stays just after it.
 _unit_lines(next!) = Iterators.takewhile(!isnothing, (next!() for _ in Iterators.countfrom()))
 
+"OP: a tree code without a crosswalk target overwrites ITYPE with the code format (`spctrn_no_target`); the last one stays."
+@inline function spctrn_itype!(s::StandState, code, idx::Integer, fmt::Integer)
+    s.variant isa Olympic && idx == other_species(s.variant) || return nothing
+    spctrn_no_target(isempty(strip(code)) ? "OT" : code, s.variant, s.species, s.coef) && (s.plot.spctrn_itype = Int32(fmt))
+    return nothing
+end
+
 """
     ingest_tree_records!(s, records; metric, db, irdplv, org) -> Int
 
@@ -161,6 +168,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
                 k = Int(p.n_site_trees)
                 sidx, sfmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)   # intree.f:235-260 (JSPIN/JSPINDEF)
                 p.sp_format[sidx] = sfmt
+                spctrn_itype!(s, rec.species_code, sidx, sfmt)
                 p.sp_format_default <= 0 && (p.sp_format_default = sfmt)
                 p.site_trees[k, 1] = Float32(sidx); p.site_trees[k, 2] = rec.dbh
                 p.site_trees[k, 3] = rec.height;    p.site_trees[k, 4] = rec.birth_age
@@ -198,6 +206,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
 
         idx, fmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)
         p.sp_format[idx] = fmt
+        spctrn_itype!(s, rec.species_code, idx, fmt)
         p.sp_format_default <= 0 && (p.sp_format_default = fmt)
 
         # intree.f:457-490: a seedling record with no DBH (0 < HT < 4.5) is dubbed DBH 0.1; then LDELTR drops a

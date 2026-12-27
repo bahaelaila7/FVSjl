@@ -1,0 +1,17 @@
+diff --git a/vie/spctrn.f b/vie/spctrn.f
+index b321ffa..2245c5a 100644
+--- a/vie/spctrn.f
++++ b/vie/spctrn.f
+@@ -1351,11 +1351,11 @@ C----------
+   200 CONTINUE
+   300 CONTINUE
+       IF(JSPINDEF.LE.0)JSPINDEF=IJSPIN
+-      JSPIN(ISPC1)=IJSPIN
+ C----------
+ C  IN THE EVENT THAT EXECUTABLE IS THE OLD 11 SPECIES SORNEC VARIANT
+ C  SET ISPC1 EQUAL TO MAXSP
+ C----------
+       IF(ISPC1.EQ.0)ISPC1=MAXSP
++      JSPIN(ISPC1)=IJSPIN
+       RETURN
+       END

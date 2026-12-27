@@ -1,0 +1,28 @@
+diff --git a/ak/regent.f b/ak/regent.f
+index c774b26..92b4fff 100644
+--- a/ak/regent.f
++++ b/ak/regent.f
+@@ -412,8 +412,7 @@ C  SUPPLIED MULTIPLIERS, AND CHECK TO SEE IF COMPUTED VALUE
+ C  IS WITHIN BOUNDS.
+ C----------
+           IF(DK.LT.0.0 .OR. DKK.LT.0.0)THEN
+-            DG(K)=HTG(K)*0.2*BARK*XRDGRO
+-            DK=D+DG(K)
++            DGSM=HTG(K)*0.2*BARK*XRDGRO
+           ELSE
+             DGSM = (DK-DKK)*BARK*XRDGRO
+           ENDIF
+diff --git a/nc/regent.f b/nc/regent.f
+index 70ca0d6..25fab65 100644
+--- a/nc/regent.f
++++ b/nc/regent.f
+@@ -288,8 +288,7 @@ C         AT THIS POINT.
+ C----------
+           BARK=BRATIO(ISPC,DBH(K),HT(K))
+           IF(DK.LT.0. .OR. DKK.LT.0.)THEN
+-            DG(K)=HTG(K)*0.2*BARK*XRDGRO
+-            DK=D+DG(K)
++            DGSM=HTG(K)*0.2*BARK*XRDGRO
+           ELSE
+             DGSM=(DK-DKK)*BARK*XRDGRO
+           ENDIF

@@ -950,6 +950,7 @@ mutable struct PlotData
     # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
     rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
     rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
+    spctrn_itype::Int32             # OP: the ITYPE a tree code of `spctrn_no_target` left there, 0 = none — `cur_itype`
     ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
     # The user's forest type (MODTYPE field 3, StandInit FOREST_TYPE): IFORTP as INITRE leaves it, 0 = none. `forest_type` is IFORTP now.
     user_forest_type::Int32
@@ -972,7 +973,7 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
-        false, false, Int32(0),         # rd_itype3, rcon_itype3, ci_itype
+        false, false, Int32(0), Int32(0),   # rd_itype3, rcon_itype3, spctrn_itype, ci_itype
         Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
 end
@@ -982,7 +983,7 @@ end
 
 /PLOT/ ITYPE as it is now, for the readers FVS runs every cycle (fire model, establishment). CI's ITYPE: `ci_itype`.
 """
-cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : Int(p.habitat_input)
+cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : p.spctrn_itype > 0 ? Int(p.spctrn_itype) : Int(p.habitat_input)
 
 """
     con_itype(p::PlotData) -> Int

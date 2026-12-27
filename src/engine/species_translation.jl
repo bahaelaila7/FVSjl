@@ -30,6 +30,23 @@ the code matched). Pure. Ported from spctrn.f.
 """
 function translate_species(code::AbstractString, variant::AbstractVariant,
                            sp::SpeciesData, coef::SpeciesCoefficients)
+    idx, fmt = _spctrn(code, variant, sp, coef)
+    return (idx == 0 ? other_species(variant) : idx, fmt)       # vie/spctrn.f:1359 IF(ISPC1.EQ.0)ISPC1=MAXSP
+end
+
+"""
+    spctrn_no_target(code, variant, sp, coef) -> Bool
+
+The crosswalk sends `code` to a target that is not a species of the variant. Only OP has such targets: its column 21 says
+WA (FIA 352, 360, PLANTS M) and PB (FIA 370, 375, 378), which are PN codes. SPCTRN then stores the code format with
+ISPC1 = 0 (vie/spctrn.f:1354 `JSPIN(ISPC1)=IJSPIN`), and the word ahead of JSPIN in COMMON /PLOT/ (PLOT.F77) is ITYPE, the
+habitat index that the fire model reads: see `spctrn_itype` in PlotData. fvs-modern PR 20 raised the missing guard.
+"""
+spctrn_no_target(code::AbstractString, variant::AbstractVariant, sp::SpeciesData, coef::SpeciesCoefficients) =
+    first(_spctrn(uppercase(strip(code)), variant, sp, coef)) == 0
+
+# SPCTRN up to label 300: the index is 0 when the crosswalk's target is not one of the variant's species.
+function _spctrn(code::AbstractString, variant::AbstractVariant, sp::SpeciesData, coef::SpeciesCoefficients)
     c   = rstrip(code)
     col = spctrn_column(variant)
     target = "XX"
@@ -53,7 +70,7 @@ function translate_species(code::AbstractString, variant::AbstractVariant,
             return (Int32(j), fmt)
         end
     end
-    return (other_species(variant), fmt)
+    return (Int32(0), fmt)
 end
 
 """

@@ -137,6 +137,36 @@ end
 end
 
 """
+    curtis_arney_dbh(hbh, p2, p3, p4) -> D
+
+The Curtis-Arney height-to-diameter inverse above the small-tree segment, for every variant that has one. `hbh` is
+the height above breast height, `H-4.5`:
+`D = EXP(ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3)) * 1./P4)` (cs/htdbh.f:429, bm/htdbh.f:169, ca:172, ec:354, nc:86,
+pn:241,262, so:163, wc:315, ws:168, canada/on:349, ci/regent.f:1059,1069, tt/regent.f:885,895, ut/regent.f:444,454).
+REAL*4, left to right: (ALOG(..)*1.)/P4, not ·(1/P4).
+
+A height at or above the asymptote (H-4.5 >= P2) has no diameter on the curve, and ALOG of the non-positive ratio
+stops live with SIGFPE. Only there this returns -1. REGENT treats a negative DK/DKK as "no diameter" already (its
+Wykoff inverse gives one above that curve's asymptote): DG = HTG*0.2*BARK, or 0 in the CA-type branches
+(docs/patches/livecrash_htdbh_inverse_west.patch). The eastern `_htdbh_dbh` clamps instead.
+"""
+@inline function curtis_arney_dbh(hbh::Float32, p2::Float32, p3::Float32, p4::Float32)::Float32
+    ratio = hbh < p2 ? (flog(hbh) - flog(p2)) / (-1f0 * p3) : 0f0
+    return ratio > 0f0 ? fexp((flog(ratio) * 1f0) / p4) : -1f0
+end
+
+"""
+    smhtgf_effage(e, c3) -> EFFAGE
+
+Effective age of a small tree on a Chapman-Richards site curve, `ALOG(e)/C3` with `e = (1-(C1/SI*H)**(1/C4))/C2`
+({bm,ec,so}/smhtgf.f). A tree at or above the curve's asymptote SI/C1 has `e <= 0`. USFS guards that in one place, EC
+western redcedar (ec/smhtgf.f:159-164, EFFAGE = 100.); the white pine cases (bm:97, ec:125, so:72) and SO redcedar
+(so:206) have no guard and live stops with SIGFPE. jl uses the redcedar rule in all of them
+(docs/patches/livecrash_smhtgf_effage.patch).
+"""
+@inline smhtgf_effage(e::Float32, c3::Float32)::Float32 = e > 0f0 ? flog(e) / c3 : 100f0
+
+"""
 HTDBH mode-1 inverse: dbh (in) from total height `h` (ft) for `sp` (htdbh.f kode 1).
 
 `db_floor=true` applies the per-species DB (budwidth) floor `IF(MODE.NE.0 .AND. D.LT.DB)D=DB`
@@ -155,12 +185,11 @@ as a fallback. SN's htdbh.f has NO such floor, so SN keeps the default `db_floor
         # 1977: the REGENT DK/DKK of a 2.7" LP 1-2 ULP off ⇒ DG 0.3353589 live vs 0.3353593.
         hat3 = 4.5f0 + p2 * fexp((-1f0 * p3) * fpow(3.0f0, p4))
         if h >= hat3
-            # Upstream htdbh.f takes ALOG(H-4.5) as is; only H-4.5 >= P2 (ALOG of a non-positive ratio = the live
-            # SIGFPE) has no upstream value, and there jl (and the private oracles' crash guard) clamps to 0.9999*P2.
-            # A MIN(H-4.5,0.9999*P2) clamp would also move heights in [0.9999*P2, P2) off upstream.
-            hm = h - 4.5f0
-            ratio = (flog(hm < p2 ? hm : 0.9999f0 * p2) - flog(p2)) / (-1f0 * p3)
-            ratio > 0f0 ? fexp((flog(ratio) * 1f0) / p4) : 100f0
+            # cs|ls|ne|sn/htdbh.f as guarded in the oracles (docs/patches/livecrash_htdbh_inverse.patch): only
+            # H-4.5 >= P2, the live SIGFPE, is clamped to 0.9999*P2, and D = 100 if that has no solution either.
+            hbh = h - 4.5f0
+            dca = curtis_arney_dbh(hbh < p2 ? hbh : 0.9999f0 * p2, p2, p3, p4)
+            dca < 0f0 ? 100f0 : dca
         else
             ((h - 4.51f0) * (3f0 - db) / (hat3 - 4.51f0)) + db
         end
