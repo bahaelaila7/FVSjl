@@ -79,10 +79,12 @@ mutable struct KeywordReader
     br_seed::Float64
     br_icfmt::String          # "" = the BLOCK DATA format
     br_icin::Int32            # 0 = the BLOCK DATA unit
+    rep_state::Any            # the stand being read, when a main report is written (KEYRDR echoes comments on JOSTND)
+    name::String              # CKEYFN, the keyword file's name on the report
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
     KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0))
+                  55329.0, "", Int32(0), nothing, "")
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
@@ -156,6 +158,7 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
 function read_keyword!(r::KeywordReader)
+    lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
         eof(r.io) && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
         record = readline(r.io)
@@ -169,18 +172,33 @@ function read_keyword!(r::KeywordReader)
         head8 = upkey(rpad(length(record) >= 8 ? record[1:8] : record, 8))
         # keyrdr.f:55-59: STOP is matched on the FULL 8-char field (TMP=RECORD(1:8), TMP.EQ.'STOP'), NOT a
         # 4-char prefix (that's END, keyrdr.f:92 TMP(1:4)). So "STOPPED"/"STOPxxx" must NOT trigger STOP.
+        head8 == "STOP    " && r.heading_done && rpt(r.rep_state, "(/' STOP')")
         head8 == "STOP    " && return _record("STOP", record, N_KEY_FIELDS, false, 0, KW_STOP, 0)
 
         # first non-comment, non-heading-blank record prints the heading (keywd.f:76)
+        r.heading_done || rpt_options_heading(r.rep_state, r.name)
         r.heading_done = true
 
         # * comment or space-padded blank (but NOT a length-0 line) — skipped (keywd.f:89)
+        if rpt_on(r.rep_state) && (startswith(record, '*') || strip(record) == "")
+            lcom || rpt(r.rep_state, "(/)")
+            lcom = true
+            rpt(r.rep_state, "(T12,A)", isempty(rstrip(record)) ? " " : rstrip(first(record, 250), ' '))
+        else
+            lcom = false
+        end
         !isempty(record) && (record[1] == '*' || strip(record) == "") && continue
 
         if head8[1:7] == "COMMENT"                       # consume through END (keywd.f:103)
+            echo = rpt_on(r.rep_state) && rpt_echo(r.rep_state)
+            echo && rpt(r.rep_state, "(/A)", head8)
             while !eof(r.io)
                 c = readline(r.io); r.record_count += 1
-                uppercase(rpad(length(c) >= 4 ? c[1:4] : c, 4)) == "END " && break
+                if uppercase(rpad(length(c) >= 4 ? c[1:4] : c, 4)) == "END "
+                    echo && rpt(r.rep_state, "(/A4)", "END ")
+                    break
+                end
+                echo && rpt(r.rep_state, "(T12,A)", rstrip(first(c, 250), ' '))
             end
             continue
         end

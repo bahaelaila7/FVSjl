@@ -19,12 +19,43 @@ mutable struct MainReport
     ontrem::Float32                       # ONTREM(7)
     date::String
     time::String
+    lkecho::Bool                          # LKECHO
+    e::Any                                # values the keyword echo keeps for later sections
 end
 const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
 MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
-                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time))
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}())
 
-@inline _mrep(s) = s.control.ev_x.mrep::Union{Nothing,MainReport}
+@inline """
+    rpt(s, format, list...)
+
+WRITE(JOSTND, format) list on the stand's main report; nothing when no report was asked for (`output = :mainout`). Guard with
+`rpt_on(s)` where the list itself costs something.
+"""
+function rpt(s, f::String, list...)
+    s === nothing && return
+    m = _mrep(s); m === nothing && return
+    ffmt(m.out, f, list...)
+    return
+end
+rpt_on(s) = s !== nothing && _mrep(s) !== nothing
+rpt_echo(s) = _mrep(s).lkecho                                             # LKECHO (ECHO / NOECHO keywords)
+
+# keyrdr.f ENTRY KEYFN: the keyword file's name without its extension, at most 110 characters.
+function _ckeyfn(path::AbstractString)
+    n = endswith(lowercase(path), ".key") ? String(path[1:end-4]) : String(path)
+    return length(n) > 110 ? first(n, 4) * "..." * last(n, 103) : n
+end
+
+# keyrdr.f:64-71: the page heading and FORMAT 12 before the stand's first keyword.
+function rpt_options_heading(s, name::AbstractString)
+    rpt_on(s) || return
+    _grohed(_mrep(s).out, s)
+    rpt(s, "(/130('-')//T49,'OPTIONS SELECTED BY INPUT'//'KEYWORD FILE NAME: ',A/130('-')/'KEYWORD    PARAMETERS:'/'--------   ',119('-'))", name)
+    return
+end
+
+_mrep(s) = s.control.ev_x.mrep::Union{Nothing,MainReport}
 mr_triple!(s, tripled::Bool) = (m = _mrep(s); (m === nothing || !tripled) || (m.trm *= 0.6f0); nothing)       # triple.f:152
 # esnutr.f: IFST=1 after CALL ESUCKR (LSPRUT and stumps to sprout) and after CALL ESTAB (here the variants whose ESNUTR
 # decision estab_prep_esnutr! makes; IE/EM/KT/CI and AK set it in their own routines)

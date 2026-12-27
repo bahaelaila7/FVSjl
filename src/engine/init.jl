@@ -369,11 +369,14 @@ mutable struct StandReader
     dbsinit::Bool                                  # DBSINIT has run in this process (state.jl dbs_inited)
     ncase::Int                                     # stands returned so far
     done::Bool
+    report::Union{Nothing,Tuple{String,String}}    # run date and time, when a main report is wanted
 end
-function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true)
+function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
+                     report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
-    return StandReader(kr, base, variant, faithful, nothing, false, 0, false)
+    kr.name = _ckeyfn(keypath)
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report)
 end
 Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
@@ -390,6 +393,10 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     end
     s.control.dbs_inited = r.dbsinit
     s.control.dbs_case_no = r.ncase + 1
+    if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
+        s.control.ev_x.mrep = MainReport(r.report...)
+        kr.rep_state = s; kr.heading_done = false
+    end
     rc0 = kr.record_count
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     r.dbsinit = s.control.dbs_inited

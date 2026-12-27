@@ -2262,10 +2262,12 @@ function run_keyfile(keypath::AbstractString;
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
-    for s in StandReader(keypath; variant = variant, faithful = faithful)   # each stand is read after the one before it has run
+    want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
+    for s in StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)   # each stand is read after the one before it has run
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
+            rpt_on(s) && write(rep, take!(_mrep(s).out))
             case += 1
             usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", case) : s.control.dbs_caseid
             isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
@@ -2405,7 +2407,6 @@ function run_keyfile(keypath::AbstractString;
         write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
         dbo.done[:error] = s.control.dbs_err_done
         dbs_write!(dbo, _DBS_INIT)
-        outfmt === :mainout && (s.control.ev_x.mrep = MainReport(date, time))
         sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
         write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
                        mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time,
