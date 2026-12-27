@@ -2322,6 +2322,13 @@ Patch: docs/patches/unapplied_evtact_alsotry_lkecho.patch.
 
 **Divergence from stock FVS:** live crashes; FVSjl reads the card and goes on, as the patched build does.
 
+## base/intree.f:186 — a TREEFMT with fewer fields than INTREE reads stops live (every variant; 2026-12-27, not patched: invalid input)
+
+The record is read from a character variable. A format with fewer than 28 fields goes back to its start and asks for a second record, which does not exist:
+"End of file", and the run is aborted.
+
+**Divergence from stock FVS:** live stops; FVSjl takes the fields that are not in the format as blank.
+
 ## BC and ON keyword echo: SETPTHIN, SDIMAX, VOLUME (2026-12-27, patch not applied to the shared oracles)
 
 - canada/bc/initre.f:4708, metric/vbase/initre.f:4798 (FORMAT 12812): a comma is missing after `I3`. SETPTHIN with the name of a point group stops BC and ON.

@@ -19,6 +19,10 @@ function _dbs_out_db(dbpath::AbstractString)
     # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
     db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
+    # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
+    if get(ENV, "FVSJL_DB_NOSYNC", "") == "1"
+        for q in ("PRAGMA synchronous=OFF", "PRAGMA journal_mode=MEMORY"), _ in DBInterface.execute(db, q); end
+    end
     return db
 end
 
