@@ -225,9 +225,13 @@ function read_keyword!(r::KeywordReader; fmin::Bool = false)     # fmin: FMKEYRD
             continue
         end
 
-        card = _decode_keyword(record)                   # length-0 → blank-name record
-        r.rep_state === nothing || _rpt_card!(r.rep_state, r, card)
-        return card
+        rec = _decode_keyword(record)                    # length-0 → blank-name record
+        if rpt_on(r.rep_state)
+            _rpt_card!(r.rep_state, r, rec)
+            e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)
+            get(e, :debug, false) && _kdmp!(r.rep_state)     # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
+        end
+        return rec
     end
 end
 

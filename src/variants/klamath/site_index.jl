@@ -168,12 +168,12 @@ function nc_sitset!(s::StandState)
         isempty(rows) && (rows = nc_ecocls(NC_HAB_DEFAULT_PA))
         @inbounds for r in rows
             iseq = r.fvsseq; (iseq < 1 || iseq > maxsp) && continue
-            rsdi = min(r.sdimx, NC_FORMAX)
+            rsdi = min(r.sdimx, NC_FORMAX); hi = r.sdimx > NC_FORMAX
             (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
             (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
             (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, NC_FORMAX))
+            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, NC_FORMAX))
         end
         isisp <= 0 && (isisp = 3)
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 90f0)
@@ -199,7 +199,7 @@ function nc_sitset!(s::StandState)
             p.sp_sdi_def[i] = bamax / (0.5454154f0 * pmsdiu)
         elseif ifor == 4 || ifor == 7
             v = p.sp_sdi_def[k] * (NC_C6[i] / NC_C6[k])
-            v > NC_FORMAX && (v = NC_FORMAX)
+            v > NC_FORMAX && (v = NC_FORMAX; rpt_ntohi!(s, NC_FORMAX))
             p.sp_sdi_def[i] = v
         else
             p.sp_sdi_def[i] = NC_C5[i]

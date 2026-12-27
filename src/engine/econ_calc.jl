@@ -336,7 +336,8 @@ function econ_setp!(s::StandState)
     end
     for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS                   # RDPSRT descending-diameter index
         v = c.rev[i, j]
-        c.rev_idx[i, j] = isempty(v) ? Int[] : sortperm([r.dia for r in v]; rev = true)
+        c.rev_idx[i, j] = collect(1:length(v))
+        isempty(v) || rdpsrt!(length(v), [r.dia for r in v], c.rev_idx[i, j], false)
     end
     return
 end

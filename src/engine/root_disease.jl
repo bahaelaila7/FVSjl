@@ -783,7 +783,7 @@ end
 # Percentile-DBH vector for one attribute: compact (dbh,wt) → descending sort → PCTILE → RDDST.
 function _rd_pctile_dbh(dbh::Vector{Float32}, wt::Vector{Float32})
     isempty(dbh) && return zeros(Float32, 6)
-    ord = sortperm(dbh; rev = true)                # RDPSRT: INDEX(1)=largest DBH
+    ord = collect(1:length(dbh)); rdpsrt!(length(dbh), dbh, ord, false)   # its order of equal DBHs decides how PCTILE's sums round
     percnt = _rd_pctile(ord, wt)
     return _rd_dst(ord, percnt, dbh)
 end

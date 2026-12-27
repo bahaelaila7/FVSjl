@@ -64,8 +64,32 @@ defaults (IE ITYPE 4, EM ITYPE 29, CI ICINDX 21) — the value they hold on a st
 """
 function _ev_habtyp end
 
+# HABTYP's `IF(LSTART)WRITE(JOSTND,…)` line on the main report and the KARD2 / PCOM it hands back, for the calls at keyword time
+# (`_ev_habtyp_rpt`); the calls of the projection cycles (LSTART false) write nothing.
+_hab_rpt(s) = rpt_on(s) && get(_mrep(s).e, :hab_lstart, false)
+function _hab_msg(s, f::String, list...; kard2 = nothing, pcom = nothing)
+    _hab_rpt(s) || return
+    e = _mrep(s).e
+    kard2 === nothing || (e[:hab_kard2] = kard2)
+    pcom === nothing || (e[:hab_pcom] = pcom)
+    isempty(f) || rpt(s, f, (x isa AbstractString ? rpad(x, 8) : x for x in list)...)      # PCOM, KARD2: CHARACTER*8 and up
+    return
+end
+function _ev_habtyp_rpt(s, kard2, cpvref, array2, icl5, kod)
+    rpt_on(s) || return _ev_habtyp(s.variant, s, kard2, cpvref, array2, icl5, kod)
+    e = _mrep(s).e
+    e[:hab_kard2] = String(kard2); e[:hab_lstart] = true
+    r = _ev_habtyp(s.variant, s, kard2, cpvref, array2, icl5, kod)
+    e[:hab_lstart] = false
+    return r
+end
+const _HAB_PA = "(/,T12,'PLANT ASSOCIATION CODE USED IN THIS',' PROJECTION IS ',A8)"
+const _HAB_PC = "(/,T12,'PLANT COMMUNITY CODE USED IN THIS PROJECTION ','IS ',A8)"
+const _HAB_HT = "(/,T12,'HABITAT TYPE CODE USED IN THIS PROJECTION IS ',A8)"
+
 # ak/habtyp.f:38-45 (linked by AK, CS, NE and canada/on): ICL5=999; KODTYP is a LOCAL there, the common one is untouched.
-_ev_habtyp(::Union{SoutheastAlaska,CentralStates,Northeast,Ontario}, s, kard2, cpvref, array2, icl5, kod) = (999, kod)
+_ev_habtyp(::Union{SoutheastAlaska,CentralStates,Northeast,Ontario}, s, kard2, cpvref, array2, icl5, kod) =
+    (_hab_msg(s, "(/,T12,'HABITAT TYPE IS NOT USED IN THIS VARIANT')"; kard2 = "UNKNOWN", pcom = "UNKNOWN"); (999, kod))
 # canada/bc/habtyp.f never writes ICL5 or KODTYP.
 _ev_habtyp(::BritishColumbia, s, kard2, cpvref, array2, icl5, kod) = (icl5, kod)
 
@@ -74,6 +98,7 @@ _ev_habtyp(::BritishColumbia, s, kard2, cpvref, array2, icl5, kod) = (icl5, kod)
 function _ev_habtyp(::Southern, s, kard2, cpvref, array2, icl5, kod)
     k = hbdecd(kard2, array2, SNECU)
     k = k > 0 ? k : 122
+    _hab_msg(s, "(/,T12,'ECOLOGICAL UNIT CODE USED IN THIS',' PROJECTION IS ',A8)", SNECU[k]; kard2 = SNECU[k], pcom = SNECU[k])
     return (k, k)
 end
 
@@ -110,6 +135,7 @@ function _ev_habtyp(v::Union{BlueMountains,EastCascades,PacificNorthwest,Olympic
         k = hbdecd(kard2, array2, pcoml)
     end
     k = k > 0 ? k : dflt
+    _hab_msg(s, _HAB_PA, pcoml[k]; kard2 = pcoml[k], pcom = pcoml[k])
     return (k, k)
 end
 
@@ -142,11 +168,14 @@ function _ev_habtyp(::InlandEmpire, s, kard2, cpvref, array2, icl5, kod)
         ihb = hbdecd(k, a2, _IE_HABTYP_PCOML)
         if ihb > 0
             kod = Int(IE_JTYPE[_IE_HABTYP_MAPR6[ihb]]); icl5 = kod
+            _hab_msg(s, "(/,T12,'PLANT COMMUNITY CODE ',A8,' CONVERTED TO NORTH IDAHO HABITAT TYPE CODE ',I4,'.')",
+                     _IE_HABTYP_PCOML[ihb], kod)
         else
             kod = ihb
         end
     end
     it = (10 <= kod <= 999) ? ie_habtyp(kod) : 4                                 # ie/grinit.f:201 ITYPE = 4
+    _hab_msg(s, "(/,T12,'HABITAT TYPE WILL BE MAPPED TO',I4,' FOR THIS PROJECTION.')", IE_MTYPE[it])
     return (icl5, Int(IE_MTYPE[it]))
 end
 
@@ -155,6 +184,9 @@ end
 function _ev_habtyp(::EasternMontana, s, kard2, cpvref, array2, icl5, kod)
     k = isempty(cpvref) ? kod : em_pvref1_kodtyp(kard2, something(tryparse(Int, cpvref), 0))
     iemtyp, _ = em_habtyp(k)
+    found = isempty(cpvref) ? Int(k) : Int(get(_EM_PVREF1, (_pvref1_key(_habtyp_kard2(kard2)), String(cpvref)), 0))   # 0: LPVXXX
+    _hab_msg(s, _em_jtype_ok(found) ? "(/,T12,'HABITAT TYPE MAPPED TO',I4,' FOR THIS PROJECTION.')" :
+             "(/,T12,'HABITAT TYPE CODE USED IN THIS PROJECTION IS',I4)", EM_JTYPE[iemtyp])
     return (icl5, Int(EM_JTYPE[iemtyp]))
 end
 
@@ -164,6 +196,7 @@ function _ev_habtyp(::CentralIdaho, s, kard2, cpvref, array2, icl5, kod)
     k, _, lpvxxx = ci_habitat_kodtyp(kard2, cpvref, kod)
     isempty(cpvref) || (icl5 = 0)
     icindx = lpvxxx ? 21 : first(ci_habtyp(k))
+    _hab_msg(s, "(/,T12,'HABITAT TYPE MAPPED TO',I4,' FOR THIS PROJECTION.')", CI_ICITYP[icindx])
     return (icl5, Int(CI_ICITYP[icindx]))
 end
 
@@ -172,7 +205,9 @@ end
 function _ev_habtyp(::Kootenai, s, kard2, cpvref, array2, icl5, kod)
     k, _ = kt_habitat_kodtyp(kard2, cpvref, kod)
     isempty(cpvref) || (icl5 = 0)
-    _, it = kt_habtyp(k)
+    kk, it = kt_habtyp(k)
+    _hab_msg(s, "(/,T12,'KOOTENAI HABITAT TYPE IS',I4,' FOR THIS PROJECTION.')", KT_KOTHAB[kk])
+    _hab_msg(s, "(T12,'INLAND EMPIRE HABITAT TYPE IS',I4,' FOR THIS ','PROJECTION.')", KT_MTYPE[it])
     return (icl5, Int(KT_MTYPE[it]))
 end
 
@@ -180,10 +215,12 @@ end
 # on a ≥2-character code, else the IHB ≤ NR sequence number); ICL5 = KODTYP when non-zero, else ICL5 = 0.
 function _ev_habtyp(::Union{Teton,Utah}, s, kard2, cpvref, array2, icl5, kod)
     k, _ = r4_habitat_itype(kard2, cpvref, array2)
+    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") : _hab_msg(s, _HAB_HT, R4_HABT_TEXT[k]; kard2 = R4_HABT_TEXT[k])
     return (k, k)
 end
 function _ev_habtyp(::WestSierra, s, kard2, cpvref, array2, icl5, kod)
     k, _, _ = _ws_habtyp_errs(kard2, cpvref, _ev_ifix(array2))
+    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") : (h = _r5habt(WS_DATADIR)[k]; _hab_msg(s, _HAB_HT, h; kard2 = h))
     return (k, k)
 end
 
@@ -204,12 +241,23 @@ function _ev_habtyp(v::Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralO
         ir5 = 0 < kf < 600; ir6 = kf >= 600
         r = _r56_habtyp_errs(kard2, cpvref, kod, kf, ir5, ir6, CA_DATADIR, CA_PCOML, (452, 46))
     end
+    if _hab_rpt(s)                                         # label 300: FORMAT 311 (Region 5), 312 (Region 6), or a default PCOM
+        dir, pc = v isa Klamath ? (NC_DATADIR, NC_PCOML) : v isa SouthCentralOregon ? (SO_DATADIR, SO_PCOML) : (CA_DATADIR, CA_PCOML)
+        r[1] == 0 ? _hab_msg(s, _HAB_PC, "UNKNOWN"; kard2 = "UNKNOWN") :
+            ir5 ? _hab_msg(s, _HAB_HT, _r5habt(dir)[r[2]]) : ir6 ? _hab_msg(s, _HAB_PC, pc[r[2]]) : nothing
+    end
     return (r[1], r[1])
 end
 
 # cr/habtyp.f:371-387: ICL5 = KODTYP when non-zero, else 0.
 function _ev_habtyp(::CentralRockies, s, kard2, cpvref, array2, icl5, kod)
-    k, _, _ = cr_habtyp(kard2, cpvref, kod, _ev_kodfor(s, _cr_forkod!))
+    kf = _ev_kodfor(s, _cr_forkod!)
+    k, it, _ = cr_habtyp(kard2, cpvref, kod, kf)
+    if _hab_rpt(s)
+        k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") :
+            200 <= kf < 300 ? _hab_msg(s, ""; kard2 = _cr_habt("r2habt.csv")[it]) :
+            kf >= 300 ? _hab_msg(s, ""; kard2 = _cr_habt("r3habt.csv")[it]) : nothing
+    end
     return (k, k)
 end
 
@@ -229,7 +277,7 @@ CALL HABTYP(KARD2,ARRAY2); IF (ICL5.LE.0) ICL5=KODTYP.
 """
 function ev_hab_input!(s::StandState, kard2::AbstractString, array2::Real, cpvref::AbstractString)
     kod = _ev_ifix(array2)
-    icl5, kod = _ev_habtyp(s.variant, s, String(kard2), String(strip(cpvref)), Float32(array2), kod, kod)
+    icl5, kod = _ev_habtyp_rpt(s, String(kard2), String(strip(cpvref)), Float32(array2), kod, kod)
     icl5 <= 0 && (icl5 = kod)
     _ev_hab_store!(s, icl5, kod)
     s.control.ev_x.setsite_hab = Int32(0)                                        # this HABTYP rewrites IEMTYP / KKTYPE / ICINDX
@@ -249,7 +297,7 @@ function ev_hab_process!(s::StandState)
     x = s.control.ev_x
     x.hab_forkod = true                                                          # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD
     if x.hab_kodtyp == 0 && !(s.variant isa BritishColumbia)
-        icl5, kod = _ev_habtyp(s.variant, s, "", "", 0f0, _ev_cur_icl5(s), 0)
+        icl5, kod = _ev_habtyp_rpt(s, "", "", 0f0, _ev_cur_icl5(s), 0)
         _ev_hab_store!(s, icl5, kod)
         s.variant isa CentralIdaho || (x.setsite_hab = Int32(0))                 # em:122 / kt:113 set the index; ci:80 leaves ICINDX
     end
@@ -269,6 +317,16 @@ PRM(1) = ARRAY(2) = FLOAT(KODTYP); ICL5/ITYPE/KODTYP/CPVREF/PCOM are then restor
 function ev_setsite_prm1(s::StandState, field::AbstractString, array2::Real)::Float32
     kod = _ev_ifix(array2)
     _, kod = _ev_habtyp(s.variant, s, String(field), "", Float32(array2), kod, kod)
+    return Float32(kod)
+end
+
+# … and what that HABTYP writes on the report (LSTART is still true): KARD(2) comes back changed, PCOM is restored.
+function _setsite_habtyp_rpt(s::StandState, field::AbstractString, array2::Real)::Float32
+    rpt_on(s) || return ev_setsite_prm1(s, field, array2)
+    e = _mrep(s).e; old = Dict(k => e[k] for k in (:hab_kard2, :hab_pcom) if haskey(e, k)); kod = _ev_ifix(array2)
+    _, kod = _ev_habtyp_rpt(s, String(field), "", Float32(array2), kod, kod)
+    for k in (:hab_kard2, :hab_pcom); haskey(old, k) ? (e[k] = old[k]) : delete!(e, k); end
+    e[:setsite_kodtyp] = kod
     return Float32(kod)
 end
 

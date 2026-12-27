@@ -50,15 +50,18 @@ function kw_fiavbc!(s::StandState, rec::KeywordRecord)
         if v == 0f0 || v == 1f0
             f.mrchlmts = Int32(v); v == 1f0 && (c.cf_cruise_type = "F")
         else
-            errgro!(s, 42)                                          # INVALID MERCHANTABILITY STANDARD ⇒ FIA
+            ke(s, 14701, _a8(rec.name)); errgro!(s, 42)             # INVALID MERCHANTABILITY STANDARD ⇒ FIA
         end
     end
-    rec.present[2] && errgro!(s, 42)                                # FIELD TWO HAS BEEN DISABLED
+    rec.present[2] && (ke(s, 14702, _a8(rec.name)); errgro!(s, 42))
+    ke(s, f.mrchlmts == 0 ? 14711 : 14712, _a8(rec.name))
+    #                            # FIELD TWO HAS BEEN DISABLED
     isp = _spdecd_field(s, rec, 3)
     isp === nothing && return                                       # IS = -999 ⇒ GOTO 10
     pres(k) = length(rec.present) >= k && rec.present[k]
     vals = ntuple(k -> pres(k + 3) ? Float32(rec.values[k + 3]) : NaN32, 6)
     push!(f.merch_cards, (isp, vals))
+    rpt_on(s) && _echo_fiavbc(s, rec, isp)
     return
 end
 
@@ -91,7 +94,7 @@ function fiavbc_merch!(s::StandState)
     else
         for sp in 1:nsp
             ifia = sp <= length(s.coef.code_fia) ? _fiavbc_fia(s, sp; w = 3) : 0
-            ls = s.variant isa SoutheastAlaska && sp <= length(s.species.alpha) && strip(s.species.alpha[sp]) == "LS"
+            ls = s.variant isa SoutheastAlaska && sp <= length(s.coef.code_alpha) && strip(s.coef.code_alpha[sp]) == "LS"
             (ifia > 0 || ls) || continue
             z(k) = vals[k][sp] <= 0f0
             z(1) && (vals[1][sp] = 5f0); z(2) && (vals[2][sp] = 4f0)

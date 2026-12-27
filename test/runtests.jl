@@ -23,6 +23,7 @@ using FVSjl
     include("unit/test_varmrt_search.jl")  # VARMRT/TTMRT/UTMRT mortality-rate search (2026-12-25 guards; reported by Dr. Aaron Weiskittel, UMaine): direct random tree lists bit-exact vs the fixed Fortran routine, none short of the target
     include("unit/test_report_echo_extensions.jl")   # main report: OPTIONS SELECTED BY INPUT of the extension keyword blocks vs live
     include("unit/test_fvsmodern.jl")      # cases from fvs-modern issues/PRs: height-diameter inverse and site curve at their limits, NC/AK DGSM, OP red alder on 612, ON nonstocked, OP ITYPE, knobcone pine width
+    include("unit/test_report_echo_base.jl")   # main report: OPTIONS SELECTED BY INPUT / BY DEFAULT of the base and DATABASE keywords vs live FVS{ie,sn,cr,bc,on}_up
     include("unit/test_root_disease.jl")   # WRD Chunk −1: RDIN reader + rdinit defaults + inert seam vs live FVSkt
     include("unit/test_rd_stub.jl")         # RDIN = exrd.f stub (FVS11, inert) where live does not link WRD (SN/CS/LS/NE/AK/CA/OC/OP/ON); SN rootdis was a SIGSEGV
     include("unit/test_dfb.jl")            # DFB: DFBIND/DFBDBH/DFBER/DFBPRB + DFBRAN/BACHLO/DFBMOD/DFBMRT bit-exact vs relinked FVSie_dfb g16 + gated DFBDRV mortality seam
@@ -319,6 +320,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_east_ulp.jl")   # eastern 1-ULP: essprt.f CS 52 / NE 81 left-to-right PREM*1./(…), cs/ne regent.f (D*BARK)**2.0 powf vs FVS{cs,ne}_up
     include("integration/test_westvol.jl") # western VOLUME/BFVOLUME per-species merch standards (NATCRS CF/BF calls, BFMIND/BFTOPD gates + clamp, CFTOPK/BFTOPK, BC CFVOL) vs FVS{v}_up
     include("integration/test_addfile.jl")  # ADDFILE with a unit number vs FVSsn_up
+    include("integration/test_kw_numeric.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_esopts.jl")  # SPECMULT/HTADJ dated 95/442 + PARMS, strp ESDRAW, SN/LS XMIN, ESPLT2 NPTIDS, dated MANAGED, ESRANSD, TT planted PP ESSUBH BAAA/LOAD vs FVS{ie,ut,ak,sn,ls,em,tt}_up
     include("integration/test_stagnation.jl")  # CR/TT/UT SDIMAX field 7 ISTAGF + DGF DSTAG (QMD/SDICAL RELSDI; LSTART IMC-7 dead) on DG/HTG vs FVS{ut,tt,cr}_up
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up

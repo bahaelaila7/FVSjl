@@ -36,7 +36,7 @@ function bc_dgcons!(s::StandState)
         end
         c.bc_dg_ip[sp] = Int32(ip)                                  # dgf.f:2207-2214 DGCCF1…DGDBAL2 = ZNKONST(IP)
         dgcon = bc_dgcon(ip, jp, Float32(elev), asp, slope; wp = sp == 1)
-        (s.control.dg_cor2_on && c.dg_cor2[sp] > 0f0) && (dgcon += flog(c.dg_cor2[sp]))
+        (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) && (dgcon += flog(s.control.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
         c.atten[sp] = BC_ZNKONST[ip].OBSERV   # DGSCOR empirical-Bayes shrinkage prior (dgf.f:2215 ATTEN=ZNKONST%OBSERV)
     end
