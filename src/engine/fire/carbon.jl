@@ -489,6 +489,11 @@ end
     return max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h))
 end
 
+# FMSVL2 as FMSCUT calls it for LVSNBM and TONRMH (LMERCH = .FALSE.). BC's own fmsvol.f still has the 8-argument FMSVL2 where
+# FMSCUT passes 10: its LMERCHIN receives ICR(I), so a tree with a crown ratio gets the MERCH volume (docs/FVS_SOURCE_BUGS.md).
+_fmscut_total(s, i, sp, d, h) = s.variant isa BritishColumbia && Int(round(s.trees.crown_pct[i])) != 0 ?
+                                ffe_west_nocut(s, sp, d, h)[2] : _fmsvl2_live_total(s, i, sp, d, h)
+
 """
     fmscut_removal!(s)
 
@@ -530,7 +535,7 @@ function fmscut_removal!(s::StandState)
             tkcrbm = tkcrbm + xv[isz + 1] * y
             lvcrwn = lvcrwn + xv[isz + 1] * z
         end
-        x = _fmsvl2_live_total(s, i, sp, d, h)
+        x = _fmscut_total(s, i, sp, d, h)
         lvsnbm = lvsnbm + x * (v2t[sp] / 2000f0) * (ssng + dsng)
         abio, _, rbio = jenkins_biomass(s.coef, sp, d; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + rbio * (wk3 - ssng)                 # fmscut.f:119
@@ -577,7 +582,7 @@ function fmscut_removal!(s::StandState)
     tonrmh = 0f0
     @inbounds for i in recs
         sp = Int(t.species[i])
-        x = _fmsvl2_live_total(s, i, sp, t.dbh[i], t.height[i])
+        x = _fmscut_total(s, i, sp, t.dbh[i], t.height[i])
         tonrmh = tonrmh + x * (v2t[sp] / 2000f0) * acc[i][1]
     end
     fs.tonrmh = (tonrmh - lvsnbm) + tkcrbm

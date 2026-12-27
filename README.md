@@ -17,6 +17,23 @@ FVSjl is a translation of two USDA Forest Service works: the **Forest Vegetation
 **National Volume Estimator Library (NVEL)**. Its models, equations, coefficients and behaviour all come from them.
 See [Attribution](#attribution) for details.
 
+## Roadmap progress
+
+✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-27; details in [docs/ROADMAP.md](docs/ROADMAP.md))
+
+| | Phase | Status |
+|:---:|---|---|
+| ✅ | **1. Port** every variant's base model and extensions | done |
+| ✅ | **2. Tiered suite** with live Fortran reference results for all 24 variants | done 2026-10-05 |
+| ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
+| 🔄 | **4. Certification** | in progress |
+| ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
+| ✅ | 4b. Finish the last code items: what the initial sweep found, the crown fire model of BC and ON, checks of related repositories and upstream reports | done 2026-12-27 |
+| 🔄 | 4c. Full test suite and tiered suite on the final code | in progress |
+| ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
+| ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
+| ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
+
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
@@ -222,6 +239,18 @@ upstream sources. The few patches it needed are kept in [docs/patches/](docs/pat
 FVSjl is not produced, endorsed or supported by the USDA Forest Service. Please report problems with FVSjl here, not
 to the FVS or NVEL maintainers. When you publish results from FVSjl, please cite FVS (and NVEL where volumes are
 reported) as the underlying models.
+
+### Acknowledgements
+
+- **[fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern)**, the modernized Fortran fork of FVS led by
+  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). Going
+  through its issues and pull requests led to several fixes in FVSjl. Its
+  [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157) guards the height-to-diameter inverse in the
+  western variants too, and the mortality search when a pass removes nothing. Its
+  [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20) raised the species translation fault that
+  overwrites the habitat type. Checking those leads against FVS turned up further faults. Each one is listed, with its
+  source, in [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to the fault in the mortality search (VARMRT).
 
 ## How to cite
 

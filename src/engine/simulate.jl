@@ -64,7 +64,6 @@ function setup_growth!(s::StandState)
     mpb_sdlp!(s)                         # fvs.f:173 MPSDLP — INVMORT's infested and dead trees from the damage codes
     dfb_setup!(s)                        # DFB fvs.f DFBSCH init seam — RANSCHED auto-schedule; inert unless a DFB block is active
     dftm_schedule!(s)                    # DFTM DFTMGO→INSCYC seam — force the outbreak cycle to TMBASE=5yr; inert unless a DFTM MANSCHED outbreak is due
-    wpbr_setup!(s)                       # WPBR fvs.f BRSETP init seam — per-tree canker init; inert unless a BRUST block is active with a host pine
     # The DG-constant + calibration pass is variant-specific. NE's DGCONS is trivial
     # (ne/dgf.f:188 zeros DGCON/ATTEN/SMCON; the DG model reads B1/B2/B3 + SITEAR directly),
     # and an uncalibrated NE stand (no measured-DG input) has COR=0 — so the SN LSTART
@@ -337,6 +336,7 @@ function setup_growth!(s::StandState)
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     sdi_max_check!(s)
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
+    wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
 end
 
@@ -586,27 +586,16 @@ function _due_fire_index(s::StandState)::Int
     return 0
 end
 
-# Duff fuel moisture MOIS(1,5) at a fire in calendar `year`, mirroring fmburn!'s own moisture selection
-# (MOISTURE-keyword override else the FMMOIS dryness-model table). Used to derive the FMCONS EXPOSR
-# mineral-soil exposure for the AUTOES BurnPrep seam. Row 1 col 5 = duff (fmburn.f:373-380).
-function _fire_duff_moisture(s::StandState, year::Int)::Float32
-    (s.fire === nothing) && return 0f0
-    movr = _active_moisture_override(s, year; consume = false)
-    mois = movr === nothing ? fire_burn_moisture(s, Int(s.fire.fmois)) : _moisture_matrix(movr)
-    return Float32(mois[1, 5])
-end
-
 # FMCONS's AUTOES disturbance seam (fmcons.f:247-258, ICALL≠1 — a fire that carries or a PILEBURN, fmtret.f:122): with
 # LAUTAL the year is a disturbance ⇒ OPADD TALLY (427, PRMS(1)=IYR) + BurnPrep (491, PRMS(1)=EXPOSR). Gated to the AUTOES
-# variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!); the 491 is added only when EXPOSR > 0 so the (usual)
-# EXPOSR = 0 fire stays byte-identical.
+# variants (IE/EM/KT/AK, which read 427 via ie_autoes_establish!). A BurnPrep of 0 % counts as well: every plot gets site
+# preparation NONE (esetpr.f IALN(3)=1) instead of the ESPREP default.
 _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana ||
                                                     s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: links fire/ie/fmcons.f (FVSci_sourceList.txt)
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
     push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
-    exposr > 0f0 && push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491),
-                                                               (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
+    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
 end
 
@@ -641,6 +630,7 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
         fa_crb > -1f0 && (fa_crb = fa_crb * 0.01f0)
         fa_any = true; ffe_done!(s, a)
     end
+    nburn = length(s.fire.burn_reports)
     fmburn!(s; atemp = s.fire.atemp, wind = s.fire.swind, fmois = Int(s.fire.fmois),
             psburn = s.fire.psburn, mortcode = Int(s.fire.mortcode),
             burnseas = Int(s.fire.burnseas), flmult = fa_mult, crburn = fa_crb,
@@ -664,14 +654,10 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     # (the ESFLTR-frozen inventory BA) so the post-fire tally calibrates against inventory, not the depleted BA.
     # AK too: ak/esinit.f also defaults LAUTAL=.TRUE. and links the same fmcons.f:247-258 (FVSak_g16 644809321126144
     # simfire: the 2026 fire's TALLY ⇒ NTALLY=1, BurnPrep 60.52% ⇒ PBURN 0.6052; jl ran the NTALLY=99 ingrowth tally).
-    if _fmcons_lautal(s)
-        # EXPOSR (fmcons.f:186-208): PRDUF(%) = 83.7 − 0.426·m_duff%, floored 0; EXPOSR = (−8.98 + 0.899·PRDUF)·
-        # PSBURN/100, zeroed when PRDUF<10.
-        mduff = _fire_duff_moisture(s, Int(yr))
-        prduf = 83.7f0 - 0.426f0 * mduff * 100f0
-        prduf < 0f0 && (prduf = 0f0)
-        exposr = prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf) * (Float32(s.fire.psburn) / 100f0)
-        _fmcons_autoes!(s, yr, exposr)
+    # EXPOSR is that of the fire's own FMCONS (MOISTURE card, PSBURN). A fire whose fuel does not carry (FLAG(1), fmburn.f:493)
+    # never calls FMCONS, so it is no disturbance.
+    if length(s.fire.burn_reports) > nburn && s.fire.burn_reports[end].carried && _fmcons_lautal(s)
+        _fmcons_autoes!(s, yr, s.fire.exposr_last)
     end
     # One-shot: drop the just-fired event (index `di`, captured before firing — no deletions in between, so
     # it is still valid) from the schedule; resync the scalars to the next pending fire so a later cycle's
@@ -775,7 +761,11 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
         @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
         return
     end
+    # HTGSTP's TOPKILL and the insect models store the reduced crown as -ICR on the record itself (htgstp.f:189): same bypass.
+    neg = any(i -> t.crown_pct[i] < 0, 1:t.n) ? Int32[min(t.crown_pct[i], Int32(0)) for i in 1:t.n] : nothing
+    neg === nothing || @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
     crown_ratio_update!(s, s.variant; kwargs...)
+    neg === nothing || @inbounds for i in eachindex(neg); neg[i] < 0 && (t.crown_pct[i] = -neg[i]); end
     (byp === nothing || isempty(byp)) && return
     t = s.trees
     @inbounds for j in 1:min(length(byp), t.n)
@@ -1121,7 +1111,12 @@ inventory reports (PRTRLS(1), SVSTART, FVSSTD), ahead of RDMN1(2) and the first 
 belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead records triple in cycle 2 (981 ≤ 1000).
 """
 function purge_inventory_dead!(s::StandState)
-    s.trees.ndead > 0 && (s.density.inv_dead = true; s.trees.ndead = 0)
+    t = s.trees
+    if t.ndead > 0
+        top = length(t.stale_saw) + 1                      # SCFV stays in the vacated slots IREC2..MAXTRE
+        @inbounds for k in 1:t.ndead; t.stale_saw[top - k] = t.saw_cuft_vol[t.n + k]; end
+        s.density.inv_dead = true; t.ndead = 0
+    end
     return s
 end
 
@@ -1161,6 +1156,7 @@ seam (estab.f:1493) and, when the list fills, MID-ESTAB before ESCPRS (estab.f:1
 SN/NE/CS/LS and OC/OP ESGENT runs inside establish! (its phase 2); AK's inside ak_estab!.
 """
 function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Float32)
+    s.wpbr === nothing || wpbr_brestb_new!(s, nstart)   # BRESTB (estb estab.f:1265/1355/1445, strp :661) seeds the new hosts before ESGENT
     # CR-only: esgent.f grows the just-established regen IN their creation cycle via REGENT (eastern leaves them
     # ungrown per GRADD order — bit-exact). Fixes the ESTAB 1-cycle-offset (TopHt lag) on cr_estab.
     s.variant isa CentralRockies && cr_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
@@ -1600,6 +1596,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Fire cycle on a WRD stand: FMKILL(2) books SNGNEW = WK2−FIRKIL (fmkill.f:119-123) with RDEND's WK2, so the
     # booking waits for RDEND too (FIRKIL per record handed back in rd_fk).
     rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
+    # BRUST likewise: BRTREG (gradd.f:126) raises WK2 between FMKILL(1) and FMKILL(2), so its kills are booked there too.
+    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
+    if br_on
+        fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
+    end
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
@@ -1665,7 +1666,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (byte-identical) unless a BRUST block is active with a host pine present.
     # On a TRIPLING cycle FVS's BRTREG (gradd.f:126) runs AFTER GRINCR's TRIPLE, on the tripled records at full
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
-    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
         wpbr_brtreg!(s, fint, old_tpa)
@@ -1849,7 +1849,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     end
     # FMOLDC (fmmain.f:268) closes a non-fire cycle's FMMAIN on its list: TRIPLEd, heights and ICR not yet UPDATEd, before
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
-    fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # BRTREG's crown cuts (BRCRED, gradd.f:126) come after FMMAIN (:118): FMOLDC takes the crown before them.
+    fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s; fmicr = br_on ? (s.wpbr::WpbrState).icr0 : nothing), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
@@ -2125,8 +2126,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     es_nstart = Int(s.estab.itrnin) - 1                 # ITRNIN−1: the records ESTAB booked since its last ESCPRS (estab.f:1188/1493)
     s.estab.dense_snap = nothing                        # the esnutr.f:391 pre-ESCPRS DENSE view serves this ESTAB call only
     empty!(s.estab.dense_ind1)                          # likewise the pre-sprout-SPESRT IND1
-    # WPBR BRESTB (estab.f, IE/EM): seed this cycle's new host records at their birth state before ESGENT grows them.
-    (s.variant isa InlandEmpire || s.variant isa EasternMontana) && s.wpbr !== nothing && wpbr_brestb_new!(s, es_nstart)
     estab_esgent_chain!(s, es_nstart, es_ctx; fint = fint)   # ESGENT (estab.f:1493 IF(ITRN.GE.ITRNIN) CALL ESGENT(ITRNIN))
     regen_rpt_esgent!(s, es_nstart + 1, s.trees.n)          # esgent.f SUMPX/SUMPI (the closing ESGENT's records)
     regen_rpt_emit!(s)                                      # the ESTAB report section (DBS REGREPTS rows)
@@ -2274,6 +2273,7 @@ function run_keyfile(keypath::AbstractString;
             pc = prev_stand[].control
             s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+            cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
             carry_tree_slots!(s.trees, prev_stand[].trees; own_tail = s.control.intree_tail >= 0)
             carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)

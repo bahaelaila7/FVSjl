@@ -347,8 +347,8 @@ end
 
 Parse the `WSBW … END` block (wsbwe/bwein.f). Sets the BWECOM/BWECM2-equivalent
 state on `s.wsbwe` and consumes sub-keyword records up to `END`. `active` is set
-true as soon as the block is entered. INERT: no engine seam is wired, so the
-projection is byte-identical whether or not this block is present (validated A/B).
+true as soon as the block is entered. DEFOL runs in the projection; GENDEFOL and SETPRBIO are
+rejected outside `with_disabled_insects` (docs/FVS_SOURCE_BUGS.md, "Insect models").
 
 Sub-keywords (extension TABLE, bwebk<v>.f): END OPEN CLOSE MGMTID RANNSEED STARTYR
 COMMENT DEFOL SETPRBIO DAMAGE NODAMAGE PERDAM NOPERDAM GENDEFOL OUTBRLOC RECOVERY
@@ -387,7 +387,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             # gets defoliated 3× ⇒ 0.15³ retained-biomass instead of 0.15). IS==0/-999 ⇒ 0 (ALL),
             # matching `IF (IS.EQ.-999.OR.IS.EQ.0) ARRAY(2)=0.0`. A nonhost IS (IBWSPM==7) is left
             # for the feeder's `is1>6` skip (bwein.f GOTO 10), same defoliation outcome.
-            spp  = Float32(species_selector(s, length(r.fields) >= 2 ? r.fields[2] : ""))
+            spp  = Float32(something(_spdecd_field(s, r, 2), 0))
             crn  = (r.present[3] && r.values[3] <= 15.0f0) ? Float32(r.values[3]) : 0.0f0
             new  = r.present[4] ? Float32(r.values[4]) : 0.0f0
             y1   = r.present[5] ? Float32(r.values[5]) : 0.0f0
@@ -471,9 +471,7 @@ end
 # mortality. They are pure Float32 and reproduce gfortran's `**`/EXP bit-exactly.
 # The SURROUNDING chain that feeds them — BWESIT foliage biomass (BWEBMS/BWEADV),
 # BWEAGE aging + PRBIO, BWEDAM AVPRBO/CUMDEF accumulation, and BWEPDM's per-tree
-# application (which draws the damage RNG via BWERNP/BWEBET + topkill) — is the
-# NEXT chunk (see HANDOFF.md "NEXT CHUNKS"); until it is ported the seam below is
-# gated INERT.
+# application (which draws the damage RNG via BWERNP/BWEBET + topkill) — follows below.
 # -----------------------------------------------------------------------------
 
 # BWEDAM host-indexed small-tree height-growth coeff (STHTGR, bwedam.f:52); classes

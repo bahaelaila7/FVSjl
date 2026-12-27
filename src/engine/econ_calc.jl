@@ -140,17 +140,9 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
         push!(c.plant, EconPlantKw(f(1), Int32(trunc(Int, f(2))), _ec_rates_durations(cf(3), kr)))
     elseif k == "HRVRVN"
         (!nb(1) || f(1) < 0f0) && return true
-        u = trunc(Int, f(2)); okunit(k, u) || return true
-        spfld = strip(cf(4))
-        # SPDECD(4,…): blank/0/ALL ⇒ 0, numeric ⇒ index/group; an unresolvable alpha code ⇒ −999 (keyword ignored)
-        spid = if isempty(spfld) || uppercase(spfld) == "ALL"
-            0
-        elseif tryparse(Float64, spfld) !== nothing
-            species_selector(s, spfld)
-        else
-            (idx = first(resolve_species(spfld, s.variant, s.species, s.coef)); idx > 0 ? idx : -999)
-        end
-        spid == -999 && return true
+        u0 = u = trunc(Int, f(2)); okunit(k, u) || return true
+        spid = spdecd(s, cf(4); kw = k)                 # SPDECD(4,…); −999 ⇒ the card is dropped
+        spid === nothing && return true
         sc = _ec_rates_durations(cf(5), kr)
         price = f(1)
         (u == ECON_FT3_U || u == ECON_FT3LOG_U) && (price = f(1) / 100f0)
@@ -167,9 +159,10 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
                 assign!(i)
             end
         elseif spid < 0
-            g = -spid
-            grp = 1 <= g <= length(s.control.sp_groups) ? s.control.sp_groups[g] : Int32[]
-            for i in grp
+            for m in _ec_group_members(s, -spid)
+                # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)
+                m == 0 && u0 == 1 && continue        # unit 1: outside the array; live stops (SIGSEGV in rdpsrt.f)
+                i, u = m == 0 ? (nsp, u0 - 1) : (m, u0)
                 length(c.rev[i, u]) >= ECON_MAX_KEYWORDS && continue
                 dup(i) && continue
                 c.has_rev_amt[i, u] = true
@@ -200,21 +193,15 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
     elseif k == "LBSCFV"
         # ecin.f:317-357: pounds per cubic foot by species (Tons column of FVS_EconHarvestValue). SPDECD(2,…).
         f(1) <= 0f0 && return true
-        spfld = strip(cf(2))
-        spid = if isempty(spfld) || uppercase(spfld) == "ALL"
-            0
-        elseif tryparse(Float64, spfld) !== nothing
-            species_selector(s, spfld)
-        else
-            (idx = first(resolve_species(spfld, s.variant, s.species, s.coef)); idx > 0 ? idx : -999)
-        end
-        spid == -999 && return true
+        spid = spdecd(s, cf(2); kw = k)                 # SPDECD(2,…); −999 ⇒ the card is dropped
+        spid === nothing && return true
         if spid == 0
             for i in eachindex(c.lbs_ft3); c.lbs_ft3[i] <= 0f0 && (c.lbs_ft3[i] = f(1)); end
         elseif spid < 0
-            g = -spid
-            for i in (1 <= g <= length(s.control.sp_groups) ? s.control.sp_groups[g] : Int32[])
-                c.lbs_ft3[i] > 0f0 && continue
+            for i in _ec_group_members(s, -spid)
+                # member 0: lbsFt3Amt(0) is the storage of isEconToBe (.TRUE.), so it counts as set; live stops on that
+                # compare (SIGFPE, denormal trap), its builds without traps go on
+                (i == 0 || c.lbs_ft3[i] > 0f0) && continue
                 c.lbs_ft3[i] = f(1)
             end
         else
@@ -224,6 +211,19 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
         return false
     end
     return true
+end
+
+"""
+    _ec_group_members(s, g)
+
+The members ECIN takes for species group `g`. CONTRL.F77:27 declares ISPGRP(30,92), ecin.f:43 `dimension(10,52) :: ISPGRP`, so
+ISPGRP(g,l) there is element (l-1)*10+g of the 30-row table: the count is right, the "members" are group counts, zeros and the
+members of other groups (upstream issue 115).
+"""
+function _ec_group_members(s::StandState, g::Int)
+    gr = s.control.sp_groups; ng = length(gr)
+    at(k) = (j = (k - 1) % 30 + 1; c = (k - 1) ÷ 30 + 1; j > ng ? 0 : c == 1 ? length(gr[j]) : c - 1 <= length(gr[j]) ? Int(gr[j][c-1]) : 0)
+    return [at((l - 1) * 10 + g) for l in 2:at(g)+1]
 end
 
 # ---------------------------------------------------------------------------------------------

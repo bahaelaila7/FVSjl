@@ -421,7 +421,7 @@ end
 """
     mpb_idxlp(variant) -> Int
 
-`mpblkd<v>.f` `IDXLP`: 7 for every lpmpb variant (BM/CI/EC/EM/IE/SO/TT/UT +
+`mpblkd<v>.f` `IDXLP`: 7 for every lpmpb variant (BM/CI/EC/EM/IE/KT/SO/TT/UT +
 generic) EXCEPT CentralRockies (=11). `0` (lpmpb not linked / no host) elsewhere,
 which keeps the LPMPB seam inert.
 """

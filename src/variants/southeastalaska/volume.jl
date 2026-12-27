@@ -833,10 +833,6 @@ end
 function compute_volumes_ak!(s::StandState)
     t = s.trees
     htb = zeros(Float32, 2)
-    # ie/vols.f:86-90 (linked by FVSak) zeroes HT2TD over ALL MAXTRE slots, so the per-slot stale HT2TD a TREDEL/ESCPRS
-    # left above ITRN (read by ak/estab.f's :2122/:2220 record blocks) survives only until the next VOLS (MEASURED
-    # FVSak_up escprs ak_t1: cycle-1 reused slots report the compress leftover, cycle-2 ones 0).
-    fill!(t.stale_ht2bf, 0f0); fill!(t.stale_ht2cf, 0f0)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         # vols.f:88 zeroes HT2TD for every record, then vols.f:110 `IF(P.LE.0.0) GO TO 200` skips a record MORTS zeroed

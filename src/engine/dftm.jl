@@ -54,7 +54,7 @@
 # all RETURN). A DFTM oracle must be relinked = a variant's .o set with the real
 # dftm/*.o swapped in for exdftm.o (see scratchpad/dftm/build_ie_dftm.sh).
 #
-# THIS PORT (chunk 0 — keyword reader + RNG, INERT seam):
+# THIS PORT (chunk 0 — keyword reader + RNG, reader and generator):
 #   * `kw_dftmin!`  — faithful DFTMIN block reader → `s.dftm` (DftmState).
 #   * `dftm_rand!` / `dftm_seed!` — the TMRANN LCG + TMRNSD reseed (bit-exact).
 #   * `dftm_defaults!` — TMINIT defaults; `dftm_igfcod` variant crosswalk.
@@ -525,9 +525,8 @@ end
 Parse the `DFTM … END` block (dftm/dftmin.f). Faithfully sets the TMCOM1/UPPER/
 LOWER/TMEGGS-equivalent state on `s.dftm` and consumes sub-keyword records up to
 `END`, exactly as FVS `DFTMIN` does. The block is entered by the top-level DFTM
-keyword (keywds option 7). No per-cycle engine seam is wired yet, so this is
-INERT: a stand carrying a DftmState still projects byte-identically to one
-without DFTM.
+keyword (keywds option 7), which FVSjl rejects with FVS11 as live does unless
+`with_disabled_insects` is on; there dftm_predict!/dftm_apply! run the outbreak.
 
 Sub-keywords ported (state-setting): END, REPORT, DATELIST(report-only), NODFRUN,
 NOGFRUN, MANSCHED, DEBUG, RANNSEED, WEIGHT, NUMCLASS, RANLARVA, DETLARVA,

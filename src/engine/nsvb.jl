@@ -268,12 +268,45 @@ function _nsvb_decay_denprop(sfthrd::Int, decaycd::Int, denprop::Float32, deadcf
     end
 end
 
-# NVB_BrchRem (nsvb.f:1282-1302), crown-ratio branch (CR > 0; FVS passes the live tree's ICR, floored at 1).
-function _nsvb_brchrem(brkht::Float32, httot::Float32, cr::Float32)::Float32
-    cr > 0f0 || error("FIAVBC: NVB_BrchRem with CR = 0 (NVB_AvgCR division table) is not ported")
-    cr >= 1f0 && (cr = cr / 100f0)
-    crh = (httot - brkht * (1f0 - cr)) / httot
-    br = (brkht - httot * (1f0 - crh)) / (httot * crh)
+const _NVB_ECOPROV = Ref{Union{Nothing,NTuple{3,Dict{Int,Int}}}}(nothing)
+const _NVB_AVGCR = Ref{Union{Nothing,Vector{Tuple{Int,Float32,Float32}}}}(nothing)
+_nvb_csv(f) = (split(l, ',') for l in Iterators.drop(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", f)), 1))
+
+# NVB_EcoProv (nsvb.f:1304-1376): the ecological province of a national forest district, else the forest's, else the region's, else 0.
+function _nvb_ecoprov(regn::Int, forst::Int, dist::Int)::Int
+    if _NVB_ECOPROV[] === nothing
+        t = (Dict{Int,Int}(), Dict{Int,Int}(), Dict{Int,Int}())
+        for r in _nvb_csv("ecoprov.csv")
+            t[r[1] == "district" ? 1 : r[1] == "forest" ? 2 : 3][parse(Int, r[2])] = parse(Int, r[3])
+        end
+        _NVB_ECOPROV[] = t
+    end
+    d, f, r = _NVB_ECOPROV[]
+    return get(d, regn * 10000 + forst * 100 + dist, get(f, regn * 100 + forst, get(r, regn, 0)))
+end
+
+# NVB_AvgCR (nsvb.f:1252-1277): the average crown ratio of the division (Table S11), last row for division 0 or one without a row.
+function _nvb_avgcr(prov::Int, spcd::Int)::Float32
+    _NVB_AVGCR[] === nothing &&
+        (_NVB_AVGCR[] = [(parse(Int, r[1]), parse(Float32, r[2]), parse(Float32, r[3])) for r in _nvb_csv("avgcr.csv")])
+    t = _NVB_AVGCR[]
+    k = prov == 0 ? nothing : findfirst(x -> x[1] == prov, t)
+    row = t[k === nothing ? length(t) : k]
+    return (spcd < 300 ? row[3] : row[2]) / 100f0
+end
+
+# NVB_BrchRem (nsvb.f:1282-1302). FVS passes the live tree's ICR (0 ⇒ 1); it is negative after a top kill or a fire
+# (htgstp.f:189, fmkill.f:92-94), which selects the average crown of the ecological province `prov`.
+function _nsvb_brchrem(brkht::Float32, httot::Float32, cr::Float32, prov::Int, spcd::Int)::Float32
+    if cr > 0f0
+        cr >= 1f0 && (cr = cr / 100f0)
+        crh = (httot - brkht * (1f0 - cr)) / httot
+        br = (brkht - httot * (1f0 - crh)) / (httot * crh)
+    else
+        crh = _nvb_avgcr(prov, spcd)
+        crownlen = httot * crh
+        br = (crownlen - (httot - brkht)) / crownlen
+    end
     br <= 0.01f0 && (br = 0f0)
     return br
 end
@@ -307,14 +340,15 @@ end
 
 NVBC (nsvb.f:20-636) called from VOLINITNVB with HT1PRD = HT2PRD = 0 and BRKHTD = 0 (fvsvol.f:281-287), for the cruise
 type `ctype` = CFCTYPE: 'I' (FIA, FIAVBC field 1 = 0: the stump-to-top ratio volumes, nsvb.f:346/416/504) or 'F' (FVS,
-field 1 = 1: the merch tops converted to outside bark and VOL(4)/VOL(7) = the VolFactor-rescaled log sums). Fills `drybio`
+field 1 = 1: the merch tops converted to outside bark and VOL(4)/VOL(7) = the VolFactor-rescaled log sums); 'B' is what
+VOLINITNVB makes of 'F' behind a non-NVB equation (ratio volumes, outside-bark tops). Fills `drybio`
 (DRYBIO(1:15), dry lb) and returns the sound total / sawlog / topwood cubic (VOL(1), VOL(4), VOL(7)) and the merch
-heights. `logs` (optional) receives ECVOL's cubic pairs (LOGDIA(k+1,1), LOGVOL(4,k)) of the bucked logs (ecvol.f:42-50).
+heights. `prov` = NVB_EcoProv (nsvb.f:226, VOLEQ carries none). `logs` (optional) receives ECVOL's cubic pairs (LOGDIA(k+1,1), LOGVOL(4,k)) of the bucked logs (ecvol.f:42-50).
 A CALC_EQVW failure (D < 1 or H < 5) returns all zeros, as FVS's ERRFLG RETURN does.
 """
 function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn::Int, dbhob::Float32, httot::Float32,
                    mtopp::Float32, mtops::Float32, stump::Float32, prod::AbstractString, brkht::Float32, live::Char,
-                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int; ctype::Char = 'I', logs = nothing)
+                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int; ctype::Char = 'I', logs = nothing, prov::Int = 0)
     fill!(drybio, 0f0)
     logs === nothing || empty!(logs)
     z = (0f0, 0f0, 0f0, 0f0, 0f0)
@@ -350,7 +384,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
         a5, b5 = nsvb_ratio_coef("s5_ratio", voleq, spgrpcd)
         rrem = _nvb_calcratio(httot, brkht, a5, b5)
         (live == 'L' && cr == 0f0) && (cr = 1f0)
-        brchrem = _nsvb_brchrem(brkht, httot, cr)
+        brchrem = _nsvb_brchrem(brkht, httot, cr, prov, spcd)
     end
     culldenprop = sfthrd == 0 ? 0.92f0 : 0.54f0                       # nsvb.f:238-240
     denprop = 1f0; rembkprop = 1f0; rembrchprop = 1f0; deadcf = 0f0
@@ -385,7 +419,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     # Ib2ObRatio (nsvb.f:309) and the outside-bark taper of the log-end diameters (NVB_GetRatioCOEFob, nsvb.f:362)
     rat = sqrt(vtotib / (vtotib + vtotbk))
     aob, bob = nsvb_ratio_coef("s4_ratio_ob", voleq, spgrpcd)
-    fia = ctype == 'I'
+    fia = ctype == 'I'; ratio = fia || ctype == 'B'
     # (5) sawlog: FIA ('I') takes the top outside bark as given, FVS ('F') converts MTOPP to outside bark (nsvb.f:327-339)
     ht1prd = 0f0
     if mtopp < dbhob
@@ -394,7 +428,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     end
     ht1prd < stump && (ht1prd = stump)
     rsaw2 = 0f0; vsawib2 = 0f0; vsawob2 = 0f0; vsawbk2 = 0f0
-    if fia                                                            # nsvb.f:346-351 (CTYPE 'I' or 'B')
+    if ratio                                                          # nsvb.f:346-351 (CTYPE 'I' or 'B')
         rsaw2 = _nvb_calcratio(httot, ht1prd, a, b)
         vsawib2 = vtotib * rsaw2 - vstumpib
         vsawob2 = vtotob * rsaw2 - vstumpob
@@ -429,7 +463,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
         (brkht > 0f0 && brkht < ht2prd) && (ht2prd = brkht)
     end
     rmrch2 = 0f0; vtwib2 = 0f0; vtwbk2 = 0f0
-    if fia                                                            # nsvb.f:416-424
+    if ratio                                                          # nsvb.f:416-424
         rmrch2 = _nvb_calcratio(httot, ht2prd, a, b)
         vmrchib2 = vtotib * rmrch2 - vstumpib
         vmrchob2 = vtotob * rmrch2 - vstumpob
@@ -454,6 +488,8 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
         vtwib = vmrchib - vsawib
         vtwob = vmrchob - vsawob
         vtwbk = vtwob - vtwib
+    elseif ctype == 'B'                                               # nsvb.f:461-468
+        vtwib2 = 0f0; vtwbk2 = 0f0; htmrch = ht1prd
     end
     ht2prd <= 0f0 && (ht2prd = htmrch)
     # nsvb.f:470-481: the logs are rescaled to Vmerch = Vtotib·R(HTmrch) − Vstumpib (VolFactor) and summed into VOL(4)
@@ -475,7 +511,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     vtipbksound = vtipbk - vbkmiss
     vtipibsound < 0f0 && (vtipibsound = 0f0)
     vtipbksound < 0f0 && (vtipbksound = 0f0)
-    if fia                                                            # nsvb.f:504-512: FIA does not use the logs
+    if ratio                                                          # nsvb.f:504-512: FIA does not use the logs
         vol4 = vsawib2 * cullk
         vol7 = vtwib2 * cullk
         vsawib = vsawib2; vsawbk = vsawbk2; vtwib = vtwib2; vtwbk = vtwbk2

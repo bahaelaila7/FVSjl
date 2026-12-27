@@ -130,6 +130,12 @@ _so_sngcoe_california(kodfor::Integer) = (500 <= kodfor < 600) || kodfor == 701
 _so_sngcoe_ca_fall(sp::Integer) = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
                                   sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
 
+# IF (HTX(I,J) .LT. 0.0) HTX(I,J) = default, element by element (a SNAGBRK card with blank fields leaves those at −1)
+function _so_htx_fill!(p::FFEParams, k::Int32, d::NTuple{4,Float32})
+    h = get(p.snag_htx, k, (-1f0, -1f0, -1f0, -1f0))
+    p.snag_htx[k] = ntuple(j -> h[j] < 0f0 ? d[j] : h[j], Val(4))
+    return
+end
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)
@@ -142,13 +148,14 @@ function _so_snag_params!(s::StandState)
             haskey(p.snag_fallx_ovr, k) || (p.snag_fallx_ovr[k] = fx)
             haskey(p.snag_alldwn_ovr, k) || (p.snag_alldwn_ovr[k] = ad)
             haskey(p.snag_decayx_ovr, k) || (p.snag_decayx_ovr[k] = 999f0)
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 0f0, 1f0, 0f0))
+            _so_htx_fill!(p, k, (1f0, 0f0, 1f0, 0f0))
         else
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 1f0, 1f0, 1f0))
+            _so_htx_fill!(p, k, (1f0, 1f0, 1f0, 1f0))
         end
     end
     p.pb_soft < 0f0 && (p.pb_soft = ca ? 1f0 : 0f0)
     p.pb_smal < 0f0 && (p.pb_smal = ca ? 0.9f0 : 0f0)
+    p.so_snag_set = true
     return
 end
 

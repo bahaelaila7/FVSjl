@@ -21,6 +21,13 @@
 #             top-killed (BRKHT), dead (HISTORY 8, DECAYCD) and cull woodland records (make_stand_dbs.py MODS)
 #   sn_ffe, ie_ffe, ne_ffe, ut_ffe   FIAVBC under the Fire and Fuels Extension: fmsvol.f FMSVL2 → NATCRS (METHC 10)
 #             snag/stem volumes, SALVAGE (fmsalv.f LMERCH harvested products) + SIMFIRE, the carbon reports
+#   {ak,cr,ec,ie,oc,op,wc,ws}_m, _m2, cr_n   several stands in one run, FIAVBC in some of them: what the stand before leaves behind
+#             (SCFV, the merchantable tops, METHC), the ecological province, the CR DVE and woodland equations
+#   so_def, so_f, so_fd, so_fdd, so_mbn, so_sn   SO: defect cards, the fire model's first year (DECAYX, HTX), snags
+#   {ie,cr,wc,ec,ak}_tk   TOPKILL and HTGSTOP: the reduced crown is stored as -ICR and CROWN keeps it (every crown.f); the
+#             permanent-kill test uses the variant's own BRATIO (htgstp.f:80); then a SIMFIRE, under FIAVBC
+#   so_r5, so_r7, so_all, so_mb   SO's species 478 on its cruise equation (volinit.f:905-1046) on forests of regions 5, 7 and 6
+#   cr_wdltk   woodland trees top-killed while they grow: the average crown of the ecological province (nsvb.f:1294)
 # Goldens: test/fixtures/fiavbc/make_goldens.py (FVS{sn,ne,cs,ls,ie,pn,ut,cr,tt}_up 2026-12-23) — each .sum + SHA-256 of every output
 # table; the DSNin stands come from the tiered fixtures (make_stand_dbs.py).
 
@@ -34,8 +41,11 @@ _fvb_field(v::Integer) = string(v)
 _fvb_field(v::AbstractString) = String(v)
 _fvb_field(::Missing) = "N"
 
-function _fvb_table_hash(d, table)
-    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
+# SO's species 478 has no carbon factor: live prints an unset variable there (make_goldens.py NOCARB).
+const _FVB_NOCARB = ("so_r5", "so_r7", "so_all", "so_mb")
+const _FVB_CARB = ("CarbFrac", "MerchCarb", "SawCarb", "RMerchCarb", "RSawCarb")
+function _fvb_table_hash(d, table; skip = ())
+    cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID" && !(r.name in skip)]
     isempty(cols) && return "absent"
     order = table == "FVS_Error" ? "rowid" : join(cols, ',')
     ctx = SHA.SHA256_CTX()
@@ -70,7 +80,7 @@ end
         @test (c, _fvb_rows(sum_jl)) == (c, _fvb_rows(read(joinpath(_FVB_DIR, "$c.sum.save"), String)))
         db = SQLite.DB(out)
         for (t, h) in _FVB_GOLD[c]
-            @test (c, t, _fvb_table_hash(db, t)) == (c, t, h)
+            @test (c, t, _fvb_table_hash(db, t; skip = c in _FVB_NOCARB ? _FVB_CARB : ())) == (c, t, h)
         end
         SQLite.close(db)
     end
@@ -97,4 +107,21 @@ end
         @test g[5] == "0"
         @test hx.(Float32[r[1], r[2], r[3], r[4], r[5], bio...]) == g[6:end]
     end
+end
+
+# The ecological province of every region / forest / district number and the average crown ratios vs nsvb.f:1252-1376 (ecoprov_drv.f).
+@testset "FIAVBC ecological provinces vs nsvb.f (ecoprov_drv)" begin
+    gold = readlines(joinpath(_FVB_DIR, "ecoprov_drv.golden"))
+    out = String[]; last = -1
+    for r in 1:11, f in 0:99, d in 0:99
+        p = FVSjl._nvb_ecoprov(r, f, d)
+        p == last || push!(out, "PROV " * lpad(r * 10000 + f * 100 + d, 6) * " " * lpad(p, 5))
+        last = p
+    end
+    hx(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
+    for p in 0:10:1400
+        push!(out, "CR " * lpad(p, 5) * " " * hx(FVSjl._nvb_avgcr(p, 122)) * " " * hx(FVSjl._nvb_avgcr(p, 802)))
+    end
+    @test length(out) == length(gold)
+    @test out == gold
 end

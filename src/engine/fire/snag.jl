@@ -431,16 +431,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
     # (no at_year) = cur, so all other callers are unchanged.
     eff = at_year === nothing ? cur : Int(at_year)
     fallen = 0f0
-    # Last qualifying burn year (scorch > PBSCOR) for the post-burn PBTIME fall window — snag- AND
-    # year-INDEPENDENT, so compute it ONCE here. (It used to be recomputed inside the per-snag × per-year
-    # loops, and `fs.burn_reports::Vector{Any}` boxes `.scorch`/`.year` on every access ⇒ ~1.4 MB per fire
-    # run; hoisting drops that to one pass. The `::` asserts de-box the Any-element field reads.)
-    byr = 0
-    let pbscor = fs.params.pb_scor
-        @inbounds for br in fs.burn_reports
-            (br.scorch::Float32) > pbscor && Int(br.year::Int) > byr && (byr = Int(br.year::Int))
-        end
-    end
+    byr = Int(fs.burnyr)
     @inbounds for i in (only === nothing ? eachindex(sn.sp) : (only:only))
         sp = sn.sp[i]
         # Advance the snag only by the years it has actually STOOD since death (capped at this step's
@@ -493,12 +484,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
             # snags fall RSOFT (PBSOFT=1 ⇒ ~all over PBTIME, via DZERO=NZERO/50); large hard snags are NOT
             # accelerated. Fire-killed snags are hard & mostly small, so the RSMAL·den_hard term drives the
             # post-fire fine down-wood pulse that was missing (fire_early 2005 lt3 1.4 vs live 13.4).
-            # BURNYR is the PERSISTENT last actual burn year (FVS keeps it across cycles for the PBTIME
-            # window); jl's `fire_year` is the SCHEDULED year and is cleared after firing, so derive the
-            # last burn from the accumulated burn_reports instead.
-            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104). BURNYR is set
-            # at a fire only when the scorch height exceeds PBSCOR (fmburn.f:414) — derive the last qualifying
-            # burn from the accumulated burn_reports' scorch (fire_year is the scheduled year, cleared after firing).
+            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104).
             p = fs.params
             if byr > 0
                 # fmsnag.f:182-190: in the burn year and the year after ((IYR−BURNYR) ≤ 1) FMSNAG STORES the record's
@@ -659,7 +645,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # HTR1 (first-50%-height loss rate) is VARIANT-specific (fmvinit.f): SN/CS 0.01, NE 0.015, LS 0.1. HTR2
     # (after-50%) = 0.01 all four. jl formerly hardcoded 0.1 (the LS value) — inert for NE (snag_htx empty)
     # but a latent cross-variant bug; NE now populates snag_htx (=1.0), so its HTR1 must be its own 0.015.
-    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR1 = _snag_htr1(s); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     ci75 = s.variant isa CentralIdaho
     # PN/WC/BM/EC/OP (+ SO's Oregon forests) FMSNGHT call FMR6HTLS (fmsnght.f:74-93) on EVERY call — one RANN per
     # FMSNGHT, i.e. per snag record per non-empty hard/soft pool — and use its SNHTLS loss whenever the pool's HTX is
@@ -812,13 +798,12 @@ function snag_summary(s::StandState)
         # NOT the factored `DECAYX·(1.24·D+13.82)`. At the age≈DKTIME near-tie boundary this sub-ULP order
         # difference flips boundary cohorts' hard/soft classification. (XMOD=1 for SN.)
         # …and FMSNAG never ran before the inventory year, so the inventory report still sees every snag HARD.
-        if !_snag_hard_flag(s, i, iyr)
-            ds += dh; dh = 0f0                              # initially-hard snag now reported SOFT (HARD flag false)
-        end
-        thd[7] += dh; tsf[7] += ds                          # slot 7 = total (all snags)
-        for c in 1:6
-            d >= snprcl[c] || continue
-            thd[c] += dh; tsf[c] += ds
+        # fmssum.f:52-70: DENIS and the softened DENIH are added one after the other (the REAL sum depends on it).
+        hard = _snag_hard_flag(s, i, iyr)
+        for c in 1:7                                        # slot 7 = total (all snags)
+            c == 7 || d >= snprcl[c] || continue
+            tsf[c] += ds
+            hard ? (thd[c] += dh) : (tsf[c] += dh)
         end
     end
     return (hard = Tuple(thd), soft = Tuple(tsf))
@@ -1153,11 +1138,13 @@ function _fmsalv!(s::StandState)::Bool
                 # NATCRS at (DBHS, HTDEAD) then CFTOPK at INT(XHT·100) ⇒ VOL2HT = the trimmed MCF (fmsvol.f:152-153, no
                 # cone floor). jl booked no western salvage products: MEASURED FVSut_up 2402179010690 SALVAGE 2013
                 # FVS_Hrv_Carbon 2013 Products 0.0028948 live / 0 jl.
+                # BC's 8-argument FMSVL2 (see _fmscut_total) takes the 0 passed for ICR as LMERCH: the TOTAL volume.
+                lmerch = !(s.variant isa BritishColumbia)
                 sp_i = Int(sn.sp[i])
                 isoftv2 = cutdis > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur_soft[i];
-                                                              always = true, merch = true) : 0f0
+                                                              always = true, merch = lmerch) : 0f0
                 ihardv2 = cutdih > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur[i];
-                                                              always = true, merch = true) : 0f0
+                                                              always = true, merch = lmerch) : 0f0
                 accrue_harvest_carbon!(s, sp_i, sn.dbh[i],
                                        (cutdis * isoftv2 + cutdih * ihardv2) * (v2t[sp_i] / 2000f0) * (1f0 - proplv), yr)
             end

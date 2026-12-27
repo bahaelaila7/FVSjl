@@ -606,7 +606,7 @@ function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, h
     x2 = r6 === :none ? 0f0 : r6_htls(r6, Int(ksp), rann!(s.rng))       # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
-    htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
+    htr1 = _snag_htr1(s); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
     if r6 !== :none                                                      # fmsnght.f:74-89 / :91-108
         i = htcurr > 0.5f0 * htd ? i1 : i2
@@ -637,16 +637,7 @@ function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
 
-# BURNYR (fmburn.f:470): the year of the last fire that carried with scorch > PBSCOR; −1 before any (fminit.f).
-function _svs_burnyr(s::StandState)::Int
-    fs = s.fire
-    fs === nothing && return -1
-    byr = -1; pbscor = fs.params.pb_scor
-    for br in fs.burn_reports
-        (get(br, :carried, true)::Bool && (br.scorch::Float32) > pbscor) && (byr = max(byr, Int(br.year::Int)))
-    end
-    return byr
-end
+_svs_burnyr(s::StandState)::Int = s.fire === nothing ? -1 : Int(s.fire.burnyr)
 
 # FMSFALL ({v}/fmsfall.f) for one SVS snag-year: (DFALLN, RSOFT, RSMAL). The post-burn RSOFT/RSMAL need FFE's PB*
 # parameters and IYR−BURNYR < PBTIME (fmsfall.f:22-38).

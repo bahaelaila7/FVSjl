@@ -64,9 +64,19 @@ species' merch standards, for PN (pn/vols.f) and OP (organon/vols.f). `itrunc` =
 0: fvsvol.f:85-88 passes it as BRKHT = ITRNC/100, and NSVB trims VOL(1) and HT1PRD (`htb`) itself.
 """
 function r6_nvb_natcrs(eq, d::Float32, h::Float32, bark::Float32, c, sp::Int, htb, itrunc::Int; lbf = nothing, lft = nothing)
-    v = cr_nvb_vol(eq, d, h; bark = bark, topd = c.sp_top_diam[sp], stump = c.sp_stump_ht[sp], bftopd = c.sp_bf_topd[sp],
-                   iregn = 6, brkht = Float32(itrunc) / 100f0, ht2td = htb, log_bf = lbf, log_ft3 = lft)
-    return (max(v[1], 0f0), max(v[4], 0f0), max(v[2], 0f0))
+    stmp = c.sp_stump_ht[sp]; bfstmp = c.sp_bf_stump[sp]; bftopd = c.sp_bf_topd[sp]; mtops = bf_call_mtops(c, sp, d)
+    # fvsvol.f:85-88: a LIVE top-killed tree passes BRKHT=ITRNC/100; NSVB trims VOL(1) and HT1PRD itself
+    brk = Float32(itrunc) / 100f0
+    v = cr_nvb_vol(eq, d, h; bark = bark, topd = mtops, stump = stmp, bftopd = bftopd, iregn = 6, brkht = brk,
+                   ht2td = htb, log_bf = lbf, log_ft3 = lft)
+    tcf = max(v[1], 0f0); mcf = max(v[4], 0f0); bf = max(v[2], 0f0)
+    if bfstmp != stmp                                 # the board call's STUMP = BFSTMP (fvsvol.f:371)
+        hcf = htb[1]; lbf === nothing || empty!(lbf)
+        v = cr_nvb_vol(eq, d, h; bark = bark, topd = mtops, stump = bfstmp, bftopd = bftopd, iregn = 6, brkht = brk,
+                       ht2td = htb, log_bf = lbf)
+        bf = max(v[2], 0f0); htb[1] = hcf
+    end
+    return (tcf, mcf, bf)
 end
 
 function compute_volumes_pn!(s::StandState)

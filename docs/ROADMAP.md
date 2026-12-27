@@ -12,20 +12,24 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 
 ## Phases
 
+_The README shows this table as a checklist ("Roadmap progress"): change both together._
+
 | # | Phase | State |
 |---|---|---|
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
 | 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
-| 4 | Certification pass: finish every code item, then one FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress** — code items first, ONE certification sweep after (user, 2026-12-23: no sweep/resweep cycles). See "Phase 4" below |
+| 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress** — code items first, ONE certification sweep after (user, 2026-12-23: no sweep/resweep cycles). See "Phase 4" below |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
 ## Phase 4 — remaining work, in order
 
-1. **Code items**: the 2026-12-24/25 integration is merged. What is left is listed under "Known open items" in
-   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): USECFIM/CFIMCALC in BC and ON, and blister rust in IE and CR.
+Done: an initial certification sweep of the FIA stands, stopped on 2026-12-23 at 72% of 2.1 million stands. It showed what to
+fix; it is not certification evidence, because the code has changed since.
+
+1. **Code items**: done on 2026-12-27. See "Known open items" in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
-3. **One certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
+3. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
 4. Close what the sweep finds, re-check the corner entries, and certify.
 

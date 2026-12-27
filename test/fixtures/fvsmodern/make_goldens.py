@@ -81,6 +81,11 @@ for v, seed, sps in (*(('nc', x, ('DF', 'WF', 'PP', 'IC')) for x in (0, 16, 30, 
 case('op_RA', 'op', key('opRA', SITE['op'], 4, 'THINBTA         2010      150.\n'),
      [('RA', 6.2, 48, 0, 30), ('RA', 9.8, 66, 0, 25), ('RA', 14.6, 84, 0, 12), ('RA', 19.0, 95, 60, 6), ('RA', 11.5, 70, 45, 8),
       ('RA', 3.1, 25, 0, 60), ('RA', 8.0, 0, 0, 15), ('DF', 12.0, 80, 0, 30), ('DF', 18.5, 105, 0, 12), ('WH', 7.0, 45, 0, 25)])
+#    ... and with a board-foot stump and top of its own: a second NATCRS call with STUMP = BFSTMP (fvsvol.f:371)
+for v in ('op', 'pn'):
+    case(f'{v}_RAbf', v, key(f'{v}RAbf', SITE[v], 4, 'BFVOLUME                    RA      14.0       9.0       2.5\nTHINBTA         2010      150.\n'
+         + DB % 'TREELIDB           2\nCUTLIDB            2\n' + 'TREELIST           0\nCUTLIST            0\n'), CASES['op_RA'][2],
+         sql='SELECT Year, TreeIndex, DBH, Ht, TCuFt, MCuFt, BdFt, Ht2TDCF, Ht2TDBF FROM FVS_TreeList ORDER BY Year, TreeIndex')
 # 5. fortyp.f:516-520: a stand of species without a forest type group is nonstocked, size and stocking class 5
 case('on_CH', 'on', key('onCH', ''), tall('CH', 12.0, 2.0))
 # 6. vie/spctrn.f:1354 JSPIN(0): the OP codes WA and PB have no OP species, and overwrite ITYPE

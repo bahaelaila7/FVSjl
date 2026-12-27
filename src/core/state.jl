@@ -147,7 +147,7 @@ Base.@kwdef mutable struct FiaVbc
     merch_cards::Vector{Tuple{Int,NTuple{6,Float32}}} = Tuple{Int,NTuple{6,Float32}}[]   # (SPDECD isp, fields 4-9; NaN = blank)
     nvbeq::Vector{String} = String[]             # VEQNNC under METHC 10 (per species), set at SITSET
     sitset_done::Bool = false                    # NVB_REGION_CHECK + NVBEQDEF ran (fiavbc_sitset!)
-    carbfactor::Float32 = 0f0
+    carbfactor::Float32 = 0.475f0
     cur::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOCUR … (7) — this cycle's PCTILE totals (per acre, lb)
     rem::Dict{Symbol,Float32} = Dict{Symbol,Float32}()   # OAGBIOREM … (7) — this cycle's harvest removals
     sumdb::Int32 = Int32(0)                      # IVBCSUM (VBCSUMDB)
@@ -161,6 +161,7 @@ Base.@kwdef mutable struct FiaVbc
     last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
     first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
+    bf_mtops::Vector{Float32} = Float32[]        # TOPD(1:MAXSP) while raw_bf: the board call's MTOPS (fvsvol.f:191)
     raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
 end
 
@@ -216,6 +217,21 @@ mutable struct CutsTrial
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
 end
 CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
+
+"The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
+mutable struct CfimState
+    on::Bool                   # CFIM_ON
+    bd::Float32                # CFIM_BD duff bulk density, kg/m^3
+    dc::Float32                # CFIM_DC drought code
+    input::Vector{Float32}     # CFIM_INPUT(1:26)
+    x2::Float64                # cfim.cpp `static double x2`: the plume's path length; grows by 2 m until the plume clears the
+                               # canopy base and is never set back, so a later call starts from (and steps by) the longer path
+    avh::Float32               # AVH and ATEMP at the last FMBURN with a fire: FMPOFL of that year reads the same values
+    atemp::Float32
+    set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
+    set_calc::Bool
+end
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
@@ -721,6 +737,7 @@ mutable struct Control
     lorgprep::Bool
     fvb::FiaVbc                     # FIAVBC NSVB state (nsvb.jl / fiavbc.jl)
     dbs_in_file::String             # DBSCOM DSNIN: the input database (persists across DATABASE blocks; SQLIN / act 101)
+    cfim::CfimState                 # /CFIMCOM/ (USECFIM, CFIMCALC)
 end
 
 function Control()
@@ -838,6 +855,7 @@ function Control()
         false,                                                   # lorgprep (INPFILE)
         FiaVbc(),                                                # fvb (FIAVBC)
         "",                                                      # dbs_in_file (DSNIN)
+        CfimState(),                                             # cfim
     )
 end
 
@@ -1754,12 +1772,14 @@ mutable struct FFEParams
     # value ≥ 0 marks it user-set). The first-FFE-year habitat/site decay multipliers (fmcba.f DCYMLT/DKRADJ) scale ONLY the
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
+    so_snag_set::Bool     # SO: the first FMCBA has set ALLDWN/DECAYX/FALLX (−1 until then, so/fmvinit.f:227-229)
+    htr1::Float32         # HTR1 after a `SNAGBRK -1` card (_ffe_group_store!); NaN = the variant's fmvinit.f value
 end
 FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
-                        Matrix{Float32}(undef, 0, 0))
+                        Matrix{Float32}(undef, 0, 0), false, NaN32)
 
 """
 One scheduled FFE activity (fmin.f OPNEW codes 2505 MOISTURE, 2507 FLAMEADJ, 2525 FUELTRET, 2529 DROUGHT, 2538 FUELMODL,
@@ -1935,6 +1955,7 @@ mutable struct FireState
     pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
     fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
     pburnyr::Int32                     # PBURNYR (FMCOM): the year of the last PILEBURN (fmtret.f:137), −1 before any (fminit.f:112)
+    burnyr::Int32                      # BURNYR (FMCOM): the year of the last fire that carried with SCH > PBSCOR (fmburn.f:414, :478), −1 before any
     shrub::FMShrubState                # FMSHRUB shrub-delay model (NC/WS/CA/OC; ws/fmshrub.f)
 end
 FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(Float32, 11, 2, 4), false,
@@ -1947,7 +1968,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1), FMShrubState())
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1), Int32(-1), FMShrubState())
 
 
 # ---------------------------------------------------------------------------

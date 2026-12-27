@@ -36,6 +36,7 @@ using Test, FVSjl
     @testset "tree above its site curve (SMHTGF effective age): $n" for n in ("bm_WP", "ec_WP", "so_WP", "so_RC"); check(n); end
     @testset "DGSM of the previous tree when DK or DKK is negative: $n" for n in ("nc_stout0", "nc_stout16", "nc_stout30", "nc_stout38", "ak_stout21"); check(n); end
     @testset "OP: red alder on the Siuslaw takes the NSVB equation"          begin check("op_RA") end
+    @testset "red alder on the Siuslaw with its own board-foot stump and top: $n" for n in ("op_RAbf", "pn_RAbf"); check(n); end
     @testset "ON: a stand without a forest type group is nonstocked (5, 5)"  begin check("on_CH") end
     @testset "OP: tree codes without an OP species overwrite ITYPE: $n" for n in ("op_WA", "op_352", "op_OT"); check(n); end
     @testset "knobcone pine crown width (`**` across the continuation): $n" for n in ("pn_KP", "ca_KP"); check(n); end

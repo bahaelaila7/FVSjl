@@ -1,0 +1,24 @@
+diff --git a/strp/esuckr.f b/strp/esuckr.f
+--- a/strp/esuckr.f
++++ b/strp/esuckr.f
+@@ -260,6 +260,8 @@
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.0
++      HT2TD(ITRN,2)=0.0
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/estb/esuckr.f b/estb/esuckr.f
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -264,6 +264,8 @@
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.0
++      HT2TD(ITRN,2)=0.0
+       MCFV(ITRN)=0.
+       SCFV(ITRN)=0.
+ C

@@ -127,6 +127,10 @@ function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32,
     fs = s.fire; coef = s.coef
     craw = Int(coef_col(coef, :tfall_cls)[sp]); cls = clamp(craw, 1, 6)
     dcx = get(fs.params.snag_decayx_ovr, Int32(sp), coef_col(coef, :snag_decayx)[sp])  # SNAGDCAY override
+    # so/fmvinit.f:228 leaves DECAYX = −1 until the first FMCBA (so/fmcba.f:931-982), which runs after the first cycle's CUTS:
+    # there TSOFT, ILIFE and ANNUAL are negative and FMSCRO books nothing — the crowns of a first-cycle cut's standing loss
+    # vanish, except for a species with a SNAGDCAY card. MEASURED FVSso_up sot01 FFE stand 1993 Standing_Snag_lt3 0.0186.
+    s.variant isa SouthCentralOregon && !fs.params.so_snag_set && !haskey(fs.params.snag_decayx_ovr, Int32(sp)) && return s
     # FMSNGDK (fmscro.f:99): the R6 variants' JYRSOFT·DECAYX (_snag_dktime); others the (1.24·D+13.82)·DECAYX form.
     tsoft = _snag_dktime(s, Int(sp), dbh, dcx)   # FMSNGDK (fmscro.f:99): fmsngdk.f's exact per-variant form/association
     @inbounds for sz in 0:5
@@ -522,6 +526,7 @@ function apply_pileburn!(s::StandState)::Bool
         # PRBURN(2,·) = 1.0 (<1"), 0.9 (1-50"), 1.0 (litter, duff); the remainder goes back to the unpiled pool (fmtret.f:117-128), all in
         # that REAL*4 order. BURNED(3,·) accumulates for the carbon/consumption totals.
         cwd = fs.cwd; u = fs.user
+        fill!(u.pburned, 0f0)                                  # BURNED(3,·) = 0 at every FMMAIN (fmmain.f:131-135)
         prb(j) = j <= 2 ? 1f0 : (j <= 9 ? 0.9f0 : 1f0)
         piled = zeros(Float32, 11, 2, 4)
         @inbounds for k in 1:2, l in 1:4

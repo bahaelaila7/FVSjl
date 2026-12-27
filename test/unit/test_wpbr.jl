@@ -120,6 +120,7 @@ const _WPBR_TRE_NOHOST = """
     end
 
     @testset "BRINIT/BRBLKD defaults + variant BRSPM crosswalk" begin
+        @test FVSjl.WpbrRec().upmark == 10000f0                  # brinit.f:237
         w = _FW.wpbr_defaults!(_FW.InlandEmpire())
         @test w.ibrdam == 36 && w.brpi == 3.14159f0
         @test w.brspc == ("WP", "LM") && w.brspm[1] == 1 && w.brspm[13] == 2

@@ -58,15 +58,16 @@ stricter than.
 
 ## Known open items (2026-12-27)
 
-These must be closed before the certification sweep.
+None. Every code item found before the certification sweep is closed; what remains is the full suite and the sweep itself.
 
-| Item | What is known |
-|---|---|
-| USECFIM / CFIMCALC (BC, ON) | port in progress. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
-| White pine blister rust (BRUST) in IE and CR | differs from the original code on one stand each; being fixed. SO agrees |
+Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in
+[FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), the DBH cap and MORTMSB in every variant; USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
+seed, stock seeds from the clock; the text reports are not compared); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
+own bark ratio; the species field of every keyword follows spdecd.f, species groups included; ECON prices by species group; FIAVBC with several stands in one
+run; the SO fire model's first year. 58 new live cases in test/fixtures/kwmethods and test/fixtures/fiavbc.
 
 Closed since 2026-12-25: GROWTH measurement periods with inventory dead (all variants), a tree file whose last record is rejected, the insect
-models, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
+models, blister rust in IE and CR, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
 traps-off run).
 
 **Insect models.** The stock builds do not link them. FVSjl runs the ones whose FVS code is sound (Douglas-fir beetle, mountain pine beetle's rate
