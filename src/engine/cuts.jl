@@ -427,6 +427,10 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     cc0 = s.control
     cc0.yardloss_prlost = 0f0; cc0.yardloss_prdsng = 0f0; cc0.yardloss_prcrwn = 1f0
     if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203), Int32(249)), acts)
+        if rpt_on(s) && any(a -> a.icflag == Int32(203), acts)         # a YARDLOSS without a cut is done all the same (cuts.f:1457)
+            ops = mr_cuts_open!(s, acts, yr)
+            for (i, a) in enumerate(acts); a.icflag == Int32(203) && mr_cut_done!(s, ops, i, a, yr, true); end
+        end
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end
@@ -510,7 +514,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
         end
         ic in _CUT_METHOD_FLAGS || (mr_cut_done!(s, ops, ai, act, yr, true); continue)
-        k.this = 0f0; k.chpr = NaN32
+        k.this = 0f0; k.chpr = NaN32; k.opdone = false
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
@@ -529,7 +533,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
-        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr)
+        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr, k.opdone)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0
@@ -711,9 +715,10 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     grps = s.control.sp_groups                         # SPGROUP table (for ispcut<0)
     wk4 = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext   # pre-thin PROB copy (THINQFA: the shared WK4)
     cstock = _clsstk(s, wk4, n, jtyp, ispcut, dlo, dhi, hlo, hhi, grps)
-    cstock <= 0f0 && return nothing
+    cstock <= 0f0 && (s.control.cuts.opdone = true; return nothing)                    # REMOVE stays 99999
     remove = cstock - (ctpa + cba)
-    remove <= 0f0 && return nothing
+    remove <= 0f0 && (wk4ext === nothing && (s.control.cuts.chpr = 0f0); return nothing)   # cuts.f:753 PRMS(3) = MAX(0,CUTEFF)
+    s.control.cuts.opdone = true
     # FVS removes PROB·CUTEFF (cuts.f:1204, PRMS(3)=field 4) per record, accumulating to the
     # REMOVE budget (=cstock−residual). With a residual target the budget binds, so the uniform
     # `remove/cstock` reaches the same total (the partial last record lands on it). With NO
@@ -759,6 +764,7 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
     (nps == 2 && kutnow == Int32(-1)) && return nothing
+    s.control.cuts.opdone = true
     wk4 = Float32[t.tpa[i] for i in 1:n]
     @inbounds for it in 1:n
         (nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
@@ -860,14 +866,10 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
     cuteff = cuteff_p
     target = max(0f0, target)
-    # A blank upper bound (parsed as 0) means "no upper limit" — guard with ≤ so the
-    # common sparse form (e.g. `THINBTA <yr> <tpa>`, blank dbhhi/hthi) selects all
-    # trees, not an empty [0,0) class. (Only an explicit dbhhi>dbhlo restricts.)
-    # A blank (≤0) upper bound is "no limit", independent of the lower bound — so a negative
-    # lower bound (e.g. HTLO=−1, FVS's effective "no lower limit") with a blank upper still
-    # selects all trees, not the empty [−1,0) class.
-    valmax = (dbhhi_p <= 0f0 || dbhhi_p <= dbhlo) ? 9999f0 : dbhhi_p
-    hthi   = (hthi_p  <= 0f0 || hthi_p  <= htlo)  ? 9999f0 : hthi_p
+    # cuts.f:606-628 take the class bounds as given (a blank upper one was read as 999), and CLSSTK/LNOCUT select
+    # D ≥ DBHLO .AND. D < DBHHI (same for HT): an upper bound ≤ the lower one is an EMPTY class ⇒ CSTOCK = 0 ⇒ REMOVE =
+    # −RSTOCK ≤ 0 ⇒ OPDEL1, no cut (MEASURED FVSne_up `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0`).
+    valmax = dbhhi_p; hthi = hthi_p
 
     wk4 = Float32[t.tpa[i] for i in 1:n]
     if remove_given === nothing                      # THINAUTO passes its REMOVE (cuts.f:590); else CLSSTK (:613-631)
@@ -878,6 +880,7 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
         remove = remove_given::Float32
     end
     remove <= 0f0 && return nothing
+    s.control.cuts.opdone = true
 
     # priority key = ±DBH (size) + IORDER[sp] species preference (SPECPREF). cuts.f:635
     # computes WK2 = xsz + IORDER + weights for ALL records (the condition/density
@@ -1034,6 +1037,7 @@ end
 function _thin_mist!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return nothing
+    s.control.cuts.opdone = true
     _dm_report_variant(s.variant) || return nothing          # base/exmist.f MISGET: IDMR = 0 for every record
     idmcut = unsafe_trunc(Int32, act.params[1])
     dbhlo = act.params[2]; dbhhi = act.params[3]
@@ -1168,7 +1172,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
             remove = sdic; cuteff = 1f0                               # cuts.f:926-928
         end
         (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                              # cuts.f:1141
         @inbounds for it in ord
@@ -1308,6 +1312,7 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
         remove = sdic; cuteff = 1f0
     end
     remove > 0f0 || return nothing                  # cuts.f:1000-1005 REMOVE ≤ 0 ⇒ OPDEL1
+    s.control.cuts.opdone = true
 
     ord = _cut_ind2(s, icut)
 
@@ -1520,7 +1525,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
         end
         # cuts.f:1002-1007: REMOVE ≤ 0 ⇒ OPDEL1 → 1400 (no later point pass), unless LPTALL has points left.
         (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                # cuts.f:1141
         @inbounds for it in ord
@@ -1725,9 +1730,10 @@ function _thin_auto!(s::StandState, act::ScheduledActivity)
     rstock = (autmin / 100f0) * fulstk
     remove = stock - rstock                                    # cuts.f:590 REMOVE = STOCK − RSTOCK (no CLSSTK)
     remove <= 0f0 && return nothing
+    s.control.cuts.opdone = true
     # from-below thin of REMOVE TPA — the THINBTA-below path (icflag 3, LBELOW) with REMOVE given.
     return _thin_sorted!(s, ScheduledActivity(act.year, Int32(3),
-                                              (rstock, eff, 0f0, 0f0, 0f0, 0f0)); remove_given = remove)
+                                              (rstock, eff, 0f0, 999f0, 0f0, 999f0)); remove_given = remove)
 end
 
 # THINCC (cuts.f label_400, ICFLAG 11): thin to a residual canopy cover %.
@@ -1795,6 +1801,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         rstock = ccc < 1f0 ? csdi + cradif : ccc > 1f0 ? csdi - cradif : csdi
         remove = area - rstock
         remove > 0f0 || return nothing
+        s.control.cuts.opdone = true
         cuteff = remove / area
         cuteff > 1f0 && (cuteff = 1f0)
         cuteff_p < cuteff && (s.control.cuts.chpr = max(0f0, cuteff))
@@ -1901,6 +1908,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     dinom = 0f0
     for i in 1:ndcls; dinom += clstar1[i] / fpowi(qfac, i-1); end
     dinom <= 0f0 && return nothing
+    s.control.cuts.opdone = true
     tpa1 = ctar0 / dinom
     ctar = ctar0
     for _iter in 1:200
@@ -2037,7 +2045,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
             remove = sdic; cuteff = 1f0
         end
         remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         @inbounds for it in order
             remove - totcut > 0f0 || break
@@ -2191,7 +2199,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
             remove = sdic; cuteff = 1f0
         end
         remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0; xleft = 999999f0
         @inbounds for it in ord
             xleft > 0.0005f0 || break                    # cuts.f:1176-1180 (ITHNPA 5 gate)

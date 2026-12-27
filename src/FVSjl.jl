@@ -492,7 +492,6 @@ include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches 
 include("io/dbs_output.jl")
 include("io/opcodes.jl")
 include("io/opcom.jl")
-include("io/opcom_order.jl")
 include("io/main_report.jl")
 include("io/report_calibration.jl")
 include("io/report_tables.jl")

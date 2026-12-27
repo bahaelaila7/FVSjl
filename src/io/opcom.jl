@@ -98,8 +98,34 @@ end
 
 # ── sorting, dates and cycles ────────────────────────────────────────────────
 
-# OPSORT (opsort.f): order IOPSRT(1:n) by date, then sequence.
-_op_sort!(o::OpCom, idx, n::Integer) = _opsort!(idx, Int(n), o.idate, o.iseq)
+# OPSORT (opsort.f, LSEQ=.FALSE.): order INDEX(1:n) by date, then sequence. A quicksort, kept step by step: a finished activity
+# may carry the number of one that is not (ISEQDN restarts at IMG2+1), and only these steps give live's order of such a pair.
+function _op_sort!(o::OpCom, index, n::Integer)
+    a = o.idate; a2 = o.iseq; stack = Tuple{Int,Int}[]; il = 1; iu = Int(n)
+    n < 2 && return
+    lt(x, y) = (a[x], a2[x]) < (a[y], a2[y])
+    @inbounds while true
+        if iu > il + 1
+            ip = (il + iu) ÷ 2; p = index[ip]; index[ip] = index[il]; kl = il; ku = iu
+            while true
+                kl += 1
+                while kl <= ku && !lt(p, index[kl]); kl += 1; end                # :60
+                kl > ku && break
+                while ku >= kl && !lt(index[ku], p); ku -= 1; end                # :70
+                ku < kl && break
+                index[kl], index[ku] = index[ku], index[kl]; ku -= 1             # :80
+            end
+            index[il] = index[ku]; index[ku] = p
+            if ku <= ip; push!(stack, (ku + 1, iu)); iu = ku - 1                 # the shorter part first
+            else push!(stack, (il, ku - 1)); il = ku + 1; end
+            continue
+        elseif iu > il
+            lt(index[iu], index[il]) && ((index[il], index[iu]) = (index[iu], index[il]))
+        end
+        isempty(stack) && return
+        il, iu = pop!(stack)
+    end
+end
 
 "OPEXPN (opexpn.f): cycle numbers become years; activities without a date are copied into every cycle. Then OPCYCL."
 function op_expand!(s, ncyc::Integer, iy::AbstractVector)
@@ -134,16 +160,11 @@ function op_expand!(s, ncyc::Integer, iy::AbstractVector)
                 o.idate[i] = o.idate[k]; o.iseq[i] = o.iseq[k]
                 k -= 1
             end
-            _op_sort_as_left!(o, k)
+            _op_sort!(o, o.iopsrt, k)                                   # LSEQ=.FALSE.: on IOPSRT as the copying left it
             o.imgl = k + 1
         end
     end
     _op_cycl!(o, ncyc, iy)
-    return
-end
-# opexpn.f's last OPSORT runs with LSEQ=.FALSE. on IOPSRT(1:IMG2) as the copying left it.
-function _op_sort_as_left!(o::OpCom, n::Int)
-    _op_sort!(o, o.iopsrt, n)
     return
 end
 function _op_copy!(o::OpCom, k::Int, from::Int, date::Int)
@@ -269,7 +290,7 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 # FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
 const _OP_RANK = Dict{Int,Int32}(
-    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12,   # GRINCR … EVMON, ECSTATUS
+    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
@@ -327,17 +348,20 @@ function _op_row(o::OpCom, code::Integer, prms)
     return first
 end
 "The engine has used (`year`), or refused (`year = -1`), its copy of one activity; `chpr` = parameters written back (OPCHPR)."
-function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing)
+function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing, rank::Integer = -1)
     o = _opcom(s); o === nothing && return
     k = _op_row(o, code, prms); k == 0 && return
     if chpr !== nothing && o.iact[k, 2] >= 0
         o.iact[k, 2] = o.impl; for p in chpr; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
     end
-    year < 0 ? (o.iact[k, 4] = -1) : _op_mark!(o, k, year)
+    if o.iact[k, 2] < 0 && !isempty(prms)                               # evaluated at this OPGET
+        o.iact[k, 2] = o.impl; for p in prms; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
+    end
+    year < 0 ? (o.iact[k, 4] = -1) : _op_mark!(o, k, year, rank)
     return
 end
 "OPDON2 / OPDEL2 (opget2.f): the same for an activity of any cycle, by code and date."
-function op_dated!(s, code::Integer, date::Integer, prms, year::Integer)
+function op_dated!(s, code::Integer, date::Integer, prms, year::Integer; don2::Bool = false)      # don2: OPDON2 cancels, which takes a sequence number
     o = _opcom(s); o === nothing && return
     best = 0
     for ii in 1:o.imgl-1
@@ -348,7 +372,7 @@ function op_dated!(s, code::Integer, date::Integer, prms, year::Integer)
         (best == 0 || m) && (best = k); m && break
     end
     best == 0 && return
-    year < 0 ? (o.iact[best, 4] = -1) : _op_mark!(o, best, year)
+    year < 0 && !don2 ? (o.iact[best, 4] = -1) : _op_mark!(o, best, year)
     return
 end
 "OPEVAL: the PARMS arguments `args` of a waiting activity have these values (`nothing`: undefined, the activity is deleted)."
@@ -356,12 +380,22 @@ function op_parms!(s, args, vals)
     o = _opcom(s); (o === nothing || o.img1 == 0) && return
     for i in o.img1:o.img2
         k = Int(o.iopcyc[i])
-        (o.iact[k, 2] < 0 && o.iact[k, 4] == 0 && o.exprs[-o.iact[k, 2]] === args) || continue
+        (o.iact[k, 2] < 0 && o.iact[k, 4] >= 0 && o.exprs[-o.iact[k, 2]] === args) || continue    # (the report may have it done already)
         o.iact[k, 2] = 0; o.iact[k, 3] = 0
         vals === nothing && (o.iact[k, 4] = -1; return)
         isempty(vals) && return
         o.iact[k, 2] = o.impl; for p in vals; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
         return
     end
+    return
+end
+
+"""
+OPNEW does not set ISEQ (what OPSORT sorts activities of one date on) and no routine clears it between stands, so an activity that a model
+files during the run (the budworm's years, bwedr.f:255) sorts by what the stand before left in its place, 0 in a first stand.
+"""
+function op_carry_iseq!(s::StandState, prev::StandState)
+    o = _opcom(s); q = _opcom(prev); (o === nothing || q === nothing) && return
+    k = o.imgl; k <= length(o.iseq) && copyto!(o.iseq, k, q.iseq, k, length(o.iseq) - k + 1)
     return
 end

@@ -327,6 +327,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dbsql.jl")   # StandSQL/TreeSQL: %token% substitution, empty queries, %Stand_CN%, GRINIT slope/aspect without a stand row vs FVS<v>_up
     include("integration/test_plotdata.jl")   # per-plot slope/aspect/habitat/topography/site prep: DB tree rows, TREEDATA field 2, PLOTINFO cards → ESPLT2 → ESTAB + FVS_Regen_HabType/SitePrep; SETSITE habitats (ITYPE 17) vs FVS<v>_up
     include("integration/test_tt_pp_height.jl")   # TT ponderosa pine height loss under dense stands (tt/regent.f:753): stock, and the guarded build where stock stops (HT <= 0 at cwcalc.f:1767)
+    include("integration/test_report.jl")  # the whole main report (.out), line by line, vs live FVS{v}_up: 334 cases over 22 variants
     include("integration/test_regdb.jl")   # DBS FVS_Regen_SitePrep/HabType/Tally[_Metric]/Sprouts[_Metric] (ESTAB/ESUCKR reports) + FVS_Summary2[_Metric|_East_Metric] vs FVS{ie,em,kt,ci,ak,tt,ut,sn,ls,ne,cs,bc,on}_up
     include("unit/test_estab_minplots.jl")        # ESTAB-packet MINPLOTS (esin.f MINREP → DUPNPT plot replication) — parse+clamp + bit-exact DUPNPT-scaled ESAVE draw chain vs live FVSie
     include("unit/test_estab_stockadj.jl")   # STOCKADJ field-position fix (esin.f opt 13: field1=date/field2=mult, scheduled at activity 440) vs live FVSie echo
@@ -400,6 +401,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_estab_clearcut_inadv_live.jl")  # cycle-1 clearcut + AUTOES: INADV is an inventory property (initre.f:280-289) vs FVSie_up
     include("unit/test_rd_spore_rdrate_live.jl")       # WRD SPORE/BORATE + rdrate.f 100-center boundary vs the patched FVS{tt,ie}_rdrate
     include("unit/test_ci_stoadj_live.jl")             # CI STOCKADJ on forests 406/413/414 (outside IFORCD): estab.f:217 STOADJ=0 vs FVSci_up
+    include("unit/test_fortran_format.jl")
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up
     include("integration/test_sizecap.jl")             # TREESZCP height cap SIZCAP(ISPC,4) in all 24 variants (central, tripled copies vs stale slots, NOTRIPLE, post-thin) vs FVS<v>_up: .sum + TreeList SHA-256

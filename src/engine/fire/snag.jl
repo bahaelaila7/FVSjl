@@ -1043,7 +1043,7 @@ function ffe_add_snaginit!(s::StandState)
         _, _, rbio = jenkins_biomass(coef, sp, d)
         # fmsadd.f:386-390: XDCAY=(1-CRDCAY)**PRMS(5) — a REAL exponent (libm powf), 1 when PRMS(5)<=0
         xd = (fs.user.crdcay > 0f0 && agef > 0f0) ? fpow(1f0 - fs.user.crdcay, Float32(agef)) : 1f0   # fmsadd.f:387
-        fs.bioroot += rbio * den * xd
+        fs.user.bioroot_init += rbio * den * xd              # FMSNAG adds it after FMCRBOUT's decay of the cycle (fmmain.f:206, :232)
     end
     return s
 end
@@ -1122,7 +1122,7 @@ function _fmsalv!(s::StandState)::Bool
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
             salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
-            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv)
+            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv) * (1f0 - proplv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
                                sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;

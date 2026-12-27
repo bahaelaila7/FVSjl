@@ -322,7 +322,7 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     (u !== nothing && u.iflogic != 0) && return select_iflogic_models(s)           # FIRECALC 1 (FMCFMD2) / 2 (FM 89 from the modelled loads)
     models = _select_fuel_models_core(s, mois; fire_basis = fire_basis, actcbh = actcbh)
     (u !== nothing && !u.ldynfm && !isempty(models)) && (models = [(models[1][1], 1f0)])
-    # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN)
+    # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN).
     if shrub_phase > 0 && fmshrub_variant(s.variant)
         models = fmshrub!(s, year, shrub_phase, models; ldynfm = u === nothing || u.ldynfm)
     end

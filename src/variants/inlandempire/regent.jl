@@ -87,7 +87,7 @@ function ie_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
         nivar = sp <= 12 || sp == 14 || sp == 23
         ttvar = sp == 13 || sp == 17
         crvar = sp == 19 || sp == 22
-        i1 = isct[sp, 1]; i1 == 0 && continue
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         # CR/UT site terms (regent.f:1215-1221): SI clamped to the regent-local SLO/SHI; SJ = SITEAR unclamped.
         sj = p.sp_site_index[sp]

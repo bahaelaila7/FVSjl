@@ -662,7 +662,7 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
     c = s.control
     ip1 = lstart ? 1 : Int(c.cycle) + 2
     if !cv.lcov && any(d -> act_due(s, d), cv.idts)
-        for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]); end        # the report's OPDONE (cvbrow.f:418)
+        for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]; rank = lstart ? 0 : lthin ? 45 : 112); end        # the report's OPDONE (cvbrow.f:418): from fvs.f:305, grincr.f:346 or gradd.f:200
         cv.lcov = true; cv.icvbgn = ip1                 # IP1 = ICYC+1 also from the post-thin call (cvbrow.f:404-416)
     end
     cv.iage = _cover_iage(s)

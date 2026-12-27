@@ -184,7 +184,7 @@ function em_regent_aspen_calib!(s::StandState)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     species_sort!(s)
     @inbounds for sp in 1:MAXSP
-        isct[sp, 1] == 0 && continue
+        (isct[sp, 1] == 0 || !_lhtcal(s, sp)) && continue
         nivar = sp == 5; ttvar = sp == 4
         crvar = _em_rg_crvar(sp); utvar = (sp == 6 || sp == 12 || sp == 17)
         emvar = !(nivar || ttvar || crvar || utvar)

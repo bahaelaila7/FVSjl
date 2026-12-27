@@ -428,6 +428,7 @@ cycle is applied again by the next SSTAGE call). Then ICYC > 1, IBA = 2 and CCCO
 function update_cccoef!(s::StandState, iba::Integer)
     c = s.control; acts = c.acts
     icyc = Int(c.cycle) + 1
+    iba == 1 && mr_op_cycle!(s)                       # OPCSET (grincr.f:73) comes first
     if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
         yrof(d) = act_year(s, d)
         todo = Any[]
@@ -463,7 +464,7 @@ function update_cccoef!(s::StandState, iba::Integer)
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
             push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
-            op_done!(s, 1, key[1])
+            k == 1 && op_find!(s, 444) > 0 && op_done!(s, 1, key[1]; rank = iba == 1 ? 6 : 52)
         end
     end
     (icyc > 1 && iba == 2 && c.cc_coef2 != 1f0) && (c.cc_coef = c.cc_coef2)
@@ -508,9 +509,8 @@ end
 
 NOCALIB (initre.f:5800, option 56): disable diameter-growth self-calibration (LDGCAL) for a
 species — field 1 is `0`/blank = all, `−N` = SPGROUP, else a code. Clears `dg_calib_sp[sp]`
-so `calibrate_diameter_growth!` skips the COR fit (the species uses its uncalibrated DG).
-(SN also clears LHTCAL, but FVSjl does not do large-tree HT self-calibration — `htg_cor` is
-0 unless set by HCOR2 — so the HT side is already inert here.)
+so `calibrate_diameter_growth!` skips the COR fit (the species uses its uncalibrated DG) and, as LHTCAL
+(initre.f:2298-2319), REGENT's small-tree height calibration (`_lhtcal`).
 """
 function kw_nocalib!(s::StandState, rec::KeywordRecord)
     isp = _spdecd_field(s, rec, 1); isp === nothing && return      # initre.f:2287
@@ -948,6 +948,7 @@ function apply_label_sets!(s::StandState)
         sl = u      # not stored: FVS_Cases.Groups was already updated with the SPLABEL set (DBSCASE(2) initre.f:342 < LBDSET :535)
     end
     sl === nothing && return
+    rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals); _mrep(s).e[:slset] = sl)
     filter!(c.conditionals) do cd
         ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
         any(in(sl), ag)
@@ -1237,6 +1238,7 @@ is set a later DSNOUT is refused (dbsin.f:116-122).
 function dbs_force_case!(s::StandState)
     c = s.control
     isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
+    _dbs_openable(c.dbs_out_file) || return s              # dbscase.f:151-199: no table can be made, CASEID stays blank
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
     if c.case_snap === nothing                              # dbscase.f:256-258 REMOVEQUOTES: for the rest of the run, the reports included
         nq(x) = replace(x, '\'' => ' ')
@@ -1345,7 +1347,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # ICHmw2/01 when no Region). habitat_code (numeric) stays for the legacy ITYPE path.
             p.habitat_code = nint(val[2])
             f1 = length(rec.fields) >= 1 ? String(rec.fields[1]) : ""
-            p.eco_unit = f1 * String(rec.fields[2])
+            bc_habtyp(f1 * String(rec.fields[2])) === nothing || (p.eco_unit = f1 * String(rec.fields[2]))   # habtyp.f:170 BEC=TMP only when it decodes
         elseif v isa EastCascades
             # EC STDINFO field 2 is a habitat/plant-association code that may be ALPHA (e.g. "CWS222")
             # or a numeric sequence number. ec/habtyp.f→hbdecd.f decodes it into the KODTYP index that
@@ -1628,14 +1630,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         return (f(2, 0f0), f(3, 0f0), f(4, eff), 0f0, 0f0, 0f0)
     elseif Int32(3) <= icflag <= Int32(6)
         pr[2] || (kerr!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
-        p = (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
-        # cuts.f:225-235/:275-285 take the class bounds as given (no VALMAX swap) and CLSSTK/LNOCUT select
-        # D ≥ DBHLO .AND. D < DBHHI (same for HT): an explicit upper bound ≤ the lower one (or ≤ 0) is an EMPTY
-        # class ⇒ CSTOCK = 0 ⇒ REMOVE = −RSTOCK ≤ 0 ⇒ OPDEL1 at label 600, no cut (measured: FVSne_up
-        # `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0` cut nothing). `_thin_sorted!` reads a
-        # bound ≤ 0 or ≤ the lower one as "unbounded", so such a record is dropped here.
-        (p[4] <= max(p[3], 0f0) || p[6] <= max(p[5], 0f0)) && return nothing
-        return p
+        return (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
     elseif icflag == Int32(7)
         p1 = f(2, eff)
         (p1 < 0f0 && !(s.variant isa Ontario)) && (kerr!(s, 4); return nothing)   # (metric/vbase has no such test) initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
@@ -3021,7 +3016,7 @@ function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     qfac   = pr[5] ? Float32(v[5]) : 1.4f0
     diacw  = pr[6] ? Float32(v[6]) : 2f0
     tarqfa = pr[7] ? Float32(v[7]) : 0f0
-    iset   = something(tryparse(Int, strip(read_raw_line!(kr))), 0)   # 2nd record: units switch
+    iset   = something(tryparse(Int, first(read_raw_line!(kr), 1)), 0)   # 2nd record: READ(IREAD,'(I1)') ISETQFA — column 1 only
     qfatar = iset <= 0 ? 0f0 : (iset <= 1 ? 1f0 : 2f0)
     # metric/vbase/initre.f THINQFA (canada/bc/initre.f passes field 7 as it is): the target's unit follows the 2nd record — BA ×M2pHAtoFT2pACR, TPA /HAtoACR, SDI /ACRtoHA
     if s.variant isa Ontario && pr[7]
@@ -3598,12 +3593,29 @@ const _DBSIN_TABLE = Set(["END", "DSNOUT", "SQLOUT", "SUMMARY", "COMPUTDB", "TRE
     "MORTREDB", "SNAGSUDB", "SNAGOUDB", "STRCLSDB", "PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL", "CARBREDB", "ECONRPTS",
     "ATRTLIDB", "DWDVLDB", "DWDCVDB", "RDSUM", "RDDETAIL", "RDBBMORT", "CALBSTDB", "INVSTATS", "REGREPTS", _DBSIN_VBC...])
 
+# sqlite3_open makes the file, but not its directory.
+_dbs_openable(path::AbstractString) = startswith(path, "file:") || path == ":memory:" || (isdir(dirname(abspath(path))) && !isdir(path))
+
+# dbsin.f:130-165 (metric/dbsqlite/dbsin.f:171-202): an output database that does not open withdraws the tables requested so far, except
+# FVS_CanProfile and those of RDSUM, RDDETAIL, RDBBMORT, INVSTATS and REGREPTS. Tables requested later stay on and go nowhere.
+function _dbs_requests_off!(s::StandState)
+    c = s.control
+    c.dbs_summary = c.dbs_summary2 = c.dbs_compute = c.dbs_atrtlist = c.dbs_treelist = c.dbs_cutlist = c.dbs_mistoe = c.dbs_potfire = false
+    c.dbs_fuels = c.dbs_fuelcons = c.dbs_dwdvol = c.dbs_dwdcov = c.dbs_burnrept = c.dbs_carbrept = c.dbs_climate = c.dbs_mortrept = false
+    c.dbs_snagsum = c.dbs_snagdet = c.dbs_strclass = c.dbs_bm_main = c.dbs_bm_bkp = c.dbs_bm_tree = c.dbs_bm_vol = c.dbs_calibstats = false
+    _metric_variant(s.variant) || (c.fvb.sumdb = c.fvb.trldb = c.fvb.cutdb = c.fvb.atrdb = Int32(0))
+    s.econ === nothing || (_ec_calc!(s).dbs_econ = Int32(0))
+    rpt_on(s) && intersect!(get!(() -> Set{String}(), _mrep(s).e, :dbonly), ("RDSUM", "RDDETAIL", "RDBBMORT", "INVSTATS", "REGREPTS"))
+    return s
+end
+
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
     mordat = false                                     # MORDAT: a TreeSQL was executed in this block
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue                    # dbsin.f:71-76
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         rpt_on(s) && mr_dbonly!(s, String(k), r.present[1] && r.values[1] > 1)
@@ -3630,12 +3642,20 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # CASEID is assigned now whether or not an output table has been requested. The BC/ON build links
                 # metric/dbsqlite/dbsin.f instead, whose DSNOUT (:167-171) only DBSOPENs and blanks CASEID — no case yet,
                 # so a later DSNOUT is still accepted (measured: FVSon_up writes the second DSNOUT's file).
-                _metric_variant(s.variant) || dbs_force_case!(s)
+                if !_dbs_openable(fname)
+                    _dbs_requests_off!(s)
+                    rpt(s, "(T12,'********  ERROR: OUTPUT OPEN FAILED FOR DSN:',A)", fname)
+                elseif _metric_variant(s.variant)
+                    isfile(fname) || touch(fname)                        # sqlite3_open leaves an empty file
+                else
+                    dbs_force_case!(s)
+                end
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
             s.control.dbs_in_file = dbs_in
             ke(s, "(/A8,'   INPUT DATA BASE IS ',A)", _a8(r.name), dbs_in)
+            _dbs_openable(dbs_in) || rpt(s, "(T12,'********   ERROR: INPUT OPEN FAILED FOR DSN:',A)", dbs_in)
         elseif k == "STANDIN"
             # dbsin.f option 7 (:252-283): DBSIN_GETCMD reads blank-separated column names (DBSPRS, CHARACTER*20 each) and
             # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. GETCMD
@@ -3693,6 +3713,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 kode == 0 && rpt_dbs_subst(s, "TREESQL", sql)
                 kode == 0 && (rcdset!(s, 2); break)
                 isempty(dbs_in) || (mordat |= fia_treesql!(s, dbs_in, sql))
+                s.control.fatal && return mordat                # intree FVS13: the run stops there
             end
         elseif k == "SUMMARY"
             # dbsin.f:204-205: ISUMARY=1, or 2 when field 1 is 2 ⇒ FVS_Summary2 instead of FVS_Summary (the last card wins)
@@ -5551,7 +5572,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
     end
     rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
-    rpt_on(s) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
+    (rpt_on(s) && !s.control.fatal) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
     return
 end
 function _process_location!(s::StandState)
@@ -5596,10 +5617,10 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     nkw          = 0       # real keywords seen (0 ⇒ bare STOP/EOF, not a stand)
     # INITRE end (initre.f:334-336): if no TREEDATA keyword ran, read the tree file once
     # anyway — so a stand without TREEDATA (e.g. snt01's FFE stand, which only REWINDs the
-    # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this, and a
-    # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
+    # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this; STOP and the end of the
+    # file return before it (initre.f:141-151).
     finish(reason) = (_ev_close!(s, reason === :process ? "PROCESS" : "");
-                      nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
+                      reason === :process && nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
                       load_trees!(s, _istdat_path(kr, base_path); kr = kr, inline = false);
                       s.control.fatal && return :fatal;      # INTREE's FVS13 (initre.f:2108 IRTNCD test ⇒ RETURN)
                       # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points
@@ -5656,7 +5677,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
         _metric_variant(s.variant) && _on_metric_decode!(rec)
         ev = s.control.ev_open
-        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (kw_parms!(s, rec, kr, kw); :ok) :
+        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
         # fvsGetRtnCode ≠ 0 after the option (initre.f's IRTNCD tests, e.g. :1304 after EVUSRV, :2786 after KEYOPN): INITRE

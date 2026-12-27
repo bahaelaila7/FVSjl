@@ -357,6 +357,9 @@ end
 #   (FVS27), CORNEW=1, HCOR=0;  80 CORTEM(IREFI)=CORNEW; NUMCAL(IREFI)=N  — then DBSCALIB(2) writes the FVS_CalibStats
 #   'SM' rows (CORTEM≠1 or NUMCAL≥FNMIN). CORNEW is reset to 1 per species, so a species with trees but N<NCALHT
 #   records CORTEM=1, NUMCAL=N. NCALHT is CALBSTAT field 3 (default 5, floor 3).
+# LHTCAL (regent.f: IF(I1.EQ.0 .OR. .NOT. LHTCAL(ISPC)) skips the species): NOCALIB clears it with LDGCAL (initre.f:2298-2319).
+_lhtcal(s::StandState, sp::Integer)::Bool = s.control.dg_calib_sp[sp]
+
 """
     sm_cal_skip!(s, sp, n) -> Bool
 
@@ -916,7 +919,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         montane = !isempty(s.plot.eco_unit) && s.plot.eco_unit[1] == 'M'
         scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0  # REGYR/FINTH
         @inbounds for sp in 1:MAXSP
-            i1 = isct[sp, 1]; i1 == 0 && continue
+            i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
             si = s.plot.sp_site_index[sp]
             htmax_sp = htcalc_htmax(bc, sp, si, montane)
@@ -1081,7 +1084,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         pctred = _CR_AB[1] + xd*(_CR_AB[2] + xd*(_CR_AB[3] + xd*(_CR_AB[4] + xd*(_CR_AB[5] + xd*_CR_AB[6]))))
         pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
         @inbounds for sp in 1:MAXSP
-            i1 = isct[sp, 1]; i1 == 0 && continue
+            i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
             si = s.plot.sp_site_index[sp]
             si > hi[sp] && (si = hi[sp]); si <= lo[sp] && (si = lo[sp] + 0.5f0)
@@ -1144,7 +1147,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
         pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
         @inbounds for sp in 1:24
-            i1 = isct[sp, 1]; i1 == 0 && continue
+            i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
             sj = s.plot.sp_site_index[sp]                     # SITEAR (raw, unclamped) — same as growth path
             si = sj; si > shi_ut[sp] && (si = shi_ut[sp]); si <= slo_ut[sp] && (si = slo_ut[sp] + 0.5f0)
@@ -1209,7 +1212,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             regch = bc_v2_regch(s.plot.aspect, s.plot.slope)
             @inbounds for sp in 1:MAXSP
-                i1 = isct[sp, 1]; i1 == 0 && continue
+                i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 i2 = isct[sp, 2]
                 rhcon_sp = bc_v2_rhcon_sei(s, sp, regch)
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
@@ -1252,7 +1255,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
-                i1 = isct[sp, 1]; i1 == 0 && continue
+                i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 ipst[sp] < 1 && continue                          # :1779 .NOT. STG%FIT(ISPC) ⇒ GO TO 90
                 i2 = isct[sp, 2]
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
@@ -1798,7 +1801,7 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
                           gmodf::F3) where {F1, F2, F3}
     htgr_carry = 0f0                                          # regent.f:100 HTGR=0.0
     @inbounds for sp in 1:MAXSP
-        i1 = isct[sp, 1]; i1 == 0 && continue                 # regent.f DO 100: I1.EQ.0 (LHTCAL default .TRUE.)
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
         for k in i1:i2

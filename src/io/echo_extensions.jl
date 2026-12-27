@@ -71,7 +71,7 @@ function spkard(s, field::AbstractString, isp::Integer, n::Int = 3)::String
     k = if isp < 0
         get(s.control.sp_group_names, -Int(isp), "")                          # KARD=NAMGRP(-ISPC)
     elseif isp > 0 && unsafe_trunc(Int, _looks_numeric(field) ? something(_g10_read(String(field)), 0f0) : 0f0) != 0
-        rpad(first(s.species.alpha[isp], 2), 2)                               # CNSP(ISP)(1:2)
+        _nsp2(s, Int(isp))                                                    # CNSP(ISP)(1:2)
     else
         t = uppercase(first(lstrip(field), 3)); i = findfirst('0', t)         # spdecd.f:43-59
         (isempty(t) || i !== nothing) ? "ALL" : (length(rstrip(t)) == 1 ? " " * t[1:1] : t)

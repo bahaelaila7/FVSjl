@@ -85,7 +85,7 @@ function bm_regent_hcor_init!(s::StandState, isct, ind1)
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
     sd = s.coef.species; slo = sd[:site_lo]; shi = sd[:site_hi]
     @inbounds for sp in 1:MAXSP
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         sitear = p.sp_site_index[sp]
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)

@@ -1294,7 +1294,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # clgmult.f runs every cycle inside DGDRIV even with ITRN=0 (SPWTS=0 ⇒ SPGMULT=1); jl skips growth on a bare
     # stand, so start each cycle at 1 (climate_growth_wk4! overwrites it when it runs) and clear last cycle's report.
     (s.climate !== nothing && s.climate.active) &&
-        (fill!(s.climate.spgmult, 1f0); s.climate.pending_report = nothing)
+        (fill!(s.climate.spgmult, 1f0); s.climate.pending_report = nothing; clim_acts!(s, 2804))   # grincr.f:243 SDICAL: CLMAXDEN
     # Climate SPCALIB (clmorts.f:57-75 ICYC==1): set at cycle 0 from INVENTORY presence, BEFORE establishment
     # adds regen — so an empty-at-cycle-1 establishment stand correctly gets SPCALIB=−1 (matches the oracle),
     # not a mis-calibration from a later cycle's established cohort. Inert unless CLIMATE is active.
@@ -1574,7 +1574,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # undersized cyc-1 stump the faithful rd_inoc_decay! destroys → disease fizzles. So when this cycle BOTH
     # triples (stash) AND has no SIMFIRE, DEFER the whole chain to the post-triple block below (rd_post_triple);
     # otherwise (no tripling, or a fire cycle) FVS's RDTREG also runs un-tripled, so keep the pre-triple call.
-    rd_stand = (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+    rd_stand = (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
     rd_post_triple = rd_stand && (stash !== nothing) && !_ffe_kill_due(s)
     # A FIRE tripling cycle triples inside mortality_and_fire! (MORTS → TRIPLE → FMBURN → FMKILL(1)); FVS's RDTREG
@@ -1691,7 +1691,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # MORTS time (GRINCR MORTS → GRADD RDTREG/RDEND). Non-fire, non-tripled RD path only;
     # gated so a no-RD stand is byte-identical (root_disease === nothing ⇒ no-op).
     rd_wk2 = nothing
-    if !tripled && !rd_post_triple && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+    if !tripled && !rd_post_triple && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         # RDEND reads WK2 itself: on a fire cycle FMKILL(1)'s MAX(MORTS, FIRKIL) (fmkill.f:86), which
         # mortality_and_fire! left in t.mort_pa — PROB−survivor rounds to the survivor's ULP.
@@ -1871,7 +1871,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 t.mort_pa[i] = wk2_u[i] * 0.60f0; t.mort_pa[nlive+2i-1] = wk2_u[i] * 0.25f0; t.mort_pa[nlive+2i] = wk2_u[i] * 0.15f0
             end
             end
-            if (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+            if (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
                 rd_triple_driver!(s.root_disease, stash.nlive)
             end
@@ -1887,7 +1887,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             triple_records!(s, stash)          # TRIPLE after mortality (splits surviving TPA)
             # RD driver must be tripled in lockstep (rd/triple.f RDTRIP): FVS RDGROW runs on the
             # already-tripled list, so the RD per-record arrays are split .60/.25/.15 to match.
-            if stash !== nothing && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+            if stash !== nothing && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
                s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
                 rd_triple_driver!(s.root_disease, stash.nlive)
             end
@@ -1936,7 +1936,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
     # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
     # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
-    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_active(s.root_disease) &&
+    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
         n_rdel = t.n
@@ -2193,6 +2193,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # CI: ci/dgdriv.f:169-172 WK1(I)=DG(I), read by ci/morts.f:315-325 (MEASURED FVSci_g16 3159852010690 PLANT: ESGENT leaves
     # the 2002 DF records DG 0.68 = WK1 at the 2012 MORTS, 0.509 of 8 TPA dying vs jl's WK1=0 override branch 0.153).
     estab_wk1_copy!(s, es_nstart + 1, s.trees.n)
+    s.control.cw_regen = s.trees.n > es_nstart
     # estab.f:1490-1493 — "IF NEW TREES HAVE BEEN ADDED TO THE TREELIST" the establishment
     # model calls ESGENT, which calls SPESRT (esgent.f:49), rebuilding IND1 in ASCENDING
     # physical order and DISCARDING the post-TRIPLE REASS (U,C,L) lineage interleave
@@ -2248,7 +2249,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # driver over this cycle's regen HERE, then report — post DBH-UPDATE (grown DBH for Live_BA), post the end-of-period
     # VOLS, post rd_grow_apply!→rdinoc decay. jl reported before establishment and entered the regen only at the next
     # cycle start (MEASURED FVSem_g16 196378260020004 rootdis 2032: UnInf_TPA live 341.25, jl 284.12 — the 2031 cohort).
-    if (!tripled || rd_fire_post) && s.root_disease !== nothing && rd_active(s.root_disease) && s.root_disease.iroot != 0 &&
+    if (!tripled || rd_fire_post) && s.root_disease !== nothing && rd_linked(s.root_disease) &&
        s.root_disease.driver !== nothing
         let rd = s.root_disease, d = rd.driver::RDDriver
             d.n != s.trees.n && (rd.driver = _rd_resize_driver!(rd, d, s.trees.n, s))
@@ -2308,7 +2309,8 @@ function run_keyfile(keypath::AbstractString;
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
     want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
-    for s in StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)   # each stand is read after the one before it has run
+    reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
+    for s in reader   # each stand is read after the one before it has run
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2531,6 +2533,7 @@ function run_keyfile(keypath::AbstractString;
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
     end
     report === nothing || write(report, take!(copy(rep)))   # the .out report text alongside a :sum/:csv run
+    write(rep, reader.tail)
     outfmt in (:out, :mainout) && return String(take!(rep))
     return String(take!(out))
 end

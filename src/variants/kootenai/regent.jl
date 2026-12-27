@@ -672,7 +672,7 @@ function kt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     ihtg = ctl.growth_ihtg
     dum1 = p.managed == Int32(1) ? 1f0 : 0f0
     @inbounds for sp in 1:11
-        i1 = isct[sp, 1]; i1 == 0 && continue
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         alba = 0f0
         bhab = rhcon[sp]; blh = KT_RG_RHLH[sp]; bccf = KT_RG_RHCCF[sp]

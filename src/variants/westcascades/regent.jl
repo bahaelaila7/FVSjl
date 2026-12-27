@@ -469,7 +469,7 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
     ptbaa = c.cratet_ptbaa; ptbal = c.cratet_live_ptbal
     dens = s.density
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0  # REGCON
         si = p.sp_site_index[sp]

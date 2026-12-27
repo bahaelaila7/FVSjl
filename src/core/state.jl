@@ -219,8 +219,9 @@ mutable struct CutsTrial
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
     this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
     chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
+    opdone::Bool                 # the pass reached cuts.f:1014 OPDONE (REMOVE > 0), whatever it cut then
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState
@@ -731,6 +732,8 @@ mutable struct Control
     ipvec::Vector{Int32}
     intree_npts::Int32
     intree_tail::Int8
+    cw_regen::Bool                # records were added in this cycle's GRADD: see _cwcalc_species
+    bc_crlnccf::Vector{Float32}   # canada/bc/crown.f CRLNCCF (COMMON /CRCOEFFS/) as an earlier stand left it: CRCONS sets it for BEC version 3 only; empty = zeros
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
     acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
     # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
@@ -851,7 +854,7 @@ function Control()
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
-        zeros(Int32, MAXPLT), Int32(0), Int8(-1),                # ipvec, intree_npts, intree_tail (carried COMMON)
+        zeros(Int32, MAXPLT), Int32(0), Int8(-1), false, Float32[],   # ipvec, intree_npts, intree_tail, cw_regen, bc_crlnccf
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
@@ -1837,13 +1840,14 @@ mutable struct FFEUser
     dpmod::Float32
     pburned::Vector{Float32}   # BURNED(3,1:11) tons/ac consumed by PILEBURN (FMCONS BTYPE=1) since the last carbon/fuel report
     crdcay::Float32        # CRDCAY dead coarse-root decay rate (fminit.f:918 0.0425; CARBCALC field 3)
+    bioroot_init::Float32  # SNAGINIT's dead roots waiting for FMSNAG: BIOROOT gets them after the cycle's FMCRBOUT decay
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
     soiltp::Int32          # SOILTP (fminit.f:142 = 3 fine; SOILHEAT field 3): FOFEM's soil type 1-5
 end
 FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
-                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
+                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, 0f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
 
 # CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
 # advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,

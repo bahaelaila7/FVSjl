@@ -307,7 +307,7 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     pctred = SO_RG_AB[1] + x*(SO_RG_AB[2] + x*(SO_RG_AB[3] + x*(SO_RG_AB[4] + x*(SO_RG_AB[5] + x*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         slo = SO_SITELO[sp]; shi = SO_SITEHI[sp]
         si_raw = p.sp_site_index[sp]

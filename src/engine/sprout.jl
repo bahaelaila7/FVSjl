@@ -897,7 +897,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
-    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 116)
+    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115)
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     # esuckr.f:84-90 COUNTR/TPASUM/HTAVE (per sprouting-species position ISPSTO — ESTUMP's first ISPSPE match, ISPSPE ascending
     # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT).

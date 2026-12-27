@@ -16,9 +16,9 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 - All 24 variants are ported: growth, mortality, volume, regeneration, thinning.
 - All extensions of the current FVS source are ported, except parts listed under [Known gaps](#known-gaps).
 - In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-25).
-- FVS's main text report (`.out`) is not written yet, except for three groups of tables. It is in scope for certification and
-  planned in phase 4.
-- No variant is certified yet. The text report, the merge to master, the full test suite on the final code and one FIA (Forest
+- FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
+  (`test/integration/test_report.jl`, 334 cases). It is part of the certification.
+- No variant is certified yet. The merge to master, the full test suite on the final code and one FIA (Forest
   Inventory and Analysis) sweep come first; the order is in [ROADMAP.md](ROADMAP.md).
 
 ## How a port is checked
@@ -121,9 +121,6 @@ is explained in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 
 ## Known gaps
 
-- **Main text report (`.out`).** Not written yet, except for the carbon, cover and root disease tables that
-  `run_keyfile(…; output = :out)` returns. It is planned in phase 4 (see [ROADMAP.md](ROADMAP.md)). The merge to master and the
-  certification sweep wait for it. Where FVS also writes the same data to the database, FVSjl writes that table and it is compared.
 - **`ANIN` and `RRIN`** are recorded in `control.unrecognized_keywords`; in FVS they only print that those root disease models are obsolete.
 - **`ADDTREES`** runs the outside program and reads its result back (`addtrees_bridge!`). The program itself is not part of FVS.
 - **Some volume equation numbers stop with an error**: JB2 and two Honer maple numbers, because live FVS has no defined answer.

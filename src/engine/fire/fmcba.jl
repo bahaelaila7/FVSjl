@@ -49,7 +49,7 @@ Only the last card of each kind applies (OPFIND count = J, OPGET(J)); an earlier
 fmburn.f:588 FMCBA(IYR,0) re-entry in the first year applies it. Each card is a whole replacement over the defaults, not a
 merge. ISWTCH is always 0 here (jl's SVSTART does not call FMCBA(IY(1),1)).
 """
-function fmcba_stfuel(s::StandState, deffuel)
+function fmcba_stfuel(s::StandState, deffuel; rank::Integer = -1)
     hard = Float32[Float32(deffuel[i]) for i in 1:11]; soft = zeros(Float32, 11)
     fa = ffe_find(s, 2548)
     if !isempty(fa)
@@ -65,7 +65,7 @@ function fmcba_stfuel(s::StandState, deffuel)
                 fv1 = photo[1][1]
             end
             if fv1 >= 0f0
-                ffe_done!(s, a)                                       # sn/fmcba.f:305
+                ffe_done!(s, a; rank)                                       # sn/fmcba.f:305
             else
                 rcdset!(s, 2)                                         # fmphotoval.f:2363-2367
                 rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
@@ -88,13 +88,13 @@ function fmcba_stfuel(s::StandState, deffuel)
             (p[8] >= 0f0 && p[9] < 0f0) && (hard[2] = max(p[1] - p[8], 0f0))
         end
         p[10] >= 0f0 && (hard[7] = p[10]); p[11] >= 0f0 && (hard[8] = p[11]); p[12] >= 0f0 && (hard[9] = p[12])
-        ffe_done!(s, a)                                               # sn/fmcba.f:348
+        ffe_done!(s, a; rank)                                               # sn/fmcba.f:348
     end
     fa = ffe_find(s, 2553)
     if !isempty(fa)
         a = fa[end]; p = a.params
         @inbounds for i in 1:9; p[i] >= 0f0 && (soft[i] = p[i]); end  # sn/fmcba.f:354-362
-        ffe_done!(s, a)                                               # sn/fmcba.f:367
+        ffe_done!(s, a; rank)                                               # sn/fmcba.f:367
     end
     return hard, soft
 end

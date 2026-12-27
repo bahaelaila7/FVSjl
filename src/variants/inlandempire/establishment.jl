@@ -902,6 +902,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          ph_dilate_out::Union{Nothing,Vector{Float32}} = nothing, # DILATE of each PLANT tree (plot-major)
                          ph_note_out::Union{Nothing,Vector{Int}} = nothing,      # NBEST NOTE of each PLANT tree (plot-major, estab.f:1386)
                          ph_itpp_out::Union{Nothing,Vector{Int32}} = nothing,    # each plot's ITPP at DO 322 (AGEPL cross-index)
+                         ph_cancel = nothing,   # keep -> the requests past `keep` were cancelled on this plot (estab.f:979-984)
                          ph_height = nothing,   # (n, dils) -> this plot's PLANT/NATURAL heights (estab.f DO 322)
                          ihtser::Integer = 0, gentim::Real = 5f0, call_espadv::Bool = true, gentim_plot = nothing,
                          point_baa::AbstractVector = Float32[],
@@ -1130,6 +1131,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     _ph_sp = doemit ? Int[Int(round(x)) for x in plant_sp if 1 <= Int(round(x)) <= nsp] : Int[]
     _nph = length(_ph_sp)
     _ph_ht = zeros(Float32, _nph)
+    _nphl = _nph                          # those not cancelled yet (estab.f:979-984: ITPP+ITODO > 99 ⇒ OPDEL1, gone for later plots too)
     for (n, sd) in enumerate(seeds)
         # GENTIM is a SAVEd estab.f local that each plot's PLANT block (DO 322, :1053-1058) resets AFTER that plot's natural
         # ESADVH/ESSUBH/ESXCSH section: plot n's natural regen (WK4=STOMLT=min(TRAGE,GENTIM)/(GENTIM+1E-4), AGADSB/AGEXC) sees the
@@ -1379,8 +1381,9 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         # subsequent trees (and planted trees) see. The DILATE each planted tree read is exported for establish!.
         if doemit && _nph > 0
             ph_itpp_out === nothing || push!(ph_itpp_out, Int32(itpp))   # ITPP the DO 322 AGEPL(ITPP+ITODO) indexes (estab.f:1064)
-            _dils = Vector{Float32}(undef, _nph)
+            _dils = Vector{Float32}(undef, _nphl); _keep = max(min(_nphl, 99 - itpp), 0)
             @inbounds for k in 1:_nph
+                if k > _keep; ph_dilate_out === nothing || push!(ph_dilate_out, 0f0); k <= _nphl && (_dils[k] = 0.1f0); continue; end
                 spk = _ph_sp[k]
                 dil = first2[spk]
                 _dils[k] = dil
@@ -1392,8 +1395,9 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # pushes a natural into EXCESS. (Formerly 0 ⇒ planted never ranked ⇒ too many natural best records.)
             if ph_height !== nothing
                 _hts = ph_height(n, _dils)
-                @inbounds for k in 1:_nph; _ph_ht[k] = _hts[k]; end
+                @inbounds for k in 1:_keep; _ph_ht[k] = _hts[k]; end
             end
+            _keep < _nphl && (_nphl = _keep; ph_cancel === nothing || ph_cancel(_keep))
         end
         # ── Best-tree selection (estab.f:1090-1144 DO 166/168/172) + record booking (DO 33 best, DO 228 excess).
         if doemit && itpp >= 1
@@ -1401,10 +1405,10 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             # Combined pool = natural regen (1..itpp) + co-located PLANT/NATURAL phantoms (itpp+1..itp), matching
             # estab.f's ITP=ITPP+ITODO. NBEST (DO 166/168/172) ranks over the combined set; only the naturals are
             # booked below (phantoms are booked by establish!). _nph=0 ⇒ itp==itpp ⇒ byte-identical to the pre-fix path.
-            itp = itpp + _nph
+            itp = itpp + _nphl
             c_sp = Vector{Int}(undef, itp); c_ht = Vector{Float32}(undef, itp)
             @inbounds for i in 1:itpp; c_sp[i] = e_sp[i]; c_ht[i] = e_ht[i]; end
-            @inbounds for k in 1:_nph; c_sp[itpp + k] = _ph_sp[k]; c_ht[itpp + k] = _ph_ht[k]; end
+            @inbounds for k in 1:_nphl; c_sp[itpp + k] = _ph_sp[k]; c_ht[itpp + k] = _ph_ht[k]; end
             # NOTE(99) lives for the whole ESTAB call: DO 40 zeroes it once, each plot's DO 144 only 1..ITPP+NOFSPE. A planted
             # tree beyond that keeps the best-tree flag an earlier plot gave its position (more than NOFSPE PLANT/NATURAL cards).
             fill!(view(note_e, 1:min(itpp + nsp, length(note_e))), 0)
@@ -1448,7 +1452,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                 end
             end
             if ph_note_out !== nothing && _nph > 0                       # planted NOTE(ITPP+JJ) for establish!'s IMC
-                @inbounds for k in 1:_nph; push!(ph_note_out, note_e[itpp + k]); end
+                @inbounds for k in 1:_nph; push!(ph_note_out, k <= _nphl ? note_e[itpp + k] : 1); end
             end
             if rpt isa RegenRpt                                              # estab.f:1456-1467 DO 215 (after DO 35)
                 @inbounds for N in 1:itpp
@@ -1980,7 +1984,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                        point_ba::AbstractVector = Float32[], over_sp::AbstractVector = Float32[],
                        over_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
                        gentim::Real = 5f0, call_espadv::Bool = true,
-                       plant_sp::AbstractVector = Int[], cont_ppba::Bool = false, ph_height = nothing, gentim_plot = nothing,
+                       plant_sp::AbstractVector = Int[], cont_ppba::Bool = false, ph_height = nothing, ph_cancel = nothing, gentim_plot = nothing,
                        time_h::Real = -1,
                        ipprep_in::AbstractVector = Int[],
                        ipprep_out::Union{Nothing,Vector{Int32}} = nothing,
@@ -2192,7 +2196,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                             nsp = nsp, idup = Int(idup), tally_pt = tally_pt, wk6fill = Int(dupnpt),
                             point_slope = point_slope, point_aspect = point_aspect, prep_sumup = prep_sumup,
                             prob1_prep = prob1_prep, is_ie = _estb, pasmax = pasmax, prob1_pt = prob1_pt,
-                            emit = emit_recs, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height,
+                            emit = emit_recs, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height, ph_cancel = ph_cancel,
                             point_ihab = point_ihab, point_iphy = point_iphy, occ_pt = occ_pt,
                             ihtser = ihtser, gentim = Float32(gentim), call_espadv = call_espadv, gentim_plot = gentim_plot,
                             htadj = isempty(ht_adj) ? Float32[] : Float32[get(ht_adj, Int32(sp), 0f0) for sp in 1:nsp],
@@ -3004,7 +3008,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       # false only for a continuation (NTALLY≥2) ⇒ PADV=0 ⇒ all-subsequent.
                       gentim = max(fint - 5f0, 0f0), call_espadv = (is_ingro || _ntally == 1),
                       gentim_plot = isempty(_plant_acts) ? nothing : (n -> estb_plant_gentim(s, _plant_acts, 1, n, per, year)),
-                      plant_sp = _plant_sp,
+                      plant_sp = _plant_sp, ph_cancel = keep -> resize!(_plant_acts, keep),
                       # estab.f:792 TIME=FLOKDT−KDTOLD: a continuation keeps the previous call's KDTOLD=KDT (:1654);
                       # a first/ingrowth tally resets it via label 44 (⇒ the tally time, passed as −1 = `time`).
                       time_h = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? -1 : (next_year - 1 - Int(est.kdtold)),
@@ -3032,7 +3036,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     est.es_plot_dil = r.ph_dilate === nothing ? Float32[] : r.ph_dilate
     est.es_plot_note = r.ph_note === nothing ? Int[] : r.ph_note
     est.es_plot_itpp = r.ph_itpp === nothing ? Int32[] : r.ph_itpp
-    est.es_plot_nph = Int32(length(_plant_acts))
+    est.es_plot_nph = Int32(length(_plant_sp))
 
     haskey(ENV, "FVSJL_AUTOES_DEBUG") &&
         println(stderr, "AUTOES_IN icyc=$icyc ntally=$(_ntally) seed0=$seed0 es_stream=$(Int(round(est.es_stream))) baaa=$(round(baaa,digits=2)) baa_used=$(round(max(baaa,1f0),digits=2)) time=$time  → total=$(round(sum(r.tally),digits=1))")

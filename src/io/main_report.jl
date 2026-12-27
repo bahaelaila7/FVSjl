@@ -131,32 +131,34 @@ function _spsum(f, s, order)::Matrix{Float32}
 end
 
 # ONTCUR and its composition: cratet.f:588-603, gradd.f:270-292, comcup.f:149-198 (SPCNT in record order).
-function mr_ontcur!(s, ind)
+function mr_ontcur!(s, ind, prob = s.trees.tpa)
     m = _mrep(s); m === nothing && return
     t = s.trees; n = t.n
-    _dist!(s, 3, n, ind, view(t.tpa, 1:n), t.dbh)
-    m.comp[:ct] = _comp(s, _spsum(i -> t.tpa[i], s, 1:n), n)
+    _dist!(s, 3, n, ind, view(prob, 1:n), t.dbh)
+    m.comp[:ct] = _comp(s, _spsum(i -> prob[i], s, 1:n), n)
     return
 end
 
-# VOLS' species sums of the current volumes (vols.f, IND1 order): total and merchantable cubic, sawlog cubic, board feet.
+# VOLS' species sums of the current volumes (vols.f, record order): total and merchantable cubic, sawlog cubic, board feet.
 # BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
 function mr_vols_comp!(s)
     m = _mrep(s); m === nothing && return
-    t = s.trees; n = t.n; ord = _ind1_order(s)
-    m.comp[:cv] = _comp(s, _spsum(i -> t.cuft_vol[i] * t.tpa[i], s, ord), n)
+    t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : (1:n)          # DO 200 I=ILOW,IHI; organon/vols.f:277: ORGVOLS trees skip the species sums
+    vn = s.variant isa Ontario ? get(m.e, :onvn, t.cuft_vol) : t.cuft_vol             # ON sums VN before the defect
+    length(vn) >= n || (vn = t.cuft_vol)
+    m.comp[:cv] = _comp(s, _spsum(i -> vn[i] * t.tpa[i], s, ord), n)
     m.comp[:bv] = _comp(s, _spsum(i -> t.bdft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:mc] = _comp(s, _spsum(i -> t.merch_cuft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:sc] = _comp(s, _spsum(i -> t.saw_cuft_vol[i] * t.tpa[i], s, ord), n)
     return
 end
 
-# UPDATE / VOLS: the compositions of mortality (update.f:75, record order) and accretion (vols.f, IND1 order).
+# UPDATE / VOLS: the compositions of mortality (update.f:61-75, IND1 order) and accretion (vols.f, record order).
 function mr_accmort_comp!(s, wk5::Vector{Float32}, wk6::Vector{Float32})
     m = _mrep(s); m === nothing && return
     n = s.trees.n
-    m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, 1:n), n)
-    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, _ind1_order(s)), n)
+    m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, _ind1_order(s)), n)
+    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, s.control.lorgvols ? (1:0) : (1:n)), n)
     return
 end
 
@@ -251,7 +253,8 @@ const FVS_VERSION_STRING = rpad("5fa2d247", 32)
 const FVS_VERSION_DATE = rpad("20261220", 10)
 
 function _grohed(io, s)
-    m = _mrep(s); code = uppercase(variant_code(s.variant)); nm = _GROHED_NAME[code]; im = Int(s.plot.model_type)
+    m = _mrep(s); code = uppercase(variant_code(s.variant)); nm = _GROHED_NAME[code]
+    im = s.plot.model_type == 0 ? get(m.e, :imodty, 0) : Int(s.plot.model_type)          # the first heading precedes GRINIT
     name = length(nm) == 1 ? nm[1] : 1 <= im <= 5 ? nm[im] : nm[end]
     t0 = s.variant isa WestSierra ? "T10" : "T6"
     if s.variant isa Ontario
@@ -415,6 +418,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
+    pop!(m.e, :svsfull, false) && rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     mr_op_inventory!(s)
     m.e[:displayed] = true; pop!(m.e, :fmcba, false) && mr_fmcba_warn!(s)
     return
@@ -464,7 +468,7 @@ function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
 end
 
 # grincr.f:291-333: the densities before and after CUTS.
-_mr_dens(s, tpa::Float32) = (stand_qmd(s), tpa, stand_ba(s), stand_top_height(s), stand_ccf(s))
+_mr_dens(s, tpa::Float32, avh::Float32 = stand_top_height(s)) = (stand_qmd(s), tpa, stand_ba(s), avh, stand_ccf(s))
 # dense.f's AVH: the mean height of the 40 largest trees per acre (100 per ha in BC and ON) in IND order.
 function _mr_avh(s, ind)
     t = s.trees; targ = _metric_variant(s.variant) ? 100f0 / 2.471f0 : 40f0
@@ -484,7 +488,7 @@ function mr_before!(s, oldtpa::Float32)
 end
 function mr_after!(s, rem_tpa::Float32)
     m = _mrep(s); (m === nothing || rem_tpa <= 0f0) && return
-    m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob)
+    m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob, s.plot.avg_height)      # the post-thin DENSE's ATAVH
     return
 end
 
@@ -534,8 +538,8 @@ function mr_sumout!(s)                                                    # disp
     m = _mrep(s); m === nothing && return
     io = m.out
     _grohed(io, s)
-    if s.control.lbsets && s.control.stand_labels !== nothing          # LBSPLW (base/lbsplw.f): 100 characters a line
-        l = collect(_case_groups(s.control))
+    if s.control.lbsets                                                 # LBSPLW (base/lbsplw.f): 100 characters a line
+        l = collect(join(get(m.e, :slset, String[]), ", "))
         for (k, i) in enumerate(1:100:length(l))
             ffmt(io, k == 1 ? "(/'STAND POLICIES:',T19,A)" : "(T19,A)", String(l[i:min(i + 99, length(l))]))
         end
@@ -573,7 +577,11 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                  "-----  ----  ---------  --------  ----  ',20('-'),2X,68('-'))")
         d0 = o.idate[1:n]                                                 # listed by the date done, when done
         for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
-        _op_done_order!(o, n)
+        # the running numbers, given out again in the order FVS reaches the consumers
+        num = [i for i in 1:n if o.phase[i] != (0, 0)]; ord = get(m.e, :evt_ord, nothing); seq = sort(o.iseq[num])
+        sort!(num; by = i -> (o.phase[i], ord === nothing ? 0 : get(ord, i, 9998), o.iseq[i]), alg = MergeSort)
+        o.iseq[num] = seq
+        _op_sort!(o, o.iopsrt, n)
         _op_cycl!(o, ncyc, iy)
         copyto!(o.idate, d0)
     end
@@ -651,7 +659,7 @@ end
 # EVMON's OPSCHD + OPINCR of one fired event (its first activity group)
 function mr_op_event!(s, c, yr::Int)
     m = _mrep(s); m === nothing && return
-    g = findfirst(x -> x === c, s.control.conditionals); g === nothing && return
+    g = findfirst(x -> x === c, get(m.e, :events, s.control.conditionals)); g === nothing && return      # its place in the keyword file
     op_schd!(s, yr, _op_event_group(m.op, g))
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
     return
@@ -681,7 +689,7 @@ function mr_cuts_open!(s, acts, yr::Integer)
     end
     return idx
 end
-function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32)
+function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32, opdone::Bool = false)
     (isempty(ops) || ops[i] == 0) && return
     o = _opcom(s); r = ops[i]; ic = Int(act.icflag)
     if !isnan(eff) && o.iact[r, 2] > 0                                    # OPCHPR (…,6,PRMS): PRMS as OPGET gave them, one changed
@@ -691,7 +699,8 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
         p[j] = eff
         o.iact[r, 2] = o.impl; for v in p; o.parms[o.impl] = v; o.impl += 1; end; o.iact[r, 3] = o.impl - 1
     end
-    (ok || ic == 1) ? _op_mark!(o, r, yr) : (o.iact[r, 4] = -1)
+    (ok || ic == 1 || opdone) && _op_mark!(o, r, yr)                      # OPDONE; nothing cut then: OPDEL1 (cuts.f:1526)
+    ok || ic == 1 || (o.iact[r, 4] = -1)
     return
 end
 function mr_cuts_cancel!(s, ops::Vector{Int})
@@ -703,7 +712,13 @@ end
 # EVTSTV (evtstv.f:576-645): the k-th COMPUTE definition of the engine is done (its first parameter becomes the value) or deleted.
 function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::Bool = false)
     m = _mrep(s); m === nothing && return
-    o = m.op; n = op_find!(s, code); n == 0 && return
+    o = m.op; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10    # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
+    # EVTSTV works through the COMPUTE and SQL cards of the cycle together, in date and card order (evtstv.f:579-645)
+    if get(m.e, :evt_key, nothing) != (o.cyc, rank)
+        m.e[:evt_key] = (o.cyc, rank); op_find!(s, 33, 101, 102)
+        m.e[:evt_todo] = Dict{Int,Int}(Int(k) => j for (j, k) in enumerate(o.iptodo) if o.phase[k] != (o.cyc, rank))   # not what an event of this call scheduled
+    end
+    n = op_find!(s, code); n == 0 && return
     i = 1
     if code == 33
         nm = String(s.control.compute_defs[k][2]); tab = get(m.e, :ctstv5, Dict{Int,String}())
@@ -712,7 +727,8 @@ function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::B
     end
     yr == 0 && (op_del!(s, i); return)
     code == 33 && (o.parms[o.iact[o.iptodo[i], 2]] = v)
-    op_done!(s, i, yr; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10)          # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
+    a = Int(o.iptodo[i]); op_done!(s, i, yr; rank)
+    get!(() -> Dict{Int,Int}(), m.e, :evt_ord)[a] = get(m.e[:evt_todo], a, 9998)
     return
 end
 # DGDRIV, HTGF, REGENT, GRINCR's FIXDG / FIXHTG, MORTS and FFERT (grincr.f:440-575): every request of the cycle is used.
@@ -752,15 +768,28 @@ end
 # ESTAB's PLANT and NATURAL requests (estab.f:406-420, :972-984, :1478-1487)
 function mr_op_plants!(s)
     _mrep(s) === nothing && return
-    n = op_find!(s, 430, 431); k = 0; sps = Set{Int}(); mode = false
+    o = _opcom(s); n = op_find!(s, 430, 431); mode = false; ops = Tuple{Int,Int,Any,Int}[]
     for i in 1:n
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
-        k += 1; mode = true                                              # MODE=1; IPLANT(species)=1
-        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); sp = unsafe_trunc(Int, p[1]); 1 <= sp <= nspecies(s.variant) && push!(sps, sp))   # all species (0) and a group (< 0) set no IPLANT of the list
+        mode = true; k = Int(o.iptodo[i])
+        push!(ops, (k, Int(o.iseq[k]), o.phase[k], unsafe_trunc(Int, p[1])))
+        op_done!(s, i, idt)
     end
-    _mrep(s).e[:plants] = (mode, sort!(collect(sps)))
-    return
+    _mrep(s).e[:plant_ops] = ops; _mrep(s).e[:plant_mode] = mode
+    return _mr_iplant!(s)
+end
+# IPLANT(species)=1 (MODE=1); all species (0) and a group (< 0) set no IPLANT of the list
+_mr_iplant!(s) = (e = _mrep(s).e; e[:plants] = (e[:plant_mode], sort!(unique!([q[4] for q in e[:plant_ops] if 1 <= q[4] <= nspecies(s.variant)]))); nothing)
+"The last `ncan` PLANT/NATURAL requests were cancelled on a plot with 99 trees (estab.f:979-984 OPDEL1, :1067-1071)."
+function plants_cancelled!(s::StandState, ncan::Int)
+    rcdset!(s, 1)
+    s.variant isa Union{BritishColumbia,Ontario} && rpt(s, "(/' ******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
+    s.variant isa Union{BritishColumbia,Ontario} || rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
+    _mrep(s) === nothing && return
+    o = _opcom(s); ops = _mrep(s).e[:plant_ops]
+    for _ in 1:min(ncan, length(ops)); (k, q, ph, _) = pop!(ops); o.iact[k, 4] = -1; o.iseq[k] = q; o.phase[k] = ph; end
+    return _mr_iplant!(s)
 end
 # PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1) (fvsstd.f:103-156).
 function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)

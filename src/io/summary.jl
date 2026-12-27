@@ -148,6 +148,9 @@ function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,
     return io
 end
 
+# DENSE again for a report: until something re-sorts IND, the first cycle's PCT follows CRATET's IND (it decides equal DBHs).
+_density_report!(s) = compute_density!(s; cratet_ind = s.control.cycle == Int32(0) && !s.density.ind_resorted)
+
 """
     write_sum_file(io, state; period=5, stand_id="", mgmt_id="NONE",
                    sample_wt=nothing, variant="SN", date="", time="", header=true)
@@ -366,7 +369,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
         # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
         if c == 0 && s.cover !== nothing && s.cover.active
-            compute_density!(s)
+            _density_report!(s)
             cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
             cover_cvcnop!(s.cover, s, inventory_fint(s))
         end
@@ -460,7 +463,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
         # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
         if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
-            compute_density!(s)
+            _density_report!(s)
             nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
             # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
             # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
@@ -480,7 +483,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
         c == 0 && mr_strclass_head!(s)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
-            compute_density!(s)
+            _density_report!(s)
             rep = structure_report(s)
             strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 0, rep))
             mr_strclass!(s, Int(r.year), 0, rep)
@@ -514,7 +517,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # FMMAIN (and its FMCRBOUT/FMDOUT/FMSSUM reports) runs once per projection CYCLE (fvs.f cycle loop), never
         # for the post-projection final row — live FVS_Carbon/Fuels/SnagSum carry NUMCYCLE rows, no final year.
         if carbon_on && !fire_cycle && !last
-            seam || compute_density!(s)
+            seam || _density_report!(s)
             _vt = !seam && _fm_will_triple(s)
             fmcba!(s; vtrip = _vt)       # FMCBA's TBA/TOTCRA walk the tripled FMPROB list too (fmcba.f:189-203)
             _carb_push(s; vtrip = _vt)   # FMMAIN runs on the tripled list in a tripling cycle
@@ -523,7 +526,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # year-start FMCBA state. A SIMFIRE cycle reports the POST-fire stand (FMPOFL follows FMBURN) — deferred to the
         # grow_cycle! hook below, like the carbon report.
         if potfire_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
-            seam || compute_density!(s)
+            seam || _density_report!(s)
             _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
             fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
             pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
@@ -533,7 +536,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         elseif s.fire !== nothing && s.fire.active && !last && !fire_this_cycle && fmshrub_variant(s.variant)
             # No PotFire report: FVS still runs FMBURN → FMCFMD3 → FMCFMD → FMSHRUB every FMMAIN (fmburn.f:246), which advances
             # the NC/WS/CA/OC shrub-delay state (LPRV89/PRV8/PRV9/FM89YR/LATSHRB). Make the same FMCBA + selection here.
-            seam || compute_density!(s)
+            seam || _density_report!(s)
             fmcba!(s; vtrip = !seam && _fm_will_triple(s))
             select_fuel_models(s, fuel_moisture(1, s.variant); year = Int(r.year), shrub_phase = 1)
         end
@@ -543,7 +546,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # A SIMFIRE cycle reports the POST-fire profile (FMPOCR follows FMBURN in FMMAIN, fire-killed FMPROB and the scorch-shortened FMICR):
         # deferred to the post-fire hook below, like the carbon / PotFire reports.
         if canprof_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
-            seam || compute_density!(s)
+            seam || _density_report!(s)
             push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
         end
         ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
@@ -591,7 +594,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
             # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
             if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
-                compute_density!(s)
+                _density_report!(s)
                 rep = structure_report(s; after_cuts = true)
                 strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
                 mr_strclass!(s, Int(r.year), 1, rep)
@@ -610,7 +613,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 met && (r.rem_mcuft = 0; r.rem_scuft = 0)
                 r.rem_bdft = di(rem.bdft / g)
                 r.at_ba = di(stand_ba(s) / g);  r.at_sdi = di(stand_sdi(s) / g)
-                r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(stand_top_height(s))
+                r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(s.plot.avg_height)      # ATAVH: DENSE's, on its IND
                 r.at_qmd = Float64(stand_qmd(s))   # QDBHAT=ATAVD (REAL): FVS_Summary binds it whole; the .sum prints F5.1
                 # TOTREM: evtstv.f:414 (CASE DEFAULT — every variant; the eastern CASE is commented out) accumulates
                 # the INTEGER IOSUM(9,ICYC-1)=INT(OMCREM(7)/GROSPC+0.5) (disply.f:341), and BCYMAI=(TOTREM+CURVOL)/AGE.
@@ -845,7 +848,7 @@ function summary2_after(s::StandState, rem, b)
     cut = rem.tpa > 0f0
     if cut
         dn = _ev_dense(s)
-        tpa = dn.tprob; ba = dn.ba; ccf = dn.relden; avh = dn.avh; rmsqd = dn.rmsqd; dr016 = _ev_dr016(s, dn.tprob)
+        tpa = dn.tprob; ba = dn.ba; ccf = dn.relden; avh = s.plot.avg_height; rmsqd = dn.rmsqd; dr016 = _ev_dr016(s, dn.tprob)   # ATAVH
     else
         tpa = b.tpa; ba = b.ba; ccf = stand_ccf(s); avh = stand_top_height(s); rmsqd = b.rmsqd; dr016 = b.dr016
     end

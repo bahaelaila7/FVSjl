@@ -1,0 +1,44 @@
+--- a/base/evtact.f
++++ b/base/evtact.f
+@@ -41,7 +41,7 @@
+       EQUIVALENCE (RECORD,WKSTR3)
+ C
+       ENTRY EVALSO (DEBUG,JOSTND,IREAD,IRECNT,KEYWRD,ARRAY,LNOTBK,
+-     >              KARD,IPRMPT)
++     >              KARD,IPRMPT,LKECHO)
+ C
+ C     IF LOPEVN IS FALSE, THE ALSOTRY KEYWORD HAS BEEN SPECIFIED
+ C     WITHOUT SPECIFYING AN EVENT AND A THEN KEYWORD, AND IS THEREFORE
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -2733,7 +2733,7 @@
+ C
+  8200 CONTINUE
+       CALL EVALSO (DEBUG,JOSTND,IREAD,IRECNT,KEYWRD,ARRAY,LNOTBK,
+-     >             KARD,IPRMPT)
++     >             KARD,IPRMPT,LKECHO)
+       GOTO 10
+ C
+ C  ==========  OPTION NUMBER 81:  ENDIF    ==========================ENDIF
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -2759,7 +2757,7 @@
+ C
+  8200 CONTINUE
+       CALL EVALSO (DEBUG,JOSTND,IREAD,IRECNT,KEYWRD,ARRAY,LNOTBK,
+-     >             KARD,IPRMPT)
++     >             KARD,IPRMPT,LKECHO)
+       GOTO 10
+ C
+ C  ==========  OPTION NUMBER 81:  ENDIF    ==========================ENDIF
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -2782,7 +2782,7 @@
+ C
+  8200 CONTINUE
+       CALL EVALSO (DEBUG,JOSTND,IREAD,IRECNT,KEYWRD,ARRAY,LNOTBK,
+-     >  KARD,IPRMPT)
++     >  KARD,IPRMPT,LKECHO)
+       GOTO 10
+ C
+ C  ==========  OPTION NUMBER 81:  ENDIF    ==========================ENDIF

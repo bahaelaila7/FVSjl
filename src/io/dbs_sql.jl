@@ -131,7 +131,7 @@ function dbsexecsql!(s::StandState, act::Int32, sql::AbstractString, lsched::Boo
     kode == 0 && rpt(s, "(/T12,'SQL STMT: ',A/'********   ERROR: SQLOUT/SQLIN PARSING FAILED. ')", rstrip(cmd))
     kode == 0 && (rcdset!(s, 2); return 1)   # "SQLOUT/SQLIN PARSING FAILED", RCDSET(2,.TRUE.): exit code only — the run goes on
     lsched || dbs_flush_case!(s)
-    db = SQLite.DB(path)
+    db = _dbs_openable(path) ? SQLite.DB(path) : SQLite.DB()          # not opened: every command fails
     try
         rows = try
             DBInterface.execute(db, cmd)
