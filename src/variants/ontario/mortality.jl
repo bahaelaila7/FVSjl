@@ -434,7 +434,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 if mflag == 3
                     temeff = tmore / tpacls
                 elseif tpacls * temeff < tmore
-                    temeff = tmore / tpacls
+                    temeff = tmore / tpacls; mr_msb_eff!(s, ctl.msb_eff, temeff, " ")
                 end
                 _msbmrt!(killed, s, n, temeff, tmore, dlo, dhi, mflag, fint, on_bratio)
             end

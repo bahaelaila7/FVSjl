@@ -72,13 +72,14 @@ The cubic merch standards under FIAVBC: the FIAVBC zeroing (initre.f:6177-6185) 
 then initre.f:440-462 by the last card's field 1 (MRCHLMTS): 0 — for a species with an FIA code (or AK 'LS'), DBHMIN 5 /
 TOPD 4 / STMP 1 / SCFSTMP 1 and SCFMIND 9 / SCFTOPD 7 (softwood, FIA < 300) or 11 / 9 (hardwood) wherever the standard
 is still ≤ 0; 1 — SETCUBICDFLTS (`_setcubicdflts!`, the NFS defaults). The eastern SITSETs (SN/LS/NE/CS) then fill any
-standard still ≤ 0 with their own default (`_init_merch_defaults!` left those in the arrays); the western ones set the
-standards only in GRINIT, which FIAVBC zeroed, so a code-less species keeps 0.
+standard still ≤ 0 with their own default (`_init_merch_defaults!` left those in the arrays), those of CR, NC, OP, PN and WC all but
+the stumps; the other western ones set the standards only in GRINIT, which FIAVBC zeroed, so a code-less species keeps 0.
 """
 function fiavbc_merch!(s::StandState)
     c = s.control; f = c.fvb
     east = s.variant isa Southern || s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates
     arrs = (c.sp_dbh_min, c.sp_top_diam, c.sp_stump_ht, c.sp_scf_dbhmin, c.sp_scf_topd, c.sp_scf_stump)
+    west = s.variant isa Union{CentralRockies,Klamath,Olympic,PacificNorthwest,WestCascades}      # SITSET fills all but the stumps
     nsp = length(c.sp_dbh_min)
     vals = [zeros(Float32, nsp) for _ in 1:6]                      # DBHMIN TOPD STMP SCFMIND SCFTOPD SCFSTMP
     for sp in 1:nsp
@@ -108,7 +109,7 @@ function fiavbc_merch!(s::StandState)
     end
     for sp in 1:nsp, k in 1:6
         v = vals[k][sp]
-        (east && v <= 0f0) && (v = arrs[k][sp])                    # eastern SITSET ≤0 fill (variant default)
+        ((east || (west && k != 3 && k != 6)) && v <= 0f0) && (v = arrs[k][sp])   # SITSET's fill of a standard still ≤ 0 (variant default)
         arrs[k][sp] = v
     end
     return s
@@ -1238,7 +1239,7 @@ second row (RmvCode 2) holds MAX(0, standing − removed) in REAL*8 with the rem
 function fiavbc_sum_capture!(s::StandState, yr::Integer, cut::Bool, final::Bool)
     f = s.control.fvb
     f.sumdb == 0 && return
-    s.control.fia_nvb || (errgro!(s, 52); return)                 # dbscarbbiosumry.f:30-33
+    s.control.fia_nvb || (rpt_quiet(() -> errgro!(s, 52), s); return)       # dbscarbbiosumry.f:30-33; the report has it after DISPLY (mr_fiavbc_warn!)
     sf = s.control.ev_sumf; g = s.plot.gross_space
     v(k) = get(sf, k, 0f0)
     cur = Float64[Float64(v(:cuft_vol) / g), Float64(v(:merch_cuft_vol) / g), Float64(v(:saw_cuft_vol) / g)]

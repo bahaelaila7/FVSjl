@@ -71,8 +71,7 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         isempty(fields) && return 0                                     # a blank TREEFMT: the records up to -999 are gone all the same
         records = TreeRecord[]
         for line in lines
-            isempty(strip(line)) && continue
-            startswith(strip(line), "*") && continue
+            startswith(line, '*') && continue                        # intree.f:180 RECORD(1:1); a blank record is read like any other
             occursin("-999", line) && break
             rec = parse_tree_record(fields, line)
             rec === nothing && break
@@ -149,6 +148,12 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     room() = t.n + length(dead) + ndead0 < maxtre
     noted = String[]; iscrn = 0                                 # INTREE's notes on the main report (io/echo_base.jl)
     room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
+    # a second read of the stand (TREEDATA twice): the dead records of the first wait at the end of the list, as in IREC2..MAXTRE
+    seq0 = s.calib.input_seq; hold = 0
+    if ndead0 > 0 && !isempty(records)
+        hold = length(t.dbh) - ndead0
+        for k in ndead0:-1:1; move_dead_record!(t, hold + k, n0 + k); end
+    end
     for rec in records
         irecrd += 1; s.control.irecrd = Int32(irecrd)
         rec.id > 9999999 && rpt(s, metric ? "(' IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')" : "('IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')")
@@ -257,7 +262,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k] = slot
     end
     # append the dead records after the live ones (indices n+1 : n+ndead)
-    t.ndead = 0
+    isempty(records) || (hold > 0 && for k in 1:ndead0; move_dead_record!(t, t.n + k, hold + k); end)
     dead_seq = Int32[]
     for (rec, idx, pj, sq, dub, dec, rfirst) in dead
         i = t.n + t.ndead + 1
@@ -274,8 +279,13 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
     # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
     t.ndead > 0 && (s.control.idtree_maxtre = Int32(t.tree_id[t.n + 1]))
-    # single-load stands only (n0==0): record read order for the BM cratet.f:163-166 IND1 seed
-    s.calib.input_seq = n0 == 0 ? vcat(live_seq, dead_seq) : Int32[]
+    # record read order for the BM cratet.f:163-166 IND1 seed
+    if n0 + ndead0 == 0
+        s.calib.input_seq = vcat(live_seq, dead_seq)
+    elseif !isempty(records)                                    # LNKCHN goes on from the first read's records
+        q0 = Int32(n0 + ndead0)
+        s.calib.input_seq = length(seq0) == q0 ? vcat(seq0[1:n0], live_seq .+ q0, seq0[n0+1:end], dead_seq .+ q0) : Int32[]
+    end
 
     s.control.ntrees_active = Int32(t.n)
     npts = npt0 + length(plot_ids)

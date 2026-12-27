@@ -50,7 +50,7 @@ function mr_regen!(s, r::RegenRpt, site::NTuple{6,Int}, prob::Float32, rows::Vec
     end
     (mode, plants) = get(m.e, :plants, (false, Int[]))
     if mode
-        names = isempty(plants) ? ["    "] : [_nsp2(s, sp) * "  " for sp in plants]
+        names = isempty(plants) ? ["    "] : ["  " * _nsp2(s, sp) for sp in plants]
         ffmt(io, r.family === :estb ? "(/'NOTE: REPORTED PROBABILITY OF STOCKING DOES NOT INCLUDE TREES FROM PLANT ',/,T7,'AND NATURAL KEYWORDS.  SPECIES= ',20A4,(/,T40,20A4))" :
                  r.family === :ak ? "(/'NOTE: REPORTED PROBABILITY OF STOCKING DOES NOT INCLUDE TREES FROM PLANT ',/,T7,'AND NATURAL KEYWORDS.  SPECIES= ',23A4)" :
                  met ? "(' TREES FROM PLANT AND NATURAL KEYWORDS: SPECIES= ',11A4)" : "('TREES FROM PLANT AND NATURAL KEYWORDS: SPECIES= ',11A4)", names...)
@@ -109,7 +109,8 @@ function mr_esout!(s)
     m = _mrep(s)
     b = pop!(m.e, :regt, nothing)
     (b === nothing || s.control.es_iprint == 0) && return
-    for l in eachline(IOBuffer(take!(b))); println(m.out, rstrip(first(l, 132))); end
+    strp = !(s.variant isa Union{SoutheastAlaska,CentralIdaho,EasternMontana,InlandEmpire,Kootenai})      # strp/esout.f, else estb/esout.f
+    for l in eachline(IOBuffer(take!(b))); r = rstrip(first(l, 132)); println(m.out, isempty(r) && strp ? " " : r); end
     return
 end
 

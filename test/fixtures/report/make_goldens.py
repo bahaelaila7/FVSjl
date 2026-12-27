@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live main reports (<base>.out) for test/integration/test_report.jl.
-cases.txt, one case a line: name, variant, keyword file (relative to test/fixtures), and optionally the name under which the case
-reads a database and that database (relative to test/fixtures). The cases were chosen from ~5,300 live reports so that together they
+cases.txt, one case a line: name, variant, keyword file (relative to test/fixtures), and pairs of the name under which the case
+reads a file and that file (relative to test/fixtures). The tree file with the keyword file's name is always read. The cases were chosen from ~5,300 live reports so that together they
 hold nearly every kind of line FVS printed there. A name's tables come from the tests of the folder that holds its keyword file.
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir] [name filter]
 Runs FVS<v>_up (USECFIM cases: FVS<v>_cfim, docs/FVS_SOURCE_BUGS.md) in a scratch directory and writes live/<name>.out.gz; the version, run date and
@@ -11,23 +11,27 @@ from concurrent.futures import ThreadPoolExecutor
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 FLT = sys.argv[2] if len(sys.argv) > 2 else ''
 CFIM = '/workspace/.fvsup/tmp/cfim1225/bin'
+# cases named repaired~: a private build with the patch named here (docs/patches), because live stops
+REPAIRED = {'ie_treedata2': '/workspace/.fvsup/tmp/intree2/FVSie_intree'}   # unapplied_intree_imax_save.patch
 here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
 SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')
 
 def mask(t):
-    t = re.sub(rb'VERSION [0-9a-f]{8}', b'VERSION ########', t)
-    return re.sub(rb'RV:[ 0-9]{8}( +)\d\d-\d\d-\d{4}  \d\d:\d\d:\d\d', rb'RV:########\1##-##-####  ##:##:##', t)
+    t = re.sub(rb'VERSION ((?:ON|BC) \()?[0-9a-f]{8}', rb'VERSION \1########', t)
+    return re.sub(rb'RV:[ 0-9]{8}([ A-Z]+)\d\d-\d\d-\d{4}[ A-Z]{2,4}\d\d:\d\d:\d\d', rb'RV:########\1##-##-####  ##:##:##', t)
 
 def run(l):
     p = l.split(); name, v, key = p[:3]; src = os.path.join(R, os.path.dirname(key)); d = tempfile.mkdtemp()
     for f in os.listdir(src):
         if not f.endswith(SKIP) and os.path.isfile(os.path.join(src, f)): os.symlink(os.path.join(src, f), os.path.join(d, f))
-    if len(p) > 3:
-        q = os.path.join(d, p[3])
+    own = os.path.join(R, re.sub(r'\.key(\.in)?$', '.tre', key))
+    for q, f in [('zz.tre', own)] * os.path.exists(own) + [(p[i], os.path.join(R, p[i + 1])) for i in range(3, len(p), 2)]:
+        q = os.path.join(d, q)
         if os.path.lexists(q): os.remove(q)
-        os.symlink(os.path.join(R, p[4]), q)
+        os.symlink(f, q)
     t = open(os.path.join(R, key), 'rb').read()
     exe = f'{CFIM}/FVS{v}_cfim' if b'USECFIM' in t.upper() else f'{ODIR}/FVS{v}_up'
+    if name.startswith('repaired~'): exe = REPAIRED[name[9:]]
     open(os.path.join(d, 'zz.key'), 'wb').write(t.replace(b'@OUT@', b'out.db').replace(b'@OUTDB@', b'out.db').replace(b'@DB@', b'stands.db').replace(b'@IN@', b'stands.db'))
     rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; exec timeout 120 {exe} --keywordfile=zz.key', shell=True, cwd=d,
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode

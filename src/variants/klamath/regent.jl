@@ -112,7 +112,7 @@ function nc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 10f0   # NC measured HTG period = IFINT=10
     scale3 = regyr / finth                                                 # regent.f:363 SCALE3=REGYR/FINTH
     @inbounds for sp in 1:12
-        i1 = isct[sp, 1]; i1 == 0 && continue
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         ssite = p.sp_site_index[sp]
         snx = 0f0; sny = 0f0; snp = 0f0; nh = 0

@@ -2302,6 +2302,83 @@ with error FVS02. An `ADDFILE` of a unit that was already read to its end, witho
 
 **Divergence from stock FVS:** in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
 
+## vbase/cuts.f:894 — THINQFA with an SDI target reads ICUT, which it never sets (every variant; 2026-12-27, patch not applied to the shared oracles)
+
+`ICUT` (the cutting direction) is set at label 400, for THINSDI, THINCC, THINRDEN, THINRDSL and THINPT. THINQFA (label 350) with target type 2 jumps
+to label 425, past it, and then tests `IF(ICUT.GT.0)CUTEFF = CUTEF1`. `ICUT` is a local variable without a value there. If it happens to be positive, a
+diameter class is cut tree by tree in record order; if not, every tree of the class loses the same share, which is what THINQFA does for its TPA and
+BA targets. Measured on IE stand 3356357010690 (THINQFA 2, SDI 60 on GF): FVSie_up finds 17 in it and removes 8,363 cubic feet; a build with
+`-fno-automatic` or with the patch removes 8,390. After a THINSDI from below in the same cycle, `ICUT` is still 1, in every build.
+Patch: docs/patches/cuts_thinqfa_icut_unset.patch (`ICUT=0` at label 350).
+
+**Divergence from stock FVS:** without an earlier directional thinning in the same cycle FVSjl takes 0, the value the patch sets. With one, FVSjl keeps
+that direction, as live does (test_thin_species.jl: ie_qfa_sdi, ie_sdi_then_qfa).
+
+## base/evtact.f:43 — every ALSOTRY stops live (every variant; 2026-12-27, patch not applied to the shared oracles, ported)
+
+ENTRY EVALSO shares label 5 with ENTRY EVTHEN, and that code tests LKECHO, which only EVTHEN has as an argument. Any ALSOTRY inside an IF block ends with a
+segmentation fault. The live results in test/fixtures/kwgap/alsotry come from a private build with the argument added.
+Patch: docs/patches/unapplied_evtact_alsotry_lkecho.patch.
+
+**Divergence from stock FVS:** live crashes; FVSjl reads the card and goes on, as the patched build does.
+
+## base/intree.f:186 — a TREEFMT with fewer fields than INTREE reads stops live (every variant; 2026-12-27, not patched: invalid input)
+
+The record is read from a character variable. A format with fewer than 28 fields goes back to its start and asks for a second record, which does not exist:
+"End of file", and the run is aborted.
+
+**Divergence from stock FVS:** live stops; FVSjl takes the fields that are not in the format as blank.
+
+## BC and ON keyword echo: SETPTHIN, SDIMAX, VOLUME (2026-12-27, patch not applied to the shared oracles)
+
+- canada/bc/initre.f:4708, metric/vbase/initre.f:4798 (FORMAT 12812): a comma is missing after `I3`. SETPTHIN with the name of a point group stops BC and ON.
+  The same fault in FORMAT 5410 and 425 is described above under "Keyword readers of the extensions".
+- metric/vbase/initre.f:2970: ON echoes SDIMAX of a species group per acre (400 is printed as 162); the value used is right.
+- canada/bc/initre.f:1876-1879: BC echoes "TOP DIAMETER CAN NOT BE MODIFIED" for a VOLUME card for all species, although the value is used.
+
+Patch: docs/patches/unapplied_bc_on_keyword_echo.patch.
+
+**Divergence from stock FVS:** FVSjl finishes the SETPTHIN run in which live stops. The other two lines are printed as live prints them.
+
+## metric/vdbsqlite/dbsstandin.f:658-668 — BC: PV_CODE goes to HABTYP ten characters long, HABTYP reads twenty (2026-12-27, not patched)
+
+`KARD2` is CHARACTER*10 in DBSSTANDIN and CHARACTER*20 in canada/bc/habtyp.f:19. A PV_CODE of ten characters (`ESSFwc1/02`) is therefore followed by whatever
+lies behind the variable, and the zone may then not be recognized. ECOREGION is not affected (KARD12 is long enough).
+
+**Divergence from stock FVS:** FVSjl uses the ten characters of the column. The result of live depends on memory contents.
+
+## metric/fire/vbase/fmpofl.f:667-674 — torching probability: other top height than in the US version (2026-12-27, not patched, ported)
+
+FMPTRH averages the top height over the largest 40 trees per acre in fire/base. The metric copy (BC, ON) stops at 40.47 and cuts the last tree to
+`40.57-SSUM`, so the weights can add up to 40.57. Trees are still counted per acre there, so 40.47 (an acre in ares) is not a conversion of 40 trees. The effect on PTORCH is
+about 0.01.
+
+**Divergence from stock FVS:** none; FVSjl has both limits.
+
+## ls|sn|cs/cwcalc.f — an empty species slot is evaluated with whatever equation is left in memory (CS, LS, NE; 2026-12-27, not patched, ported)
+
+CWEQ is a local variable without an initial value, and `SELECT CASE (NSP(ISPC,1)(1:2))` has no default. For a species number without a code (CS 14, 68, 78; LS 44;
+NE 71; only a numeric species field on a PLANT or NATURAL card can choose one) the routine uses the equation of its previous call. In the CCF loop that is the
+species before in the species order; the first tree of the crown width loop has none and gets the minimum width of 0.5 ft.
+
+**Divergence from stock FVS:** none for the builds compared; the result depends on the compiler.
+
+## canada/bc/crown.f:580, :648-722 — crown coefficient of an earlier stand (BC; 2026-12-27, not patched, ported)
+
+CRCONS sets CRLNCCF only for zones of BEC version 3. In a run with several stands, a version 2 stand that follows a version 3 stand uses the coefficient of
+that stand when missing crown ratios are filled in, because label 58 recomputes XCRCON with it for all later trees of the species.
+
+**Divergence from stock FVS:** none; FVSjl carries the coefficient from stand to stand.
+
+## base/intree.f:128 — a second TREEDATA card stops the run (all variants but OC and OP; 2026-12-27, patch not applied to the shared oracles)
+
+IMAX, the upper limit on tree records, is a local variable set only on the first call for a stand (`IF (.NOT.MORDAT)`, line 89). A second TREEDATA card of the
+same stand reads it unset; in the builds compared it holds a small number and the run stops with FVS13 "THE MAXIMUM NUMBER OF USEABLE TREE RECORDS HAVE BEEN
+PROCESSED" after 60 records. The comment above line 82 says that a second read is meant to work. `SAVE IMAX` repairs it
+(docs/patches/unapplied_intree_imax_save.patch; private build).
+
+**Divergence from stock FVS:** FVSjl reads on, as the repaired build does (compared: a second card at the end of the file, and one after REWIND).
+
 ## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
 
 PPE is not part of FVS any more, so there is no patch or report for upstream; the files are those of the parent of commit bc6e2377. "Reproduced"

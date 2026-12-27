@@ -59,7 +59,7 @@ function _kard_back!(s, rec, k::Int, isp)
     elseif isp == 0
         f[k] = _a10("ALL"); v[k] = 0f0
     elseif _ifx(v[k]) == isp
-        f[k] = _a10(first(s.species.alpha[isp], 2))
+        f[k] = _a10(_cnsp(s, isp))
     else
         f[k] = _a10(code); v[k] = Float32(isp)
     end
@@ -653,7 +653,7 @@ fndkey_miss!(s, rec, kr) = (rpt(s, "(/1X,'''',A8,''' :KEYWORD SPECIFIED')", _a8(
 
 # READCORD, READCORH, READCORR (opts 54, 67, 73): 5670 (NSP(I,1)(1:2),COR(I),I=1,MAXSP)
 _echo_corr(s, l::Int, vals) = rpt_on(s) ?
-    (ke(s, l); ke(s, 5670, [(first(s.species.alpha[i], 2), Float32(vals[i])) for i in 1:nspecies(s.variant)]); nothing) : nothing
+    (ke(s, l); ke(s, 5670, [(_cnsp(s, i), Float32(vals[i])) for i in 1:nspecies(s.variant)]); nothing) : nothing
 
 function _echo_treedata(s, rec, istdat)                                  # opt 4
     c = EchoCard(s, rec); c(1410, c.kw, istdat)
@@ -713,9 +713,9 @@ function _echo_agplabel(s, set, kode::Int, open::Bool)
 end
 function rpt_lbdset(s)
     k = s.control; k.lbsets || return
-    set = String[]; j = count(g -> g === nothing || isempty(g), k.ag_groups)
-    warn() = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
-    k.stand_labels === nothing || return warn()
+    told(j) = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
+    k.stand_labels === nothing || return told(count(g -> g === nothing || isempty(g), k.ag_groups))        # an SPLABEL card: LENSLS ≥ 0
+    set = String[]; j = 0
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
         g === nothing && continue
         add = [x for x in g if !(x in set)]
@@ -728,8 +728,7 @@ function rpt_lbdset(s)
     isempty(set) && return
     ke(s, "(/'SPLABEL',T12,'STAND POLICY LABEL SET: ')")
     _echo_pieces((f, t) -> ke(s, f, t), "(T12,A)", join(set, ", "))
-    warn()
-    return
+    return told(j)
 end
 
 function _echo_open(s, rec, is0::Int, name)                              # opt 84: KEYOPN (base/keyopn.f)
@@ -783,7 +782,7 @@ end
 function _kw_debug!(s, rec, kr)
     k = Int(_ifx(rec.values[1])); (k < 0 || k > MAXCYC) && (k = 0)
     k == 0 ? ke(s, 3010, _a8(rec.name)) : ke(s, 3020, _a8(rec.name), k)
-    e = _mrep(s).e
+    e = _mrep(s) === nothing ? Dict{Symbol,Any}() : _mrep(s).e
     rec.present[2] || (k == 0 && (e[:debug] = true); return)                # DBCHK (DEBUG,'INITRE',6,0)
     while true
         eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
@@ -802,7 +801,7 @@ _ecoreg(s) = rpad(lstrip(s.plot.ecoregion), 4)
 # ASPECT and SLOPE as read, in degrees and percent ({v}/grinit.f: 0 and 5; KT 45 and 30)
 _aspslo(s) = (e = _mrep(s).e; k = s.variant isa Kootenai; (Float32(get(e, :asp, k ? 45f0 : 0f0)), Float32(get(e, :slo, k ? 30f0 : 5f0))))
 rpt_aspslo!(s, a, b) = (e = _mrep(s).e; a === nothing || (e[:asp] = Float32(a)); b === nothing || (e[:slo] = Float32(b)); nothing)
-_becname(s) = rpad(String(get(_mrep(s).e, :becname, "ICHmw2/01")), 15)
+_becname(s) = rpad(String(_mrep(s) === nothing ? "ICHmw2/01" : get(_mrep(s).e, :becname, "ICHmw2/01")), 15)
 _elevm(s) = s.plot.elevation * 100f0 * 0.3048f0
 
 # the location line after the STDINFO card (l = its FORMATs) and in the default section
@@ -843,7 +842,8 @@ end
 const _CR_MODTYP = ("SOUTHWEST MIXED CONIFERS  ", "SOUTHWEST PONDEROSA PINE  ", "BLACK HILLS PONDEROSA PINE", "SPRUCE-FIR                ", "LODGEPOLE PINE            ")
 function rpt_sitset_model(s)
     v = s.variant; (v isa Union{CentralRockies,Olympic} && rpt_on(s)) || return
-    m = Int(s.plot.model_type); cr = v isa CentralRockies
+    cr = v isa CentralRockies; m = Int(cr ? s.plot.model_type : s.control.org_imodty)          # OP: ORGINFO only (initre.f:3548 MODTYPE sets IMODTY for CR alone)
+    (cr && s.control.fia_nvb && s.control.fvb.mrchlmts == 1 && !(1 <= m <= 5)) && (m = _CR_DEFMT[clamp(Int(get(_mrep(s).e, :ifor, 15)), 1, 23)])   # SETCUBICDFLTS ran first (:143)
     lab(k) = cr ? _CR_MODTYP[k] : k == 3 ? "STAND MANAGEMENT COOP     " : "NORTHWEST OREGON          "
     rpt(s, "(/'MODTYPE    KEYWORD NOW BEING PROCESSED')")
     if cr ? 1 <= m <= 5 : 2 <= m <= 3
@@ -939,7 +939,9 @@ function rpt_default2(s)
             end
         end
     end
-    kw!(s, 215); kw!(s, 216, [(i, s.control.ipvec[i]) for i in 1:Int(p.points_inv)])
+    kw!(s, 215); 
+    old = get(_mrep(s).e, :ipvec, s.control.ipvec); nr = Int(s.control.intree_npts)                     # beyond the points read: as they were
+    kw!(s, 216, [(i, (i <= nr ? s.control.ipvec : old)[i]) for i in 1:Int(p.points_inv)])
     rpt_lbdset(s)
     ke(s, 120)
     return
@@ -948,7 +950,7 @@ end
 # INTREE's note on a code that is not one of the variant's own (base/intree.f:408-428), once per code and read; LFIA = a code of
 # the PLANTS list was met.
 function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
-    c = uppercase(strip(code)); isempty(c) && (c = "OT"); sp = s.species
+    c = uppercase(strip(code)); isempty(c) && !_metric_variant(s.variant) && (c = "OT"); sp = s.species     # base/intree.f:383; metric/base has no such line
     nz(x) = !isempty(x) && all(isdigit, x) ? lstrip(x, '0') : x
     idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || nz(c) == nz(strip(sp.fia[idx]))) && return
     if idx in 1:length(sp.alpha) && c == strip(sp.plants[idx])
@@ -957,6 +959,7 @@ function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
     k = _a8(c); k in noted && return
     isempty(noted) && rpt(s, "(/)")
     push!(noted, k)
+    isempty(c) && return                                              # ANOSPC(1) is blank: a blank code (metric) counts as noted already
     rpt(s, _metric_variant(s.variant) ? "(T12,'NOTE: INPUT SPECIES CODE (',A8,') WAS SET TO (',A4,') FOR THIS PROJECTION.')" :
         "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? rpad(strip(s.coef.code_alpha[idx]), 4) : "    ")
     return
@@ -1043,7 +1046,7 @@ function rpt_dbs_card(s, r, k)
     rpt_on(s) || return
     w = _a8(r.name); a1, a2 = Float32(r.values[1]), Float32(r.values[2])
     a(i) = i > 0f0 ? _ifx(i) : 0
-    yn(i) = i == 2 ? "NO" : i == 1 ? "YES" : ""
+    yn(i) = i == 2 ? "NO " : i == 1 ? "YES" : ""
     sc = (j = a(a2); j == 1 ? "ALPHA" : j == 2 ? "FIA" : j == 3 ? "PLANTS" : "NORMAL") |> x -> rpad(x, 8)
     if haskey(_DBS_PLAIN, k); ke(s, "(/A8,A)", w, _DBS_PLAIN[k])
     elseif haskey(_DBS_REPORT, k)
@@ -1055,7 +1058,7 @@ function rpt_dbs_card(s, r, k)
         ke(s, "(/A8,A)", w, r.present[1] && a1 == 2f0 ? "   SUMMARY VERSION 2 STATISTICS SENT TO DATABASE." : "   SUMMARY STATISTICS SENT TO DATABASE.")
     elseif k == "COMPUTDB"
         i = a1 > 0f0 ? 2 : 1
-        ke(s, "(/A8,'   COMPUTE VARIABLES SENT TO SPECIFIED DATABASE.'/T12,'ADD NEW VARIABLES TO EXISTING TABLE: ',A/T12,'INCLUDE VARIABLES STARTING WITH UNDERSCORE: ',A)", w, rpad(yn(i), 3), yn(3 - i))
+        ke(s, "(/A8,'   COMPUTE VARIABLES SENT TO SPECIFIED DATABASE.'/T12,'ADD NEW VARIABLES TO EXISTING TABLE: ',A/T12,'INCLUDE VARIABLES STARTING WITH UNDERSCORE: ',A)", w, rpad(yn(i), 3), rpad(yn(3 - i), 3))
     elseif k == "TREELIDB"
         ke(s, "(/A8,'   TREE INFORMATION FROM OUTPUT SENT ','TO SPECIFIED DATABASE.'/T12,A,A/T12,A,A)", w, _DBS_TX, rpad(yn(max(a(a1), 1)), 3), _DBS_SC, sc)
     elseif k == "CUTLIDB"
@@ -1070,7 +1073,7 @@ function rpt_dbs_card(s, r, k)
     end
     return
 end
-rpt_dbs_sqlerr(s, sql, e) = rpt(s, "(/T12,'SQL=',A/T12,'Error Msg=',A/,'********   ERROR: SQL COMMAND FAILED.')", rstrip(sql), first(e.msg, 100))
+rpt_dbs_sqlerr(s, sql, msg) = rpt(s, "(/T12,'SQL=',A/T12,'Error Msg=',A/,'********   ERROR: SQL COMMAND FAILED.')", rstrip(sql), first(msg, 100))
 rpt_dbs_subst(s, what, sql) = rpt(s, "('********  ERROR: ',A,' CAN NOT PREFORM',' SUBSTITUTIONS IN SQL COMMAND: ',A)", what, rstrip(sql))
 
 # vdbsqlite/dbsstandin.f (BC and ON: metric/vdbsqlite/dbsstandin.f, which gives the values back in metric units)
@@ -1174,6 +1177,7 @@ function rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     foto = p.ffe_fuel_photo
     if !isempty(strip(code))
         isempty(foto) && rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT ','PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
+        ref in 1:32 && ref != 4 && ref != 10 && (code = fmphoto_squeeze(code) * (length(code) > 13 ? code[14:end] : ""))      # FMPHOTOCODE rewrites CFOTOCODE(1:13)
         ke(s, "(T12,'PHOTO_CODE:',T26,A:' CONVERTED TO CODE: ',I4)", _adjr(code, 15), isempty(foto) ? -1 : _ifx(foto[2]))
     end
     isempty(foto) ? ((ref !== nothing || !isempty(strip(code))) &&

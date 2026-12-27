@@ -28,27 +28,17 @@ fix; it is not certification evidence, because the code has changed since.
 
 1. **Code items**: the 77 items collected up to 2026-12-27 are done. On that day the project owner added the main text report
    (`.out`) to the scope, because it shows how the processes ran: calibration factors, the activity log, distributions, sample
-   trees, fire and regeneration tables. Sixteen items:
-   1. live reference reports for every tiered case, and the comparison
-   2. page headers, order of the tables, warning and error lines
-   3. calibration statistics
-   4. stand composition table
-   5. sample tree and stand attribute table
-   6. summary statistics table
-   7. activity schedule and activity summary
-   8. options selected by default: design, site, maximum stand density, volume equations, forest code messages
-   9. echo of the base keywords
-   10. echo of the database keywords
-   11. echo of the extension keywords
-   12. fire tables: burn conditions, consumption, mortality, fuels, snags, potential fire, soil heating, harvested carbon
-   13. regeneration report
-   14. other extension tables: mistletoe, economics, climate, structure, cruise statistics, insects
-   15. ORGANON tables (OC, OP)
-   16. metric reports (BC, ON)
-2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
-3. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
+   trees, fire and regeneration tables. Its sixteen items are ported and compared on 334 cases (`test/integration/test_report.jl`).
+   In progress, added by the project owner on the same day:
+   1. the text files of the blister rust model
+   2. complete landscape runs (PPE)
+   3. repair of the insect models that FVS switched off: tussock moth, POPDYN, GENDEFOL, SETPRBIO, BMIN; with bug reports for FVS
+   4. ORGANON model type 4 (red alder plantations) and the leftover sawlog volume of western runs
+2. **Revision of the final tests**, once every code item is done: each code item, keyword, table and report gets a test that would fail without it.
+3. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
+4. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
-4. Close what the sweep finds, re-check the corner entries, and certify.
+5. Close what the sweep finds, re-check the corner entries, and certify.
 
 Out of scope: ACD (Acadian), a separate variant in the FVS tree that the project owner decided to leave out.
 What is not covered is listed in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).

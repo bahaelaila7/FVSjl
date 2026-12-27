@@ -19,6 +19,8 @@ function mr_mistletoe!(s, year::Int, rep, top4::Vector{Int}; lstart::Bool = fals
     t(x) = met ? Float32(x) / 0.4046945f0 : Float32(x)
     b(x) = met ? Float32(x) * 0.2295643f0 : Float32(x)
     v(x) = met ? Float32(x) * 0.0699713f0 : Float32(x)
+    cyc = lstart ? 0 : max(Int(s.control.cycle), 1); o = m.op; now = Int(o.cyc)       # MISPRT runs at the end of cycle ICYC (fvs.f:410), before the next OPCSET
+    (cyc > 0 && now != cyc) && op_cset!(s, cyc)
     n = op_find!(s, 2007)                                       # MISTABLE
     on = get!(() -> falses(Int(nspecies(s.variant))), m.e, :mistbl)::BitVector
     host(sp) = _mis_host(s, sp) && any(i -> Int(s.trees.species[i]) == sp, 1:s.trees.n)
@@ -27,6 +29,7 @@ function mr_mistletoe!(s, year::Int, rep, top4::Vector{Int}; lstart::Bool = fals
         lstart || op_done!(s, i, Int(s.control.cycle_year[max(Int(s.control.cycle), 1)]))
         for sp in (isp != 0 ? (isp:isp) : (i:length(on))); on[sp] = host(sp); end
     end
+    (cyc > 0 && now != cyc) && op_cset!(s, now)
     if !mr_dbonly(s, "MISRPTS")
         ph = met ? "TPH" : "TPA"
         if !gen_has(s, :dm1)

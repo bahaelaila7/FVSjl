@@ -178,7 +178,7 @@ function ca_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
     scale3 = CA_RG_REGYR / finth                              # regent.f:383 SCALE3 = REGYR/FINTH
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         si = p.sp_site_index[sp]
         rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0  # REGCON

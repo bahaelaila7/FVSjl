@@ -42,6 +42,7 @@ function ffe_schedule_db_fuels!(s::StandState)
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
+    p.fuel_model_input > 0 && (ffe_schedule!(s, 2538, 1, [Float32(p.fuel_model_input)]); p.fuel_model_input = Int32(0))   # FUEL_MODEL ⇒ FUELMODL
     return nothing
 end
 
@@ -60,9 +61,9 @@ function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{F
 end
 
 "OPDONE: mark `a` done for this cycle."
-function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true)
+function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true, rank::Integer = -1)
     a.dcyc = Int32(s.control.cycle)
-    op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1)      # the report's OPDONE / OPDEL1
+    op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1; rank)      # the report's OPDONE / OPDEL1
     return nothing
 end
 
@@ -95,7 +96,7 @@ function _fmusrfm_update!(s::StandState)
             u.lusrfm = false                                     # refused: not marked done, LUSRFM off
         else
             ffe_done!(s, a); u.lusrfm = true
-            q = copy(p)
+            q = copy(p); isodd(np) && (push!(q, 1f0); np += 1)        # DEFAULT WEIGHT IS 1.0
             sm = 0f0
             for i in 2:2:np; q[i] <= 0f0 && (q[i] = 1f0); sm += q[i]; end
             sm = 1f0 / sm
@@ -212,6 +213,18 @@ function _load_photo_codes(path::AbstractString)
 end
 const _PHOTO_CODES = _load_photo_codes(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_codes.csv"))
 
+# fmphotocode.f:353-364, in place in the caller's string: 13 characters, upper-cased, the dashes squeezed out.
+function fmphoto_squeeze(code::AbstractString)::String
+    c = collect(rpad(first(code, 13), 13))
+    for i in 1:13
+        ('a' <= c[i] <= 'z') && (c[i] = uppercase(c[i]))                    # UPCASE (base/upcase.f): a-z only
+        if c[i] == '-'
+            deleteat!(c, i); push!(c, ' ')                                   # CFOTOTMP(1:I-1)//CFOTOTMP(I+1:), blank-padded
+        end
+    end
+    return String(c)
+end
+
 """
     fmphotocode(ref, code) -> Int
 
@@ -221,13 +234,7 @@ string, −1 when the reference has no such code. The 13-character code is upper
 re-tested, exactly as the DO I=1,13 loop does — then CFOTOCODE(1:L) is matched against the reference's REFnCOD list.
 """
 function fmphotocode(ref::Integer, code::AbstractString)::Int
-    c = collect(rpad(first(code, 13), 13))
-    for i in 1:13
-        ('a' <= c[i] <= 'z') && (c[i] = uppercase(c[i]))                    # UPCASE (base/upcase.f): a-z only
-        if c[i] == '-'
-            deleteat!(c, i); push!(c, ' ')                                   # CFOTOTMP(1:I-1)//CFOTOTMP(I+1:), blank-padded
-        end
-    end
+    c = collect(fmphoto_squeeze(code))
     tab = get(_PHOTO_CODES, Int(ref), nothing)
     tab === nothing && return -1                                             # no CASE for the reference
     L, codes = tab

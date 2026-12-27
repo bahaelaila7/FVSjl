@@ -394,7 +394,7 @@ function ec_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     pctred = Float32(EC_RG_AB[1] + x*(EC_RG_AB[2] + x*(EC_RG_AB[3] + x*(EC_RG_AB[4] + x*(EC_RG_AB[5] + x*EC_RG_AB[6])))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
         snp = 0f0; snx = 0f0; sny = 0f0; nh = 0

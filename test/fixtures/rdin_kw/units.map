@@ -1,5 +1,7 @@
 bc_o_echom fort.24
 bc_o_echom fort.26
+em_o_vanish fort.24
+em_o_vanish fort.26
 ie_o_echo fort.24
 ie_o_echo fort.26
 ie_o_echou rdecho_test.txt
@@ -10,7 +12,5 @@ ie_o_vanish fort.24
 ie_o_vanish fort.26
 ie_m_ms fort.24
 ie_m_ms fort.26
-em_o_vanish fort.24
-em_o_vanish fort.26
 kt_o_vanish fort.24
 kt_o_vanish fort.26

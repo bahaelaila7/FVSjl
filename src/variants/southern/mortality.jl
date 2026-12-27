@@ -371,6 +371,7 @@ function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float3
         mflag = Int(ctl.msb_flag)
         # MFLMSB=3: exact efficiency; else EFFMSB, raised when it is too low to reach the target (sn/morts.f:663-677)
         eff = (mflag == 3 || tpacls * ctl.msb_eff < tmore) ? tmore / tpacls : ctl.msb_eff
+        (mflag != 3 && tpacls * ctl.msb_eff < tmore) && mr_msb_eff!(s, ctl.msb_eff, eff, "")
         _msbmrt!(killed, s, n, eff, tmore, dlo, dhi, mflag, fint, bark)
     end
     return

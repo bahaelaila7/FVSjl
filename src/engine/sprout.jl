@@ -897,7 +897,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
-    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
+    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115)
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     # esuckr.f:84-90 COUNTR/TPASUM/HTAVE (per sprouting-species position ISPSTO — ESTUMP's first ISPSPE match, ISPSPE ascending
     # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT).
@@ -951,7 +951,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             # esuckr.f:252-256: a full list (ITRN ≥ MXRR) is compressed to MAX(ITRNRM−I, INT(MXRR·0.7)) before the record
             # is added (LS 21863944010661 SIMFIRE: 1404 fire-killed sprouting records fill 3000 twice ⇒ two COMPRESS to 2100).
             # (RDCMPR inside that ESCPRS merges the sprouts booked so far — sized here without RDESTB: rd_sprout_sync!)
-            t.n >= mxrr && (rd_sprout_sync!(s); escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0))))
+            t.n >= mxrr && (rd_sprout_sync!(s); escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0)); rank = 115))
             n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break    # list-overflow guard (the t.n+1…t.n+ndead dead block)
             t.n = n
             # height: SPRTHT × HMULT + clamped BACHLO(0,0.5,ESRANN) deviation (× HT/5.5). NE & SN share the

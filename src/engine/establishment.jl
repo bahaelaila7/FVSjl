@@ -1224,9 +1224,9 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # UT growth straddle #206, which is present even in the unthinned control stand.)
                 _UT_ESSUBH_HHT[sp]
             elseif s.variant isa EasternMontana
-                _ie_first2[sp] = sqrt(get(_ie_first2, sp, 0.1f0))      # estb/estab.f:1039 FIRST(2,sp), read above as _dil_last (MEASURED FVSem_up)
                 # EM subsequent/planted base height (em/essubh.f, deterministic EXP(PN)). IHTSER from the habitat
                 # code bracket search; IPHY=3 / IPREP=1 defaults (esplt2.f). BAA=overstory competition BA clamp[1,400].
+                _ie_first2[sp] = sqrt(get(_ie_first2, sp, 0.1f0))      # FIRST(2,sp), as in CI (NATURAL cards: no tally dilations)
                 _slo = s.plot.slope
                 em_essubh_hht(sp, flog(age), clamp(s.plot.basal_area, 1f0, 400f0),
                               _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
@@ -1509,8 +1509,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             end
         end
         if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
-            resize!(due, length(due) - _ncan); rcdset!(s, 1)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
-            rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", _ncan)
+            resize!(due, length(due) - _ncan); plants_cancelled!(s, _ncan)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
         end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end
@@ -2112,9 +2111,10 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         end
         isempty(pend) && continue
         sort!(pend)
-        for (k, (d, i)) in enumerate(pend)
+        for k in length(pend):-1:1                                       # the last one first (esetpr.f:47-54)
+            d, i = pend[k]
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
-            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1)
+            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1; don2 = true)
         end
         d, i = pend[end]; p = s.control.schedule[i].params[2] / 100f0     # PRMS(1)/100.
         code == Int32(491) ? (zb = Float32(d); pb = p; a3 = 1) : (zm = Float32(d); pm = p; a2 = 1)

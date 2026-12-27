@@ -1,0 +1,63 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -1874,8 +1874,6 @@
+         IF (ITOPD8.GT.0)THEN
+           WRITE(JOSTND,4527)
+         ELSEIF(LNOTBK(4).AND.LKECHO)THEN
+-          WRITE(JOSTND,4528)
+-        ELSEIF(LNOTBK(4).AND.LKECHO)THEN
+           WRITE(JOSTND,4522) ARRAY(4)*INtoCM
+         ENDIF
+         IF(LNOTBK(5).AND.LKECHO)WRITE(JOSTND,4523) ARRAY(5)*FTtoCM
+@@ -4705,7 +4703,7 @@
+         PRMS(1)=FLOAT(ITHNPN)
+         ILEN=IPTGRP(ITHNPN,52)
+         IF(LKECHO)WRITE(JOSTND,12812) 'POINT= ',KARD(2)(1:ILEN),ITHNPN
+-12812 FORMAT (T12,A,A,I3' TARGETED FOR THIS CUT.')
++12812 FORMAT (T12,A,A,I3,' TARGETED FOR THIS CUT.')
+       ENDIF
+ C      
+       PRMS(2)=FLOAT(ITHNPA)
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -2967,7 +2967,8 @@
+           MAXSDI(IGSP)=1
+  9102     CONTINUE
+           ILEN=ISPGRP(-IS,92)
+-          IF(LKECHO)WRITE(JOSTND,9108) KARD(1)(1:ILEN),IS,ARRAY(2)
++          IF(LKECHO)WRITE(JOSTND,9108) KARD(1)(1:ILEN),IS,
++     >      ARRAY(2)/ACRtoHA
+ C----------
+ C     IF (IS=0) ALL SPECIES WILL BE CHANGED IN FOLLOWING CODE:
+ C----------
+@@ -4795,7 +4796,7 @@
+         PRMS(1)=FLOAT(ITHNPN)
+         ILEN=IPTGRP(ITHNPN,52)
+         IF(LKECHO)WRITE(JOSTND,12812) 'POINT= ',KARD(2)(1:ILEN),ITHNPN
+-12812 FORMAT (T12,A,A,I3' TARGETED FOR THIS CUT.')
++12812 FORMAT (T12,A,A,I3,' TARGETED FOR THIS CUT.')
+       ENDIF
+ C
+       PRMS(2)=FLOAT(ITHNPA)
+--- a/metric/fire/base/fmin.f
++++ b/metric/fire/base/fmin.f
+@@ -2549,7 +2549,7 @@
+      >         KARD(3)(1:3),JSP,ARRAY(4)*INtoCM,ARRAY(5)*INtoCM
+ 
+  5410    FORMAT(/A8,'   DATE/CYCLE=',I5,
+-     >    '; FIRE-CAUSED MORTALITY MULTIPLIER=',F10.2'; SPECIES= ',A,
++     >    '; FIRE-CAUSED MORTALITY MULTIPLIER=',F10.2,'; SPECIES= ',A,
+      >    ' (CODE= ',I3,')'/T12,'ONLY TREES GREATER THAN OR EQUAL TO',
+      >    F7.2,' AND LESS THAN ',F7.2,' DBH ARE AFFECTED.')
+       ENDIF
+--- a/metric/clim/clin.f
++++ b/metric/clim/clin.f
+@@ -434,7 +434,7 @@
+      >              PRMS(2)*ACRtoHA,IFIX(PRMS(3))
+   425       FORMAT (/A8,'   DATE/CYCLE=',I5,' TURN ON AUTOMATIC',
+      >      ' ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',
+-     >      F6.2,' PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F6.2
++     >      F6.2,' PERCENT'/T12,'BASE NUMBER OF TREES/HA TO ADD ',F6.2,
+      >      'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)
+         ENDIF
+       ENDIF

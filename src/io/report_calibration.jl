@@ -79,9 +79,17 @@ function mr_calibration_dg!(s, n::AbstractVector)
     return
 end
 
-"regent.f label 100: the small-tree calibration."
+"The rest of dgdriv.f's messages, then regent.f label 100: the small-tree calibration."
 function mr_calibration_htg!(s)
     m = _mrep(s); (m === nothing || s.trees.n == 0) && return
+    # dgdriv.f DO 220: a measured increment past the current diameter inside bark (the reset itself: `_inventory_dg`, the variants' do220_dg)
+    t = s.trees; b = _cal_lead(s.variant)
+    s.control.growth_idg < 2 && for i in 1:t.n
+        (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0) || continue
+        ib = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
+        t.diam_growth[i] > ib && rpt(s, "(/'$(b)NOTE: FOR TREE ',I4,' DG (',F5.2,') IS GREATER THAN IB DBH (',F5.2,')'/'$(b)      DG RESET TO INSIDE BARK DBH.')",
+                                     i, t.diam_growth[i], ib)
+    end
     ord = m.e[:iref]::Vector{Int}; c = s.calib; v = s.variant
     _cal_row(s, ["NUMBER OF RECORDS AVAILABLE FOR SCALING", "THE SMALL TREE HEIGHT INCREMENT MODEL"], "I4,2X", (c.cal_sm_n[sp] for sp in ord);
              col = (v isa Ontario || v isa OregonCoast || v isa Olympic) ? 49 : 48)
@@ -192,9 +200,9 @@ function mr_orgtab!(s)
         w(500); w(501, c.org_cftd, c.org_cfsh, c.org_cftdhw); w(502, c.org_logtd, c.org_logta, c.org_logsh, c.org_logll, c.org_logml)
     else
         c.merch_init || init_merch_standards!(s)
-        w(510); w(511)
+        w(510); w(511); bm, bt = get(_mrep(s).e, :orgbf, (c.sp_bf_dbhmin, c.sp_bf_topd))
         for i in 1:nspecies(v)
-            w(512, rpad(s.coef.code_alpha[i], 2), c.sp_dbh_min[i], c.sp_top_diam[i], c.sp_stump_ht[i], c.sp_bf_dbhmin[i], c.sp_bf_topd[i], c.sp_bf_stump[i])
+            w(512, rpad(s.coef.code_alpha[i], 2), c.sp_dbh_min[i], c.sp_top_diam[i], c.sp_stump_ht[i], bm[i], bt[i], c.sp_bf_stump[i])
         end
     end
     w(20)

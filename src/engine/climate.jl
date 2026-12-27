@@ -481,6 +481,7 @@ order OPFIND gives them: 2801 MORTMULT (clmorts.f:36-51), 2802 AUTOESTB (clauest
 function clim_acts!(s::StandState, code::Integer)
     c = s.climate::ClimateState
     isempty(c.acts) && return
+    code == 2804 && mr_op_cycle!(s)                                   # the cycle's first SDICAL may run before its first keyword
     for a in acts_find(s, c.acts, code)
         p = a.params
         length(p) == (code == 2803 ? 2 : code == 2804 ? 1 : 3) || continue
@@ -560,8 +561,8 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
                           cyear::Real = current_cycle_year(s))::Float32
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
+    clim_acts!(s, 2804)                                               # before the ICYC test (clmaxden.f:36-49)
     icyc <= 1 && return Float32(xmax)
-    clim_acts!(s, 2804)
     cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
     return Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
 end

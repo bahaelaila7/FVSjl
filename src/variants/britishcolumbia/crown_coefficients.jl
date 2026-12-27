@@ -101,6 +101,9 @@ function bc_crcons!(s::StandState)
     return (crcon, crhtdbh, crht, crdbh2, crbal, crlnccf, crsd)
 end
 
+"CRLNCCF as this projected stand leaves it for the next one of the run: CRCONS loads it for a version 3 zone only (crown.f:648-722)."
+bc_crlnccf_left(s::StandState) = s.control.unprocessed || bc_lv2atv(bc_stand_zone(s)[1]) ? s.control.bc_crlnccf : bc_crcons!(s)[6]
+
 """
     bc_crnmd(con, htdbh, ht, dbh2, bal, d_in, h_ft, bal_ftac) -> crown ratio ∈ (0,1)
 

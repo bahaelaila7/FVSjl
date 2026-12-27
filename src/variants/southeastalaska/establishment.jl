@@ -595,6 +595,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     plants = [a for a in ctl.schedule if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
                                          _ak_in_cycle(_ak_act_date(s, a), icyc, year, next_year)]
     filter!(a -> !(a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0), plants)
+    sort!(plants; by = a -> _ak_act_date(s, a), alg = MergeSort)                  # OPFIND: date order
     mode = isempty(plants) ? 0 : 1
     # shade sums (loops 245/2451) and the per-point overstory DENSE statistics (gradd.f:192 DENSE, IND1 order)
     baaa, ptpaa, prda, pccf, over = dense === nothing ? _ak_dense_stats(s, st, nofspe) : dense
@@ -876,10 +877,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 esave = Float32(unsafe_trunc(Int32, esrann!(rng) * 100000.0f0 + 0.5f0))
                 itp = itpp
                 if mode == 1
-                    itodo = 0
+                    itodo = 0; ncan = 0
                     for a in plants
                         itodo += 1
-                        itpp + itodo > 99 && (itodo -= 1; continue)
+                        itpp + itodo > 99 && (itodo -= 1; ncan += 1; continue)        # ak/estab.f:1682-1687 OPDEL1
                         ipnspe = round(Int, a.params[1])
                         ptree = (a.params[2] * (a.params[3] / 100.0f0)) / dupnpt
                         trage = a.params[4]
@@ -924,6 +925,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         agepl[k] = fint - st.delay - gentim + agepl[itodo]
                     end
                     itp = itpp + itodo
+                    ncan > 0 && (resize!(plants, length(plants) - ncan); plants_cancelled!(s, ncan))
                 end
                 # label 321
                 (esave % 2f0 == 0f0) && (esave += 1f0)

@@ -240,12 +240,13 @@ function _pofl_fmptrh(s::StandState, year::Integer, flm1::Float32, flm2::Float32
     saved = rannget(s.rng)
     for _ in 1:mod(Int(year), 10); rann!(s.rng); end
     avht = 0f0; ssum = 0f0
+    lim, cap = _metric_variant(s.variant) ? (40.47f0, 40.57f0) : (40f0, 40f0)          # metric/fire/vbase/fmpofl.f:674-677 (BC, ON)
     @inbounds for i in 1:mxi                                                           # record order
         p = prb[i]
-        ssum + p > 40f0 && (p = 40f0 - ssum)
+        ssum + p > lim && (p = cap - ssum)
         ssum = ssum + p
         avht = avht + ht[i] * p
-        ssum >= 40f0 && break
+        ssum >= lim && break
     end
     ssum > 0f0 && (avht = avht / ssum)
     crit = max(5f0, min(0.5f0 * avht, 50f0))
