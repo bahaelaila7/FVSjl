@@ -1779,7 +1779,7 @@ OCURHT(IHAB,·), CHAB/DHAB/FHAB, MAXTPP/MAXING/MAXSPP.
   MEASURED against live in IE, KT and CI (test/fixtures/plotdata, ss_{ie,kt}_570*, ss_ci_580*).
 * ITYPE 18-30 (habitats 610 to 999): FVS stops with SIGFPE or SIGSEGV (IE, all of them measured).
 
-Divergence from stock FVS: for ITYPE 18-30 FVSjl runs, with the group of the new habitat code.
+**Divergence from stock FVS:** for ITYPE 18-30 FVSjl runs, with the group of the new habitat code.
 
 Suggested upstream fix: map the new ICL5 through ESPLT2's IEND/MYGRUP bracket instead of storing ITYPE.
 
@@ -1821,7 +1821,7 @@ cards in plot order and the same nine reversed give 486.77 and 512.68 TPA in 202
 The plots added when DESIGN counts more than the tree data have (:184-193) take the index NPTIDS. After a nonstockable plot was dropped that
 index is a real plot, which then has the stand's site values and is listed twice (td_ie_padnon).
 
-Divergence from stock FVS: none, FVSjl ports both (`esplt2!`, src/engine/plotdata.jl).
+**Divergence from stock FVS:** none, FVSjl ports both (`esplt2!`, src/engine/plotdata.jl).
 
 Suggested upstream fix: move card I's data to index J at the match; number the added plots from N+1. Draft: fvs-28.
 
@@ -1832,7 +1832,7 @@ site-prep group has a PROB1 (:474). `SUMPRB=SUMPRB+PROB1(NCOUNT)` adds the other
 (EQUIVALENCE (NEW,PROB1)), which are denormals as REAL. MEASURED FVSci_up: any PLOTINFO run of the 9-plot stand stops with SIGFPE at
 :1452 unless STOCKADJ is above 0.
 
-Divergence from stock FVS: FVSjl runs. The sum is not reported when STOADJ is 0.
+**Divergence from stock FVS:** FVSjl runs. The sum is not reported when STOADJ is 0.
 
 Suggested upstream fix: set PROB1 for all NTIMES replicates in the skipped branch. Draft: fvs-29.
 
@@ -1844,7 +1844,7 @@ and the stand is projected bare (FVS08).
 
 A command that does hold a name before character 1000 is cut at character 1000.
 
-Divergence from stock FVS: none, FVSjl reproduces both (`dbsprssql`, src/io/dbs_sql.jl; test/integration/test_dbsql.jl q_ie_treelate,
+**Divergence from stock FVS:** none, FVSjl reproduces both (`dbsprssql`, src/io/dbs_sql.jl; test/integration/test_dbsql.jl q_ie_treelate,
 q_ie_standlate, q_ie_treecut, q_ie_standcut).
 
 Suggested upstream fix: give SAVESTR the length of SOURCE. Draft: fvs-30.
@@ -1869,7 +1869,7 @@ FIXHTG and WK4 because either can keep the height above zero. It acts only where
 builds agree on every case stock finishes. Patch: `docs/patches/livecrash_tt_pp_negative_height.patch` (applies to `5fa2d247` and to the oracle
 source). The shared oracle is unchanged.
 
-Divergence from stock FVS: where stock stops, FVSjl gives the guarded build's results (`tt_pp_height_floor!`, src/variants/teton/regent.jl).
+**Divergence from stock FVS:** where stock stops, FVSjl gives the guarded build's results (`tt_pp_height_floor!`, src/variants/teton/regent.jl).
 Everywhere else it equals stock, including the height loss that stays above zero and the negative heights of CWEQN runs.
 
 Suggested upstream fix: apply the 0.1-ft minimum to PP in tt/regent.f, as CI does. This also changes runs that finish today. Draft: fvs-31.
@@ -1951,7 +1951,7 @@ XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*1
 2**31: an invalid-operation stop in the trapping build, INTEGER -2147483648 with traps off (then bounded to the minimum crown).
 
 Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
-Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
+**Divergence from stock FVS:** none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
 
 ## Faults found through the fvs-modern repository (2026-12-27)
 
@@ -2242,7 +2242,7 @@ the code up in the species list, finds nothing, and builds the INSERT from three
 statement and DBSCLSUM sets `ICLIM = 0`: the table gets no more rows for that stand, although later cycles may have viable species again.
 The text report prints the `--` row and goes on.
 
-Divergence from stock FVS: none. FVSjl stops the table at the same row (`_clim_db_rows!`).
+**Divergence from stock FVS:** none. FVSjl stops the table at the same row (`_clim_db_rows!`).
 Fix: set the three names from the species argument when no species matches.
 
 ## estb/estab.f:880-888 — the best-tree flags of planted trees are not cleared for each plot (IE, EM, KT, CI; 2026-12-27, not patched, ported)
@@ -2251,7 +2251,7 @@ Fix: set the three names from the species argument when no species matches.
 With more PLANT and NATURAL cards in a cycle than the variant has species, the positions beyond keep the flag that an earlier plot set.
 Those trees then have value class 1 instead of 2. It shows in the class digit of the species codes (`DF1`, `DF2`) in the stand table and the tree lists.
 
-Divergence from stock FVS: none. FVSjl keeps the flags in the same way.
+**Divergence from stock FVS:** none. FVSjl keeps the flags in the same way.
 Fix: clear `NOTE(1:99)` for each plot.
 
 ## vbase/initre.f option 22 — ADDFILE: one level only, and a second read of the same file stops FVS (every variant; 2026-12-27, not patched)
@@ -2259,7 +2259,7 @@ Fix: clear `NOTE(1:99)` for each plot.
 `ICL1` holds the unit to go back to. An `ADDFILE` inside an added file overwrites it, so FVS never gets back to the keyword file and ends
 with error FVS02. An `ADDFILE` of a unit that was already read to its end, without a `REWIND`, stops the program with a Fortran read error.
 
-Divergence from stock FVS: in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
+**Divergence from stock FVS:** in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

@@ -167,8 +167,9 @@ function mr_cut_comp!(s, wk3::AbstractVector{Float32}, prem2::AbstractVector{Flo
     m.comp[:tt] = _comp(s, _spsum(i -> wk3[i], s, cut), n)
     m.comp[:tv] = _comp(s, _spsum(i -> wk3[i] * t.cuft_vol[i], s, cut), n)
     m.comp[:br] = _comp(s, _spsum(i -> prem2[i] * t.bdft_vol[i], s, cut), n)
-    m.comp[:mr] = _comp(s, _spsum(i -> prem2[i] * t.merch_cuft_vol[i], s, cut), n)
-    m.comp[:sr] = _comp(s, _spsum(i -> prem2[i] * t.saw_cuft_vol[i], s, cut), n)
+    met = _metric_variant(s.variant)                                      # MCFV and SCFV stay 0 in the metric builds
+    m.comp[:mr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.merch_cuft_vol[i], s, cut), n)
+    m.comp[:sr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.saw_cuft_vol[i], s, cut), n)
     m.comp[:rt_sum] = _NO_COMP
     m.samp = _spsum(i -> t.tpa[i], s, ord)                                # SPCRES, used after TREDEL (cuts.f:1848)
     return
