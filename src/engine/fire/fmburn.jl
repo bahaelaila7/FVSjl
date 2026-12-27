@@ -114,11 +114,10 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     models = select_fuel_models(s, mois; fire_basis = true,   # burn on start-of-cycle + 1-annual-step down wood
                                 year = year, shrub_phase = 1)  # FMBURN's FMCFMD3 (fmburn.f:246) ⇒ FMSHRUB call 1
     byram = 0f0
-    # FVS's FMFINT loops over the selected fuel models and sets FLAG(1)=1 if ANY model's DEAD-fuel moisture
-    # damping MDCSA(1) ≤ 0 (dead moisture ≥ that model's moisture of extinction); fmburn.f:473 then SKIPS the
-    # entire FMEFF tree-mortality path (the flame/scorch are still reported). rothermel_surface_fire returns
-    # byram=0 exactly when a model's mdcsa1 ≤ 0, so `fire_carries` mirrors NOT(FLAG(1)). Confirmed bit-exact
-    # vs live: a wet fire (one model at extinction) reports flame but applies zero mortality.
+    # FMFINT loops over the selected fuel models and sets FLAG(1) = 1 for a model whose dead fuel is too moist to spread flame
+    # (MDCSA(1) <= 0, here byram = 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
+    # weight decides. FLAG(1) = 1 skips FMEFF and FMCONS (fmburn.f:493); flame and scorch are still reported.
+    # MEASURED FVSbc_up, 1-hr moisture 16 %, models 11 (91 %) and 8 (9 %): 11 is over its 15 % extinction, 8 burns: a fire.
     fire_carries = true
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     for (fm, w) in models
@@ -127,7 +126,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        r.byram <= 0f0 && (fire_carries = false)          # this model does not carry → FVS FLAG(1)=1
+        w > 0f0 && (fire_carries = r.byram > 0f0)
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
