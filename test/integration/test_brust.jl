@@ -5,6 +5,8 @@
 #   *_can*           CANKDATA: inline, from a named file and from <keyword file>.can, random cankers (field 3), with PRUNE
 #   *_dev* *_stk*    DEVFACT / STOCK, which index (host,stock) arrays by the FVS species number (brin.f)
 #   *_inact2 *_prpa *_exc2 *_rib2   dated activities with blank fields ⇒ the values in force when the keyword is read
+#   ie_exdm ie_devr ie_stk3 ie_riaf2 ie_late   EXSPECS' minimum DBH in inches (sic), a DEVFACT out of range, STOCK shares above 1,
+#                    the rust-index adjustment from canker data, activities while the stand has no host yet
 #   *_plnt *_cmpr    planted hosts (BRESTB), COMPRESS (BRCMPR)   *_multi  three stands: BRSEED persists, a stand without BRUST
 #   *_ffe* *_fire *_fsnt   FFE: snags of the canker kills, dead crown of top-killed trees, a fire's negative crown ratios
 # Goldens: test/fixtures/brust/make_goldens.py, 2026-12-27.
@@ -37,7 +39,7 @@ for l in eachline(joinpath(_BRT_DIR, "tables.sha256"))
 end
 
 @testset "BRUST vs the wpbr-linked strict oracle" begin
-    @test length(_BRT_CASES) == 44
+    @test length(_BRT_CASES) == 49
     d = mktempdir()
     for f in readdir(_BRT_DIR)
         (endswith(f, ".db") || endswith(f, ".can")) && cp(joinpath(_BRT_DIR, f), joinpath(d, f))
