@@ -4836,11 +4836,24 @@ mutable struct _KwFlags
     notrees::Bool        # NOTREES suppresses the default tree read
 end
 
+# LCVOLS / LBVOLS / LMORT (initre.f): the user changed the cubic volumes, the board volumes, the mortality — "USER ..." labels
+# of the main report. MCFDLN, MCDEFECT and VOLUME stop before it under FIAVBC; SDIMAX and TREESZCP after a bad species.
+function _label_flags!(s::StandState, kw::AbstractString, erred::Bool)
+    c = s.control
+    if kw == "MCFDLN" || kw == "MCDEFECT" || kw == "VOLUME"; c.fia_nvb || (c.do_cuft_vol = true)
+    elseif kw == "BFFDLN" || kw == "BFDEFECT" || kw == "BFVOLUME"; c.do_bdft_vol = true
+    elseif kw == "MORTMULT" || kw == "BAMAX" || kw == "FIXMORT"; c.mort_on = true
+    elseif (kw == "SDIMAX" || kw == "TREESZCP") && !erred; c.mort_on = true
+    end
+    return
+end
+
 # One keyword record through its INITRE option (initre.f GO TO (…), NUMBER). Returns :process for PROCESS, else :ok.
 # Between a THEN and its ENDIF the same handlers run (FVS has one reader; OPNEW consults LOPEVN), and `process_keywords!`
 # moves whatever activity they scheduled into the open event (`_ev_capture!`).
 function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, base_path::AbstractString,
                        kw::AbstractString, fl::_KwFlags)
+    nerr0 = length(s.control.error_msgs)
     if     kw == "DESIGN";   kw_design!(s, rec)
     elseif kw == "TFIXAREA"; kw_tfixarea!(s, rec)      # total fixed plot area (notre.f:45)
     elseif kw == "CUTEFF";   kw_cuteff!(s, rec)        # default cut/affect proportion EFF (initre.f:5400)
@@ -5050,6 +5063,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
             errgro!(s, 1; irecnt = kr.record_count)
         end
     end
+    _label_flags!(s, kw, length(s.control.error_msgs) > nerr0)
     return :ok
 end
 

@@ -358,6 +358,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         final_row = last, mai_zero = mai_zero)
         s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
         s.control.ev_row = r
+        c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
         # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
         # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
         if s2_on && s2pend !== nothing
@@ -535,6 +536,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
         end
         last && _ffe_reports!()
+        last && mr_final!(s, Int(r.age))
         if !last
             # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
             # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
@@ -558,6 +560,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             oldtpa = 0f0
             @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
             s2_on && (s2b = summary2_before(s, oldtpa))
+            mr_before!(s, oldtpa)
             # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
             # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
             root_disease_mn2!(s, Float32(per))
@@ -607,6 +610,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 cc_prev = false
             end
             s2_on && (s2a = summary2_after(s, rem, s2b))
+            mr_after!(s, Float32(rem.tpa))
             # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
             # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
             dbs_write!(dbs_out, _DBS_PRE_EVMON2)
@@ -736,6 +740,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
                 break
             end
+            mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
             r.accretion = _acc_mort(gr.accretion)
             r.mortality = _acc_mort(gr.mortality)
             if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)

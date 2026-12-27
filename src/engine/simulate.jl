@@ -1120,6 +1120,11 @@ function purge_inventory_dead!(s::StandState)
     return s
 end
 
+# IFINT at the inventory: DG_MEASURE of the database (dbsstandin.f:702) or grinit's value (10; 5 in SN/OC/OP); the GROWTH
+# keyword changes FINT only.
+inventory_ifint(s::StandState) = s.control.dbs_ifint >= 0 ? Int(s.control.dbs_ifint) :
+    (s.variant isa Southern || s.variant isa OregonCoast || s.variant isa Olympic) ? 5 : 10
+
 """
     grow_cycle!(state; fint=5f0) -> (; accretion, mortality)
 
@@ -1340,6 +1345,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
     compressed = apply_compress!(s)
     if ncomcup > 0 || compressed
+        mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
     end
@@ -1902,7 +1908,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     ev_save_pvol!(s)                       # PTOCFV/PMRCFV/PMRBFV/PSCFV (grincr.f:384-388) for next cycle's SPMCDBH dead
     # UPDATE's IND: OACC(7)/OMORT(7) (the .sum accretion/mortality) are PCTILE totals summed in this DBH order
     # (update.f:93, vols.f PCTILE). DBHDIST 1-2 also need the start-of-cycle DBH, only when an expression reads DBHDIST.
-    ev_dd = :DBHDIST in s.control.ev_x.uses
+    ev_dd = :DBHDIST in s.control.ev_x.uses || _mrep(s) !== nothing
+    mr_triple!(s, n == 3nlive && nlive > 0)
     upd_ind = _ev_update_ind(s, nlive, n; ind0 = _cratet_ind0, key = ind_key)
     ev_dbh0 = ev_dd ? Float32[t.dbh[i] for i in 1:n] : Float32[]
     sd = s.coef.species
@@ -1986,6 +1993,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     acc_tot = pctile_total(n, upd_ind, wk5)
     mort_tot = pctile_total(n, upd_ind, wk6)
     ev_dd && ev_accmort_dists!(s, upd_ind, ev_dbh0, wk5, wk6)
+    mr_accmort_comp!(s, wk5, wk6); mr_vols_comp!(s)
     # GRADD order (gradd.f): UPDATE → DENSE → ESNUTR → DENSE → CROWN → VOLS. Establish
     # scheduled regen AFTER growth+mortality (fresh, full TPA this period) but BEFORE
     # CROWN, so the new trees' crown ratio (ICR) is computed this cycle (not carried
@@ -2062,6 +2070,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
              s.variant isa OregonCoast || s.variant isa Olympic) ?
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
+    mr_sprouts!(s)
     esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
     es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
                                              # CIVAR esgent RELHT; establish! recomputes avg_height WITH the new regen.
@@ -2119,6 +2128,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # only (ECON MECHCST/BURNCST); IE/EM record it inside ie_autoes_establish!.
     (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa SoutheastAlaska ||
      s.variant isa CentralIdaho) || estab_prep_esnutr!(s)
+    mr_estab_call!(s)
     establish!(s; fint = fint, pccf_pre = es_pccf_pre, esg = es_ctx)   # ESNUTR — adds scheduled PLANT/NATURAL regen (ICR=0), recomputes density
     ie_flush_pending!(s)                    # IE-family naturals establish! did not reach (none when its plot loop ran)
     # AK: estb/esnutr.f + ak/estab.f (natural tally + PLANT/NATURAL) + ak/esgent.f, one ESNUTR call per cycle.
@@ -2363,8 +2373,7 @@ function run_keyfile(keypath::AbstractString;
         # the DB DG_MEASURE IFIX(FINT) (dbsstandin.f:702) or else grinit's IFINT (10; 5 in SN/OC/OP) — the GROWTH
         # keyword changes FINT only (initre.f:829 has the IFINT line commented out).
         hook = tl_on ? (st, yr, pl, cy) -> begin
-            pl_eff = cy == 0 ? (st.control.dbs_ifint >= 0 ? Int(st.control.dbs_ifint) :
-                                (st.variant isa Southern || st.variant isa OregonCoast || st.variant isa Olympic) ? 5 : 10) : pl
+            pl_eff = cy == 0 ? inventory_ifint(st) : pl
             for _ in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
                 push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy))
             end
@@ -2395,6 +2404,7 @@ function run_keyfile(keypath::AbstractString;
         write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
         dbo.done[:error] = s.control.dbs_err_done
         dbs_write!(dbo, _DBS_INIT)
+        outfmt === :mainout && (s.control.ev_x.mrep = MainReport(date, time))
         sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
         write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
                        mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time,
@@ -2413,6 +2423,7 @@ function run_keyfile(keypath::AbstractString;
             svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
+        _mrep(s) === nothing || write(rep, take!(_mrep(s).out))
         svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
@@ -2454,7 +2465,7 @@ function run_keyfile(keypath::AbstractString;
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
     end
     report === nothing || write(report, take!(copy(rep)))   # the .out report text alongside a :sum/:csv run
-    outfmt === :out && return String(take!(rep))
+    outfmt in (:out, :mainout) && return String(take!(rep))
     return String(take!(out))
 end
 

@@ -193,6 +193,7 @@ Base.@kwdef mutable struct EvExtra
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
+    mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
     setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none

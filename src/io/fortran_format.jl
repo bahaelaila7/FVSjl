@@ -85,12 +85,12 @@ end
 
 # One output record. X and T only move the position; blanks appear when something is written further right.
 mutable struct FmtLine
-    b::Vector{Char}
+    b::Vector{UInt8}
     pos::Int
 end
 function _fmt_put!(l::FmtLine, s::AbstractString)
-    for ch in s
-        while length(l.b) < l.pos; push!(l.b, ' '); end
+    for ch in codeunits(s)                       # a column is a byte, as in Fortran
+        while length(l.b) < l.pos; push!(l.b, UInt8(' ')); end
         l.pos += 1
         l.pos <= length(l.b) ? (l.b[l.pos] = ch) : push!(l.b, ch)
     end
@@ -105,7 +105,7 @@ mutable struct FmtState
     scale::Int                    # kP
 end
 
-_fmt_newline!(s::FmtState) = (print(s.io, String(s.line.b), '\n'); s.line = FmtLine(Char[], 0); nothing)
+_fmt_newline!(s::FmtState) = (write(s.io, s.line.b, UInt8('\n')); s.line = FmtLine(UInt8[], 0); nothing)
 
 function _fmt_i(x, w::Int, m::Int)::String
     x isa Integer || throw(ArgumentError("ffmt: I edit of $(typeof(x))"))
@@ -181,7 +181,7 @@ function _fmt_edit!(s::FmtState, it::FmtItem)
     x = s.args[s.k]; s.k += 1
     t = if it.kind == 'A'
         v = x isa Char ? string(x) : String(x)
-        it.w < 0 ? v : length(v) >= it.w ? first(v, it.w) : lpad(v, it.w)
+        it.w < 0 ? v : ncodeunits(v) >= it.w ? String(codeunits(v)[1:it.w]) : " "^(it.w - ncodeunits(v)) * v
     elseif it.kind == 'I'; _fmt_i(x, it.w, it.d)
     elseif it.kind == 'F'; _fmt_f(x, it.w, it.d, s.scale)
     elseif it.kind == 'E'; _fmt_e(x, it.w, it.d, s.scale)
@@ -226,7 +226,7 @@ their Fortran length when it matters (`rpad`).
 function ffmt(io::IO, f::String, list...)
     items = lock(_FMT_LOCK) do; get!(() -> _fmt_parse(f), _FMT_CACHE, f); end
     args = Any[]; for x in list; _fmt_flat!(args, x); end
-    s = FmtState(io, FmtLine(Char[], 0), args, 1, 0)
+    s = FmtState(io, FmtLine(UInt8[], 0), args, 1, 0)
     done = !_fmt_run!(s, items)
     if !done && s.k <= length(args)                 # format reversion: from the last top-level group, or the whole FORMAT
         g = findlast(it -> it.kind == '(', items)

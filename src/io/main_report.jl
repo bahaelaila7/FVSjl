@@ -1,0 +1,402 @@
+# =============================================================================
+# main_report.jl — FVS's main text report (unit JOSTND, the `.out` file).
+#
+# `MainReport` holds what DISPLY, DIST, COMP and EXTREE keep in COMMON /OUTCOM/ (+ IFST, TRM of /CONTRL/) for one stand, and the
+# report text in the order FVS writes it. It exists only when the report is requested (`s.control.ev_x.mrep`); without it
+# every hook below returns at once, and the simulation is the same either way. Layouts are the Fortran FORMATs (ffmt).
+# =============================================================================
+
+mutable struct MainReport
+    out::IOBuffer                         # JOSTND
+    ins::Vector{Int}                      # INS: the 6 sample tree records
+    ifst::Int                             # IFST: 1 = pick new sample trees at the next DIST, 99 = just picked, 0 = shown
+    trm::Float32                          # TRM: what tripling took from the sample trees' PROB
+    comp::Dict{Symbol,NTuple{4,Tuple{Float32,String}}}   # OSP.. / IOSP..: species composition of each attribute
+    samp::Any                             # EXTREE: IONSP DBHIO HTIO IOICR DGIO PCTIO PRBIO
+    jotree::Vector{Any}                   # the records of scratch file JOTREE
+    before::NTuple{5,Float32}             # ORMSQD OLDTPA OLDBA OLDAVH RELDM1 (grincr.f:291-295)
+    after::NTuple{5,Float32}              # ATAVD ATTPA ATBA ATAVH ATCCF (grincr.f:322-329)
+    ontrem::Float32                       # ONTREM(7)
+    date::String
+    time::String
+end
+const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
+MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time))
+
+@inline _mrep(s) = s.control.ev_x.mrep::Union{Nothing,MainReport}
+mr_triple!(s, tripled::Bool) = (m = _mrep(s); (m === nothing || !tripled) || (m.trm *= 0.6f0); nothing)       # triple.f:152
+# esnutr.f: IFST=1 after CALL ESUCKR (LSPRUT and stumps to sprout) and after CALL ESTAB (here the variants whose ESNUTR
+# decision estab_prep_esnutr! makes; IE/EM/KT/CI and AK set it in their own routines)
+mr_sprouts!(s) = (s.control.lsprut && !isempty(s.control.cut_log)) ? mr_ifst!(s) : nothing
+mr_estab_call!(s) = (s.estab.cyc_ntally > 0 && s.estab.cyc_ntally_year == Int32(current_cycle_year(s))) ? mr_ifst!(s) : nothing
+mr_ifst!(s) = (m = _mrep(s); m === nothing || (m.ifst = 1); nothing)     # IFST=1: the record list changed
+
+# One distribution attribute: PCTILE + DIST, stored where DBHDIST reads it; DIST also picks the sample trees while IFST = 1.
+function _dist!(s, k::Int, n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVector{Float32}, dbh::AbstractVector{Float32})
+    m = _mrep(s)
+    if m === nothing || m.ifst != 1 || n == 0
+        _ev_setdist!(s.control.ev_x, k, _ev_pctile_dist(n, ind, ch, dbh))
+        (m !== nothing && n == 0) && fill!(m.ins, 0)                      # dist.f:79-83
+        return
+    end
+    _ev_setdist!(s.control.ev_x, k, _ev_pctile_dist(n, ind, ch, dbh; pick = m.ins))
+    m.ifst = 99; m.trm = 1f0
+    return
+end
+
+# NSP(species,class)(1:3): the 2-letter code and the tree class (blkdat.f of every variant; EM has NSP(9,2) = 'AF1').
+function _nsp(s, sp::Int, c::Int)::String
+    a = first(s.coef.code_alpha[sp], 2)
+    (s.variant isa EasternMontana && sp == 9 && c == 2) && return "AF1"
+    return (isempty(strip(a)) ? "__" : rpad(a, 2)) * string(c)
+end
+
+# COMP (base/comp.f): the four largest species-class sums, as per cent of the total.
+function _comp(s, attr::Matrix{Float32}, itrn::Int)::NTuple{4,Tuple{Float32,String}}
+    itrn <= 0 && return _NO_COMP
+    nsp = size(attr, 1); n = 3nsp
+    w1 = Vector{Float32}(undef, n); j = 0
+    for i1 in 1:nsp, i2 in 1:3; j += 1; w1[j] = attr[i1, i2]; end
+    ids = Vector{Int32}(undef, n); rdpsrt!(n, w1, ids, true)
+    w2 = _pctile_all(n, ids, w1)
+    return ntuple(4) do i
+        j = Int(ids[i]); c = w2[j] - w2[ids[i+1]]
+        jmc = j % 3; jmc == 0 && (jmc = 3)
+        (c, c <= 0f0 ? "---" : _nsp(s, (j + 2) ÷ 3, jmc))
+    end
+end
+
+# PCTILE (base/pctile.f), N > 1: the cumulative per cent of every entry (total 0: the raw sums).
+function _pctile_all(n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVector{Float32})::Vector{Float32}
+    p = similar(ch, n)
+    @inbounds begin
+        p[ind[n]] = ch[ind[n]]
+        for i in 1:n-1; j = n - i; p[ind[j]] = p[ind[j+1]] + ch[ind[j]]; end
+        i1 = ind[1]; tot = p[i1]; p[i1] = tot / 100f0
+        tot <= 0f0 && return p
+        p1 = p[i1]
+        for i in 2:n; p[ind[i]] = p[ind[i]] / p1; end
+        p[i1] = 100f0
+    end
+    return p
+end
+
+_imc(t, i) = clamp(Int(t.mort_code[i]), 1, 3)
+
+# Σ of f(i) by species and tree class over the records in `order`.
+function _spsum(f, s, order)::Matrix{Float32}
+    t = s.trees; a = zeros(Float32, nspecies(s.variant), 3)
+    @inbounds for i in order; a[t.species[i], _imc(t, i)] += f(Int(i)); end
+    return a
+end
+
+# ONTCUR and its composition: cratet.f:588-603, gradd.f:270-292, comcup.f:149-198 (SPCNT in record order).
+function mr_ontcur!(s, ind)
+    m = _mrep(s); m === nothing && return
+    t = s.trees; n = t.n
+    _dist!(s, 3, n, ind, view(t.tpa, 1:n), t.dbh)
+    m.comp[:ct] = _comp(s, _spsum(i -> t.tpa[i], s, 1:n), n)
+    return
+end
+
+# VOLS' species sums of the current volumes (vols.f, IND1 order): total and merchantable cubic, sawlog cubic, board feet.
+# BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
+function mr_vols_comp!(s)
+    m = _mrep(s); m === nothing && return
+    t = s.trees; n = t.n; ord = _ind1_order(s)
+    m.comp[:cv] = _comp(s, _spsum(i -> t.cuft_vol[i] * t.tpa[i], s, ord), n)
+    m.comp[:bv] = _comp(s, _spsum(i -> t.bdft_vol[i] * t.tpa[i], s, ord), n)
+    m.comp[:mc] = _comp(s, _spsum(i -> t.merch_cuft_vol[i] * t.tpa[i], s, ord), n)
+    m.comp[:sc] = _comp(s, _spsum(i -> t.saw_cuft_vol[i] * t.tpa[i], s, ord), n)
+    return
+end
+
+# UPDATE / VOLS: the compositions of mortality (update.f:75, record order) and accretion (vols.f, IND1 order).
+function mr_accmort_comp!(s, wk5::Vector{Float32}, wk6::Vector{Float32})
+    m = _mrep(s); m === nothing && return
+    n = s.trees.n
+    m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, 1:n), n)
+    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, _ind1_order(s)), n)
+    return
+end
+
+# CUTS (cuts.f:1704-1768): the compositions of the removal and the residual, summed in DO 1700's order over IND2.
+function mr_cut_comp!(s, wk3::AbstractVector{Float32}, prem2::AbstractVector{Float32})
+    m = _mrep(s); m === nothing && return
+    t = s.trees; n = t.n; ord = s.control.cuts.ind2
+    cut = [i for i in ord if wk3[i] > 0f0]
+    m.comp[:tt] = _comp(s, _spsum(i -> wk3[i], s, cut), n)
+    m.comp[:tv] = _comp(s, _spsum(i -> wk3[i] * t.cuft_vol[i], s, cut), n)
+    m.comp[:br] = _comp(s, _spsum(i -> prem2[i] * t.bdft_vol[i], s, cut), n)
+    m.comp[:mr] = _comp(s, _spsum(i -> prem2[i] * t.merch_cuft_vol[i], s, cut), n)
+    m.comp[:sr] = _comp(s, _spsum(i -> prem2[i] * t.saw_cuft_vol[i], s, cut), n)
+    m.comp[:rt_sum] = _NO_COMP
+    m.samp = _spsum(i -> t.tpa[i], s, ord)                                # SPCRES, used after TREDEL (cuts.f:1848)
+    return
+end
+
+# CUTS after TREDEL (cuts.f:1837-1848): new sample trees if records went, ONTRES and its composition.
+function mr_residual!(s, deleted::Bool)
+    m = _mrep(s); m === nothing && return
+    t = s.trees; n = t.n
+    deleted && (m.ifst = 1)
+    _dist!(s, 11, n, _mr_ind(s), view(t.tpa, 1:n), t.dbh)
+    m.comp[:rt] = _comp(s, m.samp::Matrix{Float32}, n)
+    return
+end
+
+# IND as the current cycle's PCTILE calls read it (see _cuts_pctile_removals!).
+function _mr_ind(s)
+    n = s.trees.n; ind = Vector{Int32}(undef, n)
+    n == 0 && return ind
+    (s.control.cycle == Int32(0) && !s.density.ind_resorted && _fvs_ind_lifecycle(s.variant)) ? bm_cratet_ind!(s, ind) :
+        rdpsrt!(n, s.trees.dbh, ind, true)
+    return ind
+end
+
+# The current volume distributions (fvs.f:244-251, gradd.f:316-323: OCVCUR, OBFCUR, OMCCUR, OSCCUR), then EXTREE.
+function mr_volcur!(s, ind)
+    m = _mrep(s); m === nothing && return
+    t = s.trees; n = t.n; met = _metric_variant(s.variant)
+    v(f) = Float32[f[i] * t.tpa[i] for i in 1:n]
+    _dist!(s, 4, n, ind, v(t.cuft_vol), t.dbh)
+    _dist!(s, 6, n, ind, v(t.bdft_vol), t.dbh)
+    _dist!(s, 5, n, ind, met ? zeros(Float32, n) : v(t.merch_cuft_vol), t.dbh)
+    _dist!(s, 12, n, ind, met ? zeros(Float32, n) : v(t.saw_cuft_vol), t.dbh)
+    return
+end
+
+function mr_extree!(s; lstart::Bool = false)                              # base/extree.f
+    m = _mrep(s); m === nothing && return
+    t = s.trees
+    dg(i) = lstart ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) : t.diam_growth[i]    # inventory: dgdriv.f DO 220's DG
+    m.samp = t.n == 0 ? [("---", 0f0, 0f0, 0, 0f0, 0f0, 0f0) for _ in 1:6] :
+        [(_nsp(s, Int(t.species[i]), _imc(t, i)), t.dbh[i], t.height[i], abs(Int(t.crown_pct[i])), dg(i),
+          t.crown_ratio[i], t.tpa[i] / m.trm) for i in m.ins]
+    return
+end
+
+# ── page headings ────────────────────────────────────────────────────────────────────────────────────────────────────
+# {v}/grohed.f: what follows the version on the page heading (CR: by model type IMODTY 1-5, else the last one).
+const _GROHED_NAME = Dict{String,Vector{String}}(
+    "AK" => [" -- ALASKA "],
+    "BC" => [" -- BC "],
+    "BM" => [" -- BLUE MOUNTAINS PROGNOSIS"],
+    "CA" => [" -- INLAND CALIFORNIA / SOUTHERN CASCADES"],
+    "CI" => [" -- CENTRAL IDAHO PROGNOSIS"],
+    "CR" => [" -- CEN. ROCKIES SW MIXED CONIFERS GENGYM", " -- CEN. ROCKIES SW PONDEROSA PINE GENGYM", " -- CEN. ROCKIES BLACK HILLS/NEBR GENGYM", " -- CEN. ROCKIES SPRUCE-FIR GENGYM        ", " -- CEN. ROCKIES LODGEPOLE PINE GENGYM    ", " -- CENTRAL ROCKIES                         "],
+    "CS" => [" -- CENTRAL STATES"],
+    "EC" => [" -- EAST CASCADES PROGNOSIS "],
+    "EM" => [" -- EASTERN MONTANA PROGNOSIS"],
+    "IE" => [" -- INLAND EMPIRE EXPANDED "],
+    "KT" => [" -- KOOTENAI, KANIKSU, TALLY LAKE PROGNOSIS"],
+    "LS" => [" -- LAKE STATES"],
+    "NC" => [" -- KLAMATH MOUNTAINS PROGNOSIS"],
+    "NE" => [" -- NORTHEAST"],
+    "OC" => [" ORGANON SWO"],
+    "ON" => [") -- ONTARIO"],
+    "OP" => [" � ORGANON NWO&SMC"],
+    "PN" => [" -- PACIFIC NW COAST PROGNOSIS"],
+    "SN" => [" -- SOUTHERN U.S. PROGNOSIS"],
+    "SO" => [" -- S. CEN. OREGON/N.E. CALIF. PROGNOSIS"],
+    "TT" => [" -- EASTERN IDAHO - WESTERN WYOMING PROGNOSIS"],
+    "UT" => [" -- UTAH PROGNOSIS"],
+    "WC" => [" -- WESTSIDE CASCADES PROGNOSIS"],
+    "WS" => [" -- WEST SIDE SIERRA NEVADA PROGNOSIS"],
+)
+# The FVS source FVSjl reproduces: base/version.f90 FVSVER_VERSION (32 characters) and FVSVER_DATE.
+const FVS_VERSION_STRING = rpad("5fa2d247", 32)
+const FVS_VERSION_DATE = rpad("20261220", 10)
+
+function _grohed(io, s)
+    m = _mrep(s); code = uppercase(variant_code(s.variant)); nm = _GROHED_NAME[code]; im = Int(s.plot.model_type)
+    name = length(nm) == 1 ? nm[1] : 1 <= im <= 5 ? nm[im] : nm[end]
+    t0 = s.variant isa WestSierra ? "T10" : "T6"
+    if s.variant isa Ontario
+        ffmt(io, "(//T6,'FOREST VEGETATION SIMULATOR',5X,'VERSION ',A,' (',A,') -- ONTARIO',T98,'RV:',A,T111,A,2X,A)", "ON",
+             FVS_VERSION_STRING, FVS_VERSION_DATE, rpad(m.date, 10), rpad(m.time, 8))
+    else
+        ffmt(io, "(//$t0,'FOREST VEGETATION SIMULATOR',5X,'VERSION ',A,A,T97,'RV:',A,T112,A,2X,A)", FVS_VERSION_STRING, name,
+             FVS_VERSION_DATE, rpad(m.date, 10), rpad(m.time, 8))
+    end
+    return
+end
+
+_istlnb(x) = max(1, length(rstrip(x)))
+function _heads_id(io, s)                                                 # gheads.f FORMAT 5
+    ffmt(io, "(/'STAND ID: ',A26,4X,'MGMT ID: ',A4,4X,A/)", rpad(String(s.plot.stand_id), 26), rpad(String(s.plot.mgmt_id), 4),
+         first(rpad(s.control.title, 72), _istlnb(s.control.title)))
+end
+
+function mr_gheads_stand(io, s)                                           # gheads.f FORMATs 10 / 20 (metric/vbase: per ha, cm)
+    _grohed(io, s); _heads_id(io, s)
+    met = _metric_variant(s.variant)
+    ffmt(io, "(/T41,'STAND COMPOSITION (BASED ON STOCKABLE AREA)'/122('-')/T29,'PERCENTILE POINTS IN THE'/" *
+         "T22,'DISTRIBUTION OF STAND ATTRIBUTES BY DBH " * (met ? "      TOTAL/HA" : "     TOTAL/ACRE") * "'/" *
+         "T9,'STAND',7X,41('-'),6X,'OF STAND',9X," *
+         "'DISTRIBUTION OF STAND ATTRIBUTES BY'/'YEAR  ATTRIBUTES',6X,'10     30     50     70     90    100',7X," *
+         "'ATTRIBUTES',7X,'SPECIES AND 3 USER-DEFINED SUBCLASSES'/,4('-'),2X,11('-'),3X,6(6('-'),1X),2X,14('-'),2X,42('-')/" *
+         "T34,'(DBH IN " * (met ? "CM)" : "INCHES)") * "')")
+    return
+end
+
+const _TREE_RULE = "'----',2X,2(7('-'),1X),2(8('-'),1X),6('-'),1X,9('-'),1X,7('-'),1X,6('-'),2X,5('-'),2X,9('-'),3X,6('-'),1X,2(9('-'),1X),7('-'))"
+const _TREE_TOP = "(/126('-')/T22,'ATTRIBUTES OF SELECTED SAMPLE TREES',16X,' ADDITIONAL STAND ATTRIBUTES (BASED ON STOCKABLE AREA)'/" *
+                  "6X,65('-'),2X,53('-')/6X,'INITIAL',"
+function mr_gheads_tree(io, s)                                            # gheads.f FORMATs 35 / 40
+    _grohed(io, s); _heads_id(io, s)
+    twigs = s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast
+    ffmt(io, _TREE_TOP * (
+        s.variant isa Ontario ?
+        "27X,'  LIVE  PAST DBH   BASAL  TREES',9X,'QUADRATIC    TREES',4X,' BASAL    TOP HT       '/6X,'TREE/HA',12X,'  DBH   HEIGHT'," *
+        "2X,'CROWN    GROWTH    AREA    PER  STAND   MEAN DBH      PER',5X,' AREA   LARGEST        '/'YEAR    %TILE SPECIES     (CM)  '," *
+        "'    (M)  RATIO      (CM)   %TILE     HA    AGE       (CM)',6X,' HA   (M2/HA)     40/HA            '/" :
+        s.variant isa BritishColumbia ?
+        "27X,'  LIVE  PAST DBH   BASAL  TREES',9X,'QUADRATIC    TREES',4X,' BASAL     TOPHT   CROWN'/5X,' TREE/HA',12X,'  DBH   HEIGHT'," *
+        "2X,'CROWN    GROWTH    AREA    PER  STAND   MEAN DBH      PER',5X,' AREA   LARGEST    COMP'/'YEAR    %TILE SPECIES     (CM) '," *
+        "'     (M)  RATIO      (CM)   %TILE     HA    AGE       (CM)',4X,'   HA   (M2/HA)     40/HA  FACTOR'/" :
+        "27X,'LIVE   PAST DBH  BASAL   TREES',10X,'QUADRATIC   TREES',4X,'BASAL  TOP HEIGHT  " * (twigs ? "     " : "CROWN") *
+        "'/6X,'TREES/A',12X,'DBH    HEIGHT',2X,'CROWN   GROWTH   AREA     PER    STAND   MEAN DBH    PER',5X,'AREA     LARGEST   " *
+        (twigs ? "    " : "COMP") * "'/'YEAR   %TILE  SPECIES (INCHES)','  (FEET)  RATIO  (INCHES)  %TILE    ACRE   AGE     (INCHES)'," *
+        "4X,'ACRE   (SQFT/A) 40/A (FT)  " * (twigs ? "      " : "FACTOR") * "'/") * _TREE_RULE)
+    return
+end
+
+# ── DISPLY (vbase/disply.f, metric/vbase/disply.f) ───────────────────────────────────────────────────────────────────
+_flatcomp(c) = [(x[1], x[2]) for x in c]
+_FMT_PCT = "3(F5.0,'% ',A3,','),F5.0,'% ',A3"
+
+function _mr_volume_block(io, s, ks::NTuple{4,Int}, cs::NTuple{4,Symbol})
+    m = _mrep(s); d = s.control.ev_x.dist; c = s.control
+    a14(x) = first(rpad(x, 14), 10)
+    if _metric_variant(s.variant)                                         # metric/vbase/disply.f FORMATs 9005 / 9008
+        bc = s.variant isa BritishColumbia; rem = ks[1] == 8
+        lab = !bc ? ("GTV", "GMV", "NMV") : c.do_cuft_vol ? ("USER TOTAL", "USER MERCH") : ("TOTAL", "MERCH")
+        lm = "8X,A10,5F7.1,F8.1,F9.0,' CU M    '," * _FMT_PCT
+        dm(k, kt = k) = ([d[j, k] * IN_TO_CM for j in 1:6], d[7, kt] * FT3PACRE_TO_M3PHA)
+        c1 = get(m.comp, cs[1], _NO_COMP); c2 = get(m.comp, cs[2], _NO_COMP); c3 = get(m.comp, cs[4], _NO_COMP)
+        # the removal block prints the total volume's species beside the merchantable shares, and in ON OMCREM(7) for NMV
+        list = Any[a14(lab[1]), dm(ks[1]), _flatcomp(c1), a14(lab[2]), dm(ks[2]),
+                   rem ? [(c2[i][1], c1[i][2]) for i in 1:4] : _flatcomp(c2)]
+        bc || (append!(list, (a14(lab[3]), dm(ks[4], rem ? ks[2] : ks[4]))); rem || push!(list, _flatcomp(c3)))
+        ffmt(io, "(6X,A9/" * lm * "/" * lm * (bc ? ")" : "/" * lm * ")"), "VOLUME:  ", list...)
+        return
+    end
+    std = (c.do_cuft_vol ? ("USER TOTAL", "USER MERCH", "USER CUBIC SAW") : ("TOTAL", "MERCH", "CUBIC SAW"))
+    std4 = c.do_bdft_vol ? "USER MERCH" : "MERCH"
+    l(u) = "8X,A10,5F7.1,F8.1,F9.0,' " * u * "    '," * _FMT_PCT
+    ffmt(io, "(6X,A9/" * l("CUFT") * "/" * l("CUFT") * "/" * l("CUFT") * "/" * l("BDFT") * ")", "VOLUME:  ",
+         [(a14(lab), d[1:7, k], _flatcomp(get(m.comp, sy, _NO_COMP))) for (lab, k, sy) in zip((std..., std4), ks, cs)])
+    return
+end
+
+"""
+    mr_display!(s, jyr, ifint; lstart, last)
+
+DISPLY: the stand composition block of the cycle just grown (removal, residual, accretion, mortality, then the current stand) and
+the JOTREE records PRTEXM prints at the end. `last` is the closing call (ICL6 = −99): only the density record.
+"""
+function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, last::Bool = false)
+    m = _mrep(s); m === nothing && return
+    io = m.out; met = _metric_variant(s.variant)
+    d = met ? copy(s.control.ev_x.dist) : s.control.ev_x.dist
+    if met
+        d[1:6, :] .*= IN_TO_CM
+        for k in (3, 7, 11); d[7, k] = d[7, k] / ACRE_TO_HA; end
+        for k in (1, 2); d[7, k] *= FT3PACRE_TO_M3PHA; end
+    end
+    c(k) = _flatcomp(get(m.comp, k, _NO_COMP))
+    if !last
+        f1 = "(6X,A9,3X,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")"
+        f2 = "(6X,A9,3X,5F7.1,F8.1,F9.0,'" * (met ? " CU M/YR " : " CUFT/YR ") * "'," * _FMT_PCT * ")"
+        if !lstart
+            if m.ontrem > 0f0
+                ffmt(io, "(/)"); ffmt(io, f1, "REMOVAL  ", d[1:7, 7], c(:tt))
+                _mr_volume_block(io, s, (8, 9, 13, 10), (:tv, :mr, :sr, :br))
+                ffmt(io, "(/)"); ffmt(io, f1, "RESIDUAL ", d[1:7, 11], c(:rt))
+            end
+            ffmt(io, "(/)"); ffmt(io, f2, "ACCRETION", d[1:7, 1], c(:ac))
+            ffmt(io, f2, s.control.mort_on ? "USER MORT" : "MORTALITY", d[1:7, 2], c(:mo))
+        end
+        ffmt(io, "(/)")
+        ffmt(io, "(/I4,'  TREES',T19,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")", jyr, d[1:7, 3], c(:ct))
+        _mr_volume_block(io, s, (4, 5, 12, 6), (:cv, :mc, :sc, :bv))
+    end
+    if !lstart
+        dens(a) = met ? (a[1] * IN_TO_CM, a[2] / ACRE_TO_HA, a[3] * FT2PACRE_TO_M2PHA, a[4] * FT_TO_M, a[5]) : a
+        push!(m.jotree, m.ontrem > 0f0 ? (2, ioage, dens(m.before), dens(m.after)) : (1, ioage, dens(m.before)))
+        last && return
+    end
+    y = jyr
+    if m.ifst != 0
+        m.ifst = 0; lstart || (y = -y)
+    end
+    push!(m.jotree, (4, y, ifint, !met ? m.samp : [(x[1], x[2] * IN_TO_CM, x[3] * FT_TO_M, x[4], x[5] * IN_TO_CM, x[6],
+                                                    x[7] / ACRE_TO_HA) for x in m.samp]))
+    return
+end
+
+function mr_prtexm!(s)                                                    # vbase/prtexm.f
+    m = _mrep(s); m === nothing && return
+    io = m.out
+    mr_gheads_tree(io, s)
+    east = s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast || s.variant isa Ontario
+    renew = false
+    for r in m.jotree
+        if r[1] == 4
+            y = r[2]
+            if y >= 0
+                ffmt(io, "(/I4,42X,'(',I3,' YRS)'/)", y, r[3])
+            else
+                renew = true; ffmt(io, "(/I4,' **',39X,'(',I3,' YRS)'/)", -y, r[3])
+            end
+            ffmt(io, "(7X,I3,5X,A3,5X,F6.2,3X,F6.2,3X,I3,3X,F6.2,4X,F5.1,1X,F7.2)",
+                 [(p, x) for (p, x) in zip((10, 30, 50, 70, 90, 100), r[4])])
+        else
+            tail(a) = east ? a[1:4] : a
+            x = east ? ")" : ",3X,F6.1)"
+            ffmt(io, "(73X,I3,6X,F4.1,4X,F6.0,4X,F5.0,6X,F5.1" * x, r[2], tail(r[3]))
+            r[1] == 2 && ffmt(io, "(69X,'RESIDUAL:',4X,F4.1,4X,F6.0,4X,F5.0,6X,F5.1" * x, tail(r[4]))
+        end
+    end
+    renew && ffmt(io, "(/'** NOTE:  DUE TO HARVEST, COMPRESSION, OR REGENERATION ESTABLISHMENT, NEW SAMPLE TREES WERE SELECTED.')")
+    return
+end
+
+# The inventory (fvs.f:211-331): CRATET's ONTCUR, VOLS' compositions, the volume distributions, EXTREE, heading and DISPLY.
+function mr_inventory!(s, year::Int, ifint::Int)
+    m = _mrep(s); m === nothing && return
+    ind = _mr_ind(s)
+    mr_ontcur!(s, ind); mr_vols_comp!(s); mr_volcur!(s, ind); mr_extree!(s; lstart = true)
+    mr_gheads_stand(m.out, s)
+    mr_display!(s, year, ifint, 0; lstart = true)
+    return
+end
+
+# One cycle (gradd.f:266-323, fvs.f:398-405): the grown stand's distributions, EXTREE, DISPLY.
+function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
+    m = _mrep(s); m === nothing && return
+    ind = _ev_dbh_order(s)
+    mr_ontcur!(s, ind); mr_volcur!(s, ind); mr_extree!(s)
+    mr_display!(s, year, ifint, ioage)
+    return
+end
+
+# grincr.f:291-333: the densities before and after CUTS.
+_mr_dens(s, tpa::Float32) = (stand_qmd(s), tpa, stand_ba(s), stand_top_height(s), stand_ccf(s))
+mr_before!(s, oldtpa::Float32) = (m = _mrep(s); m === nothing || (m.before = _mr_dens(s, oldtpa); m.ontrem = 0f0); nothing)
+function mr_after!(s, rem_tpa::Float32)
+    m = _mrep(s); (m === nothing || rem_tpa <= 0f0) && return
+    m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob)
+    return
+end
+
+# The closing calls (fvs.f:434-454): DISPLY with ICL6 = -99, then PRTEXM.
+function mr_final!(s, ioage::Int)
+    m = _mrep(s); m === nothing && return
+    m.ontrem = 0f0; m.before = _mr_dens(s, _ev_dense(s).tprob)
+    mr_display!(s, 0, 0, ioage; last = true)
+    mr_prtexm!(s)
+    return
+end

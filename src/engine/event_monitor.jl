@@ -1185,9 +1185,10 @@ _ev_collect!(u::Set{Symbol}, ::Nothing) = u
 # PCTILE (pctile.f) + DIST (dist.f): the cumulative share of `ch` from the largest-DBH record down (IND order), then the
 # DBH at the 10/30/50/70/90th percentile by binary search, the largest DBH and the total — REAL*4 throughout.
 function _ev_pctile_dist(n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVector{Float32},
-                         dbh::AbstractVector{Float32})::NTuple{7,Float32}
+                         dbh::AbstractVector{Float32}; pick::Union{Nothing,Vector{Int}} = nothing)::NTuple{7,Float32}
     n == 0 && return ntuple(_ -> 0f0, 7)
     tot = ch[1]
+    (n == 1 && pick !== nothing) && fill!(pick, Int(ind[1]))                  # `pick`: INS, the records DIST finds
     n == 1 && return (dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], dbh[ind[1]], tot)
     pct = Vector{Float32}(undef, length(ch))
     @inbounds begin
@@ -1218,8 +1219,10 @@ function _ev_pctile_dist(n::Int, ind::AbstractVector{<:Integer}, ch::AbstractVec
             end
         end
         a[j] = dbh[ind[itop]]
+        pick === nothing || (pick[j] = Int(ind[itop]))
         pctage -= 20f0
     end
+    pick === nothing || (pick[6] = Int(ind[1]))
     return (a[1], a[2], a[3], a[4], a[5], dbh[ind[1]], tot)
 end
 
@@ -1255,20 +1258,20 @@ function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::
                             prem2::AbstractVector{Float32})   # PREM2 per record (cuts.f:1689-1692: PREM net of yard loss + snag)
     ex = s.control.ev_x
     ex.cut = true
-    :DBHDIST in ex.uses || return
+    (:DBHDIST in ex.uses || ex.mrep !== nothing) || return
     t = s.trees; n = t.n
     dmax = 0f0
     @inbounds for i in 1:n; (wk3[i] > 0f0 && t.dbh[i] > dmax) && (dmax = t.dbh[i]); end
-    _ev_setdist!(ex, 7, _ev_pctile_dist(n, ind, view(wk3, 1:n), t.dbh))
-    _ev_setdist!(ex, 8, _ev_pctile_dist(n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh))
+    _dist!(s, 7, n, ind, view(wk3, 1:n), t.dbh)
+    _dist!(s, 8, n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh)
     met = _metric_variant(s.variant)                          # MCFV ≡ 0 in the metric builds (CMCUT stays 0)
     wm = Float32[met ? 0f0 : prem2[i] * t.merch_cuft_vol[i] for i in 1:n]
     if any(>(0f0), wm)
-        _ev_setdist!(ex, 9, _ev_pctile_dist(n, ind, wm, t.dbh))
-        _ev_setdist!(ex, 13, _ev_pctile_dist(n, ind, Float32[prem2[i] * t.saw_cuft_vol[i] for i in 1:n], t.dbh))
+        _dist!(s, 9, n, ind, wm, t.dbh)
+        _dist!(s, 13, n, ind, Float32[prem2[i] * t.saw_cuft_vol[i] for i in 1:n], t.dbh)
     end
     wb = Float32[prem2[i] * t.bdft_vol[i] for i in 1:n]
-    any(>(0f0), wb) && _ev_setdist!(ex, 10, _ev_pctile_dist(n, ind, wb, t.dbh))
+    any(>(0f0), wb) && _dist!(s, 10, n, ind, wb, t.dbh)
     for k in (7, 8, 9, 10, 13); ex.dist[6, k] = dmax; end
     return
 end
@@ -1363,8 +1366,8 @@ function ev_accmort_dists!(s::StandState, ind::Vector{Int32}, dbh0::Vector{Float
                            wk6::Vector{Float32})
     n = s.trees.n; ex = s.control.ev_x
     length(ind) == n || return
-    _ev_setdist!(ex, 2, _ev_pctile_dist(n, ind, wk6, dbh0))
-    _ev_setdist!(ex, 1, _ev_pctile_dist(n, ind, wk5, dbh0))
+    _dist!(s, 2, n, ind, wk6, dbh0)
+    _dist!(s, 1, n, ind, wk5, dbh0)
     return
 end
 

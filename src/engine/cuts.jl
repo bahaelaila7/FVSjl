@@ -169,6 +169,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     n0 = t.n
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
+    t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
     t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
     return r
 end
@@ -553,6 +554,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             tredel_compact!(s.trees; onmove = _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
+            mr_residual!(s, s.trees.n < n0)
         end
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags
@@ -927,6 +929,7 @@ function _cuts_pctile_removals!(s::StandState)
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
+    mr_cut_comp!(s, wk3, prem2)
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
