@@ -278,7 +278,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # SN-only and indexed a 0 decay-class on LS (dkr_cls[75]=0) ⇒ an @inbounds OOB write in the cwd fill.
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
-        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && rcdset!(s, 2)
+        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s))
         # IE/KT/EM/BC keep no OLDCOVTYP: the habitat default applies in every bare cycle (ie/fmcba.f:279, kt:228, em:289-303,
         # canada/fire/bc:261).
         covtyp = (fs.covtyp != Int32(0) &&

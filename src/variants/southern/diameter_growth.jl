@@ -864,7 +864,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
        s.variant isa EastCascades || s.variant isa Klamath || s.variant isa WestCascades || s.variant isa PacificNorthwest ||
        # oc/op/ca dgdriv.f `215 CALL DGF(WK3)` → DO 220: the DG(I) CRATET leaves is what cycle 1's COMPRS classifies on and
        # its CUTS CutList DG (dbscuts.f:207)
-       s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa CentralCalifornia
+       s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa CentralCalifornia ||
+       s.variant isa SoutheastAlaska     # ak/dgdriv.f:737-775, the same form: the inventory DG of the main report
         _wk2_keep = s.scratch.wk[2, 1:t.n]
         s.calib.cur_rmsqd = _em_dub_rmsqd   # the :770 dub DGF sees the calibration's current RMSQD (aspen DGFASP reads it)
         _sft = s.plot.forest_type; _savh = s.plot.avg_height

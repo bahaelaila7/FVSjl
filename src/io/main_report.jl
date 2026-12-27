@@ -170,7 +170,8 @@ end
 function mr_extree!(s; lstart::Bool = false)                              # base/extree.f
     m = _mrep(s); m === nothing && return
     t = s.trees
-    dg(i) = lstart ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) : t.diam_growth[i]    # inventory: dgdriv.f DO 220's DG
+    dg0 = lstart ? cycle0_do220_dg(s) : nothing                           # the inventory: DG as dgdriv.f DO 220 leaves it
+    dg(i) = dg0 === nothing ? t.diam_growth[i] : dg0[i]
     m.samp = t.n == 0 ? [("---", 0f0, 0f0, 0, 0f0, 0f0, 0f0) for _ in 1:6] :
         [(_nsp(s, Int(t.species[i]), _imc(t, i)), t.dbh[i], t.height[i], abs(Int(t.crown_pct[i])), dg(i),
           t.crown_ratio[i], t.tpa[i] / m.trm) for i in m.ins]
@@ -369,6 +370,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m = _mrep(s); m === nothing && return
     ind = _mr_ind(s)
     mr_ontcur!(s, ind); mr_vols_comp!(s); mr_volcur!(s, ind); mr_extree!(s; lstart = true)
+    m.before = _mr_dens(s, _ev_dense(s; cycle0 = true).tprob)             # cycle 1's OLDTPA ... = this DENSE (RDMN1 makes none)
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     return
@@ -385,7 +387,12 @@ end
 
 # grincr.f:291-333: the densities before and after CUTS.
 _mr_dens(s, tpa::Float32) = (stand_qmd(s), tpa, stand_ba(s), stand_top_height(s), stand_ccf(s))
-mr_before!(s, oldtpa::Float32) = (m = _mrep(s); m === nothing || (m.before = _mr_dens(s, oldtpa); m.ontrem = 0f0); nothing)
+function mr_before!(s, oldtpa::Float32)
+    m = _mrep(s); m === nothing && return
+    s.control.cycle == Int32(0) || (m.before = _mr_dens(s, oldtpa))
+    m.ontrem = 0f0
+    return
+end
 function mr_after!(s, rem_tpa::Float32)
     m = _mrep(s); (m === nothing || rem_tpa <= 0f0) && return
     m.ontrem = rem_tpa; m.after = _mr_dens(s, _ev_dense(s).tprob)
@@ -398,5 +405,18 @@ function mr_final!(s, ioage::Int)
     m.ontrem = 0f0; m.before = _mr_dens(s, _ev_dense(s).tprob)
     mr_display!(s, 0, 0, ioage; last = true)
     mr_prtexm!(s)
+    return
+end
+
+# fire/{v}/fmcba.f: a stand without basal area in the first year gets a default cover type.
+function mr_fmcba_warn!(s)
+    m = _mrep(s); m === nothing && return
+    v = s.variant
+    east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast
+    cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : v isa LakeStates ? "RED PINE" :
+          v isa Northeast ? "BALSAM FIR" : (v isa CentralRockies || v isa Teton || v isa Utah) ? "LODGEPOLE PINE" :
+          v isa WestSierra ? "PONDEROSA PINE" : "DOUGLAS-FIR"
+    ffmt(m.out, "(/1X,'*** FFE MODEL WARNING: NO INITIAL ','" * (east ? "BASAL AREA" : v isa SoutheastAlaska ? "BASAL AREA:" :
+         "BASAL AREA AND NO VALID HABITAT INFORMATION:") * "',/1X,'*** COVER TYPE SET TO " * cov * "',/1X)")
     return
 end

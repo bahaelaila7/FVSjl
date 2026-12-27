@@ -1039,12 +1039,12 @@ function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     # oct01 S248112 1990 THINDBH: DF 1.2"/1.9" with blank DG and HTG 4.2/4.7 report DG 0.854885/0.893382 (jl 0).
     (v isa OregonCoast || v isa Olympic || v isa CentralCalifornia) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
-    # BM/CR/UT/SO/WS/EC/NC/WC/PN: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
+    # BM/CR/UT/SO/WS/EC/NC/WC/PN/AK: {v}/dgdriv.f `215 CALL DGF(WK3)` → DO 220, the shared form (as COMPRESS and the WRD RDPR
     # read it, cycle0_do220_dg / rd_cycle_start!) — cycle 1's DG(I) as the CUTS lists bind it (dbscuts.f:207,
     # dbsatrtls.f:209 DGI=DG(I)). MEASURED FVSpn_up 22404062010497 THINBTA 2012 and FVSut_up 2402179010690 THINBTA 2008:
     # FVS_CutList / FVS_ATRTList DG 0.2166, 0.4409, … where jl reported the input increment (0).
     (v isa CentralRockies || v isa Utah || v isa SouthCentralOregon || v isa WestSierra || v isa EastCascades ||
-     v isa Klamath || v isa WestCascades || v isa PacificNorthwest || v isa BlueMountains) &&
+     v isa Klamath || v isa WestCascades || v isa PacificNorthwest || v isa BlueMountains || v isa SoutheastAlaska) &&
         return full2 ? do220_dg(s, Int(i), t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) : nothing
     # SN/CS/LS/NE: dgdriv.f DO 220 (eastern_do220_dg) — cycle 1's DG(I) for the event monitor and the CutList DG.
     (v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast) &&
@@ -1911,7 +1911,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     ev_dd = :DBHDIST in s.control.ev_x.uses || _mrep(s) !== nothing
     mr_triple!(s, n == 3nlive && nlive > 0)
     upd_ind = _ev_update_ind(s, nlive, n; ind0 = _cratet_ind0, key = ind_key)
-    ev_dbh0 = ev_dd ? Float32[t.dbh[i] for i in 1:n] : Float32[]
+    # (OC grew DBH in EXECUTE already; UPDATE and ORGVOLS still see the cycle-start DBH)
+    ev_dbh0 = ev_dd ? _oc_with_pre_dims(() -> Float32[t.dbh[i] for i in 1:n], s) : Float32[]
     sd = s.coef.species
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     _cr_up = s.variant isa CentralRockies; _cr_up_imod = _cr_up ? Int(s.plot.model_type) : 0
