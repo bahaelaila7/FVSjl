@@ -388,6 +388,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
     pctred = SO_RG_AB[1] + xden*(SO_RG_AB[2] + xden*(SO_RG_AB[3] + xden*(SO_RG_AB[4] +
              xden*(SO_RG_AB[5] + xden*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    nbf = ppe_regt_pol(s, avht, SO_RG_AB, ccf)            # PPE NBDENEFF, so/regent.f:399 (2014)
     ifor = Int(p.forest_idx); dgsd = s.control.dg_sd
     yr_now = current_cycle_year(s)
     newidx = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f:49 SPESRT → IND1

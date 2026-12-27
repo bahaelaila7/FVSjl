@@ -2302,6 +2302,55 @@ with error FVS02. An `ADDFILE` of a unit that was already read to its end, witho
 
 **Divergence from stock FVS:** in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
 
+## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
+
+PPE is not part of FVS any more, so there is no patch or report for upstream; the files are those of the parent of commit bc6e2377. "Reproduced"
+means that FVSjl's `run_landscape` does the same as the old program. The reference program was built privately with three repairs, without which
+the features could not be run at all; they are marked (repaired).
+
+**Stops**
+
+- `base/evtact.f` ENTRY EVALSO uses LKECHO, a dummy argument of ENTRY EVTHEN only: every ALSOTRY card ends with a segmentation fault
+  (repaired). This one is in today's FVS too and has its own report (upstream draft fvs-61).
+- `ppause.f` declares `INTS(NINTS)` and `REALS(NREALS)` smaller than what it writes: RESTORE after PAUSE always stops (repaired).
+- `fire/fmpphv.f` was deleted before the rest of PPE, although HVPROJ calls it: MSPOLICY field 7 = 1 cannot be linked (repaired: the file is back).
+- `bygrps.f` with BYMSPLB and SELMSPLB together never ends.
+- `exbm.f` (programs without the beetle): BMPPIN writes to a unit that is not open, with a format that does not fit the list, and stops. FVSjl
+  prints the message and goes on, with error 11.
+- `ppin.f` WSBWALL (budworm for all stands, never available) switches the option template on and says only that the option is not available. If no
+  template was stored, the next stand reads record 0 of the work file and the program stops. FVSjl then has no template.
+- `wwpb/bmppin.f` SPRAY tests the stand list of the option before it: it ends after one line if that list ended with -999, and otherwise reads the
+  rest of the file as stand names. The first is reproduced; FVSjl does the second too, and ends at the end of the file.
+- `wwpb/bmsetp.f`: PBSPEC is never given a default (0 without BMPARM), and PBSPEC = 4 reads past arrays of three.
+
+**Wrong numbers or text (reproduced)**
+
+- `evtact.f`: the expression for the weight of an alternative (IEVACT(,6)) is never reset, so a stand can use the expression of the stand before.
+  *Not* reproduced: FVSjl uses the weight that the card gives.
+- `hvinit.f` clears TRGSTS(8), MSPOLICY field 3 sets TRGSTS(9).
+- `hvproj.f`/`fmpphv.f`: NYRS is never set in the trial, so from the second cycle each trial year decays the fuels by the length of the cycle before,
+  and FMCADD divides by it. FMSDIT does not run before CUTS in the trial, so the crowns of the cut trees are those of the cycle before (0 in the
+  first). The potential fire kill (POKILL, POVOLK) is that of whichever stand ran FMPOFL last.
+- `bygrps.f`: the last stand of a list always joins the group in front of it.
+- `getprt.f` reads the species codes 4 bytes instead of 12 and puts the labels 8 columns too early; `rptwtr.f` prints the density index of an
+  earlier stand.
+- `hvlbwt.f` loses the policy label that does not fit on a line. `hvreps.f` and `lbrnls.f` cut label lists at 100 characters.
+- `ppldx.f`: the bounds of the policy variables are off by one for two of the tables, and its metric conversions cannot be reached.
+- `ppevmi.f`: error 4 prints a node that was never set. `mstrpt`'s message for COPYSUM prints the unit of the composite tables.
+- `gpload.f` writes IPMODE(0) and IPMODE(10000) for "unknown stand" and "all stands". FVSjl ignores both.
+- `ldmgmtid`: the 8 characters of a management id are compared through a 26 character dummy, so columns 9 to 26 of the card count.
+- `ppso/ppregt.f`: the bounds are put on PCTRED, not on the variable of the polynomial. `ppni/ppregt.f` returns 1 where the caller adds the result.
+- The interaction note prints the mode of the last stand of phase 1 for all stands of phase 2.
+- COMPUTE variables and random numbers run on from one alternative of a stand to the next. A stand that is split goes through the start of GRINCR a
+  second time, so RDMN2, RDTRP and FMSDIT are applied twice in that cycle.
+- `wwpb/bmout.f`: REMBKP is in no common block (always 0); BKPOUT takes the step of the first stand's request; ACRES in the MAINOUT table is an unset
+  local unless BMTOTALS is on (FVSjl prints the area of the stand).
+- `wwpb/bmblkdcr.f` has 24 values for 38 species, and `bmblkdca.f` lacks a continuation comma. FVSjl gives species past the list class 2.
+- `ppevmi.f`/`gpclos.f`/`evmon.f`: EVMON takes MAELNK(2,INOCC) and GPCLOS tests MIACT(1,MIMGL) with a stale index; without effect in the cases run.
+
+**Divergence from stock FVS:** the six points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,
+the two marks 0 and 10000, the area in MAINOUT) and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

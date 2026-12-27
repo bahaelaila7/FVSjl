@@ -2459,7 +2459,7 @@ function run_keyfile(keypath::AbstractString;
         if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
             cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
             cover_run_rows!(cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
-            cover_report(cv, cio, String(sid), mid, strip(s.control.title); s = s)
+            cover_report(cv, cio, String(sid), mid, rstrip(s.control.title); s = s)
             nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
             for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === rep ? "" : String(take!(cio))))
                 (isempty(path) || isempty(txt)) && continue

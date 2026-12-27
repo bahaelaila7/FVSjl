@@ -321,9 +321,10 @@ function ppe_cvout!(P::PpeRun, r)
         b(2) && (cv.lshrub = false); a[2] > 0f0 && (cv.lshrub = true)
         b(3) && (cv.lcvsum = false); a[3] > 0f0 && (cv.lcvsum = true)
         cover_run_rows!(Dict{Int,CoverRow}(), cv, t.s.control.cycle_year[1:Int(t.s.control.ncycle_eff)+1])
-        a[4] > 0f0 && (l = cover_nohead_lines(cv, String(rstrip(t.stdid)), t.mgmid);
-                       foreach(x -> println(ppe_unit(P, a[5] > 0f0 ? _ifix(a[5]) : 11), x), l))
-        cover_report(cv, ppo(P), String(rstrip(t.stdid)), String(rstrip(t.mgmid)), strip(t.s.control.title); s = t.s)
+        b(4) && (cv.lcvnoh = false); a[4] > 0f0 && (cv.lcvnoh = true)
+        a[5] > 0f0 && (cv.jcvnoh = _ifix(a[5]))
+        for x in cover_nohead_lines(cv, String(rstrip(t.stdid)), t.mgmid; cisn = t.cisn); println(ppe_unit(P, cv.jcvnoh), x); end
+        cover_report(cv, ppo(P), String(rstrip(t.stdid)), String(rstrip(t.mgmid)), rstrip(t.s.control.title); s = t.s)
     end
     return
 end

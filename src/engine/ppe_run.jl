@@ -436,7 +436,7 @@ end
 "BMOUT's rows for FVS_BM_Main, _Tree, _BKP and _Vol (JBMDB): `k` = 1 to 4; true = the table only, the text file is left out."
 function ppe_dbs_bm!(P::PpeRun, k::Int, ist::Int, iyr::Int, r)
     t = P.st[ist]; o = t.run.kw.dbs_out; c = t.s.control
-    (o === nothing || !(c.dbs_bm_main, c.dbs_bm_tree, c.dbs_bm_bkp, c.dbs_bm_vol)[k]) && return false
+    (o === nothing || !((c.dbs_bm_main, c.dbs_bm_tree, c.dbs_bm_bkp, c.dbs_bm_vol)[k])) && return false
     (write_dbs_bm_main!, write_dbs_bm_tree!, write_dbs_bm_bkp!, write_dbs_bm_vol!)[k](o.path, o.caseid, o.sid, [(iyr, r)])
     return mr_dbonly(t.s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
 end
@@ -746,4 +746,18 @@ function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,N
     code = maximum(t -> Int(t.s.control.error_code), P.st; init = Int(P.ms.control.error_code))
     return (; out = str(ppo(P)), sum = haskey(P.files, 4) ? str(P.files[4]) : "",
             units = Dict(u => str(b) for (u, b) in P.files if u != 4), notes = str(P.log), bml, bmc, bmt, status = fvs_exit_status(code), run = P)
+end
+
+"""
+    run_landscape_files(keypath; kwargs...) -> exit status
+
+`run_landscape`, with its texts written next to the keyword file as the FVS program does: `<stem>.out`, `<stem>.sum`, and `<stem>.fort.<unit>` for a unit
+that no OPEN card named. The progress notes go to the terminal.
+"""
+function run_landscape_files(keypath::AbstractString; kwargs...)
+    r = run_landscape(keypath; kwargs...); stem = first(splitext(abspath(keypath)))
+    write(stem * ".out", r.out); isempty(r.sum) || write(stem * ".sum", r.sum)
+    for (u, x) in r.units; (isempty(x) || haskey(r.run.kr.units, u)) || write("$stem.fort.$u", x); end
+    print(r.notes)
+    return r.status
 end

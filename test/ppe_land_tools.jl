@@ -16,7 +16,7 @@ function ppe_norm(text::AbstractString)
         # composite table: volumes out
         m = match(r"^ (\d{4}) +(\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+) +([\d.]+) (.*)$", l)
         m === nothing || (push!(out, join(("CMP", m[1], m[2], m[3], m[5], m[7], m[9], m[10], m[11]), ' ')); continue)
-        l = replace(l, r"; ECOREGION= *" => "", r"; STAND ORIGIN= *\d+" => "", "  REFERENCE CODE" => " REFERENCE CODE")
+        l = rstrip(replace(l, r"; ECOREGION= *" => "", r"; STAND ORIGIN= *\d+" => "", "  REFERENCE CODE" => " REFERENCE CODE"))
         startswith(l, "SDI MAX") && (l = rstrip(replace(replace(l, "." => ""), r" +" => " ")))
         occursin(r"^(SPECIES CUBIC|SPECIES  CUBIC|------- -----)", l) && continue
         occursin(r"^  [A-Z0-9]{2} +\w{10} +\w{10}( +[A-Z0-9]{2} +\w{10} +\w{10})*$", l) && continue
@@ -42,6 +42,7 @@ end
 function ppe_land_pair(c::String; variant = EastCascades(), tre = "ecpp.tre")
     d = mktempdir(PPE_LAND.root); PPE_LAND.dir[c] = d
     k = joinpath(d, "e.key"); cp(joinpath(PPE_LAND.fix, c * ".key"), k); cp(joinpath(PPE_LAND.fix, tre), joinpath(d, "e.tre"))
+    for f in readdir(PPE_LAND.fix); startswith(f, c * "@") && cp(joinpath(PPE_LAND.fix, f), joinpath(d, split(f, '@')[2])); end      # <case>@<file>
     c == "q8b" && cp(joinpath(PPE_LAND.dir["q8"], "e.ppe"), joinpath(d, "e.ppe"))
     r = withenv("PATH" => joinpath(PPE_LAND.fix, "tools") * ":" * ENV["PATH"]) do
         FVSjl.run_landscape(k; variant = variant, date = "12-27-2026", time = "00:00:00")

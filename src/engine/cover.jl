@@ -831,12 +831,13 @@ end
 _cv_ifix(x) = trunc(Int, 0.5f0 + x)     # FVS IFIX(.5+x)
 
 function _cover_stand_header(io, stand_id, mgmt_id, title, s = nothing)
+    l = s === nothing ? nothing : ppe_link(s)
+    (l !== nothing && io === ppo(l.P)) && ppe_close_heading!(l.P)        # PPE's GROHED begins with PPCLOP
     (s !== nothing && rpt_on(s)) && _grohed(io, s)          # CALL GROHED (JOSHRB)
     println(io)
     println(io, "STAND ID: ", rpad(stand_id, 26), "    MGMT CODE: ",
             rpad(mgmt_id, 4), "  ", title)
     println(io)
-    l = s === nothing ? nothing : ppe_link(s)
     l === nothing || ppe_pplabs(l.P, l.istnd, io)           # CALL PPLABS (JOSHRB)
 end
 
@@ -933,7 +934,7 @@ end
 """
 CVNOHD (covr/cvnohd.f, called first by CVOUT): the CVNOHEAD records — the summary data of every slot without headings.
 """
-function cover_nohead_lines(cv::CoverState, stand_id::AbstractString, mgmt_id::AbstractString)
+function cover_nohead_lines(cv::CoverState, stand_id::AbstractString, mgmt_id::AbstractString; cisn::AbstractString = " "^11)
     out = String[]
     (cv.lcov && cv.lcvnoh) || return out
     rows = CoverRow[r for r in cv.rows if r.slot >= cv.icvbgn]
@@ -952,7 +953,7 @@ function cover_nohead_lines(cv::CoverState, stand_id::AbstractString, mgmt_id::A
         end
         l *= fi(_cover_icvage(rows, r),5) * fi(_cv_ifix(r.stdht),5) * fi(_cv_ifix(r.tpctcv),5) *
              fi(_cv_ifix(r.totbms),6) * fi(_cv_ifix(r.sdiam),5) * fi(_cv_ifix(r.tretot),6) *
-             fi(_cv_ifix(r.proxht[1]),6) * fi(_cv_ifix(r.proxht[2]),6) * fi(_cv_ifix(r.tproar),6) * " "^12
+             fi(_cv_ifix(r.proxht[1]),6) * fi(_cv_ifix(r.proxht[2]),6) * fi(_cv_ifix(r.tproar),6) * " " * cisn       # PPISN: blank without PPE
         push!(out, l)
     end
     return out

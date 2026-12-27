@@ -1,0 +1,64 @@
+# Landscape runs with the Westwide Pine Beetle in the Blue Mountains (run_landscape) against the tables of the reference program FVSppbmp
+# (test/fixtures/wwpb_ppin: the cases of drv/ and their goldens; bmin/: the tables that BMIN asks for).
+using Test, FVSjl, SQLite, DBInterface
+const PPE_BM = joinpath(@__DIR__, "..", "fixtures", "wwpb_ppin")
+
+function ppe_bm_run(key::String, stem::String; edit = identity)
+    d = mktempdir()
+    for f in ("ppst.tre", "dmst.tre", "gfst.tre"); cp(joinpath(PPE_BM, "drv", f), joinpath(d, f)); end
+    cp(joinpath(PPE_BM, "lpst.tre"), joinpath(d, "lpst.tre"))
+    k = joinpath(d, stem * ".key"); write(k, edit(replace(read(key, String), r"PROJECT\nSTOP\n$" => "PROJECT\nCOPYSUM\nYIELDS\nSTOP\n")))
+    return FVSjl.run_landscape(k; variant = BlueMountains()), d
+end
+gold(c, x) = read(joinpath(PPE_BM, "drv", "$c.$x"), String)
+# a summary without its volumes: 26 numbers a line in 2014, 28 now
+ppe_bm_rows(t, ix) = [split(l)[ix] for l in split(t, '\n') if !isempty(strip(l)) && !startswith(l, "-999")]
+const PPE_BM_OLD = [1:9; 12; 13; 16:23; 25:26]; const PPE_BM_NEW = [1:9; 13; 14; 18:25; 27:28]
+
+@testset "beetle landscape runs, Blue Mountains" begin
+    cases = sort([splitext(f)[1] for f in readdir(joinpath(PPE_BM, "drv")) if endswith(f, ".key")])
+    @test length(cases) == 26
+    for c in cases
+        r, d = ppe_bm_run(joinpath(PPE_BM, "drv", "$c.key"), c)
+        # d_land, d_out: the third cycle starts from stands whose mortality is computed otherwise since 2014
+        c in ("d_land", "d_out") && continue
+        @test r.bml == gold(c, "bml")
+        @test r.bmc == gold(c, "bmc")
+        @test ppe_bm_rows(r.sum, PPE_BM_NEW) == ppe_bm_rows(gold(c, "ysum"), PPE_BM_OLD)
+        svs(p) = sort([f for f in readdir(p) if startswith(f, c * "_")])
+        @test svs(d) == svs(joinpath(PPE_BM, "drv"))
+    end
+end
+
+@testset "beetle: the tables of BMIN" begin
+    b = joinpath(PPE_BM, "bmin")
+    r, d = ppe_bm_run(joinpath(b, "b1.key"), "b1")
+    for x in ("bml", "bmc", "bmm", "bmt", "bmb", "bmv")
+        @test read(joinpath(d, "b1." * x), String) == read(joinpath(b, "b1." * x), String)
+    end
+    # the same rows as DATABASE tables (dbs/src/dbsbm*.f); field 1 = 2 leaves the text file out
+    db = "DATABASE\nPPBMMAIN           1\nPPBMTREE           2\nPPBMBKP            1\nPPBMVOL            2\nEND\n"
+    r, d = ppe_bm_run(joinpath(b, "b1.key"), "b1"; edit = k -> replace(k, "BMIN" => db * "BMIN"))
+    @test read(joinpath(d, "b1.bmm"), String) == read(joinpath(b, "b1.bmm"), String)
+    @test !isfile(joinpath(d, "b1.bmt")) && !isfile(joinpath(d, "b1.bmv"))
+    q = SQLite.DB(joinpath(d, "FVSOut.db"))
+    tab(n) = [collect(Any, Tuple(x)) for x in DBInterface.execute(q, "SELECT * FROM $n")]
+    # Year and the first numbers of each table against the text (a stand id may hold blanks: columns 2-27; NaN = asterisks)
+    txt(x) = [(strip(l[2:27]), something.(tryparse.(Float64, split(l[28:end])), NaN)) for l in readlines(joinpath(b, "b1." * x))[2:end]]
+    near(u, v, w) = all(((p, q),) -> isnan(q) || abs(p - q) <= w, zip(u, v))
+    m, t = tab("FVS_BM_Main"), txt("bmm")
+    @test length(m) == length(t) && all(((x, y),) -> strip(x[2]) == y[1] && near(Float64.(x[3:8]), y[2][1:6], 0.0501), zip(m, t))
+    m, t = tab("FVS_BM_Tree"), txt("bmt")
+    @test length(m) == length(t) && all(((x, y),) -> strip(x[2]) == y[1] && near(Float64.(x[3:53]), y[2][1:51], 0.00501), zip(m, t))
+    m, t = tab("FVS_BM_Vol"), txt("bmv")
+    @test length(m) == length(t) && all(((x, y),) -> strip(x[2]) == y[1] && near(Float64.(x[3:33]), y[2][1:31], 0.00501), zip(m, t))
+    m, t = tab("FVS_BM_BKP"), txt("bmb")
+    @test length(m) == length(t) && all(((x, y),) -> strip(x[2]) == y[1] && near(Float64.(x[3:10]), y[2][1:8], 0.00501), zip(m, t))
+    SQLite.close(q)
+end
+
+@testset "beetle and fire in a cycle that triples the records" begin
+    r, d = ppe_bm_run(joinpath(PPE_BM, "bmin", "b2.key"), "b2")
+    @test r.bml == read(joinpath(PPE_BM, "bmin", "b2.bml"), String) && !isempty(r.bml)
+    @test r.bmc == read(joinpath(PPE_BM, "bmin", "b2.bmc"), String)
+end
