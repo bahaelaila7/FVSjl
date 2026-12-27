@@ -61,7 +61,7 @@ for l in eachline(joinpath(_RK_DIR, "units.map"))
     push!(get!(_RK_UNITS, String(c), String[]), String(f))
 end            # the INFSIMS (ISDOUT) file the case writes, "-" when none
 
-@test length(_RK_CASES) == 94
+@test length(_RK_CASES) == 96
 
 # The live oracle itself moves with each keyword (a golden that equals its control would not test the port): the
 # golden .sum + tables of each case vs its control's. CARRY/OPEN (no-op, rdin.f:331/:1001), WINDTHR below its stem
@@ -103,8 +103,12 @@ _rk_same(a, b) = (sa = _rk_sig(a); sb = _rk_sig(b); sa[1] == sb[1] && sa[2] == s
         t = read(joinpath(_RK_DIR, "$c.rdout.save"), String)
         @test occursin("KILLED BY BARK BEETLES", t) == !(c in ("ie_k_plread0", "ie_o_vanish", "em_o_vanish", "kt_o_vanish"))
         @test occursin("SUMMARY STATISTICS FOR ROOT DISEASE AREAS", t)
-        @test occursin("DETAILED OUTPUT OF STAND ATTRIBUTES", t) == occursin(r"_(d_|o_echo$|o_echom$|o_vanish$)", c)
+        @test occursin("DETAILED OUTPUT OF STAND ATTRIBUTES", t) == occursin(r"_(d_|o_echo$|o_echom$|o_vanish$|i_type$)", c)
     end
+    # RDIN without a disease (no RRINIT/RRTREIN): the model runs anyway live and its tables are written; without RRTYPE both annosus types
+    @test all(_RK_GOLD[("ie_$c", "FVS_RD_Sum")] != "absent" for c in ("i_type", "i_plant"))
+    @test !occursin(r"\n2002 +\d+ +S ", read(joinpath(_RK_DIR, "ie_i_type.rdout.save"), String)) &&
+          occursin(r"\n2002 +\d+ +S ", read(joinpath(_RK_DIR, "ie_i_plant.rdout.save"), String))
     # o_vanish: the P-type area vanishes in 2052 — rdpr.f FORMAT 2199 (area 0, the last spread rate), then RRRATE = 0
     @test occursin(r"\n2052   110    P   0    0\.00    0\.19\n", read(joinpath(_RK_DIR, "ie_o_vanish.rdout.save"), String))
     # RRECHO/SMCOUT: the files exist and differ by unit; m_ms's SMCOUT table holds stands A, B and D (IMCOUT persists),

@@ -3014,7 +3014,7 @@ function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     qfac   = pr[5] ? Float32(v[5]) : 1.4f0
     diacw  = pr[6] ? Float32(v[6]) : 2f0
     tarqfa = pr[7] ? Float32(v[7]) : 0f0
-    iset   = something(tryparse(Int, strip(read_raw_line!(kr))), 0)   # 2nd record: units switch
+    iset   = something(tryparse(Int, first(read_raw_line!(kr), 1)), 0)   # 2nd record: READ(IREAD,'(I1)') ISETQFA — column 1 only
     qfatar = iset <= 0 ? 0f0 : (iset <= 1 ? 1f0 : 2f0)
     # metric/vbase/initre.f THINQFA (canada/bc/initre.f passes field 7 as it is): the target's unit follows the 2nd record — BA ×M2pHAtoFT2pACR, TPA /HAtoACR, SDI /ACRtoHA
     if s.variant isa Ontario && pr[7]
@@ -5585,10 +5585,10 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
     nkw          = 0       # real keywords seen (0 ⇒ bare STOP/EOF, not a stand)
     # INITRE end (initre.f:334-336): if no TREEDATA keyword ran, read the tree file once
     # anyway — so a stand without TREEDATA (e.g. snt01's FFE stand, which only REWINDs the
-    # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this, and a
-    # bare terminator (STOP/EOF with no keywords) is not a stand at all (nkw==0).
+    # shared data unit) still gets its trees. NOTREES (bare stands) suppresses this; STOP and the end of the
+    # file return before it (initre.f:141-151).
     finish(reason) = (_ev_close!(s, reason === :process ? "PROCESS" : "");
-                      nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
+                      reason === :process && nkw > 0 && !fl.trees_loaded && !fl.notrees && !s.control.lorgprep &&
                       load_trees!(s, _istdat_path(kr, base_path); kr = kr, inline = false);
                       s.control.fatal && return :fatal;      # INTREE's FVS13 (initre.f:2108 IRTNCD test ⇒ RETURN)
                       # INPFILE sets LNOTRE without MORDAT (orin.f:310, org_intree.f): PROCESS then counts no points

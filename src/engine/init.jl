@@ -392,6 +392,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     kr = r.kr; prev = r.last
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
+        s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
     end

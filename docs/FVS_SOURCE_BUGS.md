@@ -2340,6 +2340,36 @@ Patch: docs/patches/unapplied_bc_on_keyword_echo.patch.
 
 **Divergence from stock FVS:** FVSjl finishes the SETPTHIN run in which live stops. The other two lines are printed as live prints them.
 
+## metric/vdbsqlite/dbsstandin.f:658-668 — BC: PV_CODE goes to HABTYP ten characters long, HABTYP reads twenty (2026-12-27, not patched)
+
+`KARD2` is CHARACTER*10 in DBSSTANDIN and CHARACTER*20 in canada/bc/habtyp.f:19. A PV_CODE of ten characters (`ESSFwc1/02`) is therefore followed by whatever
+lies behind the variable, and the zone may then not be recognized. ECOREGION is not affected (KARD12 is long enough).
+
+**Divergence from stock FVS:** FVSjl uses the ten characters of the column. The result of live depends on memory contents.
+
+## metric/fire/vbase/fmpofl.f:667-674 — torching probability: other top height than in the US version (2026-12-27, not patched, ported)
+
+FMPTRH averages the top height over the largest 40 trees per acre in fire/base. The metric copy (BC, ON) stops at 40.47 and cuts the last tree to
+`40.57-SSUM`, so the weights can add up to 40.57. Trees are still counted per acre there, so 40.47 (an acre in ares) is not a conversion of 40 trees. The effect on PTORCH is
+about 0.01.
+
+**Divergence from stock FVS:** none; FVSjl has both limits.
+
+## ls|sn|cs/cwcalc.f — an empty species slot is evaluated with whatever equation is left in memory (CS, LS, NE; 2026-12-27, not patched, ported)
+
+CWEQ is a local variable without an initial value, and `SELECT CASE (NSP(ISPC,1)(1:2))` has no default. For a species number without a code (CS 14, 68, 78; LS 44;
+NE 71; only a numeric species field on a PLANT or NATURAL card can choose one) the routine uses the equation of its previous call. In the CCF loop that is the
+species before in the species order; the first tree of the crown width loop has none and gets the minimum width of 0.5 ft.
+
+**Divergence from stock FVS:** none for the builds compared; the result depends on the compiler.
+
+## canada/bc/crown.f:580, :648-722 — crown coefficient of an earlier stand (BC; 2026-12-27, not patched, ported)
+
+CRCONS sets CRLNCCF only for zones of BEC version 3. In a run with several stands, a version 2 stand that follows a version 3 stand uses the coefficient of
+that stand when missing crown ratios are filled in, because label 58 recomputes XCRCON with it for all later trees of the species.
+
+**Divergence from stock FVS:** none; FVSjl carries the coefficient from stand to stand.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

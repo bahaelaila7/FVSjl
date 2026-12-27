@@ -332,3 +332,54 @@ ws~23771657010900_salvage ws tiered/ws/23771657010900_salvage.key stands.db tier
 ws~23953388010900_plant_cal ws tiered/ws/23953388010900_plant_cal.key stands.db tiered/ws/stands.db
 ws~248626203489998_plant_cal ws tiered/ws/248626203489998_plant_cal.key stands.db tiered/ws/stands.db
 ws~7689156010901_climate ws tiered/ws/7689156010901_climate.key stands.db tiered/ws/stands.db
+kwgap~evif~nc_multi nc kwgap/evif/nc_multi.key
+kwgap~evif~sn_multi sn kwgap/evif/sn_multi.key
+rd_stand_entry~tt_rdstr_prsc tt rd_stand_entry/tt_rdstr_prsc.key
+econ_logs~cs cs econ_logs/cs.key
+em_functions~ie_bio ie em_functions/ie_bio.key.in
+fires~sn_pile sn fires/sn_pile.key.in
+kwfields~cs_slot cs kwfields/cs_slot.key.in
+kwfin_parms~sn_ccadjp sn kwfin_parms/sn_ccadjp.key.in
+kwfin_parms~sn_estabp sn kwfin_parms/sn_estabp.key.in
+kwfin_parms~sn_ffe9p sn kwfin_parms/sn_ffe9p.key.in
+kwfin_parms~sn_htgstpp sn kwfin_parms/sn_htgstpp.key.in
+kwgap~labels~sn_agponly sn kwgap/labels/sn_agponly.key
+kwmethods~ie_covcanopy ie kwmethods/ie_covcanopy.key.in
+kwmethods~ie_covthin ie kwmethods/ie_covthin.key.in
+kwmethods~ie_wordsrd ie kwmethods/ie_wordsrd.key.in
+thin_species~ne_bta_hi0 ne thin_species/ne_bta_hi0.key
+upstream_1220~kw~cs_emsym4 cs upstream_1220/kw/cs_emsym4.key
+kwcov_on~on~on_21769405010661_ffe_flameadj_len on kwcov_on/on/on_21769405010661_ffe_flameadj_len.key
+kwcov_on~on~on_21769405010661_bfdefect on kwcov_on/on/on_21769405010661_bfdefect.key
+kwcov_on~on~on_21769405010661_mcdefect on kwcov_on/on/on_21769405010661_mcdefect.key
+kwcov_on~on~on_21769405010661_ffe_snaginit on kwcov_on/on/on_21769405010661_ffe_snaginit.key
+rd_kw~tt_rdspore tt rd_kw/tt_rdspore.key
+rdin_kw~ie_r_ann1 ie rdin_kw/ie_r_ann1.key zz.tre rdin_kw/atree.tre
+west_tail4~bc_v2blank bc west_tail4/bc_v2blank.key stands.db west_tail4/bc_v2blank.stands.db
+fiavbc~ie_tk ie fiavbc/ie_tk.key.in
+fmcmpr~sn~sn_dbfuel_finit_fire1 sn fmcmpr/sn/sn_dbfuel_finit_fire1.key
+keys~ie_nocalib ie report/keys/ie_nocalib.key
+keys~ie_htcal ie report/keys/ie_htcal.key
+keys~sn_nocalib sn report/keys/sn_nocalib.key
+keys~sn_htcal sn report/keys/sn_htcal.key
+keys~cs_nocalib cs report/keys/cs_nocalib.key
+keys~cs_htcal cs report/keys/cs_htcal.key
+keys~ls_rootcarbon ls report/keys/ls_rootcarbon.key
+keys~bc_db_zones bc report/keys/bc_db_zones.key stands.db report/bc_zones.db
+keys~bc_zones bc report/keys/bc_zones.key stands.db report/bc_zones.db
+keys~on_kw_ms2 on report/keys/on_kw_ms2.key stands.db kwcov_on/on/stands.db
+keys~on_kw_ms3 on report/keys/on_kw_ms3.key stands.db kwcov_on/on/stands.db
+keys~on_kw_sz1 on report/keys/on_kw_sz1.key stands.db kwcov_on/on/stands.db
+keys~on_kw_sz4 on report/keys/on_kw_sz4.key stands.db kwcov_on/on/stands.db
+keys~on_kw_qf2 on report/keys/on_kw_qf2.key stands.db kwcov_on/on/stands.db
+keys~on_kw_wqf2 on report/keys/on_kw_wqf2.key stands.db kwcov_on/on/stands.db
+keys~bc_kw_ms2 bc report/keys/bc_kw_ms2.key stands.db tiered/bc/stands.db
+keys~bc_kw_sz1 bc report/keys/bc_kw_sz1.key stands.db tiered/bc/stands.db
+keys~bc_kw_qf2 bc report/keys/bc_kw_qf2.key stands.db tiered/bc/stands.db
+keys~bc_kw_wqf3 bc report/keys/bc_kw_wqf3.key stands.db tiered/bc/stands.db
+keys~cr_kw_s3 cr report/keys/cr_kw_s3.key stands.db tiered/cr/stands.db
+keys~ci_kw_s3 ci report/keys/ci_kw_s3.key stands.db tiered/ci/stands.db
+keys~ie_dgnote ie report/keys/ie_dgnote.key
+keys~bc_dgnote bc report/keys/bc_dgnote.key
+keys~cs_slot_first cs report/keys/cs_slot_first.key
+keys~cs_slot_pair cs report/keys/cs_slot_pair.key
