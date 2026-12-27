@@ -122,7 +122,7 @@ function compute_volumes_ci!(s::StandState)
         t.merch_top_cf[i] = htb[1]; t.merch_top_bf[i] = htb[2]
         # ci/vols.f (== ie/vols.f:187-200): NATCRS returns CTKFLG=BTKFLG=.TRUE. for every family (fvsvol.f:509-531),
         # so a top-killed record (volumed at NORMHT) takes the CFTOPK/BFTOPK trim — MAT, FW2, Behre and DVE alike.
-        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bfok ? bf : 0f0, cimerch; sc = s.scratch, bfmax = bfmax[])
         t.cuft_vol[i] = max(tcf, 0f0); t.merch_cuft_vol[i] = max(mcf, 0f0)
         t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bfok ? max(bf, 0f0) : 0f0

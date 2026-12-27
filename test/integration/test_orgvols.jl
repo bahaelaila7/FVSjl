@@ -15,6 +15,9 @@
 #     tests with CR stripped.
 #   fia/{v}_{cn}.key — tiered FIA stands (test/fixtures/tiered/{oc,op}/stands.db), NUMCYCLE 10 + ORGVOLS + THINDBH,
 #     two with OSUCFVOL/OSUBFVOL. DSNin opens the output case, so FVS rejects the later DSNout and writes FVSOut.db.
+#   rap/oc_rap{,2}.{key,inp} — ORGANON INPFILE with header model type 4 (red alder plantations: RAP_*, RA_SCRIB, TAPER_RA),
+#     a stand of red alder, Douglas-fir, hemlock, maple, dogwood, willow and two species RAP rejects; the second with
+#     OSUCFVOL/OSUBFVOL and a THINBBA. Goldens 2026-12-27: make_rap.sh. No redcedar: any stops FVS there (docs/FVS_SOURCE_BUGS.md, RAP_CCFV).
 # Goldens: .sum.save = oracle .sum; .csv = oracle FVS_TreeList (T) + FVS_CutList (C) rows: Case, Year, TreeId,
 #   TreeIndex, Ht, TCuFt, BdFt (shortest Float32 text). Made 2026-12-23 with private builds of the strict OC/OP oracles
 #   carrying the fvs-17 (SCRIB_VOL) and fvs-20 (CCFV) EXP-underflow guards: without them FVSop SIGFPEs in SCRIB_VOL on
@@ -40,6 +43,8 @@ function _ov_key(kind, name, v)
     if kind == "fia"
         db = joinpath(_OV_TIERED, v, "stands.db"); isfile(db) || return nothing
         txt = replace(txt, "@DB@" => db)
+    elseif kind == "rap"
+        cp(joinpath(_OV_DIR, kind, "$name.inp"), joinpath(d, "$name.inp"))
     else
         tre = joinpath(_OV_SHIPPED, "FVS$v", "$(v)t01.tre"); isfile(tre) || return nothing
         write(joinpath(d, "$name.tre"), replace(read(tre, String), "\r" => ""))
@@ -102,6 +107,7 @@ function _ov_case(kind, name, v)
         d2 = mktempdir(); k2 = joinpath(d2, basename(key))
         write(k2, _ov_off(read(key, String)))
         kind == "shipped" && cp(joinpath(dir, "$name.tre"), joinpath(d2, "$name.tre"))
+        kind == "rap" && cp(joinpath(dir, "$name.inp"), joinpath(d2, "$name.inp"))
         @test _ov_rows(cd(() -> FVSjl.run_keyfile(k2; variant = _ov_var(v)), d2)) != ft
         if isfile(csv)
             tl2, _ = _ov_db(d2, name); gold = _ov_csv(csv)
@@ -113,6 +119,11 @@ end
 @testset "ORGVOLS vs strict oracle: shipped oct01/opt01 (5 stands each)" begin
     _ov_case("shipped", "ocv", "oc")
     _ov_case("shipped", "opv", "op")
+end
+
+@testset "ORGVOLS vs strict oracle: red alder plantation equations (INPFILE model type 4)" begin
+    _ov_case("rap", "oc_rap", "oc")
+    _ov_case("rap", "oc_rap2", "oc")
 end
 
 @testset "ORGVOLS vs strict oracle: tiered FIA stands" begin

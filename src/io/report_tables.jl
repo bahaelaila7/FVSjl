@@ -48,7 +48,7 @@ function mr_regen!(s, r::RegenRpt, site::NTuple{6,Int}, prob::Float32, rows::Vec
     end
     (mode, plants) = get(m.e, :plants, (false, Int[]))
     if mode
-        names = isempty(plants) ? ["    "] : [_nsp2(s, sp) * "  " for sp in plants]
+        names = isempty(plants) ? ["    "] : ["  " * _nsp2(s, sp) for sp in plants]
         ffmt(io, r.family === :estb ? "(/'NOTE: REPORTED PROBABILITY OF STOCKING DOES NOT INCLUDE TREES FROM PLANT ',/,T7,'AND NATURAL KEYWORDS.  SPECIES= ',20A4,(/,T40,20A4))" :
                  r.family === :ak ? "(/'NOTE: REPORTED PROBABILITY OF STOCKING DOES NOT INCLUDE TREES FROM PLANT ',/,T7,'AND NATURAL KEYWORDS.  SPECIES= ',23A4)" :
                  met ? "(' TREES FROM PLANT AND NATURAL KEYWORDS: SPECIES= ',11A4)" : "('TREES FROM PLANT AND NATURAL KEYWORDS: SPECIES= ',11A4)", names...)

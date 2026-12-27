@@ -2116,6 +2116,22 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 
 **Divergence from stock FVS:** none.
 
+## organon/voleqns.f RAP_CCFV — the species tables are read one row off (OC with ORGVOLS and an INPFILE of model type 4; 2026-12-27, not patched, ported)
+
+`RAP_CCFV` computes the cubic volume of conifers for ORGANON's red alder plantation version. Its two tables have a row for Douglas-fir,
+hemlock and redcedar; the species groups are 2, 3 and 4. The routine computes `ISPGRP=SPGRP-1` and then indexes with `SPGRP`: Douglas-fir
+gets the hemlock parameters, hemlock the redcedar parameters, and redcedar reads the next column and, for the last one, past the arrays.
+That gives a negative number to a power: FVSoc stops at voleqns.f:542 on any redcedar (two trees tried). The version is reached
+through the model type in the header of an ORGANON INPFILE (org_intree.f:136 does not check it); OP resets it to 2 (op/sitset.f:58-70).
+
+FVSjl reproduces the Douglas-fir and hemlock rows. Compared with the Fortran routine for 40,000 random trees (every volume equal to the
+last bit but redcedar's cubic) and with two FVSoc runs (test/integration/test_orgvols.jl, `rap/`).
+
+**Divergence from stock FVS:** redcedar gets its own row, where stock FVS stops. Those volumes equal the patched routine's for the 5,645
+redcedars among the random trees.
+
+Patch: [unapplied_voleqns_rap_species_index.patch](patches/unapplied_voleqns_rap_species_index.patch); upstream draft fvs-50.
+
 ## Insect models — which ones FVSjl runs, and why FVS no longer links them (2026-12-27)
 
 Every current FVS program links stubs (`ex*.f`) for the insect and rust models: a DFB, DFTM, MPB, BRUST or BMIN block gives FVS11 and changes nothing (WSBW is

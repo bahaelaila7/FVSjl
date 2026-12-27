@@ -544,6 +544,7 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     esd = s.estab.es_seed
     (esd % 2f0 == 0f0) && (esd += 1f0)                                   # ESRNSD odd-force (esrann.f:56)
     s.rng.es0 = Float64(esd)
+    s.wpbr === nothing || wpbr_strp_prep!(s, ntally)
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
@@ -1377,6 +1378,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 t.dbh[n]         = dbh
                 t.height[n]      = hht
                 t.tpa[n]         = ptree / brk
+                (s.wpbr === nothing || !strp) || wpbr_strp_time!(s, n, (kp = (nn - 1) * idup + rep; ip = s.estab.es_ipprep;
+                                                                       kp <= length(ip) ? Int(ip[kp]) : 1))       # TIME of BRESTB (strp/estab.f:661)
                 # WK4 = HTIMLT (estb/estab.f:1436). IE/EM (estb): DO 322 calls ESSUBH (TIME=FINT) BEFORE the HTIMLT
                 # block, and ie|em/essubh.f MODIFIES its arguments: DELAY → NINT, floored at −3, capped at TIME
                 # (:49-53), and TRAGE → TIME−DELAY (:61). Then estab.f:1055-1063 GENTIM = FINT−DELAY<5 ? 0 :

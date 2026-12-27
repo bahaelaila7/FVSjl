@@ -4146,6 +4146,32 @@ function opexpn_estab!(s::StandState)
     return
 end
 
+# … and the same for the (date, code, parameters) lists of the blister rust and root disease models: a date ≤ 0 becomes one
+# activity per cycle, dated IY(ICYC), after every dated one.
+function opexpn_acts!(s::StandState, acts::Vector, done::Vector{Bool})
+    every = sort!([(Int(a[1]), i) for (i, a) in enumerate(acts) if a[1] <= 0])
+    isempty(every) && return
+    orig = [acts[i] for (_, i) in every]
+    deleteat!(acts, sort!([i for (_, i) in every]))
+    for ic in 0:(Int(s.control.ncycle) - 1), a in orig
+        push!(acts, (Int(cycle_year_at(s.control, ic)), a[2], a[3]))
+    end
+    resize!(done, length(acts)); fill!(done, false)
+    return
+end
+
+# ECON's SPECCST and SPECRVN may be undated too (STRTECON and PRETEND are not: ecin.f takes MAX(1, date)).
+function opexpn_econ!(s::StandState)
+    c = s.econ === nothing ? nothing : s.econ.calc
+    (c === nothing || all(e -> e.date > 0, c.events)) && return
+    every = sort([e for e in c.events if e.date <= 0]; by = e -> (e.date, e.seq))
+    filter!(e -> e.date > 0, c.events); n = maximum(e -> Int(e.seq), every; init = 0) + length(c.events) + length(every)
+    for ic in 0:(Int(s.control.ncycle) - 1), e in every
+        push!(c.events, EconEvent(e.code, Int32(cycle_year_at(s.control, ic)), Int32(n += 1), e.params, Int32(0)))
+    end
+    return
+end
+
 # Order the scheduled SIMFIREs and keep the scalars in sync with the earliest pending fire for any legacy single-fire read
 # (an empty schedule clears fire_year — e.g. once an IF block took the only SIMFIRE as an event activity).
 function _fire_sync!(fs)

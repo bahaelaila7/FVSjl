@@ -2468,6 +2468,10 @@ function run_keyfile(keypath::AbstractString;
                 isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
             end
         end
+        if s.wpbr isa WpbrState && s.wpbr.active
+            fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
+            br_write_lists(s.wpbr)
+        end
         (rpton && !fatal) && (mr_genprt!(s); write(rep, take!(_mrep(s).out)))     # fvs.f:474 GENPRT
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
         # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE

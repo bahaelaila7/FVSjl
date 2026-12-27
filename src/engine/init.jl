@@ -268,6 +268,9 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
+    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
+    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
+    opexpn_econ!(s)
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
     rpt_sitset_model(s)

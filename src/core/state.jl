@@ -163,6 +163,7 @@ Base.@kwdef mutable struct FiaVbc
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
     bf_mtops::Vector{Float32} = Float32[]        # TOPD(1:MAXSP) while raw_bf: the board call's MTOPS (fvsvol.f:191)
     raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
+    left_saw::Vector{Float32} = Float32[]        # SCFV an earlier FIAVBC stand left in this stand's records, during VOLS (west_bf_ok)
 end
 
 Base.@kwdef mutable struct EvExtra

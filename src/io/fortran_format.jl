@@ -190,6 +190,7 @@ function _fmt_edit!(s::FmtState, it::FmtItem)
     elseif it.kind == 'G'; _fmt_g(x, it.w, it.d, s.scale)
     else; lpad((x::Bool) ? "T" : "F", max(it.w, 1)); end
     _fmt_put!(s.line, t)
+    while length(s.line.b) < s.line.pos; push!(s.line.b, UInt8(' ')); end      # an empty text too writes out the skipped columns
     return
 end
 
