@@ -1258,7 +1258,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
                      pofl_hook::Union{Nothing,Function} = nothing,
                      fuel_period::Union{Nothing,Real} = nothing,
-                     wwpb_barrier::Union{Nothing,Function,PPEWwpbSeam} = nothing,
+                     wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
@@ -1471,7 +1471,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     (s.variant isa InlandEmpire && Int(s.control.cycle) == 0 && !_ie_wk1_do220) &&
         (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
     load_wk1!(s)
-    seam = wwpb_barrier isa PPEWwpbSeam ? (wwpb_barrier::PPEWwpbSeam).kill : nothing
+    seam = wwpb_barrier === nothing ? nothing : wwpb_barrier.kill
     noins = seam !== nothing || _ppe_from2(s)
     ins = !noins ? insect_go!(s, fint, trip) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
@@ -1715,27 +1715,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
         wpbr_brtreg!(s, fint, old_tpa)
-    end
-    # WWPB (Westwide Pine Beetle, wwpb/*.f): the landscape Parallel-Processing-
-    # Extension outbreak. The PPE spatial multi-stand harness (PPMAIN/ALSTD2/SPLAEX)
-    # is ABSENT from this FVS tree, so the outer orchestration is a USER-approved
-    # (2026-08-21) reconstructed single-stand harness (wwpb_outbreak_cycle!); every
-    # beetle kernel it composes is bit-exact vs the pristine wwpb/*.f. INERT unless
-    # a DISPERSE keyword activated the outbreak (w.outbreak) — a BMIN-only stand
-    # still projects byte-identically. wwpb_apply! runs one cycle's outbreak and
-    # reconciles the beetle kills into the FVS mortality (BMKILL/WK2 handback).
-    # PPE mode-2 LIVE landscape coupling (ppe_landscape.jl ppe_run_landscape_live!): when a
-    # `wwpb_barrier` closure is threaded in, it REPLACES the single-stand wwpb_apply! at this exact
-    # seam (post-MORTS/pre-GRADD, records un-tripled) — the barrier rendezvouses every landscape
-    # stand here, runs the bmdrv_multi! dispersal ONCE across the whole landscape, and hands each
-    # stand's beetle kill back. `wwpb_barrier === nothing` (every ordinary run) is byte-identical to
-    # the prior single-stand path (the guard test_multicycle stays 339/11).
-    if !tripled
-        if wwpb_barrier isa Function
-            wwpb_barrier(s, old_tpa, fint)
-        elseif seam === nothing && s.wwpb !== nothing && (s.wwpb::WwpbState).outbreak
-            wwpb_apply!(s, old_tpa, fint)
-        end
     end
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
     _wk2_trip(wk2_u, nl) = (v = zeros(Float32, 3nl);

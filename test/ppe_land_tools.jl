@@ -53,3 +53,21 @@ function ppe_land_pair(c::String; variant = EastCascades(), tre = "ecpp.tre")
 end
 ppe_land_diff(a, b) = [(i, a[i], b[i]) for i in 1:min(length(a), length(b)) if a[i] != b[i]]
 ppe_words(l) = [m.match for m in eachmatch(r"[A-Za-z]{2,}", l)]
+
+"""
+Read a beetle case's master keyword file up to PROJECT, stands included, in a directory of its own with its tree files.
+`wwpb`: the beetle's options; `stand_ids`, `locs`: the stands and the AREALOCS records; `dumps`: the options after each BMPPIN block (bmpdmp.f's format).
+"""
+function ppe_beetle_keys(key::AbstractString)
+    d = mktempdir(); fix = joinpath(@__DIR__, "fixtures", "wwpb_ppin"); dumps = String[]
+    for q in (fix, joinpath(fix, "drv")), f in readdir(q); endswith(f, ".tre") && cp(joinpath(q, f), joinpath(d, f); force = true); end
+    k = joinpath(d, basename(key)); cp(key, k)
+    P = FVSjl.ppe_open(k; variant = BlueMountains()); bmppin = FVSjl._PPIN["BMPPIN"]
+    FVSjl._PPIN["BMPPIN"] = (P, r, w) -> (x = bmppin(P, r, w); push!(dumps, sprint(io -> FVSjl.wwpb_ppin_dump(io, P.wwpb, length(dumps) + 1))); x)
+    try
+        cd(d) do; while FVSjl.ppin!(P) === :stand; FVSjl.ppe_instnd!(P); end; end
+    finally
+        FVSjl._PPIN["BMPPIN"] = bmppin; rm(d; recursive = true, force = true)
+    end
+    return (; wwpb = P.wwpb, stand_ids = [t.stdid for t in P.st], locs = P.sp.las, dumps)
+end

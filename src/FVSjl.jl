@@ -383,16 +383,14 @@ include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics pat
 include("engine/wsbwe.jl")                # Western Spruce Budworm: keywords (BWEIN), DEFOL, the damage model (BWECUP)
 include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
 include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr): report-only, no RNG
-include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
-include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE harness, USER-approved): BMDBHC + WwpbStand state + BMSDIT FVS→BM bridge (additive/inert until seam)
-include("engine/ppe_landscape.jl")        # PPE (Parallel Processing Extension) multi-stand landscape — faithful port of the PPMAIN mode-1 master-cycle control structure (recovered source); C11SRT stand order + HXINDX neighbors wired, area-weighted PPEXCM PTSTV1(1..9) aggregates over run_keyfile stands (additive/inert)
-include("engine/ppe_sort.jl")             # PPE PPBASE C11SRT/C26SRT/CH8SRT character index QuickerSort (bit-exact vs gfortran-16 golden; master all-stand ordering) — recovered source, additive/inert
-include("engine/ppe_search.jl")           # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search over the sort index (bit-exact) — additive/inert
+include("engine/wwpb.jl")                # Westwide Pine Beetle: the BMIN block, random numbers, defaults
+include("engine/wwpb_landscape.jl")      # Westwide Pine Beetle: the state of a stand and the routines that work on it
+include("engine/ppe_sort.jl")            # PPE: C11SRT, C26SRT, CH8SRT
+include("engine/ppe_search.jl")          # PPE: C26BSR, CH8BSR, SPBSRX
 include("engine/wwpb_ppin.jl")            # WWPB multi-stand option processor (wwpb/bmppin.f) + PPE GP option lists (ppbase gp*.f); live oracle FVSppbmp (test/fixtures/wwpb_ppin)
-include("engine/ppe_master.jl")           # PPE master keyfile reader (ppbase/ppin.f subset: ADDSTAND/AREALOCS/BMPPIN/PROJECT)
 include("engine/wwpb_ppe_drv.jl")         # WWPB BMDRV routines consuming the BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt/bmpher/bmaph/bmpstc/bmdrgt/bmavg/bmagdw)
-include("engine/ppe_hxindx.jl")           # PPE PPBASE HXINDX hexagonal-grid neighbor indexing (inter-stand spread core; Float32-sqrt bit-exact) — additive/inert
-include("engine/ppe_add1.jl")             # PPE PPBASE ADD1 internal-stand-number digit increment (bit-exact) — additive/inert
+include("engine/ppe_hxindx.jl")          # PPE: HXINDX, the neighbours on a hexagonal grid
+include("engine/ppe_add1.jl")            # PPE: ADD1, the next internal stand number
 include("engine/climate.jl")
 include("io/fia_database.jl")            # DATABASE/DSNIN input: FIA "FVS-ready" SQLite → stand
 include("io/fia_translate.jl")           # raw FIADB (PLOT/COND/TREE/…) → FVS-ready records
@@ -426,7 +424,7 @@ include("engine/standstats.jl")
 include("engine/event_monitor.jl")
 include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)
 include("engine/cuts.jl")
-include("engine/ppe_harvest.jl")          # PPE MXHRVP multistand harvest scheduling (hv*.f): hvsel!/hvccut deterministic kernels bit-exact vs gfortran-16 driver-goldens + eval_policy_expr (ALGCMP/ALGEVL over PPE PTSTV1 vars, reuses event_monitor); additive/inert until the master-cycle seam
+include("engine/ppe_harvest.jl")         # PPE: HVSEL, HVCCUT, SPCNTG and label sets
 include("engine/quickersort.jl")        # RDPSRT/IQRSRT (Scowen 1965) — faithful sorts for COMPRESS
 include("engine/compress.jl")            # COMPRESS (act 250) — PC-score tree-record clustering
 include("engine/structure_stage.jl")    # SSTAGE — stand structural-stage class (1-6)

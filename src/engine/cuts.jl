@@ -726,6 +726,7 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # there the input efficiency caps it (blank field ⇒ the global CUTEFF, default 1.0).
     eff_cap = (ctpa + cba) > 0f0 ? 1f0 : (_eff > 0f0 ? _eff : s.control.cut_eff)
     cuteff = min(eff_cap, remove / cstock)
+    (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = cuteff)      # cuts.f:754 OPCHPR (PRMS(3))
 
     # removed totals (per-acre, gross): Σ prem·{1, CFV, MCFV, SCFV, BFV}
     totcut = 0f0

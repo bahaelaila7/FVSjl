@@ -3,7 +3,7 @@
 # over the historical FVSppe objects, bc6e2377^): each case feeds synthetic policy-1 inputs
 # (priority, yield-if-selected, yield-if-not, target, EXACT flag) and dumps IHVSTA + HVPART.
 using Test
-using FVSjl: hvsel!, hvccut, eval_policy_expr, HarvestVars, EventCtx, eval_event, parse_event_condition, lbmemr, lbunin
+using FVSjl: hvsel!, hvccut, EventCtx, eval_event, parse_event_condition, lbmemr, lbunin
 
 # One golden: (label, lprtct, target, [(priority, yield_sel, yield_notsel)...],
 #             expected_status (original stand order), expected_hvpart_hex::UInt32)
@@ -58,21 +58,23 @@ end
     @test hvccut(0.001f0, 0.001f0, 0f0, 0f0) == 1  # DEFCCUT unset (0,0) → never a clearcut
 end
 
-@testset "PPE MXHRVP — policy expression eval (ALGCMP/ALGEVL via ported evmon)" begin
-    hv = HarvestVars(; avbtpa=250f0, avbtcuft=3000f0, avbmcuft=2600f0, avbbdft=1000f0,
-                       avbba=120f0, avbacc=40f0, avbmort=8f0, totalwt=40f0, oldtarg=100f0)
-    # TARGET-style expressions over the PTSTV1 landscape aggregates (Float32-exact).
-    @test eval_policy_expr("AVBBDFT * 0.5", hv)        == 1000f0 * 0.5f0
-    @test eval_policy_expr("AVBBDFT / TOTALWT", hv)    == 1000f0 / 40f0
-    @test eval_policy_expr("TOTALWT * OLDTARG - AVBTPA", hv) == 40f0 * 100f0 - 250f0
-    @test eval_policy_expr("AVBTCUFT - AVBMCUFT", hv)  == 3000f0 - 2600f0
-    # SELECTED (EVSET4 code 9) — 1 selected / 0 not.
-    @test eval_policy_expr("SELECTED * 500", HarvestVars(; selected=1f0)) == 500f0
-    @test eval_policy_expr("SELECTED * 500", HarvestVars(; selected=0f0)) == 0f0
-    # PPE vars read 0.0 when there is no harvest context (matching zeroed PTSTV1).
-    @test eval_event(parse_event_condition("AVBBDFT + 7"), EventCtx(1, 1990, nothing)) == 7f0
-    # backward-compat: the 3-arg EventCtx still constructs (harvest = nothing).
-    @test EventCtx(1, 1990, nothing).harvest === nothing
+@testset "PPE's variables without a landscape run are 0" begin
+    # evldx.f:47-52; their values in a landscape run: cases p1-p9 and the last testset of test_ppe_landscape_runs.jl
+    for v in ("AVBTPA", "AVBTCUFT", "AVBMCUFT", "AVBBDFT", "AVBBA", "AVACC", "AVMORT", "TOTALWT", "OLDTARG", "MSPERIOD", "SELECTED")
+        @test eval_event(parse_event_condition(v * " + 7"), EventCtx(1, 1990, nothing)) == 7f0
+    end
+end
+
+@testset "RDACCESS records (sprdrd.f)" begin
+    # golden: a Fortran driver of sprdrd.f and sprdis.f on fixtures/ppe/mxhrvp/rdaccess.txt; a blank distance is -99999
+    get_(l, ids = String[]) = (sp = FVSjl.PpeSpace(); it = copy(l); n = FVSjl.sprdrd!(sp, 1f0, () -> isempty(it) ? nothing : popfirst!(it), ids); (sp, n))
+    id(x) = rpad(x, 26)
+    sp, n = get_(readlines(joinpath(@__DIR__, "..", "fixtures", "ppe", "mxhrvp", "rdaccess.txt")))
+    sp.rdord = FVSjl._c26sort(sp.rdid)
+    @test n == (3, 0)                                                       # -999 ended it
+    @test [reinterpret(UInt32, FVSjl.sprdis(sp, id(x))) for x in ("STANDA", "STANDB", "STANDC")] == [0x42480000, 0x41f00000, 0x41200000]
+    sp, n = get_([rpad("STANDA", 29) * "      50.0", rpad("STANDB", 39), "-999"])
+    @test n == (2, 0) && sp.rddist == [50f0, -99999f0]
 end
 
 @testset "PPE MXHRVP — LBMEMR label-set membership (lbmemr.f/lb1mem.f) vs Fortran" begin

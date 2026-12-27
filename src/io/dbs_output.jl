@@ -1033,9 +1033,7 @@ CREATE TABLE IF NOT EXISTS FVS_BM_Main(
     write_dbs_bm_main!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB per-year MAINOUT stand-summary to `FVS_BM_Main` (dbs/dbsbmmain.f, PPBMMAIN keyword). `rows`
-is the `(year, report)` collection where `report` is a `wwpb_main_report` NamedTuple. All 20 model columns
-are doubles; the aggregation is transcription-golden vs bmout.f (the outbreak state feeding it is jl's
-reconstructed harness, so values are cornered per the WWPB bar).
+is the `(year, report)` collection where `report` is the NamedTuple that `bmout!` makes. All 20 model columns are doubles.
 """
 function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector)
@@ -1076,7 +1074,7 @@ const _FVS_BM_VOL_CREATE = string("CREATE TABLE IF NOT EXISTS FVS_BM_Vol(",
     write_dbs_bm_tree!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB TREEOUT per-size-class detail to `FVS_BM_Tree` (dbs/dbsbmtree.f, PPBMTREE). `rows` is the
-`(year, report)` collection (`report` = a `wwpb_main_report`). Groups TPA_SC/HOST/TKLD/SPCL from the
+`(year, report)` collection of `bmout!`. Groups TPA_SC/HOST/TKLD/SPCL from the
 per-class report vectors; SAN (sanitation) is 0 absent a harvest keyword.
 """
 function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
@@ -2660,7 +2658,7 @@ const _DBS_FMMAIN     = (:error, :burn, :snagdet, :snagsum, :canprofile, :potfir
 # The stand-end order (the order the tables are first created when nothing was due earlier).
 const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary2, :summary, :treelist, :cutlist,
                   :atrtlist,
-                  :climate, :canprofile, :strclass, :dm, :bm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
+                  :climate, :canprofile, :strclass, :dm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
                   :fuels, :carbon, :snagsum, :snagdet, :dwdvol, :dwdcov, :burn, :potfire, :hrvcarbon, :compute,
                   :econ_sum, :econ_harv)
 
@@ -2755,15 +2753,6 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
         _dbs_mark!(o, k, o.dm)
-    elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end
-        final || return
-        if s.wwpb !== nothing && !isempty((s.wwpb::WwpbState).main_rows)
-            bm_rows = (s.wwpb::WwpbState).main_rows
-            c.dbs_bm_main && write_dbs_bm_main!(p, id, sid, bm_rows)
-            c.dbs_bm_tree && write_dbs_bm_tree!(p, id, sid, bm_rows)
-            c.dbs_bm_vol && write_dbs_bm_vol!(p, id, sid, bm_rows)
-            c.dbs_bm_bkp && write_dbs_bm_bkp!(p, id, sid, bm_rows)
-        end
     elseif k in (:rd_sum, :rd_beetle, :rd_det)            # DBSRD1 (rdpr.f:255-269) / DBSRD3 (rdbout.f:298, RDTREG) / DBSRD2 (rddout.f:351)
         rd = s.root_disease
         rd === nothing && return

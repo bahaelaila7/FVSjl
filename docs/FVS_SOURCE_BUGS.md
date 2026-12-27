@@ -1565,7 +1565,7 @@ test/unit/test_wwpb_ppe_drv.jl lock that.
    FVSjl reproduces all of it (wwpb_ppe_drv.jl `_bm_nstd`/`_stk`/`_wwpb_splaex!`, the SINDX maps in bmavg!/bmdrgt!/
    bmatct_ppe!/bmout!; wwpb_landscape.jl `locok` for SPLADS's DIST = 0). MEASURED: cases d_dsub (DISPERSE after STAND1:
    BMSDIX = [2,3]) and d_dsub2 (the same layout with every d_year keyword family) .bml/.bmc and per-stand .sum rows equal
-   the patched oracle's (test_ppe_landscape_live.jl (D)); the .bmc row of BM index 3 carries a 26-NUL stand label, area
+   the patched oracle's (test_ppe_beetle_runs.jl); the .bmc row of BM index 3 carries a 26-NUL stand label, area
    0 → 1.0. d_noloc (an AREALOCS record with a blank X) locks SPLADS's DIST = 0. FVSjl applies SPLADS's `I .LE. NLAS`
    test to both stands (splads.f tests only I = the target); they differ only if the BM list holds more located entries
    than there are AREALOCS records, i.e. a duplicated BMSTDS entry. BMDRGT's SINDX (vs ISTD) is not observable: both read

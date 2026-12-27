@@ -712,6 +712,18 @@ function ppeget!(P::PpeRun)
 end
 
 # ── entry point ──────────────────────────────────────────────────────────────────────────────────────────
+"The run of a master keyword file, before its first keyword is read."
+function ppe_open(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
+                  date::AbstractString = "", time::AbstractString = "", pause_file::AbstractString = "", system::Bool = true)
+    isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
+    isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
+    variant = _resolve_variant(keypath, variant)
+    kr, base = _keyword_reader(abspath(keypath)); kr.name = _ckeyfn(basename(keypath))
+    isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
+    P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
+    return P
+end
+
 """
     run_landscape(keypath; variant, faithful = true, date, time, pause_file, system = true) -> NamedTuple
 
@@ -726,12 +738,7 @@ writes it, RESTORE reads it. SYSTEM cards and external stand selection run progr
 """
 function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
                        date::AbstractString = "", time::AbstractString = "", pause_file::AbstractString = "", system::Bool = true)
-    isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
-    isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
-    variant = _resolve_variant(keypath, variant)
-    kr, base = _keyword_reader(abspath(keypath)); kr.name = _ckeyfn(basename(keypath))
-    isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
-    P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
+    P = ppe_open(keypath; variant, faithful, date, time, pause_file, system); kr = P.kr
     cd(dirname(abspath(keypath))) do
         try
             ppe_main!(P)

@@ -16,6 +16,41 @@ mutable struct PpeCycleTask
     cv::Any                          # BMKILL's OCVREM(7) addends
 end
 
+# BMSDIT for stand `i` at the end of its phase 1. Returns the species-major record order, which BMKILL walks too.
+function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
+    p = c.p; t = s.trees; nstd = Int(p.bmstnd)
+    # The BM arrays are indexed three ways, exactly as FVS does (docs/FVS_SOURCE_BUGS.md, WWPB under PPE item 1):
+    # BMSDIT/BMKILL at the stand's DISPERSE-list position (OPBISR), the DO-40/45 routines at SINDX = BMSDIX(ISTD)
+    # (a PPE stand number), BMHIST/stand-list keywords at the PPE stand number. They agree only when DISPERSE
+    # lists the stands 1..N in order (a later layout needs the bmout.f ISTP=0 crash fix, livecrash_bmout_istp0).
+    ind1 = _ind1_order(s)
+    ord = Tuple{Int,Vector{Int}}[]
+    for r in ind1
+        sp = Int(t.species[r])
+        (isempty(ord) || ord[end][1] != sp) && push!(ord, (sp, Int[]))
+        push!(ord[end][2], r)
+    end
+    nstd > 0 || return ord                                            # bmsdit.f: BMSTND <= 0 => return
+    ib = something(findfirst(==(i), view(c.bmsdix, 1:nstd)), 0)       # OPBISR
+    (ib > 0 && c.stock[ib]) || return ord
+    lbm = c.micyc == 2 ? Bool[bmdam(view(t.damage, :, r), Int(t.mort_code[r]); linvon = p.linvon,
+                                     dedyrs = Int(p.dedyrs), miy1 = miy1,
+                                     iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
+    bmsdit!(bm[ib], t, c.w, hostf; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
+            slope = s.plot.slope, order = collect(ind1), lbmdam = lbm, micyc = c.micyc)
+    for k in 1:4                                                      # the stand's own tables (BMIN), bmsdit.f:2000
+        n = op_find!(s, 2700 + k); n > 0 || continue
+        _, jyr, pr = op_get(s, n)
+        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
+    end
+    return ord
+end
+"The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
+ppe_hostf(pw) = sp -> begin
+    pb = Int(pw.pbspec); h(j) = pw.hspec[j, sp] == 1
+    ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) || (pb == 3 && h(3))
+end
+
 "The pine beetle's state in a landscape run: BMCOM's landscape part and the stand arrays."
 struct PpeBeetle
     ctx::WwpbPpeCtx
@@ -32,7 +67,7 @@ function ppe_bmsetp!(P::PpeRun)
         c.db = (a...) -> ppe_dbs_bm!(P, a...)
         bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
         for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                # BMCOM starts zeroed
-        P.wctx = PpeBeetle(c, bm, _ppe_hostf(P.wwpb))
+        P.wctx = PpeBeetle(c, bm, ppe_hostf(P.wwpb))
     end
     b = P.wctx::PpeBeetle; c = b.ctx
     c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
@@ -56,7 +91,7 @@ function ppe_phase1!(P::PpeRun, t::PpeStand)
     x = PpeCycleTask(P.istnd, nothing, Channel{Nothing}(1), Channel{Nothing}(1), nothing, nothing)
     b = P.wctx::Union{Nothing,PpeBeetle}
     seam = PPEWwpbSeam(function (s, prob, wk2)
-            b === nothing || (x.order = _ppe_bmsdit!(b.ctx, b.bm, x.ist, s, P.miy[1], b.hostf))
+            b === nothing || (x.order = ppe_bmsdit!(b.ctx, b.bm, x.ist, s, P.miy[1], b.hostf))
             ppe_svs_put!(P, t)
             put!(x.at, nothing); take!(x.go)
             ppe_svs_get!(P, t)

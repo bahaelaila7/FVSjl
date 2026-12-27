@@ -71,7 +71,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
     - [Insect models — bark beetles (DFB / DFTM / MPB)](#insect-models--bark-beetles-dfb--dftm--mpb) — DFB · DFTM · MPB blocks (MANSTART · RANSTART · MANSCHED · RANSCHED · RANNSEED · … + model-specific cards)
     - [Dwarf mistletoe](#dwarf-mistletoe) — MISTOE · MISTPRT · MISTMULT · MISTPINF · MISTPREF · THINMIST · DMAUTO
     - [Western Root Disease (RRIN)](#western-root-disease-rrin) — RDIN block · RRTYPE · RRINIT · SAREA · RSEED · BBCLEAR · report cards
-    - [Western pine beetle & landscape (WWPB / NEWSPRED)](#western-pine-beetle--landscape-wwpb--newspred) — BMIN block · DISPERSE · NEWSPRED
+    - [Western pine beetle & landscape (WWPB / NEWSPRED)](#western-pine-beetle--landscape-wwpb--newspred) — BMIN block · NEWSPRED
     - [FVS-Climate (CLIMATE)](#fvs-climate-climate) — CLIMATE block · CLIMDATA · GROWMULT · MORTMULT · MXDENMLT · AUTOESTB
     - [Canopy & shrub COVER](#canopy--shrub-cover) — COVER block · CANOPY · SHRUBS · SHRBLAYR · SHRUBHT · SHRUBPC · output toggles
   - [Compression & tripling](#compression--tripling) — COMPRESS · NOTRIPLE · NUMTRIP
@@ -4548,9 +4548,8 @@ spatial/landscape flag.
 (keywds.f option 126) and marks WWPB active. Its only sub-keywords are the four
 output-scheduling cards plus `END`. Each output card schedules a beetle report
 (`.bmm`/`.bmt`/`.bmb`/`.bmv`) at a start date with a year window and increment.
-In a single-stand run no landscape loop runs and no `.bm*` file is opened, so
-where tests switch the block on it is recorded but never fires. (The reconstructed
-`DISPERSE` card, below, is read inside this block.)
+The tables are filled in a landscape run whose `BMPPIN` block starts an outbreak
+(`DISPERSE`). In a single-stand run no beetle runs and no `.bm*` file is opened.
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
 Sub-keywords (`MAINOUT` / `TREEOUT` / `BKPOUT` / `VOLOUT`) each take:
 - `date`(1) — start date/cycle (`IDT`), INT-truncated. Default **1**.
@@ -4576,35 +4575,6 @@ END
 ```
 *Opens the WWPB block and schedules the main + tree reports — parsed faithfully
 but without effect in a single-stand run.*
-
-#### DISPERSE  *(reconstructed outbreak trigger — read inside `BMIN`)*
-**What it does:** In stock FVS `DISPERSE` is the parallel-processing-input card
-(BMPPIN, GPNEW activity 301) that **starts the beetle outbreak** over the
-landscape (start year `IBMYR1` + duration → `IBMYR2`). FVSjl reconstructs it
-inside the `BMIN` block as the single-stand outbreak activator, with a synthetic
-inventory-damage kick-off (since FVSjl has no PPE "outside-world" beetle
-immigration). It is a test aid: like the whole `BMIN` block it is rejected by
-default. For a real landscape run use the `DISPERSE` card of the `BMPPIN` block
-in a PPE master file.
-**Parameters:**
-- `start_year`(1) — outbreak start year `IBMYR1`, INT-truncated. Default **1** (this cycle).
-- `duration`(2) — outbreak duration in years; sets `IBMYR2 = IBMYR1 + max(duration,1) − 1`. Default **1**.
-- `seed_class`(3) — synthetic damage-seed DBH size class (1…`NSCL`); clamped to range. Default **3**.
-- `seed_tpa`(4) — synthetic beetle-killed TPA kick-off. Default **0**.
-**Example:**
-```text
-BMIN
-DISPERSE        2005         5         6      2.0
-END
-```
-```yaml
-- pine_beetle:
-    - BMIN: {}
-    - DISPERSE: { start_year: 2005, duration: 5, seed_class: 6, seed_tpa: 2.0 }
-    - END: {}
-```
-*Triggers a 5-year outbreak from 2005 seeded with 2 beetle-killed TPA in size
-class 6 (single-stand reconstruction, tests only).*
 
 #### NEWSPRED
 **What it does:** Switches the BC dwarf-mistletoe extension to the **NISI**

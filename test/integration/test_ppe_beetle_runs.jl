@@ -15,19 +15,34 @@ gold(c, x) = read(joinpath(PPE_BM, "drv", "$c.$x"), String)
 ppe_bm_rows(t, ix) = [split(l)[ix] for l in split(t, '\n') if !isempty(strip(l)) && !startswith(l, "-999")]
 const PPE_BM_OLD = [1:9; 12; 13; 16:23; 25:26]; const PPE_BM_NEW = [1:9; 13; 14; 18:25; 27:28]
 
+# the lines before 2010 (`col`: where the year stands), and the lines without a year
+ppe_bm_upto(t, col) = join([l for l in split(t, '\n') if (y = tryparse(Int, strip(rpad(l, col.stop)[col]))) === nothing || y < 2010], '\n')
+# a picture without its four crown diameters: FVS has changed the crown widths of BM (today's program draws FVSjl's)
+ppe_bm_svs(t) = [occursin(r"^[A-Z][A-Z0-9] ", l) ? (f = split(l); f[[11, 13, 15, 17]] .= "_"; join(f, ' ')) : l for l in split(t, '\n')]
+
 @testset "beetle landscape runs, Blue Mountains" begin
     cases = sort([splitext(f)[1] for f in readdir(joinpath(PPE_BM, "drv")) if endswith(f, ".key")])
     @test length(cases) == 26
     for c in cases
         r, d = ppe_bm_run(joinpath(PPE_BM, "drv", "$c.key"), c)
-        # d_land, d_out: the third cycle starts from stands whose mortality is computed otherwise since 2014
-        c in ("d_land", "d_out") && continue
+        if c in ("d_land", "d_out")              # the third cycle starts from stands whose mortality is computed otherwise since 2014
+            @test ppe_bm_upto(r.bml, 2:5) == ppe_bm_upto(gold(c, "bml"), 2:5) != ""
+            @test ppe_bm_upto(r.bmc, 7:10) == ppe_bm_upto(gold(c, "bmc"), 7:10) != ""
+            old(t, ix) = [f for f in ppe_bm_rows(t, ix) if parse(Int, f[1]) < 2010]
+            @test old(r.sum, PPE_BM_NEW) == old(gold(c, "ysum"), PPE_BM_OLD)
+            continue
+        end
         c == "d_out2" || @test r.bml == gold(c, "bml")            # d_out2 writes both files to one unit
         @test r.bmc == gold(c, "bmc")
         @test ppe_bm_rows(r.sum, PPE_BM_NEW) == ppe_bm_rows(gold(c, "ysum"), PPE_BM_OLD)
         svs(p) = sort([f for f in readdir(p) if startswith(f, c * "_")])
         @test svs(d) == svs(joinpath(PPE_BM, "drv"))
+        for f in svs(d); @test ppe_bm_svs(read(joinpath(d, f), String)) == ppe_bm_svs(read(joinpath(PPE_BM, "drv", f), String)); end
     end
+    # the beetle is what moves the stands: without DISPERSE there are no beetle files and another summary
+    a, _ = ppe_bm_run(joinpath(PPE_BM, "drv", "d_year.key"), "d_year")
+    b, _ = ppe_bm_run(joinpath(PPE_BM, "drv", "d_year.key"), "d_year"; edit = t -> replace(t, r"\nDISPERSE[^\n]*" => ""))
+    @test isempty(b.bml) && isempty(b.bmc) && ppe_bm_rows(a.sum, 1:28) != ppe_bm_rows(b.sum, 1:28)
 end
 
 @testset "beetle: the tables of BMIN" begin

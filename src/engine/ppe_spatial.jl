@@ -2,6 +2,13 @@
 # ppe_spatial.jl — PPE's stand locations and areas (sp la*), neighbour borders (sp nb*) and distances to a road (sp rd*):
 # ppbase/src splard.f splaex.f splaar.f splads.f splalo.f spextr.f spnbrd.f spnbex.f spnbbd.f spnbed.f sprdrd.f sprdis.f.
 # =============================================================================
+"""One SPLARD stand location/area record (splard.f): id, X/Y location and area (−99999 = blank)."""
+struct PPELocRec
+    id::String
+    x::Float32
+    y::Float32
+    area::Float32
+end
 "PPSPLA.F77, PPSPNB.F77, PPSPRD.F77."
 mutable struct PpeSpace
     las::Vector{PPELocRec}; laord::Vector{Int}                       # AREALOCS: the records; the one of each stand (0 = none)

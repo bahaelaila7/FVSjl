@@ -102,7 +102,7 @@ restart, the reports, and the pine beetle. Start it with `bin/fvsjl-run.jl --lan
 
 It was compared with programs built from the old source, whose stand model is that of 2014:
 
-- East Cascades: 17 of 24 key files give the same report, line by line, once volumes, headings and other changes FVS made since 2014 are
+- East Cascades: 21 of 28 key files give the same report, line by line, once volumes, headings and other changes FVS made since 2014 are
   taken out. In six others the lines that depend on volumes, fire, crown widths or the root disease tables differ, and in one
   FVSjl leaves out a bug of the old program;
 - FVS's own example ECPP.KEY: activities and the stands that are thinned are equal; its planted stand follows today's FVS (equal for 15

@@ -10,10 +10,12 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # same report
     # p1-p4 multistand policies: exact and inexact targets, two policies on overlapping sets, hierarchy, alternatives by label
     # p6 GP lists; p7 MXCLRCUT, DEFCCUT, AREALOCS, NEIGHBOR; p8 RDACCESS, CMUNIT, NBDENEFF, management ids
+    # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: which one a tie takes, a credit
+    # that depends on SELECTED, activities with AGPLABEL
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
     # q8 PAUSE; q8b RESTORE of that run; q10 events with branches in both phases
     # t2 WSBWALL; t3 OPEN, ADDFILE
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "t2", "t3")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "t2", "t3")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
@@ -138,4 +140,17 @@ end
         end
     end
     @test n == [160, 11]
+end
+
+@testset "PPE: the landscape averages a policy reads, against the stands' own tables" begin
+    # PTSTV1(1:8) (hvaloc.f:212-223) of the last master cycle, 2020: weighted means of the stands' summary lines (whole numbers, so within 0.5).
+    # The volumes differ from those of 2014, so there is no reference report for a target made of them.
+    P = FVSjl.run_landscape(joinpath(PPE_LAND.dir["p1"], "e.key"); variant = EastCascades()).run
+    w = [FVSjl.ppweig(P, i) for i in eachindex(P.st)]; rows = [Dict(r.year => r for r in FVSjl._mrep(t.s).sumrows) for t in P.st]
+    m(f, y) = sum(w[i] * f(rows[i][y]) for i in eachindex(w)) / sum(w)
+    @test P.miy[P.mncyc] == 2020 && P.ptstv1[8] ≈ sum(w)
+    for (k, f, y) in ((1, r -> r.tpa, 2020), (2, r -> r.cuft, 2020), (3, r -> r.mcuft, 2020), (4, r -> r.bdft, 2020), (5, r -> r.ba, 2020),
+                      (6, r -> r.accretion, 2010), (7, r -> r.mortality, 2010))
+        @test abs(P.ptstv1[k] - m(f, y)) <= 0.51 && P.ptstv1[k] > 0
+    end
 end

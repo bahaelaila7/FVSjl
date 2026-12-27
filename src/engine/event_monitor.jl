@@ -25,35 +25,12 @@ struct EvTime <: EvNode; args::Vector{EvNode}; end                # TIME(v0,y1,v
 struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end
 struct EvSql <: EvNode; act::Int32; sql::String; end                # a scheduled SQLIN (101) / SQLOUT (102) — dbsevm.f, run by EVTSTV   # functions of several arguments (algevl.f 300-410, evldx.f)
 
-"""
-PPE MXHRVP landscape/policy variables an ALGEVL harvest expression (TARGET/PRIORITY/
-CREDIT) can read — the PTSTV1(1..9) before-thin landscape aggregates plus the settable
-SELECTED test var (PPHVCM/PPEXCM; hvaloc.f:212-223). Zero-initialized, mirroring the
-Fortran's zeroed PTSTV1; `nothing` on an EventCtx ⇒ these variables read as 0.0.
-"""
-Base.@kwdef struct HarvestVars
-    avbtpa::Float32   = 0f0    # PTSTV1(1) AVBTPA   average before-thin trees/acre
-    avbtcuft::Float32 = 0f0    # PTSTV1(2) AVBTCUFT average before-thin total cubic volume
-    avbmcuft::Float32 = 0f0    # PTSTV1(3) AVBMCUFT average before-thin merch cubic volume
-    avbbdft::Float32  = 0f0    # PTSTV1(4) AVBBDFT  average before-thin board-foot volume
-    avbba::Float32    = 0f0    # PTSTV1(5) AVBBA    average before-thin basal area
-    avbacc::Float32   = 0f0    # PTSTV1(6) AVBACC   last-cycle accretion (cuft/acre/yr)
-    avbmort::Float32  = 0f0    # PTSTV1(7) AVBMORT  last-cycle mortality  (cuft/acre/yr)
-    totalwt::Float32  = 0f0    # PTSTV1(8) TOTALWT  Σ area over reporting stands
-    oldtarg::Float32  = 0f0    # PTSTV1(9) OLDTARG  last master-cycle harvest target
-    selected::Float32 = 0f0    # SELECTED (EVSET4 code 9): 1 if the stand is (trial-)selected
-    msperiod::Float32 = 0f0    # PTSTV1(10) MSPERIOD master-cycle period length (ppldx.f 7010)
-end
-
 "Per-cycle context the condition reads (extend as variables are needed)."
 struct EventCtx
     cycle::Int        # FVS CYCLE: 1-based cycle index
     year::Int         # calendar year of this cycle
     state             # StandState, for stand variables (BBA/SDI/TPA/…)
-    harvest           # ::Union{Nothing,HarvestVars} — PPE MXHRVP policy vars (nothing = off)
 end
-# 3-arg form (the common case): no PPE harvest variables.
-EventCtx(cycle::Integer, year::Integer, state) = EventCtx(Int(cycle), Int(year), state, nothing)
 
 # True when the IF condition contains a comparison / logical operator (EQ NE GT GE LT LE AND OR) — the operators whose ALGEVL result the
 # canada/on (metric) build reports as an error (FVS21; MEASURED FVSon_tiered kwcov_on eventmon: every IF with a comparison, `(CYCLE EQ 2)`,
@@ -493,23 +470,9 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     # the fixed inventory age, so add (current year − inventory year), exactly as the .sum age does
     # (summary.jl). Was the bare `stand_age` — it omitted the elapsed term (a GAP; untested keyword path).
     name == "AGE"  ? Float32(Int(ctx.state.plot.stand_age) + (ctx.year - Int(ctx.state.control.cycle_year[1]))) :
-    # --- PPE MXHRVP multistand-policy variables (hvaloc.f:212-223 PTSTV1 + SELECTED) ---
-    # Resolved from ctx.harvest; 0.0 when no harvest context (matching zeroed PTSTV1).
-    name == "AVBTPA"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbtpa)   :
-    name == "AVBTCUFT" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbtcuft) :
-    name == "AVBMCUFT" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmcuft) :
-    name == "AVBBDFT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbbdft)  :
-    name == "AVBBA"    ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbba)     :
-    name == "AVBACC"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbacc)    :
-    name == "AVBMORT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmort)   :
-    name == "TOTALWT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.totalwt)   :
-    name == "OLDTARG"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.oldtarg)   :
-    name == "SELECTED" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.selected)  :
-    # AVACC/AVMORT/MSPERIOD (algkey.f 7006/7007/7010): PPE's PTSTV1 (ppldx.f); without PPE, EVLDX loads them as constants
-    # PARMS(INSTR−1000) (evldx.f:47-52) — an unused PARMS slot, 0 — just like AVBTPA…OLDTARG above.
-    name == "AVACC"    ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbacc)    :
-    name == "AVMORT"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmort)   :
-    name == "MSPERIOD" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.msperiod)  :
+    # PPE's variables (algkey.f 7001-7010, TSTV4 9): `ppe_ldx` above answers in a landscape run. Without PPE, EVLDX loads them as constants
+    # PARMS(INSTR-1000) (evldx.f:47-52), an unused PARMS slot, 0.
+    (name in _EV_PPE7 || name == "SELECTED" || name == "AVBACC" || name == "AVBMORT") ? 0f0 :
     # TM%STND/TM%DF/TM%GF (TSTV4 1-3): no routine EVSET4s them (the DFTM model never registers its defoliation), so
     # LTSTV4 stays .FALSE. ⇒ undefined (evldx.f:65).
     (name == "TM%STND" || name == "TM%DF" || name == "TM%GF") ? NaN32 :

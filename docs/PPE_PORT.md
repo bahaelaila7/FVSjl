@@ -67,9 +67,9 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 |---|---|---|---|
 | fields of MSPOLICY | policy number, report, old target form, hierarchy, debug, machine readable output, external selection | `ppe_hvin!` | test_ppe_landscape_runs: p1-p8, q1, q6, q7 |
 | MSPLABEL | label set of the policy | `ppe_hvin!`, `ppe_hvalid!` | test_ppe_landscape_runs: p1, p2, p4 |
-| TARGET | target expression or number | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
+| TARGET | target expression or number | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4; p9 (the landscape's averages) |
 | PRIORITY | priority expression | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
-| CREDIT (UNITS) | credit expression | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
+| CREDIT (UNITS) | credit expression | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4; m2 (depends on SELECTED) |
 | END | end of the block | `ppe_hvin!` | test_ppe_landscape_runs: p1 |
 
 ## Routines
@@ -113,7 +113,7 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 | evagrp | apply an alternative | `_ppe_evagrp!` | test_ppe_landscape_runs: q9, q10 |
 | lbrnls | labels of the branches | `_ppe_lbrnls` | test_ppe_landscape_runs: q10 |
 | ppldev | variables BRCHWT, STNDAREA, RDACCESS, STARTYR, STANDWT, NODES | `ppe_ldev!` | test_ppe_landscape_runs: p8, q9 |
-| ppldx | policy variables in expressions | `ppe_ldx` | test_ppe_landscape_runs: p1-p4, q1 |
+| ppldx | policy variables in expressions | `ppe_ldx` | test_ppe_landscape_runs: p1-p4, q1; p9, last testset |
 | add1 | next letter/number of an internal stand number | `ppe_add1` | test_ppe_add1; test_ppe_landscape_runs: q10 |
 
 ### Output
@@ -121,8 +121,8 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
 | yields | YIELDS keyword | `ppe_yields!` | test_ppe_landscape_runs: all |
-| cmadds | sum of a composite | `ppe_cmadds!` | test_ppe_landscape_runs: all |
-| cmprt2 | composite table | `ppe_cmprt` | test_ppe_landscape_runs: all |
+| cmadds | sum of a composite | `ppe_cmadds!` | test_ppe_landscape_runs: all; test_ppe_composite_oracle |
+| cmprt2 | composite table | `ppe_cmprt` | test_ppe_landscape_runs: all; test_ppe_composite_oracle |
 | bygrps | groups | `ppe_bygrps` | test_ppe_landscape_runs: q2, q3 |
 | ppclop | close a group | `ppe_close_heading!` | test_ppe_landscape_runs: all |
 | pplabs | labels in the report | `ppe_pplabs` | test_ppe_landscape_runs: all |
@@ -144,14 +144,14 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 | hvinit | defaults | `PpeHarvest()` | test_ppe_landscape_runs: all |
 | hvin, hvalid | policy reader | `ppe_hvin!`, `ppe_hvalid!` | test_ppe_landscape_runs: p1-p8 |
 | hvaloc | policies of a master cycle | `hvaloc!`, `ppe_hook!` | test_ppe_landscape_runs: p1-p8, q6, q7 |
-| hvsel | selection of stands | `ppe_hvsel!` | test_ppe_landscape_runs: p1-p8 |
+| hvsel | selection of stands | `ppe_hvsel!` | test_ppe_landscape_runs: p1-p8; m1-m3 (equal priorities); test_ppe_harvest |
 | hvstsl | selection status of a stand | `ppe_hvstsl!` | test_ppe_landscape_runs: p1-p4 |
 | hvreps | split stands for an exact target | `hvreps!` | test_ppe_landscape_runs: p1, p3, q9 |
 | hvfxlb | labels and weights after the cycle | `hvfxlb!` | test_ppe_landscape_runs: p1-p4 |
 | hvupst | status of a new stand | `hvupst!` | test_ppe_landscape_runs: q9, p3 |
 | hvhrv1, hvthn1 | was the stand cut or thinned | `_ppe_hvhrv1!` | test_ppe_landscape_runs: p1-p8 |
-| hvccut | is it a clear cut | `hvccut` | test_ppe_landscape_runs: p7 |
-| hvcntg, spcntg | contiguous clear cut area | `hvcntg`, `spcntg!` | test_ppe_landscape_runs: p7 |
+| hvccut | is it a clear cut | `hvccut` | test_ppe_landscape_runs: p7; test_ppe_harvest |
+| hvcntg, spcntg | contiguous clear cut area | `hvcntg`, `spcntg!` | test_ppe_landscape_runs: p7; test_ppe_harvest_lhvmxc |
 | hvdnsl, hvnedn, pppden | density of the neighbours | `ppe_hvdnsl!`, `ppe_hvnedn!`, `_ppe_dens!` | test_ppe_landscape_runs: p8, v_*_n |
 | hvproj | projected yields for an external selection | `ppe_hvproj!`, `ppe_hvext_priority!`, `ppe_hvext_selected!` | test_ppe_landscape_runs: q6, q7 |
 | hvlbwt | policy labels | `_ppe_setlab!` | test_ppe_landscape_runs: p1-p4 |
@@ -164,7 +164,7 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 |---|---|---|---|
 | splaar, splads, splaex, splait, splalo, splard | sizes and locations | `ppe_splaar`, `ppe_splads`, `ppe_splaex!`, `splait!`, `splard!` | test_ppe_landscape_runs: p7; test_ppe_beetle_runs |
 | spnbbd, spnbed, spnbex, spnbit, spnbrd | neighbours | `ppe_spnbbd`, `ppe_spnbex!`, `spnbit!`, `spnbrd!`; spnbed has no caller | test_ppe_landscape_runs: p7 |
-| sprdis, sprdit, sprdrd | road distances | `sprdis`, `sprdit!`, `sprdrd!` | test_ppe_landscape_runs: p8 |
+| sprdis, sprdit, sprdrd | road distances | `sprdis`, `sprdit!`, `sprdrd!` | test_ppe_landscape_runs: p8; test_ppe_harvest |
 | spextr, spbsrx, sparls, prtspa, spasgn | extremes, search, listings | `ppe_spbsrx`, `ppe_splaex!`; sparls prtspa spasgn manage the space of the direct access file: not needed | test_ppe_search; test_ppe_landscape_runs: p7 |
 
 ### Group parameters
