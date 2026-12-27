@@ -3,7 +3,7 @@
 Run from this directory:  python3 make_goldens.py [/path/to/reference/bin]
 Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and docs/patches/insects_*.patch applied.
 <v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, th THINBBA, fi SIMFIRE
-in cycles 1 and 3, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
+in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).
 Writes <case>.txt.gz, the main report and every other text file of the run with version, date and time masked, and tables.sha256 as in
 ../insects. The unformatted graph file fort.20 of POPDYN is left out."""

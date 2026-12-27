@@ -216,8 +216,14 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     return (data..., ord, strata = str, oks, covers, nstr, tprob, cover)
 end
 
-function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclass_thresh, after_cuts::Bool = false)
+function structure_class(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, ffe::Bool = false)
     th = thresh
+    # SDI and its maximum: before the cuts SDIBC / BTSDIX, after them SDIAC / ATSDIX, all of the list as it is now. FMSSTAGE
+    # (`ffe`) takes SDIAC / ATSDIX as GRINCR stored them after this cycle's cuts, before any fire (sstage.f:149-151).
+    # MEASURED FVScr_up 31673493010690 2003: after the SIMFIRE XSDI is still 463.3.
+    kept = ffe && s.density.sdi_cycle == s.control.cycle
+    sdimx = kept ? s.density.atsdix : stand_sdimax(s)
+    xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
     st = _ss_strata(s; thresh = thresh, after_cuts)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
@@ -225,17 +231,19 @@ function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclas
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the
     # stratification (so it fires even when the lone tree forms no OK stratum). Cover < CCMIN% of an acre
     # (435.6 = 0.01·43560 sq ft) ⇒ class 0 (or SI=1 if TPA≥TPAMIN); else SSD→1, SAW→2 (SE→SI demote when the
-    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. (FVS uses SDIAC here; for a lone-tree no-cut stand SDIAC=SDIBC,
-    # so the same _event_bsdi as the nstr==1 path.)
+    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. The SDI is SDIAC even before the cuts, when it is still the last cycle's
+    # (sstage.f:252; fvs.f:451 sets it to SDIBC for the last report).
     if st.n == 1
         wk6 = st.crarea32[1]; tpa1 = st.tpa[1]; dbh1 = st.dbh[1]
         tpamin = Float64(th[5])
+        old = !ffe && !after_cuts && s.density.sdi_cycle >= 0 && s.control.cycle < s.control.ncycle_eff
+        sdi1 = old ? s.density.sdiac : xsdi
         cls = if wk6 < 435.60f0 * Float32(th[4])                 # sstage.f:245 WK6 .LT. 435.60*TMPCCM (REAL)
             tpa1 >= tpamin ? 1 : 0
         elseif dbh1 < ssdbh
             1
         elseif dbh1 < sawdbh
-            (_event_bsdi(s) < (0.01f0 * Float32(th[6])) * Float32(stand_sdimax(s))) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
+            (sdi1 < (0.01f0 * Float32(th[6])) * sdimx) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
         else
             5
         end
@@ -263,8 +271,7 @@ function structure_class(s::StandState; iba::Int = 1, thresh = s.control.strclas
             cls = 2
             # PCTSMX SE→SI demotion (sstage.f:154,544-550): XBAMAX = BTSDIX = the per-cycle SDICAL stand
             # MaxSDI (grincr.f:240), NOT the user BAMAX keyword. SDIBC < 0.01·PCTSMX·MaxSDI → demote to SI.
-            xbamax = Float64(stand_sdimax(s))
-            (_event_bsdi(s) < 0.01 * pctsmx * xbamax) && (cls = 1)
+            (xsdi < 0.01f0 * Float32(pctsmx) * sdimx) && (cls = 1)
         else
             cls = dmind < 3.0 ? 6 : 5
         end

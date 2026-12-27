@@ -1,0 +1,1 @@
+update FVS_TREEINIT_COND set PRESCRIPTION = 1 + rowid % 3 where STAND_CN = '196378260020004'

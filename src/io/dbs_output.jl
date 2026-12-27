@@ -1679,8 +1679,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
     return dbpath
 end
 
-# FVS_TreeList schema (dbstrls.f). The columns FVSjl fills directly; the few not yet
-# computed (TreeVal/SSCD/PtIndex/MortPA/MistCD/MDefect/BDefect/EstHt/ActPt) are nullable.
+# FVS_TreeList schema (dbstrls.f).
 const _FVS_TREELIST_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_TreeList(
   CaseID text not null, StandID text not null, Year int, PrdLen int, TreeId text,

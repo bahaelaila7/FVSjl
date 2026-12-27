@@ -1,9 +1,8 @@
 # =============================================================================
 # volume.jl (inlandempire) — IE volume (chunk 8). Region-1 NVEL. Merch standards IDENTICAL to KT
 # (ie/grinit.f: TOPD=4.5/DBHMIN=7, sp7=6; BFTOPD=4.5/BFMIND=7, sp7=6; stump=1). sp1-14,23 use Flewelling
-# FW2 (I00FW2W<fia>, reuse cr_fw2_vol); sp15-22 (PM/RM/PY/AS/CO/MM/PB/OH) use DVE/Behre (reuse cr_dve_vol;
-# Behre sp17 deferred). VOLEQ strings DUMPED from the live binary (VOLEQDEF VAR='IE', forest 118).
-# NOTE: VOLEQDEF is forest-keyed; this is the forest-118 (iet01) default — a full voleqdef port covers all forests.
+# FW2 (I00FW2W<fia>, reuse cr_fw2_vol); sp15-22 (PM/RM/PY/AS/CO/MM/PB/OH) use DVE/Behre (cr_dve_vol; sp17 Behre). VOLEQ strings DUMPED from the live binary (VOLEQDEF VAR='IE', forest 118).
+# NOTE: VOLEQDEF is forest-keyed; this is the Region-1 list; Colville (Region 6) has its own below.
 # =============================================================================
 
 # IE per-species VOLEQ (dumped from live FVSie sitset VEQNNC, forest 118).

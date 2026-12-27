@@ -149,8 +149,8 @@ function kw_cycleat!(s::StandState, rec::KeywordRecord)
 end
 
 # STRCLASS (ksstag.f): activate the stand structural-stage classification (SSTAGE) + optionally
-# override its thresholds. Field 1 = print code (0 = compute but don't print, else print — we always
-# compute; the per-cycle `.out` report is Chunk D-report, deferred). Fields 2-7 override
+# override its thresholds. Field 1 = print code (0 = compute but don't print, else print; the
+# table of the main report is mr_strclass_head! and what follows it in io/report_tables.jl). Fields 2-7 override
 # GAPPCT/SSDBH/SAWDBH/CCMIN/TPAMIN/PCTSMX. The class is then available as the event-monitor
 # variables BSCLASS/ASCLASS (structural class), BSTRDBH/ASTRDBH (uppermost-stratum DBH),
 # BCANCOV/ACANCOV (canopy cover).
@@ -215,11 +215,8 @@ end
 # used by the LSTART calibration — field 1 = IDG (diameter data type: 0 none/increment, 1/3 = the DG
 # field is past DBH → PDBH, 2 = increment), 2 = FINT (DG measurement period), 3 = IHTG (height data
 # type), 4 = FINTH (HTG period), 5 = FINTM (mortality period). Defaults IDG/IHTG=0, periods=5 — which
-# is FVSjl's current bit-exact behaviour (the DG field is the increment over 5 yr). The captured
-# params are stored; the IDG=1/3 past-DBH interpretation + non-default FINT scaling are the WK3
-# past-DBH calibration chunk (intree.f:531-537 / dgdriv.f:330) — they CHANGE the calibration, so they
-# are deferred until validated against a purpose-built past-DBH / non-5-yr-FINT scenario (the WK3
-# residual area, sp33/65), not wired blind.
+# reads the DG field as the increment over 5 years. IDG 1/3 (past DBH, intree.f:531-537) and the other FINT values
+# enter through the tree reader and the LSTART calibration (dgdriv.f:330).
 function kw_growth!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     pr[1] && (s.control.growth_idg = nint(v[1]))

@@ -162,6 +162,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
+            if s.control.cycle > 0                           # the sums over the shorter list would round differently
+                point_density!(s)
+                d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
+            end
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
@@ -170,6 +174,9 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
     t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
+    if save_ptbal && d.ptbal_stale_n > 0 && t.n < n0
+        resize!(d.pct_stale, t.n); copyto!(d.pct_stale, 1, t.crown_ratio, 1, t.n)
+    end
     t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
     return r
 end
@@ -557,7 +564,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
-        rem = _cuts_pctile_removals!(s)             # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
+        # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
+        # trees from a removal of zero)
+        tcut_pos && (rem = _cuts_pctile_removals!(s))   # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
@@ -602,7 +611,7 @@ end
 
 # SPECPREF (cuts.f label_1200): set the per-species cut preference IORDER (added to
 # the RDPSRT priority, so a higher value ⇒ that species is removed first). params[1]
-# = species (>0 single, 0 all, <0 group via SPGROUP — group path pending), params[2]
+# = species (>0 single, 0 all, <0 SPGROUP group), params[2]
 # = preference value.
 function _apply_specpref!(s::StandState, act::ScheduledActivity)
     isp = unsafe_trunc(Int, act.params[1]); pref = unsafe_trunc(Int32, act.params[2])   # IFIX / INT

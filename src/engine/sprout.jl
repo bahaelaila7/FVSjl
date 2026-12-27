@@ -1016,6 +1016,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             # 1536031362290487, three SIMFIREs: 2052 QA suckers with Ht2TDCF up to 71 ft on 1.9 inch stems).
             t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
+            t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
             zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
             t.old_random[n]  = 0f0; t.old_crown_pct[n] = 0f0

@@ -127,7 +127,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         d, h, hg = rec.dbh, rec.height, rec.ht_growth
         (metric && !site) && (d *= 0.3937f0; h *= 3.28084f0; hg *= 3.28084f0)
         (!site && rec.mort_code != 8 && h > 0f0 && h < 4.5f0 && d == 0f0) && (d = 0.1f0)
-        return (Int32(icr), h, hg, d)
+        return (Int32(icr), h, hg, d, Int32(rec.cut_code))
     end
 
     # intree.f:149-161: the DECAYCD correction follows DBSTREESIN, which for a tree FILE returns at once (dbstreesin.f:38-41)
@@ -232,7 +232,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
-            slot = (Int32(0), 0f0, 0f0, 0f0)
+            slot = (Int32(0), 0f0, 0f0, 0f0, Int32(0))
             room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)
             continue
         end
@@ -254,7 +254,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
 
     if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
         k = t.n + 1
-        t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k] = slot
+        t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], t.stale_cut[k] = slot
     end
     # append the dead records after the live ones (indices n+1 : n+ndead)
     t.ndead = 0

@@ -6,10 +6,8 @@
 # HHT = exp(PN + disp·σ_sp), where disp = EMSQR·DILATE·BNORM (the estab-engine
 # lognormal dispersion). Special species take fixed heights (0.5 or 5.0 ft).
 #
-# This is the height model only (coefficients + kernel). Wiring into the shared
-# establish! engine (supplying AGE/BAA/IHTSER/IPREP/IPHY + _IE_ES_XMIN/HHTMAX +
-# the draw window) + validation vs pure_DF_est is the next step. Not yet
-# dispatched — inert until establish! gets an InlandEmpire branch.
+# This is the height model (coefficients + kernel); establish! supplies AGE/BAA/IHTSER/IPREP/IPHY, _IE_ES_XMIN/HHTMAX
+# and the draws.
 # =============================================================================
 
 # ie/blkdat.f establishment constants:
@@ -2015,8 +2013,8 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # PROB1 = logistic(PN + ESB - ESB1)·STOADJ (estab.f:579-580); esb_shift = ESB-ESB1 (inventory calibration).
     # STOADJ = the STOCKADJ keyword multiplier (default 1.0 ⇒ inert). estab.f:578 clamps STOADJ≥0.001 before the
     # multiply. NOTE: STOADJ<0.0001 (STOCKADJ 0.0, as NATURAL implies) takes a SEPARATE estab.f branch (GO TO
-    # 137/229/163 — no stocking model) which jl reaches via its scheduled-NATURAL path, NOT this tally; so the
-    # ≈0 case is out of scope for this multiply. The clamp keeps any positive keyword value faithful.
+    # 137/229/163 — no stocking model) which the caller takes before it gets here
+    # (`est.stoadj < 0.0001f0`).
     sa = Float32(stoadj); sa < 0.001f0 && (sa = 0.001f0)
     # estab.f:579 FTEMP=1.0/(1.0+EXP(-(PN+ESB-ESB1(NCOUNT)))) — left to right, (PN+ESB)−ESB1, when ESB/ESB1 are known;
     # else the combined shift (no calibration: shift 0 ⇒ PN exactly).
@@ -2026,9 +2024,8 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
     # estab.f:581-582 clamp FTEMP (=PROB1) to [0.0001, 0.9990] AFTER the STOADJ multiply. Critical when STOADJ>1 (or a
     # high-PN stand) would drive the logistic·STOADJ product past 1 — PROB1 sits in the NSTORE denominator (tpacre/
     # (prob1·300)), so an uncapped prob1>1 shrinks NSTORE and makes ingrowth OVER-book (measured: STOCKADJ 2.0 → jl
-    # +588 TPA vs oracle −251 before this clamp). estab.f:583 additionally floors FTEMP at the plot's PNN(NCOUNT)+
-    # 0.0001 (existing per-plot stocking prob); jl's prob1 is a stand-level scalar so that per-plot floor isn't
-    # represented here — inert wherever prob1 ≥ the plot's PNN (the usual case; verified on the under-stocked fixture).
+    # +588 TPA vs oracle −251 before this clamp). estab.f:583 then raises FTEMP to the plot's PNN(NCOUNT)+0.0001 where
+    # that is larger: applied per plot below (`pnn`).
     prob1 < 0.0001f0 && (prob1 = 0.0001f0)
     prob1 > 0.9990f0 && (prob1 = 0.9990f0)
     # Per-IPREP PROB1 for the DISTURBANCE tally's per-plot IPPREP sampler (estab.f:572 ESTOCK carries a per-IPREP
@@ -3216,6 +3213,7 @@ function _ie_book_natural!(s::StandState, bk, bi::Int)::Bool
     # record's (n=0 ⇒ slot 1) — kept its top-kill, so the ES record reported TruncHt 28 (303115495489998).
     t.trunc[n]       = Int32(0)
     t.defect[n]      = Int32(0); t.special[n] = Int32(0)
+    t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
     t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
     zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.sort_key[n]    = Float64(n)

@@ -42,7 +42,7 @@ cover type + live fuels and load the initial dead fuels once (`fmcba!`), then ru
 loop `nyrs` times — decay (`fmcwd!`) + litterfall and woody breakage (`fmcadd_*`). The tree crowns
 are held at the cycle's start (their end-of-previous-cycle state, as FVS records them). No-op unless
 FFE is active. This is what makes the Stand Carbon Report's dead/down-wood/floor pools evolve across
-grown cycles (validated bit-exact on carbon_jenkins). Snag-debris falldown (CWD2B) is still pending.
+grown cycles. Falling snag debris (CWD2B) is added by the snag code.
 """
 const _FM_CRDCAY = 0.0425f0   # dead coarse-root decay rate per year (fminit.f:918)
 

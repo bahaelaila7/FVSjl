@@ -222,9 +222,8 @@ read-only (a local copy is mutated, mirroring the COLCOM array). CURRMR comes fr
 CURRMORT keyword; GREINF comes from the treelist MPB damage codes (dampro.f→MPBDAM: a tree is
 successfully attacked when any (agent,severity) pair == (2,3); mpsdlp.f sums live infested PROB
 into GREINF by COLIND class). `mpb_go!`/`mpb_cup!` builds `greinf` from `t.damage` when `linvmr` — the
-cycle-1 mortality delta matches the FVSie_lpmpb oracle (test_lpmpb_damage.jl). The dead/recent-
-mortality tree → CURRMR split (mpsdlp.f:500, GROSPC/FINT-adjusted) is not yet separated out;
-loadable-stand attacked trees are live. CURRMORT keyword `currmr` still drives the other branch.
+cycle-1 mortality delta matches the FVSie_lpmpb oracle (test_lpmpb_damage.jl). The
+recent-mortality trees go to CURRMR there (mpsdlp.f:500); the CURRMORT keyword's `currmr` drives the other branch.
 """
 mpb_colmod(start::Vector{Float32}, numyrs::Int; kw...) = mpb_colrun(start, numyrs; kw...).green
 
@@ -525,7 +524,7 @@ function mpb_go!(s::StandState)
         return nothing
     end
     due && op_find!(s, 555) > 0 && op_done!(s, 1, yr)
-    e.nlp = length(lpidx); m.lpopdy && (e.tprob = _dftm_tprob(s))
+    e.nlp = length(lpidx); m.lpopdy && (e.tprob = s.density.tprob)
     m.lepi || (r.prob[icyc] = mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp,
                                          Int(m.istdt), icyc, yr) * m.prbscl)
     protbk = r.prob[icyc]

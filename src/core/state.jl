@@ -1254,10 +1254,20 @@ mutable struct Density
     # IND at MORTS, for MSBMRT (_msbmrt!): the last sort before REGENT moved the DBH of the trees below 4.5 ft. Set by grow_cycle! every cycle, empty when MSBMRT
     # cannot run.
     morts_ind::Vector{Int32}
+    # PCT of the same last DENSE, by record after that TREDEL (tremov.f moves PCT with its record)
+    pct_stale::Vector{Float32}
+    # BA, AVH, RMSQD, RELDEN, TPROB and, one point after the other, PTBAA, PCCF, PTPA of the same last DENSE (empty = none saved)
+    dense_stale::Vector{Float32}
+    tprob::Float32               # trees per acre as the last DENSE summed them (TPROB)
+    # SDIAC and ATSDIX as GRINCR stores them after CUTS (grincr.f:332-333) and the cycle they belong to (-1 = none yet). The
+    # FFE's FMSSTAGE reads them all cycle long, so a fire that kills trees does not change them.
+    sdiac::Float32
+    atsdix::Float32
+    sdi_cycle::Int32
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[])
+                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, Int32(-1))
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
@@ -2160,7 +2170,7 @@ abstract type AbstractMpbState end
 # Forward declaration for the Western Spruce Budworm (WSBWE) defoliation model
 # state; concrete `WsbweState` is in engine/wsbwe.jl (included after this file).
 # `nothing` until a WSBW keyword block activates it — inert for every non-WSBWE
-# run. Stand-level; the defoliation effect seam is deferred, so no engine seam.
+# run. Stand-level.
 abstract type AbstractWsbweState end
 
 # Forward declaration for the COVER understory/canopy-cover REPORT extension (covr/
@@ -2193,7 +2203,7 @@ mutable struct StandState{V<:AbstractVariant}
     wpbr::Union{AbstractWpbrState,Nothing}             # White Pine Blister Rust (WPBR) canker model; nothing until BRUST
     wwpb::Union{AbstractWwpbState,Nothing}             # Westwide Pine Beetle (WWPB) model; nothing until BMIN (stand-level output block; inert)
     mpb::Union{AbstractMpbState,Nothing}               # Mountain Pine Beetle (LPMPB) model; nothing until MPB (Cole rate-of-loss mortality seam)
-    wsbwe::Union{AbstractWsbweState,Nothing}           # Western Spruce Budworm (WSBWE) defoliation model; nothing until WSBW (stand-level; inert reader, effect seam deferred)
+    wsbwe::Union{AbstractWsbweState,Nothing}           # Western Spruce Budworm (WSBWE) defoliation model; nothing until WSBW (stand-level)
     cover::Union{AbstractCoverState,Nothing}           # COVER understory/canopy-cover REPORT extension; nothing until COVER (report-only, INERT for growth/mort)
     svs::Any                                           # SVSState (SVDATA/SVDEAD/FMSVCM) once SVSTART ran with SVS on; else nothing
 end

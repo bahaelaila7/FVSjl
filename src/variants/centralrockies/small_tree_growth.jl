@@ -124,7 +124,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
     scale2 = htg_period(s.variant) / fnt                            # SCALE2 = YR/FNT (cr/regent.f:171; YR = 10, cr/blkdat.f:126)
     dgsd = s.control.dg_sd
     # density modifier PCTRED from AVHT * CCF (regent.f:185-190)
-    ccf = stand_ccf(s); avht = p.avg_height
+    ccf = p.relative_density; avht = p.avg_height
     x = avht * (ccf / 100.0f0); x > 300.0f0 && (x = 300.0f0)
     pctred = _CR_AB[1] + x*(_CR_AB[2] + x*(_CR_AB[3] + x*(_CR_AB[4] + x*(_CR_AB[5] + x*_CR_AB[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)

@@ -214,7 +214,7 @@ end
     height_growth!(s, ::Olympic; scale=1.0f0)
 
 op/htgf.f per-tree periodic height increment into `trees.ht_growth`. ORGANON trees (IORG=1) get
-HTG=SCALE·XHT·HGRO·exp(HTCON) from the NWO engine (not implemented here — skipped, left 0). RW(17)
+HTG=SCALE·XHT·HGRO·exp(HTCON) from the NWO engine (organon_apply_growth! writes it; skipped here). RW(17)
 uses the LTHTG special form. Requires the tree's `diam_growth` (DG) already computed.
 """
 function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)

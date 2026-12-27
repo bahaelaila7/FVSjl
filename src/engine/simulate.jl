@@ -215,9 +215,8 @@ function setup_growth!(s::StandState)
         crown_init_lstart_dead_inclusive!(s)  # canada/bc/cratet.f:529+ `IF(MISSCR)CALL CROWN` over the live AND the
                                           # cycle-0 dead records, against the same backdated dead-inclusive DENSE
                                           # (bc/cratet.f:206 `LBKDEN = IDG.LT.2`). jl had NO LSTART crown call for BC
-                                          # at all — the same defect KT and OC had. The sub-2cm DUBSCR route inside
-                                          # bc/crown.f stays deferred (documented), so this dubs the >=2cm
-                                          # missing-crown records via the V3 PCR model.
+                                          # at all — the same defect KT and OC had. Records of 2 cm and more take the V3 PCR model, smaller ones
+                                          # DUBSCR (britishcolumbia/crown.jl).
         calibrate_diameter_growth!(s; scale = dgscale)
         dm_init!(s)                       # #196 C1: seed NEWSPRED per-tree initial DMR from damage codes (inert until C6)
     elseif s.variant isa Klamath
@@ -456,7 +455,7 @@ function compute_density!(s::StandState; cratet_ind::Bool = false)
     # the compacted, re-sorted list rounds differently (MEASURED FVStt_up ttfs RRTYPE 3 + SIMFIRE 2002, instrumented
     # tt/dgf.f:566 cycle 2: RMSQD 0x411C9BC4 = the 1164-record DENSE, jl's fresh 1118-record sum 0x411C9BC3 ⇒ aspen DG
     # 8-16 ULP on 6 records).
-    s.plot.qmd = stand_qmd(s)
+    s.plot.qmd = stand_qmd(s); s.density.tprob = stand_tprob(s)
     point_basal_area!(s; cratet_ind = cratet_ind)
     point_density!(s)                  # PCCF/PTPA per point (regen crown ratio + TCONDMLT weights)
     stand_pct!(s; cratet_ind = cratet_ind)  # PCT = stand BA percentile (for DGF competition)
@@ -1274,9 +1273,18 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
     let d = s.density
+        d.ptbal_stale_n > 0 || empty!(d.dense_stale)         # a thin removed trees: DENSE ran again
         if d.ptbal_stale_n > 0
             copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = 0
+            # ... and its PCT, summed over the uncompacted list (another order among equal diameters ⇒ 1 ULP)
+            (s.control.cycle > 0 && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
         end
+        if !isempty(d.dense_stale)
+            p = s.plot; x = d.dense_stale; np = length(d.point_ba)
+            p.basal_area, p.avg_height, p.qmd, p.relative_density, d.tprob = x[1], x[2], x[3], x[4], x[5]
+            copyto!(d.point_ba, 1, x, 6, np); copyto!(d.point_ccf, 1, x, 6 + np, np); copyto!(d.point_tpa, 1, x, 6 + 2np, np)
+        end
+        empty!(d.pct_stale); empty!(d.dense_stale)
     end
     # ECON: ECSETP (fvs.f:148, once before cycling — default STRTECON at IY(1), revenue-class sort) then
     # ECSTATUS(…,0) (grincr.f:273, cycle start before CUTS). Inert unless an ECON block is active.
@@ -1359,6 +1367,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
     crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
+    s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
@@ -1551,7 +1560,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # fuel loop), run on the TRIPLEd list (`stash`) when the cycle triples. On a mis_post cycle the spread runs post-TRIPLE,
     # so the pass waits for it there (fmm_late): FMSNAG's FMR6HTLS draws follow the spread's (MEASURED FVSso_g16
     # 374286168489998 SALVAGE cycle 0: the seam annual loop ran before the spread ⇒ 2025 Standing_Dead 3.243 vs live 3.783).
-    fmm_late = mis_post && fmmain_hook !== nothing
+    # The insect models too (TMCOUP and BWECUP, gradd.f:101-108) come before it: FMMAIN sees their top-kill and crowns.
+    seam_late = mis_post || (ins && !_ffe_kill_due(s))
+    fmm_late = seam_late && fmmain_hook !== nothing
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
     s.control.fatal && return _FATAL_GROW            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
@@ -1590,7 +1601,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (mis_post) the PotFire sampler waits for the spread's draws and runs in that block on the tripled full-PROB
     # list (MEASURED FVSem_g16 196378260020004 2012 FMPTRH: RANNGET 2036729867 = jl's state after the spread, jl ran
     # at 431495394 before it ⇒ PTorch_Mod 0.13873 vs live 0.25494).
-    pofl_late = mis_post && pofl_hook !== nothing
+    pofl_late = seam_late && pofl_hook !== nothing
     # The deferred FFE annual loop (fuel_period: FMSNAG/FMCWD/FMCADD, fmmain.f:228) is part of the same gradd.f:118
     # FMMAIN, so on a mis_post cycle it too waits for MISTOE's spread draws and runs on the tripled full-PROB list:
     # FMSNAG's FMR6HTLS draws start from the main-stream state AFTER the spread (MEASURED FVSso_g16 374286168489998
@@ -1598,7 +1609,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # On a mis_post cycle the post-TRIPLE block runs it (fuel_late); any other non-fire tripling cycle runs it here on the
     # scratch tripled copy (core-resid-2 8986b2eb).
     pf_fire_cyc = _ffe_kill_due(s)          # (fixed before the burn; the burn itself retires the SIMFIRE)
-    fuel_late = mis_post && fuel_period !== nothing
+    fuel_late = seam_late && fuel_period !== nothing
     pf = (carbon_hook !== nothing || fuel_period !== nothing || pofl_hook !== nothing) ?
          (st -> (pofl_hook === nothing || pofl_late || pofl_hook(st, _fire_due(st) ? nothing : stash);
                  carbon_hook === nothing || carbon_hook(st);
@@ -1667,6 +1678,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
         insect_gradd!(s, wk2i, fint)
+        fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
+        pofl_late && pofl_hook(s, nothing)
+        s.control.fatal && return _FATAL_GROW
+        fuel_late && ffe_fuel_update!(s, fuel_period)
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
@@ -1838,7 +1853,13 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
                 seam && wwpb_barrier.post(s, full, wk2t)
-                ins && (wk2i = insect_gradd!(s, wk2t, fint))
+                if ins
+                    wk2i = insect_gradd!(s, wk2t, fint)
+                    fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
+                    pofl_late && pofl_hook(s, nothing)
+                    s.control.fatal && return _FATAL_GROW
+                    fuel_late && ffe_fuel_update!(s, fuel_period)
+                end
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end

@@ -225,8 +225,7 @@ function dgf!(s::StandState, ::EasternMontana)
         if sp == 4 || sp == 5
             # NI section (LM/LL, em/dgf.f:563-566): BAL uses BA100=BA/100; no PCCF/RELDEN²/DGLCCF terms. conspp
             # carries the sp4 CCF = base DGCCF(4)+line-489 addition (BOTH −0.199592, see em_dgcons!). VALIDATED
-            # 2026-08-12 vs FVSem_g16 on a real LM FIA stand (DDS bit-exact for the CCF-dominated terms; small
-            # residual on mid-DBH from the BAL PCT=crown_ratio approximation, shared with the main-conifer path).
+            # 2026-08-12 vs FVSem_g16 on a real LM FIA stand. (`t.crown_ratio` holds PCT, the basal area percentile.)
             bal100 = (1f0 - t.crown_ratio[i] / 100f0) * (ba / 100f0)
             dds = conspp + EM_DGLD[sp] * ald + EM_DGBAL[sp] * bal100 +
                   cr * (EM_DGCR[sp] + cr * EM_DGCRSQ[sp]) + c.dg_dsq[sp] * d * d +

@@ -927,8 +927,8 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     uttt = s.variant isa Teton || s.variant isa Utah
     # tt/ut fmcfmd.f:381-383: UT/TT call FMSSTAGE with the common TPAMIN/CCMIN/PCTSMX/SAWDBH/SSDBH/GAPPCT (the
     # STRCLASS/KSSTAG values), only CR hard-codes the Oct-04 workshop set (:388-398).
-    ifmst = uttt ? structure_class(s).class :
-                   structure_class(s; thresh = (20f0, 5f0, sawdbh, 5f0, 200f0, 30f0)).class
+    ifmst = uttt ? structure_class(s; ffe = true).class :
+                   structure_class(s; ffe = true, thresh = (20f0, 5f0, sawdbh, 5f0, 200f0, 30f0)).class
     fmavh = stand_top_height(s)                    # FMAVH (UT/TT MCCT/LPCT rules)
     tiny = 0f0                                     # TINY: set on a loopback into PJCT when SMALL ≤ 0
     imodty = Int(s.plot.model_type)

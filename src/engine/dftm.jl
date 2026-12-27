@@ -231,9 +231,7 @@ given a regional one. Three `IPRBMT` methods:
 * method 3: like method 2 without the ash term.
 
 `pgfba` is Σ(0.005454154·DBH²·PROB) over the grand-fir records / BA. Float32
-throughout to mirror the REAL Fortran. DETERMINISTIC — no TMRANN draw. NOT yet
-engine-wired (awaits the DFTMGO seam that supplies RELDEN/RELDSP/TPROB/PGFBA);
-unit-tested against hand-computed logistics.
+throughout to mirror the REAL Fortran. DETERMINISTIC — no TMRANN draw.
 """
 function dftm_otpr(iprbmt::Integer, topo::Float32, tmashd::Float32;
                    elev::Float32 = 0.0f0, slope::Float32 = 0.0f0, aspect::Float32 = 0.0f0,
@@ -1259,22 +1257,22 @@ function dftm_ops!(s::StandState)
     return
 end
 
-"TPROB as DENSE sums it."
-_dftm_tprob(s::StandState)::Float32 = foldl((x, i) -> x + s.trees.tpa[i], _dense_order(s); init = 0f0)
-
 "TMOTPR (tmotpr.f) for the stand as it is now."
 function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
     p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees
     if d.iprbmt == 1
-        isempty(insect_sp_records(s, idf)) && return 0f0
+        isempty(_dftm_go_records(s, idf)) && return 0f0
         return dftm_otpr(1, d.topo, d.tmashd; elev = p.elevation, slope = p.slope, aspect = p.aspect, relden = p.relative_density,
-                         reldsp3 = mpb_lp_ccf(s, idf), reldsp4 = mpb_lp_ccf(s, igf), tprob = _dftm_tprob(s))
+                         reldsp3 = mpb_lp_ccf(s, idf), reldsp4 = mpb_lp_ccf(s, igf), tprob = s.density.tprob)
     end
     p.basal_area <= 0f0 && return 0f0
     pgfba = 0f0
-    for i in insect_sp_records(s, igf); pgfba = pgfba + 0.005454154f0 * t.dbh[i]^2 * t.tpa[i]; end
+    for i in _dftm_go_records(s, igf); pgfba = pgfba + 0.005454154f0 * t.dbh[i]^2 * t.tpa[i]; end
     return dftm_otpr(d.iprbmt, d.topo, d.tmashd; ba = p.basal_area, pgfba = pgfba / p.basal_area)
 end
+
+# DFTMGO comes after COMCUP (grincr.f:391), which `grow_cycle!` runs later: the records that COMCUP will delete do not count.
+_dftm_go_records(s::StandState, sp::Int) = filter!(i -> s.trees.tpa[i] > 1f-5, insect_sp_records(s, sp))
 
 """
     dftm_go!(s)
@@ -1298,7 +1296,7 @@ function dftm_go!(s::StandState)
     if (d.itmeth == 2 && prob <= 0.5f0) || (d.itmeth == 3 && dftm_rand!(d) >= prob)
         return done(-1)
     end
-    count(sp) = (r = insect_sp_records(s, sp); (length(r), foldl((x, i) -> x + t.tpa[i], r; init = 0f0)))
+    count(sp) = (r = _dftm_go_records(s, sp); (length(r), foldl((x, i) -> x + t.tpa[i], r; init = 0f0)))
     (idf, cntdf) = d.ldf ? count(Int(d.idfcod)) : (0, 0f0)
     d.ldf && (d.ldf = idf >= 1 && d.nclas[1] > 0 && cntdf >= 0.01f0)
     (igf, cntgf) = d.lgf ? count(Int(d.igfcod)) : (0, 0f0)
@@ -1340,7 +1338,7 @@ function dftm_biomass!(s::StandState, ltrip::Bool)
     fb = d.fbioms = zeros(Float32, ltrip ? 3n : n); pn = d.pcnewf = zeros(Float32, length(fb))
     cyc = Int(c.cycle)
     scaldg = 10.0f0 / Float32(cyc > 0 ? c.cycle_year[cyc+1] - c.cycle_year[cyc] : inventory_ifint(s))
-    copies = ltrip ? 3 : 1; m = Int(d.ibmtyp); tprob = m == 2 ? _dftm_tprob(s) : 0f0
+    copies = ltrip ? 3 : 1; m = Int(d.ibmtyp); tprob = m == 2 ? s.density.tprob : 0f0
     for (on, sp, df) in ((d.ldf, Int(d.idfcod), true), (d.lgf, Int(d.igfcod), false))
         on || continue
         ipt = insect_sp_records(s, sp)

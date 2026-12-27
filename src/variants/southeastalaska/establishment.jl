@@ -1119,6 +1119,6 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.iestat[n] = iestat
     t.tree_id[n] = Int32(AK_ES_IDCMP1 + itmp + n)
     t.sort_key[n] = Float64(n)
-    t.history[n] = Int32(0); t.cut_code[n] = Int32(0)
+    t.history[n] = Int32(0); t.cut_code[n] = t.stale_cut[n]
     return n
 end

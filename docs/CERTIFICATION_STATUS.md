@@ -81,6 +81,11 @@ blister rust in the variants that once had them. The tussock moth, POPDYN, GENDE
 because the FVS code has faults. BMIN is rejected with FVS11 as live does, outside landscape runs. Reasons and validation:
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
+Also closed on 2026-12-27: the text reports of the blister rust model (BROUT, BRTLST, BRCLST, CANFMT); ORGANON volumes for red alder plantations
+(model type 4); sawlog volume left over from a FIAVBC stand in a western run; the root disease input summary in the main report; and values
+FVS keeps between routines that FVSjl had recomputed (stand density after a fire, relative density after CUTS drops empty records, the cut code
+of a reused record slot, the fire model after an insect model in the same cycle). Cases: test/fixtures/whole_runs.
+
 ## What is not covered
 
 - **ACD (Acadian).** A separate variant in the FVS source tree. Out of scope by decision of the project owner.

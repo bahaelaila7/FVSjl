@@ -94,7 +94,7 @@ include("variants/britishcolumbia/species.jl")          # BC species block-data 
 include("variants/britishcolumbia/becset.jl")           # BC BEC-zone parse (habtyp) + sitset BAMAX table — chunk 2
 include("variants/britishcolumbia/site_index.jl")       # BC site/habitat (chunk 2): KODTYP→ITYPE + Stage SDImax
 include("variants/britishcolumbia/dg_coefficients.jl")  # BC V3 DG coeffs (ZNKONST/SSKONST) + matcher/DDS/bark — chunk 3
-include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!) — chunk 3 (not yet in simulate dispatch)
+include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!)
 include("variants/britishcolumbia/v2_sei.jl")           # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/V2SEICOR/JBECY/ITYPE)
 include("variants/britishcolumbia/v2_diameter_growth.jl") # BC V2-regime large-tree DDS formula (ESSF/MS/PP) — chunk 2b (task #133)
 include("variants/britishcolumbia/height_growth_coefficients.jl") # BC V3 HTG coeffs (LTHG/LTSP) + bc_v3_htg — chunk 4
@@ -106,7 +106,7 @@ include("variants/britishcolumbia/regent.jl")                   # BC small_tree_
 include("variants/britishcolumbia/mortality.jl")                # BC mortality!(::BritishColumbia): V3 FMRT tabular + LMRT logistic — chunk 7
 include("variants/britishcolumbia/volume.jl")                   # BC total cubic volume (Kozak taper: CFVOL→MIN→LOG) — chunk 8
 include("variants/britishcolumbia/newspred_shd.jl")             # BC NEWSPRED Shd1/ShdPtr encoded trajectory table (#196 C4)
-include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196) — C1 state+consts (not yet engine-wired)
+include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196)
 include("variants/britishcolumbia/crown_width.jl")           # BC FVS_TreeList crown width (national cwcalc.f BCMAP dispatch)
 include("variants/centralidaho/centralidaho.jl")     # CI singleton + registration (MAXSP 19) — chunk 0 scaffold
 include("variants/centralidaho/species.jl")          # CI species block-data init (ci/blkdat.f + grinit.f) — chunk 1
@@ -381,7 +381,7 @@ include("engine/lpmpb.jl")                # Mountain Pine Beetle (LPMPB) — key
 include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics path (GARBEL/SURFCE/MPBMOD epidemic) — deterministic, dump-replay validated
 include("engine/wsbwe.jl")                # Western Spruce Budworm: keywords (BWEIN), DEFOL, the damage model (BWECUP)
 include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
-include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr) — beachhead: CVCW crown-area dump-replay bit-exact; report path deferred (report-only, no RNG, INERT)
+include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr): report-only, no RNG
 include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
 include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE harness, USER-approved): BMDBHC + WwpbStand state + BMSDIT FVS→BM bridge (additive/inert until seam)
 include("engine/ppe_landscape.jl")        # PPE (Parallel Processing Extension) multi-stand landscape — faithful port of the PPMAIN mode-1 master-cycle control structure (recovered source); C11SRT stand order + HXINDX neighbors wired, area-weighted PPEXCM PTSTV1(1..9) aggregates over run_keyfile stands (additive/inert)

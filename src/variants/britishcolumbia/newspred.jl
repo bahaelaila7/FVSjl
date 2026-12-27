@@ -10,9 +10,7 @@
 #   (britishcolumbia/mortality.jl) via t.dmr + the BC C6 tables (BC_MIS_*). All ~27
 #   components unit-validated + the weave smoke-tested (healthy neighbours acquire DM).
 #   ENGINE-ACTIVE only when the NEWSPRED/MISTOE keyword fires (ms.active||newmod); every
-#   non-DM BC run stays .sum-INERT (validated). REMAINING: DMNTRD (cyc≥2 crown-third infection
-#   remap, gated off on first entry) + YSM multi-cycle validation (DB path crash-blocked ⇒
-#   inline TREEDATA reproducer). See docs/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
+#   non-DM BC run stays .sum-INERT (validated). See docs/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
 # =============================================================================
 
 # --- DMCOM PARAMETERs (canada/newmist/DMCOM.F77) ---
@@ -323,9 +321,7 @@ end
 # tripling/regen, but dm_init! only sized to the inventory count). The PERSISTENT infection state
 # (dmr + dminf pools) is preserved for the existing records + zero-filled for new ones; the per-cycle
 # arrays (newspr/newint/brkpnt/idmshp/dmrdmx — all recomputed each cycle) are (re)allocated to n.
-# ⚠ NOTE: after TRIPLING the new records are copies of parents, so their DM pools should mirror the
-# parent's — that per-copy DMINF propagation is a DMNTRD-class refinement (deferred); new records here
-# start uninfected, so a tripled infected stand slightly under-counts DM until DMNTRD lands.
+# TRIPLE's copies carry the parent's DMR (MISPUT) with empty pools (MISPUTZ), which DMNTRD fills the next cycle.
 # DMMTRX→DMCW (canada/newmist/dmcw.f:85): DMTRCW(I) = CRWDTH(I) — the base crown width as metric/base/cwidth.f last stored
 # it (fvs.f:207 at load, gradd.f:254 at the end of the previous cycle; TRIPLE copies it to a record's copies). DMTREG runs
 # from GRADD's MISTOE (gradd.f:96), before this cycle's CWIDTH. BC's CRWDTH is the national cwcalc.f BCMAP width
@@ -799,7 +795,7 @@ const BC_MIS_PMC = reshape(Float32[
 # is re-apportioned. GATED to cyc≥2 (ms.ntdn) — the first DMTREG entry has no previous breakpoint yet
 # (dmtreg.f:261). Uses ms.pbrkpt (last cycle's BrkPnt) vs the current ms.brkpnt (dm_fbrk! this cycle).
 # `Mult` scales density down as the crown ENLARGES (fixed infection count spread over more crown). BC has
-# no biocontrol pools (DMINF_BC unported/zero) so only the DMINF DEAD_BC pools (1:DM_NPOOL) are remapped.
+# no biocontrol pools (DMINF_BC stays zero, see above) so only the DMINF DEAD_BC pools (1:DM_NPOOL) are remapped.
 # Deterministic (no RNG). A tripled/regen record has pbrkpt≡0 ⇒ Σpbrkpt==0 ⇒ it is skipped (no remap the
 # cycle it is born — MISPUTZ zeros its PBRKPT), exactly as the Fortran GOTO 100 divide-by-zero guard.
 function dm_ntrd!(s::StandState)
@@ -1337,7 +1333,7 @@ _dm_setsp!(v::AbstractVector, isp::Int, x) = (isp > 0 ? (v[isp] = x) : fill!(v, 
 #  - DMBCA (opt 30) is always refused with FVS25 (below).
 #  - DMBCI (opt 29) loads the agent tables; they act only through activity 2010, so the run is unchanged once the stock
 #    echo crash is fixed (docs/FVS_SOURCE_BUGS.md). The three supplemental records ARE consumed (case bci).
-#  - DMSED 0 asks GETSED for a clock seed — not reproducible; FVSjl keeps the current stream.
+#  - DMSED 0 asks GETSED for a clock seed, so two runs differ, in FVS and here.
 #  - DMCAP far below the pool magnitude (DMCAP 1 on YSM029-265) drives the pools out of REAL*4 range: stock traps at
 #    dmcycl.f:510, the guarded FVSbc_dmfix at dmadlv.f:283 (IFld 1.5E38 + Loss 1.07E38); no finite reference exists.
 function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
@@ -1369,13 +1365,11 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
             _dm_badcard!(s, rec, kr)
         end
     elseif kw == "DMSED"
-        # opt 14 (:653-660): a 0 seed asks GETSED for a clock seed (non-deterministic, not reproduced: the stream keeps
-        # its seed); else DMRNSD(.TRUE., ARRAY(1)) — a blank field is ARRAY(1)=0 ⇒ seed 1.
-        if _dm_p(rec, 1) && _dm_f(rec, 1) == 0f0
-            xw(s, :misin, 1401, rec.name, getsed()); return
-        end
-        dm_rnsd_set!(ms, _dm_f(rec, 1))
-        x = _dm_f(rec, 1); xw(s, :misin, 1401, rec.name, x % 2f0 == 0f0 ? x + 1f0 : x)      # DMRNSD makes its argument odd
+        # opt 14 (:653-660): a 0 seed asks GETSED for a clock seed; then DMRNSD(.TRUE., ARRAY(1)) — a blank field is
+        # ARRAY(1)=0 ⇒ seed 1.
+        x = _dm_p(rec, 1) && _dm_f(rec, 1) == 0f0 ? getsed() : _dm_f(rec, 1)
+        dm_rnsd_set!(ms, x)
+        xw(s, :misin, 1401, rec.name, x % 2f0 == 0f0 ? x + 1f0 : x)      # DMRNSD makes its argument odd
     elseif kw in ("DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE", "DMDEATH", "DMCAP", "DMFLOWER")
         # blank field 2 ⇒ the default; a value out of range ⇒ a message and the same default
         dflt = kw == "DMOPAQ" ? 1f0 : kw == "DMDEATH" ? 0.08f0 : kw == "DMFLOWER" ? 4f0 : 0f0
@@ -1551,9 +1545,8 @@ end
 # misdam.f: damage codes 30-34 are dwarf mistletoe (30 generic / 31 LP / 32 WL / 33 DF /
 # 34 PP); IMIST/DMRATE = the SEVERITY that follows the code, capped 0..6. jl already stores
 # the codes in `t.damage` (6×MAXTRE: dmg1/sev1/dmg2/sev2/dmg3/sev3). Runs once at BC setup
-# when the DM model is active. Sizes dmr/dminf to the live-record count. dminf COMPARTMENT
-# seeding (which life-history pool the initial rating enters) is deferred to C5.
-# Still .sum-INERT — nothing consumes dmr until C6.
+# when the DM model is active. Sizes dmr/dminf to the live-record count. The first
+# DMTREG seeds the DMINF pools (dm_tregro!).
 function dm_init!(s::StandState)
     ms = s.mistletoe
     (ms === nothing || !_dm_newsi(s, ms)) && return s

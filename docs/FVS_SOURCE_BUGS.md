@@ -2100,7 +2100,11 @@ Only the eastern vols.f and FIAVBC assign SCFV. In a western run with a FIAVBC s
 earlier values in the tree slots, and they reach its removed-volume columns. cuts.f:1777-1783 computes the sawlog removal behind the test on merchantable
 cubic, so a cut without merchantable cubic reports none.
 
-**Divergence from stock FVS:** none, with one exception not ported: a leftover SCFV above 0 with a DBH between BFMIND and BFTOPD (BFVOLUME cards) in a stand without FIAVBC.
+The leftover also decides about board feet (ie/vols.f:361): below BFMIND, or at or below BFTOPD, a tree with SCFV 0 has none, but one with a
+leftover above 0 keeps the board volume of the cubic call, which is set from BFMIND up. So with BFVOLUME cards a tree between BFMIND and
+BFTOPD gets board feet that it would not get in a run of its own. FVSjl does the same.
+
+**Divergence from stock FVS:** none.
 
 ## volume/NVEL/nsvb.f NVB_EcoProv: binary search in an unsorted table (2026-12-27, not patched)
 
@@ -2185,7 +2189,8 @@ the redraw at brstyp.f:242 never ends once every stock type has met its target.
 Validation: 344 runs in the 11 variants BM CI CR EC EM IE KT PN SO TT UT, with fire, thinning, NOTRIPLE, a 5-year cycle and mistletoe:
 FVS_Summary, FVS_TreeList and FVS_StrClass identical in every cell to the build with static locals. 48 of them are goldens
 (test/integration/test_insects.jl). Blister rust: 504 of 507 runs in IE, CR and SO identical in every table but FVS_Cases; the other three are stops at
-brtreg.f:322. 49 are goldens (test/integration/test_brust.jl). Its text reports (BROUT, BRTLST, BRCLST) are not written. BC never had an X source list, so there is nothing to compare its insect runs with.
+brtreg.f:322. 49 are goldens (test/integration/test_brust.jl). Its text reports (BROUT, BRTLST,
+BRCLST, CANFMT) are compared as whole files in 79 cases (test/integration/test_brust_reports.jl). BC never had an X source list, so there is nothing to compare its insect runs with.
 **Divergence from stock FVS:** a stock program answers DFB, MPB, WSBW and BRUST blocks with FVS11 (or silently) and projects the stand without
 insects; FVSjl runs these models in the western variants that had them.
 
@@ -2237,6 +2242,7 @@ Patch: [insects_wsbwe.patch](patches/insects_wsbwe.patch); upstream draft fvs-53
 | bwewea.f, bwelit.f, bwedr.f, bwego.f, bwecup.f, bweob.f | defoliation rows for years before the inventory; IBUDYR passes 100; a weather year 0 is reported; an outbreak "starts" in year 0 | tests on the year; IBUDYR stays at 100 |
 | bweest.f | after BWESIT starts over, ICUMYR is 0 and APRBYR(,,,0) is read outside the array; the establishment model can then see an outbreak | return |
 | bweraws.f | a larval stage not reached within the year gives a day of 0 and loops outside the arrays | the stage ends on day 365 (our choice; the code gives no hint) |
+| bwedam.f:135 | `DO 70 ITYPE=1,2` uses the stand's habitat type (PLOT.F77) as its counter: it is 3 after the first budworm year, and FFE's snag fall and fuel decay (fmr6sdcy.f, fmr6fall.f, fmcba.f) in BM, EC and SO read the wrong class | a local variable |
 | bwelit.f, bwedr.f, bwep1.f, bwekrd.f | dispersal without foliage unset; the overflow message goes to another table's file; DEFTOT is an integer; fields 8-12 of a card are read past an 80-character record | 0; unit 4; real; 130 characters |
 
 Kept as in the Fortran: the whole-tree percentages of the DEFOL table are SUMEL2 and SUMSPR, which table 6 turns into percentages first when

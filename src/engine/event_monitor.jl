@@ -476,7 +476,7 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     (name == "NO" || name == "ALL") ? 0f0 :    # constant 0.0 (evtstv.f:82,281, code 112)
     name == "YES" ? 1f0 :                       # constant 1.0 (evtstv.f:81, code 111)
     name == "BBA"  ? stand_ba(ctx.state) / ctx.state.plot.gross_space :
-    name == "BSDI" ? _event_bsdi(ctx.state) :                       # SDIBC (Reineke SDI, evtstv.f:116)
+    name == "BSDI" ? stand_sdi_reineke(ctx.state) :                 # SDIBC (Reineke SDI, evtstv.f:116)
     name == "LOCCODE" ? Float32(stand_kodfor(ctx.state)) :          # evtstv.f TSTV1(60)=KODFOR (code 160, FVS 60c3adeb)
     # SILVAH (NE only; 0 elsewhere): BRDEN2 = TSTV1(18) = RDCLS2(0,0.,999.,1,CRD,0)/GROSPC — the before-cut SILVAH
     # relative density over PROB (evtstv.f:294-295, code 118); SILVAHFT = TSTV1(48) = ISILFT from SILFTY
@@ -2089,26 +2089,6 @@ _ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.t
 # PTOCFV/PMRCFV/PMRBFV/PSCFV(I) (grincr.f:384-388): the record's previous-cycle post-CUTS volume (k = 1 total, 2 merch,
 # 3 board, 4 sawlog), carried with the record through TRIPLE/TREDEL; 0 for a record established since.
 _ev_pvol(ex, i::Int, k::Int) = i <= length(ex.pvol) ? ex.pvol[i][k] : 0f0
-
-# BSDI = SDIBC (evtstv.f:116) = the before-cut REINEKE stand density index — the
-# `SDIC = SPROB·A + B·SDSQ` Taylor form (sdical.f:281-327, via SDICLS). This is a DIFFERENT
-# SDI from the reported `.sum` column (SDIBC2 = Zeide summation) AND the mortality SDImax —
-# FVS keeps all three. The event monitor reports SDIBC RAW (NOT divided by GROSPC, unlike
-# BBA/TPA — evtstv.f:285 has no /GROSPC), so `t.tpa` is used directly (already gross-scaled).
-# (Earlier this returned the BA — a copy-paste bug from BBA.)
-function _event_bsdi(s::StandState)::Float32
-    t = s.trees
-    sprob = 0f0; sdsq = 0f0
-    @inbounds for i in 1:t.n
-        sprob += t.tpa[i]; sdsq += fpow(t.dbh[i], 2f0) * t.tpa[i]   # sdical.f:275 (DBH(I)**2.0)*TPACRE = powf
-    end
-    sprob <= 0f0 && return 0f0
-    mdsq = sdsq / sprob
-    # sdical.f:281-282: 10.0**(-1.605) is folded at compile time (correctly rounded); (SDSQ/SPROB)**(…) is a runtime powf.
-    a = 10f0^(-1.605f0) * (1f0 - 1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0)
-    b = 10f0^(-1.605f0) * (1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0 - 1f0)
-    return sprob * a + b * sdsq
-end
 
 # One-argument intrinsics (algkey.f opcodes 22-34) and the functions of several arguments (opcodes 101NN-135NN; NN = the
 # argument count ALGCMP counts). RANN (opcode 900) is a variable: a fresh draw each time it is loaded.
