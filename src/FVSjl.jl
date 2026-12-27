@@ -30,6 +30,7 @@ module FVSjl
 using Printf
 using SQLite
 using DBInterface
+using Serialization
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
@@ -507,6 +508,12 @@ include("engine/svs.jl")                 # SVS (Stand Visualization System) data
 include("variants/psigsq.jl")           # dgdriv.f PSIGSQ per variant (needs every variant type)
 include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant (needs every variant type)
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
+include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
+include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
+include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
+include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
+include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
 
 # --- more engine, extensions, cli are added in later chunks -----------------
 # include("engine/...")    # C2–C5
@@ -523,7 +530,7 @@ export read_tree_records, read_trees_csv, write_trees_csv, convert_tre_to_csv, T
 export read_keyword_records, read_keywords_yaml, write_keywords_yaml, convert_key_to_yaml, read_keyfile_records
 export write_keyfile, write_tree_file, convert_yaml_to_key, convert_csv_to_tre, translate_io
 export write_sum_csv, SUM_CSV_HEADER, yaml_variant_code, yaml_output_format
-export initialize, initialize!, each_stand, run_keyfile, process_keywords!, load_trees!, strip_key_ext
+export run_landscape, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
 
 end # module FVSjl

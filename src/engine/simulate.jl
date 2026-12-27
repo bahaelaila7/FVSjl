@@ -360,6 +360,9 @@ exactly, so routing the year derivations through this array is bit-exact for snt
 """
 function build_cycle_schedule!(s::StandState)
     c = s.control
+    if c.ev_x.ppe_iy !== nothing                        # a stand of a landscape run: INSTND's schedule (ppe_run.jl)
+        copyto!(c.cycle_year, c.ev_x.ppe_iy); return s
+    end
     ncyc = Int(c.ncycle); ncyc < 1 && (ncyc = 1); ncyc > MAXCYC && (ncyc = MAXCYC)
     per = round(Int, c.year); per < 1 && (per = 5)
     iy = c.cycle_year

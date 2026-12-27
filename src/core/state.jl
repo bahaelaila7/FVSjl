@@ -73,6 +73,18 @@ abstract type EvNode end
 #   items  — every other activity container's captures as (container tag => item), the item's date = delay
 #   iwait  — IF field 1, the minimum delay between responses (IEVNTS(,3), evif.f; default 1)
 #   posted — the year the event last fired (IEVNTS(,2)); -1 = armed. EVAGE re-arms it once posted+iwait ≤ IY(ICYC).
+"""
+One activity group of an event (THEN or ALSOTRY; IEVACT, evtact.f): its activities, its AGPLABEL set (`nothing` = LENAGL -1) and
+the branch weight multiplier of the card (IEVACT(,6): `nothing`, a number or an expression). Only the landscape program (PPE,
+ppe_events.jl) schedules a group other than the first.
+"""
+mutable struct EvLeg
+    acts::Vector{ScheduledActivity}
+    items::Vector{Pair{Symbol,Any}}
+    label::Union{Nothing,Vector{String}}
+    weight::Union{Nothing,Float32,EvNode}
+end
+
 mutable struct ConditionalActivity
     cond::EvNode
     acts::Vector{ScheduledActivity}
@@ -82,7 +94,10 @@ mutable struct ConditionalActivity
     items::Vector{Pair{Symbol,Any}}
     iwait::Int32
     posted::Int32
+    legs::Vector{EvLeg}                           # every activity group; the first one shares `acts` and `items`
 end
+ConditionalActivity(cond, acts, src, aglabel, items, iwait, posted) =
+    ConditionalActivity(cond, acts, src, aglabel, items, iwait, posted, [EvLeg(acts, items, aglabel, nothing)])
 ConditionalActivity(cond, acts, src, aglabel = nothing) =
     ConditionalActivity(cond, acts, src, aglabel, Pair{Symbol,Any}[], Int32(1), Int32(-1))
 
@@ -200,6 +215,9 @@ Base.@kwdef mutable struct EvExtra
     habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
+    ppe::Any = nothing                           # PpeLink (ppe_run.jl): this stand is one of a landscape run
+    ppe_iy::Union{Nothing,Vector{Int32}} = nothing   # IY as INSTND made it from the master schedule (build_cycle_schedule! takes it over)
+    timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
 

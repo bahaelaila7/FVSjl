@@ -53,6 +53,7 @@ end
 function rpt_options_heading(s, name::AbstractString)
     rpt_on(s) || return
     _grohed(_mrep(s).out, s)
+    get(_mrep(s).e, :ppe, false)::Bool && rpt(s, "(/T39,'PARALLEL PROCESSING EXTENSION -- VERSION 1.0')")     # keyrdr.f, PPEATV
     rpt(s, "(/130('-')//T49,'OPTIONS SELECTED BY INPUT'//'KEYWORD FILE NAME: ',A/130('-')/'KEYWORD    PARAMETERS:'/'--------   ',119('-'))", name)
     return
 end
@@ -268,6 +269,7 @@ _istlnb(x) = max(1, length(rstrip(x)))
 function _heads_id(io, s)                                                 # gheads.f FORMAT 5
     ffmt(io, "(/'STAND ID: ',A26,4X,'MGMT ID: ',A4,4X,A/)", rpad(String(s.plot.stand_id), 26), rpad(String(s.plot.mgmt_id), 4),
          first(rpad(s.control.title, 72), _istlnb(s.control.title)))
+    l = ppe_link(s); l === nothing || ppe_pplabs(l.P, l.istnd)            # CALL PPLABS (JOSTND)
 end
 
 function mr_gheads_stand(io, s)                                           # gheads.f FORMATs 10 / 20 (metric/vbase: per ha, cm)
@@ -340,6 +342,7 @@ the JOTREE records PRTEXM prints at the end. `last` is the closing call (ICL6 = 
 """
 function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, last::Bool = false)
     m = _mrep(s); m === nothing && return
+    get(m.e, :ppe, false)::Bool && return ppe_stoprt!(s, jyr, ifint, ioage; lstart, last)
     io = m.out; met = _metric_variant(s.variant)
     d = met ? copy(s.control.ev_x.dist) : s.control.ev_x.dist
     if met
@@ -412,7 +415,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     mr_ontcur!(s, ind); mr_vols_comp!(s); mr_volcur!(s, ind); mr_extree!(s; lstart = true)
     d = _mr_dens(s, _ev_dense(s; cycle0 = true).tprob)                    # cycle 1's OLDTPA ... = this DENSE (RDMN1 makes none)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
-    mr_gheads_stand(m.out, s)
+    get(m.e, :ppe, false)::Bool || mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     mr_op_inventory!(s)
     return
@@ -458,6 +461,7 @@ function mr_final!(s, ioage::Int)
     m = _mrep(s); m === nothing && return
     m.ontrem = 0f0; m.before = _mr_dens(s, _ev_dense(s).tprob)
     mr_display!(s, 0, 0, ioage; last = true)
+    get(m.e, :ppe, false)::Bool && return                                 # PPE's own YIELDS and STNDTABS print the rest
     mr_prtexm!(s)
     mr_sumout!(s)
     mr_oplist!(s, false)

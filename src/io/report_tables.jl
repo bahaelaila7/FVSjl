@@ -25,8 +25,10 @@ The regeneration summary of one ESTAB call (estb/estab.f:1532-1604, ak :2360-243
 function mr_regen!(s, r::RegenRpt, site::NTuple{6,Int}, prob::Float32, rows::Vector, tot::NTuple{3,Float32})
     m = _mrep(s); m === nothing && return
     io = _rgt(s); natural = r.family === :estb || r.family === :ak; met = r.family === :metric
-    if r.ntally == 1
+    ppe = ppe_link(s)
+    if r.ntally == 1 || ppe !== nothing                                   # LPPE: every tally of a landscape run has the heading
         _grohed(io, s); _regen_head(io, s)
+        ppe === nothing || ppe_pplabs(ppe.P, ppe.istnd, io)
         if natural
             ffmt(io, "(/,T3,'SITE PREP SUMMARY',T$(r.family === :ak ? 38 : 37),'PLOT HABITAT TYPE SUMMARY',/,19('-'),T23,54('-'),/," *
                      "'PREP:NONE MECH BURN   SERIES:<--- DF --> <--- GF -->  C WH <--- AF & MH --->',/,'YEAR:',3(I4,1X)," *

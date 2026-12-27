@@ -129,6 +129,7 @@ function kw_timeint!(s::StandState, rec::KeywordRecord)
     if cyc <= 0
         s.control.year = len                                      # all cycles (uniform period): DO 1230 also overwrites the
         fill!(s.control.cycle_lengths, Int32(0))                  # lengths that earlier cards gave to single cycles
+        s.control.ev_x.timeint_all = true
     else
         idx = Int(cyc) + 1
         idx > MAXCY1 && (kerr!(s, 4); return)                        # initre.f:570-573
@@ -951,6 +952,11 @@ function apply_label_sets!(s::StandState)
         sl = u      # not stored: FVS_Cases.Groups was already updated with the SPLABEL set (DBSCASE(2) initre.f:342 < LBDSET :535)
     end
     sl === nothing && return
+    if c.ev_x.ppe !== nothing                       # PPE: EVMON tests the labels each time, and a stand's set can change
+        c.stand_labels = sl
+        for cd in c.conditionals, l in cd.legs; (l.label === nothing || isempty(l.label)) && (l.label = copy(sl)); end
+        return
+    end
     filter!(c.conditionals) do cd
         ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
         any(in(sl), ag)
@@ -4977,6 +4983,7 @@ mutable struct EvOpen
     sink_items::Vector{Pair{Symbol,Any}}
     nlegs::Int                                    # ILGNUM (0 until THEN)
     leg_labels::Vector{Union{Nothing,Vector{String}}}   # LENAGL(IEVA) = -1 until an AGPLABEL (opinit.f:40)
+    legs::Vector{EvLeg}                           # the groups in order (their labels are filled in by EVEND)
 end
 
 """
@@ -5018,7 +5025,8 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ast = _ev_resolve_consts(s, ast))
     op_if!(s)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
-    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing])
+    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
+                                  [EvLeg(acts, items, nothing, nothing)])
     s.control.lopevn = true
     return
 end
@@ -5043,7 +5051,10 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
     op_then!(s)
     ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL NOT BE ','SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE ','LOGICAL EXPRESSION IS TRUE).')", _a8(rec.name))
     if rec.parms_field <= 0
-        rec.present[1] && ke(s, "(T12,'BRANCH WEIGHT MULTIPLIER = ',F12.5)", rec.values[1])
+        if rec.present[1]
+            ke(s, "(T12,'BRANCH WEIGHT MULTIPLIER = ',F12.5)", rec.values[1])
+            ev.legs[end].weight = rec.values[1]
+        end
         return
     end
     txt = uppercase(join(rpad.(first.(rec.fields[rec.parms_field:min(7, length(rec.fields))], 10), 10)))
@@ -5061,9 +5072,9 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
         rpt(s, "(T12,A)", String(r))
         amp || break
     end
-    _, irc, leaves = ev_compile(rstrip(String(cx)))
+    ast, irc, leaves = ev_compile(rstrip(String(cx)))
     for l in leaves; _ev_register_unknown!(s, l); end
-    irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12))
+    irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
     return
 end
 
@@ -5074,7 +5085,8 @@ function _ev_alsotry!(s::StandState, kr::KeywordReader, rec::KeywordRecord)
     ev = s.control.ev_open
     (ev === nothing || ev.nlegs <= 0) && (kerr!(s, 16; irecnt = kr.record_count); return)
     push!(ev.leg_labels, nothing)
-    ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # a discarded alternative group
+    ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # an alternative group: only PPE schedules it
+    push!(ev.legs, EvLeg(ev.sink_acts, ev.sink_items, nothing, nothing))
     _ev_leg!(s, ev, rec, kr)
     return
 end
@@ -5099,8 +5111,9 @@ function _ev_close!(s::StandState, kwd::AbstractString = "")
         op_endif!(s); ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.')", _a8(kwd))
     end
     ev.ast === nothing && return                        # the condition did not compile (FVS12 at the IF)
+    for (l, g) in zip(ev.legs, ev.leg_labels); l.label = g; end
     push!(s.control.conditionals,
-          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1)))
+          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1), ev.legs))
     return
 end
 

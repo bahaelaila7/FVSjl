@@ -738,6 +738,7 @@ function regen_rpt_emit!(s::StandState)
         for i in 1:4; sp[i] = (sp[i] / sp[5]) * 100f0; end
         n = unsafe_trunc(Int, sp[1] + 0.5f0); nn = unsafe_trunc(Int, sp[2] + sp[4] + 0.5f0)
         itemp = unsafe_trunc(Int, sp[3] + 0.5f0)
+        (m = _mrep(s)) === nothing || (m.e[:regen_site] = (n, nn, itemp))
         k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
         if fam !== :strp && db
             push!(rows, (:siteprep, (j, k, l, n, nn, itemp)))
@@ -748,6 +749,9 @@ function regen_rpt_emit!(s::StandState)
                 end
             end
         end
+    elseif (m = _mrep(s)) !== nothing                        # SUMPRE holds the percentages from the first tally on; only PPE prints them
+        (n, nn, itemp) = get(m.e, :regen_site, (0, 0, 0))
+        k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
     end
     ttp = r.ttottp + 0.00001f0; tc1 = r.tcrop1 + 0.00001f0; tc2 = r.tcrop2 + 0.00001f0
     wtaveht = 0f0
