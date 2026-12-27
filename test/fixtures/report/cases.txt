@@ -390,3 +390,5 @@ keys~cs_plant99 cs report/keys/cs_plant99.key
 keys~em_natural em report/keys/em_natural.key
 keys~bc_plant99 bc report/keys/bc_plant99.key stands.db tiered/bc/stands.db
 keys~on_plant99 on report/keys/on_plant99.key stands.db kwcov_on/on/stands.db
+keys~ie_plant_order ie report/keys/ie_plant_order.key
+keys~ak_plant_order ak report/keys/ak_plant_order.key

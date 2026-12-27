@@ -2463,7 +2463,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # establish! (estab.f:415-421 deletes PRMS(2)/(3)≤0.001). Order = schedule order (DO 322 IDO=1,NTODO). Empty when
     # no PLANT/NATURAL is due ⇒ the tally's NBEST is byte-identical. establish! still books the actual planted trees.
     _plant_sp = Int[]; _plant_acts = Any[]
-    for a in s.control.schedule
+    for a in sort(s.control.schedule; by = a -> act_year(s, a.year), alg = MergeSort)      # OPFIND: date order
         ((a.icflag == Int32(430) || a.icflag == Int32(431)) &&
          (opexpn_due(s.control, Int(a.year), year, next_year, icyc))) || continue
         (length(a.params) >= 3 && Float32(a.params[2]) > 0.001f0 && Float32(a.params[3]) > 0.001f0) || continue
