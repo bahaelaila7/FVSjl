@@ -22,6 +22,7 @@ using FVSjl
     include("unit/test_mortality.jl")      # C4: MORTS density (Pretzsch) + SDICAL
     include("unit/test_varmrt_search.jl")  # VARMRT/TTMRT/UTMRT mortality-rate search (2026-12-25 guards; reported by Dr. Aaron Weiskittel, UMaine): direct random tree lists bit-exact vs the fixed Fortran routine, none short of the target
     include("unit/test_fvsmodern.jl")      # cases from fvs-modern issues/PRs: height-diameter inverse and site curve at their limits, NC/AK DGSM, OP red alder on 612, ON nonstocked, OP ITYPE, knobcone pine width
+    include("unit/test_report_echo_base.jl")   # main report: OPTIONS SELECTED BY INPUT / BY DEFAULT of the base and DATABASE keywords vs live FVS{ie,sn,cr,bc,on}_up
     include("unit/test_root_disease.jl")   # WRD Chunk −1: RDIN reader + rdinit defaults + inert seam vs live FVSkt
     include("unit/test_rd_stub.jl")         # RDIN = exrd.f stub (FVS11, inert) where live does not link WRD (SN/CS/LS/NE/AK/CA/OC/OP/ON); SN rootdis was a SIGSEGV
     include("unit/test_dfb.jl")            # DFB: DFBIND/DFBDBH/DFBER/DFBPRB + DFBRAN/BACHLO/DFBMOD/DFBMRT bit-exact vs relinked FVSie_dfb g16 + gated DFBDRV mortality seam
