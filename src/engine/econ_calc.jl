@@ -236,7 +236,7 @@ function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
     (u0 == ECON_FT3_U || u0 == ECON_FT3LOG_U) && (price = f(1) / 100f0)
     (u0 == ECON_BF_U || u0 == ECON_BFLOG_U) && (price = f(1) / 1000f0)
     dia = f(3); nsp = size(c.rev, 1)
-    bad(m, fmt) = (xw(s, :ecin, fmt, _EC_WARN, r.name, first(rpad(s.species.alpha[m == 0 ? nsp : m], 2), 2), _EC_UNITS[u0], dia,
+    bad(m, fmt) = (xw(s, :ecin, fmt, _EC_WARN, r.name, _nsp2(s, m), _EC_UNITS[u0], dia,
                       kr.record_count); rcdset!(s, 1); false)
     last = (0, 0); k = 0                                            # (spId, units) of the last card stored; the DO variable k
     # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)

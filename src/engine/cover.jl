@@ -325,7 +325,7 @@ function kw_coverin!(s::StandState, rec, kr)
     # The block body follows as sub-keyword records read from `kr` until END/EOF/STOP.
     while true
         r = read_keyword!(kr)
-        blk_stop!(s, kr, r) && continue
+        blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue

@@ -30,14 +30,12 @@ const FVS_BASE_KEYWORDS = Set([
 # excov.f CVIN, exmist.f MISIN, exrd.f RDIN — per bin/FVS<v>_buildDir). The stub reads nothing, so the block's
 # sub-keywords and its END reach the base reader (FVS01 each). (exbm/exbrus/exdfb/exdftm/exmpb are stubs in these
 # builds too; see `disabled_insect_keywords`.)
-ext_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast}) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DFTM", "BRUST", "DFB")
+ext_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast}) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "DFTM")
 # ON additionally links the exfert.f / execon.f stubs (FFIN, ECIN; bin/FVSon_buildDir): FERTILIZ and ECON raise the same FVS11. (BGCIN, exbgc.f, is not
 # in the keyword table here — FVS01 at the opener, like every build.) MEASURED FVSon_tiered kwcov_ext on_{fertiliz,econ_*,mpb_*,dftm_*,brust_*,dfb_*}.
-ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DFTM", "BRUST", "DFB", "FERTILIZ", "ECON")
-# exbudl.f BWEIN (WSBW budworm) is a SILENT stub in the CS/LS/NE/SN/ON builds: `IF (.TRUE.) RETURN` — no FVS11, nothing read, so the block's
-# sub-keywords and END reach the base reader (FVS01 each).
-ext_silent_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast,Ontario}) = ("WSBW",)
-ext_silent_stub_keywords(::AbstractVariant) = ()
+ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "DFTM", "FERTILIZ", "ECON")
+# exbudl.f BWEIN (WSBW budworm) is a SILENT stub in every build: `IF (.TRUE.) RETURN` — no FVS11, nothing read, so the block's sub-keywords and
+# END reach the base reader (FVS01 each).
 ext_stub_keywords(::SoutheastAlaska) = ("CLIMATE", "RDIN")
 # BC links excov.f, execon.f and exfert.f (bin/FVSbc_sourceList.txt) — CVIN/ECIN/FFIN raise FVS11. MEASURED FVSbc_dbfix on
 # the SkyRanch-Control stand + an ECON / FERTILIZ block: FVS11 (+ FVS01 per ECON sub-keyword), .sum unchanged.
@@ -46,12 +44,27 @@ ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
 # Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the ones whose FVS code was found correct
-# (DFB, BRUST, MPB rate-of-loss, WSBW DEFOL) in the western variants and follows live's rejection (FVS11, block unread) for
+# (DFB, BRUST, MPB rate-of-loss, WSBW DEFOL) in the variants FVS last linked them in (`linked_insects`) and follows live's rejection
+# (FVS11, block unread) elsewhere, and for
 # those that are defective or untested in FVS: DFTM (Douglas-fir tussock moth), BMIN (Westwide Pine Beetle; exbm.f BMIN itself
 # stops live, it writes to an unopened unit), and the options POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW; bwesit.f:60 takes SETPRBIO's
 # 2-year and remaining values for the 1- and 2-year ones and the remaining one from whatever WK3(6) holds).
 # docs/FVS_SOURCE_BUGS.md "Insect models". The ported code stays reachable through `with_disabled_insects`.
 disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
+
+# The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
+# the 2012 FVSbcc list. The other variants never had one: their host-species maps do not exist in FVS.
+linked_insects(::Union{BlueMountains,CentralIdaho,EastCascades,Teton}) = ("DFB", "MPB", "WSBW")
+linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST")
+linked_insects(::Utah)               = ("DFB", "MPB")
+linked_insects(::PacificNorthwest)   = ("DFB",)
+linked_insects(::CentralRockies)     = ("MPB", "BRUST")
+linked_insects(::EasternMontana)     = ("MPB", "WSBW")
+linked_insects(::Kootenai)           = ("MPB",)
+linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST")
+linked_insects(::BritishColumbia)    = ("DFB", "WSBW")
+linked_insects(::AbstractVariant)    = ()
+unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW") && !s.control.insects_all && !(kw in linked_insects(s.variant))
 
 """
     with_disabled_insects(f)

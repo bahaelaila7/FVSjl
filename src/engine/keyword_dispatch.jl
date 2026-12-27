@@ -4590,29 +4590,34 @@ function kw_organon!(s::StandState, kr::KeywordReader)
         r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
-        if !(k in _ORIN_KEYWORDS)                     # orin.f:85-92 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)
-            errgro!(s, 1; irecnt = kr.record_count)
+        if !(k in _ORIN_KEYWORDS)                     # orin.f:85-92 FNDKEY miss
+            xnokey!(s, r, kr)
             continue
         end
-        k == "END" && break
+        k == "END" && (xe(s, :orin, 105, r.name); break)
         if k == "ORGINFO"                             # orin.f:200 — out-of-range values fall back to the defaults
             if r.present[1]
-                m = trunc(Int, r.values[1])
+                m = _ifix(r.values[1])
                 if s.variant isa OregonCoast
+                    m == 1 || xe(s, :orin, 202, r.name)
                     m = 1                             # OC: any VERSION other than 1 ⇒ 1 = SWO
                 elseif !(2 <= m <= 3)
+                    xe(s, :orin, 204, r.name)
                     m = 2                             # OP: 2 = NWO, 3 = SMC
                 end
                 c.org_imodty = Int32(m)
             end
-            for (f, j) in ((2, 4), (3, 9), (4, 1), (5, 2), (6, 3))   # EVEN, MORT, CALH, CALC, CALD
+            for (f, j, lab) in ((2, 4, 206), (3, 9, 208), (4, 1, 210), (5, 2, 212), (6, 3, 214))   # EVEN, MORT, CALH, CALC, CALD
                 r.present[f] || continue
-                v = trunc(Int, r.values[f])
-                c.org_inds[j] = Int32((v < 0 || v > 1) ? 1 : v)
+                v = _ifix(r.values[f]); ok = 0 <= v <= 1
+                c.org_inds[j] = Int32(ok ? v : 1)
+                ok || xe(s, :orin, lab, r.name)
             end
+            xe(s, :orin, 216, r.name, s.variant isa OregonCoast ? max(c.org_imodty, Int32(1)) : c.org_imodty, c.org_inds[[4, 9, 1, 2, 3]])
         elseif k == "ORGVOLS"                         # orin.f:300 — field 1 ≥ 1 ⇒ LORGVOLS: organon/vols.f computes
             if r.present[1] && r.values[1] >= 1       # every record's volume with the OSU equations (VOLCAL)
                 c.lorgvols = true                     # — compute_volumes_orgvols! (organon_orgvol.jl)
+                xe(s, :orin, 310, r.name)
             end
         elseif k == "OSUCFVOL"                        # orin.f:500-530 — cubic specs (field blank ⇒ keep)
             if r.present[1]
@@ -4622,6 +4627,7 @@ function kw_organon!(s::StandState, kr::KeywordReader)
                 v = Float32(r.values[2]); c.org_cfsh = v >= 4.5f0 ? 4.49f0 : v              # CFSH
             end
             r.present[3] && (c.org_cftdhw = Float32(r.values[3]))                          # CFTDHW
+            xe(s, :orin, 511, r.name, c.org_cftd, c.org_cfsh, c.org_cftdhw)
         elseif k == "OSUBFVOL"                        # orin.f:600-650 — board-foot log specs
             if r.present[1]
                 v = Float32(r.values[1]); c.org_logtd = v < 2f0 ? 2f0 : v                   # LOGTD ≥ 2
@@ -4632,12 +4638,17 @@ function kw_organon!(s::StandState, kr::KeywordReader)
             end
             r.present[4] && (c.org_logll = Float32(r.values[4]))                            # LOGLL
             r.present[5] && (c.org_logml = Float32(r.values[5]))                            # LOGML
-        elseif k == "INPFILE"                         # orin.f:400-318 — next record (A80) names a prepared ORGANON .INP file,
-            fname = strip(first(read_raw_line!(kr), 80))  # opened from the run directory; one that does not open is only echoed
-            org_intree!(s, fname)                     # (orin.f:420) — ORG_INTREE (organon_intree.jl)
+            c.lorgvols && xe(s, :orin, 611, r.name, c.org_logtd, c.org_logta, c.org_logsh, c.org_logll, c.org_logml)
+        elseif k == "INPFILE"                         # orin.f:400-318 — the next record (A80) names a prepared ORGANON .INP file,
+            eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
+            fname = rpad(first(readline(kr.io), 80), 80)        # opened from the run directory (this READ does not count in IRECNT)
+            opened = isfile(strip(fname))
+            xe(s, :orin, opened ? 404 : 422, r.name, fname)
+            opened && org_intree!(s, strip(fname))    # (orin.f:420) — ORG_INTREE (organon_intree.jl)
             s.control.fatal && return                 # org_intree.f:187 FVS13 ⇒ orin.f IRTNCD test ⇒ RETURN
         elseif k == "ORGOFF"                          # orin.f:700 — LORGANON=.FALSE.: FVS-native growth for every species
             c.lorganon = false                        # every LORGANON site honours it (cratet/dgdriv/crown/morts/htgf/regent)
+            xe(s, :orin, 701, r.name)
         end
         # OSUCFVOL / OSUBFVOL values are read only by orgvol.f VOLCAL under LORGVOLS — inert without ORGVOLS.
     end
@@ -5399,7 +5410,8 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.
         if kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
             errgro!(s, 11); s.control.ext_stub_strict = true; continue
-        elseif kw in ext_silent_stub_keywords(s.variant)
+        elseif unlinked_insect(s, kw)
+            kw == "WSBW" || errgro!(s, 11)                          # exbudl.f says nothing
             s.control.ext_stub_strict = true; continue
         elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
             errgro!(s, 1; irecnt = kr.record_count); continue

@@ -278,7 +278,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         5510 => "(/A8,'   THE CFIM MODEL WILL BE USED FOR FIRE CALCULATIONS.',/T12,'BULK DENSITY=',F4.0,'; DROUGHT CODE=',I3/T12,'FUEL " *
             "DENS(KG/M3)=',F5.1,'; SAV SURF=',F5.0,'; SAV CANOPY=',F5.0/T12,'CAN. PARTICLE DIAM (M)=',F7.5,'; CAN. PARTICLE " *
             "LENGTH(M)=',F7.3)",
-        5610 => "(/A8,'   THE INTERNAL CFIM FIRE CALCULATION WILL USE THE'' FOLLOWING PARAMETERS:',/T13,'TIME STEP=',F3.0,' " *
+        5610 => "(/A8,'   THE INTERNAL CFIM FIRE CALCULATION WILL USE THE FOLLOWING PARAMETERS:',/T13,'TIME STEP=',F3.0,' " *
             "ITERATIONS=',F5.0,' START POS=',F5.0)",
     ),
     :rdin => Dict{Int,String}(                                   # rd/rdin.f
@@ -751,7 +751,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
             "GIRDLING WHICH CAUSES MORTALITY OR TOP KILL = ',F5.1,'%;'/T12,'MINIMUM BOLE CANKER HEIGHT NECESSARY FOR EXCISING = " *
             "',F5.1,' INCHES')",
         510 => "(/,A8,'   STAND RUST INDEX INITIALLY SET TO ',F7.5,';',/T12,'CALCULATED FROM NEW BUSHES PER ACRE VALUES SHOWN " *
-            "''BELOW:',/T12,'RIBES H.   NEW BUSHES/ACRE = ',F6.1,';',/T12,'RIBES L.   NEW BUSHES/ACRE = ',F6.1,';',/T12,'RIBES V.  " *
+            "BELOW:',/T12,'RIBES H.   NEW BUSHES/ACRE = ',F6.1,';',/T12,'RIBES L.   NEW BUSHES/ACRE = ',F6.1,';',/T12,'RIBES V.  " *
             " NEW BUSHES/ACRE = ',F6.1)",
         530 => "(/,A8,'   RUST INDEX TO BE MODIFIED IN DATE/CYCLE ',I4,' BASED ON CHANGE IN NUMBER OF RIBES BUSHES;',/T12,'RIBES H.   " *
             "OLD BUSHES/ACRE = ',F6.1,';  NEW BUSHES/ACRE = ',F6.1,';',/T12,'RIBES L.   OLD BUSHES/ACRE = ',F6.1,';  NEW " *
@@ -815,7 +815,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         1820 => "(/,A8,'   BLISTER RUST SUMMARY AND DBH CLASS STATISTICS TABLES CONTROL.')",
         1821 => "(T12,'STAND SUMMARY STATISTICS WILL BE PRINTED.')",
         1822 => "(T12,'STAND DBH CLASS STATISTICS WILL BE PRINTED.')",
-        1823 => "(T12,'BOTH STAND DBH CLASS AND SUMMARY STATISTICS ''IS SUPPRESSED.')",
+        1823 => "(T12,'BOTH STAND DBH CLASS AND SUMMARY STATISTICS IS SUPPRESSED.')",
         9010 => "('End BRIN: Cycle = ',I5)",
     ),
     :dfbin => Dict{Int,String}(                                   # dfb/dfbin.f
@@ -834,7 +834,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         2010 => "(/A8,'   WINDTHROW EVENT TO BE ATTEMPTED IN DATE/CYCLE=',I4,';   PROPORTION TO WINDTHROW =',F4.2,/T12,'MINIMUM " *
             "ELIGIBLE STEMS FOR EVENT =',F7.0)",
         2110 => "(/A8,'   SPECIFIED OUTBREAK PROBABILITY = ',F11.3)",
-        2120 => "(/A8,'   KEYWORD IGNORED!!!  PROBABILITY WILL BE ''CALCULATED.')",
+        2120 => "(/A8,'   KEYWORD IGNORED!!!  PROBABILITY WILL BE CALCULATED.')",
         2210 => "(/A8,'   TURN OFF DEBUG OUTPUT.')",
         2310 => "(/A8,'   THE BASAL AREA METHOD IS USED FOR THE MORTALITY DISTRIBUTION.')",
         2510 => "(/A8,'   LENGTH OF DFB OUTBREAK  = ',I4)",
@@ -857,7 +857,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         2010 => "(/1X,A8,'   WINDTHROW EVENT TO BE ATTEMPTED IN DATE/CYCLE=',I4,';   PROPORTION TO WINDTHROW =',F4.2,/T13,'MINIMUM " *
             "ELIGIBLE STEMS FOR EVENT =',F7.0)",
         2110 => "(/1X,A8,'   SPECIFIED OUTBREAK PROBABILITY = ',F11.3)",
-        2120 => "(/1X,A8,'   KEYWORD IGNORED!!!  PROBABILITY WILL BE ''CALCULATED.')",
+        2120 => "(/1X,A8,'   KEYWORD IGNORED!!!  PROBABILITY WILL BE CALCULATED.')",
         2210 => "(/1X,A8,'   TURN OFF DEBUG OUTPUT.')",
         2310 => "(/1X,A8,'   THE BASAL AREA METHOD IS USED FOR THE MORTALITY DISTRIBUTION.')",
         2510 => "(/1X,A8,'   LENGTH OF DFB OUTBREAK  = ',I4)",
@@ -868,7 +868,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         1020 => "(/,A8,'   END OF MOUNTAIN PINE BEETLE OPTIONS.')",
         1220 => "(/,A8,'   PROPORTION OF SURFACE TARGETED FOR SPRAYING THAT WAS ACTUALLY FOUND AND SPRAYED (BY YEAR):',/)",
         1320 => "(/,A8,'   PROPORTION OF ATTACKED TREES SPRAYED (BY YEAR):',/)",
-        1410 => "(/,A8,'   USE INVENTORIED CURRENT MPB ATTACK DATA ''(FVS TREE DATA DAMAGE/SEVERITY CODES).')",
+        1410 => "(/,A8,'   USE INVENTORIED CURRENT MPB ATTACK DATA (FVS TREE DATA DAMAGE/SEVERITY CODES).')",
         1411 => "(11X,'MPB DAMAGE CODE TABLE WILL BE WRITTEN.')",
         1412 => "(11X,'MPB DAMAGE CODE TABLE WILL NOT BE WRITTEN.')",
         1540 => "(/,A8,'   OUTBREAK MANUALLY SCHEDULED FOR CYCLE/YEAR ',I4)",
@@ -981,9 +981,15 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
     ),
 )
 
-# The activities fvs.f:144-151 adds between the keywords and OPEXPN: ECSETP (ecsetp.f:32-35) starts ECON in the first year when no
-# STRTECON card did.
+# The activities fvs.f:143-151 adds between the keywords and OPEXPN: DFBSCH (dfb/dfbsch.f) the Douglas-fir beetle outbreaks it draws for
+# RANSCHED, ECSETP (ecsetp.f:32-35) the start of ECON in the first year when no STRTECON card did. (MPBOPS and TMOPS file none.)
 function op_setup_acts!(s, iy)
+    d = s.dfb
+    if d !== nothing && d.active && d.idbsch == 2
+        cyc, low = dfb_sch_cycles(d, s.control)
+        for i in cyc; op_new!(s, iy[i], 2208); end
+        low && rpt(s, "(//,'***** WARNING:  DOUGLAS-FIR BEETLE EVENT PROBABILITY EQUALS:',E13.7,'.  NO OUTBREAKS SCHEDULED.')", d.dbevnt)
+    end
     ec = s.econ
     ec !== nothing && ec.active && ec.calc !== nothing && ec.calc.econ_start_year == -9999 && op_new!(s, iy[1], 2609, (0f0, 0f0, 0f0))
     return
@@ -1000,4 +1006,90 @@ function blk_stop!(s, kr, r)
     r.status == KW_STOP && (errgro!(s, 6; irecnt = kr.record_count); return true)
     r.status == KW_EOF && errgro_fatal!(s, 2; irecnt = kr.record_count)
     return false
+end
+
+"NSP(I,1)(1:2): species 0 is the storage before NSP in COMMON /PLTCHR/, NPLT(23:26)."
+_nsp2(s, i::Integer) = i == 0 ? rpad(s.plot.stand_id, 26)[23:24] : first(rpad(s.species.alpha[i], 2), 2)
+
+"A reader that takes any KODE but 0 of KEYRDR for an error (IF (KODE .NE. 0) …): a card with PARMS is FVS06 there."
+blk_bad!(s, kr, r) = blk_stop!(s, kr, r) || (r.parms_field > 0 && (errgro!(s, 6; irecnt = kr.record_count); true))
+
+# ── western spruce budworm (wsbwe/) ──────────────────────────────────────────
+
+# WSLOOK(100,10) of bwebk<v>.f (the same in all): the weather stations by state number, and the fill of the
+# places without one.
+const _BWE_STATIONS = Dict(
+    4 => "Aberdeen,American Falls,Anderson Dam,Arbon,Arco,Arrowrock Dam,Ashton,Bayview Model,Blackfoot 4NNE,Boise Air Term,Bonners F" *
+    "erry,Brownlee Dam,Cabinet Gorge,Caldwell,Cambridge,Cascade,Challis,Chilly Barton,Cobalt,Coeur dAlene,Conda,Council,Craters" *
+    " of Moon,Deadwood,Dixie,Driggs,Dubois Exp Stn,Dworshak Fish,Elk City RS,Elk River,Emmett 2E,Fairfield RS,Fenn RS,Fort Hall" *
+    ",Garden Valley,Gibbonsville,Grace,Grangeville,Grouse,Hamer,Hazelton,Headquarters,Hill City,Howe,Idaho City,Idaho Falls16SE" *
+    ",Idaho Falls 46W,Island Park,Jerome,Kellogg,Ketchum RS,Kooskia,Kuna,Lewiston NezP,Lifton Pumping,Lowman,Mackay RS,Malad,Ma" *
+    "lad City AP,May,McCall,Minidoka Dam,Montpelier RS,Moscow UI,New Meadows RS,Nez Perce,Ola,Orofino,Palisade,Parma Exp Stn,Pa" *
+    "ul,Payette,Picabo,Pierce RS,Pocatello,Porthill,Potlatch,Powell,Priest River ES,Richfield,Riggins,Ruppert,Saint Anthony,Sai" *
+    "nt Maries,Salmon,Salmon KSRA,Sandpoint,Shoshone,Strevell,Sugar,Swan Valley,Tetonia Exp Stn,Three Creek,Twin Falls 2NNE,Twi" *
+    "n Falls 3SE,Wallace,Wallace Woodl.,Warren,Weiser,Winchester",
+    5 => "Alder,Augusta,Babb,Barber,Big Timber,Blackleaf,Boulder,Bozeman,Browning,Butte BM AP,Canyon Ferry D,Cascade,Cnoteau AP,Colu" *
+    "mbus,Creston,Cut Bank AP,Deer Lodge,Del Bonita,Denton,Dillon,Divide,Drummond,Dunkirk,East Anaconda,Elliston,Eureka MS,Fair" *
+    "field,Fortine,Geraldine,Gibson Dam,Glen,Great Falls,Hamilton,Harlowton,Haugen,Hebgen Dam,Helena AP,Heron,Holter Dam,Hungry" *
+    " Horse D,Judith Gap,Lakeview,Lewiston AP,Libby,Lima,Lincoln RS,Lindberg Lake,Livingston,Loma,Lone Pine,Malta,Martindale,Me" *
+    "lville,Missoula,Mystic,Neihart,Norris,Ovando,Philipsburg,Pleasant Valley,Plevna,Polebridge,Polson,Pony,Potomac,Rapelje,Red" *
+    " Lodge,Ryegate,Saint Regis,Seeley Lake RS,Shonkin,Stanford,Stevensville,St. Ignatius,Sula,Summit,Superior,Swan Lake,Townse" *
+    "nd,Trident,Trout Creek,Troy,Twin Bridges,Utica,Valier,Virginia City,West Glacier,West Yellowst.,White Sulphur S,Wilsall,Wi" *
+    "sdom",
+    7 => "Adel,Alkali Lake,Antelope 1 NW,Arlington,Austin 3S,Baker FCWOS,Barnes Station,Belknap Spr. 8N,Bend,Beulah,Brothers,Chemult" *
+    ",Condon,Cove,Crater Lake,Detroit Dam,Dufur,Echo,Elgin,Enterprise RS,Fossil,Governmt Camp,Grizzly,Halfway,Heppner,Hermiston" *
+    ",Hood River Exp,Huntington,Ironside 2W,John Day,Klamath Falls,LaGrande,Lakeview,Long Creek,McKenzie Br.,Milton Freew.,Mitc" *
+    "hell,Monument,Moro,Ochoco RS,Owyhee Dam,Pauline,Pendleton AP,Pilot Rock,Prineville,Seneca,Sisters,Ukiah,Union,Unity,Wickiu" *
+    "p Dam",
+    9 => "Anatone,Appleton,Bickleton,Bounding Dam,Buckley,Bumping Lake,Chelan,Chesaw 4NNW,Chewelah,Cle Elum,Colville,Colville AP,Con" *
+    "conully,Dayton,Ellensburg,Goldendale,Lake Cle Elum,Lake Kachess,Lake Keechelus,Laurier,Leavenworth,Methow,Mount Adams RS,M" *
+    "oxee City,Newhalem,Northport,Omak 4N,Plain,Rimrock Tiet.,Stehekin,Sunnyside,Tieton Intake,Waterville,Wenatchee,Wen.Pangbor" *
+    "n,Yakima AirT.",
+)
+const _BWE_STATES = (("Arizona", "ARIZONA.DAT"), ("California", "CALIFORN.DAT"), ("Colorado", "COLORADO.DAT"), ("Idaho", "IDAHO.DAT"),
+                     ("Montana", "MONTANA.DAT"), ("New Mexico", "NEW MEXI.DAT"), ("Oregon", "OREGON.DAT"), ("Utah", "UTAH.DAT"),
+                     ("Washington", "WASHINGT.DAT"), ("Wyoming", "WYOMING.DAT"))   # STATES(10,2)
+function _bwe_station(i::Int, st::Int)
+    l = split(get(_BWE_STATIONS, st, ""), ','; keepempty = false)
+    1 <= i <= length(l) && return rpad(l[i], 16)
+    k = st == 9 && i > 50 ? mod(i - 51, 10) + 41 : mod(i - 1, 50) + 1
+    return rpad(string("station", st == 7 ? 6 : st % 10, k), 16)
+end
+
+const _BWEERR = Dict(1 => "(/,'********   ','BWM01 ERROR:  INVALID KEYWORD WAS SPECIFIED. ','DATA SET REFERENCE NUMBER = ',I3,' RECORDS READ=',I4)",
+    2 => "(/,'********   ','BWM02 ERROR:  END-OF-FILE REACHED WHEN IT WAS NOT EXPECTED, ','DATA SET REFERENCE NUMBER = ',I3," *
+         "' RECORDS READ =',I5)",
+    4 => "(/,'********   ','BWM04 ERROR:  A REQUIRED PARAMETER IS MISSING OR INCORRECT; KEYWORD IGNORED. ',/T13," *
+         "'DATA SET REFERENCE NUMBER = ',I3,' RECORDS READ=',I4)",
+    6 => "(/,'********   ','BWM06 ERROR:  COLUMN 1 OF KEYWORD RECORD BLANK.  ','DATA SET REFERENCE NUMBER = ',I3,' RECORDS READ =',I5)")
+
+"`CALL BWEERR` (bweerr.f): the budworm reader's own messages, which are not in FVS_Error. A last one (`stop`) ends the run, STOP 20."
+function bweerr!(s, kr, n::Int; stop::Bool = false)
+    _xon(s) && rpt(s, _BWEERR[n], 15, kr.record_count)
+    rcdset!(s, 2)
+    stop && (s.control.fatal = true)
+    return
+end
+
+"""
+    bwe_read_keyword!(s, kr)
+
+BWEKRD (wsbwe/bwekrd.f), the budworm block's own reader: `*` and every blank record are comments, STOP and COMMENT are ordinary names,
+and a card whose PARMS starts before field 8 is BWM06. `nothing` at the end of the file (BWM02, the run ends).
+"""
+function bwe_read_keyword!(s, kr::KeywordReader)
+    lcom = false
+    while true
+        eof(kr.io) && (bweerr!(s, kr, 2; stop = true); return nothing)
+        rec = rpad(read_raw_line!(kr), 80)[1:80]
+        rec[1] == '!' && continue
+        if rec[1] == '*' || isempty(strip(rec))
+            _xon(s) && (lcom || rpt(s, "(/)"); rpt(s, "(T13,A)", rstrip(rec)))
+            lcom = true; continue
+        end
+        r = _decode_keyword(rec)
+        _rpt_card!(s, kr, r)
+        1 < r.parms_field < 8 && (bweerr!(s, kr, 6); lcom = false; continue)
+        return r
+    end
 end

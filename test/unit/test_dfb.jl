@@ -154,7 +154,7 @@ END
     write(dfb_key,  _dfb_head("DFB PARSED ") * _DFB_BLOCK * "ECHOSUM\nPROCESS\nSTOP\n")
     cp(joinpath(dir, "shared.tre"), joinpath(dir, "ctrl.tre"))
     cp(joinpath(dir, "shared.tre"), joinpath(dir, "dfb.tre"))
-    v = FVSjl.Kootenai()   # engine-of-convenience: the DFB seam is variant-independent & inert
+    v = FVSjl.InlandEmpire()
 
     @testset "DFB keyword reader populates s.dfb (dfbin.f)" begin
         d = nothing

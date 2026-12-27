@@ -80,6 +80,37 @@ Mountain Pine Beetle model state (FVS `MPBCOM` + `COLCOM`). `active` mirrors
 seam (`mpb_go!`/`mpb_cup!`) is gated on `active`, so a stand without an MPB block projects
 byte-identically.
 """
+Base.@kwdef mutable struct MpbinOnly
+    ldam::Bool = true                                               # LDAM — INVMORT: write the damage code table
+    better::Vector{Float32} = Float32[1, 4, 0, 0]
+    amp1::Float32 = 1200f0; amp2::Float32 = 600f0
+    critad::Float32 = 1.5f0
+    strbug::Float32 = 500f0; hs::Float32 = 1f0; excon::Float32 = 640f0
+    ng::Int = 2; dst::Vector{Float32} = Float32[3000, 500, 500]; strp::Float32 = 0.95f0
+    incrs::Int = 10
+    tafac::Float32 = 1.7f0; tamax::Float32 = 3f0; tamin::Float32 = 1.7f0; tatol::Float32 = 0.2f0
+    nepiyr::Int = 0
+    yr::Dict{Int,Vector{Float32}} = Dict{Int,Vector{Float32}}()     # the thirty-year arrays (PSPF, DCPF, …) by option number
+end
+
+"The records of eight values (8F10.0) an MPBIN keyword takes, field 1 of them: each is echoed as it is read (mpbin.f, e.g. :131-145)."
+function _mpb_years!(s, kr, r, m, n::Int, label::Int, x0::Float32)
+    r.values[1] <= 0f0 && return
+    xe(s, :mpbin, label, r.name)
+    x = get!(() -> fill(x0, 30), m.kw.yr, n)
+    for i in 1:_ifix(r.values[1])
+        eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
+        rec = rpad(read_raw_line!(kr), 80); i1 = (i - 1) * 8 + 1; i2 = min(i1 + 7, 30)
+        for k in i1:i2; j = 10 * (k - i1); x[k] = _rd_fread(rec[j+1:j+10], 0); end
+        xe(s, :mpbin, 1727, view(x, i1:max(i2, i1 - 1))...)
+    end
+end
+
+const MPBIN_TABLE = ["END", "PSFOUND", "DCFOUND", "INVMORT", "MANSTART", "MPBSTART", "AGGPHERM", "REPPHERM", "DEBUG", "PRBSCALE", "RANNSEED",
+                     "BETTER", "RANSTART", "NUMCLASS", "AMP", "ACTSRF", "CRITAD", "MPBECHO", "BEETLES", "HABSUIT", "MAXYEARS", "STNDSIZE",
+                     "GENOTYPE", "STRONG", "EMERINC", "POPDYN", "NOPOPDYN", "AGGTHRES", "CURRMORT", "EPIPROB", "MPBGRF", "NODEBUG",
+                     "QVALUES", "INITMORT", "NOMPBGRF", "PSDBHLIM", "PSPKILL", "DCPKILL", "LATITUDE", "PARTIAL"]   # mpbin.f DATA TABLE
+
 mutable struct MpbState <: AbstractMpbState
     active::Bool            # LMPB1
     debug::Bool             # DEBUIN
@@ -105,6 +136,7 @@ mutable struct MpbState <: AbstractMpbState
     rng_s0::Float64         # MPRANN COMMON S0 — NaN until first draw, then seeded to ORSEED.
     go::Bool                # LMPBGO — this cycle's outbreak decision (MPBGO, grincr.f:413)
     greinf::Vector{Float32} # GREINF — infested live trees by class (MPSDLP, INVMORT)
+    kw::MpbinOnly           # what MPBIN stores and only its echo and the population-dynamics model read
     odg::Vector{Float32}    # MPSVDG (mpgr.f) — the pre-growth DG per tree record, saved each cycle
                             # BEFORE diameter_growth! overwrites diam_growth; MPGR's ODG for the TA resistance.
 end
@@ -140,6 +172,7 @@ function mpb_defaults!()
         NaN,            # rng_s0 (MPRANN S0) — lazy-seeded to ORSEED on first draw
         false,          # go
         zeros(Float32, 10),   # greinf
+        MpbinOnly(),
         Float32[],      # odg (MPSVDG pre-growth DG save)
     )
 end
@@ -552,14 +585,14 @@ end
 The supplemental record of CURRMORT, QVALUES and INITMORT (mpbin.f:539/598/618, `(3F10.0,T1,3A10)`): classes 8-10 of `x`, a blank field
 leaves the class alone.
 """
-function mpb_trailing_record!(kr::KeywordReader, x::Vector{Float32})
-    eof(kr.io) && return x
+function mpb_trailing_record!(s, kr::KeywordReader, x::Vector{Float32})::Bool
+    eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return false)
     rec = rpad(read_raw_line!(kr), 30)
     for i in 1:3
         fld = rec[10i-9:10i]
-        isempty(strip(fld)) || (x[7+i] = something(tryparse(Float32, strip(fld)), 0f0))
+        isempty(strip(fld)) || (x[7+i] = _rd_fread(fld, 0))
     end
-    return x
+    return true
 end
 
 # -----------------------------------------------------------------------------
@@ -573,87 +606,115 @@ state on `s.mpb` and consumes sub-keyword records up to `END`. `LMPB1` (active) 
 set true as soon as the block is entered. The gated `mpb_go!`/`mpb_cup!` seam realizes the
 deterministic COL mortality; the reader is otherwise faithful to MPBIN.
 
-Sub-keywords ported (state-setting): END, INVMORT, MANSTART, MPBSTART, DEBUG,
-PRBSCALE, RANNSEED, RANSTART, NUMCLASS, MAXYEARS, POPDYN, NOPOPDYN, CURRMORT,
-EPIPROB, NODEBUG, QVALUES, INITMORT, LATITUDE. The remaining pheromone/spray/
-population-dynamics-only keywords (PSFOUND/DCFOUND/AGGPHERM/REPPHERM/BETTER/AMP/
-ACTSRF/CRITAD/MPBECHO/BEETLES/HABSUIT/STNDSIZE/GENOTYPE/STRONG/EMERINC/AGGTHRES/
-MPBGRF/NOMPBGRF/PSDBHLIM/PSPKILL/DCPKILL/PARTIAL) are recognized (no effect on the
-COL mortality path); several read a trailing data record which the block reader
-must skip — see the handoff notes.
+Every record is echoed in the main report as MPBIN writes it, and MANSTART/MPBSTART/CURRMORT file activity 555. The spray, pheromone and
+population-dynamics keywords have no effect on the Cole rate-of-loss mortality.
 """
 function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
     s.mpb === nothing && (s.mpb = mpb_defaults!())
-    m = s.mpb
-    m.active = true                        # mpbin.f: LMPB1 = .TRUE.
+    m = s.mpb; q = m.kw
+    set4!(x, r) = for i in 1:7; r.present[i] && (x[i] = r.values[i]); end
+    e(n, l...) = xe(s, :mpbin, n, l...)
     while true
         r = read_keyword!(kr)
-        blk_stop!(s, kr, r) && continue
+        m.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
+        blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
-        k = strip(r.name)
-        isempty(k) && continue
-        if k == "END"
-            break
-        elseif k == "INVMORT"              # opt 4
+        n = findfirst(==(strip(r.name)), MPBIN_TABLE)
+        n === nothing && (xnokey!(s, r, kr); s.control.fatal = true; break)   # ERRGRO (.FALSE.,1)
+        m.active = true                                             # mpbin.f:99 LMPB1
+        v = r.values; p = r.present; nm = r.name
+        if n == 1                                                   # END
+            e(1020, nm); break
+        elseif n == 2;  _mpb_years!(s, kr, r, m, n, 1220, 0f0)      # PSFOUND
+        elseif n == 3;  _mpb_years!(s, kr, r, m, n, 1320, 0f0)      # DCFOUND
+        elseif n == 4                                               # INVMORT
             m.linvmr = true; m.lcurmr = false
-        elseif k == "MANSTART" || k == "MPBSTART"   # opt 5/6 — schedule outbreak
+            p[1] && (q.ldam = false)
+            e(1410, nm); e(q.ldam ? 1411 : 1412)
+        elseif n == 5 || n == 6                                     # MANSTART, MPBSTART
             m.mpbon = Int32(1)
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
-            push!(m.outbreak_years, idt)
-        elseif k == "DEBUG"                # opt 9
-            m.debug = true
-        elseif k == "PRBSCALE"             # opt 10
-            r.present[1] && (m.prbscl = Float32(r.values[1]))
-        elseif k == "RANNSEED"             # opt 11
-            if r.present[1]
-                seed = Float32(r.values[1])
-                seed % 2.0f0 == 0.0f0 && (seed += 1.0f0)   # MPRNSD forces odd
-                m.orseed = seed
-            end
-        elseif k == "RANSTART"             # opt 13
-            m.lranst = true
-            r.present[1] && (m.istdt = Int32(trunc(Int, r.values[1])))
-        elseif k == "NUMCLASS"            # opt 14
-            (r.present[1] && 1.0f0 <= r.values[1] <= 30.0f0) && (m.nclass = Int32(trunc(Int, r.values[1])))
-        elseif k == "MAXYEARS"           # opt 21
-            (r.present[1] && 1.0f0 <= r.values[1] <= 30.0f0) && (m.mpmxyr = Int32(trunc(Int, r.values[1])))
-        elseif k == "POPDYN"             # opt 26
-            s.control.insects_all ? (m.lpopdy = true) : errgro!(s, 11)   # rejected: disabled_insect_keywords
-        elseif k == "NOPOPDYN"           # opt 27
+            idt = p[1] ? _ifix(v[1]) : 1
+            push!(m.outbreak_years, Int32(idt))
+            op_new!(s, idt, 555)
+            e(1540, nm, idt)
+        elseif n == 7;  _mpb_years!(s, kr, r, m, n, 1720, 0.9f0)    # AGGPHERM
+        elseif n == 8;  _mpb_years!(s, kr, r, m, n, 1820, 0.9f0)    # REPPHERM
+        elseif n == 9                                               # DEBUG
+            e(1920, nm); m.debug = true
+        elseif n == 10                                              # PRBSCALE
+            p[1] && (m.prbscl = v[1]); e(2040, nm, m.prbscl)
+        elseif n == 11                                              # RANNSEED: MPRNSD makes the seed odd; blank restarts the old one
+            p[1] && (m.orseed = v[1] % 2f0 == 0f0 ? v[1] + 1f0 : v[1])
+            e(2110, nm, m.orseed)
+        elseif n == 12                                              # BETTER
+            for i in 1:4; p[i] && (q.better[i] = v[i]); end
+            e(2260, nm, q.better[1], q.better[2])                   # NATR = 2
+        elseif n == 13                                              # RANSTART
+            m.lranst = true; p[1] && (m.istdt = Int32(_ifix(v[1])))
+            e(2310, nm, m.istdt)
+        elseif n == 14                                              # NUMCLASS
+            1f0 <= v[1] <= 30f0 && (m.nclass = Int32(_ifix(v[1])))
+            e(2440, nm, m.nclass)
+        elseif n == 15                                              # AMP
+            p[1] && (q.amp1 = v[1]); p[2] && (q.amp2 = v[2]); e(2540, nm, q.amp1, q.amp2)
+        elseif n == 16; _mpb_years!(s, kr, r, m, n, 2620, 0f0)      # ACTSRF
+        elseif n == 17; p[1] && (q.critad = v[1]); e(2760, nm, q.critad)
+        elseif n == 18                                              # MPBECHO: a file-name record (the file itself is not written)
+            f = eof(kr.io) ? "" : readline(kr.io)
+            e(2830, nm, rpad(isempty(strip(f)) ? "MPBOUT" : f, 80)[1:80])
+        elseif n == 19; p[1] && (q.strbug = v[1]); e(2940, nm, q.strbug)
+        elseif n == 20; p[1] && (q.hs = v[1]); e(3040, nm, q.hs)
+        elseif n == 21                                              # MAXYEARS
+            1f0 <= v[1] <= 30f0 && (m.mpmxyr = Int32(_ifix(v[1])))
+            e(3140, nm, m.mpmxyr)
+        elseif n == 22; p[1] && (q.excon = v[1]); e(3240, nm, q.excon)
+        elseif n == 23                                              # GENOTYPE
+            1f0 <= v[1] <= 3f0 && (q.ng = _ifix(v[1]))
+            for i in 1:3; p[i+1] && (q.dst[i] = v[i+1]); end
+            e(3340, nm, q.ng, view(q.dst, 1:q.ng)...)
+        elseif n == 24; p[1] && (q.strp = v[1]); e(3440, nm, q.strp)
+        elseif n == 25; p[1] && (q.incrs = _ifix(v[1])); e(3540, nm, q.incrs)
+        elseif n == 26                                              # POPDYN
+            s.control.insects_all || (errgro!(s, 11); continue)     # rejected: disabled_insect_keywords
+            e(3640, nm); m.lpopdy = true
+        elseif n == 27                                              # NOPOPDYN
+            e(3740, nm)
+            p[1] && (m.ibouse = Int32(_ifix(v[1])))
+            m.ibouse = m.ibouse >= 1 ? Int32(1) : Int32(0)
+            e(m.ibouse == 1 ? 3741 : 3742)
             m.lpopdy = false
-            r.present[1] && (m.ibouse = r.values[1] >= 1.0f0 ? Int32(1) : Int32(0))
-        elseif k == "CURRMORT"           # opt 29
-            @inbounds for i in 1:7
-                r.present[i] && (m.currmr[i] = Float32(r.values[i]))
-            end
-            mpb_trailing_record!(kr, m.currmr)
+        elseif n == 28                                              # AGGTHRES
+            p[1] && (q.tafac = v[1]); p[2] && (q.tamax = v[2]); p[3] && (q.tamin = v[3]); p[4] && (q.tatol = v[4])
+            e(3840, nm, q.tafac, q.tamax, q.tamin, q.tatol)
+        elseif n == 29                                              # CURRMORT
+            set4!(m.currmr, r)
+            mpb_trailing_record!(s, kr, m.currmr) || break
+            e(3920, nm, m.currmr...)
             m.lcurmr = true; m.linvmr = false
-            push!(m.outbreak_years, Int32(1))   # OPNEW(555) cycle 1
-        elseif k == "EPIPROB"            # opt 30
-            if r.present[1] && 0.0f0 <= r.values[1] <= 1.0f0
-                m.lepi = true; m.epiprb = Float32(r.values[1])
-            end
-        elseif k == "NODEBUG"            # opt 32
-            m.debug = false
-        elseif k == "QVALUES"           # opt 33
-            @inbounds for i in 1:7
-                r.present[i] && (m.prnoin[i] = Float32(r.values[i]))
-            end
-            mpb_trailing_record!(kr, m.prnoin)
-        elseif k == "INITMORT"          # opt 34
-            @inbounds for i in 1:7
-                r.present[i] && (m.zinmor[i] = Float32(r.values[i]))
-            end
-            mpb_trailing_record!(kr, m.zinmor)
-        elseif k == "LATITUDE"          # opt 39
-            r.present[1] && (m.forlat = Float32(r.values[1]))
-        elseif k in ("PSFOUND","DCFOUND","AGGPHERM","REPPHERM","DEBUG","PRBSCALE",
-                     "BETTER","AMP","ACTSRF","CRITAD","MPBECHO","BEETLES","HABSUIT",
-                     "STNDSIZE","GENOTYPE","STRONG","EMERINC","AGGTHRES","MPBGRF",
-                     "NOMPBGRF","PSDBHLIM","PSPKILL","DCPKILL","PARTIAL")
-            # recognized; no effect on the COL rate-of-loss mortality path.
-        else
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+            push!(m.outbreak_years, Int32(1))
+            op_new!(s, 1, 555)
+        elseif n == 30                                              # EPIPROB: a blank field is 0
+            0f0 <= v[1] <= 1f0 || continue
+            m.lepi = true; m.epiprb = v[1]; e(4040, nm, m.epiprb)
+        elseif n == 31; e(4140, nm)                                 # MPBGRF
+        elseif n == 32; e(4240, nm); m.debug = false                # NODEBUG
+        elseif n == 33                                              # QVALUES
+            set4!(m.prnoin, r)
+            mpb_trailing_record!(s, kr, m.prnoin) || break
+            e(4320, nm, m.prnoin...)
+        elseif n == 34                                              # INITMORT
+            set4!(m.zinmor, r)
+            mpb_trailing_record!(s, kr, m.zinmor) || break
+            e(4420, nm, m.zinmor...)
+        elseif n == 35; e(4540, nm)                                 # NOMPBGRF
+        elseif n == 36; _mpb_years!(s, kr, r, m, n, 4620, 10f0)     # PSDBHLIM
+        elseif n == 37; _mpb_years!(s, kr, r, m, n, 4720, 0f0)      # PSPKILL
+        elseif n == 38; _mpb_years!(s, kr, r, m, n, 4820, 0f0)      # DCPKILL
+        elseif n == 39; p[1] && (m.forlat = v[1]); e(4940, nm, m.forlat)
+        elseif n == 40                                              # PARTIAL
+            p[1] && (q.nepiyr = _ifix(v[1]))
+            e(5040, nm, q.nepiyr)
+            q.nepiyr > 0 && p[2] ? e(5060, v[2]) : e(5080)
         end
     end
     return nothing

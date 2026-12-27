@@ -102,6 +102,14 @@ end
 Western Spruce Budworm model state (FVS `BWECOM`/`BWECM2`/`BWEBOX`). `active`
 mirrors "a WSBW sub-keyword was read"; without a DEFOL activity it changes nothing.
 """
+Base.@kwdef mutable struct BweinOnly
+    s0::Float64 = 42917.0                                           # the generator's S0 while the keywords are read (bweint.f:85-93)
+    iwyr_station::Int = 20; istnum::Int = 7                         # ITEMP(5), ISTNUM
+    nemult::Matrix{Float32} = ones(Float32, 4, 3)
+    lp::Vector{Bool} = fill(false, 7)                               # LP1 … LP7
+    ispray::Int = 0; ispvar::Int = 0; instsp::Int = 1; speff::Float32 = 0f0; limits::Int = 1
+end
+
 mutable struct WsbweState <: AbstractWsbweState
     active::Bool                 # a WSBW block was entered
     ldefol::Bool                 # LDEFOL — user DEFOL manual defoliation (deterministic path)
@@ -151,6 +159,7 @@ mutable struct WsbweState <: AbstractWsbweState
     # --- cycle state ---
     go::Bool                     # LBWEGO (BWEGO, grincr.f:426)
     grad_done::Bool              # FFERT and the gradd.f:79 DG scaling already ran this cycle, ahead of BWECUP
+    kw::BweinOnly                # what BWEIN stores and only its echo and BUDLITE's reports read
     # --- carried between cycles of one outbreak (BWESIT resets them when the last one ended before this cycle) ---
     iprbyr::Int32                # IPRBYR — the year PRBIO/POFPOT are good for
     prbio::Array{Float32,3}      # PRBIO(6,9,4) proportion of retained biomass
@@ -181,15 +190,15 @@ function wsbwe_defaults!()
         Int32(1),       # iobopt
         Int32(1),       # ipara
         WSBWE_SEED0,    # dseed (55329)
-        WSBWE_SEED0,    # obseed
-        WSBWE_SEED0,    # wseed
+        42917f0,        # obseed (bweint.f:91)
+        25523f0,        # wseed (bweint.f:88)
         "",             # mgmidb
         NTuple{7,Float32}[],
         Tuple{Int32,Int32}[],
         NaN,            # rng_s0
         Int32(1),       # iwsrc (bwein.f default 1 until WEATHER sets it)
         Int32(0),       # iobact
-        Int32(0),       # iyrobl
+        Int32(1950),    # iyrobl (bweint.f:121 ILOBYR)
         "",             # wfname
         zeros(Float32, 10, 4),   # bweath
         String[],       # wx_wlines
@@ -212,6 +221,7 @@ function wsbwe_defaults!()
         Int32(0),       # krecvr
         Int32(0),       # nobdon
         false, false,   # go, grad_done
+        BweinOnly(),
         Int32(0), ones(Float32, 6, 9, 4), ones(Float32, 6, 9, 4), ones(Float32, 6, 3), ones(Float32, 6, 3),
         zeros(Float32, 6, 3, 5), zeros(Float32, 6, 3, 2, 5), Int32(0), Int32(0),
     )
@@ -342,6 +352,10 @@ end
 # -----------------------------------------------------------------------------
 # kw_wsbwe! (bwein.f) — the `WSBW … END` block reader (keywds.f option 8 'WSBW').
 # -----------------------------------------------------------------------------
+const BWEIN_TABLE = ["END", "OPEN", "CLOSE", "MGMTID", "RANNSEED", "STARTYR", "COMMENT", "DEFOL", "SETPRBIO", "DAMAGE", "NODAMAGE", "PERDAM",
+                     "NOPERDAM", "GENDEFOL", "OUTBRLOC", "RECOVERY", "WEATHER", "NEMULT", "BWOUTPUT", "PARASITE", "FQUALDEV", "FQUALWT",
+                     "TITLE", "BWSPRAY", "OBSCHED"]   # bwebk<v>.f DATA TABLE
+
 """
     kw_wsbwe!(s, rec, kr)
 
@@ -350,112 +364,158 @@ state on `s.wsbwe` and consumes sub-keyword records up to `END`. `active` is set
 true as soon as the block is entered. DEFOL runs in the projection; GENDEFOL and SETPRBIO are
 rejected outside `with_disabled_insects` (docs/FVS_SOURCE_BUGS.md, "Insect models").
 
-Sub-keywords (extension TABLE, bwebk<v>.f): END OPEN CLOSE MGMTID RANNSEED STARTYR
-COMMENT DEFOL SETPRBIO DAMAGE NODAMAGE PERDAM NOPERDAM GENDEFOL OUTBRLOC RECOVERY
-WEATHER NEMULT BWOUTPUT PARASITE FQUALDEV FQUALWT TITLE BWSPRAY OBSCHED. The reader
-captures the activation-relevant state (LDEFOL/LBUDL/schedules/seeds); output-file
-opening and report formatting are intentionally omitted (no .sum effect). Several
-keywords read a trailing data record in Fortran (COMMENT to 'END', WEATHER file
-name, TITLE) — see HANDOFF.md before wiring the effect seam.
+Every record is echoed in the main report as BWEIN writes it, and the keywords file their activities (2150-2159). The report files of
+OPEN and BWOUTPUT are not written.
 """
 function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
     s.wsbwe === nothing && (s.wsbwe = wsbwe_defaults!())
-    w = s.wsbwe
+    w = s.wsbwe; q = w.kw
     w.active = true
+    e(n, l...) = xe(s, :bwein, n, l...)
+    seed!(x) = (y = x % 2f0 == 0f0 ? x + 1f0 : x; q.s0 = Float64(y); y)        # BWERSD(.TRUE.,x), BWERGT
+    host = wsbwe_ibwspm_for(s.variant)
     while true
-        r = read_keyword!(kr)
-        blk_stop!(s, kr, r) && continue
-        r.status == KW_EOF && break
-        k = strip(r.name)
-        isempty(k) && continue
-        if k == "END"
-            break
-        elseif k == "MGMTID"                 # opt 4 (reads a trailing A4 record in Fortran)
-            # management id tag; no .sum effect.
-        elseif k == "RANNSEED"               # opt 5 — damage-model seed
-            if r.present[1] && r.values[1] != 0.0f0 && r.values[1] > 10000.0f0
-                wsbwe_seed!(w, Float32(r.values[1]); lset=true)
+        r = bwe_read_keyword!(s, kr); r === nothing && break
+        n = findfirst(==(strip(r.name)), BWEIN_TABLE)
+        if n === nothing
+            _xon(s) && rpt(s, "(/,'''',A8,''' :KEYWORD SPECIFIED')", r.name)     # bwefdk.f:85
+            bweerr!(s, kr, 1); continue
+        end
+        v = r.values; p = r.present; nm = r.name
+        rec80() = eof(kr.io) ? (bweerr!(s, kr, 2; stop = true); nothing) : rpad(readline(kr.io), 80)[1:80]   # READ(…,END=80)
+        if n == 1                                                   # END
+            e(220, nm); break
+        elseif n == 2                                               # OPEN
+            f = rec80(); f === nothing && break
+            kr.record_count += 1
+            v[1] > 0f0 || (bweerr!(s, kr, 4); continue)
+            is = trunc(Int, v[3]) + 1                               # bwein.f:390 tests IS.GE.0.OR.IS.LE.3: never an error
+            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(get(("UNKNOWN", "NEW", "OLD", "FRESH"), is, ""), 7),
+              v[4] > 0f0 ? trunc(Int, v[4]) : 80, f)
+        elseif n == 3                                               # CLOSE
+            v[1] <= 0f0 ? bweerr!(s, kr, 4) : e(420, nm, trunc(Int, v[1]))
+        elseif n == 4                                               # MGMTID
+            f = rec80(); f === nothing && break
+            kr.record_count += 1; w.mgmidb = f[1:4]; e(520, nm, w.mgmidb)
+        elseif n == 5                                               # RANNSEED: the damage model's seed; blank takes the generator's
+            if !p[1] || v[1] == 0f0
+                w.dseed = Float32(q.s0); e(610, nm, w.dseed)
+            elseif v[1] <= 10000f0
+                e(612, nm, v[1])
+            else
+                w.dseed = seed!(v[1]); e(614, nm, w.dseed)
             end
-        elseif k == "STARTYR"                # opt 6
-            # stand-alone first projection year; no linked-mode .sum effect.
-        elseif k == "DEFOL"                  # opt 8 — MANUAL defoliation (deterministic activation)
-            w.ldefol = true
-            idt  = r.present[1] ? Float32(trunc(r.values[1])) : 1.0f0
-            # SPDECD (bwein.f:519 `CALL SPDECD(2,IS,...)`): the species field is an ALPHA code
-            # ("DF"/"ES"/"AF") or a numeric species index — decode it to the FVS species SEQUENCE
-            # index IS, NOT read as a raw number (a raw `r.values[2]` on alpha "DF" is 0, which
-            # `spc<=0` treats as ALL hosts, so each of DF/ES/AF defoliates every host → the host
-            # gets defoliated 3× ⇒ 0.15³ retained-biomass instead of 0.15). IS==0/-999 ⇒ 0 (ALL),
-            # matching `IF (IS.EQ.-999.OR.IS.EQ.0) ARRAY(2)=0.0`. A nonhost IS (IBWSPM==7) is left
-            # for the feeder's `is1>6` skip (bwein.f GOTO 10), same defoliation outcome.
-            spp  = Float32(something(_spdecd_field(s, r, 2), 0))
-            crn  = (r.present[3] && r.values[3] <= 15.0f0) ? Float32(r.values[3]) : 0.0f0
-            new  = r.present[4] ? Float32(r.values[4]) : 0.0f0
-            y1   = r.present[5] ? Float32(r.values[5]) : 0.0f0
-            y2   = r.present[6] ? Float32(r.values[6]) : 0.0f0
-            rem_ = r.present[7] ? Float32(r.values[7]) : 0.0f0
-            push!(w.defol_sched, (idt, spp, crn, new, y1, y2, rem_))
-        elseif k == "SETPRBIO"               # opt 9 — rejected: BWESIT reads its parameters one place off (disabled_insect_keywords)
-            errgro!(s, 11)
-        elseif k == "DAMAGE"                 # opt 10
-            w.lbwdam = true
-        elseif k == "NODAMAGE"               # opt 11
-            w.lbwdam = false
-        elseif k == "PERDAM"                 # opt 12
-            w.lbwpdm = true
-        elseif k == "NOPERDAM"               # opt 13
-            w.lbwpdm = false
-        elseif k == "GENDEFOL"               # opt 14 — BUDLITE outbreak (stochastic, needs weather)
-            s.control.insects_all || (errgro!(s, 11); continue)   # rejected: disabled_insect_keywords
+        elseif n == 6                                               # STARTYR
+            e(710, nm, p[1] ? _ifix(v[1]) : 1)
+        elseif n == 7                                               # COMMENT
+            _xon(s) && rpt_echo(s) && rpt(s, "(/1X,A8)", nm)
+            while true
+                f = rec80(); f === nothing && break
+                kr.record_count += 1
+                fin = uppercase(f[1:4]) == "END "
+                _xon(s) && rpt_echo(s) && (fin ? rpt(s, "(/' END')") : rpt(s, "(T13,A80)", f))
+                fin && break
+            end
+            s.control.fatal && break
+        elseif n == 8 || n == 9                                     # DEFOL, SETPRBIO
+            n == 9 && !s.control.insects_all && (errgro!(s, 11); continue)   # rejected: disabled_insect_keywords
+            n == 8 && (w.ldefol = true)
+            idt = p[1] ? _ifix(v[1]) : 1
+            is = something(_spdecd_field(s, r, 2), 0); is < 0 && (is = 0)
+            if is > 0 && host !== nothing && host[is] == 7
+                e(n == 8 ? 905 : 1005, nm, idt, rpad(s.species.alpha[is], 4)); continue
+            end
+            a = Float32[is, v[3] > 15f0 ? 0f0 : v[3], v[4], v[5], v[6], v[7]]
+            for i in 4:(n == 8 ? 7 : 6); p[i] || (a[i-1] = n == 8 ? 0f0 : 1f0); end
+            n == 9 && pop!(a)
+            op_new!(s, idt, n == 8 ? 2151 : 2153, a)
+            n == 8 && push!(w.defol_sched, (Float32(idt), a...))
+            e(n == 8 ? 920 : 1020, nm, idt, spkard(s, r.fields[2], is, 4), view(a, 2:length(a))...)
+        elseif n == 10; w.lbwdam = true;  e(1110, nm)               # DAMAGE
+        elseif n == 11; w.lbwdam = false; e(1210, nm)               # NODAMAGE
+        elseif n == 12; w.lbwpdm = true;  e(1310, nm)               # PERDAM
+        elseif n == 13; w.lbwpdm = false; e(1410, nm)               # NOPERDAM
+        elseif n == 14                                              # GENDEFOL
+            s.control.insects_all || (errgro!(s, 11); continue)     # rejected: disabled_insect_keywords
+            w.iobact = Int32(p[1] ? _ifix(v[1]) : 0)
+            p[2] && (w.iyrobl = Int32(_ifix(v[2])))
             w.lbudl = true
-            # bwein.f:631-647 opt 15: IOBACT=field1 (1=current outbreak active), IYROBL=field2
-            # (year last outbreak started, default ILOBYR). IBWCHK=1 ⇒ read the weather file at END.
-            w.iobact = (r.present[1]) ? Int32(trunc(r.values[1])) : Int32(0)
-            (r.present[2]) && (w.iyrobl = Int32(trunc(r.values[2])))
-        elseif k == "OUTBRLOC"               # opt 15
-            (r.present[1]) && (w.iobloc = Int32(trunc(r.values[1])))
-            if r.present[2]
-                wsbwe_seed!(w, Float32(r.values[2]); lset=true); w.obseed = w.dseed
+            op_new!(s, w.iobact, 2150)
+            e(1550, nm, w.iobact, w.iyrobl)
+        elseif n == 15                                              # OUTBRLOC
+            w.iobloc = Int32(p[1] ? _ifix(v[1]) : 2)
+            p[2] && (w.obseed = seed!(v[2]))
+            e(1620, nm, w.iobloc, rpad(get(("Northern New Mexico", "Blue Mountains (PNW)", "Montana"), Int(w.iobloc), ""), 20), w.obseed)
+        elseif n == 16; e(1720, nm)                                 # RECOVERY
+        elseif n == 17                                              # WEATHER
+            w.iwopt = Int32(p[1] ? _ifix(v[1]) : 1); jowe = p[2] ? _ifix(v[2]) : 40
+            p[4] && (w.iwsrc = Int32(_ifix(v[4]))); p[5] && (q.iwyr_station = _ifix(v[5])); p[6] && (q.istnum = _ifix(v[6]))
+            p[3] && (w.wseed = seed!(v[3]))
+            yrs = (nothing, nothing)
+            if w.iwsrc == 1
+                readline(kr.io); readline(kr.io)                    # bwein.f:751 FORMAT (1X,/,1X)
+            elseif w.iwsrc == 2 || w.iwsrc == 3
+                w.wfname = String(rstrip(first(readline(kr.io), 40)))
+                w.iwsrc == 3 && (yrs = _rd_listread!(kr, 2))        # READ (IREAD,*) IYRNG
             end
-        elseif k == "RECOVERY"               # opt 16 — under development, no effect
-        elseif k == "WEATHER"                # opt 18 (bwein.f:690) reads trailing file-name record[s]
-            (r.present[1]) && (w.iwopt = Int32(trunc(r.values[1])))
-            (r.present[4]) && (w.iwsrc = Int32(trunc(r.values[4])))
-            if r.present[3]
-                wsbwe_seed!(w, Float32(r.values[3]); lset=true); w.wseed = w.dseed
+            typ = w.iwopt == 1 ? "INCLUDES RANDOM VARIATION" : "BASED ON AVERAGE VALUES  "
+            if w.iwsrc == 1
+                st = clamp(q.istnum, 1, 10)
+                e(1819, nm, typ, q.iwyr_station, _bwe_station(q.iwyr_station, st), rpad(_BWE_STATES[st][1], 12),
+                  rpad("c:/fvsbin/" * _BWE_STATES[st][2], 40), w.wseed)
+            elseif w.iwsrc == 2
+                e(1820, nm, typ, jowe, rpad(w.wfname, 40), w.wseed)
+            elseif w.iwsrc == 3
+                e(1822, nm, jowe, rpad(w.wfname, 40))
+                y = Tuple(trunc(Int, something(get(yrs, i, 0), 0)) for i in 1:2)
+                y[1] >= 1900 && y[2] >= 1900 ? e(1823, y[1], y[2]) : e(1824)
             end
-            # trailing supplemental record(s): bwein.f:751/755. IWSRC 2/3 → one A40 file name;
-            # IWSRC 1 → two skipped records. Consumed from the raw keyfile stream (like the Fortran
-            # READ(IREAD,...)), keeping the record numbering in sync.
-            if w.iwsrc == 2 || w.iwsrc == 3
-                w.wfname = String(strip(readline(kr.io))); kr.record_count += 1
-            elseif w.iwsrc == 1
-                readline(kr.io); readline(kr.io); kr.record_count += 2
+        elseif n == 18                                              # NEMULT
+            ne = p[1] ? _ifix(v[1]) : -1
+            if 1 <= ne <= 4
+                for i in 1:3; p[i+1] && (q.nemult[ne, i] = v[i+1]); end
+                e(1920, nm, ne, view(q.nemult, ne, :)...)
+            else
+                xw(s, :bwein, 1910, nm, ne)
             end
-        elseif k == "NEMULT"                 # opt 18 — natural-enemy multipliers (BUDLITE)
-        elseif k == "BWOUTPUT"               # opt 19 — output-table flags
-        elseif k == "PARASITE"               # opt 20
-            (r.present[1]) && (w.ipara = Int32(trunc(r.values[1])))
-        elseif k == "FQUALDEV"               # opt 21
-        elseif k == "FQUALWT"                # opt 22
-        elseif k == "TITLE"                  # opt 23 (reads a trailing A72 record)
-        elseif k == "BWSPRAY"                # opt 24 — insecticide (OPNEW 2157/2159)
-        elseif k == "OBSCHED"                # opt 25 — outbreak schedule
-            (r.present[1]) && (w.iobopt = Int32(trunc(r.values[1])))
+        elseif n == 19                                              # BWOUTPUT
+            for i in 1:7; p[i] && v[i] == 1f0 && (q.lp[i] = true); end
+            e(2005, nm, view(v, 1:7)...)
+            for (i, f) in enumerate(("WITHIN", "CANOPY", "DEFSUM", "PARAMS", "ANNUAL", "DEFOL", "DYNAMICS"))
+                q.lp[i] && e(2010 + i, rpad(rstrip(s.control.keyword_file) * "_" * f * ".TAB", 40)[1:40])
+            end
+        elseif n == 20                                              # PARASITE
+            w.ipara = Int32(p[1] ? _ifix(v[1]) : 1); e(w.ipara == 2 ? 2120 : 2140, nm)
+        elseif n == 21; e(p[1] && _ifix(v[1]) == 2 ? 2220 : 2240, nm)   # FQUALDEV
+        elseif n == 22; e(p[1] && _ifix(v[1]) == 2 ? 2320 : 2340, nm)   # FQUALWT
+        elseif n == 23                                              # TITLE: counted in RECNT, not IRECNT (bwein.f:1032)
+            f = rec80(); f === nothing && break
+            e(2420, nm, f[1:72])
+        elseif n == 24                                              # BWSPRAY
+            p[1] && (q.ispray = _ifix(v[1])); p[2] && (q.ispvar = _ifix(v[2])); p[3] && (q.instsp = _ifix(v[3]))
+            p[4] && (q.speff = v[4]); p[5] && (q.limits = _ifix(v[5]))
+            stage = get(("FOURTH", "FIFTH ", "SIXTH "), q.instsp, "      ")
+            if q.ispray == 1
+                op_new!(s, q.ispvar, 2157, (v[3], v[4]))
+                e(2520, nm, q.ispvar, stage, q.speff)
+            elseif q.ispray == 2
+                op_new!(s, 0, 2159, (v[3], v[4]))
+                e(2540, nm, q.ispvar, stage, q.speff)
+                q.limits == 1 && e(2550)
+            end
+        else                                                        # OBSCHED
+            p[1] && (w.iobopt = Int32(_ifix(v[1])))
+            w.iobopt in 1:4 || (xw(s, :bwein, 2678, nm); continue)
+            e((2671, 2672, 2673, 2676)[w.iobopt], nm)
             if w.iobopt == 3
-                # up to 3 (start,end) pairs in fields (2,3),(4,5),(6,7)
-                kk = 0
-                for _ in 1:3
-                    kk += 2
-                    st = r.present[kk]   ? Int32(trunc(r.values[kk]))   : Int32(0)
-                    en = r.present[kk+1] ? Int32(trunc(r.values[kk+1])) : Int32(0)
-                    (st != 0 && en != 0) && push!(w.obsched, (st, en))
+                empty!(w.obsched)
+                for k in 2:2:6
+                    st = p[k] ? _ifix(v[k]) : 0; en = p[k+1] ? _ifix(v[k+1]) : 0
+                    (st == 0 || en == 0) && continue
+                    push!(w.obsched, (Int32(st), Int32(en)))
+                    e(2675, length(w.obsched), st, en)
                 end
             end
-        elseif k == "OPEN" || k == "CLOSE" || k == "COMMENT"
-            # file I/O / comment block; no .sum effect (COMMENT reads to its own 'END').
-        else
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
         end
     end
     return nothing

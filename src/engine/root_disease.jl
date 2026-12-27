@@ -1600,7 +1600,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
 
     while true
         r = read_keyword!(kr)
-        blk_stop!(s, kr, r) && continue
+        blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
