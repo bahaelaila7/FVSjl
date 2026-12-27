@@ -167,11 +167,8 @@ run in input order in FVS, so the list order is preserved verbatim.
 | `screen`   | `SCREEN`    | `echosum`  | `ECHOSUM`   |
 | `summary`  | `SUMMARY`   | `sprout`   | `SPROUT`    |
 
-> **Four keys to avoid** (as of 2026-12-27): `summary`, `sprout`, `estab` and `regeneration` write their cards at the top level
-> of the stand. FVS accepts `SUMMARY` only inside a `DATABASE` block, and `PLANT`, `NATURAL` and `SPROUT` only
-> between `ESTAB` and `END`. The converter writes neither that order nor the `END`. Write such blocks under
-> [`raw_keywords:`](#the-raw_keywords-escape-hatch), or use the keyword-stream YAML
-> ([`../examples/regen/regen.yaml`](../examples/regen/regen.yaml)).
+> `summary` writes `DATABASE`, `SUMMARY`, `END`. `estab` (the disturbance date), `regeneration` and `sprout` write one block:
+> `ESTAB`, the `PLANT` and `NATURAL` cards, `SPROUT`, `END`.
 
 **Maps** — `key: { param: value, … }` → one card; params map to FVS field positions:
 
@@ -294,12 +291,10 @@ treelist:
 ```
 
 `format:` is **optional** — it's the `.tre` column *layout*, not something to hand-write.
-Omit it (`treelist: {}`) and: a `.csv` companion is self-describing so nothing is needed to
-*run*; and when converting to a `.key`, the tool **places the canonical `DEFAULT_TREE_FORMAT`**
-TREEFMT on the first stand automatically (later stands inherit it), and a `.csv→.tre`
-conversion writes that same layout — so a round-trip is consistent with no manual format.
-Give `format:` when the `.tre` has another layout, and always for a BC or ON stand with a `.tre` file: the
-automatic card is the layout of the other variants (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
+Omit it (`treelist: {}`) and the stand reads a `.csv` companion, which describes itself, or a `.tre` file in the variant's own
+default layout. When a stand with a `.csv` companion is converted to a `.key`, the tool puts a `TREEFMT` with `DEFAULT_TREE_FORMAT`
+before the first `TREEDATA`: the layout that the `.csv`→`.tre` conversion writes.
+Give `format:` when the `.tre` has another layout (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
 the inventory itself is **not** inline — it comes from the companion file resolved by the
 keyfile's base name (covered next), so `treelist.format` never selects the *file*. (There is
 no `data:`/`file:` key — every stand reads the one companion, which is what makes a

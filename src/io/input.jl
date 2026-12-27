@@ -71,10 +71,15 @@ end
     convert_yaml_to_key(yaml, key) -> key
 
 Translate a modern `.yaml` keyword file back into a legacy fixed-column `.key` file
-(for feeding the original Fortran FVS). Semantic round-trip — see `write_keyfile`.
+(for feeding the original Fortran FVS). Semantic round-trip — see `write_keyfile`. A stand whose inventory is a `.csv` companion
+gets a TREEFMT of `DEFAULT_TREE_FORMAT`, the layout `convert_csv_to_tre` writes.
 """
 function convert_yaml_to_key(yaml::AbstractString, key::AbstractString)
-    write_keyfile(read_keywords_yaml(yaml), key)
+    recs = read_keywords_yaml(yaml); at(k) = findfirst(r -> strip(r.name) == k, recs)
+    if isfile(splitext(yaml)[1] * ".csv") && at("TREEFMT") === nothing && at("TREEDATA") !== nothing
+        splice!(recs, at("TREEDATA"):at("TREEDATA")-1, _treefmt_records(DEFAULT_TREE_FORMAT))
+    end
+    write_keyfile(recs, key)
 end
 
 """
