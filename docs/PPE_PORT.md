@@ -144,7 +144,7 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 | hvinit | defaults | `PpeHarvest()` | test_ppe_landscape_runs: all |
 | hvin, hvalid | policy reader | `ppe_hvin!`, `ppe_hvalid!` | test_ppe_landscape_runs: p1-p8 |
 | hvaloc | policies of a master cycle | `hvaloc!`, `ppe_hook!` | test_ppe_landscape_runs: p1-p8, q6, q7 |
-| hvsel | selection of stands | `ppe_hvsel!` | test_ppe_landscape_runs: p1-p8; m1-m3 (equal priorities); test_ppe_harvest |
+| hvsel | selection of stands | `ppe_hvsel!` | test_ppe_landscape_runs: p1-p8; m2 (equal priorities); test_ppe_harvest |
 | hvstsl | selection status of a stand | `ppe_hvstsl!` | test_ppe_landscape_runs: p1-p4 |
 | hvreps | split stands for an exact target | `hvreps!` | test_ppe_landscape_runs: p1, p3, q9 |
 | hvfxlb | labels and weights after the cycle | `hvfxlb!` | test_ppe_landscape_runs: p1-p4 |

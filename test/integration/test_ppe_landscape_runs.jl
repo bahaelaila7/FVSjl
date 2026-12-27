@@ -10,8 +10,8 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # same report
     # p1-p4 multistand policies: exact and inexact targets, two policies on overlapping sets, hierarchy, alternatives by label
     # p6 GP lists; p7 MXCLRCUT, DEFCCUT, AREALOCS, NEIGHBOR; p8 RDACCESS, CMUNIT, NBDENEFF, management ids
-    # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: which one a tie takes, a credit
-    # that depends on SELECTED, activities with AGPLABEL
+    # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: m1 a clear cut of all, m2 the
+    # order of a tie and a split stand, m2 and m3 a credit that depends on SELECTED, m3 activities with AGPLABEL
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
     # q8 PAUSE; q8b RESTORE of that run; q10 events with branches in both phases
     # t2 WSBWALL; t3 OPEN, ADDFILE
