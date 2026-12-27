@@ -114,6 +114,7 @@ mutable struct WwpbPpeCtx
     # IBEG, IEND, ISTP of the stand tables that BMIN asks for (bmsdit.f: MAINOUT, TREEOUT, BKPOUT, VOLOUT), by table and list place, the
     # tables themselves (.bmm, .bmt, .bmb, .bmv) and whether their heading is written
     bo_req::Dict{Tuple{Int,Int},NTuple{3,Int}}; bo_tab::Vector{IOBuffer}; bo_hd::Vector{Bool}
+    cancelled::Bool                  # this cycle's DISPERSE was called off (BMSETP, bmsetp.f:328)
 end
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
@@ -150,7 +151,7 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                false, false, IOBuffer(), IOBuffer(),
                0, 0f0, zeros(Float32, MAXTRE),
                locs, fill(true, length(sarea)),
-               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4))
+               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4), false)
 end
 
 # SPLAEX (bmsetp.f:248 → spextr.f) over the BM list `ids` = BMSTDS(1:BMSTND): LAORD(k) = the LAST AREALOCS record
@@ -916,6 +917,16 @@ function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     return st
 end
 
+# Without a BMPARM card FVS runs with PBSPEC = 0, which its BLOCK DATA promises to be 1 but nothing sets: every array by beetle species is
+# read one element before its start. Here it is 1, the mountain pine beetle, also in the BKPKILL options that took it over. A 4 ("both"), which BMPARM
+# accepts, reads the same arrays one element past their end, and its hosts go to the next tree species of beetle 1: no such run is made.
+function _wwpb_species!(p::WwpbPpe)
+    p.pbspec == 0 || return
+    p.pbspec = Int32(1)
+    for l in p.gp.lists; l.actk == 317 && l.prms[2] == 0f0 && (l.prms[2] = 1f0); end
+    return
+end
+
 """
     bmsetp!(c, stands)
 
@@ -928,7 +939,8 @@ IBMYR1/IBMYR2, re-filing the remainder of a window that runs past MIY(MICYC) (st
 `stands` are the PPE stands (index = PPE stand number); supplemental slots exist only in `c.stock`.
 """
 function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
-    p = c.p
+    p = c.p; c.cancelled = false
+    _wwpb_species!(p)
     nostnd = length(c.stdids)
     pbspec = Int(p.pbspec)
     if c.micyc == 2 && p.bmcnt > 0                                  # bmsetp.f:58-95
@@ -959,6 +971,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         c.bmsdix[1:bmstd0] .= r.stands                              # slots past BMSTD0 keep their values
     end
     p.ibmyr1 <= 0 && return stands
+    pbspec == 4 && (p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true; return stands)
     if !p.lbmsetp                                                   # :106-265
         resize!(c.bmsdix, bmstd0)
         resize!(p.bmstds, max(length(p.bmstds), bmstd0 + length(p.nsstds)))
@@ -996,7 +1009,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
             end
         end
         if !p.lbmspr
-            p.ibmyr1 = 0; p.bmstnd = 0                              # :310-315 "... CANCELLED ..."
+            p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true          # :310-315 "... CANCELLED ..."
             return stands
         end
         p.lbmsetp = true

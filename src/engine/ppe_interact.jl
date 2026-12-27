@@ -36,6 +36,16 @@ function ppe_bmsetp!(P::PpeRun)
     b = P.wctx::PpeBeetle; c = b.ctx
     c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
     bmsetp!(c, b.bm)
+    if c.cancelled
+        if P.wwpb.pbspec == 4                                             # not in FVS, see _wwpb_species!
+            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
+                  "'BEETLE SPECIES CODE 4 CANNOT BE SIMULATED.')", P.miy[P.micyc-1])
+        else
+            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
+                  "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", P.miy[P.micyc-1])
+        end
+        rcdset!(P.ms, 2)
+    end
     _wwpb_w!(c)
     return
 end

@@ -15,7 +15,7 @@ function ppinit!(P::PpeRun)
     P.micyc = 1; P.nbygrp = 0; P.ltmpac = P.ltmpad = false
     ppe_selint!(P)
     splait!(P.sp); spnbit!(P.sp); sprdit!(P.sp)
-    P.hv = PpeHarvest()
+    P.hv = PpeHarvest(); _pm(P) && (P.hv.hxsize = 0.4046945f0)           # metric/ppbase/hvinit.f: ACRtoHA, though the other uses take acres
     P.gp = WwpbGP(); P.wwpb = nothing; P.wctx = nothing
     return
 end
@@ -577,6 +577,8 @@ _ppk("BMPPIN") do P, r, k
     pw(P, "(/1X,A8,'   MULTI-STAND WESTWIDE PINE BEETLE OPTIONS:')", k)
     P.wwpb === nothing && (P.wwpb = wwpb_ppe_init(P.variant))
     P.wwpb.gp = P.gp
-    kw_bmppin!(P.wwpb, P.kr; stdids = _ppe_ids(P))
+    io = WwpbPpinIO(w = (f, a...) -> pw(P, f, a...), dmp = r -> rpt_keydmp(P.ms, P.kr, r), unit = u -> unit_reader(P.kr, u), stem = basename(P.base),
+                    err = (n, x) -> n == 1 ? xnokey!(P.ms, x, P.kr) : n == 2 ? _ppe_eof(P) : errgro!(P.ms, n; irecnt = P.kr.record_count))
+    kw_bmppin!(P.wwpb, P.kr; stdids = _ppe_ids(P), io)
     return
 end

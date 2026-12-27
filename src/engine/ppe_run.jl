@@ -142,7 +142,6 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
                PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing)
-    _pm(P) && (P.hv.hxsize = 0.4046945f0)                                # metric/ppbase/hvinit.f: ACRtoHA, though the other uses take acres
     kr.rep_state = ms
     return P
 end
