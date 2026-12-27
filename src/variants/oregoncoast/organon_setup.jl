@@ -18,15 +18,11 @@
 # SCOPE: this ports the ORGANON *calibration* seam — the deterministic (DGSD=0) computation of
 # the ACALIB/TMPCAL height/crown/diameter calibration multipliers that ORGANON growth (C3-C6)
 # consumes — plus the ORGANON HT/CR *dubbing* (PRDHT/PRDCR) for valid ORGANON trees with missing
-# height/crown. VERSION=1 (SWO) ONLY. The NWO(2)/SMC(3)/RAP(4) branches (needed for OP=Olympic)
-# raise a clear error; their coefficient tables sit alongside SWO in the same Fortran and are a
-# thin OP follow-on.
+# height/crown. 
 #
-# NOT in scope here (measured, see docs/OC_VARIANT_PORT_AUDIT.md C2 verdict):
-#   • The DGCALIB (RAD=.TRUE.) diameter-growth calibration branch — it reuses the DG_SWO/bark/BAL
-#     machinery that is chunk C3; on inventory data with no radial-increment cores RAD=.FALSE.,
-#     so TMPCAL(3,*)=1.0 (organon/prepare.f:137-140) and the branch is not exercised. Deferred to
-#     C3 (a loud error fires if RADGRO>0 is ever passed).
+# Elsewhere:
+#   • The DGCALIB (RAD=.TRUE.) diameter-growth calibration from measured increments: organon_dgcalib
+#     (organon_diamgro.jl). Without increments TMPCAL(3,*)=1.0 (organon/prepare.f:137-140).
 #   • The FVS-native Wykoff HT-D dubbing for NON-valid-ORGANON trees (oc/cratet.f:587-804 via
 #     HTDBH) — that is shared-engine FVS machinery + OC Wykoff HT1/HT2 coefficients, NOT ORGANON.
 #     (This is what actually dubs the ocmin tree-20 LP record to HT=53.32 — measured, correcting

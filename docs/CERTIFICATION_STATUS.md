@@ -79,21 +79,25 @@ Closed since 2026-12-25: GROWTH measurement periods with inventory dead (all var
 models, blister rust in IE and CR, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
 traps-off run).
 
-**Insect models.** The stock builds do not link them. FVSjl runs the ones whose FVS code is sound (Douglas-fir beetle, mountain pine beetle's rate
-of loss, budworm DEFOL, blister rust) and rejects the rest with FVS11 as live does (tussock moth, BMIN, POPDYN, GENDEFOL, SETPRBIO). Reasons and
-validation: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
+**Insect models.** The stock builds do not link them. FVSjl runs the Douglas-fir beetle, the mountain pine beetle, the budworm, the tussock moth and
+blister rust in the variants that once had them. The tussock moth, POPDYN, GENDEFOL and SETPRBIO follow a repaired FVS (`docs/patches/insects_*.patch`),
+because the FVS code has faults. BMIN is rejected with FVS11 as live does, outside landscape runs. Reasons and validation:
+[FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
+
+Also closed on 2026-12-27: the text reports of the blister rust model (BROUT, BRTLST, BRCLST, CANFMT); ORGANON volumes for red alder plantations
+(model type 4); sawlog volume left over from a FIAVBC stand in a western run; the root disease input summary in the main report; and values
+FVS keeps between routines that FVSjl had recomputed (stand density after a fire, relative density after CUTS drops empty records, the cut code
+of a reused record slot, the fire model after an insect model in the same cycle). Cases: test/fixtures/whole_runs.
 
 ## What is not covered
 
 - **ACD (Acadian).** A separate variant in the FVS source tree. Out of scope by decision of the project owner.
-- **Insect models that FVS itself no longer runs**: see above. FVSjl rejects them with the same error, FVS11.
+- **The westwide pine beetle (BMIN) in a run of single stands**, and insect models in variants FVS never had them in: rejected with FVS11, as in live.
 - **Two groups of volume equations** stop FVSjl with an error because live FVS has no defined answer: JB2, where live crashes
   at the first tree, and the two Honer maple numbers, where live reads outside a table.
 - **Small gaps, each stopping with an error or noted in the bug file:**
   - landscape runs (PPE, several stands together): complete, but the metric form and the pine beetle outside BM could not be compared
     with a reference program ([PPE_PORT.md](PPE_PORT.md));
-  - ORGANON input files of model type 4 (red alder plantations) with ORGANON volumes are rejected;
-  - the text files of the blister rust model are not written;
   - in a western run where a FIAVBC stand comes before a stand without it, a leftover sawlog volume can reach the second stand's
     removed volumes in live and not in FVSjl, for certain BFVOLUME cards;
   - in BC, live overwrites unrelated memory when a tree has more than 50 logs (over about 150 m tall). FVSjl reproduces the

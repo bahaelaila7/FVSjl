@@ -338,7 +338,7 @@ end
 # ---------------------------------------------------------------------------------------------------------------------
 # FFE's FMSVOL (fire/base/fmsvol.f:132-141) dispatches the cubic method itself — and, unlike VOLS, USES what CFVOL/OCFVOL
 # return (passed in its TCF/MCF slots). `fmsvol_legacy` = (VN, VM, CTKFLG) of that call, or `nothing` when FMSVOL runs NATCRS
-# (METHC 6/10) — the callers' own per-family NATCRS paths — or for the OCFVOL kernels handled elsewhere / not ported:
+# (METHC 6/10) — the callers' own per-family NATCRS paths — or for the OCFVOL kernels handled elsewhere:
 #   METHC 5/8 ⇒ OCFVOL (vvolume/fvsvol.f:532-583): CS/LS/NE TWIGCF (r9_natcrs_cuft's ocfvol_r9); AK FVSBRUCEDEMARS,
 #              CR FVSHANNBARE, NC FVSSIERRALOG (volume/*.f); every other build VN = VM = 0.
 #   else    ⇒ CFVOL: ie/cfvol.f (kt/cfvol.f adds KTFCTR) — the CUBRDS regression VMAX and its Behre merch share; ls/cfvol.f

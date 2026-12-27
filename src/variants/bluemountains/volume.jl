@@ -34,7 +34,7 @@ function compute_volumes_bm!(s::StandState)
         # BRATIO(D_start) (simulate.jl growth apply); 0 at cycle 0 ⇒ current-DBH bark = FVS's LSTART bark.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bm_bratio(sd, sp, d)
         dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
-        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if mdl == "FW2"
             # Top-killed trees: full cubic uses NORMAL height (norm_ht), then cftopk trims (see r4_topkill; BM
             # TOPD=4.5). Missing this made a broken-top DF/PP ~3-4% low (stand 645243390).
@@ -110,7 +110,7 @@ end
 # FULL 18-species form-class tables (bm/formcl.f DATA MALHFC/OCHOFC/UMATFC/WLWHFC, dimensioned MAXSP=18 × 5).
 # Indexed by the BM SPECIES INDEX (1=WP 2=WL 3=DF 4=GF 5=MH 6=WJ 7=LP 8=ES 9=AF 10=PP 11=WB 12=LM 13=PY 14=YC
 # 15=AS 16=CW 17=OS 18=OH), NOT a FIA subset — the earlier 11-col FIAJSP table left woodland minors (WJ/PY/YC/
-# WB/LM/AS/CW/OH) defaulting to 80 (bmt01-DEFERRED). Stored [ifcdbh(1..5), sp(1..18)]; column-major from Fortran.
+# WB/LM/AS/CW/OH) defaulting to 80. Stored [ifcdbh(1..5), sp(1..18)]; column-major from Fortran.
 # Forest→table (formcl.f): 604→MALH 607→OCHO 614→UMAT 616→WLWH (iforst = kodfor%100 = 4/7/14/16).
 const BM_FCL_MALH = Int[78 78 78 76 75 60 80 77 78 78 80 80 56 56 77 76 60 77;
                         78 79 77 78 79 60 83 80 80 78 81 81 60 66 77 78 60 77;

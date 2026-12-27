@@ -327,9 +327,9 @@ function dgf!(s::StandState, ::CentralRockies)
     ba_v   = p.basal_area
     slope  = p.slope
     aspect = p.aspect
-    # RELDEN = stand CCF. While calibrating (LSTART: calib_dbh non-empty) it is what CRATET's backdating DENSE left
+    # RELDEN = stand CCF of the last DENSE. While calibrating (LSTART) it is what CRATET's backdating DENSE left
     # (cr/cratet.f:171-175), the inventory dead included (MEASURED FVScr_up: MH/RC/WL/WB scale factors with HISTORY 6 trees).
-    relden = isempty(c.calib_dbh) ? stand_ccf(s) : p.relative_density
+    relden = p.relative_density
     dens   = s.density                                   # point_ba (PTBAA), point_ccf (PCCF)
     nsp    = nspecies(s.variant)
     dstag  = stag_dstag!(s)                              # cr/dgf.f:108-165 (every call; HTGF reads it too)

@@ -47,9 +47,8 @@ end
 # US-coded library ⇒ cw→0.5 ⇒ CCF≈15; this remap fixes it.
 #
 # ON_JSP2 is cwcalc.f's ISPC→US-code table (lines 74-81), verbatim. ON_CW_OPEN is the
-# IWHO=1 CWEQ each JSP2 code selects (cwcalc.f SELECT CASE). Only the species an ON
-# stand exercises are transcribed here; species whose cwcalc CASE is commented-out (CW
-# stays 0) — and any not yet transcribed — return 0, faithful to cwcalc's default.
+# IWHO=1 CWEQ each JSP2 code selects (cwcalc.f SELECT CASE). Species whose cwcalc
+# CASE is commented out keep CW = 0, cwcalc's default.
 # =============================================================================
 
 const ON_JSP2 = String[

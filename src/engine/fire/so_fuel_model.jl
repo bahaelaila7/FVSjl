@@ -152,7 +152,7 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     alg(x, x1, x2) = _cr_algslp2(x, Float32(x1), Float32(x2), 0f0, 1f0)   # ALGSLP(x,[x1,x2],[0,1],2)
 
     # FMSSTAGE structure class (IFMST) — only the LP (6,7) and juniper (8) groups use it.
-    ifmst = (ipag == 6 || ipag == 7 || ipag == 8) ? Int(structure_class(s).class) : 0
+    ifmst = (ipag == 6 || ipag == 7 || ipag == 8) ? Int(structure_class(s; ffe = true).class) : 0
     # ACTCBH (crown base height, ft; -1 = no canopy layer) feeds the LP groups (6,7): FMCFMD3 (fmcfmd2.f:630) and FMMAIN
     # (fmmain.f:188) both call FMPOCR just before FMCFMD. FMPOFL's caller passes the value of its own FMPOCR.
     cbh = !(ipag == 6 || ipag == 7) ? 0f0 : Float32(actcbh === nothing ? canopy_bulk_density(s).actcbh : actcbh)

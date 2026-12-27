@@ -1,0 +1,163 @@
+--- a/dftm/dftmin.f
++++ b/dftm/dftmin.f
+@@ -44,6 +44,7 @@
+       INTEGER K2,K3,KEY,ISIZE,KODE,NUMBER
+       REAL    REGG(6),DEGG(6),PRMS(1),ARRAY(12),EFFIC
+       REAL    RSEED
++      SAVE    RSEED
+       LOGICAL LNOTBK(12),LFIRST,LKECHO
+       LOGICAL DEBUG     
+ 
+--- a/dftm/garbel.f
++++ b/dftm/garbel.f
+@@ -141,7 +141,7 @@
+ C     (A) ZERO OUT STORAGE AREA THAT IS USED TO HOLD THE DIFFERENCES.
+ C
+       DO 135 J=1,NCL1
+-      CLAS(J,IMP) = 0
++      CLAS(J,IMP) = -1.0
+   135 CONTINUE
+ C
+ C     (B) CALCULATE DIFFERENCES
+--- a/dftm/gfcomp.f
++++ b/dftm/gfcomp.f
+@@ -23,6 +23,7 @@
+ C     
+       INTEGER I,N,NN
+       REAL ALPHA,UV1,ETA,ETAPLS,UV2,G19TOT,G17TOT,PHI
++      SAVE G19TOT,G17TOT
+ 
+       G1(6) = 0.0 
+       IF (KP .GT. 0 .AND. KP .LE. 6) G1(6) = (1.0 - R1(KP)) *     
+@@ -134,6 +135,7 @@
+ C    +   G1(4), G1(5), G1(18) 
+ C 997 FORMAT(' DEBUG 997:',I5,3(2X,G10.4))
+ 
++      PHI = 0.0
+       IF ((G1(4) + G1(18)) .GT. 0.0) PHI = (G1(4) + G1(5)) /
+      &                               (G1(4) + G1(18)) 
+       IF (X1(3) .LE. 0.0 .OR. X1(1) + X1(2) .LE. 0.0) G1(12) = 0.0
+--- a/dftm/inscyc.f
++++ b/dftm/inscyc.f
+@@ -82,6 +82,7 @@
+       GO TO 100 
+    20 CONTINUE  
+       IF ( ISPOT .GT. 40 ) CALL ERRGRO (.FALSE.,19) 
++      IYPB=IY(IFROM)+IBOUND
+ C   
+ C     CHECK WITH PARALLEL PROCESSING EXTENSION...   
+ C
+--- /dev/null
++++ b/dftm/ppecyc.f
+@@ -0,0 +1,15 @@
++      SUBROUTINE PPECYC (IYR,LOK)
++      IMPLICIT NONE
++C----------
++C DFTM $Id$
++C----------
++C     CALLED FROM INSCYC.  THE PARALLEL PROCESSING EXTENSION, WHICH
++C     HELD THIS ROUTINE, WAS REMOVED IN 2014.  ITS LAST VERSION AND THE
++C     STUB FOR RUNS WITHOUT THE EXTENSION (EXPPE.F) BOTH ANSWER THAT THE
++C     CYCLE MAY BE INSERTED.
++C----------
++      INTEGER IYR
++      LOGICAL LOK
++      LOK=.TRUE.
++      RETURN
++      END
+--- a/dftm/tmcoup.f
++++ b/dftm/tmcoup.f
+@@ -359,6 +359,8 @@
+ C
+ C        THE DEVIATES FOR BOTH HOST SPECIES SHOULD BE HIGHLY CORRELATED
+ C
++C        THE OUTBREAK DEVIATE IS STILL NEEDED WHEN DFREGG(3) IS ZERO.
++         IF (DFREGG(3) .LT. 0.001) ZZ1 = TMBCHL(0.0,1.0)
+          ZZ2 = TMBCHL(0.0, 0.1)
+          GFMEAN = GFREGG(1) + GFREGG(3) * (ZZ1 + ZZ2)
+          IF (GFMEAN .LT. 0.001) GFMEAN = 0.0
+@@ -620,21 +622,20 @@
+         I1 = ISC(I,1)
+         I2 = ISC(I,2)
+ 
+-        IF (ITMREP .GT. 1) THEN
++C       ALSO WHEN NO SUMMARY IS PRINTED: THE TREE LOOP ADDS TO THEM.
+ C
+ C          INITIALIZE WEIGHTED AVERAGES FOR TREE CLASS SUMMARY STATISTICS
+ C
+-           ADBH   = 0.0
+-           AHTG   = 0.0
+-           AHT    = 0.0 
+-           ADG    = 0.0 
+-           ACR    = 0.0 
+-           ACBASE = 0.0    
+-           AHTLOS = 0.0    
+-           ADGLOS = 0.0    
+-           APCTKL = 0.0    
+-           ATKILL = 0.0    
+-        ENDIF 
++        ADBH   = 0.0
++        AHTG   = 0.0
++        AHT    = 0.0 
++        ADG    = 0.0 
++        ACR    = 0.0 
++        ACBASE = 0.0    
++        AHTLOS = 0.0    
++        ADGLOS = 0.0    
++        APCTKL = 0.0    
++        ATKILL = 0.0    
+ C
+ C       COMPUTE MAXIMUM BRANCH DEFOLIATION (EITHER PHASE II OR III)     
+ C     
+@@ -659,6 +660,7 @@
+           TKILL  = 0.0   
+           DGLOSS = 0.0    
+           PRSUM  = 0.0     
++          JTRUNK = 0
+ C     
+ C         CALCULATE HEIGHT TO CROWN BASE BEFORE ANY HEIGHT REDUCTION.   
+ C     
+--- a/dftm/tmotpr.f
++++ b/dftm/tmotpr.f
+@@ -71,7 +71,7 @@
+ 
+       STDCLO = 100.0    
+       IF (RELDEN .LT. 150.0) STDCLO = (RELDEN / 150.0) * 100.0    
+-      HOST = ((RELDSP(3) + RELDSP(4)) / RELDEN) * 100.0     
++      HOST = ((RELDSP(IDFCOD) + RELDSP(IGFCOD)) / RELDEN) * 100.0     
+       AVCRDI = 2.0 * SQRT((435.6 * (RELDEN / TPROB)) / 3.141593)  
+ 
+ C     
+@@ -89,14 +89,19 @@
+ 
+       IF (TMDEBU) THEN
+          WRITE (JODFTM,20) ELEV, SLOPE, ASPECT, TOPO, HOST, AVCRDI,
+-     >         TPROB, RELDEN, RELDSP(3), RELDSP(4)
++     >         TPROB, RELDEN, RELDSP(IDFCOD), RELDSP(IGFCOD)
+    20    FORMAT (//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT  ',
+      >         '  TOPO      HOST      AVCRDI    TPROB     RELDEN   ',
+-     >         'RELDSP(3) RELDSP(4)',/,T17,10F10.4)
++     >         'RELDSP(DF)RELDSP(GF)',/,T17,10F10.4)
+       ENDIF
+       GOTO 110
+ 
+    50 CONTINUE    
++C     NO TREES: NO OUTBREAK (BA IS A DIVISOR AND THE ARGUMENT OF ALOG)
++      IF (BA .LE. 0.0) THEN
++         PROTBK = 0.0
++         GOTO 110
++      ENDIF
+ C     
+ C     THESE EQUATIONS ARE FROM PETER MIKA AND JIM MOORE, UN OF IDAHO,   
+ C     COLLEGE OF FORESTRY WILDLIFE AND RANGE SCIENCES, MOSCOW 83843     
+--- a/base/fvs.f
++++ b/base/fvs.f
+@@ -327,7 +327,7 @@
+ C
+ C     WRITE INITIAL STAND STATISTICS.  MAKE SURE THAT ICL6 IS POSITIVE
+ C
+-      ICL6=1
++      IF (ICL6.LE.0) ICL6=1
+       CALL DISPLY
+       CALL fvsGetRtnCode(IRTNCD)
+       IF (IRTNCD.NE.0) RETURN

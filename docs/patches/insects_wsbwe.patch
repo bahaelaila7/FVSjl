@@ -1,0 +1,403 @@
+--- a/wsbwe/bwecup.f
++++ b/wsbwe/bwecup.f
+@@ -141,7 +141,7 @@
+              IEVENT(NEVENT,4)=11
+ 
+ C            weather year is reported only if RAWS data is in use
+-             IF (IWSRC .EQ. 3) THEN
++             IF (IWSRC .EQ. 3 .AND. IWYR .GT. 0) THEN
+                IEVENT(NEVENT,5)=BWPRMS(11,IWYR)
+              ELSE
+                IEVENT(NEVENT,5)=0
+--- a/wsbwe/bwedam.f
++++ b/wsbwe/bwedam.f
+@@ -43,7 +43,7 @@
+ C
+       CHARACTER*4 ISZC(3),ISPC(6)
+       LOGICAL DEBUG
+-      INTEGER I, ICROWN, IFIFTH, IHOST, INRUN, ISZI 
++      INTEGER I, ICROWN, IFIFTH, IHOST, INRUN, ISZI, ILOC
+       REAL AVPRBO(6,3,2), CU, DIV, RDDS, RHTG, STHTGR(6), STREES,
+      &     TOTP(6,3), TOTR(6,3), XFIFTH, XMULT
+ 
+@@ -107,7 +107,7 @@
+       CUMDEF(IHOST,ISZI,ICUMYR)=CU
+ C
+ C     COMPUTE THE AVERAGE PROPORTION OF RETAINED BIOMASS ARRAY (PRBIO).
+-C     NOTE THAT ITYPE=1 IS THE TOP OF THE TREES ONLY, ITYPE=2 IS
++C     NOTE THAT ILOC=1 IS THE TOP OF THE TREES ONLY, ILOC=2 IS
+ C     THE WHOLE TREE.
+ C
+       APRBYR(IHOST,ISZI,1,ICUMYR)=PRBIO(IHOST,3*ISZI-2,1)
+@@ -132,9 +132,9 @@
+       XMULT=1./FLOAT(NCUMYR)
+       DO 70 I=1,NCUMYR
+       CDEF(IHOST,ISZI)=CDEF(IHOST,ISZI)+CUMDEF(IHOST,ISZI,I)
+-      DO 70 ITYPE=1,2
+-      AVPRBO(IHOST,ISZI,ITYPE)=AVPRBO(IHOST,ISZI,ITYPE)
+-     >                 + (APRBYR(IHOST,ISZI,ITYPE,I)*XMULT)
++      DO 70 ILOC=1,2
++      AVPRBO(IHOST,ISZI,ILOC)=AVPRBO(IHOST,ISZI,ILOC)
++     >                 + (APRBYR(IHOST,ISZI,ILOC,I)*XMULT)
+    70 CONTINUE
+    80 CONTINUE
+    90 CONTINUE
+--- a/wsbwe/bwedie.f
++++ b/wsbwe/bwedie.f
+@@ -100,6 +100,8 @@
+      &     X, Y
+       REAL MYST1,MYST2,MYST3,MYST1I,MYST2I,MYST3I
+ 
++      SAVE SAVKIL
++
+ C     WRITE (16,*)'ENTER BWEDIE: ISTAGE,IC,IH=',ISTAGE,IC,IH      ! TEMP DEBUG
+ C     WRITE (16,*)'ENTER BWEDIE: BW(IC,IH)=',BW(IC,IH)            ! TEMP DEBUG
+ 
+--- a/wsbwe/bwedr.f
++++ b/wsbwe/bwedr.f
+@@ -172,7 +172,7 @@
+ C
+ C           CALL THE BUDWORM DEFOLIATION (BUD-LITE) MODEL.
+ C
+-         ELSEIF (IYRCUR.GE.IYRST) THEN 
++         ELSEIF (IYRCUR.GE.IYRST .AND. IYRST.GT.0) THEN 
+              IF (DEBUG) WRITE (JOSTND,*) 'IN BWEDR: CALL BWELIT'
+              CALL BWELIT
+              IOBDUR=IOBDUR+1
+@@ -185,16 +185,16 @@
+   180       FORMAT (4X,6('----------'))
+             NEVENT=NEVENT+1
+             IF (NEVENT.GT.250) THEN
+-              WRITE (JOBWP5,8250)
++              WRITE (JOBWP4,8250)
+  8250         FORMAT ('********   ERROR - WSBW: MORE THAN 250 ENTRIES!')
+-              LP5 = .FALSE.
++              LP4 = .FALSE.
+             ELSE
+                IEVENT(NEVENT,1)=IYREND
+                IEVENT(NEVENT,2)=7
+                IEVENT(NEVENT,3)=0
+                IEVENT(NEVENT,4)=2
+ C              weather year is reported only if RAWS data is in use
+-               IF (IWSRC .EQ. 3) THEN
++               IF (IWSRC .EQ. 3 .AND. IWYR .GT. 0) THEN
+                  IEVENT(NEVENT,5)=BWPRMS(11,IWYR)
+                ELSE
+                  IEVENT(NEVENT,5)=0
+@@ -207,7 +207,7 @@
+             IF (DEBUG) WRITE (JOSTND,*) 'IN BWEDR: CALL BWEOB'
+             CALL BWEOB
+ 
+-            IF (IYRST.LT.(IY(ICYC)+BWFINT)) THEN
++            IF (IYRST.GT.0 .AND. IYRST.LT.(IY(ICYC)+BWFINT)) THEN
+                LBWEGO=.TRUE.
+                LREGO=.TRUE.
+                LCALBW=.TRUE.
+--- a/wsbwe/bweest.f
++++ b/wsbwe/bweest.f
+@@ -37,6 +37,9 @@
+ C
+       IHERE=-1
+       XXX=1.0
++C     NO DEFOLIATION YEAR RECORDED SINCE BWESIT STARTED OVER: NOTHING TO
++C     LOOK AT (APRBYR(,,,0) WOULD BE OUTSIDE THE ARRAY).
++      IF (ICUMYR.LT.1) RETURN
+       DO 20 IHOST=1,6
+       IF (IFHOST(IHOST).NE.1) GOTO 20
+       DO 10 ISZI=1,3
+--- a/wsbwe/bwego.f
++++ b/wsbwe/bwego.f
+@@ -141,7 +141,7 @@
+                  IEVENT(NEVENT,3)=0
+                  IEVENT(NEVENT,4)=2
+ C                weather year is reported only if RAWS data is in use
+-                 IF (IWSRC .EQ. 3) THEN
++                 IF (IWSRC .EQ. 3 .AND. IWYR .GT. 0) THEN
+                    IEVENT(NEVENT,5)=BWPRMS(11,IWYR)
+                  ELSE
+                    IEVENT(NEVENT,5)=0
+--- a/wsbwe/bwein.f
++++ b/wsbwe/bwein.f
+@@ -169,7 +169,7 @@
+      &         IP, IS, ISKIP, ISTAGE, ISTART , ISTLNB, IUNIT,
+      &         IZNUL, J, K, KODE, N, NEN, NSKIP, NUMBR
+ 
+-      REAL ARRAY(12), RECNT, X
++      REAL ARRAY(12), X
+ 
+ 
+       LOGICAL DEBUG,LKECHO
+@@ -304,6 +304,7 @@
+ C         3 = RAWS daily weather data to be used
+ C
+       IF (IBWCHK .EQ. 1) THEN
++         CLOSE (JOWE)
+          IF (IWSRC .EQ. 1) THEN
+             CALL MYOPEN (JOWE,TEMPNM,3,133,1,1,1,0,KODE)
+             IF (ITEMP(5).NE.1) THEN
+@@ -781,13 +782,13 @@
+       ELSEIF (IWSRC .EQ. 2) THEN     
+          IF (LKECHO) WRITE(JOSTND,1820) KEYWRD,CWTYP,JOWE,WFNAME,WSEEDR
+  1820    FORMAT (/,A8,'   WEATHER ',A,';  WEATHER DATA',
+-     *   ' FILE (NO.) NAME= (',I3') ',A,/,11X,'RANDOM NUMBER',
++     *   ' FILE (NO.) NAME= (',I3,') ',A,/,11X,'RANDOM NUMBER',
+      *   ' SEED FOR WEATHER= ',F8.1)
+ 
+       ELSEIF (IWSRC .EQ. 3) THEN     
+          IF (LKECHO) WRITE(JOSTND,1822) KEYWRD,JOWE,WFNAME
+  1822    FORMAT (/,A8,'   WEATHER IS ACTUAL RAWS DATA;  WEATHER DATA',
+-     *   ' FILE (NO.), NAME= (',I3') ',A)
++     *   ' FILE (NO.), NAME= (',I3,') ',A)
+          IF (IYRNG(1) .GE. 1900 .AND. IYRNG(2) .GE. 1900) THEN
+            IF (LKECHO) WRITE(JOSTND,1823) IYRNG(1), IYRNG(2)
+  1823      FORMAT (/,11X,'RANGE OF WEATHER YEARS SPECIFIED: ',
+@@ -873,6 +874,7 @@
+            CALL MYOPEN (JOBWP3,TMPNAM,5,133,1,1,1,0,KODE)
+            DO 2030 IP=1,5
+               DLABS(IP)='        '
++              IDEFSP(IP)=1
+               IF (IDEFSP(IP).EQ.1) DLABS(IP)=TREESP(IP)
+  2030      CONTINUE
+            NUMCOL=5
+@@ -1029,7 +1031,7 @@
+  2400 CONTINUE
+       READ (IREAD,2410,END=80) ITITLB
+  2410 FORMAT (A72)
+-      RECNT=RECNT+1
++      IRECNT=IRECNT+1
+       IF (LKECHO) WRITE(JOSTND,2420) KEYWRD,ITITLB
+  2420 FORMAT (/,A8,'   BUDWORM TITLE= ',A72)
+       GOTO 10
+--- a/wsbwe/bwekrd.f
++++ b/wsbwe/bwekrd.f
+@@ -35,7 +35,7 @@
+ C----------
+ C  DECLARATIONS AND DATA STATEMENTS:
+ C----------
+-      CHARACTER*80 RECORD
++      CHARACTER*130 RECORD
+       CHARACTER*10 KARD(12)
+       CHARACTER*8  KEYWRD
+       INTEGER I, INUNIT, IOS, IOUT, IP, IRECNT, ISTLNB, J, K, KODE, NF
+--- a/wsbwe/bwelit.f
++++ b/wsbwe/bwelit.f
+@@ -303,7 +303,8 @@
+ C  BWPRMS ARRAY HAS BEEN LOADED WITH PARAMETERS GENERATED FROM THE 
+ C  DAILY (BWERAWS SUBROUTINE)
+ C
+-      IBUDYR=IBUDYR+1
++      IBUDYR=MIN(IBUDYR+1,100)
++      IDEF(IBUDYR,1:5)=0
+ 
+       IF (IWSRC .EQ. 1 .OR. IWSRC .EQ. 2) THEN
+         CALL BWEWEA
+@@ -635,6 +636,7 @@
+             DISPIN=BWDISP*(ACTNEW(IC,IH)+OLDFOL(IC,IH))*
+      *            DISPDR(IC)/TOTFOL
+          ELSE
++            DISPIN=0.0
+             WRITE (JOWSBW,125)
+   125       FORMAT ('YIKE! RAN OUT OF ALL FOLIAGE!!! DO SOMETHING!')
+          ENDIF
+--- a/wsbwe/bweob.f
++++ b/wsbwe/bweob.f
+@@ -140,6 +140,7 @@
+         IYRECV=IYREND+IYRSRC
+       ENDIF
+ 
++      IF (IYRST.LE.0) GOTO 40
+       NEVENT=NEVENT+1
+ 
+       IF (DEBUG) WRITE (JOSTND,*)
+@@ -157,7 +158,7 @@
+          IEVENT(NEVENT,4)=1
+ C        weather year is reported only if RAWS data is in use.
+ C        If cycle is zero, weather data year is unknown.
+-         IF (IWSRC .EQ. 3 .AND. ICYC .NE. 0) THEN
++         IF (IWSRC .EQ. 3 .AND. IWYR .GT. 0) THEN
+            IEVENT(NEVENT,5)=BWPRMS(11,IWYR)
+          ELSE
+            IEVENT(NEVENT,5)=0
+@@ -167,6 +168,7 @@
+  8600    FORMAT (A26,', ',I5,',',7X,'0,',7X,'0,',3(5X,'   ,'),
+      &           1X,I5,',',6(7X,'0,'))
+         ENDIF
++   40 CONTINUE
+ C
+ C  SET LFIRST TO TRUE TO INDICATE THAT THE NEXT CALL TO BUDLITE
+ C  WILL BE THE START OF A NEW OUTBREAK.  ALSO SET THE INSECTICIDE
+--- a/wsbwe/bwep1.f
++++ b/wsbwe/bwep1.f
+@@ -36,10 +36,12 @@
+       LOGICAL HEADER
+       CHARACTER*3 TRESP(6),CROWN(3)
+       CHARACTER*5 TRESIZ(3),STAGE(3)
+-      INTEGER DEFTOT, I, IC, ICROWN, IH, ISIZE, ISTAGE, IYRCUR,
++      REAL DEFTOT
++      INTEGER I, IC, ICROWN, IH, ISIZE, ISTAGE, IYRCUR,
+      &        J, K, LSIZE, LSPEC, LSTAGE, LYRCUR
+       REAL TEMP(7)
+ 
++      SAVE LYRCUR,LSTAGE,LSPEC,LSIZE
+       DATA HEADER/.TRUE./
+       DATA TRESP/' WF',' DF',' GF','SAF',' ES',' WL'/,
+      &     TRESIZ/'SMALL','MED. ','LARGE'/,
+--- a/wsbwe/bwep3.f
++++ b/wsbwe/bwep3.f
+@@ -70,6 +70,8 @@
+      &     SUMFOL, SUMPAL, SUMPAP, SUMPAR, SUMPAS, SUMPOT, SUMPRE,
+      &     SUMPRL, SUMPRP, SUMPRS, SUMSPR, SUMSTL, SUMSTS, SUMSTV 
+ 
++      SAVE LASTYR,IYR,SUMT1,SUMT2
++      DATA SUMT1/' DF'/,SUMT2/' GF'/
+       DATA HEADER/.TRUE./
+       DATA TRESP/' WF',' DF',' GF','SAF',' ES',' WL'/
+       DATA EGMASS/41.7/
+@@ -158,6 +160,7 @@
+      &   'MEDIUM,    ,',2(5X,','),'LARGE,',2(5X,',')),/,
+      &   'Stand ID,',18X,6(' Year,  Top,  Mid,  Bot,'))
+          IYEAR=0
++         IYR=IY(1)-1
+          IF (IYRCUR.GT.IY(1)) THEN
+            IDIFF=IYRCUR-IY(1)
+            IYR=IY(1)-1	   
+--- a/wsbwe/bweraws.f
++++ b/wsbwe/bweraws.f
+@@ -295,6 +295,12 @@
+       ENDIF
+ 
+       IF (JDAY .EQ. 365) THEN
++C       A stage that is not reached this year lasts to the end of it.
++        IF (DAYL2 .EQ. 0) DAYL2 = 365
++        IF (DAYL4 .EQ. 0) DAYL4 = 365
++        IF (DAYL7 .EQ. 0) DAYL7 = 365
++        IF (DAYL8 .EQ. 0) DAYL8 = 365
++        IF (DAYF  .EQ. 0) DAYF  = 365
+ C       Have completed reading and processing 1 year of weather data.
+ C       Now calculate values that are based on the days identified above.
+ C
+@@ -303,7 +309,7 @@
+         PPTL2E = 0.0
+         I2 = DAYL2 - 5
+         I3 = DAYL2 + 5
+-        DO I = I2,I3
++        DO I = MAX(1,I2),MIN(365,I3)
+           PPTL2E = PPTL2E + WEATH(3,I)
+         END DO
+ 
+@@ -311,7 +317,7 @@
+ C       Calc period length.
+         PRDL24 = DAYL4 - DAYL2
+         PPTL24 = 0.0
+-        DO I = DAYL2,DAYL4
++        DO I = MAX(1,DAYL2),DAYL4
+           PPTL24 = PPTL24 + WEATH(3,I)
+         END DO
+ 
+@@ -319,7 +325,7 @@
+ C       Calc period length.
+         PRDL46 = DAYL7 - DAYL4
+         PPTL46 = 0.0
+-        DO I = DAYL4,DAYL7
++        DO I = MAX(1,DAYL4),DAYL7
+           PPTL46 = PPTL46 + WEATH(3,I)
+         END DO
+ 
+@@ -327,7 +333,7 @@
+ C       Calc period length.
+         PRDL7 = DAYL8 - DAYL7
+         PPTL7 = 0.0
+-        DO I = DAYL7,DAYL8
++        DO I = MAX(1,DAYL7),DAYL8
+           PPTL7 = PPTL7 + WEATH(3,I)
+         END DO
+ 
+--- a/wsbwe/bwesit.f
++++ b/wsbwe/bwesit.f
+@@ -253,7 +253,7 @@
+           DO 80 ICROWN=ICRC1,ICRC2,ICRC3
+             DO 80 IHOST=IS1,IS2
+               DO 80 IFAGE=2,4
+-                PRBIO(IHOST,ICROWN,IFAGE)=WK3(IFAGE+2)
++                PRBIO(IHOST,ICROWN,IFAGE)=WK3(IFAGE+1)
+    80     CONTINUE
+           CALL OPDONE(ITODO,IDT)
+         ENDIF
+--- a/wsbwe/bwewea.f
++++ b/wsbwe/bwewea.f
+@@ -128,13 +128,18 @@
+ C               WRITE (16,*) 'IN BWEWEA: DUMMY READ JOWE'         ! TEMP DEBUG
+                 READ (JOWE,30,IOSTAT=IOS)
+    30           FORMAT (1X)
+-                IF (IOS .EQ. -1) REWIND (JOWE)
++                IF (IOS .EQ. -1) THEN
++                   CALL BWERWD (JOWE)
++                   READ (JOWE,30,IOSTAT=IOS)
++                ENDIF
+ C               WRITE (16,*) 'IN BWEWEA: REWIND JOWE'             ! TEMP DEBUG
+              ENDIF
++             IF (IWYR .GE. IY(1)) THEN
+              IF (IDEFPR .NE. 0) WRITE (JOBWP3,40) IWYR,(IDEF(IBUDYR,N),
+      &          N=1,NUMCOL)
+    40        FORMAT (I4,4X,5(I4,6X))
+-             IBUDYR=IBUDYR+1
++             IBUDYR=MIN(IBUDYR+1,100)
++             ENDIF
+              IF (DBUG) WRITE (JOSTND,*)'IN BWEWEA: IBUDYR=',IBUDYR
+              IF (IWYR .LT. IYRCUR-1) GOTO 20
+          ENDIF
+@@ -144,12 +149,14 @@
+ C   OF THIS SECTION
+ C
+          IF (IWSRC .EQ. 2) THEN
+-   44       READ (JOWE,45,IOSTAT=IOS) DAYS(1),DAYS(2),DAYS(3),WHOTF,
++            RAIN=0.0
++            READ (JOWE,45,IOSTAT=IOS) DAYS(1),DAYS(2),DAYS(3),WHOTF,
+      &        DFLUSH,TREEDD,RAIN(1),RAIN(2),RAIN(3),WRAIND
+    45       FORMAT(5X,10F7.1)
+             IF (IOS .EQ. -1) THEN 
+-               REWIND (JOWE)
+-               GOTO 44
++               CALL BWERWD (JOWE)
++               READ (JOWE,45,IOSTAT=IOS) DAYS(1),DAYS(2),DAYS(3),WHOTF,
++     &           DFLUSH,TREEDD,RAIN(1),RAIN(2),RAIN(3),WRAIND
+             ENDIF
+             AMIN=0.8
+             AMULT=1.0
+@@ -303,6 +310,16 @@
+ 
+ C----------------------------------------------------------------------
+ 
++      SUBROUTINE BWERWD(JOWE)
++C  BACK TO THE FIRST YEAR OF A USER'S WEATHER FILE: THE STATION NAME AND
++C  THE 10 RECORDS OF STATISTICS BEFORE IT ARE READ BY BWEIN
++      REWIND (JOWE)
++      DO 10 I=1,11
++      READ (JOWE,20,END=30)
++   10 CONTINUE
++   20 FORMAT (1X)
++   30 RETURN
++      END
+       FUNCTION BWENOR(AVE,SD)
+ C-----------
+ C **BWENOR      LAST REVISED: 2/25/97
+@@ -328,6 +345,7 @@
+ C   PARAMETERS:
+ C
+ C
++      SAVE GSET
+       DATA ISET/0/
+ C
+ C  FIRST, GET THE NORMALLY DISTRIBUTED DEVIATE
+--- a/wsbwe/txnote.f
++++ b/wsbwe/txnote.f
+@@ -19,6 +19,9 @@
+ C
+       LOGICAL LXNOTE, LXN_ON
+ 
++      SAVE LXN_ON
++      DATA LXN_ON/.FALSE./
++
+       IF (LXN_ON) THEN
+          LXNOTE = .FALSE.
+       ELSE

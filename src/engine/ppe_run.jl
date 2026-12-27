@@ -398,6 +398,7 @@ function ppe_carry_commons!(s::StandState, prev::StandState)
     c.ev_x.xreg = copy(pc.ev_x.xreg); c.ev_x.sql_rval = pc.ev_x.sql_rval
     copyto!(c.fm_tcwd, pc.fm_tcwd); cfim_carry!(c.cfim, pc.cfim, s.variant)
     carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail >= 0)
+    op_carry_iseq!(s, prev)
     carry_intree_commons!(s, prev)
     s.calib.organon_com = [copy(v) for v in prev.calib.organon_com]
     append!(empty!(s.estab.es_xstore), prev.estab.es_xstore)
@@ -491,6 +492,7 @@ function ppe_groend!(P::PpeRun, t::PpeStand)
     dbs_write!(t.run.kw.dbs_out, filter(k -> !(k in (:summary, :compute)), _DBS_ALL); final = true)     # those two come from YIELDS
     t.done = true
     _ppe_flush_reports!(P, t.s)
+    (t.s.wpbr isa WpbrState && t.s.wpbr.active) && br_write_lists(t.s.wpbr)
     if !P.kr.heading_done; else
         pw(P, "(/1X,130('-'))"); P.kr.heading_done = false
     end

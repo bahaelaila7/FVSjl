@@ -48,8 +48,7 @@ const CI_CRC1 = Float32[-0.02375,-0.01833,0.0,0.0,-0.02182,-0.01795,-0.01833,0.0
 
 # --- ci/dubscr.f : small-tree (DBH<1") + regen crown-ratio dub. Logistic in DBH/H/BA (+ TPCCF/AVH/MAI for
 # the 4 MAI-species 11,12,13,16). CR = 1/(1+exp(arg)); sp15 uses the linear MC map. Bounded [0.05,0.95].
-# The BACHLO random error (active because DGSD=1.7≥1, ci/grinit.f:176) is DEFERRED — deterministic mean only
-# (stochastic ZZRAN/BACHLO class). RMAI/RMAILM/RMAIAS (BCR10) now ported via _ci_temmai (was deferred → tmai=0).
+# The BACHLO random error is drawn when DGSD ≥ 1 (the default 1.7, ci/grinit.f:176). RMAI/RMAILM/RMAIAS (BCR10): _ci_temmai.
 const CI_BCR0  = Float32[-0.44316,-0.83965,-0.89122,-0.62646,-0.49548,0.11847,-0.32466,-0.92007,-0.89014,-0.17561,-1.66949,-1.66949,-0.426688,-2.19723,5.0,-1.66949,0.0,-0.49548,0.0]
 const CI_BCR1  = Float32[-0.48446,-0.16106,-0.18082,-0.06141,0.00012,-0.39305,-0.20108,-0.22454,-0.18026,-0.33847,-0.209765,-0.209765,-0.093105,0.0,0.0,-0.209765,0.0,0.00012,0.0]
 const CI_BCR2  = Float32[0.05825,0.04161,0.05186,0.02360,0.00362,0.02783,0.04219,0.03248,0.02233,0.05699,0.0,0.0,0.022409,0.0,0.0,0.0,0.0,0.00362,0.0]
@@ -94,7 +93,7 @@ end
 # ci/crown.f:113-116 — the DUBSCR TEMMAI inputs. RMAIAS=ADJMAI(746,SITEAR(13),10) capped 128; RMAILM=ADJMAI(101,
 # SITEAR(11),10) — and FVS's cap line reads `IF(RMAILM.GT.128.)RMAI=128.`, so it is RMAI (the default species' value,
 # grinit.f:149 RMAI=0) that becomes 128, while RMAILM stays uncapped. Faithful to that. Species map (crown.f:392-398):
-# 11,12,16 → RMAILM; 13 → RMAIAS; else RMAI. (Replaces a deferred tmai=0.)
+# 11,12,16 → RMAILM; 13 → RMAIAS; else RMAI.
 function _ci_temmai(s::StandState, sp::Integer)::Float32
     si = s.plot.sp_site_index
     rmaias = _adjmai(746, si[13], 10f0); rmaias > 128f0 && (rmaias = 128f0)

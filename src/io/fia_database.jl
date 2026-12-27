@@ -751,10 +751,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         end
     end
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model, scheduled as a FUELMODL activity of cycle 1
-    # (fmusrfm.f LUSRFM). 0/missing ⇒ none.
+    # (fmusrfm.f LUSRFM). Missing ⇒ none; 0 is scheduled too (:1143) and stands for no fixed model.
     if _fia_present(d, "FUEL_MODEL")
-        fm = _fia_int(d, "FUEL_MODEL", 0)
-        fm > 0 && (p.fuel_model_input = Int32(fm))
+        fm = _fia_int(d, "FUEL_MODEL", -1)
+        fm >= 0 && (p.fuel_model_input = Int32(fm))
     end
     ffe_schedule_db_fuels!(s)
     rpt_on(s) && rpt_dbs_stand3(s, d, hcols, hard, scols, soft)

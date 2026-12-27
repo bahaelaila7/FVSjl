@@ -9,8 +9,7 @@
 #   RELDEN form]; CRNEW = (A + B·(−ln(1−X))^(1/C))·10 ; ±1%/yr change limit; CRMAX cap; [10,95].
 # Species 23/50 (GS giant-sequoia, RW coast-redwood) = logistic on HDR/PRD/(D/QMDPLT): X=1/(1+exp(...));
 #   CRNEW=X·10. PRD (point relative density) + point-QMDPLT feed ONLY the GS/RW branch (ca/crown.f SDICAL/
-#   XMAXPT); no GS/RW in cat01 ⇒ the stand-SDI/stand-QMD proxies are inert there (point SDICAL deferred,
-#   like WC). d<1" at LSTART → ca/dubscr.f (6 BCR groups + GS/RW logistic, group 7).
+#   XMAXPT); no GS/RW in cat01 ⇒ those values are not used there. d<1" at LSTART → ca/dubscr.f (6 BCR groups + GS/RW logistic, group 7).
 # =============================================================================
 
 # ca/crown.f CRCONS 17-group coefficients (DATA WEIBA/WEIBB0/WEIBB1/WEIBC0/WEIBC1/C0/C1).

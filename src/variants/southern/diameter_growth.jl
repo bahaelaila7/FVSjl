@@ -1409,8 +1409,8 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     # The REGENT small-tree height calibration HCOR rides the SAME WCI attenuation as the
     # diameter COR (dgdriv.f:188-194) but on the elapsed-at-END-of-period clock (cycle+1):
     # HCOR = WCI + cormlt_h·DIFH, DIFH = HCOR_init − WCI (set at ICYC=1). This runs for LDGCAL
-    # species, and LDGCAL defaults TRUE for ALL species (grinit.f:102; only the unported
-    # NOCALIB keyword turns it off), so it always runs here. For a species with NO diameter
+    # species, and LDGCAL defaults TRUE for ALL species (grinit.f:102; only
+    # NOCALIB turns it off), so it always runs here. For a species with NO diameter
     # calibration WCI=0, so the height calibration DECAYS as cormlt_h·HCOR_init (it is NOT held
     # constant — that was the bug); for one with no height calibration HCOR_init=0, reducing to
     # the WCI·(1−cormlt_h) progression. HCOR is SEPARATE from the large-tree HTGF term HTCON

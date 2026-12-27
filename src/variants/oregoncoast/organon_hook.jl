@@ -12,14 +12,11 @@
 #
 # STATUS (C7 sub-step 2 — StandState apply): `organon_apply_growth!` runs the whole ORGANON growth on
 # a `StandState` and applies all four copy-backs for the valid ORGANON trees (IORG=1), bit-exact vs
-# FVSoc_clean. `diameter_growth!(::OregonCoast)` now drives it instead of erroring. NON-ORGANON /
-# no-big-6 trees (IORG=0) grow FVS-native `oc/dgf.f` (Wykoff, CA-family) — a SEPARATE port still
-# pending; until it lands `organon_apply_growth!` leaves those records' DG/HTG at 0 (flagged), so a
-# FULL-stand `.sum` is not yet bit-exact — only the ORGANON-tree state is.
+# FVSoc_clean. `diameter_growth!(::OregonCoast)` drives it. The other trees (IORG=0) grow by
+# FVS's own `oc/dgf.f`/`op/dgf.f` equations in the same pass.
 #
-# MSDI sourcing: the ORGANON max-SDI RVARS(3..5) (=815 on ocmin) is a per-stand ORGANON input; until
-# the SITSET path that fills it is ported, `organon_apply_growth!` takes `msdi` (default 0 ⇒ SUBMAX's
-# built-in SWO fallback A1). For ocmin pass msdi=815 (the measured RVARS).
+# MSDI sourcing: the ORGANON max-SDI RVARS(3..5) (=815 on ocmin) is a per-stand ORGANON input;
+# with `msdi` 0 SUBMAX takes its built-in value A1.
 # =============================================================================
 
 """

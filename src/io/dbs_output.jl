@@ -1684,8 +1684,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
     return dbpath
 end
 
-# FVS_TreeList schema (dbstrls.f). The columns FVSjl fills directly; the few not yet
-# computed (TreeVal/SSCD/PtIndex/MortPA/MistCD/MDefect/BDefect/EstHt/ActPt) are nullable.
+# FVS_TreeList schema (dbstrls.f).
 const _FVS_TREELIST_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_TreeList(
   CaseID text not null, StandID text not null, Year int, PrdLen int, TreeId text,
@@ -2500,8 +2499,9 @@ _listact_ncyc(c::Control) = Int(c.ncycle_eff > 0 ? c.ncycle_eff : c.ncycle)
 # OPEXPN STEP01: a date in 1..MAXCYC is a cycle number ⇒ IY(date) (only if IY(date) is defined, i.e.
 # date ≤ NCYC+1; otherwise the raw number stays and is treated as a year).
 function _listact_year(c::Control, idt::Integer)
-    (1 <= idt <= MAXCYC && idt <= _listact_ncyc(c) + 1) || return Int(idt)
-    return Int(cycle_year_at(c, Int(idt) - 1))
+    n = isempty(c.iy_expn) ? _listact_ncyc(c) : Int(c.iy_expn[end])
+    (1 <= idt <= MAXCYC && idt <= n + 1) || return Int(idt)
+    return Int(expn_year(c, idt))
 end
 
 # OPCYCL: the 1-based cycle an activity dated `yr` belongs to = the first cycle with yr < IY(i+1); 0 if past the end.
@@ -2530,19 +2530,23 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     isempty(c.list_acts) && return out
     code = _PRTRLS_ACT[iwho]
     nall = count(a -> a.idt == 0, c.list_acts)
-    todo = Tuple{Int,Int,Int}[]                       # (date year, seq, index) — OPFIND order
+    todo = NTuple{4,Int}[]                            # (date year, seq, index, cycle of the done mark) — OPFIND order
     kall = 0
     for (k, a) in enumerate(c.list_acts)
         a.idt == 0 && (kall += 1)
         a.code == code || continue
-        (k, icyc) in c.list_done && continue
         if a.idt == 0
-            # all-cycle copy: dated IY(icyc), sequence after every original (appended by OPEXPN)
-            push!(todo, (Int(cycle_year_at(c, icyc - 1)), length(c.list_acts) + (icyc - 1) * nall + kall, k))
+            # all-cycle copy: dated IY(q), sequence after every original (appended by OPEXPN); q is `icyc` unless the run has
+            # changed its cycles since (an inserted cycle has no copy)
+            for q in (isempty(c.iy_expn) ? (icyc:icyc) : (1:Int(c.iy_expn[end])))
+                yr = Int(expn_year(c, q))
+                (isempty(c.iy_expn) || _listact_cycle(c, yr) == icyc) || continue
+                (k, q) in c.list_done || push!(todo, (yr, length(c.list_acts) + (q - 1) * nall + kall, k, q))
+            end
         else
             yr = _listact_year(c, a.idt)
             _listact_cycle(c, yr) == icyc || continue
-            push!(todo, (yr, Int(a.seq), k))
+            (k, icyc) in c.list_done || push!(todo, (yr, Int(a.seq), k, icyc))
         end
     end
     isempty(todo) && return out
@@ -2550,7 +2554,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     ntodo = length(todo)
     tem = zeros(Float32, 6)
     dup = zeros(Float32, 5, 5); numreq = 0
-    for (itodo, (_, _, k)) in enumerate(todo)
+    for (itodo, (_, _, k, q)) in enumerate(todo)
         a = c.list_acts[k]
         nprms = length(a.params)
         for j in 1:min(nprms, 6)
@@ -2569,10 +2573,10 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
         end
         if lstart                                     # prtrls.f:160-162
             (nprms >= 3 && tem[3] == 1f0) && continue
-            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, icyc))
+            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, q))
         else                                          # prtrls.f:164-173
             (nprms >= 3 && tem[3] == 2f0) && continue
-            push!(c.list_done, (k, icyc))
+            push!(c.list_done, (k, q))
         end
         push!(out, copy(tem))
         # prtrls.f:176-192: a database-only list flag (ITREELIST/ICUTLIST/IATRTLIST = 2) makes the matching DBS writer

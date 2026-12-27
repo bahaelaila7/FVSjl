@@ -1,8 +1,8 @@
-# The insect models FVSjl rejects by default (errgro.jl disabled_insect_keywords): DFTM and BMIN whole, POPDYN in MPB, GENDEFOL and
-# SETPRBIO in WSBW; and every model in the variants no FVS program linked it in (errgro.jl linked_insects). Each raises FVS11 and changes nothing; with_disabled_insects switches them on. Live parity of the DFTM stub: test_kwmethods wc_dftm.
+# The insect models FVSjl rejects: BMIN (the Westwide pine beetle, which needs the landscape model), and every model in a variant no FVS
+# program linked it in (errgro.jl linked_insects). Each raises FVS11 and changes nothing. Live parity of the stubs: test_kwmethods wc_dftm.
 using Test, FVSjl
 
-@testset "insect models rejected by default" begin
+@testset "insect models rejected" begin
     fx = joinpath(@__DIR__, "..", "fixtures", "kwmethods"); d = mktempdir()
     cp(joinpath(fx, "wc_stands.db"), joinpath(d, "wc_stands.db"))
     base = read(joinpath(fx, "wc_dftm.key.in"), String)
@@ -20,21 +20,16 @@ using Test, FVSjl
     n11(s) = count(startswith("FVS11"), s.control.error_msgs)
     s0, plain = run("plain", "")
     @test n11(s0) == 0
-    for (name, block) in ("dftm" => "DFTM\nMANSTART\nEND\n", "bmin" => "BMIN\nMAINOUT\nEND\n",
-                          "gendefol" => "WSBW\nGENDEFOL         1.0\nEND\n",
-                          "setprbio" => "WSBW\nSETPRBIO         1.0       0.0       0.0      50.0\nEND\n")
-        s, rows = run(name, block)
-        @test n11(s) == 1
-        @test s.dftm === nothing && s.wwpb === nothing
-        @test rows == plain
-    end
-    @test !run("gd", "WSBW\nGENDEFOL         1.0\nEND\n")[1].wsbwe.lbudl
-    s, rows = run("popdyn", "MPB\nMPBSTART         1.0\nPOPDYN\nEND\n")
-    @test n11(s) == 1 && !s.mpb.lpopdy
-    @test rows == run("mpb", "MPB\nMPBSTART         1.0\nEND\n")[2]
-    son, _ = run("dftm_on", "DFTM\nMANSTART\nEND\n"; on = true)
-    @test son.dftm !== nothing && n11(son) == 0
-    @test run("dftm_off", "DFTM\nMANSTART\nEND\n")[1].dftm === nothing       # the switch does not outlive its block
+    s, rows = run("bmin", "BMIN\nMAINOUT\nEND\n")
+    @test n11(s) == 1 && s.wwpb === nothing
+    @test rows == plain
+    @test run("bmin_on", "BMIN\nMAINOUT\nEND\n"; on = true)[1].wwpb !== nothing
+    @test run("bmin_off", "BMIN\nMAINOUT\nEND\n")[1].wwpb === nothing          # the switch does not outlive its block
+    # What docs/patches/insects_*.patch repairs is accepted (compared with FVS in integration/test_insects_repaired.jl)
+    s, _ = run("dftm", "DFTM\nMANSTART\nEND\n");                    @test n11(s) == 0 && s.dftm !== nothing
+    s, _ = run("popdyn", "MPB\nMPBSTART         1.0\nPOPDYN\nEND\n"); @test n11(s) == 0 && s.mpb.lpopdy
+    s, _ = run("setprbio", "WSBW\nSETPRBIO         1.0       0.0       0.0      50.0\nEND\n")
+    @test n11(s) == 0 && s.wsbwe !== nothing
     # A model the variant never had: FVS11 and the block goes to the base reader, FVS01 for each of its names (exdfb.f, exmpb.f, exbrus.f);
     # the budworm's stub (exbudl.f) gives no FVS11. MEASURED FVSie_up, FVSwc_up.
     n01(s) = count(startswith("FVS01"), s.control.error_msgs)

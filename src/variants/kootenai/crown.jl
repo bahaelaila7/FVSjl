@@ -116,8 +116,8 @@ end
     crown_ratio_update!(s, ::Kootenai; fint, lstart, ...)
 
 KT crown (kt/crown.f): DUB missing crowns at LSTART, UPDATE crowns each cycle. Large trees (D≥3) use the
-PCR/DCR change model; D<3 use DUBSCR (LSTART only; cycling keeps them). Bounds [5,95]. The LSTART dub carries a
-stochastic BACHLO (DGSD≥1) — RNG-cornered. Backdate P uses the current PCT (OLDPCT not yet threaded).
+PCR/DCR change model; D<3 use DUBSCR (LSTART only; cycling keeps them). Bounds [5,95]. The LSTART dub draws a
+BACHLO error when DGSD ≥ 1. The change model's P is OLDPCT (kt/crown.f:306-308, below).
 """
 function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, lstart::Bool = false, kwargs...)
     p, t, c = s.plot, s.trees, s.calib

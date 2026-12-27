@@ -497,7 +497,7 @@ function compute_volumes_wc!(s::StandState)
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0      # fvsvol.f:513 MCF only for D≥DBHMIN
         bf  = d >= bfmind ? max(bf, 0f0) : 0f0       # fvsvol.f:517 BBFV=0 for D<BFMIND
-        bfok = west_bf_ok(c, sp, d)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         # … then trimmed to the standing broken stem by CFTOPK/BFTOPK (vols.f:191-193, 390-391; NATCRS sets
         # CTKFLG=BTKFLG=.TRUE., VMAX=TCF, BFMAX=VMAX). jl volumed the full NORMHT stem and never truncated.

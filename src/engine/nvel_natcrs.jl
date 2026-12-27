@@ -174,7 +174,7 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     elseif mdl == "DVE"
         return nvel_dve(eq, d, h; board = b, live = call.live, mtopp = top, bark = bark, fclass = nvel_formclass(s, sp, d))
     end
-    error("NVEL volume equation $eq (species $sp) is not ported")
+    error("no NVEL volume equation has the number $eq (species $sp; VOLEQNUM accepts none: nvel_voleq_valid.jl)")
 end
 
 "NATCRS's return values for one tree (fvsvol.f:326-531), before VOLS's top-kill trims."
@@ -247,7 +247,7 @@ function natcrs_west!(s::StandState, ecl)
             lv_note!(s.scratch, i, r.bfmax, bark, h)                 # BFVOL's BFTOPK takes NATCRS's BFMAX
             nvb || ((tcf, mcf) = _west_cftopk(s, sp, merch, tcf, mcf, d, h, vmax, bark, itrunc))
         end
-        bf = west_bf_ok(c, sp, d) ? r.bbfv : 0f0
+        bf = west_bf_ok(c, sp, d, i) ? r.bbfv : 0f0
         tkill && bf > 0f0 && r.bfmax > 0f0 && (bf = bftopk(merch, sp, d, h, bf, r.bfmax, bark, itrunc))
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf; t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bf
         t.merch_top_cf[i] = r.ht2cf; t.merch_top_bf[i] = r.ht2bf

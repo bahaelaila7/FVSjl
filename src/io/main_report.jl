@@ -461,8 +461,10 @@ end
 function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
     m = _mrep(s); m === nothing && return
     ind = _ev_dbh_order(s)
-    mr_ontcur!(s, ind); mr_volcur!(s, ind); mr_extree!(s)
-    mr_display!(s, year, ifint, ioage)
+    br_before_brpr(s) do
+        mr_ontcur!(s, ind); mr_volcur!(s, ind); mr_extree!(s)
+        mr_display!(s, year, ifint, ioage)
+    end
     mr_fiavbc_warn!(s)
     mr_op_cycle_end!(s, Int(s.control.cycle))
     return

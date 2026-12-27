@@ -656,16 +656,17 @@ ESCPRS (strp/escprs.f): the establishment model's tree-list overflow compression
 (esnutr.f:113-118), inside ESUCKR's sprout loop (esuckr.f:252-256) and from ESTAB. COMPRS(ITRGT, 0.5) on the list as it
 stands inside GRADD — WK2 is NOT zeroed (unlike COMCUP), so this cycle's mortality joins the merge weight and is summed
 into the survivor (comprs.f:665-667/958) — then SPESRT and the FINDAG dub of missing ABIRTH (escprs.f:72-88). IFST and the
-OPADD activity-250 entry (escprs.f:95, :107-112) go to the main report; `rank` = its place among the activities of the cycle: before ESUCKR and
-in it (115), or after the TALLY (118).
+OPADD activity-250 entry (escprs.f:95, :107-112) go to the main report; `rank` = its place among the activities of the cycle: before ESUCKR (115),
+in it (116, after the SPROUT cards), after the TALLY (118) or in ESTAB ahead of the PLANT cards (119).
 """
 function escprs!(s::StandState, itrgt::Int; rank::Int = 118)
     compress!(s, itrgt, 0.5; wk2 = true)
     spesrt_reorder!(s.trees)
     findag_dub_missing!(s)                                   # escprs.f:73-90
-    mr_ifst!(s)                                              # escprs.f:95
+    # escprs.f:97-99 picks sample trees; every caller sets IFST=1 again when it is through (esnutr.f:123, :410)
+    rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)); mr_ifst!(s))
     kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1
-    op_add!(s, kdt, 250, kdt, (itrgt, 0.5f0); rank)
+    op_add!(s, kdt, 250, kdt, (itrgt, 0.5f0); rank)          # escprs.f:107-112
     return nothing
 end
 

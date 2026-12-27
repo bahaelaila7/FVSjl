@@ -37,8 +37,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
 > [WWPB / NEWSPRED](#western-pine-beetle--landscape-wwpb--newspred),
 > [FVS-Climate](#fvs-climate-climate), and [canopy & shrub COVER](#canopy--shrub-cover). Each
 > entry is written from the FVSjl parser and cross-checked against the Fortran keyword reader,
-> and flags honestly where a keyword is **parsed-but-inert** or **not implemented** in FVSjl
-> (several report-only cards). The ORGANON growth model (OC/OP) is
+> and says where a keyword has no effect on the projection (report-only cards). The ORGANON growth model (OC/OP) is
 > a *variant*, not a keyword. See [PORT_STATUS.md](PORT_STATUS.md) for validation status.
 
 > There is also a **second, *semantic* YAML flavor** (`format: fvs-stand/v1`) that describes a
@@ -1484,8 +1483,7 @@ These are the remaining sub-keywords read **inside** an `ESTAB … END` packet b
 parser (`kw_estab!`, src/engine/keyword_dispatch.jl; ESIN reader estb/esin.f). Where `ESTAB`/`PLANT`/
 `NATURAL`/`SPROUT`/`NOSPROUT` schedule *what* regenerates, these cards tune *how* the establishment/AUTOES
 model tallies ingrowth, replicates plots, prepares the site, and scales per-species occurrence and height —
-plus a handful of report-/legacy-only cards that are recognized and consumed but inert on the FVSjl
-DATABASE/FIA input path. They all live between the `ESTAB` line and its `END`.
+plus a few cards that only control what the text report prints. They all live between the `ESTAB` line and its `END`.
 
 #### STOCKADJ
 **What it does:** Sets the **stockability adjustment** — a multiplier on the establishment stocking probability. The AUTOES model draws each plot's regeneration off `PROB1 = logistic(PN + ESB − ESB1) · STOADJ` (estab.f:579), so `STOADJ < 1` thins the predicted natural regeneration and `STOADJ = 0` cancels it entirely (this is exactly what a `NATURAL` card implies — esin.f:1230 `NATURAL IMPLIES STOCKADJ = 0.0`). Default 1.0 is inert.
@@ -1776,7 +1774,7 @@ END
 *Schedules the external regen model to run in 1992; the model's `.es2` PLANT/NATURAL records are scheduled into the validated regen path. Validated by a staged-read A/B vs live FVSie: `ADDTREES` + a staged `.es2` PLANT is **byte-identical to a native `PLANT` keyword** on both the oracle and FVSjl, and a null bridge (no `.es2`) is **byte-identical to the packet with no `ADDTREES` card**.*
 
 #### HABGROUP
-**What it does:** Requests a printed listing of the **habitat-type groups** table (esin.f opt 14 → ESMSGS report). It is **pure report control**: FVSjl recognizes and consumes it inside the packet but emits no establishment `.out` report, so it has no effect on the `.sum`, the tree list, or the RNG stream — **faithfully inert** on the exercised scope.
+**What it does:** Requests a printed listing of the **habitat-type groups** table (esin.f opt 14 → ESMSGS report). It is pure report control: the table goes to the main text report (`run_keyfile(...; output = :mainout)`), and the projection does not change.
 **Parameters:** *(none)*
 **Example:**
 ```text
@@ -1790,13 +1788,13 @@ END
     - HABGROUP: {}
     - END: {}
 ```
-*Recognized but inert (report-only; FVSjl emits no establishment report).*
+*Prints the table; no effect on the projection.*
 
 #### OUTPUT
-**What it does:** Controls the **establishment `.out` report** (esin.f opt 6): field 1 is the print flag and field 2 the output unit. It is **pure report control** — FVSjl consumes it inside the packet but does not emit the establishment text report, so it is **faithfully inert** (no `.sum`/tree/RNG effect).
+**What it does:** Controls the **establishment `.out` report** (esin.f opt 6): field 1 is the print flag and field 2 the output unit. It is pure report control: it acts on the main text report (`run_keyfile(...; output = :mainout)`) only.
 **Parameters:**
-- `print`(1) — output flag (`0` = no output, `1` = normal output); negatives forced to 0. Consumed-inert in FVSjl.
-- `unit`(2) — Fortran output unit (`JOREGT`); consumed-inert in FVSjl.
+- `print`(1) — output flag (`0` = no output, `1` = normal output); negatives forced to 0.
+- `unit`(2) — Fortran output unit (`JOREGT`); the unit of the main report puts the tables there as they are made.
 **Example:**
 ```text
 ESTAB         2000.0
@@ -1809,7 +1807,7 @@ END
     - OUTPUT: { print: 1 }
     - END: {}
 ```
-*Recognized but inert (would enable the establishment report, which FVSjl does not emit).*
+*Asks for the regeneration tables; no effect on the projection.*
 
 #### PASSALL
 **What it does:** Sets `PASMAX`, the maximum number of excess regeneration trees passed per plot and species (esin.f:551-558). A plot's `EXCESS` trees become `INT(EXCESS/5+1)` records of `min(EXCESS, PASMAX)/records` trees each (estab.f:1318-1321). No random draw depends on it. The automatic ingrowth tally sets `PASMAX` to 15 itself (estab.f:249), so the card acts on the dated tallies.
@@ -3059,9 +3057,9 @@ END
 ```
 *Sets 20/6 mph winds, 90/70 °F temperatures, and 100/50 % area-burned for the severe/moderate potential-fire scenarios.*
 
-#### SOILHEAT  *(no-op)*
-**What it does:** Requests the **soil-heating report** — how deeply a fire heats the soil (relevant to root and seed-bank survival). **Recognized but a no-op:** FVSjl does not print the soil-heating text report, so the keyword is accepted (so keys parse) but produces no output, like the other report-only FFE keywords.
-**Parameters:** *(none — a report flag; not emitted)*
+#### SOILHEAT  *(report only)*
+**What it does:** Requests the **soil-heating report** — how deeply a fire heats the soil (relevant to root and seed-bank survival). FVS prints that report (FOFEM soil temperatures, `fmsoilheat.f`) after every simulated fire that spreads, asked for or not, and so does FVSjl in the main text report (`run_keyfile(...; output = :mainout)`). The projection does not change.
+**Parameters:** *(none — a report flag)*
 **Example:**
 ```text
 FMIN
@@ -3074,9 +3072,9 @@ END
     - SOILHEAT: {}
     - END: {}
 ```
-*Requests the soil-heating report — recognized but not emitted by FVSjl.*
+*Requests the soil-heating report.*
 
-> **Report-only FFE keywords.** `BURNREPT`, `FUELOUT`, `SNAGOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `MOREOUT`, `LANDOUT`, `STATFUEL`, `MORTCLAS`, `SNAGCLAS`, `DWDVLOUT`, `DWDCVOUT`, `FMODLIST`, `FUELFOTO`, `CANFPROF`, `SVIMAGES`, `CARBCUT` (and `SOILHEAT`, above) are **recognized no-ops** — the text tables are not printed, but the equivalent data is emitted via the [DBS](#output--database) tables (`FVS_Carbon`, `FVS_Fuels`, `FVS_SnagSum`, `FVS_Down_Wood_Vol`/`_Cov`, `FVS_BurnReport`, `FVS_Consumption`, `FVS_Mortality`, `FVS_PotFire`). Any FFE keyword *not* documented above **warns at parse time**, because it is a model/override keyword whose omission would change results.
+> **Report-only FFE keywords.** `BURNREPT`, `FUELOUT`, `SNAGOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `MOREOUT`, `LANDOUT`, `STATFUEL`, `MORTCLAS`, `SNAGCLAS`, `DWDVLOUT`, `DWDCVOUT`, `FMODLIST`, `FUELFOTO`, `CANFPROF`, `SVIMAGES`, `CARBCUT` (and `SOILHEAT`, above) do not change the projection. Their text tables are printed in the main text report (`run_keyfile(...; output = :mainout)`), and most of the data is also in the [DBS](#output--database) tables (`FVS_Carbon`, `FVS_Fuels`, `FVS_SnagSum`, `FVS_Down_Wood_Vol`/`_Cov`, `FVS_BurnReport`, `FVS_Consumption`, `FVS_Mortality`, `FVS_PotFire`). Any FFE keyword *not* documented above **warns at parse time**, because it is a model/override keyword whose omission would change results.
 ## Economics (ECON)
 
 The ECON keywords all live **inside an `ECON … END` block** and drive FVS's discounted cash-flow analysis of a stand's management. The block produces two outputs: `FVS_EconSummary` (the discounted **present net value** and its components) and, for the log-graded revenue units, `FVS_EconHarvestValue` (a per-species, per-DIB-class detail table). A **discount rate** is the annual interest rate used to bring future dollars back to today: a cost or revenue of `amt` occurring `t` years out is worth `amt / (1+rate)^t` now. Present net value (PNV) is discounted revenue minus discounted cost over the horizon (costs booked at the start of each year, revenues at the end). **SEV (soil expectation value / Faustmann land value)** is the present value of an infinite series of identical rotations — `net·(1+rate)^R / ((1+rate)^R − 1)` for rotation length `R` — i.e. what the bare land is worth if managed this way forever.
@@ -3201,13 +3199,12 @@ TCONDMLT       2000       5.0      10.0
 
 ## Insect models — bark beetles (DFB / DFTM / MPB)
 
-> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs the ones whose FVS
-> code is correct: `DFB`, `MPB` (rate of loss) and `WSBW` with `DEFOL`. `DFTM`, `BMIN`, and the options `POPDYN` (MPB), `GENDEFOL` and
-> `SETPRBIO` (WSBW) are rejected with FVS11, because the FVS code behind them is defective or untested; see "Insect models" in
-> [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). Their sections below document the ported code, which only tests switch on.
+> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
+> options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
+> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN` is rejected with FVS11 outside landscape runs.
 >
 > **Where.** Only in the variants FVS once linked the model for: `DFB` in BM CI EC IE PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
-> BM CI EC EM SO TT (BC), `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
+> BM CI EC EM SO TT (BC), `DFTM` in BM EC EM IE SO TT UT, `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
 
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
@@ -3909,7 +3906,7 @@ effect.
 **What it does:** Requests the DFTM post-processor output file; the following record names the
 file. Recognized (the supplemental record is consumed), no projection effect in FVSjl.
 **Parameters:** *(none read into model state — the supplemental record names the output file)*
-*Requests the DFTM post-processor report (no state effect in FVSjl).*
+*Writes the DFTM report to that file as well (no effect on the projection).*
 
 #### END
 **What it does:** Closes the `DFTM` block; keyword processing returns to the main stream.
@@ -3928,10 +3925,10 @@ bins the lodgepole by DBH size class, runs the Cole survival recursion over the 
 the class survival into a proportion killed, and raises each lodgepole record's periodic
 mortality accordingly. The default deterministic path is validated bit-exact (Float32) against
 a relinked oracle. An alternative **population-dynamics** path (`POPDYN`) models beetle
-population and tree resistance; it is ported, but the keyword is rejected with FVS11 by default. Many sub-keywords
+population and tree resistance; the FVS code behind it has faults, and FVSjl follows FVS with those repaired. Many sub-keywords
 belong only to the population-dynamics / pheromone-baiting model and have **no effect** on the
-default Cole mortality path — those are recognized (and their trailing data records skipped) but
-inert in FVSjl.
+default Cole mortality path — those are read (with their trailing data records) and do
+nothing there, as in FVS.
 
 #### MPB
 **What it does:** Opens the mountain pine beetle block and activates the model for the stand
@@ -4121,7 +4118,7 @@ INVMORT
 *Seeds the epidemic from inventoried lodgepole-attack codes in the tree list.*
 
 #### POPDYN / NOPOPDYN
-> `POPDYN` is **rejected by default (FVS11)**: the FVS population-dynamics code relies on unsaved local variables.
+> The FVS population-dynamics code relies on unsaved local variables. FVSjl follows the code with those repaired (docs/patches/insects_mpb_popdyn.patch).
 
 **What it does:** `POPDYN` switches to the beetle **population-dynamics** path (`LPOPDY`, the
 `MPBDRV`/`MPGR` tree-resistance epidemic) instead of the default Cole rate-of-loss.
@@ -4163,16 +4160,16 @@ projection.
 **Parameters:** *(none)*
 *Terminates the mountain-pine-beetle keyword block.*
 
-#### Population-dynamics / pheromone-baiting keywords *(recognized, inert on the default path)*
+#### Population-dynamics / pheromone-baiting keywords *(no effect on the default path)*
 **What it does:** The following `MPB` sub-keywords configure the beetle population-dynamics and
 pheromone-baiting sub-models and have **no effect on the default Cole rate-of-loss mortality
 path**. FVSjl recognizes them (and skips the trailing data records that several of them read),
 so they never register as unrecognized keywords, but they do not change the projection unless
-the population-dynamics path (`POPDYN`, rejected by default) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
+the population-dynamics path (`POPDYN`) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
 `BETTER`, `AMP`, `ACTSRF`, `CRITAD`, `MPBECHO`, `BEETLES`, `HABSUIT`, `STNDSIZE`, `GENOTYPE`,
 `STRONG`, `EMERINC`, `AGGTHRES`, `MPBGRF`, `NOMPBGRF`, `PSDBHLIM`, `PSPKILL`, `DCPKILL`,
 `PARTIAL`.
-*Pheromone-baiting and population-dynamics tuning keywords — parsed but inert on the default rate-of-loss mortality path.*
+*Pheromone-baiting and population-dynamics tuning keywords — no effect on the default rate-of-loss mortality path.*
 
 # Disease, mistletoe & pine-beetle-landscape keywords
 
@@ -4458,11 +4455,10 @@ SAREA            100
 #### RSEED
 **What it does:** Reseeds the root-disease Monte-Carlo RNG (rdin.f option 25) so a
 spread realization is reproducible. A non-zero value seeds the generator (`DSEED`
-→ `RDRANI`); a value of `0` requests a clock seed (`GETSED`, non-deterministic),
-which FVSjl deliberately does **not** honor (kept out of scope) so runs stay
-reproducible.
+→ `RDRANI`); a value of `0` takes a seed from the clock (`GETSED`), so two runs
+differ, as in FVS. A blank field changes nothing.
 **Parameters:**
-- `seed`(1) — RNG seed. Non-zero ⇒ deterministic reseed; `0`/blank ⇒ clock-seed request (ignored in FVSjl).
+- `seed`(1) — RNG seed. Non-zero ⇒ deterministic reseed; `0` ⇒ a seed from the clock; blank ⇒ no change.
 **Example:**
 ```text
 RSEED          55329
@@ -4810,24 +4806,26 @@ AUTOESTB           1.       50.       400.        3.
 *Enables climate auto-establishment from cycle 1: when stocking drops below 50 %, add up to 400 trees/ac across at most 3 species.*
 
 #### CLIMREPT
-**What it does:** Requests the Climate-FVS output report (clin.f option 7). FVSjl
-accepts the card and prints no text report; the same data goes to `FVS_Climate` with `CLIMREDB` in a `DATABASE` block.
-**Parameters:** *(not consumed by FVSjl)*
+**What it does:** Requests the Climate-FVS output report (clin.f option 7), printed in
+the main text report (`run_keyfile(...; output = :mainout)`); the same data goes to `FVS_Climate` with `CLIMREDB` in a `DATABASE` block.
+**Parameters:** *(none)*
 ```yaml
 - climate:
     - CLIMREPT: {}
 ```
-*No text report in FVSjl; use `CLIMREDB` for the table.*
+*Asks for the climate report; no effect on the projection.*
 
 #### SETATTR
-**What it does:** Overrides an individual climate attribute value (clin.f option 8).
-**Recognized but not yet applied** in FVSjl — accepted and skipped.
-**Parameters:** *(not consumed by FVSjl)*
-```yaml
-- climate:
-    - SETATTR: {}
+**What it does:** Replaces the values of one climate attribute for the first four years of the `CLIMDATA` table (clin.f:534-560).
+It must follow `CLIMDATA` (else FVS30), and the name must be one of the table's column names (else FVS04).
+**Parameters:**
+- `attribute`(1) — column name, as in the `CLIMDATA` header.
+- `value1`..`value4`(2-5) — the values for the first four climate years. All four are written: a blank field sets 0.
+**Example:**
+```text
+SETATTR           PSME       0.9       0.8       0.5       0.2
 ```
-*Parsed-but-inert in FVSjl.*
+*Sets the viability of Douglas-fir (`PSME`) in the first four climate years.*
 
 #### END (CLIMATE)
 **What it does:** Closes the Climate-FVS block. `END` (or EOF/end-of-keywords) stops
@@ -5029,12 +5027,12 @@ option 14, cvnohd.f). A unit that no OPEN card names becomes the file `fort.<uni
 
 #### DEBUG
 **What it does:** Enables COVER debug output (cvin.f option 7). A **no-op** on the FVSjl
-canopy-report path — accepted and ignored.
+canopy-report path: the debug listing is not written.
 ```yaml
 - cover:
     - DEBUG: {}
 ```
-*Parsed-but-inert in FVSjl.*
+*No effect on the projection or the cover tables.*
 
 #### END (COVER)
 **What it does:** Closes the COVER block. `END` (or EOF/end-of-keywords) stops sub-keyword
@@ -5116,9 +5114,9 @@ NUMTRIP           3
   reproduces the exact `.key` keyword sequence. The reader treats section names as labels only
   — list order is authoritative. Both directions are lossless w.r.t. the dispatch-relevant
   record (name, values, presence, field text); the original card's exact column padding is
-  intentionally not preserved (it carries no meaning the handlers use).
+  not preserved (it carries no meaning the handlers use).
 - Keywords accepted but treated as `.sum`-inert no-ops in some variants (certain FFE cards in
-  SN — `DROUGHT`/`CANCALC`/`SOILHEAT` and the report-only family; the base-model `SALVAGE`;
+  SN — `DROUGHT`/`CANCALC` and the report-only family; the base-model `SALVAGE`;
   certain calibration cards) still parse without error, and are noted inline where relevant.
 - Runnable end-to-end examples live in [`../examples/`](../examples/); the input **structures**
   (both YAML flavors, the tree `.tre`/`.csv`) are in [FORMATS.md](FORMATS.md).

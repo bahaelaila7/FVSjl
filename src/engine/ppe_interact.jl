@@ -163,6 +163,7 @@ function _ppe_ext_reports(s::StandState)
     return r
 end
 function _ppe_flush_reports!(P::PpeRun, s::StandState; print::Bool = true)
+    _ppe_insect_files!(P, s, print)
     old = get!(() -> Dict{Any,String}(), _mrep(s).e, :ppe_ext)::Dict{Any,String}
     for (k, t) in _ppe_ext_reports(s)
         a = get(old, k, ""); old[k] = t
@@ -170,6 +171,23 @@ function _ppe_flush_reports!(P::PpeRun, s::StandState; print::Bool = true)
         n = startswith(t, a) ? t[nextind(t, 0, length(a) + 1):end] : t
         isempty(n) && continue
         k isa Symbol ? Base.print(gen_open!(s, k), n) : ppe_write_file!(P, k, n)
+    end
+    return
+end
+"""
+The files of the insect models' own output (MPBECHO, DFBECHO, the budworm's OUTPUT), as far as they are written. `run_keyfile` writes them at the
+end of a stand, after the models' closing tables; GROEND calls none of those (MPBOUT, DFBOUT, BWEOUT, BRROUT), so a landscape run has no such tables.
+"""
+function _ppe_insect_files!(P::PpeRun, s::StandState, print::Bool)
+    put(f, t) = (print && !isempty(f) && !isempty(t)) && ppe_write_file!(P, f, t)
+    for x in (s.mpb, s.dfb)
+        (x === nothing || !x.active || x.out.xio === nothing) || put(x.out.xpath, String(take!(x.out.xio)))
+    end
+    w = s.wsbwe
+    if w isa WsbweState && w.active
+        for (f, t) in w.com.closed; put(f, t); end
+        empty!(w.com.closed)
+        for (io, f) in zip(w.com.p, w.com.pname); put(f, String(take!(io))); end
     end
     return
 end

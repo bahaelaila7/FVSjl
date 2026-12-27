@@ -33,8 +33,8 @@
 # LINKAGE: no FVS build of today links wpbr (they link the base/exbrus.f stub); FVSie, FVScr and FVSso of 2018 did. The
 # reference is the strict oracle relinked with these sources: test/fixtures/brust/build_oracle.sh, test_brust.jl.
 #
-# Not ported: the report output (BROUT tables, BRTLST / BRCLST files). The TIME of a strp-ESTAB BRESTB is not computed either;
-# it reaches BRAGE only.
+# Reports (BROUT tables of the main report, BRTLST / BRCLST files): src/io/report_blister.jl; their sums (COMMON BRCOM) are kept
+# here in `BrRpt`.
 #
 # Float32 discipline: WPBR's Fortran is REAL (Float32) except the RNG state (DOUBLE
 # BRS0/BRS1/BRSS). Coefficient arrays and every ported arithmetic result are
@@ -110,6 +110,33 @@ WpbrRec() = WpbrRec(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 10000f0, 0f0,        # UP
                     Int32(0), Int32(0), Int32(0), Int32(0),
                     zeros(Float32, WPBR_MAXCAN), zeros(Float32, WPBR_MAXCAN),
                     zeros(Float32, WPBR_MAXCAN), zeros(Int32, WPBR_MAXCAN), Int32(0), false)
+
+"""
+    BrRpt
+
+What BRCOM keeps for the blister rust reports only: BRTSTA's trees per acre by status, BRSTAT's shares and means, the averages of
+BRTARG / BRTREG, the two summary arrays of BRSUM and the texts of the tree and canker list files.
+"""
+mutable struct BrRpt
+    tbr::Matrix{Float32}       # (host, k): TBRCLN TBRNOL TBRPRN TBREXC TBRNOS TBRGIR TBRMRT
+    d2s::Matrix{Float32}       # (2-inch class, k): D2CLN D2NOL D2PRN D2EXC D2NOS D2GIR D2DED D2WP
+    d2c::Matrix{Float32}       # (2-inch class, k): D2AVT D2AVL D2AVE D2PIT D2PIL
+    pilca::Vector{Float32}; avlcpt::Vector{Float32}; avecpt::Vector{Float32}
+    stsum::Vector{Float32}; risum::Vector{Float32}; gisum::Vector{Float32}
+    avgri::Vector{Float32}; avggi::Vector{Float32}; avgsts::Vector{Float32}
+    ntrecs::Vector{Int}        # BRNTRECS
+    lbrout::Vector{Bool}       # LBROUT — the host ever had trees
+    brout::Vector{Matrix{Float32}}     # BROUT(host, 18) of each cycle
+    brdbho::Vector{Matrix{Float32}}    # BRDBHO(class, 13) of each cycle
+    tname::String; cname::String       # TNAME, CNAME
+    topen::Bool; copen::Bool           # the files were opened at the block's END
+    tio::IOBuffer; cio::IOBuffer       # units IDTOUT, IDCOUT
+    thdr::Bool; chdr::Bool             # BRTHDR, BRCHDR
+    imc::Vector{Int32}                 # the tree classes before this cycle's BRTSTA (br_before_brpr)
+end
+BrRpt() = BrRpt(zeros(Float32, 2, 7), zeros(Float32, 10, 8), zeros(Float32, 10, 5), (zeros(Float32, 2) for _ in 1:9)..., [0, 0], [false, false],
+                Matrix{Float32}[], Matrix{Float32}[], "", "", false, false, IOBuffer(), IOBuffer(), true, true, Int32[])
+@inline _br_d2(d::Float32) = (for ii in 1:9; d < Float32(2ii + 1) && return ii; end; 10)     # the 2-inch classes of BRTSTA and BRSTAT
 
 """
     WpbrState
@@ -195,12 +222,15 @@ mutable struct WpbrState <: AbstractWpbrState
     tbrhmr::NTuple{2,Float32}                 # TBRHMR — cumulative BR historical mortality per BR species
     pitca::NTuple{2,Float32}                  # PITCA — proportion of host trees infected per BR species
     estb_time::Float32                        # estab.f TIME at this cycle's ESTAB call (:792 FLOKDT−KDTOLD) — BRESTB arg
+    estb_slot::Dict{Int,Float32}              # strp/estab.f: TIME by new record, its plot's years since the site preparation or disturbance
+    zprep::NTuple{2,Float32}                  # strp/estab.f ZMECH, ZBURN of the last first tally
     brcmp::Bool                               # BRCMP — a COMPRS merged BR records (brcmpr.f:49); BRPR then runs BRCSTA
     cank::Vector{WpbrRec}                     # the per-tree arrays as BRCANK fills them at keyword time (slot = order of first ID)
     cankid::Vector{Int32}                     # IBRTID of those slots
     incan::Int                                # INCAN — unique tree IDs read (BRCANK)
     avtcpt::NTuple{2,Float32}                 # AVTCPT — mean cankers per host tree per acre (BRSTAT; BRTARG's DFACT)
     icr0::Vector{Int32}                       # ICR before this cycle's BRTREG, when FFE is on (FMOLDC ran in FMMAIN, before it)
+    rpt::BrRpt                                # sums and texts of the reports
 end
 
 # NBRSP host-species count (parameter in BRCOM.F77).
@@ -252,10 +282,10 @@ function wpbr_defaults!(variant)
         Union{Nothing,WpbrRec}[], Bool[],       # slots, lexslot (BRINIT: LEXMLT(J)=.FALSE.)
         false,                                   # setup_done
         (0f0, 0f0), (0f0, 0f0), (0f0, 0f0), (0f0, 0f0),  # thprob, tretn, tbrhmr, pitca
-        0f0,                                     # estb_time
+        0f0, Dict{Int,Float32}(), (0f0, 0f0),    # estb_time, estb_slot, zprep
         false,                                   # brcmp (brinit.f:80)
         WpbrRec[], Int32[], 0, (0f0, 0f0),       # cank, cankid, incan, avtcpt
-        Int32[],                                 # icr0
+        Int32[], BrRpt(),                        # icr0, rpt
     )
 end
 
@@ -328,6 +358,8 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
         idt(d) = pr[1] ? _ifix(v[1]) : d
         if k == "END"                            # option 7
             xe(s, :brin, 710, r.name)
+            w.rpt.copen = w.brcl; w.rpt.topen = w.brtl            # brin.f:549-569 MYOPEN
+            w.brcl && w.brtl && w.idcout == w.idtout && (w.rpt.cio = w.rpt.tio)      # one unit: the tree list's file, opened last, gets both
             break
         elseif k == "PRUNE"                       # option 1 — schedule pruning
             iyr = (pr[1] && v[1] > 0f0) ? _ifix(v[1]) : 1
@@ -413,7 +445,8 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 f = first(s.control.keyword_file, 76) * (tl ? ".brt" : ".brc")
             end
             _wpbr_sched!(s, w, iyr, tl ? 1007 : 1008, Float32[])
-            f = rpad(first(replace(f, ' ' => ""), 50), 50); u = tl ? w.idtout : w.idcout
+            f = replace(f, ' ' => ""); tl ? (w.rpt.tname = f) : (w.rpt.cname = f)
+            f = rpad(first(f, 50), 50); u = tl ? w.idtout : w.idcout
             iyr == 0 ? xe(s, :brin, tl ? 1020 : 1120, r.name, u, f) : xe(s, :brin, tl ? 1021 : 1121, r.name, u, iyr, f)
         elseif k == "CANFMT"                        # option 12 — canker read format
             xe(s, :brin, 1210, r.name)
@@ -1149,20 +1182,37 @@ function wpbr_brestb!(s::StandState, i::Int, time::Real; dbh::Real = s.trees.dbh
     return nothing
 end
 
+# strp/estab.f:157-160 (first tally): ZMECH and ZBURN, not before the disturbance; later tallies keep them.
+function wpbr_strp_prep!(s::StandState, ntally::Integer)
+    w = s.wpbr
+    (w isa WpbrState && w.active && ntally == 1) || return
+    ep = esetpr_current(s); z = Float32(s.estab.prep_idsdat); w.zprep = (max(ep.zmech, z), max(ep.zburn, z))
+    return
+end
+# strp/estab.f:378-387: TIME = FLOKDT + 1 less the year of the plot's mechanical preparation (IPREP 2) or burn (3), or of the disturbance.
+function wpbr_strp_time!(s::StandState, i::Int, iprep::Int)
+    w = s.wpbr
+    (w isa WpbrState && w.active) || return
+    kdt = Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - 1)
+    w.estb_slot[i] = kdt + 1f0 - (iprep == 2 ? w.zprep[1] : iprep == 3 ? w.zprep[2] : Float32(s.estab.prep_idsdat))
+    return
+end
+
 """
     wpbr_brestb_new!(s, nstart)
 
 The three estab.f BRESTB calls (:1265 best, :1355 excess, :1445 planted) for this cycle's new records
 `nstart+1:t.n` (called after the ESNUTR record layout is final and BEFORE ESGENT grows them).
 At each call site FVS has just set DBH(ITRN)=0.1 and ICR(ITRN)=0, HT(ITRN)=HHT; TIME is the ESTAB call's
-height-section TIME (`w.estb_time`). Inert unless BRUST is active.
+height-section TIME (`w.estb_time`), in strp/estab.f that of the record's plot (`w.estb_slot`). Inert unless BRUST is active.
 """
 function wpbr_brestb_new!(s::StandState, nstart::Int)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     for i in (nstart + 1):s.trees.n
-        wpbr_brestb!(s, i, w.estb_time; dbh = 0.1f0, icr = 0)
+        wpbr_brestb!(s, i, get(w.estb_slot, i, w.estb_time); dbh = 0.1f0, icr = 0)
     end
+    empty!(w.estb_slot)
     return nothing
 end
 
@@ -1288,12 +1338,14 @@ end
 # RIAF (not when RIMETH = 0) and, for a stand with canker data or aged 10 and over, the deviation factor DFACT(·,1).
 function _wpbr_brtarg!(s::StandState, w::WpbrState)
     t = s.trees
+    q = w.rpt
     for (bri, recs) in _wpbr_host_blocks(s, w)
-        arisum = 0f0
+        arisum = 0f0; risum = 0f0; gisum = 0f0; q.ntrecs[bri] = length(recs)      # brsetp.f:70
         for i in recs
             r = _wpbr_rec!(s, w, i)
             r.brage == 0f0 && continue
             (r.gi, r.tstarg) = wpbr_brgi(trunc(Int, r.brage), _wf(t.height[i] * 0.3048f0))
+            gisum += r.gi; q.stsum[bri] += r.tstarg
             r.tstarg > 0f0 && (arisum = _wf(arisum + _wf(Float32(r.itcan) / r.tstarg)))
         end
         if w.rimeth != 0
@@ -1303,7 +1355,9 @@ function _wpbr_brtarg!(s::StandState, w::WpbrState)
         for i in recs
             r = _wpbr_rec!(s, w, i)
             r.ri = wpbr_ri(w.ridef, w.resist[bri, Int(r.istoty)], w.riaf[bri])
+            risum += r.ri
         end
+        fn = Float32(q.ntrecs[bri]); q.avgri[bri] = risum / fn; q.avggi[bri] = gisum / fn; q.avgsts[bri] = q.stsum[bri] / fn
         if !w.ldfact && (w.incan > 0 || s.plot.stand_age >= 10)
             v = -_wf(flog(_wf(1f0 - w.pitca[bri])))
             dfd = _wf(w.avtcpt[bri] * v)
@@ -1325,7 +1379,7 @@ function wpbr_setup!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     w.setup_done = true
-    t = s.trees; t.n == 0 && return nothing                              # brsetp.f:57
+    t = s.trees; t.n == 0 && (wpbr_report!(s, w, 0); return nothing)     # brsetp.f:57
     if !isempty(w.cank)
         _wpbr_brsor!(s, w)
         for i in 1:t.n                                                   # non-hosts keep theirs (BRCMPR reads any slot)
@@ -1346,6 +1400,7 @@ function wpbr_setup!(s::StandState)
     w.rimeth != 0 && (w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf))
     _wpbr_brtarg!(s, w)
     _wpbr_brtsta!(s, w, 0)          # BRPR at LSTART: BRTSTA only (BRSTAT skipped, brpr.f:64)
+    wpbr_report!(s, w, 0)
     return nothing
 end
 
@@ -1353,25 +1408,41 @@ end
 # BRPR (and once in BRSETP): THPROB = Σ host PROB, TRETN = Σ PROB of hosts with ≥1 tracked canker (ILCAN>0 and ITCAN>0),
 # dead (IBRSTAT 7) hosts excluded; PITCA = (TRETN+TBRHMR)/(THPROB+TBRHMR) capped 0.999 (0 when THPROB=0),
 # AVTCPT = Σ ITCAN·PROB / THPROB.
-# Sums run species-outer / IND1-inner, the host-block order. (TRELN/PILCA/AVLCPT/AVECPT are report-only.)
+# Sums run species-outer / IND1-inner, the host-block order. For the reports: PILCA, AVLCPT, AVECPT (trees with cankers of status 4
+# or 5, their number, the expected cankers) and the same five by 2-inch class.
 function _wpbr_brstat!(s::StandState, w::WpbrState)
     t = s.trees
     th = [0f0, 0f0]; tr = [0f0, 0f0]; nt = [0f0, 0f0]
-    for (bri, recs) in _wpbr_host_blocks(s, w), i in recs
+    ln = [0f0, 0f0]; nl = [0f0, 0f0]; ec = [0f0, 0f0]; d2 = zeros(Float32, 10, 6)      # d2: TPROB2 SUMNT2 SUMNL2 SUMEC2 TRETN2 TRELN2
+    pos = 0                                       # K, the place in IND1: sic, CURDBH=DBH(K), not DBH(IND1(K)) (brstat.f:121; report only)
+    for (bri, recs) in _wpbr_host_blocks(s, w), (l, i) in enumerate(recs)
+        l == 1 && (pos = count(j -> t.species[j] < t.species[i], 1:t.n)); pos += 1
         r = _wpbr_rec!(s, w, i)
         r.ibrstat == 7 && continue
         p = t.tpa[i]
         th[bri] = _wf(th[bri] + p)
+        k = _br_d2(t.dbh[pos]); d2[k, 1] += p; e = r.estcan * p; ec[bri] += e; d2[k, 4] += e
         r.ilcan == 0 && continue                  # brstat.f:164 IF(NLCAN.EQ.0) GO TO 30 — before the TRETN sum
-        r.itcan > 0 && (tr[bri] = _wf(tr[bri] + p))
+        ill = 0
+        @inbounds for m in 1:Int(r.ilcan); ill += (r.istcan[m] == 4 || r.istcan[m] == 5); end
+        ill > 0 && (ln[bri] += p; d2[k, 6] += p)
+        r.itcan > 0 && (tr[bri] = _wf(tr[bri] + p); d2[k, 5] += p)
+        nl[bri] += Float32(ill) * p; d2[k, 3] += Float32(ill) * p; d2[k, 2] += Float32(r.itcan) * p
         nt[bri] = _wf(nt[bri] + _wf(Float32(r.itcan) * p))
     end
     pit = [0f0, 0f0]; avt = [0f0, 0f0]
+    q = w.rpt; fill!(q.pilca, 0f0); fill!(q.avlcpt, 0f0); fill!(q.avecpt, 0f0); fill!(q.d2c, 0f0)
+    for k in 1:10
+        d2[k, 1] > 0f0 || continue
+        q.d2c[k, 1] = d2[k, 2] / d2[k, 1]; q.d2c[k, 2] = d2[k, 3] / d2[k, 1]; q.d2c[k, 3] = d2[k, 4] / d2[k, 1]
+        q.d2c[k, 4] = d2[k, 5] / d2[k, 1]; q.d2c[k, 5] = d2[k, 6] / d2[k, 1]
+    end
     for b in 1:2
         if th[b] > 0f0
             v = _wf(_wf(tr[b] + w.tbrhmr[b]) / _wf(th[b] + w.tbrhmr[b]))
             pit[b] = v > 0.999f0 ? 0.999f0 : v
             avt[b] = _wf(nt[b] / th[b])
+            q.pilca[b] = (ln[b] + w.tbrhmr[b]) / (th[b] + w.tbrhmr[b]); q.avlcpt[b] = nl[b] / th[b]; q.avecpt[b] = ec[b] / th[b]
         end
     end
     w.thprob = (th[1], th[2]); w.tretn = (tr[1], tr[2]); w.pitca = (pit[1], pit[2])
@@ -1382,8 +1453,8 @@ end
 # BRTSTA (brtsta.f) — tree status = the highest canker status (1 if it ever had a canker, else 0), capped at 4
 # in cycle 0; escape trees (9) keep their status; a girdled/top-killed tree (5) gets tree value class IMC=3.
 function _wpbr_brtsta!(s::StandState, w::WpbrState, icyc::Int)
-    t = s.trees
-    for (_, recs) in _wpbr_host_blocks(s, w), i in recs
+    t = s.trees; q = w.rpt
+    for (b, recs) in _wpbr_host_blocks(s, w), i in recs
         r = _wpbr_rec!(s, w, i)
         maxno = r.itcan > 0 ? 1 : 0
         @inbounds for m in 1:Int(r.ilcan)
@@ -1392,6 +1463,10 @@ function _wpbr_brtsta!(s::StandState, w::WpbrState, icyc::Int)
         (icyc == 0 && maxno > 4) && (maxno = 4)
         r.ibrstat != 9 && (r.ibrstat = Int32(maxno))
         r.ibrstat == 5 && (t.mort_code[i] = Int32(3))
+        k = r.ibrstat == 0 || r.ibrstat == 9 ? 1 : 1 <= r.ibrstat <= 5 ? Int(r.ibrstat) + 1 : 0
+        d = _br_d2(t.dbh[i]); p = t.tpa[i]
+        k > 0 && (q.tbr[b, k] += p; q.d2s[d, k] += p)
+        q.tbr[b, 7] += r.brpb; q.d2s[d, 7] += r.brpb; q.d2s[d, 8] += p
     end
     return nothing
 end
@@ -1399,15 +1474,17 @@ end
 """
     wpbr_brpr!(s)
 
-FVS `BRPR` (fvs.f:408, every cycle after TREGRO/DISPLY): BRCSTA only after a COMPRESS (BRCMP, set by `br_cmpr!`), BRTSTA tree statuses, BRSTAT stand statistics (BRSUM/BRCOUT/BRTOUT are report-only). Inert unless a
-BRUST block is active and set up.
+FVS `BRPR` (fvs.f:408, every cycle after TREGRO/DISPLY): BRCSTA only after a COMPRESS (BRCMP, set by `br_cmpr!`), BRTSTA tree statuses, BRSTAT stand
+statistics, then the reports (BRSUM, BRCOUT, BRTOUT: `wpbr_report!`). Inert unless a BRUST block is active and set up.
 """
 function wpbr_brpr!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active || !w.setup_done) && return nothing
     w.brcmp && (_wpbr_brcsta!(s, w); w.brcmp = false)          # brpr.f:51-54: canker statuses after a COMPRS
+    w.rpt.imc = s.trees.mort_code[1:s.trees.n]
     _wpbr_brtsta!(s, w, Int(s.control.cycle) + 1)
     _wpbr_brstat!(s, w)
+    wpbr_report!(s, w, Int(s.control.cycle) + 1)
     return nothing
 end
 
@@ -1489,7 +1566,7 @@ end
 # activity (1001-1010) dated in this cycle (OPFIND: cycle numbers 1..MAXCYC are cycles, other dates calendar
 # years assigned to the cycle whose window contains them; date then scheduling order), marking each done.
 function _wpbr_activities!(s::StandState, w::WpbrState)
-    w.lprgo = false; w.lexgo = false; w.lpatpr = false; w.lprun = false; w.lclen = false; w.lredf = false
+    w.lprgo = false; w.lexgo = false; w.lpatpr = false; w.lprun = false; w.lclen = false; w.lredf = false; w.brtl = false; w.brcl = false
     icyc = Int(s.control.cycle) + 1
     due = Int[]
     for (k, (idt, iact, _)) in enumerate(w.activities)
@@ -1519,9 +1596,9 @@ function _wpbr_activities!(s::StandState, w::WpbrState)
             _wpbr_bribes!(w, Int(s.control.cycle) + 1)
         elseif iact == 1006                               # INACT
             w.ratinv = (prm(1), prm(2))
-        elseif iact == 1007                               # BRTLST (report-only)
+        elseif iact == 1007                               # BRTLST
             w.brtl = true
-        elseif iact == 1008                               # BRCLST (report-only)
+        elseif iact == 1008                               # BRCLST
             w.brcl = true
         elseif iact == 1009                               # STOCK: 1-species 2-stock 3-proportion 4-resistance
             i4 = w.brspm[trunc(Int, prm(1))]; icls = trunc(Int, prm(2))
@@ -1532,6 +1609,7 @@ function _wpbr_activities!(s::StandState, w::WpbrState)
         end
         w.act_done[k] = true
     end
+    op_done_all!(s, Int(current_cycle_year(s)), 1001:1010...)              # the main report's activity list
     return nothing
 end
 
@@ -1744,6 +1822,9 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     t = s.trees; n = t.n; n == 0 && return nothing
     w.setup_done || wpbr_setup!(s)
+    if !s.control.gradd_dg_done                    # BRTREG reads DG and HTG after FFERT (grincr.f:564) and the change to FINT years (gradd.f:79)
+        fertilizer_growth!(s; fint = Float32(fint)); gradd_dg_scale!(s, Float32(fint)); s.control.gradd_dg_done = true
+    end
     blocks = _wpbr_host_blocks(s, w)
     ifint = max(1, Int(round(fint)))
     s.fire === nothing || (resize!(w.icr0, n); copyto!(w.icr0, 1, t.crown_pct, 1, n))
@@ -1751,6 +1832,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     # brtreg.f:298-316 — BRCREM, BRSTYP, then the rust-index update: BRIBA (RIMETH=2, stand BA) or BRICAL
     # (RIMETH≥3, exposure-time curve at stand age NAGE=IAGE+IY(ICYC+1)−IY(1)). THPROB/TRETN/PITCA are the
     # previous BRPR's BRSTAT values (w.*), not recomputed here.
+    q = w.rpt; fill!(q.tbr, 0f0); fill!(q.d2s, 0f0); fill!(q.stsum, 0f0); fill!(q.risum, 0f0); fill!(q.gisum, 0f0)      # brtreg.f:269-296
     _wpbr_activities!(s, w)            # brtreg.f:119-259 — due PRUNE/EXCISE/RIBES/… (sets LPRGO/LEXGO/LREDF…)
     _wpbr_brcrem!(s, w)
     _wpbr_brstyp!(s, w, old_tpa)
@@ -1772,6 +1854,8 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     pimax = _wf(1f0 - fexp(_wf(-(_wf(100f0 / _wf(1f0 + _wf(100f0 * w.dfact[1, 1])))))))
 
     for (bri, recs) in blocks
+        q.ntrecs[bri] = length(recs)                                    # BRNTRECS: less the trees blister rust has killed
+        for i in recs; _wpbr_rec!(s, w, i).ibrstat == 7 && (q.ntrecs[bri] -= 1); end       # those dead before this cycle (:369-376)
         for K in 1:ifint
             prop = _wf(Float32(K) / Float32(ifint))
             for i in recs
@@ -1784,6 +1868,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
                 # RI(J) = RIDEF·RESIST(sp,stock)·RIAF (goldens: 0.05·1·1)
                 r.ri = wpbr_ri(w.ridef, w.resist[bri, Int(r.istoty)], w.riaf[bri])
                 w.lredf && (r.ri = _wf(r.ri * w.redfac))                # brtreg.f:394
+                q.gisum[bri] += r.gi; q.risum[bri] += r.ri
                 htj = t.height[i]; htgj = t.ht_growth[i]; dbhj = t.dbh[i]; dgj = t.diam_growth[i]
                 icrj = _wpbr_icr(s, i); itrunc0 = Int(t.trunc[i]); normht0 = Int(t.norm_ht[i])
                 hnew = _wf(htj + _wf(htgj * prop))
@@ -1803,7 +1888,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
                 (gibr, _tb) = wpbr_brgi(iiag, stht)
                 r.gi = gibr
                 star = wpbr_brstar(stht)
-                r.tstarg = _wf(r.tstarg + star)
+                r.tstarg = _wf(r.tstarg + star); q.stsum[bri] += r.tstarg
                 if r.ibrstat == 9                          # GO TO 36
                     (K == ifint) && (w.tbrhmr = _wpbr_settuple(w.tbrhmr, bri, _wf(w.tbrhmr[bri] + mwk2(i))))
                     continue
@@ -1821,7 +1906,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
                     end
                     if killed
                         nt = old_tpa[i] - wk2; nt < 0f0 && (nt = 0f0)
-                        t.tpa[i] = nt
+                        t.tpa[i] = nt; q.ntrecs[bri] -= 1                # :376 in the next year, :488 in the last
                     end
                 end
                 # label 36 (brtreg.f:485-494): on the last year a still-live host adds its WK2 to TBRHMR
@@ -1837,6 +1922,10 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
         (r.ibrstat == 7 || t.trunc[i] == 0 || r.icred == 0) && continue
         _wpbr_brcred!(s, i)
         r.icred = Int32(0)
+    end
+    for b in 1:WPBR_NBRSP                                             # brtreg.f:531-544
+        k = Float32(q.ntrecs[b] * ifint); z = q.ntrecs[b] == 0
+        q.avgri[b] = z ? 0f0 : q.risum[b] / k; q.avggi[b] = z ? 0f0 : q.gisum[b] / k; q.avgsts[b] = z ? 0f0 : q.stsum[b] / k
     end
     # BRUPDT (brupdt.f): grow each host record's ground diameter for next cycle.
     for (_, recs) in blocks

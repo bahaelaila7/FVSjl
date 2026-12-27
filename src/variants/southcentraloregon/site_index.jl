@@ -7,9 +7,8 @@
 # SICHG (per-species reference age SIAGE) + so_htcalc (the site-species height curve inverted to SIAGE).
 # so_htcalc is a per-species SELECT CASE of published site curves (Brickell WP / Cochran DF-WF-WL /
 # Dolph-red-fir + Dunning-Levitan SH-WO / Dahms LP / Alexander ES / Herman NF / Wiley WH / Curtis misc /
-# Harrington RA / Barrett SP-PP). sot01 gives SI=60 via STDINFO (NSISET>0) so the ECOCLS default path is
-# inert; the ECOCLS/SDIDEF default-lookup (for no-SI stands) is deferred (sot01 SDImax rides the species
-# sdimax column via stand_sdimax, Reineke).
+# Harrington RA / Barrett SP-PP). sot01 gives SI=60 via STDINFO (NSISET>0) so the ECOCLS defaults
+# (below, for stands without a site index) are not used there.
 # =============================================================================
 
 # so/forkod.f — location code → IFOR via the JFOR table (11 R6-Oregon/NE-Cal forests).

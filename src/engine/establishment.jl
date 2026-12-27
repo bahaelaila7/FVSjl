@@ -271,7 +271,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         at.fired && continue
         idt = Int(at.idt)
         # OPFIND mode-1: the 432 fires in the cycle its date falls in (calendar year OR cycle number).
-        due = (yr <= idt < yr + per) || (0 < idt < 1000 && idt == fvscyc)
+        due = (yr <= idt < yr + per) || (0 < idt < 1000 && opexpn_due(s.control, idt, yr, yr + per, fvscyc))
         due || continue
         at.fired = true
         op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
@@ -544,6 +544,7 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     esd = s.estab.es_seed
     (esd % 2f0 == 0f0) && (esd += 1f0)                                   # ESRNSD odd-force (esrann.f:56)
     s.rng.es0 = Float64(esd)
+    s.wpbr === nothing || wpbr_strp_prep!(s, ntally)
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
@@ -885,7 +886,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         if s.estab.cyc_ntally_year == yr && s.estab.cyc_ntally > 0 && !_estab_own_tally(s.variant)
             mxrr0 = _rdescp(s)
             if s.trees.n >= mxrr0 - 99
-                escprs!(s, mxrr0 ÷ 2)
+                escprs!(s, mxrr0 ÷ 2; rank = 119)
                 s.estab.itrnin = Int32(s.trees.n + 1)
             end
         end
@@ -1063,7 +1064,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 estab_esgent_mid!(s, itrnin, esg, fint)
             end
             rd_estb_sync!(s)                                   # RDESTB of the records booked so far (strp/estab.f:640)
-            escprs!(s, mxrr ÷ 2)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
+            escprs!(s, mxrr ÷ 2; rank = 119)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
             itrnin = t.n + 1; compressed = true
         end
         # estb/estab.f:1199-1359: this plot's tally naturals (DO 33 best, DO 228 excess) precede its PLANT/NATURAL
@@ -1388,6 +1389,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 t.dbh[n]         = dbh
                 t.height[n]      = hht
                 t.tpa[n]         = ptree / brk
+                (s.wpbr === nothing || !strp) || wpbr_strp_time!(s, n, (kp = (nn - 1) * idup + rep; ip = s.estab.es_ipprep;
+                                                                       kp <= length(ip) ? Int(ip[kp]) : 1))       # TIME of BRESTB (strp/estab.f:661)
                 # WK4 = HTIMLT (estb/estab.f:1436). IE/EM (estb): DO 322 calls ESSUBH (TIME=FINT) BEFORE the HTIMLT
                 # block, and ie|em/essubh.f MODIFIES its arguments: DELAY → NINT, floored at −3, capped at TIME
                 # (:49-53), and TRAGE → TIME−DELAY (:61). Then estab.f:1055-1063 GENTIM = FINT−DELAY<5 ? 0 :
@@ -1486,6 +1489,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # reset the sprout path does (sprout.jl). All are 0 on a never-used slot ⇒ inert there.
                 t.trunc[n]       = Int32(0)
                 t.defect[n]      = Int32(0); t.special[n] = Int32(0)
+                t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
                 t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
                 zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
                 t.sort_key[n]    = Float64(n)
@@ -1619,7 +1623,7 @@ function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32):
     s.trees.n >= mxrr - 99 || return itrnin
     s.trees.n >= itrnin && estab_esgent_mid!(s, itrnin, esg, fint)
     rd_estb_sync!(s)                                    # RDESTB of the records booked so far (estab.f, per record)
-    escprs!(s, mxrr ÷ 2)
+    escprs!(s, mxrr ÷ 2; rank = 119)
     return s.trees.n + 1
 end
 
@@ -2028,7 +2032,7 @@ The user-tally selection every ESNUTR build shares (estb/esnutr.f:163-252 = strp
 """
 function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     ctl = s.control; sched = ctl.schedule; st = s.estab.tally_status
-    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(ctl, d - 1)) : d
+    ydate(d) = (1 <= d < 1000) ? Int(expn_year(ctl, d)) : d
     f = _esnutr_opfind(s, Int32(428), icyc)
     isempty(f) && (f = _esnutr_opfind(s, Int32(429), icyc))
     if !isempty(f)

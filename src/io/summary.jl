@@ -332,7 +332,8 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # fallback can't fire (points_inv 0), sample_weight stays 0; emit the 1.0 default so the
     # header matches FVS.
     sw <= 0f0 && (sw = 1f0)
-    if header
+    tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: write_sum_file writes the header last
+    if header && !tmoth
         write_sum_header(io, ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(s.plot.pi))
     end
     # MAI (evtstv.f:348-440 per cycle, disply.f:391 final row) — FVS's state machine, not a plain (merch+removed)/age:
@@ -349,7 +350,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     s2_on = summary2_collect !== nothing
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
-    kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on)
+    kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth, sw)
     return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr)
 end
 
@@ -360,7 +361,7 @@ Cycle `c` of the stand (0 = the inventory row): see `SumRun`. `false` when a fat
 """
 function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     io = run.io; s = run.s
-    (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on) = run.kw
+    (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth) = run.kw
     (; snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr) = run
     # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
     # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
@@ -374,7 +375,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     compute_forest_type!(s)
     last = c == ncyc
     update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
-    per = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
+    per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
     # main columns reflect the start-of-cycle (pre-thin) stand.
     # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
     # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
@@ -674,6 +675,11 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
+        if tmoth                                                    # DFTMGO (grincr.f:415)
+            dftm_go!(s)
+            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
+            fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
+        end
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
         # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
         # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
@@ -828,7 +834,8 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
             mr_climate!(s, Int(r.year), rep)
         end
         if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
-            compute_crown_lift!(s, per); snapshot_ffe_oldcrown!(s)   # OLDCRW from last FMSDIT's CROWNW
+            # FMSDIT runs in the cycle that follows: CYCLEN = IY(ICYC+1)-IY(ICYC) is that cycle's length (fmsdit.f:77)
+            compute_crown_lift!(s, c + 1 < ncyc ? cycle_period_at(s.control, c + 1) : per); snapshot_ffe_oldcrown!(s)
             ffe_snapshot_hpct!(s)                   # then FMCROW (fmsdit.f:128) re-ranks the grown stand
         end
     end
@@ -888,11 +895,17 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         dm_top4::Vector{Int} = Int[],
                         summary2_collect::Union{Nothing,Vector} = nothing,
                         wwpb_barrier = nothing, dbs_out = nothing)
-    run = sum_begin(io, s; period, stand_id, mgmt_id, sample_wt, variant, date, time, header, collect_rows, cycle_hook,
+    out = s.dftm isa DftmState && s.dftm.active && header ? IOBuffer() : io
+    run = sum_begin(out, s; period, stand_id, mgmt_id, sample_wt, variant, date, time, header, collect_rows, cycle_hook,
                     compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect,
                     climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out)
-    for c in 0:run.kw.ncyc
+    c = 0
+    while c <= run.kw.ncyc
         sum_step!(run, c; wwpb_barrier) || break
+        c += 1
+    end
+    if out !== io
+        write_sum_header(io, run.kw.ncyc + 1, stand_id, mgmt_id, run.kw.sw, variant, date, time, Int(s.plot.pi)); write(io, take!(out))
     end
     return io
 end
