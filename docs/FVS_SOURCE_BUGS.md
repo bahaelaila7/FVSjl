@@ -1942,6 +1942,57 @@ XCRCON 33.5, so EXPPCR is about 1E14 and `ICRI = INT(REAL(ICR(I)) + CRNMLT*CHG*1
 Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (exit 136). Not seen in the FIA sample sweeps.
 Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inlandempire/crown.jl) where the trapping build stops.
 
+## fire/cfim (USECFIM, BC and ON): the keyword and the model stop live, and the ignition flag depends on the clock (FIXED: private oracle, 2026-12-27)
+
+Patch: `docs/patches/livecrash_cfim.patch`. Private oracles `/workspace/.fvsup/tmp/cfim1225/bin/FVS{bc,on}_cfim`; the shared oracles are unchanged.
+Port: `src/engine/fire/cfim.jl`. Tests: test/fixtures/cfim. Upstream draft fvs-38 (not posted).
+
+| Site | What happens | Patch and FVSjl |
+|---|---|---|
+| metric/fire/base/fmin.f:2625 | the echo writes a REAL with I3: exit 2 at every USECFIM card, unless NOECHO is on | INT() |
+| cfim.cpp `flameheight` | wind 0: division by 0 | flame height = flame length |
+| cfim.cpp `derivs` | no fuel consumed, so no flame depth: 0/0 | no plume; the canopy does not ignite unless the flame reaches it |
+| cfim.cpp `taur` | negative consumption (wet duff): `pow(<0,.25)` | 0 |
+| cfim.cpp `maxflametemp` | 1-hr moisture 0: `pow(0,<0)` | 1 % |
+| cfim.cpp `windprofile` | no trees: 0/0 | the open wind |
+| cfim.cpp `fillconvect0` | column NPTS+1 of `convect` is searched but never set | the downwind edge, ambient |
+| cfim.cpp `getrad` | seeds the VEGAS integral from the clock at every time step | seed -1 |
+
+Only the ignition flag depends on the random numbers. In 328 distinct calls from the comparison runs, six seeds gave the same intensity, spread rate and
+flame height and the same flag; the final particle temperature moved by up to 2.8 K. So the flag can change for a stand that ends that close to 600 K.
+Three runs each of 32 cases on the unpatched FVSbc_up / FVSon_up (NOECHO, traps off) gave no table difference either.
+
+Reproduced as they are: the intensity is divided by MtoFT only and then used as Btu/ft/min; the flame height is reported as flame length; the plume path
+length (`static x2`) grows over all calls of a run; FMPOFL uses FMBURN's ATEMP, not POTEMP; ON's CFIM COMMON starts at 0 and stays set for the next stands.
+Not written by FVSjl: CFIMdebug.txt.
+
+**Divergence from stock FVS:** the fixed seed, one of the 10000 that stock draws from, and defined results where stock stops.
+
+## canada/fire/bc/fmsvol.f — FMSVL2 takes 8 arguments, its callers pass 10 (2026-12-27, not patched in the oracle, ported)
+
+In BC, LMERCHIN receives the argument meant for the crown ratio. FMSCUT gets merchantable volume where it asks for total (Biomass_Removed,
+Total_Removed_Carbon too small); FMSALV passes 0 and gets total volume where it asks for merchantable (salvage products too large). FVSjl does the same
+(`_fmscut_total`, carbon.jl; `lmerch`, snag.jl). Patch: `docs/patches/bc_fmsvl2_arguments.patch` (a full cut of 70 t/ha becomes 79). Tests: test/fixtures/cfim,
+cases `bc_bare`, `bc_salvage`. Upstream draft fvs-39 (not posted).
+
+**Divergence from stock FVS:** none.
+
+## metric/fire/vbase/fmpofl.f:324 — FVS_PotFire_Cond_Metric tests the moderate scenario's POTFMOIS for both rows (2026-12-27, not patched, ported)
+
+The test has IDPL, left at 2 by the loop before, where fire/vbase/fmpofl.f has IDPM. Patch: `docs/patches/metric_fmpofl_cond_moisture.patch`.
+Test: case `bc_pmsev`. Upstream draft fvs-40 (not posted).
+
+**Divergence from stock FVS:** none, except for a POTFMOIS on the moderate scenario only: live then shows the unset PRESVL of the severe one, FVSjl 0.
+
+## fire/base/fmfint.f:185 — FLAG(1) is that of the last fuel model (every variant; 2026-12-27, not patched, ported)
+
+FLAG(1) = 1 (dead fuel too moist to spread flame) makes FMBURN skip mortality and consumption, but each fuel model clears it. So the last weighted model
+decides, however small its weight. The fire is still reported, with Fire_Type `*NOT_SET` and the EXPOSR of the last FMPOFL. FVSjl did not carry
+a fire as soon as any model was too wet. A possible fix, which lets the fire burn when any model spreads: `docs/patches/fmfint_flag1_reset.patch`.
+Tests: cases `bc_lastmodel`, `cr_wet`. Upstream draft fvs-41 (not posted).
+
+**Divergence from stock FVS:** none.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

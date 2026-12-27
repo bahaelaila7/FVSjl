@@ -66,7 +66,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
   - [Volume & merchandising](#volume--merchandising) — VOLUME · BFVOLUME · VOLEQNUM · MCDEFECT · BFDEFECT · MCFDLN · BFFDLN
   - [Output & database](#output--database) — ECHOSUM · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · COMPUTDB · STRCLASS
   - [Event monitor](#event-monitor) — IF · COMPUTE
-  - [Fire & fuels (FFE)](#fire--fuels-ffe) — FMIN · SIMFIRE · FLAMEADJ · FIRECALC · MOISTURE · DROUGHT · CANCALC · FUELINIT · FUELSOFT · FUELMODL · DEFULMOD · FUELDCAY · FUELMULT · FUELPOOL · FUELMOVE · FUELTRET · DUFFPROD · PILEBURN · SNAGINIT · SNAGFALL · SNAGDCAY · SNAGBRK · SNAGPSFT · SNAGPBN · SALVAGE · SALVSP · FMORTMLT · CARBREPT · CARBCALC · POTFIRE · POTFMOIS · POTFWIND/TEMP/SEAS/PAB · SOILHEAT
+  - [Fire & fuels (FFE)](#fire--fuels-ffe) — FMIN · SIMFIRE · FLAMEADJ · FIRECALC · MOISTURE · DROUGHT · CANCALC · USECFIM · CFIMCALC · FUELINIT · FUELSOFT · FUELMODL · DEFULMOD · FUELDCAY · FUELMULT · FUELPOOL · FUELMOVE · FUELTRET · DUFFPROD · PILEBURN · SNAGINIT · SNAGFALL · SNAGDCAY · SNAGBRK · SNAGPSFT · SNAGPBN · SALVAGE · SALVSP · FMORTMLT · CARBREPT · CARBCALC · POTFIRE · POTFMOIS · POTFWIND/TEMP/SEAS/PAB · SOILHEAT
   - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT
   - **Extension models:**
     - [Insect models — bark beetles (DFB / DFTM / MPB)](#insect-models--bark-beetles-dfb--dftm--mpb) — DFB · DFTM · MPB blocks (MANSTART · RANSTART · MANSCHED · RANSCHED · RANNSEED · … + model-specific cards)
@@ -2497,6 +2497,33 @@ END
     - FMIN: {}
     - CANCALC: { method: 1 }
     - END: {}
+```
+
+#### USECFIM
+**What it does:** BC and ON only (elsewhere the keyword is unknown: FVS01). Uses the crown fire initiation model CFIM for actual and potential fires, in place of the FFE's fireline intensity, flame length and crown fire type. Fuel consumption under 1 inch, of litter and of duff then follows the Canadian buildup index.
+**Parameters** (blank ⇒ the default):
+- `bulk_density`(1) — duff bulk density, kg/m³ (80). `drought_code`(2) — drought code (300).
+- `fuel_density`(3) — kg/m³ (398). `sav_surface`(4) and `sav_canopy`(5) — surface-area-to-volume ratios, 1/m (3092, 5401).
+- `particle_diameter`(6) and `particle_length`(7) — canopy fuel particle, m (0.00074, 0.10).
+
+**Notes:** FVS stops at this card unless NOECHO is on, and seeds the model's random integral from the clock; FVSjl does neither (see [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), CFIM). In ON the setting stays on for the stands that follow, as in FVS.
+**Example:**
+```text
+FMIN
+USECFIM         80.0     300.0
+END
+```
+
+#### CFIMCALC
+**What it does:** Sets the time steps of the CFIM model (USECFIM). Values under 1 become 1.
+**Parameters:** `time_step`(1) — seconds (1). `iterations`(2) — number of steps (150). `start`(3) — first distance between fire and canopy particle, m (8).
+**Notes:** without this card BC uses the defaults. ON has no iterations then, so the canopy ignites only when the flame reaches it.
+**Example:**
+```text
+FMIN
+USECFIM
+CFIMCALC         1.0     150.0       8.0
+END
 ```
 
 ### Fuel loadings & dynamics

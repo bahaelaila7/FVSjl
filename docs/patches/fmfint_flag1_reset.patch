@@ -1,0 +1,30 @@
+diff --git a/fire/base/fmfint.f b/fire/base/fmfint.f
+--- a/fire/base/fmfint.f
++++ b/fire/base/fmfint.f
+@@ -106,6 +106,9 @@
+ 
+ C     Start the loop for the fire models defined in fmcfmd
+ 
++C     FLAG(1): NONE OF THE FUEL MODELS CAN SPREAD FLAME
++
++      FLAG(1) = 1
+       DO 800 INB = 1,MXFMOD
+ 
+ C       one new fuel model has a different heat content value (106-GR06)
+@@ -182,7 +185,6 @@
+         SIGMA=0.0
+         AT=0.0
+         LHV1=0.0
+-        FLAG(1)=0
+         FLAG(2)=0
+         FLAG(3)=0
+         SUM1=0.0
+@@ -431,7 +433,7 @@
+ C
+ C       DEAD FUEL TOO MOIST TO SPREAD FLAME
+ C
+-        IF (MDCSA(1) .LE. 0.0) FLAG(1) = 1
++        IF (MDCSA(1) .GT. 0.0) FLAG(1) = 0
+ C
+ C       BEGIN FINAL COMPUTATIONS
+ C       ONLY DO FINAL CALCS IF MDCSA(1) > 0
