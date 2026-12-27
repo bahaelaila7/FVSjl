@@ -3011,7 +3011,7 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 end
                 prms === nothing || push!(cl.acts, FFEAct(Int32(code), idt, (s.control.acts.seq += Int32(1)), Int32(-1), prms))
             end
-            code == 2802 && _esnoau!(s)                            # clin.f:437 CALL ESNOAU
+            code == 2802 && _esnoau!(s, r.name)                            # clin.f:437 CALL ESNOAU
         elseif linked && k == "SETATTR"                            # clin.f:534-560
             name = strip(r.fields[1])
             col = cdata === nothing ? nothing : findfirst(==(name), cdata.labels)
@@ -3038,21 +3038,29 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return s
 end
 
-# ESNOAU (esin.f:783-793): no automatic tallies, ingrowth or sprouting, STOADJ = 0.
-function _esnoau!(s::StandState)
+# The establishment reader of the build: estb/esin.f (the IE family and AK) or strp/esin.f.
+_es_reader(v) = v isa Union{InlandEmpire,EasternMontana,Kootenai,CentralIdaho,SoutheastAlaska} ? :esin : :strp
+
+# ESNOAU (esin.f:783-793): no automatic tallies, ingrowth or sprouting, STOADJ = 0. `kw` = the calling keyword (PASKEY).
+function _esnoau!(s::StandState, kw::AbstractString)
     s.control.lsprut = false
     s.estab.lautal = false; s.estab.lingrw = false
     s.estab.stoadj = 0f0
+    b = _es_reader(s.variant)
+    xe(s, b, 3110, kw, "TALLIES AND INGROWTH", " NOT "); xe(s, b, 9010)
     return
 end
 
 function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     s.estab.active = true
+    b = _es_reader(s.variant); estb = b === :esin
     # ESTAB date field. Between a THEN and its ENDIF (esin.f:65-73 OPMODE LMODE) the date of disturbance is ignored (a given
     # field only draws the RCDSET 10 warning): IDSDAT=0, so END schedules the TALLY(427) one year after the event, its PRMS(1)
     # set to the event year when it fires (opadd.f OPSCHD ISPACT).
-    idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? nint(rec.values[1]) : Int32(-1)
-    (s.control.lopevn && rec.present[1]) && rcdset!(s, 10)   # esin.f:67-72 "DATE OF DISTURBANCE IS IGNORED" (RCDSET 10)
+    idsdat = s.control.lopevn ? Int32(0) : rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(-1)
+    if rec.present[1]
+        s.control.lopevn ? (rcdset!(s, 10); xw(s, b, 1)) : xe(s, b, 5, idsdat)
+    end
     sched = s.control.schedule
     ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
@@ -3061,26 +3069,43 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k = strip(r.name)
         isempty(k) && continue
         _metric_variant(s.variant) && _on_metric_decode!(r)    # metric/estb/esin.f field conversions
-        if r.status == KW_PARMS && haskey(_ESTAB_PARMS, k)    # esin.f OPNEWC branches
+        if r.status == KW_PARMS && haskey(_ESTAB_PARMS, k) && (estb || k != "STOCKADJ")    # esin.f OPNEWC branches
             k == "NATURAL" && (s.estab.lautal = false; s.estab.lingrw = false; s.estab.stoadj = 0f0)
             kw_parms!(s, r, kr, k; anyfield = true)
             s.control.fatal && return                       # esin.f: IRTNCD ≠ 0 after OPNEWC ⇒ RETURN
+            k == "SPROUT" && (s.control.lsprut = true)      # esin.f:646
             continue
         end
         if k == "END"
-            break
+            # END processing (esin.f:148-203). Two distinct IDSDAT outcomes:
+            #   • DATED ESTAB (idsdat ≠ -1): schedule the TALLY(427) trigger at the disturbance date, then set
+            #     IDSDAT=-9999 (esin.f:171) so ESNUTR defaults it to IY(1)-20 — a KNOWN disturbance year drives the
+            #     within-20yr continuation, not the ingrowth-gap rule.
+            #   • NO-DATE ESTAB (idsdat == -1): NO 427 tally; IDSDAT STAYS -1 (esin.f:201). ★#143: this is the crux
+            #     of the "cyc-1 ingrowth" — with IDSDAT=-1 the LINGRW gap rule (IY(ICYC+1)-IDSDAT ≥ 40) fires the
+            #     automatic ingrowth tally in CYCLE 1 (2029-(-1)=2030 ≥ 40), matching the live oracle (measured on
+            #     the under-stocked IE fixture: oracle fires ic=1/3/5, seeds 43303/61997/49053). jl formerly forced
+            #     -9999 here (→ ESNUTR default IY(1)-20 → 30<40 ⇒ no cyc-1 fire), which desynced the whole schedule
+            #     one cycle late (jl fired ic=2/4). Keeping -1 (verbatim esin.f) restores the bit-exact firing cadence.
+            #   • a TALLY/TALLYONE/TALLYTWO in the packet (LTALLY, esin.f:142 GOTO 1080): NO 427 at the ESTAB date, and
+            #     IDSDAT=-1 (esin.f:1080 → :202) — the user tallies carry their own dates of disturbance.
+            tallied = _esin_tally!(s, r.name, idsdat, ltally)
+            tallied ? xe(s, b, 1021) : xe(s, b, 1090, r.name)
+            s.estab.idsdat = tallied ? Int32(-9999) : Int32(-1)
+            return
         elseif k == "ESTAB"
             # esin.f opt 28 = label 1000 with NUMBER ≠ 1: close this packet exactly as END does (its TALLY at the date of
             # disturbance unless a TALLY keyword was given), then :1080-1102 open the next one in the same block. LTALLY
             # resets. Inside THEN…ENDIF the date is ignored (RCDSET 10, IDSDAT 0). Otherwise a given date replaces IDSDAT,
             # and a blank one keeps the previous IDSDAT (even when that packet's tally was just scheduled).
-            _esin_tally!(sched, idsdat, ltally)
+            _esin_tally!(s, r.name, idsdat, ltally)
             ltally = false
             if s.control.lopevn
-                r.present[1] && rcdset!(s, 10)
+                r.present[1] && (rcdset!(s, 10); xw(s, b, 1))
                 idsdat = Int32(0)
-            elseif r.present[1]
-                idsdat = nint(r.values[1])
+            else
+                r.present[1] && (idsdat = unsafe_trunc(Int32, r.values[1]))
+                idsdat > -1 ? xe(s, b, 1085, r.name, idsdat) : xe(s, b, 1085, r.name)
             end
         elseif k == "PLANT" || k == "NATURAL"
             ic = k == "PLANT" ? Int32(430) : Int32(431)
@@ -3093,7 +3118,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 s.estab.lautal = false; s.estab.lingrw = false; s.estab.stoadj = 0f0
             end
             v = r.values
-            yr   = r.present[1] ? nint(v[1]) : Int32(1)
+            yr   = r.present[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)
             # esin.f:1221-1224 species (field 2) = SPDECD: a numeric field is the species index (> MAXSP ⇒ error), an alpha
             # field matches the 2-letter JSP code or an SPGROUP name; anything else is KEYDMP + ERRGRO 4 and the keyword is
             # dropped (IS=-999 ⇒ GO TO 10). jl had resolved alpha codes through the FIA/PLANTS crosswalk and fallen back to
@@ -3104,55 +3129,47 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             tpa  = Float32(v[3])
             ht6  = Float32(v[6])
             # esin.f:1225-1228 ARRAY(3) ≤ 0 ⇒ KEYDMP + ERRGRO(.TRUE.,4), keyword ignored
-            tpa <= 0f0 && (errgro!(s, 4); continue)
+            if !(tpa > 0f0)
+                rpt_keydmp(s, kr, _spdecd_card(s, r, 2, spd)); errgro!(s, 4); continue
+            end
             surv = (v[4] < 0.001f0 || v[4] > 100f0) ? 100f0 : Float32(v[4])  # esin.f:149
             push!(sched, ScheduledActivity(yr, ic, (sp, tpa, surv, Float32(v[5]), ht6, Float32(v[7]))))
+            op_new!(s, yr, ic, (sp, tpa, surv, v[5], ht6, v[7]))
+            met = _metric_variant(s.variant)
+            xe(s, b, 1220, r.name, yr, spkard(s, r.fields[2], spd, _spgrp_len(s, spd)), spd, met ? tpa / ACRE_TO_HA : tpa, surv, v[5],
+               met ? ht6 * FT_TO_M : ht6, v[7])
+            (estb && ic == 431) && xe(s, b, 1230)
         elseif k == "SPROUT"                                  # esin.f opt 26: enable stump sprouting
-            # esin.f opt 26 fields: 1=date, 2=species (SPDECD: 0⇒all, <0⇒group), 3=SMULT (sprout-count mult,
-            # default 1), 4=HMULT (height mult, default 1), 5=lower DBH (default 0), 6=upper DBH (default 999).
-            # Blank species ⇒ no valid sprouting species ⇒ LSPRUT=.FALSE. (esin.f:625). The per-species + stump-
-            # DBH-range table is honored in esuckr! via s.control.sprout_overrides (esuckr.f:96-205 activity 450).
-            # esin.f sets LSPRUT=.TRUE. first; a BLANK species field reads ARRAY(2)=0 ⇒ SPDECD returns IS=0
-            # (ALL species), so a bare `SPROUT <date>` ENABLES all-species sprouting — it does NOT disable.
-            # Only the −999 "no species" sentinel (an unrecognized alpha code) flips LSPRUT off (esin.f:625);
-            # NOSPROUT is the explicit disable. (Live FVScs: blank `SPROUT 2000.` == `SPROUT 2000. 0.0`.)
+            # Fields: 1 date, 2 species (SPDECD), 3 SMULT (sprout number multiplier, 1), 4 HMULT (height multiplier, 1), 5 / 6 the
+            # stump DBH range (0, 999; cm in metric/strp/esin.f:613-614). Activity 450, read by ESUCKR in its cycle (esuckr.f:99-150).
+            # A bad species, a species that does not sprout in this variant, or a group with one that does not ⇒ LSPRUT=.FALSE.
             s.control.lsprut = true
-            r.present[7] && (errgro!(s, 4); continue)         # esin.f:662-666 a seventh field is an error
-            isp = Float32(something(_spdecd_field(s, r, 2), -999))   # SPDECD selector (0/all, <0/group, >0/single)
-            # esin.f:630-655 VALIDATES the species is a valid SPROUTER (in ISPSPE / the variant's is_sprouting
-            # set). A single species that can't sprout — or a group where NOT ALL members sprout, or the −999
-            # no-species sentinel — signals an error and sets LSPRUT=.FALSE. (disables sprouting). isp=0 (all
-            # species) is always valid. This is VARIANT-AWARE via is_sprouting: SPROUT 22 is valid in SN (sp 22
-            # sprouts) but disables sprouting in NE (sp 22 ∉ ISPSPE) — the sprout.key-through-NE over-sprout.
-            ispi = Int(round(isp)); issp = coef_col(s.coef, :is_sprouting)
+            idt = r.present[1] ? unsafe_trunc(Int32, r.values[1]) : Int32(1)
+            met = _metric_variant(s.variant)
+            if met; r.values[5] *= CM_TO_IN; r.values[6] *= CM_TO_IN; end
+            if r.present[7]                                   # esin.f:662-666
+                rpt_keydmp(s, kr, r); errgro!(s, 4); continue
+            end
+            isp = _spdecd_field(s, r, 2)
+            isp === nothing && (s.control.lsprut = false; continue)
+            issp = coef_col(s.coef, :is_sprouting)
             _sprouter(sp) = 1 <= sp <= length(issp) && issp[sp] == 1f0
-            valid_sprout = if ispi == -999
-                false
-            elseif ispi == 0
-                true
-            elseif ispi < 0
-                g = -ispi
-                grp = (1 <= g <= length(s.control.sp_groups)) ? s.control.sp_groups[g] : Int32[]
-                !isempty(grp) && all(sp -> _sprouter(Int(sp)), grp)
-            else
-                _sprouter(ispi)
+            if !(isp == 0 || (isp > 0 ? _sprouter(isp) : all(sp -> _sprouter(Int(sp)), s.control.sp_groups[-isp])))
+                rpt_keydmp(s, kr, _spdecd_card(s, r, 2, isp)); errgro!(s, 4)      # esin.f:703-705
+                s.control.lsprut = false; continue
             end
-            if !valid_sprout
-                ispi == -999 || errgro!(s, 4)                 # esin.f:703-705 (−999: SPDECD has raised it already)
-                s.control.lsprut = false
-            else
-                s.control.lsprut = true
-                smul  = r.present[3] ? Float32(r.values[3]) : 1f0
-                hmul  = r.present[4] ? Float32(r.values[4]) : 1f0
-                dmin  = r.present[5] ? Float32(r.values[5]) : 0f0
-                dmax  = r.present[6] ? Float32(r.values[6]) : 999f0
-                push!(s.control.sprout_overrides, (isp, smul, hmul, dmin, dmax))
-                # keep the legacy scalars in sync for any single-species/all default form (back-compat)
-                r.present[3] && (s.control.sprout_smult = smul)
-                r.present[4] && (s.control.sprout_hmult = hmul)
-            end
+            v = r.values
+            smul = r.present[3] ? v[3] : 1f0; hmul = r.present[4] ? v[4] : 1f0
+            dmin = r.present[5] ? v[5] : 0f0; dmax = r.present[6] ? v[6] : met ? 999f0 * CM_TO_IN : 999f0
+            push!(sched, ScheduledActivity(idt, Int32(450), (Float32(isp), smul, hmul, dmin, dmax, 0f0)))
+            op_new!(s, idt, 450, (isp, smul, hmul, dmin, dmax))
+            xe(s, b, 3606, r.name, idt, spkard(s, r.fields[2], isp, _spgrp_len(s, isp)), isp, smul, hmul,
+               met ? dmin * IN_TO_CM : dmin, met ? dmax * IN_TO_CM : dmax)
         elseif k == "NOSPROUT"                                # esin.f opt 27: disable sprouting
             s.control.lsprut = false
+            xe(s, b, 3710, r.name)
+        elseif k == "STOCKADJ" && !estb                       # strp/esin.f:460-465
+            xe(s, b, 2320, r.name)
         elseif k == "STOCKADJ"                                # esin.f opt 13 → activity 440 (esnutr.f)
             # Stockability adjustment — a multiplier on the establishment stocking probability
             # PROB1 = logistic(PN+ESB-ESB1)·STOADJ (estab.f:578-580). ⚠ FIELD FIX: esin.f opt 13 reads
@@ -3161,10 +3178,13 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # "STOCKADJ 2000. 0.5" → "DATE/CYCLE= 2000; MULTIPLIER= 0.50"; "STOCKADJ 0.5" → DATE=0,
             # MULTIPLIER=0.00. (jl previously read the multiplier from field 1 and dropped the date —
             # a real field-position bug the prior fixture masked by putting the value in field 1.)
-            idt  = r.present[1] ? Int32(trunc(r.values[1])) : Int32(1)      # IDT = IFIX(field 1); default 1
+            idt  = r.present[1] ? unsafe_trunc(Int32, r.values[1]) : Int32(1)      # IDT = IFIX(field 1); default 1
             mult = r.present[2] ? Float32(r.values[2]) : 0f0                # blank field 2 ⇒ 0.0 (oracle echo)
             # a date ≤ 0 stays ≤ 0: opexpn_estab! copies it into every cycle (opexpn.f)
             push!(sched, ScheduledActivity(idt, Int32(440), (mult, 0f0, 0f0, 0f0, 0f0, 0f0)))
+            op_new!(s, idt, 440, (mult,))
+            xe(s, b, 2310, r.name, idt, mult)
+            mult <= 0f0 && xe(s, b, 2320)
         elseif k == "ADDTREES"                                # esin.f opt 28 → activity 432 (esaddt.f)
             # ADDTREES: the external-regeneration-model bridge. Fields: 1=date/cycle (IDT, default 1),
             # 2=IYR1 planting-year offset (default 0), 3=IMET method (default 0). Only IMET==1 ("run
@@ -3175,20 +3195,24 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # the validated regen path). IMET≠1 has no in-tree effect (esin.f falls through). See
             # addtrees_bridge! (establishment.jl).
             v = r.values
-            idt  = r.present[1] ? Int32(trunc(v[1])) : Int32(1)
-            iyr1 = r.present[2] ? Int32(trunc(v[2])) : Int32(0)
-            imet = r.present[3] ? Int32(trunc(v[3])) : Int32(0)
+            idt  = r.present[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)
+            iyr1 = r.present[2] ? unsafe_trunc(Int32, v[2]) : Int32(0)
+            imet = r.present[3] ? unsafe_trunc(Int32, v[3]) : Int32(0)
+            v[2] = Float32(iyr1); v[3] = Float32(imet)
             if imet == Int32(1)
-                # esin.f:752 READ(IREAD,'(A)') RECORD — the next card is the raw command line. read_keyword!
-                # skips !/* comments and pre-heading blanks (harmless: a command is neither); `.raw` carries
-                # the verbatim line, which OPCACT/OPGETC store/return as CMDLN.
-                cr = read_keyword!(kr)
-                cmdln = (cr.status == KW_EOF || cr.status == KW_STOP) ? "" : String(rstrip(cr.raw))
+                # esin.f:752 READ(IREAD,'(A)') RECORD — the next card, whatever it is, is the command line (CMDLN of OPCACT/OPGETC)
+                eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
+                cmdln = String(rstrip(first(read_raw_line!(kr), 150)))
                 if isempty(strip(cmdln))
-                    errgro!(s, 4)                             # esin.f:754-757
+                    rpt_keydmp(s, kr, r); errgro!(s, 4)       # esin.f:754-757
+                    continue
+                elseif r.status == KW_PARMS                   # :759-762 (IMET = 1 ⇒ PARMS stands in a field past the third)
+                    rpt_keydmp(s, kr, r); errgro!(s, 25)
                 else
                     push!(s.estab.addtrees, AddTreesActivity(idt, iyr1, cmdln, false))
+                    op_new!(s, idt, 432, (iyr1, imet))
                 end
+                xe(s, b, 3830, r.name, idt, iyr1, imet)
             end
         elseif k == "TALLY" || k == "TALLYONE" || k == "TALLYTWO"
             # esin.f opt 16/11/12 (:2105-2150): schedule a user establishment tally. IACTK 427/428/429; esnutr.f:180
@@ -3197,17 +3221,20 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # :232) — blank ⇒ this packet's ESTAB date (IDSDAT; -1 when the ESTAB card had none), and a negative value
             # is FVS04 (keyword ignored). Inside an IF-THEN block (LMODE) NP=0: OPSCHD fills PRMS(1) with the event year
             # when the block fires (opadd.f ISPACT; event_monitor.jl). LTALLY=.TRUE. only once the activity is scheduled.
-            r.present[1] || (errgro!(s, 4); continue)
+            r.present[1] || (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
             ic = k == "TALLY" ? Int32(427) : (k == "TALLYONE" ? Int32(428) : Int32(429))
-            idt = nint(r.values[1])
+            idt = unsafe_trunc(Int32, r.values[1])
             if s.control.lopevn
                 p2 = 0f0
             else
                 p2 = r.present[2] ? Float32(r.values[2]) : Float32(idsdat)
-                p2 < 0f0 && (errgro!(s, 4); continue)
+                r.values[2] = p2
+                p2 < 0f0 && (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
             end
             push!(sched, ScheduledActivity(idt, ic, (p2, 0f0, 0f0, 0f0, 0f0, 0f0)))   # ≤ 0 ⇒ every cycle (opexpn_estab!)
             ltally = true
+            op_new!(s, idt, ic, s.control.lopevn ? () : (p2,))
+            s.control.lopevn ? xe(s, b, 2140, r.name, idt) : xe(s, b, 2140, r.name, idt, p2)
         elseif k == "MECHPREP" || k == "BURNPREP"             # esin.f opt 5/4 → esprin.f 493/491: site preparation
             # Schedule mechanical (MECHPREP) / broadcast-burn (BURNPREP) site prep. Field 1 = date/cycle
             # (ZMECH/ZBURN), field 2 = % of plots to prep (0-100, PRMS(1) in esetpr.f). Honored on the AUTAL
@@ -3219,28 +3246,36 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # FVS04-ignored — NOT clamped).
             ic  = k == "MECHPREP" ? Int32(493) : Int32(491)
             if r.present[1]
-                yr = nint(r.values[1])
-                (idsdat > 0 && yr > idsdat + 19) && (errgro!(s, 4); continue)
+                yr = unsafe_trunc(Int32, r.values[1])
+                (idsdat > 0 && yr > idsdat + 19) && (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
             else
-                idsdat < 0 && (errgro!(s, 4); continue)
+                idsdat < 0 && (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
                 yr = Int32(idsdat)
             end
             pct = r.present[2] ? Float32(r.values[2]) : 0f0
-            (0f0 <= pct <= 100f0) || (errgro!(s, 4); continue)
+            (0f0 <= pct <= 100f0) || (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
+            op_new!(s, yr, ic, (pct,))
+            rpt(s, "(/A8,'   DATE/CYCLE=',I5,'; % PLOTS=',F6.1)", r.name, yr, pct)
             push!(sched, ScheduledActivity(max(Int32(1), yr), ic, (Float32(yr), pct, 0f0, 0f0, 0f0, 0f0)))
         elseif k == "NOINGROW"                                # esin.f opt 22: disable automatic ingrowth
             s.estab.lingrw = false                            # (FVS parses these INSIDE the ESTAB packet, not top-level)
-        elseif k == "INGROW"                                  # esin.f opt 21: enable automatic ingrowth
-            s.estab.lingrw = true
+            estb && xe(s, b, 3110, r.name, "INGROWTH", " NOT ")
+        elseif k == "INGROW"                                  # esin.f opt 21: enable automatic ingrowth (strp: no action)
+            estb && (s.estab.lingrw = true; xe(s, b, 3110, r.name, "INGROWTH", " "))
         elseif k == "EZCRUISE"                                # esin.f opt 9 (:348-350): INADV=1 — the inventory's
             s.estab.inadv = true                              # advance regen is invalid ⇒ no ESB stocking calibration
+            xe(s, b, 1930, r.name)
         elseif k == "NOAUTALY"                                # esin.f opt 23: disable automatic tallies
             s.estab.lautal = false
-        elseif k == "AUTALLY"                                 # esin.f opt 24: enable automatic tallies
-            s.estab.lautal = true
+            estb && xe(s, b, 3110, r.name, "TALLIES", " NOT ")
+        elseif k == "AUTALLY"                                 # esin.f opt 24: enable automatic tallies (strp: no action)
+            estb && (s.estab.lautal = true; xe(s, b, 3110, r.name, "TALLIES", " "))
+        elseif k == "THRSHOLD" && !estb                       # strp/esin.f:586-592
+            xe(s, b, 3510, r.name)
         elseif k == "THRSHOLD"                                # esin.f opt 25: AUTOES removal-fraction thresholds
             if r.present[1]; s.estab.thres1 = clamp(Float32(r.values[1]) / 100f0, 0.025f0, 0.950f0); end
             if r.present[2]; s.estab.thres2 = clamp(Float32(r.values[2]) / 100f0, 0.050f0, 0.975f0); end
+            xe(s, b, 3510, r.name, s.estab.thres1 * 100f0, s.estab.thres2 * 100f0)
         elseif k == "SPECMULT" || k == "HTADJ"
             # esin.f opt 7/15 (:287-327, :501-541): IDT = field 1 (default 1); a blank field 3 ⇒ KEYDMP + FVS04, ignored;
             # SPECMULT clamps a negative value to 0 (:305); field 2 = SPDECD (−999 ⇒ ignored); OPNEW(IDT, 95 | 442, 2,
@@ -3248,13 +3283,21 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # (esnutr.f:60-104, `esnutr_opts!`) and persist from then on — not at keyword time.
             idt = r.present[1] ? unsafe_trunc(Int32, Float32(r.values[1])) : Int32(1)
             if !r.present[3]
-                errgro!(s, 4)
+                rpt_keydmp(s, kr, r); errgro!(s, 4)
             else
                 val = Float32(r.values[3])
                 k == "SPECMULT" && val < 0f0 && (val = 0f0)
                 is = _spdecd_field(s, r, 2)
-                is === nothing || push!(sched, ScheduledActivity(idt, Int32(k == "SPECMULT" ? 95 : 442),
-                                                                 (Float32(is), val, 0f0, 0f0, 0f0, 0f0)))
+                is === nothing && continue
+                ic = Int32(k == "SPECMULT" ? 95 : 442)
+                push!(sched, ScheduledActivity(idt, ic, (Float32(is), val, 0f0, 0f0, 0f0, 0f0)))
+                op_new!(s, idt, ic, (is, val))
+                kard = spkard(s, r.fields[2], is, _spgrp_len(s, is))
+                if ic == 442
+                    xe(s, b, 2530, r.name, idt, kard, is, _metric_variant(s.variant) ? val * FT_TO_M : val)
+                else
+                    estb ? xe(s, b, 1730, r.name, idt, kard, is, val) : xw(s, b, 1730, r.name, idt, kard, is, val)
+                end
             end
         elseif k == "OUTPUT" || k == "HABGROUP"
             # esin.f opt 6 (OUTPUT: IPRINT flag + JOREGT unit) / opt 14 (HABGROUP: prints the habitat-type-groups
@@ -3263,6 +3306,12 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             if k == "OUTPUT" && r.present[1]
                 ip = unsafe_trunc(Int32, r.values[1]); s.control.es_iprint = ip < 0 ? Int32(0) : ip
             end
+            if k == "OUTPUT"
+                xe(s, b, 1610, r.name, s.control.es_iprint)
+                r.present[2] && xe_fmt(s, "(T12,'OUTPUT UNIT = ',I2)", _ifix(r.values[2]))
+            else
+                xe(s, b, 2410, r.name)                             # ESMSGS writes its table on JOREGT, not here
+            end
         elseif k == "MINPLOTS"
             # esin.f opt 20 → MINREP: minimum plot-replication target. Drives the estab.f:199-207 IDUP loop
             # (IDUP = smallest I with NPTIDS·I ≥ MINREP = ceil(MINREP/NPTIDS)) ⇒ DUPNPT = NPTIDS·IDUP, the number of
@@ -3270,14 +3319,13 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # on the under-stocked IE fixture MINPLOTS 100 (idup 1→2, dupnpt 50→100) reproduces the live instrumented
             # oracle's shifted per-tally seeds 43303/31334/6152 (base 43303/61997/49053) — the ESAVE chain advances
             # through 100 plots not 50. esin.f:587-588: MINREP=IFIX(ARRAY(1)); IF(MINREP<20) MINREP=20.
-            if r.present[1]
-                mr = nint(r.values[1])
-                s.estab.minrep = mr < Int32(20) ? Int32(20) : mr
-            end
+            s.estab.minrep = max(Int32(20), unsafe_trunc(Int32, r.values[1]))      # a blank field is 0
+            xe(s, b, 3010, r.name, s.estab.minrep)
         elseif k == "BUDWORM"
             # esin.f option 8 (:324-343): ≥ 20 windows ⇒ "EXCEEDED MAX" + FVS01; a blank/0 field 2 = field 1; field 1 of 0 or
             # past field 2 ⇒ FVS04; else window [IFIX(ARRAY(1)), IFIX(ARRAY(2))].
             if length(s.estab.bw_hist) >= 20
+                estb ? xe(s, b, 1810, 20) : xw(s, b, 1810, 20)
                 errgro!(s, 1; irecnt = kr.record_count)
             else
                 a1 = r.present[1] ? Float32(r.values[1]) : 0f0
@@ -3287,6 +3335,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     errgro!(s, 4)
                 else
                     push!(s.estab.bw_hist, (unsafe_trunc(Int32, a1), unsafe_trunc(Int32, a2)))
+                    xe(s, b, 1820, r.name, s.estab.bw_hist[end]...)
                 end
             end
         elseif k == "ESRANSD"
@@ -3298,8 +3347,9 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 (sd % 2f0 == 0f0) && (sd += 1f0)
                 s.rng.es0 = Float64(sd)
             else
-                s.rng.es0 = Float64(s.rng.ess)
+                sd = Float32(s.rng.ess); s.rng.es0 = Float64(s.rng.ess)
             end
+            xe(s, b, 2710, r.name, sd)
         elseif k == "PASSALL"
             # esin.f opt 18 → IBLK=1, CONFID=max(ARRAY(1),1) → PASMAX (esin.f:551-558; estab.f:171 PASMAX=CONFID).
             # PASMAX is the MAXIMUM number of EXCESS regeneration trees passed per plot per species: it caps the
@@ -3313,36 +3363,32 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # es_pasmax_xcsmax (inlandempire/establishment.jl NOTE/EXCESS split, IE/EM/KT/CI; AK reads est.pasmax).
             v = r.present[1] ? r.values[1] : 0f0
             s.estab.pasmax = v < 1f0 ? 1f0 : v
+            xe(s, b, 2810, r.name, s.estab.pasmax)
         elseif k == "PLOTINFO"
-            kw_plotinfo!(s, r, kr)                            # esin.f option 10 (plotdata.jl)
+            n = kw_plotinfo!(s, r, kr)                        # esin.f option 10 (plotdata.jl)
             s.control.fatal && return
+            xe(s, b, 2050, r.name, n)
         elseif k == "RESETAGE"                                # esin.f option 19 (:566-579): as the base keyword (activity 443)
             kw_resetage!(s, r)
+            idt = r.present[1] ? _ifix(r.values[1]) : 1; age = r.present[2] ? r.values[2] : 0f0
+            op_new!(s, idt, 443, (age,))
+            xe(s, b, 2910, r.name, idt, age)
         else                                                  # esin.f:111-119 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)
-            errgro!(s, 1; irecnt = kr.record_count)
+            xnokey!(s, r, kr)
         end
     end
-    # END processing (esin.f:148-203). Two distinct IDSDAT outcomes:
-    #   • DATED ESTAB (idsdat ≠ -1): schedule the TALLY(427) trigger at the disturbance date, then set
-    #     IDSDAT=-9999 (esin.f:171) so ESNUTR defaults it to IY(1)-20 — a KNOWN disturbance year drives the
-    #     within-20yr continuation, not the ingrowth-gap rule.
-    #   • NO-DATE ESTAB (idsdat == -1): NO 427 tally; IDSDAT STAYS -1 (esin.f:201). ★#143: this is the crux
-    #     of the "cyc-1 ingrowth" — with IDSDAT=-1 the LINGRW gap rule (IY(ICYC+1)-IDSDAT ≥ 40) fires the
-    #     automatic ingrowth tally in CYCLE 1 (2029-(-1)=2030 ≥ 40), matching the live oracle (measured on
-    #     the under-stocked IE fixture: oracle fires ic=1/3/5, seeds 43303/61997/49053). jl formerly forced
-    #     -9999 here (→ ESNUTR default IY(1)-20 → 30<40 ⇒ no cyc-1 fire), which desynced the whole schedule
-    #     one cycle late (jl fired ic=2/4). Keeping -1 (verbatim esin.f) restores the bit-exact firing cadence.
-    #   • a TALLY/TALLYONE/TALLYTWO in the packet (LTALLY, esin.f:142 GOTO 1080): NO 427 at the ESTAB date, and
-    #     IDSDAT=-1 (esin.f:1080 → :202) — the user tallies carry their own dates of disturbance.
-    s.estab.idsdat = _esin_tally!(sched, idsdat, ltally) ? Int32(-9999) : Int32(-1)
     return
 end
 
-# esin.f:142-157: the ESTAB packet's TALLY(427) at the date of disturbance (none when the packet has its own TALLY or no
+# esin.f:142-163: the ESTAB packet's TALLY(427) at the date of disturbance (none when the packet has its own TALLY or no
 # date). Returns whether one was scheduled.
-function _esin_tally!(sched, idsdat::Int32, ltally::Bool)
+function _esin_tally!(s::StandState, kw::AbstractString, idsdat::Int32, ltally::Bool)
     (idsdat == Int32(-1) || ltally) && return false
-    push!(sched, ScheduledActivity(max(Int32(1), idsdat), Int32(427), (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    lmode = s.control.lopevn; idt = max(Int32(1), idsdat)
+    push!(s.control.schedule, ScheduledActivity(idt, Int32(427), (Float32(idsdat), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    op_new!(s, idt, 427, lmode ? () : (Float32(idsdat),))
+    b = _es_reader(s.variant)
+    lmode ? xe(s, b, 1020, kw, " ", idt, " YEARS AFTER THE EVENT IS OCCURS.") : xe(s, b, 1020, kw, " IN ", idsdat, " ")
     return true
 end
 
@@ -3892,12 +3938,12 @@ function opexpn_fire!(s::StandState)
 end
 
 # OPEXPN (base/opexpn.f, fvs.f:155) for the establishment activities whose ESNUTR consumers walk the schedule by date and
-# keep a per-activity done/deleted status: TALLY/TALLYONE/TALLYTWO (427-429), STOCKADJ (440), SPECMULT (95), HTADJ (442).
+# keep a per-activity done/deleted status: TALLY/TALLYONE/TALLYTWO (427-429), STOCKADJ (440), SPECMULT (95), HTADJ (442), SPROUT (450).
 # An activity dated ≤ 0 is removed and copied once per cycle, dated IY(ICYC), appended after every keyword-time activity
 # (STEP04-05: the copies take ISEQ beyond the originals, so OPSORT puts them after a same-year dated card), cycle by
 # cycle in the originals' (date, input) order. MEASURED FVSie_up: STOCKADJ 0 0.3 + STOCKADJ 2017 0.9 ⇒ 0.3 every cycle;
 # TALLY 0 2000 ⇒ "DONE IN 2016", the 2017 copy "DELETED OR CANCELED", tallies at 2026 and 2036.
-const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442))
+const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442), Int32(450))
 function opexpn_estab!(s::StandState)
     sched = s.control.schedule
     every = [(Int(a.year), i) for (i, a) in enumerate(sched) if a.icflag in _OPEXPN_ESTAB && a.year <= 0]
@@ -4912,7 +4958,8 @@ const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, In
 # and RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
 const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
                           "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage),
-                          "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)))
+                          "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)),
+                          "SPROUT" => (:mult, Int32(450)))
 # PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
 const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:mult, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
@@ -5053,7 +5100,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
             errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
         end
     elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
-    elseif kw == "NOAUTOES"; _esnoau!(s)               # initre.f opt-72
+    elseif kw == "NOAUTOES"; _esnoau!(s, kw)               # initre.f opt-72
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
     elseif kw == "CWEQN";   kw_cweqn!(s, rec, kr)     # user crown-width equation (initre.f option 9; cwidth.f:67)

@@ -21,6 +21,9 @@ xw(s, b::Symbol, n::Int, list...) = (rpt_on(s) && rpt(s, _xfmt(s, b, n), list...
 "`IF(LKECHO)WRITE(JOSTND,n) list`."
 xe(s, b::Symbol, n::Int, list...) = ((rpt_on(s) && rpt_echo(s)) && rpt(s, _xfmt(s, b, n), list...); nothing)
 
+"`IF(LKECHO)WRITE(JOSTND,'fmt') list` (a format in the WRITE)."
+xe_fmt(s, fmt::String, list...) = ((rpt_on(s) && rpt_echo(s)) && rpt(s, fmt, list...); nothing)
+
 # IFIX / INT of a REAL field; ARRAY(i) as read (before the metric conversion some handlers get their fields with).
 _ifix(x)::Int = _ev_ifix(x)
 _raw_field(r::KeywordRecord, i::Int)::Float32 =

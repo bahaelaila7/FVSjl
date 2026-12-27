@@ -103,7 +103,7 @@ function kw_plotinfo!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     else
         e.nptids = Int32(n)                                   # :430
     end
-    return nothing
+    return n
 end
 
 "The 1-16 establishment habitat group of habitat code `code` (esplt2.f:46-53 / :231-238 IEND, MYGRUP; above 799 ⇒ 16)."

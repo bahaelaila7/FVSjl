@@ -23,12 +23,13 @@ _spt_base(path) = [split(l) for l in eachline(path)
                                                  y !== nothing && 1980 < y < 2110)]
 
 @testset "SPROUT per-species/DBH-range multiplier table" begin
-    # 1. PARSE — the SPROUT keyword (read inside the ESTAB block) populates the per-species override table
+    # 1. PARSE — the SPROUT keyword (read inside the ESTAB block) schedules activity 450
     #    with the right fields. sprout_win3.key has `SPROUT 2000. 22.0 3.0 1.0 8.0 99.0`.
     s = first(FVSjl.each_stand(joinpath(_SPT_DIR, "sprout_win3.key"); variant = FVSjl.Southern(), faithful = true))
     @test s.control.lsprut
-    @test length(s.control.sprout_overrides) == 1
-    code, sm, hm, dlo, dhi = s.control.sprout_overrides[1]
+    a = filter(x -> x.icflag == 450, s.control.schedule)
+    @test length(a) == 1 && a[1].year == 2000
+    code, sm, hm, dlo, dhi = a[1].params
     @test code == 22f0 && sm == 3f0 && hm == 1f0 && dlo == 8f0 && dhi == 99f0
 
     # 2. FORTRAN — per-species multiplier (smult=3 for species 22) bit-exact vs live FVS.
