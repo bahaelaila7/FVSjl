@@ -2285,6 +2285,7 @@ function run_keyfile(keypath::AbstractString;
             pc = prev_stand[].control
             s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
             copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+            cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
             carry_tree_slots!(s.trees, prev_stand[].trees; own_tail = s.control.intree_tail >= 0)
             carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)

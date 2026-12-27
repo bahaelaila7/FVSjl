@@ -44,21 +44,6 @@ const _CFIM_ATTEN = 0.02
 @inline _c_sqrt(x::Float64) = x < 0.0 ? NaN : sqrt(x)      # C sqrt: NaN, no exception
 @inline _c_sq(x::Float64) = x * x                          # pow2
 
-"The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ statics that outlive a call."
-mutable struct CfimState
-    on::Bool                   # CFIM_ON
-    bd::Float32                # CFIM_BD duff bulk density, kg/m^3
-    dc::Float32                # CFIM_DC drought code
-    input::Vector{Float32}     # CFIM_INPUT(1:26)
-    x2::Float64                # cfim.cpp `static double x2`: the plume's path length; grows by 2 m until the plume clears the
-                               # canopy base and is never set back, so a later call starts from (and steps by) the longer path
-    atemp::Float32             # ATEMP (FMFCOM): FMBURN's air temperature, which FMPOFL's FMCFIM call reads too
-    atemp_year::Int32
-    set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
-    set_calc::Bool
-end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 70f0, Int32(-1), false, false)
-
 """
     cfim_init!(c, v)
 

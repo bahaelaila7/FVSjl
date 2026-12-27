@@ -217,6 +217,20 @@ mutable struct CutsTrial
 end
 CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
 
+"The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
+mutable struct CfimState
+    on::Bool                   # CFIM_ON
+    bd::Float32                # CFIM_BD duff bulk density, kg/m^3
+    dc::Float32                # CFIM_DC drought code
+    input::Vector{Float32}     # CFIM_INPUT(1:26)
+    x2::Float64                # cfim.cpp `static double x2`: the plume's path length; grows by 2 m until the plume clears the
+                               # canopy base and is never set back, so a later call starts from (and steps by) the longer path
+    avh::Float32               # AVH at the last FMBURN: FMPOFL of a fire year reads the same value (no DENSE in between)
+    set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
+    set_calc::Bool
+end
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, false, false)
+
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
 
@@ -721,6 +735,7 @@ mutable struct Control
     lorgprep::Bool
     fvb::FiaVbc                     # FIAVBC NSVB state (nsvb.jl / fiavbc.jl)
     dbs_in_file::String             # DBSCOM DSNIN: the input database (persists across DATABASE blocks; SQLIN / act 101)
+    cfim::CfimState                 # /CFIMCOM/ (USECFIM, CFIMCALC)
 end
 
 function Control()
@@ -838,6 +853,7 @@ function Control()
         false,                                                   # lorgprep (INPFILE)
         FiaVbc(),                                                # fvb (FIAVBC)
         "",                                                      # dbs_in_file (DSNIN)
+        CfimState(),                                             # cfim
     )
 end
 

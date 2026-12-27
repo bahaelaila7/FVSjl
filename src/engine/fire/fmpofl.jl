@@ -189,8 +189,8 @@ end
 # PLVBRN·FLIVE·EMFACL for herb and shrub one at a time — the pools are not touched. PBRNCR·EMFACL(4) is added by
 # `_pofl_smoke` once FMEFF has produced PBRNCR (the FMMAIN seam), and PSMOKE·P2T is what DBSFMPF reports.
 function _pofl_tsmoke_base(fs, mois::AbstractMatrix{Float32}, psburn::Float32; so::Bool = false, activity::Bool = false,
-                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0)::Float32
-    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth)
+                           fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)::Float32
+    pr0, _ = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
     m4 = mois[1, 4]
     im = m4 <= 0.20f0 ? 3 : m4 <= 0.375f0 ? 2 : 1
     ts = 0f0
@@ -393,11 +393,22 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         base_models === nothing && (base_models = models)
         f = _pofl_fmfint(s, models, mois, fwind, dpmod)
         s.control.fatal && return nothing         # fmpofl.f:148-150 FMFINT's FMGFMV ERRGRO(.FALSE.,4) ⇒ RETURN, no DBSFMPF row
-        surf = f.flame; pflam = f.flame
-        by = f.byram / 60f0
+        # USECFIM (metric/fire/vbase/fmpofl.f:174-185): FMCONS for the consumption, then CFIM's intensity, flame and ignition
+        cs = s.control.cfim; ci = nothing
+        if cs.on
+            fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
+            ci = fmcfim!(s, models, mois, Float32(swind), cf.actcbh, fire_basis ? cs.avh : s.plot.avg_height,
+                         fire_basis ? fs.atemp : 70f0)
+        end
+        surf = ci === nothing ? f.flame : ci.flame; pflam = surf
+        by = (ci === nothing ? f.byram : ci.byram) / 60f0
         sch = (63f0 / _sch_den(potemp)) * (fpow(by, 7f0 / 6f0) / fpow(by + fpow(fwind, 3f0), 0.5f0))
         cfir = east ? (; cftype = "SURFACE", crburn = 0f0, oinit = -1f0, oact = -1f0, rfinal = f.sfrate) :
                       _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod)
+        if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
+            cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1])..., oinit = -1f0, oact = -1f0)
+            rfin = cfir.rfinal                         # set whatever CBD is
+        end
         (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)
         rfk[k] = rfin
         if cfir.crburn > 0f0                                                           # fmpofl.f:188-196
@@ -410,7 +421,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         sc[k] = (; surf, pflam, sch, crburn = cfir.crburn, burnseas, psburn, cftype = cfir.cftype, oinit = cfir.oinit,
                  oact = cfir.oact, tsbase = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon,
                                            activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR)
-                                           fmslop = s.plot.slope, fwind = fwind, depth = f.depth),
+                                           fmslop = s.plot.slope, fwind = fwind, depth = f.depth, cfim = cs),
                  bcrown0 = _pofl_bcrown_cwd2b(fs, cfir.crburn, psburn), models = collect(models), prewnd,
                  sfrate = f.sfrate, sxir = f.sxir,
                  potemp, mois)
