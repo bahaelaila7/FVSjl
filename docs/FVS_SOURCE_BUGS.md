@@ -2284,7 +2284,7 @@ by line, with version, date and time masked.
 | Mountain pine beetle, rate of loss and POPDYN | 514 | BM CI CR EC EM IE KT PN SO TT UT | 1: one line of the main report |
 | Budworm, DEFOL, GENDEFOL and SETPRBIO | 279 | BM CI EC EM SO TT | 0 |
 | The same blocks with a fire and the fuel, snag, burn and carbon reports | 155 | all of these | 1: the first case above again |
-| Two stands in one run | 17 | BM EM IE SO TT | @@Q@@ |
+| Two stands in one run | 17 | BM EM IE SO TT | 0 |
 
 The line that differs (em_3_dt4-fi, ec_2_db1) is the species composition of the accretion or mortality in the main report: FVS adds the
 volumes in record order, FVSjl's report writer in species order, and two species with equal percentages change places. The insect
