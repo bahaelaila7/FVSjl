@@ -86,4 +86,11 @@ end
         s = cd(() -> FVSjl.next_stand!(FVSjl.StandReader("s.key"; variant = VAR["IE"])), d)
         @test s.plot.stand_age == 45 && s.plot.points_inv == 2
     end
+    mktempdir() do d                                           # BC READCORD (canada/bc/dgf.f:2228): .sum of FVSbc_up
+        fx = joinpath(pkgdir(FVSjl), "test", "fixtures", "mainout", "readcord_bc")
+        cp(joinpath(pkgdir(FVSjl), "test", "fixtures", "tiered", "bc", "stands.db"), joinpath(d, "stands.db")); cp(joinpath(fx, "s.key"), joinpath(d, "s.key"))
+        r = cd(() -> FVSjl.run_keyfile("s.key"; variant = VAR["BC"], output = :sum), d)
+        row(t) = [split(l) for l in split(t, '\n') if !isempty(strip(l)) && !startswith(l, "-999")]
+        @test row(r) == row(read(joinpath(fx, "s.live.sum"), String))
+    end
 end
