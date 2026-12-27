@@ -640,7 +640,8 @@ function fmcwd!(s::StandState, nyrs::Integer)
                 # fmcwd.f:117 TOSOFT = NYRS*(LOG(1-DKR(J,L)))/(LOG(0.64)) — REAL LOG = glibc logf (flog); Julia's own
                 # Float32 log differs by an ULP on some DKR (MEASURED FVSbm_g16 22960873010497 salvage 2007: CWD(1,4,1,2)
                 # 2.55130029 live vs 2.5513005 jl after the first FMCWD).
-                tosoft = clamp(n * flog(1f0 - dk) / flog(0.64f0), 0f0, 1f0) * cwd[J, 2, L]
+                # A rate of 1 or more (FUELMULT in SO/CA/OC, whose working rates have no cap) stops live here: LOG of 0 or less. All of it is soft then.
+                tosoft = (dk < 1f0 ? clamp(n * flog(1f0 - dk) / flog(0.64f0), 0f0, 1f0) : 1f0) * cwd[J, 2, L]
                 cwd[J, 1, L] += tosoft; cwd[J, 2, L] -= tosoft
                 cwd[J, 1, L] < 1f-9 && (cwd[J, 1, L] = 0f0)
                 cwd[J, 2, L] < 1f-9 && (cwd[J, 2, L] = 0f0)

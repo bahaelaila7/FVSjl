@@ -576,13 +576,13 @@ function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage:
     # jl 3187 vs live oracle 535 — measured via an instrumented rdpr.o). The INFECTION kernel already
     # walks the filtered host set (_rd_host_order skips IDI≠MAXRR), so this only aligns the DBS report.
     tun = 0.0f0; tin = 0.0f0; tdie = 0.0f0; tdvol = 0.0f0; bapa = 0.0f0; cfvpa = 0.0f0
-    irt = rd.irtspc; maxrr = Int(rd.maxrr)
+    irt = rd.irtspc
     # rdpr.f DO 800/750 walks species 1..MAXSP and, within each, IND1(ISCT(KSP,1):ISCT(KSP,2)) — the species-major
     # IND1 order, not record order (Float32 sums: MEASURED FVSem_g16 196378260020004 rootdis 2012 UnInf_TPA live
     # 310.47278, record-order 310.47272).
     @inbounds for i in _ind1_order(s)
         ksp = Int(t.species[i]); ksp == 0 && continue
-        idi_rec = maxrr < 3 ? Int(rd.idityp[Int(irt[ksp])]) : maxrr
+        idi_rec = idi < 3 ? Int(rd.idityp[Int(irt[ksp])]) : idi      # rdpr.f:186-187 tests IRRSP, not MAXRR (RRTYPE 1 with 3 or 4)
         (idi_rec <= 0 || idi_rec != idi) && continue         # rdpr.f:188 IDI≠IRRSP ⇒ skip
         tclas = d.probiu[i] + d.probit[i]
         tun   += d.probiu[i] / pden

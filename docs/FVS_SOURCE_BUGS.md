@@ -2247,6 +2247,14 @@ Live stops:
 - rd/rdin.f:267: at the end of the file ERRGRO(.FALSE.,2) returns instead of ending the run, the return code is not tested, and the reader reads on for ever. A RDIN block
   without END hangs the program and fills the disk. The other readers return. FVSjl ends the run with FVS02.
 
+- estb/estab.f:1484-1485 and strp/estab.f: a PLANT or NATURAL card whose PARMS expression gives a species number above MAXSP writes `IPLANT(species)` past its
+  end. IE stops with species 100. FVSjl plants nothing for that card.
+- fire/base/fmcwd.f:117: `LOG(1-DKR)` with a decay rate of 1 or more. In SO, CA and OC a FUELMULT multiplier is applied without the cap of 1 of the other variants,
+  so a large one (30 in the test) stops there. FVSjl moves all of the hard wood of that class to soft.
+
+Live reads outside its tables: a SHRUBS card (covr/cvin.f:218, :232) takes any physiography and disturbance code, and cvscon.f:492 uses it as an index.
+For a code outside the table FVSjl uses that of a blank field (lower slope, no disturbance).
+
 Live goes on, FVSjl gives the same:
 
 - econ/ecin.f:205: the durations on the supplemental record of a HRVVRCST go to `fixHrvDur(fixHrvCnt,·)`, the arrays of HRVFXCST; `varHrvDur` keeps its default.
@@ -2255,7 +2263,7 @@ Live goes on, FVSjl gives the same:
 - rd/rdin.f:1886 (RRCOMP out of bounds) and metric/newmist/misin.f:1435 (backward coefficients) print a number with an A edit: a few bytes of storage in the report.
 - metric/newmist/misin.f:1384: DMBCA tests IPRMPT, which nothing sets; in the builds here the card is always refused with FVS25.
 
-**Divergence from stock FVS:** none, except that FVSjl finishes the three cases in which live stops or hangs.
+**Divergence from stock FVS:** none, except that FVSjl finishes the five cases in which live stops or hangs, and the SHRUBS codes outside the tables.
 
 ## fire/base/fmin.f:1730, :1829 — FUELMODL and DEFULMOD records (2026-12-27, not patched, ported)
 

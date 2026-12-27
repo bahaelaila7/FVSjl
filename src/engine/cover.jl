@@ -349,6 +349,9 @@ function kw_coverin!(s::StandState, rec, kr)
             r.present[2] && xe(s, :cvin, 9003, cv.ihtype)
             (r.present[3] && 1 <= cv.iphys <= 5) && xe(s, :cvin, 4000 + cv.iphys, cv.iphys)
             (r.present[4] && 1 <= cv.idist <= 4) && xe(s, :cvin, 4010 + cv.idist, cv.idist)
+            # cvin.f takes any code; cvscon.f:492 then reads PPHYS / PDIST outside their bounds. FVSjl uses the code of a blank field.
+            1 <= cv.iphys <= 5 || (cv.iphys = 2)
+            1 <= cv.idist <= 4 || (cv.idist = 1)
         elseif k == "SHRBLAYR"
             _cvin_shrblayr!(cv.calib, r)          # calibration by shrub layer (cvin.f opt 4)
             xe(s, :cvin, 9011, r.name); xe(s, :cvin, 9012)

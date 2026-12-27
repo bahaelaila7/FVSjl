@@ -851,7 +851,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-              (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc))]
+              (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)) &&
+              _estab_species_ok(s, a)]
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
     # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
@@ -2229,6 +2230,10 @@ function esnutr_escprs!(s::StandState; ov = nothing)::Bool
 end
 
 "IE/EM with the AUTOES tally switched off: the PLANT/NATURAL catch-all ESTAB call is NTALLY=99 (estb esnutr.f:355)."
+# A PARMS expression can give any species number. Above MAXSP live writes IPLANT(species) past its end (estab.f:1484-1485) and stops;
+# FVSjl plants nothing for that card.
+_estab_species_ok(s::StandState, a)::Bool = isempty(a.params) || a.params[1] < nspecies(s.variant) + 1
+
 function estab_prep_npnats_estb!(s::StandState)
     any(a -> a.icflag == Int32(491) || a.icflag == Int32(493), s.control.schedule) || return
     icyc = Int(s.control.cycle) + 1
