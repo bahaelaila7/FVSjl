@@ -126,8 +126,9 @@ is explained in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 - **`ANIN` and `RRIN`** are recorded in `control.unrecognized_keywords`; in FVS they only print that those root disease models are obsolete.
 - **`ADDTREES`** runs the outside program and reads its result back (`addtrees_bridge!`). The program itself is not part of FVS.
 - **Some volume equation numbers stop with an error**: JB2 and two Honer maple numbers, because live FVS has no defined answer.
-- **Harvest scheduling in landscape runs**: the file for an external selection program (`hvproj`, option `IHVEXT = 1`) is not written.
-  Its numbers come from a fire routine (`fmpphv`) that was deleted from FVS in 2014, so no FVS that can be built today writes them.
+- **Harvest scheduling in landscape runs**: the file for an external selection program (`hvproj`, option `IHVEXT = 1`) is not written yet.
+  Its fire numbers come from a routine (`fmpphv`) that FVS deleted on 2014-05-20 as "not used" (commit 8df8add7). The deleted file still builds into
+  the last landscape program and fills the file's fire columns, so there is a reference to port against.
 - A few smaller limits are listed in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
 
 ---
