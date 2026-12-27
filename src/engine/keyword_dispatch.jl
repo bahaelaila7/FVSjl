@@ -434,6 +434,7 @@ function update_cccoef!(s::StandState, iba::Integer)
             (a.kw == "CCADJ" && act_due(s, a.idt)) && push!(todo, ((yrof(a.idt), a.seq), a))
         end
         sort!(todo; by = first)
+        op_find!(s, 444)
         ctx = ev_stale_ctx(s)                              # SSTAGE(1) precedes EVMON: last loaded registers
         for (k, (key, a)) in enumerate(todo)
             if a isa ScheduledActivity
@@ -448,16 +449,17 @@ function update_cccoef!(s::StandState, iba::Integer)
                     push!(vals, x)
                 end
                 if bad
-                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); continue
+                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? current_cycle_year(s) : a.idt), Int32(444),
                                       (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
-                push!(acts.ccadj, e); todo[k] = (key, e)
+                push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
                 isempty(vals) && continue
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
             push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
+            op_done!(s, 1, key[1])
         end
     end
     (icyc > 1 && iba == 2 && c.cc_coef2 != 1f0) && (c.cc_coef = c.cc_coef2)
@@ -575,7 +577,8 @@ function resage!(s::StandState, cyc::Integer)
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
             v, irc = isempty(best.args) ? (0f0, 0) : eval_event_rc(best.args[1], ctx)
-            (irc != 0 || isnan(v)) && (errgro!(s, 21); return)
+            (irc != 0 || isnan(v)) && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
+            op_parms!(s, best.args, Float32[v])
             age = v
         end
         c.age_reset_year = Int32(bkey[1])

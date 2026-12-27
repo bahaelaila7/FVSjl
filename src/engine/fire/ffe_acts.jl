@@ -60,7 +60,11 @@ function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{F
 end
 
 "OPDONE: mark `a` done for this cycle."
-ffe_done!(s::StandState, a::FFEAct) = (a.dcyc = Int32(s.control.cycle); nothing)
+function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true)
+    a.dcyc = Int32(s.control.cycle)
+    op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1)      # the report's OPDONE / OPDEL1
+    return nothing
+end
 
 # ---------------------------------------------------------------------------------------------------------------------------
 # FMUSRFM (fmusrfm.f): FIRECALC (2549), FUELMODL (2538) and FUELTRET (2525) activities of the current cycle → the persistent
@@ -113,7 +117,7 @@ function _fmusrfm_update!(s::StandState)
             u.dpmod < 0f0 && (u.dpmod = _DPMULT[Int(u.ftreat) + 1][Int(u.hartyp)])
             u.iftyr = Int32(current_cycle_year(s))
         end
-        ffe_done!(s, a)                                          # OPDONE, or OPDEL1 for an invalid card
+        ffe_done!(s, a; ok = lok)                                # OPDONE, or OPDEL1 for an invalid card
     end
     if u.iftyr > 0
         if Int(current_cycle_year(s)) - Int(u.iftyr) > 5
@@ -167,6 +171,10 @@ end
 function ffe_cycle_acts!(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return
+    let yr = Int(current_cycle_year(s))
+        op_done_all!(s, yr, 2554); op_done_all!(s, yr, 2506)      # FMMAIN's FMORTMLT and FMBURN's SIMFIRE requests: every one of the cycle
+        s.control.cycle == Int32(0) && op_done_all!(s, yr, 2522)  # FMSNAG's SNAGINIT, the first year only
+    end
     _fmburn_acts!(s)
     _fmusrfm_update!(s)
     return

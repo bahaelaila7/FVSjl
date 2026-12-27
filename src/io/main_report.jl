@@ -61,8 +61,13 @@ _mrep(s) = s.control.ev_x.mrep::Union{Nothing,MainReport}
 mr_triple!(s, tripled::Bool) = (m = _mrep(s); (m === nothing || !tripled) || (m.trm *= 0.6f0); nothing)       # triple.f:152
 # esnutr.f: IFST=1 after CALL ESUCKR (LSPRUT and stumps to sprout) and after CALL ESTAB (here the variants whose ESNUTR
 # decision estab_prep_esnutr! makes; IE/EM/KT/CI and AK set it in their own routines)
-mr_sprouts!(s) = (s.control.lsprut && !isempty(s.control.cut_log)) ? mr_ifst!(s) : nothing
-mr_estab_call!(s) = (s.estab.cyc_ntally > 0 && s.estab.cyc_ntally_year == Int32(current_cycle_year(s))) ? mr_ifst!(s) : nothing
+function mr_sprouts!(s)
+    (_mrep(s) === nothing || !s.control.lsprut || isempty(s.control.cut_log)) && return
+    mr_ifst!(s)
+    for i in 1:op_find!(s, 450); op_done!(s, i, op_get(s, i)[2]); end     # esuckr.f:105-155
+    return
+end
+mr_estab_call!(s) = (s.estab.cyc_ntally > 0 && s.estab.cyc_ntally_year == Int32(current_cycle_year(s))) ? (mr_ifst!(s); mr_op_plants!(s)) : nothing
 mr_ifst!(s) = (m = _mrep(s); m === nothing || (m.ifst = 1); nothing)     # IFST=1: the record list changed
 
 # One distribution attribute: PCTILE + DIST, stored where DBHDIST reads it; DIST also picks the sample trees while IFST = 1.
@@ -407,6 +412,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
+    mr_op_inventory!(s)
     return
 end
 
@@ -416,6 +422,7 @@ function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
     ind = _ev_dbh_order(s)
     mr_ontcur!(s, ind); mr_volcur!(s, ind); mr_extree!(s)
     mr_display!(s, year, ifint, ioage)
+    mr_op_cycle_end!(s, Int(s.control.cycle))
     return
 end
 
@@ -512,7 +519,8 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                  "-----  ----  ---------  --------  ----  ',20('-'),2X,68('-'))")
         d0 = o.idate[1:n]                                                 # listed by the date done, when done
         for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
-        _op_sort!(o, o.iopsrt, n); _op_cycl!(o, ncyc, iy)
+        sort!(view(o.iopsrt, 1:n); by = i -> (o.idate[i], o.phase[i], o.iseq[i]), alg = MergeSort)
+        _op_cycl!(o, ncyc, iy)
         copyto!(o.idate, d0)
     end
     line = true
@@ -557,9 +565,177 @@ _op_ncyc(s) = max(Int(s.control.ncycle_eff), 1)
 _op_iy(s) = s.control.cycle_year
 function mr_schedule!(s)
     _mrep(s) === nothing && return
-    iy = _op_iy(s); n = _op_ncyc(s)
+    iy = _op_iy(s); n = _op_ncyc(s); ec = s.econ
+    (ec !== nothing && ec.active && (ec.calc === nothing || ec.calc.econ_start_year == -9999)) && op_new!(s, Int(iy[1]), 2609, (0, 0, 0))    # ECSETP
     op_expand!(s, n, iy)
     mr_oplist!(s, true)
     op_cset!(s, 1)
+    return
+end
+
+# ── what became of each activity (OPFIND … OPDONE / OPDEL1), for the ACTIVITY SUMMARY ────────────────────────────────
+# A new cycle (grincr.f: OPCSET) and the activities GRINCR reads before EVMON; once per cycle.
+function mr_op_cycle!(s)
+    m = _mrep(s); m === nothing && return
+    ic = Int(s.control.cycle) + 1
+    get(m.e, :op_cycle, 0) == ic && return
+    m.e[:op_cycle] = ic
+    op_cset!(s, ic)
+    return
+end
+# GRINCR's SETSITE and PRMFROST, before EVMON: one an event schedules into its own cycle is never done.
+function mr_op_setsite!(s)
+    m = _mrep(s); m === nothing && return
+    ic = Int(s.control.cycle) + 1
+    get(m.e, :op_setsite, 0) == ic && return
+    m.e[:op_setsite] = ic
+    op_done_all!(s, Int(current_cycle_year(s)), 120)
+    op_done_all!(s, Int(current_cycle_year(s)), 445)
+    return
+end
+# EVMON's OPSCHD + OPINCR of one fired event (its first activity group)
+function mr_op_event!(s, c, yr::Int)
+    m = _mrep(s); m === nothing && return
+    g = findfirst(x -> x === c, s.control.conditionals); g === nothing && return
+    op_schd!(s, yr, _op_event_group(m.op, g))
+    op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
+    return
+end
+# the first group (IEVACT row) of the g-th event
+_op_event_group(o::OpCom, g::Int) = something(findfirst(x -> x[1] == g, o.ievact), 0)
+
+# CUTS (cuts.f:397-429): the IACT row of each engine activity, matched code by code in date order.
+_op_cut_code(ic::Integer) = ic == 1 ? 222 : ic < 200 ? 220 + Int(ic) : Int(ic)
+function mr_cuts_open!(s, acts, yr::Integer)
+    o = _opcom(s); o === nothing && return Int[]
+    n = op_find!(s, 200); n > 0 && op_done!(s, n, yr)                     # MINHARV: the last one only
+    op_find!(s, 201, 202, 203, 206, (222:237)..., 248)
+    idx = zeros(Int, length(acts)); seen = Dict{Int,Int}()
+    for (i, a) in enumerate(acts)
+        c = _op_cut_code(a.icflag); k = seen[c] = get(seen, c, 0) + 1
+        for r in o.iptodo
+            Int(o.iact[r, 1]) == c || continue
+            k -= 1; k == 0 && (idx[i] = r; break)
+        end
+    end
+    return idx
+end
+function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32)
+    (isempty(ops) || ops[i] == 0) && return
+    o = _opcom(s); r = ops[i]; ic = Int(act.icflag)
+    if !isnan(eff) && o.iact[r, 2] > 0                                    # OPCHPR (…,6,PRMS): PRMS as OPGET gave them, one changed
+        j = (ic == 8 || ic == 12) ? 3 : 2
+        p = zeros(Float32, 6); n = min(6, Int(o.iact[r, 3] - o.iact[r, 2]) + 1)
+        for q in 1:n; p[q] = o.parms[o.iact[r, 2] + q - 1]; end
+        p[j] = eff
+        o.iact[r, 2] = o.impl; for v in p; o.parms[o.impl] = v; o.impl += 1; end; o.iact[r, 3] = o.impl - 1
+    end
+    (ok || ic == 1) ? _op_mark!(o, r, yr) : (o.iact[r, 4] = -1)
+    return
+end
+function mr_cuts_cancel!(s, ops::Vector{Int})
+    o = _opcom(s); o === nothing && return
+    for r in ops; (r > 0 && o.iact[r, 1] > 222) && (o.iact[r, 4] = -1); end
+    return
+end
+
+# EVTSTV (evtstv.f:576-645): the k-th COMPUTE definition of the engine is done (its first parameter becomes the value) or deleted.
+function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32)
+    m = _mrep(s); m === nothing && return
+    o = m.op; n = op_find!(s, code); n == 0 && return
+    i = 1
+    if code == 33
+        nm = String(s.control.compute_defs[k][2]); tab = get(m.e, :ctstv5, Dict{Int,String}())
+        i = something(findfirst(j -> (x = trunc(Int, o.parms[o.iact[o.iptodo[j], 2]+1]); rstrip(get(tab, x > 500 ? x - 500 : x, "")) == nm), 1:n), 0)
+        i == 0 && return
+    end
+    yr == 0 && (op_del!(s, i); return)
+    code == 33 && (o.parms[o.iact[o.iptodo[i], 2]] = v)
+    op_done!(s, i, yr)
+    return
+end
+# DGDRIV, HTGF, REGENT, GRINCR's FIXDG / FIXHTG, MORTS and FFERT (grincr.f:440-575): every request of the cycle is used.
+function mr_op_growth!(s)
+    m = _mrep(s); m === nothing && return
+    yr = Int(current_cycle_year(s))
+    for c in (82, 91, 92, 93, 96, 98, 99, 94, 97); op_done_all!(s, yr, c); end
+    n = op_find!(s, 260); n > 0 && (op_done!(s, n, yr); for i in 1:n-1; op_del!(s, i); end)
+    op_done_all!(s, yr, 110, 111)
+    return
+end
+# CROWN (each activity in its own year) and CWIDTH at the end of GRADD
+function mr_op_crown!(s)
+    _mrep(s) === nothing && return
+    for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
+    op_done_all!(s, Int(current_cycle_year(s)), 90)
+    return
+end
+# COMCUP (comcup.f:75-132): the last COMPRESS counts, when it asks for fewer records than there are
+function mr_op_compress!(s)
+    _mrep(s) === nothing && return
+    n = op_find!(s, 250); n == 0 && return
+    for i in 1:n-1; op_del!(s, i); end
+    trunc(Int, op_get(s, n)[3][1]) < s.trees.n ? op_done!(s, n, Int(current_cycle_year(s))) : op_del!(s, n)
+    return
+end
+# ESTAB's PLANT and NATURAL requests (estab.f:406-420, :972-984, :1478-1487)
+function mr_op_plants!(s)
+    _mrep(s) === nothing && return
+    n = op_find!(s, 430, 431); k = 0
+    for i in 1:n
+        (_, idt, p) = op_get(s, i)
+        ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
+        k += 1
+        k > 99 ? op_del!(s, i) : op_done!(s, i, idt)
+    end
+    return
+end
+# PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1) (fvsstd.f:103-156).
+function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
+    m = _mrep(s); m === nothing && return
+    c = s.control; iy = _op_iy(s); jyr = Int(iwho == 1 ? iy[lstart ? 1 : icyc+1] : iy[icyc])
+    tem = get!(() -> zeros(Float32, 6), m.e, :prtrls_tem); fill!(tem, 0f0)
+    n = op_find!(s, (80, 199, 198)[iwho]); seen = Any[]
+    dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) : iwho == 2 ? (c.dbs_cutlist && c.dbs_cutlist_mode == 2) :
+             (c.dbs_atrtlist && c.dbs_atrtlist_mode == 2)
+    for i in 1:n
+        p = op_get(s, i)[3]; np = length(p)
+        for j in 1:min(np, 6); tem[j] = p[j]; end
+        if n > 1
+            key = (tem[1], tem[2], tem[3], tem[4], tem[6])
+            key in seen && continue
+            length(seen) < 5 && push!(seen, key)
+        end
+        k3 = np >= 3 ? tem[3] : 0f0
+        if lstart
+            k3 == 1f0 && continue
+            k3 == 2f0 && op_done!(s, i, jyr)
+        else
+            k3 == 2f0 && continue
+            op_done!(s, i, iwho == 1 ? jyr - 1 : jyr)
+        end
+        dbonly && break
+    end
+    iwho == 1 || return
+    for i in 1:op_find!(s, 204)
+        p = op_get(s, i)[3]; k = isempty(p) ? 0f0 : p[1]
+        lstart ? (k == 2f0 && op_done!(s, i, jyr)) : (k == 2f0 || op_done!(s, i, jyr - 1))
+    end
+    return
+end
+# After GRADD (fvs.f:404-427): RESAGE, then the lists
+function mr_op_cycle_end!(s, icyc::Int)
+    _mrep(s) === nothing && return
+    n = op_find!(s, 443); n > 0 && op_done!(s, n, Int(_op_iy(s)[icyc+1]) - 1)
+    mr_op_lists!(s, 1, icyc)
+    return
+end
+# CRATET's CROWN call for missing crowns runs with the cycle-1 pointers set (fvs.f:179)
+function mr_op_inventory!(s)
+    _mrep(s) === nothing && return
+    if s.control.crn_lstart_pass && s.trees.n > 0
+        for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
+    end
+    mr_op_lists!(s, 1, 1; lstart = true)
     return
 end

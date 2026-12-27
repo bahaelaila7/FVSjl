@@ -596,6 +596,8 @@ _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire ||
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
     push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    op_add!(s, yr, 491, 0, (exposr,)); op_add!(s, yr, 427, 0, (yr,))       # fmcons.f:253-257
+    op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
     push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
 end
@@ -1295,9 +1297,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
         _seed_cycle1_oldba!(s)
     end
+    mr_op_cycle!(s)
     ev_opeval!(s, :grincr)                                 # PARMS SETSITE/PRMFROST (top of GRINCR, grincr.f:92/206) — once per
                                                            # cycle: normally already done by EVMON (evmon!), on the stale registers
     apply_setsite!(s)                                      # SETSITE (act 120): mid-run site change (RCON), before growth
+    mr_op_setsite!(s)
     apply_permafrost!(s)                                   # PRMFROST (act 445, grincr.f:206-221): LPERM
     # FVS latches LTRIP (grincr.f:74) at cycle start from the CURRENT NOTRIP, BEFORE COMCUP (:391) may set
     # NOTRIP=.TRUE. So capture NOTRIP here: a COMPRESS this cycle suppresses tripling only from NEXT cycle.
@@ -1344,6 +1348,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
     # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
     # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
+    mr_op_compress!(s)
     compressed = apply_compress!(s)
     if ncomcup > 0 || compressed
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
@@ -1436,6 +1441,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     dftm_predict!(s)
     ins = insect_go!(s, fint)              # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
+    mr_op_growth!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
     # IE cycle-1 WK1 dub (dgdriv.f:755-795 LSTART "DUB IN DBH INCREMENT FOR TREES ON WHICH IT WAS NOT
     # MEASURED"): the calibration pass sets DG(I) per dgdriv.f:774-795, and that value becomes cycle-1 WK1
@@ -2172,6 +2178,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                                             # NE/CS crown model reads (was stale pre-growth ⇒ CS crown/DG drift).
                                             # SN's crown uses the pre-growth crown_sdi captured above, so unaffected.
     crown_ratio_update_fvs!(s; fint = fint, crown_sdi = crown_sdi)  # CROWN — pre-growth Reineke RELSDI
+    mr_op_crown!(s)
     cwidth!(s)                              # gradd.f:254 CWIDTH — CRWDTH(I) after DENSE/CROWN (IE/EM stored)
     # gradd.f:267 — snapshot PCT into OLDPCT AFTER crown, so next cycle's crown DCR reads this cycle's PCT.
     # (IE crown uses OLDPCT in the backdated DCR term; other variants approximate OLDPCT≈PCT so this is inert.)

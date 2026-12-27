@@ -362,11 +362,13 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
             lone = (st.xtes >= est.thres1 && st.xtes < est.thres2)
             if lone || st.xtes >= est.thres2
                 est.idsdat = Int32(year); est.ntally = Int32(1); fire = true
+                op_add!(s, kdt, 427, kdt, (year,))
             end
         end
     end
     if !fire && !cancel && kdt - Int(est.idsdat) <= 19 && est.ntally > 0     # esnutr.f:298 continuation
         est.ntally += Int32(1); fire = true
+        op_add!(s, kdt, 427, kdt, (Int(est.idsdat), Int(est.ntally)))
     end
     if !fire && !cancel && est.lingrw                                          # esnutr.f:313 ingrowth
         if per <= 20 && esnutr_tallies_next_cycle(s, icyc)     # ak/esnutr.f:324-334 OPCSET(ICYC+1)/OPFIND(3,…)
@@ -385,7 +387,7 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     ntodo = (fire && ut.chosen > 0 && !estab_ipinfo4(s)) ? ut.ntodo : 0
     (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
     (fire && !estab_ipinfo4(s)) || return 0      # ak/esnutr.f:387-391
-    mr_ifst!(s)                                  # ak/esnutr.f:421
+    mr_ifst!(s); mr_op_plants!(s)                # ak/esnutr.f:421
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
     # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
     dense = nothing

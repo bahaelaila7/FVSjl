@@ -558,11 +558,12 @@ function apply_fuelmove!(s::StandState)::Bool
         act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
         ifrm = Int(round(a.params[1])); ito = Int(round(a.params[2]))
         x = a.params[3]; y = a.params[4]; z = a.params[5]; q = a.params[6]
-        (0 <= ifrm <= 11 && 0 <= ito <= 11 && ifrm != ito && x >= 0f0 && 0f0 <= y <= 1f0 && z >= 0f0) || continue
+        (0 <= ifrm <= 11 && 0 <= ito <= 11 && ifrm != ito && x >= 0f0 && 0f0 <= y <= 1f0 && z >= 0f0) || (op_act!(s, 2530, a.params, -1); continue)
         fi = ifrm + 1; ti = ito + 1
-        xget = 0f0
+        xget = 0f0; f0 = 0f0
         if ifrm > 0
-            fsrc[fi] <= 0f0 && continue
+            fsrc[fi] <= 0f0 && (op_act!(s, 2530, a.params, -1); continue)
+            f0 = fsrc[fi]
             xget = q >= 0f0 ? max(x, y * fsrc[fi], fsrc[fi] - z, q - fsrc[ti]) : max(x, y * fsrc[fi], fsrc[fi] - z)
             xget > fsrc[fi] && (xget = fsrc[fi])
             fsrc[fi] -= xget
@@ -571,8 +572,11 @@ function apply_fuelmove!(s::StandState)::Bool
             xget = q >= 0f0 ? max(x, q - fsrc[ti]) : x
             fs.tonrmc = fs.tonrmc - xget                   # fmtret.f:320 imported
         end
+        chpr = ifrm > 0 ? (a.params[1], a.params[2], xget, xget / f0, f0 - xget, fsrc[ti] + xget) :      # fmtret.f:301-318
+                          (a.params[1], a.params[2], xget, 0f0, 0f0, ftrg[ti] + xget)
         ftrg[ti] += xget
         xget > 0f0 && (altered = true)
+        xget > 0f0 ? op_act!(s, 2530, a.params, yr; chpr = chpr) : op_act!(s, 2530, a.params, -1)
     end
     altered || return false
     @inbounds for j in 1:11

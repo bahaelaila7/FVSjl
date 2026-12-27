@@ -290,7 +290,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
             idt = 0; prm = Float32[0, 0, 0]
             for e in evs
                 idt = _ec_date(s, e.date); prm = e.params
-                e.done = Int32(idt == 0 ? 1 : idt)
+                e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
             end
             c.econ_start_year = Int32(idt)
             c.pretend_start_year = c.econ_start_year
@@ -304,7 +304,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
         (idt + before_cuts > c.pretend_end_year) && (c.pretend_start_year = Int32(idt + before_cuts))
         c.pretend_end_year = Int32(round(Int, e.params[1], RoundNearestTiesAway) + idt + before_cuts - 1)
         d = idt + before_cuts
-        e.done = Int32(d == 0 ? 1 : d)
+        e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, idt, e.params, d)
     end
     if before_cuts == 0 && c.pretend_start_year >= c.econ_start_year
         c.is_pretend_active = c.pretend_start_year <= iy && c.pretend_end_year >= iy
@@ -611,7 +611,7 @@ function econ_calc!(s::StandState, icyc::Int)
         idt = 0; prm = Float32[0, 0, 0]
         for e in evs
             idt = _ec_date(s, e.date); prm = e.params
-            e.done = Int32(idt == 0 ? 1 : idt)
+            e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
         end
         if idt > begin_year
             begin_time = begin_year - Int(c.start_year) + 1
@@ -740,7 +740,7 @@ function econ_calc!(s::StandState, icyc::Int)
                 else
                     c.undisc_rev[evnt] = c.undisc_rev[evnt] + e.params[1]
                 end
-                e.done = Int32(d == 0 ? 1 : d)
+                e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, d, e.params, d)
                 c.do_sev && (isc ? (c.spec_cst_cnt += 1) : (c.spec_rvn_cnt += 1))
             end
             cnt = isc ? c.spec_cst_cnt : c.spec_rvn_cnt

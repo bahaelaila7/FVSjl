@@ -274,6 +274,8 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         due = (yr <= idt < yr + per) || (0 < idt < 1000 && idt == fvscyc)
         due || continue
         at.fired = true
+        op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
+        op_del!(s, 1)
         isempty(strip(at.cmdln)) && continue
         ipyr = Int(at.iyr1) + kdt
         # esaddt.f:73-107 — filename stem <KWDFIL>_<NPLT>_<KDT>_<VARACD>, spaces removed from each part.
@@ -290,6 +292,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         end
         isfile(es2) || continue
         ikeep = read_es2!(s, es2, sid)
+        op_done!(s, 1, idt < 1000 ? Int(yr) : idt)
         ikeep == 1 || (try; rm(es2); catch; end)   # esaddt.f:191-195 IKEEP≠1 ⇒ delete
     end
     return nothing
@@ -1920,6 +1923,7 @@ ESNUTR's SPECMULT/HTADJ step (strp/esnutr.f:50-91 = estb/esnutr.f:60-104 = ak/es
 """
 function esnutr_opts!(s::StandState)
     icyc = Int(s.control.cycle) + 1
+    op_done_all!(s, Int(current_cycle_year(s)), 95, 440, 442)
     est = s.estab
     for code in (Int32(95), Int32(442))
         tgt = code == Int32(95) ? est.spec_mult : est.ht_adj
@@ -1995,9 +1999,10 @@ cycle is deleted. Status kept in est.tally_status (index ⇒ KDT done / −1 del
 """
 function esnutr_close_tallies!(s::StandState, icyc::Integer, chosen::Integer, kdt::Integer)
     st = s.estab.tally_status
-    chosen > 0 && (st[chosen] = Int32(kdt))
+    mark(i, y) = (a = s.control.schedule[i]; op_dated!(s, a.icflag, _prep_date(s, a), (a.params[1],), y))      # the report's copy
+    chosen > 0 && (st[chosen] = Int32(kdt); mark(chosen, kdt))
     for code in (Int32(427), Int32(428), Int32(429)), i in _esnutr_opfind(s, code, icyc)
-        st[i] = Int32(-1)
+        st[i] = Int32(-1); mark(i, -1)
     end
     return
 end
@@ -2037,6 +2042,7 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         sort!(pend)
         for (k, (d, i)) in enumerate(pend)
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
+            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1)
         end
         d, i = pend[end]; p = s.control.schedule[i].params[2] / 100f0     # PRMS(1)/100.
         code == Int32(491) ? (zb = Float32(d); pb = p; a3 = 1) : (zm = Float32(d); pm = p; a2 = 1)
@@ -2061,7 +2067,7 @@ function estab_prep_cancel_cycle!(s::StandState)
         (a.icflag == Int32(491) || a.icflag == Int32(493)) || continue
         haskey(st, i) && continue
         d = _prep_date(s, a)
-        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1))
+        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1); op_dated!(s, a.icflag, d, (a.params[2],), -1))
     end
     return
 end
@@ -2119,6 +2125,7 @@ function estab_prep_esnutr!(s::StandState)
     else
         if est.prep_ntally > 0 && kdt - Int(est.prep_idsdat) <= 19
             ntally = Int(est.prep_ntally) + 1
+            op_add!(s, kdt, 427, kdt, (Int(est.prep_idsdat), ntally))      # strp/esnutr.f:254-262
         else
             y1 = Int(current_cycle_year(s))
             npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&

@@ -27,10 +27,12 @@ mutable struct OpCom
     ieva::Int; ievt::Int; ilgnum::Int
     ievact::Vector{NTuple{4,Int32}}    # per group: event, group number, IEVACT(·,4), IEVACT(·,5)
     nevents::Int
+    cyc::Int32                     # the cycle now running, and per activity when it was scheduled or done (cycle, place in FVS's cycle)
+    phase::Vector{Tuple{Int32,Int32}}
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0)
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT))
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -171,6 +173,7 @@ end
 "OPCSET (opcset.f): the activities of cycle `icyc`, by code."
 function op_cset!(s, icyc::Integer)
     o = _opcom(s); o === nothing && return
+    o.cyc = icyc
     o.img1 = Int(o.imgpts[icyc, 1]); o.img1 == 0 && return
     o.img2 = Int(o.imgpts[icyc, 2])
     for i in o.img1:o.img2; o.iopcyc[i] = o.iopsrt[i]; end
@@ -189,7 +192,7 @@ function op_add!(s, idt::Integer, iactk::Integer, istus::Integer, prms = ())
     o = _opcom(s); (o === nothing || idt <= 0) && return
     o.iseqdn += 1; o.iseq[o.imgl] = o.iseqdn
     i = op_new!(s, idt, iactk, prms)
-    (i > 0 && !o.lopevn) && (o.iact[o.imgl-1, 4] = istus)
+    (i > 0 && !o.lopevn) && (o.iact[o.imgl-1, 4] = istus; o.phase[o.imgl-1] = (o.cyc, get(_OP_RANK, Int(iactk), Int32(40))))
     return
 end
 
@@ -201,7 +204,7 @@ function op_schd!(s, idt::Integer, g::Integer)
     for ii in Int(ip1):-1:Int(ip2)
         o.iact[ii, 4] < 0 && continue
         k = o.imgl; o.iopsrt[k] = k; o.idate[k] = idt + o.idate[ii]
-        o.iseqdn += 1; o.iseq[k] = o.iseqdn
+        o.iseqdn += 1; o.iseq[k] = o.iseqdn; o.phase[k] = (o.cyc, s.control.ev_phase == Int32(2) ? Int32(50) : Int32(10))
         for c in 1:5; o.iact[k, c] = o.iact[ii, c]; end
         o.iact[k, 4] = 0
         if o.iact[k, 1] in (33, 427, 428, 429)                          # PRMS(1) = the date the event happened
@@ -239,10 +242,26 @@ function op_find!(s, codes::Integer...)::Int
 end
 op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
                          (Int(o.iact[k, 1]), Int(o.idate[k]), o.iact[k, 2] > 0 ? o.parms[o.iact[k, 2]:o.iact[k, 3]] : Float32[]))
+# FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
+# engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
+const _OP_RANK = Dict{Int,Int32}(
+    120 => 1, 445 => 2, 2430 => 3, 2431 => 3, 2401 => 4, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2606 => 12,   # GRINCR … EVMON, ECSTATUS
+    2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
+    92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
+    2001 => 80, 2006 => 81, 2003 => 82, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
+    2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2506 => 93, 2507 => 94, 2505 => 95, 2550 => 96, 2512 => 97, 2522 => 98,
+    110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,
+    427 => 117, 428 => 117, 429 => 117, 491 => 118, 493 => 119, 430 => 120, 431 => 120, 81 => 125, 90 => 126,                 # ESNUTR, ESTAB, CROWN, CWIDTH
+    443 => 130, 2007 => 131, 80 => 132, 204 => 133)                                                                           # FVS after GRADD
+function _op_mark!(o::OpCom, k::Int, idt::Integer)
+    o.iseqdn += 1; o.iseq[k] = o.iseqdn; c = Int(o.iact[k, 1])
+    o.phase[k] = (o.cyc, get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
+    o.iact[k, 4] = idt == 0 ? 1 : idt
+    return
+end
 function op_done!(s, i::Integer, idt::Integer)
     o = _opcom(s); (o === nothing || i > o.ktodo) && return
-    k = Int(o.iptodo[i]); o.iseqdn += 1; o.iseq[k] = o.iseqdn
-    o.iact[k, 4] = idt == 0 ? 1 : idt
+    _op_mark!(o, Int(o.iptodo[i]), idt)
     return
 end
 op_del!(s, i::Integer) = (o = _opcom(s); (o === nothing || i > o.ktodo) || (o.iact[Int(o.iptodo[i]), 4] = -1); nothing)
@@ -267,3 +286,56 @@ function op_eval!(s, i::Integer, vals)
 end
 "Every activity of these codes due this cycle is done in `year` (a consumer that fires them all)."
 op_done_all!(s, year::Integer, codes::Integer...) = (_opcom(s) === nothing || (for i in 1:op_find!(s, codes...); op_done!(s, i, year); end); nothing)
+
+# This cycle's first activity `code` not yet done, preferably the one with these parameters (the engine names its own copy).
+function _op_row(o::OpCom, code::Integer, prms)
+    o.img1 == 0 && return 0
+    first = 0
+    for i in o.img1:o.img2
+        k = Int(o.iopcyc[i])
+        (Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0) || continue
+        first == 0 && (first = k)
+        n = min(length(prms), Int(o.iact[k, 2]) > 0 ? Int(o.iact[k, 3] - o.iact[k, 2]) + 1 : 0)
+        all(j -> isequal(o.parms[o.iact[k, 2]+j-1], Float32(prms[j])), 1:n) && return k
+    end
+    return first
+end
+"The engine has used (`year`), or refused (`year = -1`), its copy of one activity; `chpr` = parameters written back (OPCHPR)."
+function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing)
+    o = _opcom(s); o === nothing && return
+    k = _op_row(o, code, prms); k == 0 && return
+    if chpr !== nothing && o.iact[k, 2] >= 0
+        o.iact[k, 2] = o.impl; for p in chpr; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
+    end
+    year < 0 ? (o.iact[k, 4] = -1) : _op_mark!(o, k, year)
+    return
+end
+"OPDON2 / OPDEL2 (opget2.f): the same for an activity of any cycle, by code and date."
+function op_dated!(s, code::Integer, date::Integer, prms, year::Integer)
+    o = _opcom(s); o === nothing && return
+    best = 0
+    for ii in 1:o.imgl-1
+        k = Int(o.iopsrt[ii])
+        (Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0 && Int(o.idate[k]) == date) || continue
+        n = min(length(prms), Int(o.iact[k, 2]) > 0 ? Int(o.iact[k, 3] - o.iact[k, 2]) + 1 : 0)
+        m = all(j -> isequal(o.parms[o.iact[k, 2]+j-1], Float32(prms[j])), 1:n)
+        (best == 0 || m) && (best = k); m && break
+    end
+    best == 0 && return
+    year < 0 ? (o.iact[best, 4] = -1) : _op_mark!(o, best, year)
+    return
+end
+"OPEVAL: the PARMS arguments `args` of a waiting activity have these values (`nothing`: undefined, the activity is deleted)."
+function op_parms!(s, args, vals)
+    o = _opcom(s); (o === nothing || o.img1 == 0) && return
+    for i in o.img1:o.img2
+        k = Int(o.iopcyc[i])
+        (o.iact[k, 2] < 0 && o.iact[k, 4] == 0 && o.exprs[-o.iact[k, 2]] === args) || continue
+        o.iact[k, 2] = 0; o.iact[k, 3] = 0
+        vals === nothing && (o.iact[k, 4] = -1; return)
+        isempty(vals) && return
+        o.iact[k, 2] = o.impl; for p in vals; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
+        return
+    end
+    return
+end

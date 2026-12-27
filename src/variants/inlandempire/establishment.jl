@@ -2398,7 +2398,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     if !(est.lautal || est.lingrw || _catchall || _utally || _ucont)
         # NOAUTOES stand: FVS ESNUTR still calls ESTAB for a PLANT/NATURAL due this cycle — with NTALLY=99 in the
         # estb family (esnutr.f:353-355), whose estab.f:223-230 then cancels this cycle's site preps.
-        (_catchall && !estab_ipinfo4(s)) && mr_ifst!(s)
+        (_catchall && !estab_ipinfo4(s)) && (mr_ifst!(s); mr_op_plants!(s))
         estab_ipinfo4(s) || estab_prep_npnats_estb!(s)
         return false
     end
@@ -2477,11 +2477,14 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     fire, _ntally = sched_fire ? (true, sched_ntally) : sched_cancel ? (false, 0) :
         ie_autoes_schedule!(est, icyc, year, next_year, itrn, est.last_xtes, inv_year, npnats,
                             per <= 20 && esnutr_tallies_next_cycle(s, icyc))
+    if fire && !sched_fire && _ntally != 99                               # esnutr.f:281-287, :301-304 OPADD of the automatic tally
+        op_add!(s, kdt, 427, kdt, _ntally == 1 ? (Int(est.idsdat),) : (Int(est.idsdat), _ntally))
+    end
     # esnutr.f:271-275 XTES (ESHAP common, esinit.f:65 = 0): recomputed at every ESNUTR call while LAUTAL from this
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
     _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0
     est.last_xtes = 0f0                       # consume the removal fraction (one cycle only)
-    (fire && !estab_ipinfo4(s)) && mr_ifst!(s)       # esnutr.f:410 IFST=1 after CALL ESTAB
+    (fire && !estab_ipinfo4(s)) && (mr_ifst!(s); mr_op_plants!(s))       # esnutr.f:410 IFST=1 after CALL ESTAB
     (fire && !estab_ipinfo4(s)) || return false      # esnutr.f:376-381: every plot nonstockable ⇒ GOTO 300, no ESTAB
     year in est.autoes_years_done && return false   # AUTOES own re-entry guard
     estab_prep_tally!(s, _ntally, Int(est.idsdat), kdt)   # ESTAB site-prep status: ESETPR (NTALLY=1) / cancel (>1, 99) (NOT establish!'s years_done — a PLANT this cycle must NOT suppress the natural tally, estab.f runs both together)

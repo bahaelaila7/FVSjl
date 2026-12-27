@@ -216,8 +216,10 @@ mutable struct CutsTrial
     pccf::Vector{Float32}        # loaded only while a TCONDMLT point weight is set (`_cut_point_density!`)
     ptpa::Vector{Float32}
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
+    this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
+    chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState
