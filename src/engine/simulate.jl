@@ -2138,8 +2138,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         ie_autoes_establish!(s; fint = fint, esg = es_ctx)   # KT: the same estb estab/esnutr (kt es* = ie first 11 species); CI: estb estab.f/esnutr.f (no-stocking default)
     # ESTAB site-prep status for the non-AUTOES variants' PLANT/NATURAL catch-all ESTAB call (esnutr.f) — bookkeeping
     # only (ECON MECHCST/BURNCST); IE/EM record it inside ie_autoes_establish!.
-    (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa SoutheastAlaska ||
-     s.variant isa CentralIdaho) || estab_prep_esnutr!(s)
+    _own_esnutr(s.variant) || estab_prep_esnutr!(s)
     mr_estab_call!(s)
     establish!(s; fint = fint, pccf_pre = es_pccf_pre, esg = es_ctx)   # ESNUTR — adds scheduled PLANT/NATURAL regen (ICR=0), recomputes density
     ie_flush_pending!(s)                    # IE-family naturals establish! did not reach (none when its plot loop ran)
@@ -2324,8 +2323,8 @@ function run_keyfile(keypath::AbstractString;
         setup_growth!(s)
         compute_volumes!(s)
         rd_refresh_inventory_report!(s)   # BC RDPR (fvs.f:347) reads the inventory VOLS merch WK1 (fvs.f:211)
-        # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. The metric BC/ON stats.f (4
-        # characteristics, metric units, no biomass) is a different routine — not ported.
+        # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
+        # their own stats.f: 4 characteristics, metric units, no biomass.
         stats_res = inventory_stats(s)
         # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
         # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);

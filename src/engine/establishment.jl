@@ -1952,6 +1952,8 @@ function esnutr_opts!(s::StandState)
     return s
 end
 
+"The variants whose tallies ie_autoes_establish! or ak_establish! schedules (`estab.ntally`); the others go through estab_prep_esnutr!."
+_own_esnutr(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa SoutheastAlaska || v isa CentralIdaho
 const _ESN_STALE = "(/'REGENERATION MODEL CANNOT PREDICT REGENERATION TALLIES BEYOND 20 YEARS FROM DATE OF DISTURBANCE',/,'DISTURBANCE DATE=',I6,'  TALLY DATE=',I6,'  TALLY=',I3)"
 "A message of ESNUTR on the main report. The tally decision is evaluated more than once in a cycle; FVS makes it once."
 function _esn_msg(s, icyc::Integer, f::String, list...)
@@ -2009,7 +2011,7 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     end
     isq == 0 && return (chosen = 0, ntodo = 0, ntally = 0, idsdat = 0, stale = false, lone = false)
     idsdat = ydate(best)
-    kdt + 1 - idsdat > 20 && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, Int(s.estab.prep_ntally))   # NTALLY as the last tally left it
+    kdt + 1 - idsdat > 20 && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, Int(_own_esnutr(s.variant) ? s.estab.ntally : s.estab.prep_ntally))   # NTALLY as the last tally left it
     return (chosen = f[isq], ntodo = isq, ntally = 1, idsdat = idsdat, stale = kdt + 1 - idsdat > 20, lone = false)
 end
 

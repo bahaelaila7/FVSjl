@@ -1,0 +1,7 @@
+a_basic 0
+b_nested 20
+c_close 0
+d_rewind 0
+f_process 20
+g_unopened 0
+i_block 20

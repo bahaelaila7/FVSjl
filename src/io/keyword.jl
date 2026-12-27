@@ -50,6 +50,8 @@ end
 "Uppercase a keyword name (UPKEY)."
 upkey(s::AbstractString) = uppercase(s)
 
+const IREAD = 15             # the keyword file's unit (blkdat.f)
+
 """
     KeywordReader(io)
 
@@ -81,10 +83,14 @@ mutable struct KeywordReader
     br_icin::Int32            # 0 = the BLOCK DATA unit
     rep_state::Any            # the stand being read, when a main report is written (KEYRDR echoes comments on JOSTND)
     name::String              # CKEYFN, the keyword file's name on the report
+    iread::Int                # IREAD, the unit `io` reads: IREAD, or the one ADDFILE or CLOSE named
+    icl1::Int                 # ICL1, the unit to go back to at the end of an ADDFILE file (0 = none)
+    streams::Dict{Int,IO}     # the units keywords were read from before, each where it stopped
+    at_end::Bool              # KEYRDR met the end of `io`: a second one means a keyword block met it first
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
     KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0), nothing, "")
+                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
@@ -92,8 +98,6 @@ function KeywordReader(io::IO)
     content = replace(read(io, String), "\r\n" => "\n", "\r" => "\n")
     KeywordReader(IOBuffer(content), 0, false)
 end
-
-const IREAD = 15             # the keyword file's unit (blkdat.f)
 
 """
     unit_reader(kr, unit) -> next!
@@ -109,6 +113,23 @@ function unit_reader(kr::KeywordReader, unit::Int, path::AbstractString = get(kr
         kr.unit_pos[unit] = pos
         return lines[pos]
     end
+end
+
+"""
+    switch_input!(kr, unit)
+
+IREAD = `unit`: the next keywords come from that unit, from where its earlier reads stopped.
+"""
+function switch_input!(kr::KeywordReader, unit::Int)
+    unit == kr.iread && return
+    kr.streams[kr.iread] = kr.io
+    kr.io = get!(kr.streams, unit) do
+        next! = unit_reader(kr, unit); b = IOBuffer()
+        while (l = next!()) !== nothing; println(b, l); end
+        seekstart(b)
+    end
+    kr.iread = unit; kr.at_end = false
+    return
 end
 
 @inline _looks_numeric(field::AbstractString) =
@@ -160,7 +181,7 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
 function read_keyword!(r::KeywordReader)
     lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
-        eof(r.io) && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
+        eof(r.io) && (r.at_end = true; return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0))
         record = readline(r.io)
         r.record_count += 1
 

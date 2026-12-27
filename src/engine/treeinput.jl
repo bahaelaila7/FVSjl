@@ -42,7 +42,7 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         # TREEDATA in the .key itself (initre.f: TREEDATA with no separate file ⇒ records embedded
         # in the keyword stream, read until -999). `kr` is the keyword reader; consuming its `io`
         # here advances it past the records + terminator so the outer keyword loop resumes correctly.
-        lines = if isfile(path) && !(inline && kr.istdat == IREAD)
+        lines = if isfile(path) && !(inline && kr.istdat == kr.iread)
             kr === nothing ? eachline(path) : _unit_lines(unit_reader(kr, kr.istdat, path))
         elseif inline
             ls = String[]

@@ -57,7 +57,7 @@ function variant_from_code(code::AbstractString)
     (c == "WS" || c == "WESTSIERRA" || c == "WEST SIERRA" || c == "WESTERN SIERRA NEVADA") && return WestSierra()
     (c == "OP" || c == "OLYMPIC") && return Olympic()
     (c == "ON" || c == "ONTARIO") && return Ontario()
-    error("unknown FVS variant '$code' (supported: SN = Southern, NE = Northeast, CS = Central States, LS = Lake States, CR = Central Rockies, KT = Kootenai, IE = Inland Empire, EM = Eastern Montana, TT = Teton, UT = Utah, BM = Blue Mountains)")
+    error("unknown FVS variant '$code' (supported: AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS)")
 end
 
 """Number of species in the variant (SN=90, NE=108). Array capacity is MAXSP (the max)."""

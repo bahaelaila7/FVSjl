@@ -358,6 +358,14 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         final_row = last, mai_zero = mai_zero)
         s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
         s.control.ev_row = r
+        # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
+        # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
+        # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
+        if c == 0 && s.cover !== nothing && s.cover.active
+            compute_density!(s)
+            cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
+            cover_cvcnop!(s.cover, s, inventory_fint(s))
+        end
         c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
         # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
         # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
@@ -385,13 +393,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         let snap = get(task_local_storage(), :fvsjl_snapshot_hook, nothing)
             snap === nothing || snap(s, r.year, c)
         end
-        # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
-        # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
-        # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
-        if s.cover !== nothing && s.cover.active
+        if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
             compute_density!(s)
-            c == 0 && cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-            cover_cvcnop!(s.cover, s, c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1))
+            cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
         end
         # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
         # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
