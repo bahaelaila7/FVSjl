@@ -634,7 +634,7 @@ function mr_cuts_open!(s, acts, yr::Integer)
     end
     return idx
 end
-function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32)
+function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32, begun::Bool = false)
     (isempty(ops) || ops[i] == 0) && return
     o = _opcom(s); r = ops[i]; ic = Int(act.icflag)
     if !isnan(eff) && o.iact[r, 2] > 0                                    # OPCHPR (…,6,PRMS): PRMS as OPGET gave them, one changed
@@ -644,7 +644,8 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
         p[j] = eff
         o.iact[r, 2] = o.impl; for v in p; o.parms[o.impl] = v; o.impl += 1; end; o.iact[r, 3] = o.impl - 1
     end
-    (ok || ic == 1) ? _op_mark!(o, r, yr) : (o.iact[r, 4] = -1)
+    (ok || ic == 1 || begun) && _op_mark!(o, r, yr)                       # OPDONE (cuts.f:1014) gives it a new place in the list,
+    (ok || ic == 1) || (o.iact[r, 4] = -1)                                # OPDEL1 (:1006, :1526) does not
     return
 end
 function mr_cuts_cancel!(s, ops::Vector{Int})

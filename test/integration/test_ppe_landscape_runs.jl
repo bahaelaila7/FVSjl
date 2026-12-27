@@ -40,12 +40,28 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     @test nh(joinpath(PPE_LAND.dir["t1"], "f31")) == nh(joinpath(PPE_LAND.fix, "t1.f31"))
 end
 
+@testset "PPE: FVS's own example ECPP.KEY" begin
+    # x: ADDSTAND, PROJECT, YIELDS; a thinned stand, a shelterwood and a planted stand. The planted stand is today's program's for all 15
+    # cycles; that program moved by about 1% from 2014 after the fourth cycle, and the composites follow.
+    f(x, k) = filter(l -> startswith(l, k), x)
+    a, b = ppe_land_pair("x")
+    @test length(f(b, "ACT ")) > 30 && f(a, "ACT ") == f(b, "ACT ")
+    for k in ("ROW ", "CMP"), (x, y) in zip(f(a, k), f(b, k))
+        x == y && continue
+        p, q = split(x), split(y)
+        @test length(p) == length(q) && parse(Int, p[2]) >= 2030
+        @test all(((u, v),) -> u == v || abs(parse(Float64, u) - parse(Float64, v)) <= 4, zip(p, q))
+    end
+    @test length(f(a, "ROW ")) == length(f(b, "ROW ")) && length(f(a, "CMP")) == length(f(b, "CMP"))
+    @test count(f(a, "ROW ") .!= f(b, "ROW ")) <= 12
+end
+
 @testset "PPE external selection (fire potential to a program, choice and activities back)" begin
     # q6: a program gives the priorities; q7: another one also sends activities back, among them a fire in 2005, whose mortality FVS has
     # changed since 2014: the stands with it are compared up to there
     f(x) = filter(l -> startswith(l, "ROW ") || startswith(l, "CMP") || startswith(l, "ACT "), x)
     a, b = ppe_land_pair("q6")
-    @test length(f(a)) == 48 && f(a) == f(b)
+    @test length(f(a)) == 51 && f(a) == f(b)
     a, b = ppe_land_pair("q7")
     late(l) = occursin(r"^(ROW|CMP) 20[123]0", l)
     @test f(a)[.!late.(f(a))] == f(b)[.!late.(f(b))]
@@ -86,6 +102,9 @@ end
     @test length(d) == 1 && findall(d[1][1] .!= d[1][2]) == [10]
     ys(x) = [split(l)[1] for l in x if occursin(r"^\d{4} +\d+\.\d\d +\d+\.\d ", l)]                 # the years of the fuels report, stand by stand
     @test length(ys(a)) == 11 && ys(a) == ys(b)
+    # litter, which the fuels take over from the crowns after each branch (ppe_again!: 4.94 and 0.00 without it); FVS changed the rest since
+    lit(x) = [parse(Float64, split(l)[2]) for l in x if occursin(r"^\d{4} +\d+\.\d\d +\d+\.\d ", l)]
+    @test all(abs.(lit(a) .- lit(b)) .<= 0.021)
 end
 
 @testset "PPE density of the neighbours in the variants that had it" begin

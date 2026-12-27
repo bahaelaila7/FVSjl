@@ -501,7 +501,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
         end
         ic in _CUT_METHOD_FLAGS || (mr_cut_done!(s, ops, ai, act, yr, true); continue)
-        k.this = 0f0; k.chpr = NaN32
+        k.this = 0f0; k.chpr = NaN32; k.begun = ic == Int32(7)   # THINPRSC: REMOVE = 99999 (cuts.f:350)
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
@@ -520,7 +520,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
-        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr)
+        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr, k.begun)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0
@@ -700,8 +700,11 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     grps = s.control.sp_groups                         # SPGROUP table (for ispcut<0)
     wk4 = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext   # pre-thin PROB copy (THINQFA: the shared WK4)
     cstock = _clsstk(s, wk4, n, jtyp, ispcut, dlo, dhi, hlo, hhi, grps)
+    s.control.cuts.begun = cstock <= 0f0 || cstock > ctpa + cba            # no tree in the class: REMOVE stays 99999
     cstock <= 0f0 && return nothing
     remove = cstock - (ctpa + cba)
+    # cuts.f:740-754: the efficiency is written back (OPCHPR) also when the class is already below its target: PRMS(3) = 0
+    (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = max(0f0, min(1f0, remove / cstock)))
     remove <= 0f0 && return nothing
     # FVS removes PROB·CUTEFF (cuts.f:1204, PRMS(3)=field 4) per record, accumulating to the
     # REMOVE budget (=cstock−residual). With a residual target the budget binds, so the uniform
@@ -710,7 +713,6 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # there the input efficiency caps it (blank field ⇒ the global CUTEFF, default 1.0).
     eff_cap = (ctpa + cba) > 0f0 ? 1f0 : (_eff > 0f0 ? _eff : s.control.cut_eff)
     cuteff = min(eff_cap, remove / cstock)
-    (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = cuteff)      # cuts.f:754 OPCHPR (PRMS(3))
 
     # removed totals (per-acre, gross): Σ prem·{1, CFV, MCFV, SCFV, BFV}
     totcut = 0f0

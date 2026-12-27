@@ -857,6 +857,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
               (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)) &&
               _estab_species_ok(s, a)]
+    sort!(due; by = a -> act_year(s, a.year), alg = MergeSort)              # OPFIND's list is in date order, not in card order
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
     # DUPNPT/IDUP and so the regen record count + its per-record RNG draws.
@@ -1022,7 +1023,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # record count and the ESRANN draw count scale with NPTIDS. (ptree already divides by
     # dupnpt = NPTIDS·idup, so the planted TPA is conserved across all the records.)
     _ie_first2 = Dict{Int,Float32}()   # IE PLANT-height DILATE = FIRST(2,sp) accumulator (estab.f:181 init 0.1, :1039 sqrt); IE branch only
-    # strp estab.f (TT/UT): GENTIM=FINT−5 once before the plot loop (:317); each PLANT resets it to FINT−DELAY−5
+    # strp estab.f (all its variants): GENTIM=FINT−5 once before the plot loop (:317); each PLANT resets it to FINT−DELAY−5
     # (:508-512) AFTER its ESSUBH call, so the next PLANT's ESSUBH AGE (essubh.f:70) reads the previous one's value.
     _gchain = Float32(gentim)
     _gch_e = Float32(max(per - 5, 0))  # IE/EM estab.f GENTIM chain (:448 FINT−5, reset after every PLANT :1053-1058)
@@ -1119,6 +1120,11 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             delay  = pyr - Int(yr)
             trage  = a.params[4] < 0.5f0 ? 2f0 : a.params[4]; trage > 10f0 && (trage = 10f0)
             age = Float32(per) - Float32(delay) - Float32(gentim) + trage; age < 1f0 && (age = 1f0)
+            if _strp_abirth(s.variant) || s.variant isa Southern
+                # {sn,bm,ec,so,ws,strp}/essubh.f: DELAY rounded, -3..TIME; AGE=TIME-DELAY-GENTIM+TRAGE with the GENTIM that the
+                # PLANT before this one left (strp/estab.f:317, 508-512). MEASURED FVSec_up: planted in year 3 of a 10-year cycle.
+                age = Float32(per) - Float32(clamp(delay, -3, per)) - _gchain + trage; age < 1f0 && (age = 1f0)
+            end
             si  = s.plot.sp_site_index[sp]
             # ESSUBH base height (essubh.f:73-82). NE uses its OWN formula — NOT the site-curve height at the
             # tree age: a per-species reference age CARAGE (essubh.f MAPNE, distinct from the htcalc curve map),
@@ -1218,6 +1224,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # UT growth straddle #206, which is present even in the unthinned control stand.)
                 _UT_ESSUBH_HHT[sp]
             elseif s.variant isa EasternMontana
+                _ie_first2[sp] = sqrt(get(_ie_first2, sp, 0.1f0))      # estb/estab.f:1039 FIRST(2,sp), read above as _dil_last (MEASURED FVSem_up)
                 # EM subsequent/planted base height (em/essubh.f, deterministic EXP(PN)). IHTSER from the habitat
                 # code bracket search; IPHY=3 / IPREP=1 defaults (esplt2.f). BAA=overstory competition BA clamp[1,400].
                 _slo = s.plot.slope
@@ -1323,7 +1330,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 hht < es_xmin[sp] && (hht = es_xmin[sp])           # default/natural floor XMIN (estab.f:1037)
             end
             hht > es_hhtmax[sp] && (hht = es_hhtmax[sp])
-            if s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario   # strp estab.f:508-512 GENTIM reset (chain)
+            if s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario || s.variant isa Southern || _strp_abirth(s.variant)   # strp estab.f:508-512 GENTIM reset (chain)
                 _pdg = Float32(clamp(delay, -3, per))
                 _gchain = (Float32(per) - _pdg) < 5f0 ? 0f0 : Float32(per) - _pdg - 5f0
             end
@@ -1402,7 +1409,8 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                                       s.variant isa BritishColumbia || s.variant isa Klamath ||   # nc estab.f = strp's
                                       s.variant isa Ontario ||      # metric/strp/estab.f:626-631
                                       s.variant isa CentralStates || s.variant isa LakeStates ||   # {cs,ls,ne}/estab.f:508-520 after
-                                      s.variant isa Northeast       # {cs,ls,ne}/essubh.f DELAY→INT(+.5)≥−3, TRAGE=TIME−DELAY
+                                      s.variant isa Northeast ||    # {cs,ls,ne}/essubh.f DELAY→INT(+.5)≥−3, TRAGE=TIME−DELAY
+                                      s.variant isa Southern        # sn/essubh.f:53-61 the same, strp/estab.f:508-516
                     _pd = Float32(clamp(delay, -3, per))
                     _pgen = (Float32(per) - _pd) < 5f0 ? 0f0 : Float32(per) - _pd - 5f0
                     min(Float32(per) - _pd, _pgen) / (_pgen + 0.0001f0)
@@ -1751,7 +1759,41 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
         # {oc,op}/regent.f:215 IORG(I)=0 for every record REGENT(LESTB) grows (a new seedling is not a valid ORGANON tree); IORG is a
         # SLOT-indexed COMMON, so without this a new record inherits the slot's stale flag (a planted RC read IORG=1, CR2=0 ⇒ ICR 1).
         (oc_estab || op_estab) && i <= length(s.calib.op_iorg) && (s.calib.op_iorg[i] = Int32(0))
-        if sn_estab
+        if sn_estab && per > 5
+            # sn/regent.f:105-113, 134 LESTB with FINT > 5: the new record grows for FNT = FINT-5 years (SCALE = FNT/REGYR), XWT = 0,
+            # one height draw (:208-222), then the DBH step from the booked D = 0.1 (:236-277), DGBND, and strp/esgent.f:51-65.
+            # MEASURED FVSsn_up, planted in a 10-year cycle: 13.7 ft of growth after the 20 ft of ESSUBH; none was given here.
+            sp = Int(t.species[i]); h = t.height[i]; si = s.plot.sp_site_index[sp]
+            bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5])
+            montane = !isempty(s.plot.eco_unit) && s.plot.eco_unit[1] == 'M'
+            htmax_e = htcalc_htmax(bc, sp, si, montane)
+            htgr = 0.1f0
+            if htmax_e - h > 1f0
+                rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
+                con = rhcon * fexp(s.calib.htg_cor_small[sp])
+                incr = htcalc_incr(bc, sp, si, htcalc_age(bc, sp, si, h, montane), montane)
+                htgr = max(incr * con * (Float32(per - 5) / 5f0) * active_multiplier(s.control, :regh, sp, Int(yr)), 0.1f0)
+            end
+            if s.control.dg_stddev_bound >= 1f0
+                rh = 0f0
+                while true; rh = bachlo(s.rng, 0f0, 1f0); -1f0 <= rh <= 1f0 && break; end
+                htgr = max(htgr + rh * 0.1f0 * htgr, 0.1f0)
+            end
+            (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
+            hk = h + htgr; d0 = 0.1f0
+            if hk <= 4.5f0
+                dgk = 0f0; dbhk = d0 + 0.001f0 * hk
+            else
+                w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, d0, h, hk)
+                dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor) : w[2]
+                dbhk < sn_rdiam[sp] && (dbhk = sn_rdiam[sp])
+                dbhk += 0.001f0 * hk; dgk = dbhk
+                (dbhk + dgk) < sn_rdiam[sp] && (dgk = sn_rdiam[sp] - dbhk)
+            end
+            t.dbh[i] = dbhk
+            t.diam_growth[i] = dg_bound(sn_dlo, sn_dhi, sp, dbhk, dgk, s.control.sp_size_cap)
+            esgent_finish!(t, i, htgr, _ES_HHTMAX[sp])
+        elseif sn_estab
             # sn/regent.f LESTB DG: HK>4.5 ⇒ DG(K)=DBH(K) (the dubbed DBH, already booked), DIAM floor, DGBND (regent.f
             # :160-165,:186); HK≤4.5 ⇒ DG=0. Then strp/esgent.f:20-27: WK4<1 with HT≥4.5 ⇒ DG=DBH·(HT/HTEMP) = DBH (HTG=0,
             # LSKIPH). Only the reported DG and ESCPRS's COMPRS class variable 5 (comprs.f:186) read it before the next

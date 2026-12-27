@@ -356,6 +356,7 @@ function ppe_instnd!(P::PpeRun)
     c.ev_x.ppe = PpeLink(P, ist); c.es_iprint = Int32(0)                  # esinit.f:50: PPE prints no regeneration tables by default
     kr.rep_state = s
     tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
+    prev === nothing || copyto!(c.ipvec, prev.control.ipvec)             # IPVEC, as in read_stand
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))

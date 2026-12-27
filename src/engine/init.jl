@@ -401,6 +401,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         kr.rep_state = s; kr.heading_done = false
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
+    prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     r.dbsinit = s.control.dbs_inited
     r.done = reason !== :process
