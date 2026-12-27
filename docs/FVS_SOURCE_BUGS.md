@@ -1958,7 +1958,7 @@ To decide which to run, today's sources were linked with the models (test/fixtur
 | Douglas-fir beetle (DFB) | no defect found | runs, matches the linked build |
 | Mountain pine beetle (MPB), rate of loss | no defect found | runs, matches |
 | Budworm (WSBW), DEFOL | runs clean; the keyword echo reads past an 80-character record (bwekrd.f:101, unused fields) | runs, matches |
-| White pine blister rust (BRUST) | RUSTINDX method 3 stops with SIGFPE at wpbr/brical.f:60 | runs |
+| White pine blister rust (BRUST) | small defects, listed below; no wrong result with the default options | runs, matches (IE, CR, SO) |
 | Tussock moth (DFTM) | does not link (inscyc.f:76, :88 call the removed PPECYC); BIOMASS method 2 divides 0/0 at tmcoup.f:330; JTRUNK is not reset per tree (tmcoup.f:734-806), so the trees after a top-killed one keep their crown | rejected, FVS11 as live |
 | MPB, POPDYN | emerg.f:25 and ptint.f:29 rely on unsaved locals; the build stops on 9 of 10 stands | option rejected |
 | WSBW, GENDEFOL | bwewea.f and bwedie.f:98 rely on unsaved locals, so weather and kills are arbitrary; FORMAT 1820/1822 lack a comma | option rejected |
@@ -1972,9 +1972,21 @@ FVS behaviour that FVSjl reproduces as is:
   BWEEST (bweest.f) takes the minimum over all three. The establishment model then sees an outbreak whatever the DEFOL percentages are.
 - BWEPDM's PCTK = ITRUNC/NORMHT is an integer division, so it is 0 for every tree with top kill.
 - The CURRMORT, QVALUES and INITMORT cards of MPB have a second record for classes 8-10.
+- Blister rust: an EXSPECS minimum DBH scheduled as an activity is used as centimetres without conversion from inches (brtreg.f:183).
+- Blister rust: DEVFACT and STOCK index the two-host arrays DFACT(KSP,·), PRPSTK and RESIST by FVS species number (brin.f:912-947, 1175-1184), so
+  a card for a species above 2 writes elsewhere in the common block.
+- Blister rust: BRCSTA always walks the trees of species 1 (`I1=ISCT(1,1)`, brcsta.f:119), whichever host it is processing.
+- Blister rust: TRIPLE calls `BRTRIP(ITFN,I,0.6)` (triple.f:139) after ITFN already holds the lower record, so that record is written twice and
+  the original keeps its values.
 
-Validation: 194 runs in IE EM SO BM TT, with fire, thinning, NOTRIPLE, a 5-year cycle and mistletoe: FVS_Summary, FVS_TreeList and FVS_StrClass
-identical in every cell to the build with static locals. 37 of them are goldens (test/integration/test_insects.jl).
+Where the blister rust code stops, FVSjl goes on: PIMAX underflows when DFACT(1,1) is 0 (brtreg.f:322); RUSTINDX 3 underflows far from the peak
+age (brical.f:60). From reading only, not run: RUSTINDX 4 takes the LOG of a non-positive number up to the peak age (brical.f:63), and
+the redraw at brstyp.f:242 never ends once every stock type has met its target.
+
+Validation: 344 runs in the 11 variants BM CI CR EC EM IE KT PN SO TT UT, with fire, thinning, NOTRIPLE, a 5-year cycle and mistletoe:
+FVS_Summary, FVS_TreeList and FVS_StrClass identical in every cell to the build with static locals. 48 of them are goldens
+(test/integration/test_insects.jl). Blister rust: 504 of 507 runs in IE, CR and SO identical in every table but FVS_Cases; the other three are stops at
+brtreg.f:322. 49 are goldens (test/integration/test_brust.jl). Its text reports (BROUT, BRTLST, BRCLST) are not written. BC never had an X source list, so there is nothing to compare its insect runs with.
 **Divergence from stock FVS:** a stock program answers DFB, MPB, WSBW and BRUST blocks with FVS11 (or silently) and projects the stand without
 insects; FVSjl runs these models in the western variants that had them.
 

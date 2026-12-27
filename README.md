@@ -54,11 +54,10 @@ Fortran oracle:
 - **FVS-Climate**
 - **Dwarf mistletoe** (MISTOE)
 - **Western Root Disease** (WRD)
-- **Insect & beetle models** — Douglas-fir beetle (DFB), tussock moth (DFTM), mountain
-  pine beetle (MPB), western spruce budworm (WSBWE), and the **WWPB** western pine beetle
-  with the **PPE** parallel-processing landscape harness. The stock western builds do not link DFB, DFTM, MPB, BRUST or
-  WSBWE (their keywords raise FVS11 there). Against private builds of the original code, DFTM, WSBWE and MPB's POPDYN are
-  **not correct yet**; see [Known open items](docs/CERTIFICATION_STATUS.md#known-open-items-2026-12-25)
+- **Insect & disease models** the stock builds no longer link: Douglas-fir beetle (DFB), mountain pine beetle (MPB, rate of
+  loss), western spruce budworm (WSBW, DEFOL) and white pine blister rust (BRUST). Tussock moth (DFTM), westwide pine
+  beetle (BMIN), MPB POPDYN and budworm GENDEFOL/SETPRBIO are rejected with FVS11, as FVS does, because the FVS code behind
+  them is defective or no longer builds; see [FVS_SOURCE_BUGS](docs/FVS_SOURCE_BUGS.md)
 - **COVER** canopy/shrub cover
 - **DBS** database output tables (FFE, carbon, structure, mistletoe, root disease, …)
 - **Establishment / regeneration** (AUTOES, PLANT, NATURAL, SPROUT, site prep, …)

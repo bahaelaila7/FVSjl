@@ -56,33 +56,22 @@ CS/LS/NE/OC/OP/ON entered the tiered suite on 2026-10-05; before that they were 
 keyword-coverage tests and (CS/LS/NE) the FIA full-population `.sum` sweep, which a per-cell tiered comparison is much
 stricter than.
 
-## Known open items (2026-12-25)
+## Known open items (2026-12-27)
 
 These must be closed before the certification sweep.
 
 | Item | What is known |
 |---|---|
-| GROWTH card with measurement periods other than the default | FVS_CalibStats, FVS_Summary and FVS_TreeList differ from live with `GROWTH 2 5 2 5 5` and `TIMEINT 5` in the variants compared so far (AK BC BM CA CI CR); CS, EC and EM also differ with `GROWTH 0 10 0 10 5`; CR differs in one CalibStats row with `GROWTH 3 5 3 10 10`. The other variants are not compared yet |
-| A tree file whose last record is rejected | live keeps that record's values in the next free slot, FVSjl uses 0 (seen on one WS stand). A fix is written but not tested |
-| USECFIM / CFIMCALC (BC, ON) | not ported. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
-| Insect models in the western variants | see below |
-| A planting stand that stops live LS | SIGFPE at varmrt.f:142, not examined |
+| USECFIM / CFIMCALC (BC, ON) | port in progress. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
+| White pine blister rust (BRUST) in IE and CR | differs from the original code on one stand each; being fixed. SO agrees |
 
-**Insect models.** The stock western builds do not link DFB, DFTM, MPB, BRUST or WSBWE and reject their keywords (FVS11); FVSjl still
-accepts them. They were compared on 2026-12-25 with private builds that link the original FVS code:
+Closed since 2026-12-25: GROWTH measurement periods with inventory dead (all variants), a tree file whose last record is rejected, the insect
+models, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
+traps-off run).
 
-| Model | FVSjl against the original code |
-|---|---|
-| DFB | the Summary table agrees, except with WINDTHR, which FVSjl ignores outside IE and PN and handles wrongly in IE |
-| MPB, default model | the Summary table agrees in 12 of 13 runs; the exception uses INITMORT |
-| MPB with POPDYN | **wrong**. The FVS code itself is defective (values not kept between calls) |
-| BRUST | agrees in SO; differs in IE and CR (one stand each) |
-| DFTM | **wrong**: with default options it kills no trees. The FVS code also has defects |
-| WSBWE with DEFOL | **wrong**: 8 of 8 runs differ |
-| WSBWE with GENDEFOL | **wrong**. The FVS code itself is defective |
-| WWPB (BMIN) | not compared with an original build in this round |
-
-Planned: keep a model only where the FVS code is sound and FVSjl matches it; reject the keyword as live does everywhere else.
+**Insect models.** The stock builds do not link them. FVSjl runs the ones whose FVS code is sound (Douglas-fir beetle, mountain pine beetle's rate
+of loss, budworm DEFOL, blister rust) and rejects the rest with FVS11 as live does (tussock moth, BMIN, POPDYN, GENDEFOL, SETPRBIO). Reasons and
+validation: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
 ## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)
 
