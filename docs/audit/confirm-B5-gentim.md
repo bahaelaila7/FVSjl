@@ -1,5 +1,7 @@
 # B5 — establishment GENTIM: `yr − idsdat` vs FVS `max(FINT−5, 0)`
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 **Verdict: CONFIRMED** (semantic mismatch; masked in the current suite by the XMIN floor and by the TREEHT-specified branch).
 
 ## The two implementations

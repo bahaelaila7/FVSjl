@@ -1,5 +1,21 @@
 # KT (Kootenai/Kaniksu/Tally Lake) variant port — audit log
 
+> **Historical record** (last worked on 2026-08-01). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+KT is the Kootenai, Kaniksu and Tally Lake variant, with 11 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/kootenai/` (13 files), data in `data/kootenai/`.
+- **Comparison with live FVS:** the reference program is `FVSkt_up`. The tiered suite (`test/fixtures/tiered/kt/`) has 10 stands under all 11 regimes: 110 cases, 666,684 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty. FIA has no KT stands, so IE stands of forests 110, 113 and 114 are used.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: mountain pine beetle (rate of loss). Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_kt_ktt01_live.jl`, `test_kt_match.jl`, `test_kt_grinit_defaults.jl`, `test_kt_crwidth.jl`.
+- **Items the record below calls open, now closed:** geographic location codes (`site_index.jl`), the density feedback of small trees (`regent.jl`), board feet, establishment and fire.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** stand 753200841290487, named in the log, was not re-checked. KT has no FIA sweep of its own.
+
+## Port record
+
 Branch `kt-variant-port`. First of the western Rockies cluster (KT/IE/EM/BM/TT/UT). KT uses the STANDARD
 WESTERN WYKOFF DDS (kt/dgf.f: DGLD/DGCR/DGCRSQ/DGDBAL/DGHAB(9)/DGFOR(7)/DGDS/DGEL/DGEL2/DGSASP, no CALL GEMDG)
 — NOT CR's GENGYM. Each western-cluster variant = discount of BOTH the eastern SN/NE/CS/LS Wykoff-DDS engine

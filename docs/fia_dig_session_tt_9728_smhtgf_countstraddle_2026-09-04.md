@@ -1,5 +1,7 @@
 # Dig session — TT forward sweep 8025→9728 (population close): 25 escalated structure_densephase (2026-09-04)
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Sweep agent, branch `wt/western-sweep`, engine synced to master ab67d239 (src diff vs master EMPTY).
 Oracle: `/workspace/.ttwork/FVStt_clean` (ledger default; `FVStt_g16` also relinked).
 

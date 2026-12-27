@@ -1,5 +1,7 @@
 # TOLERANCE-CORNER CAMPAIGN — corner every one of the 140 @test_broken to its EXACT divergent Fortran primitive
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 For EACH of the 140 runtime `@test_broken`, find and prove the SINGLE low-level operation where FVSjl first
 diverges from live Fortran. Then classify:

@@ -1,5 +1,7 @@
 # NE Semantic-Faithfulness Audit — Issues List
 
+> **Historical record** (last worked on 2026-06-30). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Campaign of parallel agents auditing each ported NE chunk by **reading the code semantics** vs the FVS
 Fortran source (NOT runtime tracing), upstream-first. Each suspected divergence is logged here, then
 verified against the source and fixed. Per directive: **a semantic-certain fix that regresses other tests

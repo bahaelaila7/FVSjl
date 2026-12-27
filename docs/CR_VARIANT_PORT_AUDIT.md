@@ -1,5 +1,21 @@
 # CR (Central Rockies) variant port — audit log
 
+> **Historical record** (last worked on 2026-08-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+CR is the Central Rockies variant, with 38 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/centralrockies/` (9 files), data in `data/centralrockies/`.
+- **Comparison with live FVS:** the reference program is `FVScr_up`. The tiered suite (`test/fixtures/tiered/cr/`) has 10 stands under all 11 regimes: 110 cases, 435,352 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle, mountain pine beetle (rate of loss) and white pine blister rust. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_cr_cyc1_heights.jl`, `test_cr_r2woodland.jl`, `test_cr_simfire1.jl`; blister rust cases in `test/fixtures/brust`.
+- **Items the record below calls open, now closed:** the fuel model rules by cover type (`fuel_model.jl`), site and forest defaults (`site_index.jl`), crown biomass for all species groups (`cr_crown_biomass.jl`), and the site species code that is not a CR species (bug #10: `fia_database.jl` now matches the variant's own codes only and otherwise gives the site index to all species, as `dbsstandin.f` does). The log accepts a difference in random number order as not removable; the tiered fire and planting cases show none.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The missing part includes the blister rust reports (BROUT, BRTLST, BRCLST). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** 89 FIA stands are named in the log. The December 2026 sweep reached 40 of them and all 40 were equal. The other 49 were not re-checked, among them 1587166377290487, 2602547010690 and 190851682020004.
+
+## Port record
+
 Charter/doctrine: docs/CR_VARIANT_PORT_GOAL.md. Branch: cr-variant-port. Oracle: tmp/oracles/FVScr_new
 (relinked from bin/FVScr_buildDir/*.o, 12.7 MB; runs — prints the FVS banner). Test keyfiles: tests/FVScr/*.key.
 

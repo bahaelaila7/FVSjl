@@ -1,5 +1,7 @@
 # Bandaid Audit — Volume (Clark R8/R9, CFVOL/NATCRS, board-ft, topkill/Behre)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module files audited:
 - `/workspace/FVSjl/src/engine/volume.jl` (VOLS/CFVOL driver + CFTOPK/BFTOPK + CRATET height dubbing + VOLUME/BFVOLUME overrides + defect)
 - `/workspace/FVSjl/src/engine/r8clark_vol.jl` (`_R8CLARK_VOL`, the R8 New-Clark taper, Scribner board feet)

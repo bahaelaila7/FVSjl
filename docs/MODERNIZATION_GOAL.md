@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl modernization campaign
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Make **FVSjl** a *modern, maintainable, idiomatic-Julia, allocation-free-in-the-memory-path,
 massively-parallelizable (Struct-of-Arrays)* implementation that is a **100% drop-in replacement for

@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl Northeast (NE) variant port
 
+> **Historical record** (last worked on 2026-06-29). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Port FVS **Northeast (NE)** into FVSjl as a *semantically faithful* drop-in for the live
 Fortran **FVSne** — the same standard that made Southern a validated drop-in (tag

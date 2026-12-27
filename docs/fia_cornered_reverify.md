@@ -1,5 +1,7 @@
 # Re-verification of the FIA "cornered" (ulp_class) bucket — per-tree audit (2026-07-18)
 
+> **Historical record** (last worked on 2026-07-18). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Question (user directive):** are ALL non-bit-exact FIA stands *irreducible* (fp-ulp / cornered primitive),
 or do real reducible growth divergences hide in the auto-cornered bucket?
 

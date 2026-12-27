@@ -1,5 +1,7 @@
 # EM — FLAGGED (NOT cornered) potential real bug: 342Ad semi-desert establishment UNDER-production (2026-09-05)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7. Found at cap-7 of the EM FIA sweep.
 
 ## What

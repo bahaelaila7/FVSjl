@@ -1,3 +1,20 @@
+# UT (Utah) variant port — audit log
+
+> **Historical record** (last worked on 2026-08-07). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+UT is the Utah variant, with 24 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/utah/` (13 files), data in `data/utah/`.
+- **Comparison with live FVS:** the reference program is `FVSut_up`. The tiered suite (`test/fixtures/tiered/ut/`) has 10 stands under all 11 regimes: 110 cases, 520,506 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle and mountain pine beetle (rate of loss). Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_ut_mortality.jl`, `test_ut_sprout.jl`, `test_ut_crwidth.jl`.
+- **Items the record below calls open, now closed:** the low diameter growth of dense woodland: stand 434206325489998, measured in the log, was equal to live FVS in the sweep of 2026-12-20.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
 
 ## 2026-08-06 — #147 VERIFIED FIXED (woodland mortality bit-exact); SEPARATE woodland-DG lead surfaced
 Bounded verification of the #147 "UT dense woodland-seedling mortality OVER-KILL ~4×" (tracker still shows pending;

@@ -1,5 +1,7 @@
 # ACTIVE GOAL — PPE port + AUTOES fix + ESTAB report-keywords (FVSjl)
 
+> **Historical record** (last worked on 2026-08-23). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 USER 2026-08-23: "implement the recovered PPE, do that and all the other actionable items."
 Branch: kt-variant-port. Doctrine UNCHANGED: bit-exact-or-cornered per chunk vs the LIVE relinked oracle;
 MEASURE (g16 single-.o dump-replay, instrumented .sum byte-identical first); glibc libm ccall for Float32

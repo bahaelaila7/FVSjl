@@ -1,5 +1,7 @@
 # Western FVS variant cluster + extensions — consolidated status (2026-08-07)
 
+> **Historical record** (last worked on 2026-08-07). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Handoff/assessment for the off-switch decision (`touch docs/WESTERN_ROLLOUT_COMPLETE` — USER's call).
 This is an ASSESSMENT, not a done-flag. The rollout is at the "bit-exact-or-cornered" bar; the residuals below
 are each either an accepted cornered primitive or a scoped, justified deferral.

@@ -1,5 +1,7 @@
 # IE species crosswalk — zero-padded FIA code mis-map (#175) — FIXED 2026-08-11
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Symptom
 While triaging #171 (IE larch-heavy stand 373781950489998 BA over-growth) with FVSie_g16 per-tree DG
 instrumentation, the subalpine-larch trees (FIA 072) resolved to **live ISPC 14 (LL, Larix lyallii)** but

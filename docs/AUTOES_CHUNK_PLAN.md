@@ -1,5 +1,7 @@
 # AUTOES — Western Automatic (Natural) Establishment tally — CHUNK PLAN (task #143)
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Status: **★★ TALLY COMPUTATION COMPLETE + BIT-EXACT (2026-08-04).** `ie_autoes_tally` reproduces the live FVSie
 per-species ingrowth split on iet01 stand-4 (1999) EXACTLY: WP33 WL20 DF7 GF202 WH222 RC50 ES23 AF27, total 583.7.
 72 tests. All 8 primitives + the multi-plot seed chain + the tally composition are bit-exact vs the live oracle

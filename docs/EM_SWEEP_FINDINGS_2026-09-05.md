@@ -1,5 +1,7 @@
 # EM sweep — first cap CORNERED (seed-verified two-sided), NO real bug (2026-09-05 post-shared-fix re-sweep)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Engine: master 8323829a (sweep branch synced; `git diff --stat master HEAD -- src/` EMPTY).
 Oracle: /workspace/.emwork/FVSem_g16 (Sep 4 18:25). clean==g16 confirmed (oracle NOT stale).

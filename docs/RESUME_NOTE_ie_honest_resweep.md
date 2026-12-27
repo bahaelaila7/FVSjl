@@ -1,5 +1,7 @@
 # ⚑ SUPERSEDED 2026-09-19 — IE FULLY CLOSED, 0 deferred / 0 unverified / no caveat (master `6caaacd7`)
 
+> **Historical record** (last worked on 2026-09-19). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Full close-out (every regime + every extension + every code path): see `docs/IE_VARIANT_PORT_AUDIT.md` →
 "IE CLOSE-OUT" + the 2026-09-19 addendum.** **15 real IE-affecting fixes** merged this campaign, all proper
 `git merge` (never cherry-pick): the 18-fix base/#206 chain (load-bearing = `722b2933` mistletoe pre/post-TRIPLE

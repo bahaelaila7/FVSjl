@@ -1,5 +1,7 @@
 # SSTAGE (stand structural stage) — chunk plan
 
+> **Historical record** (last worked on 2026-06-24). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 `SSTAGE` (base/sstage.f, 942 lines) classifies the stand each cycle into a **structural stage
 class** (1=SI stand-initiation, 2=SE stem-exclusion, 3=UR understory-reinitiation, 4=young multi-
 strata, 5=old single-stratum, 6=old multi-stratum/continuous), plus the per-stratum "Structural

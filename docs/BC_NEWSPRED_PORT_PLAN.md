@@ -1,5 +1,7 @@
 # BC NEWSPRED (spatial dwarf-mistletoe / NISI) port plan — #196
 
+> **Historical record** (last worked on 2026-08-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 USER-greenlit 2026-08-13 ("scope then start porting"). Was scoped to close the BC YSM multi-cycle
 under-mortalization (jl SDI→1586 vs oracle 926) ATTRIBUTED to the missing spatial DM.
 

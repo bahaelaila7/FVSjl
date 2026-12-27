@@ -1,5 +1,7 @@
 # IE HONEST RE-SWEEP with the FIXED harness (2026-09-04)
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch: `wt/western-sweep` (worktree /workspace/.wt-western). Engine = master (`git diff master HEAD -- src/` EMPTY),
 i.e. the D2 habitat fix 37c66546 is IN. Oracle = /workspace/.iework/FVSie_g16 (fresh, 18:25). Regime `none`.

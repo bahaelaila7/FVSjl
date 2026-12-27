@@ -1,5 +1,7 @@
 # SPROUT / ESUCKR (stump-sprout regeneration) — chunk plan
 
+> **Historical record** (last worked on 2026-06-23). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 The last unported *natural process* in SN: stump/root sprouting after a harvest. Verified scoped
 from the Fortran (`bin/FVSsn_buildDir/`). It is multi-component and stochastic, so it is chunked
 here rather than attempted in one pass. All other SN management/CUTS/volume extensions are ported

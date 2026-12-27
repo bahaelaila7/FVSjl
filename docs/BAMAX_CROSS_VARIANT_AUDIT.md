@@ -1,5 +1,7 @@
 # BAMAX residual-BA mortality cap — cross-variant audit (2026-08-11)
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## The mechanism
 FVS `morts.f` applies a **residual-basal-area cap** after the SDI/Zeide self-thin, MSB, and size-cap
 mortality are computed. Header (nc/morts.f): *"SDI-based mortality is used as long as the stand diameter

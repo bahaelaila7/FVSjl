@@ -1,5 +1,7 @@
 # Bandaid audit — Height growth (large + small tree) + regen height
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: `src/variants/southern/height_growth.jl`, `src/variants/southern/small_tree_growth.jl`
 FVS source checked: `sn/htgf.f`, `sn/htcalc.f`, `sn/regent.f`, `sn/cratet.f`, `base/gradd.f`,
 `base/update.f`, `bin/FVSsn_buildDir/blkdat.f`, `bin/FVSsn_buildDir/initre.f` (NOHTDREG),

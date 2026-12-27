@@ -1,5 +1,7 @@
 # Bandaid audit — FFE carbon + biomass (Jenkins) + consumption
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: FFE carbon / biomass / consumption / crown biomass
 Files audited:
 - `src/engine/fire/carbon.jl`

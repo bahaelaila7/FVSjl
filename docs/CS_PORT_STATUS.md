@@ -1,5 +1,21 @@
 # CS (Central States) port — status & live baselines
 
+> **Historical record** (last worked on 2026-08-31). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+CS is the Central States variant, with 96 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/centralstates/` (6 files), data in `data/centralstates/`.
+- **Comparison with live FVS:** the reference program is `FVScs_up`. The tiered suite (`test/fixtures/tiered/cs/`) has 10 stands under 7 of the 11 regimes; mistletoe, root disease, climate and COVER are not in this FVS program: 70 cases, 433,738 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), ECON and FERTILIZ. Climate-FVS, COVER, mistletoe and root disease are empty stand-ins in FVS here; FVSjl rejects them with FVS11 as FVS does. The crown fire routine is not used in CS, as in FVS. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_cst01.jl`; also `test/fixtures/east_sweep` and `test/fixtures/kwcov`.
+- **Items the record below calls open, now closed:** the unticked boxes of chunk 1 (species data in `data/centralstates/`, `species.jl`, `site_index.jl`), forest type, establishment, sprouting, fire and the record compression before establishment (`escprs!`, `compress.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 > **⚠ HISTORICAL (frozen CS port log).** CS is **complete** and validated bit-exact-or-cornered
 > — the "IN PROGRESS" / chunk checkboxes and the "5391 pass" whole-suite count below are the
 > point-in-time state during that port, not current. The suite is now tens of thousands of

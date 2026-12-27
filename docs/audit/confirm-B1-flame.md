@@ -1,5 +1,7 @@
 # B1 — fire-behavior flame: weighted flame summed per-model vs recomputed from weighted Byram
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 **Verdict: CONFIRMED** (semantic mismatch, two related divergences)
 
 ## The flag

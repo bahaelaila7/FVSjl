@@ -1,5 +1,7 @@
 # Bandaid audit — Stump sprouting (ESUCKR / SPROUT)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 File audited: `src/engine/sprout.jl`
 FVS sources checked: `bin/FVSsn_buildDir/esuckr.f` (STRP), `bin/FVSsn_buildDir/essprt.f`
 (ESSPRT/NSPREC/SPRTHT/ESASID entry points), `bin/FVSsn_buildDir/cwcalc.f`,

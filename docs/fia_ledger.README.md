@@ -1,5 +1,12 @@
 # FIA per-stand divergence ledger (`docs/fia_ledger.csv`)
 
+> **Historical record** (last worked on 2026-07-09). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** The numbers in `fia_ledger.csv` are from summer 2026, with older code and older reference programs. The script
+`test/harness/fia/ledger_fia.jl` still exists. It now uses the programs `FVS<v>_up` by default (`FIA_ORACLE_SET`), writes two more columns
+(`struct_max_abs`, `vol_max_abs`), and reads the FIA database named by `FIA_MASTER`. The committed CSV has the old columns, so a new run
+does not compare line by line with it. The zero-volume fault is fixed, as the later section says.
+
 Reproducible per-stand record of the FVSjl-vs-live-FVS multi-cycle differential, so a later bug fix can be
 checked for STATUS FLIPS by re-running the same stands and diffing the CSV.
 

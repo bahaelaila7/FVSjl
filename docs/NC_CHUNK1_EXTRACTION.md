@@ -1,5 +1,7 @@
 # NC (Klamath Mountains) chunk-1 coefficient extraction — WIP (2026-08-11)
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Ground-truth coefficient values MEASURED (read directly from literal Fortran DATA blocks in
 `bin/FVSnc_buildDir/`, doctrine #2) for building `data/klamath/species_coefficients.csv` (41 cols × 12 sp) +
 `dg_coefficients.jl`. Species order = the NC JSP order (1..12). Validate each against `FVSnc_clean` on `nct01`.

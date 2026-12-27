@@ -1,5 +1,7 @@
 # EM establishment-cycle volume bug — stale-slot cuft_vol leak (FOUND + FIXED 2026-09-05)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch: fix-em-estab-volume (off master 72602f09). Found during the EM FIA cap-and-fix sweep at cap-3 (cursor
 30000): the supervisor's guard STOPPED on a VOLBUG (worst_col=TCuFt, vol_abs>=300) instead of auto-cornering.

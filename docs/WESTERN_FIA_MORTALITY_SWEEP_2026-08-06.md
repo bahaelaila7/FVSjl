@@ -1,5 +1,7 @@
 # Western cluster — real-FIA MORTALITY population sweep (2026-08-06)
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Cluster-wide validation of jl self-thin/mortality against **real FIA stands** vs the live relinked oracles,
 extending the BM #140 investigation to the whole western cluster. Method (per variant): stratified N-stand sample
 from the 70 GB `FVS_STANDINIT_COND` (VARIANT column) → indexed sub-DB (`{v}_sub.db`, ~100× faster than the master)

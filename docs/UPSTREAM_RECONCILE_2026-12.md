@@ -1,5 +1,11 @@
 # Upstream reconcile, December 2026
 
+> **Historical record** (measured 2026-12-20, checked again 2026-12-27). Kept for the reasoning and measurements. For the current
+> state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+>
+> Two things changed later. The oracles described here were replaced on 2026-12-22 by builds with only the needed patches. Class d
+> below lists parts that FVSjl did not model at the time; FIAVBC with its NSVB volume, biomass and carbon has been ported since.
+
 FVSjl (master `154edcfb`) compared with new upstream Fortran:
 
 - **FVS**: `ForestVegetationSimulator` `1cdc1412..5fa2d247` (origin/main), plus the pre-`1cdc1412` commits that the old

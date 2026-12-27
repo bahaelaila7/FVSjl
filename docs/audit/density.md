@@ -1,5 +1,7 @@
 # Density module audit — standstats.jl + crown_width.jl
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Scope: `src/engine/standstats.jl` (NOTRE expansion, summary stats, CCF, SDI, PTBAL, PCT)
 and `src/engine/crown_width.jl` (CWCALC crown-width library).
 

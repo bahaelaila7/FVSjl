@@ -1,5 +1,7 @@
 # FVSsn → FVSjl faithfulness audit (operation-sequence trace)
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 > ## ⚠ STATUS RECONCILIATION (2026) — all open items below are now CLOSED; this doc was stale
 > The open items flagged in this op-sequence audit were resolved by subsequent work but the doc was not
 > updated (which is misleading — fixed here). Each re-verified vs live FVS:

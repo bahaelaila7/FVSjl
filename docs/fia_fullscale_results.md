@@ -1,5 +1,7 @@
 # FIA/FVS full-population sweep — FINAL results (all 4 variants complete, 2026-07-13)
 
+> **Historical record** (last worked on 2026-07-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 The coverage sweep (`data/fia_sweep.db`, driver `test/harness/fia/run_expand_loop.sh`) has now processed the
 ENTIRE FVS-ready FIA population for all four ported variants — each stand projected the full default horizon,
 every cycle's 10 `.sum` columns compared vs freshly-relinked live FVS. LS reached 400,649/400,649

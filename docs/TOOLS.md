@@ -1,15 +1,15 @@
 # FVSjl command-line tools & workflows
 
-FVSjl ships three CLI drivers under `bin/`. They cover the whole lifecycle of a stand:
-get it in (from files or from FVS-ready FIA plots), run it, and move it between the legacy
-and modern input forms. The engine reads **either** form directly, so conversion is only
-for interoperability (feeding stock FVS, or modernizing a legacy stand) — never a required
-step.
+_Last checked against the code on 2026-12-27._
+
+FVSjl has three command-line tools in `bin/`. They run a stand, convert its files between the old and the new form, and
+write stands from an FIA (Forest Inventory and Analysis) database to files. FVSjl reads both forms directly. Conversion is
+only needed to give a stand to stock FVS or to make an old stand easier to read.
 
 | tool | what it does |
 |------|--------------|
 | [`bin/fvsjl-run.jl`](#1-run-a-stand--fvsjl-run) | run a stand (`.key`/`.yaml` + `.tre`/`.csv`) and write its `.sum`/CSV summary |
-| [`bin/fvsjl-translate.jl`](#2-convert-between-forms--fvsjl-translate) | convert `.key ↔ .yaml` and `.tre ↔ .csv`, both ways, losslessly |
+| [`bin/fvsjl-translate.jl`](#2-convert-between-forms--fvsjl-translate) | convert `.key ↔ .yaml` and `.tre ↔ .csv`, both ways |
 | [`bin/fvsjl-fia-export.jl`](#4-export-fvs-ready-fia-plots-to-files--fvsjl-fia-export) | export FVS-ready **FIA plots (by CN)** to standalone stand files |
 
 Two supporting references: **[FORMATS.md](FORMATS.md)** (the file formats — both YAML
@@ -23,10 +23,10 @@ Every command below assumes you are in the project root and prefixes Julia with
 
 ---
 
-## The four input files
+## The input files
 
-A stand is **keywords** (what to run) + **trees** (the inventory). Each comes in a legacy
-fixed-column form and a modern readable form; the four are interchangeable:
+A stand is **keywords** (what to run) plus **trees** (the inventory). Each comes in an old
+fixed-column form and a new readable form:
 
 | role | legacy | modern | who reads it |
 |------|--------|--------|--------------|
@@ -35,7 +35,7 @@ fixed-column form and a modern readable form; the four are interchangeable:
 
 The tree file is located by **base name**: `run_keyfile("x.yaml")` reads `x.csv` (or `x.tre`)
 sitting next to it. So a modern run is `x.yaml` + `x.csv`; a legacy run is `x.key` + `x.tre`;
-mixing (`x.yaml` + `x.tre`) also works.
+mixing (`x.yaml` + `x.tre`) also works. If both tree files exist, the `.csv` is used.
 
 > **Does the driver understand YAML/CSV directly?** **Yes.** `_keyword_reader` dispatches on
 > the extension — `.yaml`/`.yml` → the YAML reader, else the `.key` lexer — and
@@ -49,8 +49,11 @@ mixing (`x.yaml` + `x.tre`) also works.
 ## 1. Run a stand — `fvsjl-run`
 
 ```bash
-$JL bin/fvsjl-run.jl <stand.{key,yaml}> [--variant SN|NE|CS|LS] [--output sum|csv] [-o outfile]
+$JL bin/fvsjl-run.jl <stand.{key,yaml}> [--variant CODE] [--output sum|csv|out] [-o outfile]
 ```
+
+`CODE` is any of the 24 variant codes ([PORT_STATUS.md](PORT_STATUS.md#variants)); the default is `SN`. The tool's own help text
+still names only SN and NE.
 
 Runs the stand and writes its summary to stdout (or `-o` file). A `.key`/`.tre` carries
 neither a variant nor an output preference, so those are flags; a `.yaml`'s `variant:`/
@@ -63,12 +66,24 @@ $JL bin/fvsjl-run.jl examples/thinba/thinba.key
 # modern: YAML keywords + CSV trees, no conversion, modern CSV summary to a file:
 $JL bin/fvsjl-run.jl examples/semantic/thinsdi.yaml --output csv -o thinsdi.sum.csv
 
-# a .key with no variant marker, run as Northeast (or CS / LS):
+# a .key run as Northeast:
 $JL bin/fvsjl-run.jl net01.key --variant NE
 ```
 
-The library entry point is `run_keyfile(path; variant=…, output=…)`; a multi-stand file
-yields one `.sum` block per stand.
+`--output` choices:
+
+| value | result |
+|---|---|
+| `sum` | the fixed-column summary of FVS (default) |
+| `csv` | the same numbers with named columns ([FORMATS.md](FORMATS.md#4-the-sum-summary-output)) |
+| `out` | the carbon, cover and root disease tables of FVS's main text report (`.out`). Empty if the run asks for none of them. The rest of the report is not written yet; it is planned in phase 4 ([ROADMAP.md](ROADMAP.md)). |
+
+Every run also writes an SQLite file, as FVS does: the one named by `DSNOUT`, or `FVSOut.db` in the current directory. Even without a
+`DATABASE` block it holds `FVS_Cases`, `FVS_InvReference` and `FVS_Error`.
+
+In Julia the same is `run_keyfile(path; variant=…, output=…)`. A file with several stands gives one `.sum` block per stand.
+`run_keyfile` can also return FVS's exit status through the keyword `status = Ref(0)`; the tool itself exits with 1 only when the
+run stops with a Julia error.
 
 ---
 
@@ -95,7 +110,8 @@ $JL bin/fvsjl-translate.jl examples/semantic/thinsdi.yaml  thinsdi.key
 ```
 
 `tree-format` (3rd arg) overrides the `.tre` FORTRAN FORMAT for `.tre ↔ .csv` on a stand
-whose `TREEFMT` is non-default (default is the SN layout). The two YAML *flavors* — the
+whose `TREEFMT` is non-default. The default is the layout of all variants but BC and ON, so give it for those two
+([FORMATS.md](FORMATS.md#the-treefmt-format-string)). The two YAML *flavors* — the
 order-preserving *keyword-stream* form and the declarative *semantic* (`fvs-stand/v1`) form
 — are both read directly and both convert to `.key`; see [FORMATS.md](FORMATS.md).
 
@@ -108,8 +124,7 @@ order-preserving *keyword-stream* form and the declarative *semantic* (`fvs-stan
 ## 3. Run directly from FVS-ready FIA plots (CNs)
 
 FVSjl's `DATABASE`/`DSNin` keyword block reads a stand + tree list straight out of an
-FVS-ready FIA SQLite database at run time — no intermediate files. This is the authoritative
-path (it consumes FVS's own FVS-ready tables). Point `DSNin` at the database and give the two
+FVS-ready FIA SQLite database at run time, without intermediate files. The FIA tests use this path. Point `DSNin` at the database and give the two
 `StandSQL`/`TreeSQL` queries; `%StandID%` is filled from `STDIDENT`:
 
 ```text
@@ -141,7 +156,7 @@ database — use the export tool below.
 
 ```bash
 $JL bin/fvsjl-fia-export.jl <fia.db> <CN | @cnfile | CN1,CN2,…> [outdir] \
-      [--variant SN|NE|CS|LS] [--format key|yaml] [--numcycle N] [--validate]
+      [--variant CODE] [--format key|yaml] [--numcycle N] [--validate]
 ```
 
 Given an FVS-ready FIA SQLite database and one or more stand **CNs**, it writes for **each
@@ -172,23 +187,12 @@ indexed on `STAND_CN`**, so the tool first builds a small **in-memory indexed wo
 of just the requested CNs (one scan of the master, then O(log n) lookups). The master is
 opened **read-only** (`mode=ro&immutable=1`) and never modified.
 
-**Fidelity (`--validate`).** For each export the tool also runs the same CN via the
-`DATABASE` reader (§3) and compares the `.sum`. The tree list and the direct-measurement
-fields are **exact**; the one thing an `STDINFO` card cannot carry is the stand's
-`LATITUDE`/`LONGITUDE` (there are no such card fields), so the reconstructed stand falls back
-to the national-forest-table default — a Hopkins-index difference that can nudge the crown
-competition factor (`CCF`) by ~1 at cycle 0. `--validate` reports exactly that:
-
-```
-validate 163384065010854: cycle-0 faithful, differs only in [CCF 114.0≠113.0, …]
-   — crown-model ULP (STDINFO can't carry the DB lat/long); later cycles = model ULP
-```
-
-i.e. the exported stand reproduces the initial inventory faithfully (bit-exact trees, ±1-unit
-crown ULP); multi-cycle divergence past that is the model's own dense-phase single-precision
-tail, identical to running the `DATABASE` reader against live FVS. For **byte-exact** FIA
-reproduction, use the `DATABASE` reader form (§3) directly; for **portable** files, use the
-export.
+**Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3) and compares the two `.sum`
+results. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. The tree list is copied
+field by field. The latitude and longitude of the stand are lost: `STDINFO` has no field for them, and the tool does not
+write the `LOCATE` card that could carry them. The exported stand then uses the default position of its national forest,
+which can change the crown competition factor (`CCF`) by about 1 at the first cycle, and small differences can follow later. For
+the exact FIA result use the `DATABASE` reader; for files that can be shared, use the export.
 
 A worked, runnable demo is in [`examples/fia/export_and_run.sh`](../examples/fia/export_and_run.sh).
 
@@ -202,7 +206,7 @@ $JL bin/fvsjl-run.jl stand.key                          # legacy
 $JL bin/fvsjl-run.jl stand.yaml                          # modern (self-describing)
 $JL bin/fvsjl-run.jl stand.key --variant NE --output csv -o s.csv
 
-# CONVERT (lossless, both ways)
+# CONVERT (both ways)
 $JL bin/fvsjl-translate.jl stand.key  stand.yaml         # keywords .key <-> .yaml
 $JL bin/fvsjl-translate.jl stand.tre  stand.csv          # trees    .tre <-> .csv
 
@@ -211,3 +215,9 @@ $JL bin/fvsjl-fia-export.jl fia.db 163384065010854 out/                 # -> out
 $JL bin/fvsjl-fia-export.jl fia.db @cns.txt out/ --format yaml --validate  # -> .yaml + .csv
 $JL bin/fvsjl-run.jl out/163384065010854.key            # then run the exported stand
 ```
+
+## Developer scripts
+
+`tools/` holds scripts for working on FVSjl itself, not for running stands. `tools/gen_callgraph.js` makes the two call-graph pages
+(`docs/decision_flow*.html`); most others extract coefficient tables from the Fortran source into `data/`.
+The scripts that compare FVSjl with live FVS are in `test/harness/`.

@@ -1,5 +1,21 @@
 # ON (Ontario) Variant Port — Audit
 
+> **Historical record** (last worked on 2026-09-02). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+ON is the Ontario variant, with 72 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/ontario/` (12 files), data in `data/ontario/`.
+- **Comparison with live FVS:** the reference program is `FVSon_up`. The tiered suite (`test/fixtures/tiered/on/`) has 10 stands under 6 of the 11 regimes; mistletoe, root disease, climate, economics and COVER are not in this FVS program: 60 cases, 361,198 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty. The stands are LS stands converted to metric units.
+- **Extensions:** fire and fuels (FFE), and the crown fire model CFIM (`USECFIM`). Climate-FVS, COVER, mistletoe, root disease, ECON and FERTILIZ are empty stand-ins in FVS here; FVSjl rejects them with FVS11 as FVS does. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** 21 files `test/integration/test_ontario*.jl` and `test_kwcov_on.jl`; CFIM cases in `test/fixtures/cfim`.
+- **Items the record below calls open, now closed:** the volume of broken-top trees (it now goes through CFTOPK, `volume.jl`; the record says this was not needed), crown competition per tree (`src/engine/standstats.jl`), reading stands from a database (`test_ontario_db_live.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report of it (`run_keyfile(...; output = :out)`). The missing part includes the metric form of the report. The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** the maple and beech hybrid growth equations are not ported on purpose: FVS has them switched off (`canada/on/dgf.f:402`).
+
+## Port record
+
 Branch: `kt-variant-port`. Oracle: `/workspace/.onwork/FVSon_g16` (full gfortran-16/gcc-16
 rebuild of `canada/on/` — NO pre-built `bin/FVSon_buildDir` existed; build recipe
 `/workspace/.onwork/build_g16_on.sh`) and the production relink `FVSon_clean`. ⚠ The SQLite

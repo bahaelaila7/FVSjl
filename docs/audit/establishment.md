@@ -1,5 +1,7 @@
 # Bandaid Audit — Establishment / Regen (`src/engine/establishment.jl`)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: ESTAB tree-creation + ESNUTR cycle hook + plot replication (ESSUBH/ESGENT/REGENT-LESTB).
 FVS source checked: `bin/FVSsn_buildDir/{estab.f, esnutr.f, esinit.f, esplt2.f, essubh.f, esgent.f, regent.f, blkdat.f}`.
 

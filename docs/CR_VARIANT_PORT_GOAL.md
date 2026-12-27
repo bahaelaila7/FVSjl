@@ -1,5 +1,7 @@
 # ACTIVE GOAL — Port the CR (Central Rockies) FVS variant to FVSjl
 
+> **Historical record** (last worked on 2026-07-19). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Port the FVS **Central Rockies (CR)** variant into FVSjl, bit-exact-or-cornered vs live `FVScr`, chunk by chunk.
 CR is the FIRST *western* variant (the 4 done — SN/NE/CS/LS — are all eastern). It is the recommended hub of the

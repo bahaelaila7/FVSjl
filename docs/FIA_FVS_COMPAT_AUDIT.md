@@ -1,5 +1,7 @@
 # FIA/FVS behaviour-compatibility — working checklist / audit
 
+> **Historical record** (last worked on 2026-07-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Goal + doctrine: `docs/FIA_FVS_COMPAT_GOAL.md`. Every slice: plots covered, per-cycle pass rate vs
 freshly-relinked live FVS, divergences found → both-sides-traced → fixed or cornered. Never regress the
 floor (`julia --project=. test/runtests.jl` = 38527/143/0).

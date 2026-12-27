@@ -1,5 +1,7 @@
 # OC/OP ORGANON coupling — port plan (task #208, Stream 2)
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Bottom line up front.** OC (Oregon Coast / SW Oregon) and OP (Olympic) are NOT Wykoff-DDS
 variants. Their per-cycle growth engine is **ORGANON** — the `organon/` (13,040 lines) +
 `vorganon/` (1,331 lines) subsystem that the FVSjl port does **not** yet have. MEASURED from a

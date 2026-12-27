@@ -1,5 +1,7 @@
 # FFE snags + CWD decay + additions (non-DDW parts) — bandaid audit
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Files audited:
 - `src/engine/fire/snag.jl`
 - `src/engine/fire/fuel_decay.jl`

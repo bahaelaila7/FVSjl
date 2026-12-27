@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl Non-ULP Divergence Fix Campaign
 
+> **Historical record** (last worked on 2026-06-30). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Drive **every** place FVSjl differs from the **live** Fortran FVS (SN/NE/CS) that is *neither*
 Float32 ULP *nor* the accepted COMPRESS eigensolver to **ULP-class**, OR prove it irreducible and

@@ -1,11 +1,16 @@
-> ## ⚠ SUPERSEDED / HISTORICAL (2026) — verify against the canonical state, not this doc
-> This is a historical planning/analysis doc from the multi-session port. Many residuals it describes
-> were RESOLVED by later work (e.g. s5/s9/timeint10 now bit-exact; carbon dead pools / DDW bit-exact;
-> the fire under-kill + F3 fire-byram fixed). The CANONICAL current state is: the test suite (4530 pass /
-> 1 broken = accepted COMPRESS), the campaign ledger `docs/audit/INDEX.md`, and the 226-scenario live-FVS
-> validation sweep. Do NOT treat items here as open without first checking INDEX.md + a live differential.
-
 # Divergences from Fortran FVS
+
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** The current list of places where FVSjl differs from FVS on purpose is in
+[FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), in the lines "Divergence from stock FVS". What changed since this file was written:
+
+- The switch `faithful=false` described below has no effect: `control.faithful` is stored, and no code reads it.
+- "Unavoidable drift" of the math functions is gone. FVSjl calls the gfortran functions (`src/core/fmath.jl`), and the tiered suite has no
+  differences.
+- The rows of "Conditionally-gated branches absent from FVSjl" are ported: `COMPRESS`, regeneration, `MORTMSB`, `TREESZCP`, `FERTILIZ`,
+  point and size concentration of `FIXMORT`, the event monitor, structure stage, fire, economics, mistletoe, other volume equations, and
+  the insect models as described in [PORT_STATUS.md](PORT_STATUS.md#extensions). So is thinning, which one entry calls missing.
 
 This file records **every** place where FVSjl knowingly differs from the reference
 Fortran FVS, in two categories:

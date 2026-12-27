@@ -1,5 +1,7 @@
 # IE HONEST RE-SWEEP #2 — on the FIXED SPCTRN CROSSWALK (2026-09-04, later)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch `wt/western-sweep` (worktree /workspace/.wt-western). Engine = master (merge `de51bcf4` of master
 dbfe6bb1): D2 habitat fix 37c66546 **+ the SPCTRN crosswalk fix c4f4d3f4/dbfe6bb1 (IE built from its OWN

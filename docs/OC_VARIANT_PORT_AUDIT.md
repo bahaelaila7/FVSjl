@@ -1,5 +1,21 @@
 # OC (Oregon Coast) variant port — audit (task #208, Stream 2)
 
+> **Historical record** (last worked on 2026-08-20). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+OC is the southwest Oregon ORGANON variant, with 50 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/oregoncoast/` (18 files), data in `data/oregoncoast/`.
+- **Comparison with live FVS:** the reference program is `FVSoc_up`. The tiered suite (`test/fixtures/tiered/oc/`) has 10 stands under 10 of the 11 regimes; root disease is not in this FVS program: 100 cases, 197,907 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty. The stands are CA stands of forests 610 and 611, because FIA has none for OC.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, Climate-FVS, COVER, ECON and FERTILIZ. Growth comes from ORGANON (southwest Oregon edition). The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_oc_organon_setup.jl`, `test_oc_crown_change.jl`, `test_oc_firemort.jl`, `test_oc_regent_smtree.jl`, `test_oc_snag_recruit.jl`, `test_oc_treelist_dg.jl`, `test_orgvols.jl`.
+- **Items the record below calls open, now closed:** the ORGANON growth, mortality and volume routines (`organon_*.jl`), fire (`ffe_coefficients.jl`), FERTILIZ (`organon_hook.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report and the cover tables of it (`run_keyfile(...; output = :out)`). The missing part includes the ORGANON tables. The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** `ORGVOLS` with an ORGANON input file of model type 4 (red alder plantations) stops with an error (`organon_orgvol.jl`, line 392).
+
+## Port record
+
 **Status: chunk-0 FOUNDATION landed + oracle relinked + ORGANON coupling fully measured.** The
 ORGANON growth subsystem itself is UNPORTED (that is the cost driver — see
 `docs/OC_ORGANON_PORT_PLAN.md`). This is an honest foundation, not a rushed partial subsystem.

@@ -1,5 +1,7 @@
 # Western FIA sweep — fresh POST-FIX re-validation (2026-08-12)
 
+> **Historical record** (last worked on 2026-08-12). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Re-ran a fresh, ecoregion-stratified FIA sweep AFTER this session's fixes (IE pvref1 00d36b0, CI ci_esgent
 eb3395b, TT aspen 42f4860/929e6a3, EM crown-dub/OCURNF, #195, BC DB-units 42eb555) to validate them at
 population scale and catch regressions — the mission's explicit "full FVS-ready FIA sweep" co-goal.

@@ -1,5 +1,7 @@
 # FVSjl Faithfulness Campaign — Executive Summary
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Capstone over `INDEX.md` (the full per-flag ledger). Mission: make **FVSjl (Southern)** a *semantically
 faithful* drop-in for **FVSsn**, with only ULP floating-point and the COMPRESS eigensolver as accepted
 divergences. The audit (390 decisions) flagged **9 BANDAID · 53 GAP · 5 UNVERIFIED**.

@@ -1,5 +1,7 @@
 # CS (Central States) variant — port scope
 
+> **Historical record** (last worked on 2026-06-30). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Scope for adding the **Central States (`FVScs`)** variant to FVSjl, written after the NE
 port (tag `FVSne-complete`). Grounded in a direct comparison of the FVS CMake source lists.
 

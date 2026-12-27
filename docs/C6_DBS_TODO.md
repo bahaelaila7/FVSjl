@@ -1,5 +1,11 @@
 # C6 (DBS / SQLite output) tracker
 
+> **Historical record** (last worked on 2026-06-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** The limit of the old reference program described below no longer exists: the current live builds write these tables. The tiered suite compares the
+tables that its cases ask for, and single tests cover others. Ported since: the economics, structure, canopy profile, regeneration, mistletoe, root disease, climate, snag and statistics tables, `FVS_ATRTList`,
+`FVS_Summary2`, the FIAVBC tables, biomass and carbon (FIAVBC), and the `CULL` column of the tree input. The parts of the main text report (`.out`) named below are not written yet, except for the carbon, cover and root disease tables that `run_keyfile(...; output = :out)` returns; they are planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
+
 Items deferred to C6 because they are consumed by the DBS database I/O + output
 tables, not the natural-process `.sum`. Carried here so they are not forgotten when
 C6 is built. Each is fully scoped in its source tracker.

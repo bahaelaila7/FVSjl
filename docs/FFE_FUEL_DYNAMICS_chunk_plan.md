@@ -1,5 +1,7 @@
 # FFE surface-fuel dynamics — chunk plan (the grown-cycle carbon remainder)
 
+> **Historical record** (last worked on 2026-06-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 The **Stand Carbon Report** is now bit-exact at the **inventory cycle** (every column: Jenkins live
 above/merch/below, snag, DDW ×0.5, forest floor ×0.37, shrub/herb via FULIV2, total — see
 `test_carbon.jl` + `carbon.jl`). The remaining gap is the **grown-cycle** FFE pools: the Fortran

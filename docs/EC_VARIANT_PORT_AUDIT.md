@@ -1,5 +1,21 @@
 # EC (EastCascades) variant port — FFE (Fire & Fuels Extension) audit — #232 (2026-08-15)
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+EC is the East Cascades variant, with 32 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/eastcascades/` (9 files), data in `data/eastcascades/`.
+- **Comparison with live FVS:** the reference program is `FVSec_up`. The tiered suite (`test/fixtures/tiered/ec/`) has 10 stands under all 11 regimes: 110 cases, 317,671 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle, mountain pine beetle (rate of loss) and budworm `DEFOL`. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_ec_fia_habitat.jl`, `test_ec_hbdecd_estab.jl`, `test_ec_volume_topkill.jl`.
+- **Items the record below calls open, now closed:** the crown fire routine, which now runs in every variant except SN and CS (`src/engine/fire/fmburn.jl`), and fuel model 11 for activity fuels.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Task #232 ports the FFE for **EC / EastCascades** (VARACD "EC", MAXSP=32, forest 608 = OKANOGAN R6
 eastside, 10-yr cycle, Reineke SDI, Wykoff DDS). Oracle: `/workspace/.ecwork/FVSec_clean` (made the
 `.sum.save`) + `/workspace/.ecwork/FVSec_g16` (gfortran-16 instrumentable; exit 10 = normal). Growth+volume

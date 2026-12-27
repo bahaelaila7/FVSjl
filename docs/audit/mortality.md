@@ -1,5 +1,7 @@
 # Bandaid Audit — Southern Mortality (MORTS / VARMRT / SDICHK / SDICAL)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 File audited: `src/variants/southern/mortality.jl`
 FVS sources checked: `sn/morts.f`, `sn/varmrt.f`, `bin/FVSsn_buildDir/sdical.f`,
 `bin/FVSsn_buildDir/sdichk.f`.

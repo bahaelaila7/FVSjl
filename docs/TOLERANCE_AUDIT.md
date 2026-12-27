@@ -1,5 +1,7 @@
 # TOLERANCE AUDIT — the closure checklist
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Every non-ULP-proven tolerance in the asserted test suite (integration/ + unit/). Each row must end
 at **BIT-EXACT** (op fixed, `==`) or **ULP** (op cornered + width proven). Status: ⬜ open · ✅ closed.
 

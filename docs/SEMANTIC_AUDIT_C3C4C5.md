@@ -1,5 +1,7 @@
 # C3/C4/C5 semantic-congruence audit
 
+> **Historical record** (last worked on 2026-06-22). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Branch-by-branch audit of each ported C3 (growth) / C4 (mortality+density+regen) /
 C5 (volume+biomass+stats) routine against its FVS Fortran source — to verify the
 LOGIC maps over, not just that the test cases pass. Method (the §MORTS template):

@@ -1,5 +1,7 @@
 # IE FORWARD SWEEP — batch3 (6000-8000) M333A CLOSED (seed-verified two-sided) — 2026-09-05
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch `wt/western-sweep`. Engine = master 57221e9b (M333 per-point-ESB1 fix merged). `git diff master HEAD -- src/` EMPTY.
 Oracle FVSie_clean / FVSie_g16.

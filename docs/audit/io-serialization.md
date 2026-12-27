@@ -1,5 +1,7 @@
 # Bandaid Audit — IO: .sum / .tre / DBS (+ stop-restart serialization)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module files audited (FVSjl):
 - `/workspace/FVSjl/src/io/summary.jl`  (SUMOUT `.sum` writer + row builder)
 - `/workspace/FVSjl/src/io/dbs_output.jl` (DBS SQLite tables)

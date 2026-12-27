@@ -1,5 +1,7 @@
 # COMPRESS (tree-record compression) — chunk plan
 
+> **Historical record** (last worked on 2026-06-24). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 `COMPRESS` (initre.f:8000, option 78) schedules **act 250**: reduce the tree list from
 `ITRN` records to `NCLAS` classes by clustering similar trees and merging each class into
 one representative record. comprs.f is **1010 lines** — an IBM-SSP-eigen PCA clustering —

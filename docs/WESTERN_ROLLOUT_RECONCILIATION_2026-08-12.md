@@ -1,5 +1,7 @@
 # Western Rollout Reconciliation — 2026-08-12 addendum
 
+> **Historical record** (last worked on 2026-08-12). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Extends `WESTERN_ROLLOUT_RECONCILIATION_2026-08-11.md`. **The stop-hook goal-doc
 (`.claude/stop-goal.sh`) is a stale static file** — every item it lists as "remaining"
 is resolved-or-cornered. This addendum records the 2026-08-12 session verdicts.

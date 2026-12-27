@@ -1,5 +1,21 @@
 # FVSjl Northeast (NE) Variant Port — Status & Verdict Log
 
+> **Historical record** (last worked on 2026-08-31). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+NE is the Northeast variant, with 108 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/northeast/` (9 files), data in `data/northeast/`.
+- **Comparison with live FVS:** the reference program is `FVSne_up`. The tiered suite (`test/fixtures/tiered/ne/`) has 10 stands under 7 of the 11 regimes; mistletoe, root disease, climate and COVER are not in this FVS program: 70 cases, 468,803 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), ECON and FERTILIZ. Climate-FVS, COVER, mistletoe and root disease are empty stand-ins in FVS here; FVSjl rejects them with FVS11 as FVS does. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_net01.jl`, `test_thinrdsl.jl`; also `test/fixtures/kwcov` and `test/fixtures/thin_species`.
+- **Items the record below calls open, now closed:** the torching index (`fmpofl.jl`), fuel model 11, small-tree growth at establishment (`establishment.jl`), broken-top volume (`volume.jl`), and the season rule of fire mortality (`fire_effects.jl`), which NE_VARIANT_chunk_plan.md still shows unticked.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 > **⚠ HISTORICAL (frozen NE port log).** NE is complete and validated; this is the
 > point-in-time verdict log from that port. The "5191 pass / 2 broken" below is the
 > **whole-suite count at the time** — the suite is now tens of thousands of tests across

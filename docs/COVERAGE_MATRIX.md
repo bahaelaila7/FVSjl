@@ -1,9 +1,13 @@
 # FVSjl coverage matrix — Eastern four (SN/NE/CS/LS)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** This matrix covers SN, NE, CS and LS only. All 24 variants are compared in the [tiered suite](../test/harness/tiered/README.md). `COMPRESS` and the CS/LS fire cases, called cornered below, are exact now. Of the insect models at the end of this file, `DFTM` and parts of `MPB` and `WSBW` are rejected with FVS11, as in live FVS; see [PORT_STATUS.md](PORT_STATUS.md#extensions).
+
 > **Scope note (2026-08-31).** This is the original **eastern-four Pillar-1** coverage
 > matrix. It is accurate for SN/NE/CS/LS but does **not** cover the later 20 variants or
 > the full extension suite — for the current 24-variant, all-extensions status see
-> **[PORT_STATUS.md](PORT_STATUS.md)** (the canonical current status) and the doctrine in
+> **[PORT_STATUS.md](PORT_STATUS.md)** and the rules in
 > **[DOCTRINE.md](DOCTRINE.md)**. The "extension keywords … outside the core scope" list
 > near the end (DFB/DFTM/MPB/WSBW/MISTOE/CLIMATE/ORGANON) is **superseded**: those
 > extensions are now ported and validated — see PORT_STATUS.md. The pass/broken counts

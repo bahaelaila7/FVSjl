@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl Central States (CS) variant port
 
+> **Historical record** (last worked on 2026-06-30). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Port FVS **Central States (CS)** into FVSjl as a *semantically faithful* drop-in for the live
 Fortran **FVScs** — the same standard that made Southern and Northeast validated drop-ins (tags

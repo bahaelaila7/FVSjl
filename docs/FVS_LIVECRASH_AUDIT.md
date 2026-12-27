@@ -1,5 +1,7 @@
 # FVS live-crash fix — working audit log
 
+> **Historical record** (last worked on 2026-07-30). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Campaign: root-cause + minimally patch every live-FVS SIGFPE on real FIA inventory. Goal/doctrine:
 docs/FVS_LIVECRASH_FIX_GOAL.md. Stands: docs/fvs_livecrash_stands.txt (12, recorded 6 sites). FVSjl runs
 all of them clean — it is the correct side. Patches: docs/patches/livecrash_*.patch.

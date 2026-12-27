@@ -1,5 +1,7 @@
 # ADJUDICATION — IE "#206 establishment straddle" corner vs EM "real bug" (2026-09-04)
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch: `diag-em-ie-estab` (off master 6eec330d). Measurement only — NO src changes.
 Oracles: `/workspace/.iework/FVSie_g16` (04:07), `/workspace/.emwork/FVSem_g16` (15:33), both fresh.

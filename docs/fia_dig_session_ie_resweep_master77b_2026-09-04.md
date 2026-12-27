@@ -1,5 +1,7 @@
 # IE FIA RE-SWEEP dig session — master (77b97a90, IE AUTOES complete): establishment #206 straddle CORNERED
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Date:** 2026-09-04  **Variant:** InlandEmpire (IE)  **Oracle:** `/workspace/.iework/FVSie_clean`
 (harness default; byte-identical to `FVSie_g16`).  **Engine:** sweep branch `wt/western-sweep` synced to
 master (77b97a90 present; `git diff master HEAD -- src/` EMPTY).  **DIGCAP=100 (never raised).**

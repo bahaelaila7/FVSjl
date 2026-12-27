@@ -1,5 +1,7 @@
 # Crown-init gap (#150) — cluster scope measurement (2026-08-06)
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Question
 BM #149 (dense conifer-seedling BA under-grows ~2×) traced to the missing lstart crown-init: dense read 0.1"
 seedlings keep crown_pct=0, and BM's small-tree height model VIGOR=150·CR³·exp(−6·CR)+0.3 FLOORS at 0.30 when CR=0

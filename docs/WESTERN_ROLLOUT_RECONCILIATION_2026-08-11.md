@@ -1,5 +1,7 @@
 # Western Rollout Reconciliation — 2026-08-11
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Reconciles the ACTIVE-GOAL stop-hook doc (which has gone stale) against the measured/committed state after this
 session. Method throughout: instrument the live `FVS{v}_g16` oracle, root-cause each divergence, fix-and-validate
 what's fixable, corner what's stochastic, mark what's blocked — and measure BEFORE fixing so wrong fixes never land.

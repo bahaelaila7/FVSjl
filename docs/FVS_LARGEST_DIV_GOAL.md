@@ -1,5 +1,7 @@
 # ACTIVE GOAL — Verify the LARGEST FIA divergences are irreducible (or fix them)
 
+> **Historical record** (last worked on 2026-07-19). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Work down the non-bit-exact FIA bucket from the BIGGEST divergences. For each, prove it is either
 (a) irreducible fp-ulp, (b) a cornered primitive (AVHT40/self-thin RDPSRT tie-break, tripling-order), or

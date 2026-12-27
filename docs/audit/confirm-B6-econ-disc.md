@@ -1,5 +1,7 @@
 # Confirm B6 — ECON harvest discounting off by one year vs eccalc.f convention
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 **Verdict: CONFIRMED** (semantic mismatch; both harvest cost and harvest revenue are
 discounted exactly one year too little relative to the FVS `eccalc.f` convention).
 

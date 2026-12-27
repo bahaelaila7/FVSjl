@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl FIA/FVS behaviour-compatibility campaign (4 variants)
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 FVSjl is a validated bit-exact-or-cornered drop-in for FVS SN+NE+CS+LS on the *curated* test scenarios
 (the modernization + tolerance campaigns are CLOSED — `docs/MODERNIZATION_COMPLETE`,

@@ -1,5 +1,7 @@
 # Pillar-4 — FIA/FVS-compat divergence taxonomy (consolidated)
 
+> **Historical record** (last worked on 2026-07-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Every non-bit-exact class the full-population sweep surfaced, both-sides-traced (FVS source + FVSjl) and either
 FIXED (floor never regressed) or CORNERED to a named primitive. Detail lives in the per-slice `FIA_FVS_COMPAT_AUDIT.md`
 entries and `FVS_SOURCE_BUGS.md`; this is the single-view index. "Bit-exact-or-cornered" holds for every class below.

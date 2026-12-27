@@ -1,5 +1,9 @@
 # Bugs found in Oracle A (`/workspace/FVSjulia`) that need fixing there
 
+> **Historical record** (last worked on 2026-06-22). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** "Oracle A" is `/workspace/FVSjulia`, the older line-by-line Julia port of SN. It is no longer used to judge FVSjl; live FVS is. The two entries marked FIXED are fixed there. The fire item under "Open items" was not checked again.
+
 Oracle A is the faithful 1:1 Julia transliteration of Fortran `FVSsn`, used as the
 primary reference for validating FVSjl. It is normally trustworthy, but the FVSjl
 work has surfaced places where **Oracle A diverges from the real Fortran** — i.e.

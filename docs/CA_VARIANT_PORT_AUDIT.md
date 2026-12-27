@@ -1,5 +1,21 @@
 # CA (CentralCalifornia) variant port audit — FFE chunk verdicts
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+CA is the Inland California and Southern Cascades variant, with 50 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/centralcalifornia/` (10 files), data in `data/centralcalifornia/`.
+- **Comparison with live FVS:** the reference program is `FVSca_up`. The tiered suite (`test/fixtures/tiered/ca/`) has 10 stands under 10 of the 11 regimes; root disease is not in this FVS program: 100 cases, 439,154 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, Climate-FVS, COVER, ECON and FERTILIZ. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_ca_habitat.jl`, `test_ca_crwidth.jl`, `test_ca_so_forkod_crash.jl`.
+- **Items the record below calls open, now closed:** the crown fire path and the crown biomass routing. The crown fire routine now runs in every variant except SN and CS (`src/engine/fire/fmburn.jl`), so the exclusion of WS and WC described below no longer exists.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report and the cover tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Variant: **CA / CentralCalifornia** (MAXSP=50, forest 610 = R6 IFOR=6, 10-yr cycle, DGSD=2.0).
 Oracle: `FVSca_clean` (/workspace/.cawork), relinked from `bin/FVSca_buildDir`. Reference stand
 `cat01_ffe` (S248112, forest 610, SIMFIRE @2000: SWIND=10, FMOIS=1, ATEMP=50).

@@ -1,5 +1,7 @@
 # Bandaid audit — Event monitor (`src/engine/event_monitor.jl`)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Audited against FVS `base/algevl.f`, `base/algcmp.f`, `base/algkey.f`, `base/evmon.f`,
 and `bin/FVSsn_buildDir/{evtstv.f, sdical.f, grinit.f}`.
 
