@@ -346,6 +346,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_cfim.jl")         # USECFIM / CFIMCALC: the CFIM driver bit for bit, BC / ON tables, wet fires
+    include("integration/test_fires.jl")        # several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
     include("integration/test_fiavbc.jl")       # FIAVBC NSVB volume/biomass/carbon (east/west/woodland/FFE/ECON/MRCHLMTS 1/OC/OP/BC/ON: .sum + every table) vs FVS{v}_up + NVBC driver
     include("integration/test_fmshrub.jl")      # FFE FMSHRUB shrub delay (NC/WS/CA/OC) + FMCFMD pre-fire FMTBA + exit status vs FVSws_up
