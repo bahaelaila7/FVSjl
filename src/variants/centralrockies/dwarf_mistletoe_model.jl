@@ -144,27 +144,3 @@ function cr_dm_mortality_combine!(killed::AbstractVector{Float32}, s::StandState
     return
 end
 
-"""
-    cr_dm_growth_loss!(s, stash)
-
-Multiply each infected tree's diameter growth by its DM growth-potential proportion
-(misdgf.f: `DG = DG·DGPDMR(sp,DMR+1)`), for the central record AND the tripled sub-records
-(dgdriv.f:230/276/290). Uses the START-of-cycle DMR (growth runs before this cycle's spread,
-FVS GRINCR before GRADD's MISTOE). No-op for non-CentralRockies. Deterministic (no RNG).
-"""
-function cr_dm_growth_loss!(s::StandState, stash)
-    s.variant isa CentralRockies || return
-    t = s.trees
-    n = stash === nothing ? t.n : stash.nlive
-    n > 0 || return
-    _mis_mod_fold!(s, Int32(2005))                       # misdgf.f:98-148 MISTGMOD (CR DGPDMR = misintcr.f's model table)
-    dgp = s.control.acts.mis_dgp
-    @inbounds for i in 1:n
-        dmr = Int(t.dmr[i]); dmr == 0 && continue
-        m = dgp === nothing ? Float32(cr_dm_dg_mult(Int(t.species[i]), dmr)) : ie_dm_dg_mult(dgp, 38, Int(t.species[i]), dmr)
-        m == 1f0 && continue
-        t.diam_growth[i] *= m
-        stash !== nothing && (stash.dgU[i] *= m; stash.dgL[i] *= m)
-    end
-    return
-end

@@ -133,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 611
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 615
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -161,11 +161,12 @@ end
 # nvel_kernel.sha256: family region forest prefix species rows hash; the grid is make_goldens.py's kern_rows.
 const _KD10 = (9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211,
                236, 265, 297, 330, 360, 361, 409, 410, 452)
-function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
+function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp; tops = top == 0f0 ? 0f0 : 4f0,
+                   fclass = startswith(fam, "dfc") ? parse(Int, SubString(fam, 4)) : 78)
     F = FVSjl
     if fam == "dve" || startswith(fam, "dfc")
-        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, top == 0f0 ? 0f0 : 4f0; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0,
-                              fclass = fam == "dve" ? 78 : parse(Int, SubString(fam, 4)))
+        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, tops; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0,
+                              fclass = fclass)
     elseif fam == "clk"
         scr, v4, v7, itl, h1, h2 = F.r8clark_old(e, d, h, top, stump, prod01; bfpflg = bf, spflg = sp)
         return (0f0, forest == 8 ? itl : scr, v4, v7, itl, h1, h2)
@@ -220,6 +221,13 @@ end
         @test _kern_check(l)
     end
 end
+@testset "NVEL kernels vs the driver, single trees at their limits: $(l[1:19])" for l in eachline(joinpath(_LV_DIR, "nvel_points.tsv"))
+    c = split(l, '\t'); f32(k) = parse(Float32, c[k])
+    v = _kern_row(c[1], c[1] == "clk" ? 8 : 9, parse(Int, c[2]), String(c[3]), f32(4), f32(5), f32(6), f32(12), c[9] == "01", c[10] == "1", c[11] == "1";
+                  tops = f32(7), fclass = parse(Int, c[8]))
+    w = [c[10] == "0" && q in (2, 5) ? 0x00000000 : reinterpret(UInt32, v[q] + 0f0) for q in 1:7]
+    @test uppercase.(string.(w; base = 16, pad = 8)) == split(c[13])
+end
 
 @testset "Numbers without a volume to match" begin
     @test_throws ErrorException FVSjl.r9_dvee_call(FVSjl._r9_veq("C00DVEE315"), "C00DVEE315", 5, 14f0, 70f0, true, 9f0, 4f0; bfpflg = true, spflg = true,
@@ -230,6 +238,9 @@ end
 
 # ---- FORTYP's decision tree vs vbase/fortyp.f alone (make_goldens.py SET=fortyp, fortyp_driver.f; stands as in its ft_stands) ----
 const _FT_VAL = (0.4f0, 1f0, 2.5f0, 3f0, 5f0, 7.3f0, 10f0, 10.1f0, 12.3f0, 20f0, 25f0, 33.3f0, 50f0, 61.7f0)
+const _FT_SOFT = (1:58, 60:60, 62:79, 161:162); const _FT_HARD = (81:153, 156:160, 201:210, 180:180)
+const _FT_OAK = (81, 82, 83, 84, 86, 88, 89, 92, 93, 101, 106, 113, 120, 125, 201, 202, 203, 204, 206, 207)
+const _FT_ELM = (91, 97, 100, 104, 115, 116, 118, 123, 129, 130, 131, 135, 137, 208)
 function _ft_block(var::String, block::Int)
     x = 7919 * (block + 1)
     r(m) = (x = (x * 1103515245 + 12345) % 2^31; (x >> 12) % m)
@@ -246,6 +257,14 @@ function _ft_block(var::String, block::Int)
             fill!(s, 0f0)
             for v in q; s[1 + r(58)] = v; end
             for v in Iterators.reverse(q); s[81 + r(73)] = v; end
+        end
+        if block >= 30
+            q = Int[1 + r(400) for _ in 1:(3 + r(6))]
+            fill!(s, 0f0)
+            for (side, qq) in enumerate((q, reverse(q))), (i, v) in enumerate(qq)
+                gs = block < 40 ? (_FT_SOFT, _FT_HARD)[side][r(4) + 1] : (_FT_OAK, _FT_ELM)[side]
+                s[gs[1 + r(length(gs))]] = parse(Float32, string(round(0.1 * v - 0.001 * (block >= 40 && side == 2 && i == 1); digits = 3)))
+            end
         end
         kod = (0, 118, 505, 60505, 5050101, 80104)[r(6) + 1]; st = (1, 6, 53)[r(3) + 1]; cty = (0, 15, 7)[r(3) + 1]
         lat = (0f0, 40f0, 35f0, 43f0)[r(4) + 1]; lon = (0f0, 124f0, 120f0, 126f0)[r(4) + 1]

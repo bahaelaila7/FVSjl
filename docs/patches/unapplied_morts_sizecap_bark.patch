@@ -1,0 +1,39 @@
+diff --git a/ak/morts.f b/ak/morts.f
+index b40072d..140e2b8 100644
+--- a/ak/morts.f
++++ b/ak/morts.f
+@@ -342,7 +342,7 @@ C DETERMINE IF DEBUG IS NEEDED
+ C
+ C DETERMINE IF PREDICTED MORTALITY IS GREATER THAN SIZE CAP IMPOSED 
+ C MORTALITY RATE
+-      BARK=BRATIO(IS,D,HT(I))
++      BARK=BRATIO(ISPC,D,HT(I))
+       G = (DG(I)/BARK) * (FINT/10.0)
+       IDMFLG=IFIX(SIZCAP(ISPC,3))
+       IF ((D+G).GE.SIZCAP(ISPC,1) .AND. IDMFLG.NE.1) THEN
+diff --git a/op/morts.f b/op/morts.f
+index c99b7ad..ebf7eb8 100644
+--- a/op/morts.f
++++ b/op/morts.f
+@@ -478,7 +478,7 @@ C      IF (RIP.LT.0.00001) RIP=0.00001
+       IF(DEBUG)WRITE(JOSTND,*)'IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ',
+      &I,XCHECK,X,P,RIP,FINT,WKI
+ C
+-      BARK=BRATIO(IS,D,HT(I))
++      BARK=BRATIO(ISPC,D,HT(I))
+       G = (DG(I)/BARK) * (FINT/5.0)
+       IDMFLG=IFIX(SIZCAP(ISPC,3))
+       IF((D+G).GE.SIZCAP(ISPC,1) .AND. IDMFLG.NE.1) THEN
+diff --git a/vwc/morts.f b/vwc/morts.f
+index 4c60bbc..77aaa37 100644
+--- a/vwc/morts.f
++++ b/vwc/morts.f
+@@ -429,7 +429,7 @@ C      IF (RIP.LT.0.00001) RIP=0.00001
+       IF(DEBUG)WRITE(JOSTND,*)'IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ',
+      &I,XCHECK,X,P,RIP,FINT,WKI
+ C
+-      BARK=BRATIO(IS,D,HT(I))
++      BARK=BRATIO(ISPC,D,HT(I))
+       G = (DG(I)/BARK) * (FINT/10.0)
+       IDMFLG=IFIX(SIZCAP(ISPC,3))
+       IF((D+G).GE.SIZCAP(ISPC,1) .AND. IDMFLG.NE.1) THEN

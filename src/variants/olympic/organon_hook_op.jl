@@ -28,21 +28,6 @@ _op_organon_site(s::StandState) = (r = organon_rvars(s); (r[1], r[2]))
 "op/sitset.f:325-327 RVARS(3/4/5) = SDIDEF(16=DF), SDIDEF(3=GF), SDIDEF(19=WH) (MSDI_1/2/3)."
 _op_organon_msdi(s::StandState) = (r = organon_rvars(s); (r[3], r[4], r[5]))
 
-"op DGBND (op/dgbnd.f): DGMAX=7.92·exp(−0.03·min(DBH,150)) cap (RW sp17 exempt), then the SIZCAP cap."
-@inline function op_dgbnd(sp::Int, dbh::Float32, ddg::Float32, sizcap::AbstractMatrix)::Float32
-    if sp != 17
-        temdbh = dbh > 150f0 ? 150f0 : dbh
-        dgmax = 7.92f0 * fexp(-0.03f0 * temdbh)          # op/dgbnd.f EXP = expf
-        ddg > dgmax && (ddg = dgmax)
-        ddg < 0f0 && (ddg = 0f0)
-    end
-    if (dbh + ddg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
-        ddg = sizcap[sp, 1] - dbh
-        ddg < 0.01f0 && (ddg = 0.01f0)
-    end
-    return ddg
-end
-
 """
     op_organon_prepare!(s)
 
@@ -206,7 +191,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         cw === nothing || (dds *= cw[i])
         dg = sqrt(dib * dib + dds) - dib
         _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))   # op/dgdriv.f:550 MISDGF before DGBND
-        t.diam_growth[i] = op_dgbnd(sp, d, dg, sizcap)
+        t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
     # Stash the ORGANON per-tree outputs for the cooperating hooks (op has no tripling ⇒ index-stable).
     # IORG is a SLOT-indexed COMMON array (op/dgdriv.f:231-256 sets 1..ITRN only): slots beyond this call's ITRN keep their

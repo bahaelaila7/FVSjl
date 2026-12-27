@@ -765,7 +765,7 @@ function _miscpf!(s::StandState, yr::Int32, ce::Int32)
     due(d) = d >= 1000 ? d < ce : d <= fvscyc
     any(x -> due(Int(x[1])), c.mistpref) || return
     misfit = _dm_report_variant(s.variant) ?
-             (s.variant isa CentralRockies ? CR_DM_MISFIT : first(_mis_tables(s.variant))) : Int32[]
+             first(_mis_tables(s.variant)) : Int32[]
     mf(sp) = (1 <= sp <= length(misfit)) ? Float32(misfit[sp]) : 0f0
     keep = similar(c.mistpref, 0)
     for (d, isp, pr) in c.mistpref

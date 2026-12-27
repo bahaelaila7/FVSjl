@@ -1232,10 +1232,13 @@ mutable struct Density
     # The inventory had dead records (IREC2 < MAXTP1 in CRATET): its IND ended on the identity RDPSRT(.TRUE.), and the first
     # cycle still reads that IND after fvs.f:352 has purged them (purge_inventory_dead!, bm_cratet_ind!).
     inv_dead::Bool
+    # IND at MORTS, for MSBMRT (_msbmrt!): the last sort before REGENT moved the DBH of the trees below 4.5 ft. Set by grow_cycle! every cycle, empty when MSBMRT
+    # cannot run.
+    morts_ind::Vector{Int32}
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false)
+                    zeros(Float32, maxtre), 0, false, false, Int32[])
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls

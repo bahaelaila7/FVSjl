@@ -576,6 +576,7 @@ const EC_MIS_DGP = reshape(Float32[
     v isa SoutheastAlaska && return (AK_MIS_FIT, AK_MIS_DGP, AK_MIS_PMC, 23)  # misintak.f
     v isa Olympic       && return (OP_MIS_FIT, OP_MIS_DGP, OP_MIS_PMC, 39)  # misintop.f
     v isa OregonCoast   && return (OC_MIS_FIT, OC_MIS_DGP, OC_MIS_PMC, 50)  # misintoc.f
+    v isa CentralRockies && return (CR_DM_MISFIT, CR_DM_DGP, nothing, 38)  # misintcr.f; its mortality is cr_dm_mortality_rate
     return (IE_MIS_FIT, IE_MIS_DGP, IE_MIS_PMC, 23)   # InlandEmpire (native table)
 end
 
@@ -617,17 +618,6 @@ end
 # CR has its own 38-sp cr_mistoe!. Gated per-tree DMR ⇒ INERT on stands without dwarf-mistletoe ratings.
 # WC runs the same base mistoe model (wc links mistoe/mis*.f; misintwc.f DATA): DG loss dgdriv.f:232/245/250
 # (×MISDGF on the record and both tripled copies), MISMRT mortality via mistoe.f:522.
-# Variants whose MISDGF is applied inside the shared DG driver before DGBND (wc/dgdriv.f:216,245,252,260),
-# because their DGBND has a DGMAX envelope where min(DG·m,cap) ≠ min(DG,cap)·m.
-@inline _mis_dg_in_driver(v)::Bool = v isa WestCascades || v isa PacificNorthwest ||   # pn/dgdriv.f == wc/dgdriv.f
-    v isa EastCascades ||                      # ec/dgdriv.f:286,313,320,328 MISDGF before DGBND :290,:334-336
-    v isa WestSierra ||                        # ws/dgdriv.f:301,328,335,343 MISDGF before DGBND :305,:349-351
-    v isa CentralCalifornia ||                 # ca/dgdriv.f:221,248,... MISDGF before DGBND :225
-    v isa SouthCentralOregon ||                # so/dgdriv.f:230,257,... MISDGF before DGBND :234
-    v isa Klamath ||                           # nc/dgdriv.f:219,246,... MISDGF before DGBND :223
-    v isa SoutheastAlaska ||                   # ak/dgdriv.f:256,... MISDGF before DGBND :260
-    v isa Olympic ||                           # op/dgdriv.f:550 — applied in OP's own driver (organon_hook_op.jl)
-    v isa OregonCoast                          # oc/dgdriv.f:562 — applied in OC's own driver (organon_hook.jl)
 @inline _ie_mis_variant(v)::Bool = v isa InlandEmpire || v isa Kootenai || v isa EasternMontana ||
     v isa BlueMountains || v isa Utah || v isa Teton || v isa CentralIdaho ||
     v isa WestCascades || v isa PacificNorthwest ||   # PN: pn links the same mistoe.f/mismrt.f (misintpn.f DATA)
@@ -695,7 +685,7 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     due(x) = x.icflag == code && (opexpn_due(c, Int(x.year), yr, yr + per, fvscyc))
     any(due, a.mismod) || return
     is_cr = s.variant isa CentralRockies
-    misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) : (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
+    misfit, _, _, maxsp = _mis_tables(s.variant)
     mf(sp) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0
     # OPFIND order (IOPSRT: date, then sequence): an every-cycle copy (date ≤ 0, opexpn.f:50-100) is dated IY(ICYC) and
     # sequenced after every original, so a same-cycle dated card does not override it. Done cards are dropped (OPDONE),
@@ -730,16 +720,7 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     return
 end
 
-function _mis_dgp_default(s, maxsp)
-    if s.variant isa CentralRockies
-        m = ones(Float32, 7, maxsp)
-        for sp in 1:maxsp, j in 1:7
-            m[j, sp] = Float32(CR_DM_DGPDMR[sp][j])
-        end
-        return m
-    end
-    return Matrix{Float32}(_mis_tables(s.variant)[2])
-end
+_mis_dgp_default(s, maxsp) = Matrix{Float32}(_mis_tables(s.variant)[2])
 function _mis_hgp_default(s, maxsp)
     h = _mis_hgp(s.variant)
     return h === nothing ? ones(Float32, 7, maxsp) : Matrix{Float32}(h)
@@ -782,31 +763,6 @@ function ie_dm_mortality_rate(pmc, maxsp::Integer, sp::Integer, dmr::Integer, db
     cap = small ? 0.71f0 : 0.5f0
     m > cap && (m = cap)
     return 1.0f0 - fpow(1.0f0 - m, Float32(fint) / 10.0f0)
-end
-
-"""
-    ie_dm_growth_loss!(s, stash)
-
-misdgf.f (applied at dgdriv.f:230, post-DG-driver): multiply each infected tree's diameter
-growth (central + tripled dgU/dgL) by IE_MIS_DGP[DMR+1,sp], using START-of-cycle DMR.
-No-op for non-IE / uninfected. Deterministic.
-"""
-function ie_dm_growth_loss!(s::StandState, stash)
-    _dm_effects_on(s) || return
-    _mis_dg_in_driver(s.variant) && return   # applied inside the DG driver before DGBND (_misdrv)
-    t = s.trees
-    maxsp = _mis_tables(s.variant)[4]
-    n = stash === nothing ? t.n : stash.nlive
-    n > 0 || return
-    dgp = _mis_dgp(s)
-    @inbounds for i in 1:n
-        dmr = Int(t.dmr[i]); dmr == 0 && continue
-        m = Float32(ie_dm_dg_mult(dgp, maxsp, Int(t.species[i]), dmr))
-        m == 1f0 && continue
-        t.diam_growth[i] *= m
-        stash !== nothing && (stash.dgU[i] *= m; stash.dgL[i] *= m)
-    end
-    return
 end
 
 """
@@ -1031,8 +987,7 @@ function dm_misinf!(s::StandState)
     due = [a for a in c.mistpinf if opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)]
     isempty(due) && return s
 
-    misfit, maxsp = is_cr ? (CR_DM_MISFIT, 38) :
-                    (let (mf, _, _, ms) = _mis_tables(s.variant); (mf, ms) end)
+    misfit, _, _, maxsp = _mis_tables(s.variant)
     mfit(sp::Int) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0
 
     newprp = zeros(Float32, maxsp); newlev = zeros(Int, maxsp); newtyp = zeros(Int, maxsp)

@@ -434,25 +434,12 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 elseif tpacls * temeff < tmore
                     temeff = tmore / tpacls
                 end
-                _on_msbmrt!(killed, s, n, temeff, tmore, dlo, dhi, mflag, fint)
+                _msbmrt!(killed, s, n, temeff, tmore, dlo, dhi, mflag, fint, on_bratio)
             end
         end
     end
 
-    # --- SIZCAP size-cap mortality (morts.f:789-803) ---
-    let sc = ctl.sp_size_cap
-        @inbounds for i in 1:n
-            sp = Int(t.species[i])
-            (sc[sp, 1] >= 999f0 || trunc(Int, sc[sp, 3]) == 1) && continue
-            d = t.dbh[i]
-            bark = on_bratio(sp, d, t.height[i])
-            g = (t.diam_growth[i] / bark) * (fint / 10f0)
-            if (d + g) >= sc[sp, 1]
-                kc = min(t.tpa[i] * sc[sp, 2] * fint / 10f0, t.tpa[i])
-                killed[i] < kc && (killed[i] = kc)
-            end
-        end
-    end
+    size_cap_mortality!(killed, s, n, fint, 10f0, on_bratio)      # canada/on/morts.f:788-803
 
     # --- BAMAX enforcement (morts.f:808-873) ---
     if bamax > 0f0
@@ -486,45 +473,6 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     book_snags && book_mortality_snags!(s, killed, n, fint)
     @inbounds for i in 1:n; t.tpa[i] = max(0f0, t.tpa[i] - killed[i]); end
     return s
-end
-
-"""
-    _on_msbmrt!(killed, s, n, eff, t2kill, dlo, dhi, mflag, fint) -> sumkil
-
-MSBMRT (base/msbmrt.f, linked by FVSon) with ON's BRATIO(ISP,DBH,HT): walk FVS's IND (DBH-descending; from
-above for MFLAG 1/3, from below for 2), killing EFFMRT of each in-range record's survivors (the whole remainder
-when <1e-5 would be left) until T2KILL is met. IND is the one live at MORTS: the first growth cycle reads
-CRATET's (`IND=IND1; RDPSRT(.FALSE.)`, or RDPSRT(.TRUE.) after inventory dead were dropped — bm_cratet_ind!),
-later cycles gradd.f:186 / esnutr RDPSRT(DBH,.TRUE.) of the current (unchanged since) DBH.
-"""
-function _on_msbmrt!(killed::AbstractVector{Float32}, s::StandState, n::Int, eff::Float32, t2kill::Float32,
-                     dlo::Float32, dhi::Float32, mflag::Integer, fint::Float32)
-    t = s.trees
-    ind = Vector{Int32}(undef, n)
-    if Int(s.control.cycle) == 0
-        nsave = t.n; t.n = n
-        bm_cratet_ind!(s, ind)
-        t.n = nsave
-    else
-        _rdpsrt!(view(t.dbh, 1:n), ind)
-    end
-    sumkil = 0f0
-    ks = (mflag == 1 || mflag == 3) ? (1:1:n) : (n:-1:1)
-    @inbounds for k in ks
-        ij = Int(ind[k])
-        bark = on_bratio(Int(t.species[ij]), t.dbh[ij], t.height[ij])
-        dbhend = t.dbh[ij] + (t.diam_growth[ij] / bark) * (fint / 10f0)
-        (dbhend >= dlo && dbhend < dhi) || continue
-        xkill = (t.tpa[ij] - killed[ij]) * eff
-        temp = t.tpa[ij] - killed[ij] - xkill
-        temp < 0.00001f0 && (xkill = t.tpa[ij] - killed[ij])
-        xkill < 0f0 && (xkill = 0f0)
-        (sumkil + xkill > t2kill) && (xkill = t2kill - sumkil)
-        sumkil += xkill
-        killed[ij] += xkill
-        sumkil >= t2kill && break
-    end
-    return sumkil
 end
 
 """

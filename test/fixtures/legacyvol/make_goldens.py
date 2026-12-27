@@ -430,8 +430,16 @@ def nocard_cases(spec):
             ch = list(dict.fromkeys(sp[(k * 5 + st * i) % n] for i in range(min(n, 14)))); m = len(ch)
             ch += [ch[i % m] for i in range(max(12 - m, 0))]
             out.append((f'{v}_{l}_n{k}', v, l, 3, ' '.join(ch), '', '', VQ_FFE, ''))
+    # LP and WJ with the same trees, so the same basal area: wc/fmcba.f:432 takes the cover type from RDPSRT's unstable order (WJ)
+    out.append(('wc_603_ntie', 'wc', 603, 3, ' '.join(['LP'] * 11 + ['WJ'] * 11), '', '', VQ_FFE, ''))
     # COMPRESS in cycle 2: COMCUP's DENSE moves AVH, BA and RELDEN off the values grincr.f:326-333 saved (ATAVH, ATBA, SDIAC) for REGENT, CROWN
     out += [(f'{v}_{l}_ncp', v, l, 3, ' '.join((list(dict.fromkeys(spec(v, l))) * 12)[:12]), '', 'COMPRESS|2|60|50', '', '') for v, l in first.items()]
+    # the same with 10-year cycles: OP's REGENT weights ATAVH by (FINT-5)/FINT (op/regent.f, vwc/smhgdg.f:250)
+    out.append(('op_609_ncpt', 'op', 609, 3, ' '.join((list(dict.fromkeys(spec('op', 609))) * 12)[:12]), '', 'TIMEINT|0|10;COMPRESS|2|60|50', '', ''))
+    # 120 records to 4 with a Reineke DBH limit of 8 in: the SDI saved before COMPRESS (grincr.f:333) goes to CROWN
+    out.append(('wc_603_ncps', 'wc', 603, 3, ' '.join(['DF', 'WH', 'LP'] * 4), '', 'SDIMAX|0|120;SDICALC|8|8;COMPRESS|2|4|50', '', ''))
+    # large RW and GS alone: the floor of 0.0001 under their background mortality rate (oc/morts.f:512)
+    out.append(('oc_611_nrw', 'oc', 611, 3, 'RW RW GS GS RW GS', '', '', '', ''))
     return out
 
 def on_cases():
@@ -586,7 +594,46 @@ def kern_rows(fam, i):                        # the large families take every 4t
                 yield d, h, 4.5, 1.0, '02', 0, 0
                 yield d, h, 6.0, 1.0, '01', 1, 0
 
+# Single trees at the kernels' limits, where the grid does not reach: found by comparing each line of the kernels with a changed one.
+# Family forest equation DBH height MTOPP MTOPS formclass product BFPFLG SPFLG stump; nvel_points.tsv adds the seven result words.
+KPOINTS = [
+    ('dve', '05', '101DVEE108', 6.0, 45.0, 0.0, 4.0, 78, '01', 1, 1, 1.0),            # merch cubic below 0 without a top
+    ('dve', '05', '101DVEE119', 7.0, 45.0, 0.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '101DVEE119', 7.0, 45.0, 1.0, 4.0, 78, '01', 1, 1, 1.0),            # a top of 1 in
+    ('dve', '05', '925DVEE012', 1.0, 1.0, 0.1, 0.0, 78, '01', 1, 1, 1.0),             # Hahn: tops of 0 and 0.1 in
+    ('dve', '05', '925DVEE012', 5.0, 1.0, 0.0, 0.1, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 5.0, 40.0, 4.0, 5.00005, 78, '01', 1, 1, 1.0),        # TOP/D = 1.00001
+    ('dve', '05', '925DVEE012', 5.0, 40.0, 5.00005, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 12.0, 1.3574017, 12.0, 12.0, 78, '01', 1, 1, 1.0),     # merch height of 0.1 and 0.101 ft
+    ('dve', '05', '925DVEE012', 12.0, 1.3709757, 12.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 6.0, 0.99, 4.0, 4.0, 78, '01', 1, 1, 1.0),            # below 1 ft (volinit.f:785)
+    ('dve', '05', 'C00DVEE012', 6.0, 30.0, 4.0, 0.5, 78, '01', 1, 1, 1.0),            # Honer: a top of 0.5 in, a height of 1 ft
+    ('dve', '05', 'C00DVEE012', 6.0, 1.0, 4.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', 'I00DVEE129', 6.0, 17.2, 4.0, 4.0, 9, '01', 1, 1, 1.0),             # Johnson: form class 9, form class 80
+    ('dve', '05', 'I00DVEE129', 5.0, 40.0, 4.0, 4.0, 80, '01', 1, 1, 1.0),
+    ('clk', '08', '814CLKE100', 4.8223643, 45.10894, 4.0, 4.0, 78, '02', 1, 1, 0.5),  # Clark: heights at 17.3, 27.5 and 32.5 ft
+    ('clk', '08', '814CLKE107', 14.86601, 27.451408, 4.0, 4.0, 78, '02', 1, 1, 0.5),
+    ('clk', '08', '814CLKE100', 6.353008, 43.360035, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '814CLKE100', 6.353008, 51.419567, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '814CLKE460', 5.045581, 107.38481, 4.0, 4.0, 78, '02', 1, 1, 0.5),
+    ('clk', '08', '819CLKE316', 11.656297, 54.6034, 4.0, 4.0, 78, '02', 1, 1, 0.5),   # ... and 17.4747 ft
+    ('clk', '08', '817CLKE132', 11.325022, 25.754408, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '817CLKE111', 7.743726, 78.470116, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '818CLKE132', 7.5, 22.6, 0.0, 4.0, 78, '02', 0, 0, 0.5)]
+
+def kern_points():
+    inp = ''.join(f"{8 if fam == 'clk' else 9} '{f}' '{e} ' {top} {tops} {st} {d} {h} {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {e[7:]} 0\n"
+                  for fam, f, e, d, h, top, tops, fc, prod, bf, sp, st in KPOINTS)
+    o = subprocess.run(['timeout', '60', KDRV], input=inp, capture_output=True, text=True, check=True).stdout.splitlines()
+    assert len(o) == len(KPOINTS)
+    with open(os.path.join(here, 'nvel_points.tsv'), 'w') as f:
+        for q, l in zip(KPOINTS, o):
+            v = l.split()
+            if not q[9]: v[1] = v[4] = '00000000'
+            f.write('\t'.join(map(str, q)) + '\t' + ' '.join('00000000' if w == '80000000' else w for w in v) + '\n')
+
 def kern_main():
+    kern_points()
     out = []
     for fam, reg, f, p, xs in kern_groups():
         rows = [(x, *q) for i, x in enumerate(xs) for q in kern_rows(fam, i)]
@@ -608,6 +655,12 @@ def kern_main():
 FT_SRC = os.environ.get('FT_SRC', '/workspace/.fvsup/tmp/strict/fvs')
 FT_VAL = (0.4, 1.0, 2.5, 3.0, 5.0, 7.3, 10.0, 10.1, 12.3, 20.0, 25.0, 33.3, 50.0, 61.7)
 
+# blocks 30-39: equal stockings on every softwood and hardwood range of SFTWDS and HRDWDS; 40-49: the oak-hickory groups against the
+# elm-ash-cottonwood ones, 0.001 less (fortyp.f:827 takes the largest of the four totals less 0.001)
+FT_SOFT = (range(1, 59), (60,), range(62, 80), (161, 162)); FT_HARD = (range(81, 154), range(156, 161), range(201, 211), (180,))
+FT_OAK = (81, 82, 83, 84, 86, 88, 89, 92, 93, 101, 106, 113, 120, 125, 201, 202, 203, 204, 206, 207)
+FT_ELM = (91, 97, 100, 104, 115, 116, 118, 123, 129, 130, 131, 135, 137, 208)
+
 def ft_stands(block, n=5000):
     x = 7919 * (block + 1)
     def r(m):
@@ -620,6 +673,14 @@ def ft_stands(block, n=5000):
         if block >= 20:                                     # the same stockings on softwood and on hardwood groups: SFTWDS.GE.HRDWDS on the rounding
             q = [round(0.1 * (1 + r(400)), 1) for _ in range(3 + r(6))]
             S = [(1 + r(58), v) for v in q] + [(81 + r(73), v) for v in reversed(q)]
+        if block >= 30:
+            q = [1 + r(400) for _ in range(3 + r(6))]; S = []
+            f = lambda v, e=0: round(0.1 * v - 0.001 * e, 3)
+            for side, qq in enumerate((q, q[::-1])):
+                for i, v in enumerate(qq):
+                    if block < 40: g = (FT_SOFT, FT_HARD)[side][r(4)]
+                    else: g = (FT_OAK, FT_ELM)[side]
+                    S.append((g[r(len(g))], f(v, block >= 40 and side == 1 and i == 0)))
         yield (0, 118, 505, 60505, 5050101, 80104)[r(6)], (1, 6, 53)[r(3)], (0, 15, 7)[r(3)], (0.0, 40.0, 35.0, 43.0)[r(4)], (0.0, 124.0, 120.0, 126.0)[r(4)], S
 
 def ft_main():
@@ -628,7 +689,7 @@ def ft_main():
         for v, var in (('sn', 'SN'), ('ie', 'IE')):         # the two sides of fortyp.f:149 and :841
             subprocess.run(['gfortran-16', '-std=legacy', '-w', f'-I{FT_SRC}/{v}/common', f'-I{FT_SRC}/common', '-o', os.path.join(td, v),
                             os.path.join(here, 'fortyp_driver.f'), f'{FT_SRC}/vbase/fortyp.f'], cwd=td, check=True)
-            for b in range(24):
+            for b in (*range(24), 30, 31, 40):
                 inp = ''.join(' '.join(map(str, (*q[:5], len(q[5]), *(z for t in q[5] for z in t)))) + '\n' for q in ft_stands(b))
                 r = subprocess.run(['timeout', '60', os.path.join(td, v), var], input=inp, capture_output=True, text=True, check=True)
                 o = r.stdout.split(); assert len(o) == 5000
@@ -666,6 +727,7 @@ def crw_main():
 if __name__ == '__main__':
     if os.environ.get('SET') == 'fmcroww': crw_main(); sys.exit()
     if os.environ.get('SET') == 'fortyp': ft_main(); sys.exit()
+    if os.environ.get('SET') == 'points': kern_points(); sys.exit()
     if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
     if os.environ.get('SET', 'voleqnum') == 'voleqnum': vq_main(only)       # SET=voleqnum / SET=methods: one of the two sets

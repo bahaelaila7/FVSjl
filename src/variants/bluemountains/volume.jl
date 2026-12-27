@@ -251,6 +251,11 @@ function bm_r6dibs(dbhob::Float32, fclass::Int, mtopp::Float32, th::Float32)
     return xlogs, ld1, xl                                      # xl = XL(1:20) (r6vol.f XLEN → HT1PRD)
 end
 
+# r6vol1.f IFTR(K), K = KD+6 for a log diameter KD of 12 in or more. Entries 18-126 are for 12-120 in, 127-132 for 8-ft logs of 6-11 in.
+# KD 121-126 therefore reads a half-log entry (live bug, reproduced); KD > 126 reads past the array in live (undefined, the board feet
+# print as asterisks). There FVSjl uses the last diameter in the table, 120 in (docs/patches/livecrash_r6vol1_table_end.patch).
+@inline _r6_iftr(k::Int) = k < 1 ? 0 : BM_IFTR[k > 132 ? 126 : k]
+
 # bm/NVEL r6vol1.f — ZONE-1 (IAPZ=1) per-log volumes from log small-end diameters:
 #   LOGVOL(1,i) Scribner board (IFTR integer table, (IFTR·16+500)÷1000), LOGVOL(4,i) merch cubic
 #   (butt log = 0.06239·D²·(FC/100)²+0.025624·D²; rest Smalian F=0.005454154). Skips INTL14
@@ -259,13 +264,13 @@ function bm_r6vol1(dbhob::Float32, fclass::Int, xlogs::Float32, ld1::Vector{Int}
     logs = Int(floor(xlogs)); lv1 = zeros(Float32, 20); lv4 = zeros(Float32, 20)
     for i in 1:logs
         kd = ld1[i]; k = kd <= 11 ? kd : kd + 6
-        (k >= 1 && k <= 132) && (lv1[i] = Float32((BM_IFTR[k] * 16 + 500) ÷ 1000))
+        k >= 1 && (lv1[i] = Float32((_r6_iftr(k) * 16 + 500) ÷ 1000))
     end
     x = xlogs - Float32(logs)
     if x != 0.0f0                                             # fractional (8-ft) top log
         kd = ld1[logs+1]
         k = kd < 6 ? kd : (kd >= 12 ? kd + 6 : kd + 121)      # sequential-IF mapping (r6vol1.f:42-44)
-        (k >= 1 && k <= 132) && (lv1[logs+1] = Float32((BM_IFTR[k] * 8 + 500) ÷ 1000))
+        k >= 1 && (lv1[logs+1] = Float32((_r6_iftr(k) * 8 + 500) ÷ 1000))
     end
     f = 0.005454154f0
     lv4[1] = 0.06239f0 * dbhob^2 * (Float32(fclass) / 100f0)^2 + 0.025624f0 * dbhob^2
@@ -331,17 +336,16 @@ end
 # or butt log at its 16-ft scale; International 1/4" once per pair (32 ft) or single log (16 ft). `intl` ⇒ VOL(10).
 function r6vol1_zone2(dbhob::Float32, xlogs::Float32, ld1::Vector{Int}, intl)
     logs = trunc(Int, xlogs); lv1 = zeros(Float32, 20); lv4 = zeros(Float32, 20)
-    iftr(k) = 1 <= k <= 132 ? BM_IFTR[k] : 0
     for i in 1:2:logs
-        bot = (iftr(ld1[i] <= 11 ? ld1[i] : ld1[i] + 6) * 16 + 500) ÷ 1000
+        bot = (_r6_iftr(ld1[i] <= 11 ? ld1[i] : ld1[i] + 6) * 16 + 500) ÷ 1000
         kd = ld1[i + 1]
         if kd == 0
             lv1[i] = Float32(bot); intl_add!(intl, Float32(ld1[i]), 16f0)
             break
         end
-        top = (iftr(kd <= 11 ? kd : kd + 6) * 16 + 500) ÷ 1000
+        top = (_r6_iftr(kd <= 11 ? kd : kd + 6) * 16 + 500) ÷ 1000
         r = Float32(top) / (Float32(top) + Float32(bot))
-        v32 = (iftr(kd >= 6 ? kd + 6 : kd) * 32 + 500) ÷ 1000
+        v32 = (_r6_iftr(kd >= 6 ? kd + 6 : kd) * 32 + 500) ÷ 1000
         intl_add!(intl, Float32(kd), 32f0)
         t = trunc(Int, Float32(v32) * r + 0.5f0)
         lv1[i + 1] = Float32(t); lv1[i] = Float32(v32 - t)

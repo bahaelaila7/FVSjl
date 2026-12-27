@@ -92,6 +92,7 @@ function resolve_species(code::AbstractString, variant::AbstractVariant,
     # 066→OS) built for variants that lack them. All-digit only; non-numeric codes are exact-matched.
     cnum = (!isempty(c) && all(isdigit, c)) ? lstrip(c, '0') : ""
     @inbounds for j in 1:MAXSP
+        strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
         strip(sp.alpha[j])  == c && return (Int32(j), Int32(1))
         fj = strip(sp.fia[j])
         (fj == c || (!isempty(cnum) && all(isdigit, fj) && lstrip(fj, '0') == cnum)) &&

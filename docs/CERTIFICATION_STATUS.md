@@ -91,7 +91,7 @@ and the tiered check of 12 variants (IE CR NE BC SO WC BM CA KT EM CI ON) were r
 | Establishment | TALLY with a disturbance before the inventory (ESB1 TIME), STOCKADJ, plot site preparation, shade codes |
 | Database tables | FVS_Summary2, FVS_Regen_* tables, table write timing, DBSPRSSQL |
 | Volume | every VOLUME/BFVOLUME field-7 method (the legacy CFVOL/BFVOL regressions included), VOLEQNUM fields 2 and 3 with every NVEL equation number a build accepts (exceptions below), FIAVBC, the Ontario methods |
-| Tree size cap | TREESZCP height cap in all 24 variants |
+| Tree size cap | TREESZCP height and diameter caps in all 24 variants, MORTMSB in the 16 that have it |
 | Per-plot site data | slope, aspect, habitat, topographic position and site preparation by plot, from the database, TREEDATA or PLOTINFO; SETSITE to habitats past the regeneration tables' rows (IE/KT 570, CI 580-593) |
 | Database input | StandSQL and TreeSQL run as their card is read; %name% substitution and its 1000-character limit; `%Stand_CN%` from the stand row |
 | Stand defaults | a stand without slope and aspect data runs on GRINIT's 5% and 0 (KT 30% and 45) on every input path |

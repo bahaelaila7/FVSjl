@@ -8,6 +8,8 @@ oracle FVS<v>_up. The cases in CRASH stop there with SIGFPE (asserted: exit 136)
 PATCHED/FVS<v>: the same source with docs/patches/livecrash_htdbh_inverse_west.patch and livecrash_smhtgf_effage.patch.
 The case in NOTRAP stops on the stock build's trap for a denormal operand (ak/regent.f:420, the garbage in DGSM); its golden is
 the live oracle's with the traps off: NOTRAP_SO=<library with an empty _gfortran_set_fpe>, preloaded.
+The cases in TABLE_END finish on the live oracle, but r6vol1.f reads past its table and the board feet are `******`; their golden
+comes from PATCHED/FVS<v> with docs/patches/livecrash_r6vol1_table_end.patch as well.
 All other goldens are the live oracle's.
 """
 import os, random, shutil, sqlite3, subprocess, sys, tempfile
@@ -23,7 +25,7 @@ def std(forest, hab, age=60):
 
 SITE = dict(bm=std('614.0', '32.0'), ca=std('610.0', '46.0'), oc=std('711.0', '46.0'), ec=std('606.0', '114.0'), nc=std('505.0', '0.0', 20),
             so=std('601.0', '49.0'), ws=std('511.0', '0.0'), on='', tt=std('405.0', '0.0'), ut=std('407.0', '0.0'),
-            op=std('612.0', '40.0'), op7=std('708.0', '40.0'), pn=std('612.0', '40.0'), ak=std('1005.0', '0.0'))
+            op=std('612.0', '40.0'), op7=std('708.0', '40.0'), pn=std('612.0', '40.0'), wc=std('606.0', '52.0'), ak=std('1005.0', '0.0'))
 
 def key(name, site, ncyc=3, extra=''):
     return (f'TREEFMT\n{FMT}\nSTDIDENT\n{name}\nINVYEAR         2000\n{site}'
@@ -46,6 +48,7 @@ DB = 'DATABASE\nDSNOUT\nOUT.db\nSUMMARY            2\n%sEND\n'
 FFE = ('FMIN\nFUELOUT\nPOTFIRE\nSIMFIRE         2010       8.0       1.0      70.0\nEND\n')
 CRASH, CASES = set(), {}
 NOTRAP = {'ak_stout21'}
+TABLE_END = {'ca_CP'}
 
 def case(name, var, k, rows, crash=False, sql=None):
     CASES[name] = (var, k, rows, sql)
@@ -71,7 +74,8 @@ def stout(seed, sps):
         rows += [(s, d, round(4.5 + (12 + m) * (1 - 2.718 ** (-d / 6.)) * r.uniform(.9, 1.1) * 1.6), 0, 15) for d in r.sample(range(8, 30), 8)]
     return rows
 WYK = 'NOHTDREG           0         1.\n'
-for v, seed, sps in (('nc', 0, ('DF', 'WF', 'PP', 'IC')), ('nc', 16, ('DF', 'WF', 'PP', 'IC')), ('ak', 21, ('SS', 'WH', 'RC', 'YC'))):
+#    In 30 and 38 REGENT gives a tree over 1,000 in of growth: dgbnd.f holds it at the default DBH cap, 999 in, and morts.f kills it
+for v, seed, sps in (*(('nc', x, ('DF', 'WF', 'PP', 'IC')) for x in (0, 16, 30, 38)), ('ak', 21, ('SS', 'WH', 'RC', 'YC'))):
     case(f'{v}_stout{seed}', v, key(f'{v}stout', SITE[v], 4, WYK), stout(seed, sps))
 # 4. red alder on the Siuslaw (612) in OP: NVBM240351 is an NSVB equation (voleqdef.f:940), with and without top kill
 case('op_RA', 'op', key('opRA', SITE['op'], 4, 'THINBTA         2010      150.\n'),
@@ -89,6 +93,20 @@ for v, sp in (('pn', 'KP'), ('ca', 'KP')):
     case(f'{v}_{sp}', v, key(f'{v}{sp}', SITE[v], 2, DB % 'TREELIDB           2\n' + 'TREELIST           0\n'),
          [(sp, .5, 6, 0, 50), (sp, 3., 20, 0, 50), (sp, 8., 40, 0, 30), (sp, 14., 60, 0, 20)],
          sql='SELECT Year, TreeId, CrWidth, DBH, Ht FROM FVS_TreeList ORDER BY Year, TreeId, DBH')
+# 8. a tree that reaches the default DBH cap of 999 in dies (morts.f SIZCAP loop)
+for v in ('ca', 'oc'):
+    case(f'{v}_DG', v, key(f'{v}DG', SITE[v], 5), tall('DG', 300.0, 2.0))
+# 9. `__`, the code of the unused species slots of PN and WC, is no species: spctrn.f makes it OT
+for v in ('pn', 'wc'):
+    case(f'{v}_unused', v, key(f'{v}unused', SITE[v], 5), tall('__', 300.0, 2.0))
+# 10. r6vol1.f:110 a log of more than 126 in: IFTR(KD+6) past the end of IFTR(132)
+case('ca_CP', 'ca', key('caCP', SITE['ca'], 5), tall('CP', 300.0, 2.0))
+# 11. MORTMSB (msbmrt.f walks IND) on trees of the same DBH: CRATET's order in the first cycle, gradd.f:186's later
+_r = random.Random(11)
+case('nc_msbtie', 'nc', key('ncmsbtie', '', 3, DB % 'TREELIDB           2\n' + 'TREELIST           0\n'
+     'MORTMSB          4.4      -4.0       1.0       1.0      12.0       1.0\n'),
+     [(sp, _r.choice((4.0, 5.0)), _r.choice((25, 30, 35)), 0, 40) for _ in range(8) for sp in ('DF', 'WF', 'PP', 'IC')],
+     sql='SELECT Year, TreeIndex, TPA, MortPA, DBH FROM FVS_TreeList ORDER BY Year, TreeIndex')
 
 def run(exe, name, work, env=None):
     var, k, rows, sql = CASES[name]
@@ -108,6 +126,9 @@ if __name__ == '__main__':
         if name in NOTRAP:
             assert rc == 136, (name, 'expected SIGFPE on the live oracle', rc)
             d, rc = run(f'{ORACLES}/FVS{var}_up', name, work, {'LD_PRELOAD': NOTRAP_SO})
+        if name in TABLE_END:
+            assert '******' in open(f'{d}/{name}.sum').read(), (name, 'expected a board-foot overflow on the live oracle')
+            d, rc = run(f'{PATCHED}/FVS{var}', name, work)
         assert rc in (0, 10, 20, 30), (name, rc)
         for e in ('key', 'tre'): shutil.copy(f'{d}/{name}.{e}', HERE)
         body = [l for l in open(f'{d}/{name}.sum') if not l.startswith('-999')]     # the header carries the date
@@ -118,5 +139,5 @@ if __name__ == '__main__':
                 f.write(sql + '\n')
                 for row in cur: f.write(','.join('' if x is None else repr(x) for x in row) + '\n')
             con.close()
-        print(name, 'patched' if name in CRASH else 'live, traps off' if name in NOTRAP else 'live', rc, len(body))
+        print(name, 'patched' if name in CRASH | TABLE_END else 'live, traps off' if name in NOTRAP else 'live', rc, len(body))
     shutil.rmtree(work)

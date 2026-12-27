@@ -148,7 +148,7 @@ REAL*4, left to right: (ALOG(..)*1.)/P4, not ·(1/P4).
 A height at or above the asymptote (H-4.5 >= P2) has no diameter on the curve, and ALOG of the non-positive ratio
 stops live with SIGFPE. Only there this returns -1. REGENT treats a negative DK/DKK as "no diameter" already (its
 Wykoff inverse gives one above that curve's asymptote): DG = HTG*0.2*BARK, or 0 in the CA-type branches
-(docs/patches/livecrash_htdbh_inverse_west.patch). The eastern `_htdbh_dbh` clamps instead.
+(docs/patches/livecrash_htdbh_inverse_west.patch). The eastern `_htdbh_dbh` clamps instead. The western case was raised by fvs-modern PR 157.
 """
 @inline function curtis_arney_dbh(hbh::Float32, p2::Float32, p3::Float32, p4::Float32)::Float32
     ratio = hbh < p2 ? (flog(hbh) - flog(p2)) / (-1f0 * p3) : 0f0
@@ -162,7 +162,7 @@ Effective age of a small tree on a Chapman-Richards site curve, `ALOG(e)/C3` wit
 ({bm,ec,so}/smhtgf.f). A tree at or above the curve's asymptote SI/C1 has `e <= 0`. USFS guards that in one place, EC
 western redcedar (ec/smhtgf.f:159-164, EFFAGE = 100.); the white pine cases (bm:97, ec:125, so:72) and SO redcedar
 (so:206) have no guard and live stops with SIGFPE. jl uses the redcedar rule in all of them
-(docs/patches/livecrash_smhtgf_effage.patch).
+(docs/patches/livecrash_smhtgf_effage.patch). Found while checking fvs-modern PR 157.
 """
 @inline smhtgf_effage(e::Float32, c3::Float32)::Float32 = e > 0f0 ? flog(e) / c3 : 100f0
 

@@ -245,6 +245,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                     dg = sqrt(fpow(dcur * bark, 2.0f0) + dds) - bark * dcur
                 end
                 dbhk < 0f0 && (d + dg) < BC_RG_DIAM[sp] && (dg = BC_RG_DIAM[sp] - d) # MIN-DIAMETER floor on DBH(K) (regent.f:1627-1629)
+                dg = dg_bound(nothing, nothing, sp, dbhk >= 0f0 ? dbhk : d, dg, s.control.sp_size_cap)   # DGBND (regent.f:1634, TREESZCP DBH cap)
                 dcur = dbhk >= 0f0 ? dbhk : d                     # regent.f:1638 D=DBH(K) (K's slot holds DBH(I) unless reset)
             end
             if l == 0
@@ -464,9 +465,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
                 (t.dbh[i] + t.diam_growth[i]) < BC_RG_DIAM[sp] && (t.diam_growth[i] = BC_RG_DIAM[sp] - t.dbh[i])
             end
             # DGBND (dgbnd.f): DBH+DG past SIZCAP(1) with SIZCAP(3)<1.5 ⇒ DG = SIZCAP(1)−DBH, ≥0.01
-            if t.dbh[i] + t.diam_growth[i] > s.control.sp_size_cap[sp, 1] && s.control.sp_size_cap[sp, 3] < 1.5f0
-                t.diam_growth[i] = max(s.control.sp_size_cap[sp, 1] - t.dbh[i], 0.01f0)
-            end
+            t.diam_growth[i] = dg_bound(nothing, nothing, sp, t.dbh[i], t.diam_growth[i], s.control.sp_size_cap)
         end
     end
     # esgent.f:50-70 — HTG·WK4, HT += HTG, WK4<1 DBH rescale, HHTMAX clamp (storage order).

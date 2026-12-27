@@ -354,6 +354,8 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
         d10n <= dia0 && break                                          # QMD fell below DIA0 — take current kill
         d10 = d10n
     end
+    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> tt_bratio(sp, d), const_, d10, pmsdiu, dbhz)   # tt/morts.f:735-803
+    size_cap_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> tt_bratio(sp, d))      # tt/morts.f:804-821
     # BAMAX residual-BA cap (tt/morts.f BA-check, tt/morts.f:823-852 — runs AFTER TTMRT redistribution + the
     # SIZCAP loop). When the user did not set BAMAX, residual BA is capped at BAMAX = SDIMAX·0.5454154·PMSDIU
     # (== `bamax` above; PMSDIU converted 85→0.85 before the SDICAL call) by scaling every record's kill up by

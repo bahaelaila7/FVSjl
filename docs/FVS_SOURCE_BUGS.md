@@ -1945,11 +1945,15 @@ Divergence from stock FVS: none in values; FVSjl gives the traps-off result (inl
 
 ## Faults found through the fvs-modern repository (2026-12-27)
 
-From going through the issues and pull requests of advanced-forestry-systems/fvs-modern (base: FVS b183c10f). Fixture and
+**Credit.** fvs-modern, by Aaron R. Weiskittel and contributors, University of Maine:
+https://github.com/advanced-forestry-systems/fvs-modern, doi:10.5281/zenodo.19802673 (base: FVS b183c10f). We went through its issues, pull
+requests and converted sources. The Credit line of each entry says which of these holds: raised by their PR; found by us while checking their PR
+or source; found by us independently. Their PR 157 in turn credits FVSjl (docs/patches) for the eastern faults it covers. All patches and Julia code
+here are our own; none was taken from their files. Fixture and
 test for all of them: `test/fixtures/fvsmodern`, `test/unit/test_fvsmodern.jl`. The shared oracles are not rebuilt with these patches.
 
 ### {bm,ca,ec,nc,pn,so,wc,ws,canada/on}/htdbh.f, {ci,tt,ut}/regent.f: height to diameter at or above the asymptote ⇒ SIGFPE (FVSjl fixed)
-Their PR 157. The eastern fix (`livecrash_htdbh_inverse.patch`, above) covers CS, LS, NE and SN only; the same Curtis-Arney line
+The eastern fix (`livecrash_htdbh_inverse.patch`, above) covers CS, LS, NE and SN only; the same Curtis-Arney line
 `D=EXP(ALOG((ALOG(H-4.5)-ALOG(P2))/(-1.*P3))*1./P4)` is in every western copy (CA's also builds OC, pn's OP). `H-4.5 >= P2` makes the
 inner value ≤ 0. REGENT calls it for trees below its diameter limit (about 3 in) with the start and end height.
 Measured on the shared oracles, 4 records of 100 trees per acre of one species, 5 cycles, 2.5 in at 1 ft below the asymptote: 116 of 220 stands stop
@@ -1960,12 +1964,15 @@ Patch: `docs/patches/livecrash_htdbh_inverse_west.patch` returns D = -1 there. E
 and uses its rule of thumb (DG = 0.2·HTG·BARK). The eastern clamp to 0.9999·P2 is no use in the west: DK became 1e24 for CA willow, and whole stands died.
 FVSjl: `curtis_arney_dbh` (src/engine/volume.jl), one function for all variants. With the patched Fortran no stand stops and no other one changes;
 FVSjl matches it on all 388 stands at the asymptote.
+Credit: raised by their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157). The eastern fault was reported from FVSjl, as the PR says; the PR extended the guard to the western
+htdbh.f copies, canada/on and the CI, TT and UT regent.f. The measurements and the patch are ours.
 **Divergence from stock FVS:** only where stock stops.
 
 ### {bm,ec,so}/smhtgf.f: effective age of a tree above its site curve ⇒ SIGFPE (FVSjl fixed)
 `EFFAGE=ALOG((1-(C1/SI*H)**(1/C4))/C2)/C3` (bm:97, ec:125 white pine; so:72 white pine, so:206 redcedar) for `H >= SI/C1`. USFS guards this itself for EC
 redcedar (ec/smhtgf.f:159-164, EFFAGE = 100). Patch: `docs/patches/livecrash_smhtgf_effage.patch`, the same rule in the other four places.
 FVSjl (`smhtgf_effage`) had NaN in EC and SO, and age 0, the fastest growth, in BM.
+Credit: found by us while checking their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157), which does not cover it.
 **Divergence from stock FVS:** only where stock stops.
 
 ### varmrt.f (16 copies): PASS1 cancels to about 0 ⇒ SIGFPE that the search guards do not catch (FVSjl fixed, no Fortran patch)
@@ -1973,6 +1980,7 @@ PASS1 = Σ PROB·EFFTR loses the bare EFFTR of each used-up record, so it can en
 (cs/varmrt.f:257) then divides by zero or leaves INTEGER*4, or `(1-EFFTR)**NPASS` overflows for a hugely negative NPASS (:152). Direct calls of the
 guarded CS routine on 1,177 two-record lists constructed to cancel: 710 stop. None of 2,000 random lists does, and no real stand is known to.
 FVSjl gave NaN kills (238) or stopped short of the target (384); it now goes to NPASS = 0 and searches on (`_varmrt_passes`): the target is met in all 710.
+Credit: an exact PASS1 of 0 was raised by their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157); the rounding residue was found by us while checking it.
 **Divergence from stock FVS:** only where stock stops.
 
 ### nc/regent.f:290-295, ak/regent.f:414-420: the rule-of-thumb diameter growth is thrown away (reproduced; AK can stop)
@@ -1980,27 +1988,62 @@ With DK or DKK negative the branch sets DG(K), but DG(K) is computed again below
 tree before it. Reached in stock with NOHTDREG calibration (the Wykoff curve levels off below a slender tree's height). For the first tree of a call DGSM is
 whatever is on the stack: 0 in NC in every cycle looked at; in AK the integer ICYC, a denormal, so the trapping build stops at ak/regent.f:420
 (6 of 20 constructed stands).
-FVSjl does the same, starting each call at 0; it used the rule of thumb in NC before. 18 of 20 NC stands and all 20 AK stands (6 with the traps off) match. In the
-other two NC stands REGENT matches tree by tree, but one tree gets a diameter growth of over 1,000 inches and MORTS then differs; not followed up.
+FVSjl does the same, starting each call at 0; it used the rule of thumb in NC before. All 20 NC stands and all 20 AK stands (6 with the traps off) match. In
+two NC stands the wrong value is over 1,000 inches; dgbnd.f then holds the tree at the default DBH cap, 999 in, and morts.f kills it.
 Proposed fix, not applied: set DGSM in that branch (`docs/patches/unapplied_regent_dgsm.patch`, upstream report fvs-46).
+Credit: found by us while checking their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157).
 **Divergence from stock FVS:** none, except that AK does not stop.
 
 ### vie/spctrn.f:1354: OP tree codes WA and PB overwrite the stand's habitat type (reproduced)
-Their PR 20. The OP column of the crosswalk sends FIA 352 and 360 (M, ARBUT, ALRH2) to `WA` and 370, 375, 378 (BEPAC, BEPAP) to `PB`. Those are PN codes, OP has
+The OP column of the crosswalk sends FIA 352 and 360 (M, ARBUT, ALRH2) to `WA` and 370, 375, 378 (BEPAC, BEPAP) to `PB`. Those are PN codes, OP has
 neither, so ISPC1 = 0 and `JSPIN(ISPC1)=IJSPIN` writes the word ahead of JSPIN in COMMON /PLOT/: ITYPE becomes 1, 2 or 3 (alpha, FIA, PLANTS code). The tree itself
 becomes OT. The OP fire model reads ITYPE (op/fmcba.f:428-465, 623-629, fmr6sdcy.f:611, fmr6fall.f:834). Stand on forest 708, habitat 40: 2005 fuel below 3 in
 2.13 tons/acre with the code WA and 2.43 with OT; growth and volume are the same. No other variant's column has a target it lacks.
 FVSjl ignored this; it now does the same (`spctrn_no_target`, `spctrn_itype`), and FVS_Fuels is bit-identical. Fix, checked on a private build (WA = OT), not
 applied: store JSPIN after the `ISPC1.EQ.0` test (`docs/patches/unapplied_spctrn_jspin_zero.patch`, upstream report fvs-44).
+Credit: the missing guard on JSPIN(0) was raised by their [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20), for unknown species in their ACD build; its effect in OP was found by us
+while checking it.
 **Divergence from stock FVS:** none.
 
 ### vie/cwcalc.f:1516-1517: knobcone pine crown width, `*` twice across a continuation reads as `**` (reproduced)
 CASE('10305'): the first line ends in `(CL**0.13143)*` and the continuation starts with `*(EXP(EL)**(-0.00842))`, so CL is raised to a power of a power. The ELSE
 branch is right. PN, forest 612: 11.00 ft for an 8 in, 40 ft tree against 9.86 ft with the extra `*` removed, 16.42 against 14.84 at 14 in. Used for knobcone pine in CA, OC, OP,
 PN, WC and WS, and for the other entries mapped to 10305. Old (already in b183c10f). FVSjl already reproduced it (national_crown_width.jl). Not applied: `docs/patches/unapplied_cwcalc_knobcone.patch`, upstream report fvs-45.
+Credit: found by us while comparing their converted source (src-converted/vie/cwcalc.f90, where this expression has one `*`) with stock. No issue or PR of
+theirs names it.
 **Divergence from stock FVS:** none.
 
-### Three FVSjl errors found on the way (fixed)
+### ak/morts.f:345, vwc/morts.f:432, op/morts.f:481: the TREESZCP kill takes the bark ratio of the last tree's species (reproduced)
+`BARK=BRATIO(IS,D,HT(I))` is inside the species loop on ISPC; IS keeps what the DO 20 loop left, the species of the last record. The other variants set IS in the
+loop. BARK turns the diameter growth into the growth that is compared with the DBH cap, so which trees are killed depends on the order of the tree list. AK, eight
+Sitka spruce of 11 to 11.7 in, cap 12 in, proportion 0.4: 137 trees/acre are left after ten years if a redcedar is the last record, 130 with the species' own
+ratio. Only runs with a DBH cap (TREESZCP field 2). FVSjl had the species' ratio in AK, PN and WC; it now does the same as live.
+Not applied: `docs/patches/unapplied_morts_sizecap_bark.patch`, upstream report fvs-49.
+Credit: found by us independently, while testing the DBH cap.
+**Divergence from stock FVS:** none.
+
+### volume/NVEL/r6vol1.f: a log of more than 120 in leaves its part of the Scribner table (reproduced up to 126 in)
+IFTR(132) holds the 12 to 120 in factors in entries 18-126 and those of 8-ft logs of 6 to 11 in in 127-132. The index is KD+6, so a log of 121 to 126 in gets the
+factor of a small half log, and a larger one reads past the array (:70, :73, :110, :124; a build with bounds checks stops there). Behre equations (Region 6, and
+CA's coulter pine and limber pine). CA, one coulter pine of 160 in and 200 ft: 45,232 board feet, 613,106 after ten years; with the index held at the 120-in entry
+78,573 and 78,057. In a stand grown to 600 in the board feet print as asterisks. The largest such trees in FIA (194 in in SO, 152 in in PN) use other equations.
+FVSjl reproduces the small-log factors up to 126 in, which are fixed values. Beyond, live's value is whatever follows in memory; FVSjl uses the
+120-in factor (`_r6_iftr`; it gave 0 before), like a build with `docs/patches/livecrash_r6vol1_table_end.patch`. Upstream report nvel-15 proposes the
+120-in factor from 121 in on.
+Credit: found by us independently, in the 300-ft stands of the test above.
+**Divergence from stock FVS:** the board feet of a tree with a log over 126 in: the 120-in factor instead of unrelated memory.
+
+### FVSjl errors found on the way (fixed)
+Credit: found by us independently, except NC's DGSM (above).
+- Size cap: morts.f kills the trees that reach SIZCAP(1) with the default cap too (999 in, proportion 1). FVSjl skipped the default, and NC, TT and UT, which
+  have their own mortality routine, had no size-cap kill at all (nc/morts.f:667-683, tt:804-821, ut:674-691). One function now, `size_cap_mortality!`.
+- MORTMSB did nothing in NC, TT and UT (nc/morts.f:597-665, tt:735-803, ut:605-673), and elsewhere MSBMRT walked the trees in a stable sort by DBH instead
+  of FVS's IND, the last sort before REGENT raises the DBH of the trees below 4.5 ft. One function now, `msb_mortality!`; ON and EM use it too.
+- The DBH cap in REGENT (`CALL DGBND`): missing in BC (canada/bc/regent.f:1634), BM (bm/regent.f:624) and OP (op/regent.f:471).
+- Dwarf mistletoe: MISDGF comes before DGBND in every variant. BC, BM, CI, CR, EM, IE, KT, TT and UT had it after, so an infected tree held at the
+  DBH cap grew 0.01 in times its factor. Now in the diameter growth driver for all.
+- PN and WC: a tree coded `__`, the filler of the unused species slots, became that slot's species; live makes it OT.
+- NVEL below 1 ft of height returns no volume (volinit.f:785); FVSjl evaluated the DVEE equations.
 - OP, forest 612: red alder's default equation is NVBM240351 (voleqdef.f:940), an NSVB equation; FVSjl volumed it as a Behre equation (48 for 50 cuft/acre in a
   small stand, 10424 for 15438 bdft/acre 20 years on). `r6_nvb_natcrs`, shared with PN.
 - vbase/fortyp.f:516-520 sets size and stocking class 5 when the stocking of the forest type groups is below 10. FVSjl kept STKVAL's classes, which differ for

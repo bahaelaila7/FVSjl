@@ -1363,10 +1363,10 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     _wcbnd = _wc_dg || _pn_dg                 # FVSpn links the same dgbnd.f (FVSpn_buildDir/dgbnd.f == wc's)
     _wsbnd = s.variant isa WestSierra         # ws/dgbnd.f per-species DG envelope (ws/dgdriv.f:305, :349-351)
     _onbnd = s.variant isa Ontario            # canada/on/dgbnd.f (no SIZCAP term)
-    # WC applies dwarf-mistletoe MISDGF INSIDE DGDRIV, BEFORE DGBND, on the record and both tripled copies
-    # (wc/dgdriv.f:216,245,252,260); so min(DG·MISDGF, DGMAX), not min(DG, DGMAX)·MISDGF (ie_dm_growth_loss!
-    # skips WC via _mis_dg_in_driver). START-of-cycle DMR, same as the post-driver path.
-    _misdrv = _mis_dg_in_driver(s.variant) && _dm_effects_on(s)
+    # Dwarf mistletoe: every western dgdriv.f multiplies DG by MISDGF BEFORE DGBND, on the record and on both tripled
+    # copies (wc:216-268, ie:239-316, em:243-326, cr:230-298, canada/bc:229-289), so min(DG*MISDGF, cap), not
+    # min(DG, cap)*MISDGF: an infected tree held by a TREESZCP DBH cap still grows DGBND's 0.01 in. START-of-cycle DMR.
+    _misdrv = s.variant isa CentralRockies || _dm_effects_on(s)
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdrv ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
     # DGBND DBH-range bounds are SN-only (NE's DGBND is just the SIZCAP cap, ne/dgbnd.f); `nothing`

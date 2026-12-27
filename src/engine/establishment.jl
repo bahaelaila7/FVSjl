@@ -1879,7 +1879,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                     dgk = (dg5_e * scale_e) * t.htimlt[i]; dbhk = dgk
                     dbhk < OP_REG_DIAM[sp] && (dbhk = OP_REG_DIAM[sp])
                 end
-                dgk = op_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap)
+                dgk = wc_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             end
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
             esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])

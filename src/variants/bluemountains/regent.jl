@@ -287,6 +287,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             # records stayed at D (171243999020004 PP 0.1" seedling: live 0.104 vs jl 0.100 at 2017, ~0.004"
             # low thereafter). Copies (L=1,2) get their own bump via the stash (applied in triple_records!).
             bump = (small && h + htg <= 4.5f0) ? 0.001f0 * (h + htg) : 0f0
+            small && (dgk = dg_bound(nothing, nothing, sp, d + bump, dgk, s.control.sp_size_cap))   # regent.f:624 DGBND
             if l == 0
                 t.ht_growth[i] = htg
                 small && (t.diam_growth[i] = dgk)

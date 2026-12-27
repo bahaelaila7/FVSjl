@@ -118,7 +118,7 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
         # total) by UTMRT, recompute the post-mortality d10n, and re-iterate with d10=d10n until it converges
         # (|d10−d10n|≤0.1) or the QMD would fall below dia0. Up to 10 passes (ut/morts.f:591 IPASS.EQ.10).
         d10 = dr10
-        @inbounds for _ in 1:10
+        @inbounds for ipass in 1:10
             tmd10 = const_ * fpow(d10, -1.605f0); tmd10 > 35000f0 && (tmd10 = 35000f0)
             tmd0  = const_ * fpow(dia0, -1.605f0); tmd0 > 35000f0 && (tmd0 = 35000f0)
             t85d10 = tmd10 * pmsdiu; t55d10 = tmd10 * pmsdil
@@ -165,10 +165,12 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
             end
             ttn <= 0f0 && break
             d10n = sdi_mean_dbh(zeide, sd2sqn, sdr, ttn)
-            (abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break
+            (ipass == 10 || abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break   # the 10th pass keeps its input D10 (GO TO 35)
             d10 = d10n
         end
+        msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> variant_bratio(s, sp, d, h), const_, d10, pmsdiu, dbhz)   # ut/morts.f:605-673
     end
+    size_cap_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> variant_bratio(s, sp, d, h))      # ut/morts.f:674-691
     # BAMAX residual-BA cap (ut/morts.f BA-check + vbase/sdical.f:203-208). When the user did NOT set BAMAX,
     # live caps residual BA at BAMAX = SDIMAX·0.5454154·PMSDIU and scales all mortality up proportionally
     # (ADJFAC, iterated ≤100×) until residual BA ≤ BAMAX — the QMD≥10"/high-BA regime beyond the Zeide self-thin.

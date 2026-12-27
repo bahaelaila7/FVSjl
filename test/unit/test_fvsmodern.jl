@@ -1,6 +1,9 @@
-# Cases found while going through the issues and pull requests of advanced-forestry-systems/fvs-modern.
+# Cases found while going through the issues, pull requests and source of fvs-modern (Aaron R. Weiskittel and contributors, University of
+# Maine; https://github.com/advanced-forestry-systems/fvs-modern, doi:10.5281/zenodo.19802673), and our own finds on the way. Who raised
+# what: docs/FVS_SOURCE_BUGS.md, "Faults found through the fvs-modern repository".
 # Goldens: test/fixtures/fvsmodern/make_goldens.py. The cases marked CRASH there stop the live oracle with SIGFPE; their
-# goldens come from the same source with the two guards of docs/patches/livecrash_{htdbh_inverse_west,smhtgf_effage}.patch.
+# goldens come from the same source with the guards of docs/patches/livecrash_{htdbh_inverse_west,smhtgf_effage}.patch
+# (ca_CP: live finishes on a read past a table; livecrash_r6vol1_table_end.patch).
 using Test, FVSjl
 
 @testset "fvs-modern cases vs FVS" begin
@@ -31,11 +34,20 @@ using Test, FVSjl
         check(n)
     end
     @testset "tree above its site curve (SMHTGF effective age): $n" for n in ("bm_WP", "ec_WP", "so_WP", "so_RC"); check(n); end
-    @testset "DGSM of the previous tree when DK or DKK is negative: $n" for n in ("nc_stout0", "nc_stout16", "ak_stout21"); check(n); end
+    @testset "DGSM of the previous tree when DK or DKK is negative: $n" for n in ("nc_stout0", "nc_stout16", "nc_stout30", "nc_stout38", "ak_stout21"); check(n); end
     @testset "OP: red alder on the Siuslaw takes the NSVB equation"          begin check("op_RA") end
     @testset "ON: a stand without a forest type group is nonstocked (5, 5)"  begin check("on_CH") end
     @testset "OP: tree codes without an OP species overwrite ITYPE: $n" for n in ("op_WA", "op_352", "op_OT"); check(n); end
     @testset "knobcone pine crown width (`**` across the continuation): $n" for n in ("pn_KP", "ca_KP"); check(n); end
+
+    @testset "default DBH cap: a tree that reaches 999 in dies: $n" for n in ("ca_DG", "oc_DG"); check(n); end
+    @testset "PN, WC: the code of the unused slots, `__`, is no species: $n" for n in ("pn_unused", "wc_unused"); check(n); end
+    @testset "MORTMSB among trees of the same DBH (IND of the first cycle)" begin check("nc_msbtie") end
+    @testset "r6vol1: logs beyond the end of the Scribner table" begin
+        check("ca_CP")
+        # 120 in is the last diameter (entry 126); 121-126 read the entries of 8-ft logs, as live; beyond 126 the 120-in factor
+        @test FVSjl._r6_iftr.([126, 127, 132, 133, 400]) == [695011, 1160, 3749, 695011, 695011]
+    end
 
     @testset "curtis_arney_dbh and smhtgf_effage at the edges" begin
         p2, p3, p4 = 100f0, 5f0, -0.5f0
