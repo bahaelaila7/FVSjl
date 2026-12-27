@@ -394,6 +394,13 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
     else
+        # The stale EXPOSR is FMPOFL's: every year, reported or not, its moderate scenario ends with an FMCONS(ICALL=1)
+        # (USECFIM: the fire's own FMCONS above). A fire in the first year comes before any FMPOFL.
+        if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon)
+            pc = fs.params.potf[2]
+            _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
+        end
         (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = (0f0, 0f0),
            released = 0f0, totcon = 0f0)
     end
