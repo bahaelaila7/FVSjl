@@ -1216,6 +1216,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             elseif s.variant isa EasternMontana
                 # EM subsequent/planted base height (em/essubh.f, deterministic EXP(PN)). IHTSER from the habitat
                 # code bracket search; IPHY=3 / IPREP=1 defaults (esplt2.f). BAA=overstory competition BA clamp[1,400].
+                _ie_first2[sp] = sqrt(get(_ie_first2, sp, 0.1f0))      # FIRST(2,sp), as in CI (NATURAL cards: no tally dilations)
                 _slo = s.plot.slope
                 em_essubh_hht(sp, flog(age), clamp(s.plot.basal_area, 1f0, 400f0),
                               _slo*fcos(s.plot.aspect), _slo*fsin(s.plot.aspect), _slo, s.plot.elevation,
@@ -1497,8 +1498,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             end
         end
         if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
-            resize!(due, length(due) - _ncan); rcdset!(s, 1)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
-            rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", _ncan)
+            resize!(due, length(due) - _ncan); plants_cancelled!(s, _ncan)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
         end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end

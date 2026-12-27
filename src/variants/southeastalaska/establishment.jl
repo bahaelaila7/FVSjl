@@ -876,10 +876,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                 esave = Float32(unsafe_trunc(Int32, esrann!(rng) * 100000.0f0 + 0.5f0))
                 itp = itpp
                 if mode == 1
-                    itodo = 0
+                    itodo = 0; ncan = 0
                     for a in plants
                         itodo += 1
-                        itpp + itodo > 99 && (itodo -= 1; continue)
+                        itpp + itodo > 99 && (itodo -= 1; ncan += 1; continue)        # ak/estab.f:1682-1687 OPDEL1
                         ipnspe = round(Int, a.params[1])
                         ptree = (a.params[2] * (a.params[3] / 100.0f0)) / dupnpt
                         trage = a.params[4]
@@ -924,6 +924,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         agepl[k] = fint - st.delay - gentim + agepl[itodo]
                     end
                     itp = itpp + itodo
+                    ncan > 0 && (resize!(plants, length(plants) - ncan); plants_cancelled!(s, ncan))
                 end
                 # label 321
                 (esave % 2f0 == 0f0) && (esave += 1f0)

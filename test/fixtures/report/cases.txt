@@ -384,3 +384,9 @@ keys~bc_dgnote bc report/keys/bc_dgnote.key
 keys~cs_slot_first cs report/keys/cs_slot_first.key
 keys~cs_slot_pair cs report/keys/cs_slot_pair.key
 repaired~ie_treedata2 ie report/keys/ie_treedata2.key
+keys~ie_plant99 ie report/keys/ie_plant99.key
+keys~ak_plant99 ak report/keys/ak_plant99.key
+keys~cs_plant99 cs report/keys/cs_plant99.key
+keys~em_natural em report/keys/em_natural.key
+keys~bc_plant99 bc report/keys/bc_plant99.key stands.db tiered/bc/stands.db
+keys~on_plant99 on report/keys/on_plant99.key stands.db kwcov_on/on/stands.db

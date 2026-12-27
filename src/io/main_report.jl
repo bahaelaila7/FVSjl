@@ -766,15 +766,28 @@ end
 # ESTAB's PLANT and NATURAL requests (estab.f:406-420, :972-984, :1478-1487)
 function mr_op_plants!(s)
     _mrep(s) === nothing && return
-    n = op_find!(s, 430, 431); k = 0; sps = Set{Int}(); mode = false
+    o = _opcom(s); n = op_find!(s, 430, 431); mode = false; ops = Tuple{Int,Int,Any,Int}[]
     for i in 1:n
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
-        k += 1; mode = true                                              # MODE=1; IPLANT(species)=1
-        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); sp = unsafe_trunc(Int, p[1]); 1 <= sp <= nspecies(s.variant) && push!(sps, sp))   # all species (0) and a group (< 0) set no IPLANT of the list
+        mode = true; k = Int(o.iptodo[i])
+        push!(ops, (k, Int(o.iseq[k]), o.phase[k], unsafe_trunc(Int, p[1])))
+        op_done!(s, i, idt)
     end
-    _mrep(s).e[:plants] = (mode, sort!(collect(sps)))
-    return
+    _mrep(s).e[:plant_ops] = ops; _mrep(s).e[:plant_mode] = mode
+    return _mr_iplant!(s)
+end
+# IPLANT(species)=1 (MODE=1); all species (0) and a group (< 0) set no IPLANT of the list
+_mr_iplant!(s) = (e = _mrep(s).e; e[:plants] = (e[:plant_mode], sort!(unique!([q[4] for q in e[:plant_ops] if 1 <= q[4] <= nspecies(s.variant)]))); nothing)
+"The last `ncan` PLANT/NATURAL requests were cancelled on a plot with 99 trees (estab.f:979-984 OPDEL1, :1067-1071)."
+function plants_cancelled!(s::StandState, ncan::Int)
+    rcdset!(s, 1)
+    s.variant isa Union{BritishColumbia,Ontario} && rpt(s, "(/' ******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
+    s.variant isa Union{BritishColumbia,Ontario} || rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
+    _mrep(s) === nothing && return
+    o = _opcom(s); ops = _mrep(s).e[:plant_ops]
+    for _ in 1:min(ncan, length(ops)); (k, q, ph, _) = pop!(ops); o.iact[k, 4] = -1; o.iseq[k] = q; o.phase[k] = ph; end
+    return _mr_iplant!(s)
 end
 # PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1) (fvsstd.f:103-156).
 function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)

@@ -801,7 +801,7 @@ _ecoreg(s) = rpad(lstrip(s.plot.ecoregion), 4)
 # ASPECT and SLOPE as read, in degrees and percent ({v}/grinit.f: 0 and 5; KT 45 and 30)
 _aspslo(s) = (e = _mrep(s).e; k = s.variant isa Kootenai; (Float32(get(e, :asp, k ? 45f0 : 0f0)), Float32(get(e, :slo, k ? 30f0 : 5f0))))
 rpt_aspslo!(s, a, b) = (e = _mrep(s).e; a === nothing || (e[:asp] = Float32(a)); b === nothing || (e[:slo] = Float32(b)); nothing)
-_becname(s) = rpad(String(get(_mrep(s).e, :becname, "ICHmw2/01")), 15)
+_becname(s) = rpad(String(_mrep(s) === nothing ? "ICHmw2/01" : get(_mrep(s).e, :becname, "ICHmw2/01")), 15)
 _elevm(s) = s.plot.elevation * 100f0 * 0.3048f0
 
 # the location line after the STDINFO card (l = its FORMATs) and in the default section
