@@ -536,7 +536,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
         end
         last && _ffe_reports!()
-        last && mr_final!(s, Int(r.age))
         if !last
             # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
             # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
@@ -783,6 +782,8 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
         rout = met ? metric_sumout(r) : r
         write_sum_row(io, rout; metric = met)
+        _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
+        last && mr_final!(s, Int(r.age))
         # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
         # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
         if s2_on && last && !s.control.fatal

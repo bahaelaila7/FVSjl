@@ -493,6 +493,7 @@ include("io/errgro.jl")                # ERRGRO messages + FVS_Error (errgro.f/d
 include("io/forkod_errgro.jl")         # FVS03: which codes each variant forkod.f rejects + when FORKOD runs
 include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches (LSNPC + PVREF9) — FVS14 default-habitat warning
 include("io/dbs_output.jl")
+include("io/opcodes.jl")
 include("io/opcom.jl")
 include("io/main_report.jl")
 include("io/echo_extensions.jl")
