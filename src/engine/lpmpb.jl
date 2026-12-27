@@ -428,7 +428,7 @@ which keeps the LPMPB seam inert.
 function mpb_idxlp(variant)::Int
     variant isa CentralRockies && return 11
     (variant isa BlueMountains || variant isa CentralIdaho || variant isa EastCascades ||
-     variant isa EasternMontana || variant isa InlandEmpire || variant isa SouthCentralOregon ||
+     variant isa EasternMontana || variant isa InlandEmpire || variant isa Kootenai || variant isa SouthCentralOregon ||
      variant isa Teton || variant isa Utah) && return 7
     return 0
 end

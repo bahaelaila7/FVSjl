@@ -1,5 +1,5 @@
-# The insect models FVSjl rejects by default (errgro.jl disabled_insect_keywords): DFTM and BMIN whole, POPDYN in MPB, GENDEFOL in
-# WSBW. Each raises FVS11 and changes nothing; with_disabled_insects switches them on. Live parity of the DFTM stub: test_kwmethods wc_dftm.
+# The insect models FVSjl rejects by default (errgro.jl disabled_insect_keywords): DFTM and BMIN whole, POPDYN in MPB, GENDEFOL and
+# SETPRBIO in WSBW. Each raises FVS11 and changes nothing; with_disabled_insects switches them on. Live parity of the DFTM stub: test_kwmethods wc_dftm.
 using Test, FVSjl
 
 @testset "insect models rejected by default" begin
@@ -21,7 +21,8 @@ using Test, FVSjl
     s0, plain = run("plain", "")
     @test n11(s0) == 0
     for (name, block) in ("dftm" => "DFTM\nMANSTART\nEND\n", "bmin" => "BMIN\nMAINOUT\nEND\n",
-                          "gendefol" => "WSBW\nGENDEFOL         1.0\nEND\n")
+                          "gendefol" => "WSBW\nGENDEFOL         1.0\nEND\n",
+                          "setprbio" => "WSBW\nSETPRBIO         1.0       0.0       0.0      50.0\nEND\n")
         s, rows = run(name, block)
         @test n11(s) == 1
         @test s.dftm === nothing && s.wwpb === nothing

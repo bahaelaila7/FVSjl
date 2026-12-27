@@ -2122,7 +2122,7 @@ abstract type AbstractWwpbState end
 # Forward declaration for the Mountain Pine Beetle (LPMPB) model state; concrete
 # `MpbState` is in engine/lpmpb.jl (included after this file). `nothing` until an
 # MPB keyword block activates it — inert for every non-LPMPB run. Stand-level Cole
-# rate-of-loss mortality; gated `mpb_apply!` seam fires only on a scheduled outbreak.
+# rate-of-loss mortality; gated seam (engine/insects.jl) fires only on a scheduled outbreak.
 abstract type AbstractMpbState end
 
 # Forward declaration for the Western Spruce Budworm (WSBWE) defoliation model

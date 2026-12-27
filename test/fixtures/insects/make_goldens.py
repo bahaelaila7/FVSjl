@@ -3,8 +3,8 @@
 Run from this directory:  python3 make_goldens.py [/path/to/reference/bin]
 The released FVS links stubs (ex*.f) for these models, so the oracle is build_reference.sh's FVS<v>s: today's sources with the insect
 models of the last source lists that had them (bin/FVS<v>x_sourceList.txt at bebb2771), static locals.
-<v>_<stand>_<block>[-<setting>].key.in: the stand of ../tiered/<v>/stands.db + one insect block; settings nt NOTRIPLE, th THINBBA,
-fi SIMFIRE in cycles 1 and 3, t5 a 5-year first cycle, mi introduced mistletoe, mifi both.
+<v>_<stand>_<block>[-<setting>].key.in: the stand of ../tiered/<v>/stands.db (UT, CR: <v>_stands.db here) + one insect block; settings nt NOTRIPLE, th THINBBA,
+fi SIMFIRE in cycles 1 and 3, t5 a 5-year first cycle, mi introduced mistletoe, mifi both, au2 THINAUTO in cycle 2.
 Writes <case>.sum.save and tables.sha256: one line per case x output table with the SHA-256 over the rows ordered by every column
 (CaseID excluded); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile
@@ -28,7 +28,7 @@ lines = []
 with tempfile.TemporaryDirectory() as td:
     for case in CASES:
         v = case.split('_')[0]
-        if not os.path.exists(f'{td}/{v}.db'): os.symlink(os.path.realpath(f'{here}/../tiered/{v}/stands.db'), f'{td}/{v}.db')
+        if not os.path.exists(f'{td}/{v}.db'): os.symlink(next(p for p in (f'{here}/{v}_stands.db', os.path.realpath(f'{here}/../tiered/{v}/stands.db')) if os.path.exists(p)), f'{td}/{v}.db')
         key = open(f'{here}/{case}.key.in').read().replace('@OUT@', f'{case}.out.db').replace('@IN@', f'{v}.db')
         open(f'{td}/{case}.key', 'w').write(key)
         rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 60 {BIN}/FVS{v}s --keywordfile={case}.key', shell=True, cwd=td,

@@ -1564,7 +1564,7 @@ end
     end
     (totba <= 1f0 || temba <= 1f0) && return 0f0
     tmpmax = temba / totba
-    rmsqd = stand_qmd(s)
+    rmsqd = s.plot.qmd                                         # RMSQD of the last DENSE: the CUTS-entry TREDEL runs none
     return rmsqd > 2f0 ? 1f0 / ((0.02483133f0 / tmpmax) * fpow(rmsqd, 1.605f0)) :
                          1f0 / ((0.02483133f0 / tmpmax) * fpow(2f0, 1.605f0))
 end
@@ -1602,7 +1602,7 @@ function _autstk_quad(s::StandState, t::TreeList, wk4, n, jjsp, a1, a2, a3)
         g = Int(jjsp[sp])
         basp[g] = basp[g] + 0.0054542f0 * d * d * wk4[i]
     end
-    r = stand_qmd(s)
+    r = s.plot.qmd                                             # RMSQD (COMMON)
     totba = 0f0; sttpa = 0f0
     @inbounds for g in 1:ng
         if basp[g] == 0f0
@@ -1636,7 +1636,7 @@ function _autstk_cr(s::StandState)
     end
     tmpmax == 0f0 && (tmpmax = (m == 2 || m == 3) ? 408f0 : m == 4 ? 625f0 : m == 5 ? 573f0 : 473f0)
     temp = fpow(10f0, -slp)
-    r = stand_qmd(s)
+    r = s.plot.qmd                                             # RMSQD (COMMON)
     return r > 2f0 ? 1f0 / ((temp / tmpmax) * fpow(r, slp)) : 1f0 / ((temp / tmpmax) * fpow(2f0, slp))
 end
 
@@ -1668,13 +1668,11 @@ function _autstk_ne(s::StandState, t::TreeList, n)
     end
     spatot = sptpa[8]                                          # :89-93 (label 50)
     @inbounds for g in 1:7; sptpa[g] = sptpa[g] + 0.14286f0 * spatot; end
-    ormsqd = stand_qmd(s)
+    ormsqd = s.plot.old_qmd                                    # ORMSQD (COMMON, grincr.f:295)
     tpred = ntuple(g -> sptpa[g] == 0f0 ? 1f0 : powf(10f0, _NE_AUTSTK_B0[g] - 1.605f0 * log10f(ormsqd)), 7)   # :97-106
     rsd = ((((((sptpa[1] / tpred[1] + sptpa[2] / tpred[2]) + sptpa[3] / tpred[3]) + sptpa[4] / tpred[3]) +
               sptpa[5] / tpred[5]) + sptpa[6] / tpred[6]) + sptpa[7] / tpred[7])                         # :110-113
-    oldtpa = 0f0
-    @inbounds for i in _dense_order(s); oldtpa += t.tpa[i]; end   # TPROB: dense.f's IND1-order Σ PROB
-    return (100f0 / rsd) * oldtpa                              # :114-115
+    return (100f0 / rsd) * s.plot.old_tpa                              # :114-115
 end
 
 function _thin_auto!(s::StandState, act::ScheduledActivity)

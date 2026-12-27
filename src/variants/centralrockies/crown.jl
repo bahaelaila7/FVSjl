@@ -139,7 +139,6 @@ function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10
     # moved and jl did not (x0.5 -> 4 TPA/1 BA apart, band 5-12" -> 17/4, DUB FLAG -> 7/1).
     cur_year = current_cycle_year(s)
     @inbounds for i in 1:t.n
-        t.tpa[i] <= 0.0f0 && continue
         icr_old = Int(t.crown_pct[i])
         (lstart && icr_old > 0) && continue        # inventory crown present → keep
         icr_old < 0 && (t.crown_pct[i] = Int32(-icr_old); continue)   # pest-computed → restore sign

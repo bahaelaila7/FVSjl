@@ -34,13 +34,14 @@ end
 const _INS_ONLY = lowercase.(filter(!isempty, split(get(ENV, "INSECTS_VARIANTS", ""), ',')))
 
 @testset "insect outbreaks vs FVS{v} with the insect models linked" begin
-    @test length(_INS_CASES) == 37
+    @test length(_INS_CASES) == 48
     d = mktempdir()
     for c in _INS_CASES
         vc = String(split(c, '_')[1])
         isempty(_INS_ONLY) || vc in _INS_ONLY || continue
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db"); db_in = joinpath(d, "$vc.db")
-        isfile(db_in) || cp(joinpath(_INS_DIR, "..", "tiered", vc, "stands.db"), db_in)
+        own = joinpath(_INS_DIR, "$(vc)_stands.db")
+        isfile(db_in) || cp(isfile(own) ? own : joinpath(_INS_DIR, "..", "tiered", vc, "stands.db"), db_in)
         write(key, replace(read(joinpath(_INS_DIR, "$c.key.in"), String), "@OUT@" => out, "@IN@" => db_in))
         sum_jl = FVSjl.run_keyfile(key; variant = FVSjl.variant_from_code(uppercase(vc)))
         @test (c, _ins_rows(sum_jl)) == (c, _ins_rows(read(joinpath(_INS_DIR, "$c.sum.save"), String)))

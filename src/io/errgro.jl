@@ -56,7 +56,7 @@ disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
 """
     with_disabled_insects(f)
 
-Run `f()` with the insect models that FVSjl rejects by default (DFTM, BMIN, MPB POPDYN, WSBW GENDEFOL) switched on, for tests of the
+Run `f()` with the insect models that FVSjl rejects by default (DFTM, BMIN, MPB POPDYN, WSBW GENDEFOL and SETPRBIO) switched on, for tests of the
 ported code. Applies to every stand the current task reads inside `f`.
 """
 with_disabled_insects(f) = task_local_storage(f, :fvsjl_disabled_insects, true)

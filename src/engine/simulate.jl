@@ -1097,8 +1097,8 @@ function latch_itrn_grincr!(s::StandState)
         # thinned cycle keeps the PRE-thin density. Latched here, not in grow_cycle!, because the .sum driver runs CUTS ahead
         # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
         # 60.70/60.70 ⇒ a different crown-shape score, DMINF off from cycle 2, 2048 .sum Ht/MCuFt off).
+        s.plot.old_tpa = stand_tprob(s); s.plot.old_qmd = s.plot.qmd                    # grincr.f:291/295 OLDTPA=TPROB, ORMSQD=RMSQD
         _bc_newsi(s) && dm_oldtpa!(s)
-        wsbwe_oldtpa!(s)                                   # grincr.f:291/295 OLDTPA=TPROB, ORMSQD=RMSQD for BWEBMS
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
         # at fvs.f:346 before the cycle loop: rd_mn1_compress! seeds it on the inventory records just before its COMPRS,

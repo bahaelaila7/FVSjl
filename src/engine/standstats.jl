@@ -169,6 +169,13 @@ function stand_ba(s::StandState)
     return ba
 end
 
+"TPROB (dense.f:182): PROB summed species by species over IND1."
+function stand_tprob(s::StandState)
+    tprob = 0f0
+    @inbounds for i in _dense_order(s); tprob += s.trees.tpa[i]; end
+    return tprob
+end
+
 function stand_qmd(s::StandState)
     t = s.trees; sd2 = 0f0; tpa = 0f0
     @inbounds for i in _dense_order(s)

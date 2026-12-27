@@ -587,7 +587,7 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)     # SDICAL XMAX (+CLMAXDEN from ICYC 2)
     rmsqd = max(5f0, stand_qmd(s))
     tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)            # clauestb.f:55 XX**(-1.605) (powf)
-    tprob = 0f0; @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end   # TPROB = dense.f:182's IND1-order sum
+    tprob = stand_tprob(s)
     ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
     (ptrees * aesntrees > 0f0) || return s
     ty = Float32(current_cycle_year(s)) + Float32(fint) / 2f0
@@ -690,7 +690,7 @@ function _climate_potestab(s::StandState, c, cd, ty::Real, fint::Real, icyc::Int
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc, cyear = Float32(ty) - Float32(fint) / 2f0)   # clauestb.f:37 SDICAL
     rmsqd = max(5f0, stand_qmd(s))
     tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)
-    tprob = 0f0; @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end   # TPROB = dense.f:182's IND1-order sum
+    tprob = stand_tprob(s)
     ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
     (ptrees * aesntrees > 0f0) || return pot
     sc = zeros(Float32, ns)                                        # 0 = no viability column (clauestb.f:66 INDXSPECIES=0)

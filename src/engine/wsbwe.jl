@@ -7,12 +7,8 @@
 # from INITRE). Unlike PPE-gated WWPB, a stand oracle IS relinkable and runs
 # (FVSem_wsbwe = FVSem .o − base/exbudl.o + wsbwe/*.o; off ≡ stock byte-identical).
 #
-# BEACHHEAD SCOPE (this file): the RNG (bit-exact) + the `WSBW … END` keyword
-# block reader (gated, INERT), mirroring the WWPB/WPBR beachhead. There is NO
-# active engine seam yet: the defoliation → growth-loss/mortality effect path
-# (BWEGO→BWEDR→BWEDAM/BWEDIE) is DEFERRED to the handoff (it was not yet
-# dump-replay validated). A stand with no WSBW block — and, with this reader,
-# a stand WITH one — projects byte-identically because no seam is wired.
+# This file holds the RNG, the `WSBW … END` keyword block reader and the whole DEFOL path (BWEGO, BWESIT, BWEDR, BWEEST, BWEPDM, BWEPRB);
+# engine/insects.jl calls it at the FVS places. GENDEFOL (BUDLITE) is ported but rejected by default, as its FVS code is defective.
 #
 # FVS structure (wsbwe/, 57 files, internal prefix `bwe`):
 #   * BWEINT (bweint.f)  — one-time init of BWECOM/BWECM2/BWEBOX defaults
@@ -25,10 +21,10 @@
 #                          gate consumed at gradd.f:108 IF (IPMODI==1 .AND.
 #                          LBWEGO)). Fires when LDEFOL (manual DEFOL) OR
 #                          LCALBW/LBUDL (BUDLITE regional outbreak scheduled this
-#                          cycle). DEFERRED (no Julia seam yet).
+#                          cycle). `wsbwe_go!`.
 #   * BWEDR  (bwedr.f)   — the annual within-cycle driver (defoliation dynamics,
 #                          BWEDEF/BWEDAM/BWEDIE growth-loss & top-kill & mortality).
-#                          DEFERRED — the deep effect path.
+#                          `wsbwe_feeder`.
 #   * BWERAN (bweran.f)  — the model's OWN double-precision MINSTD LCG, seed 55329
 #                          set DIRECTLY in every bwebk<v>.f block data (like LPMPB's
 #                          MPRANN — NO +1128 offset): S1=DMOD(16807·S0,2147483647);
@@ -104,10 +100,7 @@ end
     WsbweState
 
 Western Spruce Budworm model state (FVS `BWECOM`/`BWECM2`/`BWEBOX`). `active`
-mirrors "a WSBW sub-keyword was read". No engine seam is wired yet, so `active`
-alone changes nothing in the projection — the reader is faithfully inert. The
-activation flags/schedules are captured so the deferred BWEGO→BWEDR seam can be
-wired without re-reading keywords.
+mirrors "a WSBW sub-keyword was read"; without a DEFOL activity it changes nothing.
 """
 mutable struct WsbweState <: AbstractWsbweState
     active::Bool                 # a WSBW block was entered
@@ -158,8 +151,6 @@ mutable struct WsbweState <: AbstractWsbweState
     # --- cycle state ---
     go::Bool                     # LBWEGO (BWEGO, grincr.f:426)
     grad_done::Bool              # FFERT and the gradd.f:79 DG scaling already ran this cycle, ahead of BWECUP
-    oldtpa::Float32              # OLDTPA / ORMSQD: TPROB and RMSQD before CUTS (grincr.f:291/295)
-    ormsqd::Float32
     # --- carried between cycles of one outbreak (BWESIT resets them when the last one ended before this cycle) ---
     iprbyr::Int32                # IPRBYR — the year PRBIO/POFPOT are good for
     prbio::Array{Float32,3}      # PRBIO(6,9,4) proportion of retained biomass
@@ -220,7 +211,7 @@ function wsbwe_defaults!()
         Int32(0),       # lowyrs
         Int32(0),       # krecvr
         Int32(0),       # nobdon
-        false, false, 0.0f0, 0.0f0,       # go, grad_done, oldtpa, ormsqd
+        false, false,   # go, grad_done
         Int32(0), ones(Float32, 6, 9, 4), ones(Float32, 6, 9, 4), ones(Float32, 6, 3), ones(Float32, 6, 3),
         zeros(Float32, 6, 3, 5), zeros(Float32, 6, 3, 2, 5), Int32(0), Int32(0),
     )
@@ -1023,18 +1014,6 @@ function wsbwe_go!(s::StandState, fint::Real)
     return nothing
 end
 
-"""OLDTPA and ORMSQD (grincr.f:291/295): DENSE's TPROB and RMSQD before CUTS, which BWEBMS reads."""
-function wsbwe_oldtpa!(s::StandState)
-    w = s.wsbwe
-    (w === nothing || !(w::WsbweState).active) && return nothing
-    t = s.trees; tprob = 0f0; sd2 = 0f0
-    @inbounds for i in 1:t.n
-        tprob += t.tpa[i]; sd2 += t.dbh[i] * t.dbh[i] * t.tpa[i]
-    end
-    w.oldtpa = tprob; w.ormsqd = tprob > 0f0 ? sqrt(sd2 / tprob) : 0f0
-    return nothing
-end
-
 """True, once, when `insect_gradd!` already ran FFERT and the DG scaling this cycle."""
 function wsbwe_grad_done!(s::StandState)::Bool
     w = s.wsbwe
@@ -1483,7 +1462,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
     t = s.trees; ns = t.n
     any(i -> ibwspm[t.species[i]] < 7, 1:ns) || return nothing
     elev    = s.plot.elevation
-    oldtpaS = ww.oldtpa; ormsqd = ww.ormsqd
+    oldtpaS = s.plot.old_tpa; ormsqd = s.plot.old_qmd   # latch_itrn_grincr!
     fintf  = Float32(fint)
     ifint  = round(Int, Float64(fint))
     iy_st  = Int(cycle_year_at(s.control, Int(s.control.cycle)))

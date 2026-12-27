@@ -1641,7 +1641,7 @@ end
 # -----------------------------------------------------------------------------
 # wwpb_apply! — the simulate.jl seam. If a DISPERSE outbreak is active, run one
 # cycle's single-stand outbreak on the cycle-start stand and reconcile the beetle
-# kills with the FVS mortality already applied (mpb_apply!-style), then write the
+# kills with the FVS mortality already applied (mpb_cup!-style), then write the
 # combined mortality back to the treelist. Inert unless w.outbreak (a DISPERSE
 # keyword was read). The composed outbreak is faithful-reconstruction (the outer
 # harness source is absent); every kernel it calls is bit-exact. Called pre-

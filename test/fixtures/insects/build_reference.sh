@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_reference.sh <v> (ie em so bm tt): today's FVS<v> with the 2018 insect models instead of the ex*.f stubs, static locals (reference S)
+# build_reference.sh <v> (ie em so bm tt ci ec ut pn kt cr): today's FVS<v> with the 2018 insect models instead of the ex*.f stubs, static locals (reference S)
 v=$1; H=${INSREF:-/workspace/.fvsup/tmp/insref}; T=/workspace/.fvsup/tmp/strict; W=$H/w_$v
 mkdir -p $W/inc $W/obj $H/bin
 FL="-c -fPIC -g -cpp -DCMPgcc -ffpe-trap=invalid,zero,underflow,overflow,denormal -fbacktrace -w -fno-automatic"
