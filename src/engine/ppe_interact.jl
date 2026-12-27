@@ -29,6 +29,7 @@ function ppe_bmsetp!(P::PpeRun)
     ids = [rpad(t.stdid, 26) for t in P.st]
     if P.wctx === nothing
         c = WwpbPpeCtx(P.wwpb; miy = P.miy, micyc = P.micyc, bmend = 0, sarea = zeros(Float32, length(ids)), stdids = ids, locs = P.sp.las)
+        c.db = (a...) -> ppe_dbs_bm!(P, a...)
         bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
         for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                # BMCOM starts zeroed
         P.wctx = PpeBeetle(c, bm, _ppe_hostf(P.wwpb))

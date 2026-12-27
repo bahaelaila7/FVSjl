@@ -836,6 +836,8 @@ function _cover_stand_header(io, stand_id, mgmt_id, title, s = nothing)
     println(io, "STAND ID: ", rpad(stand_id, 26), "    MGMT CODE: ",
             rpad(mgmt_id, 4), "  ", title)
     println(io)
+    l = s === nothing ? nothing : ppe_link(s)
+    l === nothing || ppe_pplabs(l.P, l.istnd, io)           # CALL PPLABS (JOSHRB)
 end
 
 """

@@ -324,11 +324,13 @@ end
 function _ppe_mute!(P::PpeRun, t::PpeStand)
     m = _mrep(t.s)
     m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:regt] = IOBuffer()
+    t.hv[:dbs] = ppe_dbs_path!(t.s, t.run, _PPE_NODB)
     m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
     return
 end
 function _ppe_unmute!(P::PpeRun, t::PpeStand, genid)
     m = _mrep(t.s)
+    haskey(t.hv, :dbs) && ppe_dbs_path!(t.s, t.run, pop!(t.hv, :dbs))
     m.out = ppo(P); m.e[:gen] = P.gen; m.e[:regt] = P.regt; m.e[:genid] = copy(genid)
     return
 end

@@ -2231,6 +2231,102 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
 end
 
 """
+    stand_collect!(s, stats_res; case, keypath, date, time, all_rows, all_pf, has_db) -> (; kw, dbo)
+
+What a stand's projection collects for the DATABASE tables and the text reports (`kw`, for `sum_begin` / `write_sum_file`), and the
+tables themselves (`dbo`). With a database the stand's case and the tables of the inventory are written here.
+"""
+function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
+                        all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
+    sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
+    # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
+    # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
+    # EVERY stand has a case: fvs.f:321 CALL DBSREFERENCE → dbsreference.f:25 DBSCASE(1) (forced) opens DSNOUT — the
+    # run-level file carried from earlier stands, else the DBSINIT default 'FVSOut.db' — and writes FVS_Cases +
+    # FVS_InvReference (+ the stand's FVS_Error rows) even with no DATABASE block (MEASURED FVScr_up cr_ctl.key: no
+    # DATABASE keyword ⇒ FVSOut.db with FVS_Cases/FVS_InvReference/FVS_Error). Tables still need their keywords.
+    # (A landscape run reaches DBSCASE through INSTND only, instnd.f:227 `CALL DBSCASE (0)`: a case for stands that ask for a table.)
+    has_db && isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
+    sum_on = s.control.dbs_summary && has_db
+    tl_on = s.control.dbs_treelist && has_db
+    cp_on = s.control.dbs_compute && has_db && !isempty(s.control.compute_names)
+    cl_on = s.control.dbs_cutlist && has_db
+    al_on = s.control.dbs_atrtlist && has_db
+    rows = (sum_on || all_rows) ? SummaryRow[] : nothing   # also collected for CSV output
+    tl_cycles = tl_on ? Tuple[] : nothing
+    cp_rows = cp_on ? Tuple[] : nothing
+    cl_cycles = cl_on ? Tuple[] : nothing
+    al_cycles = al_on ? Tuple[] : nothing
+    # FFE Stand Carbon Report (CARBREPT) / Potential Fire (POTFIRE): collect per cycle, same simulation.
+    # FVS_Fuels gate: the FUELSOUT toggle alone — FVS 5315d09e removed fmdout.f's FUELOUT report window (IFLALB/IFLALE)
+    # from the LPRINT test, and metric fmdout's `IF (IFLALB .GT. 0) LPRINT = .FALSE.` (BC/ON now write FVS_Fuels_Metric).
+    _fuels_db = s.control.dbs_fuels
+    # fmmain.f runs FMSOUT/FMSSUM/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT every FFE year; each DBS table is written only
+    # when its DATABASE toggle is set (and, for the snag/down-wood tables, its FMIN report keyword).
+    ctl0 = s.control
+    # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
+    _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
+                           (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
+    carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && ctl0.ffe_snagsum) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
+    # FMPOFL call; POTFIRDB alone requests the tables.
+    pf_rows = ((s.control.potfire_report_on || all_pf || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
+               s.fire.active) ? Tuple[] : nothing
+    hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))
+    clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
+    cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    # DBSSTRCLASS is reached only from SSTAGE with LCALC (STRCLASS keyword, ksstag.f:32; sstage.f:119 RETURN
+    # otherwise; the FFE FMSSTAGE entry returns at sstage.f:603 before the DB write) ⇒ STRCLSDB alone writes nothing.
+    strcl_rows = (s.control.dbs_strclass && s.control.strclass_on) ? Tuple[] : nothing
+    dm_rows = (s.control.dbs_mistoe && _dm_report_variant(s.variant)) ? Tuple[] : nothing
+    sum2_rows = (s.control.dbs_summary2 && has_db) ? Tuple[] : nothing   # DBSSUMRY2 (ISUMARY = 2)
+    dm_top4 = Int[]
+    # PRTRLS(1) (fvs.f:328 pre-projection with the cycle-1 options, fvs.f:412 at each cycle end): one
+    # FVS_TreeList block per TREELIST request accomplished this cycle (none without a TREELIST activity).
+    # PrdLen = IFINT (dbstrls.f): per cycle grincr.f:65 sets it to the cycle just grown; the inventory list sees
+    # the DB DG_MEASURE IFIX(FINT) (dbsstandin.f:702) or else grinit's IFINT (10; 5 in SN/OC/OP) — the GROWTH
+    # keyword changes FINT only (initre.f:829 has the IFINT line commented out).
+    hook = tl_on ? (st, yr, pl, cy) -> begin
+        pl_eff = cy == 0 ? inventory_ifint(st) : pl
+        for _ in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
+            push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy))
+        end
+    end : nothing
+    invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
+    # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
+    # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
+    # FVS_InvReference), ahead of any SQLOUT the projection runs.
+    caseid = isempty(s.control.dbs_caseid) ? string(sid, "-", case) : s.control.dbs_caseid
+    met = _metric_variant(s.variant)
+    dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
+                      sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
+                      rows = rows, tl = tl_cycles, cp = cp_rows, cl = cl_cycles, al = al_cycles, carb = carb_rows,
+                      pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
+                      sum2 = sum2_rows, stats = stats_res)
+    if has_db
+        kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
+        csid, cmid, ctitle, cwt, cgrp = case_fields(s)   # the row's values: INSERT time, then the US DBSCASE(2) update
+        write_dbs_cases!(s.control.dbs_out_file, caseid, csid;
+                         mgmt_id = cmid, variant = variant_code(s.variant),
+                         title = ctitle,                                # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
+                         keyword_file = kwfile, sampling_wt = cwt,
+                         stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
+                         groups = cgrp,                                 # SLSET
+                         run_datetime = strip(string(date, " ", time)))
+        # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
+        # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
+        write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
+        dbo.done[:error] = s.control.dbs_err_done
+        dbs_write!(dbo, _DBS_INIT)
+    end
+    return (; kw = (; collect_rows = rows, cycle_hook = hook, compute_collect = cp_rows,
+                    cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
+                    hrvcarbon_collect = hc_rows, climate_collect = clim_rows, dm_collect = dm_rows, dm_top4 = dm_top4,
+                    canprof_collect = cprof_rows, strclass_collect = strcl_rows, summary2_collect = sum2_rows, dbs_out = has_db ? dbo : nothing), dbo)
+end
+
+"""
     run_keyfile(keypath; variant=Southern(), faithful=true, period=5) -> String
 
 Full multi-stand run: project EVERY stand in `keypath` (the FVS `main.f` stand loop)
@@ -2338,95 +2434,12 @@ function run_keyfile(keypath::AbstractString;
         end
         sid = strip(s.plot.stand_id)
         mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
-        # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
-        # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
-        # EVERY stand has a case: fvs.f:321 CALL DBSREFERENCE → dbsreference.f:25 DBSCASE(1) (forced) opens DSNOUT — the
-        # run-level file carried from earlier stands, else the DBSINIT default 'FVSOut.db' — and writes FVS_Cases +
-        # FVS_InvReference (+ the stand's FVS_Error rows) even with no DATABASE block (MEASURED FVScr_up cr_ctl.key: no
-        # DATABASE keyword ⇒ FVSOut.db with FVS_Cases/FVS_InvReference/FVS_Error). Tables still need their keywords.
-        isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
-        has_db = true
-        sum_on = s.control.dbs_summary && has_db
-        tl_on = s.control.dbs_treelist && has_db
-        cp_on = s.control.dbs_compute && has_db && !isempty(s.control.compute_names)
-        cl_on = s.control.dbs_cutlist && has_db
-        al_on = s.control.dbs_atrtlist && has_db
-        rows = (sum_on || outfmt === :csv) ? SummaryRow[] : nothing   # also collected for CSV output
-        tl_cycles = tl_on ? Tuple[] : nothing
-        cp_rows = cp_on ? Tuple[] : nothing
-        cl_cycles = cl_on ? Tuple[] : nothing
-        al_cycles = al_on ? Tuple[] : nothing
-        # FFE Stand Carbon Report (CARBREPT) / Potential Fire (POTFIRE): collect per cycle, same simulation.
-        # FVS_Fuels gate: the FUELSOUT toggle alone — FVS 5315d09e removed fmdout.f's FUELOUT report window (IFLALB/IFLALE)
-        # from the LPRINT test, and metric fmdout's `IF (IFLALB .GT. 0) LPRINT = .FALSE.` (BC/ON now write FVS_Fuels_Metric).
-        _fuels_db = s.control.dbs_fuels
-        # fmmain.f runs FMSOUT/FMSSUM/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT every FFE year; each DBS table is written only
-        # when its DATABASE toggle is set (and, for the snag/down-wood tables, its FMIN report keyword).
-        ctl0 = s.control
-        # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
-        _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
-                               (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
-        carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && ctl0.ffe_snagsum) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
-        # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
-        # FMPOFL call; POTFIRDB alone requests the tables.
-        pf_rows = ((s.control.potfire_report_on || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
-                   s.fire.active) ? Tuple[] : nothing
-        hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
-        rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))
-        clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
-        cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
-        # DBSSTRCLASS is reached only from SSTAGE with LCALC (STRCLASS keyword, ksstag.f:32; sstage.f:119 RETURN
-        # otherwise; the FFE FMSSTAGE entry returns at sstage.f:603 before the DB write) ⇒ STRCLSDB alone writes nothing.
-        strcl_rows = (s.control.dbs_strclass && s.control.strclass_on) ? Tuple[] : nothing
-        dm_rows = (s.control.dbs_mistoe && _dm_report_variant(s.variant)) ? Tuple[] : nothing
-        sum2_rows = (s.control.dbs_summary2 && has_db) ? Tuple[] : nothing   # DBSSUMRY2 (ISUMARY = 2)
-        dm_top4 = Int[]
-        # PRTRLS(1) (fvs.f:328 pre-projection with the cycle-1 options, fvs.f:412 at each cycle end): one
-        # FVS_TreeList block per TREELIST request accomplished this cycle (none without a TREELIST activity).
-        # PrdLen = IFINT (dbstrls.f): per cycle grincr.f:65 sets it to the cycle just grown; the inventory list sees
-        # the DB DG_MEASURE IFIX(FINT) (dbsstandin.f:702) or else grinit's IFINT (10; 5 in SN/OC/OP) — the GROWTH
-        # keyword changes FINT only (initre.f:829 has the IFINT line commented out).
-        hook = tl_on ? (st, yr, pl, cy) -> begin
-            pl_eff = cy == 0 ? inventory_ifint(st) : pl
-            for _ in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
-                push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy))
-            end
-        end : nothing
-        invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
-        # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
-        # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
-        # FVS_InvReference), ahead of any SQLOUT the projection runs.
         case += 1
-        caseid = isempty(s.control.dbs_caseid) ? string(sid, "-", case) : s.control.dbs_caseid
-        met = _metric_variant(s.variant)
-        dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
-                          sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
-                          rows = rows, tl = tl_cycles, cp = cp_rows, cl = cl_cycles, al = al_cycles, carb = carb_rows,
-                          pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
-                          sum2 = sum2_rows, stats = stats_res)
-        kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
-        csid, cmid, ctitle, cwt, cgrp = case_fields(s)   # the row's values: INSERT time, then the US DBSCASE(2) update
-        write_dbs_cases!(s.control.dbs_out_file, caseid, csid;
-                         mgmt_id = cmid, variant = variant_code(s.variant),
-                         title = ctitle,                                # TRIM(ADJUSTL(ITITLE)) after REMOVEQUOTES (dbscase.f:258,273)
-                         keyword_file = kwfile, sampling_wt = cwt,
-                         stand_cn = something(s.control.case_cn, s.control.stand_cn),   # DBCN at DBSCASE(1) (dbscase.f:270)
-                         groups = cgrp,                                 # SLSET
-                         run_datetime = strip(string(date, " ", time)))
-        # FVS_InvReference (vdbsqlite/dbsreference.f, LocationCode upgrade) — every variant incl. BC/ON (oracle patch
-        # fvs-07 adds dbsreference.f + the FIA-VBC writers to the BC/ON source lists, as in every US list).
-        write_dbs_invref!(s.control.dbs_out_file, caseid, String(sid), s; rows = invref_snap)
-        dbo.done[:error] = s.control.dbs_err_done
-        dbs_write!(dbo, _DBS_INIT)
+        col = stand_collect!(s, stats_res; case = case, keypath = keypath, date = date, time = time, all_rows = outfmt === :csv)
+        dbo = col.dbo; rows = col.kw.collect_rows; carb_rows = col.kw.carbon_collect
         sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
         write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
-                       mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time,
-                       collect_rows = rows, cycle_hook = hook, compute_collect = cp_rows,
-                       cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
-                       hrvcarbon_collect = hc_rows, climate_collect = clim_rows,
-                       dm_collect = dm_rows, dm_top4 = dm_top4,
-                       canprof_collect = cprof_rows, strclass_collect = strcl_rows, summary2_collect = sum2_rows,
-                       dbs_out = dbo)
+                       mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time, col.kw...)
         # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
         # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).

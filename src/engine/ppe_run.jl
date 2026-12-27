@@ -408,18 +408,48 @@ function ppe_carry_commons!(s::StandState, prev::StandState)
     return
 end
 
-# The projection of one stand, ready for its first step. The reports that go through DATABASE tables are collected for the text report
-# as run_keyfile does.
+# The projection of one stand, ready for its first step.
 function ppe_begin!(P::PpeRun, t::PpeStand)
-    s = t.s; c = s.control
+    s = t.s
     ffe = s.fire !== nothing && s.fire.active
-    carb = (ffe && (c.carbon_report_on || c.ffe_snagsum || mr_wants(s, :fuels, :dwv, :dwc))) ? Tuple[] : nothing
-    pf = (ffe && (c.potfire_report_on || P.hv.ihvext == 1)) ? Tuple[] : nothing     # external selection wants FMPOFL's kill also without the report
-    hc = (ffe && mr_wants(s, :hrv)) ? Tuple[] : nothing
-    _mrep(s).e[:ffe] = (; carb = carb, pf = pf, hc = hc)
+    db = _ppe_dbs_wanted(s)
+    col = stand_collect!(s, inventory_stats(s); case = P.istnd, keypath = P.base, date = P.date, time = P.time, has_db = db,
+                         all_pf = P.hv.ihvext == 1)                      # external selection wants FMPOFL's kill also without the report
     t.run = sum_begin(devnull, s; period = 10, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
-                      variant = variant_code(s.variant), date = P.date, time = P.time, header = false, carbon_collect = carb,
-                      potfire_collect = pf, hrvcarbon_collect = hc)
+                      variant = variant_code(s.variant), date = P.date, time = P.time, header = false, col.kw...)
+    return
+end
+
+# ── DATABASE tables of a landscape run ───────────────────────────────────────────────────────────────────────────────────
+"INSTND's DBSCASE(0): the stand has a case when a DATABASE card asked for a table or named the output file. A warning makes one too (errgro.f:651)."
+_ppe_dbs_wanted(s::StandState) = (c = s.control; c.dbs_caseid_set || (s.econ !== nothing && s.econ.calc !== nothing && s.econ.calc.dbs_econ > 0) ||
+    any(f -> startswith(String(f), "dbs_") && !(f in (:dbs_caseid_set, :dbs_inited)) && fieldtype(typeof(c), f) === Bool && getfield(c, f), fieldnames(typeof(c))))
+# A trial and the part of a cycle that a new branch goes through again write their rows to nowhere: FVS has written them already, or never does.
+const _PPE_NODB = ":memory:"
+function ppe_dbs_path!(s::StandState, run, path::String)
+    o = run === nothing ? nothing : run.kw.dbs_out
+    old = s.control.dbs_out_file
+    o === nothing || (o.path = path)
+    isempty(old) || (s.control.dbs_out_file = path)
+    return old
+end
+"BMOUT's rows for FVS_BM_Main, _Tree, _BKP and _Vol (JBMDB): `k` = 1 to 4; true = the table only, the text file is left out."
+function ppe_dbs_bm!(P::PpeRun, k::Int, ist::Int, iyr::Int, r)
+    t = P.st[ist]; o = t.run.kw.dbs_out; c = t.s.control
+    (o === nothing || !(c.dbs_bm_main, c.dbs_bm_tree, c.dbs_bm_bkp, c.dbs_bm_vol)[k]) && return false
+    (write_dbs_bm_main!, write_dbs_bm_tree!, write_dbs_bm_bkp!, write_dbs_bm_vol!)[k](o.path, o.caseid, o.sid, [(iyr, r)])
+    return mr_dbonly(t.s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
+end
+"DBSSUMRY (SUMOUT) and DBSCMPU (OPLIST) from YIELDS: the rows of a stand each time its yields are printed."
+function ppe_dbs_yields!(P::PpeRun, t::PpeStand, rows)
+    o = t.run.kw.dbs_out; o === nothing && return
+    v = t.s.variant
+    if o.sum_on && !isempty(rows)
+        rows = SummaryRow[r for r in rows]
+        o.met ? write_dbs_summary_metric!(o.path, o.caseid, o.sid, rows; east = o.east) :
+                write_dbs_summary!(o.path, o.caseid, o.sid, rows; mgmt_id = String(strip(t.s.plot.mgmt_id)), variant = variant_code(v))
+    end
+    (P.lacts && o.cp_on) && write_dbs_compute!(o.path, o.caseid, o.sid, t.s.control.compute_names, o.cp)
     return
 end
 
@@ -455,6 +485,7 @@ end
 function ppe_groend!(P::PpeRun, t::PpeStand)
     t.run.kw = merge(t.run.kw, (ncyc = t.icyc - 1,))
     sum_step!(t.run, t.icyc - 1)
+    dbs_write!(t.run.kw.dbs_out, filter(k -> !(k in (:summary, :compute)), _DBS_ALL); final = true)     # those two come from YIELDS
     t.done = true
     _ppe_flush_reports!(P, t.s)
     if !P.kr.heading_done; else
@@ -471,7 +502,7 @@ made on a copy of the stand (LDSUM(3) of an unfinished run, ppmain.f); `cut = tr
 """
 function ppe_rows(P::PpeRun, t::PpeStand; cut::Bool = false)
     t.done && return _mrep(t.s).sumrows
-    s2, r2 = ppe_clone(P, t.s, t.run)
+    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
     m = _mrep(s2); m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
     m.e[:regt] = IOBuffer(); m.e[:prt_off] = true
     t.icyc == 1 || (s2.control.ev_x.ppe = nothing)
@@ -513,7 +544,7 @@ function ppe_pparps!(P::PpeRun, t::PpeStand)
 end
 
 function ppe_copy_stand(P::PpeRun, t::PpeStand)
-    s2, r2 = ppe_clone(P, t.s, t.run)
+    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
     return PpeStand(s2, r2, t.stdid, t.mgmid, t.cisn, t.brchwt, t.area, t.samwt, t.phase, t.ipmode, t.labels === nothing ? nothing : copy(t.labels),
                     t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, _ppe_hvcopy(t.hv))
 end

@@ -114,6 +114,7 @@ mutable struct WwpbPpeCtx
     # IBEG, IEND, ISTP of the stand tables that BMIN asks for (bmsdit.f: MAINOUT, TREEOUT, BKPOUT, VOLOUT), by table and list place, the
     # tables themselves (.bmm, .bmt, .bmb, .bmv) and whether their heading is written
     bo_req::Dict{Tuple{Int,Int},NTuple{3,Int}}; bo_tab::Vector{IOBuffer}; bo_hd::Vector{Bool}
+    db::Any                          # (table 1-4, stand, year, values) -> only the table is wanted; nothing = no DATABASE
     cancelled::Bool                  # this cycle's DISPERSE was called off (BMSETP, bmsetp.f:328)
 end
 
@@ -151,7 +152,7 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                false, false, IOBuffer(), IOBuffer(),
                0, 0f0, zeros(Float32, MAXTRE),
                locs, fill(true, length(sarea)),
-               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4), false)
+               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4), nothing, false)
 end
 
 # SPLAEX (bmsetp.f:248 → spextr.f) over the BM list `ids` = BMSTDS(1:BMSTND): LAORD(k) = the LAST AREALOCS record
@@ -1917,7 +1918,12 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
               " ", F(acres, 6, 1), "\n")
     end
     id = istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26; y = Int(iyr); hd(k) = c.bo_hd[k] || (c.bo_hd[k] = true; false)
-    if due(1)                                                       # MAINOUT (ACRES keeps the value of an earlier call when BMTOTALS is off: the stand's own is printed)
+    db!(k, r) = c.db === nothing ? false : c.db(k, Int(istd), y, r)
+    if due(1) && !db!(1, (PreDispBKP = st.oldbkp, PostDispBKP = bkpa, StandRV = st.grfstd, StandBA = st.bastd, BAH = st.bah[WWPB_NSCL+1], BA_BtlKld = bak_yr,
+                          TPA = tpa_yr, TPAH = st.tree[WWPB_NSCL+1, 1], TPA_BtlKld = tpak_yr, StandVol = vol_yr, VolHost = volh_yr, VolBtlKld = volk_yr,
+                          BA_Special = ba_sp, Ips_Slash = ips_slsh, BA_San_Remv = sanbarem, BKP_San_Remv = 0f0, TPA_SanRemvLv = sanitrem,
+                          TPA_SanRemLvDd = st.sremov, VolRemSan = st.volrem[1], VolRemSalv = st.volrem[2]))
+                                                                    # MAINOUT (ACRES keeps the value of an earlier call when BMTOTALS is off: the stand's own is printed)
         a = c.sarea[istd]; a <= 0f0 && (a = 1f0)
         io = c.bo_tab[1]
         hd(1) || ffmt(io, "(1X,'STAND ID                   YEAR   BKP1   BKP2 ',' RV     BA   BAH   BAK    TPA   TPAH   TPAK ',' TOTVOL    VOLH  VOLKLD SP_BA  #SPCL  IPSLSH BASAN',' TRSAN1 TRSAN2  VOLSAN  VOLSAL REMBKP  ACRES')")
@@ -1925,7 +1931,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
              id, y, st.oldbkp, bkpa, st.grfstd, st.bastd, st.bah[WWPB_NSCL+1], bak_yr, tpa_yr, st.tree[WWPB_NSCL+1, 1], tpak_yr, vol_yr, volh_yr,
              volk_yr, ba_sp, spcl_tpa, ips_slsh, sanbarem, sanitrem, st.sremov, st.volrem[1], st.volrem[2], 0f0, a)
     end
-    if due(2)                                                       # TREEOUT
+    if due(2) && !db!(2, (tpa_sc = sc[:, 1], host_sc = sc[:, 2], tkld_sc = sc[:, 3], spcl_sc = sc[:, 4], san_sc = st.aarems[1:WWPB_NSCL]))     # TREEOUT
         io = c.bo_tab[2]
         hd(2) || ffmt(io, "(1X,'STAND ID                   YEAR   TPA_1   TPA_2 ',' TPA_3  TPA_4  TPA_5  TPA_6  TPA_7  TPA_8  TPA_9 TPA_10 '," *
             "'  TPAH1   TPAH2  TPAH3  TPAH4  TPAH5  TPAH6  TPAH7  TPAH8 ',' TPAH9 TPAH10   TPAK1   TPAK2  TPAK3  TPAK4  TPAK5  TPAK6 '," *
@@ -1933,7 +1939,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             "'  SAN3   SAN4   SAN5   SAN6   SAN7   SAN8   SAN9  SAN10')")
         ffmt(io, "(1X,A26,1X,I4,5(2(1X,F7.2),8(1X,F6.2)))", id, y, sc[:, 1:4], st.aarems[1:WWPB_NSCL])
     end
-    if due(4)                                                       # VOLOUT
+    if due(4) && !db!(4, (tvol_sc = sc[:, 5], hvol_sc = sc[:, 6], volk_sc = sc[:, 7]))     # VOLOUT
         io = c.bo_tab[4]
         hd(4) || ffmt(io, "(1X,'STAND ID                   YEAR   TV_SC1   TV_SC2','   TV_SC3   TV_SC4   TV_SC5   TV_SC6   TV_SC7   TV_SC8   TV_SC9'," *
             "'    TV_10   HV_SC1   HV_SC2   HV_SC3   HV_SC4   HV_SC5   HV_SC6','   HV_SC7   HV_SC8   HV_SC9    HV_10   VK_SC1   VK_SC2   VK_SC3'," *
@@ -1949,14 +1955,17 @@ function _bmout_bkp(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     has = ls !== nothing && istd <= length(ls.bkpa); g(m) = has ? m[1, istd] : 0f0
     bkpa, bkps = has ? (ls.bkpa[istd], ls.bkps[istd]) : (0f0, 0f0)
     out = g(ls === nothing ? zeros(Float32, 1, 0) : ls.bkpout); inn = g(ls === nothing ? zeros(Float32, 1, 0) : ls.bkpin); self = g(ls === nothing ? zeros(Float32, 1, 0) : ls.selfbkp)
+    to_ls = st.oldbkp - out - self; frm_ls = (bkpa / bkps) - inn - self
+    (c.db !== nothing && c.db(3, Int(istd), Int(iyr), (PreDispBKP = st.oldbkp, PostDispBKP = bkpa, flux = (self, to_ls, frm_ls, inn, out, bkps), StandRV = st.grfstd,
+                                                       bkp_strp = st.final[1], bkp_strp_sc = st.final[2], bkp_dvrv = st.dvrv, bkp_fastk = st.fastk))) && return
     if !c.bo_hd[3]
         ffmt(io, "(1X,'STAND ID                   YEAR  BKP1  BKP2',' BSTAY TO_LS FRMLS FRMOW TO_OW %SRV BSTRP SC BREMV   RV'," *
             "'  RV1  RV2  RV3  RV4  RV5  RV6  RV7  RV8  RV9',' TKlFst BAKFs VolKFs')")
         c.bo_hd[3] = true
     end
     ffmt(io, "(1X,A26,1X,I4,7(1X,F5.2),1x,F4.2,1X,F5.1,1X,I2,1X,F5.2,1X,F4.2,9(1X,F4.2),1X,F6.2,1X,F5.1,1X,F6.1)",
-         istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26, Int(iyr), st.oldbkp, bkpa, self, st.oldbkp - out - self,
-         (bkpa / bkps) - inn - self, inn, out, bkps, st.final[1], trunc(Int, st.final[2]), 0f0, st.grfstd, st.dvrv[1:9], st.fastk[1], st.fastk[3], st.fastk[2])
+         istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26, Int(iyr), st.oldbkp, bkpa, self, to_ls,
+         frm_ls, inn, out, bkps, st.final[1], trunc(Int, st.final[2]), 0f0, st.grfstd, st.dvrv[1:9], st.fastk[1], st.fastk[3], st.fastk[2])
     return
 end
 

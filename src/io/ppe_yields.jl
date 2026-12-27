@@ -284,6 +284,7 @@ function ppe_yields!(P::PpeRun)
             (P.lsum || P.jcpsum > 0) && (a = ppauid!(P); a === nothing || (s.plot.mgmt_id = a))
             ppe_sumout!(P, t, rows; title = s.control.title, weight = w, prt = P.lsum, copy = P.jcpsum)
             P.lacts && mr_oplist!(s, false)
+            ppe_dbs_yields!(P, t, rows)
             if P.lcmps || (P.jcpcmp > 0 && P.leorun)
                 ppe_cmadds!(P, comp, rows, s.variant, w); any = true
             end

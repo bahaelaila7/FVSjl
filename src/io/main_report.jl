@@ -269,7 +269,7 @@ _istlnb(x) = max(1, length(rstrip(x)))
 function _heads_id(io, s)                                                 # gheads.f FORMAT 5
     ffmt(io, "(/'STAND ID: ',A26,4X,'MGMT ID: ',A4,4X,A/)", rpad(String(s.plot.stand_id), 26), rpad(String(s.plot.mgmt_id), 4),
          first(rpad(s.control.title, 72), _istlnb(s.control.title)))
-    l = ppe_link(s); l === nothing || ppe_pplabs(l.P, l.istnd)            # CALL PPLABS (JOSTND)
+    l = ppe_link(s); l === nothing || ppe_pplabs(l.P, l.istnd, io)        # CALL PPLABS (JOSTND)
 end
 
 function mr_gheads_stand(io, s)                                           # gheads.f FORMATs 10 / 20 (metric/vbase: per ha, cm)

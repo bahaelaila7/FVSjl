@@ -181,7 +181,7 @@ struct _PpeTrialEnd <: Exception end
 # Messages count, reports do not. The copy as it was left is returned: what COMMON holds then.
 function _ppe_trial(f, P::PpeRun, t::PpeStand; labels = nothing, selected = nothing)
     ppe_svs_get!(P, t; load_only = true)
-    s, run = ppe_clone(P, t.s, t.run)
+    s, run = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s, run, _PPE_NODB)
     l = ppe_link(s); l.ippcl = 2; m = _mrep(s)
     _ppe_mute_copy!(s)
     labels === nothing || (s.control.stand_labels = labels)

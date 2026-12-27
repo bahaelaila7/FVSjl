@@ -1089,7 +1089,7 @@ function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
             for v in r.host_sc; push!(vals, Float64(v)); end
             for v in r.tkld_sc; push!(vals, Float64(v)); end
             for v in r.spcl_sc; push!(vals, Float64(v)); end
-            append!(vals, san)
+            append!(vals, Float64.(get(r, :san_sc, san)))
             DBInterface.execute(stmt, vals)
         end
     finally
@@ -1152,7 +1152,7 @@ function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
         for (yr, r) in rows
             vals = Any[caseid, standid, Int(yr),
                 Float64(r.PreDispBKP), Float64(r.PostDispBKP),  # OLDBKP, NEWBKP
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0,                   # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
+                Float64.(get(r, :flux, (0, 0, 0, 0, 0, 0)))..., # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
                 Float64(r.bkp_strp), Float64(r.bkp_strp_sc),    # STRPBKP, STRP_SC (FINAL 1/2)
                 0.0, Float64(r.StandRV)]                        # REMBKP (no harvest), RV (=GRFSTD)
             for i in 1:9; push!(vals, Float64(r.bkp_dvrv[i])); end
