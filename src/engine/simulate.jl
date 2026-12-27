@@ -2334,6 +2334,7 @@ function run_keyfile(keypath::AbstractString;
             cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
             copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
             carry_tree_slots!(s.trees, prev_stand[].trees; own_tail = s.control.intree_tail >= 0)
+            op_carry_iseq!(s, prev_stand[])
             carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
             # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
             # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).

@@ -573,7 +573,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                  "-----  ----  ---------  --------  ----  ',20('-'),2X,68('-'))")
         d0 = o.idate[1:n]                                                 # listed by the date done, when done
         for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
-        sort!(view(o.iopsrt, 1:n); by = i -> (o.idate[i], o.phase[i], o.iseq[i]), alg = MergeSort)
+        _op_done_order!(o, n)
         _op_cycl!(o, ncyc, iy)
         copyto!(o.idate, d0)
     end

@@ -79,7 +79,7 @@ end
 "The files of BRTLST and BRCLST: opened anew (from the top) at the END of each BRUST block that asks for one."
 function br_write_lists(w::WpbrState)
     q = w.rpt
-    for (on, path, io) in ((q.copen, q.cname, q.cio), (q.topen, q.tname, q.tio))
+    for (on, path, io) in ((q.topen, q.tname, q.tio), (q.copen, q.cname, q.cio))      # tree list first: it gets a shared unit
         (on && path != "") || continue
         b = take!(io); open(f -> write(f, b), path, isempty(b) ? "a" : "w")
     end

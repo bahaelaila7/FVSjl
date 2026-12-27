@@ -596,7 +596,7 @@ function _svs_htx(s::StandState, sp::Integer)::NTuple{4,Float32}
     h = fmvinit_snag_htx(s.variant, s.coef, sp)
     h !== nothing && return h
     (s.variant isa Southern || s.variant isa CentralStates) && return (0f0, 0f0, 0f0, 0f0)   # sn/cs fmvinit.f HTX 0
-    error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are not ported")
+    error("SVS snag aging: FMVINIT HTX defaults for $(nameof(typeof(s.variant))) without an FMIN block are missing from fmvinit_snag_htx")
 end
 
 # FMSNGHT (fire/vbase/fmsnght.f) for one SVSNAGE year: CASE('CI') WP/RC stop at 75 %; CASE('PN','WC','BM','EC','OP') and
@@ -2305,7 +2305,7 @@ _svs_fmprob_set!(sv::SVSState, src::AbstractVector{Float32}, n::Integer) = (copy
 function _svs_fmsvl2_cut(s::StandState, sp::Int, d::Float32, h::Float32, xht::Float32)::Float32
     _snag_east_vol(s.variant) && return ffe_east_snag_vol_at(s, sp, d, h, xht)
     v = ffe_west_snag_vol_at(s, sp, d, h, xht; always = true)
-    v === nothing && error("SVS SVCWD: FMSVL2 for $(variant_code(s.variant)) is not ported")
+    v === nothing && error("SVS SVCWD: no FMSVL2 volume for $(variant_code(s.variant))")
     return v
 end
 

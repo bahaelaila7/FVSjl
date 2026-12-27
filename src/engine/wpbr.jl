@@ -359,6 +359,7 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
         if k == "END"                            # option 7
             xe(s, :brin, 710, r.name)
             w.rpt.copen = w.brcl; w.rpt.topen = w.brtl            # brin.f:549-569 MYOPEN
+            w.brcl && w.brtl && w.idcout == w.idtout && (w.rpt.cio = w.rpt.tio)      # one unit: the tree list's file, opened last, gets both
             break
         elseif k == "PRUNE"                       # option 1 — schedule pruning
             iyr = (pr[1] && v[1] > 0f0) ? _ifix(v[1]) : 1
@@ -1413,12 +1414,14 @@ function _wpbr_brstat!(s::StandState, w::WpbrState)
     t = s.trees
     th = [0f0, 0f0]; tr = [0f0, 0f0]; nt = [0f0, 0f0]
     ln = [0f0, 0f0]; nl = [0f0, 0f0]; ec = [0f0, 0f0]; d2 = zeros(Float32, 10, 6)      # d2: TPROB2 SUMNT2 SUMNL2 SUMEC2 TRETN2 TRELN2
-    for (bri, recs) in _wpbr_host_blocks(s, w), i in recs
+    pos = 0                                       # K, the place in IND1: sic, CURDBH=DBH(K), not DBH(IND1(K)) (brstat.f:121; report only)
+    for (bri, recs) in _wpbr_host_blocks(s, w), (l, i) in enumerate(recs)
+        l == 1 && (pos = count(j -> t.species[j] < t.species[i], 1:t.n)); pos += 1
         r = _wpbr_rec!(s, w, i)
         r.ibrstat == 7 && continue
         p = t.tpa[i]
         th[bri] = _wf(th[bri] + p)
-        k = _br_d2(t.dbh[i]); d2[k, 1] += p; e = r.estcan * p; ec[bri] += e; d2[k, 4] += e
+        k = _br_d2(t.dbh[pos]); d2[k, 1] += p; e = r.estcan * p; ec[bri] += e; d2[k, 4] += e
         r.ilcan == 0 && continue                  # brstat.f:164 IF(NLCAN.EQ.0) GO TO 30 — before the TRETN sum
         ill = 0
         @inbounds for m in 1:Int(r.ilcan); ill += (r.istcan[m] == 4 || r.istcan[m] == 5); end
@@ -1819,6 +1822,9 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     t = s.trees; n = t.n; n == 0 && return nothing
     w.setup_done || wpbr_setup!(s)
+    if !s.control.gradd_dg_done                    # BRTREG reads DG and HTG after FFERT (grincr.f:564) and the change to FINT years (gradd.f:79)
+        fertilizer_growth!(s; fint = Float32(fint)); gradd_dg_scale!(s, Float32(fint)); s.control.gradd_dg_done = true
+    end
     blocks = _wpbr_host_blocks(s, w)
     ifint = max(1, Int(round(fint)))
     s.fire === nothing || (resize!(w.icr0, n); copyto!(w.icr0, 1, t.crown_pct, 1, n))

@@ -99,7 +99,7 @@ end
 # ── sorting, dates and cycles ────────────────────────────────────────────────
 
 # OPSORT (opsort.f): order IOPSRT(1:n) by date, then sequence.
-_op_sort!(o::OpCom, idx, n::Integer) = sort!(view(idx, 1:Int(n)); by = i -> (o.idate[i], o.iseq[i]), alg = MergeSort)
+_op_sort!(o::OpCom, idx, n::Integer) = _opsort!(idx, Int(n), o.idate, o.iseq)
 
 "OPEXPN (opexpn.f): cycle numbers become years; activities without a date are copied into every cycle. Then OPCYCL."
 function op_expand!(s, ncyc::Integer, iy::AbstractVector)
@@ -269,11 +269,12 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 # FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
 const _OP_RANK = Dict{Int,Int32}(
-    120 => 1, 445 => 2, 2403 => 3, 2430 => 3, 2431 => 3, 2401 => 4, 2402 => 4, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12,   # GRINCR … EVMON, ECSTATUS
+    120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
     2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2506 => 93, 2507 => 94, 2505 => 95, 2550 => 96, 2512 => 97, 2522 => 98,
+    2430 => 26, 2414 => 106, 2415 => 107, 2416 => 107, 2417 => 107, 2432 => 107, 2403 => 108, 2431 => 109, 2401 => 109, 2402 => 109,         # RDSPUP; RDTREG
     1001 => 105, 1002 => 105, 1003 => 105, 1004 => 105, 1005 => 105, 1006 => 105, 1007 => 105, 1008 => 105, 1009 => 105, 1010 => 105,   # BRTREG
     110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,
     427 => 117, 428 => 117, 429 => 117, 491 => 118, 493 => 119, 430 => 120, 431 => 120, 81 => 125, 90 => 126,                 # ESNUTR, ESTAB, CROWN, CWIDTH

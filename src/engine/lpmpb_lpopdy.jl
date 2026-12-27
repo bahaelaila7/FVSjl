@@ -409,7 +409,7 @@ function mpb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     cl, diam, phloem, lo, hi = garbel!(lp, prob, (t.dbh, xpt), (m.kw.better[1], m.kw.better[2]), min(e.nlp, Int(m.nclass)), 0.5f0)
     e.yr == 0 && mpb_head!(s, m)
     y0 = cycle_year_at(c, cyc)
-    s.plot.elevation <= 0f0 && (s.plot.elevation = 63f0)     # mpbmod.f:154 sets ELEV itself, so the growth models see it too
+    # mpbmod.f:154's default for an elevation of 0 never applies: STDINFO and the database take positive values only, and every variant sets one
     left, tmmpb = mpb_mod!(s, m, cl, Float32[mpb_surflp(d) for d in diam], diam, phloem; snohst = mpb_snohst(s, prob), tprob = e.tprob,
                            elev = s.plot.elevation, iy0 = y0, ifint = cycle_year_at(c, cyc + 1) - y0, last = cyc + 1 >= _op_ncyc(s))
     e.yr > 0 && (m.out.work[cyc+2] = true)

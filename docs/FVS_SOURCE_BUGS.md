@@ -227,6 +227,7 @@ crashes on (dig_class `live_crash`, honest coverage accounting); FVSjl projects 
 does not crash), but the "validated bit-exact vs a patched oracle" claim holds ONLY where a COMPLETE guard set
 exists — which it does not yet. Root cause of the whole gap unchanged (submodule migration dropped FVS's local
 r9clark guards; see D38 addendum). Do NOT claim the crash stands are oracle-validated until r9cuft is also guarded.
+RESOLVED since: `docs/patches/r9clark_D38_allsites.patch` guards all these places and is in the reference programs (see the addendum above).
 
 ---
 ## CS essprt.f:216-217 — stump-sprout logistic EXP OVERFLOW SIGFPE under THINBBA (FIXED: source guard, validated 2026-12-21)
@@ -458,6 +459,8 @@ BIT-EXACTLY, so the height behaviour itself is faithful, not the bug). FVSjl sum
 STATUS: cornered as FVS-bug in the FIA-compat campaign (FVSjl is the correct side; no FVSjl change). Exact FVS
 loss-location (vollib09.f vs sumout/summary array) not yet pinned — needs a second instrumentation pass on the
 driver/summary; low priority since FVSjl is already correct. Repro: run NE stand 207147469020004 to cycle 2053.
+RESOLVED 2026-07-19: the loss is the 20-log limit, see "r9clark >20-log cap zeroes ALL volume" below. The reference programs carry that patch: on this
+stand FVSne_up of 2026-12-27 gives 15284 total cubic feet in 2053 and board feet 0 from 2053 on.
 
 ## Three SIGFPE crash classes on real FIA inventory — FIXED with minimal source guards (2026-07-18)
 Full write-up + patches: `docs/FVS_LIVECRASH_AUDIT.md`, `docs/patches/livecrash_*.patch`. The FIA sweep recorded
@@ -2120,6 +2123,18 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 
 **Divergence from stock FVS:** none.
 
+## base/sstage.f with one tree record: the class before the cuts uses last cycle's SDI (2026-12-27, not patched)
+
+For a stand with a single tree record the test on stand density reads SDIAC (sstage.f:252). GRINCR computes SDIAC after CUTS, so the row
+before the cuts uses the value of the cycle before; with more records the routine uses SDIBC (sstage.f:544-548). A stand of one 5.5-inch
+record in SN changes from SI to SE between the two rows of 1999 although nothing is cut. Patch (not applied):
+`docs/patches/unapplied_sstage_one_tree_sdi.patch`; upstream draft fvs-54. Test: test/fixtures/whole_runs, sn_1_one and sn_2_one.
+
+The FFE's calls (FMSSTAGE) read SDIAC and ATSDIX as stored after the cuts, all cycle long. After a fire the structural stage behind the
+fuel model is therefore judged with the density before the fire. That may be intended; FVSjl does the same (cr_1_u-fi there).
+
+**Divergence from stock FVS:** none.
+
 ## organon/voleqns.f RAP_CCFV — the species tables are read one row off (OC with ORGVOLS and an INPFILE of model type 4; 2026-12-27, not patched, ported)
 
 `RAP_CCFV` computes the cubic volume of conifers for ORGANON's red alder plantation version. Its two tables have a row for Douglas-fir,
@@ -2179,8 +2194,11 @@ FVS behaviour that FVSjl reproduces as is:
 - Blister rust: DEVFACT and STOCK index the two-host arrays DFACT(KSP,·), PRPSTK and RESIST by FVS species number (brin.f:912-947, 1175-1184), so
   a card for a species above 2 writes elsewhere in the common block.
 - Blister rust: BRCSTA always walks the trees of species 1 (`I1=ISCT(1,1)`, brcsta.f:119), whichever host it is processing.
+- Blister rust: BRSTAT takes the DBH for the table by DBH class from `DBH(K)`, K being the place in IND1, not the record (brstat.f:121). The
+  cankers per tree and the proportion infected land in the class of another tree. Only that table of the report is affected.
 - Blister rust: TRIPLE calls `BRTRIP(ITFN,I,0.6)` (triple.f:139) after ITFN already holds the lower record, so that record is written twice and
   the original keeps its values.
+  (Patch for these five, not applied: `docs/patches/unapplied_wpbr_indices_and_units.patch`; upstream draft fvs-55.)
 
 Where the blister rust code stops, FVSjl goes on: PIMAX underflows when DFACT(1,1) is 0 (brtreg.f:322); RUSTINDX 3 underflows far from the peak
 age (brical.f:60). From reading only, not run: RUSTINDX 4 takes the LOG of a non-positive number up to the peak age (brical.f:63), and
@@ -2255,7 +2273,26 @@ In all three models a top-killed tree gets a negative crown ratio so that CROWN 
 
 ### What the comparison shows
 
-@@CMP@@
+Reference: the FVS programs of build_reference.sh (test/fixtures/insects_repaired) with static locals. Each case is one stand of the test
+databases with one keyword block, as it stands and with NOTRIPLE, a 5-year first cycle, 5-year cycles throughout (beetles), THINBBA, or
+SIMFIRE in cycles 1 and 3. Compared: every database table except FVS_Cases, the .sum file, and the main report and other text files line
+by line, with version, date and time masked.
+
+| Set | Cases | Variants | Differ |
+|---|---|---|---|
+| Tussock moth | 448 | BM EC EM IE SO TT UT | 1: one line of the main report |
+| Mountain pine beetle, rate of loss and POPDYN | 514 | BM CI CR EC EM IE KT PN SO TT UT | 1: one line of the main report |
+| Budworm, DEFOL, GENDEFOL and SETPRBIO | 279 | BM CI EC EM SO TT | 0 |
+| The same blocks with a fire and the fuel, snag, burn and carbon reports | 155 | all of these | 1: the first case above again |
+| Two stands in one run | 17 | BM EM IE SO TT | @@Q@@ |
+
+The line that differs (em_3_dt4-fi, ec_2_db1) is the species composition of the accretion or mortality in the main report: FVS adds the
+volumes in record order, FVSjl's report writer in species order, and two species with equal percentages change places. The insect
+models are not involved. The unformatted graph file of POPDYN (unit 20) is not written by FVSjl. 39 of the cases are goldens
+(test/integration/test_insects_repaired.jl).
+
+The same Fortran built with and without static locals gave the same tables in all 1241 cases of the first three sets, so no unset local
+variable is left that these cases reach.
 
 This shows that FVSjl does what the repaired Fortran does. It does not show that the predictions are right: nobody has compared these
 three models, repaired, with field data here, and stock FVS cannot run them.

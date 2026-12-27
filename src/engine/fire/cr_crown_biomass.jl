@@ -277,7 +277,7 @@ function _cr_crownw_dbrx(spi::Int, d::Float32, h::Float32, sg::Float32,
             x = d / 4f0
             xv[1] = 3.2119f0 * x; xv[2] = 1.606f0 * x; xv[3] = 15.8115f0 * x; xv[4] = 7.7877f0 * x
         else
-            error("cr_crownw: DBRx small-tree for SPIE group $spi not ported")
+            error("cr_crownw: FMCROWW has no DBRx small-tree case for SPIE group $spi")
         end
         for j in 1:6; xv[j] = max(0f0, xv[j] * smwgt); end
         d < dctlow && return Tuple(xv)
@@ -349,7 +349,7 @@ function _cr_dbrx_large(spi::Int, d::Float32, h::Float32, sg::Float32)
         dbr3 = max(0f0, (dbr3 - dbr1) * 0.33f0)
         return (dfol, dbr1, dbr2, dbr3, 0f0, 0f0)
     end
-    error("cr_crownw: DBRx large-tree for SPIE group $spi not ported")
+    error("cr_crownw: FMCROWW has no DBRx large-tree case for SPIE group $spi")
 end
 
 # ALGSLP for 3 breakpoints (algslp.f): flat below x[1] / above x[3], linear between.
@@ -382,7 +382,7 @@ end
     (spi == 6 || spi == 24) &&
         return fexp(-5.126f0 + 2.563f0 * flog(h))              # western/mountain hemlock (CASE 6,24)
     spi == 23 && return 0.277f0 * h / 7.728f0                 # red alder
-    error("cr_crownw: small-tree TOTWT for SPIE group $spi not ported")
+    error("cr_crownw: FMCROWW has no small-tree TOTWT for SPIE group $spi")
 end
 
 # small-tree XV(0),(1),(2) proportions of TOTWT (fmcroww.f:257-360)
@@ -398,7 +398,7 @@ end
     spi == 10 && return (0.43f0, 0.35f0, 0.22f0)                                   # CASE (10), fmcroww.f:301-305
     (spi == 19 || spi == 20) && return (0.52f0, 0.28f0, 0.20f0)                    # giant sequoia/incense cedar (CASE 19,20)
     spi == 23 && return (0.32f0, 0.39f0, 0.29f0)                                   # red alder (CASE 23)
-    error("cr_crownw: small-tree proportions for SPIE group $spi not ported")
+    error("cr_crownw: FMCROWW has no small-tree proportions for SPIE group $spi")
 end
 
 # large-tree LIVEWT/DEADWT/P1-P4/DP1-3 (fmcroww.f:381-1147). DOMPCT=60.
@@ -625,5 +625,5 @@ function _cr_crownw_large(spi::Int, d::Float32, r::Float32, c::Float32, hp::Floa
         dp3 = d < 11f0 ? 1f0 : fexp(0.3473f0 - 0.0315f0 * d)
         return (livewt, deadwt, p1, p2, p3, p4, dp1, dp2, dp3)
     end
-    error("cr_crownw: large-tree model for SPIE group $spi not ported")
+    error("cr_crownw: FMCROWW has no large-tree model for SPIE group $spi")
 end

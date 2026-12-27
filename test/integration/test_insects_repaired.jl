@@ -25,7 +25,7 @@ const _INR_ONLY = lowercase.(filter(!isempty, split(get(ENV, "INSECTS_VARIANTS",
 const _INR_RE = Regex(get(ENV, "INSECTS_CASES", "."))
 
 @testset "repaired insect models vs FVS{v} with the same repairs" begin
-    @test length(_INR_CASES) == 36
+    @test length(_INR_CASES) == 39
     for c in _INR_CASES
         v = String(split(c, '_')[1])
         (isempty(_INR_ONLY) || v in _INR_ONLY) && occursin(_INR_RE, c) || continue

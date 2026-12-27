@@ -174,7 +174,7 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     elseif mdl == "DVE"
         return nvel_dve(eq, d, h; board = b, live = call.live, mtopp = top, bark = bark, fclass = nvel_formclass(s, sp, d))
     end
-    error("NVEL volume equation $eq (species $sp) is not ported")
+    error("no NVEL volume equation has the number $eq (species $sp; VOLEQNUM accepts none: nvel_voleq_valid.jl)")
 end
 
 "NATCRS's return values for one tree (fvsvol.f:326-531), before VOLS's top-kill trims."

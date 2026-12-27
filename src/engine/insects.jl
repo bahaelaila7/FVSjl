@@ -59,7 +59,7 @@ function insect_gradd!(s::StandState, wk2::Vector{Float32}, fint::Float32; misto
     return wk2
 end
 
-"Whether `insect_gradd!` has already run this cycle's FFERT and DG scaling."
+"Whether `insect_gradd!` or `wpbr_brtreg!` has already run this cycle's FFERT and DG scaling."
 insect_dg_done!(s::StandState)::Bool = (done = s.control.gradd_dg_done; s.control.gradd_dg_done = false; done)
 
 """
