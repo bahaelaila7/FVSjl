@@ -707,7 +707,8 @@ function init_merch_standards!(s::StandState)
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
     # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
-    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
+    raw = rpt_on(s) ? (_mrep(s).e[:orgbf] = Any[nothing, nothing]) : nothing      # ORGTAB (cratet.f) prints BFMIND/BFTOPD ahead of VOLS's clamp
+    _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code); raw = raw)
     return s
 end
 
@@ -764,7 +765,7 @@ grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
      v isa InlandEmpire || v isa Klamath || v isa OregonCoast || v isa Olympic || v isa PacificNorthwest ||
      v isa SouthCentralOregon || v isa WestCascades) ? 0f0 : 80f0
 
-function _apply_readtime_volume_events!(c, v, kodfor::Int = 0)
+function _apply_readtime_volume_events!(c, v, kodfor::Int = 0; raw = nothing)
     rd = _sitset_redef(v)
     for ev in c.volume_events
         ev.year == Int32(0) || continue
@@ -795,6 +796,7 @@ function _apply_readtime_volume_events!(c, v, kodfor::Int = 0)
     # BFVOLUME card's minimum DBH never survives on 903/904/907/910/913/915/916 (MEASURED FVSon_up 21047926010661 (903)
     # VOLUME 25 cm: FVS_InvReference CFMinDBH 4.0, BFMinDBH 7.0).
     v isa Ontario && _on_kodfor_mins!(c, kodfor)
+    raw === nothing || (raw[1] = copy(c.sp_bf_dbhmin); raw[2] = copy(c.sp_bf_topd))
     if !(v isa Ontario)
         @inbounds for j in eachindex(c.sp_bf_dbhmin)
             c.sp_bf_dbhmin[j] < 2f0 && (c.sp_bf_dbhmin[j] = 2f0)

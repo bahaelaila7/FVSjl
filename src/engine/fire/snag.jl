@@ -1122,7 +1122,7 @@ function _fmsalv!(s::StandState)::Bool
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
             salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
-            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv)
+            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv) * (1f0 - proplv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
                                sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;

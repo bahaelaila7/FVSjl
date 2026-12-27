@@ -534,8 +534,8 @@ function mr_sumout!(s)                                                    # disp
     m = _mrep(s); m === nothing && return
     io = m.out
     _grohed(io, s)
-    if s.control.lbsets && s.control.stand_labels !== nothing          # LBSPLW (base/lbsplw.f): 100 characters a line
-        l = collect(_case_groups(s.control))
+    if s.control.lbsets                                                 # LBSPLW (base/lbsplw.f): 100 characters a line
+        l = collect(join(get(m.e, :slset, String[]), ", "))
         for (k, i) in enumerate(1:100:length(l))
             ffmt(io, k == 1 ? "(/'STAND POLICIES:',T19,A)" : "(T19,A)", String(l[i:min(i + 99, length(l))]))
         end
@@ -575,7 +575,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
         for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
         # the running numbers, given out again in the order FVS reaches the consumers
         num = [i for i in 1:n if o.phase[i] != (0, 0)]; ord = get(m.e, :evt_ord, nothing); seq = sort(o.iseq[num])
-        sort!(num; by = i -> (o.phase[i], ord === nothing ? 0 : get(ord, i, 9999), o.iseq[i]), alg = MergeSort)
+        sort!(num; by = i -> (o.phase[i], ord === nothing ? 0 : get(ord, i, 9998), o.iseq[i]), alg = MergeSort)
         o.iseq[num] = seq
         _op_sort!(o, o.iopsrt, n)
         _op_cycl!(o, ncyc, iy)

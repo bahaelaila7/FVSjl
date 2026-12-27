@@ -2203,7 +2203,10 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
                 end
             end
             code = get(_ALG_SYMOP, tok, 0)
-            code == 0 && return bad(7)                 # ALGKEY miss; EVMKV refuses the name ⇒ 470
+            if code == 0                               # ALGKEY miss ('=', '&', '|', …): EVMKV makes it a user variable, an operand (algcmp.f:410-418)
+                leaf = EvVar(tok); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
+                continue
+            end
             push!(items, (:op, code, nothing, 0)); lstone = true
         else                                           # algcmp.f:291-324: a number or a word
             lnumb = ch in "0123456789."
@@ -2442,8 +2445,9 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
                 end
                 continue
             end
-            op_parms!(s, a.args, vals)
-            _parms_store!(s, a.kw, sp[2], every ? current_cycle_year(s) : a.idt, vals; pos = a.pos, seq = a.seq)
+            a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only when a fire needs a model
+            # the activity keeps its own year (OPGET's IDT); a cycle number or no date is the cycle's first year (opexpn.f)
+            _parms_store!(s, a.kw, sp[2], every && a.idt <= MAXCYC ? current_cycle_year(s) : a.idt, vals; pos = a.pos, seq = a.seq)
         end
     finally
         s.control.cycle = c0

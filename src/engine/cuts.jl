@@ -857,14 +857,10 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
     cuteff = cuteff_p
     target = max(0f0, target)
-    # A blank upper bound (parsed as 0) means "no upper limit" — guard with ≤ so the
-    # common sparse form (e.g. `THINBTA <yr> <tpa>`, blank dbhhi/hthi) selects all
-    # trees, not an empty [0,0) class. (Only an explicit dbhhi>dbhlo restricts.)
-    # A blank (≤0) upper bound is "no limit", independent of the lower bound — so a negative
-    # lower bound (e.g. HTLO=−1, FVS's effective "no lower limit") with a blank upper still
-    # selects all trees, not the empty [−1,0) class.
-    valmax = (dbhhi_p <= 0f0 || dbhhi_p <= dbhlo) ? 9999f0 : dbhhi_p
-    hthi   = (hthi_p  <= 0f0 || hthi_p  <= htlo)  ? 9999f0 : hthi_p
+    # cuts.f:606-628 take the class bounds as given (a blank upper one was read as 999), and CLSSTK/LNOCUT select
+    # D ≥ DBHLO .AND. D < DBHHI (same for HT): an upper bound ≤ the lower one is an EMPTY class ⇒ CSTOCK = 0 ⇒ REMOVE =
+    # −RSTOCK ≤ 0 ⇒ OPDEL1, no cut (MEASURED FVSne_up `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0`).
+    valmax = dbhhi_p; hthi = hthi_p
 
     wk4 = Float32[t.tpa[i] for i in 1:n]
     if remove_given === nothing                      # THINAUTO passes its REMOVE (cuts.f:590); else CLSSTK (:613-631)
@@ -1728,7 +1724,7 @@ function _thin_auto!(s::StandState, act::ScheduledActivity)
     s.control.cuts.opdone = true
     # from-below thin of REMOVE TPA — the THINBTA-below path (icflag 3, LBELOW) with REMOVE given.
     return _thin_sorted!(s, ScheduledActivity(act.year, Int32(3),
-                                              (rstock, eff, 0f0, 0f0, 0f0, 0f0)); remove_given = remove)
+                                              (rstock, eff, 0f0, 999f0, 0f0, 999f0)); remove_given = remove)
 end
 
 # THINCC (cuts.f label_400, ICFLAG 11): thin to a residual canopy cover %.

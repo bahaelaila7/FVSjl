@@ -311,7 +311,7 @@ function ak_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 10f0
     scale3 = AK_RG_REGYR / finth
     @inbounds for sp in 1:23
-        i1 = isct[sp, 1]; i1 == 0 && continue            # LHTCAL all .TRUE. (grinit.f:110)
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         xsite = p.sp_site_index[sp]
         snp = 0f0; snx = 0f0; sny = 0f0; n = 0

@@ -346,13 +346,16 @@ function _op_row(o::OpCom, code::Integer, prms)
     return first
 end
 "The engine has used (`year`), or refused (`year = -1`), its copy of one activity; `chpr` = parameters written back (OPCHPR)."
-function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing)
+function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing, rank::Integer = -1)
     o = _opcom(s); o === nothing && return
     k = _op_row(o, code, prms); k == 0 && return
     if chpr !== nothing && o.iact[k, 2] >= 0
         o.iact[k, 2] = o.impl; for p in chpr; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
     end
-    year < 0 ? (o.iact[k, 4] = -1) : _op_mark!(o, k, year)
+    if o.iact[k, 2] < 0 && !isempty(prms)                               # evaluated at this OPGET
+        o.iact[k, 2] = o.impl; for p in prms; o.parms[o.impl] = Float32(p); o.impl += 1; end; o.iact[k, 3] = o.impl - 1
+    end
+    year < 0 ? (o.iact[k, 4] = -1) : _op_mark!(o, k, year, rank)
     return
 end
 "OPDON2 / OPDEL2 (opget2.f): the same for an activity of any cycle, by code and date."
@@ -375,7 +378,7 @@ function op_parms!(s, args, vals)
     o = _opcom(s); (o === nothing || o.img1 == 0) && return
     for i in o.img1:o.img2
         k = Int(o.iopcyc[i])
-        (o.iact[k, 2] < 0 && o.iact[k, 4] == 0 && o.exprs[-o.iact[k, 2]] === args) || continue
+        (o.iact[k, 2] < 0 && o.iact[k, 4] >= 0 && o.exprs[-o.iact[k, 2]] === args) || continue    # (the report may have it done already)
         o.iact[k, 2] = 0; o.iact[k, 3] = 0
         vals === nothing && (o.iact[k, 4] = -1; return)
         isempty(vals) && return

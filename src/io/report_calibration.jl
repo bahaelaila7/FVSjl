@@ -192,9 +192,9 @@ function mr_orgtab!(s)
         w(500); w(501, c.org_cftd, c.org_cfsh, c.org_cftdhw); w(502, c.org_logtd, c.org_logta, c.org_logsh, c.org_logll, c.org_logml)
     else
         c.merch_init || init_merch_standards!(s)
-        w(510); w(511)
+        w(510); w(511); bm, bt = get(_mrep(s).e, :orgbf, (c.sp_bf_dbhmin, c.sp_bf_topd))
         for i in 1:nspecies(v)
-            w(512, rpad(s.coef.code_alpha[i], 2), c.sp_dbh_min[i], c.sp_top_diam[i], c.sp_stump_ht[i], c.sp_bf_dbhmin[i], c.sp_bf_topd[i], c.sp_bf_stump[i])
+            w(512, rpad(s.coef.code_alpha[i], 2), c.sp_dbh_min[i], c.sp_top_diam[i], c.sp_stump_ht[i], bm[i], bt[i], c.sp_bf_stump[i])
         end
     end
     w(20)

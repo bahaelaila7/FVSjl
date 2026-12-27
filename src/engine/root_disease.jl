@@ -1168,6 +1168,17 @@ RRINIT (manual) or RRTREIN (treelist) keyword.
 rd_active(rd::RootDiseaseState) = rd.rrtinv || rd.rrman
 rd_active(::Nothing) = false
 
+"""
+    rd_linked(rd) -> Bool
+
+IROOT ≠ 0: an RDIN block was read. RDMN2, RDTREG, RDPR, RDESTB, RDTRIP and RDSTR test only this, so a block that
+activates nothing ("NEITHER TREELIST OR MANUAL INITIALIZATION SPECIFIED. ROOT DISEASE NOT ACTIVATED") still runs them on
+the RDINIT state (PAREA 25 acres, 20 centers, no infection); only RDMN1, RDTRP, RDCMPR and RDTDEL ask RDATV. The first
+cycle's RDAREA then sets the area to 0, and a cut can start real disease from its stumps.
+"""
+rd_linked(rd::RootDiseaseState) = rd.iroot != 0
+rd_linked(::Nothing) = false
+
 # -----------------------------------------------------------------------------
 # Host-species coefficient tables (rd/rdinit.f DATA blocks TEMP4/TEMP6/TEMP7,
 # ITEMP2; rd/rdblk1.f IRTSPC). Variant-GENERIC base RD tables (NI/CI/KT share the
@@ -4666,7 +4677,7 @@ the removed trees ≥ SPDBH also become spore-infected stumps (RDSSIZ + RDSPUP),
 """
 function rd_str!(s::StandState, it::Integer, prem::Float32, preprb::Float32)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && preprb != 0.0f0) || return   # rdstr.f:57
+    (rd isa RootDiseaseState && rd_linked(rd) && preprb != 0.0f0) || return   # rdstr.f:57
     d = rd.driver
     d === nothing && return
     t = s.trees
@@ -5014,8 +5025,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     # else: rdtreg.f GOTO 844 — FPROB unchanged (kept from RDSETP / previous cycle)
 
     # --- ROOTL: live-tree root radius (RDTREG DO 1001, rd_root) ---
-    yincpt = (rd.sdislp == 0.0f0 || rd.sdnorm == 0.0f0) ? 1.0f0 : 1.0f0 - (rd.sdnorm * rd.sdislp)
-    rd.yincpt = yincpt
+    yincpt = rd.yincpt                                       # RDSETP's (rdinit.f:786 1.0 in a model never activated)
     # rdtreg.f:168 RDLOAD(PROBL, PROB, ITRN): PROBL = the records' current PROB (RDCSD's SDI, RDBB2, RDCMPR read it)
     length(rd.probl) < n && append!(rd.probl, zeros(Float32, n - length(rd.probl)))
     @inbounds for i in 1:n; rd.probl[i] = t.tpa[i]; end
@@ -5380,16 +5390,35 @@ Chunk 0 will call the ported RDSETP here (center placement + initial infection).
 # inventory volumes exist (the RD state is untouched in between: no growth, no RD step).
 function rd_refresh_inventory_report!(s::StandState)
     rd = s.root_disease
-    (rd_active(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1 &&
+    (rd_linked(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1 &&
      rd.parea[Int(rd.minrr)] > 0f0) || return nothing
     yr, _ = rd.sum_rows[1]
     rd.sum_rows[1] = (yr, rd_sum_report(rd, s, yr, Int(s.plot.stand_age)))
     return nothing
 end
 
+function _rd_inventory_pr!(rd::RootDiseaseState, s::StandState)
+    rd.icyc = Int32(0)
+    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
+    if s.trees.n > 0
+        d = rd.driver::RDDriver
+        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
+        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
+        rd_pr!(rd, s, yr, iage)
+        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+    end
+    return nothing
+end
+
 function root_disease_setup!(s::StandState)
     rd = s.root_disease
-    rd_active(rd) || return nothing
+    rd_linked(rd) || return nothing
+    if !rd_active(rd)                                        # rdmn1.f:98 .NOT. LGO: no RDRANI, no RDSETP, only RDPR's report
+        rd.rd_s0 = rd.rd_ss = 55329.0                          # never seeded: rdinit.f:801-802
+        rd.driver = rd_build_driver!(rd, s.trees.n)
+        _rd_inventory_pr!(rd, s)
+        return nothing
+    end
     # rd/rdmn1.f (fvs.f:346 RDMN1(2)): a MANUAL init (not RRTREIN) with ITRN > IRRTRE first COMPRS(IRCOMP,0.5) — only the
     # FVS tree variables, the RD arrays cannot hold the list — and runs RDSETP on the compressed list. That happens after the
     # inventory .sum row and tree list (fvs.f:340 PRTRLS(1)), so jl defers it to the first cycle start (rd_mn1_compress!).
@@ -5412,14 +5441,7 @@ function root_disease_setup!(s::StandState)
     # loop (pre-projection: rdkill/probda/rrrate=0 ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the
     # initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
     # rdpr.f:79 IF (ITRN .EQ. 0) RETURN — no tree records ⇒ no RDPR report row (a bare stand writes no FVS_RD_Sum).
-    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
-    if s.trees.n > 0
-        d = rd.driver::RDDriver
-        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
-        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        rd_pr!(rd, s, yr, iage)
-        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
-    end
+    _rd_inventory_pr!(rd, s)
     return nothing
 end
 
@@ -5456,14 +5478,7 @@ function rd_mn1_compress!(s::StandState)
         rd.driver = rd_build_driver!(rd, s.trees.n)
     end
     rd.icyc = Int32(0)
-    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
-    if s.trees.n > 0
-        d = rd.driver::RDDriver
-        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
-        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        rd_pr!(rd, s, yr, iage)
-        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
-    end
+    _rd_inventory_pr!(rd, s)
     return nothing
 end
 
@@ -5476,7 +5491,7 @@ is active. RDSHST (windthrow stump history) is inert here (no windthrow).
 """
 function root_disease_mn2!(s::StandState, fint::Real)
     rd = s.root_disease
-    (rd_active(rd) && rd.iroot != 0) || return nothing
+    rd_linked(rd) || return nothing
     d = rd.driver
     d === nothing && return nothing
     s.trees.n == 0 && return nothing
@@ -5511,7 +5526,7 @@ just before the DBH update — both woven into `grow_cycle!`.
 """
 function root_disease_treg!(s::StandState, fint::Real)
     rd = s.root_disease
-    (rd_active(rd) && rd.iroot != 0) || return nothing
+    rd_linked(rd) || return nothing
     rd.driver === nothing && return nothing
     rd_control!(rd, s, fint)
     return nothing
@@ -5634,7 +5649,7 @@ Start-of-cycle WRD bookkeeping, at the DGDRIV seam (before `diameter_growth!` ov
 """
 function rd_cycle_start!(s::StandState)
     rd = s.root_disease
-    (rd === nothing || !rd_active(rd) || rd.iroot == 0 || rd.driver === nothing) && return
+    (rd === nothing || !rd_linked(rd) || rd.driver === nothing) && return
     t = s.trees; n = t.n
     d = rd.driver::RDDriver
     m = d.n
@@ -5690,8 +5705,8 @@ PROBIT, PROBL, FFPROB, PROBI/PROPI over 1:ISTEP); RDKILL/OAKL/BBKILL are NOT mov
 FVS). ROOTH/XMTH are not carried by the jl driver. Gate = RDATV LGO + TPAREA≠0 (rdtdel.f).
 """
 function rd_tdel!(rd::RootDiseaseState, ivac::Int, irec::Int)
-    rd_active(rd) || return                           # RDATV: LGO = RRTINV .OR. RRMAN
     (irec <= length(rd.wk1) && ivac <= length(rd.wk1)) && (rd.wk1[ivac] = rd.wk1[irec])   # TREMOV WK1 (tremov.f:94)
+    rd_active(rd) || return                           # RDATV: LGO = RRTINV .OR. RRMAN
     d = rd.driver
     d === nothing && return
     tparea = 0.0f0
@@ -5724,7 +5739,7 @@ end
 The `onmove` callback for `tredel_compact!`/`comcup!`: `rd_tdel!` bound to the stand's
 root-disease state when an RD driver exists, else `nothing` (no-RD stands unaffected).
 """
-rd_tdel_hook(s) = (s.root_disease !== nothing && rd_active(s.root_disease) &&
+rd_tdel_hook(s) = (s.root_disease !== nothing && rd_linked(s.root_disease) &&
                    s.root_disease.driver !== nothing) ?
                   ((iv, ir) -> rd_tdel!(s.root_disease, iv, ir)) : nothing
 
@@ -5839,7 +5854,7 @@ merges their disease state the way the oracle's COMMON holds it. jl otherwise ap
 """
 function rd_estb_sync!(s::StandState)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && rd.driver !== nothing) || return
+    (rd isa RootDiseaseState && rd_linked(rd) && rd.driver !== nothing) || return
     d = rd.driver::RDDriver
     n = s.trees.n
     d.n < n || return
@@ -5860,7 +5875,7 @@ WK1 of a sprout is 0 (esuckr.f:326).
 """
 function rd_sprout_sync!(s::StandState)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && rd.driver !== nothing) || return
+    (rd isa RootDiseaseState && rd_linked(rd) && rd.driver !== nothing) || return
     d = rd.driver::RDDriver
     n = s.trees.n
     d.n < n || return
@@ -5902,7 +5917,7 @@ end
 # past the nlive-sized driver (garbage ⇒ nondeterministic growth-loss + volume
 # InexactError crashes). Called from grow_cycle! right after triple_records!.
 function rd_triple_driver!(rd::RootDiseaseState, nlive::Int)
-    (rd_active(rd) && rd.iroot != 0) || return
+    rd_linked(rd) || return
     d = rd.driver
     d === nothing && return
     nlive <= 0 && return

@@ -512,9 +512,8 @@ end
 
 NOCALIB (initre.f:5800, option 56): disable diameter-growth self-calibration (LDGCAL) for a
 species — field 1 is `0`/blank = all, `−N` = SPGROUP, else a code. Clears `dg_calib_sp[sp]`
-so `calibrate_diameter_growth!` skips the COR fit (the species uses its uncalibrated DG).
-(SN also clears LHTCAL, but FVSjl does not do large-tree HT self-calibration — `htg_cor` is
-0 unless set by HCOR2 — so the HT side is already inert here.)
+so `calibrate_diameter_growth!` skips the COR fit (the species uses its uncalibrated DG) and, as LHTCAL
+(initre.f:2298-2319), REGENT's small-tree height calibration (`_lhtcal`).
 """
 function kw_nocalib!(s::StandState, rec::KeywordRecord)
     isp = _spdecd_field(s, rec, 1); isp === nothing && return      # initre.f:2287
@@ -952,7 +951,7 @@ function apply_label_sets!(s::StandState)
         sl = u      # not stored: FVS_Cases.Groups was already updated with the SPLABEL set (DBSCASE(2) initre.f:342 < LBDSET :535)
     end
     sl === nothing && return
-    rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals))
+    rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals); _mrep(s).e[:slset] = sl)
     filter!(c.conditionals) do cd
         ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
         any(in(sl), ag)
@@ -1634,14 +1633,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         return (f(2, 0f0), f(3, 0f0), f(4, eff), 0f0, 0f0, 0f0)
     elseif Int32(3) <= icflag <= Int32(6)
         pr[2] || (kerr!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
-        p = (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
-        # cuts.f:225-235/:275-285 take the class bounds as given (no VALMAX swap) and CLSSTK/LNOCUT select
-        # D ≥ DBHLO .AND. D < DBHHI (same for HT): an explicit upper bound ≤ the lower one (or ≤ 0) is an EMPTY
-        # class ⇒ CSTOCK = 0 ⇒ REMOVE = −RSTOCK ≤ 0 ⇒ OPDEL1 at label 600, no cut (measured: FVSne_up
-        # `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0` cut nothing). `_thin_sorted!` reads a
-        # bound ≤ 0 or ≤ the lower one as "unbounded", so such a record is dropped here.
-        (p[4] <= max(p[3], 0f0) || p[6] <= max(p[5], 0f0)) && return nothing
-        return p
+        return (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
     elseif icflag == Int32(7)
         p1 = f(2, eff)
         (p1 < 0f0 && !(s.variant isa Ontario)) && (kerr!(s, 4); return nothing)   # (metric/vbase has no such test) initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
@@ -3719,6 +3711,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 kode == 0 && rpt_dbs_subst(s, "TREESQL", sql)
                 kode == 0 && (rcdset!(s, 2); break)
                 isempty(dbs_in) || (mordat |= fia_treesql!(s, dbs_in, sql))
+                s.control.fatal && return mordat                # intree FVS13: the run stops there
             end
         elseif k == "SUMMARY"
             # dbsin.f:204-205: ISUMARY=1, or 2 when field 1 is 2 ⇒ FVS_Summary2 instead of FVS_Summary (the last card wins)
