@@ -11,8 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 FLT = sys.argv[2] if len(sys.argv) > 2 else ''
 CFIM = '/workspace/.fvsup/tmp/cfim1225/bin'
-# cases named repaired~: a private build with the patch named here (docs/patches), because live stops
-REPAIRED = {'ie_treedata2': '/workspace/.fvsup/tmp/intree2/FVSie_intree'}   # unapplied_intree_imax_save.patch
+# cases named repaired~: a private build with the patch named here (docs/patches), because live stops or reads outside an array
+REPAIRED = {'ie_treedata2': '/workspace/.fvsup/tmp/intree2/FVSie_intree',   # unapplied_intree_imax_save.patch
+            'ie_d_e_orbb': '/workspace/.fvsup/tmp/rdwk1225/FVSie_rdp'}      # rd_nonhost_parea0_hht_wk1.patch
 here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
 SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')
 

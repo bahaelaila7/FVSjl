@@ -4672,8 +4672,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.ffe_snagsum = !(r.present[1] && r.values[1] < 0f0)
             xe(s, :fmin, 3110, r.name, s.control.ffe_snagsum ? "REQUESTED" : "TURNED OFF")
         elseif k == "SNAGOUT"
-            # fmin.f:667-695 (opt 12): IDT=1 unless field 1; PRMS(1) = years to report (field 2, 200). Fields 3-5 only touch
-            # the .out list. FMSOUT opens the window when the activity's cycle comes (`snagout_window!`).
+            # fmin.f:667-695 (opt 12): IDT=1 unless field 1; PRMS(1) = years to report (field 2, 200). Fields 4 and 5: unit
+            # and headings of the text list (report_snags.jl). FMSOUT opens the window when the activity's cycle comes (`snagout_window!`).
             v = r.values
             s.control.ffe_snagout = true
             idt = r.present[1] ? _ifix(v[1]) : 1

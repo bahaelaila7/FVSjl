@@ -2359,7 +2359,6 @@ function run_keyfile(keypath::AbstractString;
         notre!(s)
         setup_growth!(s)
         compute_volumes!(s)
-        rd_refresh_inventory_report!(s)   # BC RDPR (fvs.f:347) reads the inventory VOLS merch WK1 (fvs.f:211)
         # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
         # their own stats.f: 4 characteristics, metric units, no biomass.
         stats_res = inventory_stats(s)
@@ -2404,7 +2403,7 @@ function run_keyfile(keypath::AbstractString;
         # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
         _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
                                (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
-        carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && ctl0.ffe_snagsum) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+        carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
         # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
         # FMPOFL call; POTFIRDB alone requests the tables.
         pf_rows = ((s.control.potfire_report_on || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
@@ -2475,6 +2474,7 @@ function run_keyfile(keypath::AbstractString;
             s.svs = nothing
         end
         rpton = rpt_on(s); rpton && write(rep, take!(_mrep(s).out))
+        snag_list_files!(s, reader, write_unit)   # FMSOUT
         svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:

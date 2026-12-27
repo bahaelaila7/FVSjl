@@ -622,7 +622,7 @@ end
 "BWEOUT (bweout.f) at the end of the run: the scratch unit JOWSBW (DAMAGE, PERDAM, warnings) into the main report, the events of table 4."
 function mr_wsbwe!(s, w::WsbweState)
     c = w.com
-    for l in eachline(IOBuffer(take!(c.jowsbw))); l = rstrip(l); println(_mrep(s).out, isempty(l) ? " " : l); end
+    rpt_on(s) && for l in eachline(IOBuffer(take!(c.jowsbw))); l = rstrip(l); println(_mrep(s).out, isempty(l) ? " " : l); end
     w.kw.lp[4] || return
     for (y, sp, cell, code, wy) in c.events
         sz = cell == 0 ? 4 : cell <= 3 ? 1 : cell <= 6 ? 2 : 3

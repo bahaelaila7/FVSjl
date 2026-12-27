@@ -449,11 +449,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                 fs.tonrms = 0f0; fs.tonrmh = 0f0; fs.tonrmc = 0f0; fs.biorem1 = 0f0
             end
             crb = merge(crb, (removed = v10,))
+            snags = snagout_window!(st) ? snag_detail(st) : nothing                  # fmsout.f:93 RETURN outside the window
+            snags === nothing || mr_snag_list!(st, r.year, snags)
             push!(carbon_collect, (r.year, crb, fl,
                                    snag_summary(st), ffe_down_wood(st),
                                    # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
                                    st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
-                                   snagout_window!(st) ? snag_detail(st) : nothing))   # fmsout.f:93 RETURN outside the window
+                                   snags))
         end
         # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
         # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
@@ -472,6 +474,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
             mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
         end
+        # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
+        # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+        s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
         # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
         # the new site, BAMAX and SDImax.
         if !last
@@ -553,9 +558,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         end
         last && _ffe_reports!()
         if !last
-            # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
-            # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
-            s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
             # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
             ffe_on && ffe_snapshot_hpct!(s)
             ffe_on && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
