@@ -2370,6 +2370,15 @@ that stand when missing crown ratios are filled in, because label 58 recomputes 
 
 **Divergence from stock FVS:** none; FVSjl carries the coefficient from stand to stand.
 
+## base/intree.f:128 — a second TREEDATA card stops the run (all variants but OC and OP; 2026-12-27, patch not applied to the shared oracles)
+
+IMAX, the upper limit on tree records, is a local variable set only on the first call for a stand (`IF (.NOT.MORDAT)`, line 89). A second TREEDATA card of the
+same stand reads it unset; in the builds compared it holds a small number and the run stops with FVS13 "THE MAXIMUM NUMBER OF USEABLE TREE RECORDS HAVE BEEN
+PROCESSED" after 60 records. The comment above line 82 says that a second read is meant to work. `SAVE IMAX` repairs it
+(docs/patches/unapplied_intree_imax_save.patch; private build).
+
+**Divergence from stock FVS:** FVSjl reads on, as the repaired build does (compared: a second card at the end of the file, and one after REWIND).
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

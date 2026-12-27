@@ -1,5 +1,10 @@
-import re,subprocess
-F='/workspace/.fvsup/tmp/strict/fvs/'
+"""Writes src/io/opcodes.jl, the activity names of the main report's schedule and summary, from the FVS source tree.
+    python3 tools/gen_opcodes.py <FVS source tree with LF or CRLF files> [output file]
+Reads the tables of oplist.f and of the keyword readers; the metric factors come from running metric/base/mcnvrt.f (gfortran-16)."""
+import glob, os, re, struct, subprocess, sys, tempfile
+if len(sys.argv) < 2: sys.exit(__doc__)
+F=os.path.join(os.path.abspath(sys.argv[1]),'')
+OUT=os.path.abspath(sys.argv[2] if len(sys.argv)>2 else os.path.join(os.path.dirname(__file__),'..','src','io','opcodes.jl'))
 def nob(l):
     q=False
     for i,c in enumerate(l):
@@ -35,29 +40,18 @@ def table(met):
         out[c]=(TAB2[l2-1],nm,k)
     return out
 us=table(False); me=table(True)
-for k,t in names(False).items(): print(k,len(t),t[:3])
-print([c for c,v in us.items() if v[1] is None],[c for c,v in me.items() if v[1] is None])
-print([(c,us.get(c),me[c]) for c in me if us.get(c)!=me[c]])
 # metric factors
 a,b=itr('metric/base/oplist.f')
 drv="      INTEGER C(%d),I,J\n      REAL X(12),P(100)\n      DATA C/%s/\n      P=0.0\n      DO I=1,%d\n      CALL MCNVRT(C(I),2,P,X)\n      WRITE(*,'(I5,12Z9.8)') C(I),X\n      ENDDO\n      P(7)=2.0\n      CALL MCNVRT(215,2,P,X)\n      WRITE(*,'(I5,12Z9.8)') -215,X\n      END\n"%(len(a),(',\n     &  '.join(','.join(map(str,a[i:i+8])) for i in range(0,len(a),8))),len(a))
 drv+="      SUBROUTINE OPKEY(IKEY)\n      INTEGER IKEY,I,N\n      INTEGER A(%d),B(%d)\n      DATA A/%s/\n      DATA B/%s/\n      N=IKEY\n      IKEY=0\n      DO I=1,%d\n      IF(A(I).EQ.N) IKEY=B(I)\n      ENDDO\n      END\n"%(len(a),len(b),',\n     &  '.join(','.join(map(str,a[i:i+8])) for i in range(0,len(a),8)),',\n     &  '.join(','.join(map(str,b[i:i+8])) for i in range(0,len(b),8)),len(a))
-open('drv.f','w').write(drv)
-import glob
-inc=[os for os in glob.glob(F+'**/METRIC.F77',recursive=True)]
-print(inc)
-import os
-r=subprocess.run(['gfortran-16','-std=legacy','-w','-o','drv','-I',os.path.dirname(inc[0]),'drv.f',F+'metric/base/mcnvrt.f'],capture_output=True,text=True); print(r.stderr[:500])
-o=subprocess.run(['./drv'],capture_output=True,text=True).stdout
+W=tempfile.mkdtemp(); open(W+'/drv.f','w').write(drv)
+inc=glob.glob(F+"**/METRIC.F77",recursive=True)
+r=subprocess.run(['gfortran-16','-std=legacy','-w','-o',W+'/drv','-I',os.path.dirname(inc[0]),W+'/drv.f',F+'metric/base/mcnvrt.f'],capture_output=True,text=True); assert r.returncode==0,r.stderr
+o=subprocess.run([W+'/drv'],capture_output=True,text=True).stdout
 X={}
-import struct
 for l in o.split('\n'):
     if l.strip():
         f=l.split(); X[int(f[0])]=[struct.unpack('>f',bytes.fromhex(h))[0] for h in f[1:]]
-def jf(x):
-    s=repr(x); 
-    import numpy
-    return s
 def f32(x):
     for p in range(1,12):
         s='%.*g'%(p,x)
@@ -78,4 +72,4 @@ for c in sorted(X):
         while x and x[-1]==1: x=x[:-1]
         out+='    %d => Float32[%s],\n'%(c,', '.join(f32(v).replace('f0','') if not re.search(r'f-?\d+$',f32(v).replace('f0','')) else f32(v) for v in x))
 out+=')\n'
-open('opcodes.jl','w').write(out)
+open(OUT,'w').write(out)
