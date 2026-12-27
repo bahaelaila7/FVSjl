@@ -363,6 +363,7 @@ include("variants/ontario/mortality.jl")                      # ON MORTS (canada
 include("variants/ontario/volume.jl")                         # ON volume (canada/on vols.f+varvol.f METHC=8 + volont.f ZAK/HONER + Mowraski cull): compute_volumes_on! — per-tree GTV/GMV/NMV dump-replay bit-exact vs FVSon_g16
 
 # --- io ---------------------------------------------------------------------
+include("io/fortran_format.jl")
 include("io/treedata.jl")
 include("io/keyword.jl")
 include("io/csv_trees.jl")
