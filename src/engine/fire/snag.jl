@@ -431,16 +431,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
     # (no at_year) = cur, so all other callers are unchanged.
     eff = at_year === nothing ? cur : Int(at_year)
     fallen = 0f0
-    # Last qualifying burn year (scorch > PBSCOR) for the post-burn PBTIME fall window — snag- AND
-    # year-INDEPENDENT, so compute it ONCE here. (It used to be recomputed inside the per-snag × per-year
-    # loops, and `fs.burn_reports::Vector{Any}` boxes `.scorch`/`.year` on every access ⇒ ~1.4 MB per fire
-    # run; hoisting drops that to one pass. The `::` asserts de-box the Any-element field reads.)
-    byr = 0
-    let pbscor = fs.params.pb_scor
-        @inbounds for br in fs.burn_reports
-            (br.scorch::Float32) > pbscor && Int(br.year::Int) > byr && (byr = Int(br.year::Int))
-        end
-    end
+    byr = Int(fs.burnyr)
     @inbounds for i in (only === nothing ? eachindex(sn.sp) : (only:only))
         sp = sn.sp[i]
         # Advance the snag only by the years it has actually STOOD since death (capped at this step's
@@ -493,12 +484,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
             # snags fall RSOFT (PBSOFT=1 ⇒ ~all over PBTIME, via DZERO=NZERO/50); large hard snags are NOT
             # accelerated. Fire-killed snags are hard & mostly small, so the RSMAL·den_hard term drives the
             # post-fire fine down-wood pulse that was missing (fire_early 2005 lt3 1.4 vs live 13.4).
-            # BURNYR is the PERSISTENT last actual burn year (FVS keeps it across cycles for the PBTIME
-            # window); jl's `fire_year` is the SCHEDULED year and is cleared after firing, so derive the
-            # last burn from the accumulated burn_reports instead.
-            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104). BURNYR is set
-            # at a fire only when the scorch height exceeds PBSCOR (fmburn.f:414) — derive the last qualifying
-            # burn from the accumulated burn_reports' scorch (fire_year is the scheduled year, cleared after firing).
+            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104).
             p = fs.params
             if byr > 0
                 # fmsnag.f:182-190: in the burn year and the year after ((IYR−BURNYR) ≤ 1) FMSNAG STORES the record's

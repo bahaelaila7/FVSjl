@@ -121,12 +121,13 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     fire_carries = true
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     for (fm, w) in models
+        w <= 0f0 && continue                             # fmfint.f:130
         load, sav, depth, mext = fmgfmv(s, fm, mois)
         # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        w > 0f0 && (fire_carries = r.byram > 0f0)
+        fire_carries = r.byram > 0f0
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
@@ -149,6 +150,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # no FLAG(1) test (FMEFF/FMCONS run), CFTMP='USER_DEF'.
         flame = flame_user; sch = sch_user; fire_carries = true
         burn_sets_byr = sch > fs.params.pb_scor
+        burn_sets_byr && (fs.burnyr = Int32(year))
     else
         # fmburn.f:487-492: the SN/CS builds skip the crown-fire calculation — CRBURN=0, FIRTYPE surface — for any fire that is not
         # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above). A fire that does not carry
@@ -178,6 +180,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         flame != oldfl && (byram = 60f0 * fpow(flame / 0.45f0, 1f0 / 0.46f0))
         sch = byram > 0f0 ? scorch_height(byram, atemp, fwind) : 0f0
         burn_sets_byr = fire_carries && sch > fs.params.pb_scor
+        burn_sets_byr && (fs.burnyr = Int32(year))
         # Crown fire (fmburn.f:473-562), only for a carrying fire (FLAG(1)=1 ⇒ GOTO 500 first). SN/CS: surface, CRBURN=0.
         # Otherwise FMCFIR runs unless the user set both FLAME and CRBURN (fmburn.f:500); a user CRBURN≥0 (UCRBURN)
         # replaces FMCFIR's crown fraction (fmburn.f:507,514), RFINAL/HPA are FMCFIR's/FMFINT's. CRBURN>0 then raises
@@ -227,8 +230,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
 
     # sn/fmburn.f:470,589: a carrying fire with SCH > PBSCOR sets BURNYR=IYR and SN re-runs FMCBA, so the live
     # herb/shrub FMCONS burns is the post-burn (rough age 1) FULIV2 load, not the pre-fire one.
-    if s.variant isa Southern && fire_carries && sch > fs.params.pb_scor
-        ovr = ffe_live_fuel_override(s; burnyr_now = Int(year))
+    if s.variant isa Southern && fs.burnyr == Int32(year)
+        ovr = ffe_live_fuel_override(s)
         ovr === nothing || (fs.flive = ovr)
         # The re-run FMCBA(IYR,0) also re-enters sn/fmcba.f:254's `IF (IYR .EQ. IY(1))` dead-fuel load, so a fire in the
         # first simulation year books the initial load a SECOND time — before FMEFF/FMCONS (fmburn.f:599/604) burn it.

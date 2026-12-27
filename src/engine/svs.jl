@@ -637,16 +637,7 @@ function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
 
-# BURNYR (fmburn.f:470): the year of the last fire that carried with scorch > PBSCOR; −1 before any (fminit.f).
-function _svs_burnyr(s::StandState)::Int
-    fs = s.fire
-    fs === nothing && return -1
-    byr = -1; pbscor = fs.params.pb_scor
-    for br in fs.burn_reports
-        (get(br, :carried, true)::Bool && (br.scorch::Float32) > pbscor) && (byr = max(byr, Int(br.year::Int)))
-    end
-    return byr
-end
+_svs_burnyr(s::StandState)::Int = s.fire === nothing ? -1 : Int(s.fire.burnyr)
 
 # FMSFALL ({v}/fmsfall.f) for one SVS snag-year: (DFALLN, RSOFT, RSMAL). The post-burn RSOFT/RSMAL need FFE's PB*
 # parameters and IYR−BURNYR < PBTIME (fmsfall.f:22-38).

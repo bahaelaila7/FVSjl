@@ -1172,6 +1172,10 @@ record (e.g. a record MSBMRT or a fire killed outright) gets its prior volumes b
 """
 function compute_volumes!(s::StandState)
     t = s.trees
+    # Every vols.f zeroes HT2TD over all MAXTRE slots first (ie/vols.f:86-90, organon/vols.f:102-106, canada/bc|on), so what a
+    # TREDEL/ESCPRS left above ITRN (read by the ESUCKR and estb/ESTAB records, which never write HT2TD) lasts until the next
+    # VOLS (MEASURED FVSak_up escprs ak_t1: cycle-1 reused slots report the compress leftover, cycle-2 ones 0).
+    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)
     k0 = 0
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || (k0 += 1)

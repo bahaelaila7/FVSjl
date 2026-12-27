@@ -426,9 +426,10 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                  sfrate = f.sfrate, sxir = f.sxir,
                  potemp, mois)
     end
+    # DBSFMPF gets the severe models copied up to NFMODS (fmpofl.f:230-236) but the whole common FMOD for the moderate ones.
     mw(m) = (ntuple(i -> i <= length(m) ? Int(m[i][1]) : 0, 4),
              ntuple(i -> i <= length(m) ? Float64(unsafe_trunc(Int, m[i][2] * 100f0 + 0.5f0)) : 0.0, 4))
-    smod, swt = mw(sc[1].models); fmod, fwt = mw(sc[2].models)
+    smod, swt = mw(filter(x -> x[2] > 1f-6, sc[1].models)); fmod, fwt = mw(sc[2].models)
     s.control.ev_x.rfinal = rfin
     # FVS_PotFire_Cond moistures: the metric FMPOFL (:324, BC and ON) tests PRESVL(IDPL,1) with the IDPL the scenario loop left, 2:
     # both rows take the POTFMOIS values only when the moderate scenario has some, else the default moistures.

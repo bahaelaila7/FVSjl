@@ -1012,10 +1012,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
             t.cuft_vol[n]    = 0f0; t.merch_cuft_vol[n] = 0f0
             t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
-            # HT2TD(ITRN,·): FVS's VOLS zeroes every slot (vols.f:86-104) and the inventory-dead block lives at the TOP of the arrays
-            # (IREC2…MAXTRE), so a new record's slot reads 0; jl stores the dead block UPWARD from n+1 (VOLS fills its tops), so reset
-            # as estab.f:621-622 does. MEASURED FVSoc_tiered 24061836010900 thinbba TIMEINT 10 2022: TO/GC sprouts Ht2TDCF 0 live.
-            t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0
+            # HT2TD(ITRN,·) is never written by esuckr.f (strp, estb): the slot keeps the 0 of the last VOLS (vols.f:86-104; MEASURED
+            # FVSoc_tiered 24061836010900) or, after an ESCPRS of this ESUCKR, what the TREDEL swap left there (MEASURED FVSls_up
+            # 1536031362290487, three SIMFIREs: 2052 QA suckers with Ht2TDCF up to 71 ft on 1.9 inch stems).
+            t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
             zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
