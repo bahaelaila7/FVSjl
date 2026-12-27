@@ -64,9 +64,15 @@ function fmcba_stfuel(s::StandState, deffuel)
                 end
                 fv1 = photo[1][1]
             end
-            fv1 >= 0f0 ? ffe_done!(s, a) : rcdset!(s, 2)               # sn/fmcba.f:305; else fmphotoval.f:2363-2367 RCDSET 2
+            if fv1 >= 0f0
+                ffe_done!(s, a)                                       # sn/fmcba.f:305
+            else
+                rcdset!(s, 2)                                         # fmphotoval.f:2363-2367
+                rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
+            end
         else
             rcdset!(s, 2)                                             # sn/fmcba.f:307-311 "BOTH FIELDS ARE REQUIRED", RCDSET 2
+            rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.  BOTH FIELDS ARE REQUIRED.',/1X)")
         end
     end
     fa = ffe_find(s, 2521)

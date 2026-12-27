@@ -2353,13 +2353,15 @@ EVMON phase 1 (evmon.f; grincr.f:270, before CUTS and ECSTATUS(…,0)), once per
 """
 function evmon!(s::StandState)
     fvscyc = Int(s.control.cycle) + 1
+    mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && return   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
     apply_setsite!(s)                                   # top of GRINCR (grincr.f:92-200), before EVMON (grincr.f:270)
+    mr_op_setsite!(s)
     s.control.ev_phase = Int32(1)
     _ev_load_g1!(s, fvscyc, yr)                         # EVTSTV(0) phase 1: TSTV1 + TSTV3
     if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1, not in phase 2)
@@ -2433,13 +2435,14 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
                 push!(vals, v)
             end
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
-                errgro!(s, 21)
+                errgro!(s, 21); op_parms!(s, a.args, nothing)
                 if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
                     deleteat!(s.fire.fire_schedule, k2); _fire_sync!(s.fire)
                 end
                 continue
             end
-            _parms_store!(s, a.kw, sp[2], rep ? current_cycle_year(s) : a.idt, vals; pos = a.pos, seq = a.seq)
+            op_parms!(s, a.args, vals)
+            _parms_store!(s, a.kw, sp[2], every ? current_cycle_year(s) : a.idt, vals; pos = a.pos, seq = a.seq)
         end
     finally
         s.control.cycle = c0
@@ -2532,6 +2535,7 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
             (irc == 0 && v != 0f0) || continue           # LREG(1) .AND. IRC.EQ.0
             c.posted = Int32(yr)
             nsched += _ev_schedule!(s, c, yr)
+            mr_op_event!(s, c, yr)
         end
         nsched == 0 && break
         _ev_computes!(s, ctx, fvscyc, yr)               # EVTSTV(1)
@@ -2556,15 +2560,15 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
         if ast isa EvSql                                # evtstv.f:640-641 → dbsevm.f: run it, OPDONE when IRC 0
-            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32))
+            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32); mr_op_compute!(s, ast.act, k, yr, NaN32))
             continue
         end
         v, irc = eval_event_rc(ast, ctx; compute = true)
         s.control.compute_vars[nm] = v
         if irc == 0
-            done[k] = (Int32(fvscyc), v)
+            done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v)
         elseif irc > 1
-            dele[k] = Int32(fvscyc)
+            dele[k] = Int32(fvscyc); mr_op_compute!(s, 33, k, 0, v)
         end
     end
     return

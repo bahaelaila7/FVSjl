@@ -216,8 +216,10 @@ mutable struct CutsTrial
     pccf::Vector{Float32}        # loaded only while a TCONDMLT point weight is set (`_cut_point_density!`)
     ptpa::Vector{Float32}
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
+    this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
+    chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState
@@ -231,8 +233,9 @@ mutable struct CfimState
     atemp::Float32
     set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
     set_calc::Bool
+    nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years and stands
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
@@ -1358,7 +1361,7 @@ needs to emit its DBSSITEPREP/DBSPLOTHAB/DBSTALLY rows (`family` = :estb, :ak, :
 mutable struct RegenRpt
     family::Symbol
     kdt::Int
-    ntally::Int
+    ntally::Int                 # 99 = an ingrowth call (INGRO=1)
     idup::Int
     dupnpt::Float32
     tottpa::Vector{Float32}
@@ -1823,10 +1826,11 @@ mutable struct FFEUser
     crdcay::Float32        # CRDCAY dead coarse-root decay rate (fminit.f:918 0.0425; CARBCALC field 3)
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
+    soiltp::Int32          # SOILTP (fminit.f:142 = 3 fine; SOILHEAT field 3): FOFEM's soil type 1-5
 end
 FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
-                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256))
+                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
 
 # CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
 # advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,

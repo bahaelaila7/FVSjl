@@ -1000,7 +1000,7 @@ function op_setup_acts!(s, iy)
         low && rpt(s, "(//,'***** WARNING:  DOUGLAS-FIR BEETLE EVENT PROBABILITY EQUALS:',E13.7,'.  NO OUTBREAKS SCHEDULED.')", d.dbevnt)
     end
     ec = s.econ
-    ec !== nothing && ec.active && ec.calc !== nothing && ec.calc.econ_start_year == -9999 && op_new!(s, iy[1], 2609, (0f0, 0f0, 0f0))
+    ec !== nothing && ec.active && (ec.calc === nothing || ec.calc.econ_start_year == -9999) && op_new!(s, iy[1], 2609, (0f0, 0f0, 0f0))
     return
 end
 

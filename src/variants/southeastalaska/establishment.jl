@@ -362,11 +362,13 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
             lone = (st.xtes >= est.thres1 && st.xtes < est.thres2)
             if lone || st.xtes >= est.thres2
                 est.idsdat = Int32(year); est.ntally = Int32(1); fire = true
+                op_add!(s, kdt, 427, kdt, (year,))
             end
         end
     end
     if !fire && !cancel && kdt - Int(est.idsdat) <= 19 && est.ntally > 0     # esnutr.f:298 continuation
         est.ntally += Int32(1); fire = true
+        op_add!(s, kdt, 427, kdt, (Int(est.idsdat), Int(est.ntally)))
     end
     if !fire && !cancel && est.lingrw                                          # esnutr.f:313 ingrowth
         if per <= 20 && esnutr_tallies_next_cycle(s, icyc)     # ak/esnutr.f:324-334 OPCSET(ICYC+1)/OPFIND(3,…)
@@ -385,7 +387,7 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     ntodo = (fire && ut.chosen > 0 && !estab_ipinfo4(s)) ? ut.ntodo : 0
     (ut.chosen > 0 || fire) && esnutr_close_tallies!(s, icyc, ntodo > 0 ? ut.chosen : 0, kdt)
     (fire && !estab_ipinfo4(s)) || return 0      # ak/esnutr.f:387-391
-    mr_ifst!(s)                                  # ak/esnutr.f:421
+    mr_ifst!(s); mr_op_plants!(s)                # ak/esnutr.f:421
     # ak/esnutr.f:402: IF (ITRN.GT.MAXTRE*.7 .AND. NTODO.GT.0) CALL ESCPRS (NCLAS,DEBUG) — NTODO>0 only for a user
     # TALLYONE/TALLYTWO/TALLY call (esnutr_tally_ntodo); ESTAB's DENSE-common statistics predate it.
     dense = nothing
@@ -482,9 +484,8 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     idup = unsafe_trunc(Int, dup + 0.5f0)
     dupnpt = flonpt * dup
-    # The report accumulators of this ESTAB call (ak/estab.f:2337-2428); an ingrowth call (NTALLY 99 ⇒ INGRO=1) reports
-    # FVS_Regen_Ingrow instead (:2360 GO TO 258). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
-    rpt = est.ntally == 99 ? (est.rpt = nothing) : regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
+    # The report accumulators of this ESTAB call (ak/estab.f:2337-2454; NTALLY 99 = an ingrowth call). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
+    rpt = regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
     expand = ift in (1, 2, 10, 11, 12) ? 250f0 : 300f0
     # STEP 2
     if est.ntally > 1
@@ -1057,11 +1058,6 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
             end
         end
     end
-    # estab.f:2337 (IPRINT≠0) → :2360 INGRO=1 → :2450-2453 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M)) for TOTTPA(M)>0.
-    if ingro == 1 && ctl.dbs_regrepts && ctl.es_iprint != 0
-        push!(ctl.regen_ingrow, (Int(kdt), ttottp,
-                                 Tuple{Int,Float32}[(m, tottpa[m]) for m in 1:nofspe if tottpa[m] > 0f0]))
-    end
     est.itrnin = Int32(itrnin)
     nadd = t.n - itrnin + 1
     if nadd > 0
@@ -1074,7 +1070,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     if rpt isa RegenRpt                                        # ak/estab.f:2337-2428 the report section
         copyto!(rpt.tottpa, tottpa); copyto!(rpt.bestpa, bestpa); copyto!(rpt.pastpa, pastpa)
         rpt.ttottp = ttottp; rpt.tcrop1 = tcrop1; rpt.tcrop2 = tcrop2
-        rpt.ntally = Int(est.ntally)
+        rpt.ntally = ingro == 1 ? 99 : Int(est.ntally)
         rpt.zharv = zharv; rpt.zmech = st.zmech; rpt.zburn = st.zburn
         regen_rpt_emit!(s)
     end

@@ -122,7 +122,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     for (fm, w) in models
         w <= 0f0 && continue                             # fmfint.f:130
-        load, sav, depth, mext = fmgfmv(s, fm, mois)
+        load, sav, depth, mext = fmgfmv(s, fm, mois; year = Int(year))
         # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
@@ -250,6 +250,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, fs.covtyp); end
         end
     end
+    fire_carries && rpt_on(s) && fm_soilheat!(s, Int(year), mois, Int(burnseas), crfrac)   # fmburn.f:595 CALL FMSOILHEAT
     # pre-fire total live TPA by FVS_Mortality DBH class (LOWDBH bins, 7 non-cumulative classes), both the
     # stand aggregate (the ALL row) and PER-SPECIES (FVS_Mortality emits one row per species + an ALL row).
     totcls = zeros(Float32, 7); clskil = zeros(Float32, 7)
@@ -473,6 +474,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     _sncs = s.variant isa Southern || s.variant isa CentralStates
     _alluser = sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
     (flameadj && !(_sncs && fire_carries && !_alluser)) && (fire_type = "USER_DEF")
+    isempty(models) || (s.control.cfim.nfmods = length(models))
     push!(fs.burn_reports, (; year = Int(year), mois = copy(mois), wind = fwind, flame = flame,
           slope = s.plot.slope, scorch = sch, fire_type = fire_type, models = collect(models), killed = killed, killed_ba = killed_ba,
           killed_vol = killed_vol, released = carbon_released, totcon = cons.totcon, carried = fire_carries,

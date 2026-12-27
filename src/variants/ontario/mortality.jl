@@ -426,6 +426,8 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 dbhend = t.dbh[i] + (t.diam_growth[i] / bark) * (fint / 10f0)
                 (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
             end
+            tmore > tpacls && rpt(s, "(/,2(' ***************'/),' WARNING: FOR ALTERNATE MORTALITY, TPA IN DBH CLASS OF ',F8.1,' TREES/ACRE IS LESS THAN THE ADDITIONAL MORTALITY TPA'," *
+                                     "/,10X,' OF ',F8.1,' TREES/ACRE.  ALTERNATE MORTALITY CANCELLED.',/2(' ***************'/),/)", tpacls, tmore)
             if !(tmore > tpacls)                      # else: warning, GO TO 353
                 mflag = Int(ctl.msb_flag)
                 temeff = ctl.msb_eff

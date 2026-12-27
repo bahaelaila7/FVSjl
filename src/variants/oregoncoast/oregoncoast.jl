@@ -115,6 +115,6 @@ FVSoc_up dubs a missing-height DBH-0.1 GF to 4.6 ft; jl crashed). Runs once, at 
 """
 function organon_sitset_even_reset!(s::StandState)
     inds = s.control.org_inds
-    (s.plot.stand_age == 0 && inds[4] == 1) && (inds[4] = Int32(0))
+    (s.plot.stand_age == 0 && inds[4] == 1) && (inds[4] = Int32(0); rpt_on(s) && (_mrep(s).e[:itest] = true))
     return s
 end

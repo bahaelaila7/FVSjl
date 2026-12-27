@@ -188,7 +188,7 @@ end
         k.bfcut += prem * y * t.bdft_vol[it]
         k.sccut += prem * y * t.saw_cuft_vol[it]
         k.bacut += prem * d * d * 0.005454154f0
-        k.tcut  += prem
+        k.tcut  += prem; k.this += prem
     end
     return nothing
 end
@@ -282,9 +282,10 @@ function _cuts_prune!(s::StandState)
     c.acts.prune_cycle == fvscyc && return
     c.acts.prune_cycle = fvscyc
     any(a -> a.icflag == Int32(249) && act_due(s, a.year), c.schedule) || return
-    t = s.trees
+    t = s.trees; ip = 0; op_find!(s, 249)
     for a in _cycle_acts(s, ScheduledActivity[x for x in c.schedule if x.icflag == Int32(249)])
-        t.n <= 0 && continue                                             # OPDEL1
+        ip += 1
+        t.n <= 0 && (op_del!(s, ip); continue)                           # OPDEL1
         imeth = unsafe_trunc(Int, a.params[1]); feet = a.params[2]; pprop = a.params[3]
         ispec = unsafe_trunc(Int, a.params[4]); dlow = a.params[5]; dhi = a.params[6]
         ctcrwn = zeros(Float32, t.n)
@@ -328,6 +329,7 @@ function _cuts_prune!(s::StandState)
             ctcrwn[i] = max(0f0, 1f0 - ((hti - basnew) / (hti - crbase)))
         end
         iprun > 0 && _fmprun!(s, ctcrwn)
+        iprun > 0 ? op_done!(s, ip, current_cycle_year(s)) : op_del!(s, ip)
     end
     return
 end
@@ -479,12 +481,14 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # and the label-1400 rule never fired in jl).
     trees0 = _ontcur_tpa(s)
     k = s.control.cuts; _cuts_trial_begin!(k, s.trees)      # cuts.f:451-459 WK4 = PROB, CFCUT … TCUT = 0
+    ops = mr_cuts_open!(s, acts, yr)                        # the report's dispositions (OPFIND, cuts.f:403-429)
     @inbounds for (ai, act) in enumerate(acts)
         ic = act.icflag
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
         if ic == Int32(248)                                 # SETPTHIN (cuts.f:490-528), in activity order
             _setpthin!(s, act, pst)
+            mr_cut_done!(s, ops, ai, act, yr, pst.jpnum != 0 || pst.lptall)
             continue
         end
         # The modifiers take effect in activity order (cuts.f:1409-1430): one filed after a thin of the same cycle misses
@@ -496,7 +500,8 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             cc.total_wt = w(1); cc.special_wt = w(2)
             cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
         end
-        ic in _CUT_METHOD_FLAGS || continue
+        ic in _CUT_METHOD_FLAGS || (mr_cut_done!(s, ops, ai, act, yr, true); continue)
+        k.this = 0f0; k.chpr = NaN32
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
@@ -515,6 +520,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
+        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0
@@ -531,6 +537,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
               k.sccut >= cc.scf_min
         if pretend || !met
             (met && last_ic != Int32(1)) && _cuts_do1700!(s, wk4; pretend = true)
+            last_ic == Int32(1) || mr_cuts_cancel!(s, ops)  # cuts.f:1569-1577
             push!(s.control.years_cut, yr)   # evaluated: the 2nd (grow_cycle!) cuts! call must not value it again
             s.fire === nothing || (empty!(s.fire.pend_cut); empty!(s.fire.cut_acc))
             return _NO_REMOVAL
@@ -542,6 +549,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         # cuts.f:1535 IF(TCUT.LE.0.0) GO TO 1950 skips PRTRLS(2)/(3) and the FIAVBC lists: a THINBTA whose stand is already
         # below target writes no after-treatment list. MEASURED FVScr_up 742164474290487 THINBTA 2024 100 (BA < 100): no
         # FVS_ATRTList / FVS_FIAVBC_ATRTList table (jl wrote every record).
+        tcut_pos && (mr_op_lists!(s, 2, Int(s.control.cycle) + 1); mr_op_lists!(s, 3, Int(s.control.cycle) + 1))      # the report's OPDONE of PRTRLS(2)/(3)
         (cl_armed && tcut_pos) && _cutlist_capture!(s, prob0)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
@@ -702,6 +710,7 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # there the input efficiency caps it (blank field ⇒ the global CUTEFF, default 1.0).
     eff_cap = (ctpa + cba) > 0f0 ? 1f0 : (_eff > 0f0 ? _eff : s.control.cut_eff)
     cuteff = min(eff_cap, remove / cstock)
+    (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = cuteff)      # cuts.f:754 OPCHPR (PRMS(3))
 
     # removed totals (per-acre, gross): Σ prem·{1, CFV, MCFV, SCFV, BFV}
     totcut = 0f0
@@ -1127,7 +1136,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
     sdiv(sd, sd2) = zeide ? sd2 : sd
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        thinpt && (pts.n_done = k)
+        s.control.cuts.this = 0f0; thinpt && (pts.n_done = k)
         csdi = max(0f0, target)                                       # cuts.f:783-784
         sd, sd2, _, _ = _sdicls(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps, ord = ind1)
         sdic = sdiv(sd, sd2)
@@ -1137,7 +1146,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                                    # cuts.f:890-895
-                    cutef1 = max(0f0, cuteff)
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -1283,7 +1292,7 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
         cuteff = remove / sdic
         cuteff > 1f0 && (cuteff = 1f0)
         # cuts.f:890-895: CUTEF1 < CUTEFF ⇒ PRMS(2)=CUTEFF (CUTEFF kept); else ICUT>0 ⇒ CUTEFF = CUTEF1
-        cutef1 < cuteff || (lspecl || (cuteff = cutef1))
+        cutef1 < cuteff ? (s.control.cuts.chpr = max(0f0, cuteff)) : (lspecl || (cuteff = cutef1))
     else                                                # cuts.f:911-930: CSDI ≤ 0 ⇒ REMOVE = SDIC, CUTEFF = 1
         remove = sdic; cuteff = 1f0
     end
@@ -1479,7 +1488,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
     cuteff = prm2                                       # cuts.f:567 label 125 CUTEFF = PRMS(2)
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        thinpt && (pts.n_done = k)
+        s.control.cuts.this = 0f0; thinpt && (pts.n_done = k)
         csdi = max(0f0, target)                         # cuts.f:783-784
         sdic = silvah_rdcls2(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps)
         if csdi > 0f0
@@ -1488,7 +1497,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                      # cuts.f:890-895
-                    cutef1 = max(0f0, cuteff)           # OPCHPR: PRMS(2) for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)           # OPCHPR: PRMS(2) for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -1777,6 +1786,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         remove > 0f0 || return nothing
         cuteff = remove / area
         cuteff > 1f0 && (cuteff = 1f0)
+        cuteff_p < cuteff && (s.control.cuts.chpr = max(0f0, cuteff))
         ce = cuteff_p < cuteff ? cuteff : cuteff_p     # cuts.f:890-895 CUTEF1 vs CUTEFF (ICUT > 0 only uses `ce`)
     else                                                # cuts.f:911-933 CSDI ≤ 0: REMOVE = SDIC, CUTEFF = 1
         area > 0f0 || return nothing
@@ -1915,6 +1925,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
     # the sprout-record order/TPA) is in record order.
     for i in 1:ndcls
         (tpacls1[i] * clstar1[i] - clstar2[i]) > 1f-5 || continue
+        s.control.cuts.this = 0f0
         dlo = dcls[i] - diacw / 2f0; dhi = dcls[i] + diacw / 2f0
         if qfatar <= 1
             ctpa_t = qfatar <= 0 ? 0f0 : clstar2[i]
@@ -1986,7 +1997,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     wk4 = Float32[t.tpa[i] for i in 1:n]
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        ps.n_done = k
+        ps.n_done = k; s.control.cuts.this = 0f0
         sdic = 0f0
         @inbounds for i in sorder
             elig(i, jp) || continue
@@ -2002,7 +2013,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff
-                    cutef1 = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -2147,7 +2158,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
     ord = _cut_ind2(s, icut)
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(ps.points)
-        ps.n_done = k
+        ps.n_done = k; s.control.cuts.this = 0f0
         csdi = max(0f0, target)
         sdic, _, _, tsumd2, tclknt = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
         if csdi > 0f0
@@ -2156,7 +2167,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff
-                    cutef1 = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end

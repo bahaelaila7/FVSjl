@@ -366,7 +366,7 @@ function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
     for idi in minrr:maxrr                                   # rdpr.f DO 5000 IRRSP = MINRR,MAXRR: one row per type
         rd.irdout && _rd_dout_text!(rd, s, idi, yr)          # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
         if Int(rd.istep) == 1 && idi == minrr                # rdpr.f:111 GETID(IDRDOUT(1)) + the table head
-            push!(rd.genrpt, :pr); _rd_pr_head!(rd, s, lm)
+            (push!(rd.genrpt, :pr); gen_id!(s, :pr)); _rd_pr_head!(rd, s, lm)
         end
         L = (:pr in rd.genrpt) ? rd.pr_lines : String[]      # IDRDOUT(1) = 0 (no GETID yet) ⇒ GENPRT never prints them
         parea = rd.parea[idi]
@@ -463,7 +463,7 @@ function _rd_dout_text!(rd::RootDiseaseState, s::StandState, idi::Int, yr::Integ
     lm = _rd_lmtric(s)
     minrr = Int(rd.minrr)
     if !(Int(rd.istep) > 1 || idi != minrr)                  # rddout.f:205-226
-        push!(rd.genrpt, :det)
+        (push!(rd.genrpt, :det); gen_id!(s, :det))
         push!(rd.det_lines, "", "", "", _rd_stars130(), _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), _rd_stars130(),
               _rd_standid_line(s),
               _rd_genprt(" "^32 * "DETAILED OUTPUT OF STAND ATTRIBUTES INSIDE ROOT DISEASE PATCHES"),
@@ -4246,7 +4246,7 @@ function rd_bout!(rd::RootDiseaseState, s::StandState, rrobnk::Vector{Float32})
     lm = _rd_lmtric(s)
     L = rd.bbout_lines
     if Int(rd.istep) == 2                               # rdbout.f:114-149 GETID + the table head
-        rd.bbout_id = true; push!(rd.genrpt, :bb)
+        rd.bbout_id = true; (push!(rd.genrpt, :bb); gen_id!(s, :bb))
         push!(L, "", "")                                # '(2(/1X,I5))' — the leading empty record has no id (IR = 0)
         stars = _rd_genprt("* "^63)
         push!(L, stars, _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), stars)

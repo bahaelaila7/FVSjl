@@ -58,7 +58,7 @@ WT·herb. The Anderson-13 table only has herb in model 2 (excluded), so this bit
 grass-shrub/timber-understory models (101-204): without it jl burned GR2 with all its herb LIVE (BM juniper
 449677911489998: flame 0.47 ft vs live 5.32).
 """
-function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32})
+function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; year::Int = Int(current_cycle_year(s)))
     load, sav, depth, mext = fuel_model_resolved(s, model)
     herb = load[2, 2]
     sav = copy(sav); sav[1, 4] = sav[2, 2]
@@ -73,7 +73,13 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32})
     # (MEASURED FVSsn_up FUELMODL 15: FVS04 in FVS_Error, no .sum/FVS_Summary for the stand, the FFE tables up to that
     # FMMAIN year, no later stand).
     nd = count(>(0f0), @view load[1, :]); nl = count(>(0f0), @view load[2, :])
-    ((nd <= 0 && nl <= 0) || sum(sav) <= 0f0 || depth <= 0f0) && errgro_fatal!(s, 4)
+    if (nd <= 0 && nl <= 0) || sum(sav) <= 0f0 || depth <= 0f0
+        # fmgfmv.f:124-129: the slashes are inside the quotes of the formats, so they print
+        rpt(s, "('/ '/'/ *** FFE: FATAL PROBLEM: YEAR = ',I4/'/ *** FFE: FUEL MODEL = ',I2/" *
+               "'/ *** FFE: NO LIVE OR DEAD CLASSES, NO FUEL SURF/VOL, OR NO DEPTH DEFINED'/" *
+               "'/ *** FFE: CHECK \"DEFULMOD\" AND \"FUELMODL\" KEYWORD USE'/'/ *** FFE: EXITING')", year, Int(model))
+        errgro_fatal!(s, 4)
+    end
     return (load, sav, depth, mext)
 end
 

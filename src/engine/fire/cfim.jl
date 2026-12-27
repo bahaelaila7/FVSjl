@@ -61,7 +61,7 @@ end
 
 "What the stand before leaves: the C++ static x2 in both builds, and in ON all of /CFIMCOM/ that this stand's keywords did not set."
 function cfim_carry!(c::CfimState, p::CfimState, v::AbstractVariant)
-    c.x2 = p.x2
+    c.x2 = p.x2; c.nfmods = p.nfmods
     v isa Ontario || return c
     if !c.set_use
         c.on = p.on; c.bd = p.bd; c.dc = p.dc
@@ -546,21 +546,25 @@ function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcb
 end
 
 """
-    fmcanc(cbd, canburn, ros, fwind, m1) -> (cftype, crburn, rfinal)
+    fmcanc(cbd, canburn, ros, fwind, m1; fuel = 0, tcload = 0) -> (cftype, crburn, rfinal, fcls)
 
 FMCANC: the crown fire of a canopy that ignites (`canburn`), after Cruz: active when the crown fire's rate of spread `CROSA`
-is over the critical 3/CBD, else passive. `fwind` = the midflame wind (mi/h), `m1` = MOIS(1,1). The intensity and its class go
-to the text report only and are not computed.
+is over the critical 3/CBD, else passive. `fwind` = the midflame wind (mi/h), `m1` = MOIS(1,1). `fcls` = FCLS, the class 1-6 of
+the crown fire's intensity from the surface fuel burned (`fuel` = CFIM_INPUT(25)) and the crown load `tcload`; 0 for a surface
+fire. Only the text report prints it.
 """
-function fmcanc(cbd::Float32, canburn::Integer, ros::Float32, fwind::Float32, m1::Float32)
-    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros)
+function fmcanc(cbd::Float32, canburn::Integer, ros::Float32, fwind::Float32, m1::Float32; fuel::Float32 = 0f0, tcload::Float32 = 0f0)
+    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros, fcls = 0)
     mwind = fwind * 1.609f0 * 1000f0 / (60f0 * 60f0)
     ccr = 3f0 / cbd
     crosa = 11.021f0 * fpow(mwind * 3.6f0, 0.8966f0) * fpow(cbd, 0.1901f0) * fexp(-0.1714f0 * m1)
     cac = crosa / ccr
-    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0)
+    ta2kgm2 = (0.90718f0 / 0.4046945f0) * (1000f0 / 10000f0)
+    cls(rate, crb) = (x = 300f0 * rate * (fuel + tcload * ta2kgm2 * crb); x < 10f0 ? 1 : x < 500f0 ? 2 : x < 2000f0 ? 3 : x < 4000f0 ? 4 : x < 10000f0 ? 5 : 6)
+    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0, fcls = cls(crosa, 1f0))
     rosp = crosa * fexp(-cac)
-    return (; cftype = "PASSIVE", crburn = 1f0 - fexp(-0.23f0 * (crosa - (ros * 0.3048f0))), rfinal = rosp * 3.28084f0)
+    cfb = 1f0 - fexp(-0.23f0 * (crosa - (ros * 0.3048f0)))
+    return (; cftype = "PASSIVE", crburn = cfb, rfinal = rosp * 3.28084f0, fcls = cls(rosp, cfb))
 end
 
 "The Canadian buildup index of FMCONS from the duff moisture and the drought code."

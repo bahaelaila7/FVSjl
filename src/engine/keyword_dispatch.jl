@@ -152,6 +152,7 @@ end
 function kw_strclass!(s::StandState, rec::KeywordRecord)
     s.control.strclass_on = true
     v = rec.values; pr = rec.present
+    (pr[1] && rpt_on(s)) && (_mrep(s).e[:strclass] = v[1] != 0)                       # LPRNT (ksstag.f:36-44)
     d = s.control.strclass_thresh                       # (gappct, ssdbh, sawdbh, ccmin, tpamin, pctsmx)
     s.control.strclass_thresh = (
         pr[2] ? Float32(v[2]) : d[1], pr[3] ? Float32(v[3]) : d[2], pr[4] ? Float32(v[4]) : d[3],
@@ -434,6 +435,7 @@ function update_cccoef!(s::StandState, iba::Integer)
             (a.kw == "CCADJ" && act_due(s, a.idt)) && push!(todo, ((yrof(a.idt), a.seq), a))
         end
         sort!(todo; by = first)
+        op_find!(s, 444)
         ctx = ev_stale_ctx(s)                              # SSTAGE(1) precedes EVMON: last loaded registers
         for (k, (key, a)) in enumerate(todo)
             if a isa ScheduledActivity
@@ -448,16 +450,17 @@ function update_cccoef!(s::StandState, iba::Integer)
                     push!(vals, x)
                 end
                 if bad
-                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); continue
+                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? current_cycle_year(s) : a.idt), Int32(444),
                                       (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
-                push!(acts.ccadj, e); todo[k] = (key, e)
+                push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
                 isempty(vals) && continue
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
             push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
+            op_done!(s, 1, key[1])
         end
     end
     (icyc > 1 && iba == 2 && c.cc_coef2 != 1f0) && (c.cc_coef = c.cc_coef2)
@@ -575,7 +578,8 @@ function resage!(s::StandState, cyc::Integer)
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
             v, irc = isempty(best.args) ? (0f0, 0) : eval_event_rc(best.args[1], ctx)
-            (irc != 0 || isnan(v)) && (errgro!(s, 21); return)
+            (irc != 0 || isnan(v)) && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
+            op_parms!(s, best.args, Float32[v])
             age = v
         end
         c.age_reset_year = Int32(bkey[1])
@@ -3056,7 +3060,8 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 xe(s, :clin, 820, r.name, name, old, r.values[2:5])
                 for i in 1:min(length(cdata.years), 4); cdata.attrs[i, col] = r.values[i + 1]; end
             end
-        elseif linked && k == "CLIMREPT"                           # JCLREF=0: the report of clauestb.f in the main output
+        elseif linked && k == "CLIMREPT"                           # clin.f:525 JCLREF = 0
+            rpt_on(s) && (_mrep(s).e[:climrept] = true)
             xe(s, :clin, 710, r.name)
         elseif linked
             xnokey!(s, r, kr)                                      # clin.f:60-66 FNDKEY miss
@@ -3361,6 +3366,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # esin.f opt 6 (OUTPUT: IPRINT flag + JOREGT unit) / opt 14 (HABGROUP: prints the habitat-type-groups
             # table via ESMSGS). Report control only — no .sum/RNG effect. OUTPUT field 1 = IPRINT (esin.f:1603-1606,
             # IFIX, <0 ⇒ 0): IPRINT=0 skips the regeneration summary and so its DBS rows (FVS_Regen_Ingrow).
+            k == "HABGROUP" && mr_habgroups!(s)
+            (k == "OUTPUT" && r.present[2] && rpt_on(s)) && (_mrep(s).e[:joregt] = unsafe_trunc(Int, r.values[2]))
             if k == "OUTPUT" && r.present[1]
                 ip = unsafe_trunc(Int32, r.values[1]); s.control.es_iprint = ip < 0 ? Int32(0) : ip
             end
@@ -3492,6 +3499,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         isempty(k) && continue
+        rpt_on(s) && mr_dbonly!(s, String(k), r.present[1] && r.values[1] > 1)
         if !(k in _DBSIN_TABLE) || (k in _DBSIN_VBC && (s.variant isa BritishColumbia || s.variant isa Ontario))
             # dbsin.f:81-86 FNDKEY miss ⇒ ERRGRO(.TRUE.,1). BC/ON build metric/dbsqlite/dbsin.f, whose table has no VBC*DB
             # options (dbsqlite/dbsin.f:51-52 adds them as 40-43) — MEASURED FVSbc_dbfix / FVSon_up.
@@ -4195,10 +4203,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             np >= 4 && xe(s, :fmin, 723, _m(prm[4]))
             _fmin_opnew!(s, 2507, idt, prm[1:np])
         elseif k == "CARBREPT"                             # request the FFE Stand Carbon Report (fmcrbout.f)
-            s.control.carbon_report_on = true
+            s.control.carbon_report_on = true; gen_id!(s, :carb)
             xe(s, :fmin, 4410, r.name)
         elseif k == "POTFIRE"                              # request the Potential Fire report (fmpofl.f)
-            s.control.potfire_report_on = true
+            s.control.potfire_report_on = true; gen_id!(s, :pot)
             xe(s, :fmin, 810, r.name)
         elseif k == "CANFPROF"                             # FFE Canopy Fuels Profile table (fmin.f opt 47 → ICANPR)
             s.control.dbs_canprofile = true
@@ -4381,9 +4389,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             r.present[5] && (u.folmc = Float32(r.values[5]))
             xe(s, :fmin, 4010, r.name, u.icbhmt, _metric_variant(s.variant) ? u.canmht * FT_TO_M : u.canmht, u.icansp, u.cbhcut, u.folmc)
         elseif k == "SOILHEAT"
-            # report-only: SOILHEAT requests the soil-heating report when a fire occurs; jl emits no
-            # soil-heating report, so this is a recognized no-op (like the other FFE report keywords). SOILTP = field 3 in 1..5.
-            xe(s, :fmin, 4315, r.name, r.present[3] ? clamp(_ifix(r.values[3]), 1, 5) : 3)
+            gen_id!(s, :soil)                              # fmin.f:2011-2016 IDSHEAT, SOILTP (field 3, 1-5)
+            fs.user.soiltp = r.present[3] ? Int32(clamp(trunc(r.values[3]), 1, 5)) : Int32(3)
+            xe(s, :fmin, 4315, r.name, Int(fs.user.soiltp))
         elseif k == "FUELPOOL"                             # per-species fuel decay class (fmin.f:967, opt 19)
             # field 1 = species (SPDECD: alpha/0=all/−group), field 2 = decay class 1-4.
             sel = _spdecd_field(s, r, 1)                    # fmin.f:963
@@ -4471,16 +4479,16 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             xe(s, :fmin, 2420, r.name, p.pb_soft, p.pb_smal, p.pb_time, met ? p.pb_size * IN_TO_CM : p.pb_size,
                met ? p.pb_scor * FT_TO_M : p.pb_scor)
         elseif k == "FUELOUT"
-            s.control.ffe_fuelout = true   # fmin.f:1500 the all-fuels report window IY(1)..IY(1)+999 (DBSFUELS gate)
+            gen_id!(s, :fuels); s.control.ffe_fuelout = true   # fmin.f:1500 the all-fuels report window IY(1)..IY(1)+999 (DBSFUELS gate)
             xe(s, :fmin, 1515, r.name)
         elseif k == "BURNREPT"
-            s.control.ffe_burnrept = true  # fmin.f:227 IFMBRB=IY(1), IFMBRE=IY(1)+999 (DBSFMBURN gate)
+            gen_id!(s, :burn); s.control.ffe_burnrept = true  # fmin.f:227 IFMBRB=IY(1), IFMBRE=IY(1)+999 (DBSFMBURN gate)
             xe(s, :fmin, 415, r.name)
         elseif k == "MORTREPT"
-            s.control.ffe_mortrept = true  # fmin.f:1359 IFMMRB/IFMMRE window (DBSFMMORT gate)
+            gen_id!(s, :mort); s.control.ffe_mortrept = true  # fmin.f:1359 IFMMRB/IFMMRE window (DBSFMMORT gate)
             xe(s, :fmin, 2805, r.name)
         elseif k == "FUELREPT"
-            s.control.ffe_fuelrept = true  # fmin.f:1341 IFMFLB/IFMFLE window (DBSFMFUEL gate)
+            gen_id!(s, :cons); s.control.ffe_fuelrept = true  # fmin.f:1341 IFMFLB/IFMFLE window (DBSFMFUEL gate)
             xe(s, :fmin, 2705, r.name)
         elseif k == "SNAGSUM"
             # fmin.f:1443-1448 ISNGSM = −1, then 0 (report on) when field 1 ≥ 0 — a blank field reads 0 ⇒ on
@@ -4515,16 +4523,17 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             cfim_cfimcalc!(s.control.cfim, r)
             xe(s, :fmin, 5610, r.name, s.control.cfim.input[7:9])
         elseif k == "DWDVLOUT"
-            s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
+            gen_id!(s, :dwv); s.control.ffe_dwdvlout = true  # fmin.f:2427 IDWRPB=IY(1), IDWRPE=IY(1)+999 (DBSFMDWVOL gate)
             xe(s, :fmin, 5115, r.name)
         elseif k == "DWDCVOUT"
-            s.control.ffe_dwdcvout = true  # fmin.f:2446 IDWCVB=IY(1), IDWCVE=IY(1)+999 (DBSFMDWCOV gate)
+            gen_id!(s, :dwc); s.control.ffe_dwdcvout = true  # fmin.f:2446 IDWCVB=IY(1), IDWCVE=IY(1)+999 (DBSFMDWCOV gate)
             xe(s, :fmin, 5215, r.name)
         elseif k == "LANDOUT"                              # opt 14: a landscape (PPE) keyword, refused for one stand
             xw(s, :fmin, 1404, r.name)
         elseif k == "MOREOUT"                              # opt 18: JCOUT = 30, read by nothing
             xe(s, :fmin, 1860, r.name)
-        elseif k == "CARBCUT"                              # opt 45: the harvested products report (FVS_Hrv_Carbon has its own request)
+        elseif k == "CARBCUT"                              # fmin.f:2051 IDCHRV: the harvested products report
+            gen_id!(s, :hrv)
             xe(s, :fmin, 4510, r.name)
         else
             # Every fmin.f TABLE keyword is handled above, so this is a name FMIN does not know: fmin.f:127-130

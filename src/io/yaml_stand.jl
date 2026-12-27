@@ -102,7 +102,12 @@ end
 # constraint (STDIDENT first; species groups before the treatments that name them;
 # COMPUTE before IF; tree list + PROCESS last). raw_keywords ride just before the
 # tree list (good for extension blocks: ECON, FFE/FMIN, COMPUTE — all pre-PROCESS).
-function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict; is_first::Bool = true)
+function _treefmt_records(s::String)                     # the TREEFMT card and its two lines of up to 80 columns
+    cut = length(s) <= 72 ? length(s) : something(findlast(==(','), s[1:72]), 72)
+    return KeywordRecord[_sem_card("TREEFMT", Dict{Int,String}()), _raw_record(s[1:cut]), _raw_record(s[cut+1:end])]
+end
+
+function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict)
     g(k) = get(st, k, nothing)
     # 1. STDIDENT (+ its id line)
     if g("stdident") !== nothing
@@ -158,7 +163,9 @@ function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict; is_first
         "fixdg"=>("FIXDG",["year"=>1,"species"=>2,"value"=>3,"dmin"=>4,"dmax"=>5])))
     # 12. output
     g("echosum") === true && push!(recs, _sem_card("ECHOSUM", Dict{Int,String}()))
-    g("summary") === true && push!(recs, _sem_card("SUMMARY", Dict{Int,String}()))
+    if g("summary") === true                      # SUMMARY is a card of the DATABASE block (dbsin.f)
+        for k in ("DATABASE", "SUMMARY", "END"); push!(recs, _sem_card(k, Dict{Int,String}())); end
+    end
     # 13. raw_keywords escape hatch (keyword-stream entry form; emitted verbatim)
     if g("raw_keywords") !== nothing
         for e in (g("raw_keywords") isa AbstractVector ? g("raw_keywords") : Any[g("raw_keywords")])
@@ -167,11 +174,14 @@ function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict; is_first
     end
     # 14. treatments (author order)
     _emit_tagged_list!(recs, g("treatments"), _SEM_TREAT)
-    # 15. regeneration
-    _emit_tagged_list!(recs, g("regeneration"), _SEM_REGEN)
-    g("sprout") === true && push!(recs, _sem_card("SPROUT", Dict{Int,String}()))
-    g("estab")  !== nothing && push!(recs, _sem_card("ESTAB",
-        Dict(1 => _yaml_field_text(g("estab") isa AbstractDict ? get(g("estab"),"date","") : g("estab")))))
+    # 15. regeneration: PLANT, NATURAL and SPROUT are cards of the ESTAB block (esin.f)
+    if g("estab") !== nothing || g("regeneration") !== nothing || g("sprout") === true
+        e = g("estab"); date = e isa AbstractDict ? get(e, "date", nothing) : e
+        push!(recs, _sem_card("ESTAB", date === nothing || date === true ? Dict{Int,String}() : Dict(1 => _yaml_field_text(date))))
+        _emit_tagged_list!(recs, g("regeneration"), _SEM_REGEN)
+        g("sprout") === true && push!(recs, _sem_card("SPROUT", Dict{Int,String}()))
+        push!(recs, _sem_card("END", Dict{Int,String}()))
+    end
     # 16. event monitor (COMPUTE before IF — list order preserved)
     if g("event_monitor") !== nothing
         for e in (g("event_monitor") isa AbstractVector ? g("event_monitor") : Any[g("event_monitor")])
@@ -185,20 +195,10 @@ function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict; is_first
     # `treelist:` may be `{}` to just emit TREEDATA.
     tl = g("treelist")
     if tl !== nothing
-        # `format` is OPTIONAL: it's a property of the .tre column layout, not something to
-        # hand-write. When omitted, the FIRST stand emits the canonical DEFAULT_TREE_FORMAT (so a
-        # converted .key is valid for a default-layout .tre, and a `.tre→.csv` round-trip uses the
-        # same layout); later stands inherit it (no TREEFMT). A `.csv` companion ignores TREEFMT
-        # entirely (it is self-describing), so nothing is needed when running from yml+csv.
+        # `format` is optional: without it the variant's own default layout holds (BC and ON differ from the US variants).
+        # A `.csv` companion describes itself and ignores TREEFMT.
         fmt = tl isa AbstractDict ? get(tl, "format", nothing) : nothing
-        fmt === nothing && is_first && (fmt = DEFAULT_TREE_FORMAT)
-        if fmt !== nothing
-            push!(recs, _sem_card("TREEFMT", Dict{Int,String}()))
-            s = string(fmt)                          # kw_treefmt! reads two ≤80-col lines
-            cut = length(s) <= 72 ? length(s) : something(findlast(==(','), s[1:72]), 72)
-            push!(recs, _raw_record(s[1:cut]))
-            cut < length(s) && push!(recs, _raw_record(s[cut+1:end]))
-        end
+        fmt === nothing || append!(recs, _treefmt_records(string(fmt)))
         push!(recs, _sem_card("TREEDATA", Dict{Int,String}()))
     end
     # 18. PROCESS this stand
@@ -228,7 +228,7 @@ function read_stand_yaml_doc(doc::AbstractDict)
     for st in (stands isa AbstractVector ? stands : Any[stands])
         st isa AbstractDict || continue
         first || push!(recs, _sem_card("REWIND", Dict(1 => "2")))   # re-read the shared tree file
-        _stand_records!(recs, st; is_first = first)
+        _stand_records!(recs, st)
         first = false
     end
     push!(recs, _sem_card("STOP", Dict{Int,String}()))

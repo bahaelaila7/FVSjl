@@ -274,6 +274,8 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         due = (yr <= idt < yr + per) || (0 < idt < 1000 && idt == fvscyc)
         due || continue
         at.fired = true
+        op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
+        op_del!(s, 1)
         isempty(strip(at.cmdln)) && continue
         ipyr = Int(at.iyr1) + kdt
         # esaddt.f:73-107 — filename stem <KWDFIL>_<NPLT>_<KDT>_<VARACD>, spaces removed from each part.
@@ -290,6 +292,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         end
         isfile(es2) || continue
         ikeep = read_es2!(s, es2, sid)
+        op_done!(s, 1, idt < 1000 ? Int(yr) : idt)
         ikeep == 1 || (try; rm(es2); catch; end)   # esaddt.f:191-195 IKEEP≠1 ⇒ delete
     end
     return nothing
@@ -544,10 +547,9 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
-    # BC/ON (metric/strp/estab.f) report the site preps (DBSSITEPREP, :739) — sample them too (no draw: WK6 is filled anyway).
-    _ipv = s.variant isa Teton || s.variant isa BritishColumbia || s.variant isa Ontario
-    _ipv && Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
-    if ntally == 1 && _ipv
+    # The regeneration report prints them for every variant (no draw: WK6 is filled anyway).
+    Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
+    if ntally == 1
         ep = esetpr_current(s)                     # strp/estab.f:157 ESETPR over [IDSDAT, KDT] (estab_prep_esnutr!)
         # ESETPR (strp/esetpr.f): a MECHPREP/BURNPREP in the window sets IP=LOAD=0 (:28/:58).
         (ep.ialn2 == 1 || ep.ialn3 == 1) && (s.estab.load = false)
@@ -583,7 +585,7 @@ Start the regeneration-summary accumulators of an ESTAB call (all zero, estab.f 
 REGREPTS is on (nothing else reads them).
 """
 function regen_rpt_open!(s::StandState, family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real)
-    s.control.dbs_regrepts || (s.estab.rpt = nothing; return nothing)
+    (s.control.dbs_regrepts || rpt_on(s)) || (s.estab.rpt = nothing; return nothing)
     r = RegenRpt(family, kdt, ntally, idup, dupnpt, MAXSP)
     s.estab.rpt = r
     return r
@@ -643,7 +645,7 @@ Open the report accumulators of a strp/ls/metric-strp ESTAB call (strp/estab.f:1
 pass, :184-197) — the family is :metric for BC/ON (metric/strp/estab.f: per-hectare rows + DBSSITEPREP), else :strp.
 """
 function _strp_rpt_open!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer)
-    s.control.dbs_regrepts || return nothing
+    (s.control.dbs_regrepts || rpt_on(s)) || return nothing
     fam = (s.variant isa BritishColumbia || s.variant isa Ontario) ? :metric : :strp
     kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1       # KDT = IY(ICYC+1)−1 (esnutr.f)
     r = regen_rpt_open!(s, fam, kdt, ntally, idup, nptids * idup)
@@ -659,13 +661,14 @@ SUMPRE(5) += 1 (:669-670; IPREP = IPPREP of the plot, outside 1..4 ⇒ 1, :333-3
 ZMECH/ZBURN floored at ZHARV (:158-160). After the NTALLY=1 IPPREP sampling (`_strp_estab_rng!`).
 """
 function _strp_rpt_siteprep!(s::StandState, nptids::Integer, idup::Integer)
-    r = s.estab.rpt; (r isa RegenRpt && r.family === :metric && r.ntally == 1) || return
+    r = s.estab.rpt; r isa RegenRpt || return
+    r.zharv = Float32(s.estab.prep_idsdat)
+    r.ntally == 1 || return
     ip = s.estab.es_ipprep
     for k in 1:(nptids * idup)
         p = k <= length(ip) ? Int(ip[k]) : 1; (1 <= p <= 4) || (p = 1)
         r.sumpre[p] += 1f0; r.sumpre[5] += 1f0
     end
-    r.zharv = Float32(s.estab.prep_idsdat)
     ep = esetpr_current(s)
     r.zmech = ep.zmech < r.zharv ? r.zharv : ep.zmech
     r.zburn = ep.zburn < r.zharv ? r.zharv : ep.zburn
@@ -714,9 +717,14 @@ function regen_rpt_emit!(s::StandState)
     r = s.estab.rpt; s.estab.rpt = nothing
     r isa RegenRpt || return
     c = s.control
-    (c.dbs_regrepts && c.es_iprint != 0) || return
+    c.es_iprint != 0 || return
     regen_rpt_replay!(r)
-    rows = c.regen_rows
+    if r.ntally == 99                                        # INGRO=1: estb/estab.f label 258, ak :2433-2454
+        mr_regen_ingrowth!(s, r)
+        c.dbs_regrepts && push!(c.regen_ingrow, (r.kdt, r.ttottp, Tuple{Int,Float32}[(m, r.tottpa[m]) for m in 1:Int(nspecies(s.variant)) if r.tottpa[m] > 0f0]))
+        return
+    end
+    rows = c.regen_rows; db = c.dbs_regrepts; lines = Tuple{Int,NTuple{7,Float32}}[]
     fam = r.family; met = fam === :metric
     prbstk = if fam === :estb || fam === :ak
         p = r.sumprb / r.dupnpt                              # SUMPRB=SUMPRB/DUPNPT
@@ -724,13 +732,14 @@ function regen_rpt_emit!(s::StandState)
     else
         1.1f0
     end
+    n = nn = itemp = k = l = 0; j = unsafe_trunc(Int, r.zharv + 0.5f0)
     if r.ntally == 1
         sp = r.sumpre
         for i in 1:4; sp[i] = (sp[i] / sp[5]) * 100f0; end
         n = unsafe_trunc(Int, sp[1] + 0.5f0); nn = unsafe_trunc(Int, sp[2] + sp[4] + 0.5f0)
         itemp = unsafe_trunc(Int, sp[3] + 0.5f0)
-        j = unsafe_trunc(Int, r.zharv + 0.5f0); k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
-        if fam !== :strp
+        k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
+        if fam !== :strp && db
             push!(rows, (:siteprep, (j, k, l, n, nn, itemp)))
             if fam !== :metric
                 for m in 1:16
@@ -753,7 +762,8 @@ function regen_rpt_emit!(s::StandState)
         wtaveht = aveht * r.bestpa[i] + wtaveht
         tot, bes, pas, ah = met ? (r.tottpa[i] / acr, r.bestpa[i] / acr, r.pastpa[i] / acr, aveht * ftm) :
                                   (r.tottpa[i], r.bestpa[i], r.pastpa[i], aveht)
-        push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = i, iyear = r.kdt + 1,
+        push!(lines, (i, (tot, totpct, bes, bespct, ah, pas, paspct)))
+        db && push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = i, iyear = r.kdt + 1,
                               sumtpa = _rpt_nint(tot), sumpct = _rpt_nint(totpct), besttpa = _rpt_nint(bes),
                               bestpct = _rpt_nint(bespct), aveht = ah, pastpa = _rpt_nint(pas),
                               paspct = _rpt_nint(paspct))))
@@ -761,7 +771,8 @@ function regen_rpt_emit!(s::StandState)
     r.tcrop1 > 0f0 && (wtaveht = wtaveht / r.tcrop1)
     tt, t1, t2, wa = met ? (r.ttottp / acr, r.tcrop1 / acr, r.tcrop2 / acr, wtaveht * ftm) :
                            (r.ttottp, r.tcrop1, r.tcrop2, wtaveht)
-    push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = 0, iyear = r.kdt + 1,
+    mr_regen!(s, r, (j, k, l, n, nn, itemp), prbstk, lines, (tt, t1, t2))
+    db && push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = 0, iyear = r.kdt + 1,
                           sumtpa = _rpt_nint(tt), sumpct = 100, besttpa = _rpt_nint(t1), bestpct = 100, aveht = wa,
                           pastpa = _rpt_nint(t2), paspct = 100)))
     return
@@ -1486,6 +1497,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         end
         if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
             resize!(due, length(due) - _ncan); rcdset!(s, 1)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
+            rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", _ncan)
         end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end
@@ -1920,6 +1932,7 @@ ESNUTR's SPECMULT/HTADJ step (strp/esnutr.f:50-91 = estb/esnutr.f:60-104 = ak/es
 """
 function esnutr_opts!(s::StandState)
     icyc = Int(s.control.cycle) + 1
+    op_done_all!(s, Int(current_cycle_year(s)), 95, 440, 442)
     est = s.estab
     for code in (Int32(95), Int32(442))
         tgt = code == Int32(95) ? est.spec_mult : est.ht_adj
@@ -1938,6 +1951,17 @@ function esnutr_opts!(s::StandState)
     end
     return s
 end
+
+const _ESN_STALE = "(/'REGENERATION MODEL CANNOT PREDICT REGENERATION TALLIES BEYOND 20 YEARS FROM DATE OF DISTURBANCE',/,'DISTURBANCE DATE=',I6,'  TALLY DATE=',I6,'  TALLY=',I3)"
+"A message of ESNUTR on the main report. The tally decision is evaluated more than once in a cycle; FVS makes it once."
+function _esn_msg(s, icyc::Integer, f::String, list...)
+    rpt_on(s) || return
+    e = _mrep(s).e; key = (Int(icyc), f)
+    get(e, :esn_msg, nothing) == key && return
+    e[:esn_msg] = key; rpt(s, f, list...)
+    return
+end
+_esn_nostock(s, icyc, kdt) = _esn_msg(s, icyc, "(/'NOTE: NONE OF THE PLOTS ARE STOCKABLE.  STAND ID: ',A,'; YEAR=',I5)", rpad(first(strip(s.plot.stand_id), 26), 26), kdt)
 
 """
     esnutr_user_tally(s, icyc, kdt) -> (chosen, ntodo, ntally, idsdat, stale, lone)
@@ -1973,7 +1997,9 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
             end
             ifind = best[2]
             (ifind == 0 || Int(get(st, ifind, Int32(0))) <= idsdat) && (ntally = 1)   # KD.GT.0 .OR. IST.LE.IDSDAT
+            ntally == 1 && _esn_msg(s, icyc, "(/'TALLYTWO CHANGED TO TALLYONE. YEAR=',I4)", kdt)
         end
+        stale && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, ntally)
         return (chosen = chosen, ntodo = length(f), ntally = ntally, idsdat = idsdat, stale = stale, lone = true)
     end
     f = _esnutr_opfind(s, Int32(427), icyc)
@@ -1983,6 +2009,7 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     end
     isq == 0 && return (chosen = 0, ntodo = 0, ntally = 0, idsdat = 0, stale = false, lone = false)
     idsdat = ydate(best)
+    kdt + 1 - idsdat > 20 && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, Int(s.estab.prep_ntally))   # NTALLY as the last tally left it
     return (chosen = f[isq], ntodo = isq, ntally = 1, idsdat = idsdat, stale = kdt + 1 - idsdat > 20, lone = false)
 end
 
@@ -1995,9 +2022,10 @@ cycle is deleted. Status kept in est.tally_status (index ⇒ KDT done / −1 del
 """
 function esnutr_close_tallies!(s::StandState, icyc::Integer, chosen::Integer, kdt::Integer)
     st = s.estab.tally_status
-    chosen > 0 && (st[chosen] = Int32(kdt))
+    mark(i, y) = (a = s.control.schedule[i]; op_dated!(s, a.icflag, _prep_date(s, a), (a.params[1],), y))      # the report's copy
+    chosen > 0 && (st[chosen] = Int32(kdt); mark(chosen, kdt))
     for code in (Int32(427), Int32(428), Int32(429)), i in _esnutr_opfind(s, code, icyc)
-        st[i] = Int32(-1)
+        st[i] = Int32(-1); mark(i, -1)
     end
     return
 end
@@ -2037,6 +2065,7 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         sort!(pend)
         for (k, (d, i)) in enumerate(pend)
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
+            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1)
         end
         d, i = pend[end]; p = s.control.schedule[i].params[2] / 100f0     # PRMS(1)/100.
         code == Int32(491) ? (zb = Float32(d); pb = p; a3 = 1) : (zm = Float32(d); pm = p; a2 = 1)
@@ -2061,7 +2090,7 @@ function estab_prep_cancel_cycle!(s::StandState)
         (a.icflag == Int32(491) || a.icflag == Int32(493)) || continue
         haskey(st, i) && continue
         d = _prep_date(s, a)
-        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1))
+        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1); op_dated!(s, a.icflag, d, (a.params[2],), -1))
     end
     return
 end
@@ -2119,6 +2148,7 @@ function estab_prep_esnutr!(s::StandState)
     else
         if est.prep_ntally > 0 && kdt - Int(est.prep_idsdat) <= 19
             ntally = Int(est.prep_ntally) + 1
+            op_add!(s, kdt, 427, kdt, (Int(est.prep_idsdat), ntally))      # strp/esnutr.f:254-262
         else
             y1 = Int(current_cycle_year(s))
             npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
@@ -2130,6 +2160,7 @@ function estab_prep_esnutr!(s::StandState)
             end
         end
     end
+    (ntally > 0 && estab_ipinfo4(s)) && _esn_nostock(s, icyc, kdt)
     estab_ipinfo4(s) && (ntally = chosen = 0)           # strp/esnutr.f:296 GOTO 300: no ESTAB, the tally deleted, not done
     est.cyc_ntally = Int32(ntally); est.cyc_ntally_year = yr
     if ntally > 0

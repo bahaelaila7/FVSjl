@@ -518,6 +518,7 @@ function apply_pileburn!(s::StandState)::Bool
     # last card of the cycle is applied, once.
     last = _due_pileburn(s)
     # (a first-FFE-cycle burn runs at the FMMAIN seam after FMCBA's dead-fuel load, `_fmtret_at_seam`)
+    op_done_all!(s, yr, 2523)
     for a in (last === nothing ? () : (last,))
         fs.pburnyr = Int32(yr)                                 # fmtret.f:137 PBURNYR = IYR (sets the FMKILL sprout age)
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0

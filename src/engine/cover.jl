@@ -666,9 +666,12 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
     cv.lbrow || return cv
     lsage = false
     if lstart
-        cv.ihtype == 0 && (cv.ihtype = _cover_stand_habitat(s))
+        cv.ihtype == 0 && (cv.ihtype = _ev_cur_icl5(s))        # ICL5: the code the variant maps the stand's to
         iov, iun, itun, ok = _cvb_habitat(cv.ihtype)
-        ok || (cv.lbrow = false; rcdset!(s, 10); return cv)   # invalid habitat: shrubs off (cvbrow.f:446-454, RCDSET 10)
+        if !ok                                          # invalid habitat: shrubs off (cvbrow.f:446-454, RCDSET 10)
+            rpt(s, "(/'********  WARNING: ',I5,' IS AN INVALID HABITAT TYPE CODE FOR PROCESSING SHRUBS OPTIONS.')", cv.ihtype)
+            cv.lbrow = false; rcdset!(s, 10); return cv
+        end
         cv.sage = cv.sage0 < 0.0f0 ? Float32(cv.iage) : cv.sage0
         cv.sage < 3.0f0 && (cv.sage = 3.0f0; lsage = true)
         cv.shrub_const = cvscon(s.plot.slope, s.plot.elevation, s.plot.aspect, iov, iun, cv.iphys,
@@ -824,7 +827,8 @@ end
 # =====================================================================================
 _cv_ifix(x) = trunc(Int, 0.5f0 + x)     # FVS IFIX(.5+x)
 
-function _cover_stand_header(io, stand_id, mgmt_id, title)
+function _cover_stand_header(io, stand_id, mgmt_id, title, s = nothing)
+    (s !== nothing && rpt_on(s)) && _grohed(io, s)          # CALL GROHED (JOSHRB)
     println(io)
     println(io, "STAND ID: ", rpad(stand_id, 26), "    MGMT CODE: ",
             rpad(mgmt_id, 4), "  ", title)
@@ -863,14 +867,14 @@ function cover_run_rows!(mem::Dict{Int,CoverRow}, cv::CoverState, years)
 end
 
 function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
-                      mgmt_id::AbstractString, title::AbstractString)
+                      mgmt_id::AbstractString, title::AbstractString; s = nothing)
     rows = CoverRow[r for r in cv.rows if r.slot >= cv.icvbgn]
     has_canopy = cv.lcover && cv.lcnop
     has_shrub  = cv.lshrub && cv.lbrow
     has_sum    = cv.lcvsum && (cv.lcnop || cv.lbrow)
     (has_canopy || has_shrub || has_sum) || return io
     if has_canopy
-    _cover_stand_header(io, stand_id, mgmt_id, title)
+    _cover_stand_header(io, stand_id, mgmt_id, title, s)
     println(io)
     println(io, "-"^51, "  CANOPY COVER STATISTICS  ", "-"^52)
     println(io, " "^52, "(BASED ON STOCKABLE AREA)")
@@ -904,9 +908,9 @@ function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
     end
     end  # has_canopy
     (has_shrub && (cv.calib.lcal1 || cv.calib.lcal2)) &&
-        _cover_calib_stats(cv, io, stand_id, mgmt_id, title)
-    has_shrub && _cover_shrub_stats(cv, rows, io, stand_id, mgmt_id, title)
-    has_sum   && _cover_summary(cv, rows, io, stand_id, mgmt_id, title)
+        _cover_calib_stats(cv, io, stand_id, mgmt_id, title, s)
+    has_shrub && _cover_shrub_stats(cv, rows, io, stand_id, mgmt_id, title, s)
+    has_sum   && _cover_summary(cv, rows, io, stand_id, mgmt_id, title, s)
     # SHRUB-SMALL CONIFER COMPETITION follows the summary on the same page (cvout.f 9090; KODE 3 skips it).
     (has_sum && cv.lbrow) && _cover_shrub_conifer(rows, io)
     return io
@@ -1851,17 +1855,6 @@ function _cvb_inf(varcode::AbstractString, ifor::Int)
     return 1                                     # CASE DEFAULT → Boise/Payette
 end
 
-# Recover the raw ICL5 habitat CODE (e.g. 260) used by cvbrow.f as the default IHTYPE.
-# EM overwrites s.plot.habitat_code with IEMTYP (the 1..118 bucket index into EM_JTYPE)
-# during em_sitset!, so map it back through EM_JTYPE; other variants keep the raw code.
-function _cover_stand_habitat(s::StandState)
-    hc = Int(s.plot.habitat_code)
-    if s.variant isa EasternMontana && 1 <= hc <= length(EM_JTYPE)
-        return Int(EM_JTYPE[hc])
-    end
-    return hc
-end
-
 # Resolve habitat code → (iov, iun, itun, ok).  ok=false ⇒ invalid habitat (LBROW off).
 function _cvb_habitat(ihtype::Int)
     idx = findfirst(==(ihtype), _CVB_IHCODE)
@@ -1940,9 +1933,9 @@ end
 # SHRUB MODEL CALIBRATION STATISTICS table (covr/cvout.f 1000/1010/1020/1030/1040 for
 # LCAL1; 1050/1060-1063 for LCAL2).  Emitted once, before the SHRUB STATISTICS table,
 # when calibration is in effect.
-function _cover_calib_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
+function _cover_calib_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title, s = nothing)
     cal = cv.calib
-    _cover_stand_header(io, stand_id, mgmt_id, title)
+    _cover_stand_header(io, stand_id, mgmt_id, title, s)
     println(io); println(io)
     println(io, "-"^46, "  SHRUB MODEL CALIBRATION STATISTICS  ", "-"^47)
     println(io); println(io); println(io)
@@ -2005,8 +1998,8 @@ function _cover_calib_stats(cv::CoverState, io::IO, stand_id, mgmt_id, title)
     return io
 end
 
-function _cover_shrub_stats(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title)
-    _cover_stand_header(io, stand_id, mgmt_id, title)
+function _cover_shrub_stats(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title, s = nothing)
+    _cover_stand_header(io, stand_id, mgmt_id, title, s)
     println(io); println(io)
     println(io, "-"^54, "  SHRUB STATISTICS  ", "-"^55)
     println(io, " "^52, "(BASED ON STOCKABLE AREA)")
@@ -2050,8 +2043,8 @@ function _cover_shrub_stats(cv::CoverState, rows, io::IO, stand_id, mgmt_id, tit
     return io
 end
 
-function _cover_summary(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title)
-    _cover_stand_header(io, stand_id, mgmt_id, title)
+function _cover_summary(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title, s = nothing)
+    _cover_stand_header(io, stand_id, mgmt_id, title, s)
     println(io); println(io)
     println(io, "-"^48, "  CANOPY AND SHRUBS SUMMARY  ", "-"^49)
     println(io, " "^50, "(BASED ON STOCKABLE AREA)")

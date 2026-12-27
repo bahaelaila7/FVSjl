@@ -1065,6 +1065,7 @@ function _fmsalv!(s::StandState)::Bool
         a.icflag == Int32(2501) || continue
         act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
         fs.salv_isalvs = Int32(round(a.params[1])); fs.salv_isalvc = Int32(round(a.params[2]))
+        op_act!(s, 2501, a.params, yr)
     end
     isalvs = Int(fs.salv_isalvs); isalvc = Int(fs.salv_isalvc)
     west = _ffe_west_vol(s.variant)
@@ -1096,6 +1097,7 @@ function _fmsalv!(s::StandState)::Bool
         mindb = max(0f0, mindb); maxdb = min(999f0, maxdb); maxag = max(0f0, maxag)
         (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
         oksoft = Int(trunc(oksft)); prop = min(1f0, max(0f0, prop)); proplv = min(1f0, max(0f0, proplv))
+        thisrm = 0f0                                         # THISRM: the volume this activity removes
         @inbounds for i in eachindex(sn.sp)
             linc = _salv_included(s, Int(sn.sp[i]), isalvs)
             (sn.den_soft[i] + sn.den_hard[i]) <= 0f0 && continue
@@ -1120,6 +1122,7 @@ function _fmsalv!(s::StandState)::Bool
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
             salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
+            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
                                sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
@@ -1150,6 +1153,7 @@ function _fmsalv!(s::StandState)::Bool
             end
             fired = true
         end
+        op_act!(s, 2520, a.params, yr; chpr = (a.params..., thisrm))     # fmsalv.f:286-288
         # fmsalv.f:294 SVSALV after the activity's OPDONE: the same salvage applied to the SVS snag objects.
         s.svs === nothing || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
     end

@@ -1088,6 +1088,12 @@ order), overwrite the defect curves (CFDEFT/BFDEFT), which persist. MCDEFECT is 
 """
 function apply_defect_changes!(s::StandState)
     c = s.control
+    if _mrep(s) !== nothing                                  # volkey.f:55-119: what becomes of each request
+        for i in 1:op_find!(s, 215, 216)
+            (code, _, p) = op_get(s, i)
+            length(p) < 6 ? op_del!(s, i) : (code == 215 && c.fia_nvb) || op_done!(s, i, Int(current_cycle_year(s)))
+        end
+    end
     any(e -> (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year), c.volume_events) || return s
     c.merch_init || init_merch_standards!(s)
     due = [e for e in c.volume_events if (e.icflag == Int32(215) || e.icflag == Int32(216)) && act_due(s, e.year)]
