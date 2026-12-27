@@ -1,0 +1,10 @@
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -669,6 +669,7 @@
+ C   THINQFA OPTION.
+ C----------
+   350 CONTINUE
++      ICUT=0
+       IF(DEBUG)WRITE(JOSTND,*)' PRMS= ',PRMS
+       VALMINQFA=PRMS(1)
+       VALMAXQFA=PRMS(2)

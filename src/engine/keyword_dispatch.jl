@@ -3200,7 +3200,7 @@ function _climdata_echo(s::StandState, cl, cd)
     none = [i for i in 1:nspecies(s.variant) if !(sym[i] in cd.labels)]
     isempty(none) && return
     xw(s, :clin, 2935)
-    for i in none; xw(s, :clin, 294, i, _jsp4(s, i)[1:3], sym[i]); end
+    for i in none; xw(s, :clin, 294, i, _jsp4(s, i)[1:3], rpad(sym[i], 6)); end
     return
 end
 
@@ -3643,8 +3643,8 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             ke(s, "(/A8,' STANDIN COMMAND FOR INPUT DATA BASE: ',A)", _a8(r.name), isempty(dbs_in) ? "FVS_Data.db" : dbs_in)      # dbsblkd.f DSNIN
             cols = _read_dbs_sql!(kr, s)
             if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
-                q = "SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
-                    rstrip(s.plot.stand_id) * "' AND Inv_Year = " * string(Int(s.control.cycle_year[1]))
+                q = " SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
+                    rstrip(s.plot.stand_id) * "' AND Inv_Year = " * lpad(Int(s.control.cycle_year[1]), 12)       # WRITE(STNDSQL,*)
                 fia_standsql!(s, dbs_in, q)
             end
         elseif k == "SQLOUT" || k == "SQLIN"

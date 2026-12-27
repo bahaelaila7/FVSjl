@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live main reports (<base>.out) for test/integration/test_report.jl.
-cases.txt, one case a line: name, variant, keyword file (relative to test/fixtures), and optionally the name under which the case
-reads a database and that database (relative to test/fixtures). The cases were chosen from ~5,300 live reports so that together they
+cases.txt, one case a line: name, variant, keyword file (relative to test/fixtures), and pairs of the name under which the case
+reads a file and that file (relative to test/fixtures). The tree file with the keyword file's name is always read. The cases were chosen from ~5,300 live reports so that together they
 hold nearly every kind of line FVS printed there. A name's tables come from the tests of the folder that holds its keyword file.
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir] [name filter]
 Runs FVS<v>_up (USECFIM cases: FVS<v>_cfim, docs/FVS_SOURCE_BUGS.md) in a scratch directory and writes live/<name>.out.gz; the version, run date and
@@ -22,10 +22,11 @@ def run(l):
     p = l.split(); name, v, key = p[:3]; src = os.path.join(R, os.path.dirname(key)); d = tempfile.mkdtemp()
     for f in os.listdir(src):
         if not f.endswith(SKIP) and os.path.isfile(os.path.join(src, f)): os.symlink(os.path.join(src, f), os.path.join(d, f))
-    if len(p) > 3:
-        q = os.path.join(d, p[3])
+    own = os.path.join(R, re.sub(r'\.key(\.in)?$', '.tre', key))
+    for q, f in [('zz.tre', own)] * os.path.exists(own) + [(p[i], os.path.join(R, p[i + 1])) for i in range(3, len(p), 2)]:
+        q = os.path.join(d, q)
         if os.path.lexists(q): os.remove(q)
-        os.symlink(os.path.join(R, p[4]), q)
+        os.symlink(f, q)
     t = open(os.path.join(R, key), 'rb').read()
     exe = f'{CFIM}/FVS{v}_cfim' if b'USECFIM' in t.upper() else f'{ODIR}/FVS{v}_up'
     open(os.path.join(d, 'zz.key'), 'wb').write(t.replace(b'@OUT@', b'out.db').replace(b'@OUTDB@', b'out.db').replace(b'@DB@', b'stands.db').replace(b'@IN@', b'stands.db'))

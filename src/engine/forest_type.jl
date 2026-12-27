@@ -149,6 +149,7 @@ function compute_forest_type!(st::StandState)
     end
     # fortyp.f:1146-1154 (and :190): the user's forest type stands at the inventory (LSTART), and in every cycle with LFLAGV
     uft = st.plot.user_forest_type
+    (st.control.cycle == 0 && uft > 0 && uft != (ift == 0 ? 998 : ift)) && (m = _mrep(st); m === nothing || (m.e[:fortyp] = true))
     (st.plot.forest_type_const || (st.control.cycle == 0 && uft > 0)) && (ift = uft)
     st.plot.forest_type = ift
     return st.plot.forest_type

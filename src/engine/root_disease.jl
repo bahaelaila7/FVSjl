@@ -2404,7 +2404,7 @@ end
 function rd_push!(rd::RootDiseaseState, s::StandState, d)
     due = _rd_opfind(rd, s, 2403)
     isempty(due) && return
-    k = due[end]; rd.act_done[k] = true
+    k = due[end]; _rd_done!(rd, s, k)
     pr = rd.acts[k][3]; prop = pr[1]; diam = pr[2]
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr), i in 1:2, j in 1:5, k2 in 1:Int(rd.istep)
         d.dbhda[idi, i, j, k2] >= diam && (d.probda[idi, i, j, k2] = d.probda[idi, i, j, k2] * (1 - prop))
@@ -2476,9 +2476,10 @@ function rd_owin!(rd::RootDiseaseState, s::StandState, d, ind1::Vector{Int})
             idt, ia, pr = rd.acts[k]
             (ia == 2414 && !rd.act_done[k] && _ec_date(s, idt) == y1) && (rd.acts[k] = (y2, ia, pr))
         end
+        op_redt!(s, 2414, y1, y2)
         return (windsp = windsp, isteml = isteml, istemi = istemi, windwl = windwl, windwi = windwi)
     end
-    rd.act_done[kact] = true
+    _rd_done!(rd, s, kact)
     @inbounds for ispi in 1:nsp
         windsp[ispi, 3] = windn * (windsp[ispi, 3] / tbprob)
         (rocrl[ispi] == 0 && rocri[ispi] == 0) && continue
@@ -3956,6 +3957,10 @@ end
 # HOST is the variant species index (rdinit.f RROBTS defaults are indices: 10, 3, 4, 10).
 # =============================================================================
 
+# OPDONE / OPDEL1 of activity `k`, here and in the report's store.
+_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false) =
+    (rd.act_done[k] = true; op_act!(s, rd.acts[k][2], rd.acts[k][3], del ? -1 : Int(current_cycle_year(s))); nothing)
+
 # OPCOPY(iact, IY(ICYC), IY(ICYC+1)) (base/opadd.f:95-139): every activity `iact` whose date is IY(ICYC), done or not,
 # is copied (not done) to IY(ICYC+1).
 function _rd_opcopy!(rd::RootDiseaseState, s::StandState, iact::Int)
@@ -3966,6 +3971,7 @@ function _rd_opcopy!(rd::RootDiseaseState, s::StandState, iact::Int)
         (ia == iact && _ec_date(s, idt) == y1) || continue
         push!(rd.acts, (y2, ia, pr)); push!(rd.act_done, false)
     end
+    op_copy!(s, iact, y1, y2)
     return
 end
 
@@ -4086,7 +4092,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                     spsuml < 1f-3 && (spsuml = 1f-3); spsumi < 1f-3 && (spsumi = 1f-3)
                     clcnt = (wnd.windsp[ispi, 1] * clsuml / spsuml) + (wnd.windsp[ispi, 2] * clsumi / spsumi)
                     (clcnt / sarea) < thresh && @goto next_race
-                    rd.act_done[k] = true
+                    _rd_done!(rd, s, k)
                     clkill = clcnt * pr[4]
                     tdens = 0f0
                     for i in recs; t.dbh[i] < dbhlim && continue; tdens += rd.probl[i]; end
@@ -4095,7 +4101,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                     addbb!((Float32(ispi), dbhlim, 0f0, mort, mort, mort, mort))
                 elseif typ == 1                        # rdbb1.f
                     if _rd_csd(rd, s, d, ispi, dbhlim, thresh, fintf, proakl, prankl, recs)
-                        rd.act_done[k] = true
+                        _rd_done!(rd, s, k)
                         addbb!((Float32(ispi), dbhlim, 0f0, pr[4], pr[4], pr[4], pr[4]))
                     end
                 else                                   # rdbb3.f / rdbb4.f
@@ -4114,7 +4120,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                             typ == 4 && (stems = stems + (twf * (proakl[RD_DSII, i] + prankl[i])))
                         end
                         if (stems / pa) >= thresh
-                            rd.act_done[k] = true
+                            _rd_done!(rd, s, k)
                             if typ == 3
                                 addbb!((Float32(ispi), dbhlim, rrotex, 0f0, 0f0, 0f0, pr[4]))
                             else
@@ -4502,10 +4508,10 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
         if rd.lborax[1]
             due = _rd_opfind(rd, s, 2430)
             if !isempty(due)
-                for k in due[2:end]; rd.act_done[k] = true; end         # OPDEL1
+                for k in due[2:end]; _rd_done!(rd, s, k; del = true); end       # OPDEL1
                 pr = rd.acts[due[1]][3]
                 rd.botrt = pr[1]; rd.bodbh = pr[2]
-                rd.act_done[due[1]] = true                              # OPDONE
+                _rd_done!(rd, s, due[1])                                # OPDONE
             end
         end
         rd.lborax[2] = true
@@ -4965,7 +4971,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         if !rd.lborax[2]
             due = _rd_opfind(rd, s, 2430)
             if !isempty(due)
-                pr = rd.acts[due[1]][3]; rd.botrt = pr[1]; rd.bodbh = pr[2]; rd.act_done[due[1]] = true
+                pr = rd.acts[due[1]][3]; rd.botrt = pr[1]; rd.bodbh = pr[2]; _rd_done!(rd, s, due[1])
             end
         else
             rd.lborax[2] = false
@@ -5064,7 +5070,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     @inbounds for k in _rd_opfind(rd, s, 2431)
         pr = rd.acts[k][3]; jr = trunc(Int, pr[5])
         rd.spinf[jr] = pr[1]; rd.spdbh[jr] = pr[2]; rd.spytk[jr] = pr[3]; rd.sptran[jr] = pr[4]
-        rd.act_done[k] = true
+        _rd_done!(rd, s, k)
     end
     # Each disease type works on its own hosts (IDI = IDITYP(IRTSPC(ISP)) for the annosus pair, rdinsd/rdinf/rdjump/
     # rdshrk/rdsprd `IF (IDI .NE. IRRSP)`), in IND1 order; DO 525/75/300 run IRRSP = MINRR..MAXRR.
@@ -5151,7 +5157,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     if !isempty(due)
         pr = rd.acts[due[end]][3]
         rd.irspty = trunc(Int32, pr[1]); rd.rrrset[minrr] = pr[2]; rd.rrrset[maxrr] = pr[3]; rd.nmont = trunc(Int32, pr[4])
-        rd.act_done[due[end]] = true
+        _rd_done!(rd, s, due[end])
     end
     nmont = Int(rd.nmont)
     # ==== RDCNTL DO 75 — RDINUP, RDJUMP (rdjump.f), then the spread (or shrink) rate per center: LONECT = 1 ⇒ RRRATE = 0

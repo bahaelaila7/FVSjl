@@ -2561,13 +2561,13 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
         if ast isa EvSql                                # evtstv.f:640-641 → dbsevm.f: run it, OPDONE when IRC 0
-            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32); mr_op_compute!(s, ast.act, k, yr, NaN32))
+            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32); mr_op_compute!(s, ast.act, k, yr, NaN32; fm = only_year > 0))
             continue
         end
         v, irc = eval_event_rc(ast, ctx; compute = true)
         s.control.compute_vars[nm] = v
         if irc == 0
-            done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v)
+            done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v; fm = only_year > 0)
         elseif irc > 1
             dele[k] = Int32(fvscyc); mr_op_compute!(s, 33, k, 0, v)
         end

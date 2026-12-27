@@ -1238,7 +1238,7 @@ second row (RmvCode 2) holds MAX(0, standing − removed) in REAL*8 with the rem
 function fiavbc_sum_capture!(s::StandState, yr::Integer, cut::Bool, final::Bool)
     f = s.control.fvb
     f.sumdb == 0 && return
-    s.control.fia_nvb || (errgro!(s, 52); return)                 # dbscarbbiosumry.f:30-33
+    s.control.fia_nvb || (rpt_quiet(() -> errgro!(s, 52), s); return)       # dbscarbbiosumry.f:30-33; the report has it after DISPLY (mr_fiavbc_warn!)
     sf = s.control.ev_sumf; g = s.plot.gross_space
     v(k) = get(sf, k, 0f0)
     cur = Float64[Float64(v(:cuft_vol) / g), Float64(v(:merch_cuft_vol) / g), Float64(v(:saw_cuft_vol) / g)]

@@ -309,6 +309,8 @@ _fmt_fixed(v::Float64, d::Integer)::String =
     return true
 end
 
+_svs_full!(s) = (rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')"); rcdset!(s, 2))
+
 # The SVOBOL stem-overlap test against every object on the same subplot (svestb.f:325-348 / svrmov.f:443-466): true when
 # (x,y) with stem radius `diai` overlaps an existing object of subplot `ipt` (CWD objects skipped).
 # SVOBOL(1, X,Y,DIAI,0., IOBJTP,XSLOC,YSLOC,DIAOBJ,0., XS,YS,KODE) over every non-CWD object with IS2F > 0 on the same
@@ -480,7 +482,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
                     ncks += 1
                     ncks > 40 && break
                 end
-                _svs_newobj!(sv, x, y, i, 1) || (rcdset!(s, 2); return nothing)   # svestb.f:356-362: RETURN (skips :468-716)
+                _svs_newobj!(sv, x, y, i, 1) || (_svs_full!(s); return nothing)   # svestb.f:356-362: RETURN (skips :468-716)
                 ntoadd[i] -= 1
             end
         end
@@ -534,7 +536,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
         ipt = Int(t.plot_id[r])
         for _ in 1:np
             (x, y) = _svgtpt(s, sv, ipt)
-            _svs_newobj!(sv, x, y, r, 0) || (rcdset!(s, 2); return nothing)   # svestb.f:694-700: RETURN before SVSNAD
+            _svs_newobj!(sv, x, y, r, 0) || (_svs_full!(s); return nothing)   # svestb.f:694-700: RETURN before SVSNAD
             push!(isnadd, sv.nsvobj)
             ntoadd[k] -= 1
         end
@@ -1158,7 +1160,7 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
                     ncks += 1
                     ncks > 40 && break
                 end
-                sv.nsvobj + 1 > _SV_MXSVOB && rcdset!(s, 2)            # svrmov.f:472-482: no RETURN
+                sv.nsvobj + 1 > _SV_MXSVOB && _svs_full!(s)            # svrmov.f:472-482: no RETURN
                 _svs_newobj!(sv, x, y, i, 1; overwrite = true)
             end
         end

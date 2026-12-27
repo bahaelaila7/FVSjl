@@ -255,6 +255,7 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
+    mr_op_cuts_entry!(s)
     rem = _cuts!(s; fint = fint)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
@@ -476,6 +477,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     rem = _NO_REMOVAL
     applied = false
     last_ic = Int32(0)                                      # ICFLAG of the last cut method processed (cuts.f:535)
+    icut = Int32(0)                                         # ICUT of the last SDI, cover or density thinning (cuts.f:791)
     # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning, as PCTILE summed it (smallest DBH first) — not the record-
     # order sum (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: TREES 41B4FC79, record order 41B4FC75 = TCUT ⇒ REMTPA 0
     # and the label-1400 rule never fired in jl).
@@ -506,7 +508,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
-        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true)   # cuts.f:797
+        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
             ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
@@ -516,7 +518,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(13) ? _thin_mist!(s, act) :                    # THINMIST (dwarf-mistletoe rating)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
-            ic == Int32(17) ? _thin_qfa!(s, act) :                     # THINQFA (Q-factor distribution)
+            ic == Int32(17) ? _thin_qfa!(s, act; icut) :                     # THINQFA (Q-factor distribution)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
@@ -1115,7 +1117,7 @@ _pt_more(ps::PtSeq, k::Int, jp::Int, pinv::Int) =
 # whose A/B move with every removal, the old Zeide-only loop over- or under-cut (IE FIA stand 3356357010690 THINSDI
 # from below: live removes 467 TPA, the old jl 462).
 function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,PtSeq} = nothing,
-                    wk4ext::Union{Nothing,Vector{Float32}} = nothing)
+                    wk4ext::Union{Nothing,Vector{Float32}} = nothing, icut0::Integer = 0)
     t = s.trees; n = t.n
     n == 0 && return nothing
     target, prm2, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
@@ -1147,7 +1149,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                                    # cuts.f:890-895
                     cutef1 = s.control.cuts.chpr = max(0f0, cuteff)
-                elseif !lspecl
+                elseif !lspecl || icut0 > 0
                     cuteff = cutef1
                 end
             else
@@ -1841,7 +1843,9 @@ end
 # yielding a residual target per class (clstar2); then thins each class that has excess
 # down to its residual via the validated per-class residual path (_thindbh! for TPA/BA,
 # _thin_sdi! for SDI). aux carries QFATAR (0=BA, 1=TPA, 2=SDI).
-function _thin_qfa!(s::StandState, act::ScheduledActivity)
+# `icut`: cuts.f never sets ICUT for a THINQFA (label 350 on), and the SDI target reads it (:894): the direction of the last THINSDI,
+# THINCC, THINRDEN, THINRDSL or THINPT of this call stays in force. Without one ICUT is unset (docs/FVS_SOURCE_BUGS.md) and taken as 0.
+function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     t = s.trees; n = t.n
     n == 0 && return nothing
     valmin, valmax_p, spec_f, qfac, diacw, tarqfa_p = act.params
@@ -1934,7 +1938,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
                                            (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4)
         else
             _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
-                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4)
+                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4, icut0 = icut)
         end
     end
     return _cuts_trial_end!(s, 1:n, wk4)

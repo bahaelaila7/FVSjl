@@ -12,7 +12,8 @@ function _rp_run(v, key, link)
         for f in readdir(src)
             (any(e -> endswith(f, e), (".save", ".csv", ".py", ".key", ".key.in", ".sha256", ".gz")) || isdir(joinpath(src, f))) || symlink(joinpath(src, f), joinpath(d, f))
         end
-        isempty(link) || (q = joinpath(d, link[1]); rm(q; force = true); symlink(joinpath(_RP_FIX, link[2]), q))
+        own = joinpath(_RP_FIX, replace(key, r"\.key(\.in)?$" => ".tre")); isfile(own) && symlink(own, joinpath(d, "zz.tre"))
+        for i in 1:2:length(link); q = joinpath(d, link[i]); rm(q; force = true); symlink(joinpath(_RP_FIX, link[i+1]), q); end
         write(joinpath(d, "zz.key"), replace(read(joinpath(_RP_FIX, key), String), "@OUT@" => "out.db", "@OUTDB@" => "out.db", "@DB@" => "stands.db", "@IN@" => "stands.db"))
         return _rp_mask(cd(() -> FVSjl.run_keyfile("zz.key"; variant = VAR[uppercase(v)], output = :mainout, date = "01-01-2026", time = "00:00:00"), d))
     finally

@@ -662,6 +662,7 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
     c = s.control
     ip1 = lstart ? 1 : Int(c.cycle) + 2
     if !cv.lcov && any(d -> act_due(s, d), cv.idts)
+        for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]); end        # the report's OPDONE (cvbrow.f:418)
         cv.lcov = true; cv.icvbgn = ip1                 # IP1 = ICYC+1 also from the post-thin call (cvbrow.f:404-416)
     end
     cv.iage = _cover_iage(s)
@@ -833,8 +834,7 @@ _cv_ifix(x) = trunc(Int, 0.5f0 + x)     # FVS IFIX(.5+x)
 function _cover_stand_header(io, stand_id, mgmt_id, title, s = nothing)
     (s !== nothing && rpt_on(s)) && _grohed(io, s)          # CALL GROHED (JOSHRB)
     println(io)
-    println(io, "STAND ID: ", rpad(stand_id, 26), "    MGMT CODE: ",
-            rpad(mgmt_id, 4), "  ", title)
+    println(io, "STAND ID: ", rpad(stand_id, 26), "    MGMT CODE: ", rpad(mgmt_id, 4), "  ", rpad(first(title, 72), 72))     # cvout.f:56 …,2X,A72/
     println(io)
 end
 
@@ -878,7 +878,7 @@ function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
     (has_canopy || has_shrub || has_sum) || return io
     if has_canopy
     _cover_stand_header(io, stand_id, mgmt_id, title, s)
-    println(io)
+    println(io); println(io)                                # cvout.f:63 (//,…
     println(io, "-"^51, "  CANOPY COVER STATISTICS  ", "-"^52)
     println(io, " "^52, "(BASED ON STOCKABLE AREA)")
     println(io)
@@ -2041,7 +2041,7 @@ function _cover_shrub_stats(cv::CoverState, rows, io::IO, stand_id, mgmt_id, tit
         end
         println(io, rstrip(sp)); println(io, rstrip(cvl))
         println(io, rstrip(htl)); println(io, rstrip(pbl))
-        println(io)
+        length(r.indsp) in (0, 6) && println(io)            # the closing "/" of 9154 is reached only with all six indicator species
     end
     return io
 end

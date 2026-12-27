@@ -2302,6 +2302,18 @@ with error FVS02. An `ADDFILE` of a unit that was already read to its end, witho
 
 **Divergence from stock FVS:** in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
 
+## vbase/cuts.f:894 — THINQFA with an SDI target reads ICUT, which it never sets (every variant; 2026-12-27, patch not applied to the shared oracles)
+
+`ICUT` (the cutting direction) is set at label 400, for THINSDI, THINCC, THINRDEN, THINRDSL and THINPT. THINQFA (label 350) with target type 2 jumps
+to label 425, past it, and then tests `IF(ICUT.GT.0)CUTEFF = CUTEF1`. `ICUT` is a local variable without a value there. If it happens to be positive, a
+diameter class is cut tree by tree in record order; if not, every tree of the class loses the same share, which is what THINQFA does for its TPA and
+BA targets. Measured on IE stand 3356357010690 (THINQFA 2, SDI 60 on GF): FVSie_up finds 17 in it and removes 8,363 cubic feet; a build with
+`-fno-automatic` or with the patch removes 8,390. After a THINSDI from below in the same cycle, `ICUT` is still 1, in every build.
+Patch: docs/patches/cuts_thinqfa_icut_unset.patch (`ICUT=0` at label 350).
+
+**Divergence from stock FVS:** without an earlier directional thinning in the same cycle FVSjl takes 0, the value the patch sets. With one, FVSjl keeps
+that direction, as live does (test_thin_species.jl: ie_qfa_sdi, ie_sdi_then_qfa).
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
