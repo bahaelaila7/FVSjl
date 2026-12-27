@@ -77,15 +77,13 @@ Port of the CLIMDATA inline read (clin.f:108-239). `lines` are the records after
 `ClimData`/scenario/`*` header (i.e. starting at the column-label line). Line 1 = header
 `Stand_ID,Scenario,Year,<labels…>` (first 3 dropped, trailing blanks trimmed → NATTRS).
 Subsequent rows `Stand_ID,Scenario,Year,<vals…>` are kept only when `Stand_ID==nplt` AND
-`Scenario==climname` (clin.f:142-143 skip otherwise — e.g. JUNK/other-stand rows). A new year
-beyond `MXCLYEARS` raises the "TOO MANY YEARS" error (clin.f:157). `-999` terminates.
+`Scenario==climname` (clin.f:142-143 skip otherwise — e.g. JUNK/other-stand rows). `-999` terminates. A new year beyond
+`MXCLYEARS` ends the read (clin.f:157): the record's number is returned instead.
 """
-function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractString, climname::AbstractString)::ClimateData
-    isempty(lines) && error("CLIMDATA: empty block")
+function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractString, climname::AbstractString)::Union{ClimateData,Int}
     _unq(x) = strip(x, ['"', ' '])          # strip surrounding whitespace AND quotes (file-based CSV is quoted)
     hdr = split(strip(lines[1]), ',')
-    length(hdr) < 4 && error("CLIMDATA: header has no attribute labels")
-    labels = String[_unq(x) for x in hdr[4:end]]
+    labels = String[first(_unq(x), 8) for x in hdr[4:end]]                # CHARACTER*8 ATTR_LABELS
     while !isempty(labels) && isempty(last(labels)); pop!(labels); end   # clin.f:132-136
     nattrs = length(labels)
     years = Int[]; rows = Vector{Float32}[]
@@ -100,7 +98,7 @@ function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractS
         row = Float32[parse(Float32, _unq(f[3 + k])) for k in 1:nattrs]
         iy = findfirst(==(yr), years)
         iy === nothing || (rows[iy] = row; continue)                      # clin.f:148-153, 182: the later row of a year stands
-        length(years) >= MXCLYEARS && error("TOO MANY YEARS IN CLIMATE DATA (>$MXCLYEARS)")  # clin.f:157
+        length(years) >= MXCLYEARS && return i                            # clin.f:157
         push!(years, yr)
         push!(rows, row)
     end
@@ -730,6 +728,8 @@ function resolve_climate_indices(labels::AbstractVector{<:AbstractString})::Dict
     @inbounds for (i, lab) in enumerate(labels)
         s = Symbol(strip(lab))
         haskey(idx, s) && (idx[s] = i)
+        # clin.f:228-238 leaves the loop once these are found: an mtwm or map column after them stays unknown
+        all(k -> k === :mtwm || k === :map || idx[k] > 0, want) && break
     end
     return idx
 end

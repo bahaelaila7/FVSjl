@@ -588,7 +588,8 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
     m.active = true                        # mpbin.f: LMPB1 = .TRUE.
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"

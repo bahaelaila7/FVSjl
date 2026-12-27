@@ -541,7 +541,8 @@ function kw_dftmin!(s::StandState, rec, kr::KeywordReader)
 
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"                       # option 1

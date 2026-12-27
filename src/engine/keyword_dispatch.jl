@@ -2944,56 +2944,58 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     code_of = Dict("MORTMULT" => 2801, "AUTOESTB" => 2802, "GROWMULT" => 2803, "MXDENMLT" => 2804)
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"
+            xe(s, :clin, cdata === nothing ? 106 : 105, r.name)      # clin.f:91-98
             break
         elseif k == "CLIMDATA"
             cdata = nothing                              # clin.f:109-111 NATTRS=0, NYEARS=0
             climname = strip(readline(kr.io))          # scenario name (e.g. CGCM3_A2), raw
             fline    = strip(readline(kr.io))           # `*` (inline) or a CSV filename, raw
             kr.record_count += 2                        # clin.f:113/116 IRECNT
-            datalines = String[]
-            if fline == "*"
-                while !eof(kr.io)
-                    ln = readline(kr.io); kr.record_count += 1      # clin.f IRECNT = IRECNT+I2
-                    strip(ln) == "-999" && break
-                    isempty(strip(ln)) && continue
-                    push!(datalines, ln)
-                end
-            elseif !isempty(fline)
-                # file-based CLIMDATA (clin.f:118 OPEN): a CSV filename (quoted fields), resolved relative to
-                # the run cwd (FVS convention). Read all rows (no -999 terminator); parse_climdata filters by
-                # stand_id+scenario and strips the surrounding quotes. Silently skip if the file is absent.
-                if isfile(fline)
-                    for ln in eachline(fline)
-                        isempty(strip(ln)) && continue
-                        push!(datalines, ln)
-                    end
-                    isempty(datalines) && rcdset!(s, 2)                     # clin.f:296-330 FILE READ ERROR
-                else
-                    rcdset!(s, 2)                                           # clin.f:298-301 FILE OPEN ERROR
-                end
+            xe(s, :clin, 210, r.name, climname, nplt, fline)
+            datalines = String[]; i2 = 0; inline = fline == "*"          # i2 = records read (I2)
+            if !inline && !isfile(fline)
+                xw(s, :clin, 299); rcdset!(s, 2)                          # clin.f:298-301 FILE OPEN ERROR
+                continue
             end
-            if !isempty(datalines)
-                # clin.f rejects a block that exceeds MXCLYEARS (resets NATTRS/NYEARS, :162-177) or has no data for the
-                # stand (NYEARS*NATTRS = 0, :190-203) — RCDSET 2 — and reads on to the next CLIMDATA. parse_climdata throws
-                # "TOO MANY YEARS" / "no attribute labels" for the first two.
-                try
-                    cd = parse_climdata(datalines, nplt, climname)
-                    isempty(cd.years) ? rcdset!(s, 2) : (cdata = cd)       # keep the last stand-matching good block
-                catch err
-                    (err isa ErrorException && (occursin("TOO MANY YEARS", err.msg) ||
-                                                occursin("no attribute labels", err.msg))) || rethrow()
-                    rcdset!(s, 2)
-                end
+            src = inline ? kr.io : open(fline)                            # a file is found from the run's directory
+            while !eof(src)
+                ln = readline(src); i2 += 1
+                rstrip(ln) == "-999" && break
+                isempty(strip(ln)) || push!(datalines, ln)
+            end
+            inline || close(src)
+            if isempty(datalines)                                         # clin.f:296-333 FILE READ ERROR
+                xw(s, :clin, 297)
+                inline && (errgro_fatal!(s, 2; irecnt = kr.record_count); return s)
+                rcdset!(s, 2); continue
+            end
+            inline && (kr.record_count += i2)                             # IRECNT = IRECNT+I2
+            tag = strip(first(split(datalines[1], ',')), ['"', ' '])
+            uppercase(first(tag, 5)) == "STAND" || xw(s, :clin, 212, tag)
+            cd = parse_climdata(datalines, nplt, climname)
+            if cd isa Int                                                 # clin.f:157-177
+                xw(s, :clin, 220, cd); rcdset!(s, 2); continue
+            end
+            xe(s, :clin, 291, i2, length(cd.labels), length(cd.years))
+            if isempty(cd.labels) || isempty(cd.years)                    # clin.f:190-203 no data for this stand
+                xw(s, :clin, 2915); rcdset!(s, 2)
+            else
+                cdata = cd
+                (rpt_on(s) && rpt_echo(s)) && _climdata_echo(s, cl, cd)
             end
         elseif linked && haskey(code_of, k)
             code = code_of[k]; v = r.values; pr = r.present
-            if r.parms_field > 0
+            jsp(i) = rpad(s.species.alpha[i], 4)
+            if r.parms_field > 0 && !(code == 2802 && !pr[1])              # (AUTOESTB looks for a date first)
                 kw_parms!(s, r, kr, "CL" * k)
+                s.control.fatal && return s
             else
+                _metric_variant(s.variant) && code == 2802 && (v[3] /= ACRE_TO_HA)    # metric/clim/clin.f:404/429
                 idt = unsafe_trunc(Int32, v[1]); prms = nothing
                 if code == 2802
                     if pr[1]
@@ -3003,11 +3005,18 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                         pr[2] && (cl.aestock = v[2]); pr[3] && (cl.aesntrees = v[3])
                         pr[4] && (cl.nespecies = min(unsafe_trunc(Int32, v[4]), Int32(nspecies(s.variant))))
                         cl.laestb = true
+                        xe(s, :clin, 410, r.name, cl.aestock, cl.aesntrees, cl.nespecies)
                     end
                 elseif code == 2804
-                    pr[1] ? (prms = Float32[pr[2] ? v[2] : cl.mxdenmult]) : pr[2] && (cl.mxdenmult = v[2])
+                    if pr[1]
+                        prms = Float32[pr[2] ? v[2] : cl.mxdenmult]
+                    else
+                        pr[2] && (cl.mxdenmult = v[2])
+                        xe(s, :clin, 610, r.name, cl.mxdenmult)
+                    end
                 else
                     isp = _spdecd_field(s, r, 2); isp === nothing && (isp = -999)
+                    kard = isp == -999 ? _kard3(r.fields[2]) : spkard(s, r.fields[2], isp)
                     inr = 1 <= isp <= nspecies(s.variant)
                     if pr[1]                                       # clin.f:377-385, 474-481: a species group is species 0 here
                         prms = Float32[inr ? isp : 0, v[3]]
@@ -3016,26 +3025,41 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                         rng = isp == 0 ? eachindex(cl.growmult) : (isp:isp)
                         if code == 2803
                             pr[3] && (cl.growmult[rng] .= v[3])
+                            isp == 0 ? xe(s, :clin, 515, r.name, cl.growmult[1]) : xe(s, :clin, 510, r.name, isp, jsp(isp), cl.growmult[isp])
                         else
                             pr[3] && (cl.mortmult[rng] .= v[3]); pr[4] && (cl.mortmult2[rng] .= v[4])
+                            isp == 0 ? xe(s, :clin, 315, r.name, cl.mortmult[1], cl.mortmult2[1]) :
+                                       xe(s, :clin, 310, r.name, isp, jsp(isp), cl.mortmult[isp], cl.mortmult2[isp])
                         end
                     end
                 end
-                prms === nothing || push!(cl.acts, FFEAct(Int32(code), idt, (s.control.acts.seq += Int32(1)), Int32(-1), prms))
+                if prms !== nothing
+                    push!(cl.acts, FFEAct(Int32(code), idt, (s.control.acts.seq += Int32(1)), Int32(-1), prms))
+                    op_new!(s, idt, code, prms)
+                    if code == 2801;     xe(s, :clin, 325, r.name, idt, _ifix(prms[1]), kard, prms[2], prms[3])
+                    elseif code == 2802; xe(s, :clin, 425, r.name, idt, prms[1], _metric_variant(s.variant) ? prms[2] * ACRE_TO_HA : prms[2], _ifix(prms[3]))
+                    elseif code == 2803; xe(s, :clin, 525, r.name, idt, _ifix(prms[1]), kard, prms[2])
+                    else;                xe(s, :clin, 620, r.name, idt, prms[1])
+                    end
+                end
             end
             code == 2802 && _esnoau!(s, r.name)                            # clin.f:437 CALL ESNOAU
         elseif linked && k == "SETATTR"                            # clin.f:534-560
             name = strip(r.fields[1])
             col = cdata === nothing ? nothing : findfirst(==(name), cdata.labels)
             if cdata === nothing
-                errgro!(s, 30)
+                errgro!(s, 30); xw(s, :clin, 810)
             elseif isempty(name) || col === nothing
-                errgro!(s, 4)
+                errgro!(s, 4); xw(s, :clin, 830)
             else
+                old = [i <= length(cdata.years) ? cdata.attrs[i, col] : 0f0 for i in 1:4]
+                xe(s, :clin, 820, r.name, name, old, r.values[2:5])
                 for i in 1:min(length(cdata.years), 4); cdata.attrs[i, col] = r.values[i + 1]; end
             end
-        elseif linked && k != "CLIMREPT"                           # (CLIMREPT: the .out report only)
-            errgro!(s, 1; irecnt = kr.record_count)                # clin.f:60-66 FNDKEY miss
+        elseif linked && k == "CLIMREPT"                           # JCLREF=0: the report of clauestb.f in the main output
+            xe(s, :clin, 710, r.name)
+        elseif linked
+            xnokey!(s, r, kr)                                      # clin.f:60-66 FNDKEY miss
         end
     end
     # Variants built with the exclim.f stubs (AK, ON and the eastern SN/CS/LS/NE builds) have no Climate-FVS: the
@@ -3048,6 +3072,27 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         s.climate = cl
     end
     return s
+end
+
+# clin.f:250-312: the attributes CLIMDATA kept, 14 to a table, and the species without a viability column.
+function _climdata_echo(s::StandState, cl, cd)
+    n = length(cd.labels); used = values(resolve_climate_indices(cd.labels)); sym = [strip(x) for x in cl.plant_symbols]
+    code = map(1:n) do i
+        k = findfirst(==(cd.labels[i]), sym)
+        k !== nothing ? _fI(k, 3) * "=" * rpad(s.species.alpha[k], 4) : i in used ? " *USED* " : " "^8
+    end
+    for i in 1:14:n
+        i2 = min(i + 13, n)
+        xw(s, :clin, 292, rstrip(join(code[i:i2])))
+        xw(s, :clin, 293, [lpad(x, 8) for x in cd.labels[i:i2]])
+        fmt = "(T12,I4,1X" * join(startswith(x, "DE") ? ",F8.2" : isuppercase(x[1]) || !isletter(x[1]) ? ",F8.3" : ",F8.1" for x in cd.labels[i:i2]) * ")"
+        for y in eachindex(cd.years); rpt(s, fmt, cd.years[y], cd.attrs[y, i:i2]); end
+    end
+    none = [i for i in 1:nspecies(s.variant) if !(sym[i] in cd.labels)]
+    isempty(none) && return
+    xw(s, :clin, 2935)
+    for i in none; xw(s, :clin, 294, i, s.species.alpha[i], sym[i]); end
+    return
 end
 
 # The establishment reader of the build: estb/esin.f (the IE family and AK) or strp/esin.f.
@@ -3077,7 +3122,8 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         _metric_variant(s.variant) && _on_metric_decode!(r)    # metric/estb/esin.f field conversions
@@ -4081,7 +4127,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     end
     while true
         r = read_keyword!(kr; fmin = true)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         # canada metric fmin.f (metric/fire/base/fmin.f — linked by BOTH ON and BC): tonnes/ha, cm, m, km/h, degC fields ->
         # imperial in place. BC was missing: MEASURED FVSbc_up YSM029-265 POTFTEMP 59.9 (°C ⇒ 139.82 °F): FVS_PotFire_Cond_Metric
@@ -4512,20 +4559,21 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
     ec.active = true
     _ec_calc!(s)                                           # ECIN: isEconToBe (faithful ECCALC engine state)
     if_block && (ec.calc.if_capture = EconEvent[])         # OPMODE LMODE: event keywords captured as IF templates
+    last = nothing
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        # ecin.f:62-68 only tests for the end of the file, and KEYRDR leaves the arguments alone on STOP: the last card is read again
+        r.status == KW_STOP ? (last === nothing || (r = last)) : (last = r)
+        r.status == KW_EOF && (blk_stop!(s, kr, r); break)
         k = strip(r.name)
         isempty(k) && continue
-        # ecin.f `CASE DEFAULT: CALL ERRGRO(.TRUE.,1)`: a keyword outside ECIN's SELECT CASE list is FVS01 with the record count
-        if !(k in _ECON_KEYWORDS)
-            errgro!(s, 1; irecnt = kr.record_count)
+        if !(k in _ECON_KEYWORDS)                          # ecin.f:648-650 CASE DEFAULT
+            errgro!(s, 1; irecnt = kr.record_count); rcdset!(s, 1)
             continue
         end
-        # Faithful ECIN storage (econ_calc.jl) for the per-cycle ECCALC / FVS_EconSummary engine (a supplemental '&'
-        # rate/duration record is consumed there — ecin.f ratesAndDurations reads it).
-        k == "END" && break
+        k == "END" && (xe(s, :ecin, 150, r.name); break)
         econ_keyword!(s, k, r, kr)
+        s.control.fatal && return
     end
     return
 end
@@ -4538,7 +4586,8 @@ function kw_organon!(s::StandState, kr::KeywordReader)
     c = s.control
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if !(k in _ORIN_KEYWORDS)                     # orin.f:85-92 FNDKEY miss ⇒ ERRGRO(.TRUE.,1)
@@ -4975,9 +5024,13 @@ const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, I
 # PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
 const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:mult, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
+# PARMS inside the ECON block (ecin.f loadParms): PRETEND is fetched in ECSTATUS (before and after CUTS), the others in ECCALC.
+const _ECON_PARMS = Dict("ECPRETEND" => (:econ0, (:econ, Int32(2605))), "ECSPECCST" => (:econ1, (:econ, Int32(2607))),
+                         "ECSPECRVN" => (:econ1, (:econ, Int32(2608))))
 _parms_spec(kw::AbstractString) = haskey(_PARMS_KW, kw) ? _PARMS_KW[kw] :
                                   haskey(_FMIN_PARMS, kw) ? _FMIN_PARMS[kw] :
-                                  haskey(_CLIM_PARMS, kw) ? _CLIM_PARMS[kw] : _ESTAB_PARMS[kw]
+                                  haskey(_CLIM_PARMS, kw) ? _CLIM_PARMS[kw] :
+                                  haskey(_ECON_PARMS, kw) ? _ECON_PARMS[kw] : _ESTAB_PARMS[kw]
 
 """
     kw_parms!(s, rec, kr, kw)
@@ -5334,6 +5387,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # buffers vs keyrdr.f's NF=12. The live oracle FVSon_g16 was rebuilt 2026-09-02 with those buffers
         # at (12) — the base/CA/BC declaration — and now reads every field (ont01: INVYEAR 2004, STDINFO
         # age 15, DESIGN IPTINV 11, NUMCYCLE honoured), so the emulation is gone.)
+        s.control.dm_block_open && blk_stop!(s, kr, rec) && continue             # MISIN's records come through here
         rec.status == KW_EOF && return finish(:eof)
         rec.status == KW_STOP && return finish(:stop)
         kw = strip(rec.name)

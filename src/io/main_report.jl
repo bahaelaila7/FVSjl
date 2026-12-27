@@ -558,6 +558,7 @@ _op_iy(s) = s.control.cycle_year
 function mr_schedule!(s)
     _mrep(s) === nothing && return
     iy = _op_iy(s); n = _op_ncyc(s)
+    op_setup_acts!(s, iy)
     op_expand!(s, n, iy)
     mr_oplist!(s, true)
     op_cset!(s, 1)

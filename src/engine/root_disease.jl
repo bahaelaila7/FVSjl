@@ -1600,7 +1600,8 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
 
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"
@@ -2515,11 +2516,11 @@ function rd_owin!(rd::RootDiseaseState, s::StandState, d, ind1::Vector{Int})
     return (windsp = windsp, isteml = isteml, istemi = istemi, windwl = windwl, windwi = windwi)
 end
 
-# A Fortran F<w>.<d> field read (no decimal point ⇒ implied <d> decimals; blank ⇒ 0).
-function _rd_fread(f::AbstractString, d::Int)
+# A Fortran F<w>.<d> field read (no decimal point ⇒ implied <d> decimals; blank ⇒ 0; not a number ⇒ `bad`).
+function _rd_fread(f::AbstractString, d::Int; bad = 0.0f0)
     s = replace(f, ' ' => ""); isempty(s) && return 0.0f0         # BLANK='NULL'
-    occursin('.', s) && return something(tryparse(Float32, s), 0.0f0)
-    v = tryparse(Int, s); v === nothing && return 0.0f0
+    occursin('.', s) && return something(tryparse(Float32, s), Some(bad))
+    v = tryparse(Int, s); v === nothing && return bad
     return Float32(v) / Float32(10^d)
 end
 

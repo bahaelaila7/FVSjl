@@ -16,13 +16,14 @@ function _xfmt(s, b::Symbol, n::Int)::String
     error("no FORMAT $n in reader $b")
 end
 
+@inline _xon(s) = rpt_on(s) && !s.control.fatal                 # nothing is read or written after ERRGRO(.FALSE.,·)
 "`WRITE(JOSTND,n) list` with FORMAT `n` of reader `b`."
-xw(s, b::Symbol, n::Int, list...) = (rpt_on(s) && rpt(s, _xfmt(s, b, n), list...); nothing)
+xw(s, b::Symbol, n::Int, list...) = (_xon(s) && rpt(s, _xfmt(s, b, n), list...); nothing)
 "`IF(LKECHO)WRITE(JOSTND,n) list`."
-xe(s, b::Symbol, n::Int, list...) = ((rpt_on(s) && rpt_echo(s)) && rpt(s, _xfmt(s, b, n), list...); nothing)
+xe(s, b::Symbol, n::Int, list...) = ((_xon(s) && rpt_echo(s)) && rpt(s, _xfmt(s, b, n), list...); nothing)
 
 "`IF(LKECHO)WRITE(JOSTND,'fmt') list` (a format in the WRITE)."
-xe_fmt(s, fmt::String, list...) = ((rpt_on(s) && rpt_echo(s)) && rpt(s, fmt, list...); nothing)
+xe_fmt(s, fmt::String, list...) = ((_xon(s) && rpt_echo(s)) && rpt(s, fmt, list...); nothing)
 
 # IFIX / INT of a REAL field; ARRAY(i) as read (before the metric conversion some handlers get their fields with).
 _ifix(x)::Int = _ev_ifix(x)
@@ -636,7 +637,41 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         8800 => "(/' *** Backwards coefficients for species: ',A3,' (',I2,') - not used.')",
         9010 => "(' End MISIN: Cycle = ',I5)",
     ),
-    :ecin => Dict{Int,String}(                                   # econ/ecin.f
+    :ecin => Dict{Int,String}(                                   # econ/ecin.f (formats without labels: the line of the WRITE)
+        90 => "(/a8,'   ANNUAL COST OF \$',F7.2,' WILL BE APPLIED FOR: ',a,'.')",
+        94 => "(T12,'APPRECIATION RATE: ',F6.1,'% FOR',i4,' YEARS.')",
+        117 => "(/a8,'   ANNUAL REVENUE OF \$',F7.2,' WILL BE APPLIED FOR: ',a,'.')",
+        139 => "(/a8,'   COST: \$',f5.0,' PER ACRE.')",
+        142 => "(T12,'APPRECIATION RATE: ',F6.1,'% FOR ',i4,' YEARS.')",
+        150 => "(/a8,3x,'END ECONOMIC EXTENSION KEYWORDS.')",
+        172 => "(/a8,'   COST: \$',f5.0,' PER ACRE, FOR: ',a,'.')",
+        208 => "(/a8,'   HARVEST COST: \$',f5.0,' PER ',a,', FOR TREES >= ',f5.1,' AND < ',f5.1,' INCHES DBH.')",
+        303 => "(/a8,'   HARVEST PRICE: \$',f5.0,' PER ',a,' >=',f5.1,' INCHES DIB/DBH FOR SPECIES ',a,'.')",
+        359 => "(/a8,'   BIOMASS CONVERSION FOR SPECIES: ',a,', BASED ON: ',F5.0,' POUNDS PER FT3.')",
+        392 => "(/a8,'   ALL ECON OUTPUT TABLES ARE SUPPRESSED.')",
+        397 => "(/a8,'   ECON LOG STOCK VOLUME/VALUE TABLE IS SUPPRESSED.')",
+        419 => "(/a8,'   COST: \$',f5.0,' PER ACRE FOR:',a,'.')",
+        445 => "(/a8,'   PRE-COMMERCIAL THINNING  DEFINED AS REMOVALS <',F6.0,1x,a,' VOLUME PER ACRE AND  QMD < ',F4.1,' INCHES.')",
+        476 => "(/a8,'   PCT COST: \$',f5.0,' PER ',a,', FOR TREES >= ',f5.1,' AND < ',f5.1,' INCHES DBH.')",
+        497 => "(a8,'   PLANTING COSTS UNITS ',i2,' PREVIOUSLY SET, RECORD # IGNORED: ',i4)",
+        520 => "(/a8,'   COST: \$',f5.0,' PER ',a)",
+        551 => "(/a8,'   PRETEND MODE DELAYED',i4,' YEARS, CONTINUING FOR',i4,' YEARS')",
+        555 => "(/a8,'   PRETEND MODE STARTS YEAR/CYCLE: ',i4,', CONTINUING FOR',i4,' YEARS ')",
+        581 => "(/a8,3X,'\$',f5.0,' SPECIAL COST INCURRED FOR: ',a,', IN YEAR/CYCLE: ',i4)",
+        608 => "(/a8,3X,'\$',f5.0,' SPECIAL REVENUE ACCRUED FOR: ',a,', IN YEAR/CYCLE: ',i4)",
+        632 => "(/a8,'   ECON START YEAR DELAYED',i4,' YEARS, DISCOUNT RATE:',f5.1,'%, Known SEV: \$ ',a,', SEV will be computed: ',a)",
+        639 => "(/a8,'   ECON START YEAR/CYCLE: ',i4,', DISCOUNT RATE:',f5.1,'%, Known SEV: \$ ',a,', SEV will be computed: ',a)",
+        727 => "(/8x,'   ERROR READING SUPPLEMENTAL RATES & DURATIONS RECORD')",
+        741 => "(/8x,'   ILLEGAL ENTRY IN VALUE RATE CHANGE, RECORD:',i4,', ALL RATE CHANGES ARE IGNORED.')",
+        744 => "(8x,'PARAMETERS ARE: ',a80)",
+        797 => "(/a12,1x,a8,'   KEYWORD FAILED TO REGISTER ON EVENT MONITOR, RECORD: ',i4)",
+        811 => "(/a12,1x,a8,'   KEYWORD IGNORED, CYCLE/YEAR NEGATIVE OR MISSING, RECORD: ',I4)",
+        815 => "(/a12,1x,a8,'   KEYWORD IGNORED, UNIT-OF-MEASURE INCORRECTLY SPECIFIED, RECORD: ',i4)",
+        819 => "(/a12,1x,a8,'   KEYWORD IGNORED, NO OR NEGATIVE COST/PRICE/VALUE ENTERED, RECORD:',i4)",
+        823 => "(/a12,'# ',a8,' KEYWORDS ENTERED EXCEEDS MAXIMUM, RECORD',i4,' IGNORED.')",
+        827 => "(/a12,1x,1x,a8,'   KEYWORD IGNORED, MAX # KEYWORDS EXCEEDED FOR THIS SPECIES: ',a,', UNITS-OF-MEASURE: ',a,', & DIAMETER CLASS:',f5.1,', RECORD:',i4)",
+        833 => "(/a12,1x,1x,a8,'   KEYWORD IGNORED, VALUES PREVIOUSLY SET FOR THIS SPECIES: ',a,', UNITS-OF-MEASURE: ',a,', & DIAMETER CLASS:',f5.1,', RECORD:',i4)",
+        839 => "(/a12,1x,a8,'   KEYWORD IGNORED, VALUES PREVIOUSLY SET FOR THIS SPECIES: ',a,', RECORD:',I4)",
     ),
     :clin => Dict{Int,String}(                                   # clim/base/clin.f
         105 => "(/A8,'   CLIMATE EXTENSION ACTIVE, END OF OPTIONS.')",
@@ -670,7 +705,7 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         2935 => "(/,'********   CLIMATE WARNING: SPECIES WITHOUT ATTRIBUTES:')",
     ),
     :clin_m => Dict{Int,String}(                                   # metric/clim/clin.f
-        106 => "(/A8,'   CLIMATE EXTENSION MISSING REQUIRED DATA ''AND IS NOT ACTIVE. END OF OPTIONS.')",
+        106 => "(/A8,'   CLIMATE EXTENSION MISSING REQUIRED DATA AND IS NOT ACTIVE. END OF OPTIONS.')",
         410 => "(/A8,'   TURN ON AUTOMATIC ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',F6.2,' PERCENT; BASE NUMBER OF " *
             "TREES/HA TO ADD ',F6.2/T12,'MAXIMUM NUMBER OF SPECIES TO ADD =',I3)",
         425 => "(/A8,'   DATE/CYCLE=',I5,' TURN ON AUTOMATIC ESTABLISHMENT IN THE CLIMATE MODEL. STOCKING THRESHOLD= ',F6.2,' " *
@@ -945,3 +980,24 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
         2678 => "(/,A8,'   INVALID OUTBREAK SCHEDULING OPTION. FIELD 1 VALUE MUST BE 1, 2, 3 OR 4.')",
     ),
 )
+
+# The activities fvs.f:144-151 adds between the keywords and OPEXPN: ECSETP (ecsetp.f:32-35) starts ECON in the first year when no
+# STRTECON card did.
+function op_setup_acts!(s, iy)
+    ec = s.econ
+    ec !== nothing && ec.active && ec.calc !== nothing && ec.calc.econ_start_year == -9999 && op_new!(s, iy[1], 2609, (0f0, 0f0, 0f0))
+    return
+end
+
+"""
+    blk_stop!(s, kr, r)
+
+STOP and the end of the file inside an extension's block. Every reader but ECIN answers any KODE of KEYRDR it cannot use alike
+(fmin.f:109-115, rdin.f:266-269, esin.f:103-108, …): a STOP is FVS06 and the reader goes on (true); the end of the file is FVS02,
+which ends the run.
+"""
+function blk_stop!(s, kr, r)
+    r.status == KW_STOP && (errgro!(s, 6; irecnt = kr.record_count); return true)
+    r.status == KW_EOF && errgro_fatal!(s, 2; irecnt = kr.record_count)
+    return false
+end
