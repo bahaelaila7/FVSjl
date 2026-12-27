@@ -10,7 +10,10 @@
 #   {bc,on}_multi   five stands: ON keeps /CFIMCOM/ from stand to stand, BC sets it again
 #   {bc,on}_wind0, bc_bare, bc_moist0, on_duffwet  no wind, no trees, moisture 0, negative consumption: the shipped code stops
 #   bc_fmod2        two fuel models
-#   {bc,on}_wet, cr_wet  a fire that does not carry: Fire_Type '*NOT_SET', EXPOSR of the last FMPOFL
+#   {bc,on}_wet, cr_wet, sn_wet  a fire that does not carry: Fire_Type '*NOT_SET', EXPOSR of the last FMPOFL
+#   bc_wetps, cr_wetpm  the same with PSBURN 50 % (USECFIM) and with POTFMOIS different in the two scenarios
+#   bc_hot, bc_hotpot  45 C, POTFTEMP 5 C, steps chosen so that the fire (hot) or the severe potential fire (hotpot) ignites the
+#                   canopy at 45 C but not at 21 C or 5 C: FMPOFL gives CFIM the temperature of the fire (fmpofl.f)
 #   bc_lastmodel    FLAG(1) is the last fuel model's (fmfint.f:185)
 #   bc_pmsev        POTFMOIS for the severe scenario only: FVS_PotFire_Cond_Metric keeps the defaults (metric fmpofl.f:324)
 #   bc_salvage, bc_bare, bc_lastmodel  BC's 8-argument FMSVL2 in FMSCUT and FMSALV
@@ -83,6 +86,13 @@ end
     @test s.control.cfim.input[22] == 0.8f0
 end
 
+@testset "buildup index" begin                        # canada/fire/bc/fmcons.f:104-116 compiled alone (gfortran-16): moisture, DC, BUI
+    for (m, dc, bui) in ((0.2f0, 20f0, 0x4385ABCE), (0.8f0, 50f0, 0x42845550), (1f0, 300f0, 0x4295F3B2), (1.5f0, 100f0, 0x4211BABA),
+                         (2f0, 20f0, 0x41974D26))
+        @test FVSjl._cfim_bui(m, dc) === reinterpret(Float32, bui)
+    end
+end
+
 @testset "USECFIM / CFIMCALC limits" begin          # metric/fire/base/fmin.f options 55 and 56
     c = FVSjl.CfimState(); FVSjl.cfim_init!(c, FVSjl.variant_from_code("BC"))
     FVSjl.cfim_cfimcalc!(c, (; present = [true, true, true], values = [0.5, -3.0, 0.0]))
@@ -109,7 +119,7 @@ end
 end
 
 @testset "USECFIM / CFIMCALC, all tables vs FVS{bc,on}_cfim" begin
-    @test length(_CFT_CASES) == 30
+    @test length(_CFT_CASES) == 35
     d = mktempdir()
     types = Set{String}()
     for c in _CFT_CASES

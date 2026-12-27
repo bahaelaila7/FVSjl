@@ -4,7 +4,7 @@ Run from this directory:  python3 make_goldens.py [oracle dir of bc and on [orac
 bc and on need FVS<v>_cfim: the strict build with docs/patches/livecrash_cfim.patch. The shared FVS<v>_up stop at the USECFIM card
 (its echo) and take the seed of the ignition integral from the clock. To build them, apply the patch to the strict sources, compile
 fire/cfim/*.cpp (g++-16 -fPIC -DANSI -DCMPgcc -Dunix) and metric/fire/base/fmin.f like the rest of the variant and link again.
-Each case <name>.key.in (variant = the name's prefix) runs with {bc,on}_stands.db (make_stands.py) and ../kwmethods/{ie,cr}_stands.db;
+Each case <name>.key.in (variant = the name's prefix) runs with {bc,on}_stands.db (make_stands.py) and ../kwmethods/{ie,cr,sn}_stands.db;
 @OUT@ is the output database. Writes <case>.sum.save and tables.sha256 (one line per case x output table but FVS_Cases: SHA-256
 over the rows ordered by every column, CaseID excluded, FVS_Error in rowid order; REAL as big-endian IEEE-754 double hex, INTEGER
 decimal, TEXT verbatim, NULL 'N'; 'absent' without the table). kernel.save: see kernel_harness.cpp."""

@@ -1989,7 +1989,7 @@ Test: case `bc_pmsev`. Upstream draft fvs-40 (not posted).
 FLAG(1) = 1 (dead fuel too moist to spread flame) makes FMBURN skip mortality and consumption, but each fuel model clears it. So the last weighted model
 decides, however small its weight. The fire is still reported, with Fire_Type `*NOT_SET` and the EXPOSR of the last FMPOFL. FVSjl did not carry
 a fire as soon as any model was too wet. A possible fix, which lets the fire burn when any model spreads: `docs/patches/fmfint_flag1_reset.patch`.
-Tests: cases `bc_lastmodel`, `cr_wet`. Upstream draft fvs-41 (not posted).
+Tests: cases `bc_lastmodel`, `cr_wet`, `cr_wetpm`, `sn_wet`. Upstream draft fvs-41 (not posted).
 
 **Divergence from stock FVS:** none.
 
