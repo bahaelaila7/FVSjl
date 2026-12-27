@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+# selected stands get a salvage, a thinning and a fire five years after the selection; the others get a fertilizer
+import csv,shutil,glob
+o=''
+for i,x in enumerate(list(csv.reader(open('PPE_ActualSelections.txt')))[1:]):
+    y=int(x[1]); o+=x[0].strip()+'\n'
+    if x[2].strip()=='2': o+='226 %d 6 100. 0.9 0. 999. 0. 999.\n'%(y+10)+('2506 %d 6 10. 2. 70. 1. 80. 1.\n'%y if y==2000 else '')
+    else: o+='94 %d 4 0. 1.5 0. 999.\n'%y
+    if i==2: o+='850 %d 0\n'%y
+    o+='End\n'
+shutil.copy('PPE_ActualSelections.txt','act_%d.txt'%len(glob.glob('act_*.txt')))
+open('PPE_MoreActivities.txt','w').write(o)

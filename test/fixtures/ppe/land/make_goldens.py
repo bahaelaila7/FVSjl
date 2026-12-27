@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""make_goldens.py [cases]: the reference reports (<case>.ref) of the landscape cases.
+
+EC cases: FVSppe, the East Cascades program of 2014 (last source with PPE, parent of commit bc6e2377), built privately with three
+repairs: EVALSO gets LKECHO (evtact.f), PPAUSE writes what PPEGET reads (ppause.f), fmpphv.f is back. v_<variant>_* : the programs of the
+other variants, FVSpp<variant>, from the same tree. q8b restores the run that q8 pauses, so it runs in the same directory.
+"""
+import glob,os,shutil,subprocess,sys
+H=os.path.dirname(os.path.abspath(__file__)); W='/workspace/.postswap/ppe1227/gold'; P='/workspace/.fvsup/tmp/ppe1227'
+cases=sys.argv[1:] or sorted(os.path.basename(f)[:-4] for f in glob.glob(H+'/*.key'))
+for c in cases:
+    w=f'{W}/{c}'; v=c.split('_')[1] if c.startswith('v_') else ''
+    exe=f'{P}/v/FVSpp{v}' if v else f'{P}/FVSppe_rd' if c=='r1' else f'{P}/FVSppe'
+    extra=[f'{W}/q8/f94',f'{W}/q8/f95'] if c=='q8b' else []
+    env=dict(os.environ,PBIN=H+'/tools')
+    print(c,subprocess.run([sys.executable,H+'/run_reference.py',exe,f'{H}/{c}.key',H+(f'/{v}pp.tre' if v else '/ecpp.tre'),w]+extra,env=env,capture_output=True,text=True).stdout.split(' {')[0])
+    t=open(w+'/e.out',errors='replace').read().replace('\r','').split('\n')
+    open(f'{H}/{c}.ref','w').write('\n'.join(l.rstrip() for l in t))
+    for x in sorted(glob.glob(w+'/sel_*.txt')+glob.glob(w+'/act_*.txt')+glob.glob(w+'/PPE_MoreActivities.txt')):
+        shutil.copy(x,f'{H}/{c}.{os.path.basename(x)}')
