@@ -19,7 +19,11 @@ STRICT = '/workspace/.fvsup/tmp/strict'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
 
-NOTRAP = {'ak_m', 'ec_m', 'ec_m2', 'ie_m', 'ie_m2', 'oc_m', 'op_m', 'wc_m', 'so_def', 'so_f'}
+# Species without a carbon factor (SO 478, AK LS): CARBFACTOR is a local that is never set (upstream issue 111), so the columns
+# made with it hold whatever was in memory. They are left out of the hashes of these cases, in test_fiavbc.jl too.
+NOCARB = {'so_r5', 'so_r7', 'so_all', 'so_mb'}
+CARB = {'CarbFrac', 'MerchCarb', 'SawCarb', 'RMerchCarb', 'RSawCarb'}
+NOTRAP = NOCARB | {'ak_m', 'ec_m', 'ec_m2', 'ie_m', 'ie_m2', 'oc_m', 'op_m', 'wc_m', 'so_def', 'so_f'}
 NOTRAP_SO = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')
 
 def field(v):
@@ -27,8 +31,8 @@ def field(v):
     if isinstance(v, float): return struct.pack('>d', v).hex()
     return str(v)
 
-def table_hash(c, table):
-    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID']
+def table_hash(c, table, skip=()):
+    cols = [r[1] for r in c.execute(f"pragma table_info({table})") if r[1] != 'CaseID' and r[1] not in skip]
     if not cols: return 'absent'
     h = hashlib.sha256()
     order = 'rowid' if table == 'FVS_Error' else ','.join(cols)
@@ -59,7 +63,7 @@ with tempfile.TemporaryDirectory() as td:
         c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
         tabs = {r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'}
         for t in sorted(tabs | {'FVS_Error'}):
-            lines.append(f'{case} {t} {table_hash(c, t)}')
+            lines.append(f'{case} {t} {table_hash(c, t, CARB if case in NOCARB else ())}')
 open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
 # nvbc_drv.f: NVBC called directly (the 4-digit-species VOLEQ path no FVS build reaches), linked against the objects of
 # the strict SN oracle (main.o replaced by the driver); its output (hex REALs) is nvbc_drv.golden.
@@ -71,4 +75,11 @@ with tempfile.TemporaryDirectory() as td:
                     '-lpthread', '-ldl'], check=True)
     out = subprocess.run(f'ulimit -c 0; {td}/drv', shell=True, check=True, capture_output=True, text=True).stdout
     open(os.path.join(here, 'nvbc_drv.golden'), 'w').write(out)
+# ecoprov_drv.f: NVB_EcoProv for every region, forest and district, and NVB_AvgCR for every division.
+with tempfile.TemporaryDirectory() as td:
+    subprocess.run(['gfortran-16', '-c', '-std=legacy', '-w', os.path.join(here, 'ecoprov_drv.f'), '-o', f'{td}/drv.o'], check=True)
+    subprocess.run(['gfortran-16', '-o', f'{td}/drv', f'{td}/drv.o', *objs, f'{STRICT}/shims/isoc23_shim.o',
+                    '-lpthread', '-ldl'], check=True)
+    out = subprocess.run(f'ulimit -c 0; {td}/drv', shell=True, check=True, capture_output=True, text=True).stdout
+    open(os.path.join(here, 'ecoprov_drv.golden'), 'w').write(out)
 print('\n'.join(lines))
