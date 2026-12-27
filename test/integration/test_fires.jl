@@ -2,11 +2,12 @@
 # (test/fixtures/fires/make_goldens.py): .sum and every output table.
 #   ie_three, ie_psburn40, ie_duffwet, ie_nocarry  the BurnPrep of the tally after a fire is the EXPOSR of the fire's own FMCONS
 #                   (MOISTURE card, PSBURN 40 %, 0 % at 180 % duff moisture); a fire that does not carry books none
+#   ie_latewet      the same 0 % BurnPrep more than 20 years after the inventory, where the default site preparation would apply without it
 #   cr_three, sn_three  the last fire does not carry: BURNYR, and with it the fast fall of old snags, stays at the fire before
 #   ls_three        suckers written to slots an ESCPRS vacated keep its HT2TD (Ht2TDCF / Ht2TDBF)
-#   sn_moist25      1000-hour moisture 25 %: a fuel model with weight 1E-7 is reported and decides FLAG(1)
+#   sn_moist25      1000-hour moisture 25 %: a fuel model with weight 1E-7 is reported and decides FLAG(1); _severe: the same in the severe potential fire, which does not list it
 #   so_nocarry, so_activity  EXPOSR of the last FMPOFL in SO, natural and activity fuels (without a POTFIRE request)
-#   wc_pile, wc_pile_nocarry  FVS_Consumption adds the PILEBURN of the year to the fire
+#   wc_pile, wc_pile_nocarry  FVS_Consumption adds the PILEBURN of the year to the fire (one that carries, one that does not)
 #   ie_fuelmodl_bad, _norec  unreadable supplemental record / the next keyword in its place: FVS04, the card is dropped
 #   ie_fuelmodl_order  weights not in descending order, date 1.7
 #   ie_defulmod_*   unreadable record, model 300, no model, S/V < 0, moisture of extinction 1.5: FVS04; ok: applied
@@ -41,7 +42,7 @@ for l in eachline(joinpath(_FRT_DIR, "tables.sha256"))
 end
 
 @testset "successive fires, PILEBURN + SIMFIRE, fuel model records vs FVS<v>_up" begin
-    @test length(_FRT_CASES) == 22
+    @test length(_FRT_CASES) == 24
     d = mktempdir()
     for c in _FRT_CASES
         vc = split(c, '_')[1]; stands = "$(vc)_stands.db"
