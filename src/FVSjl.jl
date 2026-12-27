@@ -383,6 +383,7 @@ include("engine/wpbr.jl")                 # White Pine Blister Rust (WPBR) — c
 include("engine/lpmpb.jl")                # Mountain Pine Beetle (LPMPB) — keyword reader + deterministic Cole rate-of-loss core (bit-exact) + gated mortality seam
 include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics path (GARBEL/SURFCE/MPBMOD epidemic) — deterministic, dump-replay validated
 include("engine/wsbwe.jl")                # Western Spruce Budworm (WSBWE) — beachhead: BWERAN RNG (bit-exact) + WSBW keyword reader (inert; defoliation effect seam deferred)
+include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
 include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr) — beachhead: CVCW crown-area dump-replay bit-exact; report path deferred (report-only, no RNG, INERT)
 include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
 include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE harness, USER-approved): BMDBHC + WwpbStand state + BMSDIT FVS→BM bridge (additive/inert until seam)

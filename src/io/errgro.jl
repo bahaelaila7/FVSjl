@@ -48,7 +48,8 @@ ext_stub_keywords(::AbstractVariant) = ()
 # Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the ones whose FVS code was found correct
 # (DFB, BRUST, MPB rate-of-loss, WSBW DEFOL) in the western variants and follows live's rejection (FVS11, block unread) for
 # those that are defective or untested in FVS: DFTM (Douglas-fir tussock moth), BMIN (Westwide Pine Beetle; exbm.f BMIN itself
-# stops live, it writes to an unopened unit), and the options POPDYN (MPB) and GENDEFOL (WSBW).
+# stops live, it writes to an unopened unit), and the options POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW; bwesit.f:60 takes SETPRBIO's
+# 2-year and remaining values for the 1- and 2-year ones and the remaining one from whatever WK3(6) holds).
 # docs/FVS_SOURCE_BUGS.md "Insect models". The ported code stays reachable through `with_disabled_insects`.
 disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
 

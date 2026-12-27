@@ -219,17 +219,14 @@ END
         badf9  = reinterpret(Float32, 0x41B78CB8)
         n = length(recs)
         old_tpa = copy(df_tpa)
-        t = (tpa = copy(df_tpa),)          # WK2_before = 0 (t.tpa == old_tpa) ⇒ WK2_after = TAMORT
-        _F.dfb_mrt!(t, old_tpa, collect(1:n), df_dbh, df_tpa, dfkill, badf9, false, 0.0f0)
-        # Compare the SURVIVING TPA the engine stores (old_tpa − TAMORT). Recovering WK2 as
-        # old_tpa − t.tpa would lose a ULP (Float32 catastrophic cancellation), so assert the
-        # stored t.tpa against old_tpa − TAMORT_gold — how DFBMRT applies WK2 to PROB.
+        wk2 = zeros(Float32, n)
+        _F.dfb_mrt!(wk2, df_tpa, df_dbh, collect(1:n), dfkill, badf9, false, 0.0f0)
         for k in 1:n
             if recs[k][3] === nothing
-                @test t.tpa[k] == old_tpa[k]   # DBH < 9″ (DCLAS < 5): untouched
+                @test wk2[k] == 0f0            # DBH < 9″ (DCLAS < 5): untouched
             else
                 tamort = reinterpret(Float32, parse(UInt32, recs[k][3]; base=16))
-                @test t.tpa[k] == old_tpa[k] - tamort   # WK2 == TAMORT, bit-exact
+                @test wk2[k] == tamort
             end
         end
     end
@@ -377,8 +374,12 @@ END
         pct  = Float32[_fd(r[3]) for r in WIN]; ht  = Float32[_fd(r[4]) for r in WIN]
         dbh  = Float32[_fd(r[5]) for r in WIN]; prob = Float32[_fd(r[6]) for r in WIN]
         wk2  = Float32[_fd(r[7]) for r in WIN]
-        df9kil, telig = _F.dfb_win_kernel!(species, dbh, ht, prob, pct, wk2,
-                                           _F._DFB_IFVSSP_IE, 80.0f0, 20.0f0, 0.8f0, 0.0f0, 3, 23)
+        order = sortperm(species; alg = MergeSort)
+        isct = zeros(Int32, 23, 2)
+        for sp in unique(species)
+            isct[sp, 1] = findfirst(j -> species[j] == sp, order); isct[sp, 2] = findlast(j -> species[j] == sp, order)
+        end
+        df9kil, telig = _F.dfb_win_kernel!(order, isct, dbh, ht, prob, pct, wk2, _F._DFB_IFVSSP_IE, 80.0f0, 20.0f0, 0.8f0, 0.0f0, 3)
         @test _hex(telig)  == "41F6CA95"           # TELIG 30.848917
         @test _hex(df9kil) == "412E5589"           # DF9KIL = OKILL 10.895883
         # eligible (PCT≥80, HT>20) WK2 after windthrow: DF recs 15/17/22, GF 21, LP 1.
@@ -404,10 +405,10 @@ END
         df_dbh = Float32[_fh(r[1]) for r in recs]; df_tpa = Float32[_fh(r[2]) for r in recs]
         wk2in  = Float32[_fd(r[3]) for r in recs]
         old_tpa = copy(df_tpa)
-        t = (tpa = Float32[old_tpa[i] - wk2in[i] for i in 1:n],)
-        _F.dfb_mrt!(t, old_tpa, collect(1:n), df_dbh, df_tpa, _fh("41A9B72E"), _fh("41B78CB8"), false, 10.895883f0)
+        wk2 = copy(wk2in)
+        _F.dfb_mrt!(wk2, df_tpa, df_dbh, collect(1:n), _fh("41A9B72E"), _fh("41B78CB8"), false, 10.895883f0)
         for i in 1:n
-            @test t.tpa[i] == old_tpa[i] - _fh(recs[i][4])   # surviving TPA = PROB − WK2(windthrow+DFB)
+            @test wk2[i] == _fh(recs[i][4])
         end
     end
 

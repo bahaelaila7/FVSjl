@@ -61,6 +61,7 @@ function setup_growth!(s::StandState)
     esfltr_best_trees!(s)                # ESFLTR best trees (esfltr.f:72-181): an inventory TALLYONE's IDSDAT + IESTAT flags
                                          # (small-tree TPACRE + per-point overstory BAAINV) BEFORE any growth
     root_disease_setup!(s)               # WRD fvs.f RDMN1 init seam — inert unless an RDIN block is active
+    mpb_sdlp!(s)                         # fvs.f:173 MPSDLP — INVMORT's infested and dead trees from the damage codes
     dfb_setup!(s)                        # DFB fvs.f DFBSCH init seam — RANSCHED auto-schedule; inert unless a DFB block is active
     dftm_schedule!(s)                    # DFTM DFTMGO→INSCYC seam — force the outbreak cycle to TMBASE=5yr; inert unless a DFTM MANSCHED outbreak is due
     wpbr_setup!(s)                       # WPBR fvs.f BRSETP init seam — per-tree canker init; inert unless a BRUST block is active with a host pine
@@ -847,6 +848,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              post_fire::Union{Nothing,Function} = nothing,
                              book_snags::Bool = true,
                              mis_fire::Bool = false,
+                             insects::Bool = false,
                              full_prob_out::Union{Nothing,Vector{Float32}} = nothing,
                              fkv_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
@@ -869,7 +871,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # and MAX-combine it into WK2 after the spread below (MEASURED FVSec_g16 1287295274290487 SIMFIRE 2032: WL DMR 4→5,
     # live kill 13.7% = rate(DMR 5), jl 8.0% = rate(DMR 4) from the pre-spread combine inside MORTS).
     dm_prev = s.control.dm_mrt_defer
-    mis_fire && (s.control.dm_mrt_defer = true)
+    (mis_fire || insects) && (s.control.dm_mrt_defer = true)
     mortality!(s, s.variant; fint = fint, book_snags = false)  # MORTS on the un-tripled stand
     s.control.dm_mrt_defer = dm_prev
     mk   = _morts_wk2(s, pre, nrec)                            # per-ORIGINAL density+bkgd+cap kill (MORTS WK2 itself)
@@ -888,7 +890,9 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # gradd.f:96 MISTOE (spread → MISINF) runs on the tripled, full-PROB records BEFORE gradd.f:118 FMMAIN's burn, so its
     # draws precede FMBURN/FMEFF's (MEASURED FVSem_g16 196378260020004 SIMFIRE 2022: jl spread after the burn ⇒ the
     # burn and FMPTRH drew from a shifted stream, PTorch_Sev 0.23130 vs live 0.18498, every later cycle off).
-    if mis_fire
+    if insects                                                 # gradd.f:63-108 MPBCUP … MISTOE … BWECUP on WK2
+        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing)
+    elseif mis_fire
         _dm_spread!(s; fint = fint)
         dm_misinf!(s)
         # mistoe.f:522 MISMRT → mismrt.f:191 WK2 = MAX(WK2, PROB·rate(post-spread DMR)) on the tripled full-PROB list
@@ -1094,6 +1098,7 @@ function latch_itrn_grincr!(s::StandState)
         # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
         # 60.70/60.70 ⇒ a different crown-shape score, DMINF off from cycle 2, 2048 .sum Ht/MCuFt off).
         _bc_newsi(s) && dm_oldtpa!(s)
+        wsbwe_oldtpa!(s)                                   # grincr.f:291/295 OLDTPA=TPROB, ORMSQD=RMSQD for BWEBMS
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
         # at fvs.f:346 before the cycle loop: rd_mn1_compress! seeds it on the inventory records just before its COMPRS,
@@ -1422,9 +1427,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
     # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
     dftm_predict!(s)
-    # MPSVDG (mpgr.f): save the pre-growth DG for the LPOPDY MPGR resistance, BEFORE diameter_growth!
-    # overwrites diam_growth. Inert unless an LPOPDY MPB block is active.
-    s.mpb !== nothing && mpb_svdg!(s)
+    ins = insect_go!(s, fint)              # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
     # IE cycle-1 WK1 dub (dgdriv.f:755-795 LSTART "DUB IN DBH INCREMENT FOR TREES ON WHICH IT WAS NOT
@@ -1578,7 +1581,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # FIRE cycle (FVS): MORTS on the originals → TRIPLE → fire on the tripled set → FMKILL MAX-combine.
     # mortality_and_fire! does that internally and returns its OMORT + `tripled` so we don't TRIPLE twice;
     # the NON-fire path keeps MORTS-then-TRIPLE here (VARMRT must see the un-tripled ITRN records).
-    s.control.dm_mrt_defer = mis_post
+    s.control.dm_mrt_defer = mis_post || ins
     # MISTOE post-TRIPLE seam (mis_post, below): FVS books the cycle's snags at FMKILL(2) (gradd.f → FMSADD(YEAR,4))
     # from the FINAL post-TRIPLE WK2 — AFTER MISMRT has MAX-combined the dwarf-mistletoe kill (mistoe.f:522). Booking
     # inside mortality! (pre-TRIPLE, pre-MISMRT) dropped every DM-killed tree from the snag pools (EM 196378260020004
@@ -1593,14 +1596,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # RDTREG (gradd.f:131), whose RDEND (rd/rdend.f) raises WK2 by the RD kill — booking inside MORTS dropped every
     # RD-killed tree from the snag pools (MEASURED FVStt_up TT RRTYPE 3 + SNAGOUDB, 2021 deaths: 9.9497 snags/ac live
     # vs 9.1908 jl; RD_Sum Mort_TPA 0.996). Gated on rd_stand so a no-RD stand keeps its MORTS-time booking.
-    post_book = !fire_cyc && (stash !== nothing || rd_stand)
+    post_book = !fire_cyc && (stash !== nothing || rd_stand || ins)
     # Fire cycle on a WRD stand: FMKILL(2) books SNGNEW = WK2−FIRKIL (fmkill.f:119-123) with RDEND's WK2, so the
     # booking waits for RDEND too (FIRKIL per record handed back in rd_fk).
     rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
-                                           mis_fire = mis_defer && !mis_post, full_prob_out = rd_fp, fkv_out = rd_fk)
+                                           mis_fire = mis_defer && !mis_post, insects = ins, full_prob_out = rd_fp, fkv_out = rd_fk)
     s.control.fatal && return _FATAL_GROW            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
@@ -1626,6 +1629,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         end
     end
     s.control.dm_mrt_defer = false
+    if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
+        wk2i = _morts_wk2(s, old_tpa, nlive)
+        @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
+        insect_gradd!(s, wk2i, fint)
+        kb = s.scratch.mort_killed
+        length(kb) < nlive && resize!(kb, nlive)
+        @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
+    end
     # WRD rd/rdend.f: reconcile the RD infected-tree kill (RRKILL) with FVS's just-applied
     # MORTS WK2 (= old_tpa − t.tpa) and re-apply the RD-adjusted WK2 — FVS runs RDEND at
     # MORTS time (GRINCR MORTS → GRADD RDTREG/RDEND). Non-fire, non-tripled RD path only;
@@ -1637,16 +1648,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # mortality_and_fire! left in t.mort_pa — PROB−survivor rounds to the survivor's ULP.
         wk2_rd = fire_cyc ? Float32[t.mort_pa[c] for c in 1:t.n] : _morts_wk2(s, old_tpa, t.n)
         rd_wk2 = rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = wk2_rd)   # RDEND (un-tripled path only; tripled RD runs post-triple below)
-    end
-    # DFB dfb/dfbdrv.f (DFBDBH→DFBMOD→DFBMRT) gated by DFBGO: on a cycle with a scheduled Douglas-fir
-    # Beetle outbreak, raise the large-DF WK2 mortality to MAX(background, DFKILL). FVS calls DFBDRV in
-    # GRADD after MORTS has set WK2 (gradd.f:74), so this sits with the RD seam, on the non-tripled
-    # cycle stand, reading cycle-start old_tpa/DBH. Inert (no-op, byte-identical) unless a DFB block is
-    # active and an outbreak is due this cycle.
-    if !tripled && s.dfb !== nothing && s.dfb.active
-        dfb_win!(s, old_tpa)               # DFBWIN windthrow (gradd.f:72) — WK2 windthrow kill + OKILL feed, BEFORE DFBDRV
-        dfb_apply!(s, old_tpa, fint)       # DFBDRV (gradd.f:74)
-        s.dfb.okill = 0.0f0                # DFBMRT clears OKILL each cycle; guard leaks if DFBDRV early-returns
     end
     # DFTM tmcoup.f (GARBEL→DFTMOD→mortality+growth-loss+top-kill) gated by DFTMGO: on a scheduled
     # tussock-moth outbreak, raise host WK2 mortality and reduce DG/HTG + apply top-kill. FVS calls
@@ -1695,24 +1696,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             wwpb_apply!(s, old_tpa, fint)
         end
     end
-    # LPMPB (Mountain Pine Beetle, lpmpb/*.f): stand-level Cole rate-of-loss
-    # mortality (MPBGO→MPBCUP→COLDRV, gradd.f:63). Inert (byte-identical) unless an
-    # MPB block is active, a scheduled outbreak (OPFIND 555) is due this cycle, the
-    # variant has a lodgepole host, and the stand meets the MPBER minimum condition.
-    if !tripled && s.mpb !== nothing && (s.mpb::MpbState).active
-        mpb_apply!(s, old_tpa, fint)
-    end
-    # WSBWE (Western Spruce Budworm, wsbwe/*.f): stand-level DEFOL defoliation
-    # (BWEGO→BWECUP→BWEDR→BWEDAM/BWEPDM, grincr.f:414 / gradd.f:108). The reader is
-    # ported and the deterministic payload kernels (wsbwe_rdds/wsbwe_rhtg/wsbwe_mort_pr)
-    # are dump-replay validated bit-exact vs FVSem_wsbwe. INERT: wsbwe_apply! early-
-    # returns until the BWESIT→BWEAGE→BWEDEF→BWEDAM foliage/PRBIO feeder + the BWEPDM
-    # per-tree apply (draws the damage RNG) are ported (scratchpad/wsbwe/HANDOFF.md
-    # "NEXT CHUNKS"), so this projects byte-identically even when the gate fires.
-    if !tripled && s.wsbwe !== nothing && (s.wsbwe::WsbweState).active &&
-       wsbwe_go(s.wsbwe::WsbweState)
-        wsbwe_apply!(s, old_tpa, fint)
-    end
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
     _wk2_trip(wk2_u, nl) = (v = zeros(Float32, 3nl);
                             @inbounds(for i in 1:nl; v[i] = wk2_u[i] * 0.60f0; v[nl+2i-1] = wk2_u[i] * 0.25f0;
@@ -1750,9 +1733,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]
             # PPE BMPPIN: BMSDIT (end of GRINCR) and BMKILL (before GRADD) see the tripled full-PROB records
-            wk2s = seam ? (w = _wk2_trip(wk2_u, nlive); wwpb_barrier.post(s, full_prob, w); w) : nothing
-            _dm_spread!(s; fint = fint)        # mistoe.f spread (rann! over ITRN×3)
-            dm_misinf!(s)                      # mistoe.f:517 MISINF
+            wk2s = (seam || ins) ? _wk2_trip(wk2_u, nlive) : nothing
+            seam && wwpb_barrier.post(s, full_prob, wk2s)
+            spread = () -> (_dm_spread!(s; fint = fint);   # mistoe.f spread (rann! over ITRN×3)
+                            dm_misinf!(s))                 # mistoe.f:517 MISINF
+            ins ? insect_gradd!(s, wk2s, fint; mistoe = spread) : spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
@@ -1768,7 +1753,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             end
             wk2t = wk2s === nothing ? _wk2_trip(wk2_u, nlive) : wk2s   # triple.f WK2·WEIGHT per record (+ BMKILL)
             ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # mistoe.f:522 MISMRT → WK2=MAX(WK2,PROB·rate)
-            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
+            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
             @inbounds for c in 1:n2
                 # MortPA/OMORT = WK2; a record BRTREG re-killed falls back to the survivor difference
                 m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
@@ -1787,10 +1772,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             rd_triple_driver!(s.root_disease, stash.nlive)               # RDTRIP: split RD per-record arrays
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]                  # tripled pre-mort PROB (= RDTREG input)
-            if mis_post                                                  # gradd.f:96 MISTOE precedes :131 RDTREG
-                _dm_spread!(s; fint = fint)
-                dm_misinf!(s)
-            end
+            spread = mis_post ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
+            wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread) : nothing
+            ins || spread === nothing || spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
@@ -1801,9 +1785,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 t.tpa[nlive+2i-1] = full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0
                 t.tpa[nlive+2i]   = full_prob[nlive+2i]   - wk2_u[i] * 0.15f0
             end
-            wk2t = _wk2_trip(wk2_u, nlive)
+            wk2t = ins ? wk2i : _wk2_trip(wk2_u, nlive)
+            ins && @inbounds(for c in 1:n2; t.tpa[c] = full_prob[c] - wk2t[c]; end)
             mis_post && ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # MISMRT into WK2 before RDEND
-            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
+            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
             # RDEND reads WK2 itself: TRIPLE's WK2·WEIGHT, or MISMRT/BRTREG's raised kill where they re-killed the record
             wk2r = Float32[t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
             wk2e = rd_end_apply!(s.root_disease, s, full_prob; wk2_in = wk2r)   # RDEND: fold RRKILL into WK2, re-apply
@@ -1823,10 +1808,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
             triple_records!(s, stash)          # TRIPLE splits the FULL pre-mortality PROB
             full_prob_p = br_post ? Float32[t.tpa[i] for i in 1:t.n] : Float32[]
-            if seam                            # ppmain.f BMSDIT (tripled, full PROB) … BMKILL raises WK2 before UPDATE
+            wk2i = nothing
+            if seam || ins                     # ppmain.f BMSDIT (tripled, full PROB) … BMKILL raises WK2 before UPDATE
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
-                wwpb_barrier.post(s, full, wk2t)
+                seam && wwpb_barrier.post(s, full, wk2t)
+                ins && (wk2i = insect_gradd!(s, wk2t, fint))
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end
@@ -1844,7 +1831,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             end
             if br_post                         # gradd.f:126 BRTREG on the tripled full-PROB records
                 surv = Float32[t.tpa[i] for i in 1:t.n]
-                wpbr_brtreg!(s, fint, full_prob_p; wk2_hint = _wk2_trip(wk2_u, nlive))
+                wpbr_brtreg!(s, fint, full_prob_p; wk2_hint = wk2i === nothing ? _wk2_trip(wk2_u, nlive) : copy(wk2i))
                 @inbounds for c in 1:t.n       # a BR canker kill (WK2=PROB·0.99999) adds to OMORT/MortPA
                     d = surv[c] - t.tpa[c]
                     d != 0f0 && (t.mort_pa[c] += d)
@@ -1875,8 +1862,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
         book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
     end
+    if !wsbwe_grad_done!(s)                # (BWECUP needs both done, so a budworm cycle ran them there)
     fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
     gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
+    end
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
     # TRIPLING cycle the spread draws its per-host-tree rann! on the ALREADY-TRIPLED record list (ITRN×3). jl
     # ran ie_mistoe! before TRIPLE (the pre-mortality seam above), so on a tripling cycle it drew only 1/3 of

@@ -3,7 +3,7 @@
 #
 # The alternate MPB mortality path: the POPDYN keyword (mpbin.f opt 26) routes MPBCUP → MPBDRV
 # → GARBEL classify → SURFCE → MPBMOD (an 808-line DETERMINISTIC beetle-epidemic simulation) →
-# per-class survival → WK2 mortality. The default (Cole rate-of-loss, `mpb_apply!`) is separate.
+# per-class survival → WK2 mortality. The default (Cole rate-of-loss, `mpb_cup!`) is separate.
 #
 # Every routine below is a faithful port of the Fortran, validated bit-exact (or, for BETIN, to
 # 1.56e-8 — sufficient because the epidemic drives class survival to ~1e-11, far below the
@@ -359,10 +359,10 @@ end
 
 # -----------------------------------------------------------------------------
 # mpb_lpopdy! — the live LPOPDY seam (MPBDRV): phloem → GARBEL → SURFCE → MPBMOD → WK2 mortality.
-# Called from mpb_apply! when m.lpopdy and an outbreak is due this cycle. `ta` is the aggregation
+# Called from mpb_cup! when m.lpopdy and an outbreak is due this cycle. `ta` is the aggregation
 # threshold (MPGR resistance); `lpidx` are the LP tree record indices; mutates t.tpa.
 # -----------------------------------------------------------------------------
-function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
+function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, wk2::AbstractVector{Float32}, lpidx::Vector{Int},
                      ta::Float32, elev::Float32, forlat::Float32)
     nlp = length(lpidx)
     nlp == 0 && return nothing
@@ -383,11 +383,8 @@ function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
         for jj in mp1[c]:mp2[c]
             j = lpidx[ipt[jj]]                     # tree record index
             prob_j = old_tpa[j]
-            wk2 = prob_j * dead
-            cur = old_tpa[j] - t.tpa[j]            # current period mortality already applied
-            wk2 < cur && (wk2 = cur)               # WK2=max(WK2, current)
-            (prob_j - wk2 < 1.0f-6) && (wk2 = prob_j - 1.0f-6)
-            t.tpa[j] = prob_j - wk2
+            wk2[j] = max(wk2[j], prob_j * dead)
+            prob_j - wk2[j] < 1.0f-6 && (wk2[j] = prob_j - 1.0f-6)
         end
     end
     tmmpb = 0f0                                            # mpbmod.f:688-692 TMMPB = Σ TM(I), I = 1..NACLAS
@@ -401,7 +398,7 @@ end
 # FDG = current (projected) DG, ODG = prior/inventory DG rescaled to a yr basis. Then
 # TA = clamp(PMSLP(PGR, PGRX, TAY), TAMIN, TAMAX). Bark = BRATIO(7) inside-bark factor.
 #
-# ⚠ NOT yet wired into mpb_apply! (TA is hardcoded to the captured MPGR value 2.099609 for the
+# ⚠ NOT yet wired into mpb_cup! (TA is hardcoded to the captured MPGR value 2.099609 for the
 # lp_popdy stand). Wiring it live needs: (1) a MpbState scratch to save each LP tree's MEASURED
 # DG (t.diam_growth at input) BEFORE grow_cycle!'s diameter_growth! (simulate.jl:600) overwrites
 # it with the projected DG — the MPSVDG-equivalent (mpgr.f:120 ENTRY MPSVDG, saved into XPT);

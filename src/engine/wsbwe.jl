@@ -84,15 +84,6 @@ const WSBWE_SEED0 = 55329.0f0   # bweran.f DATA S0/55329D0/ (every bwebk<v>.f)
 # glibc via ccall. (Measured: 0/60000 mismatch vs gfortran; native Julia log/exp
 # mismatched 16k/60k.) This is NOT an RNG FFI — the BWERAN LCG stays pure Julia.
 # -----------------------------------------------------------------------------
-# wsbwe_apply! LIVE switch. true = the manual-DEFOL effect path is active (EM host). The feeder is
-# end-to-end bit-exact vs FVSem_wsbwe (per-year AVPRBO/PEDDS/PEHTG/AVYRMX match the DAM/PDMPE golden)
-# after two faithful glue fixes (see wsbwe_apply!): (1) OLDTPA/ORMSQD = DENSE's TPROB/RMSQD
-# (grincr.f:281/285), NOT the stale s.plot.old_tpa/old_qmd (0 at cycle 1 ⇒ ALOG(0)/÷0 ⇒ NaN foliage);
-# (2) the DEFOL species field is SPDECD-decoded (bwein.f:519) — an alpha "DF"/"ES"/"AF" → species
-# index, not read as a raw 0 (which defoliated ALL hosts once per record ⇒ triple defoliation).
-# End-to-end host_defol .sum DELTA is bit-exact-or-cornered by the EM #206 growth straddle.
-const WSBWE_APPLY_LIVE = true
-
 const wsbwe_log = logf   # glibc (FMath single libm binding)
 const wsbwe_exp = expf
 const wsbwe_pow = powf
@@ -164,6 +155,21 @@ mutable struct WsbweState <: AbstractWsbweState
     lowyrs::Int32                # LOWYRS — consecutive low-defol years
     krecvr::Int32                # KRECVR — recovery-year counter
     nobdon::Int32                # NOBDON — number of scheduled outbreaks consumed (IOBOPT=3)
+    # --- cycle state ---
+    go::Bool                     # LBWEGO (BWEGO, grincr.f:426)
+    grad_done::Bool              # FFERT and the gradd.f:79 DG scaling already ran this cycle, ahead of BWECUP
+    oldtpa::Float32              # OLDTPA / ORMSQD: TPROB and RMSQD before CUTS (grincr.f:291/295)
+    ormsqd::Float32
+    # --- carried between cycles of one outbreak (BWESIT resets them when the last one ended before this cycle) ---
+    iprbyr::Int32                # IPRBYR — the year PRBIO/POFPOT are good for
+    prbio::Array{Float32,3}      # PRBIO(6,9,4) proportion of retained biomass
+    pofpot::Array{Float32,3}     # POFPOT(6,9,4) adjusted / potential foliage
+    rddsm1::Matrix{Float32}      # RDDSM1, RHTGM1 (6,3) last year's growth multipliers
+    rhtgm1::Matrix{Float32}
+    cumdef::Array{Float32,3}     # CUMDEF(6,3,5), APRBYR(6,3,2,5): the last five years
+    aprbyr::Array{Float32,4}
+    ncumyr::Int32
+    icumyr::Int32
 end
 
 """
@@ -214,6 +220,9 @@ function wsbwe_defaults!()
         Int32(0),       # lowyrs
         Int32(0),       # krecvr
         Int32(0),       # nobdon
+        false, false, 0.0f0, 0.0f0,       # go, grad_done, oldtpa, ormsqd
+        Int32(0), ones(Float32, 6, 9, 4), ones(Float32, 6, 9, 4), ones(Float32, 6, 3), ones(Float32, 6, 3),
+        zeros(Float32, 6, 3, 5), zeros(Float32, 6, 3, 2, 5), Int32(0), Int32(0),
     )
 end
 
@@ -394,8 +403,8 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             y2   = r.present[6] ? Float32(r.values[6]) : 0.0f0
             rem_ = r.present[7] ? Float32(r.values[7]) : 0.0f0
             push!(w.defol_sched, (idt, spp, crn, new, y1, y2, rem_))
-        elseif k == "SETPRBIO"               # opt 9 — schedule biomass-proportion recompute
-            # OPNEW act 2153; effect path deferred.
+        elseif k == "SETPRBIO"               # opt 9 — rejected: BWESIT reads its parameters one place off (disabled_insect_keywords)
+            errgro!(s, 11)
         elseif k == "DAMAGE"                 # opt 10
             w.lbwdam = true
         elseif k == "NODAMAGE"               # opt 11
@@ -992,19 +1001,47 @@ function wsbwe_bwelit!(FNEW,FOLD1,FOLD2,FREM, EGGS::Float32, HOSTST::Float32,
 end
 
 # -----------------------------------------------------------------------------
-# BWEGO gate + wsbwe_apply! seam (mirrors the DFB LDFBGO / MPB seam).
+# BWEGO gate + wsbwe_cup! seam (mirrors the DFB LDFBGO / MPB seam).
 # -----------------------------------------------------------------------------
 """
-    wsbwe_go(w) -> Bool
+    wsbwe_go!(s, fint)
 
-FVS `BWEGO` per-cycle gate (bwego.f) for the MANUAL-DEFOL branch: fires when a WSBW
-block is active with `LDEFOL` and at least one DEFOL activity is scheduled. The
-`LCALBW/LBUDL` regional-outbreak (BUDLITE) branch is deferred (returns false).
+FVS `BWEGO`: `w.go` when a DEFOL activity (2151) falls in this cycle, or with GENDEFOL (rejected by default). A DEFOL date below 1000 is a
+cycle number (OPCYCL).
 """
-@inline wsbwe_go(w::WsbweState)::Bool =
-    w.active && ((w.ldefol && !isempty(w.defol_sched)) || w.lbudl)
-# NOTE: for LBUDL the real per-cycle BWEGO scheduling (LREGO/LCALBW, needs IY(ICYC)+FINT)
-# runs inside wsbwe_apply!; this coarse gate just admits the branch.
+function wsbwe_go!(s::StandState, fint::Real)
+    w = s.wsbwe
+    (w === nothing || !(w::WsbweState).active) && return nothing
+    w.go = false; w.grad_done = false
+    wsbwe_ibwspm_for(s.variant) === nothing && return nothing
+    if w.ldefol && dfb_activity_due((trunc(Int, d[1]) for d in w.defol_sched), s)
+        ev_unset4!(s, 5)                                   # bwego.f:95 EVUST4(5)
+        w.go = true
+    else
+        w.go = w.lbudl
+    end
+    return nothing
+end
+
+"""OLDTPA and ORMSQD (grincr.f:291/295): DENSE's TPROB and RMSQD before CUTS, which BWEBMS reads."""
+function wsbwe_oldtpa!(s::StandState)
+    w = s.wsbwe
+    (w === nothing || !(w::WsbweState).active) && return nothing
+    t = s.trees; tprob = 0f0; sd2 = 0f0
+    @inbounds for i in 1:t.n
+        tprob += t.tpa[i]; sd2 += t.dbh[i] * t.dbh[i] * t.tpa[i]
+    end
+    w.oldtpa = tprob; w.ormsqd = tprob > 0f0 ? sqrt(sd2 / tprob) : 0f0
+    return nothing
+end
+
+"""True, once, when `insect_gradd!` already ran FFERT and the DG scaling this cycle."""
+function wsbwe_grad_done!(s::StandState)::Bool
+    w = s.wsbwe
+    w === nothing && return false
+    done = (w::WsbweState).grad_done; w.grad_done = false
+    return done
+end
 
 # BWEOB (bweob.f) — schedule the outbreak. Only the IOBOPT=3 (user start/end) branch is
 # needed for the GENDEFOL fixture; it draws NO random numbers (the 2 BWERAN calls are the
@@ -1044,13 +1081,13 @@ end
 
 The full BWESIT→BWEBMS→BWEADV→[year loop: BWEDR/BWEDEF/BWEAGE/BWEDAM] feeder for the
 manual-DEFOL single-outbreak path. Pure — takes the FVS tree list + stand scalars,
-returns the four arrays that feed BWEPDM (all validated bit-exact by dump-replay).
-Multi-cycle POFPOT carryover (BWEPRB) is not exercised on the validated fixture and
-is DEFERRED; the BWESIT LSKBIO reset (IY(ICYC) > IPRBYR) applies for a fresh outbreak.
+returns the arrays that feed BWEPDM and BWEPRB. PRBIO, POFPOT and the
+five-year defoliation history persist in `w`; BWESIT resets them unless the outbreak ran up to this cycle (IY(ICYC) ≤ IPRBYR).
 """
 function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
                       ibwspm, ibiomp, elev::Float32, oldtpa::Float32, ormsqd::Float32,
-                      fint::Float32, ifint::Int, iy_start::Int; budlite::Bool=false)
+                      fint::Float32, ifint::Int, iy_start::Int; budlite::Bool=false,
+                      defol_year = d -> trunc(Int, d[1]))
     # --- BWEBMS (ICVOPT=2) foliage biomass WK4 per tree ---
     alntpa = wsbwe_log(oldtpa)
     WK4 = zeros(Float32, ns)
@@ -1068,6 +1105,13 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
                      0.690825f0*wsbwe_log(CL) - 0.142096f0*alntpa + 0.399244f0*wsbwe_log(RD))
         end
     end
+    # --- BWESIT: carry-over (LSKBIO) ---
+    PRBIO = w.prbio; POFPOT = w.pofpot; RDDSM1 = w.rddsm1; RHTGM1 = w.rhtgm1; CUMDEF = w.cumdef; APRBYR = w.aprbyr
+    if iy_start > Int(w.iprbyr)
+        fill!(PRBIO, 1f0); fill!(POFPOT, 1f0); fill!(RDDSM1, 1f0); fill!(RHTGM1, 1f0)
+        w.icumyr = Int32(0); w.ncumyr = Int32(0); w.iprbyr = Int32(iy_start)
+    end
+    NCUMYR = Int(w.ncumyr); ICUMYR = Int(w.icumyr)
     # --- BWESIT accumulation ---
     FOLPOT = zeros(Float32,6,9,4); FOLADJ = zeros(Float32,6,9,4)
     BWTPHA = zeros(Float32,7,3);  IFHOST = zeros(Int,7)
@@ -1095,7 +1139,7 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
     end
     for ihost in 1:6, ic in 1:9, ia in 1:4
         IFHOST[ihost]==0 && continue
-        FOLADJ[ihost,ic,ia] = FOLPOT[ihost,ic,ia]*1.0f0   # ×POFPOT(=1 on reset)
+        FOLADJ[ihost,ic,ia] = FOLPOT[ihost,ic,ia]*POFPOT[ihost,ic,ia]
     end
     IFHOST[6] = 0   # BWEADV folds larch into nonhost then drops it as a host
     # HOSTST (bwesit.f:418) — host trees/acre = Σ BWTPHA(host,sz)·0.4047 (BUDLITE dispersal mort).
@@ -1106,20 +1150,17 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
         end
     end
     FNEW=zeros(Float32,9,6); FOLD1=zeros(Float32,9,6); FOLD2=zeros(Float32,9,6); FREM=zeros(Float32,9,6)
-    PRBIO=ones(Float32,6,9,4)
     for ihost in 1:6
         IFHOST[ihost]==0 && continue
         for ic in 1:9
-            FNEW[ic,ihost]=FOLADJ[ihost,ic,1]; FOLD1[ic,ihost]=FOLADJ[ihost,ic,2]
-            FOLD2[ic,ihost]=FOLADJ[ihost,ic,3]; FREM[ic,ihost]=FOLADJ[ihost,ic,4]
+            FNEW[ic,ihost]=FOLADJ[ihost,ic,1]; FOLD1[ic,ihost]=FOLADJ[ihost,ic,2]*PRBIO[ihost,ic,2]
+            FOLD2[ic,ihost]=FOLADJ[ihost,ic,3]*PRBIO[ihost,ic,3]; FREM[ic,ihost]=FOLADJ[ihost,ic,4]*PRBIO[ihost,ic,4]
         end
     end
     # --- year loop ---
-    RDDSM1=ones(Float32,6,3); RHTGM1=ones(Float32,6,3)
     PEDDS=zeros(Float32,6,3); PEHTG=zeros(Float32,6,3)
     AVYRMX=zeros(Float32,6,3); BWMXCD=zeros(Float32,6,3)
-    CUMDEF=zeros(Float32,6,3,5); APRBYR=zeros(Float32,6,3,2,5); CDEF=zeros(Float32,6,3)
-    NCUMYR=0; ICUMYR=0
+    CDEF=zeros(Float32,6,3)
     BWFINT = fint < 1.0f0 ? 1.0f0 : fint
     IBWYR1=iy_start; IBWYR2=iy_start+ifint-1
     for IYRCUR in iy_start:(iy_start+ifint-1)
@@ -1155,7 +1196,7 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
         else
             # BWEDEF (scheduled manual DEFOLs firing this year)
             for d in w.defol_sched
-                Int(trunc(d[1])) == IYRCUR || continue
+                defol_year(d) == IYRCUR || continue
                 spc = Int(trunc(d[2]))
                 is1 = spc <= 0 ? 1 : ibwspm[spc]
                 is2 = spc <= 0 ? 5 : is1
@@ -1329,67 +1370,89 @@ function wsbwe_feeder(w::WsbweState, ns::Int, sp, ht, dbh, dg, icr, prob,
         end
     end
     sdef = strees > 0.0001f0 ? sdef / strees : 0f0
-    return (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef)
+    w.ncumyr = Int32(NCUMYR); w.icumyr = Int32(ICUMYR)
+    return (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef, (; FOLPOT, FOLADJ, FNEW, FOLD1, FOLD2, FREM, BWTPHA, WK4))
 end
 
 """
-    wsbwe_apply!(s, old_tpa, fint)
+    wsbwe_prb!(w, sit, IFHOST, ns, sp, ht, htg, prob, ibwspm, iy_end)
 
-FVS `BWECUP` seam (gradd.f:108 `IF (IPMODI==1 .AND. LBWEGO) CALL BWECUP`). LIVE for the
-manual-DEFOL path (EM host coefficients): runs the validated feeder (`wsbwe_feeder`)
-then the BWEPDM per-tree application — topkill (BWERNP AVDEF gate + Marsden logistic +
-HTGSTP truncation), DG reduction (`DDS·BWERNP(PEDDS,.03)`), HTG reduction, and WK2
-mortality (`max(BASE, PROB·(1−survival))`) — drawing the damage RNG via BWERNP/BWEBET
-in FVS ISCT/IND1 order (the damage seed DSEEDD=55329 lives in `w.rng_s0`, saved/restored
-across cycles by the persistent state, matching BWERPT/BWERGT). Every routine here is
-dump-replay bit-exact vs FVSem_wsbwe (host_defol.key). Early-returns leave the stand
-byte-identical: inactive state, a variant with no budworm host block-data (FVS links
-wsbwe/bwebk{bc,bm,ci,ec,em,so,tt}.f only — all seven ported in wsbwe_ibwspm_for), or a stand
-with no budworm host. The BUDLITE/GENDEFOL weather branch (`lbudl`) runs below.
+FVS `BWEPRB`: PRBIO and POFPOT for the next cycle, at the end of BWECUP. Trees whose height grows into the next height class carry their foliage
+into its crown thirds. Good for the cycle starting at `iy_end` (IPRBYR = IBWYR2 + 1).
 """
-function wsbwe_apply!(s::StandState, old_tpa, fint)
-    w = s.wsbwe
-    (w === nothing || !(w::WsbweState).active) && return nothing
-    ww = w::WsbweState
-    ibwspm = wsbwe_ibwspm_for(s.variant)             # per-variant host-class map (EM, TT ported+validated)
-    ibwspm === nothing && return nothing             # unsupported variant → inert
-    ibiomp = wsbwe_ibiomp_for(s.variant)
-    # LIVE gate (const, normally true). The feeder is end-to-end bit-exact vs FVS<v>_wsbwe after
-    # the two faithful fixes below (OLDTPA/ORMSQD=TPROB/RMSQD, and SPDECD species decode). Kept as a
-    # switch for A/B byte-identity proofs. See scratchpad/wsbwe/HANDOFF.md.
-    WSBWE_APPLY_LIVE || return nothing
+function wsbwe_prb!(w::WsbweState, sit::NamedTuple, IFHOST, ns::Int, sp, ht, htg, prob, ibwspm, iy_end::Int)
+    (; FOLPOT, FOLADJ, FNEW, FOLD1, FOLD2, FREM, BWTPHA, WK4) = sit
+    PRBIO = w.prbio; POFPOT = w.pofpot
+    w.iprbyr = Int32(iy_end)
+    fol = (FNEW, FOLD1, FOLD2, FREM)
+    @inbounds for ih in 1:6
+        IFHOST[ih] == 0 && continue
+        for ic in 1:9, ia in 1:4
+            dv = FOLADJ[ih,ic,ia]
+            PRBIO[ih,ic,ia] = dv > 0.00001f0 ? fol[ia][ic,ih] / dv : 0f0
+            dv = FOLPOT[ih,ic,ia]
+            POFPOT[ih,ic,ia] = dv > 0.00001f0 ? FOLADJ[ih,ic,ia] / dv : 1f0
+        end
+    end
+    tr = zeros(Float32, 6, 9, 4, 3)                        # TRNSFL
+    ltolg = false; ltomd = false
+    @inbounds for i in 1:ns
+        ih = ibwspm[sp[i]]; ih >= 7 && continue
+        isz = wsbwe_bwecrc(ht[i])[1]; isn = wsbwe_bwecrc(ht[i] + htg[i])[1]
+        isz == isn && continue
+        it = isz == 1 && isn == 2 ? 1 : isz == 2 && isn == 3 ? 2 : 3
+        it >= 2 ? (ltolg = true) : (ltomd = true)
+        bio = WK4[i] * prob[i] * 1120.85921f0
+        it == 2 && (BWTPHA[ih,isz] = BWTPHA[ih,isz] - (prob[i] * 2.47103f0))
+        for ia in 1:4, ic in 1:9
+            tr[ih,ic,ia,it] = tr[ih,ic,ia,it] + (WSBWE_THEOFL[ia,ic] * WSBWE_PRCRN3[ic] * bio)
+        end
+    end
+    @inbounds for ih in 1:6
+        IFHOST[ih] == 0 && continue
+        for ia in 1:4
+            if ltolg
+                for ic in 7:9
+                    baswt = FOLPOT[ih,ic,ia] * BWTPHA[ih,3]
+                    for a in (PRBIO, POFPOT)
+                        a[ih,ic,ia] = ((a[ih,ic,ia] * baswt) + (tr[ih,ic,ia,2] * a[ih,ic-3,ia])) + (tr[ih,ic,ia,3] * a[ih,ic-6,ia])
+                    end
+                    dv = (tr[ih,ic,ia,2] + baswt) + tr[ih,ic,ia,3]
+                    for a in (PRBIO, POFPOT); a[ih,ic,ia] = dv <= 0.00001f0 ? 1f0 : a[ih,ic,ia] / dv; end
+                end
+            end
+            if ltomd
+                for ic in 4:6
+                    baswt = FOLPOT[ih,ic,ia] * BWTPHA[ih,2]
+                    for a in (PRBIO, POFPOT)
+                        a[ih,ic,ia] = (a[ih,ic,ia] * baswt) + (tr[ih,ic,ia,1] * a[ih,ic-3,ia])
+                    end
+                    dv = tr[ih,ic,ia,1] + baswt
+                    for a in (PRBIO, POFPOT); a[ih,ic,ia] = dv <= 0.00001f0 ? 1f0 : a[ih,ic,ia] / dv; end
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    wsbwe_cup!(s, prob, wk2, fint)
+
+FVS `BWECUP` (gradd.f:108, after MISTOE) on the post-TRIPLE list at full PROB: the foliage model over the years of the cycle
+(`wsbwe_feeder`: BWESIT, BWEDR), then BWEPDM's top-kill, diameter and height growth loss and mortality per host tree, drawing BWERAN in
+ISCT/IND1 order, then BWEPRB. Nothing happens on a stand without a host species.
+"""
+function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32}, fint)
+    ww = s.wsbwe::WsbweState
+    ibwspm = wsbwe_ibwspm_for(s.variant); ibiomp = wsbwe_ibiomp_for(s.variant)
     t = s.trees; ns = t.n
-    ns <= 0 && return nothing
-    # host present?
-    hashost = false
-    @inbounds for i in 1:ns
-        (ibwspm[t.species[i]] < 7) && (hashost = true; break)
-    end
-    hashost || return nothing
-    # stand scalars
-    elev   = s.plot.elevation
-    # OLDTPA/ORMSQD — grincr.f:281/285 set these to the CURRENT cycle-start stand density
-    # (OLDTPA=TPROB, ORMSQD=RMSQD) via DENSE (dense.f:182/250): TPROB=ΣP over all trees,
-    # RMSQD=sqrt(ΣD²·P/TPROB). These are what BWEBMS (bwebmsem.f:124/130) reads. They are NOT
-    # `s.plot.old_tpa`/`old_qmd` (the PREVIOUS-cycle stored scalars — 0 at cycle 1, which drove
-    # ALOG(0)=-Inf and D/0=+Inf ⇒ NaN foliage biomass). P = cycle-start tpa = the `old_tpa` arg
-    # (t.tpa at cycle start, pre-MORTS), matching DENSE's PROB(I). Bit-exact to the oracle
-    # (589.6528/5.1449676 vs FVSem_wsbwe OLDTPA/ORMSQD).
-    tprob = 0.0f0; tsumd2 = 0.0f0
-    @inbounds for i in 1:ns
-        p = Float32(old_tpa[i]); tprob += p; tsumd2 += t.dbh[i]*t.dbh[i]*p
-    end
-    oldtpaS = tprob
-    ormsqd  = tprob > 0.0f0 ? sqrt(tsumd2/tprob) : 0.0f0
+    any(i -> ibwspm[t.species[i]] < 7, 1:ns) || return nothing
+    elev    = s.plot.elevation
+    oldtpaS = ww.oldtpa; ormsqd = ww.ormsqd
     fintf  = Float32(fint)
-    ifint  = round(Int, Float64(fint))                  # IFINT — cycle length in yr (the fint arg; s.plot.forecast_interval is 0 here)
-    iy_st  = Int(cycle_year_at(s.control, Int(s.control.cycle))) # IY(ICYC) — s.control.cycle is 0-based
-    # BWEGO (bwego.f:88): `CALL OPFIND(1,2151,I); LDEFOL=I.GT.0` — the manual-DEFOL gate fires ONLY
-    # in a cycle that actually has a DEFOL activity scheduled within its year window [IY(ICYC),
-    # IY(ICYC)+IFINT-1]. Without this, apply! runs (and draws the damage RNG) every cycle after the
-    # outbreak, where the oracle never calls BWECUP — non-faithful and it consumes the RNG stream.
-    # A byte-identical no-op on any cycle with no scheduled DEFOL year (must precede any RNG draw).
-    lastyr_cyc = iy_st + ifint - 1
+    ifint  = round(Int, Float64(fint))
+    iy_st  = Int(cycle_year_at(s.control, Int(s.control.cycle)))
     if ww.lbudl
         # ================= BUDLITE / GENDEFOL branch =================
         # One-time setup (mirrors bwein.f END: read the weather stats file, CALL BWEOB).
@@ -1413,18 +1476,17 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
         elseif Int(ww.iyrst) < (iy_st + ifint) && Int(ww.iyrst) != 0
             ww.lrego = true; ww.lcalbw = true
         end
-        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef) = wsbwe_feeder(ww, ns,
-            t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, t.tpa,
+        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef, sit) = wsbwe_feeder(ww, ns,
+            t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, prob,
             ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st; budlite=true)
         ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
     else
         # ================= manual DEFOL branch =================
-        any(d -> (iy_st <= Int(trunc(d[1])) <= lastyr_cyc), ww.defol_sched) || return nothing
-        ev_unset4!(s, 5)                                             # bwego.f:95 EVUST4(5) on a DEFOL cycle
-        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef) = wsbwe_feeder(ww, ns,
-            t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, t.tpa,
-            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st)
+        (PRBIO, PEDDS, PEHTG, AVYRMX, IFHOST, sdef, sit) = wsbwe_feeder(ww, ns,
+            t.species, t.height, t.dbh, t.diam_growth, t.crown_pct, prob,
+            ibwspm, ibiomp, elev, oldtpaS, ormsqd, fintf, ifint, iy_st;
+            defol_year = d -> dfb_activity_year(trunc(Int, d[1]), s))
         ev_set4!(s, 5, sdef)                                         # bwepdm.f:738 EVSET4(5,SDEF) — BW%STND
         # NOBWYR/IBWYR/FA — the outbreak spans the whole cycle on the DEFOL path (FA=0)
         IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
@@ -1440,7 +1502,6 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
     # --- BWEPDM per-tree, in FVS ISCT/IND1 order (damage seed restored to w.rng_s0) ---
     isnan(ww.rng_s0) && (ww.rng_s0 = Float64(ww.dseed))   # BWERPT(DSEEDD)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
-    ba_a = s.calib.bark_a; ba_b = s.calib.bark_b
     MAXSP = length(ibwspm)
     @inbounds for ispi in 1:MAXSP
         isct[ispi,1] == 0 && continue
@@ -1449,7 +1510,7 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
         for ii in isct[ispi,1]:isct[ispi,2]
             i = Int(ind1[ii])
             H = t.height[i]; DBH = t.dbh[i]; DGI = t.diam_growth[i]; HTGI = t.ht_growth[i]
-            BARK = bark_ratio(ba_a, ba_b, t.species[i], DBH)
+            BARK = variant_bratio(s, ispi, DBH, H)
             (ihtc, ICRC1, _) = wsbwe_bwecrc(H); ISZI = ihtc
             IC2 = ICRC1 + 1
             MFT = 10.0f0 - Float32(wsbwe_ifix((((PRBIO[ihost,ICRC1,1]*0.25f0)+(PRBIO[ihost,ICRC1,2]*0.25f0)+
@@ -1457,9 +1518,9 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
             MFM = 10.0f0 - Float32(wsbwe_ifix((((PRBIO[ihost,IC2,1]*0.25f0)+(PRBIO[ihost,IC2,2]*0.25f0)+
                     (PRBIO[ihost,IC2,3]*0.25f0)+(PRBIO[ihost,IC2,4]*0.25f0))*10.0f0)+0.5f0))
             ITR = Int(t.trunc[i]); NRM = Int(t.norm_ht[i])
-            PCTK = ITR > 0 ? Float32(ITR)/Float32(NRM) : 0.0f0
+            PCTK = ITR > 0 ? Float32(ITR ÷ NRM) : 0.0f0    # PCTK = ITRUNC(I)/NORMHT(I), an integer division
             IMC0 = Int(t.mort_code[i]); ICR0 = Int(t.crown_pct[i])
-            HTG = HTGI
+            HTG = HTGI; HNEW = H                           # HT(I); H stays the height at entry
             # --- topkill (LTOPK is always on) ---
             AVDEF = wsbwe_bernp(ww, AVYRMX[ihost,ISZI], 0.06f0)
             if ISZI == 1
@@ -1483,7 +1544,7 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
                     ITRC2 = wsbwe_ifix(TOPH*100.0f0+0.5f0)
                     if ITR > 0
                         ITR > ITRC2 && (ITR = ITRC2)
-                        H = TOPH
+                        HNEW = TOPH
                     else
                         D = DBH*BARK
                         if H >= 25.0f0 && D >= 6.0f0
@@ -1497,7 +1558,7 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
                                 IMC0 = 2
                             end
                         end
-                        H = TOPH
+                        HNEW = TOPH
                         if ICR0 >= 0
                             CN = (Float32(ICR0)/100.0f0*H) - H + TOPH
                             NEW = wsbwe_ifix(CN/TOPH*100.0f0+0.5f0); NEW < 5 && (NEW = 5)
@@ -1526,27 +1587,21 @@ function wsbwe_apply!(s::StandState, old_tpa, fint)
             KTK = (ITR==0 || NRM==0) ? 0.0f0 :
                   10.0f0 - Float32(wsbwe_ifix(Float32(ITR)/Float32(NRM)*10.0f0 + 0.5f0))
             PR = wsbwe_mort_pr(ihost, elev, PNTBA[Int(t.plot_id[i])], PNTHBA[Int(t.plot_id[i])], MFT, MFM, KTK)
-            PROBv = old_tpa[i]; WK20 = old_tpa[i] - t.tpa[i]
-            BASE = WK20/PROBv
+            BASE = wk2[i]/prob[i]
             PR = 1.0f0 - PR
             PR = NOBWYR > 0 ? wsbwe_powi(PR, IBWYR)*wsbwe_pow(1.0f0-BASE, FA) : wsbwe_powi(PR, IBWYR)
             PR = 1.0f0 - PR
-            if BASE > PR
-                # keep background mortality (tpa unchanged)
-            else
-                PR > 0.98f0 && (PR = 0.98f0)
-                WK2n = PROBv*PR
-                t.tpa[i] = PROBv - WK2n
-            end
+            BASE > PR || (wk2[i] = prob[i]*min(PR, 0.98f0))
             # write back growth / topkill state
             t.diam_growth[i] = DGn
             t.ht_growth[i]   = HTG
-            t.height[i]      = H
+            t.height[i]      = HNEW
             t.crown_pct[i]   = Int32(ICR0)
             t.trunc[i]       = Int32(ITR)
             t.norm_ht[i]     = Int32(NRM)
             t.mort_code[i]   = Int32(IMC0)
         end
     end
+    wsbwe_prb!(ww, sit, IFHOST, ns, t.species, t.height, t.ht_growth, prob, ibwspm, iy_st + ifint)
     return nothing
 end
