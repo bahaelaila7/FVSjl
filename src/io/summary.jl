@@ -529,7 +529,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
-    last || evmon!(s)
+    last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
     fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
     fire_cycle = carbon_on && fire_this_cycle
     # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
@@ -666,6 +666,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         dbs_write!(dbs_out, _DBS_PRE_EVMON2)
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
         evmon2!(s, rem)
+        ppe_hook!(s, 2)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
         # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
         # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and

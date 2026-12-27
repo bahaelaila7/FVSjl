@@ -883,6 +883,34 @@ function _lb_get1!(kr::KeywordReader, st::_LbState)
     end
 end
 
+# LBGET1 with KIND = 1 (hvin.f, MSPLABEL): at most 40 characters, and the first period stays, as '. '.
+function _lb_get1_kind1!(kr::KeywordReader, rec::String, irps::Int)
+    mem = Char[]; lb = perd = false; pdone = true
+    over() = (length(rec) > 0 && endswith(rstrip(rec), '&') && !eof(kr.io) && read_raw_line!(kr); (String(mem), 1))
+    while true
+        if irps == 0
+            eof(kr.io) && return (String(mem), 2)
+            rec = read_raw_line!(kr)
+        end
+        irps += 1
+        irps > length(rec) && return (String(mem), 0)
+        c = rec[irps]
+        c == '&' && (irps = 0; continue)
+        isempty(mem) && c in (' ', ',', '.') && continue
+        c == ',' && return (String(mem), 0)
+        c == ' ' && (lb = true; continue)
+        c == '.' && (perd || (perd = true; pdone = false); continue)
+        if perd && !pdone
+            pdone = true; lb = false
+            length(mem) + 3 <= 40 || return over()
+            append!(mem, ('.', ' ', c)); continue
+        end
+        length(mem) + (lb ? 2 : 1) <= 40 || return over()
+        lb && (push!(mem, ' '); lb = false)
+        push!(mem, c)
+    end
+end
+
 function _lb_read_set!(kr::KeywordReader)
     set = String[]; lenset = 0
     stm = _LbState("", 0)
@@ -4891,13 +4919,14 @@ end
 # `X =` followed by `5` defines X = 5, and a record with neither '=' nor '&' before any name is skipped. > MXEXPR = 2000
 # characters ⇒ FVS05 and the assignment is dropped.
 const _ALGEXP_CHRSPCL = "^!\"#%&'()*+,-./:;<=>?@[\\]^`{|}~"
-function _algexp!(s::StandState, kr::KeywordReader)
+function _algexp!(s::StandState, kr::KeywordReader; first_record::Union{Nothing,Ref{String}} = nothing)
     cleft = Char[]; lclft = 0; cex = Char[]
     while true
         eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return (:eof, "", ""))   # algexp.f:175-178 (fatal)
         r = collect(read_raw_line!(kr))
         rec = length(r) >= 250 ? r[1:250] : vcat(r, fill(' ', 250 - length(r)))
         lst = something(findlast(!=(' '), rec), 1)                        # RECORD(1:ISTLNB(RECORD))
+        first_record === nothing || (first_record[] = String(rec))        # the last record read (hvin.f takes MSPLABEL from it)
         (isempty(cex) && (rec[1] == '*' || rec[1] == '!')) && (rpt(s, "(T12,A)", String(rec[1:lst])); continue)
         iamp = 0; iequ = 0
         for i in 1:250
@@ -4957,7 +4986,7 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k === :expr || break
         # EVUSRV (evusrv.f:66-77): an assigned name ALGKEY already knows — a keyword variable/function, a species,
         # SPGROUP or PTGROUP name — is reserved ⇒ FVS15, the expression is ignored.
-        if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing
+        if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, name))
             errgro!(s, 15); continue
         end
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order

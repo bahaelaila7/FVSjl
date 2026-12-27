@@ -20,6 +20,16 @@ const PPE_NOTSET = "\$*"^13
 "The program ends here: GRSTOP, STOP, or an ERRGRO(.FALSE., n)."
 struct PpeStop <: Exception end
 
+"One decision of PPEVMI: which group, and what is in memory when the group is scheduled."
+struct PpeChoice
+    phase::Int
+    group::Tuple{Int,Int}                        # event and group number; (0, 0) = the labels no group has
+    events::Vector{Int}                          # the events of all alternatives
+    rest::Vector{String}                         # RNLS
+    rng::Any; vars::Dict{String,Float32}; xreg::Vector{Float32}     # COMMON as the alternative before left it
+    genid::Dict{Symbol,IOBuffer}
+end
+
 "One stand of the landscape run: PPE's per-stand arrays (PPCNTL.F77, PPHVCM.F77) and the stand itself."
 mutable struct PpeStand
     s::StandState
@@ -36,11 +46,15 @@ mutable struct PpeStand
     icyc::Int                        # ICYC
     incyc::Int                       # INCYC
     done::Bool                       # GROEND has run
-    replay::Any                      # PpeReplay: the alternative of an event this stand starts with (ppe_events.jl)
+    todo::Vector{PpeChoice}          # alternatives of events to take while a cycle is being repeated, those taken in this cycle,
+    done_ev::Vector{PpeChoice}       #   and those a new branch has still to take (ppe_events.jl)
+    replay::Any
     ihvsta::Vector{Int}              # IHVSTA(istnd, 1:MXHRVP)
     irecnt::Int                      # IRECNT when the stand was stored
     hv::Dict{Symbol,Any}             # other multistand policy values of the stand
+    snap::Any                        # the stand and its SumRun at the start of the cycle
 end
+PpeStand(a...) = PpeStand(a..., nothing)
 
 "What DISPLY would print for one stand and cycle (STOPRT's record)."
 struct PpePrt
@@ -86,6 +100,7 @@ mutable struct PpeRun
     mgm::NTuple{2,String}; sid::NTuple{2,String}; csisn::String; clisn::String; slsplb::Vector{String}; slhplb::String
     hist::Vector{Any}                # HISTRD's table
     prt::Vector{PpePrt}; navprt::Int # STOPRT's records and NAVPRT, the number of the last one used
+    ptstv1::Vector{Float32}; lptst1::Bool    # PTSTV1, LPTST1: the policy variables of the event monitor
     lsystem::Bool                    # CALL SYSTEM is carried out
     # space (ppsp*.f), neighbours and multistand policies
     sp::Any
@@ -104,11 +119,11 @@ Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the r
 mutable struct PpeLink
     P::PpeRun
     istnd::Int
-    alt::Any                         # PpeReplay while a step is being replayed for an alternative (ppe_events.jl)
+    after::Int                       # a branch made in EVMON phase 1 or 2 is on its first cycle: the phase
     hook::Any                        # called after the event monitor of each phase, on trial copies (ppe_policy.jl)
     ippcl::Int                       # EVMON's IPPCL: 2 = a trial, events take their first alternative
 end
-PpeLink(P, i) = PpeLink(P, i, nothing, nothing, 1)
+PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1)
 ppe_link(s) = s.control.ev_x.ppe::Union{Nothing,PpeLink}
 
 function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVariant; faithful::Bool, date, time, pause_file)
@@ -121,7 +136,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, true, PpeSpace(), PpeHarvest(), -1, WwpbGP(), nothing, nothing, String(pause_file), nothing)
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, WwpbGP(), nothing, nothing, String(pause_file), nothing)
     kr.rep_state = ms
     return P
 end
@@ -345,7 +360,7 @@ function ppe_instnd!(P::PpeRun)
     prev === nothing || ppe_carry_commons!(s, prev)
     P.prev = s
     t = PpeStand(s, nothing, rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(strip(s.plot.mgmt_id), 4), 4), "", 1f0, 0f0, 0f0, 0, 1,
-                 c.lbsets ? copy(something(c.stand_labels, String[])) : nothing, 1, 0, false, nothing, zeros(Int, PPE_MXHRVP), kr.record_count,
+                 c.lbsets ? copy(something(c.stand_labels, String[])) : nothing, 1, 0, false, PpeChoice[], PpeChoice[], nothing, zeros(Int, PPE_MXHRVP), kr.record_count,
                  Dict{Symbol,Any}())
     push!(P.st, t); push!(P.isnsrt, ist)
     P.ltmpad && ppe_template_store!(P, s)
@@ -407,7 +422,7 @@ end
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
     t.phase = 0                                                          # ISNKEY(,4)=0
-    P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 409)                  # EVUST4(9): SELECTED is undefined
+    P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 9)                  # EVUST4(9): SELECTED is undefined
     t.icyc += 1
     return
 end
@@ -479,7 +494,7 @@ end
 function ppe_copy_stand(P::PpeRun, t::PpeStand)
     s2, r2 = ppe_clone(P, t.s, t.run)
     return PpeStand(s2, r2, t.stdid, t.mgmid, t.cisn, t.brchwt, t.area, t.samwt, t.phase, t.ipmode, t.labels === nothing ? nothing : copy(t.labels),
-                    t.icyc, t.incyc, t.done, nothing, copy(t.ihvsta), t.irecnt, copy(t.hv))
+                    t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, copy(t.hv))
 end
 
 "PPAUID (ppauid.f): the next automatic management id, or `nothing` with NOAUTOID."

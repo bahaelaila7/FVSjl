@@ -510,6 +510,7 @@ include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant 
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
+include("engine/ppe_events.jl")        # PPE: events with several activity groups
 include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file

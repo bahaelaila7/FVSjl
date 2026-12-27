@@ -53,7 +53,9 @@ function hvsel!(status::AbstractVector{<:Integer},
                 lhvmxc::Bool = false, hvmxcc::Float32 = 0.0f0,
                 areas::Union{Nothing,AbstractVector{Float32}} = nothing,
                 border = nothing,
-                ihvext::Bool = false)
+                ihvext::Bool = false,
+                isnsrt::Union{Nothing,AbstractVector{Int32}} = nothing, lodsrt::Bool = true,
+                units = nothing, policy1 = nothing, on_split = identity, on_cntg_error = nothing)
     n = length(status)
     hvpart = 0.0f0
     # hvin.f:153-157 — external selection (IHVEXT=1) forces the EXACT partial-cut off.
@@ -63,8 +65,9 @@ function hvsel!(status::AbstractVector{<:Integer},
     # HVSEL:95 — sort the stand priorities into descending order (RDPSRT, LODSRT=.TRUE.).
     # _rdpsrt! reads `priority` and fills `isnsrt` with the descending order; `priority`
     # is untouched. (LODSRT=.TRUE. ⇒ lseq=true initializes the index.)
-    isnsrt = Vector{Int32}(undef, n)
-    _rdpsrt!(priority, isnsrt; lseq = true)
+    # The landscape run hands over ISNSRT and sorts it again for each policy (LODSRT = .FALSE. after the first).
+    isnsrt === nothing && (isnsrt = Vector{Int32}(undef, n))
+    _rdpsrt!(priority, isnsrt; lseq = lodsrt)
 
     # HVSEL:100-105 — sum the yield due to thinning (status-1 candidates only). Float32.
     thnyld = 0.0f0
@@ -86,19 +89,34 @@ function hvsel!(status::AbstractVector{<:Integer},
     else
         # HVSEL:118-269 — walk the stands in descending-priority order, accumulating
         # harvest yield until the target is met.
+        # `units` (LHVUNT, the CMUNIT option): the management ids; stands with the id of the one selected go with it.
+        # `policy1` (LHIER): IHVSTA(:,1) when this is a later policy; a stand selected under policy 1 is not available.
         lmore = true
-        @inbounds for ii in 1:n
-            ist = Int(isnsrt[ii])
+        for ii in 1:n
+            ist1 = Int(isnsrt[ii])
             # HVSEL:126 — skip stands whose status is not ±1.
-            abs(status[ist]) != 1 && continue
-            # (LHIER hierarchy / LHVUNT coordinated-unit branches omitted — options off.)
-            # HVSEL:167-175 — external selection (IHVEXT=1): never select a stand whose
-            # externally-supplied priority is ≤ 0 (mark 2, skip to the next stand).
-            if ihvext && priority[ist] <= 0.0f0
-                status[ist] = 2
+            abs(status[ist1]) != 1 && continue
+            if policy1 !== nothing && abs(policy1[ist1]) == 3
+                status[ist1] = 2
                 continue
             end
-            if lmore
+            for jj in ii:((units !== nothing && units[ist1] != "NONE") ? n : ii)
+                ist = Int(isnsrt[jj])
+                if jj > ii
+                    abs(status[ist1]) == 2 && break
+                    abs(status[ist]) != 1 && continue
+                    units[ist1] != units[ist] && continue
+                end
+                # HVSEL:167-175 — external selection (IHVEXT=1): never select a stand whose
+                # externally-supplied priority is ≤ 0 (mark 2, skip to the next stand).
+                if ihvext && priority[ist] <= 0.0f0
+                    status[ist] = 2
+                    continue
+                end
+                if !lmore
+                    status[ist] = 2                                  # HVSEL:262 — past the target
+                    continue
+                end
                 # HVSEL:185-188 — if the selected-yield is ~0, don't cut it: mark 2.
                 if yield_sel[ist] < 0.000001f0
                     status[ist] = 2
@@ -108,46 +126,33 @@ function hvsel!(status::AbstractVector{<:Integer},
                 # (would-be-clearcut, status -1) stand would create more than HVMXCC
                 # contiguous clear-cut acres with the already-selected clearcut stands,
                 # do NOT select it: mark 2 and skip. Non-clearcut candidates (+1) return
-                # contig 0 from hvcntg and are never vetoed.
+                # contig 0 from hvcntg and are never vetoed. (HVCNTG gets II, not JJ.)
                 if lhvmxc
                     contig = hvcntg(ii, isnsrt, status, areas, border)
-                    if contig > hvmxcc
+                    if isnan(contig)                                 # an area is missing: the constraint is dropped
+                        on_cntg_error === nothing || on_cntg_error(); lhvmxc = false
+                    elseif contig > hvmxcc
                         status[ist] = 2
                         continue
                     end
                 end
                 # HVSEL:209 — proportion of THIS stand needed to meet the target.
                 pneed = (target - (thnyld + hrvyld)) / yield_sel[ist]
-                if pneed >= 0.999f0
+                if pneed >= 0.999f0 || (!lprtct && pneed > 0.5f0)
                     # HVSEL:217-224 — need (at least) the whole stand: select it (±3),
                     # add its harvest yield, remove its thinning yield from the pool.
+                    # Without EXACT more than half of the last stand is rounded up.
                     status[ist] = 3 * status[ist]
                     hrvyld += yield_sel[ist]
                     thnyld -= yield_notsel[ist]
+                elseif lprtct && pneed > 0.01f0                      # HVSEL:238-256
+                    status[ist] = 4                                  # part of the stand
+                    hrvyld += yield_sel[ist] * pneed
+                    hvpart = pneed; on_split(ist)
                 else
-                    # HVSEL:238-256 — only part of this (marginal) stand is needed.
-                    if lprtct
-                        if pneed > 0.01f0
-                            status[ist] = 4                       # partial cut + thin
-                            hrvyld += yield_sel[ist] * pneed
-                            hvpart = pneed
-                        else
-                            status[ist] = 2                       # too small — thin it
-                        end
-                    else
-                        if pneed > 0.5f0
-                            status[ist] = 3 * status[ist]         # round up: select
-                            hrvyld += yield_sel[ist]
-                            thnyld -= yield_notsel[ist]
-                        else
-                            status[ist] = 2                       # round down: don't
-                        end
-                    end
-                    lmore = false                                 # target reached
+                    status[ist] = 2
                 end
-            else
-                # HVSEL:262 — past the target: this stand is not needed.
-                status[ist] = 2
+                pneed >= 0.999f0 || (lmore = false)                  # target reached
             end
         end
     end

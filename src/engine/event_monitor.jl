@@ -398,7 +398,7 @@ end
 function _ev_register_unknown!(s, n::EvNode)
     if n isa EvVar
         nm = n.name
-        (nm in _EV_KNOWN_NAMES || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
+        (nm in _EV_KNOWN_NAMES || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, nm)) || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
             push!(s.control.compute_names, nm)
     elseif n isa EvCall || n isa EvTime
         for a in n.args; _ev_register_unknown!(s, a); end
@@ -465,6 +465,9 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
         (!isempty(cv) && haskey(cv, name)) && return cv[name]
         # a COMPUTE variable whose activity has not run yet is UNDEFINED (evtstv.f: its LREG status) — NaN here
         name in ctx.state.control.compute_names && return NaN32
+        if ctx.state.control.ev_x.ppe !== nothing                               # a stand of a landscape run
+            pv = ppe_ldx(name, ctx.state); pv === nothing || return pv
+        end
     end
     tv = _ev_table(name, ctx)
     tv === nothing || return tv
@@ -2357,7 +2360,7 @@ function evmon!(s::StandState)
     mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && (mr_op_setsite!(s); return)   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
@@ -2524,6 +2527,7 @@ end
 # whose condition is defined and true is posted and its first activity group scheduled; after any scheduling EVTSTV(1)
 # re-evaluates the still-undone COMPUTEs and the armed events are tested again.
 function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
+    s.control.ev_x.ppe === nothing || return _ppe_ev_run!(s, fvscyc, yr)
     conds = s.control.conditionals
     ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
@@ -2579,10 +2583,11 @@ end
 _ev_true(x::Float32) = !isnan(x) && x != 0f0
 
 # OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
-function _ev_schedule!(s::StandState, c, yr::Int)
+_ev_schedule!(s::StandState, c, yr::Int) = _ev_schedule!(s, c.acts, c.items, yr)
+function _ev_schedule!(s::StandState, acts::Vector{ScheduledActivity}, items, yr::Int)
     n = 0
     ce = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
-    for a in c.acts
+    for a in acts
         # SETSITE (120) is processed at the top of GRINCR (grincr.f:92 OPFIND), ahead of this EVMON: one dated inside the
         # current cycle is never accomplished (OPFIND searches only the current cycle's bucket; the cycle is past it).
         (a.icflag == Int32(120) && yr + Int(a.year) < ce) && continue
@@ -2592,7 +2597,7 @@ function _ev_schedule!(s::StandState, c, yr::Int)
         push!(s.control.schedule, ScheduledActivity(Int32(yr) + a.year, a.icflag, p, a.aux))
         n += 1
     end
-    for (k, x) in c.items
+    for (k, x) in items
         _ev_put!(s, k, x, Int32(yr)); n += 1
     end
     return n
