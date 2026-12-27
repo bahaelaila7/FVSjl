@@ -293,6 +293,10 @@ blocker does not apply to the gfortran-16 upstream-1220 oracles). Patched binary
   the patched oracle; provenance in test/unit/test_east_sweep_mort.jl). (The random 400-stand thinbba sample hit none: only
   ~1.4% of CS stands carry a PO/DO below 1".)
 
+**The guard is incomplete (measured 2026-12-27, not fixed).** Below 88.72283 EXP does not overflow, but the product can still be subnormal, and the
+strict build traps that: FVSsn_up stops at essprt.f:620 with SPRARG 85.658 and PREM 0.1083 (result 6.8E-39; SN stand with a SIMFIRE in three successive
+cycles). FVSjl equals live with the traps off in every table.
+
 ## varmrt.f:175 `IFIX((TEMSUM-TEMKIL)/PASS1)` INTEGER overflow SIGFPE on the negative-PASS1 path (FIXED: source guard, validated 2026-12-21)
 
 **Symptom.** Live FVScs / FVSls SIGFPE in VARMRT on PLANT-regime FIA stands (cycle 4, after the planted cohort and the
@@ -821,6 +825,9 @@ zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecra
 a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
 it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
 assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+2026-12-27: with several fires in a row, the garbage changes results on a build without traps (SN, 1000-hour moisture 15 %: the 2003 fire carries and
+kills 169 instead of 9 trees per acre). FVSjl equals SN and CS builds with this patch in every table on 16 such runs.
 
 ## htgf.f ALOG(DG): a MISTGMOD proportion <= 0 zeroes DG ⇒ SIGFPE in AK/CI/IE/KT height growth (FIXED: private oracles, 2026-12-23)
 
