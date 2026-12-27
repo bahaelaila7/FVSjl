@@ -12,6 +12,8 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 
 ## Phases
 
+_The README shows this table as a checklist ("Roadmap progress"): change both together._
+
 | # | Phase | State |
 |---|---|---|
 | 1 | Port every variant's base model + extensions | **done** |

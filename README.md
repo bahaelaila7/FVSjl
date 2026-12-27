@@ -17,6 +17,22 @@ FVSjl is a translation of two USDA Forest Service works: the **Forest Vegetation
 **National Volume Estimator Library (NVEL)**. Its models, equations, coefficients and behaviour all come from them.
 See [Attribution](#attribution) for details.
 
+## Roadmap progress
+
+✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-27; details in [docs/ROADMAP.md](docs/ROADMAP.md))
+
+| | Phase | Status |
+|:---:|---|---|
+| ✅ | **1. Port** every variant's base model and extensions | done |
+| ✅ | **2. Tiered suite** with live Fortran reference results for all 24 variants | done 2026-10-05 |
+| ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
+| 🔄 | **4. Certification** | in progress |
+| 🔄 | 4a. Finish the last code items (crown fire model of BC and ON; checks of related repositories and upstream reports) | in progress |
+| ⬜ | 4b. Full test suite and tiered suite on the final code | not started |
+| ⬜ | 4c. One certification sweep of the FIA stands on that frozen code | not started |
+| ⬜ | 4d. Close what the sweep finds, re-check the documented numerical differences, certify | not started |
+| ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
+
 ## Variants (24) and certification status
 
 All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell against their live Fortran
