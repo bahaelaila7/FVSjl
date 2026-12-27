@@ -3,6 +3,7 @@
 # kernel.in / kernel.save: 53 calls of the C++ driver (fire/cfim/cfim.cpp with docs/patches/livecrash_cfim.patch), bit for bit.
 # Cases, against the same patched build (make_goldens.py):
 #   {bc,on}_real    an inventoried stand, both keywords at their defaults      {bc,on}_ladder  dry and windy, POTFWIND / POTFTEMP
+#   {bc,on}_lowdc   drought code 20: the other branch of the buildup index
 #   {bc,on}_fields  every field of USECFIM and CFIMCALC                         {bc,on}_psburn  PSBURN 40 %, own BD and DC
 #   {bc,on}_flame   FLAMEADJ with a flame length    bc_faall  FLAMEADJ sets flame, crowning and scorch: CFIM only in FMPOFL
 #   {bc,on}_nopot   no POTFIRE: FMPOFL's CFIM calls still move the plume path of the next fire
@@ -54,8 +55,42 @@ end
     end
 end
 
+# FMCFIM's inputs (fmcfim.f:60-130) as the patched FVSbc passed them to the driver: a fire of 30 km/h and 25 C, and one of 10 km/h and 35 C.
+@testset "FMCFIM inputs" begin
+    s = FVSjl.StandState(FVSjl.variant_from_code("BC")); s.fire = FVSjl.FireState(); s.plot.slope = 0.2f0
+    FVSjl.cfim_init!(s.control.cfim, s.variant)
+    kmh(x) = Float32(x) * 0.6214f0
+    for (wind, atemp, cbh, m, live) in (
+            (kmh(30), 77f0, 3, (0.12f0, 0.12f0, 0.14f0, 1.5f0, 1.5f0), (0x1.0a9f3ep+3, 0x1.2a1ba6p+8, 0x1.d42c3cp-1)),
+            (kmh(10), 95f0, -1, (0.04f0, 0.04f0, 0.05f0, 0.7f0, 0.7f0), (0x1.637efap+1, 0x1.34147ap+8, -0x1.381d7ep-2)))
+        mois = zeros(Float32, 2, 5); mois[1, 1:3] .= m[1:3]; mois[2, 1:2] .= m[4:5]
+        r = FVSjl.fmcfim!(s, Tuple{Int,Float32}[], mois, wind, cbh, 50f0, atemp)
+        p = s.control.cfim.input
+        @test (p[1], p[3], p[20]) == Float32.(live)
+        @test p[[2, 4, 5, 6, 7, 8, 9]] == Float32[0.2, 50f0 * 0.3048f0, 1, 600, 1, 150, 8]
+        @test p[11:15] == collect(Float32, m)
+        @test p[16:19] == Float32[3092, 398, 18600, 5401] && p[21:24] == Float32[0.00074, 1, 0.1, 398]
+        @test (r.byram, r.flame, r.ros, r.canburn) == (0f0, 0f0, 0f0, 0)
+    end
+end
+
+# What the next stand of the run starts from: the C++ static x2, and in ON all of /CFIMCOM/ that its own keywords do not set.
+@testset "CFIM carry between stands" begin
+    for vc in ("BC", "ON")
+        v = FVSjl.variant_from_code(vc)
+        p = FVSjl.CfimState(); p.on = true; p.bd = 60f0; p.dc = 200f0; p.input .= 1:26; p.x2 = 18.0
+        c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); FVSjl.cfim_carry!(c, p, v)
+        @test c.x2 == 18.0
+        @test (c.on, c.bd, c.dc) == (vc == "ON" ? (true, 60f0, 200f0) : (false, 80f0, 300f0))
+        @test c.input[7:9] == (vc == "ON" ? Float32[7, 8, 9] : Float32[1, 150, 8])
+        c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); c.set_use = c.set_calc = true; c.bd = 70f0; c.input[7] = 3f0
+        FVSjl.cfim_carry!(c, p, v)
+        @test (c.on, c.bd, c.input[7], c.x2) == (false, 70f0, 3f0, 18.0)
+    end
+end
+
 @testset "USECFIM / CFIMCALC, all tables vs FVS{bc,on}_cfim" begin
-    @test length(_CFT_CASES) == 28
+    @test length(_CFT_CASES) == 30
     d = mktempdir()
     types = Set{String}()
     for c in _CFT_CASES
