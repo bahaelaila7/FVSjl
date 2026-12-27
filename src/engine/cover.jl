@@ -260,7 +260,7 @@ mutable struct CoverState <: AbstractCoverState
     lshrub::Bool          # LSHRUB: emit SHRUB STATISTICS table         (NOSHBOUT→false)
     lcvsum::Bool          # LCVSUM: emit SUMMARY table                  (NOSUMOUT→false)
     covopt::Int           # COVOPT: foliage-biomass eqn option (default 2)
-    joshrb::Int           # JOSHRB: output unit for the report (default = main out)
+    joshrb::Int           # JOSHRB: output unit for the report (JOSTND, 16, unless COVER field 2)
     icvbgn::Int           # ICVBGN: first IP1 reported — the one CVBROW was filling when activity 900 fired
     idts::Vector{Int}     # dates of the scheduled 900 activities (one per COVER card)
     crarea::Float32       # CRAREA: sum of crown projection areas (sq ft/ac), CVCW out (kept when ITRN = 0)
@@ -292,7 +292,7 @@ end
 # The per-stand defaults of CVINIT (covr/cvinit.f; called once per stand, initre.f:189 — a second COVER block adds to the
 # first).
 CoverState() = CoverState(false, false, false, false, true, true, true,
-                          2, 0, 0, Int[], 0.0f0, Float32[], CoverRow[],
+                          2, 16, 0, Int[], 0.0f0, Float32[], CoverRow[],
                           -1.0f0, 0, 2, 1, nothing, ShrubCalib(), Int[], 24, false, "", "",
                           -1.0f0, nothing, 0.0f0, 0, 0.0f0, 0.0f0, 0.0f0, 0, false, Float32[])
 

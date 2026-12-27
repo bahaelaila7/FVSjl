@@ -38,7 +38,11 @@ function xnokey!(s, r::KeywordRecord, kr)
 end
 
 # KEYDMP (base/keydmp.f) of card `r`. SPDECD dumps the card it was given: the last one KEYRDR read (`_rpt_card!`).
-_rpt_card!(s, kr, r) = (rpt_on(s) && (_mrep(s).e[:card] = (r, kr.record_count)); nothing)
+function _rpt_card!(s, kr, r)
+    rpt_on(s) || return
+    e = _mrep(s).e; e[:card] = (r, kr.record_count); e[:kw] = (kr, r); e[:raw] = copy(r.values)
+    return
+end
 function rpt_keydmp(s, n::Integer, r::KeywordRecord)
     rpt(s, "(/,' CARD NUM =',I5,'; KEYWORD FIELD = ''',A8,''''/'      PARAMETERS ARE:',12F14.12,/'      COL 11 TO 130 =''',12A10,'''')",
         n, r.name, r.values, r.fields)
@@ -54,6 +58,9 @@ function _fmkeydmp(s, r::KeywordRecord, kr)
     return
 end
 
+"JSP(ISP): blank for a species slot the variant does not use (`__` here; pn, wc blkdat.f)."
+_jsp4(s, isp::Integer) = (a = rpad(first(s.species.alpha[isp], 4), 4); startswith(a, "__") ? "    " : a)
+
 """
     spkard(s, field, isp, n = 3) -> String
 
@@ -64,7 +71,7 @@ function spkard(s, field::AbstractString, isp::Integer, n::Int = 3)::String
     k = if isp < 0
         get(s.control.sp_group_names, -Int(isp), "")                          # KARD=NAMGRP(-ISPC)
     elseif isp > 0 && unsafe_trunc(Int, _looks_numeric(field) ? something(_g10_read(String(field)), 0f0) : 0f0) != 0
-        first(rpad(s.species.alpha[isp], 2), 2)                               # CNSP(ISP)(1:2)
+        _jsp4(s, isp)[1:2]                                                    # CNSP(ISP)(1:2)
     else
         t = uppercase(first(lstrip(field), 3)); i = findfirst('0', t)         # spdecd.f:43-59
         (isempty(t) || i !== nothing) ? "ALL" : (length(rstrip(t)) == 1 ? " " * t[1:1] : t)
@@ -732,7 +739,9 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
             "FEET; ',/11X,'LOG LENGTH IS ',F4.1,' FEET; MINIMUM LOG LENGTH IS ',F4.1,' FEET')",
         701 => "(/A8,'   ORGANON GROWTH AND MORTALITY EQUATIONS TURNED OFF')",
     ),
-    :brin => Dict{Int,String}(                                   # wpbr/brin.f
+    :brin => Dict{Int,String}(                                   # wpbr/brin.f; 250 brsor.f
+        250 => "(/,'**** WARNING ****', I5,' Canker IDs have been found',' that have no match in the tree ID list.  These cankers' " *
+            "' will be ignored.')",
         10 => "('Begin BRIN: Cycle= ',I5,/,' PASKEY=',A8,/,' ARRAY=',7F7.3,/,' TABLE=',20A8)",
         101 => "(/,'**** WARNING **** PRUNE ACTIVITY HAS BEEN SPECIFIED BUT NEITHER PRUNABLE TREES NOR CLEAN TREES '/,'**** WARNING " *
             "**** HAVE BEEN TARGETED FOR TREATMENT. PRUNING WILL NOT OCCUR.')",
@@ -1009,7 +1018,7 @@ function blk_stop!(s, kr, r)
 end
 
 "NSP(I,1)(1:2): species 0 is the storage before NSP in COMMON /PLTCHR/, NPLT(23:26)."
-_nsp2(s, i::Integer) = i == 0 ? rpad(s.plot.stand_id, 26)[23:24] : first(rpad(s.species.alpha[i], 2), 2)
+_nsp2(s, i::Integer) = i == 0 ? rpad(s.plot.stand_id, 26)[23:24] : _jsp4(s, i)[1:2]
 
 "A reader that takes any KODE but 0 of KEYRDR for an error (IF (KODE .NE. 0) …): a card with PARMS is FVS06 there."
 blk_bad!(s, kr, r) = blk_stop!(s, kr, r) || (r.parms_field > 0 && (errgro!(s, 6; irecnt = kr.record_count); true))

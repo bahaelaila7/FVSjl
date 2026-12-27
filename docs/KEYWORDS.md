@@ -2995,7 +2995,7 @@ END
 ```
 *Reports carbon by the Jenkins method in metric tonnes/hectare.*
 
-#### POTFIRE (POTFLAME)
+#### POTFIRE
 **What it does:** Requests the **Potential Fire report**, which characterizes how a fire *would* behave in each cycle under specified severe and moderate weather **without actually burning the stand**. It reports the hypothetical flame length, scorch, mortality, and fuel consumption, so the user can gauge fire hazard as the stand and fuels evolve. `POTFLAME` is an accepted alias.
 **Parameters:** *(none — a flag; the scenario weather is set by the `POTF*` keywords below)*
 **Example:**
@@ -3204,6 +3204,9 @@ TCONDMLT       2000       5.0      10.0
 > code is correct: `DFB`, `MPB` (rate of loss) and `WSBW` with `DEFOL`. `DFTM`, `BMIN`, and the options `POPDYN` (MPB), `GENDEFOL` and
 > `SETPRBIO` (WSBW) are rejected with FVS11, because the FVS code behind them is defective or untested; see "Insect models" in
 > [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). Their sections below document the ported code, which only tests switch on.
+>
+> **Where.** Only in the variants FVS once linked the model for: `DFB` in BM CI EC IE PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
+> BM CI EC EM SO TT (BC), `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
 
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
@@ -3222,8 +3225,7 @@ population/defoliation model that converts percent-defoliation into growth-loss,
 mortality on Douglas-fir and grand/white fir; and the **mountain pine beetle** (`MPB`) drives
 lodgepole-pine mortality through the deterministic Cole (1983) rate-of-loss epidemic. Each
 model runs only on variants whose host species is present (DF = FVS species 3, except PN=16;
-lodgepole = 7, except CR=11; grand fir = 4/6/9 by variant); on a variant that does not link
-the extension the block is read and stored but stays inert.
+lodgepole = 7, except CR=11; grand fir = 4/6/9 by variant).
 
 > **Note on the block keyword.** The Douglas-fir beetle block opener is the keyword `DFB`
 > (the model is historically called *DFBEETLE*); the tussock-moth opener is `DFTM`; the

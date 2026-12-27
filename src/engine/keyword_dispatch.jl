@@ -2990,7 +2990,7 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             end
         elseif linked && haskey(code_of, k)
             code = code_of[k]; v = r.values; pr = r.present
-            jsp(i) = rpad(s.species.alpha[i], 4)
+            jsp(i) = _jsp4(s, i)
             if r.parms_field > 0 && !(code == 2802 && !pr[1])              # (AUTOESTB looks for a date first)
                 kw_parms!(s, r, kr, "CL" * k)
                 s.control.fatal && return s
@@ -3079,7 +3079,7 @@ function _climdata_echo(s::StandState, cl, cd)
     n = length(cd.labels); used = values(resolve_climate_indices(cd.labels)); sym = [strip(x) for x in cl.plant_symbols]
     code = map(1:n) do i
         k = findfirst(==(cd.labels[i]), sym)
-        k !== nothing ? _fI(k, 3) * "=" * rpad(s.species.alpha[k], 4) : i in used ? " *USED* " : " "^8
+        k !== nothing ? _fI(k, 3) * "=" * _jsp4(s, k) : i in used ? " *USED* " : " "^8
     end
     for i in 1:14:n
         i2 = min(i + 13, n)
@@ -3091,7 +3091,7 @@ function _climdata_echo(s::StandState, cl, cd)
     none = [i for i in 1:nspecies(s.variant) if !(sym[i] in cd.labels)]
     isempty(none) && return
     xw(s, :clin, 2935)
-    for i in none; xw(s, :clin, 294, i, s.species.alpha[i], sym[i]); end
+    for i in none; xw(s, :clin, 294, i, _jsp4(s, i)[1:3], sym[i]); end
     return
 end
 
@@ -5340,6 +5340,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
         errgro!(s, 8; irec1 = s.trees.n, irecrd = s.control.irecrd)
         s.control.lstknt = Int32(0); s.control.nstknt = Int32(0)     # :291-292 LSTKNT=1 (IPTKNT 0), NSTKNT=0
     end
+    rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
     s.plot.user_forest_code == 0 && _stdinfo_forkod!(s)    # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD, after FVS08/09, before HABTYP
     s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03

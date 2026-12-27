@@ -1253,6 +1253,16 @@ function _wpbr_brsor!(s::StandState, w::WpbrState)
     return nothing
 end
 
+# BRSOR's message in the main report (brsor.f:158, at the end of INITRE; the move itself is done in wpbr_setup!).
+function rpt_brsor(s::StandState)
+    w = s.wpbr
+    (w isa WpbrState && w.active) || return
+    ids = Set(@view s.trees.tree_id[1:s.trees.n])
+    n = count(id -> id > 0 && !(id in ids), @view w.cankid[1:w.incan])
+    n > 0 && xw(s, :brin, 250, n)
+    return
+end
+
 # BRCINI (brcini.f, CANKDATA field 3): random position and girdle for the ITCAN−ILCAN cankers that were only counted.
 function _wpbr_brcini!(w::WpbrState, r::WpbrRec, ht_ft::Float32)
     hite = _wf(ht_ft * 0.3048f0)
