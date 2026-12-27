@@ -132,7 +132,7 @@ const _WSBWE_MIN = "WSBW\nDAMAGE\nEND\n"
 
     @testset "WSBWE seam gating (no-DEFOL block ⇒ byte-identical; wsbwe_go off)" begin
         base = rows(ctrl_key)
-        # A WSBW block WITHOUT a DEFOL activity never enters wsbwe_apply! (wsbwe_go=false),
+        # A WSBW block WITHOUT a DEFOL activity never enters wsbwe_cup! (wsbwe_go=false),
         # so it is byte-identical. (A firing DEFOL on a budworm-host stand now DOES change
         # the .sum — the effect path is LIVE; that path is validated end-to-end vs the live
         # relinked oracle FVSem_wsbwe in scratchpad/wsbwe/ — see GOLDENS.md.)

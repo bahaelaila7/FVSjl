@@ -343,6 +343,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfin_parms.jl")  # OPNEWC activity keywords plain + PARMS (FIXDG/FIXHTG/HTGSTOP/TOPKILL/FIXMORT/CRNMULT/RESETAGE/YARDLOSS/PRUNE/FIXCW/SETSITE/CCADJ/THINQFA/PRMFROST) vs FVS{sn,ak}_up + PARMS in FMIN/ESTAB: 46 cases, .sum + SHA-256 of every output table
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
+    include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (IE EM SO BM TT) vs FVS with the insect models linked: .sum + SHA-256 of every output table
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
