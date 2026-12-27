@@ -27,10 +27,11 @@ See [Attribution](#attribution) for details.
 | ✅ | **2. Tiered suite** with live Fortran reference results for all 24 variants | done 2026-10-05 |
 | ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
 | 🔄 | **4. Certification** | in progress |
-| 🔄 | 4a. Finish the last code items (crown fire model of BC and ON; checks of related repositories and upstream reports) | in progress |
-| ⬜ | 4b. Full test suite and tiered suite on the final code | not started |
-| ⬜ | 4c. One certification sweep of the FIA stands on that frozen code | not started |
-| ⬜ | 4d. Close what the sweep finds, re-check the documented numerical differences, certify | not started |
+| ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
+| 🔄 | 4b. Finish the last code items: what the initial sweep found, the crown fire model of BC and ON, checks of related repositories and upstream reports | in progress |
+| ⬜ | 4c. Full test suite and tiered suite on the final code | not started |
+| ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
+| ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
 
 ## Variants (24) and certification status
