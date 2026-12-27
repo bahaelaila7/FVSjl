@@ -497,6 +497,7 @@ include("io/opcodes.jl")
 include("io/opcom.jl")
 include("io/main_report.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
+include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")
 include("engine/svs.jl")                 # SVS (Stand Visualization System) data path — chunk 0

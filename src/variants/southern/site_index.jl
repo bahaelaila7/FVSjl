@@ -62,8 +62,9 @@ function site_index_setup!(s::StandState)
         isisp = 63; p.site_species = Int32(63); imapsp = 38
     end
     sea[isisp] <= 0f0 && (sea[isisp] = 70f0)
-    sea[isisp] < simin[isisp]  && (sea[isisp] = simin[isisp])
-    sea[isisp] >= simax[isisp] && (sea[isisp] = simax[isisp])
+    # sn/sitset.f:160-169: a value at or past either bound is set to it, with the message and FVS54
+    sea[isisp] <= simin[isisp] && (sea[isisp] = simin[isisp]; rpt_site_range(s, isisp); errgro!(s, 54))
+    sea[isisp] >= simax[isisp] && (sea[isisp] = simax[isisp]; rpt_site_range(s, isisp); errgro!(s, 54))
 
     rsisp = (sea[isisp] - simin[isisp]) / (simax[isisp] - simin[isisp])
     igrp  = Int(isngrp[imapsp])

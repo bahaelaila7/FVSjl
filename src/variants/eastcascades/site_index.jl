@@ -195,14 +195,14 @@ function ec_sitset!(s::StandState)
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     @inbounds for r in rows
         iseq = r.fvsseq; iseq == 0 && continue
-        rsdi = min(r.sdimx, formax)
+        rsdi = min(r.sdimx, formax); hi = r.sdimx > formax
         (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
         (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
         # ec/sitset.f:155-156 — seed the ECOCLS species' OWN SDImax (was omitted). On a PA whose ecoclass site
         # species (e.g. DF) differs from the stand's DB site species (e.g. PP) the DF SDImax stayed 0 and got
         # fanned to a wrong value; live seeds DF=RSDI here (FIA DB path; keyword ref stands had them equal).
-        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, formax))
+        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, formax))
     end
     isisp <= 0 && (isisp = 10)                      # ec/sitset.f Region-6 default site sp = PP(10)
     p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 70f0)   # ec/sitset.f default SITEAR
@@ -231,11 +231,12 @@ function ec_sitset!(s::StandState)
 
     # SDIDEF expansion (ec/sitset.f DO 80): SDICON ratio for EC-form, site-species value for WC-form.
     k = isisp
+    bamax = s.control.ba_max; pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0   # PMSDIU/100
     @inbounds for i in 1:maxsp
         p.sp_sdi_def[i] > 0f0 && continue
-        if i in EC_NATIVE_SP                          # BAMAX starts 0 ⇒ SDICON-ratio branch
-            v = p.sp_sdi_def[k] * (EC_SDICON[i] / EC_SDICON[k])
-            v > formax && (v = formax)
+        if i in EC_NATIVE_SP                          # BAMAX keyword, else the SDICON ratio
+            v = bamax > 0f0 ? bamax / (0.5454154f0 * pmsdiu) : p.sp_sdi_def[k] * (EC_SDICON[i] / EC_SDICON[k])
+            v > formax && (v = formax; rpt_ntohi!(s, formax))
             p.sp_sdi_def[i] = v
         else
             p.sp_sdi_def[i] = p.sp_sdi_def[k]

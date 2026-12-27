@@ -93,7 +93,7 @@ function resolve_species(code::AbstractString, variant::AbstractVariant,
     cnum = (!isempty(c) && all(isdigit, c)) ? lstrip(c, '0') : ""
     @inbounds for j in 1:MAXSP
         strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
-        strip(sp.alpha[j])  == c && return (Int32(j), Int32(1))
+        strip(coef.code_alpha[j]) == c && return (Int32(j), Int32(1))         # JSP, which SPCODES changes
         fj = strip(sp.fia[j])
         (fj == c || (!isempty(cnum) && all(isdigit, fj) && lstrip(fj, '0') == cnum)) &&
             return (Int32(j), Int32(2))

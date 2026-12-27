@@ -91,7 +91,7 @@ function ci_sitset!(s::StandState, icindx::Int, ifor::Int)
     isisp = Int(p.site_species)
     tem = 50.0f0
     (isisp > 0 && p.sp_site_index[isisp] > 0f0) && (tem = p.sp_site_index[isisp])
-    isisp == 0 && (isisp = 3)
+    isisp == 0 && (isisp = 3; p.site_species = Int32(3))   # ci/sitset.f:99
     slossp = slo_a[isisp]; shissp = shi_a[isisp]         # SITERANGE(isisp)
     @inbounds for i in 1:19
         tem < slossp && (tem = slossp)

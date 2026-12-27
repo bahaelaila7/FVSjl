@@ -114,6 +114,7 @@ function cr_site_index_setup!(s::StandState)
     imodty == 3 && (p.latitude = 44f0)
     (imodty == 4 || imodty == 5) && (p.latitude = 40f0)
     p.elevation <= 0f0 && (p.elevation = imodty <= 2 ? 88f0 : imodty == 3 ? 55f0 : 90f0)
+    p.site_species == 0 && (p.site_species = Int32((3, 13, 13, 18, 11)[imodty]))   # cr/sitset.f:486-490
     cr_site_index_defaults!(p.sp_site_index, sd, imodty, Int(p.site_species))
     # SDIDEF (cr/sitset.f): per-species max SDI = SDICON unless BAMAX (or SDIMAX kw) overrode it.
     bamax = s.control.ba_max

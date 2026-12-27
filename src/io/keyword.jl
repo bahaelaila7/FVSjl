@@ -81,10 +81,11 @@ mutable struct KeywordReader
     br_icin::Int32            # 0 = the BLOCK DATA unit
     rep_state::Any            # the stand being read, when a main report is written (KEYRDR echoes comments on JOSTND)
     name::String              # CKEYFN, the keyword file's name on the report
+    prev::Any                 # ICL1: the unit an ADDFILE switched away from (initre.f option 22)
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
     KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0), nothing, "")
+                  55329.0, "", Int32(0), nothing, "", nothing)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
@@ -160,7 +161,11 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
 function read_keyword!(r::KeywordReader)
     lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
-        eof(r.io) && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
+        if eof(r.io)
+            r.prev === nothing && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
+            r.io = r.prev; r.prev = nothing; lcom = false     # the end of an ADDFILE unit (initre.f:131-139)
+            continue
+        end
         record = readline(r.io)
         r.record_count += 1
 
@@ -203,7 +208,12 @@ function read_keyword!(r::KeywordReader)
             continue
         end
 
-        return _decode_keyword(record)                   # length-0 → blank-name record
+        rec = _decode_keyword(record)                    # length-0 → blank-name record
+        if rpt_on(r.rep_state)
+            e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)
+            get(e, :debug, false) && _kdmp!(r.rep_state)     # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
+        end
+        return rec
     end
 end
 

@@ -72,7 +72,7 @@ function _hab_msg(s, f::String, list...; kard2 = nothing, pcom = nothing)
     e = _mrep(s).e
     kard2 === nothing || (e[:hab_kard2] = kard2)
     pcom === nothing || (e[:hab_pcom] = pcom)
-    isempty(f) || rpt(s, f, list...)
+    isempty(f) || rpt(s, f, (x isa AbstractString ? rpad(x, 8) : x for x in list)...)      # PCOM, KARD2: CHARACTER*8 and up
     return
 end
 function _ev_habtyp_rpt(s, kard2, cpvref, array2, icl5, kod)
@@ -184,7 +184,8 @@ end
 function _ev_habtyp(::EasternMontana, s, kard2, cpvref, array2, icl5, kod)
     k = isempty(cpvref) ? kod : em_pvref1_kodtyp(kard2, something(tryparse(Int, cpvref), 0))
     iemtyp, _ = em_habtyp(k)
-    _hab_msg(s, _em_jtype_ok(Int(k)) ? "(/,T12,'HABITAT TYPE MAPPED TO',I4,' FOR THIS PROJECTION.')" :
+    found = isempty(cpvref) ? Int(k) : Int(get(_EM_PVREF1, (_pvref1_key(_habtyp_kard2(kard2)), String(cpvref)), 0))   # 0: LPVXXX
+    _hab_msg(s, _em_jtype_ok(found) ? "(/,T12,'HABITAT TYPE MAPPED TO',I4,' FOR THIS PROJECTION.')" :
              "(/,T12,'HABITAT TYPE CODE USED IN THIS PROJECTION IS',I4)", EM_JTYPE[iemtyp])
     return (icl5, Int(EM_JTYPE[iemtyp]))
 end
@@ -316,6 +317,16 @@ PRM(1) = ARRAY(2) = FLOAT(KODTYP); ICL5/ITYPE/KODTYP/CPVREF/PCOM are then restor
 function ev_setsite_prm1(s::StandState, field::AbstractString, array2::Real)::Float32
     kod = _ev_ifix(array2)
     _, kod = _ev_habtyp(s.variant, s, String(field), "", Float32(array2), kod, kod)
+    return Float32(kod)
+end
+
+# … and what that HABTYP writes on the report (LSTART is still true): KARD(2) comes back changed, PCOM is restored.
+function _setsite_habtyp_rpt(s::StandState, field::AbstractString, array2::Real)::Float32
+    rpt_on(s) || return ev_setsite_prm1(s, field, array2)
+    e = _mrep(s).e; old = Dict(k => e[k] for k in (:hab_kard2, :hab_pcom) if haskey(e, k)); kod = _ev_ifix(array2)
+    _, kod = _ev_habtyp_rpt(s, String(field), "", Float32(array2), kod, kod)
+    for k in (:hab_kard2, :hab_pcom); haskey(old, k) ? (e[k] = old[k]) : delete!(e, k); end
+    e[:setsite_kodtyp] = kod
     return Float32(kod)
 end
 

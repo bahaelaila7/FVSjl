@@ -135,6 +135,7 @@ function on_sitset!(s::StandState)
     kodfor = Int(p.user_forest_code)
     lont = (kodfor == 915 || kodfor == 916) && isisp >= 1 && isisp <= length(ON_OSP) && ON_OSP[isisp] > 0
     # default site species = red pine (3); default SI = 60 (sitset.f:386-388)
+    (isisp <= 0 || sea[isisp] == 0f0 || (sea[isisp] < 0f0 && !lont)) && rpt_site_missing(s)   # sitset.f:374-383
     isisp <= 0 && (isisp = 3; p.site_species = Int32(3))
     if sea[isisp] == 0f0 || (sea[isisp] < 0f0 && !lont)
         sea[isisp] = 60f0

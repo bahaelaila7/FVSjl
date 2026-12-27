@@ -134,16 +134,16 @@ function pn_sitset!(s::StandState)
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     @inbounds for r in rows
         iseq = r.fvsseq; iseq == 0 && continue
-        rsdi = min(r.sdimx, formax)
+        rsdi = min(r.sdimx, formax); hi = r.sdimx > formax
         (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
         (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
+        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, formax))
         # pn/sitset.f:91-96 — ALSO seed the site species' SDIDEF from the site-flag (iflag==1) ecocls row.
         # When the PA's ecocls site species (e.g. WH) differs from the stand's site species isisp (e.g. DF),
         # this is the ONLY assignment that gives isisp an SDIDEF; the DO-80 fill then propagates it to every
         # species. Omitting it left isisp (hence all species, via the fill) at 0 ⇒ stand_sdimax→0 ⇒ morts.f's
         # "SDIMAX<5 ⇒ kill ALL trees" wipes the stand at cycle 1 (measured: CHS324/CHS136/CHS422 WH-site PAs).
-        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, formax))
     end
     isisp <= 0 && (isisp = 16)                     # pn/sitset.f Region-6 default site sp = DF(16)
     p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 100f0)   # pn/sitset.f default SITEAR

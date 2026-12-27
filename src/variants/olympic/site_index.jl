@@ -120,17 +120,17 @@ function op_sitset!(s::StandState)
     idx = op_habtyp_index(Int(p.habitat_code))
     p.habitat_input = Int32(idx)   # ITYPE for the FFE FIRE-VPN fuel-model selection (PNFGS→MAPFGS/MAPDRY)
     rsi, rsdimx, iseq = OP_ECOCLS[idx]
-    rsdi = min(rsdimx, OP_FORMAX)
+    rsdi = min(rsdimx, OP_FORMAX); hi = rsdimx > OP_FORMAX
 
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     if iseq > 0
         (isisp <= 0) && (isisp = iseq)                         # IFLAG=1 site species
         (si[iseq] <= 0f0 && nsiset == 0) && (si[iseq] = rsi)
-        (sdi[iseq] <= 0f0) && (sdi[iseq] = rsdi)
+        (sdi[iseq] <= 0f0) && (sdi[iseq] = rsdi; hi && rpt_ntohi!(s, OP_FORMAX))
         # op/sitset.f:117-119 `IF(ISISP.GT.0 .AND. ISFLAG.EQ.1) THEN IF(SDIDEF(ISISP).LE.0.) SDIDEF(ISISP)=RSDI` — a site
         # species set from the input (FIA SITE_SPECIES 263 ⇒ WH) that is not the ecoclass species still takes its RSDI;
         # without it the DO 80 fan copied SDIDEF(ISISP)=0 to every species (FVS_InvReference SDIMax 0 vs live 950).
-        (isisp > 0 && sdi[isisp] <= 0f0) && (sdi[isisp] = rsdi)
+        (isisp > 0 && sdi[isisp] <= 0f0) && (sdi[isisp] = rsdi; hi && rpt_ntohi!(s, OP_FORMAX))
     end
     isisp <= 0 && (isisp = 16)                                 # Region-6 global default site sp = DF
     si[isisp] <= 0f0 && (si[isisp] = 100f0)

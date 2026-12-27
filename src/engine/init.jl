@@ -178,6 +178,7 @@ function _grinit_location!(s::StandState)
     asp, slo = s.variant isa Kootenai ? (45f0, 30f0) : (0f0, 5f0)
     s.plot.aspect = asp * 0.0174533f0; s.plot.aspect_deg = trunc(Int32, asp)
     s.plot.slope = slo / 100f0;        s.plot.slope_raw = trunc(Int32, slo)
+    s.variant isa Union{InlandEmpire,BritishColumbia} && (s.plot.site_species = Int32(3))   # ISISP = 3 (ie/grinit.f:245, canada/bc/grinit.f:251)
     return s
 end
 
@@ -269,7 +270,9 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
+    rpt_sitset_model(s)
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
+    rpt_on(s) && (rpt_sitset(s); rpt_default2(s))  # its tables, and the rest of INITRE (initre.f:470-553)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
 end

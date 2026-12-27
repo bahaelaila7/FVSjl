@@ -50,6 +50,7 @@ function ls_site_index_setup!(s::StandState)
         iflag = true
         sea[isisp] = 60f0
     end
+    iflag && rpt_site_missing(s)
     iflag && errgro!(s, 54)                         # ls/sitset.f:262-267 IFLAG=1 ⇒ ERRGRO(.TRUE.,54)
     sisp = sea[isisp]
     @inbounds for i in 1:nspecies(v)                # DO 5 (:229-231)

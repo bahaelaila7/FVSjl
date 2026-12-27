@@ -142,14 +142,14 @@ function wc_sitset!(s::StandState)
     @inbounds for r in rows
         iseq = r.fvsseq
         iseq == 0 && continue
-        rsdi = min(r.sdimx, formax)                            # wc/sitset.f: cap default SDI at FORMAX
+        rsdi = min(r.sdimx, formax); hi = r.sdimx > formax                            # wc/sitset.f: cap default SDI at FORMAX
         (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
         (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
+        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, formax))
         # wc/sitset.f — ALSO seed the site species' SDIDEF from the site-flag ecocls row (see PN note): when
         # the PA's ecocls site species differs from isisp, this is the only assignment that gives isisp an
         # SDIDEF, which the DO-80 fill then propagates; omitting it collapses stand_sdimax → morts.f kill-all.
-        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+        (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, formax))
     end
     isisp <= 0 && (isisp = 10)                                 # wc/sitset.f:111 Region-6 default site sp = ES(10)
     p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 70f0)   # wc/sitset.f:112
