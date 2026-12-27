@@ -15,7 +15,7 @@ ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
 
-NOTRAP = {f'{v}_{c}' for v in ('sn', 'ie', 'wc') for c in ('spfcode', 'spfpool')} | {'ie_spfgrp15'}
+NOTRAP = {f'{v}_{c}' for v in ('sn', 'ie', 'wc') for c in ('spfcode', 'spfpool')} | {'ie_spfgrp15', 'ie_spfblk50'}
 NOTRAP_SO = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')
 
 def field(v):

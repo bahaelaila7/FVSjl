@@ -28,6 +28,8 @@
 #   {sn,ie,wc}_spf*  the species field of the fire model's cards (spdecd.f): blank, unknown code, code, species group, FUELPOOL;
 #                a group writes to its own array slot (fmin.f), so SNAGFALL / SNAGDCAY by group change nothing
 #   {sn,ie,wc}_spb*  the same field on the base model's cards; ie_spbbad2: CWEQN, DEFECT, LBSCFV
+#   ie_spfblk50  SNAGBRK with the 50 % years blank: they are read back from HTX (fmin.f:533)
+#   ie_fadj*     FLAMEADJ: multiplier, percent crowning, both, a given flame length (fmburn.f:500-583)
 #   ie_spfgrp15  SNAGBRK for groups 14 and 15 = the height loss of species MAXSP-g (AF, ES), which the stand has
 # Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25; ie_ecgrp*, *_spf*, *_spb* 2026-12-27.
 
@@ -70,7 +72,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 94
+    @test length(_KWT_CASES) == 99
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

@@ -27,6 +27,8 @@
 #   {ie,cr,wc,ec,ak}_tk   TOPKILL and HTGSTOP: the reduced crown is stored as -ICR and CROWN keeps it (every crown.f); the
 #             permanent-kill test uses the variant's own BRATIO (htgstp.f:80); then a SIMFIRE, under FIAVBC
 #   so_r5, so_r7, so_all, so_mb   SO's species 478 on its cruise equation (volinit.f:905-1046) on forests of regions 5, 7 and 6
+#   so_701t, so_799t   forests with a region of their own (fvsvol.f:89-117), top-killed trees   cr_top1   a sawlog top below the
+#             board-foot top (nsvb.f:200)
 #   cr_wdltk   woodland trees top-killed while they grow: the average crown of the ecological province (nsvb.f:1294)
 # Goldens: test/fixtures/fiavbc/make_goldens.py (FVS{sn,ne,cs,ls,ie,pn,ut,cr,tt}_up 2026-12-23) — each .sum + SHA-256 of every output
 # table; the DSNin stands come from the tiered fixtures (make_stand_dbs.py).
