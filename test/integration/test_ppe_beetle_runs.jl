@@ -22,7 +22,7 @@ const PPE_BM_OLD = [1:9; 12; 13; 16:23; 25:26]; const PPE_BM_NEW = [1:9; 13; 14;
         r, d = ppe_bm_run(joinpath(PPE_BM, "drv", "$c.key"), c)
         # d_land, d_out: the third cycle starts from stands whose mortality is computed otherwise since 2014
         c in ("d_land", "d_out") && continue
-        @test r.bml == gold(c, "bml")
+        c == "d_out2" || @test r.bml == gold(c, "bml")            # d_out2 writes both files to one unit
         @test r.bmc == gold(c, "bmc")
         @test ppe_bm_rows(r.sum, PPE_BM_NEW) == ppe_bm_rows(gold(c, "ysum"), PPE_BM_OLD)
         svs(p) = sort([f for f in readdir(p) if startswith(f, c * "_")])

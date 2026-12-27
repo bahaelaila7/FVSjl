@@ -2345,11 +2345,12 @@ the features could not be run at all; they are marked (repaired).
   second time, so RDMN2, RDTRP and FMSDIT are applied twice in that cycle.
 - `wwpb/bmout.f`: REMBKP is in no common block (always 0); BKPOUT takes the step of the first stand's request; ACRES in the MAINOUT table is an unset
   local unless BMTOTALS is on (FVSjl prints the area of the stand).
-- `wwpb/bmblkdcr.f` has 24 values for 38 species, and `bmblkdca.f` lacks a continuation comma. FVSjl gives species past the list class 2.
+- `wwpb/bmblkdcr.f` has 24 values for 38 species, and in `bmblkdca.f`, `bmblkdso.f` and `bmblkdwc.f` a comma is missing between two lines
+  of HSPEC, so they do not compile. FVSjl gives species past the list class 2.
 - `ppevmi.f`/`gpclos.f`/`evmon.f`: EVMON takes MAELNK(2,INOCC) and GPCLOS tests MIACT(1,MIMGL) with a stale index; without effect in the cases run.
 
-**Divergence from stock FVS:** the six points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,
-the two marks 0 and 10000, the area in MAINOUT) and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
+**Divergence from stock FVS:** the points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,
+the two marks 0 and 10000, the area in MAINOUT, the class of CR's later species) and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

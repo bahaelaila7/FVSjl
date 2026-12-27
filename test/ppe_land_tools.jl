@@ -23,6 +23,7 @@ function ppe_norm(text::AbstractString)
         occursin("SUMMARY STATISTICS (PER ACRE", l) && (tab = true; skip = 6; push!(out, "<SUMMARY>"); continue)
         skip > 0 && (skip -= 1; continue)
         if tab && occursin(r"^\d{4} +\d+ +\d+ ", l)                        # summary: 26 numbers then, 28 now; volumes out
+            endswith(l, " -1") && (push!(out, "SOIL HEAT " * l); continue)       # a report that the fire model of 2014 did not have
             f = split(replace(l, r" 0(\d{6}) " => s" 0 \1 "))
             k = length(f) == 26 ? [f[1:8]; f[12]; f[16:21]] : length(f) == 28 ? [f[1:8]; f[13]; f[18:23]] : f
             push!(out, "ROW " * join(k, ' ')); continue
@@ -44,9 +45,10 @@ function ppe_land_pair(c::String; variant = EastCascades(), tre = "ecpp.tre")
     k = joinpath(d, "e.key"); cp(joinpath(PPE_LAND.fix, c * ".key"), k); cp(joinpath(PPE_LAND.fix, tre), joinpath(d, "e.tre"))
     for f in readdir(PPE_LAND.fix); startswith(f, c * "@") && cp(joinpath(PPE_LAND.fix, f), joinpath(d, split(f, '@')[2])); end      # <case>@<file>
     c == "q8b" && cp(joinpath(PPE_LAND.dir["q8"], "e.ppe"), joinpath(d, "e.ppe"))
-    r = withenv("PATH" => joinpath(PPE_LAND.fix, "tools") * ":" * ENV["PATH"]) do
+    r = withenv("PATH" => joinpath(PPE_LAND.fix, "tools") * (c == "q7" ? ":" * joinpath(PPE_LAND.fix, "tools2") : "") * ":" * ENV["PATH"]) do
         FVSjl.run_landscape(k; variant = variant, date = "12-27-2026", time = "00:00:00")
     end
+    for (u, x) in r.units; write(joinpath(d, "f$u"), x); end
     return ppe_norm(read(joinpath(PPE_LAND.fix, c * ".ref"), String)), ppe_norm(r.out)
 end
 ppe_land_diff(a, b) = [(i, a[i], b[i]) for i in 1:min(length(a), length(b)) if a[i] != b[i]]

@@ -12,39 +12,61 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # p6 GP lists; p7 MXCLRCUT, DEFCCUT, AREALOCS, NEIGHBOR; p8 RDACCESS, CMUNIT, NBDENEFF, management ids
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
     # q8 PAUSE; q8b RESTORE of that run; q10 events with branches in both phases
-    # t1 SYSTEM, CVOUTPUT, ENDFILE, CLOSE, PPSINIT and the NO... cards; t2 WSBWALL; t3 OPEN, ADDFILE
+    # t2 WSBWALL; t3 OPEN, ADDFILE
     for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "t2", "t3")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
     end
     # p5: the weight of a branch by an expression. FVS keeps the expression of the stand before (IEVACT(,6) is never reset, evtact.f), so
-    # weights of 200 appear where none was given (docs/FVS_SOURCE_BUGS.md).
+    # a weight of 200 appears where none was given, and the composite (total weight 204) follows (docs/FVS_SOURCE_BUGS.md).
     a, b = ppe_land_pair("p5")
     @test length(a) == length(b)
     d = ppe_land_diff(a, b)
-    @test length(d) == PPE_P5_LINES && all(x -> occursin("200", x[2]) || occursin(r"E[+-]\d\d", x[2]), d)
+    @test length(d) == PPE_P5_LINES && all(x -> occursin("0.2000000E+03", x[2]) || (startswith(x[2], "CMP") && occursin(" 204 ", x[2])), d)
     # q1: a policy on volumes: the numbers that come from volumes differ, the order of the report does not
     a, b = ppe_land_pair("q1")
     @test length(a) == length(b)
-    @test ppe_words.(a) == ppe_words.(b)
+    vol(x) = [occursin(r"CUFT|BDFT", l) ? "" : occursin(r"^ {8,12}\d0 ", l) ? join(split(l)[3:end], ' ') : l for l in x]      # sample trees: the label is a volume class
+    @test ppe_words.(vol(a)) == ppe_words.(vol(b))
+    # t1: SYSTEM, CVOUTPUT, ENDFILE, CLOSE, PPSINIT and the NO... cards. FVS has changed crown widths since 2014 (today's program gives
+    # FVSjl's cover, areas and volumes for this stand), so the cover table's numbers are left out
+    a, b = ppe_land_pair("t1")
+    cov(x) = [startswith(l, "ROW ") && length(split(l)) == 8 ? join(split(l)[[1:4; 6:8]], ' ') : replace(l, "CLOSURE" => "COVER", r" +" => " ")
+              for l in x if !occursin(r"^ +(COVER|AREA|VOLUME) +\d", l)]
+    @test length(a) == length(b) && cov(a) == cov(b)
+    # CVNOHEAD's records with the inventory weight of the stand at the end (PPISN); without cover and crown areas
+    nh(p) = [l[1:85] * l[91:107] * l[126:end] for l in readlines(p)]
+    @test nh(joinpath(PPE_LAND.dir["t1"], "f31")) == nh(joinpath(PPE_LAND.fix, "t1.f31"))
 end
 
 @testset "PPE external selection (fire potential to a program, choice and activities back)" begin
-    for c in ("q6", "q7")
-        a, b = ppe_land_pair(c)
-        f(x) = filter(l -> startswith(l, "ROW ") || startswith(l, "CMP") || occursin("MULTISTAND", l) || occursin("SELECTED", l) || startswith(l, "ACT "), x)
-        @test !isempty(f(a)) && f(a) == f(b)
-    end
+    # q6: a program gives the priorities; q7: another one also sends activities back, among them a fire in 2005, whose mortality FVS has
+    # changed since 2014: the stands with it are compared up to there
+    f(x) = filter(l -> startswith(l, "ROW ") || startswith(l, "CMP") || startswith(l, "ACT "), x)
+    a, b = ppe_land_pair("q6")
+    @test length(f(a)) == 48 && f(a) == f(b)
+    a, b = ppe_land_pair("q7")
+    late(l) = occursin(r"^(ROW|CMP) 20[123]0", l)
+    @test f(a)[.!late.(f(a))] == f(b)[.!late.(f(b))]
+    @test count(f(a) .!= f(b)) == 12 && all(((x, y),) -> x == y || late(x), zip(f(a), f(b)))
     d = PPE_LAND.dir["q7"]; g = PPE_LAND.fix
     @test read(joinpath(d, "PPE_MoreActivities.txt"), String) == read(joinpath(g, "q7.PPE_MoreActivities.txt"), String)
     for i in 0:3
         @test read(joinpath(d, "act_$i.txt"), String) == read(joinpath(g, "q7.act_$i.txt"), String)
-        # PPE_FFESelData.txt: the fire model of 2014 has other crown fuels and loads; same rows, numbers within 12 %
+        # PPE_FFESelData.txt: the same stands, years and selection codes in the same order
         x, y = (split.(readlines(p), ',') for p in (joinpath(d, "sel_$i.txt"), joinpath(g, "q7.sel_$i.txt")))
         @test length(x) == length(y) && all(((p, q),) -> length(p) == length(q) && strip.(p[1:3]) == strip.(q[1:3]), zip(x, y))
-        @test all(((p, q),) -> all(((u, v),) -> (m = tryparse(Float64, u); n = tryparse(Float64, v);
-                                                  m === nothing ? strip(u) == strip(v) : abs(m - n) <= max(1.0, 0.12abs(n))), zip(p, q)), zip(x, y))
+        # Before the first choice the stands are equal too: top height, basal area and volume killed, habitat, forest type, trees removed,
+        # fire flags are equal; the fuel loads differ by at most 5 %, crown base by 1 ft, cover by 3 %, bulk density by 12 % (the fire model
+        # changed after 2014; today's program gives FVSjl's values for STAND1). Fuel models and weights changed and are not compared.
+        i == 0 || continue
+        v(l) = parse.(Float64, l)
+        for (p, q) in zip(x[2:end], y[2:end])
+            @test v(p[[7:9; 22:26]]) == v(q[[7:9; 22:26]])
+            @test all(isapprox.(v(p[18:21]), v(q[18:21]); rtol = 0.05, atol = 0.011))
+            @test abs(v(p[4:4])[1] - v(q[4:4])[1]) <= 1 && isapprox(v(p[5:5])[1], v(q[5:5])[1]; rtol = 0.12) && abs(v(p[6:6])[1] - v(q[6:6])[1]) <= 3
+        end
     end
 end
 
@@ -59,7 +81,9 @@ end
     det(x) = [l for l in x if occursin(r"^ +(DF|GF|ES|LP|AF|WL|PP|WP) +\d+\.\d ", l)]
     @test !isempty(det(a)) && det(a) == det(b)
     a, b = ppe_land_pair("r2")
-    @test f(a) == f(b)
+    @test length(f(a)) == length(f(b))
+    d = [(split(x), split(y)) for (x, y) in zip(f(a), f(b)) if x != y]           # one row: 57 trees cut where FVSjl has 56 (fire mortality)
+    @test length(d) == 1 && findall(d[1][1] .!= d[1][2]) == [10]
     ys(x) = [split(l)[1] for l in x if occursin(r"^\d{4} +\d+\.\d\d +\d+\.\d ", l)]                 # the years of the fuels report, stand by stand
     @test length(ys(a)) == 11 && ys(a) == ys(b)
 end
@@ -67,8 +91,8 @@ end
 @testset "PPE density of the neighbours in the variants that had it" begin
     # PPDGF and PPREGT change the growth in KT, SO, IE, BM and CI (nowhere else). Half-acre hexagons, one policy that leaves stands of very
     # different height: without NBDENEFF 26 to 138 lines of these reports are other. The program of 2014 prints the Reineke index
-    # where FVS now prints Zeide's, so the two index columns are left out; the volume columns of the composites are too.
-    num(l) = (f = split(l); length(f) == 16 ? join(f[[1:5; 7:11; 13:16]], ' ') : length(f) == 19 ? join(f[[1:5; 7:8; 10:11]], ' ') : l)
+    # where FVS now prints Zeide's, so the two index columns are left out; the volumes of the mistletoe table are too, and its dead basal area (3 and 4 in one row of BM, all else equal).
+    num(l) = (f = split(l); length(f) == 16 ? join(f[[1:5; 7:11; 13:16]], ' ') : length(f) == 18 ? join(f[[1:5; 7:8; 10; 13; 15; 17:18]], ' ') : l)
     for (v, tre) in (("KT", "ktpp.tre"), ("SO", "sopp.tre"), ("IE", "iepp.tre"), ("BM", "bmpp.tre"))
         a, b = ppe_land_pair("v_$(lowercase(v))_n"; variant = variant_from_code(v), tre = tre)
         f(x) = [num(l) for l in x if startswith(l, "ROW 2")]

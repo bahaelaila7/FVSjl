@@ -44,6 +44,9 @@ using FVSjl
     include("integration/test_ppe_harvest_lhvmxc.jl") # PPE MXHRVP LHVMXC max-contiguous-clearcut: SPCNTG contiguous-acreage bit-exact vs gfortran-16 driver-golden (spcntg.f + stubbed SPLAAR/SPNBBD) + hvsel! contiguous-acre veto
     include("integration/test_ppe_harvest_ihvext.jl") # PPE MXHRVP IHVEXT=1 external-selection rule (hvsel.f:167-175: skip priority<=0, EXACT off) bit-exact vs gfortran-16 driver-golden
     include("integration/test_ppe_harvest_ihvext_bridge.jl") # PPE MXHRVP IHVEXT external-I/O bridge: PPE_FFERdAccess.txt read-back (ppe_read_rdaccess) bit-exact vs sprdrd.f/sprdis.f driver-golden + coordinator priority-override
+    include("integration/test_ppe_landscape_runs.jl") # PPE: run_landscape on 24 master keyword files (every master keyword), report line by line vs the EC program of 2014; neighbour density in KT/SO/IE/BM/CI; external selection; stands split by events with root disease and fire
+    include("integration/test_ppe_beetle_runs.jl")    # PPE: run_landscape with the Westwide Pine Beetle in BM: .bml/.bmc/summary/SVS of drv/ and the BMIN tables, text and DATABASE, vs FVSppbmp
+    include("integration/test_ppe_landscape_dbs.jl")  # PPE: DATABASE tables of a one-stand landscape run == those of run_keyfile; a split stand under one case
     include("unit/test_climate_spcalib.jl") # Climate-FVS SPCALIB first-cycle presence-calibration (clmorts.f chunk C): PP ViabMort series bit-exact vs oracle FVS_Climate (present low-viability species no longer over-die early)
     include("unit/test_climate_dbs.jl")     # FVS_Climate DBS table (dbsclsum.f, CLIMREDB): climate_report + write_dbs_climate! — Viability/ViabMort bit-exact vs FVSie_clean, BA/TPA/etc cornered on the OLDRN straddle
     include("unit/test_clim_iet_multistand.jl")   # clim_iet 4-stand keyfile vs live: MGMTID, cuts.f:1532 trivial-remainder cut, esplt2.f IPTIDS nonstockable point

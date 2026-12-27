@@ -1,6 +1,6 @@
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -211,7 +211,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -416,7 +416,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1       0    0     0     0.0 201 21
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -612,7 +612,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -807,7 +807,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1       0    0     0     0.0 201 22
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1003,7 +1003,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:53
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1045,22 +1045,22 @@ KEYWORD    PARAMETERS:
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- STAND4                          0.5762E+02 0.8110E-02   YES   STAND1                          0.4665E+02 0.0000E+00   NO
- STAND3                          0.4665E+02 0.0000E+00   NO    STAND5                          0.4665E+02 0.0000E+00   NO
+ STAND3                          0.6596E+02 0.1470E+02   YES   STAND1                          0.6596E+02 0.1470E+02   YES
+ STAND5                          0.6596E+02 0.1470E+02   YES   STAND4                          0.5788E+02 0.6367E+01   YES
  STAND2                          0.0000E+00 0.0000E+00   NO
 
- SELECTED RESOURCE= 0.8110046E-02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.8110046E-02  PERCENT OF TARGET=   0.0
+ SELECTED RESOURCE= 0.5046271E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5046271E+02  PERCENT OF TARGET=  33.6
 
 
  YEAR= 2020  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
  ------------------------------------------------------------  ------------------------------------------------------------
  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
  -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
- STAND4                          0.6962E+02 0.6507E+01   YES   STAND1                          0.6262E+02 0.1442E+01   YES
- STAND3                          0.6262E+02 0.1442E+01   YES   STAND5                          0.6262E+02 0.1442E+01   YES
+ STAND3                          0.6774E+02 0.1304E+02   YES   STAND1                          0.6774E+02 0.1304E+02   YES
+ STAND5                          0.6774E+02 0.1304E+02   YES   STAND4                          0.6274E+02 0.6879E+01   YES
  STAND2                          0.0000E+00 0.0000E+00   NO
 
- SELECTED RESOURCE= 0.1083441E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.1083441E+02  PERCENT OF TARGET=   7.2
+ SELECTED RESOURCE= 0.4601163E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.4601163E+02  PERCENT OF TARGET=  30.7
 
  ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -1081,9 +1081,9 @@ MODERATE     6.0    70    12.       12.     14.     25.    125.        150.     
 YEAR  SEV   MOD  SEV MOD S  M SEV   MOD MI/HR  MI/HR  FT  KG/M3   %BA  %BA (TOT CU VOL)  (T/A <2.5)  MOD %WT MOD %WT MOD %WT MOD %WT
 ------------------------------------------------------------------------------------------------------------------------------------
 1990   4.8   1.9   5   2 S  S 0.65 0.00   39.5   36.0  10  0.053   54   48   660    602 0.22  0.13    10  55   8  45
-2000   7.0   2.9   7   3 S  S 0.30 0.00   56.2   57.2  37  0.028   49   37   534    420 0.09  0.05     6  62  10  38
-2010   7.7   3.0   8   3 S  S 0.16 0.00   61.0   51.6  41  0.032   44   31   715    522 0.11  0.07     6  79   2  21
-2020   7.5   3.1   8   3 S  S 0.01 0.00   66.8   51.7  41  0.032   31   27   664    593 0.11  0.06     6  89   2  11
+2000   7.0   2.9  14   3 P  S 0.32 0.00    2.4   43.6   6  0.041   99   42  1676    633 0.22  0.12     6  62  10  38
+2010   2.9   1.1   3   1 S  S 0.00 0.00  127.7   44.2  29  0.040   34   34   654    654 0.18  0.10     8  84  10  12   1   4
+2020   1.8   0.6   2   1 S  S 0.00 0.00  189.5   49.9  41  0.034   24   24   531    531 0.16  0.09     8  95   1   5
 
 
 ------------------------------------------------------------------------------------------------------------------------------------
@@ -1123,9 +1123,9 @@ MODERATE     6.0    70    12.       12.     14.     25.    125.        150.     
 YEAR  SEV   MOD  SEV MOD S  M SEV   MOD MI/HR  MI/HR  FT  KG/M3   %BA  %BA (TOT CU VOL)  (T/A <2.5)  MOD %WT MOD %WT MOD %WT MOD %WT
 ------------------------------------------------------------------------------------------------------------------------------------
 1990   4.8   1.9   5   2 S  S 0.65 0.00   39.5   36.0  10  0.053   54   48   660    602 0.22  0.13    10  55   8  45
-2000   7.0   2.9   7   3 S  S 0.30 0.00   56.2   57.2  37  0.028   49   37   534    420 0.09  0.05     6  62  10  38
-2010   7.7   3.0   8   3 S  S 0.16 0.00   61.0   51.6  41  0.032   44   31   715    522 0.11  0.07     6  79   2  21
-2020   7.5   3.1   8   3 S  S 0.01 0.00   66.8   51.7  41  0.032   31   27   664    593 0.11  0.06     6  89   2  11
+2000   7.0   2.9  14   3 P  S 0.32 0.00    2.4   43.6   6  0.041   99   42  1676    633 0.22  0.12     6  62  10  38
+2010   2.9   1.1   3   1 S  S 0.00 0.00  127.7   44.2  29  0.040   34   34   654    654 0.18  0.10     8  84  10  12   1   4
+2020   1.8   0.6   2   1 S  S 0.00 0.00  189.5   49.9  41  0.034   24   24   531    531 0.16  0.09     8  95   1   5
 
 
 ------------------------------------------------------------------------------------------------------------------------------------
@@ -1144,9 +1144,9 @@ MODERATE     6.0    70    12.       12.     14.     25.    125.        150.     
 YEAR  SEV   MOD  SEV MOD S  M SEV   MOD MI/HR  MI/HR  FT  KG/M3   %BA  %BA (TOT CU VOL)  (T/A <2.5)  MOD %WT MOD %WT MOD %WT MOD %WT
 ------------------------------------------------------------------------------------------------------------------------------------
 1990   7.6   3.3   8   3 S  S 0.26 0.00   53.6   26.3  30  0.080   72   39  1095    606 0.19  0.13    10  74  12  26
-2000   7.6   1.7   8   2 S  S 0.15 0.00   54.2   42.2  37  0.042   43   25   620    374 0.07  0.04     5  74  10  26
-2010   7.9   1.2   8   1 S  S 0.04 0.00   62.1   45.4  41  0.038   31   21   629    439 0.08  0.05     5 100
-2020   7.9   1.2   8   1 S  S 0.03 0.00   60.4   54.7  43  0.030   18   14   416    320 0.09  0.06     5  97   1   3
+2000   7.6   1.7   8   2 S  S 0.15 0.00   54.2   36.1  37  0.052   43   28   764    518 0.14  0.09     5  74  10  26
+2010   7.8   1.5   8   1 S  S 0.05 0.00   55.7   47.1  41  0.036   30   23   608    464 0.13  0.08     5  84  10  14   1   3
+2020   7.8   1.3   8   1 S  S 0.06 0.00   65.3   54.3  50  0.030   18   13   410    309 0.13  0.07     5  89   1   6  10   5
 
 
 ------------------------------------------------------------------------------------------------------------------------------------
@@ -1165,12 +1165,12 @@ MODERATE     6.0    70    12.       12.     14.     25.    125.        150.     
 YEAR  SEV   MOD  SEV MOD S  M SEV   MOD MI/HR  MI/HR  FT  KG/M3   %BA  %BA (TOT CU VOL)  (T/A <2.5)  MOD %WT MOD %WT MOD %WT MOD %WT
 ------------------------------------------------------------------------------------------------------------------------------------
 1990   4.8   1.9   5   2 S  S 0.65 0.00   39.5   36.0  10  0.053   54   48   660    602 0.22  0.13    10  55   8  45
-2000   7.0   2.9   7   3 S  S 0.30 0.00   56.2   57.2  37  0.028   49   37   534    420 0.09  0.05     6  62  10  38
-2010   7.7   3.0   8   3 S  S 0.16 0.00   61.0   51.6  41  0.032   44   31   715    522 0.11  0.07     6  79   2  21
-2020   7.5   3.1   8   3 S  S 0.01 0.00   66.8   51.7  41  0.032   31   27   664    593 0.11  0.06     6  89   2  11
+2000   7.0   2.9  14   3 P  S 0.32 0.00    2.4   43.6   6  0.041   99   42  1676    633 0.22  0.12     6  62  10  38
+2010   2.9   1.1   3   1 S  S 0.00 0.00  127.7   44.2  29  0.040   34   34   654    654 0.18  0.10     8  84  10  12   1   4
+2020   1.8   0.6   2   1 S  S 0.00 0.00  189.5   49.9  41  0.034   24   24   531    531 0.16  0.09     8  95   1   5
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
                                       PARALLEL PROCESSING EXTENSION -- VERSION 1.0
 
@@ -1187,7 +1187,7 @@ KEYWORD    PARAMETERS:
  ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
  NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1208,10 +1208,10 @@ STAND ID: STAND1                        MGMT ID: NONE                        cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
-2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   53    51    27.4 201 14
-2010  80    66  51   87  56  87 11.8  1711  1599  8074     0     0     0     0  51   87  56  87 11.8      10   64     3    24.3 201 14
-2020  90    65  61  101  66 103 13.2  2316  2210 11403     2    67    68   345  60   98  65 103 13.3      10   78     4    28.4 201 14
-2030 100    61  72  114  76 116 14.8  2984  2838 15203     0     0     0     0  72  114  76 116 14.8       0    0     0    31.8 201 14
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
 
 
 
@@ -1229,20 +1229,17 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
 
    2   2000
-               BASE     THINABA   2000  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
                BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
-               FIRE     SIMFIRE   2000  DONE IN 2000               10.00      2.00     70.00      1.00     80.00      1.00
 
    3   2010
-               BASE     THINABA   2010  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
-               BASE     MORTMULT  2010  DONE IN 2010                0.00      1.50      0.00    999.00
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
 
    4   2020
                BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
  NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1269,32 +1266,7 @@ YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  
 2030 100   178 101  183 112 126 10.2  3752  3562 19137     0     0     0     0 101  183 112 126 10.2       0    0     0    35.6 201 11
 
 
-
-
-                                                     ACTIVITY SUMMARY
-
-STAND ID= STAND2                        MGMT ID= NONE                        case
-
-----------------------------------------------------------------------------------------------------------------------------------
-
-CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
------  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
-
-   1   1990
-               BASE     MORTMULT  1990  DONE IN 1990                0.00      1.50      0.00    999.00
-
-   2   2000
-               BASE     MORTMULT  2000  DONE IN 2000                0.00      1.50      0.00    999.00
-
-   3   2010
-               BASE     MORTMULT  2010  DONE IN 2010                0.00      1.50      0.00    999.00
-
-   4   2020
-               BASE     MORTMULT  2020  DONE IN 2020                0.00      1.50      0.00    999.00
-----------------------------------------------------------------------------------------------------------------------------------
-
-
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
  NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1315,10 +1287,10 @@ STAND ID: STAND3                        MGMT ID: NONE                        cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
-2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   53    51    27.4 201 14
-2010  80    66  51   87  56  87 11.8  1711  1599  8074     0     0     0     0  51   87  56  87 11.8      10   64     3    24.3 201 14
-2020  90    65  61  101  66 103 13.2  2316  2210 11403     2    67    68   345  60   98  65 103 13.3      10   78     4    28.4 201 14
-2030 100    61  72  114  76 116 14.8  2984  2838 15203     0     0     0     0  72  114  76 116 14.8       0    0     0    31.8 201 14
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
 
 
 
@@ -1333,27 +1305,20 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
 -----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
 
    1   1990
-               BASE               1990  NOT DONE
                BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
 
    2   2000
-               BASE     THINABA   2000  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
-               BASE               2000  NOT DONE
                BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
-               FIRE     SIMFIRE   2000  DONE IN 2000               10.00      2.00     70.00      1.00     80.00      1.00
 
    3   2010
-               BASE     THINABA   2010  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
-               BASE               2010  NOT DONE
-               BASE     MORTMULT  2010  DONE IN 2010                0.00      1.50      0.00    999.00
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
 
    4   2020
-               BASE               2020  NOT DONE
                BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
  NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1374,10 +1339,10 @@ STAND ID: STAND4                        MGMT ID: NONE                        cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  66  5.1  1624  1102  5567   490   927   461  2488  27   49  33  66 10.4      10   32     1    18.4 201 22
-2000  70    45  33   58  39  82 11.6  1012   957  4697    11   179   170   861  27   46  33  82 12.1      10   28    17    20.3 201 14
-2010  80    27  27   44  32  98 13.7   948   927  4843     0     0     0     1  27   44  32  98 13.7      10   34     1    19.5 201 14
-2020  90    26  34   52  39 112 15.3  1276  1257  6752     7   244   235  1223  27   42  32 112 15.9      10   39     1    21.0 201 14
-2030 100    20  35   51  39 124 18.2  1414  1408  7890     0     0     0     0  35   51  39 124 18.2       0    0     0    20.4 201 14
+2000  70    45  33   58  39  82 11.6  1012   957  4697    11   179   170   861  27   46  33  82 12.1      10   34     1    20.3 201 14
+2010  80    34  34   55  39  98 13.5  1164  1128  5850     8   223   216  1107  27   44  32  98 13.9      10   35     1    22.0 201 14
+2020  90    25  34   52  38 112 15.7  1278  1244  6633     6   251   239  1181  27   41  31 112 16.2      10   35     1    23.2 201 14
+2030 100    19  34   50  38 124 18.3  1368  1363  7682     0     0     0     0  34   50  38 124 18.3       0    0     0    22.1 201 14
 
 
 
@@ -1395,21 +1360,17 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
 
    2   2000
-               BASE     THINABA   2000  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
                BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
-               FIRE     SIMFIRE   2000  DONE IN 2000               10.00      2.00     70.00      1.00     80.00      1.00
 
    3   2010
-               BASE     THINABA   2010  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
                BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
 
    4   2020
-               BASE     THINABA   2020  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
                BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
  NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): NONE
         PPE STAND WEIGHTING FACTOR:   0.1000000E+01
@@ -1430,10 +1391,10 @@ STAND ID: STAND5                        MGMT ID: NONE                        cas
 YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
 ---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
 1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
-2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   53    51    27.4 201 14
-2010  80    66  51   87  56  87 11.8  1711  1599  8074     0     0     0     0  51   87  56  87 11.8      10   64     3    24.3 201 14
-2020  90    65  61  101  66 103 13.2  2316  2210 11403     2    67    68   345  60   98  65 103 13.3      10   78     4    28.4 201 14
-2030 100    61  72  114  76 116 14.8  2984  2838 15203     0     0     0     0  72  114  76 116 14.8       0    0     0    31.8 201 14
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
 
 
 
@@ -1451,20 +1412,17 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
                BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
 
    2   2000
-               BASE     THINABA   2000  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
                BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
-               FIRE     SIMFIRE   2000  DONE IN 2000               10.00      2.00     70.00      1.00     80.00      1.00
 
    3   2010
-               BASE     THINABA   2010  DELETED OR CANCELED       100.00      0.90      0.00    999.00      0.00    999.00
-               BASE     MORTMULT  2010  DONE IN 2010                0.00      1.50      0.00    999.00
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
 
    4   2020
                BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
 ----------------------------------------------------------------------------------------------------------------------------------
 
 
-         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  19:53:54
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-27-2026  20:31:05
 
 
                                        COMPOSITE YIELD STATISTICS
@@ -1475,10 +1433,10 @@ CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
  YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
  ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
  1990  60   536  1624  1102  5567   407   407   115   622   57  73  65  10  70   6      5 0.800000 NONE
- 2000  70   182  1942  1695  8447    42   404   300  1547   59  69  81  10  56  41      5 0.800000 NONE
- 2010  80   103  1767  1640  8356     0     0     0     0   54  62  92  10  63   8      5 0.000000 NONE
- 2020  90    90  2306  2186 11314     3   111   110   565   61  68 107  10  72  12      5 0.800000 NONE
- 2030 100    76  2824  2697 14527     0     0     0     0   70  76 120   0   0   0      5 0.000000 NONE
+ 2000  70   182  1942  1695  8447    42   404   300  1547   59  69  81  10  69   9      5 0.800000 NONE
+ 2010  80   125  2224  2058 10466    22   360   338  1733   60  69  96  10  67   8      5 0.800000 NONE
+ 2020  90    94  2520  2352 12156    15   355   313  1573   61  69 110  10  67  11      5 0.800000 NONE
+ 2030 100    71  2802  2684 14478     0     0     0     0   70  76 123   0   0   0      5 0.000000 NONE
 
 ********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 143
 

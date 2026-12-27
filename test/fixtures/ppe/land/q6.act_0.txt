@@ -1,6 +1,0 @@
-"StandID","Year","Selected"
-"STAND1", 1990, 2
-"STAND2", 1990, 1
-"STAND3", 1990, 2
-"STAND4", 1990, 2
-"STAND5", 1990, 2

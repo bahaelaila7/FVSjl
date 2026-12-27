@@ -87,8 +87,8 @@ validation: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 - **Two groups of volume equations** stop FVSjl with an error because live FVS has no defined answer: JB2, where live crashes
   at the first tree, and the two Honer maple numbers, where live reads outside a table.
 - **Small gaps, each stopping with an error or noted in the bug file:**
-  - landscape runs (PPE, several stands together): only the master keywords that the pine beetle model needs are read, and a
-    fire or root disease in a cycle that splits tree records is rejected;
+  - landscape runs (PPE, several stands together): complete, but the metric form and the pine beetle outside BM could not be compared
+    with a reference program ([PPE_PORT.md](PPE_PORT.md));
   - ORGANON input files of model type 4 (red alder plantations) with ORGANON volumes are rejected;
   - the text files of the blister rust model are not written;
   - in a western run where a FIAVBC stand comes before a stand without it, a leftover sawlog volume can reach the second stand's

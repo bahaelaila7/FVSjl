@@ -94,17 +94,22 @@ as live does: Douglas-fir tussock moth (`DFTM`), the Westwide Pine Beetle block 
 `SETPRBIO` in `WSBW`. The code for these exists and is tested, but only runs inside `with_disabled_insects` (`src/io/errgro.jl`).
 Reasons: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
-**Landscape runs (PPE).** The Parallel Processing Extension, which runs many stands together, was deleted from FVS in 2014. It was
-ported from the git history and compared with a program built from that old source (`/workspace/.ppework/FVSppe`):
+**Landscape runs (PPE).** The Parallel Processing Extension, which runs many stands together, was deleted from FVS after 2014. It was
+ported from the git history: every master keyword, the harvest policies with outside selection, stands split by events, pause and
+restart, the reports, and the pine beetle. Start it with `bin/fvsjl-run.jl --landscape` or `run_landscape`
+([KEYWORDS.md](KEYWORDS.md#landscape-runs-ppe-master-keywords)). [PPE_PORT.md](PPE_PORT.md) lists every keyword and routine with its test.
 
-- separate stands, then an area-weighted total: equal to the old program's COMPOSITE table;
-- pine beetles moving between stands (`ppe_run_landscape_live!`, `src/engine/ppe_landscape.jl`): the spread routines equal the old
-  Fortran;
-- harvest scheduling over stands (`ppe_run_landscape_harvest!`, `src/engine/ppe_harvest.jl`): the selection table is equal in the
-  first cycle. In later cycles small volume differences were left when this was last compared; they were traced to tree growth in
-  the old program's EC variant.
+It was compared with programs built from the old source, whose stand model is that of 2014:
 
-These are library functions. `bin/fvsjl-run.jl` does not start a landscape run.
+- East Cascades: 19 of 24 key files give the same report, line by line, once volumes, headings and other changes FVS made since 2014 are
+  taken out. In the other five the lines that depend on volumes, fire, crown widths or the root disease tables differ, and in one
+  FVSjl leaves out a bug of the old program;
+- neighbour density: equal stands in KT, SO, IE and BM; in CI, whose mortality FVS has changed, the two routines are equal call by call;
+- pine beetle in BM: 24 of 26 key files give the same beetle tables and summaries; in two the third cycle starts from stands that die
+  differently today. The other six variants with the beetle differ from BM only in a table of snag classes.
+
+Not compared: the metric form (no program can be built), beetle runs of variants other than BM, and DATABASE tables of a landscape run,
+which 2014 did not have. Those tables equal the ones of an ordinary run of the same stand.
 
 ## FIA stands
 

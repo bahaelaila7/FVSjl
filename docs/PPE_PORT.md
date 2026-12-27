@@ -12,65 +12,65 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 
 | Keyword | What it does | FVSjl | Test |
 |---|---|---|---|
-| REWIND | rewind a data set | to do |  |
-| ADDSTAND | read one stand; field 1 = number of automatic replications | to do |  |
-| DEBUG / NODEBUG | PPE debug text on / off; field 1 = unit of the report | to do |  |
-| PROJECT | run the master cycles | to do |  |
-| MSTRINT | length of a master cycle or of all | to do |  |
-| MSTRCYCS | number of master cycles | to do |  |
-| STARTYR | first year of the master schedule | to do |  |
-| ENDFILE | write an end of file mark | to do |  |
-| READHIST | read a simulation history file | to do |  |
-| SELISN / SELSTAND / SELMGMID | select stands for output by internal number, stand id, management id | to do |  |
-| SELSPLAB / SELMSPLB | select stands by stand policy label / multistand policy label | to do |  |
-| NOSELECT | clear the selections | to do |  |
-| NEWEIGHT | new branch weight of a stand | to do |  |
-| COMPID | identifier of the composite tables | to do |  |
-| COMPOSIT / NOCOMPOS | composite yield tables on / off | to do |  |
-| SUMMARY / NOSUM | stand summary tables on / off | to do |  |
-| COPYSUM / NOCOPSUM | copy the summary tables without headings | to do |  |
-| ACTSUM / NOACTSUM | activity summaries on / off | to do |  |
-| STNDTABS | print the stand tables | to do |  |
-| YIELDS | print summaries, activities, composites | to do |  |
-| SNDCMP / NOSNDCMP | stand composition tables on / off | to do |  |
-| SMPTRE / NOSMPTRE | sample tree tables on / off | to do |  |
-| CVOUTPUT | print the COVER tables | to do |  |
-| MXCLRCUT | limit of contiguous clear cuts | to do |  |
-| PPSINIT | start over with the PPE defaults | to do |  |
-| INTERACT | a master cycle in which stands interact (mode 2) | to do |  |
-| PAUSE | save everything and stop, now or after a master cycle | to do |  |
-| RESTORE | continue a paused run | to do |  |
-| NBDENEFF | density of the neighbours acts on growth | to do |  |
-| MSPOLICY | multistand harvest policy | to do |  |
-| EXACT / NOTEXACT | split stands to reach the target exactly | to do |  |
-| DEFCCUT | definition of a clear cut | to do |  |
-| WSBWALL | multistand budworm | to do |  |
-| TMPLINIT / TEMPLATE | start / stop using the first stand's options as a template | to do |  |
-| AREALOCS | stand sizes and locations | to do |  |
-| NEIGHBOR | neighbour lists | to do |  |
-| OPEN / CLOSE | open or close a data set | to do |  |
-| AUTOID / NOAUTOID | management ids made automatically | to do |  |
-| BYSTAND / BYMGMID / BYSPLAB / BYMSPLB / NOBYGRP | grouping of the YIELDS output | to do |  |
-| COPYCOMP / NOCOPCMP | copy the composite tables | to do |  |
-| LABWTS / NOLABWTS / LABWTSID | labels and weights file | to do |  |
-| RDACCESS | road distance file | to do |  |
-| CMUNIT / NOCMUNIT | stands with the same management id are cut together | to do |  |
-| LDMGMTID | read new management ids | to do |  |
-| COMMENT | comment block | to do |  |
-| ADDFILE | read keywords from another data set | to do |  |
-| BMPPIN | pine beetle landscape options (bmppin.f) | to do |  |
-| SYSTEM | run a system command | to do |  |
+| REWIND | rewind a data set | `ppe_keywords.jl` `_ppk("REWIND")` | test_ppe_landscape_runs: t1 |
+| ADDSTAND | read one stand; field 1 = number of automatic replications | `ppe_begin!`, `ppe_pparps!` | test_ppe_landscape_runs: all; replications q3 |
+| DEBUG / NODEBUG | PPE debug text on / off; field 1 = unit of the report | `ppe_keywords.jl` `_ppk("DEBUG")` | test_ppe_landscape_runs: q9 (the trace itself is not written) |
+| PROJECT | run the master cycles | `ppe_main!` | test_ppe_landscape_runs: all |
+| MSTRINT | length of a master cycle or of all | `ppe_keywords.jl` `_ppk("MSTRINT")` | test_ppe_landscape_runs: all |
+| MSTRCYCS | number of master cycles | `ppe_keywords.jl` `_ppk("MSTRCYCS")` | test_ppe_landscape_runs: all |
+| STARTYR | first year of the master schedule | `ppe_keywords.jl` `_ppk("STARTYR")` | test_ppe_landscape_runs: all |
+| ENDFILE | write an end of file mark | `ppe_keywords.jl` `_ppk("ENDFILE")` | test_ppe_landscape_runs: t1 |
+| READHIST | read a simulation history file | `ppe_histrd!` | test_ppe_landscape_runs: q2 |
+| SELISN / SELSTAND / SELMGMID | select stands for output by internal number, stand id, management id | `ppe_keywords.jl` `_ppk("SELISN")` | test_ppe_landscape_runs: q2, q9 |
+| SELSPLAB / SELMSPLB | select stands by stand policy label / multistand policy label | `ppe_keywords.jl` `_ppk("SELSPLAB")` | test_ppe_landscape_runs: q2 |
+| NOSELECT | clear the selections | `ppe_keywords.jl` `_ppk("NOSELECT")` | test_ppe_landscape_runs: q2 |
+| NEWEIGHT | new branch weight of a stand | `ppe_keywords.jl` `_ppk("NEWEIGHT")` | test_ppe_landscape_runs: q2, q9 |
+| COMPID | identifier of the composite tables | `ppe_keywords.jl` `_ppk("COMPID")` | test_ppe_landscape_runs: q2 |
+| COMPOSIT / NOCOMPOS | composite yield tables on / off | `ppe_keywords.jl` `_ppk("COMPOSIT")` | test_ppe_landscape_runs: q2 |
+| SUMMARY / NOSUM | stand summary tables on / off | `ppe_keywords.jl` `_ppk("SUMMARY")` | test_ppe_landscape_runs: q2 |
+| COPYSUM / NOCOPSUM | copy the summary tables without headings | `ppe_keywords.jl` `_ppk("COPYSUM")` | test_ppe_landscape_runs: q2, beetle cases |
+| ACTSUM / NOACTSUM | activity summaries on / off | `ppe_keywords.jl` `_ppk("ACTSUM")` | test_ppe_landscape_runs: q2 |
+| STNDTABS | print the stand tables | `ppe_sndtbs!` | test_ppe_landscape_runs: q1, q9 |
+| YIELDS | print summaries, activities, composites | `ppe_yields!` | test_ppe_landscape_runs: all |
+| SNDCMP / NOSNDCMP | stand composition tables on / off | `ppe_keywords.jl` `_ppk("SNDCMP")` | test_ppe_landscape_runs: q1, t1 |
+| SMPTRE / NOSMPTRE | sample tree tables on / off | `ppe_keywords.jl` `_ppk("SMPTRE")` | test_ppe_landscape_runs: q1, t1 |
+| CVOUTPUT | print the COVER tables | `ppe_cvout!` | test_ppe_landscape_runs: t1 |
+| MXCLRCUT | limit of contiguous clear cuts | `ppe_keywords.jl` `_ppk("MXCLRCUT")` | test_ppe_landscape_runs: p7, q9 |
+| PPSINIT | start over with the PPE defaults | `ppinit!` | test_ppe_landscape_runs: t1 |
+| INTERACT | a master cycle in which stands interact (mode 2) | `ppe_keywords.jl` `_ppk("INTERACT")` | test_ppe_landscape_runs: q5, beetle cases |
+| PAUSE | save everything and stop, now or after a master cycle | `ppause!` | test_ppe_landscape_runs: q8, q9 |
+| RESTORE | continue a paused run | `ppeget!` | test_ppe_landscape_runs: q8b |
+| NBDENEFF | density of the neighbours acts on growth | `ppe_hvdnsl!`, `ppe_dds`, `ppe_regt_*` | test_ppe_landscape_runs: p8, v_kt_n, v_so_n, v_ie_n, v_bm_n, ci_neighbours |
+| MSPOLICY | multistand harvest policy | `ppe_hvin!` | test_ppe_landscape_runs: p1-p5, p7, p8, q1, q6, q7 |
+| EXACT / NOTEXACT | split stands to reach the target exactly | `ppe_keywords.jl` `_ppk("EXACT")` | test_ppe_landscape_runs: q9, p2 |
+| DEFCCUT | definition of a clear cut | `ppe_keywords.jl` `_ppk("DEFCCUT")` | test_ppe_landscape_runs: p7 |
+| WSBWALL | multistand budworm | `ppe_keywords.jl` `_ppk("WSBWALL")` | test_ppe_landscape_runs: t2 |
+| TMPLINIT / TEMPLATE | start / stop using the first stand's options as a template | `ppe_template_store!`, `ppe_template_merge!` | test_ppe_landscape_runs: q4, t2 |
+| AREALOCS | stand sizes and locations | `splard!` | test_ppe_landscape_runs: p7 |
+| NEIGHBOR | neighbour lists | `spnbrd!` | test_ppe_landscape_runs: p7 |
+| OPEN / CLOSE | open or close a data set | `ppe_keywords.jl` `_ppk("OPEN")` | test_ppe_landscape_runs: q2, t1, t3 |
+| AUTOID / NOAUTOID | management ids made automatically | `ppe_keywords.jl` `_ppk("AUTOID")` | test_ppe_landscape_runs: q3, t1 |
+| BYSTAND / BYMGMID / BYSPLAB / BYMSPLB / NOBYGRP | grouping of the YIELDS output | `ppe_keywords.jl` `_ppk("BYSTAND")` | test_ppe_landscape_runs: q2, q3 |
+| COPYCOMP / NOCOPCMP | copy the composite tables | `ppe_keywords.jl` `_ppk("COPYCOMP")` | test_ppe_landscape_runs: q2 |
+| LABWTS / NOLABWTS / LABWTSID | labels and weights file | `ppe_keywords.jl` `_ppk("LABWTS")` | test_ppe_landscape_runs: q2 |
+| RDACCESS | road distance file | `sprdrd!` | test_ppe_landscape_runs: p8, q9 |
+| CMUNIT / NOCMUNIT | stands with the same management id are cut together | `ppe_keywords.jl` `_ppk("CMUNIT")` | test_ppe_landscape_runs: p8, t1 |
+| LDMGMTID | read new management ids | `ppe_keywords.jl` `_ppk("LDMGMTID")` | test_ppe_landscape_runs: q2 |
+| COMMENT | comment block | `ppe_keywords.jl` `_ppk("COMMENT")` | test_ppe_landscape_runs: q9, t1, t3 |
+| ADDFILE | read keywords from another data set | `ppe_keywords.jl` `_ppk("ADDFILE")` | test_ppe_landscape_runs: t3 |
+| BMPPIN | pine beetle landscape options (bmppin.f) | `wwpb_ppin.jl`, `bmppin!` | test_ppe_beetle_runs; test_wwpb_ppin |
+| SYSTEM | run a system command | `ppe_system` | test_ppe_landscape_runs: t1 |
 
 ## Policy options (hvin.f, records after MSPOLICY)
 
 | Option | What it does | FVSjl | Test |
 |---|---|---|---|
-| fields of MSPOLICY | policy number, report, old target form, hierarchy, debug, machine readable output, external selection | to do |  |
-| MSPLABEL | label set of the policy | to do |  |
-| TARGET | target expression or number | to do |  |
-| PRIORITY | priority expression | to do |  |
-| CREDIT (UNITS) | credit expression | to do |  |
-| END | end of the block | to do |  |
+| fields of MSPOLICY | policy number, report, old target form, hierarchy, debug, machine readable output, external selection | `ppe_hvin!` | test_ppe_landscape_runs: p1-p8, q1, q6, q7 |
+| MSPLABEL | label set of the policy | `ppe_hvin!`, `ppe_hvalid!` | test_ppe_landscape_runs: p1, p2, p4 |
+| TARGET | target expression or number | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
+| PRIORITY | priority expression | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
+| CREDIT (UNITS) | credit expression | `ppe_hvin!`, `_ppe_eval` | test_ppe_landscape_runs: p1-p4 |
+| END | end of the block | `ppe_hvin!` | test_ppe_landscape_runs: p1 |
 
 ## Routines
 
@@ -78,112 +78,113 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| ppmain | main program: read, project, report | to do |  |
-| ppinit, ppeblk, ppeprm | defaults | to do |  |
-| ppin | master keyword reader | to do |  |
-| ppmclk | master clock | to do |  |
-| instnd, sched, inscyc | cycle years of a stand from the master schedule | to do |  |
-| mstime | master schedule from the first stand | to do |  |
-| grstnd | advance a stand to a year | to do |  |
-| grcend | end of a stand cycle | to do |  |
-| groend | end of a stand | to do |  |
-| alinit | start of the projection | to do |  |
-| alstd1 | work for all stands before a master cycle | to do |  |
-| alstd2 | work for all stands between the two phases | to do |  |
-| ppintr | mode of a stand in this cycle | to do |  |
-| ldarea | stand areas from AREALOCS | to do |  |
-| ldsum | one row of the summary | to do |  |
-| pparps | automatic replications | to do |  |
-| ppauid | automatic management ids | to do |  |
-| ppisn, srtisn, c11srt | internal stand numbers and their order | to do |  |
-| pperrp | error messages 1-16 | to do |  |
-| ppeatv | "is PPE linked" | to do |  |
-| ppkey | PPE activities in the keyword table | to do |  |
-| mstrit, mstrpt, mstrgt | option template | to do |  |
-| ppause, ppeget | pause and restore | to do |  |
-| ppecyc | CYCLEAT allowed (always yes) | to do |  |
-| fndkey, keyopn users | keyword search and OPEN | to do |  |
+| ppmain | main program: read, project, report | `ppe_main!`, `ppe_master_cycle!`, `run_landscape` | test_ppe_landscape_runs: all |
+| ppinit, ppeblk, ppeprm | defaults | `ppinit!`, `PpeRun` | test_ppe_landscape_runs: all |
+| ppin | master keyword reader | `ppin!` | test_ppe_landscape_runs: all |
+| ppmclk | master clock | `ppe_main!` | test_ppe_landscape_runs: all |
+| instnd, sched, inscyc | cycle years of a stand from the master schedule | `ppe_instnd!`, `ppe_schedule!`, `ppe_sched2!`, `ppe_inscyc!` | test_ppe_landscape_runs: p6, q5, q10 |
+| mstime | master schedule from the first stand | `ppe_mstime!` | test_ppe_landscape_runs: all |
+| grstnd | advance a stand to a year | `ppe_grstnd!` | test_ppe_landscape_runs: all |
+| grcend | end of a stand cycle | `ppe_cycle!` | test_ppe_landscape_runs: all |
+| groend | end of a stand | `ppe_groend!` | test_ppe_landscape_runs: all |
+| alinit | start of the projection | `ppe_begin!` | test_ppe_landscape_runs: all |
+| alstd1 | work for all stands before a master cycle | `ppe_phase1!` | test_ppe_landscape_runs: q5; test_ppe_beetle_runs |
+| alstd2 | work for all stands between the two phases | `ppe_interact!` | test_ppe_landscape_runs: q5; test_ppe_beetle_runs |
+| ppintr | mode of a stand in this cycle | `ppe_mode!` | test_ppe_landscape_runs: q5; test_ppe_beetle_runs |
+| ldarea | stand areas from AREALOCS | `ppe_ldarea!` | test_ppe_landscape_runs: p7 |
+| ldsum | one row of the summary | `ppe_rows` | test_ppe_landscape_runs: all |
+| pparps | automatic replications | `ppe_pparps!`, `ppe_copy_stand` | test_ppe_landscape_runs: q3 |
+| ppauid | automatic management ids | `ppauid!` | test_ppe_landscape_runs: q3 |
+| ppisn, srtisn, c11srt | internal stand numbers and their order | `ppe_sort!`, `_bycisn` | test_ppe_landscape_runs: q9, q10 |
+| pperrp | error messages 1-16 | `pperrp!` | test_ppe_landscape_runs: q8b, q9 (errors 7 and 8 and warnings; not every number has a case) |
+| ppeatv | "is PPE linked" | `ppe_link(s) !== nothing` | test_ppe_landscape_runs: all |
+| ppkey | PPE activities in the keyword table | `_ppe_carry` of `keyword_dispatch.jl` (PPE activities accepted in a stand) | test_ppe_landscape_runs: q5; test_ppe_beetle_runs |
+| mstrit, mstrpt, mstrgt | option template | `mstrit!`, `ppe_template_store!`, `ppe_template_load!`, `ppe_template_merge!` | test_ppe_landscape_runs: q4, t2 |
+| ppause, ppeget | pause and restore | `ppause!`, `ppeget!` (file format of FVSjl) | test_ppe_landscape_runs: q8, q8b |
+| ppecyc | CYCLEAT allowed (always yes) | always allowed | test_ppe_landscape_runs: q5 |
+| fndkey, keyopn users | keyword search and OPEN | `_ppk`, `ppe_unit` | test_ppe_landscape_runs: q2, t1, t3 |
+| ppweig | weight of a stand | `ppweig` | test_ppe_landscape_runs: q3, p5 |
 
 ### Event monitor
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| ppevmi | stand splits at an event with alternatives | to do |  |
-| evagrp | apply an alternative | to do |  |
-| lbrnls | labels of the branches | to do |  |
-| ppldev | variables BRCHWT, STNDAREA, RDACCESS, STARTYR, STANDWT, NODES | to do |  |
-| ppldx | policy variables in expressions | to do |  |
-| add1 | next letter/number of an internal stand number | to do |  |
+| ppevmi | stand splits at an event with alternatives | `ppevmi!` | test_ppe_landscape_runs: p5, q9, q10, r1, r2 |
+| evagrp | apply an alternative | `_ppe_evagrp!` | test_ppe_landscape_runs: q9, q10 |
+| lbrnls | labels of the branches | `_ppe_lbrnls` | test_ppe_landscape_runs: q10 |
+| ppldev | variables BRCHWT, STNDAREA, RDACCESS, STARTYR, STANDWT, NODES | `ppe_ldev!` | test_ppe_landscape_runs: p8, q9 |
+| ppldx | policy variables in expressions | `ppe_ldx` | test_ppe_landscape_runs: p1-p4, q1 |
+| add1 | next letter/number of an internal stand number | `ppe_add1` | test_ppe_add1; test_ppe_landscape_runs: q10 |
 
 ### Output
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| yields | YIELDS keyword | to do |  |
-| cmadds | sum of a composite | to do |  |
-| cmprt2 | composite table | to do |  |
-| bygrps | groups | to do |  |
-| ppclop | close a group | to do |  |
-| pplabs | labels in the report | to do |  |
-| plbwts | labels and weights file | to do |  |
-| hvlbwt, lbsplw | label records | to do |  |
-| prtbrh, ppbrph | branch history | to do |  |
-| sndtbs | STNDTABS keyword | to do |  |
-| rptwtr, stoprt, getprt | stand tables kept during the run and printed later | to do |  |
-| oneisn, onerpt | one stand of the tables | to do |  |
-| histrd, histwt, wrthst | simulation history file | to do |  |
-| ppcvut, cvget, cvput | COVER tables | to do |  |
-| selint, slcond, spamgm | selections | to do |  |
-| exmd, mpsdlp | stub of the old beetle model | to do |  |
+| yields | YIELDS keyword | `ppe_yields!` | test_ppe_landscape_runs: all |
+| cmadds | sum of a composite | `ppe_cmadds!` | test_ppe_landscape_runs: all |
+| cmprt2 | composite table | `ppe_cmprt` | test_ppe_landscape_runs: all |
+| bygrps | groups | `ppe_bygrps` | test_ppe_landscape_runs: q2, q3 |
+| ppclop | close a group | `ppe_close_heading!` | test_ppe_landscape_runs: all |
+| pplabs | labels in the report | `ppe_pplabs` | test_ppe_landscape_runs: all |
+| plbwts | labels and weights file | `ppe_plbwts` | test_ppe_landscape_runs: q2 |
+| hvlbwt, lbsplw | label records | `_ppe_labels` | test_ppe_landscape_runs: q2 |
+| prtbrh, ppbrph | branch history | `ppe_prtbrh` | test_ppe_landscape_runs: q9, q10 |
+| sndtbs | STNDTABS keyword | `ppe_sndtbs!` | test_ppe_landscape_runs: q1, q9 |
+| rptwtr, stoprt, getprt | stand tables kept during the run and printed later | `ppe_rptwtr`, `ppe_stoprt!` | test_ppe_landscape_runs: q1, q9 |
+| oneisn, onerpt | one stand of the tables | `ppe_onerpt` | test_ppe_landscape_runs: q1, q9 |
+| histrd, histwt, wrthst | simulation history file | `ppe_histrd!`, `ppe_wrthst!` | test_ppe_landscape_runs: q2 |
+| ppcvut, cvget, cvput | COVER tables | `ppe_cvout!` | test_ppe_landscape_runs: t1 |
+| selint, slcond, spamgm | selections | `ppe_selint!`, `ppe_slcnd1` - `ppe_slcnd4` | test_ppe_landscape_runs: q2, q9 |
+| exmd, mpsdlp | stub of the old beetle model | stubs: they do nothing | - |
 
 ### Harvest policies
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| hvinit | defaults | to do |  |
-| hvin, hvalid | policy reader | to do |  |
-| hvaloc | policies of a master cycle | to do |  |
-| hvsel | selection of stands | to do |  |
-| hvstsl | selection status of a stand | to do |  |
-| hvreps | split stands for an exact target | to do |  |
-| hvfxlb | labels and weights after the cycle | to do |  |
-| hvupst | status of a new stand | to do |  |
-| hvhrv1, hvthn1 | was the stand cut or thinned | to do |  |
-| hvccut | is it a clear cut | to do |  |
-| hvcntg, spcntg | contiguous clear cut area | to do |  |
-| hvdnsl, hvnedn, pppden | density of the neighbours | to do |  |
-| hvproj | projected yields for an external selection | to do |  |
-| hvlbwt | policy labels | to do |  |
-| hxindx | hexagon neighbours | to do |  |
-| fmpphv (fire) | fire attributes for the external selection | to do |  |
+| hvinit | defaults | `PpeHarvest()` | test_ppe_landscape_runs: all |
+| hvin, hvalid | policy reader | `ppe_hvin!`, `ppe_hvalid!` | test_ppe_landscape_runs: p1-p8 |
+| hvaloc | policies of a master cycle | `hvaloc!`, `ppe_hook!` | test_ppe_landscape_runs: p1-p8, q6, q7 |
+| hvsel | selection of stands | `ppe_hvsel!` | test_ppe_landscape_runs: p1-p8 |
+| hvstsl | selection status of a stand | `ppe_hvstsl!` | test_ppe_landscape_runs: p1-p4 |
+| hvreps | split stands for an exact target | `hvreps!` | test_ppe_landscape_runs: p1, p3, q9 |
+| hvfxlb | labels and weights after the cycle | `hvfxlb!` | test_ppe_landscape_runs: p1-p4 |
+| hvupst | status of a new stand | `hvupst!` | test_ppe_landscape_runs: q9, p3 |
+| hvhrv1, hvthn1 | was the stand cut or thinned | `_ppe_hvhrv1!` | test_ppe_landscape_runs: p1-p8 |
+| hvccut | is it a clear cut | `hvccut` | test_ppe_landscape_runs: p7 |
+| hvcntg, spcntg | contiguous clear cut area | `hvcntg`, `spcntg!` | test_ppe_landscape_runs: p7 |
+| hvdnsl, hvnedn, pppden | density of the neighbours | `ppe_hvdnsl!`, `ppe_hvnedn!`, `_ppe_dens!` | test_ppe_landscape_runs: p8, v_*_n |
+| hvproj | projected yields for an external selection | `ppe_hvproj!`, `ppe_hvext_priority!`, `ppe_hvext_selected!` | test_ppe_landscape_runs: q6, q7 |
+| hvlbwt | policy labels | `_ppe_setlab!` | test_ppe_landscape_runs: p1-p4 |
+| hxindx | hexagon neighbours | `ppe_hxindx` | test_ppe_hxindx |
+| fmpphv (fire) | fire attributes for the external selection | `_ppe_fmpphv!` | test_ppe_landscape_runs: q6, q7 |
 
 ### Space
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| splaar, splads, splaex, splait, splalo, splard | sizes and locations | to do |  |
-| spnbbd, spnbed, spnbex, spnbit, spnbrd | neighbours | to do |  |
-| sprdis, sprdit, sprdrd | road distances | to do |  |
-| spextr, spbsrx, sparls, prtspa, spasgn | extremes, search, listings | to do |  |
+| splaar, splads, splaex, splait, splalo, splard | sizes and locations | `ppe_splaar`, `ppe_splads`, `ppe_splaex!`, `splait!`, `splard!` | test_ppe_landscape_runs: p7; test_ppe_beetle_runs |
+| spnbbd, spnbed, spnbex, spnbit, spnbrd | neighbours | `ppe_spnbbd`, `ppe_spnbex!`, `spnbit!`, `spnbrd!`; spnbed has no caller | test_ppe_landscape_runs: p7 |
+| sprdis, sprdit, sprdrd | road distances | `sprdis`, `sprdit!`, `sprdrd!` | test_ppe_landscape_runs: p8 |
+| spextr, spbsrx, sparls, prtspa, spasgn | extremes, search, listings | `ppe_spbsrx`, `ppe_splaex!`; sparls prtspa spasgn manage the space of the direct access file: not needed | test_ppe_search; test_ppe_landscape_runs: p7 |
 
 ### Group parameters
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| gpadd gpadsd gpclos gpcset gpcycl gpget gpget2 gpinit gpload gpnew | activities of all stands | to do |  |
+| gpadd gpadsd gpclos gpcset gpcycl gpget gpget2 gpinit gpload gpnew | activities of all stands | `gp_*!` of `wwpb_ppin.jl`, `WwpbGP` | test_ppe_landscape_runs: p6, q5; test_ppe_beetle_runs |
 
 ### Budworm
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| exwsbw | stub | to do |  |
+| exwsbw | stub | stub: it does nothing | test_ppe_landscape_runs: t2 |
 
 ### Lists and sorting
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| lladd llconc llcopy lldele lldisp llerrp llinit lllist llnew llnext llnull llscrh llsetp llvalu | linked lists | to do |  |
-| c26bsr c26srt ch8bsr ch8srt c11srt | sort and search | to do |  |
+| lladd llconc llcopy lldele lldisp llerrp llinit lllist llnew llnext llnull llscrh llsetp llvalu | linked lists | not needed: Julia vectors hold the lists | - |
+| c26bsr c26srt ch8bsr ch8srt c11srt | sort and search | `ppe_index_qsort!`, `ppe_c26bsr`, `ppe_idsort` | test_ppe_sort, test_ppe_search |
 
 ### Moving stands
 
@@ -200,19 +201,31 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| ppdgf (bm ci kt ni so; none in cr ec) | neighbours in the diameter growth | to do |  |
-| ppregt (ci kt ni so; none in bm cr ec) | neighbours in the small tree growth | to do |  |
+| ppdgf (bm ci kt ni so; none in cr ec) | neighbours in the diameter growth | `ppe_dds` | test_ppe_landscape_runs: v_bm_n, v_kt_n, v_ie_n, v_so_n; CI call by call |
+| ppregt (ci kt ni so; none in bm cr ec) | neighbours in the small tree growth | `ppe_regt_ci`, `ppe_regt_kt`, `ppe_regt_ni`, `ppe_regt_pol` | test_ppe_landscape_runs: v_kt_n, v_ie_n, v_so_n; CI call by call |
 
 ### Metric (metric/ppbase, before the removal)
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| cmprt2 hvinit hvsel ppin ppldx rptwtr splard | metric units in keywords and tables | to do |  |
+| cmprt2 hvinit hvsel ppin ppldx rptwtr splard | metric units in keywords and tables | `_pm(P)` in the routines above | none: the metric source has no build; read against the source only |
 
 ### Westwide pine beetle
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| bmblkd* (bm ca cr ec ls nc ni pn so ut wc) | data of each variant | to do |  |
-| bmin | stand keywords of the beetle | to do |  |
+| bmblkd* (bm ca cr nc ni so wc) | data of each variant | `wwpb_ppe_init(variant)` | BM: test_ppe_beetle_runs, test_wwpb_ppe_drv. All seven: the tables were printed from the compiled files (bm cr nc ni) or read (ca so wc), equal; no test |
+| bmin | stand keywords of the beetle | `wwpb_bmin!` | test_ppe_beetle_runs: b1, b2 |
 
+## How the tests name their cases
+
+`test_ppe_landscape_runs` runs the key files of `test/fixtures/ppe/land`; the letters in the tables are their names. The goldens next to
+them are the reports of the reference program (`make_goldens.py`). `test_ppe_beetle_runs` runs `test/fixtures/wwpb_ppin/drv` and `bmin`.
+
+## What differs from the program of 2014
+
+- The DEBUG keyword is read and reported, but the trace text is not written.
+- PAUSE writes a file in FVSjl's own format; it cannot be read by the program of 2014, nor the other way round.
+- Stand growth, volumes, fire and root disease are those of today's FVS.
+- DATABASE tables of a landscape run did not exist in 2014 (the program had a stub). FVSjl writes them for every stand; the stands into
+  which one stand is split share its case, as FVS keeps one case number per stand.

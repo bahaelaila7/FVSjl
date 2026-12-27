@@ -4,6 +4,7 @@
 EC cases: FVSppe, the East Cascades program of 2014 (last source with PPE, parent of commit bc6e2377), built privately with three
 repairs: EVALSO gets LKECHO (evtact.f), PPAUSE writes what PPEGET reads (ppause.f), fmpphv.f is back. v_<variant>_* : the programs of the
 other variants, FVSpp<variant>, from the same tree. q8b restores the run that q8 pauses, so it runs in the same directory.
+q6 and q7 are the same key file; q7 also has the program that sends activities back (tools2).
 """
 import glob,os,shutil,subprocess,sys
 H=os.path.dirname(os.path.abspath(__file__)); W='/workspace/.postswap/ppe1227/gold'; P='/workspace/.fvsup/tmp/ppe1227'
@@ -13,7 +14,7 @@ for c in cases:
     exe=f'{P}/v/FVSpp{v}' if v else f'{P}/FVSppe_rd' if c=='r1' else f'{P}/FVSppe'
     extra=[f'{W}/q8/f94',f'{W}/q8/f95'] if c=='q8b' else []
     for x in glob.glob(f'{H}/{c}@*'): shutil.copy(x,os.environ.get('TMPDIR','/tmp')+'/'+x.split('@')[1]); extra.append(os.environ.get('TMPDIR','/tmp')+'/'+x.split('@')[1])
-    env=dict(os.environ,PBIN=H+'/tools')
+    env=dict(os.environ,PBIN=H+'/tools'+(':'+H+'/tools2' if c=='q7' else ''))
     print(c,subprocess.run([sys.executable,H+'/run_reference.py',exe,f'{H}/{c}.key',H+(f'/{v}pp.tre' if v else '/ecpp.tre'),w]+extra,env=env,capture_output=True,text=True).stdout.split(' {')[0])
     t=open(w+'/e.out',errors='replace').read().replace('\r','').split('\n')
     open(f'{H}/{c}.ref','w').write('\n'.join(l.rstrip() for l in t))
